@@ -1,0 +1,336 @@
+{
+  "created_at_utc": "2026-09-30T13:37:23.931432+00:00",
+  "repositories": {
+    "oft": {
+      "url": "https://github.com/moojink/openvla-oft",
+      "commit": "e4287e94541f459edc4feabc4e181f537cd569a8"
+    },
+    "libero": {
+      "url": "https://github.com/Lifelong-Robot-Learning/LIBERO",
+      "commit": "8f1084e3132a39270c3a13ebe37270a43ece2a01"
+    }
+  },
+  "files": [
+    {
+      "repo": "oft",
+      "path": "LIBERO.md",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/LIBERO.md",
+      "sha256": "7c2b73570497ff100604172f24934764a39e3c0007a2a0166ad4d09cacd08917",
+      "bytes": 8962
+    },
+    {
+      "repo": "oft",
+      "path": "SETUP.md",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/SETUP.md",
+      "sha256": "f8452257a18632cc413f66a8ca9ee673e6b22166ee9439a5f79c08b487b0ca5c",
+      "bytes": 787
+    },
+    {
+      "repo": "oft",
+      "path": "pyproject.toml",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/pyproject.toml",
+      "sha256": "f0c820b3ee1dc9e4d379d1d28b3558c6cb0c5106fb6fb5ecb4abb46e377125cc",
+      "bytes": 2784
+    },
+    {
+      "repo": "oft",
+      "path": "vla-scripts/finetune.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/vla-scripts/finetune.py",
+      "sha256": "1400729cd444559dd914f9c3551868708592c79cbab96462cf80ad8c2bb0699c",
+      "bytes": 48092
+    },
+    {
+      "repo": "oft",
+      "path": "experiments/robot/libero/run_libero_eval.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/experiments/robot/libero/run_libero_eval.py",
+      "sha256": "701a20b6ca2942aa36e0e7d567b25647268b936a23af79c5893534f10bec7802",
+      "bytes": 18952
+    },
+    {
+      "repo": "oft",
+      "path": "experiments/robot/libero/libero_utils.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/experiments/robot/libero/libero_utils.py",
+      "sha256": "489c16dc8220845b2936ddb81aafd7469061d2009b0edddb2f85703bc51a204f",
+      "bytes": 3166
+    },
+    {
+      "repo": "oft",
+      "path": "experiments/robot/openvla_utils.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/experiments/robot/openvla_utils.py",
+      "sha256": "eed754d7c5f9821aae2fe0531dbe01df8c11df0d5c79b4aeeb9bb4452124bdf5",
+      "bytes": 30203
+    },
+    {
+      "repo": "oft",
+      "path": "prismatic/vla/datasets/rlds/dataset.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/prismatic/vla/datasets/rlds/dataset.py",
+      "sha256": "af0812949d019e349026f92584a1ebe187ad9f74acc987a9f16ea86ed2e62cf5",
+      "bytes": 28055
+    },
+    {
+      "repo": "oft",
+      "path": "prismatic/vla/datasets/rlds/oxe/mixtures.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/prismatic/vla/datasets/rlds/oxe/mixtures.py",
+      "sha256": "009f4ca6e3ff591c60cc50852d023df147d8b4fcc9fb93c63e43e1d65b30824b",
+      "bytes": 9813
+    },
+    {
+      "repo": "oft",
+      "path": "prismatic/vla/datasets/datasets.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/prismatic/vla/datasets/datasets.py",
+      "sha256": "b97b61c2b8a6cdc643d2c0f559bb403dde793fa8aba382f31f5aedfb073ed692",
+      "bytes": 11373
+    },
+    {
+      "repo": "libero",
+      "path": "libero/libero/benchmark/__init__.py",
+      "url": "https://raw.githubusercontent.com/Lifelong-Robot-Learning/LIBERO/8f1084e3132a39270c3a13ebe37270a43ece2a01/libero/libero/benchmark/__init__.py",
+      "sha256": "4ce6edbb00b3280692f2e2b2e8a14bf6e2d5878965b0484a386c0355a867ecc5",
+      "bytes": 6108
+    },
+    {
+      "repo": "libero",
+      "path": "libero/libero/benchmark/libero_suite_task_map.py",
+      "url": "https://raw.githubusercontent.com/Lifelong-Robot-Learning/LIBERO/8f1084e3132a39270c3a13ebe37270a43ece2a01/libero/libero/benchmark/libero_suite_task_map.py",
+      "sha256": "0c950df0a785aa55de968bb38ccd865d2017f71ddbe6f48cfd05ac0742b6d62d",
+      "bytes": 9775
+    },
+    {
+      "repo": "oft",
+      "path": "prismatic/util/data_utils.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/prismatic/util/data_utils.py",
+      "sha256": "431ef4210296c2165142b1226a4adad985d99d0391cd822f1630e98fbb6c9d7d",
+      "bytes": 6558
+    },
+    {
+      "repo": "oft",
+      "path": "prismatic/vla/constants.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/prismatic/vla/constants.py",
+      "sha256": "5b53c3a07cf1ed27bf94a88da9929e82818792d6fdc32343d133afea1a0acf3d",
+      "bytes": 2712
+    },
+    {
+      "repo": "oft",
+      "path": "prismatic/vla/datasets/rlds/oxe/transforms.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/prismatic/vla/datasets/rlds/oxe/transforms.py",
+      "sha256": "68bcaf1c9fd2c25585d00492604414663d135fa81bd36f1932b17ef4dbaa4a67",
+      "bytes": 36592
+    },
+    {
+      "repo": "oft",
+      "path": "prismatic/vla/datasets/rlds/utils/data_utils.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/prismatic/vla/datasets/rlds/utils/data_utils.py",
+      "sha256": "dce2601fce081afe49c9649eb906330a2042c88dd3a5d77a226f7b17731814a4",
+      "bytes": 13064
+    },
+    {
+      "repo": "oft",
+      "path": "experiments/robot/robot_utils.py",
+      "url": "https://raw.githubusercontent.com/moojink/openvla-oft/e4287e94541f459edc4feabc4e181f537cd569a8/experiments/robot/robot_utils.py",
+      "sha256": "93541b01edd4de49fcc9a1d9249e11fea008b9502fd755096503aaec93773da0",
+      "bytes": 6102
+    }
+  ],
+  "models": {
+    "parent": {
+      "repo_id": "moojink/openvla-7b-oft-finetuned-libero-goal",
+      "revision": "c2d0f9fbbd82674683b397ff923168a12f6a307b",
+      "gated": false,
+      "siblings": [
+        {
+          "rfilename": ".gitattributes",
+          "blobId": "d74b88e181e36e8fd6b45063fe0ad9b5e65e285d",
+          "size": 673
+        },
+        {
+          "rfilename": "README.md",
+          "blobId": "a5893b99b03799bb3e400a12b1be9857696ccda4",
+          "size": 2894
+        },
+        {
+          "rfilename": "action_head--50000_checkpoint.pt",
+          "blobId": "86d79eeda2d988f0e3db9fb3cd0575fe71040077",
+          "size": 302242654,
+          "lfs": {
+            "sha256": "b97c2e8939ede32d8a1b29e9565d70f22040ba9e54925665e81989a0cc13ccff",
+            "size": 302242654,
+            "pointerSize": 134
+          }
+        },
+        {
+          "rfilename": "added_tokens.json",
+          "blobId": "8671820d1bb0dfd4dd92d5bd0fa9b5a7773f843e",
+          "size": 21
+        },
+        {
+          "rfilename": "config.json",
+          "blobId": "42ea81c7c783049559839e305afdfe97e30581a3",
+          "size": 60712
+        },
+        {
+          "rfilename": "configuration_prismatic.py",
+          "blobId": "c2625753c4da1a6ef274a02645d4086bc7a7fb2b",
+          "size": 5865
+        },
+        {
+          "rfilename": "dataset_statistics.json",
+          "blobId": "21e206558ba246acc21503336b5afe1c4692a2bb",
+          "size": 2923
+        },
+        {
+          "rfilename": "generation_config.json",
+          "blobId": "2cefc1e51e6ccfe846d2b509ced403df73a8efe2",
+          "size": 136
+        },
+        {
+          "rfilename": "lora_adapter/README.md",
+          "blobId": "3afc19ecf015990c1c2279f244c2a0f53a679366",
+          "size": 5034,
+          "lfs": {
+            "sha256": "1acb533904cd9931276014499b51c98c0fc8e3eab8962de7b971547116068383",
+            "size": 5034,
+            "pointerSize": 129
+          }
+        },
+        {
+          "rfilename": "lora_adapter/adapter_config.json",
+          "blobId": "06c643508a5c599079b737aa5d03f94c51d67b9c",
+          "size": 813,
+          "lfs": {
+            "sha256": "7577940217bcf5275d6049ab1230176715655baf90024b37e82b4d918e8d3216",
+            "size": 813,
+            "pointerSize": 128
+          }
+        },
+        {
+          "rfilename": "lora_adapter/adapter_model.safetensors",
+          "blobId": "f4e6780aab4da31307025f5743e96ce61148c30b",
+          "size": 484458600,
+          "lfs": {
+            "sha256": "1e94a9d9641a385852d37a85d24d3f3c2db05a4d3d772379bff37c9d5f1520ae",
+            "size": 484458600,
+            "pointerSize": 134
+          }
+        },
+        {
+          "rfilename": "model-00001-of-00004.safetensors",
+          "blobId": "c6edfd719b9eb15fa5d8217350a452bcf8a646ea",
+          "size": 4925122448,
+          "lfs": {
+            "sha256": "aae1b9bfffacaf15e209bc8296ffa9bd07baa41d673ab005696a82525b880b2f",
+            "size": 4925122448,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model-00002-of-00004.safetensors",
+          "blobId": "337e19f58440e86dea9fed4ca74fc0503097c177",
+          "size": 4947392496,
+          "lfs": {
+            "sha256": "4cd51d327e1891f24f75d033017ed3824cc5fb9009e38498efd2dca6f89ee01d",
+            "size": 4947392496,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model-00003-of-00004.safetensors",
+          "blobId": "83f7a569cf57daf30ed8d743c3126dcf435a7673",
+          "size": 4947417456,
+          "lfs": {
+            "sha256": "f1c361c4cbd78b60ccea81538ca1626e00e54baba70528af8c08577771768329",
+            "size": 4947417456,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model-00004-of-00004.safetensors",
+          "blobId": "57ef905a83f317f4d0d5f9e5a5611f97c45b7f5d",
+          "size": 262668432,
+          "lfs": {
+            "sha256": "a877e3fece1feafb80f59f91585ce04379ee39e2bf9a25cb7b4acf237e896e60",
+            "size": 262668432,
+            "pointerSize": 134
+          }
+        },
+        {
+          "rfilename": "model.safetensors.index.json",
+          "blobId": "bd7cc8ff8070ead248023feae55303f5a3b900d1",
+          "size": 94764
+        },
+        {
+          "rfilename": "modeling_prismatic.py",
+          "blobId": "9013a4f57eb18fa770efcbe9d0a1445d6c16bb72",
+          "size": 49029
+        },
+        {
+          "rfilename": "preprocessor_config.json",
+          "blobId": "92975ace548590d24f65f497d7610af3b92b4dcd",
+          "size": 1650
+        },
+        {
+          "rfilename": "processing_prismatic.py",
+          "blobId": "3f2daaf82c3b8946fe57596f656f14a031eaef93",
+          "size": 12718
+        },
+        {
+          "rfilename": "processor_config.json",
+          "blobId": "f892f8a8f53e2f3603a7cf86043a1add317c1787",
+          "size": 130
+        },
+        {
+          "rfilename": "proprio_projector--50000_checkpoint.pt",
+          "blobId": "bea57324c39ae72eb0379e1e504ed4b9802bd7b0",
+          "size": 67275184,
+          "lfs": {
+            "sha256": "780595e9cca5292348697686f9ccc83d39d9d3d303e860d62c6d4609952dfff1",
+            "size": 67275184,
+            "pointerSize": 133
+          }
+        },
+        {
+          "rfilename": "special_tokens_map.json",
+          "blobId": "ab75c8e0a22550f0667501a0c52758f071a9efd8",
+          "size": 552
+        },
+        {
+          "rfilename": "tokenizer.json",
+          "blobId": "591f1fc6ff695d967513100f707e66d5bf731414",
+          "size": 1842976
+        },
+        {
+          "rfilename": "tokenizer.model",
+          "blobId": "22bccbcb41ec929cf0c9dbe8f41036db82e5e773",
+          "size": 499723
+        },
+        {
+          "rfilename": "tokenizer_config.json",
+          "blobId": "d39defd338dee423ae0a71abfd7ea69a44fb1e52",
+          "size": 1192
+        }
+      ]
+    }
+  },
+  "scope": "Source and metadata only; no model tensors or demonstrations downloaded.",
+  "dependencies": {
+    "transformers": {
+      "url": "https://github.com/moojink/transformers-openvla-oft",
+      "commit": "bc339d9ad707454c0c115970db43c260067c61ab"
+    },
+    "dlimp": {
+      "url": "https://github.com/moojink/dlimp_openvla",
+      "commit": "040105d256bd28866cc6620621a3d5f7b6b91b46"
+    }
+  },
+  "model_config_hashes": {
+    "config.json": "edd5c5cf6d7927e07465cf086ebe41f7b3ec8f3b128a51f71d6db14dad7ad8b1",
+    "dataset_statistics.json": "22e0549a346b2ec8a109904d017a57c50f12769b91653939aefb72b119725d47"
+  },
+  "dataset": {
+    "repo_id": "openvla/modified_libero_rlds",
+    "revision": "6ce6aaaaabdbe590b1eef5cd29c0d33f14a08551",
+    "metadata_paths": [
+      "libero_goal_no_noops/1.0.0/dataset_info.json",
+      "libero_goal_no_noops/1.0.0/features.json"
+    ]
+  }
+}

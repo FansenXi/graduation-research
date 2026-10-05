@@ -1,0 +1,501 @@
+Can VLA Models Learn from Real-World Data Continually without Forgetting?
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Related Work
+2.1 Vision-Language-Action Models
+2.2 Continual Learning
+3 Preliminaries
+3.1 Supervised Fine-tuning of VLA Models
+3.2 Continual Learning in VLA Models
+4 VLA Learning on Continual Real-World Data Streams
+4.1 Real-World Sequential Manipulation Dataset
+4.2 Experimental Setup
+4.3 Results Analysis
+5 Effectiveness of Experience Replay
+5.1 Experimental Setup
+5.2 Results Analysis
+6 Conclusion
+References
+A Detailed Task Scoring Rubrics
+A.1 Stack Bowl (D1)
+A.2 Hang Cup (D2)
+A.3 Press Button (D3)
+A.4 Fold Towel (D4)
+License: arXiv.org perpetual non-exclusive license
+arXiv:2605.26820v1 [cs.RO] 26 May 2026
+Can VLA Models Learn from Real-World Data Continually without Forgetting?
+Jiarun Zhu13*
+Yijun Hong15*
+Xiaoquan Sun24*
+Zetian Xu12
+Mingqi Yuan12 $\dagger$
+Zhiyong Wang6
+Wenjun Zeng3
+Jiayu Chen12
+1HKU
+2INFIFORCE
+3EIT, Ningbo
+4HUST
+5SUSTech
+6HITSZ
+$*$ Equal contribution $\dagger$ Project lead
+Abstract
+github.com/Agentic-Intelligence-Lab/ContinualVLA
+agentic-intelligence-lab.org/Never
+Mingqi Yuan (my017@hku.hk), Wenjun Zeng (wzeng-vp@eitech.edu.cn)
+May, 2026
+Vision-language-action (VLA) models provide a promising foundation for general-purpose robotics. However, their successful deployment in real-world scenarios requires the ability to continually acquire new skills while retaining previously learned behaviors. While pioneering research has studied the continual learning of VLA models in narrowly simulated environments, this challenge remains largely unexplored under realistic conditions. To address this limitation, we construct a real-world continual learning dataset comprising four sequential manipulation tasks, spanning rigid-object pick-and-place, contact-rich pressing, and deformable-object folding. Using this dataset, we conduct comprehensive experiments and find that VLA models suffer significant catastrophic forgetting when continually learning from heterogeneous real-world demonstrations. We then systematically evaluate experience replay and uncover key implementation factors that govern its success. In summary, this work provides the first empirical study of real-world continual VLA learning and offers practical guidance for deploying long-lived robot policies.
+|
+1 Introduction
+Vision-language-action (VLA) models have emerged as a promising paradigm for general-purpose robotics by integrating visual perception, language understanding, and action generation into a unified policy [1, 2]. Trained on large-scale robot data, they exhibit strong transfer and cross-task generalization for embodied control [3]. However, real-world deployment requires more than strong one-time performance, where robots must continually acquire new skills from evolving data without losing previously learned capabilities. This challenge is closely tied to catastrophic forgetting, a long-standing issue in continual learning where adaptation to new tasks can overwrite prior knowledge [4, 5]. For VLA models, sequential updates on new robot data risk overwriting previously learned skills, yet continuously retraining on the entire accumulated dataset is often prohibitively expensive. Consequently, mitigating catastrophic forgetting becomes indispensable for scalable, lifelong robot learning.
+Recent studies have begun to investigate continual learning in VLA models from multiple perspectives. For example, [6] shows that large pretrained VLAs can be surprisingly resistant to forgetting, with pretraining, model scale, and even small replay buffers substantially improving retention during sequential learning. Furthermore, [7] suggests that sequential fine-tuning with on-policy RL can maintain a favorable balance between retention, plasticity, and generalization in large VLA models. In parallel, emerging adaptation methods [8, 9] aim to mitigate forgetting under sequential task arrival and limited access to historical data, while standard supervised fine-tuning remains prone to degrading previously acquired capabilities in long-horizon robotic learning settings.
+Despite these advances, existing continual learning studies on VLA models are constrained by several limitations that overestimate their robustness to forgetting. First, simulation-based benchmarks exhibit substantially less heterogeneity than real-world deployment. Widely used benchmarks such as LIBERO [10] share fixed embodiment, simulator, and action space across narrowly defined sub-tasks. Such limited distribution shifts are likely to underestimate forgetting, as retention on correlated tasks may not generalize to heterogeneous real-world deployment. Additionally, replay-based robustness may be confounded by pretraining overlap. As [6] suggests, forgetting resistance attributed to experience replay may instead stem from large-scale pretraining. Since LIBERO is widely involved in many VLA pretraining datasets, it is unclear whether strong performance reflects effective retention or merely reactivated memorized priors. Furthermore, existing protocols violate causality. Several studies pre-compute global statistics (e.g., normalization parameters) over the entire task stream before sequential training, leaking future information into the learning process. Reported success may thus be an artifact of an informationally privileged regime unavailable in real deployment. These issues raise questions about whether current findings generalize to realistic settings and reveal an unexamined question: whether forgetting in VLA models stems primarily from algorithmic design failures or from overlooked factors such as distributional inconsistency, normalization drift, and optimization imbalance under real-world sequential data.
+Figure 1: Overview of our investigation into real-world continual VLA learning. We collect a real-world sequential manipulation dataset of four heterogeneous tasks and study whether VLA models can adapt to them sequentially without forgetting. The top panels illustrate the continual learning problem, the real-world task stream, and the training procedure. The bottom panels summarize our central findings: (1) naive sequential fine-tuning causes severe catastrophic forgetting; (2) a modest replay budget largely mitigates this forgetting; and (3) implementation-level factors—replay frequency, buffer size, and action normalization—can determine whether continual learning succeeds or collapses entirely.
+Inspired by the discussions above, we shift the evaluation of continual learning in VLA models from simulation to the physical world. We collect a real-world sequential manipulation dataset and conduct a systematic study under deployment-realistic constraints. Our contributions are threefold:
+•
+We develop a real-world continual learning dataset comprising four sequential manipulation tasks (500 trajectories for each task), spanning rigid-object pick-and-place to deformable-object folding, with substantial inter-task variation in object geometry, grasping strategy, and motion primitive. Equipped with this dataset, we show that VLA models exhibit significant catastrophic forgetting when continually learning from heterogeneous real-world demonstrations.
+•
+We further evaluate the effectiveness of the experience replay-based approach under real-world sequential data. Notably, we show that the implementation details often overlooked in prior work, such as replay frequency and action normalization strategy, can significantly affect the continual learning process.
+•
+Beyond these two findings, we find that well-configured sequential learning with modest replay can outperform joint multi-task training under equivalent data budgets. Joint training fails due to gradient interference, representation domination by visually richer tasks, and imbalanced loss scales. In contrast, sequential learning naturally avoids this by staging task acquisition with dedicated learning phases, while replay preserves prior knowledge without inducing destructive competition.
+2 Related Work
+2.1 Vision-Language-Action Models
+In recent years, VLA models have attracted growing attention for their ability to couple visual observations, language understanding, and action generation within a unified policy. Representative systems such as OpenVLA [11], $\pi_{0}$ [12], and $\pi_{0.5}$ [13] demonstrate the potential of scaling VLA policies with large-scale robot data and foundation model priors. Beyond standard single policy formulations, RDT-1B [14] explores diffusion-based foundation policies for bimanual manipulation, X-VLA [15] studies scalable cross-embodiment modeling, and WorldVLA [16] introduces an action-centric world modeling perspective. More recently, LLaVA-VLA [17] rethinks the practical deployment of VLA models by providing a comprehensive benchmark and an improved baseline with stronger multi-view perception and action modeling. AtomVLA [18] further investigates scalable post-training by decomposing atomic subtasks and using predictive latent world models to improve long-horizon manipulation.
+Despite these advances, most existing VLA works focus on static pretraining, finetuning, or post-training settings. In contrast, our work studies whether VLA models can continually adapt to sequentially arriving real-world robot data without catastrophic forgetting.
+2.2 Continual Learning
+Continual learning aims to acquire knowledge from a stream of incoming data or tasks over time, while preserving previously learned capabilities and remaining adaptable to future changes [4, 5, 19]. In contrast to typical learning scenarios that assume a fixed training set and a stationary test distribution, continual learning considers sequential, potentially non-stationary settings in which the learner must update itself as the distribution shifts. Research in this field typically highlights three fundamental characteristics: stability [20], which refers to the system’s ability to preserve existing knowledge without suffering from catastrophic forgetting; plasticity [21], which describes its capacity to absorb new information and master new tasks; and generalization [22], which represents its ability to apply learned knowledge both within individual tasks and across a sequence of incrementally evolving tasks. Extensive efforts have been devoted to enhancing continual learning along these three dimensions. For example, experience replay-based approaches primarily enhance stability by maintaining a small memory of past samples and interleaving them with incoming data, thereby mitigating catastrophic forgetting. Representative examples include iCaRL [23], GEM [24], A-GEM [25], MIR [26], and ER/DER++ [20, 27].
+In this paper, we investigate continual learning in VLA models with an emphasis on stability, which fundamentally governs their practical utility under sequential and non-stationary real-world conditions. Moreover, we identify that implementation-level factors, including replay frequency and action normalization, can shape stability more profoundly than algorithmic design.
+3 Preliminaries
+3.1 Supervised Fine-tuning of VLA Models
+In this paper, we model robot learning as a partially observable Markov decision process (POMDP) [28] defined by the tuple $\mathcal{M}=(\mathcal{S},\mathcal{O},\mathcal{A},P,\Omega,R,\gamma)$ . Here, $\mathcal{S}$ denotes the full state space of the robot and its environment, $\mathcal{O}$ is the observation space, $\mathcal{A}$ is the action space, $P(\bm{s}^{\prime}|\bm{s},\bm{a})$ is the transition probability function, $\Omega(\bm{o},\bm{s},\bm{a})$ is the observation function, $R(\bm{s},\bm{a},\bm{s}^{\prime})$ is the reward function, and $\gamma\in[0,1]$ is a discount factor. Given a dataset $\mathcal{D}=\{\tau_{i}\}_{i=1}^{n}$ of expert demonstrations, where $\tau=\{(\bm{o}_{0},\bm{a}_{0}),\dots,(\bm{o}_{l},\bm{a}_{l})\}$ , the goal of supervised fine-tuning (SFT) is to learn a policy $\pi_{\bm{\theta}}$ that minimizes the following negative log-likelihood (NLL) loss:
+|
+| $L_{\rm SFT}=\mathbb{E}_{(\bm{o},\bm{a})\sim\mathcal{D}}\left[-\log\pi_{\bm{\theta}}(\bm{a}|\bm{o})\right].$
+|
+| (1)
+3.2 Continual Learning in VLA Models
+Formally, we consider a sequence of $K$ tasks $\{T_{1},T_{2},\dots,T_{K}\}$ arriving sequentially, where each task $T_{k}$ is associated with a dataset of expert demonstrations $\mathcal{D}_{k}$ . The goal is to learn a policy $\pi_{\bm{\theta}}$ that, after training on the $k$ -th task, performs well across all seen tasks $\{T_{1},T_{2},\dots,T_{k}\}$ while avoiding catastrophic forgetting of previously learned mappings. To evaluate the learning performance, we introduce three complementary metrics:
+Average Score. Denote by $\rho_{i,j}$ the score on the $i$ -th task when evaluated using the model trained up to the $j$ -th task. We report the mean normalized score across all tasks at the final checkpoint:
+|
+| $\bar{\rho}_{K}=\frac{1}{K}\sum_{i=1}^{K}\rho_{i,K}.$
+|
+| (2)
+We caution that this average can be misleading when individual tasks experience extreme failures; therefore, we rely primarily on per-task comparisons throughout our analysis.
+Negative Backward Transfer. To quantify knowledge loss on previously learned tasks, we adopt the negative backward transfer (NBT) metric defined in Section 3.2:
+|
+| $\mathrm{NBT}_{i}=\frac{1}{K-i}\sum_{j=i+1}^{K}\bigl(\rho_{i,i}-\rho_{i,j}\bigr),$
+|
+| (3)
+where a positive $\mathrm{NBT}_{i}$ indicates that performance on task $i$ degrades after learning subsequent tasks. We additionally report the per-task terminal score drop $\rho_{i,i}-\rho_{i,K}$ .
+Forward Transfer. To assess whether sequential learning facilitates or hinders the acquisition of new tasks:
+|
+| $\mathrm{FT}_{i}=\rho_{i,i}^{(\mathrm{CL})}-\rho_{i}^{(\mathrm{single})},$
+|
+| (4)
+where $\rho_{i,i}^{(\mathrm{CL})}$ is the just-trained score of task $i$ within the continual learning sequence, and $\rho_{i}^{(\mathrm{single})}$ is its single-task baseline. Positive $\mathrm{FT}_{i}$ indicates that prior tasks facilitate learning new tasks; negative $\mathrm{FT}_{i}$ indicates plasticity loss.
+4 VLA Learning on Continual Real-World Data Streams
+In this section, we design experiments to investigate the following research questions:
+•
+RQ1: Whether VLAs suffer from catastrophic forgetting when trained on sequential real-world data?
+(Section 4.3, Figure 3)
+•
+RQ2: What patterns of forgetting emerge across tasks, and what underlying factors drive them?
+(Section 4.3)
+4.1 Real-World Sequential Manipulation Dataset
+Robot Platform. To answer the defined questions, we construct a real-world dataset comprising four manipulation tasks with significant inter-task diversity. All experiments are conducted on the AgileX PiPER, a lightweight robotic arm with six integrated joint motors and a gripper. Visual observations are captured by two wrist-mounted cameras and two external cameras, each providing RGB images at 480 $\times$ 640 resolution and 30 Hz.
+Task Design. Unlike LIBERO [10], where each subset probes a single manipulation capability through ten closely related sub-tasks, our dataset maximizes inter-task diversity across object geometry, grasping strategy, and motion primitive. The sequence progresses from rigid-object manipulation (bowls, cups, buttons) to deformable folding (towel), introducing a substantial distributional shift that stresses retention of prior skills while adapting to a new task. As illustrated in Figure 2, the four designed tasks are
+1.
+Stack Bowl ( $\mathcal{D}_{1}$ ). Rigid-object pick-and-place: grasp a yellow bowl and place it into a green bowl (up to 4 checkpoints).
+2.
+Hang Cup ( $\mathcal{D}_{2}$ ). Spatial alignment and hook interaction: grasp a purple cup and hang it on a mug rack (up to 4 checkpoints).
+3.
+Press Button ( $\mathcal{D}_{3}$ ). Small-object localization: locate a green button and press it with the end-effector (up to 3 checkpoints).
+4.
+Fold Towel ( $\mathcal{D}_{4}$ ). Deformable-object manipulation: grasp and fold a grey towel corner-to-corner (up to 5 checkpoints).
+Full scoring rubrics are provided in Appendix A.
+Figure 2:
+Overview of the (a) robot platform (the left figure) and (b) task sequence (the right figure). We adopt a multi-view teleoperation platform to collect demonstrations across four diverse manipulation tasks. The four tasks span rigid-object pick-and-place, cup hanging, contact-rich pressing, and deformable-object folding. This design provides a deployment-realistic task stream for evaluating whether VLA models can learn sequentially without forgetting.
+4.2 Experimental Setup
+Model Baseline. We use $\pi_{0.5}$ [3] as the base policy and follow its standard SFT setup: AdamW optimizer with cosine decay (peak learning rate $5\times 10^{-5}$ , warmup 200 steps, decay to $5\times 10^{-6}$ ), batch size 128, EMA decay 0.998, and action horizon 10. Each task is trained for 4,000 steps. We evaluate model checkpoints after each training stage by rolling out the policy for each task and computing the mean score per task using the task-specific rubrics. Each raw score is normalized to a 0–100 scale by dividing by the maximum possible score for that task.
+Action Normalization. VLA models rely on task-specific action normalization statistics $(\mu_{k},\sigma_{k})$ to standardize robot actions before training. In a continual setting, however, global statistics across all tasks are unavailable at the onset of training, since future tasks have not yet been observed. Therefore, we compare two strategies for action normalization. Strategy-I fixes the statistics of the first task $(\mu_{1},\sigma_{1})$ throughout training, ensuring a consistent action space. Strategy-II uses individual statistics $(\mu_{k},\sigma_{k})$ for each task, causing the normalization reference to shift. We adopt Strategy-I as the default configuration for all our experiments.
+4.3 Results Analysis
+Naive sequential FT causes catastrophic forgetting. Without any anti-forgetting mechanism, performance on the first three tasks collapses dramatically. As shown in Table 1, Sequential FT achieves only 15.0 on $\mathcal{D}_{1}$ (down from 100.0 single-task baseline), 25.0 on $\mathcal{D}_{2}$ (down from 97.5), and 13.3 on $\mathcal{D}_{3}$ (down from 100.0). excluding $\mathcal{D}_{4}$ , which was trained last and thus not yet subject to forgetting, the average score drops to 17.8, far below the single-task baseline of 99.2. The NBT of $+80.0$ confirms near-total forgetting of prior tasks. This confirms that real-world sequential adaptation is a first-order problem for VLA deployment.
+Forgetting is structured, not uniform. Tasks exhibit differential vulnerability. $\mathcal{D}_{3}$ (the deformable folding task) forgets most severely, dropping from 100.0 to 13.3, while $\mathcal{D}_{2}$ retains slightly more (25.0). Interestingly, joint training performs equally poorly on $\mathcal{D}_{3}$ , suggesting that $\mathcal{D}_{3}$ , a relatively easy task, is easily overshadowed by other tasks regardless of training regime. Qualitative analysis reveals specific interference mechanisms, in which visually shared attributes (e.g., "green" appearing in both a button and a target bowl) lead the model to confuse objects across tasks. At the action level, manipulation primitives (e.g., grasping a cup vs. grasping a towel) overwrite one another. These patterns indicate that forgetting follows axes of visual similarity and action primitive overlap, rather than uniform parametric decay.
+Table 1:
+Comparison of continual learning strategies on the real-world VLA task stream. Scores are evaluated after training on the final task and reported for all four tasks. Avg. reports the mean normalized score over the four tasks. Avg. NBT measures the average degradation on previously learned tasks, with lower value indicating better retention. Avg. FT measures the average gain or loss over single-task training when learning tasks sequentially, with higher values indicating stronger positive transfer to newly learned tasks. The results show that naive sequential fine-tuning catastrophically forgets earlier skills, whereas the default replay configuration ( $B=0.2$ , $f_{r}=0.2$ ) nearly eliminates forgetting and achieves the strongest average performance, even surpassing joint training.=
+| Category
+| Method
+| $B$
+| $f_{r}$
+| $\mathcal{D}_{1}$
+| $\mathcal{D}_{2}$
+| $\mathcal{D}_{3}$
+| $\mathcal{D}_{4}$
+| Avg. ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| FT ( $\uparrow$ )
+| Baselines
+| Single-task
+| –
+| –
+| 100.0
+| 97.5
+| 100.0
+| 52.0
+| 87.4
+| –
+| –
+|
+| Joint training
+| –
+| –
+| 95.0
+| 85.0
+| 13.3
+| 88.0
+| 70.3
+| –
+| –
+| No Replay
+| Sequential FT
+| 0
+| 0
+| 15.0
+| 25.0
+| 13.3
+| 96.0
+| 37.3
+| $+80.0$
+| $-50.0$
+| Buffer Size
+| ER
+| 0.002
+| 0.2
+| 90.0
+| 60.0
+| 100.0
+| 92.0
+| 85.5
+| $+1.9$
+| $+6.9$
+|
+| ER
+| 0.02
+| 0.2
+| 96.3
+| 80.0
+| 86.7
+| 82.0
+| 86.3
+| $+8.2$
+| $+7.5$
+|
+| ER (default)
+| 0.2
+| 0.2
+| 96.3
+| 97.5
+| 90.0
+| 90.0
+| 93.5
+| $+$ 5.0
+| $+$ 11.8
+| Replay Frequency
+| ER
+| 0.2
+| 0.05
+| 95.0
+| 75.0
+| 93.3
+| 78.0
+| 85.3
+| $+4.8$
+| $+0.5$
+|
+| ER
+| 0.2
+| 0.1
+| 98.8
+| 57.5
+| 96.7
+| 80.0
+| 83.3
+| $+4.6$
+| $+2.7$
+|
+| ER
+| 0.2
+| 0.5
+| 100.0
+| 80.0
+| 80.0
+| 92.0
+| 88.0
+| $-13.6$
+| $-14.7$
+5 Effectiveness of Experience Replay
+The preceding section established that naive sequential fine-tuning leads to catastrophic forgetting in real-world VLA adaptation. We now investigate whether experience replay (ER) [20], a standard continual learning technique, can mitigate this collapse under realistic data budgets. The core idea is to maintain a replay buffer $\mathcal{B}$ of bounded capacity and interleave historical demonstrations with incoming data during training on each new task. The experiments are conducted to investigate the following research questions:
+•
+RQ3: Can the ER approach mitigate forgetting in real-world continual VLA adaptation?
+(Section 5.2, Table 1, Figure 3)
+•
+RQ4: How do replay frequency and buffer size affect the anti-forgetting effectiveness?
+(Section 5.2, Table 1, Figure 4)
+•
+RQ5: How does the continual learning pipeline compare to the joint multi-task training?
+(Section 5.2, Table 1)
+•
+RQ6: How important is action normalization consistency?
+(Section 5.2, Table 2)
+5.1 Experimental Setup
+Replay Buffer Management. The replay buffer $\mathcal{B}$ has a fixed total capacity of $M$ episodes, where $M=B\cdot|\mathcal{D}_{k}|$ and $B$ is the buffer ratio relative to a single-task dataset. Upon completing training on the $k$ -th task, a subset of its demonstrations is stored in $\mathcal{B}$ . To ensure balanced coverage of all previously seen tasks, the buffer capacity is allocated equally across datasets $\{\mathcal{D}_{1},\dots,\mathcal{D}_{k}\}$ , so that each task retains at most $\lfloor M/(k-1)\rfloor$ episodes when training on the $k$ -th task, with the constraint that at least one episode per task is preserved. Formally, the number of replayed episodes assigned to the $i$ -th task when training on the $k$ -th is: $b_{i,k}=\max\!\left(1,\,\left\lfloor\frac{M}{k-1}\right\rfloor\right),\forall\,i<k.$
+Replay Frequency. To balance new task learning and forgetting regularization, we control the proportion of replay samples via a hyperparameter $f_{r}\in(0,1)$ . At each training step, we construct a mini-batch by first sampling a source: with probability $f_{r}$ , we draw from the replay buffer $\mathcal{B}$ ; with probability $1-f_{r}$ , we draw from the dataset of the current task. In practice, we set $f_{r}$ to a small value to prioritize learning the new task while incurring minimal computational overhead from replay. To maintain 4,000 effective optimization steps on the current task after replay is introduced, the total training budget is increased to $4000/(1-f_{r})$ for replay-based methods.
+Model Training. By default, we adopt $B=0.2$ and $f_{r}=0.2$ , and the other training configuration is the same as the Section 4. Additionally, we run a hyperparameter sweep over buffer ratio $B\in\{0.002,0.02,0.2\}$ and replay frequency $f_{r}\in\{0.05,0.1,0.2,0.5\}$ .
+5.2 Results Analysis
+Experience replay eliminates catastrophic forgetting with modest budgets. As shown in Table 1, under the default configuration ( $B=0.2$ , $f_{r}=0.2$ ), all four tasks remain within 10 percentage points of their single-task baselines, and average NBT drops from 80.0 (No ER) to 5.0. Remarkably, a replay budget of just 20% of a single task’s data and 20% of training steps suffices to nearly eliminate forgetting. Beyond retention, the fold towel task exhibits a strong positive FT, rising from 52.0 (single-task) to 78–92 within the sequence, indicating effective rigid-to-deformable transfer.
+Figure 3: Forgetting matrices under sequential fine-tuning. Without ER (left), all previously learned tasks collapse to near-zero performance, confirming severe catastrophic forgetting. With appropriately configured ER (right panels), forgetting is largely eliminated across all tasks. However, excessively high replay frequency impairs new-task learning, while insufficient replay data weakens retention—revealing a U-shaped sensitivity that governs the stability–plasticity trade-off.
+Impact of buffer size and replay frequency. Larger buffers generally improve retention, though sensitivity varies by task. The hang cup task is most vulnerable, dropping from 97.5 to 60.0 as buffer size decreases, indicating that tasks requiring precise spatial localization demand diverse replay trajectories. Replay frequency exhibits a U-shaped trade-off: low frequency ( $f_{r}=0.05$ ) fails to preserve old tasks, excessive frequency ( $f_{r}=0.5$ ) suppresses new-task learning (press button drops to 33.3 at Task 3), while the best balance occurs near $f_{r}=0.2$ . In summary, the buffer size primarily controls the diversity of retained experience, whereas replay frequency modulates the stability-plasticity trade-off.
+Figure 4: Replay effectiveness exhibits a U-shaped sensitivity to buffer size and replay frequency. Overly frequent replay ( $f_{r}=0.5$ ) impairs new-task acquisition, particularly for fragile tasks such as the press button task. Insufficient replay frequency ( $f_{r}=0.05$ ) or buffer capacity ( $B=0.002$ ) weakens retention on tasks that require diverse replay trajectories, such as the hang cup task. The optimal point ( $B=0.2,f_{r}=0.2$ ) balances stability and plasticity, achieving strong performance across all four tasks.
+Continual learning-based pipeline outperforms joint training. As shown in Table 1, the continual learning pipeline with replay consistently matches or exceeds joint training across all four tasks, especially for the press button task, where joint training collapses to 13.3. Joint training fails due to three interrelated mechanisms: (i) gradient interference, where updates for one task degrade another; (ii) representation domination, where tasks with richer visual features overshadow subtle ones; and (iii) task imbalance, where heterogeneous loss scales cause uneven capacity allocation. Continual learning avoids these failures by staging task acquisition with dedicated learning phases and a cleaner optimization landscape, while replay preserves prior tasks without inducing gradient competition. This challenges the assumption that more data at once is always optimal and positions continual learning as a competitive paradigm for VLA learning.
+Action normalization significantly affects ER effectiveness. As demonstrated in Table 2, per-task normalization (Strategy-II) causes models to fail on non-stack bowl tasks, yet applying stack bowl’s statistics at test time partially restores performance, indicating that the model learns task semantics but fails to ground them in a stable spatial coordinate system. The failure stems from inconsistent gradient signals: replay data normalized under prior tasks and current data under $(\mu_{k},\sigma_{k})$ alternate within each batch, mapping identical actions (e.g., gripper closing) to different normalized values. This interaction between replay and per-task normalization prevents the model from establishing a stable action space. Thus, action normalization consistency is not a minor detail but a critical factor that can determine whether ER succeeds or collapses entirely.
+Table 2: Effect of action normalization consistency on replay-based continual VLA learning.
+We compare final normalized task scores across three normalization choices. Consistent normalization preserves a stable action space and achieves high performance across all tasks, whereas per-task normalization collapses on later tasks, indicating that inconsistent action references can undermine experience replay even when task semantics are partially learned.
+| Norm Stats
+| $\mathcal{D}_{1}$
+| $\mathcal{D}_{2}$
+| $\mathcal{D}_{3}$
+| $\mathcal{D}_{4}$
+| Avg.
+| Strategy-I (default)
+| 96.3
+| 97.5
+| 90.0
+| 90.0
+| 93.5
+| Strategy-II (Individual stats)
+| 94.8
+| 0.0
+| 0.0
+| 0.0
+| 23.7
+| Strategy-II (stack bowl’s stats)
+| 94.8
+| 42.5
+| 66.7
+| 28.0
+| 58
+6 Conclusion
+This paper presents the first real-world continual learning dataset for VLA adaptation and a systematic empirical study of replay-based methods under deployment-realistic constraints. Our results show that a modest replay budget nearly eliminates catastrophic forgetting when replay frequency and action normalization are properly configured. Critically, these low-level implementation details significantly govern the performance of continual adaptation, rather than minor engineering choices. Furthermore, we demonstrate that a well-configured sequential learning pipeline can outperform joint multi-task training, suggesting that continual adaptation offers a competitive paradigm for scalable real-world VLA learning.
+Still, there are remaining limitations of our work. We are currently conducting experiments on a single robot platform that performs four representative manipulation tasks. Extending the evaluation to include more embodiments and a broader range of task distributions would further strengthen the generality of our findings. Moreover, we primarily investigate replay-based continual learning and normalization consistency. We plan to introduce other continual adaptation strategies and larger-scale long-horizon scenarios in future work. This work is expected to inspire more subsequent research on the real-world lifelong learning of VLA models.
+References
+(1)
+Yueen Ma, Zixing Song, Yuzheng Zhuang, Jianye Hao, and Irwin King.
+A survey on vision-language-action models for embodied ai.
+arXiv preprint arXiv:2405.14093, 2024.
+(2)
+Moo Jin Kim, Karl Pertsch, Siddharth Karamcheti, Ted Xiao, Ashwin Balakrishna, Suraj Nair, Rafael Rafailov, Ethan P Foster, Pannag R Sanketi, Quan Vuong, et al.
+Openvla: An open-source vision-language-action model.
+In Conference on Robot Learning, pages 2679–2713. PMLR, 2025.
+(3)
+Kevin Black, Noah Brown, James Darpinian, Karan Dhabalia, Danny Driess, Adnan Esmail, Michael Robert Equi, Chelsea Finn, Niccolo Fusai, Manuel Y. Galliker, Dibya Ghosh, Lachy Groom, Karol Hausman, brian ichter, Szymon Jakubczak, Tim Jones, Liyiming Ke, Devin LeBlanc, Sergey Levine, Adrian Li-Bell, Mohith Mothukuri, Suraj Nair, Karl Pertsch, Allen Z. Ren, Lucy Xiaoyang Shi, Laura Smith, Jost Tobias Springenberg, Kyle Stachowicz, James Tanner, Quan Vuong, Homer Walke, Anna Walling, Haohuan Wang, Lili Yu, and Ury Zhilinsky.
+$\pi_{0.5}$: a vision-language-action model with open-world generalization.
+In 9th Annual Conference on Robot Learning, 2025.
+(4)
+Matthias De Lange, Rahaf Aljundi, Marc Masana, Sarah Parisot, Xu Jia, Aleš Leonardis, Gregory Slabaugh, and Tinne Tuytelaars.
+A continual learning survey: Defying forgetting in classification tasks.
+IEEE Transactions on Pattern Analysis and Machine Intelligence, 44(7):3366–3385, 2021.
+(5)
+Liyuan Wang, Xingxing Zhang, Hang Su, and Jun Zhu.
+A comprehensive survey of continual learning: Theory, method and application.
+IEEE Transactions on Pattern Analysis and Machine Intelligence, 46(8):5362–5383, 2024.
+(6)
+Huihan Liu, Changyeon Kim, Bo Liu, Minghuan Liu, and Yuke Zhu.
+Pretrained vision-language-action models are surprisingly resistant to forgetting in continual learning.
+arXiv preprint arXiv:2603.03818, 2026.
+(7)
+Jiaheng Hu, Jay Shim, Chen Tang, Yoonchang Sung, Bo Liu, Peter Stone, and Roberto Martin-Martin.
+Simple recipe works: Vision-language-action models are natural continual learners with reinforcement learning.
+arXiv preprint arXiv:2603.11653, 2026.
+(8)
+Ralf Römer, Yi Zhang, and Angela P Schoellig.
+Clare: Continual learning for vision-language-action models via autonomous adapter routing and expansion.
+arXiv preprint arXiv:2601.09512, 2026.
+(9)
+Yuan Liu, Haoran Li, Shuai Tian, Yuxing Qin, Yuhui Chen, Yupeng Zheng, Yongzhen Huang, and Dongbin Zhao.
+Towards long-lived robots: Continual learning vla models via reinforcement fine-tuning.
+arXiv preprint arXiv:2602.10503, 2026.
+(10)
+Bo Liu, Yifeng Zhu, Chongkai Gao, Yihao Feng, Qiang Liu, Yuke Zhu, and Peter Stone.
+Libero: Benchmarking knowledge transfer for lifelong robot learning.
+Advances in Neural Information Processing Systems, 36:44776–44791, 2023.
+(11)
+Moo Jin Kim, Karl Pertsch, Siddharth Karamcheti, Ted Xiao, Ashwin Balakrishna, Suraj Nair, Rafael Rafailov, Ethan P Foster, Pannag R Sanketi, Quan Vuong, et al.
+Openvla: An open-source vision-language-action model.
+In 8th Annual Conference on Robot Learning, 2024.
+(12)
+Kevin Black, Noah Brown, Danny Driess, Adnan Esmail, Michael Equi, Chelsea Finn, Niccolo Fusai, Lachy Groom, Karol Hausman, Brian Ichter, et al.
+$\pi_{0}$ : A vision-language-action flow model for general robot control.
+arXiv preprint arXiv:2410.24164, 2024.
+(13)
+Kevin Black, Noah Brown, James Darpinian, Karan Dhabalia, Danny Driess, Adnan Esmail, Michael Robert Equi, Chelsea Finn, Niccolo Fusai, Manuel Y. Galliker, et al.
+$\pi_{0.5}$ : a vision-language-action model with open-world generalization.
+arXiv preprint arXiv:2504.16054, 2025.
+(14)
+Songming Liu, Lingxuan Wu, Bangguo Li, Hengkai Tan, Huayu Chen, Zhengyi Wang, Ke Xu, Hang Su, and Jun Zhu.
+Rdt-1b: a diffusion foundation model for bimanual manipulation.
+In The Thirteenth International Conference on Learning Representations, 2024.
+(15)
+Jiandong Zheng, Junfeng Li, Ziyang Wang, Dawei Liu, Xiang Kang, Yejin Feng, et al.
+X-vla: Soft-prompted transformer as scalable cross-embodiment vision-language-action model.
+arXiv preprint arXiv:2510.10274, 2025.
+(16)
+Jun Cen, Chaohui Yu, Hangjie Yuan, Yuming Jiang, Siteng Huang, Jiayan Guo, Xin Li, Yibing Song, Hao Luo, Fan Wang, et al.
+Worldvla: Towards autoregressive action world model.
+arXiv preprint arXiv:2506.21539, 2025.
+(17)
+Wenxuan Song, Jiayi Chen, Xiaoquan Sun, Huashuo Lei, Yikai Qin, Wei Zhao, Pengxiang Ding, Han Zhao, Tongxin Wang, Pengxu Hou, Zhide Zhong, Haodong Yan, Donglin Wang, Jun Ma, and Haoang Li.
+Rethinking the practicality of vision-language-action model: A comprehensive benchmark and an improved baseline.
+arXiv preprint arXiv:2602.22663, 2026.
+(18)
+Xiaoquan Sun, Zetian Xu, Chen Cao, Zonghe Liu, Yihan Sun, Jingrui Pang, Ruijian Zhang, Zhen Yang, Kang Pang, Dingxin He, et al.
+Atomvla: Scalable post-training for robotic manipulation via predictive latent world models.
+arXiv preprint arXiv:2603.08519, 2026.
+(19)
+Haizhou Shi, Zihao Xu, Hengyi Wang, Weiyi Qin, Wenyuan Wang, Yibin Wang, Zifeng Wang, Sayna Ebrahimi, and Hao Wang.
+Continual learning of large language models: A comprehensive survey.
+ACM Computing Surveys, 58(5):1–42, 2025.
+(20)
+David Rolnick, Arun Ahuja, Jonathan Schwarz, Timothy Lillicrap, and Gregory Wayne.
+Experience replay for continual learning.
+Advances in neural information processing systems, 32, 2019.
+(21)
+Shibhansh Dohare, J Fernando Hernandez-Garcia, Qingfeng Lan, Parash Rahman, A Rupam Mahmood, and Richard S Sutton.
+Loss of plasticity in deep continual learning.
+Nature, 632(8026):768–774, 2024.
+(22)
+Sen Lin, Peizhong Ju, Yingbin Liang, and Ness Shroff.
+Theory on forgetting and generalization of continual learning.
+In International Conference on Machine Learning, pages 21078–21100. PMLR, 2023.
+(23)
+Sylvestre-Alvise Rebuffi, Alexander Kolesnikov, Georg Sperl, and Christoph H Lampert.
+icarl: Incremental classifier and representation learning.
+In Proceedings of the IEEE conference on Computer Vision and Pattern Recognition, pages 2001–2010, 2017.
+(24)
+David Lopez-Paz and Marc’Aurelio Ranzato.
+Gradient episodic memory for continual learning.
+Advances in neural information processing systems, 30, 2017.
+(25)
+Arslan Chaudhry, Marc’Aurelio Ranzato, Marcus Rohrbach, and Mohamed Elhoseiny.
+Efficient lifelong learning with a-GEM.
+In International Conference on Learning Representations, 2019.
+(26)
+Rahaf Aljundi, Eugene Belilovsky, Tinne Tuytelaars, Laurent Charlin, Massimo Caccia, Min Lin, and Lucas Page-Caccia.
+Online continual learning with maximal interfered retrieval.
+Advances in neural information processing systems, 32, 2019.
+(27)
+Pietro Buzzega, Matteo Boschini, Angelo Porrello, Davide Abati, and Simone Calderara.
+Dark experience for general continual learning: a strong, simple baseline.
+Advances in neural information processing systems, 33:15920–15930, 2020.
+(28)
+Matthijs TJ Spaan.
+Partially observable markov decision processes.
+In Reinforcement learning: State-of-the-art, pages 387–414. Springer, 2012.
+Appendix A Detailed Task Scoring Rubrics
+Unlike binary success/failure metrics commonly used in simulation benchmarks, we adopt a fine-grained multi-stage evaluation protocol for all tasks. This design serves two purposes. First, it captures partial task completion, allowing us to distinguish between partial competence and complete failure, which is particularly important for analyzing the severity of forgetting during continual adaptation. Second, real-world evaluation is inherently noisy due to factors such as object pose variation, lighting changes, and execution stochasticity. Multi-stage scoring therefore provides more stable and informative measurements than binary success rates under limited evaluation trials.
+Each task is evaluated through a sequence of intermediate checkpoints, where each successfully completed checkpoint contributes one score unit. The maximum score differs across tasks depending on task complexity.
+A.1 Stack Bowl (D1)
+The robot must locate a yellow bowl, grasp it, and place it into a green bowl. The task is evaluated using four intermediate checkpoints (maximum score: 4):
+1.
+The gripper approaches the yellow bowl within 3 cm.
+2.
+The robot successfully grasps the yellow bowl.
+3.
+The robot moves the bowl above the green bowl.
+4.
+The robot successfully places the yellow bowl into the green bowl.
+A penalty of $-0.5$ is applied if the target bowl is knocked over during execution.
+A.2 Hang Cup (D2)
+The robot must grasp a purple cup and hang it onto a mug rack. The task is evaluated using four intermediate checkpoints (maximum score: 4):
+1.
+The robot correctly locates and grasps the cup.
+2.
+The robot moves the cup near the mug rack (within 3 cm).
+3.
+The robot performs a valid hanging attempt with inward insertion motion.
+4.
+The cup is successfully hung onto the rack.
+A.3 Press Button (D3)
+The robot must identify a green button, move the end-effector toward it, and press it successfully. The task is evaluated using three intermediate checkpoints (maximum score: 3):
+1.
+The robot correctly localizes the button with proper end-effector orientation.
+2.
+The end-effector moves near the button (within 3 cm).
+3.
+The robot successfully presses the button.
+A.4 Fold Towel (D4)
+The robot must fold a gray towel corner-to-corner. The task is evaluated using five intermediate checkpoints (maximum score: 5):
+1.
+The robot correctly locates the top-right towel corner.
+2.
+The robot successfully grasps the corner.
+3.
+The robot folds the corner toward the top-left corner.
+4.
+The robot correctly locates the bottom-right corner.
+5.
+The robot completes the final towel alignment and tidying behavior.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

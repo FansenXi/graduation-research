@@ -1,0 +1,62 @@
+{
+  "recorded_at_utc": "2026-09-30T10:59:46.666629+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "asset_cache": "C:\\Users\\VanSun\\AppData\\Local\\Temp\\codex_embodied_policy_probe\\gym_aloha_assets_0_1_4",
+  "versions": {
+    "gym-aloha": "0.1.4",
+    "gymnasium": "1.3.0",
+    "mujoco": "3.8.1",
+    "dm-control": "1.0.41",
+    "numpy": "2.5.3"
+  },
+  "experiments": [
+    {
+      "env_id": "gym_aloha/AlohaTransferCube-v0",
+      "seed": 1701,
+      "control": "fixed small sinusoid, no learned policy",
+      "image_shape": [
+        480,
+        640,
+        3
+      ],
+      "action_shape": [
+        14
+      ],
+      "reset_seconds": 0.2805622999994739,
+      "steps_per_pass": 60,
+      "seconds_pass_a": 0.30716909999955533,
+      "seconds_pass_b": 0.3035087999996904,
+      "steps_per_second": 196.50293550847053,
+      "same_seed_initial_state_max_abs_error": 0.0,
+      "same_seed_trajectory_max_abs_error": 0.0,
+      "restored_integration_state_branch_max_abs_error": 0.0,
+      "render_file": "transfer_cube.png",
+      "status": "completed",
+      "scope": "No policy inference, training, capability success measurement, or regression prediction. Branch restores physical integration state only; full policy/wrapper histories need separate capture."
+    },
+    {
+      "env_id": "gym_aloha/AlohaInsertion-v0",
+      "seed": 1701,
+      "control": "fixed small sinusoid, no learned policy",
+      "image_shape": [
+        480,
+        640,
+        3
+      ],
+      "action_shape": [
+        14
+      ],
+      "reset_seconds": 0.021708500000386266,
+      "steps_per_pass": 60,
+      "seconds_pass_a": 0.31416300000000774,
+      "seconds_pass_b": 0.32220049999978073,
+      "steps_per_second": 188.57146897966317,
+      "same_seed_initial_state_max_abs_error": 0.0,
+      "same_seed_trajectory_max_abs_error": 0.0,
+      "restored_integration_state_branch_max_abs_error": 0.0,
+      "render_file": "insertion.png",
+      "status": "completed",
+      "scope": "No policy inference, training, capability success measurement, or regression prediction. Branch restores physical integration state only; full policy/wrapper histories need separate capture."
+    }
+  ]
+}

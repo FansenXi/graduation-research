@@ -1,0 +1,159 @@
+{
+  "retrieved_at_utc": "2026-09-30T11:11:20.001214+00:00",
+  "sources": [
+    {
+      "id": "2604.26689v4",
+      "url": "https://arxiv.org/html/2604.26689v4",
+      "sha256": "9e7eb63d6dbd1daac87f15b0dcd63e2e30c819d49ea7b8bea95e6ae58d5fca3c",
+      "html_file": "2604.26689v4.html",
+      "text_file": "2604.26689v4.txt",
+      "lines": 3031,
+      "status": "cached"
+    },
+    {
+      "id": "2606.29898v1",
+      "url": "https://arxiv.org/html/2606.29898v1",
+      "sha256": "dbb3b5c3c28213f5267c1b879871cecc684d7b26b381c938e64e9f9535b691a3",
+      "html_file": "2606.29898v1.html",
+      "text_file": "2606.29898v1.txt",
+      "lines": 1215,
+      "status": "cached"
+    },
+    {
+      "id": "2609.31760v1",
+      "url": "https://arxiv.org/html/2609.31760v1",
+      "sha256": "d0245f88d0c74a46980de93358060119e3ac28fd3b0544cb64dbef50a017b9dd",
+      "html_file": "2609.31760v1.html",
+      "text_file": "2609.31760v1.txt",
+      "lines": 2622,
+      "status": "cached"
+    },
+    {
+      "id": "2609.27612v1",
+      "url": "https://arxiv.org/html/2609.27612v1",
+      "sha256": "a266742d60ffa03f3630d6380dfe10016eb2f47aae1449f3908936ef942fb596",
+      "html_file": "2609.27612v1.html",
+      "text_file": "2609.27612v1.txt",
+      "lines": 1188,
+      "status": "cached"
+    },
+    {
+      "id": "2503.10966v4",
+      "url": "https://arxiv.org/html/2503.10966v4",
+      "sha256": "77e5bf1e5e2a711fbe4f347aab669f1f0c553276c8542b259b7e081ab93afecc",
+      "html_file": "2503.10966v4.html",
+      "text_file": "2503.10966v4.txt",
+      "lines": 1170,
+      "status": "cached"
+    },
+    {
+      "id": "2603.13616v1",
+      "url": "https://arxiv.org/html/2603.13616v1",
+      "sha256": "76ec520a3a7b37a6928267e38be2d9cd6adf6d5e5945811bb3b3f6c5898fe24c",
+      "html_file": "2603.13616v1.html",
+      "text_file": "2603.13616v1.txt",
+      "lines": 1519,
+      "status": "cached"
+    },
+    {
+      "id": "2606.20754v3",
+      "url": "https://arxiv.org/html/2606.20754v3",
+      "sha256": "80f46ff2b8298a8ab3eee9101e04064613dfbccf1c4739cf209ccee1e3f78d6f",
+      "html_file": "2606.20754v3.html",
+      "text_file": "2606.20754v3.txt",
+      "lines": 1195,
+      "status": "cached"
+    },
+    {
+      "id": "2608.26545v1",
+      "url": "https://arxiv.org/html/2608.26545v1",
+      "sha256": "f7dd2e252c3b63f66823c243edc08a1357b8aa4ab90e7d649be66db230ba29dc",
+      "html_file": "2608.26545v1.html",
+      "text_file": "2608.26545v1.txt",
+      "lines": 863,
+      "status": "cached"
+    },
+    {
+      "id": "2606.03598v2",
+      "url": "https://arxiv.org/html/2606.03598v2",
+      "sha256": "66f41cf7afd729f03af93502bafd1b43b35af99e266bd3695caaa4877e00d172",
+      "html_file": "2606.03598v2.html",
+      "text_file": "2606.03598v2.txt",
+      "lines": 1184,
+      "status": "cached"
+    },
+    {
+      "id": "2203.00538v4",
+      "url": "https://arxiv.org/html/2203.00538v4",
+      "sha256": "42e6f117fcf56616d352a670875449f29b006e963112b21d2d1b388193ae3392",
+      "html_file": "2203.00538v4.html",
+      "text_file": "2203.00538v4.txt",
+      "lines": 700,
+      "status": "cached"
+    },
+    {
+      "id": "2603.03818v2",
+      "url": "https://arxiv.org/html/2603.03818v2",
+      "sha256": "c5038b6a28e5e27f76e3d37ddce67128d0f2276b982d0cef1f011d3b79ed546c",
+      "html_file": "2603.03818v2.html",
+      "text_file": "2603.03818v2.txt",
+      "lines": 1136,
+      "status": "cached"
+    },
+    {
+      "id": "2605.26820v1",
+      "url": "https://arxiv.org/html/2605.26820v1",
+      "sha256": "a7a04569b908ad5707e10cc27140a4fdeb8fb589cd0de09e009f7bb87838f11d",
+      "html_file": "2605.26820v1.html",
+      "text_file": "2605.26820v1.txt",
+      "lines": 501,
+      "status": "cached"
+    },
+    {
+      "id": "2409.02561v2",
+      "url": "https://arxiv.org/html/2409.02561v2",
+      "sha256": "304a69439c78dd4e271136776f3a71d46e9908e98ecec5838fe22bd19f56f235",
+      "html_file": "2409.02561v2.html",
+      "text_file": "2409.02561v2.txt",
+      "lines": 629,
+      "status": "cached"
+    },
+    {
+      "id": "2412.04453v2",
+      "url": "https://arxiv.org/html/2412.04453v2",
+      "sha256": "11aea99f6c0880c0d34f3df37a0e2ed74edae83d633d168a9290193b25940823",
+      "html_file": "2412.04453v2.html",
+      "text_file": "2412.04453v2.txt",
+      "lines": 1619,
+      "status": "cached"
+    },
+    {
+      "id": "2609.29389v1",
+      "url": "https://arxiv.org/html/2609.29389v1",
+      "sha256": "99e23b8928b29028f2442ec46fa383fea3cc5e63e5cd4e661f8f02f9a14cfb75",
+      "html_file": "2609.29389v1.html",
+      "text_file": "2609.29389v1.txt",
+      "lines": 2305,
+      "status": "cached"
+    },
+    {
+      "id": "2603.11653v3",
+      "url": "https://arxiv.org/html/2603.11653v3",
+      "sha256": "fc6fc5e0fcfd532062862b762728de4a74183efa29b429b42c5cf75d8e1ff618",
+      "html_file": "2603.11653v3.html",
+      "text_file": "2603.11653v3.txt",
+      "lines": 1425,
+      "status": "cached"
+    },
+    {
+      "id": "2512.08333v3",
+      "url": "https://arxiv.org/html/2512.08333v3",
+      "sha256": "f01582c0c82ff153225435ec96f359b812a79d2ab70ba5e75a5d8eabe2655e88",
+      "html_file": "2512.08333v3.html",
+      "text_file": "2512.08333v3.txt",
+      "lines": 1052,
+      "status": "cached"
+    }
+  ],
+  "note": "Cached does not mean read. Formulas and tables should be checked against HTML."
+}

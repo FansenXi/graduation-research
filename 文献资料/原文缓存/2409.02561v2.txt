@@ -1,0 +1,629 @@
+Vision-Language Navigation with Continual Learning
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+Introduction
+Related Work
+Vision-and-Language Navigation
+Continual Learning
+Method
+Setting of Vision-Language Navigation
+Formulation of Vision-Language Navigation with Continual Learning
+Dual-loop Scenario Replay
+Structured Transformer VLN Agents with Continual Learning
+Experiments
+Experiment Setup
+Evaluation Protocol for VLNCL
+Implementation Details
+Comparative Experiment Results
+Resisting Forgetting and Transferring Evaluation
+Conclusion
+References
+License: arXiv.org perpetual non-exclusive license
+arXiv:2409.02561v2 [cs.AI] 23 Sep 2024
+Vision-Language Navigation with Continual Learning
+Zhiyuan Li
+Yanfeng Lv
+Ziqin Tu
+Di Shang
+Hong Qiao
+Abstract
+Vision-language navigation (VLN) is a critical domain within embedded intelligence, requiring agents to navigate 3D environments based on natural language instructions. Traditional VLN research has focused on improving environmental understanding and decision accuracy. However, these approaches often exhibit a significant performance gap when agents are deployed in novel environments, mainly due to the limited diversity of training data. Expanding datasets to cover a broader range of environments is impractical and costly.
+We propose the Vision-Language Navigation with Continual Learning (VLNCL) paradigm to address this challenge. In this paradigm, agents incrementally learn new environments while retaining previously acquired knowledge. VLNCL enables agents to maintain an environmental memory and extract relevant knowledge, allowing rapid adaptation to new environments while preserving existing information.
+We introduce a novel dual-loop scenario replay method (Dual-SR) inspired by brain memory replay mechanisms integrated with VLN agents. This method facilitates consolidating past experiences and enhances generalization across new tasks. By utilizing a multi-scenario memory buffer, the agent efficiently organizes and replays task memories, thereby bolstering its ability to adapt quickly to new environments and mitigating catastrophic forgetting.
+Our work pioneers continual learning in VLN agents, introducing a novel experimental setup and evaluation metrics. We demonstrate the effectiveness of our approach through extensive evaluations and establish a benchmark for the VLNCL paradigm. Comparative experiments with existing continual learning and VLN methods show significant improvements, achieving state-of-the-art performance in continual learning ability and highlighting the potential of our approach in enabling rapid adaptation while preserving prior knowledge.
+1State Key Laboratory of Multimodal Artificial Intelligence Systems,
+Institute of Automation, Chinese Academy of Science (CASIA) Beijing 100190, China
+2University of Chinese Academy of Sciences (UCAS), Beijing 100049, China
+lizhiyuan2022@ia.ac.cn, yanfeng.lv@ia.ac.cn
+Introduction
+Vision-Language Navigation (VLN) (Anderson et al. 2018) is crucial for the embedding intelligence field. The agent follows natural language instructions and moves around in the 3D environment. By integrating natural language processing, visual perception, and decision-making, the agent could navigate to the destination. Most research in VLN focuses on environment understanding ability improvement (Hong et al. 2020) and accuracy of target decision policy (Hao et al. 2020).
+While these advancements have significantly improved VLN performance, there is still a critical issue: the generalization of agents to diverse unseen scenes, which is essential for real-world applications.
+In practical scenarios, agents must continually adapt to new environments while retaining the knowledge acquired from previous tasks.
+The significant performance gap between seen and unseen (Anderson et al. 2018) environments underscores this challenge. The primary cause of this issue is the limited availability of diverse environmental data, which constrains the agents’ ability to generalize effectively (Zhang, Tan, and Bansal 2020).
+Yet, massively expanding the dataset with various environments is unrealistic and expensive (Shah et al. 2023). Therefore, we consider an alternative approach by introducing the continual learning (CL) framework.
+This framework enables the agents to incrementally learn and adapt to new environments while retaining the knowledge acquired from previous tasks (Srinivasan et al. 2022). By using this strategy, we aim to enhance the generalization capabilities of VLN agents, making them more robust and effective in real-world applications where they must navigate an ever-changing array of environments.
+To enable the VLN agent to accumulate knowledge from tasks, handling the challenge known as catastrophic forgetting (French 1999) is vital. We combine it with vision-language navigation tasks to introduce the Vision-Language Navigation with Continual Learning (VLNCL) paradigm. The agent must continuously accumulate information and maintain former knowledge by motivating the agent with new tasks. That means a balance between stability and plasticity (Kim et al. 2023). Furthermore, considering that real-world tasks often occur within the same environment simultaneously, we split the tasks by scene to raise them to the agent. This way, tasks are divided into different domains.
+Figure 1: The pipeline of Vision-Language Navigation with Continual Learning (VLNCL). The agent is trained in the seen dataset to achieve the base agent. When encountering various unseen tasks, the VLNCL paradigm requires the agent to continuously learn from new tasks while not forgetting former scene information.
+Building on this foundation, we propose the dual-loop scenario replay vision-language navigation agent (Dual-SR) as a novel method for VLNCL. Inspired by the mechanism of memory replay in the resting brain (Zhong, Yan, and Xie 2024), we designed a dual-loop memory replay framework to enable the model to consolidate earlier scenario memories while balancing new task learning. Randomly replaying scenario memory from the memory buffer of the agent brings a former task memory bias while the inner loop weight updates learning new tasks (Rolnick et al. 2019).
+Then, the agent applies the meta-learning-based outer loop weight updates to balance the new and old weights while alleviating the overfitting problem caused by the single scenario task data (Javed and White 2019).
+Additionally, to effectively retain diverse environmental knowledge, we design a memory buffer based on task domains that allow agents to store and replay memories from different scenes.
+To assess VLNCL agents, we propose two metrics: Unseen Transfer (UT) for evaluating knowledge transfer and Seen Transfer (ST) for assessing continual learning. UT measures generalization by testing the agent in new scenes with unseen tasks. ST evaluates continual learning by applying the agent to all seen task domains after training.
+Making the VLN agent able to perform continual learning in new tasks brings the advantage of increasing task performance and increasing task generalization. Comparative experiments were also conducted extensively with several CL methods used in other fields and previous VLN agents to verify the advances of our approach. Experiments show state-of-the-art performance in continual learning ability.
+To summarize the contribution of this work:
+•
+We introduce the Vision-Language Navigation with Continual Learning (VLNCL) paradigm and metrics, enabling VLN agents to adapt to new unseen environments while retaining prior knowledge for improving generalization.
+•
+We propose Dual-loop Scenario Replay (Dual-SR), a novel approach inspired by the brain memory system, which enables continual learning in VLN agents. Experimental results showed a 16% success rate rise compared with the base model.
+•
+We design a multi-scenario memory buffer that organizes task memories by environment type, facilitating rapid adaptation and balancing tasks across scenarios.
+•
+Our work focuses on continual learning in VLN agents, reduces catastrophic forgetting, and improves knowledge transfer, setting a benchmark in the field. Comparative experiments also confirm its robustness and effectiveness.
+Related Work
+Vision-and-Language Navigation
+Vision-and-Language Navigation (VLN) aims to develop intelligent agents capable of interacting with humans using natural language, perceiving the environment, and executing real-world tasks. This field has attracted significant attention across natural language processing, computer vision, robotics, and machine learning. Anderson et al. (Anderson et al. 2018) laid the foundation by introducing the Room-to-Room (R2R) dataset, where agents navigate virtual indoor environments using a simulator. Building on R2R, researchers quickly established other VLN benchmarks like R4R (Jain et al. 2019) and RxR (Ku et al. 2020).
+For outdoor navigation, Touchdown (Chen et al. 2019) is a crucial benchmark where agents navigate a simulated New York City street view. Conversational navigation tasks, such as CVDN (Thomason et al. 2020) and HANNA (Nguyen and Daumé III 2019), enable agents to interact with humans to aid navigation. Remote object navigation tasks, including REVERIE (Qi et al. 2020) and SOON (Zhu et al. 2021), require agents to infer object locations and identify them based on language instructions.
+To address cross-modal alignment, PTA (Landi et al. 2021) leverages CNN-based visual features, while HAMT (Chen et al. 2021) incorporates long-term history into multimodal decision-making using a hierarchical vision transformer. Kerm (Li et al. 2023) models relationships between scenes, objects, and directions using graphs. For navigation decisions, Dreamwalker (Wang et al. 2023) employs reinforcement learning with an intrinsic reward for cross-modal matching. Transformer-based models (Zhao et al. 2022) have also gained popularity, integrating visual and linguistic information to enhance decision-making.
+Despite these advances, introducing new environments requires retraining on seen environments to prevent catastrophic forgetting, leading to high costs and limited adaptability. Thus, enabling VLN agents with continual learning capabilities is crucial.
+Continual Learning
+Continual learning is vital for agents to acquire new tasks without forgetting prior ones. Compared with traditional machine learning, which relies on static datasets, continual learning processes sequential data streams, making earlier data inaccessible. First introduced by Thrun (Thrun 1998), recent research has focused on mitigating catastrophic forgetting (McCloskey and Cohen 1989). Approaches in this field generally fall into three categories: rehearsal-based, regularization-based, and parameter isolation methods.
+Rehearsal-based methods, like experience replay, retain data from previous tasks to update the model during new task training (Chaudhry et al. 2019). Techniques by Lopez-Paz (Lopez-Paz and Ranzato 2017) and Chaudhry (Chaudhry et al. 2018) use data replay to prevent gradient conflicts. While combined with meta-learning and experience replay, these methods help optimize network features and reduce conflicts between tasks (Le et al. 2019; Ho et al. 2023). Capacity expansion approaches (Liu et al. 2022; Ramesh and Chaudhari 2021) and online meta-learning (Gupta, Yadav, and Paull 2020) offer additional strategies to mitigate forgetting.
+In the VLN domain, continual learning research is still developing. Jeong et al. (Jeong et al. 2024) recently proposed rehearsal-based methods like ”PerpR” and ”ESR” to alleviate the catastrophic forgetting problem that occurs when new tasks are continuously input. This work raises the possibility of combining continual learning with visual-language navigation. However, this work only focuses on alleviating catastrophic forgetting but ignores the necessity of continuously improving the generalization ability of intelligent agents in unfamiliar environments in real application scenarios. Further refinement of the continual learning framework and evaluation metrics is needed.
+Method
+Setting of Vision-Language Navigation
+Vision-language navigation (VLN) involves an agent navigating photorealistic indoor environments based on visual inputs $\mathbf{V}$ and language instructions $\mathbf{I}$ . This problem can be modeled as a Markov Decision Process, where the agent’s state at each time step $s_{t}$ represents its visual observation and position in the environment. The agent’s policy $\pi$ maps these states to actions $a_{t}$ that lead the agent toward the desired goal. The learning process involves minimizing the expected loss over a trajectory $\tau$ generated by the agent’s policy $\pi$ :
+|
+| $\mathbb{E}_{\tau\sim\pi}\left[\sum_{t=0}^{T}L(s_{t},a_{t})\right]$
+|
+| (1)
+where $L(s_{t},a_{t})$ is the loss at each time step. The integration of vision and language occurs by projecting $\mathbf{I}$ and $\mathbf{V}$ into a common feature space, creating a joint embedding space.
+This embedding allows the agent to align visual cues with linguistic references, enabling accurate navigation.
+Formulation of Vision-Language Navigation with Continual Learning
+In practical applications, agents must adapt to unseen environments while retaining knowledge from previously encountered scenes. To this end, we adopt a continual learning approach for vision-language navigation (VLN), where the validation dataset is split into multiple data streams, simulating different task domains. Each data stream consists of tasks from a specific scene, allowing the agent to learn across various environments without forgetting previously learned tasks sequentially.
+We partition the dataset into $d$ task domains, denoted as $\mathcal{TD}=\{td_{1},td_{2},\dots,td_{d}\}$ , where each $td_{i}$ represents a distinct scene and task domains are considered independent. Each task domain $td_{i}$ is modeled as a distribution $D_{td_{i}}$ in this setting. We reformulate the loss function from the VLN setting to the VLNCL setting as follows:
+|
+| $\mathbb{E}_{\tau\sim\pi}\left[\sum_{i=1}^{d}\sum_{t=0}^{T_{i}}\mathcal{L}(s_{t}^{(i)},a_{t}^{(i)})\right],$
+|
+| (2)
+where $T_{i}$ is the time horizon for task domain $td_{i}$ , $s_{t}^{(i)}$ and $a_{t}^{(i)}$ are the agent’s state and action in domain $td_{i}$ at time $t$ , respectively. The continual learning framework generalizes this to multiple task domains, allowing the agent to adapt progressively to new environments. This framework improves performance in unseen environments by balancing the trade-off between retaining knowledge and promoting generalization.
+Dual-loop Scenario Replay
+In the VLNCL setup, agents must minimize forgetting and improve transfer learning by leveraging prior knowledge to improve performance on current and former tasks. However, most existing VLN agents struggle with continual learning, unlike humans, who efficiently learn from a few examples by integrating sensory input with long-term memory (Goelet et al. 1986). The human brain continuously extracts and stores knowledge, reinforcing long-term memory through replay during rest (Dewar et al. 2012). Inspired by this, we propose the Dual-loop Scenario Replay Continual Learning (Dual-SR) algorithm for VLN agents. This algorithm simulates working memory as an inner loop and long-term memory as an outer loop, creating two weight update loops to balance prior and current task information while enhancing generalization.
+Figure 2: The overview of Dual-loop Scenario Replay (Dual-SR) algorithm for the VLN agent.
+When the agent receives new, unseen task domain data, it randomly replays former tasks from the memory buffer to update the inner loop. After the new task domain learning process finishes, the agent performs the outer loop update to balance agent parameters.
+In the VLNCL setup, agents might encounter an overfitting problem due to the limited samples. Hence, we leverage the meta-update mechanism in the Reptile algorithm (Nichol, Achiam, and Schulman 2018) to mimic long-term memory formation. The reptile algorithm is equivalent in effectiveness to MAML (Genzel et al. 2015), which provides a means for models to acquire a standard structure from the current task domain, enabling them to adapt to other similar new tasks quickly. Thus, we can maximize generalization ability rather than data fitting. By that, the outer loop can improve the generalization capacity of agents. In the outer loop, the update of weight can be defined as:
+|
+| $\theta=\theta+\beta*(\theta^{{}^{\prime}}-\theta)$
+|
+| (3)
+where $\theta$ , $\theta^{{}^{\prime}}$ , and $\beta$ separately denote weights of the model before the inner cycle, weights after it, and meta-learning rate.
+To mimic the brain’s abstraction and consolidation of long-term memories (Goelet et al. 1986), we designed the inner loop by simulating the memory retrieval in working memory. The agent can train with stable data selected randomly from previous task domains by maintaining the buffer and replaying old samples in the inner loop. Applying the memory buffer can ensure each former task is equally likely to be selected in the buffer. The newly received samples are combined with randomly selected old samples from the buffer to form a mini-batch, which is then used for meta-learning.
+In the inner loop, the update of the model can be defined as:
+|
+| $U_{k}(\theta)=\theta-\alpha\circ\nabla L_{(a_{t}\mid\mathbf{V},\mathbf{I})}(\theta)$
+|
+| (4)
+where $U_{k}(\theta)$ is a update by learning $(a_{t}\mid\mathbf{V},\mathbf{I})$ and $\alpha$ are parameters of the meta-learner to be learned, and $\circ$ denotes element-wise product. Specifically, $\alpha$ is a vector of the same size as $\theta$ that decides both the update direction and learning rates.
+Meta-updates can extract common structures learned across tasks, thereby enhancing the knowledge transfer capabilities of agents. The VLNCL setup exposes agents to a dynamic and unpredictable data stream. This procedure necessitates that agents adapt and perform effectively across an evolving array of tasks without following a predefined sequence. This approach differs significantly from traditional methods that require partitioning a fixed dataset into multiple batches for a set number of tasks. To address this, we implement experience replay within the inner loop. By storing task indices, the agent can revisit and leverage previously learned tasks when faced with new ones.
+This approach contrasts with traditional replay-based methods, which indiscriminately use memory across all tasks. Our method randomly replays scenarios within each task domain to ensure balance. Additionally, we introduce the memory buffer size $Z$ .
+When a task belongs to a previous task domain and the task ID $t$ is a multiple of $Z$ , the agent updates the memory buffer $M$ by replacing one of the tasks in the corresponding domain with the current task.
+The agent efficiently manages memory size by updating scenario memory between task domains, even when handling many tasks. This strategy also encourages the model to prioritize tasks inspired by working memory principles.
+Algorithm 1 Dual-loop Scenario Replay (Dual-SR)
+Input: Base parameters $\theta$ , buffer $M$ , learning rates $\alpha$ , $\beta$ , replay number $rs$ .
+Output: Updated parameters $\theta$ .
+1:
+Initialize $\theta\leftarrow\theta_{0}$ , $M\leftarrow\emptyset$
+2:
+for each task domain $s$ do
+3:
+for each task batch $B_{t}\in s$ do
+4:
+Random sampling $B_{M}=sample(rs,M)$
+5:
+Sample batches $B_{t}$ from $s$ and $B_{M}$ from $M$
+6:
+Update $\theta\leftarrow\theta-\alpha\circ\nabla L(\theta;B_{t}\cup B_{M})$
+7:
+end for
+8:
+Update $\theta\leftarrow\theta+\beta*(\theta^{\prime}-\theta)$
+9:
+Update $M$ with $s$
+10:
+end for
+11:
+return $\theta$
+Structured Transformer VLN Agents with Continual Learning
+Building upon the Dual-SR algorithm, we employ a cross-modal structured transformer (Zhao et al. 2022; Chen et al. 2021; Lu et al. 2019) as the planner to enhance the performance of the VLN agent in continual learning settings. The Dual-SR algorithm provides the foundation for this approach by balancing integrating new information and retaining prior knowledge. At each navigation step $t$ , the model processes five forms of tokens, global token $\mathbf{g}_{t-1}$ , candidate target tokens $\mathbf{C}=\{\mathbf{c}_{t-1}^{1},\mathbf{c}_{t-1}^{2},\ldots,\mathbf{c}_{t-1}^{q}\}$ , history tokens $\mathbf{H}=\{\mathbf{h}_{t-1}^{1},\mathbf{h}_{t-1}^{2},\ldots,\mathbf{h}_{t-1}^{t-1}\}$ , encoded instruction tokens $\mathbf{I}=\{\mathbf{i}_{0},\mathbf{i}_{1},\ldots,\mathbf{i}_{m}\}$ , and encoded vision tokens $\mathbf{V}=\{\mathbf{v}_{t}^{1},\mathbf{v}_{t}^{2},\ldots,\mathbf{v}_{t}^{n}\}$ . The instruction tokens remain constant through time to reduce computation, and other tokens are updated based on previous time steps. The system initializes the global token as the sentence embedding $\mathbf{g}_{0}=i_{0}$ .
+To encode candidate target tokens, we apply the grid coding form to address the modeling of possible long-term target challenges in unseen scenes. Each cell center can represent a potential navigation target token by discretizing the environment into a $d\times d$ grid to cover the navigation area. Initially, candidate target tokens $\mathbf{c}_{0}^{1},\mathbf{c}_{0}^{2},\ldots,\mathbf{c}_{0}^{q}$ are created using the positional embedding of the targets, formulated as:
+|
+| $\mathbf{c}_{0}^{i}=f_{\phi_{P}}(\mathbf{s}_{j})\cdot\mathbf{i}_{0},\quad j\in\{1,2,\ldots,q\}$
+|
+| (5)
+where $f_{P}$ is the positional encoder, $\mathbf{s}_{i}$ is the spatial location expressed by position coordinates, $\phi_{P}$ is the parameter of encoder, and $\mathbf{x}_{0}$ is the sentence embedding.
+During navigation, these candidate target tokens are refined with new visual clues and instruction tokens to predict a more precise long-term target. The probability of each target being the navigation destination is calculated using a multi-layer perceptron (MLP) based target predictor:
+|
+|
+$\begin{aligned} P(\mathbf{c}_{t}^{i}\mid\theta)=\text{softmax}\{\text{MLP}(\mathbf{c}_{t}^{i}\cdot\mathbf{g}_{t})\},\quad i\in\{1,2,\ldots,q\}\end{aligned}$
+|
+| (6)
+where $\mathbf{g}_{t}$ is the global token.
+The agent constructs and maintains a structured representation of the explored area with the transformer architecture to capture the structured environment layouts. At time step $t$ , the model constructs a graph $\mathcal{S}_{t}$ , where the nodes represent previously visited locations and the edges represent the navigability of those locations. We construct the history token $\mathbf{h}_{t}^{t}$ using panoramic view embedding, action embedding, temporal embedding, and positional embedding as follows:
+|
+| $\mathbf{h}_{t}^{t}=f_{V}(\mathbf{v}_{t}^{1},\ldots,\mathbf{v}_{t}^{n})+f_{A}(\mathbf{r}_{t})+f_{T}(t)+f_{P}(\mathbf{s}_{t})$
+|
+| (7)
+where $f_{V}$ is a panoramic visual feature extractor, $\mathbf{r}_{t}=(\sin{\theta},\cos{\theta},\sin{\varphi},\cos{\varphi})$ is the moving direction, $f_{A}$ is the action encoder, $f_{T}$ is the temporal encoder, and $f_{P}$ is the positional encoder.
+The adjacency matrix $\mathbf{E}$ of history tokens at time step $t$ is defined such that if a navigation viewpoint $n_{j}$ is navigable from $n_{i}$ , then $\mathbf{E}_{ij}=1$ ; otherwise, $\mathbf{E}_{ij}=0$ . The attention mask matrix $\mathbf{M}$ controls the information flow among tokens, with a sub-matrix $\mathbf{M}_{H}$ for history tokens:
+|
+| $\mathbf{M}_{H}\leftarrow\mathbf{M}_{H}\ast\mathbf{E}$
+|
+| (8)
+where $\ast$ denotes element-wise multiplication.
+The structured transformer enables the agent to access structured information of the past, allowing decisions from adjacent and previously visited locations. The local action space at time step $t$ is:
+|
+| $\mathcal{A}_{t}^{L}=\{\tau(\hat{\mathbf{v}}_{t}^{1}),\tau(\hat{\mathbf{v}}_{t}^{2}),\ldots,\tau(\hat{\mathbf{v}}_{t}^{k_{t}})\}$
+|
+| (9)
+and the global action space is:
+|
+| $\mathcal{A}_{t}^{G}=\{\tau(\hat{\mathbf{v}}_{t}^{1}),\ldots,\tau(\hat{\mathbf{v}}_{t}^{k_{t}}),\tau(\mathbf{h}_{t}^{1}),\ldots,\tau(\mathbf{h}_{t}^{t-1})\}$
+|
+| (10)
+where $\tau$ maps the token to its corresponding location. The probability of each possible action is:
+|
+|
+$\begin{aligned} \pi(a_{t}\mid\theta)=\text{softmax}\{\text{MLP}(\tau^{-1}(a_{t})\cdot\mathbf{g}_{t})\},\quad a_{t}\in\mathcal{A}_{t}^{G}\end{aligned}$
+|
+| (11)
+The optimization of the model involves both imitation learning (IL) loss $L_{IL}$ and reinforcement learning (RL) loss $L_{RL}$ , alternating between teacher forcing (using ground truth actions) and student forcing (using actions sampled from the policy). To further consider the action chosen and target chosen, the history teacher loss $L_{HT}$ and target prediction loss $L_{T}$ are incorporated.
+The history teacher loss is defined as:
+|
+| $L_{HT}=-\sum_{t=1}^{T}\log\pi(a_{t}\mid\theta)$
+|
+| (12)
+and the target prediction loss is:
+|
+| $L_{T}=-\sum_{t=1}^{T}\log P(\mathbf{c}_{t}^{i}\mid\theta)$
+|
+| (13)
+where the $i$ -th target token is closest to the navigation destination.
+The total loss function is given by:
+|
+| $L=\alpha_{1}L_{IL}+\alpha_{2}L_{RL}+\alpha_{3}L_{HT}+\alpha_{4}L_{T}$
+|
+| (14)
+where $\alpha_{i}$ are the loss coefficients.
+After training the foundational model, the agent prompts continual learning inference within validation environments. The agent processes the task-domain-based data stream sequentially for the Val-Seen and Val-Unseen splits. The agent executes the inner loop based on the loss function specified in Equation 4 to iteratively update parameters $\theta$ , achieved through continuous memory buffer updates and scenario replays. Upon completing the learning for the current task domain, the agent proceeds to perform the outer loop as described in Equation 3.
+The continual learning methodology equips the VLN agent to learn and adapt within complex environments, maintaining and enhancing knowledge across multiple tasks. The Dual-SR algorithm in structured transformers allows for effective navigation and adaptation capabilities in continually changing scenarios.
+Experiments
+Experiment Setup
+The experiment adopts the VLNCL framework and divides the R2R dataset (Anderson et al. 2018) into distinct task domains to evaluate resistance to forgetting and knowledge transfer capabilities.
+By sequentially inputting each task domain into the agent, we separately assess the average Seen Transfer (ST) and Unseen Transfer (UT) across each dataset split.
+Table 1: Number of task domains in each R2R dataset split.
+| Dataset Split
+| Train Seen
+| Val Seen
+| Val Unseen
+| Task Domain Number
+| $55$
+| $53$
+| $8$
+For comparative experiments, we implemented the latest unpublished related work with the corresponding setup and a prior study incorporating continual learning. We also compared our approach with other VLN agents to validate performance on the test unseen split and confirm that continual learning enhances agent performance.
+Evaluation Protocol for VLNCL
+To assess the forgetting resistance and knowledge transfer abilities of the VLNCL agent, we introduce two metrics: Seen Transfer (ST) and Unseen Transfer (UT), analogous to Backward and Forward Transfer in continual learning. ST measures the average performance difference on the $i$ -th task domain after training on $T$ domains compared to training on the first $i$ domains ( $i<T$ ). UT evaluates the average performance difference on unseen tasks after training on $T$ domains compared to the base agent. As training progresses, unseen tasks diminish as the agent encounters them.
+Note that the unseen task domain set is a subset of the validation task set, divided into several scenario-related data streams that feed the agent sequentially. Therefore, the unseen task domain set is dynamic.
+Formally, the validation task set is separated into $d$ task domains $\mathcal{S}=\{s_{1},s_{2},...,s_{d}\}$ . The initial unseen task domain set is $\mathcal{S}_{unseen}^{0}=\{s_{1},s_{2},...,s_{d}\}$ . After the agent encounters task domain $s_{1}$ , the unseen task domain set is updated with $\mathcal{S}_{unseen}^{1}=\{s_{2},s_{3},...,s_{d}\}$ . Hence, the Seen Transfer is defined as
+|
+| $ST=\frac{1}{T-1}\sum_{i=1}^{T-1}SR_{T}(s_{i})-SR_{i}(s_{i})\quad s_{i}\in\mathcal{S}_{seen}^{T}$
+|
+| (15)
+The Unseen Transfer is defined as
+|
+|
+$\begin{aligned} UT=\frac{1}{T-1}\sum_{i=2}^{T}SR_{i-1}(s_{i})-SR_{0}(s_{i})\quad s_{i}\in\mathcal{S}_{unseen}^{T}\end{aligned}$
+|
+| (16)
+where the $SR_{j}(s_{i})$ is the average success rate in the task domain $s_{i}$ for agent after trained on the $j$ task domain. The $SR_{0}(s_{i})$ represents the success rate of the base agent.
+Implementation Details
+The agent’s hyperparameters and the structured transformer architecture align with those utilized in previous studies. The candidate target grid size, $d$ , is set to 5, resulting in a $5\times 5$ grid with a spacing of 6 meters between adjacent positions. The agent follows the ground-truth path when applying teacher force under specific loss configurations. Conversely, actions are sampled from the predicted probability distribution during student forcing, leveraging distinct loss configurations.
+We train the base model using the Adam optimizer on two NVIDIA V100 GPUs for 100,000 iterations, employing a batch size of 20 and a learning rate of $1\times 10^{-5}$ over 72 GPU hours.
+Continual learning is subsequently conducted on two NVIDIA V100 GPUs for 1k iterations per task domain with learnable learning rates.
+Comparative Experiment Results
+To evaluate the task performance of our agent, we compared its results on the test unseen split against single-run performances of other VLN agents on the R2R dataset. The methods included in this comparison are Seq2Seq (Anderson et al. 2018), SSM (Wang et al. 2021), EnvDrop (Tan, Yu, and Bansal 2019), AuxRN (Zhu et al. 2020), CCC (Wang et al. 2022), PREVALENT (Hao et al. 2020), AirBERT (Guhur et al. 2021), VLN $\circlearrowright$ BERT (Hong et al. 2021) (init. OSCAR). The baseline used the base agent’s performance before applying continual learning. We further compared the performance before and after continuous learning to demonstrate the potential of CL approaches.
+Table 2:
+We compare the single-run performance on the test unseen split of the R2R dataset. The last row presents the performance before and after applying continuous learning.
+| Method
+| TL
+| NE $\downarrow$
+| OSR $\uparrow$
+| SR $\uparrow$
+| SPL $\uparrow$
+| Human
+| $11.85$
+| $1.61$
+| $90$
+| $86$
+| $76$
+| Base(Before CL)
+| 19.41
+| 5.87
+| 57
+| 43
+| 37
+| Seq2Seq
+| 8.13
+| 7.85
+| 27
+| 20
+| 18
+| SSM
+| 20.40
+| 4.57
+| 50
+| 61
+| 46
+| EnvDrop
+| 11.66
+| 5.23
+| 59
+| 51
+| 47
+| AuxRN
+| -
+| 5.15
+| -
+| 55
+| 51
+| CCC
+| -
+| 5.30
+| -
+| 51
+| 48
+| PREVALENT
+| 10.51
+| 5.30
+| 61
+| 54
+| 57
+| AirBERT
+| 10.51
+| 5.30
+| -
+| 54
+| 51
+| VLN $\circlearrowright$ BERT
+| 12.34
+| 4.59
+| -
+| 57
+| 53
+| Dual-SR(Ours)
+| 17.90
+| 4.54
+| 65
+| 59
+| 51
+| Performance Rise
+| -
+| -1.33
+| 8
+| 16
+| 14
+The comparative results demonstrate that our method significantly enhances the task performance of the agent. The success rate increased by 16%, and the oracle success rate increased by 8% compared to the base agent, highlighting the substantial potential of a continual learning approach in VLN agents. Moreover, our results have achieved state-of-the-art performance in continual learning ability. Unlike agents that rely on elaborate environmental understanding mechanisms or meticulous fine-tuning, agents with CL capabilities can consistently enhance their performance in new scenes. However, integrating a more advanced inference architecture with the CL approach can significantly improve the agent’s performance.
+Resisting Forgetting and Transferring Evaluation
+With continual learning, we introduce the concepts of Seen Transfer and Unseen Transfer for the VLN agent to evaluate its resistance to forgetting and ability to transfer knowledge. To assess forgetting resistance, we apply the average Seen Transfer to the validation train split and the validation seen split. We utilize the average Unseen Transfer on the validation unseen split to evaluate the agent’s capability to transfer knowledge. As a baseline, we use the results of fine-tuning each task domain.
+The Seen Transfer measures the agent’s performance on the seen task domain set, $\mathcal{S}_{seen}^{T}$ , within the current split, determining whether the agent retains its prior knowledge. In contrast, Unseen Transfer evaluates performance on the unseen task domain set, $\mathcal{S}_{unseen}^{T}$ , within the current split, assessing knowledge transfer from previous tasks to current ones.
+| Method
+| ST (Avg) $\uparrow$
+| UT (Avg) $\uparrow$
+| Train Seen
+| Val Seen
+| Val Unseen
+| Fine-tune
+| -15.10
+| -10.59
+| -8.03
+| Dual-SR
+| -8.49
+| -6.00
+| 2.18
+Table 3: Experiment results of the vision language navigation with continual learning agent in seen and unseen transfer.
+The experimental results demonstrated that our method has advantages in forgetting resistance and knowledge transfer. To further elucidate these capabilities, we present the changes in success rates across different splits in Figure 3. In the Val Unseen split, we evaluate the success rate in the unseen portion to assess knowledge transfer ability. Conversely, in the Val Seen and Train Seen splits, we consider the success rate in the seen portion to evaluate the agent’s forgetting resistance.
+Figure 3: The demonstration of success rate change while continuously learning new task domains. Part a is the performance in the Val Unseen split and evaluated on the unseen task domain set $\mathcal{S}_{unseen}^{T}$ to demonstrate the knowledge transfer capability. Parts b and c are performances in Train Seen and Val Seen splits on the seen task domain set $\mathcal{S}_{seen}^{T}$ to demonstrate the resistance ability to forget.
+Additionally, we can track the highest and lowest Success Rates (SR) and Oracle Success Rates (OSR) across all dataset splits in Table 4. The evaluation of performance also follows the VLNCL setup. This result allows us to observe the changes in performance more clearly.
+| Method
+| Type
+| Train Seen
+| Val Seen
+| Val Unseen
+| SR
+| OSR
+| SR
+| OSR
+| SR
+| OSR
+| Fine-tune
+| Init
+| 85.27
+| 89.27
+| 54.31
+| 61.37
+| 51.24
+| 62.69
+| Max
+| 62.20
+| 67.33
+| 46.67
+| 51.85
+| 52.56
+| 62.20
+| Min
+| 9.64
+| 16.22
+| 5.83
+| 13.51
+| 34.43
+| 38.82
+| Dual-SR
+| Init
+| 85.27
+| 89.27
+| 54.31
+| 61.37
+| 51.24
+| 62.69
+| Max
+| 78.67
+| 86.60
+| 69.00
+| 71.74
+| 65.08
+| 73.59
+| Min
+| 34.80
+| 41.93
+| 18.75
+| 25.00
+| 45.65
+| 57.38
+Table 4: Tracking the minimum and maximum Success Rates (SR) and Oracle Success Rates (OSR). ’Init’ represents the agent’s performance before continual learning.
+Analyzing performance changes shows that our method exhibits strong resistance to forgetting and robust knowledge transfer capabilities. Our method consistently improves performance on unseen tasks in the Val Unseen split, highlighting the significant generalization capability introduced by continual learning in VLN agents. In the Val Seen and Train Seen splits, our method also shows substantial performance retention on seen tasks, with a success rate drop of only 20% after processing a sequence of 50 different scenario tasks. These results indicate that the agent effectively mitigates forgetting across long-term task domains. Consequently, we propose a benchmark for the Vision-Language Navigation with Continual Learning paradigm.
+By implementing a continual learning approach in VLN agents, we enhance their ability to generalize effectively to unseen environments, paving the way for broader real-world applications of VLN agents.
+Conclusion
+This paper presents the Vision-Language Navigation with Continual Learning (VLNCL) paradigm, where the agent learns from unseen tasks while retaining knowledge from prior scenarios, closely reflecting real-world application demands. To achieve this, we introduce the Dual-loop Scenario Replay (Dual-SR) algorithm, which improves the agent’s generalization and task performance. We also establish a benchmark for VLNCL using the R2R dataset. Experiments demonstrate that our method surpasses existing continual learning approaches under comparable conditions, advancing VLN agent performance and setting the stage for further research into real-world application-ready agents. Our future work will concentrate on developing more sophisticated inference mechanisms and advancing continual learning strategies to improve generalization.
+References
+Anderson et al. (2018)
+Anderson, P.; Wu, Q.; Teney, D.; Bruce, J.; Johnson, M.; Sünderhauf, N.; Reid, I.; Gould, S.; and Van Den Hengel, A. 2018.
+Vision-and-language navigation: Interpreting visually-grounded navigation instructions in real environments.
+In Proceedings of the IEEE conference on computer vision and pattern recognition, 3674–3683.
+Chaudhry et al. (2018)
+Chaudhry, A.; Ranzato, M.; Rohrbach, M.; and Elhoseiny, M. 2018.
+Efficient lifelong learning with a-gem.
+arXiv preprint arXiv:1812.00420.
+Chaudhry et al. (2019)
+Chaudhry, A.; Rohrbach, M.; Elhoseiny, M.; Ajanthan, T.; Dokania, P. K.; Torr, P. H.; and Ranzato, M. 2019.
+On tiny episodic memories in continual learning.
+arXiv preprint arXiv:1902.10486.
+Chen et al. (2019)
+Chen, H.; Suhr, A.; Misra, D.; Snavely, N.; and Artzi, Y. 2019.
+Touchdown: Natural language navigation and spatial reasoning in visual street environments.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, 12538–12547.
+Chen et al. (2021)
+Chen, S.; Guhur, P.-L.; Schmid, C.; and Laptev, I. 2021.
+History aware multimodal transformer for vision-and-language navigation.
+Advances in neural information processing systems, 34: 5834–5847.
+Dewar et al. (2012)
+Dewar, M.; Alber, J.; Butler, C.; Cowan, N.; and Della Sala, S. 2012.
+Brief wakeful resting boosts new memories over the long term.
+Psychological science, 23(9): 955–960.
+French (1999)
+French, R. M. 1999.
+Catastrophic forgetting in connectionist networks.
+Trends in cognitive sciences, 3(4): 128–135.
+Genzel et al. (2015)
+Genzel, L.; Spoormaker, V.; Konrad, B.; and Dresler, M. 2015.
+The role of rapid eye movement sleep for amygdala-related memory processing.
+Neurobiology of learning and memory, 122: 110–121.
+Goelet et al. (1986)
+Goelet, P.; Castellucci, V. F.; Schacher, S.; and Kandel, E. R. 1986.
+The long and the short of long–term memory—a molecular framework.
+Nature, 322(6078): 419–422.
+Guhur et al. (2021)
+Guhur, P.-L.; Tapaswi, M.; Chen, S.; Laptev, I.; and Schmid, C. 2021.
+Airbert: In-domain pretraining for vision-and-language navigation.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision, 1634–1643.
+Gupta, Yadav, and Paull (2020)
+Gupta, G.; Yadav, K.; and Paull, L. 2020.
+Look-ahead meta learning for continual learning.
+Advances in Neural Information Processing Systems, 33: 11588–11598.
+Hao et al. (2020)
+Hao, W.; Li, C.; Li, X.; Carin, L.; and Gao, J. 2020.
+Towards learning a generic agent for vision-and-language navigation via pre-training.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition, 13137–13146.
+Ho et al. (2023)
+Ho, S.; Liu, M.; Du, L.; Gao, L.; and Xiang, Y. 2023.
+Prototype-guided memory replay for continual learning.
+IEEE Transactions on Neural Networks and Learning Systems.
+Hong et al. (2020)
+Hong, Y.; Rodriguez, C.; Qi, Y.; Wu, Q.; and Gould, S. 2020.
+Language and visual entity relationship graph for agent navigation.
+Advances in Neural Information Processing Systems, 33: 7685–7696.
+Hong et al. (2021)
+Hong, Y.; Wu, Q.; Qi, Y.; Rodriguez-Opazo, C.; and Gould, S. 2021.
+A Recurrent Vision-and-Language BERT for Navigation.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), 1643–1653.
+Jain et al. (2019)
+Jain, V.; Magalhaes, G.; Ku, A.; Vaswani, A.; Ie, E.; and Baldridge, J. 2019.
+Stay on the path: Instruction fidelity in vision-and-language navigation.
+arXiv preprint arXiv:1905.12255.
+Javed and White (2019)
+Javed, K.; and White, M. 2019.
+Meta-learning representations for continual learning.
+Advances in neural information processing systems, 32.
+Jeong et al. (2024)
+Jeong, S.; Kang, G.-C.; Choi, S.; Kim, J.; and Zhang, B.-T. 2024.
+Continual Vision-and-Language Navigation.
+arXiv preprint arXiv:2403.15049.
+Kim et al. (2023)
+Kim, S.; Noci, L.; Orvieto, A.; and Hofmann, T. 2023.
+Achieving a better stability-plasticity trade-off via auxiliary networks in continual learning.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, 11930–11939.
+Ku et al. (2020)
+Ku, A.; Anderson, P.; Patel, R.; Ie, E.; and Baldridge, J. 2020.
+Room-across-room: Multilingual vision-and-language navigation with dense spatiotemporal grounding.
+arXiv preprint arXiv:2010.07954.
+Landi et al. (2021)
+Landi, F.; Baraldi, L.; Cornia, M.; Corsini, M.; and Cucchiara, R. 2021.
+Multimodal attention networks for low-level vision-and-language navigation.
+Computer vision and image understanding, 210: 103255.
+Le et al. (2019)
+Le, C.; Wei, X.; Wang, B.; Zhang, L.; and Chen, Z. 2019.
+Learning continually from low-shot data stream.
+arXiv preprint arXiv:1908.10223.
+Li et al. (2023)
+Li, X.; Wang, Z.; Yang, J.; Wang, Y.; and Jiang, S. 2023.
+Kerm: Knowledge enhanced reasoning for vision-and-language navigation.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, 2583–2592.
+Liu et al. (2022)
+Liu, H.; Gu, L.; Chi, Z.; Wang, Y.; Yu, Y.; Chen, J.; and Tang, J. 2022.
+Few-shot class-incremental learning via entropy-regularized data-free replay.
+In European Conference on Computer Vision, 146–162. Springer.
+Lopez-Paz and Ranzato (2017)
+Lopez-Paz, D.; and Ranzato, M. 2017.
+Gradient episodic memory for continual learning.
+Advances in neural information processing systems, 30.
+Lu et al. (2019)
+Lu, J.; Batra, D.; Parikh, D.; and Lee, S. 2019.
+Vilbert: Pretraining task-agnostic visiolinguistic representations for vision-and-language tasks.
+In Advances in Neural Information Processing Systems, 13–23.
+McCloskey and Cohen (1989)
+McCloskey, M.; and Cohen, N. J. 1989.
+Catastrophic interference in connectionist networks: The sequential learning problem.
+In Psychology of learning and motivation, volume 24, 109–165. Elsevier.
+Nguyen and Daumé III (2019)
+Nguyen, K.; and Daumé III, H. 2019.
+Help, anna! visual navigation with natural multimodal assistance via retrospective curiosity-encouraging imitation learning.
+arXiv preprint arXiv:1909.01871.
+Nichol, Achiam, and Schulman (2018)
+Nichol, A.; Achiam, J.; and Schulman, J. 2018.
+On first-order meta-learning algorithms.
+arXiv preprint arXiv:1803.02999.
+Qi et al. (2020)
+Qi, Y.; Wu, Q.; Anderson, P.; Wang, X.; Wang, W. Y.; Shen, C.; and Hengel, A. v. d. 2020.
+Reverie: Remote embodied visual referring expression in real indoor environments.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, 9982–9991.
+Ramesh and Chaudhari (2021)
+Ramesh, R.; and Chaudhari, P. 2021.
+Model zoo: A growing” brain” that learns continually.
+arXiv preprint arXiv:2106.03027.
+Rolnick et al. (2019)
+Rolnick, D.; Ahuja, A.; Schwarz, J.; Lillicrap, T.; and Wayne, G. 2019.
+Experience replay for continual learning.
+Advances in neural information processing systems, 32.
+Shah et al. (2023)
+Shah, D.; Osiński, B.; Levine, S.; et al. 2023.
+Lm-nav: Robotic navigation with large pre-trained models of language, vision, and action.
+In Conference on robot learning, 492–504. PMLR.
+Srinivasan et al. (2022)
+Srinivasan, T.; Chang, T.-Y.; Pinto Alva, L.; Chochlakis, G.; Rostami, M.; and Thomason, J. 2022.
+Climb: A continual learning benchmark for vision-and-language tasks.
+Advances in Neural Information Processing Systems, 35: 29440–29453.
+Tan, Yu, and Bansal (2019)
+Tan, H.; Yu, L.; and Bansal, M. 2019.
+Learning to navigate unseen environments: Back translation with environmental dropout.
+arXiv preprint arXiv:1904.04195.
+Thomason et al. (2020)
+Thomason, J.; Murray, M.; Cakmak, M.; and Zettlemoyer, L. 2020.
+Vision-and-dialog navigation.
+In Conference on Robot Learning, 394–406. PMLR.
+Thrun (1998)
+Thrun, S. 1998.
+Lifelong learning algorithms.
+In Learning to learn, 181–209. Springer.
+Wang et al. (2022)
+Wang, H.; Liang, W.; Shen, J.; Van Gool, L.; and Wang, W. 2022.
+Counterfactual Cycle-Consistent Learning for Instruction Following and Generation in Vision-Language Navigation.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), 15471–15481.
+Wang et al. (2023)
+Wang, H.; Liang, W.; Van Gool, L.; and Wang, W. 2023.
+Dreamwalker: Mental planning for continuous vision-language navigation.
+In Proceedings of the IEEE/CVF International Conference on Computer Vision, 10873–10883.
+Wang et al. (2021)
+Wang, H.; Wang, W.; Liang, W.; Xiong, C.; and Shen, J. 2021.
+Structured scene memory for vision-language navigation.
+In Proceedings of the IEEE/CVF conference on Computer Vision and Pattern Recognition, 8455–8464.
+Zhang, Tan, and Bansal (2020)
+Zhang, Y.; Tan, H.; and Bansal, M. 2020.
+Diagnosing the environment bias in vision-and-language navigation.
+arXiv preprint arXiv:2005.03086.
+Zhao et al. (2022)
+Zhao, Y.; Chen, J.; Gao, C.; Wang, W.; Yang, L.; Ren, H.; Xia, H.; and Liu, S. 2022.
+Target-driven structured transformer planner for vision-language navigation.
+In Proceedings of the 30th ACM International Conference on Multimedia, 4194–4203.
+Zhong, Yan, and Xie (2024)
+Zhong, Z.; Yan, F.; and Xie, C. 2024.
+Waking Up Brain with Electrical Stimulation to Boost Memory in Sleep: A Neuroscience Exploration.
+Neuroscience Bulletin, 40(6): 852–854.
+Zhu et al. (2021)
+Zhu, F.; Liang, X.; Zhu, Y.; Yu, Q.; Chang, X.; and Liang, X. 2021.
+Soon: Scenario oriented object navigation with graph-based exploration.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, 12689–12699.
+Zhu et al. (2020)
+Zhu, F.; Zhu, Y.; Chang, X.; and Liang, X. 2020.
+Vision-language navigation with self-supervised auxiliary reasoning tasks.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition, 10012–10022.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

@@ -1,0 +1,1195 @@
+Perturbation-Based Epistemic Uncertainty for Failure Detection in Vision-Language-Action Models
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+I Introduction
+II Related Work
+II-A Epistemic Uncertainty Quantification
+II-B Failure Detection in VLA Models
+III Background
+III-A Vision-Language-Action Policy
+III-B Bayesian Uncertainty Decomposition
+IV Methodology
+IV-A Low-Rank Parameter Perturbation
+IV-B Perturbation-Based Uncertainty Estimation
+IV-C Temporal Aggregation for Failure Detection
+V Experiments
+V-A Models and Perturbation Design
+V-B Evaluation Benchmarks
+V-C Failure Detection Baselines
+V-D Evaluation Protocol
+V-E Evaluation Metrics
+V-F Failure Detection Results
+V-G Perturbation Parameter Analysis
+V-H Qualitative Visualization
+V-I Real-World Validation
+VI Conclusion
+References
+License: arXiv.org perpetual non-exclusive license
+arXiv:2606.20754v3 [cs.RO] 14 Sep 2026
+Perturbation-Based Epistemic Uncertainty for Failure Detection in Vision-Language-Action Models
+Yousung Lee
+Dongsoo Har
+††thanks: The authors are with Korea Advanced Institute of
+Science and Technology (KAIST), Daejeon, Republic of Korea.
+Abstract
+Vision-Language-Action (VLA) models have shown strong performance in robotic manipulation, but reliable uncertainty quantification remains challenging, particularly under distribution shift.
+Unlike autoregressive policies, many modern VLA models generate continuous actions through regression or flow-based generation, where explicit predictive probabilities are unavailable.
+Moreover, stochastic action sampling primarily captures action-generation variability under a fixed model, while failure detection under distribution shift can benefit from capturing uncertainty in the model itself.
+Motivated by Bayesian perspectives on local model variations,
+we propose perturbation-based failure detection
+(PFD), a training-free framework for estimating epistemic
+uncertainty in VLA models through low-rank weight perturbations.
+Specifically, we inject random low-rank perturbations into
+selected transformer weight matrices and estimate epistemic
+uncertainty from disagreement across perturbed action predictions.
+Experiments on LIBERO-PRO show that PFD achieves the
+highest average AUROC and balanced accuracy among the evaluated
+methods while consistently outperforming stochastic action sampling
+across distribution shifts.
+Real-world robot experiments further demonstrate that PFD
+provides a competitive failure-detection signal under an unseen
+object shift.
+I Introduction
+Vision-Language-Action (VLA) models have recently demonstrated
+strong generalization capabilities across robotic manipulation
+tasks by mapping multimodal observations and language
+instructions to continuous control actions
+[1, 2, 3].
+However, despite their strong performance, VLA systems can fail when they encounter situations that deviate from the training distribution.
+This is particularly concerning in real-world robotics, where even small action errors can lead to task failures or unsafe robot behavior.
+Recent studies have shown that VLA models can exhibit
+overconfident failures under distribution shift, sometimes
+ignoring language instructions and relying on memorized or
+shortcut-like manipulation patterns [4, 5].
+Such failures are problematic because the model may continue executing incorrect actions despite violating the language instruction.
+Reliable uncertainty estimation is therefore critical for safe
+deployment and failure detection in VLA systems.
+However, uncertainty estimation in VLA models is fundamentally
+challenging.
+Unlike autoregressive token-based VLA models
+[6, 1], many recent VLA models
+generate actions through regression or flow-based generation
+[2, 3], where explicit predictive
+probabilities are unavailable.
+As a result, uncertainty estimation methods based on token-level entropy or perplexity in autoregressive VLA policies [7] are not directly applicable to these models.
+From a Bayesian perspective, predictive uncertainty is commonly
+decomposed into aleatoric uncertainty and epistemic uncertainty.
+Aleatoric uncertainty captures inherent stochasticity in observations or action generation and is generally irreducible, whereas epistemic uncertainty reflects uncertainty over model parameters due to limited or insufficient training data [8, 9, 10].
+In generative policies, stochastic sampling is a natural way to estimate uncertainty by measuring variability across multiple action samples [11].
+For flow-based models such as $\pi_{0.5}$ [3], varying the initial action-generation noise enables the policy to represent multiple plausible action modes for the same observation.
+The resulting action variability therefore primarily reflects
+aleatoric uncertainty under a fixed pre-trained model.
+In safety-critical robotic systems, epistemic uncertainty is
+particularly important under distribution shift, where policies
+may encounter situations that are poorly represented by their
+training data.
+A reliable policy should therefore provide an uncertainty signal indicating when its behavior is poorly constrained by the training data and, consequently, less reliable.
+Fig. 1:
+Overview of the proposed PFD framework.
+Given the current observation, robot state, and language
+instruction, low-rank weight perturbations generate local parameter
+variations around the pretrained VLA model.
+Disagreement among their action predictions provides an
+epistemic uncertainty-based failure score $U_{t}$ .
+A failure is detected when $U_{t}$ exceeds the calibrated
+threshold $\delta$ .
+(a) AUROC
+(b) Balanced Accuracy
+Fig. 2:
+Failure detection performance averaged across LIBERO-PRO suites
+within each distribution-shift category.
+PFD is highlighted in blue, while baseline methods are shown in gray.
+A common and practical way to estimate epistemic uncertainty is through deep ensembles, which measure disagreement across multiple independently trained model instances [10].
+However, their computational and storage costs can become prohibitive when scaling to large pretrained foundation models [12].
+Recent work has extended this idea to flow-based VLAs by separately fine-tuning multiple VLA models and measuring disagreement in their predicted flow velocities [13]. However, such ensemble-based approaches require training and maintaining multiple sets of VLA parameters.
+As a more efficient alternative, post-hoc perturbation methods have been explored for epistemic uncertainty estimation, particularly in large language models [14, 15, 16, 17, 18]. Their application to continuous-action VLA models, however, remains largely unexplored.
+In this work, we propose perturbation-based failure detection
+(PFD), a training-free framework for epistemic uncertainty estimation in pretrained VLA models.
+Rather than relying on stochastic action-generation
+variability, PFD constructs local model variations around the pretrained VLA parameters through low-rank perturbations of selected weight matrices.
+As shown in Fig. 1, disagreement among the resulting perturbed action predictions is used as an epistemic uncertainty signal for failure detection.
+Experiments on LIBERO [19] and
+LIBERO-PRO [4] show that PFD achieves the
+highest average AUROC and balanced accuracy among the evaluated methods while consistently outperforming stochastic action sampling
+across distribution shifts.
+Real-world robot experiments further demonstrate the competitive performance of PFD under an unseen object shift.
+II Related Work
+II-A Epistemic Uncertainty Quantification
+Epistemic uncertainty reflects uncertainty over model parameters or model knowledge and is commonly studied through Bayesian neural networks and variational inference [20, 21, 8].
+In practice, Monte Carlo dropout and deep ensembles are widely used to estimate epistemic uncertainty.
+Monte Carlo dropout estimates uncertainty through repeated dropout-enabled inference at test time [9], which limits its direct application to pretrained VLA models that were not trained with dropout.
+Deep ensembles estimate epistemic uncertainty from disagreement across independently trained models [10, 12], but maintaining and evaluating multiple models can be computationally expensive for large pretrained foundation models.
+To address these limitations, post-hoc perturbation methods have been explored as an efficient way to quantify uncertainty without retraining or maintaining multiple pretrained models [15, 14, 16].
+Recent work has also used low-rank parameterizations for scalable uncertainty estimation, including rank-1 Bayesian neural networks [22], Bayesian low-rank adaptation (LoRA) [23], training-free Bayesianization of pretrained LoRA adapters [17], Bayesian low-rank parameterizations [24], and inference-time weight perturbations within a low-rank subspace [18].
+Although these approaches have been explored in neural networks and large pretrained models, their application to continuous-action VLA policies has received limited attention.
+II-B Failure Detection in VLA Models
+Reliable deployment of VLA models requires detecting
+failure-relevant signals during policy execution.
+Prior approaches such as SAFE [25]
+and recent VLA calibration methods [26]
+rely on labeled success and failure trajectories.
+However, collecting sufficiently large and diverse sets of failure trajectories can be costly and potentially unsafe, and such data may not cover failures that arise under previously unseen deployment conditions.
+Recent work has explored failure detection through
+representation-based out-of-distribution (OOD) detection,
+action uncertainty, and temporal consistency.
+OOD detection approaches include PCA-KMeans,
+which measures distances from projected embeddings to
+clusters fitted on in-distribution data
+[27], and Random Network Distillation
+(RND) for detecting unfamiliar representations
+[11].
+FIPER [11] quantifies action uncertainty
+using Action Conditional Entropy (ACE) over stochastic
+action samples generated by generative policies.
+Sentinel [28] monitors generative robot
+policies by combining temporal action consistency with
+VLM-based task progress assessment.
+Other approaches leverage token-level entropy or perplexity
+from autoregressive action distributions
+[7].
+In contrast, PFD uses action disagreement induced by low-rank perturbations of pretrained VLA parameters as an epistemic uncertainty signal for failure detection.
+III Background
+III-A Vision-Language-Action Policy
+We consider a Vision-Language-Action policy $\pi_{\theta}$
+parameterized by $\theta$ .
+At timestep $t$ , the policy receives a multimodal observation
+|
+| $x_{t}=(v_{t},s_{t},\ell),$
+|
+| (1)
+where $v_{t}$ denotes visual observations, $s_{t}$ denotes the
+robot proprioceptive state, and $\ell$ denotes the language
+instruction.
+Given $x_{t}$ , the policy predicts a chunk of future continuous
+actions:
+|
+| $\mathbf{a}_{t:t+H-1}=\pi_{\theta}(x_{t};\mathbf{z}),$
+|
+| (2)
+where $\mathbf{z}$ denotes the action-generation noise for
+stochastic generative policies and is omitted for deterministic
+policies. Here, $H$ denotes the action chunk horizon, $d$ denotes
+the action dimension, and $\mathbf{a}_{t}\in\mathbb{R}^{d}$ denotes
+a continuous robot action at timestep $t$ .
+III-B Bayesian Uncertainty Decomposition
+From a Bayesian perspective, model parameters
+$\theta\sim p(\theta\mid\mathcal{D})$ are treated as random
+variables conditioned on training data
+$\mathcal{D}$ .
+Predictive uncertainty can then be decomposed into
+aleatoric uncertainty and epistemic uncertainty
+under the posterior distribution over model
+parameters [8, 9]:
+|
+| $\displaystyle\mathrm{Var}(\mathbf{a}\mid x_{t},\mathcal{D})$
+| $\displaystyle=\underbrace{\mathbb{E}_{\theta\sim p(\theta\mid\mathcal{D})}\left[\mathrm{Var}(\mathbf{a}\mid x_{t},\theta)\right]}_{\mathrm{Aleatoric}}$
+|
+| (3)
+|
+|
+| $\displaystyle+\underbrace{\mathrm{Var}_{\theta\sim p(\theta\mid\mathcal{D})}\left[\mathbb{E}(\mathbf{a}\mid x_{t},\theta)\right]}_{\mathrm{Epistemic}}.$
+|
+The epistemic term reflects uncertainty over plausible
+model parameters under the posterior distribution.
+By Bayes’ rule, the parameter posterior can be expressed as
+|
+| $p(\theta\mid\mathcal{D})=\frac{p(\mathcal{D}\mid\theta)p(\theta)}{p(\mathcal{D})},\qquad p(\mathcal{D})=\int p(\mathcal{D}\mid\theta)p(\theta)\,d\theta.$
+|
+| (4)
+For large-scale pretrained foundation models, evaluating
+the marginal likelihood $p(\mathcal{D})$ requires integration
+over a high-dimensional parameter space, making exact
+posterior inference computationally intractable
+[12, 15, 14, 16].
+Therefore, we focus on training-free approximations of
+local model variations without retraining the
+pretrained VLA model.
+IV Methodology
+IV-A Low-Rank Parameter Perturbation
+Following prior work on perturbation-based uncertainty
+estimation [14, 15, 18],
+we approximate local parameter variations around the pretrained
+parameters by directly perturbing selected weight matrices of
+the VLA policy.
+For a pretrained weight matrix
+$W_{0}\in\mathbb{R}^{d_{\mathrm{out}}\times d_{\mathrm{in}}}$ ,
+a full weight matrix perturbation requires sampling and storing
+$O(d_{\mathrm{out}}d_{\mathrm{in}})$ additional perturbation
+parameters for each model variant.
+This becomes computationally expensive for large projection
+matrices in pretrained foundation models.
+We therefore construct each perturbation using a rank- $r$
+factorization, where
+$r\ll\min(d_{\mathrm{out}},d_{\mathrm{in}})$ .
+The $k$ -th low-rank weight perturbation is defined as
+|
+| $\Delta W^{(k)}=\frac{\sigma}{\sqrt{d_{\mathrm{in}}}}A^{(k)}\left(B^{(k)}\right)^{\top},$
+|
+| (5)
+where
+$A^{(k)}\in\mathbb{R}^{d_{\mathrm{out}}\times r}$ ,
+$B^{(k)}\in\mathbb{R}^{d_{\mathrm{in}}\times r}$ ,
+$\sigma$ controls the perturbation strength,
+$1/\sqrt{d_{\mathrm{in}}}$ prevents the perturbation scale from growing with $d_{\mathrm{in}}$ ,
+and the entries of $A^{(k)}$ and $B^{(k)}$ are sampled i.i.d. from a
+standard Gaussian distribution $\mathcal{N}(0,1)$ .
+The resulting perturbed weight matrix is
+|
+| $W^{(k)}=W_{0}+\Delta W^{(k)}.$
+|
+| (6)
+Since $\Delta W^{(k)}$ is parameterized by rank- $r$ factors,
+it satisfies
+$\mathrm{rank}(\Delta W^{(k)})\leq r$ .
+The low-rank factorization reduces the perturbation
+parameterization from
+$O(d_{\mathrm{out}}d_{\mathrm{in}})$ to
+$O(r(d_{\mathrm{out}}+d_{\mathrm{in}}))$ ,
+enabling efficient generation of multiple local parameter
+variations.
+Each perturbation-specific factor pair
+$A^{(k)}$ and $B^{(k)}$ is sampled once and kept fixed
+throughout the episode rather than being resampled at every
+timestep.
+This allows each perturbation sample to represent a temporally
+consistent local model variation.
+IV-B Perturbation-Based Uncertainty Estimation
+Applying low-rank perturbations to the selected weight matrices
+produces a perturbed parameter set $\theta^{(k)}$ .
+We construct $K$ model variants consisting of the unperturbed
+base policy and $K-1$ perturbed variants.
+For stochastic generative policies, we fix the generation
+noise $\mathbf{z}_{0}$ across model variants to isolate the effect of
+parameter variation and obtain
+|
+| $\mathbf{a}^{(k)}_{t:t+H-1}=\pi_{\theta^{(k)}}(x_{t};\mathbf{z}_{0}).$
+|
+| (7)
+We then quantify uncertainty as disagreement across perturbed
+action chunks:
+|
+| $u_{t}=\frac{1}{Hd}\sum_{h=0}^{H-1}\sum_{j=1}^{d}\mathrm{Var}_{k}\left[a_{t+h,j}^{(k)}\right].$
+|
+| (8)
+Here, $a_{t+h,j}^{(k)}$ denotes the $j$ -th action dimension
+of the predicted action at future step $h$ under model variant $k$ .
+Variance is computed across model variants and averaged over
+chunk steps and action dimensions.
+The perturbed variants are used only for uncertainty estimation,
+while actions predicted by the unperturbed base policy are executed
+in the environment.
+Intuition. Local parameter variations can reveal how strongly the policy is constrained by the training data. When the policy behavior for a given observation is well constrained, nearby model variations are expected to produce consistent action predictions.
+In contrast, observations that are insufficiently constrained during training may lead to greater disagreement across perturbed models. Such disagreement can therefore provide a useful epistemic signal for detecting failure-prone situations.
+IV-C Temporal Aggregation for Failure Detection
+To obtain a stable uncertainty estimate for the current
+timestep, we aggregate recent chunk-level uncertainty
+scores using a temporal sliding
+window [11]:
+|
+| $U_{t}=\frac{1}{T_{w}}\sum_{\tau=t-T_{w}+1}^{t}u_{\tau},$
+|
+| (9)
+where $T_{w}$ denotes the sliding window size.
+This temporal aggregation captures persistent
+disagreement patterns rather than transient action
+fluctuations during policy execution.
+We refer to $U_{t}$ as the timestep-level failure score used
+for online failure detection.
+V Experiments
+V-A Models and Perturbation Design
+Models.
+We evaluate $\pi_{0.5}$ [3] in the main
+experiments and OpenVLA-OFT [2] in the
+perturbation-strength analysis.
+OpenVLA-OFT predicts continuous action chunks through a
+deterministic regression head, whereas $\pi_{0.5}$ uses a
+flow-matching-based generative policy that supports stochastic
+action sampling.
+In simulation, $\pi_{0.5}$ predicts action chunks of length 10,
+while OpenVLA-OFT predicts action chunks of length 8.
+For both policies, all predicted actions in each chunk are executed
+before the next policy inference.
+Perturbation Location.
+We apply low-rank weight perturbations to the MLP down-projection in all transformer layers, leaving the first layer unperturbed to preserve the initial feature representation.
+These weight matrices constitute the perturbation set
+$\mathcal{S}$ used throughout our method.
+In OpenVLA-OFT, the perturbations are applied to the dual vision
+encoder, whereas in $\pi_{0.5}$ , they are applied to the VLM expert
+before the action expert module.
+This design targets uncertainty in the model’s understanding of the current
+observation and its effects on downstream action predictions.
+Implementation Details.
+We use a perturbation rank of $r=64$ , which is substantially smaller
+than the maximum rank
+$\min(d_{\mathrm{out}},d_{\mathrm{in}})=2048$
+of the perturbed MLP projection matrices in $\pi_{0.5}$ .
+For $\pi_{0.5}$ , the perturbation strength is set to $\sigma=0.6$
+and fixed across all main experiments.
+Unless otherwise specified, we use $K=5$ model variants, consisting
+of the unperturbed base model and four low-rank perturbed variants.
+All experiments are conducted using a single NVIDIA GeForce RTX 3090 GPU.
+We analyze the sensitivity to $\sigma$ in
+Sec. V-G.
+TABLE I:
+Failure detection performance under LIBERO-PRO distribution shifts ( $K=5$ ).
+Detection time is averaged over detected failures only.
+Detection-time values are parenthesized when either TPR or TNR is below $0.4$ and are excluded from the average detection time.
+The best and second-best valid results are shown in bold and
+underlined, respectively.
+Higher is better for AUROC and balanced accuracy; lower is better for detection time.
+| Environment
+| Metric
+| PCA-KMeans
+| RND
+| ACE
+| Sampling
+| PFD (Ours)
+| Position Shift
+|
+LIBERO-PRO Spatial-Pos
+Success Rate: 43.8%
+| AUROC $\uparrow$
+| 0.782
+| 0.815
+| 0.837
+| 0.943
+| 0.961
+| Bal. Acc. $\uparrow$
+| 0.672
+| 0.657
+| 0.628
+| 0.883
+| 0.902
+| Det. Time $\downarrow$
+| 74.89
+| 74.03
+| (73.45)
+| 63.17
+| 69.39
+|
+LIBERO-PRO Object-Pos
+Success Rate: 21.0%
+| AUROC $\uparrow$
+| 0.369
+| 0.604
+| 0.428
+| 0.484
+| 0.640
+| Bal. Acc. $\uparrow$
+| 0.495
+| 0.503
+| 0.499
+| 0.509
+| 0.613
+| Det. Time $\downarrow$
+| (68.83)
+| (69.64)
+| (51.22)
+| (41.58)
+| 53.02
+|
+LIBERO-PRO Goal-Pos
+Success Rate: 32.8%
+| AUROC $\uparrow$
+| 0.648
+| 0.859
+| 0.885
+| 0.848
+| 0.891
+| Bal. Acc. $\uparrow$
+| 0.522
+| 0.757
+| 0.814
+| 0.740
+| 0.793
+| Det. Time $\downarrow$
+| (65.56)
+| 56.28
+| 50.92
+| 37.97
+| 53.48
+|
+LIBERO-PRO 10-Pos
+Success Rate: 11.0%
+| AUROC $\uparrow$
+| 0.583
+| 0.614
+| 0.911
+| 0.819
+| 0.852
+| Bal. Acc. $\uparrow$
+| 0.535
+| 0.575
+| 0.793
+| 0.668
+| 0.665
+| Det. Time $\downarrow$
+| (45.09)
+| (73.12)
+| 63.16
+| 59.83
+| 56.88
+| Environment Shift
+|
+LIBERO-PRO Spatial-Env
+Success Rate: 42.2%
+| AUROC $\uparrow$
+| 0.948
+| 0.927
+| 0.888
+| 0.794
+| 0.823
+| Bal. Acc. $\uparrow$
+| 0.682
+| 0.760
+| 0.772
+| 0.649
+| 0.727
+| Det. Time $\downarrow$
+| (70.37)
+| 69.55
+| 61.07
+| (35.37)
+| 46.42
+|
+LIBERO-PRO Object-Env
+Success Rate: 75.8%
+| AUROC $\uparrow$
+| 0.409
+| 0.559
+| 0.779
+| 0.775
+| 0.803
+| Bal. Acc. $\uparrow$
+| 0.508
+| 0.508
+| 0.608
+| 0.681
+| 0.667
+| Det. Time $\downarrow$
+| (3.57)
+| (3.57)
+| (48.09)
+| 41.28
+| 42.64
+|
+LIBERO-PRO Goal-Env
+Success Rate: 51.6%
+| AUROC $\uparrow$
+| 0.776
+| 0.832
+| 0.906
+| 0.736
+| 0.874
+| Bal. Acc. $\uparrow$
+| 0.531
+| 0.669
+| 0.833
+| 0.603
+| 0.798
+| Det. Time $\downarrow$
+| (71.88)
+| (47.70)
+| 41.59
+| 35.30
+| 41.95
+|
+LIBERO-PRO 10-Env
+Success Rate: 70.8%
+| AUROC $\uparrow$
+| 0.624
+| 0.747
+| 0.921
+| 0.838
+| 0.872
+| Bal. Acc. $\uparrow$
+| 0.569
+| 0.665
+| 0.770
+| 0.686
+| 0.713
+| Det. Time $\downarrow$
+| (73.65)
+| (70.75)
+| 66.61
+| 55.99
+| 57.29
+| Object Shift
+|
+LIBERO-PRO Spatial-Obj
+Success Rate: 97.8%
+| AUROC $\uparrow$
+| 0.873
+| 0.968
+| 0.844
+| 0.877
+| 0.947
+| Bal. Acc. $\uparrow$
+| 0.810
+| 0.811
+| 0.631
+| 0.806
+| 0.905
+| Det. Time $\downarrow$
+| 68.83
+| 70.13
+| (63.64)
+| 44.89
+| 71.21
+|
+LIBERO-PRO Object-Obj
+Success Rate: 93.6%
+| AUROC $\uparrow$
+| 0.559
+| 0.630
+| 0.848
+| 0.948
+| 0.958
+| Bal. Acc. $\uparrow$
+| 0.525
+| 0.515
+| 0.537
+| 0.784
+| 0.893
+| Det. Time $\downarrow$
+| (3.57)
+| (28.57)
+| (89.29)
+| 64.11
+| 54.50
+|
+LIBERO-PRO Goal-Obj
+Success Rate: 84.8%
+| AUROC $\uparrow$
+| 0.561
+| 0.732
+| 0.951
+| 0.856
+| 0.892
+| Bal. Acc. $\uparrow$
+| 0.478
+| 0.599
+| 0.848
+| 0.796
+| 0.750
+| Det. Time $\downarrow$
+| (–)
+| (66.14)
+| 51.36
+| 35.93
+| 62.59
+|
+LIBERO-PRO 10-Obj
+Success Rate: 66.6%
+| AUROC $\uparrow$
+| 0.362
+| 0.542
+| 0.914
+| 0.849
+| 0.878
+| Bal. Acc. $\uparrow$
+| 0.492
+| 0.545
+| 0.740
+| 0.738
+| 0.689
+| Det. Time $\downarrow$
+| (75.44)
+| (77.15)
+| 62.93
+| 54.92
+| 58.42
+| Average
+| AUROC $\uparrow$
+| 0.625
+| 0.736
+| 0.843
+| 0.814
+| 0.866
+| Bal. Acc. $\uparrow$
+| 0.568
+| 0.630
+| 0.706
+| 0.712
+| 0.760
+| Det. Time $\downarrow$
+| 71.86
+| 67.50
+| 56.81
+| 49.34
+| 55.65
+V-B Evaluation Benchmarks
+LIBERO.
+LIBERO [19] is a language-conditioned robot manipulation benchmark comprising diverse manipulation tasks.
+We evaluate four commonly used suites: Spatial, Object, Goal, and LIBERO-10, which emphasize spatial relationships, object interactions, task goals, and diverse long-horizon manipulation tasks, respectively.
+LIBERO-PRO.
+LIBERO-PRO [4] extends LIBERO with controlled distribution shifts while preserving task semantics.
+We consider three shift categories: Position shifts, which modify object placements and relative spatial arrangements; Environment shifts, which alter the visual scene context without changing the underlying task; and Object shifts, which modify non-essential object attributes such as color, texture, or size while preserving semantic identity.
+These shifts frequently induce failures in pretrained VLA policies despite their strong performance on standard LIBERO, making LIBERO-PRO a challenging benchmark for evaluating failure detection under distribution shift.
+V-C Failure Detection Baselines
+We compare PFD against four baselines: two representation-based OOD detection methods,
+PCA-KMeans and Random Network Distillation (RND), and two action-uncertainty methods, Action Conditional Entropy (ACE) and stochastic action sampling.
+These baselines cover both representation-level novelty detection and action-level uncertainty, with stochastic sampling serving as the most direct counterpart to our approach.
+For fair comparison, all baseline scores are processed using the same temporal aggregation and failure-detection protocol as our method.
+PCA-KMeans.
+We adopt the PCA-KMeans baseline introduced in [27], following its use in
+SAFE [25].
+Let $e_{t}$ denote the final-layer action-token embedding averaged over
+the predicted action chunk.
+Using successful in-distribution reference embeddings, we learn a PCA
+projection $P$ and fit K-means centroids $\{c_{j}\}$ .
+At test time, the OOD score is the distance to the nearest centroid,
+$u_{t}^{\mathrm{PCA}}=\min_{j}\|Pe_{t}-c_{j}\|_{2}$ .
+RND.
+We adapt the RND-OE implementation from FIPER [11]
+using the same embeddings $e_{t}$ .
+The predictor is trained on successful in-distribution embeddings to match a fixed randomly initialized target network.
+The OOD score is the prediction error,
+$u_{t}^{\mathrm{RND}}=\|f_{\mathrm{pred}}(e_{t})-f_{\mathrm{target}}(e_{t})\|_{2}$ .
+Sampling.
+For each observation, we generate $K$ stochastic action chunks by
+independently sampling the initial flow-matching noise,
+$\mathbf{a}^{(k)}_{t:t+H-1}=\pi_{\theta}(x_{t};\mathbf{z}^{(k)})$ with
+$\mathbf{z}^{(k)}\sim\mathcal{N}(\mathbf{0},\mathbf{I})$ .
+For direct comparison, we compute the same variance-based uncertainty
+score as our method over all action dimensions
+$(x,y,z,r_{x},r_{y},r_{z},g)$ .
+By construction, sampling varies action-generation noise under fixed
+model parameters, whereas PFD varies model parameters with fixed
+generation noise.
+ACE.
+We implement ACE, originally introduced in FIPER [11],
+following the implementation of [13].
+Using the same $K$ stochastic action chunks, ACE obtains end-effector
+position trajectories $(x,y,z)$ directly from Cartesian actions or
+through forward kinematics for joint-space actions.
+ACE then discretizes the 3D positions and averages the resulting
+spatial entropy over the prediction horizon.
+V-D Evaluation Protocol
+Evaluation Rollouts.
+For each LIBERO-PRO suite, we evaluate 500 rollouts across 10 tasks, yielding 6,000 evaluation rollouts over the 12 distribution-shift suites.
+Reference and Calibration Sets.
+For each LIBERO suite, we construct separate reference and calibration
+sets from successful in-distribution rollouts and use them for evaluating
+the corresponding LIBERO-PRO shifts.
+For example, for the LIBERO-Spatial suite, we collect
+Reference set: 5 successful rollouts per task
+(50 rollouts total); and
+Calibration set: another 5 successful rollouts per task
+(50 rollouts total) for conformal threshold calibration.
+The same LIBERO-Spatial reference and calibration sets are used for
+evaluating Spatial-Pos, Spatial-Env, and Spatial-Obj.
+The reference and calibration sets consist of disjoint rollouts.
+Reference Set Usage.
+The reference set is used to fit PCA-KMeans and RND and to calibrate
+the spatial discretization used by ACE.
+For PCA-KMeans and RND, we use the same chunk-averaged
+final-layer action-token embeddings to fit the corresponding OOD detector.
+In contrast, PFD does not use the reference set and requires
+no auxiliary model fitting.
+Failure Score and Conformal Calibration.
+For each method, let $u_{n,t}$ denote the raw uncertainty score
+at timestep $t$ of rollout $n$ .
+We temporally aggregate $u_{n,t}$ according to
+Eq. (9) using a sliding window of size $T_{w}=5$ ,
+producing the timestep-level failure score $U_{n,t}$ .
+For threshold calibration and AUROC computation, we define the
+rollout-level score as the maximum failure score observed during
+execution, $U_{n}^{\max}=\max_{t}U_{n,t}$ .
+We treat $U_{n}^{\max}$ as a rollout-level nonconformity score and
+calibrate a constant threshold from successful in-distribution
+rollouts using split conformal prediction
+[29].
+Given $N_{\mathrm{cal}}$ calibration rollouts and significance level
+$\alpha=0.05$ , we compute the threshold using the conformal $95\%$ quantile:
+|
+| $k=\left\lceil(N_{\mathrm{cal}}+1)(1-\alpha)\right\rceil,\qquad\delta=U_{(k)}^{\max},$
+|
+| (10)
+where $U_{(k)}^{\max}$ denotes the $k$ -th smallest rollout-level score
+in the calibration set.
+Under exchangeability, the probability of raising a false failure alarm during a successful in-distribution rollout is at most $\alpha$ [29].
+We use a constant threshold because distribution shifts can alter
+execution speed and task progress, making timestep-wise alignment
+between calibration and evaluation rollouts unreliable.
+The threshold is transferred unchanged to the corresponding
+LIBERO-PRO shifts without using any LIBERO-PRO rollouts for calibration.
+However, the conformal guarantee applies only to successful
+in-distribution rollouts; performance under distribution shift is evaluated empirically.
+(a) Failure case: LIBERO-PRO Spatial-Pos
+(b) Failure case: LIBERO-PRO Goal-Obj
+Fig. 3:
+Representative failure cases from LIBERO-PRO. Blue curves show the PFD failure scores, black dashed lines denote split-conformal thresholds ( $\alpha=0.05$ ), and red dashed lines indicate the first threshold crossing. Images show the start, first threshold crossing, and final failure timestep.
+(a) $\pi_{0.5}$
+(b) OpenVLA-OFT
+Fig. 4:
+Sensitivity of failure-detection AUROC to perturbation strength $\sigma$
+on LIBERO-10 ( $K=2$ ).
+Stars indicate the best-performing strength for each model.
+V-E Evaluation Metrics
+We evaluate failure detection using three metrics.
+AUROC.
+AUROC is a threshold-free metric that evaluates the overall
+discrimination between successful and failed rollouts.
+Given rollout-level scores $U_{n}^{\max}$ and failure labels
+$y_{n}\in\{0,1\}$ , it measures the ability of the scores to separate
+the two outcomes across all possible thresholds.
+Higher values indicate better discrimination.
+Balanced Accuracy.
+Balanced accuracy evaluates threshold-based runtime failure
+detection performance.
+Rollout $n$ is classified as a failure if $U_{n,t}>\delta$ at any
+timestep during execution.
+Balanced accuracy is defined as
+|
+| $\mathrm{Bal.\ Acc.}=\frac{1}{2}\left(\mathrm{TPR}+\mathrm{TNR}\right).$
+|
+| (11)
+It gives equal weight to the detection rate of failed rollouts (TPR)
+and the correct classification rate of successful rollouts (TNR),
+accounting for class imbalance.
+Higher values indicate better failure detection performance.
+Detection Time.
+For a detected failed rollout, the normalized detection time is defined as
+|
+| $\mathrm{DT}=100\cdot\frac{t_{\mathrm{det}}}{T},\qquad t_{\mathrm{det}}=\min\left\{t\mid U_{t}>\delta\right\},$
+|
+| (12)
+where $T$ denotes the rollout length.
+Lower values indicate earlier failure detection.
+V-F Failure Detection Results
+Overall Performance.
+Table I shows that PFD achieves
+the highest average AUROC and balanced accuracy among
+the evaluated methods, reaching 0.866 and 0.760, respectively.
+Compared with stochastic action sampling, its most direct
+counterpart, PFD improves the averages from 0.814 to
+0.866 in AUROC and from 0.712 to 0.760 in balanced accuracy,
+while outperforming Sampling across all 12 LIBERO-PRO
+suites in AUROC. The largest gain occurs on Object-Pos,
+from 0.484 to 0.640.
+Performance across Shift Types. Fig. 2 further summarizes performance across distribution-shift categories. PFD achieves the best average performance under Position and Object shifts, while ranking second under Environment shifts. This suggests that the proposed uncertainty signal remains competitive across qualitatively different distribution shifts rather than being specialized to a single shift type.
+Representation-Based OOD Baselines.
+Representation-based OOD baselines exhibit substantial variation
+across LIBERO-PRO suites.
+This is consistent with representation-level novelty not necessarily
+corresponding to task failure under distribution shift, since successful
+rollouts may also deviate from the in-distribution reference representations.
+For example, RND ranges from 0.968 on Spatial-Obj to 0.542
+on 10-Obj, while PCA-KMeans ranges from 0.948 on
+Spatial-Env to 0.362 on 10-Obj.
+Detection Time.
+Finally, PFD achieves an average normalized detection time of 55.65,
+with Sampling detecting failures earlier on average (49.34).
+These averages are computed over different valid subsets of suites,
+as suites with low TPR or TNR are excluded.
+Fig. 5:
+Real-world setup and evaluation conditions.
+Left: robot workspace with the TM5-900, AG95 gripper, and fixed RealSense D435i camera.
+Middle: green-cup ID condition used for reference,
+calibration, and ablation.
+Right: unseen black-cup condition used for object-shift
+testing.
+Object positions are randomized within the same workspace
+region.
+TABLE II:
+Sensitivity to the number of model variants $K$ .
+AUROC is averaged across all 12 LIBERO-PRO suites.
+| Method
+| $K=2$
+| $K=3$
+| $K=4$
+| $K=5$
+| Sampling
+| 0.806
+| 0.816
+| 0.813
+| 0.814
+| PFD
+| 0.852
+| 0.860
+| 0.863
+| 0.866
+V-G Perturbation Parameter Analysis
+Sensitivity to Perturbation Strength.
+We select the perturbation strength $\sigma$ on in-distribution
+LIBERO-10 for both models, fixing the selected $\pi_{0.5}$ value
+across all 12 LIBERO-PRO suites in the main experiments.
+As shown in Fig. 4, $\pi_{0.5}$
+(success rate: 95.4%) achieves its highest failure-detection AUROC of
+0.892 at $\sigma=0.6$ and remains stable over $\sigma\in[0.5,0.6]$ ,
+whereas OpenVLA-OFT (success rate: 94.0%) achieves its highest AUROC of
+0.958 at $\sigma=0.05$ and remains stable over
+$\sigma\in[0.01,0.1]$ .
+Although the optimal $\sigma$ differs between the two models, both
+exhibit a similar sensitivity trend.
+This suggests that moderate perturbations provide sufficient model
+diversity while remaining close to the pretrained VLA policy.
+Number of Model Variants.
+We further analyze sensitivity to the number of model variants
+$K$ by averaging AUROC across all 12 LIBERO-PRO suites.
+As shown in Table II, PFD consistently
+outperforms stochastic action sampling across all evaluated values of
+$K$ .
+Its average AUROC improves from 0.852 at $K=2$ to 0.866 at $K=5$ ,
+with only marginal gains from additional model variants,
+indicating stable performance with a small $K$ .
+V-H Qualitative Visualization
+To complement the quantitative results in
+Table I,
+Fig. 3 shows two representative
+LIBERO-PRO failures detected by PFD.
+Under the position shift in Spatial-Pos, the policy successfully grasps
+the bowl but places it at the memorized original plate location rather
+than the shifted target (Fig. 3(a)).
+Under the object shift in Goal-Obj, the policy successfully opens the
+drawer but fails to grasp the target bowl after its visual attributes are
+changed (Fig. 3(b)).
+In both cases, the PFD failure score crosses the calibrated
+threshold before the task failure occurs.
+Fig. 6:
+Representative real-world failure under the unseen black-cup object shift.
+The PFD failure score crosses the calibrated threshold before the task failure. Bottom: observations at the start, first threshold
+crossing, and final failure.
+TABLE III:
+Real-world sensitivity to perturbation strength on the ablation set,
+which comprises 20 successful and 10 failed rollouts under the ID
+green-cup condition ( $K=2$ ).
+| Perturbation strength $\sigma$
+| AUROC
+| 0.05
+| 0.720
+| 0.10
+| 0.750
+| 0.15
+| 0.740
+| 0.20
+| 0.655
+| 0.30
+| 0.400
+TABLE IV:
+Real-world failure detection under an object shift
+with 30 successful and 20 failed rollouts ( $K=5$ ).
+Best and second-best are shown in bold and underlined.
+| Method
+| AUROC $\uparrow$
+| Bal. Acc. $\uparrow$
+| Det. Time $\downarrow$
+| PCA-KMeans
+| 0.822
+| 0.733
+| 50.67
+| RND
+| 0.948
+| 0.908
+| 60.28
+| ACE
+| 0.716
+| 0.725
+| 33.41
+| Sampling
+| 0.803
+| 0.800
+| 47.98
+| PFD
+| 0.862
+| 0.825
+| 51.48
+V-I Real-World Validation
+Experimental Setup.
+We validate PFD using a TM5-900 robot arm equipped with an
+AG95 gripper and a fixed Intel RealSense D435i camera.
+The camera captures $640\times 480$ RGB images, which are provided to the fine-tuned $\pi_{0.5}$ policy together with the robot state, consisting of six absolute joint angles and one gripper value.
+The language instruction is to “pick up the cup and place it in the box.”
+Policy and Data Collection.
+We collect 50 demonstration episodes under the ID green-cup condition
+and fine-tune $\pi_{0.5}$ for 10,000 optimization steps with an
+effective batch size of 16.
+The policy predicts 7-dimensional actions with an action chunk length
+of 16, and all actions in each chunk are executed before replanning.
+Camera observations are synchronized with the corresponding robot states
+at 30 Hz.
+Evaluation Protocol.
+Following the protocol in Sec. V-D, we construct four disjoint real-world rollout sets.
+The reference and calibration sets each contain 20 successful
+green-cup rollouts, with distinct rollouts used for baseline fitting and conformal threshold calibration.
+The ablation set contains 30 green-cup rollouts, comprising 20 successes and 10 failures, and is used exclusively to select the perturbation strength $\sigma$ .
+The test set contains 50 rollouts, comprising 30 successes and 20 failures, all collected using an unseen black cup to evaluate an object shift from the ID green-cup condition.
+A rollout is labeled as a failure if the task is not completed within
+35 replanning steps or is terminated early for safety.
+All methods are evaluated offline on the same cached policy inputs.
+Perturbation-Strength Ablation. We use $K=2$ for the perturbation-strength sweep and $K=5$ for the final evaluation. AUROC remains stable for $\sigma\in[0.05,0.15]$ but degrades at $\sigma\geq 0.2$ . We therefore select the best-performing value, $\sigma=0.1$ , for the real-world evaluation.
+Failure-Detection Results.
+Table IV reports failure-detection
+performance under the unseen black-cup object shift.
+RND achieves the best performance in this setting, possibly because
+representation-level novelty is more strongly correlated with task failure
+in the relatively constrained single-task setup.
+PFD achieves an AUROC of 0.862 and a balanced accuracy of 0.825,
+ranking second in both metrics and outperforming the action-level uncertainty
+baselines, ACE (0.716/0.725) and Sampling (0.803/0.800).
+Fig. 6 further shows a representative
+real-world failure in which the PFD score crosses the calibrated
+threshold before the eventual task failure.
+Overall, these results show that PFD remains competitive for
+real-world VLA failure detection.
+VI Conclusion
+In this work, we proposed PFD, a training-free failure detection
+framework for pretrained VLA models that estimates epistemic uncertainty
+from disagreement induced by low-rank weight perturbations.
+Experiments on LIBERO-PRO show that PFD achieves the highest average AUROC and balanced accuracy among the evaluated methods while
+consistently outperforming stochastic action sampling across distribution shifts.
+Real-world evaluation further demonstrates competitive performance,
+with PFD ranking second in both AUROC and balanced accuracy.
+Although PFD remains effective with a small number of
+perturbation samples, multiple perturbed forward passes still introduce additional inference cost.
+Future work could reduce this overhead through more efficient
+uncertainty estimation or distillation-based approximations.
+Overall, our results suggest that perturbation-based epistemic uncertainty is a promising direction for reliable failure detection in VLA systems.
+References
+[1]
+M. J. Kim, K. Pertsch, S. Karamcheti, T. Xiao, A. Balakrishna, S. Nair, R. Rafailov, E. Foster, G. Lam, P. Sanketi, et al. (2024)
+OpenVLA: an open-source vision-language-action model.
+arXiv preprint arXiv:2406.09246.
+Cited by: §I,
+§I.
+[2]
+M. J. Kim, C. Finn, and P. Liang (2025)
+Fine-tuning vision-language-action models: optimizing speed and success.
+arXiv preprint arXiv:2502.19645.
+Cited by: §I,
+§I,
+§V-A.
+[3]
+K. Black, N. Brown, J. Darpinian, et al. (2025)
+$\pi_{0.5}$ : A vision-language-action model with open-world generalization.
+arXiv preprint arXiv:2504.16054.
+Cited by: §I,
+§I,
+§I,
+§V-A.
+[4]
+X. Zhou, Y. Xu, G. Tie, Y. Chen, G. Zhang, D. Chu, P. Zhou, and L. Sun (2025)
+LIBERO-pro: towards robust and fair evaluation of vision-language-action models beyond memorization.
+arXiv preprint arXiv:2510.03827.
+Cited by: §I,
+§I,
+§V-B.
+[5]
+Y. Xing, X. Luo, J. Xie, L. Gao, H. T. Shen, and J. Song (2025)
+Shortcut learning in generalist robot policies: the role of dataset diversity and fragmentation.
+In Conference on Robot Learning (CoRL),
+Cited by: §I.
+[6]
+A. Brohan, N. Brown, J. Carbajal, Y. Chebotar, X. Chen, K. Choromanski, T. Ding, D. Driess, A. Dubey, C. Finn, et al. (2023)
+RT-2: vision-language-action models transfer web knowledge to robotic control.
+arXiv preprint arXiv:2307.15818.
+Cited by: §I.
+[7]
+U. B. Karli, T. Kurumisawa, and T. Fitzgerald (2025)
+Ask before you act: token-level uncertainty for intervention in vision-language-action models.
+Note: RSS 2025 Workshop on Out-of-Distribution Generalization in Robot Learning
+External Links: Link
+Cited by: §I,
+§II-B.
+[8]
+A. Kendall and Y. Gal (2017)
+What uncertainties do we need in bayesian deep learning for computer vision?.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Cited by: §I,
+§II-A,
+§III-B.
+[9]
+Y. Gal and Z. Ghahramani (2016)
+Dropout as a bayesian approximation: representing model uncertainty in deep learning.
+In Proceedings of the 33rd International Conference on Machine Learning (ICML),
+Vol. 48, pp. 1050–1059.
+Cited by: §I,
+§II-A,
+§III-B.
+[10]
+B. Lakshminarayanan, A. Pritzel, and C. Blundell (2017)
+Simple and scalable predictive uncertainty estimation using deep ensembles.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Cited by: §I,
+§I,
+§II-A.
+[11]
+R. Römer, A. Kobras, L. Worbis, and A. P. Schoellig (2025)
+Failure prediction at runtime for generative robot policies.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Cited by: §I,
+§II-B,
+§IV-C,
+§V-C,
+§V-C.
+[12]
+T. Papamarkou, M. Skoularidou, K. Palla, et al. (2024)
+Position: bayesian deep learning is needed in the age of large-scale ai.
+In International Conference on Machine Learning (ICML),
+Cited by: §I,
+§II-A,
+§III-B.
+[13]
+R. Römer, M. Seeliger, S. Liu, B. Sturgis, M. Bagatella, D. Marta, A. Krause, and A. P. Schoellig (2026)
+Uncertainty quantification for flow-based vision-language-action models.
+arXiv preprint arXiv:2606.18043.
+Cited by: §I,
+§V-C.
+[14]
+H. Wang and Q. Ji (2024)
+Epistemic uncertainty quantification for pre-trained neural networks.
+In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+Cited by: §I,
+§II-A,
+§III-B,
+§IV-A.
+[15]
+L. Liu, R. Pourreza, S. Panchal, A. Bhattacharyya, Y. Jian, Y. Qin, and R. Memisevic (2026)
+Enhancing hallucination detection through noise injection.
+In International Conference on Learning Representations (ICLR),
+Cited by: §I,
+§II-A,
+§III-B,
+§IV-A.
+[16]
+J. Nie, Y. Zhang, T. Liu, Y. Cheung, B. Han, and X. Tian (2025)
+Epistemic uncertainty for generated image detection.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Cited by: §I,
+§II-A,
+§III-B.
+[17]
+H. Shi, Y. Wang, L. Han, H. Zhang, and H. Wang (2025)
+Training-free bayesianization for low-rank adapters of large language models.
+In Advances in Neural Information Processing Systems,
+Cited by: §I,
+§II-A.
+[18]
+T. Zhang, H. Shi, Y. Wang, H. Wang, X. He, Z. Li, H. Chen, L. Han, K. Xu, H. Zhang, D. Metaxas, and H. Wang (2026)
+TokUR: token-level uncertainty estimation for large language model reasoning.
+In International Conference on Learning Representations,
+Cited by: §I,
+§II-A,
+§IV-A.
+[19]
+B. Liu, Y. Zhu, C. Gao, Y. Feng, Q. Liu, Y. Zhu, and P. Stone (2023)
+LIBERO: benchmarking knowledge transfer for lifelong robot learning.
+In Advances in Neural Information Processing Systems,
+Vol. 36.
+Cited by: §I,
+§V-B.
+[20]
+C. Blundell, J. Cornebise, K. Kavukcuoglu, and D. Wierstra (2015)
+Weight uncertainty in neural networks.
+In Proceedings of the 32nd International Conference on Machine Learning,
+Proceedings of Machine Learning Research, Vol. 37, pp. 1613–1622.
+Cited by: §II-A.
+[21]
+A. Graves (2011)
+Practical variational inference for neural networks.
+In Advances in Neural Information Processing Systems,
+Vol. 24.
+Cited by: §II-A.
+[22]
+M. W. Dusenberry, G. Jerfel, Y. Wen, Y. Ma, J. Snoek, K. Heller, B. Lakshminarayanan, and D. Tran (2020)
+Efficient and scalable bayesian neural nets with rank-1 factors.
+In Proceedings of the 37th International Conference on Machine Learning,
+Proceedings of Machine Learning Research, Vol. 119, pp. 2782–2792.
+Cited by: §II-A.
+[23]
+Y. Wang, H. Shi, L. Han, D. Metaxas, and H. Wang (2024)
+BLoB: bayesian low-rank adaptation by backpropagation for large language models.
+In Advances in Neural Information Processing Systems,
+Cited by: §II-A.
+[24]
+M. D. Toure and D. A. Stephens (2026)
+Singular bayesian neural networks.
+In Proceedings of the 43rd International Conference on Machine Learning,
+Cited by: §II-A.
+[25]
+Q. Gu, Y. Ju, S. Sun, I. Gilitschenski, H. Nishimura, M. Itkina, and F. Shkurti (2025)
+SAFE: multitask failure detection for vision-language-action models.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Cited by: §II-B,
+§V-C.
+[26]
+S. Francis-Meretzki, M. Mutti, Y. Romano, and A. Tamar (2026)
+Temporal difference calibration in sequential tasks: application to vision-language-action models.
+arXiv preprint arXiv:2604.20472.
+Cited by: §II-B.
+[27]
+H. Liu, Y. Zhang, V. Betala, E. Zhang, J. Liu, C. Ding, and Y. Zhu (2024)
+Multi-task interactive robot fleet learning with visual world models.
+In Proceedings of the 8th Conference on Robot Learning,
+Proceedings of Machine Learning Research, Vol. 270, pp. 4286–4313.
+Cited by: §II-B,
+§V-C.
+[28]
+C. Agia, R. Sinha, J. Yang, Z. Cao, R. Antonova, M. Pavone, and J. Bohg (2024)
+Unpacking failure modes of generative policies: runtime monitoring of consistency and progress.
+In Conference on Robot Learning,
+Note: arXiv:2410.04640
+External Links: Link
+Cited by: §II-B.
+[29]
+A. N. Angelopoulos and S. Bates (2023)
+Conformal prediction: a gentle introduction.
+Foundations and Trends in Machine Learning 16 (4), pp. 494–591.
+Cited by: §V-D,
+§V-D.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

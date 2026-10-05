@@ -1,0 +1,112 @@
+{
+  "protocol_version": "0.1",
+  "status": "implemented_cpu_tested_gpu_unverified",
+  "suite": "libero_goal",
+  "task_order_index": 0,
+  "update_kind": "target_task_readaptation",
+  "target_task": "put_the_bowl_on_the_plate",
+  "old_tasks": [
+    "put_the_cream_cheese_in_the_bowl",
+    "put_the_bowl_on_the_stove",
+    "put_the_wine_bottle_on_the_rack"
+  ],
+  "initial_condition": "official_nominal_initial_state_pool",
+  "initial_state_partition": {
+    "minimum_pool_size": 50,
+    "history": [
+      0,
+      10
+    ],
+    "exploratory_evaluation": [
+      10,
+      30
+    ],
+    "reserved_confirmation": [
+      30,
+      50
+    ],
+    "index_convention": "half_open",
+    "runtime_validation_required": true
+  },
+  "parent_components": [
+    "config.json",
+    "dataset_statistics.json",
+    "model.safetensors.index.json",
+    "model-00001-of-00004.safetensors",
+    "model-00002-of-00004.safetensors",
+    "model-00003-of-00004.safetensors",
+    "model-00004-of-00004.safetensors",
+    "action_head--50000_checkpoint.pt",
+    "proprio_projector--50000_checkpoint.pt"
+  ],
+  "official_smoke_eval": {
+    "model_family": "openvla",
+    "task_suite_name": "libero_goal",
+    "use_l1_regression": true,
+    "use_diffusion": false,
+    "use_film": false,
+    "num_images_in_input": 2,
+    "use_proprio": true,
+    "center_crop": true,
+    "num_open_loop_steps": 8,
+    "lora_rank": 32,
+    "unnorm_key": "libero_goal_no_noops",
+    "load_in_8bit": false,
+    "load_in_4bit": false,
+    "num_steps_wait": 10,
+    "num_trials_per_task": 1,
+    "initial_states_path": "DEFAULT",
+    "env_img_res": 256,
+    "use_wandb": false,
+    "seed": 1701
+  },
+  "training_design": {
+    "ready_to_execute": false,
+    "initialization": "merged_parent_backbone_plus_parent_action_head_and_proprio_projector",
+    "normalization": "fixed_parent_action_and_proprio_statistics",
+    "optimizer": "fresh_optimizer_for_new_update",
+    "proposed_learning_rate": 5e-05,
+    "proposed_effective_batch": 8,
+    "proposed_child_save_steps": [
+      100,
+      500
+    ],
+    "primary_replay_sampling_fraction": 0.25,
+    "diagnostic_replay_sampling_fraction": 0.0,
+    "seed": 1701,
+    "pending": [
+      "GPU_zero_gradient_parent_equivalence_check",
+      "real_RLDS_export_and_preprocessing_check",
+      "real_model_inference_and_training",
+      "critical_interval_annotation_and_alignment",
+      "full_state_restore_for_short_probes"
+    ],
+    "implemented": [
+      "complete_parent_component_initialization",
+      "trajectory_export_and_split_manifest",
+      "fixed_parent_normalization",
+      "sample_exposure_receipts",
+      "zero_update_gate_required",
+      "optimizer_update_counting",
+      "task_and_initial_state_evaluator",
+      "technical_error_logging",
+      "fixed_input_prediction",
+      "paired_summary"
+    ],
+    "preprocessing": "deterministic_eval_resize_and_center_crop_no_augmentation_pilot_only"
+  },
+  "analysis": {
+    "regression_tolerance": 0.1,
+    "tolerance_unit": "absolute_success_probability",
+    "purpose": "exploratory_effect_measurement_not_release_acceptance",
+    "keep_success_losses_and_repairs": true,
+    "include_parent_failures": true,
+    "group_holdout_by_update_lineage": true,
+    "signals": [
+      "mean_executed_action_drift",
+      "expert_error_change",
+      "critical_interval_expert_error_change"
+    ],
+    "closed_loop_probe": "deferred_until_full_state_restore_and_valid_prefix_cost_accounting"
+  }
+}

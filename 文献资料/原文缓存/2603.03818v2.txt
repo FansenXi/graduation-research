@@ -1,0 +1,1136 @@
+Pretrained Vision-Language-Action Models are Surprisingly Resistant to Forgetting in Continual Learning
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Preliminaries
+2.1 Continual Learning in Robotics
+2.2 Vision-Language-Action Models
+3 VLAs are Surprisingly Resistant to Forgetting
+3.1 Evaluating VLAs in Continual Learning
+3.2 The Surprising Effectiveness of Experience Replay
+4 Pretraining Plays an Integral Role in Improving Continual
+Learning Performance
+5 VLAs Retain Knowledge that is Seemingly Forgotten
+6 Related Work
+6.1 Continual Learning Beyond Training from Scratch
+6.2 VLAs and Lifelong Robot Learning
+7 Conclusion and Discussion
+References
+A More Continual Learning Results
+A.1 Confusion Matrix Results for Comparison
+A.2 LIBERO-10 Continual Learning Results
+Normalized NBT.
+A.3 Results for Other Replay Buffer Sizes
+B Experimental Setup Details
+B.1 ER Training Details
+B.2 LIBERO Benchmark Details
+B.3 Model Details
+B.4 Training Hyperparameters
+B.5 Continual Learning Baselines
+C Study on Other Factors that Contribute to VLA’s Continual Learning Behavior
+D Per-Task Knowledge Transfer Curves: Pi0 vs. BC-Transformer
+License: CC BY 4.0
+arXiv:2603.03818v2 [cs.LG] 17 Mar 2026
+Pretrained Vision-Language-Action Models are Surprisingly
+Resistant to Forgetting in Continual Learning
+Huihan Liu
+Affiliation: The University of Texas at Austin
+Correspondence to: huihanl@utexas.edu
+Changyeon Kim
+Affiliation: The University of Texas at Austin
+Affiliation: KAIST
+Bo Liu
+Affiliation: Microsoft Superintelligence
+Minghuan Liu
+Affiliation: The University of Texas at Austin
+Yuke Zhu
+Affiliation: The University of Texas at Austin
+Abstract
+Continual learning is a long-standing challenge in robot policy learning, where a policy must acquire new skills over time without catastrophically forgetting previously learned ones. While prior work has extensively studied continual learning in relatively small behavior cloning (BC) policy models trained from scratch, its behavior in modern large-scale pretrained Vision-Language-Action (VLA) models remains underexplored. In this work, we found that pretrained VLAs are remarkably resistant to forgetting compared with smaller policy models trained from scratch. Simple Experience Replay (ER) works surprisingly well on VLAs, sometimes achieving zero forgetting even with a small replay data size. Our analysis reveals that pretraining plays a critical role in downstream continual learning performance: large pretrained models mitigate forgetting with a small replay buffer size while maintaining strong forward learning capabilities. Furthermore, we found that VLAs can retain relevant knowledge from prior tasks despite performance degradation during learning new tasks. This knowledge retention enables rapid recovery of seemingly forgotten skills through finetuning. Together, these insights imply that large-scale pretraining fundamentally changes the dynamics of continual learning, enabling models to continually acquire new skills over time with simple replay. Code and more information can be found at project website.
+Keywords:
+Machine Learning, ICML
+Figure 1: Comparison of continual learning performance between a pretrained Vision-Language-Action (VLA) model (GR00T N1.5; NVIDIA et al. (2025)) and a non-pretrained small policy model (BC-Transformer; Liu et al. (2023b)).
+Each checkpoint corresponds to a model obtained by sequentially training over ten tasks under Experience Replay (ER), where the parameters at the start of training for checkpoint $i$ are initialized from checkpoint $i\!-\!1$ .
+Each matrix entry $(i,j)$ denotes the success rate on Task $j$ after training on Task $i$ . The columns track how a given task performance evolves as training continues (top to bottom). We compare a pretrained VLA model (top) with a non-pretrained small BC policy (bottom) across multiple LIBERO benchmark suites.
+1 Introduction
+Continual learning (French, 1999a; McCloskey and Cohen, 1989a; Liu et al., 2023b) remains a long-standing challenge in robot policy learning, which requires robot policies to acquire new skills over time while preserving previously learned behaviors. In contrast to learning multi-task policies at once (Levine et al., 2016; Jang et al., 2022a; Brohan et al., 2023b; Brohan et al., 2023a), continual learning requires the policy to balance the ability of learning new tasks (plasticity) and preserving previously acquired knowledge (stability) (French, 1999a; McCloskey and Cohen, 1989a). The learning is non-trivial, as the policy tends to fail and result in catastrophic forgetting (French, 1999a; McCloskey and Cohen, 1989a; Kirkpatrick et al., 2017a; Luo et al., 2025), where the learning of new skills often leads to large degradation in previously learned behaviors, making naive sequential finetuning ineffective (Shenfeld et al., 2025).
+Prior work on continual learning in robotics has primarily focused on relatively small policy models trained from scratch or with limited pretraining (Liu et al., 2023b; Chaudhry et al., 2019; Kirkpatrick et al., 2017a; Mallya and Lazebnik, 2018; Wan et al., 2024). In these settings, catastrophic forgetting is often pervasive (Liu et al., 2023b), and people typically require the use of large replay buffers (Chaudhry et al., 2019) or carefully designed regularization techniques (Kirkpatrick et al., 2017a) for mitigation. Recently, large-scale pretrained Vision-Language-Action models (VLAs) have demonstrated strong generalization and downstream task transfer in robotic manipulation. Pretrained on diverse multimodal data (Radford et al., 2021; Touvron et al., 2023; OpenAI et al., 2024) and robot trajectories, these models rely less on task-specific parameter updates and instead adapt by reusing and reconfiguring existing representations. This raises a central question: do large pretrained VLAs behave differently in continual learning from the smaller models, and if so, in what ways?
+Our answer follows by observing that pretrained VLAs exhibit vastly different dynamics from smaller policy models in continual learning. In particular, we conduct a comprehensive empirical study that reveals a set of unexpected dynamics of VLAs in continual learning:
+Pretrained VLAs are remarkably resistant to forgetting compared with smaller policy models trained from scratch (Sec. 2). Specifically, we found that simple Experience Replay (ER) works surprisingly well on VLAs, often achieving zero forgetting even with a small replay data size (e.g., $2\%$ of training data in LIBERO benchmark suites). Furthermore, sometimes it even enables positive backward transfer on previously learned tasks, i.e., further improving the performance of previous tasks with only the replay data stored. These dynamics of learning have not been seen before on smaller models.
+Pretraining plays an integral role in improving continual learning performance in both forward and backward transfer (Sec. 4). We found that the pretrained knowledge in VLAs is especially effective for mitigating forgetting even at a small replay dataset size (e.g., $2\%$ of training data). Furthermore, pretraining reduces forgetting while still maintaining a high success rate on new tasks, avoiding the trade-off between preserving knowledge and forward transfer ability.
+VLAs preserve relevant knowledge of prior tasks despite performance degradation from learning new ones (Sec. 5). Even when performance on previous tasks seems to degrade from catastrophic forgetting, the underlying knowledge is still preserved in the VLA’s internal representation. Evidence for this lies in the fact that a few finetuning steps can quickly restore performance on past tasks.
+2 Preliminaries
+Table 1: Continual learning performance on LIBERO benchmarks: Average Success Rate (SR $\uparrow$ ) and Negative Backward Transfer (NBT $\downarrow$ ). Results are with sample size = 1000 (20% of dataset size per task), in accordance with LIBERO’s official setting. BC-DP, BC-T, BC-ViT are abbreviations for BC-Diffusion Policy, BC-Transformer, BC-ViT respectively.
+|
+| LIBERO-Spatial
+| LIBERO-Object
+| LIBERO-Goal
+| LIBERO-10
+| Average
+| Method
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| Pi0
+| $0.879\pm 0.008$
+| $0.019\pm 0.019$
+| $0.897\pm 0.011$
+| $-0.011\pm 0.034$
+| $0.732\pm 0.015$
+| $-0.005\pm 0.010$
+| $0.563\pm 0.028$
+| $-0.068\pm 0.018$
+| $0.768\pm 0.017$
+| $-0.016\pm 0.022$
+| GR00T
+| $0.940\pm 0.013$
+| $0.007\pm 0.009$
+| $0.975\pm 0.004$
+| $0.019\pm 0.013$
+| $0.943\pm 0.004$
+| $0.023\pm 0.017$
+| $0.820\pm 0.017$
+| $0.059\pm 0.035$
+| $0.919\pm 0.011$
+| $0.027\pm 0.021$
+| BC-DP
+| $0.663\pm 0.074$
+| $0.050\pm 0.070$
+| $0.847\pm 0.069$
+| $0.025\pm 0.056$
+| $0.809\pm 0.089$
+| $0.230\pm 0.101$
+| $0.464\pm 0.024$
+| $0.201\pm 0.044$
+| $0.696\pm 0.068$
+| $0.127\pm 0.071$
+| BC-T
+| $0.659\pm 0.058$
+| $0.299\pm 0.096$
+| $0.595\pm 0.112$
+| $0.132\pm 0.120$
+| $0.709\pm 0.022$
+| $0.356\pm 0.042$
+| $0.376\pm 0.034$
+| $0.192\pm 0.019$
+| $0.585\pm 0.066$
+| $0.245\pm 0.080$
+| BC-ViT
+| $0.513\pm 0.069$
+| $0.171\pm 0.065$
+| $0.543\pm 0.268$
+| $0.077\pm 0.134$
+| $0.661\pm 0.024$
+| $0.319\pm 0.022$
+| $0.316\pm 0.062$
+| $0.204\pm 0.063$
+| $0.508\pm 0.142$
+| $0.193\pm 0.082$
+Figure 2: Negative Backward Transfer (NBT) across different replay buffer sizes. Each subplot shows NBT as a function of replay buffer size ( $\{0.2\%,2\%,20\%\}$ ) for all methods across the four benchmarks and their average. Shaded regions indicate $\pm 1$ standard deviation across seeds. Higher NBT indicates more forgetting; values near zero indicate no forgetting. Results and discussion for LIBERO-10 are reported separately in Tab. 5 in Appendix A.2.
+Table 2: Comparison with non-ER continual learning baselines (Sequential, EWC) on LIBERO benchmarks.
+|
+|
+| LIBERO-Object
+| LIBERO-10
+| Model
+| Method
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| Pi0
+| Sequential
+| 0.910
+| 0.696
+| 0.644
+| 0.562
+| EWC
+| 0.910
+| 0.608
+| 0.622
+| 0.543
+| ER
+| 0.898
+| -0.007
+| 0.586
+| -0.070
+| GR00T
+| Sequential
+| 0.964
+| 0.752
+| 0.852
+| 0.758
+| EWC
+| 0.826
+| 0.766
+| 0.816
+| 0.728
+| ER
+| 0.962
+| 0.004
+| 0.836
+| 0.082
+2.1 Continual Learning in Robotics
+We model a robotic task as a finite-horizon Markov Decision Process:
+$\mathcal{M}=(\mathcal{S},\mathcal{A},\mathcal{T},H,\mu_{0})$ , where $\mathcal{S}$ and $\mathcal{A}$ are the state and action space, $\mu_{0}$ is the initial state distribution,
+and $\mathcal{T}:\mathcal{S}\times\mathcal{A}\rightarrow\mathcal{S}$ is the transition function.
+To check the success of the given task, we assume access to a goal predicate $g:\mathcal{S}\rightarrow\{0,1\}$ .
+Under this formulation, continual learning, also known as lifelong learning (Liu et al., 2023b), considers a robot that sequentially learns $K$ tasks $\{T^{k}\}_{k=1}^{K}$ using a single task-conditioned policy $\pi(\cdot\mid s,T)$ . Each task $T^{k}\equiv(\mu_{0}^{k},g^{k})$ is specified by a unique initial-state distribution $\mu_{0}^{k}$ and a goal predicate $g^{k}$ , while sharing the same $\mathcal{S},\mathcal{A},\mathcal{T},H$ across tasks.
+In this work, we focus on continual learning via imitation learning. Formally, we assume access to expert demonstrations for each task $T^{k}$ , denoted by $D^{k}=\{\tau_{i}^{k}\}_{i=1}^{N}$ , where each trajectory $\tau_{i}^{k}=\{(o_{0},a_{0}),\ldots,(o_{l_{k}},a_{l_{k}})\}$ consists of observations $o_{t}$ (robot sensory inputs) and actions $a_{t}$ , terminating at $l_{k}\leq H$ . After observing tasks up to $T^{k}$ , our goal is to obtain a policy $\pi$ satisfying the following objective:
+|
+| $\displaystyle{\small\min_{\pi}~J_{\text{BC}}(\pi)=\frac{1}{k}\sum_{p=1}^{k}\mathbb{E}_{(o_{t},a_{t})\sim D^{p}}\Bigg[\sum_{t=0}^{l_{p}}\mathcal{L}\big(\pi(o_{\leq t};T^{p}),a_{t}\big)\Bigg]\,,}$
+|
+where $\mathcal{L}$ denotes the behavior cloning loss. We assume that demonstrations from previous tasks $\{D^{p}:p<k\}$ are not fully available when learning $T^{k}$ .
+Experience Replay (ER). Experience Replay (Chaudhry et al., 2019) is a widely used approach in continual learning that retains a subset of samples from previous tasks and leverages them to learn new tasks. After completing policy learning for a task, ER stores a portion of that task’s data in a separate replay buffer. When training on a new task, ER draws samples from the buffer and combines them with the current task’s training data, so that the effective training distribution better approximates the empirical distribution over all tasks seen so far.
+2.2 Vision-Language-Action Models
+Vision-Language-Action models (VLAs) are robotic policies that map visual observations and natural language instructions to actions, typically by building on top of large vision-language models (VLMs) pretrained on internet-scale image-text data. To adapt VLMs for robotic control, VLAs are commonly further trained via imitation learning on large-scale robot demonstration datasets with diverse embodiments $\mathcal{D}$ (Liu et al., 2025). Formally, a VLA defines a policy $\pi$ that, at each time step $t$ , predicts an action chunk $\mathbf{a}_{t}$ conditioned on a language instruction $l$ and a history of observations $\mathbf{o}_{\leq t}$ of length $H$ . Each observation typically includes multi-view RGB images $\mathbf{I}_{t}^{1},\ldots,\mathbf{I}_{t}^{n}$ and the proprioceptive state $\mathbf{q}_{t}$ . The VLA encodes these inputs with its VLM backbone to obtain a latent representation, which is then used by an action head to predict future actions.
+Figure 3: Comparison of forgetting performance across different buffer sizes ( $10,100,1000$ ) for Pi0 pretrained, Pi0 initialized from Paligemma, and Pi0 trained from scratch.
+3 VLAs are Surprisingly Resistant to Forgetting
+3.1 Evaluating VLAs in Continual Learning
+To find out if VLAs behave differently in continual learning from the smaller
+models, we evaluated VLAs in a set of continual learning experiments.
+Benchmarks and Datasets. For our experiments, we employ LIBERO (Liu et al., 2023b), a lifelong learning benchmark for robotic manipulation. We use four different task suites (LIBERO-Spatial, LIBERO-10, LIBERO-Object, LIBERO-Goal) to validate the knowledge transfer across different properties. We use the same task ordering for all experiments. For the training dataset, we use the filtered dataset introduced by Kim et al. (2024).
+Models. To verify that our hypothesis holds robustly across diverse VLA backbones, we consider Pi0 (Black et al., 2026) and GR00T N1.5 (NVIDIA et al., 2025) which differ in architecture, parameter count, and pretraining data. For the non-pretrained small policy, we adopt BC-Transformer (Liu et al., 2023a).
+Training. We train a separate model for each task suite.
+Within each suite, we train the model for a fixed number of optimization steps per stage while carrying over the model weights across tasks. For ER, at task $k$ , we train on the current task dataset, together with a fixed replay buffer containing $M$ randomly sampled transitions per task from previous tasks (reusing the same stored samples throughout). Unless otherwise specified, we use $M=1000$ .
+Evaluation. We report two metrics: average task success rate (SR) (%), and negative backward transfer (NBT) based on success rate, following Liu et al. (2023a).
+Let $c_{i,k}$ denote the success rate (%) on task $i$ when evaluated using the agent trained up to task $k$ .
+For each $k\in[K]$ , we evaluate $\{c_{i,k}\}_{i=1}^{k}$ , yielding the collection $\{\{c_{i,k}\}_{i=1}^{k}\}_{k=1}^{K}$ .
+We compute NBT as follows:
+|
+| ${\text{NBT}=\frac{1}{K}\sum_{k=1}^{K}\text{NBT}_{k},\text{NBT}_{k}=\frac{1}{K-k}\sum_{\tau=k+1}^{K}\big(c_{k,k}-c_{k,\tau}\big).}$
+|
+Intuitively, NBT measures how much past knowledge is lost after learning new tasks. A positive NBT indicates knowledge loss; the lower the value, the better.
+3.2 The Surprising Effectiveness of Experience Replay
+As shown in Tab. 1, we observed that pretrained VLAs trained with experience replay (ER) surprisingly achieve near-zero, or even positive backward transfer across multiple LIBERO benchmarks, while simultaneously maintaining a strong forward transfer. The positive backward transfer observed in models like Pi0 and GR00T N1.5 indicates that for pretrained VLAs, learning new tasks can sometimes even improve the performance on previously learned ones, which challenges the prior understanding of the stability-plasticity trade-off (McCloskey and Cohen, 1989a; French, 1999a). This behavior contrasts with smaller policy models, which typically suffer severe forgetting under comparable continual learning settings.
+Extended details of this experiment can be referred to in Appendix B.1.
+There are consistent trends across different VLAs. We observed similarly strong resistance to forgetting across multiple VLAs (Pi0, GR00T N1.5) despite differences in architecture, parameter count, and pretraining recipes. This consistency suggests that the effectiveness of ER is a general property of pretrained VLAs, rather than an artifact of any particular architecture design or pretraining dataset mixture.
+VLAs are resistant to forgetting, especially under a low replay data regime. Fig. 2 shows a clear difference in how pretrained VLAs and non-pretrained baselines utilize replay data across different buffer sizes. When the buffer size is $2\%$ ( $100$ samples per task), pretrained VLAs such as Pi0 and GR00T still have low NBT around $0.1$ – $0.2$ , while non-pretrained baselines (BC-Transformer, BC-ViT, and BC-Diffusion Policy) deteriorate to $0.4$ – $0.5$ , retaining $2$ – $4\times$ more forgetting. The non-pretrained models require substantially more replay data ( $>20\%$ ) to achieve comparable NBT. Note that under the smallest buffer size ( $0.2\%$ ), the gap appears less pronounced in absolute NBT; however, this is largely a limitation of the metric itself: at such a small buffer, all policies experience near-complete forgetting, and the absolute NBT is dominated by each policy’s initial success rate rather than its true resistance to forgetting. A normalized variant of NBT that accounts for this effect is discussed in Appendix A.2.
+ER is uniquely effective. To further validate the effectiveness, we compare ER against baselines that do not explicitly re-use past-task data and instead train using only the current task dataset. We consider two such variants: (i) Sequential (Liu et al., 2023b), which simply carries over the model weights across tasks and continues finetuning on the current task data without any replay buffer, and (ii) EWC (Kirkpatrick et al., 2017a), which likewise trains on the current task data but adds a regularization penalty to discourage changes to parameters important for earlier tasks.
+As shown in Tab. 2, neither baseline consistently improves over non-VLA policies in reducing forgetting, whereas ER remains robust for pretrained VLAs. These results indicate that explicitly revisiting past-task data during training (even if it’s a little) is crucial for preserving (and sometimes improving) prior task performance.
+Together, these results establish that VLAs are resistant to
+forgetting with ER, enabling strong forward transfer with little to no forgetting across architectures. Naturally, we wonder: what are the underlying dynamics behind this?
+Figure 4: Pareto frontier of average NBT vs. replay buffer size. We compare the forgetting performance (lower is better) across different buffer sizes for Pi0 model with different levels of pretraining. We also provide BC-Transformer as a non-pretrained, smaller model reference.
+Table 3: Comparison of continual learning metrics for different levels of pretraining on LIBERO benchmarks.
+|
+| LIBERO-Spatial
+| LIBERO-Object
+| LIBERO-Goal
+| Average
+| Method
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| Pi0 from VL + Action
+| 0.889
+| -0.00013
+| 0.9179
+| 0.0009
+| 0.782
+| -0.0974
+| 0.863
+| -0.0322
+| Pi0 from VL
+| 0.9199
+| 0.00469
+| 0.946
+| 0.0105
+| 0.832
+| 0.0325
+| 0.899
+| 0.0159
+| Pi0 from scratch
+| 0.528
+| -0.0795
+| 0.694
+| -0.0301
+| 0.7419
+| -0.0082
+| 0.655
+| -0.0393
+| BC-Transformer
+| 0.590
+| 0.180
+| 0.725
+| 0.101
+| 0.720
+| 0.293
+| 0.678
+| 0.191
+Figure 5: Knowledge transfer (sum of success rates) curves across four benchmarks. We compare Pi0 trained from scratch (orange), Pi0 trained from PaliGemma (green), and Pi0 pretrained (blue) under different replay buffer sizes ( $10$ , $100$ , $1000$ ).
+4 Pretraining Plays an Integral Role in Improving Continual
+Learning Performance
+In this section, we investigate a defining characteristic of VLAs—large-scale pretraining—and analyze how it interacts with experience replay across different replay sizes. Our analysis reveals that large-scale pretraining is a key factor affecting both forward and backward transfer behavior. Specifically, we find pretraining i) reduces forgetting especially in low-data regimes and ii) preserves knowledge of past tasks while still maintaining strong forward transfer, which will be elaborated below.
+Methodology. To isolate the role of pretraining, we conduct controlled comparisons of VLAs finetuned under the same architecture, differing only in the amount of pretraining during model initialization. In particular, we compare three variants: i) Pi0 from VL + Action, the Pi0 (Black et al., 2026) model pretrained on large-scale robot datasets on top of a VLM (PaliGemma; Beyer et al. (2024)) backbone; ii) Pi0 from VL, with Pi0 initialized from only PaliGemma VLM backbone without robot data pretraining; and iii) Pi0 from scratch, where the model uses Pi0 architecture but is trained entirely from scratch. For each variant, we run continual learning with experience replay and vary the replay buffer size to examine how continual learning behaviors change with different replay buffer sizes.
+Figure 6: Methodology for investigating VLA knowledge loss in continual learning. (a): Continual learning pipeline of learning Task $k-1$ , Task $k$ and Task $k+1$ sequentially. (b): Identifying knowledge loss in the vision-language (VL) backbone and action head by swapping components of Task $k$ and Task $k+1$ . (c): Recovering vision-language knowledge with finetuning by learning on Task $k$ with backbone from Task $k+1$ . If the model preserves knowledge from Task $k$ after learning Task $k+1$ , using Task $k+1$ ’s VL backbone should make learning Task $k$ faster compared with learning Task $k$ for the first time from the VL backbone of $k-1$ .
+Pretrained knowledge is useful for mitigating forgetting, especially under small replay buffer size.
+Fig. 4 visualizes this effect through a Pareto frontier that characterizes the trade-off between forgetting (in terms of Negative Backward Transfer) and replay buffer size. Specifically, when the curve reaches $0$ in the y-value, it means there is zero forgetting; when it reaches below $0$ , it means there is some positive transfer to past tasks (past tasks improve performance after training on later tasks). As the replay buffer size decreases, the gap between pretrained and non-pretrained models increases, indicating that at a smaller replay buffer size, pretraining plays an increasingly important role in mitigating forgetting.
+While the Pareto frontier provides a summary of forgetting as a function of replay size, scalar forgetting metrics alone can obscure important dynamics during continual learning. In particular, they do not capture how performance on individual tasks degrades or recovers as new tasks are learned. To make these dynamics explicit, we visualize how the success rate of each task $k$ ( $T_{k}$ ) changes after learning Task $k$ , $k+1$ , $\dots$ , in Fig. 3. We show this for replay buffer size $=10,100,1000$ respectively for LIBERO-Object. We found several interesting dynamics:
+•
+When the replay buffer size is relatively large ( $1000$ samples, about $20\%$ of the full dataset): in this data regime, there is little to no forgetting for all variants. However, the pretrained variants give a much higher success rate in learning new tasks and maintaining performance.
+•
+When the replay buffer is small with only $10$ transitions (about $0.2\%$ of full dataset): while all variants have forgetting, Pi0 from VL + Action displays less forgetting than the other two variants, and could still recover partial performance of some tasks (e.g., T2, T3, T4).
+The above observation implies an interesting fact: investigating forgetting itself can be limited, because a policy where task success rates are consistently low might give the same backward transfer with one where task success rates are consistently high. This brings us to the second observation:
+Pretraining mitigates forgetting while still maintaining high forward transfer.
+Tab. 3 shows that both Pi0 from VL + Action and Pi0 from VL achieve consistently higher success rate than the model trained from scratch (sample size $=1000$ ). The result suggests that pretraining improves continual learning not only by reducing forgetting, but also by enabling forward learning, avoiding the degenerate outcome where low forgetting arises from insufficient plasticity, as also noted in concurrent work (Hu et al., 2026).
+While backward transfer quantifies how well previously learned tasks are preserved, it does not capture whether a model continues to effectively acquire new tasks over time. In particular, low measured forgetting can arise either from genuine knowledge retention or from insufficient plasticity, where the model fails to meaningfully learn new tasks. To give a more balanced view of stability and plasticity, we additionally analyze knowledge transfer (KT), which measures the aggregate success rate across all tasks and thus reflects the overall aggregated learning progress throughout continual training (see Fig. 5). Higher slope reflects more accumulation of the task knowledge.
+We examine how knowledge transfer evolves throughout continual learning under different replay buffer sizes.
+Fig. 5 compares this aggregate knowledge transfer for the three variants using the Pi0 model. We observed that Pi0 from VL + Action and Pi0 from VL exhibit steadily increasing knowledge transfer over time, indicating effective learning of new tasks while preserving prior knowledge. In contrast, Pi0 from scratch often displays slower growth in knowledge transfer. This shows that low measured forgetting in non-pretrained models can arise from an inability to learn new tasks, rather than genuine knowledge preservation.
+Finally, beyond pretraining, we conduct experiments to assess whether other factors may also influence continual learning behavior in VLAs, in particular model size and training objective.
+We show the results in Appendix C.
+5 VLAs Retain Knowledge that is Seemingly Forgotten
+Figure 7: Comparison of mean success rates retained under different vision-language and action combinations.
+In this section, we present our key insight that a drastic decrease in prior task performance does not necessarily indicate complete forgetting of task-relevant knowledge in pretrained VLAs; instead, this knowledge is still retained, as prior task performance can often be rapidly recovered with minimal finetuning.
+Figure 8: Performance comparison averaged across tasks. Each column represents a different Libero benchmark (Spatial, 10, Object, Goal) where the x-axis shows the percentage of training steps (0–100%) during finetuning. Pi0 results stop at 20% of the training steps, while BC-Transformer stops at 60% of the training steps.
+Methodology.
+We begin by investigating which types of knowledge are most susceptible to performance degradation when pretrained VLAs are trained under a continual learning setting. To this end, we decompose the model’s knowledge into three components—vision, language, and action—corresponding to representations stored in the vision-language (VL) backbone and the action head. We adopt the following methodology, illustrated in Fig. 6:
+•
+Baseline (Fig. 6 (a)): The model learns three consecutive tasks (Task $k-1$ , $k$ , and $k+1$ ). As the model moves from Task $k$ to Task $k+1$ , we measure the extent to which learning Task $k+1$ degrades performance on Task $k$ .
+•
+Component swapping (Fig. 6 (b)): To identify which part of the model is responsible for the forgetting—the VL backbone or the action head—we swap components between different stages of training. Specifically, we combine the VL backbone learned for Task $k+1$ with the action head from Task $k$ and evaluate performance on Task $k$ . A drop in the model’s performance on Task $k$ indicates that the backbone has lost relevant VL knowledge. Conversely, we pair the VL backbone from Task $k$ with the action head trained after Task $k+1$ ; degraded performance in this case is attributed to forgetting in the action head.
+•
+Task performance recovery (Fig. 6 (c)): This experiment investigates whether the task knowledge in a given component (e.g., the VL backbone) is still retained after learning a new task. Using the VL backbone obtained after Task $k+1$ , we retrain the model on Task $k$ and measure the learning speed. If the model reaches peak performance faster than during its original training on Task $k$ (which started from Task $k-1$ backbone), this suggests that the knowledge is partially retained. Otherwise, comparable or slower relearning indicates the knowledge has likely been completely overwritten.
+Table 4: Recovery efficiency. Finetuning steps (as ratio of the original training time) needed to regain the peak success rate achieved when learning the task for the first time.
+|
+|
+Recovery steps in ratio $\downarrow$
+| Benchmark
+| Pi0
+| BC-Transformer
+| LIBERO-Spatial
+| 0.066
+| 1.36
+| LIBERO-10
+| 0.105
+| 1.87
+| LIBERO-Object
+| 0.067
+| 1.80
+| LIBERO-Goal
+| 0.062
+| 0.33
+What knowledge do VLAs appear to forget?
+We conducted component swapping with Pi0 backbone under replay buffer size $=10$ ( $0.2\%$ ), where forgetting is high as shown in the last section. We made three interesting observations:
+•
+Knowledge is compartmentalized across VLA components: Swapping either the action head or the VL backbone results in performance that is consistently worse than the original $(\text{VL}_{k},\text{Action}_{k})$ model, yet better than the fully updated $(\text{VL}_{k+1},\text{Action}_{k+1})$ model. This pattern suggests that knowledge loss in VLA is not monolithic, but instead affects different modules separately.
+•
+VL backbone is the dominant source of forgetting: Across all four task categories, swapping the VL backbone ( $VL_{k+1}$ ) leads to a larger performance drop compared to swapping only the action head ( $A_{k+1}$ ). This indicates that action-relevant information is relatively more consistent across tasks, whereas updates to the VL backbone alter the underlying representations, leading to a mismatch with previously learned action mappings and consequently greater performance degradation.
+•
+Knowledge loss correlates with task diversity: The degree of performance degradation aligns with the extent of task variation. For example, LIBERO-10, which features the most diverse visual backgrounds, exhibits the largest drop when swapping $\text{VL}_{k+1}$ . In contrast, LIBERO-Object involves similar pick-and-place action across different objects, so it shows minimal degradation when swapping $\text{Action}_{k+1}$ .
+VLAs preserve relevant knowledge of prior tasks despite performance degradation from learning new ones. Next, we zoom in to examine whether the knowledge in the VL backbone is still preserved using finetuning as a probing tool. For finetuning, we use the same dataset (entire dataset for the task) with its first training, as well as the same model architecture and optimization scheme. For this experiment, we use Pi0 backbone and we compare it with BC-Transformer.
+Fig. 8 shows that Pi0 reaches peak performance within a small fraction of training steps, significantly faster than its initial training. This indicates that task knowledge is preserved in the model and reused during relearning. In contrast, BC-Transformer requires a similar number of steps as initial training to reach peak performance, suggesting that task knowledge has been largely erased.
+Tab. 4 quantifies this behavior using recovery efficiency, defined as the ratio between the steps required to recover the peak success rate ( $T_{f}$ ) and the original training steps ( $T_{o}$ ). Across all benchmarks, Pi0 consistently recovers peak performance with fewer than $10\%$ of the original training steps, whereas BC-Transformer often requires a comparable or greater number of steps and sometimes exhibits unstable finetuning. These results indicate that, although pretrained VLAs may exhibit apparent forgetting in task-level performance (as shown in NBT), the underlying task knowledge is often retained in their internal representations and can be rapidly re-expressed through limited finetuning. On the other hand, non-pretrained models tend to relearn tasks largely from scratch because prior knowledge is erased.
+6 Related Work
+6.1 Continual Learning Beyond Training from Scratch
+Catastrophic forgetting has long been a central challenge in continual learning, motivating a wide range of algorithmic solutions such as regularization, distillation, replay, and architectural isolation (McCloskey and Cohen, 1989b; French, 1999b; Kirkpatrick et al., 2017b; Li and Hoiem, 2016; Lopez-Paz and Ranzato, 2017; Rusu et al., 2016).
+Most prior work studies these mechanisms in relatively small models trained from scratch, revealing a fundamental stability-plasticity trade-off and a strong dependence on replay size and task order (Parisi et al., 2019; De Lange et al., 2022).
+More recently, continual learning has been revisited in the context of large pretrained models, particularly language models.
+Empirical studies show that pretrained representations can reduce—but not eliminate—forgetting under sequential finetuning, and that pretraining substantially alters transfer and interference patterns (Wu et al., 2022; Scialom et al., 2022).
+Complementary work on continual pretraining and temporal benchmarks further highlights the tension between knowledge retention and adaptation in large models (Jang et al., 2022b; Jang and others, 2022; Hu et al., 2023).
+These results suggest that conclusions drawn from training-from-scratch settings may not directly generalize to large pretrained models.
+6.2 VLAs and Lifelong Robot Learning
+Vision-language-action models (VLAs) extend foundation model paradigms to robotics by jointly learning perception, language understanding, and control from large, heterogeneous data (Reed and others, 2022; Brohan et al., 2022; Zitkovich et al., 2023; Driess and others, 2023).
+Recent open efforts such as Open X-Embodiment, Octo, and OpenVLA demonstrate strong transfer across tasks and embodiments, making VLAs natural candidates for lifelong robot learning (Open X-Embodiment Collaboration et al., 2023; Octo Model Team et al., 2024; Kim et al., 2025).
+Continual learning in robotics has traditionally focused on smaller behavior cloning policies and task-specific settings (Lesort et al., 2020; Liu et al., 2023a).
+While iterative adaptation frameworks suggest that generalist policies can improve over time (Bousmalis et al., 2023; Yadav et al., 2026), the mechanisms by which large pretrained VLAs retain or recover previously learned skills under continual finetuning remain poorly understood.
+In particular, it is unclear whether classical replay-based conclusions—such as the need for large buffers or explicit regularization—still apply in the regime of large pretrained VLAs.
+Positioning of this work.
+In contrast to prior studies, we systematically investigate continual learning behavior in modern pretrained VLAs.
+We show that simple experience replay surprisingly achieves near-zero forgetting with surprisingly small buffers, and that large-scale pretraining fundamentally changes the stability–plasticity dynamics observed in smaller models trained from scratch.
+Our findings position pretrained VLAs as a distinct continual learning regime, where forgetting, transfer, and recovery are governed more by pretraining and representation reuse than by specialized continual learning algorithms.
+7 Conclusion and Discussion
+In this paper, we evaluate VLAs in continual learning and demonstrate that they are surprisingly resistant to forgetting. To understand the underlying dynamics, we conduct comprehensive experiments on large-scale pretraining and on how task-relevant knowledge is retained.
+Our findings shed light on future design of continual learning paradigms for VLAs: 1) Continual learning for large VLAs may not require increasingly complex algorithms; instead, it may benefit from strong pretraining and small replay data. 2) To mitigate forgetting, future works should consider effectively reusing knowledge retained in VLA representations, rather than relying solely on larger replay buffers.
+Acknowledgment
+We thank the Texas Advanced Computing Center (TACC) and the Center for Generative AI at UT Austin for providing valuable computing resources. We thank Rutav Shah and Yu Lei for their valuable discussions and helpful feedback on the manuscript, and Abhiram Maddukuri for sharing technical details and codebase setup tips. We thank Zihui Xue and Xixi Hu for providing helpful guidance on the TACC compute setup. We thank Yuqi Xie for providing helpful guidance on the GR00T N1.5 codebase. We thank Zhiyuan Zhou and Yajat Yadav for sharing the customized pretrained Pi0 model checkpoints. This work was partially supported by the National Science Foundation (FRR-2145283, EFRI-2318065), the Office of Naval Research (N00014-24-1-2550), the DARPA TIAMAT program (HR0011-24-9-0428), and the Army Research Lab (W911NF-25-1- 0065). It was also supported by the Institute of Information & Communications Technology Planning & Evaluation (IITP) grant funded by the Korean Government (MSIT) (No. RS-2024-00457882, National AI Research Lab Project).
+References
+Beyer et al. (2024)
+L. Beyer, A. Steiner, A. S. Pinto, A. Kolesnikov, X. Wang, D. Salz, M. Neumann, I. Alabdulmohsin, M. Tschannen, E. Bugliarello, T. Unterthiner, D. Keysers, S. Koppula, F. Liu, A. Grycner, A. Gritsenko, N. Houlsby, M. Kumar, K. Rong, J. Eisenschlos, R. Kabra, M. Bauer, M. Bošnjak, X. Chen, M. Minderer, P. Voigtlaender, I. Bica, I. Balazevic, J. Puigcerver, P. Papalampidi, O. Henaff, X. Xiong, R. Soricut, J. Harmsen, and X. Zhai
+PaliGemma: a versatile 3b vlm for transfer.
+External Links: 2407.07726,
+Link
+Cited by: §4.
+Black et al. (2026)
+K. Black, N. Brown, D. Driess, A. Esmail, M. Equi, C. Finn, N. Fusai, L. Groom, K. Hausman, B. Ichter, S. Jakubczak, T. Jones, L. Ke, S. Levine, A. Li-Bell, M. Mothukuri, S. Nair, K. Pertsch, L. X. Shi, J. Tanner, Q. Vuong, A. Walling, H. Wang, and U. Zhilinsky
+$\pi_{0}$ : A vision-language-action flow model for general robot control.
+External Links: 2410.24164,
+Link
+Cited by: §3.1,
+§4.
+Bousmalis et al. (2023)
+K. Bousmalis, G. Vezzani, D. Rao, C. Devin, A. X. Lee, M. Bauza, T. Davchev, Y. Zhou, A. Gupta, A. Raju, et al.
+RoboCat: a self-improving generalist agent for robotic manipulation.
+arXiv preprint arXiv:2306.11706.
+Cited by: §6.2.
+Brohan et al. (2023a)
+A. Brohan, N. Brown, J. Carbajal, Y. Chebotar, X. Chen, K. Choromanski, T. Ding, D. Driess, A. Dubey, C. Finn, P. Florence, C. Fu, M. G. Arenas, K. Gopalakrishnan, K. Han, K. Hausman, A. Herzog, J. Hsu, B. Ichter, A. Irpan, N. Joshi, R. Julian, D. Kalashnikov, Y. Kuang, I. Leal, L. Lee, T. E. Lee, S. Levine, Y. Lu, H. Michalewski, I. Mordatch, K. Pertsch, K. Rao, K. Reymann, M. Ryoo, G. Salazar, P. Sanketi, P. Sermanet, J. Singh, A. Singh, R. Soricut, H. Tran, V. Vanhoucke, Q. Vuong, A. Wahid, S. Welker, P. Wohlhart, J. Wu, F. Xia, T. Xiao, P. Xu, S. Xu, T. Yu, and B. Zitkovich
+RT-2: vision-language-action models transfer web knowledge to robotic control.
+External Links: 2307.15818,
+Link
+Cited by: §1.
+Brohan et al. (2023b)
+A. Brohan, N. Brown, J. Carbajal, Y. Chebotar, J. Dabis, C. Finn, K. Gopalakrishnan, K. Hausman, A. Herzog, J. Hsu, J. Ibarz, B. Ichter, A. Irpan, T. Jackson, S. Jesmonth, N. J. Joshi, R. Julian, D. Kalashnikov, Y. Kuang, I. Leal, K. Lee, S. Levine, Y. Lu, U. Malla, D. Manjunath, I. Mordatch, O. Nachum, C. Parada, J. Peralta, E. Perez, K. Pertsch, J. Quiambao, K. Rao, M. Ryoo, G. Salazar, P. Sanketi, K. Sayed, J. Singh, S. Sontakke, A. Stone, C. Tan, H. Tran, V. Vanhoucke, S. Vega, Q. Vuong, F. Xia, T. Xiao, P. Xu, S. Xu, T. Yu, and B. Zitkovich
+RT-1: robotics transformer for real-world control at scale.
+External Links: 2212.06817,
+Link
+Cited by: §1.
+Brohan et al. (2022)
+A. Brohan, N. Brown, J. Carbajal, Y. Chebotar, J. Dabis, C. Finn, K. Gopalakrishnan, K. Hausman, A. Herzog, J. Hsu, et al.
+RT-1: robotics transformer for real-world control at scale.
+arXiv preprint arXiv:2212.06817.
+Cited by: §6.2.
+Chaudhry et al. (2019)
+A. Chaudhry, M. Rohrbach, M. Elhoseiny, T. Ajanthan, P. K. Dokania, P. H. S. Torr, and M. Ranzato
+On tiny episodic memories in continual learning.
+External Links: 1902.10486,
+Link
+Cited by: §1,
+§2.1.
+De Lange et al. (2022)
+M. De Lange, R. Aljundi, M. Masana, S. Parisot, X. Jia, A. Leonardis, G. Slabaugh, and T. Tuytelaars
+A continual learning survey: defying forgetting in classification tasks.
+IEEE Transactions on Pattern Analysis and Machine Intelligence 44 (7), pp. 3366–3385.
+Cited by: §6.1.
+Driess et al. (2023)
+D. Driess et al.
+PaLM-E: an embodied multimodal language model.
+arXiv preprint arXiv:2303.03378.
+Cited by: §6.2.
+French (1999a)
+R. M. French
+Catastrophic forgetting in connectionist networks.
+Trends in Cognitive Sciences 3 (4), pp. 128–135.
+External Links: ISSN 1364-6613,
+Document,
+Link
+Cited by: §1,
+§3.2.
+French (1999b)
+R. M. French
+Catastrophic forgetting in connectionist networks.
+Trends in Cognitive Sciences 3 (4), pp. 128–135.
+Cited by: §6.1.
+Hu et al. (2023)
+H. Hu, O. Sener, F. Sha, and V. Koltun
+Drinking from a firehose: continual learning with web-scale natural language.
+IEEE Transactions on Pattern Analysis and Machine Intelligence 45 (5), pp. 5684–5696.
+External Links: Document
+Cited by: §6.1.
+Hu et al. (2026)
+J. Hu, J. Shim, C. Tang, Y. Sung, B. Liu, P. Stone, and R. Martin-Martin
+Simple recipe works: vision-language-action models are natural continual learners with reinforcement learning.
+External Links: 2603.11653,
+Link
+Cited by: §4.
+Jang et al. (2022a)
+E. Jang, A. Irpan, M. Khansari, D. Kappler, F. Ebert, C. Lynch, S. Levine, and C. Finn
+BC-z: zero-shot task generalization with robotic imitation learning.
+External Links: 2202.02005,
+Link
+Cited by: §1.
+Jang et al. (2022)
+J. Jang et al.
+TemporalWiki: a lifelong benchmark for training and evaluating ever-evolving language models.
+arXiv preprint arXiv:2204.14211.
+Cited by: §6.1.
+Jang et al. (2022b)
+J. Jang, S. Ye, S. Yang, J. Shin, J. Han, G. Kim, S. Choi, and M. Seo
+Towards continual knowledge learning of language models.
+In International Conference on Learning Representations (ICLR),
+External Links: Link
+Cited by: §6.1.
+Kim et al. (2024)
+M. J. Kim, K. Pertsch, S. Karamcheti, T. Xiao, A. Balakrishna, S. Nair, R. Rafailov, E. Foster, G. Lam, P. Sanketi, Q. Vuong, T. Kollar, B. Burchfiel, R. Tedrake, D. Sadigh, S. Levine, P. Liang, and C. Finn
+OpenVLA: an open-source vision-language-action model.
+External Links: 2406.09246,
+Link
+Cited by: §3.1.
+Kim et al. (2025)
+M. J. Kim, K. Pertsch, S. Karamcheti, T. Xiao, A. Balakrishna, S. Nair, R. Rafailov, E. P. Foster, P. R. Sanketi, Q. Vuong, T. Kollar, B. Burchfiel, R. Tedrake, D. Sadigh, S. Levine, P. Liang, and C. Finn
+OpenVLA: an open-source vision-language-action model.
+In Proceedings of The 8th Conference on Robot Learning (CoRL),
+Proceedings of Machine Learning Research, Vol. 270.
+Cited by: §6.2.
+Kirkpatrick et al. (2017a)
+J. Kirkpatrick, R. Pascanu, N. Rabinowitz, J. Veness, G. Desjardins, A. A. Rusu, K. Milan, J. Quan, T. Ramalho, A. Grabska-Barwinska, D. Hassabis, C. Clopath, D. Kumaran, and R. Hadsell
+Overcoming catastrophic forgetting in neural networks.
+Proceedings of the National Academy of Sciences 114 (13), pp. 3521–3526.
+External Links: ISSN 1091-6490,
+Link,
+Document
+Cited by: §1,
+§1,
+§3.2.
+Kirkpatrick et al. (2017b)
+J. Kirkpatrick, R. Pascanu, N. Rabinowitz, J. Veness, G. Desjardins, A. A. Rusu, K. Milan, J. Quan, T. Ramalho, A. Grabska-Barwinska, et al.
+Overcoming catastrophic forgetting in neural networks.
+Proceedings of the National Academy of Sciences 114 (13), pp. 3521–3526.
+External Links: Document
+Cited by: §B.5,
+§6.1.
+Lesort et al. (2020)
+T. Lesort, V. Lomonaco, A. Stoian, D. Maltoni, D. Filliat, and N. Díaz-Rodríguez
+Continual learning for robotics: definition, framework, learning strategies, opportunities and challenges.
+Information Fusion 58, pp. 52–68.
+Cited by: §6.2.
+Levine et al. (2016)
+S. Levine, C. Finn, T. Darrell, and P. Abbeel
+End-to-end training of deep visuomotor policies.
+External Links: 1504.00702,
+Link
+Cited by: §1.
+Li and Hoiem (2016)
+Z. Li and D. Hoiem
+Learning without forgetting.
+In Proceedings of the European Conference on Computer Vision (ECCV),
+Cited by: §6.1.
+Liu et al. (2023a)
+B. Liu, Y. Zhu, C. Gao, Y. Feng, Q. Liu, Y. Zhu, and P. Stone
+LIBERO: benchmarking knowledge transfer for lifelong robot learning.
+In Advances in Neural Information Processing Systems (NeurIPS) Datasets and Benchmarks Track,
+External Links: 2306.03310
+Cited by: §3.1,
+§3.1,
+§6.2.
+Liu et al. (2023b)
+B. Liu, Y. Zhu, C. Gao, Y. Feng, Q. Liu, Y. Zhu, and P. Stone
+LIBERO: benchmarking knowledge transfer for lifelong robot learning.
+External Links: 2306.03310
+Cited by: §B.1,
+§B.5,
+Figure 1,
+Figure 1,
+§1,
+§1,
+§2.1,
+§3.1,
+§3.2.
+Liu et al. (2025)
+H. Liu, X. Li, P. Li, M. Liu, D. Wang, J. Liu, B. Kang, X. Ma, T. Kong, and H. Zhang
+Towards generalist robot policies: what matters in building vision-language-action models.
+Nature Machine Intelligence.
+Cited by: §2.2.
+Lopez-Paz and Ranzato (2017)
+D. Lopez-Paz and M. Ranzato
+Gradient episodic memory for continual learning.
+In Advances in Neural Information Processing Systems (NeurIPS),
+Cited by: §6.1.
+Luo et al. (2025)
+Y. Luo, Z. Yang, F. Meng, Y. Li, J. Zhou, and Y. Zhang
+An empirical study of catastrophic forgetting in large language models during continual fine-tuning.
+External Links: 2308.08747,
+Link
+Cited by: §1.
+Mallya and Lazebnik (2018)
+A. Mallya and S. Lazebnik
+PackNet: adding multiple tasks to a single network by iterative pruning.
+External Links: 1711.05769,
+Link
+Cited by: §1.
+McCloskey and Cohen (1989a)
+M. McCloskey and N. J. Cohen
+Catastrophic interference in connectionist networks: the sequential learning problem.
+G. H. Bower (Ed.),
+Psychology of Learning and Motivation, Vol. 24, pp. 109–165.
+External Links: ISSN 0079-7421,
+Document,
+Link
+Cited by: §1,
+§3.2.
+McCloskey and Cohen (1989b)
+M. McCloskey and N. J. Cohen
+Catastrophic interference in connectionist networks: the sequential learning problem.
+Psychology of Learning and Motivation 24, pp. 109–165.
+Cited by: §6.1.
+NVIDIA et al. (2025)
+NVIDIA, J. Bjorck, F. Castañeda, N. Cherniadev, X. Da, R. Ding, L. ”. Fan, Y. Fang, D. Fox, F. Hu, S. Huang, J. Jang, Z. Jiang, J. Kautz, K. Kundalia, L. Lao, Z. Li, Z. Lin, K. Lin, G. Liu, E. Llontop, L. Magne, A. Mandlekar, A. Narayan, S. Nasiriany, S. Reed, Y. L. Tan, G. Wang, Z. Wang, J. Wang, Q. Wang, J. Xiang, Y. Xie, Y. Xu, Z. Xu, S. Ye, Z. Yu, A. Zhang, H. Zhang, Y. Zhao, R. Zheng, and Y. Zhu
+GR00T n1: an open foundation model for generalist humanoid robots.
+External Links: 2503.14734,
+Link
+Cited by: Figure 1,
+Figure 1,
+§3.1.
+Octo Model Team et al. (2024)
+Octo Model Team, D. Ghosh, H. Walke, K. Pertsch, K. Black, O. Mees, S. Dasari, J. Hejna, T. Kreiman, C. Xu, J. Luo, Y. L. Tan, L. Y. Chen, P. Sanketi, Q. Vuong, T. Xiao, D. Sadigh, C. Finn, and S. Levine
+Octo: an open-source generalist robot policy.
+arXiv preprint arXiv:2405.12213.
+Cited by: §6.2.
+Open X-Embodiment Collaboration et al. (2023)
+Open X-Embodiment Collaboration, A. O’Neill, A. Rehman, A. Gupta, et al.
+Open X-embodiment: robotic learning datasets and RT-X models.
+arXiv preprint arXiv:2310.08864.
+Cited by: §6.2.
+OpenAI et al. (2024)
+OpenAI, J. Achiam, S. Adler, S. Agarwal, L. Ahmad, I. Akkaya, F. L. Aleman, D. Almeida, J. Altenschmidt, S. Altman, S. Anadkat, R. Avila, I. Babuschkin, S. Balaji, V. Balcom, P. Baltescu, H. Bao, M. Bavarian, J. Belgum, I. Bello, J. Berdine, G. Bernadett-Shapiro, C. Berner, L. Bogdonoff, O. Boiko, M. Boyd, A. Brakman, G. Brockman, T. Brooks, M. Brundage, K. Button, T. Cai, R. Campbell, A. Cann, B. Carey, C. Carlson, R. Carmichael, B. Chan, C. Chang, F. Chantzis, D. Chen, S. Chen, R. Chen, J. Chen, M. Chen, B. Chess, C. Cho, C. Chu, H. W. Chung, D. Cummings, J. Currier, Y. Dai, C. Decareaux, T. Degry, N. Deutsch, D. Deville, A. Dhar, D. Dohan, S. Dowling, S. Dunning, A. Ecoffet, A. Eleti, T. Eloundou, D. Farhi, L. Fedus, N. Felix, S. P. Fishman, J. Forte, I. Fulford, L. Gao, E. Georges, C. Gibson, V. Goel, T. Gogineni, G. Goh, R. Gontijo-Lopes, J. Gordon, M. Grafstein, S. Gray, R. Greene, J. Gross, S. S. Gu, Y. Guo, C. Hallacy, J. Han, J. Harris, Y. He, M. Heaton, J. Heidecke, C. Hesse, A. Hickey, W. Hickey, P. Hoeschele, B. Houghton, K. Hsu, S. Hu, X. Hu, J. Huizinga, S. Jain, S. Jain, J. Jang, A. Jiang, R. Jiang, H. Jin, D. Jin, S. Jomoto, B. Jonn, H. Jun, T. Kaftan, Ł. Kaiser, A. Kamali, I. Kanitscheider, N. S. Keskar, T. Khan, L. Kilpatrick, J. W. Kim, C. Kim, Y. Kim, J. H. Kirchner, J. Kiros, M. Knight, D. Kokotajlo, Ł. Kondraciuk, A. Kondrich, A. Konstantinidis, K. Kosic, G. Krueger, V. Kuo, M. Lampe, I. Lan, T. Lee, J. Leike, J. Leung, D. Levy, C. M. Li, R. Lim, M. Lin, S. Lin, M. Litwin, T. Lopez, R. Lowe, P. Lue, A. Makanju, K. Malfacini, S. Manning, T. Markov, Y. Markovski, B. Martin, K. Mayer, A. Mayne, B. McGrew, S. M. McKinney, C. McLeavey, P. McMillan, J. McNeil, D. Medina, A. Mehta, J. Menick, L. Metz, A. Mishchenko, P. Mishkin, V. Monaco, E. Morikawa, D. Mossing, T. Mu, M. Murati, O. Murk, D. Mély, A. Nair, R. Nakano, R. Nayak, A. Neelakantan, R. Ngo, H. Noh, L. Ouyang, C. O’Keefe, J. Pachocki, A. Paino, J. Palermo, A. Pantuliano, G. Parascandolo, J. Parish, E. Parparita, A. Passos, M. Pavlov, A. Peng, A. Perelman, F. de Avila Belbute Peres, M. Petrov, H. P. de Oliveira Pinto, Michael, Pokorny, M. Pokrass, V. H. Pong, T. Powell, A. Power, B. Power, E. Proehl, R. Puri, A. Radford, J. Rae, A. Ramesh, C. Raymond, F. Real, K. Rimbach, C. Ross, B. Rotsted, H. Roussez, N. Ryder, M. Saltarelli, T. Sanders, S. Santurkar, G. Sastry, H. Schmidt, D. Schnurr, J. Schulman, D. Selsam, K. Sheppard, T. Sherbakov, J. Shieh, S. Shoker, P. Shyam, S. Sidor, E. Sigler, M. Simens, J. Sitkin, K. Slama, I. Sohl, B. Sokolowsky, Y. Song, N. Staudacher, F. P. Such, N. Summers, I. Sutskever, J. Tang, N. Tezak, M. B. Thompson, P. Tillet, A. Tootoonchian, E. Tseng, P. Tuggle, N. Turley, J. Tworek, J. F. C. Uribe, A. Vallone, A. Vijayvergiya, C. Voss, C. Wainwright, J. J. Wang, A. Wang, B. Wang, J. Ward, J. Wei, C. Weinmann, A. Welihinda, P. Welinder, J. Weng, L. Weng, M. Wiethoff, D. Willner, C. Winter, S. Wolrich, H. Wong, L. Workman, S. Wu, J. Wu, M. Wu, K. Xiao, T. Xu, S. Yoo, K. Yu, Q. Yuan, W. Zaremba, R. Zellers, C. Zhang, M. Zhang, S. Zhao, T. Zheng, J. Zhuang, W. Zhuk, and B. Zoph
+GPT-4 technical report.
+External Links: 2303.08774,
+Link
+Cited by: §1.
+Parisi et al. (2019)
+G. I. Parisi, R. Kemker, J. L. Part, C. Kanan, and S. Wermter
+Continual lifelong learning with neural networks: a review.
+Neural Networks 113, pp. 54–71.
+Cited by: §6.1.
+Radford et al. (2021)
+A. Radford, J. W. Kim, C. Hallacy, A. Ramesh, G. Goh, S. Agarwal, G. Sastry, A. Askell, P. Mishkin, J. Clark, G. Krueger, and I. Sutskever
+Learning transferable visual models from natural language supervision.
+External Links: 2103.00020,
+Link
+Cited by: §1.
+Reed et al. (2022)
+S. Reed et al.
+A generalist agent.
+arXiv preprint arXiv:2205.06175.
+Cited by: §6.2.
+Rusu et al. (2016)
+A. A. Rusu, N. C. Rabinowitz, G. Desjardins, H. Soyer, J. Kirkpatrick, K. Kavukcuoglu, R. Pascanu, and R. Hadsell
+Progressive neural networks.
+arXiv preprint arXiv:1606.04671.
+Cited by: §6.1.
+Scialom et al. (2022)
+T. Scialom, T. Chakrabarty, O. Dušek, and S. Muresan
+Fine-tuned language models are continual learners.
+In Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing (EMNLP),
+Cited by: §6.1.
+Shenfeld et al. (2025)
+I. Shenfeld, J. Pari, and P. Agrawal
+RL’s razor: why online reinforcement learning forgets less.
+External Links: 2509.04259,
+Link
+Cited by: §1.
+Touvron et al. (2023)
+H. Touvron, T. Lavril, G. Izacard, X. Martinet, M. Lachaux, T. Lacroix, B. Rozière, N. Goyal, E. Hambro, F. Azhar, A. Rodriguez, A. Joulin, E. Grave, and G. Lample
+LLaMA: open and efficient foundation language models.
+External Links: 2302.13971,
+Link
+Cited by: §1.
+Wan et al. (2024)
+W. Wan, Y. Zhu, R. Shah, and Y. Zhu
+LOTUS: continual imitation learning for robot manipulation through unsupervised skill discovery.
+External Links: 2311.02058,
+Link
+Cited by: §1.
+Wu et al. (2022)
+T. Wu, M. Caccia, W. Li, S. Li, R. Hadsell, and J. Pineau
+Pretrained language model in continual learning: a comparative study.
+In International Conference on Learning Representations (ICLR),
+Cited by: §6.1.
+Yadav et al. (2026)
+Y. Yadav, Z. Zhou, A. Wagenmaker, K. Pertsch, and S. Levine
+Robust finetuning of vision-language-action robot policies via parameter merging.
+External Links: 2512.08333,
+Link
+Cited by: §6.2.
+Zitkovich et al. (2023)
+B. Zitkovich, A. Brohan, N. Brown, J. Carbajal, Y. Chebotar, X. Chen, K. Choromanski, T. Ding, D. Driess, C. Finn, et al.
+RT-2: vision-language-action models transfer web knowledge to robotic control.
+In Proceedings of The 7th Conference on Robot Learning (CoRL),
+Proceedings of Machine Learning Research, Vol. 229.
+Cited by: §6.2.
+Appendix: Table of Contents
+A More Continual Learning Results . A
+A.1 Full Confusion Matrix Results for Comparison . A.1
+A.2 Discussion on LIBERO-10 Continual Learning Results . A.2
+A.3 Results for Other Replay Buffer Sizes . A.3
+B Experimental Setup Details . B
+B.1 ER Training Details . B.1
+B.2 LIBERO Benchmark Details . B
+B.3 Model Details . B
+B.4 Training Hyperparameters . B
+B.5 Continual Learning Baselines . B.5
+C Study on Other Factors that Contribute to VLA’s Continual Learning Behavior . C
+D Per-Task Knowledge Transfer Curves: Pi0 vs. BC-Transformer . D
+Appendix A More Continual Learning Results
+A.1 Confusion Matrix Results for Comparison
+We present the full confusion matrix results in Figure 9, which extends Figure 1: each entry $(i,j)$ denotes the success rate on task $j$ after training on checkpoint $i$ under ER, for Pi0, GR00T N1.5, BC-Transformer, BC-Diffusion, and BC-ViT on all four LIBERO benchmarks.
+Figure 9: Full confusion matrix results (extending Figure 1). As in Figure 1, each entry $(i,j)$ denotes the success rate on Task $j$ after training on checkpoint $i$ under ER. Shown here are the complete results for Pi0, GR00T N1.5, BC-Transformer, BC-Diffusion, and BC-ViT on the four LIBERO benchmarks.
+A.2 LIBERO-10 Continual Learning Results
+We discuss LIBERO-10 separately because, unlike the other three benchmarks, LIBERO-10 comprises diverse tasks with distinct scenes and objectives, which makes it the most challenging benchmark for the continual learning setting. The performance on this benchmark differs a lot across different methods, which reveals an interesting limitation of the standard NBT metric (see Section 2). Since this discussion concerns the metric definition itself rather than the core findings of our work, we present it here in the appendix.
+Normalized NBT.
+Recall that $\text{NBT}_{k}=\frac{1}{K-k}\sum_{\tau=k+1}^{K}(c_{k,k}-c_{k,\tau})$ , where $c_{k,k}$ is the success rate on task $k$ immediately after learning it, and $c_{k,\tau}$ is the success rate on task $k$ after training through task $\tau$ .
+Under this definition, policies with higher initial success rates are penalized more heavily: a drop from 90% to 0% contributes 0.90 to NBT, whereas a drop from 40% to 0% contributes only 0.40, even though both represent complete forgetting.
+To address this, we introduce a normalized NBT variant that scales each forgetting term by the initial performance $c_{k,k}$ :
+|
+| $\text{NBT}_{k}^{\text{norm}}=\frac{1}{K-k}\sum_{\tau=k+1}^{K}\frac{c_{k,k}-c_{k,\tau}}{c_{k,k}},$
+|
+| (1)
+so that complete forgetting always equals 1.0, regardless of the initial success rate. Tasks with $c_{k,k}=0$ are excluded since no meaningful forgetting can be measured.
+As shown in Figure 10, the absolute NBT (left) makes it appear that GR00T suffers the most forgetting at small buffer sizes because it starts from high success rates. The normalized NBT (right) reveals a more nuanced picture: all policies experience near-complete relative forgetting at buffer size $=10$ , while the VLA models (Pi0, GR00T) retain substantially more knowledge at buffer size $=1000$ , with their normalized NBT dropping to near zero or even becoming negative (indicating performance improvement on earlier tasks). We leave a more systematic study of forgetting metrics to future work.
+Figure 10: Absolute vs. normalized NBT on LIBERO-10. Left: standard NBT, which penalizes higher-performing policies more heavily. Right: NBT normalized by the initial (diagonal) success rate, where 1.0 indicates complete forgetting and values below zero indicate performance improvement after learning later tasks.
+Table 5: Continual learning performance on LIBERO-10 for different replay buffer sample sizes: Average Success Rate (SR) and Negative Backward Transfer (NBT) for sample sizes 10, 100, and 1000.
+|
+| Sample Size = 10
+| Sample Size = 100
+| Sample Size = 1000
+| Method
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| Pi0
+| $0.576\pm 0.034$
+| $0.529\pm 0.035$
+| $0.584\pm 0.045$
+| $0.229\pm 0.066$
+| $0.563\pm 0.028$
+| $-0.068\pm 0.018$
+| GR00T
+| $0.851\pm 0.007$
+| $0.766\pm 0.013$
+| $0.854\pm 0.011$
+| $0.525\pm 0.018$
+| $0.820\pm 0.017$
+| $0.059\pm 0.035$
+| BC-Diffusion Policy
+| $0.568\pm 0.020$
+| $0.538\pm 0.031$
+| $0.616\pm 0.012$
+| $0.591\pm 0.022$
+| $0.464\pm 0.024$
+| $0.201\pm 0.044$
+| BC-Transformer
+| $0.367\pm 0.005$
+| $0.339\pm 0.009$
+| $0.403\pm 0.058$
+| $0.382\pm 0.051$
+| $0.376\pm 0.034$
+| $0.192\pm 0.019$
+| BC-ViT
+| $0.371\pm 0.015$
+| $0.350\pm 0.012$
+| $0.324\pm 0.020$
+| $0.308\pm 0.002$
+| $0.316\pm 0.062$
+| $0.204\pm 0.063$
+A.3 Results for Other Replay Buffer Sizes
+Table 6: Continual learning performance on LIBERO benchmarks (sample size = 100): Average Success Rate (SR) and Negative Backward Transfer (NBT). LIBERO-10 results in Tab. 5.
+|
+| LIBERO-Spatial
+| LIBERO-Object
+| LIBERO-Goal
+| Average
+| Method
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| Pi0
+| $0.899\pm 0.012$
+| $0.155\pm 0.010$
+| $0.885\pm 0.020$
+| $0.043\pm 0.072$
+| $0.729\pm 0.016$
+| $0.153\pm 0.039$
+| $0.838\pm 0.017$
+| $0.117\pm 0.048$
+| GR00T
+| $0.921\pm 0.017$
+| $0.151\pm 0.036$
+| $0.963\pm 0.015$
+| $0.117\pm 0.044$
+| $0.939\pm 0.008$
+| $0.282\pm 0.031$
+| $0.941\pm 0.014$
+| $0.184\pm 0.037$
+| BC-Diffusion Policy
+| $0.729\pm 0.094$
+| $0.414\pm 0.117$
+| $0.788\pm 0.083$
+| $0.430\pm 0.080$
+| $0.793\pm 0.035$
+| $0.714\pm 0.059$
+| $0.770\pm 0.075$
+| $0.520\pm 0.089$
+| BC-Transformer
+| $0.657\pm 0.009$
+| $0.379\pm 0.028$
+| $0.625\pm 0.188$
+| $0.402\pm 0.125$
+| $0.744\pm 0.017$
+| $0.609\pm 0.024$
+| $0.675\pm 0.109$
+| $0.463\pm 0.076$
+| BC-ViT
+| $0.537\pm 0.048$
+| $0.444\pm 0.042$
+| $0.596\pm 0.275$
+| $0.380\pm 0.239$
+| $0.693\pm 0.015$
+| $0.653\pm 0.022$
+| $0.609\pm 0.161$
+| $0.492\pm 0.141$
+Table 7: Continual learning performance on LIBERO benchmarks (sample size = 10): Average Success Rate (SR) and Negative Backward Transfer (NBT). LIBERO-10 results in Tab. 5.
+|
+| LIBERO-Spatial
+| LIBERO-Object
+| LIBERO-Goal
+| Average
+| Method
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| SR ( $\uparrow$ )
+| NBT ( $\downarrow$ )
+| Pi0
+| $0.872\pm 0.018$
+| $0.704\pm 0.062$
+| $0.875\pm 0.010$
+| $0.511\pm 0.050$
+| $0.773\pm 0.036$
+| $0.536\pm 0.049$
+| $0.840\pm 0.024$
+| $0.583\pm 0.054$
+| GR00T
+| $0.910\pm 0.010$
+| $0.710\pm 0.013$
+| $0.963\pm 0.008$
+| $0.750\pm 0.017$
+| $0.951\pm 0.008$
+| $0.780\pm 0.021$
+| $0.942\pm 0.009$
+| $0.747\pm 0.018$
+| BC-Diffusion Policy
+| $0.753\pm 0.040$
+| $0.779\pm 0.049$
+| $0.890\pm 0.024$
+| $0.697\pm 0.057$
+| $0.876\pm 0.026$
+| $0.865\pm 0.022$
+| $0.839\pm 0.031$
+| $0.780\pm 0.045$
+| BC-Transformer
+| $0.720\pm 0.011$
+| $0.740\pm 0.022$
+| $0.631\pm 0.081$
+| $0.536\pm 0.045$
+| $0.845\pm 0.020$
+| $0.853\pm 0.016$
+| $0.732\pm 0.037$
+| $0.710\pm 0.028$
+| BC-ViT
+| $0.609\pm 0.056$
+| $0.617\pm 0.063$
+| $0.585\pm 0.146$
+| $0.371\pm 0.224$
+| $0.753\pm 0.030$
+| $0.803\pm 0.031$
+| $0.649\pm 0.092$
+| $0.597\pm 0.136$
+Appendix B Experimental Setup Details
+B.1 ER Training Details
+We fixed the replay buffer size budget for all methods to ensure fair comparison. Following the same setting as LIBERO (Liu et al., 2023b), we use a replay buffer size $=1000$ transitions (i.e., state-action pairs) per task across all methods, which is approximately $15-20\%$ of the full task dataset. Following libero (Liu et al., 2023b), we equally sample data from the replay buffer and the current task, making it a 1:1 ratio between the current task and all past tasks.
+B.2 LIBERO Benchmark Details
+We provide the task order used for each LIBERO benchmark below. We follow the same randomized task order for all methods to ensure fair comparison.
+LIBERO-Spatial Task Order
+1.
+Pick up the black bowl between the plate and the ramekin and place it on the plate.
+2.
+Pick up the black bowl next to the ramekin and place it on the plate.
+3.
+Pick up the black bowl from table center and place it on the plate.
+4.
+Pick up the black bowl on the cookie box and place it on the plate.
+5.
+Pick up the black bowl in the top drawer of the wooden cabinet and place it on the plate.
+6.
+Pick up the black bowl on the ramekin and place it on the plate.
+7.
+Pick up the black bowl next to the cookie box and place it on the plate.
+8.
+Pick up the black bowl on the stove and place it on the plate.
+9.
+Pick up the black bowl next to the plate and place it on the plate.
+10.
+Pick up the black bowl on the wooden cabinet and place it on the plate.
+LIBERO-Object Task Order
+1.
+Pick up the alphabet soup and place it in the basket.
+2.
+Pick up the bbq sauce and place it in the basket.
+3.
+Pick up the butter and place it in the basket.
+4.
+Pick up the chocolate pudding and place it in the basket.
+5.
+Pick up the cream cheese and place it in the basket.
+6.
+Pick up the ketchup and place it in the basket.
+7.
+Pick up the milk and place it in the basket.
+8.
+Pick up the orange juice and place it in the basket.
+9.
+Pick up the salad dressing and place it in the basket.
+10.
+Pick up the tomato sauce and place it in the basket.
+LIBERO-Goal Task Order
+1.
+Open the middle drawer of the cabinet.
+2.
+Put the bowl on the stove.
+3.
+Put the wine bottle on top of the cabinet.
+4.
+Open the top drawer and put the bowl inside.
+5.
+Put the bowl on top of the cabinet.
+6.
+Push the plate to the front of the stove.
+7.
+Put the cream cheese in the bowl.
+8.
+Turn on the stove.
+9.
+Put the bowl on the plate.
+10.
+Put the wine bottle on the rack.
+LIBERO-10 Task Order
+1.
+Pick up the book and place it in the back compartment of the caddy.
+2.
+Put both moka pots on the stove.
+3.
+Put both the alphabet soup and the cream cheese box in the basket.
+4.
+Put both the alphabet soup and the tomato sauce in the basket.
+5.
+Put both the cream cheese box and the butter in the basket.
+6.
+Put the black bowl in the bottom drawer of the cabinet and close it.
+7.
+Put the white mug on the left plate and put the yellow and white mug on the right plate.
+8.
+Put the white mug on the plate and put the chocolate pudding to the right of the plate.
+9.
+Put the yellow and white mug in the microwave and close it.
+10.
+Turn on the stove and put the moka pot on it.
+B.3 Model Details
+Table 8: Architecture and pretraining details of all models evaluated in this work. “Frozen” indicates components whose weights are not updated during continual learning; “Finetuned” indicates trainable components. For Pi0, LoRA adapters are applied to the frozen backbone.
+|
+| pi0
+| GR00T
+| BC-Diffusion Policy
+| BC-Transformer
+| BC-ViT
+| Total params
+| 3B
+| 3B
+| $\sim$ 26M
+| $\sim$ 15M
+| $\sim$ 15M
+| Vision encoder
+| SigLIP-So400m
+| SigLIP
+| ResNet-18
+| ResNet-18
+| ViT-Patch
+|
+| (pretrained, finetuned)
+| (pretrained, frozen)
+| (trained from scratch)
+| (trained from scratch)
+| (trained from scratch)
+| Language model
+| Gemma-2B
+| Qwen3-1.7B
+| BERT (pretrained, frozen)
+| BERT (pretrained, frozen)
+| BERT (pretrained, frozen)
+|
+| (pretrained, finetuned)
+| (pretrained, frozen)
+| + MLP (trained from scratch)
+| + MLP (trained from scratch)
+| + MLP (trained from scratch)
+| Action head
+| Flow Matching (Gemma-300M)
+| Flow Matching DiT
+| DDPM UNet
+| MLP + GMM
+| MLP + GMM
+|
+| (pretrained, finetuned)
+| (pretrained, finetuned)
+| (trained from scratch)
+| (trained from scratch)
+| (trained from scratch)
+| Finetuning strategy
+| Vision: full FT,
+| Vision: frozen,
+| Full FT (all params)
+| Full FT (all params)
+| Full FT (all params)
+|
+| Language: LoRA FT,
+| Language: frozen,
+|
+|
+|
+|
+| Action: LoRA FT
+| action: full FT
+|
+|
+|
+B.4 Training Hyperparameters
+Table 9: Training hyperparameters for continual learning experiments. VLA models (pi0, GR00T) use a fixed number of gradient steps per task, while BC baselines train for a fixed number of epochs per task.
+| Hyperparameter
+| pi0
+| GR00T
+| BC-Diffusion Policy
+| BC-Transformer
+| BC-ViT
+| Learning rate
+| 2.5e-5
+| 1e-4
+| 1e-4
+| 1e-4
+| 1e-4
+| Batch size
+| 8
+| 16
+| 16
+| 16
+| 16
+| Training budget per task
+| 10,000 steps
+| 10,000 steps
+| 50 epochs
+| 50 epochs
+| 50 epochs
+| Optimizer
+| AdamW
+| AdamW
+| AdamW
+| AdamW
+| AdamW
+| Weight decay
+| 1e-10
+| 1e-5
+| 1e-4
+| 1e-4
+| 1e-4
+| LR scheduler
+| Cosine decay
+| Cosine decay
+| Cosine decay
+| Cosine decay
+| Cosine decay
+B.5 Continual Learning Baselines
+Elastic Weight Consolidation (EWC) (Kirkpatrick et al., 2017b) is another common continual learning method that employs a regularization term discouraging changes to parameters important for previously learned tasks. EWC estimates parameter importance using Fisher information matrix computed after each task, and uses it to weight a quadratic penalty that keeps the model close to the parameters learned from earlier tasks.
+Sequential Training (Liu et al., 2023b) is the simplest continual learning method, where the model is trained on each task sequentially without any explicit mechanisms to prevent forgetting.
+Appendix C Study on Other Factors that Contribute to VLA’s Continual Learning Behavior
+Model size contributes to mitigating forgetting. We observe that large VLA model trained from scratch (without pretraining) also displays near-zero forgetting; one hypothesis is model size also contributes to VLA’s forgetting dynamics. To validate on the effect of model size, we test on a few Pi0 variants with smaller model sizes (all trained from scratch). We observe in Tab. 10 that smaller models gives higher NBT than larger ones, showing that model size also plays a role here. While this serves an initial investigation, we will leave more systematic study of model size (in relation to pretraining) in future work.
+Table 10: Effect of model size on forgetting (scratch training). NBT (positive value indicates there is forgetting; the lower is better) for Pi0 variants trained from scratch with different LLM-action expert and vision-backbone sizes.
+| LLM + Action Expert
+| Vision Backbone
+| NBT ( $\downarrow$ )
+| 17M
+| ResNet ( $\sim$ 0.5M)
+| 0.1100
+| 17M
+| SigLIP-B/16 (80M)
+| 0.0628
+| 17M
+| SigLIP-So400M/14 (400M)
+| 0.0264
+| 250M
+| SigLIP-B/16 (80M)
+| -0.0478
+| 250M
+| SigLIP-So400M/14 (400M)
+| -0.0520
+Training objective has little effect on forgetting. To isolate the effect of the training objective, we ablate Pi0, which trains its action expert with a flow-matching objective, by retraining it with an $\ell_{2}$ regression loss while keeping the architecture unchanged. As shown in Tab. 11, the resulting performance has little difference, suggesting that the choice of training objective is not a primary factor.
+Table 11: Comparison of continual learning metrics for different training objectives (LIBERO-Spatial).
+| Method
+| SR
+| NBT
+| Pi0 w. Flow Matching
+| 0.836
+| -0.0003
+| Pi0 w. L2 Loss
+| 0.853
+| 0.016
+Appendix D Per-Task Knowledge Transfer Curves: Pi0 vs. BC-Transformer
+Extending Figure 8, we present per-task breakdowns of the knowledge transfer curves comparing Pi0 and BC-Transformer across all four LIBERO benchmarks (See Figure 11, 12, 13, and 14). For each task, the top subplot shows Pi0 and the bottom shows BC-Transformer, with both the Finetuning and Learn First Time (LFT) curves plotted. All success rates are normalized by the LFT curve’s peak for that task; a value of $1.0$ indicates full recovery of LFT performance.
+Figure 11: Per-task knowledge transfer curves on LIBERO-Spatial.
+Figure 12: Per-task knowledge transfer curves on LIBERO-Object.
+Figure 13: Per-task knowledge transfer curves on LIBERO-Goal.
+Figure 14: Per-task knowledge transfer curves on LIBERO-10.
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

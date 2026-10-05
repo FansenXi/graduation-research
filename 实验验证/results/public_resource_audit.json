@@ -1,0 +1,365 @@
+{
+  "recorded_at_utc": "2026-09-30T10:58:22.269424+00:00",
+  "resources": [
+    {
+      "label": "act_model_metadata",
+      "url": "https://huggingface.co/api/models/lerobot/act_aloha_sim_transfer_cube_human?blobs=true",
+      "status": "fetched",
+      "value": {
+        "id": "lerobot/act_aloha_sim_transfer_cube_human",
+        "sha": "ba73b2766f1371cdc133ca4efb97eb090d744625",
+        "gated": false,
+        "private": false,
+        "files": [
+          {
+            "rfilename": ".gitattributes",
+            "blobId": "9d69115a64ac7d0d122a4f5246e85687abf97eea",
+            "size": 1564
+          },
+          {
+            "rfilename": "README.md",
+            "blobId": "60968438ff8c927edad1235d0614d7e68e2d777c",
+            "size": 3530
+          },
+          {
+            "rfilename": "config.json",
+            "blobId": "ed6badc43d2d1b0b9b8707f145d278233607056a",
+            "size": 1334
+          },
+          {
+            "rfilename": "demo.gif",
+            "blobId": "9e56b53575f3f4dbca097e617f759a01ab092fcb",
+            "size": 5833797,
+            "lfs": {
+              "sha256": "00f975b0fd481ae5cbe18a214e35a86dd999d2b2928cd0e4da2e9dc1ca7f9427",
+              "size": 5833797,
+              "pointerSize": 132
+            }
+          },
+          {
+            "rfilename": "eval_info.json",
+            "blobId": "f716a75128126c55de2f9d90d6a672a45187f5e2",
+            "size": 66834
+          },
+          {
+            "rfilename": "model.safetensors",
+            "blobId": "3d8593dbd5f679f903f948161fba5f620a3e8007",
+            "size": 206766560,
+            "lfs": {
+              "sha256": "42772891cb6eba1e7bc36ad8e12c0fa0723c61f036fa235c725ce6026e6e81df",
+              "size": 206766560,
+              "pointerSize": 134
+            }
+          },
+          {
+            "rfilename": "train_config.json",
+            "blobId": "6dcd468e5cdb4e1e45f50d337561e4d94af90f65",
+            "size": 5290
+          },
+          {
+            "rfilename": "training_curves.png",
+            "blobId": "ecb2b7fcfdd58a1442f73071414b81bd9329fa3e",
+            "size": 76594
+          }
+        ],
+        "total_reported_file_bytes": 212755503
+      }
+    },
+    {
+      "label": "act_config",
+      "url": "https://huggingface.co/lerobot/act_aloha_sim_transfer_cube_human/resolve/main/config.json",
+      "status": "fetched",
+      "value": {
+        "type": "act",
+        "n_obs_steps": 1,
+        "device": "cuda",
+        "use_amp": false,
+        "normalization_mapping": {
+          "VISUAL": "MEAN_STD",
+          "STATE": "MEAN_STD",
+          "ACTION": "MEAN_STD"
+        },
+        "input_features": {
+          "observation.images.top": {
+            "type": "VISUAL",
+            "shape": [
+              3,
+              480,
+              640
+            ]
+          },
+          "observation.state": {
+            "type": "STATE",
+            "shape": [
+              14
+            ]
+          }
+        },
+        "output_features": {
+          "action": {
+            "type": "ACTION",
+            "shape": [
+              14
+            ]
+          }
+        },
+        "chunk_size": 100,
+        "n_action_steps": 100,
+        "vision_backbone": "resnet18",
+        "pretrained_backbone_weights": "ResNet18_Weights.IMAGENET1K_V1",
+        "replace_final_stride_with_dilation": false,
+        "pre_norm": false,
+        "dim_model": 512,
+        "n_heads": 8,
+        "dim_feedforward": 3200,
+        "feedforward_activation": "relu",
+        "n_encoder_layers": 4,
+        "n_decoder_layers": 1,
+        "use_vae": true,
+        "latent_dim": 32,
+        "n_vae_encoder_layers": 4,
+        "temporal_ensemble_coeff": null,
+        "dropout": 0.1,
+        "kl_weight": 10.0,
+        "optimizer_lr": 1e-05,
+        "optimizer_weight_decay": 0.0001,
+        "optimizer_lr_backbone": 1e-05
+      }
+    },
+    {
+      "label": "aloha_data_metadata",
+      "url": "https://huggingface.co/api/datasets/lerobot/aloha_sim_transfer_cube_human?blobs=true",
+      "status": "fetched",
+      "value": {
+        "id": "lerobot/aloha_sim_transfer_cube_human",
+        "sha": "6a43d500f101255823a9d2b9dc244eeb01a2cd31",
+        "gated": false,
+        "private": false,
+        "files": [
+          {
+            "rfilename": ".gitattributes",
+            "blobId": "55cab133643a2a73e083373d2106533678d0edd5",
+            "size": 2419
+          },
+          {
+            "rfilename": "README.md",
+            "blobId": "5d929510e6cc8fad4b1ce50598a5610738a8cea0",
+            "size": 4138
+          },
+          {
+            "rfilename": "data/chunk-000/file-000.parquet",
+            "blobId": "58ef304a6054f9cf614ddcf939ce7a3357c670b3",
+            "size": 1043784,
+            "lfs": {
+              "sha256": "8d02ba269356ed960741c3169e8106383b960583e9cd1e5960a0495580a9d6c2",
+              "size": 1043784,
+              "pointerSize": 132
+            }
+          },
+          {
+            "rfilename": "data/chunk-000/file-001.parquet",
+            "blobId": "9cb6dadce3e64ab7b96cc29f3f20089cf13d6686",
+            "size": 1031127,
+            "lfs": {
+              "sha256": "511f9e17bdf1599772ea9cf81ad8da847363e7183924945f07f58f14b23dea3a",
+              "size": 1031127,
+              "pointerSize": 132
+            }
+          },
+          {
+            "rfilename": "data/chunk-000/file-002.parquet",
+            "blobId": "637ba76da54b43c55143085e1f19a1580bf27258",
+            "size": 186569,
+            "lfs": {
+              "sha256": "b1c03ed840cd018748b51dc5c9a2d0cdf20cee051214725cfbef2742ca274b96",
+              "size": 186569,
+              "pointerSize": 131
+            }
+          },
+          {
+            "rfilename": "meta/episodes/chunk-000/file-000.parquet",
+            "blobId": "c00370127072c3ab50cd87c587382e417496fc4e",
+            "size": 87704,
+            "lfs": {
+              "sha256": "2a96dd73c97d073a43348b2160d4b68521b219e8e243f4928b916d9ec4b812c7",
+              "size": 87704,
+              "pointerSize": 130
+            }
+          },
+          {
+            "rfilename": "meta/info.json",
+            "blobId": "25bd1d2ced6397116e4b65a3cd1cbdcc19a60cbd",
+            "size": 2676
+          },
+          {
+            "rfilename": "meta/stats.json",
+            "blobId": "2c5f57e9b684e9f24b52b6cd1fe260f84231abfd",
+            "size": 6984
+          },
+          {
+            "rfilename": "meta/tasks.parquet",
+            "blobId": "67c81fbb5a782a48184a9712d9bb188227a62c12",
+            "size": 2370,
+            "lfs": {
+              "sha256": "88e4da70baacabbc7f4f9ebfe2190a8e5310b3920a938457fc40b36c11e008f7",
+              "size": 2370,
+              "pointerSize": 129
+            }
+          },
+          {
+            "rfilename": "videos/observation.images.top/chunk-000/file-000.mp4",
+            "blobId": "d2f9553dd074de6fadffcde2af32ac6dd01313e2",
+            "size": 67515747,
+            "lfs": {
+              "sha256": "e16528b7da7dd433a60cb0e17c59689fc834be43fc0f0b24586377c833fcd0de",
+              "size": 67515747,
+              "pointerSize": 133
+            }
+          }
+        ],
+        "total_reported_file_bytes": 69883518
+      }
+    },
+    {
+      "label": "aloha_data_info",
+      "url": "https://huggingface.co/datasets/lerobot/aloha_sim_transfer_cube_human/resolve/main/meta/info.json",
+      "status": "fetched",
+      "value": {
+        "codebase_version": "v3.0",
+        "robot_type": "aloha",
+        "total_episodes": 50,
+        "total_frames": 20000,
+        "total_tasks": 1,
+        "chunks_size": 1000,
+        "fps": 50,
+        "splits": {
+          "train": "0:50"
+        },
+        "data_path": "data/chunk-{chunk_index:03d}/file-{file_index:03d}.parquet",
+        "video_path": "videos/{video_key}/chunk-{chunk_index:03d}/file-{file_index:03d}.mp4",
+        "features": {
+          "observation.images.top": {
+            "dtype": "video",
+            "shape": [
+              480,
+              640,
+              3
+            ],
+            "names": [
+              "height",
+              "width",
+              "channel"
+            ],
+            "video_info": {
+              "video.fps": 50.0,
+              "video.codec": "av1",
+              "video.pix_fmt": "yuv420p",
+              "video.is_depth_map": false,
+              "has_audio": false
+            }
+          },
+          "observation.state": {
+            "dtype": "float32",
+            "shape": [
+              14
+            ],
+            "names": {
+              "motors": [
+                "left_waist",
+                "left_shoulder",
+                "left_elbow",
+                "left_forearm_roll",
+                "left_wrist_angle",
+                "left_wrist_rotate",
+                "left_gripper",
+                "right_waist",
+                "right_shoulder",
+                "right_elbow",
+                "right_forearm_roll",
+                "right_wrist_angle",
+                "right_wrist_rotate",
+                "right_gripper"
+              ]
+            },
+            "fps": 50.0
+          },
+          "action": {
+            "dtype": "float32",
+            "shape": [
+              14
+            ],
+            "names": {
+              "motors": [
+                "left_waist",
+                "left_shoulder",
+                "left_elbow",
+                "left_forearm_roll",
+                "left_wrist_angle",
+                "left_wrist_rotate",
+                "left_gripper",
+                "right_waist",
+                "right_shoulder",
+                "right_elbow",
+                "right_forearm_roll",
+                "right_wrist_angle",
+                "right_wrist_rotate",
+                "right_gripper"
+              ]
+            },
+            "fps": 50.0
+          },
+          "episode_index": {
+            "dtype": "int64",
+            "shape": [
+              1
+            ],
+            "names": null,
+            "fps": 50.0
+          },
+          "frame_index": {
+            "dtype": "int64",
+            "shape": [
+              1
+            ],
+            "names": null,
+            "fps": 50.0
+          },
+          "timestamp": {
+            "dtype": "float32",
+            "shape": [
+              1
+            ],
+            "names": null,
+            "fps": 50.0
+          },
+          "next.done": {
+            "dtype": "bool",
+            "shape": [
+              1
+            ],
+            "names": null,
+            "fps": 50.0
+          },
+          "index": {
+            "dtype": "int64",
+            "shape": [
+              1
+            ],
+            "names": null,
+            "fps": 50.0
+          },
+          "task_index": {
+            "dtype": "int64",
+            "shape": [
+              1
+            ],
+            "names": null,
+            "fps": 50.0
+          }
+        },
+        "files_size_in_mb": 500.0
+      }
+    }
+  ],
+  "scope": "Metadata only; no checkpoint, demonstration, or media downloaded."
+}

@@ -1,0 +1,172 @@
+{
+  "retrieved_at_utc": "2026-09-30T12:31:36.732500+00:00",
+  "sources": [
+    {
+      "id": "2605.30117v2",
+      "url": "https://arxiv.org/html/2605.30117v2",
+      "sha256": "c2b2f84286fd0cef2ec00479adc7ffc3c5b83022fedfee6154da158a28ae3355",
+      "html_file": "2605.30117v2.html",
+      "text_file": "2605.30117v2.txt",
+      "lines": 5208,
+      "status": "cached",
+      "rendered_version": "2605.30117v2"
+    },
+    {
+      "id": "2106.10251",
+      "url": "https://arxiv.org/html/2106.10251",
+      "sha256": "62b6d5756f8452f8b4273ffcf97f66e15805cbefbf5d41a6d9166c5dda19d25e",
+      "html_file": "2106.10251.html",
+      "text_file": "2106.10251.txt",
+      "lines": 1357,
+      "status": "cached",
+      "rendered_version": "2106.10251v4"
+    },
+    {
+      "id": "2105.10919v2",
+      "url": "https://arxiv.org/html/2105.10919v2",
+      "sha256": "945b84111bfb8c349d8ae6d0b86cfd05048793d6612caa5c6cdd3ee94c1a5280",
+      "html_file": "2105.10919v2.html",
+      "text_file": "2105.10919v2.txt",
+      "lines": 2177,
+      "status": "cached",
+      "rendered_version": "2105.10919v2"
+    },
+    {
+      "id": "2503.09722v2",
+      "url": "https://arxiv.org/html/2503.09722v2",
+      "sha256": "6edb78eee114f9ffef29894e39605bdf471f8d7599e7d58f943cbcf849b9bd75",
+      "html_file": "2503.09722v2.html",
+      "text_file": "2503.09722v2.txt",
+      "lines": 3944,
+      "status": "cached",
+      "rendered_version": "2503.09722v2"
+    },
+    {
+      "id": "1011.0686",
+      "url": "https://arxiv.org/html/1011.0686",
+      "sha256": "2008cad40a17f41a4431670f59a256f308ddd8289566f4582a4c1065b5a03f39",
+      "html_file": "1011.0686.html",
+      "text_file": "1011.0686.txt",
+      "lines": 384,
+      "status": "cached",
+      "rendered_version": "1011.0686v3"
+    },
+    {
+      "id": "1502.05477",
+      "url": "https://arxiv.org/html/1502.05477",
+      "sha256": "49d17a420506c730f69b82a51dc7b0f8fff924ef66b34aceebb924344f6de93a",
+      "html_file": "1502.05477.html",
+      "text_file": "1502.05477.txt",
+      "lines": 1192,
+      "status": "cached",
+      "rendered_version": "1502.05477v5"
+    },
+    {
+      "id": "2306.03310",
+      "url": "https://arxiv.org/html/2306.03310",
+      "sha256": "00f7191f656c43bd126ddc5d92f4054be1106b1f207cfe6f96d07329fdfe4e11",
+      "html_file": "2306.03310.html",
+      "text_file": "2306.03310.txt",
+      "lines": 1813,
+      "status": "cached",
+      "rendered_version": "2306.03310v2"
+    },
+    {
+      "id": "2406.09246",
+      "url": "https://arxiv.org/html/2406.09246",
+      "sha256": "4140a5a011b44be7f3d79951b238452ed1a765fffefd9735b4824b136e3ebaf0",
+      "html_file": "2406.09246.html",
+      "text_file": "2406.09246.txt",
+      "lines": 1775,
+      "status": "cached",
+      "rendered_version": "2406.09246v3"
+    },
+    {
+      "id": "2502.19645",
+      "url": "https://arxiv.org/html/2502.19645",
+      "sha256": "cfe53480bce5fdab640f64c7e3bcd030af99ed8b04c0261ca2600b872c9a7444",
+      "html_file": "2502.19645.html",
+      "text_file": "2502.19645.txt",
+      "lines": 1414,
+      "status": "cached",
+      "rendered_version": "2502.19645v2"
+    },
+    {
+      "id": "2303.04137",
+      "url": "https://arxiv.org/html/2303.04137",
+      "sha256": "b258ac211c46dac65ed3ab7c0927b9d7d5e76a17fa674c4dd3649a70b498cad8",
+      "html_file": "2303.04137.html",
+      "text_file": "2303.04137.txt",
+      "lines": 1545,
+      "status": "cached",
+      "rendered_version": "2303.04137v5"
+    },
+    {
+      "id": "2304.13705",
+      "url": "https://arxiv.org/html/2304.13705",
+      "sha256": "c7660a1f04c9d38de527ee5ccc96f569bac004d3a47d4c232cfb59f931c6c222",
+      "html_file": "2304.13705.html",
+      "text_file": "2304.13705.txt",
+      "lines": 1101,
+      "status": "cached",
+      "rendered_version": "2304.13705v1"
+    },
+    {
+      "id": "2405.05941",
+      "url": "https://arxiv.org/html/2405.05941",
+      "sha256": "f67311ee843383892736d9d51d2ab403f7aee661d74fcb8ec6c29a211da0e25b",
+      "html_file": "2405.05941.html",
+      "text_file": "2405.05941.txt",
+      "lines": 1787,
+      "status": "cached",
+      "rendered_version": "2405.05941v1"
+    },
+    {
+      "id": "1810.08240",
+      "url": "https://arxiv.org/html/1810.08240",
+      "sha256": "1694bbd95937ac6a192ca1a7eac5ffe84da13c3202c055b4e04e763167df6ae3",
+      "html_file": "1810.08240.html",
+      "text_file": "1810.08240.txt",
+      "lines": 3688,
+      "status": "cached",
+      "rendered_version": "1810.08240v9"
+    },
+    {
+      "id": "1905.00414",
+      "url": "https://arxiv.org/html/1905.00414",
+      "sha256": "04e4e012ace6e4e514855f0dd67f6b4ae793f36b004e113643a2fbac848e391c",
+      "html_file": "1905.00414.html",
+      "text_file": "1905.00414.txt",
+      "lines": 1151,
+      "status": "cached",
+      "rendered_version": "1905.00414v4"
+    },
+    {
+      "id": "1711.06598",
+      "url": "https://arxiv.org/html/1711.06598",
+      "status": "unavailable",
+      "error": "HTTP Error 404: Not Found"
+    },
+    {
+      "id": "2510.13626",
+      "url": "https://arxiv.org/html/2510.13626",
+      "sha256": "6052004a77544b27a01abbe4ebb94601fe59b650b99c678641412bbcfbceaa6f",
+      "html_file": "2510.13626.html",
+      "text_file": "2510.13626.txt",
+      "lines": 1819,
+      "status": "cached",
+      "rendered_version": "2510.13626v3"
+    },
+    {
+      "id": "1712.06924",
+      "url": "https://arxiv.org/html/1712.06924",
+      "sha256": "58b2de29ebea7b78fd8f641071146eeeb724dabb849968e011576168f052204a",
+      "html_file": "1712.06924.html",
+      "text_file": "1712.06924.txt",
+      "lines": 1315,
+      "status": "cached",
+      "rendered_version": "1712.06924v5"
+    }
+  ],
+  "note": "Cached is not read. Read scope is recorded in research note 06. Existing manifest is preserved."
+}

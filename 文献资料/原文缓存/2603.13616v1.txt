@@ -1,0 +1,1519 @@
+Beyond Binary Success: Sample-Efficient and Statistically Rigorous Robot Policy Comparison
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+I Introduction
+II Related Work
+II-A Robot Policy Evaluation
+II-B The Parametric Policy Comparison Problem
+II-C Nonparametric Methods and Safe, Anytime-Valid Inference
+III Preliminaries
+IV Problem Formulation
+IV-A The Formal Hypotheses
+IV-B Measuring the Quality of an Evaluation Algorithm
+IV-C Efficient Tests as a Multi-Objective Optimization
+V Methodology
+V-A Constructing an ‘Evidence Integrator’
+V-B Theoretical Properties of
+VI Experimental Results
+VI-A Baseline Methods
+VI-B RQ1 and RQ2: Sequential Evaluation with Informative Metrics
+VI-B1 Results on Artificial Bernoulli Sequences
+VI-B2 Results on LBM 1.0 Binary Evaluation [9]
+VI-B3 Results on Simulated Nonparametric Data
+VI-B4 Results on LBM 1.0 Partial Credit Evaluation [9]
+VI-C RQ3: Improving Sample Complexity Over Baselines
+VI-C1 Simulated Nonparametric Data
+VI-C2 Simulated Bernoulli Data
+VI-C3 LBM 1.0 Success and Partial Credit
+VI-C4 Results on RoboArena
+VI-C5 Real-valued Continuous Metrics
+VII Limitations and Future Work
+VIII Conclusion
+References
+A Analytical Results
+A-A Proof of
+A-B Proof of
+A-B1 Verifying Ancillary Conditions
+A-B2 Ville’s Inequality
+A-B3 Time-Varying $\xi_{n}$
+A-B4 Completing the Proof
+A-C Proof of
+A-C1 Intuition for Optimizing $\xi$
+A-C2 Signal Effect
+A-C3 Hysteresis Effect
+A-C4 The Optimization Problem
+B Additional Exposition of Baseline Methods
+B-A Waudby-Smith Ramdas Confidence Sequences
+C Additional Experimental Results
+C-A Real Valued Continuous Metrics (RL Baselines)
+C-B Binary vs. Continuous Valued Metrics
+C-C Data Independence in Robot Policy Evaluation
+License: CC BY 4.0
+arXiv:2603.13616v1 [cs.RO] 13 Mar 2026
+Beyond Binary Success: Sample-Efficient and Statistically Rigorous Robot Policy Comparison
+David Snyder1, Apurva Badithela3, Nikolai Matni1,
+George Pappas1, Anirudha Majumdar3, Masha Itkina2‡, and Haruki Nishimura2‡
+Affiliation: 1University of Pennsylvania, 2Toyota Research Institute (TRI), 3Princeton University.
+‡Equal Advising. Corresponding Author: dsnyder5@seas.upenn.edu
+Abstract
+Generalist robot manipulation policies are becoming increasingly capable, but are limited in evaluation to a small number of hardware rollouts. This strong resource constraint in real-world testing necessitates both more informative performance measures and reliable and efficient evaluation procedures to properly assess model capabilities and benchmark progress in the field. This work presents a novel framework for robot policy comparison that is sample-efficient, statistically rigorous, and applicable to a broad set of evaluation metrics used in practice. Based on safe, anytime-valid inference (SAVI), our test procedure is sequential, allowing the evaluator to stop early when sufficient statistical evidence has accumulated to reach a decision at a pre-specified level of confidence. Unlike previous work developed for binary success, our unified approach addresses a wide range of informative metrics: from discrete partial credit task progress to continuous measures of episodic reward or trajectory smoothness, spanning both parametric and nonparametric comparison problems. Through extensive validation on simulated and real-world evaluation data, we demonstrate up to 70% reduction in evaluation burden compared to standard batch methods and up to 50% reduction compared to state-of-the-art sequential procedures designed for binary outcomes, with no loss of statistical rigor. Notably, our empirical results show that competing policies can be separated more quickly when using fine-grained task progress than binary success metrics.
+I Introduction
+Recent advances in robot policy synthesis incorporate increasing complexity throughout the design process, training on large-scale datasets, using sophisticated, stochastic architectures, and requiring commensurate increases in training resources. These advances have led to significant improvements in solving dexterous and long-horizon tasks [9], inferring semantic information from context [33], and safely interacting with numerous other autonomous agents [42]. However, this complexity makes design decisions like the choice of dataset, the training or fine-tuning procedure, and the network architecture analytically opaque. The value of a novel intervention cannot be determined from first principles but instead requires rigorous analysis [2, 41] of its effect on empirical performance.
+Unfortunately, rigorous analysis of empirical performance is a significant challenge in the robotics setting. Hardware evaluation is the gold-standard measure, but is expensive and slow to collect. Evaluations in simulation reduce the time burden, but continue to suffer from sim-to-real gaps, making them an imperfect proxy [3]. Further, evaluation metrics can be quite coarse. Binary measurement of task success or failure, the de facto standard for measuring the performance of robot manipulation policies (particularly on hardware), can obscure valuable information about the robot behavior [41, 11]. For instance, a policy that completes $90\%$ of the task is clearly better than a policy that is frozen the whole time, yet their success rates would be identically $0\%$ . Finally, rigorous evaluation must account for inherent uncertainty, including in environment configuration and policy action selection (which is often stochastic [20]). This uncertainty means that observed empirical performance is a noisy estimate of, and not equivalent to, the true expected performance of the policy.
+Since the value of design interventions is implicitly counterfactual (see Figure 1), policy comparison is a particularly important form of evaluation to reliably determine the effects of design changes. For example: ‘does a change in policy architecture [40, 59] or action tokenization [62] improve downstream performance?’ Or: ‘what set of expert data is the most valuable [84] to improve policy performance?’ Importantly, comparison must account for uncertainty in evaluating both the new design and the baseline. Making rigorous, statistically assured decisions for these problems is necessary to ensure reliable progress within the field.
+The costs of robot evaluation and the complexity of the robot policy design space motivate the development of a versatile framework for policy comparison. Ideally, such a framework would apply to very general performance measures, maintain statistical rigor, and ensure maximal sample efficiency via sequentialized evaluation. Current methods are deficient in at least one of these respects. Active learning [5] and asymptotic [81, 17] approaches are not statistically rigorous, particularly in small-data regimes. Batch and fully nonparametric methods [26, 8, 81, 80] are not maximally sample efficient: the former due to the batch evaluation, and the latter due to not tailoring to the comparison setting. Near-optimal approaches [68, 43, 73] are constrained to narrow metrics (e.g., binary success rate), and do not readily generalize.
+Fig. 1: The evaluation context of the N-SCORE procedure. (Left) We consider the general problem of policy comparison, which arises out of counterfactual design decisions in the policy synthesis process. (Middle) Evaluation on hardware or in high-fidelity simulation is the gold standard to assess the effect of such changes, but is costly to collect. (Right) N-SCORE is a sequential evaluation procedure that is statistically rigorous, sample efficient, and generalizes to rich, diverse measures of robot performance.
+This work presents Nonparametric Sequential COmparison for Rigorous Evaluation (N-SCORE) to compare robot policy performance. N-SCORE is designed to address the shortcomings of prior approaches by explicitly accounting for all three of the preceding desiderata – rigor, sample efficiency, and generality – within the decision rule synthesis. We summarize our contributions as follows:
+1.
+We introduce N-SCORE, a novel method for sequential policy comparison with general progress metrics.
+2.
+We prove that N-SCORE is statistically rigorous in the sense of controlling Type-1 Error, and empirically demonstrate its improved sample efficiency compared to state-of-the-art (SOTA) baselines.
+3.
+We comprehensively evaluate N-SCORE on large, high-impact evaluation datasets in robotics comprising over 4500 hardware evaluation rollouts and 2000 high-fidelity simulation rollouts [9, 6].
+The results demonstrate significant savings in evaluation effort of up to 70% over batch methods and 50% over methods using binary success measures to rigorously certify policy improvements.
+II Related Work
+Efficient evaluation is increasingly appreciated as a critical aspect of the robot policy design process. The fundamental concern of these approaches is the strict limit on available hardware data. A core focus lies in constructing proxy signals (e.g., using simulations or evaluator preferences) to circumvent this constraint. By contrast, statistical testing approaches seek to employ the available hardware data more efficiently. These approaches are complementary; improvements in one domain augment those in the other.
+II-A Robot Policy Evaluation
+Hardware and Simulation Evaluation. In robot manipulation, evaluation constraints often limit evaluation to 10-60 trials; the statistical validity of such comparisons is often not reported [68, 41]. To address this constraint, recent works have introduced standardized benchmarks [29, 54, 83, 38, 23], cloud-based evaluation platforms [85, 53, 10, 86], and distributed evaluation infrastructure [6] to increase available data. Further, recent works have proposed active sampling of policy-task pairs to improve efficiency [5]. However, none of these approaches confer statistical rigor on downstream comparisons. Similarly, though policy evaluation via simulation [71, 56, 63, 52, 49] or via world models [70, 72, 28, 69, 50, 64, 87, 32] show promise, the sim-to-real gap [3] makes rigorous comparison difficult. Some recent works have proposed statistically rigorous methods to combine small-scale hardware testing with large-scale simulation evaluation [7, 55], but these do not address policy comparison.
+Evaluation Metrics. Recent studies emphasize the importance of detailed rubrics and task progress scores [41, 9, 6] over traditional binary success metrics. In parallel, finetuning procedures [33] and policy ranking problems [21, 6] have introduced indirect signals of policy performance, including reinforcement learning (RL) rewards and human preferences. However, none of the approaches give rigorous methods for decision-making. Whereas the state-of-the-art procedure for policy comparison under binary success metrics [68] is rigorous and sample-efficient, current methods for more informative signals are not. This paper introduces a novel test procedure that scales rigorous evaluation to general metrics.
+II-B The Parametric Policy Comparison Problem
+The parametric setting for policy comparison arises when the evaluator designs the performance measure to have definite distributional structure (e.g., binary success or discrete partial credit). This structure specifies a tradeoff between the generality, sample efficiency, and correctness of the comparison.
+Classic tests [26, 8, 13] were designed to optimize power for Bernoulli (binary) outcomes. Some subsequent results use tools from sequential analysis [67] to improve the sample efficiency [78, 77, 48]. In this regime, the STEP procedure [68] is state-of-the-art. Other developments extend the generality of these tests to broader classes of parametric distributions [43, 73]. However, simultaneously extending both parametric generality and sample efficiency is difficult, requiring an exact solution of the Wald-Bellman partial differential equation [74, 48, 14]. For more complex parametric families, finding this solution quickly becomes intractable [16, 25].
+This motivates work that extends generality by making approximations in the large-data regime. A canonical example is Welch’s t-Test [81], which is often used for batch comparison [9, 24, 82]. Further asymptotic results [12] can extend generality [17, 18, 19] and improve sample efficiency [44, 45, 46, 47], at the cost of losing rigorous statistical assurances. This cost is significantly more pronounced in the low-data regime common to robotic evaluation [41]. Thus, in our setting, conclusions derived from asymptotic approaches are difficult to assess, as their validity is not guaranteed in the low-data regime.
+II-C Nonparametric Methods and Safe, Anytime-Valid Inference
+Nonparametric methods seek to exchange some exploitable structure for generality in application. Within the batch regime, these are often termed ‘distribution free,’ as in the case of conformal prediction and related techniques [76, 66, 4]. However, they have two downsides: limited capacity to represent the underlying data distribution, and limited generalization to sequential settings. Kernel density estimation (KDE) addresses the first constraint by directly constructing a representation of the data-generating process [61]; see [15] for an overview. Critically, KDE is more efficient in low-dimensional settings [35] because it can quickly adapt to structure in the data. However, alone, it is not generally valid in finite samples [79].
+To address the second constraint, work in the line of safe, anytime-valid inference (SAVI) considers sequentialization of estimation and decision problems, which act in an online fashion [65]. A core benefit is safety in the face of p-hacking [36], or ‘data dredging’ [27, 65]. Additionally, though not parametric, the framework does allow for methodological fine-tuning to the particular problem setting (as in [22, 51, 73]). Of these approaches, the WSR method [80] is closest to our own, considering the problem of estimating the mean of a general class of random variables (see Definition 1). Importantly, N-SCORE utilizes ideas from KDE to tailor a SAVI framework specifically to the comparison problem, achieving state-of-the-art generality and sample-efficiency.
+III Preliminaries
+We model a robot that must complete a task while subject to stochastic uncertainty in its environment as a Partially Observable Markov Decision Process (POMDP) [37]. The uncertainty might arise in the initial environment configuration or in the robot’s action selection. We assume the existence of a real-valued scalar performance measure $R$ encoding the degree of success the robot demonstrates in completing the task. Conditioned on an arbitrary robot policy $\pi$ mapping state observations to actions, the stochastic environment uncertainty is compressed to uncertainty over performance outcomes (i.e., by running the policy and measuring its level of success).11
+1
+This can be thought of as a pushforward measure (subject to necessary regularity assumptions). Thus, all the potential complexities of the task, real-world system dynamics, and policy class are compressed to a (possibly complicated) distribution over the performance measure $\mathcal{D}_{R}$ . Our goal is to make rigorous comparisons for as general a class of $\mathcal{D}_{R}$ as possible. With this in mind, we make a single restriction: that $R$ be a progress metric, defined as a performance measure that is bounded w.p. 1.
+Definition 1 (Generalized Progress Metric).
+A real-valued random variable $M(\omega)$ is termed a ‘generalized progress metric’ if it is bounded; that is, $\mathbb{P}[M\in[0,1]]=1$ .22
+2
+This immediately extends to real-valued performance measures that are bounded in an interval $[A,B]$ via normalization [80, 34, 60].
+Unless stated otherwise, we assume $R$ is a progress metric as per Definition 1 but make no other structural assumptions.
+We conclude this section with a formalization of the comparison problem in the robotics context. In the most general form, we are tasked with quickly and accurately comparing the means of two distributions over a progress metric $R$ :
+|
+| $\text{Test: }\mathbb{E}_{r\sim\mathcal{D}_{R}^{[0]}}[r]<\mathbb{E}_{r\sim\mathcal{D}_{R}^{[1]}}[r].$
+|
+This encompasses many practical problems, for example: comparing two policies with different architectures or trained on different data ( $\pi_{0}$ and $\pi_{1}$ ), comparing distribution shift in task realizations for a single policy, or comparing the effects of different hyperparameters in training. Importantly, because the true means are unknown and not directly observable, a testing decision must be made on the basis of empirical performance in evaluation. Due to stochastic uncertainty in gathering this data, any decisions are inherently probabilistic over the collection of evaluation data. Thus, we seek statistical assurances that bound the probability of an incorrect inference:
+|
+| $\begin{split}&\text{If: }\hskip 14.22636pt\mathbb{E}_{\mathcal{D}_{R}^{[0]}}[R]\geq\mathbb{E}_{\mathcal{D}_{R}^{[1]}}[R]\\
+&\text{Then: }\mathbb{P}\bigg[\text{Wrongly decide }\mathbb{E}_{\mathcal{D}_{R}^{[0]}}[R]<\mathbb{E}_{\mathcal{D}_{R}^{[1]}}[R]\bigg]\leq\alpha^{*}.\end{split}$
+|
+| (1)
+The challenges to obtaining a result in the form of Equation 1 are twofold. First, the decision must be statistically rigorous—it must safeguard against inadvertently reporting statistical noise as genuine improvement. This can require a substantial number of evaluations when the difference is small or the desired confidence $1-\alpha^{*}$ is very high. However, the result also must be obtained as quickly as possible, so that the evaluator can efficiently allocate hardware or computational resources to begin investigating other problems. Indeed, allocating limited evaluation resources is a major bottleneck in improving policy performance [68]. The sequential nature of N-SCORE balances statistical confidence and speed of decision-making, adaptively making decisions when precisely enough evidence has accumulated and minimizing unnecessary evaluation trials.
+IV Problem Formulation
+Section III introduced the policy comparison problem, which seeks guarantees as in Equation 1. The challenge in designing a test is the complexity of $\mathcal{D}_{R}^{[i]}$ , as our procedure must be robust to any such progress metrics arising in practice.
+IV-A The Formal Hypotheses
+We formulate the problem in the context of frequentist statistical testing [12]. To do so, we construct a general null (skeptical) hypothesis and an alternative (desired) hypothesis which reflect all possible cases of Equation 1.
+In the general nonparametric case (see Section II-C), we consider the set $\mathcal{M}_{[0,1]}$ of all Lebesgue-measurable distributions on the real interval $[0,1]$ (i.e., all progress metrics per Definition 1). We partition $\mathcal{M}_{[0,1]}$ into two parts:33
+3
+For a parametric family $\Theta$ (e.g., Bernoulli distributions), the same formalism holds with a restriction to $\Theta^{2}\subseteq\mathcal{M}_{[0,1]}^{2}$
+|
+| $\begin{split}S^{-}&:=\{(\mathcal{D}_{R}^{[0]},\mathcal{D}_{R}^{[1]})\in\mathcal{M}_{[0,1]}^{2}:\mathbb{E}_{\mathcal{D}_{R}^{[0]}}[R]\geq\mathbb{E}_{\mathcal{D}_{R}^{[1]}}[R]\}\text{ and}\\
+S^{+}&:=\{(\mathcal{D}_{R}^{[0]},\mathcal{D}_{R}^{[1]})\in\mathcal{M}_{[0,1]}^{2}:\mathbb{E}_{\mathcal{D}_{R}^{[0]}}[R]<\mathbb{E}_{\mathcal{D}_{R}^{[1]}}[R]\}.\end{split}$
+|
+Comparing the means amounts to formulating null and alternative hypotheses as $\mathcal{H}_{0}:(\mathcal{D}_{R}^{[0]},\mathcal{D}_{R}^{[1]})\in S^{-}$ and $\mathcal{H}_{1}:(\mathcal{D}_{R}^{[0]},\mathcal{D}_{R}^{[1]})\in S^{+}$ , respectively.
+These can be intuitively understood as “all possible true states of the world in which the novel innovation is not better” ( $\mathcal{H}_{0}$ , the ‘skeptic’), and “all possible true states of the world in which the novel innovation is better” ( $\mathcal{H}_{1}$ , the ‘desired result’).
+Equation 1 amounts to being $1-\alpha^{*}$ confident that the true state is not in $S^{-}$ .
+IV-B Measuring the Quality of an Evaluation Algorithm
+Having formulated the test hypotheses $\mathcal{H}_{0}$ and $\mathcal{H}_{1}$ , we consider how to measure the quality of any potential evaluation scheme. These measures can be understood intuitively: the optimal evaluation protocol should make correct decisions and make the decisions as quickly as possible.
+There are precise mathematical analogues of these desiderata. In particular, there are two types of errors which can be made. First, in the case that $\mathcal{H}_{0}$ is true, the evaluation algorithm may incorrectly decide that $\mathcal{H}_{1}$ is true. This is termed a false positive, or a ‘Type-1 Error.’ The rate at which such errors occur (under a particular decision-making protocol) is denoted $\alpha\in(0,1)$ . Equation 1 precisely amounts to the statement “the Type-1 Error rate of our evaluation method must be less than $\alpha^{*}$ .” In the case that $\mathcal{H}_{1}$ is true, the protocol may incorrectly decide that $\mathcal{H}_{0}$ is true. This is a false negative, or a ‘Type-2 Error.’ The rate at which this occurs is denoted $\beta\in(0,1)$ . Semantically, a Type-1 Error corresponds to reporting a false discovery — that the new policy is better when it actually is not. A Type-2 Error corresponds to a missed discovery — failing to discern that the new policy is better when it actually is. These two error types combine to give a complete accounting of the algorithm’s correctness. The last metric pertains to sample efficiency: how long the algorithm takes to make a decision, denoted $\mathbb{E}[N]$ .44
+4
+For technical reasons, sample efficiency must be posed with respect to a measure over $S^{+}$ . This amounts in practice to prior beliefs over features like the size of the gap in performance; the reader may safely assume, e.g., an ‘uninformative’ uniform measure. As presented, an optimal evaluation algorithm — one that is fast and correct — minimizes all three of the measures $\{\alpha,\beta,\mathbb{E}[N]\}$ .
+IV-C Efficient Tests as a Multi-Objective Optimization
+Unfortunately, there are fundamental tradeoffs which prevent simultaneous minimization of all of these metrics. Therefore, we adopt the Neyman-Pearson testing approach [58], which normatively chooses the Type-1 Error rate as the quantity to be rigorously controlled. This amounts to requiring that $\alpha\leq\alpha^{*}$ be treated as a hard constraint. Having made this selection, the problem of designing an evaluation procedure reduces to finding (near-)optimal solutions to the following multi-objective optimization problem:
+|
+| $\begin{split}\gamma^{*}=\arg\inf_{\gamma\in\Gamma}&\hskip 5.69054pt\bigg[\mathbb{E}[N](\gamma)+\lambda\cdot\beta(\gamma)\bigg]\\
+\text{s.t.}&\hskip 5.69054pt\alpha(\gamma)\leq\alpha^{*}.\end{split}$
+|
+| (2)
+Here, $\Gamma$ denotes a space of decision-making rules (evaluation procedures) and $\lambda\in[0,\infty)$ is a nonnegative parameter trading off the expected time to decision and false negative rate.
+Efficiently solving Equation 2 results in an evaluation procedure that is guaranteed to maintain statistical rigor and quickly and effectively detects changes in performance. This provides the roboticist with the capacity to quickly iterate on new innovations, while ensuring justified and well-calibrated confidence in reported performance improvements.
+V Methodology
+We motivate the N-SCORE procedure via the construction of a process to distinguish $S^{-}$ from $S^{+}$ . Intuitively, we will construct a scalar-valued dynamical system that behaves fundamentally differently when $\mathcal{H}_{0}$ is true than when $\mathcal{H}_{1}$ is true, based on the empirical evidence observed during evaluation. This difference is precisely in the sense of being stable in the former case and unstable in the latter. The testing problem then reduces to assessing the stability properties of the dynamical system; this assessment can be rigorously quantified within the SAVI framework described in Section II-C.
+V-A Constructing an ‘Evidence Integrator’
+A natural correlate to $\mathcal{H}_{1}$ is the difference in the evaluation reward; if we are on the $n^{th}$ evaluation trial, we consider:
+|
+| $\Delta\text{ evidence}_{n}\approx\bigg[\xi\cdot(r_{1,n}-r_{0,n})\bigg],$
+|
+where $\xi>0$ is a positive scaling factor and $r_{0,n}$ , $r_{1,n}$ are the observed progress values. Intuitively, the evidence for $\mathcal{H}_{1}$ is positive when $r_{1,n}>r_{0,n}$ and negative otherwise. Note that by assumed independence of the evaluation trials, this relationship does not depend on $n$ . What remains is to design the appropriate rate of integration of this evidence. Results in the SAVI literature and across a variety of statistical estimation contexts suggest that the optimal aggregation rate [65] is multiplicative, resulting in a measure of aggregate evidence $X_{n}$ (setting $X_{0}=1$ w.l.o.g.) that evolves according to:
+|
+| $X_{n+1}=(1+\xi\cdot(r_{1,n}-r_{0,n}))X_{n}.$
+|
+| (3)
+Therefore, when the evidence is positive for $\mathcal{H}_{1}$ , the growth rate is greater than one, and the system is locally unstable. Conversely, when it is negative (i.e., in favor of $\mathcal{H}_{0}$ ), the growth rate is less than one and the system is stable. We can additionally optimize $\xi_{n}=g(\mathcal{F}_{n-1})$ online based on the evidence accumulated so far (the ‘natural filtration’ $\mathcal{F}_{n-1}$ ), as long as the choice of $\xi_{n}$ is independent of $(r_{0,n},r_{1,n})$ .
+The last step is designating an evidence threshold, amounting to the idea that “ $X_{n}$ has become sufficiently unstable as to provide sufficient evidence that the true state of the world is not in $\mathcal{H}_{0}$ .” We designate the threshold to be $1/\alpha^{*}$ , for a desired Type-1 Error rate $\alpha^{*}$ of the test procedure.
+|
+| $\begin{split}&\text{If: }\hskip 14.22636ptX_{n}\geq\frac{1}{\alpha^{*}}\\
+&\text{Then: }\bigg[\text{Stop at step }n,\text{ and conclude $\mathcal{H}_{1}$ is true.}\bigg]\end{split}$
+|
+| (4)
+This procedure is operationalized in Algorithm 1. As shown in Section V-B, this evaluation protocol efficiently balances time-to-decision and correctness, while rigorously controlling the Type-1 Error rate at tunable, pre-specified level $\alpha^{*}$ . These properties enable rigorous confidence in comparison problems (yielding statements of the form of Equation 1) while minimizing the evaluation burden necessary to reliably form them.
+Algorithm 1 N-SCORE Evaluation Protocol
+Input:
+Type-1 error limit $\alpha^{*}\in(0,1)$ , evaluation limit $N_{\text{max}}>0$ .
+Initialize:
+$X_{0}=1$ ; $\bar{X}=1$ ; $\xi_{0}=0$ ; $\mathcal{F}_{0}=\{\emptyset\}$ ; $n=1$ .
+while $\bar{X}<1/\alpha^{*}$ and $n\leq N_{max}$ do
+Observe evaluation progress scores: $r_{0,n}$ , $r_{1,n}$
+Compute increment: $a_{n-1}=1+\xi_{n-1}(r_{1,n}-r_{0,n})$
+Update martingale: $X_{n}\leftarrow a_{n-1}\cdot X_{n-1}$
+Update test statistic: $\bar{X}\leftarrow\max\{\bar{X},X_{n}\}$
+Update filtration: $\mathcal{F}_{n}\leftarrow\mathcal{F}_{n-1}\cup(r_{0,n}$ , $r_{1,n})$
+Update $\xi_{n}\leftarrow\text{proj}_{[0,1]}\hskip 2.84526ptg(\mathcal{F}_{n})$
+$n\leftarrow n+1$
+end while
+if $\bar{X}<1/\alpha^{*}$ then
+return Fail to Reject Null
+else
+return Reject Null
+end if
+V-B Theoretical Properties of Algorithm 1
+We briefly present several key theoretical results of the evaluation protocol effectuated in Algorithm 1. The import of these results, along with proof sketches, are included in situ. Detailed proofs are deferred to the Supplement.
+We begin with a critical lemma pertaining to a property of the evidence aggregation process in Equation 3. This property amounts to a statement that the stochastic process $X_{n}$ is stable in expectation for all elements $h\in\mathcal{H}_{0}$ .
+Lemma 1 (Null Stability (NSM) Property).
+Consider the stochastic process $\{X_{n}\}$ defined in Equation 3, setting (w.l.o.g.) $X_{0}=1$ . Then the expectation of $\{X_{n}\}$ is contracting in time with respect to the current value, for all $h\in S^{-}$ for any $\xi_{n}\in[0,1]$ . That is:
+|
+| $\sup_{h\in S^{-}}\hskip 2.84526pt\sup_{\xi_{n}\in[0,1]}\mathbb{E}_{r_{0},r_{1}\sim h}\bigg[\frac{X_{n+1}}{X_{n}}\bigg\rvert\mathcal{F}_{n}\bigg]\leq 1.$
+|
+| (5)
+Lemma 1 is necessary for ensuring stability of the process in Equation 3 because it rules out (with high probability) that evidence increments generated by any element of $\mathcal{H}_{0}$ will cause the process to grow by very much. This is a necessary step to ensure Type-1 Error control and enforce the hard constraint in Equation 2, which is formalized in Theorem 1.
+Theorem 1 (Type-1 Error Control of Algorithm 1).
+Consider the evaluation procedure in Algorithm 1, utilizing the process defined in Equation 3. Then
+|
+| $\mathbb{P}\bigg[\mathcal{H}_{0}\text{ is true}\bigg\rvert\text{ decide }\textbf{Reject Null}\bigg]\leq\alpha^{*}$
+|
+| (6)
+Proof.
+The proof uses Lemma 1 in concordance with Ville’s Inequality [75] to bound the probability of observing large values of $X_{n}$ . After verifying several ancillary conditions and matching constants, the bound can be computed directly. More detail can be found in the Supplement.
+∎
+Enforcing Type-1 Error control ensures high confidence (at level $1-\alpha^{*}$ ) that reported significant innovations and improvements to the state-of-the-art are strictly separated from the inherent noise in robotic evaluation.
+Remark 1 (Efficient Optimization of $\xi_{n}$ ).
+Consider the stochastic process family described in Equation 3, and let $\mathcal{F}_{n}$ be the natural filtration $\{(r_{0,i},\hskip 2.84526ptr_{1,i})\}_{i=1}^{n-1}$ at step $n$ . There exists an efficient algorithm to maximize (online) over $\{\xi_{n}\}_{n=1}^{N}$ the expected growth rate of $\{X_{n}\}_{n=1}^{N}$ .
+Intuitively, $\xi_{n}$ modulates the degree of confidence in marginal changes to $X_{n}$ . Large $\xi_{n}$ grow the process more quickly when data is favorable, but are penalized more harshly when it is not. Identifying an effective strategy to modulate $\xi_{n}$ online is central to improving sample efficiency across a broad array of evaluation problems. To do this, N-SCORE utilizes intuition from kernel density estimation and the structure of the discrete partial credit setting to optimize $\xi_{n}$ via constructing explicit nonparametric representations of $\mathcal{D}_{R}^{[i]}$ . This is represented as a family N-SCOREk, where $k\in\mathbb{N}$ is a real-valued parameter akin to the kernel bandwidth. For brevity, details about this optimization are deferred to the Supplement. However, we emphasize that this optimization has strong practical benefits, yielding a state-of-the-art near-optimal solution to Equation 2 for general progress metrics.
+VI Experimental Results
+We evaluate N-SCORE across a broad suite of evaluation settings, including some of the largest available datasets for real-world robot comparison with task progress metrics, such as RoboArena [6] and the LBM 1.0 study [9]. To organize the results, we tie them to three core research questions (RQs):
+1.
+(Sequential Evaluation) Are there sample efficiency benefits of sequential evaluation?
+2.
+(Informative Metrics) Are there sample efficiency benefits from using more informative evaluation metrics than coarse binary success?
+3.
+(Technical Novelty) What are the benefits of N-SCORE with respect to statistically valid sequential policy comparison approaches?
+VI-A Baseline Methods
+We introduce three relevant baselines, proceeding in order of increasing generality. The recently proposed STEP procedure [68] demonstrated SOTA performance in the setting of binary success metrics. However, STEP is tailored to this narrow, but important setting and does not generalize to more informative metrics. Another recent work proposed a safe, anytime-valid inference approach to parametric comparison problems, motivated by settings with discrete partial credit [73]. This method, termed $\theta$ -SAVI to denote its parametric nature, is more general than STEP, as it retains validity for any parametric comparison setting (defined in Section II-B). As with STEP, $\theta$ -SAVI cannot extend to nonparametric performance metrics such as continuous-valued progress scores. The most general evaluation procedure is the test dual to the WSR estimation method [80], which is also most similar among the baselines to our approach. Thus, the key comparison between WSR and N-SCORE will center on sample efficiency.
+VI-B RQ1 and RQ2: Sequential Evaluation with Informative Metrics
+Our experiments support the observations in Snyder et al. [68] that sequential test procedures save significant time and resources for robotics evaluations under binary success metrics. We further observe the benefit of sequential procedures to extend to more fine-grained evaluation metrics.
+|
+| Bernoulli Data
+| Nonparametric Data
+|
+| TTD
+| Power
+| TTD
+| Power
+| STEP
+| 95.1
+| 0.953
+| –
+| –
+| SAVI
+| 117.6
+| 0.962
+| –
+| –
+| N-SCORE2
+| 117.9
+| 0.965
+| –
+| –
+| N-SCORE∞
+| 122.3
+| 0.958
+| 206.8
+| 0.889
+| WSR
+| 224.8
+| 0.592
+| 247.3
+| 0.840
+TABLE I: Average time-to-decision (TTD) and empirical power for each method on simulated data. For Bernoulli data (left), TTD is averaged over all 35 alternative hypotheses, while Power is averaged only the 9 hardest alternative hypotheses corresponding to a gap of $0.1$ (all other 26 alternatives have empirical power 1). For each alternative, metrics are averaged over 250 independent redraws; each redraw has $N=1000$ . We observe similar statistical power for all methods except WSR, which lags substantially due to high variance in the Bernoulli regime. For nonparametric data (right), TTD and power are averaged over 3000 independent redraws (there is only one alternative). Only N-SCORE∞ and WSR are valid in the nonparametric regime; the remaining methods cannot be adapted to this case. We observe that N-SCORE∞ outperforms WSR by approximately 15% on average in terms of time-to-decision, while improving the empirical power by approximately 5 percentage points.
+VI-B1 Results on Artificial Bernoulli Sequences
+The left-hand side of Table I shows the average time-to-decision for each baseline and N-SCORE on artificially generated Bernoulli data comprising 35 different distributions, where each baseline is tested on each distribution 250 times. In each instance, the batch evaluation size was set to $N=1000$ samples per test. Further visualizations of these tests are deferred to the Supplement. The average time-to-decision is shown to be significantly less than 1000 samples, illustrating the practical benefit of early stopping when the evaluation problem is sufficiently easy as to not require the full batch allocation.
+Fig. 2: Policy performance comparisons on crowd-sourced real-world evaluations on the DROID [39] setup from RoboArena [6]. The violin plots represent empirical distributions of observed results. Policies with different letters are statistically distinguishable by the method. Policies are compared at a global error bound of $\alpha=0.05$ with a Bonferroni correction.
+VI-B2 Results on LBM 1.0 Binary Evaluation [9]
+We now consider real-world binary evaluation data for robot policies from the LBM 1.0 study results [9]. The binary success metric results are on the right side of Table II. In this example, a pretrained and then finetuned policy is compared to a single-task policy trained from scratch to evaluate performance; it is desired to test whether the pretrained policy outperforms the single-task policy on challenging, long-horizon tasks. The tasks and rollout data come from the experimental setup of LBM 1.0 [9]. The top half considers robot performance comparison in high-fidelity simulator data. For each task and method, the time-to-decision (TTD) is recorded in terms of the number of evaluations per policy before a comparison outcome at level $\alpha=0.05$ was reached. The total number of nominal batch evaluations is $2000$ . We observe savings of $25\%-35$ % from the use of sequential evaluation procedures, resulting in an empirical reduction in the requisite number of simulations of approximately 500-700. In the bottom half, we consider the same comparison on hardware. In this setting, the nominal batch evaluation burden is $500$ . We again observe significant savings, on the order of $16\%-25$ %, corresponding to a savings of up to $125$ total evaluations on this task suite.
+| Method $\rightarrow$
+| Progress Metrics
+| Binary Success/Failure Metrics
+| Task $\downarrow$
+| N-SCORE∞
+| WSR
+| STEP
+| N-SCORE2
+| $\theta$ -SAVI
+| WSR
+| DumpVegetables
+| 38
+| 36
+| 154
+| –
+| –
+| –
+| PutContainer
+| 33
+| 36
+| 169
+| –
+| –
+| –
+| PutFruit
+| 10
+| 10
+| 40
+| 46
+| 45
+| 52
+| SeparateFruit
+| 18
+| 20
+| 77
+| 98
+| 98
+| 103
+| TurnUpsideDown
+| –
+| –
+| –
+| –
+| –
+| –
+| Total (Simulation)
+| 598
+| 604
+| 1280
+| 1488
+| 1486
+| 1510
+| BikeRotor
+| –
+| –
+| –
+| –
+| –
+| –
+| CutApple
+| 29
+| 29
+| –
+| –
+| –
+| –
+| CleanLitter
+| 36
+| 23
+| –
+| –
+| –
+| –
+| ClearCounter
+| 16
+| 15
+| 23
+| 25
+| 30
+| 46
+| SetUpBreakfast
+| 12
+| 13
+| 15
+| 19
+| 19
+| 17
+| Total (Hardware)
+| 286
+| 260
+| 376
+| 388
+| 398
+| 426
+TABLE II: Time-to-decision for all simulation (top) and hardware (bottom) policy comparisons for evaluation context in [9]. If a decision is not reached, the entry is left blank; for the purpose of computing evaluation savings, any blank entry is counted at $N$ trials. All simulation tasks utilize $N=200$ ; all hardware tasks utilize $N=50$ . The total number of trials is the column sum multiplied by two (because there are two policies being evaluated, and each must be run). Thus, a column in the top half could require up to 2000 simulated trajectories; one in the bottom half could require up to 500 hardware evaluations. Several important observations are: (1) sequential evaluation saves significant evaluation effort over batch methods (right); (2) more informative partial credit metrics can provide even greater savings (left). In fact, for these evaluations, the savings are up to 50% on hardware and 70% in simulation.
+RQ2 considers the efficiency of evaluation in settings which go beyond binary metrics. Following the structure of RQ1, we again consider significant evidence from both simulated and real-world evaluation data. Here, however, the core purpose is to illustrate the generality of nonparametric approaches, which open up opportunities for rigorous comparison of richer metrics, including RL rewards and continuous progress metrics.
+VI-B3 Results on Simulated Nonparametric Data
+We again start with results on simulated data, now generated from nonparametric densities. Random polynomials of order up to 10 are generated, and then rectified into an appropriate density (they are shifted and scaled to be everywhere nonnegative on $[0,1]$ and to integrate to 1). This process is analytically opaque, making it difficult to express the resulting family of distributions in any parametric form. Thus, only N-SCORE and WSR are applicable. We run $3000$ comparison sequences of pairs of these distributions, limiting to cases where the gap in mean performance is at least $0.01$ . $N=1000$ for each sequence. The right-hand side of Table I shows summary statistics for N-SCORE and WSR, respectively. Again, the average time-to-decision is very low in comparison to the batch allocation, suggesting that distribution complexity does not impede efficient comparison, and does not attenuate the sample efficiency benefits of this evaluation paradigm.
+VI-B4 Results on LBM 1.0 Partial Credit Evaluation [9]
+We repeat the analysis of the task and rollout data obtained from Barreiros et al. [9], as described in the preceding section, but using the discrete partial credit rubric instead of binary success metrics. Before each task was evaluated, partial credit measures (e.g., completion rate of $K$ subtasks) were designed to provide fine-grained information on the policy performance. In every task, this varied between six and eight partial credit outcomes; each subtask was weighted equally in the scoring. As before, the top half corresponds to policy evaluation in high-fidelity simulation, with a total evaluation budget of $2000$ rollouts. As shown in the left-hand side of Table II, partial credit metrics yield savings of approximately $70$ %, corresponding to a nearly $1400$ -sample reduction in the number of evaluations for each sequential procedure. Further, this corresponds to an equivalent improvement over sequential binary methods, such as STEP, of over $50$ %. On hardware trials, the results are similar in trend. We observe approximately $45$ % reduction in the number of required evaluations with respect to the batch procedure (which arbitrarily chooses 50 runs per task per policy). This corresponds to a $24\%-30\%$ reduction in evaluation burden with respect to SOTA binary procedures like STEP [68]. The preceding evaluation gives strong empirical evidence for answering RQ1 and RQ2 in the affirmative: sequentialized evaluation reliably improves sample efficiency on artificial and real-world data across a wide range of metrics and uncertainty distributions.
+VI-C RQ3: Improving Sample Complexity Over Baselines
+Finally, we discuss instances of performance differences between N-SCORE and related baselines.
+VI-C1 Simulated Nonparametric Data
+From the right-hand side of Table I, there is a moderate gap in average time-to-decision, corresponding to average savings of around 15% in evaluation burden. This can be understood as the aggregate effect of the efficient mechanism to optimize $\xi_{n}$ (see Algorithm 1), which does not have a clear analogue in the WSR approach. Furthermore, neither STEP nor the $\theta$ -SAVI approaches can be applied in this setting.
+Due to the generality of the nonparametric testing paradigm, the times-to-decision can be statistically compared using the N-SCORE framework. To do this, the 3000 runs are randomly partitioned into two sets, each of size 1500, corresponding to the time-to-decision of one of the two methods (N-SCORE or WSR) on that data. These can be sequentially compared using the metrics $r_{i,n}=\frac{\text{ttd}_{i,n}}{N}$ . Note that to run this evaluation in a parametric model would require dimension $N+1=1001$ . The N-SCORE procedure returns a decision at $\alpha=0.05$ in approximately $525$ evaluations, corresponding to the hypothesis: “the N-SCORE procedure has a lower time-to-decision than WSR on this class of nonparametric densities w.p. $\geq 0.95$ .”
+VI-C2 Simulated Bernoulli Data
+We consider the left-hand side of Table I to specifically consider the differences between sequential evaluation methods. Here, all baselines are applicable. We observe that STEP is optimal, as expected in this setting. However, among the remaining methods, $\theta$ -SAVI and N-SCORE perform nearly identically, suggesting that our approach is able to efficiently approximate the available parametric structure. WSR, conversely, suffers substantially in the time-to-decision as compared to these approaches.
+VI-C3 LBM 1.0 Success and Partial Credit
+Now, we revisit the results in Table II to consider the implications for each evaluation procedure. Here, we observe that STEP is again optimal for binary success measures, consistent with the previous section. For this data, $\theta$ -SAVI, N-SCORE , and WSR are equally effective in both binary and discrete partial credit evaluation on this dataset.
+VI-C4 Results on RoboArena
+We continue the analysis of real-world evaluation data by illustrating the efficacy of N-SCORE , in addition to its applicability to multi-policy comparisons using continuous progress evaluation scores, in simultaneously comparing four policies from the open-source RoboArena [6] benchmark. Further details of the dataset are deferred to the Supplement. Because the rewards are continuous, only N-SCORE and WSR can be applied. Figure 2 illustrates the time-to-decision (TTD) in terms of the number of trials required for each policy by N-SCORE and WSR. N-SCORE is able to distinguish the performance of all policies. In contrast, while WSR is able to correctly distinguish the best policy as $\pi_{0}$ -FAST, it is unable to separate $\pi_{0}$ and PG-Diff even after exhausting all available 641 trials. Notably, N-SCORE requires over 200 fewer trials of $\pi_{0}$ , and results in a total savings of at least 450 trials (1419 vs. 1881). The efficacy of our method can be attributed to efficient optimization of $\xi_{n}$ (see Remark 1) with the available data, and due to WSR not being optimized for policy comparison.
+| Comparison $\rightarrow$
+| PPO vs. DDPG
+| SAC vs. TD3
+| Task $\downarrow$ Method $\rightarrow$
+| WSR
+| N-SCORE∞
+| WSR
+| N-SCORE∞
+| Ant-v4
+| 27
+| 21
+| 14
+| 13
+| HalfCheetah-v4
+| 8
+| 8
+| 18
+| 15
+| Hopper-v4
+| 13
+| 12
+| 30
+| 20
+| InvertedPendulum-v4
+| 677
+| 267
+| –
+| –
+| Humanoid-v4
+| 42
+| 40
+| 96
+| 89
+| Walker2d-v4
+| 23
+| 22
+| 24
+| 22
+| Pusher-v4
+| 89
+| 77
+| 249
+| 220
+| Total (14000 nominal)
+| 1758
+| 894
+| 2862
+| 2758
+TABLE III: Time-to-decision for selected reinforcement learning policy comparisons on Mujoco benchmarks. If a decision is not reached, the entry is left blank; for the purpose of computing evaluation savings, any blank entry is counted at $N$ trials. All simulated tasks utilize $N=1000$ . We observe similar behavior between N-SCORE and WSR on easier instances (with lower times-to-decision); however, in harder instances significant improvements can be observed. In aggregate, the hard instances dominate sample complexity, resulting in substantial savings in evaluation burden.
+VI-C5 Real-valued Continuous Metrics
+The final example we consider is determining the best reinforcement learning (RL) policy based on continuous-valued episodic rewards, whose underlying distribution is difficult to model. Table III lists the time-to-decision in distinguishing popular RL algorithms (PPO, TD3, DDPG, and SAC) on Mujoco [71] benchmarks. Due to the continuous nature of the reward metric, only N-SCORE and WSR are applicable. We observe significant improvement over the WSR baseline when policies perform similarly but have high variance such as in the case of InvertedPendulum-v4. In this instance, N-SCORE saves over 400 trials when comparing PPO with DDPG. For the same benchmark, SAC and TD3 are highly effective, returning the maximum possible reward in each rollout, thereby leading to no statistical separation by either method. We provide further experimental details including mean episodic return and violin plots in the Supplement.
+As demonstrated by these extensive empirical validations, the key impact of our novel approach lies in effectively matching the sample efficiency of $\theta$ -SAVI in parametric contexts (e.g., Table I and Table II), while maintaining the generality of, and improving sample efficiency over, the WSR procedure in nonparametric contexts (e.g., Table III and Figure 2).
+VII Limitations and Future Work
+There are several current limitations of N-SCORE, which suggest the possibility for valuable future investigation. First, unlike STEP, any procedure using tools from safe, anytime-valid inference (SAVI) tends to achieve tighter Type-1 error control than specified, leaving some ‘risk budget’ unused. This both explains the gap to STEP in the regime of binary evaluation metrics and the capacity for robust generalization to complex and nonparametric measures.
+Developing a finite- $N$ rectification to use the full available risk budget would be exceedingly valuable for a host of problems for which SAVI is currently applied.
+Similarly, the current method for optimizing $\xi_{n}$ has connections to ideas in kernel density estimation, but at present the full insight of developments in the latter have not been applied to our approach. Using these tools and domain knowledge promises more efficiency and potential generalization to unbounded performance measures.
+We note that, while SAVI methods naturally hinder some avenues towards inadvertent data dredging, they rely crucially on i.i.d. evaluation data. Moreover, rigorous guarantees are only meaningful if the evaluation paradigm is similarly rigorous and reproducible. As such, these methods are inherently dependent on careful and measured evaluation procedures.
+VIII Conclusion
+We have introduced and validated a novel procedure for statistically rigorous sequential evaluation of robot policies, generalized to metrics that go beyond binary success and failure rates. In so doing, we have highlighted the practical benefits of sequential methods and informative metrics to reduce evaluation burden, and situated our approach as a novel synthesis of two state-of-the-art sequential evaluation procedures. Each of these results is validated by substantial empirical evidence spanning simulated and real-world evaluation data. The promise of such results is to both codify and accelerate progress within the field, by ensuring reliable performance improvements and minimizing the requisite evaluation burden necessary to confirm them.
+Acknowledgments
+D. Snyder acknowledges support from the Toyota Research Institute (TRI) and the Penn AI Fellowship. A. Badithela is supported by the Presidential Postdoctoral Fellowship. Additionally, the authors were partially supported by the NSF Career Award #2044149, the NSF SLES Award #2331880, and the Sloan Fellowship. TRI provided funds to assist the authors with their research; this article solely reflects the opinions and conclusions of its authors, and not TRI nor any other Toyota entity.
+References
+[1]
+J. Achiam (2018)
+Spinning Up in Deep Reinforcement Learning.
+Cited by: §C-A.
+[2]
+R. Agarwal, M. Schwarzer, P. S. Castro, A. C. Courville, and M. Bellemare (2021)
+Deep reinforcement learning at the edge of the statistical precipice.
+In neurips,
+Vol. 34, pp. 29304–29320.
+External Links: Document
+Cited by: §I.
+[3]
+E. Aljalbout, J. Xing, A. Romero, I. Akinola, C. R. Garrett, E. Heiden, A. Gupta, T. Hermans, Y. Narang, D. Fox, D. Scaramuzza, and F. Ramos (2025)
+The Reality Gap in Robotics: Challenges, Solutions, and Best Practices.
+(en).
+External Links: Link,
+Document
+Cited by: §I,
+§II-A.
+[4]
+A. N. Angelopoulos and S. Bates (2022)
+A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification.
+arXiv.
+Note: arXiv:2107.07511 [cs]
+External Links: Link,
+Document
+Cited by: §II-C.
+[5]
+A. Anwar, R. Gupta, Z. Merchant, S. Ghosh, W. Neiswanger, and J. Thomason (2025)
+Efficient evaluation of multi-task robot policies with active experiment selection.
+arXiv preprint arXiv:2502.09829.
+Cited by: §I,
+§II-A.
+[6]
+P. Atreya, K. Pertsch, T. Lee, M. J. Kim, A. Jain, A. Kuramshin, C. Eppner, C. Neary, E. Hu, F. Ramos, et al. (2025)
+RoboArena: distributed real-world evaluation of generalist robot policies.
+arXiv preprint arXiv:2506.18123.
+Cited by: §C-B,
+§C-B,
+§C-C,
+item 3,
+§II-A,
+§II-A,
+Fig. 2,
+Fig. 2,
+§VI-C4,
+§VI.
+[7]
+A. Badithela, D. Snyder, L. Zha, J. Mikhail, M. O’Kelly, A. Dixit, and A. Majumdar (2025)
+Reliable and scalable robot policy evaluation with imperfect simulators.
+arXiv preprint arXiv:2510.04354.
+Cited by: §II-A.
+[8]
+G. A. Barnard (1947)
+Significance Tests for 2×2 Tables.
+Biometrika 34 (1-2), pp. 123–138.
+External Links: ISSN 0006-3444,
+Document
+Cited by: §I,
+§II-B.
+[9]
+J. Barreiros, A. Beaulieu, A. Bhat, R. Cory, E. Cousineau, H. Dai, C. Fang, K. Hashimoto, M. Z. Irshad, M. Itkina, et al. (2025)
+A careful examination of large behavior models for multitask dexterous manipulation.
+arXiv preprint arXiv:2507.05331.
+Cited by: §C-C,
+item 3,
+§I,
+§II-A,
+§II-B,
+§VI-B2,
+§VI-B2,
+§VI-B4,
+§VI-B4,
+TABLE II,
+TABLE II,
+§VI.
+[10]
+S. Bauer, M. Wüthrich, F. Widmaier, A. Buchholz, S. Stark, A. Goyal, T. Steinbrenner, J. Akpo, S. Joshi, V. Berenz, et al. (2022)
+Real robot challenge: a robotics competition in the cloud.
+In NeurIPS 2021 Competitions and Demonstrations Track,
+pp. 190–204.
+Cited by: §II-A.
+[11]
+Y. Beck, T. Herman, M. Brozgol, N. Giladi, A. Mirelman, and J. M. Hausdorff (2018)
+SPARC: a new approach to quantifying gait smoothness in patients with Parkinson’s disease.
+Journal of NeuroEngineering and Rehabilitation 15 (1), pp. 49 (en).
+External Links: ISSN 1743-0003,
+Link,
+Document
+Cited by: §I.
+[12]
+P. J. Bickel and K. A. Doksum (2015)
+Mathematical Statistics: Basic Ideas and Selected Topics, Volumes I-II Package.
+Chapman and Hall/CRC, New York.
+External Links: ISBN 978-1-315-36926-6,
+Document
+Cited by: §II-B,
+§IV-A.
+[13]
+R. D. Boschloo (1970)
+Raised conditional level of significance for the 2 × 2-table when testing the equality of two probabilities.
+Statistica Neerlandica 24 (1), pp. 1–9.
+External Links: Document,
+https://onlinelibrary.wiley.com/doi/pdf/10.1111/j.1467-9574.1970.tb00104.x
+Cited by: §II-B.
+[14]
+L. A. Caffarelli and S. Salsa (2005)
+A Geometric Approach to Free Boundary Problems.
+American Mathematical Soc. (en).
+Note: Google-Books-ID: YOzpBwAAQBAJ
+External Links: ISBN 978-0-8218-3784-9
+Cited by: §II-B.
+[15]
+Y. Chen (2017)
+A Tutorial on Kernel Density Estimation and Recent Advances.
+arXiv.
+Note: arXiv:1704.03924 [stat]
+External Links: Link,
+Document
+Cited by: §II-C.
+[16]
+H. Chernoff and A. J. Petkau (1986)
+Numerical Solutions for Bayes Sequential Decision Problems.
+SIAM Journal on Scientific and Statistical Computing 7 (1), pp. 46–59.
+External Links: Document,
+https://doi.org/10.1137/0907003
+Cited by: §II-B.
+[17]
+H. Chernoff (1961)
+Sequential Tests for the Mean of a Normal Distribution.
+In Proceedings of the Fourth Berkeley Symposium on Mathematical Statistics and Probability, Volume 1: Contributions to the Theory of Statistics,
+Vol. 4.1, pp. 79–92.
+Cited by: §I,
+§II-B.
+[18]
+H. Chernoff (1965)
+Sequential Test for the Mean of a Normal Distribution III (Small t).
+The Annals of Mathematical Statistics 36 (1), pp. 28–54.
+Note: Publisher: Institute of Mathematical Statistics
+External Links: ISSN 0003-4851
+Cited by: §II-B.
+[19]
+H. Chernoff (1965)
+Sequential Tests for the Mean of a Normal Distribution IV (Discrete Case).
+The Annals of Mathematical Statistics 36 (1), pp. 55–68.
+Note: Publisher: Institute of Mathematical Statistics
+External Links: ISSN 0003-4851
+Cited by: §II-B.
+[20]
+C. Chi, Z. Xu, S. Feng, E. Cousineau, Y. Du, B. Burchfiel, R. Tedrake, and S. Song (2025)
+Diffusion policy: Visuomotor policy learning via action diffusion.
+The International Journal of Robotics Research 44 (10-11), pp. 1684–1704 (EN).
+External Links: ISSN 0278-3649,
+Link,
+Document
+Cited by: §I.
+[21]
+W. Chiang, L. Zheng, Y. Sheng, A. N. Angelopoulos, T. Li, D. Li, B. Zhu, H. Zhang, M. Jordan, J. E. Gonzalez, et al. (2024)
+Chatbot arena: an open platform for evaluating llms by human preference.
+In Forty-first International Conference on Machine Learning,
+Cited by: §II-A.
+[22]
+B. Cho, K. Gan, and N. Kallus (2024)
+Peeking with PEAK: Sequential, Nonparametric Composite Hypothesis Tests for Means of Multiple Data Streams.
+arXiv.
+Note: arXiv:2402.06122 [stat]
+External Links: Link,
+Document
+Cited by: §II-C.
+[23]
+J. Collins, M. Robson, J. Yamada, M. Sridharan, K. Janik, and I. Posner (2023)
+Ramp: a benchmark for evaluating robotic assembly manipulation and planning.
+IEEE Robotics and Automation Letters 9 (1), pp. 9–16.
+Cited by: §II-A.
+[24]
+Y. Duan, X. Chen, R. Houthooft, J. Schulman, and P. Abbeel (2016)
+Benchmarking Deep Reinforcement Learning for Continuous Control.
+arXiv.
+Note: arXiv:1604.06778 [cs]
+External Links: Link,
+Document
+Cited by: §II-B.
+[25]
+M. Fauss, A. M. Zoubir, and H. V. Poor (2020)
+Minimax Optimal Sequential Hypothesis Tests for Markov Processes.
+The Annals of Statistics 48 (5), pp. 2599–2621.
+Note: Publisher: Institute of Mathematical Statistics
+External Links: ISSN 0090-5364
+Cited by: §II-B.
+[26]
+R. A. Fisher (1922)
+On the interpretation of $\Chi^{2}$ from contingency tables, and the calculation of p.
+Journal of the Royal Statistical Society 85 (1), pp. 87–94.
+External Links: ISSN 09528385,
+Link
+Cited by: §I,
+§II-B.
+[27]
+P. Grünwald, R. de Heide, and W. Koolen (2024)
+Safe testing.
+Journal of the Royal Statistical Society Series B: Statistical Methodology 86 (5), pp. 1091–1128.
+External Links: ISSN 1369-7412,
+Link,
+Document
+Cited by: §II-C.
+[28]
+Y. Guo, L. X. Shi, J. Chen, and C. Finn (2025)
+Ctrl-world: a controllable generative world model for robot manipulation.
+arXiv preprint arXiv:2510.10125.
+Cited by: §II-A.
+[29]
+M. Heo, Y. Lee, D. Lee, and J. J. Lim (2023)
+FurnitureBench: reproducible real-world benchmark for long-horizon complex manipulation.
+In Robotics: Science and Systems,
+Cited by: §II-A.
+[30]
+W. Hoeffding (1963)
+Probability inequalities for sums of bounded random variables.
+Journal of the American statistical association 58 (301), pp. 13–30.
+Cited by: §B-A.
+[31]
+S. Huang, R. F. J. Dossa, C. Ye, J. Braga, D. Chakraborty, K. Mehta, and J. G.M. Araújo (2022)
+CleanRL: high-quality single-file implementations of deep reinforcement learning algorithms.
+Journal of Machine Learning Research 23 (274), pp. 1–18.
+External Links: Link
+Cited by: §C-A,
+footnote 11.
+[32]
+S. Huang, L. Chen, P. Zhou, S. Chen, Z. Jiang, Y. Hu, Y. Liao, P. Gao, H. Li, M. Yao, et al. (2025)
+Enerverse: envisioning embodied future space for robotics manipulation.
+arXiv preprint arXiv:2501.01895.
+Cited by: §II-A.
+[33]
+P. Intelligence, A. Amin, R. Aniceto, A. Balakrishna, K. Black, K. Conley, G. Connors, J. Darpinian, K. Dhabalia, J. DiCarlo, et al. (2025)
+$\pi_{\{0.6\}}$ : A vla that learns from experience.
+arXiv preprint arXiv:2511.14759.
+Cited by: §I,
+§II-A.
+[34]
+K. Jang, K. Jun, I. Kuzborskij, and F. Orabona (2023)
+Tighter PAC-Bayes Bounds Through Coin-Betting.
+In Proceedings of Thirty Sixth Conference on Learning Theory,
+pp. 2240–2264 (en).
+External Links: ISSN 2640-3498,
+Link
+Cited by: footnote 2.
+[35]
+H. Jiang (2017)
+Uniform Convergence Rates for Kernel Density Estimation.
+In Proceedings of the 34th International Conference on Machine Learning,
+pp. 1694–1703 (en).
+External Links: ISSN 2640-3498,
+Link
+Cited by: §II-C.
+[36]
+L. K. John, G. Loewenstein, and D. Prelec (2012)
+Measuring the prevalence of questionable research practices with incentives for truth telling.
+Psychological Science 23 (5), pp. 524–532.
+External Links: Document
+Cited by: §II-C.
+[37]
+L. P. Kaelbling, M. L. Littman, and A. R. Cassandra (1998)
+Planning and acting in partially observable stochastic domains.
+Artificial intelligence 101 (1-2), pp. 99–134.
+External Links: Document
+Cited by: §III.
+[38]
+N. Khargonkar, S. H. Allu, Y. Lu, B. Prabhakaran, Y. Xiang, et al. (2024)
+Scenereplica: benchmarking real-world robot manipulation by creating replicable scenes.
+In 2024 IEEE International Conference on Robotics and Automation (ICRA),
+pp. 8258–8264.
+Cited by: §II-A.
+[39]
+A. Khazatsky, K. Pertsch, S. Nair, A. Balakrishna, S. Dasari, S. Karamcheti, S. Nasiriany, M. K. Srirama, L. Y. Chen, K. Ellis, et al. (2024)
+Droid: a large-scale in-the-wild robot manipulation dataset.
+arXiv preprint arXiv:2403.12945.
+Cited by: Fig. 2,
+Fig. 2.
+[40]
+M. J. Kim, K. Pertsch, S. Karamcheti, T. Xiao, A. Balakrishna, S. Nair, R. Rafailov, E. Foster, G. Lam, P. Sanketi, et al. (2024)
+OpenVLA: An Open-Source Vision-Language-Action Model.
+arXiv preprint arXiv:2406.09246.
+External Links: Document
+Cited by: §I.
+[41]
+H. Kress-Gazit, K. Hashimoto, N. Kuppuswamy, P. Shah, P. Horgan, G. Richardson, S. Feng, and B. Burchfiel (2024)
+Robot learning as an empirical science: best practices for policy evaluation.
+arXiv preprint arXiv:2409.09491.
+Cited by: §I,
+§I,
+§II-A,
+§II-A,
+§II-B,
+footnote 12.
+[42]
+K. D. Kusano, J. M. Scanlon, Y. Chen, T. L. McMurry, T. Gode, and T. Victor (2025)
+Comparison of Waymo Rider-Only crash rates by crash type to human benchmarks at 56.7 million miles.
+Traffic Injury Prevention 26 (sup1), pp. S8–S20.
+External Links: ISSN 1538-9588,
+Link,
+Document
+Cited by: §I.
+[43]
+T. L. Lai and L. M. Zhang (1994)
+Nearly Optimal Generalized Sequential Likelihood Ratio Tests in Multivariate Exponential Families.
+Lecture Notes-Monograph Series 24, pp. 331–346.
+Note: Publisher: Institute of Mathematical Statistics
+External Links: ISSN 0749-2170
+Cited by: §I,
+§II-B.
+[44]
+T. L. Lai (1973)
+Optimal Stopping and Sequential Tests which Minimize the Maximum Expected Sample Size.
+The Annals of Statistics 1 (4), pp. 659–673.
+Note: Publisher: Institute of Mathematical Statistics
+External Links: ISSN 0090-5364,
+Link
+Cited by: §II-B.
+[45]
+T. L. Lai (1976)
+Boundary Crossing Probabilities for Sample Sums and Confidence Sequences.
+The Annals of Probability 4 (2), pp. 299–312.
+Note: Publisher: Institute of Mathematical Statistics
+External Links: ISSN 0091-1798,
+Link
+Cited by: §II-B.
+[46]
+T. L. Lai (1977)
+First Exit Times from Moving Boundaries for Sums of Independent Random Variables.
+The Annals of Probability 5 (2), pp. 210–221.
+Note: Publisher: Institute of Mathematical Statistics
+External Links: ISSN 0091-1798,
+Link
+Cited by: §II-B.
+[47]
+T. L. Lai (1988)
+Boundary Crossing Problems for Sample Means.
+The Annals of Probability 16 (1), pp. 375–396.
+Note: Publisher: Institute of Mathematical Statistics
+External Links: ISSN 0091-1798
+Cited by: §II-B.
+[48]
+T. L. Lai (1988)
+Nearly Optimal Sequential Tests of Composite Hypotheses.
+The Annals of Statistics 16 (2), pp. 856–886.
+Note: Publisher: Institute of Mathematical Statistics
+External Links: ISSN 0090-5364
+Cited by: §II-B.
+[49]
+X. Li, K. Hsu, J. Gu, K. Pertsch, O. Mees, H. R. Walke, C. Fu, I. Lunawat, I. Sieh, S. Kirmani, et al. (2024)
+Evaluating real-world robot manipulation policies in simulation.
+arXiv preprint arXiv:2405.05941.
+Cited by: §II-A.
+[50]
+Y. Li, Y. Zhu, J. Wen, C. Shen, and Y. Xu (2025)
+WorldEval: world model as real-world robot policies evaluator.
+arXiv preprint arXiv:2505.19017.
+Cited by: §II-A.
+[51]
+M. Lindon and N. Kallus (2025)
+Anytime-Valid A/B Testing of Counting Processes.
+In Proceedings of The 28th International Conference on Artificial Intelligence and Statistics,
+pp. 3529–3537 (en).
+External Links: ISSN 2640-3498,
+Link
+Cited by: §II-C.
+[52]
+B. Liu, Y. Zhu, C. Gao, Y. Feng, Q. Liu, Y. Zhu, and P. Stone (2023)
+Libero: benchmarking knowledge transfer for lifelong robot learning.
+Advances in Neural Information Processing Systems 36, pp. 44776–44791.
+Cited by: §II-A.
+[53]
+Z. Liu, W. Liu, Y. Qin, F. Xiang, M. Gou, S. Xin, M. A. Roa, B. Calli, H. Su, Y. Sun, et al. (2021)
+Ocrtoc: a cloud-based competition and benchmark for robotic grasping and manipulation.
+IEEE Robotics and Automation Letters 7 (1), pp. 486–493.
+Cited by: §II-A.
+[54]
+J. Luo, C. Xu, F. Liu, L. Tan, Z. Lin, J. Wu, P. Abbeel, and S. Levine (2025)
+Fmb: a functional manipulation benchmark for generalizable robotic learning.
+The International Journal of Robotics Research 44 (4), pp. 592–606.
+Cited by: §II-A.
+[55]
+R. Luo, H. Yang, M. Watson, A. Sharma, S. Veer, E. Schmerling, and M. Pavone (2025)
+Leveraging correlation across test platforms for variance-reduced metric estimation.
+arXiv preprint arXiv:2506.20553.
+Cited by: §II-A.
+[56]
+V. Makoviychuk, L. Wawrzyniak, Y. Guo, M. Lu, K. Storey, M. Macklin, D. Hoeller, N. Rudin, A. Allshire, A. Handa, et al. (2021)
+Isaac gym: high performance gpu-based physics simulation for robot learning.
+arXiv preprint arXiv:2108.10470.
+Cited by: §II-A.
+[57]
+A. Maurer and M. Pontil (2009)
+Empirical bernstein bounds and sample variance penalization.
+arXiv preprint arXiv:0907.3740.
+Cited by: §B-A.
+[58]
+J. Neyman, E. S. Pearson, and K. Pearson (1997)
+IX. On the problem of the most efficient tests of statistical hypotheses.
+Philosophical Transactions of the Royal Society of London. Series A, Containing Papers of a Mathematical or Physical Character 231 (694-706), pp. 289–337.
+Note: Publisher: Royal Society
+External Links: Document
+Cited by: §IV-C.
+[59]
+Octo Model Team, D. Ghosh, H. Walke, K. Pertsch, K. Black, O. Mees, S. Dasari, J. Hejna, C. Xu, J. Luo, T. Kreiman, Y. L. Tan, P. Sanketi, Q. Vuong, T. Xiao, D. Sadigh, C. Finn, and S. Levine (2024)
+Octo: An Open-Source Generalist Robot Policy.
+In rss,
+External Links: Document
+Cited by: §I.
+[60]
+F. Orabona and K. Jun (2024)
+Tight Concentrations and Confidence Sequences From the Regret of Universal Portfolio.
+IEEE Transactions on Information Theory 70 (1), pp. 436–455 (en).
+External Links: ISSN 0018-9448, 1557-9654,
+Link,
+Document
+Cited by: footnote 2.
+[61]
+E. Parzen (1962)
+On Estimation of a Probability Density Function and Mode.
+The Annals of Mathematical Statistics 33 (3), pp. 1065–1076.
+External Links: ISSN 0003-4851,
+Link
+Cited by: §II-C.
+[62]
+K. Pertsch, K. Stachowicz, B. Ichter, D. Driess, S. Nair, Q. Vuong, O. Mees, C. Finn, and S. Levine (2025)
+FAST: Efficient Action Tokenization for Vision-Language-Action Models.
+arXiv.
+Note: arXiv:2501.09747 [cs]
+External Links: Link,
+Document
+Cited by: §I.
+[63]
+W. Pumacay, I. Singh, J. Duan, R. Krishna, J. Thomason, and D. Fox (2024)
+The colosseum: a benchmark for evaluating generalization for robotic manipulation.
+arXiv preprint arXiv:2402.08191.
+Cited by: §II-A.
+[64]
+J. Quevedo, P. Liang, and S. Yang (2025)
+Evaluating robot policies in a world model.
+arXiv preprint arXiv:2506.00613.
+Cited by: §II-A.
+[65]
+A. Ramdas, P. Grünwald, V. Vovk, and G. Shafer (2023)
+Game-theoretic statistics and safe anytime-valid inference.
+Statistical Science 38 (4), pp. 576–601.
+Cited by: §II-C,
+§V-A.
+[66]
+G. Shafer, V. Vovk, and C. R. A. Uk
+A Tutorial on Conformal Prediction.
+(en).
+Cited by: §II-C.
+[67]
+D. Siegmund (1985)
+Sequential analysis: tests and confidence intervals.
+Springer-Verlag.
+External Links: Document
+Cited by: §II-B.
+[68]
+D. Snyder, A. J. Hancock, A. Badithela, E. Dixon, P. Miller, R. A. Ambrus, A. Majumdar, M. Itkina, and H. Nishimura (2025)
+Is your imitation learning policy better than mine? policy comparison with near-optimal stopping.
+arXiv preprint arXiv:2503.10966.
+Cited by: §C-B,
+§I,
+§II-A,
+§II-A,
+§II-B,
+§III,
+§VI-A,
+§VI-B4,
+§VI-B.
+[69]
+1. W. M. Team (2025)
+1X world model: evaluating bits, not atoms.
+Technical report
+1X.
+Cited by: §II-A.
+[70]
+G. R. Team, C. Devin, Y. Du, D. Dwibedi, R. Gao, A. Jindal, T. Kipf, S. Kirmani, F. Liu, A. Majumdar, et al. (2025)
+Evaluating gemini robotics policies in a veo world simulator.
+arXiv preprint arXiv:2512.10675.
+Cited by: §II-A.
+[71]
+E. Todorov, T. Erez, and Y. Tassa (2012)
+Mujoco: a physics engine for model-based control.
+In 2012 IEEE/RSJ international conference on intelligent robots and systems,
+pp. 5026–5033.
+Cited by: §II-A,
+§VI-C5.
+[72]
+W. Tseng, J. Gu, Q. Zhang, H. Mao, M. Liu, F. Shkurti, and L. Yen-Chen (2025)
+Scalable policy evaluation with video world models.
+arXiv preprint arXiv:2511.11520.
+Cited by: §II-A.
+[73]
+R. J. Turner and P. D. Grünwald (2023)
+Exact anytime-valid confidence intervals for contingency tables and beyond.
+Statistics & Probability Letters 198, pp. 109835.
+External Links: ISSN 0167-7152,
+Link,
+Document
+Cited by: §I,
+§II-B,
+§II-C,
+§VI-A.
+[74]
+P. Van Moerbeke (1974)
+Optimal Stopping and Free Boundary Problems.
+The Rocky Mountain Journal of Mathematics 4 (3), pp. 539–578.
+Note: Publisher: Rocky Mountain Mathematics Consortium
+External Links: ISSN 0035-7596
+Cited by: §II-B.
+[75]
+J. Ville (1939)
+Etude Critique de la Notion de Collectif.
+Ph.D. Thesis, Universite de Paris.
+Note: Publisher:Gauthier-Villars, Paris
+Cited by: §V-B,
+Ville’s Inequality [].
+[76]
+V. Vovk, A. Gammerman, and G. Shafer (2022)
+Algorithmic Learning in a Random World.
+Springer International Publishing, Cham (en).
+External Links: ISBN 978-3-031-06648-1 978-3-031-06649-8,
+Link,
+Document
+Cited by: §II-C.
+[77]
+A. Wald and J. Wolfowitz (1948)
+Optimum Character of the Sequential Probability Ratio Test.
+The Annals of Mathematical Statistics 19 (3), pp. 326–339.
+Note: Publisher: Institute of Mathematical Statistics
+External Links: ISSN 0003-4851
+Cited by: §II-B.
+[78]
+A. Wald (1945)
+Sequential Tests of Statistical Hypotheses.
+The Annals of Mathematical Statistics 16 (2), pp. 117–186.
+Note: Publisher: Institute of Mathematical Statistics
+External Links: ISSN 0003-4851
+Cited by: §II-B.
+[79]
+L. Wasserman (2006)
+All of Nonparametric Statistics.
+Springer Texts in Statistics, Springer, New York, NY (en).
+External Links: ISBN 978-0-387-25145-5,
+Link,
+Document
+Cited by: §II-C.
+[80]
+I. Waudby-Smith and A. Ramdas (2024)
+Estimating means of bounded random variables by betting.
+Journal of the Royal Statistical Society Series B: Statistical Methodology 86 (1), pp. 1–27.
+Cited by: §B-A,
+§I,
+§II-C,
+§VI-A,
+Algorithm 2,
+footnote 2.
+[81]
+B. L. WELCH (1947)
+The Generalization of ‘Student’s’ Problem When Several Different Population Variances are Involved.
+Biometrika 34 (1-2), pp. 28–35.
+External Links: ISSN 0006-3444,
+Link,
+Document
+Cited by: §I,
+§II-B.
+[82]
+R. M. West (2021)
+Best practice in statistics: Use the Welch t-test when testing the difference between two groups.
+Annals of Clinical Biochemistry 58 (4), pp. 267–269 (EN).
+External Links: ISSN 0004-5632,
+Link,
+Document
+Cited by: §II-B.
+[83]
+B. Yang, D. Jayaraman, J. Zhang, and S. Levine (2019)
+REPLAB: a reproducible low-cost arm benchmark for robotic learning.
+In 2019 International Conference on Robotics and Automation (ICRA),
+pp. 8691–8697.
+Cited by: §II-A.
+[84]
+L. Zha, A. Badithela, M. Zhang, J. Lidard, J. Bao, E. Zhou, D. Snyder, A. Z. Ren, D. Shah, and A. Majumdar (2025)
+Guiding Data Collection via Factored Scaling Curves.
+arXiv.
+Note: arXiv:2505.07728 [cs]
+External Links: Link,
+Document
+Cited by: §I.
+[85]
+G. Zhou, V. Dean, M. K. Srirama, A. Rajeswaran, J. Pari, K. Hatch, A. Jain, T. Yu, P. Abbeel, L. Pinto, et al. (2023)
+Train offline, test online: a real robot learning benchmark.
+arXiv preprint arXiv:2306.00942.
+Cited by: §II-A.
+[86]
+Z. Zhou, P. Atreya, Y. L. Tan, K. Pertsch, and S. Levine (2025)
+Autoeval: autonomous evaluation of generalist robot manipulation policies in the real world.
+arXiv preprint arXiv:2503.24278.
+Cited by: §II-A.
+[87]
+F. Zhu, H. Wu, S. Guo, Y. Liu, C. Cheang, and T. Kong (2024)
+Irasim: learning interactive real-robot action simulators.
+arXiv preprint arXiv:2406.14540.
+Cited by: §II-A.
+Appendix A Analytical Results
+In this section, we present the proofs for key theoretical results in the main paper, in the order that they are introduced in Section V.
+A-A Proof of Lemma 1
+Consider the stochastic process increment in Equation 5, interpreted as the ‘approximate marginal evidence increment’ represented in Equation 3. We need to show that:
+|
+| $\sup_{h\in S^{-}}\sup_{\xi\in[0,1]}\mathbb{E}_{r_{0},r_{1}\sim h}(1+\xi(r_{1}-r_{0}))\leq 1.$
+|
+| (7)
+The property arises directly out of the boundedness assumption of general progress metrics and the linear separability of $r_{0}$ and $r_{1}$ in the increment computation. From boundedness on $r_{0}$ and $r_{1}$ , we know that the increment is bounded w.p. 1 in $[1-\xi,1+\xi]\subseteq[0,2]$ . Therefore, the increment has well-defined moments.
+The exact value can be computed as:
+|
+| $\begin{split}\mathbb{E}[1+\xi(r_{1}-r_{0})]&=\int 1+\xi(r_{1}-r_{0})d\mu_{0,1}\\
+&=\int_{0}^{1}\int_{0}^{1}1+\xi r_{1}-\xi r_{0}d\mu_{0}d\mu_{1}\\
+&=\int_{0}^{1}1+\xi r_{1}-\xi\mathbb{E}_{D_{R}^{[0]}}[R]d\mu_{1}\\
+&=1+\xi\mathbb{E}_{D_{R}^{[1]}}[R]-\xi\mathbb{E}_{D_{R}^{[0]}}[R]\\
+&=1+\xi(\mathbb{E}_{D_{R}^{[1]}}[R]-\mathbb{E}_{D_{R}^{[0]}}[R])\\
+&\leq 1\Longleftarrow(\mathbb{E}_{D_{R}^{[1]}}[R]-\mathbb{E}_{D_{R}^{[0]}}[R])\leq 0.\end{split}$
+|
+The last term is precisely the definition of $S^{-}$ ; therefore, we have shown the nonnegative (super)martingale property holds precisely for any instance in which the null hypothesis is true.55
+5
+If we restrict $\xi\in(0,1)$ , then the relation holds bidirectionally, i.e., with $\iff$ . This argument directly extends to any parametric progress metric setting, due to the nature of the increment construction. Thus, it holds for binary, discrete, and continuous valued bounded metrics.
+A-B Proof of Theorem 1
+We now utilize the results of Section A-A, which demonstrated the equivalent of the nonnegative supermartingale (NSM) property of the evidence aggregation when the true state of the world lies within the set $S^{-}$ , to prove Theorem 1.
+A-B1 Verifying Ancillary Conditions
+Note that by construction, $\xi_{n}\in[0,1]$ and $(r_{1,n}-r_{0,n})\in[-1,1]$ implies that
+|
+| $\Delta_{n}=\bigg[1+\xi_{n}(r_{1,n}-r_{0,n})\bigg]\in[0,2]\text{ w.p. 1}.$
+|
+Therefore,
+|
+| $X_{n}:=X_{0}\prod_{i=1}^{n}\Delta_{i}\geq 0\text{ }\forall n\geq 1.$
+|
+| (8)
+This verifies nonnegativity.
+A-B2 Ville’s Inequality
+Ville’s Inequality is the critical mechanism whereby the expectation of a nonnegative supermartingale process (see Definition 2) can be linked to right-tailed quantiles of its realized behavior.
+Definition 2 (Nonnegative Supermartingale (NSM)).
+Consider a discrete-time stochastic process $\{X_{n}\}_{n\geq 0}$ equipped with the natural filtration $\mathcal{F}_{s}=\{X_{i}\}_{i=0}^{s-1}$ ,66
+6
+The natural filtration in this context is simply the available information on which a causal algorithm may act. Consistent with this semantic meaning, we note for completeness that $\mathcal{F}_{0}=\{\emptyset\}$ . and w.l.o.g. let $X_{0}=1$ . The process $\{X_{n}\}_{n\geq 0}$ is a nonnegative supermartingale (NSM) if it is everywhere nonnegative and contracting in expectation with respect to the filtration:
+|
+| $\begin{split}\inf_{n}&\{X_{n}\}_{n\geq 0}\geq 0\text{ w.p. 1}\\
+\forall n\text{, }&\mathbb{E}[X_{n}\rvert\mathcal{F}_{n}]\leq X_{n-1}\end{split}$
+|
+| (9)
+Intuitively, an NSM is a ‘stable process’ in that it is lower bounded by $0$ and contracting in expectation. This stability is the intuitive mechanism from which Ville’s Inequality arises.
+Ville’s Inequality [75].
+Let $\{X_{n}\}_{n\geq 0}$ be a nonnegative supermartingale. Then for any $\alpha\in(0,1)$ ,
+|
+| $\mathbb{P}\bigg[\exists n\in\mathbb{N}:X_{n}\geq\frac{\mathbb{E}[X_{0}]}{\alpha}\bigg]\leq\alpha.$
+|
+| (10)
+The critical interpretation of this result is that, for all $n\geq 0$ , the $1-\alpha$ quantile of $X_{n}$ is upper bounded by $\mathbb{E}[X_{0}]/\alpha$ for any $\alpha\in(0,1)$ . Importantly, this means that the result holds even for optional (i.e., selective) determination of a time of decision.77
+7
+In the language of stochastic processes and sequential analysis, the time of decision is often referred to as the “stopping time” of the process. Adaptively selecting to stop and decide or to continue collecting data is then referred to as “optional stopping.”
+A-B3 Time-Varying $\xi_{n}$
+We now confirm that the use of time-varying $\xi_{n}=g(\mathcal{F}_{n-1})$ , measurable with respect to the filtration, do not violate the Type-1 Error bounds in Section A-A. This follows from the definition of the natural filtration and the independence of marginal evaluation outcomes. Specifically, we must modify the proof in Section A-A to account for the conditional dependencies of $\xi_{n}=g(\mathcal{F}_{n-1})$ on the previous data. However, the change is minimal due to the independence of $\xi_{n}$ with the new data $(r_{0,n},r_{1,n})$ . We include the modification for completeness:
+|
+| $\begin{split}\mathbb{E}[1+\xi_{n}&(r_{1,n}-r_{0,n})]=\mathbb{E}[1]+\mathbb{E}[\xi_{n}(r_{1,n}-r_{0,n})]\\
+&=\mathbb{E}[1]+\mathbb{E}[\xi_{n}]\mathbb{E}[(r_{1,n}-r_{0,n})]\\
+&=1+\mathbb{E}[\xi_{n}](\mathbb{E}_{D_{R}^{[1]}}[R]-\mathbb{E}_{D_{R}^{[0]}}[R])\\
+&\leq\arg\max\{1,1+(\mathbb{E}_{D_{R}^{[1]}}[R]-\mathbb{E}_{D_{R}^{[0]}}[R])\}\\
+&\leq 1\Longleftarrow(\mathbb{E}_{D_{R}^{[1]}}[R]-\mathbb{E}_{D_{R}^{[0]}}[R])\leq 0.\end{split}$
+|
+The third line follows from the independence of $\xi_{n}$ and $(r_{0,n},r_{1,n})$ , and the maximum in the penultimate line arises from taking the extremal values (0 and 1) of $\mathbb{E}[\xi_{n}]$ . We again observe that membership in the the null hypothesis is precisely sufficient to ensure the NSM property.
+A-B4 Completing the Proof
+We consider the stochastic process defined in Equation 8 taking $X_{0}=1$ . From Lemma 1 and the ancillary verification, we have that $\{X_{n}\}$ is a nonnegative supermartingale on $S^{-}$ . Using Ville’s Inequality, we conclude that, for any possible true state of the world represented by some $h\in S^{-}$ , the probability that $\max_{n}\{X_{n}\}$ exceeds $1/\alpha^{*}$ is less than or equal to $\alpha^{*}$ . Therefore, using the stopping rule defined in Equation 4, the probability of falsely rejecting any true null $h\in S^{-}$ is uniformly bounded by $\alpha^{*}$ . This is equivalent to the claim of Equation 6.
+A-C Proof of Remark 1
+We describe in more detail the explicit nonparametric representation of the optimization problem for selecting $\xi_{n}=g(\mathcal{F}_{n-1})$ .
+As described in Section V, we draw inspiration from kernel density estimation to explicitly model the distribution of outcomes of new evaluation draws. We use a simple version KDE with a preset, uniform binning scheme. That is, we represent the distribution of evaluation scores for each policy $\pi_{i}$ with $k$ bins partitioning the interval $[0,1]$ . For the case of exact partial credit evaluation with $K$ outcomes, these bins can be chosen to precisely model the true underlying distribution when $k=K$ . For nonparametric instances or cases with continuous densities, the choice of $k$ trades off greater accuracy in the representation ( $k\uparrow$ ) against computational burden (which decreases as $k\downarrow$ ).
+Importantly: when constructing the martingale increments in Equation 3 the exact (possibly continuously-valued) evaluation scores must be used to certify Type-1 Error control. However, no restriction is made with regard to how said data is used to sequentially construct $\xi_{n}$ . Very informally, the algorithm to select the multiplier may ‘deceive itself’ however it likes without violating rigorous validity – it will simply risk being less efficient. This is precisely the key insight – N-SCORE will ‘pretend’ that the data is parametric partial credit (via discretization of the observed performance scores) when choosing $\xi_{n}$ , allowing for efficient optimization. Nonetheless, this discretization of the observed data for selecting $\xi_{n}$ does not invalidate Lemma 1; it can only affect the efficiency of the process as measured by time-to-decision. This is in stark contrast with $\theta$ -SAVI, which requires that the true underlying distribution be of a parametric (i.e., partial credit) form.
+As a concrete example of the binning procedure, utilizing eleven bins, we may sort the data by its first two significant digits. This is equivalent to
+|
+| $\text{bin\_index}(r_{i,n})=\lfloor 10\cdot r_{i,n}\rfloor\in\{0,1,\ldots,10\}.$
+|
+| (11)
+This can then be seen as a lossy compression of the observed data, where we only represent its approximate value:
+|
+| $\tilde{r}_{i,n}\leftarrow\frac{\lfloor 10\cdot r_{i,n}\rfloor}{10}\in\{0,0.1,0.2,\ldots,1.0\}.$
+|
+| (12)
+The importance of this compression lies in reducing all (highly complex) distributions over general progress metrics to the (parametric) family of categorical distributions over $k$ outcomes, where $k$ is precisely the number of bins.
+Now, we fix the binning procedure to be shared for both policies, and denote the vector of $k$ compressed outcomes to be $\mathbf{c}\in\mathbb{R}_{+}^{k}$ . We will w.l.o.g. assume henceforth that $\mathbf{c}$ is ordered from least to greatest, and that the elements $\mathbf{c}_{i}$ are distinct.88
+8
+Distinctness is not restrictive; if any set of (semantic) outcomes has the same evaluation score, then they can be ‘lumped together’ into a single composite outcome. The binning procedure itself is assumed to be a deterministic function of the evaluation outcome; therefore, it will always ensure distinction between outcomes it observes. The particular semantic meaning of a score, however, may not be directly observable. The true underlying distributions over outcome scores are compressed to vectors on the $k$ -simplex:
+|
+| $r_{i,n}\sim\mathcal{D}_{R}^{[i]}\implies\tilde{r}_{i,n}=\mathbf{c}_{j};j\sim\text{Categorical}(\mathbf{p}_{i}).$
+|
+| (13)
+There are various useful quantities which arise from this representation. The probability of each possible joint evaluation outcome (i.e., of $\pi_{0}$ and $\pi_{1}$ ) can be simultaneously represented as a $k\times k$ square matrix $P$ :
+|
+| $P=\mathbf{p}_{0}\mathbf{p}_{1}^{T},$
+|
+| (14)
+where $P_{ij}$ is understood to be ‘the probability that, for a new evaluation draw, $\pi_{0}$ gets a (compressed) score $\tilde{r}_{0,n}=\mathbf{c}_{i}$ and $\pi_{1}$ gets a (compressed) score $\tilde{r}_{1,n}=\mathbf{c}_{j}$ .’ Furthermore, the set of approximate evidence integrator outcomes can be represented by a $k\times k$ square matrix $A$ , where:
+|
+| $A_{ij}(\xi_{n};\mathbf{c})=1+\xi_{n}(\mathbf{c}_{j}-\mathbf{c}_{i}).$
+|
+| (15)
+To link this to Lemma 1: in the special case of discrete partial credit structure, Lemma 1 amounts to demonstrating that the following statement is true under the null:
+|
+| $\begin{split}&\sup_{\mathbf{p}_{i}}\langle A,\mathbf{p}_{0}\mathbf{p}_{1}^{T}\rangle\leq 1\\
+\text{for all }&\hskip 5.69054pt\mathbf{p}_{i}\in\Delta_{k}\\
+&\hskip 5.69054pt\mathbf{c}^{T}(\mathbf{p}_{1}-\mathbf{p}_{0})\leq 0.\end{split}$
+|
+| (16)
+Conversely, Lemma 1 is sufficient to demonstrate that the above statement must be true, as the latter follows from the generality of the former.99
+9
+This can be shown independently using properties of the matrix $A$ and some linear algebraic identities, but is outside the scope of the core intuition. The key point here is that this is precisely a stability condition on the expectation of the evidence aggregator when the true state of the world is an element of the null set $S^{-}$ . The optimization of $\xi_{n}$ , by contrast, relates to optimally de-stabilizing the evidence aggregator when the the true state of the world is an element of the alternative set, $S^{+}$ . In that setting, we very much wish for the expectation to be greater than one, in contrast with Equation 16.
+A-C1 Intuition for Optimizing $\xi$
+With the preceding development, our KDE-inspired approach attempts to optimize $\xi$ over the lossy representation induced by the discretization (i.e., the nonparametric distribution representation as, approximately, a discrete partial credit random variable).1010
+10
+Doing this ever-more efficiently is precisely a subject of future work, as much of the specific domain knowledge of KDE is not present in our simplified implementation. Unlike in verifying the NSM property (Lemma 1), the linear algebraic representation of the partial credit problem provides insight into choosing $\xi_{n}$ . Recall that the choice of $\xi_{n}$ does not affect Type-1 Error, and therefore does not affect any state of the world in which the null is true. Therefore, it will only be used to accelerate detection when the state of the world is such that the alternative is true. The core idea is to observe two phenomena arising out of realizations of $A_{ij}$ : the ‘signal effect’ and the ‘hysteresis effect.’
+A-C2 Signal Effect
+The ‘signal effect’ amounts to direct evidence for the alternative. This arises when $r_{1,n}>r_{0,n}$ ; when this is the case, the multiplier $\Delta_{n}$ grows with $\xi_{n}$ . Thus, greater likelihood of seeing positive differences in the metrics (‘positive signals’) promotes increasing the value of $\xi$ . This is linear in the asymmetric component of $P$ , in the following sense. Define
+|
+| $\Delta P_{ij}:={P}_{ij}-{P}_{ji}\text{, for }j>i,$
+|
+| (17)
+and $0$ otherwise. By definition, $\Delta P$ is an upper triangular matrix. In general, if the matrix has more positive elements, this is evidence that the alternative is more likely to be true. That is, $\Delta P_{ij}>0$ for some $i<j$ means that the probability of observing $r_{1,n}-r_{0,n}=\mathbf{c}_{j}-\mathbf{c}_{i}>0$ is larger than the converse of $r_{1,n}-r_{0,n}=\mathbf{c}_{i}-\mathbf{c}_{j}<0$ . Considering all pairs $(i,j)$ , we observe that $\Delta P$ precisely encodes asymmetry in $P$ and its contribution to differences in the mean performance of $\pi_{0}$ vs $\pi_{1}$ . Considering the expected martingale growth rate, we can observe now that this contributes to the growth linearly in $\xi$ :
+|
+| $\begin{split}&\mathbb{E}\bigg[\frac{M_{n+1}}{M_{n}}\bigg\rvert(\tilde{r}_{0,n},\tilde{r}_{1,n})=(i,j)\text{, }j>i\bigg]\\
+&=\bigg((1+\xi(\mathbf{c}_{j}-\mathbf{c}_{i}))\Delta P_{ij}\bigg)\\
+&=1+\xi(\mathbf{c}_{j}-\mathbf{c}_{i})\Delta P_{ij}.\end{split}$
+|
+| (18)
+Therefore, the aggregate positive evidence that $\pi_{1}$ is better than $\pi_{0}$ is the sum of these pairwise effects:
+|
+| $\sum_{i=1}^{k}\sum_{j=i}^{k}(1+\xi(\mathbf{c}_{j}-\mathbf{c}_{i}))\Delta P_{ij}.$
+|
+As noted previously, the key idea of N-SCORE is to estimate the quantity $\Delta P$ from the data currently observed (i.e., the filtration $\mathcal{F}_{n}$ ) to choose an effective $\xi_{n}$ .
+A-C3 Hysteresis Effect
+The signal effect generally pushes $\xi_{n}$ to be larger; by contrast, there is an opposing mechanism which induces it to shrink. This relates to the symmetric component of the $P$ matrix, and is termed the ‘hysteresis effect.’ This effect is so named because of how it manifests: symmetric aspects of $P$ correspond to ‘self-negating’ outcomes (e.g., in which $\tilde{r}_{1,n}-\tilde{r}_{0,n}=-(\tilde{r}_{1,n-1}-\tilde{r}_{0,n-1})$ . Direct inspection should convince the reader that difference in empirical performance between the policies has not changed from step $n-2$ to step $n$ (each has observed the same total return since step $n-2$ ). However, in the course of cycling through zero net change in mean performance difference, the value of $X_{n}$ has decreased from $X_{n-2}$ . Achieving both of the converse outcomes (i.e., $(i,j)$ and $(j,i)$ ) is reflected in the symmetric component of $P$ : the fraction of realizations of $A_{ij}$ which will be ‘counteracted’ by realizations of $A_{ji}$ . As just stated, these pairs of outcomes do not change the empirical gap between the policies, but they negatively impact the $X_{n}$ . The idea of losing value (in $X_{n}$ ) via a closed loop in net performance difference motivates the term ‘hysteresis.’ Mathematically, we first define
+|
+| $\underline{P}_{ij}=\min\{P_{ij},P_{ji}\}.$
+|
+| (19)
+This symmetric matrix quantifies the degree to which hysteresis plays a part. The effect on the stochastic process value can be observed via approximate Taylor Expansion (assuming for now that $\xi_{n}$ is slowly varying):
+|
+| $\begin{split}X_{n+2}&=X_{n}(1+A_{ij})(1+A_{ji})\underline{P}_{ij}\\
+\implies X_{n+2}/X_{n}&=(1+\xi_{n}(\mathbf{c}_{j}-\mathbf{c}_{i}))(1-\xi_{n+1}(\mathbf{c}_{j}-\mathbf{c}_{i}))\underline{P}_{ij}\\
+&\approx(1+\bar{\xi}(\mathbf{c}_{j}-\mathbf{c}_{i}))(1-\bar{\xi}(\mathbf{c}_{j}-\mathbf{c}_{i}))\underline{P}_{ij}\\
+&=1-\bar{\xi}^{2}(\mathbf{c}_{j}-\mathbf{c}_{i})^{2}\underline{P}_{ij}.\end{split}$
+|
+| (20)
+This term acts to regularize the choice of $\xi_{n}$ , because it suggests that, even with no net gain of information, the stochastic process will tend to decay, and that this decay is larger when $\xi_{n}$ is larger. Thus, hysteresis motivates a smaller $\xi_{n}$ , opposing the signal effect. However, importantly, unlike the signal effect, the hysteresis effect is quadratic in $\xi$ . At an informal level, this is suggestive of maximizing a concave quadratic function over a convex domain, which is a convex optimization problem. Continuing the informal discussion, this suggests that the signal effect (which is linear) will always locally dominate and $\xi_{n}$ will never be forced to zero when the means differ favorably.
+Remark 2 (Linearity of $\underline{P}_{ij}$ ).
+The optimization of $\xi_{n}$ is implicitly single-step, which should not be suboptimal given the temporal independence of evaluation outcomes. The weighting of the hysteresis terms arises from understanding each component in the single-step context. That is, evaluation outcomes are partitioned as “an observation $(i,j)$ which will be balanced out by an associated $(j,i)$ ” (hysteresis) versus “an observation $(i,j)$ which will not be balanced out by an associated $(j,i)$ ” (signal). Of course, the outcomes which will cancel in the future are twice $\underline{P}_{ij}$ (because one can get either the contributing $(i,j)$ outcome or the $(j,i)$ outcome), but the fact that both outcomes are required to achieve hysteresis means that each individual observation (that is, $(i,j)$ xor $(j,i)$ ) should be weighted by one half. Thus, the appropriate weighting in the right-hand term in Equation 20 is precisely $\underline{P}_{ij}$ , as opposed to either $\underline{P}_{ij}^{2}$ (which is not single-step) or $2\underline{P}_{ij}$ , which does not take into account the fact that both outcomes are needed for hysteresis to occur.
+A-C4 The Optimization Problem
+With the preceding development, we attempt to maximize the log-value of the stochastic process via single-step optimization, given the currently available information.
+Breaking this down: the log-value of $X_{n}$ is precisely the sum of the log $\Delta_{i}$ , per the definition of the evidence integrator in Section V. The available information manifests as
+|
+| $\hat{P}=\hat{\mathbf{p}}_{0}\hat{\mathbf{p}}_{1}^{T},$
+|
+| (21)
+which represents the empirical distribution of the observed results. Each $\hat{\mathbf{p}}_{i}$ can be computed by simply calculating the empirical frequency of occurrence of each bin.
+Thus, the approximate expected multiplier value (given the current available information) is $\langle A,\hat{P}\rangle$ . Lemma 1 guarantees that this expectation is bounded by 1 when the null is true; we are interested, however, precisely in the case where the alternative is true. In that setting, the bound does not apply.
+Due to the linearity of the inner product, the optimization essentially acts elementwise on $\hat{P}$ -weighted elements of $\log{A_{ij}}$ :
+|
+| $\begin{split}\xi^{*}&=\arg\max_{\xi\in[0,1)}\bigg(\sum_{i=1}^{K-1}\sum_{j=i+1}^{K}\lvert\Delta\hat{P}_{ij}\rvert\log{\big(1+\xi\text{ sgn}(\Delta\hat{P}_{ij})\Delta c_{ij}\big)}\\
+&\hskip 42.67912pt\ldots+\underline{\hat{P}}_{ij}\log{\big(1-\xi^{2}\Delta c_{ij}^{2}\big)}\bigg).\\
+\end{split}$
+|
+Applying first-order optimality conditions, we obtain an efficient representation for which a root-finding procedure on $[0,1]$ quickly converges:
+|
+| $\begin{split}0&=\nabla_{\xi}(\ldots)\rvert_{\xi^{*}}\\
+&=\sum_{i=1}^{K-1}\sum_{j=i+1}^{K}\frac{\Delta\hat{P}_{ij}\Delta c_{ij}}{1+\xi^{*}\text{ sgn}(\Delta\hat{P}_{ij})\Delta c_{ij}}-2\xi^{*}\frac{\underline{\hat{P}}_{ij}\Delta c_{ij}^{2}}{1-(\xi^{*})^{2}\Delta c_{ij}^{2}}.\end{split}$
+|
+This can be understood as choosing the optimal $\xi_{n}$ to maximize the expected growth rate of $X_{n}$ under the currently available estimate of the distributions $\mathbf{\hat{p}}_{i}$ . This choice explicitly balances the signal and hysteresis effects in order to achieve this maximization. Further, though it is beyond the scope of the present work, it is believed that the nominal objective is in fact concave (via analysis of the second-order shape of the objective). Thus, the current approach is likely sufficient despite only the first-order verification; additionally, faster approaches are likely feasible. Regardless, this proves the necessary result, and describes the practical optimization scheme used for N-SCORE in all experiments.
+Appendix B Additional Exposition of Baseline Methods
+B-A Waudby-Smith Ramdas Confidence Sequences
+The Waudby-Smith-Ramdas (WSR) procedure [80] provides time-uniform, non-parametric, and non-asymptotic confidence sequences for mean estimation. Suppose we wish to estimate the mean $\mu^{*}$ of a bounded random variable $Z$ using a sequential stream of observations $Z_{1},Z_{2},\ldots$ . A confidence sequence is a sequence of confidence intervals $\{CI_{t}\}_{t=1}^{\infty}$ such that
+|
+| $\mathbb{P}(\forall t\geq 0,\,\mu^{*}\in CI_{t})\geq 1-\alpha,$
+|
+where $\alpha$ is a pre-specified error budget and $CI_{t}=[l_{t},u_{t}]\subseteq\mathbb{R}$ are intervals. Algorithm 2 gives an overview of confidence sequence estimation. The WSR procedure typically provides tighter bounds in the same number of samples than other non-parametric concentration methods such as Hoeffding [30] and empirical Bernstein bounds [57]. We apply WSR to sequential policy comparison by constructing confidence sequences on the difference in evaluation scores of the two policies. That is, we estimate the mean of the sequence $Z_{n}=(r_{1,n}-r_{0,n})$ , which denotes the difference in evaluation scores. If the time-uniform sequence ever excludes $0$ , then there is strong evidence that the policies are significantly different from each other. Specifically, if the interval is entirely negative, it is evidence for the null; if positive, evidence for the alternative. The test is thus formed by constructing the confidence sequence and stopping precisely at $\arg\min_{t\in\mathbb{N}}\{t:0\notin CI_{t}\}$ .
+Algorithm 2 Waudby-Smith–Ramdas (WSR) procedure for Confidence Sequences [80]
+0:
+Data $\{Z_{1},\dots,Z_{n}\}$ , error level $\alpha\in(0,1)$ , range $[L,U]$ such that $Z_{i}\in[L,U]$
+0:
+Confidence sequence $CS$ for the mean
+1:
+Confidence Sequence $CS\leftarrow\{\}$
+2:
+for $i\leftarrow 1$ to $n$ do
+3:
+$Z_{i}\leftarrow(Z_{i}-L)/(U-L)$ // Normalize to $[0,1]$
+4:
+end for
+5:
+$c=0.95$ // Hyperparameter for computing martingales
+6:
+Construct fine grid $M_{\rm grid}$ over $[0,1]$
+7:
+Initialize set of candidate means $\mathcal{A}\leftarrow M_{\rm grid}$
+8:
+for $t\leftarrow 1$ to $n$ do
+9:
+$\hat{\mu}_{t}\leftarrow(0.5+\sum_{j=1..t}Z_{j})/(t+1)$
+10:
+$\hat{\sigma}_{t}^{2}\leftarrow\big(0.25+\sum_{j=1}^{t}(Z_{j}-\hat{\mu}_{t})^{2}\big)/\big(t+1\big)$
+11:
+$\lambda_{t}\leftarrow\sqrt{\big(2\log(2/\alpha)\big)\big(t\log(t+1)\,\hat{\sigma}_{t-1}^{2}\big)}$ // Betting coefficient
+12:
+for all $m\in M_{\rm grid}$ do
+13:
+$M_{t}^{+}(m)\leftarrow\Bigl(1+\min\bigl(\lambda_{t},\tfrac{c}{m}\bigr)(Z_{t}-m)\Bigr)\,M^{+}_{t-1}(m)$
+14:
+$M_{t}^{-}(m)\leftarrow\Bigl(1-\min\bigl(\lambda_{t},\tfrac{c}{1-m}\bigr)(Z_{t}-m)\Bigr)\,M^{-}_{t-1}(m)$
+15:
+$M_{t}(m)\leftarrow\tfrac{1}{2}\max\{M_{t}^{+}(m),\,M_{t}^{-}(m)\}$ // Martingale
+16:
+if $M_{t}(m)\geq 1/\alpha$ then
+17:
+$\mathcal{A}\leftarrow\mathcal{A}\setminus\{m\}$ // Remove $m$ from candidate means
+18:
+end if
+19:
+end for
+20:
+$C_{\alpha}=\{m(U-L)+L:m\in\mathcal{A}\}$ // True mean lies in this set w.h.p.
+21:
+$CI_{t}=\bigl[\max\{0,\,\min C_{\alpha}\},\ \min\{1,\,\max C_{\alpha}\}\bigr]$
+22:
+Append $CI_{t}$ to $CS$
+23:
+end for
+24:
+return $CS$
+| Comparison $\rightarrow$
+| PPO vs. TD3
+| PPO vs. DDPG
+| PPO vs. SAC
+| SAC vs. DDPG
+| TD3 vs. DDPG
+| SAC vs. TD3
+| Task $\downarrow$ Method $\rightarrow$
+| WSR
+| N-SCORE
+| WSR
+| N-SCORE
+| WSR
+| N-SCORE
+| WSR
+| N-SCORE
+| WSR
+| N-SCORE
+| WSR
+| N-SCORE
+| Ant-v4
+| 69
+| 60
+| 27
+| 21
+| 13
+| 12
+| 10
+| 9
+| 21
+| 19
+| 14
+| 13
+| HalfCheetah-v4
+| 10
+| 9
+| 8
+| 8
+| 8
+| 7
+| 40
+| 38
+| 26
+| 23
+| 18
+| 15
+| Hopper-v4
+| 142
+| 79
+| 13
+| 12
+| 46
+| 41
+| 17
+| 14
+| 11
+| 10
+| 30
+| 20
+| InvertedPendulum-v4
+| 39
+| 39
+| 677
+| 267
+| 39
+| 39
+| 46
+| 46
+| 46
+| 46
+| –
+| –
+| Humanoid-v4
+| 8
+| 7
+| 42
+| 40
+| 8
+| 7
+| 8
+| 8
+| 8
+| 8
+| 96
+| 89
+| Walker2d-v4
+| 25
+| 25
+| 23
+| 22
+| 12
+| 11
+| 8
+| 7
+| 11
+| 10
+| 24
+| 22
+| Pusher-v4
+| 70
+| 61
+| 89
+| 77
+| 56
+| 47
+| 133
+| 109
+| 294
+| 237
+| 249
+| 220
+| Total (14000 nominal)
+| 726
+| 560
+| 1758
+| 894
+| 364
+| 328
+| 524
+| 462
+| 834
+| 706
+| 2862
+| 2758
+TABLE A.I: Empirical time-to-decision for all reinforcement learning pairwise policy comparisons on Mujoco benchmark tasks using WSR and N-SCORE. If a decision is not reached, the entry is left blank; for the purpose of computing evaluation savings, any blank entry is counted at $N$ trials. All simulated tasks utilize $N=1000$ . Thus, as there are two algorithms being compared pairwise, the total number of batch trials for each column is $14$ k. Due to not being optimized for policy comparison, WSR requires more trials to reach a decision, uniformly across tasks and learning algorithms. Though performance is similar in the low-variance regime (small TTD, or ‘easy problems’), there are multiple instances where significant variation in time-to-decision arises due to this suboptimal multiplier selection, most notably with PPO vs DDPG on InvertedPendulum-v4.
+Appendix C Additional Experimental Results
+C-A Real Valued Continuous Metrics (RL Baselines)
+The following experiments demonstrate that we can apply N-SCORE to compare rich behavioral properties of robot policies quantified by continuous metrics such as jitter, smoothness, and stability, that are not easily represented in discrete, partial scoring rubrics.
+We use N-SCORE to differentiate between RL policies trained via different canonical algorithms on Mujoco benchmark tasks. Variation in reward structure and order of magnitude is significant across tasks, and the rewards themselves are complex, often continuous, and span multiple orders of magnitude at convergence to benchmark performance (see Table A.II).1111
+11
+For additional details on the structure, see, e.g., the implementation of [31]. Due to this complexity, the WSR procedure is the only applicable baseline, as the distribution over evaluation rewards is nonparametric.
+Fig. A.1: Number of trials required to separate RL policies on InvertedPendulum-v4. This is one of the most stark instances of disparity between N-SCORE and WSR, the latter of which requires significantly more evaluation effort (by nearly a factor of three) to reach a decision.
+We train RL policies on Mujoco benchmarks using the CleanRL library [31]. Policies are trained for $10^{6}$ global steps. Mean policy rewards are averaged over $1000$ independent episodes using a frozen policy post-training. Table A.II lists the average episodic return of the various policies, which are comparable to SOTA training curves listed in Spinning Up RL baselines [1]. Figure A.2 shows the the trials required for each benchmark to separate all RL policies in a multi-policy comparison setting where the global error tolerance $\alpha=0.05$ is split between six pairwise comparisons. Figure A.1 illustrates the time to separation for InvertedPendulum-v4. In this case, both N-SCORE and WSR cannot distinguish between SAC and TD3, which have an average empirical performance of 1000 and 998, respectively. Both policies attain the maximum possible reward for this benchmark, making it statistically impossible to distinguish in a 1000 trials. Table A.I lists the time-to-decision on pairwise comparison of policies, showing significant savings of N-SCORE over WSR in the number of trials required, most notably saving over 800 trials in the comparison of DDPG and PPO. In total, from a nominal simulation burden of 28k batch evaluation rollouts, N-SCORE requires approximately 5600 evaluations to make all necessary comparisons (savings of over 80%), while WSR requires approximately 7100 evaluations. These each reflect strong savings over batch methods, while N-SCORE displays an additional 20% improvement in total sample complexity over the entire RL evaluation process.
+(a) Ant
+(b) Half Cheetah
+(c) Hopper
+(d) Humanoid
+(e) Pusher
+(f) Walker2D
+Fig. A.2: Violin plots and the number of samples required for N-SCORE and WSR on multi-policy comparison of RL policies on Mujoco benchmarks. Policies with different letters are statistically distinguishable by the method. Policies are compared at a global error bound of $\alpha=0.05$ with a Bonferroni correction. In all cases, N-SCORE results in the same comparison conclusions as WSR with fewer samples, demonstrating its broadly improved efficiency. These results also serve as an alternate visualization of the time-to-decision results in Table A.I.
+| Task
+| DDPG
+| TD3
+| PPO
+| SAC
+| Ant-v4
+| 418.8
+| 2477.5
+| 1849.0
+| 4901.8
+| HalfCheetah-v4
+| 9932.2
+| 7782.5
+| 1332.2
+| 11759.0
+| Hopper-v4
+| 1106.4
+| 3234.6
+| 2797.4
+| 2488.7
+| InvertedPendulum-v4
+| 927.2
+| 998.6
+| 848.2
+| 1000.0
+| Pusher-v4
+| -38.5
+| -35.7
+| -47.6
+| -32.4
+| Walker2d-v4
+| 1732.5
+| 3513.4
+| 1679.8
+| 4544.1
+| Humanoid-v4
+| 1386.0
+| 5288.2
+| 748.4
+| 5042.7
+TABLE A.II: Empirical mean episodic return on evaluation instances for Mujoco benchmark tasks. Note, in tandem with Figure A.2, that the distributions over rewards near optimality vary significantly in shape and scale. This emphasizes the generality of nonparametric procedures and their broad applicability to creative or nonstandard metrics of robot performance or behavior.
+C-B Binary vs. Continuous Valued Metrics
+Fig. A.3: Continuous task progress scores enable faster policy comparison on RoboArena policy evaluation data. Violin plots and time-to-decision for multi-policy comparison from RoboArena evaluations. Left: Policy comparison under continuous scores with N-SCORE. Right: policy comparison under Bernoulli scores with N-SCORE, WSR, and STEP. In the Bernoulli comparison setting, none of the methods are able to distinguish all the policies. Even though STEP is maximally efficient on Bernoulli comparisons, N-SCORE on continuous progress requires fewer total trials to distinguish policies. We emphasize that the partial credit and binary metrics arise from the same rollouts of each policy; the partial credit thus reflects precisely a more informative ‘representation’ of the rollout for evaluation purposes. The reduced time-to-decision and increased power (separating all of the policies successfully) highlights the fundamental advantage of fine-grained task progress scores over sparse binary success rates for efficient policy comparison. As can be observed in Figure 2 in the main text, N-SCORE also significantly reduces the time-to-decision with respect to WSR. The former requires approximately 1420 trials, while the latter needs an additional 450, while failing to distinguish $\pi_{0}$ from PG-Diff.
+We add further validation to the empirical observation of Section VI – that partial credit evaluation tends to improve average time-to-decision on practical evaluation problems – by comparing the times-to-decision of STEP [68] on binary success data from [6] with times-to-decision of N-SCORE on equivalent partial credit data taken from the same evaluations. We emphasize that the evaluation burden of using partial credit measures is essentially identical to success measures, so the added informativity (and reduction in necessary evaluation trials), can be realized for free.
+To illustrate this, we rerun multi-policy comparisons in the setting of [6], but using instead the associated binary evaluation metrics. The resulting times-to-decision are shown in Figure A.3. STEP is maximally sample efficient on Bernoulli scores at 1979 total evaluation trials, but fails to separate two of the policies. In contrast, the total sample complexity for N-SCORE on continuous progress scores is 1419, a savings of 560 evaluation trials. Furthermore, N-SCORE achieves these savings with higher empirical power, correctly separating every policy (i.e., giving a statistically significant complete ordering of the performance of the policies).
+To further illustrate the time-to-decision of a test procedure, we present the anytime-valid p-values against the number of trials, in both continuous and binary metrics. While both WSR and N-SCORE are sequential procedures that carry a notion of an anytime-valid p-value, the STEP procedure does not; when STEP rejects the null hypothesis, it is due to the p-value dropping below the error threshold for the comparison. Figures A.4 and A.5 plot the anytime-valid p-value against the number of trials in the pairwise policy comparisons from RoboArena data under both continuous progress and binary task success settings. Due to multi-test correction, the total error budget of $\alpha=0.05$ is split between the six pairwise comparisons, resulting in an allocation of $\alpha=0.0083$ each. A test procedure terminates when the p-value is at or below the error threshold. In Figure A.4, we illustrate time-to-decision under large gaps in the empirical performance of policies. Here, we compare policies to PG-Binning-DROID policy which has the lowest empirical performance in RoboArena, up to 30 $\%$ points lower than other policies on continuous task progress. For both NSM and N-SCORE, the p-value quickly approaches the error threshold in 18 trials, consistent with the reported time-to-decision illustrated in Figure 2. However, in the Bernoulli score setting, the empirical performance gap shrinks (as shown in Figure A.3), making it harder to distinguish and requiring more trials than the continuous progress setting. Furthermore, even when the Bernoulli performance gap is substantial, such as in the case of $\pi_{0}$ -FAST-DROID vs. PG-Bin-DROID which differ by around $20\%$ points, the p-values of the tests require around 80 trials to gather sufficient statistical evidence of distinction (see Figure 4(c)). Intuitively, for the same performance gap, the signal-to-noise ratio is relatively higher in continuous progress settings because the empirical variance of continuous scores is no greater than the empirical variance of the corresponding Bernoulli scores. These results illustrate that N-SCORE and WSR are able to leverage the rich information captured in continuous evaluation scores to distinguish policies faster than Bernoulli scores.
+In Figure A.5, we plot the progression of p-values for comparisons where the performance gaps between policies are small (around $10\%$ or lower). N-SCORE in the continuous task progress setting is the fastest in distinguishing the policies and WSR in the binary metric setting is the slowest. In the comparison shown in Figure 5(b), N-SCORE even in the binary metric setting requires fewer trials to distinguish than WSR with continuous scores. In the comparisons shown in Figures 5(a) and 5(c), while both N-SCORE and WSR with binary metrics fail to distinguish policies within 641 trials, the p-value of N-SCORE is much closer to the $\alpha$ -threshold than WSR. For a valid multi-policy comparison, we split the error budget and apply a Bonferroni correction to control for type-I error across all pairwise comparisons at the cost of reduced statistical power. In future work, we plan to investigate efficient multi-test correction methods to proportionally allocate the risk budget. This would be complement our current work, enabling further efficiency gains.
+Finally, we make an additional observation on the trends of anytime-valid p-values of WSR and N-SCORE. As seen in Figures A.5 and A.4, WSR p-values under either metric can show a steeper decrease initially, but p-values of N-SCORE ultimately approaches the risk threshold first. We attribute this efficiency to our optimization of the betting coefficient $\xi_{n}$ for policy comparison. In contrast, the betting coefficients for WSR (line 11 of Algorithm 2) are not optimized for policy comparison.
+(a) PG-Diff-DROID vs. PG-Bin-DROID
+(b) $\pi_{0}$ -DROID vs. PG-Bin-DROID
+(c) $\pi_{0}$ -FAST-DROID vs. PG-Bin-DROID
+Fig. A.4: Anytime-valid p-values vs. number of trials on multi-policy comparisons on RoboArena. A test procedure terminates when its p-value is at or below the error threshold $\alpha$ . As can be seen, it is faster to distinguish policies under task progress metrics as opposed to binary metrics when the policy performance gap is large. PG-Binning-DROID has an empirical mean that is more than 30 $\%$ points lower than $\pi_{0}$ -DROID, $\pi_{0}$ -FAST-DROID, and PG-Diff-DROID.
+(a) $\pi_{0}$ -DROID vs. PG-Diff-DROID
+(b) $\pi_{0}$ -DROID vs. $\pi_{0}$ -FAST-DROID
+(c) $\pi_{0}$ -FAST-DROID vs. PG-Diff-DROID
+Fig. A.5: Anytime p-values of test procedures on multi-policy comparisons on RoboArena data with small gaps in empirical performance of the policies. A test procedure terminates when its p-value is at or below the error threshold $\alpha$ . In this regime, binary metrics often fail to obtain a significant result at all, whereas methods that exploit more informative measures can stop significantly more quickly.
+C-C Data Independence in Robot Policy Evaluation
+Robot policy evaluations can be conducted in several ways, differing in how evaluation environments are sampled due to logistical feasibility. We clarify these distinctions for a better understanding of statistical assumptions and interpretation of evaluation results. In all of the following evaluation settings, we wish to estimate policy performance over some environment distribution $\mathcal{D}_{\text{env}}$ .
+In the first setting, suppose the evaluator wishes to compare policies on a specific environment (i.e., a single initial condition), which is useful in discerning whether one policy succeeds while the other one fails more consistently in that particular setting. This corresponds to a degenerate environment distribution, in which we evaluate both policies on the same environment all the time. Despite the deterministic environment selection in this context (arising from the distribution degeneracy), our method remains valid because identical environments amount to i.i.d. samples in this special case.
+In the second setting, the evaluator samples an environment i.i.d., and runs a single trial of every policy on that same environment before moving on to sample a new initial condition. This is useful in collecting pairwise preferences and is logistically easier for the evaluator to reset to the same environment for all policies1212
+12
+This is of course only theoretical: resets are inherently imprecise due to small errors in resetting the environment, small perturbations in camera poses, etc. This is discussed in more detail in, for example, [41].. This is the evaluation scheme adopted in RoboArena [6].
+In the third setting, the evaluator samples an environment i.i.d. with replacement for each trial and for each policy. For rich environment distributions, it is important to gather independent data from each trial for statistical inference. Specifically, this implies that the environment at trial $n$ for policy A might be different from that of trial $n$ of policy B. While this ensures i.i.d. sampling, the frequencies of various initial conditions might not be equal across policies.
+A separate but important scheme is one that is exchangeable but not i.i.d. Often, this arises from stratification over an auxiliary variable – for example, forcing the $N$ evaluations to be split equally so as to have exactly $N/L$ evaluations in each of $L$ task contexts. Stratification often induces implicit sampling without replacement to ensure that all policies see all $L$ ‘types’ of initial conditions at exactly the same frequency, rather than the softer i.i.d. constraint of them having the same expected frequency, but allowing the frequency to vary in finite samples.1313
+13
+RoboArena is again a special case, taking $L=N$ . Very concretely: if 100 evaluations are to consider a distribution that perturbs a target object or the background lighting color, stratification forces 50 evaluations exactly for changes in target object and 50 evaluations exactly for changes in background lighting. For truly i.i.d. data, this context itself is random, and we might observe, say, 55 of one and 45 of the other in a given evaluation sample. This exchangeable-but-not-i.i.d. scheme is adopted in Barreiros et al. [9]. While slightly weaker than i.i.d., any potential effects due to the deviation from the i.i.d. assumption are practically negligible as long as all the policies are evaluated on each ‘type’ of environment a sufficient number of times (i.e., when $L$ is small relative to $N$ ).
+The importance of independence, and the challenge of $L\approx N$ with respect to the second setting, is clarified as follows. If there are latent or hidden correlations between different policies’ performance levels with respect to the draw of the particular environment, then the variance of the difference in observed performance will be inflated1414
+14
+This can be intuitively seen if we imagine that the policies are negatively correlated, using the simple identity $\text{Var}(R_{1}-R_{0})=\text{Var}(R_{1})+\text{Var}(R_{0})-2\text{Cov}(R_{1},R_{0})$ . If the covariance is negative, the variance is amplified. If environments are chosen instead to be i.i.d. per trial and per policy, then this covariance is precisely fixed to be $0$ .. Without accounting for this inflation, collecting results in the second setting could result in test procedures being overly optimistic, violating Type-1 Error control. When $L$ is smaller, it implies more independence in the $N/L$ evaluations per $L$ ‘types’ or ‘contexts,’ reducing the non-i.i.d. bias in practice. For small stratification in particular these effects are often small – especially when the space of environments is very high-dimensional (i.e., covariances tend to diffuse in those spaces in practice). Therefore, for the purposes of running our evaluation algorithms, we do not attempt to correct for this phenomenon in the data, but we do note its presence. We hope that greater uptake of statistical uncertainty-aware evaluation procedures will also promote evaluation protocols that optimize for these considerations.
+To partially address the preceding point, we note a simple post-hoc correction to obtain truly i.i.d data from existing evaluations collected under the second setting. Recall that in this case, we have an ordered list of initial conditions (possibly with randomization and duplicates), and all the policies have been evaluated in this same order. For each initial condition in this list, we sample a policy at random and record its score, and ignore the evaluation outcomes of all other policies in the same round. Thus, if we have $N$ trials (and corresponding environments) and $K$ policies, we will have an effective sample size of $N/K$ , on average, for each policy. One can then apply test procedures such as N-SCORE and WSR on the reduced sample size of $N/K$ evaluations. In essence, to robustly account for potential (worst-case) correlations in the realized environments, we must deflate the sample size by a factor of $K$ , where $K$ is the number of policies being evaluated. However, this is generally inefficient as compared to simply resampling an environment configuration for each policy in turn, and should therefore only be undertaken post-hoc (i.e., given that the data has already been collected in the aforementioned manner).
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

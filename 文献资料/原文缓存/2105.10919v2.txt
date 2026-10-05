@@ -1,0 +1,2177 @@
+Continual World: A Robotic Benchmark For Continual Reinforcement Learning
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Related work
+3 Continual learning background
+4 Continual World benchmark
+4.1 Metrics
+4.2 Continual World tasks
+4.3 Training and evaluation details
+4.4 Limitations of Continual World
+5 Methods
+6 Experiments
+6.1 RL-Related Challenges
+7 Conclusions and Future Work
+References
+A Technical details
+A.1 Tasks details
+Observations
+Actions
+Rewards
+A.2 Sequences
+A.3 Training and evaluation details
+Task handling
+SAC training
+Policy evaluation
+A.4 Network architecture
+A.5 Hyperparameters
+A.6 Bootstrap confidence intervals
+A.7 Infrastructure used
+B CL methods
+B.1 Regularization-based methods
+L2
+EWC
+MAS
+VCL
+B.2 Parameter isolation methods
+PackNet
+B.3 Replay methods
+Reservoir Sampling
+A-GEM
+C Algorithmic and conceptual challenges of the RL+CL setting
+C.1 Critic regularization
+C.2 EWC Fisher matrix derivation
+C.3 VCL
+C.4 Reservoir Sampling
+C.5 A-GEM not working
+C.6 PackNet extensive clipping
+D Transfer matrix
+D.1 Diagonal transfers
+E CW20 results
+E.1 Forgetting and backward transfer
+E.2 Forward transfer
+E.3 Results for CW10
+F Triplet experiments
+G Ablations
+G.1 Other orders of tasks
+G.2 Random order of tasks
+G.3 One-hot inputs
+H Multi-task learning
+I Infrastructure used
+License: arXiv.org perpetual non-exclusive license
+arXiv:2105.10919v2 [cs.LG] 21 Jun 2021
+Continual World: A Robotic Benchmark For Continual Reinforcement Learning
+Maciej Wołczyk
+††thanks: equal contribution
+Affiliation: Jagiellonian University
+Affiliation: Kraków, Poland
+Michał Zając*
+Affiliation: Jagiellonian University
+Affiliation: Kraków, Poland
+Razvan Pascanu
+Affiliation: Google DeepMind
+Affiliation: London, UK
+Łukasz Kuciński
+Affiliation: Polish Academy of Sciences
+Affiliation: Warsaw, Poland
+Piotr Miłoś
+Affiliation: Polish Academy of Sciences
+Affiliation: Warsaw, Poland
+Abstract
+Continual learning (CL) — the ability to continuously learn, building on previously acquired knowledge — is a natural requirement for long-lived autonomous reinforcement learning (RL) agents. While building such agents, one needs to balance opposing desiderata, such as constraints on capacity and compute, the ability to not catastrophically forget, and to exhibit positive transfer on new tasks. Understanding the right trade-off is conceptually and computationally challenging, which we argue has led the community to overly focus on catastrophic forgetting. In response to these issues, we advocate for the need to prioritize forward transfer and propose Continual World, a benchmark consisting of realistic and meaningfully diverse robotic tasks built on top of Meta-World [52] as a testbed. Following an in-depth empirical evaluation of existing CL methods, we pinpoint their limitations and highlight unique algorithmic challenges in the RL setting. Our benchmark aims to provide a meaningful and computationally inexpensive challenge for the community and thus help better understand the performance of existing and future solutions.
+1 Introduction
+Change is ubiquitous. Unsurprisingly, due to evolutionary pressure, humans can quickly adapt and creatively reuse their previous experience. In contrast, although biologically inspired, deep learning (DL) models excel mostly in static domains that satisfy the i.i.d. assumption, as for example in image processing [27, 47, 9, 38], language modelling [50, 10] or biological applications [45]. As the systems are scaled up and deployed in open-ended settings, such assumptions are increasingly questionable; imagine, for example, a robot that needs to adapt to the changing environment and the wear-and-tear of its hardware. Continual learning (CL), an area that explicitly focuses on such problems, has been gaining more attention recently. The progress in this area could offer enormous advantages for deep neural networks [18] and move the community closer to the long-term goal of building intelligent machines [19].
+Evaluation of CL methods is challenging. Due to the sequential nature of the problem that disallows parallel computation, evaluation tends to be expensive, which has biased the community to focus on toy tasks. These are mostly in the domain of supervised learning, often relying on MNIST. In this work we expand on previous discussions on the topic [43, 15, 29, 44] and introduce a new benchmark, Continual World. The benchmark is built on realistic robotic manipulation tasks from Meta-World [52], benefiting from its diversity but also being computationally cheap. Moreover, we provide shorter auxiliary sequences, all of which enable a quick research cycle. On the conceptual level, a fundamental difficulty for evaluating CL algorithms comes from the different desiderata for a CL solution. These objectives are often opposing each other, forcing practitioners to explicitly or implicitly make trade-offs in their algorithmic design that are data-dependent. Continual World provides more meaningful relationships between tasks, answering recent calls [18] to increase attention on forward transfer.
+Additionally, we provide an extensive evaluation of a spectrum of commonly used CL methods. It highlights that many approaches can deal relatively well with catastrophic forgetting at the expense of other desiderata, in particular forward transfer. This emphasizes our call for focusing on forward transfer and the need of more benchmarks that allow for common structure among the tasks.
+This main contribution of this work is a CL benchmark11
+1
+See also webpage: https://sites.google.com/view/continualworld/home. The code will be available soon. that poses optimizing forward transfer as the central goal and shows that existing methods struggle to outperform simple baselines in terms of the forward transfer capability. We release the code both for the benchmark and $7$ CL methods, which aims to provide the community helpful tools to better understand the performance of existing and future solutions.
+2 Related work
+The field of continual learning has grown considerably in the past years, with numerous works forming new subfields [22] and finding novel applications [46]. For brevity, we focus only on the papers proposing RL-based benchmarks and point to selected surveys of the entire field. [18] provide a high-level overview of CL and argue that learning in a non-stationary setting is a fundamental problem for the development of AI, highlighting the frequent connections to neuroscience. On the other hand, [12, 36] focus on describing, evaluating, and relating CL methods to each other, providing a taxonomy of CL solutions that we use in this work.
+The possibility of applying CL methods in reinforcement learning scenarios has been explored for a long time, see [24] for a recent review. However, no benchmark has been widely accepted by the community so far, which is the aim of this work. Below we discuss various benchmarks and environments considered in the literature.
+Supervised settings MNIST has been widely used to benchmark CL algorithms in two forms [26]. In the permuted MNIST, the pixels of images are randomly permuted to form new tasks. In the split MNIST, tasks are defined by classifying non-overlapping subsets of classes, e.g. $0$ vs. $1$ followed by $2$ vs. $3$ . A similar procedure has been applied to various image classification tasks like CIFAR-10, CIFAR-100, Omniglot or mini-ImageNet [2, 44, 4]. Another benchmark is CORe50 [30], a dataset for continuous object recognition. Recent work [28] proposes a benchmark based on language modeling. We find that many of these benchmarks are challenging and allow to measure forgetting. However, we argue they are not geared towards measuring forward transfer or for highlighting important RL-specific characteristics of the CL problem.
+Atari The Atari 2600 suite [7] is a widely accepted RL benchmark. Sequences of different Atari games have been used for evaluating continual learning approaches [41, 26]. Using Atari can be computationally expensive, though, e.g., training a sequence of ten games typically requires $100$ M steps or more. More importantly, as [41] notes, these games lack a meaningful overlap, limiting their relevance for studying transfers. Continuous control [31, 23] use continuous control tasks such as Humanoid or Walker2D. However, the considered sequences are short, and the range of experiments is limited. [33] use Meta-World tasks, similarly to us, for evaluations of their continual learning method, but the work is not aimed at building a benchmark. As such, it uses the Meta-World’s MT10 preset and does not provide an in-depth analysis of the tasks or other CL methods. Maze navigation A set of 3D maze environments is used in [41]. The map structure and objects that the agent needs to collect change between tasks. It is not clear, though, if the tasks provide enough diversity. [29] propose CRLMaze, 3D navigation scenarios for continual learning, which solely concentrate on changes of the visual aspects. StarCraft [43] present a StarCraft campaign ( $11$ tasks) to evaluate a high-level transfer of skills. The main drawback of this benchmark is excessive computational demand (often more than $1$ B frames). Minecraft [48] propose simple scenarios within the Minecraft domain along with a hierarchical learning method. The authors phrase the problem as lifelong learning and do not use typical CL methods.
+Jelly Bean World [37] provide interesting procedurally generated grid world environments. The suite is configurable and can host a non-stationary setting. It is unclear, however, if such environments reflect the characteristics of real-world challenges.
+3 Continual learning background
+Continual learning (CL) is an area of research which focuses on building algorithms capable of handling non-stationarity. They should be able to sequentially acquire new skills and solve novel tasks without forgetting the previous ones. Such systems are desired to accommodate over extended periods swiftly, which is often compared to human capabilities and alternatively dubbed as lifelong learning. CL is intimately related to multi-task learning, curriculum learning, meta-learning, with some key differences. Multi-task assumes constant access to all tasks, thus ignoring non-stationarity. Curriculum learning focuses on controlling the task ordering and often the learning time-span. Meta-learning, a large field of its own, sets the objective to develop procedures that allow fast adaptation within a task distribution and usually ignores the issue of non-stationarity.
+The CL objective is operationalized by the training and evaluation protocols. The former typically consists of a sequence of tasks (their boundaries might be implicit and smooth). The latter usually involves measuring catastrophic forgetting, forward transfer, and backward transfer. The learning system might also have constrained resources: computations, memory, size of neural networks, and the volume of data samples. A fundamental observation is that the above aspects and desiderata are conflicting. For example, given unlimited resources, one might mitigate forgetting simply by storing everything in memory and paying a high computational cost of rehearsing all samples from the past.
+Figure 1: Left graph shows task peg-unplug-side-v1 and the right graph presents forward transfer from shelf-place-v1 to peg-unplug-side-v1. In this case $FT=0.10$ .
+Another pair of objectives that are problematic for current methods are forgetting and forward transfer. For neural networks, existing methods propose to limit network plasticity. These alleviate the problem of forgetting, however, at the cost of choking the further learning process. We advocate for more nuanced approaches. Importantly, to make the transfer possible, our benchmark is composed of related tasks. We also put modest bounds on resources. This requirement is in line with realistic scenarios, demanding computationally efficient adaptation and inference. In a broader sense, we hope to address a data efficiency challenge, one of the most significant limitations of the current deep (reinforcement) learning methods. We conjecture that forward transfer might greatly improve the situation and possibly one day enable us to create systems with human-level cognition capabilities, in line with similar thoughts expressed in [18].
+4 Continual World benchmark
+Continual World is a new benchmark designed to be a testbed for evaluating RL agents on the challenges advocated by the CL paradigm, described in Section 3, as well as highlighting the RL specific algorithmic challenges for CL (see Section 6.1). As such it is aimed at being valuable to both the CL and RL communities. Continual World consists of realistic robotic manipulation tasks, aligned in a sequence to enable the study of forward transfer. It is designed to be challenging while computationally accessible.22
+2
+We use $8$ core machines without GPU. Training the CW20 sequence of twenty tasks takes about $100$ hours. We also provide shorter $10$ and $3$ task sequences to speed up the experimental loop further. The benchmark is based on Meta-World, a suite of robotic tasks already established in the community. This enables easy comparisons with the related fields of multi-task and meta-learning reinforcement learning. Continual World comes with open-source code that allows for easy development and testing of new algorithms, and provides implementations of $7$ existing algorithms. Finally, it allows highlighting RL specific challenges for the CL setting. We believe that our work is a step in the right direction towards reliable benchmarks of CL. We realize, however, that it will need to evolve as the field progresses. We leave a discussion on future directions and limitations to Section 4.4.
+4.1 Metrics
+To facilitate further discussion, we start with defining metrics. These are rather standard in the CL setting [40]. Assume $p_{i}(t)\in[0,1]$ to be the performance of task $i$ at time $t$ . As a measure of performance, we take the average success rate of achieving a goal specified by a given task when using randomized initial conditions and stochastic policies (see also Section 4.3).33
+3
+Stochastic evaluations are slightly more smooth and have little difference to the deterministic ones.
+Each task is trained for $\Delta=1M$ steps. The main sequence has $N=20$ tasks and the total sample budget is $T=N\cdot\Delta=20M$ . The $i$ -th task is trained during the interval $t\in[(i-1)\cdot\Delta,i\cdot\Delta]$ . We report the following metrics:
+Average performance. The average performance at time $t$ is (see Figure 3)
+|
+| $\text{P}(t):=\frac{1}{N}\sum_{i=1}^{N}p_{i}(t).$
+|
+| (1)
+Its final value, $\text{P}(T)$ , is a traditional metric used in the CL research. This is the objective we use for tuning hyperparameters.
+Forward transfer.
+We measure the forward transfer of a method as the normalized area between its training curve and the training curve of the reference, single-task, experiment, see Figure 1. Let $p_{i}^{b}\in[0,1]$ be the reference performance44
+4
+Note that we avoid trivial tasks, for which $\text{AUC}_{i}^{b}=1$ is making the metric ill-defined. Additionally, we acknowledge the dependency on the hyperparameters of the learning algorithm and that there are alternative quantities of interest like relative improvement in performance rather than faster learning. then the forward transfer for the task $i$ , denoted by $\text{FT}_{i}$ , is
+|
+| $\displaystyle\text{FT}_{i}$
+| $\displaystyle:=\frac{\text{AUC}_{i}-\text{AUC}_{i}^{b}}{1-\text{AUC}_{i}^{b}},\quad\text{AUC}_{i}:=\frac{1}{\Delta}\int_{(i-1)\cdot\Delta}^{i\cdot\Delta}p_{i}(t)\text{d}t,\quad\text{AUC}_{i}^{b}:=\frac{1}{\Delta}\int_{0}^{\Delta}p_{i}^{b}(t)\text{d}t,$
+|
+The average forward transfer for all tasks, FT, is defined as
+|
+| $\text{FT}=\frac{1}{N}\sum_{i=1}^{N}\text{FT}_{i}.$
+|
+| (2)
+In our experiments, we also measure backward transfer. As it is negligible, see Appendix E.1.
+Forgetting. For task $i$ , we measure the decrease of performance after ending its training, i.e.
+|
+| $F_{i}=p_{i}(T)-p_{i}(i\cdot\Delta).$
+|
+| (3)
+Similarly to FT, we report $F=\frac{1}{N}\sum_{i=1}^{N}F_{i}$ .
+4.2 Continual World tasks
+This section describes the composition of Continual World benchmark and the rationale behind its design. We decided to base on Meta-World [52], a fairly new but already established robotic benchmark for multi-task and meta reinforcement learning. From a practical standpoint, Meta-World utilizes the MuJoCo physics engine [49], prized for speed and accuracy. Meta-World provides $50$ distinct manipulation tasks with everyday objects using a simulated robotic Sawyer arm. Although the tasks vary significantly, the structure and semantics of observation and action spaces remain the same, allowing for transfer between tasks. Each observation is a $12$ -dimensional vector containing $(x,y,z)$ coordinates of the robot’s gripper and objects of interest in the scene. The $4$ -dimensional action space describes the direction of the arm’s movement in the next step and the gripper actuator delta. Reward functions are shaped to make each task solvable. In evaluations, we use a binary success metric based on the distance of the task-relevant object to its goal position. This metric is interpretable and enables comparisons between tasks. For more details about the rewards and evaluation metrics, see [52, Section 4.2, Section 4.3].
+CW20, CW10, triplets sequences
+The core of our benchmark is CW20 sequence. Out of 50 tasks defined in Meta-World, we picked those that are not too easy or too hard in the assumed sample budget $\Delta=1M$ . Aiming to strike a balance between the difficulty of the benchmark and computational requirements, we selected $10$ tasks. The tasks and their ordering was based on the transfer matrix (see the next paragraph), so that there is a high variation of forward transfers (both in the whole list and locally).
+We refer to these ordered tasks as CW10, and CW20 is CW10 repeated twice. We recommend using CW20 for final evaluation; however, CW10 is already very informative in most cases. In Appendix G, we present an ablation with an alternative ordering of the tasks. Additionally, to facilitate a fast development cycle, we propose a set of triplets, sequences of three tasks which exhibit interesting learning dynamics.
+The CW10 sequence is: hammer-v1, push-wall-v1, faucet-close-v1, push-back-v1, stick-pull-v1,
+handle-press-side-v1, push-v1, shelf-place-v1, window-close-v1, peg-unplug-side-v1.
+Transfer matrix Generally, the relationship between tasks and its impact on learning dynamics of neural networks is hard to quantify, where semantic similarity does not typically lead to transfer [13]. To this end, we consider a minimal setting, in which we finetune on task $t_{2}$ a model pretrained on $t_{1}$ , using the same protocol as the benchmark (e.g., different output heads, see Section 4.3). This provides neural network-centric insight into the relationship between tasks summarized in Figure 2, and allows us to measure low-level transfer between tasks, i.e., the ability of the model to reuse previously acquired features. See Appendix D for more results and extended disucssion.
+Figure 2: Transfer matrix, see Section 4.2. Each cell represents the forward transfer from the first task to the second one. We shaded the cells for which $0$ belongs to their $90\%$ confidence interval.
+Notice that there are only a few negative forward transfer cases, and those are of a rather small magnitude (perhaps unsurprisingly, as the tasks are related). There are also visible patterns in the matrix. For instance, some tasks such as peg-unplug-side-v1 or push-back-v1 benefit from a relatively large forward transfer, (almost) irrespective of the first task. Furthermore, the average forward transfer given the second task (columns) is more variable than the corresponding quantity for the first task (rows).
+Note that some transfers on the diagonal (i.e., between the same tasks) are relatively small. We made a detailed analysis of possible reasons, which revealed that the biggest negative impact is due to the replay buffer resets, which seems, however, unavoidable for off-diagonal cases, see Section 6.1 for details.
+Importantly, we use this matrix to estimate what level of forward transfer a good CL method should be able to achieve. We expect that a model which is able to remember all meaningful aspects of previously seen tasks would transfer at least as well as if one were just fine-tuning after learning the best choice between the previous tasks. For a sequence $t_{1},\ldots,t_{N}$ we set the reference forward transfer, $\text{RT},$ to be
+|
+| $\text{RT}:=\frac{1}{N}\sum_{i=2}^{N}\max_{j<i}\text{FT}(t_{j},t_{i}),$
+|
+| (4)
+where $\text{FT}(t_{j},t_{i})$ is the transfer matrix value for $t_{j},t_{i}$ . For the CW20 sequence, the value is $\text{RT}=0.46$ . Note that a model can do better that this by composing knowledge from multiple previous tasks.
+Figure 3: Training curves for selected CL methods and multi-task. The upper left panel shows the performance on the first task for a subset of methods throughout the whole training. Note that due to the use of different output heads, we do not see a second bump when revisiting this task at time $10M$ . The upper right panel shows the performance on the current task being learn for EWC compared to a reference (a model learning only that task from scratch). The bottom plot shows the average performance. Solid lines show the performance of the model training on the first $10$ tasks (where $1$ means being able to solve all of them). Dashed lines show the performance of learning the same tasks in the second half of the benchmark. Note that dashed lower are below solid ones, indicating lower performance on the second pass, even if the agent has already previously learned the tasks and have access to relevant features.
+4.3 Training and evaluation details
+We adapt the standard Meta-World setting to CL needs. First, we use separate policy heads for each task, instead of the original one-hot task ID inputs (we provide ablation experiments for this choice in Appendix G). Second, in each episode we randomize the positions of objects in the scene to encourage learning more robust policies. We use an MLP network with $4$ layers of $256$ neurons.
+For training, we use soft actor-critic (SAC) [16], a popular and efficient RL method for continuous domains. SAC is an off-policy algorithm using replay buffer, which is an important aspect for CL, particularly for methods relying on rehearsing old trajectories. SAC is based on the so-called maximum entropy principle; this results in policies which explore better and are more robust to changes in the environment dynamics. Both of these qualities might be beneficial in CL to facilitate task transitions.
+We note that the size of the neural network and optimization details of the SAC algorithm (like batch size) put constraints on "the amount of compute". Intentionally, these are rather modest, which is in line with CL desiderata, see Section 3. Similarly, we limit the number of timesteps to $1M$ , which is a humble amount for modern-day deep reinforcement learning. We picked tasks to be challenging but not impossible within this budget. We note that training in the RL setting tends to be less stable than in the supervised one. We recommend using multiple seeds, in our experiments, we typically used $20$ and calculate confidence intervals; we used the bootstrap method. We choose hyperparameters that maximize average performance (1). In our experiments, we tune common parameters for SAC and the method-specific hyperparameters separately.
+All details of the training and evaluation setup is presented in Appendix A.
+4.4 Limitations of Continual World
+As any benchmark, we are fully aware that ours will not cover the entire spectrum of problems that one might be interested in. Here we summarize a few limitations that we hope to overcome in future instantiation of this benchmark:
+Input space We use a small $12$ dimensional observation space. This is key to achieve modest computational demand. However, richer inputs could allow for potentially more interesting forms of transfer (e.g., based on visual similarity of objects) and would allow to infer the task from the observation, which is currently impossible.
+Reliance on SAC We use the SAC algorithm [16], which is considered a standard choice for continuous robotic tasks. However, there is a potential risk of overfitting to the particularities of this algorithm and exploring alternative RL algorithms is important.
+Task boundaries We rely on task boundaries. One can rely on task inference mechanisms (e.g. [34, 39]) to resolve this limitation, though we acknowledge the importance to extend the benchmark towards allowing and testing for task inference capabilities. Also testing for algorithms dealing with continuous distributional drift is not possible in the current format.
+Output heads We rely on using a separate head for each new task, similar to many works on continual learning. We opt for this variant based on its simplicity and better performance than using one-hot encoding to indicate a task. We believed that the lack of semantics of the one-hot encoding would further impede transfer, as the relationship between tasks can not be inferred. We carry ablation studies with using one-hot encoding as an input and a single head architecture, setting that is already compatible with our benchmark. We regard this aspect as an important future work, and in particular, we are exploring alternative encoding of input to make this choice more natural. A coherent domain, like Continual World, provides a unique opportunity to exploit a consistent output layer as its semantics does not change between tasks.
+The difficulty and number of tasks The number of tasks is relatively small. CW20, the main sequence we use, consists of only $10$ different tasks, which are then repeated. We believe the repetition of tasks is important for a CL benchmark, leading to interesting observations. However, longer sequences, potentially unbounded, are needed to understand various limitations of existing algorithms. For example, the importance of graceful forgetting or dealing with systems that run out of capacity, a scenario where there is no multi-task solution for the sequence of observed tasks. This is particularly of interest for methods such as PackNet [32]. Additionally, we provide the number of tasks in advance. Dealing with an unknown number of tasks might raise additional interesting questions. Finally, in future iterations of the benchmark, it is important to consider more complex tasks or more complex relationship between tasks to remain a challenge to existing methods. Our goal was to provide a benchmark that
+approachable by existing methods, as not to stifle progress.
+Low-level transfer We focus on low-level transfers via neural network features/weights. This might not allow to properly explore the ability of the learning process to exploit the compositionality of behavior to rely on a more interesting semantic level. While we believe such research is crucial, we argue that solving low-level transfer is equally important and might be a prerequisite. So, for now, it is beyond the scope of this work, though future iterations of the benchmark might be augmented to contain such scenarios.
+5 Methods
+We now sketch $7$ CL methods evaluated on our benchmark. Most of them were developed in the SL context, and in some cases, non-trivial adaptation to the RL setting was required. We aimed to cover different families of methods; following [12], we consider three classes: regularization-based, parameter isolation and replay methods. An extended description and discussion of these methods are provided in Appendix B.
+Regularization-based Methods This family builds on the observation that one can reduce forgetting by protecting parameters that are important for the previous tasks. The most basic approach often dubbed L2 [26] simply adds a $L_{2}$ penalty, which regularizes the network not to stray away from the previously learned weights. In this approach, each parameter is equally important. Elastic Weight Consolidation (EWC) [26] uses the Fisher information matrix to approximate the importance of each weight.
+Memory-Aware Synapses (MAS) [3] also utilizes a weighted penalty, but the importance is obtained by approximating the impact each parameter has on the output of the network. Variational Continual Learning (VCL), follows a similar path, but uses variational inference to minimize the Kullback-Leibler divergence between the current distribution of parameters (posterior) and the distribution for the previous tasks (prior).
+Parameter Isolation Methods This family (also called modularity-based) forbid any changes to parameters that are important for the previous tasks. It may be considered as a “hard” equivalent of regularization-based methods. PackNet [32] “packs” multiple tasks into a single network by iteratively pruning, freezing, and retraining parts of the network at task change.
+Replay Methods Methods of this family keep some samples from the previous tasks and use them for training or as constraints to reduce forgetting. We use a Perfect Memory baseline, a modification of our setting which remembers all the samples from the past (i.e., without resetting the buffer at the task change). We also implemented Averaged Gradient Episodic Memory (A-GEM) [11], which projects gradients from new samples such to not interfere with previous tasks. We find that A-GEM does not perform well on our benchmark.
+Multi-task learning In multi-task learning, a field closely related to CL, tasks are trained simultaneously. By its design, it does not suffer from forgetting, however it is considered to be hard as multiple task “compete for attention of a single learning system”, see [20, 42]. We find that using reward normalization as in PopArt [20] is essential to achieve good performance. See Appendix H.
+6 Experiments
+Now we present empirical results; these are evaluations of a set of $7$ representative CL methods (as described in Section 5) on our Continual World benchmark. We focus on forgetting and transfers while keeping fixed constraints on computation, memory, number of samples, and neural network architecture. Our main empirical contributions are experiments on the long CW20 sequence and following high-level conclusions.
+For summary see Table 1, Figure 3 and for an extensive discussion, we refer to Appendix E (including results for the shorter sequence, CW10). In Appendix G we provide various ablations and detailed analysis of sensitivity to the CL specific hyperparameters.
+| method
+| performance
+| forgetting
+| f. transfer
+| Fine-tuning
+| 0.05 [0.05, 0.06]
+| 0.73 [0.72, 0.75]
+| 0.20 [0.17, 0.23]
+| L2
+| 0.43 [0.39, 0.47]
+| 0.02 [0.00, 0.03]
+| -0.75 [-0.87, -0.65]
+| EWC
+| 0.60 [0.56, 0.64]
+| 0.02 [-0.00, 0.05]
+| -0.19 [-0.25, -0.14]
+| MAS
+| 0.51 [0.49, 0.53]
+| 0.00 [-0.01, 0.02]
+| -0.52 [-0.58, -0.48]
+| VCL
+| 0.48 [0.46, 0.50]
+| 0.01 [-0.01, 0.02]
+| -0.48 [-0.56, -0.42]
+| PackNet
+| 0.80 [0.79, 0.82]
+| 0.00 [-0.01, 0.01]
+| 0.18 [0.14, 0.21]
+| Perfect Memory
+| 0.14 [0.13, 0.16]
+| 0.05 [0.04, 0.06]
+| -1.37 [-1.46, -1.30]
+| A-GEM
+| 0.07 [0.07, 0.08]
+| 0.72 [0.71, 0.74]
+| 0.17 [0.13, 0.20]
+| MT
+| 0.50 [0.47, 0.54]
+| —
+| —
+| MT (PopArt)
+| 0.66 [0.62, 0.70]
+| —
+| —
+| RT
+| —
+| —
+| 0.46
+Table 1: Results on CW20, for CL methods and multi-task training. Metrics are defined in Section 4.1, RT is eq. (4). We used $20$ seeds and provide 90% confidence intervals.
+Performance The performance averaged over tasks (eq. (1)) is a typical metric for the CL setting. PackNet seems to outperform other methods, approaching $0.8$ from the maximum of $1.0$ . Other methods perform considerably worse. A-GEM and Perfect Memory struggle. We further discuss possible reasons in Sec. 6.1.
+Forgetting We observe that most CL methods are usually efficient in mitigating forgetting. However, we did not notice any boost when revisiting a task (see Figure 3). Even if a different output head was employed, relearning the internal representation should have had an impact unless it changed considerably when revisiting the task. Additionally we found A-GEM difficult to tune; consequently with the best hyperparameter settings, it is relatively similar to the baseline fine-tuning method (see details in Appendix C).
+Transfers For all methods, forward transfer for the second ten tasks (and same tasks are revisited) drops compared to the first ten tasks. This is in stark contrast to forgetting, which seems to be well under control. Among all methods, only fine-tuning and PackNet are able to achieve positive forward transfer ( $0.20$ and $0.18$ , resp.) as well as on the first ( $0.32$ and $0.22$ , resp.) and the second ( $0.08$ and $.14$ , resp.) half of tasks. However, these are considerably smaller than $\text{RT}=0.46$ , which in principle can even be exceeded, and which should be reached by a model that remembers all meaningful aspects of previously seen tasks, see (4). These results paint a pretty grim picture: we would expect improvement, rather than deterioration in performance, when revisiting previously seen tasks. There could be multiple reasons for this state of affairs. It could be attributed to the loss of plasticity,
+similar to the effect observed in [5].
+Another reason could be related to the interference between CL mechanisms or setting and RL, for instance, hindering exploration. We did not observe any substantial cases of backward transfer, even though the benchmark is well suited to study this question due to the revisiting of tasks. See Appendix E.
+Triplets experiments We illustrate how forgetting and forward transfer interact with each other in a simpler setting of three task sequences, see Figure 4 and Appendix F.
+We focus on sequences of tasks $A\rightarrow B\rightarrow C$ , where $A\rightarrow C$ has significant positive forward transfer and $B\rightarrow C$ has a smaller or even negative transfer.
+An efficient CL agent should be able to use information from $A$ to get good performance on $C$ . However, interference introduced by $B$ reduces the final forward transfer (see Figure 4). The drive for reducing forgetting in CL agents have been primarily to perform well on previous tasks when we revisit them. With this example, we argue that an equally important reason to improve memory of CL agents is to efficiently use past experiences to learn faster on new tasks.
+Figure 4: How forgetting impacts the forward transfer. To different triplets of tasks learnt in sequence. An ideal agent learning on a sequence $A\rightarrow B\rightarrow C$ should have at least as good performance on task $C$ as an agent which just learns $A\rightarrow C$ . In reality, an interfering task $B$ reduces this transfer, even when continual learning approaches are used.
+PackNet PackNet stands out in our evaluations.
+We conjecture that developing related methods might be a promising research direction.
+Besides further increasing performance, one could mitigate the limitations of PackNet.
+PackNet relies on knowing task identity during evaluation. While this assumption is met in our benchmark, it is an interesting topic for future research to develop methods that cope without task identity. Another nuisance is that PackNet assigns some fixed fraction of parameters to a task. This necessitates knowledge of the length of the sequence in advance.
+Additionally, when the second ten tasks of CW20 start, PackNet performance degrades, showing its potentially inefficient use of capacity and past knowledge, given that the second ten tasks are identical with the first ten and hence no additional capacity is needed. In a broader context, we speculate that parameter isolation methods might be a promising direction towards better CL methods.
+Other observations In stark contrast with the supervised learning setting, we found that replay based methods (Perfect Memory and A-GEM) suffer from poor performance. This is even though we allow for a generous replay, which could store the whole experience. Explaining and amending this situation is, in our view, an important research question. We conjecture that this happens due to the regularization of the critic network (which was unavoidable for these methods). We found multi-task learning attaining lower scores than PackNet, the best CL method and comparable to the second one, EWC. We think this suggests interesting research directions for multi-task learning.
+6.1 RL-Related Challenges
+Reinforcement learning brings a set of issues not present in the SL setting, e.g., exploration, varying reward scales, and stochasticity of environments. We argue that it is imperative to have a reliable benchmark to assess the efficiency of CL algorithms with respect to these problems. We find that some current methods are not well adjusted to the RL setting and require non-trivial conceptual considerations and careful tuning of hyperparameters, see details in Appendix C.
+An important design choice is whether or not to regularize the critic in the actor-critic framework (e.g. in SAC). We find it beneficial to focus on reducing forgetting in the actor, while allowing the critic to freely adapt to the current task (note that critic is used only in training of the current task), similar to [44]. This is much different to the supervised setting, in which the multi-task learning is often an upper bound to CL. On the other hand, a forgetful critic is controversial. This can be sharply seen when the same task is repeated and the critic needs to learn from scratch. Additionally, not all methods can be trivially adapted to the ’actor-only regularization’ setting, as for example replay based methods. In Appendix C we present experiments with critic regularization for EWC.
+Another aspect is exploration and its non-trivial impact on transfers. As it was observed, transfers from a given task to the same one are sometimes poor. This results from the fact that at the task change the replay buffer is emptied and SAC collects new samples, usually by using the uniform policy. Learning on these random samples reduces performance on the current task and thus the forward transfer. Experimentally, we find that not resetting the buffer or using the current policy for exploration improves the transfer on the diagonal, but at the same time it harms off-diagonal transfers.
+7 Conclusions and Future Work
+In this work, we present Continual World, a continual reinforcement learning benchmark, and an in-depth analysis of how existing methods perform on it. The benchmark is aimed at facilitating and standardizing the CL system evaluation, and as such, is released with code, including implementation of $7$ representative CL algorithms. We argue for more attention to forward transfer and the interaction between forgetting and transfer, as many existing methods seem to sacrifice transfer to alleviate forgetting. In our opinion, this should not be the aim of CL, and we need to strike a different balance between these objectives.
+We made several observations, both conceptual and empirical, which open future research directions. In particular, we conjecture that parameter isolation methods are a promising direction. Further, we identified a set of critical issues at the intersection of RL and CL. Resolving critic regularization and efficient use of multi-task replays seem to be the most pressing ones. Our benchmark highlights some challenges, which in our view are relevant and tangible now. In the long horizon, achieving high-level transfers, removing task boundaries, and scaling up are among significant goals for future editions of Continual World.
+References
+[1]
+Joshua Achiam.
+Spinning Up in Deep Reinforcement Learning.
+2018.
+[2]
+Tameem Adel, Han Zhao, and Richard E. Turner.
+Continual learning with adaptive weights (CLAW).
+In 8th International Conference on Learning Representations,
+ICLR 2020, Addis Ababa, Ethiopia, April 26-30, 2020. OpenReview.net, 2020.
+[3]
+Rahaf Aljundi, Francesca Babiloni, Mohamed Elhoseiny, Marcus Rohrbach, and
+Tinne Tuytelaars.
+Memory aware synapses: Learning what (not) to forget.
+In Vittorio Ferrari, Martial Hebert, Cristian Sminchisescu, and Yair
+Weiss, editors, Computer Vision - ECCV 2018 - 15th European
+Conference, Munich, Germany, September 8-14, 2018, Proceedings, Part III,
+volume 11207 of Lecture Notes in Computer Science, pages 144–161.
+Springer, 2018.
+[4]
+Rahaf Aljundi, Eugene Belilovsky, Tinne Tuytelaars, Laurent Charlin, Massimo
+Caccia, Min Lin, and Lucas Page-Caccia.
+Online continual learning with maximal interfered retrieval.
+In Hanna M. Wallach, Hugo Larochelle, Alina Beygelzimer, Florence
+d’Alché-Buc, Emily B. Fox, and Roman Garnett, editors, Advances
+in Neural Information Processing Systems 32: Annual Conference on Neural
+Information Processing Systems 2019, NeurIPS 2019, December 8-14, 2019,
+Vancouver, BC, Canada, pages 11849–11860, 2019.
+[5]
+Jordan T. Ash and Ryan P. Adams.
+On warm-starting neural network training.
+In Hugo Larochelle, Marc’Aurelio Ranzato, Raia Hadsell,
+Maria-Florina Balcan, and Hsuan-Tien Lin, editors, Advances in
+Neural Information Processing Systems 33: Annual Conference on Neural
+Information Processing Systems 2020, NeurIPS 2020, December 6-12, 2020,
+virtual, 2020.
+[6]
+Lei Jimmy Ba, Jamie Ryan Kiros, and Geoffrey E. Hinton.
+Layer normalization.
+CoRR, abs/1607.06450, 2016.
+[7]
+M. G. Bellemare, Y. Naddaf, J. Veness, and M. Bowling.
+The arcade learning environment: An evaluation platform for general
+agents.
+Journal of Artificial Intelligence Research, 47:253–279, jun
+2013.
+[8]
+Charles Blundell, Julien Cornebise, Koray Kavukcuoglu, and Daan Wierstra.
+Weight uncertainty in neural network.
+In Francis R. Bach and David M. Blei, editors, Proceedings of
+the 32nd International Conference on Machine Learning, ICML 2015, Lille,
+France, 6-11 July 2015, volume 37 of JMLR Workshop and Conference
+Proceedings, pages 1613–1622. JMLR.org, 2015.
+[9]
+Andrew Brock, Jeff Donahue, and Karen Simonyan.
+Large scale GAN training for high fidelity natural image synthesis.
+In 7th International Conference on Learning Representations,
+ICLR 2019, New Orleans, LA, USA, May 6-9, 2019. OpenReview.net, 2019.
+[10]
+Tom B. Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah, Jared Kaplan,
+Prafulla Dhariwal, Arvind Neelakantan, Pranav Shyam, Girish Sastry, Amanda
+Askell, Sandhini Agarwal, Ariel Herbert-Voss, Gretchen Krueger, Tom
+Henighan, Rewon Child, Aditya Ramesh, Daniel M. Ziegler, Jeffrey Wu, Clemens
+Winter, Christopher Hesse, Mark Chen, Eric Sigler, Mateusz Litwin, Scott
+Gray, Benjamin Chess, Jack Clark, Christopher Berner, Sam McCandlish, Alec
+Radford, Ilya Sutskever, and Dario Amodei.
+Language models are few-shot learners.
+In Hugo Larochelle, Marc’Aurelio Ranzato, Raia Hadsell,
+Maria-Florina Balcan, and Hsuan-Tien Lin, editors, Advances in
+Neural Information Processing Systems 33: Annual Conference on Neural
+Information Processing Systems 2020, NeurIPS 2020, December 6-12, 2020,
+virtual, 2020.
+[11]
+Arslan Chaudhry, Marc’Aurelio Ranzato, Marcus Rohrbach, and Mohamed Elhoseiny.
+Efficient lifelong learning with A-GEM.
+In 7th International Conference on Learning Representations,
+ICLR 2019, New Orleans, LA, USA, May 6-9, 2019. OpenReview.net, 2019.
+[12]
+Matthias De Lange, Rahaf Aljundi, Marc Masana, Sarah Parisot, Xu Jia, Ales
+Leonardis, Gregory Slabaugh, and Tinne Tuytelaars.
+A continual learning survey: Defying forgetting in classification
+tasks.
+arXiv preprint arXiv:1909.08383, 2019.
+[13]
+Yunshu Du, Wojciech M. Czarnecki, Siddhant M. Jayakumar, Razvan Pascanu, and
+Balaji Lakshminarayanan.
+Adapting auxiliary losses using gradient similarity.
+CoRR, abs/1812.02224, 2018.
+[14]
+Bradley Efron and Robert J Tibshirani.
+An introduction to the bootstrap.
+CRC press, 1994.
+[15]
+Sebastian Farquhar and Yarin Gal.
+Towards robust evaluations of continual learning.
+CoRR, abs/1805.09733, 2018.
+[16]
+Tuomas Haarnoja, Aurick Zhou, Pieter Abbeel, and Sergey Levine.
+Soft actor-critic: Off-policy maximum entropy deep reinforcement
+learning with a stochastic actor.
+In Jennifer G. Dy and Andreas Krause, editors, Proceedings of
+the 35th International Conference on Machine Learning, ICML 2018,
+Stockholmsmässan, Stockholm, Sweden, July 10-15, 2018, volume 80 of
+Proceedings of Machine Learning Research, pages 1856–1865. PMLR,
+2018.
+[17]
+Tuomas Haarnoja, Aurick Zhou, Kristian Hartikainen, George Tucker, Sehoon Ha,
+Jie Tan, Vikash Kumar, Henry Zhu, Abhishek Gupta, Pieter Abbeel, and Sergey
+Levine.
+Soft actor-critic algorithms and applications.
+CoRR, abs/1812.05905, 2018.
+[18]
+Raia Hadsell, Dushyant Rao, Andrei A. Rusu, and Razvan Pascanu.
+Embracing change: Continual learning in deep neural networks.
+Trends in Cognitive Sciences, 24(12):1028 – 1040, 2020.
+[19]
+Demis Hassabis, Dharshan Kumaran, Christopher Summerfield, and Matthew
+Botvinick.
+Neuroscience-inspired artificial intelligence.
+Neuron, 95(2):245 – 258, 2017.
+[20]
+Matteo Hessel, Hubert Soyer, Lasse Espeholt, Wojciech Czarnecki, Simon Schmitt,
+and Hado van Hasselt.
+Multi-task deep reinforcement learning with popart.
+In The Thirty-Third AAAI Conference on Artificial
+Intelligence, AAAI 2019, The Thirty-First Innovative Applications of
+Artificial Intelligence Conference, IAAI 2019, The Ninth AAAI Symposium
+on Educational Advances in Artificial Intelligence, EAAI 2019, Honolulu,
+Hawaii, USA, January 27 - February 1, 2019, pages 3796–3803. AAAI Press,
+2019.
+[21]
+Ferenc Huszár.
+Note on the quadratic penalties in elastic weight consolidation.
+Proceedings of the National Academy of Sciences, page
+201717042, 2018.
+[22]
+Khurram Javed and Martha White.
+Meta-learning representations for continual learning.
+In Hanna M. Wallach, Hugo Larochelle, Alina Beygelzimer, Florence
+d’Alché-Buc, Emily B. Fox, and Roman Garnett, editors, Advances
+in Neural Information Processing Systems 32: Annual Conference on Neural
+Information Processing Systems 2019, NeurIPS 2019, December 8-14, 2019,
+Vancouver, BC, Canada, pages 1818–1828, 2019.
+[23]
+Christos Kaplanis, Murray Shanahan, and Claudia Clopath.
+Policy consolidation for continual reinforcement learning.
+In Kamalika Chaudhuri and Ruslan Salakhutdinov, editors, Proceedings of the 36th International Conference on Machine Learning,
+volume 97 of Proceedings of Machine Learning Research, pages
+3242–3251. PMLR, 09–15 Jun 2019.
+[24]
+Khimya Khetarpal, Matthew Riemer, Irina Rish, and Doina Precup.
+Towards continual reinforcement learning: A review and perspectives,
+2020.
+[25]
+Diederik P. Kingma and Jimmy Ba.
+Adam: A method for stochastic optimization.
+In Yoshua Bengio and Yann LeCun, editors, 3rd International
+Conference on Learning Representations, ICLR 2015, San Diego, CA, USA, May
+7-9, 2015, Conference Track Proceedings, 2015.
+[26]
+James Kirkpatrick, Razvan Pascanu, Neil C. Rabinowitz, Joel Veness, Guillaume
+Desjardins, Andrei A. Rusu, Kieran Milan, John Quan, Tiago Ramalho, Agnieszka
+Grabska-Barwinska, Demis Hassabis, Claudia Clopath, Dharshan Kumaran, and
+Raia Hadsell.
+Overcoming catastrophic forgetting in neural networks.
+CoRR, abs/1612.00796, 2016.
+[27]
+Alex Krizhevsky, Ilya Sutskever, and Geoffrey E. Hinton.
+Imagenet classification with deep convolutional neural networks.
+In Peter L. Bartlett, Fernando C. N. Pereira, Christopher J. C.
+Burges, Léon Bottou, and Kilian Q. Weinberger, editors, Advances
+in Neural Information Processing Systems 25: 26th Annual Conference on Neural
+Information Processing Systems 2012. Proceedings of a meeting held December
+3-6, 2012, Lake Tahoe, Nevada, United States, pages 1106–1114, 2012.
+[28]
+Germán Kruszewski, Ionut-Teodor Sorodoc, and Tomas Mikolov.
+Evaluating online continual learning with calm, 2021.
+[29]
+Vincenzo Lomonaco, Karan Desai, Eugenio Culurciello, and Davide Maltoni.
+Continual reinforcement learning in 3d non-stationary environments.
+In 2020 IEEE/CVF Conference on Computer Vision and Pattern
+Recognition, CVPR Workshops 2020, Seattle, WA, USA, June 14-19, 2020,
+pages 999–1008. IEEE, 2020.
+[30]
+Vincenzo Lomonaco and Davide Maltoni.
+Core50: a new dataset and benchmark for continuous object
+recognition.
+In 1st Annual Conference on Robot Learning, CoRL 2017, Mountain
+View, California, USA, November 13-15, 2017, Proceedings, volume 78 of Proceedings of Machine Learning Research, pages 17–26. PMLR, 2017.
+[31]
+Kevin Lu, Igor Mordatch, and Pieter Abbeel.
+Adaptive online planning for continual lifelong learning.
+CoRR, abs/1912.01188, 2019.
+[32]
+Arun Mallya and Svetlana Lazebnik.
+Packnet: Adding multiple tasks to a single network by iterative
+pruning.
+In 2018 IEEE Conference on Computer Vision and Pattern
+Recognition, CVPR 2018, Salt Lake City, UT, USA, June 18-22, 2018, pages
+7765–7773. IEEE Computer Society, 2018.
+[33]
+Jorge A. Mendez, Boyu Wang, and Eric Eaton.
+Lifelong policy gradient learning of factored policies for faster
+training without forgetting.
+In Hugo Larochelle, Marc’Aurelio Ranzato, Raia Hadsell,
+Maria-Florina Balcan, and Hsuan-Tien Lin, editors, Advances in
+Neural Information Processing Systems 33: Annual Conference on Neural
+Information Processing Systems 2020, NeurIPS 2020, December 6-12, 2020,
+virtual, 2020.
+[34]
+Kieran Milan, Joel Veness, James Kirkpatrick, Michael H. Bowling, Anna Koop,
+and Demis Hassabis.
+The forget-me-not process.
+In Daniel D. Lee, Masashi Sugiyama, Ulrike von Luxburg, Isabelle
+Guyon, and Roman Garnett, editors, Advances in Neural Information
+Processing Systems 29: Annual Conference on Neural Information Processing
+Systems 2016, December 5-10, 2016, Barcelona, Spain, pages 3702–3710, 2016.
+[35]
+Cuong V. Nguyen, Yingzhen Li, Thang D. Bui, and Richard E. Turner.
+Variational continual learning.
+In 6th International Conference on Learning Representations,
+ICLR 2018, Vancouver, BC, Canada, April 30 - May 3, 2018, Conference Track
+Proceedings. OpenReview.net, 2018.
+[36]
+German Ignacio Parisi, Ronald Kemker, Jose L. Part, Christopher Kanan, and
+Stefan Wermter.
+Continual lifelong learning with neural networks: A review.
+Neural Networks, 113:54–71, 2019.
+[37]
+Emmanouil Antonios Platanios, Abulhair Saparov, and Tom M. Mitchell.
+Jelly bean world: A testbed for never-ending learning.
+In 8th International Conference on Learning Representations,
+ICLR 2020, Addis Ababa, Ethiopia, April 26-30, 2020. OpenReview.net, 2020.
+[38]
+Aditya Ramesh, Mikhail Pavlov, Gabriel Goh, Scott Gray, Mark Chen, Rewon Child,
+Vedant Misra, Pamela Mishkin, Gretchen Krueger, Sandhini Agarwal, and Ilya
+Sutskever.
+Dall·e: Creating images from text, 2021.
+[39]
+Dushyant Rao, Francesco Visin, Andrei A. Rusu, Razvan Pascanu, Yee Whye Teh,
+and Raia Hadsell.
+Continual unsupervised representation learning.
+In Hanna M. Wallach, Hugo Larochelle, Alina Beygelzimer, Florence
+d’Alché-Buc, Emily B. Fox, and Roman Garnett, editors, Advances
+in Neural Information Processing Systems 32: Annual Conference on Neural
+Information Processing Systems 2019, NeurIPS 2019, December 8-14, 2019,
+Vancouver, BC, Canada, pages 7645–7655, 2019.
+[40]
+Natalia Díaz Rodríguez, Vincenzo Lomonaco, David Filliat, and
+Davide Maltoni.
+Don’t forget, there is more than forgetting: new metrics for
+continual learning.
+CoRR, abs/1810.13166, 2018.
+[41]
+Andrei A. Rusu, Neil C. Rabinowitz, Guillaume Desjardins, Hubert Soyer, James
+Kirkpatrick, Koray Kavukcuoglu, Razvan Pascanu, and Raia Hadsell.
+Progressive neural networks.
+CoRR, abs/1606.04671, 2016.
+[42]
+Tom Schaul, Diana Borsa, Joseph Modayil, and Razvan Pascanu.
+Ray interference: a source of plateaus in deep reinforcement
+learning.
+CoRR, abs/1904.11455, 2019.
+[43]
+Jonathan Schwarz, Daniel Altman, Andrew Dudzik, Oriol Vinyals, Yee Whye Teh,
+and Razvan Pascanu.
+Towards a natural benchmark for continual learning.
+In Continual learning Workshop, Neurips 2018, 2018.
+[44]
+Jonathan Schwarz, Wojciech Czarnecki, Jelena Luketina, Agnieszka
+Grabska-Barwinska, Yee Whye Teh, Razvan Pascanu, and Raia Hadsell.
+Progress & compress: A scalable framework for continual
+learning.
+In Jennifer G. Dy and Andreas Krause, editors, Proceedings of
+the 35th International Conference on Machine Learning, ICML 2018,
+Stockholmsmässan, Stockholm, Sweden, July 10-15, 2018, volume 80 of
+Proceedings of Machine Learning Research, pages 4535–4544. PMLR,
+2018.
+[45]
+Andrew W. Senior, Richard Evans, John Jumper, James Kirkpatrick, Laurent Sifre,
+Tim Green, Chongli Qin, Augustin Zídek, Alexander W. R. Nelson, Alex
+Bridgland, Hugo Penedones, Stig Petersen, Karen Simonyan, Steve Crossan,
+Pushmeet Kohli, David T. Jones, David Silver, Koray Kavukcuoglu, and Demis
+Hassabis.
+Improved protein structure prediction using potentials from deep
+learning.
+Nat., 577(7792):706–710, 2020.
+[46]
+Fan-Keng Sun, Cheng-Hao Ho, and Hung-Yi Lee.
+LAMOL: language modeling for lifelong language learning.
+In 8th International Conference on Learning Representations,
+ICLR 2020, Addis Ababa, Ethiopia, April 26-30, 2020. OpenReview.net, 2020.
+[47]
+Mingxing Tan and Quoc V. Le.
+Efficientnet: Rethinking model scaling for convolutional neural
+networks.
+In Kamalika Chaudhuri and Ruslan Salakhutdinov, editors, Proceedings of the 36th International Conference on Machine Learning, ICML
+2019, 9-15 June 2019, Long Beach, California, USA, volume 97 of Proceedings of Machine Learning Research, pages 6105–6114. PMLR, 2019.
+[48]
+Chen Tessler, Shahar Givony, Tom Zahavy, Daniel J. Mankowitz, and Shie Mannor.
+A deep hierarchical approach to lifelong learning in minecraft.
+In Satinder P. Singh and Shaul Markovitch, editors, Proceedings
+of the Thirty-First AAAI Conference on Artificial Intelligence, February
+4-9, 2017, San Francisco, California, USA, pages 1553–1561. AAAI Press,
+2017.
+[49]
+Emanuel Todorov, Tom Erez, and Yuval Tassa.
+Mujoco: A physics engine for model-based control.
+In 2012 IEEE/RSJ International Conference on Intelligent
+Robots and Systems, IROS 2012, Vilamoura, Algarve, Portugal, October 7-12,
+2012, pages 5026–5033. IEEE, 2012.
+[50]
+Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones,
+Aidan N. Gomez, Lukasz Kaiser, and Illia Polosukhin.
+Attention is all you need.
+In Isabelle Guyon, Ulrike von Luxburg, Samy Bengio, Hanna M. Wallach,
+Rob Fergus, S. V. N. Vishwanathan, and Roman Garnett, editors, Advances
+in Neural Information Processing Systems 30: Annual Conference on Neural
+Information Processing Systems 2017, December 4-9, 2017, Long Beach, CA,
+USA, pages 5998–6008, 2017.
+[51]
+Jeffrey Scott Vitter.
+Random sampling with a reservoir.
+ACM Trans. Math. Softw., 11(1):37–57, 1985.
+[52]
+Tianhe Yu, Deirdre Quillen, Zhanpeng He, Ryan Julian, Karol Hausman, Chelsea
+Finn, and Sergey Levine.
+Meta-world: A benchmark and evaluation for multi-task and meta
+reinforcement learning.
+In Leslie Pack Kaelbling, Danica Kragic, and Komei Sugiura, editors,
+3rd Annual Conference on Robot Learning, CoRL 2019, Osaka, Japan,
+October 30 - November 1, 2019, Proceedings, volume 100 of Proceedings
+of Machine Learning Research, pages 1094–1100. PMLR, 2019.
+Appendix A Technical details
+A.1 Tasks details
+Continual World consists of a series of robotic tasks performed by a simulated Sawyer robot, each lasting for $200$ steps. Individual tasks come from Meta-World, and as such, they have a significant shared structure. This includes a common definition of the observation and action space as well as a similar reward structure.
+Observations
+The observation space is $12$ -dimensional, consisting of:
+•
+the $3$ D Cartesian position of the robot end-effector ( $3$ numbers),
+•
+the $3$ D Cartesian positions of one or two objects that the robot manipulates55
+5
+For tasks with one object, the excessive coordinates are zeroed out. (6 numbers),
+•
+the $3$ D Cartesian position of the goal to be reached (3 numbers).
+Actions
+The action space is $4$ -dimensional, including the requested $3$ D end-effector position change and the gripper actuator delta.
+Rewards
+Meta-World proposes a careful design of rewards, which ensures that tasks are solvable and exhibit shared structure across the tasks. These rewards are task-specific, see [52, Section 4.2, Table 3] and are used only in training.
+In the evaluation phase, a binary success metric is used
+|
+| $\mathbb{I}_{{\|o-g\|}_{2}}<\varepsilon,$
+|
+| (5)
+where $o,g$ are the $3$ D positions the object and goal, respectively, and $\varepsilon$ is a task-specific threshold, see [52, Table 4].
+A.2 Sequences
+Our benchmark consists of two long CW10, CW20 sequences and $8$ triples.
+The CW10 sequence is: hammer-v1, push-wall-v1, faucet-close-v1, push-back-v1, stick-pull-v1,
+handle-press-side-v1, push-v1, shelf-place-v1, window-close-v1, peg-unplug-side-v1.
+The CW20 is CW10 repeated twice. The triples are presented in Section F.
+A.3 Training and evaluation details
+We use [1] implementation of SAC algorithm [16, 17], which we ported to TensorFlow 2. AC is an actor-critic type algorithm that uses neural networks in two different roles: the policy network (actor) and the value function network (critic). In all cases, except for A-GEM and Perfect Memory, we use CL algorithms only for the policy networks, for details see Section C.1.
+Task handling
+Each task is trained for $1$ M steps. The replay buffer is emptied when a new task starts. For the first $10$ K steps, actions are sampled uniformly from the action space. After these, actions are sampled using the current policy. We use a warm-up period of $1$ K steps before training neural networks.
+SAC training
+We perform $50$ optimization steps per each $50$ interactions collected. To this end, we use the Adam optimizer [25]. Its internal statistics are reset for each task. The maximum entropy coefficient $\alpha$ is tuned automatically so that the average standard deviation of Gaussian policy matches the target value $\sigma_{t}=0.089$ .
+Policy evaluation
+Performance on all tasks is measured (mean of (5) on $10$ stochastic trajectories) every $20K$ steps. In the case of some metrics we average over $5$ points to get smoother results.
+A.4 Network architecture
+We use a network with $4$ linear layers, each consisting of $256$ neurons. We add Layer Normalization [6] after the first layer. We use leaky ReLU activations (with $\alpha=0.2$ ) after every layer except the first one, where we use the tanh activation, which is known to work well with Layer Normalization layers.
+The network has as many heads as corresponding sequence, e.g. $20$ for CW20. In Appendix 13 we present experiments in which single head is used, and the task id input is provided.
+The presented architecture is used for both the actor and the critic. The actor network input consists of an observation, and it outputs the mean and log standard deviation of the Gaussian distribution on the action space. These outputs are produced for each task by its respective head. The critic network input consists of an observation and action, and it outputs a scalar value for each task head.
+A.5 Hyperparameters
+We performed two stages hyperparameter search. In the first stage, we selected hyperparameters of the SAC algorithm, which are common among all the methods. We measured the performance training on the CW20 sequence using only the fine-tuning method. As the metric, we used the mean performance at the end of the training of each task. We present the search space and selected parameters in Table 2.
+In the second stage, we tuned method-specific hyperparameters using the final average performance as the objective. These are presented in Appendix B.
+| parameter
+| search space
+| selected value
+| learning rate
+| $\{$3\text{\times}{10}^{-5}$,$1\text{\times}{10}^{-4}$,$3\text{\times}{10}^{-4}$,$1\text{\times}{10}^{-3}$\}$
+| $1\text{\times}{10}^{-3}$
+| batch size
+| $\{128,256,512\}$
+| $128$
+| discount factor $\gamma$
+| $\{0.95,0.99,0.995\}$
+| $0.99$
+| target output std $\sigma_{t}$
+| $\{0.03,0.089,0.3\}$
+| $0.089$
+| replay buffer size
+| —
+| 1M
+Table 2: Search space for the common hyperparameters.
+A.6 Bootstrap confidence intervals
+We use non-parametric bootstrap [14] to calculate confidence intervals. Reinforcement learning typically has rather high variability. We found that using $20$ seeds usually results in informative intervals.
+Unless specified otherwise, in all numerical results below, we use at least $20$ seeds and report $90\%$ confidence intervals.
+A.7 Infrastructure used
+The typical configuration of a computational node used in our experiments was: the Intel Xeon E5-2697 $2.60$ GHz processor with $128$ GB memory. On a single node, we ran $3$ or $4$ experiments at the same time. A single experiment on the CW20 sequence takes about $100$ hours (with substantial variability with respect to the method used). We did not use GPUs; we found that with the relatively small size of the network, see Section A.4 it offers only slight wall-time improvement while generating substantial additional costs.
+Appendix B CL methods
+We now describe seven CL methods evaluated on our benchmark: L2, EWC, MAS, VLC, PackNet, Perfect Memory and Reservoir Sampling. Most of them were developed in the supervised learning context and in many cases non-trivial adaptation to RL setting was required, which we describe in Appendix C. We picked the following approaches in an attempt to cover different families of methods considered in the community. Namely, following [12], we consider three classes: regularization-based methods, parameter isolation methods, and replay methods.
+B.1 Regularization-based methods
+Regularization-based methods build on an observation that connections models, like neural networks, are heavily overparametized. A relatively small number of parameters is genuinely relevant for the previous tasks. Thus, if “protected”, forgetting might be mitigated. Regularization methods implement this by an additional regularization loss, often in the $l_{2}$ form. For example, in order to remember task $1$ while learning on task $2$ we add a regularization cost of the form:
+|
+| $\lambda\sum_{k}F_{k}\left(\theta_{k}-\theta_{k}^{1}\right)^{2},$
+|
+| (6)
+where $\theta_{k}$ are the neural network current weights, $\theta^{1}_{k}$ are the values of weights after learning the first task, and $\lambda>0$ is the overall regularization strength. The coefficients $F_{k}$ are critical, as they specify how important parameters are. Regularization-based methods are often derived from a Bayesian perspective, where the regularization term enforces the learning process to stay close to a prior, which now incorporates the knowledge acquired in the previous tasks.
+There are multiple ways to extend this approach to multiple tasks. Arguably, the simplest one is to keep the importance vector $F^{i}$ and parameters $\theta^{i}$ for each task $i$ . This, however, suffers from an unacceptable increase in memory consumption. We thus opt for a memory-efficiency solution presented in [21]. Namely, we store the sum of importance vectors and the weights after training the last task. Formally, when learning $m$ -th task, the penalty has the following form:
+|
+| $\lambda\sum_{k}\Big(\sum_{i=1}^{m-1}F_{k}^{i}\Big)\left(\theta_{k}-\theta_{k}^{m-1}\right)^{2}.$
+|
+| (7)
+L2
+This method is used as a baseline in [26]. It declares all parameters to be equally important, i.e. $F^{i}_{k}=1$ for all $k,i$ . Despite its simplicity, it is able to reduce forgetting, however, often at the cost of a substantial reduction in the ability to learn.
+For the L2 method, we tested the following hyperparameter values: $\lambda\in\{10^{-2},10^{-1},10^{0},10^{1},10^{2},10^{3},10^{4},10^{5}\}$ ; selected value is $10^{5}$ .
+EWC
+Elastic Weight Consolidation [26] adheres to the Bayesian perspective. Specifically, it proposes that the probability distribution of parameters of the previous tasks is a prior when learning the next task. Since this distribution is intractable, it is approximated using the diagonal of the Fisher Information Matrix. Namely, $F_{k}=\mathbb{E}_{x\sim\mathcal{D}}\mathbb{E}_{y\sim p_{\theta}(\cdot|x)}\Big(\nabla_{\theta_{k}}\log p_{\theta_{k}}(y|x)\Big)^{2}$ . The outer expectation is approximated with a sample of $2560$ examples from the replay buffer $\mathcal{D}$ . The inner expectation can be calculated analytically for Gaussian distributions used in this work, see Section C.2 for details. We clipped the calculated values $F_{k}$ from below so that the minimal value is $10^{-5}$ .
+For the EWC method we tested the following hyperparameter values: $\lambda\in\{10^{-2},10^{-1},10^{0},10^{1},10^{2},10^{3},10^{4},10^{5}\}$ ; selected value is $10^{4}$ .
+MAS
+Memory Aware Synapses [3] estimates the importance of each neural network weight by measuring the sensitivity of the output with respect to the weight perturbations. Formally, $F_{k}=\mathbb{E}_{x\sim\mathcal{D}}\Big(\frac{\partial[\|g(x)\|_{2}^{2}}{\partial\theta_{k}}\Big)$ , where $g$ is the output of the model and expectation is with respect to the data distribution $\mathcal{D}$ . To approximate the expected value in the formula above, we sampled $2560$ examples from the buffer.
+For the MAS method we tested the following hyperparameter values: $\lambda\in\{10^{-2},10^{-1},10^{0},10^{1},10^{2},10^{3},10^{4},10^{5}\}$ ; selected value is $10^{4}$ .
+VCL
+Variational Continual Learning [35] builds on the Bayesian neural network framework. Specifically, it maintains a factorized Gaussian distribution over the network parameters and applies the variational inference to approximate the Bayes rule update. Thus, the training objective contains additional loss
+|
+| $\lambda D_{\text{KL}}(\theta\parallel\theta^{m-1}),$
+|
+| (8)
+where $D_{\text{KL}}$ denotes the Kullback-Leibler divergence and $\theta^{m-1}$ is the parameter distribution corresponding to the previous tasks. This loss can be viewed as regularization term similar to (6).
+We introduced multiple changes to make VCL usable in the RL setting. First, we tune $\lambda$ . The original work sets $\lambda=1/N$ , where $N$ is the number of samples in the current task, which we found performing poorly. Second, we discovered that not using prior (equivalently, setting $\lambda=0$ ) on the first task yields much better overall results. Third, along with a standard smoothing procedure, [8] averages the prediction using $10$ samples of the weights. We opted for taking $1$ sample, since it performed comparably with $10$ samples, but significant decreased the training time. Fourth, we do not use the coresets mechanism due to a high computational cost. Further discussion of these issues is presented in Section C.3.
+For the VCL method we initialize parameters with $\mathcal{N}(\mu,\sigma)$ , $\mu=0,\sigma=0.025$ . We tested the following hyperparameter values: $\lambda\in\{10^{-7},10^{-6},10^{-5},10^{-4},10^{-3},10^{-2},10^{-1},1\}$ ; selected value is $1$ .
+B.2 Parameter isolation methods
+Parameter isolation methods (also called modularity-based methods) retain already acquired knowledge by keeping certain ranges of parameters fixed. Such an approach may be considered as a hard constraint, as opposed to the soft penalties of regularization-based methods.
+PackNet
+Introduced in [32], this method iteratively applies pruning techniques after each task is trained. In this way, it “packs the task” into a subset of the neural network parameters leaving others available for the subsequent tasks; the parameters associated with the previous tasks are frozen. Note that by design, this method completely avoids forgetting.
+Compared to earlier works, such as progressive networks [41], the model size stays fixed through learning. However, with every task, the number of available parameters shrinks.
+Pruning is a two-stage process. In the first one, a fixed-sized subset of parameters most important for the task is chosen. The size is set to $5\%$ in the case of CW20. In the second stage, the network spanned by this subset is fine-tuned for a certain number of steps. In this process, we only use the already collected data.
+All biases and normalization parameters (of layer normalization) are not handled by PackNet. They remain frozen after training the first task. Also, the last layer is not managed by PackNet, as each task has its own head.
+In PackNet we used global gradient norm clipping $2\text{\times}{10}^{-5}$ , as explained in Section C.6.
+For PackNet, we tested the following hyperparameter values: number of fine-tuning steps in $\{50K,100K,200K\}$ ; selected value if $100K$ .
+B.3 Replay methods
+Replay methods maintain a buffer of samples from the previous tasks and use them to reduce forgetting. These are somewhat similar but should not be confused with the replay buffer technique commonly used by off-policy RL algorithms (including SAC).
+Reservoir Sampling
+Reservoir sampling [51] is an algorithm, which manages the buffer so that its distribution approximates the empirical distribution of observed samples. This method is suitable for CL and often used as a standard mechanism for gathering samples [11]. In our implementation, we augment samples with the task id and store them in the SAC replay buffer. For the sake of simplicity, in the main part of the paper we stick to an otherwise unrealistic assumption of the unlimited capacity buffer, which we dubbed as Perfect Memory.
+We find that it does not work very well, even if we increase the number of samples replayed at each step (batch size) to $512$ , which significantly extends the training time.
+For the reservoir sampling methods, we tested the following hyperparameter values: $\text{batch size}\in\{64,128,256,512\}$ (selected value $=512$ ), $\text{replay size}\in\{5\cdot 10^{6},1\cdot 10^{7},2\cdot 10^{7}\}$ (selected value $=2\cdot 10^{7}$ ). The value $2\cdot 10^{7}$ corresponds to Perfect Memory, as it is able to store all experience of CW20.
+A-GEM
+Averaged Gradient Episodic Memory [11] frames continual learning as a constrained optimization problem. Formally, a loss for the current task $\ell(\theta,\mathcal{D})$ is to be minimized under the condition that the losses on the previous tasks are bounded $\ell(\theta,\mathcal{M}_{k})\leq\ell_{k}$ , where $\ell_{k}$ is the previously observed minimum and $\mathcal{M}_{k}$ are the buffer samples for task $k$ . Unfortunately, such constraint is not tractable for neural networks. [11, Section 4] proposes an approximation based on the first-order Taylor approximation:
+|
+| $\langle\nabla_{\theta}\ell(\theta,\mathcal{B}_{new}),\nabla_{\theta}\ell(\theta,\mathcal{B}_{old})\rangle>0,$
+|
+| (9)
+where $\mathcal{B}_{new},\mathcal{B}_{old}$ are, respectively, batches of data for the current and previous tasks. This constraint can be easily implemented by a gradient projection:
+|
+| $\nabla_{\theta}\ell(\theta,\mathcal{B}_{new})-\frac{\left\langle\nabla_{\theta}\ell(\theta,\mathcal{B}_{new}),\nabla_{\theta}\ell(\theta,\mathcal{B}_{old})\right\rangle}{\left\langle\nabla_{\theta}\ell(\theta,\mathcal{B}_{old}),\nabla_{\theta}\ell(\theta,\mathcal{B}_{old})\right\rangle}\nabla_{\theta}\ell(\theta,\mathcal{B}_{old})$
+|
+| (10)
+For A-GEM, we set episodic memory per task to 10K. We tested the following hyperparameter values: $\text{episodic batch size}\in\{128,256\}$ (selected value $=128$ ).
+Appendix C Algorithmic and conceptual challenges of the RL+CL setting
+This section lists various challenges that we encountered while implementing the CL methods described in Section B. In most cases, they stem from the fact that the methods were initially developed for supervised learning and needed to be adopted to the more algorithmically complex RL setting.
+C.1 Critic regularization
+Figure 5: Average performance for EWC with various setting of the critic regularization, see (6). The reference dashed lines shows performance of without critic regularization.
+One of perhaps most important algorithmic conclusions is that regularizing the critic network is harmful to performance. We recall that in all methods, except for AGEM and Perfect Memory, the critic is only used during the training. Consequently, it needs to store only the value function for thee current task and thus forgetting is not a (primary) issue. Further, one can opt for not using any CL method on the critic network. The rationale for such a decision is to maintain the full network “plasticity” (which is typically reduced by CL methods). In our experiments, we show that this is the case. However, we stress that not regularizing critic might be controversial. A suggestive straightforward example, present in the CW20 sequence, is a situation when a task is repeated after a while, and the critic needs to be trained from scratch.
+We now present an in-depth analysis using EWC as an example. To this end, we performed a separate hyperparameter search for this setting for the regularization parameter $\lambda$ in (6). Results, as presented in Figure 5, clearly indicate that the regularized cases struggle to achieve a decent result, in stark contrast to the non-regularized references (dashed lines) (we tested more values of $\lambda$ , which are not included for better readability).
+We consider critic regularization issues to be an important research direction.
+C.2 EWC Fisher matrix derivation
+For the sake of completeness we provide an analytical derivation of the Fisher matrix diagonal coefficients in the case of Gaussian distribution used by the SAC policy. In experiments presented in Section C.1 we use these formulas also for the critic network assuming a normal distribution with constant $\sigma^{2}=1$ .
+Fact 1.
+Let $\mu:\mathbb{R}\mapsto\mathbb{R},\sigma:\mathbb{R}\mapsto\mathbb{R}$ parameterize a Gaussian distribution $\theta\mapsto\mathcal{N}\left(\mu(\theta),\sigma^{2}(\theta)\right)$ . Then the diagonal of the Fisher information matrix $\mathcal{I}$ is
+|
+| $\mathcal{I}_{kk}=\left(\frac{\partial\mu}{\partial\theta_{k}}\cdot\frac{1}{\sigma}\right)^{2}+2\left(\frac{\partial\sigma}{\partial\theta_{k}}\cdot\frac{1}{\sigma}\right)^{2}.$
+|
+| (11)
+Note that in SAC we use a factorized multivariate Gaussian distribution with mean vector $(\mu_{1},\ldots,\mu_{N})$ and standard deviations $(\sigma_{1},\ldots,\sigma_{N})$ . It is straightforward to check that this case
+|
+| $\mathcal{I}_{kk}=\sum_{\ell=1}^{N}\left(\frac{\partial\mu_{\ell}}{\partial\theta_{k}}\cdot\frac{1}{\sigma_{\ell}}\right)^{2}+2\left(\frac{\partial\sigma_{\ell}}{\partial\theta_{k}}\cdot\frac{1}{\sigma_{\ell}}\right)^{2}.$
+|
+Proof.
+We fix parameters $\theta_{0}$ , denote $\mu_{0}=\mu(\theta_{0}),\sigma_{0}=\sigma(\theta_{0})$ and $\mathcal{N}_{0}:=\mathcal{N}_{0}(\mu_{0},\sigma_{0}^{2})$ . We will calculate the the diagonal Fisher matrix coefficient at $\theta_{0}$ using the fact that it is the curvature of the Kullback–Leibler divergence:
+|
+| $\mathcal{I}_{kk}=\frac{\partial^{2}}{\partial\theta_{k}^{2}}F(\theta),\quad F(\theta):=f(\mu(\theta_{i}),\sigma(\theta_{i})),$
+|
+| (12)
+where
+|
+| $f(\mu,\sigma):={\displaystyle D_{\text{KL}}\big({\mathcal{N}}_{0}\parallel{\mathcal{N}}(\mu,\sigma^{2})\big)=\frac{1}{2}\left\{\left({\frac{\sigma_{0}}{\sigma}}\right)^{2}+{\frac{(\mu-\mu_{0})^{2}}{\sigma^{2}}}-1+2\ln\frac{\sigma}{\sigma_{0}}\right\}}.$
+|
+We start with
+|
+| $\frac{\partial f}{\partial\mu}=\frac{(\mu-\mu_{0})}{\sigma^{2}},\quad\text{thus}\quad\frac{\partial f}{\partial\mu}(\mu_{0},\sigma_{0})=0.$
+|
+| (13)
+Further
+|
+| $\frac{\partial^{2}f}{\partial\mu^{2}}=\frac{1}{\sigma^{2}},\quad\text{thus}\quad\frac{\partial f}{\partial\mu}(\mu_{0},\sigma_{0})=\frac{1}{\sigma_{0}^{2}}.$
+|
+| (14)
+For $\sigma$ we have
+|
+| $\frac{\partial f}{\partial\sigma}=\frac{1}{2}\left\{-2\frac{\sigma_{0}^{2}}{\sigma^{3}}-2\frac{(\mu-\mu_{0})^{2}}{\sigma^{3}}+\frac{2}{\sigma}\right\}=-\frac{\sigma_{0}^{2}}{\sigma^{3}}-\frac{(\mu-\mu_{0})^{2}}{\sigma^{3}}+\frac{1}{\sigma},\quad\text{thus}\quad\frac{\partial f}{\partial\sigma}(\mu_{0},\sigma_{0})=-\frac{\sigma_{0}^{2}}{\sigma_{0}^{3}}-\frac{0}{\sigma^{3}}+\frac{1}{\sigma_{0}}=0.$
+|
+| (15)
+Further
+|
+| $\frac{\partial^{2}f}{\partial\sigma^{2}}=3\frac{\sigma_{0}^{2}}{\sigma^{4}}+3\frac{(\mu-\mu_{0})^{2}}{\sigma^{4}}-\frac{1}{\sigma^{2}},\quad\text{thus}\quad\frac{\partial^{2}f}{\partial\sigma^{2}}(\mu_{0},\sigma_{0})=3\frac{\sigma_{0}^{2}}{\sigma_{0}^{4}}+3\frac{0}{\sigma^{4}}-\frac{1}{\sigma_{0}^{2}}=\frac{2}{\sigma_{0}^{2}}.$
+|
+| (16)
+Now, we come back to (12). Applying the chain rule
+|
+| $\frac{\partial^{2}F}{\partial\theta_{k}^{2}}=\frac{\partial^{2}\mu}{\partial\theta_{k}^{2}}\cdot\frac{\partial f}{\partial\mu}+\left(\frac{\partial\mu}{\partial\theta_{k}}\right)^{2}\cdot\frac{\partial^{2}f}{\partial\mu^{2}}+\frac{\partial^{2}\sigma}{\partial\theta_{k}^{2}}\cdot\frac{\partial f}{\partial\sigma}+\left(\frac{\partial\sigma}{\partial\theta_{k}}\right)\cdot\frac{\partial^{2}f}{\partial\sigma^{2}}.$
+|
+When evaluating at $\theta=\theta_{0}$ the first and third terms vanish, by (13) and (15). Thus
+|
+| $\frac{\partial^{2}F}{\partial\theta_{k}^{2}}(\theta_{0})=\left(\frac{\partial\mu}{\partial\theta_{k}}(\theta_{0})\right)^{2}\cdot\frac{\partial^{2}f}{\partial\mu^{2}}(\theta_{0})+\left(\frac{\partial\sigma}{\partial\theta_{k}}(\theta_{0})\right)^{2}\cdot\frac{\partial^{2}f}{\partial\sigma^{2}}(\theta_{0}).$
+|
+Now we use (15) and (16) we arrive at (11).
+∎
+C.3 VCL
+Figure 6: Average performance for VCL.
+We suggest introducing two changes to the original VCL setup [35]: treating $\lambda$ as hyperparameter and not using prior when training the first task. Our conclusion follows from the following three experimental evaluation:
+1.
+Fixed $\lambda=1/N$ , where $N=10^{6}$ is the number of samples in each task. The prior is applied during the first task.
+2.
+We tested the following hyperparameter values: $\lambda\in\{10^{-7},10^{-6},10^{-5},10^{-4},10^{-3},10^{-2},10^{-1},10^{0}\}$ ; selected value is $10^{-5}$ . The prior is applied during the first task.
+3.
+We tested the following hyperparameter values: $\lambda\in\{10^{-7},10^{-6},10^{-5},10^{-4},10^{-3},10^{-2},10^{-1},10^{0}\}$ ; selected value is $1$ . The prior is not applied during the first task.
+The first setup is taken from one of [35]. As can be seen in Figure 6 it underperformed, failing to keep good performance on previous tasks. Increasing $\lambda$ to $10^{-5}$ improves the results slightly. We observed that higher values of $\lambda$ fail due to strong regularization with respect to the initial prior. Abandoning this prior has led us to the most successful setup. Interestingly, the much higher value of $\lambda=1.0$ is optimal here.
+C.4 Reservoir Sampling
+Figure 7: Average performance of Reservoir Sampling. Note the $y$ -axis scale chang; $bs$ denotes batch size.
+We present more experiments for the Reservoir Sampling method. We vary the size of the replay $\in\{5\text{M},10\text{M},20\text{M}\}$ . Recall that $20$ M is enough to store the whole experience (which corresponds to the Perfect Memory experiments in the main section). For smaller sizes, we use reservoir sampling as described in Section B.3. We also test for different batch size values $\{64,128,256,512\}$ . We observe that higher values result in better performance, possibly due to better data balance in a single batch. This, however, comes at the cost of training speed.
+Figure 7 shows results for different hyperparameter settings. Runs with the standard batch size $128$ used by the rest of the methods fail to exceed $0.05$ final average success obtained by Fine-tuning. Increasing the batch size improves the results significantly, and two best runs using batch size $512$ achieve final average performance between $0.1$ and $0.15$ . However, we note that even the best performing hyperparameters for Reservoir Sampling do not achieve as good results as the regularization and parameter isolation methods. We attribute this phenomenon to the critic regularization problem discussed in Section C.1.
+C.5 A-GEM not working
+Despite our best efforts, A-GEM has poor performance on our benchmark. In order to better investigate this case better, we conduct additional analysis. In Figure 8 we show average performance on CW10 for various hyperparameter settings. We set the size of episodic task memory to 100k samples per task. We search for batch size (number of samples used to compute $\ell(\theta,\mathcal{B}_{new})$ ) in $\{128,256,512\}$ and for the episodic batch size (number of samples used to compute $\ell(\theta,\mathcal{B}_{old})$ ) in $\{128,256,512,1024\}$ , see (10). The results show that none of those settings perform significantly better than the others. Similar to Reservoir Sampling, we attribute those problems to the critic regularization discussed in Section C.1. Another conjecture is that due to the high variance of RL gradients (higher than in the SL setting), approximation (9) is too brittle to work well.
+Figure 8: Average performance of A-GEM on CW10. Note the $y$ -axis scale change.
+C.6 PackNet extensive clipping
+Initially, PackNet was unstable, degenerating (NaNs and infinites) near the task boundaries. We amended this problem by applying global gradient norm clipping $2\text{\times}{10}^{-5}$ . We tune this value so that the learning does not explode and yet the performance is mostly preserved. PackNet instability requires further investigation: we conjecture that frequent changes of the set of optimized parameters might amplify inherent instability of temporal-difference learning.
+Appendix D Transfer matrix
+In Table 3 we show the transfer matrix corresponding to Figure 2 (Section 4.2). Recall that the transfer matrix is aimed to measure the relationship between two tasks
+(for transfer on CW20 see Table 7).
+Most entries in the Table 3 are positive, however, some task seem to interfere with one another (most notably peg-unplug-v1 (9) followed by push-v1 (6)). Some of the factors influencing the transfer are: similarity in visual representation (e.g. objects on the scene), reward structure (reach, grasp, place), or direction in which the robotic arm moves.
+The average forward transfer given the second task (columns) is more variable than the corresponding quantity for the first task (rows), with the standard deviation equal to $0.21$ and $0.07$ , respectively.
+|
+Second task
+|
+0
+|
+1
+|
+2
+|
+3
+|
+4
+|
+5
+|
+6
+|
+7
+|
+8
+|
+9
+|
+mean
+|
+First task
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+0
+|
+0.42 [0.32, 0.51]
+|
+0.13 [-0.01, 0.24]
+|
+0.64 [0.56, 0.70]
+|
+0.58 [0.35, 0.76]
+|
+0.24 [0.12, 0.35]
+|
+0.48 [0.39, 0.56]
+|
+0.03 [-0.09, 0.14]
+|
+0.58 [0.54, 0.62]
+|
+0.32 [0.26, 0.38]
+|
+0.47 [0.05, 0.81]
+|
+0.39
+|
+1
+|
+0.13 [0.01, 0.25]
+|
+-0.05 [-0.18, 0.05]
+|
+0.32 [0.11, 0.48]
+|
+0.76 [0.72, 0.79]
+|
+0.01 [-0.09, 0.11]
+|
+0.46 [0.38, 0.53]
+|
+-0.04 [-0.12, 0.04]
+|
+0.28 [0.21, 0.35]
+|
+0.36 [0.30, 0.42]
+|
+0.78 [0.69, 0.85]
+|
+0.30
+|
+2
+|
+0.04 [-0.08, 0.15]
+|
+-0.04 [-0.10, 0.03]
+|
+0.50 [0.35, 0.63]
+|
+0.75 [0.72, 0.78]
+|
+0.01 [-0.08, 0.10]
+|
+0.26 [0.19, 0.33]
+|
+-0.17 [-0.30, -0.06]
+|
+0.32 [0.22, 0.41]
+|
+0.27 [0.17, 0.35]
+|
+0.79 [0.71, 0.85]
+|
+0.27
+|
+3
+|
+0.03 [-0.22, 0.24]
+|
+-0.15 [-0.30, -0.01]
+|
+0.40 [0.14, 0.61]
+|
+0.47 [0.23, 0.67]
+|
+0.09 [-0.00, 0.18]
+|
+0.42 [0.34, 0.49]
+|
+0.01 [-0.10, 0.11]
+|
+0.39 [0.29, 0.48]
+|
+0.32 [0.24, 0.40]
+|
+0.33 [-0.08, 0.66]
+|
+0.23
+|
+4
+|
+0.19 [-0.02, 0.36]
+|
+0.21 [0.14, 0.28]
+|
+0.45 [0.20, 0.63]
+|
+0.47 [0.22, 0.70]
+|
+0.42 [0.34, 0.50]
+|
+0.41 [0.32, 0.50]
+|
+0.19 [0.11, 0.26]
+|
+0.53 [0.46, 0.59]
+|
+0.36 [0.28, 0.43]
+|
+0.38 [-0.05, 0.71]
+|
+0.36
+|
+5
+|
+0.05 [-0.08, 0.16]
+|
+-0.00 [-0.14, 0.11]
+|
+0.55 [0.43, 0.65]
+|
+0.64 [0.49, 0.74]
+|
+0.05 [-0.04, 0.13]
+|
+0.51 [0.45, 0.56]
+|
+-0.14 [-0.25, -0.05]
+|
+0.20 [0.06, 0.33]
+|
+0.32 [0.25, 0.38]
+|
+-0.01 [-0.61, 0.50]
+|
+0.22
+|
+6
+|
+0.20 [0.08, 0.31]
+|
+-0.06 [-0.16, 0.03]
+|
+0.47 [0.35, 0.57]
+|
+0.78 [0.75, 0.81]
+|
+0.09 [-0.03, 0.19]
+|
+0.55 [0.50, 0.60]
+|
+-0.01 [-0.08, 0.06]
+|
+0.30 [0.18, 0.41]
+|
+0.42 [0.35, 0.48]
+|
+0.81 [0.77, 0.85]
+|
+0.36
+|
+7
+|
+0.29 [0.09, 0.44]
+|
+-0.03 [-0.14, 0.07]
+|
+0.33 [0.07, 0.53]
+|
+0.20 [-0.10, 0.47]
+|
+0.14 [0.04, 0.24]
+|
+0.42 [0.35, 0.48]
+|
+-0.06 [-0.17, 0.05]
+|
+0.40 [0.31, 0.49]
+|
+0.33 [0.24, 0.41]
+|
+0.10 [-0.48, 0.57]
+|
+0.21
+|
+8
+|
+-0.10 [-0.33, 0.10]
+|
+0.06 [0.00, 0.12]
+|
+0.24 [0.04, 0.41]
+|
+0.69 [0.63, 0.74]
+|
+-0.01 [-0.11, 0.08]
+|
+0.22 [0.15, 0.28]
+|
+-0.02 [-0.08, 0.04]
+|
+0.42 [0.34, 0.49]
+|
+0.36 [0.29, 0.43]
+|
+0.80 [0.75, 0.84]
+|
+0.27
+|
+9
+|
+0.10 [-0.09, 0.26]
+|
+-0.05 [-0.15, 0.04]
+|
+0.30 [0.06, 0.48]
+|
+0.53 [0.34, 0.68]
+|
+-0.02 [-0.11, 0.08]
+|
+0.18 [0.08, 0.26]
+|
+-0.28 [-0.40, -0.16]
+|
+0.21 [0.12, 0.30]
+|
+0.31 [0.25, 0.37]
+|
+0.74 [0.63, 0.83]
+|
+0.20
+|
+mean
+|
+0.14
+|
+0.00
+|
+0.42
+|
+0.59
+|
+0.10
+|
+0.39
+|
+-0.05
+|
+0.36
+|
+0.34
+|
+0.52
+|
+0.28
+Table 3: Transfer matrix. Normalized forward transfers for the second task. For task names see Section A.2.
+D.1 Diagonal transfers
+The transfers on the diagonal (i.e., between the same tasks) are smaller than expected. We enumerate possible reasons: using multi-head architecture, buffer resetting, and uniform sampling exploration policy for the second task. These design elements are generally required for changing tasks, but not on the diagonal, making it suitable for an in-depth ablation analysis.
+The experiments for the whole diagonal are summarized in Table 4 and example curves are shown in Figure 9. We tested four settings. Multi Head (reset buffer) is our standard setting. Changing to a single head network, dubbed as Single Head (reset buffer), brings no significant difference. However, leaving the buffer in Single Head (no buffer reset) yields a major improvement. Similarly, in Single Head (no random exploration), when we do not perform random exploration at the task change the performance improves. We conjecture, that resetting the buffer and performing random exploration results in distributional shift, which is hard to be handled by SAC.
+| Task
+| MH (reset buffer)
+| SH (reset buffer)
+| SH (no buffer reset)
+| SH (no random exp)
+| hammer-v1
+| 0.42
+| 0.26
+| 0.56
+| 0.74
+| push-wall-v1
+| -0.05
+| 0.06
+| 0.55
+| 0.40
+| faucet-close-v1
+| 0.50
+| 0.64
+| 0.60
+| 0.78
+| push-back-v1
+| 0.47
+| 0.41
+| 0.67
+| 0.68
+| stick-pull-v1
+| 0.42
+| 0.37
+| 0.60
+| 0.63
+| handle-press-side-v1
+| 0.51
+| 0.53
+| 0.53
+| 0.68
+| push-v1
+| -0.01
+| -0.03
+| 0.64
+| 0.35
+| shelf-place-v1
+| 0.40
+| 0.23
+| 0.29
+| 0.40
+| window-close-v1
+| 0.36
+| 0.50
+| 0.45
+| 0.52
+| peg-unplug-side-v1
+| 0.74
+| 0.83
+| 0.97
+| 0.96
+| mean
+| 0.38
+| 0.38
+| 0.58
+| 0.61
+Table 4: Transfers on the diagonal. MH and SH stand for multi-head and single-head, respectively.
+Figure 9: Success rates for example tasks. The blue line is the standard setup. Note, that poor performance on the first part is expected as we evaluate the head which is not yet trained.
+Appendix E CW20 results
+In Table 5, we recall for convenience the synthetic results of our experiments for the CW20 sequence (additional backward transfer results are described in Section E.1). We also recall that the methods were tuned with the objective of the final performance. Our main findings are that most methods are efficient with mitigating forgetting but have an unsatisfying forward transfer. The best method, PackNet, has forward transfer close to Fine-tuning, which is a strong baseline for this metric. However, both fall below the reference value obtained from the analysis of the transfer matrix $\text{RT}=0.46$ .
+Table 5 additionally highlights an important fact that CL metrics are interrelated. For instance, high forward transfer and low performance (a case for Fine-tuning and A-GEM) has to imply high forgetting.
+| method
+| performance
+| forgetting
+| f. transfer
+| b. transfer
+| Fine-tuning
+| 0.05 [0.05, 0.06]
+| 0.73 [0.72, 0.75]
+| 0.20 [0.17, 0.23]
+| 0.00 [0.00, 0.00]
+| L2
+| 0.43 [0.39, 0.47]
+| 0.02 [0.00, 0.03]
+| -0.75 [-0.87, -0.65]
+| 0.02 [0.02, 0.03]
+| EWC
+| 0.60 [0.56, 0.64]
+| 0.02 [-0.00, 0.05]
+| -0.19 [-0.25, -0.14]
+| 0.04 [0.03, 0.04]
+| MAS
+| 0.51 [0.49, 0.53]
+| 0.00 [-0.01, 0.02]
+| -0.52 [-0.58, -0.48]
+| 0.04 [0.04, 0.05]
+| VCL
+| 0.48 [0.46, 0.50]
+| 0.01 [-0.01, 0.02]
+| -0.48 [-0.56, -0.42]
+| 0.04 [0.03, 0.04]
+| PackNet
+| 0.80 [0.79, 0.82]
+| 0.00 [-0.01, 0.01]
+| 0.18 [0.14, 0.21]
+| 0.03 [0.03, 0.04]
+| Perfect Memory
+| 0.14 [0.13, 0.16]
+| 0.05 [0.04, 0.06]
+| -1.37 [-1.46, -1.30]
+| 0.01 [0.01, 0.01]
+| A-GEM
+| 0.07 [0.07, 0.08]
+| 0.72 [0.71, 0.74]
+| 0.17 [0.13, 0.20]
+| 0.00 [0.00, 0.00]
+| MT
+| 0.50 [0.47, 0.54]
+| —
+| —
+| —
+| MT (PopArt)
+| 0.66 [0.62, 0.70]
+| —
+| —
+| —
+| RT
+| —
+| —
+| 0.46
+| —
+Table 5: Results on CW20, for CL methods and multi-task training.
+We recall that CW10 and CW20 sequences are defined in Section A.2. In the next sections we discuss the results in more details. We also provide the following visualizations:
+•
+Figure 14 - performance curves averaged over tasks.
+•
+Figure 15 - performance curves for the active task.
+•
+Figure 16 - performance curves for all tasks. Useful for qualitative studies of transfer and forgetting.
+•
+Figure 17 - visualization of forward transfer for each task.
+•
+Figure 18 - forgetting curves averaged over tasks.
+E.1 Forgetting and backward transfer
+Table 6 expands upon Table 5 by presenting more detailed forgetting results, see also Figure 18 and Figure 16. The latter is convenient to observe the evaluation dynamics of each task.
+Fine-tuning and AGEM exhibit rapid catastrophic forgetting after task switch (see Figure 16). It is expected for the former, but quite surprising for the latter. We conjecture possible reasons in Section C.5. Some mild forgetting can also be observed for Perfect Memory (it is not directly observed in the metric due to poor training but can be visible on the graphs). The rest of the methods are quite efficient in mitigating forgetting. This also includes the very basic L2 method (which is at the cost of poor transfer, however).
+In our experiment, we do not observe backward transfer, see Table 5. The values were calculated according to $B:=\frac{1}{N}\sum_{i=1}^{N}B_{i}$ , where
+|
+| $B_{i}:=\max\left\{0,p_{i}(T)-p_{i}(i\cdot\Delta)\right\},$
+|
+see Section 4.1 for notation. Note that some small values are possible due to stochastic evaluations.
+| task
+| Fine-tuning
+| L2
+| EWC
+| MAS
+| VCL
+| PackNet
+| Perfect Memory
+| A-GEM
+| 0
+| 0.86 [0.82, 0.90]
+| 0.07 [-0.04, 0.19]
+| 0.38 [0.23, 0.53]
+| -0.02 [-0.07, 0.04]
+| -0.05 [-0.10, 0.01]
+| -0.01 [-0.09, 0.06]
+| 0.56 [0.48, 0.64]
+| 0.86 [0.82, 0.91]
+| 1
+| 0.72 [0.67, 0.77]
+| 0.08 [0.02, 0.14]
+| 0.04 [-0.04, 0.13]
+| 0.01 [-0.07, 0.08]
+| 0.04 [-0.02, 0.09]
+| -0.03 [-0.07, 0.00]
+| 0.29 [0.19, 0.40]
+| 0.78 [0.72, 0.83]
+| 2
+| 0.91 [0.88, 0.95]
+| 0.09 [0.01, 0.18]
+| 0.01 [-0.05, 0.08]
+| 0.01 [-0.07, 0.09]
+| 0.01 [-0.05, 0.07]
+| -0.03 [-0.06, -0.01]
+| 0.07 [0.03, 0.12]
+| 0.92 [0.88, 0.96]
+| 3
+| 0.99 [0.98, 0.99]
+| -0.00 [-0.02, 0.02]
+| 0.04 [0.01, 0.07]
+| 0.00 [-0.07, 0.08]
+| -0.04 [-0.08, -0.00]
+| -0.01 [-0.01, -0.00]
+| 0.04 [0.00, 0.12]
+| 0.98 [0.96, 0.99]
+| 4
+| 0.67 [0.55, 0.77]
+| -0.01 [-0.03, 0.00]
+| -0.03 [-0.08, 0.02]
+| -0.10 [-0.17, -0.05]
+| -0.01 [-0.03, 0.01]
+| -0.03 [-0.09, 0.02]
+| 0.00 [0.00, 0.00]
+| 0.76 [0.67, 0.84]
+| 5
+| 0.96 [0.95, 0.97]
+| -0.01 [-0.03, 0.00]
+| 0.01 [-0.06, 0.11]
+| -0.01 [-0.10, 0.07]
+| 0.13 [0.01, 0.25]
+| -0.02 [-0.03, 0.00]
+| 0.04 [-0.01, 0.08]
+| 0.97 [0.95, 0.99]
+| 6
+| 0.83 [0.80, 0.86]
+| 0.02 [-0.02, 0.06]
+| 0.02 [-0.02, 0.06]
+| 0.04 [0.00, 0.08]
+| -0.00 [-0.05, 0.05]
+| 0.04 [-0.00, 0.09]
+| 0.00 [0.00, 0.00]
+| 0.78 [0.75, 0.81]
+| 7
+| 0.54 [0.44, 0.64]
+| 0.01 [-0.02, 0.05]
+| 0.01 [-0.04, 0.06]
+| 0.01 [-0.02, 0.04]
+| -0.02 [-0.06, 0.02]
+| 0.06 [-0.00, 0.13]
+| 0.00 [0.00, 0.00]
+| 0.66 [0.49, 0.80]
+| 8
+| 0.87 [0.83, 0.90]
+| -0.01 [-0.03, 0.02]
+| 0.02 [-0.07, 0.12]
+| 0.07 [-0.01, 0.17]
+| -0.06 [-0.12, 0.01]
+| -0.00 [-0.02, 0.01]
+| 0.01 [-0.07, 0.08]
+| 0.89 [0.84, 0.94]
+| 9
+| 0.97 [0.96, 0.98]
+| 0.01 [-0.01, 0.04]
+| -0.00 [-0.01, 0.00]
+| 0.03 [-0.04, 0.11]
+| 0.11 [0.03, 0.20]
+| 0.00 [-0.00, 0.01]
+| 0.01 [-0.02, 0.04]
+| 0.93 [0.88, 0.98]
+| 10
+| 0.67 [0.54, 0.80]
+| 0.05 [0.00, 0.12]
+| -0.08 [-0.12, -0.04]
+| -0.01 [-0.03, 0.01]
+| 0.05 [0.00, 0.12]
+| -0.02 [-0.06, 0.03]
+| 0.00 [0.00, 0.00]
+| 0.66 [0.47, 0.82]
+| 11
+| 0.54 [0.49, 0.59]
+| 0.04 [0.01, 0.07]
+| -0.01 [-0.06, 0.04]
+| -0.01 [-0.05, 0.03]
+| -0.00 [-0.02, 0.02]
+| 0.08 [0.01, 0.15]
+| 0.00 [0.00, 0.00]
+| 0.42 [0.32, 0.50]
+| 12
+| 0.83 [0.78, 0.87]
+| 0.02 [-0.02, 0.06]
+| 0.00 [-0.05, 0.07]
+| -0.01 [-0.04, 0.02]
+| -0.01 [-0.05, 0.03]
+| 0.00 [-0.03, 0.04]
+| 0.00 [0.00, 0.01]
+| 0.70 [0.60, 0.80]
+| 13
+| 0.98 [0.97, 0.99]
+| 0.01 [0.00, 0.02]
+| -0.02 [-0.06, 0.01]
+| -0.00 [-0.03, 0.02]
+| -0.00 [-0.04, 0.04]
+| -0.00 [-0.01, 0.01]
+| 0.00 [0.00, 0.00]
+| 0.95 [0.89, 0.99]
+| 14
+| 0.36 [0.23, 0.49]
+| 0.00 [0.00, 0.00]
+| -0.02 [-0.04, 0.00]
+| -0.01 [-0.02, 0.00]
+| 0.00 [-0.00, 0.00]
+| -0.02 [-0.05, 0.01]
+| 0.00 [0.00, 0.00]
+| 0.36 [0.18, 0.55]
+| 15
+| 0.95 [0.94, 0.97]
+| -0.02 [-0.06, 0.02]
+| 0.09 [0.02, 0.18]
+| 0.08 [-0.00, 0.18]
+| 0.08 [-0.01, 0.18]
+| -0.00 [-0.02, 0.02]
+| -0.00 [-0.04, 0.03]
+| 0.97 [0.95, 0.98]
+| 16
+| 0.63 [0.57, 0.69]
+| 0.00 [-0.03, 0.03]
+| -0.01 [-0.04, 0.03]
+| -0.01 [-0.05, 0.03]
+| -0.02 [-0.05, 0.00]
+| -0.03 [-0.06, 0.01]
+| 0.00 [0.00, 0.00]
+| 0.55 [0.49, 0.61]
+| 17
+| 0.46 [0.38, 0.55]
+| -0.02 [-0.05, -0.00]
+| 0.00 [-0.02, 0.03]
+| 0.00 [-0.01, 0.01]
+| -0.01 [-0.03, 0.00]
+| -0.05 [-0.09, -0.00]
+| 0.00 [0.00, 0.00]
+| 0.43 [0.30, 0.56]
+| 18
+| 0.93 [0.90, 0.96]
+| 0.02 [-0.03, 0.08]
+| -0.03 [-0.06, -0.01]
+| -0.01 [-0.04, 0.02]
+| -0.03 [-0.07, 0.01]
+| 0.01 [-0.01, 0.04]
+| -0.04 [-0.09, 0.01]
+| 0.88 [0.81, 0.94]
+| 19
+| 0.00 [0.00, 0.00]
+| 0.00 [0.00, 0.00]
+| 0.00 [0.00, 0.00]
+| 0.00 [0.00, 0.00]
+| 0.00 [0.00, 0.00]
+| 0.00 [0.00, 0.00]
+| 0.00 [0.00, 0.00]
+| 0.00 [0.00, 0.00]
+| mean
+| 0.73 [0.72, 0.75]
+| 0.02 [0.00, 0.03]
+| 0.02 [-0.00, 0.05]
+| 0.00 [-0.01, 0.02]
+| 0.01 [-0.01, 0.02]
+| -0.00 [-0.01, 0.01]
+| 0.05 [0.04, 0.06]
+| 0.72 [0.71, 0.74]
+Table 6: Forgetting for each method (columns) and tasks (rows).
+E.2 Forward transfer
+Table 7 and Figure 10 supplement Table 5 with detailed results on forward transfer on CW20. Corresponding training curves can be find in Figure 17 and Figure 15.
+Fine-tuning is a strong baseline, with PackNet and AGEM taking close second and third place (although the latter method have a low overall performance). Unfortunately, all the other methods suffer from the negative forward transfer, which in all cases, except possibly from EWC, is quite significant. To make the picture grimmer, transfer on the second part of CW20 is worse, even though the task has been learned (and not forgot) on the first part, see Table 8.
+Figure 10: Forward transfer heatmap for CW20. The shaded cells indicate that $0$ belongs to the corresponding $90\%$ confidence interval.
+| Method
+| Fine-tuning
+| L2
+| EWC
+| MAS
+| VCL
+| PackNet
+| Perfect Memory
+| A-GEM
+| mean
+| Task
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| 0
+| 0.13 [0.05, 0.20]
+| 0.14 [0.07, 0.21]
+| 0.13 [0.05, 0.20]
+| 0.13 [0.05, 0.20]
+| 0.02 [-0.09, 0.12]
+| -0.49 [-0.65, -0.34]
+| 0.43 [0.31, 0.54]
+| 0.13 [0.04, 0.22]
+| 0.08
+| 1
+| 0.06 [-0.09, 0.18]
+| -0.39 [-0.53, -0.25]
+| -0.10 [-0.19, -0.02]
+| -0.63 [-0.72, -0.54]
+| -0.51 [-0.60, -0.40]
+| -0.08 [-0.19, 0.03]
+| -0.68 [-0.83, -0.52]
+| 0.21 [0.14, 0.28]
+| -0.26
+| 2
+| 0.39 [0.23, 0.52]
+| -0.09 [-0.40, 0.19]
+| 0.35 [0.20, 0.49]
+| 0.04 [-0.20, 0.24]
+| -0.09 [-0.36, 0.14]
+| 0.33 [0.09, 0.51]
+| -0.82 [-1.18, -0.51]
+| 0.48 [0.37, 0.58]
+| 0.07
+| 3
+| 0.76 [0.73, 0.79]
+| -0.26 [-0.53, -0.01]
+| 0.66 [0.51, 0.76]
+| -0.09 [-0.31, 0.13]
+| -0.33 [-0.58, -0.12]
+| 0.80 [0.76, 0.83]
+| -0.71 [-0.91, -0.53]
+| 0.81 [0.78, 0.83]
+| 0.21
+| 4
+| 0.08 [-0.05, 0.20]
+| -0.45 [-0.52, -0.38]
+| -0.36 [-0.45, -0.26]
+| -0.35 [-0.45, -0.25]
+| -0.48 [-0.54, -0.42]
+| -0.21 [-0.33, -0.09]
+| -0.49 [-0.55, -0.43]
+| 0.18 [0.05, 0.29]
+| -0.26
+| 5
+| 0.55 [0.50, 0.59]
+| -1.84 [-2.39, -1.29]
+| 0.14 [0.04, 0.24]
+| -0.44 [-0.59, -0.29]
+| -0.38 [-0.58, -0.20]
+| 0.05 [-0.22, 0.29]
+| -1.96 [-2.41, -1.49]
+| 0.45 [0.30, 0.57]
+| -0.43
+| 6
+| -0.11 [-0.24, 0.00]
+| -1.69 [-1.94, -1.44]
+| -0.81 [-0.98, -0.62]
+| -1.38 [-1.60, -1.17]
+| -1.81 [-1.97, -1.65]
+| 0.12 [0.04, 0.20]
+| -2.92 [-3.05, -2.80]
+| -0.27 [-0.38, -0.17]
+| -1.11
+| 7
+| 0.13 [0.04, 0.22]
+| -0.20 [-0.26, -0.15]
+| -0.10 [-0.19, -0.01]
+| -0.18 [-0.24, -0.12]
+| -0.10 [-0.17, -0.03]
+| 0.44 [0.34, 0.53]
+| -0.24 [-0.29, -0.19]
+| 0.28 [0.14, 0.42]
+| 0.00
+| 8
+| 0.44 [0.38, 0.50]
+| -0.91 [-1.45, -0.38]
+| 0.35 [0.21, 0.47]
+| -0.18 [-0.56, 0.14]
+| 0.12 [-0.17, 0.35]
+| 0.45 [0.29, 0.58]
+| -1.86 [-2.20, -1.53]
+| 0.41 [0.27, 0.54]
+| -0.15
+| 9
+| 0.77 [0.70, 0.81]
+| -0.68 [-1.20, -0.25]
+| -0.11 [-0.64, 0.32]
+| -0.51 [-1.05, -0.05]
+| -0.66 [-1.21, -0.17]
+| 0.80 [0.72, 0.86]
+| -2.44 [-3.05, -1.95]
+| 0.79 [0.73, 0.84]
+| -0.26
+| 10
+| -0.30 [-0.60, -0.01]
+| -0.49 [-0.82, -0.15]
+| -0.66 [-0.96, -0.36]
+| -0.41 [-0.74, -0.10]
+| -0.07 [-0.35, 0.19]
+| -0.41 [-0.74, -0.10]
+| -1.73 [-1.85, -1.63]
+| -0.23 [-0.67, 0.16]
+| -0.54
+| 11
+| -0.21 [-0.30, -0.12]
+| -0.77 [-0.90, -0.65]
+| -0.57 [-0.70, -0.45]
+| -0.71 [-0.81, -0.61]
+| -0.91 [-1.01, -0.80]
+| 0.08 [-0.02, 0.17]
+| -1.07 [-1.15, -1.00]
+| -0.43 [-0.61, -0.25]
+| -0.57
+| 12
+| 0.04 [-0.14, 0.20]
+| -0.74 [-1.09, -0.43]
+| -0.36 [-0.68, -0.08]
+| -0.67 [-1.00, -0.38]
+| -0.38 [-0.66, -0.13]
+| 0.42 [0.32, 0.50]
+| -1.76 [-2.11, -1.48]
+| -0.19 [-0.47, 0.06]
+| -0.45
+| 13
+| 0.53 [0.44, 0.60]
+| -0.59 [-0.79, -0.41]
+| 0.39 [0.25, 0.51]
+| -0.33 [-0.55, -0.13]
+| -0.44 [-0.67, -0.22]
+| 0.82 [0.79, 0.85]
+| -0.78 [-0.96, -0.64]
+| 0.56 [0.44, 0.67]
+| 0.02
+| 14
+| -0.19 [-0.31, -0.05]
+| -0.49 [-0.55, -0.43]
+| -0.47 [-0.53, -0.41]
+| -0.45 [-0.53, -0.37]
+| -0.49 [-0.55, -0.43]
+| -0.24 [-0.35, -0.13]
+| -0.49 [-0.55, -0.43]
+| -0.25 [-0.41, -0.09]
+| -0.38
+| 15
+| 0.48 [0.41, 0.56]
+| -1.52 [-1.99, -1.08]
+| 0.03 [-0.13, 0.19]
+| -1.05 [-1.40, -0.73]
+| -0.20 [-0.41, -0.01]
+| 0.17 [-0.00, 0.34]
+| -1.94 [-2.44, -1.44]
+| 0.36 [0.24, 0.48]
+| -0.46
+| 16
+| -0.79 [-0.96, -0.63]
+| -2.44 [-2.64, -2.26]
+| -1.83 [-2.07, -1.59]
+| -2.07 [-2.28, -1.85]
+| -2.50 [-2.68, -2.33]
+| -0.34 [-0.48, -0.19]
+| -2.92 [-3.05, -2.80]
+| -1.05 [-1.23, -0.86]
+| -1.74
+| 17
+| 0.02 [-0.07, 0.11]
+| -0.23 [-0.28, -0.18]
+| -0.20 [-0.26, -0.13]
+| -0.22 [-0.28, -0.17]
+| -0.22 [-0.28, -0.17]
+| -0.03 [-0.12, 0.06]
+| -0.24 [-0.29, -0.19]
+| -0.03 [-0.13, 0.09]
+| -0.14
+| 18
+| 0.52 [0.45, 0.58]
+| -0.74 [-1.23, -0.30]
+| -0.06 [-0.46, 0.28]
+| -0.67 [-1.19, -0.17]
+| 0.26 [-0.04, 0.49]
+| 0.44 [0.28, 0.58]
+| -2.24 [-2.57, -1.86]
+| 0.52 [0.46, 0.58]
+| -0.25
+| 19
+| 0.73 [0.66, 0.78]
+| -0.59 [-1.08, -0.18]
+| -0.16 [-0.71, 0.29]
+| -0.26 [-0.77, 0.13]
+| -0.45 [-1.02, 0.03]
+| 0.46 [0.12, 0.70]
+| -2.49 [-3.11, -1.98]
+| 0.68 [0.58, 0.75]
+| -0.26
+| mean
+| 0.20 [0.17, 0.23]
+| -0.75 [-0.87, -0.65]
+| -0.19 [-0.25, -0.14]
+| -0.52 [-0.58, -0.48]
+| -0.48 [-0.56, -0.42]
+| 0.18 [0.14, 0.21]
+| -1.37 [-1.46, -1.30]
+| 0.17 [0.13, 0.20]
+| —
+Table 7: Forward transfers on CW20 (rows) for each method (columns).
+| Task
+| $\Delta_{0}$
+| $\Delta_{1}$
+| $\Delta_{2}$
+| $\Delta_{3}$
+| $\Delta_{4}$
+| $\Delta_{5}$
+| $\Delta_{6}$
+| $\Delta_{7}$
+| $\Delta_{8}$
+| $\Delta_{9}$
+| Method
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+| Fine-tuning
+| -0.42
+| -0.27
+| -0.34
+| -0.24
+| -0.26
+| -0.06
+| -0.68
+| -0.11
+| 0.08
+| -0.04
+| L2
+| -0.63
+| -0.39
+| -0.66
+| -0.33
+| -0.03
+| 0.32
+| -0.76
+| -0.02
+| 0.17
+| 0.10
+| EWC
+| -0.79
+| -0.47
+| -0.71
+| -0.27
+| -0.11
+| -0.11
+| -1.02
+| -0.09
+| -0.41
+| -0.05
+| MAS
+| -0.54
+| -0.08
+| -0.71
+| -0.24
+| -0.10
+| -0.61
+| -0.68
+| -0.04
+| -0.49
+| 0.25
+| VCL
+| -0.08
+| -0.40
+| -0.29
+| -0.11
+| -0.01
+| 0.18
+| -0.69
+| -0.13
+| 0.13
+| 0.20
+| PackNet
+| 0.09
+| 0.16
+| 0.08
+| 0.02
+| -0.03
+| 0.12
+| -0.46
+| -0.47
+| -0.01
+| -0.34
+| Perfect Memory
+| -2.16
+| -0.39
+| -0.94
+| -0.07
+| 0.00
+| 0.02
+| 0.00
+| 0.00
+| -0.38
+| -0.05
+| A-GEM
+| -0.36
+| -0.63
+| -0.67
+| -0.25
+| -0.43
+| -0.09
+| -0.77
+| -0.32
+| 0.11
+| -0.11
+Table 8: Difference in transfer when revisiting tasks. $\Delta_{i}=\text{FT}_{i+10}-\text{FT}_{i}$ ; recall that $i$ and $i+10$ are the same tasks in CW20.
+E.3 Results for CW10
+In Table 9 we present results for the CW10 sequence ( $10$ task version of the benchmark, without repeating the tasks). One can see that results are mostly consistent with CW20 (see Table 5), and thus CW10 can be used for faster experimenting. More detailed transfer results can be found in Table 7.
+| method
+| performance
+| forgetting
+| f. transfer
+| Fine-tuning
+| 0.10 [0.10, 0.11]
+| 0.74 [0.72, 0.75]
+| 0.32 [0.29, 0.35]
+| L2
+| 0.48 [0.43, 0.53]
+| 0.01 [-0.00, 0.04]
+| -0.64 [-0.78, -0.52]
+| EWC
+| 0.66 [0.63, 0.69]
+| 0.03 [0.01, 0.06]
+| 0.01 [-0.05, 0.07]
+| MAS
+| 0.59 [0.56, 0.61]
+| -0.02 [-0.03, -0.00]
+| -0.36 [-0.43, -0.30]
+| VCL
+| 0.53 [0.49, 0.58]
+| -0.02 [-0.03, -0.00]
+| -0.42 [-0.53, -0.33]
+| PackNet
+| 0.83 [0.81, 0.85]
+| 0.00 [-0.01, 0.01]
+| 0.22 [0.17, 0.27]
+| Perfect Memory
+| 0.27 [0.25, 0.30]
+| 0.03 [0.02, 0.05]
+| -1.17 [-1.27, -1.10]
+| A-GEM
+| 0.14 [0.13, 0.15]
+| 0.74 [0.72, 0.76]
+| 0.35 [0.32, 0.37]
+| MT
+| 0.51 [0.47, 0.54]
+| —
+| —
+| MT (PopArt)
+| 0.65 [0.63, 0.67]
+| —
+| —
+Table 9: Results on CW10, for CL methods and multi-task training.
+Appendix F Triplet experiments
+In addition to the CW10 and CW20 sequences, we propose eight triplets. They are sequences of three tasks aimed to allow rapid experimenting. The triplets were selected in order to capture situations when remembering is crucial for forward transfer. That is, we consider tasks $A\rightarrow B\rightarrow C$ , where $A\rightarrow C$ exhibits bigger forward transfer than $B\rightarrow C$ (based on the transfer matrix), see Table 10 . We propose the following triplets:
+1.
+$\texttt{push-v1}\rightarrow\texttt{window-close-v1}\rightarrow\texttt{hammer-v1}$
+2.
+$\texttt{hammer-v1}\rightarrow\texttt{window-close-v1}\rightarrow\texttt{faucet-close-v1}$
+3.
+$\texttt{stick-pull-v1}\rightarrow\texttt{push-back-v1}\rightarrow\texttt{push-wall-v1}$
+4.
+$\texttt{push-wall-v1}\rightarrow\texttt{shelf-place-v1}\rightarrow\texttt{push-back-v1}$
+5.
+$\texttt{faucet-close-v1}\rightarrow\texttt{shelf-place-v1}\rightarrow\texttt{push-back-v1}$
+6.
+$\texttt{stick-pull-v1}\rightarrow\texttt{peg-unplug-side-v1}\rightarrow\texttt{stick-pull-v1}$
+7.
+$\texttt{window-close-v1}\rightarrow\texttt{handle-press-side-v1}\rightarrow\texttt{peg-unplug-side-v1}$
+8.
+$\texttt{faucet-close-v1}\rightarrow\texttt{shelf-place-v1}\rightarrow\texttt{peg-unplug-side-v1}$
+In Figure 11 and Table 10 we present evaluations for the third task. On most of the triplets, the tested methods (Fine-tuning, EWC, PackNet, Perfect Memory) are not able to reach the performance obtained by direct transfer $A\rightarrow C$ . Moreover, Fine-tuning often outperforms the rest of the methods. Interestingly, in triplets 7 and 8, Fine-tuning is able to achieve transfer comparable to $A\rightarrow C$ , while EWC and PackNet smaller one similar to $B\rightarrow C$ . Perfect memory does not perform well on any triplet, which is consistent with our experiments on the long sequences.
+Figure 11: Performance of selected methods on the triplets sequences.
+| Triplet
+|
+A $\rightarrow$ C
+|
+B $\rightarrow$ C
+|
+A $\rightarrow$ B $\rightarrow$ C (Fine-tuning)
+|
+A $\rightarrow$ B $\rightarrow$ C (PackNet)
+|
+A $\rightarrow$ B $\rightarrow$ C (EWC)
+|
+A $\rightarrow$ B $\rightarrow$ C (Perfect Mem.)
+| 1
+|
+0.20
+|
+-0.10
+|
+-0.14
+|
+-0.21
+|
+-0.50
+|
+-1.73
+| 2
+|
+0.64
+|
+0.24
+|
+0.06
+|
+0.36
+|
+0.20
+|
+-0.98
+| 3
+|
+0.21
+|
+-0.15
+|
+0.10
+|
+0.28
+|
+-0.31
+|
+-1.09
+| 4
+|
+0.76
+|
+0.20
+|
+0.76
+|
+0.56
+|
+0.62
+|
+-0.52
+| 5
+|
+0.75
+|
+0.20
+|
+0.76
+|
+0.20
+|
+0.22
+|
+-0.64
+| 6
+|
+0.42
+|
+-0.02
+|
+0.14
+|
+0.10
+|
+0.29
+|
+-0.49
+| 7
+|
+0.80
+|
+-0.01
+|
+0.79
+|
+0.11
+|
+0.06
+|
+-0.00
+| 8
+|
+0.79
+|
+0.10
+|
+0.74
+|
+0.15
+|
+0.05
+|
+-0.46
+| mean
+|
+0.57
+|
+0.06
+|
+0.40
+|
+0.19
+|
+0.08
+|
+-0.74
+Table 10: Forward Transfers for triplets.
+Appendix G Ablations
+G.1 Other orders of tasks
+We study the impact of task order on the performance of CL methods. In Figure 12, we show average performance curves for three selected CL methods that are run with the same hyperparameters on three different orderings: the CW10 sequence (see Section A.2) and its two random permutations.
+Further, Table 11 contains values of the forgetting and forward transfer metrics.
+The ranking of the methods is preserved; we also observe that forward transfer of EWC varies substantially with the change of sequence order. To a lesser extent, this also impacts the performance metric. Decreasing this variance is, in our view, an important research question. We speculate that it is much related to improving transfer in general.
+| method
+| performance
+| forgetting
+| f. transfer
+| Fine-tuning, CW10 order (standard)
+| 0.10 [0.10, 0.11]
+| 0.74 [0.72, 0.75]
+| 0.32 [0.29, 0.35]
+| EWC, CW10 order (standard)
+| 0.66 [0.63, 0.69]
+| 0.03 [0.01, 0.06]
+| 0.02 [-0.05, 0.07]
+| PackNet, CW10 order (standard)
+| 0.87 [0.85, 0.89]
+| 0.01 [-0.01, 0.02]
+| 0.38 [0.36, 0.41]
+| Fine-tuning, CW10 permutation 1
+| 0.10 [0.10, 0.10]
+| 0.72 [0.69, 0.74]
+| 0.18 [0.13, 0.23]
+| EWC, CW10 permutation 1
+| 0.46 [0.43, 0.50]
+| 0.02 [0.00, 0.04]
+| -0.45 [-0.50, -0.41]
+| PackNet, CW10 permutation 1
+| 0.82 [0.80, 0.84]
+| 0.03 [0.01, 0.05]
+| 0.25 [0.19, 0.30]
+| Fine-tuning, CW10 permutation 2
+| 0.10 [0.10, 0.10]
+| 0.73 [0.72, 0.75]
+| 0.22 [0.19, 0.26]
+| EWC, CW10 permutation 2
+| 0.48 [0.43, 0.52]
+| 0.05 [0.03, 0.07]
+| -0.54 [-0.68, -0.42]
+| PackNet, CW10 permutation 2
+| 0.84 [0.81, 0.86]
+| 0.01 [0.00, 0.03]
+| 0.30 [0.26, 0.34]
+Table 11: Results on the CW10 sequence and its 2 random permutations.
+Figure 12: Average performance for selected methods on CW10 and its two random orderings.
+The new sequences are:
+handle-press-side-v1, faucet-close-v1, shelf-place-v1, stick-pull-v1, peg-unplug-side-v1, hammer-v1, push-back-v1, push-wall-v1, push-v1, window-close-v1
+and
+stick-pull-v1, push-wall-v1, shelf-place-v1,
+window-close-v1, hammer-v1, peg-unplug-side-v1,
+push-back-v1, faucet-close-v1, push-v1,
+handle-press-side-v1.
+G.2 Random order of tasks
+We further study the impact of task orderings by evaluating on 20 different random orders. We generate 20 random permutations of CW10; for each such permutation we repeat it twice to have a randomly ordered counterpart of CW20.
+In Table 12 we report results for all the methods. Each metric is computed as an average over 20 different random orders.
+| method
+| performance
+| forgetting
+| f. transfer
+| Fine-tuning
+| 0.08 [0.07, 0.09]
+| 0.71 [0.68, 0.74]
+| 0.17 [0.09, 0.24]
+| L2
+| 0.42 [0.34, 0.49]
+| 0.00 [-0.01, 0.01]
+| -0.73 [-0.90, -0.56]
+| EWC
+| 0.53 [0.48, 0.58]
+| 0.01 [-0.01, 0.03]
+| -0.31 [-0.43, -0.18]
+| MAS
+| 0.41 [0.35, 0.47]
+| 0.00 [-0.02, 0.02]
+| -0.65 [-0.79, -0.51]
+| VCL
+| 0.39 [0.34, 0.44]
+| 0.02 [-0.00, 0.03]
+| -0.69 [-0.80, -0.58]
+| PackNet
+| 0.72 [0.68, 0.76]
+| 0.00 [-0.01, 0.01]
+| -0.04 [-0.14, 0.05]
+| Perfect Memory
+| 0.27 [0.24, 0.31]
+| -0.00 [-0.02, 0.01]
+| -1.12 [-1.22, -1.02]
+| A-GEM
+| 0.10 [0.08, 0.11]
+| 0.70 [0.67, 0.73]
+| 0.19 [0.12, 0.24]
+Table 12: Results averaged over 20 different random orderings of CW20 – see Subsection G.2
+G.3 One-hot inputs
+We study an alternative setup in which a single-head architecture is used, and one-hot encoding is provided in input for the task identification. In Table 13 and Figure 13 we present results for three selected CL methods in both the multi-head and single-head setups. We see that the performance of EWC drops a bit, while PackNet remains mostly unaffected. Table 13 contains values of average performance, forgetting and forward transfer computed in this setting.
+For the single-head experiments, we ran another hyperparameter search. For the single-head EWC experiment the selected value is $\lambda=10^{3}$ as opposed to $\lambda=10^{4}$ for multi-head. We conjecture that the multi-head case can be regularized more aggressively, as for each task, it gets a small number of new parameters (in new heads).
+Figure 13: Average performance for selected CL methods on CW10 with standard multi-head architecture and single-head architecture with one-hot task encoding added to input.
+|
+| method
+| performance
+| forgetting
+| f. transfer
+| Fine-tuning, Multi-head (standard)
+| 0.10 [0.10, 0.11]
+| 0.74 [0.72, 0.75]
+| 0.32 [0.29, 0.35]
+| EWC, Multi-head (standard)
+| 0.66 [0.63, 0.69]
+| 0.03 [0.01, 0.06]
+| 0.02 [-0.05, 0.07]
+| PackNet, Multi-head (standard)
+| 0.87 [0.85, 0.89]
+| 0.01 [-0.01, 0.02]
+| 0.38 [0.36, 0.41]
+| Fine-tuning, Single-head + one-hot
+| 0.12 [0.12, 0.13]
+| 0.68 [0.66, 0.70]
+| 0.16 [0.12, 0.19]
+| EWC, Single-head + one-hot
+| 0.48 [0.45, 0.50]
+| 0.14 [0.12, 0.15]
+| -0.25 [-0.33, -0.17]
+| PackNet, Single-head + one-hot
+| 0.87 [0.85, 0.89]
+| -0.01 [-0.02, 0.01]
+| 0.24 [0.20, 0.28]
+Table 13: Results on CW10 with original multi-head setup and alternative with single-head and one-hot encoding
+Appendix H Multi-task learning
+In multi-task experiments, we train $10$ tasks from CW10 simultaneously (we do not duplicate tasks as it is done in CW20). In our experiments, PopArt reward normalization [20] yields significant improvements ( $0.66$ vs $0.50$ for the standard version, see also the top graph in Figure 14). We observe that EWC and PackNet achieve results similar or better to multi-task learning. We consider this to be an interesting research direction. We conjecture that CL methods might benefit from the fact that the critic network stores only one value function (corresponding to the current task), see also discussion in Section C.1.
+For multi-task training, we tested the following hyperparameter values: $\text{batch size}\in\{128,256,512\}$ (selected value $=128$ ), $\text{learning rate}\in\{$3\text{\times}{10}^{-5}$,$1\text{\times}{10}^{-4}$,$3\text{\times}{10}^{-4}$,$1\text{\times}{10}^{-3}$\}$ (selected value $=$1\text{\times}{10}^{-4}$$ ).
+Appendix I Infrastructure used
+We ran our experiments on clusters with servers typically equipped with $24$ or $28$ CPU cores and $64$ GB of memory (no GPU). A typical experiment CW20 experiment was $100$ hours long and used $8$ or $12$ CPU cores.
+During the project, we run more than $45$ K experiments.
+Figure 14: Average (over tasks) success rate for all tested methods and multi-task training.
+Figure 15: Success rate for the current task (the one being trained).
+Figure 16: Success rates for all tasks.
+Figure 17: Forward transfer, the reference curves come from the single task training.
+Figure 18: Average (over task) forgetting. For the task $i$ we set forgetting at time $t$ to be $\text{F}_{i}(t):=p_{i}(t)-p_{i}(i\cdot\Delta)$ if $t\geq i\cdot\Delta$ and $0$ otherwise. See also (3).
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

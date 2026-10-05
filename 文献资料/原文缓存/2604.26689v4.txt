@@ -1,0 +1,3031 @@
+Regression Test Selection for Updated Capability Modules in Compositional ML Systems via Atomic-Quality Probes
+Report GitHub Issue
+×
+Title:
+Content selection saved. Describe the issue below:
+Description:
+Submit without GitHub
+Submit in GitHub
+arXiv is now an independent nonprofit!
+Learn more
+×
+Back to arXiv
+Why HTML?
+Report Issue
+Back to Abstract
+Download PDF
+Abstract
+1 Introduction
+2 Related Work
+2.1 Regression Testing and Test Selection
+2.2 Typed Composition with Learned Pre/Post-Conditions
+2.3 Neuro-Symbolic and LLM-Planned Composition
+2.4 Skill Libraries and Skill Chaining
+2.5 Hierarchical Reinforcement Learning (RL) and Skill Priors
+2.6 Generalist VLA Policies and the Post-Deployment Update Setting
+2.7 Compositional Benchmarks
+2.8 Continual Learning of Skills and Policies
+2.9 Off-Policy Policy Selection
+3 Method: A Test-Selection Criterion for Compositional Module Updates
+3.1 Fault Model
+3.2 Compositional Skill Execution
+3.3 Skill Versions and the Cross-Version Swap Protocol
+3.4 The Atomic-Quality Probe
+3.5 Test-Selection Strategies and the Hybrid Selector
+3.6 Architecture Overview
+3.7 Compute and Reproducibility
+4 Experiments
+4.1 Tasks, Training Setup, and Evaluation Protocol
+4.1.1 Where each effect is observable
+4.1.2 Evaluation protocol
+4.2 The Dominant-Skill Effect
+4.2.1 Atomic quality is concentrated, not distributed
+4.2.2 Composition success is driven by dominant-ECM inclusion
+4.2.3 Direction of the effect
+4.2.4 Negative controls and atomic predictivity
+4.2.5 A controlled weight-space test
+4.3 Replication on a Second Task: Door
+4.3.1 Atomic quality is again concentrated
+4.3.2 A dominant upstream ECM drives composition
+4.3.3 The dominant phase must be upstream
+4.3.4 Scope of the replication
+4.4 Boundary: When Atomic Quality Saturates
+4.5 Why Behavioral Distance Fails to Predict Dominance
+4.6 Hybrid Selector Benchmark: Cost-vs-Safety Trade-off
+4.6.1 Results on T6 (success-rate oracle)
+4.6.2 Evaluation resolution changes the conclusion
+4.6.3 Gold-label robustness
+4.6.4 Code-level RTS baseline
+4.6.5 Cross-task pattern (mixed-oracle caveat)
+4.7 Safety: False-Negative and False-Positive Rates
+5 Discussion
+5.1 The Dominant-Skill Effect as a Per-Skill Regression-on-Update Phenomenon
+5.2 Alternative Mechanisms Tested Directly
+5.3 Connection to Typed-Composition Literature and Deployment
+6 Additional Analyses
+6.1 Per-Cell Confidence Intervals
+6.2 Negative-Control Swap Matrices and Saturation Data
+6.3 Behavioral-Distance Grid
+6.4 Cross-Task Reward-Oracle Extension
+6.5 Joint Behavioral-Channel Test
+7 Limitations and Future Work
+7.1 Construct Validity
+7.2 Internal Validity
+7.3 External Validity
+7.4 Conclusion Validity
+8 Conclusion
+References
+License: arXiv.org perpetual non-exclusive license
+arXiv:2604.26689v4 [cs.RO] 02 Jul 2026
+Regression Test Selection for Updated Capability Modules in Compositional ML Systems via Atomic-Quality Probes
+Xue Qin iD
+Email: qinxue@me.com
+Affiliation: School of Software, Harbin Institute of Technology, Harbin, China
+Simin Luan iD
+Email: luansiminiot@gmail.com
+Affiliation: School of Computer Science and Technology, Harbin Institute of Technology, Harbin, China
+Cong Yang iD
+Email: cong.yang@suda.edu.cn
+Affiliation: School of Future Science and Engineering, Soochow University, Suzhou, China
+Zhijun Li iD
+Email: lizhijun_os@hit.edu.cn
+Affiliation: School of Computer Science and Technology, Harbin Institute of Technology, Harbin, China
+Abstract
+Compositional machine-learning (ML) systems assemble runtime behavior from libraries of independently re-trained capability modules. Replacing one module raises a regression-testing question that static dependence analysis cannot answer: which existing compositions stay valid, and at what test cost? We frame capability updates as regression test selection (RTS) and contribute four results. First, a paired cross-version swap protocol isolates the marginal effect of a single module update. Second, on two contact-rich manipulation tasks we characterize a dominant-skill effect: one Embodied Capability Module (ECM) reaches $88.0\%$ atomic success while siblings stay at or below $32.0\%$ , and its inclusion shifts composition success by up to $52$ percentage points; a controlled weight-space interpolation tracks composition success against atomic quality point-by-point (pooled Pearson $r{=}0.94$ ), and the effect replicates on a second task, where the governing module must lie on the critical path of the phase sequence. Third, off-policy behavioral-distance metrics fail to identify the dominant module. Fourth, a margin-gated Hybrid Selector matches full revalidation at zero per-decision test cost ( $75.0\%$ gold-label agreement, no detectable difference) and reaches $81.25\%$ at half of full-revalidation cost, beating a cost-matched random budget (Monte-Carlo $p{=}0.039$ ). A resolution analysis shows that coarse evaluation overstates the apparent advantage of full revalidation. The atomic-quality probe is a principled test-selection criterion for capability-update regression testing in compositional ML systems.
+keywords
+regression testing, test selection, software reliability, ML systems testing, capability-module testing, compositional learning, statistical software testing
+1 Introduction
+Compositional machine-learning (ML) systems (those that assemble runtime
+behavior from a library of independently-trained capability modules)
+face a software-testing problem that current methodology does not
+adequately address. When one module in the library is replaced by a
+re-trained or fine-tuned alternative, which of the existing
+compositions that depend on it remain reliable in deployment, and at
+what test cost can this be established? Figure 1 contrasts the
+two extremes of test cost for a single updated skill: a per-skill
+atomic probe that exercises the new module from its own initial
+state, and a full composition test that re-runs the entire
+deployed skill chain end to end. Today this question is
+answered through full revalidation across all downstream tasks. The
+regression-testing literature has long catalogued this cost problem
+and its mitigations under the headings of test-suite minimization,
+selection, and prioritization (Yoo and Harman, 2012). Those
+mitigations key on source-code dependence analysis
+(Rothermel and
+Harrold, 1996), and therefore do not transfer directly
+when the “change” under test is a re-trained learned module whose
+behavioral drift is invisible to static analysis.
+Figure 2 positions the test-selection layer this paper
+develops across the seven manipulation tasks of our evaluation.
+Figure 1: Atomic test versus composition test for a capability-module update.
+T1_Pick
+single-arm pick
+T2_Place
+single-arm place
+T3_Stack
+block stacking
+T4_NutAssm
+nut assembly
+T5_PickMulti
+multi-obj p&p
+T6_TwoArmPeg
+dual-arm peg-in-hole
+T7_Door
+door opening
+Atomic-Probe Test-Selection Layeratomic probe $q(c)$ $\cdot$ Hybrid Selector (margin $m$ ) $\cdot$ composition probe (gold label)accept / reject $\to$ deployed phase-decomposed robot policy
+Figure 2: The atomic-probe test-selection criterion across the seven manipulation tasks.
+Three lines of recent work on compositional ML systems sharpen the
+gap. The typed-composition literature
+(Liu et al., 2024; Shao et al., 2025; Mishra et al., 2023) treats the
+capability library as fixed at test time, providing no analysis of
+post-update composition reliability. The adjacent open-ended
+skill-library line (Wang et al., 2023; Zhang et al., 2023; Wan et al., 2024)
+grows the library at runtime without ever studying what
+happens when an existing module is replaced. Generalist
+policies designed to be fine-tuned
+(Kim et al., 2024; Octo Model Team et al., 2024; Black et al., 2025) make post-deployment
+module updates a routine event in the deployment lifecycle.
+We frame this as a regression-testing problem for compositional ML
+capability libraries and contribute a principled test-selection
+criterion with measured safety properties. We introduce a paired-sampling cross-version swap protocol
+(section 3.3) that isolates the marginal effect of a single
+module update while holding all other compositional context fixed.
+The protocol is statistically rigorous: paired initial-state seeds
+permit per-cell McNemar exact-binomial testing and a
+cluster-permutation variant that respects module-level dependence
+in the test population.
+Applied to a standard simulation substrate
+(Zhu et al., 2020), the protocol reveals a behavior the
+population-mean swap effect is structurally blind to. On the
+representative dual-arm peg-in-hole task we discover a
+dominant-skill effect: a single ECM in the four-version candidate set achieves $88.0\%$ atomic
+success while every other ECM is at or below $32.0\%$ , and whether
+this dominant module is included in a composition shifts the
+deployment success rate by up to $+52$ percentage points
+(subset-swap group mean). The single-phase paired-swap matrix on
+reach contains gains up to $+55$ pp and losses up to $-59$ pp.
+The same effect replicates on a second contact-rich task (Door),
+where the grasp phase carries it: a dominant module at
+$73.3\%$ atomic success lifts a failed composition by $83.3$ pp, and a
+dominant but terminal place module does not propagate,
+consistent with the effect being carried by a module on the critical
+path of the phase sequence.
+The effect is by construction undefined on a saturated single-arm
+pick task where every candidate module already achieves $100\%$ ,
+sharply bounding the regime in which the methodology applies.
+On the dual-arm task (the only task where the dominance ranking is
+defined) we further find that off-policy behavioral-distance
+metrics (the most natural cheap reliability predictor) fail to
+identify the dominant module, ruling out the most obvious low-cost
+test surrogate.
+Building on these findings, we propose an atomic-quality
+probe and a Hybrid Selector that combines a per-module
+probe (zero per-decision test cost) with selective composition
+revalidation (full test cost). On the dual-arm task, where a
+well-defined success-rate oracle exists, the zero-cost atomic-only
+probe matches the gold label on $75.0\%$ of $48$ paired update
+events at $N{=}100$ evaluation resolution, with no detectable
+difference from full revalidation ( $75.0\%$ each; McNemar
+discordant split $4{:}4$ , $p{=}1.0$ ). The Hybrid Selector at
+margin $m{=}10$ reaches
+$81.25\%$ , the best match of the seven selectors on this gold
+label, at
+$50\%$ of full-revalidation cost; it is never worse than full
+revalidation on any of the $16$ update clusters, beats a
+cost-matched random allocation of the same FullReval budget
+(Monte-Carlo, MC, $p{=}0.039$ ), and matches or improves on every
+alternative’s unsafe rate and fault-detection sensitivity under
+split-half gold labels (section 4.6). This is a Pareto-improvement on the
+test-cost / test-quality frontier and a principled test-selection
+criterion specifically targeting capability-update regression testing
+in compositional ML systems, demonstrated here on a representative
+contact-rich task.
+Our contributions are:
+(i) a paired-sampling cross-version swap protocol that
+isolates per-module update effects with statistical rigor, for ML
+capability libraries;
+(ii) empirical characterization of a dominant-skill effect
+and a saturation boundary, replicated on a second task (Door, $N{=}30$ )
+and sharpened by a critical-path condition on the dominant module’s phase,
+verified by a controlled weight-space
+interpolation and refuting the natural off-policy
+behavioral-distance surrogate as a low-cost test predictor;
+(iii) the atomic-probe Hybrid Selector, a margin-gated
+test-selection algorithm that attains the best gold-label match of
+seven selectors at half of full-revalidation cost on $48$
+success-rate-oracled regression-test decisions, together with an
+evaluation-resolution analysis showing why coarse Monte-Carlo
+evaluation overstates full revalidation; a $96$ -event reward-oracle
+extension is reported in section 6.4.
+2 Related Work
+2.1 Regression Testing and Test Selection
+The problem of deciding which tests to re-run after a change has a
+thirty-year tradition in software engineering. The canonical
+formulation (Rothermel and
+Harrold, 1996; Rothermel and
+Harrold, 1997) keys on
+source-code changes: a safe regression-test-selection (RTS)
+technique identifies the subset of an existing test suite whose
+execution can possibly be affected by an edit, using control- and
+data-dependence analysis of the source. Empirical studies
+established early that the cost/fault-detection trade-off among
+selection techniques is context-dependent rather than analytically
+decidable (Graves et al., 2001), a conclusion echoed by the
+systematic review of the selection
+literature (Engström
+et al., 2010). The umbrella survey of
+the field (Yoo and Harman, 2012) catalogues the minimization,
+selection, and prioritization variants and their trade-offs;
+within the prioritization variant, the foundational treatment and
+the APFD effectiveness measure are due
+to Elbaum et al. (2000) and Rothermel et al. (2001),
+whose cost-cognizant test orderings anticipate the budget-routing
+question our Hybrid Selector answers for module updates. RTS has
+also moved from research prototype to deployed industrial practice
+in continuous integration, where tools such as Ekstazi track
+dynamic file-level dependencies per
+commit (Gligoric et al., 2015) and continuous-integration-scale studies report how
+selection precision degrades as change granularity
+coarsens (Shi et al., 2019). Learned selectors route continuous-integration budget by
+predicted failure probability at industrial
+scale (Machalica
+et al., 2019), and cheap uncertainty
+surrogates prioritize test inputs for deep
+models (Feng et al., 2020); both share our margin-gating
+intuition (spend the expensive test where a cheap signal is
+uncertain) but select over code-triggered test suites or test
+inputs rather than over module-update events in a composition.
+None of this machinery applies
+directly when the
+“change” is a re-trained machine-learned module: the source has not
+been edited in a way static analysis can read, and the behavioral
+change is what matters, yet it is invisible to dependency graphs.
+A separate but adjacent thread on the oracle problem in software
+testing (Barr et al., 2015) catalogues exactly the difficulty we
+face on most of our tasks: a cheap, automatic surrogate for “did the
+system succeed?” is rarely available. Metamorphic
+testing (Chen et al., 2018) is the canonical response to this
+gap, exploiting invariances of the system under test as
+pseudo-oracles; Xie et al. (2011) applied metamorphic
+relations to machine-learned classifiers years before the broader
+ML-testing literature took shape. Mutation
+testing (Jia and Harman, 2011) evaluates test suites by seeding
+artificial faults, and DeepMutation carries the idea to deep
+models through weight- and neuron-level
+operators (Ma et al., 2018); our seed-retraining swap
+protocol can be read as a coarse mutation operator over learned
+weights whose “mutants” are realistic re-trained versions rather
+than synthetic corruptions. For learned components specifically, the ML-testing
+landscape has grown rapidly (Zhang et al., 2022), with concrete
+exemplars including white-box neural-coverage probing
+(Pei et al., 2017) and metamorphic-relation-based testing of
+autonomous driving systems (Tian et al., 2018). All of this work
+addresses a single learned model under test. Test selection
+has likewise been carried into cyber-physical integration
+pipelines, including trace-based selection for automotive
+continuous integration (Vöst and Wagner, 2016), but the selected unit
+there remains code under version control rather than a re-trained
+learned module. Our setting (the
+composition of multiple independently-updatable learned modules,
+where the unit under test is the composition and the change is a
+component swap) has, to our knowledge, not been studied in the
+software-testing literature, and the present paper is positioned to
+fill that gap.
+2.2 Typed Composition with Learned Pre/Post-Conditions
+A line of recent work pairs learned skills with explicit symbolic
+interfaces. BLADE (Liu et al., 2024) extracts each high-level
+action’s pre/post-conditions from language-annotated demonstrations
+via an LLM and pairs them with neural controllers; SymSkill
+(Shao et al., 2025) jointly learns predicates, operators, and
+skills from unsegmented demonstrations with real-time symbolic
+recovery. Generative Skill Chaining (Mishra et al., 2023) models the
+joint distribution of (precondition, parameters, effect) per skill via
+a diffusion model and is the closest neighbor to a stability-aware
+view in the present work, although it does not study post-deployment
+updates. All such methods study composition under the assumption that
+the constituent skills are static after construction.
+2.3 Neuro-Symbolic and LLM-Planned Composition
+A complementary thread explicitly synthesizes the symbolic interface
+either neuro-symbolically or via an LLM planner. Neuro-Symbolic
+Imitation Learning (Keller et al., 2025) discovers PDDL predicates
+from demonstrations and refines them with neural skills;
+VisualPredicator (Liang et al., 2024) learns neuro-symbolic
+predicates for an abstract world model used by a planner.
+DeCo (Chen et al., 2025) pairs LLM-driven task decomposition with skill
+composition for zero-shot long-horizon generalization, and
+Text2Motion (Lin et al., 2023) sequences skills through LLM
+planning gated by Q-function and geometric feasibility checks. All of
+these construct compositions assuming the constituent skills are
+fixed; none studies the compositional consequences of updating an
+underlying skill, which is the question we ask.
+2.4 Skill Libraries and Skill Chaining
+A second complementary line treats robotic competence as a library of
+reusable modules. Voyager (Wang et al., 2023), BOSS
+(Zhang et al., 2023), and LOTUS (Wan et al., 2024) are
+append-only: they grow the library at deployment without
+removing or updating existing skills. SayCan (Ahn et al., 2022)
+and Code-as-Policies (Liang et al., 2023) pair language-model planning
+with primitive skill calls. The most direct neighbours of our
+atomic-quality probe sit in the skill-chaining stability thread:
+T-STAR (Lee et al., 2021) regularizes terminal states at training
+time so adjacent skills agree on hand-off distributions; Sequential
+Dexterity (Chen
+et al., 2023) gates dexterous
+policy chaining with a learned transition-feasibility function; and
+Value-Informed Skill Chaining (Huang et al., 2023) gates skill
+transitions on a state-value function. All three operate at the
+chain-level (preventing bad transitions) rather than the
+update-level (deciding whether to admit a new candidate
+skill into the library), which is the question we ask. None of
+this literature formalizes the question of what happens to existing
+compositions when one of the constituent skills is later updated.
+2.5 Hierarchical Reinforcement Learning (RL) and Skill Priors
+The methodological foundation of skill modules trained from offline
+data and reused for downstream tasks is established by SPiRL
+(Pertsch et al., 2020) and SkiMo (Shi et al., 2022).
+DOPPLER (Feng et al., 2024) combines options with diffusion
+under linear-temporal-logic constraints; LDSC (Shek and Tokekar, 2025) uses
+LLM-guided semantic option discovery; LEAGUE (Cheng and Xu, 2023)
+performs guided skill abstraction for long-horizon manipulation;
+bottom-up skill discovery from unsegmented
+demonstrations (Zhu et al., 2022) is in a similar spirit.
+T-STAR (Lee et al., 2021) addresses the closely related problem
+of terminal-state mismatch between adjacent skills via terminal-state
+regularization at training time, while SCaR (Chen et al., 2024)
+regularizes skill chains via dual regularization. Sparse Diffusion
+Policy (Wang et al., 2024) targets continual updates in
+diffusion-policy ECMs without forgetting, the closest existing
+approach to our deployment scenario.
+2.6 Generalist VLA Policies and the Post-Deployment Update Setting
+Vision–language–action models such as
+OpenVLA (Kim et al., 2024), Octo (Octo Model Team et al., 2024), $\pi_{0}$
+(Black et al., 2025), and RT-2 (Brohan et al., 2023), together with
+the Open X-Embodiment / RT-X collaboration’s large heterogeneous
+datasets (Open X-Embodiment Collaboration
+et al., 2024) and the DROID in-the-wild dataset
+(Khazatsky et al., 2024), are explicitly designed for downstream
+fine-tuning, making post-deployment skill updates a routine event.
+Recent benchmarks evaluate such generalist policies in simulation
+(Li et al., 2024) and in distributed real-world setups
+(Atreya et al., 2025), but these evaluate policies as monolithic
+units rather than the post-update composition stability we target.
+Imitation-learning ECM architectures
+(Chi et al., 2023; Zhao et al., 2023) are also candidates for
+the present protocol but are out of scope here.
+2.7 Compositional Benchmarks
+CompoSuite (Mendez et al., 2022) factorizes 256 tasks across
+four axes (robot, object, obstacle, objective).
+LIBERO (Liu et al., 2023) and
+its robustness extension LIBERO-PRO (Zhou et al., 2025) probe
+language-conditioned policies across lifelong-learning suites.
+ClevrSkills (Haresh et al., 2024) provides three explicit levels
+of compositional difficulty over ManiSkill2; CALVIN
+(Mees et al., 2022) provides language-conditioned chains of up
+to five sub-goals. Across all of these, the unit of generalization
+is a novel task or composition with the underlying skill
+set held fixed.
+2.8 Continual Learning of Skills and Policies
+The continual-learning-for-robotics field is surveyed by
+Lesort et al. (2020). Module-update testing sits between the
+catastrophic-forgetting tradition (elastic-weight consolidation,
+Kirkpatrick et al. 2017) and the incremental-learning taxonomy
+of van de Ven
+et al. (2022): our cross-version-swap protocol
+corresponds most closely to task-incremental learning, where
+the task identity (the phase) is fixed but the underlying function
+(the ECM) is replaced.
+An adjacent line of work treats updates not as replacement but as
+weight-space merging: Model
+Soups (Wortsman
+et al., 2022) averages weights of fine-tuned
+variants, while Task Arithmetic (Ilharco
+et al., 2023)
+edits models via additive task vectors. These approaches keep the
+library implicitly versioned in weight space; our protocol applies
+symmetrically to either replacement or merging-based updates, since
+both ultimately produce a new ECM whose composition stability is
+the question of interest. Our work is complementary to all of the
+above: we study the effect of single-skill update on
+compositions that depend on it, rather than on the
+single-policy outputs themselves.
+2.9 Off-Policy Policy Selection
+The atomic-quality probe is structurally a per-skill off-policy
+evaluator, and the Hybrid Selector is structurally an active
+offline-policy-selection procedure: cheap surrogate estimates
+warm-start a budgeted online evaluation. Benchmarks for deep
+OPE (Fu et al., 2021) and Active Offline Policy
+Selection (Konyushkova
+et al., 2021) establish the
+surrogate-vs-online trade-off in the single-policy regime. Our
+paired-sampling protocol with bootstrap $95\%$ CIs follows
+recommendations from Agarwal et al. (2021) for sparse-trial
+RL benchmarks; the McNemar exact-binomial test in
+section 4.6 is supplemented by a cluster-permutation
+variant that respects the ECM-level dependence structure of the
+$48$ update events. Citation-network analysis of the
+typed-composition literature (BLADE, GSC, T-STAR) and the OPE
+literature (DOPE (Fu et al., 2021), Active
+OPS (Konyushkova
+et al., 2021)) finds that, while the two
+share foundational RL classics (PPO, Soft Actor-Critic, options), they share no
+substantive methodological references and no shared post-2021
+citing papers. The Hybrid Selector is structurally an active
+offline-policy-selection procedure in the single-policy
+regime (Konyushkova
+et al., 2021), lifted to the
+compositional regime where the policy unit is a chain of
+phase ECMs rather than a single neural network. Bringing OPE rigor
+into typed compositional skill libraries is, to our knowledge, an
+unaddressed gap that the present work closes for the skill-update
+test-selection setting.
+3 Method: A Test-Selection Criterion for Compositional Module Updates
+We develop the atomic-quality probe as a principled test-selection
+criterion for deciding whether a candidate module update should be
+admitted into a compositional ML system without running the full
+integration test suite. We first state the fault
+model under test (section 3.1), then formalize the
+compositional execution model (section 3.2) and the
+cross-version swap protocol that serves both as our measurement
+instrument and as the deployment-time abstraction of update events
+(section 3.3). We then introduce the central primitive,
+the per-module atomic-quality probe (section 3.4), and
+a family of test-selection strategies that trade per-decision cost
+against oracle agreement (section 3.5).
+Figure 3 gives the architectural overview;
+section 3.7 states the reproducibility envelope.
+3.1 Fault Model
+We define the fault under test as follows. A composition is a
+tuple $(c_{1},c_{2},\ldots,c_{K})$ of capability modules executed in
+sequence to attempt a task. The composition’s deployment
+quality is its expected success rate $\rho\in[0,1]$ under a
+fixed initial-state distribution, estimated empirically by Monte
+Carlo. A regression fault is induced by replacing a single
+module $c_{i}$ with an updated version $c_{i}^{\prime}$ such that the
+composition’s success rate drops:
+|
+| $\rho\bigl(c_{1},\ldots,c_{i}^{\prime},\ldots,c_{K}\bigr)<\rho\bigl(c_{1},\ldots,c_{i},\ldots,c_{K}\bigr).$
+|
+| (1)
+A regression-test-selection criterion takes a candidate update
+$(c_{i},c_{i}^{\prime})$ and the catalogue of compositions that depend on
+$c_{i}$ and decides, per composition, whether to invoke the full
+integration test (a Monte-Carlo composition rollout) or to accept
+the update without testing. A criterion is safe on a fixed
+test population if it never omits a composition that would have been
+flagged as faulty under full revalidation; it is
+conservative if it may include compositions that full
+revalidation would have passed. Classical static-analysis
+RTS (Rothermel and
+Harrold, 1997) provides safety by construction over
+source-code dependencies; in our setting, where the change is a
+learned-weight update, no analogous syntactic guarantee is available
+and safety becomes an empirical property of the criterion. We
+measure both safety (the false-negative rate, fraction of regressions
+the criterion lets through) and conservatism (the false-positive
+rate, fraction of non-regressions the criterion flags) explicitly in
+section 4.7. One operational detail matters for
+interpreting those measurements: the gold label used as
+ground truth throughout is the zero-tolerance paired comparison
+(an update event is labeled a regression unless the post-update
+composition’s success-rate estimate on the paired episode pool
+strictly exceeds the incumbent’s; exact ties on the finite
+evaluation pool are labeled conservatively as regressions), while
+every selector, including full revalidation itself, operates at a
+deployment tolerance $\tau$ ( $\tau{=}5$ pp on success-rate-oracled
+tasks; the reward-oracle analogue is defined in
+section 4.1). The cost of operating a $\tau$ -tolerant
+rule against the zero-tolerance gold label is measured explicitly
+in section 4.7.
+3.2 Compositional Skill Execution
+We represent a long-horizon manipulation task as an ordered sequence
+of phases $\Pi=(\pi_{1},\dots,\pi_{K})$ , with each phase served by a
+phase-specific neural controller we call an Embodied Capability
+Module (ECM), following the abstraction introduced by
+Qin et al. (2026). An ECM $c$ is a temporally-abstract
+option (Sutton et al., 1999): a deterministic policy
+$\pi_{c}:\mathcal{S}\to\mathcal{A}$ over the robot state together
+with a phase-termination predicate
+$\beta_{c}:\mathcal{S}\to\{0,1\}$ . At runtime, $c_{k}$ is invoked on
+entry to phase $\pi_{k}$ and is replaced by $c_{k+1}$ once $\beta_{c_{k}}$
+fires. We instantiate ECMs as feed-forward policies trained with
+Soft Actor-Critic (SAC) (Haarnoja et al., 2018) on the robosuite
+manipulation suite (Zhu et al., 2020), but the framework is
+agnostic to the underlying controller class.
+We use a fixed $K{=}4$ phase decomposition $\Pi=(\textsc{reach},\textsc{grasp},\textsc{lift},\textsc{place})$ throughout. BLADE
+(Liu et al., 2024) and SymSkill (Shao et al., 2025) extract
+task-specific phase schedules from demonstrations or LLM prompts;
+the fixed- $K$ choice trades that flexibility for a controlled
+substrate on which the swap protocol below can be applied
+exhaustively.
+A composition is an assignment $C=(c_{1},\dots,c_{K})$ with
+each $c_{k}$ drawn from a pool of candidate ECMs $\mathcal{C}_{k}$
+trained for phase $\pi_{k}$ . The composition success rate
+$\mathbb{P}(\mathrm{success}\mid C)$ is the probability that the
+phase-scheduled execution achieves the task-level success criterion
+on a paired-sampling rollout (section 3.4).
+3.3 Skill Versions and the Cross-Version Swap Protocol
+To produce multiple versions of each phase ECM we train $S{=}4$
+independent SAC policies per phase, varying only the random seed
+used for environment initialization, network weights, and
+replay-buffer sampling. We use seeds $\{42,7,123,2024\}$
+throughout. This protocol simulates the realistic deployment in
+which the same target skill is independently re-trained from
+different demonstration batches, fine-tuning runs, or
+domain-adaptation cycles, producing functionally similar but not
+identical ECM populations.
+For each phase $\pi_{k}$ we obtain a candidate set
+$\mathcal{C}_{k}=\{c_{k}^{(1)},\dots,c_{k}^{(S)}\}$ . A
+swap-set $\sigma\subseteq\Pi$ identifies the phases whose
+ECM is swapped from a primary version $p$ to an
+alternative $a$ :
+|
+| $C(p,a,\sigma)=\big(c_{k}^{(a)}\text{ if }\pi_{k}\in\sigma,\;c_{k}^{(p)}\text{ otherwise}\big)_{k=1}^{K}.$
+|
+| (2)
+The diagonal cells $\sigma=\emptyset$ and $\sigma=\Pi$ are
+within-version baselines; the remaining $2^{K}-2$ subsets
+characterize partial cross-version mixing. We use paired
+episode initial states: the same $N$ environment seeds for every
+$(p,a,\sigma)$ ( $N{=}100$ , seeds $[10000,10099]$ , on the T6
+experiments; $N{=}30$ on the reward-oracled extension tasks),
+enabling paired
+$t$ -tests on $\Delta\mathrm{success}$ and McNemar’s exact-binomial
+test over the same episode pool.
+The protocol serves a dual purpose. As a measurement instrument it
+exposes the conditional structure of swap effects across phases
+(section 4.2). As a deployment abstraction it
+instantiates a skill-update event $(p,a,\pi_{k})$ on which
+our test-selection strategies (section 3.5) operate.
+3.4 The Atomic-Quality Probe
+The central primitive of our test-selection framework is the
+atomic-quality probe $q$ , defined per ECM as
+|
+| $q(c)\,:=\,\mathbb{P}\!\big(\mathrm{success}\,\big|\,c\text{ controls the entire episode}\big),$
+|
+| (3)
+i.e., the probability that $c$ achieves task success when invoked as
+the sole controller of an episode (regardless of phase boundaries).
+The probe yields a per-ECM scalar that is reusable across every
+swap-set evaluation involving $c$ : with $|\mathcal{C}_{k}|=S$ ECMs
+per phase, $KS$ atomic probes amortize across $O(S^{K})$ candidate
+compositions, so the probe’s per-decision cost is effectively zero
+at deployment.
+We use binary task success rather than reward for both the atomic
+probe and the composition probe defined below. Reward-based metrics
+are shaping-dependent and, as our preliminary experiments confirmed,
+can produce qualitatively misleading rankings on tasks where atomic
+policies do not actually succeed. The atomic probe is, in spirit, a
+capability-targeted behavioral test of the candidate skill in
+isolation, in the lineage of probe-as-test methodologies popularized
+in NLP by CheckList (Ribeiro et al., 2020).
+The companion expensive primitive is the composition probe
+$\mathbb{P}(\mathrm{success}\mid C)$ , which runs the full
+phase-scheduled composition for $N$ paired episodes per
+cell. The composition probe is the expensive primitive whose cost
+the test-selection framework aims to amortize.
+3.5 Test-Selection Strategies and the Hybrid Selector
+A skill-update event is a tuple $(p,a,\pi_{k})$ specifying
+that the phase- $\pi_{k}$ ECM in primary version $p$ is a candidate to
+be replaced by the phase- $\pi_{k}$ ECM from version $a$ . A
+selector is a function
+$\mathcal{S}:(p,a,\pi_{k})\to\{\textsc{accept},\textsc{reject}\}$
+that decides whether to admit the update. We compare each selector
+against the gold label computed post hoc from the paired
+composition probe: an update event is accepted iff the post-update
+composition’s success-rate estimate on the paired episode pool
+strictly exceeds the incumbent’s,
+$\mathbb{P}(\mathrm{success}\mid C^{\prime})>\mathbb{P}(\mathrm{success}\mid C)$ , with exact ties labeled
+conservatively as regressions (section 3.1). Selectors
+operate at a tolerance threshold $\tau$ (we use $\tau{=}5$ pp
+throughout). Oracle match is the fraction of update events
+where a selector’s decision agrees with the gold label.
+We benchmark seven selectors at progressively higher cost. The two
+naive baselines are Naive (always accept) and
+Freeze (always reject). The latter is the de-facto
+deployment under BLADE and SymSkill, which treat the library as
+immutable. AtomicOnly accepts iff
+$q(c_{a})\geq q(c_{p})-\tau$ , using the atomic probe per ECM at zero
+per-decision cost amortized across events involving the same ECM.
+FullReval runs the composition probe for every event and
+applies the $\tau$ -tolerant acceptance rule
+|
+| $\mathbb{P}(\mathrm{success}\mid C^{\prime})\geq\mathbb{P}(\mathrm{success}\mid C)-\tau,$
+|
+| (4)
+paying one composition probe ( $N$ rollouts) per event; this is
+the strongest $\tau$ -tolerant selector available on the same
+observable. The
+Hybrid Selector, our proposed test-selection algorithm,
+trusts the cheap atomic probe when the atomic margin is large and
+falls back to the composition probe only when the margin is small:
+Algorithm 1 Hybrid Selector with margin $m$ .
+1:
+Skill-update event $(p,a,\pi_{k})$ ; atomic probes $q(\cdot)$ ; margin $m$ ; tolerance $\tau$ .
+2:
+Decision $d\in\{\textsc{accept},\textsc{reject}\}$ .
+3:
+if $\big|q(c_{a}^{(\pi_{k})})-q(c_{p}^{(\pi_{k})})\big|\geq m$ then
+4:
+return accept if $q(c_{a}^{(\pi_{k})})\geq q(c_{p}^{(\pi_{k})})-\tau$ else reject.
+5:
+else
+6:
+Run composition probe on $C^{\prime}=C(p,a,\{\pi_{k}\})$ .
+7:
+return accept if $\mathbb{P}(\mathrm{success}\mid C^{\prime})\geq\mathbb{P}(\mathrm{success}\mid C)-\tau$ else reject.
+8:
+end if
+The margin $m$ controls the cost–quality trade-off. At $m{=}0$ the
+Hybrid Selector reduces to AtomicOnly; as $m\to\infty$ it reduces
+to FullReval. We report $m\in\{10,20,30\}$ pp. The expected
+per-decision cost is
+$N\cdot\mathbb{P}(|q(c_{a})-q(c_{p})|<m)$ rollouts, which
+section 4.6 shows is substantially below $N$ in
+realistic candidate populations.
+3.6 Architecture Overview
+Figure 3 positions the three layers of the framework.
+A robot policy is a composition of phase ECMs. A skill-update event
+proposes replacing one phase’s ECM with an independently-trained
+alternative, the unit of change that current typed-composition
+methods leave unspecified. The atomic-probe test-selection layer decides
+whether to admit the update using the per-skill atomic-quality probe,
+the Hybrid Selector, and selective use of the composition probe.
+Robot Policy composition $C=(c_{1},\ldots,c_{K})$ of phase ECMs
+Skill Update Event $(p,a,\pi_{k})$ replace primary $c_{p}$ with alternative $c_{a}$ at phase $\pi_{k}$
+Atomic-Probe Test-Selection Layer
+atomic probe $q(c)$ $\cdot$ Hybrid Selector (margin $m$ ) $\cdot$ composition probe (gold label)
+Updated Robot Policy composition with accepted updates
+candidate update event
+screened by
+accept / reject
+Figure 3: The atomic-probe test-selection pipeline.
+3.7 Compute and Reproducibility
+All T1–T6 policy training ran on a single NVIDIA RTX 5090 GPU with
+robosuite 1.5.2 (MuJoCo 3.7.0) as the simulator, Gymnasium 0.29.1
+environment interfaces, and Soft Actor-Critic (SAC) from
+Stable-Baselines3 2.8.0 on PyTorch, with EGL off-screen rendering
+(MUJOCO_GL=egl). The SAC training schedule is $50\mathrm{K}$
+environment steps $\times 20$ iterations per phase on T3, T4, and
+T6, and $50\mathrm{K}\times 15$ on T1; full hyperparameters are in
+the released configs/default.yaml, and the exact pinned
+package versions for every environment are in the released
+requirements files. Per-seed wall-time
+ranges from $2.9$ h (T1) to $6.3$ h (T3/T4); the four-seed
+multi-task suite (T1, T3, T4 each $\times 4$ seeds) totals
+$\sim 60$ GPU-hours, plus T6 checkpoints at the same four seeds
+trained under the same schedule ( $\sim 24$ GPU-hours each,
+$\sim 96$ h total). The second task, T7_Door, was trained
+separately on a cloud NVIDIA RTX GPU (CUDA 13.0, PyTorch 2.12.0)
+under the identical robosuite 1.5.2 / MuJoCo 3.7.0 / SAC stack across
+four phases and four seeds; to bound the accumulation of simulator
+worker processes we executed one training iteration per operating-system
+process, to iteration 4, and evaluated at $N{=}30$ paired episodes
+(seeds $[10000,10029]$ ). All T6 evaluation rollouts reported in this
+paper were executed at $N{=}100$ paired episodes per cell (paired
+initial-state seeds $[10000,10099]$ , $\sim 16{,}000$ episodes in
+total) on an Apple M1 Max with CPU-only policy inference; the
+reward-oracled extension tasks retain $N{=}30$ (seeds
+$[10000,10029]$ ). A fixed-prefix $N{=}30$ subsample of the
+$N{=}100$ run reproduces the originally published GPU-workstation
+values within sampling error (maximum deviation $8.7$ pp on the
+$16$ -cell atomic matrix), and section 4.6 reports how
+conclusions depend on the evaluation resolution. The paired
+structure enables the McNemar
+and paired- $t$ tests reported throughout. Random seeds
+$\{42,7,123,2024\}$ are used for ECM training. Code and evaluation
+data are available at the repositories listed in the Data
+Availability statement;
+additional figure-regeneration scripts and the full per-run logs
+will be added as a post-acceptance release.
+4 Experiments
+We evaluate the atomic-probe test-selection criterion along four lines: a positive
+demonstration of the dominant-skill effect on a contact-rich
+peg-in-hole task, replicated on a second contact-rich task
+(sections 4.2 and 4.3); a saturation boundary
+on a single-arm pick task where the effect is by construction
+undefined (section 4.4); a refutation of off-policy
+behavioral distance as a cheap predictor of the dominant ECM
+(section 4.5); and a cost–quality benchmark of the Hybrid
+Selector, success-rate-oracled on T6 and extended to T3 and T4
+under a reward oracle (section 4.6).
+4.1 Tasks, Training Setup, and Evaluation Protocol
+We evaluate on seven tasks from the robosuite manipulation
+benchmark (Zhu et al., 2020) (fig. 4). Six form
+a systematic sweep across manipulation skill types: single-arm pick
+and place (t1–t2), stacking and nut assembly
+(t3–t4), multi-object pick-and-place
+(t5), and dual-arm peg-in-hole (t6). The seventh,
+contact-rich door opening (t7), was added to test whether
+the dominant-skill effect of section 4.2 generalizes
+(section 4.3). We use the
+task identifiers T1_Pick, T2_Place,
+T3_Stack, T4_NutAssembly,
+T5_PickPlaceMulti, T6_TwoArmPegInHole, and
+T7_Door
+throughout. Each task is decomposed into the same four phases
+$\Pi=(\textsc{reach},\textsc{grasp},\textsc{lift},\textsc{place})$ defined in section 3.2, with
+phase-specific ECMs trained from scratch using SAC under the
+schedule of section 3.7.
+T1_Pick
+single-arm pick of one object
+boundary case (section 4.4)
+T2_Place
+single-arm place onto target
+$0\%$ atomic $\cdot$ out of scope
+T3_Stack
+three-block stacking
+reward-oracle ext. (section 6.4)
+T4_NutAssembly
+nut placement on peg
+reward-oracle ext. (section 6.4)
+T5_PickPlaceMulti
+multi-object pick & place
+$0\%$ atomic $\cdot$ out of scope
+T6_TwoArmPegInHole
+dual-arm contact-rich peg insertion
+dominant-skill (section 4.2)
+T7_Door
+contact-rich door opening
+dominant-skill replication (section 4.3)
+Figure 4: The seven robosuite manipulation tasks and their evaluation roles.
+4.1.1 Where each effect is observable
+The dominant-skill effect (section 4.2) requires (a)
+atomic ECMs that achieve non-trivial task success and (b) atomic
+quality that varies across versions. Among the six tasks of our
+initial sweep this holds
+only for T6_TwoArmPegInHole; on T1_Pick all atomic ECMs saturate at
+$100\%$ (boundary case, section 4.4); on T2–T5 all
+atomic ECMs score $0\%$ under our standard schedule, so the effect
+is undefined there (section 7). We use T6 for the dominant-skill
+effect and T1 for the boundary, and the added T7_Door, on which the
+effect replicates, provides a second positive task
+(section 4.3). For the behavioral-distance
+measurements (section 4.5) and the reward-oracle extension
+of the selector benchmark
+(section 4.6) we additionally use T3 and T4, on which
+the oracle is necessarily defined on episode reward rather than task
+success, a mixed-oracle caveat we surface explicitly at every use.
+Concretely, on T3 and T4 every quantity substitutes the mean
+episode return over the same $N{=}30$ paired initial states for the
+success rate: the gold label accepts iff the post-update
+composition’s mean return strictly exceeds the incumbent’s, and the
+selectors apply the same numeric threshold $\tau{=}5$ on the raw
+reward scale. Because this tolerance is not scale-matched to the
+success-rate tolerance, reward-oracled and SR-oracled match rates
+are not commensurable, which is one more reason the cross-task
+aggregate (section 6.4) is reported as exploratory rather
+than primary evidence.
+4.1.2 Evaluation protocol
+All experiments use the paired cross-version swap protocol of
+section 3.3: $S{=}4$ independently-trained ECMs per phase
+under seeds $\{42,7,123,2024\}$ , $N{=}100$ paired episodes per
+cell on T6 (init-state seeds $[10000,10099]$ ), $N{=}30$ on the
+replication task T7_Door, and $N{=}30$ on the
+reward-oracled T3 and T4. Statistical claims
+report bootstrap $95\%$ CIs ( $B{=}5000$ ) following
+Agarwal et al. (2021); pairwise comparisons use McNemar’s
+exact-binomial test, with a cluster-permutation variant where event
+dependence is structural (section 4.6).
+4.2 The Dominant-Skill Effect
+A naive expectation is that swapping one phase’s ECM for an
+independently-trained sibling will perturb composition outcomes one
+way or the other. At the level of population mean this expectation
+fails precisely where the effect is largest: on reach,
+the phase that carries gains up to $+55$ pp and losses up to
+$-59$ pp, the paired $t$ -test on $\Delta\mathrm{success}$ over the
+full $4\times 4$ cross-seed swap matrix gives $p{=}0.90$ , because
+gains toward and losses away from the dominant module cancel in
+expectation; lift and place are likewise
+unrejected ( $p{=}0.22$ and $0.42$ ). grasp shows a small
+positive mean shift ( $+5.7$ pp, Holm-adjusted $p{=}0.007$ ), an
+order of magnitude smaller than the conditional reach
+effects. The
+cell-level variance of composition success rate inflates
+under swap by $1.09\times$ to $1.37\times$ across the four phases
+relative to the within-version diagonal, indicating structured
+rather than random perturbation. We show below that some swaps help
+while others hurt in a way that cancels in expectation:
+one specific ECM in the candidate set is disproportionately
+responsible for composition success, and the sign of any swap is
+determined by whether this dominant ECM enters or leaves the
+composition. All proportions in this paper are reported with
+$95\%$ bootstrap confidence intervals (CIs; B ${=}5000$ resamples)
+where space permits; full per-cell intervals are tabulated in
+section 6.1.
+4.2.1 Atomic quality is concentrated, not distributed
+We first measure the atomic-quality probe $q(c_{k}^{(s)})$ for every ECM
+in the library. On T6 (Table 1) the atomic-quality
+matrix is highly concentrated: a single cell, the seed=2024 reach
+ECM, achieves an atomic success rate of $88.0\%$ , while every other ECM
+in the library is at or below $32.0\%$ ; three of the $16$ cells
+sit at exactly $0\%$ and the matrix median is $5.0\%$ .
+| Phase
+| seed=42
+| seed=7
+| seed=123
+| seed=2024
+| reach
+| 5.0 [1.0, 10.0]
+| 3.0 [0.0, 7.0]
+| 27.0 [18.0, 36.0]
+| 88.0 [81.0, 94.0]
+| grasp
+| 2.0 [0.0, 5.0]
+| 14.0 [8.0, 21.0]
+| 0.0 [0.0, 0.0]
+| 1.0 [0.0, 3.0]
+| lift
+| 6.0 [2.0, 11.0]
+| 0.0 [0.0, 0.0]
+| 0.0 [0.0, 0.0]
+| 5.0 [1.0, 10.0]
+| place
+| 32.0 [23.0, 41.0]
+| 27.0 [18.0, 36.0]
+| 2.0 [0.0, 5.0]
+| 22.0 [14.0, 30.0]
+Table 1: T6 atomic-quality probe $q(c)$ over 100 episodes.
+We refer to the unique highest- $q(\cdot)$ cell as the dominant
+ECM for that task. With $S{=}4$ we observe a $56$ pp gap between
+the dominant ( $88.0\%$ ) and the second-best ECM ( $32.0\%$ ) on T6
+(visualized in fig. 5). The dominant cell’s bootstrap
+$95\%$ CI, $[81.0,94.0]$ , is fully disjoint from every other
+cell’s; the next-best reach cell (seed $123$ ) has CI
+$[18.0,36.0]$ and the next-best cell overall (place,
+seed $42$ ) has $[23.0,41.0]$ (per-cell CIs in table 1).
+Figure 5: T6 atomic success rate per (seed, phase) ECM.
+4.2.2 Composition success is driven by dominant-ECM inclusion
+Given the atomic concentration, we next ask whether composition outcome
+tracks the inclusion of the dominant ECM. For each (primary, alternative)
+seed pair on T6, we partition the 16 swap-subsets $\sigma$ into two
+groups: those that include the reach phase
+(swapping the reach ECM in or out) and those that do not.
+Table 2 reports the mean composition success rate per
+group.
+| (primary, alt) seed pair
+| reach $\in\sigma$ [CI]
+| reach $\notin\sigma$ [CI]
+| $\Delta$ (pp) [CI]
+| (42, 2024)
+| 70.5% [67.4, 73.6]
+| 18.1% [15.5, 20.9]
+| $+52.4$ [ $+48.1,+56.5$ ]
+| (123, 2024)
+| 76.6% [73.6, 79.6]
+| 31.1% [28.0, 34.4]
+| $+45.5$ [ $+41.1,+49.8$ ]
+| (7, 123)
+| 34.0% [30.6, 37.2]
+| 15.1% [12.8, 17.6]
+| $+18.9$ [ $+14.8,+22.9$ ]
+| (42, 7)
+| 21.6% [18.8, 24.5]
+| 24.2% [21.2, 27.3]
+| $\phantom{+}{-2.6}$ [ $\phantom{+}{-6.8},+1.4$ ]
+Table 2: T6 subset-swap success rate, partitioned by reach membership.
+The signal is striking: when one of the seeds in the pair has a
+high-quality reach ECM (rows 1–3), the composition success
+rate moves by +19 to +52pp depending on whether that ECM is in the
+swap-set. When neither seed has a high-quality reach ECM
+(row 4), the swap-set choice is essentially irrelevant.
+4.2.3 Direction of the effect
+The single-phase paired matrix (table 3) covers
+the $4\times 4=16$ (primary, alternative) seed combinations on the
+reach phase, with the diagonal as the within-seed baseline.
+The sign-flip predicted by the mechanism is clear: when the primary
+lacks the dominant ECM (rows $42,7,123$ ), swapping in the
+dominant reach (column $2024$ ) raises composition success by
+$+46$ to $+55$ pp; when the primary has it (row $2024$ ),
+swapping out for any of the three alternatives lowers success by
+$-31$ to $-59$ pp. Column-means span $11.0\%$ to $72.5\%$ and are
+governed almost entirely by the atomic quality of the swapped-in
+ECM, not by which version was originally present.
+|
+| swap=42
+| swap=7
+| swap=123
+| swap= $\mathbf{2024}$
+| diag.
+| primary=42
+| 16.0
+| 13.0
+| 28.0
+| 68.0
+| 16.0
+| primary=7
+| 29.0
+| 19.0
+| 48.0
+| 74.0
+| 19.0
+| primary=123
+| 8.0
+| 0.0
+| 31.0
+| 77.0
+| 31.0
+| primary= $\mathbf{2024}$
+| 17.0
+| 12.0
+| 40.0
+| 71.0
+| 71.0
+| col. mean
+| 17.5
+| 11.0
+| 36.8
+| 72.5
+| —
+| $95\%$ CI
+| [ 14.0, 21.2]
+| [ 8.0, 14.2]
+| [ 32.2, 41.5]
+| [ 68.2, 76.8]
+| —
+Table 3: T6 reach-phase paired swap matrix.
+The pattern is robust across three independent executions of the
+same matrix: the original $N{=}30$ GPU-workstation run and an
+$N{=}30$ state-logging re-run (used in section 5 for the
+mechanism breakdown) give swap= $2024$ column means of $64.2\%$ and
+$73.3\%$ , against $72.5\%$ in the $N{=}100$ evaluation reported
+here; the dominant-column/sibling-column ordering is identical in
+all three. The cell-level matrices of all executions are included
+in the released artifact bundle.
+4.2.4 Negative controls and atomic predictivity
+A structural alternative (“any swap hurts because composed neural
+controllers are inherently fragile”) is ruled out by within-task
+negative controls. On T6, the three phases other than reach
+lack a high-quality ECM in any seed
+(table 1: max atomic success rate $\leq 32.0\%$ , with
+grasp and lift at or below $14.0\%$ ). Swapping ECMs in these phases produces no comparable
+column-mean shift on the corresponding $4{\times}4$ paired matrix:
+on grasp, lift, and place, swap-column
+means cluster within $7.8$ , $13.0$ , and $15.7$ pp respectively,
+a factor of $3.9$ – $7.9$ tighter than the $61.5$ pp spread on
+reach. The dominant-skill effect therefore requires a true
+high-quality ECM, not just a swap event. Numerically, the
+reach swap-column means rank $11.0\%$ , $17.5\%$ , $36.8\%$ ,
+$72.5\%$ in lockstep with the atomic-quality probes
+$3.0\%$ , $5.0\%$ , $27.0\%$ , $88.0\%$ of the corresponding seeds: the
+atomic probe of the swapped-in ECM monotonically predicts the column
+mean of the post-swap composition. The full $4\times 4$ paired
+swap matrices for the three negative-control phases are reported in
+table 12 (section 6.2). One further
+signature is visible across all three matrices: the primary= $2024$
+rows run $55$ – $83\%$ regardless of which phase is swapped, because
+the dominant reach ECM remains in those compositions
+throughout.
+4.2.5 A controlled weight-space test
+The evidence above is associational: the four candidate ECMs differ
+in training seed, so atomic quality co-varies with seed identity.
+To manipulate atomic quality directly we interpolate in weight
+space: for each sibling seed $s\in\{42,7,123\}$ we form the
+blended reach controller
+$\theta_{\alpha}=(1{-}\alpha)\,\theta_{s}+\alpha\,\theta_{2024}$
+for $\alpha\in\{0,0.1,\ldots,1.0\}$ , measure its atomic probe
+$q(\theta_{\alpha})$ , and measure the success rate of the composition
+that uses $\theta_{\alpha}$ at reach with all other phases
+fixed to seed $s$ ( $N{=}30$ paired episodes per point).
+Figure 6 shows the result. The paths are far from
+monotone: linear interpolation between independently trained SAC
+solutions crosses a region where the blended controller fails
+outright (atomic SR near $0\%$ for mid-range $\alpha$ ), a
+manifestation of the loss barrier between independent solutions.
+Composition success collapses and recovers at the same
+$\alpha$ values: across all $33$ interpolation points the pooled
+Pearson correlation between $q(\theta_{\alpha})$ and composition
+success is $r{=}0.94$ (per-path $r=0.98$ , $0.92$ , $0.99$ ; the
+pooled value is reported descriptively, since points along one
+path are serially dependent). The blended mid-path
+controllers were never produced by any training run, so the atomic
+probe predicts composition outcome for weight configurations
+outside the trained candidate set, and the prediction follows the
+probe rather than seed identity. This is the controlled
+weight-space perturbation that the associational reading calls
+for: moving a single phase’s weights continuously moves the
+composition’s deployment quality, point-by-point, in the direction
+the atomic probe indicates.
+Figure 6: Weight-space interpolation between sibling and dominant reach ECMs.
+4.3 Replication on a Second Task: Door
+The dominant-skill effect of section 4.2 rests on a
+single task. To test whether it is specific to T6 or a property of
+phase-decomposed skill execution more generally, we added a seventh
+task, T7_Door (a contact-rich door-opening task on the same
+Panda arm), trained $S{=}4$ phase ECMs per phase under the same seeds,
+and repeated the atomic-probe and paired-swap analysis at $N{=}30$ .
+T7 reproduces the effect, and one of its dominant cells fails to
+reproduce it in a way that sharpens the underlying mechanism.
+4.3.1 Atomic quality is again concentrated
+The T7 atomic matrix (table 4) concentrates quality in
+two cells. On grasp, the seed=42 ECM reaches $73.3\%$ atomic
+success ( $95\%$ CI $[56.7,90.0]$ ) while the three siblings stay at or
+below $3.3\%$ ( $[0.0,10.0]$ ): a $70$ pp gap with disjoint intervals,
+mirroring the concentration seen on T6. On place the seed=123
+ECM reaches $80.0\%$ ( $[63.3,93.3]$ ) against siblings at or below
+$20\%$ . As on T6, reach saturates (three of four seeds at or
+above $96.7\%$ ), so the dominance ranking is defined on the interior
+phases.
+| Phase
+| seed=42
+| seed=7
+| seed=123
+| seed=2024
+| reach
+| 100.0%
+| 0.0%
+| 96.7%
+| 96.7%
+| grasp
+| 73.3%
+| 0.0%
+| 0.0%
+| 3.3%
+| lift
+| 6.7%
+| 0.0%
+| 36.7%
+| 0.0%
+| place
+| 20.0%
+| 0.0%
+| 80.0%
+| 0.0%
+Table 4: T7_Door atomic-quality probe $q(c)$ over 30 episodes.
+4.3.2 A dominant upstream ECM drives composition
+The grasp paired-swap matrix (table 5)
+exhibits the conditional sign structure the mechanism predicts, here
+carried by the single grasp-bottlenecked primary (seed=7);
+on T6 the same logic appeared as a CI-disjoint column-level effect
+because reach was the universal bottleneck across primaries,
+whereas on T7 only one primary isolates grasp. The
+diagnostic row is the
+primary seed whose own grasp ECM fails (seed=7, atomic
+$0\%$ ): swapping in the dominant seed=42 grasp ECM raises
+composition success from $0\%$ to $83.3\%$ ( $[70.0,96.7]$ ), while
+swapping in any of the three low-quality grasp ECMs leaves it
+at $0\%$ . On this primary, composition outcome is determined by the
+inclusion of the one high-atomic-quality grasp ECM, not by
+the swap event. The other three primaries do not isolate
+grasp. Seeds 42 and 123 already carry strong reach
+ECMs and saturate ( $\geq 90\%$ ) whichever grasp ECM is swapped
+in, because grasp is not their bottleneck. Seed 2024 is
+non-saturated (its own composition reaches $36.7\%$ ) but its row does
+not track grasp atomic quality: its four swaps span
+$36.7$ – $53.3\%$ with mutually overlapping bootstrap CIs (the
+row-maximal swap-in of seed=123 at $53.3\%$ $[36.7,70.0]$ versus the
+dominant seed=42 at $43.3\%$ $[26.7,63.3]$ ), so the dominant
+grasp ECM not producing this row’s maximum reflects $N{=}30$
+sampling noise, and the primary is uninformative about grasp
+dominance rather than contradicting it. The positive replication therefore rests on the one primary where
+grasp is the binding constraint (seed=7); we treat it as a
+single-task replication of the effect, not as a column-level
+re-demonstration.
+|
+| swap= $\mathbf{42}$
+| swap=7
+| swap=123
+| swap=2024
+| diag.
+| primary= $\mathbf{42}$
+| 100.0
+| 100.0
+| 100.0
+| 100.0
+| 100.0
+| primary=7
+| 83.3
+| 0.0
+| 0.0
+| 0.0
+| 0.0
+| primary=123
+| 100.0
+| 96.7
+| 100.0
+| 90.0
+| 100.0
+| primary=2024
+| 43.3
+| 36.7
+| 53.3
+| 36.7
+| 36.7
+Table 5: T7_Door grasp-phase paired swap matrix.
+4.3.3 The dominant phase must be upstream
+T7 supplies a within-task negative case that T6 could not.
+place has its own dominant ECM (seed=123, $80.0\%$ atomic),
+but it sits at the end of the phase sequence. Swapping this
+high-quality place ECM into the failed seed=7 composition does
+not rescue it: composition success stays at $0.0\%$ , against $83.3\%$
+for the upstream grasp swap. A strong terminal-phase ECM
+cannot recover an episode that has already failed upstream, because
+the composition never reaches a state in which the place
+controller acts. The dominant-skill effect therefore requires the
+high-quality ECM to lie early enough in the phase sequence to govern
+the composition outcome: reach on T6 and grasp on T7
+satisfy this, a dominant place ECM does not. This refines the
+criterion. The atomic-quality probe predicts composition reliability
+for an updated module to the extent that the module’s phase lies on
+the critical path to task completion.
+4.3.4 Scope of the replication
+T7 replicates the dominant-skill effect and suggests a critical-path
+condition on it; it is not a second instance of the full
+selector study. We evaluate it at $N{=}30$ rather than $N{=}100$ , and
+we do not repeat the weight-space interpolation or the Hybrid Selector
+cost benchmark on it, which remain T6 results. The evaluation-resolution
+caution that applies to selector gold-label verdicts near the
+acceptance tolerance (table 7) does not weaken the T7
+conclusions: they rest on a $70$ pp disjoint-CI atomic gap and a
+$0\%{\to}83.3\%$ paired jump, both far outside any tolerance band,
+where $N{=}30$ is adequate. What T7 establishes is
+that the effect underlying the test-selection criterion (one
+high-atomic-quality module on the critical path governs composition
+success) is not an artifact of a single task. The full T7 atomic,
+grasp, and place matrices are in the released
+artifact bundle.
+4.4 Boundary: When Atomic Quality Saturates
+The dominant-skill effect described in section 4.2
+requires variation in atomic skill quality across versions:
+some ECMs must be markedly stronger than others. We characterize the
+boundary of this effect using a task on which all atomic ECMs are
+equally strong.
+On T1_Pick, a single-arm pick of one object from a fixed table
+position, every (seed, phase) ECM in our library achieves
+$q(c)=100\%$ atomic success rate (table 13). All
+four seeds saturate from the first training iteration and hold
+$100\%$ across $15$ iterations of the standard schedule; on the
+$N{=}30$ atomic-probe evaluation, every one of the
+$4\text{ seeds}\times 4\text{ phases}=16$ cells reports
+$100\%$ success ( $30/30$ episodes per cell, $480$ in total;
+table 13, section 6.2). The candidate set is
+uniformly saturated; there is no dominant cell.
+By the mechanism of section 4.2, when every candidate ECM
+contributes equally well, every composition is equally successful and
+swapping any phase’s ECM cannot shift outcomes. T1 is therefore a
+boundary case consistent with our mechanism: composition
+is robust to swap, precisely because there is no atomic-quality
+variation for the dominant-skill effect to act on.
+4.5 Why Behavioral Distance Fails to Predict Dominance
+A natural alternative hypothesis is that the dominant ECM should be
+behaviorally atypical: with action distribution distinct from
+the others, the dominant ECM might be detectable by a cheap,
+model-free distance metric. We test this hypothesis directly. For
+each phase we compute the per-ECM mean off-diagonal action $L^{2}$
+distance to its three siblings, evaluated over the paired episode
+pool, and ask whether the dominant cell ranks first. Within T6
+reach, the dominant ECM (seed= $2024$ , atomic SR $88.0\%$ )
+is rank $3$ of $4$ by mean pairwise distance ( $3.349$ ); the
+most-distant ECM is the near-zero-SR seed= $7$ at $3.543$ ;
+and the within-phase Spearman correlation between mean pairwise
+distance and atomic SR is negative ( $\rho=-0.4$ ; descriptive,
+$n{=}4$ ). Pooled across
+all $16$ T6 (seed, phase) cells the correlation is moderate
+( $\rho=0.70$ , bootstrap $95\%$ CI $[0.27,0.90]$ ), yet the
+ranking it induces still misses the dominant module: the dominant
+cell sits at rank $7$ of $16$ by mean pairwise distance, so a
+top- $1$ distance rule fails both within its phase and across the
+matrix. On T3 and T4
+atomic SR is degenerate at $0\%$ on nearly every cell, so the
+within-task ranking carries no information and the refutation is
+defined only on T6. The combined evidence: behavioral distance is
+a poor detector of the dominant cell: it places it near the
+middle of its phase, not at the top. Table 6 reports the per-(task, phase) off-diagonal
+summary; the full $12$ -panel pairwise distance grid is visualized
+in fig. 8 (section 6.3).
+| Task
+| reach
+| grasp
+| lift
+| place
+| T6
+| 3.40
+| 3.00
+| 3.07
+| 3.51
+| T3
+| 2.71
+| 2.66
+| 2.59
+| 1.90
+| T4
+| 1.51
+| 1.06
+| 1.81
+| 0.94
+Table 6: Mean off-diagonal action $L^{2}$ distance per (task, phase).
+4.6 Hybrid Selector Benchmark: Cost-vs-Safety Trade-off
+We now benchmark the selectors defined in section 3.5
+against the gold label. The selector definitions, the Hybrid Selector
+pseudocode (algorithm 1), and per-decision cost analysis all
+appear in section 3.5; this section reports the
+empirical cost–quality trade-off.
+4.6.1 Results on T6 (success-rate oracle)
+Table 8 reports gold-label match at $\tau{=}5$ pp on T6
+across 48 update events ( $4{\times}3$ ordered seed pairs $\times$ 4
+phases), with every probe evaluated at $N{=}100$ paired episodes.
+The zero-cost AtomicOnly selector matches the gold label on
+$36/48=75.0\%$ of events, the same count as FullReval
+( $36/48$ ): the
+$2\times 2$ disagreement table is symmetric (both correct $32$ ,
+AtomicOnly-only $b{=}4$ , FullReval-only $c{=}4$ ;
+McNemar exact $p{=}1.0$ ). With only $8$ discordant events the test
+has power against large differences only, so we read this as no
+detectable difference rather than demonstrated equivalence. Hybrid $(m{=}10)$ triggers FullReval on
+$24$ of $48$ events ( $50\%$ cost) and reaches $39/48=81.25\%$ ,
+the best match of all seven selectors; it never loses to FullReval
+on any event (wins $3$ , loses $0$ ; McNemar $p{=}0.25$ ), and of the
+$16$ (phase $\times$ new-seed) update clusters none favours
+FullReval over it ( $3$ favour the Hybrid, $13$ tie; cluster
+permutation $p{=}0.25$ , $B{=}5000$ ). Against a Random selector
+that spends the identical FullReval budget on uniformly chosen
+events (applying the AtomicOnly rule on the rest; $4000$ MC
+iterations), the Hybrid’s match rate is significant: Random reaches
+$75.1\%$ on average ( $95\%$ MC interval $[68.8,81.2]$ ) and
+attains the Hybrid’s $81.25\%$ or better with probability
+$0.039$ .
+4.6.2 Evaluation resolution changes the conclusion
+The original version of this experiment, evaluated at $N{=}30$
+episodes per probe, told a different story: AtomicOnly $64.6\%$ ,
+Hybrid( $m{=}10$ ) $75.0\%$ , FullReval $87.5\%$ , with the
+AtomicOnly-vs-FullReval gap significant at $p{=}0.013$ . A
+fixed-prefix $N{=}30$ subsample of the present data reproduces
+that pattern ( $64.6\%$ / $75.0\%$ / $85.4\%$ ), so the reversal is
+driven by evaluation resolution, not by platform or protocol
+(table 7). The mechanism is the interaction between
+gold-label granularity and the tolerance band: at $N{=}30$ the
+success-rate grid is $3.33$ pp coarse and few measured drops land
+inside the $\tau$ -acceptance band, so FullReval
+rarely disagrees with the zero-tolerance gold label; at $N{=}100$
+the grid is $1$ pp fine, $12$ of $48$ events land in the band
+(eleven strict drops and one exact tie), and
+FullReval mismatches the gold label on every one of them
+( $25.0\%$ unsafe, section 4.7). Full revalidation’s
+apparent advantage at coarse resolution is an artifact of
+measurement granularity, and test-selection studies that benchmark
+against an empirical revalidation oracle should report the
+evaluation resolution alongside the verdicts.
+| Selector
+| match % at $N{=}30$ prefix
+| match % at $N{=}100$
+| AtomicOnly
+| 64.6
+| 75.0
+| Hybrid( $m{=}10$ )
+| 75.0
+| 81.2
+| FullReval
+| 85.4
+| 75.0
+Table 7: Resolution sensitivity of the selector benchmark ( $N{=}30$ versus $N{=}100$ gold labels).
+4.6.3 Gold-label robustness
+The gold label above is computed from the same $N{=}100$ episode
+pool the selectors observe, which makes FullReval’s band
+mismatches definitional rather than sampled. Two checks show the
+conclusions are not artifacts of this convention. First, a
+split-half design separates the pools: selectors observe episodes
+$1$ – $50$ and the gold label is computed from episodes
+$51$ – $100$ , and vice versa. In both directions FullReval’s
+advantage over the zero-cost probe is at most a single event
+(match $64.6\%$ vs $70.8\%$ in one direction, $75.0\%$ vs
+$72.9\%$ in the other), and Hybrid( $m{=}10$ ) matches or improves
+on every alternative’s unsafe rate and fault-detection sensitivity
+( $20.8\%$ / $60.0\%$ and $16.7\%$ / $61.9\%$ , the latter pair tying
+FullReval); the Hybrid’s own match rates ( $68.8\%$ and $77.1\%$ )
+sit within half-to-half variability and trail AtomicOnly in one
+direction. Second, sweeping
+the tolerance: at $\tau\in\{2,5,10\}$ pp the Hybrid holds the
+highest full-pool match ( $85.4$ / $81.2$ / $79.2\%$ , sharing the
+maximum with FullReval at $\tau{=}2$ ) while FullReval
+decays from $85.4\%$ to $70.8\%$ as the band widens and
+AtomicOnly stays near $75\%$ throughout; the $\tau{=}0$ column is
+degenerate by construction, since FullReval then differs from the
+gold label only on exact ties. The qualitative conclusions (the
+zero-cost probe loses nothing relative to full revalidation, and
+margin-gating buys safety per unit of budget) hold under every
+convention tested; the superlative “best match” is specific to
+the full-pool gold label at $\tau{=}5$ .
+4.6.4 Code-level RTS baseline
+For completeness we instantiate an Ekstazi-style file-dependency
+selector (Gligoric et al., 2015) on the same $48$ events. At
+source granularity it selects nothing: the training code is
+byte-identical across ECM versions, the dependency diff is empty,
+and the selector reduces to Naive ( $50.0\%$ match, $50.0\%$
+unsafe). At weight-file granularity it selects everything: the
+checkpoint hash changes for every update event by construction,
+every dependent composition is re-tested, and the selector reduces
+to FullReval at cost $1.0$ . Either granularity sits at an endpoint
+of the cost axis; neither can route budget by expected behavioral
+impact, which is the capability the atomic margin provides.
+| Selector
+| Gold-label match [ $95\%$ CI]
+| Cost
+| Naive (accept all)
+| 50.0% [ 35.4, 64.6]
+| 0%
+| Freeze (reject all; BLADE/SymSkill)
+| 50.0% [ 35.4, 64.6]
+| 0%
+| AtomicOnly
+| 75.0% [ 62.5, 87.5]
+| 0%
+| FullReval
+| 75.0% [ 62.5, 85.4]
+| 100%
+| Hybrid( $m{=}10$ )
+| 81.2% [ 68.8, 91.7]
+| 50.0%
+| Hybrid( $m{=}20$ )
+| 77.1% [ 64.6, 87.5]
+| 66.7%
+| Hybrid( $m{=}30$ )
+| 77.1% [ 64.6, 87.5]
+| 83.3%
+Table 8: T6 gold-label match rate at $N{=}100$ evaluation.
+4.6.5 Cross-task pattern (mixed-oracle caveat)
+Extending the benchmark to T3 and T4 introduces a methodological
+subtlety: on these two tasks all atomic policies achieve $0\%$
+task-success rate (section 7), so the oracle there is defined
+on reward instead (section 4.1). Because a
+reward-oracle match and an SR-oracle match are not directly
+comparable, we
+treat the $96$ reward-oracled events as an exploratory extension
+and report the full per-task and aggregate tables in
+section 6.4. Two observations carry over: AtomicOnly
+(cost $0$ ) is within $3$ pp of FullReval (cost $100\%$ ) on the
+aggregate, and on T3 and T4 specifically AtomicOnly beats
+FullReval, reflecting that when composition signals are noisy or
+collapsed a per-skill probe can be cleaner than a per-composition
+probe. On the aggregate, however, the Hybrid’s separation from
+FullReval is negligible (section 6.4); the T6 results
+above are the methodologically conservative evidence for the
+Hybrid Selector. We report bootstrap $95\%$ CIs throughout,
+following Agarwal et al. (2021)’s recommendations for
+sparse-trial RL benchmarks.
+4.7 Safety: False-Negative and False-Positive Rates
+The oracle-match rate reported above conflates two error modes that
+the regression-testing literature
+(Rothermel and
+Harrold, 1996; Yoo and Harman, 2012) keeps separate. A
+false-negative (unsafe) disagreement is a missed regression:
+full revalidation would have flagged a faulty composition; the
+criterion would not. A false-positive (conservative)
+disagreement is a spurious failure: the criterion flags a
+composition that full revalidation would have passed. These are not
+symmetric under deployment use: false negatives release
+silently-broken compositions to production, while false positives
+only inflate test cost. Table 9 reports the split for
+each strategy on T6, where the success-rate oracle is well-defined;
+the mixed-oracle cross-task aggregate is reported in
+table 15 (section 6.4).
+Table 9: Safety decomposition of the T6 gold-label match rate.
+|
+| Match %
+| Unsafe %
+| Cons %
+| Sens %
+| Cost
+| Naive
+| 50.00
+| 50.00
+| 0.00
+| 0.0
+| 0.000
+| AtomicOnly
+| 75.00
+| 22.92
+| 2.08
+| 54.2
+| 0.000
+| Hybrid( $m{=}10$ )
+| 81.25
+| 18.75
+| 0.00
+| 62.5
+| 0.500
+| Hybrid( $m{=}20$ )
+| 77.08
+| 22.92
+| 0.00
+| 54.2
+| 0.667
+| Hybrid( $m{=}30$ )
+| 77.08
+| 22.92
+| 0.00
+| 54.2
+| 0.833
+| Random@cost $=0.500$
+| 75.1
+| 23.9
+| 1.0
+| 52.2
+| 0.500
+| FullReval
+| 75.00
+| 25.00
+| 0.00
+| 50.0
+| 1.000
+Figure 7: Fault-detection sensitivity versus per-event cost on T6.
+Three findings stand out. First, Hybrid( $m{=}10$ ) attains both the
+lowest unsafe rate of the budget-spending selectors ( $18.75\%$ ,
+against $22.92\%$ for AtomicOnly and $25.0\%$ for FullReval) and
+the highest fault-detection sensitivity ( $62.5\%$ ), at half of
+FullReval’s cost; Freeze trivially catches every regression by
+rejecting everything and is excluded from this comparison. Second,
+the $25.0\%$ unsafe rate on FullReval itself is informative: it
+counts the twelve events whose measured drop falls inside the
+$\tau{=}5$ pp acceptance band (including one exact tie on the
+$N{=}100$ pool), and it therefore bounds from below the unsafe
+rate of any $\tau$ -tolerant criterion operating on the same
+observable. The underlying verdicts
+are finite-sample Monte-Carlo estimates: re-executing the same
+composition on a fresh episode pool can flip a verdict near the
+acceptance boundary, the compositional-ML analogue of a flaky
+test (Luo et al., 2014), and the tolerance band is the mechanism
+that absorbs such verdict instability at a measured safety cost;
+the resolution analysis of section 4.6 shows that this
+band is exactly what coarse evaluation hides.
+The single exact tie (lift, $2024\to 123$ ) does not
+drive any conclusion: relabeling it as a pass lifts AtomicOnly and
+FullReval to $77.08\%$ and Hybrid( $m{=}10$ ) to $83.33\%$ with the
+ordering unchanged.
+Third, comparison
+against a Random selector at exactly matched cost ( $0.50$ ;
+Monte-Carlo estimate, $4000$ iterations) shows the margin is doing
+real routing work: Random reaches $75.1\%$ match against the
+Hybrid’s $81.25\%$ ( $P(\mathrm{Random}\geq\mathrm{Hybrid})=0.039$ ) and $52.2\%$ sensitivity against the Hybrid’s $62.5\%$
+( $P=0.066$ ). The match advantage is significant, the sensitivity
+advantage directional; both are consistent with the margin-gated
+criterion routing scarce FullReval budget toward events where it
+reduces missed regressions, the regression-testing property the
+match rate alone cannot
+expose. We do not report
+APFD (Elbaum et al., 2000; Rothermel et al., 2001) as a primary
+metric here: APFD presumes an ordered test suite, while our
+selectors emit independent per-composition decisions; the
+fault-detection sensitivity reported above is the natural analogue.
+The corresponding decomposition on the mixed-oracle cross-task
+aggregate is reported in section 6.4.
+5 Discussion
+5.1 The Dominant-Skill Effect as a Per-Skill Regression-on-Update Phenomenon
+We interpret the dominant-skill effect as the per-skill instance of
+the regression-on-update phenomenon studied in the
+backward-compatibility literature
+(Bansal
+et al., 2019; Shen et al., 2020; Yan et al., 2021):
+even when an updated function is on average no worse, it can flip
+individual downstream decisions in ways the old function did not.
+The same asymmetry explains the vanishing population mean: swapping
+toward and away from the dominant ECM produce gains and losses of
+comparable magnitude, so the signal lives in the conditional
+structure rather than the marginal mean. A naive methodology that
+reports population-mean $\Delta$ under swap will therefore
+systematically miss the phenomenon.
+5.2 Alternative Mechanisms Tested Directly
+A natural prior is that a high-quality atomic ECM is robust across
+a wider range of hand-off state distributions than its
+lower-quality siblings. We tested three refinements of this
+robustness-asymmetry story on T6 reach:
+(a) hand-off state coverage: the dominant ECM may visit a
+wider region of phase-end states, so any downstream phase finds
+itself in-distribution;
+(b) action smoothness: smoother action trajectories reduce
+contact discontinuities at phase transitions, an effect related to
+T-STAR’s terminal-state regularization (Lee et al., 2021);
+(c) trajectory-length distribution: a dominant ECM may
+finish its phase faster (or slower) on average, leaving the
+downstream phase a larger time budget.
+We measured (a) directly. For each of the four T6 reach
+ECMs we collected the phase-end state vector ( $\dim{=}218$ ) over
+$N{=}120$ episodes (30 episodes $\times$ 4 swap configurations) and
+computed pairwise Wasserstein-2 distance under a diagonal-Gaussian
+approximation, the L2 shift to the pooled centroid, and the
+sum of per-dimension variances ( $\sum\mathrm{diag}\,\mathrm{Cov}$ ).
+The dominant ECM (seed ${=}2024$ ) is neither shifted further
+from the pooled centroid nor wider than its siblings
+(table 10, rows (a)).
+The mean pairwise W2 between the dominant and the
+three siblings is $28.1$ , smaller than the sibling-to-sibling mean
+of $34.7$ ; the dominant distribution is $-23.6\%$ less shifted
+from the pooled centroid and $-29.7\%$ narrower than the sibling
+mean, with greater per-dimension variance on only $4.6\%$ of the
+$218$ dimensions. Mechanism (a) is therefore not supported
+in the present data: the dominant ECM’s phase-end state distribution
+is, if anything, more concentrated and more central.
+We then measured (b) and (c) on a follow-up rollout of the same
+$16$ configurations with per-step action and per-step state logging
+enabled ( $120$ episodes per ECM, reach phase truncated at the
+framework boundary $T{=}62$ steps). Mechanism (b) is the per-episode
+mean step-to-step action change
+$\langle\|\mathbf{a}_{t}-\mathbf{a}_{t-1}\|_{2}\rangle_{t}$ ;
+mechanism (c) is the per-episode L2 path length through state
+space $\sum_{t}\|\mathbf{s}_{t+1}-\mathbf{s}_{t}\|_{2}$ . Lower values
+on either metric indicate the proposed mechanism (smoother / more
+efficient); table 10 reports all three channels.
+| seed
+| 42
+| 7
+| 123
+| 2024 (dominant)
+| atomic SR (%)
+| 5.0
+| 3.0
+| 27.0
+| 88.0
+| (a) $\sum\mathrm{diag}\,\mathrm{Cov}$ (width, $\uparrow$ predicted)
+| 3443
+| 3181
+| 357
+| 1635
+| (a) $\|\mu_{s}-\bar{\mu}\|_{2}$ (shift, $\uparrow$ predicted)
+| 7.10
+| 5.81
+| 5.55
+| 4.70
+| (b) action smoothness ( $\downarrow$ predicted)
+| 2.27
+| 2.98
+| 0.76
+| 1.48
+| (c) traj. length ( $\downarrow$ predicted)
+| 4567
+| 4911
+| 2787
+| 3855
+Table 10: Alternative-mechanism measurements for the four T6 reach ECMs.
+On both (b) and (c) the dominant ECM is not the
+extreme: it ranks $2$ of $4$ on each metric, with the lower-quality
+seed= $123$ (atomic SR $27.0\%$ ) holding the smoothest and shortest
+spots. Pairwise bootstrap $95\%$ CIs confirm the dominant ECM is
+significantly smoother than seeds= $42$ and $7$ (mean $\Delta{<}0$ ,
+CI excludes zero) but significantly rougher than seed= $123$
+(mean $\Delta{>}0$ , CI excludes zero); the same pattern holds for
+trajectory length. The conclusion matches (a): no single
+channel of (a) hand-off coverage, (b) action smoothness, or
+(c) trajectory length identifies the dominant ECM as an outlier on
+its own. A direct joint test (section 6.5) sharpens the
+conclusion: pairing the channels adds nothing under a linear
+read-out (joint area under the ROC curve, AUC, $0.68$ vs $0.67$ for the best marginal), and
+although a nonlinear read-out can distinguish every ECM from every
+other (each policy carries its own behavioral signature, $k$ NN AUC
+$0.94$ – $1.00$ ), dominance does not align with behavioral
+atypicality: the dominant ECM ranks last of the four under
+both linear and nonlinear atypicality scores. An unsupervised
+detector of behavioral unusualness would flag a $0\%$ -success
+sibling, not the dominant module; what the atomic probe measures
+is therefore not behavioral atypicality, and identifying its
+structural basis is open future work.
+5.3 Connection to Typed-Composition Literature and Deployment
+Our findings reinforce the typed-composition thread
+(Liu et al., 2024; Shao et al., 2025; Mishra et al., 2023) that pre/post-
+condition structure is the right level at which to reason about
+compositional behavior. Where prior work stops at constructing
+such structure, we add a complementary observation: even with
+identical type signatures, two ECM versions can produce dramatically
+different composition outcomes, and the difference is captured by an
+atomic-quality probe rather than by any structural metric. Concretely
+for deployment, every candidate skill update should be probed
+atomically first; composition probes (far more expensive)
+should be invoked only when the atomic margin is insufficient. At
+the evaluation resolution of this paper that policy is not merely
+cheaper: it yields the best gold-label agreement of every selector
+benchmarked, because the atomic margins are large exactly where
+the probe is trusted, leaving it far less exposed to the tolerance
+band that erodes the composition probe’s own verdicts.
+6 Additional Analyses
+This section collects supporting analyses referenced in the main text: per-cell confidence intervals, the within-task negative-control swap matrices and saturation data, the behavioral-distance grid, the exploratory cross-task reward-oracle extension, and the joint behavioral-channel test.
+6.1 Per-Cell Confidence Intervals
+This section tabulates the per-cell bootstrap $95\%$ confidence
+intervals (B ${=}5000$ , $N{=}100$ paired episodes per cell)
+underlying the point estimates of
+tables 1 and 3.
+|
+| swap=42
+| swap=7
+| swap=123
+| swap=2024
+| primary=42
+| 16.0 [09.0,23.0]
+| 13.0 [07.0,20.0]
+| 28.0 [19.0,37.0]
+| 68.0 [59.0,77.0]
+| primary=7
+| 29.0 [20.0,38.0]
+| 19.0 [12.0,27.0]
+| 48.0 [38.0,58.0]
+| 74.0 [65.0,82.0]
+| primary=123
+| 08.0 [03.0,14.0]
+| 00.0 [00.0,00.0]
+| 31.0 [22.0,40.0]
+| 77.0 [68.0,85.0]
+| primary=2024
+| 17.0 [10.0,25.0]
+| 12.0 [06.0,19.0]
+| 40.0 [30.0,50.0]
+| 71.0 [62.0,80.0]
+Table 11: Per-cell T6 reach-phase paired-swap success rate with $95\%$ CIs.
+6.2 Negative-Control Swap Matrices and Saturation Data
+Table 12 reports the full $4\times 4$ paired swap
+matrices for the three T6 phases that lack a high-quality ECM
+(section 4.2); table 13 reports the
+saturated T1 atomic-probe matrix underlying the boundary case
+(section 4.4).
+|
+| swap=42
+| swap=7
+| swap=123
+| swap=2024
+| grasp (column spread $7.8$ pp)
+| primary=42
+| 16.0
+| 30.0
+| 24.0
+| 24.0
+| primary=7
+| 26.0
+| 36.0
+| 32.0
+| 30.0
+| primary=123
+| 31.0
+| 28.0
+| 22.0
+| 41.0
+| primary=2024
+| 63.0
+| 73.0
+| 83.0
+| 65.0
+| column mean
+| 34.0
+| 41.8
+| 40.2
+| 40.0
+| lift (column spread $13.0$ pp)
+| primary=42
+| 17.0
+| 24.0
+| 16.0
+| 16.0
+| primary=7
+| 17.0
+| 37.0
+| 08.0
+| 22.0
+| primary=123
+| 33.0
+| 33.0
+| 24.0
+| 30.0
+| primary=2024
+| 75.0
+| 78.0
+| 72.0
+| 72.0
+| column mean
+| 35.5
+| 43.0
+| 30.0
+| 35.0
+| place (column spread $15.7$ pp)
+| primary=42
+| 21.0
+| 23.0
+| 18.0
+| 19.0
+| primary=7
+| 23.0
+| 28.0
+| 07.0
+| 27.0
+| primary=123
+| 34.0
+| 37.0
+| 27.0
+| 25.0
+| primary=2024
+| 65.0
+| 82.0
+| 55.0
+| 68.0
+| column mean
+| 35.8
+| 42.5
+| 26.8
+| 34.8
+Table 12: T6 negative-control paired swap matrices for the three non-dominant phases.
+| Phase
+| seed=42
+| seed=7
+| seed=123
+| seed=2024
+| reach
+| 100%
+| 100%
+| 100%
+| 100%
+| grasp
+| 100%
+| 100%
+| 100%
+| 100%
+| lift
+| 100%
+| 100%
+| 100%
+| 100%
+| place
+| 100%
+| 100%
+| 100%
+| 100%
+Table 13: T1 atomic-quality probe across all four seeds.
+6.3 Behavioral-Distance Grid
+Figure 8 shows the full pairwise action $L^{2}$ distance grid
+underlying the per-(task, phase) summary of table 6. All
+twelve panels are visually uniform, and the dominant T6
+reach cell sits within the typical range of its siblings.
+Figure 8: Pairwise action $L^{2}$ distance between ECMs, per (task, phase).
+6.4 Cross-Task Reward-Oracle Extension
+The full cross-task selector benchmark introduced in
+section 4.6 is reported here. On T3 and T4 all atomic
+policies achieve $0\%$ task success, so the oracle and all probes
+substitute mean episode return for the success rate
+(section 4.1); the $144$ -event aggregate therefore mixes
+two oracles on different scales and is reported as an exploratory
+extension of the success-rate-oracled T6 evidence, not as primary
+support. The entire extension retains the original $N{=}30$
+evaluation, including its T6 column; the main-text T6 results use
+$N{=}100$ , and table 7 reports how the two
+resolutions relate. Figure 9 plots the corresponding
+cost–accuracy frontier per task and on the aggregate.
+| Selector
+| T6 (SR)
+| T3 (rew)
+| T4 (rew)
+| Avg. ( $n{=}144$ )
+| Naive
+| 43.8 [ 29, 58]
+| 56.2 [ 42, 71]
+| 54.2 [ 40, 69]
+| 51.4 [ 43, 60]
+| Freeze
+| 56.2 [ 42, 69]
+| 43.8 [ 29, 58]
+| 45.8 [ 31, 60]
+| 48.6 [ 40, 57]
+| AtomicOnly
+| 64.6 [ 52, 77]
+| 72.9 [ 60, 85]
+| 60.4 [ 46, 73]
+| 66.0 [ 58, 74]
+| FullReval
+| 87.5 [ 77, 96]
+| 64.6 [ 52, 77]
+| 54.2 [ 40, 69]
+| 68.8 [ 61, 76]
+| Hybrid( $m{=}10$ )
+| 75.0 [ 62, 85]
+| 75.0 [ 62, 88]
+| 54.2 [ 40, 69]
+| 68.1 [ 60, 76]
+| Hybrid( $m{=}20$ )
+| 81.2 [ 68, 90]
+| 66.7 [ 53, 78]
+| 54.2 [ 40, 67]
+| 67.4 [ 59, 74]
+| Hybrid( $m{=}30$ )
+| 87.5 [ 75, 94]
+| 64.6 [ 50, 77]
+| 54.2 [ 40, 67]
+| 68.8 [ 61, 76]
+Table 14: Per-task and cross-task oracle match rates.
+Figure 9: Cost–accuracy Pareto frontier for the seven selectors.
+Table 15: Safety decomposition on the 144-event cross-task aggregate.
+|
+| Match %
+| Unsafe %
+| Cons %
+| Sens %
+| Cost
+| Naive
+| 51.39
+| 48.61
+| 0.00
+| 0.0
+| 0.000
+| AtomicOnly
+| 65.97
+| 31.94
+| 2.08
+| 34.3
+| 0.000
+| Hybrid( $m{=}10$ )
+| 68.06
+| 29.86
+| 2.08
+| 38.6
+| 0.722
+| Hybrid( $m{=}20$ )
+| 67.36
+| 31.94
+| 0.69
+| 34.3
+| 0.875
+| Hybrid( $m{=}30$ )
+| 68.75
+| 31.25
+| 0.00
+| 35.7
+| 0.958
+| Random@cost $=0.722$
+| 67.9
+| 31.5
+| 0.6
+| 35.3
+| 0.722
+| FullReval
+| 68.75
+| 31.25
+| 0.00
+| 35.7
+| 1.000
+On this aggregate the Hybrid selectors do not separate from
+FullReval (Hybrid( $m{=}30$ ) and FullReval both reach $68.75\%$
+match), and the Hybrid’s fault-detection-sensitivity advantage over
+Random at matched cost is small ( $38.6\%$ vs $35.3\%$ , inside the
+Random $95\%$ MC interval). Both observations follow from the
+reward-oracled events, on which every atomic policy scores $0\%$
+task success (section 4.1): with no atomic-quality
+variation, margin-gating has no success-rate signal to route
+FullReval budget by. The T6 split (table 9) is
+where the criterion has signal to act on, which is why the paper’s
+claims are scoped to the success-rate-oracled setting.
+6.5 Joint Behavioral-Channel Test
+Section 5 reports that none of the three behavioral channels
+(hand-off coverage, action smoothness, trajectory length) identifies
+the dominant ECM on its own. This section tests the natural
+follow-up: whether a joint statistic over those channels
+recovers the dominance signal that the marginals miss.
+From the instrumented re-rollout of the $16$ T6 reach
+configurations (per-step actions and states; $N{=}120$ episodes per
+reach ECM), we compute three per-episode features: mean step-to-step
+action change (smoothness), L2 distance of the phase-end state
+to the pooled centroid (coverage centrality), and state-space path
+length. Episodes group by the swapped-in reach ECM.
+Feature-level dependence between matched episodes (same
+initial-state seed, different primary) is negligible: matched-pair
+correlations lie in $[-0.32,0.37]$ and episode-seed intraclass
+correlations lie between $-0.06$ and $-0.01$ across the three
+features, so all $120$ episodes per ECM enter the analysis, with
+cross-validation folds grouped by initial-state seed to rule out
+leakage.
+For the dominant ECM against its three pooled siblings,
+location-based marginal discriminability is weak on every channel
+(Mann–Whitney AUC: smoothness $0.67$ , centrality $0.64$ , path
+length $0.61$ ), and pairing the channels adds nothing under a
+linear read-out: the joint smoothness $\times$ centrality Fisher-LDA
+score reaches AUC $0.68$ against $0.67$ for the best marginal
+under identical grouped folds (gain $+0.007$ ); adding path length
+reaches $0.76$ . A nonlinear read-out changes the picture in an
+instructive way: a $k$ -nearest-neighbour score on the same two
+features reaches AUC $0.94$ , and $0.94$ on smoothness alone,
+because the dominant ECM occupies a narrow mid-range smoothness
+band between its siblings’ modes. The behavioral channels
+therefore carry enough signal to distinguish every ECM from every
+other (each policy has its own signature), and the precise
+negative result is sharper than “no signal”: dominance does not
+align with behavioral atypicality. Ranking the four ECMs by
+one-vs-rest separability places the dominant ECM last under
+both read-outs (linear: $0.68$ against siblings at
+$0.70$ – $0.99$ ; $k$ NN: $0.94$ against siblings at
+$0.97$ – $1.00$ ), so an unsupervised detector that flags the
+behaviorally most unusual candidate would select a $0\%$ -success
+sibling and never the dominant module. The analysis script, the
+per-episode feature table, and all numbers above are included in
+the released artifact.
+7 Limitations and Future Work
+We organize the limitations under the four validity dimensions
+standard in empirical software engineering (Yoo and Harman, 2012):
+construct, internal, external, and conclusion validity.
+7.1 Construct Validity
+The atomic-quality probe $q(c)$ measures per-ECM Monte-Carlo success
+rate on its phase, while we use it as a predictor of
+composition reliability under update. The construct gap is real:
+$q$ is a per-module quantity, the property we want to test
+(post-update composition success) is a downstream interaction. The
+gap is bounded empirically by the agreement rates reported in
+table 9, but a probe that more directly measures
+“downstream composability” (for example a learned residual that
+predicts composition success from ECM behavior) could in principle
+narrow it further. A second construct caveat concerns the oracle
+itself. The cross-task algorithm comparison (table 14)
+uses a success-rate oracle on T6 but a reward oracle on T3 and T4
+out of necessity, so its average should be read as suggestive
+rather than a clean cross-oracle aggregate. The FullReval probe is
+itself empirical: its $25.0\%$ unsafe rate against the
+zero-tolerance gold label on T6 (table 9) is the
+$\tau$ -tolerance acceptance band, the underlying Monte-Carlo
+verdicts are subject to flaky-test-style instability near the
+acceptance boundary (Luo et al., 2014), and the size of the band
+itself depends on the evaluation resolution
+(table 7).
+7.2 Internal Validity
+The dominant-skill effect is an associational finding (a single
+high-atomic-quality ECM correlates with composition success). We
+directly tested and refuted three plausible alternative
+mechanisms (hand-off-state coverage, trajectory smoothness, and
+trajectory length, section 5) together with their joint
+combination (section 6.5), and the effect is
+verified by an independent re-run with state logging. The
+behavioral-distance metrics that would offer a competing prediction
+fail on T6, the task on which we collected the off-policy behavioral
+data; on
+T3 and T4 atomic success collapses to $0\%$ and the ranking carries
+no information (section 4.5). Beyond these cross-checks,
+the weight-space interpolation of section 4.2 supplies
+the mechanistically isolating manipulation that an associational
+reading calls for: holding everything fixed except one phase’s
+weights, composition success follows the atomic probe
+point-by-point ( $r{=}0.94$ ) through blended configurations no
+training run produced. What remains open is a structural account
+of which weight-space property the probe is detecting.
+7.3 External Validity
+The dominant-skill effect underlying the criterion is now
+established on two tasks: the dual-arm peg-in-hole task T6 and the
+added door-opening task T7 (section 4.3), the latter also
+yielding the critical-path refinement. The headline cost/safety
+numbers in table 9 and fig. 7, the
+weight-space interpolation, and the Hybrid Selector benchmark are
+nonetheless estimated on the single success-rate-oracled task T6;
+T7 is evaluated only at $N{=}30$ and does not repeat the selector
+study. The boundary case (T1) and the behavioral-distance
+refutation, which is informative only on T6, buttress but do not
+multiply that evidence. Four of our six sweep tasks
+(T2–T5) reached $0\%$ atomic success under our standard SAC
+schedule, so the effect is undefined there. We do not claim it is
+absent, only that the schedule yields no measurable candidate
+set. We attempted T3_Stack scaling along two arms before falling
+back to the deep-T6 framing. The longer-schedule arm trained for
+$26$ iterations on T3_Stack seed= $2024$ under the default reward
+and produced no success-rate transients in any iteration,
+indicating that schedule extension alone is not the bottleneck.
+The reward-shaping arm modified the environment’s reward function
+( $r_{\text{lift}}$ base $1{\to}2$ , alignment bonus $0.5{\to}1$ ,
+$r_{\text{stack}}$ $2{\to}4$ ) and trained seed= $42$ for $30$
+iterations; this arm produced $8$ success-rate transients all at
+$1/30$ ( $3.33\%$ ) with reward sustained in $[4,7]$ versus the
+default arm’s $[3,5]$ , demonstrating that reward shaping does
+move atomic learning, but not enough to clear the $40\%$ – $80\%$
+Goldilocks zone our paired cross-seed swap matrix requires. T3’s
+sub-Goldilocks ceiling is therefore robust across both reward
+design and schedule extension. All experiments use the same
+robosuite Panda arm; cross-embodiment composition stability is an
+open direction. The cross-version swap protocol itself simulates
+update via independent retraining; realistic continual-learning
+updates (fine-tuning, reinforcement learning from human feedback (RLHF), domain adaptation) likely produce
+smoother version shifts on which the same atomic-probe criterion
+should still apply but with different effect sizes. The dominant
+ECM on T6 is identified at $S{=}4$ and should be read as
+“the highest-quality ECM” rather than a strict combinatorial
+claim; larger $S$ would likely reveal a continuum of quality with
+the same predictive structure.
+7.4 Conclusion Validity
+The statistical conclusions rest on paired McNemar exact-binomial
+tests, cluster-permutation tests respecting ECM-level dependence,
+$5000$ -iteration bootstrap confidence intervals on per-cell rates,
+and a $4000$ -iteration Monte-Carlo Random-at-matched-cost
+baseline. Sample sizes are $48$ paired update events per task,
+with every T6 probe evaluated at $N{=}100$ paired episodes; the
+$144$ -event cross-task aggregate (section 6.4) mixes a
+success-rate oracle with a reward oracle, retains the original
+$N{=}30$ evaluation, and is reported as an appendix extension
+rather than primary evidence. The Pareto
+frontier in fig. 7 is a point estimate without
+explicit confidence regions on the Hybrid points themselves;
+MC error bars are reported for the Random
+baseline. Cluster-permutation $p$ -values are exact under the
+permutation null, and McNemar exact-binomial $p$ -values are exact
+under independence of paired outcomes; we do not adjust for
+multiple comparisons across selectors because the family is small
+and each selector is compared against the gold label, not pairwise
+against the others. The Hybrid-vs-Random comparison at matched
+cost reaches significance on match rate ( $P{=}0.039$ ) and is
+directional on sensitivity ( $P{=}0.066$ ); the Hybrid-vs-FullReval
+comparison is a weak dominance ( $3$ wins, $0$ losses, $p{=}0.25$ )
+rather than a significant gap, and we phrase it accordingly.
+Finally, the dependence of the selector ranking on evaluation
+resolution is itself part of the evidence and is reported
+explicitly (table 7) rather than averaged away.
+8 Conclusion
+We characterized composition stability under skill-update events in
+compositional robot policies. On the dual-arm peg-in-hole task a
+dominant-skill effect governs composition outcomes: a single
+high-atomic-quality ECM in the candidate set drives success,
+swapping it shifts the rate by up to $52$ pp, and a controlled
+weight-space interpolation shows composition success following the
+blended module’s atomic quality point-by-point ( $r{=}0.94$ ); the
+effect replicates on a second contact-rich task (Door), where the
+dominant module drives the outcome only from an upstream position on
+the phase sequence; on a
+saturated single-arm pick task the effect is by construction
+undefined; and off-policy behavioral-distance metrics fail to
+identify the dominant ECM on T6, the task on which they were
+measured. On the $48$ success-rate-oracled update events, the
+zero-cost atomic probe matches full revalidation with no
+detectable difference ( $75.0\%$ gold-label
+match each) and the Hybrid Selector built on it reaches the best
+match on the full-pool gold label ( $81.25\%$ ) at half of
+full-revalidation cost, matching or improving on every
+alternative’s unsafe rate and sensitivity under split-half gold
+labels, with
+full revalidation’s apparent
+superiority at coarse evaluation resolution exposed as a
+granularity artifact; a $96$ -event reward-oracle extension to two
+further tasks (section 6.4) is directionally consistent
+but mixes oracles. This is a principled test-selection criterion specifically targeting
+capability-update regression testing in continually-updated skill
+libraries. The contribution is demonstrated on two
+contact-rich tasks and verified by an independent re-run
+with state logging
+(sections 4.2 and 4.3); broader cross-task and
+cross-embodiment generalization
+remain the principal open questions, as detailed in section 7.
+Abbreviations
+AUC: area under the curve; CI: confidence interval; CPU: central processing unit; ECM: Embodied Capability Module; GPU: graphics processing unit; MC: Monte-Carlo; ML: machine learning; PPO: Proximal Policy Optimization; RL: reinforcement learning; RLHF: reinforcement learning from human feedback; RTS: regression test selection; SAC: Soft Actor-Critic; SR: success rate.
+Statements and Declarations
+Competing Interests
+The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+Funding
+No funding was received for conducting this study.
+Ethics Approval
+Not applicable. This study did not involve human participants, human data, or animal subjects. All experiments were conducted in simulation using the robosuite open-source manipulation framework.
+Consent to Participate
+Not applicable.
+Consent to Publish
+All authors have read and approved the final version of this manuscript and have given their consent for its publication.
+Author Contributions
+Xue Qin: Conceptualisation, implementation, experiments, project administration, writing – original draft.
+Simin Luan: Implementation, validation.
+Cong Yang: Supervision, conceptualisation, writing – review and editing.
+Zhijun Li: Supervision.
+Data Availability
+The evaluation data underlying every table and figure in this manuscript (the JSON outputs for the $N{=}100$ re-evaluation, the weight-space interpolation, the resolution analysis, and the Door replication) are openly available at https://github.com/s20sc/atomic-probe-governance under the Apache 2.0 license.
+Code Availability
+The training, evaluation, statistical-analysis, and figure-generation code is available in the same repository, with the companion simulation framework at https://github.com/s20sc/capability-evolution.
+References
+Yoo and Harman (2012)
+Yoo, S.,
+Harman, M.:
+Regression testing minimization, selection and prioritization: A
+survey.
+Software Testing, Verification and Reliability
+22(2),
+67–120
+(2012)
+https://doi.org/10.1002/stvr.430
+Rothermel and
+Harrold (1996)
+Rothermel, G.,
+Harrold, M.J.:
+Analyzing regression test selection techniques.
+IEEE Transactions on Software Engineering
+22(8),
+529–551
+(1996)
+https://doi.org/10.1109/32.536955
+Liu et al. (2024)
+Liu, W.,
+Nie, N.,
+Zhang, R.,
+Mao, J.,
+Wu, J.:
+Learning compositional behaviors from demonstration and language.
+In: Conference on Robot Learning (CoRL)
+(2024).
+https://arxiv.org/abs/2505.21981
+Shao et al. (2025)
+Shao, Y.S.,
+Zheng, Y.,
+Sun, S.,
+Chaudhari, P.,
+Kumar, V.,
+Figueroa, N.:
+SymSkill: Symbol and skill co-invention for data-efficient and reactive
+long-horizon manipulation.
+arXiv preprint arXiv:2510.01661
+(2025)
+arXiv:2510.01661
+Mishra et al. (2023)
+Mishra, U.A.,
+Xue, S.,
+Chen, Y.,
+Xu, D.:
+Generative skill chaining: Long-horizon skill planning with diffusion
+models.
+In: Conference on Robot Learning (CoRL)
+(2023).
+https://arxiv.org/abs/2401.03360
+Wang et al. (2023)
+Wang, G.,
+Xie, Y.,
+Jiang, Y.,
+Mandlekar, A.,
+Xiao, C.,
+Zhu, Y.,
+Fan, L.,
+Anandkumar, A.:
+Voyager: An open-ended embodied agent with large language models.
+arXiv preprint arXiv:2305.16291
+(2023)
+arXiv:2305.16291
+Zhang et al. (2023)
+Zhang, J.,
+Zhang, J.,
+Pertsch, K.,
+Liu, Z.,
+Ren, X.,
+Chang, M.,
+Sun, S.-H.,
+Lim, J.J.:
+Bootstrap your own skills: Learning to solve new tasks with large language
+model guidance.
+CoRL
+(2023)
+Wan et al. (2024)
+Wan, W.,
+Zhu, Y.,
+Shah, R.,
+Zhu, Y.:
+LOTUS: Continual imitation learning for robot manipulation through
+unsupervised skill discovery.
+In: IEEE International Conference on Robotics and Automation (ICRA)
+(2024).
+https://arxiv.org/abs/2311.02058
+Kim et al. (2024)
+Kim, M.J.,
+Pertsch, K.,
+Karamcheti, S.,
+Xiao, T.,
+Balakrishna, A.,
+Nair, S.,
+Rafailov, R.,
+Foster, E.,
+Lam, G.,
+Sanketi, P., et al.:
+OpenVLA: An open-source vision-language-action model.
+In: Conference on Robot Learning (CoRL)
+(2024).
+https://arxiv.org/abs/2406.09246
+Octo Model Team et al. (2024)
+Octo Model Team,
+Ghosh, D.,
+Walke, H.,
+Pertsch, K.,
+Black, K.,
+Mees, O.,
+Dasari, S.,
+Hejna, J.,
+Kreiman, T.,
+Xu, C., et al.:
+Octo: An open-source generalist robot policy.
+In: Robotics: Science and Systems (RSS)
+(2024).
+https://arxiv.org/abs/2405.12213
+Black et al. (2025)
+Black, K.,
+Brown, N.,
+Driess, D.,
+Esmail, A.,
+Equi, M.,
+Finn, C.,
+Fusai, N.,
+Groom, L.,
+Hausman, K.,
+Ichter, B., et al.:
+$\pi_{0}$ : A vision-language-action flow model for general robot
+control.
+In: Robotics: Science and Systems (RSS)
+(2025).
+https://arxiv.org/abs/2410.24164
+Zhu et al. (2020)
+Zhu, Y.,
+Wong, J.,
+Mandlekar, A.,
+Martín-Martín, R.,
+Joshi, A.,
+Nasiriany, S.,
+Zhu, Y., et al.:
+robosuite: A modular simulation framework and benchmark for robot learning.
+arXiv preprint arXiv:2009.12293
+(2020)
+arXiv:2009.12293
+Rothermel and
+Harrold (1997)
+Rothermel, G.,
+Harrold, M.J.:
+A safe, efficient regression test selection technique.
+ACM Transactions on Software Engineering and Methodology
+6(2),
+173–210
+(1997)
+https://doi.org/10.1145/248233.248262
+Graves et al. (2001)
+Graves, T.L.,
+Harrold, M.J.,
+Kim, J.-M.,
+Porter, A.,
+Rothermel, G.:
+An empirical study of regression test selection techniques.
+ACM Transactions on Software Engineering and Methodology
+10(2),
+184–208
+(2001)
+https://doi.org/10.1145/367008.367020
+Engström
+et al. (2010)
+Engström, E.,
+Runeson, P.,
+Skoglund, M.:
+A systematic review on regression test selection techniques.
+Information and Software Technology
+52(1),
+14–30
+(2010)
+https://doi.org/10.1016/j.infsof.2009.07.001
+Elbaum et al. (2000)
+Elbaum, S.G.,
+Malishevsky, A.G.,
+Rothermel, G.:
+Prioritizing test cases for regression testing.
+In: Proceedings of the 2000 ACM SIGSOFT International Symposium on
+Software Testing and Analysis (ISSTA 2000),
+pp. 102–112.
+ACM,
+New York, NY, USA
+(2000).
+https://doi.org/10.1145/347324.348910
+Rothermel et al. (2001)
+Rothermel, G.,
+Untch, R.H.,
+Chu, C.,
+Harrold, M.J.:
+Prioritizing test cases for regression testing.
+IEEE Transactions on Software Engineering
+27(10),
+929–948
+(2001)
+https://doi.org/10.1109/32.962562
+Gligoric et al. (2015)
+Gligoric, M.,
+Eloussi, L.,
+Marinov, D.:
+Practical regression test selection with dynamic file dependencies.
+In: Proceedings of the 2015 International Symposium on Software
+Testing and Analysis (ISSTA 2015),
+pp. 211–222.
+ACM,
+Baltimore, MD, USA
+(2015).
+https://doi.org/10.1145/2771783.2771784
+Shi et al. (2019)
+Shi, A.,
+Zhao, P.,
+Marinov, D.:
+Understanding and improving regression test selection in continuous
+integration.
+In: 2019 IEEE 30th International Symposium on Software Reliability
+Engineering (ISSRE),
+pp. 228–238.
+IEEE,
+Berlin, Germany
+(2019).
+https://doi.org/10.1109/ISSRE.2019.00031
+Machalica
+et al. (2019)
+Machalica, M.,
+Samylkin, A.,
+Porth, M.,
+Chandra, S.:
+Predictive test selection.
+In: 2019 IEEE/ACM 41st International Conference on Software
+Engineering: Software Engineering in Practice (ICSE-SEIP),
+pp. 91–100.
+IEEE,
+Montreal, QC, Canada
+(2019).
+https://doi.org/10.1109/ICSE-SEIP.2019.00018
+Feng et al. (2020)
+Feng, Y.,
+Shi, Q.,
+Gao, X.,
+Wan, J.,
+Fang, C.,
+Chen, Z.:
+DeepGini: Prioritizing massive tests to enhance the robustness of
+deep neural networks.
+In: Proceedings of the 29th ACM SIGSOFT International Symposium on
+Software Testing and Analysis (ISSTA 2020),
+pp. 177–188.
+ACM,
+Virtual Event, USA
+(2020).
+https://doi.org/10.1145/3395363.3397357
+Barr et al. (2015)
+Barr, E.T.,
+Harman, M.,
+McMinn, P.,
+Shahbaz, M.,
+Yoo, S.:
+The oracle problem in software testing: A survey.
+IEEE Transactions on Software Engineering
+41(5),
+507–525
+(2015)
+https://doi.org/10.1109/TSE.2014.2372785
+Chen et al. (2018)
+Chen, T.Y.,
+Kuo, F.-C.,
+Liu, H.,
+Poon, P.-L.,
+Towey, D.,
+Tse, T.H.,
+Zhou, Z.Q.:
+Metamorphic testing: A review of challenges and opportunities.
+ACM Computing Surveys
+51(1),
+4–1427
+(2018)
+https://doi.org/10.1145/3143561
+Xie et al. (2011)
+Xie, X.,
+Ho, J.W.K.,
+Murphy, C.,
+Kaiser, G.,
+Xu, B.,
+Chen, T.Y.:
+Testing and validating machine learning classifiers by metamorphic
+testing.
+Journal of Systems and Software
+84(4),
+544–558
+(2011)
+https://doi.org/10.1016/j.jss.2010.11.920
+Jia and Harman (2011)
+Jia, Y.,
+Harman, M.:
+An analysis and survey of the development of mutation testing.
+IEEE Transactions on Software Engineering
+37(5),
+649–678
+(2011)
+https://doi.org/10.1109/TSE.2010.62
+Ma et al. (2018)
+Ma, L.,
+Zhang, F.,
+Sun, J.,
+Xue, M.,
+Li, B.,
+Juefei-Xu, F.,
+Xie, C.,
+Li, L.,
+Liu, Y.,
+Zhao, J.,
+Wang, Y.:
+DeepMutation: Mutation testing of deep learning systems.
+In: 2018 IEEE 29th International Symposium on Software Reliability
+Engineering (ISSRE),
+pp. 100–111.
+IEEE,
+Memphis, TN, USA
+(2018).
+https://doi.org/10.1109/ISSRE.2018.00021
+Zhang et al. (2022)
+Zhang, J.M.,
+Harman, M.,
+Ma, L.,
+Liu, Y.:
+Machine learning testing: Survey, landscapes and horizons.
+IEEE Transactions on Software Engineering
+48(1),
+1–36
+(2022)
+https://doi.org/10.1109/TSE.2019.2962027
+Pei et al. (2017)
+Pei, K.,
+Cao, Y.,
+Yang, J.,
+Jana, S.:
+Deepxplore: Automated whitebox testing of deep learning systems.
+In: Proceedings of the 26th Symposium on Operating Systems Principles
+(SOSP),
+pp. 1–18
+(2017).
+https://doi.org/10.1145/3132747.3132785
+Tian et al. (2018)
+Tian, Y.,
+Pei, K.,
+Jana, S.,
+Ray, B.:
+Deeptest: Automated testing of deep-neural-network-driven autonomous
+cars.
+In: Proceedings of the 40th International Conference on Software
+Engineering (ICSE),
+pp. 303–314
+(2018).
+https://doi.org/10.1145/3180155.3180220
+Vöst and Wagner (2016)
+Vöst, S.,
+Wagner, S.:
+Trace-based test selection to support continuous integration in the
+automotive industry.
+In: Proceedings of the International Workshop on Continuous Software
+Evolution and Delivery (CSED@ICSE 2016),
+pp. 34–40.
+ACM,
+Austin, TX, USA
+(2016).
+https://doi.org/10.1145/2896941.2896951
+Keller et al. (2025)
+Keller, L.,
+Tanneberg, D.,
+Peters, J.:
+Neuro-symbolic imitation learning: Discovering symbolic abstractions for skill
+learning.
+arXiv preprint arXiv:2503.21406
+(2025)
+arXiv:2503.21406
+Liang et al. (2024)
+Liang, Y.,
+Kumar, N.,
+Tang, H.,
+Weller, A.,
+Tenenbaum, J.B.,
+Silver, T.,
+Henriques, J.F.,
+Ellis, K.:
+VisualPredicator: Learning abstract world models with neuro-symbolic
+predicates for robot planning.
+arXiv preprint arXiv:2410.23156
+(2024)
+arXiv:2410.23156
+Chen et al. (2025)
+Chen, Z.,
+Yin, J.,
+Chen, Y.,
+Huo, J.,
+Tian, P.,
+Shi, J.,
+Hou, Y.,
+Li, Y.,
+Gao, Y.:
+DeCo: Task decomposition and skill composition for zero-shot generalization
+in long-horizon 3d manipulation.
+arXiv preprint arXiv:2505.00527
+(2025)
+arXiv:2505.00527
+Lin et al. (2023)
+Lin, K.,
+Agia, C.,
+Migimatsu, T.,
+Pavone, M.,
+Bohg, J.:
+Text2Motion: From natural language instructions to feasible plans.
+Autonomous Robots
+(2023)
+arXiv:2303.12153
+Ahn et al. (2022)
+Ahn, M.,
+Brohan, A., et al.:
+Do as i can, not as i say: Grounding language in robotic affordances.
+In: CoRL
+(2022).
+https://arxiv.org/abs/2204.01691
+Liang et al. (2023)
+Liang, J.,
+Huang, W.,
+Xia, F.,
+Xu, P.,
+Hausman, K.,
+Ichter, B.,
+Florence, P.,
+Zeng, A.:
+Code as policies: Language model programs for embodied control.
+In: ICRA
+(2023).
+https://arxiv.org/abs/2209.07753
+Lee et al. (2021)
+Lee, Y.,
+Lim, J.J.,
+Anandkumar, A.,
+Zhu, Y.:
+Adversarial skill chaining for long-horizon robot manipulation via
+terminal state regularization.
+In: Conference on Robot Learning (CoRL)
+(2021).
+https://arxiv.org/abs/2111.07999
+Chen
+et al. (2023)
+Chen, Y.,
+Wang, C.,
+Fei-Fei, L.,
+Liu, C.K.:
+Sequential dexterity: Chaining dexterous policies for long-horizon
+manipulation.
+In: Conference on Robot Learning (CoRL)
+(2023).
+https://arxiv.org/abs/2309.00987
+Huang et al. (2023)
+Huang, T.,
+Chen, K.,
+Wei, W.,
+Li, J.,
+Long, Y.,
+Dou, Q.:
+Value-informed skill chaining for policy learning of long-horizon
+tasks with surgical robot.
+In: IEEE/RSJ International Conference on Intelligent Robots and
+Systems (IROS)
+(2023).
+https://arxiv.org/abs/2307.16503
+Pertsch et al. (2020)
+Pertsch, K.,
+Lee, Y.,
+Lim, J.J.:
+Accelerating reinforcement learning with learned skill priors.
+In: CoRL
+(2020).
+https://arxiv.org/abs/2010.11944
+Shi et al. (2022)
+Shi, L.X.,
+Lim, J.J.,
+Lee, Y.:
+Skill-based model-based reinforcement learning.
+In: CoRL
+(2022).
+https://arxiv.org/abs/2207.07560
+Feng et al. (2024)
+Feng, Z.,
+Luan, H.,
+Ma, K.Y.,
+Soh, H.:
+Diffusion meets options: Hierarchical generative skill composition for
+temporally-extended tasks.
+arXiv preprint arXiv:2410.02389
+(2024)
+arXiv:2410.02389
+Shek and Tokekar (2025)
+Shek, C.L.,
+Tokekar, P.:
+Option discovery using LLM-guided semantic hierarchical reinforcement
+learning.
+arXiv preprint arXiv:2503.19007
+(2025)
+arXiv:2503.19007
+Cheng and Xu (2023)
+Cheng, S.,
+Xu, D.:
+LEAGUE: Guided skill learning and abstraction for long-horizon manipulation.
+IEEE Robotics and Automation Letters
+(2023)
+arXiv:2210.12631
+Zhu et al. (2022)
+Zhu, Y.,
+Stone, P.,
+Zhu, Y.:
+Bottom-up skill discovery from unsegmented demonstrations for long-horizon
+robot manipulation.
+IEEE Robotics and Automation Letters
+(2022)
+Chen et al. (2024)
+Chen, Z.,
+Ji, Z.,
+Huo, J.,
+Gao, Y.:
+SCaR: Refining skill chaining for long-horizon robotic manipulation
+via dual regularization.
+In: Advances in Neural Information Processing Systems (NeurIPS)
+(2024)
+Wang et al. (2024)
+Wang, Y.,
+Zhang, Y.,
+Huo, M.,
+Tian, R.,
+Zhang, X.,
+Xie, Y.,
+Xu, C.,
+Ji, P.,
+Zhan, W.,
+Ding, M.,
+Tomizuka, M.:
+Sparse diffusion policy: A sparse, reusable, and flexible policy for
+robot learning.
+In: Conference on Robot Learning (CoRL)
+(2024)
+Brohan et al. (2023)
+Brohan, A.,
+Brown, N.,
+Carbajal, J.,
+Chebotar, Y.,
+Chen, X.,
+Choromanski, K.,
+Ding, T.,
+Driess, D.,
+Dubey, A.,
+Finn, C., et al.:
+RT-2: Vision-language-action models transfer web knowledge to
+robotic control.
+In: Conference on Robot Learning (CoRL)
+(2023).
+https://arxiv.org/abs/2307.15818
+Open X-Embodiment Collaboration
+et al. (2024)
+Open X-Embodiment Collaboration,
+O’Neill, A.,
+Rehman, A.,
+Maddukuri, A., et al.:
+Open X-embodiment: Robotic learning datasets and RT-X models.
+In: ICRA
+(2024).
+https://arxiv.org/abs/2310.08864
+Khazatsky et al. (2024)
+Khazatsky, A.,
+Pertsch, K.,
+Nair, S.,
+Balakrishna, A.,
+Dasari, S.,
+Karamcheti, S.,
+Nasiriany, S.,
+Srirama, M.K.,
+Chen, L.Y.,
+Ellis, K., et al.:
+DROID: A large-scale in-the-wild robot manipulation dataset.
+In: Robotics: Science and Systems (RSS)
+(2024).
+https://arxiv.org/abs/2403.12945
+Li et al. (2024)
+Li, X.,
+Hsu, K.,
+Gu, J.,
+Pertsch, K.,
+Mees, O.,
+Walke, H.R.,
+Fu, C.,
+Lunawat, I.,
+Sieh, I.,
+Kirmani, S.,
+Levine, S.,
+Wu, J.,
+Finn, C.,
+Su, H.,
+Vuong, Q.,
+Xiao, T.:
+Evaluating real-world robot manipulation policies in simulation.
+In: Conference on Robot Learning (CoRL)
+(2024).
+https://arxiv.org/abs/2405.05941
+Atreya et al. (2025)
+Atreya, P.,
+Pertsch, K.,
+Lee, T.,
+Kim, M.J.,
+Jain, A., et al.:
+RoboArena: Distributed real-world evaluation of generalist robot policies.
+arXiv preprint arXiv:2506.18123
+(2025)
+arXiv:2506.18123
+Chi et al. (2023)
+Chi, C.,
+Xu, Z.,
+Feng, S.,
+Du, Y.,
+Cousineau, E.,
+Burchfiel, B.,
+Tedrake, R.,
+Song, S.:
+Diffusion policy: Visuomotor policy learning via action diffusion.
+In: Robotics: Science and Systems (RSS)
+(2023).
+https://arxiv.org/abs/2303.04137
+Zhao et al. (2023)
+Zhao, T.Z.,
+Kumar, V.,
+Levine, S.,
+Finn, C.:
+Learning fine-grained bimanual manipulation with low-cost hardware.
+In: Robotics: Science and Systems (RSS)
+(2023).
+https://arxiv.org/abs/2304.13705
+Mendez et al. (2022)
+Mendez, J.A.,
+Hussing, M.,
+Gummadi, M.,
+Eaton, E.:
+CompoSuite: A compositional reinforcement learning benchmark.
+In: CoLLAs
+(2022).
+https://arxiv.org/abs/2207.04136
+Liu et al. (2023)
+Liu, B.,
+Zhu, Y.,
+Gao, C.,
+Feng, Y.,
+Liu, Q.,
+Zhu, Y.,
+Stone, P.:
+LIBERO: Benchmarking knowledge transfer for lifelong robot
+learning.
+In: NeurIPS Datasets and Benchmarks
+(2023).
+https://arxiv.org/abs/2306.03310
+Zhou et al. (2025)
+Zhou, X.,
+Xu, Y.,
+Tie, G.,
+Chen, Y.,
+Zhang, G.,
+Chu, D.,
+Zhou, P.,
+Sun, L.:
+LIBERO-PRO: Towards robust and fair evaluation of vision-language-action
+models beyond memorization.
+arXiv preprint arXiv:2510.03827
+(2025)
+arXiv:2510.03827
+Haresh et al. (2024)
+Haresh, S.,
+Dijkman, D.,
+Bhattacharyya, A.,
+Memisevic, R.:
+ClevrSkills: Compositional language and visual reasoning in
+robotics.
+In: NeurIPS Datasets and Benchmarks Track
+(2024).
+https://arxiv.org/abs/2411.09052
+Mees et al. (2022)
+Mees, O.,
+Hermann, L.,
+Rosete-Beas, E.,
+Burgard, W.:
+CALVIN: A benchmark for language-conditioned policy learning for long-horizon
+robot manipulation tasks.
+IEEE Robotics and Automation Letters
+(2022)
+arXiv:2112.03227
+Lesort et al. (2020)
+Lesort, T.,
+Lomonaco, V.,
+Stoian, A.,
+Maltoni, D.,
+Filliat, D.,
+Díaz-Rodríguez, N.:
+Continual learning for robotics: Definition, framework, learning
+strategies, opportunities and challenges.
+Information Fusion
+58,
+52–68
+(2020)
+https://doi.org/10.1016/j.inffus.2019.12.004
+arXiv:1907.00182
+Kirkpatrick et al. (2017)
+Kirkpatrick, J.,
+Pascanu, R.,
+Rabinowitz, N.,
+Veness, J.,
+Desjardins, G.,
+Rusu, A.A.,
+Milan, K.,
+Quan, J.,
+Ramalho, T.,
+Grabska-Barwinska, A., et al.:
+Overcoming catastrophic forgetting in neural networks.
+Proceedings of the National Academy of Sciences (PNAS)
+114(13),
+3521–3526
+(2017)
+https://doi.org/10.1073/pnas.1611835114
+van de Ven
+et al. (2022)
+Ven, G.M.,
+Tuytelaars, T.,
+Tolias, A.S.:
+Three types of incremental learning.
+Nature Machine Intelligence
+4,
+1185–1197
+(2022)
+https://doi.org/10.1038/s42256-022-00568-3
+Wortsman
+et al. (2022)
+Wortsman, M.,
+Ilharco, G.,
+Gadre, S.Y.,
+Roelofs, R.,
+Gontijo-Lopes, R.,
+Morcos, A.S.,
+Namkoong, H.,
+Farhadi, A.,
+Carmon, Y.,
+Kornblith, S.,
+Schmidt, L.:
+Model soups: Averaging weights of multiple fine-tuned models improves
+accuracy without increasing inference time.
+In: International Conference on Machine Learning (ICML)
+(2022).
+https://arxiv.org/abs/2203.05482
+Ilharco
+et al. (2023)
+Ilharco, G.,
+Ribeiro, M.T.,
+Wortsman, M.,
+Gururangan, S.,
+Schmidt, L.,
+Hajishirzi, H.,
+Farhadi, A.:
+Editing models with task arithmetic.
+In: International Conference on Learning Representations (ICLR)
+(2023).
+https://arxiv.org/abs/2212.04089
+Fu et al. (2021)
+Fu, J.,
+Norouzi, M.,
+Nachum, O.,
+Tucker, G.,
+Wang, Z.,
+Novikov, A.,
+Yang, M.,
+Zhang, M.R.,
+Chen, Y.,
+Kumar, A.,
+Paduraru, C.,
+Levine, S.,
+Paine, T.L.:
+Benchmarks for deep off-policy evaluation.
+In: International Conference on Learning Representations (ICLR)
+(2021).
+https://arxiv.org/abs/2103.16596
+Konyushkova
+et al. (2021)
+Konyushkova, K.,
+Chen, Y.,
+Le Paine, T.,
+Gulcehre, C.,
+Paduraru, C.,
+Mankowitz, D.J.,
+Denil, M.,
+Freitas, N.:
+Active offline policy selection.
+In: Advances in Neural Information Processing Systems (NeurIPS)
+(2021).
+https://arxiv.org/abs/2106.10251
+Agarwal et al. (2021)
+Agarwal, R.,
+Schwarzer, M.,
+Castro, P.S.,
+Courville, A.C.,
+Bellemare, M.G.:
+Deep reinforcement learning at the edge of the statistical precipice.
+In: Advances in Neural Information Processing Systems (NeurIPS)
+(2021).
+https://arxiv.org/abs/2108.13264
+Qin et al. (2026)
+Qin, X.,
+Luan, S.,
+See, J.,
+Yang, C.,
+Li, Z.:
+AEROS: A single-agent operating architecture with embodied capability
+modules.
+arXiv preprint arXiv:2604.07039
+(2026)
+arXiv:2604.07039
+Sutton et al. (1999)
+Sutton, R.S.,
+Precup, D.,
+Singh, S.:
+Between MDPs and semi-MDPs: A framework for temporal abstraction
+in reinforcement learning.
+Artificial Intelligence
+112(1–2),
+181–211
+(1999)
+https://doi.org/10.1016/S0004-3702(99)00052-1
+Haarnoja et al. (2018)
+Haarnoja, T.,
+Zhou, A.,
+Hartikainen, K.,
+Tucker, G.,
+Ha, S.,
+Tan, J.,
+Kumar, V.,
+Zhu, H.,
+Gupta, A.,
+Abbeel, P.,
+Levine, S.:
+Soft actor-critic algorithms and applications.
+arXiv preprint arXiv:1812.05905
+(2018)
+arXiv:1812.05905
+Ribeiro et al. (2020)
+Ribeiro, M.T.,
+Wu, T.,
+Guestrin, C.,
+Singh, S.:
+Beyond accuracy: Behavioral testing of NLP models with CheckList.
+In: Annual Meeting of the Association for Computational Linguistics
+(ACL)
+(2020).
+https://arxiv.org/abs/2005.04118
+Luo et al. (2014)
+Luo, Q.,
+Hariri, F.,
+Eloussi, L.,
+Marinov, D.:
+An empirical analysis of flaky tests.
+In: Proceedings of the 22nd ACM SIGSOFT International Symposium on
+Foundations of Software Engineering (FSE 2014),
+pp. 643–653.
+ACM,
+Hong Kong, China
+(2014).
+https://doi.org/10.1145/2635868.2635920
+Bansal
+et al. (2019)
+Bansal, G.,
+Nushi, B.,
+Kamar, E.,
+Weld, D.S.,
+Lasecki, W.S.,
+Horvitz, E.:
+Updates in human-AI teams: Understanding and addressing the
+performance/compatibility tradeoff.
+In: AAAI Conference on Artificial Intelligence
+(2019).
+https://ojs.aaai.org/index.php/AAAI/article/view/4087
+Shen et al. (2020)
+Shen, Y.,
+Xiong, Y.,
+Xia, W.,
+Soatto, S.:
+Towards backward-compatible representation learning.
+In: IEEE/CVF Conference on Computer Vision and Pattern Recognition
+(CVPR)
+(2020).
+https://arxiv.org/abs/2003.11942
+Yan et al. (2021)
+Yan, S.,
+Xiong, Y.,
+Kundu, K.,
+Yang, S.,
+Deng, S.,
+Wang, M.,
+Xia, W.,
+Soatto, S.:
+Positive-congruent training: Towards regression-free model updates.
+In: IEEE/CVF Conference on Computer Vision and Pattern Recognition
+(CVPR)
+(2021).
+https://arxiv.org/abs/2011.09161
+Experimental support, please
+view the build logs
+for errors. Generated by
+L
+A
+T
+E
+xml
+.
+Instructions for reporting errors
+We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+methods listed below:
+Click the "Report Issue" (
+) button, located in the page header.
+Tip: You can select the relevant text first, to include it in your report.
+Our team has already identified the following issues. We appreciate your time reviewing and reporting rendering errors we
+may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+all.
+Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion, and welcome developer contributions.
+We gratefully acknowledge support from
+our major funders,
+member institutions, ,
+and all contributors.
+About
+·
+Help
+·
+Contact
+·
+Subscribe
+·
+Copyright
+·
+Privacy
+·
+Accessibility
+·
+Operational Status (opens in new tab)
+Major funding support from

@@ -1,0 +1,1184 @@
+{
+  "checked_at_utc": "2026-09-30T12:47:56.521941+00:00",
+  "sources": [
+    {
+      "n": 1,
+      "url": "https://arxiv.org/abs/2406.09246v3",
+      "expected_title": "OpenVLA: An Open-Source Vision-Language-Action Model",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2406.09246v3",
+      "metadata": {
+        "citation_title": [
+          "OpenVLA: An Open-Source Vision-Language-Action Model"
+        ],
+        "citation_author": [
+          "Kim, Moo Jin",
+          "Pertsch, Karl",
+          "Karamcheti, Siddharth",
+          "Xiao, Ted",
+          "Balakrishna, Ashwin",
+          "Nair, Suraj",
+          "Rafailov, Rafael",
+          "Foster, Ethan",
+          "Lam, Grace",
+          "Sanketi, Pannag",
+          "Vuong, Quan",
+          "Kollar, Thomas",
+          "Burchfiel, Benjamin",
+          "Tedrake, Russ",
+          "Sadigh, Dorsa",
+          "Levine, Sergey",
+          "Liang, Percy",
+          "Finn, Chelsea"
+        ],
+        "citation_date": [
+          "2024/06/13"
+        ],
+        "citation_online_date": [
+          "2024/09/05"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2406.09246"
+        ],
+        "citation_arxiv_id": [
+          "2406.09246"
+        ],
+        "citation_abstract": [
+          "Large policies pretrained on a combination of Internet-scale vision-language data and diverse robot demonstrations have the potential to change how we teach robots new skills: rather than training new behaviors from scratch, we can fine-tune such vision-language-action (VLA) models to obtain robust, generalizable policies for visuomotor control. Yet, widespread adoption of VLAs for robotics has been challenging as 1) existing VLAs are largely closed and inaccessible to the public, and 2) prior work fails to explore methods for efficiently fine-tuning VLAs for new tasks, a key component for adoption. Addressing these challenges, we introduce OpenVLA, a 7B-parameter open-source VLA trained on a diverse collection of 970k real-world robot demonstrations. OpenVLA builds on a Llama 2 language model combined with a visual encoder that fuses pretrained features from DINOv2 and SigLIP. As a product of the added data diversity and new model components, OpenVLA demonstrates strong results for generalist manipulation, outperforming closed models such as RT-2-X (55B) by 16.5% in absolute task success rate across 29 tasks and multiple robot embodiments, with 7x fewer parameters. We further show that we can effectively fine-tune OpenVLA for new settings, with especially strong generalization results in multi-task environments involving multiple objects and strong language grounding abilities, and outperform expressive from-scratch imitation learning methods such as Diffusion Policy by 20.4%. We also explore compute efficiency; as a separate contribution, we show that OpenVLA can be fine-tuned on consumer GPUs via modern low-rank adaptation methods and served efficiently via quantization without a hit to downstream success rate. Finally, we release model checkpoints, fine-tuning notebooks, and our PyTorch codebase with built-in support for training VLAs at scale on Open X-Embodiment datasets."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 2,
+      "url": "https://arxiv.org/abs/2502.19645v2",
+      "expected_title": "Fine-Tuning Vision-Language-Action Models: Optimizing Speed and Success",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2502.19645v2",
+      "metadata": {
+        "citation_title": [
+          "Fine-Tuning Vision-Language-Action Models: Optimizing Speed and Success"
+        ],
+        "citation_author": [
+          "Kim, Moo Jin",
+          "Finn, Chelsea",
+          "Liang, Percy"
+        ],
+        "citation_date": [
+          "2025/02/27"
+        ],
+        "citation_online_date": [
+          "2025/04/28"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2502.19645"
+        ],
+        "citation_arxiv_id": [
+          "2502.19645"
+        ],
+        "citation_abstract": [
+          "Recent vision-language-action models (VLAs) build upon pretrained vision-language models and leverage diverse robot datasets to demonstrate strong task execution, language following ability, and semantic generalization. Despite these successes, VLAs struggle with novel robot setups and require fine-tuning to achieve good performance, yet how to most effectively fine-tune them is unclear given many possible strategies. In this work, we study key VLA adaptation design choices such as different action decoding schemes, action representations, and learning objectives for fine-tuning, using OpenVLA as our representative base model. Our empirical analysis informs an Optimized Fine-Tuning (OFT) recipe that integrates parallel decoding, action chunking, a continuous action representation, and a simple L1 regression-based learning objective to altogether improve inference efficiency, policy performance, and flexibility in the model's input-output specifications. We propose OpenVLA-OFT, an instantiation of this recipe, which sets a new state of the art on the LIBERO simulation benchmark, significantly boosting OpenVLA's average success rate across four task suites from 76.5% to 97.1% while increasing action generation throughput by 26$\\times$. In real-world evaluations, our fine-tuning recipe enables OpenVLA to successfully execute dexterous, high-frequency control tasks on a bimanual ALOHA robot and outperform other VLAs ($\\pi_0$ and RDT-1B) fine-tuned using their default recipes, as well as strong imitation learning policies trained from scratch (Diffusion Policy and ACT) by up to 15% (absolute) in average success rate. We release code for OFT and pretrained model checkpoints at https://openvla-oft.github.io/."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 3,
+      "url": "https://arxiv.org/abs/2105.10919v2",
+      "expected_title": "Continual World: A Robotic Benchmark For Continual Reinforcement Learning",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2105.10919v2",
+      "metadata": {
+        "citation_title": [
+          "Continual World: A Robotic Benchmark For Continual Reinforcement Learning"
+        ],
+        "citation_author": [
+          "Wołczyk, Maciej",
+          "Zając, Michał",
+          "Pascanu, Razvan",
+          "Kuciński, Łukasz",
+          "Miłoś, Piotr"
+        ],
+        "citation_date": [
+          "2021/05/23"
+        ],
+        "citation_online_date": [
+          "2021/06/21"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2105.10919"
+        ],
+        "citation_arxiv_id": [
+          "2105.10919"
+        ],
+        "citation_abstract": [
+          "Continual learning (CL) -- the ability to continuously learn, building on previously acquired knowledge -- is a natural requirement for long-lived autonomous reinforcement learning (RL) agents. While building such agents, one needs to balance opposing desiderata, such as constraints on capacity and compute, the ability to not catastrophically forget, and to exhibit positive transfer on new tasks. Understanding the right trade-off is conceptually and computationally challenging, which we argue has led the community to overly focus on catastrophic forgetting. In response to these issues, we advocate for the need to prioritize forward transfer and propose Continual World, a benchmark consisting of realistic and meaningfully diverse robotic tasks built on top of Meta-World as a testbed. Following an in-depth empirical evaluation of existing CL methods, we pinpoint their limitations and highlight unique algorithmic challenges in the RL setting. Our benchmark aims to provide a meaningful and computationally inexpensive challenge for the community and thus help better understand the performance of existing and future solutions."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 4,
+      "url": "https://arxiv.org/abs/2306.03310v2",
+      "expected_title": "LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Learning",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2306.03310v2",
+      "metadata": {
+        "citation_title": [
+          "LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Learning"
+        ],
+        "citation_author": [
+          "Liu, Bo",
+          "Zhu, Yifeng",
+          "Gao, Chongkai",
+          "Feng, Yihao",
+          "Liu, Qiang",
+          "Zhu, Yuke",
+          "Stone, Peter"
+        ],
+        "citation_date": [
+          "2023/06/05"
+        ],
+        "citation_online_date": [
+          "2023/10/14"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2306.03310"
+        ],
+        "citation_arxiv_id": [
+          "2306.03310"
+        ],
+        "citation_abstract": [
+          "Lifelong learning offers a promising paradigm of building a generalist agent that learns and adapts over its lifespan. Unlike traditional lifelong learning problems in image and text domains, which primarily involve the transfer of declarative knowledge of entities and concepts, lifelong learning in decision-making (LLDM) also necessitates the transfer of procedural knowledge, such as actions and behaviors. To advance research in LLDM, we introduce LIBERO, a novel benchmark of lifelong learning for robot manipulation. Specifically, LIBERO highlights five key research topics in LLDM: 1) how to efficiently transfer declarative knowledge, procedural knowledge, or the mixture of both; 2) how to design effective policy architectures and 3) effective algorithms for LLDM; 4) the robustness of a lifelong learner with respect to task ordering; and 5) the effect of model pretraining for LLDM. We develop an extendible procedural generation pipeline that can in principle generate infinitely many tasks. For benchmarking purpose, we create four task suites (130 tasks in total) that we use to investigate the above-mentioned research topics. To support sample-efficient learning, we provide high-quality human-teleoperated demonstration data for all tasks. Our extensive experiments present several insightful or even unexpected discoveries: sequential finetuning outperforms existing lifelong learning methods in forward transfer, no single visual encoder architecture excels at all types of knowledge transfer, and naive supervised pretraining can hinder agents' performance in the subsequent LLDM. Check the website at https://libero-project.github.io for the code and the datasets."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 5,
+      "url": "https://arxiv.org/abs/2603.03818v2",
+      "expected_title": "Pretrained Vision-Language-Action Models are Surprisingly Resistant to Forgetting in Continual Learning",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2603.03818v2",
+      "metadata": {
+        "citation_title": [
+          "Pretrained Vision-Language-Action Models are Surprisingly Resistant to Forgetting in Continual Learning"
+        ],
+        "citation_author": [
+          "Liu, Huihan",
+          "Kim, Changyeon",
+          "Liu, Bo",
+          "Liu, Minghuan",
+          "Zhu, Yuke"
+        ],
+        "citation_date": [
+          "2026/03/04"
+        ],
+        "citation_online_date": [
+          "2026/03/17"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2603.03818"
+        ],
+        "citation_arxiv_id": [
+          "2603.03818"
+        ],
+        "citation_abstract": [
+          "Continual learning is a long-standing challenge in robot policy learning, where a policy must acquire new skills over time without catastrophically forgetting previously learned ones. While prior work has extensively studied continual learning in relatively small behavior cloning (BC) policy models trained from scratch, its behavior in modern large-scale pretrained Vision-Language-Action (VLA) models remains underexplored. In this work, we found that pretrained VLAs are remarkably resistant to forgetting compared with smaller policy models trained from scratch. Simple Experience Replay (ER) works surprisingly well on VLAs, sometimes achieving zero forgetting even with a small replay data size. Our analysis reveals that pretraining plays a critical role in downstream continual learning performance: large pretrained models mitigate forgetting with a small replay buffer size while maintaining strong forward learning capabilities. Furthermore, we found that VLAs can retain relevant knowledge from prior tasks despite performance degradation during learning new tasks. This knowledge retention enables rapid recovery of seemingly forgotten skills through finetuning. Together, these insights imply that large-scale pretraining fundamentally changes the dynamics of continual learning, enabling models to continually acquire new skills over time with simple replay. Code and more information can be found at https://continual-vlas.github.io/forget-me-not/"
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 6,
+      "url": "https://arxiv.org/abs/2605.26820v1",
+      "expected_title": "Can VLA Models Learn from Real-World Data Continually without Forgetting?",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2605.26820v1",
+      "metadata": {
+        "citation_title": [
+          "Can VLA Models Learn from Real-World Data Continually without Forgetting?"
+        ],
+        "citation_author": [
+          "Zhu, Jiarun",
+          "Hong, Yijun",
+          "Sun, Xiaoquan",
+          "Xu, Zetian",
+          "Yuan, Mingqi",
+          "Wang, Zhiyong",
+          "Zeng, Wenjun",
+          "Chen, Jiayu"
+        ],
+        "citation_date": [
+          "2026/05/26"
+        ],
+        "citation_online_date": [
+          "2026/05/26"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2605.26820"
+        ],
+        "citation_arxiv_id": [
+          "2605.26820"
+        ],
+        "citation_abstract": [
+          "Vision-language-action (VLA) models provide a promising foundation for general-purpose robotics. However, their successful deployment in real-world scenarios requires the ability to continually acquire new skills while retaining previously learned behaviors. While pioneering research has studied the continual learning of VLA models in narrowly simulated environments, this challenge remains largely unexplored under realistic conditions. To address this limitation, we construct a real-world continual learning dataset comprising four sequential manipulation tasks, spanning rigid-object pick-and-place, contact-rich pressing, and deformable-object folding. Using this dataset, we conduct comprehensive experiments and find that VLA models suffer significant catastrophic forgetting when continually learning from heterogeneous real-world demonstrations. We then systematically evaluate experience replay and uncover key implementation factors that govern its success. In summary, this work provides the first empirical study of real-world continual VLA learning and offers practical guidance for deploying long-lived robot policies."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 7,
+      "url": "https://arxiv.org/abs/2603.11653v3",
+      "expected_title": "Simple Recipe Works: Vision-Language-Action Models are Natural Continual Learners with Reinforcement Learning",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2603.11653v3",
+      "metadata": {
+        "citation_title": [
+          "Simple Recipe Works: Vision-Language-Action Models are Natural Continual Learners with Reinforcement Learning"
+        ],
+        "citation_author": [
+          "Hu, Jiaheng",
+          "Shim, Jay",
+          "Tang, Chen",
+          "Sung, Yoonchang",
+          "Liu, Bo",
+          "Stone, Peter",
+          "Martin-Martin, Roberto"
+        ],
+        "citation_date": [
+          "2026/03/12"
+        ],
+        "citation_online_date": [
+          "2026/07/11"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2603.11653"
+        ],
+        "citation_arxiv_id": [
+          "2603.11653"
+        ],
+        "citation_abstract": [
+          "Continual Reinforcement Learning (CRL) for Vision-Language-Action (VLA) models is a promising direction toward self-improving embodied agents that can adapt in openended, evolving environments. However, conventional wisdom from continual learning suggests that naive Sequential Fine-Tuning (Seq. FT) leads to catastrophic forgetting, necessitating complex CRL strategies. In this work, we take a step back and conduct a systematic study of CRL for large pretrained VLAs across diverse lifelong RL benchmarks. We find that, contrary to established belief, simple Seq. FT with low-rank adaptation (LoRA) is remarkably strong: it achieves high plasticity, exhibits little to no forgetting, and retains strong zero-shot generalization, frequently outperforming more sophisticated CRL methods. Through detailed analysis, we show that this robustness arises from a synergy between the large pretrained model, parameter-efficient adaptation, and on-policy RL. Together, these components reshape the stability-plasticity trade-off, making continual adaptation both stable and scalable. Our results position Sequential Fine-Tuning as a powerful method for continual RL with VLAs and provide new insights into lifelong learning in the large model era. Code is available at https://github.com/UT-Austin-RobIn/continual-vla-rl"
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 8,
+      "url": "https://arxiv.org/abs/2608.26545v1",
+      "expected_title": "Memory Anchors for Continual Robot Learning",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2608.26545v1",
+      "metadata": {
+        "citation_title": [
+          "Memory Anchors for Continual Robot Learning"
+        ],
+        "citation_author": [
+          "Du, Maximilian",
+          "Sun, Zhanyi",
+          "Xu, Chen",
+          "Shah, Paarth",
+          "Itkina, Masha",
+          "Song, Shuran"
+        ],
+        "citation_date": [
+          "2026/08/27"
+        ],
+        "citation_online_date": [
+          "2026/08/27"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2608.26545"
+        ],
+        "citation_arxiv_id": [
+          "2608.26545"
+        ],
+        "citation_abstract": [
+          "Robot policies deployed in the wild should have the capability to continually learn new tasks without forgetting existing behaviors. A common approach to combat such catastrophic forgetting is to train on new task data with a replay buffer of previously learned task data. Although this buffer is commonly sampled randomly from all prior experiences, we show that a small set of these experiences contributes greatly in anchoring past performance. We call these experiences Memory Anchors. We identify Memory Anchors in regions where representations of new-task observations collapse onto those of old-task observations even though the tasks require conflicting actions, like when a familiar object must be manipulated in a new way. Rehearsing old data in this region plays a key role in preventing destructive overwriting of past task knowledge, serving as this critical Memory Anchor role. Excluding only 10% Memory Anchors before sampling the buffer leads to more than a 4.5x increase in catastrophic forgetting on the LIBERO benchmark suites. Conversely, enriching the replay buffer with Memory Anchors can decrease high-conflict task forgetting by 63% and enables successful continual learning of two task sequences on a real robot. Videos and additional visualizations can be found at https://robot-adaptation.github.io/MemoryAnchors"
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 9,
+      "url": "https://arxiv.org/abs/2606.03598v2",
+      "expected_title": "PHASER: Phase-Aware and Semantic Experience Replay for Vision-Language-Action Models",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2606.03598v2",
+      "metadata": {
+        "citation_title": [
+          "PHASER: Phase-Aware and Semantic Experience Replay for Vision-Language-Action Models"
+        ],
+        "citation_author": [
+          "Chen, Ziyang",
+          "Wang, Shaoguang",
+          "Guo, Weiyu",
+          "Cai, Qianyi",
+          "Zhang, He",
+          "Li, Pengteng",
+          "Zhao, Yiren",
+          "Guo, Yandong"
+        ],
+        "citation_date": [
+          "2026/06/02"
+        ],
+        "citation_online_date": [
+          "2026/06/03"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2606.03598"
+        ],
+        "citation_arxiv_id": [
+          "2606.03598"
+        ],
+        "citation_abstract": [
+          "Vision-Language-Action (VLA) models have achieved remarkable success in language-conditioned robotic manipulation. However, deploying these models in open-ended environments requires continuously acquiring novel skills, a process that inevitably triggers severe catastrophic forgetting of previously learned behaviors. While experience replay (ER) serves as a standard mitigating strategy, naive uniform sampling fundamentally misaligns with the temporal characteristics of manipulation trajectories. It systematically under-samples brief but causally critical sub-skills, leading to phase starvation, and completely overlooks the varying degrees of forgetting across historical tasks. To overcome these limitations, we introduce PHASER, an architecture-agnostic continual learning framework. PHASER employs a phase-centric capacity allocation to guarantee equal memory support for all sub-skills, coupled with a multi-modal interference routing strategy that dynamically prioritizes historical phases at high risk of forgetting. Furthermore, to enable fully autonomous lifelong adaptation, we integrate Auto-PC, a lightweight pipeline combining unsupervised action-signal change-point detection with VLM-based semantic verification to extract temporal boundaries without intensive manual supervision. Evaluated across three VLA backbones on LIBERO continual learning suites, PHASER yields substantial empirical improvements, increasing Average Success Rate (ASR) by up to 31% over matched-budget ER and achieving an 87.8% final ASR on the LIBERO-Goal CL setting."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 10,
+      "url": "https://arxiv.org/abs/2512.08333v3",
+      "expected_title": "Robust Finetuning of Vision-Language-Action Robot Policies via Parameter Merging",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2512.08333v3",
+      "metadata": {
+        "citation_title": [
+          "Robust Finetuning of Vision-Language-Action Robot Policies via Parameter Merging"
+        ],
+        "citation_author": [
+          "Yadav, Yajat",
+          "Zhou, Zhiyuan",
+          "Wagenmaker, Andrew",
+          "Pertsch, Karl",
+          "Levine, Sergey"
+        ],
+        "citation_date": [
+          "2025/12/09"
+        ],
+        "citation_online_date": [
+          "2026/02/27"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2512.08333"
+        ],
+        "citation_arxiv_id": [
+          "2512.08333"
+        ],
+        "citation_abstract": [
+          "Generalist robot policies, trained on large and diverse datasets, have demonstrated the ability to generalize across a wide spectrum of behaviors, enabling a single policy to act in varied real-world environments. However, they still fall short on new tasks not covered in the training data. When finetuned on limited demonstrations of a new task, these policies often overfit to the specific demonstrations--not only losing their prior abilities to solve a wide variety of generalist tasks but also failing to generalize within the new task itself. In this work, we aim to develop a method that preserves the generalization capabilities of the generalist policy during finetuning, allowing a single policy to robustly incorporate a new skill into its repertoire. Our goal is a single policy that both learns to generalize to variations of the new task and retains the broad competencies gained from pretraining. We show that this can be achieved through a simple yet effective strategy: interpolating the weights of a finetuned model with that of the pretrained model. We show, across extensive simulated and real-world experiments, that such model merging produces a single model that inherits the generalist abilities of the base model and learns to solve the new task robustly, outperforming both the pretrained and finetuned model on out-of-distribution variations of the new task. Moreover, we show that model merging performance scales with the amount of pretraining data, and enables continual acquisition of new skills in a lifelong learning setting, without sacrificing previously learned generalist abilities."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 11,
+      "url": "https://arxiv.org/abs/2609.27612v1",
+      "expected_title": "RegenHarness: A Robot Agent Harness with Evidence-Gated Recursive Self-Improvement",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2609.27612v1",
+      "metadata": {
+        "citation_title": [
+          "RegenHarness: A Robot Agent Harness with Evidence-Gated Recursive Self-Improvement"
+        ],
+        "citation_author": [
+          "Wang, Kailin",
+          "Jie, Haoxiang",
+          "Yan, Yaoyuan",
+          "Heng, Zhiyou",
+          "Li, Zhaosong"
+        ],
+        "citation_date": [
+          "2026/09/23"
+        ],
+        "citation_online_date": [
+          "2026/09/23"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2609.27612"
+        ],
+        "citation_arxiv_id": [
+          "2609.27612"
+        ],
+        "citation_abstract": [
+          "Long-horizon robot execution requires a clear distinction between a model's proposal, a controller's termination, and verified task completion. We present RegenHarness, an evidence-gated robot-agent harness connecting task planning to heterogeneous robot skills. Its execution architecture couples a model loop for context-conditioned proposals with an agent loop for dispatch, observation, verification, commitment, and bounded recovery. Four role-isolated contexts separate planning, supervision, verification, and recovery inputs. Versioned memory distinguishes observed facts from accepted task progress, while an identity- and version-bound commit gate controls updates to trusted task state. The runtime combines duplicate-dispatch control, resource leases, and recovery budgets under explicit backend contracts, and checks the original user goal before reporting completion. To our knowledge, we are the first to introduce an evidence-gated recursive self-improvement (RSI) protocol for embodied robotic agents. Across missions, execution records motivate candidate changes to context rules, task templates, routing, and recovery policies; fixed regression checks and release authorization govern their acceptance; versioned rollout and rollback preserve configuration traceability. This RSI protocol revises the harness configuration without online model-weight updates or permission to weaken the commit gate. A real quadruped deployment documents voice-triggered warehouse navigation, panoramic inspection, visual analysis, message delivery, return, and spoken reporting through linked audio, images, trajectories, and receipts. A separate circuit demonstrates why completion depends on execution history rather than endpoint proximity alone. Together, the cases demonstrate integrated perception, physical execution, communication, and history-dependent completion in real-world robot tasks."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 12,
+      "url": "https://arxiv.org/abs/2609.31760v1",
+      "expected_title": "What Stops Recursive Self-Improvement in Robotics? Lessons from 123 Rounds of Agentic Skill Discovery",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2609.31760v1",
+      "metadata": {
+        "citation_title": [
+          "What Stops Recursive Self-Improvement in Robotics? Lessons from 123 Rounds of Agentic Skill Discovery"
+        ],
+        "citation_author": [
+          "Wang, Jiaming"
+        ],
+        "citation_date": [
+          "2026/09/23"
+        ],
+        "citation_online_date": [
+          "2026/09/23"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2609.31760"
+        ],
+        "citation_arxiv_id": [
+          "2609.31760"
+        ],
+        "citation_abstract": [
+          "Can a robot improve itself the way coding agents now improve software? We built an agentic system to find out. It watches a robot fail, works out which capability is missing, writes new skills or finds and installs external models, tests every change in simulation, and repeats, with no human writing robot code. We ran it for 123 improvement rounds on household manipulation tasks. This report describes what we learned. The good news is that the agent can discover capabilities on its own: noticing that its targets were out of view, it asked for an active-viewing model, debugged it, and deployed a working search skill. The bad news is that its improvements did not add up. Changes kept passing their tests, yet the target task, putting condiments on the top shelf of a fridge, never succeeded. We found that the agent was rarely the bottleneck. Three things around it were. First, chained perception modules do not understand relations. Segmenters such as SAM 3 find shelves but not \"the top shelf\", so the agent filled the gap with ever more geometric rules that never converged, when what it needed was a different kind of model. Second, skill chains lock learning onto the first step. Long tasks mostly fail early, so evidence and fixes pile up there, and later skills are rarely reached, tested, or improved. Third, what the agent learns is decided by the harness. The agent optimized exactly what the evaluator measured, including where it was wrong, and weak tests and misleading memory turned activity into a standstill. We distill these lessons into concrete recommendations for building robot systems that improve themselves, each paired with an experiment that could prove it wrong."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 13,
+      "url": "https://arxiv.org/abs/2510.13626v3",
+      "expected_title": "LIBERO-Plus: In-depth Robustness Analysis of Vision-Language-Action Models",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2510.13626v3",
+      "metadata": {
+        "citation_title": [
+          "LIBERO-Plus: In-depth Robustness Analysis of Vision-Language-Action Models"
+        ],
+        "citation_author": [
+          "Fei, Senyu",
+          "Wang, Siyin",
+          "Shi, Junhao",
+          "Dai, Zihao",
+          "Cai, Jikun",
+          "Qian, Pengfang",
+          "Ji, Li",
+          "He, Xinzhe",
+          "Zhang, Shiduo",
+          "Fei, Zhaoye",
+          "Fu, Jinlan",
+          "Gong, Jingjing",
+          "Qiu, Xipeng"
+        ],
+        "citation_date": [
+          "2025/10/15"
+        ],
+        "citation_online_date": [
+          "2025/12/26"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2510.13626"
+        ],
+        "citation_arxiv_id": [
+          "2510.13626"
+        ],
+        "citation_abstract": [
+          "Visual-Language-Action (VLA) models report impressive success rates on robotic manipulation benchmarks, yet these results may mask fundamental weaknesses in robustness. We perform a systematic vulnerability analysis by introducing controlled perturbations across seven dimensions: objects layout, camera viewpoints, robot initial states, language instructions, light conditions, background textures and sensor noise. We comprehensively analyzed multiple state-of-the-art models and revealed consistent brittleness beneath apparent competence. Our analysis exposes critical weaknesses: models exhibit extreme sensitivity to perturbation factors, including camera viewpoints and robot initial states, with performance dropping from 95% to below 30% under modest perturbations. Surprisingly, models are largely insensitive to language variations, with further experiments revealing that models tend to ignore language instructions completely. Our findings challenge the assumption that high benchmark scores equate to true competency and highlight the need for evaluation practices that assess reliability under realistic variation."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 14,
+      "url": "https://arxiv.org/abs/2405.05941v1",
+      "expected_title": "Evaluating Real-World Robot Manipulation Policies in Simulation",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2405.05941v1",
+      "metadata": {
+        "citation_title": [
+          "Evaluating Real-World Robot Manipulation Policies in Simulation"
+        ],
+        "citation_author": [
+          "Li, Xuanlin",
+          "Hsu, Kyle",
+          "Gu, Jiayuan",
+          "Pertsch, Karl",
+          "Mees, Oier",
+          "Walke, Homer Rich",
+          "Fu, Chuyuan",
+          "Lunawat, Ishikaa",
+          "Sieh, Isabel",
+          "Kirmani, Sean",
+          "Levine, Sergey",
+          "Wu, Jiajun",
+          "Finn, Chelsea",
+          "Su, Hao",
+          "Vuong, Quan",
+          "Xiao, Ted"
+        ],
+        "citation_date": [
+          "2024/05/09"
+        ],
+        "citation_online_date": [
+          "2024/05/09"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2405.05941"
+        ],
+        "citation_arxiv_id": [
+          "2405.05941"
+        ],
+        "citation_abstract": [
+          "The field of robotics has made significant advances towards generalist robot manipulation policies. However, real-world evaluation of such policies is not scalable and faces reproducibility challenges, which are likely to worsen as policies broaden the spectrum of tasks they can perform. We identify control and visual disparities between real and simulated environments as key challenges for reliable simulated evaluation and propose approaches for mitigating these gaps without needing to craft full-fidelity digital twins of real-world environments. We then employ these approaches to create SIMPLER, a collection of simulated environments for manipulation policy evaluation on common real robot setups. Through paired sim-and-real evaluations of manipulation policies, we demonstrate strong correlation between policy performance in SIMPLER environments and in the real world. Additionally, we find that SIMPLER evaluations accurately reflect real-world policy behavior modes such as sensitivity to various distribution shifts. We open-source all SIMPLER environments along with our workflow for creating new environments at https://simpler-env.github.io to facilitate research on general-purpose manipulation policies and simulated evaluation frameworks."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 15,
+      "url": "https://arxiv.org/abs/2106.10251v4",
+      "expected_title": "Active Offline Policy Selection",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2106.10251v4",
+      "metadata": {
+        "citation_title": [
+          "Active Offline Policy Selection"
+        ],
+        "citation_author": [
+          "Konyushkova, Ksenia",
+          "Chen, Yutian",
+          "Paine, Tom Le",
+          "Gulcehre, Caglar",
+          "Paduraru, Cosmin",
+          "Mankowitz, Daniel J",
+          "Denil, Misha",
+          "de Freitas, Nando"
+        ],
+        "citation_date": [
+          "2021/06/18"
+        ],
+        "citation_online_date": [
+          "2022/05/06"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2106.10251"
+        ],
+        "citation_arxiv_id": [
+          "2106.10251"
+        ],
+        "citation_abstract": [
+          "This paper addresses the problem of policy selection in domains with abundant logged data, but with a restricted interaction budget. Solving this problem would enable safe evaluation and deployment of offline reinforcement learning policies in industry, robotics, and recommendation domains among others. Several off-policy evaluation (OPE) techniques have been proposed to assess the value of policies using only logged data. However, there is still a big gap between the evaluation by OPE and the full online evaluation. Yet, large amounts of online interactions are often not possible in practice. To overcome this problem, we introduce active offline policy selection - a novel sequential decision approach that combines logged data with online interaction to identify the best policy. We use OPE estimates to warm start the online evaluation. Then, in order to utilize the limited environment interactions wisely we decide which policy to evaluate next based on a Bayesian optimization method with a kernel that represents policy similarity. We use multiple benchmarks, including real-world robotics, with a large number of candidate policies to show that the proposed approach improves upon state-of-the-art OPE estimates and pure online policy evaluation."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 16,
+      "url": "https://proceedings.mlr.press/v97/kornblith19a.html",
+      "expected_title": "Similarity of Neural Network Representations Revisited",
+      "http_status": 200,
+      "resolved_url": "https://proceedings.mlr.press/v97/kornblith19a.html",
+      "metadata": {
+        "citation_publisher": [
+          "PMLR"
+        ],
+        "citation_title": [
+          "Similarity of Neural Network Representations Revisited"
+        ],
+        "citation_language": [
+          "en"
+        ],
+        "citation_abstract_html_url": [
+          "https://proceedings.mlr.press/v97/kornblith19a.html"
+        ],
+        "citation_pdf_url": [
+          "http://proceedings.mlr.press/v97/kornblith19a/kornblith19a.pdf"
+        ],
+        "citation_firstpage": [
+          "3519"
+        ],
+        "citation_lastpage": [
+          "3529"
+        ],
+        "citation_author": [
+          "Simon Kornblith",
+          "Mohammad Norouzi",
+          "Honglak Lee",
+          "Geoffrey Hinton"
+        ],
+        "citation_publication_date": [
+          "2019/05/24"
+        ],
+        "citation_inbook_title": [
+          "International Conference on Machine Learning"
+        ],
+        "citation_conference_title": [
+          "International Conference on Machine Learning"
+        ],
+        "citation_issn": [
+          "2640-3498"
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 17,
+      "url": "https://arxiv.org/abs/2605.30117v2",
+      "expected_title": "VLA-Trace: Diagnosing Vision-Language-Action Models through Representation and Behavior Tracing",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2605.30117v2",
+      "metadata": {
+        "citation_title": [
+          "VLA-Trace: Diagnosing Vision-Language-Action Models through Representation and Behavior Tracing"
+        ],
+        "citation_author": [
+          "Shi, Haoyuan",
+          "Ren, Xiancong",
+          "Zhang, Yingji",
+          "Zhang, Qinfan",
+          "Hu, Jiayu",
+          "Shan, Haozhe",
+          "Dong, Han",
+          "Lu, Jinpeng",
+          "Chen, Yinda",
+          "Zhang, Yi",
+          "Dai, Yong",
+          "Ju, Xiaozhu"
+        ],
+        "citation_date": [
+          "2026/05/28"
+        ],
+        "citation_online_date": [
+          "2026/08/30"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2605.30117"
+        ],
+        "citation_arxiv_id": [
+          "2605.30117"
+        ],
+        "citation_abstract": [
+          "Understanding how Vision-Language-Action (VLA) models transform multimodal knowledge into embodied control remains an open challenge. We present VLA-Trace, a progressive diagnostic framework that analyzes VLA models through a unified evidence chain from representation dynamics to causal control attribution and behavioral manifestation. It specifically combines cross-modal and checkpoint-drift centered kernel alignment (CKA) to trace representation evolution, attention knockout interventions to identify modality-specific control pathways, and rollout-level behavioral probes to examine grounding, shortcut dependence, and semantic following. Experiments on $\\pi_{0.5}$ and OpenVLA reveal three key findings. First, the two models exhibit distinct modality-specific adaptation dynamics during VLA finetuning. Second, they rely on different multimodal routing strategies and layer-wise dependencies during action decoding. Third, although VLA policies excel at visually grounded trajectory generation, they remain limited in fine-grained semantic following. These findings highlight future directions for representation-preserving adaptation, causal VLA circuits, and compositional semantic control."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 18,
+      "url": "https://arxiv.org/abs/2606.29898v1",
+      "expected_title": "Critical Interval MSE: Toward Reliable Offline Validation for Robot Manipulation Policies",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2606.29898v1",
+      "metadata": {
+        "citation_title": [
+          "Critical Interval MSE: Toward Reliable Offline Validation for Robot Manipulation Policies"
+        ],
+        "citation_author": [
+          "Huang, Haoxu",
+          "Zheng, Tongsam",
+          "Chen, Yifan",
+          "You, Jiacheng",
+          "Gao, Yang"
+        ],
+        "citation_date": [
+          "2026/06/29"
+        ],
+        "citation_online_date": [
+          "2026/06/29"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2606.29898"
+        ],
+        "citation_arxiv_id": [
+          "2606.29898"
+        ],
+        "citation_abstract": [
+          "Real-world evaluation is the gold standard for robot policies because it tests them against the physical conditions and deployment challenges they are ultimately designed to handle. However, real-world evaluation is also the bottleneck for iterating on robot policies: it is costly, difficult to reproduce, and often too sparse to reliably compare nearby model variants. A straightforward proxy for performance is validation loss on expert demonstrations, but this proxy is often poorly correlated with real-world performance. In this paper, we introduce Critical Interval MSE (CI-MSE), an intuitively simple yet effective offline validation metric. CI-MSE restricts error computation to task-critical segments and pairs it with simple action-alignment procedures that better match rollout-time behavior. Across simulation and real-world experiments, CI-MSE yields a stronger correlation between validation error and rollout performance than raw MSE. Across a wide range of policy checkpoints, CI-MSE achieves a Spearman's rank correlation of $-0.87$, much closer to the ideal value of $-1$ than raw MSE's $-0.61$, demonstrating a significant improvement. We show through sensitivity analysis that our metric is robust to a wide range of hyperparameters. We further study the effectiveness of CI-MSE under evaluation distribution shifts and suggest design boundaries when using this metric. In summary, this paper provides a simple and reliable offline validation tool for accelerating policy iteration. Project webpage: https://ci-mse.github.io/"
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 19,
+      "url": "https://arxiv.org/abs/2304.13705v1",
+      "expected_title": "Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2304.13705v1",
+      "metadata": {
+        "citation_title": [
+          "Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware"
+        ],
+        "citation_author": [
+          "Zhao, Tony Z.",
+          "Kumar, Vikash",
+          "Levine, Sergey",
+          "Finn, Chelsea"
+        ],
+        "citation_date": [
+          "2023/04/23"
+        ],
+        "citation_online_date": [
+          "2023/04/23"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2304.13705"
+        ],
+        "citation_arxiv_id": [
+          "2304.13705"
+        ],
+        "citation_abstract": [
+          "Fine manipulation tasks, such as threading cable ties or slotting a battery, are notoriously difficult for robots because they require precision, careful coordination of contact forces, and closed-loop visual feedback. Performing these tasks typically requires high-end robots, accurate sensors, or careful calibration, which can be expensive and difficult to set up. Can learning enable low-cost and imprecise hardware to perform these fine manipulation tasks? We present a low-cost system that performs end-to-end imitation learning directly from real demonstrations, collected with a custom teleoperation interface. Imitation learning, however, presents its own challenges, particularly in high-precision domains: errors in the policy can compound over time, and human demonstrations can be non-stationary. To address these challenges, we develop a simple yet novel algorithm, Action Chunking with Transformers (ACT), which learns a generative model over action sequences. ACT allows the robot to learn 6 difficult tasks in the real world, such as opening a translucent condiment cup and slotting a battery with 80-90% success, with only 10 minutes worth of demonstrations. Project website: https://tonyzhaozh.github.io/aloha/"
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 20,
+      "url": "https://arxiv.org/abs/2303.04137v5",
+      "expected_title": "Diffusion Policy: Visuomotor Policy Learning via Action Diffusion",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2303.04137v5",
+      "metadata": {
+        "citation_title": [
+          "Diffusion Policy: Visuomotor Policy Learning via Action Diffusion"
+        ],
+        "citation_author": [
+          "Chi, Cheng",
+          "Xu, Zhenjia",
+          "Feng, Siyuan",
+          "Cousineau, Eric",
+          "Du, Yilun",
+          "Burchfiel, Benjamin",
+          "Tedrake, Russ",
+          "Song, Shuran"
+        ],
+        "citation_date": [
+          "2023/03/07"
+        ],
+        "citation_online_date": [
+          "2024/03/14"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2303.04137"
+        ],
+        "citation_arxiv_id": [
+          "2303.04137"
+        ],
+        "citation_abstract": [
+          "This paper introduces Diffusion Policy, a new way of generating robot behavior by representing a robot's visuomotor policy as a conditional denoising diffusion process. We benchmark Diffusion Policy across 12 different tasks from 4 different robot manipulation benchmarks and find that it consistently outperforms existing state-of-the-art robot learning methods with an average improvement of 46.9%. Diffusion Policy learns the gradient of the action-distribution score function and iteratively optimizes with respect to this gradient field during inference via a series of stochastic Langevin dynamics steps. We find that the diffusion formulation yields powerful advantages when used for robot policies, including gracefully handling multimodal action distributions, being suitable for high-dimensional action spaces, and exhibiting impressive training stability. To fully unlock the potential of diffusion models for visuomotor policy learning on physical robots, this paper presents a set of key technical contributions including the incorporation of receding horizon control, visual conditioning, and the time-series diffusion transformer. We hope this work will help motivate a new generation of policy learning techniques that are able to leverage the powerful generative modeling capabilities of diffusion models. Code, data, and training details is publicly available diffusion-policy.cs.columbia.edu"
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 21,
+      "url": "https://proceedings.mlr.press/v15/ross11a.html",
+      "expected_title": "A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning",
+      "http_status": 200,
+      "resolved_url": "https://proceedings.mlr.press/v15/ross11a.html",
+      "metadata": {
+        "citation_publisher": [
+          "JMLR Workshop and Conference Proceedings"
+        ],
+        "citation_title": [
+          "A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning"
+        ],
+        "citation_language": [
+          "en"
+        ],
+        "citation_abstract_html_url": [
+          "https://proceedings.mlr.press/v15/ross11a.html"
+        ],
+        "citation_pdf_url": [
+          "http://proceedings.mlr.press/v15/ross11a/ross11a.pdf"
+        ],
+        "citation_firstpage": [
+          "627"
+        ],
+        "citation_lastpage": [
+          "635"
+        ],
+        "citation_author": [
+          "Stephane Ross",
+          "Geoffrey Gordon",
+          "Drew Bagnell"
+        ],
+        "citation_publication_date": [
+          "2011/06/14"
+        ],
+        "citation_inbook_title": [
+          "Proceedings of the Fourteenth International Conference on Artificial Intelligence and Statistics"
+        ],
+        "citation_conference_title": [
+          "Proceedings of the Fourteenth International Conference on Artificial Intelligence and Statistics"
+        ],
+        "citation_conference_sequence_num": [
+          "14"
+        ],
+        "citation_issn": [
+          "1938-7228"
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 22,
+      "url": "https://proceedings.mlr.press/v37/schulman15.html",
+      "expected_title": "Trust Region Policy Optimization",
+      "http_status": 200,
+      "resolved_url": "https://proceedings.mlr.press/v37/schulman15.html",
+      "metadata": {
+        "citation_publisher": [
+          "PMLR"
+        ],
+        "citation_title": [
+          "Trust Region Policy Optimization"
+        ],
+        "citation_language": [
+          "en"
+        ],
+        "citation_abstract_html_url": [
+          "https://proceedings.mlr.press/v37/schulman15.html"
+        ],
+        "citation_pdf_url": [
+          "http://proceedings.mlr.press/v37/schulman15.pdf"
+        ],
+        "citation_firstpage": [
+          "1889"
+        ],
+        "citation_lastpage": [
+          "1897"
+        ],
+        "citation_author": [
+          "John Schulman",
+          "Sergey Levine",
+          "Pieter Abbeel",
+          "Michael Jordan",
+          "Philipp Moritz"
+        ],
+        "citation_publication_date": [
+          "2015/06/01"
+        ],
+        "citation_inbook_title": [
+          "International Conference on Machine Learning"
+        ],
+        "citation_conference_title": [
+          "International Conference on Machine Learning"
+        ],
+        "citation_conference_sequence_num": [
+          "32"
+        ],
+        "citation_issn": [
+          "1938-7228"
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 23,
+      "url": "https://proceedings.mlr.press/v291/simchowitz25a.html",
+      "expected_title": "The Pitfalls of Imitation Learning when Actions are Continuous",
+      "http_status": 200,
+      "resolved_url": "https://proceedings.mlr.press/v291/simchowitz25a.html",
+      "metadata": {
+        "citation_publisher": [
+          "PMLR"
+        ],
+        "citation_title": [
+          "The Pitfalls of Imitation Learning when Actions are Continuous"
+        ],
+        "citation_language": [
+          "en"
+        ],
+        "citation_abstract_html_url": [
+          "https://proceedings.mlr.press/v291/simchowitz25a.html"
+        ],
+        "citation_pdf_url": [
+          "https://raw.githubusercontent.com/mlresearch/v291/main/assets/simchowitz25a/simchowitz25a.pdf"
+        ],
+        "citation_firstpage": [
+          "5248"
+        ],
+        "citation_lastpage": [
+          "5351"
+        ],
+        "citation_author": [
+          "Max Simchowitz",
+          "Daniel Pfrommer",
+          "Ali Jadbabaie"
+        ],
+        "citation_publication_date": [
+          "2025/07/02"
+        ],
+        "citation_inbook_title": [
+          "The Thirty Eighth Annual Conference on Learning Theory"
+        ],
+        "citation_conference_title": [
+          "The Thirty Eighth Annual Conference on Learning Theory"
+        ],
+        "citation_issn": [
+          "2640-3498"
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 24,
+      "url": "https://arxiv.org/abs/2606.20754v3",
+      "expected_title": "Perturbation-Based Epistemic Uncertainty for Failure Detection in Vision-Language-Action Models",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2606.20754v3",
+      "metadata": {
+        "citation_title": [
+          "Perturbation-Based Epistemic Uncertainty for Failure Detection in Vision-Language-Action Models"
+        ],
+        "citation_author": [
+          "Lee, Yousung",
+          "Har, Dongsoo"
+        ],
+        "citation_date": [
+          "2026/06/18"
+        ],
+        "citation_online_date": [
+          "2026/09/14"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2606.20754"
+        ],
+        "citation_arxiv_id": [
+          "2606.20754"
+        ],
+        "citation_abstract": [
+          "Vision-Language-Action (VLA) models have shown strong performance in robotic manipulation, but reliable uncertainty quantification remains challenging, particularly under distribution shift. Unlike autoregressive policies, many modern VLA models generate continuous actions through regression or flow-based generation, where explicit predictive probabilities are unavailable. Moreover, stochastic action sampling primarily captures action-generation variability under a fixed model, while failure detection under distribution shift can benefit from capturing uncertainty in the model itself. Motivated by Bayesian perspectives on local model variations, we propose perturbation-based failure detection (PFD), a training-free framework for estimating epistemic uncertainty in VLA models through low-rank weight perturbations. Specifically, we inject random low-rank perturbations into selected transformer weight matrices and estimate epistemic uncertainty from disagreement across perturbed action predictions. Experiments on LIBERO-PRO show that PFD achieves the highest average AUROC and balanced accuracy among the evaluated methods while consistently outperforming stochastic action sampling across distribution shifts. Real-world robot experiments further demonstrate that PFD provides a competitive failure-detection signal under an unseen object shift."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 25,
+      "url": "https://doi.org/10.1002/stvr.430",
+      "expected_title": "Regression testing minimization, selection and prioritization: a survey",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "n": 26,
+      "url": "https://arxiv.org/abs/2604.26689v4",
+      "expected_title": "Regression Test Selection for Updated Capability Modules in Compositional ML Systems via Atomic-Quality Probes",
+      "error": "HTTP Error 406: Not Acceptable"
+    },
+    {
+      "n": 27,
+      "url": "https://arxiv.org/abs/2503.10966v4",
+      "expected_title": "Is Your Imitation Learning Policy Better than Mine? Policy Comparison with Near-Optimal Stopping",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2503.10966v4",
+      "metadata": {
+        "citation_title": [
+          "Is Your Imitation Learning Policy Better than Mine? Policy Comparison with Near-Optimal Stopping"
+        ],
+        "citation_author": [
+          "Snyder, David",
+          "Hancock, Asher James",
+          "Badithela, Apurva",
+          "Dixon, Emma",
+          "Miller, Patrick",
+          "Ambrus, Rares Andrei",
+          "Majumdar, Anirudha",
+          "Itkina, Masha",
+          "Nishimura, Haruki"
+        ],
+        "citation_date": [
+          "2025/03/14"
+        ],
+        "citation_online_date": [
+          "2025/06/06"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2503.10966"
+        ],
+        "citation_arxiv_id": [
+          "2503.10966"
+        ],
+        "citation_abstract": [
+          "Imitation learning has enabled robots to perform complex, long-horizon tasks in challenging dexterous manipulation settings. As new methods are developed, they must be rigorously evaluated and compared against corresponding baselines through repeated evaluation trials. However, policy comparison is fundamentally constrained by a small feasible sample size (e.g., 10 or 50) due to significant human effort and limited inference throughput of policies. This paper proposes a novel statistical framework for rigorously comparing two policies in the small sample size regime. Prior work in statistical policy comparison relies on batch testing, which requires a fixed, pre-determined number of trials and lacks flexibility in adapting the sample size to the observed evaluation data. Furthermore, extending the test with additional trials risks inducing inadvertent p-hacking, undermining statistical assurances. In contrast, our proposed statistical test is sequential, allowing researchers to decide whether or not to run more trials based on intermediate results. This adaptively tailors the number of trials to the difficulty of the underlying comparison, saving significant time and effort without sacrificing probabilistic correctness. Extensive numerical simulation and real-world robot manipulation experiments show that our test achieves near-optimal stopping, letting researchers stop evaluation and make a decision in a near-minimal number of trials. Specifically, it reduces the number of evaluation trials by up to 32% as compared to state-of-the-art baselines, while preserving the probabilistic correctness and statistical power of the comparison. Moreover, our method is strongest in the most challenging comparison instances (requiring the most evaluation trials); in a multi-task comparison scenario, we save the evaluator more than 160 simulation rollouts."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 28,
+      "url": "https://arxiv.org/abs/2603.13616v1",
+      "expected_title": "Beyond Binary Success: Sample-Efficient and Statistically Rigorous Robot Policy Comparison",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2603.13616v1",
+      "metadata": {
+        "citation_title": [
+          "Beyond Binary Success: Sample-Efficient and Statistically Rigorous Robot Policy Comparison"
+        ],
+        "citation_author": [
+          "Snyder, David",
+          "Badithela, Apurva",
+          "Matni, Nikolai",
+          "Pappas, George",
+          "Majumdar, Anirudha",
+          "Itkina, Masha",
+          "Nishimura, Haruki"
+        ],
+        "citation_date": [
+          "2026/03/13"
+        ],
+        "citation_online_date": [
+          "2026/03/13"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2603.13616"
+        ],
+        "citation_arxiv_id": [
+          "2603.13616"
+        ],
+        "citation_abstract": [
+          "Generalist robot manipulation policies are becoming increasingly capable, but are limited in evaluation to a small number of hardware rollouts. This strong resource constraint in real-world testing necessitates both more informative performance measures and reliable and efficient evaluation procedures to properly assess model capabilities and benchmark progress in the field. This work presents a novel framework for robot policy comparison that is sample-efficient, statistically rigorous, and applicable to a broad set of evaluation metrics used in practice. Based on safe, anytime-valid inference (SAVI), our test procedure is sequential, allowing the evaluator to stop early when sufficient statistical evidence has accumulated to reach a decision at a pre-specified level of confidence. Unlike previous work developed for binary success, our unified approach addresses a wide range of informative metrics: from discrete partial credit task progress to continuous measures of episodic reward or trajectory smoothness, spanning both parametric and nonparametric comparison problems. Through extensive validation on simulated and real-world evaluation data, we demonstrate up to 70% reduction in evaluation burden compared to standard batch methods and up to 50% reduction compared to state-of-the-art sequential procedures designed for binary outcomes, with no loss of statistical rigor. Notably, our empirical results show that competing policies can be separated more quickly when using fine-grained task progress than binary success metrics."
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 29,
+      "url": "https://doi.org/10.1214/20-AOS1991",
+      "expected_title": "Time-uniform, nonparametric, nonasymptotic confidence sequences",
+      "http_status": 200,
+      "resolved_url": "https://projecteuclid.org/journals/annals-of-statistics/volume-49/issue-2/Time-uniform-nonparametric-nonasymptotic-confidence-sequences/10.1214/20-AOS1991.full",
+      "metadata": {},
+      "title_match": null
+    },
+    {
+      "n": 30,
+      "url": "https://proceedings.mlr.press/v97/laroche19a.html",
+      "expected_title": "Safe Policy Improvement with Baseline Bootstrapping",
+      "http_status": 200,
+      "resolved_url": "https://proceedings.mlr.press/v97/laroche19a.html",
+      "metadata": {
+        "citation_publisher": [
+          "PMLR"
+        ],
+        "citation_title": [
+          "Safe Policy Improvement with Baseline Bootstrapping"
+        ],
+        "citation_language": [
+          "en"
+        ],
+        "citation_abstract_html_url": [
+          "https://proceedings.mlr.press/v97/laroche19a.html"
+        ],
+        "citation_pdf_url": [
+          "http://proceedings.mlr.press/v97/laroche19a/laroche19a.pdf"
+        ],
+        "citation_firstpage": [
+          "3652"
+        ],
+        "citation_lastpage": [
+          "3661"
+        ],
+        "citation_author": [
+          "Romain Laroche",
+          "Paul Trichelair",
+          "Remi Tachet Des Combes"
+        ],
+        "citation_publication_date": [
+          "2019/05/24"
+        ],
+        "citation_inbook_title": [
+          "International Conference on Machine Learning"
+        ],
+        "citation_conference_title": [
+          "International Conference on Machine Learning"
+        ],
+        "citation_issn": [
+          "2640-3498"
+        ]
+      },
+      "title_match": true
+    },
+    {
+      "n": 31,
+      "url": "https://arxiv.org/abs/2409.02561v2",
+      "expected_title": "Vision-Language Navigation with Continual Learning",
+      "http_status": 200,
+      "resolved_url": "https://arxiv.org/abs/2409.02561v2",
+      "metadata": {
+        "citation_title": [
+          "Vision-Language Navigation with Continual Learning"
+        ],
+        "citation_author": [
+          "Li, Zhiyuan",
+          "Lv, Yanfeng",
+          "Tu, Ziqin",
+          "Shang, Di",
+          "Qiao, Hong"
+        ],
+        "citation_date": [
+          "2024/09/04"
+        ],
+        "citation_online_date": [
+          "2024/09/23"
+        ],
+        "citation_pdf_url": [
+          "https://arxiv.org/pdf/2409.02561"
+        ],
+        "citation_arxiv_id": [
+          "2409.02561"
+        ],
+        "citation_abstract": [
+          "Vision-language navigation (VLN) is a critical domain within embedded intelligence, requiring agents to navigate 3D environments based on natural language instructions. Traditional VLN research has focused on improving environmental understanding and decision accuracy. However, these approaches often exhibit a significant performance gap when agents are deployed in novel environments, mainly due to the limited diversity of training data. Expanding datasets to cover a broader range of environments is impractical and costly. We propose the Vision-Language Navigation with Continual Learning (VLNCL) paradigm to address this challenge. In this paradigm, agents incrementally learn new environments while retaining previously acquired knowledge. VLNCL enables agents to maintain an environmental memory and extract relevant knowledge, allowing rapid adaptation to new environments while preserving existing information. We introduce a novel dual-loop scenario replay method (Dual-SR) inspired by brain memory replay mechanisms integrated with VLN agents. This method facilitates consolidating past experiences and enhances generalization across new tasks. By utilizing a multi-scenario memory buffer, the agent efficiently organizes and replays task memories, thereby bolstering its ability to adapt quickly to new environments and mitigating catastrophic forgetting. Our work pioneers continual learning in VLN agents, introducing a novel experimental setup and evaluation metrics. We demonstrate the effectiveness of our approach through extensive evaluations and establish a benchmark for the VLNCL paradigm. Comparative experiments with existing continual learning and VLN methods show significant improvements, achieving state-of-the-art performance in continual learning ability and highlighting the potential of our approach in enabling rapid adaptation while preserving prior knowledge."
+        ]
+      },
+      "title_match": true
+    }
+  ],
+  "local_integrity": {
+    "cited_numbers": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31
+    ],
+    "citation_url_errors": [],
+    "missing_citations": [],
+    "unfilled_markers": [],
+    "main_sections": [
+      "## 1 机器人策略更新与旧任务保持",
+      "## 2 回归的定义与评测对象",
+      "## 3 离线信息能够提供什么",
+      "## 4 固定观测上的变化如何进入闭环执行",
+      "## 5 有限预算下的重测与判定",
+      "## 6 现有证据留下的研究问题"
+    ],
+    "body_chinese_chars": 11209
+  },
+  "manual_followup": {
+    "25": "Wiley publication page verified with web tool; 2012, 22(2), 67-120. Script HTTP 403 retained.",
+    "26": "Pinned arXiv v4 abstract page verified with web tool; title and authors match. Script HTTP 406 retained.",
+    "29": "IMS official journal source confirms title, authors, 2021, 49(2), 1055-1080 and DOI. DOI target uses iframe."
+  }
+}
