@@ -1,0 +1,202 @@
+{
+  "jobs": [
+    {
+      "id": "profile-serial-repeat-0",
+      "phase": "profile-serial-repeat",
+      "worker": 0,
+      "cases": [
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 0
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 0
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 0
+        }
+      ],
+      "model_signature": {
+        "action_head--50000_checkpoint.pt": [
+          2304,
+          31143989573,
+          302242654,
+          1791561225153280571,
+          1791592527893451239
+        ],
+        "added_tokens.json": [
+          2304,
+          21481024314,
+          21,
+          1791560291594706732,
+          1791594310727873299
+        ],
+        "dataset_statistics.json": [
+          2304,
+          21481024317,
+          2923,
+          1791560292334721943,
+          1791594310727873299
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          31143989579,
+          4925122448,
+          1791563098532445721,
+          1791592555988381470
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          31143989590,
+          4947392496,
+          1791564182176993220,
+          1791592584207311059
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          31143989580,
+          4947417456,
+          1791564976043585010,
+          1791592612358247083
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          31143989581,
+          262668432,
+          1791565008447494231,
+          1791592613854190648
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          21481041922,
+          94764,
+          1791560292826732052,
+          1791594310727873299
+        ],
+        "preprocessor_config.json": [
+          2304,
+          21481041924,
+          1650,
+          1791560293314742073,
+          1791594310727873299
+        ],
+        "processor_config.json": [
+          2304,
+          21481041926,
+          130,
+          1791560293802752091,
+          1791594310731873277
+        ],
+        "proprio_projector--50000_checkpoint.pt": [
+          2304,
+          31143989587,
+          67275184,
+          1791565019895465116,
+          1791592614278174654
+        ],
+        "special_tokens_map.json": [
+          2304,
+          21481041928,
+          552,
+          1791560294042757017,
+          1791594310731873277
+        ],
+        "tokenizer.json": [
+          2304,
+          21481041929,
+          1842976,
+          1791560294486766123,
+          1791594310731873277
+        ],
+        "tokenizer.model": [
+          2304,
+          21481041930,
+          499723,
+          1791560294794772440,
+          1791594310731873277
+        ],
+        "tokenizer_config.json": [
+          2304,
+          21481041931,
+          1192,
+          1791560295038777444,
+          1791594310731873277
+        ]
+      }
+    }
+  ],
+  "results": [
+    {
+      "kind": "result",
+      "worker": 0,
+      "job": "profile-serial-repeat-0",
+      "rows": [
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 0,
+          "initial_state_sha256": "df06e63dcfaa466a8575f106f8e1e0bf7fb43eca7d5571cab847c865524ba1db",
+          "seed": 1348958681,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "profile-serial-repeat",
+          "status": "success",
+          "success": true,
+          "steps": 173,
+          "queries": 22,
+          "reset_seconds": 1.919011201709509,
+          "inference_seconds": 1.5298678129911423,
+          "environment_seconds": 2.2847510892897844,
+          "error": null,
+          "rollout_seconds": 5.891098951920867,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/profile-serial-repeat-0/open_the_top_drawer_and_put_the_bowl_inside--000.npz",
+          "trace_sha256": "000ee32bbddd4678945b431d1022f6b05cbe61b8d0098fafddeaf5c4a8e6c855"
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 0,
+          "initial_state_sha256": "5a89014cda5680ac5e55136bc4321d86a8d6ef04fe3a0fa3783783e4bf97c21d",
+          "seed": 1699734616,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "profile-serial-repeat",
+          "status": "success",
+          "success": true,
+          "steps": 135,
+          "queries": 17,
+          "reset_seconds": 1.9133756589144468,
+          "inference_seconds": 1.1830593012273312,
+          "environment_seconds": 1.7069024443626404,
+          "error": null,
+          "rollout_seconds": 4.926102815195918,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/profile-serial-repeat-0/open_the_middle_drawer_of_the_cabinet--000.npz",
+          "trace_sha256": "6b1afecca33295bc1f276055b9323790dd454250cc6ddcc1e37806a4b6cbf5b0"
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 0,
+          "initial_state_sha256": "1771d17c4b3d458577fa62b55724316403ed8679c18c0d4fab998aa2af3c94c8",
+          "seed": 2071539296,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "profile-serial-repeat",
+          "status": "success",
+          "success": true,
+          "steps": 126,
+          "queries": 16,
+          "reset_seconds": 1.8798396792262793,
+          "inference_seconds": 1.1128519717603922,
+          "environment_seconds": 1.75220912322402,
+          "error": null,
+          "rollout_seconds": 4.865996975451708,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/profile-serial-repeat-0/push_the_plate_to_the_front_of_the_stove--000.npz",
+          "trace_sha256": "4d417dbc16a6d39f369a486232055fd4b9fe67c9ef44153d0c13234918f8d8d3"
+        }
+      ],
+      "wall_seconds": 21.30784018523991,
+      "cpu_seconds": 22.45606300000001
+    }
+  ],
+  "wall_seconds": 21.311448408290744
+}

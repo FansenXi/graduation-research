@@ -1,0 +1,39 @@
+{
+  "date": "2026-10-11",
+  "three_opening_tasks_complete": true,
+  "title": "面向机器人学习策略的更新验证系统研究与实现",
+  "protocol_sha256": "7ad7aabb56b4e81b67262db27bf9d60a0032b3a3fbef8448d692f7bd995a2a03",
+  "study_sha256": "4d3403275b1a32f3a894100de9e253ed899a6921cb7913d0b2d37cf732ab7cd2",
+  "sources_verified": 107,
+  "execution_units": 48,
+  "raw_records_including_repeats_errors_and_calibration": 1316,
+  "matrix": {
+    "OBSERVED_COMPLETE": 7,
+    "UNMEASURED": 3
+  },
+  "root_tests": {
+    "passed": 80,
+    "new_evidence_tests": 8,
+    "command": "python3 -m unittest discover -s tests -v"
+  },
+  "gpu_experiments_started": false,
+  "remote_connection_performed": false,
+  "local_weights_added": false,
+  "method_value_proven": false,
+  "new_final_test_reserved": false,
+  "scope": "Opening protocol and evidence closure; not completed method implementation or research validation",
+  "artifact_sha256": {
+    "scripts/reproduce_opening_evidence.py": "6f3eb90a9d8985ad4f739b4a77c1779f875df90e0eac465ccadf5b7d53fff693",
+    "tests/test_opening_evidence.py": "704494d511a318c21f623b88b47aca1bc6f11b9d627b541ced2913b665fbf5fb",
+    "experiments/opening-20261011/reproduced/coverage.json": "0d511808d14f1e98178ba780d21b0c6544ddd5a2b57c06f0e99a0ac6a6251f2c",
+    "experiments/opening-20261011/reproduced/RESULTS.md": "d5d81a2fb63762b96459acf2841088fac572e36f7cd8b16774f241510c9a2026"
+  },
+  "final_audit": {
+    "local_document_links_checked": 19,
+    "broken_links": 0,
+    "protocol_hash_verified": true,
+    "reproduction_matches_saved_report": true,
+    "no_weights_or_tensor_files": true,
+    "git_diff_check_passed": true
+  }
+}

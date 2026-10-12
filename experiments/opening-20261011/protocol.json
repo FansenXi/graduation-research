@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "protocol_id": "opening-scope-v1-20261011",
+  "title": "面向机器人学习策略的更新验证系统研究与实现",
+  "status": "opening_scope_frozen_not_final_method_or_statistical_plan",
+  "date": "2026-10-11",
+  "primary_goal": "Detect and characterise condition-level net regression under a finite verification budget; retain gains, preservation, losses and repairs.",
+  "secondary_goals": [
+    "Measure incremental value of update signals and finite closed-loop observations",
+    "Deliver an auditable, reproducible verification prototype"
+  ],
+  "acceptance_is_extension": true,
+  "automatic_release_enabled": false,
+  "new_gpu_experiments_authorized_in_this_phase": false,
+  "minimum_scope": {
+    "policy": "OpenVLA-OFT",
+    "suite": "LIBERO-Goal simulation",
+    "update": "Normal fine-tuning with declared replay, steps, seed and sample exposure",
+    "evaluation_unit": [
+      "task",
+      "predefined condition or initial-state sampling pool",
+      "execution configuration"
+    ],
+    "methods": [
+      "stratified_uniform_full_rollout",
+      "seeded_random_full_rollout",
+      "mean_action_drift_full_rollout",
+      "expert_error_full_rollout_when_labels_permitted",
+      "proposed_method_when_frozen"
+    ],
+    "not_required": [
+      "second_policy_family",
+      "physical_robot",
+      "web_platform",
+      "cloud_scheduler",
+      "universal_snapshot",
+      "world_model",
+      "automatic_acceptance_or_rollback"
+    ]
+  },
+  "metrics": {
+    "paired_counts": [
+      "n11",
+      "n10",
+      "n01",
+      "n00"
+    ],
+    "net_change": "(n01-n10)/n",
+    "success_loss": "n10/n",
+    "failure_repair": "n01/n",
+    "attention_drop": 0.1,
+    "fixed_pool_regression_reference": "Complete valid finite-pool delta < -0.10; descriptive finite-pool label only, not population regression or deployment evidence",
+    "technical_errors": "success=null, retain receipt and retry relation; incomplete reference unit remains unlabelled",
+    "primary_comparison": "Condition-level regression recall versus paid total cost, with false alerts and unresolved coverage reported together",
+    "auxiliary_only": "Recall of individual lost successes; cannot replace condition-level net regression",
+    "operational_alert_rule": "Must be frozen on development families before prospective final tests. Alerts are not statistical confirmations; no method comparison claim until rule and reference protocol are fixed."
+  },
+  "data_permissions": {
+    "already_accessed": "All pilot, development, parent screening, repeat controls and historical confirmation records in study.json are development evidence for new method design. Original roles retained.",
+    "new_final_test_reserved": false,
+    "split_unit": "Update family: same parent descendants, branches and checkpoints stay together; frames and episodes cannot supply independent family counts.",
+    "shared_ancestor": "Record shared public pretrained ancestor; do not claim cross-foundation-model generalisation.",
+    "future_final_test": "Reserve new families and their evaluation samples before outcome access; select family count using pilot variability and planned inference. Final statistical plan is required before formal testing.",
+    "expert_error_baseline": "Use only declared expert-label track; historical parent actions are not expert labels. Every comparator in a track has equal permitted inputs.",
+    "reference_is_hidden": "Full-rollout reference results held by evaluator; selector observes only acquired signals and paid test outcomes."
+  },
+  "cost_protocol": {
+    "primary_unit": "elapsed wall seconds for the declared verification execution schedule",
+    "secondary_units": [
+      "environment_steps",
+      "inference_queries"
+    ],
+    "budget_points_relative_to_declared_full_evaluation": [
+      0.1,
+      0.25,
+      0.5,
+      0.75,
+      1.0
+    ],
+    "include": [
+      "signal acquisition",
+      "prefix execution",
+      "reset or restore",
+      "model load and switch",
+      "policy inference",
+      "environment execution",
+      "result writing",
+      "required annotation"
+    ],
+    "training": "Report separately; not verification cost",
+    "shared_history": "Equal reuse rights for all methods; report cold-start total and reuse incremental cost separately",
+    "no_double_count": "Do not add parallel worker times to elapsed phase time or add phases to enclosing session total; identical copied receipts are aliases.",
+    "missing_cost": "Unknown; prevents a complete total-cost advantage claim.",
+    "reference_collection_cost": "Report research reference-building expenditure separately from paid selector cost; no free disclosure of reference outcomes.",
+    "continuation_baseline": "If prefix observations are used, include a baseline that continues the same live rollout to completion.",
+    "overrun": "Log actual cost and all incurred work; budget feasibility is not implied by estimated_cost. Abort before unbudgeted next work where possible; disclose overruns."
+  },
+  "stopping_and_failure": {
+    "opening": "Stop after scope/protocol, local raw-evidence reconstruction and documentation synchronisation. No additional GPU grid.",
+    "budget_method": "Stop at prespecified budget or exhausted catalogue; unrevealed and technically incomplete units remain unresolved. No stopping because results look favourable.",
+    "signal": "If weak on independent updates, retain simple baseline and report limits; no high-capacity predictor by default.",
+    "finite_probe": "Optional method component; retain only if incremental information and total cost justify it. Natural prefixes first; scoped branch restoration only if necessary.",
+    "method": "Freeze inputs, feature definitions, thresholds, alert/stopping rules and comparison seeds before final-test access; changes require a new protocol version and fresh final evidence.",
+    "release": "No automatic acceptance; a lack of observed decline is not non-inferiority."
+  },
+  "after_opening_pending": [
+    "real signal adapter",
+    "equal-cost comparison/replay runner",
+    "plan-execute-record-replan loop",
+    "prospective final-family reservation and statistical analysis plan",
+    "finite-prefix/probe feasibility and ablation",
+    "optional formal acceptance rule"
+  ]
+}

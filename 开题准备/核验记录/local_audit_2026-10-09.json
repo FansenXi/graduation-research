@@ -1,0 +1,107 @@
+{
+  "checked_at_utc": "2026-10-09T06:24:24.260256+00:00",
+  "scope": "Selected local read-only audit; no downloads, environment changes, GPU jobs, or remote access",
+  "hardware": {
+    "machine_name": "MacBook Air",
+    "chip_type": "Apple M4",
+    "physical_memory": "16 GB",
+    "number_processors": "proc 10:0:4:6"
+  },
+  "gpu": [
+    {
+      "sppci_model": "Apple M4",
+      "sppci_cores": "8",
+      "spdisplays_mtlgpufamilysupport": "spdisplays_metal4"
+    }
+  ],
+  "os_version": "macOS 27.0 (26A428)",
+  "platform": "Darwin",
+  "architecture": "arm64",
+  "python": {
+    "executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "version": "3.14.6",
+    "packages": {
+      "numpy": "2.4.0",
+      "torch": null,
+      "torchvision": null,
+      "torchaudio": null,
+      "transformers": null,
+      "peft": null,
+      "flash-attn": null,
+      "tensorflow": null,
+      "tensorflow-datasets": null,
+      "mujoco": null,
+      "robosuite": null,
+      "libero": null,
+      "dlimp": null,
+      "draccus": null,
+      "timm": null,
+      "tokenizers": null,
+      "sentencepiece": null
+    }
+  },
+  "modules_available": {
+    "torch": false,
+    "transformers": false,
+    "peft": false,
+    "tensorflow": false,
+    "tensorflow_datasets": false,
+    "mujoco": false,
+    "robosuite": false,
+    "libero": false
+  },
+  "tools": {
+    "python3": "/opt/homebrew/bin/python3",
+    "uv": "/Users/civansun/.local/bin/uv",
+    "conda": "/Users/civansun/anaconda3/bin/conda",
+    "nvidia-smi": null
+  },
+  "disk": {
+    "total_bytes": 245107195904,
+    "used_bytes": 144539029504,
+    "free_bytes": 100568166400
+  },
+  "locked_parent_component_bytes": 15452118670,
+  "locked_parent_component_gib": 14.390906943008304,
+  "cached_goal_dataset_compressed_bytes": 1841891826,
+  "model_tensors_present_in_cached_parent": false,
+  "historical_pilot_test_receipt": {
+    "at_utc": "2026-09-30T15:20:17.460752+00:00",
+    "passed": true,
+    "scope": "CPU synthetic tests, parsing and source/config checks only; no VLA or real data execution",
+    "current_source_hashes_match": {
+      "build_training_entry.py": true,
+      "compare_predictions.py": true,
+      "evaluate.py": true,
+      "export_episodes.py": true,
+      "finetune_pilot.py": false,
+      "pilot_core.py": true,
+      "pilot_data.py": true,
+      "predict_bank.py": true,
+      "prepare.py": true,
+      "runtime.py": true,
+      "summarize.py": true,
+      "verify_local.py": true
+    }
+  },
+  "tests_rerun_in_this_audit": false,
+  "gpu_gate_runnable_locally": false,
+  "gpu_gate_reason": "Only Apple GPU detected; pilot runtime requires torch.cuda.is_available and training sets CUDA device",
+  "conda_base_python": {
+    "executable": "/Users/civansun/anaconda3/bin/python",
+    "version": "3.11.7",
+    "packages": {
+      "numpy": "2.2.6",
+      "torch": null,
+      "torchvision": null,
+      "transformers": null,
+      "peft": null,
+      "tensorflow": null,
+      "tensorflow-datasets": null,
+      "mujoco": null,
+      "robosuite": null,
+      "libero": null,
+      "flash-attn": null
+    }
+  }
+}

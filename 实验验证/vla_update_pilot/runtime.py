@@ -8,6 +8,39 @@ from importlib import metadata
 from pilot_core import file_hash, digest
 
 ROOT=Path(__file__).resolve().parent
+LIBERO_RESET_MAX_ATTEMPTS=32
+
+class BoundedResetEnv:
+    """Keep LIBERO sampling while avoiding its unbounded exception-swallowing reset."""
+    def __init__(self, env, randomization_error):
+        self._env=env
+        self._randomization_error=randomization_error
+
+    def __getattr__(self, name):
+        return getattr(self._env,name)
+
+    def reset(self, *args, **kwargs):
+        for attempt in range(LIBERO_RESET_MAX_ATTEMPTS):
+            try:
+                return self._env.env.reset(*args,**kwargs)
+            except self._randomization_error as exc:
+                if attempt+1==LIBERO_RESET_MAX_ATTEMPTS:
+                    raise RuntimeError(
+                        f'LIBERO reset exhausted {LIBERO_RESET_MAX_ATTEMPTS} '
+                        f'RandomizationError attempts: {exc}') from exc
+
+class LiberoRuntimeFacade:
+    """Wrap environments per runtime instance without replacing upstream module functions."""
+    def __init__(self, upstream, randomization_error):
+        self._upstream=upstream
+        self._randomization_error=randomization_error
+
+    def __getattr__(self, name):
+        return getattr(self._upstream,name)
+
+    def get_libero_env(self, *args, **kwargs):
+        env,language=self._upstream.get_libero_env(*args,**kwargs)
+        return BoundedResetEnv(env,self._randomization_error),language
 
 def runtime_versions():
     result={'python':sys.version}
@@ -51,7 +84,8 @@ def load_runtime(repo, checkpoint):
     components=upstream.initialize_model(cfg)
     for model in components[:4]:
         if model is not None:model.eval()
-    return upstream,cfg,components
+    from robosuite.utils.errors import RandomizationError
+    return LiberoRuntimeFacade(upstream,RandomizationError),cfg,components
 
 def predictor(upstream,cfg,components,language):
     model,head,proprio,noisy,processor=components

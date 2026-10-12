@@ -1,0 +1,59 @@
+{
+  "screen_rollouts": 80,
+  "maximum_characterisation_rollouts": 80,
+  "calibration_rollouts": 12,
+  "maximum_rollouts": 172,
+  "parent_only": true,
+  "child_evaluated": false,
+  "reserved_pool_executions": 0,
+  "tasks": [
+    {
+      "task": "open_the_middle_drawer_of_the_cabinet",
+      "role": "candidate",
+      "priority": 2,
+      "mechanism": "cabinet"
+    },
+    {
+      "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+      "role": "candidate",
+      "priority": 4,
+      "mechanism": "placement"
+    },
+    {
+      "task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "role": "candidate",
+      "priority": 0,
+      "mechanism": "cabinet"
+    },
+    {
+      "task": "put_the_bowl_on_top_of_the_cabinet",
+      "role": "candidate",
+      "priority": 5,
+      "mechanism": "placement"
+    },
+    {
+      "task": "push_the_plate_to_the_front_of_the_stove",
+      "role": "candidate",
+      "priority": 1,
+      "mechanism": "pushing"
+    },
+    {
+      "task": "turn_on_the_stove",
+      "role": "candidate",
+      "priority": 3,
+      "mechanism": "switch"
+    },
+    {
+      "task": "put_the_bowl_on_the_plate",
+      "role": "control",
+      "mechanism": "placement",
+      "priority": 99
+    },
+    {
+      "task": "put_the_bowl_on_the_stove",
+      "role": "control",
+      "mechanism": "placement",
+      "priority": 99
+    }
+  ]
+}

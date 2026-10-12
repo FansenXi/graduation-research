@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "design_id": "task-screen-20261011-v1",
+  "suite": "libero_goal",
+  "parent_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+  "tasks": [
+    {
+      "task": "open_the_middle_drawer_of_the_cabinet",
+      "role": "candidate",
+      "priority": 2,
+      "mechanism": "cabinet"
+    },
+    {
+      "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+      "role": "candidate",
+      "priority": 4,
+      "mechanism": "placement"
+    },
+    {
+      "task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "role": "candidate",
+      "priority": 0,
+      "mechanism": "cabinet"
+    },
+    {
+      "task": "put_the_bowl_on_top_of_the_cabinet",
+      "role": "candidate",
+      "priority": 5,
+      "mechanism": "placement"
+    },
+    {
+      "task": "push_the_plate_to_the_front_of_the_stove",
+      "role": "candidate",
+      "priority": 1,
+      "mechanism": "pushing"
+    },
+    {
+      "task": "turn_on_the_stove",
+      "role": "candidate",
+      "priority": 3,
+      "mechanism": "switch"
+    },
+    {
+      "task": "put_the_bowl_on_the_plate",
+      "role": "control",
+      "mechanism": "placement",
+      "priority": 99
+    },
+    {
+      "task": "put_the_bowl_on_the_stove",
+      "role": "control",
+      "mechanism": "placement",
+      "priority": 99
+    }
+  ],
+  "screen_indices": [
+    0,
+    10
+  ],
+  "characterise_indices": [
+    10,
+    30
+  ],
+  "reserved_indices": [
+    30,
+    50
+  ],
+  "screen_success_range": [
+    0.6,
+    0.9
+  ],
+  "characterise_success_range": [
+    0.6,
+    0.9
+  ],
+  "max_selected_tasks": 2,
+  "characterise_rounds": 2,
+  "numeric_atol": 1e-06,
+  "profile_cases": [
+    {
+      "task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "initial_state_id": 0
+    },
+    {
+      "task": "open_the_middle_drawer_of_the_cabinet",
+      "initial_state_id": 0
+    },
+    {
+      "task": "push_the_plate_to_the_front_of_the_stove",
+      "initial_state_id": 0
+    }
+  ],
+  "profile_modes": [
+    1,
+    2,
+    4
+  ],
+  "maximum_rollouts": 172,
+  "optimizer_updates": 0,
+  "child_evaluation_permitted": false,
+  "retain_local_weights": false,
+  "shutdown_after_verified_backup": true,
+  "observed_control_pool_warning": "Controls have previous history/evaluation exposure; never eligible as new held-out candidates",
+  "selection_scope": "Parent-only engineering screening; no child-difference selection; fixed pools are not iid population samples"
+}

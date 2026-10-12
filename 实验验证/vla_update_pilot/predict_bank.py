@@ -17,7 +17,8 @@ def samples(bank=None,manifest=None,max_per_trace=2):
             if trace['source_status']=='error':continue
             p=path.parent/trace['path']
             if file_hash(p)!=trace['sha256']:raise ValueError('History bank changed')
-            with np.load(p,allow_pickle=False) as data:
+            with np.load(p,allow_pickle=False) as archive:
+                data={key:archive[key] for key in ['query_step','full_image','wrist_image','state']}
                 for i in indices(len(data['query_step'])):
                     obs={k:data[k][i].copy() for k in ['full_image','wrist_image','state']}
                     yield digest([trace['sha256'],int(i)]),trace['task'],trace['language'],obs,None
@@ -25,7 +26,8 @@ def samples(bank=None,manifest=None,max_per_trace=2):
         path=Path(manifest).resolve();meta=load_manifest(path)
         for e in meta['episodes']:
             if e['split']!='validation':continue
-            with np.load(path.parent/e['path'],allow_pickle=False) as data:
+            with np.load(path.parent/e['path'],allow_pickle=False) as archive:
+                data={key:archive[key] for key in ['image','wrist_image','state','action']}
                 validate_episode(data)
                 for i in indices(len(data['action'])-7):
                     obs={'full_image':data['image'][i].copy(),'wrist_image':data['wrist_image'][i].copy(),'state':data['state'][i].copy()}

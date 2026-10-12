@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "archive_listing_success": true,
+  "member_count": 366,
+  "all_member_sizes_and_sha256_match_manifest": true,
+  "source_file_changes_only": [
+    "README.md",
+    "研究工作台.md"
+  ],
+  "original_entry_bodies_preserved": true,
+  "deleted_original_files": [],
+  "new_original_files_outside_archive": [],
+  "snapshot_is_pre_entry_banner": true,
+  "no_training_or_tests_or_remote_actions": true,
+  "excluded_counts": {
+    "runtime_or_download_cache": 62,
+    "nested_archive_not_recursively_security_scanned": 2,
+    "ssh_operational_metadata_or_endpoint_risk": 6,
+    "downloaded_literature_cache": 94,
+    "downloaded_model_tokenizer_assets": 14
+  }
+}

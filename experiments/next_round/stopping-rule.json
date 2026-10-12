@@ -1,0 +1,14 @@
+{
+  "recorded_at_utc": "2026-10-10T15:14:25.579713+00:00",
+  "trigger": "User authorises stopping once evidence is sufficient for a decision; positive results are not required",
+  "remaining_branch_stage_at_freeze": "train_500",
+  "stop_after": "Complete the two predeclared batch-1 branches, each with checkpoint 100/500 paired evaluation and offline metrics",
+  "do_not_launch": "The remaining ten development matrix branches",
+  "quality_conditions": [
+    "Zero-update gate passed",
+    "Complete paired outcomes and resolved technical errors",
+    "Identity-bound reports and verified local evidence backup excluding weights"
+  ],
+  "scientific_interpretation": "Small or absent regressions are an acceptable negative screening result; no tolerance lowering or checkpoint cherry-picking",
+  "final_action": "Back up training methods and results, then shut down remote server; no local weights"
+}

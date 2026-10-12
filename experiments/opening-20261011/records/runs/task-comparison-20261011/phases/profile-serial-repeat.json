@@ -1,0 +1,412 @@
+{
+  "jobs": [
+    {
+      "id": "profile-serial-repeat-parent-0",
+      "phase": "profile-serial-repeat",
+      "indices": [
+        10,
+        11,
+        12
+      ],
+      "capture": true,
+      "policy": "parent",
+      "worker": 0,
+      "model_signature": {
+        "action_head--50000_checkpoint.pt": [
+          2304,
+          31143989573,
+          302242654,
+          1791561225153280571,
+          1791592527893451239
+        ],
+        "added_tokens.json": [
+          2304,
+          21481024314,
+          21,
+          1791560291594706732,
+          1791594310727873299
+        ],
+        "dataset_statistics.json": [
+          2304,
+          21481024317,
+          2923,
+          1791560292334721943,
+          1791594310727873299
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          31143989579,
+          4925122448,
+          1791563098532445721,
+          1791592555988381470
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          31143989590,
+          4947392496,
+          1791564182176993220,
+          1791592584207311059
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          31143989580,
+          4947417456,
+          1791564976043585010,
+          1791592612358247083
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          31143989581,
+          262668432,
+          1791565008447494231,
+          1791592613854190648
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          21481041922,
+          94764,
+          1791560292826732052,
+          1791594310727873299
+        ],
+        "preprocessor_config.json": [
+          2304,
+          21481041924,
+          1650,
+          1791560293314742073,
+          1791594310727873299
+        ],
+        "processor_config.json": [
+          2304,
+          21481041926,
+          130,
+          1791560293802752091,
+          1791594310731873277
+        ],
+        "proprio_projector--50000_checkpoint.pt": [
+          2304,
+          31143989587,
+          67275184,
+          1791565019895465116,
+          1791592614278174654
+        ],
+        "special_tokens_map.json": [
+          2304,
+          21481041928,
+          552,
+          1791560294042757017,
+          1791594310731873277
+        ],
+        "tokenizer.json": [
+          2304,
+          21481041929,
+          1842976,
+          1791560294486766123,
+          1791594310731873277
+        ],
+        "tokenizer.model": [
+          2304,
+          21481041930,
+          499723,
+          1791560294794772440,
+          1791594310731873277
+        ],
+        "tokenizer_config.json": [
+          2304,
+          21481041931,
+          1192,
+          1791560295038777444,
+          1791594310731873277
+        ]
+      },
+      "repeat_id": null
+    },
+    {
+      "id": "profile-serial-repeat-child-0",
+      "phase": "profile-serial-repeat",
+      "indices": [
+        10,
+        11,
+        12
+      ],
+      "capture": true,
+      "policy": "child",
+      "worker": 1,
+      "model_signature": {
+        "dataset_statistics.json": [
+          2304,
+          11883816164,
+          2923,
+          1791646380607165728,
+          1791646380607165728
+        ],
+        "preprocessor_config.json": [
+          2304,
+          11883816168,
+          1650,
+          1791646380611165207,
+          1791646380611165207
+        ],
+        "tokenizer_config.json": [
+          2304,
+          11883816169,
+          1192,
+          1791646380611165207,
+          1791646380611165207
+        ],
+        "special_tokens_map.json": [
+          2304,
+          11883816170,
+          552,
+          1791646380611165207,
+          1791646380611165207
+        ],
+        "added_tokens.json": [
+          2304,
+          11883816171,
+          21,
+          1791646380611165207,
+          1791646380611165207
+        ],
+        "tokenizer.model": [
+          2304,
+          11883816172,
+          499723,
+          1791646380611165207,
+          1791646380611165207
+        ],
+        "tokenizer.json": [
+          2304,
+          11883816173,
+          1842976,
+          1791646380631162602,
+          1791646380631162602
+        ],
+        "processor_config.json": [
+          2304,
+          11883816174,
+          130,
+          1791646380747147491,
+          1791646380747147491
+        ],
+        "proprio_projector--500_checkpoint.pt": [
+          2304,
+          11883816175,
+          67275681,
+          1791646381375065750,
+          1791646381375065750
+        ],
+        "action_head--500_checkpoint.pt": [
+          2304,
+          11883816176,
+          302243051,
+          1791646381655029326,
+          1791646381655029326
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          11883816181,
+          4925122448,
+          1791646393873453014,
+          1791646393873453014
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          11883816182,
+          4947392496,
+          1791646403212265577,
+          1791646403212265577
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          11883816184,
+          4947417456,
+          1791646416274629343,
+          1791646416274629343
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          11883816186,
+          262668432,
+          1791646416738571748,
+          1791646416738571748
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          11883816187,
+          94764,
+          1791646416834559832,
+          1791646416834559832
+        ],
+        "pilot_receipt.json": [
+          2304,
+          11883816188,
+          11971,
+          1791646427581235760,
+          1791646427581235760
+        ]
+      },
+      "repeat_id": null
+    }
+  ],
+  "results": [
+    {
+      "kind": "result",
+      "worker": 0,
+      "job": "profile-serial-repeat-parent-0",
+      "rows": [
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 10,
+          "initial_state_sha256": "5d8d85967de8ecf06338f52313455cef4a48e3c350b1b8b2e8cee12e165d8504",
+          "seed": 1626694184,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "b4978705e40cb67b754b7ae0206152cfd4e9629b08516732a97380f6f9672d53",
+          "phase": "profile-serial-repeat",
+          "repeat_id": null,
+          "status": "success",
+          "success": true,
+          "steps": 166,
+          "queries": 21,
+          "reset_seconds": 1.7933963164687157,
+          "inference_seconds": 1.4503124747425318,
+          "environment_seconds": 2.0818519722670317,
+          "error": null,
+          "rollout_seconds": 5.475075772032142,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-comparison-20261011/jobs/profile-serial-repeat-parent-0/open_the_top_drawer_and_put_the_bowl_inside--010.npz",
+          "trace_sha256": "086f167f04d1d30c054fc2c9c0e52669514c77e2e689808d897f9e38c9b6cf34"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 11,
+          "initial_state_sha256": "cbc518a51389f9a07b26c8d0af14a47d276eedbaf0c854a360a0a785e241b56f",
+          "seed": 1668976563,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "b4978705e40cb67b754b7ae0206152cfd4e9629b08516732a97380f6f9672d53",
+          "phase": "profile-serial-repeat",
+          "repeat_id": null,
+          "status": "success",
+          "success": true,
+          "steps": 182,
+          "queries": 23,
+          "reset_seconds": 1.847000202164054,
+          "inference_seconds": 1.587396677583456,
+          "environment_seconds": 2.344989923760295,
+          "error": null,
+          "rollout_seconds": 5.943633111193776,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-comparison-20261011/jobs/profile-serial-repeat-parent-0/open_the_top_drawer_and_put_the_bowl_inside--011.npz",
+          "trace_sha256": "6728312f5a805ab2619d6175991cc8ea71a19509032864467301da055cc62b73"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 12,
+          "initial_state_sha256": "38645b50df410d7cca290903b72a147594b88fdb8062f7eb71788b3c0ddcb9ba",
+          "seed": 1706101885,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "b4978705e40cb67b754b7ae0206152cfd4e9629b08516732a97380f6f9672d53",
+          "phase": "profile-serial-repeat",
+          "repeat_id": null,
+          "status": "success",
+          "success": true,
+          "steps": 175,
+          "queries": 22,
+          "reset_seconds": 1.823536230251193,
+          "inference_seconds": 1.5213579293340445,
+          "environment_seconds": 2.2422699946910143,
+          "error": null,
+          "rollout_seconds": 5.744964465498924,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-comparison-20261011/jobs/profile-serial-repeat-parent-0/open_the_top_drawer_and_put_the_bowl_inside--012.npz",
+          "trace_sha256": "44a1e1e6379db95e084c55a19f0c2d251312d4af79c61e2cd2dcf029dedcf652"
+        }
+      ],
+      "wall_seconds": 19.080142261460423,
+      "cpu_seconds": 20.485149000000003
+    },
+    {
+      "kind": "result",
+      "worker": 1,
+      "job": "profile-serial-repeat-child-0",
+      "rows": [
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 10,
+          "initial_state_sha256": "5d8d85967de8ecf06338f52313455cef4a48e3c350b1b8b2e8cee12e165d8504",
+          "seed": 1626694184,
+          "policy_sha256": "068ed770ab826f85eea12ef96c0a2a520e006cf5336431886f9aff670d3f9c9c",
+          "execution_config_sha256": "b4978705e40cb67b754b7ae0206152cfd4e9629b08516732a97380f6f9672d53",
+          "phase": "profile-serial-repeat",
+          "repeat_id": null,
+          "status": "success",
+          "success": true,
+          "steps": 167,
+          "queries": 21,
+          "reset_seconds": 1.8243017457425594,
+          "inference_seconds": 1.4305804502218962,
+          "environment_seconds": 2.275751342996955,
+          "error": null,
+          "rollout_seconds": 5.680656531825662,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-comparison-20261011/jobs/profile-serial-repeat-child-0/open_the_top_drawer_and_put_the_bowl_inside--010.npz",
+          "trace_sha256": "7e1c2669ed8a04c45b500e6e400ca8cdb3ff7347fb4848ba763610244114cc03"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 11,
+          "initial_state_sha256": "cbc518a51389f9a07b26c8d0af14a47d276eedbaf0c854a360a0a785e241b56f",
+          "seed": 1668976563,
+          "policy_sha256": "068ed770ab826f85eea12ef96c0a2a520e006cf5336431886f9aff670d3f9c9c",
+          "execution_config_sha256": "b4978705e40cb67b754b7ae0206152cfd4e9629b08516732a97380f6f9672d53",
+          "phase": "profile-serial-repeat",
+          "repeat_id": null,
+          "status": "success",
+          "success": true,
+          "steps": 179,
+          "queries": 23,
+          "reset_seconds": 1.8220103327184916,
+          "inference_seconds": 1.5685334783047438,
+          "environment_seconds": 2.38034001365304,
+          "error": null,
+          "rollout_seconds": 5.935641353949904,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-comparison-20261011/jobs/profile-serial-repeat-child-0/open_the_top_drawer_and_put_the_bowl_inside--011.npz",
+          "trace_sha256": "7eb5664391a35422c8eef68e746cb20c547f5556bf121ff2ef9a3f213e690c8b"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 12,
+          "initial_state_sha256": "38645b50df410d7cca290903b72a147594b88fdb8062f7eb71788b3c0ddcb9ba",
+          "seed": 1706101885,
+          "policy_sha256": "068ed770ab826f85eea12ef96c0a2a520e006cf5336431886f9aff670d3f9c9c",
+          "execution_config_sha256": "b4978705e40cb67b754b7ae0206152cfd4e9629b08516732a97380f6f9672d53",
+          "phase": "profile-serial-repeat",
+          "repeat_id": null,
+          "status": "success",
+          "success": true,
+          "steps": 172,
+          "queries": 22,
+          "reset_seconds": 1.8328451868146658,
+          "inference_seconds": 1.5038799606263638,
+          "environment_seconds": 2.3370034769177437,
+          "error": null,
+          "rollout_seconds": 5.830997135490179,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-comparison-20261011/jobs/profile-serial-repeat-child-0/open_the_top_drawer_and_put_the_bowl_inside--012.npz",
+          "trace_sha256": "02f4dfd54ee0f57c0786b79f3d05755ff701037d2c57df45664410800ec4e759"
+        }
+      ],
+      "wall_seconds": 19.336251296103,
+      "cpu_seconds": 20.747069999999997
+    }
+  ],
+  "wall_seconds": 38.420563384890556,
+  "counts": {
+    "n11": 3,
+    "n10": 0,
+    "n01": 0,
+    "n00": 0,
+    "valid_pairs": 3,
+    "technical_error_pairs": 0,
+    "parent_successes": 3,
+    "child_successes": 3,
+    "observed_net_drop": 0.0,
+    "complete": true,
+    "decision": "UNDECIDED",
+    "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+  }
+}

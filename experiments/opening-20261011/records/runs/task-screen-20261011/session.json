@@ -1,0 +1,123 @@
+{
+  "design_id": "task-screen-20261011-v1",
+  "completed": true,
+  "stage": "complete",
+  "started_at_utc": "2026-10-11T03:14:16.972662+00:00",
+  "confirmation_accessed": false,
+  "child_evaluated": false,
+  "training_performed": false,
+  "rollouts_completed": 132,
+  "updated_at_utc": "2026-10-11T03:20:43.039366+00:00",
+  "execution": {
+    "suite": "libero_goal",
+    "task_order_index": 0,
+    "config": {
+      "model_family": "openvla",
+      "task_suite_name": "libero_goal",
+      "use_l1_regression": true,
+      "use_diffusion": false,
+      "use_film": false,
+      "num_images_in_input": 2,
+      "use_proprio": true,
+      "center_crop": true,
+      "num_open_loop_steps": 8,
+      "lora_rank": 32,
+      "unnorm_key": "libero_goal_no_noops",
+      "load_in_8bit": false,
+      "load_in_4bit": false,
+      "num_steps_wait": 10,
+      "num_trials_per_task": 1,
+      "initial_states_path": "DEFAULT",
+      "env_img_res": 256,
+      "use_wandb": false,
+      "seed": 1701
+    },
+    "parent_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+    "sources": {
+      "/root/autodl-tmp/graduation-research/src/scripts/run_task_screen.py": "300812771ab997bb92b077f67de550b2811b2b24f1ab68ab24dc008abf2cc59c",
+      "/root/autodl-tmp/graduation-research/src/scripts/task_screen_contract.py": "93db856486cd09914bc0d522dc721d528beff2200ea877490107afc925e913ff",
+      "/root/autodl-tmp/graduation-research/src/scripts/confirm_regression.py": "60c64eabe08235efead7302e6e8f132a6e005f9840c1822c58eddbbe8af2f6c0",
+      "/root/autodl-tmp/graduation-research/src/scripts/confirmation_contract.py": "a96af0c3cf0853c2b35c48e8d320a23cc1ecd081f89c973693d3820651934337",
+      "/root/autodl-tmp/graduation-research/src/\u5b9e\u9a8c\u9a8c\u8bc1/vla_update_pilot/pilot_core.py": "6d3169de026e686e36d6d9c8618edbadd90875d6a6463be357cc5c18f32cd5da",
+      "/root/autodl-tmp/graduation-research/src/\u5b9e\u9a8c\u9a8c\u8bc1/vla_update_pilot/runtime.py": "8453677d20cfe4d2a1b26181f21034e5ea0ced3fd308f6b90e62b8a19e0139f8",
+      "/root/autodl-tmp/graduation-research/src/\u5b9e\u9a8c\u9a8c\u8bc1/vla_update_pilot/pilot.json": "b7676bbdae94f6b45af6d51507f6133eaa515adbff160466b63a6fc3c637feb5",
+      "/root/autodl-tmp/graduation-research/src/experiments/task-screen-20261011/design.json": "ab11f3c2346d1559734b666f15d3e635776ef9209f9b19f5d2523d62785e3826"
+    },
+    "packages": {
+      "python": "3.12.3 | packaged by Anaconda, Inc. | (main, May  6 2024, 19:46:43) [GCC 11.2.0]",
+      "numpy": "1.26.4",
+      "torch": "2.8.0+cu128",
+      "transformers": "4.40.1",
+      "peft": "0.11.1",
+      "mujoco": "3.1.6",
+      "robosuite": "1.4.0",
+      "tensorflow": null,
+      "tensorflow-datasets": "4.9.3"
+    },
+    "source_lock": {
+      "oft": "e4287e94541f459edc4feabc4e181f537cd569a8",
+      "libero": "8f1084e3132a39270c3a13ebe37270a43ece2a01"
+    },
+    "history_bank_sha256": "527393cf0bff3be6020d34a62fe6d6321c976b91e0fc798ee0542264948954af",
+    "env_seed": 0,
+    "algorithm": "Unchanged canonical scalar rollout; process-local RNG; passive query-frame diagnostic capture",
+    "sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218"
+  },
+  "identity": {
+    "sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+    "files": {
+      "action_head--50000_checkpoint.pt": "b97c2e8939ede32d8a1b29e9565d70f22040ba9e54925665e81989a0cc13ccff",
+      "added_tokens.json": "ab43123267b190cb7990bc9f2ae4ad32dcb7ed029fb0fccb1b4e062c6f54a2a1",
+      "dataset_statistics.json": "22e0549a346b2ec8a109904d017a57c50f12769b91653939aefb72b119725d47",
+      "model-00001-of-00004.safetensors": "aae1b9bfffacaf15e209bc8296ffa9bd07baa41d673ab005696a82525b880b2f",
+      "model-00002-of-00004.safetensors": "4cd51d327e1891f24f75d033017ed3824cc5fb9009e38498efd2dca6f89ee01d",
+      "model-00003-of-00004.safetensors": "f1c361c4cbd78b60ccea81538ca1626e00e54baba70528af8c08577771768329",
+      "model-00004-of-00004.safetensors": "a877e3fece1feafb80f59f91585ce04379ee39e2bf9a25cb7b4acf237e896e60",
+      "model.safetensors.index.json": "ca8b53fed8133ee2afcd2fc483de8febf7f5bb0f6bcb09f91189772e59e8f659",
+      "preprocessor_config.json": "bd024783fb785cbdfe35b710b621c5e8678d4c157a9ba625675e67d40d1757da",
+      "processor_config.json": "167e026d8121f6cb0bf5c18310b97ba8139152f970822bb3824213bd37dc7a76",
+      "proprio_projector--50000_checkpoint.pt": "780595e9cca5292348697686f9ccc83d39d9d3d303e860d62c6d4609952dfff1",
+      "special_tokens_map.json": "cb90ee5cf5793aa444039af9795b00db59d3fef8942e7eca9cf1990bab370d61",
+      "tokenizer.json": "8f5e2869e1807b8bb3c7717a294539c37e9de5d728ad60e31ef57e83cc5ea527",
+      "tokenizer.model": "9e556afd44213b6bd1be2b850ebbbd98f5481437a8021afaf58ee7fb1818d347",
+      "tokenizer_config.json": "f5f1d3ed015ebb71cf11686ff00bc8e0c25957bbf3952f95312cecc9b168fbea"
+    }
+  },
+  "selected_mode": 4,
+  "profiles": [
+    {
+      "mode": 1,
+      "wall_seconds": 22.1914127394557,
+      "equivalent": true,
+      "native_repeat": {
+        "equivalent": true,
+        "mismatches": [],
+        "max_abs_difference": 0.0
+      }
+    },
+    {
+      "mode": 2,
+      "wall_seconds": 14.73762191645801,
+      "equivalent": true,
+      "mismatches": [],
+      "max_abs_difference": 0.0
+    },
+    {
+      "mode": 4,
+      "wall_seconds": 8.753684548661113,
+      "equivalent": true,
+      "mismatches": [],
+      "max_abs_difference": 0.0
+    }
+  ],
+  "selection_status": "PARENT_TASKS_FROZEN",
+  "selected_tasks": [
+    {
+      "task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "role": "candidate",
+      "priority": 0,
+      "mechanism": "cabinet"
+    }
+  ],
+  "finished_at_utc": "2026-10-11T03:20:43.039341+00:00"
+}

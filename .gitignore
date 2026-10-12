@@ -4,3 +4,58 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+work/
+*.egg-info/
+build/
+dist/
+
+# Machine environments, caches and local connection/credential material
+.DS_Store
+.venv*/
+venv/
+env/
+.cache/
+.huggingface/
+.ssh/
+.env
+.env.*
+!.env.example
+*credentials*
+*private_key*
+id_rsa*
+id_ed25519*
+known_hosts*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Model weights, downloaded training data and duplicate bundles stay on compute nodes
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.gguf
+*.bin
+*.model
+*.hdf5
+*.h5
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+
+# Downloaded paper caches are not new Git handoff assets (existing tracked files remain)
+/文献资料/原文缓存/
+/文献资料/开题准备来源/*.html
+/文献资料/开题准备来源/*.txt
+/文献资料/开题准备来源/*.pdf
+/文献资料/开题准备来源/*.png
+
+# Separate private inspection-robot handoff; retained locally, outside this sync
+/inspection_robot_handoff_2026-10-12/
+/inspection_robot_handoff_2026-10-12.zip
+
+# Explicit exception: reviewed recoverable historical source snapshot
+!/归档/2026-10-11_机器人学习策略更新验证/snapshot.tar.gz

@@ -1,0 +1,446 @@
+{
+  "schema_version": 2,
+  "spec_id": "policy-update-verification-v0.2-20261011",
+  "title": "面向机器人学习策略的更新验证系统研究与实现",
+  "status": "research_design_decisions_not_implemented",
+  "supersedes_research_scope": "opening-scope-v1-20261011",
+  "does_not_modify_historical_evidence": true,
+  "new_gpu_run_enabled": false,
+  "primary_target": "fixed_finite_catalogue",
+  "secondary_target": "condition_distribution_with_separate_sampling_protocol",
+  "endpoints": {
+    "net_regression": {
+      "metric": "(n01-n10)/N",
+      "violation": "delta < -epsilon",
+      "epsilon": 0.1
+    },
+    "success_retention_damage": {
+      "metric": "n10/(n11+n10)",
+      "violation": "loss_rate > eta",
+      "eta": 0.1,
+      "zero_parent_success": "NOT_APPLICABLE"
+    },
+    "existing_q_loss": "n10/N",
+    "relationship": {
+      "identity": "delta = repaired_fraction - parent_success_rate * loss_rate",
+      "sufficient_nesting_condition": "epsilon >= parent_success_rate * eta",
+      "implication": "net_regression implies success_retention_damage under the nesting condition",
+      "main_spec_joint_state_order": [
+        "success_retention_damage",
+        "net_regression"
+      ],
+      "main_spec_joint_states": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "all_parent_success": "Under equal thresholds the two events coincide",
+      "sensitivity": "Recompute feasible joint states; do not assume nesting for every threshold combination",
+      "zero_parent_success": "Retention NOT_APPLICABLE; delta >= 0"
+    }
+  },
+  "sensitivity": {
+    "epsilon": [
+      0.05,
+      0.1,
+      0.15
+    ],
+    "eta": [
+      0.05,
+      0.1,
+      0.2
+    ]
+  },
+  "catalogue": {
+    "suite": "libero_goal",
+    "tasks": [
+      "put_the_bowl_on_the_plate",
+      "put_the_cream_cheese_in_the_bowl",
+      "put_the_bowl_on_the_stove",
+      "put_the_wine_bottle_on_the_rack",
+      "open_the_top_drawer_and_put_the_bowl_inside"
+    ],
+    "indices_half_open": [
+      0,
+      50
+    ],
+    "weighting": "equal cases within task; equal task protection",
+    "physical_subconditions": [],
+    "protection_level": "uniform",
+    "zero_loss_hard_cases": []
+  },
+  "execution": {
+    "wait_steps": 10,
+    "action_chunk_steps": 8,
+    "maximum_control_steps": 300,
+    "source_lock": "实验验证/vla_update_pilot/source_lock.json"
+  },
+  "parent_reference": {
+    "require_complete_before_main_method": true,
+    "canonical_record": "first complete valid canonical execution, retries retained; do not select by success",
+    "same_access_for_all_methods": true,
+    "cold_start_cost_included": true
+  },
+  "finite_bounds": {
+    "definitions": {
+      "a": "observed lost parent successes",
+      "b": "observed repaired parent failures",
+      "r_plus": "unobserved child outcomes among parent successes",
+      "r_minus": "unobserved child outcomes among parent failures",
+      "M": "full parent success count",
+      "N": "full catalogue size"
+    },
+    "delta_lower": "(b-a-r_plus)/N",
+    "delta_upper": "(b-a+r_minus)/N",
+    "loss_lower": "a/M",
+    "loss_upper": "(a+r_plus)/M",
+    "scope": "Every binary completion of the fixed reference table; no probability, iid or deployment guarantee",
+    "no_technical_errors_assumed": true,
+    "unknown_parent_pair_bounds": {
+      "delta": "[(b-a-u)/N,(b-a+u)/N]",
+      "retention_when_defined": "[a/(M_obs+u),(a+u)/(M_obs+u)]",
+      "M_obs_zero": "Possible NOT_APPLICABLE completion remains until parent success observed"
+    },
+    "joint_decision": "K(E) is the image of all compatible binary completions under the endpoint map; only valid reference and terminal evidence shrink K(E); singleton means all applicable endpoints determined"
+  },
+  "method": {
+    "main_tier": "natural_prefix",
+    "tiers": [
+      "full_rollout_allocation",
+      "natural_prefix_and_extension",
+      "legal_branch_entry_and_length"
+    ],
+    "predictor": "L2 logistic regression; Beta(1,1)-smoothed group frequency fallback",
+    "parameters_frozen_during_final_test": true,
+    "planning_probabilities": "Factorised approximation of unknown outcomes for acquisition only; observed outcomes condition the remaining table, no certification from this model",
+    "acquisition": "Compare expected remaining evidence cost to the same joint-decision endpoint using a common continuation policy; buy one prefix and reselect only if estimated benefit is positive and budget permits; otherwise complete a rollout",
+    "exploration_fraction": 0.2,
+    "prefix_steps": [
+      8,
+      16,
+      32,
+      64,
+      128,
+      300
+    ],
+    "offline_query_points_per_parent_trace": 4,
+    "support_k": 3,
+    "development_grids": {
+      "query_points": [
+        2,
+        4,
+        8
+      ],
+      "support_k": [
+        1,
+        3,
+        5
+      ],
+      "logistic_C": [
+        0.1,
+        1,
+        10
+      ],
+      "exploration_fraction": [
+        0.1,
+        0.2,
+        0.3
+      ]
+    },
+    "expert_information": "separate matched-access track",
+    "simulator_privileged_state": "separate ablation track",
+    "prefix_value": "estimated direct remaining cost - (prefix cost + expected remaining cost after observing and reselecting)",
+    "value_estimation": "Development-only adjacent prefix observations, terminal labels and remaining costs; limited lookahead, no test-time future observations and no optimality guarantee",
+    "entropy_controls": [
+      "equal-weight marginal endpoint entropy reduction per cost (former proposal)",
+      "joint-state entropy reduction per cost"
+    ],
+    "nonterminal_prefix": "Updates planning observations O only, never binary evidence E; unfinished case remains unknown"
+  },
+  "family_plan": {
+    "roles": [
+      "development",
+      "development",
+      "calibration",
+      "final",
+      "final",
+      "final"
+    ],
+    "parent_training_seeds": [
+      2101,
+      2102,
+      2201,
+      2301,
+      2302,
+      2303
+    ],
+    "parent_updates": 100,
+    "parent_learning_rate": 2e-05,
+    "effective_batch": 8,
+    "child_replay_fractions": [
+      0,
+      0.25,
+      0.5
+    ],
+    "child_steps": [
+      100,
+      500
+    ],
+    "child_learning_rate": 5e-05,
+    "new_parent_count": 6,
+    "child_branches": 18,
+    "child_checkpoints": 36,
+    "planned_full_reference_rollouts": 10500,
+    "role_note": "Shared public ancestor; grouping and unseen-family claim, not proof of iid ancestry",
+    "already_seen_data_role": "development_only"
+  },
+  "evaluation": {
+    "budget_fractions": [
+      0.1,
+      0.25,
+      0.5,
+      0.75,
+      1.0
+    ],
+    "joint_recall_target": 0.9,
+    "ordering_seeds": 20,
+    "unit_of_uncertainty": "update_family",
+    "no_positive_reference": "recall NA; retain negative family and report false alerts/unresolved",
+    "statistical_extension_alpha_per_update": 0.05,
+    "primary_deterministic_reference_errors_expected": 0,
+    "reuse_budget_base": "full candidate evaluation incremental cost",
+    "cold_start": "C_parent+B; compare also against paired-on-demand parent/child baseline on the same absolute cost axis; no free parent preparation",
+    "joint_state_completion": "singleton K(E) units / registered units; keep technical blockers in denominator and report separately",
+    "first_confirmation_costs": "Record retention, net and joint first-confirmation costs on the same path; joint=max(retention,net), not sum; if retention is NOT_APPLICABLE use only the net-change confirmation cost",
+    "negative_units": "Report within-tolerance confirmation costs and unresolved units as well as violation recall",
+    "recall_target_role": "Prespecified operating point, not sole endpoint; report raw counts and NA when no positives"
+  },
+  "decisions": [
+    {
+      "id": "D01",
+      "topic": "研究目标",
+      "decision": "净回归与原成功丢失双主目标；按逻辑关联的联合状态判断",
+      "basis": "用户选择双主目标；主阈值下净回归蕴含保持受损",
+      "change_rule": "任何主目标变更须另版，不回写历史"
+    },
+    {
+      "id": "D02",
+      "topic": "主要估计对象",
+      "decision": "预登记有限目录；分布推断单列扩展",
+      "basis": "目前证据是有限官方初态及已执行记录",
+      "change_rule": "合法新采样及统计协议通过后方可扩展"
+    },
+    {
+      "id": "D03",
+      "topic": "核心模型与数据",
+      "decision": "固定OpenVLA-OFT / LIBERO-Goal / 对应演示",
+      "basis": "已有真实训练和仿真链路",
+      "change_rule": "第二模型仅外部验证"
+    },
+    {
+      "id": "D04",
+      "topic": "目录",
+      "decision": "五任务，各官方前50有效初态，等权",
+      "basis": "已有五任务先导与初态接口",
+      "change_rule": "E0核验来源、数量与有效性后封存，不看子结果替换"
+    },
+    {
+      "id": "D05",
+      "topic": "保护粒度",
+      "decision": "五任务分别判断；编号池不是物理条件",
+      "basis": "A/B池方向变化不证明物理条件差异",
+      "change_rule": "新增条件需有独立语义与全方法共享规格"
+    },
+    {
+      "id": "D06",
+      "topic": "保护等级",
+      "decision": "同级、无额外零丢失硬清单",
+      "basis": "缺少业务依据任意提高炉子重要性",
+      "change_rule": "有独立业务要求才增设严格条件"
+    },
+    {
+      "id": "D07",
+      "topic": "阈值",
+      "decision": "epsilon=eta=0.10；严格不等号",
+      "basis": "既有10pp净下降幅度加新基准保持要求",
+      "change_rule": "不得按候选结果调整主阈值"
+    },
+    {
+      "id": "D08",
+      "topic": "原成功",
+      "decision": "固定目录父参考成功；稳定成功清单仅诊断",
+      "basis": "避免事后改分母与筛掉难例",
+      "change_rule": "父重复不覆盖首份规范有效记录"
+    },
+    {
+      "id": "D09",
+      "topic": "保持指标",
+      "decision": "L=n10/(n11+n10)，q_loss=n10/N仍保留",
+      "basis": "新双目标分母与现代码不同",
+      "change_rule": "M=0为NA，小M展示计数"
+    },
+    {
+      "id": "D10",
+      "topic": "共享判定",
+      "decision": "有限表全部补全界限，完全结果是特例",
+      "basis": "可任意选案例并明确输出范围",
+      "change_rule": "不能外推到未来随机执行或分布"
+    },
+    {
+      "id": "D11",
+      "topic": "输出",
+      "decision": "两目标分别违反/容忍/未决/不适用，错误独立记录",
+      "basis": "不能压成单个好坏标签",
+      "change_rule": "不自动接受或发布"
+    },
+    {
+      "id": "D12",
+      "topic": "错误",
+      "decision": "技术异常不当失败，不删不利数据，不静默覆盖",
+      "basis": "既有早期错误案例和数据契约",
+      "change_rule": "未解决错误阻塞单元正式完成"
+    },
+    {
+      "id": "D13",
+      "topic": "三档",
+      "decision": "最低完整执行；中等自然前缀为主；理想局部分支",
+      "basis": "同问题不同信息动作集",
+      "change_rule": "核心参考、阈值、判定和成本一致"
+    },
+    {
+      "id": "D14",
+      "topic": "诊断模型",
+      "decision": "小型L2逻辑回归，稀疏标签时平滑组频率",
+      "basis": "避免少族高容量过拟合",
+      "change_rule": "开发族定型，最终测试不改特征参数"
+    },
+    {
+      "id": "D15",
+      "topic": "取证规则",
+      "decision": "按同一判断终点比较预计剩余取证成本；前缀后重新选择，加20%分层轮询；双熵规则保留为对照",
+      "basis": "非终止前缀只改变后续行动，不能直接缩小补全界限",
+      "change_rule": "开发族估计有限步观察价值；最终族前冻结，无增量回退完整执行"
+    },
+    {
+      "id": "D16",
+      "topic": "信息权限",
+      "decision": "主轨道RGB/本体/动作/父结果；专家和物体真值另轨",
+      "basis": "防止免费标签或特权信息优势",
+      "change_rule": "每轨基线权限一致"
+    },
+    {
+      "id": "D17",
+      "topic": "覆盖",
+      "decision": "独立历史轨迹支持距离与数量，仅代理",
+      "basis": "目录覆盖与状态支持不同",
+      "change_rule": "不当安全或性能保持证明"
+    },
+    {
+      "id": "D18",
+      "topic": "前缀",
+      "decision": "8/16/32/64/128步及完整任务，合法块边界暂停；弃置前缀和重跑均计费",
+      "basis": "前缀价值来自避免不必要尾段，16步可辨识性尚待验证",
+      "change_rule": "暂停续跑核验后才启用"
+    },
+    {
+      "id": "D19",
+      "topic": "恢复",
+      "decision": "同策略完整恢复核验先于受控分支",
+      "basis": "物理快照不足以证明学习策略恢复",
+      "change_rule": "不成立则自然执行回退"
+    },
+    {
+      "id": "D20",
+      "topic": "局部结果",
+      "decision": "只支持条件分支诊断，自然入口另测",
+      "basis": "不能把局部失败填成整任务结果",
+      "change_rule": "必须计入口与恢复成本"
+    },
+    {
+      "id": "D21",
+      "topic": "族划分",
+      "decision": "6个新再适应父族，2开发1校准3测试",
+      "basis": "当前全属同公开父开发证据",
+      "change_rule": "共享祖先限制结论；数量不足则限制外推"
+    },
+    {
+      "id": "D22",
+      "topic": "训练计划",
+      "decision": "父100步；每族3回放分支、100/500步子checkpoint",
+      "basis": "从已核验配方开始，预定完整保留",
+      "change_rule": "仅开发阶段允许一次整体修订"
+    },
+    {
+      "id": "D23",
+      "topic": "参考访问",
+      "decision": "父参考各方法相同；子完整表由评价端隐藏",
+      "basis": "支持可复用父证据的真实场景",
+      "change_rule": "只揭示已支付观察"
+    },
+    {
+      "id": "D24",
+      "topic": "评价",
+      "decision": "分别报告双召回、联合完成、阴性确认成本、未决与错误；共同90%为预定操作点",
+      "basis": "嵌套事件不相加，发现损害和完成联合判断分别计量",
+      "change_rule": "无正例召回NA，保留阴性族"
+    },
+    {
+      "id": "D25",
+      "topic": "随机重复",
+      "decision": "20排序种子配对比较，族内先汇总",
+      "basis": "排序随机性不等于独立更新",
+      "change_rule": "不以种子或帧伪造族样本量"
+    },
+    {
+      "id": "D26",
+      "topic": "成本",
+      "decision": "冷启动与真实复用两套账，训练及参考建立支出另列",
+      "basis": "已有阶段/会话回执，不能重复相加",
+      "change_rule": "缺失成本未知；在线延迟须实测"
+    },
+    {
+      "id": "D27",
+      "topic": "统计扩展",
+      "decision": "单独轨道alpha=0.05每更新，双目标多单元分配",
+      "basis": "已有序贯方法的假设不能直接移植",
+      "change_rule": "完整方法核验后实现，不宣称已有保证"
+    },
+    {
+      "id": "D28",
+      "topic": "创新主张",
+      "decision": "父子结构、当前证据缺口及过程观察是否改善未见更新的取证成本",
+      "basis": "名称、包含关系和基础界限不作原创；须超出强简单基线",
+      "change_rule": "独立同成本增量成立才声称贡献"
+    },
+    {
+      "id": "D29",
+      "topic": "终止与负结果",
+      "decision": "预算/目录耗尽或全部适用联合判断完成；保留未决和负结果",
+      "basis": "不能以预测或仅一项命题已确认冒充联合完成",
+      "change_rule": "简单方法足够时收缩方法结构"
+    },
+    {
+      "id": "D30",
+      "topic": "实施边界",
+      "decision": "本轮只补规格、文档和数学核验，无GPU或运行代码改动",
+      "basis": "沿用用户当前阶段约束",
+      "change_rule": "后续实施另按研究顺序推进"
+    }
+  ],
+  "protection_rule_timing": "Designed after historical outcomes were seen; prospective only for new held-out families",
+  "revision": "2026-10-11-joint-state-prefix-cost-documentation",
+  "supporting_opening_materials": [
+    "开题准备/问题与假设.md",
+    "开题准备/方法机制.md",
+    "开题准备/主张—对照—反证.md"
+  ]
+}

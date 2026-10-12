@@ -1,0 +1,415 @@
+{
+  "session": {
+    "design_id": "task-comparison-20261011-v1",
+    "started_at_utc": "2026-10-11T03:26:05.012639+00:00",
+    "stage": "complete",
+    "completed": true,
+    "formal_rollouts": 120,
+    "confirmation_accessed": true,
+    "shutdown_performed": false,
+    "training_performed": false,
+    "updated_at_utc": "2026-10-11T03:42:36.520385+00:00",
+    "design_sha256": "669a193995b67abfa564e256b37714db4451db4f8d4af8f46485ccebd38cc8e5",
+    "runner_sha256": "ab14b235dee4cfad467760e86a08ca0d4da3bc840505ccdf9cee7c12f7294c49",
+    "execution": {
+      "task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "suite": "libero_goal",
+      "config": {
+        "model_family": "openvla",
+        "task_suite_name": "libero_goal",
+        "use_l1_regression": true,
+        "use_diffusion": false,
+        "use_film": false,
+        "num_images_in_input": 2,
+        "use_proprio": true,
+        "center_crop": true,
+        "num_open_loop_steps": 8,
+        "lora_rank": 32,
+        "unnorm_key": "libero_goal_no_noops",
+        "load_in_8bit": false,
+        "load_in_4bit": false,
+        "num_steps_wait": 10,
+        "num_trials_per_task": 1,
+        "initial_states_path": "DEFAULT",
+        "env_img_res": 256,
+        "use_wandb": false,
+        "seed": 1701
+      },
+      "core_sha256": "6d3169de026e686e36d6d9c8618edbadd90875d6a6463be357cc5c18f32cd5da",
+      "runtime_sha256": "8453677d20cfe4d2a1b26181f21034e5ea0ced3fd308f6b90e62b8a19e0139f8",
+      "oft_commit": "e4287e94541f459edc4feabc4e181f537cd569a8",
+      "libero_commit": "8f1084e3132a39270c3a13ebe37270a43ece2a01",
+      "packages": {
+        "python": "3.12.3 | packaged by Anaconda, Inc. | (main, May  6 2024, 19:46:43) [GCC 11.2.0]",
+        "numpy": "1.26.4",
+        "torch": "2.8.0+cu128",
+        "transformers": "4.40.1",
+        "peft": "0.11.1",
+        "mujoco": "3.1.6",
+        "robosuite": "1.4.0",
+        "tensorflow": null,
+        "tensorflow-datasets": "4.9.3"
+      },
+      "engine_sha256": "ab14b235dee4cfad467760e86a08ca0d4da3bc840505ccdf9cee7c12f7294c49",
+      "contract_sha256": "a96af0c3cf0853c2b35c48e8d320a23cc1ecd081f89c973693d3820651934337",
+      "worker_dependencies_sha256": {
+        "/root/autodl-tmp/graduation-research/src/scripts/policy_task_worker.py": "d626ec07beb7b98170b0634ef83f8a88bb26fa6780b882c9e760eba4a22048c4",
+        "/root/autodl-tmp/graduation-research/src/scripts/confirm_regression.py": "60c64eabe08235efead7302e6e8f132a6e005f9840c1822c58eddbbe8af2f6c0",
+        "/root/autodl-tmp/graduation-research/src/scripts/confirmation_contract.py": "a96af0c3cf0853c2b35c48e8d320a23cc1ecd081f89c973693d3820651934337",
+        "/root/autodl-tmp/graduation-research/src/\u5b9e\u9a8c\u9a8c\u8bc1/vla_update_pilot/pilot_core.py": "6d3169de026e686e36d6d9c8618edbadd90875d6a6463be357cc5c18f32cd5da",
+        "/root/autodl-tmp/graduation-research/src/\u5b9e\u9a8c\u9a8c\u8bc1/vla_update_pilot/runtime.py": "8453677d20cfe4d2a1b26181f21034e5ea0ced3fd308f6b90e62b8a19e0139f8",
+        "/root/autodl-tmp/graduation-research/src/\u5b9e\u9a8c\u9a8c\u8bc1/vla_update_pilot/pilot.json": "b7676bbdae94f6b45af6d51507f6133eaa515adbff160466b63a6fc3c637feb5",
+        "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/phases/characterise-1.json": "27409d129c412a800380d00bceb471578a29e6aa16e46eba4004d1a0be41a876"
+      },
+      "parent_screen_selection_sha256": "7f785fa97eb2ae70d4c34213e019eff94f20623e25f3fecb88acfb5bcbd979c8",
+      "parent_screen_execution_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+      "env_seed": 0,
+      "algorithm": "Existing batch-1 canonical rollout, isolated process RNG; models persist across jobs",
+      "history_policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+      "history_bank_sha256": "527393cf0bff3be6020d34a62fe6d6321c976b91e0fc798ee0542264948954af",
+      "sha256": "b4978705e40cb67b754b7ae0206152cfd4e9629b08516732a97380f6f9672d53"
+    },
+    "identities": {
+      "parent": {
+        "sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+        "files": {
+          "action_head--50000_checkpoint.pt": "b97c2e8939ede32d8a1b29e9565d70f22040ba9e54925665e81989a0cc13ccff",
+          "added_tokens.json": "ab43123267b190cb7990bc9f2ae4ad32dcb7ed029fb0fccb1b4e062c6f54a2a1",
+          "dataset_statistics.json": "22e0549a346b2ec8a109904d017a57c50f12769b91653939aefb72b119725d47",
+          "model-00001-of-00004.safetensors": "aae1b9bfffacaf15e209bc8296ffa9bd07baa41d673ab005696a82525b880b2f",
+          "model-00002-of-00004.safetensors": "4cd51d327e1891f24f75d033017ed3824cc5fb9009e38498efd2dca6f89ee01d",
+          "model-00003-of-00004.safetensors": "f1c361c4cbd78b60ccea81538ca1626e00e54baba70528af8c08577771768329",
+          "model-00004-of-00004.safetensors": "a877e3fece1feafb80f59f91585ce04379ee39e2bf9a25cb7b4acf237e896e60",
+          "model.safetensors.index.json": "ca8b53fed8133ee2afcd2fc483de8febf7f5bb0f6bcb09f91189772e59e8f659",
+          "preprocessor_config.json": "bd024783fb785cbdfe35b710b621c5e8678d4c157a9ba625675e67d40d1757da",
+          "processor_config.json": "167e026d8121f6cb0bf5c18310b97ba8139152f970822bb3824213bd37dc7a76",
+          "proprio_projector--50000_checkpoint.pt": "780595e9cca5292348697686f9ccc83d39d9d3d303e860d62c6d4609952dfff1",
+          "special_tokens_map.json": "cb90ee5cf5793aa444039af9795b00db59d3fef8942e7eca9cf1990bab370d61",
+          "tokenizer.json": "8f5e2869e1807b8bb3c7717a294539c37e9de5d728ad60e31ef57e83cc5ea527",
+          "tokenizer.model": "9e556afd44213b6bd1be2b850ebbbd98f5481437a8021afaf58ee7fb1818d347",
+          "tokenizer_config.json": "f5f1d3ed015ebb71cf11686ff00bc8e0c25957bbf3952f95312cecc9b168fbea"
+        }
+      },
+      "child": {
+        "sha256": "068ed770ab826f85eea12ef96c0a2a520e006cf5336431886f9aff670d3f9c9c",
+        "files": {
+          "action_head--500_checkpoint.pt": "5f6af711643f3ecd2d61e5ef27258ad2bfb0e553d08579ca205780f972113a81",
+          "added_tokens.json": "ab43123267b190cb7990bc9f2ae4ad32dcb7ed029fb0fccb1b4e062c6f54a2a1",
+          "dataset_statistics.json": "22e0549a346b2ec8a109904d017a57c50f12769b91653939aefb72b119725d47",
+          "model-00001-of-00004.safetensors": "aaa3331f52db173d21319a46f3aa122678fe46804797a3e7c09424e47477b0d8",
+          "model-00002-of-00004.safetensors": "86ed4726b25ecb94fd3d5cc0f0a938e05041d482a6751c6268347a15b20d67ec",
+          "model-00003-of-00004.safetensors": "cf3193a9b5ade348799d15ed265ba69c5ea46c2aaa93a61604f18228b709990c",
+          "model-00004-of-00004.safetensors": "a877e3fece1feafb80f59f91585ce04379ee39e2bf9a25cb7b4acf237e896e60",
+          "model.safetensors.index.json": "ca8b53fed8133ee2afcd2fc483de8febf7f5bb0f6bcb09f91189772e59e8f659",
+          "pilot_receipt.json": "cdc564052520fc8d2ce3371ef7e18ea3b8d7b32f49794add0794989f1afa4842",
+          "preprocessor_config.json": "bd024783fb785cbdfe35b710b621c5e8678d4c157a9ba625675e67d40d1757da",
+          "processor_config.json": "167e026d8121f6cb0bf5c18310b97ba8139152f970822bb3824213bd37dc7a76",
+          "proprio_projector--500_checkpoint.pt": "ce70dbff5b2eac18efe32235430d11122c4836e5aa08cc36d86cc7cb78e9d48f",
+          "special_tokens_map.json": "cb90ee5cf5793aa444039af9795b00db59d3fef8942e7eca9cf1990bab370d61",
+          "tokenizer.json": "8f5e2869e1807b8bb3c7717a294539c37e9de5d728ad60e31ef57e83cc5ea527",
+          "tokenizer.model": "9e556afd44213b6bd1be2b850ebbbd98f5481437a8021afaf58ee7fb1818d347",
+          "tokenizer_config.json": "f5f1d3ed015ebb71cf11686ff00bc8e0c25957bbf3952f95312cecc9b168fbea"
+        }
+      }
+    },
+    "signature_cache_scope": "Full SHA at session entry/end; inode,size,mtime,ctime checked before every job",
+    "selected_mode": 1,
+    "profiles": [
+      {
+        "mode": 1,
+        "wall_seconds": 39.710184821859,
+        "equivalent": true,
+        "native_repeat": {
+          "equivalent": false,
+          "mismatches": [
+            [
+              "child",
+              11,
+              "state"
+            ],
+            [
+              "child",
+              11,
+              "action_chunks"
+            ],
+            [
+              "child",
+              11,
+              "executed_actions"
+            ]
+          ],
+          "max_abs_difference": 0.007980786263942719
+        }
+      },
+      {
+        "mode": 2,
+        "wall_seconds": 21.298182459548116,
+        "equivalent": false,
+        "mismatches": [],
+        "max_abs_difference": 0.0
+      },
+      {
+        "mode": 4,
+        "wall_seconds": 15.61255027167499,
+        "equivalent": false,
+        "mismatches": [],
+        "max_abs_difference": 0.0
+      }
+    ],
+    "profile_indices": [
+      10,
+      11,
+      12
+    ],
+    "repeat_results": [
+      {
+        "round": 1,
+        "counts": {
+          "n11": 17,
+          "n10": 0,
+          "n01": 2,
+          "n00": 1,
+          "valid_pairs": 20,
+          "technical_error_pairs": 0,
+          "parent_successes": 17,
+          "child_successes": 19,
+          "observed_net_drop": -0.1,
+          "complete": true,
+          "decision": "UNDECIDED",
+          "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+        },
+        "stability": {
+          "parent": {
+            "stable": true,
+            "changed_initial_states": [],
+            "compared_cases": 20
+          },
+          "child": {
+            "stable": true,
+            "changed_initial_states": [],
+            "compared_cases": 0,
+            "baseline_established_this_round": true
+          }
+        },
+        "wall_seconds": 250.07389430329204
+      },
+      {
+        "round": 2,
+        "counts": {
+          "n11": 17,
+          "n10": 0,
+          "n01": 2,
+          "n00": 1,
+          "valid_pairs": 20,
+          "technical_error_pairs": 0,
+          "parent_successes": 17,
+          "child_successes": 19,
+          "observed_net_drop": -0.1,
+          "complete": true,
+          "decision": "UNDECIDED",
+          "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+        },
+        "stability": {
+          "parent": {
+            "stable": true,
+            "changed_initial_states": [],
+            "compared_cases": 20
+          },
+          "child": {
+            "stable": true,
+            "changed_initial_states": [],
+            "compared_cases": 20
+          }
+        },
+        "wall_seconds": 249.6893785186112
+      }
+    ],
+    "confirmation": {
+      "counts": {
+        "n11": 17,
+        "n10": 1,
+        "n01": 2,
+        "n00": 0,
+        "valid_pairs": 20,
+        "technical_error_pairs": 0,
+        "parent_successes": 18,
+        "child_successes": 19,
+        "observed_net_drop": -0.05,
+        "complete": true,
+        "decision": "UNDECIDED",
+        "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+      },
+      "wall_seconds": 246.87230336479843
+    },
+    "finished_at_utc": "2026-10-11T03:42:36.520341+00:00",
+    "decision": "UNDECIDED",
+    "scope": "Repeatability and disjoint official initial-state pool only; no independent update-lineage generalisation or statistical acceptance guarantee"
+  },
+  "phase_measurements": [
+    {
+      "phase": "confirmation",
+      "episodes": 40,
+      "counts": {
+        "n11": 17,
+        "n10": 1,
+        "n01": 2,
+        "n00": 0,
+        "valid_pairs": 20,
+        "technical_error_pairs": 0,
+        "parent_successes": 18,
+        "child_successes": 19,
+        "observed_net_drop": -0.05,
+        "complete": true,
+        "decision": "UNDECIDED",
+        "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+      },
+      "wall_seconds": 246.87230336479843,
+      "lost_initial_states": [
+        40
+      ],
+      "repaired_initial_states": [
+        35,
+        48
+      ]
+    },
+    {
+      "phase": "profile-2",
+      "episodes": 6,
+      "counts": {
+        "n11": 3,
+        "n10": 0,
+        "n01": 0,
+        "n00": 0,
+        "valid_pairs": 3,
+        "technical_error_pairs": 0,
+        "parent_successes": 3,
+        "child_successes": 3,
+        "observed_net_drop": 0.0,
+        "complete": true,
+        "decision": "UNDECIDED",
+        "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+      },
+      "wall_seconds": 21.298182459548116,
+      "lost_initial_states": [],
+      "repaired_initial_states": []
+    },
+    {
+      "phase": "profile-4",
+      "episodes": 6,
+      "counts": {
+        "n11": 3,
+        "n10": 0,
+        "n01": 0,
+        "n00": 0,
+        "valid_pairs": 3,
+        "technical_error_pairs": 0,
+        "parent_successes": 3,
+        "child_successes": 3,
+        "observed_net_drop": 0.0,
+        "complete": true,
+        "decision": "UNDECIDED",
+        "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+      },
+      "wall_seconds": 15.61255027167499,
+      "lost_initial_states": [],
+      "repaired_initial_states": []
+    },
+    {
+      "phase": "profile-serial",
+      "episodes": 6,
+      "counts": {
+        "n11": 3,
+        "n10": 0,
+        "n01": 0,
+        "n00": 0,
+        "valid_pairs": 3,
+        "technical_error_pairs": 0,
+        "parent_successes": 3,
+        "child_successes": 3,
+        "observed_net_drop": 0.0,
+        "complete": true,
+        "decision": "UNDECIDED",
+        "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+      },
+      "wall_seconds": 39.710184821859,
+      "lost_initial_states": [],
+      "repaired_initial_states": []
+    },
+    {
+      "phase": "profile-serial-repeat",
+      "episodes": 6,
+      "counts": {
+        "n11": 3,
+        "n10": 0,
+        "n01": 0,
+        "n00": 0,
+        "valid_pairs": 3,
+        "technical_error_pairs": 0,
+        "parent_successes": 3,
+        "child_successes": 3,
+        "observed_net_drop": 0.0,
+        "complete": true,
+        "decision": "UNDECIDED",
+        "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+      },
+      "wall_seconds": 38.420563384890556,
+      "lost_initial_states": [],
+      "repaired_initial_states": []
+    },
+    {
+      "phase": "repeat-1",
+      "episodes": 40,
+      "counts": {
+        "n11": 17,
+        "n10": 0,
+        "n01": 2,
+        "n00": 1,
+        "valid_pairs": 20,
+        "technical_error_pairs": 0,
+        "parent_successes": 17,
+        "child_successes": 19,
+        "observed_net_drop": -0.1,
+        "complete": true,
+        "decision": "UNDECIDED",
+        "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+      },
+      "wall_seconds": 250.07389430329204,
+      "lost_initial_states": [],
+      "repaired_initial_states": [
+        16,
+        25
+      ]
+    },
+    {
+      "phase": "repeat-2",
+      "episodes": 40,
+      "counts": {
+        "n11": 17,
+        "n10": 0,
+        "n01": 2,
+        "n00": 1,
+        "valid_pairs": 20,
+        "technical_error_pairs": 0,
+        "parent_successes": 17,
+        "child_successes": 19,
+        "observed_net_drop": -0.1,
+        "complete": true,
+        "decision": "UNDECIDED",
+        "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+      },
+      "wall_seconds": 249.6893785186112,
+      "lost_initial_states": [],
+      "repaired_initial_states": [
+        16,
+        25
+      ]
+    }
+  ],
+  "verified_episode_records": 144,
+  "comparison_wall_seconds": 991.507702,
+  "parent_screen_rollouts": 132,
+  "parent_screen_wall_seconds": 386.066679,
+  "decision": "UNDECIDED",
+  "method_comparison_performed": false,
+  "cost_scope": "Both execution sessions include checks/loading/calibration; development and waiting between sessions are not included in these wall times"
+}

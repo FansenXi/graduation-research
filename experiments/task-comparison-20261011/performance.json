@@ -1,0 +1,46 @@
+{
+  "profiles": [
+    {
+      "mode": 1,
+      "wall_seconds": 39.710184821859,
+      "equivalent": true,
+      "native_repeat": {
+        "equivalent": false,
+        "mismatches": [
+          [
+            "child",
+            11,
+            "state"
+          ],
+          [
+            "child",
+            11,
+            "action_chunks"
+          ],
+          [
+            "child",
+            11,
+            "executed_actions"
+          ]
+        ],
+        "max_abs_difference": 0.007980786263942719
+      }
+    },
+    {
+      "mode": 2,
+      "wall_seconds": 21.298182459548116,
+      "equivalent": false,
+      "mismatches": [],
+      "max_abs_difference": 0.0
+    },
+    {
+      "mode": 4,
+      "wall_seconds": 15.61255027167499,
+      "equivalent": false,
+      "mismatches": [],
+      "max_abs_difference": 0.0
+    }
+  ],
+  "selected_mode": 1,
+  "scope": "Small warm-model calibration; startup and all profiling overhead retained in session costs. No new evaluation algorithm claimed."
+}

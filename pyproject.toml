@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "policy-verification"
+version = "0.1.0"
+description = "Conservative policy-update evidence and budget-planning scaffold"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+policy-verification = "policy_verification.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["policy_verification*"]

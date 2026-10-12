@@ -1,0 +1,1458 @@
+{
+  "status": "METADATA_READY_GPU_ENVIRONMENT_UNVERIFIED",
+  "created_at_utc": "2026-10-11T03:18:14.766579+00:00",
+  "source": {
+    "repository": "https://github.com/sylvestf/LIBERO-plus",
+    "commit": "4976dc30028e805ff8094b55501d532c48fec182"
+  },
+  "source_sha256": {
+    "task_classification.json": "faa87cce3e3ba434da01df7c77523a391b5f2912e4774330b0aa1be5f6a999e6",
+    "libero_suite_task_map.py": "41640d2f542169b400be7e94249e3b1f862e7500745dc318bab49b19576b31ac"
+  },
+  "unrated_variants_excluded": 121,
+  "selection_uses_child": false,
+  "published_level_is_physical_amplitude": false,
+  "initial_state_trials_per_variant": 1,
+  "strata": [
+    {
+      "base_task": "put_the_bowl_on_the_stove",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 1,
+      "development": [
+        {
+          "id": 2067,
+          "name": "put_the_bowl_on_the_stove_add_14",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 2066
+        },
+        {
+          "id": 2069,
+          "name": "put_the_bowl_on_the_stove_add_22",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 2068
+        },
+        {
+          "id": 2071,
+          "name": "put_the_bowl_on_the_stove_add_25",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 2070
+        }
+      ],
+      "reserved": [
+        {
+          "id": 2075,
+          "name": "put_the_bowl_on_the_stove_add_29",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 2074
+        }
+      ],
+      "available_variants": 4,
+      "enough_for_equal_holdout": false
+    },
+    {
+      "base_task": "put_the_bowl_on_the_stove",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 2,
+      "development": [
+        {
+          "id": 2068,
+          "name": "put_the_bowl_on_the_stove_add_18",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 2067
+        },
+        {
+          "id": 2070,
+          "name": "put_the_bowl_on_the_stove_add_24",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 2069
+        },
+        {
+          "id": 2072,
+          "name": "put_the_bowl_on_the_stove_add_26",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 2071
+        }
+      ],
+      "reserved": [
+        {
+          "id": 2073,
+          "name": "put_the_bowl_on_the_stove_add_27",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 2072
+        },
+        {
+          "id": 2074,
+          "name": "put_the_bowl_on_the_stove_add_28",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 2073
+        },
+        {
+          "id": 2076,
+          "name": "put_the_bowl_on_the_stove_add_30",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 2075
+        }
+      ],
+      "available_variants": 7,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "put_the_bowl_on_the_stove",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 3,
+      "development": [
+        {
+          "id": 2077,
+          "name": "put_the_bowl_on_the_stove_moved_level1_sample3",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 2076
+        },
+        {
+          "id": 2079,
+          "name": "put_the_bowl_on_the_stove_moved_level2_sample1",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 2078
+        },
+        {
+          "id": 2080,
+          "name": "put_the_bowl_on_the_stove_moved_level2_sample2",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 2079
+        }
+      ],
+      "reserved": [
+        {
+          "id": 2083,
+          "name": "put_the_bowl_on_the_stove_moved_level3_sample1",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 2082
+        }
+      ],
+      "available_variants": 4,
+      "enough_for_equal_holdout": false
+    },
+    {
+      "base_task": "put_the_bowl_on_the_stove",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 4,
+      "development": [
+        {
+          "id": 2081,
+          "name": "put_the_bowl_on_the_stove_moved_level2_sample3",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2080
+        },
+        {
+          "id": 2082,
+          "name": "put_the_bowl_on_the_stove_moved_level2_sample4",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2081
+        },
+        {
+          "id": 2084,
+          "name": "put_the_bowl_on_the_stove_moved_level3_sample2",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2083
+        }
+      ],
+      "reserved": [
+        {
+          "id": 2085,
+          "name": "put_the_bowl_on_the_stove_moved_level3_sample3",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2084
+        },
+        {
+          "id": 2088,
+          "name": "put_the_bowl_on_the_stove_moved_level4_sample2",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2087
+        },
+        {
+          "id": 2090,
+          "name": "put_the_bowl_on_the_stove_moved_level4_sample4",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2089
+        }
+      ],
+      "available_variants": 7,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "put_the_bowl_on_the_stove",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 5,
+      "development": [
+        {
+          "id": 2086,
+          "name": "put_the_bowl_on_the_stove_moved_level3_sample4",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2085
+        },
+        {
+          "id": 2087,
+          "name": "put_the_bowl_on_the_stove_moved_level4_sample1",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2086
+        },
+        {
+          "id": 2089,
+          "name": "put_the_bowl_on_the_stove_moved_level4_sample3",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2088
+        }
+      ],
+      "reserved": [
+        {
+          "id": 2091,
+          "name": "put_the_bowl_on_the_stove_moved_level5_sample1",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2090
+        },
+        {
+          "id": 2092,
+          "name": "put_the_bowl_on_the_stove_moved_level5_sample2",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2091
+        },
+        {
+          "id": 2093,
+          "name": "put_the_bowl_on_the_stove_moved_level5_sample3",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2092
+        }
+      ],
+      "available_variants": 6,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "put_the_bowl_on_the_stove",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 1,
+      "development": [
+        {
+          "id": 328,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_102",
+          "category": "Robot Initial States",
+          "difficulty_level": 1,
+          "runtime_task_index": 327
+        },
+        {
+          "id": 325,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_2",
+          "category": "Robot Initial States",
+          "difficulty_level": 1,
+          "runtime_task_index": 324
+        },
+        {
+          "id": 339,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_262",
+          "category": "Robot Initial States",
+          "difficulty_level": 1,
+          "runtime_task_index": 338
+        }
+      ],
+      "reserved": [
+        {
+          "id": 340,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_272",
+          "category": "Robot Initial States",
+          "difficulty_level": 1,
+          "runtime_task_index": 339
+        },
+        {
+          "id": 326,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_42",
+          "category": "Robot Initial States",
+          "difficulty_level": 1,
+          "runtime_task_index": 325
+        },
+        {
+          "id": 361,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_482",
+          "category": "Robot Initial States",
+          "difficulty_level": 1,
+          "runtime_task_index": 360
+        }
+      ],
+      "available_variants": 7,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "put_the_bowl_on_the_stove",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 2,
+      "development": [
+        {
+          "id": 329,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_112",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 328
+        },
+        {
+          "id": 333,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_172",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 332
+        },
+        {
+          "id": 334,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_212",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 333
+        }
+      ],
+      "reserved": [
+        {
+          "id": 338,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_252",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 337
+        },
+        {
+          "id": 348,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_352",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 347
+        },
+        {
+          "id": 353,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_402",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 352
+        }
+      ],
+      "available_variants": 7,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "put_the_bowl_on_the_stove",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 3,
+      "development": [
+        {
+          "id": 330,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_132",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 329
+        },
+        {
+          "id": 331,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_142",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 330
+        },
+        {
+          "id": 332,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_152",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 331
+        }
+      ],
+      "reserved": [
+        {
+          "id": 336,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_232",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 335
+        },
+        {
+          "id": 337,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_242",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 336
+        },
+        {
+          "id": 341,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_282",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 340
+        }
+      ],
+      "available_variants": 11,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "put_the_bowl_on_the_stove",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 4,
+      "development": [
+        {
+          "id": 343,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_302",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 342
+        },
+        {
+          "id": 344,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_312",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 343
+        },
+        {
+          "id": 349,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_362",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 348
+        }
+      ],
+      "reserved": [
+        {
+          "id": 350,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_372",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 349
+        },
+        {
+          "id": 351,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_382",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 350
+        },
+        {
+          "id": 355,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_422",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 354
+        }
+      ],
+      "available_variants": 7,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "put_the_bowl_on_the_stove",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 5,
+      "development": [
+        {
+          "id": 335,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_222",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 334
+        },
+        {
+          "id": 347,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_342",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 346
+        },
+        {
+          "id": 354,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_412",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 353
+        }
+      ],
+      "reserved": [
+        {
+          "id": 358,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_452",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 357
+        },
+        {
+          "id": 359,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_462",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 358
+        },
+        {
+          "id": 360,
+          "name": "put_the_bowl_on_the_stove_view_0_0_100_0_0_initstate_472",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 359
+        }
+      ],
+      "available_variants": 6,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 1,
+      "development": [
+        {
+          "id": 1935,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_14",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1934
+        },
+        {
+          "id": 1937,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_16",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1936
+        },
+        {
+          "id": 1948,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_27",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1947
+        }
+      ],
+      "reserved": [
+        {
+          "id": 1950,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_29",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1949
+        },
+        {
+          "id": 1952,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_30",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1951
+        },
+        {
+          "id": 1956,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_7",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1955
+        }
+      ],
+      "available_variants": 7,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 2,
+      "development": [
+        {
+          "id": 1932,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_10",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1931
+        },
+        {
+          "id": 1933,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_11",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1932
+        },
+        {
+          "id": 1938,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_17",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1937
+        }
+      ],
+      "reserved": [
+        {
+          "id": 1939,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_18",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1938
+        },
+        {
+          "id": 1940,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_19",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1939
+        },
+        {
+          "id": 1943,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_22",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1942
+        }
+      ],
+      "available_variants": 14,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 3,
+      "development": [
+        {
+          "id": 1934,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_13",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 1933
+        },
+        {
+          "id": 1936,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_15",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 1935
+        },
+        {
+          "id": 1941,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_2",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 1940
+        }
+      ],
+      "reserved": [
+        {
+          "id": 1942,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_20",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 1941
+        },
+        {
+          "id": 1946,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_25",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 1945
+        },
+        {
+          "id": 1949,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_add_28",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 1948
+        }
+      ],
+      "available_variants": 11,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 4,
+      "development": [
+        {
+          "id": 1963,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_moved_level2_sample3",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 1962
+        },
+        {
+          "id": 1970,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_moved_level4_sample2",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 1969
+        }
+      ],
+      "reserved": [],
+      "available_variants": 2,
+      "enough_for_equal_holdout": false
+    },
+    {
+      "base_task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 5,
+      "development": [
+        {
+          "id": 1965,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_moved_level3_sample1",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 1964
+        },
+        {
+          "id": 1966,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_moved_level3_sample2",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 1965
+        },
+        {
+          "id": 1967,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_moved_level3_sample3",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 1966
+        }
+      ],
+      "reserved": [
+        {
+          "id": 1968,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_moved_level3_sample4",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 1967
+        },
+        {
+          "id": 1969,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_moved_level4_sample1",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 1968
+        },
+        {
+          "id": 1971,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_moved_level4_sample3",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 1970
+        }
+      ],
+      "available_variants": 11,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 1,
+      "development": [
+        {
+          "id": 410,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_94",
+          "category": "Robot Initial States",
+          "difficulty_level": 1,
+          "runtime_task_index": 409
+        }
+      ],
+      "reserved": [],
+      "available_variants": 1,
+      "enough_for_equal_holdout": false
+    },
+    {
+      "base_task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 2,
+      "development": [
+        {
+          "id": 414,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_154",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 413
+        },
+        {
+          "id": 405,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_24",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 404
+        },
+        {
+          "id": 406,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_44",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 405
+        }
+      ],
+      "reserved": [
+        {
+          "id": 407,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_54",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 406
+        },
+        {
+          "id": 408,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_74",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 407
+        }
+      ],
+      "available_variants": 5,
+      "enough_for_equal_holdout": false
+    },
+    {
+      "base_task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 3,
+      "development": [
+        {
+          "id": 404,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_14",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 403
+        },
+        {
+          "id": 413,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_144",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 412
+        },
+        {
+          "id": 419,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_204",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 418
+        }
+      ],
+      "reserved": [
+        {
+          "id": 423,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_244",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 422
+        },
+        {
+          "id": 427,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_284",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 426
+        },
+        {
+          "id": 433,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_344",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 432
+        }
+      ],
+      "available_variants": 7,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 4,
+      "development": [
+        {
+          "id": 416,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_174",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 415
+        },
+        {
+          "id": 421,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_224",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 420
+        },
+        {
+          "id": 424,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_254",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 423
+        }
+      ],
+      "reserved": [
+        {
+          "id": 425,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_264",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 424
+        },
+        {
+          "id": 432,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_334",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 431
+        },
+        {
+          "id": 434,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_354",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 433
+        }
+      ],
+      "available_variants": 11,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 5,
+      "development": [
+        {
+          "id": 411,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_114",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 410
+        },
+        {
+          "id": 412,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_124",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 411
+        },
+        {
+          "id": 415,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_164",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 414
+        }
+      ],
+      "reserved": [
+        {
+          "id": 417,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_184",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 416
+        },
+        {
+          "id": 418,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_194",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 417
+        },
+        {
+          "id": 420,
+          "name": "open_the_top_drawer_and_put_the_bowl_inside_view_0_0_100_0_0_initstate_214",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 419
+        }
+      ],
+      "available_variants": 21,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "push_the_plate_to_the_front_of_the_stove",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 1,
+      "development": [
+        {
+          "id": 1978,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_10",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1977
+        },
+        {
+          "id": 1979,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_11",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1978
+        },
+        {
+          "id": 1980,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_12",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1979
+        }
+      ],
+      "reserved": [
+        {
+          "id": 1981,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_14",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1980
+        },
+        {
+          "id": 1987,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_2",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1986
+        },
+        {
+          "id": 1988,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_21",
+          "category": "Objects Layout",
+          "difficulty_level": 1,
+          "runtime_task_index": 1987
+        }
+      ],
+      "available_variants": 17,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "push_the_plate_to_the_front_of_the_stove",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 2,
+      "development": [
+        {
+          "id": 1977,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_1",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1976
+        },
+        {
+          "id": 1982,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_15",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1981
+        },
+        {
+          "id": 1983,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_16",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1982
+        }
+      ],
+      "reserved": [
+        {
+          "id": 1984,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_17",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1983
+        },
+        {
+          "id": 1989,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_22",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1988
+        },
+        {
+          "id": 1990,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_23",
+          "category": "Objects Layout",
+          "difficulty_level": 2,
+          "runtime_task_index": 1989
+        }
+      ],
+      "available_variants": 10,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "push_the_plate_to_the_front_of_the_stove",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 3,
+      "development": [
+        {
+          "id": 1985,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_18",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 1984
+        },
+        {
+          "id": 1986,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_19",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 1985
+        },
+        {
+          "id": 1992,
+          "name": "push_the_plate_to_the_front_of_the_stove_add_25",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 1991
+        }
+      ],
+      "reserved": [
+        {
+          "id": 2008,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level2_sample2",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 2007
+        },
+        {
+          "id": 2009,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level2_sample3",
+          "category": "Objects Layout",
+          "difficulty_level": 3,
+          "runtime_task_index": 2008
+        }
+      ],
+      "available_variants": 5,
+      "enough_for_equal_holdout": false
+    },
+    {
+      "base_task": "push_the_plate_to_the_front_of_the_stove",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 4,
+      "development": [
+        {
+          "id": 2010,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level2_sample4",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2009
+        },
+        {
+          "id": 2011,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level3_sample1",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2010
+        },
+        {
+          "id": 2012,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level3_sample2",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2011
+        }
+      ],
+      "reserved": [
+        {
+          "id": 2013,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level3_sample3",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2012
+        },
+        {
+          "id": 2014,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level3_sample4",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2013
+        },
+        {
+          "id": 2015,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level4_sample1",
+          "category": "Objects Layout",
+          "difficulty_level": 4,
+          "runtime_task_index": 2014
+        }
+      ],
+      "available_variants": 6,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "push_the_plate_to_the_front_of_the_stove",
+      "category": "Objects Layout",
+      "published_difficulty_stratum": 5,
+      "development": [
+        {
+          "id": 2007,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level2_sample1",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2006
+        },
+        {
+          "id": 2016,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level4_sample2",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2015
+        },
+        {
+          "id": 2017,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level4_sample3",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2016
+        }
+      ],
+      "reserved": [
+        {
+          "id": 2018,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level4_sample4",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2017
+        },
+        {
+          "id": 2019,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level5_sample1",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2018
+        },
+        {
+          "id": 2020,
+          "name": "push_the_plate_to_the_front_of_the_stove_moved_level5_sample2",
+          "category": "Objects Layout",
+          "difficulty_level": 5,
+          "runtime_task_index": 2019
+        }
+      ],
+      "available_variants": 8,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "push_the_plate_to_the_front_of_the_stove",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 1,
+      "development": [
+        {
+          "id": 495,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_126",
+          "category": "Robot Initial States",
+          "difficulty_level": 1,
+          "runtime_task_index": 494
+        },
+        {
+          "id": 497,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_146",
+          "category": "Robot Initial States",
+          "difficulty_level": 1,
+          "runtime_task_index": 496
+        }
+      ],
+      "reserved": [],
+      "available_variants": 2,
+      "enough_for_equal_holdout": false
+    },
+    {
+      "base_task": "push_the_plate_to_the_front_of_the_stove",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 2,
+      "development": [
+        {
+          "id": 493,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_106",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 492
+        },
+        {
+          "id": 499,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_176",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 498
+        },
+        {
+          "id": 501,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_196",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 500
+        }
+      ],
+      "reserved": [
+        {
+          "id": 502,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_206",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 501
+        },
+        {
+          "id": 504,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_226",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 503
+        },
+        {
+          "id": 505,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_236",
+          "category": "Robot Initial States",
+          "difficulty_level": 2,
+          "runtime_task_index": 504
+        }
+      ],
+      "available_variants": 13,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "push_the_plate_to_the_front_of_the_stove",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 3,
+      "development": [
+        {
+          "id": 494,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_116",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 493
+        },
+        {
+          "id": 496,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_136",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 495
+        },
+        {
+          "id": 500,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_186",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 499
+        }
+      ],
+      "reserved": [
+        {
+          "id": 506,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_246",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 505
+        },
+        {
+          "id": 517,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_366",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 516
+        },
+        {
+          "id": 521,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_406",
+          "category": "Robot Initial States",
+          "difficulty_level": 3,
+          "runtime_task_index": 520
+        }
+      ],
+      "available_variants": 7,
+      "enough_for_equal_holdout": true
+    },
+    {
+      "base_task": "push_the_plate_to_the_front_of_the_stove",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 4,
+      "development": [
+        {
+          "id": 503,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_216",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 502
+        },
+        {
+          "id": 523,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_426",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 522
+        },
+        {
+          "id": 524,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_436",
+          "category": "Robot Initial States",
+          "difficulty_level": 4,
+          "runtime_task_index": 523
+        }
+      ],
+      "reserved": [],
+      "available_variants": 3,
+      "enough_for_equal_holdout": false
+    },
+    {
+      "base_task": "push_the_plate_to_the_front_of_the_stove",
+      "category": "Robot Initial States",
+      "published_difficulty_stratum": 5,
+      "development": [
+        {
+          "id": 498,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_156",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 497
+        },
+        {
+          "id": 492,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_16",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 491
+        },
+        {
+          "id": 507,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_256",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 506
+        }
+      ],
+      "reserved": [
+        {
+          "id": 508,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_266",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 507
+        },
+        {
+          "id": 510,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_286",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 509
+        },
+        {
+          "id": 512,
+          "name": "push_the_plate_to_the_front_of_the_stove_view_0_0_100_0_0_initstate_306",
+          "category": "Robot Initial States",
+          "difficulty_level": 5,
+          "runtime_task_index": 511
+        }
+      ],
+      "available_variants": 15,
+      "enough_for_equal_holdout": true
+    }
+  ],
+  "execution_gates": [
+    "Isolated checkout/config/assets; original LIBERO unchanged",
+    "Assets verified and dependency smoke tests passed",
+    "Task ID/name mapping verified in imported runtime",
+    "Finite and reachable initial states; no penetration or already-solved reset",
+    "Mechanism-specific perturbation parameters extracted before claiming single-factor amplitude gradients",
+    "Parent-only development calibration, exact seed/variant identities, reserved variants sealed"
+  ]
+}

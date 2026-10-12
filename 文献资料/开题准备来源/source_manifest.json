@@ -1,0 +1,97 @@
+{
+  "checked_at": "2026-10-09",
+  "scope": "Stored sources and content identities; not a statement that every appendix or experiment was read or reproduced",
+  "sources": [
+    {
+      "path": "文献资料/开题准备来源/race_20261009.pdf",
+      "source_url": "https://changyeon.site/race/assets/paper.pdf",
+      "version": "author PDF; no stable version number shown",
+      "sha256": "26147c04bd8349bf016e9faee88f10f21cf77d7d92bc5328e5b6a53b6f45546c",
+      "bytes": 2087378
+    },
+    {
+      "path": "文献资料/开题准备来源/2502.09829v1.html",
+      "source_url": "https://arxiv.org/html/2502.09829v1",
+      "version": "v1",
+      "sha256": "150f32bfeefabab4faee89cdefc21f967d39daed38c1ecea6a75bb6e8907801d",
+      "bytes": 187287
+    },
+    {
+      "path": "文献资料/开题准备来源/2605.26820v3.html",
+      "source_url": "https://arxiv.org/html/2605.26820v3",
+      "version": "v3",
+      "sha256": "1fd0b04e33440fedd22ace1449434d5a27a1e0348c75fe483dbd60483cb91e94",
+      "bytes": 272508
+    },
+    {
+      "path": "文献资料/开题准备来源/SPIBB_ICML2019.pdf",
+      "source_url": "https://proceedings.mlr.press/v97/laroche19a/laroche19a.pdf",
+      "version": "ICML2019 formal paper",
+      "sha256": "30a4ff331b38103ef43ddcdcf4ec119dcec8e5cce9c4608e98718fe5fc83c215",
+      "bytes": 842092
+    },
+    {
+      "path": "文献资料/开题准备来源/2604.26689v1_comparison.html",
+      "source_url": "https://arxiv.org/html/2604.26689v1",
+      "version": "v1; comparison only",
+      "sha256": "72250cd5c4c21b4f40f8a89519d7c91d6c889a9e73234288c2ac8fcdd1138f87",
+      "bytes": 270605
+    },
+    {
+      "path": "文献资料/原文缓存/2106.10251.html",
+      "source_url": "https://arxiv.org/html/2106.10251v4",
+      "version": "v4",
+      "sha256": "62b6d5756f8452f8b4273ffcf97f66e15805cbefbf5d41a6d9166c5dda19d25e",
+      "bytes": 454084,
+      "note": "existing fixed cache; reading scope in companion records"
+    },
+    {
+      "path": "文献资料/原文缓存/2606.29898v1.html",
+      "source_url": "https://arxiv.org/html/2606.29898v1",
+      "version": "v1",
+      "sha256": "dbb3b5c3c28213f5267c1b879871cecc684d7b26b381c938e64e9f9535b691a3",
+      "bytes": 360515,
+      "note": "existing fixed cache; reading scope in companion records"
+    },
+    {
+      "path": "文献资料/原文缓存/2604.26689v4.html",
+      "source_url": "https://arxiv.org/html/2604.26689v4",
+      "version": "v4",
+      "sha256": "9e7eb63d6dbd1daac87f15b0dcd63e2e30c819d49ea7b8bea95e6ae58d5fca3c",
+      "bytes": 518108,
+      "note": "existing fixed cache; reading scope in companion records"
+    },
+    {
+      "path": "文献资料/原文缓存/2503.10966v4.html",
+      "source_url": "https://arxiv.org/html/2503.10966v4",
+      "version": "v4",
+      "sha256": "77e5bf1e5e2a711fbe4f347aab669f1f0c553276c8542b259b7e081ab93afecc",
+      "bytes": 402853,
+      "note": "existing fixed cache; reading scope in companion records"
+    },
+    {
+      "path": "文献资料/原文缓存/2603.13616v1.html",
+      "source_url": "https://arxiv.org/html/2603.13616v1",
+      "version": "v1",
+      "sha256": "76ec520a3a7b37a6928267e38be2d9cd6adf6d5e5945811bb3b3f6c5898fe24c",
+      "bytes": 559210,
+      "note": "existing fixed cache; reading scope in companion records"
+    },
+    {
+      "path": "文献资料/原文缓存/1011.0686.html",
+      "source_url": "https://arxiv.org/html/1011.0686v3",
+      "version": "v3",
+      "sha256": "2008cad40a17f41a4431670f59a256f308ddd8289566f4582a4c1065b5a03f39",
+      "bytes": 256588,
+      "note": "existing fixed cache; reading scope in companion records"
+    },
+    {
+      "path": "文献资料/原文缓存/2603.03818v2.html",
+      "source_url": "https://arxiv.org/html/2603.03818v2",
+      "version": "v2",
+      "sha256": "c5038b6a28e5e27f76e3d37ddce67128d0f2276b982d0cef1f011d3b79ed546c",
+      "bytes": 368323,
+      "note": "existing fixed cache; reading scope in companion records"
+    }
+  ]
+}

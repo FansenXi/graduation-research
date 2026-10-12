@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "design_id": "task-comparison-20261011-v1",
+  "purpose": "Parent-only frozen harder Goal task; compare the preselected existing child, then disjoint initial states if stable",
+  "task": "open_the_top_drawer_and_put_the_bowl_inside",
+  "suite": "libero_goal",
+  "parent_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+  "child_sha256": "068ed770ab826f85eea12ef96c0a2a520e006cf5336431886f9aff670d3f9c9c",
+  "child_branch": "dev-r0p5-lr5e-05-s1702",
+  "child_step": 500,
+  "repeat_indices": [
+    10,
+    30
+  ],
+  "repeat_rounds": 2,
+  "confirmation_indices": [
+    30,
+    50
+  ],
+  "confirmation_rounds": 1,
+  "initial_index_convention": "half_open",
+  "planned_formal_rollouts": 120,
+  "regression_tolerance": 0.1,
+  "profile_indices": [
+    10,
+    11,
+    12
+  ],
+  "profile_modes": [
+    1,
+    2,
+    4
+  ],
+  "profile_rollouts_maximum": 24,
+  "unseal_confirmation_only_if": "Both parent repeats reproduce the frozen parent screen; child second repeat matches its first repeat; all error-free",
+  "optimizer_updates": 0,
+  "retain_local_weights": false,
+  "shutdown_after_verified_backup": true,
+  "performance_selection": "Fastest measured equivalent mode; preserve FP dtype, seed, reset, settle steps, image preprocessing, action chunk and done semantics",
+  "numeric_action_atol": 1e-06,
+  "parent_screen_selection_sha256": "7f785fa97eb2ae70d4c34213e019eff94f20623e25f3fecb88acfb5bcbd979c8",
+  "parent_screen_execution_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+  "parent_screen_run": "task-screen-20261011",
+  "child_selection_scope": "Same existing 50% replay/500-step candidate; fixed before inspecting the new task child outcomes",
+  "formal_rollouts_maximum": 120
+}

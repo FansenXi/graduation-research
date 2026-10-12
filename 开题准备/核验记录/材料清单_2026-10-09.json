@@ -1,0 +1,49 @@
+{
+  "date": "2026-10-09",
+  "canonical_repository": "/Users/civansun/Desktop/graduation-research",
+  "documents": [
+    {
+      "source": "开题准备/文献综述_证据充分性与闭环验证.md",
+      "sha256": "9f9205093a53fe6491843355200a8d6803a9852e4184d98fd0d77359d4ac95de",
+      "export": "/Users/civansun/Documents/Codex/2026-10-09/https-github-com-fansenxi-graduation-research/outputs/开题准备_2026-10-09/文献综述_证据充分性与闭环验证.md"
+    },
+    {
+      "source": "开题准备/进度计划_至中期.md",
+      "sha256": "2ec94448545a6562933602b1511dd4b27089ff87f3fc993955b3eef937578a11",
+      "export": "/Users/civansun/Documents/Codex/2026-10-09/https-github-com-fansenxi-graduation-research/outputs/开题准备_2026-10-09/进度计划_至中期.md"
+    },
+    {
+      "source": "开题准备/实验设计与可行性计划.md",
+      "sha256": "ecaecfca91a772608664193fc06c5bfb3744906e9a0d3522d4a48741682180fa",
+      "export": "/Users/civansun/Documents/Codex/2026-10-09/https-github-com-fansenxi-graduation-research/outputs/开题准备_2026-10-09/实验设计与可行性计划.md"
+    },
+    {
+      "source": "开题准备/文献核验_离线信号与闭环机制.md",
+      "sha256": "b04fc23421004ba9f46831513f647393a5fa308d6bcf3bb3b8d9d0f40bd15b17",
+      "export": "/Users/civansun/Documents/Codex/2026-10-09/https-github-com-fansenxi-graduation-research/outputs/开题准备_2026-10-09/文献核验_离线信号与闭环机制.md"
+    },
+    {
+      "source": "开题准备/README.md",
+      "sha256": "3fc5760956a62c80fca63a0869982cc55128be14df3b9ea176b8065ebe68616a",
+      "export": "/Users/civansun/Documents/Codex/2026-10-09/https-github-com-fansenxi-graduation-research/outputs/开题准备_2026-10-09/README.md"
+    },
+    {
+      "source": "开题准备/开题报告_整合稿.md",
+      "sha256": "2a422fbe441b082d560d392a6ed582d9f3993f99af1a9765d8c690db6635abd7",
+      "export": "/Users/civansun/Documents/Codex/2026-10-09/https-github-com-fansenxi-graduation-research/outputs/开题准备_2026-10-09/开题报告_整合稿.md"
+    },
+    {
+      "source": "开题准备/文献核验_更新治理与主动验证.md",
+      "sha256": "e5e689b8d4e31ae8e7ad291f9da53ba503a92515311000eebfbf44ae5f2f5d66",
+      "export": "/Users/civansun/Documents/Codex/2026-10-09/https-github-com-fansenxi-graduation-research/outputs/开题准备_2026-10-09/文献核验_更新治理与主动验证.md"
+    },
+    {
+      "source": "开题准备/答辩问题与回答要点.md",
+      "sha256": "14c5e2c4ac2a20f21d3f5b8cd273452bdddeed9b86d9c88c65884c930d520d2f",
+      "export": "/Users/civansun/Documents/Codex/2026-10-09/https-github-com-fansenxi-graduation-research/outputs/开题准备_2026-10-09/答辩问题与回答要点.md"
+    }
+  ],
+  "proposal_window": "2026-11-01 to 2026-11-15",
+  "midterm_target": "approximately 2027-11; core research substantially complete",
+  "gpu_run_performed": false
+}

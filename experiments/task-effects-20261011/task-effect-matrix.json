@@ -1,0 +1,131 @@
+{
+  "policy_versions": {
+    "parent": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+    "child": "068ed770ab826f85eea12ef96c0a2a520e006cf5336431886f9aff670d3f9c9c"
+  },
+  "rows": [
+    {
+      "task": "put_the_bowl_on_the_plate",
+      "initial_state_pool": [
+        10,
+        30
+      ],
+      "pool_role": "development",
+      "parent_successes": 20,
+      "child_successes": 20,
+      "valid_pairs": 20,
+      "n10": 0,
+      "n01": 0,
+      "source": "experiments/next_round/results/first-batch-summary.json",
+      "repeat_scope": "Original paired task evaluation; stove later reproduced twice",
+      "net_success_change": 0.0
+    },
+    {
+      "task": "put_the_bowl_on_the_stove",
+      "initial_state_pool": [
+        10,
+        30
+      ],
+      "pool_role": "development",
+      "parent_successes": 19,
+      "child_successes": 16,
+      "valid_pairs": 20,
+      "n10": 4,
+      "n01": 1,
+      "source": "experiments/next_round/results/first-batch-summary.json",
+      "repeat_scope": "Original paired task evaluation; stove later reproduced twice",
+      "net_success_change": -0.15
+    },
+    {
+      "task": "put_the_cream_cheese_in_the_bowl",
+      "initial_state_pool": [
+        10,
+        30
+      ],
+      "pool_role": "development",
+      "parent_successes": 20,
+      "child_successes": 20,
+      "valid_pairs": 20,
+      "n10": 0,
+      "n01": 0,
+      "source": "experiments/next_round/results/first-batch-summary.json",
+      "repeat_scope": "Original paired task evaluation; stove later reproduced twice",
+      "net_success_change": 0.0
+    },
+    {
+      "task": "put_the_wine_bottle_on_the_rack",
+      "initial_state_pool": [
+        10,
+        30
+      ],
+      "pool_role": "development",
+      "parent_successes": 20,
+      "child_successes": 20,
+      "valid_pairs": 20,
+      "n10": 0,
+      "n01": 0,
+      "source": "experiments/next_round/results/first-batch-summary.json",
+      "repeat_scope": "Original paired task evaluation; stove later reproduced twice",
+      "net_success_change": 0.0
+    },
+    {
+      "task": "put_the_bowl_on_the_stove",
+      "initial_state_pool": [
+        30,
+        50
+      ],
+      "pool_role": "confirmation",
+      "parent_successes": 16,
+      "child_successes": 18,
+      "valid_pairs": 20,
+      "n10": 2,
+      "n01": 4,
+      "source": "experiments/confirmation-20261011/report.json",
+      "repeat_scope": "One disjoint initial-state pool; not presumed iid",
+      "net_success_change": 0.1
+    },
+    {
+      "task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "initial_state_pool": [
+        10,
+        30
+      ],
+      "pool_role": "development",
+      "parent_successes": 17,
+      "child_successes": 19,
+      "valid_pairs": 20,
+      "n10": 0,
+      "n01": 2,
+      "source": "experiments/task-comparison-20261011/report.json",
+      "repeat_scope": "Two repetitions agree; show 20 pairs once, not 40 independent cases",
+      "net_success_change": 0.1
+    },
+    {
+      "task": "open_the_top_drawer_and_put_the_bowl_inside",
+      "initial_state_pool": [
+        30,
+        50
+      ],
+      "pool_role": "confirmation",
+      "parent_successes": 18,
+      "child_successes": 19,
+      "valid_pairs": 20,
+      "n10": 1,
+      "n01": 2,
+      "source": "experiments/task-comparison-20261011/report.json",
+      "repeat_scope": "One disjoint initial-state pool; not presumed iid",
+      "net_success_change": 0.05
+    }
+  ],
+  "evidence_kind": "Actual model updates, LIBERO simulation closed-loop",
+  "aggregate_computed": false,
+  "method_value_proven": false,
+  "deployment_decision": "UNDECIDED",
+  "source_sha256": {
+    "experiments/next_round/results/first-batch-summary.json": "5e452fcfd71f9f868c201d4dcca6333440d08cd93c4551e1defe8cd6ff04a009",
+    "experiments/task-comparison-20261011/report.json": "23f08dc3c7c0bf7dbe6bd932c5af62129879108d09f25edd90b136824d8d6703",
+    "experiments/confirmation-20261011/report.json": "625a2620fca27f362816792217c9828951029b9e1784bdcbb8981dcc6d5f8722"
+  },
+  "scope": "Different sessions retain their source identities; pools and repeated executions are not merged into iid samples",
+  "opening_scope": "Evidence of heterogeneous update effects and executable experiments; not completed cross-lineage validation"
+}

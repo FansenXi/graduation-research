@@ -1,0 +1,75 @@
+{
+  "scope": "Complete fixed exploratory pool; cases are not independent update lineages",
+  "comparisons": [
+    {
+      "branch": "dev-r0-lr5e-05-s1702",
+      "step": 100,
+      "lost_successes": [
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 19
+        }
+      ],
+      "repairs": []
+    },
+    {
+      "branch": "dev-r0-lr5e-05-s1702",
+      "step": 500,
+      "lost_successes": [
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 25
+        }
+      ],
+      "repairs": []
+    },
+    {
+      "branch": "dev-r0p5-lr5e-05-s1702",
+      "step": 100,
+      "lost_successes": [
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 27
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 27
+        }
+      ],
+      "repairs": [
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 20
+        }
+      ]
+    },
+    {
+      "branch": "dev-r0p5-lr5e-05-s1702",
+      "step": 500,
+      "lost_successes": [
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 14
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 22
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 28
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 29
+        }
+      ],
+      "repairs": [
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 20
+        }
+      ]
+    }
+  ]
+}

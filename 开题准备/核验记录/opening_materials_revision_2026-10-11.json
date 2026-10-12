@@ -1,0 +1,78 @@
+{
+  "date": "2026-10-11",
+  "scope": "Opening materials and specification documentation revision only",
+  "changed_existing_documents": [
+    "README.md",
+    "开题准备/文献综述_证据充分性与闭环验证.md",
+    "开题准备/进度计划_至中期.md",
+    "开题准备/实验设计与可行性计划.md",
+    "开题准备/开题前收束与剩余缺口.md",
+    "开题准备/README.md",
+    "开题准备/开题报告_整合稿.md",
+    "开题准备/答辩问题与回答要点.md",
+    "docs/research_framework.md",
+    "docs/experiment_matrix.md",
+    "研究设计/研究规格与决策总表_v0.2.md",
+    "研究设计/研究规格_v0.2.json"
+  ],
+  "new_materials": [
+    "开题准备/方法机制.md",
+    "开题准备/问题与假设.md",
+    "开题准备/主张—对照—反证.md"
+  ],
+  "document_sha256": {
+    "README.md": "aec7b095571ec3d188e495939794704782c45ee38db2013d751968566c95548f",
+    "开题准备/文献综述_证据充分性与闭环验证.md": "a66c8c7c42295ee929d1fcbe1d6fcdca33b8a4dd088614a490f7996199fc886d",
+    "开题准备/进度计划_至中期.md": "71b38f97c290ee634cc27dbd00f7833f8bdf55bc704ac9cd850b9e6d119b1254",
+    "开题准备/实验设计与可行性计划.md": "41d40a5d64e77e19342bcd373714532b6d3d82f4c4f008e071c8897e24ecdae4",
+    "开题准备/开题前收束与剩余缺口.md": "40048d7f878153843471abc62f74cebd85243d801beec60ff4c51477483bc9a9",
+    "开题准备/README.md": "ec71cb8d6c5f6bc50e64118b1820b376a746369c9b11b9ccc11031f8a7d3c798",
+    "开题准备/开题报告_整合稿.md": "e87cb433e95636233a30a7c96098abdd47833386e431fdec5306a6d0347d673b",
+    "开题准备/答辩问题与回答要点.md": "c0962e1d42b734226d4103a6f042f2c1ee936938fabe47132f32912c8f0cf671",
+    "docs/research_framework.md": "100078e65f36137804a486d268b8917dfdcb6201d0eea7752de4656583565849",
+    "docs/experiment_matrix.md": "99aec3802b411a68374674f387dfe5c4b6e9b59bc7879112a43555a87795ab54",
+    "研究设计/研究规格与决策总表_v0.2.md": "ddf5da0dbe81e24cfc36d7478b22f6f1cf135c7eb90ca261379b785f3d28e648",
+    "研究设计/研究规格_v0.2.json": "bdadb6eec4ec0ff8c591fe9ec42ac3702e12a76d5dc90023f9494caf1d3ee498",
+    "开题准备/方法机制.md": "13ed4cf886aaee2e6fb22107035be058186e040dd58687823882cf9d7206c571",
+    "开题准备/问题与假设.md": "4ae59db1b459db5fe43259902b9761c4bc27c1f7523edb0bbc0aa43631e174b6",
+    "开题准备/主张—对照—反证.md": "e5e0bf6ccc0e5bd72ad53b979613f00b500e1ec0959d658784ccbed0759797d6"
+  },
+  "local_links_checked": 133,
+  "broken_links": [],
+  "existing_runtime_and_experiment_files_unchanged": true,
+  "removed_files": [],
+  "model_experiments_run": false,
+  "software_test_suite_run": false,
+  "stove_counts_match_existing_coverage": true,
+  "evidence_scope": "Existing recorded outcomes distinguished from post-hoc mathematics, hypothetical prefix costs and untested H1-H3",
+  "arithmetic_checks": {
+    "scope": "Document arithmetic and logical checks, no model experiment",
+    "binary_count_tables_checked_N_1_to_20": 10625,
+    "nesting_and_identity_passed": true,
+    "example_minima": {
+      "A": {
+        "min_terminal_results": 4,
+        "witness": {
+          "loss": 4,
+          "repair": 0,
+          "retained": 0
+        }
+      },
+      "B": {
+        "min_terminal_results": 16,
+        "witness": {
+          "loss": 2,
+          "repair": 0,
+          "retained": 14
+        }
+      }
+    },
+    "prefix_example_steps": [
+      380,
+      316,
+      332,
+      300
+    ],
+    "reference_plan_rollouts": 10500
+  }
+}

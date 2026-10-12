@@ -1,0 +1,2441 @@
+{
+  "jobs": [
+    {
+      "id": "screen-0",
+      "phase": "screen",
+      "worker": 0,
+      "cases": [
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 0
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 1
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 2
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 3
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 4
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 5
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 6
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 7
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 8
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 9
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 0
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 1
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 2
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 3
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 4
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 5
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 6
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 7
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 8
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 9
+        }
+      ],
+      "model_signature": {
+        "action_head--50000_checkpoint.pt": [
+          2304,
+          31143989573,
+          302242654,
+          1791561225153280571,
+          1791592527893451239
+        ],
+        "added_tokens.json": [
+          2304,
+          21481024314,
+          21,
+          1791560291594706732,
+          1791594310727873299
+        ],
+        "dataset_statistics.json": [
+          2304,
+          21481024317,
+          2923,
+          1791560292334721943,
+          1791594310727873299
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          31143989579,
+          4925122448,
+          1791563098532445721,
+          1791592555988381470
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          31143989590,
+          4947392496,
+          1791564182176993220,
+          1791592584207311059
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          31143989580,
+          4947417456,
+          1791564976043585010,
+          1791592612358247083
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          31143989581,
+          262668432,
+          1791565008447494231,
+          1791592613854190648
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          21481041922,
+          94764,
+          1791560292826732052,
+          1791594310727873299
+        ],
+        "preprocessor_config.json": [
+          2304,
+          21481041924,
+          1650,
+          1791560293314742073,
+          1791594310727873299
+        ],
+        "processor_config.json": [
+          2304,
+          21481041926,
+          130,
+          1791560293802752091,
+          1791594310731873277
+        ],
+        "proprio_projector--50000_checkpoint.pt": [
+          2304,
+          31143989587,
+          67275184,
+          1791565019895465116,
+          1791592614278174654
+        ],
+        "special_tokens_map.json": [
+          2304,
+          21481041928,
+          552,
+          1791560294042757017,
+          1791594310731873277
+        ],
+        "tokenizer.json": [
+          2304,
+          21481041929,
+          1842976,
+          1791560294486766123,
+          1791594310731873277
+        ],
+        "tokenizer.model": [
+          2304,
+          21481041930,
+          499723,
+          1791560294794772440,
+          1791594310731873277
+        ],
+        "tokenizer_config.json": [
+          2304,
+          21481041931,
+          1192,
+          1791560295038777444,
+          1791594310731873277
+        ]
+      }
+    },
+    {
+      "id": "screen-1",
+      "phase": "screen",
+      "worker": 1,
+      "cases": [
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 0
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 1
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 2
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 3
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 4
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 5
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 6
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 7
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 8
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 9
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 0
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 1
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 2
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 3
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 4
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 5
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 6
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 7
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 8
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 9
+        }
+      ],
+      "model_signature": {
+        "action_head--50000_checkpoint.pt": [
+          2304,
+          31143989573,
+          302242654,
+          1791561225153280571,
+          1791592527893451239
+        ],
+        "added_tokens.json": [
+          2304,
+          21481024314,
+          21,
+          1791560291594706732,
+          1791594310727873299
+        ],
+        "dataset_statistics.json": [
+          2304,
+          21481024317,
+          2923,
+          1791560292334721943,
+          1791594310727873299
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          31143989579,
+          4925122448,
+          1791563098532445721,
+          1791592555988381470
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          31143989590,
+          4947392496,
+          1791564182176993220,
+          1791592584207311059
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          31143989580,
+          4947417456,
+          1791564976043585010,
+          1791592612358247083
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          31143989581,
+          262668432,
+          1791565008447494231,
+          1791592613854190648
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          21481041922,
+          94764,
+          1791560292826732052,
+          1791594310727873299
+        ],
+        "preprocessor_config.json": [
+          2304,
+          21481041924,
+          1650,
+          1791560293314742073,
+          1791594310727873299
+        ],
+        "processor_config.json": [
+          2304,
+          21481041926,
+          130,
+          1791560293802752091,
+          1791594310731873277
+        ],
+        "proprio_projector--50000_checkpoint.pt": [
+          2304,
+          31143989587,
+          67275184,
+          1791565019895465116,
+          1791592614278174654
+        ],
+        "special_tokens_map.json": [
+          2304,
+          21481041928,
+          552,
+          1791560294042757017,
+          1791594310731873277
+        ],
+        "tokenizer.json": [
+          2304,
+          21481041929,
+          1842976,
+          1791560294486766123,
+          1791594310731873277
+        ],
+        "tokenizer.model": [
+          2304,
+          21481041930,
+          499723,
+          1791560294794772440,
+          1791594310731873277
+        ],
+        "tokenizer_config.json": [
+          2304,
+          21481041931,
+          1192,
+          1791560295038777444,
+          1791594310731873277
+        ]
+      }
+    },
+    {
+      "id": "screen-2",
+      "phase": "screen",
+      "worker": 2,
+      "cases": [
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 0
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 1
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 2
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 3
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 4
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 5
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 6
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 7
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 8
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 9
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 0
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 1
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 2
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 3
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 4
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 5
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 6
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 7
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 8
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 9
+        }
+      ],
+      "model_signature": {
+        "action_head--50000_checkpoint.pt": [
+          2304,
+          31143989573,
+          302242654,
+          1791561225153280571,
+          1791592527893451239
+        ],
+        "added_tokens.json": [
+          2304,
+          21481024314,
+          21,
+          1791560291594706732,
+          1791594310727873299
+        ],
+        "dataset_statistics.json": [
+          2304,
+          21481024317,
+          2923,
+          1791560292334721943,
+          1791594310727873299
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          31143989579,
+          4925122448,
+          1791563098532445721,
+          1791592555988381470
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          31143989590,
+          4947392496,
+          1791564182176993220,
+          1791592584207311059
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          31143989580,
+          4947417456,
+          1791564976043585010,
+          1791592612358247083
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          31143989581,
+          262668432,
+          1791565008447494231,
+          1791592613854190648
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          21481041922,
+          94764,
+          1791560292826732052,
+          1791594310727873299
+        ],
+        "preprocessor_config.json": [
+          2304,
+          21481041924,
+          1650,
+          1791560293314742073,
+          1791594310727873299
+        ],
+        "processor_config.json": [
+          2304,
+          21481041926,
+          130,
+          1791560293802752091,
+          1791594310731873277
+        ],
+        "proprio_projector--50000_checkpoint.pt": [
+          2304,
+          31143989587,
+          67275184,
+          1791565019895465116,
+          1791592614278174654
+        ],
+        "special_tokens_map.json": [
+          2304,
+          21481041928,
+          552,
+          1791560294042757017,
+          1791594310731873277
+        ],
+        "tokenizer.json": [
+          2304,
+          21481041929,
+          1842976,
+          1791560294486766123,
+          1791594310731873277
+        ],
+        "tokenizer.model": [
+          2304,
+          21481041930,
+          499723,
+          1791560294794772440,
+          1791594310731873277
+        ],
+        "tokenizer_config.json": [
+          2304,
+          21481041931,
+          1192,
+          1791560295038777444,
+          1791594310731873277
+        ]
+      }
+    },
+    {
+      "id": "screen-3",
+      "phase": "screen",
+      "worker": 3,
+      "cases": [
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 0
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 1
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 2
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 3
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 4
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 5
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 6
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 7
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 8
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 9
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 0
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 1
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 2
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 3
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 4
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 5
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 6
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 7
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 8
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 9
+        }
+      ],
+      "model_signature": {
+        "action_head--50000_checkpoint.pt": [
+          2304,
+          31143989573,
+          302242654,
+          1791561225153280571,
+          1791592527893451239
+        ],
+        "added_tokens.json": [
+          2304,
+          21481024314,
+          21,
+          1791560291594706732,
+          1791594310727873299
+        ],
+        "dataset_statistics.json": [
+          2304,
+          21481024317,
+          2923,
+          1791560292334721943,
+          1791594310727873299
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          31143989579,
+          4925122448,
+          1791563098532445721,
+          1791592555988381470
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          31143989590,
+          4947392496,
+          1791564182176993220,
+          1791592584207311059
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          31143989580,
+          4947417456,
+          1791564976043585010,
+          1791592612358247083
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          31143989581,
+          262668432,
+          1791565008447494231,
+          1791592613854190648
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          21481041922,
+          94764,
+          1791560292826732052,
+          1791594310727873299
+        ],
+        "preprocessor_config.json": [
+          2304,
+          21481041924,
+          1650,
+          1791560293314742073,
+          1791594310727873299
+        ],
+        "processor_config.json": [
+          2304,
+          21481041926,
+          130,
+          1791560293802752091,
+          1791594310731873277
+        ],
+        "proprio_projector--50000_checkpoint.pt": [
+          2304,
+          31143989587,
+          67275184,
+          1791565019895465116,
+          1791592614278174654
+        ],
+        "special_tokens_map.json": [
+          2304,
+          21481041928,
+          552,
+          1791560294042757017,
+          1791594310731873277
+        ],
+        "tokenizer.json": [
+          2304,
+          21481041929,
+          1842976,
+          1791560294486766123,
+          1791594310731873277
+        ],
+        "tokenizer.model": [
+          2304,
+          21481041930,
+          499723,
+          1791560294794772440,
+          1791594310731873277
+        ],
+        "tokenizer_config.json": [
+          2304,
+          21481041931,
+          1192,
+          1791560295038777444,
+          1791594310731873277
+        ]
+      }
+    }
+  ],
+  "results": [
+    {
+      "kind": "result",
+      "worker": 3,
+      "job": "screen-3",
+      "rows": [
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 0,
+          "initial_state_sha256": "9253703f3b89fcbddc5c064604b7f9eb5511005372c6e56cfcc699851420aa76",
+          "seed": 1719238296,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 76,
+          "queries": 10,
+          "reset_seconds": 1.9075588881969452,
+          "inference_seconds": 1.2291549034416676,
+          "environment_seconds": 1.5013396982103586,
+          "error": null,
+          "rollout_seconds": 4.726484036073089,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_plate--000.npz",
+          "trace_sha256": "9cf97c9da42097cd8296b18ff4fa78b723cb135ae5033067032dde64118f7005",
+          "diagnostic_inputs": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_plate--000--inputs.npz",
+          "diagnostic_inputs_sha256": "9c5233b3800188a3e2034548559ba43e9ed5419382061d22693ae01c2dedcd47"
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 1,
+          "initial_state_sha256": "4600bc4d89a5ff879b709ba2abba036c4262122e8df8b33667cf524343b2ab88",
+          "seed": 1007150613,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 78,
+          "queries": 10,
+          "reset_seconds": 1.8973888289183378,
+          "inference_seconds": 0.8698195442557335,
+          "environment_seconds": 1.3135386109352112,
+          "error": null,
+          "rollout_seconds": 4.156838787719607,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_plate--001.npz",
+          "trace_sha256": "2cf7f00992a835ae9a9d6571a95662a030900f4ee3dae77a7599269eb4ec4c66"
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 2,
+          "initial_state_sha256": "2f61f6579318817f3b026903a2bd4202052641dfe469fbe2d4ae517624ba8ea7",
+          "seed": 137112607,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 74,
+          "queries": 10,
+          "reset_seconds": 1.8765184730291367,
+          "inference_seconds": 0.8458225782960653,
+          "environment_seconds": 1.2063236236572266,
+          "error": null,
+          "rollout_seconds": 4.003231400623918,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_plate--002.npz",
+          "trace_sha256": "d602ed8ef825d56784c2108235408ac8010cb93022ec802920345976458039d8"
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 3,
+          "initial_state_sha256": "0aaead14884124a0a3efe61b9e1c10bd6145cab906a5e3cb3611d24def4d1665",
+          "seed": 1281767295,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 72,
+          "queries": 9,
+          "reset_seconds": 1.901883739978075,
+          "inference_seconds": 0.8511136639863253,
+          "environment_seconds": 1.2344073709100485,
+          "error": null,
+          "rollout_seconds": 4.057006366550922,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_plate--003.npz",
+          "trace_sha256": "a4c715b8b691d2073f6f3ec9bac8461fa5e52a57e8be3bf1e43334cf8c4a9a5e"
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 4,
+          "initial_state_sha256": "6a67da953d072741b68958e98ee36c1762f8ae650afbca918583e7299cc94efe",
+          "seed": 109585023,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 77,
+          "queries": 10,
+          "reset_seconds": 1.9091716036200523,
+          "inference_seconds": 0.9321787636727095,
+          "environment_seconds": 1.3471170533448458,
+          "error": null,
+          "rollout_seconds": 4.2629272527992725,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_plate--004.npz",
+          "trace_sha256": "c33de6722b62ae852b08f16975483095e4551b7c7145aaab0d8a282241c12c64"
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 5,
+          "initial_state_sha256": "8a10412191102ccb7f84a2ab156847307797b2a6ac30562b6accbbd2e5e6963f",
+          "seed": 1725462072,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 81,
+          "queries": 11,
+          "reset_seconds": 1.8941181357949972,
+          "inference_seconds": 0.8306760750710964,
+          "environment_seconds": 1.4031393136829138,
+          "error": null,
+          "rollout_seconds": 4.21032109670341,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_plate--005.npz",
+          "trace_sha256": "b2695a5e2417996494e1e5f3b34b74621370a75bfcee15344c5b757e8aec0ee5"
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 6,
+          "initial_state_sha256": "743596bd7c0ad47103589155cc992076466bf8a1286118f34996eabcd4acc31d",
+          "seed": 1299532875,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 78,
+          "queries": 10,
+          "reset_seconds": 1.8903531804680824,
+          "inference_seconds": 0.8391373492777348,
+          "environment_seconds": 1.3303371518850327,
+          "error": null,
+          "rollout_seconds": 4.1352453120052814,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_plate--006.npz",
+          "trace_sha256": "72336a468ab7f7e8bc78582bfb0ee545b39e7348332afabd532a31b896104414"
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 7,
+          "initial_state_sha256": "d6972d62a069f9bb169e75d48071cb87f804dedffafa4c5976bff160a1a24abd",
+          "seed": 2119469215,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 76,
+          "queries": 10,
+          "reset_seconds": 1.869111942127347,
+          "inference_seconds": 1.3342767599970102,
+          "environment_seconds": 1.3927273489534855,
+          "error": null,
+          "rollout_seconds": 4.668243249878287,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_plate--007.npz",
+          "trace_sha256": "62b07dc6eb51b1707eb6161e4c878e0f95f854bf10b708edf108de17eba44fd3"
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 8,
+          "initial_state_sha256": "7f0145f0640795927aa70edae113769535a1dcadf02cd512105972d939c4816c",
+          "seed": 288104878,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 73,
+          "queries": 10,
+          "reset_seconds": 1.9123991541564465,
+          "inference_seconds": 0.8248860854655504,
+          "environment_seconds": 1.2886699363589287,
+          "error": null,
+          "rollout_seconds": 4.095799591392279,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_plate--008.npz",
+          "trace_sha256": "5f0c2af8ebaba9011aa5d96a0ec1934640e419699eea8a3247211188b0c12507"
+        },
+        {
+          "task": "put_the_bowl_on_the_plate",
+          "initial_state_id": 9,
+          "initial_state_sha256": "2c7869a0ececb820d1a006b52f17eff27bb8a0ca8b47c29751be6b7bb1dc399f",
+          "seed": 289126032,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 76,
+          "queries": 10,
+          "reset_seconds": 1.884758122265339,
+          "inference_seconds": 0.9059851821511984,
+          "environment_seconds": 1.3256494589149952,
+          "error": null,
+          "rollout_seconds": 4.188985297456384,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_plate--009.npz",
+          "trace_sha256": "95790cb6ed4bf1c62518042ece215b2f7a021931b83e4feb3a39ce12f8a18ec4"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 0,
+          "initial_state_sha256": "9938bfa6db9049f657fb1f910fda0d5589c5e58c01b0bdc0209cc12c2218c75c",
+          "seed": 1754618105,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 83,
+          "queries": 11,
+          "reset_seconds": 1.8578655179589987,
+          "inference_seconds": 1.1377985551953316,
+          "environment_seconds": 1.2941769994795322,
+          "error": null,
+          "rollout_seconds": 4.374983716756105,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--000.npz",
+          "trace_sha256": "bae08f2ea00ccc3f8ba02b10b604306c1b5c9c86415d3b886b2a573d58887f11",
+          "diagnostic_inputs": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--000--inputs.npz",
+          "diagnostic_inputs_sha256": "db15aad5199b67e5797ececa56f436e9fc0e4d9e92048d82c89b6a7d6094298d"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 1,
+          "initial_state_sha256": "9a4200bcc3b0b96c62ad9da15daacbfd3c00aa306f5aacbe6f045833d86eebd9",
+          "seed": 578246501,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 75,
+          "queries": 10,
+          "reset_seconds": 1.9062040988355875,
+          "inference_seconds": 0.8986453451216221,
+          "environment_seconds": 1.2941752504557371,
+          "error": null,
+          "rollout_seconds": 4.1751199550926685,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--001.npz",
+          "trace_sha256": "2ab43f995acd73a892cc734763fd47e17bcab402c3566d63be98a0f104f896a8"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 2,
+          "initial_state_sha256": "355d293c44a10ef4bf5bc6ac5e3afca775d2321aabe0d9c5837b571e7daed04a",
+          "seed": 613699778,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "failure",
+          "success": false,
+          "steps": 300,
+          "queries": 38,
+          "reset_seconds": 1.8822004366666079,
+          "inference_seconds": 3.476103335618973,
+          "environment_seconds": 4.617402456700802,
+          "error": null,
+          "rollout_seconds": 10.266175162047148,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--002.npz",
+          "trace_sha256": "e50876d4184f5c63928917ae07300bdedc0a3c62bdb7aa2982a242fab3fc7bc9",
+          "diagnostic_inputs": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--002--inputs.npz",
+          "diagnostic_inputs_sha256": "18c41176cf2473df2fb11437e1dd1e0db6547827b8ae6ee7986573a385298bc9"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 3,
+          "initial_state_sha256": "c18d9a931669b90209c26e77020bcb86740b5048dc897e8c84fb5bf88864e10a",
+          "seed": 1140867809,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 85,
+          "queries": 11,
+          "reset_seconds": 1.8630559016019106,
+          "inference_seconds": 1.161957150325179,
+          "environment_seconds": 1.405346218496561,
+          "error": null,
+          "rollout_seconds": 4.511825926601887,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--003.npz",
+          "trace_sha256": "e423e609f2e124decf9f1caed2960e927eb1c207bf204ae80997040f38abf36a"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 4,
+          "initial_state_sha256": "2c50dd03d86df7846d425986321af116b1d444d9351bc9ba019a465d1070b320",
+          "seed": 1502490620,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 89,
+          "queries": 12,
+          "reset_seconds": 1.8741880096495152,
+          "inference_seconds": 1.3510793875902891,
+          "environment_seconds": 1.481072325259447,
+          "error": null,
+          "rollout_seconds": 4.79902296513319,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--004.npz",
+          "trace_sha256": "4e3265022ce8a5dbf4240bd84fe47774997ce5ef4e458832c0cffb4da8ff72e8"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 5,
+          "initial_state_sha256": "8b67663f6a5256e932035f5b324b76092a9515a82df8ea8e0d378128937cc391",
+          "seed": 1502194121,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 88,
+          "queries": 11,
+          "reset_seconds": 1.914606798440218,
+          "inference_seconds": 1.354539254680276,
+          "environment_seconds": 1.4770498182624578,
+          "error": null,
+          "rollout_seconds": 4.825857270509005,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--005.npz",
+          "trace_sha256": "634498ba1a2098c4a09f20b8d2111ff3a6bdf446607994a9188e7dfafce9c852"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 6,
+          "initial_state_sha256": "68d48cae958679724adb6519a48a49e1362fdc5ee0ad19045d8a01fce3b05f8c",
+          "seed": 634468860,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 85,
+          "queries": 11,
+          "reset_seconds": 1.8772582709789276,
+          "inference_seconds": 1.111882520839572,
+          "environment_seconds": 1.3655501324683428,
+          "error": null,
+          "rollout_seconds": 4.438625872135162,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--006.npz",
+          "trace_sha256": "7a7a827d5cfafe05208b3ffb9edc4f300a4b039bded7b38a2d79e8eae32dabe0"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 7,
+          "initial_state_sha256": "93caa6d244b18580e6e9ec5c7ab9e5c75a4b376f773a9227e597e87775444774",
+          "seed": 1772829033,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 84,
+          "queries": 11,
+          "reset_seconds": 1.8697474244982004,
+          "inference_seconds": 1.128064064309001,
+          "environment_seconds": 1.4708951208740473,
+          "error": null,
+          "rollout_seconds": 4.55099855735898,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--007.npz",
+          "trace_sha256": "05a25beac3c9a5872e8a6e1a75847956ffb97a673bc155ac7f1c8112df397c63"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 8,
+          "initial_state_sha256": "0cce77111d6c36938efa5c4d52053ce3d8be51309acf0ef405c323ea3c42af6b",
+          "seed": 1563481018,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 99,
+          "queries": 13,
+          "reset_seconds": 1.928988540545106,
+          "inference_seconds": 1.176335521042347,
+          "environment_seconds": 1.6695864647626877,
+          "error": null,
+          "rollout_seconds": 4.871039172634482,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--008.npz",
+          "trace_sha256": "bce13cac5b0a02318d97ae10019791cb2d595da0810978375876ef8bc0b3ce53"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 9,
+          "initial_state_sha256": "c2b5423635bd0172ea50cba7d6145d78009037ed5b76258eea401ea17f587458",
+          "seed": 485842592,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 87,
+          "queries": 11,
+          "reset_seconds": 1.9259025789797306,
+          "inference_seconds": 1.0378701854497194,
+          "environment_seconds": 1.345103507861495,
+          "error": null,
+          "rollout_seconds": 4.389495145529509,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-3/put_the_bowl_on_the_stove--009.npz",
+          "trace_sha256": "4b58ddf38416dc8ee363837f12a6623f4ff77632b792b580d8bab64b518f4bd7"
+        }
+      ],
+      "wall_seconds": 98.65893262438476,
+      "cpu_seconds": 104.88149600000001
+    },
+    {
+      "kind": "result",
+      "worker": 2,
+      "job": "screen-2",
+      "rows": [
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 0,
+          "initial_state_sha256": "1771d17c4b3d458577fa62b55724316403ed8679c18c0d4fab998aa2af3c94c8",
+          "seed": 2071539296,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 126,
+          "queries": 16,
+          "reset_seconds": 2.1323464699089527,
+          "inference_seconds": 1.9203809462487698,
+          "environment_seconds": 2.2310682516545057,
+          "error": null,
+          "rollout_seconds": 6.401815641671419,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/push_the_plate_to_the_front_of_the_stove--000.npz",
+          "trace_sha256": "4d417dbc16a6d39f369a486232055fd4b9fe67c9ef44153d0c13234918f8d8d3",
+          "diagnostic_inputs": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/push_the_plate_to_the_front_of_the_stove--000--inputs.npz",
+          "diagnostic_inputs_sha256": "11e17653ab343f3a8d4dbaffd24a65050e784c5d79514cdc0e33e48cac749cf5"
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 1,
+          "initial_state_sha256": "9072063e9da79569fe8fc7de9836278095af077cf04ea1770b83588bd7147bdb",
+          "seed": 455227669,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 124,
+          "queries": 16,
+          "reset_seconds": 2.1105384584516287,
+          "inference_seconds": 1.501214513555169,
+          "environment_seconds": 2.148298107087612,
+          "error": null,
+          "rollout_seconds": 5.878236612305045,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/push_the_plate_to_the_front_of_the_stove--001.npz",
+          "trace_sha256": "55e1d9d5b9ad4364f7c51183b51946815cfa8ecc558f1cdabf7d6fe2a305ce48"
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 2,
+          "initial_state_sha256": "5d56d1db443299986b5f07d17b7e40ce5cf5fd1adab06f06decf939c246ee0f0",
+          "seed": 1124213886,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 135,
+          "queries": 17,
+          "reset_seconds": 2.0396036468446255,
+          "inference_seconds": 1.4626453332602978,
+          "environment_seconds": 2.2799532134085894,
+          "error": null,
+          "rollout_seconds": 5.915262807160616,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/push_the_plate_to_the_front_of_the_stove--002.npz",
+          "trace_sha256": "31215d3f9908f847b30c30193a08e670435c90881b8c6e9bb48b98cb0a126c10"
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 3,
+          "initial_state_sha256": "d4167aa9f99dfac3a1c18bd3bf6428ba3fd73cf95d5b6fe567456e7a5e7f4559",
+          "seed": 1693185218,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 120,
+          "queries": 15,
+          "reset_seconds": 2.0622098594903946,
+          "inference_seconds": 1.2796747386455536,
+          "environment_seconds": 1.9157274197787046,
+          "error": null,
+          "rollout_seconds": 5.370794264599681,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/push_the_plate_to_the_front_of_the_stove--003.npz",
+          "trace_sha256": "4e23428f554d7d129d51896d8bbbfef9f3708733294d512aedc58c75647c2115"
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 4,
+          "initial_state_sha256": "660d3a07c9e21951e6b2164aa0254471d5b6a84d0eab49ee94e7ccc5a9d5e383",
+          "seed": 775601213,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 140,
+          "queries": 18,
+          "reset_seconds": 2.0076045356690884,
+          "inference_seconds": 1.6690517887473106,
+          "environment_seconds": 2.258416026830673,
+          "error": null,
+          "rollout_seconds": 6.067821301519871,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/push_the_plate_to_the_front_of_the_stove--004.npz",
+          "trace_sha256": "f099ac1f2e8d43e35c4c9523c176faa5d3b3b82147043b785b824bef68fc170b"
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 5,
+          "initial_state_sha256": "debdd903d738d05719e57bcea1aa3ddc912b18c7b484255cca7653e57abe782e",
+          "seed": 2113107310,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 109,
+          "queries": 14,
+          "reset_seconds": 2.0643111374229193,
+          "inference_seconds": 1.5349172316491604,
+          "environment_seconds": 1.9722603652626276,
+          "error": null,
+          "rollout_seconds": 5.67071482911706,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/push_the_plate_to_the_front_of_the_stove--005.npz",
+          "trace_sha256": "2c64d39b3ff6fd7eccf45a19d7ee992d8ef56fe9de841387530876aca6565c7f"
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 6,
+          "initial_state_sha256": "eb727ceb866d1fb940f5bf30a0a90e50f8eb688b9b6b3b9c362dc0d0cc39df01",
+          "seed": 1688258673,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 120,
+          "queries": 15,
+          "reset_seconds": 2.018441880121827,
+          "inference_seconds": 1.2865245789289474,
+          "environment_seconds": 1.8508862853050232,
+          "error": null,
+          "rollout_seconds": 5.265801394358277,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/push_the_plate_to_the_front_of_the_stove--006.npz",
+          "trace_sha256": "4ec652f30d1716a3e2b106cfc1d59eb7258c1f268290748813ed8247d2165fee"
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 7,
+          "initial_state_sha256": "55f3a345c3f14f83a4fe3804999f294107a09b612a67350115c1b778e85abe11",
+          "seed": 1564646929,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 106,
+          "queries": 14,
+          "reset_seconds": 1.9996810592710972,
+          "inference_seconds": 1.5191697608679533,
+          "environment_seconds": 1.7762293964624405,
+          "error": null,
+          "rollout_seconds": 5.404010374099016,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/push_the_plate_to_the_front_of_the_stove--007.npz",
+          "trace_sha256": "1c715eb4f2e5177cefe8eaeebdd3a75da67af5cb5d37d942a85e928f72b1c9cb"
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 8,
+          "initial_state_sha256": "e0ea9f43f7b05782b065a7dfb0ce1de8dc9520185e121584bf0f5ec0f3a80db4",
+          "seed": 727080174,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 121,
+          "queries": 16,
+          "reset_seconds": 2.056479174643755,
+          "inference_seconds": 2.026535637676716,
+          "environment_seconds": 2.1064037401229143,
+          "error": null,
+          "rollout_seconds": 6.31637386418879,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/push_the_plate_to_the_front_of_the_stove--008.npz",
+          "trace_sha256": "5c40619d2956097e5082f9a10199db4ac74bb4987e89a00ff29d0762ef2c3ac5"
+        },
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 9,
+          "initial_state_sha256": "6ead7bf5190245621127f931fc6c33ab81ba47e89d06bf4a41e5a3d36394e9bb",
+          "seed": 1256879638,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 135,
+          "queries": 17,
+          "reset_seconds": 2.028753288090229,
+          "inference_seconds": 1.7062279786914587,
+          "environment_seconds": 2.3823348563164473,
+          "error": null,
+          "rollout_seconds": 6.249761343002319,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/push_the_plate_to_the_front_of_the_stove--009.npz",
+          "trace_sha256": "008c176fd62dbba64c54795115a2487ea11ffc5f2d3b3e134c4b10f0d130d58d"
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 0,
+          "initial_state_sha256": "963eecaad0015e1fe126dcfee87e55fd8a82e35f5db916263614ba6df938e206",
+          "seed": 717170031,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 72,
+          "queries": 9,
+          "reset_seconds": 1.890291303396225,
+          "inference_seconds": 0.9631161130964756,
+          "environment_seconds": 1.1823600269854069,
+          "error": null,
+          "rollout_seconds": 4.101608352735639,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/turn_on_the_stove--000.npz",
+          "trace_sha256": "9a1562fea71e98e66b61a197058f416a1f58972fa913b0c85f3579968952b4fd",
+          "diagnostic_inputs": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/turn_on_the_stove--000--inputs.npz",
+          "diagnostic_inputs_sha256": "5c08c854e5e9369526d1a95acd39838a854c9f16419c27839b833319da76b299"
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 1,
+          "initial_state_sha256": "d82c12486bab91296c56a84f11d527c755fbbed75f1dedf41ade855ec81c673c",
+          "seed": 1316201022,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 72,
+          "queries": 9,
+          "reset_seconds": 1.9467226061969995,
+          "inference_seconds": 0.9847186952829361,
+          "environment_seconds": 1.1341598499566317,
+          "error": null,
+          "rollout_seconds": 4.129246221855283,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/turn_on_the_stove--001.npz",
+          "trace_sha256": "329dcda2bc3e3cfbd5dab1315d17a5e61eff8869d54638de6277a4c9c88eb59c"
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 2,
+          "initial_state_sha256": "bce01220a919efe9670fccbf5fb6d596516ee0ab6c22445630e26abe70eff71d",
+          "seed": 1360643391,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 79,
+          "queries": 10,
+          "reset_seconds": 1.9981157034635544,
+          "inference_seconds": 1.156263753771782,
+          "environment_seconds": 1.3152180928736925,
+          "error": null,
+          "rollout_seconds": 4.545175028964877,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/turn_on_the_stove--002.npz",
+          "trace_sha256": "4ef5194f30166fcaf9a880d0e91908421a19ba5775c3f1e04ed404fda8933c12"
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 3,
+          "initial_state_sha256": "d9c61b5da50f3600093e736086da95f2fd997dcd870001e70ac2e8feadcd2ea4",
+          "seed": 2052498543,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 79,
+          "queries": 10,
+          "reset_seconds": 1.8901962898671627,
+          "inference_seconds": 1.1625264659523964,
+          "environment_seconds": 1.3618412800133228,
+          "error": null,
+          "rollout_seconds": 4.484393931925297,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/turn_on_the_stove--003.npz",
+          "trace_sha256": "790d0f26ebf778fb718e31cd3a6df1491baf9b4c91fdd2d23b4cb8ef3e90b8fe"
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 4,
+          "initial_state_sha256": "1b58db80718c7ce13e9fb78905a9d9d911fb018781789ce27fa9f3c2f59c7d78",
+          "seed": 417519260,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 77,
+          "queries": 10,
+          "reset_seconds": 1.918277844786644,
+          "inference_seconds": 0.9318246226757765,
+          "environment_seconds": 1.2703363876789808,
+          "error": null,
+          "rollout_seconds": 4.191388588398695,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/turn_on_the_stove--004.npz",
+          "trace_sha256": "1ace51791f2b4806c7e368eee1f6523c3460d2e7fe56366ef75ec631baf70d5a"
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 5,
+          "initial_state_sha256": "1022c068455b7e7826a8804d69462f02829d630c3014814fdfe813e8c9366fab",
+          "seed": 1985972698,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 75,
+          "queries": 10,
+          "reset_seconds": 1.9419373534619808,
+          "inference_seconds": 0.9649984613060951,
+          "environment_seconds": 1.3137215338647366,
+          "error": null,
+          "rollout_seconds": 4.301230831071734,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/turn_on_the_stove--005.npz",
+          "trace_sha256": "dc69cccb3d63145f02b6a2a9ce957c25290b0d96bd01410ccc2915d36d42b3fd"
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 6,
+          "initial_state_sha256": "c2e54c33348bd1ff0b7ae782a96f5bda5732eb7125d0e35ee10a5c9c066155b2",
+          "seed": 956731242,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 75,
+          "queries": 10,
+          "reset_seconds": 1.967454830184579,
+          "inference_seconds": 1.014341177418828,
+          "environment_seconds": 1.1771758403629065,
+          "error": null,
+          "rollout_seconds": 4.233593303710222,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/turn_on_the_stove--006.npz",
+          "trace_sha256": "df3ba4828c85b187a3f80a71949387bed5feb089dc7fa0f1ac99af90a8f755f2"
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 7,
+          "initial_state_sha256": "36b1f5d1dbc03960e13075c13d1e2b1da56545429fbe3a931bf8704cfa8391a5",
+          "seed": 1015492846,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 71,
+          "queries": 9,
+          "reset_seconds": 1.9544538762420416,
+          "inference_seconds": 0.9769308101385832,
+          "environment_seconds": 1.1713799219578505,
+          "error": null,
+          "rollout_seconds": 4.167304925620556,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/turn_on_the_stove--007.npz",
+          "trace_sha256": "6fa16801efd63dceea8a9fe3fea7e6e8455d1115abb48ae09376e4e0a549acbb"
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 8,
+          "initial_state_sha256": "710714505643dbc981eff9f200f5e39317e7d4d88bd40c3a10297347b6f920f5",
+          "seed": 278056007,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 72,
+          "queries": 9,
+          "reset_seconds": 1.9019500017166138,
+          "inference_seconds": 0.6280628945678473,
+          "environment_seconds": 1.0692315641790628,
+          "error": null,
+          "rollout_seconds": 3.663942899554968,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/turn_on_the_stove--008.npz",
+          "trace_sha256": "7a945397ee3974822104da7a5edc37236671911e4989d4338698684d76a0100c"
+        },
+        {
+          "task": "turn_on_the_stove",
+          "initial_state_id": 9,
+          "initial_state_sha256": "d9c19b84d8a737c7eaa184cd2388fd42a9a0d7e2d81711ab451dee048084aa07",
+          "seed": 1819329348,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 75,
+          "queries": 10,
+          "reset_seconds": 1.8827882688492537,
+          "inference_seconds": 0.7035150974988937,
+          "environment_seconds": 1.1536914017051458,
+          "error": null,
+          "rollout_seconds": 3.8179570641368628,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-2/turn_on_the_stove--009.npz",
+          "trace_sha256": "9e3e7e35412ab96195e3875c5d31f281496051af116298480fd0d34282d3520d"
+        }
+      ],
+      "wall_seconds": 104.47568981908262,
+      "cpu_seconds": 111.580376
+    },
+    {
+      "kind": "result",
+      "worker": 0,
+      "job": "screen-0",
+      "rows": [
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 0,
+          "initial_state_sha256": "5a89014cda5680ac5e55136bc4321d86a8d6ef04fe3a0fa3783783e4bf97c21d",
+          "seed": 1699734616,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 135,
+          "queries": 17,
+          "reset_seconds": 1.9148107469081879,
+          "inference_seconds": 1.8641699478030205,
+          "environment_seconds": 2.2050500381737947,
+          "error": null,
+          "rollout_seconds": 6.113022403791547,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--000.npz",
+          "trace_sha256": "6b1afecca33295bc1f276055b9323790dd454250cc6ddcc1e37806a4b6cbf5b0",
+          "diagnostic_inputs": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--000--inputs.npz",
+          "diagnostic_inputs_sha256": "fd6ce28844fe87dc9b50639d2e976e3cd9bb5cd87ce2f111b9a45c68099da185"
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 1,
+          "initial_state_sha256": "0aaa1437763e858b35ac1eaf6f91091c773c59ef53fdf7f5937e0fa6123ccf22",
+          "seed": 1938600470,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 108,
+          "queries": 14,
+          "reset_seconds": 1.9668671004474163,
+          "inference_seconds": 1.298178581520915,
+          "environment_seconds": 1.6434430480003357,
+          "error": null,
+          "rollout_seconds": 5.01679321937263,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--001.npz",
+          "trace_sha256": "dcbdd0157b5fbfa800a438ed5de92a5ba9659d1a2c1fc761d84f8fe6f286ad87"
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 2,
+          "initial_state_sha256": "eeb9830af2493ff9b6582c35fea6ebfe0281e87af49e50f6dc4de84cf4c237ae",
+          "seed": 43032748,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 120,
+          "queries": 15,
+          "reset_seconds": 1.8899019323289394,
+          "inference_seconds": 1.4572973996400833,
+          "environment_seconds": 1.6574957966804504,
+          "error": null,
+          "rollout_seconds": 5.119761040434241,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--002.npz",
+          "trace_sha256": "d3c984d4e1ba6b6dccca8bcb54f33cfb587de154a5ef88106e6640c55fd4b178"
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 3,
+          "initial_state_sha256": "55c10fdb8ba7431adaa031665292c44de07f39145c5ba02734fc4ab4b82f2e11",
+          "seed": 1388876211,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 172,
+          "queries": 22,
+          "reset_seconds": 1.91165223531425,
+          "inference_seconds": 1.8561118673533201,
+          "environment_seconds": 2.5571111980825663,
+          "error": null,
+          "rollout_seconds": 6.4951577335596085,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--003.npz",
+          "trace_sha256": "49349896ada55421203ec32cd0b05e5e6f88748b591700576176af37f25c638a"
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 4,
+          "initial_state_sha256": "333df1addf4a10dfe9d2272c09b1e19f22e232450249a2208c3fcc47d12614ce",
+          "seed": 95398872,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 138,
+          "queries": 18,
+          "reset_seconds": 1.906258163973689,
+          "inference_seconds": 1.7384321186691523,
+          "environment_seconds": 2.1014168988913298,
+          "error": null,
+          "rollout_seconds": 5.879326736554503,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--004.npz",
+          "trace_sha256": "58960351b63734ea2011546637b364979646d1df973314ecdb59e378cacd3a43"
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 5,
+          "initial_state_sha256": "8bd580080e8ac8c046329b093e06dbc71a14521bf345e351cc6c6dc7428d6463",
+          "seed": 1186811279,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "failure",
+          "success": false,
+          "steps": 300,
+          "queries": 38,
+          "reset_seconds": 1.925320791080594,
+          "inference_seconds": 3.7849173843860626,
+          "environment_seconds": 4.345275845378637,
+          "error": null,
+          "rollout_seconds": 10.336456967517734,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--005.npz",
+          "trace_sha256": "ab90a7f4b8ab98be52fd4b1178716306500bf81835739c669573a51c492a7af3",
+          "diagnostic_inputs": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--005--inputs.npz",
+          "diagnostic_inputs_sha256": "60e7793f5a008fb598a0a5ef23c9e8d1a4943495f96575d0d78148e9a52b8c3a"
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 6,
+          "initial_state_sha256": "ba44a24d2d86fb329266c585e93df70cbf31fdf095beb0c930155ac03c5c5d2a",
+          "seed": 599536188,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 160,
+          "queries": 20,
+          "reset_seconds": 1.910012947395444,
+          "inference_seconds": 2.24966399371624,
+          "environment_seconds": 2.3260367698967457,
+          "error": null,
+          "rollout_seconds": 6.637517785653472,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--006.npz",
+          "trace_sha256": "fac268f7d59fc50eb361f99e303a899a22571254e737896e021ed0715a2f07ab"
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 7,
+          "initial_state_sha256": "840ba148e2ea5097c61a902fec7db2745bc4450799f8afb77cff1a43f88bf819",
+          "seed": 1389167688,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 288,
+          "queries": 36,
+          "reset_seconds": 1.9071301482617855,
+          "inference_seconds": 3.509500116109848,
+          "environment_seconds": 4.290586847811937,
+          "error": null,
+          "rollout_seconds": 9.982870001345873,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--007.npz",
+          "trace_sha256": "172de24f4ce3116535a1739bd8349cc7e12b6d9e9592fcb7bb12e8938d468293"
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 8,
+          "initial_state_sha256": "9200d4002bfe936f484cf6761357cb57ec5bf979576a491ea02e1ca9ebe78400",
+          "seed": 1896997923,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 124,
+          "queries": 16,
+          "reset_seconds": 1.9226786326617002,
+          "inference_seconds": 1.6666789073497057,
+          "environment_seconds": 1.789931921288371,
+          "error": null,
+          "rollout_seconds": 5.499644672498107,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--008.npz",
+          "trace_sha256": "715d4d5a976f98667ebaf9a9548750b74d4fc178306396ccb4865b24e6d21fa5"
+        },
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 9,
+          "initial_state_sha256": "db6f1f7ae8e0c03ed6bd4072b52aec2b6c874850a0501e966df1dd736ff9bf99",
+          "seed": 1475972192,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 118,
+          "queries": 15,
+          "reset_seconds": 1.906580751761794,
+          "inference_seconds": 1.579394869506359,
+          "environment_seconds": 1.735747091472149,
+          "error": null,
+          "rollout_seconds": 5.340514583513141,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/open_the_middle_drawer_of_the_cabinet--009.npz",
+          "trace_sha256": "64754c2e6ac29f22cf6ed5d55700e4405cc692e646140e62a2fde39f92ff6f92"
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 0,
+          "initial_state_sha256": "9f1ffdf099bb24fc27a1e7fda38c1b697d1f0aaaade1da72cbe8bba92169fff8",
+          "seed": 828587017,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 77,
+          "queries": 10,
+          "reset_seconds": 1.9384190440177917,
+          "inference_seconds": 0.8126831892877817,
+          "environment_seconds": 1.462886918336153,
+          "error": null,
+          "rollout_seconds": 4.293260486796498,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/put_the_wine_bottle_on_top_of_the_cabinet--000.npz",
+          "trace_sha256": "5e7eb0d1446c175224764e721937e194b1073ee50fcb1216787b5501723c64e4",
+          "diagnostic_inputs": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/put_the_wine_bottle_on_top_of_the_cabinet--000--inputs.npz",
+          "diagnostic_inputs_sha256": "9c7bd43ad686222fc3f0200e92014bdc674c4c9a06b07295802750bc2cc69b6d"
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 1,
+          "initial_state_sha256": "55fee7f71593f84ec85001a6961d430579bda8b60da75288111d9de6efbdae66",
+          "seed": 1188502306,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 94,
+          "queries": 12,
+          "reset_seconds": 1.930075865238905,
+          "inference_seconds": 1.1873207408934832,
+          "environment_seconds": 1.7708374969661236,
+          "error": null,
+          "rollout_seconds": 4.976469231769443,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/put_the_wine_bottle_on_top_of_the_cabinet--001.npz",
+          "trace_sha256": "fa61b4468ba0bf4b9e20dcf7dfd089a3e09e8c045e1223c9c6bab886e5801867"
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 2,
+          "initial_state_sha256": "6e9625d5263b403fcb16fae78c7f69fef975f3efcff8d3e60e38c2dc8116d8b3",
+          "seed": 392879313,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 99,
+          "queries": 13,
+          "reset_seconds": 1.8783899806439877,
+          "inference_seconds": 1.388545487076044,
+          "environment_seconds": 1.5986764654517174,
+          "error": null,
+          "rollout_seconds": 4.967122979462147,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/put_the_wine_bottle_on_top_of_the_cabinet--002.npz",
+          "trace_sha256": "0c54e3195e5ec82121954a8dbc553c161a251ac72b0ebe5ca61a1736bf60d7e1"
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 3,
+          "initial_state_sha256": "a0c943081b151066b92824d123c0b1120bc8bc823a38958260ac9a896f016659",
+          "seed": 1550934876,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 89,
+          "queries": 12,
+          "reset_seconds": 1.8996410518884659,
+          "inference_seconds": 1.1225163992494345,
+          "environment_seconds": 1.539911724627018,
+          "error": null,
+          "rollout_seconds": 4.652541611343622,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/put_the_wine_bottle_on_top_of_the_cabinet--003.npz",
+          "trace_sha256": "673b67d02225967ce7b38db35acf8351c0581e23b962dace5c3013147ae55144"
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 4,
+          "initial_state_sha256": "9ac02a2425c5c0e01399e12b777b3acc2ad3346ac0b39c37e4a369052c112766",
+          "seed": 450873765,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 87,
+          "queries": 11,
+          "reset_seconds": 1.9186798594892025,
+          "inference_seconds": 1.019358653575182,
+          "environment_seconds": 1.5561544001102448,
+          "error": null,
+          "rollout_seconds": 4.575752353295684,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/put_the_wine_bottle_on_top_of_the_cabinet--004.npz",
+          "trace_sha256": "764be0d7b39149b126f06a4db9a7784e0a53e1cf051a55ebcaee9edbe32378de"
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 5,
+          "initial_state_sha256": "e052419c09040d82eee8352261feee08a5691e5a36b1134a89e00672d14cee97",
+          "seed": 840411075,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 82,
+          "queries": 11,
+          "reset_seconds": 1.9495512321591377,
+          "inference_seconds": 1.120095120742917,
+          "environment_seconds": 1.3791238609701395,
+          "error": null,
+          "rollout_seconds": 4.532722173258662,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/put_the_wine_bottle_on_top_of_the_cabinet--005.npz",
+          "trace_sha256": "3551a094f3e45f793d842b062d6892656570da77dbc9a8268a3714bc31c9c31b"
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 6,
+          "initial_state_sha256": "1bcfd998e61a0e06c2daeadd34b2520bad9c625d2823fe6ce49ea7184607ead8",
+          "seed": 1374498770,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 86,
+          "queries": 11,
+          "reset_seconds": 1.9418938960880041,
+          "inference_seconds": 0.8582597263157368,
+          "environment_seconds": 1.299175925552845,
+          "error": null,
+          "rollout_seconds": 4.180903388187289,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/put_the_wine_bottle_on_top_of_the_cabinet--006.npz",
+          "trace_sha256": "6317d0f98631e867a31dcf4e0540198057301099081c98f4c715cd539f5ee624"
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 7,
+          "initial_state_sha256": "8ae78cee2e0d5bc85be3543ccb2e05fef8c667aac8afc88b367c174051147726",
+          "seed": 1957157773,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 94,
+          "queries": 12,
+          "reset_seconds": 1.8496874198317528,
+          "inference_seconds": 0.9061949457973242,
+          "environment_seconds": 1.3905201572924852,
+          "error": null,
+          "rollout_seconds": 4.234058951959014,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/put_the_wine_bottle_on_top_of_the_cabinet--007.npz",
+          "trace_sha256": "84474daf730048e07a18929dbeac11c3695a3cbce852c98641be6ecade456418"
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 8,
+          "initial_state_sha256": "6448d66a10f2ee0f52f622b21f89329bd611bcc7fd2198eb00be43abbc2087a6",
+          "seed": 1225564196,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 91,
+          "queries": 12,
+          "reset_seconds": 1.9293105397373438,
+          "inference_seconds": 0.8601493686437607,
+          "environment_seconds": 1.3484549261629581,
+          "error": null,
+          "rollout_seconds": 4.227624699473381,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/put_the_wine_bottle_on_top_of_the_cabinet--008.npz",
+          "trace_sha256": "48eff7372fa2da3824ec9db617052e1cdcd987010e56869418c13b176ff54748"
+        },
+        {
+          "task": "put_the_wine_bottle_on_top_of_the_cabinet",
+          "initial_state_id": 9,
+          "initial_state_sha256": "2d0ecfecc6edccd16dc79fd182a7c950609ef7e93dc17a1f03284c2db026e203",
+          "seed": 865073729,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 85,
+          "queries": 11,
+          "reset_seconds": 1.8574412800371647,
+          "inference_seconds": 0.8438038788735867,
+          "environment_seconds": 1.3046729508787394,
+          "error": null,
+          "rollout_seconds": 4.089750850573182,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-0/put_the_wine_bottle_on_top_of_the_cabinet--009.npz",
+          "trace_sha256": "9acd1614f6856aa4ac6479148e27536e458889b0081a127f3153009077754aaf"
+        }
+      ],
+      "wall_seconds": 115.57767337933183,
+      "cpu_seconds": 125.71519399999998
+    },
+    {
+      "kind": "result",
+      "worker": 1,
+      "job": "screen-1",
+      "rows": [
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 0,
+          "initial_state_sha256": "df06e63dcfaa466a8575f106f8e1e0bf7fb43eca7d5571cab847c865524ba1db",
+          "seed": 1348958681,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 173,
+          "queries": 22,
+          "reset_seconds": 1.8896954525262117,
+          "inference_seconds": 2.2718072570860386,
+          "environment_seconds": 2.7468632888048887,
+          "error": null,
+          "rollout_seconds": 7.07022175565362,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--000.npz",
+          "trace_sha256": "000ee32bbddd4678945b431d1022f6b05cbe61b8d0098fafddeaf5c4a8e6c855",
+          "diagnostic_inputs": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--000--inputs.npz",
+          "diagnostic_inputs_sha256": "db46b4634a54c576549aab7f1cd01f93cecf42b7fb83234606adfa441a1f3239"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 1,
+          "initial_state_sha256": "0c3288bdd267c4002c5f86d5ab0b8e4e701638e1f81199f55abce938b165a9c3",
+          "seed": 1658083265,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 172,
+          "queries": 22,
+          "reset_seconds": 1.8929110262542963,
+          "inference_seconds": 2.1430263463407755,
+          "environment_seconds": 2.606169229373336,
+          "error": null,
+          "rollout_seconds": 6.807066099718213,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--001.npz",
+          "trace_sha256": "f5286f3b5f9e19b907fb264a6e95194992f54b2efbb76017ec353cbe921b369c"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 2,
+          "initial_state_sha256": "f6e8ab58bad10c877778da902c45a07ee40bd35f1a745c303f6569fffb2743b9",
+          "seed": 845543101,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 178,
+          "queries": 23,
+          "reset_seconds": 1.9060433320701122,
+          "inference_seconds": 2.0209338068962097,
+          "environment_seconds": 2.701492181047797,
+          "error": null,
+          "rollout_seconds": 6.807281214743853,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--002.npz",
+          "trace_sha256": "00c4e3347ac23079798e3afcfa7a44c3b5a0c2d8cfd2fed7a954dc26df08413c"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 3,
+          "initial_state_sha256": "d6dbd46a00d1ca86825a4820d76db5d506e4b138170d583026302606adc32545",
+          "seed": 2039801871,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 191,
+          "queries": 24,
+          "reset_seconds": 1.8819258324801922,
+          "inference_seconds": 2.2580394968390465,
+          "environment_seconds": 2.800471080467105,
+          "error": null,
+          "rollout_seconds": 7.1252867840230465,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--003.npz",
+          "trace_sha256": "68f4a121d080d728569dae41e4536bf7b43495753b42ad5210845f5c913074aa"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 4,
+          "initial_state_sha256": "f6f59f87f822a8b1ac2222e9719b26234d19379e307a43139c8bab11079bbd6a",
+          "seed": 1344012506,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "failure",
+          "success": false,
+          "steps": 300,
+          "queries": 38,
+          "reset_seconds": 1.877584047615528,
+          "inference_seconds": 3.67595586553216,
+          "environment_seconds": 4.18039432913065,
+          "error": null,
+          "rollout_seconds": 10.013445103541017,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--004.npz",
+          "trace_sha256": "9e252fae67d16b308f26651c9eb5bc5cc23eba46dd04c82deae23cabb721ea91",
+          "diagnostic_inputs": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--004--inputs.npz",
+          "diagnostic_inputs_sha256": "36c247cafd343b71a99a844a237269439e6573a2b30a544b30c3d72d8c930237"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 5,
+          "initial_state_sha256": "c30180424f2756a96b9083505848a7f0a3c4872644510ac5db387f0cae918d69",
+          "seed": 1948809752,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 182,
+          "queries": 23,
+          "reset_seconds": 1.8714454285800457,
+          "inference_seconds": 2.267528288066387,
+          "environment_seconds": 2.8052091356366873,
+          "error": null,
+          "rollout_seconds": 7.116570806130767,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--005.npz",
+          "trace_sha256": "3cc1570d9673289e07d3efdb2eb31c626ce426b3550e7ae0bc0d56ed3ed14c91"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 6,
+          "initial_state_sha256": "44bb34c8497a8414f38f30ec51c65ddd427ed733e717b3fec51f71188056a51c",
+          "seed": 1887133695,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 169,
+          "queries": 22,
+          "reset_seconds": 1.882076881825924,
+          "inference_seconds": 2.3717350997030735,
+          "environment_seconds": 2.778333945199847,
+          "error": null,
+          "rollout_seconds": 7.193326322361827,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--006.npz",
+          "trace_sha256": "149bbab32fd6dbb947c9d5f921aa5bd3cb053f3e84342d7d296c2684c5a1dcc7"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 7,
+          "initial_state_sha256": "a954dffc417b63afcbb5be9074a933747df01736d253874f5933e96d8c465269",
+          "seed": 88352011,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 177,
+          "queries": 23,
+          "reset_seconds": 1.9137440342456102,
+          "inference_seconds": 2.2373037077486515,
+          "environment_seconds": 2.8803674038499594,
+          "error": null,
+          "rollout_seconds": 7.204013044014573,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--007.npz",
+          "trace_sha256": "8daefc26af3ad3e9e91b491b603b3cd0d0a65f82e2c699f122a92208ee030af5"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 8,
+          "initial_state_sha256": "c2fa825d0885471c393d6ae355b7b8f8c09867db52b62f30b1bfc41d747e4189",
+          "seed": 596940267,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "failure",
+          "success": false,
+          "steps": 300,
+          "queries": 38,
+          "reset_seconds": 1.932291503995657,
+          "inference_seconds": 3.7416122648864985,
+          "environment_seconds": 4.215313080698252,
+          "error": null,
+          "rollout_seconds": 10.174469703808427,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--008.npz",
+          "trace_sha256": "0e4a8bcc8bec139c1b59587239575b9d4ccf023790a35367a40e61e53e729f3f"
+        },
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 9,
+          "initial_state_sha256": "ddd682d2cc0731948a10ac8f934645492ed420d55f9a7363a8e7bf7e19f39fbb",
+          "seed": 673917989,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "failure",
+          "success": false,
+          "steps": 300,
+          "queries": 38,
+          "reset_seconds": 1.8872942589223385,
+          "inference_seconds": 3.436095554381609,
+          "environment_seconds": 4.267413681373,
+          "error": null,
+          "rollout_seconds": 9.880331164225936,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/open_the_top_drawer_and_put_the_bowl_inside--009.npz",
+          "trace_sha256": "1ba64294936e51d5ec54de2c65261885c25f22f3833f53ae9c1358300cf53aa1"
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 0,
+          "initial_state_sha256": "927b089ee9693cb818bed09fb3fc24975d521d55d1c8c241ab3186b8eed79a85",
+          "seed": 853709396,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 86,
+          "queries": 11,
+          "reset_seconds": 1.8325406648218632,
+          "inference_seconds": 0.9816361479461193,
+          "environment_seconds": 1.5811533536762,
+          "error": null,
+          "rollout_seconds": 4.480871021747589,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/put_the_bowl_on_top_of_the_cabinet--000.npz",
+          "trace_sha256": "5dfebfda3a7b2a0e0a02b86d9ed468574f10b4ec81c4577384e6d49e5b02140c",
+          "diagnostic_inputs": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/put_the_bowl_on_top_of_the_cabinet--000--inputs.npz",
+          "diagnostic_inputs_sha256": "ed43b28c73db7fe72f3206590b65b7f6cc4269687c276f492a6ceb6ee8c367a0"
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 1,
+          "initial_state_sha256": "234d3a3b3612a28d39f86f623df7729054af155b5e1d3e90bb75076fa81e7e06",
+          "seed": 855264644,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 89,
+          "queries": 12,
+          "reset_seconds": 1.8763793651014566,
+          "inference_seconds": 1.103178434073925,
+          "environment_seconds": 1.4847488831728697,
+          "error": null,
+          "rollout_seconds": 4.5561561565846205,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/put_the_bowl_on_top_of_the_cabinet--001.npz",
+          "trace_sha256": "066daa4b500d6a20b523eceddcf95b8b2307198e5d61c62bef1ac7c41a6750bf"
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 2,
+          "initial_state_sha256": "a2e68ee48d01cd12a9fd5b0e560987a4c42c0a0d0fde44470790f6439414a145",
+          "seed": 2034156592,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 84,
+          "queries": 11,
+          "reset_seconds": 1.8821639195084572,
+          "inference_seconds": 1.3654091376811266,
+          "environment_seconds": 1.353476457297802,
+          "error": null,
+          "rollout_seconds": 4.682710571214557,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/put_the_bowl_on_top_of_the_cabinet--002.npz",
+          "trace_sha256": "4c7511869975841c533c6c6c004c78e8c8c8792f44678c44e068fd623a6cded1"
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 3,
+          "initial_state_sha256": "f811044b432d3919250b40c0134bb5f53f052d71a36bcb44ba9738fb6b8a2f81",
+          "seed": 1296290894,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 89,
+          "queries": 12,
+          "reset_seconds": 1.9056409373879433,
+          "inference_seconds": 0.8493669666349888,
+          "environment_seconds": 1.4078627452254295,
+          "error": null,
+          "rollout_seconds": 4.251698836684227,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/put_the_bowl_on_top_of_the_cabinet--003.npz",
+          "trace_sha256": "3ad9ec5b1d54fdab1c3c2420f6dc0cc95053a1ac28e86fd8594aadce8079609d"
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 4,
+          "initial_state_sha256": "48642de1f4782c5e224cb980e1bda2eb81f7cb1b421c4ab949d95c7d5b8eac07",
+          "seed": 550199337,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 84,
+          "queries": 11,
+          "reset_seconds": 1.8980950322002172,
+          "inference_seconds": 0.8332198206335306,
+          "environment_seconds": 1.3529709670692682,
+          "error": null,
+          "rollout_seconds": 4.165209082886577,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/put_the_bowl_on_top_of_the_cabinet--004.npz",
+          "trace_sha256": "4fc49ff91bdf8e1f7f179e75122ac1a848acaa924035adafd3ff46600769c2ac"
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 5,
+          "initial_state_sha256": "9f4a49c707746f036947086853449221c1c7d225241d4a2a73322d70eb7bb930",
+          "seed": 1786537368,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 84,
+          "queries": 11,
+          "reset_seconds": 1.8855609949678183,
+          "inference_seconds": 0.7807852756232023,
+          "environment_seconds": 1.3205001018941402,
+          "error": null,
+          "rollout_seconds": 4.071528911590576,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/put_the_bowl_on_top_of_the_cabinet--005.npz",
+          "trace_sha256": "4982ab2bd446bef61fce89edf3765d787a809e79c80c641cc900215c5a9bf7f3"
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 6,
+          "initial_state_sha256": "baa7e56b392ebec1a61b2beb2d456baa9dbb5cdd6183364d1801e5595859d44c",
+          "seed": 684106383,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 87,
+          "queries": 11,
+          "reset_seconds": 1.8656045366078615,
+          "inference_seconds": 0.7825523987412453,
+          "environment_seconds": 1.3395351618528366,
+          "error": null,
+          "rollout_seconds": 4.0721563547849655,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/put_the_bowl_on_top_of_the_cabinet--006.npz",
+          "trace_sha256": "14798af28d9055b8513a78825ed53ba7affd6a097766f2d13dc9dd6835fee6a5"
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 7,
+          "initial_state_sha256": "ba35bcc5d5d6e3b5e981a2c924a8770d145053987c5a41442bb52c58c8cb1a12",
+          "seed": 110766584,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 88,
+          "queries": 11,
+          "reset_seconds": 1.8521657343953848,
+          "inference_seconds": 0.7519192975014448,
+          "environment_seconds": 1.2527341712266207,
+          "error": null,
+          "rollout_seconds": 3.9405736420303583,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/put_the_bowl_on_top_of_the_cabinet--007.npz",
+          "trace_sha256": "012c1e4017b113d50724f80e39b85f1e931108edec20bd48b14df52aded7d147"
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 8,
+          "initial_state_sha256": "17a5ae156e0ec58b581863d51d0d796c5dc4f26a5c3cc0e161ef8fd93d9721bb",
+          "seed": 1703072967,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 86,
+          "queries": 11,
+          "reset_seconds": 1.844290230423212,
+          "inference_seconds": 0.7581352572888136,
+          "environment_seconds": 1.3218911848962307,
+          "error": null,
+          "rollout_seconds": 4.009462438523769,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/put_the_bowl_on_top_of_the_cabinet--008.npz",
+          "trace_sha256": "c3d1f2adcb174fd446133f57756a8ea442be2bb47454ef06c797742a955f237a"
+        },
+        {
+          "task": "put_the_bowl_on_top_of_the_cabinet",
+          "initial_state_id": 9,
+          "initial_state_sha256": "fb67b6f2885dc35839ca7bb8817d6207537f0efa73d36102061554ee71f376fd",
+          "seed": 1623113670,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "screen",
+          "status": "success",
+          "success": true,
+          "steps": 87,
+          "queries": 11,
+          "reset_seconds": 1.8009289540350437,
+          "inference_seconds": 0.7534369751811028,
+          "environment_seconds": 1.2961317151784897,
+          "error": null,
+          "rollout_seconds": 3.9341531712561846,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/screen-1/put_the_bowl_on_top_of_the_cabinet--009.npz",
+          "trace_sha256": "00ab949818a2485f085d94a223935e939acbd964d0e70cfc68431c809c1a222f"
+        }
+      ],
+      "wall_seconds": 126.0654096454382,
+      "cpu_seconds": 138.01953200000003
+    }
+  ],
+  "wall_seconds": 126.07195671647787
+}

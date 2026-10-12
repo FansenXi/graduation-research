@@ -1,0 +1,52 @@
+{
+  "date": "2026-10-11",
+  "spec_id": "policy-update-verification-v0.2-20261011",
+  "decision_count": 30,
+  "audit_type": "document_and_exact_arithmetic_audit_not_model_experiment",
+  "known_parent_count_states_exhaustively_checked_N_1_to_8": 3002,
+  "unknown_parent_count_states_exhaustively_checked_N_1_to_8": 1286,
+  "all_binary_completion_endpoints_match": true,
+  "mathematical_scope": "Completeness of extremal bounds over binary outcomes; formal reasoning in specification. No statistical/population/deployment guarantee.",
+  "stove_case": {
+    "A_counts": [
+      15,
+      4,
+      1,
+      0
+    ],
+    "B_counts": [
+      14,
+      2,
+      4,
+      0
+    ],
+    "combined_parent_success": 35,
+    "combined_losses": 6,
+    "combined_repairs": 5,
+    "hypothetical_N50_missing10_delta_bounds": [
+      -0.22,
+      0.18
+    ],
+    "hypothetical_N50_missing10_retention_bounds": [
+      0.13333333333333333,
+      0.35555555555555557
+    ],
+    "retrospective_only": true
+  },
+  "old_evidence_reproduction_identical": true,
+  "old_source_files_verified": 107,
+  "existing_v1_protocol_sha256_verified": "7ad7aabb56b4e81b67262db27bf9d60a0032b3a3fbef8448d692f7bd995a2a03",
+  "planned_full_reference_executions": 10500,
+  "linked_documents_checked": 18,
+  "broken_local_links": [],
+  "source_sha256": {
+    "研究设计/研究规格与决策总表_v0.2.md": "b03a5c237830b5165bcb66bc69301fc5f5a90c482677db91a626ac53b76ede28",
+    "研究设计/研究规格_v0.2.json": "8c1f9f83b32e3ed5dd49546851000b7b3863310e78f66d169e44bb2eb8cd432f",
+    "开题准备/开题报告_整合稿.md": "3119e0a3d98e2044d731bdd8fbcd3a96f0deff8bcf24568065d65c11ad62a447"
+  },
+  "runtime_code_changed": false,
+  "new_model_experiments": false,
+  "remote_connected": false,
+  "weights_downloaded": false,
+  "new_literature_read_scope": "Waudby-Smith/Ramdas WoR CS abstract only, not full proof or implementation"
+}

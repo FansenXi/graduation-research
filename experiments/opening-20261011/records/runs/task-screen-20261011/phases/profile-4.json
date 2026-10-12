@@ -1,0 +1,448 @@
+{
+  "jobs": [
+    {
+      "id": "profile-4-0",
+      "phase": "profile-4",
+      "worker": 0,
+      "cases": [
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 0
+        }
+      ],
+      "model_signature": {
+        "action_head--50000_checkpoint.pt": [
+          2304,
+          31143989573,
+          302242654,
+          1791561225153280571,
+          1791592527893451239
+        ],
+        "added_tokens.json": [
+          2304,
+          21481024314,
+          21,
+          1791560291594706732,
+          1791594310727873299
+        ],
+        "dataset_statistics.json": [
+          2304,
+          21481024317,
+          2923,
+          1791560292334721943,
+          1791594310727873299
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          31143989579,
+          4925122448,
+          1791563098532445721,
+          1791592555988381470
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          31143989590,
+          4947392496,
+          1791564182176993220,
+          1791592584207311059
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          31143989580,
+          4947417456,
+          1791564976043585010,
+          1791592612358247083
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          31143989581,
+          262668432,
+          1791565008447494231,
+          1791592613854190648
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          21481041922,
+          94764,
+          1791560292826732052,
+          1791594310727873299
+        ],
+        "preprocessor_config.json": [
+          2304,
+          21481041924,
+          1650,
+          1791560293314742073,
+          1791594310727873299
+        ],
+        "processor_config.json": [
+          2304,
+          21481041926,
+          130,
+          1791560293802752091,
+          1791594310731873277
+        ],
+        "proprio_projector--50000_checkpoint.pt": [
+          2304,
+          31143989587,
+          67275184,
+          1791565019895465116,
+          1791592614278174654
+        ],
+        "special_tokens_map.json": [
+          2304,
+          21481041928,
+          552,
+          1791560294042757017,
+          1791594310731873277
+        ],
+        "tokenizer.json": [
+          2304,
+          21481041929,
+          1842976,
+          1791560294486766123,
+          1791594310731873277
+        ],
+        "tokenizer.model": [
+          2304,
+          21481041930,
+          499723,
+          1791560294794772440,
+          1791594310731873277
+        ],
+        "tokenizer_config.json": [
+          2304,
+          21481041931,
+          1192,
+          1791560295038777444,
+          1791594310731873277
+        ]
+      }
+    },
+    {
+      "id": "profile-4-1",
+      "phase": "profile-4",
+      "worker": 1,
+      "cases": [
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 0
+        }
+      ],
+      "model_signature": {
+        "action_head--50000_checkpoint.pt": [
+          2304,
+          31143989573,
+          302242654,
+          1791561225153280571,
+          1791592527893451239
+        ],
+        "added_tokens.json": [
+          2304,
+          21481024314,
+          21,
+          1791560291594706732,
+          1791594310727873299
+        ],
+        "dataset_statistics.json": [
+          2304,
+          21481024317,
+          2923,
+          1791560292334721943,
+          1791594310727873299
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          31143989579,
+          4925122448,
+          1791563098532445721,
+          1791592555988381470
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          31143989590,
+          4947392496,
+          1791564182176993220,
+          1791592584207311059
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          31143989580,
+          4947417456,
+          1791564976043585010,
+          1791592612358247083
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          31143989581,
+          262668432,
+          1791565008447494231,
+          1791592613854190648
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          21481041922,
+          94764,
+          1791560292826732052,
+          1791594310727873299
+        ],
+        "preprocessor_config.json": [
+          2304,
+          21481041924,
+          1650,
+          1791560293314742073,
+          1791594310727873299
+        ],
+        "processor_config.json": [
+          2304,
+          21481041926,
+          130,
+          1791560293802752091,
+          1791594310731873277
+        ],
+        "proprio_projector--50000_checkpoint.pt": [
+          2304,
+          31143989587,
+          67275184,
+          1791565019895465116,
+          1791592614278174654
+        ],
+        "special_tokens_map.json": [
+          2304,
+          21481041928,
+          552,
+          1791560294042757017,
+          1791594310731873277
+        ],
+        "tokenizer.json": [
+          2304,
+          21481041929,
+          1842976,
+          1791560294486766123,
+          1791594310731873277
+        ],
+        "tokenizer.model": [
+          2304,
+          21481041930,
+          499723,
+          1791560294794772440,
+          1791594310731873277
+        ],
+        "tokenizer_config.json": [
+          2304,
+          21481041931,
+          1192,
+          1791560295038777444,
+          1791594310731873277
+        ]
+      }
+    },
+    {
+      "id": "profile-4-2",
+      "phase": "profile-4",
+      "worker": 2,
+      "cases": [
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 0
+        }
+      ],
+      "model_signature": {
+        "action_head--50000_checkpoint.pt": [
+          2304,
+          31143989573,
+          302242654,
+          1791561225153280571,
+          1791592527893451239
+        ],
+        "added_tokens.json": [
+          2304,
+          21481024314,
+          21,
+          1791560291594706732,
+          1791594310727873299
+        ],
+        "dataset_statistics.json": [
+          2304,
+          21481024317,
+          2923,
+          1791560292334721943,
+          1791594310727873299
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          31143989579,
+          4925122448,
+          1791563098532445721,
+          1791592555988381470
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          31143989590,
+          4947392496,
+          1791564182176993220,
+          1791592584207311059
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          31143989580,
+          4947417456,
+          1791564976043585010,
+          1791592612358247083
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          31143989581,
+          262668432,
+          1791565008447494231,
+          1791592613854190648
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          21481041922,
+          94764,
+          1791560292826732052,
+          1791594310727873299
+        ],
+        "preprocessor_config.json": [
+          2304,
+          21481041924,
+          1650,
+          1791560293314742073,
+          1791594310727873299
+        ],
+        "processor_config.json": [
+          2304,
+          21481041926,
+          130,
+          1791560293802752091,
+          1791594310731873277
+        ],
+        "proprio_projector--50000_checkpoint.pt": [
+          2304,
+          31143989587,
+          67275184,
+          1791565019895465116,
+          1791592614278174654
+        ],
+        "special_tokens_map.json": [
+          2304,
+          21481041928,
+          552,
+          1791560294042757017,
+          1791594310731873277
+        ],
+        "tokenizer.json": [
+          2304,
+          21481041929,
+          1842976,
+          1791560294486766123,
+          1791594310731873277
+        ],
+        "tokenizer.model": [
+          2304,
+          21481041930,
+          499723,
+          1791560294794772440,
+          1791594310731873277
+        ],
+        "tokenizer_config.json": [
+          2304,
+          21481041931,
+          1192,
+          1791560295038777444,
+          1791594310731873277
+        ]
+      }
+    }
+  ],
+  "results": [
+    {
+      "kind": "result",
+      "worker": 1,
+      "job": "profile-4-1",
+      "rows": [
+        {
+          "task": "open_the_middle_drawer_of_the_cabinet",
+          "initial_state_id": 0,
+          "initial_state_sha256": "5a89014cda5680ac5e55136bc4321d86a8d6ef04fe3a0fa3783783e4bf97c21d",
+          "seed": 1699734616,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "profile-4",
+          "status": "success",
+          "success": true,
+          "steps": 135,
+          "queries": 17,
+          "reset_seconds": 1.9105969555675983,
+          "inference_seconds": 1.8942489679902792,
+          "environment_seconds": 1.9882411491125822,
+          "error": null,
+          "rollout_seconds": 5.913796735927463,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/profile-4-1/open_the_middle_drawer_of_the_cabinet--000.npz",
+          "trace_sha256": "6b1afecca33295bc1f276055b9323790dd454250cc6ddcc1e37806a4b6cbf5b0"
+        }
+      ],
+      "wall_seconds": 7.844830455258489,
+      "cpu_seconds": 8.340461000000001
+    },
+    {
+      "kind": "result",
+      "worker": 2,
+      "job": "profile-4-2",
+      "rows": [
+        {
+          "task": "push_the_plate_to_the_front_of_the_stove",
+          "initial_state_id": 0,
+          "initial_state_sha256": "1771d17c4b3d458577fa62b55724316403ed8679c18c0d4fab998aa2af3c94c8",
+          "seed": 2071539296,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "profile-4",
+          "status": "success",
+          "success": true,
+          "steps": 126,
+          "queries": 16,
+          "reset_seconds": 2.0172010865062475,
+          "inference_seconds": 1.626948781311512,
+          "environment_seconds": 2.045803578570485,
+          "error": null,
+          "rollout_seconds": 5.820816313847899,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/profile-4-2/push_the_plate_to_the_front_of_the_stove--000.npz",
+          "trace_sha256": "4d417dbc16a6d39f369a486232055fd4b9fe67c9ef44153d0c13234918f8d8d3"
+        }
+      ],
+      "wall_seconds": 8.271958850324154,
+      "cpu_seconds": 8.699048000000001
+    },
+    {
+      "kind": "result",
+      "worker": 0,
+      "job": "profile-4-0",
+      "rows": [
+        {
+          "task": "open_the_top_drawer_and_put_the_bowl_inside",
+          "initial_state_id": 0,
+          "initial_state_sha256": "df06e63dcfaa466a8575f106f8e1e0bf7fb43eca7d5571cab847c865524ba1db",
+          "seed": 1348958681,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "0184c272684c4880de58fd455c7abe4f433489a0594842bbe4c0657059867218",
+          "phase": "profile-4",
+          "status": "success",
+          "success": true,
+          "steps": 173,
+          "queries": 22,
+          "reset_seconds": 1.9069615956395864,
+          "inference_seconds": 2.2297380920499563,
+          "environment_seconds": 2.511486927047372,
+          "error": null,
+          "rollout_seconds": 6.808862864971161,
+          "trace": "/root/autodl-tmp/graduation-research/runs/task-screen-20261011/jobs/profile-4-0/open_the_top_drawer_and_put_the_bowl_inside--000.npz",
+          "trace_sha256": "000ee32bbddd4678945b431d1022f6b05cbe61b8d0098fafddeaf5c4a8e6c855"
+        }
+      ],
+      "wall_seconds": 8.749535309150815,
+      "cpu_seconds": 9.353420999999996
+    }
+  ],
+  "wall_seconds": 8.753684548661113
+}

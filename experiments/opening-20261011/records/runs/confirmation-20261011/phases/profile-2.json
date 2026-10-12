@@ -1,0 +1,410 @@
+{
+  "jobs": [
+    {
+      "id": "profile-2-parent-0",
+      "phase": "profile-2",
+      "indices": [
+        14,
+        20,
+        29
+      ],
+      "capture": true,
+      "policy": "parent",
+      "worker": 0,
+      "model_signature": {
+        "action_head--50000_checkpoint.pt": [
+          2304,
+          31143989573,
+          302242654,
+          1791561225153280571,
+          1791592527893451239
+        ],
+        "added_tokens.json": [
+          2304,
+          21481024314,
+          21,
+          1791560291594706732,
+          1791594310727873299
+        ],
+        "dataset_statistics.json": [
+          2304,
+          21481024317,
+          2923,
+          1791560292334721943,
+          1791594310727873299
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          31143989579,
+          4925122448,
+          1791563098532445721,
+          1791592555988381470
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          31143989590,
+          4947392496,
+          1791564182176993220,
+          1791592584207311059
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          31143989580,
+          4947417456,
+          1791564976043585010,
+          1791592612358247083
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          31143989581,
+          262668432,
+          1791565008447494231,
+          1791592613854190648
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          21481041922,
+          94764,
+          1791560292826732052,
+          1791594310727873299
+        ],
+        "preprocessor_config.json": [
+          2304,
+          21481041924,
+          1650,
+          1791560293314742073,
+          1791594310727873299
+        ],
+        "processor_config.json": [
+          2304,
+          21481041926,
+          130,
+          1791560293802752091,
+          1791594310731873277
+        ],
+        "proprio_projector--50000_checkpoint.pt": [
+          2304,
+          31143989587,
+          67275184,
+          1791565019895465116,
+          1791592614278174654
+        ],
+        "special_tokens_map.json": [
+          2304,
+          21481041928,
+          552,
+          1791560294042757017,
+          1791594310731873277
+        ],
+        "tokenizer.json": [
+          2304,
+          21481041929,
+          1842976,
+          1791560294486766123,
+          1791594310731873277
+        ],
+        "tokenizer.model": [
+          2304,
+          21481041930,
+          499723,
+          1791560294794772440,
+          1791594310731873277
+        ],
+        "tokenizer_config.json": [
+          2304,
+          21481041931,
+          1192,
+          1791560295038777444,
+          1791594310731873277
+        ]
+      },
+      "repeat_id": null
+    },
+    {
+      "id": "profile-2-child-0",
+      "phase": "profile-2",
+      "indices": [
+        14,
+        20,
+        29
+      ],
+      "capture": true,
+      "policy": "child",
+      "worker": 1,
+      "model_signature": {
+        "dataset_statistics.json": [
+          2304,
+          11883816164,
+          2923,
+          1791646380607165728,
+          1791646380607165728
+        ],
+        "preprocessor_config.json": [
+          2304,
+          11883816168,
+          1650,
+          1791646380611165207,
+          1791646380611165207
+        ],
+        "tokenizer_config.json": [
+          2304,
+          11883816169,
+          1192,
+          1791646380611165207,
+          1791646380611165207
+        ],
+        "special_tokens_map.json": [
+          2304,
+          11883816170,
+          552,
+          1791646380611165207,
+          1791646380611165207
+        ],
+        "added_tokens.json": [
+          2304,
+          11883816171,
+          21,
+          1791646380611165207,
+          1791646380611165207
+        ],
+        "tokenizer.model": [
+          2304,
+          11883816172,
+          499723,
+          1791646380611165207,
+          1791646380611165207
+        ],
+        "tokenizer.json": [
+          2304,
+          11883816173,
+          1842976,
+          1791646380631162602,
+          1791646380631162602
+        ],
+        "processor_config.json": [
+          2304,
+          11883816174,
+          130,
+          1791646380747147491,
+          1791646380747147491
+        ],
+        "proprio_projector--500_checkpoint.pt": [
+          2304,
+          11883816175,
+          67275681,
+          1791646381375065750,
+          1791646381375065750
+        ],
+        "action_head--500_checkpoint.pt": [
+          2304,
+          11883816176,
+          302243051,
+          1791646381655029326,
+          1791646381655029326
+        ],
+        "model-00001-of-00004.safetensors": [
+          2304,
+          11883816181,
+          4925122448,
+          1791646393873453014,
+          1791646393873453014
+        ],
+        "model-00002-of-00004.safetensors": [
+          2304,
+          11883816182,
+          4947392496,
+          1791646403212265577,
+          1791646403212265577
+        ],
+        "model-00003-of-00004.safetensors": [
+          2304,
+          11883816184,
+          4947417456,
+          1791646416274629343,
+          1791646416274629343
+        ],
+        "model-00004-of-00004.safetensors": [
+          2304,
+          11883816186,
+          262668432,
+          1791646416738571748,
+          1791646416738571748
+        ],
+        "model.safetensors.index.json": [
+          2304,
+          11883816187,
+          94764,
+          1791646416834559832,
+          1791646416834559832
+        ],
+        "pilot_receipt.json": [
+          2304,
+          11883816188,
+          11971,
+          1791646427581235760,
+          1791646427581235760
+        ]
+      },
+      "repeat_id": null
+    }
+  ],
+  "results": [
+    {
+      "kind": "result",
+      "worker": 0,
+      "job": "profile-2-parent-0",
+      "rows": [
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 14,
+          "initial_state_sha256": "6c2f69daa4266a09a78e545cd9bc591fbfd24b0a7d08c96f68edda26116cfbed",
+          "seed": 2016673804,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "6159dc2a497c61eeb2e0ad8ba4f72ebf8d6b4aa833e75b9e42d545175ecdeca1",
+          "phase": "profile-2",
+          "repeat_id": null,
+          "status": "success",
+          "success": true,
+          "steps": 80,
+          "queries": 10,
+          "reset_seconds": 1.974209638312459,
+          "inference_seconds": 1.129365811124444,
+          "environment_seconds": 1.1045258864760399,
+          "error": null,
+          "rollout_seconds": 4.279839586466551,
+          "trace": "/root/autodl-tmp/graduation-research/runs/confirmation-20261011/jobs/profile-2-parent-0/014.npz"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 20,
+          "initial_state_sha256": "4d49d163846ea924409f0511d6d26b2f93485344fdc3ce29d61557b27770b6ff",
+          "seed": 1673322037,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "6159dc2a497c61eeb2e0ad8ba4f72ebf8d6b4aa833e75b9e42d545175ecdeca1",
+          "phase": "profile-2",
+          "repeat_id": null,
+          "status": "failure",
+          "success": false,
+          "steps": 300,
+          "queries": 38,
+          "reset_seconds": 1.8422046415507793,
+          "inference_seconds": 2.667127598077059,
+          "environment_seconds": 3.9966607745736837,
+          "error": null,
+          "rollout_seconds": 8.78197992220521,
+          "trace": "/root/autodl-tmp/graduation-research/runs/confirmation-20261011/jobs/profile-2-parent-0/020.npz"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 29,
+          "initial_state_sha256": "054e51afa0acf60ff8c31cbc52554eb4626b83b1e691c16a344e742e20a4b3b8",
+          "seed": 639458281,
+          "policy_sha256": "27dc56fd098a911ab0aff4b958208e6edb7acf0a231feb0c701e92af8b9e2d2c",
+          "execution_config_sha256": "6159dc2a497c61eeb2e0ad8ba4f72ebf8d6b4aa833e75b9e42d545175ecdeca1",
+          "phase": "profile-2",
+          "repeat_id": null,
+          "status": "success",
+          "success": true,
+          "steps": 88,
+          "queries": 11,
+          "reset_seconds": 1.875257283449173,
+          "inference_seconds": 0.7678870651870966,
+          "environment_seconds": 1.3618769831955433,
+          "error": null,
+          "rollout_seconds": 4.083821170032024,
+          "trace": "/root/autodl-tmp/graduation-research/runs/confirmation-20261011/jobs/profile-2-parent-0/029.npz"
+        }
+      ],
+      "wall_seconds": 19.03395519591868,
+      "cpu_seconds": 20.274336999999992,
+      "cuda_peak_allocated_bytes": 16071665664,
+      "cuda_peak_reserved_bytes": 16187916288
+    },
+    {
+      "kind": "result",
+      "worker": 1,
+      "job": "profile-2-child-0",
+      "rows": [
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 14,
+          "initial_state_sha256": "6c2f69daa4266a09a78e545cd9bc591fbfd24b0a7d08c96f68edda26116cfbed",
+          "seed": 2016673804,
+          "policy_sha256": "068ed770ab826f85eea12ef96c0a2a520e006cf5336431886f9aff670d3f9c9c",
+          "execution_config_sha256": "6159dc2a497c61eeb2e0ad8ba4f72ebf8d6b4aa833e75b9e42d545175ecdeca1",
+          "phase": "profile-2",
+          "repeat_id": null,
+          "status": "failure",
+          "success": false,
+          "steps": 300,
+          "queries": 38,
+          "reset_seconds": 1.9712537117302418,
+          "inference_seconds": 3.10123579390347,
+          "environment_seconds": 3.895160546526313,
+          "error": null,
+          "rollout_seconds": 9.242647813633084,
+          "trace": "/root/autodl-tmp/graduation-research/runs/confirmation-20261011/jobs/profile-2-child-0/014.npz"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 20,
+          "initial_state_sha256": "4d49d163846ea924409f0511d6d26b2f93485344fdc3ce29d61557b27770b6ff",
+          "seed": 1673322037,
+          "policy_sha256": "068ed770ab826f85eea12ef96c0a2a520e006cf5336431886f9aff670d3f9c9c",
+          "execution_config_sha256": "6159dc2a497c61eeb2e0ad8ba4f72ebf8d6b4aa833e75b9e42d545175ecdeca1",
+          "phase": "profile-2",
+          "repeat_id": null,
+          "status": "success",
+          "success": true,
+          "steps": 89,
+          "queries": 12,
+          "reset_seconds": 1.8353511951863766,
+          "inference_seconds": 0.8168130721896887,
+          "environment_seconds": 1.3075356502085924,
+          "error": null,
+          "rollout_seconds": 4.042839316651225,
+          "trace": "/root/autodl-tmp/graduation-research/runs/confirmation-20261011/jobs/profile-2-child-0/020.npz"
+        },
+        {
+          "task": "put_the_bowl_on_the_stove",
+          "initial_state_id": 29,
+          "initial_state_sha256": "054e51afa0acf60ff8c31cbc52554eb4626b83b1e691c16a344e742e20a4b3b8",
+          "seed": 639458281,
+          "policy_sha256": "068ed770ab826f85eea12ef96c0a2a520e006cf5336431886f9aff670d3f9c9c",
+          "execution_config_sha256": "6159dc2a497c61eeb2e0ad8ba4f72ebf8d6b4aa833e75b9e42d545175ecdeca1",
+          "phase": "profile-2",
+          "repeat_id": null,
+          "status": "failure",
+          "success": false,
+          "steps": 300,
+          "queries": 38,
+          "reset_seconds": 1.8850433267652988,
+          "inference_seconds": 2.6011326499283314,
+          "environment_seconds": 3.826358802616596,
+          "error": null,
+          "rollout_seconds": 8.57974822819233,
+          "trace": "/root/autodl-tmp/graduation-research/runs/confirmation-20261011/jobs/profile-2-child-0/029.npz"
+        }
+      ],
+      "wall_seconds": 23.747077396139503,
+      "cpu_seconds": 25.659855000000007,
+      "cuda_peak_allocated_bytes": 16071665664,
+      "cuda_peak_reserved_bytes": 16187916288
+    }
+  ],
+  "wall_seconds": 23.750294100493193,
+  "counts": {
+    "n11": 0,
+    "n10": 2,
+    "n01": 1,
+    "n00": 0,
+    "valid_pairs": 3,
+    "technical_error_pairs": 0,
+    "parent_successes": 2,
+    "child_successes": 1,
+    "observed_net_drop": 0.3333333333333333,
+    "complete": true,
+    "decision": "UNDECIDED",
+    "scope": "Fixed initial-state pool; repeated executions are not independent initial conditions"
+  }
+}

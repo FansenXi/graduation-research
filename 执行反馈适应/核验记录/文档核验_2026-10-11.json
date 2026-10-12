@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "checked_at_utc": "2026-10-11T13:42:51.195881+00:00",
+  "status": "PASS",
+  "errors": [],
+  "scope": [
+    "/Users/civansun/Desktop/graduation-research/执行反馈适应/文献综述.md",
+    "/Users/civansun/Desktop/graduation-research/执行反馈适应/开题报告.md",
+    "/Users/civansun/Desktop/graduation-research/执行反馈适应/研究计划.md",
+    "/Users/civansun/Desktop/graduation-research/执行反馈适应/README.md",
+    "/Users/civansun/Desktop/graduation-research/执行反馈适应/文献证据表.md",
+    "/Users/civansun/Desktop/graduation-research/执行反馈适应/参考文献.bib",
+    "/Users/civansun/Desktop/graduation-research/README.md",
+    "/Users/civansun/Desktop/graduation-research/研究工作台.md"
+  ],
+  "execution": "Standard-library document checks only; no model, data download, GPU, SSH, simulation or research experiment.",
+  "bibtex_validation": {
+    "level": "restricted structural validator, not full BibTeX parser or LaTeX compilation",
+    "sha256": "12396b9442c0c6ec1085f9aaadfb6a498e29ceb3eb24eb8d96e2868b3bdf69cd",
+    "bytes": 8790,
+    "entries": 17,
+    "keys": [
+      "agia2025cupid",
+      "black2024pi0",
+      "kim2024openvla",
+      "kim2025fine",
+      "kumar2021rma",
+      "liang2020taskexploration",
+      "liang2024rma2",
+      "liu2023libero",
+      "liu2026roboicl",
+      "octo2024",
+      "openx2024",
+      "peng2018dynamics",
+      "slotine1987adaptive",
+      "vantilborgh2025dualcontrol",
+      "wang2026icwm",
+      "yu2017uposi",
+      "zhu2020robosuite"
+    ],
+    "duplicate_keys": [],
+    "required_fields": "title/author/year; journal for article; booktitle for inproceedings; numeric four-digit year",
+    "bibliographic_facts_automatically_verified": false
+  },
+  "numeric_reference_mapping_from_evidence_table": {
+    "R1": "slotine1987adaptive",
+    "R2": "yu2017uposi",
+    "R3": "peng2018dynamics",
+    "R4": "kumar2021rma",
+    "R5": "liang2024rma2",
+    "R6": "openx2024",
+    "R7": "octo2024",
+    "R8": "kim2024openvla",
+    "R9": "black2024pi0",
+    "R10": "kim2025fine",
+    "R11": "wang2026icwm",
+    "R12": "liu2026roboicl",
+    "R13": "agia2025cupid",
+    "R14": "liang2020taskexploration",
+    "R15": "vantilborgh2025dualcontrol",
+    "R16": "liu2023libero",
+    "R17": "zhu2020robosuite"
+  },
+  "documents": {
+    "文献综述.md": {
+      "sha256": "7eb2f40c99eb7ca750276080c1a1a5272fed78a0038d65ae2cd90ca6c31aa4c6",
+      "bytes": 26155,
+      "chinese_characters": 6774,
+      "reference_definitions": 17,
+      "unique_reference_uses": 17,
+      "local_links": [
+        {
+          "target": "/Users/civansun/Desktop/graduation-research/执行反馈适应/参考文献.bib",
+          "exists": true
+        },
+        {
+          "target": "/Users/civansun/Desktop/graduation-research/执行反馈适应/文献证据表.md",
+          "exists": true
+        }
+      ],
+      "adjacent_bare_numeric_references": 0,
+      "sensitive_patterns": {
+        "credentials": 0,
+        "server_endpoints": 0
+      },
+      "placeholder_count": 0,
+      "new_result_claim_pattern_count": 0
+    },
+    "开题报告.md": {
+      "sha256": "a214769b9cde064bd595e31c628f02bf3d6cc6f77d9af9e6e1d49f3019aeb102",
+      "bytes": 32308,
+      "chinese_characters": 8144,
+      "reference_definitions": 16,
+      "unique_reference_uses": 16,
+      "local_links": [],
+      "adjacent_bare_numeric_references": 0,
+      "sensitive_patterns": {
+        "credentials": 0,
+        "server_endpoints": 0
+      },
+      "placeholder_count": 0,
+      "new_result_claim_pattern_count": 0
+    },
+    "研究计划.md": {
+      "sha256": "436765501576f6dce74291fa1aa987979999214751c53a5de2c05a0667ba6442",
+      "bytes": 15734,
+      "chinese_characters": 4412,
+      "reference_definitions": 0,
+      "unique_reference_uses": 0,
+      "local_links": [
+        {
+          "target": "/Users/civansun/Desktop/graduation-research/执行反馈适应/文献综述.md",
+          "exists": true
+        },
+        {
+          "target": "/Users/civansun/Desktop/graduation-research/执行反馈适应/开题报告.md",
+          "exists": true
+        },
+        {
+          "target": "/Users/civansun/Desktop/graduation-research/执行反馈适应/文献证据表.md",
+          "exists": true
+        }
+      ],
+      "adjacent_bare_numeric_references": 0,
+      "sensitive_patterns": {
+        "credentials": 0,
+        "server_endpoints": 0
+      },
+      "placeholder_count": 0,
+      "new_result_claim_pattern_count": 0
+    },
+    "README.md": {
+      "sha256": "ba436b21fccc9cb87c3a80abf25a0b5eee2f82c29ad05b3afcf47a39d488768a",
+      "bytes": 2145,
+      "chinese_characters": 568,
+      "reference_definitions": 0,
+      "unique_reference_uses": 0,
+      "local_links": [
+        {
+          "target": "/Users/civansun/Desktop/graduation-research/执行反馈适应/文献综述.md",
+          "exists": true
+        },
+        {
+          "target": "/Users/civansun/Desktop/graduation-research/执行反馈适应/开题报告.md",
+          "exists": true
+        },
+        {
+          "target": "/Users/civansun/Desktop/graduation-research/执行反馈适应/研究计划.md",
+          "exists": true
+        },
+        {
+          "target": "/Users/civansun/Desktop/graduation-research/执行反馈适应/文献证据表.md",
+          "exists": true
+        },
+        {
+          "target": "/Users/civansun/Desktop/graduation-research/执行反馈适应/参考文献.bib",
+          "exists": true
+        },
+        {
+          "target": "/Users/civansun/Desktop/graduation-research/归档/2026-10-11_机器人学习策略更新验证/README.md",
+          "exists": true
+        }
+      ],
+      "adjacent_bare_numeric_references": 0,
+      "sensitive_patterns": {
+        "credentials": 0,
+        "server_endpoints": 0
+      },
+      "placeholder_count": 0,
+      "new_result_claim_pattern_count": 0
+    },
+    "文献证据表.md": {
+      "sha256": "987aa1bbea98de68fc8ed0f0f8078ad31939cef11ba30a4143ebe94fa9f89fcb",
+      "bytes": 20603,
+      "chinese_characters": 4671,
+      "reference_definitions": 0,
+      "unique_reference_uses": 0,
+      "local_links": [],
+      "adjacent_bare_numeric_references": 0,
+      "sensitive_patterns": {
+        "credentials": 0,
+        "server_endpoints": 0
+      },
+      "placeholder_count": 0,
+      "new_result_claim_pattern_count": 0
+    }
+  },
+  "consistency_marker_checks": {
+    "文献综述.md": {
+      "working_title_present": true,
+      "public_assets_discussed": true
+    },
+    "开题报告.md": {
+      "working_title_present": true,
+      "public_assets_discussed": true,
+      "OFT_LIBERO10_present": true,
+      "deployment_frozen_context_marker": true,
+      "2027_01_window_present": true,
+      "2027_11_midterm_present": true
+    },
+    "研究计划.md": {
+      "working_title_present": true,
+      "public_assets_discussed": true,
+      "OFT_LIBERO10_present": true,
+      "deployment_frozen_context_marker": true,
+      "2027_01_window_present": true,
+      "2027_11_midterm_present": true
+    },
+    "README.md": {
+      "working_title_present": true,
+      "public_assets_discussed": true,
+      "OFT_LIBERO10_present": true,
+      "deployment_frozen_context_marker": true,
+      "2027_01_window_present": true,
+      "2027_11_midterm_present": true
+    }
+  },
+  "current_root_entries": {
+    "README.md": {
+      "sha256": "289f625d989363b450332931a61946bf472bc68fa57fcedf3e936319c5f2b871",
+      "bytes": 11076
+    },
+    "研究工作台.md": {
+      "sha256": "c8a73c78a7fd1dd90a29a554b9ea929ce2244d87a0f200445aa8bd07c9ec11db",
+      "bytes": 14140
+    }
+  },
+  "historical_integrity": {
+    "manifest_files_hash_checked_excluding_authorized_entries": 364,
+    "code_or_config_files_among_checked": 112,
+    "changed": [],
+    "unexpected_new_files_outside_authorized_scope": [],
+    "archive_material_checksums_unchanged": true,
+    "original_root_bodies_preserved": {
+      "研究工作台.md": true,
+      "README.md": true
+    },
+    "excluded_files_not_content_hash_verified": 178,
+    "authorized_new_directory": "/Users/civansun/Desktop/graduation-research/执行反馈适应"
+  },
+  "semantic_review": {
+    "reviewer": "parent agent /root",
+    "basis": "Parent reported full review of report, plan and review, and requested final terminology/citation corrections.",
+    "automatic_checks": "Markers and suspicious-claim patterns only; not a factual or academic proof.",
+    "not_automatically_verified": [
+      "scientific originality",
+      "paper claims and numerical provenance",
+      "teacher/data feasibility",
+      "statistical significance",
+      "future experimental outcomes",
+      "remote public URL availability"
+    ]
+  }
+}
