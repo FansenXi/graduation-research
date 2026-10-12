@@ -1,0 +1,2286 @@
+{
+  "date": "2026-10-12",
+  "purpose": "Relocate historical working-tree assets without changing their bytes; original snapshot and manifest remain unchanged.",
+  "files": [
+    {
+      "previous_path": ".github/workflows/verify.yml",
+      "archived_path": "project/.github/workflows/verify.yml",
+      "sha256": "101194495bc4e8b4ac9c51d66b7b2eefe8222e332d7c15910dd6efeba2e43df9",
+      "normalized_sha256": "13c2e3430c017f71bc5369f8e0dab6c00aec0a263b282379074dcdb9e4a38e31"
+    },
+    {
+      "previous_path": "REQUIREMENTS.md",
+      "archived_path": "project/REQUIREMENTS.md",
+      "sha256": "047862090592dc37785d26c5fcce8383952a4837fbb4435ebd6356ab9854426a",
+      "normalized_sha256": "4f67022f30b760a86bc23e7c44f907af31aa4234580b674cf060318b96414a08"
+    },
+    {
+      "previous_path": "adapters/README.md",
+      "archived_path": "project/adapters/README.md",
+      "sha256": "a97b6cf997436f97ff798ec1f7ca65d0459eaff982ee91516ad477ea4bf0d122",
+      "normalized_sha256": "d74911a901198c7ae5481533b174eb75f912f70cd4562f70c7f60e8626452946"
+    },
+    {
+      "previous_path": "adapters/__init__.py",
+      "archived_path": "project/adapters/__init__.py",
+      "sha256": "e89f063c52fc92a747d4bbea1eecb72bd91b91ce8d600385bc8d2d873fdb6dca",
+      "normalized_sha256": "8c17a7cc4ff76a267c48f649c5c351900a8faa74331c09fbd3a2a54659c9c813"
+    },
+    {
+      "previous_path": "adapters/pilot_adapter.py",
+      "archived_path": "project/adapters/pilot_adapter.py",
+      "sha256": "d388a395184136b8ca58e96f02a6b54901e712403774634b77c1e444403a41f1",
+      "normalized_sha256": "1c1efcbd38b9d7f187c462fec1087991834f22dbc9ffe7825a99d885f1523a9d"
+    },
+    {
+      "previous_path": "docs/architecture.md",
+      "archived_path": "project/docs/architecture.md",
+      "sha256": "1baf441deeb551e4ec7ddc527fe81d5b95b8b21527a8f048cbe8cca47133284f",
+      "normalized_sha256": "22aba7e3696b1f40bf6731618f7ffb77928a6fd27e4c5483fbcde8016ee05886"
+    },
+    {
+      "previous_path": "docs/data_contracts.md",
+      "archived_path": "project/docs/data_contracts.md",
+      "sha256": "29480f2f75f8bad582a7ddcf0f231a351ae1cf956c347464a99cb8ceda35d332",
+      "normalized_sha256": "b0af40d09d1bbb80e30bb6408aba435373ed73d3b24e7a6a8488ebf49341dc9c"
+    },
+    {
+      "previous_path": "docs/experiment_matrix.md",
+      "archived_path": "project/docs/experiment_matrix.md",
+      "sha256": "c6db5c907dfa65d3d75016efb684fb3c9ea903ceecc7d58f3fb6b7a73f525551",
+      "normalized_sha256": "99aec3802b411a68374674f387dfe5c4b6e9b59bc7879112a43555a87795ab54"
+    },
+    {
+      "previous_path": "docs/milestones.md",
+      "archived_path": "project/docs/milestones.md",
+      "sha256": "b14927a6e47701a00d83229e1d2e8480ff12e2063e8d7a644423da2856646941",
+      "normalized_sha256": "87f6c920940c44acfc4fbc839d880a9d4056733f96c92ea09a8613fab959893a"
+    },
+    {
+      "previous_path": "docs/research_framework.md",
+      "archived_path": "project/docs/research_framework.md",
+      "sha256": "666efe7853083beec995daf9f61f592ad32f91d6dfc6e22df9d5f0685f73eb7c",
+      "normalized_sha256": "100078e65f36137804a486d268b8917dfdcb6201d0eea7752de4656583565849"
+    },
+    {
+      "previous_path": "embodied_policy_research_handoff.zip",
+      "archived_path": "project/embodied_policy_research_handoff.zip",
+      "sha256": "ee3ee907fdeec63a2e00158142dcaf44536830f596d4f3a2b2d2455aecd39afa",
+      "normalized_sha256": "ee3ee907fdeec63a2e00158142dcaf44536830f596d4f3a2b2d2455aecd39afa"
+    },
+    {
+      "previous_path": "embodied_policy_research_handoff/01_research_log.md",
+      "archived_path": "project/embodied_policy_research_handoff/01_research_log.md",
+      "sha256": "b5dbf87a5ff26988c9c756e5c66e20e185610feefc7fdcf66177f74acda02f2a",
+      "normalized_sha256": "1e8232ee858512198a3baed7bde6ad71ecaa0a1487bb3fe17d803ebce20426eb"
+    },
+    {
+      "previous_path": "embodied_policy_research_handoff/02_research_state.md",
+      "archived_path": "project/embodied_policy_research_handoff/02_research_state.md",
+      "sha256": "77a6082322356ea42bebbf12bebfcfc292f7b0604e4f5d8d89f2fccf6164a024",
+      "normalized_sha256": "1ec66fb45c5d03bf4bd0ac8d8e6b7a59ee2eca9ad438d231ad9e664b2d196ff4"
+    },
+    {
+      "previous_path": "embodied_policy_research_handoff/03_research_interface_roadmap.md",
+      "archived_path": "project/embodied_policy_research_handoff/03_research_interface_roadmap.md",
+      "sha256": "36ffbb6b40bd5148cfc2e399f64f676cdabe32392a958a3d5c45eabadcdf2606",
+      "normalized_sha256": "5439d6af45a45ae338ca35686fe36d512878cb6759b22cb4de140c2c68bc02d1"
+    },
+    {
+      "previous_path": "embodied_policy_research_handoff/04_proactive_literature_agent_prompt.md",
+      "archived_path": "project/embodied_policy_research_handoff/04_proactive_literature_agent_prompt.md",
+      "sha256": "23c6be2b1f5ca2e2b0fc7a63b7bc831197c180e97cd716f5176d9fa917f88f31",
+      "normalized_sha256": "1872e69dceed82396f940863a689ae9c5b21cf7b26ee3ee9273015b36ef1cce5"
+    },
+    {
+      "previous_path": "embodied_policy_research_handoff/README.md",
+      "archived_path": "project/embodied_policy_research_handoff/README.md",
+      "sha256": "bf7b3f1ec6dbe61b3c45ce84bb39fb1c44cac0ffe44501f65c842097032ec4df",
+      "normalized_sha256": "015d8eff0c67d6b7fa4ecd847207b9ae3b463db573d262bf4d7b6cc8a8bdfb4d"
+    },
+    {
+      "previous_path": "experiments/confirmation-20261011/PROTOCOL.md",
+      "archived_path": "project/experiments/confirmation-20261011/PROTOCOL.md",
+      "sha256": "3d5e31245573e749f7b4db6de085ad3c4f51963a9bee8b147bbbaadb3f40d30b",
+      "normalized_sha256": "2269c5c4aad2f9755dfeaf43583f6295028ce902efcc689e747beddaba01052c"
+    },
+    {
+      "previous_path": "experiments/confirmation-20261011/RESULTS.md",
+      "archived_path": "project/experiments/confirmation-20261011/RESULTS.md",
+      "sha256": "041058452dbb6cb9dc786802b973468577caf5934a3ce14d0079902231cf1457",
+      "normalized_sha256": "6347ee3662088e1bb1022e21befec2ea570138d2db34b2fee5f7ef6930ad0881"
+    },
+    {
+      "previous_path": "experiments/confirmation-20261011/design.json",
+      "archived_path": "project/experiments/confirmation-20261011/design.json",
+      "sha256": "3d1e768b1cadbd8950add77d47e13a191781aa33fc8467acd99f4fa7c29c8279",
+      "normalized_sha256": "e79c16dcfa435ec6822860249f8abde3fda0c26ce3ebb028b74e9254405e56d8"
+    },
+    {
+      "previous_path": "experiments/confirmation-20261011/performance.json",
+      "archived_path": "project/experiments/confirmation-20261011/performance.json",
+      "sha256": "4dbf0f44dfbc114226b62b9935b754915a9e648227ba74f2696c6fcd496fe9dc",
+      "normalized_sha256": "2ddd0282c41c4b4e95aac3022387feada84c06d74d35a3994b436ec3da70cb37"
+    },
+    {
+      "previous_path": "experiments/confirmation-20261011/report.json",
+      "archived_path": "project/experiments/confirmation-20261011/report.json",
+      "sha256": "5e611e3e705830d6372e6aa757fb48ed3f37a4db296f41bee671786306244cae",
+      "normalized_sha256": "625a2620fca27f362816792217c9828951029b9e1784bdcbb8981dcc6d5f8722"
+    },
+    {
+      "previous_path": "experiments/next_round/OBSERVATIONS.md",
+      "archived_path": "project/experiments/next_round/OBSERVATIONS.md",
+      "sha256": "1ef56f7856d987a2876f5d1ee5ae709fbd3da2d01bb3d9e4c53e00d01862782c",
+      "normalized_sha256": "69040a3e6ec329b3fd7ac702665013341d7edbea3bbbdf7771cd76c15b1cb262"
+    },
+    {
+      "previous_path": "experiments/next_round/PROTOCOL.md",
+      "archived_path": "project/experiments/next_round/PROTOCOL.md",
+      "sha256": "311693faeceede99657a494ed049f76291e6859da1bd35eddb0451bd2077794c",
+      "normalized_sha256": "61cc0cdb6f5127a592dcd92fbc28951585a26f1ad1f5468d91ce7aac9e110797"
+    },
+    {
+      "previous_path": "experiments/next_round/design.json",
+      "archived_path": "project/experiments/next_round/design.json",
+      "sha256": "ad5fc277f3b5028d0db7a5bebfe6452eb71f6aa71660277f0fd7cadc6d57eb96",
+      "normalized_sha256": "a365cb379f663ca78b01ae18e8a8b0399714b5f043c2f2b371111932904bbce3"
+    },
+    {
+      "previous_path": "experiments/next_round/execution-plan.json",
+      "archived_path": "project/experiments/next_round/execution-plan.json",
+      "sha256": "826e8c75fe7096e2650199c4509c8b52865c7237b44e1ddade9b2c843159e4ad",
+      "normalized_sha256": "cb4a3d9ac074b5f830070c73343a04016d43e542e9f9c91508cad4c0daec473f"
+    },
+    {
+      "previous_path": "experiments/next_round/results/dev-r0-lr5e-05-s1702-report.json",
+      "archived_path": "project/experiments/next_round/results/dev-r0-lr5e-05-s1702-report.json",
+      "sha256": "75513fde29aa0e86ac0a6252c727fdd32c9c5d3d2f2d3641bad361fff1d7f0a2",
+      "normalized_sha256": "3a24747f238c3fd7604aca82518c870f46b47120078e2a93435e4928ab77bbcc"
+    },
+    {
+      "previous_path": "experiments/next_round/results/first-batch-paired-cases.json",
+      "archived_path": "project/experiments/next_round/results/first-batch-paired-cases.json",
+      "sha256": "e5775474d7c7be4e678e288339f0596e16a7db04535b779ae89a95a1ffa57ee2",
+      "normalized_sha256": "cf4656e062bf423b53f0305a76cc20243fbd832eb507a9211d1bd8cb59ab4083"
+    },
+    {
+      "previous_path": "experiments/next_round/results/first-batch-summary.json",
+      "archived_path": "project/experiments/next_round/results/first-batch-summary.json",
+      "sha256": "487ed7765e94b4eb200d681e08bb5197a2ec5cc99fbc63ad21e44d07a87022b8",
+      "normalized_sha256": "5e452fcfd71f9f868c201d4dcca6333440d08cd93c4551e1defe8cd6ff04a009"
+    },
+    {
+      "previous_path": "experiments/next_round/stopping-rule.json",
+      "archived_path": "project/experiments/next_round/stopping-rule.json",
+      "sha256": "08277b4159399ba304418a7cb84e42bddd1c0487b14a946199c82fb163b396a5",
+      "normalized_sha256": "f83c6577d6a4908f5d25c083754114c86ccf4b81502da617bddcbc4364359356"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/README.md",
+      "archived_path": "project/experiments/opening-20261011/README.md",
+      "sha256": "46d78891f7e169c3565bd304686bc37d2745c02a1fd91a6b3ecba5035c7132f7",
+      "normalized_sha256": "828ac16689725f4eab273c7625edc52e58bc91b7edb7d89482153fb19db4c769"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/protocol.json",
+      "archived_path": "project/experiments/opening-20261011/protocol.json",
+      "sha256": "60b1513952434306e0ddaa0b53cf3b420c30e030c7886dc428649ea65ba396e4",
+      "normalized_sha256": "7ad7aabb56b4e81b67262db27bf9d60a0032b3a3fbef8448d692f7bd995a2a03"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/protocol.sha256",
+      "archived_path": "project/experiments/opening-20261011/protocol.sha256",
+      "sha256": "bc3358a56d05a3b5c586ef5288662fe71b9062884047f88088c1bf69aa7073a4",
+      "normalized_sha256": "f6145209ea56921634180a02f4ed5d72edf2d98525a3ab4b9e61e4d62f938996"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/attempt-01-parent-history/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/attempt-01-parent-history/episodes.jsonl",
+      "sha256": "8f00ec367a625fe1a9334aea032a13d88938b3d581cdc8f5b72216590e34d4db",
+      "normalized_sha256": "cadfbc2f302ff86c624fec90fd34a8392351f81acd14397fc884b217c9219765"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/attempt-01-parent-history/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/attempt-01-parent-history/run.json",
+      "sha256": "06062acf04811bf1947b907628681f96bfae4e68f43e7aef06e30c744a894ff4",
+      "normalized_sha256": "0d095eed113b3422c9527a762d82bd3310ec95dff6915a6c410c89792ba6f431"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/attempt-02-parent-history/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/attempt-02-parent-history/episodes.jsonl",
+      "sha256": "307419b2eed2a38c2f4c9b4f85e5fb914ea6fa879867f9b1b03bbf156fa092b2",
+      "normalized_sha256": "746ee1ef212ca9cc3e5d820dc26cca133aeb56db7257afcf1569d05c893f17ef"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/attempt-02-parent-history/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/attempt-02-parent-history/run.json",
+      "sha256": "b9a73a8edcd0ccac10cdc2a1c9f7e879d576fbc99b26025039ee05953a52b63b",
+      "normalized_sha256": "762c58c55d203728d981dfbf8494fb7446cc6fbd9c12936f68035f54800f680f"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/confirmation-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/confirmation-child-0/episodes.jsonl",
+      "sha256": "d09b54eef07a5c89ca27c3f30cb4f084768556c6b5efa963a8881b1c432841a8",
+      "normalized_sha256": "cc4c6a30fc1a66ef2fae5b136accf5633a06a00168cd4cec65ff257bae3c201c"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/confirmation-child-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/confirmation-child-1/episodes.jsonl",
+      "sha256": "db50c4051cce30715dd4aebef8709cc5da8915c3adac06748f4d423d9f2597d8",
+      "normalized_sha256": "08aca9dbe52f6efdf10b781abccf98dcea32d1de6867b381c4d524542408d8af"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/confirmation-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/confirmation-parent-0/episodes.jsonl",
+      "sha256": "12a64259f2d5365482781b0162449d69e228ac25c88076cf53819fda8ce53b56",
+      "normalized_sha256": "0dea4afa39dcf7ba966a947b2d934bf41a1195920ca8e88d9e0c78b34f92f674"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/confirmation-parent-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/confirmation-parent-1/episodes.jsonl",
+      "sha256": "2bbde7310ce91c3dcffe477a1f8d7069169431b694b1c2951d2b5d9430df728e",
+      "normalized_sha256": "2a1f7dd729f774e5af5c4ba03aacb0ad3df21ab94e714b506fef9089617cc1a0"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-2-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-2-child-0/episodes.jsonl",
+      "sha256": "cb55351be06305433123cab38ae6d0febcf67b7172af132dc8bb5c5da06a141e",
+      "normalized_sha256": "9f269253eba3360a7d53bfab5df47571a486c4b1697db59f42d1241e8f3662e2"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-2-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-2-parent-0/episodes.jsonl",
+      "sha256": "888929e1f049f4b7c1fce94fcd15ab08c09760c4d9d09cdbaf3996b4534b2d6e",
+      "normalized_sha256": "76ab193766409e679f65c4e9bc9c59eb594a0601be7ca3bb035d5f02505ef23c"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-4-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-4-child-0/episodes.jsonl",
+      "sha256": "6413f745ce20d80fe7992d36097947501e7ccc3359aa6172fc51853f29cc2041",
+      "normalized_sha256": "ee3bc3694621c43458c7e702db9fff968b2d68489204c6274dd22d8b15735c52"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-4-child-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-4-child-1/episodes.jsonl",
+      "sha256": "c1de5d39e6e1fc1bf2b19376783630b057b394edbe2900b2bf68d3f7e5910ffd",
+      "normalized_sha256": "22384ba0debd9806116d1f31bfc0ab2ac403b8ca5f9de282054c5b0341562cbd"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-4-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-4-parent-0/episodes.jsonl",
+      "sha256": "e4ade98ac3bee2912e281a35bf01256bae9226924ca350c8cbd27d230bb980d4",
+      "normalized_sha256": "e5c4316462d6cca0bc13605056733c06e730ccb0f646fa20012684e1cebb6deb"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-4-parent-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-4-parent-1/episodes.jsonl",
+      "sha256": "955a76f54f8b0ce2eb70416009553f7e65c0d6fbb7d2c86003f60ebe771ac307",
+      "normalized_sha256": "b31079569fc0a8d727c7fc4a3b12c0881faf06880fac41c5347863319c10311a"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-serial-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-serial-child-0/episodes.jsonl",
+      "sha256": "147c182f2073666e1bef6b1ed412300645779a9bd9d4f1fe5555e760c2f6d466",
+      "normalized_sha256": "1edaff93963b2578bdbcd59cd38c7d9c918708e9c25a935f5fad12ea6b23ce54"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-serial-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-serial-parent-0/episodes.jsonl",
+      "sha256": "9a2e0923bb015153b22455fc50836d0921d1b9e28f7362ea5fb1d4eafe382607",
+      "normalized_sha256": "7f185a6bcac524e8827a80118315c6bdacc7d3815736a3101219cb6f14b17047"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-serial-repeat-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-serial-repeat-child-0/episodes.jsonl",
+      "sha256": "e3eaab242285971846e5ec2a5b6a5cfd0b1d88c7503d4ba936c910f50aed3b9d",
+      "normalized_sha256": "f86cad2a19e62c48a1b850e7b3906b57be3ca3593630ff1ab8291710c91b538f"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-serial-repeat-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/profile-serial-repeat-parent-0/episodes.jsonl",
+      "sha256": "66e326446ea7c8893e8fc6f5e12b76225609f530bea49115f62383055b69f669",
+      "normalized_sha256": "50e8991bc1e03525738905091daf905784cc19ad79f161ed77748e61a755c4b5"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-1-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-1-child-0/episodes.jsonl",
+      "sha256": "a2d9b0b5367c53e6fb8926f23f1089c6e6b462a9f476e91186cfc35b085f05b3",
+      "normalized_sha256": "84a4f94a598ad41ed5c450087f4054cd54629e869e79c25aeb90a31dbf15079b"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-1-child-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-1-child-1/episodes.jsonl",
+      "sha256": "5bfe7420588d4809490bc735950201aba1ed6bea9fabe54273bdf267b3eca23f",
+      "normalized_sha256": "5a3e241a05a2fe0073ca4f644cdcb06604b5e4a376f8c0b26489871c5b00a9c4"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-1-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-1-parent-0/episodes.jsonl",
+      "sha256": "add07dc180b24dde26aba753244a950c2e985ebf6f2c3fcc40d1983e6d02cff1",
+      "normalized_sha256": "47b95ce616a8e6f354d0060c57b5d3ae9cfe0bfedb0d263cd0567e4a8721f43c"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-1-parent-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-1-parent-1/episodes.jsonl",
+      "sha256": "057d1f6da5b2a3c89eaace79424139aa9e718f494b7f22ee9195b4ba2e972e3a",
+      "normalized_sha256": "a7e36404ee2b191af7296ea145762c7c7fb626cef65f15240125287b54f4ae69"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-2-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-2-child-0/episodes.jsonl",
+      "sha256": "12f65829ef87e6a44cf7c787d62c73feee02ec8f76388c9b95a4ef1cf8c383e7",
+      "normalized_sha256": "8eab1ec851003fe6423ae8461eb7f546c1bf9067fd4ee55d4a8a1f9653191414"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-2-child-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-2-child-1/episodes.jsonl",
+      "sha256": "aaec45fd686e96392d953c5d48b190899cc1f7db129923d6f6c21d389f3d9cea",
+      "normalized_sha256": "14d2a9cd4f6b520a5150a3f815f0b6723a8c4d40b4b7c71439a92b66191773fb"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-2-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-2-parent-0/episodes.jsonl",
+      "sha256": "1ac42951bce0da581377438b54b4c281014bfe7ec7faae3e31341d1a8aac06ad",
+      "normalized_sha256": "8481727b25731d7f258db49db6c55051e4cde3631fee66f9f9dd4dd24882a3aa"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-2-parent-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/jobs/repeat-2-parent-1/episodes.jsonl",
+      "sha256": "c0a02e99eaf75e877d66b5edf72f2fcfe53854e39b6753816b3c799863a7b67e",
+      "normalized_sha256": "c578ba749dd795eee93881dbdaee5fae053f05eba68945c009901ccec7bef8c6"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/phases/confirmation.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/phases/confirmation.json",
+      "sha256": "628ff62abca9a6c45d21e6c538cc9bc0349d2f4a813c992640923e9d09e1d00c",
+      "normalized_sha256": "9d57fb55c8de0db9c67ea6f5f0ab5b776acf934132ac6735a3a5ea20e2115676"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/phases/profile-2.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/phases/profile-2.json",
+      "sha256": "b1a4850379c51c2a326315f632e3b37ff9781d8066805e81f488b6679e6f8586",
+      "normalized_sha256": "ce76063253731d294538ac15c211c75bb8be894cdf198e9380dffbf13566d096"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/phases/profile-4.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/phases/profile-4.json",
+      "sha256": "7af361d6ee0ff7630bb601fe4cf25fd2f44599d780283685aecd207bded8bf02",
+      "normalized_sha256": "b63a363f23fbdebde46375fc612ba9844f08c4a5a9494f3962e7b4249e18f53a"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/phases/profile-serial-repeat.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/phases/profile-serial-repeat.json",
+      "sha256": "e5f1f3b521e3832264c30c94c58ef86b1e9152f41b4d283f48fc5b83419d779d",
+      "normalized_sha256": "c97925627bad5f3b2fe05374c28ad21132f0d76b5be093e3325cb705171b0a92"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/phases/profile-serial.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/phases/profile-serial.json",
+      "sha256": "0be6a886cdd9ad96fd671f24751a3ee0ccbea202c7166ea556c12eb9dbbea50e",
+      "normalized_sha256": "b68c68cac703053c739365c90c8d1429de51752f7f9b3fbc90f96a5eb6394fc9"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/phases/repeat-1.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/phases/repeat-1.json",
+      "sha256": "f95973a629c4357ff9332453a4c59a95fdd6e0865eb17f72620bc12bf5859768",
+      "normalized_sha256": "b3c5fde888da093b5932d78730d0a5d5aad2ec31748156efe0c33946c1d0e5da"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/phases/repeat-2.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/phases/repeat-2.json",
+      "sha256": "0e251e8bf096763c8f0e3afd634c365ac676d0da83390134aedb5f44ced2b0ca",
+      "normalized_sha256": "5f0c7b02d4adf5d62dcd418056d22fdfeee712f1acd67b94e4e585f78c3a5196"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/confirmation-20261011/session.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/confirmation-20261011/session.json",
+      "sha256": "586e68ec432085fefb10d91c757e07f1f134979fc1c25f759a25af81c395bf02",
+      "normalized_sha256": "6b062867ad42a611a52771273636238abeb294d9f4d55c5d41ba3ee71b1bdfd9"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/child100-explore/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/child100-explore/episodes.jsonl",
+      "sha256": "9a5644c79433526ee894f6dbd857c669d35aae4660ac323d8c41b38d65289149",
+      "normalized_sha256": "aa59ff60806ebd9c9ed5f44e4fb3d9c9bfa63a37223eccd86e4fceec603fa9a2"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/child100-explore/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/child100-explore/run.json",
+      "sha256": "8c2e8ed1ba26af437c422f274495730e6c87b3cdc52b6ded28c3de8be7242c58",
+      "normalized_sha256": "c9ca85d2593686d9ba93092415c02171bef971367f65d23fb24725486e2b1df0"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/child500-explore/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/child500-explore/episodes.jsonl",
+      "sha256": "f5d9a47d2d1c2fd42464c2de783c5171842542e96d24eb8f87a1d45dca8f076b",
+      "normalized_sha256": "54bfef492e7857b110205a03ef6c75650572632bf89928517e2ff4ea6e6df5c3"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/child500-explore/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/child500-explore/run.json",
+      "sha256": "6d43d0ca85a3d84baa5d33925680eb33ff314dfe63a7ca01795f6741537256a1",
+      "normalized_sha256": "600c958f5cf3d95a87026f5ca6403b63d51540bf065d7225a635e514afcffec7"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/parent-explore/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/parent-explore/episodes.jsonl",
+      "sha256": "145f25d44bb76a7c6b0062605e07b2299fa34b87373ae50e8c7420c6ec76d718",
+      "normalized_sha256": "a5c8ee4a72827cfc051c403bf250ec8de1dc5341dbecadc999c966e5d4b16dbe"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/parent-explore/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0-lr5e-05-s1702/evaluations/parent-explore/run.json",
+      "sha256": "ef3f0ccf88004b479514fed511835dd9949245e957dfc788735dcb83919f0b14",
+      "normalized_sha256": "4f4cf97899ea0644fb5bd38d549d200a6d194837dd27005629737f5ba6101e2e"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/child100-explore/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/child100-explore/episodes.jsonl",
+      "sha256": "f98c089138a02f9be932c60468ef9197b8f006e2b9c905136ff78d8b48a8fd55",
+      "normalized_sha256": "e3c4dbbd0ee8bf4c5765c8c4e01a4b7e222521ca777cb0f2376be14f604abf62"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/child100-explore/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/child100-explore/run.json",
+      "sha256": "17655969e04676a09b4d9313b36f7fc4be1bc0025967da0306a7c05948ebdc66",
+      "normalized_sha256": "e916176df19397f1034363dd587d475b62e2ac3c56544441a106e7100e79ab6b"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/child500-explore/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/child500-explore/episodes.jsonl",
+      "sha256": "adef5bc5c43a8726e9a768c3d64a7cba87ef3ebf845db7d02e315fbdc0d8c497",
+      "normalized_sha256": "c13b13fbd986e9a52eefc2541a1f3f720d14dfb57d1cf750e708387510d43c5b"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/child500-explore/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/child500-explore/run.json",
+      "sha256": "331f6e8de54f27a9cdb271cc6b29ed9abea9b6dc67ec2136d3d95b9579d0adb8",
+      "normalized_sha256": "6cef7223d5f52b453f913f704fd8d15ae060a11605f4b19e03d07aa979d2a275"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/parent-explore/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/parent-explore/episodes.jsonl",
+      "sha256": "283142e8cef19408dc9d7b2a0966510fd699923b755009cfcc5ad8c051f678a8",
+      "normalized_sha256": "a798e5a8d88b8df77749ab665965a2fb58e1d0f9feb7a3e419b0e2665d8a0f7f"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/parent-explore/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/dev-r0p5-lr5e-05-s1702/evaluations/parent-explore/run.json",
+      "sha256": "fabe8f65387a2f3c6094b69c12604c5823773320d0cc1cc3ec4d82006e768bd4",
+      "normalized_sha256": "24b734059064ba5b2787377f5d24e711ec92df82b69ad0814d3a1f787954416d"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/first-experiment/evaluations/child100-explore/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/first-experiment/evaluations/child100-explore/episodes.jsonl",
+      "sha256": "f4ad1f6e0623c55d998ffe7168fff68358d1674c28675f92db8b69688763897f",
+      "normalized_sha256": "40530843397e0cf36a732d742cdf38824e391b51ab0824cfe150b1bc4f6d6d0b"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/first-experiment/evaluations/child100-explore/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/first-experiment/evaluations/child100-explore/run.json",
+      "sha256": "2de1021aecadad640bd7e9497597445c04ac63c270b6aa1badb347f0f32cc871",
+      "normalized_sha256": "61f29cccfda9b278282cf9dde1b4fa802dc9c0925edf08d13dda5fc358dff1ef"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/first-experiment/evaluations/child500-explore/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/first-experiment/evaluations/child500-explore/episodes.jsonl",
+      "sha256": "304ec938de4f63570087e36c53ff764597887e6de677d05bcebba73f485ef76c",
+      "normalized_sha256": "727f2bcc675778a5e4136001afdfce23803f56cc0eb956af8b9027628fbb6e20"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/first-experiment/evaluations/child500-explore/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/first-experiment/evaluations/child500-explore/run.json",
+      "sha256": "5167609e935bfeea0ff722e9b01ca110b68aa160cdbc2caf619a6aa055f72d72",
+      "normalized_sha256": "f6103e8e582de0f3514a78c3d4769e3833ce59faf06cc2f5afe1ee8305298dff"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/first-experiment/evaluations/parent-explore/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/first-experiment/evaluations/parent-explore/episodes.jsonl",
+      "sha256": "73920c43d1e0cc5eba8f1a66a1ea699a787af65283090af86f4049444db18f6e",
+      "normalized_sha256": "0c408b93cf06fdcafdae637521e9d2c25451272bc465e0aeb37a22c4b12a32e3"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/first-experiment/evaluations/parent-explore/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/first-experiment/evaluations/parent-explore/run.json",
+      "sha256": "239909f5a776414ef0139836eaa2119cf8e6039fbf2a05b661cd85cbda9ffb92",
+      "normalized_sha256": "c9522b5f85bb637ce485ecf06cf67ef0faabc0c74647721257dc70c1cfc32244"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/parent-explore-repeat/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/parent-explore-repeat/episodes.jsonl",
+      "sha256": "f95f3a35773353df4f1191cf3755b9d687964a8f4a847551c8362b4789d97852",
+      "normalized_sha256": "65ace6fcf106a18292fa8673878d17b8301f168d0b8993289393fbf49950079f"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/parent-explore-repeat/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/parent-explore-repeat/run.json",
+      "sha256": "a8a8f6fb1b7792884148c7f5e967340d3e8872fdaaa59aca6c1edb125bd263ca",
+      "normalized_sha256": "f08f8a750bb6e58dbcdbdb7c999f22472501aa4296c488f1729432c9ddbbc9f2"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/parent-history/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/parent-history/episodes.jsonl",
+      "sha256": "d9dec88184ea8f992db57a20c4ea6daf13c610f14b6382073672854ed4cc6471",
+      "normalized_sha256": "757726e9ee7ef7280c0a8d3c0ac48285c013bcf18bd5d35c2c660331171cb5e8"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/parent-history/run.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/parent-history/run.json",
+      "sha256": "72d7791a5493fb7cdfccdea04b96e5411c4a783849256eed30517cd27ba78f8a",
+      "normalized_sha256": "dc8660f933fd8293fe6d16dd1de4ae2be7930fdbb31bce0232631004af865df1"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/confirmation-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/confirmation-child-0/episodes.jsonl",
+      "sha256": "7c8d92c7420b0a635d52dd96f1622100f4010773cd36388a892a0de9ef5b432a",
+      "normalized_sha256": "81a00b33f50fc5144aecc44074d016e468cca9f2c2f34812c9cad28b24bc5772"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/confirmation-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/confirmation-parent-0/episodes.jsonl",
+      "sha256": "3977d52d4231feb0c3a1e81d408b027f213f535c8cb368991d4ecf1259d17bb3",
+      "normalized_sha256": "e827ab2e146f44fdc9dfc06d169377ecb4555de5933ca19fd3119e6320f707dc"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-2-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-2-child-0/episodes.jsonl",
+      "sha256": "c833e00c238dc186e0da9e25c65e90b37da88f58ee577ee66c0d259709101c96",
+      "normalized_sha256": "4c6dcfcb32901f31144514dc17e2749d0fcec1c2eb179ec6702ce077c5d0a73d"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-2-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-2-parent-0/episodes.jsonl",
+      "sha256": "fa79302111f052f3690589be009f97dd1d6a3c16261fed3d4e9065542322e5c6",
+      "normalized_sha256": "a340b33781299b32924c010cae0bc3403c1ddbb2e11e81f0970eff64887ea3bb"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-4-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-4-child-0/episodes.jsonl",
+      "sha256": "5dadf3780bec27c04d6666f8d8908c2b4ff042bc50e62fad1f0ccbeef93e75b6",
+      "normalized_sha256": "6452e514c90e500445a8e8b64f10ccc84214d9e18d5337a9061ee68087d98e58"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-4-child-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-4-child-1/episodes.jsonl",
+      "sha256": "9bd8151fa2a19b14884b8e0d6dcef5a77720fe19041e3653704c9bbbc8c42b0b",
+      "normalized_sha256": "4a27e8403242d4693aa2b826f1197998a2d6ca5288fe3da4b6dfeade342ebfd2"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-4-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-4-parent-0/episodes.jsonl",
+      "sha256": "8ed3c1ca4bdc05d5b8902e78877aea61b46fd04c89d2e88f06c7d374725af32b",
+      "normalized_sha256": "f699cc37f80c44e38b08e0d3f4ef0009691ee0808c1e6fd8f31e99f7c9bfe3ea"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-4-parent-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-4-parent-1/episodes.jsonl",
+      "sha256": "db4b52c70b39772d6a84d606eec1496b80ac8b781356cf2298ddd390643e230e",
+      "normalized_sha256": "ca88d623026e105f902eec360fed64d52726bfd3caaf04f1a674cc0576e38d36"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-serial-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-serial-child-0/episodes.jsonl",
+      "sha256": "7d51124a0071d2abdae03ccc393d72558671e3013133248a77cbabc2b239ce9d",
+      "normalized_sha256": "7031aec71a8709e7c9468618f299231475da8f0e5b98e50deb6130bbf1a4a9bb"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-serial-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-serial-parent-0/episodes.jsonl",
+      "sha256": "fb1174f4eb09514f6e10254f59cff34722dcc4de169479177f775289a38eeadf",
+      "normalized_sha256": "a2fe65473f63e1bf59c0684c991d07811f9d81218eacecb0df69559ab91213f2"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-serial-repeat-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-serial-repeat-child-0/episodes.jsonl",
+      "sha256": "f8d50b5adf3254bc06c6391d495939d2839c75295a776388604b53d86acb6580",
+      "normalized_sha256": "03c5cb7cf62280258eaddacffba267a919bf81f1498fbac1dc0af4557efc97c1"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-serial-repeat-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/profile-serial-repeat-parent-0/episodes.jsonl",
+      "sha256": "fd8cb3fa44b71dd3b9aeae568c8d183c67bdf9e0bb63fee772ce8a4a625957a2",
+      "normalized_sha256": "6240fb29ccff113ca1c74b86903713b838c41d258e23a02272ca11d83bfab1dc"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/repeat-1-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/repeat-1-child-0/episodes.jsonl",
+      "sha256": "8f58c5207e3752c6211ea5f81e40a7b3c77a0d48a1dc5f2dcdcb2f33745b1f7f",
+      "normalized_sha256": "93a54212f0b4f68887085db70b8759d05c569e31830e1129da149fdc8d3d71a8"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/repeat-1-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/repeat-1-parent-0/episodes.jsonl",
+      "sha256": "c7f97abe7088d2fb0230e4d3be673f6eac62089b3034aa1683f0ab55647d435c",
+      "normalized_sha256": "c1de63bbba16394a703b17af841fd61c34572eac0df22020ef5e979bfe158acd"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/repeat-2-child-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/repeat-2-child-0/episodes.jsonl",
+      "sha256": "c40f75b49206f9112ec49612b045aec530685a07ed67d088fe98025b8d40f0e6",
+      "normalized_sha256": "63ca32358f4a04b8adef3ed857cd8f83d5252cbd23e06a71ab050dab83a0fefa"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/repeat-2-parent-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/jobs/repeat-2-parent-0/episodes.jsonl",
+      "sha256": "ae5406c43e9294a2b049b856b2318484cdb546ca7c18ad436bb3773bb2287b61",
+      "normalized_sha256": "543c229e44cb3a8afaf5de8c85acb4e7d58945425679f8574560c5a3de7c94c0"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/phases/confirmation.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/phases/confirmation.json",
+      "sha256": "4c70f7fc1da8f4e9ea394d6a4dfeaf4614416ed52ba4a965fbfa8a4eeceee692",
+      "normalized_sha256": "0053c04c7ef7560aebe56cd8bb71477a4378c60714bb269ef13decf574d34ec7"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/phases/profile-2.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/phases/profile-2.json",
+      "sha256": "42debd47b3a5f6d3798f8f8fa79973c8a72176f1af9e5188ebb201e2b94e1fd7",
+      "normalized_sha256": "e9df2f4a70165dd6398d527939c93c9befb2f0f21599eee7cc669030de944414"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/phases/profile-4.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/phases/profile-4.json",
+      "sha256": "7ceb8247028703fd0579e57ea3be6213ce6d06513f3cb64f10654808fc2051d1",
+      "normalized_sha256": "dc7468a1f2366e61a0f32b7d2246d2cd8693fbf4dfc26411be74a2451d495c16"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/phases/profile-serial-repeat.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/phases/profile-serial-repeat.json",
+      "sha256": "73621d5c82f4cc7d1d41b5a7f0228827aac50cfdfa4c5c689624e7d8187ec2da",
+      "normalized_sha256": "764dae8b23f08f3beead4dad3cc5d89fd443606e751357fbcebae51da6cd4d4e"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/phases/profile-serial.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/phases/profile-serial.json",
+      "sha256": "fe07c55d12de186040557306b5715084fb0840df97a102d892dd28689f9acded",
+      "normalized_sha256": "e50d299d990c253f44704eabc1fef819e7840499061c7af42f488424c3881144"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/phases/repeat-1.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/phases/repeat-1.json",
+      "sha256": "c5c153e193e137bcd8a069e7a4c8703935c9418ca4ef2f3cd76068d60670d207",
+      "normalized_sha256": "f31e8df4080115f4950d79f7a6f82b90449718ee542d7c0d6809b851d2b5305d"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/phases/repeat-2.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/phases/repeat-2.json",
+      "sha256": "6abe84a73ed7a429181dfae0d9b8fa7855ff336ad9f87e082800f223af88630e",
+      "normalized_sha256": "1e5a272406f76688853c490996b8ab749bf448a042b183eb5657242b2929bf89"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-comparison-20261011/session.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-comparison-20261011/session.json",
+      "sha256": "4f4c056d1cd93ba8f199b8443ba1f07bfe38f27e26704002ac8c162f24994257",
+      "normalized_sha256": "b5d3d91943b60027127386782c0dea3706ae1e087e47c7ebf092ab519aef7a39"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-1-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-1-0/episodes.jsonl",
+      "sha256": "11e732d931ec00f2952a540e9c4a356bda9ccf6bea17b93258f246b1d8a599d1",
+      "normalized_sha256": "01c97ea3c2040c85765d3ab176d89ae3a76ceb0b12794d6324edcf5f54a44de8"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-1-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-1-1/episodes.jsonl",
+      "sha256": "100433f2542787c1558e16e685b720f2441bd7dfb32737344e97e595482ca63a",
+      "normalized_sha256": "de2884176ce4bd34b578ba587faf70904ce62efb0c7deeee859e834be7de2594"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-1-2/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-1-2/episodes.jsonl",
+      "sha256": "d38751e6d5cff9dde7d0277a0a6907cf5a19c9956bfa0afa14ec55c39de82ea9",
+      "normalized_sha256": "01a6db62f0289b7850019fbf5644281ef249a635b3561132a083a1c164d55e87"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-1-3/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-1-3/episodes.jsonl",
+      "sha256": "1015eedaf835f5b85cfe2f81da3616b1a3e255ff7697384dff2cf73f201b01f7",
+      "normalized_sha256": "3a81c202377204281184c23d8dd33dda4d29a019248fb349112d40c8ea87b840"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-2-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-2-0/episodes.jsonl",
+      "sha256": "c093ac48d6baea20300af6b7326829d23bb601c9b54ea3b41ce72e09ff1269b9",
+      "normalized_sha256": "05dd200067e83868dc703332ff5b7d2cc5c39bd57e657f750b27b15d356eed42"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-2-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-2-1/episodes.jsonl",
+      "sha256": "139615762c4373e52366aa8fc394c092dc06083ab85f7c64c4b01a334d7b498a",
+      "normalized_sha256": "2eb48125066832e080402a235d887c7274b05d7b9c305ca9e505a8694725158d"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-2-2/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-2-2/episodes.jsonl",
+      "sha256": "fabe8b80323b5963d8765e2a39dfa212dace39a906878c241510e740d9a87505",
+      "normalized_sha256": "26b77c8da84126da8861f650494e08693c2a2abf668e19808b4ab3cf8be0ef1a"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-2-3/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/characterise-2-3/episodes.jsonl",
+      "sha256": "4366ef7c61ab4496bd7b347fe7a2fbb325c497dacf25909bb9628bb379854249",
+      "normalized_sha256": "24a280995a7ac02427cf505473b1611e704d38e675009ae615aa7e9e8132ca59"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-2-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-2-0/episodes.jsonl",
+      "sha256": "62c3bf0985c6dcda5167d86b4c4bdb1892f877cb12e14da310be2942595c3376",
+      "normalized_sha256": "4e94bb0723ed7f3b1cd745d58b6c0aee6b20bb2936ef59760ce59baf0b98a0b7"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-2-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-2-1/episodes.jsonl",
+      "sha256": "250c15a50dd684a12fdfc959976049e6979a4c6f2291a4e9be649539537feb24",
+      "normalized_sha256": "f049dacbbe7d7ae44fedc13074edcc3b911ed0f14fedb1d3c9f9747c52157914"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-4-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-4-0/episodes.jsonl",
+      "sha256": "c73ebc642ac0cf6812077a5b672e385826eae838b7dca0a3c1c4179599d44c2d",
+      "normalized_sha256": "0dcd6cca3e142a5bbe5942d5198f4ee4239be25b88dbb7d82e681613bb2f693b"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-4-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-4-1/episodes.jsonl",
+      "sha256": "39a57124a7f7e6264f9d7b9eea8a034ceb36ca84b8b51adbea6140a8417af6b1",
+      "normalized_sha256": "f9e0ffb2f8734f57a6c550461c912b96503a69d3ff8706ca9932ea7221b2f451"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-4-2/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-4-2/episodes.jsonl",
+      "sha256": "b8334247ddcd0ab3bbd6f935391ccc59165d92bd02dc4112e10b47889eeb7590",
+      "normalized_sha256": "32759992b2d83279896b05ab5738dc428905b5681322d013bcb20c85b45a149c"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-serial-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-serial-0/episodes.jsonl",
+      "sha256": "017a7cc4011e9f1dfa927859987bfa35a80ab2b2147ded74e77bb16ff04f439b",
+      "normalized_sha256": "c0395e8ed062808ad2892543518ac6ccc80faa03fc1f020eadef77985db24464"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-serial-repeat-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/profile-serial-repeat-0/episodes.jsonl",
+      "sha256": "d19e9fad72df757c2f89c6928c3297fc941cd581c2f6eeb119cfb8177e977fe7",
+      "normalized_sha256": "30fe2f2b633cc5d2c2f041ee87d4c3ff20ab9a1c5eacecb2c847258f12b5d71c"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/screen-0/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/screen-0/episodes.jsonl",
+      "sha256": "b5066b01d3bf5f9a621a739735ec83044b207afecaf23e04fe02a00ec133bde0",
+      "normalized_sha256": "cd528cc54587f01446c3cbbc7091cb25df48f1aeb85c5621abc91bedf707f5bb"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/screen-1/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/screen-1/episodes.jsonl",
+      "sha256": "5ec34a509880941bbfe5bd000fd16815f33d3d8e2a03d14af46911c1e50d15e3",
+      "normalized_sha256": "65d351a157157e556d20c42aeedb42c1e654cd9c8fc4dc04df27e71e3cedf81c"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/screen-2/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/screen-2/episodes.jsonl",
+      "sha256": "dd1a733eeaeaa37a73f094609cd6da915c75e658d79c139b1c052a27a3a0f998",
+      "normalized_sha256": "572b1f1f0178064a65913f098f064be34d661f04d83d73691c0e8130b7eaa0ca"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/jobs/screen-3/episodes.jsonl",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/jobs/screen-3/episodes.jsonl",
+      "sha256": "06d74873258ac66ceb527c5c07f9f27a3224ad2457df980abcca5b9c5a4400e7",
+      "normalized_sha256": "44bf58d527c9b0fcab8c6e965f374e148711963f348d5842435f9c19030460f3"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/phases/characterise-1.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/phases/characterise-1.json",
+      "sha256": "6b782c7de7d50c161eb87af8050ea54d7bf3bcbcb5cf9cdd1f069ac24ced2396",
+      "normalized_sha256": "27409d129c412a800380d00bceb471578a29e6aa16e46eba4004d1a0be41a876"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/phases/characterise-2.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/phases/characterise-2.json",
+      "sha256": "08cc1c1c304301eb9b3478482b137f2b3f444f25b7a7660d54667cc13598d299",
+      "normalized_sha256": "0e5ab3d7470d181f5688c40518578e646408a5cf72f6ae13dd13ca6e1b6cad2b"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/phases/profile-2.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/phases/profile-2.json",
+      "sha256": "7bbfff1c76c2682dd731c5fb812d46d3b2e36550139a1a98332b9ecec156bafe",
+      "normalized_sha256": "3a2446b981ea73a11b4b23c573a3a1bc283a138d2b4bfcbb81c9736a3321c520"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/phases/profile-4.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/phases/profile-4.json",
+      "sha256": "0dad2d7cae3b606c83b9658c4d69bddd2ed42dca3108cad3d600b2b9bcc9854f",
+      "normalized_sha256": "9d3887f08c331733a813fce06000df11253495eb2199e612b12f9cb7ea732d12"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/phases/profile-serial-repeat.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/phases/profile-serial-repeat.json",
+      "sha256": "155195c48d728f0809f205f0410ecabce3cb1a6c9da68a00b4fb16d64e091a10",
+      "normalized_sha256": "9cfcbe8056389d4da675fe15a0fb018f43c2d06d2ff03e517edd7e54597f3d09"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/phases/profile-serial.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/phases/profile-serial.json",
+      "sha256": "c5e72422268b93a66df0f0e59fbb4f8c128e5ea69cba21246c2d287e0eb03a00",
+      "normalized_sha256": "fe25d923684fc6898be5b095e5e189b485b6864a97325bf13070ad11f1cee267"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/phases/screen.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/phases/screen.json",
+      "sha256": "ba40dcd6e41761bb26d52d80265220d622be08e3321455f9fe5a87d28a7e7504",
+      "normalized_sha256": "e9a372d44ac1ed46772858b51a80488310e28f77d43f40234362af5afacc6112"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/records/runs/task-screen-20261011/session.json",
+      "archived_path": "project/experiments/opening-20261011/records/runs/task-screen-20261011/session.json",
+      "sha256": "2caf59b28a079c17d47e243507d9cbe369bdae33a9a5642228e636c06d7e990c",
+      "normalized_sha256": "3e3d50a2b10f2b29c1e2e4818977d5e79344eb5eb65ba6ae2c6db4ace95ec1fb"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/reproduced/RESULTS.md",
+      "archived_path": "project/experiments/opening-20261011/reproduced/RESULTS.md",
+      "sha256": "eb7b7eda3ff51846c5b2512e6f64e695525f2fc0d6f86c57bdb3c6b57b2eec66",
+      "normalized_sha256": "d5d81a2fb63762b96459acf2841088fac572e36f7cd8b16774f241510c9a2026"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/reproduced/coverage.json",
+      "archived_path": "project/experiments/opening-20261011/reproduced/coverage.json",
+      "sha256": "404c4ad921f7c9c1ce9a5501a739335f2b67a5f7e05244648ae8b1e6fef7fd36",
+      "normalized_sha256": "0d511808d14f1e98178ba780d21b0c6544ddd5a2b57c06f0e99a0ac6a6251f2c"
+    },
+    {
+      "previous_path": "experiments/opening-20261011/study.json",
+      "archived_path": "project/experiments/opening-20261011/study.json",
+      "sha256": "abdda3b4d2d9176fd25f3227f717b2d2edec465a64c3e6cc45c8f6016b93d203",
+      "normalized_sha256": "4d3403275b1a32f3a894100de9e253ed899a6921cb7913d0b2d37cf732ab7cd2"
+    },
+    {
+      "previous_path": "experiments/pilot-20261010/summary.json",
+      "archived_path": "project/experiments/pilot-20261010/summary.json",
+      "sha256": "dea2bb9c3c7143310646b24b00038b18d50310bdf8a24808828ee9d66d7501c3",
+      "normalized_sha256": "85ab854c4e8b432ea07c297cceeacee349b7b20724d5d4299c63f9dedbf8ac76"
+    },
+    {
+      "previous_path": "experiments/task-comparison-20261011/PROTOCOL.md",
+      "archived_path": "project/experiments/task-comparison-20261011/PROTOCOL.md",
+      "sha256": "40679befe98fda98367b019f92746a375da2f7f5c5b79ca96a7e18a46118669b",
+      "normalized_sha256": "43a256574c2ccb20247cbe1f69eeb5914ec0822d3743153575c49b5023947ba3"
+    },
+    {
+      "previous_path": "experiments/task-comparison-20261011/RESULTS.md",
+      "archived_path": "project/experiments/task-comparison-20261011/RESULTS.md",
+      "sha256": "817f28657a7711b6267c29c86a78c62614e07d66d30a04ada692f562753b38bd",
+      "normalized_sha256": "16337723ae90134e46c8fbb330231a5448a4a5d7adf559c8a9f1856b617d1c61"
+    },
+    {
+      "previous_path": "experiments/task-comparison-20261011/design.json",
+      "archived_path": "project/experiments/task-comparison-20261011/design.json",
+      "sha256": "d7ef1c2c5b265bfc9f1d9ad4af29ba7c9951a8ad25ea366cfcb1e2209dbb913a",
+      "normalized_sha256": "669a193995b67abfa564e256b37714db4451db4f8d4af8f46485ccebd38cc8e5"
+    },
+    {
+      "previous_path": "experiments/task-comparison-20261011/performance.json",
+      "archived_path": "project/experiments/task-comparison-20261011/performance.json",
+      "sha256": "107d23ec2ed5cdb8ef82c96168fda83ceec16a180b1b300901ed79793d1ee8bc",
+      "normalized_sha256": "57ca0c65abe47aa9f083ab3e861bfa325afc96a9e230119bee0b451a679fe554"
+    },
+    {
+      "previous_path": "experiments/task-comparison-20261011/report.json",
+      "archived_path": "project/experiments/task-comparison-20261011/report.json",
+      "sha256": "96a5a5e044275812a522293a39bf64830a56cdafb0a600eb272936d9052196b0",
+      "normalized_sha256": "23f08dc3c7c0bf7dbe6bd932c5af62129879108d09f25edd90b136824d8d6703"
+    },
+    {
+      "previous_path": "experiments/task-effects-20261011/RESULTS.md",
+      "archived_path": "project/experiments/task-effects-20261011/RESULTS.md",
+      "sha256": "de34ea86194805ccb16c4237b5752e0bfe067813703da0290b02c7829733ce53",
+      "normalized_sha256": "ec82a60171738aa5fdda8f3b32f77f243800cb762766f7c8576ff0a47bb26342"
+    },
+    {
+      "previous_path": "experiments/task-effects-20261011/task-effect-matrix.json",
+      "archived_path": "project/experiments/task-effects-20261011/task-effect-matrix.json",
+      "sha256": "5c01faded15e120c7211a6d5fd5914cc95b2d7f19333d72a17837bb2d8fecbba",
+      "normalized_sha256": "9ec417de2194fa51700c813f22c890e7fca2e82782ae1a485d86bb78dab7fb57"
+    },
+    {
+      "previous_path": "experiments/task-screen-20261011/PROTOCOL.md",
+      "archived_path": "project/experiments/task-screen-20261011/PROTOCOL.md",
+      "sha256": "91690e429b6faa471550529a0f16e3d0cb0f1eeec8aa3c8ec1fb0be4937c1bbf",
+      "normalized_sha256": "1e8c3f3413f82e345cf91912ec5f00dad97bd4204dee57e4e4de3aaf3ee29e26"
+    },
+    {
+      "previous_path": "experiments/task-screen-20261011/RESULTS.md",
+      "archived_path": "project/experiments/task-screen-20261011/RESULTS.md",
+      "sha256": "0b9608051d59fc6182c35af6988be608e6591912c12e73faab70cea33a2e3658",
+      "normalized_sha256": "85cb710149375699390bd23e415fee483c05d0f8dc59c874bf052776773f9820"
+    },
+    {
+      "previous_path": "experiments/task-screen-20261011/design.json",
+      "archived_path": "project/experiments/task-screen-20261011/design.json",
+      "sha256": "fe177711683c95f1cbdb853986f034e858c2bbffaddad984214a664e08916b80",
+      "normalized_sha256": "ab11f3c2346d1559734b666f15d3e635776ef9209f9b19f5d2523d62785e3826"
+    },
+    {
+      "previous_path": "experiments/task-screen-20261011/execution-plan.json",
+      "archived_path": "project/experiments/task-screen-20261011/execution-plan.json",
+      "sha256": "58da1a1952e7efd84c50325b098cd7cce00081dfaa347d3ab65a558f5a7be42a",
+      "normalized_sha256": "374ba3238795a458ccff7e5644a82e15e36a0dd6b666a59f307cf662b2a6b8f4"
+    },
+    {
+      "previous_path": "experiments/task-screen-20261011/pressure-catalog.json",
+      "archived_path": "project/experiments/task-screen-20261011/pressure-catalog.json",
+      "sha256": "46cd77148230b1fa78b819a96401ee66854e1d0570f32be65f294f349a0729ab",
+      "normalized_sha256": "b35c939a52f2b3e155dd44470052f5cdf8f18fe4c1cc0f78612636d30397842a"
+    },
+    {
+      "previous_path": "experiments/task-screen-20261011/report.json",
+      "archived_path": "project/experiments/task-screen-20261011/report.json",
+      "sha256": "16198afec508976470de712ed43bcbcedc0775892c225ea02c76679a749a298f",
+      "normalized_sha256": "bbfaa6703d79a68cef2c277d6c49a8ecd39d20311c7a5a6b712ffcf58b00551b"
+    },
+    {
+      "previous_path": "experiments/task-screen-20261011/selection.json",
+      "archived_path": "project/experiments/task-screen-20261011/selection.json",
+      "sha256": "6bc74f66a29d80189084bea14ac2464d6386918c94331048cd56876b225051ab",
+      "normalized_sha256": "7f785fa97eb2ae70d4c34213e019eff94f20623e25f3fecb88acfb5bcbd979c8"
+    },
+    {
+      "previous_path": "policy_verification/__init__.py",
+      "archived_path": "project/policy_verification/__init__.py",
+      "sha256": "83affdeb1f65ccf60eed0e7ed69d0e1410b7bb1e80429b059eb019e7033675ee",
+      "normalized_sha256": "116b3a6978bb6cf75c64592e862a4c1f8bb47fdaf26615442107e442a68e15ac"
+    },
+    {
+      "previous_path": "policy_verification/__main__.py",
+      "archived_path": "project/policy_verification/__main__.py",
+      "sha256": "482b8693e2fe6dbd732e3d7961e03827d3efa187bad11d29da188be580ebbeea",
+      "normalized_sha256": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d"
+    },
+    {
+      "previous_path": "policy_verification/analysis.py",
+      "archived_path": "project/policy_verification/analysis.py",
+      "sha256": "10ac657764ba8a93bf6065a9d9eefd20f1782d3b7d9c803fa208b84c97c1173e",
+      "normalized_sha256": "ca2f31431150e1a9e71cbce8faeca98958820f2586d8a91aa83957ee1f6d9e8d"
+    },
+    {
+      "previous_path": "policy_verification/cli.py",
+      "archived_path": "project/policy_verification/cli.py",
+      "sha256": "be239913c93573cdabcfa128a526d41263066b6f4a225036f057f357115b7d2f",
+      "normalized_sha256": "54cb1d0f6386c5f161fdb2145b08f41e63334639d33ceff8a41b903714878e76"
+    },
+    {
+      "previous_path": "policy_verification/fixtures.py",
+      "archived_path": "project/policy_verification/fixtures.py",
+      "sha256": "022f8618a22264c05d8410156d71a5891e30db499f269dbb1ccb191eb71f9b66",
+      "normalized_sha256": "5b0a806d6f03f5abd1ba0839dc59fa02edb6ee1b2319fe1c8333163be97f724c"
+    },
+    {
+      "previous_path": "policy_verification/models.py",
+      "archived_path": "project/policy_verification/models.py",
+      "sha256": "c2287ba0be3b0e83cbcf006c2f857244ddd5df1cd5750cadcc566565e979ed57",
+      "normalized_sha256": "6952628c9653d4e73d6d6a9b55b225fdde464475046e555ac52b176ecf8f0bde"
+    },
+    {
+      "previous_path": "policy_verification/planning.py",
+      "archived_path": "project/policy_verification/planning.py",
+      "sha256": "e43c90c162e7a089445247661263308ff03790a54c270a04c52002990a5ae9d0",
+      "normalized_sha256": "fd3d6daf1a506c50bf89e9fec8f8c37dd78e7cf858e4823bd3a59e2896260aab"
+    },
+    {
+      "previous_path": "policy_verification/storage.py",
+      "archived_path": "project/policy_verification/storage.py",
+      "sha256": "722b2dbac9afad5573220681cccd84a87be89d409440faa3154f59574f39b36f",
+      "normalized_sha256": "3ace23542a574a2ce701e127ed182bc001523443102ded0f775b56db9e9f4a86"
+    },
+    {
+      "previous_path": "pyproject.toml",
+      "archived_path": "project/pyproject.toml",
+      "sha256": "41f8146b9e9be2142105fc0b686f552b5f20c0073aa018e2e58b82ca2647010a",
+      "normalized_sha256": "6e9dc8bd35dd3f3e6e4dd4cc8bb7b38f6ccc4a0ce1f896ab7063511d3f1d6795"
+    },
+    {
+      "previous_path": "scripts/archive_checkpoint.py",
+      "archived_path": "project/scripts/archive_checkpoint.py",
+      "sha256": "b821a9693e12e4ecca0341aca90135caeccd92434332ecb351e302cc5d8894ae",
+      "normalized_sha256": "68e8d39062fd11b0aa9f5f542bd25280b66ab570b48f51c199d7ebda7a601177"
+    },
+    {
+      "previous_path": "scripts/build_task_effect_matrix.py",
+      "archived_path": "project/scripts/build_task_effect_matrix.py",
+      "sha256": "928584d49926dad2b3a8615fe35e5d9283cbc0a96b10b7bafb5e4e5af05d1384",
+      "normalized_sha256": "3c7735d1cfd74339404f4783e365a6e6a9bfcae41cf6241cedae01622b06bfd5"
+    },
+    {
+      "previous_path": "scripts/checkpoint_delta.py",
+      "archived_path": "project/scripts/checkpoint_delta.py",
+      "sha256": "bf1865b840fa2a453bc27aaaf93e974c8718d31b6270c7d0e9f1fe98bf1319d3",
+      "normalized_sha256": "07e7274a6cde5307a2e939639ffecaa5a9e9f28deb00c2f6dce25e9b4a167cdc"
+    },
+    {
+      "previous_path": "scripts/compact_branch_diagnostics.py",
+      "archived_path": "project/scripts/compact_branch_diagnostics.py",
+      "sha256": "bf2c56e9e5e152e88ae02cddf2a0408c70acfd7ff0ff9edf8da2a52b3a944247",
+      "normalized_sha256": "d98e01818529d66fcab7f51ceeb52b46c3b31b37370925c7d198250398616218"
+    },
+    {
+      "previous_path": "scripts/confirm_regression.py",
+      "archived_path": "project/scripts/confirm_regression.py",
+      "sha256": "658e626afec5f244c7adae91ca098c5178ed220473134527de3e70fc6ea150dd",
+      "normalized_sha256": "60c64eabe08235efead7302e6e8f132a6e005f9840c1822c58eddbbe8af2f6c0"
+    },
+    {
+      "previous_path": "scripts/confirmation_contract.py",
+      "archived_path": "project/scripts/confirmation_contract.py",
+      "sha256": "b8ff39c6bb27ab18968dd81da790acbe00b384d7e0c773d1185ebdc0bddf5bd0",
+      "normalized_sha256": "a96af0c3cf0853c2b35c48e8d320a23cc1ecd081f89c973693d3820651934337"
+    },
+    {
+      "previous_path": "scripts/package_confirmation.py",
+      "archived_path": "project/scripts/package_confirmation.py",
+      "sha256": "cce27787845d682ad995b08b1a39dc78829bc7d3b6aa2709334efaf1c2118ff4",
+      "normalized_sha256": "06ee0421d390211644715be42126c64fdeb384f8c0707a5d00fe91d26ce914cc"
+    },
+    {
+      "previous_path": "scripts/package_next_round.py",
+      "archived_path": "project/scripts/package_next_round.py",
+      "sha256": "f71028bcf6803964976fcee276cb8c303c0553640beed0814a6de0813bfb159b",
+      "normalized_sha256": "29eb848775d08c084ff95762d3f438cca9c32b5716109e1848516158f38bbc3c"
+    },
+    {
+      "previous_path": "scripts/package_task_screen.py",
+      "archived_path": "project/scripts/package_task_screen.py",
+      "sha256": "43adbfc701e2dea7631109c51e1c6decee8d9ea68f94c3c9208f5aeaa95f6986",
+      "normalized_sha256": "eb33900415829eecf2f9bbcdfe5429510a137bfc91116b16abf70ef4c2cad23e"
+    },
+    {
+      "previous_path": "scripts/package_task_study.py",
+      "archived_path": "project/scripts/package_task_study.py",
+      "sha256": "16a6c9e7eda994f14e429e9adfa362d66409bb5231b3bd24f79d973d947627cb",
+      "normalized_sha256": "5e9325713eb19369530ead50ee644679aefa42d81d3ca7d5bdb01a73cc237141"
+    },
+    {
+      "previous_path": "scripts/plan_next_round.py",
+      "archived_path": "project/scripts/plan_next_round.py",
+      "sha256": "2ec86c75eb2a97f348bcc87424ddd97c3bfc4c10d1dff230c709f3ddaefa78e9",
+      "normalized_sha256": "f42aa8f0eb4fb94b939bb0102999839951933f596deed47bbd9b55590fee7f44"
+    },
+    {
+      "previous_path": "scripts/policy_task_worker.py",
+      "archived_path": "project/scripts/policy_task_worker.py",
+      "sha256": "bb93d4c5438cac1c2103d0ad2e66ea06890da628164526c3678ac873a0cc14ba",
+      "normalized_sha256": "d626ec07beb7b98170b0634ef83f8a88bb26fa6780b882c9e760eba4a22048c4"
+    },
+    {
+      "previous_path": "scripts/prepare_pressure_catalog.py",
+      "archived_path": "project/scripts/prepare_pressure_catalog.py",
+      "sha256": "0e31ec7c187921351f8a556d68fc1fb10ce1ea15e40bb1d1fa9cffad0ec1dfc1",
+      "normalized_sha256": "c89035a5b71a5fbfbd7316042ed827d53c81d93b7215a62f2f0a47ac6db75906"
+    },
+    {
+      "previous_path": "scripts/render_task_diagnostics.py",
+      "archived_path": "project/scripts/render_task_diagnostics.py",
+      "sha256": "6769ca085e1b3a80983dd1d16d559bcfb89cea2fad2971d6a789549e3fb64fc5",
+      "normalized_sha256": "3f0938766363c85932dc88f5dc2276f92e0ec8f78d84bc360a66af5b2b0ab2fd"
+    },
+    {
+      "previous_path": "scripts/report_confirmation.py",
+      "archived_path": "project/scripts/report_confirmation.py",
+      "sha256": "9cdae696198d27bdfe9ba26132227fc765f214e80562f1552188622d20ac2ea7",
+      "normalized_sha256": "457ccf6fc2680748a7472540eac33950d137e922221ba5637b3ee51dd6ce34ec"
+    },
+    {
+      "previous_path": "scripts/report_screen_comparison.py",
+      "archived_path": "project/scripts/report_screen_comparison.py",
+      "sha256": "bbe2502defac6625163e50c7d8e7df466e709f6e01190aceac51330eb262ffcc",
+      "normalized_sha256": "cac840f1517155974553223a5259e4ee2af8b6558e3f714bc36c6f21895f5711"
+    },
+    {
+      "previous_path": "scripts/report_task_screen.py",
+      "archived_path": "project/scripts/report_task_screen.py",
+      "sha256": "c74a5c3851c0e90e908b217e844d7d570a0b66c55b5ddde50a6a0428957c1899",
+      "normalized_sha256": "1d5b8a4634b77ccc750fa06d294c3829e3752b9b42bd8624d0f9995112c44e61"
+    },
+    {
+      "previous_path": "scripts/report_update_branch.py",
+      "archived_path": "project/scripts/report_update_branch.py",
+      "sha256": "7d155622536d0631070be1c8ad2d43fbfbc5e3f50c1c6634e833f360078d1507",
+      "normalized_sha256": "a04d04a5b6bb84c8c6a1ea40509e4abe4863012c4d3ef15a2441f4dd9008e2df"
+    },
+    {
+      "previous_path": "scripts/reproduce_opening_evidence.py",
+      "archived_path": "project/scripts/reproduce_opening_evidence.py",
+      "sha256": "7bdff2ba348943489c443220d20973fb026eca6a49b803cef3ab10d93fb87d7b",
+      "normalized_sha256": "6f3eb90a9d8985ad4f739b4a77c1779f875df90e0eac465ccadf5b7d53fff693"
+    },
+    {
+      "previous_path": "scripts/run_screen_comparison.py",
+      "archived_path": "project/scripts/run_screen_comparison.py",
+      "sha256": "41fe3424b4af295985362a213d3bb8c3cfdaf4a2ed4a79d46fddc75c9555290a",
+      "normalized_sha256": "ab14b235dee4cfad467760e86a08ca0d4da3bc840505ccdf9cee7c12f7294c49"
+    },
+    {
+      "previous_path": "scripts/run_task_screen.py",
+      "archived_path": "project/scripts/run_task_screen.py",
+      "sha256": "04e18d92e4211acae7258eeb5b309e3e6c8eab47400e2578dbf5a4416027d1c4",
+      "normalized_sha256": "300812771ab997bb92b077f67de550b2811b2b24f1ab68ab24dc008abf2cc59c"
+    },
+    {
+      "previous_path": "scripts/run_update_branch.py",
+      "archived_path": "project/scripts/run_update_branch.py",
+      "sha256": "99e6a30c841f226a940480c805d8f7a707a7763c5fb1bc9c124b82ce550f2f21",
+      "normalized_sha256": "c8fbbfd18f051cb3f64984e92eb87332814651ceb7490204c1e1442d4b8561e0"
+    },
+    {
+      "previous_path": "scripts/status_next_round.py",
+      "archived_path": "project/scripts/status_next_round.py",
+      "sha256": "984313c8202c426ef97414f643244107239700314bf0206835d7d5054f0502a5",
+      "normalized_sha256": "2b724bf8bc0e19bee2149a0b95c4b17f81e119eb0e18c7bd3cbdf07618cfb4e7"
+    },
+    {
+      "previous_path": "scripts/summarise_development_batch.py",
+      "archived_path": "project/scripts/summarise_development_batch.py",
+      "sha256": "3135684e8ff09b9a0dfc1e54eefdd1e3417deb569ac9ccc435b8caad5648e529",
+      "normalized_sha256": "a03c155cc5f44131769a5b49b44cab9521397d04159fb65f1ad1e17c059ee4e0"
+    },
+    {
+      "previous_path": "scripts/task_screen_contract.py",
+      "archived_path": "project/scripts/task_screen_contract.py",
+      "sha256": "e8913c3255f89a1b8513f1c09d59dd91c17e1cdc4c1a224373d757e868da2bfe",
+      "normalized_sha256": "93db856486cd09914bc0d522dc721d528beff2200ea877490107afc925e913ff"
+    },
+    {
+      "previous_path": "scripts/verify_artifact_archive.py",
+      "archived_path": "project/scripts/verify_artifact_archive.py",
+      "sha256": "f89d32a6c88f74c7f7f405d83e444c9b4bb7a95dba702ecada97132df7fac023",
+      "normalized_sha256": "fee9fe056110818d3ae791e46f3d04d17e7421d3c28a7674b15eb7c070b9a264"
+    },
+    {
+      "previous_path": "tests/test_branch_report.py",
+      "archived_path": "project/tests/test_branch_report.py",
+      "sha256": "157276781a850d49e59d166d30107c77cb9c318d8b8d4ea936f0a93307fdd487",
+      "normalized_sha256": "79b4992aed4aeaf9817653efeb9e07e60ef87a07646e28d15e84fa9063a337cd"
+    },
+    {
+      "previous_path": "tests/test_checkpoint_delta.py",
+      "archived_path": "project/tests/test_checkpoint_delta.py",
+      "sha256": "05a87509c00a7d09af11022b896006ad575748dd979c92559e82f392881b08fe",
+      "normalized_sha256": "3722dad64c2bc6efe6aaaabe38152e95eb972c36af3eff4a23b4b5689ea754b6"
+    },
+    {
+      "previous_path": "tests/test_confirmation_contract.py",
+      "archived_path": "project/tests/test_confirmation_contract.py",
+      "sha256": "5f61e5525d0e63ecd24918a106f6dfc175550eba48faba6e86289b9f28a77445",
+      "normalized_sha256": "4658baf5ce83a55b427b9863c86da40c6dac52ca27059b3c4aae5ab948c786a0"
+    },
+    {
+      "previous_path": "tests/test_confirmation_report.py",
+      "archived_path": "project/tests/test_confirmation_report.py",
+      "sha256": "50cc8a231e295eb0b53c7fc41ca6ac57ad642c078d536e000720f92ab1f78e05",
+      "normalized_sha256": "9dfdc2f0f342bced558581556b6ab30c19bb9de3580545f7823fd687b4399f2a"
+    },
+    {
+      "previous_path": "tests/test_next_round.py",
+      "archived_path": "project/tests/test_next_round.py",
+      "sha256": "6772c448e24bd86a205dbdd817f9323c05f04c016f7d26c5d81ba1736a052c1c",
+      "normalized_sha256": "3a9621812655a55317cdbe4795a2853ae6e22b28f347888a001f58cc00926ebb"
+    },
+    {
+      "previous_path": "tests/test_opening_evidence.py",
+      "archived_path": "project/tests/test_opening_evidence.py",
+      "sha256": "9dd222699a89258878a9a7f9b6a1ff1b07dcac70cabf8851a637a92ee054ed2b",
+      "normalized_sha256": "704494d511a318c21f623b88b47aca1bc6f11b9d627b541ced2913b665fbf5fb"
+    },
+    {
+      "previous_path": "tests/test_pilot_adapter.py",
+      "archived_path": "project/tests/test_pilot_adapter.py",
+      "sha256": "fc1fbe256eb14b752e37e5d78485ab9eba0aa4a979ec54de1b0d08903e21ec5e",
+      "normalized_sha256": "b69e1a31c55e1c7180c2c67198f78e519d7728c573c77b59a084b44f0b0a5385"
+    },
+    {
+      "previous_path": "tests/test_screen_comparison.py",
+      "archived_path": "project/tests/test_screen_comparison.py",
+      "sha256": "b20f94dd8238beaed68c7a81242ca37946974f27a6a6ed25b9b70640bfd22acc",
+      "normalized_sha256": "375b901f54ba1ec7ba99b39ce60caf1c0b3e41a6fe7db2d25bdc81b65d0845b8"
+    },
+    {
+      "previous_path": "tests/test_system.py",
+      "archived_path": "project/tests/test_system.py",
+      "sha256": "34ef65fefe8e67758ec9f13dfe084d30a0e714c1212b2da44b3cea1a31eafa90",
+      "normalized_sha256": "2eeb2d31fea789d121702236a17176646acb27ceaa484b6af829cbb9f7bb6527"
+    },
+    {
+      "previous_path": "tests/test_task_screen.py",
+      "archived_path": "project/tests/test_task_screen.py",
+      "sha256": "d15b437ce55c02f424deda7e799082e6ac3e85b815ef930a850d38e360f5d9f1",
+      "normalized_sha256": "71e23dc826a596649b8b7e34d13e6ea833d78cad1272e92311e7ff3d05cb8d31"
+    },
+    {
+      "previous_path": "tests/test_task_screen_report.py",
+      "archived_path": "project/tests/test_task_screen_report.py",
+      "sha256": "6efe68098f481e8d069a30cc2f0430a75af8e0e6715e282d3e92a063a1f541af",
+      "normalized_sha256": "56d5421970b1ac6ff86eda685d411959b5f9ec12dff0459b6563fc62ee2023b7"
+    },
+    {
+      "previous_path": "tests/test_weight_archive.py",
+      "archived_path": "project/tests/test_weight_archive.py",
+      "sha256": "550459b018275ff901a858b5b088d7c05377fd29ac9454ce4c5a881117be7538",
+      "normalized_sha256": "463dfa5419a5b43e4a69b5ce3ce210ef1d8ddba52501e6ac4e834063af4a12fd"
+    },
+    {
+      "previous_path": "实验验证/README.md",
+      "archived_path": "project/实验验证/README.md",
+      "sha256": "73e9e832ec6348fa48a9a735e571ad63120528502c2eba3e926f28ae4f6466b1",
+      "normalized_sha256": "122a9b5a8cfec21e7d5c9d5d856c9e8ebd5a8201152ab5cd60c1ef2a3a2ea677"
+    },
+    {
+      "previous_path": "实验验证/probe_aloha.py",
+      "archived_path": "project/实验验证/probe_aloha.py",
+      "sha256": "cb142c57112f1b7c50197cd52a3606125294966ea06b9591fddf35888a1e72a3",
+      "normalized_sha256": "597bfea775525f7dede64ff410ff0bc6a41711e52ff52d6aa085a14fa2266b6e"
+    },
+    {
+      "previous_path": "实验验证/requirements.lock.txt",
+      "archived_path": "project/实验验证/requirements.lock.txt",
+      "sha256": "063afaef375b6393d69e689b08dec0b038aaaa5ca583541eecfb71089e1c2bda",
+      "normalized_sha256": "5afe0646fab950b702f291e5a3c7ec5df9346c0cc7f7d26f1d08a202857df3e2"
+    },
+    {
+      "previous_path": "实验验证/resource_audit.py",
+      "archived_path": "project/实验验证/resource_audit.py",
+      "sha256": "43f5e2c30d18c4467cf0bb5af3eafa2fc2a41ccedffc4f314f71ffef27c134e9",
+      "normalized_sha256": "264b1a29859a5c7c997a70a65d650c6767811873ee29b976d99fb558a81e025d"
+    },
+    {
+      "previous_path": "实验验证/results/aloha_probe.json",
+      "archived_path": "project/实验验证/results/aloha_probe.json",
+      "sha256": "7253bf875824168bd3ff65cd63ddaf78aae7f9f8517db724a50e02bf0f8be00e",
+      "normalized_sha256": "b7cdc9338b845735b226ab14637105ad024adec6a44e809bb1a9335117fd5d88"
+    },
+    {
+      "previous_path": "实验验证/results/insertion.png",
+      "archived_path": "project/实验验证/results/insertion.png",
+      "sha256": "d881b304327b9900ba12507b7f88ff4e620bd48ff2bec703b531b801b4bc9f29",
+      "normalized_sha256": "1cb38a3ec1e41857a71a15c4dfecc2f26a6200a4f930caae4eb2a4584e8b439a"
+    },
+    {
+      "previous_path": "实验验证/results/public_resource_audit.json",
+      "archived_path": "project/实验验证/results/public_resource_audit.json",
+      "sha256": "671a49006c6c2e8e87b40d70510418ffd94424567f0afafd2433a7d267997626",
+      "normalized_sha256": "ab5af6deb3077c3d3482f5e5862b26ef6a07ed1ecbfdc753120a4aa059717c39"
+    },
+    {
+      "previous_path": "实验验证/results/transfer_cube.png",
+      "archived_path": "project/实验验证/results/transfer_cube.png",
+      "sha256": "6fa61864e22f7cdfb232c5e1226ceb87f26f7834ec1740cb50703cb9448ece3c",
+      "normalized_sha256": "1e76702ea81b249e550a4d8020b7147f5c40f6b2c46ee63396025f3a22d540be"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/README.md",
+      "archived_path": "project/实验验证/vla_update_pilot/README.md",
+      "sha256": "319503ab16e75950da916aaf3606ec40cd4015a5e8f34439260f3addfa599687",
+      "normalized_sha256": "0121308fd19551deb23c9c320ca593ee1d1bd09b7f8fbc419e41b10f9c8fa329"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/RUNBOOK.md",
+      "archived_path": "project/实验验证/vla_update_pilot/RUNBOOK.md",
+      "sha256": "591ebd007652fdd47e43d129a0806968a02b5fa68f46e675307776aa2151e699",
+      "normalized_sha256": "d5b4ae70bd037ba1dc275f542e457862665b60fcfae057d1fa2e54e6347441f2"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/build_training_entry.py",
+      "archived_path": "project/实验验证/vla_update_pilot/build_training_entry.py",
+      "sha256": "6a7ba872640ec7ad4c3eb5e0947e17f393e844c1a29193f5bdf333ba56808ce8",
+      "normalized_sha256": "a5dd4497442beb2e23cb76b6e0e89ab2a1a78c6c5f706380ae0ec7ccb287c6ae"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/compare_predictions.py",
+      "archived_path": "project/实验验证/vla_update_pilot/compare_predictions.py",
+      "sha256": "32ac84f437aae55eca1995817eb836523fee01ba1e405f06113f16ca51074797",
+      "normalized_sha256": "40ab74c7d4208db7d6c6544f07ce1a15b048a2b5171530a7ba871e22ddfc2186"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/evaluate.py",
+      "archived_path": "project/实验验证/vla_update_pilot/evaluate.py",
+      "sha256": "b6f42c3374444c83e33ab6814705df7e86544610cc53d7706cac33b387656ab6",
+      "normalized_sha256": "0371a4acabace274c00b32acd527b300064d5e000a96f3d29e14c217c298bb3d"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/export_episodes.py",
+      "archived_path": "project/实验验证/vla_update_pilot/export_episodes.py",
+      "sha256": "fd29ddb981e0a7e9b5b6a6f279b5b10b3a8c958fe28f9d5a1e76a987df0a2792",
+      "normalized_sha256": "fefef0f09523227433eaea2cc35b081f7bc5c2e0fceafbd0312c5af79e50aec8"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/finetune_pilot.py",
+      "archived_path": "project/实验验证/vla_update_pilot/finetune_pilot.py",
+      "sha256": "1e71fe51c175196a5556020a77e68c1656414986195818297cbd3f18ac46450c",
+      "normalized_sha256": "dbe7fe01af4315fe5437cbff2722e09c7f180b598d5e063f1247d3f2380f7790"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/local_verification.json",
+      "archived_path": "project/实验验证/vla_update_pilot/local_verification.json",
+      "sha256": "617f009b58ab1dd323e8e8d0295fc2f07c8b8e71e78b5e520f0198460a9983c8",
+      "normalized_sha256": "99ebb729b6b9ab9a3ab194f0fe3ef018706b6313931c50fd467d201d3eac682d"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/pilot.json",
+      "archived_path": "project/实验验证/vla_update_pilot/pilot.json",
+      "sha256": "c1ba72bfa70b8e7a6e3c44f3408691767201cb75a639fa26dfe0a5b9ae31d446",
+      "normalized_sha256": "b7676bbdae94f6b45af6d51507f6133eaa515adbff160466b63a6fc3c637feb5"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/pilot_core.py",
+      "archived_path": "project/实验验证/vla_update_pilot/pilot_core.py",
+      "sha256": "e2d485bbb8e5d1898279918c0a4abb5858711ae9c9fa608e566dbdebc26d2744",
+      "normalized_sha256": "6d3169de026e686e36d6d9c8618edbadd90875d6a6463be357cc5c18f32cd5da"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/pilot_data.py",
+      "archived_path": "project/实验验证/vla_update_pilot/pilot_data.py",
+      "sha256": "fc1f436284d27cde97975032b6af75575e7f74534903d32457e77c67c81ced44",
+      "normalized_sha256": "9d31c798de4d255ed9d1848f00d3bc99822cbe3bd388205317c319e5115d405c"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/predict_bank.py",
+      "archived_path": "project/实验验证/vla_update_pilot/predict_bank.py",
+      "sha256": "4ef12f138a62eb565556b3b8a59f451bc15ea1324cea5cd9b84327556582dc01",
+      "normalized_sha256": "f572d08f952f65d1ebea84c7d0bcf3ab509d756ba3e97598bb7a6b5dc22c4256"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/prepare.py",
+      "archived_path": "project/实验验证/vla_update_pilot/prepare.py",
+      "sha256": "918b1fdccabbfca76e72a0b57c797250ab8c66176fba23ed562c49868e64ce9d",
+      "normalized_sha256": "cee68f757e79352798b129994471371a3947c3f6290ab1adb88160d9e37307a2"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/runtime.py",
+      "archived_path": "project/实验验证/vla_update_pilot/runtime.py",
+      "sha256": "4008fb4974f0bf4b49f874c3431eb1e4b834556d218b970c906f5a2277c300e7",
+      "normalized_sha256": "8453677d20cfe4d2a1b26181f21034e5ea0ced3fd308f6b90e62b8a19e0139f8"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/source_lock.json",
+      "archived_path": "project/实验验证/vla_update_pilot/source_lock.json",
+      "sha256": "7cd93737bfe4fd199256ec58b3c7e5aea45ea752ed085c0effd6e4b8d8dbb78d",
+      "normalized_sha256": "4ba58fd592e621231b38903aa8ba104699a955c02010ebbe38810ef1c8e0517f"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/summarize.py",
+      "archived_path": "project/实验验证/vla_update_pilot/summarize.py",
+      "sha256": "960069d744a28417ac8035d83143c4f5eb8785baa8bb6f0a6001396b7ae8f480",
+      "normalized_sha256": "441497f5bc9ebb74e67b2836361e7ca4a71b4b9fa0c0d38d74bf7c3eeb885c36"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/tests/test_confirmation_numerics.py",
+      "archived_path": "project/实验验证/vla_update_pilot/tests/test_confirmation_numerics.py",
+      "sha256": "5de1f3a53f5c409ec33f5f4a9b7cf79caf32ef62b2ae1064d6f880f7957e1773",
+      "normalized_sha256": "61bcf23c41a931abb6bb4ef05d5ac30df963189104c94680021128517758fce5"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/tests/test_pilot.py",
+      "archived_path": "project/实验验证/vla_update_pilot/tests/test_pilot.py",
+      "sha256": "a31c1ddeaaaca082ea41fc39da50cecde39a4728cdbae627da7dc308493d5fe3",
+      "normalized_sha256": "c90acb895b4a87fe3b2469f20b11a4087fa635b7befc5cd1b0327b77da91577e"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/tests/test_prediction_cache.py",
+      "archived_path": "project/实验验证/vla_update_pilot/tests/test_prediction_cache.py",
+      "sha256": "010514017f0c68f59dded1e8867008d738d4b66794bacf63c3789f08bbb9a1b5",
+      "normalized_sha256": "fa538a503675687402df91ab974dc6ade5b9cad59516d01945e5aa8210b56de4"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/tests/test_runtime.py",
+      "archived_path": "project/实验验证/vla_update_pilot/tests/test_runtime.py",
+      "sha256": "929a5c5fff580803ffbff94a83d52facbd7f97c31ccc59d970f0094624a164d9",
+      "normalized_sha256": "d5ef79de39508e141aac773d659c0761de5ab04bb526f321eec52c614d21faef"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/tests/test_task_screen_numerics.py",
+      "archived_path": "project/实验验证/vla_update_pilot/tests/test_task_screen_numerics.py",
+      "sha256": "304dfd8c474013630e1045085a56cb226bb14859ef3e42bd4fb2b7a6559955f4",
+      "normalized_sha256": "2d395392dce028129a7add18967e8bb4232b2cb15986c0917ace0033a38a560c"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/data/dataset_info.json",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/data/dataset_info.json",
+      "sha256": "a5c452da5318e327b96cdeb074c09afb654e3202701ce01532517870700d3148",
+      "normalized_sha256": "eeae97dc0ca8abac06658d00729f9e5fcabc545edce72a0c00ff57cea8ceac08"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/data/features.json",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/data/features.json",
+      "sha256": "e7e1a79ce48d09cb77ec071937013c45c9c2ccf60a923f1e653399e0d6ac8874",
+      "normalized_sha256": "d6f56537585d15aa99772c6da942e5957cceda26b57a18098ef8e3164cdaffde"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/libero/libero/libero/benchmark/__init__.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/libero/libero/libero/benchmark/__init__.py",
+      "sha256": "b1c7bcbe75150e123c2d250cf455c7ed7333b76d21c78ec122a5c02544d19b83",
+      "normalized_sha256": "4ce6edbb00b3280692f2e2b2e8a14bf6e2d5878965b0484a386c0355a867ecc5"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/libero/libero/libero/benchmark/libero_suite_task_map.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/libero/libero/libero/benchmark/libero_suite_task_map.py",
+      "sha256": "dc644c34987f6e0e4dc5320e5168cd2ee170cb8520f6a9344d2cd6d50f2c55fc",
+      "normalized_sha256": "0c950df0a785aa55de968bb38ccd865d2017f71ddbe6f48cfd05ac0742b6d62d"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/LIBERO.md",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/LIBERO.md",
+      "sha256": "a2256836115de7cc77426dc1fa64411dc1166f35ebd1eca4c1bc3a9793a4d285",
+      "normalized_sha256": "7c2b73570497ff100604172f24934764a39e3c0007a2a0166ad4d09cacd08917"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/SETUP.md",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/SETUP.md",
+      "sha256": "a2eefdc4b1efdc436a95bd7ca0a55eeaff347b83f4254264556254f1897b55bb",
+      "normalized_sha256": "f8452257a18632cc413f66a8ca9ee673e6b22166ee9439a5f79c08b487b0ca5c"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/experiments/robot/libero/libero_utils.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/experiments/robot/libero/libero_utils.py",
+      "sha256": "afe4b9ff62251c9f4b9b999f0920a955da84e16d896727b5aaad553c38fc52c3",
+      "normalized_sha256": "489c16dc8220845b2936ddb81aafd7469061d2009b0edddb2f85703bc51a204f"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/experiments/robot/libero/run_libero_eval.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/experiments/robot/libero/run_libero_eval.py",
+      "sha256": "61221d0ac03f8f5f8c3dd9264df529fdcb6daaace4ff8ce3808af29f4d374f1f",
+      "normalized_sha256": "701a20b6ca2942aa36e0e7d567b25647268b936a23af79c5893534f10bec7802"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/experiments/robot/openvla_utils.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/experiments/robot/openvla_utils.py",
+      "sha256": "6c25918f5ea2318c99e147325c5e601206271cc2662c65467c0f1f2f8da0e5f3",
+      "normalized_sha256": "eed754d7c5f9821aae2fe0531dbe01df8c11df0d5c79b4aeeb9bb4452124bdf5"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/experiments/robot/robot_utils.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/experiments/robot/robot_utils.py",
+      "sha256": "43b740df1dc9b31f4071a4de0a4ca3fe87dfc188c8e131fa539e0e3a4f93c6aa",
+      "normalized_sha256": "93541b01edd4de49fcc9a1d9249e11fea008b9502fd755096503aaec93773da0"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/prismatic/util/data_utils.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/prismatic/util/data_utils.py",
+      "sha256": "9bcae89dddeb89d7fddc2679fe318f6e56ea6c3111b3517987d94f21ffee4145",
+      "normalized_sha256": "431ef4210296c2165142b1226a4adad985d99d0391cd822f1630e98fbb6c9d7d"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/prismatic/vla/constants.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/prismatic/vla/constants.py",
+      "sha256": "53c8f72aff465cd49f23745eed3122a9ab81df9818a112744b02e6cf4091f3c6",
+      "normalized_sha256": "5b53c3a07cf1ed27bf94a88da9929e82818792d6fdc32343d133afea1a0acf3d"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/prismatic/vla/datasets/datasets.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/prismatic/vla/datasets/datasets.py",
+      "sha256": "36254f1112e66af6c1394ebf8279fc505bb327306ce892c78f321831b34ca739",
+      "normalized_sha256": "b97b61c2b8a6cdc643d2c0f559bb403dde793fa8aba382f31f5aedfb073ed692"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/prismatic/vla/datasets/rlds/dataset.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/prismatic/vla/datasets/rlds/dataset.py",
+      "sha256": "4acfd0ebfe7e2765de1a4e5fd19ceb0939cd77ef1b022756f47871ccdae260f1",
+      "normalized_sha256": "af0812949d019e349026f92584a1ebe187ad9f74acc987a9f16ea86ed2e62cf5"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/prismatic/vla/datasets/rlds/oxe/mixtures.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/prismatic/vla/datasets/rlds/oxe/mixtures.py",
+      "sha256": "0598aac5251f44d70d5e0c609977d32afcda30c72098329005d8559bb35786bd",
+      "normalized_sha256": "009f4ca6e3ff591c60cc50852d023df147d8b4fcc9fb93c63e43e1d65b30824b"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/prismatic/vla/datasets/rlds/oxe/transforms.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/prismatic/vla/datasets/rlds/oxe/transforms.py",
+      "sha256": "7644f1b4fa0badab70f9924de68eeb9d94b41c82bf6d8dbc776e58677adae485",
+      "normalized_sha256": "68bcaf1c9fd2c25585d00492604414663d135fa81bd36f1932b17ef4dbaa4a67"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/prismatic/vla/datasets/rlds/utils/data_utils.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/prismatic/vla/datasets/rlds/utils/data_utils.py",
+      "sha256": "4f7a36c6713e6c28a7237ec7ae1325abd47a1f0c921164fc5548ce4c81340d44",
+      "normalized_sha256": "dce2601fce081afe49c9649eb906330a2042c88dd3a5d77a226f7b17731814a4"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/pyproject.toml",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/pyproject.toml",
+      "sha256": "b1b7f9cd2a3802a828fc7a30820a5065429919d4f57c9007ed3ec7ee9a8bbba4",
+      "normalized_sha256": "f0c820b3ee1dc9e4d379d1d28b3558c6cb0c5106fb6fb5ecb4abb46e377125cc"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/oft/vla-scripts/finetune.py",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/oft/vla-scripts/finetune.py",
+      "sha256": "5a4cfc057450f3493c0dd65414d3f97a8ec6604b1bcda2e2ff25fe39bb6e46b2",
+      "normalized_sha256": "1400729cd444559dd914f9c3551868708592c79cbab96462cf80ad8c2bb0699c"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/parent/config.json",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/parent/config.json",
+      "sha256": "d70eb0aa69e6dfa48b8a20cc5bc92f0303e6dc8eda99a7053e84faab38c9fa02",
+      "normalized_sha256": "edd5c5cf6d7927e07465cf086ebe41f7b3ec8f3b128a51f71d6db14dad7ad8b1"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/upstream/parent/dataset_statistics.json",
+      "archived_path": "project/实验验证/vla_update_pilot/upstream/parent/dataset_statistics.json",
+      "sha256": "fb24d26c3f11b60067c1c23d48c237c4621f71bd6c943a6446f0240108dcc7d6",
+      "normalized_sha256": "22e0549a346b2ec8a109904d017a57c50f12769b91653939aefb72b119725d47"
+    },
+    {
+      "previous_path": "实验验证/vla_update_pilot/verify_local.py",
+      "archived_path": "project/实验验证/vla_update_pilot/verify_local.py",
+      "sha256": "fe5fec1b331b19f07f8b65b3d7af4f0421c1d0d4d0becb47580a714d4c5d7013",
+      "normalized_sha256": "261b8663a9fd65089ff606dc335184afa4accba9b24521c9170d02425ff1662b"
+    },
+    {
+      "previous_path": "开题准备/README.md",
+      "archived_path": "project/开题准备/README.md",
+      "sha256": "60053344dc1615f8f55bb442f6a5e23d6c5bf76c5ee3773cfe12fa586230472b",
+      "normalized_sha256": "ec71cb8d6c5f6bc50e64118b1820b376a746369c9b11b9ccc11031f8a7d3c798"
+    },
+    {
+      "previous_path": "开题准备/主张—对照—反证.md",
+      "archived_path": "project/开题准备/主张—对照—反证.md",
+      "sha256": "cc04689c37830065c176d73418463777f3caab119c1940047bf0b1fc0cb03b3b",
+      "normalized_sha256": "e5e0bf6ccc0e5bd72ad53b979613f00b500e1ec0959d658784ccbed0759797d6"
+    },
+    {
+      "previous_path": "开题准备/实验设计与可行性计划.md",
+      "archived_path": "project/开题准备/实验设计与可行性计划.md",
+      "sha256": "449da586f6090859b53d247d55fe820f016583e746927807578404f2e058643e",
+      "normalized_sha256": "41d40a5d64e77e19342bcd373714532b6d3d82f4c4f008e071c8897e24ecdae4"
+    },
+    {
+      "previous_path": "开题准备/开题前收束与剩余缺口.md",
+      "archived_path": "project/开题准备/开题前收束与剩余缺口.md",
+      "sha256": "46c1f21011f034416a3b1f346945732c635718a84157f3b0c5178dd96cfdbbef",
+      "normalized_sha256": "40048d7f878153843471abc62f74cebd85243d801beec60ff4c51477483bc9a9"
+    },
+    {
+      "previous_path": "开题准备/开题报告_整合稿.md",
+      "archived_path": "project/开题准备/开题报告_整合稿.md",
+      "sha256": "3b812fe8d850f5415b28c89ecdbb706b5c2257e1db4e3b2354193652918e0a19",
+      "normalized_sha256": "e87cb433e95636233a30a7c96098abdd47833386e431fdec5306a6d0347d673b"
+    },
+    {
+      "previous_path": "开题准备/文献核验_更新治理与主动验证.md",
+      "archived_path": "project/开题准备/文献核验_更新治理与主动验证.md",
+      "sha256": "7361acee52bb13b115599b512c3163dd3c5e517e833e34bb7623e27a0eaebe48",
+      "normalized_sha256": "e5e689b8d4e31ae8e7ad291f9da53ba503a92515311000eebfbf44ae5f2f5d66"
+    },
+    {
+      "previous_path": "开题准备/文献核验_离线信号与闭环机制.md",
+      "archived_path": "project/开题准备/文献核验_离线信号与闭环机制.md",
+      "sha256": "edfd35da3c0b88f6cb832a417358e9490d88bc8ade2acf9e57810c4636c99273",
+      "normalized_sha256": "b04fc23421004ba9f46831513f647393a5fa308d6bcf3bb3b8d9d0f40bd15b17"
+    },
+    {
+      "previous_path": "开题准备/文献综述_证据充分性与闭环验证.md",
+      "archived_path": "project/开题准备/文献综述_证据充分性与闭环验证.md",
+      "sha256": "3b8555f1e6eb36b950eac5c09f12cd6e7b0765f9a010f582e918940a513ba9b7",
+      "normalized_sha256": "a66c8c7c42295ee929d1fcbe1d6fcdca33b8a4dd088614a490f7996199fc886d"
+    },
+    {
+      "previous_path": "开题准备/方法机制.md",
+      "archived_path": "project/开题准备/方法机制.md",
+      "sha256": "9a4a13d275fe22162a7d5804d7237c5abba019175e5e53c47beecb82966f51df",
+      "normalized_sha256": "13ed4cf886aaee2e6fb22107035be058186e040dd58687823882cf9d7206c571"
+    },
+    {
+      "previous_path": "开题准备/最小研究协议_冻结版.md",
+      "archived_path": "project/开题准备/最小研究协议_冻结版.md",
+      "sha256": "36c7536998dee0788a7b82c6c735fa703c4e1e55030fb23eadc93ecb83c12a64",
+      "normalized_sha256": "18dc27fccd80978b877282a328ea82ca8361dd4c8f6864418e4f395f8e58a048"
+    },
+    {
+      "previous_path": "开题准备/核验记录/local_audit_2026-10-09.json",
+      "archived_path": "project/开题准备/核验记录/local_audit_2026-10-09.json",
+      "sha256": "ddc589ea3334a9e45846ad4e468ebe61ac6e2ab0008495c9b22e1fd48e4db219",
+      "normalized_sha256": "61bb9433f229cca87647248daf018386e1f4f4790eaa16cc200bf37a5b2977a0"
+    },
+    {
+      "previous_path": "开题准备/核验记录/opening_closure_2026-10-11.json",
+      "archived_path": "project/开题准备/核验记录/opening_closure_2026-10-11.json",
+      "sha256": "d882775a23967b9b73bf7b39fdcb064e5210927f3ee656985833fd33bc81835c",
+      "normalized_sha256": "63a303860af72e9632400b0e106d7d269fb61950b4e4557c0eb4e50490d7a1e9"
+    },
+    {
+      "previous_path": "开题准备/核验记录/opening_materials_revision_2026-10-11.json",
+      "archived_path": "project/开题准备/核验记录/opening_materials_revision_2026-10-11.json",
+      "sha256": "c34aaf7faecd1f456982918d84bfbcd660e7e9c020def3a22583cc99f39a0910",
+      "normalized_sha256": "c79cf11665cdb2967322ad5bdd426c283c246093ae1a78bb28d827127d039408"
+    },
+    {
+      "previous_path": "开题准备/核验记录/research_spec_v02_audit_2026-10-11.json",
+      "archived_path": "project/开题准备/核验记录/research_spec_v02_audit_2026-10-11.json",
+      "sha256": "c2b377c0e338eaff95c373c29cdcd7603fb473f5c13f049caae7187a8cedf448",
+      "normalized_sha256": "b715cff1f47445d98e33cd06337432d2af780cc2db137e2393c36e543d837ff8"
+    },
+    {
+      "previous_path": "开题准备/核验记录/材料清单_2026-10-09.json",
+      "archived_path": "project/开题准备/核验记录/材料清单_2026-10-09.json",
+      "sha256": "0717cbba760db7ace196c24fa49df84b266049aa5f4a238dfd511d076120e5a8",
+      "normalized_sha256": "b0045cbb430ce6abe8b2325dd4880e77bdcadddcafd68f63ba478e7b8db4aba4"
+    },
+    {
+      "previous_path": "开题准备/答辩问题与回答要点.md",
+      "archived_path": "project/开题准备/答辩问题与回答要点.md",
+      "sha256": "353f54fa4033f735a7b0d61de13f46f99ad96f215b5f8b43d155c0b1d431e802",
+      "normalized_sha256": "c0962e1d42b734226d4103a6f042f2c1ee936938fabe47132f32912c8f0cf671"
+    },
+    {
+      "previous_path": "开题准备/进度计划_至中期.md",
+      "archived_path": "project/开题准备/进度计划_至中期.md",
+      "sha256": "ee60cae8b7ca74138e088166401a3fbfbe66f3018bda8cad703707b99283cd1d",
+      "normalized_sha256": "71b38f97c290ee634cc27dbd00f7833f8bdf55bc704ac9cd850b9e6d119b1254"
+    },
+    {
+      "previous_path": "开题准备/问题与假设.md",
+      "archived_path": "project/开题准备/问题与假设.md",
+      "sha256": "338cb714d5c99599ad2638ab7f1b8056733fe2282f402408e61d1bd7d2ce6341",
+      "normalized_sha256": "4ae59db1b459db5fe43259902b9761c4bc27c1f7523edb0bbc0aa43631e174b6"
+    },
+    {
+      "previous_path": "开题报告_Astra初稿.md",
+      "archived_path": "project/开题报告_Astra初稿.md",
+      "sha256": "6ac556a23a5db2557e7f55f4c1d11e3f348c3dce97d046a94ec60cfaee5f9a56",
+      "normalized_sha256": "0bc0736bfb9b5a437bb73dc0ed3b6d3c220945341d4006762288cb4e7214b044"
+    },
+    {
+      "previous_path": "开题文献综述_Astra初稿.md",
+      "archived_path": "project/开题文献综述_Astra初稿.md",
+      "sha256": "7c14faf2204fc3a0cd9d2be992370e602c545918273d77573f9f3ceff72ecd49",
+      "normalized_sha256": "6542636bbbe95ca1614e078f5fca6156632e41ba3177908739c629127ec32b5e"
+    },
+    {
+      "previous_path": "开题综述_工作稿.md",
+      "archived_path": "project/开题综述_工作稿.md",
+      "sha256": "340d8f5dce8ce27e207af9c6f3460bf5693dee2c6ab40ebcb3d4941bd79cc332",
+      "normalized_sha256": "371f80a3be21066830d12360842eeb87d16cdf5b5a7dc37e528fb3ff97d6b831"
+    },
+    {
+      "previous_path": "文献资料/Astra引用阅读范围.md",
+      "archived_path": "project/文献资料/Astra引用阅读范围.md",
+      "sha256": "bee2327bc93eab4f4fd44c712163354f97d0535d684a69cce73084cba005892e",
+      "normalized_sha256": "8c1c6f718c545eedd5401a533c7fde06fb09935b8ca9ed6f368bff999402b4db"
+    },
+    {
+      "previous_path": "文献资料/Astra综述参考文献.bib",
+      "archived_path": "project/文献资料/Astra综述参考文献.bib",
+      "sha256": "de6a35514890f8fb598762a9e6c802fd186ad9fafae35875fdf2f4b83eedebdc",
+      "normalized_sha256": "700a69920b430c82ad32665b1beeb3ec95bddf871962be600ca64b89dfb43952"
+    },
+    {
+      "previous_path": "文献资料/astra_reference_audit.json",
+      "archived_path": "project/文献资料/astra_reference_audit.json",
+      "sha256": "6f8c714c7bdd6cc2ea8914fd4fe24f493fff22681e82b3767a39425601523bdc",
+      "normalized_sha256": "96aa34e95f628fa2bf1b65e7c84e423da3ee3075e133587d1f4b39c1c46ae969"
+    },
+    {
+      "previous_path": "文献资料/astra_references.json",
+      "archived_path": "project/文献资料/astra_references.json",
+      "sha256": "9aecbeb959979f81634a0fd390b505fb552d3004148bdbc14027adfc7985df60",
+      "normalized_sha256": "794e92a66c87fb3e75073ae717f597b7ebad29a262ed16bacafbcf6205ed9307"
+    },
+    {
+      "previous_path": "文献资料/astra_source_manifest.json",
+      "archived_path": "project/文献资料/astra_source_manifest.json",
+      "sha256": "bc6b81f106d294339ae722b2dd1dcc78be0340085eb9469a1bb19d44b4a2fa64",
+      "normalized_sha256": "aad75d6f5517b8ccd8e78dee579642907940516c6fdd70ed8230dcb372110a45"
+    },
+    {
+      "previous_path": "文献资料/audit_astra_references.py",
+      "archived_path": "project/文献资料/audit_astra_references.py",
+      "sha256": "a63478540cd4ed6b6809d1e558385c7f18b6e3a894d35269acc1a01b06fb8207",
+      "normalized_sha256": "c0675b06b36a98366a83594b6cd1dd1c20770d49b3e90f6ff7d154ee1f73c8bf"
+    },
+    {
+      "previous_path": "文献资料/cache_astra_sources.py",
+      "archived_path": "project/文献资料/cache_astra_sources.py",
+      "sha256": "3ab62d071dfa0c824c383370d2339c5ac7cd54ede0e6873c503a4d68b039a1c4",
+      "normalized_sha256": "9d27cf35d4f707a577eea60567ee3866d048749624c09301fae3eaf0030f1764"
+    },
+    {
+      "previous_path": "文献资料/cache_papers.py",
+      "archived_path": "project/文献资料/cache_papers.py",
+      "sha256": "038c7917b564e7f83867a9087e346e5095fe1414de24d40b1354e6e6bb88348e",
+      "normalized_sha256": "153e01b7257714765866e5ab4fa414c085b81362834ce376966c2e1a74d44e61"
+    },
+    {
+      "previous_path": "文献资料/export_astra_references.py",
+      "archived_path": "project/文献资料/export_astra_references.py",
+      "sha256": "5cf01a0c21aabd72f5d9db1cc6e2db1fcbcba662726516754a4aaf51203e62ad",
+      "normalized_sha256": "ddba843d9c45e8637aef06e224697462d43db9c42917a83fa2b9a186ea86748a"
+    },
+    {
+      "previous_path": "文献资料/source_manifest.json",
+      "archived_path": "project/文献资料/source_manifest.json",
+      "sha256": "8efe5e3bba9ae16060b3aa37346dc9eef49b37c24d2ba9e8c971e5ecc3ee3de4",
+      "normalized_sha256": "20146a77b6e759552dc7ecf4f827c7fa5d4c28677c72cd78d22810a3ec879cf0"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/1011.0686.html",
+      "archived_path": "project/文献资料/原文缓存/1011.0686.html",
+      "sha256": "be605605741aa92c5235fd3ed119c278e73217c3982ad2a4b15e78afc259a469",
+      "normalized_sha256": "2008cad40a17f41a4431670f59a256f308ddd8289566f4582a4c1065b5a03f39"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/1011.0686.txt",
+      "archived_path": "project/文献资料/原文缓存/1011.0686.txt",
+      "sha256": "4a2f27bf6ad2b3783fe804b0557c91ce6a7f090267ab06292bff1356c4321e6a",
+      "normalized_sha256": "8814d472b6b16b8889d3d12129a304cacbbdefe33052a4f7be00b849697111a3"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/1502.05477.html",
+      "archived_path": "project/文献资料/原文缓存/1502.05477.html",
+      "sha256": "f6be5c6b5ae3b6fa4f20def57476ec1f54aa60cc4da3e058c265b758e0bcbbe8",
+      "normalized_sha256": "49d17a420506c730f69b82a51dc7b0f8fff924ef66b34aceebb924344f6de93a"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/1502.05477.txt",
+      "archived_path": "project/文献资料/原文缓存/1502.05477.txt",
+      "sha256": "1ab28fc1bbb3bb9b85e1de98cb224de08534c51bf9890e65b1c7f6317e36d748",
+      "normalized_sha256": "e4850f3c6547aa08b077069e6058f24574fb1cb73964010e630a044fcde57e7e"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/1712.06924.html",
+      "archived_path": "project/文献资料/原文缓存/1712.06924.html",
+      "sha256": "6a4ec3204db8895d070f1b253e08738e30e151d44f3e0f78e88102346c92f872",
+      "normalized_sha256": "58b2de29ebea7b78fd8f641071146eeeb724dabb849968e011576168f052204a"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/1712.06924.txt",
+      "archived_path": "project/文献资料/原文缓存/1712.06924.txt",
+      "sha256": "d616a80ac3a6d5153422700ef9adb642e8b17178d11079b3a3ad3e4410af6a1e",
+      "normalized_sha256": "543f19cb95c5f937417f9c09804bd2487fd89e4162833f487a7fb98f93f5dc31"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/1810.08240.html",
+      "archived_path": "project/文献资料/原文缓存/1810.08240.html",
+      "sha256": "135ba2ef9cdb3cf700099be512d26cd63bf64abb0c0129b043d4b816ab08da44",
+      "normalized_sha256": "1694bbd95937ac6a192ca1a7eac5ffe84da13c3202c055b4e04e763167df6ae3"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/1810.08240.txt",
+      "archived_path": "project/文献资料/原文缓存/1810.08240.txt",
+      "sha256": "79448c8c3a8f5153b4c134cb3d62b5595c6537cee3be3d2377cf9d534560a868",
+      "normalized_sha256": "c3dddc79820b1efbdea5f230a287ffcc1239783f4bb845b016136302425db533"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/1905.00414.html",
+      "archived_path": "project/文献资料/原文缓存/1905.00414.html",
+      "sha256": "beface3675d79b8f5ee2c2dbad9af1f8591b0d2240e745408361e6432a047a79",
+      "normalized_sha256": "04e4e012ace6e4e514855f0dd67f6b4ae793f36b004e113643a2fbac848e391c"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/1905.00414.txt",
+      "archived_path": "project/文献资料/原文缓存/1905.00414.txt",
+      "sha256": "659c8186627d06533b97a16a79bb4caaa25b45ae108734ec5474ac2777971063",
+      "normalized_sha256": "1efd1bc4f1f84273acf400d46d71da61ff50f064d38cbd5cda877e6aa72c2dc9"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2105.10919v2.html",
+      "archived_path": "project/文献资料/原文缓存/2105.10919v2.html",
+      "sha256": "25de76d998e605ca45a55fe58b8684245c7847443a4f1003ba4c739f729b9bbd",
+      "normalized_sha256": "945b84111bfb8c349d8ae6d0b86cfd05048793d6612caa5c6cdd3ee94c1a5280"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2105.10919v2.txt",
+      "archived_path": "project/文献资料/原文缓存/2105.10919v2.txt",
+      "sha256": "166b6f97f853a38d7c549db60c1c1284bfcce4897bc2a793da475bdd4501ec92",
+      "normalized_sha256": "ac59b23198d35133287e03c3cd891fdd36e031b811ea9a0d7ae56afc25d45e3f"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2106.10251.html",
+      "archived_path": "project/文献资料/原文缓存/2106.10251.html",
+      "sha256": "9a9da5949742138d1d02a3561d88139c9fb06e818389352fadf6e238722c8486",
+      "normalized_sha256": "62b6d5756f8452f8b4273ffcf97f66e15805cbefbf5d41a6d9166c5dda19d25e"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2106.10251.txt",
+      "archived_path": "project/文献资料/原文缓存/2106.10251.txt",
+      "sha256": "f24ef1283d5938de3aa1f34ed965245d1cf4bd0c0c171a10e3fa0adc666eed53",
+      "normalized_sha256": "9933e48195723181ee824f2fe0a6ad1b9d6c7b7cb583ea001c445bbf201227f4"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2203.00538v4.html",
+      "archived_path": "project/文献资料/原文缓存/2203.00538v4.html",
+      "sha256": "570c06e8ab79e95eff6422de70196206033b21aeeab7c47bee6b104856fe87f4",
+      "normalized_sha256": "42e6f117fcf56616d352a670875449f29b006e963112b21d2d1b388193ae3392"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2203.00538v4.txt",
+      "archived_path": "project/文献资料/原文缓存/2203.00538v4.txt",
+      "sha256": "a8a5ef0b89d96a2c45bf23466be29f54856d6a53ee42c5bfd7e7f5ebdf4eb439",
+      "normalized_sha256": "e2702d6ea53bd86cf9e2443f3ee2d707c506d3076585c8f2e5504b43e60af98d"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2303.04137.html",
+      "archived_path": "project/文献资料/原文缓存/2303.04137.html",
+      "sha256": "9ba6f8b007d7a0eb7b988c02e96c9e4ce2e0f77e1a8d766117ad0be363c1718f",
+      "normalized_sha256": "b258ac211c46dac65ed3ab7c0927b9d7d5e76a17fa674c4dd3649a70b498cad8"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2303.04137.txt",
+      "archived_path": "project/文献资料/原文缓存/2303.04137.txt",
+      "sha256": "3839ceb52ae043ac50a280b57e288bc2b927109c1c41d3dcc926b30d335b02e5",
+      "normalized_sha256": "58816fd9644ad4852f99bf219ab54f8aa75ede1fefa93e299fe982d3e0e6d9c5"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2304.13705.html",
+      "archived_path": "project/文献资料/原文缓存/2304.13705.html",
+      "sha256": "57f9e153410cad48b1eb748006ca8301845accf54d5db0649f998a75b6837c56",
+      "normalized_sha256": "c7660a1f04c9d38de527ee5ccc96f569bac004d3a47d4c232cfb59f931c6c222"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2304.13705.txt",
+      "archived_path": "project/文献资料/原文缓存/2304.13705.txt",
+      "sha256": "3aec4b39eff7635b9d0b09ba2f22828aa0e22251442b920fefdebd8dcdb08142",
+      "normalized_sha256": "b1032af8603b5d41f30262567f52e6133e8c733833dea72002c9a96c0b3b945d"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2306.03310.html",
+      "archived_path": "project/文献资料/原文缓存/2306.03310.html",
+      "sha256": "c6acdbd40776895f70a02e295150896b823d096748d4bd3c499fc0c4eea2deaf",
+      "normalized_sha256": "00f7191f656c43bd126ddc5d92f4054be1106b1f207cfe6f96d07329fdfe4e11"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2306.03310.txt",
+      "archived_path": "project/文献资料/原文缓存/2306.03310.txt",
+      "sha256": "df0dcc380dcff36b9ce3784886c82a6551819178d2f64904a8fa041a1fad66a5",
+      "normalized_sha256": "e628d1510bed94674df647d44a60f27ae20bb2a7c0cf61bd2ec32fa5ead67289"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2405.05941.html",
+      "archived_path": "project/文献资料/原文缓存/2405.05941.html",
+      "sha256": "7d09fae131270fbffad8adee3839323e83baec3a3e6f3fdf0b8b155fd28d3efe",
+      "normalized_sha256": "f67311ee843383892736d9d51d2ab403f7aee661d74fcb8ec6c29a211da0e25b"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2405.05941.txt",
+      "archived_path": "project/文献资料/原文缓存/2405.05941.txt",
+      "sha256": "00e1ede9b1e47bd6f208830f0eb2efe0da3cafdbdebd18957525a12fb8903263",
+      "normalized_sha256": "6450270234257c71293a58f65fa239f71cbac6bc4d1f18524a6ec814a76f87e4"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2406.09246.html",
+      "archived_path": "project/文献资料/原文缓存/2406.09246.html",
+      "sha256": "df084f8a847c319d6fca27b8411555fcfbb67253185fedfd29bedb890f396894",
+      "normalized_sha256": "4140a5a011b44be7f3d79951b238452ed1a765fffefd9735b4824b136e3ebaf0"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2406.09246.txt",
+      "archived_path": "project/文献资料/原文缓存/2406.09246.txt",
+      "sha256": "1ef9988124b926d078ffc0bdd7e4ab09bd04860dedd1d521687a974bf242f663",
+      "normalized_sha256": "49186dce7d0c41b8a74e0333501ccb95396a61fa00c2dbd26e4a0cf9ab077db3"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2409.02561v2.html",
+      "archived_path": "project/文献资料/原文缓存/2409.02561v2.html",
+      "sha256": "50a158e026982695c96ea4089e93213bfc7aa8b17b2e426d149e4665c9c4dfa6",
+      "normalized_sha256": "304a69439c78dd4e271136776f3a71d46e9908e98ecec5838fe22bd19f56f235"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2409.02561v2.txt",
+      "archived_path": "project/文献资料/原文缓存/2409.02561v2.txt",
+      "sha256": "442ea1f3759a5675d9b2d4caf07c7e0a2e62efd62d5db04d7af3e511687f9f01",
+      "normalized_sha256": "027e9e1f225f427f5c1518b8d96c84382db2c6bce4031161dfc1bf053f69820a"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2412.04453v2.html",
+      "archived_path": "project/文献资料/原文缓存/2412.04453v2.html",
+      "sha256": "edad5bb8bc826b344a29aef4805e3878ab3866676ee210f2d2fe9053d02030d0",
+      "normalized_sha256": "11aea99f6c0880c0d34f3df37a0e2ed74edae83d633d168a9290193b25940823"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2412.04453v2.txt",
+      "archived_path": "project/文献资料/原文缓存/2412.04453v2.txt",
+      "sha256": "18d6b6054ccff28f1b9f250b2a01a9b0b2b2752313b6f4b248cb33b6acc4f98e",
+      "normalized_sha256": "fa6d2ee4951a81063b5ea0fe8ec511229bf906273b31ddf4882aff210c076c98"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2502.19645.html",
+      "archived_path": "project/文献资料/原文缓存/2502.19645.html",
+      "sha256": "7a43ab68b22415fa5bb6f28c60a7c520a99375b265e2e144c352cba55087cc75",
+      "normalized_sha256": "cfe53480bce5fdab640f64c7e3bcd030af99ed8b04c0261ca2600b872c9a7444"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2502.19645.txt",
+      "archived_path": "project/文献资料/原文缓存/2502.19645.txt",
+      "sha256": "22a4275a64010cb74664989ba97ac7e5da88ab733e9fec539ee997f0d41e2ff2",
+      "normalized_sha256": "2dee10c25d039dd726357a9991ede3fbb562fa2aa2a5b2f60ceabfb031f3f41e"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2503.09722v2.html",
+      "archived_path": "project/文献资料/原文缓存/2503.09722v2.html",
+      "sha256": "5278b883bc584e6474fbb5e08c4d3a4620629f937df1c54c8a8325f6c347c3f9",
+      "normalized_sha256": "6edb78eee114f9ffef29894e39605bdf471f8d7599e7d58f943cbcf849b9bd75"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2503.09722v2.txt",
+      "archived_path": "project/文献资料/原文缓存/2503.09722v2.txt",
+      "sha256": "9ca0291e5448ceeed69fd19976abaeb9dc093a651aa68f903bf7f0d227882cbf",
+      "normalized_sha256": "607805ea36895c5ab0c3fcfbdd2f1bd483b26a3d525caa7d55716f787a8f17e9"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2503.10966v2.html",
+      "archived_path": "project/文献资料/原文缓存/2503.10966v2.html",
+      "sha256": "7154c2222f2f794a603fdb54e7537526423a70f496b7f3dfc6287ea94700a0ef",
+      "normalized_sha256": "86a0b144734a1530cf66c8d408e09411df2c60f92b4b2ad67d9beba393a0bb44"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2503.10966v2.txt",
+      "archived_path": "project/文献资料/原文缓存/2503.10966v2.txt",
+      "sha256": "f71b88dbd3983ef22a0527a34d6f8ec118d2742d61c197abf793ed9aa975383d",
+      "normalized_sha256": "27edf5a18c47cd9cdd315f18daa8eaa6f848d14240cb5dc1e58c694ddfafca66"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2503.10966v4.html",
+      "archived_path": "project/文献资料/原文缓存/2503.10966v4.html",
+      "sha256": "27fa95660ccda82bdb502b2264e0e331062cf3d4d2cc1918768a33d6b1607d9a",
+      "normalized_sha256": "77e5bf1e5e2a711fbe4f347aab669f1f0c553276c8542b259b7e081ab93afecc"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2503.10966v4.txt",
+      "archived_path": "project/文献资料/原文缓存/2503.10966v4.txt",
+      "sha256": "4e907cc879449d2e6f62a7698d2c3beca81df4d5cc4adda66dac1f609ccf386f",
+      "normalized_sha256": "285acdeed7e22100d398c50609f09cb1dda13d63c4b67d1341a127f4c73976d6"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2510.13626.html",
+      "archived_path": "project/文献资料/原文缓存/2510.13626.html",
+      "sha256": "c6657c44e1cedc63e31bf6cd7f553dc4b70d10209d7bba693bee210cda063a87",
+      "normalized_sha256": "6052004a77544b27a01abbe4ebb94601fe59b650b99c678641412bbcfbceaa6f"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2510.13626.txt",
+      "archived_path": "project/文献资料/原文缓存/2510.13626.txt",
+      "sha256": "46f4a8afad5a873b6070306fdfbbe4176559dc171b19b7854ea78807d15971a0",
+      "normalized_sha256": "0ea0cee5633f3f41f6f4c9d48a9d1ac184c88bc26b5229c95e104468a4c321fc"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2512.08333v3.html",
+      "archived_path": "project/文献资料/原文缓存/2512.08333v3.html",
+      "sha256": "c145cc50d360c43c57194918a6a2bf58854215b9589bf0e271ad5decdbccb0be",
+      "normalized_sha256": "f01582c0c82ff153225435ec96f359b812a79d2ab70ba5e75a5d8eabe2655e88"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2512.08333v3.txt",
+      "archived_path": "project/文献资料/原文缓存/2512.08333v3.txt",
+      "sha256": "f8ec12e4878e2f36e333dfdd21e14b58bd93bd1cd3f57815af2a5a1aad1673d5",
+      "normalized_sha256": "f025ae45ef3ef5d0da446964d877661abb7729a35bf48a89258346343ec2cdf0"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2603.03818v1.html",
+      "archived_path": "project/文献资料/原文缓存/2603.03818v1.html",
+      "sha256": "736ce50226d9d1e18e503a1e227f48e041bb80d8190cdca7c36c038072ef4944",
+      "normalized_sha256": "991167c2ae074081fb68fa877b951d21ecbd790e1dd4296562593320ca696c2d"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2603.03818v1.txt",
+      "archived_path": "project/文献资料/原文缓存/2603.03818v1.txt",
+      "sha256": "709375de651c466298e0c24b83968d6466f9aa8ef7574351b4b46755a6d1b71c",
+      "normalized_sha256": "99edf154fb2fb37535eb25c4fa90f05efc35f13f28ee04c7d2f76b43111aed99"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2603.03818v2.html",
+      "archived_path": "project/文献资料/原文缓存/2603.03818v2.html",
+      "sha256": "fa31c61b1e45ed14c2a37a1d3c94ba58ead41ce4a1e78f8bfa56558c3e5ca1ea",
+      "normalized_sha256": "c5038b6a28e5e27f76e3d37ddce67128d0f2276b982d0cef1f011d3b79ed546c"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2603.03818v2.txt",
+      "archived_path": "project/文献资料/原文缓存/2603.03818v2.txt",
+      "sha256": "7e1413f3af7808257d83de3e5024fb9423b87aa95f84684325da4762328f19e9",
+      "normalized_sha256": "189d95c5f6cfe2ae32c6196ac5d1e34aa08bc81bb8e5179666cd4ba2172445d4"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2603.11653v3.html",
+      "archived_path": "project/文献资料/原文缓存/2603.11653v3.html",
+      "sha256": "988073ce970589fc790c03f782b570ba59d953c17005cf434edd603bd8fde7b1",
+      "normalized_sha256": "fc6fc5e0fcfd532062862b762728de4a74183efa29b429b42c5cf75d8e1ff618"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2603.11653v3.txt",
+      "archived_path": "project/文献资料/原文缓存/2603.11653v3.txt",
+      "sha256": "a0851888dc7ceaf14971ca3c35c2a3aca895902b372e9cf52389d0194b519d3a",
+      "normalized_sha256": "b28d216df5477df153388e16ddcd11de5b58986ea6c00c62a3fc345fff844cf8"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2603.13616v1.html",
+      "archived_path": "project/文献资料/原文缓存/2603.13616v1.html",
+      "sha256": "80d32f7170759648b2eaca7bb8317cb37c42f2309bb6a0788e892375ab2c4048",
+      "normalized_sha256": "76ec520a3a7b37a6928267e38be2d9cd6adf6d5e5945811bb3b3f6c5898fe24c"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2603.13616v1.txt",
+      "archived_path": "project/文献资料/原文缓存/2603.13616v1.txt",
+      "sha256": "a8cafc71cc1477e6033deb0ba09a057c596e86f8c9ae2ddcad34fbc26245c756",
+      "normalized_sha256": "d64836d95670e9c4b0ead0b49c0e65c89b387589e237a7e587cb3cfaee37f5ba"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2604.26689v4.html",
+      "archived_path": "project/文献资料/原文缓存/2604.26689v4.html",
+      "sha256": "74182cfb1bba287fa7243f15557d89468d04362d287201aa020e66d1c53c98cc",
+      "normalized_sha256": "9e7eb63d6dbd1daac87f15b0dcd63e2e30c819d49ea7b8bea95e6ae58d5fca3c"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2604.26689v4.txt",
+      "archived_path": "project/文献资料/原文缓存/2604.26689v4.txt",
+      "sha256": "3817c11f4ba2707ae521a64224fe9fa366eeef63377989c51d46d5ecca5ebf59",
+      "normalized_sha256": "1d5f85e101a95ffb0477845c7da24f06d55002084e6d28e00f45176e7d24d25b"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2605.26820v1.html",
+      "archived_path": "project/文献资料/原文缓存/2605.26820v1.html",
+      "sha256": "b0a7b89099cd9aa4821c42dbeaaf70c46d7c9049d71521d52878f77e91b4b00f",
+      "normalized_sha256": "a7a04569b908ad5707e10cc27140a4fdeb8fb589cd0de09e009f7bb87838f11d"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2605.26820v1.txt",
+      "archived_path": "project/文献资料/原文缓存/2605.26820v1.txt",
+      "sha256": "533ea63becd9fa6b8e4dc741136e87863a42619e56e46e70208f82566f9375e8",
+      "normalized_sha256": "663b7bdd7cb90b3d74bdb19f264543c4bcf0cdc10bd0b0a25f9bc2f465c69195"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2605.30117v2.html",
+      "archived_path": "project/文献资料/原文缓存/2605.30117v2.html",
+      "sha256": "c739c1ba9943c674de9d54a84c8c3fa145008279a9b640187448fab5bde17fc5",
+      "normalized_sha256": "c2b2f84286fd0cef2ec00479adc7ffc3c5b83022fedfee6154da158a28ae3355"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2605.30117v2.txt",
+      "archived_path": "project/文献资料/原文缓存/2605.30117v2.txt",
+      "sha256": "e62fbbfad2009d3fff3b06cbb76e8458d0acb927a2274a4fb06a7cde997cfa8b",
+      "normalized_sha256": "ee900a1c0adb0ab504b5aa0a2585e6211c2cadb8446a6c473d3d4900866b0e77"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2606.03598v1.html",
+      "archived_path": "project/文献资料/原文缓存/2606.03598v1.html",
+      "sha256": "d7001683d1420639de178d2d907f2c23a28f02fa148e1c4fade52eec29c718de",
+      "normalized_sha256": "863ed7b8bfe6bede902c3730c445dc84f338da226d8714a209dd54c2968fa141"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2606.03598v1.txt",
+      "archived_path": "project/文献资料/原文缓存/2606.03598v1.txt",
+      "sha256": "a69cc8184fad883fdb6040e576782ccc9a38222491808e4ec8823cd79e0e957f",
+      "normalized_sha256": "452eda4e4c5aee9896bb1f2ca2af06e0962be6981ef482cdcc07fe42d5985fa9"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2606.03598v2.html",
+      "archived_path": "project/文献资料/原文缓存/2606.03598v2.html",
+      "sha256": "6b8cebb726d096f93e3eeaa48803efef92edddbc2660e64cf3df65265838045c",
+      "normalized_sha256": "66f41cf7afd729f03af93502bafd1b43b35af99e266bd3695caaa4877e00d172"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2606.03598v2.txt",
+      "archived_path": "project/文献资料/原文缓存/2606.03598v2.txt",
+      "sha256": "57e53445f192a2521b6be4888919585b4256e47925a0c310d1d2163f738550cc",
+      "normalized_sha256": "3ba7748eb4225523e6d6c814db65794535f53e82168ceddcd1b9649ffd9c7845"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2606.20754v2.html",
+      "archived_path": "project/文献资料/原文缓存/2606.20754v2.html",
+      "sha256": "95993966b2d6ac59c0ff1d03bea86802fd6d22261f5cffeab99de9fb6092451e",
+      "normalized_sha256": "d011b52a3b166694f3daa946f0d82abfecabe8cfd8e02cca7717031c1460b987"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2606.20754v2.txt",
+      "archived_path": "project/文献资料/原文缓存/2606.20754v2.txt",
+      "sha256": "65354751d12c19e733eb8b2d209e2ad32a184bcecaedef34afa6b772e162a0ba",
+      "normalized_sha256": "ce2a4853f6f6748ea50a32a416276c5b9889a02c0f869a032c5389a6df9e82ab"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2606.20754v3.html",
+      "archived_path": "project/文献资料/原文缓存/2606.20754v3.html",
+      "sha256": "fc2463658e61d30cfb86bfdfc87c3e680a60fab99425239d4bdb05dbde341e3b",
+      "normalized_sha256": "80f46ff2b8298a8ab3eee9101e04064613dfbccf1c4739cf209ccee1e3f78d6f"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2606.20754v3.txt",
+      "archived_path": "project/文献资料/原文缓存/2606.20754v3.txt",
+      "sha256": "6dc82e18e44c0beae43345f55b294cc9fabccd22b7602a06e2696da1d3535631",
+      "normalized_sha256": "c2e164124c7bca95624f27a4e3b40ebb713db013481b559791b39b26da25e431"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2606.29898v1.html",
+      "archived_path": "project/文献资料/原文缓存/2606.29898v1.html",
+      "sha256": "537bead79535e4cef362a9d8b01a97b01c75fb5b81751caf6a2b1b0440c59715",
+      "normalized_sha256": "dbb3b5c3c28213f5267c1b879871cecc684d7b26b381c938e64e9f9535b691a3"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2606.29898v1.txt",
+      "archived_path": "project/文献资料/原文缓存/2606.29898v1.txt",
+      "sha256": "28d0c81f4779fec78efcc1003c14d64d8af3925a15fb2378e4221c1e0e5917cd",
+      "normalized_sha256": "2efd9cb8097a0c093898ac3c11a3515ee90706daaf36f889f109e6c80a74816b"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2608.26545v1.html",
+      "archived_path": "project/文献资料/原文缓存/2608.26545v1.html",
+      "sha256": "7e3f18ec77c883337cdf0b93b8cdcf79f681672bddeb5e9b94e079c4c7d9cf67",
+      "normalized_sha256": "f7dd2e252c3b63f66823c243edc08a1357b8aa4ab90e7d649be66db230ba29dc"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2608.26545v1.txt",
+      "archived_path": "project/文献资料/原文缓存/2608.26545v1.txt",
+      "sha256": "5be0d05e09af4bc6a2021caf9d61ccc02344ce28d142705b2569b4162488aae3",
+      "normalized_sha256": "b420dd029ee006bcd0ed9c62b49243b455a3e776f6762a456c41478a05c2a609"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2609.27612v1.html",
+      "archived_path": "project/文献资料/原文缓存/2609.27612v1.html",
+      "sha256": "974727b973b3f140a37c09d2fbab2d110440b2671cc32b4ec72f8edad3587fdf",
+      "normalized_sha256": "a266742d60ffa03f3630d6380dfe10016eb2f47aae1449f3908936ef942fb596"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2609.27612v1.txt",
+      "archived_path": "project/文献资料/原文缓存/2609.27612v1.txt",
+      "sha256": "efa4994db9c01787c2bb5ede2d9db17386a0e8d4f682317e850b02a2d8ea95cc",
+      "normalized_sha256": "5cdf4b4a4696d4f69d17f3a7072046964a9c968988fb0f179c6bb8047260a187"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2609.29389v1.html",
+      "archived_path": "project/文献资料/原文缓存/2609.29389v1.html",
+      "sha256": "a4350dcc3d67fdbc6a2857f620b7977b209a38debf2e8bb45591dce8e48a4cbe",
+      "normalized_sha256": "99e23b8928b29028f2442ec46fa383fea3cc5e63e5cd4e661f8f02f9a14cfb75"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2609.29389v1.txt",
+      "archived_path": "project/文献资料/原文缓存/2609.29389v1.txt",
+      "sha256": "26e93f783b33c21a2f0243caa17ef60cfddc58351ea112abb83eeeaf7dfb6bd9",
+      "normalized_sha256": "45716cf85f64255bdf7e442f54f1f161577e4665dd46ea5ea7398204d2181372"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2609.31760v1.html",
+      "archived_path": "project/文献资料/原文缓存/2609.31760v1.html",
+      "sha256": "3a18f3ab76d7748919e6a2d30747191a2ed59c9580189c6adfde30e2386ce8bf",
+      "normalized_sha256": "d0245f88d0c74a46980de93358060119e3ac28fd3b0544cb64dbef50a017b9dd"
+    },
+    {
+      "previous_path": "文献资料/原文缓存/2609.31760v1.txt",
+      "archived_path": "project/文献资料/原文缓存/2609.31760v1.txt",
+      "sha256": "c5c4ce0f37b0e207b2d4f0afc887be7e9367b2f4bea94c5e4e1d874749f4e971",
+      "normalized_sha256": "2a34f4d903f416a61be832c9ba67054e56d05fc8f08277c941e8d9f26e3f996f"
+    },
+    {
+      "previous_path": "文献资料/开题准备参考文献.bib",
+      "archived_path": "project/文献资料/开题准备参考文献.bib",
+      "sha256": "11dc8d580b7ed26718374ee3682beab0a761cddc279c1f34fb88f51e69d2cc09",
+      "normalized_sha256": "12c2ce873daded379e774b8c24715987f82e2a9adaba4ea6215e6f5f3d4d538c"
+    },
+    {
+      "previous_path": "文献资料/开题准备来源/source_manifest.json",
+      "archived_path": "project/文献资料/开题准备来源/source_manifest.json",
+      "sha256": "164d7f9bc2ed9331c7ce4f706fd065c5c8ed246b86f74d57c7548519e27f93ef",
+      "normalized_sha256": "70eb22b4d951427aab9f53b0663b24d79b20a8cebbd6e456bb45dcdcd594e1e1"
+    },
+    {
+      "previous_path": "研究工作台.md",
+      "archived_path": "project/研究工作台.md",
+      "sha256": "462b964bff50fe762f6d21bec8c091b4ab9e896ee1a0e6fe9dc97abc604dbb6a",
+      "normalized_sha256": "c8a73c78a7fd1dd90a29a554b9ea929ce2244d87a0f200445aa8bd07c9ec11db"
+    },
+    {
+      "previous_path": "研究记录/02_全文交接复核与文献推进.md",
+      "archived_path": "project/研究记录/02_全文交接复核与文献推进.md",
+      "sha256": "35b099ff20e99f2b1444bf3662dd7735d372e9d78a7a7dbd3edaf8720c830d59",
+      "normalized_sha256": "da5b57660298082c31e9b4f0c6aea4dcc24ca0bb40d83cd1067a3df26e87c610"
+    },
+    {
+      "previous_path": "研究记录/03_实习定位与导航文献补充.md",
+      "archived_path": "project/研究记录/03_实习定位与导航文献补充.md",
+      "sha256": "c6fe1f0d1e0c2aaabdc6d69ec1fbf1cea5e328850a819a92801eee4df5100859",
+      "normalized_sha256": "42f055768eb1a499ce4383aa271a621db828c52ba74c422d96b53d25f68ffa9d"
+    },
+    {
+      "previous_path": "研究记录/04_持续学习对读与公开实验核验.md",
+      "archived_path": "project/研究记录/04_持续学习对读与公开实验核验.md",
+      "sha256": "f14e34112e1898cf1c2897b6de8601e5eb8b3e0a7dbc186c8c59648dde60a888",
+      "normalized_sha256": "f3c3ed484f67d16360bc3c76c7f224f6a0f5fea8ec0437cb77545a504121b8d4"
+    },
+    {
+      "previous_path": "研究记录/05_Astra完整任务交接.md",
+      "archived_path": "project/研究记录/05_Astra完整任务交接.md",
+      "sha256": "726e3a0dcb1e8a3df7c2ab4df8c5627def83d0cef15c9e2b717e98582572500e",
+      "normalized_sha256": "b3555575f9f3ca2140c46591eb50acaa3e4f8b97056eef64be5c5b391ac5ea0f"
+    },
+    {
+      "previous_path": "研究记录/06_Astra选文提纲与核验.md",
+      "archived_path": "project/研究记录/06_Astra选文提纲与核验.md",
+      "sha256": "55a174e41b31a01b281e8227894ac1b06df411d606014bc286b4ff32f4a29a92",
+      "normalized_sha256": "69a8678c8d25cceb97660de1a4c9404525062e86be5eead8eac26355cea4cced"
+    },
+    {
+      "previous_path": "研究记录/07_首轮实验接口核验与准备.md",
+      "archived_path": "project/研究记录/07_首轮实验接口核验与准备.md",
+      "sha256": "ff4619d58d0da6750492d7f78771039b5e004339f1e891a8afbd4c85c71fe841",
+      "normalized_sha256": "3a984cc1e167164515489cad86c9a929081db4680e91d36e7c8d49c22c95b4ed"
+    },
+    {
+      "previous_path": "研究记录/08_实验接口实现与本地验证.md",
+      "archived_path": "project/研究记录/08_实验接口实现与本地验证.md",
+      "sha256": "cac7998f3eb234f55985f16ff1cec131227d3ab5346fe92b7e8cd4483a56ecb8",
+      "normalized_sha256": "6b93998b97b0ecd264b1a28ee9dd1c48a720ad92a9753388bc4a3d15ffc54ea2"
+    },
+    {
+      "previous_path": "研究记录/09_开题报告与结果判定规则.md",
+      "archived_path": "project/研究记录/09_开题报告与结果判定规则.md",
+      "sha256": "5a554fab28e672ce74b21af1954803cef27b01cbdcee975ffe7b665357f5d872",
+      "normalized_sha256": "c6cb5af3b6a95f41dc6776dc57f0724ff046cdb18b0fede72992cba1b7b60fae"
+    },
+    {
+      "previous_path": "研究设计/公开实验资源与更新数据方案.md",
+      "archived_path": "project/研究设计/公开实验资源与更新数据方案.md",
+      "sha256": "cc7c270e473a131984263d3d0532ccb0f0e8fdfb305bd70d5696b572c5a9872c",
+      "normalized_sha256": "615eec2e9056e6e46838e95143d97c15a8e0a3154fff469b783eb54557b7321e"
+    },
+    {
+      "previous_path": "研究设计/研究结果判定与转向规则_v0.1.md",
+      "archived_path": "project/研究设计/研究结果判定与转向规则_v0.1.md",
+      "sha256": "a6f410e0538eb316c8cecf72f3950a50dbef92d9dd2c3135e92ca8c0926fcfd2",
+      "normalized_sha256": "89ac25baa11f68011c2f73d56f9a8635635d46baaa9f1543a6e566aac699f83f"
+    },
+    {
+      "previous_path": "研究设计/研究规格_v0.2.json",
+      "archived_path": "project/研究设计/研究规格_v0.2.json",
+      "sha256": "2375e958632525ab9a4d4988bc854c0903314f12dd18d6fbb30e84dcc1cb7337",
+      "normalized_sha256": "bdadb6eec4ec0ff8c591fe9ec42ac3702e12a76d5dc90023f9494caf1d3ee498"
+    },
+    {
+      "previous_path": "研究设计/研究规格与决策总表_v0.2.md",
+      "archived_path": "project/研究设计/研究规格与决策总表_v0.2.md",
+      "sha256": "95b461dbb97b88cb81e6cc1918f3d3936359a053b4508f323091f88c7b6f2f94",
+      "normalized_sha256": "ddf5da0dbe81e24cfc36d7478b22f6f1cf135c7eb90ca261379b785f3d28e648"
+    },
+    {
+      "previous_path": "研究设计/策略更新验证_实验草案.md",
+      "archived_path": "project/研究设计/策略更新验证_实验草案.md",
+      "sha256": "299072dde3f10c030db6747971c52a409e1aff1ba6ec79e612afb713f896bbdf",
+      "normalized_sha256": "767d814396ca6795635424aba3d80a90996a0e1f5b90838c7654c61b97b64a67"
+    },
+    {
+      "previous_path": "研究设计/首轮真实策略更新实验协议_v0.1.md",
+      "archived_path": "project/研究设计/首轮真实策略更新实验协议_v0.1.md",
+      "sha256": "d35a4e7addfd17d921913db8c88397d1cb439073f4fdb36a1ec06a96cdef7507",
+      "normalized_sha256": "edf23883c6ddfca1551ce696c4df040b0054d2a26e802b15a31a1fc096bb0226"
+    },
+    {
+      "previous_path": "研究资料/实习研究方向_用户提供.png",
+      "archived_path": "project/研究资料/实习研究方向_用户提供.png",
+      "sha256": "a39431bf653005be3412195bcc6ef429136e21ca03a0295cab4caf9ec508b375",
+      "normalized_sha256": "531c8890a6f3108e4774d78619350a219f57f562bf80a5a52f95348fc028e40b"
+    },
+    {
+      "previous_path": "综述提纲_v0.1.md",
+      "archived_path": "project/综述提纲_v0.1.md",
+      "sha256": "1aec1111f3a349e329a0560b85cdc68847c1606da284a5398151fc728010feb4",
+      "normalized_sha256": "d756e20313354840b5aeef866921a106131ce884ff11f47459820daec4ed9ce7"
+    },
+    {
+      "previous_path": "README.md",
+      "archived_path": "project/README.md",
+      "sha256": "6d3c44e2d8c90d66f3e4f6dfc7088423e6e0a0eb0d89de4a2cd4af15d4d086ab",
+      "normalized_sha256": "289f625d989363b450332931a61946bf472bc68fa57fcedf3e936319c5f2b871"
+    }
+  ]
+}

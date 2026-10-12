@@ -23,4 +23,4 @@
 
 ## 计算环境交接
 
-安装沿用官方 OpenVLA-OFT [SETUP.md](https://github.com/moojink/openvla-oft/blob/main/SETUP.md) 与 [LIBERO.md](https://github.com/moojink/openvla-oft/blob/main/LIBERO.md)。根目录 `pyproject.toml` 属于历史验证框架；新反馈 adapter 尚未实现，装环境后先核上游原生 baseline 与接口，旧 CLI 不能代替新实验。模型与数据缓存放计算节点，本地只保留源码、配置、版本和必要记录。
+安装参考官方 OpenVLA-OFT [SETUP.md](https://github.com/moojink/openvla-oft/blob/main/SETUP.md) 与 [LIBERO.md](https://github.com/moojink/openvla-oft/blob/main/LIBERO.md)，新任务的软件版本根据兼容性核验后确定。旧 `pyproject.toml` 和验证框架已移入归档 `project/`；新反馈 adapter 尚未实现，先核上游原生 baseline 与接口。模型与数据缓存放独立的 `xfs-grad-dev` 计算环境，本地保留源码、配置、版本和必要记录。见[计算环境核验](计算环境核验_2026-10-12.md)与[归档整理说明](../归档/2026-10-11_机器人学习策略更新验证/整理说明_2026-10-12.md)。
