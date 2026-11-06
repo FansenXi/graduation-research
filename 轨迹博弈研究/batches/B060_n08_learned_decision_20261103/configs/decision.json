@@ -1,0 +1,16 @@
+{
+  "physics_dt_s": 0.05,
+  "hard_minimum_clearance_m": 0.25,
+  "maximum_predicted_failure_score": 0.25,
+  "time_scale_s": 20.0,
+  "acceleration_rms_scale_mps2": 2.0,
+  "ridge_penalty": 1.0,
+  "objectives": {
+    "safe_progress": {"time": 1.0, "acceleration_rms": 0.0},
+    "safe_progress_comfort": {"time": 1.0, "acceleration_rms": 0.75}
+  },
+  "sources": {
+    "merge": {"split": "leave_approach_duration_out", "fixed_action": "action_fast"},
+    "crossing": {"split": "leave_seed_out", "fixed_action": "hold", "observation_delay_frames": 2}
+  }
+}

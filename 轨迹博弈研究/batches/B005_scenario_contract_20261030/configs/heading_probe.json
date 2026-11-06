@@ -1,0 +1,7 @@
+{
+  "status": "offline_factor_probe",
+  "original_heading_displacement_threshold_m": 0.000001,
+  "stable_heading_displacement_threshold_m": 0.02,
+  "maximum_observed_lead_speed_mps": 0.02,
+  "purpose": "Recompute identical candidates and forecasts while preserving orientation through sub-threshold motion."
+}

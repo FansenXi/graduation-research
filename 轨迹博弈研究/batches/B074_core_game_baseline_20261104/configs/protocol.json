@@ -1,0 +1,195 @@
+{
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "audit": {
+    "prefix_position_m": 0.01,
+    "prefix_speed_mps": 0.01,
+    "prefix_heading_rad": 0.01,
+    "control_tolerance": 1e-05,
+    "actor_response_m": 0.02
+  },
+  "carla_quality": "Low",
+  "protocol_id": "b074_core_game_baseline",
+  "scenarios": [
+    {
+      "name": "triad_reference",
+      "family": "merge_pedestrian",
+      "template_sha256": "a8b8a144617ea2eae33bbf7241448a67b922dea147ae37a586db86515867e8ca",
+      "source": "batches/B070_follow_candidates_20261104/configs/scenes/triad_crossing.json",
+      "source_sha256": "a8b8a144617ea2eae33bbf7241448a67b922dea147ae37a586db86515867e8ca",
+      "variation": {},
+      "planning_start_frame": 40,
+      "recovery_frame": 280,
+      "merger_id": "merger",
+      "crosser_id": "crosser"
+    },
+    {
+      "name": "triad_late_walk",
+      "family": "merge_pedestrian",
+      "template_sha256": "351a32e624a7c6f9a3aa6eeda999520775f84d7087c9fa2aadbbed91d7057dac",
+      "source": "batches/B070_follow_candidates_20261104/configs/scenes/triad_crossing.json",
+      "source_sha256": "a8b8a144617ea2eae33bbf7241448a67b922dea147ae37a586db86515867e8ca",
+      "variation": {
+        "actor": "crosser",
+        "decision_start_frame_delta": 15
+      },
+      "planning_start_frame": 40,
+      "recovery_frame": 280,
+      "merger_id": "merger",
+      "crosser_id": "crosser"
+    },
+    {
+      "name": "triad_early_merge",
+      "family": "merge_pedestrian",
+      "template_sha256": "f86a2da2afb18954017a2edcca4920ed4b735d995470420730a4d26e2abfc781",
+      "source": "batches/B070_follow_candidates_20261104/configs/scenes/triad_crossing.json",
+      "source_sha256": "a8b8a144617ea2eae33bbf7241448a67b922dea147ae37a586db86515867e8ca",
+      "variation": {
+        "actor": "merger",
+        "decision_start_frame_delta": -15
+      },
+      "planning_start_frame": 40,
+      "recovery_frame": 280,
+      "merger_id": "merger",
+      "crosser_id": "crosser"
+    },
+    {
+      "name": "merge_short_gap",
+      "family": "vehicle_merge",
+      "template_sha256": "c758c4328155c5b5ea26bbc2501aa98c8224e80195960d420a6ccadda617b292",
+      "source": "batches/B065_n08_heldout_prediction_20261103/configs/scenes/merge_approach65_short_gap.json",
+      "source_sha256": "cf11c45d0c8651b16765ea953a27ef6a0a3a39443c3a4dddd9232e3cef78b1d8",
+      "variation": {
+        "actor": "npc",
+        "initial_s_delta_m": 0
+      },
+      "planning_start_frame": 130,
+      "recovery_frame": 250,
+      "merger_id": "npc",
+      "crosser_id": null
+    },
+    {
+      "name": "merge_shifted_gap",
+      "family": "vehicle_merge",
+      "template_sha256": "5ff8eb0c4be18bd655c4c5c5769249a0ea7ed8f68267c5a254dbff16736f710a",
+      "source": "batches/B065_n08_heldout_prediction_20261103/configs/scenes/merge_approach65_short_gap.json",
+      "source_sha256": "cf11c45d0c8651b16765ea953a27ef6a0a3a39443c3a4dddd9232e3cef78b1d8",
+      "variation": {
+        "actor": "npc",
+        "initial_s_delta_m": 0.55
+      },
+      "planning_start_frame": 130,
+      "recovery_frame": 250,
+      "merger_id": "npc",
+      "crosser_id": null
+    },
+    {
+      "name": "pedestrian",
+      "family": "pedestrian_cross",
+      "template_sha256": "917b854a345afc3b39b9d6c156db42a2a1dcecd9bdbea4c7d51822daf5e02502",
+      "source": "batches/B073_crossing_variation_20261104/configs/scenes/pedestrian.json",
+      "source_sha256": "cc61fe2929bd4888aeb083080aec90f5425f6e628ced7935663eb4373ced4974",
+      "variation": {
+        "style": "hesitant"
+      },
+      "screen": true,
+      "planning_start_frame": 40,
+      "recovery_frame": 230
+    },
+    {
+      "name": "bicycle",
+      "family": "bicycle_cross",
+      "template_sha256": "d0c57fdc893c2190f61951f239aea9d3aacc5c6a1a9c529b31e2cb877e17c5b4",
+      "source": "batches/B073_crossing_variation_20261104/configs/scenes/bicycle.json",
+      "source_sha256": "a37b6ab7aba830ab881fc8434b3b0eb797aa0cbaa582a4b274b4e531baccd656",
+      "variation": {
+        "style": "hesitant"
+      },
+      "screen": true,
+      "planning_start_frame": 40,
+      "recovery_frame": 230
+    }
+  ],
+  "methods": {
+    "cv": "cv",
+    "shared": "open_loop",
+    "conditioned": "conditioned"
+  },
+  "ego_planning": {
+    "horizon_frames": 120,
+    "prediction_stride_frames": 2,
+    "max_observation_age_frames": 5,
+    "risk_buffer_m": 0.35
+  },
+  "ego_observation": {
+    "range_m": 100.0,
+    "delay_frames": 2,
+    "attention_probability": 1.0
+  },
+  "follow_recovery": {
+    "alignment_m": 0.5,
+    "desired_gap_m": 6.0,
+    "gain_per_s": 0.35
+  },
+  "target_speeds_mps": {
+    "vehicle_merge": {
+      "hold": [
+        1.5,
+        6
+      ],
+      "slow": [
+        0.75,
+        3
+      ],
+      "stop": [
+        0,
+        0
+      ]
+    },
+    "merge_pedestrian": {
+      "hold": [
+        3.0,
+        6.0
+      ],
+      "slow": [
+        1.5,
+        3.0
+      ],
+      "stop": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "screen_actions": {
+    "hold": 4.5,
+    "slow": 2.25
+  }
+}

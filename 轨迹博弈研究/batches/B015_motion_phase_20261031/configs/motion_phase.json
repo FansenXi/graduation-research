@@ -1,0 +1,18 @@
+{
+  "status": "frozen_before_replay",
+  "history_window_s": 0.8,
+  "minimum_stable_span_s": 0.6,
+  "physics_dt_s": 0.05,
+  "maximum_observation_gap_s": 0.075,
+  "moving_threshold_mps": 0.2,
+  "component_speed_range_mps": 0.18,
+  "alignment_velocity_limit_mps": 0.12,
+  "merger_alignment_lateral_m": 0.5,
+  "response_braking_margin_mps": 0.1,
+  "hurry_prior_multiplier": 1.15,
+  "input_fields": [
+    "past and current typed actor positions, velocities and footprints",
+    "frame and observation timestamp"
+  ],
+  "purpose": "Observe stable velocity while retaining joint response at transitions, following constraints and hurry/stop events."
+}

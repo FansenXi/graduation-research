@@ -1,0 +1,71 @@
+{
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "carla_quality": "Low",
+  "seed": 10429,
+  "settle_frames": 18,
+  "approach_frames": 20,
+  "walker_spawn_slz_m": [
+    6.1,
+    -0.92,
+    1.0
+  ],
+  "car_blueprint": "vehicle.lincoln.mkz_2020",
+  "walker_blueprint": "walker.pedestrian.0001",
+  "motion_yaw_deg": {
+    "turn": 0.0,
+    "side": -90.0
+  },
+  "tracking_gain": 3.0,
+  "speed_cap_mps": 2.0,
+  "velocity_blend_s": 0.3,
+  "pose_blend_s": 0.2,
+  "release_s": 0.2,
+  "max_hip_offset_m": 0.15,
+  "exit_hold_frames": 3,
+  "cases": [
+    {
+      "id": "turn_cold",
+      "clip": "turn",
+      "walking": false,
+      "lock": false
+    },
+    {
+      "id": "turn_walk",
+      "clip": "turn",
+      "walking": true,
+      "lock": false
+    },
+    {
+      "id": "turn_locked",
+      "clip": "turn",
+      "walking": true,
+      "lock": true
+    },
+    {
+      "id": "side_locked",
+      "clip": "side",
+      "walking": true,
+      "lock": true
+    }
+  ]
+}

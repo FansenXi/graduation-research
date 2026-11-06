@@ -1,0 +1,123 @@
+{
+  "protocol_id": "moving_visibility_calibration3_v1",
+  "status": "draft",
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "carla_quality": "Epic",
+  "cases": [
+    "clear",
+    "static",
+    "blink"
+  ],
+  "seeds": [
+    113
+  ],
+  "expected_episodes": 3,
+  "duration_s": 12.0,
+  "crosser_start_s": 1.0,
+  "blink_start_s": 2.0,
+  "blink_end_s": 4.0,
+  "crosser_s_m": 22.0,
+  "crosser_y_m": 4.2,
+  "crosser_goal_y_m": -6.0,
+  "crosser_semantic_tags": [
+    12
+  ],
+  "occluder_blueprint": "vehicle.carlamotors.carlacola",
+  "occluder_s_m": 17.0,
+  "occluder_y_m": 3.2,
+  "camera_location_m": [
+    -1.5,
+    0.0,
+    2.0
+  ],
+  "image_size": [
+    1024,
+    512
+  ],
+  "fov_deg": 110.0,
+  "minimum_visible_pixels": 4,
+  "maximum_track_age_s": 2.0,
+  "purpose": "Moving-camera visibility and cached-age calibration before matched closed-loop planning.",
+  "minimum_calibration_frames": 20,
+  "blink_minimum_hidden_frames": 8,
+  "occluder_settle_frames": 20,
+  "maximum_settling_speed_mps": 0.05,
+  "mode": "calibration",
+  "crossing_kinds": [
+    "pedestrian"
+  ],
+  "methods": [
+    "scripted"
+  ],
+  "conditions": [
+    "responsive"
+  ],
+  "ego_goal_s_m": 40.0,
+  "ego_exit_s_m": 75.0,
+  "ego_goal_mode": "pass_through",
+  "post_completion_sim_s": 2.0,
+  "timeout_sim_s": 35.0,
+  "timeout_wall_s": 1200.0,
+  "prefix_duration_s": 2.0,
+  "prefix_target_speed_mps": 3.0,
+  "calibration_target_speed_mps": 3.0,
+  "cold_start_target_speed_mps": 6.0,
+  "minimum_actor_extent_m": 1e-06,
+  "collision_event_drain_timeout_s": 0.5,
+  "planning": {
+    "prediction": {
+      "dt_s": 0.2,
+      "horizon_steps": 30,
+      "maximum_speed_mps": 6.0,
+      "acceleration_mps2": 2.0,
+      "braking_mps2": 4.0,
+      "merger_speed_prior_mps": 3.0,
+      "pedestrian_speed_prior_mps": 1.3,
+      "bicycle_speed_prior_mps": 3.0,
+      "merge_duration_prior_s": 2.5,
+      "gap_margins_s": [
+        0.6,
+        1.0,
+        1.6
+      ],
+      "collision_weight": 500.0,
+      "clearance_weight": 5.0,
+      "ego_progress_weight": 1.0,
+      "peer_progress_weight": 2.0,
+      "comfort_weight": 0.05,
+      "waiting_weight": 0.2,
+      "tail_risk_weight": 0.25
+    },
+    "candidate_speeds_mps": {
+      "wait": 0.0,
+      "slow": 1.5,
+      "moderate": 3.0,
+      "cruise": 6.0
+    },
+    "cross_conflict_s_m": 22.0,
+    "ego_goal_s_m": 40.0,
+    "cross_goal_y_m": -6.0
+  },
+  "matching": {
+    "position_tolerance_m": 0.25,
+    "velocity_tolerance_mps": 0.25,
+    "camera_pose_tolerance": 1e-06
+  },
+  "npc_decision_start_by_kind": {
+    "pedestrian": 1.0,
+    "bicycle": 1.8
+  },
+  "calibration_start_by_kind": {
+    "pedestrian": 1.0,
+    "bicycle": 1.8
+  },
+  "calibration_speed_by_kind": {
+    "pedestrian": 1.3,
+    "bicycle": 3.0
+  },
+  "minimum_hidden_moving_frames": 4,
+  "movement_threshold_mps": 0.2,
+  "minimum_ego_calibration_progress_m": 20.0
+}

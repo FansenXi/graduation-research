@@ -1,0 +1,118 @@
+{
+  "version": "behavior_schema_v1_20261030",
+  "status": "FROZEN_FOR_BENCHMARK",
+  "reference_origin": "observed_position_geometric_rules",
+  "time_unit": "int64 microseconds",
+  "position_unit": "metres in source RTK world frame",
+  "binary_codes": {
+    "positive": 1,
+    "negative": 0,
+    "unknown": -1
+  },
+  "axes": {
+    "motion_state": [
+      "low_motion",
+      "moving",
+      "intermediate",
+      "unknown"
+    ],
+    "motion_events": [
+      "start",
+      "stop",
+      "turn",
+      "reverse"
+    ],
+    "environment_events": [
+      "crosswalk_entry",
+      "road_area_entry",
+      "ego_route_corridor_entry"
+    ],
+    "interaction_evidence": [
+      "no_geometric_candidate",
+      "geometric_conflict_candidate",
+      "observed_adjustment_with_context",
+      "paired_interactive_response",
+      "unknown"
+    ],
+    "body_cue": [
+      "not_extracted"
+    ]
+  },
+  "labels": "Motion and environment events are separate binary queries. Multiple event types may occur within one forecast interval.",
+  "event_required": [
+    "event_id",
+    "clip",
+    "track_id",
+    "source_group",
+    "source_role",
+    "event_type",
+    "event_time_us",
+    "event_time_lower_us",
+    "event_time_upper_us",
+    "boundary_method",
+    "rule_version",
+    "canonical_policy_version",
+    "reference_origin",
+    "evidence_level",
+    "quality_stratum",
+    "quality_reasons",
+    "member_candidate_occurrence_ids"
+  ],
+  "quality_strata": [
+    "multi_frame_supported",
+    "limited_support"
+  ],
+  "evidence_levels": {
+    "E0": "Automatic geometric rule with source hashes and diagnostics",
+    "E1": "Trajectory and raw observation review recorded by reviewer and source",
+    "E2": "Map or scene evidence additionally supports the contextual interpretation",
+    "E3": "Paired interactive experiment records the response to a changed ego action"
+  },
+  "review": "Review verdict, reviewer, material, source hashes and inspection time are stored independently from automatic evidence level",
+  "environment_required": [
+    "region_id",
+    "region_type",
+    "coordinate_frame",
+    "region_geometry_sha256",
+    "route_or_map_version",
+    "entry_lower_us",
+    "entry_upper_us",
+    "geometry_quality",
+    "related_agent_ids"
+  ],
+  "missing_context": "Unavailable or unverified region geometry produces unknown labels with a coverage reason",
+  "anchor_required": [
+    "clip",
+    "track_id",
+    "timestamp_us",
+    "source_group",
+    "source_role",
+    "receipt_row",
+    "sample_path",
+    "history_complete",
+    "trajectory_horizon_coverage",
+    "event_context_coverage",
+    "event_labels",
+    "quality_scope",
+    "event_unit_ids"
+  ],
+  "event_anchor_required": [
+    "event_id",
+    "requested_lead_s",
+    "actual_lead_lower_s",
+    "actual_lead_upper_s",
+    "anchor_timestamp_us",
+    "anchor_match_error_us",
+    "eligibility_by_horizon"
+  ],
+  "uncertain_required": [
+    "candidate_occurrence_id",
+    "clip",
+    "track_id",
+    "source_role",
+    "event_time_lower_us",
+    "event_time_upper_us",
+    "uncertain_event_types",
+    "review_flags"
+  ]
+}

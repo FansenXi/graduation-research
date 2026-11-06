@@ -1,0 +1,67 @@
+{
+  "protocol_id": "goal_contract12_draft",
+  "families": [
+    "vehicle_merge",
+    "pedestrian_cross",
+    "bicycle_cross"
+  ],
+  "seeds": [
+    89
+  ],
+  "conditions": [
+    "responsive"
+  ],
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "carla_quality": "Epic",
+  "conflict_s_m": 22.0,
+  "merge_conflict_s_m": 18.0,
+  "other_goal_s_m": 22.0,
+  "ego_goal_s_m": 40.0,
+  "timeout_sim_s": 30.0,
+  "timeout_wall_s": 2400.0,
+  "cruise_speed_mps": 6.0,
+  "methods": [
+    "cv",
+    "response"
+  ],
+  "initial_variants": [
+    {
+      "id": "legacy",
+      "ego_goal_mode": "legacy_checkpoint_brake"
+    },
+    {
+      "id": "pass",
+      "ego_goal_mode": "pass_through"
+    }
+  ],
+  "planning": {
+    "dt_s": 0.2,
+    "horizon_steps": 30,
+    "cruise_speed_mps": 6.0,
+    "slow_speed_mps": 1.5,
+    "maximum_acceleration_mps2": 2.0,
+    "maximum_braking_mps2": 4.0,
+    "collision_weight": 500.0,
+    "clearance_weight": 5.0,
+    "ego_progress_weight": 1.0,
+    "other_progress_weight": 2.0,
+    "comfort_weight": 0.05,
+    "waiting_weight": 0.2,
+    "tail_risk_weight": 0.25,
+    "maximum_candidate_speed_mps": 6.0
+  },
+  "planning_interval_frames": 4,
+  "npc_exit_s_m": 75.0,
+  "status": "draft",
+  "expected_episodes": 12,
+  "paired_groups": 6,
+  "design_basis": {
+    "route_probe": "records/route_probe.json",
+    "terminal_failure": "B003/results/terminal_interim_nominal/terminal_failure_witnesses.json"
+  },
+  "ego_exit_s_m": 75.0,
+  "post_completion_sim_s": 2.0,
+  "paired_factor": "ego execution after the passage checkpoint"
+}

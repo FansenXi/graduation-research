@@ -1,0 +1,1223 @@
+{
+  "architecture_id": "trajectory_game.core.v2.3",
+  "status": "designed",
+  "source_root": "src/trajectory_game",
+  "runtime_model": "single_process_synchronous",
+  "module_record_fields": [
+    "id",
+    "path",
+    "symbols",
+    "interfaces",
+    "state",
+    "information",
+    "dependencies",
+    "config",
+    "acceptance"
+  ],
+  "module_status_meaning": "designed表示接口和职责已定稿；实现和验证状态另行记录",
+  "modules": [
+    {
+      "id": "contracts",
+      "path": "src/trajectory_game/contracts.py",
+      "symbols": [
+        "ActorState",
+        "InitialStateSpec",
+        "WorldFrame",
+        "ObservedActor",
+        "ObservationSample",
+        "Observation",
+        "PublicGeometry",
+        "FeatureSpec",
+        "FeatureFrame",
+        "BeliefState",
+        "GoalSpec",
+        "TaskSpec",
+        "TaskView",
+        "ActionCandidate",
+        "ReferenceSample",
+        "ReferenceTrajectory",
+        "PreviewTiming",
+        "ResponseBranch",
+        "ResponseBundle",
+        "CandidateScore",
+        "DecisionContext",
+        "DecisionRecord",
+        "BehaviorIntent",
+        "ActiveIntent",
+        "PendingIntent",
+        "SchedulerSnapshot",
+        "MotionPlan",
+        "ActorCommand",
+        "ActuatorCommand",
+        "ExecutionFeedback",
+        "ContactEvent",
+        "TaskResult",
+        "FrameRecord",
+        "EpisodeSummary",
+        "CleanupReceipt",
+        "ClockSpec",
+        "ObservationSpec",
+        "MotionSpec",
+        "BeliefModelSpec",
+        "ResponseModelSpec",
+        "PreferenceSpec",
+        "DelaySpec",
+        "ActorSpec",
+        "SceneSpec",
+        "RunSpec",
+        "SimulatorPort",
+        "BehaviorPolicyPort",
+        "MergeGeometry"
+      ],
+      "interfaces": [
+        "具名不可变数据类型见contracts.md；SimulatorPort定义reset/apply_batch/tick/close；BehaviorPolicyPort定义reset/decide",
+        "MergeGeometry(source_lane_l_m, target_lane_l_m, lane_width_m, start_s_m, end_s_m)",
+        "SceneSpec.family, PublicGeometry.merge, MotionPlan.evidence, TaskSpec.runout_s_m",
+        "ActorCommand: trajectory -> plan; vehicle_control -> direct_control"
+      ],
+      "state": "无可变运行状态；CandidateScore.prior_cost、DecisionRecord.policy_evidence 为可选证据字段",
+      "information": "定义信息结构，不持有实际世界或策略数据",
+      "dependencies": [],
+      "config": [],
+      "acceptance": [
+        "V01_types",
+        "V02_clock",
+        "V03_permissions"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "scenario",
+      "path": "src/trajectory_game/scenario.py",
+      "symbols": [
+        "validate_scene",
+        "resolve_goal",
+        "clearance_m",
+        "overlap_area_m2",
+        "inside_goal",
+        "rectangle_vertices"
+      ],
+      "interfaces": [
+        "validate_scene(scene: SceneSpec) -> None",
+        "resolve_goal(scene: SceneSpec, actor_id: str, goal_ref: str) -> GoalSpec",
+        "clearance_m(polygon_a, polygon_b) -> float",
+        "overlap_area_m2(polygon_a, polygon_b) -> float",
+        "inside_goal(position_sl_m, goal: GoalSpec) -> bool",
+        "rectangle_vertices(position_sl_m, half_extent_m, heading_rad) -> tuple"
+      ],
+      "state": "冻结任务及几何定义；共同距离、重叠和到达函数无状态",
+      "information": "初始化时读取SceneSpec，向各参与者提供自己的TaskView；按 family 校验两车角色和公共并入几何；v2.3 校验车骑与汇入加行人的角色组合；车人自车可登记明确的通过线与下游出口",
+      "dependencies": [
+        "contracts"
+      ],
+      "config": [
+        "scene",
+        "scene.actors[].task"
+      ],
+      "acceptance": [
+        "V04_goals"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "randomness",
+      "path": "src/trajectory_game/randomness.py",
+      "symbols": [
+        "KeyedRandom"
+      ],
+      "interfaces": [
+        "KeyedRandom(episode_seed: int)",
+        "uniform(actor_id, frame, purpose, draw_index=0) -> float",
+        "normal(actor_id, frame, purpose, draw_index=0) -> float"
+      ],
+      "state": "冻结episode_seed；随机键无调用次序状态",
+      "information": "不读取世界或其他参与者私有数据",
+      "dependencies": [],
+      "config": [
+        "episodes[].seed"
+      ],
+      "acceptance": [
+        "V05_rng"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "observation",
+      "path": "src/trajectory_game/observation.py",
+      "symbols": [
+        "ObservationBuilder",
+        "FeatureEncoder",
+        "fit_position_speed_mps"
+      ],
+      "interfaces": [
+        "ObservationBuilder(clock: ClockSpec, public_geometry: PublicGeometry); FeatureEncoder(clock: ClockSpec)",
+        "ObservationBuilder.reset(actor_spec, rng) -> None",
+        "ObservationBuilder.update(world: WorldFrame) -> Observation | None",
+        "FeatureEncoder.encode(obs: Observation, spec: FeatureSpec) -> FeatureFrame",
+        "fit_position_speed_mps(positions, end_frame, physics_step_ns) -> float | None"
+      ],
+      "state": "Builder持有本参与者感知误差、注意、可用观测历史与延迟队列；Encoder无状态",
+      "information": "Builder读取世界后按权限构建Observation；下游只获得该输出",
+      "dependencies": [
+        "contracts",
+        "randomness"
+      ],
+      "config": [
+        "scene.actors[].observation",
+        "scene.actors[].feature_spec",
+        "clock"
+      ],
+      "acceptance": [
+        "V03_permissions",
+        "V06_causality"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "belief",
+      "path": "src/trajectory_game/belief.py",
+      "symbols": [
+        "BeliefTracker"
+      ],
+      "interfaces": [
+        "BeliefTracker(clock: ClockSpec)",
+        "reset(actor_id: str, model: BeliefModelSpec) -> None",
+        "update(obs: Observation | None, frame: int) -> BeliefState"
+      ],
+      "state": "自身信念、最后消费观测ID与时间",
+      "information": "仅消费该参与者允许的观测及冻结模型",
+      "dependencies": [
+        "contracts"
+      ],
+      "config": [
+        "scene.actors[].belief"
+      ],
+      "acceptance": [
+        "V07_belief"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "motion",
+      "path": "src/trajectory_game/motion.py",
+      "symbols": [
+        "MotionGenerator",
+        "preview_candidate",
+        "speed_plan",
+        "MergeMotionGenerator"
+      ],
+      "interfaces": [
+        "MotionGenerator(clock: ClockSpec)",
+        "MotionGenerator.reset(actor_spec) -> None",
+        "generate(active: ActiveIntent, feedback: ExecutionFeedback, obs: Observation | None, frame: int) -> MotionPlan",
+        "preview_candidate(candidate: ActionCandidate, context: DecisionContext, motion_spec: MotionSpec, timing: PreviewTiming) -> ReferenceTrajectory",
+        "speed_plan(actor_id, feedback, target_speed_mps, goal, frame, motion_spec, clock: ClockSpec) -> MotionPlan",
+        "MergeMotionGenerator(clock, geometry).generate(active, feedback, obs, frame) -> MotionPlan"
+      ],
+      "state": "MotionGenerator持有意图ID、阶段、连续参考与临时目标进度；两种preview函数无状态；标定行人每帧从实际反馈生成请求和预计运动；标定 TURN 连续无进展计数及 BLOCKED 阶段；汇入车持有实际承诺帧、车道曲线起点和速度参考",
+      "information": "读取自身反馈、允许观测和已生效意图；标定 TURN 使用回读方向指令延续限幅，实测行进方向判定完成",
+      "dependencies": [
+        "contracts",
+        "scenario",
+        "merge"
+      ],
+      "config": [
+        "scene.actors[].motion",
+        "clock.motion_period_frames",
+        "scene.actors[].motion.walker_acceleration_gain（CARLA行人，50毫秒）"
+      ],
+      "acceptance": [
+        "V08_motion",
+        "V04_goals"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "response",
+      "path": "src/trajectory_game/response.py",
+      "symbols": [
+        "ResponseModel"
+      ],
+      "interfaces": [
+        "ResponseModel(clock: ClockSpec, model: ResponseModelSpec, own_delay: DelaySpec)",
+        "predict(context: DecisionContext, candidates: tuple[ActionCandidate, ...], motion_spec: MotionSpec) -> ResponseBundle"
+      ],
+      "state": "冻结模型配置；预测展开使用调用局部状态",
+      "information": "观测、信念与自己的假想候选；不访问正式NPC或仿真对象",
+      "dependencies": [
+        "contracts",
+        "motion",
+        "scenario"
+      ],
+      "config": [
+        "scene.actors[].response",
+        "scene.actors[].reaction_delay"
+      ],
+      "acceptance": [
+        "V09_response"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "behavior",
+      "path": "src/trajectory_game/behavior.py",
+      "symbols": [
+        "RulePolicy",
+        "BeliefPolicy",
+        "PpoPolicy",
+        "TemporalPolicy",
+        "MobilMergePolicy",
+        "VisualRolePolicy"
+      ],
+      "interfaces": [
+        "RulePolicy(clock: ClockSpec); BeliefPolicy(clock: ClockSpec)",
+        "reset(actor_spec, rng, response_model) -> None",
+        "decide(context: DecisionContext) -> DecisionRecord",
+        "PpoPolicy(clock).decide(context: DecisionContext) -> DecisionRecord",
+        "TemporalPolicy(clock).decide(context) -> DecisionRecord",
+        "MobilMergePolicy(clock).decide(context) -> DecisionRecord",
+        "VisualRolePolicy(clock, inference_port).decide(context) -> DecisionRecord"
+      ],
+      "state": "上一项提出意图、递增序号、临时导航目标承诺、受阻目标、可选过街习惯抽样及空档计时；每个参与者各持一份；VisualRolePolicy持有本角色查询时钟、最近四次选择与当前模型结果",
+      "information": "自己的TaskView、偏好、Observation、FeatureFrame、BeliefState及执行反馈；规则可按最早决策帧等待并比较多个车辆观测",
+      "dependencies": [
+        "contracts",
+        "response",
+        "randomness",
+        "motion",
+        "scenario",
+        "policy_models",
+        "merge",
+        "role_decision"
+      ],
+      "config": [
+        "scene.actors[].behavior",
+        "scene.actors[].preferences",
+        "scene.actors[].behavior.policy_model",
+        "scene.actors[].behavior.crossing_variation"
+      ],
+      "acceptance": [
+        "V10_decision",
+        "V03_permissions",
+        "B073_keyed_crossing_variation"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "scheduler",
+      "path": "src/trajectory_game/scheduler.py",
+      "symbols": [
+        "IntentScheduler"
+      ],
+      "interfaces": [
+        "IntentScheduler(clock: ClockSpec)",
+        "reset(initial_intent, delay_spec, rng) -> None",
+        "submit(intent: BehaviorIntent, frame: int) -> None",
+        "advance(frame: int) -> ActiveIntent",
+        "snapshot() -> SchedulerSnapshot"
+      ],
+      "state": "待生效队列、单调生效序号、当前生效意图；唯一反应延迟所有者",
+      "information": "已提出意图、时间和自己的延迟配置",
+      "dependencies": [
+        "contracts",
+        "randomness"
+      ],
+      "config": [
+        "scene.actors[].reaction_delay"
+      ],
+      "acceptance": [
+        "V02_clock",
+        "V11_scheduler"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "execution",
+      "path": "src/trajectory_game/execution.py",
+      "symbols": [
+        "MotionExecutor"
+      ],
+      "interfaces": [
+        "MotionExecutor(clock: ClockSpec)",
+        "reset(actor_spec) -> None",
+        "command(plan: MotionPlan, feedback: ExecutionFeedback, frame: int) -> ActuatorCommand"
+      ],
+      "state": "自己的跟踪控制器状态与上次下发控制",
+      "information": "自身反馈、运动限制与已选计划；标定行人读取样本的请求速度，预计速度用于跟踪误差；vehicle_pi_steer 读取参考横向位置、航向和自身反馈；自行车以参考航向法向偏差进行有界转向；SimLingo 桥接模式从 MotionPlan.evidence.model_steer 读取模型当帧转向",
+      "dependencies": [
+        "contracts"
+      ],
+      "config": [
+        "scene.actors[].executor",
+        "scene.actors[].motion"
+      ],
+      "acceptance": [
+        "V12_control"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "point_simulator",
+      "path": "src/trajectory_game/point_simulator.py",
+      "symbols": [
+        "PointSimulator"
+      ],
+      "interfaces": [
+        "PointSimulator(clock: ClockSpec)",
+        "reset(scene: SceneSpec) -> WorldFrame",
+        "apply_batch(commands: tuple[ActuatorCommand, ...]) -> None",
+        "tick() -> WorldFrame",
+        "close() -> CleanupReceipt"
+      ],
+      "state": "CPU运动世界与待执行批量控制，实现SimulatorPort",
+      "information": "完整世界；仅经ObservationBuilder和评价记录通道下发；对转向型车辆使用归一化转向和配置的轴距、最大前轮角",
+      "dependencies": [
+        "contracts",
+        "scenario"
+      ],
+      "config": [
+        "resources.backend=point",
+        "clock"
+      ],
+      "acceptance": [
+        "V13_world_loop"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "carla_adapter",
+      "path": "src/trajectory_game/carla_adapter.py",
+      "symbols": [
+        "CarlaAdapter"
+      ],
+      "interfaces": [
+        "CarlaAdapter(resources, clock: ClockSpec, *, driver_view=False)",
+        "reset(scene: SceneSpec) -> WorldFrame",
+        "apply_batch(commands: tuple[ActuatorCommand, ...]) -> None",
+        "tick() -> WorldFrame",
+        "close() -> CleanupReceipt",
+        "model_control(actor_id, frame) -> (native_vehicle_control, evidence)",
+        "role_decision(request: RoleDecisionRequest) -> RoleDecisionResult"
+      ],
+      "state": "CARLA连接、原生帧锚点、路段坐标、参与者、俯视和可选主驾录像、碰撞传感器、批量控制回读及清理；可选官方模型传感器、当前原生帧和独立代理；角色身体相机、按观测帧索引的有限图像缓存和独立角色模型实例",
+      "information": "完整世界；CARLA对象只在适配器及登记的基础设施中使用；双车按配置蓝图生成并核对实际车体、控制与车道；稳定ID生成，按所有参与者对检查几何重叠",
+      "dependencies": [
+        "contracts",
+        "actor_lifecycle",
+        "resource_cleanup",
+        "carla_support",
+        "scenario",
+        "model_adapter",
+        "role_model_adapter"
+      ],
+      "config": [
+        "resources.backend=carla",
+        "resources.rpc_port",
+        "resources.sensor_timeout_s（默认25秒）",
+        "resources.episode_seed（CLI逐回合注入）",
+        "resources.output",
+        "recording.driver_view",
+        "scene.map",
+        "resources.carla_root",
+        "resources.carla_python",
+        "resources.resources_root",
+        "scene.actors[role=ego].behavior.kind=simlingo_native",
+        "scene.actors[role=ego].behavior.kind=simlingo_bridge"
+      ],
+      "acceptance": [
+        "V13_world_loop",
+        "V14_resources",
+        "B072_same_frame_driver_video"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "physical_verified"
+    },
+    {
+      "id": "ego",
+      "path": "src/trajectory_game/ego.py",
+      "symbols": [
+        "FixedEgoProvider",
+        "ReactiveEgoProvider",
+        "EgoPlanningProvider",
+        "SimLingoEgoProvider",
+        "SimLingoBridgeProvider"
+      ],
+      "interfaces": [
+        "FixedEgoProvider(clock: ClockSpec)",
+        "reset(actor_spec) -> None",
+        "command(context: DecisionContext) -> ActorCommand",
+        "ReactiveEgoProvider(clock).command(context) -> ActorCommand",
+        "EgoPlanningProvider(clock).command(context) -> ActorCommand",
+        "SimLingoEgoProvider(clock, model_control).command(context) -> ActorCommand",
+        "SimLingoBridgeProvider(clock, model_control).command(context) -> ActorCommand"
+      ],
+      "state": "自己的分段目标速度计划及任务进度引用；自车预测提供器持有最近选择及决策帧",
+      "information": "自身反馈、自己的干预计划与TaskView；留出对手额外读自己的可用行人观测与公开几何；通过线模式依据本方 runout_s_m 计算参考",
+      "dependencies": [
+        "contracts",
+        "motion",
+        "ego_planning"
+      ],
+      "config": [
+        "scene.actors[].ego_segments",
+        "scene.actors[].behavior.kind=reactive_yield 与其接近范围、车道边距",
+        "scene.actors[role=ego].behavior.predictive_ego",
+        "scene.actors[role=ego].behavior.native_start_frame",
+        "scene.actors[role=ego].behavior.kind=simlingo_bridge"
+      ],
+      "acceptance": [
+        "V15_ego"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "recording",
+      "path": "src/trajectory_game/recording.py",
+      "symbols": [
+        "Recorder"
+      ],
+      "interfaces": [
+        "Recorder(output_path: Path)",
+        "begin(run_spec, source_manifest) -> None",
+        "write_frame(frame: FrameRecord) -> None",
+        "finish(summary: EpisodeSummary) -> None"
+      ],
+      "state": "唯一输出目录、顺序和写入计数",
+      "information": "各层记录和世界反馈，输出仅供事后读取",
+      "dependencies": [
+        "contracts"
+      ],
+      "config": [
+        "recording",
+        "resources.output"
+      ],
+      "acceptance": [
+        "V16_trace"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "evaluation",
+      "path": "src/trajectory_game/evaluation.py",
+      "symbols": [
+        "TaskEvaluator"
+      ],
+      "interfaces": [
+        "TaskEvaluator(clock: ClockSpec, evaluation_spec)",
+        "reset(scene: SceneSpec) -> None",
+        "update(world: WorldFrame, applied_intents: Mapping[str, ActiveIntent]) -> TaskResult",
+        "finish() -> EpisodeSummary"
+      ],
+      "state": "每方目标事件、接触重叠、停滞和终态计数",
+      "information": "完整世界与冻结任务；结果不回传策略私有通道；汇入场景依据实测后缘通过及目标车道确认完成",
+      "dependencies": [
+        "contracts",
+        "scenario"
+      ],
+      "config": [
+        "evaluation",
+        "scene.actors[].task"
+      ],
+      "acceptance": [
+        "V04_goals",
+        "V17_evaluation"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified",
+      "terminal_goal_contract": "首次终态帧后冻结目标计数、完成集合和目标事件；收尾继续记录运动和安全事件",
+      "terminal_goal_verification": "batches/B092_failure_attribution_20261106/records/terminal_cpu.json"
+    },
+    {
+      "id": "runtime",
+      "path": "src/trajectory_game/runtime.py",
+      "symbols": [
+        "ParticipantComponents",
+        "EpisodeComponents",
+        "EpisodeRunner"
+      ],
+      "interfaces": [
+        "EpisodeRunner()",
+        "EpisodeRunner.run(spec: RunSpec, components: EpisodeComponents) -> EpisodeSummary"
+      ],
+      "state": "帧时钟、参与者组件表和回合生命周期；业务状态由对应组件持有；按组件能力更新观测、特征和信念，记录自车选择证据",
+      "information": "协调各正式通道，不将评价信息注入策略；三方继续同帧装配与批量执行；原生自车控制直接进入批量命令，和轨迹执行共用回读",
+      "dependencies": [
+        "contracts",
+        "observation",
+        "belief",
+        "behavior",
+        "scheduler",
+        "motion",
+        "execution",
+        "ego",
+        "recording",
+        "evaluation"
+      ],
+      "config": [
+        "clock",
+        "episodes"
+      ],
+      "acceptance": [
+        "V13_world_loop",
+        "V18_architecture"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "configuration",
+      "path": "src/trajectory_game/configuration.py",
+      "symbols": [
+        "load_run_spec",
+        "assemble"
+      ],
+      "interfaces": [
+        "load_run_spec(config_path: Path) -> RunSpec",
+        "assemble(spec: RunSpec) -> EpisodeComponents"
+      ],
+      "state": "冻结配置及单回合组件装配",
+      "information": "初始化时读取场景、资源与组件清单；只向组件传其需要的配置；装配自行车规则、车辆转向与三方组件；将 CARLA 模型控制能力显式注入 SimLingoEgoProvider；将角色模型端口注入VisualRolePolicy并校验20Hz、模型版本、相机和查询周期",
+      "dependencies": [
+        "contracts",
+        "scenario",
+        "randomness",
+        "observation",
+        "belief",
+        "response",
+        "behavior",
+        "scheduler",
+        "motion",
+        "execution",
+        "point_simulator",
+        "carla_adapter",
+        "ego",
+        "recording",
+        "evaluation",
+        "runtime",
+        "policy_models",
+        "merge"
+      ],
+      "config": [
+        "RunSpec全体",
+        "scene.family",
+        "scene.public_geometry.merge",
+        "scene.actors[].behavior.mobil",
+        "resources.degraded_visual_audit"
+      ],
+      "acceptance": [
+        "V18_architecture",
+        "V19_configuration"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "cli",
+      "path": "src/trajectory_game/cli.py",
+      "symbols": [
+        "main"
+      ],
+      "interfaces": [
+        "main(argv: list[str] | None = None) -> int；--config FROZEN_CONFIG --out RUN_DIRECTORY"
+      ],
+      "state": "命令退出状态",
+      "information": "调用配置装配及Runner，保存统一结果摘要",
+      "dependencies": [
+        "configuration",
+        "runtime"
+      ],
+      "config": [
+        "--config",
+        "--out"
+      ],
+      "acceptance": [
+        "V20_entrypoint"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "cpu_verified"
+    },
+    {
+      "id": "policy_models",
+      "path": "src/trajectory_game/policy_models.py",
+      "symbols": [
+        "SpeedPrior",
+        "FrozenPpo",
+        "validate_policy_model",
+        "TemporalPolicyModel",
+        "temporal_features"
+      ],
+      "interfaces": [
+        "SpeedPrior(model, clock).distribution(context) -> (probabilities, evidence)",
+        "FrozenPpo(model, clock).probabilities(context, urgency, risk_preference) -> (probabilities, evidence)",
+        "validate_policy_model(actor, clock) -> None",
+        "SpeedPrior.speed_bin(speed_mps) -> int",
+        "SpeedPrior.forecast_speed(context, path_by_frame) -> float | None",
+        "TemporalPolicyModel(model, clock).probability(features) -> float",
+        "temporal_features(observation, decision_frame, clock) -> (features, evidence)"
+      ],
+      "state": "冻结 NumPy 推理权重，先验状态时长和 PPO 上一决策输入",
+      "information": "自身可用观测与因果特征、公开冲突点、私有偏好与回合时钟",
+      "dependencies": [
+        "observation"
+      ],
+      "config": [
+        "scene.actors[].behavior.policy_model"
+      ],
+      "acceptance": [
+        "V03_permissions",
+        "V05_rng",
+        "V06_causality",
+        "V10_decision",
+        "V19_configuration"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "physical_verified"
+    },
+    {
+      "id": "merge",
+      "path": "src/trajectory_game/merge.py",
+      "symbols": [
+        "MergeBody",
+        "IDMParameters",
+        "idm_acceleration",
+        "assess_merge",
+        "speed_reference_step",
+        "merge_lateral_reference",
+        "observed_merge_bodies"
+      ],
+      "interfaces": [
+        "observed_merge_bodies(feedback, observation, required_neighbor_id, max_age_frames, frame)",
+        "assess_merge(own, neighbors, geometry, policy)",
+        "speed_reference_step(measured_speed_mps, desired_acceleration_mps2, dt_s, maximum_speed_mps, maximum_braking_mps2, braking_preview_s, previous_mps)",
+        "merge_lateral_reference(s_m, start_s_m, initial_l_m, target_l_m, length_m)"
+      ],
+      "state": "纯计算；持续状态由调用者持有",
+      "information": "本车反馈、已到达邻车观测、公开几何及本方参数；只纳入指定车辆观测",
+      "dependencies": [],
+      "config": [
+        "scene.public_geometry.merge",
+        "scene.actors[].behavior.mobil"
+      ],
+      "acceptance": [
+        "B063_legacy_kernel",
+        "B063_merge_guard"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "carla_verified"
+    },
+    {
+      "id": "ego_planning",
+      "path": "src/trajectory_game/ego_planning.py",
+      "symbols": [
+        "compare_predictions",
+        "follow_target",
+        "recovery_speed"
+      ],
+      "interfaces": [
+        "compare_predictions(context, actor_spec, clock) -> dict",
+        "follow_target(own, lead, cruise, lane_center, config) -> float | None",
+        "recovery_speed(context, actor, clock) -> float"
+      ],
+      "state": "调用局部预测状态",
+      "information": "自身实测反馈、到达的对手观测、公开几何、本方候选与假设",
+      "dependencies": [
+        "merge"
+      ],
+      "config": [
+        "scene.actors[role=ego].behavior",
+        "B079 模型提案的候选速度、恢复候选与固定进度标尺"
+      ],
+      "acceptance": [
+        "B064_same_state_ordering",
+        "B064_causal_observations",
+        "B070_common_follow_candidate_and_three_pair_clearance",
+        "B071_close_separation_pair_gates_and_matched_replay"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "carla_verified"
+    },
+    {
+      "id": "role_decision",
+      "path": "src/trajectory_game/role_decision.py",
+      "symbols": [
+        "RoleDecisionRequest",
+        "RoleDecisionResult",
+        "make_role_request",
+        "parse_role_choice"
+      ],
+      "interfaces": [
+        "make_role_request(context, candidates, recent_choices=()) -> RoleDecisionRequest",
+        "parse_role_choice(raw, request) -> str | None",
+        "RoleDecisionRequest / RoleDecisionResult frozen dataclasses",
+        "RoleDecisionRequest.action_contract: immutable own execution timing and motion limits"
+      ],
+      "state": "不可变请求和响应",
+      "information": "自己的目标、已送达局部历史和候选",
+      "dependencies": [
+        "contracts"
+      ],
+      "config": [
+        "behavior.visual_model"
+      ],
+      "acceptance": [
+        "B090_cpu_contracts",
+        "B090_gpu4_model_pilot"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "physical_gpu4_verified",
+      "verification_evidence": [
+        "batches/B090_role_visual_models_20261105/records/cpu_contracts.json",
+        "batches/B090_role_visual_models_20261105/results/role_models_2_v3.json",
+        "batches/B090_role_visual_models_20261105/results/role_body_geometry_v2.json"
+      ]
+    },
+    {
+      "id": "role_model_adapter",
+      "path": "src/trajectory_game/role_model_adapter.py",
+      "symbols": [
+        "VisualRoleAdapter"
+      ],
+      "interfaces": [
+        "VisualRoleAdapter(resources, output, actor)",
+        "decide(request: RoleDecisionRequest, rgb, native_frame) -> RoleDecisionResult",
+        "release_model() -> None"
+      ],
+      "state": "角色独立模型实例、推理记录",
+      "information": "指定角色的观测帧图像和请求",
+      "dependencies": [
+        "role_decision",
+        "recording"
+      ],
+      "config": [
+        "behavior.visual_model"
+      ],
+      "acceptance": [
+        "B090_cpu_contracts",
+        "B090_gpu4_model_pilot"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "physical_gpu4_verified",
+      "verification_evidence": [
+        "batches/B090_role_visual_models_20261105/records/cpu_contracts.json",
+        "batches/B090_role_visual_models_20261105/results/role_models_2_v3.json",
+        "batches/B090_role_visual_models_20261105/results/role_body_geometry_v2.json"
+      ]
+    },
+    {
+      "id": "model_trace",
+      "path": "src/trajectory_game/model_trace.py",
+      "symbols": [
+        "ModelInputTrace"
+      ],
+      "interfaces": [
+        "before(frame, sensor_payload)",
+        "capture_forward(module, args, kwargs)",
+        "after(prediction, control)",
+        "close()"
+      ],
+      "state": "当前模型实例的审计帧、快照预算与hook回执",
+      "information": "当前帧传感器与实际网络输入的冻结副本，保存在所属回合",
+      "dependencies": [
+        "recording"
+      ],
+      "config": [
+        "resources.model_input_audit"
+      ],
+      "acceptance": [
+        "B091_L02",
+        "B091_L03",
+        "B091_L04"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "physical_gpu4_verified",
+      "verification_evidence": [
+        "batches/B091_layer_audit_20261105/records/trace_cpu.json",
+        "batches/B091_layer_audit_20261105/results/input_replay_v1.json",
+        "batches/B091_layer_audit_20261105/results/layer_audit.json"
+      ]
+    },
+    {
+      "id": "model_navigation",
+      "path": "src/trajectory_game/model_navigation.py",
+      "symbols": [
+        "GpsMapFrame"
+      ],
+      "interfaces": [
+        "from_points(world_points, gps_points) -> GpsMapFrame",
+        "to_world(gps) -> tuple[float,float,float]"
+      ],
+      "state": "冻结的地图标定系数，无回合可变状态",
+      "information": "地图已知点及其地理坐标、当前GNSS读数",
+      "dependencies": [],
+      "config": [
+        "resources.calibrate_gps_frame"
+      ],
+      "acceptance": [
+        "B091_L01",
+        "B091_L02"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "physical_gpu4_verified",
+      "verification_evidence": [
+        "batches/B091_layer_audit_20261105/records/navigation_cpu.json",
+        "batches/B091_layer_audit_20261105/results/layer_audit.json"
+      ]
+    },
+    {
+      "id": "model_sensors",
+      "path": "src/trajectory_game/model_sensors.py",
+      "symbols": [
+        "sensor_attributes"
+      ],
+      "interfaces": [
+        "sensor_attributes(spec, profile) -> dict[str,str]"
+      ],
+      "state": "无可变状态",
+      "information": "官方传感器规格及显式噪声配置",
+      "dependencies": [],
+      "config": [
+        "resources.model_sensor_profile"
+      ],
+      "acceptance": [
+        "B091_L02_sensor_profile"
+      ],
+      "design_status": "designed",
+      "skeleton_status": "done",
+      "implementation_status": "done",
+      "verification_status": "physical_gpu4_verified",
+      "verification_evidence": [
+        "batches/B091_layer_audit_20261105/records/sensor_profile_cpu.json",
+        "batches/B091_layer_audit_20261105/results/visual_conditions.json"
+      ]
+    }
+  ],
+  "retained_modules": [
+    {
+      "id": "launcher",
+      "path": "src/trajectory_game/launcher.py",
+      "symbols": [
+        "main"
+      ],
+      "role": "保留GPU4锁、源冻结和容器派发；现有client_script入口调用正式core入口"
+    },
+    {
+      "id": "gpu_evidence",
+      "path": "src/trajectory_game/gpu_evidence.py",
+      "symbols": [
+        "capture_attribution"
+      ],
+      "role": "现有GPU归属证据"
+    },
+    {
+      "id": "actor_lifecycle",
+      "path": "src/trajectory_game/actor_lifecycle.py",
+      "symbols": [
+        "capture"
+      ],
+      "role": "现有存活和几何采集"
+    },
+    {
+      "id": "resource_cleanup",
+      "path": "src/trajectory_game/resource_cleanup.py",
+      "symbols": [
+        "cleanup"
+      ],
+      "role": "现有受控清理"
+    },
+    {
+      "id": "carla_support",
+      "path": "src/trajectory_game/carla_support.py",
+      "symbols": [
+        "matching_frame"
+      ],
+      "role": "现有CARLA辅助函数"
+    },
+    {
+      "id": "model_adapter",
+      "path": "src/trajectory_game/model_adapter.py",
+      "symbols": [
+        "SimLingoAdapter",
+        "official_speed_proposal"
+      ],
+      "role": "按当前原生帧读取官方传感器，执行正式 SimLingo 权重并返回完整原生控制；支持共同传感器清理",
+      "dependencies": [
+        "model_trace",
+        "model_navigation",
+        "model_sensors"
+      ],
+      "interfaces": [
+        "Optional ModelInputTrace records raw sensors and actual model forward inputs"
+      ]
+    }
+  ],
+  "operational_entry": {
+    "path": "tools/run_core.py",
+    "symbol": "main",
+    "delegates_to": "trajectory_game.cli.main",
+    "frozen_path": "run_core.py",
+    "frozen_package": "trajectory_game/",
+    "launcher_client_script": "run_core.py",
+    "result_file": "pilot_summary.json",
+    "status": "designed_not_implemented"
+  },
+  "extensions": [
+    {
+      "id": "learned_policy",
+      "status": "planned",
+      "design_action": "按BehaviorPolicyPort及当前特征能力接入，新增状态和权限时先修订架构"
+    },
+    {
+      "id": "bicycle",
+      "status": "planned",
+      "design_action": "先登记自行车运动能力与执行接口，再接入实现"
+    },
+    {
+      "id": "original_model",
+      "status": "physical_verified",
+      "design_action": "共享 Runner 已核验官方权重、同帧传感器和直接控制"
+    },
+    {
+      "id": "assisted_planning",
+      "status": "physical_verified",
+      "design_action": "B079 验收同 SimLingo 提案及执行器下的纵向辅助",
+      "evidence": "batches/B079_simlingo_response_assist_20261104/results/physical_v1.json"
+    },
+    {
+      "id": "walker_mocap_probe",
+      "status": "physical_verified",
+      "design_action": "B081 核验行人动捕的轨迹、姿态和碰撞",
+      "design": "batches/B081_carla_walker_mocap_20261105/architecture.md",
+      "batch_entry": "batches/B081_carla_walker_mocap_20261105/client.py",
+      "symbols": [
+        "clip_data.prepare",
+        "retarget.Retarget",
+        "client.run_case"
+      ],
+      "evidence": "batches/B081_carla_walker_mocap_20261105/results/sync/comparison.json"
+    },
+    {
+      "id": "walker_path_exit_probe",
+      "status": "physical_verified",
+      "design": "batches/B082_walker_path_exit_20261105/architecture.md",
+      "batch_entry": "batches/B082_walker_path_exit_20261105/client.py",
+      "symbols": [
+        "clip_data.prepare",
+        "retarget.Retarget.apply",
+        "client.run_case",
+        "audit.compare"
+      ],
+      "evidence": "batches/B082_walker_path_exit_20261105/results/comparison.json"
+    },
+    {
+      "id": "av2_crossing_screen",
+      "status": "physical_verified",
+      "design": "batches/B083_av2_crossings_20261105/architecture.md",
+      "batch_entry": "batches/B083_av2_crossings_20261105/prepare_cases.py",
+      "symbols": [
+        "acquire.main",
+        "screen.screen_scene",
+        "prepare_cases.make_pair",
+        "prepare_cases.main",
+        "physical_client.BranchAdapter",
+        "physical_client.main"
+      ],
+      "role": "离线提取真实过街初态，经现有配置接口生成配对，并在现有 SimulatorPort 上核验物理分支初态",
+      "evidence": "batches/B083_av2_crossings_20261105/records/delivery.json"
+    },
+    {
+      "id": "av2_custom_crossing",
+      "status": "physical_verified",
+      "design": "batches/B085_av2_custom_crossings_20261105/architecture.md",
+      "batch_entry": "batches/B085_av2_custom_crossings_20261105/compose.py",
+      "symbols": [
+        "compose.find_roads",
+        "compose.make_case",
+        "compose.main",
+        "audit.compare_pair"
+      ],
+      "role": "真实道路取材、自定义过街者和风险前配对验证",
+      "evidence": "batches/B085_av2_custom_crossings_20261105/records/receipts/custom_crossing_6_v1/paired_audit.json"
+    },
+    {
+      "id": "response_dataset",
+      "status": "dataset_verified",
+      "design": "batches/B086_response_dataset_20261105/architecture.md",
+      "batch_entry": "tools/produce_response_data.py",
+      "symbols": [
+        "read_episode",
+        "build_sample",
+        "main"
+      ],
+      "role": "验证物理分支并生产可用于动作条件预测的配对数据",
+      "evidence": "batches/B086_response_dataset_20261105/records/delivery.json"
+    },
+    {
+      "id": "targeted_game_production",
+      "status": "physical_verified",
+      "design": "batches/B088_targeted_game_production_20261105/architecture.md",
+      "batch_entry": "batches/B088_targeted_game_production_20261105/campaign.py",
+      "symbols": [
+        "targets.candidates",
+        "targets.make_case",
+        "targets.qualify",
+        "transport.run_round",
+        "campaign.main"
+      ],
+      "role": "按指定响应和数量生成、验收并补采 CARLA 博弈数据",
+      "evidence": "batches/B088_targeted_game_production_20261105/records/delivery.json"
+    },
+    {
+      "id": "negotiation_events",
+      "status": "event_annotation_verified",
+      "design": "batches/B089_negotiation_events_20261105/architecture.md",
+      "batch_entry": "tools/annotate_negotiation.py",
+      "symbols": [
+        "motion_bouts",
+        "annotate",
+        "main"
+      ],
+      "role": "以完整实测过程标注反复试探、车辆让行与行人退让",
+      "evidence": "batches/B089_negotiation_events_20261105/results/v1/manifest.json"
+    },
+    {
+      "id": "layer_audit_reference",
+      "status": "verified",
+      "design": "batches/B091_layer_audit_20261105/architecture.md",
+      "batch_entry": "batches/B091_layer_audit_20261105/acquire_reference.py",
+      "symbols": [
+        "acquire_reference.main",
+        "queue_reference.main",
+        "audit_reference.main",
+        "audit_layers.main"
+      ],
+      "role": "独立准备官方CARLA参考版本并核对冻结模型调用链",
+      "evidence": "batches/B091_layer_audit_20261105/results/reference_comparison.json"
+    },
+    {
+      "id": "failure_attribution",
+      "status": "verified",
+      "design": "batches/B092_failure_attribution_20261106/architecture.md",
+      "batch_entry": "batches/B092_failure_attribution_20261106/probe.py",
+      "symbols": [
+        "load_driving_model",
+        "driving_probes",
+        "role_probes",
+        "prepare.main",
+        "analyse.main",
+        "format_probe.main",
+        "verify_terminal.main"
+      ],
+      "role": "以固定输入和物理动作分支定位停车及互等，权重保持冻结",
+      "evidence": "batches/B092_failure_attribution_20261106/results/attribution_summary.json"
+    }
+  ],
+  "prohibited_dependencies": [
+    "策略模块读取记录或评价",
+    "策略模块访问CARLA或正式Simulator",
+    "response修改正式行为或随机状态",
+    "runtime依赖configuration"
+  ],
+  "implementation_state": {
+    "skeleton_created": true,
+    "runtime_implemented": true,
+    "runtime_verified": true,
+    "verified_backends": [
+      "point",
+      "carla"
+    ],
+    "pending_backends": []
+  },
+  "frame_order": [
+    "read_feedback",
+    "evaluate_applied_intents",
+    "build_observations_and_features",
+    "advance_beliefs",
+    "activate_due_intents",
+    "generate_or_reuse_current_plans",
+    "decide_and_submit_new_intents",
+    "generate_ego_plans",
+    "compute_all_controls",
+    "apply_batch",
+    "record",
+    "tick"
+  ],
+  "state_owners": {
+    "observation_history": "observation",
+    "perception_noise": "observation",
+    "other_behavior_belief": "belief",
+    "last_proposed_intent": "behavior",
+    "pending_and_active_intents": "scheduler",
+    "execution_phase_and_reference": "motion",
+    "tracking_controller": "execution",
+    "native_world_and_actors": "carla_adapter",
+    "cpu_world": "point_simulator",
+    "goal_events": "evaluation",
+    "output_sequence": "recording",
+    "clock_and_immutable_message_references": "runtime"
+  },
+  "compatible_crossing_architecture_id": "trajectory_game.core.v2.1",
+  "compatible_merge_architecture_id": "trajectory_game.core.v2.2"
+}

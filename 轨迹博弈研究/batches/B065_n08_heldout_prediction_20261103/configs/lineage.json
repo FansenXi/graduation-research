@@ -1,0 +1,106 @@
+{
+  "status": "registered",
+  "parent_batch": "B064_n08_ego_prediction_20261103",
+  "scenes": {
+    "crossing_rule_s10429": {
+      "template": "configs/scenes/crossing_rule_s10429.json",
+      "template_sha256": "89af38cd0739a2e7c742614ba276795f9440bd4939dfa28d27a51d0e7c6da083",
+      "source_case": {
+        "path": "batches/B064_n08_ego_prediction_20261103/configs/scenes/crossing_s9203.json",
+        "sha256": "d107eef2e009daf284cd3dd88f53697d558b5b6a87353ad9278b9f42be7c3f40"
+      },
+      "additional_sources": [],
+      "holdout": {
+        "class": "strategy_family_and_initial_state",
+        "npc_policy": "rule",
+        "crosswalk_s_m": 16.75,
+        "e11_npc_policy": "belief"
+      }
+    },
+    "crossing_temporal_s11821": {
+      "template": "configs/scenes/crossing_temporal_s11821.json",
+      "template_sha256": "e800d065cfc8fb949c4c1c33a327e9b1a418d4c46fa0cfdf97f9737ae3fe1c26",
+      "source_case": {
+        "path": "batches/B064_n08_ego_prediction_20261103/configs/scenes/crossing_s7301.json",
+        "sha256": "f310b727711817d8b816fbd0d1c850eef0e7e86dc483b57c91ff187eec939944"
+      },
+      "additional_sources": [
+        {
+          "path": "batches/B052_n07_temporal_holdout_20261103/models/temporal.json",
+          "sha256": "e58584399250cc6fef5b14cc07d17d340eddf5cece8d477b53a6209be58b6b19"
+        }
+      ],
+      "holdout": {
+        "class": "strategy_family_and_initial_state",
+        "npc_policy": "temporal",
+        "crosswalk_s_m": 18.25,
+        "e11_npc_policy": "belief",
+        "frozen_policy_sha256": "e58584399250cc6fef5b14cc07d17d340eddf5cece8d477b53a6209be58b6b19"
+      }
+    },
+    "merge_approach65_short_gap": {
+      "template": "configs/scenes/merge_approach65_short_gap.json",
+      "template_sha256": "cf11c45d0c8651b16765ea953a27ef6a0a3a39443c3a4dddd9232e3cef78b1d8",
+      "source_case": {
+        "path": "batches/B064_n08_ego_prediction_20261103/configs/scenes/merge_approach7.json",
+        "sha256": "22bdadaacf909546a7165867fcad56996b96f0225915f12c0ebf8a3de1b4a7bd"
+      },
+      "additional_sources": [
+        {
+          "path": "batches/B038_action_value_20261101/configs/action24.json",
+          "sha256": "b53439585a6c0c1320c51c75d05315e298195769b78e62ed5137fb8760e5eb82"
+        }
+      ],
+      "holdout": {
+        "class": "parameter_and_initial_state",
+        "npc_policy": "mobil_merge",
+        "style": "short_gap",
+        "e11_style": "base",
+        "npc_initial_s_m": 8.35,
+        "idm_time_headway_s": 0.8,
+        "politeness": 0.0
+      }
+    },
+    "merge_approach85_courteous": {
+      "template": "configs/scenes/merge_approach85_courteous.json",
+      "template_sha256": "aff26e887d5a4fab383700808568ed6b03fdf4786e23badbb8a2c1c43073f965",
+      "source_case": {
+        "path": "batches/B064_n08_ego_prediction_20261103/configs/scenes/merge_approach8.json",
+        "sha256": "2f6e5905ac5bc8aa39fe84f8f24d0f83d6fc8f8f80e5cc94db11728ba035047d"
+      },
+      "additional_sources": [
+        {
+          "path": "batches/B038_action_value_20261101/configs/action24.json",
+          "sha256": "b53439585a6c0c1320c51c75d05315e298195769b78e62ed5137fb8760e5eb82"
+        }
+      ],
+      "holdout": {
+        "class": "parameter_and_initial_state",
+        "npc_policy": "mobil_merge",
+        "style": "courteous",
+        "e11_style": "base",
+        "npc_initial_s_m": 7.65,
+        "idm_time_headway_s": 1.5,
+        "politeness": 0.4
+      }
+    }
+  },
+  "method_reference": {
+    "path": "batches/B064_n08_ego_prediction_20261103/configs/protocol.json",
+    "sha256": "cc8133eada2c681cacc16cabea756b09324ddb015ad6ddea691db9e64d692831"
+  },
+  "remote_file_mapping": {
+    "client.py": "client.py",
+    "configs/protocol.json": "configs/protocol.json",
+    "configs/lineage.json": "configs/lineage.json",
+    "configs/server169.json": "configs/server169.json",
+    "configs/scenes/crossing_rule_s10429.json": "configs/scenes/crossing_rule_s10429.json",
+    "configs/scenes/crossing_temporal_s11821.json": "configs/scenes/crossing_temporal_s11821.json",
+    "configs/scenes/merge_approach65_short_gap.json": "configs/scenes/merge_approach65_short_gap.json",
+    "configs/scenes/merge_approach85_courteous.json": "configs/scenes/merge_approach85_courteous.json"
+  },
+  "project_file_mapping": {
+    "tools/run_core.py": "run_core.py",
+    "src/trajectory_game/": "trajectory_game/"
+  }
+}

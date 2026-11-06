@@ -1,0 +1,10 @@
+{
+  "suite": "holdout",
+  "carla_quality": "Low",
+  "cases": [
+    "belief_hold_s2963",
+    "belief_yield_s2963",
+    "rule_hold_s2963",
+    "rule_yield_s2963"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "temporal": {
+    "project_source": "batches/B052_n07_temporal_holdout_20261103/models/temporal.json",
+    "frozen_path": "models/temporal.json",
+    "sha256": "e58584399250cc6fef5b14cc07d17d340eddf5cece8d477b53a6209be58b6b19",
+    "training_source": "B049 seed 2963 shared intent labels; B050 seed 4199 checkpoint selection"
+  }
+}

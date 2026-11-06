@@ -1,0 +1,112 @@
+{
+  "protocol_id": "b065_n08_heldout_prediction",
+  "carla_quality": "Low",
+  "methods": [
+    "cv",
+    "open_loop",
+    "conditioned"
+  ],
+  "ego_planning": {
+    "horizon_frames": 120,
+    "prediction_stride_frames": 2,
+    "max_observation_age_frames": 5,
+    "risk_buffer_m": 0.35
+  },
+  "ego_observation": {
+    "range_m": 80,
+    "delay_frames": 2,
+    "attention_probability": 1
+  },
+  "target_speeds_mps": {
+    "pedestrian_cross": {
+      "hold": [
+        4.5,
+        4.5
+      ],
+      "slow": [
+        1.5,
+        1.5
+      ],
+      "stop": [
+        0,
+        0
+      ]
+    },
+    "vehicle_merge": {
+      "hold": [
+        1.5,
+        6
+      ],
+      "slow": [
+        0.75,
+        3
+      ],
+      "stop": [
+        0,
+        0
+      ]
+    }
+  },
+  "scenarios": [
+    {
+      "name": "crossing_rule_s10429",
+      "family": "pedestrian_cross",
+      "seed": 10429,
+      "planning_start_frame": 82,
+      "recovery_frame": 142,
+      "holdout": {
+        "class": "strategy_family_and_initial_state",
+        "npc_policy": "rule",
+        "crosswalk_s_m": 16.75,
+        "e11_npc_policy": "belief"
+      }
+    },
+    {
+      "name": "crossing_temporal_s11821",
+      "family": "pedestrian_cross",
+      "seed": 11821,
+      "planning_start_frame": 63,
+      "recovery_frame": 123,
+      "holdout": {
+        "class": "strategy_family_and_initial_state",
+        "npc_policy": "temporal",
+        "crosswalk_s_m": 18.25,
+        "e11_npc_policy": "belief",
+        "frozen_policy_sha256": "e58584399250cc6fef5b14cc07d17d340eddf5cece8d477b53a6209be58b6b19"
+      }
+    },
+    {
+      "name": "merge_approach65_short_gap",
+      "family": "vehicle_merge",
+      "seed": 10429,
+      "planning_start_frame": 130,
+      "recovery_frame": 250,
+      "holdout": {
+        "class": "parameter_and_initial_state",
+        "npc_policy": "mobil_merge",
+        "style": "short_gap",
+        "e11_style": "base",
+        "npc_initial_s_m": 8.35,
+        "idm_time_headway_s": 0.8,
+        "politeness": 0.0
+      }
+    },
+    {
+      "name": "merge_approach85_courteous",
+      "family": "vehicle_merge",
+      "seed": 11821,
+      "planning_start_frame": 170,
+      "recovery_frame": 290,
+      "holdout": {
+        "class": "parameter_and_initial_state",
+        "npc_policy": "mobil_merge",
+        "style": "courteous",
+        "e11_style": "base",
+        "npc_initial_s_m": 7.65,
+        "idm_time_headway_s": 1.5,
+        "politeness": 0.4
+      }
+    }
+  ],
+  "holdout_scope": "Paired development transfer over new initial states; crossing policy families and merge parameters held out relative to E11."
+}

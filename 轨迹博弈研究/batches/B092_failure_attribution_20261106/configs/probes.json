@@ -1,0 +1,26 @@
+{
+  "driving": [
+    {
+      "case": "clear_route_fixed",
+      "frame": 75,
+      "episode": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B091_layer_audit_20261105/reference_jobs/official_reference_v2/runs/official_reference_v2/cases/clear_route_fixed/clear_route_fixed"
+    },
+    {
+      "case": "roadside_ped_fixed",
+      "frame": 250,
+      "episode": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B091_layer_audit_20261105/reference_jobs/official_reference_v2/runs/official_reference_v2/cases/roadside_ped_fixed/roadside_ped_fixed"
+    },
+    {
+      "case": "crossing_action_contract",
+      "frame": 250,
+      "episode": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B091_layer_audit_20261105/reference_jobs/official_reference_v2/runs/official_reference_v2/cases/crossing_action_contract/crossing_action_contract"
+    }
+  ],
+  "role": [
+    {
+      "case": "crossing_action_contract",
+      "frame": 355,
+      "episode": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B091_layer_audit_20261105/reference_jobs/official_reference_v2/runs/official_reference_v2/cases/crossing_action_contract/crossing_action_contract"
+    }
+  ]
+}

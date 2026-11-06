@@ -1,0 +1,132 @@
+{
+  "protocol_id": "b069_merge_recovery",
+  "families": [
+    "vehicle_merge"
+  ],
+  "seeds": [
+    97
+  ],
+  "conditions": [
+    "responsive"
+  ],
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "carla_quality": "Epic",
+  "conflict_s_m": 22.0,
+  "merge_conflict_s_m": 16.0,
+  "other_goal_s_m": 20.0,
+  "ego_goal_s_m": 40.0,
+  "timeout_sim_s": 30.0,
+  "timeout_wall_s": 2400.0,
+  "cruise_speed_mps": 6.0,
+  "methods": [
+    "replay",
+    "slow",
+    "cruise",
+    "gap_limited"
+  ],
+  "initial_variants": [
+    {
+      "id": "approach6",
+      "ego_prefix_duration_s": 6.0,
+      "npc_parameter_overrides": {
+        "decision_start_s": 6.1,
+        "time_margin_s": 1.8,
+        "merge_time_s": 2.5
+      }
+    }
+  ],
+  "npc_exit_s_m": 75.0,
+  "status": "frozen_for_preflight",
+  "expected_episodes": 4,
+  "ego_exit_s_m": 75.0,
+  "post_completion_sim_s": 2.0,
+  "ego_goal_mode": "pass_through",
+  "ego_prefix_duration_s": 7.0,
+  "ego_prefix_target_speed_mps": 1.5,
+  "npc_parameter_overrides": {
+    "decision_start_s": 7.5,
+    "time_margin_s": 1.8,
+    "merge_time_s": 2.5
+  },
+  "warmup_frames": 60,
+  "ego_prefix_controller": "pi_hold",
+  "ego_post_handoff_controllers": [
+    "pi_hold"
+  ],
+  "controller_settings": {
+    "throttle_gain": 0.55,
+    "brake_gain": 0.6,
+    "maximum_throttle": 0.7,
+    "maximum_brake": 1.0,
+    "integral_gain": 0.2,
+    "integral_limit": 3.0,
+    "stop_hold_target_limit_mps": 0.05,
+    "stop_hold_brake": 1.0,
+    "anti_windup": "conditional integration when the effort is unsaturated or error drives it inward"
+  },
+  "control_delivery": "sync_batch",
+  "record_vehicle_physics": true,
+  "record_applied_gear_and_acceleration": true,
+  "initial_actor_acknowledgment_frames": 1,
+  "minimum_actor_extent_m": 1e-06,
+  "collision_event_drain_timeout_s": 0.5,
+  "model_inference": false,
+  "experiment_kind": "merge_recovery",
+  "npc_controller": "pi_hold",
+  "npc_controller_acceptance": "cd2c920433c5e0b65876e96661278b906f06aa9f427dc86b6940a53340acd7eb",
+  "npc_styles": [
+    {
+      "id": "courteous",
+      "idm": {
+        "time_headway_s": 1.5
+      },
+      "politeness": 0.4
+    }
+  ],
+  "npc_policy": {
+    "policy_id": "idm_mobil_v1",
+    "idm": {
+      "desired_speed_mps": 3.0,
+      "acceleration_mps2": 1.5,
+      "comfortable_braking_mps2": 2.0,
+      "minimum_gap_m": 1.0,
+      "time_headway_s": 1.0,
+      "speed_exponent": 4.0
+    },
+    "assumed_follower_idm": {
+      "desired_speed_mps": 6.0,
+      "acceleration_mps2": 1.5,
+      "comfortable_braking_mps2": 2.0,
+      "minimum_gap_m": 1.0,
+      "time_headway_s": 1.0,
+      "speed_exponent": 4.0
+    },
+    "politeness": 0.25,
+    "safe_braking_mps2": 3.0,
+    "lane_change_threshold_mps2": 0.15,
+    "lane_width_m": 3.5,
+    "target_lateral_m": 0.0,
+    "virtual_stop_s_m": 18.0,
+    "goal_s_m": 20.0,
+    "decision_start_s": 7.1,
+    "merge_duration_s": 2.5,
+    "reference_maximum_braking_mps2": 6.0,
+    "reference_braking_preview_s": 0.5
+  },
+  "recovery": {
+    "branch_frame": 248,
+    "window_frames": 120,
+    "desired_gap_m": 6.0,
+    "gap_gain_per_s": 0.35,
+    "fixed_targets_mps": {
+      "slow": 1.5,
+      "cruise": 6.0
+    },
+    "prefix_position_tolerance_m": 0.01,
+    "prefix_speed_tolerance_mps": 0.01,
+    "control_tolerance": 1e-05
+  },
+  "reference_sha256": "9ac6b950d2dcd8879150dd4c7448bcec7bcc3cace9fed9b0ea34e77abf0fe9db"
+}

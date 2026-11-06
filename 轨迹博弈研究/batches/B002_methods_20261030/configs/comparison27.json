@@ -1,0 +1,67 @@
+{
+  "protocol_id": "method_comparison27_v1",
+  "families": [
+    "vehicle_merge",
+    "pedestrian_cross",
+    "bicycle_cross"
+  ],
+  "seeds": [
+    43
+  ],
+  "conditions": [
+    "responsive"
+  ],
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 45.0,
+  "carla_quality": "Epic",
+  "conflict_s_m": 22.0,
+  "merge_conflict_s_m": 18.0,
+  "other_goal_s_m": 22.0,
+  "ego_goal_s_m": 40.0,
+  "timeout_sim_s": 24.0,
+  "timeout_wall_s": 2400.0,
+  "cruise_speed_mps": 6.0,
+  "methods": [
+    "simlingo",
+    "cv",
+    "response"
+  ],
+  "initial_variants": [
+    {
+      "id": "nominal",
+      "conflict_s_m": 22.0,
+      "merge_conflict_s_m": 18.0,
+      "other_goal_s_m": 22.0
+    },
+    {
+      "id": "near",
+      "conflict_s_m": 18.0,
+      "merge_conflict_s_m": 16.0,
+      "other_goal_s_m": 20.0
+    },
+    {
+      "id": "far",
+      "conflict_s_m": 26.0,
+      "merge_conflict_s_m": 20.0,
+      "other_goal_s_m": 24.0
+    }
+  ],
+  "planning": {
+    "dt_s": 0.2,
+    "horizon_steps": 30,
+    "cruise_speed_mps": 6.0,
+    "slow_speed_mps": 1.5,
+    "maximum_acceleration_mps2": 2.0,
+    "maximum_braking_mps2": 4.0,
+    "collision_weight": 500.0,
+    "clearance_weight": 5.0,
+    "ego_progress_weight": 1.0,
+    "other_progress_weight": 2.0,
+    "comfort_weight": 0.05,
+    "waiting_weight": 0.2,
+    "tail_risk_weight": 0.25
+  },
+  "planning_interval_frames": 4,
+  "npc_exit_s_m": 45.0
+}

@@ -1,0 +1,128 @@
+{
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "audit": {
+    "prefix_position_m": 0.01,
+    "prefix_speed_mps": 0.01,
+    "prefix_heading_rad": 0.01,
+    "control_tolerance": 1e-05,
+    "actor_response_m": 0.02
+  },
+  "carla_quality": "Low",
+  "protocol_id": "b077_response_policy_comparison",
+  "scenarios": [
+    {
+      "name": "walker_first",
+      "family": "pedestrian_cross",
+      "seed": 10429,
+      "template_sha256": "f2d54d8bd26b9777d5152579e86c16024a53b1f6b29fd8362cd10d15730e2c55",
+      "source": "batches/B076_pedestrian_gap_noise_20261104/configs/scene.json",
+      "source_sha256": "0cfd655d15199722b38157ae630a731f003965a730065234cb9df595aeabe828",
+      "planning_start_frame": 34,
+      "recovery_frame": 600,
+      "walker_ready_frame": 35,
+      "profile": "zero_exact"
+    },
+    {
+      "name": "walker_stop",
+      "family": "pedestrian_cross",
+      "seed": 11821,
+      "template_sha256": "121dda6311ea96c74bf0817fd0f3a9662fca3a18115c610ad057fde9cbab7d74",
+      "source": "batches/B076_pedestrian_gap_noise_20261104/configs/scene.json",
+      "source_sha256": "0cfd655d15199722b38157ae630a731f003965a730065234cb9df595aeabe828",
+      "planning_start_frame": 34,
+      "recovery_frame": 600,
+      "walker_ready_frame": 35,
+      "profile": "one_noisy"
+    },
+    {
+      "name": "merge_short_gap",
+      "family": "vehicle_merge",
+      "seed": 10429,
+      "template_sha256": "c758c4328155c5b5ea26bbc2501aa98c8224e80195960d420a6ccadda617b292",
+      "source": "batches/B074_core_game_baseline_20261104/configs/scenes/merge_short_gap.json",
+      "source_sha256": "c758c4328155c5b5ea26bbc2501aa98c8224e80195960d420a6ccadda617b292",
+      "planning_start_frame": 130,
+      "recovery_frame": 250,
+      "merger_id": "npc"
+    }
+  ],
+  "methods": {
+    "cv": "cv",
+    "shared": "open_loop",
+    "conditioned": "conditioned"
+  },
+  "ego_planning": {
+    "horizon_frames": 120,
+    "prediction_stride_frames": 2,
+    "max_observation_age_frames": 5,
+    "risk_buffer_m": 0.35
+  },
+  "ego_observation": {
+    "range_m": 100.0,
+    "delay_frames": 2,
+    "attention_probability": 1.0
+  },
+  "follow_recovery": {
+    "alignment_m": 0.5,
+    "desired_gap_m": 6.0,
+    "gain_per_s": 0.35
+  },
+  "target_speeds_mps": {
+    "vehicle_merge": {
+      "hold": [
+        1.5,
+        6
+      ],
+      "slow": [
+        0.75,
+        3
+      ],
+      "stop": [
+        0,
+        0
+      ]
+    },
+    "pedestrian_cross": {
+      "hold": [
+        4.5,
+        4.5
+      ],
+      "slow": [
+        1.5,
+        1.5
+      ],
+      "stop": [
+        0,
+        0
+      ]
+    }
+  }
+}

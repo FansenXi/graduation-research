@@ -1,0 +1,57 @@
+{
+  "updated_at": "2026-11-06T10:11:33+08:00",
+  "tasks": [
+    {
+      "id": "A01",
+      "title": "指定版本对照",
+      "status": "done",
+      "acceptance": "0.9.15输入与执行通过，复现路边停车和横穿互等。",
+      "note": "0.9.15输入与执行通过，复现路边停车和横穿互等。",
+      "dependencies": [],
+      "evidence": [
+        "batches/B091_layer_audit_20261105/results/reference_comparison.json"
+      ]
+    },
+    {
+      "id": "A02",
+      "title": "固定输入决策检查",
+      "status": "done",
+      "acceptance": "三组自车输入精确复现；行人120种排列均选编号1，语义随位置变化。",
+      "note": "三组自车实际输入精确复现；停滞帧120种排列全选编号1。CPU证明所有编号可解码；动作名称也存在排列敏感性。",
+      "dependencies": [],
+      "evidence": [
+        "batches/B092_failure_attribution_20261106/results/frozen_inputs_v1.json",
+        "batches/B092_failure_attribution_20261106/results/choice_formats_v1.json",
+        "batches/B092_failure_attribution_20261106/records/grammar_cpu.json"
+      ],
+      "updated_at": "2026-11-06T10:11:33+08:00"
+    },
+    {
+      "id": "A03",
+      "title": "车辆物理分支",
+      "status": "done",
+      "acceptance": "准备持续前进、停车后恢复和缓行后恢复三组；行人保持原视觉决策。",
+      "note": "五个物理分支完成；共同前缀一致。持续通行在30.45秒完成双方任务，停车后定时恢复组接触，接触由实际占道与恢复过程解释。",
+      "dependencies": [],
+      "evidence": [
+        "batches/B092_failure_attribution_20261106/results/failure_attribution.json",
+        "batches/B092_failure_attribution_20261106/results/feasibility_analysis.json"
+      ],
+      "updated_at": "2026-11-06T10:11:31+08:00"
+    },
+    {
+      "id": "A04",
+      "title": "失败归因与训练判断",
+      "status": "done",
+      "acceptance": "先处理动作排列敏感性，再判断剩余自车与行人能力需求；训练关闭。",
+      "note": "失败已定位到网络速度提案、角色选择稳定性及任务恢复判断；终态软件问题已修复验收。训练必要性未确立，先做冻结角色和车辆辅助方法对照。",
+      "dependencies": [],
+      "evidence": [
+        "batches/B092_failure_attribution_20261106/results/attribution_summary.json",
+        "batches/B092_failure_attribution_20261106/records/terminal_cpu.json",
+        "batches/B092_failure_attribution_20261106/report.md"
+      ],
+      "updated_at": "2026-11-06T10:11:32+08:00"
+    }
+  ]
+}

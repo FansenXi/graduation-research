@@ -1,0 +1,349 @@
+{
+  "schema_version": "2.0",
+  "status": "complete",
+  "plan": "plans/架构定稿与实现计划.md",
+  "architecture": "plans/软件架构与收敛方案.md",
+  "architecture_status": "ready_for_implementation",
+  "architecture_baseline_commit": "6a95d79",
+  "implementation_started": true,
+  "completed": 8,
+  "total": 8,
+  "design_gate": [
+    "N01",
+    "N02",
+    "N03"
+  ],
+  "mvp_gate": [
+    "N01",
+    "N02",
+    "N03",
+    "N04",
+    "N05",
+    "N06"
+  ],
+  "extension_gate": [
+    "N07",
+    "N08"
+  ],
+  "recording_rule": "完成时登记实际模块、架构版本、代码路径、检查结果与证据；架构变更提交先于对应实现提交",
+  "tasks": [
+    {
+      "id": "N01",
+      "title": "明确任务与NPC行为设计",
+      "status": "done",
+      "dependencies": [],
+      "deliverables": [
+        "参与者与任务定义",
+        "信息权限表",
+        "三条NPC行为案例"
+      ],
+      "acceptance": [
+        "目标与私有偏好明确",
+        "观测与信念更新依据明确",
+        "案例含完整候选、响应、行动与执行过程"
+      ],
+      "architecture_version": "trajectory_game.core.v2",
+      "actual_modules": [],
+      "evidence": [
+        "plans/architecture/参与者任务与NPC行为.md",
+        "plans/architecture/behavior_cases.json",
+        "batches/B044_npc_architecture_20261102/results/domain_check.json"
+      ],
+      "note": "目标、状态与权限、信念和响应机制及三条完整合成案例已形成；三个配对对照与领域设计检查通过",
+      "updated_at": "2026-11-02T17:55:28+08:00"
+    },
+    {
+      "id": "N02",
+      "title": "定义模块与可直接实现的接口",
+      "status": "done",
+      "dependencies": [
+        "N01"
+      ],
+      "deliverables": [
+        "模块与代码清单",
+        "接口与状态契约",
+        "依赖与配置",
+        "旧代码迁移表"
+      ],
+      "acceptance": [
+        "每模块有唯一标识、代码路径及公开符号",
+        "输入输出、状态、权限、依赖和验收齐全",
+        "规则与信念策略及外部适配器均有正式位置"
+      ],
+      "architecture_version": "trajectory_game.core.v2",
+      "actual_modules": [],
+      "evidence": [
+        "plans/architecture/modules.json",
+        "plans/architecture/模块与代码对应.md",
+        "plans/architecture/contracts.md",
+        "plans/architecture/run_spec.example.json",
+        "plans/architecture/代码迁移与调用链.md",
+        "batches/B044_npc_architecture_20261102/results/architecture_check.json"
+      ],
+      "note": "18核心模块、47数据和协议符号、配置样例及迁移与调用链已登记；33项设计检查通过",
+      "updated_at": "2026-11-02T18:31:33+08:00"
+    },
+    {
+      "id": "N03",
+      "title": "核对架构并提交设计版本",
+      "status": "done",
+      "dependencies": [
+        "N02"
+      ],
+      "deliverables": [
+        "总体与NPC子模块SVG",
+        "时序SVG",
+        "案例到模块的对应",
+        "架构版本与检查回执"
+      ],
+      "acceptance": [
+        "图、模块清单和接口命名一致",
+        "案例调用链与关键状态路径完整",
+        "架构提交先于实现提交"
+      ],
+      "architecture_version": "trajectory_game.core.v2",
+      "actual_modules": [],
+      "evidence": [
+        "batches/B044_npc_architecture_20261102/records/architecture_release.json",
+        "batches/B044_npc_architecture_20261102/results/architecture_check.json",
+        "plans/figures/软件架构_v2.svg",
+        "plans/figures/NPC决策架构_v2.svg",
+        "plans/figures/时序与运动阶段_v2.svg",
+        "plans/architecture/架构变更记录.md"
+      ],
+      "note": "三幅SVG和33项设计核验通过；独立架构提交ec21bb4已建立，N04以该版本为实现起点",
+      "updated_at": "2026-11-02T18:35:14+08:00"
+    },
+    {
+      "id": "N04",
+      "title": "建立契约与对应代码骨架",
+      "status": "done",
+      "dependencies": [
+        "N03"
+      ],
+      "deliverables": [
+        "具名数据类型和接口",
+        "按模块清单建立的代码路径",
+        "配置与组件装配",
+        "架构对应检查"
+      ],
+      "acceptance": [
+        "路径与公开符号符合架构",
+        "依赖与装配符合设计",
+        "未实现能力状态明确",
+        "配置与版本兼容检查通过"
+      ],
+      "architecture_version": "trajectory_game.core.v2.1",
+      "actual_modules": [
+        "src/trajectory_game/contracts.py",
+        "src/trajectory_game/scenario.py",
+        "src/trajectory_game/randomness.py",
+        "src/trajectory_game/observation.py",
+        "src/trajectory_game/belief.py",
+        "src/trajectory_game/motion.py",
+        "src/trajectory_game/response.py",
+        "src/trajectory_game/behavior.py",
+        "src/trajectory_game/scheduler.py",
+        "src/trajectory_game/execution.py",
+        "src/trajectory_game/point_simulator.py",
+        "src/trajectory_game/carla_adapter.py",
+        "src/trajectory_game/ego.py",
+        "src/trajectory_game/recording.py",
+        "src/trajectory_game/evaluation.py",
+        "src/trajectory_game/runtime.py",
+        "src/trajectory_game/configuration.py",
+        "src/trajectory_game/cli.py"
+      ],
+      "evidence": [
+        "batches/B045_modular_mvp_20261102/results/framework_check.json",
+        "src/trajectory_game/contracts.py",
+        "src/trajectory_game/configuration.py",
+        "plans/architecture/modules.json"
+      ],
+      "note": "18核心模块及正式入口已建立，52项接口、依赖、不可变配置与装配检查通过；CARLA能力在N06接入前由配置校验拒绝",
+      "updated_at": "2026-11-02T19:13:11+08:00"
+    },
+    {
+      "id": "N05",
+      "title": "填入MVP功能并验证CPU闭环",
+      "status": "done",
+      "dependencies": [
+        "N04"
+      ],
+      "deliverables": [
+        "因果观测与特征",
+        "规则和信念NPC",
+        "响应与行动评估",
+        "调度运动执行评价"
+      ],
+      "acceptance": [
+        "三条行为案例通过",
+        "历史、私有偏好与实际他方运动改变决策",
+        "行动和时间语义通过",
+        "随机流与假想预测状态隔离",
+        "逐模块符合架构"
+      ],
+      "architecture_version": "trajectory_game.core.v2.1",
+      "actual_modules": [
+        "src/trajectory_game/contracts.py",
+        "src/trajectory_game/scenario.py",
+        "src/trajectory_game/randomness.py",
+        "src/trajectory_game/observation.py",
+        "src/trajectory_game/belief.py",
+        "src/trajectory_game/motion.py",
+        "src/trajectory_game/response.py",
+        "src/trajectory_game/behavior.py",
+        "src/trajectory_game/scheduler.py",
+        "src/trajectory_game/execution.py",
+        "src/trajectory_game/point_simulator.py",
+        "src/trajectory_game/ego.py",
+        "src/trajectory_game/recording.py",
+        "src/trajectory_game/evaluation.py",
+        "src/trajectory_game/runtime.py",
+        "src/trajectory_game/configuration.py",
+        "src/trajectory_game/cli.py"
+      ],
+      "evidence": [
+        "batches/B045_modular_mvp_20261102/results/cpu_component_checks.json",
+        "batches/B045_modular_mvp_20261102/results/paired_decisions.json",
+        "batches/B045_modular_mvp_20261102/results/cpu_matrix_v1/summary.json",
+        "batches/B045_modular_mvp_20261102/results/cpu_matrix_v1/frozen_replay.json",
+        "batches/B045_modular_mvp_20261102/report.md"
+      ],
+      "note": "17项组件测试、私有偏好与相同当前观测的历史配对通过；13回合4663帧与947次决策核验，8主对照完成、4重复SHA一致，退让恢复及443帧独立冻结源码复跑通过",
+      "updated_at": "2026-11-02T20:25:52+08:00"
+    },
+    {
+      "id": "N06",
+      "title": "完成CARLA中的MVP验收",
+      "status": "done",
+      "dependencies": [
+        "N05"
+      ],
+      "deliverables": [
+        "CARLA适配与统一Runner",
+        "完整记录",
+        "首轮16回合证据",
+        "MVP验收与复跑包"
+      ],
+      "acceptance": [
+        "4回合接入、8回合策略对照、4回合重复",
+        "架构、信息权限、控制和任务证据一致",
+        "工程与行为标定分别验收",
+        "169物理GPU4归属与清理通过"
+      ],
+      "architecture_version": "trajectory_game.core.v2.1",
+      "actual_modules": [
+        "src/trajectory_game/carla_adapter.py",
+        "src/trajectory_game/configuration.py",
+        "src/trajectory_game/recording.py",
+        "src/trajectory_game/runtime.py",
+        "src/trajectory_game/launcher.py"
+      ],
+      "evidence": [
+        "batches/B047_carla_mvp_20261103/report.md",
+        "batches/B047_carla_mvp_20261103/results/acceptance.json",
+        "batches/B047_carla_mvp_20261103/records/delivery.json",
+        "batches/B047_carla_mvp_20261103/records/reproduction.json",
+        "batches/B047_carla_mvp_20261103/records/final_resource_check.txt"
+      ],
+      "note": "16回合物理验收完成，逐帧回读与四例重复通过，配对行为与启动速度偏差已分别登记",
+      "updated_at": "2026-11-03T11:38:02+08:00"
+    },
+    {
+      "id": "N07",
+      "title": "接入并评价数据先验和学习策略",
+      "status": "done",
+      "dependencies": [
+        "N06"
+      ],
+      "deliverables": [
+        "经验和神经先验",
+        "PPO及候选时序策略",
+        "版本化模型清单",
+        "行为评价"
+      ],
+      "acceptance": [
+        "组件遵循已设计接口",
+        "新增架构需求先完成设计变更",
+        "数据、特征和模型绑定",
+        "闭环质量与策略家族留出检查"
+      ],
+      "architecture_version": "trajectory_game.core.v2.1",
+      "actual_modules": [
+        "src/trajectory_game/policy_models.py",
+        "src/trajectory_game/behavior.py",
+        "src/trajectory_game/observation.py",
+        "src/trajectory_game/contracts.py",
+        "src/trajectory_game/configuration.py",
+        "src/trajectory_game/cli.py",
+        "src/trajectory_game/ego.py",
+        "src/trajectory_game/runtime.py",
+        "src/trajectory_game/motion.py"
+      ],
+      "evidence": [
+        "batches/B050_n07_pedestrian_policies_20261103/report.md",
+        "batches/B050_n07_pedestrian_policies_20261103/results/final_comparison.json",
+        "batches/B051_n07_causal_prior_20261103/report.md",
+        "batches/B051_n07_causal_prior_20261103/records/delivery.json",
+        "batches/B052_n07_temporal_holdout_20261103/report.md",
+        "batches/B052_n07_temporal_holdout_20261103/results/training.json",
+        "batches/B052_n07_temporal_holdout_20261103/results/acceptance.json",
+        "batches/B052_n07_temporal_holdout_20261103/records/delivery.json"
+      ],
+      "note": "完成经验、神经先验与 PPO 接入，训练时序行人策略，并完成 12 例 CARLA 对手留出。闭环结果为 9 例完成、3 例超时，组件故障为零",
+      "updated_at": "2026-11-03T13:50:48+08:00"
+    },
+    {
+      "id": "N08",
+      "title": "扩展参与者与自车方法",
+      "status": "done",
+      "dependencies": [
+        "N06"
+      ],
+      "deliverables": [
+        "自行车及第二NPC",
+        "开源模型与辅助预测规划",
+        "扩展架构记录和接入证据"
+      ],
+      "acceptance": [
+        "先对照架构完成影响分析",
+        "模块、状态、权限和时间契约一致",
+        "共同Runner与类别约束通过",
+        "原模型控制语义与算法对照条件有记录"
+      ],
+      "architecture_version": "trajectory_game.core.v2.3",
+      "actual_modules": [
+        "src/trajectory_game/contracts.py",
+        "src/trajectory_game/merge.py",
+        "src/trajectory_game/behavior.py",
+        "src/trajectory_game/motion.py",
+        "src/trajectory_game/execution.py",
+        "src/trajectory_game/configuration.py",
+        "src/trajectory_game/scenario.py",
+        "src/trajectory_game/point_simulator.py",
+        "src/trajectory_game/carla_adapter.py",
+        "src/trajectory_game/ego.py",
+        "src/trajectory_game/evaluation.py",
+        "src/trajectory_game/runtime.py",
+        "src/trajectory_game/observation.py",
+        "src/trajectory_game/ego_planning.py"
+      ],
+      "evidence": [
+        "plans/N08轨迹博弈探索计划.md",
+        "progress/n08/tasks.json",
+        "batches/B063_n08_merge_core_20261103/records/delivery.json",
+        "batches/B064_n08_ego_prediction_20261103/records/delivery.json",
+        "plans/architecture/车骑与三方覆盖契约.md",
+        "batches/B065_n08_heldout_prediction_20261103/records/delivery.json",
+        "batches/B066_n08_actor_coverage_20261103/records/delivery.json",
+        "batches/B067_n08_simlingo_auxiliary_20261103/architecture.md",
+        "batches/B067_n08_simlingo_auxiliary_20261103/records/delivery.json",
+        "progress/n08/方向取舍.md"
+      ],
+      "note": "共享 Runner 完成车骑和三方覆盖及双边方法留出。SimLingo 在独立汇入运行器完成同前缀三组对照。九条方向已登记后续取舍",
+      "updated_at": "2026-11-03T16:35:46+08:00"
+    }
+  ],
+  "updated_at": "2026-11-03T16:35:46+08:00"
+}

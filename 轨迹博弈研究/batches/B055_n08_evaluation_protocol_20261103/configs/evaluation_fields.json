@@ -1,0 +1,26 @@
+{
+  "schema": "n08.shared_evaluation_fields.proposal.v1",
+  "status": "proposed_from_archived_episode_analysis",
+  "time_convention": "record integer episode frame and clock step; name observed, available, issued, apply and feedback frames separately",
+  "pair": {
+    "identity": ["pair_id", "run_id", "paired_run_id", "scenario_id", "scenario_version", "seed", "participants", "policy_ids", "resource_and_budget"],
+    "matching": ["initial_state", "clock_spec", "shared_configuration_hash", "random_stream_ids", "prefix_end_frame", "prefix_state_control_hash", "maximum_state_control_difference"],
+    "intervention": ["actor_id", "requested_action", "reason_or_trigger", "trigger_observation_id", "observed_frame", "available_frame", "issued_frame", "command_id", "apply_frame", "feedback_frame", "readback", "actual_motion_first_difference_frame"],
+    "opponent_response": ["status", "actor_id", "measurement", "threshold", "first_difference_frame", "baseline_value", "intervention_value", "window_start", "window_end", "window_end_reason"],
+    "response_status_values": ["intervention_not_triggered", "intervention_unverified", "response_observed", "no_threshold_crossing_within_window", "insufficient_data"],
+    "outcome": ["per_actor_final_goal_frame", "task_termination_reason", "component_fault", "contact_events", "overlap_events", "minimum_clearance", "elapsed_and_waiting_time"]
+  },
+  "decision": {
+    "input": ["decision_frame", "observation_ids_and_availability", "belief", "active_intent", "pending_intent", "goal_state", "random_stream_id"],
+    "candidates": ["candidate_id", "goal", "action", "target_speed", "own_predicted_trajectory", "modeled_feasibility", "independent_feasibility"],
+    "response_prediction": ["candidate_id", "other_actor_id", "origin_frame", "horizon_frames", "hypothesis", "probability", "predicted_trajectory", "model_version"],
+    "ranking": ["candidate_id", "cost_components", "total_cost", "selected_candidate_id", "reason"],
+    "execution": ["intent_id", "activation_frame", "plan_id", "plan_frame", "command_id", "apply_frame", "control_readback", "actual_state", "tracking_error", "motion_phase"],
+    "counterfactual": ["same_state_replay_id", "candidate_action_sequence", "shared_random_stream", "actual_response", "realized_safety_and_completion"]
+  },
+  "diagnosis": {
+    "fields": ["observed_symptom", "failure_class", "earliest_observed_stage", "evidence_frames", "source_file_sha256", "confidence_basis", "missing_fields", "next_test"],
+    "failure_class_values": ["complete", "contact", "overlap", "component_fault", "motion_blocked", "mutual_wait", "single_actor_timeout", "timeout_unresolved"],
+    "rule": "Keep task outcome, safety events, component faults and transient motion events in separate fields; a stage observation alone does not prove a causal defect."
+  }
+}

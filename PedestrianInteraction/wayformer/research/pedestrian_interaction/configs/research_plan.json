@@ -1,0 +1,42 @@
+{
+  "stage": "design_and_cpu_preparation",
+  "training_enabled": false,
+  "target_profile": {
+    "status": "proposed_for_compatibility_audit",
+    "history_steps": 20,
+    "future_steps": 80,
+    "dt_s": 0.1,
+    "modes": 6,
+    "embedding_width": 128,
+    "context_agents": 64,
+    "roadgraph_tokens": 600,
+    "traffic_lights": 16,
+    "gmm_parameters_per_step": 5
+  },
+  "checkpoints": [
+    {
+      "name": "bicycle_1s_epoch54",
+      "path": "/desay120T/ct/dev/uidq4596/code/peanut_train_wayformer/wayformer/code/epoch_54_checkpoint.pth.tar",
+      "provenance": "Existing train_multinode.sh bicycle checkpoint and bicycle export configuration"
+    },
+    {
+      "name": "vehicle_1s_epoch162",
+      "path": "/desay120T/ct/dev/uidq4596/code/peanut_train_wayformer/wayformer/code/epoch_162_checkpoint.pth.tar",
+      "provenance": "Existing vehicle training and export script references"
+    },
+    {
+      "name": "vehicle_v3_2s_6p5s",
+      "path": "/desay120T/ct/dev/uidq4596/code/peanut/wayformer/code/training_saves/vehicle_corrected_v3_2s_8gpu/weights/global_rank0/model_best.pth.tar",
+      "provenance": "Existing run directory, checkpoint shapes and prediction horizon in train.log"
+    }
+  ],
+  "initialization_comparisons": ["random", "compatible_checkpoint_parameters", "shared_encoder_with_new_output_heads"],
+  "feature_comparisons": ["motion_context", "motion_context_body", "motion_context_ego_candidate", "motion_context_body_ego_candidate"],
+  "validation": {
+    "split_unit": "vehicle_date",
+    "horizons_s": [1, 3, 6],
+    "metrics": ["top1_ADE_FDE", "min6_ADE_FDE", "probability_calibration", "motion_onset_timing", "conflict_zone_arrival_timing", "inference_latency"],
+    "coverage": "full frozen validation split plus event and visibility strata"
+  },
+  "next_inputs": ["frozen full generation manifest", "track and event distribution", "checkpoint feature and coordinate provenance", "full image visibility inventory", "pose extractor selection"]
+}

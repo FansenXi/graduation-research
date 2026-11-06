@@ -1,0 +1,10 @@
+{
+  "status": "offline_probe",
+  "target_speeds_mps": [1.5, 3.0, 4.5, 6.0],
+  "switch_times_s": [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0],
+  "minimum_ego_progress_m": 30.0,
+  "maximum_observed_lead_speed_mps": 0.02,
+  "final_speed_tolerance_mps": 0.05,
+  "required_predicted_safety_tail_s": 2.0,
+  "purpose": "Find feasible advance-then-stop candidates under the frozen observed-motion forecast and original costs."
+}

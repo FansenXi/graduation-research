@@ -1,0 +1,25 @@
+{
+  "version": "target_quality_v1_20261030",
+  "max_horizontal_extent_m": 3.0,
+  "exclude_group_targets": true,
+  "position_discontinuity": {
+    "noise_allowance_m": 1.0,
+    "speed_allowance_mps": 10.0
+  },
+  "velocity_disagreement": {
+    "noise_allowance_m": 1.0,
+    "velocity_allowance_mps": 5.0
+  },
+  "evaluation_horizons_s": [1, 3, 6],
+  "anchor_speed_bins_mps": [0, 0.05, 0.1, 0.2, 0.5, 1, 2, 3, 5, 10, 20],
+  "exclude_reasons": ["nonfinite_state", "box_geometry", "group_target", "position_discontinuity", "velocity_disagreement"],
+  "decision_basis": {
+    "evidence": "kinematic_audit_20261030_v1: 16598225 anchors; multiscale quality_profile_20261030_v1 supplies the calibration receipt before selection",
+    "dimensions": "Previous full audit has 16578363 widths in [0.5,1) m, 815 in [1,1.5) m, one in [1.5,2) m, none in [2,10) m and 394 at least 10 m. A 3 m horizontal limit separates the observed ordinary boxes from malformed 19-27 m boxes. Positive height preserves bent or crouched pedestrians.",
+    "position": "Only 0.0694% of prior anchor position-step speeds reach 10 m/s. Adding a 1 m displacement allowance gives a 2 m threshold over 0.1 s and preserves ordinary motion and box jitter.",
+    "velocity": "Disagreement is measured in displacement units against mean endpoint velocity. A 1 m allowance plus 5 m/s times the actual interval gives 1.5 m over 0.1 s, above the bulk of the prior error distribution.",
+    "behavior": "Stationary, backward and turning motion are permitted. Bounds use displacement magnitudes, sizes and recorded vector consistency.",
+    "continuity": "Windows spanning a flagged source edge are routed to review; later windows wholly within the new continuous segment remain eligible.",
+    "masks": "Generation masks and missing observations are preserved. Each evaluation horizon uses its own future-quality range and requires complete 2 s history plus a continuous observed future."
+  }
+}

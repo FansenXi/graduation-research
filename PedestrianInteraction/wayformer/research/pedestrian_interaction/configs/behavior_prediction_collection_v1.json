@@ -1,0 +1,18 @@
+{
+  "version": "behavior_prediction_collection_v1_20261030",
+  "seed": 0,
+  "data_root": "/desay2PB/ct/archive/wayformer_label_dataset/pedestrian_v1_20261029",
+  "source_roles": ["development", "reserved_test"],
+  "models": ["vehicle_v3_2s_6p5s", "bicycle_1s_epoch54", "vehicle_1s_epoch162"],
+  "physical_gpus": [0, 1, 2, 3],
+  "batch_size": 16,
+  "data_workers": 4,
+  "gpu_memory_fraction": 0.2,
+  "precision": "float32",
+  "chunk_inputs": 2048,
+  "progress_every_inputs": 4096,
+  "optimizer_steps": 0,
+  "invalid_input_policy": "Preserve all input indices; nonfinite model inputs receive common-cohort validity flags and unknown predictions; source checksum or identity mismatches are fatal",
+  "input_features": "Exactly the original eight causal model tensors; metadata and target futures are saved for subsequent scoring",
+  "scoring": "Collected predictions are independent of contextual label selection and are scored after final label/manifest freeze"
+}

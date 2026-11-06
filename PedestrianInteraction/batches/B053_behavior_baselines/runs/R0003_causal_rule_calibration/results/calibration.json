@@ -1,0 +1,12 @@
+{
+  "status": "FROZEN_FOR_BENCHMARK",
+  "version": "causal_state_limits_v1_20261030",
+  "acceleration_limit_mps2": 0.3297165900468825,
+  "turn_rate_limit_radps": 0.47462649643421145,
+  "parameter_scope": "All complete quality-checked 2s past windows in calibration source, including source observations outside emitted NPZ anchors",
+  "complete_histories": 8892482,
+  "moving_pairs": 4375487,
+  "held_out_contexts_opened": 0,
+  "config_sha256": "fcea9e748358db8f7dff89461abe88edd982246ce3dcf38706a934e73e18b32d",
+  "geometry_summary_sha256": "e31c13e1bc33c40dbca4d27f83febed23e16a57c8c2aca6a82b6d75bb5a57702"
+}

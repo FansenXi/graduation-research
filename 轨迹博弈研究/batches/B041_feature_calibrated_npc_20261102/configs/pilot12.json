@@ -1,0 +1,60 @@
+{
+  "protocol_id": "feature_NPC_pilot12_v1",
+  "families": [
+    "pedestrian_cross",
+    "bicycle_cross"
+  ],
+  "seeds": [
+    1841
+  ],
+  "initial_variants": [
+    {
+      "id": "synthetic",
+      "conflict_s_m": 17.5
+    }
+  ],
+  "methods": [
+    "hold",
+    "yield"
+  ],
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "carla_quality": "Epic",
+  "ego_prefix_duration_s": 2.0,
+  "ego_prefix_target_mps": 3.0,
+  "ego_hold_target_mps": 4.5,
+  "ego_yield_duration_s": 5.0,
+  "ego_goal_s_m": 40.0,
+  "other_goal_lateral_m": -5.6,
+  "initial_other_lateral_m": 4.6,
+  "timeout_sim_s": 32.0,
+  "safety_tail_s": 2.0,
+  "warmup_frames": 60,
+  "simulation_dt_s": 0.05,
+  "NPC_decision_interval_s": 0.25,
+  "control_delivery": "sync_batch",
+  "expected_episodes": 12,
+  "paired_groups": 6,
+  "policy_path": null,
+  "policy_inputs": "own motion and goal, action duration, partial noisy ego observation; aggregate priors only",
+  "training_domain": "response actor plus aggregate-feature motion prior; synthetic states and goals",
+  "NPC_motor_limits": {
+    "pedestrian_target_rate_mps2": 2.5,
+    "bicycle_target_rate_mps2": 1.8
+  },
+  "versions": [
+    "baseline",
+    "empirical",
+    "learned"
+  ],
+  "two_wheeler_blueprint": "vehicle.diamondback.century",
+  "NPC_heading_rate_deg_s": {
+    "pedestrian_cross": 90,
+    "bicycle_cross": 45
+  },
+  "goal_radius_m": 1.2,
+  "max_other_longitudinal_deviation_m": 6.0,
+  "motion_features_sha256": "be9d161871e4ce40f6b9583ec9871efb749ca686824cf43d524807a0c3b33101",
+  "motion_prior_sha256": "49da4f665f9d2e3cbf92ab08c0219100b5f24db3aae2e66e8a508048267fe232"
+}

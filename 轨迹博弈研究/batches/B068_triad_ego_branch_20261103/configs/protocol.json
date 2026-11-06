@@ -1,0 +1,143 @@
+{
+  "protocol_id": "b068_triad_ego_branch",
+  "architecture_id": "trajectory_game.core.v2.3",
+  "carla_quality": "Low",
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "timing": {
+    "warmup_frames": 60,
+    "tail_frames": 40,
+    "triad_timeout_frames": 700
+  },
+  "triad": {
+    "cross_conflict_s_m": 26.0,
+    "crosser_start_l_m": 4.2,
+    "crosser_goal_l_m": -6.0,
+    "crosser_goal_radius_m": 1.2,
+    "crosser_decision_start_frame": 120,
+    "crosser_blueprint": "walker.pedestrian.0050",
+    "crosser_body_half_extent_m": [
+      0.18768,
+      0.18768
+    ],
+    "crosser_desired_speed_mps": 1.3219421558508135,
+    "crosser_rule_time_margin_s": 0.8730154225592931,
+    "ego_prefix_frames": 40,
+    "ego_recovery_frame": 280,
+    "ego_prefix_speed_mps": 3.0,
+    "ego_recovery_speed_mps": 6.0,
+    "merge_source_sl_m": [
+      8.0,
+      -3.5
+    ],
+    "merge_virtual_stop_s_m": 18.0,
+    "merge_lane_center_l_m": 0.0,
+    "merge_lane_width_m": 3.5,
+    "merge_reference_s_bounds_m": [
+      8.0,
+      33.0
+    ],
+    "merge_length_m": 11.5,
+    "pass_through_s_m": 40.0,
+    "runout_s_m": 75.0
+  },
+  "audit": {
+    "prefix_position_m": 0.01,
+    "prefix_speed_mps": 0.01,
+    "prefix_heading_rad": 0.01,
+    "control_tolerance": 1e-05,
+    "actor_response_m": 0.02
+  },
+  "cases": [
+    {
+      "name": "triad_early_wait",
+      "family": "merge_pedestrian",
+      "kind": "comparison",
+      "group": "early",
+      "arm": "wait",
+      "seed": 101,
+      "merger_decision_start_frame": 60,
+      "ego_branch_speed_mps": 0.0
+    },
+    {
+      "name": "triad_early_hold",
+      "family": "merge_pedestrian",
+      "kind": "comparison",
+      "group": "early",
+      "arm": "hold",
+      "seed": 101,
+      "merger_decision_start_frame": 60,
+      "ego_branch_speed_mps": 3.0
+    },
+    {
+      "name": "triad_early_advance",
+      "family": "merge_pedestrian",
+      "kind": "comparison",
+      "group": "early",
+      "arm": "advance",
+      "seed": 101,
+      "merger_decision_start_frame": 60,
+      "ego_branch_speed_mps": 6.0
+    },
+    {
+      "name": "triad_late_wait",
+      "family": "merge_pedestrian",
+      "kind": "comparison",
+      "group": "late",
+      "arm": "wait",
+      "seed": 101,
+      "merger_decision_start_frame": 160,
+      "ego_branch_speed_mps": 0.0
+    },
+    {
+      "name": "triad_late_hold",
+      "family": "merge_pedestrian",
+      "kind": "comparison",
+      "group": "late",
+      "arm": "hold",
+      "seed": 101,
+      "merger_decision_start_frame": 160,
+      "ego_branch_speed_mps": 3.0
+    },
+    {
+      "name": "triad_late_advance",
+      "family": "merge_pedestrian",
+      "kind": "comparison",
+      "group": "late",
+      "arm": "advance",
+      "seed": 101,
+      "merger_decision_start_frame": 160,
+      "ego_branch_speed_mps": 6.0
+    }
+  ],
+  "historical_sources": {
+    "shared_triad_config": "batches/B066_n08_actor_coverage_20261103/configs/protocol.json"
+  }
+}

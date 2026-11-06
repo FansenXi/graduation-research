@@ -1,0 +1,8 @@
+{
+  "position_projection_absolute_tolerance_m": 0.00001,
+  "velocity_projection_absolute_tolerance_mps": 0.00001,
+  "paired_trajectory_RMSE_limit_m": 0.05,
+  "stationary_ego_drift_limit_m": 0.05,
+  "stationary_ego_speed_limit_mps": 0.05,
+  "basis": "Projection reconstruction uses double-precision trigonometry; the physical recorder used CARLA float32 forward and right vectors."
+}

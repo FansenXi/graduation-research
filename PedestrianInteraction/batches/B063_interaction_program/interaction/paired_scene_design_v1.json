@@ -1,0 +1,82 @@
+{
+  "status": "DESIGN_ONLY",
+  "clock_s": 0.1,
+  "replan_period_s": 0.5,
+  "forecast_horizon_s": 5.0,
+  "execution_horizon_s": 12.0,
+  "geometry": {
+    "vehicle_length_m": 4.9,
+    "vehicle_width_m": 2.0,
+    "pedestrian_radius_m": 0.35,
+    "minimum_stop_buffer_m": 0.5,
+    "crossing_x_m": 0.0
+  },
+  "vehicle_limits": {
+    "max_deceleration_mps2": 3.0,
+    "max_acceleration_mps2": 2.0,
+    "max_abs_jerk_mps3": 4.0
+  },
+  "action_profiles": {
+    "maintain": {"brake_start_s": null},
+    "early_stop": {"brake_start_s": 0.0, "restart_time_s": 6.5},
+    "late_stop": {"brake_start_s": 0.5, "restart_time_s": 6.5}
+  },
+  "scenes": [
+    {
+      "id": "waiting_at_curb",
+      "historical_seed": "S0031",
+      "phase": "waiting",
+      "vehicle_center_distance_m": 12.0,
+      "vehicle_speed_mps": 6.0,
+      "vehicle_y_m": 0.0,
+      "pedestrian_y_m": -1.8,
+      "actions": ["maintain", "early_stop"],
+      "expected_check": "Decision before commitment. Report pedestrian-first, vehicle-first, overlap, or censored."
+    },
+    {
+      "id": "approaching_curb_brake_timing",
+      "historical_seed": "S0025/S0026",
+      "phase": "approach",
+      "vehicle_center_distance_m": 15.0,
+      "vehicle_speed_mps": 6.0,
+      "vehicle_y_m": 0.0,
+      "pedestrian_y_m": -2.5,
+      "actions": ["maintain", "early_stop", "late_stop"],
+      "expected_check": "Both braking profiles can stop before the conflict. Change cue timing at the same visible initial state."
+    },
+    {
+      "id": "already_crossing",
+      "historical_seed": "S0037",
+      "phase": "committed",
+      "vehicle_center_distance_m": 12.0,
+      "vehicle_speed_mps": 6.0,
+      "vehicle_y_m": 0.0,
+      "pedestrian_y_m": -0.8,
+      "actions": ["early_stop"],
+      "expected_check": "Yield is the legal fixture choice. A forced diagnostic maintain can test invariance outside the selectable candidate set."
+    },
+    {
+      "id": "no_route_overlap",
+      "historical_seed": "S0019",
+      "phase": "no_route_overlap",
+      "vehicle_center_distance_m": 12.0,
+      "vehicle_speed_mps": 4.0,
+      "vehicle_y_m": 10.0,
+      "pedestrian_y_m": -3.5,
+      "actions": ["maintain", "early_stop"],
+      "expected_check": "Pedestrian trajectory is identical under the two car actions."
+    }
+  ],
+  "opponents": [
+    {
+      "id": "brake_and_gap",
+      "observed_inputs": ["current vehicle gap", "current vehicle speed", "measured deceleration", "elapsed confirmation"],
+      "private_confirmation_s": [0.2, 0.5]
+    },
+    {
+      "id": "standstill_and_clearance",
+      "observed_inputs": ["current vehicle gap", "current vehicle speed", "elapsed standstill", "observed rear clearance"],
+      "private_confirmation_s": [0.2, 0.5]
+    }
+  ]
+}

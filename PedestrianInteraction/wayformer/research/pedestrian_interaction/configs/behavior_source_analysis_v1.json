@@ -1,0 +1,28 @@
+{
+  "version": "behavior_source_analysis_v1_20261031",
+  "purpose": "P09 descriptive source effects, repeated observations and event case selection",
+  "baseline": "history_fit_cv_1s",
+  "bootstrap_draws": 2000,
+  "bootstrap_seed": 20261031,
+  "confidence_interval_quantiles": [0.025, 0.975],
+  "cluster": "vehicle/date source_group; resample all groups represented in the released role-specific natural inputs, retaining zero-mass groups at individual horizons",
+  "natural_estimands": ["window_weighted", "observation_key_weighted", "source_group_macro"],
+  "observation_key": "vehicle + track_id + timestamp_us, recompute multiplicity within each eligible horizon cohort",
+  "event_estimand": "Equal classes, equal canonical event units within class, equal available fixed-lead anchors within event",
+  "event_duplicate_key": "vehicle + track_id + event_type + event_time_us; exact repeated-source-event sensitivity only",
+  "case_selection": {
+    "role": "reserved_test",
+    "quality_scope": "multi_frame_supported",
+    "horizon_s": 3,
+    "comparison_method": "bicycle_1s_epoch54",
+    "gain_and_loss_per_class": 2,
+    "maximum_cases_per_source_group": 2,
+    "maximum_cases_per_track": 1,
+    "ranking_gap_cases": 2,
+    "primary_anchor_requested_lead_s": 1.0,
+    "require_event_probability_context": true,
+    "use": "Explanatory case studies after frozen evaluation; no threshold or model selection updates"
+  },
+  "training_enabled": false,
+  "physical_gpus": []
+}

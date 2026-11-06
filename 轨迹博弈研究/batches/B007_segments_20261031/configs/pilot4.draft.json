@@ -1,0 +1,185 @@
+{
+  "protocol_id": "segment_pilot4_v1",
+  "families": [
+    "vehicle_merge"
+  ],
+  "seeds": [
+    97
+  ],
+  "conditions": [
+    "responsive"
+  ],
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "carla_quality": "Epic",
+  "conflict_s_m": 22.0,
+  "merge_conflict_s_m": 18.0,
+  "other_goal_s_m": 22.0,
+  "ego_goal_s_m": 40.0,
+  "timeout_sim_s": 30.0,
+  "timeout_wall_s": 2400.0,
+  "cruise_speed_mps": 6.0,
+  "methods": [
+    "cv",
+    "response"
+  ],
+  "initial_variants": [
+    {
+      "id": "constant",
+      "merge_conflict_s_m": 16.0,
+      "other_goal_s_m": 20.0,
+      "planning": {
+        "dt_s": 0.2,
+        "horizon_steps": 30,
+        "cruise_speed_mps": 6.0,
+        "slow_speed_mps": 1.5,
+        "maximum_acceleration_mps2": 2.0,
+        "maximum_braking_mps2": 4.0,
+        "collision_weight": 500.0,
+        "clearance_weight": 5.0,
+        "ego_progress_weight": 1.0,
+        "other_progress_weight": 2.0,
+        "comfort_weight": 0.05,
+        "waiting_weight": 0.2,
+        "tail_risk_weight": 0.25,
+        "maximum_candidate_speed_mps": 6.0,
+        "segment_profiles": [
+          {
+            "name": "wait_resume_08",
+            "switch_time_s": 0.8,
+            "before_speed_mps": 0.0,
+            "after_speed_mps": 6.0
+          },
+          {
+            "name": "wait_resume_16",
+            "switch_time_s": 1.6,
+            "before_speed_mps": 0.0,
+            "after_speed_mps": 6.0
+          },
+          {
+            "name": "slow_resume_12",
+            "switch_time_s": 1.2,
+            "before_speed_mps": 1.5,
+            "after_speed_mps": 6.0
+          },
+          {
+            "name": "cruise_yield_10",
+            "switch_time_s": 1.0,
+            "before_speed_mps": 6.0,
+            "after_speed_mps": 0.0
+          }
+        ],
+        "candidate_library": "constant"
+      }
+    },
+    {
+      "id": "segments",
+      "merge_conflict_s_m": 16.0,
+      "other_goal_s_m": 20.0,
+      "planning": {
+        "dt_s": 0.2,
+        "horizon_steps": 30,
+        "cruise_speed_mps": 6.0,
+        "slow_speed_mps": 1.5,
+        "maximum_acceleration_mps2": 2.0,
+        "maximum_braking_mps2": 4.0,
+        "collision_weight": 500.0,
+        "clearance_weight": 5.0,
+        "ego_progress_weight": 1.0,
+        "other_progress_weight": 2.0,
+        "comfort_weight": 0.05,
+        "waiting_weight": 0.2,
+        "tail_risk_weight": 0.25,
+        "maximum_candidate_speed_mps": 6.0,
+        "segment_profiles": [
+          {
+            "name": "wait_resume_08",
+            "switch_time_s": 0.8,
+            "before_speed_mps": 0.0,
+            "after_speed_mps": 6.0
+          },
+          {
+            "name": "wait_resume_16",
+            "switch_time_s": 1.6,
+            "before_speed_mps": 0.0,
+            "after_speed_mps": 6.0
+          },
+          {
+            "name": "slow_resume_12",
+            "switch_time_s": 1.2,
+            "before_speed_mps": 1.5,
+            "after_speed_mps": 6.0
+          },
+          {
+            "name": "cruise_yield_10",
+            "switch_time_s": 1.0,
+            "before_speed_mps": 6.0,
+            "after_speed_mps": 0.0
+          }
+        ],
+        "candidate_library": "segmented"
+      }
+    }
+  ],
+  "planning": {
+    "dt_s": 0.2,
+    "horizon_steps": 30,
+    "cruise_speed_mps": 6.0,
+    "slow_speed_mps": 1.5,
+    "maximum_acceleration_mps2": 2.0,
+    "maximum_braking_mps2": 4.0,
+    "collision_weight": 500.0,
+    "clearance_weight": 5.0,
+    "ego_progress_weight": 1.0,
+    "other_progress_weight": 2.0,
+    "comfort_weight": 0.05,
+    "waiting_weight": 0.2,
+    "tail_risk_weight": 0.25,
+    "maximum_candidate_speed_mps": 6.0,
+    "segment_profiles": [
+      {
+        "name": "wait_resume_08",
+        "switch_time_s": 0.8,
+        "before_speed_mps": 0.0,
+        "after_speed_mps": 6.0
+      },
+      {
+        "name": "wait_resume_16",
+        "switch_time_s": 1.6,
+        "before_speed_mps": 0.0,
+        "after_speed_mps": 6.0
+      },
+      {
+        "name": "slow_resume_12",
+        "switch_time_s": 1.2,
+        "before_speed_mps": 1.5,
+        "after_speed_mps": 6.0
+      },
+      {
+        "name": "cruise_yield_10",
+        "switch_time_s": 1.0,
+        "before_speed_mps": 6.0,
+        "after_speed_mps": 0.0
+      }
+    ]
+  },
+  "planning_interval_frames": 4,
+  "npc_exit_s_m": 75.0,
+  "status": "draft",
+  "expected_episodes": 4,
+  "paired_groups": 2,
+  "design_basis": {
+    "parent": "B006 critical_handoff_pilot3_v1",
+    "purpose": "Isolate a shared time-segmented candidate library before adding contingent branches.",
+    "control": "Execute only the first target and replan every0.2s; log repeated deferrals of scheduled resumption."
+  },
+  "ego_exit_s_m": 75.0,
+  "post_completion_sim_s": 2.0,
+  "ego_goal_mode": "pass_through",
+  "ego_prefix_duration_s": 2.0,
+  "ego_prefix_target_speed_mps": 3.0,
+  "npc_parameter_overrides": {
+    "decision_start_s": 3.0
+  }
+}

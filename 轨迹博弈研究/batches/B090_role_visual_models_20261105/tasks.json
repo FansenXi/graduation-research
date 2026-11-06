@@ -1,0 +1,48 @@
+{
+  "updated_at": "2026-11-05T16:13:57+08:00",
+  "tasks": [
+    {
+      "id": "R01",
+      "title": "独立角色模型接口",
+      "status": "done",
+      "acceptance": "架构与实现对应，CPU信息权限、时间和候选解析检查通过",
+      "dependencies": [],
+      "evidence": [
+        "batches/B090_role_visual_models_20261105/records/cpu_contracts.json",
+        "plans/architecture/角色视觉决策契约.md"
+      ],
+      "note": "角色接口与架构对应，15项CPU合同检查通过，三回合核验模型与执行链。",
+      "updated_at": "2026-11-05T16:13:57+08:00"
+    },
+    {
+      "id": "R02",
+      "title": "双模型CARLA首轮",
+      "status": "done",
+      "acceptance": "两组物理回合核验实际模型图像、候选、控制回读、GPU4归属和清理",
+      "dependencies": [
+        "R01"
+      ],
+      "evidence": [
+        "batches/B090_role_visual_models_20261105/results/role_models_2_v3.json",
+        "batches/B090_role_visual_models_20261105/results/role_body_geometry_v2.json"
+      ],
+      "note": "三回合共756帧、1506条回读、693张模型图像和23次有效行人决策核验完成。",
+      "updated_at": "2026-11-05T16:13:57+08:00"
+    },
+    {
+      "id": "R03",
+      "title": "四类数据目标盘点",
+      "status": "done",
+      "acceptance": "按实际运动统计正常通过、入道、风险消退与多轮试探的覆盖和缺口",
+      "dependencies": [
+        "R02"
+      ],
+      "evidence": [
+        "batches/B090_role_visual_models_20261105/results/dataset_index/manifest.json",
+        "batches/B090_role_visual_models_20261105/report.md"
+      ],
+      "note": "完整任务主集0回合，诊断集3回合，待人工复核窗口4个；四类目标缺口已登记。",
+      "updated_at": "2026-11-05T16:13:57+08:00"
+    }
+  ]
+}

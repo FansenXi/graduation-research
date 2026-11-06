@@ -1,0 +1,27 @@
+{
+  "server": "10.128.131.169",
+  "remote_root": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B026_learning_20261031",
+  "resources_root": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_baseline_20261030",
+  "client_container": "xfs-grad-trajectory169-gpu4-v2",
+  "gpu_index": 4,
+  "gpu_uuid": "GPU-2b60ac37-9277-0c8e-3b3a-1a81b9f5b487",
+  "execution": "CPU only; CUDA_VISIBLE_DEVICES empty",
+  "source_files": [
+    "features.py",
+    "learning.py",
+    "evaluation.py",
+    "train.py",
+    "base_planning.py",
+    "planning.py",
+    "cpu_launch.py",
+    "configs/train_v3.json",
+    "configs/data_v2.json",
+    "configs/server169.json",
+    "records/dataset_v2.json",
+    "records/intervention_pairs_v1.json"
+  ],
+  "dataset_manifest": "records/dataset_v2.json",
+  "intervention_pairs": "records/intervention_pairs_v1.json",
+  "training_protocol": "configs/train_v3.json",
+  "supervisor_timeout_s": 1200
+}

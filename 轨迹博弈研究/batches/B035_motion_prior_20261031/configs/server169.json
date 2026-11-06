@@ -1,0 +1,30 @@
+{
+  "server": "10.128.131.169",
+  "gpu_index": 4,
+  "gpu_uuid": "GPU-2b60ac37-9277-0c8e-3b3a-1a81b9f5b487",
+  "client_container": "xfs-grad-trajectory169-gpu4-v2",
+  "resources_root": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_baseline_20261030",
+  "remote_root": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B035_motion_prior_20261031",
+  "CPU_only": true,
+  "source_files": [
+    "base_planning.py",
+    "cpu_launch.py",
+    "evaluate.py",
+    "evaluation.py",
+    "features.py",
+    "learning.py",
+    "motion_prior.py",
+    "projection_base.py",
+    "configs/cpu_v1.json",
+    "configs/server169.json"
+  ],
+  "data_sources": {
+    "data.npz": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B026_learning_20261031/runs/response_mlp_cpu_v1/data/data.npz",
+    "dataset_manifest.json": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B026_learning_20261031/runs/response_mlp_cpu_v1/data/dataset_manifest.json",
+    "intervention_pairs.json": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B026_learning_20261031/runs/response_mlp_cpu_v1/data/intervention_pairs.json"
+  },
+  "checkpoint_sources": {
+    "conditional": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B026_learning_20261031/runs/response_mlp_cpu_v1/conditional.pt",
+    "unconditioned": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B026_learning_20261031/runs/response_mlp_cpu_v1/unconditioned.pt"
+  }
+}

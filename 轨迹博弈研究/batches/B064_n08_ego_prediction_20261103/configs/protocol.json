@@ -1,0 +1,50 @@
+{
+  "protocol_id": "b064_n08_ego_prediction",
+  "carla_quality": "Low",
+  "methods": ["cv", "open_loop", "conditioned"],
+  "ego_planning": {
+    "horizon_frames": 120,
+    "prediction_stride_frames": 2,
+    "max_observation_age_frames": 5,
+    "risk_buffer_m": 0.35
+  },
+  "ego_observation": {
+    "range_m": 80,
+    "delay_frames": 2,
+    "attention_probability": 1
+  },
+  "target_speeds_mps": {
+    "pedestrian_cross": {"hold": [4.5, 4.5], "slow": [1.5, 1.5], "stop": [0, 0]},
+    "vehicle_merge": {"hold": [1.5, 6], "slow": [0.75, 3], "stop": [0, 0]}
+  },
+  "scenarios": [
+    {
+      "name": "crossing_s9203",
+      "family": "pedestrian_cross",
+      "seed": 9203,
+      "planning_start_frame": 82,
+      "recovery_frame": 142
+    },
+    {
+      "name": "crossing_s7301",
+      "family": "pedestrian_cross",
+      "seed": 7301,
+      "planning_start_frame": 63,
+      "recovery_frame": 123
+    },
+    {
+      "name": "merge_approach7",
+      "family": "vehicle_merge",
+      "seed": 97,
+      "planning_start_frame": 140,
+      "recovery_frame": 260
+    },
+    {
+      "name": "merge_approach8",
+      "family": "vehicle_merge",
+      "seed": 97,
+      "planning_start_frame": 160,
+      "recovery_frame": 280
+    }
+  ]
+}

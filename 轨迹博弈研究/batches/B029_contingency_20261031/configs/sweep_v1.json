@@ -1,0 +1,27 @@
+{
+  "protocol_id": "observed_branch_cpu_v1",
+  "execution": "Local CPU replay of frozen public planning states; no GPU job.",
+  "source_run": "batches/B024_control_game_20261031/records/raw/common_handoff_control6_v1",
+  "audit": "batches/B024_control_game_20261031/results/pilot6/control_game_audit.json",
+  "audit_sha256": "e23b0450f0fad38ecc1243efb4b92d9872cf2d8e7778eb908c4527a6b8705c1a",
+  "expected_input_plans": 466,
+  "branch_time_s": [
+    0.2,
+    0.4,
+    0.8,
+    1.2,
+    2.0
+  ],
+  "observation_position_resolution_m": 0.15,
+  "methods": [
+    "constant_target_response",
+    "segmented_openloop",
+    "no_information_tree",
+    "observed_cluster_tree",
+    "ideal_information_tree"
+  ],
+  "horizon_steps": 30,
+  "dt_s": 0.2,
+  "decision_rule": "Shared prefix; one suffix choice per connected component of indistinguishable predicted public observation histories.",
+  "objective": "Original weighted ego base plus expected other cost and original tail penalty; exact when all leaves share one candidate."
+}

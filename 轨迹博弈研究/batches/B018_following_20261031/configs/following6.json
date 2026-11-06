@@ -1,0 +1,140 @@
+{
+  "protocol_id": "shared_following_factor6_v1",
+  "status": "frozen",
+  "crossing_kinds": [
+    "pedestrian",
+    "bicycle"
+  ],
+  "seeds": [
+    101
+  ],
+  "conditions": [
+    "responsive"
+  ],
+  "actions": [
+    "hold"
+  ],
+  "expected_episodes": 6,
+  "paired_intervention_groups": 2,
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "ego_goal_s_m": 40.0,
+  "ego_exit_s_m": 75.0,
+  "post_completion_sim_s": 2.0,
+  "timeout_sim_s": 35.0,
+  "timeout_wall_s": 1200.0,
+  "prefix_duration_s": 2.0,
+  "prefix_target_speed_mps": 3.0,
+  "cruise_target_speed_mps": 6.0,
+  "yield_target_speed_mps": 0.0,
+  "intervention_windows_s": {
+    "early_yield": [
+      2.0,
+      14.0
+    ],
+    "late_yield": [
+      6.0,
+      14.0
+    ]
+  },
+  "video_image_size": [
+    640,
+    320
+  ],
+  "geometry_gate": [
+    "separated initial actors",
+    "crossing destination reached",
+    "all three participant pairs have positive nonzero-impulse contact evidence",
+    "post-contact actor lifecycle recorded"
+  ],
+  "inputs": "one immutable executed-state snapshot per physics frame; all control targets apply on the next frame",
+  "mode": "closed_loop",
+  "carla_quality": "Epic",
+  "top_image_size": [
+    800,
+    480
+  ],
+  "recording_protocol": "actor_lifecycle_v2",
+  "minimum_actor_extent_m": 1e-06,
+  "collision_event_drain_timeout_s": 0.5,
+  "methods": [
+    "goal_cv",
+    "joint",
+    "phase_joint"
+  ],
+  "planning": {
+    "prediction": {
+      "dt_s": 0.2,
+      "horizon_steps": 30,
+      "maximum_speed_mps": 6.0,
+      "acceleration_mps2": 2.0,
+      "braking_mps2": 4.0,
+      "merger_speed_prior_mps": 3.0,
+      "pedestrian_speed_prior_mps": 1.3,
+      "bicycle_speed_prior_mps": 3.0,
+      "merge_duration_prior_s": 2.5,
+      "gap_margins_s": [
+        0.6,
+        1.0,
+        1.6
+      ],
+      "collision_weight": 500.0,
+      "clearance_weight": 5.0,
+      "ego_progress_weight": 1.0,
+      "peer_progress_weight": 2.0,
+      "comfort_weight": 0.05,
+      "waiting_weight": 0.2,
+      "tail_risk_weight": 0.25
+    },
+    "candidate_speeds_mps": {
+      "wait": 0.0,
+      "slow": 1.5,
+      "moderate": 3.0,
+      "cruise": 6.0
+    },
+    "road_geometry": {
+      "merge_conflict_s_m": 16.0,
+      "cross_conflict_s_m": 26.0,
+      "ego_goal_s_m": 40.0,
+      "merger_goal_s_m": 20.0,
+      "cross_goal_lateral_m": -6.0
+    },
+    "motion_phase": {
+      "status": "frozen_before_replay",
+      "history_window_s": 0.8,
+      "minimum_stable_span_s": 0.6,
+      "physics_dt_s": 0.05,
+      "maximum_observation_gap_s": 0.075,
+      "moving_threshold_mps": 0.2,
+      "component_speed_range_mps": 0.18,
+      "alignment_velocity_limit_mps": 0.12,
+      "merger_alignment_lateral_m": 0.5,
+      "response_braking_margin_mps": 0.1,
+      "hurry_prior_multiplier": 1.15,
+      "input_fields": [
+        "past and current typed actor positions, velocities and footprints",
+        "frame and observation timestamp"
+      ],
+      "purpose": "Observe stable velocity while retaining joint response at transitions, following constraints and hurry/stop events."
+    },
+    "following_candidates": {
+      "enabled": true,
+      "aligned_lateral_limit_m": 0.5,
+      "minimum_lead_speed_mps": 0.2,
+      "before_target_mps": 6.0,
+      "switch_times_s": [
+        0.4,
+        0.8,
+        1.6
+      ],
+      "duplicate_tolerance_mps": 1e-08
+    }
+  },
+  "matching": {
+    "position_tolerance_m": 0.25,
+    "velocity_tolerance_mps": 0.25,
+    "yaw_tolerance_deg": 1.0
+  },
+  "purpose": "Compare fixed and current-observed following candidates with the same predictors, history, objectives and physical controls."
+}

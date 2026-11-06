@@ -1,0 +1,67 @@
+{
+  "suite": "holdout",
+  "carla_quality": "Low",
+  "prior_weight": 0.15,
+  "ego_segments": {
+    "hold": [
+      {
+        "from_frame": 0,
+        "until_frame": 40,
+        "target_speed_mps": 3.0
+      },
+      {
+        "from_frame": 40,
+        "until_frame": 680,
+        "target_speed_mps": 4.5
+      }
+    ],
+    "pulse": [
+      {
+        "from_frame": 0,
+        "until_frame": 40,
+        "target_speed_mps": 3.0
+      },
+      {
+        "from_frame": 40,
+        "until_frame": 65,
+        "target_speed_mps": 4.5
+      },
+      {
+        "from_frame": 65,
+        "until_frame": 125,
+        "target_speed_mps": 1.0
+      },
+      {
+        "from_frame": 125,
+        "until_frame": 680,
+        "target_speed_mps": 4.5
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "empirical_hold_s4199",
+      "policy": "empirical",
+      "intervention": "hold",
+      "seed": 4199
+    },
+    {
+      "name": "empirical_pulse_s4199",
+      "policy": "empirical",
+      "intervention": "pulse",
+      "seed": 4199
+    },
+    {
+      "name": "neural_hold_s4199",
+      "policy": "neural",
+      "intervention": "hold",
+      "seed": 4199
+    },
+    {
+      "name": "neural_pulse_s4199",
+      "policy": "neural",
+      "intervention": "pulse",
+      "seed": 4199
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "schema": "n08.scene_screen.v1",
+  "physics_dt_s": 0.05,
+  "command_application_lag_frames": 1,
+  "actions": ["hold", "slow", "stop"],
+  "pair_invariants": [
+    "initial_actor_states_and_blueprints",
+    "scene_geometry_and_goals",
+    "opponent_policy_and_private_parameters",
+    "role_purpose_and_decision_tick_random_streams",
+    "ego_approach_duration_and_target",
+    "ego_intervention_start_and_duration",
+    "ego_recovery_policy_and_controller",
+    "clock_observation_delivery_and_task_timeout"
+  ],
+  "thresholds": {
+    "prefix_position_m": 0.01,
+    "prefix_speed_mps": 0.01,
+    "prefix_control_abs": 0.00001,
+    "npc_position_change_m": 0.02,
+    "joint_stationary_speed_mps": 0.1,
+    "joint_stationary_frames": 40,
+    "stop_speed_mps": 0.1,
+    "stop_confirmation_frames": 10
+  },
+  "card_defaults": {
+    "intervention_frames": 120,
+    "report_axes": [
+      "ego_target_command_readback_and_state_divergence",
+      "opponent_delivered_observation_decision_and_motion_divergence",
+      "per_actor_conflict_entry_and_exit",
+      "per_actor_wait_and_goal_time",
+      "pairwise_clearance_contact_and_overlap",
+      "task_outcome_and_component_fault",
+      "recovery_risk_and_saturation"
+    ],
+    "response_window_end": "before_first_contact_overlap_or_loss_of_common_live_actor_state",
+    "release_semantics": "same recovery rule in all arms; safety-constrained rolling recovery is a separate factorial axis"
+  },
+  "scenarios": [
+    {
+      "id": "crosswalk_mutual_wait",
+      "actors": ["ego_vehicle", "pedestrian"],
+      "role_in_stage": "first_shared_runner_probe",
+      "source_config": "batches/B052_n07_temporal_holdout_20261103/configs/base.json",
+      "case_selectors": {"policy": "belief", "seed": 7301},
+      "fixed_approach": [
+        {"until_frame": 40, "target_speed_mps": 3.0},
+        {"until_frame": 63, "target_speed_mps": 4.5}
+      ],
+      "targets_mps": {"hold": 4.5, "slow": 1.5, "stop": 0.0},
+      "intervention_frames": 60,
+      "release_target_mps": 4.5,
+      "second_screening_seed": {"seed": 9203, "intervention_start_frame": 82},
+      "additional_reference": "B052 belief_reactive_s7301 retains the original observation-triggered yielding behavior",
+      "negative_reference": "B052 rule_s9203 has identical hold and reactive commands, with no occupied-crossing trigger",
+      "sweep_variables": ["approach_speed", "pedestrian_start_lateral_position", "vehicle_release_rule"],
+      "gates": ["common_prefix", "command_readback", "paired_pedestrian_response", "motion_blocked_separate_from_waiting"]
+    },
+    {
+      "id": "limited_distance_merge",
+      "actors": ["ego_vehicle", "merging_vehicle"],
+      "role_in_stage": "first_migration_probe",
+      "source_config": "batches/B034_independent_response_20261031/configs/response6.json",
+      "case_selectors": {"variant": "approach6", "npc_style": "base", "seed": 97},
+      "fixed_approach": [{"until_frame": 120, "target_speed_mps": 1.5}],
+      "targets_mps": {"hold": 1.5, "slow": 0.75, "stop": 0.0},
+      "release_target_mps": 6.0,
+      "additional_reference": "B034 approach7 reproduces earlier front merge; approach8 is a sign-reversal control",
+      "negative_reference": "B038 action_fast dominates both observed goal times in all six groups under that protocol",
+      "sweep_variables": ["remaining_merge_distance", "initial_longitudinal_offset", "shared_zone_length", "vehicle_release_rule"],
+      "gates": ["common_prefix", "command_readback", "merge_commit_and_alignment", "compare_actual_order", "find_two_safe_actions_with_distinct_tradeoffs_before_method_ranking"]
+    },
+    {
+      "id": "bicycle_crossing",
+      "actors": ["ego_vehicle", "bicycle"],
+      "role_in_stage": "probe_after_bicycle_actuation_acceptance",
+      "source_config": "batches/B039_stochastic_vru_20261102/configs/response24.json",
+      "case_selectors": {"variant": "near", "seed": 371, "policy": "frozen_ppo"},
+      "fixed_approach": [{"until_frame": 40, "target_speed_mps": 3.0}],
+      "targets_mps": {"hold": 4.5, "slow": 2.0, "stop": 0.0},
+      "intervention_frames": 100,
+      "release_target_mps": 4.5,
+      "negative_reference": "B039 far seeds 371 and 572: overlap differs but pre-risk cyclist motion stays within 0.02 m",
+      "sweep_variables": ["crossing_distance", "bicycle_start_phase", "motion_prior"],
+      "gates": ["common_prefix", "command_readback", "role_specific_speed_and_turning_calibration", "paired_bicycle_response"]
+    },
+    {
+      "id": "merge_then_crosswalk",
+      "actors": ["ego_vehicle", "merging_vehicle", "pedestrian"],
+      "role_in_stage": "probe_after_two_actor_acceptance",
+      "source_config": "batches/B011_peer_20261031/configs/peer4.json",
+      "case_selectors": {"seed": 101, "merger_decision_start_s": 3.0},
+      "fixed_approach": [{"until_frame": 40, "target_speed_mps": 3.0}],
+      "targets_mps": {"hold": 4.5, "slow": 2.0, "stop": 0.0},
+      "intervention_frames": 240,
+      "release_target_mps": 6.0,
+      "additional_reference": "B011 holds the ego schedule fixed and changes only the merger gate; run this peer control separately",
+      "sweep_variables": ["distance_from_merge_zone_to_crosswalk", "merger_policy_style", "pedestrian_visibility_of_merger"],
+      "gates": ["common_prefix", "command_readback", "same_frame_independent_observations", "peer_only_intervention", "actor_order_permutation", "all_three_pairwise_safety_outcomes"]
+    }
+  ],
+  "selection": {
+    "response_evidence": "an opponent position difference greater than 0.02 m or an independently evidenced initiation, crossing or merge-order change, before first risk in the common window",
+    "planner_comparison": "two physically feasible safe actions with different progress, waiting, comfort, or safety margins; report if one action dominates",
+    "held_out": "Freeze fresh seed, geometry or opponent-family partitions after screening. All source cases named here belong to screening.",
+    "historical_status": "Source runs establish feasibility or mechanisms under their original protocol. The new three-action schedules require separate execution."
+  }
+}

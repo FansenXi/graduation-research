@@ -1,0 +1,25 @@
+# PyTorch 2.6.0+cu126 and torchvision are inherited from the existing container.
+# This environment is separate from the active pedestrian training environment.
+numpy==1.23.0
+scipy==1.13.1
+transformers==4.46.3
+tokenizers==0.20.3
+huggingface-hub==0.27.0
+accelerate==1.0.1
+peft==0.13.2
+hydra-core==1.3.2
+pytorch-lightning==2.4.0
+torchmetrics==1.3.1
+timm==0.9.16
+filterpy==1.4.5
+ujson==5.10.0
+rdp==0.8
+py-trees==0.8.3
+dictor==0.1.12
+transforms3d==0.4.2
+pygame==2.5.2
+einops==0.7.0
+shapely==2.0.6
+networkx==3.1
+sentencepiece==0.2.0
+

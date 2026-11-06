@@ -1,0 +1,17 @@
+{
+  "protocol_id": "tracking_calibrated_handoff_screen_v1",
+  "tracking_run": "batches/B023_tracking_20261031/records/raw/speed_tracking_steps9_v1",
+  "tracking_audit": "batches/B023_tracking_20261031/results/pilot9/tracking_audit.json",
+  "tracking_episode": "tracking_pi_hold_1p5",
+  "anchor_run": "batches/B017_slow_handoff_20261031/records/raw/slow_handoff_pilot3_v2",
+  "anchor_audit": "batches/B017_slow_handoff_20261031/results/pilot3/handoff_audit.json",
+  "candidate_prefix_durations_s": [6.0, 6.5, 7.0, 7.5],
+  "prefix_selection": "Closest recorded longitudinal position to 8 metres, using tracking data before planning queries",
+  "target_position_m": 8.0,
+  "proposal_speeds_mps": [1.5, 3.0, 6.0],
+  "actual_time_margins_s": [1.6, 1.8, 2.0],
+  "policy_step_s": 0.05,
+  "NPC_decision_gate_after_handoff_s": 0.5,
+  "minimum_start_time_difference_s": 0.5,
+  "scope": "Prospective kinematic scenario design anchored to audited physical tracking; new CARLA episodes measure actual responses."
+}

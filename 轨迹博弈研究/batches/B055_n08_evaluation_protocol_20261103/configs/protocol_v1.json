@@ -1,0 +1,19 @@
+{
+  "schema": "n08.evaluation_protocol.v1",
+  "registration": "Post-hoc CPU analysis of archived B052 episodes; thresholds for response and waiting follow B037 evaluation_v1 and execution_analysis_v1.",
+  "source_run": "batches/B052_n07_temporal_holdout_20261103/records/raw/n07_temporal_holdout_v3",
+  "additional_fault_run": "batches/B052_n07_temporal_holdout_20261103/records/raw/n07_temporal_holdout_v1",
+  "pairs": [
+    {"baseline": "belief_hold_s7301", "intervention": "belief_reactive_s7301", "witness_frame": 600},
+    {"baseline": "belief_hold_s9203", "intervention": "belief_reactive_s9203", "witness_frame": 400},
+    {"baseline": "rule_hold_s7301", "intervention": "rule_reactive_s7301", "witness_frame": 200},
+    {"baseline": "rule_hold_s9203", "intervention": "rule_reactive_s9203", "witness_frame": 200}
+  ],
+  "additional_witnesses": [{"case": "belief_hold_s9203", "frame": 500}],
+  "component_fault_example": "belief_reactive_s9203",
+  "matching": {"position_m": 0.0001, "velocity_mps": 0.0001, "heading_rad": 0.0001, "control": 0.00001},
+  "response": {"position_difference_m": 0.15, "speed_difference_mps": 0.2},
+  "waiting": {"speed_below_mps": 0.2, "minimum_duration_s": 2.0, "terminal_action_match_fraction": 0.9},
+  "prediction_witness_horizon_frames": 20,
+  "prediction_status": "Branchwise descriptive error for a single executed action and horizon; no causal or calibration verdict without a registered threshold, repeated cases and counterfactual data."
+}

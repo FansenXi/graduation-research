@@ -1,0 +1,74 @@
+{
+  "status": "passed",
+  "scenes": {
+    "crossing_s9203": {
+      "template": "configs/scenes/crossing_s9203.json",
+      "template_sha256": "d107eef2e009daf284cd3dd88f53697d558b5b6a87353ad9278b9f42be7c3f40",
+      "builder": "batches/B056_n08_crossing_probe_20261103/probe.py",
+      "builder_sha256": "e306a1bcd57bac6c5fbb1c616240e46959d7027ebc7638af50c6a0babf35a56f",
+      "source_protocol": "batches/B056_n08_crossing_probe_20261103/batch.json",
+      "source_protocol_sha256": "6d814ade64ed2086d0edee9d77cd2b24554c983153b4d8387e1f6af96f359078",
+      "reference_case": "belief_hold_s9203",
+      "reference_run_input_config": "batches/B056_n08_crossing_probe_20261103/records/raw/physical_intervention_v1/belief_hold_s9203/source/input_config.json",
+      "reference_run_input_config_sha256": "ccabbc922c706bc665ceb2b8e4076290b25bd3ad978251b2fd538bf5d6da3a00",
+      "additional_sources": {
+        "batches/B052_n07_temporal_holdout_20261103/configs/base.json": "f33f8fdcbf24243260f80d265915325e313b698a1c733afe6dd4ceb285a26b0d"
+      },
+      "scene_clock_and_seed_match_frozen_run": true
+    },
+    "crossing_s7301": {
+      "template": "configs/scenes/crossing_s7301.json",
+      "template_sha256": "f310b727711817d8b816fbd0d1c850eef0e7e86dc483b57c91ff187eec939944",
+      "builder": "batches/B056_n08_crossing_probe_20261103/probe.py",
+      "builder_sha256": "e306a1bcd57bac6c5fbb1c616240e46959d7027ebc7638af50c6a0babf35a56f",
+      "source_protocol": "batches/B056_n08_crossing_probe_20261103/batch.json",
+      "source_protocol_sha256": "6d814ade64ed2086d0edee9d77cd2b24554c983153b4d8387e1f6af96f359078",
+      "reference_case": "belief_hold_s7301",
+      "reference_run_input_config": "batches/B056_n08_crossing_probe_20261103/records/raw/physical_intervention_v1/belief_hold_s7301/source/input_config.json",
+      "reference_run_input_config_sha256": "1be724861fa016dda291d862de49766f10f2795dfd9e1157c8d7f9388bfa93ee",
+      "additional_sources": {
+        "batches/B052_n07_temporal_holdout_20261103/configs/base.json": "f33f8fdcbf24243260f80d265915325e313b698a1c733afe6dd4ceb285a26b0d"
+      },
+      "scene_clock_and_seed_match_frozen_run": true
+    },
+    "merge_approach7": {
+      "template": "configs/scenes/merge_approach7.json",
+      "template_sha256": "22bdadaacf909546a7165867fcad56996b96f0225915f12c0ebf8a3de1b4a7bd",
+      "builder": "batches/B063_n08_merge_core_20261103/client.py",
+      "builder_sha256": "d2903af59ed47166b490e1e727c78e49ffdda472a80a851850b8d8ab707f84f4",
+      "source_protocol": "batches/B063_n08_merge_core_20261103/configs/protocol_boundary.json",
+      "source_protocol_sha256": "46bfcd60378592f83711ec1042e99e659d41f319419c8ec49edd1e97d4b7224c",
+      "reference_case": "approach7_hold",
+      "reference_run_input_config": "batches/B063_n08_merge_core_20261103/records/raw/merge_boundary_v1/cases/approach7_hold/source/input_config.json",
+      "reference_run_input_config_sha256": "74ec2d008a5fbb8f87fa89f6f4948820b5731f324c260a2f042122338f1671ac",
+      "additional_sources": {},
+      "scene_clock_and_seed_match_frozen_run": true
+    },
+    "merge_approach8": {
+      "template": "configs/scenes/merge_approach8.json",
+      "template_sha256": "2f6e5905ac5bc8aa39fe84f8f24d0f83d6fc8f8f80e5cc94db11728ba035047d",
+      "builder": "batches/B063_n08_merge_core_20261103/client.py",
+      "builder_sha256": "d2903af59ed47166b490e1e727c78e49ffdda472a80a851850b8d8ab707f84f4",
+      "source_protocol": "batches/B063_n08_merge_core_20261103/configs/protocol.json",
+      "source_protocol_sha256": "94fd9d325ab66877423ec74f7016fc8fed8b2ec4a483ed9898bc18d2538ef009",
+      "reference_case": "approach8_hold",
+      "reference_run_input_config": "batches/B063_n08_merge_core_20261103/records/raw/merge_comparison_v1/cases/approach8_hold/source/input_config.json",
+      "reference_run_input_config_sha256": "ff6ec78b88c967f534e4ef52ef3132b8ec285d7d4c21312f761a90981354a4c1",
+      "additional_sources": {},
+      "scene_clock_and_seed_match_frozen_run": true
+    }
+  },
+  "remote_file_mapping": {
+    "client.py": "client.py",
+    "configs/protocol.json": "configs/protocol.json",
+    "configs/lineage.json": "configs/lineage.json",
+    "configs/scenes/crossing_s9203.json": "configs/scenes/crossing_s9203.json",
+    "configs/scenes/crossing_s7301.json": "configs/scenes/crossing_s7301.json",
+    "configs/scenes/merge_approach7.json": "configs/scenes/merge_approach7.json",
+    "configs/scenes/merge_approach8.json": "configs/scenes/merge_approach8.json"
+  },
+  "project_file_mapping": {
+    "tools/run_core.py": "run_core.py",
+    "src/trajectory_game/": "trajectory_game/"
+  }
+}

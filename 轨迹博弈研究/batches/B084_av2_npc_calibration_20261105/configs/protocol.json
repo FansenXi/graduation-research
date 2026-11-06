@@ -1,0 +1,10 @@
+{
+  "av2_batch": "B083_av2_crossings_20261105",
+  "point_result": "results/point_expand_v2.json",
+  "av2_manifest": "records/av2_val_expand_v2.json",
+  "internal_aggregate": "batches/B041_feature_calibrated_npc_20261102/results/source_aggregate_v3/aggregate_features.json",
+  "internal_events": "batches/B040_real_pedestrian_features_20261102/results/features_v1/event_quantiles.csv",
+  "min_support": 20,
+  "internal_weight": 0.5,
+  "moving_min_mps": 0.5
+}

@@ -1,0 +1,139 @@
+{
+  "status": "proposal_for_next_NPC_version",
+  "fit_role": "calibration",
+  "source_units": 11241,
+  "source_event_file_sha256": "6c00b3abd96b446d3763f3cb12e73a032a401562f53022bff099f2fbb3de1fac",
+  "sampling_unit": "event; action-conditioned one-second flank statistics",
+  "empirical_targets": {
+    "start": {
+      "events": 2921,
+      "past_speed_mps": {
+        "n": 2921,
+        "q10_q25_q50_q75_q90": [
+          0.02521260687169656,
+          0.04239376795660571,
+          0.0682888749085449,
+          0.09439419382176543,
+          0.11829238967355181
+        ]
+      },
+      "future_speed_mps": {
+        "n": 2921,
+        "q10_q25_q50_q75_q90": [
+          0.5448153727274291,
+          0.5941277983060395,
+          0.6883899635360694,
+          0.8368695286765782,
+          1.0755618637679163
+        ]
+      },
+      "direction_angle_deg": null
+    },
+    "stop": {
+      "events": 2897,
+      "past_speed_mps": {
+        "n": 2897,
+        "q10_q25_q50_q75_q90": [
+          0.5403309699970653,
+          0.5869638302754369,
+          0.6706975758793937,
+          0.7963966280318595,
+          0.9760726591279932
+        ]
+      },
+      "future_speed_mps": {
+        "n": 2897,
+        "q10_q25_q50_q75_q90": [
+          0.026939727955046684,
+          0.04590925372791264,
+          0.07152220537861284,
+          0.09916349759134094,
+          0.12259195412027961
+        ]
+      },
+      "direction_angle_deg": null
+    },
+    "turn": {
+      "events": 4942,
+      "past_speed_mps": {
+        "n": 4942,
+        "q10_q25_q50_q75_q90": [
+          0.5880782367454972,
+          0.6778071895663565,
+          0.8474297633639518,
+          1.0713176370545652,
+          1.318086351309186
+        ]
+      },
+      "future_speed_mps": {
+        "n": 4942,
+        "q10_q25_q50_q75_q90": [
+          0.5835755428881911,
+          0.6720791574235465,
+          0.8379935960744342,
+          1.0831179089204745,
+          1.3318786125862467
+        ]
+      },
+      "direction_angle_deg": {
+        "n": 4942,
+        "q10_q25_q50_q75_q90": [
+          50.40582942011185,
+          55.23511437100963,
+          63.994179015012975,
+          78.13383858609592,
+          102.39842706950036
+        ]
+      }
+    },
+    "reverse": {
+      "events": 481,
+      "past_speed_mps": {
+        "n": 481,
+        "q10_q25_q50_q75_q90": [
+          0.6014236587697142,
+          0.6797670056303975,
+          0.7940957681681962,
+          0.9897606019694019,
+          1.3064417837888844
+        ]
+      },
+      "future_speed_mps": {
+        "n": 481,
+        "q10_q25_q50_q75_q90": [
+          0.599823890131973,
+          0.6674508719026634,
+          0.7823189263233237,
+          0.9908509214737113,
+          1.3233753784856004
+        ]
+      },
+      "direction_angle_deg": {
+        "n": 481,
+        "q10_q25_q50_q75_q90": [
+          157.01449932955381,
+          163.31852089166543,
+          171.28415349773064,
+          176.30657907000247,
+          178.47873119092606
+        ]
+      }
+    }
+  },
+  "generator_requirements": [
+    "persistent_action_and_elapsed_duration",
+    "smooth_speed_changes",
+    "two_dimensional_heading_and_goal_candidates",
+    "stop_resume_and_reverse_sequences",
+    "separate_stationary_observation_noise"
+  ],
+  "next_measurements": [
+    "complete_dwell_duration_with_censoring",
+    "context_conditioned_start_stop",
+    "ego_deceleration_to_pedestrian_response_timing",
+    "continuous_motion_acceleration"
+  ],
+  "B039_policy_updated": false,
+  "cyclist_parameters_fitted": false,
+  "gallery_cases_used_for_fitting": false
+}

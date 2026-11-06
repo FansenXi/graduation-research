@@ -1,0 +1,20 @@
+{
+  "schema": "n08.open_model_cpu_audit.v1",
+  "upstream_commit": "743b243afd6cf5ff51b9fa1f8cac86f22d569684",
+  "upstream_agent": "archives/20261030_接管前材料/graduation-research/experiments/trajectory_game_baseline/work/upstream/simlingo-code/team_code/agent_simlingo.py",
+  "upstream_agent_sha256": "f344a4786e4007fb2ef4440dc15b0d44c4e5da993b57f87e529c2049a3561675",
+  "upstream_config": "archives/20261030_接管前材料/graduation-research/experiments/trajectory_game_baseline/work/upstream/simlingo-code/team_code/config_simlingo.py",
+  "runtime_adapter": "src/trajectory_game/model_adapter.py",
+  "proposal_config": "batches/B037_independent_transfer_20261031/records/proposal_config.json",
+  "baseline_root": "batches/B000_baseline_20261030/records/raw",
+  "baseline_receipt": "batches/B000_baseline_20261030/records/receipts/baseline_gpu4_v4/raw_manifest.json",
+  "baseline_cases": ["free_drive_s11", "vehicle_follow_s11", "pedestrian_cross_s11", "bicycle_cross_s11"],
+  "planning_root": "batches/B037_independent_transfer_20261031/records/raw/independent_NPC_blind30_v1",
+  "planning_receipt": "batches/B037_independent_transfer_20261031/records/receipts/independent_NPC_blind30_v1/raw_manifest.json",
+  "witness_episode": "vehicle_merge_s97_vapproach6_courteous_pi_hold_mlp_unconditioned",
+  "witness_step": 212,
+  "control_tolerance": 0.00001,
+  "large_longitudinal_difference_threshold": 0.05,
+  "source_precision": "float32",
+  "ukf_input_note": "Reconstructed from upstream per-step state and logged prior original control; UKF inputs were not logged directly."
+}

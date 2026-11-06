@@ -1,0 +1,27 @@
+{
+  "status": "FROZEN_BEFORE_EXECUTION",
+  "source_design": {
+    "path": "batches/B063_interaction_program/interaction/paired_scene_design_v1.json",
+    "sha256": "c5a250c15f18c859d2f434ed3d0f5e8bd21127efb701e6207d8d574dc5c9effa"
+  },
+  "source_parameters": {
+    "path": "batches/B054_interaction_probe/mechanism_protocol_v1_1.json",
+    "sha256": "c43afc8a3022e27a8b4d91ac23075b438bb723079b0d5dac0b47673a51e5e9d6"
+  },
+  "gap_margin_s": 0.6,
+  "forced_diagnostics": {
+    "already_crossing": ["maintain"]
+  },
+  "pair_actions": {
+    "waiting_at_curb": [["maintain", "early_stop"]],
+    "approaching_curb_brake_timing": [["maintain", "early_stop"], ["early_stop", "late_stop"]],
+    "already_crossing": [["early_stop", "maintain"]],
+    "no_route_overlap": [["maintain", "early_stop"]]
+  },
+  "decision_clock_s": 0.0,
+  "rounding_tolerance": 1e-9,
+  "scope": "Fixed action intervention in a deterministic planar mechanism. Two independently executed opponent rules each have two private confirmation settings from the prior design. Every listed action and pairing is retained.",
+  "priority": "The synthetic fixture permits the listed precommit actions at time zero. An already-crossing pedestrian has priority. The forced maintain arm is solely an invariance diagnostic outside the legal candidate set.",
+  "release": "Stopped vehicles restart at the same preregistered absolute time in all brake arms. Restart does not read pedestrian observations.",
+  "source_scope": "The pedestrian speed, curb buffer, stationary threshold, brake observation threshold, and goal positions come from B054. The gap margin is the smallest B054 execution setting. The second opponent only waits for stable standstill or actual rear clearance. These are synthetic rules."
+}

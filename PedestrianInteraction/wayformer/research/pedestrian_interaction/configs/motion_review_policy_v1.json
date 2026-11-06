@@ -1,0 +1,18 @@
+{
+  "version": "motion_review_policy_v1_20261030",
+  "seed": "motion_geometry_review_v1",
+  "event_types": ["start", "stop", "turn", "reverse"],
+  "hash_cases_per_class": 8,
+  "flagged_cases_per_class": 2,
+  "unresolved_cases_per_class": 2,
+  "context_s": 3.0,
+  "max_source_gap_s": 0.11,
+  "cases_per_sheet": 4,
+  "rules": [
+    "Select hash-ranked cases independently of visual appearance",
+    "Record flagged and unresolved additions separately",
+    "Preserve individual cases and contact sheets",
+    "Inspect trajectory geometry and reference boundary with explicit reviewer verdicts",
+    "Keep sample inspection counts separate from full candidate counts"
+  ]
+}

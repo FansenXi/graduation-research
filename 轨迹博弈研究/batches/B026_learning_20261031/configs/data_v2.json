@@ -1,0 +1,32 @@
+{
+  "protocol_id": "prefix_causal_response_data_v2",
+  "coverage": "batches/B025_data_coverage_20261031/results/corpus39_v3/corpus_coverage.json",
+  "coverage_sha256": "0948581e17edd0d64d3d574e91811e65870828697c19712e02724716e87e2c3d",
+  "train_seeds": [
+    11,
+    43,
+    61,
+    73,
+    89,
+    103
+  ],
+  "validation_seeds": [
+    83
+  ],
+  "test_cases": [
+    "response_paired36_v1_seed29",
+    "handoff_heldout_styles18_v1_seed107",
+    "slow_handoff_pilot3_v2_seed97"
+  ],
+  "NPC_observation_delay_s": 0,
+  "history_s": 1,
+  "future_s": 6,
+  "anchor_stride_s": 0.5,
+  "sample_interval_s": 0.2,
+  "minimum_windows_by_split": {
+    "train": 500,
+    "validation": 100,
+    "test": 100
+  },
+  "split_policy": "Retain all27test cases and group their duplicate traces in evaluation; remove full-motion duplicates from training and validation with test priority."
+}

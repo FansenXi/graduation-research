@@ -1,0 +1,16 @@
+{
+  "version": "behavior_source_split_v1_20261030",
+  "group_key": "vehicle/date",
+  "seed": "pedestrian_behavior_v1_20261030_preregistered",
+  "test_fraction_from_original_train": 0.1,
+  "old_validation_role": "development",
+  "remaining_original_train_role": "calibration",
+  "assignment": "SHA256(seed + ':' + source_group), first 16 hex digits / 2**64",
+  "rules": [
+    "Reserve source groups before inspecting calibration feature distributions",
+    "All clips, target tracks and event anchors from a source group share its role",
+    "Reserved-test caches are not opened by calibration",
+    "Original pretraining overlap is a separate unresolved lineage field",
+    "Labels and scoring must be frozen before evaluating reserved-test predictions"
+  ]
+}

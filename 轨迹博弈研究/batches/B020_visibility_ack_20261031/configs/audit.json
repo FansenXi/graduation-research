@@ -1,0 +1,7 @@
+{
+  "position_projection_absolute_m": 1e-05,
+  "camera_mount_position_absolute_m": 0.0001,
+  "camera_mount_rotation_absolute_deg": 0.0001,
+  "paired_position_RMSE_limit_m": 0.001,
+  "paired_velocity_RMSE_limit_mps": 0.001
+}

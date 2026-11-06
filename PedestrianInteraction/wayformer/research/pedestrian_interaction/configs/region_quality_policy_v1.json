@@ -1,0 +1,11 @@
+{
+  "version": "region_quality_v1_20261030",
+  "flank_duration_s": 1.0,
+  "time_tolerance_s": 0.005,
+  "max_source_gap_s": 0.11,
+  "minimum_pair_span_s": 0.2,
+  "largest_step_fraction_review_lower": 0.5,
+  "maximum_precise_boundary_width_s": 0.5,
+  "basis": "Reuse motion-reference concentration and boundary-width thresholds, measured on all calibration region candidates before model scores",
+  "proximity_support_coordinates": "target position relative to the corresponding source ego position"
+}

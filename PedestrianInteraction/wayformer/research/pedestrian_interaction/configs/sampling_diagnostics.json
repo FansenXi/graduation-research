@@ -1,0 +1,9 @@
+{
+  "purpose": "Describe source cadence and association gaps without changing generated data or matching tolerance.",
+  "interval_bin_edges_ms": [0, 50, 80, 90, 95, 99, 100, 101, 105, 110, 120, 150, 200, 300, 500, 1000],
+  "nearest_distance_bin_edges_ms": [0, 1, 2, 5, 10, 20, 50, 75, 100, 150, 200, 500, 1000],
+  "histogram_definition": "Bin i is [edge[i-1], edge[i]); bin 0 is below the first edge, final bin is at or above the final edge.",
+  "interior_query_definition": "Query is inside both the target-observation time range and source clip range, allowing only the existing generator tolerance at boundaries.",
+  "point_partition": "A missing target query is partitioned by whether any source synchronization frame exists within the current generator tolerance.",
+  "window_counts": "Window diagnostics can overlap; query-point partition counts are disjoint."
+}

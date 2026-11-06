@@ -1,0 +1,10 @@
+{
+  "source": "batches/B052_n07_temporal_holdout_20261103/records/raw/n07_temporal_holdout_v3",
+  "moving_speed_mps": 0.20,
+  "stopped_speed_mps": 0.10,
+  "minimum_bout_s": 0.30,
+  "minimum_stop_s": 0.30,
+  "minimum_move_m": {"ego": 0.20, "npc": 0.10},
+  "minimum_actual_retreat_m": 0.35,
+  "deadlock_s": 3.0
+}

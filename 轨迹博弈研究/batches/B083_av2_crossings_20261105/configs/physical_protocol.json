@@ -1,0 +1,5 @@
+{
+  "carla_quality": "Low",
+  "cases": "configs/physical_cases.json",
+  "lane_width_tolerance_m": 0.75
+}

@@ -1,0 +1,19 @@
+{
+  "scope_version":"aggregate_motion_active_tracks_v2",
+  "source_role":"calibration",
+  "source_groups":128,
+  "clips_per_group":2,
+  "selection":"ascending SHA256(group), then ascending SHA256(clip)",
+  "development_split":"SHA256(group) mod 5 == 0",
+  "speed_edges_mps":[0,0.2,0.5,1,1.5,2,3,4,6,8,12,20],
+  "age_edges_s":[0,0.5,1,2,4,8,16,64],
+  "turn_edges_deg":[-180,-90,-45,-20,-5,5,20,45,90,180],
+  "fit_velocity_window_s":1,
+  "transition_interval_s":0.5,
+  "max_source_gap_s":0.11,
+  "largest_step_fraction_upper":0.5,
+  "active_track_min_continuous_moving_s":2.0,
+  "active_track_moving_speed_lower_mps":0.5,
+  "export":"aggregated histograms, counts, quantiles and provenance hashes only",
+  "source_states_exported":false
+}

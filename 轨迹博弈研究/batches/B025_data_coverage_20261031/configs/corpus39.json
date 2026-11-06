@@ -1,0 +1,205 @@
+{
+  "protocol_id": "trajectory_corpus39_v1",
+  "scope": "All39locally collected terminal-passed runs as of2026-10-31; verify every source file used by this inventory, classify policy coverage and identify repeated motion or paired interventions.",
+  "history_frames": 20,
+  "future_frames": 40,
+  "anchor_stride_frames": 4,
+  "trajectory_rounding_decimals": 4,
+  "runs": [
+    {
+      "path": "batches/B000_baseline_20261030/records/raw/baseline12_v1",
+      "manifest": "batches/B000_baseline_20261030/records/receipts/baseline12_v1/raw_manifest.json",
+      "manifest_sha256": "01bbaa44a9edadda914ccfaf49f03530fdc057202c8a585eacf0776e568b383c"
+    },
+    {
+      "path": "batches/B000_baseline_20261030/records/raw/contact_checks_v1",
+      "manifest": "batches/B000_baseline_20261030/records/receipts/contact_checks_v1/raw_manifest.json",
+      "manifest_sha256": "c9d08367fe0c8a8e56a1dd821c2658fda506f84283eb71af5113e17f1a0f94d5"
+    },
+    {
+      "path": "batches/B000_baseline_20261030/records/raw/geometry_audit_v1",
+      "manifest": "batches/B000_baseline_20261030/records/receipts/geometry_audit_v1/raw_manifest.json",
+      "manifest_sha256": "1cb597d1fea6a07051f2678e5ed80534b7002121446f51fdc5f4e5357e6fdb8f"
+    },
+    {
+      "path": "batches/B001_response_20261030/records/raw/response_paired36_v1",
+      "manifest": "batches/B001_response_20261030/records/receipts/response_paired36_v1/raw_manifest.json",
+      "manifest_sha256": "926cbc2bb4eab31ae5b01e2f99b0b6462835f4180bc1b1a423bf214919ae46b0"
+    },
+    {
+      "path": "batches/B001_response_20261030/records/raw/response_pilot_v1",
+      "manifest": "batches/B001_response_20261030/records/receipts/response_pilot_v1/raw_manifest.json",
+      "manifest_sha256": "7fcfa2171fcacfdf95c7563573ee0b18ff41a26ac024e52688fdc1404d5c6a5c"
+    },
+    {
+      "path": "batches/B002_methods_20261030/records/raw/method_comparison27_v1",
+      "manifest": "batches/B002_methods_20261030/records/receipts/method_comparison27_v1/raw_manifest.json",
+      "manifest_sha256": "d5c0bbd05b61486af5a85f20169fd6bf820fdddaa3ca1cb9c66677e2b694ab31"
+    },
+    {
+      "path": "batches/B002_methods_20261030/records/raw/method_pilot_v1",
+      "manifest": "batches/B002_methods_20261030/records/receipts/method_pilot_v1/raw_manifest.json",
+      "manifest_sha256": "fa5bb3a280fea0883e6dd218c49121d69bca588ace574e569fc55c36de7de7dd"
+    },
+    {
+      "path": "batches/B003_mechanisms_20261030/records/raw/action_condition24_v1",
+      "manifest": "batches/B003_mechanisms_20261030/records/receipts/action_condition24_v1/raw_manifest.json",
+      "manifest_sha256": "6c991a29a715c014eb4d7d1335fb8fe8b09b5f7737cb60e98fe95b424c34286b"
+    },
+    {
+      "path": "batches/B003_mechanisms_20261030/records/raw/action_repeat8_v1",
+      "manifest": "batches/B003_mechanisms_20261030/records/receipts/action_repeat8_v1/raw_manifest.json",
+      "manifest_sha256": "fe39c3ed1a8f3807fcf2e04f7ffadbf70067d478897b6e1bfe3a862573b7f5e9"
+    },
+    {
+      "path": "batches/B003_mechanisms_20261030/records/raw/terminal_candidates12_v1",
+      "manifest": "batches/B003_mechanisms_20261030/records/receipts/terminal_candidates12_v1/raw_manifest.json",
+      "manifest_sha256": "ce4af4b41ec9438f6881aa3e24e4183ec7225b78e36fd8e4f94262fed00d19aa"
+    },
+    {
+      "path": "batches/B004_latency_20261030/records/raw/identity_repeat6_v2",
+      "manifest": "batches/B004_latency_20261030/records/receipts/identity_repeat6_v2/raw_manifest.json",
+      "manifest_sha256": "008684e4c58b3d06865569fdbdf768b9447a52e59ca9e28739e9f2a7d19669e3"
+    },
+    {
+      "path": "batches/B004_latency_20261030/records/raw/latency_pilot4_v1",
+      "manifest": "batches/B004_latency_20261030/records/receipts/latency_pilot4_v1/raw_manifest.json",
+      "manifest_sha256": "bf8f6119bbcafde7aa5c8610d4b1394a2dd1e3f9b8856d01424be3fe3f9d100b"
+    },
+    {
+      "path": "batches/B004_latency_20261030/records/raw/observation24_v1",
+      "manifest": "batches/B004_latency_20261030/records/receipts/observation24_v1/raw_manifest.json",
+      "manifest_sha256": "069729620dc82d9342e758f26161fe27f55a4706bcddb8e795887d5f4618a57a"
+    },
+    {
+      "path": "batches/B004_latency_20261030/records/raw/reaction12_v1",
+      "manifest": "batches/B004_latency_20261030/records/receipts/reaction12_v1/raw_manifest.json",
+      "manifest_sha256": "e80689deed2c41c8e64541ab26d20c91d6b2ea1ba5c50aa12b60f6eb72d96ca4"
+    },
+    {
+      "path": "batches/B004_latency_20261030/records/raw/velocity3_v1",
+      "manifest": "batches/B004_latency_20261030/records/receipts/velocity3_v1/raw_manifest.json",
+      "manifest_sha256": "79777d084fc95f6884f4cd06ff49cec5645f1220e2f6a7c02945f0b29fa40c9d"
+    },
+    {
+      "path": "batches/B005_scenario_contract_20261030/records/raw/goal_contract_pilot4_v1",
+      "manifest": "batches/B005_scenario_contract_20261030/records/receipts/goal_contract_pilot4_v1/raw_manifest.json",
+      "manifest_sha256": "d74d511905f7abe82045ba76cb9a63a35f471d12c816374dab7e6d2a29895b80"
+    },
+    {
+      "path": "batches/B005_scenario_contract_20261030/records/raw/motion_exit4_v2",
+      "manifest": "batches/B005_scenario_contract_20261030/records/receipts/motion_exit4_v2/raw_manifest.json",
+      "manifest_sha256": "2a88e2d7254e05045dd05ab8eceeded99fe61439bb133191a116ec29650aa248"
+    },
+    {
+      "path": "batches/B005_scenario_contract_20261030/records/raw/npc_exit4_v1",
+      "manifest": "batches/B005_scenario_contract_20261030/records/receipts/npc_exit4_v1/raw_manifest.json",
+      "manifest_sha256": "d8cb66cca43d49a4b36f4dac980b03721ef6cbe914efb9f03bb13a738f1b8412"
+    },
+    {
+      "path": "batches/B006_critical_handoff_20261031/records/raw/critical_handoff_pilot3_v2",
+      "manifest": "batches/B006_critical_handoff_20261031/records/receipts/critical_handoff_pilot3_v2/raw_manifest.json",
+      "manifest_sha256": "c7d9d2c6d64453972758802b4d56a4da9afa1e368a98f223643bbdb0fc4ee7bd"
+    },
+    {
+      "path": "batches/B006_critical_handoff_20261031/records/raw/handoff_heldout_styles18_v1",
+      "manifest": "batches/B006_critical_handoff_20261031/records/receipts/handoff_heldout_styles18_v1/raw_manifest.json",
+      "manifest_sha256": "f21e92f344859ad1f068b5c40b29f314d12ea31565de6515d3692480323859a6"
+    },
+    {
+      "path": "batches/B007_segments_20261031/records/raw/segment_pilot4_v1",
+      "manifest": "batches/B007_segments_20261031/records/receipts/segment_pilot4_v1/raw_manifest.json",
+      "manifest_sha256": "7e967e0d5b766564e47b3615a46067be8701f78350801802032b981b02a3c71a"
+    },
+    {
+      "path": "batches/B007_segments_20261031/records/raw/segment_three_families24_v1",
+      "manifest": "batches/B007_segments_20261031/records/receipts/segment_three_families24_v1/raw_manifest.json",
+      "manifest_sha256": "30e969e9dfe8660ff263923eff52fb9d5ede1f90d139c3312ca09299aae01526"
+    },
+    {
+      "path": "batches/B008_mixed_20261031/records/raw/mixed_geometry5_v2",
+      "manifest": "batches/B008_mixed_20261031/records/receipts/mixed_geometry5_v2/raw_manifest.json",
+      "manifest_sha256": "7d63ff3ac54c5feb3aa8627826dd6a8eb2736c3b5fe452456e7e0790a0891f5e"
+    },
+    {
+      "path": "batches/B008_mixed_20261031/records/raw/mixed_intervention6_v2",
+      "manifest": "batches/B008_mixed_20261031/records/receipts/mixed_intervention6_v2/raw_manifest.json",
+      "manifest_sha256": "14d5c611176c2c0cafab924a84d48c92e45ff84879b152540b79d5138102c553"
+    },
+    {
+      "path": "batches/B009_joint_20261031/records/raw/joint_planning_comparison12_v1",
+      "manifest": "batches/B009_joint_20261031/records/receipts/joint_planning_comparison12_v1/raw_manifest.json",
+      "manifest_sha256": "d0154310bd5b413edd95341ab6c23a84b4ea0b2d1c3cc6b50d4c7ea8096d9659"
+    },
+    {
+      "path": "batches/B009_joint_20261031/records/raw/joint_planning_pilot3_v1",
+      "manifest": "batches/B009_joint_20261031/records/receipts/joint_planning_pilot3_v1/raw_manifest.json",
+      "manifest_sha256": "630d625037be596ff2ced6d49bc930cd3d23108c0240928819f17e32219bdf81"
+    },
+    {
+      "path": "batches/B010_visibility_20261031/records/raw/visibility_calibration3_v1",
+      "manifest": "batches/B010_visibility_20261031/records/receipts/visibility_calibration3_v1/raw_manifest.json",
+      "manifest_sha256": "1a446fa7d4b7534ed89727febcdf08204075495b7f3ac409e30a0a267b858c7a"
+    },
+    {
+      "path": "batches/B010_visibility_20261031/records/raw/visibility_grounded3_v2",
+      "manifest": "batches/B010_visibility_20261031/records/receipts/visibility_grounded3_v2/raw_manifest.json",
+      "manifest_sha256": "d77af70eccc4172f98de978be29bcc55c92b065e6ef8bc242801ea7a84cfd074"
+    },
+    {
+      "path": "batches/B011_peer_20261031/records/raw/peer_gate4_v1",
+      "manifest": "batches/B011_peer_20261031/records/receipts/peer_gate4_v1/raw_manifest.json",
+      "manifest_sha256": "e6849d7c389744cf24d56a90620cfecadcb36dff7dd069b18506aacaa7829f8f"
+    },
+    {
+      "path": "batches/B012_bicycle_20261031/records/raw/bicycle_geometry4_v1",
+      "manifest": "batches/B012_bicycle_20261031/records/receipts/bicycle_geometry4_v1/raw_manifest.json",
+      "manifest_sha256": "a43de1746c96c21b15168289804725bb30dc09c64b2caab6f767acfed9250d64"
+    },
+    {
+      "path": "batches/B014_option_clock_20261031/records/raw/option_clock_pilot4_v1",
+      "manifest": "batches/B014_option_clock_20261031/records/receipts/option_clock_pilot4_v1/raw_manifest.json",
+      "manifest_sha256": "209fc95b05aea91c4da8d8576d3f7428c850b72d65d3f2950a485aec31c26726"
+    },
+    {
+      "path": "batches/B015_motion_phase_20261031/records/raw/motion_phase_pilot6_v2",
+      "manifest": "batches/B015_motion_phase_20261031/records/receipts/motion_phase_pilot6_v2/raw_manifest.json",
+      "manifest_sha256": "9914d2310b9a7f3ad70ba12c414cf24d45024fad675618e89e1d4daba820aca6"
+    },
+    {
+      "path": "batches/B016_heading_braking_20261031/records/raw/heading_braking_factorial4_v2",
+      "manifest": "batches/B016_heading_braking_20261031/records/receipts/heading_braking_factorial4_v2/raw_manifest.json",
+      "manifest_sha256": "b625b24efd03e1c2aec89ce3e13c4dca4a36b89a7cbb9093c9e6cd52938fe85b"
+    },
+    {
+      "path": "batches/B017_slow_handoff_20261031/records/raw/slow_handoff_pilot3_v2",
+      "manifest": "batches/B017_slow_handoff_20261031/records/receipts/slow_handoff_pilot3_v2/raw_manifest.json",
+      "manifest_sha256": "b7efcd8deaa89d303ffd0bd6043adf4dd9e3837cd6ca660f3d38bf1a81cff0c7"
+    },
+    {
+      "path": "batches/B018_following_20261031/records/raw/following_augmented6_v1",
+      "manifest": "batches/B018_following_20261031/records/receipts/following_augmented6_v1/raw_manifest.json",
+      "manifest_sha256": "31faf064ee367d95ab8edc017960f5bfb73a073c1ae3e435df4a8e9e19edf5cc"
+    },
+    {
+      "path": "batches/B018_following_20261031/records/raw/following_baseline6_v1",
+      "manifest": "batches/B018_following_20261031/records/receipts/following_baseline6_v1/raw_manifest.json",
+      "manifest_sha256": "f05480ec6e41d542786d4a3a4460cc07cb566e2063910772e2cd5fc9d5a9700f"
+    },
+    {
+      "path": "batches/B020_visibility_ack_20261031/records/raw/grounded_visibility_ack3_v1",
+      "manifest": "batches/B020_visibility_ack_20261031/records/receipts/grounded_visibility_ack3_v1/raw_manifest.json",
+      "manifest_sha256": "6ec0715b8415b219339aa2f6ec2553ae5e9a0e27a7ae0c097bde70c2364958b4"
+    },
+    {
+      "path": "batches/B021_visible_planning_20261031/records/raw/visible_planning8_v1",
+      "manifest": "batches/B021_visible_planning_20261031/records/receipts/visible_planning8_v1/raw_manifest.json",
+      "manifest_sha256": "509b166c89e3027942b71a3b3ed40df0856c861f30b72efb613d2a75aed6b7e3"
+    },
+    {
+      "path": "batches/B023_tracking_20261031/records/raw/speed_tracking_steps9_v1",
+      "manifest": "batches/B023_tracking_20261031/records/receipts/speed_tracking_steps9_v1/raw_manifest.json",
+      "manifest_sha256": "90f7d91e5e4c423e9109ffb6bc020f777db62a1f72bb88ee640ee7fe4a5ea8ae"
+    }
+  ]
+}

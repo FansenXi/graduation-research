@@ -1,0 +1,12 @@
+{
+  "lags_s": [0.1, 0.5, 1.0],
+  "histograms": {
+    "speed_mps": [0, 0.05, 0.1, 0.2, 0.5, 1, 2, 3, 5, 10, 15, 20, 30, 50, 100, 500, 1000],
+    "distance_m": [0, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20, 50, 100],
+    "size_m": [0, 0.1, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20, 30],
+    "gap_s": [0, 0.095, 0.105, 0.2, 0.5, 1, 2, 5, 10, 20]
+  },
+  "scope": "All generated anchors in a frozen complete-receipt inventory; cache all valid observations of their target IDs to inspect both history and future labels.",
+  "cache_schema": "track IDs, integer microseconds, world xy, rotated absolute velocity xy, box lwh, group flag, emitted flag",
+  "selection_thresholds": null
+}

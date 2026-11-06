@@ -1,0 +1,7 @@
+{
+  "low_current_speed_mps": 0.2,
+  "walking_speed_upper_mps": 2.0,
+  "low_future_displacement_m": 0.5,
+  "moving_future_displacement_m": 2.0,
+  "basis": "Descriptive cut points already present in the full-population speed and displacement histograms; used only to report model errors by measured motion."
+}

@@ -1,0 +1,120 @@
+{
+  "status": "FROZEN_BEFORE_NUMERICAL_RUNS",
+  "scope": {
+    "recorded_anchors": [
+      "T02",
+      "T01"
+    ],
+    "source_roles": [
+      "development",
+      "calibration"
+    ],
+    "maximum_factual_horizon_s": 12.0,
+    "minimum_factual_horizon_s": 5.0,
+    "causal_history_s": 2.0,
+    "history_endpoint_tolerance_us": 5000,
+    "velocity_half_window_s": 0.5,
+    "factual_clock": "Exact paired source timestamps through the first missing frame or bad pedestrian support. No interpolation of missing observations.",
+    "factual_pose": "B069 route from untimed recorded ego positions for offline geometry. Factual-car replay alone reads measured vehicle motion one sample at a time. Actor intent is not read from the future. B070 actor variants and same definite order, 0.5 s bracket gap and 1.5 m station-error thresholds.",
+    "eligibility": "For factual adaptation, all four realized B063 opponent settings must pass on a reusable variant and the anchor must have two physically feasible actions including maintain. Keep the B069 adapter limit for measured initial acceleration and route support. Use the common B064 footprint and also record the source target radius. The factual trace and the B091 prior labels are separate evaluation views.",
+    "synthetic": "All B066 18 crossing states and one disjoint control with original 6 realized settings. Also original B063 waiting, approach and committed priority states, each with four realized settings. The source of the initial conditions is reported per group.",
+    "fixed": "Same full physically admitted action menu as rolling at t0. One forced maintain diagnosis on the already-committed control, outside the selectable menu. A late stop at the B063 waiting state is checked for infeasibility.",
+    "rolling": "B065 0.1 s time grid, 0.5 s execution prefix, 5 s forecast and 12 s run. Both planners use original prior, score, limits, safety filter, release time and observed history. Keep every case.",
+    "comparison": "Report actual pedestrian invariance, response timing and passing order for the fixed interventions. Audit the shared visible prefix and truncated causal replay. For the rolling pair report actual controls, safety, delays, completion and fallback."
+  },
+  "physical_gpus": [],
+  "sources": {
+    "roster": {
+      "path": "batches/B091_final_wait_review/pilot_roster_final.json",
+      "sha256": "61c24a8d8e666115f480e45121b8014f1353c57a32e3e74646e38155d77ca1b5"
+    },
+    "t02_source": {
+      "path": "batches/B083_parallel_pilot/crossing_support.json",
+      "sha256": "fb8347ba373b59bc8374ba5ab4bd53689ac59fa4c156aaeb9bd6e71cdd2ea7cc"
+    },
+    "t01_source": {
+      "path": "batches/B087_entry_pilot_fill/scope.json",
+      "sha256": "c953c693480eef3ec169039e225c5398ccf35faa16128c6e3fe992f49743457a"
+    },
+    "t01_event": {
+      "path": "batches/B087_entry_pilot_fill/entry_verdicts.json",
+      "sha256": "b66971db755e2570f17671bb46e2d3adfa7ee03a553df1777a5066f4014d5b0c"
+    },
+    "t02_timing": {
+      "path": "batches/B074_interaction_case_pairs/timing_review.json",
+      "sha256": "dd249ef415140f413de711e34250527ee98576df4dcb0e8be2303254a9cd5e40"
+    },
+    "source_catalog": {
+      "path": "batches/B072_source_case_pool/screen_inventory.py",
+      "sha256": "948ae23037baed4ee9f507ac1d610e30c86bb5983e2932be5af365a6469571e8"
+    },
+    "image_policy": {
+      "path": "batches/B073_matched_source_intake/image_policy.json",
+      "sha256": "e8a3e372011bba6b8c7e8e3a5ab177c03fb87daa91ff28c570b306dcca7b981b"
+    },
+    "fixed_design": {
+      "path": "batches/B063_interaction_program/interaction/paired_scene_design_v1.json",
+      "sha256": "c5a250c15f18c859d2f434ed3d0f5e8bd21127efb701e6207d8d574dc5c9effa"
+    },
+    "fixed_protocol": {
+      "path": "batches/B064_direction_portfolio/interaction/protocol_v1.json",
+      "sha256": "170218379e1393321725d34148604dfa56f68775b775ca3520b0914bf9f78edf"
+    },
+    "engine": {
+      "path": "batches/B064_direction_portfolio/interaction/run_pair_probe.py",
+      "sha256": "9c66f3a973f2852fa015e4920652986c0ed4f6b3d9428e34ffa5589d791865ab"
+    },
+    "rolling": {
+      "path": "batches/B065_paired_validation/rolling/run_rolling_probe.py",
+      "sha256": "6eb662dd712592482b9c49b32bced9c7889c0f1a3fda95f8cd9933eefaa5c794"
+    },
+    "scorer": {
+      "path": "batches/B065_paired_validation/interaction/run_planner_probe.py",
+      "sha256": "545f801cdff98be80296798cdf3b61995cca390ebbea4ad5144edd08f15d95d4"
+    },
+    "prior": {
+      "path": "batches/B065_paired_validation/interaction/protocol_v1.json",
+      "sha256": "dfe4bf2c42bfab8f98707fc08e5b062da3db4ea924fa344ca63615586924eb1f"
+    },
+    "grid_builder": {
+      "path": "batches/B066_robustness_context/interaction/run_full_menu.py",
+      "sha256": "a4c43540029f2e348b1945d388be40d6ab22a622403b6de2303685752015245d"
+    },
+    "full_grid": {
+      "path": "batches/B066_robustness_context/interaction/protocol_v1.json",
+      "sha256": "bd1a17804748a90f0dea36b2f4aa739dd8656f0ab07312ad726f6c4ed4d1c633"
+    },
+    "full_grid_reference": {
+      "path": "batches/B066_robustness_context/interaction/results_v1/result.json",
+      "sha256": "cb1a0a0f753d15369b2fc6069c8bcba053452293577a9fcf0790e826630c0c6f"
+    },
+    "cost": {
+      "path": "batches/B054_interaction_probe/mechanism_protocol_v1_1.json",
+      "sha256": "c43afc8a3022e27a8b4d91ac23075b438bb723079b0d5dac0b47673a51e5e9d6"
+    },
+    "route_geometry": {
+      "path": "batches/B069_recorded_geometry/decision/route_geometry.py",
+      "sha256": "e423e79c7b2cf208b861af07dfe44b8c1d6a9218201699a870392b5b6f3ffd7c"
+    },
+    "route_adapter": {
+      "path": "batches/B069_recorded_geometry/decision/run_recorded_geometry.py",
+      "sha256": "7f6da6aa8f3f292c0bcccca9542abbef5f0bec8c7b75616df410205a46147b1f"
+    },
+    "case_protocol": {
+      "path": "batches/B069_recorded_geometry/cases/protocol_v1.json",
+      "sha256": "5dcb3e83aa72b0abe7990368ed5b88b04aac2dafd2d2ec7184099688e0484643"
+    },
+    "actor_check": {
+      "path": "batches/B070_factual_actor_alignment/actor/run_actor_alignment.py",
+      "sha256": "41161f828e64d4bb4de44bc5707e895618b7518fe4bcebff0a92d314ef19e712"
+    },
+    "actor_protocol": {
+      "path": "batches/B070_factual_actor_alignment/actor/protocol_v1.json",
+      "sha256": "ed2e9c3f564e1aa27a0e1acf21dc7561f065789c549cc3c33b6e0b98ada092ea"
+    },
+    "actor_reference": {
+      "path": "batches/B070_factual_actor_alignment/actor/results_v1/result.json",
+      "sha256": "5696c66d7fecd29a92e8d17e697e26757a4a37ca6856781724212ac56e1e4e30"
+    }
+  }
+}

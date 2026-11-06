@@ -1,0 +1,23 @@
+{
+  "schema": "n08.open_model_gpu_acceptance_outline.v1",
+  "status": "outline_pending_architecture_and_local_tests",
+  "hardware": {"server": "10.128.131.169", "physical_gpu_index": 4, "uuid": "GPU-2b60ac37-9277-0c8e-3b3a-1a81b9f5b487", "exclusive_container_visibility": true},
+  "model": {"source_commit": "743b243afd6cf5ff51b9fa1f8cac86f22d569684", "weights_revision": "26c7c89e797d4e25bbf640013317af8da26a5454", "checkpoint_sha256": "ec8943723d266ee9f5f56f45d153a163b22616960bfccb741965ea5daa700d28"},
+  "scenarios": [{"seed": 7301, "pedestrian_policy": "rule"}, {"seed": 9203, "pedestrian_policy": "belief"}],
+  "scenario_source": "B056 crossing scene; these are development cases, not a held-out evaluation",
+  "groups": [
+    {"id": "proposal_cv", "role": "matched_A", "prediction": "constant velocity", "controller": "shared PI", "candidate_set": "shared incl. model speed proposal"},
+    {"id": "proposal_action_conditioned", "role": "matched_B", "prediction": "action-conditioned response", "controller": "shared PI", "candidate_set": "shared incl. model speed proposal"},
+    {"id": "native_official", "role": "same-scene reference", "control": "official run_step control", "input": "official sensors and route"}
+  ],
+  "base_episodes": 6,
+  "repeat_episodes": 2,
+  "repeat_policy": "repeat one matched A/B pair from one development case; register exact pair and identical input schedule before launch",
+  "clock": {"physics_step_s": 0.05, "sensors": "official RGB/GNSS/IMU and speed; exact matching world frame", "planning_period_s": 0.2, "model_policy": "preserve per-frame official tick, initialization and filtering; measure inference each frame"},
+  "matched_ab": ["initial state, participant policies and random streams", "model weights, sensor configuration, available observations and identical proposal at each same-state replay query", "candidate set and physical reachability", "risk/progress/comfort costs", "shared longitudinal PI and lateral controller", "prediction horizon and update cadence", "number of model queries and planning budget", "recording and timeout"],
+  "input_matching_note": "Compare both predictors on the same recorded input and candidate set before the online run. During closed loop, match inputs through the common prefix and record subsequent differences as consequences of execution; images need not remain identical after states diverge.",
+  "additional_filter_ablation": "After preserving the official reference, compare legacy agent-control and previous applied-control feedback on matched input sequences; log the UKF input and do not silently substitute.",
+  "acceptance": ["sensor frame and timestamp match", "model inference does not advance the world", "proposal reproduces frozen formula", "candidate and chosen score recorded", "command apply and next-frame readback agree", "native and PI command paths independently identified", "native returned control and internal UKF control both recorded", "per-actor outcome, contact and overlap separate", "resource attribution and cleanup receipts"],
+  "preconditions": ["design and register new sensor and direct-control contracts before source changes", "local CPU protocol and interface tests", "preflight model assets, GPU4 UUID and resource lock", "benchmark wall time and freeze inference and planning budgets before launch"],
+  "execution_authorized": false
+}

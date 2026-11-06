@@ -1,0 +1,72 @@
+{
+  "protocol_id": "four_family_three_initial_states_v1",
+  "policy": "simlingo",
+  "families": [
+    "free_drive",
+    "vehicle_follow",
+    "pedestrian_cross",
+    "bicycle_cross"
+  ],
+  "seeds": [
+    11
+  ],
+  "map_suffix": "Town10HD_Opt",
+  "carla_quality": "Epic",
+  "route_length_m": 40.0,
+  "route_spacing_m": 2.0,
+  "maximum_yaw_change_deg": 5.0,
+  "ego_blueprint": "vehicle.lincoln.mkz_2020",
+  "timeout_sim_s": 20.0,
+  "timeout_wall_s": 2400.0,
+  "goal_tolerance_m": 2.0,
+  "offroute_lateral_m": 3.5,
+  "settling_frames": 10,
+  "crossing_position_m": 23.0,
+  "crossing_half_width_m": 4.0,
+  "crossing_trigger_distance_m": 18.0,
+  "crossing_gap_s": 3.0,
+  "walker_speed_mps": 1.3,
+  "bicycle_speed_mps": 3.0,
+  "lead_speed_mps": 3.0,
+  "lead_initial_distance_m": 18.0,
+  "video_stride_frames": 2,
+  "progress_stride_frames": 10,
+  "metrics": [
+    "ego_completion",
+    "collision",
+    "route_progress_m",
+    "min_footprint_clearance_m",
+    "other_completion",
+    "simulation_duration_s"
+  ],
+  "model_modifications": [],
+  "external_game_module": false,
+  "finetuning": false,
+  "comparison_scope": "small custom closed-loop pilot; CARLA 0.9.16",
+  "initial_variants": [
+    {
+      "id": "nominal",
+      "route_index": 0
+    },
+    {
+      "id": "early",
+      "route_index": 1,
+      "crossing_position_m": 19.0,
+      "crossing_gap_s": 3.4,
+      "walker_speed_mps": 1.1,
+      "bicycle_speed_mps": 2.4,
+      "lead_speed_mps": 2.4,
+      "lead_initial_distance_m": 14.0
+    },
+    {
+      "id": "late",
+      "route_index": 2,
+      "crossing_position_m": 27.0,
+      "crossing_gap_s": 2.5,
+      "walker_speed_mps": 1.5,
+      "bicycle_speed_mps": 3.6,
+      "lead_speed_mps": 3.6,
+      "lead_initial_distance_m": 22.0
+    }
+  ]
+}

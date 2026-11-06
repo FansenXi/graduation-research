@@ -1,0 +1,13 @@
+{
+  "protocol_id": "causal_public_route_projection_v1",
+  "dt_s": 0.2,
+  "maximum_speed_mps": {
+    "vehicle_merge": 6.0,
+    "pedestrian_cross": 3.0,
+    "bicycle_cross": 6.0
+  },
+  "crossing_goal_y_m": -4.2,
+  "vehicle_route": "forward progress and monotone approach to current-lane center",
+  "crossing_route": "fixed longitudinal crossing position and monotone lateral passage",
+  "fitting": "fixed public scenario geometry and speed bounds; checkpoints unchanged"
+}

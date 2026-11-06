@@ -1,0 +1,71 @@
+{
+  "protocol_id": "velocity3_v1",
+  "families": [
+    "vehicle_merge",
+    "pedestrian_cross",
+    "bicycle_cross"
+  ],
+  "seeds": [
+    83
+  ],
+  "conditions": [
+    "responsive"
+  ],
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 45.0,
+  "carla_quality": "Epic",
+  "conflict_s_m": 22.0,
+  "merge_conflict_s_m": 18.0,
+  "other_goal_s_m": 22.0,
+  "ego_goal_s_m": 40.0,
+  "timeout_sim_s": 24.0,
+  "timeout_wall_s": 2400.0,
+  "cruise_speed_mps": 6.0,
+  "methods": [
+    "response_observed"
+  ],
+  "initial_variants": [
+    {
+      "id": "observe0",
+      "planner_observation_delay_s": 0.0,
+      "npc_observation_delay_s": 0.0
+    }
+  ],
+  "planning": {
+    "dt_s": 0.2,
+    "horizon_steps": 30,
+    "cruise_speed_mps": 6.0,
+    "slow_speed_mps": 1.5,
+    "maximum_acceleration_mps2": 2.0,
+    "maximum_braking_mps2": 4.0,
+    "collision_weight": 500.0,
+    "clearance_weight": 5.0,
+    "ego_progress_weight": 1.0,
+    "other_progress_weight": 2.0,
+    "comfort_weight": 0.05,
+    "waiting_weight": 0.2,
+    "tail_risk_weight": 0.25,
+    "goal_braking_candidates": false
+  },
+  "planning_interval_frames": 4,
+  "npc_exit_s_m": 45.0,
+  "planner_observation_delay_s": 0.0,
+  "npc_observation_delay_s": 0.0,
+  "status": "frozen",
+  "expected_episodes": 3,
+  "paired_groups": 3,
+  "paired_factor": "observed motion-axis speed versus the fixed response rate",
+  "design_basis": {
+    "baseline_run": "observation24_v1",
+    "baseline_selector": {
+      "planner_observation_delay_s": 0.0,
+      "npc_observation_delay_s": 0.0,
+      "methods": [
+        "response"
+      ]
+    },
+    "physical_interface_evidence": "results/pilot4/latency_audit.json",
+    "base_candidates": "Original B002 candidates remain common within this legacy-goal mechanism study."
+  }
+}

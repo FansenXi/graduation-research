@@ -1,0 +1,51 @@
+{
+  "schema_version": "response_pairs.v1",
+  "history_s": 1.0,
+  "horizon_s": 4.0,
+  "sample_dt_s": 0.1,
+  "state_tolerance_m": 0.01,
+  "speed_tolerance_mps": 0.01,
+  "heading_tolerance_rad": 0.01,
+  "control_tolerance": 0.00001,
+  "response_displacement_m": 0.05,
+  "stop_speed_mps": 0.10,
+  "stop_hold_s": 0.30,
+  "sources": [
+    {
+      "root": "batches/B073_crossing_variation_20261104/records/raw/crossing_variation_v1/cases",
+      "lineage": "town10hd_crossing_variation",
+      "split": "development",
+      "branch_frame": 40,
+      "layout": "nested",
+      "groups": ["pedestrian_responsive", "pedestrian_hesitant", "pedestrian_self_timed", "bicycle_responsive", "bicycle_hesitant", "bicycle_self_timed"],
+      "arms": ["hold", "yield"]
+    },
+    {
+      "root": "batches/B076_pedestrian_gap_noise_20261104/records/raw/pedestrian_gap_noise_v1/cases",
+      "lineage": "town10hd_analytic_gap_noise",
+      "split": "development",
+      "branch_frame": 34,
+      "layout": "nested",
+      "groups": ["zero_exact_10429", "one_noisy_10429", "one_noisy_11821", "zero_noisy_10429", "zero_noisy_11821"],
+      "arms": ["fast", "slow"]
+    },
+    {
+      "root": "batches/B085_av2_custom_crossings_20261105/records/raw/custom_crossing_6_v1/cases",
+      "lineage": "av2_town10hd_custom_crossing",
+      "split": "single_frame_validation",
+      "branch_frame": 0,
+      "layout": "flat",
+      "groups": ["pedestrian", "bicycle"],
+      "arms": ["hold", "slow", "creep"]
+    },
+    {
+      "root": "batches/B087_cyclist_response_capture_20261105/records/raw/custom_cyclist_3_v1/cases",
+      "lineage": "av2_cyclist_approach_capture",
+      "split": "development",
+      "branch_frame": 20,
+      "layout": "flat",
+      "groups": ["bicycle"],
+      "arms": ["hold", "slow", "creep"]
+    }
+  ]
+}

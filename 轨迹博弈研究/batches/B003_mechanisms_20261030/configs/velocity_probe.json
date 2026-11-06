@@ -1,0 +1,13 @@
+{
+  "probe_id": "observed_axis_velocity_diagnostic_v1",
+  "simulation_dt_s": 0.05,
+  "horizon_frames": [4, 20, 40],
+  "family_prior_mps": {"vehicle_merge": 3.0, "pedestrian_cross": 1.3, "bicycle_cross": 1.9},
+  "estimator": {"tau_s": 0.25, "stop_threshold_mps": 0.1, "stop_duration_s": 0.15},
+  "sources": [
+    {"path": "batches/B001_response_20261030/records/raw/response_paired36_v1", "role": "rule-scene motion diagnostic"},
+    {"path": "batches/B002_methods_20261030/records/raw/method_pilot_v1", "role": "failure-case diagnostic"}
+  ],
+  "comparison": ["fixed_prior", "observed_velocity", "ema_stop"],
+  "aggregation": "mean error per episode, followed by an equal-weight mean across episodes"
+}

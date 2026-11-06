@@ -1,0 +1,193 @@
+{
+  "version": "behavior_protocol_v1_1_20261030",
+  "status": "FROZEN_FOR_BENCHMARK",
+  "frozen_at": "2026-10-30T19:20:28.0542310+08:00",
+  "research_question": "Locate failures of current predictors in pedestrian motion changes and conflict-region entry; determine the useful additional information before training",
+  "reference_origin": "Observed-position geometric events, with explicit source quality and evidence grade",
+  "source_snapshot": {
+    "receipt_entries": 14579,
+    "raw_emitted_windows": 21608913,
+    "quality_retained_windows": 21340003,
+    "profile_index": "B024_20261030_quality_selection/artifacts/quality_profile_20261030_v1/clips.jsonl",
+    "quality_index": "B024_20261030_quality_selection/artifacts/quality_manifests_20261030_v1/clips.jsonl",
+    "reservation": "B052_benchmark_freeze/source_group_reservation_v1.json",
+    "source_roles": [
+      "calibration",
+      "development",
+      "reserved_test"
+    ],
+    "pretraining_overlap": "Not established; downstream source-group separation recorded independently"
+  },
+  "components": {
+    "motion_rules": {
+      "peanut_relative": "wayformer/research/pedestrian_interaction/configs/motion_event_rule_v2.json",
+      "sha256": "97d883dd5f65d9c861adf6e2e2555dcc30bffcbef456790edbb675684177ee09"
+    },
+    "canonical_policy": {
+      "peanut_relative": "wayformer/research/pedestrian_interaction/configs/canonical_event_policy_v1.json",
+      "sha256": "6897ce9eb64a5ddad4039ac22bd53a09cef9d4afb2175055205b8495195708cb"
+    },
+    "motion_support": {
+      "peanut_relative": "wayformer/research/pedestrian_interaction/configs/motion_support_audit_v1.json",
+      "sha256": "f725d36a80c88c4afbe58d0f065078e8e064df58d4a342a6c5ce1290a25cc580"
+    },
+    "metric_policy": {
+      "peanut_relative": "wayformer/research/pedestrian_interaction/configs/event_metric_policy_v1.json",
+      "sha256": "cf53429453e3e97aef39767036dda3755e9769176a1f5aaf9f177761d8e33220"
+    },
+    "schema": {
+      "project_relative": "batches/B050_behavior_benchmark_design/behavior_schema_v1.json",
+      "sha256": "f86c50376b7160a6c641467bb102ec825161ab19af1ed9d15fc9b14dac82460a"
+    }
+  },
+  "motion_definitions": {
+    "start": "Persistent 1s low-motion interval followed by at least 0.5s supported motion; constant-to-linear positional fit localizes onset",
+    "stop": "Supported motion followed by 1s low motion; linear-to-constant positional fit localizes stopping",
+    "turn": "Two 1s displacement windows with speeds >=0.5m/s and angle in [45,150) degrees; persistent peak support",
+    "reverse": "Two 1s displacement windows with speeds >=0.5m/s and angle >=150 degrees; persistent peak support",
+    "intermediate_state": "Speed in [0.2,0.5)m/s is kept as an intermediate state"
+  },
+  "boundary": {
+    "time": "Observed lower-median member reference time",
+    "interval": "Union of member fit-support intervals, retaining source method",
+    "lead": "Warning confirmation time relative to event interval lower bound",
+    "canonicalization": "Start/stop groups have maximum diameter 0.3s; direction groups merge only identical times. Keep all members; grouping cannot chain beyond diameter"
+  },
+  "environment_definitions": {
+    "crosswalk_entry": "Observed transition from outside to inside a valid source crosswalk polygon; boundary-near points retain uncertainty",
+    "road_area_entry": "Observed transition into a source drivable-area polygon with verified coordinates",
+    "ego_route_corridor_entry": "Observed transition into the swept corridor of a versioned ego route segment; save ego dimensions, pedestrian extent, clearance parameter and route time range",
+    "geometric_conflict_candidate": "Overlapping occupancy or close passage at corresponding physical times under the declared route or motion hypothesis"
+  },
+  "geometry_policy": "Region margins, vehicle dimensions and clearance parameters are stored in a separate versioned geometry config and calibrated before generating contextual test labels",
+  "context_availability": "P04 inventories polygons and ego-route coverage for the entire source snapshot; missing or unverified geometry remains unknown",
+  "observation": {
+    "history_s": 2.0,
+    "dt_s": 0.1,
+    "time_tolerance_s": 0.005,
+    "max_source_gap_s": 0.11,
+    "input_cutoff": "Every model input observation uses source-frame time <= anchor time; upstream clock/compensation open items remain in annotation_provenance_addendum_v1.json",
+    "trajectory_horizons_s": [
+      1.0,
+      3.0,
+      6.0
+    ],
+    "event_query_horizons_s": [
+      1.0,
+      3.0,
+      6.0
+    ],
+    "event_confirmation_context_s": 2.0,
+    "model_event_eligibility": "Native predicted horizon must cover query horizon plus 2s confirmation context. Report unavailable model/horizon pairs; primary common comparisons use eligible native horizons."
+  },
+  "fixed_lead_anchors": {
+    "lead_s": [
+      2.0,
+      1.0,
+      0.5
+    ],
+    "match": "Nearest emitted source anchor within 5ms of event reference time minus lead; record actual lead interval",
+    "eligibility": "Complete causal history, source quality and per-horizon future; trajectory and binary-event eligibility recorded separately",
+    "counting": "Unique event IDs, clip-track pairs, unique input paths and event-anchor associations counted separately"
+  },
+  "dense_anchors": {
+    "step_s": 0.1,
+    "scope": "All eligible emitted anchors in development and reserved-test roles; calibration used for data/rule calibration",
+    "event_warning_window_before_s": 3.0,
+    "warning_sustain_s": 0.2,
+    "maximum_warning_gap_s": 0.15
+  },
+  "reference_binary": {
+    "all_automatic": "Positive when a canonical rule-supported event interval is wholly within (anchor, anchor+horizon]. Reference boundary intersection with query endpoints is unknown.",
+    "multi_frame_supported": "Positive only for this quality stratum; limited-support events join uncertain intervals for negative labeling",
+    "negative": "Complete quality-checked observation from anchor-2s through anchor+horizon+2s, with no supported event or uncertain candidate of the queried class in the interval",
+    "positive_existence": "One supported positive establishes existence even if another candidate is uncertain",
+    "unknown": "Missing context, poor source quality, uncertain same-class candidates or horizon-boundary ambiguity",
+    "ground_truth_adapter_check": "Before scoring predictions, verify the trajectory-to-event adapter on the observed context and account for context-dependent event disagreement"
+  },
+  "forecast_event_probability": "Recognize complete geometric events in each predicted mode joined to observed history, then sum the declared mode probabilities for event-bearing modes. Modes without a complete recognized event contribute zero.",
+  "cohorts": {
+    "natural": "Every eligible development/reserved anchor, preserving source frequencies",
+    "event_macro": "Equal event weight within each available class, then equal class weight; repeated anchors share event weight",
+    "quality": "Report all automatic references and multi-frame-supported references, with unknown and coverage counts",
+    "source": "Source-group paired summaries and bootstrap intervals"
+  },
+  "metrics": {
+    "trajectory": [
+      "top1_ADE_m",
+      "top1_FDE_m",
+      "min6_ADE_m",
+      "min6_FDE_m"
+    ],
+    "probability": [
+      "Brier",
+      "binary_log_score",
+      "reliability"
+    ],
+    "event": [
+      "recall_at_fixed_false_alarm_budget",
+      "false_alarm_episodes_per_known_person_minute",
+      "onset_time_error",
+      "sustained_warning_lead_interval"
+    ],
+    "temporal": [
+      "probability_delta",
+      "label_flip_rate",
+      "warning_persistence"
+    ],
+    "contextual": [
+      "crosswalk_or_corridor_entry",
+      "predicted_occupancy_conflict",
+      "partner_recorded_occupancy_conflict"
+    ],
+    "paired_interaction": [
+      "response_change",
+      "minimum_clearance",
+      "collision",
+      "progress",
+      "delay",
+      "acceleration",
+      "jerk"
+    ]
+  },
+  "exposure": "Each known eligible 10Hz track-time anchor contributes 0.1 person-seconds; reject duplicate clip/track/time entries and preserve gaps",
+  "modes": {
+    "candidate_budget": 6,
+    "deterministic": "One effective candidate, represented with unit probability",
+    "same_K_CV": "Six causal modes; weights and candidate construction frozen using calibration data",
+    "top1": "Argmax of declared probabilities, deterministic tie convention",
+    "minK": "Minimum error among the same K candidates, reported separately from top1"
+  },
+  "decision_thresholds": {
+    "selection_role": "development",
+    "false_alarm_budgets_per_person_minute": [
+      0.1,
+      0.5,
+      1.0
+    ],
+    "reserved_test": "Reuse selected thresholds without adjustment"
+  },
+  "baseline_families": [
+    "stationary",
+    "history_fit_CV_1s",
+    "recorded_velocity_CV",
+    "same_K_multimodal_CV",
+    "rule_state_estimator",
+    "frozen_bicycle",
+    "frozen_vehicle_V3",
+    "frozen_old_vehicle"
+  ],
+  "source_isolation": "Every event and all its anchors inherit the pre-registered clip source role; already analyzed original validation remains development",
+  "parameter_changes": "A later parameter or label change creates a new protocol version and new run; existing frozen artifacts remain",
+  "interaction_probe": "Fixed initial geometry and seeds; change ego candidate action while holding opponent response mechanism fixed; compare replay, independent predictor and action-conditioned response",
+  "training_enabled": false,
+  "body_branch_enabled": false,
+  "physical_gpu_scope": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "previous_version": "behavior_protocol_v1_20261030",
+  "revision_reason": "Portable component paths for local mirror and server repository; experimental rules unchanged"
+}

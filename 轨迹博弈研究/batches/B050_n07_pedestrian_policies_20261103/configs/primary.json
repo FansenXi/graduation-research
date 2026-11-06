@@ -1,0 +1,98 @@
+{
+  "suite": "primary",
+  "carla_quality": "Low",
+  "prior_weight": 0.15,
+  "ego_segments": {
+    "hold": [
+      {
+        "from_frame": 0,
+        "until_frame": 40,
+        "target_speed_mps": 3.0
+      },
+      {
+        "from_frame": 40,
+        "until_frame": 680,
+        "target_speed_mps": 4.5
+      }
+    ],
+    "yield": [
+      {
+        "from_frame": 0,
+        "until_frame": 40,
+        "target_speed_mps": 3.0
+      },
+      {
+        "from_frame": 40,
+        "until_frame": 200,
+        "target_speed_mps": 0.0
+      },
+      {
+        "from_frame": 200,
+        "until_frame": 680,
+        "target_speed_mps": 4.5
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "rule_hold_s2963",
+      "policy": "rule",
+      "intervention": "hold",
+      "seed": 2963
+    },
+    {
+      "name": "rule_yield_s2963",
+      "policy": "rule",
+      "intervention": "yield",
+      "seed": 2963
+    },
+    {
+      "name": "belief_hold_s2963",
+      "policy": "belief",
+      "intervention": "hold",
+      "seed": 2963
+    },
+    {
+      "name": "belief_yield_s2963",
+      "policy": "belief",
+      "intervention": "yield",
+      "seed": 2963
+    },
+    {
+      "name": "empirical_hold_s2963",
+      "policy": "empirical",
+      "intervention": "hold",
+      "seed": 2963
+    },
+    {
+      "name": "empirical_yield_s2963",
+      "policy": "empirical",
+      "intervention": "yield",
+      "seed": 2963
+    },
+    {
+      "name": "neural_hold_s2963",
+      "policy": "neural",
+      "intervention": "hold",
+      "seed": 2963
+    },
+    {
+      "name": "neural_yield_s2963",
+      "policy": "neural",
+      "intervention": "yield",
+      "seed": 2963
+    },
+    {
+      "name": "ppo_hold_s2963",
+      "policy": "ppo",
+      "intervention": "hold",
+      "seed": 2963
+    },
+    {
+      "name": "ppo_yield_s2963",
+      "policy": "ppo",
+      "intervention": "yield",
+      "seed": 2963
+    }
+  ]
+}

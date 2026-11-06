@@ -1,0 +1,15 @@
+{
+  "metric_bins": {
+    "speed_mps": [0, 0.05, 0.1, 0.2, 0.5, 1, 2, 3, 5, 10, 20, 50, 100],
+    "velocity_error_mps": [0, 0.01, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100],
+    "angle_deg": [0, 15, 30, 45, 60, 90, 120, 150, 180, 181],
+    "size_m": [0, 0.1, 0.3, 0.5, 1, 1.5, 2, 3, 5, 10, 20],
+    "time_step_ms": [0, 50, 80, 90, 95, 99, 100, 101, 105, 110, 120, 150, 200, 500],
+    "speed_change_mps2": [-100, -20, -10, -5, -2, -1, -0.5, 0, 0.5, 1, 2, 5, 10, 20, 100]
+  },
+  "top_examples_per_clip": 5,
+  "scope": "All emitted pedestrian anchors in the frozen receipt index. Histogram edges describe distributions and do not reject observations.",
+  "pairing": "Use the same previous-observation lookup at anchor minus one model step, the existing tolerance, and past-only observation cutoff.",
+  "velocity_hypotheses": ["Recorded ego/native-frame vectors rotated to world, already absolute", "Rotated vectors plus measured ego velocity, if recorded vectors were relative", "Recorded vectors used directly as world vectors"],
+  "heading_interpretation": "Box heading versus position-difference direction, reported by speed bin; no body orientation or gaze claim."
+}

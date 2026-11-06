@@ -1,0 +1,38 @@
+{
+  "version": "small_case_pilot_v1",
+  "purpose": "Freeze small real input/GT/prediction cases for algorithm development and source QA",
+  "cases": "batches/B055_direction_selection/failure_cases.json",
+  "cases_sha256": "974a1567fa53f921e1efe82f5d2ca7789e7f42e0087b8da3f515c2dd5fbbfdf9",
+  "case_ids": [
+    "C001",
+    "C002",
+    "C003",
+    "C004",
+    "C005",
+    "C006",
+    "C007",
+    "C008",
+    "C009",
+    "C010",
+    "C011",
+    "C012",
+    "C013",
+    "C014",
+    "C015",
+    "C016"
+  ],
+  "sensor_review_case_ids": [
+    "C003",
+    "C014",
+    "C016"
+  ],
+  "history_s": 2.0,
+  "scoring_horizon_s": 3.0,
+  "query_leads_s": [
+    2.0,
+    1.0,
+    0.5
+  ],
+  "release_sha256": "7a76b7ab96483f39ea4735c8a54a1d0c3bc09c91940114fd78f1f8bc0062ba31",
+  "scope_authorization": "2026-11-02 user explicitly permits small-batch analysis and reusable test cases; no full-cohort conclusion or model training"
+}

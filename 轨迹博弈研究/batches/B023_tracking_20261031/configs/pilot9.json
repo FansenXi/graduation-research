@@ -1,0 +1,63 @@
+{
+  "protocol_id": "speed_tracking_steps9_v1",
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "carla_quality": "Epic",
+  "vehicle_type": "vehicle.lincoln.mkz_2020",
+  "expected_episodes": 9,
+  "warmup_frames": 60,
+  "simulation_dt_s": 0.05,
+  "duration_s": 12.0,
+  "target_step_down_s": 8.0,
+  "target_speeds_mps": [
+    1.5,
+    3.0,
+    6.0
+  ],
+  "controllers": [
+    "p",
+    "p_hold",
+    "pi_hold"
+  ],
+  "controller": {
+    "throttle_gain": 0.55,
+    "brake_gain": 0.6,
+    "maximum_throttle": 0.7,
+    "maximum_brake": 1.0,
+    "integral_gain": 0.2,
+    "integral_limit": 3.0,
+    "stop_hold_target_limit_mps": 0.05,
+    "stop_hold_brake": 1.0,
+    "anti_windup": "conditional integration when the effort is unsaturated or error drives it inward"
+  },
+  "metrics": {
+    "steady_window_s": [
+      6.0,
+      8.0
+    ],
+    "zero_target_window_s": [
+      8.0,
+      12.0
+    ],
+    "settling_speed_error_mps": 0.1,
+    "settling_window_s": 1.0,
+    "maximum_lateral_m": 3.5
+  },
+  "image_size": [
+    640,
+    320
+  ],
+  "camera_location_m": [
+    -1.5,
+    0.0,
+    2.0
+  ],
+  "fov_deg": 110.0,
+  "video_stride_frames": 4,
+  "timeout_wall_s": 180.0,
+  "model_inference": false,
+  "record_vehicle_physics": true,
+  "record_applied_gear_and_acceleration": true,
+  "purpose": "Compare target-speed tracking and stop holding in controlled empty-road step inputs."
+}

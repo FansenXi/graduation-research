@@ -1,0 +1,18 @@
+{
+  "version": "body_action_v1_design",
+  "identity": ["vehicle", "date", "clip", "track_id", "sample_timestamp_us", "camera_name", "camera_timestamp_us"],
+  "source": ["original_image_path", "crop_box_xyxy_original_px", "camera_calibration_ref", "actor_3d_box_ref", "projection_time_compensation", "source_hash"],
+  "quality": ["image_width_px", "image_height_px", "projected_person_height_px", "crop_truncation", "occlusion_raw", "detector_score", "per_joint_confidence", "keypoint_valid_mask", "visibility_status"],
+  "keypoints": {
+    "canonical_order": ["nose", "left_eye", "right_eye", "left_ear", "right_ear", "left_shoulder", "right_shoulder", "left_elbow", "right_elbow", "left_wrist", "right_wrist", "left_hip", "right_hip", "left_knee", "right_knee", "left_ankle", "right_ankle"],
+    "xy": "T x 17 x 2, original-image pixel coordinates",
+    "valid_mask": "T x 17; provided by extractor and visibility filtering",
+    "confidence": "T x 17; preserve original extractor scores",
+    "timestamp_s": "T actual camera timestamps, strictly increasing within a single-camera track",
+    "estimator": "backend and weight selection pending coverage analysis"
+  },
+  "derived_features": ["hip_centered_torso_normalized_joint_xy", "relative_joint_velocity_per_s", "left_right_elbow_flexion", "left_right_knee_flexion", "image_plane_torso_tilt"],
+  "temporal_actions": ["step_preparation", "stepping", "walking", "stopping", "bending", "hand_motion", "retreating"],
+  "action_labels": "Prediction targets to be defined after visibility review; derived continuous joint features are not action annotations.",
+  "prediction_join": "Join on source clip, target track and anchor time; history ends at the anchor, recorded futures are stored separately."
+}

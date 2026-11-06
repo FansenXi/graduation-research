@@ -1,0 +1,8 @@
+{
+  "status": "frozen_before_probe",
+  "run": "batches/B009_joint_20261031/records/raw/joint_planning_comparison12_v1",
+  "audit": "batches/B009_joint_20261031/results/planning_comparison12/closed_loop_audit.json",
+  "modes": ["cv", "goal_cv", "independent", "joint", "phase_joint"],
+  "selection": "Every recorded planning state in all twelve audited episodes",
+  "comparison": "Same observed history, scene, candidates, controller dynamics and cost; changed selections are offline witnesses."
+}

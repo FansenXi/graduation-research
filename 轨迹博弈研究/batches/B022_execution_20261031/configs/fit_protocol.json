@@ -1,0 +1,74 @@
+{
+  "protocol_id": "executed_control_calibration_v1",
+  "source_runs": [
+    {
+      "split": "fit",
+      "run_id": "critical_handoff_pilot3_v2",
+      "run": "batches/B006_critical_handoff_20261031/records/raw/critical_handoff_pilot3_v2",
+      "audit": "batches/B006_critical_handoff_20261031/results/pilot3/handoff_audit.json",
+      "raw_manifest": "batches/B006_critical_handoff_20261031/records/receipts/critical_handoff_pilot3_v2/raw_manifest.json",
+      "audit_sha256": "b31e3099d76cca7f17f0c125acd93332d7469b14fd772aeebc0eb897e210d0a0",
+      "raw_manifest_sha256": "c7d9d2c6d64453972758802b4d56a4da9afa1e368a98f223643bbdb0fc4ee7bd"
+    },
+    {
+      "split": "validation",
+      "run_id": "handoff_heldout_styles18_v1",
+      "run": "batches/B006_critical_handoff_20261031/records/raw/handoff_heldout_styles18_v1",
+      "audit": "batches/B006_critical_handoff_20261031/results/heldout18/handoff_audit.json",
+      "raw_manifest": "batches/B006_critical_handoff_20261031/records/receipts/handoff_heldout_styles18_v1/raw_manifest.json",
+      "audit_sha256": "45b277e50296e2ffa33c046fc9f883da5f60022b78b690894b162d04429ce87f",
+      "raw_manifest_sha256": "f21e92f344859ad1f068b5c40b29f314d12ea31565de6515d3692480323859a6"
+    },
+    {
+      "split": "mechanism",
+      "run_id": "slow_handoff_pilot3_v2",
+      "run": "batches/B017_slow_handoff_20261031/records/raw/slow_handoff_pilot3_v2",
+      "audit": "batches/B017_slow_handoff_20261031/results/pilot3/handoff_audit.json",
+      "raw_manifest": "batches/B017_slow_handoff_20261031/records/receipts/slow_handoff_pilot3_v2/raw_manifest.json",
+      "audit_sha256": "ba141ef386f08093ec9bd95167f6999c1271467377ed3640b3df2080980531b1",
+      "raw_manifest_sha256": "b7efcd8deaa89d303ffd0bd6043adf4dd9e3837cd6ca660f3d38bf1a81cff0c7"
+    }
+  ],
+  "vehicle_type": "vehicle.lincoln.mkz_2020",
+  "simulation_dt_s": 0.05,
+  "candidate_dt_s": 0.2,
+  "candidate_horizon_steps": 30,
+  "maximum_candidate_speed_mps": 6.0,
+  "fit_features": [
+    "throttle",
+    "negative_brake",
+    "negative_speed",
+    "negative_speed_squared",
+    "negative_constant"
+  ],
+  "nonnegative_coefficients": true,
+  "fit_algorithm": "Enumerate all active feature subsets and solve feasible nonnegative least squares, using fit split only.",
+  "filters": {
+    "fit_minimum_speed_mps": 0.3,
+    "maximum_speed_mps": 6.5,
+    "maximum_lateral_m": 0.75,
+    "maximum_heading_error_deg": 3.0,
+    "exclude_after_ego_goal": true,
+    "exclude_collision_or_overlap": true,
+    "maximum_control_readback_error": 1e-05
+  },
+  "rollout_horizons_s": [
+    0.2,
+    0.5,
+    1.0,
+    3.0
+  ],
+  "anchor_stride_steps": 4,
+  "evaluation": "Only anchors whose actually issued target stays constant through the evaluation interval.",
+  "controller": {
+    "throttle_gain": 0.55,
+    "brake_gain": 0.6,
+    "maximum_throttle": 0.7,
+    "maximum_brake": 1.0
+  },
+  "split_use": {
+    "fit": "Fit actuator coefficients.",
+    "validation": "Evaluate complete held-out runs without refitting.",
+    "mechanism": "Retrospective check of the known decision-gate failure, with no coefficient fitting."
+  }
+}

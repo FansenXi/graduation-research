@@ -1,0 +1,25 @@
+{
+  "batch_id": "B090_role_visual_models_20261105",
+  "architecture_commit": "5af2a8d",
+  "status": "verified_prototype_and_diagnosed",
+  "purpose": "核验独立角色视觉决策与四类目标覆盖",
+  "targets": "configs/protocol.json",
+  "resources": "configs/server169.json",
+  "implementation": [
+    "src/trajectory_game/role_decision.py",
+    "src/trajectory_game/role_model_adapter.py",
+    "src/trajectory_game/behavior.py",
+    "src/trajectory_game/carla_adapter.py",
+    "src/trajectory_game/configuration.py"
+  ],
+  "report": "report.md",
+  "cpu_checks": 15,
+  "physical_episodes": 3,
+  "model_queries": 23,
+  "accepted_target_episodes": 0,
+  "diagnostic_episodes": 3,
+  "review_windows": 4,
+  "latest_physical_run": "role_body_geometry_v2",
+  "fixed_observation_probe": "prompt_probe_v2",
+  "dataset_index": "results/dataset_index/manifest.json"
+}

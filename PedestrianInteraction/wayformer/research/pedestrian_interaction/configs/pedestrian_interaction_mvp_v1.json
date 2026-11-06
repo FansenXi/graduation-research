@@ -1,0 +1,34 @@
+{
+  "version": "pedestrian_interaction_mvp_v1",
+  "comparison": "Fixed development regression with identical observation, clock and output contracts for history CV and a first behavior rule",
+  "positive_manifest_sha256": "6d2be1966f921f0c17c1928c13f849e217893a2896547dd1b9518554ec14cdd5",
+  "control_query_manifest_sha256": "0b9f424de19f1c149db7f0a750342dd3750f2931d14e3e4802ec1e7fe7623515",
+  "planar_protocol_sha256": "c43afc8a3022e27a8b4d91ac23075b438bb723079b0d5dac0b47673a51e5e9d6",
+  "bank_sha256": "a2a7b218f5cf372ee9c761a4983d03918bc563be7ec83ddcfe2e6e234018d6b8",
+  "motion_rules_sha256": "97d883dd5f65d9c861adf6e2e2555dcc30bffcbef456790edbb675684177ee09",
+  "scenario_ids": ["S0003", "S0009", "S0015", "S0021", "S0077", "S0083", "S0089", "S0095", "S0125", "S0131", "S0137", "S0143"],
+  "rule": {
+    "threshold_source": "Frozen motion rules use 0.2/0.5 m/s for low/moving and 45/150 degrees for turn/reverse. A 0.3 m/s short-window speed change is their speed threshold separation.",
+    "weight_source": "Preset heuristic weights and delay scales. These are initial mode priors and are not fitted or calibrated probabilities.",
+    "speed_change_mps": 0.3,
+    "direction_min_speed_mps": 0.5,
+    "turn_angle_deg": 45,
+    "reverse_angle_deg": 150,
+    "low_modes": ["continue", "start_forward_early", "start_forward_late", "start_backward", "start_right", "start_left"],
+    "moving_modes": ["continue", "stop_early", "stop_late", "turn_left", "turn_right", "reverse"],
+    "weights": {
+      "waiting": [78, 8, 6, 4, 2, 2],
+      "starting": [22, 53, 15, 4, 3, 3],
+      "walking": [75, 7, 7, 4, 4, 3],
+      "slowing": [24, 52, 15, 3, 3, 3],
+      "turn_left": [27, 7, 7, 53, 3, 3],
+      "turn_right": [27, 7, 7, 3, 53, 3],
+      "reversing": [28, 8, 8, 4, 4, 48]
+    },
+    "delay_scale": {"starting": 0.5, "slowing": 0.5, "turn_left": 0.5, "turn_right": 0.5, "reversing": 0.5}
+  },
+  "fallback_action": "yield",
+  "safety_gate": "Exclude each candidate with a predicted collision in any positive-weight mode across the five-second horizon. If all are excluded, issue the bounded yield action and report the reason.",
+  "training_enabled": false,
+  "physical_gpus": []
+}

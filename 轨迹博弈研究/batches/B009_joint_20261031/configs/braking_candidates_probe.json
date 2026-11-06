@@ -1,0 +1,20 @@
+{
+  "before_target_speeds_mps": [
+    3.0,
+    6.0
+  ],
+  "brake_after_s": [
+    0.4,
+    0.8,
+    1.2,
+    1.6,
+    2.0,
+    2.4,
+    2.8,
+    3.2,
+    3.6,
+    4.0
+  ],
+  "after_target_speed_mps": 0.0,
+  "purpose": "At a verified same-state choice divergence, test whether future braking covers risk without lowering the initial target."
+}

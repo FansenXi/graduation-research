@@ -1,0 +1,141 @@
+<div id="ped-eval-replay">
+  <style>
+    #ped-eval-replay{color:var(--foreground);display:flex;flex-direction:column;gap:calc(var(--font-size-base)*.75)}
+    #ped-eval-replay [hidden]{display:none!important}
+    #ped-eval-replay .selectors{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:calc(var(--font-size-base)*.75)}
+    #ped-eval-replay .selectors label{min-width:0}
+    #ped-eval-replay .plot{width:100%;position:relative}
+    #ped-eval-replay svg{display:block;width:100%;overflow:visible}
+    #ped-eval-replay svg text{fill:var(--foreground);font-size:12px;font-weight:400}
+    #ped-eval-replay .legend{display:flex;flex-wrap:wrap;gap:calc(var(--font-size-base)*.8);align-items:center}
+    #ped-eval-replay .legend span{display:inline-flex;align-items:center;gap:6px}
+    #ped-eval-replay .swatch{width:22px;height:0;border-top:3px solid var(--foreground)}
+    #ped-eval-replay .swatch.history{border-color:var(--muted-foreground)}
+    #ped-eval-replay .swatch.reference{border-color:var(--foreground);border-top-style:dashed}
+    #ped-eval-replay .swatch.cv{border-color:var(--viz-series-1)}
+    #ped-eval-replay .swatch.model{border-color:var(--viz-series-2)}
+    #ped-eval-replay .swatch.best{border-color:var(--viz-series-3);border-top-style:dashed}
+    #ped-eval-replay .timeline{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+    #ped-eval-replay .timeline input{min-width:0}
+    #ped-eval-replay .details{overflow-wrap:anywhere}
+    #ped-eval-replay .options{display:flex;gap:calc(var(--font-size-base)*1);flex-wrap:wrap;align-items:center}
+    @media(max-width:520px){#ped-eval-replay .selectors{grid-template-columns:1fr}}
+  </style>
+  <h2>行人轨迹与交互回放</h2>
+  <div class="selectors">
+    <label class="form-label">案例<select id="ped-case" class="form-select"></select></label>
+    <label class="form-label">预测方法<select id="ped-model" class="form-select"></select></label>
+  </div>
+  <div id="ped-context" class="text-small"></div>
+  <div id="ped-action-row" class="viz-controls" hidden>
+    <label class="form-label">车辆动作<select id="ped-action" class="form-select"><option value="0">保持车速</option><option value="1">减速让行</option><option value="2">加速通过</option></select></label>
+  </div>
+  <div class="legend" id="ped-legend"></div>
+  <div class="plot" id="ped-plot"><svg role="img" aria-labelledby="ped-plot-title ped-plot-description"><title id="ped-plot-title">行人预测轨迹</title><desc id="ped-plot-description">实测轨迹与冻结模型预测对照，坐标单位米。</desc></svg></div>
+  <div class="timeline">
+    <button id="ped-play" class="btn btn-primary" type="button">播放</button>
+    <input id="ped-time" class="form-range" type="range" min="0" max="5" step="0.1" value="0" aria-label="回放时间（秒）">
+    <output id="ped-clock" class="tabular-nums">0.0秒</output>
+  </div>
+  <div class="options">
+    <label class="form-check" id="ped-candidates-label"><input id="ped-candidates" class="form-check-input" type="checkbox"><span class="form-check-label">显示六条候选</span></label>
+    <label class="form-check" id="ped-best-label"><input id="ped-best" class="form-check-input" type="checkbox"><span class="form-check-label">显示最佳备选（事后对照）</span></label>
+  </div>
+  <div id="ped-metrics" class="tabular-nums" aria-live="polite"></div>
+  <details class="details"><summary>数据来源</summary><div id="ped-source" class="text-small"></div></details>
+  <script type="application/json" id="ped-data">__DEMO_DATA__</script>
+  <script>
+  (()=>{
+    const root=document.getElementById('ped-eval-replay');
+    const data=JSON.parse(root.querySelector('#ped-data').textContent);
+    const q=id=>root.querySelector('#ped-'+id), svg=root.querySelector('svg'), ns='http://www.w3.org/2000/svg';
+    const all=[...data.real,...data.mechanism];
+    let state={caseId:'C006',model:'bicycle_1s_epoch54',action:1,time:0,candidates:false,best:false},playing=false,last=0;
+    const saved=window.openai?.widgetState?.privateContent;
+    if(saved&&all.some(c=>c.id===saved.caseId))state={...state,...saved};
+    const realNames={bicycle_1s_epoch54:'两轮车模型（冻结权重）',vehicle_v3_2s_6p5s:'车辆模型（冻结权重）'};
+    const mechanismNames={history_cv:'恒速预测',independent_response:'状态响应预测',plan_conditioned_response:'考虑车辆计划的响应预测'};
+    function persist(){window.openai?.setWidgetState?.({modelContent:{case:current().title,caseSource:current().kind,method:state.model,time_s:state.time,vehicle_action:current().kind==='mechanism'?['保持车速','减速让行','加速通过'][state.action]:null},privateContent:state}).catch(()=>{});}
+    function current(){return all.find(c=>c.id===state.caseId)||data.real[5];}
+    function add(tag,attrs={},text,parent=svg){const el=document.createElementNS(ns,tag);for(const[k,v]of Object.entries(attrs))el.setAttribute(k,v);if(text!==undefined)el.textContent=text;parent.appendChild(el);return el;}
+    function sync(){
+      const c=current(),mechanism=c.kind==='mechanism';
+      q('case').value=c.id;q('action-row').hidden=!mechanism;q('candidates-label').hidden=mechanism;q('best-label').hidden=mechanism;
+      const names=mechanism?mechanismNames:realNames;if(!names[state.model])state.model=mechanism?'plan_conditioned_response':'bicycle_1s_epoch54';
+      q('model').replaceChildren(...Object.entries(names).map(([v,t])=>new Option(t,v)));q('model').value=state.model;
+      q('action').value=String(state.action);q('time').max=mechanism?'12':'5';state.time=Math.min(state.time,Number(q('time').max));q('time').value=state.time;
+      q('candidates').checked=state.candidates;q('best').checked=state.best;
+      q('context').textContent=mechanism?'配对机制实验 · 固定初态，改变车辆动作':'真实数据 · 固定时刻预测未来5秒 · '+c.quality_note;
+      q('legend').innerHTML=mechanism?'<span><i class="swatch cv"></i>车辆</span><span><i class="swatch"></i>响应行人</span><span><i class="swatch reference"></i>固定回放行人</span><span><i class="swatch model"></i>行人预测</span>':'<span><i class="swatch history"></i>已观测历史</span><span><i class="swatch reference"></i>实测未来</span><span><i class="swatch cv"></i>恒速预测</span><span><i class="swatch model"></i>模型首选</span>'+(state.best?'<span><i class="swatch best"></i>最佳备选</span>':'');
+      q('source').textContent=mechanism?'机制案例 '+c.id+'；初始状态和行人规则保持固定。预测只读取当前及历史观测。记录覆盖12秒，初始响应预测覆盖5秒。':'记录片段 '+c.source.clip+'；目标 '+c.source.track_id+'；案例 '+c.id+'。位置来自自动轨迹标注；模型参数保持冻结。预测从同一时刻出发。';
+      if(mechanism){const p=c.plans[state.action];q('metrics').textContent='固定动作结果：'+(p.metrics.collision?'发生接触/碰撞':'无接触')+'；最小间隙 '+p.metrics.minimum_clearance_m.toFixed(2)+'米。';}
+      else{const m=c.models[state.model],cv=c.models.history_fit_cv_1s;q('metrics').textContent='3秒平均位置误差：恒速 '+cv.metrics_3s[0].toFixed(2)+'米 · 模型首选 '+m.metrics_3s[0].toFixed(2)+'米 · 最佳备选 '+m.metrics_3s[2].toFixed(2)+'米';}
+      draw();
+    }
+    function sample(path,t){const u=Math.max(0,Math.min(path.length-1,t*10)),i=Math.floor(u),f=u-i,b=path[Math.min(i+1,path.length-1)];return path[i].map((v,j)=>v+(b[j]-v)*f);}
+    function draw(){
+      const c=current(),mech=c.kind==='mechanism',w=Math.max(280,Math.floor(q('plot').getBoundingClientRect().width)),h=Math.max(310,Math.min(470,w*.69));
+      svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('height',h);
+      [...svg.children].forEach(n=>{if(!['title','desc'].includes(n.tagName))n.remove();});
+      const colors={reference:'var(--foreground)',cv:'var(--viz-series-1)',model:'var(--viz-series-2)',best:'var(--viz-series-3)',history:'var(--muted-foreground)'};
+      let series=[],dots=[],bounds=[],ego=null;
+      if(!mech){
+        const m=c.models[state.model],cv=c.models.history_fit_cv_1s.paths[0];
+        series=[{p:c.history,color:colors.history,width:2},{p:c.future,color:colors.reference,dash:'5 4',width:2},{p:cv,color:colors.cv,width:2.3},{p:m.paths[m.top],color:colors.model,width:2.8}];
+        if(state.candidates)m.paths.forEach((p,k)=>{if(k!==m.top)series.unshift({p,color:colors.model,width:1,opacity:.2});});
+        if(state.best&&m.best!==m.top)series.push({p:m.paths[m.best],color:colors.best,dash:'5 3',width:2});
+        dots=[{p:sample(c.future,state.time),color:colors.reference,r:5},{p:sample(cv,state.time),color:colors.cv,r:4},{p:sample(m.paths[m.top],state.time),color:colors.model,r:4}];
+        bounds=series.flatMap(s=>s.p);
+      }else{
+        const p=c.plans[state.action],mi=['history_cv','independent_response','plan_conditioned_response'].indexOf(state.model),pred=p.predictions[mi];
+        const mean=pred[0].map((v,i)=>v.map((_,j)=>pred.reduce((sum,k)=>sum+k[i][j],0)/pred.length));
+        series=[{p:p.ego.map(x=>x.slice(0,2)),color:colors.cv,width:1.4,opacity:.6},{p:p.replay,color:colors.history,dash:'5 4',width:2},{p:p.pedestrian,color:colors.reference,width:2.7},{p:mean,color:colors.model,width:2.6}];
+        pred.forEach(k=>series.unshift({p:k,color:colors.model,width:1,opacity:.2}));
+        ego=sample(p.ego,state.time);dots=[{p:sample(p.pedestrian,state.time),color:colors.reference,r:6},{p:sample(p.replay,state.time),color:colors.history,r:5,hollow:true}];
+        if(state.time<=5)dots.push({p:sample(mean,state.time),color:colors.model,r:4});
+        // Full traces define stable, equal-unit axes for physical vehicle dimensions.
+        bounds=series.slice(1).flatMap(s=>s.p);
+        const passed=p.ego.findIndex(x=>x[0]-2.45>p.pedestrian[0][0]+.35);
+        const focus=p.ego.slice(0,passed>=0?passed+1:p.ego.length);
+        for(const x of focus)bounds.push([x[0]-2.45,x[1]-1],[x[0]+2.45,x[1]+1]);
+      }
+      const margin={l:64,r:18,t:18,b:48},pw=w-margin.l-margin.r,ph=h-margin.t-margin.b;
+      let xmin=Math.min(...bounds.map(p=>p[0])),xmax=Math.max(...bounds.map(p=>p[0])),ymin=Math.min(...bounds.map(p=>p[1])),ymax=Math.max(...bounds.map(p=>p[1]));
+      const cx=(xmin+xmax)/2,cy=(ymin+ymax)/2,unit=Math.max((xmax-xmin)*1.16/pw,(ymax-ymin)*1.16/ph,2/Math.min(pw,ph));
+      xmin=cx-pw*unit/2;xmax=cx+pw*unit/2;ymin=cy-ph*unit/2;ymax=cy+ph*unit/2;
+      const X=v=>margin.l+(v-xmin)/unit,Y=v=>margin.t+ph-(v-ymin)/unit;
+      add('defs',{},undefined);const clip=add('clipPath',{id:'ped-clip'},undefined,svg.querySelector('defs'));add('rect',{x:margin.l,y:margin.t,width:pw,height:ph},undefined,clip);
+      const g=add('g',{'clip-path':'url(#ped-clip)'});
+      if(mech){const y=c.plans[state.action].ego[0][1];add('rect',{x:margin.l,y:Y(y+1),width:pw,height:2/unit,fill:'var(--muted)',opacity:.55},undefined,g);}
+      const ticks=w<440?3:5;
+      for(let i=0;i<=ticks;i++){const xv=xmin+(xmax-xmin)*i/ticks,yv=ymin+(ymax-ymin)*i/ticks;
+        add('line',{x1:X(xv),x2:X(xv),y1:margin.t,y2:margin.t+ph,stroke:'var(--border)',opacity:.5},undefined,g);
+        add('line',{x1:margin.l,x2:margin.l+pw,y1:Y(yv),y2:Y(yv),stroke:'var(--border)',opacity:.5},undefined,g);
+        add('text',{x:X(xv),y:h-28,'text-anchor':i===0?'start':i===ticks?'end':'middle'},xv.toFixed(1));
+        add('text',{x:margin.l-9,y:Y(yv)+4,'text-anchor':'end'},yv.toFixed(1));
+      }
+      add('rect',{'data-chart-frame':'',x:margin.l,y:margin.t,width:pw,height:ph,fill:'none',stroke:'var(--border)'});
+      add('text',{'class':'axis-title','data-axis':'x',x:margin.l+pw/2,y:h-6,'text-anchor':'middle'},mech?'纵向位置（米）':'目标局部横向位置（米）');
+      add('text',{'class':'axis-title','data-axis':'y',x:14,y:margin.t+ph/2,transform:`rotate(-90 14 ${margin.t+ph/2})`,'text-anchor':'middle'},mech?'横向位置（米）':'目标局部前向位置（米）');
+      series.forEach(s=>add('path',{d:s.p.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(2)+' '+Y(p[1]).toFixed(2)).join(' '),fill:'none',stroke:s.color,'stroke-width':s.width,'stroke-dasharray':s.dash||'','stroke-linecap':'round','stroke-linejoin':'round',opacity:s.opacity??1},undefined,g));
+      if(ego){add('rect',{x:X(ego[0]-2.45),y:Y(ego[1]+1),width:4.9/unit,height:2/unit,fill:colors.cv,opacity:.8,rx:2},undefined,g);}
+      dots.forEach(d=>add('circle',{cx:X(d.p[0]),cy:Y(d.p[1]),r:d.r,fill:d.hollow?'var(--background)':d.color,stroke:d.color,'stroke-width':2},undefined,g));
+      if(!mech){const e=sample(c.future,c.event_time_s);add('path',{d:`M ${X(e[0])-5} ${Y(e[1])-5} l 10 10 m -10 0 l 10 -10`,stroke:colors.reference,'stroke-width':1.5,fill:'none'},undefined,g);}
+      q('clock').textContent=state.time.toFixed(1)+'秒';q('time').value=state.time;
+    }
+    for(const[k,label]of [['recorded','真实数据'],['mechanism','配对机制实验']]){const group=document.createElement('optgroup');group.label=label;all.filter(c=>c.kind===k).forEach(c=>group.append(new Option(c.title+(c.quality_note==='原始观测待复核'?' · 观测待复核':''),c.id)));q('case').append(group);}
+    function stop(){playing=false;q('play').textContent='播放';}
+    q('case').addEventListener('change',()=>{stop();state.caseId=q('case').value;state.time=0;sync();persist();});
+    q('model').addEventListener('change',()=>{state.model=q('model').value;sync();persist();});
+    q('action').addEventListener('change',()=>{stop();state.action=Number(q('action').value);state.time=0;sync();persist();});
+    q('candidates').addEventListener('change',()=>{state.candidates=q('candidates').checked;sync();persist();});
+    q('best').addEventListener('change',()=>{state.best=q('best').checked;sync();persist();});
+    q('time').addEventListener('input',()=>{stop();state.time=Number(q('time').value);draw();});q('time').addEventListener('change',persist);
+    function frame(now){if(!playing)return;if(last)state.time+=(now-last)/1000;last=now;const end=Number(q('time').max);if(state.time>=end){state.time=end;stop();persist();}draw();if(playing)requestAnimationFrame(frame);}
+    q('play').addEventListener('click',()=>{if(playing){stop();persist();}else{if(state.time>=Number(q('time').max))state.time=0;playing=true;last=0;q('play').textContent='暂停';requestAnimationFrame(frame);}});
+    new ResizeObserver(draw).observe(q('plot'));
+    window.addEventListener('openai:set_globals',e=>{const s=e.detail?.globals?.widgetState?.privateContent;if(s&&all.some(c=>c.id===s.caseId)){stop();state={...state,...s};sync();}});
+    sync();
+  })();
+  </script>
+</div>

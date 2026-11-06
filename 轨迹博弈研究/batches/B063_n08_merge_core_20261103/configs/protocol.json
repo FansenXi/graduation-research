@@ -1,0 +1,181 @@
+{
+  "schema": "n08.merge_physical_probe.v1",
+  "protocol_id": "b063_n08_merge_core",
+  "carla_quality": "Low",
+  "family": "vehicle_merge",
+  "seed": 97,
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [-28.581729889, 140.535552979],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [0.0, 8.0, 18.0, 40.0, 75.0]
+  },
+  "clock": {
+    "physics_step_ns": 50000000,
+    "control_application_lag_frames": 1,
+    "observation_delay_frames": 2,
+    "intent_delay_frames": 2,
+    "max_observation_age_frames": 4,
+    "npc_decision_interval_frames": 5,
+    "npc_observation_range_m": 80.0,
+    "warmup_frames": 60,
+    "timeout_frames": 600,
+    "tail_frames": 40
+  },
+  "geometry": {
+    "source_lane_center_l_m": -3.5,
+    "target_lane_center_l_m": 0.0,
+    "lane_width_m": 3.5,
+    "ego_lane_lateral_bounds_m": [-1.75, 1.75],
+    "merge_zone_s_bounds_m": [8.0, 38.0],
+    "merge_reference_end_s_m": 33.0,
+    "virtual_stop_s_m": 18.0,
+    "merge_distance_m": 11.5,
+    "settling_distance_allowance_m": 5.0,
+    "latest_commit_s_m": 21.5,
+    "decision_conflict_s_m": 16.0,
+    "camera_conflict_s_m": 22.0,
+    "historical_npc_alignment_milestone_s_m": 20.0,
+    "common_pass_through_s_m": 40.0,
+    "route_upper_bound_s_m": 75.0,
+    "goal_lateral_tolerance_m": 0.5
+  },
+  "actors": {
+    "ego": {
+      "role": "ego",
+      "kind": "vehicle",
+      "blueprint": "vehicle.lincoln.mkz_2020",
+      "initial_position_sl_m": [0.0, 0.0],
+      "initial_velocity_sl_mps": [0.0, 0.0],
+      "initial_heading_rad": 0.0,
+      "nominal_half_extent_sl_m": [2.4462, 0.91835],
+      "motion": {
+        "max_speed_mps": 6.0,
+        "acceleration_limit_mps2": 2.0,
+        "deceleration_limit_mps2": 4.0
+      },
+      "executor": "vehicle_pi"
+    },
+    "npc": {
+      "role": "npc",
+      "kind": "vehicle",
+      "blueprint": "vehicle.tesla.model3",
+      "initial_position_sl_m": [8.0, -3.5],
+      "initial_velocity_sl_mps": [0.0, 0.0],
+      "initial_heading_rad": 0.0,
+      "nominal_half_extent_sl_m": [2.3959, 1.0817],
+      "motion": {
+        "max_speed_mps": 3.0,
+        "acceleration_limit_mps2": 1.5,
+        "deceleration_limit_mps2": 6.0
+      },
+      "executor": "vehicle_pi_steer"
+    }
+  },
+  "controller": {
+    "throttle_gain": 0.55,
+    "brake_gain": 0.6,
+    "maximum_throttle": 0.7,
+    "maximum_brake": 1.0,
+    "integral_gain": 0.2,
+    "integral_limit": 3.0,
+    "stop_hold_target_limit_mps": 0.05,
+    "stop_hold_brake": 1.0,
+    "steering_maximum_normalized": 0.6,
+    "steering_heading_scale_deg": 45.0
+  },
+  "npc_policy": {
+    "id": "idm_mobil_v1",
+    "style": "base",
+    "idm": {
+      "desired_speed_mps": 3.0,
+      "acceleration_mps2": 1.5,
+      "comfortable_braking_mps2": 2.0,
+      "minimum_gap_m": 1.0,
+      "time_headway_s": 1.0,
+      "speed_exponent": 4.0
+    },
+    "assumed_follower_idm": {
+      "desired_speed_mps": 6.0,
+      "acceleration_mps2": 1.5,
+      "comfortable_braking_mps2": 2.0,
+      "minimum_gap_m": 1.0,
+      "time_headway_s": 1.0,
+      "speed_exponent": 4.0
+    },
+    "politeness": 0.25,
+    "safe_braking_mps2": 3.0,
+    "lane_change_threshold_mps2": 0.15,
+    "reference_maximum_braking_mps2": 6.0,
+    "reference_braking_preview_s": 0.5,
+    "required_observed_actor_ids": ["ego"]
+  },
+  "schedule": {
+    "timebase": "relative_command_issue_frame",
+    "prefix_target_speed_mps": 1.5,
+    "intervention_frames": 120,
+    "target_speeds_mps": {"hold": 1.5, "slow": 0.75, "stop": 0.0},
+    "recovery_target_speed_mps": 6.0,
+    "variants": [
+      {
+        "id": "approach6",
+        "branch_frame": 120,
+        "recovery_frame": 240,
+        "npc_ready_frame": 122,
+        "historical_handoff": {
+          "ego_s_m": 6.596448,
+          "ego_speed_mps": 1.410791,
+          "npc_s_m": 11.668083,
+          "npc_speed_mps": 0.0
+        }
+      },
+      {
+        "id": "approach8",
+        "branch_frame": 160,
+        "recovery_frame": 280,
+        "npc_ready_frame": 162,
+        "historical_handoff": {
+          "ego_s_m": 9.469774,
+          "ego_speed_mps": 1.454958,
+          "npc_s_m": 11.668083,
+          "npc_speed_mps": 0.0
+        }
+      }
+    ]
+  },
+  "calibration": {
+    "warmup_final_frames": 5,
+    "warmup_max_speed_mps": 0.05,
+    "ego_plateau_targets_mps": [0.75, 1.5, 6.0],
+    "npc_plateau_targets_mps": [1.5, 3.0],
+    "plateau_settling_window_frames": 120,
+    "plateau_measurement_frames": 20,
+    "plateau_mean_abs_speed_error_mps": 0.3,
+    "stationary_speed_mps": 0.1,
+    "stationary_confirmation_frames": 10,
+    "max_frames_to_stop_after_zero_request": 40,
+    "virtual_stop_front_overshoot_tolerance_m": 0.25,
+    "lane_alignment_lateral_tolerance_m": 0.4,
+    "lane_alignment_heading_tolerance_deg": 5.0,
+    "lane_alignment_confirmation_frames": 10,
+    "vehicle_lane_alignment_limit_s_m": 38.0,
+    "max_lateral_center_overshoot_m": 0.5
+  },
+  "comparison": {
+    "expected_episode_count": 6,
+    "pairs_per_variant": 3,
+    "max_prefix_position_difference_m": 0.01,
+    "max_prefix_speed_difference_mps": 0.01,
+    "max_prefix_control_difference": 0.00001,
+    "min_npc_position_response_m": 0.02,
+    "stationary_speed_mps": 0.1,
+    "stationary_confirmation_frames": 10,
+    "minimum_common_wait_frames": 40
+  }
+}

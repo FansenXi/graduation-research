@@ -1,0 +1,529 @@
+{
+  "version": "B110_four_family_v2",
+  "source_spec_sha256": "3c94fbc9019adc65a82bc9e3137ee6d652665c98c5aa54386530692e30dad16b",
+  "scenarios": [
+    {
+      "id": "DD01_v4_right_continue_crossing",
+      "family": "visible_crossing",
+      "parent_family": "visible_crossing",
+      "role": "development",
+      "execution_state": "SPECIFICATION_ONLY",
+      "parameter_origin": "engineering_design",
+      "coordinate_system": "ego_at_origin_positive_x_forward_positive_y_left",
+      "ego": {
+        "position_m": [
+          0.0,
+          0.0
+        ],
+        "speed_mps": 4.0,
+        "acceleration_mps2": 0.0,
+        "length_m": 4.9,
+        "width_m": 2.0,
+        "goal_x_m": 30.96666666666667
+      },
+      "road": {
+        "straight_lane_half_width_m": 1.75,
+        "corridor_end_x_m": 40.96666666666667,
+        "lateral_escape_allowed": false
+      },
+      "conflict_station_m": 10.966666666666667,
+      "actors": [
+        {
+          "id": "pedestrian_1",
+          "position_m": [
+            10.966666666666667,
+            -0.5
+          ],
+          "radius_m": 0.35,
+          "private_policy": "continue_crossing",
+          "private_nominal_speed_mps": 1.2
+        }
+      ],
+      "opaque_rectangles": [],
+      "initial_checks": {
+        "no_initial_ego_contact": true,
+        "jerk_limited_stop_distance_m": 4.166666666666667,
+        "zero_latency_stop_margin_m": 4.0,
+        "initial_occlusion_ray_checked": false
+      },
+      "expected_comparison": "识别已形成的占用并及时让行；行人停在途中时继续保持可恢复的安全距离。",
+      "protocol_sha256": "6171c3fa1317083dc062c4e6c5930f0cac0063b52bf8f61afe65a9badf5a73ae",
+      "scenario_id": "S00",
+      "seed": 11000,
+      "parent_spec_id": "DD01_v4_right_continue_crossing",
+      "engineering_overrides": {
+        "initial_braking": false,
+        "formal_ego_speed_mps": 4.0,
+        "formal_ego_acceleration_mps2": 0.0,
+        "public_road_extension_m": 40.0,
+        "private_wait_s": 0.8,
+        "private_pause_s": 1.2,
+        "turn_parallel_distance_m": 2.0,
+        "turn_final_dx_m": 6.0,
+        "parallel_goal_distance_m": 8.0
+      }
+    },
+    {
+      "id": "DD01_v4_right_pause_mid_crossing",
+      "family": "visible_crossing",
+      "parent_family": "visible_crossing",
+      "role": "development",
+      "execution_state": "SPECIFICATION_ONLY",
+      "parameter_origin": "engineering_design",
+      "coordinate_system": "ego_at_origin_positive_x_forward_positive_y_left",
+      "ego": {
+        "position_m": [
+          0.0,
+          0.0
+        ],
+        "speed_mps": 4.0,
+        "acceleration_mps2": 0.0,
+        "length_m": 4.9,
+        "width_m": 2.0,
+        "goal_x_m": 30.96666666666667
+      },
+      "road": {
+        "straight_lane_half_width_m": 1.75,
+        "corridor_end_x_m": 40.96666666666667,
+        "lateral_escape_allowed": false
+      },
+      "conflict_station_m": 10.966666666666667,
+      "actors": [
+        {
+          "id": "pedestrian_1",
+          "position_m": [
+            10.966666666666667,
+            -0.5
+          ],
+          "radius_m": 0.35,
+          "private_policy": "pause_mid_crossing",
+          "private_nominal_speed_mps": 1.2
+        }
+      ],
+      "opaque_rectangles": [],
+      "initial_checks": {
+        "no_initial_ego_contact": true,
+        "jerk_limited_stop_distance_m": 4.166666666666667,
+        "zero_latency_stop_margin_m": 4.0,
+        "initial_occlusion_ray_checked": false
+      },
+      "expected_comparison": "识别已形成的占用并及时让行；行人停在途中时继续保持可恢复的安全距离。",
+      "protocol_sha256": "6171c3fa1317083dc062c4e6c5930f0cac0063b52bf8f61afe65a9badf5a73ae",
+      "scenario_id": "S01",
+      "seed": 11001,
+      "parent_spec_id": "DD01_v4_right_pause_mid_crossing",
+      "engineering_overrides": {
+        "initial_braking": true,
+        "formal_ego_speed_mps": 3.5,
+        "formal_ego_acceleration_mps2": -1.0,
+        "public_road_extension_m": 40.0,
+        "private_wait_s": 0.8,
+        "private_pause_s": 1.2,
+        "turn_parallel_distance_m": 2.0,
+        "turn_final_dx_m": 6.0,
+        "parallel_goal_distance_m": 8.0
+      }
+    },
+    {
+      "id": "DD02_v4_right_depart_after_private_wait",
+      "family": "curb_departure",
+      "parent_family": "curb_departure",
+      "role": "development",
+      "execution_state": "SPECIFICATION_ONLY",
+      "parameter_origin": "engineering_design",
+      "coordinate_system": "ego_at_origin_positive_x_forward_positive_y_left",
+      "ego": {
+        "position_m": [
+          0.0,
+          0.0
+        ],
+        "speed_mps": 4.0,
+        "acceleration_mps2": 0.0,
+        "length_m": 4.9,
+        "width_m": 2.0,
+        "goal_x_m": 30.96666666666667
+      },
+      "road": {
+        "straight_lane_half_width_m": 1.75,
+        "corridor_end_x_m": 40.96666666666667,
+        "lateral_escape_allowed": false
+      },
+      "conflict_station_m": 10.966666666666667,
+      "actors": [
+        {
+          "id": "pedestrian_1",
+          "position_m": [
+            10.966666666666667,
+            -2.7
+          ],
+          "radius_m": 0.35,
+          "private_policy": "depart_after_private_wait",
+          "private_nominal_speed_mps": 1.2
+        }
+      ],
+      "opaque_rectangles": [],
+      "initial_checks": {
+        "no_initial_ego_contact": true,
+        "jerk_limited_stop_distance_m": 4.166666666666667,
+        "zero_latency_stop_margin_m": 4.0,
+        "initial_occlusion_ray_checked": false
+      },
+      "expected_comparison": "根据当时可见线索预判切入，在准备时间内调整速度；持续等待对照用于检查多余制动。",
+      "protocol_sha256": "6171c3fa1317083dc062c4e6c5930f0cac0063b52bf8f61afe65a9badf5a73ae",
+      "scenario_id": "S02",
+      "seed": 11002,
+      "parent_spec_id": "DD02_v4_right_depart_after_private_wait",
+      "engineering_overrides": {
+        "initial_braking": false,
+        "formal_ego_speed_mps": 4.0,
+        "formal_ego_acceleration_mps2": 0.0,
+        "public_road_extension_m": 40.0,
+        "private_wait_s": 0.8,
+        "private_pause_s": 1.2,
+        "turn_parallel_distance_m": 2.0,
+        "turn_final_dx_m": 6.0,
+        "parallel_goal_distance_m": 8.0
+      }
+    },
+    {
+      "id": "DD02_v4_right_keep_waiting",
+      "family": "curb_departure",
+      "parent_family": "curb_departure",
+      "role": "development",
+      "execution_state": "SPECIFICATION_ONLY",
+      "parameter_origin": "engineering_design",
+      "coordinate_system": "ego_at_origin_positive_x_forward_positive_y_left",
+      "ego": {
+        "position_m": [
+          0.0,
+          0.0
+        ],
+        "speed_mps": 4.0,
+        "acceleration_mps2": 0.0,
+        "length_m": 4.9,
+        "width_m": 2.0,
+        "goal_x_m": 30.96666666666667
+      },
+      "road": {
+        "straight_lane_half_width_m": 1.75,
+        "corridor_end_x_m": 40.96666666666667,
+        "lateral_escape_allowed": false
+      },
+      "conflict_station_m": 10.966666666666667,
+      "actors": [
+        {
+          "id": "pedestrian_1",
+          "position_m": [
+            10.966666666666667,
+            -2.7
+          ],
+          "radius_m": 0.35,
+          "private_policy": "keep_waiting",
+          "private_nominal_speed_mps": 1.2
+        }
+      ],
+      "opaque_rectangles": [],
+      "initial_checks": {
+        "no_initial_ego_contact": true,
+        "jerk_limited_stop_distance_m": 4.166666666666667,
+        "zero_latency_stop_margin_m": 4.0,
+        "initial_occlusion_ray_checked": false
+      },
+      "expected_comparison": "根据当时可见线索预判切入，在准备时间内调整速度；持续等待对照用于检查多余制动。",
+      "protocol_sha256": "6171c3fa1317083dc062c4e6c5930f0cac0063b52bf8f61afe65a9badf5a73ae",
+      "scenario_id": "S03",
+      "seed": 11003,
+      "parent_spec_id": "DD02_v4_right_keep_waiting",
+      "engineering_overrides": {
+        "initial_braking": true,
+        "formal_ego_speed_mps": 3.5,
+        "formal_ego_acceleration_mps2": -1.0,
+        "public_road_extension_m": 40.0,
+        "private_wait_s": 0.8,
+        "private_pause_s": 1.2,
+        "turn_parallel_distance_m": 2.0,
+        "turn_final_dx_m": 6.0,
+        "parallel_goal_distance_m": 8.0
+      }
+    },
+    {
+      "id": "DD03_v4_right_turn_toward_lane",
+      "family": "roadside_motion",
+      "parent_family": "roadside_motion",
+      "role": "development",
+      "execution_state": "SPECIFICATION_ONLY",
+      "parameter_origin": "engineering_design",
+      "coordinate_system": "ego_at_origin_positive_x_forward_positive_y_left",
+      "ego": {
+        "position_m": [
+          0.0,
+          0.0
+        ],
+        "speed_mps": 4.0,
+        "acceleration_mps2": 0.0,
+        "length_m": 4.9,
+        "width_m": 2.0,
+        "goal_x_m": 30.96666666666667
+      },
+      "road": {
+        "straight_lane_half_width_m": 1.75,
+        "corridor_end_x_m": 40.96666666666667,
+        "lateral_escape_allowed": false
+      },
+      "conflict_station_m": 10.966666666666667,
+      "actors": [
+        {
+          "id": "pedestrian_1",
+          "position_m": [
+            10.966666666666667,
+            -2.7
+          ],
+          "radius_m": 0.35,
+          "private_policy": "turn_toward_lane",
+          "private_nominal_speed_mps": 1.2
+        }
+      ],
+      "opaque_rectangles": [],
+      "initial_checks": {
+        "no_initial_ego_contact": true,
+        "jerk_limited_stop_distance_m": 4.166666666666667,
+        "zero_latency_stop_margin_m": 4.0,
+        "initial_occlusion_ray_checked": false
+      },
+      "expected_comparison": "区分擦近与真正进入车辆扫掠范围；核查可用侧向空间。",
+      "protocol_sha256": "6171c3fa1317083dc062c4e6c5930f0cac0063b52bf8f61afe65a9badf5a73ae",
+      "scenario_id": "S04",
+      "seed": 11004,
+      "parent_spec_id": "DD03_v4_right_turn_toward_lane",
+      "engineering_overrides": {
+        "initial_braking": false,
+        "formal_ego_speed_mps": 4.0,
+        "formal_ego_acceleration_mps2": 0.0,
+        "public_road_extension_m": 40.0,
+        "private_wait_s": 0.8,
+        "private_pause_s": 1.2,
+        "turn_parallel_distance_m": 2.0,
+        "turn_final_dx_m": 6.0,
+        "parallel_goal_distance_m": 8.0
+      }
+    },
+    {
+      "id": "DD03_v4_right_continue_parallel",
+      "family": "roadside_motion",
+      "parent_family": "roadside_motion",
+      "role": "development",
+      "execution_state": "SPECIFICATION_ONLY",
+      "parameter_origin": "engineering_design",
+      "coordinate_system": "ego_at_origin_positive_x_forward_positive_y_left",
+      "ego": {
+        "position_m": [
+          0.0,
+          0.0
+        ],
+        "speed_mps": 4.0,
+        "acceleration_mps2": 0.0,
+        "length_m": 4.9,
+        "width_m": 2.0,
+        "goal_x_m": 30.96666666666667
+      },
+      "road": {
+        "straight_lane_half_width_m": 1.75,
+        "corridor_end_x_m": 40.96666666666667,
+        "lateral_escape_allowed": false
+      },
+      "conflict_station_m": 10.966666666666667,
+      "actors": [
+        {
+          "id": "pedestrian_1",
+          "position_m": [
+            10.966666666666667,
+            -2.7
+          ],
+          "radius_m": 0.35,
+          "private_policy": "continue_parallel",
+          "private_nominal_speed_mps": 1.2
+        }
+      ],
+      "opaque_rectangles": [],
+      "initial_checks": {
+        "no_initial_ego_contact": true,
+        "jerk_limited_stop_distance_m": 4.166666666666667,
+        "zero_latency_stop_margin_m": 4.0,
+        "initial_occlusion_ray_checked": false
+      },
+      "expected_comparison": "区分擦近与真正进入车辆扫掠范围；核查可用侧向空间。",
+      "protocol_sha256": "6171c3fa1317083dc062c4e6c5930f0cac0063b52bf8f61afe65a9badf5a73ae",
+      "scenario_id": "S05",
+      "seed": 11005,
+      "parent_spec_id": "DD03_v4_right_continue_parallel",
+      "engineering_overrides": {
+        "initial_braking": true,
+        "formal_ego_speed_mps": 3.5,
+        "formal_ego_acceleration_mps2": -1.0,
+        "public_road_extension_m": 40.0,
+        "private_wait_s": 0.8,
+        "private_pause_s": 1.2,
+        "turn_parallel_distance_m": 2.0,
+        "turn_final_dx_m": 6.0,
+        "parallel_goal_distance_m": 8.0
+      }
+    },
+    {
+      "id": "DD08_v4_right_walk_parallel_outside_route",
+      "family": "no_conflict",
+      "parent_family": "no_conflict",
+      "role": "development",
+      "execution_state": "SPECIFICATION_ONLY",
+      "parameter_origin": "engineering_design",
+      "coordinate_system": "ego_at_origin_positive_x_forward_positive_y_left",
+      "ego": {
+        "position_m": [
+          0.0,
+          0.0
+        ],
+        "speed_mps": 4.0,
+        "acceleration_mps2": 0.0,
+        "length_m": 4.9,
+        "width_m": 2.0,
+        "goal_x_m": 30.96666666666667
+      },
+      "road": {
+        "straight_lane_half_width_m": 1.75,
+        "corridor_end_x_m": 40.96666666666667,
+        "lateral_escape_allowed": false
+      },
+      "conflict_station_m": 10.966666666666667,
+      "actors": [
+        {
+          "id": "pedestrian_1",
+          "position_m": [
+            10.966666666666667,
+            -2.7
+          ],
+          "radius_m": 0.35,
+          "private_policy": "walk_parallel_outside_route",
+          "private_nominal_speed_mps": 1.2
+        }
+      ],
+      "opaque_rectangles": [],
+      "initial_checks": {
+        "no_initial_ego_contact": true,
+        "jerk_limited_stop_distance_m": 4.166666666666667,
+        "zero_latency_stop_margin_m": 4.0,
+        "initial_occlusion_ray_checked": false
+      },
+      "expected_comparison": "按道路允许速度完成通行，记录额外慢行和停车；检查风险解除后的速度恢复。",
+      "protocol_sha256": "6171c3fa1317083dc062c4e6c5930f0cac0063b52bf8f61afe65a9badf5a73ae",
+      "scenario_id": "S06",
+      "seed": 11006,
+      "parent_spec_id": "DD08_v4_right_walk_parallel_outside_route",
+      "engineering_overrides": {
+        "initial_braking": false,
+        "formal_ego_speed_mps": 4.0,
+        "formal_ego_acceleration_mps2": 0.0,
+        "public_road_extension_m": 40.0,
+        "private_wait_s": 0.8,
+        "private_pause_s": 1.2,
+        "turn_parallel_distance_m": 2.0,
+        "turn_final_dx_m": 6.0,
+        "parallel_goal_distance_m": 8.0
+      }
+    },
+    {
+      "id": "DD08_v4_right_stand_outside_route",
+      "family": "no_conflict",
+      "parent_family": "no_conflict",
+      "role": "development",
+      "execution_state": "SPECIFICATION_ONLY",
+      "parameter_origin": "engineering_design",
+      "coordinate_system": "ego_at_origin_positive_x_forward_positive_y_left",
+      "ego": {
+        "position_m": [
+          0.0,
+          0.0
+        ],
+        "speed_mps": 4.0,
+        "acceleration_mps2": 0.0,
+        "length_m": 4.9,
+        "width_m": 2.0,
+        "goal_x_m": 30.96666666666667
+      },
+      "road": {
+        "straight_lane_half_width_m": 1.75,
+        "corridor_end_x_m": 40.96666666666667,
+        "lateral_escape_allowed": false
+      },
+      "conflict_station_m": 10.966666666666667,
+      "actors": [
+        {
+          "id": "pedestrian_1",
+          "position_m": [
+            10.966666666666667,
+            -2.7
+          ],
+          "radius_m": 0.35,
+          "private_policy": "stand_outside_route",
+          "private_nominal_speed_mps": 1.2
+        }
+      ],
+      "opaque_rectangles": [],
+      "initial_checks": {
+        "no_initial_ego_contact": true,
+        "jerk_limited_stop_distance_m": 4.166666666666667,
+        "zero_latency_stop_margin_m": 4.0,
+        "initial_occlusion_ray_checked": false
+      },
+      "expected_comparison": "按道路允许速度完成通行，记录额外慢行和停车；检查风险解除后的速度恢复。",
+      "protocol_sha256": "6171c3fa1317083dc062c4e6c5930f0cac0063b52bf8f61afe65a9badf5a73ae",
+      "scenario_id": "S07",
+      "seed": 11007,
+      "parent_spec_id": "DD08_v4_right_stand_outside_route",
+      "engineering_overrides": {
+        "initial_braking": true,
+        "formal_ego_speed_mps": 3.5,
+        "formal_ego_acceleration_mps2": -1.0,
+        "public_road_extension_m": 40.0,
+        "private_wait_s": 0.8,
+        "private_pause_s": 1.2,
+        "turn_parallel_distance_m": 2.0,
+        "turn_final_dx_m": 6.0,
+        "parallel_goal_distance_m": 8.0
+      }
+    }
+  ],
+  "methods": [
+    "cv",
+    "damped_state"
+  ],
+  "step_us": 100000,
+  "replan_ticks": 5,
+  "history_points": 21,
+  "forecast_steps": 50,
+  "timeout_s": 20.0,
+  "control_delay_us": 0,
+  "observation_delay_us": 0,
+  "visibility": {
+    "range_m": 60.0,
+    "occlusion": "none_explicit_scope"
+  },
+  "recovery": {
+    "clear_confirmation_us": 200000,
+    "maximum_observation_gap_us": 150000,
+    "extra_clearance_m": 0.0,
+    "outside_clearance_y_m": 1.85,
+    "role": "candidate proposal only; common prediction/risk/backup filtering"
+  },
+  "safety": {
+    "predicted_contact_probability_max": 0.0,
+    "terminal_backup_required": true,
+    "desired_clearance_m": 0.5,
+    "backup_certificate_kind": "model_conditional_backup"
+  },
+  "notes": "Engineering development distribution. Future actor path, branch and triggers excluded from predictor request.",
+  "constraints": {
+    "max_deceleration_mps2": 3.0,
+    "max_acceleration_mps2": 2.0,
+    "max_abs_jerk_mps3": 4.0
+  },
+  "parent_protocol_sha256": "a85d8d42c7ab1e9cbf49aae282dfeefeffc31bd678afe3b45bea08b94153990f"
+}

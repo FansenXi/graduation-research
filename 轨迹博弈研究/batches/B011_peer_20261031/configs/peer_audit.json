@@ -1,0 +1,10 @@
+{
+  "initial_position_tolerance_m": 0.01,
+  "initial_velocity_tolerance_mps": 0.01,
+  "ego_position_tolerance_m": 0.25,
+  "ego_velocity_tolerance_mps": 0.25,
+  "crosser_position_tolerance_m": 0.01,
+  "crosser_velocity_tolerance_mps": 0.01,
+  "minimum_common_prefix_sim_s": 3.0,
+  "purpose": "Pre-risk paired comparison and same-state peer-swap witness"
+}

@@ -1,0 +1,38 @@
+{
+  "status": "frozen_before_replay",
+  "modes": [
+    "cv",
+    "goal_cv",
+    "independent",
+    "joint",
+    "phase_joint"
+  ],
+  "horizons_s": [
+    0.2,
+    0.6,
+    1.0,
+    2.0,
+    3.0,
+    6.0
+  ],
+  "sample_stride_frames": 20,
+  "development": {
+    "run": "batches/B008_mixed_20261031/records/raw/mixed_intervention6_v2",
+    "audit": "batches/B008_mixed_20261031/results/intervention6/mixed_response_audit.json"
+  },
+  "validation": {
+    "run": "batches/B011_peer_20261031/records/raw/peer_gate4_v1",
+    "audit": "batches/B011_peer_20261031/results/peer4/mixed_response_audit.json",
+    "holdout_selection": "seed109 or peer_variant merge_late",
+    "repeat_selection": "seed101 and peer_variant merge_early"
+  },
+  "road_geometry": {
+    "merge_conflict_s_m": 16.0,
+    "cross_conflict_s_m": 26.0,
+    "ego_goal_s_m": 40.0,
+    "merger_goal_s_m": 20.0,
+    "cross_goal_lateral_m": -6.0
+  },
+  "movement_threshold_mps": 0.2,
+  "evaluation_labels": "Future decision-mode changes and future NPC states; classifier receives actor history only."
+}

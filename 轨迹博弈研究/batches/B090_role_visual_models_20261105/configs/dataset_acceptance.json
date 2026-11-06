@@ -1,0 +1,8 @@
+{
+  "stage": "offline_review_after_physical_audit",
+  "quality_reference": "batches/B088_targeted_game_production_20261105/configs/campaign.json",
+  "required_outcome": "complete",
+  "maximum_contact_frames": 0,
+  "minimum_clearance_m": 0.3,
+  "required_model_parse_rate": 1.0
+}

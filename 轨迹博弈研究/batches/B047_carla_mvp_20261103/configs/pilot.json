@@ -1,0 +1,10 @@
+{
+  "suite": "pilot",
+  "carla_quality": "Low",
+  "cases": [
+    "belief_hold_s1841",
+    "belief_yield_s1841",
+    "rule_hold_s1841",
+    "rule_yield_s1841"
+  ]
+}

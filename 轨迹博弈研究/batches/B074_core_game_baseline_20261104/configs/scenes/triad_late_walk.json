@@ -1,0 +1,373 @@
+{
+  "schema_version": "trajectory_run.v2",
+  "architecture_id": "trajectory_game.core.v2.3",
+  "carla_quality": "Low",
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "scene": {
+    "family": "merge_pedestrian",
+    "map": {
+      "name": "Town10HD_Opt",
+      "route_index": 0,
+      "route_length_m": 80.0,
+      "road_frame": "road_s_l_right_v1",
+      "expected_route_origin_xy_m": [
+        -28.581729889,
+        140.535552979
+      ],
+      "expected_route_yaw_deg": 0.352127075,
+      "route_origin_tolerance_m": 0.05,
+      "route_yaw_tolerance_deg": 0.2,
+      "lane_center_tolerance_m": 0.35,
+      "lane_check_s_m": [
+        0.0,
+        8.0,
+        18.0,
+        40.0,
+        75.0
+      ]
+    },
+    "road_frame": "road_s_l_right_v1",
+    "public_geometry": {
+      "ego_lane_lateral_bounds_m": [
+        -1.75,
+        1.75
+      ],
+      "conflict_s_m": 25.5,
+      "conflict_margin_m": 0.35,
+      "merge": {
+        "source_lane_l_m": -3.5,
+        "target_lane_l_m": 0.0,
+        "lane_width_m": 3.5,
+        "start_s_m": 8.0,
+        "end_s_m": 33.0
+      }
+    },
+    "actors": [
+      {
+        "actor_id": "ego",
+        "role": "ego",
+        "kind": "vehicle",
+        "blueprint": "vehicle.lincoln.mkz_2020",
+        "point_half_extent_m": [
+          2.4462,
+          0.91835
+        ],
+        "initial_state": {
+          "position_sl_m": [
+            0.0,
+            0.0
+          ],
+          "velocity_sl_m": [
+            0.0,
+            0.0
+          ],
+          "body_heading_rad": 0.0
+        },
+        "task": {
+          "final_goal": {
+            "goal_ref": "ego.final",
+            "owner_actor_id": "ego",
+            "kind": "final",
+            "region": {
+              "center_sl_m": [
+                40.0,
+                0.0
+              ],
+              "radius_m": 0.5
+            }
+          },
+          "completion_rule": "past_goal_line",
+          "dwell_frames": 2,
+          "runout_s_m": 75.0
+        },
+        "executor": {
+          "throttle_gain": 0.55,
+          "brake_gain": 0.6,
+          "maximum_throttle": 0.7,
+          "maximum_brake": 1.0,
+          "integral_gain": 0.2,
+          "integral_limit": 3.0,
+          "stop_hold_target_limit_mps": 0.05,
+          "stop_hold_brake": 1.0,
+          "kind": "vehicle_pi",
+          "mode": "pi_hold"
+        },
+        "motion": {
+          "desired_speed_mps": 6.0,
+          "max_speed_mps": 6.0,
+          "acceleration_limit": 2.0,
+          "deceleration_limit": 4.0,
+          "heading_rate_limit": 0.5
+        },
+        "ego_segments": [
+          {
+            "from_frame": 0,
+            "until_frame": 40,
+            "target_speed_mps": 3.0
+          },
+          {
+            "from_frame": 40,
+            "until_frame": 280,
+            "target_speed_mps": 3.0
+          },
+          {
+            "from_frame": 280,
+            "until_frame": 740,
+            "target_speed_mps": 6.0
+          }
+        ]
+      },
+      {
+        "actor_id": "merger",
+        "role": "npc",
+        "kind": "vehicle",
+        "blueprint": "vehicle.tesla.model3",
+        "point_half_extent_m": [
+          2.3959,
+          1.0817
+        ],
+        "initial_state": {
+          "position_sl_m": [
+            8.0,
+            -3.5
+          ],
+          "velocity_sl_m": [
+            0.0,
+            0.0
+          ],
+          "body_heading_rad": 0.0
+        },
+        "task": {
+          "final_goal": {
+            "goal_ref": "merger.final",
+            "owner_actor_id": "merger",
+            "kind": "final",
+            "region": {
+              "center_sl_m": [
+                40.0,
+                0.0
+              ],
+              "radius_m": 0.5
+            }
+          },
+          "completion_rule": "past_goal_line",
+          "dwell_frames": 2,
+          "runout_s_m": 75.0
+        },
+        "behavior": {
+          "kind": "mobil_merge",
+          "mobil": {
+            "id": "idm_mobil_v1",
+            "style": "base",
+            "idm": {
+              "desired_speed_mps": 3.0,
+              "acceleration_mps2": 1.5,
+              "comfortable_braking_mps2": 2.0,
+              "minimum_gap_m": 1.0,
+              "time_headway_s": 1.0,
+              "speed_exponent": 4.0
+            },
+            "assumed_follower_idm": {
+              "desired_speed_mps": 6.0,
+              "acceleration_mps2": 1.5,
+              "comfortable_braking_mps2": 2.0,
+              "minimum_gap_m": 1.0,
+              "time_headway_s": 1.0,
+              "speed_exponent": 4.0
+            },
+            "politeness": 0.25,
+            "safe_braking_mps2": 3.0,
+            "lane_change_threshold_mps2": 0.15,
+            "reference_maximum_braking_mps2": 6.0,
+            "reference_braking_preview_s": 0.5,
+            "required_observed_actor_ids": [
+              "ego"
+            ],
+            "required_neighbor_id": "ego",
+            "decision_start_frame": 145,
+            "max_observation_age_frames": 4,
+            "virtual_stop_s_m": 18.0,
+            "merge_length_m": 11.5,
+            "alignment_tolerance_m": 0.4,
+            "alignment_heading_rad": 0.08726646259971647
+          },
+          "semantic_speed_tolerance_mps": 0.01
+        },
+        "observation": {
+          "range_m": 80.0,
+          "delay_frames": 2
+        },
+        "reaction_delay": {
+          "kind": "fixed",
+          "frames": 2
+        },
+        "executor": {
+          "throttle_gain": 0.55,
+          "brake_gain": 0.6,
+          "maximum_throttle": 0.7,
+          "maximum_brake": 1.0,
+          "integral_gain": 0.2,
+          "integral_limit": 3.0,
+          "stop_hold_target_limit_mps": 0.05,
+          "stop_hold_brake": 1.0,
+          "kind": "vehicle_pi_steer",
+          "mode": "pi_track",
+          "steering_gain_per_m": 1.15,
+          "steering_soft_speed_mps": 1.4,
+          "max_wheel_angle_rad": 0.7853981633974483,
+          "wheelbase_m": 2.875,
+          "steer_limit": 0.6
+        },
+        "motion": {
+          "desired_speed_mps": 3.0,
+          "max_speed_mps": 3.0,
+          "acceleration_limit": 1.5,
+          "deceleration_limit": 6.0,
+          "heading_rate_limit": 1.0
+        }
+      },
+      {
+        "actor_id": "crosser",
+        "role": "npc",
+        "kind": "pedestrian",
+        "blueprint": "walker.pedestrian.0050",
+        "point_half_extent_m": [
+          0.18768,
+          0.18768
+        ],
+        "initial_state": {
+          "position_sl_m": [
+            25.5,
+            4.2
+          ],
+          "velocity_sl_m": [
+            0.0,
+            0.0
+          ],
+          "body_heading_rad": -1.5707963267948966
+        },
+        "task": {
+          "final_goal": {
+            "goal_ref": "crosser.final",
+            "owner_actor_id": "crosser",
+            "kind": "final",
+            "region": {
+              "center_sl_m": [
+                25.5,
+                -6.0
+              ],
+              "radius_m": 1.2
+            }
+          },
+          "completion_rule": "inside_goal_and_stopped",
+          "dwell_frames": 2
+        },
+        "behavior": {
+          "kind": "rule",
+          "decision_start_frame": 143,
+          "candidate_speeds_mps": [
+            1.0,
+            1.3219421558508135,
+            1.6
+          ],
+          "rule_time_margin_s": 0.8730154225592931,
+          "semantic_speed_tolerance_mps": 0.001
+        },
+        "observation": {
+          "range_m": 80.0,
+          "delay_frames": 2,
+          "attention_probability": 1.0,
+          "supported_visibility": "range_only"
+        },
+        "feature_spec": {
+          "max_age_frames": 4
+        },
+        "reaction_delay": {
+          "kind": "fixed",
+          "frames": 5
+        },
+        "response": {
+          "horizon_frames": 160,
+          "step_frames": 1,
+          "other_reaction_delay_frames": 6,
+          "yield_deceleration_mps2": 3.0,
+          "resume_acceleration_mps2": 1.5,
+          "max_speed_mps": 6.0,
+          "model_version": "engineering_initial_v1"
+        },
+        "executor": {
+          "kind": "walker"
+        },
+        "motion": {
+          "desired_speed_mps": 1.3219421558508135,
+          "max_speed_mps": 1.8,
+          "acceleration_limit": 2.5,
+          "deceleration_limit": 2.5,
+          "heading_rate_limit": 1.5707963267948966,
+          "walker_acceleration_gain": 0.07383385837916129
+        },
+        "belief": {
+          "hypothesis_names": [
+            "CRUISE",
+            "YIELD",
+            "RESUME"
+          ],
+          "initial_probabilities": [
+            0.6,
+            0.3,
+            0.1
+          ],
+          "transition_matrix": [
+            [
+              0.9,
+              0.08,
+              0.02
+            ],
+            [
+              0.05,
+              0.9,
+              0.05
+            ],
+            [
+              0.08,
+              0.02,
+              0.9
+            ]
+          ],
+          "observation_uncertainty": 0.2,
+          "probability_floor": 0.0001,
+          "model_version": "engineering_initial_v1"
+        }
+      }
+    ],
+    "timeout_frames": 700,
+    "tail_frames": 40,
+    "warmup_frames": 60
+  },
+  "episodes": [
+    {
+      "episode_id": "triad_crossing",
+      "seed": 23831
+    }
+  ],
+  "resources": {
+    "backend": "point"
+  },
+  "recording": {
+    "trace_format": "jsonl"
+  },
+  "evaluation": {
+    "stagnation_window_frames": 40
+  },
+  "source_manifest": {
+    "basis": "batches/B068_triad_ego_branch_20261103/records/raw/triad_branch_v1/cases/triad_late_hold/source/input_config.json",
+    "basis_sha256": "609f8ce062353f9046be647377fc31631c956f6c072aec3dcdce923782d023c6"
+  }
+}

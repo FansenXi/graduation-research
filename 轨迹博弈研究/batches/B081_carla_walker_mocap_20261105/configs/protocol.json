@@ -1,0 +1,86 @@
+{
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "carla_quality": "Low",
+  "seed": 10429,
+  "warmup_frames": 18,
+  "tracking_gain": 3.0,
+  "speed_cap_mps": 2.0,
+  "car_blueprint": "vehicle.lincoln.mkz_2020",
+  "walker_blueprint": "walker.pedestrian.0001",
+  "cases": [
+    {
+      "id": "turn_native",
+      "pose": "native",
+      "clip": "turn",
+      "walker_s_m": 6.8,
+      "walker_l_m": 0.8,
+      "car_speed_mps": 0.0,
+      "motion_yaw_deg": -90.0
+    },
+    {
+      "id": "turn_mocap",
+      "pose": "mocap",
+      "clip": "turn",
+      "walker_s_m": 6.8,
+      "walker_l_m": 0.8,
+      "car_speed_mps": 0.0,
+      "motion_yaw_deg": -90.0
+    },
+    {
+      "id": "side_native",
+      "pose": "native",
+      "clip": "side",
+      "walker_s_m": 6.8,
+      "walker_l_m": 0.8,
+      "car_speed_mps": 0.0,
+      "motion_yaw_deg": -90.0
+    },
+    {
+      "id": "side_mocap",
+      "pose": "mocap",
+      "clip": "side",
+      "walker_s_m": 6.8,
+      "walker_l_m": 0.8,
+      "car_speed_mps": 0.0,
+      "motion_yaw_deg": -90.0
+    },
+    {
+      "id": "contact_native",
+      "pose": "native",
+      "clip": "side",
+      "walker_s_m": 6.8,
+      "walker_l_m": 0.35,
+      "car_speed_mps": 3.7,
+      "motion_yaw_deg": -90.0
+    },
+    {
+      "id": "contact_mocap",
+      "pose": "mocap",
+      "clip": "side",
+      "walker_s_m": 6.8,
+      "walker_l_m": 0.35,
+      "car_speed_mps": 3.7,
+      "motion_yaw_deg": -90.0
+    }
+  ]
+}

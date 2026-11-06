@@ -1,0 +1,24 @@
+{
+  "version": "pilot_candidate_diagnosis_v1",
+  "purpose": "GT-selected gap diagnosis on frozen 16-case/40-query development cohort",
+  "pack_manifest_sha256": "6d2be1966f921f0c17c1928c13f849e217893a2896547dd1b9518554ec14cdd5",
+  "bank_config_sha256": "a2a7b218f5cf372ee9c761a4983d03918bc563be7ec83ddcfe2e6e234018d6b8",
+  "phase_delay_s": [
+    0.0,
+    -0.5,
+    0.5,
+    1.0,
+    1.5
+  ],
+  "speed_rates": [
+    1.0,
+    0.5,
+    0.75,
+    1.25,
+    1.5
+  ],
+  "dt_s": 0.1,
+  "scoring_steps": 30,
+  "selection": "GT chooses the best candidate and time transform only for diagnostic headroom; no fitted predictor",
+  "training_enabled": false
+}

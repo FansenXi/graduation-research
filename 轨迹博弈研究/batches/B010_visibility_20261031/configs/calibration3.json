@@ -1,0 +1,48 @@
+{
+  "protocol_id": "visibility_calibration3_grounded_v2",
+  "status": "frozen",
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "carla_quality": "Epic",
+  "cases": [
+    "clear",
+    "static",
+    "blink"
+  ],
+  "seeds": [
+    113
+  ],
+  "expected_episodes": 3,
+  "duration_s": 10.0,
+  "crosser_start_s": 3.0,
+  "blink_start_s": 2.0,
+  "blink_end_s": 4.0,
+  "crosser_s_m": 22.0,
+  "crosser_y_m": 4.2,
+  "crosser_goal_y_m": -4.2,
+  "crosser_speed_mps": 1.3,
+  "crosser_semantic_tags": [
+    12
+  ],
+  "occluder_blueprint": "vehicle.carlamotors.carlacola",
+  "occluder_s_m": 12.0,
+  "occluder_y_m": 3.2,
+  "camera_location_m": [
+    -1.5,
+    0.0,
+    2.0
+  ],
+  "image_size": [
+    1024,
+    512
+  ],
+  "fov_deg": 110.0,
+  "minimum_visible_pixels": 4,
+  "maximum_track_age_s": 2.0,
+  "purpose": "Calibrate visible, cold-start occluded and transiently occluded observations before closed-loop planning.",
+  "minimum_calibration_frames": 20,
+  "blink_minimum_hidden_frames": 10,
+  "occluder_settle_frames": 20,
+  "maximum_settling_speed_mps": 0.05
+}

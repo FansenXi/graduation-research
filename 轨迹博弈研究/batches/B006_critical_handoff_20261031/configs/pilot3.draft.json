@@ -1,0 +1,70 @@
+{
+  "protocol_id": "critical_handoff_pilot3_v1",
+  "families": [
+    "vehicle_merge"
+  ],
+  "seeds": [
+    97
+  ],
+  "conditions": [
+    "responsive"
+  ],
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "carla_quality": "Epic",
+  "conflict_s_m": 22.0,
+  "merge_conflict_s_m": 18.0,
+  "other_goal_s_m": 22.0,
+  "ego_goal_s_m": 40.0,
+  "timeout_sim_s": 30.0,
+  "timeout_wall_s": 2400.0,
+  "cruise_speed_mps": 6.0,
+  "methods": [
+    "cv",
+    "response",
+    "response_unconditioned"
+  ],
+  "initial_variants": [
+    {
+      "id": "critical",
+      "merge_conflict_s_m": 16.0,
+      "other_goal_s_m": 20.0
+    }
+  ],
+  "planning": {
+    "dt_s": 0.2,
+    "horizon_steps": 30,
+    "cruise_speed_mps": 6.0,
+    "slow_speed_mps": 1.5,
+    "maximum_acceleration_mps2": 2.0,
+    "maximum_braking_mps2": 4.0,
+    "collision_weight": 500.0,
+    "clearance_weight": 5.0,
+    "ego_progress_weight": 1.0,
+    "other_progress_weight": 2.0,
+    "comfort_weight": 0.05,
+    "waiting_weight": 0.2,
+    "tail_risk_weight": 0.25,
+    "maximum_candidate_speed_mps": 6.0
+  },
+  "planning_interval_frames": 4,
+  "npc_exit_s_m": 75.0,
+  "status": "draft",
+  "expected_episodes": 3,
+  "paired_groups": 1,
+  "design_basis": {
+    "screen": "B005/results/critical_screen/critical_states.json",
+    "purpose": "Use a common executed prefix before planner handoff; measure candidate dependence while the NPC has not committed.",
+    "comparison": "CV, conditional response and unconditioned response share candidates, objectives and controls.",
+    "scope": "Pilot chooses a physically reached critical state; generalization uses held-out variants."
+  },
+  "ego_exit_s_m": 75.0,
+  "post_completion_sim_s": 2.0,
+  "ego_goal_mode": "pass_through",
+  "ego_prefix_duration_s": 2.0,
+  "ego_prefix_target_speed_mps": 3.0,
+  "npc_parameter_overrides": {
+    "decision_start_s": 3.0
+  }
+}

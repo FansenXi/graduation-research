@@ -1,0 +1,30 @@
+{
+  "schema_version": "four_family_source_registry_v1",
+  "path_base": "project",
+  "sources": {
+    "fixed_design": {
+      "path": "batches/B063_interaction_program/interaction/paired_scene_design_v1.json",
+      "sha256": "c5a250c15f18c859d2f434ed3d0f5e8bd21127efb701e6207d8d574dc5c9effa"
+    },
+    "fixed_protocol": {
+      "path": "batches/B064_direction_portfolio/interaction/protocol_v1.json",
+      "sha256": "170218379e1393321725d34148604dfa56f68775b775ca3520b0914bf9f78edf"
+    },
+    "engine": {
+      "path": "batches/B064_direction_portfolio/interaction/run_pair_probe.py",
+      "sha256": "9c66f3a973f2852fa015e4920652986c0ed4f6b3d9428e34ffa5589d791865ab"
+    },
+    "rolling": {
+      "path": "batches/B065_paired_validation/rolling/run_rolling_probe.py",
+      "sha256": "6eb662dd712592482b9c49b32bced9c7889c0f1a3fda95f8cd9933eefaa5c794"
+    },
+    "cost": {
+      "path": "batches/B054_interaction_probe/mechanism_protocol_v1_1.json",
+      "sha256": "c43afc8a3022e27a8b4d91ac23075b438bb723079b0d5dac0b47673a51e5e9d6"
+    },
+    "route_geometry": {
+      "path": "batches/B069_recorded_geometry/decision/route_geometry.py",
+      "sha256": "e423e79c7b2cf208b861af07dfe44b8c1d6a9218201699a870392b5b6f3ffd7c"
+    }
+  }
+}

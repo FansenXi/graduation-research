@@ -1,0 +1,23 @@
+{
+  "physics_dt_s": 0.05,
+  "horizons_s": [2, 4, 6],
+  "commands_lag_frames": 1,
+  "synthetic_observation_delay_frames": 2,
+  "candidate_speeds_mps": {"hold": 4.5, "slow": 1.5, "stop": 0.0},
+  "intervention_frames": 60,
+  "release_target_mps": 4.5,
+  "ego_acceleration_mps2": 2.0,
+  "ego_braking_mps2": 4.0,
+  "pedestrian_nominal_speed_mps": 1.2,
+  "pedestrian_acceleration_mps2": 2.5,
+  "pedestrian_reaction_frames": 5,
+  "pedestrian_min_acceptance_gap_s": 0.6,
+  "stopped_speed_mps": 0.1,
+  "uncertain_start_after_frames": 15,
+  "expanded_crossing_lateral_margin_m": 2.5,
+  "safety_buffer_m": 0.25,
+  "response_weights": {"gap": 0.5, "wait_for_pass": 0.25, "spontaneous_start": 0.25},
+  "cost_weights": {"risk": 8.0, "ego_progress_deficit": 1.0, "ego_wait": 0.25, "pedestrian_wait": 0.3, "ego_effort": 0.1},
+  "mutual_wait_frames": [63, 100, 475, 565, 600],
+  "timing_repeats": 16
+}

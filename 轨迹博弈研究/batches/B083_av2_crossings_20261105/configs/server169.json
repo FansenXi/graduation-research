@@ -1,0 +1,40 @@
+{
+  "schema_version": "0.1",
+  "server": "10.128.131.169",
+  "remote_root": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_research/batches/B083_av2_crossings_20261105",
+  "carla_root": "/desay200T/ct/dev/uid06604/dev/vla/open_explorer/interaction_prototype_20261028/carla_integration_20261029_v1/runtime/CARLA_0.9.16",
+  "carla_python": "/desay200T/ct/dev/uid06604/dev/vla/open_explorer/interaction_prototype_20261028/carla_integration_20261029_v1/vendor/carla_python",
+  "host_runtime_libs": "/desay200T/ct/dev/uid06604/dev/vla/open_explorer/interaction_prototype_20261028/carla_integration_20261029_v1/vendor/host_runtime_libs",
+  "carla_version": "0.9.16",
+  "client_container": "xfs-grad-trajectory169-gpu4-v2",
+  "render_backend": "isolated_container",
+  "graphics_adapter_index": 0,
+  "vulkan_icd_library": "libEGL_nvidia.so.0",
+  "gpu_index": 4,
+  "gpu_uuid": "GPU-2b60ac37-9277-0c8e-3b3a-1a81b9f5b487",
+  "gpu_lock": "/desay200T/ct/dev/uid06604/dev/gpu169_4_operator.lock",
+  "rpc_port": 22600,
+  "streaming_port": 22601,
+  "quality": "Low",
+  "server_ready_timeout_s": 120,
+  "sensor_timeout_s": 25,
+  "simulation_dt_s": 0.05,
+  "cpu_threads": 4,
+  "smoke_image_size": [
+    320,
+    180
+  ],
+  "resources_root": "/desay200T/ct/dev/uid06604/dev/grad/trajectory_game_baseline_20261030",
+  "client_script": "physical_client.py",
+  "source_files": [
+    "physical_client.py",
+    "prepare_cases.py",
+    "acquire.py",
+    "configs/physical_cases.json",
+    "configs/physical_protocol.json",
+    "configs/server169.json"
+  ],
+  "run_stage": "running_av2_crossings",
+  "capture_inference_gpu": false,
+  "model_usage": "Fixed-action scenario screening. No inference."
+}

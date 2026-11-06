@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "registration_stage": "Before independent NPC physical action-response cases",
+  "expected_cases": 6,
+  "expected_action_pairs": 3,
+  "permitted_scientific_statuses": ["completed", "timeout", "collision"],
+  "minimum_pairs_with_NPC_goal_feasible": 3,
+  "minimum_pairs_with_response_signal": 2,
+  "response_signal": {
+    "absolute_commit_time_difference_s_gte": 0.5,
+    "pre_risk_maximum_NPC_position_difference_m_gte": 0.5,
+    "combination": "Either observed commit-time difference or pre-risk trajectory difference"
+  },
+  "goal_feasibility": "At least one action in every matched pair reaches the NPC road goal",
+  "failure_action": "Preserve all cases, diagnose participant control or scene response, then freeze any revision in a new release before the method-transfer study"
+}

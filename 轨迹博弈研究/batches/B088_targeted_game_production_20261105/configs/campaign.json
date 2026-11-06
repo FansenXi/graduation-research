@@ -1,0 +1,21 @@
+{
+  "road_catalog": "batches/B085_av2_custom_crossings_20261105/results/road_approaches.json",
+  "history_s": 1.0,
+  "horizon_s": 4.0,
+  "response_displacement_m": 0.05,
+  "min_lead_s": 0.4,
+  "min_clearance_m": 0.3,
+  "max_physical_rounds": 2,
+  "max_point_per_role": 6,
+  "excluded_sources": [
+    "409dcc51-4467-4b26-a0f9-baa031cdc8f3",
+    "d0ccbbdd-5db1-4ded-a095-91800e5da7b3",
+    "d0273592-b2ac-4a85-bd8c-07779a32eea8"
+  ],
+  "targets": [
+    {"role":"pedestrian","quota":1,"speed_mps":[3.7,4.5],"distance_m":[13.5,16.5],
+     "preferred_speed_mps":4.15,"preferred_distance_m":14.6,"npc_offset_m":3.0,"npc_time_margin_s":1.0},
+    {"role":"bicycle","quota":1,"speed_mps":[3.8,4.5],"distance_m":[17.5,21.0],
+     "preferred_speed_mps":4.15,"preferred_distance_m":19.0,"npc_offset_m":3.6,"npc_time_margin_s":0.25}
+  ]
+}

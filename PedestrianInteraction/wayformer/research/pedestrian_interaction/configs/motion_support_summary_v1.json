@@ -1,0 +1,6 @@
+{
+  "version": "motion_support_summary_v1_20261030",
+  "status": "DIAGNOSTIC_NO_RELABELING",
+  "step_concentration_sensitivity": [0.3, 0.4, 0.5, 0.6],
+  "purpose": "Quantify concentration of observed path in one update and the coverage of a robust geometry stratum"
+}

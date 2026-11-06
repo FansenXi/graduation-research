@@ -1,0 +1,6 @@
+{
+  "probe_id": "goal_braking_candidate_diagnostic_v1",
+  "source_run": "batches/B002_methods_20261030/records/raw/method_pilot_v1",
+  "terminal_stop_offset_m": 0.25,
+  "terminal_lookahead_s": 0.2
+}

@@ -1,0 +1,52 @@
+{
+  "protocol_id": "motion_prior_validation_selection_v1",
+  "registration_time": "2026-10-31T13:11:41.024181+00:00",
+  "execution": "CPU only, no weight training",
+  "CPU_threads": 4,
+  "maximum_wall_s": 180,
+  "dataset_sha256": "414db493d4f765112275b8381098bb9f3175ea5ca2ea0f1fec070911e71e81d7",
+  "split_counts": [
+    1776,
+    581,
+    536
+  ],
+  "projection": {
+    "protocol_id": "causal_public_route_projection_v1",
+    "dt_s": 0.2,
+    "maximum_speed_mps": {
+      "vehicle_merge": 6.0,
+      "pedestrian_cross": 3.0,
+      "bicycle_cross": 6.0
+    },
+    "crossing_goal_y_m": -4.2,
+    "vehicle_route": "forward progress and monotone approach to current-lane center",
+    "crossing_route": "fixed longitudinal crossing position and monotone lateral passage",
+    "fitting": "fixed public scenario geometry and speed bounds; checkpoints unchanged"
+  },
+  "families": [
+    "vehicle_merge",
+    "pedestrian_cross",
+    "bicycle_cross"
+  ],
+  "methods": [
+    "blend",
+    "velocity_anchor"
+  ],
+  "tau_grid_s": [
+    0.2,
+    0.5,
+    1.0,
+    2.0
+  ],
+  "baseline_in_selection": true,
+  "selection": {
+    "unit": "per-model per-family; equal physical-trace-cluster weights",
+    "criterion": "minimum mean(FDE0.2,FDE1) subject to ADE6 <=1.05*baseline ADE6; ties use ADE6 then candidate order",
+    "maximum_ADE6_ratio": 1.05,
+    "test_use": "Evaluate only selected parameters after selection.json is written; test is the existing development benchmark"
+  },
+  "checkpoints": {
+    "conditional": "c5d992b071eca2f8abc987cedd5305d5b91492a79528763f572ae8e43e0b9806",
+    "unconditioned": "5a5788b6166f33d32e24dac4dc4938f6505bdeeb2caa65a497342a9e409acc10"
+  }
+}

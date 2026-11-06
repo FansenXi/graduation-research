@@ -1,0 +1,72 @@
+{
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "audit": {
+    "prefix_position_m": 0.01,
+    "prefix_speed_mps": 0.01,
+    "prefix_heading_rad": 0.01,
+    "control_tolerance": 1e-05,
+    "actor_response_m": 0.02
+  },
+  "carla_quality": "Low",
+  "protocol_id": "b078_simlingo_native_baseline",
+  "model": {
+    "upstream_source_commit": "743b243afd6cf5ff51b9fa1f8cac86f22d569684",
+    "weights_revision": "26c7c89e797d4e25bbf640013317af8da26a5454",
+    "weights_sha256": "ec8943723d266ee9f5f56f45d153a163b22616960bfccb741965ea5daa700d28",
+    "backbone_revision": "0d75ccd166b1d0b79446ae6c5d1a4a667f1e6187"
+  },
+  "scenarios": [
+    {
+      "name": "walker_first",
+      "family": "pedestrian_cross",
+      "native_start_frame": 34,
+      "source": "batches/B077_response_policy_comparison_20261104/configs/scenes/walker_first.json",
+      "source_sha256": "f2d54d8bd26b9777d5152579e86c16024a53b1f6b29fd8362cd10d15730e2c55",
+      "template_sha256": "fb892e807d82eee13bc826311e4a93b7433794cd56974f6ae8d25e37df521385"
+    },
+    {
+      "name": "walker_stop",
+      "family": "pedestrian_cross",
+      "native_start_frame": 34,
+      "source": "batches/B077_response_policy_comparison_20261104/configs/scenes/walker_stop.json",
+      "source_sha256": "121dda6311ea96c74bf0817fd0f3a9662fca3a18115c610ad057fde9cbab7d74",
+      "template_sha256": "ba51b1b9e76279d56cbed1e2104f063492a40a35cf7d73bc1d00d25e3452377f"
+    },
+    {
+      "name": "merge_short_gap",
+      "family": "vehicle_merge",
+      "native_start_frame": 130,
+      "source": "batches/B077_response_policy_comparison_20261104/configs/scenes/merge_short_gap.json",
+      "source_sha256": "c758c4328155c5b5ea26bbc2501aa98c8224e80195960d420a6ccadda617b292",
+      "template_sha256": "9ddd9ed9e338fadb18fe2aa31b52c77c84f015fc8c7d60e351ca42daebb63bf5"
+    }
+  ]
+}

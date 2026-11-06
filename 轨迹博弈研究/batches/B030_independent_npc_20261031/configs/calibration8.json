@@ -1,0 +1,93 @@
+{
+  "protocol_id": "independent_NPC_tracking8_v1",
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "carla_quality": "Epic",
+  "vehicle_type": "vehicle.tesla.model3",
+  "expected_episodes": 8,
+  "warmup_frames": 60,
+  "simulation_dt_s": 0.05,
+  "duration_s": 16.0,
+  "target_step_down_s": 12.0,
+  "controllers": [
+    "p_hold",
+    "pi_hold"
+  ],
+  "controller": {
+    "throttle_gain": 0.55,
+    "brake_gain": 0.6,
+    "maximum_throttle": 0.7,
+    "maximum_brake": 1.0,
+    "integral_gain": 0.2,
+    "integral_limit": 3.0,
+    "stop_hold_target_limit_mps": 0.05,
+    "stop_hold_brake": 1.0,
+    "anti_windup": "conditional integration when the effort is unsaturated or error drives it inward"
+  },
+  "metrics": {
+    "steady_window_s": [
+      10.0,
+      12.0
+    ],
+    "zero_target_window_s": [
+      12.0,
+      16.0
+    ],
+    "settling_speed_error_mps": 0.1,
+    "settling_window_s": 1.0,
+    "maximum_lateral_m": 3.5
+  },
+  "image_size": [
+    640,
+    320
+  ],
+  "camera_location_m": [
+    -1.5,
+    0.0,
+    2.0
+  ],
+  "fov_deg": 110.0,
+  "video_stride_frames": 4,
+  "timeout_wall_s": 180.0,
+  "model_inference": false,
+  "record_vehicle_physics": true,
+  "record_applied_gear_and_acceleration": true,
+  "purpose": "Calibrate independent NPC reference integration, Tesla speed steps, stopping and control timing before blind policy evaluation.",
+  "profiles": [
+    {
+      "id": "step15",
+      "kind": "step",
+      "maximum_speed_mps": 1.5,
+      "virtual_stop_s_m": null
+    },
+    {
+      "id": "step30",
+      "kind": "step",
+      "maximum_speed_mps": 3.0,
+      "virtual_stop_s_m": null
+    },
+    {
+      "id": "idm_free",
+      "kind": "idm",
+      "maximum_speed_mps": 3.0,
+      "virtual_stop_s_m": null
+    },
+    {
+      "id": "idm_stop",
+      "kind": "idm",
+      "maximum_speed_mps": 3.0,
+      "virtual_stop_s_m": 18.0
+    }
+  ],
+  "NPC_IDM": {
+    "desired_speed_mps": 3.0,
+    "acceleration_mps2": 1.5,
+    "comfortable_braking_mps2": 2.0,
+    "minimum_gap_m": 1.0,
+    "time_headway_s": 1.0,
+    "speed_exponent": 4.0
+  },
+  "reference_maximum_braking_mps2": 6.0,
+  "reference_braking_preview_s": 0.5
+}

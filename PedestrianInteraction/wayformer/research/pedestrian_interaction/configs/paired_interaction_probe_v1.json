@@ -1,0 +1,170 @@
+{
+  "version": "paired_interaction_mechanism_v1_1_20261031",
+  "status": "FROZEN_BEFORE_PROBE",
+  "question": "At identical observed history, how do ego candidate actions change pedestrian response and the selected action?",
+  "platform": "Deterministic planar mechanism simulator; same state/plan/response interface can be adapted to CARLA or internal replay tools",
+  "dt_s": 0.1,
+  "simulation_horizon_s": 12,
+  "prediction_horizon_s": 5,
+  "replan_interval_s": 0.5,
+  "geometry": {
+    "ego_length_m": 4.9,
+    "ego_width_m": 2.0,
+    "pedestrian_radius_m": 0.35,
+    "curb_clearance_m": 0.45,
+    "ego_goal_x_m": 8.0,
+    "pedestrian_goal_y_m": 3.0
+  },
+  "initial_grid": {
+    "ego_distance_to_crossing_m": [
+      12,
+      18,
+      24
+    ],
+    "ego_speed_mps": [
+      4,
+      6
+    ],
+    "pedestrian_phase": [
+      "approach",
+      "waiting",
+      "committed",
+      "no_route_overlap"
+    ],
+    "actual_gap_margin_s": [
+      0.6,
+      1.2,
+      2.4
+    ],
+    "actual_safe_evidence_duration_s": [
+      0.0,
+      0.3
+    ]
+  },
+  "expected_initial_states": 144,
+  "phase_initialization": {
+    "approach": {
+      "ego_y_m": 0.0,
+      "pedestrian_x_m": 0.0,
+      "pedestrian_y_m": -3.5,
+      "pedestrian_velocity": "calibration median toward goal"
+    },
+    "waiting": {
+      "ego_y_m": 0.0,
+      "pedestrian_x_m": 0.0,
+      "pedestrian_y_m": -1.8,
+      "pedestrian_velocity": "zero"
+    },
+    "committed": {
+      "ego_y_m": 0.0,
+      "pedestrian_x_m": 0.0,
+      "pedestrian_y_m": -0.8,
+      "pedestrian_velocity": "calibration median toward goal"
+    },
+    "no_route_overlap": {
+      "ego_y_m": 10.0,
+      "pedestrian_x_m": 0.0,
+      "pedestrian_y_m": -3.5,
+      "pedestrian_velocity": "calibration median toward goal"
+    }
+  },
+  "ego_actions": [
+    "maintain",
+    "yield",
+    "proceed"
+  ],
+  "ego_control": {
+    "maximum_acceleration_mps2": 2.0,
+    "maximum_deceleration_mps2": 3.0,
+    "command_jerk_limit_mps3": 4.0,
+    "velocity_relaxation_s": 1.2,
+    "proceed_speed_increment_mps": 2.0,
+    "maximum_speed_mps": 8.0
+  },
+  "pedestrian_speed_mps": 1.1200419664382935,
+  "pedestrian_speed_source": "B053/R0003 calibration-only moving history median",
+  "response_model": {
+    "state": [
+      "position",
+      "observed velocity",
+      "approach/wait/cross phase",
+      "recent duration of a usable gap"
+    ],
+    "start_rule": "At curb, cross when ego has passed, current gap allows clearance with margin, or observed braking implies stopping before the crossing",
+    "commitment_rule": "After entering the crossing, continue toward the destination",
+    "non_conflict_control": "Pedestrian route does not intersect ego corridor; response should be invariant to ego actions",
+    "prediction_gap_margins_s": [
+      0.8,
+      1.4,
+      2.0
+    ],
+    "prediction_safe_evidence_duration_s": 0.2,
+    "prediction_type_probabilities": [
+      0.3333333333333333,
+      0.3333333333333333,
+      0.3333333333333333
+    ]
+  },
+  "predictors": {
+    "history_cv": "Continue currently observed pedestrian velocity",
+    "independent_response": "Use the same state response family and type prior, forecast ego maintaining its current speed for every candidate",
+    "plan_conditioned_response": "Use the same family and type prior, condition on each complete candidate ego plan"
+  },
+  "stages": {
+    "paired_open_plan": "For all 144 fixed states, execute all three ego plans against the same reactive pedestrian parameters; compare predicted responses to resulting trajectories",
+    "fixed_replay_control": "Replay the pedestrian trajectory from the maintain run while changing ego action; quantify the missing response effect",
+    "rolling_decision": "Run all 144 states with each of the three predictors, holding candidate set, risk cost and control frequency fixed"
+  },
+  "planning_cost": {
+    "collision_probability": 10000.0,
+    "soft_clearance_integral": 10.0,
+    "desired_clearance_m": 0.5,
+    "ego_delay": 1.0,
+    "pedestrian_delay": 1.0,
+    "acceleration_squared_integral": 0.01,
+    "jerk_squared_integral": 0.005
+  },
+  "outputs": [
+    "all initial states and paired IDs",
+    "ego and pedestrian full time series",
+    "pedestrian start and clearance times",
+    "minimum geometric clearance and collisions",
+    "both agents progress and delay/censoring",
+    "acceleration and jerk",
+    "candidate prediction errors and risk ranking",
+    "rolling decision changes",
+    "misspecified-type failures",
+    "non-conflict invariance"
+  ],
+  "acceptance": [
+    "Every grid state and action accounted for",
+    "Paired states and opponent parameters byte-identical before varying ego action",
+    "No future factual trajectory in causal predictor inputs",
+    "Independent response invariant across candidate actions at the same snapshot",
+    "Plan-conditioned response and chosen actions traced",
+    "No-overlap response invariant",
+    "Collision and delay metrics checked on analytic cases"
+  ],
+  "interpretation": "Mechanism and software-interface evidence under declared response rules; empirical parameter validation uses later real interaction cases",
+  "training_enabled": false,
+  "body_branch_enabled": false,
+  "physical_gpus": [],
+  "execution_rules": {
+    "observed_braking_threshold_mps2": 0.4,
+    "stopping_margin_m": 0.5,
+    "stationary_ego_speed_mps": 0.15,
+    "numeric_epsilon": 1E-10,
+    "history_duration_s": 2.0,
+    "deterministic": true,
+    "pedestrian_update": "Use newly observed ego state after each executed ego step",
+    "swept_geometry": "Distance from each linearly interpolated relative center segment to ego rectangle, minus pedestrian radius; contact <=0",
+    "collision_time": "First swept-contact step interval",
+    "delay_reference": "Same discrete integration without interaction; missing completion times report censoring and remaining distance",
+    "prediction_information": "Visible state and past observations only; response type/phase accumulator are private simulator state"
+  },
+  "calibration_source": {
+    "path": "/desay200T/ct/dev/uid06604/dev/grad/pedestrian_interaction/batches/B053_behavior_baselines/runs/R0003_causal_rule_calibration/results/summary.json",
+    "sha256": "96a4fcf3e64ecb1600bf49928cff9d72e22a5fbebd4a60e9f40fef8bf7d89055",
+    "field": "moving_absolute_quantiles.speed[2]"
+  }
+}

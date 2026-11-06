@@ -1,0 +1,6 @@
+# Preserve source snapshots and evidence hashes across Windows and Linux.
+* -text
+# Plot exporters preserve whitespace inside SVG path data.
+*.svg -whitespace
+# Versioned upstream reference sources retain their original whitespace.
+references/sources/** -whitespace

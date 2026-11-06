@@ -1,0 +1,14 @@
+{
+  "status": "frozen_before_screen",
+  "anchor_run": "critical_handoff_pilot3_v2",
+  "anchor_episode": "vehicle_merge_s97_responsive_vcritical_response",
+  "anchor_selection": "First uncommitted stationary-NPC plan at or after the physical handoff",
+  "ego_positions_m": [2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0],
+  "ego_speeds_mps": [1.5, 2.5, 3.5, 4.5],
+  "proposal_speeds_mps": [1.5, 3.0, 6.0],
+  "actual_time_margins_s": [0.5, 1.2, 1.8],
+  "NPC_decision_gate_after_handoff_s": 0.5,
+  "policy_step_s": 0.05,
+  "minimum_start_time_difference_s": 0.5,
+  "scope": "Kinematic design grid anchored to an audited physical handoff; prospective physical calibration follows the screen."
+}

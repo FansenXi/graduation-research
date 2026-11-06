@@ -1,0 +1,125 @@
+{
+  "suite": "opponent_family_holdout",
+  "carla_quality": "Low",
+  "ego_segments": {
+    "hold": [
+      {
+        "from_frame": 0,
+        "until_frame": 40,
+        "target_speed_mps": 3.0
+      },
+      {
+        "from_frame": 40,
+        "until_frame": 680,
+        "target_speed_mps": 4.5
+      }
+    ],
+    "reactive": [
+      {
+        "from_frame": 0,
+        "until_frame": 40,
+        "target_speed_mps": 3.0
+      },
+      {
+        "from_frame": 40,
+        "until_frame": 680,
+        "target_speed_mps": 4.5
+      }
+    ]
+  },
+  "reactive_ego": {
+    "behavior": {
+      "kind": "reactive_yield",
+      "approach_distance_m": 9.0,
+      "lateral_margin_m": 2.5,
+      "crosswalk_half_length_m": 2.0
+    },
+    "observation": {
+      "range_m": 40.0,
+      "delay_frames": 2,
+      "attention_probability": 1.0,
+      "noise": {
+        "position_sigma_m": 0.0,
+        "speed_sigma_mps": 0.0,
+        "correlation": 0.0
+      }
+    },
+    "feature_spec": {
+      "max_age_frames": 6
+    }
+  },
+  "cases": [
+    {
+      "name": "belief_reactive_s7301",
+      "policy": "belief",
+      "intervention": "reactive",
+      "seed": 7301
+    },
+    {
+      "name": "belief_reactive_s9203",
+      "policy": "belief",
+      "intervention": "reactive",
+      "seed": 9203
+    },
+    {
+      "name": "rule_hold_s7301",
+      "policy": "rule",
+      "intervention": "hold",
+      "seed": 7301
+    },
+    {
+      "name": "rule_reactive_s7301",
+      "policy": "rule",
+      "intervention": "reactive",
+      "seed": 7301
+    },
+    {
+      "name": "belief_hold_s7301",
+      "policy": "belief",
+      "intervention": "hold",
+      "seed": 7301
+    },
+    {
+      "name": "temporal_hold_s7301",
+      "policy": "temporal",
+      "intervention": "hold",
+      "seed": 7301
+    },
+    {
+      "name": "temporal_reactive_s7301",
+      "policy": "temporal",
+      "intervention": "reactive",
+      "seed": 7301
+    },
+    {
+      "name": "rule_hold_s9203",
+      "policy": "rule",
+      "intervention": "hold",
+      "seed": 9203
+    },
+    {
+      "name": "rule_reactive_s9203",
+      "policy": "rule",
+      "intervention": "reactive",
+      "seed": 9203
+    },
+    {
+      "name": "belief_hold_s9203",
+      "policy": "belief",
+      "intervention": "hold",
+      "seed": 9203
+    },
+    {
+      "name": "temporal_hold_s9203",
+      "policy": "temporal",
+      "intervention": "hold",
+      "seed": 9203
+    },
+    {
+      "name": "temporal_reactive_s9203",
+      "policy": "temporal",
+      "intervention": "reactive",
+      "seed": 9203
+    }
+  ]
+}

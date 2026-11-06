@@ -1,0 +1,19 @@
+{
+  "version": "canonical_event_policy_v1_20261030",
+  "status": "FROZEN_FOR_BENCHMARK",
+  "maximum_group_diameter_s": {
+    "start": 0.3,
+    "stop": 0.3,
+    "turn": 0.0,
+    "reverse": 0.0
+  },
+  "maximum_precise_boundary_width_s": 0.5,
+  "largest_step_fraction_review_lower": 0.5,
+  "representative_time": "Lower median of member reference times",
+  "reference_interval": "Union of member fit-support intervals",
+  "quality_aggregation": "Every member must satisfy multi-frame support for the canonical unit to enter that stratum",
+  "basis": "R0007 full calibration adjacency: 51 start/stop adjacent pairs within 0.3s; no direction pairs within 0.3s. Maximum group diameter equals the existing coarse-cluster gap, and grouping is bounded rather than transitive. Motion strata reuse R0012/R0013 thresholds and retain reviewed counterexamples.",
+  "reference_origin": "Observed-position geometric rules, E0 automatic labels",
+  "workers": 4,
+  "calibration_acceptance": "R0014: 65823 coarse occurrences; 18133 canonical event units; all member accounting matches; 41 software checks passed"
+}

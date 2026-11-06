@@ -1,0 +1,22 @@
+{
+  "version": "event_metric_policy_v1_20261030",
+  "probability_clip_epsilon": 1e-6,
+  "reliability_bins": [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
+  "unknown_binary_label": -1,
+  "dense_temporal_anchor_step_s": 0.1,
+  "warning_sustain_s": 0.2,
+  "warning_max_observation_gap_s": 0.15,
+  "false_alarm_budget_comparison_grid_per_person_minute": [0.1, 0.5, 1.0],
+  "decision_threshold_selection_role": "development",
+  "rules": [
+    "Trajectory candidates use the same K=6 budget",
+    "Binary event probability is the sum of declared probabilities of event-bearing modes",
+    "Unknown labels are excluded with explicit coverage counts",
+    "Event macro scores give each event equal weight within each reported class",
+    "Natural-cohort false alarms count episodes and actual eligible observation exposure",
+    "Repeated track/time entries are rejected",
+    "Warning lead uses confirmation time after persistence, relative to the event interval lower bound",
+    "Sparse fixed-lead anchors alone cannot establish a sustained warning",
+    "Reserved-test thresholds and candidate ordering remain frozen"
+  ]
+}

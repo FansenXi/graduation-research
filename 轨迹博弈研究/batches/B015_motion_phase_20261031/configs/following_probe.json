@@ -1,0 +1,7 @@
+{
+  "status": "frozen_before_probe",
+  "before_target_mps": 6.0,
+  "switch_times_s": [0.4, 0.8, 1.6],
+  "following_target": "Current observed longitudinal merger speed, clipped to the shared cap",
+  "scope": "Same-state coverage at the first physical phase-versus-joint target difference; all predictors share every candidate."
+}

@@ -1,0 +1,111 @@
+{
+  "protocol_id": "b075_analytic_crossing",
+  "carla_quality": "Low",
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "audit": {
+    "prefix_position_m": 0.01,
+    "prefix_speed_mps": 0.01,
+    "prefix_heading_rad": 0.01,
+    "control_tolerance": 1e-05,
+    "actor_response_m": 0.02
+  },
+  "branch_frame": 34,
+  "walker_ready_frame": 35,
+  "recovery_frame": 600,
+  "scene_sha256": "0cfd655d15199722b38157ae630a731f003965a730065234cb9df595aeabe828",
+  "source_config": "batches/B065_n08_heldout_prediction_20261103/configs/scenes/crossing_rule_s10429.json",
+  "source_config_sha256": "89af38cd0739a2e7c742614ba276795f9440bd4939dfa28d27a51d0e7c6da083",
+  "reference": {
+    "batch": "B065",
+    "run": "heldout_prediction_v1",
+    "case": "crossing_rule_s10429_cv",
+    "frame": 34,
+    "ego_front_s_m": 3.782428961259225,
+    "ego_speed_mps": 2.5474747770348882,
+    "ped_half_s_m": 0.1876832603937615,
+    "ped_still_l_m": 4.416993968687697,
+    "trace_sha256": "672d1e9271869fd964da6f0cf0436ed8bf5cea9067c67156246a08c6f66a538a"
+  },
+  "eligibility": {
+    "longitudinal_gap_m": [
+      6.75,
+      7.25
+    ],
+    "ego_speed_mps": [
+      2.35,
+      2.65
+    ],
+    "walker_l_m": [
+      0.75,
+      1.25
+    ],
+    "walker_max_still_speed_mps": 0.1
+  },
+  "ego_planning": {
+    "horizon_frames": 120,
+    "prediction_stride_frames": 2,
+    "max_observation_age_frames": 5,
+    "risk_buffer_m": 0.35
+  },
+  "target_speeds_mps": {
+    "hold": [
+      4.5,
+      4.5
+    ],
+    "slow": [
+      1.5,
+      1.5
+    ],
+    "stop": [
+      0,
+      0
+    ]
+  },
+  "arms": {
+    "fixed_fast": {
+      "fixed_target_mps": 4.5
+    },
+    "fixed_slow": {
+      "fixed_target_mps": 1.5,
+      "driver_view": true
+    },
+    "cv": {
+      "forecast": "cv"
+    },
+    "shared": {
+      "forecast": "open_loop"
+    },
+    "conditioned": {
+      "forecast": "conditioned",
+      "driver_view": true
+    }
+  }
+}

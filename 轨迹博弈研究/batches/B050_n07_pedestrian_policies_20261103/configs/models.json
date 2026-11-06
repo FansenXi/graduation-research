@@ -1,0 +1,20 @@
+{
+  "empirical": {
+    "project_source": "batches/B041_feature_calibrated_npc_20261102/configs/motion_features.json",
+    "frozen_path": "models/motion_features.json",
+    "sha256": "be9d161871e4ce40f6b9583ec9871efb749ca686824cf43d524807a0c3b33101",
+    "training_source": "B041 aggregate fit, groups separated from development"
+  },
+  "neural": {
+    "project_source": "batches/B041_feature_calibrated_npc_20261102/configs/motion_prior.json",
+    "frozen_path": "models/motion_prior.json",
+    "sha256": "49da4f665f9d2e3cbf92ab08c0219100b5f24db3aae2e66e8a508048267fe232",
+    "training_source": "B041 aggregate-trained network, frozen checkpoint"
+  },
+  "ppo": {
+    "project_source": "batches/B041_feature_calibrated_npc_20261102/configs/response_actor.json",
+    "frozen_path": "models/response_actor.json",
+    "sha256": "ca79c04f09dbe64f59ab9f86cab01dd89d5270c645104d5f3964c796d122d695",
+    "training_source": "B039 synthetic crossing PPO, frozen export used by B041"
+  }
+}

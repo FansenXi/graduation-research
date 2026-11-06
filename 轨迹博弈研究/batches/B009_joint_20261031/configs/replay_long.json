@@ -1,0 +1,23 @@
+{
+  "status": "prepared",
+  "horizons_s": [
+    0.2,
+    0.6,
+    1.0,
+    2.0,
+    3.0,
+    6.0
+  ],
+  "sample_stride_frames": 20,
+  "movement_threshold_mps": 0.2,
+  "road_geometry": {
+    "merge_conflict_s_m": 16.0,
+    "cross_conflict_s_m": 26.0,
+    "ego_goal_s_m": 40.0,
+    "merger_goal_s_m": 20.0,
+    "cross_goal_lateral_m": -6.0
+  },
+  "input_protocol": "Current executed actors, configured road geometry and known scripted ego intervention schedule.",
+  "evaluation_protocol": "Future NPC states are labels; sample only intervals before first collision, overlap or ego exit.",
+  "purpose": "Matched observations across short and interaction-scale horizons; decision-change and steady intervals separated."
+}

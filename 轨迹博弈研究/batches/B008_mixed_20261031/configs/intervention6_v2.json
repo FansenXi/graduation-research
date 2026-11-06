@@ -1,0 +1,63 @@
+{
+  "protocol_id": "mixed_intervention6_v2",
+  "status": "frozen",
+  "crossing_kinds": [
+    "pedestrian"
+  ],
+  "seeds": [
+    101
+  ],
+  "conditions": [
+    "responsive",
+    "fixed"
+  ],
+  "actions": [
+    "hold",
+    "early_yield",
+    "late_yield"
+  ],
+  "expected_episodes": 6,
+  "paired_intervention_groups": 2,
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "ego_goal_s_m": 40.0,
+  "ego_exit_s_m": 75.0,
+  "post_completion_sim_s": 2.0,
+  "timeout_sim_s": 35.0,
+  "timeout_wall_s": 1200.0,
+  "prefix_duration_s": 2.0,
+  "prefix_target_speed_mps": 3.0,
+  "cruise_target_speed_mps": 6.0,
+  "yield_target_speed_mps": 0.0,
+  "intervention_windows_s": {
+    "early_yield": [
+      2.0,
+      14.0
+    ],
+    "late_yield": [
+      6.0,
+      14.0
+    ]
+  },
+  "video_image_size": [
+    640,
+    320
+  ],
+  "geometry_gate": [
+    "separated initial actors",
+    "crossing destination reached",
+    "all three participant pairs have positive nonzero-impulse contact evidence",
+    "post-contact actor lifecycle recorded"
+  ],
+  "inputs": "one immutable executed-state snapshot per physics frame; all control targets apply on the next frame",
+  "mode": "intervention",
+  "carla_quality": "Epic",
+  "top_image_size": [
+    800,
+    480
+  ],
+  "recording_protocol": "actor_lifecycle_v2",
+  "minimum_actor_extent_m": 1e-06,
+  "collision_event_drain_timeout_s": 0.5
+}

@@ -1,0 +1,298 @@
+{
+  "schema_version": "trajectory_run.v2",
+  "architecture_id": "trajectory_game.core.v2.1",
+  "carla_quality": "Low",
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "scene": {
+    "map": {
+      "name": "Town10HD_Opt",
+      "route_index": 0,
+      "route_length_m": 80.0
+    },
+    "road_frame": "road_s_l_right_v1",
+    "public_geometry": {
+      "ego_lane_lateral_bounds_m": [
+        -1.75,
+        1.75
+      ],
+      "conflict_s_m": 18.25,
+      "conflict_margin_m": 0.3
+    },
+    "timeout_frames": 640,
+    "tail_frames": 40,
+    "warmup_frames": 60,
+    "actors": [
+      {
+        "actor_id": "ego",
+        "role": "ego",
+        "kind": "vehicle",
+        "initial_state": {
+          "position_sl_m": [
+            0.0,
+            0.0
+          ],
+          "velocity_sl_m": [
+            0.0,
+            0.0
+          ],
+          "body_heading_rad": 0.0
+        },
+        "task": {
+          "final_goal": {
+            "goal_ref": "ego.final",
+            "owner_actor_id": "ego",
+            "kind": "final",
+            "region": {
+              "center_sl_m": [
+                40.0,
+                0.0
+              ],
+              "radius_m": 1.2
+            }
+          },
+          "temporary_goals": [],
+          "completion_rule": "inside_goal_and_stopped",
+          "dwell_frames": 2
+        },
+        "motion": {
+          "desired_speed_mps": 3.0,
+          "max_speed_mps": 4.5,
+          "acceleration_limit": 2.0,
+          "deceleration_limit": 4.0,
+          "heading_rate_limit": 0.5,
+          "stop_speed_epsilon": 0.1
+        },
+        "executor": {
+          "kind": "vehicle_pi",
+          "mode": "pi_hold",
+          "throttle_gain": 0.55,
+          "brake_gain": 0.6,
+          "maximum_throttle": 0.7,
+          "maximum_brake": 1.0,
+          "integral_gain": 0.2,
+          "integral_limit": 3.0,
+          "stop_hold_target_limit_mps": 0.05,
+          "stop_hold_brake": 1.0,
+          "maximum_target_mps": 6.0
+        },
+        "ego_segments": [
+          {
+            "from_frame": 0,
+            "until_frame": 40,
+            "target_speed_mps": 3.0
+          },
+          {
+            "from_frame": 40,
+            "until_frame": 63,
+            "target_speed_mps": 4.5
+          },
+          {
+            "from_frame": 63,
+            "until_frame": 123,
+            "target_speed_mps": 4.5
+          },
+          {
+            "from_frame": 123,
+            "until_frame": 680,
+            "target_speed_mps": 4.5
+          }
+        ],
+        "blueprint": "vehicle.lincoln.mkz_2020",
+        "point_half_extent_m": [
+          2.4,
+          0.95
+        ]
+      },
+      {
+        "actor_id": "ped_01",
+        "role": "npc",
+        "kind": "pedestrian",
+        "initial_state": {
+          "position_sl_m": [
+            18.25,
+            4.6
+          ],
+          "velocity_sl_m": [
+            0.0,
+            0.0
+          ],
+          "body_heading_rad": -1.5707963267948966
+        },
+        "task": {
+          "final_goal": {
+            "goal_ref": "ped_01.final",
+            "owner_actor_id": "ped_01",
+            "kind": "final",
+            "region": {
+              "center_sl_m": [
+                18.25,
+                -5.6
+              ],
+              "radius_m": 1.2
+            }
+          },
+          "temporary_goals": [
+            {
+              "goal_ref": "ped_01.retreat",
+              "owner_actor_id": "ped_01",
+              "kind": "temporary",
+              "region": {
+                "center_sl_m": [
+                  18.25,
+                  4.6
+                ],
+                "radius_m": 0.5
+              }
+            }
+          ],
+          "completion_rule": "inside_goal_and_stopped",
+          "dwell_frames": 2
+        },
+        "preferences": {
+          "progress_weight": 1.0,
+          "waiting_weight": 0.4,
+          "risk_weight": 20.0,
+          "effort_weight": 0.1,
+          "switch_weight": 0.2,
+          "choice_temperature": 0.0
+        },
+        "observation": {
+          "range_m": 40.0,
+          "delay_frames": 0,
+          "attention_probability": 0.9,
+          "noise": {
+            "position_sigma_m": 0.12,
+            "speed_sigma_mps": 0.05,
+            "correlation": 0.8
+          },
+          "supported_visibility": "range_only"
+        },
+        "feature_spec": {
+          "spec_id": "ped_motion_causal_10hz_v1",
+          "encoder_version": "v2",
+          "fit_window_frames": 20,
+          "minimum_samples": 11,
+          "max_age_frames": 2
+        },
+        "belief": {
+          "hypothesis_names": [
+            "CRUISE",
+            "YIELD",
+            "RESUME"
+          ],
+          "initial_probabilities": [
+            0.6,
+            0.3,
+            0.1
+          ],
+          "transition_matrix": [
+            [
+              0.9,
+              0.08,
+              0.02
+            ],
+            [
+              0.05,
+              0.9,
+              0.05
+            ],
+            [
+              0.08,
+              0.02,
+              0.9
+            ]
+          ],
+          "observation_uncertainty": 0.2,
+          "probability_floor": 0.0001,
+          "model_version": "engineering_initial_v1"
+        },
+        "response": {
+          "horizon_frames": 100,
+          "step_frames": 1,
+          "other_reaction_delay_frames": 6,
+          "yield_deceleration_mps2": 3.0,
+          "resume_acceleration_mps2": 1.5,
+          "max_speed_mps": 4.5,
+          "model_version": "engineering_initial_v1"
+        },
+        "behavior": {
+          "kind": "temporal",
+          "candidate_speeds_mps": [
+            1.0,
+            1.3,
+            1.6
+          ],
+          "semantic_speed_tolerance_mps": 0.001,
+          "rule_time_margin_s": 1.0,
+          "policy_model": {
+            "kind": "temporal",
+            "asset_sha256": "e58584399250cc6fef5b14cc07d17d340eddf5cece8d477b53a6209be58b6b19",
+            "asset_json": "{\r\n  \"policy_id\": \"shared_crossing_temporal_v1\",\r\n  \"feature_layout\": [\r\n    \"current_front_gap\",\r\n    \"current_rear_gap\",\r\n    \"current_vehicle_speed\",\r\n    \"current_pedestrian_lateral\",\r\n    \"current_pedestrian_lateral_speed\",\r\n    \"current_pedestrian_longitudinal_offset\",\r\n    \"current_pedestrian_lane_gap\",\r\n    \"history_front_gap\",\r\n    \"history_rear_gap\",\r\n    \"history_vehicle_speed\",\r\n    \"history_pedestrian_lateral\",\r\n    \"history_pedestrian_lateral_speed\",\r\n    \"history_pedestrian_longitudinal_offset\",\r\n    \"history_pedestrian_lane_gap\",\r\n    \"has_history\"\r\n  ],\r\n  \"decision_period_ns\": 250000000,\r\n  \"observation_period_ns\": 100000000,\r\n  \"weights\": [\r\n    -0.5386387435809931,\r\n    -0.5397404735048558,\r\n    -0.9607950213017084,\r\n    -0.1988184752979969,\r\n    -1.2652855118843038,\r\n    0.0005775396737980884,\r\n    -1.1592213318480398,\r\n    -0.5454393155366852,\r\n    -0.5461083502405533,\r\n    -0.3011295811904097,\r\n    -0.19951058043717415,\r\n    1.04483533126796,\r\n    0.00039043130625260764,\r\n    -1.1945862835687016,\r\n    0.0\r\n  ],\r\n  \"bias\": 2.293921058644619,\r\n  \"probability_threshold\": 0.5,\r\n  \"training_inputs_sha256\": \"63ba977298cf7012e8f1c1e599a69f869e93998535b769affc8fe8a457e6b506\"\r\n}\r\n"
+          }
+        },
+        "reaction_delay": {
+          "kind": "fixed",
+          "frames": 5
+        },
+        "motion": {
+          "desired_speed_mps": 1.3,
+          "max_speed_mps": 1.8,
+          "acceleration_limit": 2.5,
+          "deceleration_limit": 2.5,
+          "heading_rate_limit": 1.5707963267948966,
+          "stop_speed_epsilon": 0.1,
+          "turn_speed_mps": 0.15,
+          "heading_tolerance_rad": 0.17453292519943295,
+          "motion_heading_min_speed_mps": 0.1,
+          "transition_timeout_frames": 120,
+          "walker_acceleration_gain": 0.07383385837916129
+        },
+        "executor": {
+          "kind": "walker"
+        },
+        "blueprint": "walker.pedestrian.*",
+        "point_half_extent_m": [
+          0.3,
+          0.3
+        ]
+      }
+    ]
+  },
+  "episodes": [
+    {
+      "episode_id": "crossing_temporal_s11821_hold_template",
+      "seed": 11821
+    }
+  ],
+  "resources": {},
+  "recording": {
+    "trace_format": "jsonl",
+    "record_private_state": true,
+    "source_hashes": true
+  },
+  "evaluation": {
+    "contact_and_overlap_separate": true,
+    "stagnation_window_frames": 40
+  },
+  "source_manifest": {
+    "batch": "B065_n08_heldout_prediction_20261103",
+    "source_case": {
+      "path": "batches/B064_n08_ego_prediction_20261103/configs/scenes/crossing_s7301.json",
+      "sha256": "f310b727711817d8b816fbd0d1c850eef0e7e86dc483b57c91ff187eec939944"
+    },
+    "holdout": {
+      "class": "strategy_family_and_initial_state",
+      "npc_policy": "temporal",
+      "crosswalk_s_m": 18.25,
+      "e11_npc_policy": "belief",
+      "frozen_policy_sha256": "e58584399250cc6fef5b14cc07d17d340eddf5cece8d477b53a6209be58b6b19"
+    }
+  }
+}

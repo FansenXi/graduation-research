@@ -1,0 +1,78 @@
+{
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "audit": {
+    "prefix_position_m": 0.01,
+    "prefix_speed_mps": 0.01,
+    "prefix_heading_rad": 0.01,
+    "control_tolerance": 1e-05,
+    "actor_response_m": 0.02
+  },
+  "carla_quality": "Low",
+  "protocol_id": "b073_crossing_variation",
+  "scenes": [
+    {
+      "kind": "pedestrian",
+      "npc_id": "ped_01",
+      "seed": 31811,
+      "conflict_s_m": 18.0,
+      "template_sha256": "cc61fe2929bd4888aeb083080aec90f5425f6e628ced7935663eb4373ced4974"
+    },
+    {
+      "kind": "bicycle",
+      "npc_id": "bike",
+      "seed": 31921,
+      "conflict_s_m": 16.0,
+      "template_sha256": "a37b6ab7aba830ab881fc8434b3b0eb797aa0cbaa582a4b274b4e531baccd656"
+    }
+  ],
+  "styles": [
+    "responsive",
+    "hesitant",
+    "self_timed"
+  ],
+  "actions": {
+    "hold": 4.5,
+    "yield": 0.0
+  },
+  "approach_speed_mps": 3.0,
+  "branch_frame": 40,
+  "recovery_frame": 230,
+  "variation": {
+    "start_jitter_frames": [
+      0,
+      10
+    ],
+    "hesitation_frames": [
+      12,
+      20
+    ]
+  }
+}

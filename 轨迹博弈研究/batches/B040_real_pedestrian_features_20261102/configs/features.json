@@ -1,0 +1,17 @@
+{
+  "fit_role": "calibration",
+  "source_quality_stratum": "multi_frame_supported",
+  "duplicate_key": ["source_group", "track_id", "event_type", "event_time_us"],
+  "duplicate_preference": "multi_frame_supported first, then ascending event_id",
+  "quantiles": [0.1, 0.25, 0.5, 0.75, 0.9],
+  "low_speed_mps": 0.2,
+  "moving_speed_mps": 0.5,
+  "diagnostic_speed_window_s": 0.5,
+  "maximum_gap_s": 0.11,
+  "extra_clean_moving_flank_largest_step_fraction_upper": 0.3,
+  "extra_clean_moving_flank_adjacent_median_speed_lower_mps": 0.2,
+  "illustration_cases": ["C006", "C007", "C010", "C015", "C001", "C013"],
+  "excluded_illustration_calibration_cases": ["C003", "C014", "C016"],
+  "gallery_usage": "qualitative illustration and regression queries only; no fitting from published reserved_test cases",
+  "coarse_acceleration_usage": "diagnostic finite difference of 0.5s chord speeds; not a physical motor limit estimate"
+}

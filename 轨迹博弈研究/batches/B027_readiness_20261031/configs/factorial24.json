@@ -1,0 +1,135 @@
+{
+  "protocol_id": "readiness_gap_factorial24_v1",
+  "families": [
+    "vehicle_merge"
+  ],
+  "seeds": [
+    97
+  ],
+  "conditions": [
+    "responsive"
+  ],
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 80.0,
+  "carla_quality": "Epic",
+  "conflict_s_m": 22.0,
+  "merge_conflict_s_m": 18.0,
+  "other_goal_s_m": 22.0,
+  "ego_goal_s_m": 40.0,
+  "timeout_sim_s": 30.0,
+  "timeout_wall_s": 2400.0,
+  "cruise_speed_mps": 6.0,
+  "methods": [
+    "cv",
+    "response",
+    "response_unconditioned"
+  ],
+  "initial_variants": [
+    {
+      "id": "early_small",
+      "merge_conflict_s_m": 16.0,
+      "other_goal_s_m": 20.0,
+      "npc_parameter_overrides": {
+        "decision_start_s": 7.1,
+        "time_margin_s": 0.8,
+        "merge_time_s": 2.5
+      }
+    },
+    {
+      "id": "early_large",
+      "merge_conflict_s_m": 16.0,
+      "other_goal_s_m": 20.0,
+      "npc_parameter_overrides": {
+        "decision_start_s": 7.1,
+        "time_margin_s": 1.8,
+        "merge_time_s": 2.5
+      }
+    },
+    {
+      "id": "late_small",
+      "merge_conflict_s_m": 16.0,
+      "other_goal_s_m": 20.0,
+      "npc_parameter_overrides": {
+        "decision_start_s": 7.5,
+        "time_margin_s": 0.8,
+        "merge_time_s": 2.5
+      }
+    },
+    {
+      "id": "late_large",
+      "merge_conflict_s_m": 16.0,
+      "other_goal_s_m": 20.0,
+      "npc_parameter_overrides": {
+        "decision_start_s": 7.5,
+        "time_margin_s": 1.8,
+        "merge_time_s": 2.5
+      }
+    }
+  ],
+  "planning": {
+    "dt_s": 0.2,
+    "horizon_steps": 30,
+    "cruise_speed_mps": 6.0,
+    "slow_speed_mps": 1.5,
+    "maximum_acceleration_mps2": 2.0,
+    "maximum_braking_mps2": 4.0,
+    "collision_weight": 500.0,
+    "clearance_weight": 5.0,
+    "ego_progress_weight": 1.0,
+    "other_progress_weight": 2.0,
+    "comfort_weight": 0.05,
+    "waiting_weight": 0.2,
+    "tail_risk_weight": 0.25,
+    "maximum_candidate_speed_mps": 6.0
+  },
+  "planning_interval_frames": 4,
+  "npc_exit_s_m": 75.0,
+  "status": "frozen_for_preflight",
+  "expected_episodes": 24,
+  "paired_groups": 8,
+  "design_basis": {
+    "source_run": "common_handoff_control6_v1",
+    "risk_diagnosis": "batches/B024_control_game_20261031/results/risk_gate_v1/risk_gate_diagnosis.json",
+    "question": "Does the early-response risk branch justify conditional waiting under different hidden readiness and acceptance thresholds?",
+    "factors": [
+      "decision gate0.1/0.5seconds after handoff",
+      "required gap3.3/4.3seconds"
+    ],
+    "shared_public_state": "Common PI approach and actual handoff; private settings enter only NPC generator and evaluator.",
+    "evaluation": "Retain every outcome and compare both main factors and their interaction for all methods and controllers."
+  },
+  "ego_exit_s_m": 75.0,
+  "post_completion_sim_s": 2.0,
+  "ego_goal_mode": "pass_through",
+  "ego_prefix_duration_s": 7.0,
+  "ego_prefix_target_speed_mps": 1.5,
+  "npc_parameter_overrides": {
+    "decision_start_s": 7.5,
+    "time_margin_s": 1.8,
+    "merge_time_s": 2.5
+  },
+  "warmup_frames": 60,
+  "ego_prefix_controller": "pi_hold",
+  "ego_post_handoff_controllers": [
+    "p_hold",
+    "pi_hold"
+  ],
+  "controller_settings": {
+    "throttle_gain": 0.55,
+    "brake_gain": 0.6,
+    "maximum_throttle": 0.7,
+    "maximum_brake": 1.0,
+    "integral_gain": 0.2,
+    "integral_limit": 3.0,
+    "stop_hold_target_limit_mps": 0.05,
+    "stop_hold_brake": 1.0,
+    "anti_windup": "conditional integration when the effort is unsaturated or error drives it inward"
+  },
+  "control_delivery": "sync_batch",
+  "record_vehicle_physics": true,
+  "record_applied_gear_and_acceleration": true,
+  "initial_actor_acknowledgment_frames": 1,
+  "minimum_actor_extent_m": 1e-06,
+  "collision_event_drain_timeout_s": 0.5
+}

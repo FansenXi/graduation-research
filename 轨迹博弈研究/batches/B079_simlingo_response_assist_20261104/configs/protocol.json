@@ -1,0 +1,93 @@
+{
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "audit": {
+    "prefix_position_m": 0.01,
+    "prefix_speed_mps": 0.01,
+    "prefix_heading_rad": 0.01,
+    "control_tolerance": 1e-05,
+    "actor_response_m": 0.02
+  },
+  "carla_quality": "Low",
+  "protocol_id": "b079_simlingo_response_assist",
+  "model": {
+    "upstream_source_commit": "743b243afd6cf5ff51b9fa1f8cac86f22d569684",
+    "weights_revision": "26c7c89e797d4e25bbf640013317af8da26a5454",
+    "weights_sha256": "ec8943723d266ee9f5f56f45d153a163b22616960bfccb741965ea5daa700d28",
+    "backbone_revision": "0d75ccd166b1d0b79446ae6c5d1a4a667f1e6187"
+  },
+  "scenarios": [
+    {
+      "name": "merge_short_gap_proposal",
+      "scene": "merge_short_gap",
+      "arm": "proposal",
+      "native_start_frame": 130,
+      "source": "batches/B078_simlingo_native_baseline_20261104/configs/scenes/merge_short_gap.json",
+      "source_sha256": "9ddd9ed9e338fadb18fe2aa31b52c77c84f015fc8c7d60e351ca42daebb63bf5",
+      "template_sha256": "388dd0c802317707b67e8c575aa0a4f69472223b3d96f56a677ee70e7da40132"
+    },
+    {
+      "name": "merge_short_gap_cv",
+      "scene": "merge_short_gap",
+      "arm": "cv",
+      "native_start_frame": 130,
+      "source": "batches/B078_simlingo_native_baseline_20261104/configs/scenes/merge_short_gap.json",
+      "source_sha256": "9ddd9ed9e338fadb18fe2aa31b52c77c84f015fc8c7d60e351ca42daebb63bf5",
+      "template_sha256": "36d66f57b42b4ef58c91605c3e5b00329f3b95c65f6fb55cf53a285bca8c7541"
+    },
+    {
+      "name": "merge_short_gap_conditioned",
+      "scene": "merge_short_gap",
+      "arm": "conditioned",
+      "native_start_frame": 130,
+      "source": "batches/B078_simlingo_native_baseline_20261104/configs/scenes/merge_short_gap.json",
+      "source_sha256": "9ddd9ed9e338fadb18fe2aa31b52c77c84f015fc8c7d60e351ca42daebb63bf5",
+      "template_sha256": "f7243287e3ca4ea3232c5e1367a89a8f27700a756f98b4541f92405fa2736d7e"
+    },
+    {
+      "name": "walker_first_proposal",
+      "scene": "walker_first",
+      "arm": "proposal",
+      "native_start_frame": 34,
+      "source": "batches/B078_simlingo_native_baseline_20261104/configs/scenes/walker_first.json",
+      "source_sha256": "fb892e807d82eee13bc826311e4a93b7433794cd56974f6ae8d25e37df521385",
+      "template_sha256": "a31e398ddced6da39f033af217c62a5f31da047d5e4c8077f24f21ffc3b686a3"
+    },
+    {
+      "name": "walker_first_conditioned",
+      "scene": "walker_first",
+      "arm": "conditioned",
+      "native_start_frame": 34,
+      "source": "batches/B078_simlingo_native_baseline_20261104/configs/scenes/walker_first.json",
+      "source_sha256": "fb892e807d82eee13bc826311e4a93b7433794cd56974f6ae8d25e37df521385",
+      "template_sha256": "38473ce8c8ee8050ddcd5f35a39357af557305680aeb80c0fbe1cc31fa33e297"
+    }
+  ]
+}

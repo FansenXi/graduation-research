@@ -1,0 +1,37 @@
+{
+  "version": "event_threshold_candidates_v1_20261030",
+  "status": "CALIBRATION_SUPPORTED_CANDIDATES_PENDING_BOUNDARY_AND_CASE_CHECKS",
+  "calibration_run": "batches/B050_behavior_benchmark_design/runs/R0004_full_event_calibration/results",
+  "motion_speed_window_s": 1.0,
+  "low_motion_speed_upper_mps": 0.2,
+  "moving_speed_lower_mps": 0.5,
+  "minimum_low_state_duration_s": 1.0,
+  "minimum_moving_state_duration_s": 0.5,
+  "direction_window_s": 1.0,
+  "direction_min_speed_mps": 0.5,
+  "turn_angle_lower_deg": 45,
+  "reverse_angle_lower_deg": 150,
+  "report_angle_tail_thresholds_deg": [45, 90, 150],
+  "time_tolerance_s": 0.005,
+  "max_source_gap_s": 0.11,
+  "rules": [
+    "Intermediate speed is retained as uncertain rather than forcibly assigned",
+    "Directional events require supported displacement on both sides",
+    "Candidate start/stop regions need position-level boundary refinement",
+    "Reference event time carries an uncertainty interval",
+    "Labels derived from these rules initially have automatic-candidate evidence level"
+  ],
+  "decision_basis": {
+    "speed": "Full calibration 1s speed density has a low-motion concentration and a walking-speed concentration; the 0.2–0.5m/s band is reserved for ambiguity and sensitivity checks.",
+    "direction": "At 1s, 77.037% of pairs with min speed below0.2m/s have angle>=45deg, versus1.293% with min speed>=0.5m/s. Directional labels therefore require displacement support.",
+    "turn_reverse": "45deg and150deg define interpretable directional candidates within the observed high-speed angular tail; case review and nearby-threshold sensitivity follow.",
+    "persistence": "State durations are operational confirmation rules to be checked on observed events; they are not learned model parameters."
+  },
+  "sensitivity_grid": {
+    "low_motion_speed_upper_mps": [0.1, 0.15, 0.2, 0.25],
+    "moving_speed_lower_mps": [0.4, 0.5, 0.75],
+    "direction_min_speed_mps": [0.4, 0.5, 0.75],
+    "turn_angle_lower_deg": [30, 45, 60],
+    "reverse_angle_lower_deg": [120, 150, 165]
+  }
+}

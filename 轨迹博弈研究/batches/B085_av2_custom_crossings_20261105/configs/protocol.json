@@ -1,0 +1,17 @@
+{
+  "source_batch": "B083_av2_crossings_20261105",
+  "source_manifest": "records/av2_val_expand_v2.json",
+  "source_dt_s": 0.1,
+  "start_distance_m": [9.0, 21.0],
+  "ego_speed_mps": [3.2, 6.5],
+  "nominal_braking_mps2": 2.5,
+  "stopping_reserve_m": 4.5,
+  "carla_lane_width_m": 3.5,
+  "carla_lane_width_tolerance_m": 0.75,
+  "conflict_s_m": 18.0,
+  "probe_window_s": 8.0,
+  "slow_speed_mps": 1.5,
+  "pedestrian": {"offset_m": 3.0, "speed_mps": 1.25, "preferred_ego_speed_mps": 4.2, "distance_rank_weight": 0.25},
+  "bicycle": {"offset_m": 4.2, "speed_mps": 2.2, "preferred_ego_speed_mps": 5.2, "distance_rank_weight": 0.0},
+  "min_response_m": 0.05
+}

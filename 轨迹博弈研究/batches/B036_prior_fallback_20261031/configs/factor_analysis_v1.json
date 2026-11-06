@@ -1,0 +1,64 @@
+{
+  "schema": "1.0",
+  "factors": {
+    "mlp_conditional": {
+      "motion_prior": 0,
+      "CV_fallback": 0
+    },
+    "mlp_conditional_motionblend": {
+      "motion_prior": 1,
+      "CV_fallback": 0
+    },
+    "mlp_conditional_cv_fallback": {
+      "motion_prior": 0,
+      "CV_fallback": 1
+    },
+    "mlp_conditional_motionblend_cv_fallback": {
+      "motion_prior": 1,
+      "CV_fallback": 1
+    }
+  },
+  "within_group_contrasts": [
+    {
+      "factor": "motion_prior",
+      "condition": "gate_off",
+      "left": "mlp_conditional",
+      "right": "mlp_conditional_motionblend"
+    },
+    {
+      "factor": "motion_prior",
+      "condition": "gate_on",
+      "left": "mlp_conditional_cv_fallback",
+      "right": "mlp_conditional_motionblend_cv_fallback"
+    },
+    {
+      "factor": "CV_fallback",
+      "condition": "prior_off",
+      "left": "mlp_conditional",
+      "right": "mlp_conditional_cv_fallback"
+    },
+    {
+      "factor": "CV_fallback",
+      "condition": "prior_on",
+      "left": "mlp_conditional_motionblend",
+      "right": "mlp_conditional_motionblend_cv_fallback"
+    }
+  ],
+  "interaction": {
+    "method_order": [
+      "mlp_conditional",
+      "mlp_conditional_motionblend",
+      "mlp_conditional_cv_fallback",
+      "mlp_conditional_motionblend_cv_fallback"
+    ],
+    "coefficients": [
+      1,
+      -1,
+      -1,
+      1
+    ]
+  },
+  "completion_time_contrast_requires_both_completed": true,
+  "completion_time_interaction_requires_all_completed": true,
+  "scientific_outcomes": "All registered cases included; contacts/timeouts keep their own statuses and measured intervals."
+}

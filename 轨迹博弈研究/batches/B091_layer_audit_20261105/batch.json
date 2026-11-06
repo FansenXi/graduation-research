@@ -1,0 +1,12 @@
+{
+  "batch_id": "B091_layer_audit_20261105",
+  "status": "running_reference",
+  "purpose": "逐层排除训练以外的问题",
+  "architecture_commit": "624c7f4",
+  "training_allowed": false,
+  "tasks": "tasks.json",
+  "software_layers_verified": 7,
+  "physical_episodes": 11,
+  "report": "report.md",
+  "reference_queue": "records/reference_queue_dispatch.json"
+}

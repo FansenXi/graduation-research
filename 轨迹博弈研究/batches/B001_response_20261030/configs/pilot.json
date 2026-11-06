@@ -1,0 +1,36 @@
+{
+  "protocol_id": "response_scene_pilot_v1",
+  "families": [
+    "vehicle_merge",
+    "pedestrian_cross",
+    "bicycle_cross"
+  ],
+  "seeds": [
+    11
+  ],
+  "conditions": [
+    "responsive"
+  ],
+  "actions": [
+    "hold",
+    "yield"
+  ],
+  "map_suffix": "Town10HD_Opt",
+  "route_index": 0,
+  "route_length_m": 45.0,
+  "carla_quality": "Epic",
+  "conflict_s_m": 22.0,
+  "merge_conflict_s_m": 18.0,
+  "other_goal_s_m": 22.0,
+  "ego_goal_s_m": 40.0,
+  "timeout_sim_s": 22.0,
+  "timeout_wall_s": 1200.0,
+  "cruise_speed_mps": 6.0,
+  "yield_speed_mps": 1.5,
+  "intervention_start_s": 1.0,
+  "intervention_end_s": 9.0,
+  "video_image_size": [
+    512,
+    256
+  ]
+}

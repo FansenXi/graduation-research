@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "registration_stage": "Before prediction_fallback_mechanism8_v1 physical dispatch; analytic definitions versioned separately from the frozen runtime package",
+  "waiting_speed_threshold_mps": 0.2,
+  "NPC_position_difference_threshold_m": 0.15,
+  "NPC_speed_difference_threshold_mps": 0.2,
+  "matched_position_tolerance_m": 0.0001,
+  "matched_velocity_tolerance_mps": 0.0001,
+  "matched_control_tolerance": 1e-05,
+  "response_interval": "From ego intervention to first physical contact, projected footprint overlap, or missing actor in either case",
+  "waiting_interval": "After planner handoff and before each participant's goal; use the full available interval when that goal is not reached",
+  "comfort_interval": "After planner handoff and before ego goal, physical contact, projected overlap, or missing actor; report speed-derived acceleration RMS and peak braking",
+  "completion": "Registered task status, including the required safety tail",
+  "comparison": "Retain every scientific terminal status; calculate time differences when both values exist"
+}

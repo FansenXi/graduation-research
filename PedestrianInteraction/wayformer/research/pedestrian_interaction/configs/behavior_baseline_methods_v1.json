@@ -1,0 +1,32 @@
+{
+  "version": "behavior_baseline_methods_v1_20261030",
+  "status": "FROZEN_METHODS_AWAITING_CALIBRATION_LIMITS",
+  "dt_s": 0.1,
+  "multimodal_cv": {
+    "probabilities": [0.16666666666666666,0.16666666666666666,0.16666666666666666,0.16666666666666666,0.16666666666666666,0.16666666666666666],
+    "top1_tie": "First candidate: history CV",
+    "modes": [
+      {"speed_scale":1.0,"rotation_deg":0},
+      {"speed_scale":0.0,"rotation_deg":0},
+      {"speed_scale":0.5,"rotation_deg":0},
+      {"speed_scale":1.5,"rotation_deg":0},
+      {"speed_scale":1.0,"rotation_deg":45},
+      {"speed_scale":1.0,"rotation_deg":-45}
+    ],
+    "construction_basis": "Fixed symmetric speed/direction hypotheses, 45 degree formal turn boundary; no model scores used"
+  },
+  "state_rule": {
+    "velocity": "Median of last ten causal position increments on the 10Hz model grid",
+    "trend": "Difference of adjacent 1s least-squares history velocities; signed direction change over 1s",
+    "low_motion_speed_upper_mps": 0.2,
+    "direction_min_speed_mps": 0.5,
+    "limit_quantile": 0.95,
+    "trend_decay_s": 1.0,
+    "integration": "Midpoint speed/heading integration; trend decays exponentially, speed clipped at zero",
+    "parameter_basis": "Reuse formal state thresholds; 1s trend scale matches the causal fit window; P95 limits measured over the complete calibration source"
+  },
+  "native_mode_probabilities": "Softmax of unchanged native logits at temperature 1",
+  "deterministic_probabilities": [1.0],
+  "optimizer_steps": 0,
+  "training_enabled": false
+}

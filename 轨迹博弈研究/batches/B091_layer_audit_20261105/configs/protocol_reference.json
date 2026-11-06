@@ -1,0 +1,54 @@
+{
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "audit": {
+    "prefix_position_m": 0.01,
+    "prefix_speed_mps": 0.01,
+    "prefix_heading_rad": 0.01,
+    "control_tolerance": 1e-05,
+    "actor_response_m": 0.02
+  },
+  "carla_quality": "Epic",
+  "protocol_id": "b091_official_carla_0915_clear_route",
+  "model": {
+    "upstream_source_commit": "743b243afd6cf5ff51b9fa1f8cac86f22d569684",
+    "weights_revision": "26c7c89e797d4e25bbf640013317af8da26a5454",
+    "weights_sha256": "ec8943723d266ee9f5f56f45d153a163b22616960bfccb741965ea5daa700d28",
+    "backbone_revision": "0d75ccd166b1d0b79446ae6c5d1a4a667f1e6187"
+  },
+  "scenarios": [
+    {
+      "name": "clear_route_fixed",
+      "family": "pedestrian_cross",
+      "template_sha256": "3fbf9ce4aa2dd2c8ac7ec741c6907dab6e08bc39e70f6be9d0988e15788bb9c7"
+    }
+  ],
+  "targets": []
+}

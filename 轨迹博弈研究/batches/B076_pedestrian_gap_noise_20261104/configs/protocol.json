@@ -1,0 +1,104 @@
+{
+  "carla_quality": "Low",
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "audit": {
+    "prefix_position_m": 0.01,
+    "prefix_speed_mps": 0.01,
+    "prefix_heading_rad": 0.01,
+    "control_tolerance": 1e-05,
+    "actor_response_m": 0.02
+  },
+  "branch_frame": 34,
+  "walker_ready_frame": 35,
+  "scene_sha256": "0cfd655d15199722b38157ae630a731f003965a730065234cb9df595aeabe828",
+  "eligibility": {
+    "longitudinal_gap_m": [
+      6.75,
+      7.25
+    ],
+    "ego_speed_mps": [
+      2.35,
+      2.65
+    ],
+    "walker_l_m": [
+      0.75,
+      1.25
+    ],
+    "walker_max_still_speed_mps": 0.1
+  },
+  "ego_planning": {
+    "horizon_frames": 120,
+    "prediction_stride_frames": 2,
+    "max_observation_age_frames": 5,
+    "risk_buffer_m": 0.35
+  },
+  "protocol_id": "b076_pedestrian_gap_noise",
+  "source_scene": "batches/B075_analytic_crossing_20261104/configs/scene.json",
+  "baseline_audit": "batches/B075_analytic_crossing_20261104/results/physical_v1.json",
+  "baseline_audit_sha256": "beb2c34e9d38476308ef3e2fc995f6d215ab8e2f97e4ba45898ce6416bc61640",
+  "actions": {
+    "fast": 4.5,
+    "slow": 1.5
+  },
+  "profiles": {
+    "zero_exact": {
+      "time_margin_s": 0.0,
+      "noise": {},
+      "seeds": [
+        10429
+      ]
+    },
+    "one_noisy": {
+      "time_margin_s": 1.0,
+      "noise": {
+        "position_sigma_m": 0.3,
+        "speed_sigma_mps": 0.2,
+        "correlation": 0.8
+      },
+      "seeds": [
+        10429,
+        11821
+      ]
+    },
+    "zero_noisy": {
+      "time_margin_s": 0.0,
+      "noise": {
+        "position_sigma_m": 0.3,
+        "speed_sigma_mps": 0.2,
+        "correlation": 0.8
+      },
+      "seeds": [
+        10429,
+        11821
+      ]
+    }
+  }
+}

@@ -1,0 +1,13 @@
+/outputs/
+__pycache__/
+*.pyc
+!/configs/research_plan.json
+!/configs/body_action_schema.json
+!/configs/sampling_diagnostics.json
+!/configs/kinematic_audit.json
+!/configs/quality_profile.json
+!/configs/target_quality_v1.json
+!/configs/pedestrian_train_v1.json
+!/configs/zero_shot_evaluation_v1.json
+!/configs/zero_shot_analysis_v1.json
+!/evidence/checkpoint_preflight_20261030.json

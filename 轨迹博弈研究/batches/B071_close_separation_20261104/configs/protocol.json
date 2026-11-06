@@ -1,0 +1,148 @@
+{
+  "map": {
+    "name": "Town10HD_Opt",
+    "route_index": 0,
+    "route_length_m": 80.0,
+    "road_frame": "road_s_l_right_v1",
+    "expected_route_origin_xy_m": [
+      -28.581729889,
+      140.535552979
+    ],
+    "expected_route_yaw_deg": 0.352127075,
+    "route_origin_tolerance_m": 0.05,
+    "route_yaw_tolerance_deg": 0.2,
+    "lane_center_tolerance_m": 0.35,
+    "lane_check_s_m": [
+      0.0,
+      8.0,
+      18.0,
+      40.0,
+      75.0
+    ]
+  },
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "triad": {
+    "cross_conflict_s_m": 26.0,
+    "crosser_start_l_m": 4.2,
+    "crosser_goal_l_m": -6.0,
+    "crosser_goal_radius_m": 1.2,
+    "crosser_decision_start_frame": 120,
+    "crosser_blueprint": "walker.pedestrian.0050",
+    "crosser_body_half_extent_m": [
+      0.18768,
+      0.18768
+    ],
+    "crosser_desired_speed_mps": 1.3219421558508135,
+    "crosser_rule_time_margin_s": 0.8730154225592931,
+    "ego_prefix_frames": 40,
+    "ego_recovery_frame": 280,
+    "ego_prefix_speed_mps": 3.0,
+    "ego_recovery_speed_mps": 6.0,
+    "merge_source_sl_m": [
+      8.0,
+      -3.5
+    ],
+    "merge_virtual_stop_s_m": 18.0,
+    "merge_lane_center_l_m": 0.0,
+    "merge_lane_width_m": 3.5,
+    "merge_reference_s_bounds_m": [
+      8.0,
+      33.0
+    ],
+    "merge_length_m": 11.5,
+    "pass_through_s_m": 40.0,
+    "runout_s_m": 75.0
+  },
+  "audit": {
+    "prefix_position_m": 0.01,
+    "prefix_speed_mps": 0.01,
+    "prefix_heading_rad": 0.01,
+    "control_tolerance": 1e-05,
+    "actor_response_m": 0.02
+  },
+  "carla_quality": "Low",
+  "protocol_id": "b071_close_separation",
+  "scenarios": [
+    {
+      "name": "triad_crossing",
+      "family": "merge_pedestrian",
+      "seed": 23831,
+      "planning_start_frame": 40,
+      "recovery_frame": 280,
+      "merger_id": "merger",
+      "crosser_id": "crosser",
+      "template_sha256": "1bc8a8e427fd9170fb8dd7f13796740ef512009d9cf74d770a88dd699b046774"
+    }
+  ],
+  "methods": [
+    {
+      "id": "base",
+      "prediction": "conditioned",
+      "follow": false
+    },
+    {
+      "id": "separation",
+      "prediction": "conditioned",
+      "follow": false
+    }
+  ],
+  "ego_planning": {
+    "horizon_frames": 120,
+    "prediction_stride_frames": 2,
+    "max_observation_age_frames": 5,
+    "risk_buffer_m": 0.35
+  },
+  "ego_observation": {
+    "range_m": 100.0,
+    "delay_frames": 2,
+    "attention_probability": 1.0
+  },
+  "follow_recovery": {
+    "alignment_m": 0.5,
+    "desired_gap_m": 6.0,
+    "gain_per_s": 0.35
+  },
+  "target_speeds_mps": {
+    "vehicle_merge": {
+      "hold": [
+        6.0,
+        6.0
+      ],
+      "slow": [
+        1.5,
+        1.5
+      ],
+      "stop": [
+        0.0,
+        0.0
+      ]
+    },
+    "merge_pedestrian": {
+      "hold": [
+        3.0,
+        6.0
+      ],
+      "slow": [
+        1.5,
+        3.0
+      ],
+      "stop": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "close_separation": {
+    "start_frame": 695,
+    "within_frames": 40,
+    "speed_mps": 1.2,
+    "minimum_start_clearance_m": 0.2
+  }
+}

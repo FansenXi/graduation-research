@@ -1,0 +1,12 @@
+{
+  "seed": 3902,
+  "envs": 128,
+  "rollout_steps": 80,
+  "updates": 160,
+  "epochs": 4,
+  "learning_rate": 0.0003,
+  "dt_s": 0.25,
+  "torch_threads": 4,
+  "training_device": "CPU",
+  "source": "Synthetic traffic dynamics, no human demonstration"
+}

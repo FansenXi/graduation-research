@@ -1,0 +1,124 @@
+{
+  "updated_at": "2026-11-06T10:11:30+08:00",
+  "tasks": [
+    {
+      "id": "L01",
+      "title": "任务与路线",
+      "status": "done",
+      "acceptance": "路线、导航目标与通过线核对，完成无干扰对照",
+      "dependencies": [],
+      "evidence": [
+        "batches/B091_layer_audit_20261105/results/visual_conditions.json"
+      ],
+      "note": "地图转换、导航目标及任务通过线已复核；Epic无干扰两组均完成。",
+      "updated_at": "2026-11-05T18:51:01+08:00"
+    },
+    {
+      "id": "L02",
+      "title": "原始传感器",
+      "status": "done",
+      "acceptance": "相机、定位、朝向、速度及时间逐字段核对",
+      "dependencies": [],
+      "evidence": [
+        "batches/B091_layer_audit_20261105/results/visual_conditions.json"
+      ],
+      "note": "原始帧、定位与速度已核对，官方相机/GNSS/IMU属性一致，画质对照完成；仿真版本另由L09验收。",
+      "updated_at": "2026-11-05T18:51:01+08:00"
+    },
+    {
+      "id": "L03",
+      "title": "网络实际输入",
+      "status": "done",
+      "acceptance": "捕获网络输入并复算官方预处理",
+      "dependencies": [],
+      "evidence": [
+        "batches/B091_layer_audit_20261105/results/input_replay_v1.json"
+      ],
+      "note": "实际网络输入已记录；8个关键帧复算官方预处理，像素张量误差为零。",
+      "updated_at": "2026-11-05T18:51:01+08:00"
+    },
+    {
+      "id": "L04",
+      "title": "模型运行与隔离",
+      "status": "done",
+      "acceptance": "固定输入重放及单/双模型状态检查",
+      "dependencies": [],
+      "evidence": [
+        "batches/B091_layer_audit_20261105/results/input_replay_v1.json"
+      ],
+      "note": "同输入重复推理及独立模型调用前后输出一致，权重哈希和eval状态已核对。",
+      "updated_at": "2026-11-05T18:51:01+08:00"
+    },
+    {
+      "id": "L05",
+      "title": "行人动作与执行",
+      "status": "done",
+      "acceptance": "候选语义、延迟、运动计划和实际轨迹对应",
+      "dependencies": [],
+      "evidence": [
+        "batches/B091_layer_audit_20261105/results/layer_audit.json"
+      ],
+      "note": "动作含义、持续时间、反应及控制延迟已对齐；单步计划与实际位姿/速度已复算。",
+      "updated_at": "2026-11-05T18:51:01+08:00"
+    },
+    {
+      "id": "L06",
+      "title": "车辆控制与回读",
+      "status": "done",
+      "acceptance": "官方控制、下发与回读一致，核对速度提案",
+      "dependencies": [],
+      "evidence": [
+        "batches/B091_layer_audit_20261105/results/layer_audit.json"
+      ],
+      "note": "原生控制、实际回读及官方速度/制动公式已逐帧核对；滤波接入实际控制。",
+      "updated_at": "2026-11-05T18:51:01+08:00"
+    },
+    {
+      "id": "L07",
+      "title": "物理与评价",
+      "status": "done",
+      "acceptance": "车身几何、接触和任务终止逐帧复算",
+      "dependencies": [],
+      "evidence": [
+        "batches/B091_layer_audit_20261105/results/layer_audit.json",
+        "batches/B092_failure_attribution_20261106/records/terminal_cpu.json"
+      ],
+      "note": "环境接触及任务越线复算通过；B092进一步修复超时收尾产生目标完成的问题，实测反馈重放与截止边界验收通过。",
+      "updated_at": "2026-11-06T10:11:30+08:00"
+    },
+    {
+      "id": "L09",
+      "title": "官方仿真版本兼容性",
+      "status": "done",
+      "acceptance": "在官方指定0.9.15环境或等价参考环境复核原模型，区分版本差异与模型问题",
+      "dependencies": [],
+      "evidence": [
+        "batches/B091_layer_audit_20261105/results/reference_comparison.json"
+      ],
+      "note": "0.9.15严格匹配引擎和客户端，地图、传感器及运动执行通过；无前方行人完成，路边与横穿仍超时。版本切换未消除失败。",
+      "updated_at": "2026-11-06T09:39:57+08:00"
+    },
+    {
+      "id": "L08",
+      "title": "修复复测与训练判断",
+      "status": "done",
+      "acceptance": "软件问题修复并复测，明确剩余失败所在层",
+      "dependencies": [
+        "L01",
+        "L02",
+        "L03",
+        "L04",
+        "L05",
+        "L06",
+        "L07",
+        "L09"
+      ],
+      "evidence": [
+        "batches/B092_failure_attribution_20261106/results/attribution_summary.json",
+        "batches/B092_failure_attribution_20261106/report.md"
+      ],
+      "note": "完成软件复测、指定版本与失败归因。停车定位到网络低速提案；行人选择随候选排列变化。已找到安全可行过程；训练必要性未确立，入口继续关闭。",
+      "updated_at": "2026-11-06T10:11:30+08:00"
+    }
+  ]
+}

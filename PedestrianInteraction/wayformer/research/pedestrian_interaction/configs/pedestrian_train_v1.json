@@ -1,0 +1,75 @@
+{
+  "version": "pedestrian_wayformer_v1_draft",
+  "seed": 0,
+  "dt_s": 0.1,
+  "physical_gpus": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "reserved_physical_gpus": [
+    4,
+    5,
+    6,
+    7
+  ],
+  "core_root": "/desay200T/ct/dev/uid06604/dev/repositories/peanut-pedestrian/wayformer/code",
+  "data_root": "/desay2PB/ct/archive/wayformer_label_dataset/pedestrian_v1_20261029",
+  "quality_output": "/desay200T/ct/dev/uid06604/dev/repositories/peanut-pedestrian/wayformer/research/pedestrian_interaction/outputs/quality_manifests_20261030_v1",
+  "warm_start": {
+    "path": "/desay200T/ct/dev/uid06604/dev/repositories/peanut-pedestrian/wayformer/research/pedestrian_interaction/outputs/zero_shot_native_weights_20261030_v1/vehicle_v3_2s_6p5s.pth.tar",
+    "sha256": "fdd6bd9649d115a56f0ace9cc67dd4918b6c9f64a4c254ffb9c5d94dbdfa4137",
+    "strategy": "Load 173 compatible tensors; initialize the 80-step regression layer; new optimizer, scheduler and epoch counter."
+  },
+  "input": {
+    "T": 20,
+    "Si": 64,
+    "Sr": 600,
+    "Stls": 16,
+    "agent_history_in_features": 12,
+    "agent_interactions_in_features": 12,
+    "roadgraph_in_features": 8,
+    "traffic_light_state_in_features": 3
+  },
+  "model_config_source": "/desay200T/ct/dev/uid06604/dev/repositories/peanut-pedestrian/wayformer/code/configs/model.yaml",
+  "model_overrides": {
+    "history_steps": 20,
+    "future_seconds": 8,
+    "modes": 6
+  },
+  "train": {
+    "epochs": 3,
+    "batch_per_gpu": 64,
+    "workers_per_gpu": 4,
+    "precision": "bf16",
+    "backbone_lr": 3e-05,
+    "head_lr": 0.0003,
+    "weight_decay": 0.01,
+    "warmup_steps": 1000,
+    "min_lr_factor": 0.1,
+    "max_grad_norm": 20,
+    "save_every_steps": 2000,
+    "log_every_steps": 100
+  },
+  "loss": {
+    "use_gmm_loss": true,
+    "classification_loss_weight": 50.0,
+    "regression_loss_weight": 1.0,
+    "return_loss_components": true,
+    "wta_mode": "ade",
+    "cls_target_type": "hard",
+    "use_quality_cls": false,
+    "use_endpoint_loss": false,
+    "use_lateral_loss": false,
+    "use_monotonicity_loss": false,
+    "use_smoothness_loss": false
+  },
+  "evaluation_horizons_s": [
+    1,
+    3,
+    6
+  ],
+  "selection_metric": "3-second top-1 ADE on the released continuous-coverage validation manifest",
+  "data_sampling": "Shuffle the entire released training manifest each epoch. No behavior or source subsampling in this first baseline."
+}

@@ -1,0 +1,237 @@
+{
+  "schema_version": "trajectory_run.v2",
+  "architecture_id": "trajectory_game.core.v2.3",
+  "carla_quality": "Low",
+  "clock": {
+    "physics_step_ns": 50000000,
+    "observation_period_frames": 2,
+    "behavior_period_frames": 5,
+    "motion_period_frames": 10,
+    "control_period_frames": 1,
+    "control_application_lag_frames": 1
+  },
+  "scene": {
+    "family": "bicycle_cross",
+    "map": {
+      "name": "Town10HD_Opt",
+      "route_index": 0,
+      "route_length_m": 80.0,
+      "road_frame": "road_s_l_right_v1",
+      "expected_route_origin_xy_m": [
+        -28.581729889,
+        140.535552979
+      ],
+      "expected_route_yaw_deg": 0.352127075,
+      "route_origin_tolerance_m": 0.05,
+      "route_yaw_tolerance_deg": 0.2,
+      "lane_center_tolerance_m": 0.35,
+      "lane_check_s_m": [
+        0.0,
+        8.0,
+        18.0,
+        40.0,
+        75.0
+      ]
+    },
+    "road_frame": "road_s_l_right_v1",
+    "public_geometry": {
+      "ego_lane_lateral_bounds_m": [
+        -1.75,
+        1.75
+      ],
+      "conflict_s_m": 16.0,
+      "conflict_margin_m": 0.35
+    },
+    "actors": [
+      {
+        "actor_id": "ego",
+        "role": "ego",
+        "kind": "vehicle",
+        "blueprint": "vehicle.lincoln.mkz_2020",
+        "point_half_extent_m": [
+          2.4462,
+          0.91835
+        ],
+        "initial_state": {
+          "position_sl_m": [
+            0.0,
+            0.0
+          ],
+          "velocity_sl_m": [
+            0.0,
+            0.0
+          ],
+          "body_heading_rad": 0.0
+        },
+        "task": {
+          "final_goal": {
+            "goal_ref": "ego.final",
+            "owner_actor_id": "ego",
+            "kind": "final",
+            "region": {
+              "center_sl_m": [
+                40.0,
+                0.0
+              ],
+              "radius_m": 1.2
+            }
+          },
+          "completion_rule": "inside_goal_and_stopped",
+          "dwell_frames": 2
+        },
+        "executor": {
+          "throttle_gain": 0.55,
+          "brake_gain": 0.6,
+          "maximum_throttle": 0.7,
+          "maximum_brake": 1.0,
+          "integral_gain": 0.2,
+          "integral_limit": 3.0,
+          "stop_hold_target_limit_mps": 0.05,
+          "stop_hold_brake": 1.0,
+          "kind": "vehicle_pi",
+          "mode": "pi_hold"
+        },
+        "motion": {
+          "desired_speed_mps": 4.5,
+          "max_speed_mps": 4.5,
+          "acceleration_limit": 2.0,
+          "deceleration_limit": 4.0,
+          "heading_rate_limit": 0.5
+        },
+        "ego_segments": [
+          {
+            "from_frame": 0,
+            "until_frame": 40,
+            "target_speed_mps": 3.0
+          },
+          {
+            "from_frame": 40,
+            "until_frame": 140,
+            "target_speed_mps": 4.5
+          },
+          {
+            "from_frame": 140,
+            "until_frame": 540,
+            "target_speed_mps": 4.5
+          }
+        ]
+      },
+      {
+        "actor_id": "bike",
+        "role": "npc",
+        "kind": "bicycle",
+        "blueprint": "vehicle.diamondback.century",
+        "point_half_extent_m": [
+          0.94335,
+          0.29185
+        ],
+        "initial_state": {
+          "position_sl_m": [
+            16.0,
+            4.2
+          ],
+          "velocity_sl_m": [
+            0.0,
+            0.0
+          ],
+          "body_heading_rad": -1.5707963267948966
+        },
+        "task": {
+          "final_goal": {
+            "goal_ref": "bike.final",
+            "owner_actor_id": "bike",
+            "kind": "final",
+            "region": {
+              "center_sl_m": [
+                16.0,
+                -6.0
+              ],
+              "radius_m": 0.85
+            }
+          },
+          "completion_rule": "inside_goal_and_stopped",
+          "dwell_frames": 2
+        },
+        "behavior": {
+          "kind": "rule",
+          "decision_start_frame": 42,
+          "candidate_speeds_mps": [
+            1.2,
+            1.8,
+            2.8
+          ],
+          "rule_time_margin_s": 1.0,
+          "semantic_speed_tolerance_mps": 0.001
+        },
+        "observation": {
+          "range_m": 80.0,
+          "delay_frames": 2,
+          "attention_probability": 1.0,
+          "supported_visibility": "range_only"
+        },
+        "feature_spec": {
+          "max_age_frames": 4
+        },
+        "reaction_delay": {
+          "kind": "fixed",
+          "frames": 5
+        },
+        "response": {
+          "horizon_frames": 120,
+          "step_frames": 1,
+          "other_reaction_delay_frames": 6,
+          "yield_deceleration_mps2": 3.0,
+          "resume_acceleration_mps2": 1.5,
+          "max_speed_mps": 6.0,
+          "model_version": "engineering_initial_v1"
+        },
+        "executor": {
+          "throttle_gain": 0.55,
+          "brake_gain": 0.6,
+          "maximum_throttle": 0.7,
+          "maximum_brake": 1.0,
+          "integral_gain": 0.2,
+          "integral_limit": 3.0,
+          "stop_hold_target_limit_mps": 0.05,
+          "stop_hold_brake": 1.0,
+          "kind": "vehicle_pi_steer",
+          "mode": "pi_track",
+          "steering_gain_per_m": 1.15,
+          "steering_soft_speed_mps": 1.4,
+          "max_wheel_angle_rad": 1.2217304763960306,
+          "wheelbase_m": 0.947,
+          "steer_limit": 0.5
+        },
+        "motion": {
+          "desired_speed_mps": 1.8,
+          "max_speed_mps": 3.0,
+          "acceleration_limit": 1.8,
+          "deceleration_limit": 3.0,
+          "heading_rate_limit": 1.5
+        }
+      }
+    ],
+    "timeout_frames": 660,
+    "tail_frames": 40,
+    "warmup_frames": 60
+  },
+  "episodes": [
+    {
+      "episode_id": "bike_hold",
+      "seed": 371
+    }
+  ],
+  "resources": {
+    "backend": "point"
+  },
+  "recording": {
+    "trace_format": "jsonl"
+  },
+  "evaluation": {
+    "stagnation_window_frames": 40
+  },
+  "source_manifest": {
+    "basis": "batches/B066_n08_actor_coverage_20261103/records/raw/actor_coverage_v1/cases/bike_hold/source/input_config.json",
+    "sha256": "98abea652fa05e7581e5854ec57831a6fca05635feff37e83f8fe7c6c9fd71c1"
+  }
+}
