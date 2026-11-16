@@ -1,0 +1,18 @@
+#!/bin/sh
+# Check staged source bytes in the current worktree.
+root=$(git rev-parse --show-toplevel) || exit 1
+checker="$root/tools/engineering_quality.py"
+if [ ! -f "$checker" ]; then
+    echo "工程检查未运行：当前工作树尚未包含 tools/engineering_quality.py。" >&2
+    exit 0
+fi
+
+if [ -n "$ENGINEERING_PYTHON" ]; then
+    python_bin="$ENGINEERING_PYTHON"
+elif [ -x "C:/Users/UID06604/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe" ]; then
+    python_bin="C:/Users/UID06604/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe"
+else
+    python_bin=python3
+fi
+
+"$python_bin" -B "$checker" staged --root "$root"

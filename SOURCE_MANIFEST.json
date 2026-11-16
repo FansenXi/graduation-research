@@ -1,10 +1,15 @@
 {
   "schema": "code_snapshot.v1",
-  "source_commit": "88f1bc118b5c8a7b7bbca51f8fa8ce11dbf0da1e",
+  "source_commit": "4ca8dbd386255a43bb2a15927c38b14d360a7625",
   "files": {
     ".gitattributes": {
       "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da",
       "bytes": 8,
+      "git_mode": "100644"
+    },
+    ".github/workflows/engineering.yml": {
+      "sha256": "68492308ed4df9d839f008d21d3086e70eafe604ba100e0cfc30246f43d0ecde",
+      "bytes": 1983,
       "git_mode": "100644"
     },
     ".gitignore": {
@@ -38,8 +43,8 @@
       "git_mode": "100644"
     },
     "README.md": {
-      "sha256": "6840a3eb886af1fe0ff92b8a232ceb8152d23c686e5bb8a17fd0b1db740a61a0",
-      "bytes": 1396,
+      "sha256": "d71f9d12de465b415342c21a04ed55f77e71af6c9a93d30997a76fc66c057685",
+      "bytes": 1734,
       "git_mode": "100644"
     },
     "batches/B000_baseline_20261030/baseline_loop.py": {
@@ -6258,8 +6263,8 @@
       "git_mode": "100644"
     },
     "src/trajectory_game/cli.py": {
-      "sha256": "19a123f3353ff7374dc6cefdd098d5f81d9c0eaeab71295aa97f14dda4d8174d",
-      "bytes": 2631,
+      "sha256": "24fa83bed245a816accdc433a343b2e7182601d0d714540e0889d36a9a7baaf2",
+      "bytes": 6408,
       "git_mode": "100644"
     },
     "src/trajectory_game/configuration.py": {
@@ -6492,6 +6497,11 @@
       "bytes": 3469,
       "git_mode": "100644"
     },
+    "tools/ci_requirements.txt": {
+      "sha256": "37d36c1b49405cf017fb015434a86a7824dd738ad0758399eee57bd8b922925a",
+      "bytes": 68,
+      "git_mode": "100644"
+    },
     "tools/collect_run.py": {
       "sha256": "078631e436f9f59c722de51dbf0dc468e1c1fde7aa35928d69e059796f13d621",
       "bytes": 5678,
@@ -6512,9 +6522,24 @@
       "bytes": 7586,
       "git_mode": "100644"
     },
+    "tools/engineering_quality.py": {
+      "sha256": "43a1fc29404eb90042092e9d9a6c8b658300e3be500b7820dfad76b62cb33221",
+      "bytes": 12664,
+      "git_mode": "100644"
+    },
+    "tools/engineering_quality_requirements.txt": {
+      "sha256": "b08fc5ff65ceb13d91becded0f36c3b1710892c44e020ced84bc77914774ecf7",
+      "bytes": 13,
+      "git_mode": "100644"
+    },
     "tools/game_metrics.py": {
       "sha256": "6c1c59abf9c94a739d4fc73140608d89d968402334ff5d1365c5db3455d3b7ff",
       "bytes": 5105,
+      "git_mode": "100644"
+    },
+    "tools/hooks/pre-commit": {
+      "sha256": "5d73d1300dbd36bc82b399f96f1cabbd6eb2531be9a5c456d8b12b9f70b25269",
+      "bytes": 679,
       "git_mode": "100644"
     },
     "tools/inspect_cpu_run.py": {
@@ -6577,13 +6602,33 @@
       "bytes": 4662,
       "git_mode": "100644"
     },
+    "tools/tests/test_engineering_quality.py": {
+      "sha256": "78a4584b091e0470a00b41a859d19de154b639533210230bac6392743bb657c6",
+      "bytes": 9347,
+      "git_mode": "100644"
+    },
+    "tools/tests/test_repeated_action_history.py": {
+      "sha256": "969ad054d39e0a27be1cfb07183789ed52ccd4554ccf66fce9edfac9a960868d",
+      "bytes": 3139,
+      "git_mode": "100644"
+    },
+    "tools/tests/test_runtime_provenance.py": {
+      "sha256": "59274b26cdf5ea0387010217572e075c5615ea8ebb577dc1baad1848e23d014e",
+      "bytes": 7021,
+      "git_mode": "100644"
+    },
     "tools/verify_numbers.py": {
       "sha256": "8e397a7bf3eb0d46272804fca9dc48f1ba1e5f91c6674bf7e756638a20f05185",
       "bytes": 1124,
       "git_mode": "100644"
+    },
+    "tools/verify_run_source.py": {
+      "sha256": "dd9310a41478b889c85dc122117bc176eec61db2a7f8105e0735cbe5fb6b4ddb",
+      "bytes": 2407,
+      "git_mode": "100644"
     }
   },
-  "file_count": 1316,
+  "file_count": 1325,
   "synthetic_test_fixtures": [
     "batches/B045_modular_mvp_20261102/configs/point_rule_pilot.json",
     "batches/B091_layer_audit_20261105/configs/scenes/crossing_action_contract.json"
@@ -6599,7 +6644,8 @@
     "work"
   ],
   "research_only_tools": [
-    "tools/export_code_snapshot.py"
+    "tools/export_code_snapshot.py",
+    "tools/tests/test_code_snapshot_export.py"
   ],
   "credential_pattern_findings": 0,
   "note": "Tracked source and technical documentation only; experiment scripts may require external local assets."

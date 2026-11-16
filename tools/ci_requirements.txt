@@ -1,0 +1,3 @@
+-r engineering_quality_requirements.txt
+numpy==2.3.5
+shapely==2.0.6
