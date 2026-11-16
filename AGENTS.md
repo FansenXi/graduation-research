@@ -1,6 +1,6 @@
 # 工作入口
 
-新会话和每次上下文压缩后，先读本文件、`README.md`、`CONTRIBUTING.md`、`ARCHITECTURE.md`，以及本机研究目录 `D:/Grad/轨迹博弈研究/coordination/README.md`、`coordination/交接摘要_20261110.md`、`coordination/会话与分支协议.md` 和 `progress/current_work.json`。然后核对实际分支、工作区和服务器状态。
+新会话和每次上下文压缩后，先读本文件、`README.md`、`CONTRIBUTING.md`、`ARCHITECTURE.md`，以及本机研究目录 `D:/Grad/轨迹博弈研究/coordination/README.md`、`coordination/交接摘要_20261110.md`、`coordination/会话与分支协议.md`、`coordination/会话调度_20261110.md` 和 `progress/current_work.json`。然后核对实际分支、工作区和服务器状态。
 
 按用户最新指令工作。架构职责、公开接口、信息权限和时序／状态变更，先在研究目录更新架构、模块清单与受影响图示并提交，再实现。记录完整目标、阶段覆盖、未完成项及证据，不将范围缩减伪装成任务完成。
 

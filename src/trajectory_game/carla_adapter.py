@@ -1,13 +1,19 @@
 """Synchronous CARLA world behind the shared episode port."""
 import json
+import hashlib
+import inspect
 import math
+from dataclasses import replace
 from itertools import combinations
 from pathlib import Path
 from queue import Queue, Empty
 
 from .actor_lifecycle import capture, snapshot_membership
 from .carla_support import actor_state, matching_frame, select_route
-from .contracts import ActorState, CleanupReceipt, ContactEvent, ExecutionFeedback, WorldFrame
+from .contracts import (ActorState, CleanupReceipt, ContactEvent, ExecutionFeedback, WorldFrame,
+                        ControlReadbackCapture, SensorAvailabilityCapture, EncodedVehicleControl,
+                        ControlApplicationConfirmation, RecoveryControlReadback, _RECOVERY_VEHICLE_FIELDS,
+                        _recovery_canonical_sha256, _validate_recovery_batch_anchor, _validate_recovery_control_link)
 from .model_adapter import SimLingoAdapter
 from .role_model_adapter import VisualRoleAdapter
 from .role_vision import _select_frame_indices
@@ -35,12 +41,26 @@ def _hull(points):
     return tuple(half(points) + half(reversed(points)))
 
 
+def _supports_availability_frames(model):
+    try:
+        parameter=inspect.signature(model.decide).parameters.get('availability_frames')
+        return parameter is not None and parameter.kind in (inspect.Parameter.KEYWORD_ONLY,
+                                                              inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    except Exception:
+        return False
+
+
 class CarlaAdapter:
     def __init__(self, resources, clock, *, driver_view=False):
+        if type(resources.get('capture_initial_actor_geometry', False)) is not bool:
+            raise ValueError('resources.capture_initial_actor_geometry must be boolean')
         self.resources = resources
         self.clock = clock
         self.client = None
         self.driver_view = driver_view
+        self._evidence_capture = None
+        self._evidence_episode_id = None
+        self._evidence_capture_errors = []
         self.videos = {}
         self.owned = []
         self.actors = {}
@@ -55,6 +75,228 @@ class CarlaAdapter:
         self.model_actor_id = None
         self.role_models = {}
         self.role_images = {}
+        self.role_image_arrivals = {}
+        self._role_capture_bound = set()
+        self._role_availability_supported = set()
+        self._recovery_control_binding = None
+        self._recovery_control_sequence = 0
+        self._recovery_control_inflight = None
+        self._recovery_control_pending = None
+        self._recovery_control_pending_anchor = None
+        self._recovery_prepared_anchor = None
+        self._recovery_control_observed = None
+        self._recovery_control_completed = None
+        self._recovery_control_history = []
+        self._recovery_control_errors = []
+
+    def _bind_recovery_control(self, episode_id, actor_id):
+        """Bind the optional control evidence path before an episode starts."""
+        if (not isinstance(episode_id, str) or not episode_id
+                or not isinstance(actor_id, str) or not actor_id or self.pending is not None):
+            raise ValueError('invalid recovery control binding')
+        self._recovery_control_binding = (episode_id, actor_id)
+        self._recovery_control_sequence = 0
+        self._recovery_control_inflight = None
+        self._recovery_control_pending = None
+        self._recovery_control_pending_anchor = None
+        self._recovery_prepared_anchor = None
+        self._recovery_control_observed = None
+        self._recovery_control_completed = None
+        self._recovery_control_history = []
+        self._recovery_control_errors = []
+
+    def recovery_control_evidence(self, actor_id, frame):
+        """Return only the bound actor's completed evidence for the current frame."""
+        binding = getattr(self, '_recovery_control_binding', None)
+        completed = getattr(self, '_recovery_control_completed', None)
+        if (binding is None or actor_id != binding[1] or type(frame) is not int
+                or frame != self.frame or completed is None or completed[2].apply_frame != frame):
+            return None, None, None
+        return completed
+
+    def recovery_actor_bindings(self):
+        """Return the currently created logical/native actor bindings."""
+        return tuple((actor_id,actor.id) for actor_id,actor in self.actors.items())
+
+    def prepare_recovery_batch(self, anchor):
+        """Receive the Runner's pre-submit anchor; never submit controls here."""
+        self._recovery_prepared_anchor = None
+        binding = getattr(self, '_recovery_control_binding', None)
+        if binding is None:
+            raise ValueError('recovery control is not bound')
+        _validate_recovery_batch_anchor(anchor,episode_id=binding[0],issued_frame=self.frame,
+                                        bindings=self.recovery_actor_bindings())
+        if binding[1] not in {entry.actor_id for entry in anchor.entries}:
+            raise ValueError('recovery actor missing from batch anchor')
+        self._recovery_prepared_anchor = anchor
+
+    def _recovery_start_attempt(self, commands):
+        binding = getattr(self, '_recovery_control_binding', None)
+        if binding is None:
+            return
+        episode_id, actor_id = binding
+        matching = [(index, command) for index, command in enumerate(commands) if command.actor_id == actor_id]
+        if len(matching) != 1:
+            return
+        index, command = matching[0]
+        anchor = getattr(self, '_recovery_prepared_anchor', None)
+        self._recovery_prepared_anchor = None
+        anchor_error = None
+        try:
+            _validate_recovery_batch_anchor(anchor,episode_id=episode_id,issued_frame=self.frame,
+                                            commands=tuple(commands),bindings=self.recovery_actor_bindings())
+        except Exception as exc:
+            anchor = None
+            anchor_error = type(exc).__name__+': '+str(exc)
+        self._recovery_control_sequence += 1
+        self._recovery_control_inflight = {'episode_id':episode_id, 'actor_id':actor_id, 'command':command,
+            'response_index':index, 'batch_id':anchor.local_batch_id if anchor is not None else
+                f'{episode_id}:{actor_id}:{self.frame}:{self._recovery_control_sequence}',
+            'anchor':anchor, 'anchor_error':anchor_error, 'encoding':None, 'encoding_error':None,
+            'responses':None, 'response_received':False}
+
+    def _recovery_hook_failure(self, stage, exc):
+        try:
+            errors = getattr(self, '_recovery_control_errors', None)
+            if errors is not None:
+                errors.append((stage, type(exc).__name__, str(exc)))
+        except Exception:
+            pass
+
+    def _try_recovery_start_attempt(self, commands):
+        try:
+            self._recovery_start_attempt(commands)
+        except Exception as exc:
+            self._recovery_control_inflight = None
+            self._recovery_prepared_anchor = None
+            self._recovery_hook_failure('start_attempt', exc)
+
+    def _try_recovery_snapshot_encoding(self, command, control):
+        try:
+            self._recovery_snapshot_encoding(command, control)
+        except Exception as exc:
+            try:
+                attempt = getattr(self, '_recovery_control_inflight', None)
+                if attempt is not None:
+                    attempt['encoding'] = None
+                    attempt['encoding_error'] = type(exc).__name__+': '+str(exc)
+            except Exception:
+                self._recovery_control_inflight = None
+            self._recovery_hook_failure('snapshot_encoding', exc)
+
+    def _try_recovery_finish_attempt(self, status, reason=None):
+        try:
+            self._recovery_finish_attempt(status, reason)
+        except Exception as exc:
+            self._recovery_control_inflight = None
+            self._recovery_control_pending = None
+            self._recovery_control_pending_anchor = None
+            self._recovery_hook_failure('finish_attempt', exc)
+
+    def _try_recovery_finish_readback(self, key, command, measured, reason=None, mismatch=False):
+        try:
+            self._recovery_finish_readback(key, command, measured, reason, mismatch)
+        except Exception as exc:
+            self._recovery_control_pending = None
+            self._recovery_control_pending_anchor = None
+            self._recovery_control_observed = None
+            self._recovery_control_completed = None
+            self._recovery_hook_failure('finish_readback', exc)
+
+    def _recovery_snapshot_encoding(self, command, control):
+        attempt = getattr(self, '_recovery_control_inflight', None)
+        if attempt is None or command.actor_id != attempt['actor_id'] or command.control_type != 'vehicle':
+            return
+        try:
+            values = {name:getattr(control, name) for name in _RECOVERY_VEHICLE_FIELDS}
+            origins = {name:('explicit_command_field' if name in command.control_values else
+                             'constructed_control_attribute') for name in _RECOVERY_VEHICLE_FIELDS}
+            encoding = EncodedVehicleControl('encoded_vehicle_control.v1', attempt['episode_id'], command.actor_id,
+                command.command_id, command.issued_frame, command.apply_frame, _recovery_canonical_sha256(command),
+                'carla.VehicleControl.attributes.v1', values, origins)
+            _recovery_canonical_sha256(encoding)
+            attempt['encoding'] = encoding
+        except Exception as exc:
+            attempt['encoding_error'] = type(exc).__name__+': '+str(exc)
+
+    def _recovery_finish_attempt(self, batch_status, reason=None):
+        attempt = getattr(self, '_recovery_control_inflight', None)
+        if attempt is None:
+            return
+        # Diagnostic capture is best-effort; the original batch result remains authoritative.
+        try:
+            rows = []
+            if attempt['response_received']:
+                for index, response in enumerate(attempt['responses']):
+                    try: native_id = response.actor_id
+                    except Exception: native_id = None
+                    try: error = response.error
+                    except Exception: error = None
+                    rows.append((index, native_id if type(native_id) is int else None,
+                                 error if isinstance(error, str) else None))
+            index = attempt['response_index']
+            row = rows[index] if index < len(rows) else None
+            encoding = attempt['encoding']
+            anchor = attempt['anchor']
+            command = attempt['command']
+            confirmation = ControlApplicationConfirmation('control_application_confirmation.v1', attempt['episode_id'],
+                attempt['actor_id'], attempt['batch_id'], command.command_id, command.issued_frame, command.apply_frame,
+                _recovery_canonical_sha256(encoding) if encoding is not None else None, batch_status,
+                row[0] if row else None, row[1] if row else None, row[2] if row else None, None, 'unavailable',
+                reason or attempt['encoding_error'] or attempt['anchor_error'] or 'awaiting_readback', tuple(rows),
+                _recovery_canonical_sha256(anchor) if anchor is not None else None)
+            record = (command, encoding, confirmation)
+            self._recovery_control_history.append(record)
+            self._recovery_control_pending = record if batch_status == 'accepted' else None
+            self._recovery_control_pending_anchor = anchor if batch_status == 'accepted' else None
+        except Exception as exc:
+            self._recovery_control_errors.append(('batch_capture', type(exc).__name__, str(exc)))
+            self._recovery_control_pending = None
+            self._recovery_control_pending_anchor = None
+        finally:
+            self._recovery_control_inflight = None
+
+    def _recovery_finish_readback(self, key, command, measured, reason=None, mismatch=False):
+        pending = getattr(self, '_recovery_control_pending', None)
+        binding = getattr(self, '_recovery_control_binding', None)
+        if (pending is None or binding is None or key != binding[1] or command is not pending[0]
+                or self.frame != command.apply_frame):
+            return
+        try:
+            observed = {}
+            if measured is not None:
+                for name in _RECOVERY_VEHICLE_FIELDS:
+                    try: observed[name] = getattr(measured, name)
+                    except Exception: observed[name] = None
+            else:
+                observed = {name:None for name in _RECOVERY_VEHICLE_FIELDS}
+            readback = (RecoveryControlReadback(key, self.frame, self.frame, command.command_id,
+                observed['throttle'], observed['brake'], observed['steer'], observed['hand_brake'],
+                observed['reverse'], observed['manual_gear_shift'], observed['gear'],
+                'adapter_pending_attribution', binding[0]) if measured is not None else None)
+            candidate = replace(pending[2], readback=readback, match_status='matched', reason=None)
+            anchor = getattr(self, '_recovery_control_pending_anchor', None)
+            if pending[1] is None or anchor is None:
+                candidate = replace(candidate, match_status='unavailable',
+                                    reason=pending[2].reason or 'encoded control or batch anchor unavailable')
+            elif reason or mismatch or any(value is None for value in observed.values()):
+                status = 'mismatch' if mismatch else 'unavailable'
+                candidate = replace(candidate, match_status=status, reason=reason or 'readback fields unavailable')
+            else:
+                try:
+                    _validate_recovery_control_link(command, pending[1], candidate, readback,
+                                                    episode_id=binding[0], actor_id=key, frame=self.frame,
+                                                    expected_batch_anchor=anchor)
+                except (TypeError, ValueError, OverflowError) as exc:
+                    candidate = replace(candidate, match_status='mismatch', reason=type(exc).__name__+': '+str(exc))
+            record = (command, pending[1], candidate)
+            self._recovery_control_observed = record
+        except Exception as exc:
+            self._recovery_control_errors.append(('readback_capture', type(exc).__name__, str(exc)))
+            self._recovery_control_observed = None
+        finally:
+            self._recovery_control_pending = None
+            self._recovery_control_pending_anchor = None
 
     def reset(self, scene):
         import carla
@@ -164,6 +406,17 @@ class CarlaAdapter:
             adapter=VisualRoleAdapter if kind=='visual_role' else PureVisualModelAdapter
             self.role_models[actor.actor_id] = adapter(self.resources,self.output,actor)
             self.role_images[actor.actor_id] = {}
+            self.role_image_arrivals[actor.actor_id] = {}
+            if kind=='pure_visual_role' and _supports_availability_frames(self.role_models[actor.actor_id]):
+                self._role_availability_supported.add(actor.actor_id)
+            if kind=='pure_visual_role' and self._evidence_capture is not None:
+                try:
+                    setter=getattr(self.role_models[actor.actor_id],'set_evidence_capture',None)
+                    if not callable(setter):raise ValueError('role adapter lacks consumption capture')
+                    setter(self._evidence_capture.for_role(actor.actor_id,self._evidence_episode_id),self._evidence_episode_id)
+                    self._role_capture_bound.add(actor.actor_id)
+                except Exception as exc:
+                    self._evidence_capture.note('bind_role_capture.'+actor.actor_id,type(exc).__name__+': '+str(exc))
         self.native = self.world.tick()
         self.first_native = self.native - self.frame
         evidence = {
@@ -177,9 +430,55 @@ class CarlaAdapter:
         if route_evidence is not None:
             evidence['merge_route'] = route_evidence
         self._write('carla_world.json', evidence)
+        if self.resources.get('capture_initial_actor_geometry', False):
+            self._write('carla_initial_actor_geometry.json', self._capture_initial_actor_geometry())
         if self.resources.get('model_input_audit'):
             self._audit_world_context(route)
         return self._read_frame()
+
+    def _capture_initial_actor_geometry(self):
+        """Capture the spawned actors' boxes without advancing the CARLA world."""
+        def vector(value):
+            result = [float(value.x), float(value.y), float(value.z)]
+            if not all(math.isfinite(item) for item in result):
+                raise ValueError('nonfinite CARLA geometry vector')
+            return result
+
+        def rotation(value):
+            result = [float(value.roll), float(value.pitch), float(value.yaw)]
+            if not all(math.isfinite(item) for item in result):
+                raise ValueError('nonfinite CARLA geometry rotation')
+            return result
+
+        if not self.actors or self.world.get_snapshot().frame != self.native:
+            raise ValueError('initial actor set missing or native frame changed')
+        actors = {}
+        native_ids = set()
+        for key, actor in sorted(self.actors.items()):
+            if (not isinstance(key, str) or not key or type(actor.id) is not int or actor.id <= 0
+                    or actor.id in native_ids or not isinstance(actor.type_id, str) or not actor.type_id):
+                raise ValueError('initial actor identity invalid')
+            native_ids.add(actor.id)
+            transform, box = actor.get_transform(), actor.bounding_box
+            extent = vector(box.extent)
+            if any(value <= 0 for value in extent):
+                raise ValueError('initial bounding box extent must be positive')
+            vertices = [vector(item) for item in box.get_world_vertices(transform)]
+            if len(vertices) != 8:
+                raise ValueError('initial bounding box must have eight vertices')
+            actors[key] = {
+                'actor_id': actor.id, 'blueprint_id': actor.type_id,
+                'world_position_xyz_m': vector(transform.location),
+                'world_rotation_roll_pitch_yaw_deg': rotation(transform.rotation),
+                'box_local_center_xyz_m': vector(box.location),
+                'box_local_extent_xyz_m': extent,
+                'box_local_rotation_roll_pitch_yaw_deg': rotation(box.rotation),
+                'box_world_vertices_xyz_m': vertices,
+            }
+        if self.world.get_snapshot().frame != self.native:
+            raise ValueError('native frame changed while reading initial actor geometry')
+        return {'schema_version': 'carla_initial_actor_geometry.v1',
+                'episode_frame': self.frame, 'native_frame': self.native, 'actors': actors}
 
     def _audit_world_context(self, route):
         road=self.world.get_map();samples=[]
@@ -271,12 +570,39 @@ class CarlaAdapter:
                 or self.specs[request.actor_id].behavior.get('kind')!='pure_visual_role'):
             raise RuntimeError('Pure visual request outside its own actor frame')
         cache=self.role_images[request.actor_id]
+        arrivals=getattr(self,'role_image_arrivals',{}).get(request.actor_id,{})
         frames=[]
         for frame in _select_frame_indices(request,cache):
             native,pixels=cache[frame]
             if native!=self.first_native+frame:
                 raise RuntimeError('Pure visual camera native frame mismatch')
+            available=arrivals.get(frame)
+            if available is not None and (type(available) is not int or not frame<=available<=request.frame):
+                raise RuntimeError('Pure visual camera arrival is outside its causal window')
             frames.append((frame,native,pixels))
+        availability={frame:arrivals.get(frame) for frame,_,_ in frames}
+        supported=request.actor_id in getattr(self,'_role_availability_supported',set())
+        if request.actor_id in self._role_capture_bound:
+            try:
+                cfg=self.specs[request.actor_id].behavior.get('pure_visual_model',{})
+                if cfg.get('memory_mode')=='m05':
+                    role_config={key:cfg[key] for key in ('memory_mode','m05_arm','enabled_actions')}
+                    self._evidence_capture.begin_role_call(request.actor_id,self._evidence_episode_id,request,frames,arrivals,
+                                                           role_config=role_config)
+                else:
+                    self._evidence_capture.begin_role_call(request.actor_id,self._evidence_episode_id,request,frames,arrivals)
+            except Exception as exc:
+                self._evidence_capture.note('role_request.'+request.actor_id,type(exc).__name__+': '+str(exc))
+            try:
+                if supported:
+                    return self.role_models[request.actor_id].decide(request,tuple(frames),availability_frames=availability)
+                return self.role_models[request.actor_id].decide(request,tuple(frames))
+            finally:
+                try:self._evidence_capture.end_role_call(request.actor_id,request.frame)
+                except Exception as exc:
+                    self._evidence_capture.note('role_request_end.'+request.actor_id,type(exc).__name__+': '+str(exc))
+        if supported:
+            return self.role_models[request.actor_id].decide(request,tuple(frames),availability_frames=availability)
         return self.role_models[request.actor_id].decide(request,tuple(frames))
 
     def _open_video(self, cv2, library, name, size, fov, transform, parent=None):
@@ -358,6 +684,14 @@ class CarlaAdapter:
                        else self.carla.command.ApplyWalkerControl)
             batch.append(command(self.actors[key].id, control))
         responses = self.client.apply_batch_sync(batch, False)
+        try:
+            attempt = getattr(self, '_recovery_control_inflight', None)
+            if attempt is not None:
+                attempt['response_received'] = True
+                attempt['responses'] = responses
+        except Exception as exc:
+            self._recovery_control_inflight = None
+            self._recovery_hook_failure('batch_responses', exc)
         if len(responses) != len(batch):
             raise RuntimeError('CARLA batch acknowledgement count mismatch')
         for key, response in zip(controls, responses):
@@ -367,17 +701,34 @@ class CarlaAdapter:
     def apply_batch(self, commands):
         keys = {command.actor_id for command in commands}
         if self.pending is not None or keys != self.actors.keys() or len(commands) != len(keys):
+            self._recovery_prepared_anchor = None
             raise ValueError('One CARLA command per live actor per frame required')
         controls = {}
-        for command in commands:
-            if command.issued_frame != self.frame or command.apply_frame != self.frame + 1:
-                raise ValueError('CARLA control frame mismatch')
-            expected = 'vehicle' if self.specs[command.actor_id].kind != 'pedestrian' else 'walker'
-            if command.control_type != expected:
-                raise ValueError(f'Expected {expected} control for {command.actor_id}')
-            controls[command.actor_id] = self._control(expected, command.control_values)
-        self._send(controls)
+        self._try_recovery_start_attempt(commands)
+        try:
+            for command in commands:
+                if command.issued_frame != self.frame or command.apply_frame != self.frame + 1:
+                    raise ValueError('CARLA control frame mismatch')
+                expected = 'vehicle' if self.specs[command.actor_id].kind != 'pedestrian' else 'walker'
+                if command.control_type != expected:
+                    raise ValueError(f'Expected {expected} control for {command.actor_id}')
+                controls[command.actor_id] = self._control(expected, command.control_values)
+                self._try_recovery_snapshot_encoding(command, controls[command.actor_id])
+            self._send(controls)
+        except Exception as exc:
+            try:
+                attempt = getattr(self, '_recovery_control_inflight', None)
+                if attempt is not None:
+                    self._try_recovery_finish_attempt('failed' if attempt['response_received'] else 'unknown',
+                                                      type(exc).__name__+': '+str(exc))
+            except Exception as hook_error:
+                self._recovery_control_inflight = None
+                self._recovery_control_pending = None
+                self._recovery_control_pending_anchor = None
+                self._recovery_hook_failure('finish_failed_attempt', hook_error)
+            raise
         self.pending = {command.actor_id: command for command in commands}
+        self._try_recovery_finish_attempt('accepted')
 
     def tick(self):
         if self.frame >= 0 and self.pending is None:
@@ -387,21 +738,125 @@ class CarlaAdapter:
             raise RuntimeError(f'CARLA frame gap: {self.native} → {native}')
         self.native = native
         self.frame += 1
-        result = self._read_frame()
+        try:
+            result = self._read_frame()
+        except Exception as exc:
+            observed = getattr(self, '_recovery_control_observed', None)
+            if observed is not None:
+                try:
+                    if observed[2].match_status == 'matched':
+                        incomplete = replace(observed[2], match_status='unavailable',
+                                             reason='frame_read_failed: '+type(exc).__name__+': '+str(exc))
+                        observed = (observed[0],observed[1],incomplete)
+                    self._recovery_control_history.append(observed)
+                except Exception:
+                    pass
+            self._recovery_control_observed = None
+            self._recovery_control_completed = None
+            raise
+        self._recovery_control_completed = getattr(self, '_recovery_control_observed', None)
+        if self._recovery_control_completed is not None:
+            try:
+                self._recovery_control_history.append(self._recovery_control_completed)
+            except Exception:
+                self._recovery_control_completed = None
+        self._recovery_control_observed = None
         self.pending = None
         return result
 
+    def set_evidence_capture(self, capture, episode_id):
+        if (capture is None) != (episode_id is None) or (capture is not None and (not isinstance(episode_id, str) or not episode_id)):
+            raise ValueError('capture and episode id must be bound together')
+        self._evidence_capture = capture
+        self._evidence_episode_id = episode_id
+        if capture is not None:
+            self._evidence_capture_errors = []
+
+    def _emit_evidence(self, method, snapshot):
+        capture = getattr(self, '_evidence_capture', None)
+        if capture is None:
+            return
+        try:
+            getattr(capture, method)(snapshot)
+        except Exception as exc:
+            errors = getattr(self, '_evidence_capture_errors', None)
+            if errors is not None:
+                errors.append({'stage':method, 'type':type(exc).__name__, 'message':str(exc)})
+
+    def _capture_control(self, key, command, values, status, reason=None, conversion=None):
+        if getattr(self, '_evidence_capture', None) is None:
+            return
+        try:
+            command_id = getattr(command, 'command_id', None)
+            origin = 'adapter_pending_attribution' if isinstance(command_id, str) and command_id else 'unknown'
+            self._emit_evidence('record_control_readback', ControlReadbackCapture(
+                'control_readback_capture.v1',self._evidence_episode_id,key,self.frame,self.native,command_id,
+                origin,getattr(command,'control_type',None),values,status,reason,conversion))
+        except Exception as exc:
+            self._evidence_capture_errors.append({'stage':'record_control_readback', 'type':type(exc).__name__, 'message':str(exc)})
+
+    def _capture_sensor(self, name, image=None, reason=None, pixels=None):
+        if getattr(self, '_evidence_capture', None) is None or not name.startswith('role_'):
+            return
+        try:
+            actor_id = name[5:]
+            if actor_id not in self.role_images:
+                return
+            native = image.frame if image is not None else self.native
+            capture_frame = native-self.first_native if image is not None and self.first_native is not None else self.frame
+            if image is not None and pixels is None:raise ValueError('cached RGB pixels unavailable')
+            digest = hashlib.sha256(pixels.tobytes()).hexdigest() if image is not None else None
+            self._emit_evidence('record_sensor_available', SensorAvailabilityCapture(
+                'sensor_availability_capture.v1',self._evidence_episode_id,actor_id,name,capture_frame,native,self.frame,
+                'available' if image is not None else 'unavailable','rgb8' if image is not None else None,digest,None,reason))
+        except Exception as exc:
+            self._evidence_capture_errors.append({'stage':'record_sensor_available', 'type':type(exc).__name__, 'message':str(exc)})
+
+    def _cache_role_frame(self, actor_id, image):
+        bgra=self.np.frombuffer(image.raw_data,dtype=self.np.uint8).reshape(image.height,image.width,4)
+        pixels=self.np.ascontiguousarray(bgra[:,:,:3][:,:,::-1])
+        self.role_images[actor_id][self.frame]=(image.frame,pixels)
+        self.role_image_arrivals[actor_id][self.frame]=self.frame
+        if self._evidence_capture is not None:
+            self._capture_sensor('role_'+actor_id,image,pixels=pixels)
+
     def _read_control(self, key, command):
-        measured = self.actors[key].get_control()
-        expected = command.control_values
-        if command.control_type == 'vehicle':
-            actual = {name: getattr(measured, name) for name in expected}
+        try:
+            measured = self.actors[key].get_control()
+            expected = command.control_values
+            if command.control_type == 'vehicle':
+                actual = {name: getattr(measured, name) for name in expected}
+            else:
+                direction = self._to_road((measured.direction.x, measured.direction.y))
+                heading = expected['heading_rad']
+                heading += math.remainder(math.atan2(direction[1], direction[0])-heading, 2*math.pi)
+                actual = {'speed_mps': measured.speed, 'heading_rad': heading,
+                          'direction_sl': direction, 'jump': measured.jump}
+        except Exception as exc:
+            self._try_recovery_finish_readback(key,command,None,type(exc).__name__+': '+str(exc))
+            self._capture_control(key,command,None,'unavailable',type(exc).__name__+': '+str(exc))
+            raise
+        if getattr(self, '_evidence_capture', None) is not None and command.control_type == 'vehicle':
+            try:
+                captured = dict(actual)
+                captured.update({name:getattr(measured,name) for name in
+                                 ('throttle','brake','steer','hand_brake','reverse','manual_gear_shift','gear')})
+                self._capture_control(key,command,captured,'available')
+            except Exception as exc:
+                self._capture_control(key,command,actual,'unavailable',type(exc).__name__+': '+str(exc))
+        elif getattr(self, '_evidence_capture', None) is not None and command.control_type == 'walker':
+            try:
+                captured={'speed_mps':measured.speed,'jump':measured.jump,
+                          'direction_world_xyz':(measured.direction.x,measured.direction.y,measured.direction.z),
+                          'direction_sl':direction}
+                conversion={'frame_id':'road_s_l_right_v1','axis_s_world_xy':tuple(self.axes[0]),
+                            'axis_l_world_xy':tuple(self.axes[1])}
+                self._capture_control(key,command,captured,'available',conversion=conversion)
+            except Exception as exc:
+                partial={name:actual[name] for name in ('speed_mps','jump','direction_sl') if name in actual}
+                self._capture_control(key,command,partial,'unavailable',type(exc).__name__+': '+str(exc))
         else:
-            direction = self._to_road((measured.direction.x, measured.direction.y))
-            heading = expected['heading_rad']
-            heading += math.remainder(math.atan2(direction[1], direction[0])-heading, 2*math.pi)
-            actual = {'speed_mps': measured.speed, 'heading_rad': heading,
-                      'direction_sl': direction, 'jump': measured.jump}
+            self._capture_control(key,command,actual,'available')
         for name, value in expected.items():
             if name == 'gear' and not expected.get('manual_gear_shift', False):
                 continue
@@ -411,8 +866,11 @@ class CarlaAdapter:
             else:
                 match = observed == value if isinstance(value, bool) else abs(observed-value) <= 1e-5
             if not match:
+                self._try_recovery_finish_readback(key,command,measured,
+                                                   f'{name}: expected {value}, observed {observed}',mismatch=True)
                 raise RuntimeError(f'CARLA readback frame {self.frame}, {key}.{name}: '
                                    f'expected {value}, observed {observed}')
+        self._try_recovery_finish_readback(key,command,measured)
         return actual
 
     def _capture_contact(self, key, event):
@@ -445,7 +903,13 @@ class CarlaAdapter:
 
     def _read_frame(self):
         timeout = self.resources.get('sensor_timeout_s', 25.)
-        images = {name: matching_frame(queue, self.native, timeout) for name, (queue, _, _) in self.videos.items()}
+        images = {}
+        for name, (queue, _, _) in self.videos.items():
+            try:
+                images[name] = matching_frame(queue, self.native, timeout)
+            except Exception as exc:
+                self._capture_sensor(name,reason=type(exc).__name__+': '+str(exc))
+                raise
         snapshot = self.world.get_snapshot()
         if snapshot.frame != self.native or any(image.frame != self.native or
                 abs(image.timestamp-snapshot.timestamp.elapsed_seconds) > 1e-6 for image in images.values()):
@@ -454,8 +918,7 @@ class CarlaAdapter:
             self.model.flush()
         for actor_id, cache in self.role_images.items():
             image = images['role_'+actor_id]
-            bgra = self.np.frombuffer(image.raw_data,dtype=self.np.uint8).reshape(image.height,image.width,4)
-            cache[self.frame] = (image.frame,self.np.ascontiguousarray(bgra[:,:,:3][:,:,::-1]))
+            self._cache_role_frame(actor_id,image)
             spec=self.specs[actor_id]
             if spec.behavior.get('kind')=='pure_visual_role':
                 config=spec.behavior['pure_visual_model']
@@ -465,6 +928,7 @@ class CarlaAdapter:
             for key in tuple(cache):
                 if key < oldest:
                     del cache[key]
+                    self.role_image_arrivals[actor_id].pop(key,None)
         raw, availability = capture(self.actors, actor_state, snapshot_membership(snapshot, self.actors))
         if raw.keys() != self.actors.keys():
             raise RuntimeError(f'CARLA actor feedback unavailable: {availability}')
@@ -505,38 +969,78 @@ class CarlaAdapter:
     def close(self):
         if self.receipt is not None:
             return self.receipt
-        for _, writer, _ in self.videos.values():
-            writer.release()
-        if 'driver' in self.videos:
-            self._write('driver_view.json', {name: video[2] for name, video in self.videos.items()})
-        ids = tuple(str(actor.id) for actor in self.owned)
         errors = []
+
+        def attempt(stage, operation):
+            try:
+                return True, operation()
+            except Exception as exc:
+                try:
+                    message = str(exc)
+                except Exception:
+                    message = '<exception message unavailable>'
+                errors.append(f'{stage}: {type(exc).__name__}: {message}')
+                return False, None
+
+        for name, (_, writer, _) in self.videos.items():
+            attempt('release_video.' + name, lambda: writer.release())
+        if 'driver' in self.videos:
+            attempt('write_driver_view', lambda: self._write(
+                'driver_view.json', {name: video[2] for name, video in self.videos.items()}))
+        ids = tuple(str(actor.id) for actor in self.owned)
         destroyed = ()
         if self.client is not None and self.owned:
-            record = cleanup(self.client, self.carla, self.owned)
-            errors.extend(str(error) for error in record['errors'])
+            ok, record = attempt('destroy_owned', lambda: cleanup(self.client, self.carla, self.owned))
+            if ok and isinstance(record, dict) and isinstance(record.get('errors'), (list, tuple)):
+                errors.extend(str(error) for error in record['errors'])
+            else:
+                if ok:
+                    errors.append('destroy_owned: invalid cleanup result')
+                record = {'status': 'failed', 'errors': ['destroy_owned did not return a valid result']}
             # The synchronous client actor list still reflects the last tick.
             # A second destroy RPC checks the server registry without ticking.
-            self.client.set_timeout(10.)
-            responses = self.client.apply_batch_sync(
-                [self.carla.command.DestroyActor(actor.id) for actor in self.owned], False)
-            verification = {key: response.error for key, response in zip(ids, responses)}
+            attempt('set_absence_timeout', lambda: self.client.set_timeout(10.))
+            ok, responses = attempt('verify_actor_absence', lambda: self.client.apply_batch_sync(
+                [self.carla.command.DestroyActor(actor.id) for actor in self.owned], False))
+            attempt('restore_timeout', lambda: self.client.set_timeout(120.))
+            verification = {}
+            if ok:
+                try:
+                    responses = tuple(responses)
+                    if len(responses) != len(ids):
+                        errors.append('verify_actor_absence: response count differs from owned actors')
+                    verification = {key: response.error for key, response in zip(ids, responses)}
+                except Exception as exc:
+                    errors.append(f'verify_actor_absence_response: {type(exc).__name__}: {exc}')
             remaining = {key for key in ids
                          if verification.get(key) != 'unable to destroy actor: not found'}
             if remaining:
                 errors.append(f'Owned actor absence unconfirmed: {sorted(remaining)}')
             destroyed = tuple(key for key in ids if key not in remaining)
-            if self._contacts(closing=True):
+            ok, contacts = attempt('drain_final_contacts', lambda: self._contacts(closing=True))
+            if ok and contacts:
                 errors.append('Undelivered formal contact at cleanup')
-            self._write('carla_cleanup.json', dict(record, remaining_actor_ids=sorted(remaining),
-                                                   absence_rpc=verification,
-                                                   collision_callbacks=self.raw_contacts))
+            attempt('write_carla_cleanup', lambda: self._write(
+                'carla_cleanup.json', dict(record, remaining_actor_ids=sorted(remaining),
+                                           absence_rpc=verification, collision_callbacks=self.raw_contacts)))
+        elif self.owned:
+            errors.append('Owned actor absence unconfirmed: CARLA client unavailable')
         if self.model is not None:
-            self.model.release_model()
+            attempt('release_ego_model', lambda: self.model.release_model())
             self.model = None
-        for model in self.role_models.values():
-            model.release_model()
+        for key, model in self.role_models.items():
+            attempt('release_role_model.' + key, lambda: model.release_model())
         self.role_models.clear()
         self.role_images.clear()
+        self.role_image_arrivals.clear()
+        self._role_capture_bound.clear()
+        self._role_availability_supported.clear()
+        self._recovery_control_binding = None
+        self._recovery_control_inflight = None
+        self._recovery_control_pending = None
+        self._recovery_control_pending_anchor = None
+        self._recovery_prepared_anchor = None
+        self._recovery_control_observed = None
+        self._recovery_control_completed = None
         self.receipt = CleanupReceipt(ids, destroyed, tuple(errors), 0)
         return self.receipt

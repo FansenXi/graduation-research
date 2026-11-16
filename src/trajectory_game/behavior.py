@@ -1,5 +1,6 @@
 """Rule and belief policies producing one versioned intent per decision."""
 from __future__ import annotations
+from collections.abc import Mapping
 from dataclasses import replace
 import math
 from .contracts import ActionCandidate, BehaviorIntent, CandidateScore, DecisionRecord, GoalSpec, PreviewTiming
@@ -10,7 +11,18 @@ from .response import ResponseModel
 from .scenario import inside_goal, clearance_m
 from .role_decision import make_role_request
 from .role_vision import make_pure_visual_request
+from .role_memory import ActionMemory, _audit_snapshot
 __all__=['RulePolicy','BeliefPolicy','PpoPolicy','TemporalPolicy','MobilMergePolicy','VisualRolePolicy','PureVisualRolePolicy']
+
+def _m05_query_history(choices,*,deduplicate=False):
+    records=[{'action':item['action'],'frame':item['frame'],'origin':'query'} for item in tuple(choices)[-5:]]
+    if deduplicate:
+        reduced=[]
+        for item in records:
+            if reduced and reduced[-1]['action']==item['action']:reduced[-1]=item
+            else:reduced.append(item)
+        records=reduced
+    return tuple(records)
 
 def _shift_polygon(poly,center,future,heading_delta=0.):
     c=math.cos(heading_delta);s=math.sin(heading_delta)
@@ -235,6 +247,31 @@ class PureVisualRolePolicy(_Policy):
     def reset(self,actor_spec,rng,response_model):
         super().reset(actor_spec,rng,response_model)
         self.last_query_frame=None;self.last_result=None;self.recent_choices=[];self.cached_candidates=()
+        self._evidence_capture_enabled=False
+        self.action_memory=ActionMemory(actor_spec.actor_id,self.clock,actor_spec.motion.stop_speed_epsilon)
+
+    def set_evidence_capture_enabled(self,enabled):
+        if type(enabled) is not bool:raise ValueError('role evidence capture flag must be boolean')
+        self._evidence_capture_enabled=enabled
+
+    def _not_queried(self,record):
+        if not self._evidence_capture_enabled:return record
+        return replace(record,policy_evidence=dict(record.policy_evidence,
+                       model_query_status='not_queried',consumed_evidence_ref=None))
+
+    def _m05_no_query(self,record):
+        cfg=self.actor.behavior.get('pure_visual_model',{})
+        if cfg.get('memory_mode')!='m05':return record
+        return replace(record,policy_evidence=dict(record.policy_evidence,m05_arm=cfg.get('m05_arm'),
+                                                   m05_initialization_status=None))
+
+    def observe_frame(self,context,*,episode_end=False):
+        self.action_memory.observe(context,episode_end=episode_end)
+
+    def evidence_memory_snapshot(self,frame):
+        if self.action_memory.actor_id!=self.actor.actor_id:
+            raise ValueError('role audit memory actor mismatch')
+        return _audit_snapshot(self.action_memory,frame,self.recent_choices)
 
     def _visual_candidates(self,context):
         cfg=self.actor.behavior['pure_visual_model'];enabled=cfg['enabled_actions']
@@ -259,10 +296,15 @@ class PureVisualRolePolicy(_Policy):
         return tuple(result)
 
     def decide(self,context):
-        if context.task.own_task_status in ('complete','terminated'):return self._terminal_record(context)
+        if context.task.own_task_status in ('complete','terminated'):
+            return self._m05_no_query(self._not_queried(self._terminal_record(context)))
         if context.frame<self.actor.behavior.get('decision_start_frame',0):
-            return self._fallback_record(context,{'reason':'before_decision_start'})
+            return self._m05_no_query(self._not_queried(self._fallback_record(context,{'reason':'before_decision_start'})))
         cfg=self.actor.behavior['pure_visual_model'];period=cfg['query_period_frames']
+        arm=cfg.get('m05_arm') if cfg['memory_mode']=='m05' else None
+        if cfg['memory_mode']=='m05' and arm not in ('A','B','C','D','E','F'):
+            raise ValueError('invalid M05 arm')
+        initialization_status=None
         query=self.last_query_frame is None or context.frame-self.last_query_frame>=period
         if query:
             self.cached_candidates=self._visual_candidates(context)
@@ -272,13 +314,38 @@ class PureVisualRolePolicy(_Policy):
                       'control_application_lag_frames':self.clock.control_application_lag_frames,
                       'maximum_speed_mps':limits.max_speed_mps,'acceleration_limit_mps2':limits.acceleration_limit,
                       'deceleration_limit_mps2':limits.deceleration_limit,'turn_rate_limit_radps':limits.heading_rate_limit}
-            request=make_pure_visual_request(context,self.cached_candidates,self.recent_choices,cfg,action_contract=contract)
+            own_state,events=(self.action_memory.snapshot(context.frame) if cfg['memory_mode']=='executed' else (None,()))
+            m05_records=()
+            if arm is not None:
+                if arm!='A':own_state,_=self.action_memory.snapshot(context.frame)
+                if arm in ('C','D'):
+                    m05_records=_m05_query_history(self.recent_choices,deduplicate=arm=='D')
+                elif arm in ('E','F'):
+                    history=self.action_memory.m05_history(context.frame)
+                    initialization_status=history['initialization_status']
+                    if arm=='F' and initialization_status=='unknown':
+                        raise ValueError(f'M05 F initialization source unknown for {context.actor_id} at frame {context.frame}')
+                    m05_records=history['policy_events']
+                    if arm=='F' and initialization_status=='completed':
+                        m05_records=(history['initialization'],*m05_records)
+            request=make_pure_visual_request(context,self.cached_candidates,() if arm is not None else self.recent_choices,
+                                             cfg,action_contract=contract,
+                                             own_action_state=own_state,executed_action_history=events,m05_arm=arm,
+                                             m05_history=m05_records,m05_initialization_status=initialization_status)
             self.last_result=self.inference_port(request);self.last_query_frame=context.frame
             if self.last_result.action in {candidate.action for candidate in self.cached_candidates}:
                 self.recent_choices.append({'frame':context.frame,'action':self.last_result.action})
                 self.recent_choices=self.recent_choices[-5:]
         result=self.last_result
         evidence=dict(result.evidence,query_frame=self.last_query_frame,queried=query,raw_response=result.raw_response)
+        if arm is not None:evidence.update(m05_arm=arm,m05_initialization_status=initialization_status)
+        if self._evidence_capture_enabled:
+            status=result.evidence.get('model_query_status');ref=result.evidence.get('consumed_evidence_ref')
+            if not query or (status=='not_queried' and ref is None):
+                status='not_queried';ref=None
+            elif status!='queried' or not isinstance(ref,Mapping) or set(ref)!={'relative_path','sha256'}:
+                status='unknown';ref=None
+            evidence.update(model_query_status=status,consumed_evidence_ref=ref)
         selected=next((candidate for candidate in self.cached_candidates if candidate.action==result.action),None)
         if selected is None:return self._fallback_record(context,dict(evidence,reason='invalid_or_unavailable_model_action'))
         scores=tuple(CandidateScore(candidate.candidate_id,True,0.,0.,0. if candidate==selected else 1.,0.,0.,0. if candidate==selected else 1.)

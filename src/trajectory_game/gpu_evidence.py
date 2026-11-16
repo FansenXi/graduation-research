@@ -1,5 +1,11 @@
 """Match an exact client script to host NVML records for physical-device evidence."""
 from datetime import datetime,timezone
+import os
+from pathlib import Path
+import posixpath
+import re
+import select
+import signal
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -23,3 +29,183 @@ def capture_attribution(container,client_script,required_uuid):
     records=parse_attribution(top,xml,client_script,required_uuid)
     if not records:return None
     return {'captured_at':datetime.now(timezone.utc).isoformat(),'records':records,'client_script':client_script}
+
+
+def parse_renderer_candidates(top, rpc_port, expected_executable):
+    """Select container processes by exact executable and unique RPC argument."""
+    if type(rpc_port) is not int or not 0 < rpc_port < 65536:
+        raise ValueError('invalid renderer RPC port')
+    expected_port = '-carla-rpc-port=' + str(rpc_port)
+    candidates = {}
+    for line in top.splitlines()[1:]:
+        fields = line.split(None, 2)
+        if len(fields) != 3:
+            raise ValueError('invalid container process inventory')
+        pid, ppid = int(fields[0]), int(fields[1])
+        args = fields[2].split()
+        if pid <= 0 or ppid < 0 or not args:
+            raise ValueError('invalid container process identity')
+        executable = posixpath.basename(args[0])
+        ports = [argument for argument in args[1:] if argument.startswith('-carla-rpc-port=')]
+        if args[0] == expected_executable and ports == [expected_port]:
+            if pid in candidates:
+                raise ValueError('duplicate renderer process identity')
+            candidates[pid] = {'pid': pid, 'ppid': ppid, 'executable': executable, 'command': fields[2]}
+    return list(candidates.values())
+
+
+def parse_renderer_process(top, xml, rpc_port, required_uuid, expected_executable):
+    """Match the configured CARLA executable and RPC port to NVML processes."""
+    candidates = {item['pid']: item for item in parse_renderer_candidates(top, rpc_port, expected_executable)}
+    records = []
+    for gpu in ET.fromstring(xml).findall('gpu'):
+        for process in gpu.findall('./processes/process_info'):
+            pid = int(process.findtext('pid', '-1'))
+            if pid in candidates:
+                records.append(dict(candidates[pid], gpu_uuid=gpu.findtext('uuid'),
+                                    process_type=process.findtext('type')))
+    if any(record['gpu_uuid'] != required_uuid for record in records):
+        raise RuntimeError('CARLA renderer uses a physical GPU outside the required GPU4')
+    return records
+
+
+def _start_ticks(stat_text):
+    # The process name in /proc/<pid>/stat may itself contain spaces or parentheses.
+    suffix = stat_text.rpartition(')')[2].split()
+    if len(suffix) <= 19:
+        raise ValueError('process start time unavailable')
+    return int(suffix[19])
+
+
+def _listener_inodes(table, port):
+    result = set()
+    for line in table.splitlines()[1:]:
+        fields = line.split()
+        if len(fields) < 10:
+            raise ValueError('invalid TCP socket table')
+        if fields[3] == '0A' and int(fields[1].rsplit(':', 1)[1], 16) == port:
+            result.add(fields[9])
+    return result
+
+
+def capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks):
+    """Check the live CARLA executable and birth time against this launch."""
+    if (type(pid) is not int or pid <= 0 or type(rpc_port) is not int or not 0 < rpc_port < 65536
+            or type(min_start_ticks) is not int or min_start_ticks < 0):
+        raise ValueError('invalid renderer process identity request')
+    proc = Path('/proc') / str(pid)
+    before = _start_ticks((proc / 'stat').read_text())
+    if before < min_start_ticks:
+        raise ValueError('renderer process predates this launch')
+    expected = Path(expected_executable).stat()
+    actual = (proc / 'exe').stat()
+    if (actual.st_dev, actual.st_ino) != (expected.st_dev, expected.st_ino):
+        raise ValueError('renderer executable identity differs from configured CARLA binary')
+    command = [os.fsdecode(value) for value in (proc / 'cmdline').read_bytes().split(b'\0') if value]
+    ports = [argument for argument in command[1:] if argument.startswith('-carla-rpc-port=')]
+    if not command or command[0] != expected_executable or ports != ['-carla-rpc-port=' + str(rpc_port)]:
+        raise ValueError('renderer live command or RPC argument differs')
+    executable_path = os.readlink(proc / 'exe')
+    if _start_ticks((proc / 'stat').read_text()) != before:
+        raise ValueError('renderer process identity changed during observation')
+    after = (proc / 'exe').stat()
+    if (after.st_dev, after.st_ino) != (actual.st_dev, actual.st_ino):
+        raise ValueError('renderer executable changed during observation')
+    return {'process_start_ticks': before, 'minimum_start_ticks': min_start_ticks,
+            'executable_path': executable_path,
+            'executable_device': actual.st_dev, 'executable_inode': actual.st_ino}
+
+
+def capture_renderer_os_identity(pid, expected_executable, rpc_port, min_start_ticks):
+    """Check the live CARLA executable, birth time and its listening RPC socket."""
+    before = capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks)
+    proc = Path('/proc') / str(pid)
+    listening = set()
+    for name in ('tcp', 'tcp6'):
+        path = proc / 'net' / name
+        try:
+            listening.update(_listener_inodes(path.read_text(), rpc_port))
+        except FileNotFoundError:
+            continue
+    owned = set()
+    for fd in (proc / 'fd').iterdir():
+        try:
+            target = os.readlink(fd)
+        except FileNotFoundError:
+            continue
+        match = re.fullmatch(r'socket:\[(\d+)\]', target)
+        if match:
+            owned.add(match.group(1))
+    matched = sorted(listening & owned)
+    if not matched:
+        raise ValueError('renderer does not own a listening socket on the configured RPC port')
+    after = capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks)
+    if after != before:
+        raise ValueError('renderer process identity changed during observation')
+    return dict(before, rpc_listening_socket_inodes=matched)
+
+
+def remember_renderer_identity(known, pid, identity):
+    keys = ('process_start_ticks', 'executable_device', 'executable_inode', 'executable_path')
+    prior = known.get(pid)
+    if prior is not None and any(identity[key] != prior[key] for key in keys):
+        return False
+    if prior is None:
+        known[pid] = dict(identity)
+    return True
+
+
+def stop_renderer_processes(targets, expected_executable, rpc_port, min_start_ticks):
+    """Stop only observed CARLA processes, retaining stable pidfds until exit."""
+    def exited(poller, fd, timeout):
+        events = poller.poll(timeout)
+        invalid = getattr(select, 'POLLNVAL', 32) | getattr(select, 'POLLERR', 8)
+        finished = select.POLLIN | getattr(select, 'POLLHUP', 16)
+        if any(event_fd != fd or mask & invalid for event_fd, mask in events):
+            raise OSError('pidfd returned an invalid or unexpected event')
+        return any(mask & finished for _, mask in events)
+
+    results = []
+    for pid, prior in sorted(targets.items()):
+        fd = None
+        poller = None
+        outcome = {'pid': pid, 'status': 'unconfirmed', 'forced': False}
+        try:
+            try:
+                fd = os.pidfd_open(pid, 0)
+            except ProcessLookupError:
+                outcome['status'] = 'already_exited'
+                results.append(outcome)
+                continue
+            poller = select.poll()
+            poller.register(fd, select.POLLIN)
+            if exited(poller, fd, 0):
+                outcome['status'] = 'already_exited'
+            else:
+                current = capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks)
+                keys = ('process_start_ticks', 'executable_device', 'executable_inode', 'executable_path')
+                if any(current[key] != prior[key] for key in keys):
+                    raise ValueError('renderer identity changed before cleanup')
+                signal.pidfd_send_signal(fd, signal.SIGTERM)
+                if not exited(poller, fd, 5000):
+                    outcome['forced'] = True
+                    signal.pidfd_send_signal(fd, signal.SIGKILL)
+                    if not exited(poller, fd, 4000):
+                        raise TimeoutError('renderer did not exit after cleanup')
+                outcome['status'] = 'exited'
+        except ProcessLookupError:
+            try:
+                confirmed = fd is not None and poller is not None and exited(poller, fd, 0)
+            except OSError:
+                confirmed = False
+            if confirmed:
+                outcome['status'] = 'already_exited'
+            else:
+                outcome['error'] = 'process identity unavailable during cleanup'
+        except (OSError, ValueError, TimeoutError) as error:
+            outcome['error'] = f'{type(error).__name__}: {error}'
+        finally:
+            if fd is not None:
+                os.close(fd)
+        results.append(outcome)
+    return {'targets': results, 'success': all(item['status'] in ('exited', 'already_exited') for item in results)}

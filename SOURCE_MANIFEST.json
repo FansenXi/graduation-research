@@ -1,6 +1,6 @@
 {
   "schema": "code_snapshot.v1",
-  "source_commit": "77194d4d31143939164e5cc9b93873698847af35",
+  "source_commit": "88f1bc118b5c8a7b7bbca51f8fa8ce11dbf0da1e",
   "files": {
     ".gitattributes": {
       "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da",
@@ -13,13 +13,18 @@
       "git_mode": "100644"
     },
     "AGENTS.md": {
-      "sha256": "27f6eff8ec3947f1de2133ec0541c600c1349597f84aa77bf23633d76c8e287e",
-      "bytes": 1190,
+      "sha256": "a2cc56fb79cc16c9742773d3c3644c3b331538a254a364ff62dec4cb39b08f5b",
+      "bytes": 1232,
       "git_mode": "100644"
     },
     "ARCHITECTURE.md": {
-      "sha256": "71d2a15d2585fb79248b076c99c7eee6feb47467ec14accdf4e9058b8aad4a47",
-      "bytes": 1137,
+      "sha256": "879bd4067f337d9133eeb0fba3c2fbf2773a395df65919d00f5e2580e678de92",
+      "bytes": 1264,
+      "git_mode": "100644"
+    },
+    "CHANGELOG.md": {
+      "sha256": "2c60990279570849788d8719f36592c4caeba8532157266355da4e50cb58bc40",
+      "bytes": 407,
       "git_mode": "100644"
     },
     "CONTRIBUTING.md": {
@@ -33,8 +38,8 @@
       "git_mode": "100644"
     },
     "README.md": {
-      "sha256": "2a0d4fdc7a1d2bf173260bb8cf202aaeb983940c39965101b6ec710e5c26938f",
-      "bytes": 1092,
+      "sha256": "6840a3eb886af1fe0ff92b8a232ceb8152d23c686e5bb8a17fd0b1db740a61a0",
+      "bytes": 1396,
       "git_mode": "100644"
     },
     "batches/B000_baseline_20261030/baseline_loop.py": {
@@ -5062,6 +5067,866 @@
       "bytes": 6107,
       "git_mode": "100644"
     },
+    "batches/B098_action_memory_20261110/analyse.py": {
+      "sha256": "3de518af14d5f716e1bc8fc0b197d80624fb5f72c4150a72c9a30507475d9c16",
+      "bytes": 16976,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/analyse_supplement.py": {
+      "sha256": "bd093dcf747b45a6ead068b9a0d74471b6daa14707db4d6b21a8b9829fe02349",
+      "bytes": 21900,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/extract.py": {
+      "sha256": "162bec55b5544d2a9c105be6ccde0113c179540d794d57b2e40b9f8208b55bef",
+      "bytes": 27944,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/launch.py": {
+      "sha256": "45a4bb19b1c5f9e6d6a7fd368d0dc382a44c0baac440d1f585bcce2b3739cb99",
+      "bytes": 14949,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/m05_audit.py": {
+      "sha256": "c262534b7f23b8b3218a0f8747951e141381b337490398c8b759382ef837fe27",
+      "bytes": 77756,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/m05_client.py": {
+      "sha256": "cdaca47aaed00ea88323520e05033ae09f98487b5886f96e2a0c6abfa8558cd7",
+      "bytes": 10855,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/m05_control_audit.py": {
+      "sha256": "bb97da3e02ecae3f6f8adc2eab09776d5ff5f22ee71e5e56b734924272f61241",
+      "bytes": 43467,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/m05_episode_audit.py": {
+      "sha256": "76204d28e90a004da3a036de96c257b5ad1ae8bf394507a76f8b64d84bc43d54",
+      "bytes": 24694,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/m05_role_assembly.py": {
+      "sha256": "dfd7639540ec306b4c25455f8747f021e17f274cee15763da2ef0212f0780fa5",
+      "bytes": 67964,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/m05_role_prefix.py": {
+      "sha256": "66d222e16bd3995aa5ef642a35b6f0c14aec241a31e82b71605487bad0ca28c8",
+      "bytes": 72419,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/m05_source_port.py": {
+      "sha256": "eb595e6c547d65b3caea82aec2f13ebc0e5a5e24b42d3ee60963936699f2879f",
+      "bytes": 7481,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/m05_source_receipts.py": {
+      "sha256": "22de91a7c26914bb63d92a74ad865455b4cc9bfef97acf4df10a522405493690",
+      "bytes": 13223,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/m05_supervisor.py": {
+      "sha256": "57c535dc571ea1cad1985687e47e282e607ffca24b49f0a38fb766b04ee2ab07",
+      "bytes": 14387,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/m05_verified_loader.py": {
+      "sha256": "0c60fbbd7ac690431c5b364054beaa07695a79d8c7e0139f7b5fcdcba561b045",
+      "bytes": 6218,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/prepare_m05.py": {
+      "sha256": "5b9e9fd257c99835d335e3a89f6608a0d8bdd6980007001d1225e45de1a54f20",
+      "bytes": 10808,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/probe.py": {
+      "sha256": "114517db6db8e22e308752b88416f97be38dc15088c17911d799ba21147efab7",
+      "bytes": 23432,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/review.py": {
+      "sha256": "fb06359c1a9a8c940f5600bea60438e8ed2cb92c0d015c1549f84e8d05912f3d",
+      "bytes": 8053,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/supplement.py": {
+      "sha256": "9a3e403361854b604119b19a48125b5c31d94ea90a663c1c2812e249a2ee7206",
+      "bytes": 23777,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/supplement_capture.py": {
+      "sha256": "5c80732464baf1b660ed07b8fe05762f3f298ab901aff2cf9652f0ecc3836915",
+      "bytes": 2740,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/supplement_launch.py": {
+      "sha256": "868eb26dc720e25f8610650c4ab895ce96e083f82464f3c2c38928d55eab3053",
+      "bytes": 23943,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/supplement_runner.py": {
+      "sha256": "ba3cff6545a4be7a4e6a21925ffbc426f96907a132396f32aaa5d44c7964fc02",
+      "bytes": 15779,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/supplement_trace.py": {
+      "sha256": "1f7ada0bb0ab45fe6ab0e27d414287f2325adac83fd2d42479130a6e38da56e1",
+      "bytes": 25321,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/supplement_worker.py": {
+      "sha256": "75be0a320f51cb89db09f95b3da70ad1760fe6e6deaf0d7b00f9b1c26b6ecfe1",
+      "bytes": 17419,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/compare_legacy_modes.py": {
+      "sha256": "e68d2a7fbbce445555962cff4a8da2560f4cc219d5020a20bd6775373a02367c",
+      "bytes": 5323,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/replay_m05_history.py": {
+      "sha256": "a532a75ae2f9895b68e0c4ceca704989233a13e9a902637596f93d070e0f37e0",
+      "bytes": 2712,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/replay_m05_prompts.py": {
+      "sha256": "0fd93dde6c1f1c9c39f70a8df704dfed3b0000c60f8515f37b0577794c37853f",
+      "bytes": 5543,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/run_capture_cpu_check.py": {
+      "sha256": "042bba21145c302c163ed8ba86e783bb2e64c9e9cb98ebd161ad38a16437ed2e",
+      "bytes": 2521,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/run_m05_audit_py310_cpu.py": {
+      "sha256": "bb196033f510239191b5a18c48e26411a3675dd06b792a8293a14094db807669",
+      "bytes": 7411,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/run_role_capture_integration_cpu.py": {
+      "sha256": "34ef4aacef394765b9fe8f0be5e55943f4d7ff335077f75eba6b8aac0f7befd9",
+      "bytes": 2913,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/run_role_model_capture_cpu_check.py": {
+      "sha256": "98e465015db853698e14d388f6262e2ad994d8de7ce56e8209bfbdf629fff182",
+      "bytes": 2730,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/run_supplement_trace_cpu_check.py": {
+      "sha256": "b61c6e8c3cdb8f9d813609135ec894f4036c04505a1de6fb1297f51689185b10",
+      "bytes": 2782,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_action_memory.py": {
+      "sha256": "d121c97f4d5c48a8aab51928fa23dcea57e1c66a231b66d0a8b656a72f0ee5a0",
+      "bytes": 9458,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_analysis_integrity.py": {
+      "sha256": "440703d91c11689bc0204da4526288162cec2eed90876f88a6a338259309fb13",
+      "bytes": 5305,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_config_byte_parser.py": {
+      "sha256": "95081299891693318bce0006a93fa47e38a569debada8d23853f2529744d2210",
+      "bytes": 3206,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_launcher_safety.py": {
+      "sha256": "feac724b0b05eafd5aa9c46cd91bcb5d1b478b803fc4f6eb5f328289fbbbbe70",
+      "bytes": 2522,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_audit.py": {
+      "sha256": "7a13de7b32863d89e346ae11557f9b6727ea3e9a21e6ec476d322506ae0e547f",
+      "bytes": 52047,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_client.py": {
+      "sha256": "d634f36c0412b3836175314628d71aa0e9f499e16660e38a6d76b88ab1af49f9",
+      "bytes": 7454,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_control_audit.py": {
+      "sha256": "ede4b2848b787251a2bd08df6f2fd810b06c3e371facb2d19f4f88a31296d412",
+      "bytes": 50592,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_episode_audit.py": {
+      "sha256": "7a39238cb35c0ac28343f1643b363d078f560f1a0c638ff04066c55ab1ffd6d3",
+      "bytes": 30842,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_history.py": {
+      "sha256": "746f2fea4abe22641e7e44c54c8bd2cfaa24e7b1add4228eef6b7472dd19829c",
+      "bytes": 7935,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_policy_prompt.py": {
+      "sha256": "d3b27c5e0dd8679eb18a6dd1d28d30160092f0c04381112c1578c7149272b0bd",
+      "bytes": 12897,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_role_assembly.py": {
+      "sha256": "4661bcbfc303851a65a3088851f7e3656e7fa930b5710a2cb45d86481fcb87ab",
+      "bytes": 53028,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_role_prefix.py": {
+      "sha256": "06a248e8b744c7387eb55b161151c9024e954e390b0db2a2a373f028650df61d",
+      "bytes": 46365,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_role_prefix_comparator_integration.py": {
+      "sha256": "31eca7ec30390878b20152a0bd650f0cddeadfb984919cd96f1cdef9bfa75556",
+      "bytes": 21886,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_role_prefix_helpers.py": {
+      "sha256": "95cb321bfce9ecbfef32ec700d6143d9b1d756555b783bb4a545b612331aa5b4",
+      "bytes": 3294,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_source_port.py": {
+      "sha256": "d7f282031df654110768bb00f2949264f3504fde209bb2f4fb87ce4cbaebfd4a",
+      "bytes": 8435,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_source_receipt_verify.py": {
+      "sha256": "8dff8598c232cf46ee7ac0d7ddd2b97546275806004ed9f180fc6e46f6fa0644",
+      "bytes": 5066,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_source_receipts.py": {
+      "sha256": "2ce1afa46af54238e044c1ed74bf6f623544a82c1ce27a11534bcb4937467dd7",
+      "bytes": 11416,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_supervisor.py": {
+      "sha256": "dc2992318d8e125121146a80ded9a1ad2628f56625ad27a2bc9c84fb47bcab99",
+      "bytes": 14134,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_m05_verified_loader.py": {
+      "sha256": "c5c597c573d38017ed4cc841797eb687cc1b8ff71d873855c49704803e0caa62",
+      "bytes": 9373,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_pairing.py": {
+      "sha256": "d0a8f48dc8cf73246e3aa095608a6c8e0903f63f38f0b3bd276decf625828976",
+      "bytes": 13178,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_policy_executed.py": {
+      "sha256": "1e2e79b6e765cf3bae6e973a25f0ddde8505d031c08c749a6bbe5f2098d8fe2c",
+      "bytes": 4062,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_prepare_m05.py": {
+      "sha256": "9f42e779be2f137bcbaeb1ab576d1bb8d561ff7485eece03eb0aa1697574db38",
+      "bytes": 9919,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_role_capture_equivalence.py": {
+      "sha256": "b08a7b58889651f0fc75a3d5cc223cf426937cff7fda1def658903b44e8d8e6f",
+      "bytes": 3460,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_role_capture_integration.py": {
+      "sha256": "21bb2ffa01ed5965f3fc5b339904b4692af002ba41541fd388864caefaaa293a",
+      "bytes": 6355,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_role_capture_memory.py": {
+      "sha256": "083acd069aa8fc7cb0d2f5a8c4e251ca841747315c07664c2a754f306ae5f4f9",
+      "bytes": 7757,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_role_model_capture.py": {
+      "sha256": "d13886baf4918b05be54798f9f52ad3205906e3165d0dd08853fdaafa1db6596",
+      "bytes": 25008,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_role_policy_query_evidence.py": {
+      "sha256": "13915bd1470c28f2db1d4dab2d441f60fcd890999e8ffeb79eb228176a40c7ab",
+      "bytes": 4656,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_role_terminal_memory.py": {
+      "sha256": "e7514fb2b8dcced816abb328ab19bfe21770b11072065fcc3edb74c4bd54a112",
+      "bytes": 4224,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_runner_clock.py": {
+      "sha256": "e33fe8bb41c1b9e8d57eda02b470cd416cf2489c7858099d5c62745ce792f646",
+      "bytes": 4053,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_supplement.py": {
+      "sha256": "cb2eddb0706f7a44140adc63e1ee56900fe836836f4ab4db5bb5f2202504b6ff",
+      "bytes": 10617,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_supplement_analysis.py": {
+      "sha256": "3de48264af274187acb7dc3559ba39051d04a9fc86d4fb3beabcc0e929c00514",
+      "bytes": 4150,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_supplement_capture.py": {
+      "sha256": "eb8d82722a61bc614fee839b0ae61066ec1e3793508ae19adef5a6de26a2b86b",
+      "bytes": 5241,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_supplement_runner.py": {
+      "sha256": "1de576fba63d780f045af69ed59391fff93a76859ae2899f58ac3e537fac23e3",
+      "bytes": 23762,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_supplement_trace.py": {
+      "sha256": "7236408c37a7dabadc3254d43ed28d185917b1e48a8312da2f13027fd019b621",
+      "bytes": 12838,
+      "git_mode": "100644"
+    },
+    "batches/B098_action_memory_20261110/tests/test_verified_source_loader.py": {
+      "sha256": "f05c8036fe74632b413675736b10fba6251d1e14a8131e075ea0d49d5eab7927",
+      "bytes": 13133,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/integration_m05_pipeline_cpu.py": {
+      "sha256": "f7bcc414a0074104b79eceff97cda058d3a738fd8f876d693741ffeff3590971",
+      "bytes": 9985,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/integration_role_pipeline_cpu.py": {
+      "sha256": "4fe7f1cb9c1687a8d9c2a4c29df4e6d578275dfda380a440eeb7b4fb30af4c04",
+      "bytes": 5324,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/integration_role_terminal_cpu.py": {
+      "sha256": "c84458953d8de7238966fe35fe2690f071152e92b2726b65c7a0e86de734abac",
+      "bytes": 1644,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/probe_seccomp_cpu.py": {
+      "sha256": "8d07115718475d415c7881c758cfd3201ac33e3e0ebbd9353eb63e731217db78",
+      "bytes": 8166,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/run_common_prefix_cpu.py": {
+      "sha256": "ccc0bf1fca4a1d9e2929b03469fd01d80d181b3f6bc4eaf37e1b5a0465150a33",
+      "bytes": 4833,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/run_role_integration_cpu.py": {
+      "sha256": "2c0b125dbe57bdf52ab70fc96a9808840f5f089986b50ede716b5d6b956ebcb4",
+      "bytes": 6624,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/run_role_prefix_cpu.py": {
+      "sha256": "24da5ad25f9abe61e8c763b65c902cc60860a1240cdb6025276fe1f3b9822770",
+      "bytes": 4192,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_capture_hook_isolation.py": {
+      "sha256": "cdb5dd3589eb5d060497830e9892313af0b9cea6c33fdb640d44a949fa58e3dd",
+      "bytes": 7762,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_capture_start_cpu.py": {
+      "sha256": "b5bc52ca5800094127f6ac4973e222fef64f43843071dd7eb311a5a979fd7108",
+      "bytes": 12405,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_capture_timing_fixture.py": {
+      "sha256": "71a3d44e11cad6a33816e8f8047e62ee5490fb6d17cc8db6021ade36a90ee725",
+      "bytes": 12608,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_causal_capture.py": {
+      "sha256": "8a31ab8e70e97b6299f3e3ec66e07e633aa6b37281bfe0191cb46e0035d96096",
+      "bytes": 27999,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_common_prefix.py": {
+      "sha256": "3d144004795f19a57b405bbbc2503bdb34b2decfcfe8defc0f44fa9dc18e9b5a",
+      "bytes": 33813,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_common_prefix_point_cpu.py": {
+      "sha256": "00be9ad19068b43be1a812d1cd683bef6fdf49275959c58eb40fcdd5dbed6030",
+      "bytes": 4374,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_cpu.py": {
+      "sha256": "5e62c3875e459203248ae9b794317a07bac69013fb26af2290e8c352ad61734a",
+      "bytes": 24331,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_evaluation_capture.py": {
+      "sha256": "d3edeeffea166216b4ce42e39b92e684dfe375446b44f98b0dca2401ad43c613",
+      "bytes": 14455,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_evaluation_replay.py": {
+      "sha256": "dd15b77c4bfa5eb99ae30c004f01cd88e75e09e56d16efe129826d4bb5bcd9e0",
+      "bytes": 12333,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_evidence_release.py": {
+      "sha256": "0d1733be5856e94c5762aad66472a0465b7ba826c72346cacd2d631d1bc3bcea",
+      "bytes": 19202,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_guard_release_compat_cpu.py": {
+      "sha256": "e23d957d7230bb80a116c0f1749fb23974d1ea0cf696b8d72d7abe8b6464da06",
+      "bytes": 8277,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_m05_capture.py": {
+      "sha256": "fdeb44b3256d822e461874046aa2764393381705d1a6731a20b98a547a4a17f5",
+      "bytes": 9475,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_m05_config.py": {
+      "sha256": "b01cb39336f7f490fa01c60ddd90fb8c50e483f3ac21a0b42743fe40556b743b",
+      "bytes": 1796,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_native_multiple_providers.py": {
+      "sha256": "42fd640fdce2c23810595419f4ea135bca310d66f1516f8c978b0eb1f122dcc3",
+      "bytes": 6063,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_recovery_contracts.py": {
+      "sha256": "87cd1ba83fbc978761cafa51456b6ea6f6d1b2e1a04c129d747be41a16800ac5",
+      "bytes": 15849,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_recovery_control_hooks.py": {
+      "sha256": "e46d3dbec4a3a5615d166e701a42bfc52fe6f2ae42637d85a09cd6b4a4ed8f29",
+      "bytes": 4142,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_recovery_synthetic_pipeline.py": {
+      "sha256": "79262a24d842e4e9ac8317bfdb810751fd17a2d9599065fe64c0bb7ee53ff4ad",
+      "bytes": 50434,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_recovery_v2.py": {
+      "sha256": "f87111e5a52918e0a73982bcb3853f69483ff162ff02690cb8f01a03afb51508",
+      "bytes": 10185,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_role_arrival.py": {
+      "sha256": "4abc856af616cefa4bc1b84f9aeac8c158fdb6a2227e481e65326f92ba96e255",
+      "bytes": 5210,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_role_consumption.py": {
+      "sha256": "f8fd94ed40d15df6047b5fb261d277e0f451cb02ef4713a69fec6f00e685d61b",
+      "bytes": 22169,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_role_memory_reordered.py": {
+      "sha256": "544452914ff44de354b38df26a0833c8e97b888e877f847a500dbb1c269c944c",
+      "bytes": 5468,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_role_prefix.py": {
+      "sha256": "2357e0b91abfa196c954d87d06d3e3b186aa7240b5d51fb06a5b5bac13acecc0",
+      "bytes": 61533,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_sensor_capture.py": {
+      "sha256": "65c3fb59e2c9c0150916744c639ee3dccec962862dd42dd414ff41b62986eb1a",
+      "bytes": 4279,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tests/test_trace_seal_cpu.py": {
+      "sha256": "2b728fb0032d36874948f19b403ad097a07a679036e08bc129472bb7f67e7d45",
+      "bytes": 3004,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tools/audit_history.py": {
+      "sha256": "2938a4db389dd819202588fdfbd6493231f68b6fc378a896d30d45402cefdc09",
+      "bytes": 16508,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tools/check_protocol.py": {
+      "sha256": "0ddd1d6867f3f0250f79914ac17875059f11ee26891ba689654c19caec866ae0",
+      "bytes": 17933,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tools/compare_common_prefix.py": {
+      "sha256": "6768f5747f052c800a87c6cf66d4f3a803502409ac5f4afddbe8d29ad96d402b",
+      "bytes": 24368,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tools/compare_role_prefix.py": {
+      "sha256": "fbf8a431577d0766ca7bc6d3368a704d26ffcd7a617906564bd6e58fac30a746",
+      "bytes": 104011,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tools/frame_bridge.py": {
+      "sha256": "9a8a9a132b4c63d5e92c1409a54773e2e21feaf59d75cc9dd97ca7fd400d6049",
+      "bytes": 1568,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tools/recovery_geometry.py": {
+      "sha256": "181996437956e6af8a00751a88480dde57613b6275bdf5fbcf152fcf6ad1f311",
+      "bytes": 8020,
+      "git_mode": "100644"
+    },
+    "batches/B099_ego_vla_20261110/tools/recovery_guard.py": {
+      "sha256": "f1617c3103af7572d95bf87584d78553b8a9ac18d4f681de2c48fb543d123da2",
+      "bytes": 10836,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/audit_bundle.py": {
+      "sha256": "a3da6d877b84fa21ab4203c59de2831fe4c7fcbd7bef459a65005ea2c3152fe2",
+      "bytes": 118931,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/development_behavior.py": {
+      "sha256": "4a215af565cc8b848ff02d77974444259e8d721f54ebbcab8b12676b5db1e864",
+      "bytes": 20188,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/development_behavior_v2.py": {
+      "sha256": "5c220e8e848d0656374a253032d82e0bf4b3103eea71901a544c3cfb79b5ecab",
+      "bytes": 43653,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/geo_holdout_audit.py": {
+      "sha256": "874a7a34da297e93bed21bce620720fcd790c977349e03dd3020e570865f5d62",
+      "bytes": 19540,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/heldout_catalog.py": {
+      "sha256": "b731a55c4c94da66f03098abed764272f81288901c7934dc06462cb89d5d5f0d",
+      "bytes": 11729,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/heldout_freeze.py": {
+      "sha256": "1f4ea5746c97615ec8e05de0cc8ade14d4991671b3dee7c7200050154b57a14c",
+      "bytes": 19889,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/historical_inventory.py": {
+      "sha256": "bed8f5ce8242585e152c9a0b2ab55532af26616e4ee40a05e4f3112097497fee",
+      "bytes": 7465,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/preapproach_calibration_audit.py": {
+      "sha256": "6ae575f9de89e66f4c7997737122b98e4fc6819995f0d05e920840b97a4bc556",
+      "bytes": 43663,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/preapproach_calibration_client.py": {
+      "sha256": "2268ea756a0496f05fccb41efc41a76e05fd5b3fcee3d0a26f455fed76080ae1",
+      "bytes": 10790,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/preapproach_calibration_collect.py": {
+      "sha256": "da9be0626939de6bc6f0b3709ae71169d2eec403ada2fa6581ed39414c0929d1",
+      "bytes": 17896,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/preapproach_calibration_dispatch.py": {
+      "sha256": "83f1eba3bd44e3d73f60d0c368ce617421e0bf8aaaa1fb8c6e840b7504f3a920",
+      "bytes": 13135,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/preapproach_point_diagnostic.py": {
+      "sha256": "882d66d596b96d96eb7c9a3852a751e61adeecc3308aa22e69acbaf09b1cefa4",
+      "bytes": 13302,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/real_road_screen.py": {
+      "sha256": "61478c38459b0e23882f25ed6892bccfe7d15f92b725ddcbb7b2d93234df1a94",
+      "bytes": 6043,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/road_probe_client.py": {
+      "sha256": "a16f6431c842134bb43f7bc77ad10659bf1b7e500e46825c8201bc95396ffd5c",
+      "bytes": 6645,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/road_probe_collect.py": {
+      "sha256": "f53f71e8e3022bb4e1c3c4c0e66832b750ff48104a4d5f38edc36ee52287382a",
+      "bytes": 11301,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/road_probe_dispatch.py": {
+      "sha256": "0714ce367815b7cc138375d0567c41ed9608932ab0b65ec5664b8ebd13e39812",
+      "bytes": 9645,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/runner_export.py": {
+      "sha256": "75d8f2eaf41d96c4ee59679019699436862a3f6bcdf1b52b5bf683b91fa20bd2",
+      "bytes": 14135,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/scenario_cards.py": {
+      "sha256": "66b44c6eae5d76860db1272c3b034b057478cd2474df1fc68ca79b8369d49f17",
+      "bytes": 9772,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/screen_recipes.py": {
+      "sha256": "04316b8322282b27f05a25c6817e541570346ec3176615f788c6a865693f4b3d",
+      "bytes": 5359,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/secure_development_input.py": {
+      "sha256": "413c4504e190cfd28ab000321b33e56c5bcb84d23e103b385b2612c1979d7434",
+      "bytes": 74472,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/check_development_v2_design_cases.py": {
+      "sha256": "ee3bbc2e7f46b4cb4100e88daa59f2c98f0774a4873cf10fdfc487f3506bf251",
+      "bytes": 20346,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/create_fixture.py": {
+      "sha256": "99f581259e7a04603d4a57bcaeac32d85a4d724a96b04b0f009c5d1fe536d311",
+      "bytes": 786,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/guard_synthetic_worker.py": {
+      "sha256": "d23533356152ff9025276019b5718c8a589bbcfd4dedec36e131dae00c25a7f8",
+      "bytes": 8273,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/guard_v2_synthetic_worker.py": {
+      "sha256": "fea9b184aa3957cdea2841617fe7bf5f6f14b2f2f546c60ad990665103cd90e5",
+      "bytes": 4267,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/inspect_fixed_metadata_inputs.py": {
+      "sha256": "945893b37bfe4af8596ecff303d1935f5434f339f5861a4ac99043b111621e4f",
+      "bytes": 2588,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/inspect_guard_launch_files.py": {
+      "sha256": "cad9e5d58a13a1f053ebde28df5681dbe0eebb86803ebbc1ecde8def36568b6b",
+      "bytes": 3029,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/probe_windows_guard_resources.py": {
+      "sha256": "91ea7aa11e1d25baa57887ba7d35cb194a24321a7d93c348e827f7b0a6fbb889",
+      "bytes": 9796,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/probe_windows_handle_identity.py": {
+      "sha256": "87583bca5c27a44db1996c1e1fdf3d089381218e459ea60bbae16533c749140f",
+      "bytes": 8767,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/reclassify_heldout_freeze.py": {
+      "sha256": "f2afb2161c07753c6fec29860a70d1e396632aaaf6bd6e13fa032115a6a78550",
+      "bytes": 6378,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/replay_development_behavior_v2_synthetic.py": {
+      "sha256": "969cfeb0b6b22d6a0c614755a9d36fef6b439f777c2c33faf1e47f79fc530f8a",
+      "bytes": 3973,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/replay_guard_v2_576_synthetic.py": {
+      "sha256": "a22bdcfe2d92b701b4238df1da9492047b2db5f2e12780d88d7f328df1615cbf",
+      "bytes": 8257,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/replay_heldout_freeze.py": {
+      "sha256": "b0fbf25bdfeea1d409d0bb32f1bcf90c71e9d9bad16da813f0bf1c9ab6192ab3",
+      "bytes": 7189,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/replay_preapproach_client_independent.py": {
+      "sha256": "ee50d86b934d3fbe83a4390bc2ab732628f4acea4a6f73df767cb81afa7a8a38",
+      "bytes": 13301,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/replay_preapproach_collector_independent.py": {
+      "sha256": "3f3633e88337284e00fbd5fa490662334dc98a4f841eaec803759668984eacd5",
+      "bytes": 7266,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/replay_road_probe_offline.py": {
+      "sha256": "772c364a8118208815c654714d1a2715869c735c11e6b37a5d28b49f4ad6ea28",
+      "bytes": 15240,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/replay_three_arm_point.py": {
+      "sha256": "422596240329e754972f2f3937cc620859ffff30f17268ec8374c8c525ab61fc",
+      "bytes": 7452,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/replay_v8_counterexamples.py": {
+      "sha256": "f27206101faddd0debd074f839fb605d5855e94ec39243fe6aeb11a53573811f",
+      "bytes": 3888,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/replay_v9_counterexamples.py": {
+      "sha256": "3a3530a1b79ab0f43dbc3b32b9804543318b04fcd2b4229c607cf71c0fa4b50a",
+      "bytes": 4481,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/reproduce_activation_frame.py": {
+      "sha256": "a82598e9be4ef9d06fa1abf68da49f503688dafc4b7f47b5cefbe329e77f4d9a",
+      "bytes": 5681,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/reproduce_control_boundaries.py": {
+      "sha256": "d2cb7eb20080e9a4dc7fe685d50edc19e3f17e7dd6c53fd0fa20490c53a563b2",
+      "bytes": 5921,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/reproduce_development_velocity_anomaly.py": {
+      "sha256": "3201df75f89a92f493a5d167ed07871dafd1350c3d6c6ebb99a0f36af4e5e975",
+      "bytes": 4639,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/reproduce_forged_memory_command.py": {
+      "sha256": "52c496f05039e90326c8bdbaa2be0c4683cc2a8c863449c85f41060dca0ceca2",
+      "bytes": 2519,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/reproduce_future_memory.py": {
+      "sha256": "745b0661fc78b22dd4b8953153ca6fed197657423d93d0a9c6a0639b4f91b7ee",
+      "bytes": 3226,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/reproduce_lane_boundaries.py": {
+      "sha256": "508eb22914655954c2a43c623470194f373b8d5da6e6479a8a79b814ea85dd25",
+      "bytes": 1514,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/reproduce_missing_policy_submission.py": {
+      "sha256": "4452c954bb6ed2248e81aa1881e8a367a2258c2d98d78577cb9a2df9075d59aa",
+      "bytes": 2668,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/reproduce_model_selection.py": {
+      "sha256": "ad9bd7886b313cdf5272721067ee8a97fb44c0d07ff8ae191add96729c4dc878",
+      "bytes": 2014,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/reproduce_same_frame_memory.py": {
+      "sha256": "7fdb2718de8c7ec25840c5eb192ab85ab0db2b7d9b0a0c3db51ff37f1af4316f",
+      "bytes": 3140,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/summarize_development_stops.py": {
+      "sha256": "8c169aa7186766692cdf8b40a0d269106a42e82fa31ea2598df36866379a4f7c",
+      "bytes": 4339,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_b100.py": {
+      "sha256": "f0a03536657e668637ed568197a6f9a8f3b7baae6f087d730ae6d25b5174effd",
+      "bytes": 42418,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_carla_cleanup_cpu.py": {
+      "sha256": "6af219bb2e40d7c1dd1fb502a94737c31af344d3fb44d81456867ed1de3cbefd",
+      "bytes": 12198,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_control_types.py": {
+      "sha256": "bee42a7dadae78b71d15be9a04b15ba27fee652f74566b17bad8f0244870c09f",
+      "bytes": 11876,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_development_behavior.py": {
+      "sha256": "cf9cff9191cc283366d20e9e93031a96c888a4a89dc5787e36a1a87535e8a480",
+      "bytes": 11706,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_development_behavior_v2.py": {
+      "sha256": "c3cc0e9324dda4292b06cdf5faf29226b8ce72261cf0c76c28758d2a508c9f6c",
+      "bytes": 31091,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_heldout_catalog.py": {
+      "sha256": "edf4866396115d7d463f8b5982ab12de5692850d5104f1849c08df984318013d",
+      "bytes": 8412,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_heldout_freeze.py": {
+      "sha256": "d77ae13a2cc8085d3ae9e21aa968f7a790ac646e94b75fa42ca6d848b6133ad3",
+      "bytes": 8353,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_initial_actor_geometry_cpu.py": {
+      "sha256": "9cb1178a58121f4f74853ba59573750ee6d1ce352ad6fbcfb55c0e6b7f9d48a8",
+      "bytes": 4222,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_memory_permission.py": {
+      "sha256": "7ab7ac72b79f3536d97d82a282a2af7d55a0ca890d04692873ba844f69b3d5e0",
+      "bytes": 56282,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_phase2.py": {
+      "sha256": "c01070031a9bbf4fe31e9c060f25a2f6179c293ae4dd757561544ae6301e9fee",
+      "bytes": 15984,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_preapproach_calibration_audit.py": {
+      "sha256": "91cdc3670a90cf53a7ad4eb7f044270d16aef9d21f0211d2aaa09a651875889b",
+      "bytes": 40896,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_preapproach_calibration_client_cpu.py": {
+      "sha256": "b287e91c647a2394a62fe2e412af2f6b01700fbe7e8374fd371bc73dd75704be",
+      "bytes": 13713,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_preapproach_calibration_collect_cpu.py": {
+      "sha256": "8a684940bfe2d4c88f14f1fd2315aaf7e01fb2d84ee98f7404f502e417abc837",
+      "bytes": 12924,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_renderer_gpu_identity_cpu.py": {
+      "sha256": "11dbcdac2f6d07d64e5621d96765a5f21a7088d6565fe216dafa850fccca9144",
+      "bytes": 8150,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_road_probe_cpu.py": {
+      "sha256": "97b31ee5c6d75a8830a353c10fcefc632d9fca6576ae690bbd6b88be2c007e5b",
+      "bytes": 9935,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_road_probe_extended_offline.py": {
+      "sha256": "68f78b430f1038fe8cdc9cf6994108188821966ebe92cdc00ac9501ade4f6b9e",
+      "bytes": 5219,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_secure_development_input.py": {
+      "sha256": "918c76e8b1e485b61acb7b50ae3a77baebfb39b8226b0ed7f381d6af85fa3627",
+      "bytes": 25548,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_source_receipt_persistence.py": {
+      "sha256": "6748902cb897ed3cca2f3fe125cfaa99cc298c06b4fc1942820fa4403c397bc8",
+      "bytes": 34293,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_v8_audit_regressions.py": {
+      "sha256": "ba8e210b0151d4c6eaa835ee91e318032e830260cb42dcf0020f8b6d3f3d3095",
+      "bytes": 20161,
+      "git_mode": "100644"
+    },
+    "batches/B100_game_scenarios_20261110/tests/test_v9_audit_regressions.py": {
+      "sha256": "1567e447f7716c97bfc77c5c13c52870564a3ae9b9a02467d69f135e9214c510",
+      "bytes": 5810,
+      "git_mode": "100644"
+    },
     "batches/G001_grammar_review_20261103/tools/edit_deck.mjs": {
       "sha256": "2ce1daedcef52fb61df9851558d64993fd8eabf09dc64b93b58920891656444a",
       "bytes": 4737,
@@ -5368,8 +6233,8 @@
       "git_mode": "100644"
     },
     "src/trajectory_game/behavior.py": {
-      "sha256": "78482c6383d1b7aa73a53fa8f3bcf41038c6798c6bbca8d7eaa719389001ff14",
-      "bytes": 31131,
+      "sha256": "c682ed98f618c97d16af5455ec108b541f4a3c56e98053dcada58e413fffb472",
+      "bytes": 35169,
       "git_mode": "100644"
     },
     "src/trajectory_game/belief.py": {
@@ -5377,9 +6242,14 @@
       "bytes": 3048,
       "git_mode": "100644"
     },
+    "src/trajectory_game/capture_verification.py": {
+      "sha256": "14e6d5373e500cbb9c0b6c943d474b74d080bd5dff7f04d022edc6f429297bda",
+      "bytes": 81966,
+      "git_mode": "100644"
+    },
     "src/trajectory_game/carla_adapter.py": {
-      "sha256": "349c2b2b070a964b03fdce4d0b1dd33aaa1c074265a2e0efa72b373cb1b2d199",
-      "bytes": 30560,
+      "sha256": "1dc7aba7d5957e5964ac327baedd123bfb8a7b92ce0bd29407be059544f5f04f",
+      "bytes": 59793,
       "git_mode": "100644"
     },
     "src/trajectory_game/carla_support.py": {
@@ -5393,18 +6263,18 @@
       "git_mode": "100644"
     },
     "src/trajectory_game/configuration.py": {
-      "sha256": "676d852b5774485f2870937bb2d0c1ef3c92e17f1cf8f2dc34fcf533b72e1b87",
-      "bytes": 33849,
+      "sha256": "555545ace99491d78c375061ded719ccb67958b896ff42bbf02943c6c909c52b",
+      "bytes": 34661,
       "git_mode": "100644"
     },
     "src/trajectory_game/contracts.py": {
-      "sha256": "64d2f3a88f1523a6ab651de9f60963c7cea060490c6bcdd1ec229f97e8f51a87",
-      "bytes": 14687,
+      "sha256": "4c3121b7d8aace81e121441dba1a2514db46f56385bd38910fef69803f661996",
+      "bytes": 45586,
       "git_mode": "100644"
     },
     "src/trajectory_game/ego.py": {
-      "sha256": "4ccb3b16b7412c4640fd5236d35a188f0ce603eaf8ebf6a48e5bf0972fc3d4d5",
-      "bytes": 11602,
+      "sha256": "5ed01aff490968aa3bf88897cc95cdde80a4cf3b4b2eeaf5cd9fda26449a5ace",
+      "bytes": 42529,
       "git_mode": "100644"
     },
     "src/trajectory_game/ego_planning.py": {
@@ -5418,18 +6288,18 @@
       "git_mode": "100644"
     },
     "src/trajectory_game/execution.py": {
-      "sha256": "8b392d2d9ba33e7a5f06eefdc7bdbadcf767a3ae3b54c9bdf31ebbc552810ce9",
-      "bytes": 4982,
+      "sha256": "0d2fa4df95c81b30635a30a4dd35209f8b6d72e6724697c42b9ceeb8f08cfb0c",
+      "bytes": 5539,
       "git_mode": "100644"
     },
     "src/trajectory_game/gpu_evidence.py": {
-      "sha256": "f3020fcb52137ca8bddb4392fea2a8c6e77e6f5c97836e423c17e00cd7521b92",
-      "bytes": 1292,
+      "sha256": "8ea028cb28678364ffb20b6e6b4a4b7b24b42c6a16f32c576e3b33cbd812b5e2",
+      "bytes": 10121,
       "git_mode": "100644"
     },
     "src/trajectory_game/launcher.py": {
-      "sha256": "768ac787a12a80ace894e8cc82a040972a764659e195e4a913696e8ea4487334",
-      "bytes": 11730,
+      "sha256": "c3bf66bd5f7297fa82cb6c6710d789c6e818a53b9b86b3158ae1574ad84759a8",
+      "bytes": 18205,
       "git_mode": "100644"
     },
     "src/trajectory_game/merge.py": {
@@ -5443,8 +6313,8 @@
       "git_mode": "100644"
     },
     "src/trajectory_game/model_adapter.py": {
-      "sha256": "98f9d15b139e2d80b2eaca530c1d47a229f86ef4285a1cb294ad3c8415a82466",
-      "bytes": 11128,
+      "sha256": "f4ec523a2105bbd396a9c3dce6f836c11f0dcd4230cded5d6ab59665e6d94c48",
+      "bytes": 12428,
       "git_mode": "100644"
     },
     "src/trajectory_game/model_navigation.py": {
@@ -5488,8 +6358,13 @@
       "git_mode": "100644"
     },
     "src/trajectory_game/recording.py": {
-      "sha256": "d34a2ea10456d063ac95067827831a7973fa0d1e30ff7aea8c3d67ff1332276a",
-      "bytes": 2082,
+      "sha256": "b06483881358fcb12e61165a90b541957c35ed9654564a545e68644d210b8ed4",
+      "bytes": 98011,
+      "git_mode": "100644"
+    },
+    "src/trajectory_game/recovery_evidence.py": {
+      "sha256": "47baa39287abae6ba5711b13333521b1a371a2698379b75996a595b4a9cef9af",
+      "bytes": 20566,
       "git_mode": "100644"
     },
     "src/trajectory_game/resource_cleanup.py": {
@@ -5512,24 +6387,29 @@
       "bytes": 3033,
       "git_mode": "100644"
     },
+    "src/trajectory_game/role_memory.py": {
+      "sha256": "3ea36b003530db9ca9726eb248504795990d68c97cbafcd3747488b156cd5374",
+      "bytes": 27256,
+      "git_mode": "100644"
+    },
     "src/trajectory_game/role_model_adapter.py": {
       "sha256": "f0e90c2dd41d7e87c3e04f12ad1a244c96801f894b9d8f2bd30152183a91d9f4",
       "bytes": 9072,
       "git_mode": "100644"
     },
     "src/trajectory_game/role_vision.py": {
-      "sha256": "a16fadb812ac4a9fb9f3abad43b68788e88adc8c8c438bce45e5ff33b799ac95",
-      "bytes": 2721,
+      "sha256": "7f29e28b6943def84e74b52b1e257323b25d4f87e0f233e9ef326eb4229d78b8",
+      "bytes": 13114,
       "git_mode": "100644"
     },
     "src/trajectory_game/role_vision_adapter.py": {
-      "sha256": "8bc210bf93f46c7ef3ebc4d8a5f8fa678591ad19f52a15baa0f3164c50b51a91",
-      "bytes": 6908,
+      "sha256": "a67c39f4383dc4718f1ad1e7563b6dd7323ded84e5e6323df6acc78d7fc8b6ce",
+      "bytes": 24970,
       "git_mode": "100644"
     },
     "src/trajectory_game/runtime.py": {
-      "sha256": "c30e82ff043c6ea753b3da34bfcb98f9a027da8b10d0388feac7cbb4a3c01ad6",
-      "bytes": 9383,
+      "sha256": "d558d02ba28f3c58212bd987be1c85db30c71cb350f22e72de654ad46e79927e",
+      "bytes": 40707,
       "git_mode": "100644"
     },
     "src/trajectory_game/scenario.py": {
@@ -5540,6 +6420,11 @@
     "src/trajectory_game/scheduler.py": {
       "sha256": "49dcdc732eb6c08756beff35b850fb8ecd82ae4cb0c10b72afec4f9ea1d35b43",
       "bytes": 2139,
+      "git_mode": "100644"
+    },
+    "src/trajectory_game/verified_source_loader.py": {
+      "sha256": "56ab6091590d3519e9fbca2753541da8c5aa5088f7e1ef03fa3b21c925d95158",
+      "bytes": 12243,
       "git_mode": "100644"
     },
     "tools/analyze_planning_followup.py": {
@@ -5698,7 +6583,7 @@
       "git_mode": "100644"
     }
   },
-  "file_count": 1139,
+  "file_count": 1316,
   "synthetic_test_fixtures": [
     "batches/B045_modular_mvp_20261102/configs/point_rule_pilot.json",
     "batches/B091_layer_audit_20261105/configs/scenes/crossing_action_contract.json"

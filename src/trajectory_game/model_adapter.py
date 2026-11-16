@@ -20,8 +20,12 @@ def official_speed_proposal(np,points,config):
 
 
 class SimLingoAdapter:
-    def __init__(self,cfg,out,world,client,route,ego,episode_id,carla,np,*,register_sensor=None):
+    def __init__(self,cfg,out,world,client,route,ego,episode_id,carla,np,*,register_sensor=None,
+                 capture_recovery_inputs=False):
+        if type(capture_recovery_inputs) is not bool:
+            raise ValueError('capture_recovery_inputs must be boolean')
         self.owned=[];self.buffers={};self.np=np;self.ego=ego;self.carla=carla;self.cfg=cfg
+        self.capture_recovery_inputs=capture_recovery_inputs;self.last_recovery_payload=None
         resources=Path(cfg['resources_root']);repo=resources/'upstream/simlingo'
         sys.path[:0]=[cfg['carla_python'],str(Path(cfg['carla_root'])/'PythonAPI/carla'),str(repo),
             str(repo/'team_code'),str(repo/'Bench2Drive/leaderboard'),str(repo/'Bench2Drive/scenario_runner')]
@@ -98,11 +102,12 @@ class SimLingoAdapter:
         (Path(out)/'model_sensors.json').write_text(__import__('json').dumps({'profile':profile,'sensors':sensor_records},indent=2)+'\n')
 
     def flush(self):
+        self.last_recovery_payload=None
         for buffer in self.buffers.values():
             while not buffer.empty():buffer.get_nowait()
 
     def step(self,frame,timestamp,timeout,*,native_control=False):
-        np=self.np;observations={}
+        np=self.np;observations={};self.last_recovery_payload=None
         for name,buffer in self.buffers.items():
             m=matching_frame(buffer,frame,timeout)
             if name.startswith('rgb'):value=np.frombuffer(m.raw_data,np.uint8).reshape(m.height,m.width,4).copy()
@@ -113,6 +118,17 @@ class SimLingoAdapter:
             observations[name]=(frame,value)
         v=self.ego.get_velocity();f=self.ego.get_transform().get_forward_vector()
         observations['speed']=(frame,{'speed':abs(v.x*f.x+v.y*f.y+v.z*f.z)})
+        recovery_payload=None
+        if getattr(self,'capture_recovery_inputs',False):
+            try:
+                gps=tuple(float(x) for x in observations['gps'][1])
+                imu=tuple(float(x) for x in observations['imu'][1])
+                own_speed=float(observations['speed'][1]['speed'])
+                if (len(gps)==3 and len(imu)==7 and own_speed>=0
+                        and all(math.isfinite(x) for x in (*gps,*imu,own_speed))):
+                    recovery_payload=(frame,gps,imu,own_speed)
+            except (KeyError,TypeError,ValueError):
+                pass
         if self.first_input_frame is None:self.first_input_frame=frame
         actual=self.ego.get_control();prior=getattr(self.agent,'control',None)
         if self.cfg.get('sync_filter_control',True):self.agent.control=actual
@@ -150,7 +166,12 @@ class SimLingoAdapter:
                      'custom_prompt':self.agent.custom_prompt,'user_flag':self.agent.user_flag}
             self.last_audit_receipt=self.trace.after({'model':prediction,'agent_context':context},raw_control)
         image=observations[self.camera_spec['id']][1][:,:,:3]
+        self.last_recovery_payload=recovery_payload
         return raw_control,desired,prediction,image,inference_ms
+
+    def recovery_sensor_payload(self,native_frame):
+        payload=getattr(self,'last_recovery_payload',None)
+        return payload if type(native_frame) is int and getattr(self,'capture_recovery_inputs',False) and payload is not None and payload[0]==native_frame else None
 
     def close(self,client):
         for sensor in self.owned:
@@ -161,6 +182,7 @@ class SimLingoAdapter:
 
     def release_model(self):
         self.buffers.clear()
+        self.last_recovery_payload=None
         if self.trace is not None:self.trace.close();self.trace=None
         if hasattr(self.agent,'model'):
             import torch

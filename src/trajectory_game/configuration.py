@@ -22,7 +22,7 @@ from .ego import FixedEgoProvider,ReactiveEgoProvider,EgoPlanningProvider,SimLin
 from .recording import Recorder
 from .evaluation import TaskEvaluator
 from .runtime import ParticipantComponents,EpisodeComponents
-__all__=['load_run_spec','assemble']
+__all__=['load_run_spec','load_run_spec_bytes','assemble']
 _ARCH='trajectory_game.core.v2.1'
 _MERGE_ARCH='trajectory_game.core.v2.2'
 _COVERAGE_ARCH='trajectory_game.core.v2.3'
@@ -175,6 +175,9 @@ def _validate(spec):
     backend = spec.resources.get('backend')
     if backend not in {'point', 'carla'}:
         raise ValueError('resources.backend: expected point or carla')
+    geometry = spec.resources.get('capture_initial_actor_geometry', False)
+    if type(geometry) is not bool or (geometry and backend != 'carla'):
+        raise ValueError('resources.capture_initial_actor_geometry requires a boolean and the CARLA backend')
     if backend == 'carla':
         resources = spec.resources
         if (resources.get('server'), resources.get('gpu_index'), resources.get('gpu_uuid')) != (
@@ -320,7 +323,15 @@ def _validate_simlingo_bridge(actor):
 
 
 def load_run_spec(config_path):
-    path=Path(config_path);raw=json.loads(path.read_text('utf-8'));_finite(raw)
+    path=Path(config_path)
+    raw=path.read_bytes().replace(b'\r\n',b'\n').replace(b'\r',b'\n')
+    return load_run_spec_bytes(raw,config_path=path)
+
+
+def load_run_spec_bytes(raw: bytes, *, config_path: Path):
+    """Parse the supplied bytes; config_path is retained as source metadata."""
+    if type(raw) is not bytes:raise TypeError('configuration must be bytes')
+    path=Path(config_path);raw=json.loads(raw.decode('utf-8'));_finite(raw)
     data=dict(raw.get('baseline_protocol',raw));scene=dict(data['scene']);scene['actors']=tuple(_actor(a) for a in scene['actors'])
     geometry = dict(scene['public_geometry'], road_frame=scene['road_frame'])
     if geometry.get('merge') is not None:
@@ -367,6 +378,7 @@ def _validate_pure_visual_role(actor,spec):
     keys={'model','revision','checkpoint_path','camera','query_period_frames','history_frames','stride_frames',
           'attention_lag_frames','max_attention_lag_frames','min_images','max_new_tokens','memory_mode',
           'enabled_actions','side_step_distance_m','side_step_radius_m'}
+    if cfg.get('memory_mode')=='m05':keys.add('m05_arm')
     if set(cfg)!=keys or spec.resources['backend']!='carla' or spec.clock.physics_step_ns!=50_000_000 or actor.kind!='pedestrian':
         raise ValueError('pure visual role requires complete configuration and a 20 Hz CARLA pedestrian')
     revisions={'InternVL2-1B':'0d75ccd166b1d0b79446ae6c5d1a4a667f1e6187',
@@ -388,7 +400,8 @@ def _validate_pure_visual_role(actor,spec):
         raise ValueError('pure visual role camera parameters are invalid')
     actions=cfg['enabled_actions'];allowed={'PROCEED','STOP','RETREAT','SIDE_LEFT','SIDE_RIGHT'}
     if (not isinstance(actions,tuple) or len(actions)!=len(set(actions)) or not set(actions)<=allowed
-            or not {'PROCEED','STOP'}<=set(actions) or cfg['memory_mode'] not in ('none','recent')):
+            or not {'PROCEED','STOP'}<=set(actions) or cfg['memory_mode'] not in ('none','recent','executed','m05')
+            or (cfg['memory_mode']=='m05' and cfg['m05_arm'] not in ('A','B','C','D','E','F'))):
         raise ValueError('pure visual actions or memory mode are invalid')
     if any(type(cfg[name]) not in (int,float) or not math.isfinite(cfg[name]) or cfg[name]<=0
            for name in ('side_step_distance_m','side_step_radius_m')) or cfg['side_step_radius_m']>=cfg['side_step_distance_m']:

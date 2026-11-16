@@ -11,6 +11,9 @@
 ```powershell
 python -m unittest discover -s batches/B095_pedestrian_decision_20261110/tests -v
 python batches/B045_modular_mvp_20261102/tools/check_cpu_behavior.py
+python -m unittest discover -s batches/B098_action_memory_20261110/tests -p test_action_memory.py -v
+python -m unittest discover -s batches/B098_action_memory_20261110/tests -p test_runner_clock.py -v
+python -m unittest discover -s batches/B098_action_memory_20261110/tests -p test_policy_executed.py -v
 ```
 
 CARLA 和模型实验需要按 [ARCHITECTURE.md](ARCHITECTURE.md) 准备环境与配置。

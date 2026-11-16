@@ -7,7 +7,7 @@ class MotionExecutor:
     def __init__(self,clock):self.clock=clock
     def reset(self,actor_spec):
         self.actor=actor_spec;self.integral=0.;self.last_heading=actor_spec.initial_state.body_heading_rad
-    def command(self,plan,feedback,frame):
+    def command(self,plan,feedback,frame,*,measured_speed_mps=None):
         if plan.actor_id!=self.actor.actor_id or feedback.actor_id!=self.actor.actor_id or feedback.frame!=frame:raise ValueError('control actor/frame mismatch')
         apply=frame+self.clock.control_application_lag_frames
         if not plan.valid_from_frame<=apply<=plan.valid_until_frame:raise RuntimeError('motion plan expired or not yet applicable')
@@ -16,6 +16,12 @@ class MotionExecutor:
         if not all(math.isfinite(v) for v in [sample.speed_mps,sample.heading_rad]) or not 0<=sample.speed_mps<=self.actor.motion.max_speed_mps+1e-9:raise RuntimeError(f'invalid motion reference for {self.actor.actor_id}: speed={sample.speed_mps}, heading={sample.heading_rad}')
         speed=math.hypot(*feedback.own_state.velocity_sl_m);dt=self.clock.physics_step_ns/1e9
         diagnostic={'reference_speed_mps':sample.speed_mps,'reference_heading_rad':sample.heading_rad}
+        if measured_speed_mps is not None:
+            if (self.actor.kind == 'pedestrian' or isinstance(measured_speed_mps,bool)
+                    or not isinstance(measured_speed_mps,(int,float)) or not math.isfinite(measured_speed_mps)
+                    or measured_speed_mps < 0):
+                raise ValueError('invalid measured longitudinal speed')
+            diagnostic['measured_speed_mps']=measured_speed_mps
         if self.actor.kind=='pedestrian':
             motion=self.actor.motion
             request = sample.walker_command_speed_mps
@@ -30,7 +36,9 @@ class MotionExecutor:
             diagnostic['rate_limited']=abs(desired-request)>1e-9
             kind='walker'
         else:
-            cfg=self.actor.executor;target=sample.speed_mps;error=target-speed;before=self.integral
+            cfg=self.actor.executor;target=sample.speed_mps
+            control_speed=speed if measured_speed_mps is None else measured_speed_mps
+            error=target-control_speed;before=self.integral
             kp=cfg['throttle_gain'];kb=cfg['brake_gain'];ki=cfg['integral_gain'];limit=cfg['integral_limit'];upper=cfg['maximum_throttle']
             hold=target<=cfg['stop_hold_target_limit_mps'];saturated=False
             if hold:self.integral=0.;throttle=0.;brake=cfg['stop_hold_brake']

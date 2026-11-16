@@ -13,8 +13,10 @@ import subprocess
 import time
 import traceback
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 from pathlib import Path
-from trajectory_game.gpu_evidence import capture_attribution
+from trajectory_game.gpu_evidence import (capture_attribution, parse_renderer_candidates, parse_renderer_process,
+    capture_renderer_start_identity, capture_renderer_os_identity, remember_renderer_identity, stop_renderer_processes)
 
 
 def free_port(port):
@@ -33,6 +35,8 @@ def main():
     signal.signal(signal.SIGTERM, requested_stop)
     signal.signal(signal.SIGINT, requested_stop)
     cfg = json.loads(args.config.read_text())
+    if type(cfg.get('require_renderer_process_identity', False)) is not bool:
+        raise ValueError('require_renderer_process_identity must be boolean')
     if cfg['gpu_index'] != 4 or cfg['gpu_uuid'] != 'GPU-2b60ac37-9277-0c8e-3b3a-1a81b9f5b487':
         raise RuntimeError('User requires server169 physical GPU4 for every experiment')
     root = Path(cfg['remote_root'])
@@ -45,6 +49,9 @@ def main():
     server = None
     lock = None
     client_script = None
+    known_renderers = {}
+    min_start_ticks = None
+    expected_executable = None
 
     def status(stage, **values):
         value = {'stage': stage, 'updated_unix': time.time(), **values}
@@ -100,6 +107,7 @@ def main():
             os.nice(10)
 
         carla = Path(cfg['carla_root'])
+        expected_executable = str(carla / 'CarlaUE4/Binaries/Linux/CarlaUE4-Linux-Shipping')
         command = ['docker','exec','-w',str(carla),'-e','DISPLAY=','-e','WAYLAND_DISPLAY=']
         for key in ['HOME','XDG_CACHE_HOME','VK_ICD_FILENAMES','LD_LIBRARY_PATH','OMP_NUM_THREADS']:
             command += ['-e',key+'='+env[key]]
@@ -109,6 +117,8 @@ def main():
             '-carla-streaming-port='+str(cfg['streaming_port']),
             '-graphicsadapter='+str(cfg['graphics_adapter_index']), '-quality-level='+cfg['quality']]
         status('starting_carla', command=command)
+        min_start_ticks = (int(time.clock_gettime(time.CLOCK_BOOTTIME) * os.sysconf('SC_CLK_TCK'))
+                           if cfg.get('require_renderer_process_identity', False) else None)
         with (out / 'carla.log').open('ab') as log:
             server = subprocess.Popen(command, cwd=carla, env=env,
                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
@@ -126,19 +136,69 @@ def main():
                 raise TimeoutError('CARLA RPC readiness timed out')
             time.sleep(1)
         status(cfg.get('run_stage','running_cases'))
-        # Match the renderer process group against NVML's physical GPU records.
-        top = subprocess.check_output(['docker','top',cfg['client_container'],'-eo','pid,comm'],text=True)
-        process_ids = {int(line.split()[0]) for line in top.splitlines()[1:] if line.split()}
-        xml = ET.fromstring(subprocess.check_output(['nvidia-smi','-q','-x'],text=True))
-        attribution=[]
-        for gpu in xml.findall('gpu'):
-            for proc in gpu.findall('./processes/process_info'):
-                if int(proc.findtext('pid','-1')) in process_ids:
-                    attribution.append({'pid':int(proc.findtext('pid')), 'gpu_uuid':gpu.findtext('uuid'),
-                        'process_type':proc.findtext('type')})
-        (out/'renderer_gpu_attribution.json').write_text(json.dumps(attribution,indent=2))
-        if not attribution or any(item['gpu_uuid'] != cfg['gpu_uuid'] for item in attribution):
-            raise RuntimeError('Renderer physical GPU attribution did not match required GPU4')
+        # Match container processes and NVML, then optionally bind CARLA's executable and RPC listener.
+        require_identity = cfg.get('require_renderer_process_identity', False)
+        deadline = time.monotonic() + (15. if require_identity else 0.)
+        last_identity_error = None
+        while True:
+            columns = 'pid,ppid,args' if require_identity else 'pid,comm'
+            top = subprocess.check_output(['docker','top',cfg['client_container'],'-eo',columns],text=True,timeout=5)
+            process_ids = {int(line.split()[0]) for line in top.splitlines()[1:] if line.split()}
+            before_gpu = {}
+            if require_identity:
+                for item in parse_renderer_candidates(top, cfg['rpc_port'], expected_executable):
+                    try:
+                        identity = capture_renderer_os_identity(item['pid'], expected_executable,
+                                                                cfg['rpc_port'], min_start_ticks)
+                    except (OSError, ValueError) as error:
+                        last_identity_error = f'{type(error).__name__}: {error}'
+                    else:
+                        if not remember_renderer_identity(known_renderers, item['pid'], identity):
+                            last_identity_error = 'renderer PID was reused during this launch'
+                            continue
+                        before_gpu[item['pid']] = identity
+            gpu_xml = subprocess.check_output(['nvidia-smi','-q','-x'],text=True,timeout=5)
+            xml = ET.fromstring(gpu_xml)
+            attribution=[]
+            for gpu in xml.findall('gpu'):
+                for proc in gpu.findall('./processes/process_info'):
+                    if int(proc.findtext('pid','-1')) in process_ids:
+                        attribution.append({'pid':int(proc.findtext('pid')), 'gpu_uuid':gpu.findtext('uuid'),
+                            'process_type':proc.findtext('type')})
+            (out/'renderer_gpu_attribution.json').write_text(json.dumps(attribution,indent=2))
+            if any(item['gpu_uuid'] != cfg['gpu_uuid'] for item in attribution):
+                raise RuntimeError('Container GPU attribution did not match required GPU4')
+            if not require_identity:
+                if not attribution:raise RuntimeError('No container process appeared on required GPU4')
+                break
+            renderers = parse_renderer_process(top, gpu_xml, cfg['rpc_port'], cfg['gpu_uuid'], expected_executable)
+            verified = []
+            for item in renderers:
+                if item['pid'] not in before_gpu:
+                    continue
+                try:
+                    identity = capture_renderer_os_identity(item['pid'], expected_executable,
+                                                            cfg['rpc_port'], min_start_ticks)
+                except (OSError, ValueError) as error:
+                    last_identity_error = f'{type(error).__name__}: {error}'
+                else:
+                    if identity != before_gpu[item['pid']]:
+                        last_identity_error = 'renderer identity changed across GPU observation'
+                        continue
+                    verified.append(dict(item, os_identity=identity))
+            if verified:
+                if server.poll() is not None:
+                    raise RuntimeError('CARLA exited before its renderer GPU identity was recorded')
+                (out / 'renderer_process_identity.json').write_text(json.dumps({
+                    'captured_at': datetime.now(timezone.utc).isoformat(),
+                    'rpc_port': cfg['rpc_port'], 'required_gpu_uuid': cfg['gpu_uuid'],
+                    'records': verified}, indent=2))
+                break
+            if server.poll() is not None:
+                raise RuntimeError('CARLA exited before its renderer GPU identity was recorded')
+            if time.monotonic() > deadline:
+                raise RuntimeError('CARLA renderer GPU identity unavailable: ' + str(last_identity_error))
+            time.sleep(1.)
         interpreter = str(resources/'env/bin/python')
         script = cfg['client_script']
         client_script = str(sources/script)
@@ -183,18 +243,21 @@ def main():
         status('failed', error=traceback.format_exc())
         raise
     finally:
-        if server is not None:
-            # Only exact run script / CARLA RPC arguments created by this launcher match.
-            stop_code = '''import json,os,signal,time
+        try:
+            if server is not None:
+                strict_cleanup = cfg.get('require_renderer_process_identity', False)
+                cleanup_errors = []
+                # The client path is unique to this run. Legacy runs retain their original CARLA cleanup.
+                stop_code = '''import json,os,signal,time
 from pathlib import Path
-client={client!r}; port={port!r}
+client={client!r}; port={port!r}; strict={strict!r}
 targets=[]
 for proc in Path('/proc').iterdir():
  if not proc.name.isdigit() or int(proc.name)==os.getpid():continue
  try:args=(proc/'cmdline').read_bytes().split(b'\\0')
  except OSError:continue
  is_client=client is not None and client.encode() in args
- is_server=port.encode() in args and any(b'CarlaUE4' in arg for arg in args)
+ is_server=not strict and port.encode() in args and any(b'CarlaUE4' in arg for arg in args)
  if is_client or is_server:
   targets.append((proc,args))
 def live():
@@ -219,23 +282,58 @@ send(forced,signal.SIGKILL)
 remaining=wait(4.)
 print(json.dumps(dict(signaled=initial,forced=forced,remaining=remaining)),flush=True)
 raise SystemExit(bool(remaining))
-'''.format(client=client_script,port='-carla-rpc-port='+str(cfg['rpc_port']))
-            try:
-                cleanup = subprocess.run(['docker','exec',cfg['client_container'],'python3','-c',stop_code],
-                    capture_output=True,text=True,timeout=15)
-                (out/'cleanup.log').write_text(cleanup.stdout+cleanup.stderr)
-                cleanup.check_returncode()
+'''.format(client=client_script,port='-carla-rpc-port='+str(cfg['rpc_port']),strict=strict_cleanup)
                 try:
-                    server.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    if server.poll() is None:
-                        os.killpg(server.pid,signal.SIGTERM)
-                        server.wait(timeout=5)
-            except Exception:
-                status('failed', cleanup_error=traceback.format_exc())
-                raise
-        if lock is not None:
-            lock.close()
+                    cleanup = subprocess.run(['docker','exec',cfg['client_container'],'python3','-c',stop_code],
+                        capture_output=True,text=True,timeout=15)
+                    (out/'cleanup.log').write_text(cleanup.stdout+cleanup.stderr)
+                    cleanup.check_returncode()
+                except Exception:
+                    cleanup_errors.append('client_cleanup: '+traceback.format_exc())
+                if strict_cleanup:
+                    try:
+                        top = subprocess.check_output(['docker','top',cfg['client_container'],'-eo','pid,ppid,args'],
+                                                      text=True,timeout=5)
+                        for item in parse_renderer_candidates(top, cfg['rpc_port'], expected_executable):
+                            pid = item['pid']
+                            identity = capture_renderer_start_identity(pid, expected_executable,
+                                                                       cfg['rpc_port'], min_start_ticks)
+                            if pid in known_renderers:
+                                keys = ('process_start_ticks', 'executable_device', 'executable_inode', 'executable_path')
+                                if any(identity[key] != known_renderers[pid][key] for key in keys):
+                                    raise ValueError('renderer identity changed before cleanup')
+                            else:
+                                known_renderers[pid] = identity
+                    except Exception:
+                        cleanup_errors.append('renderer_discovery: '+traceback.format_exc())
+                    try:
+                        renderer_cleanup = stop_renderer_processes(known_renderers, expected_executable,
+                                                                   cfg['rpc_port'], min_start_ticks)
+                        if not known_renderers:
+                            renderer_cleanup['success'] = False
+                            renderer_cleanup['error'] = 'no renderer process identity was confirmed'
+                        (out/'renderer_cleanup.json').write_text(json.dumps(renderer_cleanup,indent=2))
+                        if not renderer_cleanup['success']:
+                            cleanup_errors.append('renderer cleanup could not confirm exit')
+                    except Exception:
+                        cleanup_errors.append('renderer_cleanup: '+traceback.format_exc())
+                try:
+                    try:
+                        server.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        if server.poll() is None:
+                            os.killpg(server.pid,signal.SIGTERM)
+                            server.wait(timeout=5)
+                except Exception:
+                    cleanup_errors.append('server_launcher_cleanup: '+traceback.format_exc())
+                if cleanup_errors:
+                    raise RuntimeError('\n'.join(cleanup_errors))
+        except Exception:
+            status('failed', cleanup_error=traceback.format_exc())
+            raise
+        finally:
+            if lock is not None:
+                lock.close()
     status('passed', result=str(out / result_file))
 
 
