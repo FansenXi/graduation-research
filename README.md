@@ -6,6 +6,8 @@
 
 本分支不保存实验结果、录像、模型权重、原始数据、服务器凭据或内部数据。文件来源及哈希见 `SOURCE_MANIFEST.json`。研究过程和本机运行状态保存在独立研究目录；会话开始前按 `AGENTS.md` 读取交接入口。
 
+代码分支的CI运行CPU回归，并按目标分支基线检查改动和疑似重复。可用 `python -m pip install -r tools/engineering_quality_requirements.txt` 安装检测器，再运行 `python tools/engineering_quality.py check --base <提交> --require-duplicate-scan`。提交前检查模板位于 `tools/hooks/pre-commit`。
+
 在项目根目录可运行以下 CPU 检查：
 
 ```powershell
