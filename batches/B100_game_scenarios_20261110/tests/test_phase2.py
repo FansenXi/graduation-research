@@ -24,6 +24,38 @@ cards = module("scenario_cards")
 exporter = module("runner_export")
 
 
+def synthetic_card_config():
+    families = []
+    for index, (name, role, secondary) in enumerate((
+        ("vehicle_pedestrian", "pedestrian", None),
+        ("vehicle_bicycle", "bicycle", None),
+        ("merge_vehicle_pedestrian", "pedestrian", "merge_vehicle"),
+        ("vehicle_pedestrian_bicycle", "bicycle", "pedestrian"),
+    )):
+        family = {"id": name, "source_group": f"synthetic-group-{index}", "source_role": role,
+                  "primary": role, "conflict_s_m": 20.0}
+        if secondary:
+            family["secondary"] = secondary
+        families.append(family)
+    return {
+        "split": "development_only", "physical_status": "unverified", "map": {"name": "synthetic"},
+        "physics_dt_s": .05, "common_prefix_s": 1., "outward_goal_l_m": 3.6,
+        "lane_crossing_goal_l_m": -6., "ego_interventions": ["hold", "stop"],
+        "intervention_release_s": 8., "families": families,
+        "targets": ["normal_pass", "path_entry", "risk_recedes", "multi_round"],
+        "actors": {
+            "ego": {"blueprint": "synthetic.vehicle", "half_extent_m": [2., 1.], "information": "synthetic"},
+            "pedestrian": {"blueprint": "synthetic.walker", "half_extent_m": [.2, .2], "outside_l_m": 3.,
+                           "reference_speed_mps": 1., "information": "synthetic"},
+            "bicycle": {"blueprint": "synthetic.bicycle", "half_extent_m": [.8, .3], "outside_l_m": 4.,
+                        "reference_speed_mps": 2., "information": "synthetic"},
+            "merge_vehicle": {"blueprint": "synthetic.vehicle", "half_extent_m": [2., 1.],
+                              "initial_sl_m": [8., -3.5], "goal_sl_m": [40., 0.],
+                              "reference_speed_mps": 3., "information": "synthetic"},
+        },
+    }
+
+
 def synthetic_episode(root):
     episode = root / "episode"
     episode.mkdir(parents=True)
@@ -142,7 +174,15 @@ class PhaseTwoTests(unittest.TestCase):
         self.assertEqual(geo.compare_sites(first, second, [100], .05)["distance_m"], 10.)
 
     def test_cards_cover_all_targets_but_cannot_count_as_physical_or_holdout(self):
-        config = json.loads((BASE / "configs/scenario_cards.json").read_text(encoding="utf-8"))
+        path = BASE / "configs/scenario_cards.json"
+        if not path.is_file():
+            self.skipTest("research scenario configuration is not included in the code snapshot")
+        self.assert_cards(json.loads(path.read_text(encoding="utf-8")))
+
+    def test_synthetic_cards_cover_all_targets_without_research_configuration(self):
+        self.assert_cards(synthetic_card_config())
+
+    def assert_cards(self, config):
         geography, roads = {"candidates": []}, {"roles": {"pedestrian": {"candidates": []}, "bicycle": {"candidates": []}}}
         for i, family in enumerate(config["families"]):
             source, role = family["source_group"], family["source_role"]

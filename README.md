@@ -16,6 +16,9 @@ python batches/B045_modular_mvp_20261102/tools/check_cpu_behavior.py
 python -m unittest discover -s batches/B098_action_memory_20261110/tests -p test_action_memory.py -v
 python -m unittest discover -s batches/B098_action_memory_20261110/tests -p test_runner_clock.py -v
 python -m unittest discover -s batches/B098_action_memory_20261110/tests -p test_policy_executed.py -v
+python -m unittest discover -s batches/B100_game_scenarios_20261110/tests -p test_phase2.py -v
 ```
+
+B100 检查始终运行合成场景测试。验证研究场景配置的单独测试需要完整研究检出中的 `batches/B100_game_scenarios_20261110/configs/scenario_cards.json`；代码快照不包含该配置，缺少时该项会显示为跳过。
 
 CARLA 和模型实验需要按 [ARCHITECTURE.md](ARCHITECTURE.md) 准备环境与配置。

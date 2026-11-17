@@ -1,6 +1,6 @@
 {
   "schema": "code_snapshot.v1",
-  "source_commit": "e9ff032707db28074904a8ecf9efc641796b6ebc",
+  "source_commit": "ba5667a87f39cf7b2342af4372d83cb80d161391",
   "files": {
     ".gitattributes": {
       "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da",
@@ -8,8 +8,8 @@
       "git_mode": "100644"
     },
     ".github/workflows/engineering.yml": {
-      "sha256": "68492308ed4df9d839f008d21d3086e70eafe604ba100e0cfc30246f43d0ecde",
-      "bytes": 1983,
+      "sha256": "073fab2937c1ca255936e6e001fa09509415feb4c3a6c3bce400ec9ab2478b08",
+      "bytes": 2088,
       "git_mode": "100644"
     },
     ".gitignore": {
@@ -38,13 +38,18 @@
       "git_mode": "100644"
     },
     "LICENSES.md": {
-      "sha256": "322f84d6a6a3f1619885ed82f34d3a989da0de44959a1e07c2d29e7738e86937",
-      "bytes": 264,
+      "sha256": "850ca0b7d989b7ced561fd7420c5247ab483a24c5fd45d135c9a27ec1cd0f717",
+      "bytes": 377,
       "git_mode": "100644"
     },
     "README.md": {
-      "sha256": "d71f9d12de465b415342c21a04ed55f77e71af6c9a93d30997a76fc66c057685",
-      "bytes": 1734,
+      "sha256": "9c2145100e1f2de4000dc364decae97c6a997406d096bcb39a3d454e8717839a",
+      "bytes": 2083,
+      "git_mode": "100644"
+    },
+    "THIRD_PARTY_NOTICES.md": {
+      "sha256": "2906505a84f961f7000a5ca0d795b8bcc4fe99a34d9117532821b1b68ff6bad5",
+      "bytes": 2897,
       "git_mode": "100644"
     },
     "batches/B000_baseline_20261030/baseline_loop.py": {
@@ -5778,8 +5783,8 @@
       "git_mode": "100644"
     },
     "batches/B100_game_scenarios_20261110/tests/test_phase2.py": {
-      "sha256": "c01070031a9bbf4fe31e9c060f25a2f6179c293ae4dd757561544ae6301e9fee",
-      "bytes": 15984,
+      "sha256": "9a2eb77051ffaee55d19fb4ff57b364f9dbcfda12c06bed5dbb30ed46b92852e",
+      "bytes": 18096,
       "git_mode": "100644"
     },
     "batches/B100_game_scenarios_20261110/tests/test_preapproach_calibration_audit.py": {
@@ -5832,29 +5837,19 @@
       "bytes": 5810,
       "git_mode": "100644"
     },
-    "batches/G008_github_code_sync_20261106/build_tree_chunks.py": {
-      "sha256": "ef8dc3610d4d6d2fbe43dab4da3845cabbad10d5c4ef0709b96f97558f361779",
-      "bytes": 1556,
+    "licenses/bench2drive-leaderboard-MIT.txt": {
+      "sha256": "9bf7e7f410d9acf169069f56dd07d703edadaa2eb2440d8be88478e636dcfcfd",
+      "bytes": 1062,
       "git_mode": "100644"
     },
-    "batches/G008_github_code_sync_20261106/record_manifest.py": {
-      "sha256": "8b043710bd3381789e61517e6dfd46aa00de7681d5f0c4db27b929ac3f1d48e3",
-      "bytes": 952,
+    "licenses/bench2drive-scenario-runner-MIT.txt": {
+      "sha256": "568c8ac48b17add464366fa990538fdcc867374ea7db219042ab6595c81c7365",
+      "bytes": 1062,
       "git_mode": "100644"
     },
-    "batches/G008_github_code_sync_20261106/run_metrics_check.py": {
-      "sha256": "8a11045ad3784aad106d8f5d327d2962dc3300ab4c8088aba40cd851d77f8ff4",
-      "bytes": 576,
-      "git_mode": "100644"
-    },
-    "batches/G008_github_code_sync_20261106/stage.py": {
-      "sha256": "1210bab5dfe136b6ae03572d1667f1c1983b989e6649a51ec0576e6f0bd2712a",
-      "bytes": 6064,
-      "git_mode": "100644"
-    },
-    "batches/G008_github_code_sync_20261106/verify_stage.py": {
-      "sha256": "cdec881c9ad6337c2f58a16fef8eace0cf3fc22c1dfe910581a51569794c759b",
-      "bytes": 1863,
+    "licenses/simlingo-APACHE-2.0.txt": {
+      "sha256": "50fabd51770e6fdbb5b611d05eee69b00e7166de15a76021155df6ac7bfa663c",
+      "bytes": 11380,
       "git_mode": "100644"
     },
     "src/trajectory_game/__init__.py": {
@@ -6238,7 +6233,7 @@
       "git_mode": "100644"
     }
   },
-  "file_count": 1247,
+  "file_count": 1246,
   "synthetic_test_fixtures": [
     "batches/B045_modular_mvp_20261102/configs/point_rule_pilot.json",
     "batches/B091_layer_audit_20261105/configs/scenes/crossing_action_contract.json"
@@ -6267,9 +6262,7 @@
     "B106_github_code_management_20261117"
   ],
   "g_batch_policy": "exclude unless listed in allowed_g_batches",
-  "allowed_g_batches": [
-    "G008_github_code_sync_20261106"
-  ],
+  "allowed_g_batches": [],
   "excluded_content_paths": [
     "batches/B031_independent_game_20261031/tools/prepare_blind_release.py",
     "batches/B034_independent_response_20261031/tools/prepare_blind_release.py",
