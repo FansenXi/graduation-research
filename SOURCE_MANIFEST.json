@@ -5693,8 +5693,8 @@
       "git_mode": "100644"
     },
     "batches/B100_game_scenarios_20261110/tests/test_development_behavior_v2.py": {
-      "sha256": "c3cc0e9324dda4292b06cdf5faf29226b8ce72261cf0c76c28758d2a508c9f6c",
-      "bytes": 31091,
+      "sha256": "a6f805ce9e0d6ae0c67cd9e91d67002a2df3764a71965ed32594ee45f3e72fdb",
+      "bytes": 31982,
       "git_mode": "100644"
     },
     "batches/B100_game_scenarios_20261110/tests/test_heldout_catalog.py": {
@@ -6323,6 +6323,13 @@
         "batches/B003_mechanisms_20261030/tools/check_gpu_evidence.py"
       ],
       "reason": "Use a synthetic GPU identifier in an existing standalone parser check."
+    },
+    {
+      "base_code_commit": "5b4d8760967a877c4b60dbc638dba94383952b83",
+      "files": [
+        "batches/B100_game_scenarios_20261110/tests/test_development_behavior_v2.py"
+      ],
+      "reason": "Assert the intended rejection reason and registration-check stage in the existing B100 negative test."
     }
   ]
 }

@@ -85,10 +85,21 @@ class DevelopmentBehaviorV2Tests(unittest.TestCase):
                 for key, value in bad.items():
                     argv.extend(("--" + key, str(value)))
                 with self.subTest(role=role), mock.patch.object(sys, "argv", argv), \
-                     mock.patch.object(secure.GuardController, "start", side_effect=AssertionError("started worker")), \
-                     mock.patch.object(secure._Windows, "read", side_effect=AssertionError("read content")):
-                    with self.assertRaises(ValueError):
+                     mock.patch.object(secure.GuardController, "start", side_effect=AssertionError("started worker")) as start, \
+                     mock.patch.object(secure._Windows, "read", side_effect=AssertionError("read content")) as read, \
+                     mock.patch.object(secure, "_validate_registration_paths", wraps=secure._validate_registration_paths) as registration:
+                    with self.assertRaises(ValueError) as rejected:
                         v2.main()
+                    if role in ("manifest", "catalog", "base-protocol", "protocol"):
+                        expected = "metadata argument does not match registered path: " + role.replace("-", "_")
+                        registration.assert_not_called()
+                    else:
+                        expected = ("metadata registration directory is outside B100" if role == "cache-provenance"
+                                    else "metadata registration files do not match their fixed paths")
+                        registration.assert_called_once()
+                    self.assertEqual(str(rejected.exception), expected)
+                    start.assert_not_called()
+                    read.assert_not_called()
 
     def test_mixed_numeric_and_boolean_categories_are_unknown(self):
         for values in ([1, True], [1, 1.0]):
