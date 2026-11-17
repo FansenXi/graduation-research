@@ -268,8 +268,8 @@
       "git_mode": "100644"
     },
     "batches/B003_mechanisms_20261030/tools/check_gpu_evidence.py": {
-      "sha256": "45ee1db0a769bca2639a1b77a7afe18eca84bbee32fa9239b4fe6626e2d4c1ab",
-      "bytes": 1182,
+      "sha256": "58a8e21cba314c439c28b491bf53db0ecd74153eca0fd9af66fc4cbb20cc0987",
+      "bytes": 1193,
       "git_mode": "100644"
     },
     "batches/B003_mechanisms_20261030/tools/check_terminal_candidates.py": {
@@ -6316,6 +6316,13 @@
         "README.md"
       ],
       "reason": "Make hook interpreter selection portable and test its behavior."
+    },
+    {
+      "base_code_commit": "6ed1ad4bdcef45b7a58ffd379b04d0186ed98fe9",
+      "files": [
+        "batches/B003_mechanisms_20261030/tools/check_gpu_evidence.py"
+      ],
+      "reason": "Use a synthetic GPU identifier in an existing standalone parser check."
     }
   ]
 }

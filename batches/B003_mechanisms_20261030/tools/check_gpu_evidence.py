@@ -5,7 +5,7 @@ import sys
 root=Path(__file__).resolve().parents[3];sys.path.insert(0,str(root/'src'))
 from trajectory_game.gpu_evidence import parse_attribution
 
-uuid='GPU-2b60ac37-9277-0c8e-3b3a-1a81b9f5b487'
+uuid='GPU-synthetic-fixture'  # Synthetic test identifier.
 script='/run/B003/source/method_loop.py'
 top='PID COMMAND\n101 python '+script+' --config /run/config.json\n102 python /another/job.py\n'
 xml=f'<nvidia_smi_log><gpu><uuid>{uuid}</uuid><processes><process_info><pid>101</pid><type>C</type></process_info></processes></gpu><gpu><uuid>GPU-other</uuid><processes><process_info><pid>102</pid><type>C</type></process_info></processes></gpu></nvidia_smi_log>'
