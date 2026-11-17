@@ -1,6 +1,6 @@
 {
   "schema": "code_snapshot.v1",
-  "source_commit": "4ca8dbd386255a43bb2a15927c38b14d360a7625",
+  "source_commit": "e9ff032707db28074904a8ecf9efc641796b6ebc",
   "files": {
     ".gitattributes": {
       "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da",
@@ -2502,11 +2502,6 @@
       "bytes": 7717,
       "git_mode": "100644"
     },
-    "batches/B031_independent_game_20261031/tools/prepare_blind_release.py": {
-      "sha256": "e69853ba93eb8862ab60f6ed1612478ad24c46f518a52f99eb1889a4ffaa1325",
-      "bytes": 7607,
-      "git_mode": "100644"
-    },
     "batches/B031_independent_game_20261031/tools/server_bridge_checks.py": {
       "sha256": "b28bef586774bfedeab8cb357345c1e557ca86ed3c77e483193fa2e1decb4db8",
       "bytes": 3554,
@@ -2835,11 +2830,6 @@
     "batches/B034_independent_response_20261031/tools/preflight_release.py": {
       "sha256": "bfe3b491ca0e3dce12ee994cd10c9aea8940bf02a22e0cdde72fa20b015f81e8",
       "bytes": 8155,
-      "git_mode": "100644"
-    },
-    "batches/B034_independent_response_20261031/tools/prepare_blind_release.py": {
-      "sha256": "eb4d0593cff05b663a8074e0734b96a126033a5596a214df0cb4736406960ea2",
-      "bytes": 7734,
       "git_mode": "100644"
     },
     "batches/B034_independent_response_20261031/tools/summarize_independent_game.py": {
@@ -3617,11 +3607,6 @@
       "bytes": 3235,
       "git_mode": "100644"
     },
-    "batches/B040_real_pedestrian_features_20261102/tools/plot_features.py": {
-      "sha256": "a1ac400ae344050e57487b9990dcbc73c3dbd2acd127143922c1e9b989092943",
-      "bytes": 5822,
-      "git_mode": "100644"
-    },
     "batches/B040_real_pedestrian_features_20261102/tools/probe_source.py": {
       "sha256": "53f15e791a6ab43e47ddb243d0e51fbe3cab7fa253d275277d5d164019092e44",
       "bytes": 2021,
@@ -3710,11 +3695,6 @@
     "batches/B041_feature_calibrated_npc_20261102/tools/final_runtime.py": {
       "sha256": "193f33bd43c35970d15d946c32690c769d89be71745b2ef3c6a385ecb4fb51aa",
       "bytes": 1479,
-      "git_mode": "100644"
-    },
-    "batches/B041_feature_calibrated_npc_20261102/tools/finalize.py": {
-      "sha256": "46c070f2d47dc7f927491d9fc2d4be701e8eda5f4c8bfd690e7de627286c685b",
-      "bytes": 3397,
       "git_mode": "100644"
     },
     "batches/B041_feature_calibrated_npc_20261102/tools/physical_features.py": {
@@ -3857,66 +3837,6 @@
       "bytes": 4849,
       "git_mode": "100644"
     },
-    "batches/B046_thesis_polish_20261102/tools/edit_deck.mjs": {
-      "sha256": "a01ec75deba0666d591530b6b83e9850068da511395d056651aebf5adefafbf8",
-      "bytes": 5990,
-      "git_mode": "100644"
-    },
-    "batches/B046_thesis_polish_20261102/tools/edit_documents.py": {
-      "sha256": "8d25855a5aa5f4fa5120ca6d7068e631c06739a216a6af25680645f95d460338",
-      "bytes": 9808,
-      "git_mode": "100644"
-    },
-    "batches/B046_thesis_polish_20261102/tools/edit_figures.py": {
-      "sha256": "153dd1ff4442d3a78ee74f3aa5ff3593e08a2f75f5f4754bea672f03977d6268",
-      "bytes": 6005,
-      "git_mode": "100644"
-    },
-    "batches/B046_thesis_polish_20261102/tools/install_cpu_update.py": {
-      "sha256": "025ecea5776d98fec094a735f959ce84c9e23dbd589e4d82e727b404f9b3f786",
-      "bytes": 1724,
-      "git_mode": "100644"
-    },
-    "batches/B046_thesis_polish_20261102/tools/install_outputs.py": {
-      "sha256": "22ff30c8814fa80b979ce5abb92f107b756e06e7dd04ff5327e2e618f1f93943",
-      "bytes": 1971,
-      "git_mode": "100644"
-    },
-    "batches/B046_thesis_polish_20261102/tools/montages.py": {
-      "sha256": "4bc9e5dbbc9f9e6df1a3d7587af0d6d1f9c51a51b77327e8ce7d3dfa44a3d789",
-      "bytes": 1016,
-      "git_mode": "100644"
-    },
-    "batches/B046_thesis_polish_20261102/tools/render_figures.mjs": {
-      "sha256": "2f0a09f9161053c8cca3a74709bb2e5e088f145b5f0d219d2bb9a0aafa20a553",
-      "bytes": 612,
-      "git_mode": "100644"
-    },
-    "batches/B046_thesis_polish_20261102/tools/render_office.ps1": {
-      "sha256": "ae8a1512c14134dd938b49f4f01838067874d18d7e278b437f6ada86b2fb5c02",
-      "bytes": 1956,
-      "git_mode": "100644"
-    },
-    "batches/B046_thesis_polish_20261102/tools/update_cpu_evidence.mjs": {
-      "sha256": "e1faa5ec18ddafd89f610152396145ce48c18707912f909ea800d23fdc3f583f",
-      "bytes": 3426,
-      "git_mode": "100644"
-    },
-    "batches/B046_thesis_polish_20261102/tools/update_cpu_evidence.py": {
-      "sha256": "f3556c2be54a7db3acdf8883bd4d42f3a7cd71fa35f466f774d3508ac3cebbc4",
-      "bytes": 1761,
-      "git_mode": "100644"
-    },
-    "batches/B046_thesis_polish_20261102/tools/verify_cpu_update.py": {
-      "sha256": "fff7463dd2f1d1ec0fd4a6367bc80589f5096b4d7b43aec03998a1c5a9855198",
-      "bytes": 3482,
-      "git_mode": "100644"
-    },
-    "batches/B046_thesis_polish_20261102/tools/verify_delivery.py": {
-      "sha256": "9a9488a4a9ae7547eacbe1886c2389892202206b6f4cde6cb5aefbae4eca8bfd",
-      "bytes": 4476,
-      "git_mode": "100644"
-    },
     "batches/B047_carla_mvp_20261103/audit.py": {
       "sha256": "9c86331874a4a81d62ae29ba38375fdd535be5b227fbba6f2e94d9f649926fde",
       "bytes": 14365,
@@ -3930,16 +3850,6 @@
     "batches/B047_carla_mvp_20261103/plot_pair.py": {
       "sha256": "115031f6c0fee9d94176383a4c1ffd0945bd22da34d5d095d7b22c542c330bea",
       "bytes": 2980,
-      "git_mode": "100644"
-    },
-    "batches/B048_defense_explanation_20261103/tools/edit_deck.mjs": {
-      "sha256": "040c7ea50bea69c219b7bdca7a02cbe4f90aa21c85dbeb5d089533bd5afe4b8a",
-      "bytes": 3972,
-      "git_mode": "100644"
-    },
-    "batches/B048_defense_explanation_20261103/tools/edit_report.py": {
-      "sha256": "11c8d9785ee0091a8b41afb8786dd0f7f1fe74124e13bc35690f65fb58f9c1ef",
-      "bytes": 5444,
       "git_mode": "100644"
     },
     "batches/B049_walker_feedback_20261103/client.py": {
@@ -5152,11 +5062,6 @@
       "bytes": 23432,
       "git_mode": "100644"
     },
-    "batches/B098_action_memory_20261110/review.py": {
-      "sha256": "fb06359c1a9a8c940f5600bea60438e8ed2cb92c0d015c1549f84e8d05912f3d",
-      "bytes": 8053,
-      "git_mode": "100644"
-    },
     "batches/B098_action_memory_20261110/supplement.py": {
       "sha256": "9a3e403361854b604119b19a48125b5c31d94ea90a663c1c2812e249a2ee7206",
       "bytes": 23777,
@@ -5622,11 +5527,6 @@
       "bytes": 19889,
       "git_mode": "100644"
     },
-    "batches/B100_game_scenarios_20261110/historical_inventory.py": {
-      "sha256": "bed8f5ce8242585e152c9a0b2ab55532af26616e4ee40a05e4f3112097497fee",
-      "bytes": 7465,
-      "git_mode": "100644"
-    },
     "batches/B100_game_scenarios_20261110/preapproach_calibration_audit.py": {
       "sha256": "6ae575f9de89e66f4c7997737122b98e4fc6819995f0d05e920840b97a4bc556",
       "bytes": 43663,
@@ -5932,166 +5832,6 @@
       "bytes": 5810,
       "git_mode": "100644"
     },
-    "batches/G001_grammar_review_20261103/tools/edit_deck.mjs": {
-      "sha256": "2ce1daedcef52fb61df9851558d64993fd8eabf09dc64b93b58920891656444a",
-      "bytes": 4737,
-      "git_mode": "100644"
-    },
-    "batches/G001_grammar_review_20261103/tools/edit_guide.py": {
-      "sha256": "dae98a4a395846ad9c73852ec4ea2c1fab45379c7d343e698549d6fefb9b14f8",
-      "bytes": 4308,
-      "git_mode": "100644"
-    },
-    "batches/G001_grammar_review_20261103/tools/edit_report.py": {
-      "sha256": "33a3c6744c104008cb9625e62fc97b2701a3c9dcc8b58765d1c697ffa67ed5c3",
-      "bytes": 11378,
-      "git_mode": "100644"
-    },
-    "batches/G002_argument_coherence_20261103/tools/edit_report.py": {
-      "sha256": "f483a3bf9eea1d34b7fd7a8d9a20517b90d999f67933c65937a51a6d619c8e7b",
-      "bytes": 29390,
-      "git_mode": "100644"
-    },
-    "batches/G002_argument_coherence_20261103/tools/edit_work_plan.py": {
-      "sha256": "41598812a1d2ea35655c1022c70858fe1e581824241c1b67e8b7c3ea8e774d28",
-      "bytes": 5654,
-      "git_mode": "100644"
-    },
-    "batches/G002_argument_coherence_20261103/tools/update_manifest.py": {
-      "sha256": "51d4fc9dba1ec163a997549c526d498bd8a77ab8c560bdc4685b16be54f467bf",
-      "bytes": 1932,
-      "git_mode": "100644"
-    },
-    "batches/G002_argument_coherence_20261103/tools/verify.py": {
-      "sha256": "27088ff4befff986036553436f698cff0be894571f03a7f2f5a8b09b1288ba08",
-      "bytes": 2896,
-      "git_mode": "100644"
-    },
-    "batches/G003_report_figures_20261103/tools/revise_report.py": {
-      "sha256": "1b27d8084eb6432001d4708bfa3e86fcb74c6a9abf41bf584ae53c7b53a0a922",
-      "bytes": 21112,
-      "git_mode": "100644"
-    },
-    "batches/G003_report_figures_20261103/tools/update_manifest.py": {
-      "sha256": "a3ce24e61fd78ce10c31fc36509f832c6f06f7ac8e83bd959a181ede3b26fad5",
-      "bytes": 2395,
-      "git_mode": "100644"
-    },
-    "batches/G003_report_figures_20261103/tools/verify.py": {
-      "sha256": "29d4dc28455c5eed397211e7bbd048be6e49fa0517fccdbb45b62bf493ff6ae6",
-      "bytes": 2896,
-      "git_mode": "100644"
-    },
-    "batches/G004_proposal_evidence_20261105/tools/deliver.py": {
-      "sha256": "7dfa08c49608ca8af7e3cdc7d398d60f5ba3b34b9d75fe8cb8337579ae0274ed",
-      "bytes": 1543,
-      "git_mode": "100644"
-    },
-    "batches/G004_proposal_evidence_20261105/tools/edit_notes.py": {
-      "sha256": "a6e589308aeb6cb9ecaacec4b9bab506f64dda15fefaa0403cac498fe8cabda1",
-      "bytes": 15604,
-      "git_mode": "100644"
-    },
-    "batches/G004_proposal_evidence_20261105/tools/edit_report.py": {
-      "sha256": "fdeab6b70b05299d89e852ec5a809af8217805aae926d7cf660847e393c16310",
-      "bytes": 13693,
-      "git_mode": "100644"
-    },
-    "batches/G004_proposal_evidence_20261105/tools/edit_slides.mjs": {
-      "sha256": "69c3665db5cc2634270d437cb1d0cd556e662ff661599dbc7efeaa83f3dcc40c",
-      "bytes": 10967,
-      "git_mode": "100644"
-    },
-    "batches/G004_proposal_evidence_20261105/tools/finalize_slides.mjs": {
-      "sha256": "b9767b82d4ca37bdcd0b09a3f7166358f545e3564f2bda3fd8571dd0c838b970",
-      "bytes": 1707,
-      "git_mode": "100644"
-    },
-    "batches/G004_proposal_evidence_20261105/tools/verify.py": {
-      "sha256": "f5c08ef8baa1d4348b309b65ce9fdb281c34b896873489cabc2316b9ae5018f6",
-      "bytes": 3336,
-      "git_mode": "100644"
-    },
-    "batches/G006_report_rewrite_20261105/assemble_report.py": {
-      "sha256": "b9f70c02131a67f8f79e2f0158d65165214b5d398cf8912b8b6dc800866ef0c6",
-      "bytes": 2466,
-      "git_mode": "100644"
-    },
-    "batches/G006_report_rewrite_20261105/build_report.py": {
-      "sha256": "0c78aafcd9d70e5193872fcccc7a668ecfc973861a56460d28294c96b93910aa",
-      "bytes": 12918,
-      "git_mode": "100644"
-    },
-    "batches/G006_report_rewrite_20261105/deliver.py": {
-      "sha256": "9020dccdfe78f9acbc073108640da86f5f693f6ff87206b04be67c2bab5e97e2",
-      "bytes": 1888,
-      "git_mode": "100644"
-    },
-    "batches/G006_report_rewrite_20261105/update_fields_and_render.ps1": {
-      "sha256": "5012d130ce444ff0df5d2fe95e836874b8887e7f33af8a89638f0c12d912dde1",
-      "bytes": 1493,
-      "git_mode": "100644"
-    },
-    "batches/G006_report_rewrite_20261105/verify_report.py": {
-      "sha256": "476768102e026cd1e93bd527ab2ffb42a61607ae276688884b3039fe79459c91",
-      "bytes": 3361,
-      "git_mode": "100644"
-    },
-    "batches/G007_mathematical_model_20261105/build_report.py": {
-      "sha256": "a3c13d44aeab14e160abc748187d82ce0490cf10744b2ab55ee6078632197e0f",
-      "bytes": 13733,
-      "git_mode": "100644"
-    },
-    "batches/G007_mathematical_model_20261105/deliver.py": {
-      "sha256": "d57ce7d1b71a49a112de45270251b7937e1dee99fa33bfb1f9f8b58335a431df",
-      "bytes": 1605,
-      "git_mode": "100644"
-    },
-    "batches/G007_mathematical_model_20261105/edit_slides.mjs": {
-      "sha256": "2bc9aa25274b25243ea8d9276e02902dcd6ec6fc7d38dfbf374e5eda462ea2ef",
-      "bytes": 6150,
-      "git_mode": "100644"
-    },
-    "batches/G007_mathematical_model_20261105/equations.py": {
-      "sha256": "a1ca3fbfc68d07323652432cf9a70922e836f3150aa23d999c1cc0c469052257",
-      "bytes": 2988,
-      "git_mode": "100644"
-    },
-    "batches/G007_mathematical_model_20261105/finalize_slides.mjs": {
-      "sha256": "07e13e4d8d832f86dbec913031bb1e09f8f24254e2f5b72578ea211ea4807809",
-      "bytes": 1737,
-      "git_mode": "100644"
-    },
-    "batches/G007_mathematical_model_20261105/prepare_report.py": {
-      "sha256": "027262a6eef955433895f5e4fa2346b17bc810146af5ace65eb8ff32eb71b5bf",
-      "bytes": 6826,
-      "git_mode": "100644"
-    },
-    "batches/G007_mathematical_model_20261105/render_final_slides.mjs": {
-      "sha256": "be02113326c389732e2de89fecf877a3f617c3c5724eae4097eb593d3aeab4d4",
-      "bytes": 914,
-      "git_mode": "100644"
-    },
-    "batches/G007_mathematical_model_20261105/render_powerpoint.ps1": {
-      "sha256": "0a770b06cc2250dee19cd24b63c613ee939d6080d5269ab325de2a2ea8b265e4",
-      "bytes": 643,
-      "git_mode": "100644"
-    },
-    "batches/G007_mathematical_model_20261105/update_fields_and_render.ps1": {
-      "sha256": "c4a7d402533dabb453b2a888bc335010325b53ebcdca270e688aef88c09a7e63",
-      "bytes": 1497,
-      "git_mode": "100644"
-    },
-    "batches/G007_mathematical_model_20261105/update_guide.py": {
-      "sha256": "6969a15286a9d5d5fed56371f89e919885f801553eac32aa84e54f4e00e23282",
-      "bytes": 4612,
-      "git_mode": "100644"
-    },
-    "batches/G007_mathematical_model_20261105/verify.py": {
-      "sha256": "d67e53dc0c8799162812693ac01ceaa2745649cd74d8b60c3dccdcd6ed74c19d",
-      "bytes": 3348,
-      "git_mode": "100644"
-    },
     "batches/G008_github_code_sync_20261106/build_tree_chunks.py": {
       "sha256": "ef8dc3610d4d6d2fbe43dab4da3845cabbad10d5c4ef0709b96f97558f361779",
       "bytes": 1556,
@@ -6115,116 +5855,6 @@
     "batches/G008_github_code_sync_20261106/verify_stage.py": {
       "sha256": "cdec881c9ad6337c2f58a16fef8eace0cf3fc22c1dfe910581a51569794c759b",
       "bytes": 1863,
-      "git_mode": "100644"
-    },
-    "batches/G009_defense_20261109/build_defense.mjs": {
-      "sha256": "60fc141fc1a3dd64c12adbcacd78c075d9415f49975538c50bd20b75f62eb2a4",
-      "bytes": 29837,
-      "git_mode": "100644"
-    },
-    "batches/G009_defense_20261109/build_report.py": {
-      "sha256": "d876ef50af282970b5cf4725dad06e3406b498cef3d67e33cdba63f7d200c4d2",
-      "bytes": 13722,
-      "git_mode": "100644"
-    },
-    "batches/G009_defense_20261109/equations.py": {
-      "sha256": "6e655f7b777e5bc876beecb8076ca66fe6d66696bd67ea30f23a95eeec984508",
-      "bytes": 4297,
-      "git_mode": "100644"
-    },
-    "batches/G009_defense_20261109/finalize_slides.mjs": {
-      "sha256": "6a19e011c2449597f5f3b707b4dff0fc6f08937f79d050640027ff9536f81d95",
-      "bytes": 1839,
-      "git_mode": "100644"
-    },
-    "batches/G009_defense_20261109/prepare_report.py": {
-      "sha256": "2aae3377713fa75adc746f0fb7e301f6133744dc8fc22c1f30ffc637d132d324",
-      "bytes": 8501,
-      "git_mode": "100644"
-    },
-    "batches/G009_defense_20261109/review.py": {
-      "sha256": "044c659683f0757ebec420f47ebe507782e177ac7ecb283ab70456a4d40ec786",
-      "bytes": 6864,
-      "git_mode": "100644"
-    },
-    "batches/G009_defense_20261109/update_fields_and_render.ps1": {
-      "sha256": "7ec27378b2118357c84a1afc47940eb5e5cce05d282eb4f5034ed2cbc9c809a5",
-      "bytes": 1821,
-      "git_mode": "100644"
-    },
-    "batches/G011_model_explanation_20261109/expand_model.py": {
-      "sha256": "622bce3fce3b6af88d762081c5275136201d2f80684c1ea39bdb04d9e00c8e4d",
-      "bytes": 8323,
-      "git_mode": "100644"
-    },
-    "batches/G011_model_explanation_20261109/render_word.ps1": {
-      "sha256": "ef942c79d65749fa10c7a6c556dbc0ffbddc9e9d4e31d3051059b98fa2741a7a",
-      "bytes": 820,
-      "git_mode": "100644"
-    },
-    "batches/G012_proposal_scope_20261109/revise_report.py": {
-      "sha256": "ae54019bdd9c68f951dec21c3483ae138370510d7d8fa37f3c21cf35984f2d04",
-      "bytes": 18021,
-      "git_mode": "100644"
-    },
-    "batches/G013_act_background_20261109/add_background.mjs": {
-      "sha256": "31ee0c71129dcb42fd274f3476634250d535c30bee79734892ea02bbb9e3fa89",
-      "bytes": 4751,
-      "git_mode": "100644"
-    },
-    "batches/G013_act_background_20261109/finalize_background.mjs": {
-      "sha256": "2712287aa6df0334935b6930df2b751036e0493094f30a024bee263ef3bc13c7",
-      "bytes": 1823,
-      "git_mode": "100644"
-    },
-    "batches/G013_act_background_20261109/merge_background.py": {
-      "sha256": "341c0aaa722dee58794acc75b33bb79787f6ccfd760346a756f2b324392b0e8b",
-      "bytes": 8093,
-      "git_mode": "100644"
-    },
-    "progress/completion_checks/core_v1/audit_source.py": {
-      "sha256": "27c6f7b2a0e38dd58881b67de3dbfd08b321a9a6ddd43aaf8339abf7c5c0debf",
-      "bytes": 12487,
-      "git_mode": "100644"
-    },
-    "progress/completion_checks/core_v2/audit_source.py": {
-      "sha256": "6f493e519363f3d20e7f76b304129f8940b06525af2f5053971ac076f62599c3",
-      "bytes": 13339,
-      "git_mode": "100644"
-    },
-    "progress/completion_checks/core_v3/audit_source.py": {
-      "sha256": "28eb8a84bcf799aabe21217963043c0da3d36784456abc305a8fc79e59a5440b",
-      "bytes": 13581,
-      "git_mode": "100644"
-    },
-    "progress/completion_checks/final_delivery_v1/analysis_source.py": {
-      "sha256": "5a74870662c0033251c51f7c4ae2366a82f85804c6b0e38a1f6b2a1e37eb2797",
-      "bytes": 8203,
-      "git_mode": "100644"
-    },
-    "progress/completion_checks/final_delivery_v2/analysis_source.py": {
-      "sha256": "5a74870662c0033251c51f7c4ae2366a82f85804c6b0e38a1f6b2a1e37eb2797",
-      "bytes": 8203,
-      "git_mode": "100644"
-    },
-    "progress/inventories/checkpoint_20261101_v1/analysis_source.py": {
-      "sha256": "639009ddedcfcf9568f98d9253141090578ed8d8e17734857efb721c332625d4",
-      "bytes": 9296,
-      "git_mode": "100644"
-    },
-    "progress/inventories/checkpoint_20261102_v1/analysis_source.py": {
-      "sha256": "8dd1c8a2bf8cb4a7ca258464dd3222d8fd4e91e3a0191c498848f3e52327dea5",
-      "bytes": 9471,
-      "git_mode": "100644"
-    },
-    "progress/inventories/checkpoint_20261102_v2/analysis_source.py": {
-      "sha256": "8dd1c8a2bf8cb4a7ca258464dd3222d8fd4e91e3a0191c498848f3e52327dea5",
-      "bytes": 9471,
-      "git_mode": "100644"
-    },
-    "progress/inventories/final_20261101_v1/analysis_source.py": {
-      "sha256": "8dd1c8a2bf8cb4a7ca258464dd3222d8fd4e91e3a0191c498848f3e52327dea5",
-      "bytes": 9471,
       "git_mode": "100644"
     },
     "src/trajectory_game/__init__.py": {
@@ -6442,24 +6072,9 @@
       "bytes": 7607,
       "git_mode": "100644"
     },
-    "tools/audit_core_delivery.py": {
-      "sha256": "58ff1afb6c72026eef87faa3a322a67774f86c422a01f0d4c72758edc5930b94",
-      "bytes": 13887,
-      "git_mode": "100644"
-    },
-    "tools/audit_exploration_delivery.py": {
-      "sha256": "5a74870662c0033251c51f7c4ae2366a82f85804c6b0e38a1f6b2a1e37eb2797",
-      "bytes": 8203,
-      "git_mode": "100644"
-    },
     "tools/audit_safety_records.py": {
       "sha256": "3393f6538a1ba32d2fb94eeacda2a74a96b2c68efd1bc59c477edff6ce04cf09",
       "bytes": 3733,
-      "git_mode": "100644"
-    },
-    "tools/build_experiment_inventory.py": {
-      "sha256": "8dd1c8a2bf8cb4a7ca258464dd3222d8fd4e91e3a0191c498848f3e52327dea5",
-      "bytes": 9471,
       "git_mode": "100644"
     },
     "tools/check_absent_cleanup.py": {
@@ -6485,11 +6100,6 @@
     "tools/check_numeric_verification.py": {
       "sha256": "50e81358d028bd9adf8b27c09ce84c992f99b43936c8abee7c47ff25ed871097",
       "bytes": 677,
-      "git_mode": "100644"
-    },
-    "tools/check_planning_followup_evidence.py": {
-      "sha256": "c2ce74b1037c6e5632a663d222371be2f5a6b54f954c986821d688f707f10282",
-      "bytes": 2627,
       "git_mode": "100644"
     },
     "tools/check_resource_cleanup.py": {
@@ -6628,7 +6238,7 @@
       "git_mode": "100644"
     }
   },
-  "file_count": 1325,
+  "file_count": 1247,
   "synthetic_test_fixtures": [
     "batches/B045_modular_mvp_20261102/configs/point_rule_pilot.json",
     "batches/B091_layer_audit_20261105/configs/scenes/crossing_action_contract.json"
@@ -6648,5 +6258,29 @@
     "tools/tests/test_code_snapshot_export.py"
   ],
   "credential_pattern_findings": 0,
+  "excluded_source_roots": [
+    "progress"
+  ],
+  "excluded_content_batches": [
+    "B046_thesis_polish_20261102",
+    "B048_defense_explanation_20261103",
+    "B106_github_code_management_20261117"
+  ],
+  "g_batch_policy": "exclude unless listed in allowed_g_batches",
+  "allowed_g_batches": [
+    "G008_github_code_sync_20261106"
+  ],
+  "excluded_content_paths": [
+    "batches/B031_independent_game_20261031/tools/prepare_blind_release.py",
+    "batches/B034_independent_response_20261031/tools/prepare_blind_release.py",
+    "batches/B040_real_pedestrian_features_20261102/tools/plot_features.py",
+    "batches/B041_feature_calibrated_npc_20261102/tools/finalize.py",
+    "batches/B098_action_memory_20261110/review.py",
+    "batches/B100_game_scenarios_20261110/historical_inventory.py",
+    "tools/audit_core_delivery.py",
+    "tools/audit_exploration_delivery.py",
+    "tools/build_experiment_inventory.py",
+    "tools/check_planning_followup_evidence.py"
+  ],
   "note": "Tracked source and technical documentation only; experiment scripts may require external local assets."
 }
