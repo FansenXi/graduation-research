@@ -43,8 +43,8 @@
       "git_mode": "100644"
     },
     "README.md": {
-      "sha256": "89ff825bbecd1033ca2821acdf2819911791e3c9edb34cc6ad9aba39f475fb60",
-      "bytes": 3599,
+      "sha256": "65428709dcee2ec1d08c3cf88f27ff92e415dbf68c152d1643fd7333be28987f",
+      "bytes": 3783,
       "git_mode": "100644"
     },
     "SOURCE_ORIGINS.json": {
@@ -6123,8 +6123,8 @@
       "git_mode": "100644"
     },
     "tools/hooks/pre-commit": {
-      "sha256": "5d73d1300dbd36bc82b399f96f1cabbd6eb2531be9a5c456d8b12b9f70b25269",
-      "bytes": 679,
+      "sha256": "541ef4b73020c2882932f2a5f7828723691e97198b33c0d0378a7c150786d491",
+      "bytes": 456,
       "git_mode": "100644"
     },
     "tools/inspect_cpu_run.py": {
@@ -6188,8 +6188,8 @@
       "git_mode": "100644"
     },
     "tools/tests/test_engineering_quality.py": {
-      "sha256": "78a4584b091e0470a00b41a859d19de154b639533210230bac6392743bb657c6",
-      "bytes": 9347,
+      "sha256": "56bc64d32d511361828f727f47249de57f7c51e7bd8d5fb28464e00515f3bde8",
+      "bytes": 12902,
       "git_mode": "100644"
     },
     "tools/tests/test_repeated_action_history.py": {
@@ -6306,5 +6306,16 @@
   "incremental_source_manifests": [
     "SOURCE_ORIGINS.json",
     "SOURCE_SHARED_RUNTIME.json"
+  ],
+  "post_snapshot_updates": [
+    {
+      "base_code_commit": "7c568509a64eab7b1a382f2bdc3a2a0e66414aef",
+      "files": [
+        "tools/hooks/pre-commit",
+        "tools/tests/test_engineering_quality.py",
+        "README.md"
+      ],
+      "reason": "Make hook interpreter selection portable and test its behavior."
+    }
   ]
 }

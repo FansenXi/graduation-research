@@ -10,6 +10,8 @@
 
 代码分支的CI运行CPU回归，并按目标分支基线检查改动和疑似重复。可用 `python -m pip install -r tools/engineering_quality_requirements.txt` 安装检测器，再运行 `python tools/engineering_quality.py check --base <提交> --require-duplicate-scan`。提交前检查模板位于 `tools/hooks/pre-commit`。
 
+提交钩子默认调用 PATH 中的 `python3`；需要使用其他解释器时，设置 `ENGINEERING_PYTHON` 指向该解释器。所选解释器不可用时提交检查会失败。
+
 在项目根目录可运行以下 CPU 检查：
 
 ```powershell

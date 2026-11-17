@@ -9,8 +9,6 @@ fi
 
 if [ -n "$ENGINEERING_PYTHON" ]; then
     python_bin="$ENGINEERING_PYTHON"
-elif [ -x "C:/Users/UID06604/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe" ]; then
-    python_bin="C:/Users/UID06604/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe"
 else
     python_bin=python3
 fi

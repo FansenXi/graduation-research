@@ -40,6 +40,14 @@ class EngineeringQualityTest(unittest.TestCase):
         return subprocess.run(["git", "-C", str(self.root), *args], check=True,
                               capture_output=True).stdout
 
+    def install_precommit_hook(self):
+        tools = self.root / "tools"
+        tools.mkdir()
+        shutil.copyfile(SCRIPT, tools / "engineering_quality.py")
+        hook = self.root / ".git" / "hooks" / "pre-commit"
+        shutil.copyfile(SCRIPT.parent / "hooks" / "pre-commit", hook)
+        hook.chmod(0o755)
+
     def event(self, name, **extra):
         return {"cwd": str(self.root), "session_id": "test-session", "hook_event_name": name, **extra}
 
@@ -79,12 +87,7 @@ class EngineeringQualityTest(unittest.TestCase):
         self.assertEqual(quality.staged_check(self.root), [])
 
     def test_git_invokes_precommit_against_staged_bytes(self):
-        tools = self.root / "tools"
-        tools.mkdir()
-        shutil.copyfile(SCRIPT, tools / "engineering_quality.py")
-        hook = self.root / ".git" / "hooks" / "pre-commit"
-        shutil.copyfile(SCRIPT.parent / "hooks" / "pre-commit", hook)
-        hook.chmod(0o755)
+        self.install_precommit_hook()
         environment = dict(os.environ, ENGINEERING_PYTHON=sys.executable)
         self.file.write_text("def invalid(:\n", encoding="utf-8")
         self.git("add", "src/sample.py")
@@ -97,6 +100,64 @@ class EngineeringQualityTest(unittest.TestCase):
         accepted = subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "valid index"],
                                   capture_output=True, env=environment)
         self.assertEqual(accepted.returncode, 0, accepted.stderr.decode(errors="replace"))
+
+    def test_precommit_uses_path_python3_without_explicit_override(self):
+        self.install_precommit_hook()
+        binaries = Path(self.temp.name) / "bin with spaces"
+        binaries.mkdir()
+        marker = Path(self.temp.name) / "python3-used.txt"
+        shim = binaries / "python3"
+        shim.write_text('#!/bin/sh\nprintf used > "$HOOK_PYTHON_MARKER"\nexec "$HOOK_TEST_PYTHON" "$@"\n',
+                        encoding="utf-8")
+        shim.chmod(0o755)
+        environment = dict(os.environ, HOOK_TEST_PYTHON=sys.executable, HOOK_PYTHON_MARKER=str(marker),
+                           PATH=str(binaries) + os.pathsep + os.environ.get("PATH", ""))
+        environment.pop("ENGINEERING_PYTHON", None)
+        self.file.write_text("def invalid(:\n", encoding="utf-8")
+        self.git("add", "src/sample.py")
+        rejected = subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "bad"],
+                                  capture_output=True, env=environment)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertEqual(marker.read_text(encoding="utf-8"), "used")
+        marker.unlink()
+        self.file.write_text("value = 8\n", encoding="utf-8")
+        self.git("add", "src/sample.py")
+        accepted = subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "valid"],
+                                  capture_output=True, env=environment)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr.decode(errors="replace"))
+        self.assertEqual(marker.read_text(encoding="utf-8"), "used")
+
+    def test_precommit_explicit_python_path_with_spaces(self):
+        self.install_precommit_hook()
+        marker = Path(self.temp.name) / "explicit-python-used.txt"
+        shim = Path(self.temp.name) / "python override"
+        shim.write_text('#!/bin/sh\nprintf used > "$HOOK_PYTHON_MARKER"\nexec "$HOOK_TEST_PYTHON" "$@"\n',
+                        encoding="utf-8")
+        shim.chmod(0o755)
+        environment = dict(os.environ, ENGINEERING_PYTHON=str(shim), HOOK_TEST_PYTHON=sys.executable,
+                           HOOK_PYTHON_MARKER=str(marker))
+        self.file.write_text("def invalid(:\n", encoding="utf-8")
+        self.git("add", "src/sample.py")
+        rejected = subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "bad"],
+                                  capture_output=True, env=environment)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertEqual(marker.read_text(encoding="utf-8"), "used")
+        marker.unlink()
+        self.file.write_text("value = 10\n", encoding="utf-8")
+        self.git("add", "src/sample.py")
+        accepted = subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "valid"],
+                                  capture_output=True, env=environment)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr.decode(errors="replace"))
+        self.assertEqual(marker.read_text(encoding="utf-8"), "used")
+
+    def test_precommit_rejects_unavailable_explicit_python(self):
+        self.install_precommit_hook()
+        environment = dict(os.environ, ENGINEERING_PYTHON=str(Path(self.temp.name) / "missing-python"))
+        self.file.write_text("value = 9\n", encoding="utf-8")
+        self.git("add", "src/sample.py")
+        result = subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "must fail"],
+                                capture_output=True, env=environment)
+        self.assertNotEqual(result.returncode, 0)
 
     def test_hook_command_accepts_codex_event_json(self):
         session = "quality-" + uuid.uuid4().hex
