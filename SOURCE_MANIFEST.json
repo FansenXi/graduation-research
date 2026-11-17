@@ -1,6 +1,6 @@
 {
   "schema": "code_snapshot.v1",
-  "source_commit": "07b3a8bb186d74e250fe6712c2cc0fce20efee2d",
+  "source_commit": "731bd9d4daa2fae32ac2856c33f88a0428ceeb09",
   "files": {
     ".gitattributes": {
       "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da",
@@ -8,8 +8,8 @@
       "git_mode": "100644"
     },
     ".github/workflows/engineering.yml": {
-      "sha256": "073fab2937c1ca255936e6e001fa09509415feb4c3a6c3bce400ec9ab2478b08",
-      "bytes": 2088,
+      "sha256": "886f463be9f9c1010bc29a5cf354818e18bed386ed8fe9ca62b4ee630ea4fb8d",
+      "bytes": 2324,
       "git_mode": "100644"
     },
     ".gitignore": {
@@ -43,8 +43,8 @@
       "git_mode": "100644"
     },
     "README.md": {
-      "sha256": "fec1d98369d8b07b54e40389dceadf88860f648d92687b89f5b91a45ce091432",
-      "bytes": 2389,
+      "sha256": "3cfb2dd5a62c50db2b2911a197903734faceb69f1e77cd7b1e35d5a0072b8446",
+      "bytes": 2515,
       "git_mode": "100644"
     },
     "THIRD_PARTY_NOTICES.md": {
@@ -6166,6 +6166,7 @@
     "records",
     "resources",
     "results",
+    "snapshots",
     "work"
   ],
   "research_only_tools": [
@@ -6205,6 +6206,19 @@
     "batches/B092_failure_attribution_20261106/analyse.py",
     "batches/B098_action_memory_20261110/review.py",
     "batches/B100_game_scenarios_20261110/historical_inventory.py",
+    "batches/B101_pedestrian_prestudy_20261117/prepare_pilot_bundle.py",
+    "batches/B101_pedestrian_prestudy_20261117/setup_container_168.py",
+    "batches/B103_pedestrian_scenarios_20261117/b093_probe.py",
+    "batches/B103_pedestrian_scenarios_20261117/tests/test_b093_probe.py",
+    "batches/B105_prestudy_audit_20261117/audit_b101_cleanup.py",
+    "batches/B105_prestudy_audit_20261117/audit_b101_identity.py",
+    "batches/B105_prestudy_audit_20261117/audit_b101_pilot.py",
+    "batches/B105_prestudy_audit_20261117/audit_b101_resource.py",
+    "batches/B105_prestudy_audit_20261117/audit_b103_boundary.py",
+    "batches/B105_prestudy_audit_20261117/audit_b103_vision.py",
+    "batches/B105_prestudy_audit_20261117/audit_b104_metrics.py",
+    "batches/B105_prestudy_audit_20261117/audit_b104_response.py",
+    "batches/B105_prestudy_audit_20261117/reproduce_counterexamples.py",
     "tools/audit_core_delivery.py",
     "tools/audit_exploration_delivery.py",
     "tools/build_experiment_inventory.py",

@@ -21,6 +21,6 @@ python -m unittest discover -s batches/B098_action_memory_20261110/tests -p test
 python -m unittest discover -s batches/B100_game_scenarios_20261110/tests -p test_phase2.py -v
 ```
 
-B100 检查始终运行合成场景测试。验证研究场景配置的单独测试需要完整研究检出中的 `batches/B100_game_scenarios_20261110/configs/scenario_cards.json`；代码快照不包含该配置，缺少时该项会显示为跳过。
+B100 检查需要 `ripgrep`（`rg`）枚举历史文件，并始终运行合成场景测试。验证研究场景配置的单独测试需要完整研究检出中的 `batches/B100_game_scenarios_20261110/configs/scenario_cards.json`；代码快照不包含该配置，缺少时该项会显示为跳过。GitHub Actions 在 Ubuntu 运行环境中安装 `ripgrep` 后执行测试。
 
 CARLA 和模型实验需要按 [ARCHITECTURE.md](ARCHITECTURE.md) 准备环境与配置。
