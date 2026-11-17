@@ -1,6 +1,6 @@
 {
   "schema": "code_snapshot.v1",
-  "source_commit": "9957c753ee2f154939ae4920e70da5e471e91ecb",
+  "source_commit": "07b3a8bb186d74e250fe6712c2cc0fce20efee2d",
   "files": {
     ".gitattributes": {
       "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da",
@@ -18,8 +18,8 @@
       "git_mode": "100644"
     },
     "AGENTS.md": {
-      "sha256": "a2cc56fb79cc16c9742773d3c3644c3b331538a254a364ff62dec4cb39b08f5b",
-      "bytes": 1232,
+      "sha256": "7b1810b9ca87f032bbade552d887d9316339ec1a77791db8ec829b622224d084",
+      "bytes": 1311,
       "git_mode": "100644"
     },
     "ARCHITECTURE.md": {
@@ -43,8 +43,8 @@
       "git_mode": "100644"
     },
     "README.md": {
-      "sha256": "9c2145100e1f2de4000dc364decae97c6a997406d096bcb39a3d454e8717839a",
-      "bytes": 2083,
+      "sha256": "fec1d98369d8b07b54e40389dceadf88860f648d92687b89f5b91a45ce091432",
+      "bytes": 2389,
       "git_mode": "100644"
     },
     "THIRD_PARTY_NOTICES.md": {
@@ -197,11 +197,6 @@
       "bytes": 3564,
       "git_mode": "100644"
     },
-    "batches/B002_methods_20261030/tools/plot_pilot.py": {
-      "sha256": "c933f5eb86fa5464980458cf4285faf7d68ac6d698b48cd01509ddb8a0a17f3f",
-      "bytes": 5082,
-      "git_mode": "100644"
-    },
     "batches/B003_mechanisms_20261030/base_planning.py": {
       "sha256": "d8ba4dbb35f8ee41069386af575f3d74d726e9aa8994e70a3fcae7bd8ceeb4c9",
       "bytes": 6867,
@@ -297,11 +292,6 @@
       "bytes": 5298,
       "git_mode": "100644"
     },
-    "batches/B003_mechanisms_20261030/tools/plot_terminal_case.py": {
-      "sha256": "9c040e9a6ef0e3ab2e1bbb9c430e3fe66434ae6430336f0e382cd3bfca6f37ea",
-      "bytes": 4459,
-      "git_mode": "100644"
-    },
     "batches/B004_latency_20261030/base_planning.py": {
       "sha256": "d8ba4dbb35f8ee41069386af575f3d74d726e9aa8994e70a3fcae7bd8ceeb4c9",
       "bytes": 6867,
@@ -367,29 +357,14 @@
       "bytes": 2054,
       "git_mode": "100644"
     },
-    "batches/B004_latency_20261030/tools/check_history.py": {
-      "sha256": "b4bd2a4664d84f6b030e5494c44363fcbad1f5fc59ee6e1c54f856d9d374e3cd",
-      "bytes": 3784,
-      "git_mode": "100644"
-    },
     "batches/B004_latency_20261030/tools/check_planning.py": {
       "sha256": "7e197a150f9f6206ab899f22da955c60b90cba41470bfa69c46e3a0935b673ea",
       "bytes": 3920,
       "git_mode": "100644"
     },
-    "batches/B004_latency_20261030/tools/compare_reaction_repeat.py": {
-      "sha256": "1e18a1e6fa189c0eead16121b2cefe97d8295a5ea51b1884995b3004e7715dfd",
-      "bytes": 2271,
-      "git_mode": "100644"
-    },
     "batches/B004_latency_20261030/tools/diagnose_identity_variation.py": {
       "sha256": "0e41396febd0a74398f642cf97344f7def2c08d5ed8fc52841e187b369052b5b",
       "bytes": 3762,
-      "git_mode": "100644"
-    },
-    "batches/B004_latency_20261030/tools/plot_observation.py": {
-      "sha256": "ff2eb4c482a99a6a44f2d8916aff01c7ecf7c5551b3c82c3e220009b820c58be",
-      "bytes": 6070,
       "git_mode": "100644"
     },
     "batches/B004_latency_20261030/tools/probe_reaction.py": {
@@ -480,11 +455,6 @@
     "batches/B005_scenario_contract_20261030/tools/diagnose_forecast_heading.py": {
       "sha256": "fc93fe66699bea70d7cd91506f63e05daeddb7e319b8e90d2d84f535aa98b2e0",
       "bytes": 6146,
-      "git_mode": "100644"
-    },
-    "batches/B005_scenario_contract_20261030/tools/plot_exit.py": {
-      "sha256": "9c74c4c783aeca438dfc2c0b7db05154df60311a5fb0e1f6ffe018569a952f9c",
-      "bytes": 7089,
       "git_mode": "100644"
     },
     "batches/B005_scenario_contract_20261030/tools/probe_braking_coverage.py": {
@@ -662,11 +632,6 @@
       "bytes": 14897,
       "git_mode": "100644"
     },
-    "batches/B007_segments_20261031/tools/plot_families.py": {
-      "sha256": "a7e257f8b736f082bb0e0af4e4dc38092da7b1c5caf166c2c55fb0e93411ee06",
-      "bytes": 6049,
-      "git_mode": "100644"
-    },
     "batches/B007_segments_20261031/tools/summarize_segment_families.py": {
       "sha256": "f211e6ecb771de7daa1b97e65e3d13f08f5a10f1b4779d980a9b2452fda7a664",
       "bytes": 7807,
@@ -795,11 +760,6 @@
     "batches/B009_joint_20261031/tools/physical_audit_support.py": {
       "sha256": "19d495c57cfcf13ed4d2cb4fad0ca3a4e690d1d6d2c094dc305ec5fa50ab5659",
       "bytes": 2600,
-      "git_mode": "100644"
-    },
-    "batches/B009_joint_20261031/tools/plot_closed_loop.py": {
-      "sha256": "7bb5d78144c8d623d018b9bbcdff23b47a8fed57698626f6d91ef50505acd83e",
-      "bytes": 3518,
       "git_mode": "100644"
     },
     "batches/B009_joint_20261031/tools/plot_prediction_phases.py": {
@@ -1000,11 +960,6 @@
     "batches/B013_visibility_20261031/tools/check_settling_logging.py": {
       "sha256": "4ba757d30b1d033e48ed56a922ef8371ec720e0fad2c64714a81d0fd87cbd574",
       "bytes": 2950,
-      "git_mode": "100644"
-    },
-    "batches/B013_visibility_20261031/tools/diagnose_settling_failure.py": {
-      "sha256": "0019f85337a23f150ca7910a3bdeb1cc22f992b16d50239ff6bf424658b2f531",
-      "bytes": 4012,
       "git_mode": "100644"
     },
     "batches/B013_visibility_20261031/tools/replay_visibility_inputs.py": {
@@ -1465,11 +1420,6 @@
     "batches/B019_visibility_20261031/tools/check_settlement.py": {
       "sha256": "72086ce8e4cf2f541f4216fbeee09678691a1d39b1474b63647d99e98dcaeaf9",
       "bytes": 6223,
-      "git_mode": "100644"
-    },
-    "batches/B019_visibility_20261031/tools/diagnose_fixture_failure.py": {
-      "sha256": "b9de1e73b0bc7854baaf0fe9f190828f820e0717f3eb052b5f67373ebaf018cd",
-      "bytes": 3991,
       "git_mode": "100644"
     },
     "batches/B019_visibility_20261031/tools/settlement_audit_support.py": {
@@ -1957,11 +1907,6 @@
       "bytes": 4387,
       "git_mode": "100644"
     },
-    "batches/B027_readiness_20261031/tools/plot_factorial.py": {
-      "sha256": "f37a36746dc41fa764746269a633b9458548f8bd433b81508af8d181d0701ef6",
-      "bytes": 3735,
-      "git_mode": "100644"
-    },
     "batches/B027_readiness_20261031/tools/summarize_control_game.py": {
       "sha256": "b90af4ec3ddd355b7a975662edf88ea9069c19efa35018ce824eef04ed0ff26b",
       "bytes": 10655,
@@ -2110,16 +2055,6 @@
     "batches/B028_learned_game_20261031/tools/diagnose_learning_safety.py": {
       "sha256": "1839d76d93eeac6211b8c6f1b1cd7602c2466592a5813342cfc373dfa10928f0",
       "bytes": 8359,
-      "git_mode": "100644"
-    },
-    "batches/B028_learned_game_20261031/tools/plot_factorial_outcomes.py": {
-      "sha256": "4a050c25ef803ebe752fba84d3f51d062686b8c4c545219b4810a565e04e4c22",
-      "bytes": 4535,
-      "git_mode": "100644"
-    },
-    "batches/B028_learned_game_20261031/tools/plot_learning_failure.py": {
-      "sha256": "dbf045a120966b69149586f6b266ae1a9ce662f164f0d22dbe05fa13050acfa6",
-      "bytes": 5338,
       "git_mode": "100644"
     },
     "batches/B028_learned_game_20261031/tools/requery_executed_future.py": {
@@ -3507,11 +3442,6 @@
       "bytes": 11081,
       "git_mode": "100644"
     },
-    "batches/B039_stochastic_vru_20261102/tools/check_delivery.py": {
-      "sha256": "9d8a505276c57ab52c0716416b528e82b3a6842805cb47d776ee062342c5f025",
-      "bytes": 4151,
-      "git_mode": "100644"
-    },
     "batches/B039_stochastic_vru_20261102/tools/check_policy.py": {
       "sha256": "6c6527fde3deb3d2ae8aa881470947ba954dc248d7a75e5f75101331c890b846",
       "bytes": 3365,
@@ -4785,11 +4715,6 @@
     "batches/B091_layer_audit_20261105/replay_network.py": {
       "sha256": "26e2119213e013143440789898c6c3ab4458e00a8278766c7b8375f79438762e",
       "bytes": 10830,
-      "git_mode": "100644"
-    },
-    "batches/B092_failure_attribution_20261106/analyse.py": {
-      "sha256": "4c9ce66585535ac006f475cf4ae1a5ff7558bb0954ae3810a11ea468bc45fe0d",
-      "bytes": 7575,
       "git_mode": "100644"
     },
     "batches/B092_failure_attribution_20261106/audit.py": {
@@ -6087,11 +6012,6 @@
       "bytes": 2362,
       "git_mode": "100644"
     },
-    "tools/check_final_runtime.py": {
-      "sha256": "72c382c153fb7596d9c212c748f8c6924374d4420bc0dec6f0de2e0ba05290eb",
-      "bytes": 4084,
-      "git_mode": "100644"
-    },
     "tools/check_numeric_verification.py": {
       "sha256": "50e81358d028bd9adf8b27c09ce84c992f99b43936c8abee7c47ff25ed871097",
       "bytes": 677,
@@ -6233,7 +6153,7 @@
       "git_mode": "100644"
     }
   },
-  "file_count": 1246,
+  "file_count": 1230,
   "synthetic_test_fixtures": [
     "batches/B045_modular_mvp_20261102/configs/point_rule_pilot.json",
     "batches/B091_layer_audit_20261105/configs/scenes/crossing_action_contract.json"
@@ -6264,15 +6184,31 @@
   "g_batch_policy": "exclude unless listed in allowed_g_batches",
   "allowed_g_batches": [],
   "excluded_content_paths": [
+    "batches/B002_methods_20261030/tools/plot_pilot.py",
+    "batches/B003_mechanisms_20261030/tools/plot_terminal_case.py",
+    "batches/B004_latency_20261030/tools/check_history.py",
+    "batches/B004_latency_20261030/tools/compare_reaction_repeat.py",
+    "batches/B004_latency_20261030/tools/plot_observation.py",
+    "batches/B005_scenario_contract_20261030/tools/plot_exit.py",
+    "batches/B007_segments_20261031/tools/plot_families.py",
+    "batches/B009_joint_20261031/tools/plot_closed_loop.py",
+    "batches/B013_visibility_20261031/tools/diagnose_settling_failure.py",
+    "batches/B019_visibility_20261031/tools/diagnose_fixture_failure.py",
+    "batches/B027_readiness_20261031/tools/plot_factorial.py",
+    "batches/B028_learned_game_20261031/tools/plot_factorial_outcomes.py",
+    "batches/B028_learned_game_20261031/tools/plot_learning_failure.py",
     "batches/B031_independent_game_20261031/tools/prepare_blind_release.py",
     "batches/B034_independent_response_20261031/tools/prepare_blind_release.py",
+    "batches/B039_stochastic_vru_20261102/tools/check_delivery.py",
     "batches/B040_real_pedestrian_features_20261102/tools/plot_features.py",
     "batches/B041_feature_calibrated_npc_20261102/tools/finalize.py",
+    "batches/B092_failure_attribution_20261106/analyse.py",
     "batches/B098_action_memory_20261110/review.py",
     "batches/B100_game_scenarios_20261110/historical_inventory.py",
     "tools/audit_core_delivery.py",
     "tools/audit_exploration_delivery.py",
     "tools/build_experiment_inventory.py",
+    "tools/check_final_runtime.py",
     "tools/check_planning_followup_evidence.py"
   ],
   "note": "Tracked source and technical documentation only; experiment scripts may require external local assets."

@@ -4,6 +4,8 @@
 
 `src/trajectory_game/` 是共享运行器与角色模块；`batches/` 保存按实验批次组织的脚本；`tools/` 保存研究管理工具。早期批次代码保留其原有接口，运行前需要准备对应配置和开源资源。两份合成场景配置专供 CPU 测试。
 
+历史脚本中的服务器地址、设备标识、路径和运行约束记录的是旧实验环境；相应配置和实验材料不随代码快照提供。复跑历史实验前须核对本地资源、授权和对应研究记录，当前实验资源以研究目录的 `AGENTS.md` 和中心调度为准。
+
 本分支不保存实验结果、录像、模型权重、原始数据、服务器凭据或内部数据。文件来源及哈希见 `SOURCE_MANIFEST.json`。研究过程和本机运行状态保存在独立研究目录；会话开始前按 `AGENTS.md` 读取交接入口。
 
 代码分支的CI运行CPU回归，并按目标分支基线检查改动和疑似重复。可用 `python -m pip install -r tools/engineering_quality_requirements.txt` 安装检测器，再运行 `python tools/engineering_quality.py check --base <提交> --require-duplicate-scan`。提交前检查模板位于 `tools/hooks/pre-commit`。
