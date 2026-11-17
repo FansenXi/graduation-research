@@ -1,5 +1,6 @@
 """Match an exact client script to host NVML records for physical-device evidence."""
 from datetime import datetime,timezone
+from hashlib import sha256
 import os
 from pathlib import Path
 import posixpath
@@ -88,7 +89,20 @@ def _listener_inodes(table, port):
     return result
 
 
-def capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks):
+def has_launch_token(pid, launch_token):
+    """Verify a process still has this run's launch marker."""
+    if type(pid) is not int or pid <= 0 or not isinstance(launch_token, str) or not re.fullmatch(r'[0-9a-f]{32}', launch_token):
+        raise ValueError('invalid process launch marker')
+    proc = Path('/proc') / str(pid)
+    before = _start_ticks((proc / 'stat').read_text())
+    entries = (proc / 'environ').read_bytes().split(b'\0')
+    values = [item for item in entries if item.startswith(b'TRAJECTORY_LAUNCH_TOKEN=')]
+    if _start_ticks((proc / 'stat').read_text()) != before:
+        raise ValueError('process identity changed during marker observation')
+    return values == [('TRAJECTORY_LAUNCH_TOKEN=' + launch_token).encode('ascii')]
+
+
+def capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks, expected_launch_token=None):
     """Check the live CARLA executable and birth time against this launch."""
     if (type(pid) is not int or pid <= 0 or type(rpc_port) is not int or not 0 < rpc_port < 65536
             or type(min_start_ticks) is not int or min_start_ticks < 0):
@@ -97,6 +111,8 @@ def capture_renderer_start_identity(pid, expected_executable, rpc_port, min_star
     before = _start_ticks((proc / 'stat').read_text())
     if before < min_start_ticks:
         raise ValueError('renderer process predates this launch')
+    if expected_launch_token is not None and not has_launch_token(pid, expected_launch_token):
+        raise ValueError('renderer lacks this run launch marker')
     expected = Path(expected_executable).stat()
     actual = (proc / 'exe').stat()
     if (actual.st_dev, actual.st_ino) != (expected.st_dev, expected.st_ino):
@@ -111,14 +127,20 @@ def capture_renderer_start_identity(pid, expected_executable, rpc_port, min_star
     after = (proc / 'exe').stat()
     if (after.st_dev, after.st_ino) != (actual.st_dev, actual.st_ino):
         raise ValueError('renderer executable changed during observation')
-    return {'process_start_ticks': before, 'minimum_start_ticks': min_start_ticks,
-            'executable_path': executable_path,
-            'executable_device': actual.st_dev, 'executable_inode': actual.st_ino}
+    result = {'process_start_ticks': before, 'minimum_start_ticks': min_start_ticks,
+              'executable_path': executable_path,
+              'executable_device': actual.st_dev, 'executable_inode': actual.st_ino}
+    if expected_launch_token is not None:
+        if not has_launch_token(pid, expected_launch_token):
+            raise ValueError('renderer launch marker changed during observation')
+        result['launch_token_sha256'] = sha256(expected_launch_token.encode('ascii')).hexdigest()
+    return result
 
 
-def capture_renderer_os_identity(pid, expected_executable, rpc_port, min_start_ticks):
+def capture_renderer_os_identity(pid, expected_executable, rpc_port, min_start_ticks, expected_launch_token=None):
     """Check the live CARLA executable, birth time and its listening RPC socket."""
-    before = capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks)
+    marker = {} if expected_launch_token is None else {'expected_launch_token': expected_launch_token}
+    before = capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks, **marker)
     proc = Path('/proc') / str(pid)
     listening = set()
     for name in ('tcp', 'tcp6'):
@@ -139,23 +161,23 @@ def capture_renderer_os_identity(pid, expected_executable, rpc_port, min_start_t
     matched = sorted(listening & owned)
     if not matched:
         raise ValueError('renderer does not own a listening socket on the configured RPC port')
-    after = capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks)
+    after = capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks, **marker)
     if after != before:
         raise ValueError('renderer process identity changed during observation')
     return dict(before, rpc_listening_socket_inodes=matched)
 
 
 def remember_renderer_identity(known, pid, identity):
-    keys = ('process_start_ticks', 'executable_device', 'executable_inode', 'executable_path')
+    keys = ('process_start_ticks', 'executable_device', 'executable_inode', 'executable_path', 'launch_token_sha256')
     prior = known.get(pid)
-    if prior is not None and any(identity[key] != prior[key] for key in keys):
+    if prior is not None and any(identity.get(key) != prior.get(key) for key in keys):
         return False
     if prior is None:
         known[pid] = dict(identity)
     return True
 
 
-def stop_renderer_processes(targets, expected_executable, rpc_port, min_start_ticks):
+def stop_renderer_processes(targets, expected_executable, rpc_port, min_start_ticks, expected_launch_token=None):
     """Stop only observed CARLA processes, retaining stable pidfds until exit."""
     def exited(poller, fd, timeout):
         events = poller.poll(timeout)
@@ -182,9 +204,12 @@ def stop_renderer_processes(targets, expected_executable, rpc_port, min_start_ti
             if exited(poller, fd, 0):
                 outcome['status'] = 'already_exited'
             else:
-                current = capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks)
+                marker = {} if expected_launch_token is None else {'expected_launch_token': expected_launch_token}
+                current = capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks, **marker)
                 keys = ('process_start_ticks', 'executable_device', 'executable_inode', 'executable_path')
-                if any(current[key] != prior[key] for key in keys):
+                if expected_launch_token is not None:
+                    keys += ('launch_token_sha256',)
+                if any(current.get(key) != prior.get(key) for key in keys):
                     raise ValueError('renderer identity changed before cleanup')
                 signal.pidfd_send_signal(fd, signal.SIGTERM)
                 if not exited(poller, fd, 5000):

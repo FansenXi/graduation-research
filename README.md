@@ -27,3 +27,5 @@ B100 检查需要 `ripgrep`（`rg`）枚举历史文件，并始终运行合成�
 `batches/B104_response_methods_20261117/tools/paired_evaluation.py` 检查预注册配对、分组、评价窗口和外部核验结论，调用者须独立验证实际证据；模块本身不认证原始记录。`response_methods.py` 用合成快照比较响应与风险，仅供 CPU 原型检查，不表示已接入视觉、控制器、仿真或开源模型。新增文件的中心研究来源及哈希见 `SOURCE_ORIGINS.json`。
 
 CARLA 和模型实验需要按 [ARCHITECTURE.md](ARCHITECTURE.md) 准备环境与配置。
+
+独立运行器组件及其边界见 `docs/shared_runtime_primitives.md`；本次没有更新共享启动器或资源策略。其 CPU 测试使用合成值，源码与测试来源见 `SOURCE_SHARED_RUNTIME.json`。

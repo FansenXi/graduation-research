@@ -1,0 +1,54 @@
+{
+  "schema": "shared_runtime_subset.v1",
+  "source_research_commit": "cdd18fba6edb94c474d6b6cace93552e13f152f3",
+  "code_base_commit": "892a41fd1935a7019cdb51f7badb34861c15cef7",
+  "scope": "standalone components; launcher and private resource policy not included",
+  "license_status": "No separate license has been declared for project-owned code.",
+  "files": {
+    "src/trajectory_game/client_results.py": {
+      "source_git_blob": "b74c08eebce752720845320857afa618e7473efa",
+      "source_sha256": "24ded221071b9d1bb75c586bbbc1f36f21ad97f8188c41ee3e99c6566d7be443",
+      "candidate_sha256": "24ded221071b9d1bb75c586bbbc1f36f21ad97f8188c41ee3e99c6566d7be443",
+      "candidate_bytes": 17495,
+      "source_bytes_preserved": true,
+      "transformations": []
+    },
+    "src/trajectory_game/process_lifecycle.py": {
+      "source_git_blob": "8001ffaf70ddf6523ec0a6f8f81e1b50afec5d9c",
+      "source_sha256": "be67e2acb176382ed5f13b26e827e10ff6993386393f0334d9734aec6cba979b",
+      "candidate_sha256": "be67e2acb176382ed5f13b26e827e10ff6993386393f0334d9734aec6cba979b",
+      "candidate_bytes": 12979,
+      "source_bytes_preserved": true,
+      "transformations": []
+    },
+    "src/trajectory_game/gpu_evidence.py": {
+      "source_git_blob": "7a6b1d6fd10d01619c1126e9790795cbb4bb4f51",
+      "source_sha256": "f3040dc7c7b07b9b1ad68d763ae67c02896dd706834e5b324325b4f72fd46e15",
+      "candidate_sha256": "f3040dc7c7b07b9b1ad68d763ae67c02896dd706834e5b324325b4f72fd46e15",
+      "candidate_bytes": 11847,
+      "source_bytes_preserved": true,
+      "transformations": []
+    },
+    "batches/B101_pedestrian_prestudy_20261117/tests/test_launch_token.py": {
+      "source_git_blob": "52a64fa9576aaa8cd63d258b07dc27f680f02dd4",
+      "source_sha256": "099af7d7e670486ac9df04ceafd6ea992bd7db82f0f85979422436aa44334d21",
+      "candidate_sha256": "e0dd6a8b03cae01b2078f6fe6b9e5914f7b6961eb2a875225e5dfda16a5b2083",
+      "candidate_bytes": 2704,
+      "source_bytes_preserved": false,
+      "transformations": [
+        "Replace the historical test port with a reserved synthetic test port."
+      ]
+    },
+    "batches/B107_carla_runtime_20261117/tests/test_launcher_cleanup.py": {
+      "source_git_blob": "c3580d8f3c97f649c469ac9658e12802c5dd37b7",
+      "source_sha256": "70bd4c0cd6d96dd1b3bca4d30be7b9f8af8d782e107ed1e72f59ce33e3ee328b",
+      "candidate_sha256": "66f062b2b9c16488edecd4ad2e058e93a84ebab931901c4bee5558d026388da5",
+      "candidate_bytes": 23680,
+      "source_bytes_preserved": false,
+      "transformations": [
+        "Replace the device identifier with an explicitly synthetic identifier.",
+        "Replace the three historical test ports with synthetic test ports."
+      ]
+    }
+  }
+}

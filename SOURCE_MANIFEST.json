@@ -8,8 +8,8 @@
       "git_mode": "100644"
     },
     ".github/workflows/engineering.yml": {
-      "sha256": "d8739bbeff2520e3a19005741fb08c3521bcd8ba3538524db90c92f7572e131c",
-      "bytes": 2466,
+      "sha256": "73448b312e5daba2c52bc181a5dd05766fe8a4d869b06a1692b283263eec898e",
+      "bytes": 2803,
       "git_mode": "100644"
     },
     ".gitignore": {
@@ -43,13 +43,18 @@
       "git_mode": "100644"
     },
     "README.md": {
-      "sha256": "9b8f71a176423b2ba552d40d34ce918d9c82dce27e49457bce2a5408fe8b841e",
-      "bytes": 3034,
+      "sha256": "afe5add885ffa3d120766a4de606ae7071017f66596e7bb04d6f8c40eb85323e",
+      "bytes": 3250,
       "git_mode": "100644"
     },
     "SOURCE_ORIGINS.json": {
       "sha256": "93fbcb6a43db45bd2308c6ef78747357a72981a08f8938d20d0c81fb3121edfe",
       "bytes": 1959,
+      "git_mode": "100644"
+    },
+    "SOURCE_SHARED_RUNTIME.json": {
+      "sha256": "2f0c63b7b829b874d3eff9ad77edf60deebbb30eeadf8f4a697fdb434d2921ed",
+      "bytes": 2715,
       "git_mode": "100644"
     },
     "THIRD_PARTY_NOTICES.md": {
@@ -5767,6 +5772,11 @@
       "bytes": 5810,
       "git_mode": "100644"
     },
+    "batches/B101_pedestrian_prestudy_20261117/tests/test_launch_token.py": {
+      "sha256": "e0dd6a8b03cae01b2078f6fe6b9e5914f7b6961eb2a875225e5dfda16a5b2083",
+      "bytes": 2704,
+      "git_mode": "100644"
+    },
     "batches/B104_response_methods_20261117/configs/synthetic_defaults.json": {
       "sha256": "b12045348c71815142a173d37a35e1acbf9ae491b512d8295dcb4eba6d778ca6",
       "bytes": 455,
@@ -5790,6 +5800,16 @@
     "batches/B104_response_methods_20261117/tools/response_methods.py": {
       "sha256": "169461b0c21af8f877db53010d662ae8866e2bf5835e2e8e09690c853ac09932",
       "bytes": 21413,
+      "git_mode": "100644"
+    },
+    "batches/B107_carla_runtime_20261117/tests/test_launcher_cleanup.py": {
+      "sha256": "66f062b2b9c16488edecd4ad2e058e93a84ebab931901c4bee5558d026388da5",
+      "bytes": 23680,
+      "git_mode": "100644"
+    },
+    "docs/shared_runtime_primitives.md": {
+      "sha256": "2a5a886f819dbe7e72d2db27279debb7ef52ba35c0bcbc3687362868d19f5dce",
+      "bytes": 1049,
       "git_mode": "100644"
     },
     "licenses/bench2drive-leaderboard-MIT.txt": {
@@ -5847,6 +5867,11 @@
       "bytes": 6408,
       "git_mode": "100644"
     },
+    "src/trajectory_game/client_results.py": {
+      "sha256": "24ded221071b9d1bb75c586bbbc1f36f21ad97f8188c41ee3e99c6566d7be443",
+      "bytes": 17495,
+      "git_mode": "100644"
+    },
     "src/trajectory_game/configuration.py": {
       "sha256": "555545ace99491d78c375061ded719ccb67958b896ff42bbf02943c6c909c52b",
       "bytes": 34661,
@@ -5878,8 +5903,8 @@
       "git_mode": "100644"
     },
     "src/trajectory_game/gpu_evidence.py": {
-      "sha256": "8ea028cb28678364ffb20b6e6b4a4b7b24b42c6a16f32c576e3b33cbd812b5e2",
-      "bytes": 10121,
+      "sha256": "f3040dc7c7b07b9b1ad68d763ae67c02896dd706834e5b324325b4f72fd46e15",
+      "bytes": 11847,
       "git_mode": "100644"
     },
     "src/trajectory_game/launcher.py": {
@@ -5935,6 +5960,11 @@
     "src/trajectory_game/policy_models.py": {
       "sha256": "46b3671472605644da36051a1f7ea3ff4330c1a4cc38b416e7e9b89a5cb3d86a",
       "bytes": 14818,
+      "git_mode": "100644"
+    },
+    "src/trajectory_game/process_lifecycle.py": {
+      "sha256": "be67e2acb176382ed5f13b26e827e10ff6993386393f0334d9734aec6cba979b",
+      "bytes": 12979,
       "git_mode": "100644"
     },
     "src/trajectory_game/randomness.py": {
@@ -6183,7 +6213,7 @@
       "git_mode": "100644"
     }
   },
-  "file_count": 1236,
+  "file_count": 1242,
   "synthetic_test_fixtures": [
     "batches/B045_modular_mvp_20261102/configs/point_rule_pilot.json",
     "batches/B091_layer_audit_20261105/configs/scenes/crossing_action_contract.json",
@@ -6263,7 +6293,7 @@
     "tools/check_final_runtime.py",
     "tools/check_planning_followup_evidence.py"
   ],
-  "note": "The source_commit identifies the earlier snapshot; later reviewed changes and local_overrides are recorded in code history. Experiment scripts may require external local assets.",
+  "note": "The source_commit identifies the baseline snapshot; subsequent selected origins are recorded separately in incremental_source_manifests. Experiment scripts may require external local assets.",
   "local_overrides": {
     "base_code_commit": "edfcd6b45b83578f3b063a08462a238ef65a85c8",
     "files": [
@@ -6272,5 +6302,9 @@
       "batches/B100_game_scenarios_20261110/tests/test_renderer_gpu_identity_cpu.py"
     ],
     "reason": "Replace deployment-specific values in synthetic CPU fixtures and local documentation."
-  }
+  },
+  "incremental_source_manifests": [
+    "SOURCE_ORIGINS.json",
+    "SOURCE_SHARED_RUNTIME.json"
+  ]
 }
