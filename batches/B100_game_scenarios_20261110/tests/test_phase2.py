@@ -59,7 +59,7 @@ def synthetic_card_config():
 def synthetic_episode(root):
     episode = root / "episode"
     episode.mkdir(parents=True)
-    source_id = "801ba561-56fd-4dad-ac57-340040cd6208"
+    source_id = "00000000-0000-4000-8000-000000000001"
     contract = {"approved_episode_root": str(root), "source_class": "open_derived_point",
                 "allowed_source_batch": "B085_av2_custom_crossings_20261105", "control_tolerance": 1e-5}
     spec = {"resources": {"backend": "point"}, "clock": {"physics_step_ns": 50000000},

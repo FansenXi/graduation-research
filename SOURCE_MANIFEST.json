@@ -1,6 +1,6 @@
 {
   "schema": "code_snapshot.v1",
-  "source_commit": "ba5667a87f39cf7b2342af4372d83cb80d161391",
+  "source_commit": "9957c753ee2f154939ae4920e70da5e471e91ecb",
   "files": {
     ".gitattributes": {
       "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da",
@@ -5783,7 +5783,7 @@
       "git_mode": "100644"
     },
     "batches/B100_game_scenarios_20261110/tests/test_phase2.py": {
-      "sha256": "9a2eb77051ffaee55d19fb4ff57b364f9dbcfda12c06bed5dbb30ed46b92852e",
+      "sha256": "a7910821c246ed5c7f75e310d9dfaae8dd310ee4cc737cf36f5c19a019b10279",
       "bytes": 18096,
       "git_mode": "100644"
     },
