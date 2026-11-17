@@ -18,8 +18,8 @@
       "git_mode": "100644"
     },
     "AGENTS.md": {
-      "sha256": "7b1810b9ca87f032bbade552d887d9316339ec1a77791db8ec829b622224d084",
-      "bytes": 1311,
+      "sha256": "d9416a24230d4a79fa438adc5cee17b0a0ec732ec304c9e5d1b1d9909ebabb62",
+      "bytes": 1300,
       "git_mode": "100644"
     },
     "ARCHITECTURE.md": {
@@ -3743,8 +3743,8 @@
       "git_mode": "100644"
     },
     "batches/B045_modular_mvp_20261102/configs/point_rule_pilot.json": {
-      "sha256": "336e43d6ac0ce83d019b5e1edc9f6f258b1bf176406d1be1a7c7fa041bf7d664",
-      "bytes": 7481,
+      "sha256": "d4b7cb7daae56d06a96580e4849bc4bd94207f8d50362e91a86e2aa5e25187f4",
+      "bytes": 7348,
       "git_mode": "100644"
     },
     "batches/B045_modular_mvp_20261102/tools/audit_cpu_runs.py": {
@@ -5733,8 +5733,8 @@
       "git_mode": "100644"
     },
     "batches/B100_game_scenarios_20261110/tests/test_renderer_gpu_identity_cpu.py": {
-      "sha256": "11dbcdac2f6d07d64e5621d96765a5f21a7088d6565fe216dafa850fccca9144",
-      "bytes": 8150,
+      "sha256": "1e87016846babec0dc5c3120fc48189c84cbaa6c10e88cf0e12b07d6acfd9cab",
+      "bytes": 8203,
       "git_mode": "100644"
     },
     "batches/B100_game_scenarios_20261110/tests/test_road_probe_cpu.py": {
@@ -6263,5 +6263,14 @@
     "tools/check_final_runtime.py",
     "tools/check_planning_followup_evidence.py"
   ],
-  "note": "Tracked source and technical documentation only; experiment scripts may require external local assets."
+  "note": "The source_commit identifies the earlier snapshot; later reviewed changes and local_overrides are recorded in code history. Experiment scripts may require external local assets.",
+  "local_overrides": {
+    "base_code_commit": "edfcd6b45b83578f3b063a08462a238ef65a85c8",
+    "files": [
+      "AGENTS.md",
+      "batches/B045_modular_mvp_20261102/configs/point_rule_pilot.json",
+      "batches/B100_game_scenarios_20261110/tests/test_renderer_gpu_identity_cpu.py"
+    ],
+    "reason": "Replace deployment-specific values in synthetic CPU fixtures and local documentation."
+  }
 }

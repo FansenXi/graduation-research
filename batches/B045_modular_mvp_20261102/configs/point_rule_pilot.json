@@ -261,10 +261,7 @@
     }
   ],
   "resources": {
-    "backend": "point",
-    "server": "10.128.131.169",
-    "physical_gpu_index": 4,
-    "physical_gpu_uuid": "GPU-2b60ac37-9277-0c8e-3b3a-1a81b9f5b487"
+    "backend": "point"
   },
   "recording": {
     "trace_format": "jsonl",
