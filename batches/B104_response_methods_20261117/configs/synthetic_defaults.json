@@ -1,0 +1,19 @@
+{
+  "physics_step_s": 0.05,
+  "stride_frames": 5,
+  "max_age_frames": 2,
+  "clearance_m": 0.5,
+  "risk_limit": 0.05,
+  "progress_scale_m": 10.0,
+  "jerk_scale_mps3": 5.0,
+  "progress_weight": 1.0,
+  "wait_weight": 0.2,
+  "jerk_weight": 0.05,
+  "walking_speed_mps": 1.2,
+  "waiting_speed_threshold_mps": 0.05,
+  "crossing_direction": -1,
+  "response_delay_steps": 1,
+  "hazard_bias": -2.5,
+  "hazard_distance_weight": 0.12,
+  "hazard_speed_weight": 0.25
+}

@@ -1,6 +1,6 @@
 {
   "schema": "code_snapshot.v1",
-  "source_commit": "731bd9d4daa2fae32ac2856c33f88a0428ceeb09",
+  "source_commit": "89381373e89c3fb55bc3bf40a62fe8834922e4f5",
   "files": {
     ".gitattributes": {
       "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da",
@@ -8,8 +8,8 @@
       "git_mode": "100644"
     },
     ".github/workflows/engineering.yml": {
-      "sha256": "886f463be9f9c1010bc29a5cf354818e18bed386ed8fe9ca62b4ee630ea4fb8d",
-      "bytes": 2324,
+      "sha256": "d8739bbeff2520e3a19005741fb08c3521bcd8ba3538524db90c92f7572e131c",
+      "bytes": 2466,
       "git_mode": "100644"
     },
     ".gitignore": {
@@ -43,8 +43,13 @@
       "git_mode": "100644"
     },
     "README.md": {
-      "sha256": "3cfb2dd5a62c50db2b2911a197903734faceb69f1e77cd7b1e35d5a0072b8446",
-      "bytes": 2515,
+      "sha256": "9b8f71a176423b2ba552d40d34ce918d9c82dce27e49457bce2a5408fe8b841e",
+      "bytes": 3034,
+      "git_mode": "100644"
+    },
+    "SOURCE_ORIGINS.json": {
+      "sha256": "93fbcb6a43db45bd2308c6ef78747357a72981a08f8938d20d0c81fb3121edfe",
+      "bytes": 1959,
       "git_mode": "100644"
     },
     "THIRD_PARTY_NOTICES.md": {
@@ -5762,6 +5767,31 @@
       "bytes": 5810,
       "git_mode": "100644"
     },
+    "batches/B104_response_methods_20261117/configs/synthetic_defaults.json": {
+      "sha256": "b12045348c71815142a173d37a35e1acbf9ae491b512d8295dcb4eba6d778ca6",
+      "bytes": 455,
+      "git_mode": "100644"
+    },
+    "batches/B104_response_methods_20261117/tests/test_paired_evaluation.py": {
+      "sha256": "523ee223d595d9ae4cb0d92cb8d58f147877ec08d3b7d60e019c62296e5a9bc6",
+      "bytes": 65066,
+      "git_mode": "100644"
+    },
+    "batches/B104_response_methods_20261117/tests/test_response_methods.py": {
+      "sha256": "4e4d2330c4875f84c8a420bc37ca0d4a53c56c1ed095607d1c8a8d7fd9a5e59b",
+      "bytes": 15158,
+      "git_mode": "100644"
+    },
+    "batches/B104_response_methods_20261117/tools/paired_evaluation.py": {
+      "sha256": "75f72485e470eb8aae58a694b164263fd0b2ffe0803c6bf1eb7c408cbce20be1",
+      "bytes": 82237,
+      "git_mode": "100644"
+    },
+    "batches/B104_response_methods_20261117/tools/response_methods.py": {
+      "sha256": "169461b0c21af8f877db53010d662ae8866e2bf5835e2e8e09690c853ac09932",
+      "bytes": 21413,
+      "git_mode": "100644"
+    },
     "licenses/bench2drive-leaderboard-MIT.txt": {
       "sha256": "9bf7e7f410d9acf169069f56dd07d703edadaa2eb2440d8be88478e636dcfcfd",
       "bytes": 1062,
@@ -6153,10 +6183,11 @@
       "git_mode": "100644"
     }
   },
-  "file_count": 1230,
+  "file_count": 1236,
   "synthetic_test_fixtures": [
     "batches/B045_modular_mvp_20261102/configs/point_rule_pilot.json",
-    "batches/B091_layer_audit_20261105/configs/scenes/crossing_action_contract.json"
+    "batches/B091_layer_audit_20261105/configs/scenes/crossing_action_contract.json",
+    "batches/B104_response_methods_20261117/configs/synthetic_defaults.json"
   ],
   "excluded_directory_names": [
     "archives",
@@ -6182,6 +6213,9 @@
     "B048_defense_explanation_20261103",
     "B106_github_code_management_20261117"
   ],
+  "excluded_content_prefixes": [
+    "batches/B102_benchmark_models_20261117/references/"
+  ],
   "g_batch_policy": "exclude unless listed in allowed_g_batches",
   "allowed_g_batches": [],
   "excluded_content_paths": [
@@ -6206,8 +6240,10 @@
     "batches/B092_failure_attribution_20261106/analyse.py",
     "batches/B098_action_memory_20261110/review.py",
     "batches/B100_game_scenarios_20261110/historical_inventory.py",
+    "batches/B101_pedestrian_prestudy_20261117/prepare_graphics_overlay.py",
     "batches/B101_pedestrian_prestudy_20261117/prepare_pilot_bundle.py",
     "batches/B101_pedestrian_prestudy_20261117/setup_container_168.py",
+    "batches/B101_pedestrian_prestudy_20261117/tests/test_graphics_overlay.py",
     "batches/B103_pedestrian_scenarios_20261117/b093_probe.py",
     "batches/B103_pedestrian_scenarios_20261117/tests/test_b093_probe.py",
     "batches/B105_prestudy_audit_20261117/audit_b101_cleanup.py",
@@ -6219,6 +6255,8 @@
     "batches/B105_prestudy_audit_20261117/audit_b104_metrics.py",
     "batches/B105_prestudy_audit_20261117/audit_b104_response.py",
     "batches/B105_prestudy_audit_20261117/reproduce_counterexamples.py",
+    "batches/B107_carla_runtime_20261117/setup_container_44.py",
+    "batches/B107_carla_runtime_20261117/tests/test_setup_container_44.py",
     "tools/audit_core_delivery.py",
     "tools/audit_exploration_delivery.py",
     "tools/build_experiment_inventory.py",

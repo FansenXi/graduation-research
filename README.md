@@ -2,7 +2,7 @@
 
 本分支保存 CARLA 轨迹博弈研究的源码、测试和技术文档。自车基线使用开源 SimLingo，行人等参与者通过独立观察、决策、调度和运动执行形成闭环。
 
-`src/trajectory_game/` 是共享运行器与角色模块；`batches/` 保存按实验批次组织的脚本；`tools/` 保存研究管理工具。早期批次代码保留其原有接口，运行前需要准备对应配置和开源资源。两份合成场景配置专供 CPU 测试。
+`src/trajectory_game/` 是共享运行器与角色模块；`batches/` 保存按实验批次组织的脚本；`tools/` 保存研究管理工具。早期批次代码保留其原有接口，运行前需要准备对应配置和开源资源。随代码提供的合成配置用于 CPU 测试。
 
 历史脚本中的服务器地址、设备标识、路径和运行约束记录的是旧实验环境；相应配置和实验材料不随代码快照提供。复跑历史实验前须核对本地资源、授权和对应研究记录，当前实验资源以研究目录的 `AGENTS.md` 和中心调度为准。
 
@@ -19,8 +19,11 @@ python -m unittest discover -s batches/B098_action_memory_20261110/tests -p test
 python -m unittest discover -s batches/B098_action_memory_20261110/tests -p test_runner_clock.py -v
 python -m unittest discover -s batches/B098_action_memory_20261110/tests -p test_policy_executed.py -v
 python -m unittest discover -s batches/B100_game_scenarios_20261110/tests -p test_phase2.py -v
+python -m unittest discover -s batches/B104_response_methods_20261117/tests -v
 ```
 
 B100 检查需要 `ripgrep`（`rg`）枚举历史文件，并始终运行合成场景测试。验证研究场景配置的单独测试需要完整研究检出中的 `batches/B100_game_scenarios_20261110/configs/scenario_cards.json`；代码快照不包含该配置，缺少时该项会显示为跳过。GitHub Actions 在 Ubuntu 运行环境中安装 `ripgrep` 后执行测试。
+
+`batches/B104_response_methods_20261117/tools/paired_evaluation.py` 检查预注册配对、分组、评价窗口和外部核验结论，调用者须独立验证实际证据；模块本身不认证原始记录。`response_methods.py` 用合成快照比较响应与风险，仅供 CPU 原型检查，不表示已接入视觉、控制器、仿真或开源模型。新增文件的中心研究来源及哈希见 `SOURCE_ORIGINS.json`。
 
 CARLA 和模型实验需要按 [ARCHITECTURE.md](ARCHITECTURE.md) 准备环境与配置。

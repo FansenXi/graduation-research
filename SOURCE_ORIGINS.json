@@ -1,0 +1,38 @@
+{
+  "schema": "selected_research_sources.v1",
+  "source_research_commit": "86b4959245a07b31ca5e577d275e4958412b198a",
+  "scope": "reviewed pedestrian evaluation and synthetic CPU response prototype",
+  "license_status": "No separate license has been declared for the project's own code; third-party material retains its own license.",
+  "files": {
+    "batches/B104_response_methods_20261117/configs/synthetic_defaults.json": {
+      "git_blob": "b8519be138a96f24f940197dbfdf9d4fdb7b76b5",
+      "sha256": "b12045348c71815142a173d37a35e1acbf9ae491b512d8295dcb4eba6d778ca6",
+      "bytes": 455,
+      "first_add_commit": "c9741894c430c4ac99463a5d690964716892b416"
+    },
+    "batches/B104_response_methods_20261117/tests/test_paired_evaluation.py": {
+      "git_blob": "aea78e49f8943049714b3488831d3f2943d83091",
+      "sha256": "523ee223d595d9ae4cb0d92cb8d58f147877ec08d3b7d60e019c62296e5a9bc6",
+      "bytes": 65066,
+      "first_add_commit": "802e8a476a2cb8c73bdb3517858911ea1cc81777"
+    },
+    "batches/B104_response_methods_20261117/tests/test_response_methods.py": {
+      "git_blob": "561b0629ff763831c5b166e91a0d7f8265cd65ff",
+      "sha256": "4e4d2330c4875f84c8a420bc37ca0d4a53c56c1ed095607d1c8a8d7fd9a5e59b",
+      "bytes": 15158,
+      "first_add_commit": "c9741894c430c4ac99463a5d690964716892b416"
+    },
+    "batches/B104_response_methods_20261117/tools/paired_evaluation.py": {
+      "git_blob": "deab11706a87164b011e1756eb550bd064cf75a6",
+      "sha256": "75f72485e470eb8aae58a694b164263fd0b2ffe0803c6bf1eb7c408cbce20be1",
+      "bytes": 82237,
+      "first_add_commit": "802e8a476a2cb8c73bdb3517858911ea1cc81777"
+    },
+    "batches/B104_response_methods_20261117/tools/response_methods.py": {
+      "git_blob": "644424aca805da62d2b494577be1ed4b3b01b087",
+      "sha256": "169461b0c21af8f877db53010d662ae8866e2bf5835e2e8e09690c853ac09932",
+      "bytes": 21413,
+      "first_add_commit": "c9741894c430c4ac99463a5d690964716892b416"
+    }
+  }
+}
