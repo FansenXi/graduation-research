@@ -43,8 +43,8 @@
       "git_mode": "100644"
     },
     "README.md": {
-      "sha256": "cd9dfafedb893b8807c7115000b8d2aa3b22adf19f8dd7c5bdc064fd760c0c5a",
-      "bytes": 3420,
+      "sha256": "89ff825bbecd1033ca2821acdf2819911791e3c9edb34cc6ad9aba39f475fb60",
+      "bytes": 3599,
       "git_mode": "100644"
     },
     "SOURCE_ORIGINS.json": {
@@ -53,8 +53,8 @@
       "git_mode": "100644"
     },
     "SOURCE_SHARED_RUNTIME.json": {
-      "sha256": "03417cda0cc4c5f493e34ad992fc9a150e6a1493ec476eb4a0786407166e954e",
-      "bytes": 2846,
+      "sha256": "625b2353e048e036d0182f3834558de31bbf76119a88eaccf5c6038c0ab1886a",
+      "bytes": 3287,
       "git_mode": "100644"
     },
     "THIRD_PARTY_NOTICES.md": {
@@ -5773,8 +5773,8 @@
       "git_mode": "100644"
     },
     "batches/B101_pedestrian_prestudy_20261117/tests/test_launch_token.py": {
-      "sha256": "e0dd6a8b03cae01b2078f6fe6b9e5914f7b6961eb2a875225e5dfda16a5b2083",
-      "bytes": 2704,
+      "sha256": "ea93e687ba582b268c57983721253f74b359c6e06b3fc5182e28a3d0bc0e3ad4",
+      "bytes": 9703,
       "git_mode": "100644"
     },
     "batches/B104_response_methods_20261117/configs/synthetic_defaults.json": {
@@ -5808,8 +5808,8 @@
       "git_mode": "100644"
     },
     "docs/shared_runtime_primitives.md": {
-      "sha256": "b45718f83a9b03b339b1d66f2131776fc19d04609ecff148ec958a2708381dd4",
-      "bytes": 1321,
+      "sha256": "c5d2868fc4ce0775f1ee184987720ff83dccabf1aa98541555e60a508007d678",
+      "bytes": 1764,
       "git_mode": "100644"
     },
     "licenses/bench2drive-leaderboard-MIT.txt": {
@@ -5903,8 +5903,8 @@
       "git_mode": "100644"
     },
     "src/trajectory_game/gpu_evidence.py": {
-      "sha256": "f3040dc7c7b07b9b1ad68d763ae67c02896dd706834e5b324325b4f72fd46e15",
-      "bytes": 11847,
+      "sha256": "cf7627af3cce19203aad530528a7fc3d98c0abf4e7879c7117add245ea8b3f2c",
+      "bytes": 13529,
       "git_mode": "100644"
     },
     "src/trajectory_game/launcher.py": {

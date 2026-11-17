@@ -167,13 +167,45 @@ def capture_renderer_os_identity(pid, expected_executable, rpc_port, min_start_t
     return dict(before, rpc_listening_socket_inodes=matched)
 
 
-def remember_renderer_identity(known, pid, identity):
-    keys = ('process_start_ticks', 'executable_device', 'executable_inode', 'executable_path', 'launch_token_sha256')
-    prior = known.get(pid)
-    if prior is not None and any(identity.get(key) != prior.get(key) for key in keys):
+def _valid_renderer_identity(identity, expected_launch_token=None):
+    if not isinstance(identity, dict):
         return False
-    if prior is None:
-        known[pid] = dict(identity)
+    for key in ('process_start_ticks', 'executable_device', 'executable_inode'):
+        if type(identity.get(key)) is not int or identity[key] < 0:
+            return False
+    path = identity.get('executable_path')
+    if not isinstance(path, str) or not path or not posixpath.isabs(path):
+        return False
+    if 'launch_token_sha256' in identity:
+        digest = identity['launch_token_sha256']
+        if not isinstance(digest, str) or re.fullmatch(r'[0-9a-f]{64}', digest) is None:
+            return False
+    if expected_launch_token is not None:
+        if (not isinstance(expected_launch_token, str)
+                or re.fullmatch(r'[0-9a-f]{32}', expected_launch_token) is None):
+            return False
+        digest = sha256(expected_launch_token.encode('ascii')).hexdigest()
+        if identity.get('launch_token_sha256') != digest:
+            return False
+    return True
+
+
+def _same_renderer_identity(prior, current, expected_launch_token=None):
+    if (not _valid_renderer_identity(prior, expected_launch_token)
+            or not _valid_renderer_identity(current, expected_launch_token)):
+        return False
+    keys = ('process_start_ticks', 'executable_device', 'executable_inode',
+            'executable_path', 'launch_token_sha256')
+    return all(prior.get(key) == current.get(key) for key in keys)
+
+
+def remember_renderer_identity(known, pid, identity):
+    if (not isinstance(known, dict) or type(pid) is not int or pid <= 0
+            or not _valid_renderer_identity(identity)):
+        return False
+    if pid in known:
+        return _same_renderer_identity(known[pid], identity)
+    known[pid] = dict(identity)
     return True
 
 
@@ -187,11 +219,19 @@ def stop_renderer_processes(targets, expected_executable, rpc_port, min_start_ti
             raise OSError('pidfd returned an invalid or unexpected event')
         return any(mask & finished for _, mask in events)
 
+    items = list(targets.items())
+    if any(type(pid) is not int or pid <= 0 for pid, _ in items):
+        return {'targets': [{'pid': pid, 'status': 'unconfirmed', 'forced': False,
+                             'error': 'invalid renderer target set'} for pid, _ in items], 'success': False}
     results = []
-    for pid, prior in sorted(targets.items()):
+    for pid, prior in sorted(items):
         fd = None
         poller = None
         outcome = {'pid': pid, 'status': 'unconfirmed', 'forced': False}
+        if not _valid_renderer_identity(prior, expected_launch_token):
+            outcome['error'] = 'invalid renderer identity'
+            results.append(outcome)
+            continue
         try:
             try:
                 fd = os.pidfd_open(pid, 0)
@@ -206,10 +246,7 @@ def stop_renderer_processes(targets, expected_executable, rpc_port, min_start_ti
             else:
                 marker = {} if expected_launch_token is None else {'expected_launch_token': expected_launch_token}
                 current = capture_renderer_start_identity(pid, expected_executable, rpc_port, min_start_ticks, **marker)
-                keys = ('process_start_ticks', 'executable_device', 'executable_inode', 'executable_path')
-                if expected_launch_token is not None:
-                    keys += ('launch_token_sha256',)
-                if any(current.get(key) != prior.get(key) for key in keys):
+                if not _same_renderer_identity(prior, current, expected_launch_token):
                     raise ValueError('renderer identity changed before cleanup')
                 signal.pidfd_send_signal(fd, signal.SIGTERM)
                 if not exited(poller, fd, 5000):
