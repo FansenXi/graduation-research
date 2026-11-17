@@ -28,4 +28,4 @@ B100 检查需要 `ripgrep`（`rg`）枚举历史文件，并始终运行合成�
 
 CARLA 和模型实验需要按 [ARCHITECTURE.md](ARCHITECTURE.md) 准备环境与配置。
 
-独立运行器组件及其边界见 `docs/shared_runtime_primitives.md`；本次没有更新共享启动器或资源策略。其 CPU 测试使用合成值，源码与测试来源见 `SOURCE_SHARED_RUNTIME.json`。
+运行器组件及其边界见 `docs/shared_runtime_primitives.md`。旧启动器继续调用更新后的 `gpu_evidence.py`，但未传入新增的可选启动标记参数；新增的 `client_results.py` 和 `process_lifecycle.py` 尚未接入启动器。本次没有更新启动器或资源策略。CPU 测试使用合成值，源码与测试来源见 `SOURCE_SHARED_RUNTIME.json`。

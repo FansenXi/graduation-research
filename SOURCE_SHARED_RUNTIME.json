@@ -2,7 +2,7 @@
   "schema": "shared_runtime_subset.v1",
   "source_research_commit": "cdd18fba6edb94c474d6b6cace93552e13f152f3",
   "code_base_commit": "892a41fd1935a7019cdb51f7badb34861c15cef7",
-  "scope": "standalone components; launcher and private resource policy not included",
+  "scope": "launcher continues using updated gpu_evidence without the optional launch token; client_results and process_lifecycle are not wired into it; the research launcher and private resource policy are excluded",
   "license_status": "No separate license has been declared for project-owned code.",
   "files": {
     "src/trajectory_game/client_results.py": {
