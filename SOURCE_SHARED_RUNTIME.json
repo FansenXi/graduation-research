@@ -54,5 +54,21 @@
       ]
     }
   },
-  "renderer_identity_contract": "The renderer identity implementation is adapted from the recorded research source; it is not byte-identical to that source."
+  "renderer_identity_contract": "The renderer identity implementation is adapted from the recorded research source; it is not byte-identical to that source.",
+  "research_reconciliation": {
+    "commit": "2a7096066a939b1b58da0a806bd7c9515309e339",
+    "files": {
+      "src/trajectory_game/gpu_evidence.py": {
+        "git_blob": "74adb9afbc95a52e19eb2720f2cf6445676db309",
+        "sha256": "cf7627af3cce19203aad530528a7fc3d98c0abf4e7879c7117add245ea8b3f2c",
+        "candidate_bytes_match": true
+      },
+      "batches/B101_pedestrian_prestudy_20261117/tests/test_launch_token.py": {
+        "git_blob": "bb3f6557d8e2a2471740a9d27eea5a42c2b28eb6",
+        "sha256": "ea93e687ba582b268c57983721253f74b359c6e06b3fc5182e28a3d0bc0e3ad4",
+        "candidate_bytes_match": true
+      }
+    },
+    "note": "Additional byte-identity evidence; frozen source and code-side transformations remain recorded above."
+  }
 }
