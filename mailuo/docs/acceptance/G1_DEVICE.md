@@ -24,3 +24,5 @@
 同一生产构建已在 Edge 录制 Motion Lab 穿越及跨锚点返回，录屏和终点截图位于协调机 _work/integration/g1-production-b2d1458。录像用于审阅镜头运动，实体触屏和目标设备采样按上表单独记录。
 
 后续实体复验改用含来源导入的 643f45f 生产包。协调机归档为 _work/integration/mailuo-g1-643f45f-device.zip，SHA-256 为 EC2BF14F2E81FBFFDA7A0A276F5BC30F9272268C8407A79ADFB366CF8418D396。运行入口与上一构建相同。
+
+当前复验包以 adec9cb 为准，含三维历史路径名称修复。协调机归档 _work/integration/mailuo-g1-adec9cb-device.zip，SHA-256 为 CE3C4A6C4EC81C1831D294D30330A7B2438EFCDDA6B25C6422CC03F18F9A14FA。Web 类型检查、四入口生产构建、完整 Edge G1 和 Motion Lab 用例均通过。截图、录像与无头采样保存于 _work/integration/g1-adec9cb-device-evidence。
