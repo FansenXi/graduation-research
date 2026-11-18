@@ -93,6 +93,17 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
       }],
     });
   }
+  function setContextActivity(recordId:string,enabled:boolean){
+    if(!structured||!snapshot.records.has(recordId))return;
+    const activityRecordIds=new Set(structured.context.activityRecordIds);
+    if(enabled)activityRecordIds.add(recordId);
+    else activityRecordIds.delete(recordId);
+    setStructured({...structured,
+      context:{...structured.context,activityRecordIds:[...activityRecordIds]},
+      memberships:structured.memberships.map(member=>member.subject.kind!=='claim'&&member.subject.id===recordId
+        ?{...member,subject:{id:recordId,kind:enabled?'activity':'record'}}:member),
+    });
+  }
   function moveMembership(membershipId:string,sectionId:string){
     if(!structured)return;
     const member=structured.memberships.find(item=>item.id===membershipId);
@@ -225,6 +236,12 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
         </select></label>
         <ul>{structured.memberships.filter(item=>item.sectionId===section.id).map(item=>
           <li key={item.id}><span>{String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)} · {item.role}</span>
+            {item.subject.kind!=='claim'&&<label className="help">
+              <input type="checkbox" aria-label={`作为研究活动 · ${String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)}`}
+                checked={structured.context.activityRecordIds.includes(item.subject.id)||item.subject.kind==='activity'}
+                onChange={event=>setContextActivity(item.subject.id,event.target.checked)}/>
+              在活动尺度显示
+            </label>}
             {structured.sections.length>1&&<label className="field">所属研究单元
               <select aria-label={`所属研究单元 · ${String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)}`}
                 value={section.id} onChange={event=>moveMembership(item.id,event.target.value)}>

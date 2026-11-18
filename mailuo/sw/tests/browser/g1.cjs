@@ -36,6 +36,8 @@ async function verifyCreation(browser){
   await page.getByRole('textbox',{name:'研究单元 2',exact:true}).fill('履约核查');
   await page.getByLabel('所属研究单元 · 科斯特承接塔钟改装',{exact:true}).selectOption({label:'履约核查'});
   await page.getByLabel('研究单元 2 的返回区域').selectOption('craft');
+  await page.getByLabel('作为研究活动 · 科斯特承接塔钟改装',{exact:true}).check();
+  await page.getByLabel('研究单元 2 的成员').selectOption('utrecht-clock-contract');
   await page.getByRole('button',{name:'添加阅读路径'}).click();
   await page.getByLabel('路径名称').fill('从制造到证据');
   await page.getByLabel('添加阅读单元').selectOption({label:'制造与合同'});
@@ -54,13 +56,21 @@ async function verifyCreation(browser){
   assert.equal(await page.getByLabel('路径名称').inputValue(),'从制造到证据');
   console.log('PASS create research context, source, anchors, membership, reading path and reload');
   assert.equal(await page.getByLabel('研究单元 1 的返回区域').inputValue(),'craft');
+  assert.ok(await page.getByLabel('作为研究活动 · 科斯特承接塔钟改装',{exact:true}).isChecked());
   assert.equal(await page.getByLabel('关系引用 · 科斯特承接塔钟改装',{exact:true}).inputValue(),'seed:mb04:8');
   assert.equal(await page.getByLabel('所属研究单元 · 科斯特承接塔钟改装',{exact:true})
     .locator('option:checked').textContent(),'履约核查');
   await page.getByRole('button',{name:'取消',exact:true}).click();
   const scale=page.getByRole('slider',{name:'缩放比例'});
-  await scale.focus();
+  const sliderBox=await scale.boundingBox();
+  const {min,max}=await scale.evaluate(input=>({min:Number(input.min),max:Number(input.max)}));
+  const targetX=8+(sliderBox.width-16)*(1.8-min)/(max-min);
+  await scale.click({position:{x:targetX,y:sliderBox.height/2}});
+  await page.getByRole('button',{name:'科斯特承接塔钟改装',exact:true}).waitFor();
+  assert.ok(Number(await scale.inputValue())<2.1,'activity should be visible before the evidence scale');
+  assert.equal(await page.getByRole('button',{name:'乌得勒支塔钟改装合同',exact:true}).count(),0);
   await scale.press('End');
+  await page.getByRole('button',{name:'乌得勒支塔钟改装合同',exact:true}).waitFor();
   await page.getByRole('button',{name:'科斯特承接塔钟改装',exact:true}).click();
   await scale.focus();
   await scale.press('Home');
