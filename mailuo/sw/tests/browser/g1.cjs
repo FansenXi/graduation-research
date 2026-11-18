@@ -23,6 +23,7 @@ async function verifyCreation(browser){
   await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
   const importedSource={id:'source:research-utrecht-edition',title:'乌得勒支塔钟改装合同 · 惠更斯全集第 XVII 卷',url:'https://www.dbnl.org/tekst/huyg003oeuv17_01/huyg003oeuv17_01_0010.php',note:'附录 III，第 77 页'};
   await page.getByRole('button',{name:'来源',exact:true}).click();
+  await page.getByText('乌得勒支塔钟改装合同抄录',{exact:true}).waitFor();
   await page.getByText('批量导入来源',{exact:true}).click();
   const input=page.getByLabel('来源 JSONL');
   const importButton=page.getByRole('button',{name:'导入来源',exact:true});
@@ -94,6 +95,21 @@ async function verifyCreation(browser){
   assert.equal(trace,'科斯特承接塔钟改装 → 工匠制造');
   console.log('PASS newly authored section remaps to its saved craft anchor',trace);
   await screenshot(page,'g1-create');
+  const bundle=await downloadWorkspace(page);
+  const {page:restored}=await newInstrumentedPage(browser);
+  await restored.goto(baseUrl+'/?pack=history-seed&renderer=2d');
+  await restored.locator('input[type=file]').setInputFiles({name:bundle.name,mimeType:'application/zip',buffer:bundle.bytes});
+  await restored.getByRole('status').filter({hasText:'已导入'}).waitFor();
+  await restored.getByRole('button',{name:'研究语境',exact:true}).click();
+  await restored.getByLabel('专题',{exact:true}).selectOption(id);
+  await restored.getByRole('button',{name:'编辑专题',exact:true}).click();
+  assert.deepEqual(await restored.getByLabel(/专题来源/).locator('option:checked')
+    .evaluateAll(options=>options.map(option=>option.value).sort()),[importedSource.id,'source:utrecht-clock-contract']);
+  const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
+  const sources=JSON.parse(decodeZip((await downloadWorkspace(restored)).bytes)['sources.json']);
+  assert.deepEqual(sources.find(source=>source.id===importedSource.id),{...importedSource,reviewStatus:'unverified'});
+  await restored.context().close();
+  console.log('PASS imported citation and its context reference survive ZIP restore in an independent workspace');
   await page.context().close();
 }
 
