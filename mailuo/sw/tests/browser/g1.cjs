@@ -101,7 +101,7 @@ async function verifyArchiveVersions(browser){
   await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
   await page.getByRole('button',{name:'研究语境',exact:true}).click();
   await page.getByLabel('专题',{exact:true}).selectOption('context:timekeeping');
-  const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
+  const {decodeZip,encodeZip}=await import('../../dist/archive-engine/src/index.js');
   const original=decodeZip((await downloadWorkspace(page)).bytes);
   await page.getByRole('button',{name:'编辑专题',exact:true}).click();
   await page.getByLabel('专题名称').fill('摆钟与精密计时验收');
@@ -151,6 +151,22 @@ async function verifyArchiveVersions(browser){
   assert.ok(recovered['context-versions.json']);
   console.log('PASS browser ZIP history equivalence before and after authoring, import and version restore');
   await screenshot(restored,'g1-restored');
+  const damagedContexts=JSON.parse(recovered['contexts.json']);
+  const damagedClock=damagedContexts.find(item=>item.context.id==='context:timekeeping');
+  damagedClock.memberships[0].subject.id='test:missing-historical-record';
+  const damaged=encodeZip({...recovered,'contexts.json':JSON.stringify(damagedContexts)});
+  await restored.locator('input[type=file]').setInputFiles({
+    name:'invalid-context.atlas.zip',mimeType:'application/zip',buffer:Buffer.from(damaged),
+  });
+  await restored.getByText(/导入未完成：.*missing record test:missing-historical-record/).waitFor();
+  await restored.reload();
+  await restored.locator('.atlas-canvas').waitFor();
+  const preserved=decodeZip((await downloadWorkspace(restored)).bytes);
+  for(const file of ['contexts.json','context-versions.json']){
+    assert.deepEqual(JSON.parse(preserved[file]),JSON.parse(recovered[file]),file+' must survive rejected import');
+  }
+  verifyHistoryEquals(recovered,preserved);
+  console.log('PASS structurally valid ZIP with an invalid context leaves saved workspace unchanged');
   await restored.context().close();
   await page.context().close();
 }
