@@ -20,3 +20,9 @@ Motion Lab 具备三个固定场景、视场及姿态、阈值与滞回、前后
 - 构建 TypeScript 内核后，用 Edge 与 playwright-core 运行 sw/tests/browser/g1.cjs 和 sw/tests/browser/motion-lab.cjs。MAILUO_BASE_URL 指向生产预览，MAILUO_BROWSER_EVIDENCE 指定本机截图、录屏与采样目录。
 - 桌面无头性能基线与实体设备结果分别记录。当前实体设备清单见 [G1_DEVICE.md](G1_DEVICE.md)。
 - G1 继续进行，实体触屏、目标设备性能、用户运动评审与最终状态确认待完成。
+
+## 阅读路径复验
+
+PR #18 的 0ec7cb8 与本地 b2d1458 文件树相同。E 在 Edge 独立复跑完整 G1 浏览器套件，退出码 0。二维及桌面三维经阅读路径进入航海单元，放大后可读乌得勒支来源，缩小回到航海与经度，显式返回恢复摆钟。模拟触屏覆盖二维阅读路径和三维证据及导航。三维模拟触屏走专题入口，低尺度来源链接是否隐藏未单独断言。
+
+中心 Agent 对同一源码运行 Web TypeScript 检查、四入口 Vite 生产构建及 Edge 生产浏览器套件，均成功。Vite 报告大包体警告，构建成功。无头桌面采样的滚轮及模拟捏合帧时间 p95 均为 13.5 ms，分别采样 39 和 79 帧。截图和原始采样保存在本机 _work/integration/g1-production-b2d1458。该采样归属当前桌面，实体触屏和目标设备仍待取证。
