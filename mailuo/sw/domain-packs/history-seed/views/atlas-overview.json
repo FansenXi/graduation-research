@@ -453,13 +453,25 @@
       "x": 2124,
       "y": 900
     },
+    "john-fromanteel": {
+      "x": 2124,
+      "y": 1224
+    },
+    "coster-fromanteel-contract": {
+      "x": 2124,
+      "y": 828
+    },
+    "fromanteel-workshop-contracting": {
+      "x": 2124,
+      "y": 1044
+    },
     "mersenne": {
       "x": 2088,
       "y": 1188
     },
     "pascal": {
       "x": 2124,
-      "y": 1224
+      "y": 1260
     },
     "points-problem": {
       "x": 2124,
@@ -467,7 +479,7 @@
     },
     "fermat-pascal": {
       "x": 2124,
-      "y": 828
+      "y": 864
     },
     "barrow": {
       "x": 2160,
@@ -636,6 +648,9 @@
         "utrecht-cathedral-chapter",
         "utrecht-clock-contract",
         "utrecht-clock-contracting",
+        "john-fromanteel",
+        "coster-fromanteel-contract",
+        "fromanteel-workshop-contracting",
         "m:huygens"
       ],
       "letters": [
@@ -806,6 +821,9 @@
           "utrecht-cathedral-chapter",
           "utrecht-clock-contract",
           "utrecht-clock-contracting",
+          "john-fromanteel",
+          "coster-fromanteel-contract",
+          "fromanteel-workshop-contracting",
           "galileo",
           "m:huygens"
         ]
@@ -1106,6 +1124,9 @@
           "utrecht-cathedral-chapter",
           "utrecht-clock-contract",
           "utrecht-clock-contracting",
+          "john-fromanteel",
+          "coster-fromanteel-contract",
+          "fromanteel-workshop-contracting",
           "galileo",
           "m:huygens"
         ]
@@ -2173,6 +2194,48 @@
     },
     {
       "recordId": "utrecht-clock-contracting",
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "john-fromanteel",
+      "macroRecordId": "craft",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "john-fromanteel",
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "coster-fromanteel-contract",
+      "macroRecordId": "craft",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "coster-fromanteel-contract",
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "fromanteel-workshop-contracting",
+      "macroRecordId": "craft",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "fromanteel-workshop-contracting",
       "macroRecordId": "measurement",
       "weight": 0.9,
       "mappingType": "theme",

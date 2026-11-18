@@ -320,6 +320,21 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
         })}
       </section>)}
       {state?.claims.map(claim=><section key={claim.id}><p>{claim.statement}</p><p className="help">{claim.reviewStatus}</p>
+        {claim.evidence.note&&<p className="help" aria-label="证据定位">{claim.evidence.note}</p>}
+        {claim.evidence.relationIds.length>0&&<details>
+          <summary>关联关系</summary>
+          <ul>{claim.evidence.relationIds.map(id=>{
+            const relation=snapshot.relations.get(id);
+            if(!relation)return null;
+            const type=workspace.editor.schema.getRelationType(relation.typeId);
+            return <li key={id}>
+              <span>{type?.label??relation.typeId}</span>
+              <dl>{Object.entries(relation.roles).map(([role,ids])=><div key={role}>
+                <dt>{role}</dt><dd>{ids.map(recordId=>String(snapshot.records.get(recordId)?.fields.name??recordId)).join('、')}</dd>
+              </div>)}</dl>
+            </li>;
+          })}</ul>
+        </details>}
         {claim.evidence.sourceIds.map(id=>{
           const source=snapshot.sources.get(id), url=source?.url??source?.uri;
           return typeof url==='string'&&/^https?:\/\//i.test(url)?<p key={id}><a href={url} target="_blank" rel="noreferrer">{String(source?.title??id)}</a></p>:<p key={id}>{String(source?.title??id)}</p>;

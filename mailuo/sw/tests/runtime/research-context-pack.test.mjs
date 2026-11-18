@@ -17,7 +17,7 @@ const policy=parseContextProjectionConfig(json(manifest.views[0]).contextProject
 for(const doc of documents){
   const [macro,topic,activity,evidence]=[.52,1.25,1.8,2.3].map(scale=>projectContextAtScale(doc,policy,scale));
   assert.equal(macro.sections.length,0);
-  assert.equal(topic.sections.length,3);
+  assert.equal(topic.sections.length,doc.context.id==='context:timekeeping'?4:3);
   assert.equal(topic.visibleMembershipIds.length,0);
   assert.ok(activity.visibleMembershipIds.length>0);
   assert.ok(evidence.visibleMembershipIds.length>activity.visibleMembershipIds.length);
@@ -39,6 +39,12 @@ const manufacturing=clock.episodes.find(episode=>episode.id==='context:timekeepi
 assert.ok(manufacturing.claimIds.includes(contract.id));
 assert.ok(manufacturing.membershipIds.some(id=>clock.memberships.find(member=>member.id===id).subject.id===contract.activityIds[0]));
 assert.equal(resolveMacroRegion(clock,{kind:'activity',id:contract.activityIds[0]}).primaryMacroId,'craft');
+const workshop=clock.claims.find(claim=>claim.id==='context:timekeeping:claim:workshop-contract');
+assert.equal(workshop.reviewStatus,'source_claim');
+assert.match(workshop.evidence.note,/不足以确定跨国技术传播路径/);
+assert.deepEqual(workshop.evidence.sourceIds,['source:coster-fromanteel-contract']);
+assert.ok(clock.episodes.find(episode=>episode.sectionId.endsWith(':transmission')).claimIds.includes(workshop.id));
+assert.equal(resolveMacroRegion(clock,{kind:'activity',id:workshop.activityIds[0]}).primaryMacroId,'craft');
 const tycho=index.byContextId.get('context:tycho-kepler');
 assert.equal(resolveMacroRegion(tycho,{kind:'record',id:'log-computation'}).primaryMacroId,'log');
 const invalid=structuredClone(clock);

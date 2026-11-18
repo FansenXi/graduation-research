@@ -451,6 +451,18 @@
     "file": "bundles/mb04/records.jsonl",
     "typeId": "history.event"
   },
+  "john-fromanteel": {
+    "file": "bundles/mb04/records.jsonl",
+    "typeId": "history.person"
+  },
+  "coster-fromanteel-contract": {
+    "file": "bundles/mb04/records.jsonl",
+    "typeId": "history.document"
+  },
+  "fromanteel-workshop-contracting": {
+    "file": "bundles/mb04/records.jsonl",
+    "typeId": "history.event"
+  },
   "mersenne": {
     "file": "bundles/mb05/records.jsonl",
     "typeId": "history.person"

@@ -330,18 +330,19 @@ function App(){
   const renderView=useMemo(()=>{
     if(!ws||!context||!contextPolicy)return ws?.view;
     const spatial=ws.view.spatial as Record<string,unknown>|undefined;
+    const isOverviewRecord=(id:string)=>projector.config.overviewTiers.includes(String(snapshot?.records.get(id)?.fields[projector.config.granularityField]));
     const crossScaleAnchors=context.anchors.flatMap(anchor=>{
       const ids=anchor.subject.kind==='section'
         ?context.memberships.filter(member=>member.sectionId===anchor.subject.id&&member.status!=='rejected'&&member.subject.kind!=='claim').map(member=>member.subject.id)
         :[anchor.subject.id];
-      return ids.map(recordId=>({recordId,macroRecordId:anchor.macroRecordId,weight:anchor.weight??1,mappingType:anchor.basis,basis:anchor.id}));
+      return ids.filter(id=>!isOverviewRecord(id)).map(recordId=>({recordId,macroRecordId:anchor.macroRecordId,weight:anchor.weight??1,mappingType:anchor.basis,basis:anchor.id}));
     });
     const memberIds=new Set(context.memberships.filter(member=>member.status!=='rejected'&&member.subject.kind!=='claim').map(member=>member.subject.id));
     const positions=Object.fromEntries(Object.entries(ws.view.positions).filter(([id])=>
-      memberIds.has(id)||projector.config.overviewTiers.includes(String(snapshot?.records.get(id)?.fields[projector.config.granularityField]))));
+      memberIds.has(id)||isOverviewRecord(id)));
     const saved=(ws.view.contextLayouts as Record<string,{positions:ViewDefinition['positions']}>|undefined)?.[context.context.id]?.positions??{};
     const local=Object.fromEntries(Object.entries(saved).filter(([id,point])=>memberIds.has(id)
-      && !projector.config.overviewTiers.includes(String(snapshot?.records.get(id)?.fields[projector.config.granularityField]))
+      && !isOverviewRecord(id)
       && Number.isFinite(point?.x)&&Number.isFinite(point?.y)));
     return {...ws.view,positions:{...positions,...local},contextPositionIds:Object.keys(local),crossScaleAnchors,spatial:{...spatial,groups:[]}};
   },[ws?.view,context,contextPolicy,projector,snapshot]);
