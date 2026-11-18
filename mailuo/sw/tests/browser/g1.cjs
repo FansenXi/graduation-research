@@ -171,6 +171,77 @@ async function verifyArchiveVersions(browser){
   await page.context().close();
 }
 
+async function verifyUserRecordExtension(browser){
+  const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
+  const {page}=await newInstrumentedPage(browser);
+  await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
+  const label='验收用作坊活动';
+  await page.getByRole('button',{name:'记录',exact:true}).click();
+  await page.getByLabel('记录类型',{exact:true}).selectOption('history.event');
+  await page.locator('#field-name').fill(label);
+  await page.locator('#field-domain').fill('mb04');
+  await page.locator('#field-tier').fill('micro');
+  await page.locator('#field-review').fill('candidate');
+  await page.getByRole('button',{name:'创建新记录',exact:true}).click();
+  const snapshot=decodeZip((await downloadWorkspace(page)).bytes);
+  const record=JSON.parse(snapshot['records.json']).find(item=>item.fields.name===label);
+  assert.ok(record?.id.startsWith('user:'));
+  await page.getByRole('button',{name:'关系',exact:true}).click();
+  await page.locator('.inspector').getByLabel(/关系类型/).selectOption('history.rel.associated_with');
+  await page.getByLabel(/^source ·/).fill(record.id);
+  await page.getByLabel(/^target ·/).fill('craft');
+  await page.locator('#field-description').fill('验收用候选关系');
+  await page.locator('#field-layer').fill('micro');
+  await page.locator('#field-status').fill('inference');
+  await page.getByRole('button',{name:'建立关系',exact:true}).click();
+  await page.getByRole('button',{name:'研究语境',exact:true}).click();
+  await page.getByLabel('专题',{exact:true}).selectOption('context:timekeeping');
+  await page.getByRole('button',{name:'编辑专题',exact:true}).click();
+  await page.getByRole('button',{name:'添加研究单元'}).click();
+  await page.getByRole('textbox',{name:'研究单元 5',exact:true}).fill('验收扩展');
+  await page.getByLabel('研究单元 5 的成员').selectOption(record.id);
+  await page.getByLabel('作为研究活动 · '+label,{exact:true}).check();
+  await page.getByLabel('研究单元 5 的返回区域').selectOption('craft');
+  await page.getByRole('button',{name:'保存专题',exact:true}).click();
+  await page.getByText('版本 4 · 脉络项目',{exact:true}).waitFor();
+  const scale=page.getByRole('slider',{name:'缩放比例'});
+  await scale.focus();
+  await scale.press('End');
+  await page.getByRole('button',{name:label,exact:true}).click();
+  await scale.focus();
+  await scale.press('Home');
+  const trail=page.getByLabel('跨尺度导航路径');
+  await trail.waitFor();
+  assert.equal(await trail.innerText(),label+' → 工匠制造');
+  const bundle=await downloadWorkspace(page);
+  const output=decodeZip(bundle.bytes);
+  const extension=JSON.parse(output['relations.json']).find(item=>item.roles.source?.includes(record.id)&&item.roles.target?.includes('craft'));
+  assert.equal(extension?.fields.status,'inference');
+  const {page:reopened}=await newInstrumentedPage(browser);
+  await reopened.goto(baseUrl+'/?renderer=2d');
+  await reopened.locator('input[type=file]').setInputFiles({
+    name:bundle.name,mimeType:'application/zip',buffer:bundle.bytes,
+  });
+  await reopened.getByText(/^已导入 \d+ 条对象记录$/).waitFor();
+  await reopened.reload();
+  await reopened.getByRole('button',{name:'研究语境',exact:true}).click();
+  await reopened.getByLabel('专题',{exact:true}).selectOption('context:timekeeping');
+  const importedScale=reopened.getByRole('slider',{name:'缩放比例'});
+  await importedScale.focus();
+  await importedScale.press('End');
+  await reopened.getByRole('button',{name:label,exact:true}).click();
+  await importedScale.focus();
+  await importedScale.press('Home');
+  const importedTrail=reopened.getByLabel('跨尺度导航路径');
+  await importedTrail.waitFor();
+  assert.equal(await importedTrail.innerText(),label+' → 工匠制造');
+  const restored=decodeZip((await downloadWorkspace(reopened)).bytes);
+  verifyHistoryEquals(output,restored);
+  assert.deepEqual(JSON.parse(restored['contexts.json']),JSON.parse(output['contexts.json']));
+  await reopened.context().close();
+  await page.context().close();
+  console.log('PASS author a new record and candidate relation, restore in an independent workspace and remap');
+}
 async function verifyArchiveOrganization(browser){
   const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
   const {page}=await newInstrumentedPage(browser);
@@ -370,6 +441,7 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
     ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
   try{
     await verifyCreation(browser);
+    await verifyUserRecordExtension(browser);
     await verifyArchiveVersions(browser);
     await verifyArchiveOrganization(browser);
     await verifyAtlasNavigation(browser);
