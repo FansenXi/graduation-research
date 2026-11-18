@@ -105,10 +105,17 @@ function readContextVersions(raw:unknown):ResearchContextDocument[]|undefined{
 }
 type SavedWorkspace={session:ReturnType<WorkspaceEditor['exportSession']>;viewSession:ViewSession;organization?:DataOrganization|null;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[]};
 export async function saveLocal(data:SavedWorkspace):Promise<void>{
-  const db=await openDb();await new Promise<void>((resolve,reject)=>{
-    const tx=db.transaction('workspaces','readwrite');tx.objectStore('workspaces').put(data,KEY);
-    tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);
-  });db.close();
+  const db=await openDb();
+  try{
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction('workspaces','readwrite');
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(tx.error??Error('workspace save aborted'));
+      tx.objectStore('workspaces').put(data,KEY);
+    });
+  }finally{
+    db.close();
+  }
 }
 export async function restoreLocal():Promise<Workspace|null>{
   const db=await openDb();const stored=await new Promise<unknown>((resolve,reject)=>{

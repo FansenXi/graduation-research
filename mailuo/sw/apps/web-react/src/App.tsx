@@ -243,11 +243,15 @@ function App(){
   },[ws?.view,ws?.presentation]);
   const importedDuringStartup=useRef(false);
   useEffect(()=>{let active=true;(async()=>{const cached=await restoreLocal();return cached??loadInitial();})().then(data=>{if(active&&!importedDuringStartup.current){setWs(data);setTypeId(data.editor.schema.listRecordTypes()[0]?.id??'');setRelationType(data.editor.schema.toJSON().relationTypes[0]?.id??'');}}).catch(e=>setNotice(String(e)));return ()=>{active=false};},[]);
+  const importingWorkspace=useRef(false);
   const autoSaveTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   useEffect(()=>{
     if(!ws)return;
-    const timer=setTimeout(()=>saveLocal({session:ws.editor.exportSession(),viewSession:ws.viewEditor.exportSession(),organization:ws.organization??null,contexts:ws.contexts,contextVersions:ws.contextVersions})
-      .catch(e=>setNotice(`无法保存：${String(e)}`)),350);
+    const timer=setTimeout(()=>{
+      if(importingWorkspace.current)return;
+      void saveLocal({session:ws.editor.exportSession(),viewSession:ws.viewEditor.exportSession(),organization:ws.organization??null,contexts:ws.contexts??[],contextVersions:ws.contextVersions})
+      .catch(e=>setNotice(`无法保存：${String(e)}`));
+    },350);
     autoSaveTimer.current=timer;
     return ()=>clearTimeout(timer);
   },[ws,revision]);
@@ -375,7 +379,32 @@ function App(){
   const editSelected=()=>{if(!selectedRecord)return;setTypeId(selectedRecord.typeId);setValues(Object.fromEntries(Object.entries(selectedRecord.fields).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)])));setMode('record');};
   const saveSource=()=>transact(ed=>{if(!sourceId||!sourceTitle)throw Error('请填写来源 ID 和标题');ed.transact([{type:'source.upsert',value:{id:sourceId,title:sourceTitle,uri:sourceUri,reviewStatus:'unverified'}}]);setSourceId(`source:${crypto.randomUUID()}`);setSourceTitle('');setSourceUri('');});
   const updateUndo=(direction:'undo'|'redo')=>{if(!ws)return;const succeeded=direction==='undo'?ws.editor.undo():ws.editor.redo();if(succeeded){setRevision(x=>x+1);setNotice(direction==='undo'?'已撤销':'已重做');}};
-  const importFile=async(e:ChangeEvent<HTMLInputElement>)=>{const file=e.target.files?.[0];if(!file)return;try{const next=file.name.endsWith('.zip')?parseWorkspaceArchive(new Uint8Array(await file.arrayBuffer())):parseWorkspace(await file.text());importedDuringStartup.current=true;setWs(next);setRevision(x=>x+1);setNotice(`已导入 ${next.editor.snapshot.records.size} 条对象记录`);}catch(error){setNotice(`导入已拒绝：${String(error)}`);}finally{e.target.value='';}};
+  async function importFile(event:ChangeEvent<HTMLInputElement>){
+    const input=event.currentTarget;
+    const file=input.files?.[0];
+    input.value='';
+    if(!file||importingWorkspace.current)return;
+    importingWorkspace.current=true;
+    try{
+      const next=file.name.endsWith('.zip')
+        ?parseWorkspaceArchive(new Uint8Array(await file.arrayBuffer()))
+        :parseWorkspace(await file.text());
+      clearTimeout(autoSaveTimer.current);
+      await saveLocal({
+        session:next.editor.exportSession(),viewSession:next.viewEditor.exportSession(),
+        organization:next.organization??null,contexts:next.contexts??[],contextVersions:next.contextVersions,
+      });
+      importedDuringStartup.current=true;
+      setWs(next);
+      setRevision(value=>value+1);
+      setNotice(`已导入 ${next.editor.snapshot.records.size} 条对象记录`);
+    }catch(error){
+      setNotice(`导入未完成：${String(error)}`);
+      setRevision(value=>value+1);
+    }finally{
+      importingWorkspace.current=false;
+    }
+  }
   return <div className="workspace">
     <header className="bar"><div className="brand">脉络 <span>ATLAS / 0.5</span></div><nav className="toolbar" aria-label="工作模式">
       {(['explore','record','relation','schema','source','context'] as const).map(x=><button key={x} className={mode===x?'active':''} onClick={()=>setMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
@@ -423,6 +452,7 @@ function App(){
     {mode!=='explore'&&<aside className="inspector" aria-label="研究编辑器"><div className="inspector-title"><span>{mode==='schema'?'定义记录类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':'资料来源'}</span><button aria-label="关闭编辑面板" onClick={()=>setMode('explore')}>×</button></div>
       {mode==='context'&&ws&&<ResearchContextPanel workspace={ws} document={context} state={contextState} onChoose={id=>{setContextId(id);if(id!==contextId){setEntryAnchor('');setReturnPath(undefined);}}}
         onSave={async contexts=>{
+          if(importingWorkspace.current)throw Error('正在导入工作空间，请在导入完成后保存专题。');
           const versions=new Map((ws.contextVersions??[]).map(item=>[JSON.stringify([item.context.id,item.context.version]),item]));
           for(const item of [...ws.contexts??[],...contexts])versions.set(JSON.stringify([item.context.id,item.context.version]),item);
           const contextVersions=[...versions.values()];

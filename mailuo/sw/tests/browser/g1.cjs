@@ -168,6 +168,13 @@ async function verifyArchiveOrganization(browser){
   await restored.goto(baseUrl+'/?pack=history-seed&renderer=2d');
   await restored.locator('input[type=file]').setInputFiles({name:zip.name,mimeType:'application/zip',buffer:zip.bytes});
   await restored.getByText(/^已导入 \d+ 条对象记录$/).waitFor();
+  await restored.reload();
+  await restored.locator('.atlas-canvas').waitFor();
+  verifyHistoryEquals(original,decodeZip((await downloadWorkspace(restored)).bytes));
+  await restored.locator('input[type=file]').setInputFiles({
+    name:'broken.zip',mimeType:'application/zip',buffer:Buffer.from('broken archive'),
+  });
+  await restored.getByText(/^导入未完成：/).waitFor();
   verifyHistoryEquals(original,decodeZip((await downloadWorkspace(restored)).bytes));
   await restored.context().close();
   await page.context().close();
