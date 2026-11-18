@@ -17,7 +17,7 @@ const relations=[
   {id:'rel:act2-p',typeId:'history.rel.method',schemaVersion:1,roles:{activity:['act2'],method:['m2']},fields:{}},
 ];
 const sources=[{id:'s1',title:'catalogue entry'}];
-const refs={recordIds:new Set(records.keys()),relationIds:new Set(relations.map(relation=>relation.id)),sourceIds:new Set(sources.map(source=>source.id))};
+const refs={recordIds:new Set(records.keys()),relations:new Map(relations.map(relation=>[relation.id,relation])),sourceIds:new Set(sources.map(source=>source.id))};
 
 const base=()=>({
   format:'mailuo-research-context',formatVersion:'0.1',
@@ -55,6 +55,15 @@ test('research context parses and indexes shared objects without copying',()=>{
   const index=buildContextIndex(documents);
   assert.deepEqual(index.byRecordId.get('a'),['ctx:telescope']);
   assert.equal(index.byContextId.size,1);
+});
+
+test('historical anchors require each cited relation to connect both endpoints',()=>{
+  const wrongEndpoint=base();
+  wrongEndpoint.anchors[0].relationIds.push('rel:act1-p');
+  assert.throws(()=>parseResearchContextDocuments([wrongEndpoint],refs),/rel:act1-p does not connect a to m1/);
+  const section=base();
+  section.anchors[0].subject={kind:'section',id:'sec:2'};
+  assert.throws(()=>parseResearchContextDocuments([section],refs),/requires a record or activity subject/);
 });
 
 test('same record can be referenced by multiple contexts',()=>{

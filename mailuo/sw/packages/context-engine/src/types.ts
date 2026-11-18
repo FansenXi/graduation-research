@@ -1,4 +1,4 @@
-import type {ID} from '../../core-model/src/index.js';
+import type {ID, RelationEntity} from '../../core-model/src/index.js';
 
 /** Research context is an independent, versioned resource; it never copies historical records. */
 export interface ResearchContext {
@@ -87,7 +87,7 @@ export interface ContextCrossScaleAnchor {
   subject: {kind: 'record' | 'activity' | 'section'; id: string};
   macroRecordId: ID;
   basis: AnchorBasis;
-  /** Required for historical_relation; relations must connect the subject and the macro object. */
+  /** For historical_relation, each relation must connect the record or activity subject to the macro object. */
   relationIds?: ID[];
   /** Required for researcher_defined. */
   reason?: string;
@@ -160,7 +160,7 @@ export interface ResearchContextDocument {
 
 export interface ContextReferenceContext {
   recordIds: ReadonlySet<string>;
-  relationIds: ReadonlySet<string>;
+  relations: ReadonlyMap<ID, Pick<RelationEntity, 'roles'>>;
   sourceIds: ReadonlySet<string>;
 }
 

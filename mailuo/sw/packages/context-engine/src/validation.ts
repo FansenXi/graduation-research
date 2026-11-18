@@ -132,7 +132,7 @@ function arrayOf(value:unknown,where:string):unknown[]{
 function uniqueOrFail(ids:string[],label:string){const set=new Set(ids);if(set.size!==ids.length)fail(`duplicate ${label} id`);}
 function requireRef(ids:ReadonlySet<string>,id:string,where:string){if(!ids.has(id))fail(`${where} references missing ${id}`);}
 function requireRecord(refs:ContextReferenceContext,id:string,where:string){if(!refs.recordIds.has(id))fail(`${where} references missing record ${id}`);}
-function requireRelation(refs:ContextReferenceContext,id:string,where:string){if(!refs.relationIds.has(id))fail(`${where} references missing relation ${id}`);}
+function requireRelation(refs:ContextReferenceContext,id:string,where:string){if(!refs.relations.has(id))fail(`${where} references missing relation ${id}`);}
 function requireSource(refs:ContextReferenceContext,id:string,where:string){if(!refs.sourceIds.has(id))fail(`${where} references missing source ${id}`);}
 
 function parseContext(raw:Record<string,unknown>,refs:ContextReferenceContext):ResearchContext{
@@ -244,7 +244,14 @@ function parseAnchor(raw:unknown,where:string,context:ResearchContext,refs:Conte
   if(anchor.subject.kind==='section'&&!sections.some(section=>section.id===anchor.subject.id))fail(`${where}.subject section ${anchor.subject.id} does not exist`);
   if(basis==='historical_relation'){
     if(!anchor.relationIds?.length)fail(`${where}.relationIds is required for historical_relation anchors`);
-    for(const id of anchor.relationIds??[])requireRelation(refs,id,`${where}.relationIds`);
+    if(anchor.subject.kind==='section')fail(where+' historical_relation requires a record or activity subject');
+    for(const id of anchor.relationIds ?? []){
+      const relation=refs.relations.get(id) ?? fail(where+'.relationIds references missing relation '+id);
+      const endpoints=Object.values(relation.roles).flat();
+      if(!endpoints.includes(anchor.subject.id)||!endpoints.includes(anchor.macroRecordId)){
+        fail(where+' relation '+id+' does not connect '+anchor.subject.id+' to '+anchor.macroRecordId);
+      }
+    }
   }
   if(basis==='researcher_defined'&&!anchor.reason)fail(`${where}.reason is required for researcher_defined anchors`);
   return anchor;

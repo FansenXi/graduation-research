@@ -9,7 +9,7 @@ import {ViewEditor,type ViewOp,type ViewSession} from '../../../packages/view-en
 
 export type Workspace = {editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[]};
 export const contextReferences=(snapshot:GraphSnapshot)=>({
-  recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys()),
+  recordIds:new Set(snapshot.records.keys()),relations:snapshot.relations,sourceIds:new Set(snapshot.sources.keys()),
 });
 /** Resolve the effective presentation contract from the (already validated) schema and the view policy. */
 function workspacePresentation(editor:WorkspaceEditor,view:ViewDefinition):PresentationConfig{
@@ -50,7 +50,7 @@ export async function loadInitial():Promise<Workspace>{
   const [records,relations,sources]=await Promise.all([reader.getRecords(),reader.getRelations(),reader.getSources()]);
   const pack:PortablePack={format:'mailuo-workspace',formatVersion:'0.5.1',id:manifest.id,schema:registry.toJSON(),records,relations,sources,views:[view]};
   const imported=importPack(pack);
-  const refs={recordIds:new Set(records.map(record=>record.id)),relationIds:new Set(relations.map(relation=>relation.id)),sourceIds:new Set(sources.map(source=>source.id))};
+  const refs=contextReferences(imported.editor.snapshot);
   const contexts=contextDocuments?.length?parseResearchContextDocuments(contextDocuments,refs):undefined;
   return createWorkspace(imported.editor,imported.views[0]!,organization,contexts);
 }
@@ -114,7 +114,7 @@ export async function restoreLocal():Promise<Workspace|null>{
     organization=bundle.organization;
     if(value.contexts===undefined&&bundle.contextDocuments?.length){
       const snapshot=editor.snapshot;
-      const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
+      const refs=contextReferences(snapshot);
       contexts=parseResearchContextDocuments(bundle.contextDocuments,refs);
     }
   }catch{/* offline cache keeps working without data organisation/contexts */}
@@ -132,7 +132,7 @@ function workspaceFromImported(imported:ReturnType<typeof importPack>):Workspace
   let contexts:ResearchContextDocument[]|undefined;
   if(imported.contexts?.length){
     const snapshot=imported.editor.snapshot;
-    const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
+    const refs=contextReferences(snapshot);
     contexts=parseResearchContextDocuments(imported.contexts,refs);
   }
   return createWorkspace(imported.editor,view,undefined,contexts);

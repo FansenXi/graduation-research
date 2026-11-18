@@ -7,7 +7,7 @@ const read=file=>readFileSync(new URL(file,pack),'utf8');
 const json=file=>JSON.parse(read(file));
 const manifest=json('manifest.json');
 const rows=kind=>manifest.files.filter(file=>file.kind===kind).flatMap(file=>read(file.path).trim().split('\n').map(line=>JSON.parse(line)));
-const refs={recordIds:new Set(rows('record').map(row=>row.id)),relationIds:new Set(rows('relation').map(row=>row.id)),sourceIds:new Set(rows('source').map(row=>row.id))};
+const refs={recordIds:new Set(rows('record').map(row=>row.id)),relations:new Map(rows('relation').map(row=>[row.id,row])),sourceIds:new Set(rows('source').map(row=>row.id))};
 const documents=parseResearchContextDocuments(manifest.contexts.map(json),refs);
 assert.equal(documents.length,3);
 const index=buildContextIndex(documents);
