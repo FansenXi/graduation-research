@@ -29,7 +29,17 @@
     </select></label>
     <label>视场<input id="fov" type="range" min="30" max="65" value="45"></label>
     <label>推进速度<input id="speed" type="range" min="0.002" max="0.018" step="0.001" value="0.009"></label>
+    <label>双指灵敏度<input id="pinch-sensitivity" type="range" min="0.5" max="2" step="0.05" value="1"></label>
+    <label>焦平面距离<input id="focus-distance" type="range" min="2" max="15" step="0.5" value="7"></label>
+    <label>景深模糊<input id="depth-blur" type="range" min="0" max="1" step="0.05" value="0"></label>
     <label>层距<input id="spacing" type="range" min="5" max="12" value="8"></label>
+    <label>镜头倾角<input id="pitch" type="range" min="-12" max="12" value="0"></label>
+    <label>镜头朝向<input id="yaw" type="range" min="-15" max="15" value="0"></label>
+    <label>镜头阻尼<input id="damping" type="range" min="20" max="250" value="65"></label>
+    <label>前景淡出<input id="foreground-fade" type="range" min="0" max="1" step="0.01" value="0.48"></label>
+    <label>背景淡出<input id="background-fade" type="range" min="0" max="1" step="0.01" value="0.48"></label>
+    <label>切层阈值<input id="threshold" type="range" min="0.3" max="0.7" step="0.01" value="0.5"></label>
+    <label>切层滞回<input id="hysteresis" type="range" min="0" max="0.2" step="0.01" value="0.08"></label>
     <button id="reset">重置镜头</button>
     <button id="record">记录轨迹</button>
     <button id="replay" disabled>重播轨迹</button>

@@ -4,6 +4,46 @@ const path=require('node:path');
 const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
 const baseUrl=(process.env.MAILUO_BASE_URL||'http://127.0.0.1:5173').replace(/\/$/,'');
 const evidenceDir=process.env.MAILUO_BROWSER_EVIDENCE;
+async function verifyTraceRoundTrip(browser,page,wheel){
+  await page.getByLabel('场景').selectOption('entry');
+  const settings=[
+    ['镜头倾角','6'],['镜头朝向','12'],['镜头阻尼','90'],['焦平面距离','10'],
+    ['前景淡出','0.62'],['背景淡出','0.31'],['双指灵敏度','1.25'],['切层滞回','0.2'],['景深模糊','0.65'],
+  ];
+  for(const [label,value] of settings)await page.getByLabel(label,{exact:true}).fill(value);
+  const canvas=page.locator('canvas');
+  const blurred=await canvas.screenshot();
+  await page.getByLabel('景深模糊').fill('0');
+  assert.notDeepEqual(await canvas.screenshot(),blurred);
+  await page.getByLabel('景深模糊').fill('0.65');
+  await page.getByRole('button',{name:'记录轨迹',exact:true}).click();
+  await wheel(-1300);
+  await page.waitForFunction(()=>Number(document.querySelector('output').dataset.cameraZ)<.5);
+  await page.getByRole('button',{name:'结束记录',exact:true}).click();
+  const pending=page.waitForEvent('download');
+  await page.getByRole('button',{name:'导出轨迹',exact:true}).click();
+  const raw=fs.readFileSync(await (await pending).path());
+  const trace=JSON.parse(raw);
+  assert.equal(trace.formatVersion,1);
+  assert.equal(trace.inputs.length,1);
+  assert.ok(trace.frames.length>2);
+  assert.ok(trace.frames.at(-1).position[0]<0,'yaw should shift the forward ray to the left');
+  const independent=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
+  await independent.goto(baseUrl+'/motion-lab.html');
+  const file=independent.locator('#trace-file');
+  await file.setInputFiles({name:'motion.json',mimeType:'application/json',buffer:raw});
+  await independent.getByText('已导入轨迹，可重播',{exact:true}).waitFor();
+  await independent.getByRole('button',{name:'重播轨迹',exact:true}).click();
+  await independent.waitForFunction(()=>!document.querySelector('#replay').disabled);
+  for(const [label,value] of settings)assert.equal(await independent.getByLabel(label,{exact:true}).inputValue(),value);
+  assert.equal(Number(await independent.locator('output').getAttribute('data-camera-z')),
+    +trace.frames.at(-1).position[2].toFixed(3));
+  await file.setInputFiles({name:'broken.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+  await independent.getByText('无法读取轨迹，请选择有效的轨迹 JSON',{exact:true}).waitFor();
+  assert.ok(await independent.getByRole('button',{name:'重播轨迹',exact:true}).isEnabled());
+  await independent.context().close();
+  console.log('PASS Motion Lab focus, lens settings, cross-session replay and invalid trace rejection');
+}
 (async()=>{
  const browser=await chromium.launch({headless:true,
   ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
@@ -57,5 +97,6 @@ const evidenceDir=process.env.MAILUO_BROWSER_EVIDENCE;
   assert.ok(buffer.length>4096);
   if(evidenceDir)fs.writeFileSync(path.join(evidenceDir,'motion-lab-remap.webm'),buffer);
   console.log('PASS recorded Motion Lab traversal and cross-anchor exit:',buffer.length,'bytes');
+  await verifyTraceRoundTrip(browser,page,wheel);
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

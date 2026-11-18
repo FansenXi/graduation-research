@@ -2,18 +2,33 @@ import {
   BufferGeometry, Color, Group, Line, LineBasicMaterial, Mesh, MeshBasicMaterial,
   PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
+import {BokehPass} from 'three/addons/postprocessing/BokehPass.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 
 const canvas=document.querySelector('canvas')!;
 const status=document.querySelector('output')!;
 const fov=document.querySelector<HTMLInputElement>('#fov')!;
 const speed=document.querySelector<HTMLInputElement>('#speed')!;
+const pinchSensitivity=document.querySelector<HTMLInputElement>('#pinch-sensitivity')!;
+const focusDistance=document.querySelector<HTMLInputElement>('#focus-distance')!;
+const depthBlur=document.querySelector<HTMLInputElement>('#depth-blur')!;
 const spacing=document.querySelector<HTMLInputElement>('#spacing')!;
+const pitch=document.querySelector<HTMLInputElement>('#pitch')!;
+const yaw=document.querySelector<HTMLInputElement>('#yaw')!;
+const damping=document.querySelector<HTMLInputElement>('#damping')!;
+const foregroundFade=document.querySelector<HTMLInputElement>('#foreground-fade')!;
+const backgroundFade=document.querySelector<HTMLInputElement>('#background-fade')!;
+const threshold=document.querySelector<HTMLInputElement>('#threshold')!;
+const hysteresis=document.querySelector<HTMLInputElement>('#hysteresis')!;
 const scenario=document.querySelector<HTMLSelectElement>('#scenario')!;
 const activity=document.querySelector<HTMLSelectElement>('#activity')!;
 const activityControl=document.querySelector<HTMLElement>('#activity-control')!;
 const macroNames=['工匠制造','航海与经度'];
 let macroTarget:number|undefined;
 let visitedDetail=false;
+let semanticStage=0;
 const scene=new Scene();
 scene.background=new Color('#0c1016');
 
@@ -22,6 +37,26 @@ const initialPosition=new Vector3(0,0,12);
 camera.position.copy(initialPosition);
 const renderer=new WebGLRenderer({canvas,antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+let depthPipeline:{composer:EffectComposer;bokeh:BokehPass}|undefined;
+function renderDepth(){
+  const strength=depthBlur.valueAsNumber;
+  if(strength===0){
+    renderer.render(scene,camera);
+    return;
+  }
+  if(!depthPipeline){
+    const composer=new EffectComposer(renderer);
+    const bokeh=new BokehPass(scene,camera,{focus:focusDistance.valueAsNumber,aperture:.014,maxblur:.012});
+    composer.addPass(new RenderPass(scene,camera));
+    composer.addPass(bokeh);
+    composer.addPass(new OutputPass());
+    depthPipeline={composer,bokeh};
+  }
+  const {composer,bokeh}=depthPipeline;
+  bokeh.materialBokeh.uniforms.focus!.value=focusDistance.valueAsNumber;
+  bokeh.materialBokeh.uniforms.maxblur!.value=.012*strength;
+  composer.render();
+}
 
 const pointGeometry=new SphereGeometry(.19,16,12);
 const coordinates=[
@@ -59,8 +94,8 @@ const anchorLines=[[-4,1],[4,1]].map(([x,y])=>{
 });
 type MotionTrace={
   formatVersion:1;
-  settings:{fov:number;speed:number;spacing:number;scenario?:string;activity?:string};
-  frames:{at:number;position:[number,number,number];macroTarget?:number;visitedDetail?:boolean;activity?:string}[];
+  settings:{fov:number;speed:number;spacing:number;pinchSensitivity?:number;focusDistance?:number;depthBlur?:number;pitch?:number;yaw?:number;damping?:number;foregroundFade?:number;backgroundFade?:number;threshold?:number;hysteresis?:number;scenario?:string;activity?:string};
+  frames:{at:number;position:[number,number,number];macroTarget?:number;visitedDetail?:boolean;stage?:number;activity?:string}[];
   inputs:{at:number;x:number;y:number;pixels:number}[];
 };
 const recordButton=document.querySelector<HTMLButtonElement>('#record')!;
@@ -81,24 +116,37 @@ function updateControls(){
   replayButton.disabled=recording||replaying||importing||!trace;
   importButton.disabled=recording||replaying||importing;
   exportButton.disabled=replayButton.disabled;
-  for(const control of [fov,speed,spacing,resetButton,scenario])control.disabled=recording||replaying;
+  for(const control of [fov,speed,spacing,pinchSensitivity,focusDistance,depthBlur,pitch,yaw,damping,foregroundFade,backgroundFade,threshold,hysteresis,resetButton,scenario])control.disabled=recording||replaying;
   activity.disabled=replaying;
 }
+function updateSemanticStage(progress:number){
+  const edge=threshold.valueAsNumber;
+  const margin=hysteresis.valueAsNumber/2;
+  while(semanticStage<2&&progress>=semanticStage+edge+margin)semanticStage++;
+  while(semanticStage>0&&progress<semanticStage-1+edge-margin)semanticStage--;
+}
+
 function render(){
-  if(trace&&recordingStart!==undefined)trace.frames.push({
-    at:performance.now()-recordingStart,position:camera.position.toArray(),macroTarget,visitedDetail,activity:activity.value,
-  });
   const depth=spacing.valueAsNumber;
   const progress=Math.max(0,Math.min(2,(7-camera.position.z)/depth));
+  const focusProgress=Math.max(0,Math.min(2,(focusDistance.valueAsNumber-camera.position.z)/depth));
   for(const [index,layer] of layers.entries()){
     layer.group.position.z=-index*depth;
-    const weight=Math.max(.16,1-Math.abs(progress-index)*.48);
+    const fade=focusProgress>index?foregroundFade.valueAsNumber:backgroundFade.valueAsNumber;
+    const weight=Math.max(.16,1-Math.abs(focusProgress-index)*fade);
     layer.nodeMaterial.opacity=weight;
     layer.lineMaterial.opacity=weight*.6;
   }
-  if(!replaying&&camera.position.z<0)visitedDetail=true;
+  if(!replaying){
+    if(camera.position.z<0)visitedDetail=true;
+    updateSemanticStage(progress);
+  }
+  if(trace&&recordingStart!==undefined)trace.frames.push({
+    at:performance.now()-recordingStart,position:camera.position.toArray(),
+    macroTarget,visitedDetail,stage:semanticStage,activity:activity.value,
+  });
   activityControl.hidden=scenario.value!=='remap'||!visitedDetail;
-  const layerLabel=layerNames[Math.round(progress)]??'研究活动';
+  const layerLabel=layerNames[semanticStage]??'研究活动';
   const exitLabel=macroTarget===undefined?'':' · 返回 '+macroNames[macroTarget];
   for(const line of anchorLines){
     line.visible=scenario.value!=='entry';
@@ -106,13 +154,13 @@ function render(){
     points.setXYZ(1,1,0,-depth);
     points.needsUpdate=true;
   }
-  status.textContent=(scenario.value==='multi'&&Math.round(progress)===1)
+  status.textContent=(scenario.value==='multi'&&semanticStage===1)
     ?layerLabel+' · 工匠制造 / 航海与经度':layerLabel+exitLabel;
   status.dataset.macroTarget=macroTarget===undefined?'':macroNames[macroTarget]!;
   status.dataset.cameraZ=camera.position.z.toFixed(3);
   status.dataset.cameraX=camera.position.x.toFixed(3);
   status.dataset.cameraY=camera.position.y.toFixed(3);
-  renderer.render(scene,camera);
+  renderDepth();
 }
 
 const desiredPosition=initialPosition.clone();
@@ -121,7 +169,7 @@ let frame=0,lastTime=0,lastDirection=0;
 function animate(time:number){
   const elapsed=lastTime?Math.min(48,time-lastTime):16;
   lastTime=time;
-  camera.position.lerp(desiredPosition,1-Math.exp(-elapsed/65));
+  camera.position.lerp(desiredPosition,1-Math.exp(-elapsed/damping.valueAsNumber));
   if(camera.position.distanceToSquared(desiredPosition)<.00001){
     camera.position.copy(desiredPosition);
     frame=0;
@@ -184,7 +232,7 @@ canvas.addEventListener('pointermove',event=>{
   const [a,b]=touches.values();
   const distance=a!.distanceTo(b!);
   if(pinchDistance>0&&distance>0){
-    advance((a!.x+b!.x)/2,(a!.y+b!.y)/2,1000*Math.log(pinchDistance/distance));
+    advance((a!.x+b!.x)/2,(a!.y+b!.y)/2,1000*pinchSensitivity.valueAsNumber*Math.log(pinchDistance/distance));
   }
   pinchDistance=distance;
 });
@@ -199,13 +247,18 @@ new ResizeObserver(()=>{
   const width=canvas.clientWidth,height=canvas.clientHeight;
   if(!width||!height)return;
   renderer.setSize(width,height,false);
+  depthPipeline?.composer.setSize(width,height);
   camera.aspect=width/height;
   camera.updateProjectionMatrix();
   render();
 }).observe(canvas);
 
+function applyOrientation(){
+  camera.rotation.set(pitch.valueAsNumber*Math.PI/180,yaw.valueAsNumber*Math.PI/180,0,'YXZ');
+}
+for(const control of [pitch,yaw])control.addEventListener('input',()=>{applyOrientation();render();});
 fov.addEventListener('input',()=>{camera.fov=fov.valueAsNumber;camera.updateProjectionMatrix();render();});
-spacing.addEventListener('input',render);
+for(const control of [spacing,focusDistance,depthBlur,foregroundFade,backgroundFade,threshold,hysteresis])control.addEventListener('input',render);
 resetButton.addEventListener('click',()=>{
   if(frame)cancelAnimationFrame(frame);
   frame=0;
@@ -213,6 +266,7 @@ resetButton.addEventListener('click',()=>{
   lastDirection=0;
   macroTarget=undefined;
   visitedDetail=false;
+  semanticStage=0;
   activity.value="manufacture";
   desiredPosition.copy(initialPosition);
   camera.position.copy(initialPosition);
@@ -232,7 +286,10 @@ recordButton.addEventListener('click',()=>{
   if(recordingStart!==undefined){
     recordingStart=undefined;
   }else{
-    trace={formatVersion:1,settings:{fov:fov.valueAsNumber,speed:speed.valueAsNumber,spacing:spacing.valueAsNumber,scenario:scenario.value,activity:activity.value},frames:[],inputs:[]};
+    trace={formatVersion:1,settings:{fov:fov.valueAsNumber,speed:speed.valueAsNumber,spacing:spacing.valueAsNumber,
+      pinchSensitivity:pinchSensitivity.valueAsNumber,focusDistance:focusDistance.valueAsNumber,depthBlur:depthBlur.valueAsNumber,
+      pitch:pitch.valueAsNumber,yaw:yaw.valueAsNumber,damping:damping.valueAsNumber,foregroundFade:foregroundFade.valueAsNumber,backgroundFade:backgroundFade.valueAsNumber,
+      threshold:threshold.valueAsNumber,hysteresis:hysteresis.valueAsNumber,scenario:scenario.value,activity:activity.value},frames:[],inputs:[]};
     recordingStart=performance.now();
     render();
   }
@@ -251,9 +308,21 @@ replayButton.addEventListener('click',()=>{
   activity.value=recorded.settings.activity??'manufacture';
   macroTarget=undefined;
   visitedDetail=false;
+  semanticStage=0;
   fov.valueAsNumber=recorded.settings.fov;
   speed.valueAsNumber=recorded.settings.speed;
   spacing.valueAsNumber=recorded.settings.spacing;
+  pinchSensitivity.valueAsNumber=recorded.settings.pinchSensitivity??Number(pinchSensitivity.defaultValue);
+  focusDistance.valueAsNumber=recorded.settings.focusDistance??Number(focusDistance.defaultValue);
+  depthBlur.valueAsNumber=recorded.settings.depthBlur??Number(depthBlur.defaultValue);
+  pitch.valueAsNumber=recorded.settings.pitch??Number(pitch.defaultValue);
+  yaw.valueAsNumber=recorded.settings.yaw??Number(yaw.defaultValue);
+  applyOrientation();
+  damping.valueAsNumber=recorded.settings.damping??Number(damping.defaultValue);
+  foregroundFade.valueAsNumber=recorded.settings.foregroundFade??Number(foregroundFade.defaultValue);
+  backgroundFade.valueAsNumber=recorded.settings.backgroundFade??Number(backgroundFade.defaultValue);
+  threshold.valueAsNumber=recorded.settings.threshold??Number(threshold.defaultValue);
+  hysteresis.valueAsNumber=recorded.settings.hysteresis??Number(hysteresis.defaultValue);
   camera.fov=recorded.settings.fov;
   camera.updateProjectionMatrix();
   updateControls();
@@ -266,6 +335,8 @@ replayButton.addEventListener('click',()=>{
     camera.position.fromArray(sample.position);
     macroTarget=sample.macroTarget;
     visitedDetail=sample.visitedDetail??camera.position.z<0;
+    if(sample.stage!==undefined)semanticStage=sample.stage;
+    else updateSemanticStage(Math.max(0,Math.min(2,(7-camera.position.z)/spacing.valueAsNumber)));
     activity.value=sample.activity??recorded.settings.activity??'manufacture';
     render();
     if(index+1<recorded.frames.length)requestAnimationFrame(playback);
@@ -299,11 +370,22 @@ function validTrace(value:unknown):value is MotionTrace{
   if(!within(settings.fov,fov)||!within(settings.speed,speed)||!within(settings.spacing,spacing))return false;
   const ordered=(items:{at:number}[])=>items.every((item,index)=>
     item&&Number.isFinite(item.at)&&item.at>=(items[index-1]?.at??0));
+  if(settings.pinchSensitivity!==undefined&&!within(settings.pinchSensitivity,pinchSensitivity))return false;
+  if(settings.focusDistance!==undefined&&!within(settings.focusDistance,focusDistance))return false;
+  if(settings.depthBlur!==undefined&&!within(settings.depthBlur,depthBlur))return false;
+  if(settings.pitch!==undefined&&!within(settings.pitch,pitch))return false;
+  if(settings.yaw!==undefined&&!within(settings.yaw,yaw))return false;
+  if(settings.damping!==undefined&&!within(settings.damping,damping))return false;
+  if(settings.foregroundFade!==undefined&&!within(settings.foregroundFade,foregroundFade))return false;
+  if(settings.backgroundFade!==undefined&&!within(settings.backgroundFade,backgroundFade))return false;
+  if(settings.threshold!==undefined&&!within(settings.threshold,threshold))return false;
+  if(settings.hysteresis!==undefined&&!within(settings.hysteresis,hysteresis))return false;
   if(settings.scenario!==undefined&&!['entry','multi','remap'].includes(settings.scenario))return false;
   if(settings.activity!==undefined&&!['manufacture','voyage'].includes(settings.activity))return false;
   return ordered(frames)&&ordered(inputs)
     &&frames.every(item=>Array.isArray(item.position)&&item.position.length===3&&item.position.every(Number.isFinite)
       &&(item.macroTarget===undefined||item.macroTarget===0||item.macroTarget===1)
+      &&(item.stage===undefined||Number.isInteger(item.stage)&&item.stage>=0&&item.stage<=2)
       &&(item.visitedDetail===undefined||typeof item.visitedDetail==='boolean')
       &&(item.activity===undefined||['manufacture','voyage'].includes(item.activity)))
     &&inputs.every(item=>[item.x,item.y,item.pixels].every(Number.isFinite));
