@@ -37,10 +37,10 @@ export interface SpatialHudProps {
 const LEVEL_LABELS:Record<string,string>={'overview':'总体层','research':'研究层'};
 const qualityLabel=(tier:QualityTier)=>tier==='lite'?'精简':'二维';
 
-function labelName(labels:Map<string,LabelRecord>|null,recordId:string|undefined):string{
+function labelName(labels:Map<string,LabelRecord>|null,recordId:string|undefined,recordLabel?:(id:string)=>string|undefined):string{
   if(!recordId)return '';
   const record=labels?.get(`record:${recordId}`)??labels?.get(recordId);
-  return record?.label??recordId;
+  return record?.label??recordLabel?.(recordId)??recordId;
 }
 
 /**
@@ -58,6 +58,7 @@ export function SpatialHud(props:SpatialHudProps){
     const camera=current.camera;
     const state=camera?.getState()??null;
     const labels=current.getLabels();
+    const recordLabel=current.runtime.adapter?.recordLabel;
     const navigation=current.getNavigation();
     const layerWeights=current.runtime.layerWeights;
     const layers=(current.runtime.projection?.layers??[]).map(layer=>({
@@ -73,9 +74,9 @@ export function SpatialHud(props:SpatialHudProps){
       quality:current.qualityTier,
       layers,
       navigation,
-      entryLabel:labelName(labels,navigation.entry),
-      breadcrumbLabels:navigation.breadcrumbs.slice(-4).map(id=>labelName(labels,id)),
-      emphasizedLabels:navigation.emphasized.map(id=>labelName(labels,id)),
+      entryLabel:labelName(labels,navigation.entry,recordLabel),
+      breadcrumbLabels:navigation.breadcrumbs.slice(-4).map(id=>labelName(labels,id,recordLabel)),
+      emphasizedLabels:navigation.emphasized.map(id=>labelName(labels,id,recordLabel)),
       labels:current.runtime.metrics.labels,
       interactive:!!camera,
     };

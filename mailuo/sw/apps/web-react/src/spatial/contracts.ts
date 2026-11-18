@@ -109,6 +109,7 @@ export interface LabelRecord {
 }
 
 export interface SpatialAdapterResult {
+  recordLabel:(id:string)=>string|undefined;
   projection:SpatialProjection;
   labels:Map<string,LabelRecord>;
   macroPositions:Map<ID,Vec3>;

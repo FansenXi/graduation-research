@@ -225,6 +225,10 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
   return {
     projection,
     labels,
+    recordLabel:id=>{
+      const record=input.records.get(id);
+      return record?resolveRecordLabel(record,presentation):undefined;
+    },
     macroPositions,
     nodePositions,
     macroBounds,

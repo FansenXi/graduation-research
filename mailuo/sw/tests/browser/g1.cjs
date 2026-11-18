@@ -487,10 +487,11 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
   console.log(mobile?'PASS 390 x 844 mobile viewport, evidence and 3D pinch remap':hasTouch?'PASS 3D simulated pinch, source, focus and macro remap':'PASS 3D wheel, source, focus and macro remap');
   assert.equal(await page.locator('.spatial-warnings').count(),0);
   await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.animating===false);
-  await screenshot(page,mobile?'g1-remap-3d-mobile':hasTouch?'g1-remap-3d-touch':'g1-remap-3d');
   const remapped=await page.evaluate(()=>window.__spatialDebug.snapshot());
   assert.equal(remapped.navigation.entry,'pendulum');
   assert.ok(remapped.navigation.breadcrumbs.includes('sea-trial'));
+  await page.getByLabel('访问路径').filter({hasText:'航海计时与船体摇摆'}).waitFor();
+  await screenshot(page,mobile?'g1-remap-3d-mobile':hasTouch?'g1-remap-3d-touch':'g1-remap-3d');
   await page.getByRole('button',{name:'关闭编辑面板',exact:true}).click();
   await page.getByRole('button',{name:'返回入口',exact:true}).click();
   await page.waitForFunction(()=>{
