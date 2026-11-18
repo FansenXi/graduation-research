@@ -12,3 +12,13 @@
 每项登记通过、失败或未执行，附截图、录屏或性能采样。模拟触屏、桌面浏览器与实体设备的证据分别记录。正式三维与 Motion Lab 的效果也分别判断。
 
 关联 GitHub #13、#14、#16、PR #18。当前桌面 Edge 生产验证与实体设备验收分开登记。
+
+## 复验构建
+
+首次实体设备复验可使用 b2d1458（PR #18 对应源码 0ec7cb8）的生产包。协调机上的归档为 _work/integration/mailuo-g1-b2d1458-device.zip，SHA-256 为 1A96A0BF360F6E663E24B8A4897F6F4166E191B74CF50AAD403FBC02CD25D64E。归档检查确认包含正式图谱、Motion Lab、静态资源和两套领域包。将解压目录用测试设备可达的 HTTP 服务提供，分别打开：
+
+- 二维探索 /?pack=history-seed
+- 三维探索 /?pack=history-seed&renderer=3d
+- 运动实验 /motion-lab.html
+
+同一生产构建已在 Edge 录制 Motion Lab 穿越及跨锚点返回，录屏和终点截图位于协调机 _work/integration/g1-production-b2d1458。录像用于审阅镜头运动，实体触屏和目标设备采样按上表单独记录。
