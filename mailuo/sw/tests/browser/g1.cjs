@@ -61,6 +61,7 @@ async function verifyCreation(browser){
   assert.equal(trace,'科斯特承接塔钟改装 → 工匠制造');
   console.log('PASS newly authored section remaps to its saved craft anchor',trace);
   await screenshot(page,'g1-create');
+  await page.context().close();
 }
 
 async function verifyArchiveVersions(browser){
@@ -111,6 +112,8 @@ async function verifyArchiveVersions(browser){
   assert.match(await restored.locator('fieldset fieldset ol li').nth(2).innerText(),/传播候选研究单元/);
   console.log('PASS archived version 2 restored as 4, then version 3 as 5');
   await screenshot(restored,'g1-restored');
+  await restored.context().close();
+  await page.context().close();
 }
 
 async function pinch(page,canvas,start,end){
@@ -154,8 +157,78 @@ async function verifyAtlasNavigation(browser,hasTouch=false){
   await page.locator('.status-bar').getByText('摆钟与精密计时',{exact:true}).waitFor();
   console.log(hasTouch?'PASS simulated touch cross-anchor exit and explicit return:':'PASS 2D cross-anchor exit and explicit return:',trace);
   await screenshot(page,hasTouch?'g1-remap-2d-touch':'g1-remap-2d');
+  await page.context().close();
 }
 
+async function verifyTelescopeRegression(browser){
+  const {page}=await newInstrumentedPage(browser);
+  await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
+  await page.getByRole('textbox',{name:'搜索知识对象'}).fill('望远镜');
+  await page.getByRole('button',{name:'望远镜',exact:true}).click();
+  await page.getByRole('button',{name:'进入专题：望远镜、磨镜与观测实践',exact:true}).click();
+  await page.getByRole('heading',{name:'磨镜讨论与书信传递',exact:true}).waitFor();
+  const scale=page.getByRole('slider',{name:'缩放比例'});
+  await scale.focus();
+  await scale.press('End');
+  const citation=page.getByRole('link',{name:'奥祖致奥尔登堡：评胡克磨镜机械',exact:true});
+  await citation.waitFor();
+  assert.match(await citation.getAttribute('href'),/makingscience\.royalsociety\.org\/items\/el_a_5\//);
+  await page.getByRole('button',{name:'木星斑点与卫星观测',exact:true}).click();
+  await scale.focus();
+  await scale.press('Home');
+  const trail=page.getByLabel('跨尺度导航路径');
+  await trail.waitFor();
+  assert.equal(await trail.innerText(),'木星斑点与卫星观测 → 望远镜天文观测');
+  await page.getByRole('button',{name:'返回专题入口',exact:true}).click();
+  await page.locator('.status-bar').getByText('望远镜',{exact:true}).waitFor();
+  await screenshot(page,'g1-regression-telescope');
+  await page.context().close();
+  console.log('PASS telescope context overview, correspondence source, remap and return');
+}
+async function startSpatialTiming(page){
+  if(!evidenceDir)return;
+  await page.evaluate(()=>{
+    const start=performance.now(),frames=[],longTasks=[],phases={};
+    let previous=start,frame=0;
+    const tick=now=>{
+      if(now>previous)frames.push(now-previous);
+      previous=now;
+      frame=requestAnimationFrame(tick);
+    };
+    frame=requestAnimationFrame(tick);
+    const observer=PerformanceObserver.supportedEntryTypes.includes('longtask')?
+      new PerformanceObserver(list=>longTasks.push(...list.getEntries().map(entry=>({at:entry.startTime-start,duration:entry.duration})))):
+      undefined;
+    observer?.observe({entryTypes:['longtask']});
+    window.g1SpatialTiming={
+      mark:name=>{phases[name]=performance.now()-start;},
+      finish:()=>{
+        cancelAnimationFrame(frame);
+        observer?.disconnect();
+        const snapshot=window.__spatialDebug.snapshot();
+        const gl=document.querySelector('.spatial-canvas-host canvas')?.getContext('webgl2');
+        const gpu=gl?.getExtension('WEBGL_debug_renderer_info');
+        return {sampleMs:performance.now()-start,frames,longTasks,phases,
+          viewport:[innerWidth,innerHeight],devicePixelRatio,userAgent:navigator.userAgent,
+          renderer:gpu?gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL):undefined,
+          spatial:{quality:snapshot.quality,metrics:snapshot.metrics,stats:snapshot.stats,navigation:snapshot.navigation}};
+      },
+    };
+  });
+}
+
+async function saveSpatialTiming(page,hasTouch){
+  if(!evidenceDir)return;
+  const evidence=await page.evaluate(()=>window.g1SpatialTiming.finish());
+  assert.ok(evidence.frames.length>4,'navigation sample should contain several frames');
+  const sorted=[...evidence.frames].sort((a,b)=>a-b);
+  const at=p=>sorted[Math.ceil(sorted.length*p)-1];
+  const summary={frames:sorted.length,p50Ms:at(.5),p95Ms:at(.95),maxMs:sorted.at(-1)};
+  fs.mkdirSync(evidenceDir,{recursive:true});
+  const route=hasTouch?'pinch':'wheel';
+  fs.writeFileSync(path.join(evidenceDir,'g1-spatial-'+route+'.json'),JSON.stringify({input:route,summary,...evidence},null,2));
+  console.log('G1 timing ('+route+')',summary);
+}
 async function verifySpatialNavigation(browser,hasTouch=false){
   const {page}=await newInstrumentedPage(browser,hasTouch);
   await page.goto(baseUrl+'/?pack=history-seed&renderer=3d');
@@ -166,17 +239,24 @@ async function verifySpatialNavigation(browser,hasTouch=false){
   const canvas=page.locator('.spatial-canvas-host canvas').first();
   const box=await canvas.boundingBox();
   const wheel=async(delta)=>{await page.mouse.move(box.x+box.width*.32,box.y+box.height*.52);await page.mouse.wheel(0,delta);};
+  await startSpatialTiming(page);
   if(hasTouch)await pinch(page,canvas,20,180);
   else await wheel(-1400);
   await page.getByRole('link',{name:/乌得勒支/}).first().waitFor({timeout:8000});
+  await page.evaluate(()=>window.g1SpatialTiming?.mark('evidenceVisible'));
   await page.getByRole('button',{name:'航海计时与船体摇摆',exact:true}).click();
+  await page.evaluate(()=>window.g1SpatialTiming?.mark('focusClicked'));
   await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.selectedId==='sea-trial');
+  await page.evaluate(()=>window.g1SpatialTiming?.mark('exitInput'));
   if(hasTouch)await pinch(page,canvas,180,20);
   else await wheel(1800);
 
   await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.navigation?.lastMacroTarget==='navigation',null,{timeout:8000});
+  await page.evaluate(()=>window.g1SpatialTiming?.mark('macroTargetSelected'));
+  await saveSpatialTiming(page,hasTouch);
   console.log(hasTouch?'PASS 3D simulated pinch, source, focus and macro remap':'PASS 3D wheel, source, focus and macro remap');
   await screenshot(page,hasTouch?'g1-remap-3d-touch':'g1-remap-3d');
+  await page.context().close();
 }
 
 (async()=>{
@@ -189,6 +269,7 @@ async function verifySpatialNavigation(browser,hasTouch=false){
     await verifyAtlasNavigation(browser,true);
     await verifySpatialNavigation(browser);
     await verifySpatialNavigation(browser,true);
+    await verifyTelescopeRegression(browser);
   }finally{
     await browser.close();
   }

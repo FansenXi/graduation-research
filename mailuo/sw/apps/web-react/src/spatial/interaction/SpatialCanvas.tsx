@@ -543,7 +543,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[]);
 
   const markReady=useCallback(()=>{
-    if(readyRef.current)return;
+    if(readyRef.current||!rigRef.current||fittedRigRef.current!==rigRef.current||!adapterRef.current)return;
     readyRef.current=true;
     const api=debugApiRef.current;
     if(api)api.ready=true;
@@ -789,6 +789,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handleZoomTo=useCallback((zoom:number)=>{
     const rigInstance=rigRef.current;
     if(!rigInstance)return;
+    userInteractedRef.current=true;
     // The semantic-zoom callback is published by the frame loop from the camera's actual zoom; publishing
     // the requested zoom up-front would make the parent swap layers before the camera arrives there.
     rigInstance.zoomToSemantic(zoom,motionRef.current.focusMs);
