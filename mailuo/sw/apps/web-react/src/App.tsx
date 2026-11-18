@@ -295,6 +295,14 @@ function App(){
     if(renderer==='3d')spatialControls.current?.zoomTo(target);
     else {setZoom(target);atlas.current?.zoomTo(target);}
   }
+  function exploreContextMember(recordId:string,activity:boolean){
+    setSelected(recordId);
+    const level=contextPolicy?.levels.find(level=>level.memberships===(activity?'activities':'all'));
+    if(!level||zoom>=level.minScale)return;
+    const target=(level.minScale+Math.min(level.maxScale,level.minScale+.5))/2;
+    if(renderer==='3d')spatialControls.current?.zoomTo(target);
+    else {setZoom(target);atlas.current?.zoomTo(target);}
+  }
   function contextMacroTarget(recordId:string){
     if(!context?.memberships.some(member=>member.subject.kind!=='claim'&&member.subject.id===recordId&&member.status!=='rejected'))return;
     return resolveMacroRegion(context,{kind:'record',id:recordId}).primaryMacroId;
@@ -417,6 +425,7 @@ function App(){
         controls={spatialControls}
         onReady={()=>setSpatialReady(true)}
         resolveMacroTarget={contextMacroTarget}
+        contextEntryId={entryAnchor||undefined}
         view={renderView??ws.view}
         presentation={ws.presentation}
         organization={ws.organization}
@@ -459,7 +468,7 @@ function App(){
           clearTimeout(autoSaveTimer.current);
           await saveLocal({session:ws.editor.exportSession(),viewSession:ws.viewEditor.exportSession(),organization:ws.organization??null,contexts,contextVersions});
           setWs({...ws,contexts,contextVersions});
-        }} onFocus={setSelected} onViewChange={()=>setRevision(value=>value+1)}/>}
+        }} onFocus={setSelected} onExplore={exploreContextMember} onViewChange={()=>setRevision(value=>value+1)}/>}
       {mode==='schema'&&<div className="form"><label className="field">类型 ID<input value={newType} onChange={e=>setNewType(e.target.value)}/></label><label className="field">类型名称<input value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label><label className="field">字段定义（每行：ID | 数据类型 | 显示名 | required）<textarea rows={9} value={fieldLines} onChange={e=>setFieldLines(e.target.value)}/></label><label className="field">字段重命名映射（已有类型升级时）<textarea rows={2} value={migrationRename} onChange={e=>setMigrationRename(e.target.value)}/></label><label className="field">明确删除字段 JSON 数组<textarea rows={2} value={migrationDrop} onChange={e=>setMigrationDrop(e.target.value)}/></label><label className="field">新增字段默认值 JSON 对象<textarea rows={2} value={migrationDefaults} onChange={e=>setMigrationDefaults(e.target.value)}/></label><button className="primary" onClick={publishSchema}>发布类型或执行迁移</button><p className="help">修改已使用的类型需走显式 Schema 迁移，不允许静默丢弃字段。</p></div>}
       {mode==='record'&&<div className="form"><label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({})}}>{types.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>{chosenType?.fields.map(f=><FieldInput key={f.id} field={f} value={values[f.id]??''} onChange={v=>setValues(old=>({...old,[f.id]:v}))}/>)}<button className="primary" onClick={createRecord}>创建新记录</button><button onClick={editSelected} disabled={!selectedRecord}>载入当前节点</button><button onClick={modifySelectedRecord} disabled={!selectedRecord||selectedRecord.typeId!==typeId}>更新当前记录</button></div>}
       {mode==='relation'&&<div className="form"><label className="field">关系类型<select value={relationType} onChange={e=>{setRelationType(e.target.value);setRelRoles({})}}>{relationTypes.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>{Object.entries(chosenRelation?.roles??{}).map(([role,rule])=><label className="field" key={role}>{role} · {rule.min}–{rule.max??'不限'} 个记录 ID<input value={relRoles[role]??''} placeholder="多个 ID 用逗号分隔" onChange={e=>setRelRoles(old=>({...old,[role]:e.target.value}))}/></label>)}{chosenRelation?.fields.map(f=><FieldInput key={f.id} field={f} value={relationValues[f.id]??''} onChange={v=>setRelationValues(old=>({...old,[f.id]:v}))}/>)}<button className="primary" onClick={createRelation}>建立关系</button></div>}

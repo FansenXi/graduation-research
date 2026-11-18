@@ -445,7 +445,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       applyFrame();
       requestAnimationFrame(()=>{if(!userInteractedRef.current)applyFrame();});
       if(propsRef.current.level!==overviewLevelRef.current){
-        navigator.enterDetail(propsRef.current.selectedId);
+        navigator.enterDetail(propsRef.current.contextEntryId??propsRef.current.selectedId);
+        if(propsRef.current.selectedId)navigator.noteFocus(propsRef.current.selectedId);
         navigator.markDetail(true);
       }
     }
@@ -502,7 +503,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(!rigInstance)return;
     const now=performance.now();
     if(enter){
-      navigator.enterDetail(propsRef.current.selectedId);
+      navigator.enterDetail(propsRef.current.contextEntryId??propsRef.current.selectedId);
+      if(propsRef.current.selectedId)navigator.noteFocus(propsRef.current.selectedId);
       navigator.markDetail(true);
       detailArmedRef.current=true;
     }else{
@@ -749,7 +751,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // A synthetic topic-group node is not a historical record; navigate via its primary macro anchor.
     const group=currentAdapter.groups.find(candidate=>candidate.renderId===requested);
     if(group)propsRef.current.onSelect(group.renderId);
-    const entryMacroId=navigator.enterDetail((group?group.macroIds[0]:requested)??null);
+    const entryMacroId=navigator.enterDetail((group?group.macroIds[0]:propsRef.current.contextEntryId??requested)??null);
     navigator.markDetail(true);
     const currentZoom=rigInstance.getState().zoom;
     const targetZoom=clamp(Math.max(currentAdapter.semantic.enterZoom*1.12,currentZoom*1.28),.2,6);

@@ -10,12 +10,13 @@ type Props={
   onChoose:(id:string)=>void;
   onSave:(documents:ResearchContextDocument[])=>Promise<void>;
   onFocus:(id:string)=>void;
+  onExplore:(id:string,activity:boolean)=>void;
   onViewChange:()=>void;
 };
 
 type ContextLayout={algorithm:string;positions:Record<string,Position>;fixed:Record<string,Position>};
 
-export function ResearchContextPanel({workspace,document,state,onChoose,onSave,onFocus,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,onChoose,onSave,onFocus,onExplore,onViewChange}:Props){
   const [draft,setDraft]=useState('');
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
@@ -147,6 +148,14 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
       }));
     const anchors=[...retained,...added];
     setStructured({...structured,context:{...structured.context,anchorIds:anchors.map(anchor=>anchor.id)},anchors});
+  }
+  function stepMember(resource:ResearchContextDocument,step:ResearchContextDocument['paths'][number]['steps'][number]){
+    const available=resource.memberships.filter(member=>member.status!=='rejected'&&member.subject.kind!=='claim'&&snapshot.records.has(member.subject.id));
+    if(step.membershipId)return available.find(member=>member.id===step.membershipId);
+    if(!step.sectionId)return;
+    const section=resource.sections.find(item=>item.id===step.sectionId);
+    const members=(section?.membershipIds??[]).map(id=>available.find(member=>member.id===id)).filter(member=>member!==undefined);
+    return members.find(member=>member.subject.kind==='activity'||resource.context.activityRecordIds.includes(member.subject.id))??members[0];
   }
   function describeStep(resource:ResearchContextDocument,step:ResearchContextDocument['paths'][number]['steps'][number]){
     const member=resource.memberships.find(item=>item.id===step.membershipId);
@@ -325,7 +334,12 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
         <button disabled={busy} onClick={pin}>保存固定位置</button>
       </details>
       {[...document.paths].sort((a,b)=>a.order-b.order).map(path=><details key={path.id}><summary>{path.label}</summary>
-        <ol>{path.steps.map((step,index)=><li key={index}>{describeStep(document,step)}</li>)}</ol>
+        <ol>{path.steps.map((step,index)=>{
+          const member=stepMember(document,step);
+          const title=describeStep(document,step);
+          return <li key={index}>{member?<button onClick={()=>onExplore(member.subject.id,
+            member.subject.kind==='activity'||document.context.activityRecordIds.includes(member.subject.id))}>{title}</button>:title}</li>;
+        })}</ol>
       </details>)}
       {document.context.coverageGaps?.map(gap=><p className="help" key={gap}>{gap}</p>)}
       {state?.sections.map(section=><section key={section.id}><h3>{section.label}</h3>

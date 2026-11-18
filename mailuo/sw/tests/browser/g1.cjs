@@ -294,6 +294,11 @@ async function verifyAtlasNavigation(browser,hasTouch=false){
   await page.getByRole('heading',{name:'摆钟与制造实践',exact:true}).waitFor();
   await page.getByRole('heading',{name:'作坊协作与技术传播',exact:true}).waitFor();
   const scale=page.getByRole('slider',{name:'缩放比例'});
+  await page.getByText('专题阅读路径',{exact:true}).click();
+  await page.getByRole('button',{name:'航海应用与使用限制',exact:true}).click();
+  await page.getByRole('button',{name:'航海计时与船体摇摆',exact:true}).waitFor();
+  assert.ok(Number(await scale.inputValue())<2.1,'reading path should open the activity before its evidence');
+  await page.getByText('专题阅读路径',{exact:true}).click();
   await scale.focus();
   await scale.press('End');
   await page.getByRole('link',{name:/乌得勒支/}).first().waitFor({timeout:6000});
@@ -402,9 +407,15 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
   const canvas=page.locator('.spatial-canvas-host canvas').first();
   const box=await canvas.boundingBox();
   const wheel=async(delta)=>{await page.mouse.move(box.x+box.width*.32,box.y+box.height*.52);await page.mouse.wheel(0,delta);};
+  if(!hasTouch){
+    await page.getByText('专题阅读路径',{exact:true}).click();
+    await page.getByRole('button',{name:'航海应用与使用限制',exact:true}).click();
+    await page.getByRole('button',{name:'航海计时与船体摇摆',exact:true}).waitFor();
+    await page.getByText('专题阅读路径',{exact:true}).click();
+  }
   if(!mobile)await startSpatialTiming(page);
   if(hasTouch)await pinch(page,canvas,mobile?10:20,mobile?90:180,mobile);
-  else await wheel(-1400);
+  else await wheel(-500);
   await page.getByRole('link',{name:/乌得勒支/}).first().waitFor({timeout:8000});
   await page.evaluate(()=>window.g1SpatialTiming?.mark('evidenceVisible'));
   await page.getByRole('button',{name:'航海计时与船体摇摆',exact:true}).click();
@@ -412,7 +423,12 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
   await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.selectedId==='sea-trial');
   await page.evaluate(()=>window.g1SpatialTiming?.mark('exitInput'));
   if(hasTouch)await pinch(page,canvas,mobile?90:180,mobile?10:20,mobile);
-  else await wheel(1800);
+  else {
+    // A single wheel event is clamped. Scroll across the exit threshold from the focused activity.
+    await wheel(320);
+    await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.zoom<1.9);
+    await wheel(320);
+  }
 
   await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.navigation?.lastMacroTarget==='navigation',null,{timeout:8000});
   await page.evaluate(()=>window.g1SpatialTiming?.mark('macroTargetSelected'));
