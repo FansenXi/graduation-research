@@ -1,19 +1,25 @@
 import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
-import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,ID} from '../../core-model/src/index.js';
+import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {WorkspaceEditor} from '../../command-engine/src/index.js';
-export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];}
+export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];contextVersions?:unknown[];organization?:DataOrganization;}
 export function exportPack(id:string,s:GraphSnapshot,schema:SchemaRegistry,views:ViewDefinition[]=[],contexts:unknown[]=[]):PortablePack{
  return {format:'mailuo-workspace',formatVersion:'0.5.1',id,schema:schema.toJSON(),records:[...s.records.values()],relations:[...s.relations.values()],sources:[...s.sources.values()],views:structuredClone(views),contexts:structuredClone(contexts)};
 }
-export function importPack(pack:PortablePack):{editor:WorkspaceEditor;views:ViewDefinition[];contexts?:unknown[]}{
+export function importPack(pack:PortablePack):{editor:WorkspaceEditor;views:ViewDefinition[];contexts?:unknown[];contextVersions?:unknown[];organization?:DataOrganization}{
  if(pack.format!=='mailuo-workspace'||pack.formatVersion!=='0.5.1')throw Error('unsupported package');
+ const organization=pack.organization;
+ if(organization!==undefined&&(!organization||typeof organization.version!=='number'||!Array.isArray(organization.lineages)
+   ||organization.lineages.some(lineage=>!lineage||typeof lineage.id!=='string'||!Array.isArray(lineage.skeletonIds)
+     ||!Array.isArray(lineage.steps)||lineage.steps.some(step=>!step||typeof step.recordId!=='string')))){
+   throw Error('invalid package organization');
+ }
  const schema=new SchemaRegistry(pack.schema);
  const unique=<T extends {id:string}>(items:T[],label:string):Map<string,T>=>{const m=new Map<string,T>();for(const item of items){if(m.has(item.id))throw Error(`duplicate ${label} ${item.id}`);m.set(item.id,item);}return m;};
  const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
  for(const record of snapshot.records.values()){const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);}
  for(const relation of snapshot.relations.values()){const valid=schema.validateRelation(relation,snapshot.records);if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);}
- return {editor:new WorkspaceEditor(snapshot,schema),views:structuredClone(pack.views),contexts:pack.contexts===undefined?undefined:structuredClone(pack.contexts)};
+ return {editor:new WorkspaceEditor(snapshot,schema),views:structuredClone(pack.views),contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(organization)};
 }
 export function joinPack(base:PortablePack,extension:PortablePack):PortablePack{
  const records=new Map(base.records.map(r=>[r.id,r]));const relations=new Map(base.relations.map(r=>[r.id,r]));const sources=new Map(base.sources.map(r=>[r.id,r]));
@@ -39,6 +45,8 @@ export function exportPackArchive(pack:PortablePack):Uint8Array {
     'relations.json':JSON.stringify(pack.relations),
     'sources.json':JSON.stringify(pack.sources),
     'views.json':JSON.stringify(pack.views),
+    ...(pack.organization?{'organization.json':JSON.stringify(pack.organization)}:{}),
+    ...(pack.contextVersions?.length?{'context-versions.json':JSON.stringify(pack.contextVersions)}:{}),
     ...(pack.contexts?.length?{'contexts.json':JSON.stringify(pack.contexts)}:{})
   };
   return encodeZip(files);
@@ -47,9 +55,9 @@ export function importPackArchive(bytes:Uint8Array):ReturnType<typeof importPack
   const files=decodeZip(bytes);
   const required=['manifest.json','schema.json','records.json','relations.json','sources.json','views.json'];
   if(required.some(p=>!Object.prototype.hasOwnProperty.call(files,p)))throw Error('invalid archive contents');
-  if(Object.keys(files).some(p=>!required.includes(p)&&p!=='contexts.json'))throw Error('invalid archive contents');
+  if(Object.keys(files).some(p=>!required.includes(p)&&p!=='contexts.json'&&p!=='organization.json'&&p!=='context-versions.json'))throw Error('invalid archive contents');
   const manifest=JSON.parse(files['manifest.json']!);
   if(manifest.format!=='mailuo-archive'||manifest.version!==1||typeof manifest.packId!=='string')throw Error('invalid archive manifest');
-  const pack:PortablePack={format:'mailuo-workspace',formatVersion:'0.5.1',id:manifest.packId,schema:JSON.parse(files['schema.json']!),records:JSON.parse(files['records.json']!),relations:JSON.parse(files['relations.json']!),sources:JSON.parse(files['sources.json']!),views:JSON.parse(files['views.json']!),contexts:files['contexts.json']?JSON.parse(files['contexts.json']):undefined};
+  const pack:PortablePack={format:'mailuo-workspace',formatVersion:'0.5.1',id:manifest.packId,schema:JSON.parse(files['schema.json']!),records:JSON.parse(files['records.json']!),relations:JSON.parse(files['relations.json']!),sources:JSON.parse(files['sources.json']!),views:JSON.parse(files['views.json']!),organization:files['organization.json']!==undefined?JSON.parse(files['organization.json']):undefined,contextVersions:files['context-versions.json']!==undefined?JSON.parse(files['context-versions.json']):undefined,contexts:files['contexts.json']?JSON.parse(files['contexts.json']):undefined};
   return importPack(pack);
 }

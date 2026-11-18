@@ -435,6 +435,22 @@
     "file": "bundles/mb04/records.jsonl",
     "typeId": "history.research_practice"
   },
+  "utrecht-tower-clock": {
+    "file": "bundles/mb04/records.jsonl",
+    "typeId": "history.instrument"
+  },
+  "utrecht-cathedral-chapter": {
+    "file": "bundles/mb04/records.jsonl",
+    "typeId": "history.institution"
+  },
+  "utrecht-clock-contract": {
+    "file": "bundles/mb04/records.jsonl",
+    "typeId": "history.document"
+  },
+  "utrecht-clock-contracting": {
+    "file": "bundles/mb04/records.jsonl",
+    "typeId": "history.event"
+  },
   "mersenne": {
     "file": "bundles/mb05/records.jsonl",
     "typeId": "history.person"

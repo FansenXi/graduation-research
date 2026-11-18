@@ -19,9 +19,9 @@ const specs=[
   ['letters','磨镜讨论与书信传递',['m:critique','m:l1665','m:l1666','m:l1666may','m:hooke','m:auzout','m:oldenburg','m:huygens'],[['telescope',1],['optics',.8]]],
   ['observation','观测与刊行',['m:jupiter','early-observation','harriot','starry','m:publication'],[['galobs',1],['telescope',.85],['printing',.75]]],
  ]],
- ['timekeeping','摆研究、钟表制造与航海计时',['pendulum','measurement','craft','navigation','galobs'],['seed:source:mb04'],[
+ ['timekeeping','摆研究、钟表制造与航海计时',['pendulum','measurement','craft','navigation','galobs'],['seed:source:mb04','source:utrecht-clock-contract'],[
   ['pendulum','摆的研究问题',['isochronism','galileo','m:huygens'],[['pendulum',1],['measurement',.85]]],
-  ['clocks','摆钟与制造实践',['pendulum-clock','coster','fromanteel','clockmaking'],[['craft',1],['measurement',.85]]],
+  ['clocks','摆钟与制造实践',['pendulum-clock','coster','fromanteel','clockmaking','utrecht-clock-contracting','utrecht-tower-clock','utrecht-clock-contract','utrecht-cathedral-chapter'],[['craft',1],['measurement',.85]]],
   ['at-sea','航海应用与使用限制',['sea-trial'],[['navigation',1],['measurement',.9],['galobs',.84]]],
  ]],
  ['tycho-kepler','第谷观测体系与鲁道夫星表',['tycho','measurement','kepler','ephemerides','log'],['seed:source:mb02'],[
@@ -68,10 +68,18 @@ const documents=specs.map(([key,label,macroAnchorIds,sourceIds,groups])=>{
    statement:relation.fields.description,evidence:{sourceIds:relation.fields.source_ids,relationIds:[relation.id]},reviewStatus:'catalogued',author,createdAt:at,
    provenance:[{kind:'relation',id:relation.id}]});
  }
+ if(key==='timekeeping'){
+  const relation=relations.find(row=>row.typeId==='history.rel.documented_by'&&row.roles.source.includes('utrecht-clock-contracting'));
+  claims.push({id:id+':claim:utrecht-contract-terms',contextId:id,
+   subjectIds:['coster','utrecht-cathedral-chapter','utrecht-tower-clock','utrecht-clock-contract'],activityIds:['utrecht-clock-contracting'],
+   statement:relation.fields.description,evidence:{sourceIds:relation.fields.source_ids,relationIds:[relation.id],
+    note:'附录 III，第 77 页合同正文。文首记 1658 年 4 月 19 日，末尾科斯特署于海牙，记 5 月 1 日。参事会 5 月 3 日批准见编者注。条款本身只支持合同义务。'},
+   reviewStatus:'source_claim',author,createdAt:at,provenance:[{kind:'relation',id:relation.id}]});
+ }
  const sectionIds=sections.map(row=>row.id);
  const episodes=sections.map((section,i)=>({id:section.id+':episode',sectionId:section.id,label:section.label,
   question:questions[key][i],membershipIds:section.membershipIds,
-  claimIds:key==='telescope'&&i===1?claims.map(claim=>claim.id):[]}));
+  claimIds:(key==='telescope'||key==='timekeeping')&&i===1?claims.map(claim=>claim.id):[]}));
  const paths=[{id:id+':path',contextId:id,label:'专题阅读路径',order:0,steps:sectionIds.map(sectionId=>({sectionId})),
   provenance:[editorial('编排阅读顺序。')]}];
  const views=['topic_overview','activity_view','evidence_view'].map((level,index)=>({id:id+':view:'+level,contextId:id,level,
@@ -80,7 +88,8 @@ const documents=specs.map(([key,label,macroAnchorIds,sourceIds,groups])=>{
   description:'根据现有科技史种子语料编排的研究语境示例。',focusRecordIds:macroAnchorIds.slice(0,2),macroAnchorIds,sourceIds,
   activityRecordIds:[...new Set(memberships.filter(row=>row.subject.kind==='activity').map(row=>row.subject.id))],
   sectionIds,anchorIds:anchors.map(row=>row.id),pathIds:paths.map(row=>row.id),viewIds:views.map(row=>row.id),claimIds:claims.map(row=>row.id),
-  status:'draft',author,version:1,createdAt:at,updatedAt:at,revisionHistory:[{revision:1,at,author,summary:'从种子语料生成研究语境',ops:0}],
+  status:'draft',author,version:key==='timekeeping'?2:1,createdAt:at,updatedAt:at,revisionHistory:[{revision:1,at,author,summary:'从种子语料生成研究语境',ops:0},
+   ...(key==='timekeeping'?[{revision:2,at,author,summary:'补入塔钟改装及合同出处',ops:5}]:[])],
   coverageGaps:['现有分片仅覆盖选定实例。待补原始文献位置及部分关系的证据核查。']},sections,memberships,anchors,paths,views,claims,episodes};
 });
 parseResearchContextDocuments(documents,refs);

@@ -27,3 +27,5 @@ V0.5 十一项和研究语境、跨骨架导航、知识与视图解耦三个专
 Inspect Mode 属于 P1 开发基础设施。报告使用真实运行状态并标明当前对象或关系、视图、锚点、布局、缩放、重现步骤和截图。诊断用于区分史料、语境、投影、布局和导航问题。GitHub 草稿由操作者检查和提交。详见 #9。
 
 [长期产品路线](docs/roadmap/PRODUCT_DIRECTION.md) 约束编辑器、真实案例和 Agent Harness 的推进顺序。现阶段以人工构建摆钟案例验证产品。
+
+G1 评审遵循[模块边界](docs/design/G1_BOUNDARIES.md)与[空间交互运动规范](docs/design/SPATIAL_INTERACTION_V0.1.md)。B/A 共同交付可调原型，正式接入前由 F 组织用户审阅、E 独立复核。

@@ -110,13 +110,22 @@ export class SpatialNavigator {
    * Compute the macro re-map when the camera drops back below the research-layer exit threshold.
    * Only a *switched* result moves the camera; the returned decision is applied by the shell.
    */
-  exitRemap():ExitRemapDecision|null{
+  exitRemap(contextTarget?:ID):ExitRemapDecision|null{
     const adapter=this.deps.getAdapter();
     const camera=this.deps.getCameraState();
     const runtime=this.deps.getRuntime();
     if(!adapter||!camera)return null;
     const motion=this.deps.getMotion();
     const selected=this.deps.getSelectedId();
+    const contextPosition=contextTarget&&adapter.macroPositions.get(contextTarget);
+    if(contextTarget&&contextPosition){
+      runtime?.emphasizedIds.clear();
+      runtime?.emphasizedIds.set(contextTarget,1);
+      this.lastMacroTarget=contextTarget;
+      this.detail=false;
+      return {focus:[...contextPosition],distance:Math.max(1,camera.fitDistance*.92),
+        duration:motion.detailExitMs,emphasized:[contextTarget],reason:'context-anchor'};
+    }
     const focusIds=this.pickFocusIds(adapter,selected,camera.target);
     if(focusIds.length===0)return null;
     const relations=relationsFromProjection(adapter);

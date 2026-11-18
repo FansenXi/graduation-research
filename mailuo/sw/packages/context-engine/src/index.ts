@@ -1,5 +1,5 @@
 export * from './types.js';
-export {parseResearchContextDocument, parseResearchContextDocuments, parseActivityTypeIds, parseContextProjectionConfig} from './validation.js';
+export {parseResearchContextDocument, parseResearchContextDocuments, parseResearchContextVersion, parseActivityTypeIds, parseContextProjectionConfig} from './validation.js';
 export {buildActivityIndex, activityOf} from './activity.js';
 export {buildRelationIndex, levelForScale, projectContextAtScale, resolveMacroRegion} from './projection.js';
 export {ContextEditor, type ContextEditOp} from './editor.js';

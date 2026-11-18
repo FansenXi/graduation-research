@@ -10,11 +10,11 @@ import {loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {ResearchContextPanel} from './ResearchContextPanel';
-import {parseContextProjectionConfig,projectContextAtScale} from '../../../packages/context-engine/src/index.js';
+import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {readForcedRenderer,webglSupport} from './spatial/quality';
-import type {RendererMode} from './spatial/contracts';
+import type {RendererMode,SpatialHandle} from './spatial/contracts';
 import './style.css';
 
 type Mode='explore'|'record'|'relation'|'schema'|'source'|'context';
@@ -240,8 +240,16 @@ function App(){
     const raw=(ws?.view.semanticProjection as SemanticConfig|undefined)??{granularityField:legacyPresentation.fieldRoles.tier,overviewTiers:['macro'],rules:[{id:'overview',enterZoom:0,exitZoom:0,allowedTiers:['macro']}],portalLinks:{}};
     return new SemanticProjector(ws?.presentation?{...raw,fieldRoles:{tier:ws.presentation.fieldRoles.tier,scope:ws.presentation.fieldRoles.scope||undefined}}:raw);
   },[ws?.view,ws?.presentation]);
-  useEffect(()=>{let active=true;(async()=>{const cached=await restoreLocal();return cached??loadInitial();})().then(data=>{if(active){setWs(data);setTypeId(data.editor.schema.listRecordTypes()[0]?.id??'');setRelationType(data.editor.schema.toJSON().relationTypes[0]?.id??'');}}).catch(e=>setNotice(String(e)));return ()=>{active=false};},[]);
-  useEffect(()=>{if(!ws)return;const timer=setTimeout(()=>saveLocal({session:ws.editor.exportSession(),viewSession:ws.viewEditor.exportSession(),contexts:ws.contexts}).catch(e=>setNotice(`无法保存：${String(e)}`)),350);return ()=>clearTimeout(timer);},[ws,revision]);
+  const importedDuringStartup=useRef(false);
+  useEffect(()=>{let active=true;(async()=>{const cached=await restoreLocal();return cached??loadInitial();})().then(data=>{if(active&&!importedDuringStartup.current){setWs(data);setTypeId(data.editor.schema.listRecordTypes()[0]?.id??'');setRelationType(data.editor.schema.toJSON().relationTypes[0]?.id??'');}}).catch(e=>setNotice(String(e)));return ()=>{active=false};},[]);
+  const autoSaveTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  useEffect(()=>{
+    if(!ws)return;
+    const timer=setTimeout(()=>saveLocal({session:ws.editor.exportSession(),viewSession:ws.viewEditor.exportSession(),organization:ws.organization??null,contexts:ws.contexts,contextVersions:ws.contextVersions})
+      .catch(e=>setNotice(`无法保存：${String(e)}`)),350);
+    autoSaveTimer.current=timer;
+    return ()=>clearTimeout(timer);
+  },[ws,revision]);
   // A browser without WebGL must not silently lose the 3D capability notice.
   useEffect(()=>{if(webglSupport().webgl||readForcedRenderer())return;setNotice('当前浏览器缺少 WebGL，已使用二维模式；三维渲染不可用。');},[]);
   // Keep a minimal debug surface in 2D mode so acceptance scripts can observe the renderer mode.
@@ -262,8 +270,45 @@ function App(){
   const snapshot=wsSnapshot,types=ws?.editor.schema.listRecordTypes()??[],relationTypes=ws?.editor.schema.toJSON().relationTypes??[];
   const relationsList=useMemo(()=>wsSnapshot?[...wsSnapshot.relations.values()]:[],[wsSnapshot]);
   const [contextId,setContextId]=useState('');
+  const [entryAnchor,setEntryAnchor]=useState('');
+  const [returnPath,setReturnPath]=useState<{from:string;to:string}>();
+  const previousAtlasScale=useRef<number|undefined>(undefined);
   const context=ws?.contexts?.find(item=>item.context.id===contextId);
   const contextPolicy=useMemo(()=>ws?.view.contextProjection?parseContextProjectionConfig(ws.view.contextProjection):null,[ws?.view]);
+  const spatialControls=useRef<SpatialHandle|null>(null);
+  const overviewLevel=contextPolicy?.levels.find(level=>level.contextVisible&&level.sections==='headers');
+  const entryContexts=overviewLevel?(ws?.contexts??[]).filter(item=>
+    item.context.id!==contextId&&item.context.macroAnchorIds.includes(selected)):[];
+  function openContextFromAnchor(id:string){
+    if(!overviewLevel)return;
+    const target=(overviewLevel.minScale+overviewLevel.maxScale)/2;
+    setContextId(id);
+    setEntryAnchor(selected);
+    setReturnPath(undefined);
+    setMode('context');
+    if(renderer==='3d')spatialControls.current?.zoomTo(target);
+    else {setZoom(target);atlas.current?.zoomTo(target);}
+  }
+  function contextMacroTarget(recordId:string){
+    if(!context?.memberships.some(member=>member.subject.kind!=='claim'&&member.subject.id===recordId&&member.status!=='rejected'))return;
+    return resolveMacroRegion(context,{kind:'record',id:recordId}).primaryMacroId;
+  }
+  function onAtlasZoom(scale:number){
+    const previous=previousAtlasScale.current;
+    previousAtlasScale.current=scale;
+    setZoom(scale);
+    if(!context||!overviewLevel||previous===undefined||previous<overviewLevel.minScale||scale>=overviewLevel.minScale)return;
+    const target=contextMacroTarget(selected);
+    if(!target||!snapshot?.records.has(target)||target===selected)return;
+    setReturnPath({from:selected,to:target});
+    setSelected(target);
+  }
+  function returnToAtlasEntry(){
+    if(!entryAnchor||!overviewLevel)return;
+    previousAtlasScale.current=undefined;
+    setSelected(entryAnchor);
+    atlas.current?.zoomTo(Math.max(MIN_SCALE,overviewLevel.minScale*.8));
+  }
   const contextState=context&&contextPolicy?projectContextAtScale(context,contextPolicy,zoom,selected):undefined;
   const projection=useMemo(()=>{
     if(!snapshot)return null;
@@ -327,7 +372,7 @@ function App(){
   const editSelected=()=>{if(!selectedRecord)return;setTypeId(selectedRecord.typeId);setValues(Object.fromEntries(Object.entries(selectedRecord.fields).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)])));setMode('record');};
   const saveSource=()=>transact(ed=>{if(!sourceId||!sourceTitle)throw Error('请填写来源 ID 和标题');ed.transact([{type:'source.upsert',value:{id:sourceId,title:sourceTitle,uri:sourceUri,reviewStatus:'unverified'}}]);setSourceId(`source:${crypto.randomUUID()}`);setSourceTitle('');setSourceUri('');});
   const updateUndo=(direction:'undo'|'redo')=>{if(!ws)return;const succeeded=direction==='undo'?ws.editor.undo():ws.editor.redo();if(succeeded){setRevision(x=>x+1);setNotice(direction==='undo'?'已撤销':'已重做');}};
-  const importFile=async(e:ChangeEvent<HTMLInputElement>)=>{const file=e.target.files?.[0];if(!file)return;try{const next=file.name.endsWith('.zip')?parseWorkspaceArchive(new Uint8Array(await file.arrayBuffer())):parseWorkspace(await file.text());setWs(next);setRevision(x=>x+1);setNotice(`已导入 ${next.editor.snapshot.records.size} 条对象记录`);}catch(error){setNotice(`导入已拒绝：${String(error)}`);}finally{e.target.value='';}};
+  const importFile=async(e:ChangeEvent<HTMLInputElement>)=>{const file=e.target.files?.[0];if(!file)return;try{const next=file.name.endsWith('.zip')?parseWorkspaceArchive(new Uint8Array(await file.arrayBuffer())):parseWorkspace(await file.text());importedDuringStartup.current=true;setWs(next);setRevision(x=>x+1);setNotice(`已导入 ${next.editor.snapshot.records.size} 条对象记录`);}catch(error){setNotice(`导入已拒绝：${String(error)}`);}finally{e.target.value='';}};
   return <div className="workspace">
     <header className="bar"><div className="brand">脉络 <span>ATLAS / 0.5</span></div><nav className="toolbar" aria-label="工作模式">
       {(['explore','record','relation','schema','source','context'] as const).map(x=><button key={x} className={mode===x?'active':''} onClick={()=>setMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
@@ -337,6 +382,8 @@ function App(){
     </nav></header>
     <main className="canvas-frame">{ws&&projection?(renderer==='3d'
       ?<SpatialWorkspace
+        controls={spatialControls}
+        resolveMacroTarget={contextMacroTarget}
         view={renderView??ws.view}
         presentation={ws.presentation}
         organization={ws.organization}
@@ -354,9 +401,11 @@ function App(){
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={reason=>{setRenderer('2d');try{window.localStorage.setItem('mailuo.renderer.v1','2d');}catch{/* ignore */}setNotice(`三维渲染不可用：${reason}；已切换到二维模式`);}}
       />
-      :<CanvasAtlas ws={ws} projection={projection} view={renderView??ws.view} zoom={zoom} onZoom={setZoom} selected={selected} onSelect={setSelected} controls={atlas}/>):<div className="loading">正在装载知识网络…</div>}
+      :<CanvasAtlas ws={ws} projection={projection} view={renderView??ws.view} zoom={zoom} onZoom={onAtlasZoom} selected={selected} onSelect={setSelected} controls={atlas}/>):<div className="loading">正在装载知识网络…</div>}
       <div className="atlas-heading"><div className="eyebrow">MATHEMATICS · PHYSICS · HISTORY</div><h1>知识的形成与传递</h1></div>
       <div className="floating-search"><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onChange={e=>setSearch(e.target.value)}/>{search&&<div className="search-results">{[...snapshot?.records.values()??[]].filter(r=>getName(r,ws?.presentation).includes(search)).slice(0,12).map(r=><button key={r.id} onClick={()=>{setSelected(r.id);setSearch('')}}>{getName(r,ws?.presentation)}</button>)}</div>}
+        {entryContexts.map(item=><button className="zoom-chip" key={item.context.id}
+          onClick={()=>openContextFromAnchor(item.context.id)}>进入专题：{item.context.label}</button>)}
         {alternatePack&&<a className="corpus-switch" href={alternatePack.href}>{alternatePack.label}</a>}
         {semanticConfig?.detailBundles&&<select className="corpus-topics" aria-label="选择研究专题" value={selected.startsWith('group:')?selected:''} onChange={e=>{if(e.target.value)setSelected(e.target.value);}}>
           <option value="">选择研究专题</option>
@@ -365,11 +414,18 @@ function App(){
       </div>
       {renderer==='3d'
         ?<footer className="status-bar status-bar-3d"><span>{selectedName||'全局网络'}</span><span>{levelRule?.label??projection?.level??''} · {visibleCount} 个可见对象{hiddenCount>0?` · ${hiddenCount} 项细节待展开`:''}</span><span className="zoom-hint">三维知识空间 · 拖动平移 / 滚轮缩放 / 双击深入 · 操作面板见画布角标</span><span className="renderer-badge">三维</span></footer>
-        :<footer className="status-bar"><span>{selectedName||'全局网络'}</span><span>{levelRule?.label??projection?.level??''} · {visibleCount} 个可见对象{hiddenCount>0?` · ${hiddenCount} 项细节待展开`:''}</span>{nextLevelRule&&projection?.level===semanticRules[0]?.id&&<span className="zoom-hint">放大到 {nextLevelRule.enterZoom.toFixed(2)}× 或按「细节」展开</span>}<label>尺度 <input aria-label="缩放比例" type="range" min={MIN_SCALE} max={MAX_SCALE} step="0.01" value={clampScale(zoom)} onChange={e=>{const value=clampScale(Number(e.target.value));setZoom(value);atlas.current?.zoomTo(value);}}/></label><span>{zoom.toFixed(2)}×</span><button className="zoom-chip" onClick={()=>atlas.current?.fit()}>总体</button><button className="zoom-chip" onClick={()=>atlas.current?.detail()}>细节</button></footer>}
+        :<footer className="status-bar"><span>{selectedName||'全局网络'}</span><span>{levelRule?.label??projection?.level??''} · {visibleCount} 个可见对象{hiddenCount>0?` · ${hiddenCount} 项细节待展开`:''}</span>{nextLevelRule&&projection?.level===semanticRules[0]?.id&&<span className="zoom-hint">放大到 {nextLevelRule.enterZoom.toFixed(2)}× 或按「细节」展开</span>}<label>尺度 <input aria-label="缩放比例" type="range" min={MIN_SCALE} max={MAX_SCALE} step="0.01" value={clampScale(zoom)} onChange={e=>{const value=clampScale(Number(e.target.value));setZoom(value);atlas.current?.zoomTo(value);}}/></label><span>{zoom.toFixed(2)}×</span>{returnPath&&<span aria-label="跨尺度导航路径">{getName(snapshot?.records.get(returnPath.from),ws?.presentation)} → {getName(snapshot?.records.get(returnPath.to),ws?.presentation)}</span>}{context&&entryAnchor&&<button className="zoom-chip" onClick={returnToAtlasEntry}>返回专题入口</button>}<button className="zoom-chip" onClick={()=>atlas.current?.fit()}>总体</button><button className="zoom-chip" onClick={()=>atlas.current?.detail()}>细节</button></footer>}
     </main>
     {mode!=='explore'&&<aside className="inspector" aria-label="研究编辑器"><div className="inspector-title"><span>{mode==='schema'?'定义记录类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':'资料来源'}</span><button aria-label="关闭编辑面板" onClick={()=>setMode('explore')}>×</button></div>
-      {mode==='context'&&ws&&<ResearchContextPanel workspace={ws} document={context} state={contextState} onChoose={setContextId}
-        onSave={contexts=>setWs({...ws,contexts})} onFocus={setSelected} onViewChange={()=>setRevision(value=>value+1)}/>}
+      {mode==='context'&&ws&&<ResearchContextPanel workspace={ws} document={context} state={contextState} onChoose={id=>{setContextId(id);if(id!==contextId){setEntryAnchor('');setReturnPath(undefined);}}}
+        onSave={async contexts=>{
+          const versions=new Map((ws.contextVersions??[]).map(item=>[JSON.stringify([item.context.id,item.context.version]),item]));
+          for(const item of [...ws.contexts??[],...contexts])versions.set(JSON.stringify([item.context.id,item.context.version]),item);
+          const contextVersions=[...versions.values()];
+          clearTimeout(autoSaveTimer.current);
+          await saveLocal({session:ws.editor.exportSession(),viewSession:ws.viewEditor.exportSession(),organization:ws.organization??null,contexts,contextVersions});
+          setWs({...ws,contexts,contextVersions});
+        }} onFocus={setSelected} onViewChange={()=>setRevision(value=>value+1)}/>}
       {mode==='schema'&&<div className="form"><label className="field">类型 ID<input value={newType} onChange={e=>setNewType(e.target.value)}/></label><label className="field">类型名称<input value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label><label className="field">字段定义（每行：ID | 数据类型 | 显示名 | required）<textarea rows={9} value={fieldLines} onChange={e=>setFieldLines(e.target.value)}/></label><label className="field">字段重命名映射（已有类型升级时）<textarea rows={2} value={migrationRename} onChange={e=>setMigrationRename(e.target.value)}/></label><label className="field">明确删除字段 JSON 数组<textarea rows={2} value={migrationDrop} onChange={e=>setMigrationDrop(e.target.value)}/></label><label className="field">新增字段默认值 JSON 对象<textarea rows={2} value={migrationDefaults} onChange={e=>setMigrationDefaults(e.target.value)}/></label><button className="primary" onClick={publishSchema}>发布类型或执行迁移</button><p className="help">修改已使用的类型需走显式 Schema 迁移，不允许静默丢弃字段。</p></div>}
       {mode==='record'&&<div className="form"><label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({})}}>{types.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>{chosenType?.fields.map(f=><FieldInput key={f.id} field={f} value={values[f.id]??''} onChange={v=>setValues(old=>({...old,[f.id]:v}))}/>)}<button className="primary" onClick={createRecord}>创建新记录</button><button onClick={editSelected} disabled={!selectedRecord}>载入当前节点</button><button onClick={modifySelectedRecord} disabled={!selectedRecord||selectedRecord.typeId!==typeId}>更新当前记录</button></div>}
       {mode==='relation'&&<div className="form"><label className="field">关系类型<select value={relationType} onChange={e=>{setRelationType(e.target.value);setRelRoles({})}}>{relationTypes.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>{Object.entries(chosenRelation?.roles??{}).map(([role,rule])=><label className="field" key={role}>{role} · {rule.min}–{rule.max??'不限'} 个记录 ID<input value={relRoles[role]??''} placeholder="多个 ID 用逗号分隔" onChange={e=>setRelRoles(old=>({...old,[role]:e.target.value}))}/></label>)}{chosenRelation?.fields.map(f=><FieldInput key={f.id} field={f} value={relationValues[f.id]??''} onChange={v=>setRelationValues(old=>({...old,[f.id]:v}))}/>)}<button className="primary" onClick={createRelation}>建立关系</button></div>}

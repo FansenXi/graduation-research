@@ -105,14 +105,14 @@
     {
       "path": "bundles/mb04/records.jsonl",
       "kind": "record",
-      "count": 6,
-      "sha256": "b1379b81230a999c511b6d0b5d4a315af6595692ac2385ff8a962d573184b9e2"
+      "count": 10,
+      "sha256": "7b926fc930a55cebaae4cbdb5827214ebb975b2bd8078aa1c81618c504fa6e7c"
     },
     {
       "path": "bundles/mb04/relations.jsonl",
       "kind": "relation",
-      "count": 7,
-      "sha256": "b19651b58adcff3e21eda728b487bb5cdcefaa6cdd2d1c33b51b0871d4715e62"
+      "count": 11,
+      "sha256": "8d8d4212e1a521e5ce8d8c91b7efb8840103550b42adc4fbdc88603a7bc426c0"
     },
     {
       "path": "bundles/mb05/records.jsonl",
@@ -165,8 +165,8 @@
     {
       "path": "data/sources/seed-bibliography.jsonl",
       "kind": "source",
-      "count": 8,
-      "sha256": "863650b4cc4990ce34536f3b3464a6a697e492f9c2af8870e327442f0b0f0c4a"
+      "count": 9,
+      "sha256": "fb3fdeebecb78f133809ea8bf35506020046fda3a87742a6dc48d6f80462724f"
     }
   ],
   "indexes": {

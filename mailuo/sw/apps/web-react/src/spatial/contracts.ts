@@ -224,6 +224,7 @@ export interface PreviewProps {
 }
 
 export interface SpatialCanvasProps {
+  resolveMacroTarget?:(recordId:string)=>string|undefined;
   adapter:SpatialAdapterResult;
   selectedId:string|null;
   hoveredId:string|null;
@@ -246,6 +247,8 @@ export interface SpatialCanvasProps {
 }
 
 export interface SpatialWorkspaceProps {
+  resolveMacroTarget?:(recordId:string)=>string|undefined;
+  controls?:{current:SpatialHandle|null};
   view:ViewDefinition;
   /** Resolved presentation contract from the workspace (schema + view + legacy fallbacks). */
   presentation?:PresentationConfig;

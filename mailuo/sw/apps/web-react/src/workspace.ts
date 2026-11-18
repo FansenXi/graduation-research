@@ -1,13 +1,13 @@
 import {SchemaRegistry} from '../../../packages/schema-engine/src/index.js';
 import {WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
 import type {DataOrganization,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {parseResearchContextDocuments,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
+import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {ShardedPackReader,loadPackBundle,webAssetLoader} from '../../../packages/data-engine/src/index.js';
 import {mergePresentationPolicy,resolvePresentation,type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
 import {exportPack,importPack,exportPackArchive,importPackArchive,type PortablePack} from '../../../packages/package-io/src/index.js';
 import {ViewEditor,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
 
-export type Workspace = {editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[]};
+export type Workspace = {editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[]};
 export const contextReferences=(snapshot:GraphSnapshot)=>({
   recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys()),
 });
@@ -89,7 +89,15 @@ export async function upgradeViewPolicy(viewEditor:ViewEditor):Promise<boolean>{
   viewEditor.transact(ops);
   return true;
 }
-type SavedWorkspace={session:ReturnType<WorkspaceEditor['exportSession']>;viewSession:ViewSession;contexts?:ResearchContextDocument[]};
+function readContextVersions(raw:unknown):ResearchContextDocument[]|undefined{
+  if(raw===undefined)return;
+  if(!Array.isArray(raw))throw Error('invalid context versions');
+  const versions=raw.map(parseResearchContextVersion);
+  const keys=new Set(versions.map(item=>JSON.stringify([item.context.id,item.context.version])));
+  if(keys.size!==versions.length)throw Error('duplicate context version');
+  return versions;
+}
+type SavedWorkspace={session:ReturnType<WorkspaceEditor['exportSession']>;viewSession:ViewSession;organization?:DataOrganization|null;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[]};
 export async function saveLocal(data:SavedWorkspace):Promise<void>{
   const db=await openDb();await new Promise<void>((resolve,reject)=>{
     const tx=db.transaction('workspaces','readwrite');tx.objectStore('workspaces').put(data,KEY);
@@ -107,11 +115,11 @@ export async function restoreLocal():Promise<Workspace|null>{
   await upgradeViewPolicy(viewEditor);
   const editor=WorkspaceEditor.restoreSession(value.session);
   const view=viewEditor.view;
-  let organization:DataOrganization|undefined;
+  let organization=value.organization??undefined;
   let contexts:ResearchContextDocument[]|undefined;
   try{
     const bundle=await loadPackBundle(loader);
-    organization=bundle.organization;
+    if(value.organization===undefined)organization=bundle.organization;
     if(value.contexts===undefined&&bundle.contextDocuments?.length){
       const snapshot=editor.snapshot;
       const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
@@ -119,14 +127,14 @@ export async function restoreLocal():Promise<Workspace|null>{
     }
   }catch{/* offline cache keeps working without data organisation/contexts */}
   if(value.contexts!==undefined)contexts=parseResearchContextDocuments(value.contexts,contextReferences(editor.snapshot));
-  return {editor,view,viewEditor,presentation:workspacePresentation(editor,view),organization,contexts};
+  return {editor,view,viewEditor,presentation:workspacePresentation(editor,view),organization,contexts,contextVersions:readContextVersions(value.contextVersions)};
 }
 function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
   const request=indexedDB.open(STORE,1);
   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('workspaces'))request.result.createObjectStore('workspaces');};
   request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
 });}
-export function serializeWorkspace(ws:Workspace){return exportPack('local.history',ws.editor.snapshot,ws.editor.schema,[ws.view],ws.contexts??[]);}
+export function serializeWorkspace(ws:Workspace){return {...exportPack('local.history',ws.editor.snapshot,ws.editor.schema,[ws.view],ws.contexts??[]),organization:ws.organization,contextVersions:ws.contextVersions};}
 function workspaceFromImported(imported:ReturnType<typeof importPack>):Workspace{
   const view=imported.views[0]??{id:'default',positions:{}};
   let contexts:ResearchContextDocument[]|undefined;
@@ -135,7 +143,8 @@ function workspaceFromImported(imported:ReturnType<typeof importPack>):Workspace
     const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
     contexts=parseResearchContextDocuments(imported.contexts,refs);
   }
-  return createWorkspace(imported.editor,view,undefined,contexts);
+  return {...createWorkspace(imported.editor,view,imported.organization,contexts),
+    contextVersions:readContextVersions(imported.contextVersions)};
 }
 export function parseWorkspace(textValue:string):Workspace{const data=JSON.parse(textValue) as PortablePack;return workspaceFromImported(importPack(data));}
 export function downloadWorkspace(ws:Workspace){const blob=new Blob([JSON.stringify(serializeWorkspace(ws),null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='mailuo-workspace.json';link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}

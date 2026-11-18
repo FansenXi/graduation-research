@@ -4,3 +4,7 @@
 {"id":"fromanteel","typeId":"history.person","schemaVersion":1,"fields":{"name":"弗罗曼蒂尔家族","date_hint":1660,"domain":"mb04","tier":"micro","review":"candidate"}}
 {"id":"clockmaking","typeId":"history.practice","schemaVersion":1,"fields":{"name":"钟表制造与传播","date_hint":1660,"domain":"mb04","tier":"micro","review":"candidate"}}
 {"id":"sea-trial","typeId":"history.research_practice","schemaVersion":1,"fields":{"name":"航海计时与船体摇摆","date_hint":1664,"domain":"mb04","tier":"micro","review":"candidate"}}
+{"id":"utrecht-tower-clock","typeId":"history.instrument","schemaVersion":1,"fields":{"name":"乌得勒支主教座堂塔钟","date_hint":1658,"domain":"mb04","tier":"micro","review":"candidate"}}
+{"id":"utrecht-cathedral-chapter","typeId":"history.institution","schemaVersion":1,"fields":{"name":"乌得勒支主教座堂参事会","date_hint":1658,"domain":"mb04","tier":"micro","review":"candidate"}}
+{"id":"utrecht-clock-contract","typeId":"history.document","schemaVersion":1,"fields":{"name":"乌得勒支塔钟改装合同","date_hint":1658,"domain":"mb04","tier":"micro","review":"candidate"}}
+{"id":"utrecht-clock-contracting","typeId":"history.event","schemaVersion":1,"fields":{"name":"科斯特承接塔钟改装","date_hint":1658,"domain":"mb04","tier":"micro","review":"candidate"}}

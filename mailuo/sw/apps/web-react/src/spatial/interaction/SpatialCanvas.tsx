@@ -1,4 +1,4 @@
-﻿import {Component, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Component, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Canvas, useFrame} from '@react-three/fiber';
 import {PerspectiveCamera,Vector3} from 'three';
@@ -507,7 +507,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       detailArmedRef.current=true;
     }else{
       if(now>=suppressRemapUntilRef.current){
-        const decision=navigator.exitRemap();
+        const focus=propsRef.current.selectedId;
+        const target=focus?propsRef.current.resolveMacroTarget?.(focus):undefined;
+        const decision=navigator.exitRemap(target);
         if(decision){
           manualCameraAtRef.current=now;
           rigInstance.animateTo({

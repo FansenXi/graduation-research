@@ -53,6 +53,15 @@ test('ZIP contains valid archive signatures',()=>assert.equal(Buffer.from(archiv
 test('archive roundtrip records and views',()=>{assert.equal(restored.editor.snapshot.records.size,5);assert.equal(restored.views[0].positions.b.y,8);});
 test('archive CRC corruption is rejected',()=>{const tampered=new Uint8Array(archive);tampered[55]^=1;assert.throws(()=>importPackArchive(tampered));});
 test('unsafe ZIP path refused',()=>assert.throws(()=>encodeZip({'../escape.txt':'bad'}),/unsafe/));
+test('archive retains organization and historical content',()=>{
+  const organization={version:1,lineages:[{id:'example',skeletonIds:['a','b'],steps:[{recordId:'c'}]}]};
+  const input={...pack,organization};
+  const roundTrip=importPackArchive(exportPackArchive(input));
+  assert.deepEqual(roundTrip.organization,organization);
+  assert.deepEqual([...roundTrip.editor.snapshot.records.values()],input.records);
+  assert.deepEqual([...roundTrip.editor.snapshot.relations.values()],input.relations);
+  assert.deepEqual([...roundTrip.editor.snapshot.sources.values()],input.sources);
+});
 test('archive known keys only',()=>assert.equal(Object.keys(decodeZip(archive)).length,6));
 test('conflicting view ID is rejected',()=>assert.throws(()=>joinPack(pack,{...pack,records:[],relations:[],sources:[],views:[{id:'v',positions:{a:{x:999,y:999}}}]}),/view conflict/));
 test('unmodified view ID can be shared',()=>assert.equal(joinPack(pack,{...pack,records:[],relations:[],sources:[],views:pack.views}).views.length,1));

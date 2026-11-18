@@ -8,7 +8,7 @@ type Props={
   document?:ResearchContextDocument;
   state?:ContextProjectionState;
   onChoose:(id:string)=>void;
-  onSave:(documents:ResearchContextDocument[])=>void;
+  onSave:(documents:ResearchContextDocument[])=>Promise<void>;
   onFocus:(id:string)=>void;
   onViewChange:()=>void;
 };
@@ -18,6 +18,8 @@ type ContextLayout={algorithm:string;positions:Record<string,Position>;fixed:Rec
 export function ResearchContextPanel({workspace,document,state,onChoose,onSave,onFocus,onViewChange}:Props){
   const [draft,setDraft]=useState('');
   const [error,setError]=useState('');
+  const [saving,setSaving]=useState(false);
+  const [structured,setStructured]=useState<ResearchContextDocument>();
   const [past,setPast]=useState<ResearchContextDocument[][]>([]);
   const [future,setFuture]=useState<ResearchContextDocument[][]>([]);
   const documents=workspace.contexts??[];
@@ -73,46 +75,176 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
         sectionIds:[],pathIds:[],anchorIds:[],viewIds:[],macroAnchorIds:[],status:'draft',author:'本地研究者',version:1,createdAt:now,updatedAt:now,revisionHistory:[]},
       sections:[],memberships:[],claims:[],anchors:[],paths:[],views:[],
     };
-    setError('');setDraft(JSON.stringify(empty,null,2));
+    setError('');setDraft('');setStructured(empty);
   }
-  function save(){
+  function addMember(sectionId:string,recordId:string){
+    if(!structured||!recordId)return;
+    const section=structured.sections.find(item=>item.id===sectionId);
+    if(!section||structured.memberships.some(item=>item.sectionId===sectionId&&item.subject.id===recordId))return;
+    const id='membership:'+crypto.randomUUID();
+    const order=Math.max(-1,...structured.memberships.filter(item=>item.sectionId===sectionId).map(item=>item.order))+1;
+    const kind=structured.context.activityRecordIds.includes(recordId)?'activity':'record';
+    setStructured({...structured,
+      sections:structured.sections.map(item=>item.id===sectionId?{...item,membershipIds:[...item.membershipIds,id]}:item),
+      memberships:[...structured.memberships,{
+        id,contextId:structured.context.id,sectionId,subject:{kind,id:recordId},role:'专题成员',
+        reason:'研究者添加，待核查在研究单元中的作用。',order,status:'proposed',provenance:[{kind:'editorial',note:'研究者在专题编辑器中添加。'}],
+        addedBy:structured.context.author,addedAt:new Date().toISOString(),
+      }],
+    });
+  }
+  function updateSectionAnchors(sectionId:string,macroIds:string[]){
+    if(!structured)return;
+    const isEditable=(anchor:ResearchContextDocument['anchors'][number])=>
+      anchor.subject.kind==='section'&&anchor.subject.id===sectionId&&anchor.basis==='view_navigation';
+    const retained=structured.anchors.filter(anchor=>!isEditable(anchor)||macroIds.includes(anchor.macroRecordId));
+    const added=macroIds.filter(id=>!retained.some(anchor=>isEditable(anchor)&&anchor.macroRecordId===id))
+      .map(macroRecordId=>({
+        id:'anchor:'+crypto.randomUUID(),contextId:structured.context.id,subject:{kind:'section' as const,id:sectionId},
+        macroRecordId,basis:'view_navigation' as const,status:'draft' as const,weight:1,
+        provenance:[{kind:'editorial' as const,note:'研究者在专题编辑器中设置导航关联。'}],
+      }));
+    const anchors=[...retained,...added];
+    setStructured({...structured,context:{...structured.context,anchorIds:anchors.map(anchor=>anchor.id)},anchors});
+  }
+  function describeStep(resource:ResearchContextDocument,step:ResearchContextDocument['paths'][number]['steps'][number]){
+    const member=resource.memberships.find(item=>item.id===step.membershipId);
+    const record=member&&snapshot.records.get(member.subject.id);
+    const section=resource.sections.find(item=>item.id===step.sectionId);
+    return [section?.label,record&&String(record.fields.name??record.id),step.note].filter(Boolean).join(' · ');
+  }
+
+  function updatePathSteps(pathId:string,steps:ResearchContextDocument['paths'][number]['steps']){
+    if(!structured)return;
+    setStructured({...structured,paths:structured.paths.map(path=>path.id===pathId?{...path,steps}:path)});
+  }
+  async function save(version?:ResearchContextDocument){
+    if(saving)return;
+    setSaving(true);
     try{
-      const candidate=JSON.parse(draft) as ResearchContextDocument;
+      const source=version??structured;
+      const candidate=source?structuredClone(source):JSON.parse(draft) as ResearchContextDocument;
       const previous=documents.find(item=>item.context.id===candidate.context.id);
       const now=new Date().toISOString();
-      const revision=(previous?.context.version??0)+1;
+      const savedVersions=(workspace.contextVersions??[]).filter(item=>item.context.id===candidate.context.id);
+      const revision=Math.max(previous?.context.version??0,...savedVersions.map(item=>item.context.version))+1;
+      const priorRevision=[previous,...savedVersions].filter(item=>item!==undefined)
+        .sort((a,b)=>b.context.version-a.context.version)[0];
       Object.assign(candidate.context,{version:revision,updatedAt:now,createdAt:previous?.context.createdAt??now,
-        revisionHistory:[...(previous?.context.revisionHistory??[]),{revision,author:candidate.context.author,at:now,summary:'编辑研究语境',ops:1}]});
+        revisionHistory:[...(priorRevision?.context.revisionHistory??[]),{revision,author:candidate.context.author,at:now,summary:version?'从版本 '+version.context.version+' 恢复':'编辑研究语境',ops:1}]});
       const next=previous?documents.map(item=>item===previous?candidate:item):[...documents,candidate];
-      onSave(parseResearchContextDocuments(next,contextReferences(snapshot)));
-      setPast([...past,documents]);setFuture([]);onChoose(candidate.context.id);setDraft('');setError('');
-    }catch(e){setError(String(e));}
+      await onSave(parseResearchContextDocuments(next,contextReferences(snapshot)));
+      setPast([...past,documents]);setFuture([]);onChoose(candidate.context.id);setDraft('');setStructured(undefined);setError('');
+    }catch(e){setError(String(e));}finally{setSaving(false);}
   }
-  function restore(direction:'undo'|'redo'){
+  async function restore(direction:'undo'|'redo'){
+    if(saving)return;
     const from=direction==='undo'?past:future;
     const target=from.at(-1);
     if(!target)return;
+    setSaving(true);
     try{
-      onSave(parseResearchContextDocuments(target,contextReferences(snapshot)));
+      await onSave(parseResearchContextDocuments(target,contextReferences(snapshot)));
       if(direction==='undo'){setPast(from.slice(0,-1));setFuture([...future,documents]);}
       else{setFuture(from.slice(0,-1));setPast([...past,documents]);}
       if(!target.some(item=>item.context.id===document?.context.id))onChoose('');
-      setDraft('');setError('');
-    }catch(e){setError(String(e));}
+      setDraft('');setStructured(undefined);setError('');
+    }catch(e){setError(String(e));}finally{setSaving(false);}
   }
 
   return <div className="form">
-    <label className="field">专题<select aria-label="专题" value={document?.context.id??''} onChange={event=>{onChoose(event.target.value);setDraft('');}}>
+    <label className="field">专题<select aria-label="专题" value={document?.context.id??''} onChange={event=>{onChoose(event.target.value);setDraft('');setStructured(undefined);}}>
       <option value="">公共骨架</option>
       {documents.map(item=><option key={item.context.id} value={item.context.id}>{item.context.label}</option>)}
     </select></label>
-    <button onClick={createDraft}>新建专题</button>{document&&<button onClick={()=>setDraft(JSON.stringify(document,null,2))}>编辑专题 JSON</button>}
+    <button onClick={createDraft}>新建专题</button>{document&&<>
+      <button onClick={()=>{setDraft('');setStructured(structuredClone(document));}}>编辑专题</button>
+      <button onClick={()=>{setStructured(undefined);setDraft(JSON.stringify(document,null,2));}}>编辑专题 JSON</button></>}
     <button disabled={!past.length} onClick={()=>restore('undo')}>撤销专题编辑</button>
     <button disabled={!future.length} onClick={()=>restore('redo')}>重做专题编辑</button>
+    {structured&&<fieldset>
+      <legend>专题组织</legend>
+      <label className="field">专题名称<input value={structured.context.label} onChange={event=>
+        setStructured({...structured,context:{...structured.context,label:event.target.value}})}/></label>
+      <label className="field">专题范围<textarea value={structured.context.description??''} onChange={event=>
+        setStructured({...structured,context:{...structured.context,description:event.target.value}})}/></label>
+      <label className="field">宏观锚点（至少两项）<select multiple value={structured.context.macroAnchorIds} onChange={event=>
+        setStructured({...structured,context:{...structured.context,macroAnchorIds:Array.from(event.target.selectedOptions,option=>option.value)}})}>
+        {[...snapshot.records.values()].filter(record=>{
+          const policy=workspace.view.semanticProjection as {overviewTiers?:string[];granularityField?:string}|undefined;
+          return structured.context.macroAnchorIds.includes(record.id)||
+            policy?.overviewTiers?.includes(String(record.fields[policy.granularityField??'']));
+        }).map(record=><option key={record.id} value={record.id}>{String(record.fields.name??record.id)}</option>)}
+      </select></label>
+      <label className="field">专题来源<select multiple value={structured.context.sourceIds} onChange={event=>
+        setStructured({...structured,context:{...structured.context,sourceIds:Array.from(event.target.selectedOptions,option=>option.value)}})}>
+        {[...snapshot.sources.values()].map(source=><option key={source.id} value={source.id}>{String(source.title??source.id)}</option>)}
+      </select></label>
+      {structured.sections.map((section,index)=><div key={section.id}>
+        <label className="field">研究单元 {index+1}<input value={section.label} onChange={event=>
+          setStructured({...structured,sections:structured.sections.map(item=>item.id===section.id?{...item,label:event.target.value}:item)})}/></label>
+        <label className="field">研究单元 {index+1} 的成员<select value="" onChange={event=>addMember(section.id,event.target.value)}>
+          <option value="">引用现有记录</option>
+          {[...snapshot.records.values()].filter(record=>!structured.memberships.some(item=>item.sectionId===section.id&&item.subject.id===record.id))
+            .map(record=><option key={record.id} value={record.id}>{String(record.fields.name??record.id)}</option>)}
+        </select></label>
+        <label className="field">研究单元 {index+1} 的返回区域<select multiple
+          value={structured.anchors.filter(anchor=>anchor.subject.kind==='section'&&anchor.subject.id===section.id&&anchor.basis==='view_navigation').map(anchor=>anchor.macroRecordId)}
+          onChange={event=>updateSectionAnchors(section.id,Array.from(event.target.selectedOptions,option=>option.value))}>
+          {structured.context.macroAnchorIds.map(id=><option key={id} value={id}>{String(snapshot.records.get(id)?.fields.name??id)}</option>)}
+        </select></label>
+        <ul>{structured.memberships.filter(item=>item.sectionId===section.id).map(item=>
+          <li key={item.id}>{String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)} · {item.role}</li>)}</ul>
+      </div>)}
+      <button onClick={()=>{
+        const id='section:'+crypto.randomUUID();
+        const order=Math.max(-1,...structured.sections.map(section=>section.order))+1;
+        setStructured({...structured,context:{...structured.context,sectionIds:[...structured.context.sectionIds,id]},
+          sections:[...structured.sections,{id,contextId:structured.context.id,label:'新研究单元',order,membershipIds:[]}]});
+      }}>添加研究单元</button>
+      {structured.paths.map(path=><fieldset key={path.id}>
+        <legend>{path.label}</legend>
+        <label className="field">路径名称<input value={path.label} onChange={event=>
+          setStructured({...structured,paths:structured.paths.map(item=>item.id===path.id?{...item,label:event.target.value}:item)})}/></label>
+        <ol>{path.steps.map((step,index)=><li key={index}>
+          {describeStep(structured,step)}
+          <button aria-label={`上移阅读步骤 ${index+1}`} disabled={index===0} onClick={()=>{
+            const steps=[...path.steps];
+            [steps[index-1],steps[index]]=[steps[index]!,steps[index-1]!];
+            updatePathSteps(path.id,steps);
+          }}>上移</button>
+          <button aria-label={`移除阅读步骤 ${index+1}`} onClick={()=>
+            updatePathSteps(path.id,path.steps.filter((_,stepIndex)=>stepIndex!==index))}>移除</button>
+        </li>)}</ol>
+        <label className="field">添加阅读单元<select value="" onChange={event=>{
+          if(event.target.value)updatePathSteps(path.id,[...path.steps,{sectionId:event.target.value}]);
+        }}>
+          <option value="">选择研究单元</option>
+          {structured.sections.map(section=><option key={section.id} value={section.id}>{section.label}</option>)}
+        </select></label>
+      </fieldset>)}
+      <button onClick={()=>{
+        const id='path:'+crypto.randomUUID();
+        const order=Math.max(-1,...structured.paths.map(path=>path.order))+1;
+        setStructured({...structured,context:{...structured.context,pathIds:[...structured.context.pathIds,id]},
+          paths:[...structured.paths,{id,contextId:structured.context.id,label:'新阅读路径',order,steps:[],
+            provenance:[{kind:'editorial',note:'研究者在专题编辑器中创建。'}]}]});
+      }}>添加阅读路径</button>
+      <button onClick={()=>{setDraft(JSON.stringify(structured,null,2));setStructured(undefined);}}>编辑高级引用</button>
+      <button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button>
+      <button onClick={()=>{setStructured(undefined);setError('');}}>取消</button>
+    </fieldset>}
     {draft&&<><label className="field">专题资源<textarea rows={20} spellCheck={false} value={draft} onChange={event=>setDraft(event.target.value)}/></label>
-      <button className="primary" onClick={save}>保存专题</button><button onClick={()=>{setDraft('');setError('');}}>取消</button></>}
+      <button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button><button onClick={()=>{setDraft('');setStructured(undefined);setError('');}}>取消</button></>}
     {error&&<p role="alert">{error}</p>}
     {document&&<><p className="help">版本 {document.context.version} · {document.context.author}</p>
+      {!draft&&!structured&&<details><summary>专题版本</summary>
+        {(workspace.contextVersions??[]).filter(item=>item.context.id===document.context.id&&item.context.version!==document.context.version)
+          .sort((a,b)=>b.context.version-a.context.version).map(item=><div key={item.context.version}>
+            <span>版本 {item.context.version} · {item.context.label}</span>{' '}
+            <button disabled={saving} onClick={()=>void save(item)}>恢复版本 {item.context.version} 为新版本</button>
+          </div>)}
+      </details>}
       <details><summary>专题布局</summary>
         <button disabled={busy} onClick={arrange}>应用 ELK 局部分层布局</button>
         <button disabled={busy||!layout} onClick={()=>saveLayout({algorithm:'existing',positions:layout?.fixed??{},fixed:layout?.fixed??{}})}>使用原布局</button>
@@ -124,6 +256,9 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
         <label className="field">Y<input type="number" value={pinY} onChange={e=>setPinY(e.target.value)}/></label>
         <button disabled={busy} onClick={pin}>保存固定位置</button>
       </details>
+      {[...document.paths].sort((a,b)=>a.order-b.order).map(path=><details key={path.id}><summary>{path.label}</summary>
+        <ol>{path.steps.map((step,index)=><li key={index}>{describeStep(document,step)}</li>)}</ol>
+      </details>)}
       {document.context.coverageGaps?.map(gap=><p className="help" key={gap}>{gap}</p>)}
       {state?.sections.map(section=><section key={section.id}><h3>{section.label}</h3>
         {document.episodes?.filter(episode=>episode.sectionId===section.id).map(episode=><p className="help" key={episode.id}>{episode.question}</p>)}
