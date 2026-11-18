@@ -351,10 +351,12 @@ async function verifyAtlasNavigation(browser,hasTouch=false){
   await page.locator('.status-bar').getByLabel('跨尺度导航路径').waitFor({timeout:5000});
   const trace=await page.getByLabel('跨尺度导航路径').innerText();
   if (!/航海计时与船体摇摆 → .+/.test(trace)||trace.endsWith('摆钟与精密计时')) throw Error(trace);
+  if(evidenceDir)await page.waitForTimeout(500);
+  await screenshot(page,hasTouch?'g1-remap-2d-touch':'g1-remap-2d');
   await page.getByRole('button',{name:'返回专题入口',exact:true}).click();
   await page.locator('.status-bar').getByText('摆钟与精密计时',{exact:true}).waitFor();
   console.log(hasTouch?'PASS simulated touch cross-anchor exit and explicit return:':'PASS 2D cross-anchor exit and explicit return:',trace);
-  await screenshot(page,hasTouch?'g1-remap-2d-touch':'g1-remap-2d');
+
   await page.context().close();
 }
 
@@ -484,8 +486,8 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
   if(!mobile)await saveSpatialTiming(page,hasTouch);
   console.log(mobile?'PASS 390 x 844 mobile viewport, evidence and 3D pinch remap':hasTouch?'PASS 3D simulated pinch, source, focus and macro remap':'PASS 3D wheel, source, focus and macro remap');
   assert.equal(await page.locator('.spatial-warnings').count(),0);
-  await screenshot(page,mobile?'g1-remap-3d-mobile':hasTouch?'g1-remap-3d-touch':'g1-remap-3d');
   await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.animating===false);
+  await screenshot(page,mobile?'g1-remap-3d-mobile':hasTouch?'g1-remap-3d-touch':'g1-remap-3d');
   const remapped=await page.evaluate(()=>window.__spatialDebug.snapshot());
   assert.equal(remapped.navigation.entry,'pendulum');
   assert.ok(remapped.navigation.breadcrumbs.includes('sea-trial'));
