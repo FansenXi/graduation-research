@@ -261,6 +261,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
   let allowSyntheticDoubleClick=false;
 
   function onNativeClick(event:MouseEvent):void{
+    if(guard(event))return;
     if(now()<suppressClicksUntil){
       suppressClicksUntil=0;
       event.stopPropagation();
@@ -269,7 +270,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
   }
 
   function onNativeDoubleClick(event:MouseEvent):void{
-    if(allowSyntheticDoubleClick)return;
+    if(allowSyntheticDoubleClick||guard(event))return;
     if(now()<suppressClicksUntil){
       event.stopPropagation();
       event.preventDefault();
