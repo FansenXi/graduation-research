@@ -7,8 +7,8 @@ const {chromium} = require(process.env.MAILUO_PLAYWRIGHT_MODULE || 'playwright-c
 const baseUrl = (process.env.MAILUO_BASE_URL || 'http://127.0.0.1:5173').replace(/\/$/,'');
 const evidenceDir = process.env.MAILUO_BROWSER_EVIDENCE;
 
-async function newInstrumentedPage(browser){
-  const context = await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN'});
+async function newInstrumentedPage(browser,hasTouch=false){
+  const context = await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN',hasTouch});
   return {page:await context.newPage()};
 }
 
@@ -113,8 +113,24 @@ async function verifyArchiveVersions(browser){
   await screenshot(restored,'g1-restored');
 }
 
-async function verifyAtlasNavigation(browser){
-  const {page}=await newInstrumentedPage(browser);
+async function pinch(page,canvas,start,end){
+  const box=await canvas.boundingBox();
+  assert.ok(box);
+  const cx=box.x+box.width*.48,cy=box.y+box.height*.56;
+  const cdp=await page.context().newCDPSession(page);
+  const touch=(type,r)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:r===0?[]:[
+    {x:cx-r,y:cy,id:1},{x:cx+r,y:cy,id:2},
+  ]});
+  try{
+    await touch('touchStart',start);
+    for(let step=1;step<=16;step++)await touch('touchMove',start+(end-start)*step/16);
+    await touch('touchEnd',0);
+  }finally{
+    await cdp.detach();
+  }
+}
+async function verifyAtlasNavigation(browser,hasTouch=false){
+  const {page}=await newInstrumentedPage(browser,hasTouch);
   await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
   await page.getByRole('textbox',{name:'搜索知识对象'}).fill('摆钟与精密计时');
   await page.getByRole('button',{name:'摆钟与精密计时',exact:true}).click();
@@ -125,19 +141,23 @@ async function verifyAtlasNavigation(browser){
   await scale.press('End');
   await page.getByRole('link',{name:/乌得勒支/}).first().waitFor({timeout:6000});
   await page.getByRole('button',{name:'航海计时与船体摇摆',exact:true}).click();
-  await scale.focus();
-  await scale.press('Home');
+  if(hasTouch){
+    await pinch(page,page.locator('.atlas-canvas'),180,20);
+  }else{
+    await scale.focus();
+    await scale.press('Home');
+  }
   await page.locator('.status-bar').getByLabel('跨尺度导航路径').waitFor({timeout:5000});
   const trace=await page.getByLabel('跨尺度导航路径').innerText();
   if (!/航海计时与船体摇摆 → .+/.test(trace)||trace.endsWith('摆钟与精密计时')) throw Error(trace);
   await page.getByRole('button',{name:'返回专题入口',exact:true}).click();
   await page.locator('.status-bar').getByText('摆钟与精密计时',{exact:true}).waitFor();
-  console.log('PASS 2D cross-anchor exit and explicit return:',trace);
-  await screenshot(page,'g1-remap-2d');
+  console.log(hasTouch?'PASS simulated touch cross-anchor exit and explicit return:':'PASS 2D cross-anchor exit and explicit return:',trace);
+  await screenshot(page,hasTouch?'g1-remap-2d-touch':'g1-remap-2d');
 }
 
-async function verifySpatialNavigation(browser){
-  const {page}=await newInstrumentedPage(browser);
+async function verifySpatialNavigation(browser,hasTouch=false){
+  const {page}=await newInstrumentedPage(browser,hasTouch);
   await page.goto(baseUrl+'/?pack=history-seed&renderer=3d');
   await page.getByRole('textbox',{name:'搜索知识对象'}).fill('摆钟与精密计时');
   await page.getByRole('button',{name:'摆钟与精密计时',exact:true}).click();
@@ -146,15 +166,17 @@ async function verifySpatialNavigation(browser){
   const canvas=page.locator('.spatial-canvas-host canvas').first();
   const box=await canvas.boundingBox();
   const wheel=async(delta)=>{await page.mouse.move(box.x+box.width*.32,box.y+box.height*.52);await page.mouse.wheel(0,delta);};
-  await wheel(-1400);
+  if(hasTouch)await pinch(page,canvas,20,180);
+  else await wheel(-1400);
   await page.getByRole('link',{name:/乌得勒支/}).first().waitFor({timeout:8000});
   await page.getByRole('button',{name:'航海计时与船体摇摆',exact:true}).click();
   await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.selectedId==='sea-trial');
-  await wheel(1800);
+  if(hasTouch)await pinch(page,canvas,180,20);
+  else await wheel(1800);
 
   await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.navigation?.lastMacroTarget==='navigation',null,{timeout:8000});
-  console.log('PASS 3D wheel, source, focus and macro remap');
-  await screenshot(page,'g1-remap-3d');
+  console.log(hasTouch?'PASS 3D simulated pinch, source, focus and macro remap':'PASS 3D wheel, source, focus and macro remap');
+  await screenshot(page,hasTouch?'g1-remap-3d-touch':'g1-remap-3d');
 }
 
 (async()=>{
@@ -164,7 +186,9 @@ async function verifySpatialNavigation(browser){
     await verifyCreation(browser);
     await verifyArchiveVersions(browser);
     await verifyAtlasNavigation(browser);
+    await verifyAtlasNavigation(browser,true);
     await verifySpatialNavigation(browser);
+    await verifySpatialNavigation(browser,true);
   }finally{
     await browser.close();
   }

@@ -247,6 +247,7 @@ export interface SpatialCanvasProps {
 }
 
 export interface SpatialWorkspaceProps {
+  onReady?:()=>void;
   resolveMacroTarget?:(recordId:string)=>string|undefined;
   controls?:{current:SpatialHandle|null};
   view:ViewDefinition;

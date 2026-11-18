@@ -224,6 +224,7 @@ function App(){
   useEffect(()=>{const onResize=()=>setNarrow(window.innerWidth<720);window.addEventListener('resize',onResize);return()=>window.removeEventListener('resize',onResize);},[]);
   const switchRenderer=(next:RendererMode)=>{
     if(next===renderer)return;
+    setSpatialReady(false);
     if(next==='3d'&&!webglSupport().webgl){setNotice('当前浏览器不支持 WebGL，无法进入三维模式');return;}
     setRenderer(next);
     try{window.localStorage.setItem('mailuo.renderer.v1',next);}catch{/* ignore */}
@@ -276,6 +277,7 @@ function App(){
   const context=ws?.contexts?.find(item=>item.context.id===contextId);
   const contextPolicy=useMemo(()=>ws?.view.contextProjection?parseContextProjectionConfig(ws.view.contextProjection):null,[ws?.view]);
   const spatialControls=useRef<SpatialHandle|null>(null);
+  const [spatialReady,setSpatialReady]=useState(false);
   const overviewLevel=contextPolicy?.levels.find(level=>level.contextVisible&&level.sections==='headers');
   const entryContexts=overviewLevel?(ws?.contexts??[]).filter(item=>
     item.context.id!==contextId&&item.context.macroAnchorIds.includes(selected)):[];
@@ -383,6 +385,7 @@ function App(){
     <main className="canvas-frame">{ws&&projection?(renderer==='3d'
       ?<SpatialWorkspace
         controls={spatialControls}
+        onReady={()=>setSpatialReady(true)}
         resolveMacroTarget={contextMacroTarget}
         view={renderView??ws.view}
         presentation={ws.presentation}
@@ -404,7 +407,7 @@ function App(){
       :<CanvasAtlas ws={ws} projection={projection} view={renderView??ws.view} zoom={zoom} onZoom={onAtlasZoom} selected={selected} onSelect={setSelected} controls={atlas}/>):<div className="loading">正在装载知识网络…</div>}
       <div className="atlas-heading"><div className="eyebrow">MATHEMATICS · PHYSICS · HISTORY</div><h1>知识的形成与传递</h1></div>
       <div className="floating-search"><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onChange={e=>setSearch(e.target.value)}/>{search&&<div className="search-results">{[...snapshot?.records.values()??[]].filter(r=>getName(r,ws?.presentation).includes(search)).slice(0,12).map(r=><button key={r.id} onClick={()=>{setSelected(r.id);setSearch('')}}>{getName(r,ws?.presentation)}</button>)}</div>}
-        {entryContexts.map(item=><button className="zoom-chip" key={item.context.id}
+        {entryContexts.map(item=><button className="zoom-chip" key={item.context.id} disabled={renderer==='3d'&&!spatialReady}
           onClick={()=>openContextFromAnchor(item.context.id)}>进入专题：{item.context.label}</button>)}
         {alternatePack&&<a className="corpus-switch" href={alternatePack.href}>{alternatePack.label}</a>}
         {semanticConfig?.detailBundles&&<select className="corpus-topics" aria-label="选择研究专题" value={selected.startsWith('group:')?selected:''} onChange={e=>{if(e.target.value)setSelected(e.target.value);}}>
