@@ -407,12 +407,12 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
   const canvas=page.locator('.spatial-canvas-host canvas').first();
   const box=await canvas.boundingBox();
   const wheel=async(delta)=>{await page.mouse.move(box.x+box.width*.32,box.y+box.height*.52);await page.mouse.wheel(0,delta);};
-  if(!hasTouch){
-    await page.getByText('专题阅读路径',{exact:true}).click();
-    await page.getByRole('button',{name:'航海应用与使用限制',exact:true}).click();
-    await page.getByRole('button',{name:'航海计时与船体摇摆',exact:true}).waitFor();
-    await page.getByText('专题阅读路径',{exact:true}).click();
-  }
+  const activate=async locator=>hasTouch?locator.tap():locator.click();
+  const readingPath=page.getByText('专题阅读路径',{exact:true});
+  await activate(readingPath);
+  await activate(page.getByRole('button',{name:'航海应用与使用限制',exact:true}));
+  await page.getByRole('button',{name:'航海计时与船体摇摆',exact:true}).waitFor();
+  await activate(readingPath);
   if(!mobile)await startSpatialTiming(page);
   if(hasTouch)await pinch(page,canvas,mobile?10:20,mobile?90:180,mobile);
   else await wheel(-500);
