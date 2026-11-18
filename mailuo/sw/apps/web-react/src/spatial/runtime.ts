@@ -1,0 +1,57 @@
+import type {CameraRigLike, FrameStats, SceneMetrics, SpatialAdapterResult} from './contracts.js';
+import {emptyStats} from './quality.js';
+import type {SpatialProjection, Vec3} from '../../../../packages/spatial-engine/src/index.js';
+
+export interface RuntimeNodeFrame {
+  position:Vec3;
+  anchorPosition:Vec3;
+  weight:number;
+  opacity:number;
+  emphasis:number;
+  visible:boolean;
+}
+
+/**
+ * Shared mutable frame state. Written by WebGL scene components inside `useFrame`,
+ * read by the DOM label layer and pointer picking via their own rAF loops.
+ * Nothing in this object is React state, so camera motion does not re-render the component tree.
+ */
+export class SpatialRuntime {
+  projection:SpatialProjection|null=null;
+  adapter:SpatialAdapterResult|null=null;
+  camera:CameraRigLike|null=null;
+  frames=new Map<string,RuntimeNodeFrame>();
+  layerWeights=new Map<string,number>();
+  stats:FrameStats=emptyStats();
+  metrics:SceneMetrics={nodes:0,edges:0,labels:0,drawCalls:0,triangles:0};
+  hoveredRenderId:string|null=null;
+  selectedRenderId:string|null=null;
+  /** Macro records temporarily emphasized by a multi-anchor re-mapping (0..1). */
+  emphasizedIds:Map<string,number>=new Map();
+  /** Debug/A-B switch: cross-layer mapping guides (stems). */
+  showGuides=true;
+  errors:string[]=[];
+  frameSerial=0;
+  /** Last time diagnostics were published to the HUD (ms). */
+  lastPublish=0;
+  constructor(public reducedMotion=false){}
+  setProjection(projection:SpatialProjection|null,adapter:SpatialAdapterResult|null):void{
+    this.projection=projection;this.adapter=adapter;
+    if(!projection)return;
+    // Initialise channels as they appear, but never overwrite live transition weights: the scene
+    // writes those every frame and a reset here would show a 0→1 jump in diagnostics.
+    for(const layer of projection.layers)if(!this.layerWeights.has(layer.id))this.layerWeights.set(layer.id,layer.weightTarget);
+    for(const known of [...this.layerWeights.keys()])if(!projection.layers.some(layer=>layer.id===known))this.layerWeights.delete(known);
+  }
+  reset():void{this.frames.clear();this.errors=[];this.projection=null;this.adapter=null;this.frameSerial=0;}
+}
+
+let singleton:SpatialRuntime|null=null;
+export function sharedSpatialRuntime():SpatialRuntime{
+  if(!singleton)singleton=new SpatialRuntime(false);
+  return singleton;
+}
+export function resetSharedSpatialRuntime(reducedMotion:boolean):SpatialRuntime{
+  singleton=new SpatialRuntime(reducedMotion);
+  return singleton;
+}

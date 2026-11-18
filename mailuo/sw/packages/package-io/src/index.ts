@@ -1,0 +1,55 @@
+import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
+import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,ID} from '../../core-model/src/index.js';
+import {SchemaRegistry} from '../../schema-engine/src/index.js';
+import {WorkspaceEditor} from '../../command-engine/src/index.js';
+export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];}
+export function exportPack(id:string,s:GraphSnapshot,schema:SchemaRegistry,views:ViewDefinition[]=[],contexts:unknown[]=[]):PortablePack{
+ return {format:'mailuo-workspace',formatVersion:'0.5.1',id,schema:schema.toJSON(),records:[...s.records.values()],relations:[...s.relations.values()],sources:[...s.sources.values()],views:structuredClone(views),contexts:structuredClone(contexts)};
+}
+export function importPack(pack:PortablePack):{editor:WorkspaceEditor;views:ViewDefinition[];contexts?:unknown[]}{
+ if(pack.format!=='mailuo-workspace'||pack.formatVersion!=='0.5.1')throw Error('unsupported package');
+ const schema=new SchemaRegistry(pack.schema);
+ const unique=<T extends {id:string}>(items:T[],label:string):Map<string,T>=>{const m=new Map<string,T>();for(const item of items){if(m.has(item.id))throw Error(`duplicate ${label} ${item.id}`);m.set(item.id,item);}return m;};
+ const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
+ for(const record of snapshot.records.values()){const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);}
+ for(const relation of snapshot.relations.values()){const valid=schema.validateRelation(relation,snapshot.records);if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);}
+ return {editor:new WorkspaceEditor(snapshot,schema),views:structuredClone(pack.views),contexts:pack.contexts===undefined?undefined:structuredClone(pack.contexts)};
+}
+export function joinPack(base:PortablePack,extension:PortablePack):PortablePack{
+ const records=new Map(base.records.map(r=>[r.id,r]));const relations=new Map(base.relations.map(r=>[r.id,r]));const sources=new Map(base.sources.map(r=>[r.id,r]));
+ const add=<T extends {id:ID}>(dest:Map<ID,T>,items:T[])=>{for(const item of items){if(dest.has(item.id)&&JSON.stringify(dest.get(item.id))!==JSON.stringify(item))throw Error(`conflicting ID ${item.id}`);dest.set(item.id,item);}};
+ add(records,extension.records);add(relations,extension.relations);add(sources,extension.sources);
+ const recordTypes=new Map(base.schema.recordTypes.map(s=>[s.id,s]));const relationTypes=new Map(base.schema.relationTypes.map(s=>[s.id,s]));
+ for(const type of extension.schema.recordTypes){const old=recordTypes.get(type.id);if(old&&JSON.stringify(old)!==JSON.stringify(type))throw Error(`type conflict: ${type.id}`);recordTypes.set(type.id,type);}
+ for(const type of extension.schema.relationTypes){const old=relationTypes.get(type.id);if(old&&JSON.stringify(old)!==JSON.stringify(type))throw Error(`relation type conflict: ${type.id}`);relationTypes.set(type.id,type);}
+ for(const view of extension.views){const existing=base.views.find(v=>v.id===view.id);if(existing&&JSON.stringify(existing)!==JSON.stringify(view))throw Error(`view conflict: ${view.id}`);}
+ const contextIds=new Set((base.contexts??[]).map(item=>typeof item==='object'&&item&&'context' in item?String((item as {context?:{id?:string}}).context?.id??''):''));
+ const joinedContexts=[...(base.contexts??[]),...(extension.contexts??[]).filter(item=>{const id=typeof item==='object'&&item&&'context' in item?String((item as {context?:{id?:string}}).context?.id??''):'';if(contextIds.has(id))return false;contextIds.add(id);return true;})];
+ const joined:PortablePack={...base,records:[...records.values()],relations:[...relations.values()],sources:[...sources.values()],schema:{...base.schema,recordTypes:[...recordTypes.values()],relationTypes:[...relationTypes.values()]},views:[...base.views,...extension.views.filter(v=>!base.views.some(x=>x.id===v.id))],contexts:joinedContexts};
+ importPack(joined);return joined;
+}
+
+/** Archive is an external transport only; imported content is always schema-validated. */
+export function exportPackArchive(pack:PortablePack):Uint8Array {
+  importPack(pack);
+  const files={
+    'manifest.json':JSON.stringify({format:'mailuo-archive',version:1,packId:pack.id}),
+    'schema.json':JSON.stringify(pack.schema),
+    'records.json':JSON.stringify(pack.records),
+    'relations.json':JSON.stringify(pack.relations),
+    'sources.json':JSON.stringify(pack.sources),
+    'views.json':JSON.stringify(pack.views),
+    ...(pack.contexts?.length?{'contexts.json':JSON.stringify(pack.contexts)}:{})
+  };
+  return encodeZip(files);
+}
+export function importPackArchive(bytes:Uint8Array):ReturnType<typeof importPack> {
+  const files=decodeZip(bytes);
+  const required=['manifest.json','schema.json','records.json','relations.json','sources.json','views.json'];
+  if(required.some(p=>!Object.prototype.hasOwnProperty.call(files,p)))throw Error('invalid archive contents');
+  if(Object.keys(files).some(p=>!required.includes(p)&&p!=='contexts.json'))throw Error('invalid archive contents');
+  const manifest=JSON.parse(files['manifest.json']!);
+  if(manifest.format!=='mailuo-archive'||manifest.version!==1||typeof manifest.packId!=='string')throw Error('invalid archive manifest');
+  const pack:PortablePack={format:'mailuo-workspace',formatVersion:'0.5.1',id:manifest.packId,schema:JSON.parse(files['schema.json']!),records:JSON.parse(files['records.json']!),relations:JSON.parse(files['relations.json']!),sources:JSON.parse(files['sources.json']!),views:JSON.parse(files['views.json']!),contexts:files['contexts.json']?JSON.parse(files['contexts.json']):undefined};
+  return importPack(pack);
+}

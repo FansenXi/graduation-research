@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mailuo.local/schemas/research-context.schema.json",
+  "title": "Mailuo Research Context Document",
+  "description": "Independent, versioned research-context resource. References historical records/relations/sources by stable id and never copies them.",
+  "type": "object",
+  "required": ["format", "formatVersion", "context", "sections", "memberships", "anchors", "paths", "views", "claims"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "mailuo-research-context"},
+    "formatVersion": {"const": "0.1"},
+    "context": {
+      "type": "object",
+      "required": ["id", "typeId", "label", "focusRecordIds", "sectionIds", "anchorIds", "macroAnchorIds", "status", "author", "version", "createdAt", "updatedAt", "revisionHistory"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "typeId": {"type": "string", "minLength": 1},
+        "label": {"type": "string", "minLength": 1},
+        "description": {"type": "string"},
+        "focusRecordIds": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "activityRecordIds": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "claimIds": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "sourceIds": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "sectionIds": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "pathIds": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "anchorIds": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "viewIds": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "macroAnchorIds": {"type": "array", "minItems": 2, "items": {"type": "string"}, "uniqueItems": true},
+        "status": {"enum": ["draft", "in_review", "published"]},
+        "author": {"type": "string", "minLength": 1},
+        "version": {"type": "integer", "minimum": 1},
+        "createdAt": {"type": "string"},
+        "updatedAt": {"type": "string"},
+        "revisionHistory": {"type": "array", "items": {"type": "object", "required": ["revision", "author", "at", "summary", "ops"]}},
+        "provenance": {"type": "array", "items": {"$ref": "#/$defs/provenance"}},
+        "coverageGaps": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "sections": {"type": "array", "items": {"$ref": "#/$defs/section"}},
+    "memberships": {"type": "array", "items": {"$ref": "#/$defs/membership"}},
+    "anchors": {"type": "array", "items": {"$ref": "#/$defs/anchor"}},
+    "paths": {"type": "array", "items": {"$ref": "#/$defs/path"}},
+    "views": {"type": "array", "items": {"$ref": "#/$defs/contextView"}},
+    "claims": {"type": "array", "items": {"$ref": "#/$defs/claim"}},
+    "episodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "sectionId", "label", "question", "membershipIds", "claimIds"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "sectionId": {"type": "string", "minLength": 1},
+          "label": {"type": "string", "minLength": 1},
+          "question": {"type": "string", "minLength": 1},
+          "membershipIds": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+          "claimIds": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "$defs": {
+    "provenance": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {"kind": {"enum": ["source", "relation", "anchor", "editorial"]}, "id": {"type": "string"}, "note": {"type": "string"}}
+    },
+    "section": {
+      "type": "object",
+      "required": ["id", "contextId", "label", "order", "membershipIds"],
+      "properties": {
+        "id": {"type": "string"}, "contextId": {"type": "string"}, "typeId": {"type": "string"},
+        "label": {"type": "string"}, "description": {"type": "string"}, "order": {"type": "integer", "minimum": 0},
+        "parentSectionId": {"type": "string"}, "membershipIds": {"type": "array", "items": {"type": "string"}},
+        "pathIds": {"type": "array", "items": {"type": "string"}}, "coverageGaps": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "membership": {
+      "type": "object",
+      "required": ["id", "contextId", "sectionId", "subject", "role", "reason", "order", "status", "provenance", "addedBy", "addedAt"],
+      "properties": {
+        "id": {"type": "string"}, "contextId": {"type": "string"}, "sectionId": {"type": "string"},
+        "subject": {"type": "object", "required": ["kind", "id"], "properties": {"kind": {"enum": ["record", "activity", "claim"]}, "id": {"type": "string"}}},
+        "role": {"type": "string"}, "reason": {"type": "string", "minLength": 1}, "order": {"type": "integer", "minimum": 0},
+        "status": {"enum": ["proposed", "reviewed", "rejected"]},
+        "provenance": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/provenance"}},
+        "addedBy": {"type": "string"}, "addedAt": {"type": "string"}
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "required": ["id", "contextId", "subject", "macroRecordId", "basis", "status", "provenance"],
+      "properties": {
+        "id": {"type": "string"}, "contextId": {"type": "string"},
+        "subject": {"type": "object", "required": ["kind", "id"], "properties": {"kind": {"enum": ["record", "activity", "section"]}, "id": {"type": "string"}}},
+        "macroRecordId": {"type": "string"},
+        "basis": {"enum": ["historical_relation", "researcher_defined", "view_navigation"]},
+        "relationIds": {"type": "array", "items": {"type": "string"}},
+        "reason": {"type": "string"}, "weight": {"type": "number", "minimum": 0, "maximum": 1},
+        "status": {"enum": ["draft", "in_review", "published"]},
+        "provenance": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/provenance"}}
+      },
+      "allOf": [
+        {"if": {"properties": {"basis": {"const": "historical_relation"}}}, "then": {"required": ["relationIds"]}},
+        {"if": {"properties": {"basis": {"const": "researcher_defined"}}}, "then": {"required": ["reason"]}}
+      ]
+    },
+    "path": {
+      "type": "object",
+      "required": ["id", "contextId", "label", "steps", "order", "provenance"],
+      "properties": {
+        "id": {"type": "string"}, "contextId": {"type": "string"}, "label": {"type": "string"},
+        "steps": {"type": "array", "items": {"type": "object", "properties": {"sectionId": {"type": "string"}, "membershipId": {"type": "string"}, "note": {"type": "string"}}}},
+        "order": {"type": "integer", "minimum": 0},
+        "provenance": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/provenance"}}
+      }
+    },
+    "contextView": {
+      "type": "object",
+      "required": ["id", "contextId", "label", "level", "visibleSectionIds"],
+      "properties": {
+        "id": {"type": "string"}, "contextId": {"type": "string"}, "label": {"type": "string"},
+        "level": {"enum": ["topic_overview", "activity_view", "evidence_view"]},
+        "visibleSectionIds": {"type": "array", "items": {"type": "string"}},
+        "visibleMembershipIds": {"type": "array", "items": {"type": "string"}},
+        "layoutHints": {"type": "object"}
+      }
+    },
+    "claim": {
+      "type": "object",
+      "required": ["id", "contextId", "subjectIds", "activityIds", "statement", "evidence", "reviewStatus", "author", "createdAt", "provenance"],
+      "properties": {
+        "id": {"type": "string"}, "contextId": {"type": "string"},
+        "subjectIds": {"type": "array", "items": {"type": "string"}}, "activityIds": {"type": "array", "items": {"type": "string"}},
+        "statement": {"type": "string", "minLength": 1},
+        "evidence": {"type": "object", "properties": {"sourceIds": {"type": "array", "items": {"type": "string"}}, "relationIds": {"type": "array", "items": {"type": "string"}}, "note": {"type": "string"}}},
+        "interpretation": {"type": "string"},
+        "reviewStatus": {"enum": ["source_claim", "catalogued", "verified", "contested", "inference"]},
+        "author": {"type": "string"}, "createdAt": {"type": "string"},
+        "provenance": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/provenance"}}
+      }
+    }
+  }
+}

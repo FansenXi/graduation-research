@@ -1,0 +1,7 @@
+{"id":"hven","typeId":"history.institution","schemaVersion":1,"fields":{"name":"汶岛观测体系","date_hint":1576,"domain":"mb02","tier":"micro","review":"candidate"}}
+{"id":"quadrant","typeId":"history.instrument","schemaVersion":1,"fields":{"name":"大型象限仪","date_hint":1582,"domain":"mb02","tier":"micro","review":"candidate"}}
+{"id":"assistants","typeId":"history.institution","schemaVersion":1,"fields":{"name":"第谷观测助手群体","date_hint":1580,"domain":"mb02","tier":"micro","review":"candidate"}}
+{"id":"observing","typeId":"history.research_practice","schemaVersion":1,"fields":{"name":"协同观测与读数","date_hint":1580,"domain":"mb02","tier":"micro","review":"candidate"}}
+{"id":"reducing","typeId":"history.research_practice","schemaVersion":1,"fields":{"name":"观测数据整理","date_hint":1590,"domain":"mb02","tier":"micro","review":"candidate"}}
+{"id":"rudolphine","typeId":"history.work","schemaVersion":1,"fields":{"name":"《鲁道夫星表》","date_hint":1627,"domain":"mb02","tier":"micro","review":"candidate"}}
+{"id":"log-computation","typeId":"history.practice","schemaVersion":1,"fields":{"name":"星表中的对数计算","date_hint":1627,"domain":"mb02","tier":"micro","review":"candidate"}}

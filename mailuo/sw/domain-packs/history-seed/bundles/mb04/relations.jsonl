@@ -1,0 +1,7 @@
+{"id":"seed:mb04:1","typeId":"history.rel.context","schemaVersion":1,"roles":{"source":["isochronism"],"target":["galileo"]},"fields":{"description":"探索路线中的相邻步骤，供工程测试。","layer":"micro","status":"inference","source_ids":[]}}
+{"id":"seed:mb04:2","typeId":"history.rel.context","schemaVersion":1,"roles":{"source":["galileo"],"target":["m:huygens"]},"fields":{"description":"探索路线中的相邻步骤，供工程测试。","layer":"micro","status":"inference","source_ids":[]}}
+{"id":"seed:mb04:3","typeId":"history.rel.context","schemaVersion":1,"roles":{"source":["m:huygens"],"target":["pendulum-clock"]},"fields":{"description":"探索路线中的相邻步骤，供工程测试。","layer":"micro","status":"inference","source_ids":[]}}
+{"id":"seed:mb04:4","typeId":"history.rel.context","schemaVersion":1,"roles":{"source":["pendulum-clock"],"target":["coster"]},"fields":{"description":"探索路线中的相邻步骤，供工程测试。","layer":"micro","status":"inference","source_ids":[]}}
+{"id":"seed:mb04:5","typeId":"history.rel.context","schemaVersion":1,"roles":{"source":["coster"],"target":["fromanteel"]},"fields":{"description":"探索路线中的相邻步骤，供工程测试。","layer":"micro","status":"inference","source_ids":[]}}
+{"id":"seed:mb04:6","typeId":"history.rel.context","schemaVersion":1,"roles":{"source":["fromanteel"],"target":["clockmaking"]},"fields":{"description":"探索路线中的相邻步骤，供工程测试。","layer":"micro","status":"inference","source_ids":[]}}
+{"id":"seed:mb04:7","typeId":"history.rel.context","schemaVersion":1,"roles":{"source":["clockmaking"],"target":["sea-trial"]},"fields":{"description":"探索路线中的相邻步骤，供工程测试。","layer":"micro","status":"inference","source_ids":[]}}

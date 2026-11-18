@@ -1,0 +1,29 @@
+{
+  "name": "mailuo-v05",
+  "version": "0.5.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @mailuo/web-react",
+    "build:core": "tsc -p tsconfig.build.json",
+    "typecheck:core": "tsc -p tsconfig.build.json --noEmit",
+    "build:web": "npm run build --workspace @mailuo/web-react",
+    "test:core": "npm run build:core && node tests/runtime/core.test.mjs && node tests/runtime/strict_extended.test.mjs && node tests/runtime/v05_completion.test.mjs && node tests/runtime/layout_gesture_plugin.test.mjs && node tests/runtime/spatial.test.mjs && node tests/runtime/presentation.test.mjs && node tests/runtime/context.test.mjs && node tests/runtime/research-context-pack.test.mjs && node tests/runtime/local-layout.test.mjs",
+    "test:spatial": "npm run build:core && node tests/runtime/spatial.test.mjs",
+    "test:presentation": "npm run build:core && node tests/runtime/presentation.test.mjs",
+    "test:data": "python3 -m unittest discover -s tests -p \"test_*.py\" -v",
+    "test:performance": "npm run build:core && node tests/runtime/performance.test.mjs",
+    "audit:pack": "python3 tools/pack_editor.py audit --pack domain-packs/history-of-science"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^7.1.0"
+  },
+  "dependencies": {
+    "elkjs": "^0.12.1"
+  }
+}

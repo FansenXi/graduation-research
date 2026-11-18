@@ -1,0 +1,17 @@
+{
+  "passed": 24,
+  "base": {
+    "records": 67,
+    "relations": 94,
+    "sources": 7
+  },
+  "runtime": {
+    "customType": true,
+    "transactions": true,
+    "undoRedo": true,
+    "multirole": true,
+    "roundtrip": true,
+    "lod": true,
+    "camera": true
+  }
+}

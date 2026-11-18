@@ -1,0 +1,269 @@
+import type {PerspectiveCamera} from 'three';
+import type {ID, DataOrganization, RecordEntity, RelationEntity, ViewDefinition} from '../../../../packages/core-model/src/index.js';
+import type {
+  Bounds3, CrossScaleAnchor, SpatialConfig, SpatialEdge, SpatialLayerState, SpatialNode,
+  SpatialProjection, SpatialVisuals, Vec3,
+} from '../../../../packages/spatial-engine/src/index.js';
+import type {ConnectionExpansionConfig, PresentationConfig} from '../../../../packages/presentation-engine/src/index.js';
+import type {GraphProjection} from '../../../../packages/core-model/src/index.js';
+
+export type QualityTier='lite'|'2d';
+export type RendererMode='3d'|'2d';
+
+export interface QualitySettings {
+  tier:QualityTier;
+  pixelRatio:number;
+  maxLabels:number;
+  curveSegments:number;
+  depthOfField:boolean;
+  antialias:boolean;
+  shadow:boolean;
+  edgeBudget:number;
+  labelMinWeight:number;
+}
+
+export interface MotionConfig {
+  /** Hover feedback duration, ms. */
+  hoverMs:number;
+  /** Selecting / focusing a node. */
+  focusMs:number;
+  /** Camera dive into the research layer. */
+  detailEnterMs:number;
+  /** Camera pull-back from the research layer. */
+  detailExitMs:number;
+  /** Layer weight crossfade. */
+  layerFadeMs:number;
+  /** Inspector / evidence panel transition. */
+  panelMs:number;
+  /** Damped camera approach time constant (ms). */
+  dampingMs:number;
+  wheelZoomSpeed:number;
+  ctrlZoomSpeed:number;
+  pinchZoomSpeed:number;
+  panSpeed:number;
+  pitchInitial:number;
+  pitchMax:number;
+  yawLimit:number;
+  /** Semantic zoom reference: zoom = overviewScale * fitDistance / distance. */
+  semanticOverviewScale:number;
+  labelThrottleMs:number;
+  hudThrottleMs:number;
+  remapSwitchMargin:number;
+  remapMidpointRatio:number;
+  remapMinIntervalMs:number;
+  /** Depth-of-field focus range in world units. */
+  dofFocusRange:number;
+  dofBokehScale:number;
+}
+
+export interface CameraStateSnapshot {
+  position:Vec3;
+  target:Vec3;
+  distance:number;
+  yaw:number;
+  pitch:number;
+  /** Semantic zoom derived from distance, semantic extra zoom and the macro fit distance. */
+  zoom:number;
+  /** Extra zoom applied after the camera reached its comfortable minimum distance (content scaling). */
+  extraZoom?:number;
+  fitDistance:number;
+}
+
+export interface CameraRigOptions {
+  dom:HTMLElement;
+  width:number;
+  height:number;
+  fov:number;
+  near:number;
+  far:number;
+  motion:MotionConfig;
+  reducedMotion:boolean;
+  onStateChange?:(state:CameraStateSnapshot)=>void;
+}
+
+/** Imperative camera contract shared by the scene, gestures and debug tooling. */
+export interface CameraRigLike {
+  readonly camera:PerspectiveCamera;
+  getState():CameraStateSnapshot;
+  update(dtSeconds:number):void;
+  resize(width:number,height:number):void;
+  fitBounds(bounds:Bounds3,options?:{duration?:number;padding?:number}):void;
+  animateTo(target:{position?:Vec3;target?:Vec3;distance?:number;yaw?:number;pitch?:number;duration?:number}):void;
+  focusNode(position:Vec3,options?:{distance?:number;duration?:number;offset?:{x:number;y:number}}):void;
+  zoomToSemantic(zoom:number,duration?:number):void;
+  getExtraZoom?():number;
+  setViewOffset(offset:{x:number;y:number;width:number;height:number}|null,viewport:{width:number;height:number}):void;
+  snapshot():CameraStateSnapshot;
+  restore(snapshot:CameraStateSnapshot,duration?:number):void;
+  dispose():void;
+}
+
+export interface LabelRecord {
+  renderId:string;
+  entityId?:string;
+  label:string;
+  subLabel?:string;
+  priority:number;
+  layerId:string;
+  kind:'record'|'aggregate'|'portal'|'group';
+}
+
+export interface SpatialAdapterResult {
+  projection:SpatialProjection;
+  labels:Map<string,LabelRecord>;
+  macroPositions:Map<ID,Vec3>;
+  nodePositions:Map<ID,Vec3>;
+  macroBounds:Bounds3|null;
+  researchBounds:Bounds3|null;
+  anchors:CrossScaleAnchor[];
+  /** View-only mid-scale groups (专题与技术层); never historical records. */
+  groups:{id:string;renderId:string;label:string;position:Vec3;macroIds:ID[];memberIds:ID[]}[];
+  layers:SpatialLayerState[];
+  semantic:{enterZoom:number;exitZoom:number;overviewScale:number;granularityField:string;overviewTiers:string[];detailTiers:string[]};
+  spatialConfig:SpatialConfig;
+  visuals:SpatialVisuals;
+  /** Resolved presentation contract (schema + view + legacy fallbacks) used by this adapter result. */
+  presentation:PresentationConfig;
+  /** Validated skeleton-edge expansion policy (parsed/validated only in this round; not rendered yet). */
+  connectionExpansions:ConnectionExpansionConfig[];
+  warnings:string[];
+}
+
+export interface FrameStats {
+  fps:number;
+  p50:number;
+  p95:number;
+  max:number;
+  longTasks:number;
+  frames:number;
+  sampleMs:number;
+}
+
+export interface SceneMetrics {
+  nodes:number;
+  edges:number;
+  labels:number;
+  drawCalls:number;
+  triangles:number;
+}
+
+export interface SpatialSceneProps {
+  projection:SpatialProjection;
+  adapter:SpatialAdapterResult;
+  camera:CameraRigLike;
+  quality:QualitySettings;
+  motion:MotionConfig;
+  reducedMotion:boolean;
+  selectedId:string|null;
+  hoveredId:string|null;
+  viewOffset:{x:number;y:number}|null;
+  onHover:(renderId:string|null)=>void;
+  onSelect:(renderId:string)=>void;
+  onDoubleSelect:(renderId:string)=>void;
+  onFrameStats:(stats:FrameStats)=>void;
+  onMetrics:(metrics:SceneMetrics)=>void;
+  onReady?:()=>void;
+}
+
+export interface SpatialRuntimeSnapshot {
+  mode:'3d';
+  quality:QualityTier;
+  camera:CameraStateSnapshot;
+  level:string;
+  zoom:number;
+  visibleNodes:number;
+  visibleEdges:number;
+  labels:number;
+  selectedId?:string|null;
+  activeEdgeCount?:number;
+  edgeStates?:{active:number;context:number;default:number};
+  layers:{id:string;weight:number}[];
+  navigation:{entry:string|undefined;breadcrumbs:string[];lastMacroTarget:string|undefined;emphasized:string[]};
+  stats:FrameStats;
+  metrics:SceneMetrics;
+  errors:string[];
+  /** Per-node pipeline diagnostics (projection/frame/screen/label) for acceptance. */
+  diagnose?():unknown;
+}
+
+export interface SpatialHandle {
+  fitMacro():void;
+  enterDetail(recordId?:string):void;
+  zoomTo(zoom:number):void;
+  returnToEntry():void;
+  setQuality(tier:QualityTier):void;
+  snapshot():SpatialRuntimeSnapshot;
+  toggleReducedMotion?(value:boolean):void;
+}
+
+export interface SpatialDebugApi {
+  version:1;
+  ready:boolean;
+  mode:RendererMode;
+  snapshot():SpatialRuntimeSnapshot|null;
+  actions:{
+    fitMacro():void;
+    enterDetail(recordId?:string):void;
+    zoomTo(zoom:number):void;
+    returnToEntry():void;
+    focus(recordId:string):void;
+    setQuality(tier:QualityTier):void;
+    setRenderer(mode:RendererMode):void;
+    setMotion(partial:Partial<MotionConfig>):void;
+    setViewOffset(offset:{x:number;y:number}|null):void;
+    simulateContextLoss():void;
+    setGuides(visible:boolean):void;
+  };
+  errors:string[];
+  /** Per-node pipeline diagnostics (projection/frame/screen/label) for acceptance. */
+  diagnose?():unknown;
+}
+
+export interface PreviewProps {
+  view:ViewDefinition;
+}
+
+export interface SpatialCanvasProps {
+  adapter:SpatialAdapterResult;
+  selectedId:string|null;
+  hoveredId:string|null;
+  level:string;
+  semanticZoom:number;
+  inspectorOpen:boolean;
+  inspectorSide:'right'|'bottom';
+  qualityTier:QualityTier;
+  reducedMotion:boolean;
+  motion:MotionConfig;
+  handleRef:{current:SpatialHandle|null};
+  onSelect:(recordId:string|null)=>void;
+  onHover?:(recordId:string|null)=>void;
+  onSemanticZoom:(zoom:number)=>void;
+  onLevelChange:(level:string)=>void;
+  onQualityChange:(tier:QualityTier)=>void;
+  onStats?:(stats:FrameStats)=>void;
+  onFallback:(reason:string)=>void;
+  onReady?:()=>void;
+}
+
+export interface SpatialWorkspaceProps {
+  view:ViewDefinition;
+  /** Resolved presentation contract from the workspace (schema + view + legacy fallbacks). */
+  presentation?:PresentationConfig;
+  /** Optional data-level organization artifact (lineages) loaded from the pack. */
+  organization?:DataOrganization;
+  graph:GraphProjection;
+  records:ReadonlyMap<ID,RecordEntity>;
+  relations:readonly RelationEntity[];
+  selectedId:string|null;
+  level:string;
+  semanticZoom:number;
+  inspectorOpen:boolean;
+  inspectorSide:'right'|'bottom';
+  reducedMotion:boolean;
+  onSelect:(recordId:string|null)=>void;
+  onSemanticZoom:(zoom:number)=>void;
+  onLevelChange:(level:string)=>void;
+  onFallback:(reason:string)=>void;
+  onStats?:(stats:FrameStats)=>void;
+}
+

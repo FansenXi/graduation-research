@@ -1,0 +1,186 @@
+{
+  "format": "mailuo-pack",
+  "formatVersion": "0.5.0",
+  "id": "history-seed",
+  "version": "0.1.0",
+  "title": "数学与物理历史公共骨架及光学细节",
+  "sourceVersion": "0.4",
+  "files": [
+    {
+      "path": "data/records/macro-astronomy.jsonl",
+      "kind": "record",
+      "count": 9,
+      "sha256": "4622940a529b4588b353dedae50c260374a5035608ba971a66b424549da946a9"
+    },
+    {
+      "path": "data/records/macro-experiment.jsonl",
+      "kind": "record",
+      "count": 5,
+      "sha256": "3023d44064363c923a6f8dde0e55727d264a26c5a99def58ff4e33928896b859"
+    },
+    {
+      "path": "data/records/macro-math.jsonl",
+      "kind": "record",
+      "count": 19,
+      "sha256": "9a4f165295a4c2dfd997c156e0a28ad2a873715917e872cfae239af868504392"
+    },
+    {
+      "path": "data/records/macro-mechanics.jsonl",
+      "kind": "record",
+      "count": 6,
+      "sha256": "141f873b2e7f508c4d5a8c364bd4b4e27556e609dad398ea3081d0c7c40dc45a"
+    },
+    {
+      "path": "data/records/macro-optics.jsonl",
+      "kind": "record",
+      "count": 4,
+      "sha256": "b8707da92b241b4d2a293410df26fe6c9e17128fffae86bbcb6d9c2aa51c7b14"
+    },
+    {
+      "path": "data/records/micro-optics.jsonl",
+      "kind": "record",
+      "count": 24,
+      "sha256": "a8b132f6b80bfa6c3273459b686e1f78d56e45bae9b30f4d590f6382c4e8b43f"
+    },
+    {
+      "path": "data/relations/all.jsonl",
+      "kind": "relation",
+      "count": 94,
+      "sha256": "b7b13407ee033ece7abbaa6896f32731d60918f62ec148f7a0272b8e8d6bd05c"
+    },
+    {
+      "path": "data/sources/all.jsonl",
+      "kind": "source",
+      "count": 7,
+      "sha256": "f40af7a76bbde40317bcd414865d3b0a83b287f664f37a3284e0f88add7fa9e9"
+    },
+    {
+      "path": "data/records/seed-macro.jsonl",
+      "kind": "record",
+      "count": 13,
+      "sha256": "e46f2b6cfd879107cc94589290b72be168fd2753a4d91855ccbbedef93f5b3c3"
+    },
+    {
+      "path": "data/relations/seed-macro.jsonl",
+      "kind": "relation",
+      "count": 13,
+      "sha256": "b3b3ffaea4f6b89e15becba02d547652cbbdf971706c0ff516eeab5248c60f1e"
+    },
+    {
+      "path": "bundles/mb01/records.jsonl",
+      "kind": "record",
+      "count": 9,
+      "sha256": "a5b7d3896b3880f5b6b9208843bd282f0b343d00a6dc5bd192939c7e826961b7"
+    },
+    {
+      "path": "bundles/mb01/relations.jsonl",
+      "kind": "relation",
+      "count": 10,
+      "sha256": "42fa9633c180b16219b35e2a8a5623650aa2d6753d10af5b512babe11164415a"
+    },
+    {
+      "path": "bundles/mb02/records.jsonl",
+      "kind": "record",
+      "count": 7,
+      "sha256": "7d681cad98632166e29b3f972eadcc15f016620d9b7ed3afa8edaf0ac6e2745d"
+    },
+    {
+      "path": "bundles/mb02/relations.jsonl",
+      "kind": "relation",
+      "count": 7,
+      "sha256": "b905d480e7b228587d15c10619f75f2d6a0c4cab30f952a053486f966ee074d7"
+    },
+    {
+      "path": "bundles/mb03/records.jsonl",
+      "kind": "record",
+      "count": 7,
+      "sha256": "b5c73371a918196702cb106ded99939240ad6a75cd8b00a3707ebfdaf0f44c12"
+    },
+    {
+      "path": "bundles/mb03/relations.jsonl",
+      "kind": "relation",
+      "count": 10,
+      "sha256": "c06a9e2b099cdb3b707f25afbb8a8b3c7946aed2077143e723211e2285f05508"
+    },
+    {
+      "path": "bundles/mb04/records.jsonl",
+      "kind": "record",
+      "count": 6,
+      "sha256": "b1379b81230a999c511b6d0b5d4a315af6595692ac2385ff8a962d573184b9e2"
+    },
+    {
+      "path": "bundles/mb04/relations.jsonl",
+      "kind": "relation",
+      "count": 7,
+      "sha256": "b19651b58adcff3e21eda728b487bb5cdcefaa6cdd2d1c33b51b0871d4715e62"
+    },
+    {
+      "path": "bundles/mb05/records.jsonl",
+      "kind": "record",
+      "count": 4,
+      "sha256": "b7a7b506487ee981c8032246e153a9961d7fea54db96bf1a677a97a618c1e544"
+    },
+    {
+      "path": "bundles/mb05/relations.jsonl",
+      "kind": "relation",
+      "count": 7,
+      "sha256": "8100238acbf403c086bc6918f96f8b2555729090c63de9749b9d1c91203c9d68"
+    },
+    {
+      "path": "bundles/mb06/records.jsonl",
+      "kind": "record",
+      "count": 6,
+      "sha256": "a1a6be1f39c899560c965f4ef0879cddc23b5cdcf4ac081445fd0d58f4225a89"
+    },
+    {
+      "path": "bundles/mb06/relations.jsonl",
+      "kind": "relation",
+      "count": 9,
+      "sha256": "3cda5c8a3ea7df7e28f153b0a0298ff16617cb942e1cf011d8a4726207063b75"
+    },
+    {
+      "path": "bundles/mb07/records.jsonl",
+      "kind": "record",
+      "count": 9,
+      "sha256": "7ec41ef307d5f0164ed59504aaf3056b3a7a367a864b2227deccb7ce8805635c"
+    },
+    {
+      "path": "bundles/mb07/relations.jsonl",
+      "kind": "relation",
+      "count": 11,
+      "sha256": "d4ec449c71c3150d4ce8ce3ae847cc837d20b585026e9d52cd212016979584e9"
+    },
+    {
+      "path": "bundles/research-activity/records.jsonl",
+      "kind": "record",
+      "count": 7,
+      "sha256": "9e013ed30017ed38c27de47a87c6873773b80f7cdbb1fe2086c3fed1955debee"
+    },
+    {
+      "path": "bundles/research-activity/relations.jsonl",
+      "kind": "relation",
+      "count": 4,
+      "sha256": "57e460f23779f4124a84bcfc626a6c05c22a6705fcf924ee39dba1dda9171cd7"
+    },
+    {
+      "path": "data/sources/seed-bibliography.jsonl",
+      "kind": "source",
+      "count": 8,
+      "sha256": "863650b4cc4990ce34536f3b3464a6a697e492f9c2af8870e327442f0b0f0c4a"
+    }
+  ],
+  "indexes": {
+    "recordId": "meta/record-index.json"
+  },
+  "schemas": [
+    "schemas/history-types.json"
+  ],
+  "views": [
+    "views/atlas-overview.json"
+  ],
+  "contexts": [
+    "data/contexts/telescope.json",
+    "data/contexts/timekeeping.json",
+    "data/contexts/tycho-kepler.json"
+  ]
+}

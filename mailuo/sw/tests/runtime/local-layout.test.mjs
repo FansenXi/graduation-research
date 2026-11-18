@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {layeredLayout} from '../../dist/layout-engine/src/local-layout.js';
+
+const problem={nodes:['a','b','c'],edges:[{source:'a',target:'b'},{source:'b',target:'c'},{source:'c',target:'a'}],constraints:[]};
+const before=structuredClone(problem);
+const result=await layeredLayout.layout(problem);
+assert.deepEqual(result.conflicts,[]);
+assert.equal(Object.keys(result.positions).length,3);
+assert.deepEqual(problem,before);
+const position={x:1000,y:1000};
+const pinned=await layeredLayout.layout({...problem,constraints:[{kind:'fixed',id:'a',position}]});
+assert.deepEqual(pinned.positions.a,position);
+const invalid=await layeredLayout.layout({...problem,constraints:[{kind:'fixed',id:'a',position},{kind:'fixed',id:'a',position:{x:1,y:2}}]});
+assert.deepEqual(invalid.positions,{});
+assert.ok(invalid.conflicts.length);
+const ordered=await layeredLayout.layout({nodes:['a','b','c'],edges:[],constraints:[{kind:'order',ids:['a','b','c']}]});
+assert.ok(ordered.positions.a.x<ordered.positions.b.x&&ordered.positions.b.x<ordered.positions.c.x);
+console.log('PASS ELK feedback edges, input immutability, fixed position, order and conflict reporting');

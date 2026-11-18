@@ -1,0 +1,33 @@
+{
+  "id": "mb03",
+  "label": "空气泵、显微镜与皇家学会",
+  "macroIds": [
+    "vacuum",
+    "institutions",
+    "hooke",
+    "printing",
+    "lens"
+  ],
+  "memberIds": [
+    "air-pump",
+    "air-experiment",
+    "cock",
+    "microscope",
+    "drawings",
+    "micrographia",
+    "transactions",
+    "m:boyle",
+    "m:hooke",
+    "m:royal",
+    "m:oldenburg"
+  ],
+  "path": [
+    "air-pump",
+    "m:boyle",
+    "m:hooke",
+    "air-experiment",
+    "m:royal",
+    "m:oldenburg",
+    "transactions"
+  ]
+}

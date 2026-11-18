@@ -1,0 +1,35 @@
+{
+  "id": "research-activity",
+  "label": "研究活动与普通研究者",
+  "macroIds": [
+    "institutions",
+    "navigation",
+    "mining",
+    "military",
+    "textiles",
+    "agriculture",
+    "craft"
+  ],
+  "memberIds": [
+    "maritime-problem",
+    "mining-problem",
+    "military-problem",
+    "textile-problem",
+    "agriculture-problem",
+    "general-problem",
+    "scientific-problem",
+    "m:royal",
+    "assistants",
+    "observing",
+    "reducing",
+    "cock",
+    "coster",
+    "fromanteel",
+    "sea-trial"
+  ],
+  "path": [
+    "m:royal",
+    "mining-problem",
+    "general-problem"
+  ]
+}

@@ -1,0 +1,13 @@
+{"id":"probability","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"概率","date_hint":1654,"domain":"math","tier":"macro","review":"candidate"}}
+{"id":"measurement","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"测量与计时","date_hint":1600,"domain":"experiment","tier":"macro","review":"candidate"}}
+{"id":"navigation","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"航海与经度","date_hint":1620,"domain":"astronomy","tier":"macro","review":"candidate"}}
+{"id":"craft","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"工匠制造","date_hint":1570,"domain":"optics","tier":"macro","review":"candidate"}}
+{"id":"commerce","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"商业计算","date_hint":1202,"domain":"math","tier":"macro","review":"candidate"}}
+{"id":"translation","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"文本翻译与流传","date_hint":1150,"domain":"math","tier":"macro","review":"candidate"}}
+{"id":"letters","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"学术通信","date_hint":1630,"domain":"experiment","tier":"macro","review":"candidate"}}
+{"id":"institutions","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"研究机构","date_hint":1660,"domain":"experiment","tier":"macro","review":"candidate"}}
+{"id":"mining","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"矿业与采矿技术","date_hint":1650,"domain":"experiment","tier":"macro","review":"candidate"}}
+{"id":"military","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"军事技术","date_hint":1650,"domain":"experiment","tier":"macro","review":"candidate"}}
+{"id":"textiles","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"纺织技术","date_hint":1650,"domain":"experiment","tier":"macro","review":"candidate"}}
+{"id":"agriculture","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"农业技术","date_hint":1650,"domain":"experiment","tier":"macro","review":"candidate"}}
+{"id":"ephemerides","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"天文历表","date_hint":1627,"domain":"astronomy","tier":"macro","review":"candidate"}}

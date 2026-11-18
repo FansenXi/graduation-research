@@ -1,0 +1,1145 @@
+{
+  "recordTypes": [
+    {
+      "id": "history.document",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.economic",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.event",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.institution",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.instrument",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.instrument_technology",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.knowledge_infrastructure",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.knowledge_topic",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.person",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.practice",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.research_practice",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.work",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.research_problem",
+      "version": 1,
+      "fields": [
+        {
+          "id": "name",
+          "dataType": "string"
+        },
+        {
+          "id": "domain",
+          "dataType": "string"
+        },
+        {
+          "id": "date_hint",
+          "dataType": "number"
+        },
+        {
+          "id": "tier",
+          "dataType": "string"
+        },
+        {
+          "id": "review",
+          "dataType": "string"
+        }
+      ],
+      "label": "研究问题"
+    }
+  ],
+  "relationTypes": [
+    {
+      "id": "history.rel.addressed_to",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.associated_with",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.attributed_to",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.authored",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.collaboration",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.context",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.corresponded_with",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.data",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.discusses",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.documented_by",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.drilldown",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.economic_context",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.enables",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.experiment",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.feedback",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.foundation",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.institutional_context",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.instrument",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.mediated_by",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.mentioned_in",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.mentions",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.method",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.publication",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.revision",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    },
+    {
+      "id": "history.rel.transmission",
+      "version": 1,
+      "roles": {
+        "source": {
+          "min": 1,
+          "max": 1
+        },
+        "target": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      "fields": [
+        {
+          "id": "description",
+          "dataType": "text"
+        },
+        {
+          "id": "layer",
+          "dataType": "string"
+        },
+        {
+          "id": "source_ids",
+          "dataType": "array"
+        },
+        {
+          "id": "status",
+          "dataType": "string"
+        }
+      ]
+    }
+  ]
+}

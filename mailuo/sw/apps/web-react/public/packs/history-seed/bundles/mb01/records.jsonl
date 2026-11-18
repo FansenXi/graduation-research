@@ -1,0 +1,9 @@
+{"id":"lippershey","typeId":"history.person","schemaVersion":1,"fields":{"name":"汉斯·利珀希","date_hint":1608,"domain":"mb01","tier":"micro","review":"candidate"}}
+{"id":"metius","typeId":"history.person","schemaVersion":1,"fields":{"name":"雅各布·梅蒂乌斯","date_hint":1608,"domain":"mb01","tier":"micro","review":"candidate"}}
+{"id":"janssen","typeId":"history.person","schemaVersion":1,"fields":{"name":"扎卡里亚斯·扬森","date_hint":1608,"domain":"mb01","tier":"micro","review":"candidate"}}
+{"id":"patent","typeId":"history.event","schemaVersion":1,"fields":{"name":"1608 年望远镜专利申请","date_hint":1608,"domain":"mb01","tier":"micro","review":"candidate"}}
+{"id":"galilean","typeId":"history.instrument","schemaVersion":1,"fields":{"name":"伽利略式望远镜","date_hint":1609,"domain":"mb01","tier":"micro","review":"candidate"}}
+{"id":"harriot","typeId":"history.person","schemaVersion":1,"fields":{"name":"托马斯·哈里奥特","date_hint":1609,"domain":"mb01","tier":"micro","review":"candidate"}}
+{"id":"starry","typeId":"history.work","schemaVersion":1,"fields":{"name":"《星际使者》","date_hint":1610,"domain":"mb01","tier":"micro","review":"candidate"}}
+{"id":"keplerian","typeId":"history.instrument","schemaVersion":1,"fields":{"name":"开普勒式望远镜","date_hint":1611,"domain":"mb01","tier":"micro","review":"candidate"}}
+{"id":"early-observation","typeId":"history.research_practice","schemaVersion":1,"fields":{"name":"早期望远镜天文观测","date_hint":1610,"domain":"mb01","tier":"micro","review":"candidate"}}

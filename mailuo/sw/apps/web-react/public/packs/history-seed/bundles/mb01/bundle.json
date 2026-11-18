@@ -1,0 +1,35 @@
+{
+  "id": "mb01",
+  "label": "早期望远镜",
+  "macroIds": [
+    "optics",
+    "telescope",
+    "craft",
+    "printing",
+    "galobs",
+    "measurement"
+  ],
+  "memberIds": [
+    "lippershey",
+    "metius",
+    "janssen",
+    "patent",
+    "galilean",
+    "harriot",
+    "starry",
+    "keplerian",
+    "early-observation",
+    "galileo",
+    "kepler"
+  ],
+  "path": [
+    "lippershey",
+    "patent",
+    "galilean",
+    "galileo",
+    "harriot",
+    "kepler",
+    "keplerian",
+    "early-observation"
+  ]
+}

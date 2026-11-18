@@ -1,0 +1,9 @@
+{"id":"visual-theory","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"古典视觉理论","date_hint":150,"domain":"mb07","tier":"micro","review":"candidate"}}
+{"id":"alhazen","typeId":"history.person","schemaVersion":1,"fields":{"name":"伊本·海赛姆","date_hint":1020,"domain":"mb07","tier":"micro","review":"candidate"}}
+{"id":"optics-book","typeId":"history.work","schemaVersion":1,"fields":{"name":"《光学书》","date_hint":1020,"domain":"mb07","tier":"micro","review":"candidate"}}
+{"id":"de-aspectibus","typeId":"history.document","schemaVersion":1,"fields":{"name":"拉丁文《光学书》传统","date_hint":1200,"domain":"mb07","tier":"micro","review":"candidate"}}
+{"id":"bacon","typeId":"history.person","schemaVersion":1,"fields":{"name":"罗杰·培根","date_hint":1260,"domain":"mb07","tier":"micro","review":"candidate"}}
+{"id":"witelo","typeId":"history.person","schemaVersion":1,"fields":{"name":"维特罗","date_hint":1270,"domain":"mb07","tier":"micro","review":"candidate"}}
+{"id":"pecham","typeId":"history.person","schemaVersion":1,"fields":{"name":"约翰·佩卡姆","date_hint":1270,"domain":"mb07","tier":"micro","review":"candidate"}}
+{"id":"risner","typeId":"history.work","schemaVersion":1,"fields":{"name":"1572 年拉丁光学合集","date_hint":1572,"domain":"mb07","tier":"micro","review":"candidate"}}
+{"id":"optics-observation","typeId":"history.research_practice","schemaVersion":1,"fields":{"name":"光学仪器与天文观测","date_hint":1610,"domain":"mb07","tier":"micro","review":"candidate"}}

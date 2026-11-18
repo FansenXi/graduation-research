@@ -1,0 +1,32 @@
+{
+  "id": "mb06",
+  "label": "牛顿前后的数学与力学网络",
+  "macroIds": [
+    "calculus",
+    "diff",
+    "pendulum",
+    "kepler",
+    "letters",
+    "principia"
+  ],
+  "memberIds": [
+    "barrow",
+    "tangents",
+    "halley",
+    "wren",
+    "orbit-debate",
+    "principia-publication",
+    "wallis",
+    "fermat",
+    "descartes",
+    "m:hooke",
+    "newton"
+  ],
+  "path": [
+    "barrow",
+    "tangents",
+    "wallis",
+    "fermat",
+    "descartes"
+  ]
+}

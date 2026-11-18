@@ -1,0 +1,4 @@
+{"id":"mersenne","typeId":"history.person","schemaVersion":1,"fields":{"name":"马兰·梅森","date_hint":1635,"domain":"mb05","tier":"micro","review":"candidate"}}
+{"id":"pascal","typeId":"history.person","schemaVersion":1,"fields":{"name":"布莱兹·帕斯卡","date_hint":1654,"domain":"mb05","tier":"micro","review":"candidate"}}
+{"id":"points-problem","typeId":"history.research_problem","schemaVersion":1,"fields":{"name":"赌注分配问题","date_hint":1654,"domain":"mb05","tier":"micro","review":"candidate"}}
+{"id":"fermat-pascal","typeId":"history.document","schemaVersion":1,"fields":{"name":"费马与帕斯卡的概率通信","date_hint":1654,"domain":"mb05","tier":"micro","review":"candidate"}}

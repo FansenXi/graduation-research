@@ -1,0 +1,270 @@
+{
+  "babylon": {
+    "file": "data/records/macro-astronomy.jsonl",
+    "typeId": "history.research_practice"
+  },
+  "ptolemy": {
+    "file": "data/records/macro-astronomy.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "china": {
+    "file": "data/records/macro-astronomy.jsonl",
+    "typeId": "history.research_practice"
+  },
+  "astrolabe": {
+    "file": "data/records/macro-astronomy.jsonl",
+    "typeId": "history.instrument_technology"
+  },
+  "copernicus": {
+    "file": "data/records/macro-astronomy.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "tycho": {
+    "file": "data/records/macro-astronomy.jsonl",
+    "typeId": "history.research_practice"
+  },
+  "kepler": {
+    "file": "data/records/macro-astronomy.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "galobs": {
+    "file": "data/records/macro-astronomy.jsonl",
+    "typeId": "history.research_practice"
+  },
+  "flam": {
+    "file": "data/records/macro-astronomy.jsonl",
+    "typeId": "history.research_practice"
+  },
+  "printing": {
+    "file": "data/records/macro-experiment.jsonl",
+    "typeId": "history.knowledge_infrastructure"
+  },
+  "vacuum": {
+    "file": "data/records/macro-experiment.jsonl",
+    "typeId": "history.research_practice"
+  },
+  "boyle": {
+    "file": "data/records/macro-experiment.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "hooke": {
+    "file": "data/records/macro-experiment.jsonl",
+    "typeId": "history.research_practice"
+  },
+  "principia": {
+    "file": "data/records/macro-experiment.jsonl",
+    "typeId": "history.work"
+  },
+  "count": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "egyptgeo": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "pyth": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "proof": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "hippo": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "euclid": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "conic": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "archmath": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "trig": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "indnum": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "algebra": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "songmath": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "symbols": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "log": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "descartes": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "wallis": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "fermat": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "calculus": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "diff": {
+    "file": "data/records/macro-math.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "archstat": {
+    "file": "data/records/macro-mechanics.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "medmotion": {
+    "file": "data/records/macro-mechanics.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "galileo": {
+    "file": "data/records/macro-mechanics.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "pendulum": {
+    "file": "data/records/macro-mechanics.jsonl",
+    "typeId": "history.instrument_technology"
+  },
+  "huygens": {
+    "file": "data/records/macro-mechanics.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "newton": {
+    "file": "data/records/macro-mechanics.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "optics": {
+    "file": "data/records/macro-optics.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "perspective": {
+    "file": "data/records/macro-optics.jsonl",
+    "typeId": "history.knowledge_topic"
+  },
+  "telescope": {
+    "file": "data/records/macro-optics.jsonl",
+    "typeId": "history.instrument_technology"
+  },
+  "lens": {
+    "file": "data/records/macro-optics.jsonl",
+    "typeId": "history.instrument_technology"
+  },
+  "m:hooke": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.person"
+  },
+  "m:auzout": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.person"
+  },
+  "m:oldenburg": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.person"
+  },
+  "m:campani": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.person"
+  },
+  "m:huygens": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.person"
+  },
+  "m:boyle": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.person"
+  },
+  "m:finch": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.person"
+  },
+  "m:burattini": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.person"
+  },
+  "m:grinder": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.instrument"
+  },
+  "m:lens": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.instrument"
+  },
+  "m:campani-lens": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.practice"
+  },
+  "m:parabolic": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.practice"
+  },
+  "m:jupiter": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.event"
+  },
+  "m:critique": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.event"
+  },
+  "m:exchange": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.practice"
+  },
+  "m:market": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.economic"
+  },
+  "m:royal": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.institution"
+  },
+  "m:publication": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.work"
+  },
+  "m:l1665": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.document"
+  },
+  "m:l1666": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.document"
+  },
+  "m:l1666may": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.document"
+  },
+  "m:oldfinch": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.document"
+  },
+  "m:oldhuy": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.document"
+  },
+  "m:oldboyle": {
+    "file": "data/records/micro-optics.jsonl",
+    "typeId": "history.document"
+  }
+}

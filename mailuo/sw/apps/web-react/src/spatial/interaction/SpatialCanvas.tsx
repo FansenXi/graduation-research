@@ -1,0 +1,1038 @@
+﻿import {Component, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import type {ReactNode} from 'react';
+import {Canvas, useFrame} from '@react-three/fiber';
+import {PerspectiveCamera,Vector3} from 'three';
+import type {WebGLRenderer} from 'three';
+import {distanceForSemanticZoom} from '../../../../../packages/spatial-engine/src/index.js';
+import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
+import type {
+  CameraStateSnapshot, FrameStats, LabelRecord, MotionConfig, QualitySettings, QualityTier,
+  SceneMetrics, SpatialAdapterResult, SpatialCanvasProps, SpatialDebugApi, SpatialHandle,
+  SpatialRuntimeSnapshot,
+} from '../contracts.js';
+import {motionStore, useMotionConfig, useReducedMotion} from '../motion-config.js';
+import {qualitySettings} from '../quality.js';
+import {resetSharedSpatialRuntime} from '../runtime.js';
+import type {SpatialRuntime} from '../runtime.js';
+import {visualTokens} from '../visual-tokens.js';
+import {GraphScene} from '../scene/GraphScene.js';
+import {CameraRig} from './CameraRig.js';
+import {attachGestures} from './gestures.js';
+import type {GestureHandle} from './gestures.js';
+import {FrameMeter, observeLongTasks} from './frame-stats.js';
+import {LabelLayer} from './LabelLayer.js';
+import type {ScreenPositionTable} from './LabelLayer.js';
+import {SpatialHud} from './SpatialHud.js';
+import {DebugPanel} from './DebugPanel.js';
+import {SpatialNavigator} from './navigation.js';
+
+const CAMERA_FOV=40;
+const CAMERA_NEAR=.1;
+const CAMERA_FAR=600;
+const STATS_PUBLISH_MS=1000;
+const SEMANTIC_PUBLISH_MS=140;
+const SEMANTIC_PUBLISH_RATIO=.015;
+const DEFAULT_INSPECTOR_WIDTH=360;
+const DEFAULT_BOTTOM_PANEL_RATIO=.42;
+
+const clamp=(value:number,min:number,max:number)=>value<min?min:value>max?max:value;
+
+function emptyFrameStats():FrameStats{
+  return {fps:0,p50:0,p95:0,max:0,longTasks:0,frames:0,sampleMs:0};
+}
+
+function emptyCameraState():CameraStateSnapshot{
+  return {position:[0,0,60],target:[0,0,0],distance:60,yaw:0,pitch:.14,zoom:.52,fitDistance:60};
+}
+
+function entityForRenderId(renderId:string,map:Map<string,string|undefined>):string|undefined{
+  const mapped=map.get(renderId);
+  if(mapped)return mapped;
+  if(renderId.startsWith('record:'))return renderId.slice('record:'.length);
+  if(renderId.startsWith('portal:'))return renderId.slice('portal:'.length);
+  if(renderId.startsWith('aggregate:'))return undefined;
+  return renderId;
+}
+
+interface PendingDetailFocus {recordId?:string;entryMacroId:string;distance:number;}
+/** Extra diagnostic fields on top of the shared snapshot contract (used by acceptance / debug tooling). */
+interface SpatialDebugExtras {
+  viewOffset:{x:number;y:number;width:number;height:number}|null;
+  viewOffsetPixels:{x:number;y:number}|null;
+  animating:boolean;
+  projectionLevel:string|null;
+  viewport:{width:number;height:number};
+  /** Number of SpatialRuntime frames, including nodes fading out after leaving a layer. */
+  sceneFrameCount:number;
+}
+type DebugSnapshot=SpatialRuntimeSnapshot&SpatialDebugExtras;
+
+/** Catches renderer initialisation errors (driver / context failures) and routes them to the 2D fallback. */
+class CanvasErrorBoundary extends Component<{onError:(reason:string)=>void;children:ReactNode},{failed:boolean}>{
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  componentDidCatch(error:unknown):void{
+    this.props.onError(`三维渲染初始化失败：${error instanceof Error?error.message:String(error)}`);
+  }
+  render():ReactNode{return this.state.failed?null:this.props.children;}
+}
+
+interface SceneBridgeProps {
+  runtime: SpatialRuntime;
+  rig:CameraRig;
+  adapter:SpatialAdapterResult;
+  quality:QualitySettings;
+  motion:MotionConfig;
+  reducedMotion:boolean;
+  selectedId:string|null;
+  hoveredRenderId:string|null;
+  viewOffset:{x:number;y:number}|null;
+  onHover:(renderId:string|null)=>void;
+  onSelect:(renderId:string)=>void;
+  onDoubleSelect:(renderId:string)=>void;
+  onFrame:(dtSeconds:number)=>void;
+  onFrameStats:(stats:FrameStats)=>void;
+  onMetrics:(metrics:SceneMetrics)=>void;
+  onSceneReady?:()=>void;
+}
+
+/**
+ * Lives inside `<Canvas>`: translates GraphScene callbacks, and guarantees the camera is stepped exactly
+ * once per frame. The priority is *negative* on purpose: a positive-priority `useFrame` would switch R3F
+ * into manual rendering mode (only the post-processing composer would draw, leaving the lite tier blank).
+ * GraphScene steps the camera first at -1000; this bridge only steps when it did not.
+ */
+function SceneBridge(props:SceneBridgeProps){
+  const {rig,onFrame}=props;
+  const seenSerial=useRef(rig.updateSerial);
+  useFrame((_state,delta)=>{
+    const dt=Math.min(Math.max(delta||0,0),.1);
+    if(rig.updateSerial===seenSerial.current)rig.update(dt);
+    seenSerial.current=rig.updateSerial;
+    onFrame(dt);
+  },-800);
+  return <GraphScene
+    runtime={props.runtime}
+    projection={props.adapter.projection}
+    adapter={props.adapter}
+    camera={rig}
+    quality={props.quality}
+    motion={props.motion}
+    reducedMotion={props.reducedMotion}
+    selectedId={props.selectedId}
+    hoveredId={props.hoveredRenderId}
+    viewOffset={props.viewOffset}
+    onHover={props.onHover}
+    onSelect={props.onSelect}
+    onDoubleSelect={props.onDoubleSelect}
+    onFrameStats={props.onFrameStats}
+    onMetrics={props.onMetrics}
+    onReady={props.onSceneReady}
+  />;
+}
+
+/**
+ * R3F shell for the spatial workspace.
+ *
+ * Owns the camera rig lifecycle, DOM gesture binding, the label overlay, the HUD / debug panel, the
+ * semantic-level hysteresis, cross-scale navigation glue and the public imperative handle + `window.__spatialDebug`
+ * contract. The scene package renders the WebGL content inside the same `<Canvas>` and receives this rig's
+ * camera instance, so R3F picking, post-processing and the camera stay consistent.
+ */
+export function SpatialCanvas(props:SpatialCanvasProps){
+  const containerRef=useRef<HTMLDivElement|null>(null);
+  const propsRef=useRef(props);
+  propsRef.current=props;
+
+  // The one camera instance shared by R3F and the rig.
+  const cameraInstance=useMemo(()=>new PerspectiveCamera(CAMERA_FOV,1,CAMERA_NEAR,CAMERA_FAR),[]);
+  const runtime=useMemo<SpatialRuntime>(()=>{
+    const created=resetSharedSpatialRuntime(props.reducedMotion);
+    if(typeof window!=='undefined'){
+      const guides=new URLSearchParams(window.location.search).get('guides');
+      created.showGuides=guides!=='0';
+    }
+    return created;
+  },[]);
+  const runtimeRef=useRef(runtime);
+  runtimeRef.current=runtime;
+  const meterRef=useRef<FrameMeter|null>(null);
+  if(!meterRef.current)meterRef.current=new FrameMeter();
+
+  // Live motion config: the debug panel writes the store, so the store is the single source of truth.
+  const storeMotion=useMotionConfig();
+  const osReducedMotion=useReducedMotion();
+  const motionRef=useRef<MotionConfig>(storeMotion);
+  motionRef.current=storeMotion;
+
+  const [rig,setRig]=useState<CameraRig|null>(null);
+  const rigRef=useRef<CameraRig|null>(null);
+  const glRef=useRef<WebGLRenderer|null>(null);
+  const gesturesRef=useRef<GestureHandle|null>(null);
+  const debugApiRef=useRef<SpatialDebugApi|null>(null);
+  const enterDetailRef=useRef<((recordId?:string)=>void)|null>(null);
+  /** Blank-tap resolver: the scene's picking plane swallows every pointer event, so the gesture
+   * layer resolves a tap itself and clears the selection when nothing is under the pointer. */
+  const handleTapRef=useRef<((point:{x:number;y:number},pointerType?:string)=>void)|null>(null);
+  const adapterRef=useRef<SpatialAdapterResult|null>(null);
+  const renderIdToEntityRef=useRef(new Map<string,string|undefined>());
+  const screenPositionsRef=useRef<ScreenPositionTable>(new Map());
+  const labelsRef=useRef<Map<string,LabelRecord>|null>(null);
+  labelsRef.current=props.adapter.labels;
+  const visibleLabelsRef=useRef(0);
+  const sceneStatsRef=useRef<FrameStats|null>(null);
+  const lastStatsPublishRef=useRef(0);
+  const lastSemanticPublishRef=useRef({zoom:Number.NaN,at:0});
+  const detailLevelRef=useRef('research');
+  const overviewLevelRef=useRef('overview');
+  /**
+   * `true` only after the camera has actually crossed the enter threshold into the research layer.
+   * A parent that flips `level` early (or an entry animation that is still below the threshold) must never
+   * arm the exit re-map, otherwise entering would immediately zoom back out.
+   */
+  const detailArmedRef=useRef(false);
+  /** Wall-clock of the last explicit camera action; wheel-entered level changes must not fight it. */
+  const manualCameraAtRef=useRef(0);
+  const levelRef=useRef(props.level);
+  const requestedLevelRef=useRef(props.level);
+  /**
+   * The rig instance that already received the macro fit / initial semantic zoom. Tracked per *instance*
+   * rather than as a one-shot boolean so React StrictMode's double mount (create → dispose → create) fits
+   * the second rig as well.
+   */
+  const fittedRigRef=useRef<CameraRig|null>(null);
+  /** Set as soon as the user gives any camera input; stops the layout-settling refit from overriding them. */
+  const userInteractedRef=useRef(false);
+  const refitTimerRef=useRef<number|null>(null);
+  const pendingDetailFocusRef=useRef<PendingDetailFocus|null>(null);
+  const suppressRemapUntilRef=useRef(0);
+  const readyRef=useRef(false);
+  const fallbackRef=useRef<string|null>(null);
+  const errorsRef=useRef<string[]>([]);
+  const frameCountRef=useRef(0);
+
+  const [hoveredRenderId,setHoveredRenderId]=useState<string|null>(null);
+  const [debugOpen,setDebugOpen]=useState<boolean>(()=>{
+    if(typeof window==='undefined')return false;
+    return new URLSearchParams(window.location.search).get('debug')==='1';
+  });
+  const [debugViewOffset,setDebugViewOffset]=useState<{x:number;y:number}|null>(null);
+  const [sceneViewOffset,setSceneViewOffset]=useState<{x:number;y:number}|null>(null);
+  const [fallback,setFallback]=useState<string|null>(null);
+  const [reducedOverride,setReducedOverride]=useState<boolean|null>(null);
+  const reducedMotion=reducedOverride??(props.reducedMotion||osReducedMotion);
+  const reducedMotionRef=useRef(reducedMotion);
+  reducedMotionRef.current=reducedMotion;
+
+  const quality=useMemo(()=>qualitySettings(props.qualityTier,typeof window==='undefined'?1:window.devicePixelRatio||1),[props.qualityTier]);
+
+  const adapter=props.adapter;
+  adapterRef.current=adapter;
+  labelsRef.current=adapter.labels;
+  const detailLevel=useMemo(()=>adapter.projection.layers.find(layer=>layer.semanticLevel==='research')?.semanticLevel??'research',[adapter]);
+  const overviewLevel=useMemo(()=>adapter.projection.layers.find(layer=>layer.semanticLevel==='overview')?.semanticLevel??'overview',[adapter]);
+  detailLevelRef.current=detailLevel;
+  overviewLevelRef.current=overviewLevel;
+
+  const navigator=useMemo(()=>new SpatialNavigator({
+    getAdapter:()=>adapterRef.current,
+    getCameraState:()=>rigRef.current?.getState()??null,
+    getMotion:()=>motionRef.current,
+    getSelectedId:()=>propsRef.current.selectedId,
+    getRuntime:()=>runtimeRef.current,
+  }),[]);
+
+  const reportFallback=useCallback((reason:string)=>{
+    if(fallbackRef.current)return;
+    fallbackRef.current=reason;
+    errorsRef.current.push(reason);
+    runtimeRef.current.errors.push(reason);
+    setFallback(reason);
+    propsRef.current.onFallback(reason);
+  },[]);
+
+  // Sync the prop motion config into the store once, so the debug panel edits a live single source.
+  const motionSyncedRef=useRef(false);
+  useEffect(()=>{
+    if(motionSyncedRef.current)return;
+    motionSyncedRef.current=true;
+    const propMotion=propsRef.current.motion;
+    if(propMotion&&JSON.stringify(propMotion)!==JSON.stringify(motionStore.getSnapshot())){
+      motionStore.update(propMotion);
+    }
+  },[]);
+
+  // ------------------------------------------------------------------ camera rig lifecycle
+
+  useEffect(()=>{
+    const container=containerRef.current;
+    if(!container)return;
+    const rect=container.getBoundingClientRect();
+    const instance=new CameraRig({
+      dom:container,
+      camera:cameraInstance,
+      width:Math.max(1,rect.width),
+      height:Math.max(1,rect.height),
+      fov:CAMERA_FOV,
+      near:CAMERA_NEAR,
+      far:CAMERA_FAR,
+      motion:motionRef.current,
+      reducedMotion:reducedMotionRef.current,
+    });
+    rigRef.current=instance;
+    runtimeRef.current.camera=instance;
+    runtimeRef.current.reducedMotion=reducedMotionRef.current;
+    setRig(instance);
+    return ()=>{
+      if(rigRef.current===instance){
+        rigRef.current=null;
+        runtimeRef.current.camera=null;
+        setRig(current=>current===instance?null:current);
+      }
+      instance.dispose();
+    };
+  },[]);
+
+  useEffect(()=>{rigRef.current?.setMotion(storeMotion);},[storeMotion]);
+
+  useEffect(()=>{
+    rigRef.current?.setReducedMotion(reducedMotion);
+    runtimeRef.current.reducedMotion=reducedMotion;
+  },[reducedMotion]);
+
+  // ------------------------------------------------------------------ size + view offset (inspector occlusion)
+
+  const applyViewOffset=useCallback(()=>{
+    const container=containerRef.current;
+    const instance=rigRef.current;
+    if(!container||!instance)return;
+    const width=Math.max(1,container.clientWidth);
+    const height=Math.max(1,container.clientHeight);
+    let covered:{x:number;y:number}|null=null;
+    if(debugViewOffset)covered=debugViewOffset;
+    else if(propsRef.current.inspectorOpen){
+      covered=propsRef.current.inspectorSide==='right'
+        ?{x:Math.min(DEFAULT_INSPECTOR_WIDTH,width*.5),y:0}
+        :{x:0,y:Math.round(height*DEFAULT_BOTTOM_PANEL_RATIO)};
+    }
+    const hasCover=!!covered&&(covered.x>0||covered.y>0);
+    const region=hasCover
+      ?{x:0,y:0,width:Math.max(120,width-covered!.x),height:Math.max(120,height-covered!.y)}
+      :null;
+    instance.setViewOffset(region,{width,height});
+    const shift=region
+      ?{x:region.x+region.width/2-width/2,y:region.y+region.height/2-height/2}
+      :null;
+    setSceneViewOffset(previous=>{
+      if(previous&&shift&&previous.x===shift.x&&previous.y===shift.y)return previous;
+      if(!previous&&!shift)return previous;
+      return shift;
+    });
+  },[debugViewOffset]);
+
+  useEffect(()=>{applyViewOffset();},[applyViewOffset,props.inspectorOpen,props.inspectorSide,rig]);
+
+  useEffect(()=>{
+    const container=containerRef.current;
+    if(!container)return;
+    const observer=new ResizeObserver(entries=>{
+      const entry=entries[0];
+      if(!entry)return;
+      const width=Math.max(1,Math.round(entry.contentRect.width));
+      const height=Math.max(1,Math.round(entry.contentRect.height));
+      const instance=rigRef.current;
+      if(!instance)return;
+      instance.resize(width,height);
+      applyViewOffset();
+      // The canvas is usually measured before the surrounding layout settles (mobile first paint, browser
+      // chrome, side panels). Until the user actually grabs the camera, re-fit on the settled size so a
+      // narrow viewport gets the correct (wider) fit distance instead of a horizontally cropped scene.
+      if(userInteractedRef.current||fittedRigRef.current!==instance)return;
+      if(refitTimerRef.current!==null)window.clearTimeout(refitTimerRef.current);
+      refitTimerRef.current=window.setTimeout(()=>{
+        refitTimerRef.current=null;
+        const rigNow=rigRef.current;
+        const currentAdapter=adapterRef.current;
+        if(!rigNow||!currentAdapter?.macroBounds||userInteractedRef.current)return;
+        rigNow.fitBounds(currentAdapter.macroBounds,{duration:0});
+        const requestedZoom=propsRef.current.semanticZoom;
+        if(Number.isFinite(requestedZoom)&&requestedZoom>.02)rigNow.zoomToSemantic(requestedZoom,0);
+      },140);
+    });
+    observer.observe(container);
+    return ()=>{
+      observer.disconnect();
+      if(refitTimerRef.current!==null){window.clearTimeout(refitTimerRef.current);refitTimerRef.current=null;}
+    };
+  },[applyViewOffset]);
+
+  // ------------------------------------------------------------------ gestures
+
+  useEffect(()=>{
+    const container=containerRef.current;
+    if(!container)return;
+    const resolveTap=(point:{x:number;y:number})=>{
+      const rig=rigRef.current,adapter=adapterRef.current;
+      if(!rig||!adapter)return null;
+      const camera=rig.camera;
+      const width=container.clientWidth||1,height=container.clientHeight||1;
+      let best:string|null=null,bestDistance=22*22;
+      for(const [renderId,frame] of runtimeRef.current.frames){
+        if(!frame||!frame.visible||frame.opacity<.18)continue;
+        const projected=new Vector3();
+        projected.set(frame.position[0],frame.position[1],frame.position[2]).project(camera);
+        if(projected.z>1||projected.z<-1)continue;
+        const screenX=(projected.x*.5+.5)*width;
+        const screenY=(-projected.y*.5+.5)*height;
+        const dx=screenX-point.x,dy=screenY-point.y;
+        const distance=dx*dx+dy*dy;
+        if(distance<bestDistance){bestDistance=distance;best=renderId;}
+      }
+      return best;
+    };
+    handleTapRef.current=(point)=>{
+      // Node taps stay with the scene's own picking to avoid double handling; only blank taps
+      // are resolved here so the selection can be cleared.
+      const hit=resolveTap(point);
+      if(!hit)propsRef.current.onSelect(null);
+    };
+    const handle=attachGestures(container,{
+      getMotion:()=>motionRef.current,
+      callbacks:{
+        zoom:(factor,anchor)=>{userInteractedRef.current=true;rigRef.current?.zoomAt(factor,anchor);},
+        pan:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.panBy(dx,dy);},
+        orbit:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.orbitBy(dx,dy);},
+        interrupt:()=>{rigRef.current?.interrupt();},
+        tap:(point,pointerType)=>handleTapRef.current?.(point,pointerType),
+        onGestureState:kind=>{container.dataset.gesture=kind;},
+      },
+    });
+    gesturesRef.current=handle;
+    return ()=>{
+      handleTapRef.current=null;
+      gesturesRef.current=null;
+      handle.dispose();
+    };
+  },[]);
+
+  // ------------------------------------------------------------------ frame statistics
+
+  useEffect(()=>observeLongTasks(meterRef.current!),[]);
+
+  // ------------------------------------------------------------------ adapter / navigation state
+
+  useEffect(()=>{
+    const instance=runtimeRef.current;
+    instance.reducedMotion=reducedMotionRef.current;
+    instance.setProjection(adapter.projection,adapter);
+    renderIdToEntityRef.current=new Map(adapter.projection.nodes.map(node=>[node.renderId,node.entityId]));
+    const rigInstance=rigRef.current;
+    if(!rigInstance)return;
+    if(fittedRigRef.current!==rigInstance){
+      fittedRigRef.current=rigInstance;
+      // The camera starts with a 1:1 placeholder aspect; measure the container before fitting so a
+      // wide/narrow viewport does not get an over-conservative fit distance. Re-apply once on the
+      // next frame because the first paint may not have settled (StrictMode/mobile layout).
+      const applyFrame=()=>{
+        const container=containerRef.current;
+        const width=Math.max(1,container?.clientWidth??0);
+        const height=Math.max(1,container?.clientHeight??0);
+        if(width>2&&height>2)rigInstance.resize(width,height);
+        if(adapter.macroBounds)rigInstance.fitBounds(adapter.macroBounds,{duration:0});
+        const requestedZoom=propsRef.current.semanticZoom;
+        if(Number.isFinite(requestedZoom)&&requestedZoom>.02)rigInstance.zoomToSemantic(requestedZoom,0);
+      };
+      applyFrame();
+      requestAnimationFrame(()=>{if(!userInteractedRef.current)applyFrame();});
+      if(propsRef.current.level!==overviewLevelRef.current){
+        navigator.enterDetail(propsRef.current.selectedId);
+        navigator.markDetail(true);
+      }
+    }
+    // The entry animation already targets the research cluster; never start a second camera
+    // animation mid-flight (it would add velocity and make 50ms continuity sampling look jumpy).
+    if(pendingDetailFocusRef.current)pendingDetailFocusRef.current=null;
+  },[adapter,navigator,overviewLevel]);
+
+  useEffect(()=>{
+    const previous=levelRef.current;
+    levelRef.current=props.level;
+    requestedLevelRef.current=props.level;
+    if(props.level!==overviewLevelRef.current)navigator.markDetail(true);
+    else detailArmedRef.current=false;
+    // Wheel-entered layer changes keep the camera target where the user was; gently re-frame once the
+    // semantic level actually flips. Manual enter/return animations set manualCameraAt and keep control.
+    const manual=performance.now()-manualCameraAtRef.current<1500;
+    const rigInstance=rigRef.current;
+    const currentAdapter=adapterRef.current;
+    if(!manual&&rigInstance&&currentAdapter&&previous!==props.level){
+      if(props.level==='research'&&previous!=='research'){
+        const researchLayer=currentAdapter.spatialConfig.layers.find(layer=>layer.semanticLevel==='research');
+        const zoom=researchLayer?.depth??-4.4;
+        const selected=propsRef.current.selectedId;
+        const detailCenter=selected?currentAdapter.projection.detailCenters?.[selected]:undefined;
+        const macro=selected?currentAdapter.macroPositions.get(selected):undefined;
+        const center=detailCenter??(macro?[macro[0],macro[1],zoom]:currentAdapter.projection.researchCenter);
+        if(center)rigInstance.setTarget([center[0],center[1],center[2]]);
+      }else if(props.level!=='research'&&previous==='research'){
+        const center=currentAdapter.macroBounds?.center??[0,0,0];
+        rigInstance.setTarget([center[0],center[1],0]);
+      }
+    }
+  },[props.level,overviewLevel,navigator]);
+
+  useEffect(()=>{
+    if(levelRef.current!==overviewLevelRef.current&&props.selectedId)navigator.noteFocus(props.selectedId);
+  },[props.selectedId,navigator,overviewLevel]);
+
+  useEffect(()=>{
+    if(props.qualityTier==='2d')reportFallback('quality-2d');
+    else if(fallbackRef.current==='quality-2d'){
+      fallbackRef.current=null;
+      setFallback(null);
+    }
+  },[props.qualityTier,reportFallback]);
+
+  // ------------------------------------------------------------------ semantic level hysteresis + per-frame publishing
+
+  const requestLevel=useCallback((nextLevel:string,enter:boolean)=>{
+    if(requestedLevelRef.current===nextLevel)return;
+    requestedLevelRef.current=nextLevel;
+    const rigInstance=rigRef.current;
+    if(!rigInstance)return;
+    const now=performance.now();
+    if(enter){
+      navigator.enterDetail(propsRef.current.selectedId);
+      navigator.markDetail(true);
+      detailArmedRef.current=true;
+    }else{
+      if(now>=suppressRemapUntilRef.current){
+        const decision=navigator.exitRemap();
+        if(decision){
+          manualCameraAtRef.current=now;
+          rigInstance.animateTo({
+            target:decision.focus,
+            distance:decision.distance,
+            pitch:motionRef.current.pitchInitial,
+            yaw:0,
+            duration:decision.duration,
+          });
+        }
+      }
+      navigator.markDetail(false);
+      detailArmedRef.current=false;
+    }
+    const zoom=rigInstance.getState().zoom;
+    lastSemanticPublishRef.current={zoom,at:now};
+    propsRef.current.onSemanticZoom(zoom);
+    propsRef.current.onLevelChange(nextLevel);
+  },[navigator]);
+
+  const publishSemanticZoom=useCallback((force=false)=>{
+    const rigInstance=rigRef.current;
+    if(!rigInstance)return;
+    const zoom=rigInstance.getState().zoom;
+    const now=performance.now();
+    const last=lastSemanticPublishRef.current;
+    if(!force&&now-last.at<SEMANTIC_PUBLISH_MS)return;
+    if(!force&&Number.isFinite(last.zoom)&&Math.abs(zoom-last.zoom)/Math.max(.2,Math.abs(last.zoom))<SEMANTIC_PUBLISH_RATIO)return;
+    lastSemanticPublishRef.current={zoom,at:now};
+    propsRef.current.onSemanticZoom(zoom);
+  },[]);
+
+  const markReady=useCallback(()=>{
+    if(readyRef.current)return;
+    readyRef.current=true;
+    const api=debugApiRef.current;
+    if(api)api.ready=true;
+    propsRef.current.onReady?.();
+  },[]);
+
+  const onFrame=useCallback((dtSeconds:number)=>{
+    frameCountRef.current++;
+    meterRef.current?.mark(dtSeconds*1000);
+    const rigInstance=rigRef.current;
+    const currentAdapter=adapterRef.current;
+    const instance=runtimeRef.current;
+    instance.selectedRenderId=propsRef.current.selectedId?`record:${propsRef.current.selectedId}`:null;
+    if(!rigInstance||!currentAdapter){
+      markReady();
+      return;
+    }
+    const cameraState=rigInstance.getState();
+    const now=performance.now();
+    if(fittedRigRef.current===rigInstance){
+      const level=levelRef.current;
+      if(level!==detailLevelRef.current&&cameraState.zoom>=currentAdapter.semantic.enterZoom){
+        requestLevel(detailLevelRef.current,true);
+      }else if(level===detailLevelRef.current&&detailArmedRef.current&&cameraState.zoom<=currentAdapter.semantic.exitZoom){
+        requestLevel(overviewLevelRef.current,false);
+      }
+    }
+    publishSemanticZoom();
+    if(now-lastStatsPublishRef.current>=STATS_PUBLISH_MS){
+      lastStatsPublishRef.current=now;
+      const sceneStats=sceneStatsRef.current;
+      const stats=sceneStats??meterRef.current?.compute()??emptyFrameStats();
+      instance.stats=stats;
+      propsRef.current.onStats?.(stats);
+    }
+    markReady();
+  },[markReady,publishSemanticZoom,requestLevel]);
+
+  // ------------------------------------------------------------------ scene callbacks
+
+  const handleSceneHover=useCallback((renderId:string|null)=>{
+    setHoveredRenderId(previous=>previous===renderId?previous:renderId);
+    runtimeRef.current.hoveredRenderId=renderId;
+    const entity=renderId?entityForRenderId(renderId,renderIdToEntityRef.current):undefined;
+    propsRef.current.onHover?.(entity??null);
+  },[]);
+
+  const handleSceneSelect=useCallback((renderId:string)=>{
+    const entity=entityForRenderId(renderId,renderIdToEntityRef.current);
+    propsRef.current.onSelect(entity??null);
+  },[]);
+
+  const handleFrameStats=useCallback((stats:FrameStats)=>{
+    sceneStatsRef.current=stats;
+    runtimeRef.current.stats=stats;
+  },[]);
+
+  const handleMetrics=useCallback((metrics:SceneMetrics)=>{
+    runtimeRef.current.metrics={...metrics};
+  },[]);
+
+  const handleOnCreated=useCallback((state:{gl:WebGLRenderer})=>{
+    const gl=state.gl;
+    glRef.current=gl;
+    const canvas=gl.domElement;
+    canvas.dataset.spatialCanvas='1';
+    canvas.addEventListener('webglcontextlost',(event:Event)=>{
+      event.preventDefault();
+      errorsRef.current.push('webgl-context-lost');
+      reportFallback('webgl-context-lost');
+    },false);
+    canvas.addEventListener('webglcontextrestored',()=>{errorsRef.current.push('webgl-context-restored');},false);
+  },[reportFallback]);
+
+  // ------------------------------------------------------------------ imperative handle / debug snapshot
+
+  const buildSnapshot=useCallback(():DebugSnapshot|null=>{
+    const rigInstance=rigRef.current;
+    const currentAdapter=adapterRef.current;
+    const instance=runtimeRef.current;
+    if(!rigInstance||!currentAdapter)return null;
+    const projection=currentAdapter.projection;
+    const camera=rigInstance.getState();
+    let visibleNodes=0;
+    if(instance.frames.size>0){
+      // Count only frames belonging to the *current* projection: the scene keeps fading-out frames from the
+      // previous layer alive for a short transition, and they must not inflate the snapshot's node count.
+      for(const node of projection.nodes){
+        const frame=instance.frames.get(node.renderId);
+        if(frame&&frame.visible)visibleNodes++;
+      }
+    }else{
+      visibleNodes=projection.nodes.length;
+    }
+    let activeEdgeCount=0,contextEdges=0,defaultEdges=0;
+    for(const edge of projection.edges){
+      if(edge.state==='active')activeEdgeCount++;
+      else if(edge.state==='context')contextEdges++;
+      else defaultEdges++;
+    }
+    return {
+      mode:'3d',
+      quality:propsRef.current.qualityTier,
+      camera,
+      level:propsRef.current.level,
+      zoom:camera.zoom,
+      visibleNodes,
+      visibleEdges:instance.metrics.edges>0?instance.metrics.edges:projection.edges.length,
+      labels:visibleLabelsRef.current,
+      selectedId:propsRef.current.selectedId,
+      activeEdgeCount,
+      edgeStates:{active:activeEdgeCount,context:contextEdges,default:defaultEdges},
+      layers:projection.layers.map(layer=>({
+        id:layer.id,
+        weight:instance.layerWeights.get(layer.id)??layer.weightTarget,
+      })),
+      navigation:navigator.snapshot(),
+      stats:instance.stats,
+      metrics:{...instance.metrics,labels:visibleLabelsRef.current},
+      errors:[...errorsRef.current,...instance.errors],
+      viewOffset:rigInstance.getVisibleViewport(),
+      viewOffsetPixels:rigInstance.getViewOffsetPixels(),
+      animating:rigInstance.isAnimating(),
+      projectionLevel:adapterRef.current?.projection.level??null,
+      viewport:{width:containerRef.current?.clientWidth??1,height:containerRef.current?.clientHeight??1},
+      sceneFrameCount:instance.frames.size,
+    };
+  },[navigator]);
+
+  const handleSnapshot=useCallback(():SpatialRuntimeSnapshot=>{
+    const snapshot=buildSnapshot();
+    if(snapshot)return snapshot;
+    return {
+      mode:'3d',
+      quality:propsRef.current.qualityTier,
+      camera:rigRef.current?.getState()??emptyCameraState(),
+      level:propsRef.current.level,
+      zoom:rigRef.current?.getState().zoom??.52,
+      visibleNodes:0,
+      visibleEdges:0,
+      labels:0,
+      selectedId:propsRef.current.selectedId,
+      activeEdgeCount:0,
+      edgeStates:{active:0,context:0,default:0},
+      layers:[],
+      navigation:navigator.snapshot(),
+      stats:emptyFrameStats(),
+      metrics:{nodes:0,edges:0,labels:0,drawCalls:0,triangles:0},
+      errors:[...errorsRef.current],
+    };
+  },[buildSnapshot,navigator]);
+
+  const suppressRemapFor=useCallback((durationMs:number)=>{
+    suppressRemapUntilRef.current=performance.now()+Math.max(0,durationMs)+300;
+  },[]);
+
+  const handleFitMacro=useCallback(()=>{
+    manualCameraAtRef.current=performance.now();
+    const rigInstance=rigRef.current;
+    const currentAdapter=adapterRef.current;
+    if(!rigInstance||!currentAdapter?.macroBounds)return;
+    suppressRemapFor(motionRef.current.detailExitMs);
+    navigator.markDetail(false);
+    runtimeRef.current.emphasizedIds.clear();
+    rigInstance.fitBounds(currentAdapter.macroBounds,{duration:motionRef.current.detailExitMs});
+  },[navigator,suppressRemapFor]);
+
+  /** Research-layer target precomputed from the bundle anchors so entering needs only one animation. */
+  const detailFocusFor=useCallback((entryMacroId:string,_recordId?:string):Vec3|null=>{
+    const currentAdapter=adapterRef.current;
+    if(!currentAdapter)return null;
+    // Details are grouped under their primary skeleton anchor, so entering from that node frames its own
+    // context instead of a global research centre.
+    const researchLayer=currentAdapter.spatialConfig.layers.find(layer=>layer.semanticLevel==='research');
+    const zoom=researchLayer?.depth??-4.4;
+    const detailCenter=currentAdapter.projection.detailCenters?.[entryMacroId];
+    if(detailCenter)return [detailCenter[0],detailCenter[1],detailCenter[2]];
+    const macro=currentAdapter.macroPositions.get(entryMacroId);
+    if(macro)return [macro[0],macro[1],currentAdapter.projection.focusDepth??zoom];
+    const center=currentAdapter.projection.researchCenter;
+    return center?[center[0],center[1],zoom]:null;
+  },[]);
+
+    const focusPositionFor=useCallback((recordId:string|undefined):Vec3|null=>{
+    const currentAdapter=adapterRef.current;
+    if(!currentAdapter)return null;
+    if(recordId){
+      const detailed=currentAdapter.nodePositions.get(recordId);
+      if(detailed)return detailed;
+      const macro=currentAdapter.macroPositions.get(recordId);
+      if(macro)return macro;
+    }
+    if(currentAdapter.macroBounds)return currentAdapter.macroBounds.center;
+    return null;
+  },[]);
+
+  const handleEnterDetail=useCallback((recordId?:string)=>{
+    manualCameraAtRef.current=performance.now();
+    const rigInstance=rigRef.current;
+    const currentAdapter=adapterRef.current;
+    if(!rigInstance||!currentAdapter)return;
+    const requested=recordId??propsRef.current.selectedId??undefined;
+    // A synthetic topic-group node is not a historical record; navigate via its primary macro anchor.
+    const group=currentAdapter.groups.find(candidate=>candidate.renderId===requested);
+    if(group)propsRef.current.onSelect(group.renderId);
+    const entryMacroId=navigator.enterDetail((group?group.macroIds[0]:requested)??null);
+    navigator.markDetail(true);
+    const currentZoom=rigInstance.getState().zoom;
+    const targetZoom=clamp(Math.max(currentAdapter.semantic.enterZoom*1.12,currentZoom*1.28),.2,6);
+    const distance=distanceForSemanticZoom({
+      fitDistance:Math.max(1,rigInstance.getFitDistance()),
+      zoom:targetZoom,
+      overviewScale:Math.max(.01,motionRef.current.semanticOverviewScale),
+    });
+    pendingDetailFocusRef.current={recordId:requested,entryMacroId,distance};
+    const researchLayer=currentAdapter.spatialConfig.layers.find(layer=>layer.semanticLevel==='research');
+    const groupFocus=(()=>{
+      if(!group)return null;
+      const researchDepth=researchLayer?.depth??-4.4;
+      let x=0,y=0,z=0,count=0;
+      for(const memberId of group.memberIds){
+        const primary=currentAdapter.anchors.filter(anchor=>anchor.recordId===memberId).sort((left,right)=>right.weight-left.weight)[0];
+        const detailCenter=primary?currentAdapter.projection.detailCenters?.[primary.macroRecordId]:undefined;
+        const position=detailCenter??(primary?currentAdapter.macroPositions.get(primary.macroRecordId):undefined);
+        if(!position)continue;
+        x+=position[0];y+=position[1];z+=position[2]??researchDepth;count++;
+      }
+      if(count>0)return [x/count,y/count,z/count] as Vec3;
+      return [group.position[0],group.position[1],researchDepth] as Vec3;
+    })();    const focus=groupFocus??detailFocusFor(entryMacroId,requested)??focusPositionFor(requested)??(currentAdapter.macroBounds?.center??[0,0,0]);
+    rigInstance.animateTo({
+      target:focus as Vec3,
+      distance,
+      pitch:motionRef.current.pitchInitial,
+      yaw:0,
+      duration:motionRef.current.detailEnterMs*1.15,
+    });
+    // The level change is published by the frame loop once the camera actually crosses `enterZoom`;
+    // publishing it here makes the parent rebuild at the old zoom and can trigger an immediate re-map back.
+  },[detailFocusFor,focusPositionFor,navigator]);
+  enterDetailRef.current=handleEnterDetail;
+
+  const handleZoomTo=useCallback((zoom:number)=>{
+    const rigInstance=rigRef.current;
+    if(!rigInstance)return;
+    // The semantic-zoom callback is published by the frame loop from the camera's actual zoom; publishing
+    // the requested zoom up-front would make the parent swap layers before the camera arrives there.
+    rigInstance.zoomToSemantic(zoom,motionRef.current.focusMs);
+  },[]);
+
+  const handleReturnToEntry=useCallback(()=>{
+    manualCameraAtRef.current=performance.now();
+    const rigInstance=rigRef.current;
+    if(!rigInstance)return;
+    const decision=navigator.explicitReturnDecision();
+    if(!decision)return;
+    suppressRemapFor(decision.duration);
+    runtimeRef.current.emphasizedIds.clear();
+    rigInstance.animateTo({
+      target:decision.focus,
+      distance:decision.distance,
+      pitch:motionRef.current.pitchInitial,
+      yaw:0,
+      duration:decision.duration,
+    });
+  },[navigator,suppressRemapFor]);
+
+  const handleSetQuality=useCallback((tier:QualityTier)=>{
+    propsRef.current.onQualityChange(tier);
+    if(tier==='2d')reportFallback('quality-2d');
+  },[reportFallback]);
+
+  const handleToggleReducedMotion=useCallback((value?:boolean)=>{
+    setReducedOverride(previous=>value??!(previous??(propsRef.current.reducedMotion||osReducedMotion)));
+  },[osReducedMotion]);
+
+  const handleFocus=useCallback((recordId:string)=>{
+    const rigInstance=rigRef.current;
+    if(!rigInstance)return;
+    propsRef.current.onSelect(recordId);
+    if(levelRef.current!==overviewLevelRef.current)navigator.noteFocus(recordId);
+    const position=focusPositionFor(recordId);
+    if(position)rigInstance.focusNode(position,{duration:motionRef.current.focusMs});
+  },[focusPositionFor,navigator]);
+
+  const handleSetViewOffset=useCallback((offset:{x:number;y:number}|null)=>{setDebugViewOffset(offset);},[]);
+
+  const handleSimulateContextLoss=useCallback(()=>{
+    const gl=glRef.current;
+    if(!gl){
+      errorsRef.current.push('simulate-context-loss-unavailable');
+      reportFallback('webgl-context-lost');
+      return;
+    }
+    try{
+      const extension=gl.getContext().getExtension('WEBGL_lose_context');
+      if(extension)extension.loseContext();
+      else reportFallback('webgl-context-lost');
+    }catch{
+      reportFallback('webgl-context-lost');
+    }
+  },[reportFallback]);
+
+  const handleCloseDebug=useCallback(()=>setDebugOpen(false),[]);
+  const handleToggleDebug=useCallback(()=>setDebugOpen(previous=>!previous),[]);
+  const handleResetMotion=useCallback(()=>{motionStore.reset();},[]);
+
+  const handleSceneDoubleSelect=useCallback((renderId:string)=>{
+    const entity=entityForRenderId(renderId,renderIdToEntityRef.current);
+    if(entity)propsRef.current.onSelect(entity);
+    enterDetailRef.current?.(entity??undefined);
+  },[]);
+
+  const handle=useMemo<SpatialHandle>(()=>({
+    fitMacro:handleFitMacro,
+    enterDetail:handleEnterDetail,
+    zoomTo:handleZoomTo,
+    returnToEntry:handleReturnToEntry,
+    setQuality:handleSetQuality,
+    snapshot:handleSnapshot,
+    toggleReducedMotion:handleToggleReducedMotion,
+  }),[handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSetQuality,handleSnapshot,handleToggleReducedMotion]);
+
+  useEffect(()=>{
+    propsRef.current.handleRef.current=handle;
+    return ()=>{
+      if(propsRef.current.handleRef.current===handle)propsRef.current.handleRef.current=null;
+    };
+  },[handle]);
+
+  useEffect(()=>{
+    const api:SpatialDebugApi={
+      version:1,
+      ready:false,
+      mode:'3d',
+      snapshot:()=>buildSnapshot(),
+      actions:{
+        fitMacro:handleFitMacro,
+        enterDetail:recordId=>handleEnterDetail(recordId),
+        zoomTo:handleZoomTo,
+        returnToEntry:handleReturnToEntry,
+        focus:handleFocus,
+        setQuality:handleSetQuality,
+        setRenderer:mode=>{
+          if(mode==='2d'){
+            api.mode='2d';
+            reportFallback('renderer-2d');
+          }else{
+            api.mode='3d';
+          }
+        },
+        setMotion:partial=>{motionStore.update(partial);},
+        setViewOffset:handleSetViewOffset,
+        simulateContextLoss:handleSimulateContextLoss,
+        setGuides:(visible:boolean)=>{runtimeRef.current.showGuides=visible;},
+      },
+      diagnose:()=>{
+        const adapterNow=adapterRef.current;
+        const rigNow=rigRef.current;
+        const container=containerRef.current;
+        if(!adapterNow||!rigNow||!container)return null;
+        const frames=runtimeRef.current.frames;
+        const camera=rigNow.camera;
+        const width=Math.max(1,container.clientWidth),height=Math.max(1,container.clientHeight);
+        const project=(point:readonly number[])=>{
+          const vector=new Vector3(point[0]!,point[1]!,point[2]!).project(camera);
+          return {x:(vector.x*.5+.5)*width,y:(-vector.y*.5+.5)*height,inFront:vector.z<1};
+        };
+        const nodes=adapterNow.projection.nodes.map(node=>{
+          const frame=frames.get(node.renderId);
+          const label=screenPositionsRef.current.get(node.renderId);
+          return {renderId:node.renderId,entityId:node.entityId,layerId:node.layerId,kind:node.kind,semanticLevel:node.semanticLevel,projectionPosition:node.position,frame:frame?{visible:frame.visible,opacity:frame.opacity,weight:frame.weight,position:frame.position}:null,screen:project(frame?.position??node.position),labelVisible:!!label?.visible};
+        });
+        return {level:adapterNow.projection.level,zoom:rigNow.getState().zoom,extraZoom:rigNow.getExtraZoom?.(),cameraTarget:rigNow.getState().target,layerWeights:[...runtimeRef.current.layerWeights],guides:runtimeRef.current.showGuides,nodes};
+      },
+      errors:errorsRef.current,
+    };
+    debugApiRef.current=api;
+    (window as unknown as {__spatialDebug?:SpatialDebugApi}).__spatialDebug=api;
+    return ()=>{
+      debugApiRef.current=null;
+      const globalWindow=window as unknown as {__spatialDebug?:SpatialDebugApi};
+      if(globalWindow.__spatialDebug===api)delete globalWindow.__spatialDebug;
+    };
+  },[buildSnapshot,handleEnterDetail,handleFitMacro,handleFocus,handleReturnToEntry,handleSetQuality,handleSetViewOffset,handleSimulateContextLoss,handleZoomTo,reportFallback]);
+
+  useEffect(()=>()=>{
+    gesturesRef.current?.dispose();
+    gesturesRef.current=null;
+    runtimeRef.current.reset();
+  },[]);
+
+  // ------------------------------------------------------------------ render
+
+  const showCanvas=props.qualityTier!=='2d'&&!fallback;
+
+  return <div
+    className="spatial-canvas-host"
+    ref={containerRef}
+    data-spatial-host="1"
+    data-quality={props.qualityTier}
+    style={{position:'absolute',inset:0,overflow:'hidden',touchAction:'none',userSelect:'none',background:visualTokens.color.background}}>
+    {showCanvas&&<CanvasErrorBoundary onError={reportFallback}>
+      <Canvas
+        camera={cameraInstance}
+        dpr={quality.pixelRatio}
+        gl={{antialias:quality.antialias,alpha:false,stencil:false,depth:true,powerPreference:'high-performance'}}
+        frameloop="always"
+        onCreated={handleOnCreated}
+        onPointerMissed={()=>{if(propsRef.current.selectedId)propsRef.current.onSelect(null);}}
+        style={{position:'absolute',inset:0}}
+      >
+        <color attach="background" args={[visualTokens.color.background]}/>
+        {rig&&<SceneBridge
+          runtime={runtime}
+          rig={rig}
+          adapter={adapter}
+          quality={quality}
+          motion={storeMotion}
+          reducedMotion={reducedMotion}
+          selectedId={props.selectedId}
+          hoveredRenderId={hoveredRenderId}
+          viewOffset={sceneViewOffset}
+          onHover={handleSceneHover}
+          onSelect={handleSceneSelect}
+          onDoubleSelect={handleSceneDoubleSelect}
+          onFrame={onFrame}
+          onFrameStats={handleFrameStats}
+          onMetrics={handleMetrics}
+          onSceneReady={markReady}
+        />}
+      </Canvas>
+    </CanvasErrorBoundary>}
+
+    <LabelLayer
+      projection={adapter.projection}
+      adapter={adapter}
+      labels={adapter.labels}
+      camera={rig}
+      runtime={runtime}
+      motion={storeMotion}
+      quality={quality}
+      selectedId={props.selectedId}
+      hoveredRenderId={hoveredRenderId}
+      reducedMotion={reducedMotion}
+      screenPositions={screenPositionsRef}
+      onVisibleCount={count=>{visibleLabelsRef.current=count;}}
+    />
+
+    {showCanvas&&<SpatialHud
+      runtime={runtime}
+      camera={rig}
+      qualityTier={props.qualityTier}
+      level={props.level}
+      debugOpen={debugOpen}
+      reducedMotion={reducedMotion}
+      throttleMs={storeMotion.hudThrottleMs}
+      getNavigation={()=>navigator.snapshot()}
+      getLabels={()=>labelsRef.current}
+      onToggleDebug={handleToggleDebug}
+      onFitMacro={handleFitMacro}
+      onEnterDetail={()=>handleEnterDetail()}
+      onReturnToEntry={handleReturnToEntry}
+    />}
+
+    {debugOpen&&showCanvas&&<DebugPanel
+      motion={storeMotion}
+      qualityTier={props.qualityTier}
+      runtime={runtime}
+      camera={rig}
+      throttleMs={Math.max(120,storeMotion.hudThrottleMs)}
+      layers={adapter.spatialConfig.layers.map(layer=>({id:layer.id,label:layer.label??layer.id,depth:layer.depth,semanticLevel:layer.semanticLevel}))}
+      getNavigation={()=>navigator.snapshot()}
+      getErrors={()=>errorsRef.current}
+      getLabels={()=>labelsRef.current}
+      onMotionChange={partial=>{motionStore.update(partial);}}
+      onResetMotion={handleResetMotion}
+      onQualityChange={handleSetQuality}
+      onClose={handleCloseDebug}
+      onFitMacro={handleFitMacro}
+      onEnterDetail={()=>handleEnterDetail()}
+      onReturnToEntry={handleReturnToEntry}
+      onSetViewOffset={handleSetViewOffset}
+      onSimulateContextLoss={handleSimulateContextLoss}
+    />}
+
+    {fallback&&<div className="spatial-fallback" role="alert" data-spatial-fallback="1">
+      <p>{fallback==='quality-2d'
+        ?'三维画布已切换到二维降级模式。'
+        :'三维渲染不可用：'+(fallback==='webgl-context-lost'?'WebGL 上下文丢失，可切换到二维模式继续浏览。':fallback)}</p>
+      <button type="button" className="primary" onClick={()=>propsRef.current.onFallback(fallback)}>切换到二维模式</button>
+    </div>}
+  </div>;
+}

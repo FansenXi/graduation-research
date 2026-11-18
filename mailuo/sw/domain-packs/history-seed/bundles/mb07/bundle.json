@@ -1,0 +1,37 @@
+{
+  "id": "mb07",
+  "label": "跨文明光学回溯",
+  "macroIds": [
+    "translation",
+    "optics",
+    "lens",
+    "telescope",
+    "galobs",
+    "printing"
+  ],
+  "memberIds": [
+    "visual-theory",
+    "alhazen",
+    "optics-book",
+    "de-aspectibus",
+    "bacon",
+    "witelo",
+    "pecham",
+    "risner",
+    "optics-observation",
+    "kepler",
+    "keplerian",
+    "galileo"
+  ],
+  "path": [
+    "visual-theory",
+    "alhazen",
+    "optics-book",
+    "de-aspectibus",
+    "risner",
+    "kepler",
+    "keplerian",
+    "galileo",
+    "optics-observation"
+  ]
+}

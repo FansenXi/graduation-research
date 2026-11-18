@@ -1,0 +1,2683 @@
+{
+  "id": "history-seed-atlas",
+  "positions": {
+    "count": {
+      "x": -95,
+      "y": 415
+    },
+    "egyptgeo": {
+      "x": 71,
+      "y": 501
+    },
+    "babylon": {
+      "x": 170,
+      "y": 586
+    },
+    "pyth": {
+      "x": 253,
+      "y": 415
+    },
+    "proof": {
+      "x": 369,
+      "y": 501
+    },
+    "hippo": {
+      "x": 469,
+      "y": 406
+    },
+    "euclid": {
+      "x": 469,
+      "y": 501
+    },
+    "conic": {
+      "x": 569,
+      "y": 415
+    },
+    "archstat": {
+      "x": 585,
+      "y": 548
+    },
+    "archmath": {
+      "x": 643,
+      "y": 472
+    },
+    "ptolemy": {
+      "x": 693,
+      "y": 605
+    },
+    "trig": {
+      "x": 784,
+      "y": 415
+    },
+    "indnum": {
+      "x": 859,
+      "y": 368
+    },
+    "algebra": {
+      "x": 934,
+      "y": 434
+    },
+    "china": {
+      "x": 967,
+      "y": 634
+    },
+    "songmath": {
+      "x": 1067,
+      "y": 368
+    },
+    "optics": {
+      "x": 1042,
+      "y": 539
+    },
+    "astrolabe": {
+      "x": 1108,
+      "y": 710
+    },
+    "medmotion": {
+      "x": 1166,
+      "y": 596
+    },
+    "printing": {
+      "x": 1249,
+      "y": 805
+    },
+    "perspective": {
+      "x": 1291,
+      "y": 510
+    },
+    "copernicus": {
+      "x": 1357,
+      "y": 634
+    },
+    "symbols": {
+      "x": 1407,
+      "y": 387
+    },
+    "log": {
+      "x": 1515,
+      "y": 406
+    },
+    "tycho": {
+      "x": 1448,
+      "y": 729
+    },
+    "telescope": {
+      "x": 1531,
+      "y": 814
+    },
+    "kepler": {
+      "x": 1606,
+      "y": 634
+    },
+    "galileo": {
+      "x": 1681,
+      "y": 529
+    },
+    "galobs": {
+      "x": 1614,
+      "y": 767
+    },
+    "descartes": {
+      "x": 1697,
+      "y": 415
+    },
+    "vacuum": {
+      "x": 1789,
+      "y": 824
+    },
+    "lens": {
+      "x": 1805,
+      "y": 729
+    },
+    "pendulum": {
+      "x": 1897,
+      "y": 653
+    },
+    "wallis": {
+      "x": 1855,
+      "y": 387
+    },
+    "fermat": {
+      "x": 1789,
+      "y": 311
+    },
+    "boyle": {
+      "x": 1938,
+      "y": 833
+    },
+    "hooke": {
+      "x": 2021,
+      "y": 748
+    },
+    "huygens": {
+      "x": 2013,
+      "y": 548
+    },
+    "calculus": {
+      "x": 2071,
+      "y": 387
+    },
+    "diff": {
+      "x": 2195,
+      "y": 453
+    },
+    "flam": {
+      "x": 2154,
+      "y": 710
+    },
+    "newton": {
+      "x": 2303,
+      "y": 577
+    },
+    "principia": {
+      "x": 2411,
+      "y": 653
+    },
+    "m:hooke": {
+      "x": 1760,
+      "y": 690
+    },
+    "m:auzout": {
+      "x": 1930,
+      "y": 690
+    },
+    "m:oldenburg": {
+      "x": 2095,
+      "y": 690
+    },
+    "m:campani": {
+      "x": 2240,
+      "y": 740
+    },
+    "m:huygens": {
+      "x": 1930,
+      "y": 930
+    },
+    "m:boyle": {
+      "x": 2080,
+      "y": 965
+    },
+    "m:finch": {
+      "x": 2280,
+      "y": 935
+    },
+    "m:burattini": {
+      "x": 2180,
+      "y": 1070
+    },
+    "m:grinder": {
+      "x": 1750,
+      "y": 820
+    },
+    "m:lens": {
+      "x": 1910,
+      "y": 830
+    },
+    "m:campani-lens": {
+      "x": 2310,
+      "y": 840
+    },
+    "m:parabolic": {
+      "x": 2420,
+      "y": 990
+    },
+    "m:jupiter": {
+      "x": 1970,
+      "y": 1120
+    },
+    "m:critique": {
+      "x": 1760,
+      "y": 1070
+    },
+    "m:exchange": {
+      "x": 2100,
+      "y": 840
+    },
+    "m:market": {
+      "x": 2430,
+      "y": 760
+    },
+    "m:royal": {
+      "x": 2210,
+      "y": 1210
+    },
+    "m:publication": {
+      "x": 2300,
+      "y": 1120
+    },
+    "m:l1665": {
+      "x": 1680,
+      "y": 1200
+    },
+    "m:l1666": {
+      "x": 1880,
+      "y": 1245
+    },
+    "m:l1666may": {
+      "x": 2060,
+      "y": 1280
+    },
+    "m:oldfinch": {
+      "x": 2420,
+      "y": 1200
+    },
+    "m:oldhuy": {
+      "x": 2240,
+      "y": 1320
+    },
+    "m:oldboyle": {
+      "x": 2450,
+      "y": 1340
+    },
+    "probability": {
+      "x": 1872,
+      "y": 432
+    },
+    "measurement": {
+      "x": 1980,
+      "y": 756
+    },
+    "navigation": {
+      "x": 1692,
+      "y": 864
+    },
+    "craft": {
+      "x": 1872,
+      "y": 828
+    },
+    "commerce": {
+      "x": 936,
+      "y": 468
+    },
+    "translation": {
+      "x": 756,
+      "y": 720
+    },
+    "letters": {
+      "x": 1332,
+      "y": 900
+    },
+    "institutions": {
+      "x": 2088,
+      "y": 864
+    },
+    "mining": {
+      "x": 1872,
+      "y": 936
+    },
+    "military": {
+      "x": 648,
+      "y": 648
+    },
+    "textiles": {
+      "x": 1944,
+      "y": 972
+    },
+    "agriculture": {
+      "x": 1008,
+      "y": 576
+    },
+    "ephemerides": {
+      "x": 1692,
+      "y": 720
+    },
+    "lippershey": {
+      "x": 1980,
+      "y": 1188
+    },
+    "metius": {
+      "x": 1980,
+      "y": 1224
+    },
+    "janssen": {
+      "x": 1980,
+      "y": 1260
+    },
+    "patent": {
+      "x": 1980,
+      "y": 900
+    },
+    "galilean": {
+      "x": 1980,
+      "y": 972
+    },
+    "harriot": {
+      "x": 1980,
+      "y": 1296
+    },
+    "starry": {
+      "x": 1980,
+      "y": 1368
+    },
+    "keplerian": {
+      "x": 1980,
+      "y": 1008
+    },
+    "early-observation": {
+      "x": 1980,
+      "y": 1332
+    },
+    "hven": {
+      "x": 1836,
+      "y": 936
+    },
+    "quadrant": {
+      "x": 1872,
+      "y": 972
+    },
+    "assistants": {
+      "x": 1836,
+      "y": 972
+    },
+    "observing": {
+      "x": 1872,
+      "y": 1296
+    },
+    "reducing": {
+      "x": 1908,
+      "y": 1260
+    },
+    "rudolphine": {
+      "x": 2052,
+      "y": 1368
+    },
+    "log-computation": {
+      "x": 2052,
+      "y": 1224
+    },
+    "air-pump": {
+      "x": 2160,
+      "y": 972
+    },
+    "air-experiment": {
+      "x": 2160,
+      "y": 1260
+    },
+    "cock": {
+      "x": 2160,
+      "y": 1188
+    },
+    "microscope": {
+      "x": 2160,
+      "y": 1008
+    },
+    "drawings": {
+      "x": 2160,
+      "y": 1296
+    },
+    "micrographia": {
+      "x": 2160,
+      "y": 1368
+    },
+    "transactions": {
+      "x": 2160,
+      "y": 1404
+    },
+    "isochronism": {
+      "x": 1980,
+      "y": 1152
+    },
+    "pendulum-clock": {
+      "x": 2124,
+      "y": 972
+    },
+    "coster": {
+      "x": 2124,
+      "y": 1188
+    },
+    "fromanteel": {
+      "x": 2160,
+      "y": 1224
+    },
+    "clockmaking": {
+      "x": 2160,
+      "y": 1332
+    },
+    "sea-trial": {
+      "x": 2160,
+      "y": 1440
+    },
+    "mersenne": {
+      "x": 2088,
+      "y": 1188
+    },
+    "pascal": {
+      "x": 2124,
+      "y": 1224
+    },
+    "points-problem": {
+      "x": 2124,
+      "y": 1332
+    },
+    "fermat-pascal": {
+      "x": 2124,
+      "y": 792
+    },
+    "barrow": {
+      "x": 2160,
+      "y": 1476
+    },
+    "tangents": {
+      "x": 2160,
+      "y": 1512
+    },
+    "halley": {
+      "x": 2196,
+      "y": 1188
+    },
+    "wren": {
+      "x": 2196,
+      "y": 1260
+    },
+    "orbit-debate": {
+      "x": 2196,
+      "y": 900
+    },
+    "principia-publication": {
+      "x": 2196,
+      "y": 936
+    },
+    "visual-theory": {
+      "x": 1332,
+      "y": 1116
+    },
+    "alhazen": {
+      "x": 1440,
+      "y": 1188
+    },
+    "optics-book": {
+      "x": 1440,
+      "y": 1368
+    },
+    "de-aspectibus": {
+      "x": 1476,
+      "y": 792
+    },
+    "bacon": {
+      "x": 1512,
+      "y": 1188
+    },
+    "witelo": {
+      "x": 1512,
+      "y": 1224
+    },
+    "pecham": {
+      "x": 1512,
+      "y": 1260
+    },
+    "risner": {
+      "x": 1836,
+      "y": 1368
+    },
+    "optics-observation": {
+      "x": 2016,
+      "y": 1260
+    },
+    "maritime-problem": {
+      "x": 2160,
+      "y": 1548
+    },
+    "mining-problem": {
+      "x": 2160,
+      "y": 1584
+    },
+    "military-problem": {
+      "x": 2160,
+      "y": 1620
+    },
+    "textile-problem": {
+      "x": 2160,
+      "y": 1656
+    },
+    "agriculture-problem": {
+      "x": 2160,
+      "y": 1692
+    },
+    "general-problem": {
+      "x": 2160,
+      "y": 1728
+    },
+    "scientific-problem": {
+      "x": 2160,
+      "y": 1764
+    }
+  },
+  "semanticLevels": [
+    {
+      "id": "overview",
+      "tier": "macro"
+    },
+    {
+      "id": "research",
+      "tier": "micro"
+    }
+  ],
+  "note": "Positions and zoom rules are view-only data. The research level opens the micro layer of the focused object's domain (detailScopeField); portalLinks list cross-domain drill-down entry points. Spatial layers, cross-scale anchors and visual rules are navigation/rendering policy, not historical claims.",
+  "semanticProjection": {
+    "rules": [
+      {
+        "id": "overview",
+        "label": "总体尺度",
+        "enterZoom": 0,
+        "exitZoom": 0,
+        "allowedTiers": [
+          "macro"
+        ]
+      },
+      {
+        "id": "research",
+        "label": "研究尺度",
+        "enterZoom": 1.65,
+        "exitZoom": 1.42,
+        "allowedTiers": [
+          "macro",
+          "micro"
+        ]
+      }
+    ],
+    "portalLinks": {
+      "optics": [
+        "lippershey",
+        "metius",
+        "janssen",
+        "patent",
+        "galilean",
+        "harriot",
+        "starry",
+        "keplerian",
+        "early-observation"
+      ],
+      "tycho": [
+        "hven",
+        "quadrant",
+        "assistants",
+        "observing",
+        "reducing",
+        "rudolphine",
+        "log-computation"
+      ],
+      "vacuum": [
+        "air-pump",
+        "air-experiment",
+        "cock",
+        "microscope",
+        "drawings",
+        "micrographia",
+        "transactions",
+        "m:boyle",
+        "m:hooke",
+        "m:royal",
+        "m:oldenburg"
+      ],
+      "pendulum": [
+        "isochronism",
+        "pendulum-clock",
+        "coster",
+        "fromanteel",
+        "clockmaking",
+        "sea-trial",
+        "m:huygens"
+      ],
+      "letters": [
+        "mersenne",
+        "pascal",
+        "points-problem",
+        "fermat-pascal"
+      ],
+      "calculus": [
+        "barrow",
+        "tangents",
+        "halley",
+        "wren",
+        "orbit-debate",
+        "principia-publication",
+        "m:hooke"
+      ],
+      "translation": [
+        "visual-theory",
+        "alhazen",
+        "optics-book",
+        "de-aspectibus",
+        "bacon",
+        "witelo",
+        "pecham",
+        "risner",
+        "optics-observation",
+        "keplerian"
+      ],
+      "institutions": [
+        "maritime-problem",
+        "mining-problem",
+        "military-problem",
+        "textile-problem",
+        "agriculture-problem",
+        "general-problem",
+        "scientific-problem",
+        "m:royal",
+        "assistants",
+        "observing",
+        "reducing",
+        "cock",
+        "coster",
+        "fromanteel",
+        "sea-trial"
+      ],
+      "telescope": [
+        "m:lens",
+        "m:campani-lens",
+        "m:grinder",
+        "m:parabolic",
+        "m:market",
+        "m:campani",
+        "m:critique",
+        "m:exchange",
+        "m:jupiter",
+        "m:l1665",
+        "m:l1666",
+        "m:l1666may",
+        "m:auzout",
+        "m:oldenburg",
+        "m:finch",
+        "m:oldfinch",
+        "m:burattini",
+        "m:royal",
+        "m:boyle",
+        "m:oldboyle",
+        "m:huygens",
+        "m:oldhuy",
+        "m:hooke",
+        "m:publication"
+      ]
+    },
+    "granularityField": "tier",
+    "detailScopeField": "domain",
+    "overviewTiers": [
+      "macro"
+    ],
+    "detailBundles": [
+      {
+        "id": "mb01",
+        "label": "早期望远镜",
+        "macroIds": [
+          "optics",
+          "telescope",
+          "craft",
+          "printing",
+          "galobs",
+          "measurement"
+        ],
+        "memberIds": [
+          "lippershey",
+          "metius",
+          "janssen",
+          "patent",
+          "galilean",
+          "harriot",
+          "starry",
+          "keplerian",
+          "early-observation",
+          "galileo",
+          "kepler"
+        ]
+      },
+      {
+        "id": "mb02",
+        "label": "第谷、开普勒与鲁道夫星表",
+        "macroIds": [
+          "tycho",
+          "measurement",
+          "kepler",
+          "ephemerides",
+          "log"
+        ],
+        "memberIds": [
+          "hven",
+          "quadrant",
+          "assistants",
+          "observing",
+          "reducing",
+          "rudolphine",
+          "log-computation",
+          "kepler"
+        ]
+      },
+      {
+        "id": "mb03",
+        "label": "空气泵、显微镜与皇家学会",
+        "macroIds": [
+          "vacuum",
+          "institutions",
+          "hooke",
+          "printing",
+          "lens"
+        ],
+        "memberIds": [
+          "air-pump",
+          "air-experiment",
+          "cock",
+          "microscope",
+          "drawings",
+          "micrographia",
+          "transactions",
+          "m:boyle",
+          "m:hooke",
+          "m:royal",
+          "m:oldenburg"
+        ]
+      },
+      {
+        "id": "mb04",
+        "label": "精密计时",
+        "macroIds": [
+          "pendulum",
+          "measurement",
+          "craft",
+          "navigation",
+          "galobs"
+        ],
+        "memberIds": [
+          "isochronism",
+          "pendulum-clock",
+          "coster",
+          "fromanteel",
+          "clockmaking",
+          "sea-trial",
+          "galileo",
+          "m:huygens"
+        ]
+      },
+      {
+        "id": "mb05",
+        "label": "梅森通信与概率问题",
+        "macroIds": [
+          "letters",
+          "probability",
+          "fermat",
+          "printing"
+        ],
+        "memberIds": [
+          "mersenne",
+          "pascal",
+          "points-problem",
+          "fermat-pascal",
+          "fermat",
+          "descartes",
+          "galileo"
+        ]
+      },
+      {
+        "id": "mb06",
+        "label": "牛顿前后的数学与力学网络",
+        "macroIds": [
+          "calculus",
+          "diff",
+          "pendulum",
+          "kepler",
+          "letters",
+          "principia"
+        ],
+        "memberIds": [
+          "barrow",
+          "tangents",
+          "halley",
+          "wren",
+          "orbit-debate",
+          "principia-publication",
+          "wallis",
+          "fermat",
+          "descartes",
+          "m:hooke",
+          "newton"
+        ]
+      },
+      {
+        "id": "mb07",
+        "label": "跨文明光学回溯",
+        "macroIds": [
+          "translation",
+          "optics",
+          "lens",
+          "telescope",
+          "galobs",
+          "printing"
+        ],
+        "memberIds": [
+          "visual-theory",
+          "alhazen",
+          "optics-book",
+          "de-aspectibus",
+          "bacon",
+          "witelo",
+          "pecham",
+          "risner",
+          "optics-observation",
+          "kepler",
+          "keplerian",
+          "galileo"
+        ]
+      },
+      {
+        "id": "research-activity",
+        "label": "研究活动与普通研究者",
+        "macroIds": [
+          "institutions",
+          "navigation",
+          "mining",
+          "military",
+          "textiles",
+          "agriculture",
+          "craft"
+        ],
+        "memberIds": [
+          "maritime-problem",
+          "mining-problem",
+          "military-problem",
+          "textile-problem",
+          "agriculture-problem",
+          "general-problem",
+          "scientific-problem",
+          "m:royal",
+          "assistants",
+          "observing",
+          "reducing",
+          "cock",
+          "coster",
+          "fromanteel",
+          "sea-trial"
+        ]
+      },
+      {
+        "id": "archival-optics",
+        "label": "17 世纪望远镜档案",
+        "macroIds": [
+          "telescope",
+          "lens",
+          "galobs"
+        ],
+        "memberIds": [
+          "m:lens",
+          "m:campani-lens",
+          "m:grinder",
+          "m:parabolic",
+          "m:market",
+          "m:campani",
+          "m:critique",
+          "m:exchange",
+          "m:jupiter",
+          "m:l1665",
+          "m:l1666",
+          "m:l1666may",
+          "m:auzout",
+          "m:oldenburg",
+          "m:finch",
+          "m:oldfinch",
+          "m:burattini",
+          "m:royal",
+          "m:boyle",
+          "m:oldboyle",
+          "m:huygens",
+          "m:oldhuy",
+          "m:hooke",
+          "m:publication"
+        ]
+      }
+    ]
+  },
+  "spatial": {
+    "version": 1,
+    "unitScale": 0.01,
+    "layers": [
+      {
+        "id": "overview",
+        "label": "宏观知识层",
+        "semanticLevel": "overview",
+        "depth": 0,
+        "localScale": 1
+      },
+      {
+        "id": "meso",
+        "label": "专题与技术层",
+        "semanticLevel": "meso",
+        "depth": -5.5,
+        "localScale": 0.7
+      },
+      {
+        "id": "research",
+        "label": "研究活动与文献层",
+        "semanticLevel": "research",
+        "depth": -11,
+        "localScale": 0.46,
+        "strata": [
+          {
+            "id": "practice",
+            "label": "仪器与实践",
+            "types": [
+              "history.instrument",
+              "history.instrument_technology",
+              "history.practice",
+              "history.research_practice"
+            ],
+            "offsetY": 1.8
+          },
+          {
+            "id": "event",
+            "label": "事件与争论",
+            "types": [
+              "history.event",
+              "history.research_problem"
+            ],
+            "offsetY": 0.6
+          },
+          {
+            "id": "document",
+            "label": "书信与文献",
+            "types": [
+              "history.document",
+              "history.work"
+            ],
+            "offsetY": -0.7
+          },
+          {
+            "id": "people",
+            "label": "人物与机构",
+            "types": [
+              "history.person",
+              "history.institution",
+              "history.economic"
+            ],
+            "offsetY": -2
+          }
+        ]
+      }
+    ],
+    "groups": [
+      {
+        "id": "mb01",
+        "label": "早期望远镜",
+        "macroIds": [
+          "optics",
+          "telescope",
+          "craft",
+          "printing",
+          "galobs",
+          "measurement"
+        ],
+        "memberIds": [
+          "lippershey",
+          "metius",
+          "janssen",
+          "patent",
+          "galilean",
+          "harriot",
+          "starry",
+          "keplerian",
+          "early-observation",
+          "galileo",
+          "kepler"
+        ]
+      },
+      {
+        "id": "mb02",
+        "label": "第谷、开普勒与鲁道夫星表",
+        "macroIds": [
+          "tycho",
+          "measurement",
+          "kepler",
+          "ephemerides",
+          "log"
+        ],
+        "memberIds": [
+          "hven",
+          "quadrant",
+          "assistants",
+          "observing",
+          "reducing",
+          "rudolphine",
+          "log-computation",
+          "kepler"
+        ]
+      },
+      {
+        "id": "mb03",
+        "label": "空气泵、显微镜与皇家学会",
+        "macroIds": [
+          "vacuum",
+          "institutions",
+          "hooke",
+          "printing",
+          "lens"
+        ],
+        "memberIds": [
+          "air-pump",
+          "air-experiment",
+          "cock",
+          "microscope",
+          "drawings",
+          "micrographia",
+          "transactions",
+          "m:boyle",
+          "m:hooke",
+          "m:royal",
+          "m:oldenburg"
+        ]
+      },
+      {
+        "id": "mb04",
+        "label": "精密计时",
+        "macroIds": [
+          "pendulum",
+          "measurement",
+          "craft",
+          "navigation",
+          "galobs"
+        ],
+        "memberIds": [
+          "isochronism",
+          "pendulum-clock",
+          "coster",
+          "fromanteel",
+          "clockmaking",
+          "sea-trial",
+          "galileo",
+          "m:huygens"
+        ]
+      },
+      {
+        "id": "mb05",
+        "label": "梅森通信与概率问题",
+        "macroIds": [
+          "letters",
+          "probability",
+          "fermat",
+          "printing"
+        ],
+        "memberIds": [
+          "mersenne",
+          "pascal",
+          "points-problem",
+          "fermat-pascal",
+          "fermat",
+          "descartes",
+          "galileo"
+        ]
+      },
+      {
+        "id": "mb06",
+        "label": "牛顿前后的数学与力学网络",
+        "macroIds": [
+          "calculus",
+          "diff",
+          "pendulum",
+          "kepler",
+          "letters",
+          "principia"
+        ],
+        "memberIds": [
+          "barrow",
+          "tangents",
+          "halley",
+          "wren",
+          "orbit-debate",
+          "principia-publication",
+          "wallis",
+          "fermat",
+          "descartes",
+          "m:hooke",
+          "newton"
+        ]
+      },
+      {
+        "id": "mb07",
+        "label": "跨文明光学回溯",
+        "macroIds": [
+          "translation",
+          "optics",
+          "lens",
+          "telescope",
+          "galobs",
+          "printing"
+        ],
+        "memberIds": [
+          "visual-theory",
+          "alhazen",
+          "optics-book",
+          "de-aspectibus",
+          "bacon",
+          "witelo",
+          "pecham",
+          "risner",
+          "optics-observation",
+          "kepler",
+          "keplerian",
+          "galileo"
+        ]
+      },
+      {
+        "id": "research-activity",
+        "label": "研究活动与普通研究者",
+        "macroIds": [
+          "institutions",
+          "navigation",
+          "mining",
+          "military",
+          "textiles",
+          "agriculture",
+          "craft"
+        ],
+        "memberIds": [
+          "maritime-problem",
+          "mining-problem",
+          "military-problem",
+          "textile-problem",
+          "agriculture-problem",
+          "general-problem",
+          "scientific-problem",
+          "m:royal",
+          "assistants",
+          "observing",
+          "reducing",
+          "cock",
+          "coster",
+          "fromanteel",
+          "sea-trial"
+        ]
+      },
+      {
+        "id": "archival-optics",
+        "label": "17 世纪望远镜档案",
+        "macroIds": [
+          "telescope",
+          "lens",
+          "galobs"
+        ],
+        "memberIds": [
+          "m:lens",
+          "m:campani-lens",
+          "m:grinder",
+          "m:parabolic",
+          "m:market",
+          "m:campani",
+          "m:critique",
+          "m:exchange",
+          "m:jupiter",
+          "m:l1665",
+          "m:l1666",
+          "m:l1666may",
+          "m:auzout",
+          "m:oldenburg",
+          "m:finch",
+          "m:oldfinch",
+          "m:burattini",
+          "m:royal",
+          "m:boyle",
+          "m:oldboyle",
+          "m:huygens",
+          "m:oldhuy",
+          "m:hooke",
+          "m:publication"
+        ]
+      }
+    ],
+    "layerBands": {
+      "mesoStart": 1.05,
+      "mesoFull": 1.35
+    },
+    "anchorEmphasis": 0.85,
+    "contextOpacity": 0.3
+  },
+  "crossScaleAnchors": [
+    {
+      "recordId": "m:auzout",
+      "macroRecordId": "telescope",
+      "weight": 0.9,
+      "mappingType": "correspondence",
+      "basis": "view:portal+telescope-correspondence"
+    },
+    {
+      "recordId": "m:auzout",
+      "macroRecordId": "optics",
+      "weight": 0.45,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:oldenburg",
+      "macroRecordId": "telescope",
+      "weight": 0.85,
+      "mappingType": "correspondence",
+      "basis": "view:portal+telescope-correspondence"
+    },
+    {
+      "recordId": "m:oldenburg",
+      "macroRecordId": "printing",
+      "weight": 0.5,
+      "mappingType": "publication",
+      "basis": "view:publication-network"
+    },
+    {
+      "recordId": "m:hooke",
+      "macroRecordId": "hooke",
+      "weight": 0.8,
+      "mappingType": "person",
+      "basis": "view:person-identity"
+    },
+    {
+      "recordId": "m:hooke",
+      "macroRecordId": "lens",
+      "weight": 0.75,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:hooke",
+      "macroRecordId": "telescope",
+      "weight": 0.55,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:campani",
+      "macroRecordId": "lens",
+      "weight": 0.8,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:campani",
+      "macroRecordId": "telescope",
+      "weight": 0.6,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:campani-lens",
+      "macroRecordId": "lens",
+      "weight": 0.85,
+      "mappingType": "practice",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:campani-lens",
+      "macroRecordId": "telescope",
+      "weight": 0.35,
+      "mappingType": "instrument",
+      "basis": "view:telescope-instrument"
+    },
+    {
+      "recordId": "m:grinder",
+      "macroRecordId": "lens",
+      "weight": 0.9,
+      "mappingType": "practice",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:grinder",
+      "macroRecordId": "telescope",
+      "weight": 0.35,
+      "mappingType": "instrument",
+      "basis": "view:telescope-instrument"
+    },
+    {
+      "recordId": "m:lens",
+      "macroRecordId": "lens",
+      "weight": 1,
+      "mappingType": "instrument",
+      "basis": "relation:c065:lens->m:lens"
+    },
+    {
+      "recordId": "m:lens",
+      "macroRecordId": "telescope",
+      "weight": 0.8,
+      "mappingType": "instrument",
+      "basis": "relation:c066:telescope->m:lens"
+    },
+    {
+      "recordId": "m:parabolic",
+      "macroRecordId": "lens",
+      "weight": 0.75,
+      "mappingType": "practice",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:parabolic",
+      "macroRecordId": "telescope",
+      "weight": 0.3,
+      "mappingType": "instrument",
+      "basis": "view:telescope-instrument"
+    },
+    {
+      "recordId": "m:market",
+      "macroRecordId": "lens",
+      "weight": 0.5,
+      "mappingType": "economic",
+      "basis": "view:economic-context"
+    },
+    {
+      "recordId": "m:market",
+      "macroRecordId": "telescope",
+      "weight": 0.25,
+      "mappingType": "economic",
+      "basis": "view:telescope-context"
+    },
+    {
+      "recordId": "m:royal",
+      "macroRecordId": "printing",
+      "weight": 0.55,
+      "mappingType": "institution",
+      "basis": "view:publication-network"
+    },
+    {
+      "recordId": "m:royal",
+      "macroRecordId": "telescope",
+      "weight": 0.3,
+      "mappingType": "institution",
+      "basis": "view:telescope-context"
+    },
+    {
+      "recordId": "m:publication",
+      "macroRecordId": "printing",
+      "weight": 0.8,
+      "mappingType": "publication",
+      "basis": "view:publication-network"
+    },
+    {
+      "recordId": "m:jupiter",
+      "macroRecordId": "galobs",
+      "weight": 0.9,
+      "mappingType": "observation",
+      "basis": "relation:c067:galobs->m:jupiter"
+    },
+    {
+      "recordId": "m:jupiter",
+      "macroRecordId": "telescope",
+      "weight": 0.3,
+      "mappingType": "observation",
+      "basis": "view:telescope-observation"
+    },
+    {
+      "recordId": "m:l1665",
+      "macroRecordId": "telescope",
+      "weight": 0.65,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:l1665",
+      "macroRecordId": "optics",
+      "weight": 0.45,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:l1665",
+      "macroRecordId": "galobs",
+      "weight": 0.3,
+      "mappingType": "observation",
+      "basis": "view:astronomy-observation"
+    },
+    {
+      "recordId": "m:l1666",
+      "macroRecordId": "telescope",
+      "weight": 0.65,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:l1666",
+      "macroRecordId": "optics",
+      "weight": 0.45,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:l1666",
+      "macroRecordId": "lens",
+      "weight": 0.35,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:l1666may",
+      "macroRecordId": "telescope",
+      "weight": 0.65,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:l1666may",
+      "macroRecordId": "galobs",
+      "weight": 0.45,
+      "mappingType": "observation",
+      "basis": "view:astronomy-observation"
+    },
+    {
+      "recordId": "m:l1666may",
+      "macroRecordId": "optics",
+      "weight": 0.35,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:oldboyle",
+      "macroRecordId": "boyle",
+      "weight": 0.6,
+      "mappingType": "person",
+      "basis": "view:person-identity"
+    },
+    {
+      "recordId": "m:oldboyle",
+      "macroRecordId": "telescope",
+      "weight": 0.45,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:oldboyle",
+      "macroRecordId": "optics",
+      "weight": 0.3,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:oldfinch",
+      "macroRecordId": "telescope",
+      "weight": 0.5,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:oldfinch",
+      "macroRecordId": "lens",
+      "weight": 0.45,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:oldhuy",
+      "macroRecordId": "huygens",
+      "weight": 0.6,
+      "mappingType": "person",
+      "basis": "view:person-identity"
+    },
+    {
+      "recordId": "m:oldhuy",
+      "macroRecordId": "telescope",
+      "weight": 0.45,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:oldhuy",
+      "macroRecordId": "optics",
+      "weight": 0.3,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:boyle",
+      "macroRecordId": "boyle",
+      "weight": 0.85,
+      "mappingType": "person",
+      "basis": "view:person-identity"
+    },
+    {
+      "recordId": "m:boyle",
+      "macroRecordId": "vacuum",
+      "weight": 0.35,
+      "mappingType": "experiment",
+      "basis": "view:experiment-context"
+    },
+    {
+      "recordId": "m:boyle",
+      "macroRecordId": "telescope",
+      "weight": 0.25,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:burattini",
+      "macroRecordId": "telescope",
+      "weight": 0.45,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:burattini",
+      "macroRecordId": "lens",
+      "weight": 0.35,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:critique",
+      "macroRecordId": "lens",
+      "weight": 0.7,
+      "mappingType": "event",
+      "basis": "view:instrument-debate"
+    },
+    {
+      "recordId": "m:critique",
+      "macroRecordId": "telescope",
+      "weight": 0.3,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:exchange",
+      "macroRecordId": "optics",
+      "weight": 0.6,
+      "mappingType": "correspondence",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:exchange",
+      "macroRecordId": "printing",
+      "weight": 0.45,
+      "mappingType": "publication",
+      "basis": "view:publication-network"
+    },
+    {
+      "recordId": "m:finch",
+      "macroRecordId": "telescope",
+      "weight": 0.45,
+      "mappingType": "person",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:finch",
+      "macroRecordId": "lens",
+      "weight": 0.3,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:finch",
+      "macroRecordId": "printing",
+      "weight": 0.25,
+      "mappingType": "publication",
+      "basis": "view:publication-network"
+    },
+    {
+      "recordId": "m:huygens",
+      "macroRecordId": "huygens",
+      "weight": 0.75,
+      "mappingType": "person",
+      "basis": "view:person-identity"
+    },
+    {
+      "recordId": "m:huygens",
+      "macroRecordId": "pendulum",
+      "weight": 0.4,
+      "mappingType": "mechanics",
+      "basis": "view:mechanics-context"
+    },
+    {
+      "recordId": "m:huygens",
+      "macroRecordId": "telescope",
+      "weight": 0.45,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "lippershey",
+      "macroRecordId": "craft",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "lippershey",
+      "macroRecordId": "telescope",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "metius",
+      "macroRecordId": "craft",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "metius",
+      "macroRecordId": "telescope",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "janssen",
+      "macroRecordId": "craft",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "janssen",
+      "macroRecordId": "telescope",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "patent",
+      "macroRecordId": "telescope",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "patent",
+      "macroRecordId": "craft",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "galilean",
+      "macroRecordId": "telescope",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "galilean",
+      "macroRecordId": "optics",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "harriot",
+      "macroRecordId": "galobs",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "harriot",
+      "macroRecordId": "telescope",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "starry",
+      "macroRecordId": "printing",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "starry",
+      "macroRecordId": "galobs",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "starry",
+      "macroRecordId": "telescope",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "keplerian",
+      "macroRecordId": "optics",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "keplerian",
+      "macroRecordId": "telescope",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "keplerian",
+      "macroRecordId": "galobs",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "early-observation",
+      "macroRecordId": "galobs",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "early-observation",
+      "macroRecordId": "telescope",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "early-observation",
+      "macroRecordId": "optics",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb01"
+    },
+    {
+      "recordId": "hven",
+      "macroRecordId": "tycho",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "hven",
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "quadrant",
+      "macroRecordId": "measurement",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "quadrant",
+      "macroRecordId": "tycho",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "assistants",
+      "macroRecordId": "tycho",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "assistants",
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "observing",
+      "macroRecordId": "measurement",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "observing",
+      "macroRecordId": "tycho",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "reducing",
+      "macroRecordId": "measurement",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "reducing",
+      "macroRecordId": "tycho",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "reducing",
+      "macroRecordId": "kepler",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "rudolphine",
+      "macroRecordId": "ephemerides",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "rudolphine",
+      "macroRecordId": "kepler",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "rudolphine",
+      "macroRecordId": "log",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "log-computation",
+      "macroRecordId": "log",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "log-computation",
+      "macroRecordId": "ephemerides",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "log-computation",
+      "macroRecordId": "kepler",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb02"
+    },
+    {
+      "recordId": "air-pump",
+      "macroRecordId": "vacuum",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "air-pump",
+      "macroRecordId": "craft",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "air-experiment",
+      "macroRecordId": "vacuum",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "air-experiment",
+      "macroRecordId": "institutions",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "cock",
+      "macroRecordId": "craft",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "cock",
+      "macroRecordId": "lens",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "microscope",
+      "macroRecordId": "lens",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "microscope",
+      "macroRecordId": "craft",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "drawings",
+      "macroRecordId": "lens",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "drawings",
+      "macroRecordId": "hooke",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "micrographia",
+      "macroRecordId": "printing",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "micrographia",
+      "macroRecordId": "lens",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "transactions",
+      "macroRecordId": "printing",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "transactions",
+      "macroRecordId": "institutions",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "transactions",
+      "macroRecordId": "letters",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb03"
+    },
+    {
+      "recordId": "isochronism",
+      "macroRecordId": "pendulum",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "isochronism",
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "pendulum-clock",
+      "macroRecordId": "measurement",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "pendulum-clock",
+      "macroRecordId": "pendulum",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "pendulum-clock",
+      "macroRecordId": "craft",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "coster",
+      "macroRecordId": "craft",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "coster",
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "fromanteel",
+      "macroRecordId": "craft",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "fromanteel",
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "fromanteel",
+      "macroRecordId": "navigation",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "clockmaking",
+      "macroRecordId": "craft",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "clockmaking",
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "clockmaking",
+      "macroRecordId": "navigation",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "sea-trial",
+      "macroRecordId": "navigation",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "sea-trial",
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "sea-trial",
+      "macroRecordId": "galobs",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb04"
+    },
+    {
+      "recordId": "mersenne",
+      "macroRecordId": "letters",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb05"
+    },
+    {
+      "recordId": "mersenne",
+      "macroRecordId": "printing",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb05"
+    },
+    {
+      "recordId": "pascal",
+      "macroRecordId": "probability",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb05"
+    },
+    {
+      "recordId": "pascal",
+      "macroRecordId": "letters",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb05"
+    },
+    {
+      "recordId": "points-problem",
+      "macroRecordId": "probability",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb05"
+    },
+    {
+      "recordId": "points-problem",
+      "macroRecordId": "fermat",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb05"
+    },
+    {
+      "recordId": "fermat-pascal",
+      "macroRecordId": "letters",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb05"
+    },
+    {
+      "recordId": "fermat-pascal",
+      "macroRecordId": "probability",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb05"
+    },
+    {
+      "recordId": "barrow",
+      "macroRecordId": "calculus",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "barrow",
+      "macroRecordId": "diff",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "tangents",
+      "macroRecordId": "calculus",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "tangents",
+      "macroRecordId": "diff",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "halley",
+      "macroRecordId": "letters",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "halley",
+      "macroRecordId": "kepler",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "halley",
+      "macroRecordId": "principia",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "wren",
+      "macroRecordId": "kepler",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "wren",
+      "macroRecordId": "letters",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "orbit-debate",
+      "macroRecordId": "kepler",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "orbit-debate",
+      "macroRecordId": "letters",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "principia-publication",
+      "macroRecordId": "principia",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "principia-publication",
+      "macroRecordId": "printing",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb06"
+    },
+    {
+      "recordId": "visual-theory",
+      "macroRecordId": "optics",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "visual-theory",
+      "macroRecordId": "translation",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "alhazen",
+      "macroRecordId": "optics",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "alhazen",
+      "macroRecordId": "translation",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "optics-book",
+      "macroRecordId": "optics",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "optics-book",
+      "macroRecordId": "translation",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "de-aspectibus",
+      "macroRecordId": "translation",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "de-aspectibus",
+      "macroRecordId": "optics",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "bacon",
+      "macroRecordId": "translation",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "bacon",
+      "macroRecordId": "optics",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "witelo",
+      "macroRecordId": "translation",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "witelo",
+      "macroRecordId": "optics",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "pecham",
+      "macroRecordId": "translation",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "pecham",
+      "macroRecordId": "optics",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "risner",
+      "macroRecordId": "printing",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "risner",
+      "macroRecordId": "translation",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "risner",
+      "macroRecordId": "optics",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "optics-observation",
+      "macroRecordId": "optics",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "optics-observation",
+      "macroRecordId": "galobs",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "optics-observation",
+      "macroRecordId": "telescope",
+      "weight": 0.84,
+      "mappingType": "theme",
+      "basis": "view:mb07"
+    },
+    {
+      "recordId": "maritime-problem",
+      "macroRecordId": "navigation",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "maritime-problem",
+      "macroRecordId": "institutions",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "mining-problem",
+      "macroRecordId": "mining",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "mining-problem",
+      "macroRecordId": "institutions",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "military-problem",
+      "macroRecordId": "military",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "military-problem",
+      "macroRecordId": "institutions",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "textile-problem",
+      "macroRecordId": "textiles",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "textile-problem",
+      "macroRecordId": "institutions",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "agriculture-problem",
+      "macroRecordId": "agriculture",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "agriculture-problem",
+      "macroRecordId": "institutions",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "general-problem",
+      "macroRecordId": "craft",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "general-problem",
+      "macroRecordId": "institutions",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "scientific-problem",
+      "macroRecordId": "institutions",
+      "weight": 1,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    },
+    {
+      "recordId": "scientific-problem",
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "mappingType": "theme",
+      "basis": "view:research-activity"
+    }
+  ],
+  "visuals": {
+    "nodeTypes": {
+      "history.knowledge_topic": {
+        "tone": "topic",
+        "size": 1
+      },
+      "history.knowledge_infrastructure": {
+        "tone": "infrastructure",
+        "size": 0.95
+      },
+      "history.instrument_technology": {
+        "tone": "instrument",
+        "size": 0.95
+      },
+      "history.instrument": {
+        "tone": "instrument",
+        "size": 0.82
+      },
+      "history.practice": {
+        "tone": "practice",
+        "size": 0.82
+      },
+      "history.research_practice": {
+        "tone": "practice",
+        "size": 0.82
+      },
+      "history.person": {
+        "tone": "person",
+        "size": 0.78
+      },
+      "history.document": {
+        "tone": "document",
+        "size": 0.7
+      },
+      "history.work": {
+        "tone": "work",
+        "size": 0.78
+      },
+      "history.event": {
+        "tone": "event",
+        "size": 0.85
+      },
+      "history.institution": {
+        "tone": "institution",
+        "size": 0.88
+      },
+      "history.economic": {
+        "tone": "economic",
+        "size": 0.74
+      }
+    },
+    "relationTypes": {
+      "history.rel.corresponded_with": {
+        "directed": true,
+        "dynamic": "pulse",
+        "tone": "correspondence"
+      },
+      "history.rel.addressed_to": {
+        "directed": true,
+        "dynamic": "pulse",
+        "tone": "correspondence"
+      },
+      "history.rel.authored": {
+        "directed": true,
+        "tone": "authorship"
+      },
+      "history.rel.mentions": {
+        "directed": true,
+        "tone": "evidence"
+      },
+      "history.rel.mentioned_in": {
+        "directed": true,
+        "tone": "evidence"
+      },
+      "history.rel.discusses": {
+        "directed": true,
+        "tone": "evidence"
+      },
+      "history.rel.documented_by": {
+        "directed": true,
+        "tone": "evidence"
+      },
+      "history.rel.attributed_to": {
+        "directed": true,
+        "tone": "evidence"
+      },
+      "history.rel.drilldown": {
+        "directed": true,
+        "dynamic": "paint",
+        "tone": "drilldown"
+      },
+      "history.rel.transmission": {
+        "directed": true,
+        "dynamic": "pulse",
+        "tone": "transmission"
+      },
+      "history.rel.enables": {
+        "directed": true,
+        "tone": "dependency"
+      },
+      "history.rel.foundation": {
+        "directed": true,
+        "tone": "dependency"
+      },
+      "history.rel.method": {
+        "directed": true,
+        "tone": "dependency"
+      },
+      "history.rel.instrument": {
+        "directed": true,
+        "tone": "dependency"
+      },
+      "history.rel.feedback": {
+        "directed": true,
+        "tone": "feedback"
+      },
+      "history.rel.publication": {
+        "directed": true,
+        "tone": "publication"
+      },
+      "history.rel.collaboration": {
+        "tone": "collaboration"
+      },
+      "history.rel.associated_with": {
+        "tone": "context"
+      },
+      "history.rel.context": {
+        "tone": "context"
+      },
+      "history.rel.revision": {
+        "tone": "revision"
+      },
+      "history.rel.experiment": {
+        "tone": "experiment"
+      },
+      "history.rel.data": {
+        "tone": "data"
+      },
+      "history.rel.mediated_by": {
+        "tone": "context"
+      },
+      "history.rel.institutional_context": {
+        "tone": "context"
+      },
+      "history.rel.economic_context": {
+        "tone": "context"
+      }
+    }
+  },
+  "contextProjection": {
+    "levels": [
+      {
+        "id": "skeleton",
+        "label": "公共骨架",
+        "minScale": 0,
+        "maxScale": 1.05,
+        "contextVisible": false,
+        "sections": "none",
+        "memberships": "none",
+        "claims": false
+      },
+      {
+        "id": "topic",
+        "label": "专题概览",
+        "minScale": 1.05,
+        "maxScale": 1.65,
+        "contextVisible": true,
+        "sections": "headers",
+        "memberships": "none",
+        "claims": false
+      },
+      {
+        "id": "activities",
+        "label": "研究活动",
+        "minScale": 1.65,
+        "maxScale": 2.1,
+        "contextVisible": true,
+        "sections": "all",
+        "memberships": "activities",
+        "claims": false
+      },
+      {
+        "id": "evidence",
+        "label": "对象及证据",
+        "minScale": 2.1,
+        "maxScale": 100,
+        "contextVisible": true,
+        "sections": "all",
+        "memberships": "all",
+        "claims": true
+      }
+    ]
+  }
+}

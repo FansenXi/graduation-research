@@ -1,0 +1,121 @@
+import {useEffect, useRef, useState} from 'react';
+import type {CameraRigLike, LabelRecord, QualityTier} from '../contracts.js';
+import type {SpatialRuntime} from '../runtime.js';
+import type {NavigationSnapshot} from './navigation.js';
+import {visualTokens} from '../visual-tokens.js';
+
+export interface SpatialHudReadout {
+  zoom:number;
+  fps:number;
+  level:string;
+  quality:QualityTier;
+  layers:{id:string;label:string;weight:number;semanticLevel:string}[];
+  navigation:NavigationSnapshot;
+  entryLabel:string;
+  breadcrumbLabels:string[];
+  emphasizedLabels:string[];
+  labels:number;
+  interactive:boolean;
+}
+
+export interface SpatialHudProps {
+  runtime:SpatialRuntime;
+  camera:CameraRigLike|null;
+  qualityTier:QualityTier;
+  level:string;
+  debugOpen:boolean;
+  reducedMotion:boolean;
+  throttleMs:number;
+  getNavigation:()=>NavigationSnapshot;
+  getLabels:()=>Map<string,LabelRecord>|null;
+  onToggleDebug:()=>void;
+  onFitMacro:()=>void;
+  onEnterDetail:()=>void;
+  onReturnToEntry:()=>void;
+}
+
+const LEVEL_LABELS:Record<string,string>={'overview':'总体层','research':'研究层'};
+const qualityLabel=(tier:QualityTier)=>tier==='lite'?'精简':'二维';
+
+function labelName(labels:Map<string,LabelRecord>|null,recordId:string|undefined):string{
+  if(!recordId)return '';
+  const record=labels?.get(`record:${recordId}`)??labels?.get(recordId);
+  return record?.label??recordId;
+}
+
+/**
+ * Persistent HUD for the spatial canvas: layer weights, semantic zoom, fps, quality and the
+ * overview / detail / return-to-entry controls plus the breadcrumb trail from the navigation model.
+ * It polls shared mutable state on `motion.hudThrottleMs` instead of re-rendering per frame.
+ */
+export function SpatialHud(props:SpatialHudProps){
+  const propsRef=useRef(props);
+  propsRef.current=props;
+  const [readout,setReadout]=useState<SpatialHudReadout>(()=>read());
+
+  function read():SpatialHudReadout{
+    const current=propsRef.current;
+    const camera=current.camera;
+    const state=camera?.getState()??null;
+    const labels=current.getLabels();
+    const navigation=current.getNavigation();
+    const layerWeights=current.runtime.layerWeights;
+    const layers=(current.runtime.projection?.layers??[]).map(layer=>({
+      id:layer.id,
+      label:layer.label??layer.id,
+      weight:layerWeights.get(layer.id)??layer.weightTarget,
+      semanticLevel:layer.semanticLevel,
+    }));
+    return {
+      zoom:state?.zoom??0,
+      fps:current.runtime.stats.fps,
+      level:current.level,
+      quality:current.qualityTier,
+      layers,
+      navigation,
+      entryLabel:labelName(labels,navigation.entry),
+      breadcrumbLabels:navigation.breadcrumbs.slice(-4).map(id=>labelName(labels,id)),
+      emphasizedLabels:navigation.emphasized.map(id=>labelName(labels,id)),
+      labels:current.runtime.metrics.labels,
+      interactive:!!camera,
+    };
+  }
+
+  useEffect(()=>{
+    const interval=Math.max(60,props.throttleMs);
+    const timer=window.setInterval(()=>setReadout(read()),interval);
+    return ()=>window.clearInterval(timer);
+    // `read` closes over propsRef only, so a single timer per throttle setting is enough.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[props.throttleMs]);
+
+  const detailLevel=props.level;
+  void detailLevel;
+  return <div className="spatial-hud" data-spatial-ui="1" aria-label="三维视图控制">
+    <div className="spatial-breadcrumb">
+      <span>入口 <strong>{readout.entryLabel||'尚未进入研究层'}</strong></span>
+      {readout.breadcrumbLabels.length>1&&<span aria-label="访问路径">{readout.breadcrumbLabels.join(' › ')}</span>}
+      {readout.emphasizedLabels.length>0&&<span>强调 {readout.emphasizedLabels.join(' / ')}</span>}
+      <span className="spatial-readout">语义缩放 {readout.zoom.toFixed(2)}</span>
+      <span className="spatial-readout">{readout.fps.toFixed(0)} fps</span>
+      <span className="spatial-readout">{qualityLabel(readout.quality)}</span>
+      <button type="button" onClick={props.onReturnToEntry} title="返回进入研究层时的宏观对象">返回入口</button>
+    </div>
+    <div className="spatial-controls">
+      <button type="button" data-active={readout.level==='overview'} onClick={props.onFitMacro} disabled={!readout.interactive}>总体</button>
+      <button type="button" data-active={readout.level!=='overview'} onClick={props.onEnterDetail} disabled={!readout.interactive}>细节</button>
+      <button type="button" data-active={props.debugOpen} onClick={props.onToggleDebug}>调试</button>
+      {props.reducedMotion&&<span className="spatial-readout">减弱动效</span>}
+    </div>
+    <div className="spatial-layer-legend" aria-label="图层权重">
+      {readout.layers.map(layer=><span key={layer.id} title={`${layer.id} · ${layer.semanticLevel}`}>
+        <i style={{background:layer.semanticLevel==='overview'?visualTokens.color.layer.overview:visualTokens.color.layer.research}}/>
+        {layer.label} {layer.weight.toFixed(2)}
+      </span>)}
+      <span>{readout.labels} 标签</span>
+    </div>
+  </div>;
+}
+
+/** Exposed for integration checks: the HUD never throws when the runtime is still empty. */
+export {LEVEL_LABELS};

@@ -1,0 +1,31 @@
+{
+  "id": "mb04",
+  "label": "精密计时",
+  "macroIds": [
+    "pendulum",
+    "measurement",
+    "craft",
+    "navigation",
+    "galobs"
+  ],
+  "memberIds": [
+    "isochronism",
+    "pendulum-clock",
+    "coster",
+    "fromanteel",
+    "clockmaking",
+    "sea-trial",
+    "galileo",
+    "m:huygens"
+  ],
+  "path": [
+    "isochronism",
+    "galileo",
+    "m:huygens",
+    "pendulum-clock",
+    "coster",
+    "fromanteel",
+    "clockmaking",
+    "sea-trial"
+  ]
+}

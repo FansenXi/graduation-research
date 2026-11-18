@@ -1,0 +1,818 @@
+{
+  "format": "mailuo-research-context",
+  "formatVersion": "0.1",
+  "context": {
+    "id": "context:telescope",
+    "typeId": "research.context",
+    "label": "望远镜、磨镜与观测实践",
+    "description": "根据现有科技史种子语料编排的研究语境示例。",
+    "focusRecordIds": [
+      "lens",
+      "telescope"
+    ],
+    "macroAnchorIds": [
+      "lens",
+      "telescope",
+      "galobs",
+      "optics",
+      "printing"
+    ],
+    "sourceIds": [
+      "rs-a5",
+      "rs-a14",
+      "seed:source:mb01"
+    ],
+    "activityRecordIds": [
+      "m:campani-lens",
+      "patent",
+      "m:critique",
+      "m:jupiter",
+      "early-observation"
+    ],
+    "sectionIds": [
+      "context:telescope:section:manufacturing",
+      "context:telescope:section:letters",
+      "context:telescope:section:observation"
+    ],
+    "anchorIds": [
+      "context:telescope:section:manufacturing:anchor:lens",
+      "context:telescope:section:manufacturing:anchor:telescope",
+      "context:telescope:section:letters:anchor:telescope",
+      "context:telescope:section:letters:anchor:optics",
+      "context:telescope:section:observation:anchor:galobs",
+      "context:telescope:section:observation:anchor:telescope",
+      "context:telescope:section:observation:anchor:printing"
+    ],
+    "pathIds": [
+      "context:telescope:path"
+    ],
+    "viewIds": [
+      "context:telescope:view:topic_overview",
+      "context:telescope:view:activity_view",
+      "context:telescope:view:evidence_view"
+    ],
+    "claimIds": [
+      "context:telescope:claim:grinder-letter"
+    ],
+    "status": "draft",
+    "author": "脉络项目",
+    "version": 1,
+    "createdAt": "2026-11-18T00:00:00+08:00",
+    "updatedAt": "2026-11-18T00:00:00+08:00",
+    "revisionHistory": [
+      {
+        "revision": 1,
+        "at": "2026-11-18T00:00:00+08:00",
+        "author": "脉络项目",
+        "summary": "从种子语料生成研究语境",
+        "ops": 0
+      }
+    ],
+    "coverageGaps": [
+      "现有分片仅覆盖选定实例。待补原始文献位置及部分关系的证据核查。"
+    ]
+  },
+  "sections": [
+    {
+      "id": "context:telescope:section:manufacturing",
+      "contextId": "context:telescope",
+      "label": "仪器制造与镜片技术",
+      "order": 0,
+      "membershipIds": [
+        "context:telescope:section:manufacturing:m:lens",
+        "context:telescope:section:manufacturing:m:grinder",
+        "context:telescope:section:manufacturing:m:campani-lens",
+        "context:telescope:section:manufacturing:m:campani",
+        "context:telescope:section:manufacturing:galilean",
+        "context:telescope:section:manufacturing:keplerian",
+        "context:telescope:section:manufacturing:patent"
+      ]
+    },
+    {
+      "id": "context:telescope:section:letters",
+      "contextId": "context:telescope",
+      "label": "磨镜讨论与书信传递",
+      "order": 1,
+      "membershipIds": [
+        "context:telescope:section:letters:m:critique",
+        "context:telescope:section:letters:m:l1665",
+        "context:telescope:section:letters:m:l1666",
+        "context:telescope:section:letters:m:l1666may",
+        "context:telescope:section:letters:m:hooke",
+        "context:telescope:section:letters:m:auzout",
+        "context:telescope:section:letters:m:oldenburg",
+        "context:telescope:section:letters:m:huygens"
+      ]
+    },
+    {
+      "id": "context:telescope:section:observation",
+      "contextId": "context:telescope",
+      "label": "观测与刊行",
+      "order": 2,
+      "membershipIds": [
+        "context:telescope:section:observation:m:jupiter",
+        "context:telescope:section:observation:early-observation",
+        "context:telescope:section:observation:harriot",
+        "context:telescope:section:observation:starry",
+        "context:telescope:section:observation:m:publication"
+      ]
+    }
+  ],
+  "memberships": [
+    {
+      "id": "context:telescope:section:manufacturing:m:lens",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:manufacturing",
+      "subject": {
+        "id": "m:lens",
+        "kind": "record"
+      },
+      "role": "history.instrument",
+      "reason": "供专题读者检索仪器制造与镜片技术相关记录。",
+      "order": 0,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索仪器制造与镜片技术相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:manufacturing:m:grinder",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:manufacturing",
+      "subject": {
+        "id": "m:grinder",
+        "kind": "record"
+      },
+      "role": "history.instrument",
+      "reason": "供专题读者检索仪器制造与镜片技术相关记录。",
+      "order": 1,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索仪器制造与镜片技术相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:manufacturing:m:campani-lens",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:manufacturing",
+      "subject": {
+        "id": "m:campani-lens",
+        "kind": "activity"
+      },
+      "role": "history.practice",
+      "reason": "供专题读者检索仪器制造与镜片技术相关记录。",
+      "order": 2,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索仪器制造与镜片技术相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:manufacturing:m:campani",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:manufacturing",
+      "subject": {
+        "id": "m:campani",
+        "kind": "record"
+      },
+      "role": "history.person",
+      "reason": "供专题读者检索仪器制造与镜片技术相关记录。",
+      "order": 3,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索仪器制造与镜片技术相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:manufacturing:galilean",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:manufacturing",
+      "subject": {
+        "id": "galilean",
+        "kind": "record"
+      },
+      "role": "history.instrument",
+      "reason": "供专题读者检索仪器制造与镜片技术相关记录。",
+      "order": 4,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索仪器制造与镜片技术相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:manufacturing:keplerian",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:manufacturing",
+      "subject": {
+        "id": "keplerian",
+        "kind": "record"
+      },
+      "role": "history.instrument",
+      "reason": "供专题读者检索仪器制造与镜片技术相关记录。",
+      "order": 5,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索仪器制造与镜片技术相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:manufacturing:patent",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:manufacturing",
+      "subject": {
+        "id": "patent",
+        "kind": "activity"
+      },
+      "role": "history.event",
+      "reason": "供专题读者检索仪器制造与镜片技术相关记录。",
+      "order": 6,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索仪器制造与镜片技术相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:letters:m:critique",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:letters",
+      "subject": {
+        "id": "m:critique",
+        "kind": "activity"
+      },
+      "role": "history.event",
+      "reason": "供专题读者检索磨镜讨论与书信传递相关记录。",
+      "order": 0,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索磨镜讨论与书信传递相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:letters:m:l1665",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:letters",
+      "subject": {
+        "id": "m:l1665",
+        "kind": "record"
+      },
+      "role": "history.document",
+      "reason": "供专题读者检索磨镜讨论与书信传递相关记录。",
+      "order": 1,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索磨镜讨论与书信传递相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:letters:m:l1666",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:letters",
+      "subject": {
+        "id": "m:l1666",
+        "kind": "record"
+      },
+      "role": "history.document",
+      "reason": "供专题读者检索磨镜讨论与书信传递相关记录。",
+      "order": 2,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索磨镜讨论与书信传递相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:letters:m:l1666may",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:letters",
+      "subject": {
+        "id": "m:l1666may",
+        "kind": "record"
+      },
+      "role": "history.document",
+      "reason": "供专题读者检索磨镜讨论与书信传递相关记录。",
+      "order": 3,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索磨镜讨论与书信传递相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:letters:m:hooke",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:letters",
+      "subject": {
+        "id": "m:hooke",
+        "kind": "record"
+      },
+      "role": "history.person",
+      "reason": "供专题读者检索磨镜讨论与书信传递相关记录。",
+      "order": 4,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索磨镜讨论与书信传递相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:letters:m:auzout",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:letters",
+      "subject": {
+        "id": "m:auzout",
+        "kind": "record"
+      },
+      "role": "history.person",
+      "reason": "供专题读者检索磨镜讨论与书信传递相关记录。",
+      "order": 5,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索磨镜讨论与书信传递相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:letters:m:oldenburg",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:letters",
+      "subject": {
+        "id": "m:oldenburg",
+        "kind": "record"
+      },
+      "role": "history.person",
+      "reason": "供专题读者检索磨镜讨论与书信传递相关记录。",
+      "order": 6,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索磨镜讨论与书信传递相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:letters:m:huygens",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:letters",
+      "subject": {
+        "id": "m:huygens",
+        "kind": "record"
+      },
+      "role": "history.person",
+      "reason": "供专题读者检索磨镜讨论与书信传递相关记录。",
+      "order": 7,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索磨镜讨论与书信传递相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:observation:m:jupiter",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:observation",
+      "subject": {
+        "id": "m:jupiter",
+        "kind": "activity"
+      },
+      "role": "history.event",
+      "reason": "供专题读者检索观测与刊行相关记录。",
+      "order": 0,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索观测与刊行相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:observation:early-observation",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:observation",
+      "subject": {
+        "id": "early-observation",
+        "kind": "activity"
+      },
+      "role": "history.research_practice",
+      "reason": "供专题读者检索观测与刊行相关记录。",
+      "order": 1,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索观测与刊行相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:observation:harriot",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:observation",
+      "subject": {
+        "id": "harriot",
+        "kind": "record"
+      },
+      "role": "history.person",
+      "reason": "供专题读者检索观测与刊行相关记录。",
+      "order": 2,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索观测与刊行相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:observation:starry",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:observation",
+      "subject": {
+        "id": "starry",
+        "kind": "record"
+      },
+      "role": "history.work",
+      "reason": "供专题读者检索观测与刊行相关记录。",
+      "order": 3,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索观测与刊行相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:telescope:section:observation:m:publication",
+      "contextId": "context:telescope",
+      "sectionId": "context:telescope:section:observation",
+      "subject": {
+        "id": "m:publication",
+        "kind": "record"
+      },
+      "role": "history.work",
+      "reason": "供专题读者检索观测与刊行相关记录。",
+      "order": 4,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索观测与刊行相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    }
+  ],
+  "anchors": [
+    {
+      "id": "context:telescope:section:manufacturing:anchor:lens",
+      "contextId": "context:telescope",
+      "subject": {
+        "kind": "section",
+        "id": "context:telescope:section:manufacturing"
+      },
+      "macroRecordId": "lens",
+      "weight": 1,
+      "basis": "researcher_defined",
+      "reason": "将「仪器制造与镜片技术」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「仪器制造与镜片技术」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:telescope:section:manufacturing:anchor:telescope",
+      "contextId": "context:telescope",
+      "subject": {
+        "kind": "section",
+        "id": "context:telescope:section:manufacturing"
+      },
+      "macroRecordId": "telescope",
+      "weight": 0.85,
+      "basis": "researcher_defined",
+      "reason": "将「仪器制造与镜片技术」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「仪器制造与镜片技术」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:telescope:section:letters:anchor:telescope",
+      "contextId": "context:telescope",
+      "subject": {
+        "kind": "section",
+        "id": "context:telescope:section:letters"
+      },
+      "macroRecordId": "telescope",
+      "weight": 1,
+      "basis": "researcher_defined",
+      "reason": "将「磨镜讨论与书信传递」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「磨镜讨论与书信传递」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:telescope:section:letters:anchor:optics",
+      "contextId": "context:telescope",
+      "subject": {
+        "kind": "section",
+        "id": "context:telescope:section:letters"
+      },
+      "macroRecordId": "optics",
+      "weight": 0.8,
+      "basis": "researcher_defined",
+      "reason": "将「磨镜讨论与书信传递」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「磨镜讨论与书信传递」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:telescope:section:observation:anchor:galobs",
+      "contextId": "context:telescope",
+      "subject": {
+        "kind": "section",
+        "id": "context:telescope:section:observation"
+      },
+      "macroRecordId": "galobs",
+      "weight": 1,
+      "basis": "researcher_defined",
+      "reason": "将「观测与刊行」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「观测与刊行」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:telescope:section:observation:anchor:telescope",
+      "contextId": "context:telescope",
+      "subject": {
+        "kind": "section",
+        "id": "context:telescope:section:observation"
+      },
+      "macroRecordId": "telescope",
+      "weight": 0.85,
+      "basis": "researcher_defined",
+      "reason": "将「观测与刊行」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「观测与刊行」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:telescope:section:observation:anchor:printing",
+      "contextId": "context:telescope",
+      "subject": {
+        "kind": "section",
+        "id": "context:telescope:section:observation"
+      },
+      "macroRecordId": "printing",
+      "weight": 0.75,
+      "basis": "researcher_defined",
+      "reason": "将「观测与刊行」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「观测与刊行」回映到相关骨架区域。"
+        }
+      ]
+    }
+  ],
+  "paths": [
+    {
+      "id": "context:telescope:path",
+      "contextId": "context:telescope",
+      "label": "专题阅读路径",
+      "order": 0,
+      "steps": [
+        {
+          "sectionId": "context:telescope:section:manufacturing"
+        },
+        {
+          "sectionId": "context:telescope:section:letters"
+        },
+        {
+          "sectionId": "context:telescope:section:observation"
+        }
+      ],
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "编排阅读顺序。"
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "id": "context:telescope:view:topic_overview",
+      "contextId": "context:telescope",
+      "level": "topic_overview",
+      "label": "专题概览",
+      "visibleSectionIds": [
+        "context:telescope:section:manufacturing",
+        "context:telescope:section:letters",
+        "context:telescope:section:observation"
+      ]
+    },
+    {
+      "id": "context:telescope:view:activity_view",
+      "contextId": "context:telescope",
+      "level": "activity_view",
+      "label": "研究活动",
+      "visibleSectionIds": [
+        "context:telescope:section:manufacturing",
+        "context:telescope:section:letters",
+        "context:telescope:section:observation"
+      ]
+    },
+    {
+      "id": "context:telescope:view:evidence_view",
+      "contextId": "context:telescope",
+      "level": "evidence_view",
+      "label": "对象及证据",
+      "visibleSectionIds": [
+        "context:telescope:section:manufacturing",
+        "context:telescope:section:letters",
+        "context:telescope:section:observation"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "id": "context:telescope:claim:grinder-letter",
+      "contextId": "context:telescope",
+      "subjectIds": [
+        "m:l1665",
+        "m:grinder"
+      ],
+      "activityIds": [],
+      "statement": "目录记录对胡克磨镜机械的技术评论",
+      "evidence": {
+        "sourceIds": [
+          "rs-a5"
+        ],
+        "relationIds": [
+          "c070"
+        ]
+      },
+      "reviewStatus": "catalogued",
+      "author": "脉络项目",
+      "createdAt": "2026-11-18T00:00:00+08:00",
+      "provenance": [
+        {
+          "kind": "relation",
+          "id": "c070"
+        }
+      ]
+    }
+  ],
+  "episodes": [
+    {
+      "id": "context:telescope:section:manufacturing:episode",
+      "sectionId": "context:telescope:section:manufacturing",
+      "label": "仪器制造与镜片技术",
+      "question": "镜片和仪器的制造涉及哪些工艺和人员？",
+      "membershipIds": [
+        "context:telescope:section:manufacturing:m:lens",
+        "context:telescope:section:manufacturing:m:grinder",
+        "context:telescope:section:manufacturing:m:campani-lens",
+        "context:telescope:section:manufacturing:m:campani",
+        "context:telescope:section:manufacturing:galilean",
+        "context:telescope:section:manufacturing:keplerian",
+        "context:telescope:section:manufacturing:patent"
+      ],
+      "claimIds": []
+    },
+    {
+      "id": "context:telescope:section:letters:episode",
+      "sectionId": "context:telescope:section:letters",
+      "label": "磨镜讨论与书信传递",
+      "question": "书信怎样记录磨镜技术的讨论？",
+      "membershipIds": [
+        "context:telescope:section:letters:m:critique",
+        "context:telescope:section:letters:m:l1665",
+        "context:telescope:section:letters:m:l1666",
+        "context:telescope:section:letters:m:l1666may",
+        "context:telescope:section:letters:m:hooke",
+        "context:telescope:section:letters:m:auzout",
+        "context:telescope:section:letters:m:oldenburg",
+        "context:telescope:section:letters:m:huygens"
+      ],
+      "claimIds": [
+        "context:telescope:claim:grinder-letter"
+      ]
+    },
+    {
+      "id": "context:telescope:section:observation:episode",
+      "sectionId": "context:telescope:section:observation",
+      "label": "观测与刊行",
+      "question": "仪器使用形成了哪些观测和刊行记录？",
+      "membershipIds": [
+        "context:telescope:section:observation:m:jupiter",
+        "context:telescope:section:observation:early-observation",
+        "context:telescope:section:observation:harriot",
+        "context:telescope:section:observation:starry",
+        "context:telescope:section:observation:m:publication"
+      ],
+      "claimIds": []
+    }
+  ]
+}

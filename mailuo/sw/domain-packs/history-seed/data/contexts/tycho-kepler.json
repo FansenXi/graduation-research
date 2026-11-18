@@ -1,0 +1,506 @@
+{
+  "format": "mailuo-research-context",
+  "formatVersion": "0.1",
+  "context": {
+    "id": "context:tycho-kepler",
+    "typeId": "research.context",
+    "label": "第谷观测体系与鲁道夫星表",
+    "description": "根据现有科技史种子语料编排的研究语境示例。",
+    "focusRecordIds": [
+      "tycho",
+      "measurement"
+    ],
+    "macroAnchorIds": [
+      "tycho",
+      "measurement",
+      "kepler",
+      "ephemerides",
+      "log"
+    ],
+    "sourceIds": [
+      "seed:source:mb02"
+    ],
+    "activityRecordIds": [
+      "observing",
+      "reducing",
+      "log-computation"
+    ],
+    "sectionIds": [
+      "context:tycho-kepler:section:observing",
+      "context:tycho-kepler:section:reducing",
+      "context:tycho-kepler:section:tables"
+    ],
+    "anchorIds": [
+      "context:tycho-kepler:section:observing:anchor:tycho",
+      "context:tycho-kepler:section:observing:anchor:measurement",
+      "context:tycho-kepler:section:reducing:anchor:kepler",
+      "context:tycho-kepler:section:reducing:anchor:tycho",
+      "context:tycho-kepler:section:tables:anchor:log",
+      "context:tycho-kepler:section:tables:anchor:ephemerides",
+      "context:tycho-kepler:section:tables:anchor:kepler"
+    ],
+    "pathIds": [
+      "context:tycho-kepler:path"
+    ],
+    "viewIds": [
+      "context:tycho-kepler:view:topic_overview",
+      "context:tycho-kepler:view:activity_view",
+      "context:tycho-kepler:view:evidence_view"
+    ],
+    "claimIds": [],
+    "status": "draft",
+    "author": "脉络项目",
+    "version": 1,
+    "createdAt": "2026-11-18T00:00:00+08:00",
+    "updatedAt": "2026-11-18T00:00:00+08:00",
+    "revisionHistory": [
+      {
+        "revision": 1,
+        "at": "2026-11-18T00:00:00+08:00",
+        "author": "脉络项目",
+        "summary": "从种子语料生成研究语境",
+        "ops": 0
+      }
+    ],
+    "coverageGaps": [
+      "现有分片仅覆盖选定实例。待补原始文献位置及部分关系的证据核查。"
+    ]
+  },
+  "sections": [
+    {
+      "id": "context:tycho-kepler:section:observing",
+      "contextId": "context:tycho-kepler",
+      "label": "仪器、助手与观测工作",
+      "order": 0,
+      "membershipIds": [
+        "context:tycho-kepler:section:observing:hven",
+        "context:tycho-kepler:section:observing:quadrant",
+        "context:tycho-kepler:section:observing:assistants",
+        "context:tycho-kepler:section:observing:observing"
+      ]
+    },
+    {
+      "id": "context:tycho-kepler:section:reducing",
+      "contextId": "context:tycho-kepler",
+      "label": "数据整理与数学研究",
+      "order": 1,
+      "membershipIds": [
+        "context:tycho-kepler:section:reducing:reducing",
+        "context:tycho-kepler:section:reducing:kepler"
+      ]
+    },
+    {
+      "id": "context:tycho-kepler:section:tables",
+      "contextId": "context:tycho-kepler",
+      "label": "星表与对数计算",
+      "order": 2,
+      "membershipIds": [
+        "context:tycho-kepler:section:tables:rudolphine",
+        "context:tycho-kepler:section:tables:log-computation"
+      ]
+    }
+  ],
+  "memberships": [
+    {
+      "id": "context:tycho-kepler:section:observing:hven",
+      "contextId": "context:tycho-kepler",
+      "sectionId": "context:tycho-kepler:section:observing",
+      "subject": {
+        "id": "hven",
+        "kind": "record"
+      },
+      "role": "history.institution",
+      "reason": "供专题读者检索仪器、助手与观测工作相关记录。",
+      "order": 0,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索仪器、助手与观测工作相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:tycho-kepler:section:observing:quadrant",
+      "contextId": "context:tycho-kepler",
+      "sectionId": "context:tycho-kepler:section:observing",
+      "subject": {
+        "id": "quadrant",
+        "kind": "record"
+      },
+      "role": "history.instrument",
+      "reason": "供专题读者检索仪器、助手与观测工作相关记录。",
+      "order": 1,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索仪器、助手与观测工作相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:tycho-kepler:section:observing:assistants",
+      "contextId": "context:tycho-kepler",
+      "sectionId": "context:tycho-kepler:section:observing",
+      "subject": {
+        "id": "assistants",
+        "kind": "record"
+      },
+      "role": "history.institution",
+      "reason": "供专题读者检索仪器、助手与观测工作相关记录。",
+      "order": 2,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索仪器、助手与观测工作相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:tycho-kepler:section:observing:observing",
+      "contextId": "context:tycho-kepler",
+      "sectionId": "context:tycho-kepler:section:observing",
+      "subject": {
+        "id": "observing",
+        "kind": "activity"
+      },
+      "role": "history.research_practice",
+      "reason": "供专题读者检索仪器、助手与观测工作相关记录。",
+      "order": 3,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索仪器、助手与观测工作相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:tycho-kepler:section:reducing:reducing",
+      "contextId": "context:tycho-kepler",
+      "sectionId": "context:tycho-kepler:section:reducing",
+      "subject": {
+        "id": "reducing",
+        "kind": "activity"
+      },
+      "role": "history.research_practice",
+      "reason": "供专题读者检索数据整理与数学研究相关记录。",
+      "order": 0,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索数据整理与数学研究相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:tycho-kepler:section:reducing:kepler",
+      "contextId": "context:tycho-kepler",
+      "sectionId": "context:tycho-kepler:section:reducing",
+      "subject": {
+        "id": "kepler",
+        "kind": "record"
+      },
+      "role": "history.knowledge_topic",
+      "reason": "供专题读者检索数据整理与数学研究相关记录。",
+      "order": 1,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索数据整理与数学研究相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:tycho-kepler:section:tables:rudolphine",
+      "contextId": "context:tycho-kepler",
+      "sectionId": "context:tycho-kepler:section:tables",
+      "subject": {
+        "id": "rudolphine",
+        "kind": "record"
+      },
+      "role": "history.work",
+      "reason": "供专题读者检索星表与对数计算相关记录。",
+      "order": 0,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索星表与对数计算相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:tycho-kepler:section:tables:log-computation",
+      "contextId": "context:tycho-kepler",
+      "sectionId": "context:tycho-kepler:section:tables",
+      "subject": {
+        "id": "log-computation",
+        "kind": "activity"
+      },
+      "role": "history.practice",
+      "reason": "供专题读者检索星表与对数计算相关记录。",
+      "order": 1,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索星表与对数计算相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    }
+  ],
+  "anchors": [
+    {
+      "id": "context:tycho-kepler:section:observing:anchor:tycho",
+      "contextId": "context:tycho-kepler",
+      "subject": {
+        "kind": "section",
+        "id": "context:tycho-kepler:section:observing"
+      },
+      "macroRecordId": "tycho",
+      "weight": 1,
+      "basis": "researcher_defined",
+      "reason": "将「仪器、助手与观测工作」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「仪器、助手与观测工作」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:tycho-kepler:section:observing:anchor:measurement",
+      "contextId": "context:tycho-kepler",
+      "subject": {
+        "kind": "section",
+        "id": "context:tycho-kepler:section:observing"
+      },
+      "macroRecordId": "measurement",
+      "weight": 0.85,
+      "basis": "researcher_defined",
+      "reason": "将「仪器、助手与观测工作」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「仪器、助手与观测工作」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:tycho-kepler:section:reducing:anchor:kepler",
+      "contextId": "context:tycho-kepler",
+      "subject": {
+        "kind": "section",
+        "id": "context:tycho-kepler:section:reducing"
+      },
+      "macroRecordId": "kepler",
+      "weight": 1,
+      "basis": "researcher_defined",
+      "reason": "将「数据整理与数学研究」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「数据整理与数学研究」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:tycho-kepler:section:reducing:anchor:tycho",
+      "contextId": "context:tycho-kepler",
+      "subject": {
+        "kind": "section",
+        "id": "context:tycho-kepler:section:reducing"
+      },
+      "macroRecordId": "tycho",
+      "weight": 0.85,
+      "basis": "researcher_defined",
+      "reason": "将「数据整理与数学研究」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「数据整理与数学研究」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:tycho-kepler:section:tables:anchor:log",
+      "contextId": "context:tycho-kepler",
+      "subject": {
+        "kind": "section",
+        "id": "context:tycho-kepler:section:tables"
+      },
+      "macroRecordId": "log",
+      "weight": 1,
+      "basis": "researcher_defined",
+      "reason": "将「星表与对数计算」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「星表与对数计算」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:tycho-kepler:section:tables:anchor:ephemerides",
+      "contextId": "context:tycho-kepler",
+      "subject": {
+        "kind": "section",
+        "id": "context:tycho-kepler:section:tables"
+      },
+      "macroRecordId": "ephemerides",
+      "weight": 0.9,
+      "basis": "researcher_defined",
+      "reason": "将「星表与对数计算」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「星表与对数计算」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:tycho-kepler:section:tables:anchor:kepler",
+      "contextId": "context:tycho-kepler",
+      "subject": {
+        "kind": "section",
+        "id": "context:tycho-kepler:section:tables"
+      },
+      "macroRecordId": "kepler",
+      "weight": 0.84,
+      "basis": "researcher_defined",
+      "reason": "将「星表与对数计算」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「星表与对数计算」回映到相关骨架区域。"
+        }
+      ]
+    }
+  ],
+  "paths": [
+    {
+      "id": "context:tycho-kepler:path",
+      "contextId": "context:tycho-kepler",
+      "label": "专题阅读路径",
+      "order": 0,
+      "steps": [
+        {
+          "sectionId": "context:tycho-kepler:section:observing"
+        },
+        {
+          "sectionId": "context:tycho-kepler:section:reducing"
+        },
+        {
+          "sectionId": "context:tycho-kepler:section:tables"
+        }
+      ],
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "编排阅读顺序。"
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "id": "context:tycho-kepler:view:topic_overview",
+      "contextId": "context:tycho-kepler",
+      "level": "topic_overview",
+      "label": "专题概览",
+      "visibleSectionIds": [
+        "context:tycho-kepler:section:observing",
+        "context:tycho-kepler:section:reducing",
+        "context:tycho-kepler:section:tables"
+      ]
+    },
+    {
+      "id": "context:tycho-kepler:view:activity_view",
+      "contextId": "context:tycho-kepler",
+      "level": "activity_view",
+      "label": "研究活动",
+      "visibleSectionIds": [
+        "context:tycho-kepler:section:observing",
+        "context:tycho-kepler:section:reducing",
+        "context:tycho-kepler:section:tables"
+      ]
+    },
+    {
+      "id": "context:tycho-kepler:view:evidence_view",
+      "contextId": "context:tycho-kepler",
+      "level": "evidence_view",
+      "label": "对象及证据",
+      "visibleSectionIds": [
+        "context:tycho-kepler:section:observing",
+        "context:tycho-kepler:section:reducing",
+        "context:tycho-kepler:section:tables"
+      ]
+    }
+  ],
+  "claims": [],
+  "episodes": [
+    {
+      "id": "context:tycho-kepler:section:observing:episode",
+      "sectionId": "context:tycho-kepler:section:observing",
+      "label": "仪器、助手与观测工作",
+      "question": "大型仪器观测需要哪些人员与工作？",
+      "membershipIds": [
+        "context:tycho-kepler:section:observing:hven",
+        "context:tycho-kepler:section:observing:quadrant",
+        "context:tycho-kepler:section:observing:assistants",
+        "context:tycho-kepler:section:observing:observing"
+      ],
+      "claimIds": []
+    },
+    {
+      "id": "context:tycho-kepler:section:reducing:episode",
+      "sectionId": "context:tycho-kepler:section:reducing",
+      "label": "数据整理与数学研究",
+      "question": "观测资料经过哪些整理环节？",
+      "membershipIds": [
+        "context:tycho-kepler:section:reducing:reducing",
+        "context:tycho-kepler:section:reducing:kepler"
+      ],
+      "claimIds": []
+    },
+    {
+      "id": "context:tycho-kepler:section:tables:episode",
+      "sectionId": "context:tycho-kepler:section:tables",
+      "label": "星表与对数计算",
+      "question": "星表的编制利用了哪些计算方法？",
+      "membershipIds": [
+        "context:tycho-kepler:section:tables:rudolphine",
+        "context:tycho-kepler:section:tables:log-computation"
+      ],
+      "claimIds": []
+    }
+  ]
+}

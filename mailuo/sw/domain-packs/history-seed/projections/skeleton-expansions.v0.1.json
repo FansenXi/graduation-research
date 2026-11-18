@@ -1,0 +1,104 @@
+{
+  "format": "mailuo-skeleton-expansions",
+  "version": "0.1.0",
+  "packId": "history-seed",
+  "viewId": "history-seed-atlas",
+  "purpose": "工程语料的视图映射。历史关系及其证据状态以源记录为准。",
+  "expansions": [
+    {
+      "id": "mb01-optics",
+      "bundleId": "mb01",
+      "label": "光学与早期望远镜",
+      "skeleton": {"kind":"relation-path","steps":[{"relationId":"base:c018","from":"optics","to":"telescope"},{"relationId":"base:c025","from":"telescope","to":"galobs"}]},
+      "branches": [
+        {"id":"invention","label":"制造与发明权争议","hostStep":0,"memberIds":["lippershey","metius","janssen","patent","galilean","keplerian"]},
+        {"id":"observation","label":"观测与刊行","hostStep":1,"memberIds":["galileo","harriot","starry","early-observation"]}
+      ],
+      "remapCases":[{"focusId":"early-observation","expectedAnchorIds":["galobs","telescope","optics"]}]
+    },
+    {
+      "id": "mb02-observation-data",
+      "bundleId": "mb02",
+      "label": "观测、数据与星表",
+      "skeleton": {"kind":"relation-path","steps":[{"relationId":"base:c024","from":"tycho","to":"kepler"},{"relationId":"seed:macro:ephemerides","from":"kepler","to":"ephemerides"}]},
+      "branches":[
+        {"id":"observing","label":"仪器与助手劳动","hostStep":0,"memberIds":["hven","quadrant","assistants","observing","reducing"]},
+        {"id":"computation","label":"星表与对数计算","hostStep":1,"memberIds":["rudolphine","log-computation"]}
+      ],
+      "remapCases":[{"focusId":"log-computation","expectedAnchorIds":["log","ephemerides","kepler"]}]
+    },
+    {
+      "id":"mb03-experimental-work",
+      "bundleId":"mb03",
+      "label":"仪器与实验机构",
+      "skeleton":{"kind":"relation-path","steps":[{"relationId":"base:c038","from":"vacuum","to":"hooke"},{"relationId":"seed:macro:institutions","from":"hooke","to":"institutions"}]},
+      "branches":[
+        {"id":"pneumatics","label":"空气泵与实验","hostStep":0,"memberIds":["air-pump","m:boyle","air-experiment"]},
+        {"id":"publication","label":"实验人员与学会刊物","hostStep":1,"memberIds":["m:hooke","m:royal","m:oldenburg","transactions"]},
+        {"id":"microscopy","label":"显微观察、绘图与著作","anchorIds":["lens","hooke","printing"],"memberIds":["cock","microscope","drawings","micrographia"]}
+      ],
+      "remapCases":[{"focusId":"transactions","expectedAnchorIds":["printing","institutions","letters"]}]
+    },
+    {
+      "id":"mb04-timekeeping",
+      "bundleId":"mb04",
+      "label":"精密计时与航海",
+      "skeleton":{"kind":"relation-path","steps":[{"relationId":"seed:macro:measurement","from":"measurement","to":"pendulum"},{"relationId":"base:c040","from":"pendulum","to":"huygens"}]},
+      "branches":[
+        {"id":"mechanics","label":"摆运动与计时","hostStep":0,"memberIds":["isochronism","galileo"]},
+        {"id":"clockmaking","label":"摆钟与制造合作","hostStep":1,"memberIds":["m:huygens","pendulum-clock","coster","fromanteel","clockmaking"]},
+        {"id":"sea-trial","label":"航海计时的使用条件","anchorIds":["measurement","navigation","galobs"],"memberIds":["sea-trial"]}
+      ],
+      "remapCases":[
+        {"focusId":"sea-trial","expectedAnchorIds":["navigation","measurement","galobs"]},
+        {"focusId":"isochronism","expectedAnchorIds":["pendulum","measurement"]}
+      ]
+    },
+    {
+      "id":"mb05-probability",
+      "bundleId":"mb05",
+      "label":"书信与问题传播",
+      "skeleton":{"kind":"relation-path","steps":[{"relationId":"seed:macro:probability","from":"fermat","to":"probability"}]},
+      "branches":[
+        {"id":"correspondents","label":"梅森通信网络","anchorIds":["letters","printing"],"memberIds":["mersenne","descartes","galileo"]},
+        {"id":"problem","label":"赌注分配与概率通信","hostStep":0,"memberIds":["fermat-pascal","pascal","points-problem"]}
+      ],
+      "remapCases":[{"focusId":"points-problem","expectedAnchorIds":["probability","fermat"]}]
+    },
+    {
+      "id":"mb06-mathematics-mechanics",
+      "bundleId":"mb06",
+      "label":"数学方法、轨道问题与出版",
+      "skeleton":{"kind":"relation-path","steps":[{"relationId":"base:c035","from":"wallis","to":"calculus"},{"relationId":"base:c043","from":"calculus","to":"newton"}]},
+      "branches":[
+        {"id":"methods","label":"切线、面积与无穷小方法","hostStep":0,"memberIds":["barrow","tangents","fermat","descartes"]},
+        {"id":"orbits","label":"轨道讨论与出版支持","anchorIds":["kepler","letters","principia"],"memberIds":["halley","wren","orbit-debate","m:hooke","principia-publication"]}
+      ],
+      "remapCases":[{"focusId":"principia-publication","expectedAnchorIds":["principia","printing"]}]
+    },
+    {
+      "id":"mb07-optics-transmission",
+      "bundleId":"mb07",
+      "label":"跨文明光学回溯",
+      "skeleton":{"kind":"relation-path","steps":[{"relationId":"base:c017","from":"optics","to":"perspective"},{"relationId":"base:c022","from":"perspective","to":"telescope"},{"relationId":"base:c025","from":"telescope","to":"galobs"}]},
+      "branches":[
+        {"id":"texts","label":"古典视觉理论与拉丁文本传播","hostStep":0,"memberIds":["visual-theory","alhazen","optics-book","de-aspectibus","bacon","witelo","pecham","risner"]},
+        {"id":"instruments","label":"光学研究与望远镜实践","hostStep":1,"memberIds":["kepler","keplerian"]},
+        {"id":"observation","label":"仪器观测","hostStep":2,"memberIds":["galileo","optics-observation"]}
+      ],
+      "remapCases":[{"focusId":"optics-observation","expectedAnchorIds":["optics","galobs","telescope"]}]
+    },
+    {
+      "id":"research-problems",
+      "bundleId":"research-activity",
+      "label":"研究问题与劳动实践",
+      "skeleton":{"kind":"anchor-set","anchorIds":["institutions","craft","navigation","mining","military","textiles","agriculture"]},
+      "branches":[
+        {"id":"work","label":"观测助手与制造人员","anchorIds":["institutions","craft"],"memberIds":["assistants","observing","reducing","cock","coster","fromanteel","m:royal"]},
+        {"id":"maritime","label":"海运研究问题与计时实践","anchorIds":["navigation","institutions"],"memberIds":["maritime-problem","sea-trial"]},
+        {"id":"topics","label":"其他研究问题分类","anchorIds":["mining","military","textiles","agriculture","craft","institutions"],"memberIds":["mining-problem","military-problem","textile-problem","agriculture-problem","general-problem","scientific-problem"]}
+      ],
+      "remapCases":[{"focusId":"maritime-problem","expectedAnchorIds":["navigation","institutions"]}]
+    }
+  ]
+}
