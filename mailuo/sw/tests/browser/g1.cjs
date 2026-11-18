@@ -21,12 +21,27 @@ async function screenshot(page,name){
 async function verifyCreation(browser){
   const {page}=await newInstrumentedPage(browser);
   await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
+  const importedSource={id:'source:research-utrecht-edition',title:'乌得勒支塔钟改装合同 · 惠更斯全集第 XVII 卷',url:'https://www.dbnl.org/tekst/huyg003oeuv17_01/huyg003oeuv17_01_0010.php',note:'附录 III，第 77 页'};
+  await page.getByRole('button',{name:'来源',exact:true}).click();
+  await page.getByText('批量导入来源',{exact:true}).click();
+  const input=page.getByLabel('来源 JSONL');
+  const importButton=page.getByRole('button',{name:'导入来源',exact:true});
+  await input.fill([importedSource,{...importedSource,id:'source:utrecht-clock-contract'}].map(source=>JSON.stringify(source)).join('\n'));
+  await importButton.click();
+  await page.getByRole('status').filter({hasText:'来源 ID 已存在'}).waitFor();
+  assert.equal(await page.getByText(importedSource.title,{exact:true}).count(),0);
+  await input.fill(JSON.stringify(importedSource));
+  await importButton.click();
+  await page.getByText(importedSource.title,{exact:true}).click();
+  assert.equal(await page.getByRole('link',{name:importedSource.url,exact:true}).getAttribute('href'),importedSource.url);
+  await page.getByText(importedSource.note,{exact:true}).waitFor();
+  console.log('PASS source JSONL imports with a citation locator and rejects a conflicting batch atomically');
   await page.getByRole('button',{name:'研究语境',exact:true}).click();
   await page.getByRole('button',{name:'新建专题',exact:true}).click();
   await page.getByLabel('专题名称').fill('乌得勒支塔钟改装研究');
   await page.getByLabel('专题范围').fill('核查科斯特承接改装的合同条款。');
   await page.getByLabel(/宏观锚点/).selectOption(['pendulum','craft']);
-  await page.getByLabel(/专题来源/).selectOption('source:utrecht-clock-contract');
+  await page.getByLabel(/专题来源/).selectOption(['source:utrecht-clock-contract',importedSource.id]);
   await page.getByRole('button',{name:'添加研究单元'}).click();
   await page.getByRole('textbox',{name:'研究单元 1',exact:true}).fill('制造与合同');
   await page.getByLabel('研究单元 1 的成员').selectOption('utrecht-clock-contracting');
@@ -51,7 +66,7 @@ async function verifyCreation(browser){
   await page.getByRole('button',{name:'编辑专题',exact:true}).click();
   assert.equal(await page.getByLabel('专题名称').inputValue(),'乌得勒支塔钟改装研究');
   assert.deepEqual(await page.getByLabel(/宏观锚点/).locator('option:checked').evaluateAll(options=>options.map(option=>option.value).sort()),['craft','pendulum']);
-  assert.equal(await page.getByLabel(/专题来源/).inputValue(),'source:utrecht-clock-contract');
+  assert.deepEqual(await page.getByLabel(/专题来源/).locator('option:checked').evaluateAll(options=>options.map(option=>option.value).sort()),[importedSource.id,'source:utrecht-clock-contract']);
   await page.getByText('科斯特承接塔钟改装 · 专题成员',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('路径名称').inputValue(),'从制造到证据');
   console.log('PASS create research context, source, anchors, membership, reading path and reload');
