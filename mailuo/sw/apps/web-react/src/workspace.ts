@@ -33,8 +33,14 @@ export function resolvePackName(raw:string|null|undefined):string|null{
   return value;
 }
 export const packName=resolvePackName(new URLSearchParams(location.search).get('pack'))??DEFAULT_PACK;
-export const packHref=(id:string):string=>id===DEFAULT_PACK?'?':'?pack='+encodeURIComponent(id);
-const PACK_SWITCH_LABELS:Record<string,string>={[DEFAULT_PACK]:'返回原领域包','history-seed':'打开科技史种子语料'};
+export function packHref(id:string):string{
+  const query=new URLSearchParams();
+  if(id!==DEFAULT_PACK)query.set('pack',id);
+  const renderer=new URLSearchParams(location.search).get('renderer');
+  if(renderer==='2d'||renderer==='3d')query.set('renderer',renderer);
+  return '?'+query.toString();
+}
+const PACK_SWITCH_LABELS:Record<string,string>={[DEFAULT_PACK]:'返回原领域包','history-seed':'打开摆钟等研究专题'};
 /** Alternate shipped pack for the corpus switch; the loader itself is not limited to these ids. */
 export function corpusSwitch():{href:string;label:string}|null{
   const target=[DEFAULT_PACK,'history-seed'].find(id=>id!==packName);

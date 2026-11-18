@@ -94,6 +94,9 @@ function parseContextResource(raw:unknown,refs:ContextReferenceContext|undefined
     for(const id of section.membershipIds)requireRef(membershipIds,id,`section ${section.id} membershipIds`);
   }
   for(const membership of memberships){
+    for(const ref of membership.provenance){
+      if(ref.kind==='relation'&&ref.id)requireRelation(refs,ref.id,`membership ${membership.id} provenance`);
+    }
     if(membership.subject.kind==='record'||membership.subject.kind==='activity')requireRecord(refs,membership.subject.id,`membership ${membership.id} subject`);
     const section=sections.find(candidate=>candidate.id===membership.sectionId);
     if(!section)throw new Error(`membership ${membership.id} references missing section ${membership.sectionId}`);

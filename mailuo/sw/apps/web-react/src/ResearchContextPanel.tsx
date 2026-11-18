@@ -93,6 +93,36 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
       }],
     });
   }
+  function moveMembership(membershipId:string,sectionId:string){
+    if(!structured)return;
+    const member=structured.memberships.find(item=>item.id===membershipId);
+    if(!member||member.sectionId===sectionId||!structured.sections.some(section=>section.id===sectionId))return;
+    const order=Math.max(-1,...structured.memberships.filter(item=>item.sectionId===sectionId).map(item=>item.order))+1;
+    setStructured({...structured,
+      memberships:structured.memberships.map(item=>item.id===membershipId?{...item,sectionId,order}:item),
+      sections:structured.sections.map(section=>{
+        if(section.id===member.sectionId)return {...section,membershipIds:section.membershipIds.filter(id=>id!==membershipId)};
+        if(section.id===sectionId)return {...section,membershipIds:[...section.membershipIds,membershipId]};
+        return section;
+      }),
+      episodes:structured.episodes?.map(episode=>episode.membershipIds.includes(membershipId)
+        ?{...episode,membershipIds:episode.membershipIds.filter(id=>id!==membershipId)}:episode),
+      paths:structured.paths.map(path=>({...path,steps:path.steps.map(step=>
+        step.membershipId===membershipId&&step.sectionId===member.sectionId?{...step,sectionId}:step)})),
+    });
+  }
+  function editMembershipRelations(membershipId:string,relationIds:string[]){
+    if(!structured)return;
+    setStructured({...structured,memberships:structured.memberships.map(member=>{
+      if(member.id!==membershipId)return member;
+      const provenance=member.provenance.filter(ref=>ref.kind!=='relation'||!ref.id||relationIds.includes(ref.id));
+      for(const id of relationIds)if(!provenance.some(ref=>ref.kind==='relation'&&ref.id===id)){
+        provenance.push({kind:'relation',id});
+      }
+      if(!provenance.length)provenance.push({kind:'editorial',note:'研究者在专题编辑器中调整。'});
+      return {...member,provenance};
+    })});
+  }
   function updateSectionAnchors(sectionId:string,macroIds:string[]){
     if(!structured)return;
     const isEditable=(anchor:ResearchContextDocument['anchors'][number])=>
@@ -194,7 +224,28 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
           {structured.context.macroAnchorIds.map(id=><option key={id} value={id}>{String(snapshot.records.get(id)?.fields.name??id)}</option>)}
         </select></label>
         <ul>{structured.memberships.filter(item=>item.sectionId===section.id).map(item=>
-          <li key={item.id}>{String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)} · {item.role}</li>)}</ul>
+          <li key={item.id}><span>{String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)} · {item.role}</span>
+            {structured.sections.length>1&&<label className="field">所属研究单元
+              <select aria-label={`所属研究单元 · ${String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)}`}
+                value={section.id} onChange={event=>moveMembership(item.id,event.target.value)}>
+                {structured.sections.filter(target=>target.id===section.id||!structured.memberships.some(member=>
+                  member.sectionId===target.id&&member.subject.kind===item.subject.kind&&member.subject.id===item.subject.id))
+                  .map(target=><option key={target.id} value={target.id}>{target.label}</option>)}
+              </select>
+              {structured.episodes?.some(episode=>episode.membershipIds.includes(item.id))&&
+                <small>移动后，此成员将离开原研究片段。</small>}
+            </label>}
+            <label className="field">关系引用 · {String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)}
+              <select multiple aria-label={`关系引用 · ${String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)}`}
+                value={item.provenance.filter(ref=>ref.kind==='relation'&&ref.id).map(ref=>ref.id!)}
+                onChange={event=>editMembershipRelations(item.id,Array.from(event.target.selectedOptions,option=>option.value))}>
+                {[...snapshot.relations.values()].filter(relation=>
+                  Object.values(relation.roles).some(ids=>ids.includes(item.subject.id))||
+                  item.provenance.some(ref=>ref.kind==='relation'&&ref.id===relation.id)).map(relation=>
+                    <option key={relation.id} value={relation.id}>{String(relation.fields.description??relation.typeId)} · {relation.id}</option>)}
+              </select>
+            </label>
+          </li>)}</ul>
       </div>)}
       <button onClick={()=>{
         const id='section:'+crypto.randomUUID();

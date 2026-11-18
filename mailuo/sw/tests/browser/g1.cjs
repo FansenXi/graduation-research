@@ -31,6 +31,11 @@ async function verifyCreation(browser){
   await page.getByRole('textbox',{name:'研究单元 1',exact:true}).fill('制造与合同');
   await page.getByLabel('研究单元 1 的成员').selectOption('utrecht-clock-contracting');
   await page.getByLabel('研究单元 1 的返回区域').selectOption('craft');
+  await page.getByLabel('关系引用 · 科斯特承接塔钟改装',{exact:true}).selectOption('seed:mb04:8');
+  await page.getByRole('button',{name:'添加研究单元'}).click();
+  await page.getByRole('textbox',{name:'研究单元 2',exact:true}).fill('履约核查');
+  await page.getByLabel('所属研究单元 · 科斯特承接塔钟改装',{exact:true}).selectOption({label:'履约核查'});
+  await page.getByLabel('研究单元 2 的返回区域').selectOption('craft');
   await page.getByRole('button',{name:'添加阅读路径'}).click();
   await page.getByLabel('路径名称').fill('从制造到证据');
   await page.getByLabel('添加阅读单元').selectOption({label:'制造与合同'});
@@ -49,6 +54,9 @@ async function verifyCreation(browser){
   assert.equal(await page.getByLabel('路径名称').inputValue(),'从制造到证据');
   console.log('PASS create research context, source, anchors, membership, reading path and reload');
   assert.equal(await page.getByLabel('研究单元 1 的返回区域').inputValue(),'craft');
+  assert.equal(await page.getByLabel('关系引用 · 科斯特承接塔钟改装',{exact:true}).inputValue(),'seed:mb04:8');
+  assert.equal(await page.getByLabel('所属研究单元 · 科斯特承接塔钟改装',{exact:true})
+    .locator('option:checked').textContent(),'履约核查');
   await page.getByRole('button',{name:'取消',exact:true}).click();
   const scale=page.getByRole('slider',{name:'缩放比例'});
   await scale.focus();
@@ -134,7 +142,9 @@ async function pinch(page,canvas,start,end){
 }
 async function verifyAtlasNavigation(browser,hasTouch=false){
   const {page}=await newInstrumentedPage(browser,hasTouch);
-  await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
+  await page.goto(baseUrl+'/?renderer=2d');
+  await page.getByRole('link',{name:'打开摆钟等研究专题',exact:true}).click();
+  await page.waitForURL(url=>url.searchParams.get('pack')==='history-seed'&&url.searchParams.get('renderer')==='2d');
   await page.getByRole('textbox',{name:'搜索知识对象'}).fill('摆钟与精密计时');
   await page.getByRole('button',{name:'摆钟与精密计时',exact:true}).click();
   await page.getByRole('button',{name:'进入专题：摆研究、钟表制造与航海计时',exact:true}).click();
