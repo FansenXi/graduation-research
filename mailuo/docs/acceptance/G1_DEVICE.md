@@ -22,3 +22,5 @@
 - 运动实验 /motion-lab.html
 
 同一生产构建已在 Edge 录制 Motion Lab 穿越及跨锚点返回，录屏和终点截图位于协调机 _work/integration/g1-production-b2d1458。录像用于审阅镜头运动，实体触屏和目标设备采样按上表单独记录。
+
+后续实体复验改用含来源导入的 643f45f 生产包。协调机归档为 _work/integration/mailuo-g1-643f45f-device.zip，SHA-256 为 EC2BF14F2E81FBFFDA7A0A276F5BC30F9272268C8407A79ADFB366CF8418D396。运行入口与上一构建相同。
