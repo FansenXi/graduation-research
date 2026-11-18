@@ -1,0 +1,330 @@
+import {
+  BufferGeometry, Color, Group, Line, LineBasicMaterial, Mesh, MeshBasicMaterial,
+  PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer,
+} from 'three';
+
+const canvas=document.querySelector('canvas')!;
+const status=document.querySelector('output')!;
+const fov=document.querySelector<HTMLInputElement>('#fov')!;
+const speed=document.querySelector<HTMLInputElement>('#speed')!;
+const spacing=document.querySelector<HTMLInputElement>('#spacing')!;
+const scenario=document.querySelector<HTMLSelectElement>('#scenario')!;
+const activity=document.querySelector<HTMLSelectElement>('#activity')!;
+const activityControl=document.querySelector<HTMLElement>('#activity-control')!;
+const macroNames=['工匠制造','航海与经度'];
+let macroTarget:number|undefined;
+let visitedDetail=false;
+const scene=new Scene();
+scene.background=new Color('#0c1016');
+
+const camera=new PerspectiveCamera(fov.valueAsNumber,1,.15,100);
+const initialPosition=new Vector3(0,0,12);
+camera.position.copy(initialPosition);
+const renderer=new WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+
+const pointGeometry=new SphereGeometry(.19,16,12);
+const coordinates=[
+  [[-4,1],[-1,2],[0,0],[2,-1],[4,1]],
+  [[-3,-1],[-1,1],[1,0],[3,1]],
+  [[-3,1],[-1,-1],[0,1],[2,-.5],[4,1]],
+] as const;
+const layerNames=['宏观骨架','专题结构','研究活动'];
+const layers=coordinates.map((points,index)=>{
+  const group=new Group();
+  const color=['#aab9cd','#d4c29d','#ddedea'][index]!;
+  const nodeMaterial=new MeshBasicMaterial({color,transparent:true});
+  const lineMaterial=new LineBasicMaterial({color,transparent:true});
+  points.forEach(([x,y],pointIndex)=>{
+    const node=new Mesh(pointGeometry,nodeMaterial);
+    node.userData.pointIndex=pointIndex;
+    node.position.set(x,y,0);
+    group.add(node);
+    const next=points[pointIndex+1];
+    if(next){
+      const geometry=new BufferGeometry().setFromPoints([node.position,new Vector3(...next,0)]);
+      group.add(new Line(geometry,lineMaterial));
+    }
+  });
+  scene.add(group);
+  return {group,nodeMaterial,lineMaterial};
+});
+
+const anchorMaterial=new LineBasicMaterial({color:'#a08860',transparent:true,opacity:.38});
+const anchorLines=[[-4,1],[4,1]].map(([x,y])=>{
+  const line=new Line(new BufferGeometry().setFromPoints([new Vector3(x,y,0),new Vector3()]),anchorMaterial);
+  line.frustumCulled=false;
+  scene.add(line);
+  return line;
+});
+type MotionTrace={
+  formatVersion:1;
+  settings:{fov:number;speed:number;spacing:number;scenario?:string;activity?:string};
+  frames:{at:number;position:[number,number,number];macroTarget?:number;visitedDetail?:boolean;activity?:string}[];
+  inputs:{at:number;x:number;y:number;pixels:number}[];
+};
+const recordButton=document.querySelector<HTMLButtonElement>('#record')!;
+const replayButton=document.querySelector<HTMLButtonElement>('#replay')!;
+const exportButton=document.querySelector<HTMLButtonElement>('#export')!;
+const resetButton=document.querySelector<HTMLButtonElement>('#reset')!;
+const importButton=document.querySelector<HTMLButtonElement>('#import')!;
+const traceFile=document.querySelector<HTMLInputElement>('#trace-file')!;
+const traceMessage=document.querySelector<HTMLElement>('#trace-message')!;
+let importing=false;
+let trace:MotionTrace|undefined;
+let recordingStart:number|undefined;
+let replaying=false;
+function updateControls(){
+  const recording=recordingStart!==undefined;
+  recordButton.textContent=recording?'结束记录':'记录轨迹';
+  recordButton.disabled=replaying||importing;
+  replayButton.disabled=recording||replaying||importing||!trace;
+  importButton.disabled=recording||replaying||importing;
+  exportButton.disabled=replayButton.disabled;
+  for(const control of [fov,speed,spacing,resetButton,scenario])control.disabled=recording||replaying;
+  activity.disabled=replaying;
+}
+function render(){
+  if(trace&&recordingStart!==undefined)trace.frames.push({
+    at:performance.now()-recordingStart,position:camera.position.toArray(),macroTarget,visitedDetail,activity:activity.value,
+  });
+  const depth=spacing.valueAsNumber;
+  const progress=Math.max(0,Math.min(2,(7-camera.position.z)/depth));
+  for(const [index,layer] of layers.entries()){
+    layer.group.position.z=-index*depth;
+    const weight=Math.max(.16,1-Math.abs(progress-index)*.48);
+    layer.nodeMaterial.opacity=weight;
+    layer.lineMaterial.opacity=weight*.6;
+  }
+  if(!replaying&&camera.position.z<0)visitedDetail=true;
+  activityControl.hidden=scenario.value!=='remap'||!visitedDetail;
+  const layerLabel=layerNames[Math.round(progress)]??'研究活动';
+  const exitLabel=macroTarget===undefined?'':' · 返回 '+macroNames[macroTarget];
+  for(const line of anchorLines){
+    line.visible=scenario.value!=='entry';
+    const points=line.geometry.getAttribute('position');
+    points.setXYZ(1,1,0,-depth);
+    points.needsUpdate=true;
+  }
+  status.textContent=(scenario.value==='multi'&&Math.round(progress)===1)
+    ?layerLabel+' · 工匠制造 / 航海与经度':layerLabel+exitLabel;
+  status.dataset.macroTarget=macroTarget===undefined?'':macroNames[macroTarget]!;
+  status.dataset.cameraZ=camera.position.z.toFixed(3);
+  status.dataset.cameraX=camera.position.x.toFixed(3);
+  status.dataset.cameraY=camera.position.y.toFixed(3);
+  renderer.render(scene,camera);
+}
+
+const desiredPosition=initialPosition.clone();
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let frame=0,lastTime=0,lastDirection=0;
+function animate(time:number){
+  const elapsed=lastTime?Math.min(48,time-lastTime):16;
+  lastTime=time;
+  camera.position.lerp(desiredPosition,1-Math.exp(-elapsed/65));
+  if(camera.position.distanceToSquared(desiredPosition)<.00001){
+    camera.position.copy(desiredPosition);
+    frame=0;
+    lastTime=0;
+  }else frame=requestAnimationFrame(animate);
+  render();
+}
+const raycaster=new Raycaster();
+const pointer=new Vector2();
+function advance(clientX:number,clientY:number,pixels:number){
+  if(!pixels||replaying)return;
+  const rect=canvas.getBoundingClientRect();
+  pointer.set(2*(clientX-rect.left)/rect.width-1,1-2*(clientY-rect.top)/rect.height);
+  if(trace&&recordingStart!==undefined)trace.inputs.push({at:performance.now()-recordingStart,x:pointer.x,y:pointer.y,pixels});
+  camera.updateMatrixWorld();
+  raycaster.setFromCamera(pointer,camera);
+  const direction=raycaster.ray.direction;
+  if(lastDirection!==Math.sign(pixels))desiredPosition.copy(camera.position);
+  lastDirection=Math.sign(pixels);
+  const targetZ=Math.max(5-2*spacing.valueAsNumber,Math.min(18,desiredPosition.z+pixels*speed.valueAsNumber));
+  desiredPosition.addScaledVector(direction,(targetZ-desiredPosition.z)/direction.z);
+  if(scenario.value==='remap'&&visitedDetail&&pixels>0&&targetZ>=7&&macroTarget===undefined){
+    macroTarget=activity.value==='voyage'?1:0;
+    desiredPosition.x=macroTarget===1?4:-4;
+    desiredPosition.y=1;
+  }
+  if(pixels<0&&targetZ<7)macroTarget=undefined;
+  if(reducedMotion.matches){
+    if(frame)cancelAnimationFrame(frame);
+    frame=0;
+    lastTime=0;
+    camera.position.copy(desiredPosition);
+    render();
+  }else if(!frame)frame=requestAnimationFrame(animate);
+}
+
+canvas.addEventListener('wheel',event=>{
+  event.preventDefault();
+  const pixels=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1);
+  advance(event.clientX,event.clientY,pixels);
+},{passive:false});
+
+const touches=new Map<number,Vector2>();
+let pinchDistance=0;
+canvas.addEventListener('pointerdown',event=>{
+  if(event.pointerType!=='touch')return;
+  canvas.setPointerCapture(event.pointerId);
+  touches.set(event.pointerId,new Vector2(event.clientX,event.clientY));
+  pinchDistance=0;
+  if(touches.size===2){
+    const [a,b]=touches.values();
+    pinchDistance=a!.distanceTo(b!);
+  }
+});
+canvas.addEventListener('pointermove',event=>{
+  const point=touches.get(event.pointerId);
+  if(!point)return;
+  point.set(event.clientX,event.clientY);
+  if(touches.size!==2)return;
+  const [a,b]=touches.values();
+  const distance=a!.distanceTo(b!);
+  if(pinchDistance>0&&distance>0){
+    advance((a!.x+b!.x)/2,(a!.y+b!.y)/2,1000*Math.log(pinchDistance/distance));
+  }
+  pinchDistance=distance;
+});
+function releaseTouch(event:PointerEvent){
+  if(touches.delete(event.pointerId))pinchDistance=0;
+}
+canvas.addEventListener('pointerup',releaseTouch);
+canvas.addEventListener('pointercancel',releaseTouch);
+canvas.addEventListener('lostpointercapture',releaseTouch);
+
+new ResizeObserver(()=>{
+  const width=canvas.clientWidth,height=canvas.clientHeight;
+  if(!width||!height)return;
+  renderer.setSize(width,height,false);
+  camera.aspect=width/height;
+  camera.updateProjectionMatrix();
+  render();
+}).observe(canvas);
+
+fov.addEventListener('input',()=>{camera.fov=fov.valueAsNumber;camera.updateProjectionMatrix();render();});
+spacing.addEventListener('input',render);
+resetButton.addEventListener('click',()=>{
+  if(frame)cancelAnimationFrame(frame);
+  frame=0;
+  lastTime=0;
+  lastDirection=0;
+  macroTarget=undefined;
+  visitedDetail=false;
+  activity.value="manufacture";
+  desiredPosition.copy(initialPosition);
+  camera.position.copy(initialPosition);
+  render();
+});
+
+scenario.addEventListener('change',()=>resetButton.click());
+activity.addEventListener('change',()=>{
+  if(scenario.value!=='remap'||camera.position.z>=0)return;
+  desiredPosition.x=activity.value==='voyage'?2:-1;
+  desiredPosition.y=activity.value==='voyage'?-.5:-1;
+  if(reducedMotion.matches){camera.position.copy(desiredPosition);render();}
+  else if(!frame)frame=requestAnimationFrame(animate);
+});
+
+recordButton.addEventListener('click',()=>{
+  if(recordingStart!==undefined){
+    recordingStart=undefined;
+  }else{
+    trace={formatVersion:1,settings:{fov:fov.valueAsNumber,speed:speed.valueAsNumber,spacing:spacing.valueAsNumber,scenario:scenario.value,activity:activity.value},frames:[],inputs:[]};
+    recordingStart=performance.now();
+    render();
+  }
+  updateControls();
+});
+
+replayButton.addEventListener('click',()=>{
+  if(!trace||!trace.frames.length)return;
+  const recorded=trace;
+  if(frame)cancelAnimationFrame(frame);
+  frame=0;
+  lastTime=0;
+  lastDirection=0;
+  replaying=true;
+  scenario.value=recorded.settings.scenario??'entry';
+  activity.value=recorded.settings.activity??'manufacture';
+  macroTarget=undefined;
+  visitedDetail=false;
+  fov.valueAsNumber=recorded.settings.fov;
+  speed.valueAsNumber=recorded.settings.speed;
+  spacing.valueAsNumber=recorded.settings.spacing;
+  camera.fov=recorded.settings.fov;
+  camera.updateProjectionMatrix();
+  updateControls();
+  const began=performance.now();
+  let index=0;
+  function playback(now:number){
+    const elapsed=now-began;
+    while(index+1<recorded.frames.length&&recorded.frames[index+1]!.at<=elapsed)index++;
+    const sample=recorded.frames[index]!;
+    camera.position.fromArray(sample.position);
+    macroTarget=sample.macroTarget;
+    visitedDetail=sample.visitedDetail??camera.position.z<0;
+    activity.value=sample.activity??recorded.settings.activity??'manufacture';
+    render();
+    if(index+1<recorded.frames.length)requestAnimationFrame(playback);
+    else{
+      desiredPosition.copy(camera.position);
+      replaying=false;
+      updateControls();
+    }
+  }
+  requestAnimationFrame(playback);
+});
+
+exportButton.addEventListener('click',()=>{
+  if(!trace)return;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(trace,null,2)],{type:'application/json'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='mailuo-motion-trace.json';
+  link.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),2000);
+});
+
+function validTrace(value:unknown):value is MotionTrace{
+  if(!value||typeof value!=='object')return false;
+  const candidate=value as Partial<MotionTrace>;
+  if(candidate.formatVersion!==1||!candidate.settings||!Array.isArray(candidate.frames)
+    ||!candidate.frames.length||!Array.isArray(candidate.inputs))return false;
+  const within=(number:number,input:HTMLInputElement)=>
+    Number.isFinite(number)&&number>=Number(input.min)&&number<=Number(input.max);
+  const {settings,frames,inputs}=candidate;
+  if(!within(settings.fov,fov)||!within(settings.speed,speed)||!within(settings.spacing,spacing))return false;
+  const ordered=(items:{at:number}[])=>items.every((item,index)=>
+    item&&Number.isFinite(item.at)&&item.at>=(items[index-1]?.at??0));
+  if(settings.scenario!==undefined&&!['entry','multi','remap'].includes(settings.scenario))return false;
+  if(settings.activity!==undefined&&!['manufacture','voyage'].includes(settings.activity))return false;
+  return ordered(frames)&&ordered(inputs)
+    &&frames.every(item=>Array.isArray(item.position)&&item.position.length===3&&item.position.every(Number.isFinite)
+      &&(item.macroTarget===undefined||item.macroTarget===0||item.macroTarget===1)
+      &&(item.visitedDetail===undefined||typeof item.visitedDetail==='boolean')
+      &&(item.activity===undefined||['manufacture','voyage'].includes(item.activity)))
+    &&inputs.every(item=>[item.x,item.y,item.pixels].every(Number.isFinite));
+}
+
+importButton.addEventListener('click',()=>traceFile.click());
+traceFile.addEventListener('change',async()=>{
+  const file=traceFile.files?.[0];
+  traceFile.value='';
+  if(!file||importing||replaying||recordingStart!==undefined)return;
+  importing=true;
+  updateControls();
+  try{
+    const candidate:unknown=JSON.parse(await file.text());
+    if(!validTrace(candidate))throw Error('轨迹结构或参数无效');
+    trace=candidate;
+    traceMessage.textContent='已导入轨迹，可重播';
+  }catch{
+    traceMessage.textContent='无法读取轨迹，请选择有效的轨迹 JSON';
+  }finally{
+    importing=false;
+    updateControls();
+  }
+});
