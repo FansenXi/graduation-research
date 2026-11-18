@@ -72,11 +72,27 @@ async function verifyCreation(browser){
   await page.context().close();
 }
 
+async function downloadWorkspace(page){
+  const pending=page.waitForEvent('download');
+  await page.getByRole('button',{name:'导出 ZIP'}).click();
+  const download=await pending;
+  return {name:download.suggestedFilename(),bytes:fs.readFileSync(await download.path())};
+}
+
+function verifyHistoryEquals(expected,actual){
+  for(const file of ['schema.json','records.json','relations.json','sources.json']){
+    assert.ok(Object.hasOwn(expected,file),file+' must be present');
+    assert.deepEqual(JSON.parse(actual[file]),JSON.parse(expected[file]),file+' must be unchanged');
+  }
+  assert.equal(actual['organization.json'],expected['organization.json'],'organization must be unchanged');
+}
 async function verifyArchiveVersions(browser){
   const {page}=await newInstrumentedPage(browser);
   await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
   await page.getByRole('button',{name:'研究语境',exact:true}).click();
   await page.getByLabel('专题',{exact:true}).selectOption('context:timekeeping');
+  const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
+  const original=decodeZip((await downloadWorkspace(page)).bytes);
   await page.getByRole('button',{name:'编辑专题',exact:true}).click();
   await page.getByLabel('专题名称').fill('摆钟与精密计时验收');
   await page.getByRole('button',{name:'添加研究单元'}).click();
@@ -94,13 +110,14 @@ async function verifyArchiveVersions(browser){
   assert.equal(await page.getByRole('textbox',{name:'研究单元 5',exact:true}).inputValue(),'传播候选研究单元');
   await page.getByText('科斯特承接塔钟改装 · 专题成员',{exact:true}).waitFor();
   console.log('PASS timekeeping form edit, cited record reference and reload');
-  const downloaded=page.waitForEvent('download');
-  await page.getByRole('button',{name:'导出 ZIP'}).click();
-  const zip=await downloaded;
+  const zip=await downloadWorkspace(page);
+  const edited=decodeZip(zip.bytes);
+  verifyHistoryEquals(original,edited);
+  assert.notEqual(edited['contexts.json'],original['contexts.json']);
   const {page:restored}=await newInstrumentedPage(browser);
   await restored.goto(baseUrl+'/?renderer=2d');
   await restored.getByRole('button',{name:'研究语境',exact:true}).click();
-  await restored.locator('input[type=file]').setInputFiles({name:zip.suggestedFilename(),mimeType:'application/zip',buffer:require('node:fs').readFileSync(await zip.path())});
+  await restored.locator('input[type=file]').setInputFiles({name:zip.name,mimeType:'application/zip',buffer:zip.bytes});
   await restored.getByRole('button',{name:'研究语境',exact:true}).click();
   await restored.getByLabel('专题',{exact:true}).selectOption('context:timekeeping');
   await restored.getByRole('button',{name:'编辑专题',exact:true}).click();
@@ -119,11 +136,33 @@ async function verifyArchiveVersions(browser){
   assert.equal(await restored.getByLabel('专题名称').inputValue(),'摆钟与精密计时验收');
   assert.match(await restored.locator('fieldset fieldset ol li').nth(3).innerText(),/传播候选研究单元/);
   console.log('PASS archived version 3 restored as 5, then version 4 as 6');
+  const recovered=decodeZip((await downloadWorkspace(restored)).bytes);
+  verifyHistoryEquals(original,recovered);
+  assert.ok(recovered['context-versions.json']);
+  console.log('PASS browser ZIP history equivalence before and after authoring, import and version restore');
   await screenshot(restored,'g1-restored');
   await restored.context().close();
   await page.context().close();
 }
 
+async function verifyArchiveOrganization(browser){
+  const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
+  const {page}=await newInstrumentedPage(browser);
+  await page.goto(baseUrl+'/?renderer=2d');
+  await page.getByRole('button',{name:'导出 ZIP',exact:true}).waitFor();
+  await page.locator('.atlas-canvas').waitFor();
+  const zip=await downloadWorkspace(page);
+  const original=decodeZip(zip.bytes);
+  assert.ok(JSON.parse(original['organization.json']).lineages.length>0);
+  const {page:restored}=await newInstrumentedPage(browser);
+  await restored.goto(baseUrl+'/?pack=history-seed&renderer=2d');
+  await restored.locator('input[type=file]').setInputFiles({name:zip.name,mimeType:'application/zip',buffer:zip.bytes});
+  await restored.getByText(/^已导入 \d+ 条对象记录$/).waitFor();
+  verifyHistoryEquals(original,decodeZip((await downloadWorkspace(restored)).bytes));
+  await restored.context().close();
+  await page.context().close();
+  console.log('PASS nonempty organization survives import in a different bundled corpus');
+}
 async function pinch(page,canvas,start,end,mobile=false){
   const box=await canvas.boundingBox();
   assert.ok(box);
@@ -286,6 +325,7 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
   try{
     await verifyCreation(browser);
     await verifyArchiveVersions(browser);
+    await verifyArchiveOrganization(browser);
     await verifyAtlasNavigation(browser);
     await verifyAtlasNavigation(browser,true);
     await verifySpatialNavigation(browser);
