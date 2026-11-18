@@ -427,6 +427,24 @@ async function saveSpatialTiming(page,hasTouch){
   fs.writeFileSync(path.join(evidenceDir,'g1-spatial-'+route+'.json'),JSON.stringify({input:route,summary,...evidence},null,2));
   console.log('G1 timing ('+route+')',summary);
 }
+async function verifySpatialInterruption(browser){
+  const {page}=await newInstrumentedPage(browser);
+  await page.goto(baseUrl+'/?pack=history-seed&renderer=3d');
+  await page.getByRole('textbox',{name:'搜索知识对象'}).fill('摆钟与精密计时');
+  await page.getByRole('button',{name:'摆钟与精密计时',exact:true}).click();
+  const canvas=page.locator('.spatial-canvas-host canvas').first();
+  const box=await canvas.boundingBox();
+  await page.getByRole('button',{name:'进入专题：摆研究、钟表制造与航海计时',exact:true}).click();
+  await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.animating===true);
+  await page.mouse.move(box.x+box.width*.28,box.y+box.height*.52);
+  await page.mouse.wheel(0,120);
+  await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.animating===false);
+  const reversed=await page.evaluate(()=>window.__spatialDebug.snapshot());
+  await page.mouse.wheel(0,-120);
+  await page.waitForFunction(previousZoom=>window.__spatialDebug?.snapshot()?.zoom>previousZoom,reversed.zoom);
+  console.log('PASS 3D wheel takes over an active entry animation and accepts reverse input');
+  await page.context().close();
+}
 async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
   const {page}=await newInstrumentedPage(browser,hasTouch,mobile);
   await page.goto(baseUrl+'/?pack=history-seed&renderer=3d');
@@ -493,6 +511,7 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
     await verifyArchiveOrganization(browser);
     await verifyAtlasNavigation(browser);
     await verifyAtlasNavigation(browser,true);
+    await verifySpatialInterruption(browser);
     await verifySpatialNavigation(browser);
     await verifySpatialNavigation(browser,true);
     await verifySpatialNavigation(browser,true,true);
