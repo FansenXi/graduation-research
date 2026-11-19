@@ -566,7 +566,7 @@ function App(){
   const hiddenCount=projection?.hiddenCount??0;
   const empty=!!snapshot&&!snapshot.records.size;
   const createRecord=()=>transact(ed=>{if(!chosenType)throw Error('先选择记录类型');const fields:Record<string,unknown>={};for(const field of chosenType.fields){const val=values[field.id]===undefined&&field.defaultValue!==undefined?field.defaultValue:parseFieldValue(field,values[field.id]??'');if(val!==undefined)fields[field.id]=val;}
-    const id=`user:${crypto.randomUUID()}`;ed.transact([{type:'record.upsert',value:{id,typeId:chosenType.id,schemaVersion:chosenType.version,fields}}]);
+    const id=`user:${crypto.randomUUID()}`;if(ed.snapshot.records.has(id))throw Error('记录 ID 已存在');executeGraphBatch(ed,[{type:'record.upsert',value:{id,typeId:chosenType.id,schemaVersion:chosenType.version,fields}}]);
     if(!ws!.implicitView){
       const projection={nodes:[{renderId:`record:${id}`,entityId:id,kind:'record' as const}],edges:[]};
       const updated=new IncrementalLayout().compute(projection,ws!.view,{anchorId:selected});
@@ -600,8 +600,8 @@ function App(){
   const publishSchema=()=>transact(ed=>{const fields:FieldDefinition[]=fieldLines.split('\n').filter(s=>s.trim()).map(line=>{
     const [id,dataType,label,requirement]=line.split('|').map(x=>x.trim());if(!id||!dataType)throw Error('字段格式必须为 ID | 类型 | 名称 | required');return {id,dataType,label,required:requirement==='required'};
   });const existing=ed.schema.getRecordType(newType);const entry:TypeDefinition={id:newType,label:newLabel,version:existing?existing.version+1:1,fields};
-    if(existing){const rename=JSON.parse(migrationRename),drop=JSON.parse(migrationDrop),defaults=JSON.parse(migrationDefaults);if(!Array.isArray(drop)||typeof rename!=='object'||typeof defaults!=='object')throw Error('迁移配置必须为 JSON 对象/数组');ed.transact([{type:'schema.migrate',value:{next:entry,rename,drop,defaults}}]);}
-    else ed.transact([{type:'schema.publish',value:entry}]);setTypeId(entry.id);setMode('record');});
+    if(existing){const rename=JSON.parse(migrationRename),drop=JSON.parse(migrationDrop),defaults=JSON.parse(migrationDefaults);if(!Array.isArray(drop)||typeof rename!=='object'||typeof defaults!=='object')throw Error('迁移配置必须为 JSON 对象/数组');executeGraphBatch(ed,[{type:'schema.migrate',value:{next:entry,rename,drop,defaults}}]);}
+    else executeGraphBatch(ed,[{type:'schema.publish',value:entry}]);setTypeId(entry.id);setMode('record');});
   const modifySelectedRecord=()=>transact(ed=>{
     if(!selectedRecord)throw Error('请先选择一条记录');
     const type=ed.schema.getRecordType(selectedRecord.typeId)!;
@@ -650,7 +650,7 @@ function App(){
         return [{type:'source.upsert' as const,value:{...value,id,reviewStatus:'unverified'}}];
       });
       if(!operations.length)throw Error('请粘贴来源 JSONL');
-      editor.transact(operations);
+      executeGraphBatch(editor,operations);
       input.value='';
     });
   }
@@ -779,14 +779,14 @@ function App(){
         {ws&&<SchemaImportPanel typeId={newType} existing={types.some(type=>type.id===newType.trim())} onPublish={value=>{
           if(importingWorkspace.current)throw Error('请在工作区导入完成后再编辑类型');
           if(ws.editor.schema.getRecordType(value.id))throw Error('该类型 ID 已存在');
-          ws.editor.transact([{type:'schema.publish',value}]);
+          executeGraphBatch(ws.editor,[{type:'schema.publish',value}]);
           setTypeId(value.id);setValues({});setMode('record');setRevision(previous=>previous+1);
           setNotice('已导入记录类型');
         }}/>}
         {ws&&<RelationSchemaPanel recordTypes={types} onPublish={value=>{
           if(importingWorkspace.current)throw Error('请在工作区导入完成后再编辑类型');
           if(ws.editor.schema.getRelationType(value.id))throw Error('该关系类型 ID 已存在');
-          ws.editor.transact([{type:'schema.relation.publish',value}]);
+          executeGraphBatch(ws.editor,[{type:'schema.relation.publish',value}]);
           setActiveRelationRole(null);setRelationType(value.id);setEditingRelation(undefined);
           setRelRoles({});setRelationValues({});setMode('relation');setRevision(previous=>previous+1);
           setNotice('已发布关系类型');
@@ -795,7 +795,7 @@ function App(){
       {mode==='record'&&<div className="form"><label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({})}}>{types.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>{chosenType?.fields.map(f=><FieldInput key={f.id} field={f} value={values[f.id]??''} onChange={v=>setValues(old=>({...old,[f.id]:v}))}/>)}<button className="primary" onClick={createRecord}>创建新记录</button><button onClick={editSelected} disabled={!selectedRecord}>载入当前节点</button><button onClick={modifySelectedRecord} disabled={!selectedRecord||selectedRecord.typeId!==typeId}>更新当前记录</button>
         {ws&&<InstanceImportPanel editor={ws.editor} onImport={operations=>{
           if(importingWorkspace.current)throw Error('请在工作区导入完成后再导入实例');
-          ws.editor.transact(operations);
+          executeGraphBatch(ws.editor,operations);
           setRevision(value=>value+1);setNotice('实例已导入，可撤销本次导入');
         }}/>}
       </div>}

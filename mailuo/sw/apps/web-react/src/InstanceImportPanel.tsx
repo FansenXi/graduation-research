@@ -1,5 +1,6 @@
 import {useState,type ChangeEvent} from 'react';
 import {WorkspaceEditor,type EditOperation} from '../../../packages/command-engine/src/index.js';
+import {executeGraphBatch} from '../../../packages/workspace-commands/src/index.js';
 import type {RecordEntity,RelationEntity,SourceEntity} from '../../../packages/core-model/src/index.js';
 
 function object(value:unknown):value is Record<string,unknown>{
@@ -67,7 +68,7 @@ export function InstanceImportPanel({editor,onImport}:{editor:WorkspaceEditor;on
     try{
       const content:unknown=JSON.parse(await file.text());
       const operations=planInstances(content,editor);
-      new WorkspaceEditor(editor.snapshot,editor.schema).transact(operations);
+      executeGraphBatch(new WorkspaceEditor(editor.snapshot,editor.schema),operations);
       setDraft({editor,name:file.name,content,operations});
     }catch(problem){
       setError(String(problem));

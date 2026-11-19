@@ -1,11 +1,11 @@
 import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
-import type {GraphSnapshot, RecordEntity, RelationEntity, SourceEntity} from '../../core-model/src/index.js';
+import type {GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition} from '../../core-model/src/index.js';
 import {importWorkspaceJson} from '../../package-io/src/index.js';
 
 /** The first graph-only slice uses existing operations and does not define a new package format. */
-export type GraphOperation = Extract<EditOperation, {type:'record.upsert'|'relation.upsert'|'source.upsert'}>;
-export type GraphKind = 'record'|'relation'|'source';
-export type GraphValue = RecordEntity|RelationEntity|SourceEntity;
+export type GraphOperation = Extract<EditOperation, {type:'record.upsert'|'relation.upsert'|'source.upsert'|'schema.publish'|'schema.relation.publish'|'schema.migrate'}>;
+export type GraphKind = 'record'|'relation'|'source'|'record-type'|'relation-type';
+export type GraphValue = RecordEntity|RelationEntity|SourceEntity|TypeDefinition|RelationTypeDefinition;
 export type PresentValue = {present:false}|{present:true;value:GraphValue};
 export interface GraphChange {kind:GraphKind;id:string;before:PresentValue;after:PresentValue;}
 export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:GraphChange[];}
@@ -20,17 +20,65 @@ function nonempty(value:unknown,where:string):void{
 function integer(value:unknown,where:string,minimum:number):void{
   if(typeof value!=='number'||!Number.isSafeInteger(value)||value<minimum)throw Error(`${where} must be an integer >= ${minimum}`);
 }
+function fields(value:unknown,where:string,required:boolean):void{
+  if(value===undefined&&!required)return;
+  if(!Array.isArray(value))throw Error(`${where} must be an array`);
+  value.forEach((entry,index)=>{
+    const field=object(entry,`${where}[${index}]`);
+    nonempty(field.id,`${where}[${index}].id`);
+    nonempty(field.dataType,`${where}[${index}].dataType`);
+  });
+}
+function schemaType(value:unknown,where:string,relation:boolean):void{
+  const definition=object(value,where);
+  nonempty(definition.id,`${where}.id`);
+  integer(definition.version,`${where}.version`,1);
+  fields(definition.fields,`${where}.fields`,!relation);
+  if(relation){
+    const roles=object(definition.roles,`${where}.roles`);
+    for(const [id,raw] of Object.entries(roles)){
+      const role=object(raw,`${where}.roles.${id}`);
+      integer(role.min,`${where}.roles.${id}.min`,0);
+      if(role.max!==undefined)integer(role.max,`${where}.roles.${id}.max`,0);
+      if(role.allowedTypes!==undefined){
+        if(!Array.isArray(role.allowedTypes))throw Error(`${where}.roles.${id}.allowedTypes must be an array`);
+        role.allowedTypes.forEach((type,index)=>nonempty(type,`${where}.roles.${id}.allowedTypes[${index}]`));
+      }
+    }
+  }
+}
 
 /** Check untrusted JSON before calling WorkspaceEditor; its TypeScript union is not a runtime parser. */
 export function parseGraphOperations(raw:unknown):GraphOperation[]{
   if(!Array.isArray(raw)||raw.length===0)throw Error('operations must be a nonempty array');
   return raw.map((item,index)=>{
     const where=`operations[${index}]`,op=object(item,where);
-    if(op.type!=='record.upsert'&&op.type!=='relation.upsert'&&op.type!=='source.upsert')
+    if(op.type!=='record.upsert'&&op.type!=='relation.upsert'&&op.type!=='source.upsert'&&
+      op.type!=='schema.publish'&&op.type!=='schema.relation.publish'&&op.type!=='schema.migrate')
       throw Error(`${where}.type is not supported`);
-    const keys=op.type==='source.upsert'?['type','value']:['type','value','expectedRevision'];
+    const keys=op.type==='record.upsert'||op.type==='relation.upsert'?['type','value','expectedRevision']:['type','value'];
     for(const key of Object.keys(op))if(!keys.includes(key))throw Error(`${where}.${key} is not supported`);
     const value=object(op.value,`${where}.value`);
+    if(op.type==='schema.publish'||op.type==='schema.relation.publish'){
+      schemaType(value,`${where}.value`,op.type==='schema.relation.publish');
+      return structuredClone(op) as GraphOperation;
+    }
+    if(op.type==='schema.migrate'){
+      for(const key of Object.keys(value))if(!['next','rename','drop','defaults'].includes(key))throw Error(`${where}.value.${key} is not supported`);
+      schemaType(value.next,`${where}.value.next`,false);
+      if(value.rename!==undefined){
+        const rename=object(value.rename,`${where}.value.rename`);
+        for(const [from,to] of Object.entries(rename)){
+          nonempty(from,`${where}.value.rename key`);nonempty(to,`${where}.value.rename.${from}`);
+        }
+      }
+      if(value.drop!==undefined){
+        if(!Array.isArray(value.drop))throw Error(`${where}.value.drop must be an array`);
+        value.drop.forEach((id,index)=>nonempty(id,`${where}.value.drop[${index}]`));
+      }
+      if(value.defaults!==undefined)object(value.defaults,`${where}.value.defaults`);
+      return structuredClone(op) as GraphOperation;
+    }
     nonempty(value.id,`${where}.value.id`);
     if(op.type!=='source.upsert'){
       nonempty(value.typeId,`${where}.value.typeId`);
@@ -64,9 +112,24 @@ function same(left:unknown,right:unknown):boolean{
   const keys=Object.keys(a);
   return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&same(a[key],b[key]));
 }
-function value(snapshot:GraphSnapshot,kind:GraphKind,id:string):PresentValue{
-  const entry=kind==='record'?snapshot.records.get(id):kind==='relation'?snapshot.relations.get(id):snapshot.sources.get(id);
+function value(snapshot:GraphSnapshot,schema:ReturnType<WorkspaceEditor['schema']['toJSON']>,kind:GraphKind,id:string):PresentValue{
+  const entry=kind==='record'?snapshot.records.get(id):kind==='relation'?snapshot.relations.get(id):kind==='source'?snapshot.sources.get(id):
+    kind==='record-type'?schema.recordTypes.find(item=>item.id===id):schema.relationTypes.find(item=>item.id===id);
   return entry===undefined?{present:false}:{present:true,value:structuredClone(entry)};
+}
+
+/** Replace only changed type definitions, preserving unrelated schema data and array order. */
+function updateTypes(original:unknown,definitions:(TypeDefinition|RelationTypeDefinition)[],changed:Set<string>):unknown[]{
+  if(!Array.isArray(original))throw Error('workspace schema types must be an array');
+  const lastIndex=new Map<string,number>();
+  original.forEach((item,index)=>{if(item&&typeof item==='object'&&typeof item.id==='string')lastIndex.set(item.id,index);});
+  const byId=new Map(definitions.map(item=>[item.id,item]));
+  const result=original.map((item,index)=>{
+    const id=item&&typeof item==='object'?item.id:undefined;
+    return typeof id==='string'&&changed.has(id)&&lastIndex.get(id)===index?structuredClone(byId.get(id)!):item;
+  });
+  for(const definition of definitions)if(changed.has(definition.id)&&!lastIndex.has(definition.id))result.push(structuredClone(definition));
+  return result;
 }
 
 /**
@@ -78,22 +141,33 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
   if(input.format!=='mailuo-workspace')throw Error('workspace must be a mailuo-workspace JSON object');
   const workspace=structuredClone(input);
   const {editor}=importWorkspaceJson(JSON.stringify(workspace),'local.workspace');
-  const operations=parseGraphOperations(raw),before=editor.snapshot;
+  const operations=parseGraphOperations(raw),before=editor.snapshot,beforeSchema=editor.schema.toJSON();
   executeGraphBatch(editor,operations);
-  const after=editor.snapshot;
+  const after=editor.snapshot,afterSchema=editor.schema.toJSON();
   const targets=new Map<string,{kind:GraphKind;id:string}>();
   for(const op of operations){
-    const kind=op.type==='record.upsert'?'record':op.type==='relation.upsert'?'relation':'source';
-    const id=op.value.id;
+    const kind:GraphKind=op.type==='record.upsert'?'record':op.type==='relation.upsert'?'relation':op.type==='source.upsert'?'source':
+      op.type==='schema.relation.publish'?'relation-type':'record-type';
+    const id=op.type==='schema.migrate'?op.value.next.id:op.value.id;
     targets.set(JSON.stringify([kind,id]),{kind,id});
   }
+  // A migration changes every matching record even when there is no record.upsert operation.
+  if(operations.some(op=>op.type==='schema.migrate'))for(const id of new Set([...before.records.keys(),...after.records.keys()]))
+    if(!same(before.records.get(id),after.records.get(id)))targets.set(JSON.stringify(['record',id]),{kind:'record',id});
   const changes:GraphChange[]=[];
   for(const {kind,id} of targets.values()){
-    const previous=value(before,kind,id),next=value(after,kind,id);
+    const previous=value(before,beforeSchema,kind,id),next=value(after,afterSchema,kind,id);
     if(!same(previous,next))changes.push({kind,id,before:previous,after:next});
   }
-  if(operations.some(op=>op.type==='record.upsert'))workspace.records=[...after.records.values()];
-  if(operations.some(op=>op.type==='relation.upsert'))workspace.relations=[...after.relations.values()];
-  if(operations.some(op=>op.type==='source.upsert'))workspace.sources=[...after.sources.values()];
+  if(changes.some(change=>change.kind==='record'))workspace.records=[...after.records.values()];
+  if(changes.some(change=>change.kind==='relation'))workspace.relations=[...after.relations.values()];
+  if(changes.some(change=>change.kind==='source'))workspace.sources=[...after.sources.values()];
+  const recordTypes=new Set(changes.filter(change=>change.kind==='record-type').map(change=>change.id));
+  const relationTypes=new Set(changes.filter(change=>change.kind==='relation-type').map(change=>change.id));
+  if(recordTypes.size||relationTypes.size){
+    const schema=object(workspace.schema,'workspace.schema');
+    if(recordTypes.size)schema.recordTypes=updateTypes(schema.recordTypes,afterSchema.recordTypes,recordTypes);
+    if(relationTypes.size)schema.relationTypes=updateTypes(schema.relationTypes,afterSchema.relationTypes,relationTypes);
+  }
   return {workspace,changes};
 }

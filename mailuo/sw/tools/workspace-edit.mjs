@@ -9,7 +9,8 @@ const usage=`Usage:
   node tools/workspace-edit.mjs apply --workspace BASE.json --operations EDITS.json --output NEW.json
 
 Build first with npm run build:core. The input is a mailuo-workspace JSON file;
-the operations file is an array of record.upsert, relation.upsert or source.upsert.
+the operations file is an array of record.upsert, relation.upsert, source.upsert,
+schema.publish, schema.relation.publish or schema.migrate operations.
 Preview writes no files. Apply creates a new output file and never replaces an existing file.
 `;
 
