@@ -1,0 +1,79 @@
+const identifier={type:'string',pattern:'\\S'};
+const revision={type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER};
+const version={...revision,minimum:1};
+const fields={type:'object'};
+const fieldDefinitions={
+  type:'array',
+  items:{type:'object',required:['id','dataType'],properties:{id:identifier,dataType:identifier}},
+};
+const recordType={
+  type:'object',required:['id','version','fields'],
+  properties:{id:identifier,version,fields:fieldDefinitions},
+};
+const roleDefinitions={
+  type:'object',
+  additionalProperties:{
+    type:'object',required:['min'],
+    properties:{min:revision,max:revision,allowedTypes:{type:'array',items:identifier}},
+  },
+};
+const relationType={
+  type:'object',required:['id','version','roles'],
+  properties:{id:identifier,version,roles:roleDefinitions,fields:fieldDefinitions},
+};
+const record={
+  type:'object',required:['id','typeId','schemaVersion','fields'],
+  properties:{id:identifier,typeId:identifier,schemaVersion:version,fields},
+};
+const relation={
+  ...record,required:[...record.required,'roles'],
+  properties:{
+    ...record.properties,
+    roles:{type:'object',additionalProperties:{type:'array',items:identifier,uniqueItems:true}},
+  },
+};
+
+function operation(type:string,description:string,required:string[],properties:Record<string,unknown>){
+  return {
+    type,description,
+    input:{type:'object',required:['type',...required],properties:{type:{const:type},...properties},additionalProperties:false},
+  };
+}
+
+export const graphCommandRegistry={
+  'record.upsert':operation('record.upsert','Create or update a record.', ['value'],{value:record,expectedRevision:revision}),
+  'relation.upsert':operation('relation.upsert','Create or update a relation and its role participants.', ['value'],{value:relation,expectedRevision:revision}),
+  'source.upsert':operation('source.upsert','Create or update a source.', ['value'],{
+    value:{type:'object',required:['id'],properties:{id:identifier}},
+  }),
+  'schema.publish':operation('schema.publish','Publish a record type.', ['value'],{value:recordType}),
+  'schema.relation.publish':operation('schema.relation.publish','Publish a relation type and its role constraints.', ['value'],{value:relationType}),
+  'schema.migrate':operation('schema.migrate','Migrate matching records to a new version of a record type.', ['value'],{
+    value:{
+      type:'object',required:['next'],additionalProperties:false,
+      properties:{
+        next:recordType,
+        rename:{type:'object',additionalProperties:identifier},
+        drop:{type:'array',items:identifier},
+        defaults:fields,
+      },
+    },
+  }),
+};
+
+const positionId={...identifier,not:{const:'__proto__'}};
+export const viewCommandRegistry={
+  'position.set':operation('position.set','Fix the position of a record in this view.', ['id','x','y'],{id:positionId,x:{type:'number'},y:{type:'number'}}),
+  'position.remove':operation('position.remove','Remove a fixed position from this view.', ['id'],{id:positionId}),
+  'view.setting':operation('view.setting','Set a property on the view.', ['key','value'],{
+    key:{...identifier,not:{enum:['id','positions','__proto__']}},value:{},
+  }),
+};
+export const viewEditCommand=operation('view.edit','Apply an ordered list of edits to an existing view or the implicit default view.', ['viewId','operations'],{
+  viewId:identifier,
+  operations:{type:'array',minItems:1,items:{oneOf:Object.values(viewCommandRegistry).map(command=>command.input)}},
+});
+
+export function hasCommand<T extends object>(registry:T,type:unknown):type is keyof T{
+  return typeof type==='string'&&Object.hasOwn(registry,type);
+}

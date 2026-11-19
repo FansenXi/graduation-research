@@ -2,9 +2,10 @@ import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../..
 import type {GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {importWorkspaceJson} from '../../package-io/src/index.js';
 import {ViewEditor,type ViewOp} from '../../view-engine/src/index.js';
+import {graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand} from './registry.js';
 
 /** Graph edits reuse the command engine and do not define a new package format. */
-export type GraphOperation = Extract<EditOperation, {type:'record.upsert'|'relation.upsert'|'source.upsert'|'schema.publish'|'schema.relation.publish'|'schema.migrate'}>;
+export type GraphOperation = Extract<EditOperation,{type:keyof typeof graphCommandRegistry}>;
 export type GraphKind = 'record'|'relation'|'source'|'record-type'|'relation-type';
 export type GraphValue = RecordEntity|RelationEntity|SourceEntity|TypeDefinition|RelationTypeDefinition;
 export type PresentValue = {present:false}|{present:true;value:GraphValue};
@@ -14,6 +15,15 @@ export type WorkspaceChange = GraphChange|ViewChange;
 export type ViewEditOperation = {type:'view.edit';viewId:string;operations:ViewOp[]};
 export type WorkspaceOperation = GraphOperation|ViewEditOperation;
 export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];}
+
+export const workspaceCommandContractVersion=1;
+export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewEditCommand};
+
+function validateKeys(op:Record<string,unknown>,where:string,command:typeof viewEditCommand):void{
+  for(const key of Object.keys(op)){
+    if(!Object.hasOwn(command.input.properties,key))throw Error(`${where}.${key} is not supported`);
+  }
+}
 
 function object(value:unknown,where:string):Record<string,unknown>{
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error(`${where} must be an object`);
@@ -60,11 +70,8 @@ export function parseGraphOperations(raw:unknown):GraphOperation[]{
 }
 function parseGraphOperation(item:unknown,where:string):GraphOperation{
   const op=object(item,where);
-  if(op.type!=='record.upsert'&&op.type!=='relation.upsert'&&op.type!=='source.upsert'&&
-    op.type!=='schema.publish'&&op.type!=='schema.relation.publish'&&op.type!=='schema.migrate')
-    throw Error(`${where}.type is not supported`);
-  const keys=op.type==='record.upsert'||op.type==='relation.upsert'?['type','value','expectedRevision']:['type','value'];
-  for(const key of Object.keys(op))if(!keys.includes(key))throw Error(`${where}.${key} is not supported`);
+  if(!hasCommand(graphCommandRegistry,op.type))throw Error(`${where}.type is not supported`);
+  validateKeys(op,where,graphCommandRegistry[op.type]);
   const value=object(op.value,`${where}.value`);
   if(op.type==='schema.publish'||op.type==='schema.relation.publish'){
     schemaType(value,`${where}.value`,op.type==='schema.relation.publish');
@@ -113,10 +120,8 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
   if(!Array.isArray(raw)||!raw.length)throw Error(`${where} must be a nonempty array`);
   return raw.map((item,index)=>{
     const location=`${where}[${index}]`,op=object(item,location);
-    if(op.type!=='position.set'&&op.type!=='position.remove'&&op.type!=='view.setting')
-      throw Error(`${location}.type is not supported`);
-    const keys=op.type==='position.set'?['type','id','x','y']:op.type==='position.remove'?['type','id']:['type','key','value'];
-    for(const key of Object.keys(op))if(!keys.includes(key))throw Error(`${location}.${key} is not supported`);
+    if(!hasCommand(viewCommandRegistry,op.type))throw Error(`${location}.type is not supported`);
+    validateKeys(op,location,viewCommandRegistry[op.type]);
     if(op.type==='view.setting'){
       nonempty(op.key,`${location}.key`);
       if(op.key==='id'||op.key==='positions'||op.key==='__proto__')throw Error(`${location}.key is reserved`);
@@ -141,7 +146,7 @@ function parseWorkspaceOperations(raw:unknown):WorkspaceOperation[]{
   return raw.map((item,index)=>{
     const where=`operations[${index}]`,op=object(item,where);
     if(op.type!=='view.edit')return parseGraphOperation(op,where);
-    for(const key of Object.keys(op))if(!['type','viewId','operations'].includes(key))throw Error(`${where}.${key} is not supported`);
+    validateKeys(op,where,viewEditCommand);
     nonempty(op.viewId,`${where}.viewId`);
     return {type:'view.edit',viewId:op.viewId as string,operations:parseViewOperations(op.operations,`${where}.operations`)};
   });

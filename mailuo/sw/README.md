@@ -43,3 +43,16 @@ npm run audit:pack
 首次交接使用的科技史数据保留了 V0.4 的67个对象、94条关系和7项来源。宏观与微观显示规则来自独立视图配置，未将可视坐标放进历史对象。运行时只接受现行 `mailuo-pack` 及 `mailuo-workspace` 协议，不保留旧格式的隐式兼容入口；`tests/fixtures/` 中的 V0.4 样本只用于显式迁移和回归测试。
 
 本版本允许 JSONL 专题分片的增量维护与规范化工作区 ZIP 交换；ZIP 使用未压缩存储模式，并非通用任意压缩算法支持。新增历史主张应附带明确来源或维持待核验状态，程序不会把图谱上的连接自动升级为已经证实的历史因果关系。
+
+### 工作区编辑命令目录
+
+在 `sw` 构建核心包后运行以下命令。目录返回操作名和编辑输入的结构。字段、角色和对象引用仍须根据工作区实际校验。预览输出结构化差异，提交将完整结果写入一个新文件。
+
+```sh
+node tools/workspace-edit.mjs operations list --json
+node tools/workspace-edit.mjs operations describe view.edit --json
+node tools/workspace-edit.mjs preview --workspace BASE.json --operations EDITS.json
+node tools/workspace-edit.mjs apply --workspace BASE.json --operations - --output NEW.json < EDITS.json
+```
+
+最后一行采用支持 `<` 的 Shell。PowerShell 可以使用 `Get-Content -Raw EDITS.json | node tools/workspace-edit.mjs apply --workspace BASE.json --operations - --output NEW.json`。工作区和编辑批次均可通过 UTF-8 标准输入提供，每次选择其中一项。
