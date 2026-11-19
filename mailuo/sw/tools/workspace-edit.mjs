@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {prepareWorkspaceBatch,workspaceCommandContractVersion,workspaceCommandRegistry} from '../dist/workspace-commands/src/index.js';
 import {publishNewFile} from './publish-new-file.mjs';
-import {commitWorkspaceStore,createWorkspaceStore,previewWorkspaceStore,readWorkspaceStore,StaleWorkspaceError} from './workspace-store.mjs';
+import {commitWorkspaceStore,createWorkspaceCheckpoint,createWorkspaceStore,previewWorkspaceRestore,previewWorkspaceStore,readWorkspaceStore,restoreWorkspaceCheckpoint,StaleWorkspaceError} from './workspace-store.mjs';
 
 const usage=`Usage:
   node tools/workspace-edit.mjs operations list --json
@@ -14,6 +14,9 @@ const usage=`Usage:
   node tools/workspace-edit.mjs store show --store DIRECTORY
   node tools/workspace-edit.mjs store preview --store DIRECTORY --expect-revision N --operations EDITS.json
   node tools/workspace-edit.mjs store apply --store DIRECTORY --expect-revision N --request-id ID --operations EDITS.json
+  node tools/workspace-edit.mjs store checkpoint --store DIRECTORY --expect-revision N --request-id ID --name NAME
+  node tools/workspace-edit.mjs store preview-restore --store DIRECTORY --expect-revision N --name NAME
+  node tools/workspace-edit.mjs store restore --store DIRECTORY --expect-revision N --request-id ID --name NAME
 
 Build first with npm run build:core. The input is a mailuo-workspace JSON file;
 the operations input is a nonempty array. Use "-" in place of one input file to read stdin.
@@ -51,7 +54,10 @@ function argsOf(args){
       case 'show':return {mode,action,values:namedOptions(parameters,['store'])};
       case 'preview':return {mode,action,values:namedOptions(parameters,['store','expect-revision','operations'])};
       case 'apply':return {mode,action,values:namedOptions(parameters,['store','expect-revision','request-id','operations'])};
-      default:throw Error('choose store init, show, preview or apply');
+      case 'preview-restore':return {mode,action,values:namedOptions(parameters,['store','expect-revision','name'])};
+      case 'checkpoint':
+      case 'restore':return {mode,action,values:namedOptions(parameters,['store','expect-revision','request-id','name'])};
+      default:throw Error('choose store init, show, preview, apply, checkpoint, preview-restore or restore');
     }
   }
   if(mode!=='preview'&&mode!=='apply')throw Error('choose operations, preview, apply or store');
@@ -84,9 +90,14 @@ async function updateStore({action,values}){
   if(action==='show')return readWorkspaceStore(directory);
   const revision=values['--expect-revision'];
   if(!/^(0|[1-9][0-9]*)$/.test(revision))throw Error('invalid expected revision');
-  const request={expectedRevision:Number(revision),operations:await readJson(values['--operations'])};
+  const target={expectedRevision:Number(revision),requestId:values['--request-id']};
+  const name=values['--name'];
+  if(action==='checkpoint')return createWorkspaceCheckpoint(directory,{...target,name});
+  if(action==='preview-restore')return previewWorkspaceRestore(directory,{...target,name});
+  if(action==='restore')return restoreWorkspaceCheckpoint(directory,{...target,name});
+  const request={...target,operations:await readJson(values['--operations'])};
   if(action==='preview')return previewWorkspaceStore(directory,request);
-  return commitWorkspaceStore(directory,{...request,requestId:values['--request-id']});
+  return commitWorkspaceStore(directory,request);
 }
 
 async function main(){

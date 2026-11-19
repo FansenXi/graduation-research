@@ -1,4 +1,4 @@
-import {commitWorkspaceStore,readWorkspaceStore,StaleWorkspaceError} from './workspace-store.mjs';
+import {commitWorkspaceStore,createWorkspaceCheckpoint,previewWorkspaceRestore,readWorkspaceStore,restoreWorkspaceCheckpoint,StaleWorkspaceError} from './workspace-store.mjs';
 
 const endpoint='/__mailuo/workspace-store';
 const maxBody=4*1024*1024;
@@ -49,7 +49,16 @@ export function workspaceStoreMiddleware(directory){
         send(res,403,{ok:false,error:'JSON commit requires the local web application origin'});
         return;
       }
-      send(res,200,{ok:true,...await commitWorkspaceStore(directory,await requestBody(req))});
+      const body=await requestBody(req);
+      let result;
+      switch(body.action){
+        case undefined:result=await commitWorkspaceStore(directory,body);break;
+        case 'checkpoint':result=await createWorkspaceCheckpoint(directory,body);break;
+        case 'preview-restore':result=await previewWorkspaceRestore(directory,body);break;
+        case 'restore':result=await restoreWorkspaceCheckpoint(directory,body);break;
+        default:throw Error('unknown shared workspace action');
+      }
+      send(res,200,{ok:true,...result});
     }catch(error){
       if(error instanceof StaleWorkspaceError){
         send(res,409,{ok:false,error:error.message,actualRevision:error.actual,expectedRevision:error.expected});

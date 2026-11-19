@@ -95,6 +95,29 @@ try{
   assert.equal(saved.workspace.relations[0].fields.note,'研究者草稿');
   assert.equal(await readFile(base,'utf8'),baseJson);
   assert.equal((await readdir(directory)).length,4);
+
+  const name='校订前的摆钟关系';
+  const labelled=(action,n,id)=>cliStore(action,'--expect-revision',String(n),'--name',name,...(id?['--request-id',id]:[]));
+  assert.equal((await labelled('checkpoint',3,'first-checkpoint')).revision,4);
+  assert.equal((await labelled('checkpoint',3,'first-checkpoint')).replayed,true);
+  await expectFailure(()=>labelled('checkpoint',4,'another-checkpoint'),/checkpoint already exists/);
+  assert.deepEqual((await show()).checkpoints,[{name,revision:3}]);
+  await writeFile(ops,JSON.stringify([
+    record('additional'),
+    {type:'view.edit',viewId:'default',operations:[{type:'position.set',id:'additional',x:4,y:5}]},
+  ]));
+  assert.equal((await commit(4,'new-record-and-layout',ops)).revision,5);
+  const proposed=await labelled('preview-restore',5);
+  assert.deepEqual(proposed.checkpoint,{name,revision:3});
+  assert.deepEqual(proposed.resources.sort(),['records','views']);
+  assert.equal((await show()).revision,5);
+  await expectFailure(()=>labelled('restore',4,'stale-restore'),/workspace changed/);
+  assert.equal((await labelled('restore',5,'restore-checkpoint')).revision,6);
+  assert.equal((await labelled('restore',5,'restore-checkpoint')).replayed,true);
+  assert.deepEqual((await show()).workspace,saved.workspace);
+  assert.equal((await show()).revision,6);
+  assert.deepEqual((await show()).checkpoints,[{name,revision:3}]);
+  assert.equal((await readdir(directory)).length,7,'later work remains in its original generation');
 }finally{
   await cleanupFiles(directory);
   await cleanupFiles(root);

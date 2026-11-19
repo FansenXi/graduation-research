@@ -109,8 +109,24 @@ async function run(){
     await page.getByRole('button',{name:'关系',exact:true}).click();
     await page.getByLabel('现有关系',{exact:true}).selectOption(relation.id);
     assert.equal(await note.inputValue(),'未保存的说明');
+
+    await page.getByRole('button',{name:'版本快照',exact:true}).click();
+    const checkpoints=page.getByRole('region',{name:'版本快照'});
+    await checkpoints.getByLabel('快照名称').fill('第一次校订');
+    await checkpoints.getByRole('button',{name:'保存命名快照',exact:true}).click();
+    await page.getByLabel('共享工作区版本').filter({hasText:'版本 5'}).waitFor();
+    assert.deepEqual(store('show').checkpoints,[{name:'第一次校订',revision:4}]);
+    assert.equal((await applyExternal(5,{fields:{note:'后来的 CLI 校订'}})).revision,6);
+    await checkpoints.getByRole('button',{name:/预览恢复 第一次校订/}).click();
+    await checkpoints.getByText('恢复后创建新版本。第 6 版保留。',{exact:true}).waitFor();
+    await checkpoints.getByText('将恢复 关系',{exact:true}).waitFor();
+    assert.equal(store('show').workspace.relations[0].fields.note,'后来的 CLI 校订');
+    await checkpoints.getByRole('button',{name:'恢复此快照',exact:true}).click();
+    await page.getByLabel('共享工作区版本').filter({hasText:'版本 7'}).waitFor();
+    assert.deepEqual(store('show').workspace.relations[0],saved);
+    assert.ok((await fs.readdir(directory)).includes('0000000000000006.json'));
     assert.equal(await fs.readFile(input,'utf8'),JSON.stringify(workspace));
-    console.log('PASS browser/CLI conflict review, draft retention, reapply and shared reopen');
+    console.log('PASS browser/CLI conflict review, draft retention, shared reopen and named restore');
   }finally{
     await browser?.close();
     if(server&&server.exitCode===null){const exit=once(server,'exit');server.kill();await exit;}

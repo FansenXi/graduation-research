@@ -105,6 +105,10 @@
 .shared-relation-review dl { margin: 6px 0 10px; }
 .shared-relation-review dl div { display: grid; grid-template-columns: 70px minmax(0,1fr); gap: 6px; }
 .shared-relation-review dd { margin: 0; overflow-wrap: anywhere; }
+.checkpoint-popup { position: fixed; top: 64px; right: 14px; z-index: 20; width: min(320px, 90vw); max-height: calc(100dvh - 90px); overflow: auto; padding: 12px; color: #dae6ed; background: #151f28; border: 1px solid #364857; border-radius: 6px; }
+.checkpoint-popup :is(.checkpoint-entry,.checkpoint-restoration) { display: block; margin-top: 8px; }
+.checkpoint-entry { width: 100%; text-align: left; }
+@media(max-width:720px) { .checkpoint-popup { top: 72px; } }
 .relation-role button[aria-pressed="true"] { border-color: #bb9d6e; color: #f0e5d0; background: #26343f; }
 .relation-pick-hint { margin: 4px 0 0; }
 .canvas-frame[data-picking-relation-role] canvas { cursor: crosshair; }
