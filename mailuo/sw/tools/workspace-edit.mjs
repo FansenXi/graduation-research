@@ -1,20 +1,39 @@
 #!/usr/bin/env node
-import {open,link,readFile,unlink} from 'node:fs/promises';
-import {basename,dirname,join,resolve} from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
 import {prepareWorkspaceBatch,workspaceCommandContractVersion,workspaceCommandRegistry} from '../dist/workspace-commands/src/index.js';
+import {publishNewFile} from './publish-new-file.mjs';
+import {commitWorkspaceStore,createWorkspaceStore,previewWorkspaceStore,readWorkspaceStore,StaleWorkspaceError} from './workspace-store.mjs';
 
 const usage=`Usage:
   node tools/workspace-edit.mjs operations list --json
   node tools/workspace-edit.mjs operations describe TYPE --json
   node tools/workspace-edit.mjs preview --workspace BASE.json --operations EDITS.json
   node tools/workspace-edit.mjs apply --workspace BASE.json --operations EDITS.json --output NEW.json
+  node tools/workspace-edit.mjs store init --store NEW_DIRECTORY --workspace BASE.json
+  node tools/workspace-edit.mjs store show --store DIRECTORY
+  node tools/workspace-edit.mjs store preview --store DIRECTORY --expect-revision N --operations EDITS.json
+  node tools/workspace-edit.mjs store apply --store DIRECTORY --expect-revision N --request-id ID --operations EDITS.json
 
 Build first with npm run build:core. The input is a mailuo-workspace JSON file;
 the operations input is a nonempty array. Use "-" in place of one input file to read stdin.
 Inspect a command with operations describe before preparing an edit.
 Preview writes no files. Apply creates a new output file and never replaces an existing file.
+In a store, editors must specify the observed revision. Reuse the same request ID and
+operation input to retry a submission against that revision.
 `;
+
+function namedOptions(args,keys){
+  const allowed=new Set(keys.map(key=>'--'+key));
+  const options={};
+  for(let i=0;i<args.length;i+=2){
+    const key=args[i],value=args[i+1];
+    if(!allowed.has(key)||!value||value.startsWith('--')||Object.hasOwn(options,key))throw Error(`invalid option ${key}`);
+    options[key]=value;
+  }
+  for(const key of allowed)if(!options[key])throw Error(`missing ${key}`);
+  return options;
+}
 
 function argsOf(args){
   if(args.length===1&&(args[0]==='--help'||args[0]==='-h'))return {help:true};
@@ -25,15 +44,18 @@ function argsOf(args){
     if(action==='describe'&&type&&!type.startsWith('--')&&flag==='--json'&&options.length===3)return {mode,action,type};
     throw Error('choose operations list --json or operations describe TYPE --json');
   }
-  if(mode!=='preview'&&mode!=='apply')throw Error('choose operations, preview or apply');
-  const allowed=new Set(['--workspace','--operations',...(mode==='apply'?['--output']:[])]);
-  const values={};
-  for(let i=0;i<options.length;i+=2){
-    const key=options[i],value=options[i+1];
-    if(!allowed.has(key)||!value||value.startsWith('--')||Object.hasOwn(values,key))throw Error(`invalid option ${key??''}`);
-    values[key]=value;
+  if(mode==='store'){
+    const [action,...parameters]=options;
+    switch(action){
+      case 'init':return {mode,action,values:namedOptions(parameters,['store','workspace'])};
+      case 'show':return {mode,action,values:namedOptions(parameters,['store'])};
+      case 'preview':return {mode,action,values:namedOptions(parameters,['store','expect-revision','operations'])};
+      case 'apply':return {mode,action,values:namedOptions(parameters,['store','expect-revision','request-id','operations'])};
+      default:throw Error('choose store init, show, preview or apply');
+    }
   }
-  for(const key of allowed)if(!values[key])throw Error(`missing ${key}`);
+  if(mode!=='preview'&&mode!=='apply')throw Error('choose operations, preview, apply or store');
+  const values=namedOptions(options,['workspace','operations',...(mode==='apply'?['output']:[])]);
   if(values['--workspace']==='-'&&values['--operations']==='-')throw Error('only one input can use stdin');
   return {mode,workspace:values['--workspace'],operations:values['--operations'],output:values['--output']};
 }
@@ -56,27 +78,15 @@ function describeOperations(args){
   return {version:workspaceCommandContractVersion,operation:workspaceCommandRegistry[args.type]};
 }
 
-/** Publish a complete file with an exclusive link. The temporary file is on the same filesystem. */
-async function publishNewFile(path,contents){
-  const destination=resolve(path);
-  const temporary=join(dirname(destination),`.${basename(destination)}.${randomUUID()}.tmp`);
-  let created=false;
-  let failure;
-  try{
-    const handle=await open(temporary,'wx',0o600);
-    created=true;
-    try{await handle.writeFile(contents,'utf8');await handle.sync();}finally{await handle.close();}
-    await link(temporary,destination);
-  }catch(error){failure=error;}
-  if(created){
-    try{await unlink(temporary);}
-    catch(error){
-      const detail=error instanceof Error?error.message:String(error);
-      if(failure)throw Error(`${String(failure)}; cannot remove temporary file ${temporary}: ${detail}`);
-      return `Output was created, but its temporary file ${temporary} could not be removed: ${detail}`;
-    }
-  }
-  if(failure)throw failure;
+async function updateStore({action,values}){
+  const directory=values['--store'];
+  if(action==='init')return createWorkspaceStore(directory,await readJson(values['--workspace']));
+  if(action==='show')return readWorkspaceStore(directory);
+  const revision=values['--expect-revision'];
+  if(!/^(0|[1-9][0-9]*)$/.test(revision))throw Error('invalid expected revision');
+  const request={expectedRevision:Number(revision),operations:await readJson(values['--operations'])};
+  if(action==='preview')return previewWorkspaceStore(directory,request);
+  return commitWorkspaceStore(directory,{...request,requestId:values['--request-id']});
 }
 
 async function main(){
@@ -89,6 +99,10 @@ async function main(){
       process.stdout.write(JSON.stringify(describeOperations(args))+'\n');
       return;
     }
+    if(args.mode==='store'){
+      process.stdout.write(JSON.stringify({ok:true,...await updateStore(args)})+'\n');
+      return;
+    }
     if(args.mode==='apply'&&args.workspace!=='-'){
       const normalize=path=>process.platform==='win32'?resolve(path).toLowerCase():resolve(path);
       if(normalize(args.workspace)===normalize(args.output))throw Error('output must differ from workspace input');
@@ -98,7 +112,9 @@ async function main(){
     const warning=args.mode==='apply'?await publishNewFile(args.output,JSON.stringify(prepared.workspace,null,2)+'\n'):undefined;
     process.stdout.write(JSON.stringify({ok:true,...(args.mode==='apply'?{output:resolve(args.output)}:{}),...(warning?{warning}:{}),changes:prepared.changes})+'\n');
   }catch(error){
-    console.error(JSON.stringify({ok:false,error:error instanceof Error?error.message:String(error)}));
+    const stale=error instanceof StaleWorkspaceError;
+    console.error(JSON.stringify({ok:false,error:error instanceof Error?error.message:String(error),
+      ...(stale?{expectedRevision:error.expected,actualRevision:error.actual}:{})}));
     process.exitCode=1;
   }
 }

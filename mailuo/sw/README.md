@@ -56,3 +56,14 @@ node tools/workspace-edit.mjs apply --workspace BASE.json --operations - --outpu
 ```
 
 最后一行采用支持 `<` 的 Shell。PowerShell 可以使用 `Get-Content -Raw EDITS.json | node tools/workspace-edit.mjs apply --workspace BASE.json --operations - --output NEW.json`。工作区和编辑批次均可通过 UTF-8 标准输入提供，每次选择其中一项。
+
+本地共享存储在新目录保留提交的版本。已有的工作区 JSON 可以作为初始输入。提交者使用 `store show` 返回的当前版号；另一进程先提交时，预览或提交将报告实际版号。使用同一预期版号、请求 ID 和操作重试，可以取回该请求已经提交的结果。
+
+```sh
+node tools/workspace-edit.mjs store init --store ./demo.store --workspace BASE.json
+node tools/workspace-edit.mjs store show --store ./demo.store
+node tools/workspace-edit.mjs store preview --store ./demo.store --expect-revision 0 --operations EDITS.json
+node tools/workspace-edit.mjs store apply --store ./demo.store --expect-revision 0 --request-id review-1 --operations EDITS.json
+```
+
+共享目录使用支持同目录硬链接的本地文件系统，每次提交保存一个完整快照。请用工作区命令访问该目录。目前浏览器仍保存到本地 IndexedDB，共享工作区的网页接入另行验证。
