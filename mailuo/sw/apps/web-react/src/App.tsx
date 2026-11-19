@@ -6,6 +6,7 @@ import {SemanticProjector,type SemanticConfig} from '../../../packages/projectio
 import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import type {WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
+import {executeGraphBatch} from '../../../packages/workspace-commands/src/index.js';
 import {loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,updateView,corpusSwitch,newWorkspaceHref,type Workspace} from './workspace';
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
@@ -576,7 +577,7 @@ function App(){
     if(editingRelation&&!original)throw Error('此关系已被撤销或移除，请重新选择');
     const rel:RelationEntity={...original,id:original?.id??`user-relation:${crypto.randomUUID()}`,
       typeId:chosenRelation.id,schemaVersion:chosenRelation.version,roles,fields};
-    ed.transact([{type:'relation.upsert',value:rel,expectedRevision:editingRelation?(editingRelation.revision??0):undefined}]);
+    executeGraphBatch(ed,[{type:'relation.upsert',value:rel,...(editingRelation?{expectedRevision:editingRelation.revision??0}:{})}]);
     showRelation('');
   });
   const publishSchema=()=>transact(ed=>{const fields:FieldDefinition[]=fieldLines.split('\n').filter(s=>s.trim()).map(line=>{
@@ -584,7 +585,18 @@ function App(){
   });const existing=ed.schema.getRecordType(newType);const entry:TypeDefinition={id:newType,label:newLabel,version:existing?existing.version+1:1,fields};
     if(existing){const rename=JSON.parse(migrationRename),drop=JSON.parse(migrationDrop),defaults=JSON.parse(migrationDefaults);if(!Array.isArray(drop)||typeof rename!=='object'||typeof defaults!=='object')throw Error('迁移配置必须为 JSON 对象/数组');ed.transact([{type:'schema.migrate',value:{next:entry,rename,drop,defaults}}]);}
     else ed.transact([{type:'schema.publish',value:entry}]);setTypeId(entry.id);setMode('record');});
-  const modifySelectedRecord=()=>transact(ed=>{if(!selectedRecord)throw Error('请先选择一条记录');const type=ed.schema.getRecordType(selectedRecord.typeId)!;const fields:Record<string,unknown>={};for(const f of type.fields){const raw=values[f.id]??(selectedRecord.fields[f.id]===undefined?'':typeof selectedRecord.fields[f.id]==='string'?String(selectedRecord.fields[f.id]):JSON.stringify(selectedRecord.fields[f.id]));const val=parseFieldValue(f,raw);if(val!==undefined)fields[f.id]=val;}ed.transact([{type:'record.upsert',expectedRevision:selectedRecord.revision??0,value:{...selectedRecord,fields}}]);});
+  const modifySelectedRecord=()=>transact(ed=>{
+    if(!selectedRecord)throw Error('请先选择一条记录');
+    const type=ed.schema.getRecordType(selectedRecord.typeId)!;
+    const fields:Record<string,unknown>={};
+    for(const field of type.fields){
+      const current=selectedRecord.fields[field.id];
+      const raw=values[field.id]??(current===undefined?'':typeof current==='string'?current:JSON.stringify(current));
+      const value=parseFieldValue(field,raw);
+      if(value!==undefined)fields[field.id]=value;
+    }
+    executeGraphBatch(ed,[{type:'record.upsert',expectedRevision:selectedRecord.revision??0,value:{...selectedRecord,fields}}]);
+  });
   const editSelected=()=>{if(!selectedRecord)return;setTypeId(selectedRecord.typeId);setValues(Object.fromEntries(Object.entries(selectedRecord.fields).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)])));setMode('record');};
   function loadSource(id:string){
     const source=snapshot?.sources.get(id);
@@ -602,7 +614,7 @@ function App(){
     if(original&&editingSource?.id!==id)throw Error('来源 ID 已存在，请从来源目录载入');
     if(editingSource&&!original)throw Error('该来源已被撤销或移除');
     const locator=editingSource?.locator??'uri';
-    ed.transact([{type:'source.upsert',value:{reviewStatus:'unverified',...original,id,title,[locator]:uri}}]);
+    executeGraphBatch(ed,[{type:'source.upsert',value:{reviewStatus:'unverified',...original,id,title,[locator]:uri}}]);
     loadSource('');
   });
   const updateUndo=(direction:'undo'|'redo')=>{if(!ws)return;const succeeded=direction==='undo'?ws.editor.undo():ws.editor.redo();if(succeeded){setRevision(x=>x+1);setNotice(direction==='undo'?'已撤销':'已重做');}};
