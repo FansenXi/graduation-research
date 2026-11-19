@@ -387,6 +387,12 @@ async function verifySharedRecordNavigation(browser){
   await page.getByRole('button',{name:'返回上一研究单元',exact:true}).click();
   assert.equal(await manufacturing.getAttribute('aria-pressed'),'true');
   assert.equal(await coster.getAttribute('aria-pressed'),'true');
+  await page.getByText('沿关系查看其他研究单元',{exact:true}).click();
+  await page.getByRole('button',{name:/→ 科斯特与弗罗曼蒂尔订立作坊合同 · 作坊协作与技术传播/}).click();
+  assert.equal(await page.getByRole('button',{name:'科斯特与弗罗曼蒂尔订立作坊合同',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByRole('button',{name:'返回上一研究单元',exact:true}).click();
+  assert.equal(await manufacturing.getAttribute('aria-pressed'),'true');
+  assert.equal(await coster.getAttribute('aria-pressed'),'true');
   console.log('PASS shared Coster record connects research units and preserves focus on return');
   await page.context().close();
 }

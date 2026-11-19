@@ -14,7 +14,7 @@ type Props={
   onExploreSection:(id:string)=>void;
   scopedSectionId?:string;
   selectedId:string;
-  onFollowSharedRecord:(id:string)=>void;
+  onFollowSectionRecord:(sectionId:string,recordId?:string)=>void;
   onReturnSection?:()=>void;
   onClearSection:()=>void;
   onViewChange:()=>void;
@@ -22,7 +22,7 @@ type Props={
 
 type ContextLayout={algorithm:string;positions:Record<string,Position>;fixed:Record<string,Position>};
 
-export function ResearchContextPanel({workspace,document,state,onChoose,onSave,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSharedRecord,onReturnSection,onClearSection,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,onChoose,onSave,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onViewChange}:Props){
   const [draft,setDraft]=useState('');
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
@@ -38,6 +38,28 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
   const selectedSections=new Set(members.filter(member=>member.subject.id===selectedId).map(member=>member.sectionId));
   const sharedSections=scopedSectionId&&selectedSections.has(scopedSectionId)
     ?document?.sections.filter(section=>section.id!==scopedSectionId&&selectedSections.has(section.id))??[]:[];
+  const relationLinks=[];
+  if(document&&scopedSectionId&&selectedSections.has(scopedSectionId)){
+    const seen=new Set<string>();
+    for(const relation of snapshot.relations.values()){
+      if(relation.fields.status==='rejected')continue;
+      const ids=new Set(Object.values(relation.roles).flat());
+      if(!ids.has(selectedId))continue;
+      const type=workspace.editor.schema.getRelationType(relation.typeId);
+      for(const member of members){
+        const recordId=member.subject.id;
+        if(member.sectionId===scopedSectionId||recordId===selectedId||!ids.has(recordId))continue;
+        const record=snapshot.records.get(recordId);
+        const section=document.sections.find(section=>section.id===member.sectionId);
+        if(!record||!section)continue;
+        const key=JSON.stringify([relation.id,section.id,recordId]);
+        if(seen.has(key))continue;
+        seen.add(key);
+        relationLinks.push({key,recordId,sectionId:section.id,
+          label:(type?.label??relation.typeId)+' → '+String(record.fields.name??record.id)+' · '+section.label});
+      }
+    }
+  }
   const [pinId,setPinId]=useState('');
   const [pinX,setPinX]=useState('');
   const [pinY,setPinY]=useState('');
@@ -354,8 +376,11 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
       {scopedSectionId&&<button onClick={onClearSection}>显示整个专题</button>}
       {onReturnSection&&<button onClick={onReturnSection}>返回上一研究单元</button>}
       {sharedSections.length>0&&<div aria-label="当前对象的其他研究单元">
-        {sharedSections.map(section=><button key={section.id} onClick={()=>onFollowSharedRecord(section.id)}>也见于「{section.label}」</button>)}
+        {sharedSections.map(section=><button key={section.id} onClick={()=>onFollowSectionRecord(section.id)}>也见于「{section.label}」</button>)}
       </div>}
+      {relationLinks.length>0&&<details><summary>沿关系查看其他研究单元</summary>
+        {relationLinks.map(link=><button key={link.key} onClick={()=>onFollowSectionRecord(link.sectionId,link.recordId)}>{link.label}</button>)}
+      </details>}
       {state?.sections.map(section=><section key={section.id}><h3>{section.label}</h3>
         <button aria-pressed={section.id===scopedSectionId} onClick={()=>onExploreSection(section.id)}>查看「{section.label}」</button>
         {document.episodes?.filter(episode=>episode.sectionId===section.id).map(episode=><p className="help" key={episode.id}>{episode.question}</p>)}
