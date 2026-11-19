@@ -61,13 +61,14 @@ function renderDepth(){
 }
 
 const pointGeometry=new SphereGeometry(.19,16,12);
+const memberGeometry=new SphereGeometry(.09,16,12);
 const coordinates=[
   [[-4,1],[-1,2],[0,0],[2,-1],[4,1]],
   [[-3,-1],[-1,1],[1,0],[3,1]],
   [[-3,1],[-1,-1],[0,1],[2,-.5],[4,1]],
 ] as const;
 const labelPoints=[coordinates[0][0],coordinates[0][4],coordinates[2][1],coordinates[2][3],...coordinates[1],coordinates[2][0],coordinates[2][2]];
-const nodeLabels=document.querySelectorAll<HTMLElement>('.node-label');
+const nodeLabels=document.querySelectorAll<HTMLElement>('.node-label:not(#member-label)');
 const projectedLabel=new Vector3();
 let selectedNode:{layer:number;point:number}|undefined;
 let routeMacro=2;
@@ -77,7 +78,9 @@ let routeDetail=1;
 const sectionPanel=document.querySelector<HTMLElement>('#section-members')!;
 const sectionHeading=sectionPanel.querySelector('h2')!;
 const sectionList=sectionPanel.querySelector('ul')!;
-let sectionMembers:{label:string;members:string[];graph:Group}[]=[];
+let sectionMembers:{label:string;members:string[];graph:Group;featured:Mesh|undefined}[]=[];
+const memberLabel=document.querySelector<HTMLElement>("#member-label")!;
+const featuredIds=["isochronism","utrecht-clock-contracting","fromanteel-workshop-contracting","sea-trial"];
 let displayedSection=-1;
 let selectedMember:Mesh|undefined;
 void loadInitial('history-seed').then(workspace=>{
@@ -95,11 +98,15 @@ void loadInitial('history-seed').then(workspace=>{
     const graph=new Group();
     const positions=new Map<string,Vector3>();
     const [x,y]=coordinates[2][index]!;
-    members.forEach(({id},memberIndex)=>{
+    let featured:Mesh|undefined;
+    members.forEach(({id,label},memberIndex)=>{
       const angle=memberIndex*2*Math.PI/members.length;
       const position=new Vector3(x+Math.cos(angle)*1.1,y+Math.sin(angle)*.8,0);
+      if(id===featuredIds[index])position.set(x,y,0);
       positions.set(id,position);
-      const node=new Mesh(pointGeometry,layers[2]!.nodeMaterial);
+      const node=new Mesh(memberGeometry,layers[2]!.nodeMaterial);
+      if(id===featuredIds[index])featured=node;
+      node.userData.label=label;
       node.position.copy(position);
       node.userData.recordId=id;
       graph.add(node);
@@ -114,7 +121,7 @@ void loadInitial('history-seed').then(workspace=>{
       }
     }
     layers[2]!.group.add(graph);
-    return {label:section.label,members:members.map(member=>member.label),graph};
+    return {label:section.label,members:members.map(member=>member.label),graph,featured};
   });
   render();
 }).catch(()=>{sectionHeading.textContent='研究单元暂不可用';});
@@ -175,7 +182,7 @@ function renderNodeLabels(depth:number){
     projectedLabel.set(x,y+.28,macro?0:section?-depth:-2*depth).add(scene.position).project(camera);
     const left=(projectedLabel.x+1)*width/2;
     const top=(1-projectedLabel.y)*height/2;
-    label.hidden=(!section&&scenario.value==='entry')||semanticStage!==(macro?0:section?1:2)
+    label.hidden=(!macro&&!section&&!!sectionMembers[routeSection])||(!section&&scenario.value==='entry')||semanticStage!==(macro?0:section?1:2)
       ||projectedLabel.z< -1||projectedLabel.z>1||left<65||left>width-65||top<30||top>height;
     if(label.hidden)return;
     label.style.left=left+'px';
@@ -313,6 +320,20 @@ function render(){
   }
   renderSectionMembers();
   renderNodeLabels(depth);
+  const member=sectionMembers[routeSection];
+  const focus=selectedMember??member?.featured;
+  memberLabel.hidden=semanticStage!==2||!focus;
+  if(!memberLabel.hidden&&focus){
+    projectedLabel.copy(focus.position).add(scene.position);
+    projectedLabel.z-=2*depth;
+    projectedLabel.project(camera);
+    const left=(projectedLabel.x+1)*canvas.clientWidth/2;
+    const top=(1-projectedLabel.y)*canvas.clientHeight/2;
+    memberLabel.hidden=Math.abs(projectedLabel.x)>.85||Math.abs(projectedLabel.y)>.9||Math.abs(projectedLabel.z)>1;
+    memberLabel.textContent=focus.userData.label;
+    memberLabel.style.left=left+'px';
+    memberLabel.style.top=(top-8)+'px';
+  }
   renderDepth();
 }
 
@@ -458,6 +479,7 @@ scenario.addEventListener('change',()=>resetButton.click());
 activity.addEventListener('change',()=>{
   if(scenario.value!=='remap'||camera.position.z>=0)return;
   routeDetail=activity.value==='voyage'?3:1;
+  routeSection=routeDetail;
   const [x,y]=coordinates[2][routeDetail]!;
   desiredPosition.x=x;
   desiredPosition.y=y;

@@ -69,7 +69,7 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   assert.equal(await section.getAttribute('aria-pressed'),'false');
   await page.getByRole('button',{name:'技术传播',exact:true}).click();
   await wheel(-1600);
-  await page.locator('.node-label').filter({hasText:'科斯特与弗罗曼蒂尔作坊合同'}).waitFor();
+  await page.locator('#member-label').filter({hasText:/弗罗曼蒂尔/}).waitFor();
   await page.getByRole('heading',{name:'作坊协作与技术传播'}).waitFor();
   await page.locator('#section-members').getByText(/弗罗曼蒂尔/).first().waitFor();
   assert.doesNotMatch(await page.locator('#section-members').innerText(),/乌得勒支/);
@@ -101,7 +101,8 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   await page.waitForFunction(()=>Number(document.querySelector('output').dataset.cameraZ)<-10.95);
   await page.getByLabel('微观活动').selectOption('voyage');
   await page.waitForFunction(()=>Number(document.querySelector('output').dataset.cameraX)>1.99);
-  await page.locator('.node-label[data-active=true]').filter({hasText:'航海试验'}).waitFor();
+  await page.locator('#member-label').filter({hasText:/航海计时/}).waitFor();
+  assert.equal(await page.locator('.node-label:visible').count(),1);
   await wheel(2700);
   await page.waitForFunction(()=>document.querySelector('output').dataset.macroTarget==='航海与经度'&&
     Number(document.querySelector('output').dataset.cameraZ)>12&&Number(document.querySelector('output').dataset.sceneX)<-1.99);
