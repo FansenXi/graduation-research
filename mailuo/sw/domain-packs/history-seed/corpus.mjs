@@ -65,7 +65,7 @@ export const bundles = [
     evidence_level:'transcription',note:'《惠更斯全集》第 XVII 卷（1932），《Horologium》附录 III，第 77 页。编者注明原件出自乌得勒支 Aquitten 1657/8。'},
     {id:'source:coster-fromanteel-contract',title:'科斯特与约翰·弗罗曼蒂尔的合同抄录',
      url:'https://www.dbnl.org/tekst/huyg003oeuv17_01/huyg003oeuv17_01_0004.php',evidence_level:'transcription',
-     note:'《惠更斯全集》第 XVII 卷（1932），1657 年摆钟附录，第 21–22 页合同正文。编者注明为海牙市公证档案第 322 号第 409 叶。'}],
+     note:'《惠更斯全集》第 XVII 卷（1932），1657 年摆钟附录，第 21–22 页合同正文。编者注明为海牙市公证档案第 322 号第 409 叶。'}, {id:"source:met-fromanteel-family",title:"大都会艺术博物馆：弗罗曼蒂尔壁钟馆藏说明",url:"https://www.metmuseum.org/art/collection/search/205602",evidence_level:"museum_catalogue",note:"馆藏说明将约翰列为钟匠阿哈苏埃鲁斯一世的儿子。"}],
   links:[
     ['utrecht-clock-contracting','utrecht-clock-contract','documented_by','source_claim','合同规定塔钟在八日内的误差不得超过半刻钟，试用两个月且验收合格后支付 350 荷兰盾。',['source:utrecht-clock-contract']],
     ['coster','utrecht-clock-contracting','associated_with','source_claim','钟匠科斯特承接塔钟改装，文末署于海牙，日期为 1658 年 5 月 1 日。',['source:utrecht-clock-contract']],
@@ -74,6 +74,7 @@ export const bundles = [
     ['fromanteel-workshop-contracting','coster-fromanteel-contract','documented_by','source_claim','1657 年 9 月 3 日，约翰·弗罗曼蒂尔与科斯特在海牙立约，约定约翰在科斯特的作坊或住所制作钟表至 1658 年 5 月 1 日，并按原材料由谁提供约定报酬。',['source:coster-fromanteel-contract']],
     ['john-fromanteel','fromanteel-workshop-contracting','associated_with','source_claim','约翰·弗罗曼蒂尔是合同列明的钟表工匠和缔约方。',['source:coster-fromanteel-contract']],
     ['coster','fromanteel-workshop-contracting','associated_with','source_claim','萨洛蒙·科斯特是合同列明的钟表匠和缔约方。',['source:coster-fromanteel-contract']],
+    ['john-fromanteel','fromanteel','context','source_claim','馆藏说明记载约翰是钟匠阿哈苏埃鲁斯一世·弗罗曼蒂尔的儿子。此边指向家族记录。',['source:met-fromanteel-family']],
   ]},
  {id:'mb05',label:'梅森通信与概率问题',url:'https://www.york.ac.uk/depts/maths/histstat/pascal.htm',
   entry:['letters','probability','fermat','printing'],rows:[

@@ -1,3 +1,4 @@
+import {layeredLayout} from '../../../../packages/layout-engine/src/local-layout.js';
 import {loadInitial} from '../workspace';
 import {resolveRecordLabel} from '../presentation';
 import {
@@ -86,7 +87,7 @@ const backgroundNode=new MeshBasicMaterial({color:'#899ba5',transparent:true,opa
 const backgroundEdge=new LineBasicMaterial({color:'#8396a2',transparent:true,opacity:.23});
 let displayedSection=-1;
 let selectedMember:Mesh|undefined;
-void loadInitial('history-seed').then(workspace=>{
+void loadInitial('history-seed').then(async workspace=>{
   const context=workspace.contexts?.find(document=>document.context.id==='context:timekeeping');
   if(!context)return;
   const records=workspace.editor.snapshot.records;
@@ -109,6 +110,13 @@ void loadInitial('history-seed').then(workspace=>{
     });
     return ids;
   });
+  const edges=[...relations.values()].flatMap(relation=>{
+    if(relation.fields.status==='rejected'||relation.fields.status==='inference')return [];
+    const ids=[...new Set(Object.values(relation.roles).flat())].filter(id=>positions.has(id));
+    return ids.slice(1).map(target=>({source:ids[0]!,target}));
+  });
+  const {positions:relatedPositions}=await layeredLayout.layout({nodes:[...positions.keys()],edges,constraints:[]});
+  const extent=Math.max(1,...Object.values(relatedPositions).map(point=>Math.abs(point.x)));
   for(const [id,entry] of positions){
     const node=new Mesh(memberGeometry,layers[2]!.nodeMaterial);
     const featuredIndex=featuredIds.indexOf(id);
@@ -116,7 +124,11 @@ void loadInitial('history-seed').then(workspace=>{
       const [x,y]=coordinates[2][featuredIndex]!;
       node.position.set(x,y,0);
     }
-    else node.position.copy(entry.sum).divideScalar(entry.count);
+    else {
+      node.position.copy(entry.sum).divideScalar(entry.count);
+      const related=relatedPositions[id];
+      if(related)node.position.lerp(new Vector3(related.x*4/extent,-related.y*4/extent,0),.65);
+    }
     const record=records.get(id)!;
     node.userData={recordId:id,label:resolveRecordLabel(record,workspace.presentation)||id};
     nodes.set(id,node);

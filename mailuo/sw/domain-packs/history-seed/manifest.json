@@ -111,8 +111,8 @@
     {
       "path": "bundles/mb04/relations.jsonl",
       "kind": "relation",
-      "count": 14,
-      "sha256": "1dde4c66ffb1e09d56e38fb837b1dba5144f35860ec4f84fc4241bb5ec232041"
+      "count": 15,
+      "sha256": "fb99f989605b11e6aeb336fa4549d5c1716b168554d9aeea745fc867a401c800"
     },
     {
       "path": "bundles/mb05/records.jsonl",
@@ -165,8 +165,8 @@
     {
       "path": "data/sources/seed-bibliography.jsonl",
       "kind": "source",
-      "count": 10,
-      "sha256": "076320af7f90df156341c2bea24cb8e48513de365ed0b20be07b03c345188524"
+      "count": 11,
+      "sha256": "343dcf3686c1ad5996aaeb64334f02c2d3280f417ec26b65c09419bd2b82ecc0"
     }
   ],
   "indexes": {
