@@ -829,7 +829,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     propsRef.current.onSelect(recordId);
     if(levelRef.current!==overviewLevelRef.current)navigator.noteFocus(recordId);
     const position=focusPositionFor(recordId);
-    if(position)rigInstance.focusNode(position,{duration:motionRef.current.focusMs});
+    if(position)rigInstance.focusNode(position,{distance:rigInstance.getState().distance,duration:motionRef.current.focusMs});
   },[focusPositionFor,navigator]);
 
   const handleSetViewOffset=useCallback((offset:{x:number;y:number}|null)=>{setDebugViewOffset(offset);},[]);
@@ -861,6 +861,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[]);
 
   const handle=useMemo<SpatialHandle>(()=>({
+    focus:handleFocus,
     fitMacro:handleFitMacro,
     enterDetail:handleEnterDetail,
     zoomTo:handleZoomTo,
@@ -868,7 +869,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     setQuality:handleSetQuality,
     snapshot:handleSnapshot,
     toggleReducedMotion:handleToggleReducedMotion,
-  }),[handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSetQuality,handleSnapshot,handleToggleReducedMotion]);
+  }),[handleFocus,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSetQuality,handleSnapshot,handleToggleReducedMotion]);
 
   useEffect(()=>{
     propsRef.current.handleRef.current=handle;

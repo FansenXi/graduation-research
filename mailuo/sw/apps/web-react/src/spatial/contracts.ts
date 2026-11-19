@@ -188,6 +188,7 @@ export interface SpatialRuntimeSnapshot {
 }
 
 export interface SpatialHandle {
+  focus(recordId:string):void;
   fitMacro():void;
   enterDetail(recordId?:string):void;
   zoomTo(zoom:number):void;

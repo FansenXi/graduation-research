@@ -39,6 +39,7 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
   const sharedSections=scopedSectionId&&selectedSections.has(scopedSectionId)
     ?document?.sections.filter(section=>section.id!==scopedSectionId&&selectedSections.has(section.id))??[]:[];
   const relationLinks=[];
+  const legacyRelationLabels:Record<string,string>={'history.rel.associated_with':'参与活动','history.rel.documented_by':'文献记载'};
   if(document&&scopedSectionId&&selectedSections.has(scopedSectionId)){
     const seen=new Set<string>();
     for(const relation of snapshot.relations.values()){
@@ -56,7 +57,7 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
         if(seen.has(key))continue;
         seen.add(key);
         relationLinks.push({key,recordId,sectionId:section.id,
-          label:(type?.label??relation.typeId)+' → '+String(record.fields.name??record.id)+' · '+section.label});
+          label:(type?.label??legacyRelationLabels[relation.typeId]??'关联记录')+' → '+String(record.fields.name??record.id)+' · '+section.label});
       }
     }
   }

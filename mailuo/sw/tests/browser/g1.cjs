@@ -403,11 +403,22 @@ async function verifySharedRecordNavigation(browser,renderer='2d'){
   assert.equal(await manufacturing.getAttribute('aria-pressed'),'true');
   assert.equal(await coster.getAttribute('aria-pressed'),'true');
   await page.getByLabel('沿关系查看其他研究单元').waitFor();
-  await page.getByRole('button',{name:/→ 科斯特与弗罗曼蒂尔订立作坊合同 · 作坊协作与技术传播/}).click();
+  await page.getByRole('button',{name:/参与活动 → 科斯特与弗罗曼蒂尔订立作坊合同 · 作坊协作与技术传播/}).click();
   assert.equal(await page.getByRole('button',{name:'科斯特与弗罗曼蒂尔订立作坊合同',exact:true}).getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'返回上一研究单元',exact:true}).click();
   assert.equal(await manufacturing.getAttribute('aria-pressed'),'true');
   assert.equal(await coster.getAttribute('aria-pressed'),'true');
+  if(renderer==='3d'){
+    await page.waitForFunction(()=>{
+      const debug=window.__spatialDebug;
+      const view=debug?.snapshot();
+      const node=debug?.diagnose()?.nodes.find(node=>node.entityId==='coster');
+      const canvas=document.querySelector('.spatial-canvas-host canvas')?.getBoundingClientRect();
+      const panel=document.querySelector('.inspector')?.getBoundingClientRect();
+      return view?.selectedId==='coster'&&!view.animating&&node?.frame?.visible&&node.screen.inFront&&
+        canvas&&panel&&node.screen.x>24&&node.screen.x+canvas.left<panel.left-40;
+    });
+  }
   console.log(renderer,'PASS shared Coster record connects research units and preserves focus on return');
   await page.context().close();
 }
