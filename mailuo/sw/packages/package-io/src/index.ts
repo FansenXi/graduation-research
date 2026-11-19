@@ -1,8 +1,9 @@
 import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
-import {WorkspaceEditor} from '../../command-engine/src/index.js';
+import {WorkspaceEditor,validateGraphFieldReferences} from '../../command-engine/src/index.js';
 import {ViewEditor} from '../../view-engine/src/index.js';
+import {parseResearchContextDocuments,parseResearchContextVersion} from '../../context-engine/src/index.js';
 export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];contextVersions?:unknown[];organization?:DataOrganization;}
 export function exportPack(id:string,s:GraphSnapshot,schema:SchemaRegistry,views:ViewDefinition[]=[],contexts:unknown[]=[]):PortablePack{
  return {format:'mailuo-workspace',formatVersion:'0.5.1',id,schema:schema.toJSON(),records:[...s.records.values()],relations:[...s.relations.values()],sources:[...s.sources.values()],views:structuredClone(views),contexts:structuredClone(contexts)};
@@ -80,4 +81,166 @@ export function importPackArchive(bytes:Uint8Array):ReturnType<typeof importPack
   if(manifest.format!=='mailuo-archive'||manifest.version!==1||typeof manifest.packId!=='string')throw Error('invalid archive manifest');
   const pack:PortablePack={format:'mailuo-workspace',formatVersion:'0.5.1',id:manifest.packId,schema:JSON.parse(files['schema.json']!),records:JSON.parse(files['records.json']!),relations:JSON.parse(files['relations.json']!),sources:JSON.parse(files['sources.json']!),views:JSON.parse(files['views.json']!),organization:files['organization.json']!==undefined?JSON.parse(files['organization.json']):undefined,contextVersions:files['context-versions.json']!==undefined?JSON.parse(files['context-versions.json']):undefined,contexts:files['contexts.json']?JSON.parse(files['contexts.json']):undefined};
   return importPack(pack);
+}
+
+/** V2 carries exchange resources separately from historical records. */
+export interface ExchangeFile {path:string;size:number;sha256:string;base64:string;}
+export type ExchangeOrigin =
+  | {kind:'directory';directories:string[];files:ExchangeFile[];manifestSha256:string}
+  | {kind:'workspace'|'schema'|'archive';name:string;size:number;sha256:string;base64:string};
+export interface WorkspaceExchange {format:'mailuo-exchange';version:1;origin?:ExchangeOrigin;displacedRoot?:Record<string,unknown>;[key:string]:unknown;}
+export type PortablePackV2=Omit<PortablePack,'formatVersion'> & {formatVersion:'0.5.2';exchange:WorkspaceExchange;[key:string]:unknown};
+export interface DecodedWorkspaceV2 {
+  /** The complete JSON value, including opaque schema and root fields. Persist this, not a reconstructed editor. */
+  raw:PortablePackV2;
+  editor:WorkspaceEditor;
+  views:ViewDefinition[];
+  contexts?:unknown[];
+  contextVersions?:unknown[];
+  organization?:DataOrganization;
+}
+
+/** Parse JSON without silently discarding duplicate keys or changing its numeric values. */
+export function parseExactJson(text:string,label='JSON'):unknown {
+  let parsed:unknown;try{parsed=JSON.parse(text);}catch(error){throw Error(`invalid JSON in ${label}: ${error instanceof Error?error.message:String(error)}`);}
+  let at=0;
+  const whitespace=()=>{while(at<text.length&&/\s/.test(text[at]!))at++;};
+  const string=()=>{const start=at++;while(at<text.length){if(text[at]==='\\'){at+=2;continue;}if(text[at++]==='"')break;}return JSON.parse(text.slice(start,at)) as string;};
+  function numberValue(token:string):string {
+    const match=/^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(token);
+    if(!match)return token;
+    const fraction=match[3]??'',raw=(match[2]!+fraction).replace(/^0+/,'');
+    if(!raw)return match[1]?'negative-zero':'zero';
+    const digits=raw.replace(/0+$/,''),exponent=BigInt(match[4]??'0')-BigInt(fraction.length)+BigInt(raw.length-digits.length);
+    return `${match[1]}${digits}e${exponent}`;
+  }
+  function value(path:string):void {
+    whitespace();const c=text[at];
+    if(c==='{'){
+      at++;whitespace();const keys=new Set<string>();if(text[at]==='}'){at++;return;}
+      while(true){whitespace();const key=string();if(keys.has(key))throw Error(`duplicate JSON key ${JSON.stringify(key)} in ${label} at ${path}`);keys.add(key);whitespace();at++;value(`${path}[${JSON.stringify(key)}]`);whitespace();if(text[at++]==='}')break;}
+    }else if(c==='['){
+      at++;whitespace();if(text[at]===']'){at++;return;}let index=0;
+      while(true){value(`${path}[${index++}]`);whitespace();if(text[at++]===']')break;}
+    }else if(c==='"')string();
+    else{
+      const start=at;while(at<text.length&&!/[\s,\]}]/.test(text[at]!))at++;
+      const token=text.slice(start,at);
+      if(/^-?\d/.test(token)){
+        const number=Number(token),roundtrip=JSON.stringify(number);
+        if(!Number.isFinite(number)||numberValue(token)!==numberValue(roundtrip))throw Error(`JSON number cannot be preserved in ${label} at ${path}: ${token}`);
+      }
+    }
+  }
+  value('$');return parsed;
+}
+
+function checkJsonValue(value:unknown,path:string,seen:Set<object>):void {
+  if(value===null||typeof value==='string'||typeof value==='boolean')return;
+  if(typeof value==='number'){if(!Number.isFinite(value)||Object.is(value,-0))throw Error(`${path} contains a non-preservable number`);return;}
+  if(typeof value!=='object')throw Error(`${path} is not a JSON value`);
+  if(seen.has(value))throw Error(`${path} contains a cycle`);
+  if(!Array.isArray(value)&&Object.getPrototypeOf(value)!==Object.prototype&&Object.getPrototypeOf(value)!==null)throw Error(`${path} is not a JSON object`);
+  seen.add(value);
+  if(Array.isArray(value))for(let i=0;i<value.length;i++){if(!Object.hasOwn(value,i))throw Error(`${path}[${i}] is missing`);checkJsonValue(value[i],`${path}[${i}]`,seen);}
+  else for(const [key,item] of Object.entries(value))checkJsonValue(item,`${path}[${JSON.stringify(key)}]`,seen);
+  seen.delete(value);
+}
+
+export function safeExchangePath(path:unknown):string {
+  if(typeof path!=='string'||!path||path.startsWith('/')||path.includes('\\')||/[\x00-\x1f:*?"<>|]/.test(path)||
+    path.split('/').some(part=>!part||part==='.'||part==='..'||/[ .]$/.test(part)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)))
+    throw Error(`unsafe exchange path: ${String(path)}`);
+  return path;
+}
+function bytesFromBase64(raw:unknown,label:string):Uint8Array {
+  if(typeof raw!=='string'||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(raw))throw Error(`invalid base64: ${label}`);
+  let text:string;try{text=atob(raw);}catch{throw Error(`invalid base64: ${label}`);}
+  if(btoa(text)!==raw)throw Error(`non-canonical base64: ${label}`);
+  return Uint8Array.from(text,c=>c.charCodeAt(0));
+}
+export function decodeExchangeBytes(raw:string,label='resource'):Uint8Array{return bytesFromBase64(raw,label);}
+async function checkBytes(entry:{size?:unknown;sha256?:unknown;base64?:unknown},label:string):Promise<void>{
+  if(!Number.isSafeInteger(entry.size)||Number(entry.size)<0||typeof entry.sha256!=='string'||!/^[0-9a-f]{64}$/.test(entry.sha256))throw Error(`invalid resource descriptor: ${label}`);
+  const bytes=bytesFromBase64(entry.base64,label);
+  if(bytes.length!==entry.size)throw Error(`resource size mismatch: ${label}`);
+  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes as Uint8Array<ArrayBuffer>))].map(x=>x.toString(16).padStart(2,'0')).join('');
+  if(hash!==entry.sha256)throw Error(`resource checksum mismatch: ${label}`);
+}
+async function validateExchange(exchange:unknown):Promise<void>{
+  if(!exchange||typeof exchange!=='object'||Array.isArray(exchange))throw Error('workspace.exchange must be an object');
+  const e=exchange as WorkspaceExchange;
+  if(e.format!=='mailuo-exchange'||e.version!==1)throw Error('unsupported workspace.exchange');
+  if(e.displacedRoot!==undefined&&(!e.displacedRoot||typeof e.displacedRoot!=='object'||Array.isArray(e.displacedRoot)))throw Error('invalid exchange.displacedRoot');
+  if(e.origin===undefined)return;
+  const origin=e.origin;
+  if(!origin||typeof origin!=='object'||Array.isArray(origin))throw Error('invalid exchange.origin');
+  if(origin.kind==='directory'){
+    if(!Array.isArray(origin.directories)||!Array.isArray(origin.files))throw Error('invalid directory origin');
+    const names=new Map<string,string>();
+    function add(path:unknown,kind:string):string{
+      const p=safeExchangePath(path),key=p.normalize('NFC').toLowerCase();
+      if(names.has(key))throw Error(`duplicate or colliding exchange path: ${p} and ${names.get(key)}`);
+      names.set(key,p);return p;
+    }
+    for(const path of origin.directories)add(path,'directory');
+    for(const file of origin.files){if(!file||typeof file!=='object'||Array.isArray(file))throw Error('invalid directory origin file');add(file.path,'file');await checkBytes(file,file.path);}
+    const dirs=new Set(origin.directories.map(p=>p.normalize('NFC').toLowerCase()));
+    for(const path of [...origin.directories,...origin.files.map(f=>f.path)]){
+      const segments=path.split('/');segments.pop();
+      if(segments.length&&!dirs.has(segments.join('/').normalize('NFC').toLowerCase()))throw Error(`missing parent directory in exchange: ${path}`);
+    }
+    const manifest=origin.files.find(f=>f.path==='manifest.json');
+    if(!manifest||typeof origin.manifestSha256!=='string'||origin.manifestSha256!==manifest.sha256)throw Error('missing or mismatched original manifest.json');
+  }else if(origin.kind==='workspace'||origin.kind==='schema'||origin.kind==='archive'){
+    if(typeof origin.name!=='string'||!origin.name||origin.name.includes('/')||origin.name.includes('\\'))throw Error('invalid source filename');
+    await checkBytes(origin,`origin ${origin.name}`);
+  }else throw Error('unsupported exchange.origin kind');
+}
+
+/** Validate V2 while preserving the raw JSON alongside the editor projection. */
+export async function decodeWorkspaceV2(text:string):Promise<DecodedWorkspaceV2>{
+  const raw=parseExactJson(text,'workspace') as PortablePackV2;
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!=='0.5.2')throw Error('unsupported V2 workspace');
+  checkJsonValue(raw,'workspace',new Set());
+  for(const key of ['records','relations','sources','views'] as const){
+    if(!Array.isArray(raw[key]))throw Error(`workspace.${key} must be an array`);
+    for(const [i,item] of raw[key].entries())if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.id!=='string'||!item.id.trim())throw Error(`workspace.${key}[${i}].id must be a non-empty string`);
+  }
+  for(const key of ['contexts','contextVersions'] as const)if(raw[key]!==undefined&&!Array.isArray(raw[key]))throw Error(`workspace.${key} must be an array`);
+  await validateExchange(raw.exchange);
+  // Existing graph validation is used without changing the old importer's version contract.
+  const imported=importPack({...raw,formatVersion:'0.5.1'});
+  validateGraphFieldReferences(imported.editor.snapshot,imported.editor.schema);
+  const snapshot=imported.editor.snapshot;
+  const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
+  if(raw.contexts!==undefined)parseResearchContextDocuments(raw.contexts,refs);
+  if(raw.contextVersions!==undefined){
+    const seen=new Set<string>();
+    for(const doc of raw.contextVersions){const item=parseResearchContextVersion(doc),key=JSON.stringify([item.context.id,item.context.version]);if(seen.has(key))throw Error(`duplicate context version: ${key}`);seen.add(key);}
+  }
+  return {raw,...imported};
+}
+
+export async function encodePackArchiveV2(raw:PortablePackV2):Promise<Uint8Array>{
+  checkJsonValue(raw,'workspace',new Set());
+  const text=JSON.stringify(raw);
+  const decoded=await decodeWorkspaceV2(text);
+  const bytes=encodeZip({'manifest.json':JSON.stringify({format:'mailuo-archive',version:2,packId:decoded.raw.id}),'workspace.json':text});
+  // Re-read under the same limits as the decoder before returning an archive.
+  await decodePackArchiveV2(bytes);
+  return bytes;
+}
+export async function decodePackArchiveV2(bytes:Uint8Array):Promise<DecodedWorkspaceV2>{
+  const files=decodeZip(bytes);
+  const count=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint16(bytes.byteLength-12,true);
+  if(Object.keys(files).length!==count)throw Error('archive contains an entry that cannot be represented safely');
+  for(const key of Object.keys(files))if(!['manifest.json','workspace.json'].includes(key))throw Error(`unsupported archive resource: ${key}`);
+  if(files['manifest.json']===undefined||files['workspace.json']===undefined)throw Error('missing V2 archive manifest.json or workspace.json');
+  const manifest=parseExactJson(files['manifest.json'],'archive manifest.json') as Record<string,unknown>;
+  if(!manifest||manifest.format!=='mailuo-archive'||manifest.version!==2||typeof manifest.packId!=='string')throw Error('unsupported V2 archive manifest');
+  for(const key of Object.keys(manifest))if(!['format','version','packId'].includes(key))throw Error(`unsupported archive manifest field: ${key}`);
+  const result=await decodeWorkspaceV2(files['workspace.json']);
+  if(result.raw.id!==manifest.packId)throw Error('archive packId does not match workspace.id');
+  return result;
 }
