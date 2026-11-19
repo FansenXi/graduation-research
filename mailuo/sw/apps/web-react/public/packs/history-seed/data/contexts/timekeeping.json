@@ -1,0 +1,505 @@
+{
+  "format": "mailuo-research-context",
+  "formatVersion": "0.1",
+  "context": {
+    "id": "context:timekeeping",
+    "typeId": "research.context",
+    "label": "摆研究、钟表制造与航海计时",
+    "description": "根据现有科技史种子语料编排的研究语境示例。",
+    "focusRecordIds": [
+      "pendulum",
+      "measurement"
+    ],
+    "macroAnchorIds": [
+      "pendulum",
+      "measurement",
+      "craft",
+      "navigation",
+      "galobs"
+    ],
+    "sourceIds": [
+      "seed:source:mb04"
+    ],
+    "activityRecordIds": [
+      "clockmaking",
+      "sea-trial"
+    ],
+    "sectionIds": [
+      "context:timekeeping:section:pendulum",
+      "context:timekeeping:section:clocks",
+      "context:timekeeping:section:at-sea"
+    ],
+    "anchorIds": [
+      "context:timekeeping:section:pendulum:anchor:pendulum",
+      "context:timekeeping:section:pendulum:anchor:measurement",
+      "context:timekeeping:section:clocks:anchor:craft",
+      "context:timekeeping:section:clocks:anchor:measurement",
+      "context:timekeeping:section:at-sea:anchor:navigation",
+      "context:timekeeping:section:at-sea:anchor:measurement",
+      "context:timekeeping:section:at-sea:anchor:galobs"
+    ],
+    "pathIds": [
+      "context:timekeeping:path"
+    ],
+    "viewIds": [
+      "context:timekeeping:view:topic_overview",
+      "context:timekeeping:view:activity_view",
+      "context:timekeeping:view:evidence_view"
+    ],
+    "claimIds": [],
+    "status": "draft",
+    "author": "脉络项目",
+    "version": 1,
+    "createdAt": "2026-11-18T00:00:00+08:00",
+    "updatedAt": "2026-11-18T00:00:00+08:00",
+    "revisionHistory": [
+      {
+        "revision": 1,
+        "at": "2026-11-18T00:00:00+08:00",
+        "author": "脉络项目",
+        "summary": "从种子语料生成研究语境",
+        "ops": 0
+      }
+    ],
+    "coverageGaps": [
+      "现有分片仅覆盖选定实例。待补原始文献位置及部分关系的证据核查。"
+    ]
+  },
+  "sections": [
+    {
+      "id": "context:timekeeping:section:pendulum",
+      "contextId": "context:timekeeping",
+      "label": "摆的研究问题",
+      "order": 0,
+      "membershipIds": [
+        "context:timekeeping:section:pendulum:isochronism",
+        "context:timekeeping:section:pendulum:galileo",
+        "context:timekeeping:section:pendulum:m:huygens"
+      ]
+    },
+    {
+      "id": "context:timekeeping:section:clocks",
+      "contextId": "context:timekeeping",
+      "label": "摆钟与制造实践",
+      "order": 1,
+      "membershipIds": [
+        "context:timekeeping:section:clocks:pendulum-clock",
+        "context:timekeeping:section:clocks:coster",
+        "context:timekeeping:section:clocks:fromanteel",
+        "context:timekeeping:section:clocks:clockmaking"
+      ]
+    },
+    {
+      "id": "context:timekeeping:section:at-sea",
+      "contextId": "context:timekeeping",
+      "label": "航海应用与使用限制",
+      "order": 2,
+      "membershipIds": [
+        "context:timekeeping:section:at-sea:sea-trial"
+      ]
+    }
+  ],
+  "memberships": [
+    {
+      "id": "context:timekeeping:section:pendulum:isochronism",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:pendulum",
+      "subject": {
+        "id": "isochronism",
+        "kind": "record"
+      },
+      "role": "history.knowledge_topic",
+      "reason": "供专题读者检索摆的研究问题相关记录。",
+      "order": 0,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索摆的研究问题相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:pendulum:galileo",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:pendulum",
+      "subject": {
+        "id": "galileo",
+        "kind": "record"
+      },
+      "role": "history.knowledge_topic",
+      "reason": "供专题读者检索摆的研究问题相关记录。",
+      "order": 1,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索摆的研究问题相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:pendulum:m:huygens",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:pendulum",
+      "subject": {
+        "id": "m:huygens",
+        "kind": "record"
+      },
+      "role": "history.person",
+      "reason": "供专题读者检索摆的研究问题相关记录。",
+      "order": 2,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索摆的研究问题相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:clocks:pendulum-clock",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:clocks",
+      "subject": {
+        "id": "pendulum-clock",
+        "kind": "record"
+      },
+      "role": "history.instrument",
+      "reason": "供专题读者检索摆钟与制造实践相关记录。",
+      "order": 0,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索摆钟与制造实践相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:clocks:coster",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:clocks",
+      "subject": {
+        "id": "coster",
+        "kind": "record"
+      },
+      "role": "history.person",
+      "reason": "供专题读者检索摆钟与制造实践相关记录。",
+      "order": 1,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索摆钟与制造实践相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:clocks:fromanteel",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:clocks",
+      "subject": {
+        "id": "fromanteel",
+        "kind": "record"
+      },
+      "role": "history.person",
+      "reason": "供专题读者检索摆钟与制造实践相关记录。",
+      "order": 2,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索摆钟与制造实践相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:clocks:clockmaking",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:clocks",
+      "subject": {
+        "id": "clockmaking",
+        "kind": "activity"
+      },
+      "role": "history.practice",
+      "reason": "供专题读者检索摆钟与制造实践相关记录。",
+      "order": 3,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索摆钟与制造实践相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:at-sea:sea-trial",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:at-sea",
+      "subject": {
+        "id": "sea-trial",
+        "kind": "activity"
+      },
+      "role": "history.research_practice",
+      "reason": "供专题读者检索航海应用与使用限制相关记录。",
+      "order": 0,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索航海应用与使用限制相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    }
+  ],
+  "anchors": [
+    {
+      "id": "context:timekeeping:section:pendulum:anchor:pendulum",
+      "contextId": "context:timekeeping",
+      "subject": {
+        "kind": "section",
+        "id": "context:timekeeping:section:pendulum"
+      },
+      "macroRecordId": "pendulum",
+      "weight": 1,
+      "basis": "researcher_defined",
+      "reason": "将「摆的研究问题」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「摆的研究问题」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:timekeeping:section:pendulum:anchor:measurement",
+      "contextId": "context:timekeeping",
+      "subject": {
+        "kind": "section",
+        "id": "context:timekeeping:section:pendulum"
+      },
+      "macroRecordId": "measurement",
+      "weight": 0.85,
+      "basis": "researcher_defined",
+      "reason": "将「摆的研究问题」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「摆的研究问题」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:timekeeping:section:clocks:anchor:craft",
+      "contextId": "context:timekeeping",
+      "subject": {
+        "kind": "section",
+        "id": "context:timekeeping:section:clocks"
+      },
+      "macroRecordId": "craft",
+      "weight": 1,
+      "basis": "researcher_defined",
+      "reason": "将「摆钟与制造实践」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「摆钟与制造实践」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:timekeeping:section:clocks:anchor:measurement",
+      "contextId": "context:timekeeping",
+      "subject": {
+        "kind": "section",
+        "id": "context:timekeeping:section:clocks"
+      },
+      "macroRecordId": "measurement",
+      "weight": 0.85,
+      "basis": "researcher_defined",
+      "reason": "将「摆钟与制造实践」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「摆钟与制造实践」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:timekeeping:section:at-sea:anchor:navigation",
+      "contextId": "context:timekeeping",
+      "subject": {
+        "kind": "section",
+        "id": "context:timekeeping:section:at-sea"
+      },
+      "macroRecordId": "navigation",
+      "weight": 1,
+      "basis": "researcher_defined",
+      "reason": "将「航海应用与使用限制」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「航海应用与使用限制」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:timekeeping:section:at-sea:anchor:measurement",
+      "contextId": "context:timekeeping",
+      "subject": {
+        "kind": "section",
+        "id": "context:timekeeping:section:at-sea"
+      },
+      "macroRecordId": "measurement",
+      "weight": 0.9,
+      "basis": "researcher_defined",
+      "reason": "将「航海应用与使用限制」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「航海应用与使用限制」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:timekeeping:section:at-sea:anchor:galobs",
+      "contextId": "context:timekeeping",
+      "subject": {
+        "kind": "section",
+        "id": "context:timekeeping:section:at-sea"
+      },
+      "macroRecordId": "galobs",
+      "weight": 0.84,
+      "basis": "researcher_defined",
+      "reason": "将「航海应用与使用限制」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「航海应用与使用限制」回映到相关骨架区域。"
+        }
+      ]
+    }
+  ],
+  "paths": [
+    {
+      "id": "context:timekeeping:path",
+      "contextId": "context:timekeeping",
+      "label": "专题阅读路径",
+      "order": 0,
+      "steps": [
+        {
+          "sectionId": "context:timekeeping:section:pendulum"
+        },
+        {
+          "sectionId": "context:timekeeping:section:clocks"
+        },
+        {
+          "sectionId": "context:timekeeping:section:at-sea"
+        }
+      ],
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "编排阅读顺序。"
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "id": "context:timekeeping:view:topic_overview",
+      "contextId": "context:timekeeping",
+      "level": "topic_overview",
+      "label": "专题概览",
+      "visibleSectionIds": [
+        "context:timekeeping:section:pendulum",
+        "context:timekeeping:section:clocks",
+        "context:timekeeping:section:at-sea"
+      ]
+    },
+    {
+      "id": "context:timekeeping:view:activity_view",
+      "contextId": "context:timekeeping",
+      "level": "activity_view",
+      "label": "研究活动",
+      "visibleSectionIds": [
+        "context:timekeeping:section:pendulum",
+        "context:timekeeping:section:clocks",
+        "context:timekeeping:section:at-sea"
+      ]
+    },
+    {
+      "id": "context:timekeeping:view:evidence_view",
+      "contextId": "context:timekeeping",
+      "level": "evidence_view",
+      "label": "对象及证据",
+      "visibleSectionIds": [
+        "context:timekeeping:section:pendulum",
+        "context:timekeeping:section:clocks",
+        "context:timekeeping:section:at-sea"
+      ]
+    }
+  ],
+  "claims": [],
+  "episodes": [
+    {
+      "id": "context:timekeeping:section:pendulum:episode",
+      "sectionId": "context:timekeeping:section:pendulum",
+      "label": "摆的研究问题",
+      "question": "摆的研究涉及哪些计时问题？",
+      "membershipIds": [
+        "context:timekeeping:section:pendulum:isochronism",
+        "context:timekeeping:section:pendulum:galileo",
+        "context:timekeeping:section:pendulum:m:huygens"
+      ],
+      "claimIds": []
+    },
+    {
+      "id": "context:timekeeping:section:clocks:episode",
+      "sectionId": "context:timekeeping:section:clocks",
+      "label": "摆钟与制造实践",
+      "question": "摆钟的制造怎样连接设计与工匠实践？",
+      "membershipIds": [
+        "context:timekeeping:section:clocks:pendulum-clock",
+        "context:timekeeping:section:clocks:coster",
+        "context:timekeeping:section:clocks:fromanteel",
+        "context:timekeeping:section:clocks:clockmaking"
+      ],
+      "claimIds": []
+    },
+    {
+      "id": "context:timekeeping:section:at-sea:episode",
+      "sectionId": "context:timekeeping:section:at-sea",
+      "label": "航海应用与使用限制",
+      "question": "船上使用为计时提出了哪些条件？",
+      "membershipIds": [
+        "context:timekeeping:section:at-sea:sea-trial"
+      ],
+      "claimIds": []
+    }
+  ]
+}

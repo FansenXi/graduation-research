@@ -1,0 +1,7 @@
+{"id":"air-pump","typeId":"history.instrument","schemaVersion":1,"fields":{"name":"空气泵","date_hint":1659,"domain":"mb03","tier":"micro","review":"candidate"}}
+{"id":"air-experiment","typeId":"history.research_practice","schemaVersion":1,"fields":{"name":"空气泵实验","date_hint":1660,"domain":"mb03","tier":"micro","review":"candidate"}}
+{"id":"cock","typeId":"history.person","schemaVersion":1,"fields":{"name":"克里斯托弗·科克","date_hint":1665,"domain":"mb03","tier":"micro","review":"candidate"}}
+{"id":"microscope","typeId":"history.instrument","schemaVersion":1,"fields":{"name":"复合显微镜","date_hint":1665,"domain":"mb03","tier":"micro","review":"candidate"}}
+{"id":"drawings","typeId":"history.research_practice","schemaVersion":1,"fields":{"name":"显微观察与绘图","date_hint":1665,"domain":"mb03","tier":"micro","review":"candidate"}}
+{"id":"micrographia","typeId":"history.work","schemaVersion":1,"fields":{"name":"《显微图谱》","date_hint":1665,"domain":"mb03","tier":"micro","review":"candidate"}}
+{"id":"transactions","typeId":"history.work","schemaVersion":1,"fields":{"name":"《哲学汇刊》","date_hint":1665,"domain":"mb03","tier":"micro","review":"candidate"}}

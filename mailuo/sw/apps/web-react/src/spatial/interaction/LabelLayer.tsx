@@ -1,0 +1,411 @@
+import {useEffect, useRef} from 'react';
+import {Vector3} from 'three';
+import type {PerspectiveCamera} from 'three';
+import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, SpatialAdapterResult} from '../contracts.js';
+import type {SpatialProjection, SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
+import type {SpatialRuntime} from '../runtime.js';
+import {visualTokens} from '../visual-tokens.js';
+
+export interface ScreenPositionEntry {
+  renderId:string;
+  entityId?:string;
+  /** Top-left corner of the label box in canvas CSS pixels. */
+  x:number;
+  y:number;
+  width:number;
+  height:number;
+  /** Anchor (node centre) in canvas CSS pixels. */
+  anchorX:number;
+  anchorY:number;
+  visible:boolean;
+  priority:number;
+  layerId:string;
+  kind:LabelRecord['kind'];
+}
+export type ScreenPositionTable=Map<string,ScreenPositionEntry>;
+
+export interface LabelLayerProps {
+  projection:SpatialProjection|null;
+  adapter:SpatialAdapterResult|null;
+  labels:Map<string,LabelRecord>|null;
+  camera:CameraRigLike|null;
+  runtime:SpatialRuntime;
+  motion:MotionConfig;
+  quality:QualitySettings;
+  selectedId:string|null;
+  hoveredRenderId:string|null;
+  reducedMotion:boolean;
+  /** Shared table filled every update; pointer picking / verification can read it without React state. */
+  screenPositions:{current:ScreenPositionTable};
+  onVisibleCount?:(count:number)=>void;
+}
+
+interface LabelElement {
+  el:HTMLDivElement;
+  text:HTMLSpanElement;
+  sub:HTMLSpanElement;
+  record:LabelRecord;
+  node:SpatialNode;
+}
+
+interface Rect {x:number;y:number;width:number;height:number;}
+
+const MARGIN=8;
+const LABEL_GAP_PX=visualTokens.size.labelGapPx;
+const OVERLAP_PADDING=3;
+const MIN_INTERVAL_MS=16;
+const MAX_INTERVAL_MS=33;
+
+const clamp=(value:number,min:number,max:number)=>value<min?min:value>max?max:value;
+const finite=(value:number,fallback:number)=>Number.isFinite(value)?value:fallback;
+
+const overlaps=(a:Rect,b:Rect,padding:number):boolean=>
+  a.x<b.x+b.width+padding&&a.x+a.width+padding>b.x&&a.y<b.y+b.height+padding&&a.y+a.height+padding>b.y;
+
+const projectionScratch=new Vector3();
+function projectToCanvas(camera:PerspectiveCamera,position:Vec3,width:number,height:number):{x:number;y:number;ndcZ:number;visible:boolean}|null{
+  projectionScratch.set(position[0],position[1],position[2]).project(camera);
+  const ndcX=projectionScratch.x,ndcY=projectionScratch.y,ndcZ=projectionScratch.z;
+  if(!Number.isFinite(ndcZ)||!Number.isFinite(ndcX)||!Number.isFinite(ndcY))return null;
+  return {
+    x:(ndcX*.5+.5)*width,
+    y:(-ndcY*.5+.5)*height,
+    ndcZ,
+    visible:ndcZ>-1&&ndcZ<1&&Math.abs(ndcX)<=1.06&&Math.abs(ndcY)<=1.06,
+  };
+}
+
+let measureCanvas:HTMLCanvasElement|null=null;
+let measureContext:CanvasRenderingContext2D|null=null;
+function measureLabelWidth(measure:{cache:Map<string,number>},text:string,fontSize:number,maxWidth:number):number{
+  const key=`${fontSize}|${text}`;
+  const cached=measure.cache.get(key);
+  if(cached!==undefined)return Math.min(cached,maxWidth)+LABEL_GAP_PX;
+  let width=text.length*fontSize*.62;
+  try{
+    if(!measureCanvas){measureCanvas=document.createElement('canvas');measureContext=measureCanvas.getContext('2d');}
+    const context=measureContext;
+    if(context){
+      context.font=`${fontSize}px ${visualTokens.typography.family}`;
+      width=context.measureText(text).width;
+    }
+  }catch{/* text metrics are best effort */}
+  width=clamp(width,12,maxWidth);
+  if(measure.cache.size>600)measure.cache.clear();
+  measure.cache.set(key,width);
+  return width+LABEL_GAP_PX;
+}
+
+function tierMaxWidth(tier:QualitySettings['tier']):number{
+  if(tier==='2d')return 118;
+  if(tier==='lite')return 138;
+  return 168;
+}
+
+/**
+ * DOM label overlay for the spatial canvas.
+ *
+ * Labels are plain DOM elements (constant screen size) positioned imperatively from the camera projection.
+ * The layout pass is throttled to roughly 30 Hz and never touches React state, so the WebGL scene and the
+ * camera can run at 60 fps without re-rendering the React tree. Priority ordering, greedy overlap
+ * suppression, edge avoidance and layer-weight dimming keep the picture readable; long names are truncated
+ * by CSS while `title` keeps the full text.
+ *
+ * The component also fills a shared screen-position table, so pointer tooling and verification scripts can
+ * address labels without going through React.
+ */
+export function LabelLayer(props:LabelLayerProps){
+  const containerRef=useRef<HTMLDivElement|null>(null);
+  const propsRef=useRef(props);
+  propsRef.current=props;
+  const elementsRef=useRef(new Map<string,LabelElement>());
+  const signatureRef=useRef<string|null>(null);
+  const measureRef=useRef<{cache:Map<string,number>}|null>(null);
+  if(!measureRef.current)measureRef.current={cache:new Map()};
+
+  // (Re)build one DOM node per label when the projection node set or label content changes.
+  useEffect(()=>{
+    const container=containerRef.current;
+    if(!container)return;
+    const {projection,labels}=props;
+    const elements=elementsRef.current;
+    const signature=projection&&labels
+      ?projection.nodes.map(node=>node.renderId).join('|')
+        +'##'+Array.from(labels.values()).map(record=>`${record.renderId}:${record.label}:${record.subLabel??''}:${record.priority}`).join('|')
+      : '';
+    if(signatureRef.current===signature){
+      if(projection&&labels){
+        for(const node of projection.nodes){
+          const element=elements.get(node.renderId);
+          if(element)element.node=node;
+          const record=labels.get(node.renderId);
+          if(element&&record)element.record=record;
+        }
+      }
+      return;
+    }
+    signatureRef.current=signature;
+    const renderIds=new Set<string>();
+    if(projection&&labels){
+      for(const node of projection.nodes){
+        const record=labels.get(node.renderId);
+        if(!record)continue;
+        renderIds.add(node.renderId);
+        const existing=elements.get(node.renderId);
+        if(existing){
+          existing.node=node;
+          existing.record=record;
+          if(existing.text.textContent!==record.label)existing.text.textContent=record.label;
+          if(existing.sub.textContent!==(record.subLabel??''))existing.sub.textContent=record.subLabel??'';
+          existing.el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
+          continue;
+        }
+        const el=document.createElement('div');
+        el.className='spatial-label';
+        el.dataset.renderId=node.renderId;
+        el.dataset.kind=record.kind;
+        el.dataset.layer=record.layerId;
+        el.style.whiteSpace='nowrap';
+        el.style.overflow='hidden';
+        el.style.textOverflow='ellipsis';
+        el.style.pointerEvents='none';
+        el.style.willChange='transform,opacity';
+        el.style.display='none';
+        const text=document.createElement('span');
+        text.className='spatial-label-text';
+        text.textContent=record.label;
+        const sub=document.createElement('span');
+        sub.className='spatial-label-sub';
+        sub.textContent=record.subLabel??'';
+        sub.style.display='none';
+        el.appendChild(text);
+        el.appendChild(sub);
+        el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
+        container.appendChild(el);
+        elements.set(node.renderId,{el,text,sub,record,node});
+      }
+    }
+    for(const [renderId,element] of elements){
+      if(renderIds.has(renderId))continue;
+      element.el.remove();
+      elements.delete(renderId);
+    }
+  },[props.projection,props.labels]);
+
+  // Placement loop: rAF + wall-clock throttle, all DOM writes imperative.
+  useEffect(()=>{
+    const container=containerRef.current;
+    if(!container)return;
+    let frameHandle=0;
+    let disposed=false;
+    let lastUpdate=0;
+
+    const update=()=>{
+      const current=propsRef.current;
+      const {projection,camera,runtime,quality,selectedId,hoveredRenderId}=current;
+      const width=container.clientWidth,height=container.clientHeight;
+      if(width<=0||height<=0)return;
+      const elements=elementsRef.current;
+      const table=current.screenPositions.current;
+      const measure=measureRef.current!;
+      const truncation=tierMaxWidth(quality.tier);
+      const maxLabels=Math.max(1,quality.maxLabels);
+      const minWeight=quality.labelMinWeight;
+      const hoveredLabel=hoveredRenderId?current.labels?.get(hoveredRenderId):undefined;
+      const hoveredEntity=hoveredLabel?.entityId;
+      const emphasized=runtime.emphasizedIds;
+      const layerWeights=runtime.layerWeights;
+      const fallbackLayerWeights=new Map((projection?.layers??[]).map(layer=>[layer.id,layer.weightTarget]));
+      const frames=runtime.frames;
+      const perspective=camera?.camera??null;
+      const detailActive=!!projection&&projection.level!=='overview';
+
+      interface Candidate {
+        key:string;
+        element:LabelElement;
+        node:SpatialNode;
+        record:LabelRecord;
+        priority:number;
+        weight:number;
+        anchorX:number;
+        anchorY:number;
+        ndcZ:number;
+        selected:boolean;
+        hovered:boolean;
+        emphasized:boolean;
+        fontSize:number;
+        width:number;
+        height:number;
+      }
+
+      const candidates:Candidate[]=[];
+      for(const [key,element] of elements){
+        const node=element.node;
+        const record=element.record;
+        const frame=frames.get(node.renderId);
+        const entityId=node.entityId;
+        const isSelected=!!entityId&&!!selectedId&&entityId===selectedId;
+        const isHovered=!!entityId&&!!hoveredEntity&&entityId===hoveredEntity;
+        const isEmphasized=!!entityId&&emphasized.has(entityId);
+        const layerWeight=finite(layerWeights.get(node.layerId)??fallbackLayerWeights.get(node.layerId)??1,1);
+        let opacity=1;
+        let visible=true;
+        let position:Vec3=node.position;
+        if(frame){
+          position=frame.position;
+          opacity=clamp(frame.opacity,0,1);
+          visible=frame.visible;
+        }
+        const layerFactor=clamp(.28+.72*layerWeight,0,1);
+        opacity*=layerFactor;
+        // Macro context labels in the research layer: keep only the anchor/selected labels and push them
+        // visually back (the base layer weight is ~0.3 there). Everything else is suppressed entirely.
+        const contextNode=detailActive&&node.semanticLevel===0;
+        const anchorKeep=node.emphasis>=.4;
+        if(contextNode){
+          const keep=isSelected||isHovered||isEmphasized||anchorKeep;
+          if(!keep)continue;
+          // Fade with the node/layer instead of pinning text at a minimum brightness.
+          opacity*=clamp(.25+.75*layerWeight,.18,1);
+        }
+        const weight=clamp(opacity*(.55+.45*clamp(layerWeight,0,1)),0,1);
+        if(!isSelected&&!isHovered&&!isEmphasized&&!anchorKeep){
+          if(!visible)continue;
+          if(frame&&frame.weight===0)continue;
+          if(weight<minWeight)continue;
+        }
+        if(!perspective)continue;
+        const projected=projectToCanvas(perspective,position,width,height);
+        if(!projected)continue;
+        const outside=projected.x<MARGIN||projected.x>width-MARGIN||projected.y<MARGIN||projected.y>height-MARGIN;
+        if(outside&&!isSelected&&!isHovered&&!isEmphasized)continue;
+        if(!projected.visible&&!isSelected&&!isHovered&&!isEmphasized)continue;
+        const anchorX=clamp(projected.x,MARGIN,width-MARGIN);
+        const anchorY=clamp(projected.y,MARGIN,height-MARGIN);
+        let priority=record.priority;
+        if(isSelected)priority+=500;
+        if(isHovered)priority+=420;
+        if(isEmphasized)priority+=300;
+        if(node.state==='related')priority+=120;
+        if(node.semanticLevel>0)priority+=10;
+        priority+=weight*20;
+        const fontSize=isSelected?13:isHovered?12:node.semanticLevel>=2?10.5:node.semanticLevel>0?10:11;
+        const measured=measureLabelWidth(measure,record.label,fontSize,truncation);
+        const labelHeight=isSelected&&record.subLabel?fontSize*1.25+12:fontSize*1.25;
+        candidates.push({
+          key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
+          selected:isSelected,hovered:isHovered,emphasized:isEmphasized,fontSize,
+          width:measured,height:labelHeight,
+        });
+      }
+      candidates.sort((left,right)=>{
+        if(right.priority!==left.priority)return right.priority-left.priority;
+        if(left.ndcZ!==right.ndcZ)return left.ndcZ-right.ndcZ;
+        return (right.node.priority??0)-(left.node.priority??0);
+      });
+
+      const host=container.parentElement;
+      const hostRect=host?host.getBoundingClientRect():container.getBoundingClientRect();
+      const blocked:Rect[]=[];
+      if(host){
+        for(const ui of host.querySelectorAll<HTMLElement>('[data-spatial-ui]')){
+          const rect=ui.getBoundingClientRect();
+          blocked.push({x:rect.left-hostRect.left,y:rect.top-hostRect.top,width:rect.width,height:rect.height});
+        }
+      }
+      const placed:Rect[]=[];
+      let visibleCount=0;
+      table.clear();
+      const placedKeys=new Set<string>();
+    for(const candidate of candidates){
+        const rect:Rect={
+          x:clamp(candidate.anchorX-candidate.width/2,MARGIN,Math.max(MARGIN,width-MARGIN-candidate.width)),
+          y:clamp(candidate.anchorY-candidate.height-LABEL_GAP_PX,MARGIN,Math.max(MARGIN,height-MARGIN-candidate.height)),
+          width:candidate.width,
+          height:candidate.height,
+        };
+        let allowed=visibleCount<maxLabels;
+        if(allowed){
+          for(const other of blocked){
+            if(overlaps(rect,other,2)){allowed=false;break;}
+          }
+        }
+        if(allowed){
+          for(const other of placed){
+            if(overlaps(rect,other,OVERLAP_PADDING)){allowed=false;break;}
+          }
+        }
+        table.set(candidate.key,{
+          renderId:candidate.key,
+          entityId:candidate.node.entityId,
+          x:rect.x,y:rect.y,width:rect.width,height:rect.height,
+          anchorX:candidate.anchorX,anchorY:candidate.anchorY,
+          visible:allowed,priority:candidate.priority,
+          layerId:candidate.record.layerId,kind:candidate.record.kind,
+        });
+        const {el,sub}=candidate.element;
+        if(!allowed){
+          if(el.style.display!=='none')el.style.display='none';
+          el.dataset.visible='false';
+          continue;
+        }
+        visibleCount++;
+        placed.push(rect);
+        placedKeys.add(candidate.key);
+        if(el.style.display!=='block')el.style.display='block';
+        el.dataset.visible='true';
+        el.style.transform=`translate3d(${candidate.anchorX.toFixed(1)}px, ${(candidate.anchorY-LABEL_GAP_PX).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        const opacityScale=candidate.selected?1.15:candidate.hovered?1.08:candidate.emphasized?1.05:.95;
+        el.style.opacity=clamp(candidate.weight*opacityScale,0,1).toFixed(3);
+        const foregroundBlur=candidate.node.semanticLevel>0?0:Math.max(0,(.6-(layerWeights.get(candidate.node.layerId)??1))*3.2);
+        el.style.filter=foregroundBlur>.05?`blur(${foregroundBlur.toFixed(2)}px)`:'';
+        el.style.maxWidth=`${truncation}px`;
+        el.dataset.selected=candidate.selected?'true':'false';
+        el.dataset.state=candidate.selected?'selected':candidate.node.state;
+        el.dataset.emphasized=candidate.emphasized?'true':'false';
+        el.style.fontSize=candidate.selected?'':`${candidate.fontSize}px`;
+        sub.style.display=candidate.selected&&candidate.record.subLabel?'block':'none';
+        el.style.zIndex=String(10+Math.round(candidate.priority));
+      }
+      // Hide labels that were filtered out this frame (faded layers, context suppression, overlap).
+      for(const [key,element] of elements){
+        if(placedKeys.has(key))continue;
+        if(element.el.style.display!=='none'){
+          element.el.style.display='none';
+          element.el.dataset.visible='false';
+          element.el.style.opacity='0';
+        }
+      }
+      runtime.metrics.labels=visibleCount;
+      current.onVisibleCount?.(visibleCount);
+    };
+
+    const loop=(now:number)=>{
+      if(disposed)return;
+      const interval=clamp(finite(propsRef.current.motion.labelThrottleMs,33),MIN_INTERVAL_MS,MAX_INTERVAL_MS);
+      if(now-lastUpdate>=interval){
+        lastUpdate=now;
+        try{update();}catch{/* labels must never break the canvas */}
+      }
+      frameHandle=requestAnimationFrame(loop);
+    };
+    frameHandle=requestAnimationFrame(loop);
+    return ()=>{
+      disposed=true;
+      cancelAnimationFrame(frameHandle);
+      container.textContent='';
+      elementsRef.current.clear();
+      signatureRef.current=null;
+      propsRef.current.screenPositions.current.clear();
+      propsRef.current.runtime.metrics.labels=0;
+    };
+  },[]);
+
+  return <div
+    className="spatial-labels"
+    ref={containerRef}
+    data-spatial-label-layer="1"
+    aria-hidden="true"
+    style={{position:'absolute',inset:0,pointerEvents:'none',overflow:'hidden',zIndex:2}}
+  />;
+}

@@ -1,0 +1,1162 @@
+{
+  "id": "history.atlas-overview",
+  "positions": {
+    "count": {
+      "x": -95,
+      "y": 415
+    },
+    "egyptgeo": {
+      "x": 71,
+      "y": 501
+    },
+    "babylon": {
+      "x": 170,
+      "y": 586
+    },
+    "pyth": {
+      "x": 253,
+      "y": 415
+    },
+    "proof": {
+      "x": 369,
+      "y": 501
+    },
+    "hippo": {
+      "x": 469,
+      "y": 406
+    },
+    "euclid": {
+      "x": 469,
+      "y": 501
+    },
+    "conic": {
+      "x": 569,
+      "y": 415
+    },
+    "archstat": {
+      "x": 585,
+      "y": 548
+    },
+    "archmath": {
+      "x": 643,
+      "y": 472
+    },
+    "ptolemy": {
+      "x": 693,
+      "y": 605
+    },
+    "trig": {
+      "x": 784,
+      "y": 415
+    },
+    "indnum": {
+      "x": 859,
+      "y": 368
+    },
+    "algebra": {
+      "x": 934,
+      "y": 434
+    },
+    "china": {
+      "x": 967,
+      "y": 634
+    },
+    "songmath": {
+      "x": 1067,
+      "y": 368
+    },
+    "optics": {
+      "x": 1042,
+      "y": 539
+    },
+    "astrolabe": {
+      "x": 1108,
+      "y": 710
+    },
+    "medmotion": {
+      "x": 1166,
+      "y": 596
+    },
+    "printing": {
+      "x": 1249,
+      "y": 805
+    },
+    "perspective": {
+      "x": 1291,
+      "y": 510
+    },
+    "copernicus": {
+      "x": 1357,
+      "y": 634
+    },
+    "symbols": {
+      "x": 1407,
+      "y": 387
+    },
+    "log": {
+      "x": 1515,
+      "y": 406
+    },
+    "tycho": {
+      "x": 1448,
+      "y": 729
+    },
+    "telescope": {
+      "x": 1531,
+      "y": 814
+    },
+    "kepler": {
+      "x": 1606,
+      "y": 634
+    },
+    "galileo": {
+      "x": 1681,
+      "y": 529
+    },
+    "galobs": {
+      "x": 1614,
+      "y": 767
+    },
+    "descartes": {
+      "x": 1697,
+      "y": 415
+    },
+    "vacuum": {
+      "x": 1789,
+      "y": 824
+    },
+    "lens": {
+      "x": 1805,
+      "y": 729
+    },
+    "pendulum": {
+      "x": 1897,
+      "y": 653
+    },
+    "wallis": {
+      "x": 1855,
+      "y": 387
+    },
+    "fermat": {
+      "x": 1789,
+      "y": 311
+    },
+    "boyle": {
+      "x": 1938,
+      "y": 833
+    },
+    "hooke": {
+      "x": 2021,
+      "y": 748
+    },
+    "huygens": {
+      "x": 2013,
+      "y": 548
+    },
+    "calculus": {
+      "x": 2071,
+      "y": 387
+    },
+    "diff": {
+      "x": 2195,
+      "y": 453
+    },
+    "flam": {
+      "x": 2154,
+      "y": 710
+    },
+    "newton": {
+      "x": 2303,
+      "y": 577
+    },
+    "principia": {
+      "x": 2411,
+      "y": 653
+    },
+    "m:hooke": {
+      "x": 1760,
+      "y": 690
+    },
+    "m:auzout": {
+      "x": 1930,
+      "y": 690
+    },
+    "m:oldenburg": {
+      "x": 2095,
+      "y": 690
+    },
+    "m:campani": {
+      "x": 2240,
+      "y": 740
+    },
+    "m:huygens": {
+      "x": 1930,
+      "y": 930
+    },
+    "m:boyle": {
+      "x": 2080,
+      "y": 965
+    },
+    "m:finch": {
+      "x": 2280,
+      "y": 935
+    },
+    "m:burattini": {
+      "x": 2180,
+      "y": 1070
+    },
+    "m:grinder": {
+      "x": 1750,
+      "y": 820
+    },
+    "m:lens": {
+      "x": 1910,
+      "y": 830
+    },
+    "m:campani-lens": {
+      "x": 2310,
+      "y": 840
+    },
+    "m:parabolic": {
+      "x": 2420,
+      "y": 990
+    },
+    "m:jupiter": {
+      "x": 1970,
+      "y": 1120
+    },
+    "m:critique": {
+      "x": 1760,
+      "y": 1070
+    },
+    "m:exchange": {
+      "x": 2100,
+      "y": 840
+    },
+    "m:market": {
+      "x": 2430,
+      "y": 760
+    },
+    "m:royal": {
+      "x": 2210,
+      "y": 1210
+    },
+    "m:publication": {
+      "x": 2300,
+      "y": 1120
+    },
+    "m:l1665": {
+      "x": 1680,
+      "y": 1200
+    },
+    "m:l1666": {
+      "x": 1880,
+      "y": 1245
+    },
+    "m:l1666may": {
+      "x": 2060,
+      "y": 1280
+    },
+    "m:oldfinch": {
+      "x": 2420,
+      "y": 1200
+    },
+    "m:oldhuy": {
+      "x": 2240,
+      "y": 1320
+    },
+    "m:oldboyle": {
+      "x": 2450,
+      "y": 1340
+    }
+  },
+  "semanticLevels": [
+    {
+      "id": "overview",
+      "tier": "macro"
+    },
+    {
+      "id": "research",
+      "tier": "micro"
+    }
+  ],
+  "note": "Positions and zoom rules are view-only data. The research level opens the micro layer of the focused object's domain (detailScopeField); portalLinks list cross-domain drill-down entry points. Spatial layers, cross-scale anchors, visual rules, the presentation contract (field roles, evidence policy, tone/type labels) and skeleton-edge expansions are navigation/rendering policy, not historical claims.",
+  "semanticProjection": {
+    "rules": [
+      {
+        "id": "overview",
+        "label": "总体尺度",
+        "enterZoom": 0,
+        "exitZoom": 0,
+        "allowedTiers": [
+          "macro"
+        ]
+      },
+      {
+        "id": "research",
+        "label": "研究尺度",
+        "enterZoom": 1.65,
+        "exitZoom": 1.42,
+        "allowedTiers": [
+          "macro",
+          "micro"
+        ]
+      }
+    ],
+    "portalLinks": {
+      "telescope": [
+        "m:auzout",
+        "m:oldenburg",
+        "m:hooke",
+        "m:campani"
+      ]
+    },
+    "granularityField": "tier",
+    "detailScopeField": "domain",
+    "overviewTiers": [
+      "macro"
+    ]
+  },
+  "spatial": {
+    "version": 1,
+    "unitScale": 0.01,
+    "layers": [
+      {
+        "id": "overview",
+        "label": "宏观知识层",
+        "semanticLevel": "overview",
+        "depth": 0,
+        "localScale": 1
+      },
+      {
+        "id": "meso",
+        "label": "专题与技术层",
+        "semanticLevel": "meso",
+        "depth": -2.2,
+        "localScale": 0.75
+      },
+      {
+        "id": "research",
+        "label": "研究活动与文献层",
+        "semanticLevel": "research",
+        "depth": -4.4,
+        "localScale": 0.5,
+        "strata": [
+          {
+            "id": "practice",
+            "label": "仪器与实践",
+            "types": [
+              "history.instrument",
+              "history.instrument_technology",
+              "history.practice",
+              "history.research_practice"
+            ],
+            "offsetY": 1.8
+          },
+          {
+            "id": "event",
+            "label": "事件与争论",
+            "types": [
+              "history.event"
+            ],
+            "offsetY": 0.6
+          },
+          {
+            "id": "document",
+            "label": "书信与文献",
+            "types": [
+              "history.document",
+              "history.work"
+            ],
+            "offsetY": -0.7
+          },
+          {
+            "id": "people",
+            "label": "人物与机构",
+            "types": [
+              "history.person",
+              "history.institution",
+              "history.economic"
+            ],
+            "offsetY": -2
+          }
+        ]
+      }
+    ],
+    "groups": [
+      {
+        "id": "optics-instruments",
+        "label": "光学仪器与制造实践",
+        "macroIds": [
+          "lens",
+          "telescope",
+          "optics"
+        ],
+        "offsetX": -3.2,
+        "memberIds": [
+          "m:lens",
+          "m:campani-lens",
+          "m:grinder",
+          "m:parabolic",
+          "m:market",
+          "m:campani",
+          "m:critique",
+          "m:exchange"
+        ]
+      },
+      {
+        "id": "observation-correspondence",
+        "label": "天文观测与学术通信",
+        "macroIds": [
+          "galobs",
+          "telescope",
+          "printing"
+        ],
+        "offsetX": 0,
+        "memberIds": [
+          "m:jupiter",
+          "m:l1665",
+          "m:l1666",
+          "m:l1666may",
+          "m:auzout",
+          "m:oldenburg",
+          "m:finch",
+          "m:oldfinch",
+          "m:burattini",
+          "m:royal"
+        ]
+      },
+      {
+        "id": "people-institutions",
+        "label": "人物、机构与出版",
+        "macroIds": [
+          "huygens",
+          "boyle",
+          "hooke",
+          "printing"
+        ],
+        "offsetX": 3.2,
+        "memberIds": [
+          "m:boyle",
+          "m:oldboyle",
+          "m:huygens",
+          "m:oldhuy",
+          "m:hooke",
+          "m:publication"
+        ]
+      }
+    ],
+    "layerBands": {
+      "mesoStart": 1.05,
+      "mesoFull": 1.35
+    },
+    "anchorEmphasis": 0.85,
+    "contextOpacity": 0.3
+  },
+  "crossScaleAnchors": [
+    {
+      "recordId": "m:auzout",
+      "macroRecordId": "telescope",
+      "weight": 0.9,
+      "mappingType": "correspondence",
+      "basis": "view:portal+telescope-correspondence"
+    },
+    {
+      "recordId": "m:auzout",
+      "macroRecordId": "optics",
+      "weight": 0.45,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:oldenburg",
+      "macroRecordId": "telescope",
+      "weight": 0.85,
+      "mappingType": "correspondence",
+      "basis": "view:portal+telescope-correspondence"
+    },
+    {
+      "recordId": "m:oldenburg",
+      "macroRecordId": "printing",
+      "weight": 0.5,
+      "mappingType": "publication",
+      "basis": "view:publication-network"
+    },
+    {
+      "recordId": "m:hooke",
+      "macroRecordId": "hooke",
+      "weight": 0.8,
+      "mappingType": "person",
+      "basis": "view:person-identity"
+    },
+    {
+      "recordId": "m:hooke",
+      "macroRecordId": "lens",
+      "weight": 0.75,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:hooke",
+      "macroRecordId": "telescope",
+      "weight": 0.55,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:campani",
+      "macroRecordId": "lens",
+      "weight": 0.8,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:campani",
+      "macroRecordId": "telescope",
+      "weight": 0.6,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:campani-lens",
+      "macroRecordId": "lens",
+      "weight": 0.85,
+      "mappingType": "practice",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:campani-lens",
+      "macroRecordId": "telescope",
+      "weight": 0.35,
+      "mappingType": "instrument",
+      "basis": "view:telescope-instrument"
+    },
+    {
+      "recordId": "m:grinder",
+      "macroRecordId": "lens",
+      "weight": 0.9,
+      "mappingType": "practice",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:grinder",
+      "macroRecordId": "telescope",
+      "weight": 0.35,
+      "mappingType": "instrument",
+      "basis": "view:telescope-instrument"
+    },
+    {
+      "recordId": "m:lens",
+      "macroRecordId": "lens",
+      "weight": 1,
+      "mappingType": "instrument",
+      "basis": "relation:c065:lens->m:lens"
+    },
+    {
+      "recordId": "m:lens",
+      "macroRecordId": "telescope",
+      "weight": 0.8,
+      "mappingType": "instrument",
+      "basis": "relation:c066:telescope->m:lens"
+    },
+    {
+      "recordId": "m:parabolic",
+      "macroRecordId": "lens",
+      "weight": 0.75,
+      "mappingType": "practice",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:parabolic",
+      "macroRecordId": "telescope",
+      "weight": 0.3,
+      "mappingType": "instrument",
+      "basis": "view:telescope-instrument"
+    },
+    {
+      "recordId": "m:market",
+      "macroRecordId": "lens",
+      "weight": 0.5,
+      "mappingType": "economic",
+      "basis": "view:economic-context"
+    },
+    {
+      "recordId": "m:market",
+      "macroRecordId": "telescope",
+      "weight": 0.25,
+      "mappingType": "economic",
+      "basis": "view:telescope-context"
+    },
+    {
+      "recordId": "m:royal",
+      "macroRecordId": "printing",
+      "weight": 0.55,
+      "mappingType": "institution",
+      "basis": "view:publication-network"
+    },
+    {
+      "recordId": "m:royal",
+      "macroRecordId": "telescope",
+      "weight": 0.3,
+      "mappingType": "institution",
+      "basis": "view:telescope-context"
+    },
+    {
+      "recordId": "m:publication",
+      "macroRecordId": "printing",
+      "weight": 0.8,
+      "mappingType": "publication",
+      "basis": "view:publication-network"
+    },
+    {
+      "recordId": "m:jupiter",
+      "macroRecordId": "galobs",
+      "weight": 0.9,
+      "mappingType": "observation",
+      "basis": "relation:c067:galobs->m:jupiter"
+    },
+    {
+      "recordId": "m:jupiter",
+      "macroRecordId": "telescope",
+      "weight": 0.3,
+      "mappingType": "observation",
+      "basis": "view:telescope-observation"
+    },
+    {
+      "recordId": "m:l1665",
+      "macroRecordId": "telescope",
+      "weight": 0.65,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:l1665",
+      "macroRecordId": "optics",
+      "weight": 0.45,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:l1665",
+      "macroRecordId": "galobs",
+      "weight": 0.3,
+      "mappingType": "observation",
+      "basis": "view:astronomy-observation"
+    },
+    {
+      "recordId": "m:l1666",
+      "macroRecordId": "telescope",
+      "weight": 0.65,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:l1666",
+      "macroRecordId": "optics",
+      "weight": 0.45,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:l1666",
+      "macroRecordId": "lens",
+      "weight": 0.35,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:l1666may",
+      "macroRecordId": "telescope",
+      "weight": 0.65,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:l1666may",
+      "macroRecordId": "galobs",
+      "weight": 0.45,
+      "mappingType": "observation",
+      "basis": "view:astronomy-observation"
+    },
+    {
+      "recordId": "m:l1666may",
+      "macroRecordId": "optics",
+      "weight": 0.35,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:oldboyle",
+      "macroRecordId": "boyle",
+      "weight": 0.6,
+      "mappingType": "person",
+      "basis": "view:person-identity"
+    },
+    {
+      "recordId": "m:oldboyle",
+      "macroRecordId": "telescope",
+      "weight": 0.45,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:oldboyle",
+      "macroRecordId": "optics",
+      "weight": 0.3,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:oldfinch",
+      "macroRecordId": "telescope",
+      "weight": 0.5,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:oldfinch",
+      "macroRecordId": "lens",
+      "weight": 0.45,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:oldhuy",
+      "macroRecordId": "huygens",
+      "weight": 0.6,
+      "mappingType": "person",
+      "basis": "view:person-identity"
+    },
+    {
+      "recordId": "m:oldhuy",
+      "macroRecordId": "telescope",
+      "weight": 0.45,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:oldhuy",
+      "macroRecordId": "optics",
+      "weight": 0.3,
+      "mappingType": "domain",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:boyle",
+      "macroRecordId": "boyle",
+      "weight": 0.85,
+      "mappingType": "person",
+      "basis": "view:person-identity"
+    },
+    {
+      "recordId": "m:boyle",
+      "macroRecordId": "vacuum",
+      "weight": 0.35,
+      "mappingType": "experiment",
+      "basis": "view:experiment-context"
+    },
+    {
+      "recordId": "m:boyle",
+      "macroRecordId": "telescope",
+      "weight": 0.25,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:burattini",
+      "macroRecordId": "telescope",
+      "weight": 0.45,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:burattini",
+      "macroRecordId": "lens",
+      "weight": 0.35,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:critique",
+      "macroRecordId": "lens",
+      "weight": 0.7,
+      "mappingType": "event",
+      "basis": "view:instrument-debate"
+    },
+    {
+      "recordId": "m:critique",
+      "macroRecordId": "telescope",
+      "weight": 0.3,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:exchange",
+      "macroRecordId": "optics",
+      "weight": 0.6,
+      "mappingType": "correspondence",
+      "basis": "view:optics-domain"
+    },
+    {
+      "recordId": "m:exchange",
+      "macroRecordId": "printing",
+      "weight": 0.45,
+      "mappingType": "publication",
+      "basis": "view:publication-network"
+    },
+    {
+      "recordId": "m:finch",
+      "macroRecordId": "telescope",
+      "weight": 0.45,
+      "mappingType": "person",
+      "basis": "view:telescope-correspondence"
+    },
+    {
+      "recordId": "m:finch",
+      "macroRecordId": "lens",
+      "weight": 0.3,
+      "mappingType": "instrument",
+      "basis": "view:instrument-practice"
+    },
+    {
+      "recordId": "m:finch",
+      "macroRecordId": "printing",
+      "weight": 0.25,
+      "mappingType": "publication",
+      "basis": "view:publication-network"
+    },
+    {
+      "recordId": "m:huygens",
+      "macroRecordId": "huygens",
+      "weight": 0.75,
+      "mappingType": "person",
+      "basis": "view:person-identity"
+    },
+    {
+      "recordId": "m:huygens",
+      "macroRecordId": "pendulum",
+      "weight": 0.4,
+      "mappingType": "mechanics",
+      "basis": "view:mechanics-context"
+    },
+    {
+      "recordId": "m:huygens",
+      "macroRecordId": "telescope",
+      "weight": 0.45,
+      "mappingType": "correspondence",
+      "basis": "view:telescope-correspondence"
+    }
+  ],
+  "visuals": {
+    "nodeTypes": {
+      "history.knowledge_topic": {
+        "tone": "topic",
+        "size": 1
+      },
+      "history.knowledge_infrastructure": {
+        "tone": "infrastructure",
+        "size": 0.95
+      },
+      "history.instrument_technology": {
+        "tone": "instrument",
+        "size": 0.95
+      },
+      "history.instrument": {
+        "tone": "instrument",
+        "size": 0.82
+      },
+      "history.practice": {
+        "tone": "practice",
+        "size": 0.82
+      },
+      "history.research_practice": {
+        "tone": "practice",
+        "size": 0.82
+      },
+      "history.person": {
+        "tone": "person",
+        "size": 0.78
+      },
+      "history.document": {
+        "tone": "document",
+        "size": 0.7
+      },
+      "history.work": {
+        "tone": "work",
+        "size": 0.78
+      },
+      "history.event": {
+        "tone": "event",
+        "size": 0.85
+      },
+      "history.institution": {
+        "tone": "institution",
+        "size": 0.88
+      },
+      "history.economic": {
+        "tone": "economic",
+        "size": 0.74
+      }
+    },
+    "relationTypes": {
+      "history.rel.corresponded_with": {
+        "directed": true,
+        "dynamic": "pulse",
+        "tone": "correspondence"
+      },
+      "history.rel.addressed_to": {
+        "directed": true,
+        "dynamic": "pulse",
+        "tone": "correspondence"
+      },
+      "history.rel.authored": {
+        "directed": true,
+        "tone": "authorship"
+      },
+      "history.rel.mentions": {
+        "directed": true,
+        "tone": "evidence"
+      },
+      "history.rel.mentioned_in": {
+        "directed": true,
+        "tone": "evidence"
+      },
+      "history.rel.discusses": {
+        "directed": true,
+        "tone": "evidence"
+      },
+      "history.rel.documented_by": {
+        "directed": true,
+        "tone": "evidence"
+      },
+      "history.rel.attributed_to": {
+        "directed": true,
+        "tone": "evidence"
+      },
+      "history.rel.drilldown": {
+        "directed": true,
+        "dynamic": "paint",
+        "tone": "drilldown"
+      },
+      "history.rel.transmission": {
+        "directed": true,
+        "dynamic": "pulse",
+        "tone": "transmission"
+      },
+      "history.rel.enables": {
+        "directed": true,
+        "tone": "dependency"
+      },
+      "history.rel.foundation": {
+        "directed": true,
+        "tone": "dependency"
+      },
+      "history.rel.method": {
+        "directed": true,
+        "tone": "dependency"
+      },
+      "history.rel.instrument": {
+        "directed": true,
+        "tone": "dependency"
+      },
+      "history.rel.feedback": {
+        "directed": true,
+        "tone": "feedback"
+      },
+      "history.rel.publication": {
+        "directed": true,
+        "tone": "publication"
+      },
+      "history.rel.collaboration": {
+        "tone": "collaboration"
+      },
+      "history.rel.associated_with": {
+        "tone": "context"
+      },
+      "history.rel.context": {
+        "tone": "context"
+      },
+      "history.rel.revision": {
+        "tone": "revision"
+      },
+      "history.rel.experiment": {
+        "tone": "experiment"
+      },
+      "history.rel.data": {
+        "tone": "data"
+      },
+      "history.rel.mediated_by": {
+        "tone": "context"
+      },
+      "history.rel.institutional_context": {
+        "tone": "context"
+      },
+      "history.rel.economic_context": {
+        "tone": "context"
+      }
+    }
+  },
+  "presentation": {
+    "version": 1,
+    "organizationView": {
+      "lineageIds": [
+        "lineage:telescope-events"
+      ],
+      "planeDepth": -0.2,
+      "skeletonEmphasis": 0.55,
+      "anchorLineOpacity": 0.42
+    },
+    "fieldRoles": {
+      "label": "name",
+      "date": "date_hint",
+      "tier": "tier",
+      "scope": "domain",
+      "evidenceStatus": "review",
+      "typeLabel": ""
+    },
+    "evidencePolicy": {
+      "relationStatusField": "status",
+      "reviewWeightByStatus": {
+        "candidate": 0.55,
+        "archival_metadata": 0.8,
+        "catalogued": 1,
+        "verified": 1
+      },
+      "defaultReviewWeight": 0.7,
+      "dashedStatuses": [
+        "candidate",
+        "inference",
+        "contested",
+        "source_claim"
+      ],
+      "statusLabels": {
+        "archival_metadata": "档案元数据"
+      }
+    },
+    "typeLabels": {
+      "history.knowledge_topic": "知识主题",
+      "history.knowledge_infrastructure": "知识基础设施",
+      "history.instrument_technology": "仪器技术",
+      "history.instrument": "仪器",
+      "history.practice": "实践",
+      "history.research_practice": "研究实践",
+      "history.person": "人物",
+      "history.document": "文献",
+      "history.work": "著作",
+      "history.event": "事件",
+      "history.institution": "机构",
+      "history.economic": "经济"
+    },
+    "toneColors": {
+      "topic": "node.topic",
+      "infrastructure": "node.infrastructure",
+      "instrument": "node.instrument",
+      "practice": "node.practice",
+      "person": "node.person",
+      "document": "node.document",
+      "work": "node.work",
+      "event": "node.event",
+      "institution": "node.institution",
+      "economic": "node.economic",
+      "correspondence": "coolSoft",
+      "authorship": "edge.base",
+      "evidence": "edge.base",
+      "drilldown": "edge.drilldown",
+      "transmission": "edge.base",
+      "dependency": "warmFaint",
+      "feedback": "edge.base",
+      "publication": "edge.base",
+      "collaboration": "edge.base",
+      "context": "edge.base",
+      "revision": "edge.base",
+      "experiment": "edge.base",
+      "data": "edge.base"
+    }
+  },
+  "connectionExpansions": [
+    {
+      "id": "cx:lens-telescope-through-m-lens",
+      "label": "透镜加工 → 望远镜（经 m:lens 档案）",
+      "baseRelationId": "base:c026",
+      "entryRecordId": "lens",
+      "exitRecordId": "telescope",
+      "detailRelationIds": [
+        "c065",
+        "c066"
+      ],
+      "spineRecordIds": [
+        "m:lens"
+      ],
+      "enterScale": 1.65,
+      "exitScale": 1.42,
+      "provenance": "view:spatial-expansion; base:c026 enables; c065/c066 drilldown",
+      "coverageGaps": [
+        "微观链仅有 1 条档案记录（m:lens），没有更多中间文献"
+      ]
+    },
+    {
+      "id": "cx:telescope-lens-through-m-lens",
+      "label": "望远镜需求 → 镜片工艺（经 m:lens 档案）",
+      "baseRelationId": "base:c049",
+      "entryRecordId": "telescope",
+      "exitRecordId": "lens",
+      "detailRelationIds": [
+        "c066",
+        "c065"
+      ],
+      "spineRecordIds": [
+        "m:lens"
+      ],
+      "enterScale": 1.65,
+      "exitScale": 1.42,
+      "provenance": "view:spatial-expansion; base:c049 feedback; c066/c065 drilldown",
+      "coverageGaps": [
+        "微观链仅有 1 条档案记录（m:lens），没有更多中间文献"
+      ]
+    }
+  ],
+  "contextProjection": {
+    "levels": [
+      {
+        "id": "skeleton",
+        "label": "公共骨架",
+        "minScale": 0,
+        "maxScale": 1.2,
+        "contextVisible": false,
+        "sections": "none",
+        "memberships": "none",
+        "claims": false
+      },
+      {
+        "id": "topic_overview",
+        "label": "专题概览",
+        "minScale": 1.2,
+        "maxScale": 1.6,
+        "contextVisible": true,
+        "sections": "headers",
+        "memberships": "none",
+        "claims": false
+      },
+      {
+        "id": "activity_view",
+        "label": "研究活动",
+        "minScale": 1.6,
+        "maxScale": 1.9,
+        "contextVisible": true,
+        "sections": "all",
+        "memberships": "activities",
+        "claims": false
+      },
+      {
+        "id": "evidence_view",
+        "label": "对象与证据",
+        "minScale": 1.9,
+        "maxScale": 3,
+        "contextVisible": true,
+        "sections": "all",
+        "memberships": "all",
+        "claims": true
+      }
+    ]
+  }
+}

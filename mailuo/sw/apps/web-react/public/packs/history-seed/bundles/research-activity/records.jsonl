@@ -1,0 +1,7 @@
+{"id":"maritime-problem","typeId":"history.research_problem","schemaVersion":1,"fields":{"name":"海运研究问题","date_hint":1660,"domain":"research-activity","tier":"micro","review":"candidate"}}
+{"id":"mining-problem","typeId":"history.research_problem","schemaVersion":1,"fields":{"name":"采矿研究问题","date_hint":1660,"domain":"research-activity","tier":"micro","review":"candidate"}}
+{"id":"military-problem","typeId":"history.research_problem","schemaVersion":1,"fields":{"name":"军事技术研究问题","date_hint":1660,"domain":"research-activity","tier":"micro","review":"candidate"}}
+{"id":"textile-problem","typeId":"history.research_problem","schemaVersion":1,"fields":{"name":"纺织研究问题","date_hint":1660,"domain":"research-activity","tier":"micro","review":"candidate"}}
+{"id":"agriculture-problem","typeId":"history.research_problem","schemaVersion":1,"fields":{"name":"农业研究问题","date_hint":1660,"domain":"research-activity","tier":"micro","review":"candidate"}}
+{"id":"general-problem","typeId":"history.research_problem","schemaVersion":1,"fields":{"name":"一般技术研究问题","date_hint":1660,"domain":"research-activity","tier":"micro","review":"candidate"}}
+{"id":"scientific-problem","typeId":"history.research_problem","schemaVersion":1,"fields":{"name":"自然研究问题","date_hint":1660,"domain":"research-activity","tier":"micro","review":"candidate"}}

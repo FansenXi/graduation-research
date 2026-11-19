@@ -1,0 +1,131 @@
+import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntry,ID,TypeDefinition,RelationTypeDefinition} from '../../core-model/src/index.js';
+import {SchemaRegistry} from '../../schema-engine/src/index.js';
+export interface FieldMigration {from?:string;to:string;defaultValue?:unknown;}
+export interface SchemaMigration {next:TypeDefinition;rename?:Record<string,string>;drop?:string[];defaults?:Record<string,unknown>;}
+export type EditOperation =
+  | {type:'record.upsert';value:RecordEntity;expectedRevision?:number}
+  | {type:'record.delete';id:ID;expectedRevision?:number}
+  | {type:'relation.upsert';value:RelationEntity;expectedRevision?:number}
+  | {type:'relation.delete';id:ID;expectedRevision?:number}
+  | {type:'source.upsert';value:SourceEntity}
+  | {type:'schema.publish';value:TypeDefinition}
+  | {type:'schema.migrate';value:SchemaMigration}
+  | {type:'schema.relation.publish';value:RelationTypeDefinition};
+export interface TransactionResult {revision:number;changedIds:string[];}
+export interface WorkingState {snapshot:GraphSnapshot;schema:SchemaRegistry;}
+const copy=<T>(value:T):T=>structuredClone(value);
+export function cloneSnapshot(s:GraphSnapshot):GraphSnapshot{return {records:new Map([...s.records].map(([k,v])=>[k,copy(v)])),relations:new Map([...s.relations].map(([k,v])=>[k,copy(v)])),sources:new Map([...s.sources].map(([k,v])=>[k,copy(v)])),revision:s.revision};}
+export function blankSnapshot():GraphSnapshot {return {records:new Map(),relations:new Map(),sources:new Map(),revision:0};}
+export class WorkspaceEditor {
+  private state:WorkingState;private past:WorkingState[]=[];private future:WorkingState[]=[];
+  readonly history:RevisionEntry[]=[];
+  constructor(snapshot:GraphSnapshot,schema:SchemaRegistry){this.state={snapshot:cloneSnapshot(snapshot),schema:new SchemaRegistry(schema.toJSON())};}
+  get snapshot(){return cloneSnapshot(this.state.snapshot);}
+  get schema(){return new SchemaRegistry(this.state.schema.toJSON());}
+  get canUndo(){return this.past.length>0;}
+  get canRedo(){return this.future.length>0;}
+  transact(operations:EditOperation[]):TransactionResult {
+    if(!operations.length)throw Error('empty transaction');
+    const draft:WorkingState={snapshot:cloneSnapshot(this.state.snapshot),schema:new SchemaRegistry(this.state.schema.toJSON())};
+    const changed:string[]=[];
+    for(const op of operations){
+      if(op.type==='schema.migrate'){
+        const {next,rename={},drop=[],defaults={}}=op.value;
+        const current=draft.schema.getRecordType(next.id);
+        if(!current)throw Error('cannot migrate absent type');
+        if(next.version!==current.version+1)throw Error('migration must advance one schema version');
+        const nextFieldIds=new Set(next.fields.map(f=>f.id));
+        for(const key of Object.keys(defaults))if(!nextFieldIds.has(key))throw Error(`unknown migration default ${key}`);
+        for(const field of current.fields)if(drop.includes(field.id)&&rename[field.id])throw Error(`field ${field.id} cannot be both renamed and dropped`);
+        if(new Set(Object.values(rename)).size!==Object.values(rename).length)throw Error('migration rename collision');
+        for(const [source,target] of Object.entries(rename)){
+          if(!current.fields.some(f=>f.id===source)||!nextFieldIds.has(target))throw Error('invalid migration rename');
+        }
+        for(const id of drop)if(!current.fields.some(f=>f.id===id))throw Error(`unknown drop ${id}`);
+        for(const field of current.fields){
+          if(!nextFieldIds.has(field.id)&&rename[field.id]===undefined&&!drop.includes(field.id))throw Error(`field ${field.id} requires explicit drop or rename`);
+        }
+        draft.schema.registerRecordType(next);
+        for(const [id,old] of draft.snapshot.records){
+          if(old.typeId!==next.id)continue;
+          const fields:Record<string,unknown>={};
+          for(const [key,value] of Object.entries(old.fields)){
+            if(drop.includes(key))continue;
+            const dest=rename[key]??key;
+            if(!nextFieldIds.has(dest))throw Error(`unmapped field ${key}`);
+            if(Object.prototype.hasOwnProperty.call(fields,dest))throw Error(`conflicting destination field ${dest}`);
+            fields[dest]=value;
+          }
+          for(const [key,value] of Object.entries(defaults))if(!Object.prototype.hasOwnProperty.call(fields,key))fields[key]=value;
+          const updated=copy(old);updated.schemaVersion=next.version;updated.fields=fields;updated.revision=(old.revision??0)+1;
+          draft.snapshot.records.set(id,updated);changed.push(id);
+        }
+        changed.push(`schema:${next.id}`);continue;
+      }
+      if(op.type==='schema.relation.publish'){draft.schema.registerRelationType(op.value);changed.push(`relation-schema:${op.value.id}`);continue;}
+      if(op.type==='schema.publish'){
+        const existing=draft.schema.getRecordType(op.value.id);
+        if(existing){const preview=draft.schema.previewTypeUpgrade(op.value,[...draft.snapshot.records.values()]);
+          if(preview.affected.length)throw Error('schema upgrade requires explicit migration for existing records');}
+        draft.schema.registerRecordType(op.value);changed.push(`schema:${op.value.id}`);continue;
+      }
+      if(op.type==='record.upsert'){
+        const old=draft.snapshot.records.get(op.value.id);
+        if(op.expectedRevision!==undefined&&(old?.revision??0)!==op.expectedRevision)throw Error('stale record revision');
+        const value=copy(op.value);value.revision=(old?.revision??0)+1;
+        const validation=draft.schema.validateRecord(value);if(!validation.ok)throw Error(validation.errors.join('; '));
+        draft.snapshot.records.set(value.id,value);changed.push(value.id);
+      }else if(op.type==='record.delete'){
+        const old=draft.snapshot.records.get(op.id);if(!old)throw Error('missing record');
+        if(op.expectedRevision!==undefined&&(old.revision??0)!==op.expectedRevision)throw Error('stale record revision');
+        if([...draft.snapshot.relations.values()].some(r=>Object.values(r.roles).flat().includes(op.id)))throw Error('record referenced by relation');
+        draft.snapshot.records.delete(op.id);changed.push(op.id);
+      }else if(op.type==='relation.upsert'){
+        const old=draft.snapshot.relations.get(op.value.id);
+        if(op.expectedRevision!==undefined&&(old?.revision??0)!==op.expectedRevision)throw Error('stale relation revision');
+        const value=copy(op.value);value.revision=(old?.revision??0)+1;
+        draft.snapshot.relations.set(value.id,value);changed.push(value.id);
+      }else if(op.type==='relation.delete'){
+        if(!draft.snapshot.relations.delete(op.id))throw Error('missing relation');changed.push(op.id);
+      }else if(op.type==='source.upsert'){
+        draft.snapshot.sources.set(op.value.id,copy(op.value));changed.push(op.value.id);
+      }
+    }
+    // Validate complete resulting graph, not intermediate operation order.
+    for(const r of draft.snapshot.records.values()){const v=draft.schema.validateRecord(r);if(!v.ok)throw Error(`record ${r.id}: ${v.errors.join('; ')}`);}
+    for(const r of draft.snapshot.relations.values()){const v=draft.schema.validateRelation(r,draft.snapshot.records);if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);}
+    for(const record of draft.snapshot.records.values()){
+      const type=draft.schema.getRecordType(record.typeId)!;
+      for(const field of type.fields){
+        const value=record.fields[field.id];if(value===null||value===undefined||value==='')continue;
+        if(field.dataType==='record-reference'&&!draft.snapshot.records.has(String(value)))throw Error(`record ${record.id}: dangling reference ${field.id}: ${value}`);
+        if(field.dataType==='source-reference'&&!draft.snapshot.sources.has(String(value)))throw Error(`record ${record.id}: dangling source ${field.id}: ${value}`);
+      }
+    }
+    this.past.push(this.state);this.future=[];draft.snapshot.revision=this.state.snapshot.revision+1;this.state=draft;
+    this.history.push({id:`revision:${draft.snapshot.revision}`,revision:draft.snapshot.revision,commandType:operations.map(o=>o.type).join(','),changedIds:changed,at:new Date().toISOString()});
+    return {revision:draft.snapshot.revision,changedIds:changed};
+  }
+  undo(){const prior=this.past.pop();if(!prior)return false;this.future.push(this.state);this.state=prior;return true;}
+  redo(){const later=this.future.pop();if(!later)return false;this.past.push(this.state);this.state=later;return true;}
+  checkpoint(){return {snapshot:this.snapshot,schema:this.schema.toJSON(),history:copy(this.history)};}
+  /** Full offline session: retained undo/redo states remain restorable after reload. */
+  exportSession(){
+    const encode=(s:WorkingState)=>({schema:s.schema.toJSON(),records:[...s.snapshot.records.values()],relations:[...s.snapshot.relations.values()],sources:[...s.snapshot.sources.values()],revision:s.snapshot.revision});
+    return {format:'mailuo-session',formatVersion:1,current:encode(this.state),past:this.past.map(encode),future:this.future.map(encode),history:copy(this.history)};
+  }
+  static restoreSession(input:ReturnType<WorkspaceEditor['exportSession']>):WorkspaceEditor{
+    if(input.format!=='mailuo-session'||input.formatVersion!==1)throw Error('unsupported editing session');
+    const decode=(s:typeof input.current):WorkingState=>{
+      const unique=<T extends {id:string}>(values:T[]):Map<string,T>=>{const m=new Map<string,T>();for(const v of values){if(m.has(v.id))throw Error(`duplicate id ${v.id}`);m.set(v.id,copy(v));}return m;};
+      const schema=new SchemaRegistry(s.schema),snapshot:GraphSnapshot={records:unique(s.records),relations:unique(s.relations),sources:unique(s.sources),revision:s.revision};
+      for(const record of snapshot.records.values()){const v=schema.validateRecord(record);if(!v.ok)throw Error(`invalid restored record ${record.id}: ${v.errors.join('; ')}`);}
+      for(const relation of snapshot.relations.values()){const v=schema.validateRelation(relation,snapshot.records);if(!v.ok)throw Error(`invalid restored relation ${relation.id}: ${v.errors.join('; ')}`);}
+      return {schema,snapshot};
+    };
+    const current=decode(input.current);const editor=new WorkspaceEditor(current.snapshot,current.schema);
+    editor.past=input.past.map(decode);editor.future=input.future.map(decode);
+    for(const entry of input.history)editor.history.push(copy(entry));
+    return editor;
+  }
+}

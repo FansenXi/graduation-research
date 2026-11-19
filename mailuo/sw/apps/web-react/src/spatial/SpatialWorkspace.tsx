@@ -1,0 +1,127 @@
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import type {SpatialWorkspaceProps, FrameStats, QualityTier, SpatialHandle} from './contracts.js';
+import {buildSpatialAdapter} from './spatial-adapter.js';
+import {SpatialCanvas} from './interaction/SpatialCanvas.js';
+import {useMotionConfig,useReducedMotion} from './motion-config.js';
+import {defaultQualityTier, qualitySettings, readForcedQuality, shouldDowngrade, webglSupport} from './quality.js';
+import type {SpatialAdapterResult} from './contracts.js';
+
+/** Layer label comes from view policy (`view.spatial.layers`), not from renderer copy. */
+function layerLabel(adapter:SpatialAdapterResult,level:string):string{
+  const layer=adapter.spatialConfig.layers.find(candidate=>candidate.semanticLevel===level)??adapter.spatialConfig.layers[0];
+  return layer?.label??level;
+}
+
+/**
+ * Three-dimensional workspace shell: owns quality tiering, adapter composition and the 2D
+ * fallback. Camera / gesture / WebGL details live in `interaction/` and `scene/`.
+ */
+export function SpatialWorkspace(props:SpatialWorkspaceProps){
+  const motion=useMotionConfig();
+  const reducedMotion=useReducedMotion();
+  const webgl=useMemo(()=>webglSupport(),[]);
+  const forcedTier=useMemo(()=>readForcedQuality(),[]);
+  const [qualityTier,setQualityTier]=useState<QualityTier>(()=>defaultQualityTier({reducedMotion,forced:forcedTier,...webgl}));
+  const [fallback,setFallback]=useState<string|null>(null);
+  const [adapterError,setAdapterError]=useState<string|null>(null);
+  const [stats,setStats]=useState<FrameStats|null>(null);
+  const handleRef=useRef<SpatialHandle|null>(null);
+
+  const quality=useMemo(()=>qualitySettings(qualityTier,typeof window==='undefined'?1:window.devicePixelRatio||1),[qualityTier]);
+
+  const adapter=useMemo(()=>{
+    try{
+      const result=buildSpatialAdapter({
+        view:props.view,
+        organization:props.organization,
+        graph:props.graph,
+        records:props.records,
+        relations:props.relations,
+        selectedId:props.selectedId,
+        level:props.level,
+        semanticZoom:props.semanticZoom,
+        presentation:props.presentation,
+      });
+      setAdapterError(null);
+      return result;
+    }catch(error){
+      setAdapterError(String(error));
+      return null;
+    }
+  },[props.view,props.presentation,props.organization,props.graph,props.records,props.relations,props.selectedId,props.level,props.semanticZoom]);
+
+
+  useEffect(()=>{
+    if(!webgl.webgl)setFallback('当前浏览器没有可用的 WebGL 上下文');
+  },[webgl]);
+
+  const onFallback=useCallback((reason:string)=>{
+    setFallback(reason);
+    props.onFallback(reason);
+  },[props]);
+
+  const qualityWatchRef=useRef({startedAt:typeof performance!=='undefined'?performance.now():0,badWindows:0});
+  const onStats=useCallback((next:FrameStats)=>{
+    setStats(next);
+    props.onStats?.(next);
+    if(forcedTier||qualityTier==='2d')return;
+    // A tier change is only justified by a *sustained* overload: the first seconds include shader
+    // compilation, dof warm-up and label layout, which would otherwise demote good hardware.
+    const watch=qualityWatchRef.current;
+    const elapsed=performance.now()-watch.startedAt;
+    if(elapsed<3000)return;
+    const overloaded=next.frames>=60&&next.p95>26&&next.fps<52;
+    watch.badWindows=overloaded?watch.badWindows+1:0;
+    if(watch.badWindows<3)return;
+    watch.badWindows=0;
+    const downgrade=shouldDowngrade(qualityTier,next);
+    if(downgrade)setQualityTier(downgrade);
+  },[forcedTier,qualityTier,props]);
+
+  if(adapterError){
+    return <div className="spatial-fallback" data-spatial-fallback="adapter" role="alert">
+      <p>三维视图无法装载：{adapterError}</p>
+      <button type="button" className="primary" onClick={()=>props.onFallback(adapterError)}>切换到二维模式</button>
+    </div>;
+  }
+
+  if(fallback||!webgl.webgl){
+    return <div className="spatial-fallback" data-spatial-fallback="webgl" role="alert">
+      <p>三维渲染不可用：{fallback??'WebGL 不可用'}。知识浏览、选择与编辑可继续在二维模式完成。</p>
+      <button type="button" className="primary" onClick={()=>props.onFallback(fallback??'WebGL 不可用')}>切换到二维模式</button>
+    </div>;
+  }
+
+  if(!adapter){
+    return <div className="loading">正在构建三维知识空间…</div>;
+  }
+
+  return <div className="spatial-workspace" data-quality={qualityTier}>
+    <SpatialCanvas
+      adapter={adapter}
+      selectedId={props.selectedId}
+      hoveredId={null}
+      level={props.level}
+      semanticZoom={props.semanticZoom}
+      inspectorOpen={props.inspectorOpen}
+      inspectorSide={props.inspectorSide}
+      qualityTier={qualityTier}
+      reducedMotion={reducedMotion}
+      motion={motion}
+      handleRef={handleRef}
+      onSelect={props.onSelect}
+      onSemanticZoom={props.onSemanticZoom}
+      onLevelChange={props.onLevelChange}
+      onQualityChange={setQualityTier}
+      onStats={onStats}
+      onFallback={onFallback}
+    />
+    <div className="spatial-meta" aria-hidden="true">
+      <span>{layerLabel(adapter,props.level)}</span>
+      <span>{adapter.projection.nodes.filter(node=>node.entityId).length} 个对象</span>
+      {stats&&<span>{stats.fps.toFixed(0)} fps</span>}
+      <span>{qualityTier==='lite'?'精简渲染':'二维'}</span>
+    </div>
+    {adapter.warnings.length>0&&<div className="spatial-warnings" role="status">{adapter.warnings.slice(0,3).join('；')}</div>}
+  </div>;
+}

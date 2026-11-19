@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "lineages": [
+    {
+      "id": "lineage:telescope-events",
+      "label": "事件中心最小原型：透镜—望远镜—观测",
+      "skeletonIds": ["lens", "telescope", "galobs"],
+      "baseRelationIds": ["base:c026", "base:c025"],
+      "steps": [
+        {
+          "recordId": "m:critique",
+          "role": "event",
+          "baseRelationId": "base:c026",
+          "order": 1,
+          "placement": 0.55,
+          "relationIds": ["c091"],
+          "provenance": [
+            {"sourceId": "rs-a5", "claim": "磨镜方法讨论由 1665 年书信记录（c091 documented_by）。"}
+          ],
+          "coverageGaps": [
+            "m:critique 到 lens/telescope 没有真实关系；组织声明的成员关系来自视图锚点，需补真实关系后才能作为史实链。"
+          ]
+        },
+        {
+          "recordId": "m:jupiter",
+          "role": "event",
+          "baseRelationId": "base:c025",
+          "order": 2,
+          "placement": 0.62,
+          "relationIds": ["c067", "c078"],
+          "provenance": [
+            {"sourceId": "rs-a14", "claim": "木星观测与 m:l1666may 的 discusses 关系（c078）相关。"}
+          ],
+          "coverageGaps": [
+            "c067（galobs drilldown → m:jupiter）是 candidate 且无来源；事件到骨架的入口证据等级按最弱环计。",
+            "两个事件之间没有现存的事件—事件关系，当前 lineage 只把它们挂在各自骨架边上，不画事件间连线。"
+          ]
+        }
+      ],
+      "provenance": [
+        {"claim": "lineage 是数据组织声明：成员、顺序、沿边位置与来源线索；不是历史因果关系断言。"}
+      ],
+      "coverageGaps": [
+        "现有包只有 2 条 history.event；缺事件—事件关系、缺每跳来源、缺人的组织（本原型暂不显示人物/文献/著作）。"
+      ]
+    }
+  ]
+}

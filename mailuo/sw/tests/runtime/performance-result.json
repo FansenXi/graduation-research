@@ -1,0 +1,26 @@
+{
+  "environment": "Node.js synthetic projection only; not browser FPS",
+  "results": [
+    {
+      "records": 100,
+      "relations": 99,
+      "projected": 68,
+      "p50Ms": 0.118,
+      "p95Ms": 0.615
+    },
+    {
+      "records": 1000,
+      "relations": 999,
+      "projected": 668,
+      "p50Ms": 0.92,
+      "p95Ms": 1.9
+    },
+    {
+      "records": 10000,
+      "relations": 9999,
+      "projected": 6668,
+      "p50Ms": 9.682,
+      "p95Ms": 12.901
+    }
+  ]
+}

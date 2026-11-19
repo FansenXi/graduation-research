@@ -1,0 +1,70 @@
+{
+  "format": "mailuo-pack",
+  "formatVersion": "0.5.0",
+  "id": "history-of-science",
+  "version": "0.5.0",
+  "title": "数学与物理历史公共骨架及光学细节",
+  "sourceVersion": "0.4",
+  "files": [
+    {
+      "path": "data/records/macro-astronomy.jsonl",
+      "kind": "record",
+      "count": 9,
+      "sha256": "4622940a529b4588b353dedae50c260374a5035608ba971a66b424549da946a9"
+    },
+    {
+      "path": "data/records/macro-experiment.jsonl",
+      "kind": "record",
+      "count": 5,
+      "sha256": "3023d44064363c923a6f8dde0e55727d264a26c5a99def58ff4e33928896b859"
+    },
+    {
+      "path": "data/records/macro-math.jsonl",
+      "kind": "record",
+      "count": 19,
+      "sha256": "9a4f165295a4c2dfd997c156e0a28ad2a873715917e872cfae239af868504392"
+    },
+    {
+      "path": "data/records/macro-mechanics.jsonl",
+      "kind": "record",
+      "count": 6,
+      "sha256": "141f873b2e7f508c4d5a8c364bd4b4e27556e609dad398ea3081d0c7c40dc45a"
+    },
+    {
+      "path": "data/records/macro-optics.jsonl",
+      "kind": "record",
+      "count": 4,
+      "sha256": "b8707da92b241b4d2a293410df26fe6c9e17128fffae86bbcb6d9c2aa51c7b14"
+    },
+    {
+      "path": "data/records/micro-optics.jsonl",
+      "kind": "record",
+      "count": 24,
+      "sha256": "a8b132f6b80bfa6c3273459b686e1f78d56e45bae9b30f4d590f6382c4e8b43f"
+    },
+    {
+      "path": "data/relations/all.jsonl",
+      "kind": "relation",
+      "count": 94,
+      "sha256": "b7b13407ee033ece7abbaa6896f32731d60918f62ec148f7a0272b8e8d6bd05c"
+    },
+    {
+      "path": "data/sources/all.jsonl",
+      "kind": "source",
+      "count": 7,
+      "sha256": "f40af7a76bbde40317bcd414865d3b0a83b287f664f37a3284e0f88add7fa9e9"
+    }
+  ],
+  "indexes": {
+    "recordId": "meta/record-index.json"
+  },
+  "schemas": [
+    "schemas/history-types.json"
+  ],
+  "views": [
+    "views/atlas-overview.json"
+  ],
+  "organization": [
+    "data/organization/lineages.json"
+  ]
+}

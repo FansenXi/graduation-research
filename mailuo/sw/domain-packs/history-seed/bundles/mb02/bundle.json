@@ -1,0 +1,31 @@
+{
+  "id": "mb02",
+  "label": "第谷、开普勒与鲁道夫星表",
+  "macroIds": [
+    "tycho",
+    "measurement",
+    "kepler",
+    "ephemerides",
+    "log"
+  ],
+  "memberIds": [
+    "hven",
+    "quadrant",
+    "assistants",
+    "observing",
+    "reducing",
+    "rudolphine",
+    "log-computation",
+    "kepler"
+  ],
+  "path": [
+    "hven",
+    "quadrant",
+    "assistants",
+    "observing",
+    "reducing",
+    "kepler",
+    "rudolphine",
+    "log-computation"
+  ]
+}

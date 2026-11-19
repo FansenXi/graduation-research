@@ -1,0 +1,1804 @@
+{
+  "version": "0.4.0",
+  "project": "知脉 / 数学—物理学共同演化",
+  "notes": [
+    "公共骨架继承 V0.3 未核验候选关系",
+    "微观关系依据皇家学会馆藏目录摘要，尚未逐份通读手稿",
+    "经济联系示范为研究候选，不构造资金交易事实",
+    "历史年份和当前画布坐标不构成因果证据"
+  ],
+  "nodes": [
+    {
+      "id": "count",
+      "label": "计数与算术",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": -95,
+      "y": 415,
+      "date_hint": -1800,
+      "review": "candidate"
+    },
+    {
+      "id": "egyptgeo",
+      "label": "古代测量几何",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 71,
+      "y": 501,
+      "date_hint": -1800,
+      "review": "candidate"
+    },
+    {
+      "id": "babylon",
+      "label": "巴比伦天文计算",
+      "type": "research_practice",
+      "domain": "astronomy",
+      "tier": "macro",
+      "x": 170,
+      "y": 586,
+      "date_hint": -700,
+      "review": "candidate"
+    },
+    {
+      "id": "pyth",
+      "label": "比例与数论",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 253,
+      "y": 415,
+      "date_hint": -500,
+      "review": "candidate"
+    },
+    {
+      "id": "proof",
+      "label": "演绎几何证明",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 369,
+      "y": 501,
+      "date_hint": -450,
+      "review": "candidate"
+    },
+    {
+      "id": "hippo",
+      "label": "希波克拉底求积",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 469,
+      "y": 406,
+      "date_hint": -430,
+      "review": "candidate"
+    },
+    {
+      "id": "euclid",
+      "label": "欧几里得几何",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 469,
+      "y": 501,
+      "date_hint": -300,
+      "review": "candidate"
+    },
+    {
+      "id": "conic",
+      "label": "圆锥曲线",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 569,
+      "y": 415,
+      "date_hint": -200,
+      "review": "candidate"
+    },
+    {
+      "id": "archstat",
+      "label": "阿基米德静力学",
+      "type": "knowledge_topic",
+      "domain": "mechanics",
+      "tier": "macro",
+      "x": 585,
+      "y": 548,
+      "date_hint": -250,
+      "review": "candidate"
+    },
+    {
+      "id": "archmath",
+      "label": "阿基米德求积",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 643,
+      "y": 472,
+      "date_hint": -250,
+      "review": "candidate"
+    },
+    {
+      "id": "ptolemy",
+      "label": "托勒密天文学",
+      "type": "knowledge_topic",
+      "domain": "astronomy",
+      "tier": "macro",
+      "x": 693,
+      "y": 605,
+      "date_hint": 150,
+      "review": "candidate"
+    },
+    {
+      "id": "trig",
+      "label": "三角学发展",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 784,
+      "y": 415,
+      "date_hint": 300,
+      "review": "candidate"
+    },
+    {
+      "id": "indnum",
+      "label": "印度数字与算法",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 859,
+      "y": 368,
+      "date_hint": 600,
+      "review": "candidate"
+    },
+    {
+      "id": "algebra",
+      "label": "代数学体系",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 934,
+      "y": 434,
+      "date_hint": 820,
+      "review": "candidate"
+    },
+    {
+      "id": "china",
+      "label": "中国天文历法",
+      "type": "research_practice",
+      "domain": "astronomy",
+      "tier": "macro",
+      "x": 967,
+      "y": 634,
+      "date_hint": 1050,
+      "review": "candidate"
+    },
+    {
+      "id": "songmath",
+      "label": "宋元数学",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 1067,
+      "y": 368,
+      "date_hint": 1250,
+      "review": "candidate"
+    },
+    {
+      "id": "optics",
+      "label": "伊本·海赛姆光学",
+      "type": "knowledge_topic",
+      "domain": "optics",
+      "tier": "macro",
+      "x": 1042,
+      "y": 539,
+      "date_hint": 1020,
+      "review": "candidate"
+    },
+    {
+      "id": "astrolabe",
+      "label": "天文测量仪器",
+      "type": "instrument_technology",
+      "domain": "astronomy",
+      "tier": "macro",
+      "x": 1108,
+      "y": 710,
+      "date_hint": 1100,
+      "review": "candidate"
+    },
+    {
+      "id": "medmotion",
+      "label": "中世纪运动研究",
+      "type": "knowledge_topic",
+      "domain": "mechanics",
+      "tier": "macro",
+      "x": 1166,
+      "y": 596,
+      "date_hint": 1350,
+      "review": "candidate"
+    },
+    {
+      "id": "printing",
+      "label": "印刷与知识传播",
+      "type": "knowledge_infrastructure",
+      "domain": "experiment",
+      "tier": "macro",
+      "x": 1249,
+      "y": 805,
+      "date_hint": 1450,
+      "review": "candidate"
+    },
+    {
+      "id": "perspective",
+      "label": "透视与几何光学",
+      "type": "knowledge_topic",
+      "domain": "optics",
+      "tier": "macro",
+      "x": 1291,
+      "y": 510,
+      "date_hint": 1450,
+      "review": "candidate"
+    },
+    {
+      "id": "copernicus",
+      "label": "日心宇宙体系",
+      "type": "knowledge_topic",
+      "domain": "astronomy",
+      "tier": "macro",
+      "x": 1357,
+      "y": 634,
+      "date_hint": 1543,
+      "review": "candidate"
+    },
+    {
+      "id": "symbols",
+      "label": "符号代数",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 1407,
+      "y": 387,
+      "date_hint": 1550,
+      "review": "candidate"
+    },
+    {
+      "id": "log",
+      "label": "对数",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 1515,
+      "y": 406,
+      "date_hint": 1614,
+      "review": "candidate"
+    },
+    {
+      "id": "tycho",
+      "label": "第谷精密观测",
+      "type": "research_practice",
+      "domain": "astronomy",
+      "tier": "macro",
+      "x": 1448,
+      "y": 729,
+      "date_hint": 1590,
+      "review": "candidate"
+    },
+    {
+      "id": "telescope",
+      "label": "望远镜",
+      "type": "instrument_technology",
+      "domain": "optics",
+      "tier": "macro",
+      "x": 1531,
+      "y": 814,
+      "date_hint": 1608,
+      "review": "candidate"
+    },
+    {
+      "id": "kepler",
+      "label": "开普勒行星定律",
+      "type": "knowledge_topic",
+      "domain": "astronomy",
+      "tier": "macro",
+      "x": 1606,
+      "y": 634,
+      "date_hint": 1609,
+      "review": "candidate"
+    },
+    {
+      "id": "galileo",
+      "label": "伽利略运动研究",
+      "type": "knowledge_topic",
+      "domain": "mechanics",
+      "tier": "macro",
+      "x": 1681,
+      "y": 529,
+      "date_hint": 1630,
+      "review": "candidate"
+    },
+    {
+      "id": "galobs",
+      "label": "望远镜天文观测",
+      "type": "research_practice",
+      "domain": "astronomy",
+      "tier": "macro",
+      "x": 1614,
+      "y": 767,
+      "date_hint": 1610,
+      "review": "candidate"
+    },
+    {
+      "id": "descartes",
+      "label": "解析几何",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 1697,
+      "y": 415,
+      "date_hint": 1637,
+      "review": "candidate"
+    },
+    {
+      "id": "vacuum",
+      "label": "真空与气压实验",
+      "type": "research_practice",
+      "domain": "experiment",
+      "tier": "macro",
+      "x": 1789,
+      "y": 824,
+      "date_hint": 1644,
+      "review": "candidate"
+    },
+    {
+      "id": "lens",
+      "label": "透镜研磨工艺",
+      "type": "instrument_technology",
+      "domain": "optics",
+      "tier": "macro",
+      "x": 1805,
+      "y": 729,
+      "date_hint": 1650,
+      "review": "candidate"
+    },
+    {
+      "id": "pendulum",
+      "label": "摆钟与精密计时",
+      "type": "instrument_technology",
+      "domain": "mechanics",
+      "tier": "macro",
+      "x": 1897,
+      "y": 653,
+      "date_hint": 1656,
+      "review": "candidate"
+    },
+    {
+      "id": "wallis",
+      "label": "无穷算术与级数",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 1855,
+      "y": 387,
+      "date_hint": 1655,
+      "review": "candidate"
+    },
+    {
+      "id": "fermat",
+      "label": "切线与极值方法",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 1789,
+      "y": 311,
+      "date_hint": 1640,
+      "review": "candidate"
+    },
+    {
+      "id": "boyle",
+      "label": "气体弹性研究",
+      "type": "knowledge_topic",
+      "domain": "experiment",
+      "tier": "macro",
+      "x": 1938,
+      "y": 833,
+      "date_hint": 1662,
+      "review": "candidate"
+    },
+    {
+      "id": "hooke",
+      "label": "实验仪器与弹性研究",
+      "type": "research_practice",
+      "domain": "experiment",
+      "tier": "macro",
+      "x": 2021,
+      "y": 748,
+      "date_hint": 1665,
+      "review": "candidate"
+    },
+    {
+      "id": "huygens",
+      "label": "圆周运动与摆研究",
+      "type": "knowledge_topic",
+      "domain": "mechanics",
+      "tier": "macro",
+      "x": 2013,
+      "y": 548,
+      "date_hint": 1673,
+      "review": "candidate"
+    },
+    {
+      "id": "calculus",
+      "label": "微积分形成",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 2071,
+      "y": 387,
+      "date_hint": 1670,
+      "review": "candidate"
+    },
+    {
+      "id": "diff",
+      "label": "微分方程方法",
+      "type": "knowledge_topic",
+      "domain": "math",
+      "tier": "macro",
+      "x": 2195,
+      "y": 453,
+      "date_hint": 1680,
+      "review": "candidate"
+    },
+    {
+      "id": "flam",
+      "label": "精密星表观测",
+      "type": "research_practice",
+      "domain": "astronomy",
+      "tier": "macro",
+      "x": 2154,
+      "y": 710,
+      "date_hint": 1675,
+      "review": "candidate"
+    },
+    {
+      "id": "newton",
+      "label": "牛顿运动与引力理论",
+      "type": "knowledge_topic",
+      "domain": "mechanics",
+      "tier": "macro",
+      "x": 2303,
+      "y": 577,
+      "date_hint": 1687,
+      "review": "candidate"
+    },
+    {
+      "id": "principia",
+      "label": "《自然哲学的数学原理》",
+      "type": "work",
+      "domain": "experiment",
+      "tier": "macro",
+      "x": 2411,
+      "y": 653,
+      "date_hint": 1687,
+      "review": "candidate"
+    },
+    {
+      "id": "m:hooke",
+      "label": "罗伯特·胡克",
+      "type": "person",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 1760,
+      "y": 690,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:auzout",
+      "label": "阿德里安·奥祖",
+      "type": "person",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 1930,
+      "y": 690,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:oldenburg",
+      "label": "亨利·奥尔登堡",
+      "type": "person",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2095,
+      "y": 690,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:campani",
+      "label": "朱塞佩·坎帕尼",
+      "type": "person",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2240,
+      "y": 740,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:huygens",
+      "label": "克里斯蒂安·惠更斯",
+      "type": "person",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 1930,
+      "y": 930,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:boyle",
+      "label": "罗伯特·波义耳",
+      "type": "person",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2080,
+      "y": 965,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:finch",
+      "label": "约翰·芬奇",
+      "type": "person",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2280,
+      "y": 935,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:burattini",
+      "label": "蒂托·利维奥·布拉蒂尼",
+      "type": "person",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2180,
+      "y": 1070,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:grinder",
+      "label": "胡克的磨镜机械",
+      "type": "instrument",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 1750,
+      "y": 820,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:lens",
+      "label": "望远镜物镜",
+      "type": "instrument",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 1910,
+      "y": 830,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:campani-lens",
+      "label": "坎帕尼镜片制作",
+      "type": "practice",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2310,
+      "y": 840,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:parabolic",
+      "label": "抛物面透镜试制",
+      "type": "practice",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2420,
+      "y": 990,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:jupiter",
+      "label": "木星斑点与卫星观测",
+      "type": "event",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 1970,
+      "y": 1120,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:critique",
+      "label": "磨镜方法讨论",
+      "type": "event",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 1760,
+      "y": 1070,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:exchange",
+      "label": "英法学术通信",
+      "type": "practice",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2100,
+      "y": 840,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:market",
+      "label": "镜片制作与供应",
+      "type": "economic",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2430,
+      "y": 760,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:royal",
+      "label": "英国皇家学会",
+      "type": "institution",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2210,
+      "y": 1210,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:publication",
+      "label": "《哲学汇刊》",
+      "type": "work",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2300,
+      "y": 1120,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:l1665",
+      "label": "1665年6月奥祖来信",
+      "type": "document",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 1680,
+      "y": 1200,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:l1666",
+      "label": "1666年2月奥祖来信",
+      "type": "document",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 1880,
+      "y": 1245,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:l1666may",
+      "label": "1666年5月奥祖来信",
+      "type": "document",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2060,
+      "y": 1280,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:oldfinch",
+      "label": "1666年4月奥尔登堡致芬奇",
+      "type": "document",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2420,
+      "y": 1200,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:oldhuy",
+      "label": "1666年1月奥尔登堡致惠更斯",
+      "type": "document",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2240,
+      "y": 1320,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    },
+    {
+      "id": "m:oldboyle",
+      "label": "1665年11月致波义耳",
+      "type": "document",
+      "domain": "optics",
+      "tier": "micro",
+      "x": 2450,
+      "y": 1340,
+      "date_hint": 1665,
+      "review": "archival_metadata"
+    }
+  ],
+  "edges": [
+    {
+      "id": "base:c001",
+      "from": "count",
+      "to": "pyth",
+      "relation": "foundation",
+      "description": "算术传统与比例问题的长期背景；非直接传承断言",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c002",
+      "from": "egyptgeo",
+      "to": "proof",
+      "relation": "context",
+      "description": "测量几何与希腊证明传统的历史联系需要分辨",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c003",
+      "from": "babylon",
+      "to": "ptolemy",
+      "relation": "transmission",
+      "description": "古代天文数值方法经多种传统传承",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c004",
+      "from": "pyth",
+      "to": "proof",
+      "relation": "foundation",
+      "description": "比例与数论是希腊数学的重要组成",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c005",
+      "from": "proof",
+      "to": "euclid",
+      "relation": "foundation",
+      "description": "公理化几何传统的系统整理",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c006",
+      "from": "proof",
+      "to": "hippo",
+      "relation": "foundation",
+      "description": "几何求积问题",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c007",
+      "from": "hippo",
+      "to": "archmath",
+      "relation": "context",
+      "description": "共同研究曲线与面积问题，不代表直接师承",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c008",
+      "from": "euclid",
+      "to": "archstat",
+      "relation": "method",
+      "description": "几何证明用于静力学论证",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c009",
+      "from": "euclid",
+      "to": "conic",
+      "relation": "method",
+      "description": "几何传统与圆锥曲线研究",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c010",
+      "from": "archmath",
+      "to": "calculus",
+      "relation": "context",
+      "description": "古代求积是后世无穷方法的重要历史背景；非直线传承",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c011",
+      "from": "conic",
+      "to": "kepler",
+      "relation": "method",
+      "description": "圆锥曲线为轨道几何提供数学语言",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c012",
+      "from": "ptolemy",
+      "to": "trig",
+      "relation": "context",
+      "description": "天文计算与三角学长期相互促进",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c013",
+      "from": "trig",
+      "to": "astrolabe",
+      "relation": "method",
+      "description": "三角方法用于天文测量",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c014",
+      "from": "indnum",
+      "to": "algebra",
+      "relation": "foundation",
+      "description": "计算方法和数制在跨地区数学中发展传播",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c015",
+      "from": "algebra",
+      "to": "symbols",
+      "relation": "context",
+      "description": "代数传统对近代欧洲数学的历史背景",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c016",
+      "from": "china",
+      "to": "songmath",
+      "relation": "context",
+      "description": "中国历算与数学研究存在多方向互动",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c017",
+      "from": "optics",
+      "to": "perspective",
+      "relation": "transmission",
+      "description": "中世纪光学传统影响后来的欧洲光学研究",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c018",
+      "from": "optics",
+      "to": "telescope",
+      "relation": "context",
+      "description": "光学知识与望远镜发展相关；具体技术链需分辨",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c019",
+      "from": "astrolabe",
+      "to": "tycho",
+      "relation": "context",
+      "description": "精密天文仪器传统的长期发展",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c020",
+      "from": "printing",
+      "to": "copernicus",
+      "relation": "context",
+      "description": "印刷促进天文学著作传播，不是日心体系的逻辑前提",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c021",
+      "from": "medmotion",
+      "to": "galileo",
+      "relation": "context",
+      "description": "中世纪运动研究是伽利略研究的重要背景之一",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c022",
+      "from": "perspective",
+      "to": "telescope",
+      "relation": "context",
+      "description": "光学与透镜技术相关",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c023",
+      "from": "copernicus",
+      "to": "kepler",
+      "relation": "revision",
+      "description": "开普勒在哥白尼体系背景下重新研究行星运动",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c024",
+      "from": "tycho",
+      "to": "kepler",
+      "relation": "data",
+      "description": "开普勒使用第谷的精密行星观测资料",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c025",
+      "from": "telescope",
+      "to": "galobs",
+      "relation": "enables",
+      "description": "望远镜使新的天文观测成为可能",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c026",
+      "from": "lens",
+      "to": "telescope",
+      "relation": "enables",
+      "description": "透镜加工直接影响望远镜性能",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c027",
+      "from": "galobs",
+      "to": "copernicus",
+      "relation": "context",
+      "description": "望远镜观测参与了对宇宙体系的争论；不是简单证明",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c028",
+      "from": "galobs",
+      "to": "newton",
+      "relation": "context",
+      "description": "近代天文学观测背景",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c029",
+      "from": "kepler",
+      "to": "newton",
+      "relation": "foundation",
+      "description": "行星运动定律成为引力理论的重要解释对象",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c030",
+      "from": "galileo",
+      "to": "newton",
+      "relation": "foundation",
+      "description": "运动研究构成经典力学形成的重要基础",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c031",
+      "from": "symbols",
+      "to": "descartes",
+      "relation": "context",
+      "description": "符号代数发展与解析几何相互关联",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c032",
+      "from": "descartes",
+      "to": "calculus",
+      "relation": "method",
+      "description": "解析几何为曲线与变化量研究提供工具",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c033",
+      "from": "log",
+      "to": "tycho",
+      "relation": "context",
+      "description": "对数改进天文计算；与第谷本人观测时间不完全重合，不能视作其工具",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c034",
+      "from": "fermat",
+      "to": "calculus",
+      "relation": "method",
+      "description": "切线与极值研究是微积分的数学前史",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c035",
+      "from": "wallis",
+      "to": "calculus",
+      "relation": "method",
+      "description": "无穷算术与级数为微积分发展提供方法",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c036",
+      "from": "archmath",
+      "to": "wallis",
+      "relation": "context",
+      "description": "古代求积问题在近代被重新研究",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c037",
+      "from": "vacuum",
+      "to": "boyle",
+      "relation": "experiment",
+      "description": "气压和真空实验与气体弹性研究相互关联",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c038",
+      "from": "vacuum",
+      "to": "hooke",
+      "relation": "experiment",
+      "description": "实验器具和气泵技术是相关实验的基础",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c039",
+      "from": "lens",
+      "to": "hooke",
+      "relation": "instrument",
+      "description": "镜片加工与仪器改进是研究活动的一部分",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c040",
+      "from": "pendulum",
+      "to": "huygens",
+      "relation": "experiment",
+      "description": "摆钟研究与摆运动理论相互推进",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c041",
+      "from": "huygens",
+      "to": "newton",
+      "relation": "context",
+      "description": "圆周运动研究是经典力学形成的背景",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c042",
+      "from": "calculus",
+      "to": "diff",
+      "relation": "method",
+      "description": "微积分方法支持微分方程的发展",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c043",
+      "from": "calculus",
+      "to": "newton",
+      "relation": "method",
+      "description": "牛顿的数学方法与力学研究共同发展",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c044",
+      "from": "diff",
+      "to": "newton",
+      "relation": "context",
+      "description": "现代微分方程语言可表达牛顿力学，但不可倒置历史先后",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c045",
+      "from": "flam",
+      "to": "newton",
+      "relation": "data",
+      "description": "弗拉姆斯蒂德观测与牛顿天体运动研究有关",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c046",
+      "from": "newton",
+      "to": "principia",
+      "relation": "publication",
+      "description": "1687年出版《原理》",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c047",
+      "from": "huygens",
+      "to": "pendulum",
+      "relation": "feedback",
+      "description": "摆研究与精密计时技术之间存在双向互动",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c048",
+      "from": "hooke",
+      "to": "lens",
+      "relation": "feedback",
+      "description": "仪器研究与制造实践相互影响",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c049",
+      "from": "telescope",
+      "to": "lens",
+      "relation": "feedback",
+      "description": "望远镜需求推动镜片工艺改进",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c050",
+      "from": "galileo",
+      "to": "pendulum",
+      "relation": "context",
+      "description": "摆运动研究与后续精密计时技术相关",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c051",
+      "from": "ptolemy",
+      "to": "copernicus",
+      "relation": "revision",
+      "description": "哥白尼体系重新组织传统天文学问题",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c052",
+      "from": "astrolabe",
+      "to": "galobs",
+      "relation": "context",
+      "description": "天文测量技术背景，不代表直接仪器依赖",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c053",
+      "from": "conic",
+      "to": "descartes",
+      "relation": "context",
+      "description": "曲线几何研究的长期传统",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c054",
+      "from": "algebra",
+      "to": "descartes",
+      "relation": "method",
+      "description": "代数方法是解析几何的基础",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c055",
+      "from": "kepler",
+      "to": "huygens",
+      "relation": "context",
+      "description": "17世纪数学物理研究的共同问题域",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c056",
+      "from": "boyle",
+      "to": "hooke",
+      "relation": "collaboration",
+      "description": "胡克参与波义耳气泵实验相关工作",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c057",
+      "from": "tycho",
+      "to": "flam",
+      "relation": "context",
+      "description": "精密天文观测传统的延续",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c058",
+      "from": "galobs",
+      "to": "flam",
+      "relation": "context",
+      "description": "望远镜天文观测与星表改进相关",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c059",
+      "from": "wallis",
+      "to": "newton",
+      "relation": "method",
+      "description": "牛顿接触并利用沃利斯的数学工作",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c060",
+      "from": "pendulum",
+      "to": "flam",
+      "relation": "enables",
+      "description": "精密计时是天文测量的关键技术条件",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c061",
+      "from": "printing",
+      "to": "principia",
+      "relation": "context",
+      "description": "出版基础设施支持科学成果传播",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c062",
+      "from": "euclid",
+      "to": "descartes",
+      "relation": "context",
+      "description": "欧几里得几何与近代解析几何的历史联系",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c063",
+      "from": "archstat",
+      "to": "galileo",
+      "relation": "context",
+      "description": "古代静力学与近代力学问题的长期联系",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "base:c064",
+      "from": "trig",
+      "to": "tycho",
+      "relation": "method",
+      "description": "天文观测数据处理需要三角方法",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "macro"
+    },
+    {
+      "id": "c065",
+      "from": "lens",
+      "to": "m:lens",
+      "relation": "drilldown",
+      "description": "望远镜镜片技术的专题展开",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "bridge"
+    },
+    {
+      "id": "c066",
+      "from": "telescope",
+      "to": "m:lens",
+      "relation": "drilldown",
+      "description": "望远镜仪器的专题展开",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "bridge"
+    },
+    {
+      "id": "c067",
+      "from": "galobs",
+      "to": "m:jupiter",
+      "relation": "drilldown",
+      "description": "天文观测专题展开",
+      "source_ids": [],
+      "status": "candidate",
+      "layer": "bridge"
+    },
+    {
+      "id": "c068",
+      "from": "m:auzout",
+      "to": "m:l1665",
+      "relation": "authored",
+      "description": "馆藏明确记录奥祖作为该信作者",
+      "source_ids": [
+        "rs-a5"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c069",
+      "from": "m:l1665",
+      "to": "m:oldenburg",
+      "relation": "addressed_to",
+      "description": "馆藏记录收信人为奥尔登堡",
+      "source_ids": [
+        "rs-a5"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c070",
+      "from": "m:l1665",
+      "to": "m:grinder",
+      "relation": "discusses",
+      "description": "目录记录对胡克磨镜机械的技术评论",
+      "source_ids": [
+        "rs-a5"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c071",
+      "from": "m:grinder",
+      "to": "m:hooke",
+      "relation": "attributed_to",
+      "description": "馆藏描述将机械归于胡克",
+      "source_ids": [
+        "rs-a5"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c072",
+      "from": "m:auzout",
+      "to": "m:l1666",
+      "relation": "authored",
+      "description": "1666年2月奥祖来信",
+      "source_ids": [
+        "rs-a9"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c073",
+      "from": "m:l1666",
+      "to": "m:grinder",
+      "relation": "discusses",
+      "description": "提及胡克的磨镜机械",
+      "source_ids": [
+        "rs-a9"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c074",
+      "from": "m:l1666",
+      "to": "m:burattini",
+      "relation": "mentions",
+      "description": "提及布拉蒂尼的光学镜片与金星观测",
+      "source_ids": [
+        "rs-a9"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c075",
+      "from": "m:auzout",
+      "to": "m:l1666may",
+      "relation": "authored",
+      "description": "1666年5月来信",
+      "source_ids": [
+        "rs-a14"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c076",
+      "from": "m:l1666may",
+      "to": "m:campani",
+      "relation": "mentions",
+      "description": "讨论坎帕尼用于木星观测的镜片",
+      "source_ids": [
+        "rs-a14"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c077",
+      "from": "m:l1666may",
+      "to": "m:huygens",
+      "relation": "mentions",
+      "description": "讨论惠更斯的观测镜片",
+      "source_ids": [
+        "rs-a14"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c078",
+      "from": "m:l1666may",
+      "to": "m:jupiter",
+      "relation": "discusses",
+      "description": "讨论木星卫星阴影和斑点的观测",
+      "source_ids": [
+        "rs-a14"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c079",
+      "from": "m:oldenburg",
+      "to": "m:oldfinch",
+      "relation": "authored",
+      "description": "奥尔登堡致芬奇书信",
+      "source_ids": [
+        "rs-o26"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c080",
+      "from": "m:oldfinch",
+      "to": "m:finch",
+      "relation": "addressed_to",
+      "description": "收信人是约翰·芬奇",
+      "source_ids": [
+        "rs-o26"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c081",
+      "from": "m:oldfinch",
+      "to": "m:campani-lens",
+      "relation": "discusses",
+      "description": "请求了解坎帕尼新磨镜方法",
+      "source_ids": [
+        "rs-o26"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c082",
+      "from": "m:oldenburg",
+      "to": "m:oldhuy",
+      "relation": "authored",
+      "description": "奥尔登堡致惠更斯",
+      "source_ids": [
+        "rs-o37"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c083",
+      "from": "m:oldhuy",
+      "to": "m:huygens",
+      "relation": "addressed_to",
+      "description": "收信人惠更斯",
+      "source_ids": [
+        "rs-o37"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c084",
+      "from": "m:oldhuy",
+      "to": "m:grinder",
+      "relation": "discusses",
+      "description": "信中涉及胡克的磨镜机械",
+      "source_ids": [
+        "rs-o37"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c085",
+      "from": "m:oldenburg",
+      "to": "m:oldboyle",
+      "relation": "authored",
+      "description": "奥尔登堡致波义耳",
+      "source_ids": [
+        "rs-ob41"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c086",
+      "from": "m:oldboyle",
+      "to": "m:boyle",
+      "relation": "addressed_to",
+      "description": "信件收信人波义耳",
+      "source_ids": [
+        "rs-ob41"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c087",
+      "from": "m:oldboyle",
+      "to": "m:huygens",
+      "relation": "mentions",
+      "description": "提及惠更斯镜片研磨试验",
+      "source_ids": [
+        "rs-ob41"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c088",
+      "from": "m:exchange",
+      "to": "m:oldenburg",
+      "relation": "mediated_by",
+      "description": "由奥尔登堡通信活动构成交流途径的分析概括",
+      "source_ids": [],
+      "status": "interpretive",
+      "layer": "micro"
+    },
+    {
+      "id": "c089",
+      "from": "m:market",
+      "to": "m:campani-lens",
+      "relation": "economic_context",
+      "description": "镜片制造存在产品供应背景；具体交易及付款尚无证据",
+      "source_ids": [],
+      "status": "interpretive",
+      "layer": "micro"
+    },
+    {
+      "id": "c090",
+      "from": "m:royal",
+      "to": "m:publication",
+      "relation": "institutional_context",
+      "description": "学会与期刊传播环境，具体组织关系须进一步核验",
+      "source_ids": [],
+      "status": "interpretive",
+      "layer": "micro"
+    },
+    {
+      "id": "c091",
+      "from": "m:critique",
+      "to": "m:l1665",
+      "relation": "documented_by",
+      "description": "磨镜工艺争议见奥祖来信",
+      "source_ids": [
+        "rs-a5"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c092",
+      "from": "m:campani",
+      "to": "m:campani-lens",
+      "relation": "associated_with",
+      "description": "馆藏提及坎帕尼新制镜方法",
+      "source_ids": [
+        "rs-o26"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c093",
+      "from": "m:parabolic",
+      "to": "m:oldfinch",
+      "relation": "mentioned_in",
+      "description": "信中提及法国抛物面透镜制作",
+      "source_ids": [
+        "rs-o26"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    },
+    {
+      "id": "c094",
+      "from": "m:auzout",
+      "to": "m:oldenburg",
+      "relation": "corresponded_with",
+      "description": "通信关系：奥祖致奥尔登堡",
+      "source_ids": [
+        "rs-a5"
+      ],
+      "status": "catalogued",
+      "layer": "micro"
+    }
+  ],
+  "sources": [
+    {
+      "id": "rs-a5",
+      "date": "1665-06-22",
+      "archive_id": "EL/A/5",
+      "title": "奥祖致奥尔登堡：评胡克磨镜机械",
+      "url": "https://makingscience.royalsociety.org/items/el_a_5/letter-from-adrian-auzout-to-henry-oldenburg-dated-at-paris",
+      "evidence_level": "catalogue_summary",
+      "note": "馆藏目录摘要：可核查通信对象与主题，暂不能替代阅读全文"
+    },
+    {
+      "id": "rs-a7",
+      "date": "1665-10-03",
+      "archive_id": "EL/A/7",
+      "title": "奥祖续谈胡克磨镜机械",
+      "url": "https://catalogues.royalsociety.org/CalmView/Record.aspx?id=EL%2FA%2F7&src=CalmView.Catalog",
+      "evidence_level": "catalogue_summary",
+      "note": "馆藏目录摘要：可核查通信对象与主题，暂不能替代阅读全文"
+    },
+    {
+      "id": "rs-a9",
+      "date": "1666-02-12",
+      "archive_id": "EL/A/9",
+      "title": "奥祖谈胡克磨镜机械与布拉蒂尼镜片",
+      "url": "https://makingscience.royalsociety.org/items/el_a_9/letter-from-adrian-auzout-to-henry-oldenburg-dated-at-paris",
+      "evidence_level": "catalogue_summary",
+      "note": "馆藏目录摘要：可核查通信对象与主题，暂不能替代阅读全文"
+    },
+    {
+      "id": "rs-a14",
+      "date": "1666-05-18",
+      "archive_id": "EL/A/14",
+      "title": "奥祖讨论坎帕尼、胡克、惠更斯镜片观测",
+      "url": "https://makingscience.royalsociety.org/items/el_a_14/letter-from-adrian-auzout-to-henry-oldenburg-dated-at-paris",
+      "evidence_level": "catalogue_summary",
+      "note": "馆藏目录摘要：可核查通信对象与主题，暂不能替代阅读全文"
+    },
+    {
+      "id": "rs-o26",
+      "date": "1666-04-10",
+      "archive_id": "EL/O1/26",
+      "title": "奥尔登堡致芬奇：坎帕尼磨镜方法等",
+      "url": "https://catalogues.royalsociety.org/CalmView/Record.aspx?id=EL%2FO1%2F26&src=CalmView.Catalog",
+      "evidence_level": "catalogue_summary",
+      "note": "馆藏目录摘要：可核查通信对象与主题，暂不能替代阅读全文"
+    },
+    {
+      "id": "rs-o37",
+      "date": "1666-01-14",
+      "archive_id": "EL/O1/37",
+      "title": "奥尔登堡致惠更斯：胡克机械、观测和镜片",
+      "url": "https://makingscience.royalsociety.org/items/el_o1_37/letter-from-henry-oldenburg-to-christian-huygens-dated-at-london",
+      "evidence_level": "catalogue_summary",
+      "note": "馆藏目录摘要：可核查通信对象与主题，暂不能替代阅读全文"
+    },
+    {
+      "id": "rs-ob41",
+      "date": "1665-11-21",
+      "archive_id": "EL/OB/41",
+      "title": "奥尔登堡致波义耳：镜片试验和多领域交流",
+      "url": "https://catalogues.royalsociety.org/CalmView/Record.aspx?id=EL%2FOB%2F41&src=CalmView.Catalog",
+      "evidence_level": "catalogue_summary",
+      "note": "馆藏目录摘要：可核查通信对象与主题，暂不能替代阅读全文"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+# 脉络 Mailuo · V0.5 工程交接
+
+脉络是一套面向科技史研究、同时允许其他领域独立定义知识结构的多尺度关系网络编辑与探索系统。知识记录、关系角色、来源、显示视图和编辑版本分别存储；研究者可以通过自定义 Schema 与领域包扩展知识网络，不需要修改核心程序。
+
+本次交付重点是能够脱离 React 独立验证的 TypeScript 内核、分片数据、数据维护工具、领域包交换及测试。React 工作空间已在 2026-11-18 的补充环境中完成依赖安装、类型检查、生产构建与浏览器冒烟/缩放细节实测；更早的“未构建、未做浏览器测试”说明已被本轮记录取代，完整结果见 `../TEST_REPORT.md`。同日完成的二维修复与三维渲染升级见 `ACCEPTANCE_STATUS_3D.md` 与 `../docs/3d/`：三维栈为 Three.js 0.187 + React Three Fiber 9 + postprocessing 6.39，主应用默认三维、可用 `?renderer=2d` 强制二维，另有 `/spatial.html` 独立验证切片与 `/spatial-bench.html` 压力基准。
+
+## 目录
+
+`packages/` 是与界面框架无关的核心；`apps/web-react/` 为正式 React 工作台源码；`apps/workbench/` 是旧的轻量调试界面，不作为正式前端验收对象；`domain-packs/history-of-science/` 是可维护的科技史领域包；`tests/` 包含内核、迁移、手势、布局、ZIP、数据校验和性能基准；`tools/` 提供旧数据迁移、分片追加与数据同步。
+
+重点文档：
+
+- `docs/V05_工程架构与实施记录.md`：架构约束、模块职责、投影与数据关系。
+- `docs/V05_框架接入与交接操作.md`：独立环境启动、依赖配置、工作区文件交换。
+- `docs/V05_验收矩阵与执行结果.md`：全部11项最终验收的完成边界。
+- `docs/开题报告核心论述.md`：毕业选题的学术论述初稿。
+
+## 离线检查
+
+在工程根目录执行：
+
+```bash
+bash tests/run_offline_checks.sh
+```
+
+需要 Node.js 22+、全局 TypeScript 编译器和 Python 3。该脚本执行内核编译、全部内核与数据测试、分片审计、投影性能基准，并对 React 源码进行基础 TS/TSX 语法解析。语法解析脚本不安装 React 依赖，也不替代完整类型检查。
+
+单独命令包括：
+
+```bash
+npm run test:core
+npm run test:data
+npm run test:performance
+npm run audit:pack
+```
+
+## 正式 React 环境
+
+依赖已安装并生成锁文件：从根目录执行 `npm ci`，再执行 `npm run build:core`、`npm run build:web` 和 `npm run dev`。2026-11-18 补充实测通过 React 类型检查、Vite 生产构建、系统 Edge 无头浏览器的冒烟回归与缩放细节断言；仍需完成真实触屏设备检查、相机动画打断专项、操作录屏与整体图谱性能确认后才能宣布 V0.5 最终通过。
+
+## 数据与版本
+
+首次交接使用的科技史数据保留了 V0.4 的67个对象、94条关系和7项来源。宏观与微观显示规则来自独立视图配置，未将可视坐标放进历史对象。运行时只接受现行 `mailuo-pack` 及 `mailuo-workspace` 协议，不保留旧格式的隐式兼容入口；`tests/fixtures/` 中的 V0.4 样本只用于显式迁移和回归测试。
+
+本版本允许 JSONL 专题分片的增量维护与规范化工作区 ZIP 交换；ZIP 使用未压缩存储模式，并非通用任意压缩算法支持。新增历史主张应附带明确来源或维持待核验状态，程序不会把图谱上的连接自动升级为已经证实的历史因果关系。

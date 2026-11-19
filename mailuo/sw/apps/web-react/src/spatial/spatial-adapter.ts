@@ -1,0 +1,245 @@
+import type {DataOrganization, GraphProjection, ID, RecordEntity, RelationEntity, ViewDefinition} from '../../../../packages/core-model/src/index.js';
+import {
+  boundsOf, composeSpatialProjection, parseAnchors, parseSpatialConfig, parseVisuals,
+  type Bounds3, type CrossScaleAnchor, type SemanticTiers, type SpatialConfig, type SpatialProjection, type SpatialVisuals, type Vec3,
+} from '../../../../packages/spatial-engine/src/index.js';
+import {
+  presentationForView, resolveDateNumber, resolveRecordLabel, resolveTypeLabelWithLegacy, validateConnectionExpansions,
+  type ConnectionExpansionConfig, type PresentationConfig,
+} from '../../../../packages/presentation-engine/src/index.js';
+import type {LabelRecord, SpatialAdapterResult} from './contracts.js';
+import {formatYearLabel} from '../presentation.js';
+
+interface ParsedView {
+  spatial:SpatialConfig;
+  anchors:CrossScaleAnchor[];
+  visuals:SpatialVisuals;
+  warnings:string[];
+  semantic:SpatialAdapterResult['semantic'];
+  tiers:SemanticTiers;
+  researchLayerId:string;
+}
+
+const parsedCache=new WeakMap<ViewDefinition,ParsedView>();
+
+function parseView(view:ViewDefinition,records:ReadonlyMap<ID,RecordEntity>,relations:readonly RelationEntity[]):ParsedView{
+  const cached=parsedCache.get(view);
+  if(cached)return cached;
+  const config=view.semanticProjection as {
+    granularityField?:string;overviewTiers?:string[];rules?:{id:string;enterZoom:number;exitZoom:number;allowedTiers:string[]}[];
+  }|undefined;
+  if(!config?.granularityField||!config.overviewTiers?.length||!config.rules?.length)throw Error('三维渲染需要 semanticProjection 配置');
+  const semanticRules=config.rules;
+  const tiers:SemanticTiers={
+    granularityField:config.granularityField,
+    overviewTiers:[...config.overviewTiers],
+    detailTiers:[...new Set(semanticRules.flatMap(rule=>rule.allowedTiers))].filter(tier=>!config.overviewTiers!.includes(tier)),
+  };
+  const spatial=parseSpatialConfig(view);
+  const anchorResult=parseAnchors(view,records,relations,tiers);
+  const visuals=parseVisuals(view);
+  const researchLayer=spatial.layers.find(layer=>layer.semanticLevel!=='overview');
+  const firstDetailRule=semanticRules.find(rule=>!config.overviewTiers!.every(tier=>rule.allowedTiers.includes(tier))&&rule.allowedTiers.length>config.overviewTiers!.length)??semanticRules[1];
+  const parsed:ParsedView={
+    spatial,
+    anchors:anchorResult.anchors,
+    visuals,
+    warnings:anchorResult.warnings,
+    tiers,
+    researchLayerId:researchLayer?.id??spatial.layers[spatial.layers.length-1]!.id,
+    semantic:{
+      enterZoom:firstDetailRule?.enterZoom??1.65,
+      exitZoom:firstDetailRule?.exitZoom??1.42,
+      overviewScale:.52,
+      granularityField:config.granularityField,
+      overviewTiers:[...config.overviewTiers],
+      detailTiers:tiers.detailTiers,
+    },
+  };
+  parsedCache.set(view,parsed);
+  return parsed;
+}
+
+export interface AdapterInput {
+  view:ViewDefinition;
+  graph:GraphProjection;
+  records:ReadonlyMap<ID,RecordEntity>;
+  relations:readonly RelationEntity[];
+  selectedId?:string|null;
+  level:string;
+  semanticZoom:number;
+  /** Resolved presentation contract; absent means resolve from the view presentation / legacy defaults. */
+  presentation?:PresentationConfig;
+  /** Data-level organization artifact from the pack; membership lives here, not in the renderer. */
+  organization?:DataOrganization;
+}
+
+export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
+  const parsed=parseView(input.view,input.records,input.relations);
+  const presentation=input.presentation??presentationForView(input.view);
+  let projection=composeSpatialProjection({
+    graph:input.graph,
+    records:input.records,
+    relations:input.relations,
+    view:input.view,
+    spatial:parsed.spatial,
+    anchors:parsed.anchors,
+    visuals:parsed.visuals,
+    tiers:parsed.tiers,
+    presentation,
+    level:input.level,
+    focusIds:input.selectedId?[input.selectedId]:[],
+    selectedId:input.selectedId??undefined,
+    semanticZoom:input.semanticZoom,
+  });
+  // Data-level organization: the pack organization artifact decides which records belong to which
+  // skeleton edge and their order. Presentation only supplies geometry/visibility policy.
+  let lineageMacroBounds:Bounds3|null=null;
+  const organizationView=presentation.organizationView;
+  const requestedLineage=typeof window!=='undefined'?new URLSearchParams(window.location.search).get('lineage'):null;
+  const lineageId=requestedLineage&&requestedLineage!=='none'?requestedLineage:organizationView?.defaultLineageId;
+  const lineage=(input.organization?.lineages??[]).find(candidate=>candidate.id===lineageId)??null;
+  const lineageState:{active:boolean;keep:Set<string>} = {active:!!lineage,keep:new Set()};
+  if(lineage){
+    if(organizationView?.lineageIds?.length&&lineageId&&!organizationView.lineageIds.includes(lineageId))throw Error(`organization lineage ${lineageId} is not allowed by view.presentation.organizationView.lineageIds`);
+    const relationsByIdForValidation=new Map(input.relations.map(relation=>[relation.id,relation]));
+    for(const skeletonId of lineage.skeletonIds)if(!input.records.has(skeletonId))throw Error(`organization lineage ${lineage.id} skeleton ${skeletonId} does not exist`);
+    for(const step of lineage.steps){
+      if(!input.records.has(step.recordId))throw Error(`organization lineage ${lineage.id} step ${step.recordId} does not exist`);
+      if(step.placement!==undefined&&(step.placement<0||step.placement>1))throw Error(`organization lineage ${lineage.id} step ${step.recordId} placement must be within 0..1`);
+      if(step.baseRelationId&&!relationsByIdForValidation.has(step.baseRelationId))throw Error(`organization lineage ${lineage.id} step ${step.recordId} base relation ${step.baseRelationId} does not exist`);
+    }
+    const planeDepth=organizationView?.planeDepth??-.2;
+    const skeleton=new Set(lineage.skeletonIds);
+    lineageMacroBounds=boundsOf(projection.nodes.filter(node=>node.semanticLevel===0));
+    const macroPositions=new Map<ID,Vec3>();
+    for(const node of projection.nodes)if(node.semanticLevel===0&&node.entityId&&skeleton.has(node.entityId))macroPositions.set(node.entityId,node.position);
+    const relationsById=new Map(input.relations.map(relation=>[relation.id,relation]));
+    const endpointsOf=(relationId:string|undefined):{from:ID;to:ID}|null=>{
+      if(!relationId)return null;
+      const relation=relationsById.get(relationId);
+      if(!relation)return null;
+      const source=relation.roles.source?.[0];
+      const target=relation.roles.target?.[0];
+      if(source&&target)return {from:source,to:target};
+      const participants=[...new Set(Object.values(relation.roles).flat())];
+      return participants.length>=2?{from:participants[0]!,to:participants[1]!}:null;
+    };
+    const stepIds=new Set(lineage.steps.map(step=>step.recordId));
+    const keptNodes=projection.nodes.filter(node=>{
+      if(node.semanticLevel===0)return !!node.entityId&&skeleton.has(node.entityId);
+      return !!node.entityId&&stepIds.has(node.entityId);
+    });
+    const byEntity=new Map(keptNodes.filter(node=>node.entityId).map(node=>[node.entityId!,node]));
+    const stepCenters=new Map<ID,Vec3>();
+    for(const step of lineage.steps){
+      const node=byEntity.get(step.recordId);
+      const endpoints=endpointsOf(step.baseRelationId);
+      if(!node||!endpoints)continue;
+      const from=macroPositions.get(endpoints.from),to=macroPositions.get(endpoints.to);
+      if(!from||!to)continue;
+      const fallbackT=lineage.steps.length>1?(step.order??1)/lineage.steps.length:.5;
+      const t=Math.max(0,Math.min(1,step.placement??fallbackT));
+      const position:Vec3=[from[0]+(to[0]-from[0])*t,from[1]+(to[1]-from[1])*t,planeDepth];
+      node.position=position;node.anchorPosition=position;node.emphasis=Math.max(.4,node.emphasis);node.layerId='research';
+      stepCenters.set(step.recordId,position);
+    }
+    const skeletonEmphasis=organizationView?.skeletonEmphasis??.55;
+    for(const node of keptNodes)if(node.semanticLevel===0)node.emphasis=Math.max(node.emphasis,skeletonEmphasis);
+    const keptIds=new Set(keptNodes.map(node=>node.renderId));
+    lineageState.active=true;lineageState.keep=keptIds;
+    const edges=projection.edges.filter(edge=>edge.endpointRenderIds.every(renderId=>keptIds.has(renderId)));
+    const anchorLineOpacity=organizationView?.anchorLineOpacity??.4;
+    const stems=lineage.steps.flatMap(step=>{
+      const node=byEntity.get(step.recordId);
+      const endpoints=endpointsOf(step.baseRelationId);
+      if(!node||!endpoints)return [];
+      const result:typeof projection.stems=[];
+      const from=macroPositions.get(endpoints.from),to=macroPositions.get(endpoints.to);
+      if(from)result.push({id:`lineage:${lineage.id}:${step.recordId}:${endpoints.from}`,from,to:node.position,tone:'anchor',opacity:anchorLineOpacity*.85,requiresLayer:'research',fromRenderId:`record:${endpoints.from}`,toRenderId:`record:${step.recordId}`});
+      if(to)result.push({id:`lineage:${lineage.id}:${step.recordId}:${endpoints.to}`,from:node.position,to,tone:'layer',opacity:anchorLineOpacity*.7,requiresLayer:'research',fromRenderId:`record:${step.recordId}`,toRenderId:`record:${endpoints.to}`});
+      return result;
+    });
+    const centers:Record<string,Vec3>={};
+    for(const skeletonId of skeleton){
+      const related=lineage.steps.filter(step=>{const endpoints=endpointsOf(step.baseRelationId);return endpoints?.from===skeletonId||endpoints?.to===skeletonId;});
+      const positions=related.map(step=>stepCenters.get(step.recordId)).filter((position):position is Vec3=>!!position);
+      const fallback=macroPositions.get(skeletonId);
+      const point=positions.length?positions[0]!:fallback;
+      if(point)centers[skeletonId]=[point[0],point[1],planeDepth];
+    }
+    const eventPositions=[...stepCenters.values()];
+    const center:Vec3=eventPositions.length?[eventPositions.reduce((sum,position)=>sum+position[0],0)/eventPositions.length,eventPositions.reduce((sum,position)=>sum+position[1],0)/eventPositions.length,planeDepth]:[0,0,planeDepth];
+    projection={...projection,nodes:keptNodes,edges,stems,researchCenter:center,detailCenters:centers,lineageId:lineage.id,focusDepth:planeDepth,layers:projection.layers.map(layer=>layer.semanticLevel==='overview'?{...layer,weightTarget:input.level==='research'?(organizationView?.skeletonLayerWeight??.55):1}:layer)};
+  }
+
+  const connectionExpansions=validateConnectionExpansions(presentation.connectionExpansions,{
+    records:input.records,relations:input.relations,tiers:parsed.tiers,
+  });
+  const labels=new Map<string,LabelRecord>();
+  for(const node of projection.nodes){
+    if(node.kind==='record'&&node.entityId){
+      const record=input.records.get(node.entityId);
+      const subParts=[formatYearLabel(resolveDateNumber(record,presentation)),resolveTypeLabelWithLegacy(record,presentation)??(record?.typeId?.split('.').pop()??'')].filter(Boolean);
+      labels.set(node.renderId,{
+        renderId:node.renderId,
+        entityId:node.entityId,
+        label:resolveRecordLabel(record,presentation)||node.entityId,
+        subLabel:subParts.join(' · '),
+        priority:node.priority,
+        layerId:node.layerId,
+        kind:'record',
+      });
+      continue;
+    }
+    if(node.kind==='portal'){
+      const graphNode=input.graph.nodes.find(candidate=>candidate.renderId===node.renderId);
+      labels.set(node.renderId,{renderId:node.renderId,label:`微观入口 ${graphNode?.memberIds?.length??''}`.trim(),priority:node.priority,layerId:node.layerId,kind:'portal'});
+    }
+    if(node.kind==='group'&&node.renderId.startsWith('anchor:')){
+      const macro=node.entityId?input.records.get(node.entityId):undefined;
+      labels.set(node.renderId,{renderId:node.renderId,entityId:node.entityId,label:resolveRecordLabel(macro,presentation)||(node.entityId??''),subLabel:'骨架锚点 · 直接相关',priority:node.priority,layerId:node.layerId,kind:'group'});
+      continue;
+    }
+    if(node.kind==='group'){
+      const config=parsed.spatial.groups?.find(group=>`group:${group.id}`===node.renderId);
+      const memberCount=config?.memberIds?.length??0;
+      labels.set(node.renderId,{renderId:node.renderId,entityId:node.entityId,label:config?.label??node.renderId,subLabel:memberCount?`${memberCount} 项微观记录`:'',priority:node.priority,layerId:node.layerId,kind:'group'});
+    }
+  }
+  if(lineageState.active){
+    for(const renderId of [...labels.keys()])if(!lineageState.keep.has(renderId))labels.delete(renderId);
+  }
+
+  const macroPositions=new Map<ID,Vec3>();
+  const nodePositions=new Map<ID,Vec3>();
+  for(const node of projection.nodes){
+    if(!node.entityId)continue;
+    // View-only sunk-anchor proxies must not replace the real macro coordinates.
+    if(node.renderId.startsWith('anchor:'))continue;
+    nodePositions.set(node.entityId,node.position);
+    if(node.semanticLevel===0)macroPositions.set(node.entityId,node.position);
+  }
+  const macroBounds:Bounds3|null=lineageMacroBounds??boundsOf(projection.nodes.filter(node=>node.semanticLevel===0));
+  const researchBounds:Bounds3|null=boundsOf(projection.nodes.filter(node=>node.layerId===parsed.researchLayerId));
+  return {
+    projection,
+    labels,
+    macroPositions,
+    nodePositions,
+    macroBounds,
+    researchBounds,
+    anchors:parsed.anchors,
+    groups:(parsed.spatial.groups??[]).map(group=>{
+      const node=projection.nodes.find(candidate=>candidate.renderId===`group:${group.id}`);
+      return {id:group.id,renderId:`group:${group.id}`,label:group.label,position:node?.position??([0,0,0] as Vec3),macroIds:[...group.macroIds],memberIds:[...(group.memberIds??[])]};
+    }),
+    layers:projection.layers,
+    semantic:parsed.semantic,
+    spatialConfig:parsed.spatial,
+    visuals:parsed.visuals,
+    presentation,
+    connectionExpansions:<ConnectionExpansionConfig[]>connectionExpansions,
+    warnings:parsed.warnings,
+  };
+}

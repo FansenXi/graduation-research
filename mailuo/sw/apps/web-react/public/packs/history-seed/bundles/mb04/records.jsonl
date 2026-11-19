@@ -1,0 +1,6 @@
+{"id":"isochronism","typeId":"history.knowledge_topic","schemaVersion":1,"fields":{"name":"摆的等时性问题","date_hint":1602,"domain":"mb04","tier":"micro","review":"candidate"}}
+{"id":"pendulum-clock","typeId":"history.instrument","schemaVersion":1,"fields":{"name":"摆钟","date_hint":1657,"domain":"mb04","tier":"micro","review":"candidate"}}
+{"id":"coster","typeId":"history.person","schemaVersion":1,"fields":{"name":"萨洛蒙·科斯特","date_hint":1657,"domain":"mb04","tier":"micro","review":"candidate"}}
+{"id":"fromanteel","typeId":"history.person","schemaVersion":1,"fields":{"name":"弗罗曼蒂尔家族","date_hint":1660,"domain":"mb04","tier":"micro","review":"candidate"}}
+{"id":"clockmaking","typeId":"history.practice","schemaVersion":1,"fields":{"name":"钟表制造与传播","date_hint":1660,"domain":"mb04","tier":"micro","review":"candidate"}}
+{"id":"sea-trial","typeId":"history.research_practice","schemaVersion":1,"fields":{"name":"航海计时与船体摇摆","date_hint":1664,"domain":"mb04","tier":"micro","review":"candidate"}}

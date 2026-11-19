@@ -1,0 +1,6 @@
+{"id":"barrow","typeId":"history.person","schemaVersion":1,"fields":{"name":"艾萨克·巴罗","date_hint":1669,"domain":"mb06","tier":"micro","review":"candidate"}}
+{"id":"tangents","typeId":"history.practice","schemaVersion":1,"fields":{"name":"切线、面积与无穷小方法","date_hint":1660,"domain":"mb06","tier":"micro","review":"candidate"}}
+{"id":"halley","typeId":"history.person","schemaVersion":1,"fields":{"name":"埃德蒙·哈雷","date_hint":1684,"domain":"mb06","tier":"micro","review":"candidate"}}
+{"id":"wren","typeId":"history.person","schemaVersion":1,"fields":{"name":"克里斯托弗·雷恩","date_hint":1684,"domain":"mb06","tier":"micro","review":"candidate"}}
+{"id":"orbit-debate","typeId":"history.event","schemaVersion":1,"fields":{"name":"1684 年轨道问题讨论","date_hint":1684,"domain":"mb06","tier":"micro","review":"candidate"}}
+{"id":"principia-publication","typeId":"history.event","schemaVersion":1,"fields":{"name":"《原理》的出版支持","date_hint":1687,"domain":"mb06","tier":"micro","review":"candidate"}}

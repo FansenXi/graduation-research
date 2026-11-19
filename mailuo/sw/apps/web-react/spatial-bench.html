@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>脉络 · 三维压力基准</title>
+<link rel="icon" href="data:,"/>
+<style>
+  :root{color-scheme:dark}
+  html,body{margin:0;height:100%;background:#0d131a;color:#dbe4e8;font-family:system-ui,'Segoe UI','Microsoft YaHei',sans-serif;overflow:hidden}
+  #bench-root{position:fixed;inset:0}
+  #bench-root canvas{display:block;width:100%;height:100%}
+  #bench-hud{position:fixed;top:14px;left:14px;padding:11px 14px 12px;border:1px solid rgba(180,154,109,.38);border-radius:10px;background:rgba(13,19,26,.84);backdrop-filter:blur(6px);font-size:12px;line-height:1.55;min-width:250px;pointer-events:none;user-select:none}
+  #bench-hud .hud-title{font-weight:600;letter-spacing:.02em;margin-bottom:6px;color:#e9dfc9}
+  #bench-hud .hud-title #hud-quality{margin-left:6px;padding:1px 6px;border:1px solid rgba(180,154,109,.5);border-radius:6px;font-size:10.5px;font-weight:500;color:#d5b87e;letter-spacing:.06em;text-transform:uppercase}
+  #bench-hud .hud-grid{display:grid;grid-template-columns:auto auto;gap:1px 14px;font-size:11.5px;color:#b6c2c8}
+  #bench-hud .hud-grid b{font-weight:600;color:#e4ebee;text-align:right;font-variant-numeric:tabular-nums}
+  #bench-hud .hud-stats{margin-top:7px;padding-top:7px;border-top:1px solid rgba(180,154,109,.22);font-variant-numeric:tabular-nums;font-size:11.5px;color:#c3cfd5;min-height:2.6em;white-space:pre-line}
+  #bench-hud .hud-hint{margin-top:5px;font-size:10.5px;color:#7f929b;max-width:290px}
+  #bench-hud[data-state="running"] .hud-stats{color:#d5b87e}
+  #bench-error{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:32px;background:rgba(13,19,26,.94);font-size:14px;line-height:1.7;color:#e8c9a2;white-space:pre-wrap}
+  #bench-error[hidden]{display:none}
+</style>
+</head>
+<body>
+<div id="bench-root"></div>
+<div id="bench-hud" data-state="loading">
+  <div class="hud-title">脉络 · 三维压力基准<span id="hud-quality">–</span></div>
+  <div class="hud-grid">
+    <span>合成节点</span><b id="hud-nodes">–</b>
+    <span>合成边</span><b id="hud-edges">–</b>
+    <span>DPR</span><b id="hud-dpr">–</b>
+    <span>draw calls</span><b id="hud-calls">–</b>
+    <span>三角面</span><b id="hud-tris">–</b>
+  </div>
+  <div class="hud-stats" id="hud-stats">正在初始化…</div>
+  <div class="hud-hint" id="hud-hint">window.__bench.start() / stop() / stats() / reset()</div>
+</div>
+<div id="bench-error" role="alert" hidden></div>
+<script type="module" src="/src/spatial/bench/main.tsx"></script>
+</body>
+</html>

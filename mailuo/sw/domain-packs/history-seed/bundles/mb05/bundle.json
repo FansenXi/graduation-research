@@ -1,0 +1,26 @@
+{
+  "id": "mb05",
+  "label": "梅森通信与概率问题",
+  "macroIds": [
+    "letters",
+    "probability",
+    "fermat",
+    "printing"
+  ],
+  "memberIds": [
+    "mersenne",
+    "pascal",
+    "points-problem",
+    "fermat-pascal",
+    "fermat",
+    "descartes",
+    "galileo"
+  ],
+  "path": [
+    "mersenne",
+    "fermat",
+    "fermat-pascal",
+    "pascal",
+    "points-problem"
+  ]
+}
