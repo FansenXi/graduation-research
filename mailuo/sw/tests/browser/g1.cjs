@@ -325,7 +325,7 @@ async function verifyAtlasNavigation(browser,hasTouch=false){
   await page.getByRole('heading',{name:'摆钟与制造实践',exact:true}).waitFor();
   await page.getByRole('heading',{name:'作坊协作与技术传播',exact:true}).waitFor();
   const unit=page.getByRole('button',{name:'查看「作坊协作与技术传播」',exact:true});
-  await unit.click();
+  await page.getByLabel('画布研究单元').selectOption({label:'作坊协作与技术传播'});
   assert.equal(await unit.getAttribute('aria-pressed'),'true');
   const visibleCount=async()=>Number((await page.locator('.status-bar').innerText()).match(/(\d+) 个可见对象/)[1]);
   const scopedCount=await visibleCount();
@@ -517,6 +517,8 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
   await page.getByRole('button',{name:'进入专题：摆研究、钟表制造与航海计时',exact:true}).click();
   await page.getByRole('heading',{name:'摆钟与制造实践',exact:true}).waitFor();
   await page.getByRole('heading',{name:'作坊协作与技术传播',exact:true}).waitFor();
+  await page.waitForFunction(()=>window.__spatialDebug?.diagnose()?.nodes.some(node=>
+    node.renderId==='group:context:timekeeping:section:transmission'));
   const canvas=page.locator('.spatial-canvas-host canvas').first();
   const box=await canvas.boundingBox();
   const wheel=async(delta)=>{await page.mouse.move(box.x+box.width*.32,box.y+box.height*.52);await page.mouse.wheel(0,delta);};

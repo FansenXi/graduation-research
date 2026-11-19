@@ -228,6 +228,7 @@ export interface PreviewProps {
 export interface SpatialCanvasProps {
   resolveMacroTarget?:(recordId:string)=>string|undefined;
   contextEntryId?:string;
+  contextRouteRecordId?:string;
   adapter:SpatialAdapterResult;
   selectedId:string|null;
   hoveredId:string|null;
@@ -253,6 +254,7 @@ export interface SpatialWorkspaceProps {
   onReady?:()=>void;
   resolveMacroTarget?:(recordId:string)=>string|undefined;
   contextEntryId?:string;
+  contextRouteRecordId?:string;
   controls?:{current:SpatialHandle|null};
   view:ViewDefinition;
   /** Resolved presentation contract from the workspace (schema + view + legacy fallbacks). */

@@ -112,6 +112,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       onReady={props.onReady}
       resolveMacroTarget={props.resolveMacroTarget}
       contextEntryId={props.contextEntryId}
+      contextRouteRecordId={props.contextRouteRecordId}
       onSelect={props.onSelect}
       onSemanticZoom={props.onSemanticZoom}
       onLevelChange={props.onLevelChange}

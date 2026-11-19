@@ -328,16 +328,26 @@ function App(){
     if(renderer==='3d')spatialControls.current?.zoomTo(target);
     else {setZoom(target);atlas.current?.zoomTo(target);}
   }
-  function exploreSection(sectionId:string){
+  function sectionEntry(sectionId:string){
     if(!context)return;
     const members=context.memberships.filter(member=>member.sectionId===sectionId&&
       member.status!=='rejected'&&member.subject.kind!=='claim');
     const activity=members.find(member=>member.subject.kind==='activity'||context.context.activityRecordIds.includes(member.subject.id));
-    const target=activity??members[0];
+    const member=activity??members[0];
+    return member?{recordId:member.subject.id,activity:!!activity}:undefined;
+  }
+  const routeSection=scopedSection??context?.sections.find(section=>context.anchors.some(anchor=>
+    anchor.subject.kind==='section'&&anchor.subject.id===section.id&&anchor.macroRecordId===entryAnchor));
+  const contextRouteRecordId=context?(context.memberships.some(member=>member.subject.kind!=='claim'&&
+    member.subject.id===selected&&member.status!=='rejected'&&(!scopedSection||member.sectionId===scopedSection.id))
+    ?selected:(routeSection?sectionEntry(routeSection.id)?.recordId:undefined)??(entryAnchor||selected)):undefined;
+
+  function exploreSection(sectionId:string){
+    const target=sectionEntry(sectionId);
     if(!target)return;
     setUnitTrail([]);
     setUnitScope({contextId,sectionId});
-    exploreContextMember(target.subject.id,!!activity);
+    exploreContextMember(target.recordId,target.activity);
   }
   function followSectionRecord(sectionId:string,recordId=selected){
     if(!scopedSection)return;
@@ -414,7 +424,15 @@ function App(){
     const local=Object.fromEntries(Object.entries(saved).filter(([id,point])=>memberIds.has(id)
       && !isOverviewRecord(id)
       && Number.isFinite(point?.x)&&Number.isFinite(point?.y)));
-    return {...ws.view,positions:{...positions,...local},contextPositionIds:Object.keys(local),crossScaleAnchors,spatial:{...spatial,groups:[]}};
+    const groups=[...context.sections].sort((a,b)=>a.order-b.order).flatMap((section,index)=>{
+      const macroIds=[...new Set(context.anchors.filter(anchor=>anchor.subject.kind==='section'&&
+        anchor.subject.id===section.id).map(anchor=>anchor.macroRecordId))];
+      if(!macroIds.length)return [];
+      const sectionMembers=context.memberships.filter(member=>member.sectionId===section.id&&
+        member.status!=='rejected'&&member.subject.kind!=='claim').map(member=>member.subject.id);
+      return [{id:section.id,label:section.label,macroIds,memberIds:[...new Set(sectionMembers)],offsetY:index*.8}];
+    });
+    return {...ws.view,positions:{...positions,...local},contextPositionIds:Object.keys(local),crossScaleAnchors,spatial:{...spatial,groups}};
   },[ws?.view,context,contextPolicy,projector,snapshot]);
   const transact=(fn:(ed:WorkspaceEditor)=>void)=>{if(!ws)return;try{fn(ws.editor);setRevision(x=>x+1);setNotice('已更新工作区');}catch(e){setNotice(`操作未执行：${String(e)}`);}};
   const selectedRecord=snapshot?.records.get(selected),selectedName=getName(selectedRecord,ws?.presentation),chosenType=types.find(x=>x.id===typeId),chosenRelation=relationTypes.find(x=>x.id===relationType);
@@ -510,6 +528,7 @@ function App(){
         onReady={()=>setSpatialReady(true)}
         resolveMacroTarget={contextMacroTarget}
         contextEntryId={entryAnchor||undefined}
+        contextRouteRecordId={contextRouteRecordId}
         view={renderView??ws.view}
         presentation={ws.presentation}
         organization={ws.organization}
@@ -522,7 +541,11 @@ function App(){
         inspectorOpen={mode!=='explore'}
         inspectorSide={narrow?'bottom':'right'}
         reducedMotion={reducedMotion}
-        onSelect={id=>setSelected(id??'')}
+        onSelect={id=>{
+          const section=context?.sections.find(item=>'group:'+item.id===id);
+          if(section){setUnitTrail([]);setUnitScope({contextId,sectionId:section.id});}
+          else setSelected(id??'');
+        }}
         onSemanticZoom={setZoom}
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={reason=>{setRenderer('2d');try{window.localStorage.setItem('mailuo.renderer.v1','2d');}catch{/* ignore */}setNotice(`三维渲染不可用：${reason}；已切换到二维模式`);}}
@@ -532,6 +555,16 @@ function App(){
       <div className="floating-search"><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onChange={e=>setSearch(e.target.value)}/>{search&&<div className="search-results">{[...snapshot?.records.values()??[]].filter(r=>getName(r,ws?.presentation).includes(search)).slice(0,12).map(r=><button key={r.id} onClick={()=>{setSelected(r.id);setSearch('')}}>{getName(r,ws?.presentation)}</button>)}</div>}
         {entryContexts.map(item=><button className="zoom-chip" key={item.context.id} disabled={renderer==='3d'&&!spatialReady}
           onClick={()=>openContextFromAnchor(item.context.id)}>进入专题：{item.context.label}</button>)}
+        {!narrow&&contextState?.contextVisible&&context&&<label className="canvas-research-unit">
+          研究单元
+          <select aria-label="画布研究单元" value={scopedSection?.id??''} onChange={event=>{
+            if(event.target.value)exploreSection(event.target.value);
+            else {setUnitScope(undefined);setUnitTrail([]);}
+          }}>
+            <option value="">整个专题</option>
+            {[...context.sections].sort((a,b)=>a.order-b.order).map(section=><option key={section.id} value={section.id}>{section.label}</option>)}
+          </select>
+        </label>}
         {alternatePack&&<a className="corpus-switch" href={alternatePack.href}>{alternatePack.label}</a>}
         {semanticConfig?.detailBundles&&<select className="corpus-topics" aria-label="选择研究专题" value={selected.startsWith('group:')?selected:''} onChange={e=>{if(e.target.value)setSelected(e.target.value);}}>
           <option value="">选择研究专题</option>

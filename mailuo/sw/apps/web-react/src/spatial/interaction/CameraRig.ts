@@ -359,7 +359,7 @@ export class CameraRig implements CameraRigLike {
   }
 
   /** Geometric zoom anchored on a screen point (CSS px inside the canvas). */
-  zoomAt(factor:number,anchor?:{x:number;y:number}|null):void{
+  zoomAt(factor:number,anchor?:{x:number;y:number}|null,routeTarget?:Vec3):void{
     if(!Number.isFinite(factor)||factor<=0)return;
     this.interrupt();
     const limits=this.distanceLimits();
@@ -388,7 +388,11 @@ export class CameraRig implements CameraRigLike {
       newDistance=clamp(oldDistance*factor,limits.min,limits.max);
     }
     const k=newDistance/Math.max(EPSILON,oldDistance);
-    if(anchor&&Math.abs(k-1)>1e-4){
+    if(routeTarget&&k<1){
+      this.goal.tx+=(routeTarget[0]-this.goal.tx)*(1-k);
+      this.goal.ty+=(routeTarget[1]-this.goal.ty)*(1-k);
+      this.goal.tz+=(routeTarget[2]-this.goal.tz)*(1-k);
+    }else if(!routeTarget&&anchor&&Math.abs(k-1)>1e-4){
       const world=this.screenToPlane(anchor,this.goal);
       if(world){
         this.goal.tx=this.goal.tx+(world.x-this.goal.tx)*(1-k);

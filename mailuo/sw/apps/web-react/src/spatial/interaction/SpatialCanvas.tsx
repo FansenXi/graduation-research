@@ -399,7 +399,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const handle=attachGestures(container,{
       getMotion:()=>motionRef.current,
       callbacks:{
-        zoom:(factor,anchor)=>{userInteractedRef.current=true;rigRef.current?.zoomAt(factor,anchor);},
+        zoom:(factor,anchor,source)=>{
+          userInteractedRef.current=true;
+          const id=source==="wheel"?propsRef.current.contextRouteRecordId:undefined;
+          const adapter=adapterRef.current;
+          const target=id?(adapter?.nodePositions.get(id)??adapter?.macroPositions.get(propsRef.current.contextEntryId??'')):undefined;
+          rigRef.current?.zoomAt(factor,id?null:anchor,target);
+        },
         pan:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.panBy(dx,dy);},
         orbit:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.orbitBy(dx,dy);},
         interrupt:()=>{rigRef.current?.interrupt();},
