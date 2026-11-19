@@ -4,7 +4,7 @@
 
 ## 当前工作安排
 
-2026-11-19 更新。桌面 G1 以 [PR #18](https://github.com/FansenXi/graduation-research/pull/18) 为回归基线。当前周期由[领域研究 #7](https://github.com/FansenXi/graduation-research/issues/7)和[软件研发 #20](https://github.com/FansenXi/graduation-research/issues/20)围绕同一批摆钟材料并行试做。[契约 #3](https://github.com/FansenXi/graduation-research/issues/3)负责历史知识、研究组织、呈现之间的引用边界。[看板 #2](https://github.com/FansenXi/graduation-research/issues/2)记录联合产品结果，[验收 #5](https://github.com/FansenXi/graduation-research/issues/5)留独立证据。
+2026-11-19 更新。桌面 G1 以 [PR #18](https://github.com/FansenXi/graduation-research/pull/18) 为回归基线。当前周期由[领域研究 #7](https://github.com/FansenXi/graduation-research/issues/7)和[软件研发 #20](https://github.com/FansenXi/graduation-research/issues/20)围绕摆钟制造与传播、海试记录与复算等使用场景并行试做。资料、字段和组织随发现迭代，每次验收记录所用版本。[契约 #3](https://github.com/FansenXi/graduation-research/issues/3)负责历史知识、研究组织、呈现之间的引用边界。[看板 #2](https://github.com/FansenXi/graduation-research/issues/2)记录联合产品结果，[验收 #5](https://github.com/FansenXi/graduation-research/issues/5)留独立证据。
 
 本周期保存并验证技术演化、人物与生产组织、历史证据与解释三个视角。已有数据可通过科斯特解释塔钟承接与作坊缔约的联系。海试日志的产出、使用及后世复算需要进一步整理到工作集。三视角编辑、切换、证据核查和跨骨架回映的联合验收待执行。正式 Schema 如需变更，单独审查迁移与回滚。见[共享案例设计与验证任务](docs/design/G1_SHARED_CASE.md)。
 
