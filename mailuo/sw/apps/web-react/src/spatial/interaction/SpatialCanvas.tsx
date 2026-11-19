@@ -164,6 +164,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const [rig,setRig]=useState<CameraRig|null>(null);
   const rigRef=useRef<CameraRig|null>(null);
   const glRef=useRef<WebGLRenderer|null>(null);
+  const detachContextEvents=useRef<(()=>void)|undefined>(undefined);
   const gesturesRef=useRef<GestureHandle|null>(null);
   const debugApiRef=useRef<SpatialDebugApi|null>(null);
   const enterDetailRef=useRef<((recordId?:string)=>void)|null>(null);
@@ -194,6 +195,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
    * the second rig as well.
    */
   const fittedRigRef=useRef<CameraRig|null>(null);
+  const fittedWorkspaceRef=useRef(props.workspaceId);
   /** Set as soon as the user gives any camera input; stops the layout-settling refit from overriding them. */
   const userInteractedRef=useRef(false);
   const refitTimerRef=useRef<number|null>(null);
@@ -440,8 +442,14 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     renderIdToEntityRef.current=new Map(adapter.projection.nodes.map(node=>[node.renderId,node.entityId]));
     const rigInstance=rigRef.current;
     if(!rigInstance)return;
-    if(fittedRigRef.current!==rigInstance){
+    if(fittedRigRef.current!==rigInstance||fittedWorkspaceRef.current!==props.workspaceId){
       fittedRigRef.current=rigInstance;
+      if(fittedWorkspaceRef.current!==props.workspaceId){
+        fittedWorkspaceRef.current=props.workspaceId;
+        navigator.reset();
+        userInteractedRef.current=false;
+        detailArmedRef.current=false;
+      }
       // The camera starts with a 1:1 placeholder aspect; measure the container before fitting so a
       // wide/narrow viewport does not get an over-conservative fit distance. Re-apply once on the
       // next frame because the first paint may not have settled (StrictMode/mobile layout).
@@ -455,7 +463,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         if(Number.isFinite(requestedZoom)&&requestedZoom>.02)rigInstance.zoomToSemantic(requestedZoom,0);
       };
       applyFrame();
-      requestAnimationFrame(()=>{if(!userInteractedRef.current)applyFrame();});
+      requestAnimationFrame(()=>{
+        if(!userInteractedRef.current&&fittedWorkspaceRef.current===props.workspaceId&&rigRef.current===rigInstance)applyFrame();
+      });
       if(propsRef.current.level!==overviewLevelRef.current){
         navigator.enterDetail(propsRef.current.contextEntryId??propsRef.current.selectedId);
         if(propsRef.current.selectedId)navigator.noteFocus(propsRef.current.selectedId);
@@ -465,7 +475,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // The entry animation already targets the research cluster; never start a second camera
     // animation mid-flight (it would add velocity and make 50ms continuity sampling look jumpy).
     if(pendingDetailFocusRef.current)pendingDetailFocusRef.current=null;
-  },[adapter,navigator,overviewLevel]);
+  },[adapter,navigator,overviewLevel,props.workspaceId]);
 
   useEffect(()=>{
     const previous=levelRef.current;
@@ -616,17 +626,27 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     runtimeRef.current.metrics={...metrics};
   },[]);
 
+  useEffect(()=>()=>detachContextEvents.current?.(),[]);
   const handleOnCreated=useCallback((state:{gl:WebGLRenderer})=>{
+    detachContextEvents.current?.();
     const gl=state.gl;
     glRef.current=gl;
     const canvas=gl.domElement;
     canvas.dataset.spatialCanvas='1';
-    canvas.addEventListener('webglcontextlost',(event:Event)=>{
+    const onLost=(event:Event)=>{
       event.preventDefault();
       errorsRef.current.push('webgl-context-lost');
       reportFallback('webgl-context-lost');
-    },false);
-    canvas.addEventListener('webglcontextrestored',()=>{errorsRef.current.push('webgl-context-restored');},false);
+    };
+    const onRestored=()=>{errorsRef.current.push('webgl-context-restored');};
+    canvas.addEventListener('webglcontextlost',onLost);
+    canvas.addEventListener('webglcontextrestored',onRestored);
+    detachContextEvents.current=()=>{
+      canvas.removeEventListener('webglcontextlost',onLost);
+      canvas.removeEventListener('webglcontextrestored',onRestored);
+      if(glRef.current===gl)glRef.current=null;
+      detachContextEvents.current=undefined;
+    };
   },[reportFallback]);
 
   // ------------------------------------------------------------------ imperative handle / debug snapshot

@@ -6,6 +6,8 @@
 
 首个冻结候选按[功能需求与原型清单](docs/roadmap/EDITOR_FREEZE_REQUIREMENTS.md)和[UI 与交互验收规范](docs/design/EDITOR_FREEZE_INTERACTION.md)验收。首要依赖是从空工作区建立任意类型的网络、GUI 与 CLI 的编辑等价及纯文本包恢复。当前画布候选已用摆钟和阿基米德论证跑通关系点选及来源核查的部分步骤。[草稿 PR #27](https://github.com/FansenXi/graduation-research/pull/27) 将共享关系、显示与分支的区分及五项补充场景纳入原型。F09 节点样式和标签、F10 局部固定布局已纳入冻结范围。各原型的实现和证据见[冻结验收记录](docs/acceptance/EDITOR_FREEZE_MATRIX.md)。
 
+[P01 #28](https://github.com/FansenXi/graduation-research/issues/28) 已通过独立 Edge 验收。从空工作区建立自定义类型和多角色网，保存刷新，并在隔离工作区恢复。纯类型包和无预设视图的手写数据也可打开。切换数据时保留三维画布。下一切片 [P02 #29](https://github.com/FansenXi/graduation-research/issues/29) 对账同一文本基线经 GUI 和 CLI 更新记录、关系与来源后的结果。
+
 基础编辑器候选已复验无预设坐标、单点覆盖与视图撤销，补充三类导入、关系与来源编辑及专题视角。两案使用独立工作区取证。[基础编辑器候选验收](docs/acceptance/BASE_EDITOR.md)。编辑器尚在开发和验收阶段。
 
 摆钟与精密计时。由数学力学进入制造、工匠及航海测量，切换研究过程与人物视图，核查来源，并从当前活动回到对应宏观区域。

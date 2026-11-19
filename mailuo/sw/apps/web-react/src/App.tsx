@@ -645,6 +645,7 @@ function App(){
       clearTimeout(autoSaveTimer.current);
       await saveLocal(next);
       importedDuringStartup.current=true;
+      if(next.id!==ws?.id)setZoom(.62);
       setWs(next);
       setActiveRelationRole(null);
       setEditingRelation(undefined);setRelRoles({});setRelationValues({});
@@ -682,7 +683,7 @@ function App(){
     </nav></header>
     <main className="canvas-frame" data-editor-open={mode!=='explore'} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}>{ws&&projection&&!empty?(renderer==='3d'
       ?<SpatialWorkspace
-        key={ws.id}
+        workspaceId={ws.id}
         controls={spatialControls}
         onReady={()=>setSpatialReady(true)}
         resolveMacroTarget={contextMacroTarget}
