@@ -24,7 +24,7 @@
 
 V0.4 仓库存档样本迁移在新目录保留原始字节和逐 ID 映射。E 对照 67 个对象、94 条关系和 7 项来源，既有目录保护通过。样本的生产出处仍待确认，旧工作区归档无法装入新增的原件附件。[迁移 PR #49](https://github.com/FansenXi/graduation-research/pull/49)。
 
-[P06 #45](https://github.com/FansenXi/graduation-research/issues/45) 的共同目录通过双进程竞争、失败回退和幂等重试复验。网页候选可展示三方修改并重新应用已有关系草稿，开发自测通过，独立验收进行中。[存储 PR #50](https://github.com/FansenXi/graduation-research/pull/50) · [网页 PR #52](https://github.com/FansenXi/graduation-research/pull/52)。
+[P06 #45](https://github.com/FansenXi/graduation-research/issues/45) 的共同目录通过双进程竞争、失败回退和幂等重试复验。E 在 Edge 三维验证同时保留 CLI 改动与网页草稿，同字段冲突须明确选择，较新的外部修改会使旧选择失效。普通工作区的 IndexedDB 保持原值。共享入口当前支持修订已有关系。[存储 PR #50](https://github.com/FansenXi/graduation-research/pull/50) · [网页 PR #52](https://github.com/FansenXi/graduation-research/pull/52)。
 
 下一批优先验证关系显示和分支身份、同一持久工作区的并发编辑与完整文本包往返。新文件协议需要用户确认，旧版会在重导出时丢掉未识别的资源。[关系显示 #46](https://github.com/FansenXi/graduation-research/issues/46) · [草稿 #45](https://github.com/FansenXi/graduation-research/issues/45) · [交换 #39](https://github.com/FansenXi/graduation-research/issues/39)。
 

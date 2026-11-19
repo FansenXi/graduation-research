@@ -97,4 +97,8 @@ Edge 三维与 Node 从同一份摆钟工作区出发，以固定时间修改专
 
 E 构造通信关系，两份真实 Node CLI 进程争用同一预期版号，只有一份能够提交。混合失败批次不产生新版，成功后以相同请求重试仍返回最初的结果。对比同一关系的共同基线、提交值与草稿，角色及说明的不同修改可一起保留；对同一说明的相异修改要求明确选择。第一次独立复验发现一种未知选择会误解为采用提交值，修复后 E 核对五种无效值仍保留冲突。
 
-从 `sw` 编译核心后执行 [workspace-store.test.mjs](../../sw/tests/runtime/workspace-store.test.mjs) 和 [relation-draft.test.mjs](../../sw/tests/runtime/relation-draft.test.mjs)。共同工作区使用独占发布的新目录，保存源包。此处是 CLI 和存储证据，浏览器另行复验。[共享存储 PR #50](https://github.com/FansenXi/graduation-research/pull/50)。
+从 `sw` 编译核心后执行 [workspace-store.test.mjs](../../sw/tests/runtime/workspace-store.test.mjs) 和 [relation-draft.test.mjs](../../sw/tests/runtime/relation-draft.test.mjs)。共同工作区使用独占发布的新目录，保存源包。[共享存储 PR #50](https://github.com/FansenXi/graduation-research/pull/50)。
+
+Edge 三维独立复验中，研究者通过网页修订关系说明，CLI 同时修改参与者；重新应用后两处均保留。双方修改同一字段时分别呈现三份值。外部再次提交后，网页读取新版、清空此前选择并等待作者决定。阻断一次 POST 后，输入、选择和已保存版号保持原值。恢复网络后重新提交，刷新结果一致。独立 Edge 上下文中的常规 IndexedDB 工作区未被共享入口写入。两份初始输入哈希不变。
+
+运行 [shared-relation-edit.cjs](../../sw/tests/browser/shared-relation-edit.cjs)。证据覆盖本机共享入口修订既有关系。创建、删除和未联网草稿恢复仍须覆盖完整编辑流程。[共享网页 PR #52](https://github.com/FansenXi/graduation-research/pull/52)。
