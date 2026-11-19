@@ -14,7 +14,7 @@
 
 [P02/P07 #32](https://github.com/FansenXi/graduation-research/issues/32) 独立 Edge 复验通过。一个包中的两份作者视图可分别打开，切换沿用三维画布，保存和反复导出恢复后顺序与坐标一致。此结果作为按视图 ID 修改布局及后续样式隔离的输入基线。[候选 PR #35](https://github.com/FansenXi/graduation-research/pull/35)。
 
-下一步让 GUI 与 CLI 按视图 ID 提交同一布局修改，再接通专题提交。两端对同一工作区的持久版本核对与草稿恢复随 P06 取证。
+[P02/F10 #37](https://github.com/FansenXi/graduation-research/issues/37) 现可固定当前作者视图的节点位置，导入新记录后保持原固定点，解除后可自动布局。独立三维和 GUI/CLI 对账通过，包括保存失败回退与撤销重做。下一步接通专题提交和文本目录往返；跨进程持久版本核对与草稿恢复随 P06 取证。
 
 基础编辑器候选已复验无预设坐标、单点覆盖与视图撤销，补充三类导入、关系与来源编辑及专题视角。两案使用独立工作区取证。[基础编辑器候选验收](docs/acceptance/BASE_EDITOR.md)。编辑器尚在开发和验收阶段。
 

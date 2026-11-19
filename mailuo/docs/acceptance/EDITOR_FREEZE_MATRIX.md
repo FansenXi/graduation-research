@@ -13,7 +13,7 @@
 | F07 · P02/P06/P07 · UI-08 | 已验记录、关系参与者、来源、类型和迁移与 CLI 对账，以及作者视图的多次导出和恢复。 | `tools/workspace-edit.mjs` 对工作区 JSON 执行现有图和 Schema 操作，可只读预览或生成新文件。 | 完整命令目录、跨资源事务、文本目录往返、预期版本和批次幂等、快照和迁移；GUI 草稿与 CLI 并发的差异、保留和重新应用。 |
 | F08 · P03/P08 · UI-04/09 | 当前画布选择保留共享关系 ID，用该 ID 查看证据并编辑关系。界面还需保留一次显示和分支的标识。 | 视图默认值、规则优先级、按显示和分支覆盖的读写及清除待接入。 | 一个视图两层及另一视图的样式隔离；单分支修改、方向和角色标签、逐项恢复、跨入口往返。 |
 | F09 · P08 · UI-05/09 | 当前节点标签使用现有呈现规则。字段组合及各状态的作者配置待实现。 | 按字段保存节点样式和标签模板的文本与 CLI 入口待实现。 | 用同名材料核对概览、细节和选中标签，回读字段顺序、缺失值回退和形状、填充、描边。 |
-| F10 · P04 · UI-02/05/08 | 基础候选已有专题节点的坐标覆盖。 | ViewEditor 已有位置操作，图层内的显示级固定状态及增量导入命令待接入。 | 固定三点、保留布局导入第四点、重开后核对坐标，再解除固定并验证进入自动布局。 |
+| F10 · P04 · UI-02/05/08 | 独立三维验收通过在指定作者视图固定三点、导入第四点、保存回退、解除固定及布局撤销/重做。 | 网页复用 `ViewEditor` 和共享校验；CLI 可按视图 ID 设置或清除坐标，图与视图文件批次原子输出。 | 同一视图的多层显示身份与分层固定随 P04 验收。 |
 
 ## 格式与事务入口
 
@@ -60,4 +60,10 @@ node tests/browser/workspace-edit-parity.cjs
 
 以同一关系的横向和纵向视图复验。Edge 157 实际切换后复用同一 WebGL 画布，保留选中的共享记录。鼠标平移改变相机目标，搜索能回到当前视图中的记录位置。浏览器保存并刷新后恢复激活视图。ZIP 连续两次导入新工作区并再导出，两个作者视图的 ID、顺序、坐标、空值及共享关系逐项一致。重复视图 ID 或后续视图坐标无效时拒绝导入，保留原工作区。
 
-从 `sw` 构建核心后执行 [workspace-view-roundtrip.cjs](../../sw/tests/browser/workspace-view-roundtrip.cjs)。证据见 [#32](https://github.com/FansenXi/graduation-research/issues/32)。激活视图是本地会话状态，ZIP 打开时使用包中第一份作者视图。焦点和相机的显式保存、按视图 ID 执行共有编辑命令、完整文本目录往返另行验收。
+从 `sw` 构建核心后执行 [workspace-view-roundtrip.cjs](../../sw/tests/browser/workspace-view-roundtrip.cjs)。证据见 [#32](https://github.com/FansenXi/graduation-research/issues/32)。激活视图是本地会话状态，ZIP 打开时使用包中第一份作者视图。焦点和相机的显式保存、完整文本目录往返另行验收。
+
+## P02/F10 指定视图的坐标编辑
+
+从同一个双视图样本出发，在三维画布固定三个记录的坐标后导入第四个记录。独立复验确认三个节点的位置未移动，第四个节点获得自动位置。另一视图的完整数据保持原值。解除固定后节点重新参与自动布局，布局撤销重做与 ZIP 独立恢复通过。注入一次 IndexedDB 写入失败，实际画布、旧坐标和持久数据均保留，输入可继续修订，刷新仍可读取旧布局。
+
+网页执行的坐标操作与 CLI 的 `view.edit` 使用同一校验；命令通过 `viewId` 精确选择视图。CLI 视图操作可与图操作在同一文件批次提交，任何一组失败均不输出。复跑 [workspace-layout-parity.cjs](../../sw/tests/browser/workspace-layout-parity.cjs) 和 [workspace-view-commands.test.mjs](../../sw/tests/runtime/workspace-view-commands.test.mjs)。范围与独立证据见 [#37](https://github.com/FansenXi/graduation-research/issues/37)。同一视图中某个对象的多层显示仍需独立身份与固定值。

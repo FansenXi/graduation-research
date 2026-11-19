@@ -6,6 +6,7 @@ import {ShardedPackReader,loadPackBundle,webAssetLoader} from '../../../packages
 import {mergePresentationPolicy,resolvePresentation,type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
 import {exportPack,importPack,importWorkspaceJson,exportPackArchive,importPackArchive,type PortablePack} from '../../../packages/package-io/src/index.js';
 import {ViewEditor,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
+import {executeViewBatch} from '../../../packages/workspace-commands/src/index.js';
 
 export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[]};
 export type WorkspaceViewEdit=ViewOp|'undo'|'redo';
@@ -22,12 +23,12 @@ function createWorkspace(id:string,editor:WorkspaceEditor,authoredViews:ViewDefi
   const view=viewEditor.view;
   return {id,editor,view,viewEditor,viewEditors,implicitView:authoredViews.length===0,presentation:workspacePresentation(editor,view),organization,contexts};
 }
-export function updateView(ws:Workspace,ops:Parameters<ViewEditor['transact']>[0]):void{ws.viewEditor.transact(ops);ws.view=ws.viewEditor.view;}
+export function updateView(ws:Workspace,ops:ViewOp[]):void{executeViewBatch(ws.viewEditor,ops);ws.view=ws.viewEditor.view;}
 export function stageWorkspaceViewEdit(ws:Workspace,edit:WorkspaceViewEdit):Workspace{
   const editor=ViewEditor.restoreSession(ws.viewEditor.exportSession());
   if(edit==='undo'||edit==='redo'){
     if(!editor[edit]())return ws;
-  }else editor.transact([edit]);
+  }else executeViewBatch(editor,[edit]);
   const view=editor.view;
   return {...ws,view,viewEditor:editor,
     viewEditors:ws.viewEditors.map(previous=>previous===ws.viewEditor?editor:previous),
