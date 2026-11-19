@@ -90,6 +90,7 @@ assert.deepEqual(editor.exportSession(),before,'unknown operations fail before c
 assert.throws(()=>executeGraphBatch(editor,[{...operations[0],expectedRevison:1}]),/expectedRevison is not supported/);
 assert.throws(()=>executeGraphBatch(editor,[{...operations[0],expectedRevision:null}]),/expectedRevision/);
 assert.throws(()=>executeGraphBatch(editor,[{...operations[2],value:{...operations[2].value,roles:{sender:'a'}}}]),/must be an array/);
+assert.throws(()=>executeGraphBatch(editor,[{...operations[2],value:{...operations[2].value,roles:{sender:['a'],recipient:['b','b']}}}]),/recipient 含重复记录/);
 assert.throws(()=>executeGraphBatch(editor,[{...operations[0],expectedRevision:99}]),/stale record revision/);
 assert.deepEqual(editor.exportSession(),before);
 

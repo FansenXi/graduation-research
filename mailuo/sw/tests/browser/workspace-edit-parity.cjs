@@ -8,37 +8,43 @@ const {execFileSync}=require('node:child_process');
 const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
 
 const targets=['sample:first','sample:second','sample:third'];
-const source={id:'source:report',title:'检测记录',archive_id:'档案-01',reviewStatus:'unverified'};
+const source={id:'source:report',title:'检测记录',archive_id:'档案-01'};
 const recordFields=[
   {id:'name',label:'样本名称',dataType:'string',required:true},
   {id:'notes',label:'备注',dataType:'array'},
+  {id:'comment',label:'说明文字',dataType:'text'},
+  {id:'count',label:'计数',dataType:'number'},
+  {id:'verified',label:'已核验',dataType:'boolean'},
+  {id:'summary',label:'摘要',dataType:'text'},
+  {id:'missing',label:'备用字段',dataType:'text'},
 ];
 const relationFields=[
   {id:'description',label:'说明',dataType:'text'},
   {id:'citation',label:'来源编号',dataType:'source-reference'},
+  {id:'quote',label:'摘录',dataType:'text'},
 ];
 const relation={
   id:'relation:test',typeId:'parity.testing',schemaVersion:1,
-  roles:{sample:[targets[0]],reference:[targets[1]]},
-  fields:{description:'初次检测'},
+  roles:{sample:[targets[0]],reference:[targets[1]],witnesses:[]},
+  fields:{description:'初次检测',quote:null},
 };
 const base={
   format:'mailuo-workspace',formatVersion:'0.5.1',id:'parity.workspace',
   schema:{
     recordTypes:[{id:'parity.sample',version:1,label:'样本',fields:recordFields}],
-    relationTypes:[{id:'parity.testing',version:1,label:'检测关联',roles:{sample:{min:1,max:1},reference:{min:1,max:2}},fields:relationFields}],
+    relationTypes:[{id:'parity.testing',version:1,label:'检测关联',roles:{sample:{min:1,max:1},reference:{min:1,max:2},auditor:{min:0},witnesses:{min:0}},fields:relationFields}],
   },
   records:targets.map((id,index)=>({id,typeId:'parity.sample',schemaVersion:1,
-    fields:{name:'样本 '+(index+1),...(index===1?{notes:null}:index===2?{notes:[]}:{})},
+    fields:{name:'样本 '+(index+1),...(index===0?{notes:[],comment:null,count:null,verified:null,summary:''}:index===1?{notes:null}:{})},
   })),
   relations:[relation],sources:[source],contexts:[],
   views:[{id:'parity-view',positions:{'sample:first':{x:0,y:0},'sample:second':{x:100,y:0},'sample:third':{x:100,y:100}}}],
 };
 const updatedSource={...source,title:'复核后的检测记录'};
-const updatedRecord={...base.records[0],fields:{name:'已复核样本'}};
+const updatedRecord={...base.records[0],fields:{...base.records[0].fields,name:'已复核样本'}};
 const updatedRelation={...relation,
   roles:{...relation.roles,reference:[targets[2],targets[1]]},
-  fields:{description:'复核检测',citation:source.id},
+  fields:{...relation.fields,description:'复核检测',citation:source.id},
 };
 const operations=[
   {type:'record.upsert',expectedRevision:0,value:updatedRecord},
@@ -101,9 +107,11 @@ async function run(){
       assert.deepEqual(JSON.parse(files[key+'.json']),headless[key],key);
     }
     assert.deepEqual(headless.views,base.views);
-    assert.equal(headless.records[1].fields.notes,null);
-    assert.deepEqual(headless.records[2].fields.notes,[]);
-    assert.equal(Object.hasOwn(headless.records[0].fields,'notes'),false);
+    assert.deepEqual(headless.records[0].fields,updatedRecord.fields);
+    assert.equal(Object.hasOwn(headless.records[0].fields,'missing'),false);
+    assert.deepEqual(headless.relations[0].roles.witnesses,[]);
+    assert.equal(Object.hasOwn(headless.relations[0].roles,'auditor'),false);
+    assert.equal(headless.relations[0].fields.quote,null);
     console.log('PASS same input and stable IDs, GUI/CLI record, relation and source changes agree; authored view unchanged');
   }finally{
     await browser.close();

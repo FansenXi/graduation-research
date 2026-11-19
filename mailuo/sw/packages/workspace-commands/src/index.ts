@@ -43,6 +43,7 @@ export function parseGraphOperations(raw:unknown):GraphOperation[]{
       for(const [role,ids] of Object.entries(roles)){
         if(!Array.isArray(ids))throw Error(`${where}.value.roles.${role} must be an array`);
         ids.forEach((id,i)=>nonempty(id,`${where}.value.roles.${role}[${i}]`));
+        if(new Set(ids).size!==ids.length)throw Error(`${where}.value.roles.${role} 含重复记录`);
       }
     }
     return structuredClone(op) as GraphOperation;

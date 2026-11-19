@@ -43,6 +43,20 @@ function parseFieldValue(field:FieldDefinition,raw:string):unknown{
     default:return raw;
   }
 }
+function fieldText(value:unknown):string{
+  return typeof value==='string'?value:JSON.stringify(value)??'';
+}
+function applyFieldDraft(definitions:FieldDefinition[],draft:Record<string,string>,original:Record<string,unknown>={}){
+  const fields={...original};
+  for(const field of definitions){
+    const raw=draft[field.id];
+    if(raw===undefined||raw===fieldText(original[field.id]))continue;
+    const value=parseFieldValue(field,raw);
+    if(value===undefined)delete fields[field.id];
+    else fields[field.id]=value;
+  }
+  return fields;
+}
 function FieldInput({field,value,onChange}:{field:FieldDefinition;value:string;onChange:(value:string)=>void}){
   const id=`field-${field.id}`;
   return <label className="field" htmlFor={id}><span>{field.label??field.id}{field.required?' *':''}</span>
@@ -563,18 +577,20 @@ function App(){
     setEditingRelation(relation);
     setActiveRelationRole(null);
     setRelRoles(Object.fromEntries(Object.entries(relation?.roles??{}).map(([role,ids])=>[role,ids.join(', ')])));
-    setRelationValues(Object.fromEntries(Object.entries(relation?.fields??{}).map(([key,value])=>
-      [key,typeof value==='string'?value:JSON.stringify(value)])));
+    setRelationValues(Object.fromEntries(Object.entries(relation?.fields??{}).map(([key,value])=>[key,fieldText(value)])));
     if(relation)setRelationType(relation.typeId);
   }
-  const createRelation=()=>transact(ed=>{if(!chosenRelation)throw Error('先选择关系类型');const roles:Record<string,string[]>={};for(const [role,rule] of Object.entries(chosenRelation.roles)){
-    const refs=parseRoleIds(relRoles[role]);if(refs.length<rule.min||rule.max!==undefined&&refs.length>rule.max)throw Error(`${role} 数量不符合约束`);
-    if(new Set(refs).size!==refs.length)throw Error(`${role} 含重复记录`);
-    roles[role]=refs;
-  }
-    const fields:Record<string,unknown>={};for(const field of chosenRelation.fields){const val=parseFieldValue(field,relationValues[field.id]??'');if(val!==undefined)fields[field.id]=val;}
+  const createRelation=()=>transact(ed=>{
+    if(!chosenRelation)throw Error('先选择关系类型');
     const original=editingRelation&&snapshot?.relations.get(editingRelation.id);
     if(editingRelation&&!original)throw Error('此关系已被撤销或移除，请重新选择');
+    const roles:Record<string,string[]>={};
+    for(const [role,rule] of Object.entries(chosenRelation.roles)){
+      const refs=parseRoleIds(relRoles[role]);
+      if(refs.length<rule.min||rule.max!==undefined&&refs.length>rule.max)throw Error(`${role} 数量不符合约束`);
+      if(!original||refs.length||Object.hasOwn(original.roles,role))roles[role]=refs;
+    }
+    const fields=applyFieldDraft(chosenRelation.fields,relationValues,original?.fields);
     const rel:RelationEntity={...original,id:original?.id??`user-relation:${crypto.randomUUID()}`,
       typeId:chosenRelation.id,schemaVersion:chosenRelation.version,roles,fields};
     executeGraphBatch(ed,[{type:'relation.upsert',value:rel,...(editingRelation?{expectedRevision:editingRelation.revision??0}:{})}]);
@@ -588,16 +604,10 @@ function App(){
   const modifySelectedRecord=()=>transact(ed=>{
     if(!selectedRecord)throw Error('请先选择一条记录');
     const type=ed.schema.getRecordType(selectedRecord.typeId)!;
-    const fields:Record<string,unknown>={};
-    for(const field of type.fields){
-      const current=selectedRecord.fields[field.id];
-      const raw=values[field.id]??(current===undefined?'':typeof current==='string'?current:JSON.stringify(current));
-      const value=parseFieldValue(field,raw);
-      if(value!==undefined)fields[field.id]=value;
-    }
+    const fields=applyFieldDraft(type.fields,values,selectedRecord.fields);
     executeGraphBatch(ed,[{type:'record.upsert',expectedRevision:selectedRecord.revision??0,value:{...selectedRecord,fields}}]);
   });
-  const editSelected=()=>{if(!selectedRecord)return;setTypeId(selectedRecord.typeId);setValues(Object.fromEntries(Object.entries(selectedRecord.fields).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)])));setMode('record');};
+  const editSelected=()=>{if(!selectedRecord)return;setTypeId(selectedRecord.typeId);setValues(Object.fromEntries(Object.entries(selectedRecord.fields).map(([k,v])=>[k,fieldText(v)])));setMode('record');};
   function loadSource(id:string){
     const source=snapshot?.sources.get(id);
     const locator=typeof source?.url==='string'?'url':typeof source?.uri==='string'?'uri':
@@ -614,7 +624,7 @@ function App(){
     if(original&&editingSource?.id!==id)throw Error('来源 ID 已存在，请从来源目录载入');
     if(editingSource&&!original)throw Error('该来源已被撤销或移除');
     const locator=editingSource?.locator??'uri';
-    executeGraphBatch(ed,[{type:'source.upsert',value:{reviewStatus:'unverified',...original,id,title,[locator]:uri}}]);
+    executeGraphBatch(ed,[{type:'source.upsert',value:{...(original??{reviewStatus:'unverified'}),id,title,[locator]:uri}}]);
     loadSource('');
   });
   const updateUndo=(direction:'undo'|'redo')=>{if(!ws)return;const succeeded=direction==='undo'?ws.editor.undo():ws.editor.redo();if(succeeded){setRevision(x=>x+1);setNotice(direction==='undo'?'已撤销':'已重做');}};
