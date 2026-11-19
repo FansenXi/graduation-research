@@ -73,6 +73,9 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   await page.getByRole('heading',{name:'作坊协作与技术传播'}).waitFor();
   await page.locator('#section-members').getByText(/弗罗曼蒂尔/).first().waitFor();
   assert.doesNotMatch(await page.locator('#section-members').innerText(),/乌得勒支/);
+  const memberCount=await page.locator('#section-members li').count();
+  assert.ok(memberCount>1);
+  assert.equal(Number(await page.locator('#section-members').getAttribute('data-graph-members')),memberCount);
   await page.waitForFunction(()=>Number(document.querySelector('output').dataset.cameraZ)<-10.95);
   assert.ok(Math.abs(Number(await state.getAttribute('data-camera-x')))<.02);
   await scene.selectOption('remap');
