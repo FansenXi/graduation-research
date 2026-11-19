@@ -288,11 +288,14 @@ export class CameraRig implements CameraRigLike {
       pitch:finite(snapshot.pitch,this.motion.pitchInitial),
     };
     if(Number.isFinite(snapshot.fitDistance)&&snapshot.fitDistance>0)this.fitDistance=snapshot.fitDistance;
-    if(duration&&duration>0){this.startAnimation(next,duration);return;}
+    const extra=clamp(finite(snapshot.extraZoom??1,1),1,1.8);
+    if(duration&&duration>0){this.startAnimation(next,duration);this.goalExtraZoom=extra;return;}
     this.clampState(next);
     this.animation=null;
     this.current=cloneOrbit(next);
     this.goal=cloneOrbit(next);
+    this.currentExtraZoom=extra;
+    this.goalExtraZoom=extra;
     this.applyCamera();
     this.publish();
   }

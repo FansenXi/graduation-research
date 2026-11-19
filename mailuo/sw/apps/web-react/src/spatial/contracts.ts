@@ -187,6 +187,9 @@ export interface SpatialRuntimeSnapshot {
 
 export interface SpatialHandle {
   focus(recordId:string):void;
+  /** Temporary search navigation uses the real adapter and preserves the caller's camera snapshot. */
+  locate(recordId:string):boolean;
+  restoreCamera(snapshot:CameraStateSnapshot):void;
   fitMacro():void;
   enterDetail(recordId?:string):void;
   zoomTo(zoom:number):void;
@@ -225,6 +228,7 @@ export interface PreviewProps {
 
 export interface SpatialCanvasProps {
   viewScopeId?:string;
+  temporaryNavigation?:boolean;
   resolveMacroTarget?:(recordId:string)=>string|undefined;
   contextEntryId?:string;
   adapter:SpatialAdapterResult;
@@ -254,6 +258,7 @@ export interface SpatialCanvasProps {
 
 export interface SpatialWorkspaceProps {
   viewScopeId?:string;
+  temporaryNavigation?:boolean;
   onReady?:()=>void;
   resolveMacroTarget?:(recordId:string)=>string|undefined;
   contextEntryId?:string;
