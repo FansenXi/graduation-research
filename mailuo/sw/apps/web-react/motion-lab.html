@@ -13,6 +13,7 @@
     [hidden]{display:none} button{padding:6px 12px} main{position:relative;overflow:hidden}
     canvas{display:block;width:100%;height:100%;touch-action:none}
     .node-label{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;padding:3px 7px;border-radius:4px;background:#101820;color:#edf3f7;font-size:14px;transform:translate(-50%,-100%)}
+    button.node-label{pointer-events:auto;cursor:pointer;border:1px solid #5b6773}
     .node-label[data-active=true]{color:#ffdf9e;outline:1px solid #ab8950}
     output{position:absolute;left:18px;bottom:16px;pointer-events:none}
   </style>
@@ -50,7 +51,7 @@
     <input id="trace-file" type="file" accept="application/json,.json" hidden>
     <span id="trace-message" role="status"></span>
   </header>
-  <main><canvas aria-label="三层透视图，沿指针方向滚轮推进或退出"></canvas><span class="node-label" hidden>工匠制造</span><span class="node-label" hidden>航海与经度</span><span class="node-label" hidden>钟表制造</span><span class="node-label" hidden>航海试验</span><output></output></main>
+  <main><canvas aria-label="三层透视图，沿指针方向滚轮推进或退出"></canvas><span class="node-label" hidden>工匠制造</span><span class="node-label" hidden>航海与经度</span><span class="node-label" hidden>钟表制造</span><span class="node-label" hidden>航海试验</span><button class="node-label" hidden>摆的研究</button><button class="node-label" hidden>钟表制造</button><button class="node-label" hidden>技术传播</button><button class="node-label" hidden>航海应用</button><output></output></main>
   <script type="module" src="/src/spatial/motion-lab.ts"></script>
 </body>
 </html>

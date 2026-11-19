@@ -64,24 +64,34 @@ const coordinates=[
   [[-3,-1],[-1,1],[1,0],[3,1]],
   [[-3,1],[-1,-1],[0,1],[2,-.5],[4,1]],
 ] as const;
-const labelPoints=[coordinates[0][0],coordinates[0][4],coordinates[2][1],coordinates[2][3]];
+const labelPoints=[coordinates[0][0],coordinates[0][4],coordinates[2][1],coordinates[2][3],...coordinates[1]];
 const nodeLabels=document.querySelectorAll<HTMLElement>('.node-label');
 const projectedLabel=new Vector3();
+let selectedSection:number|undefined;
+nodeLabels.forEach((label,index)=>{
+  if(index<4)return;
+  label.addEventListener("click",()=>{
+    selectedSection=index-4;
+    render();
+  });
+});
 function renderNodeLabels(depth:number){
   camera.updateMatrixWorld();
   const width=canvas.clientWidth,height=canvas.clientHeight;
   nodeLabels.forEach((label,index)=>{
     const macro=index<2;
+    const section=index>=4;
     const [x,y]=labelPoints[index]!;
-    projectedLabel.set(x,y+.28,macro?0:-2*depth).add(scene.position).project(camera);
+    projectedLabel.set(x,y+.28,macro?0:section?-depth:-2*depth).add(scene.position).project(camera);
     const left=(projectedLabel.x+1)*width/2;
     const top=(1-projectedLabel.y)*height/2;
-    label.hidden=scenario.value==='entry'||(macro?semanticStage!==0:semanticStage!==2)
+    label.hidden=(!section&&scenario.value==='entry')||semanticStage!==(macro?0:section?1:2)
       ||projectedLabel.z< -1||projectedLabel.z>1||left<65||left>width-65||top<30||top>height;
     if(label.hidden)return;
     label.style.left=left+'px';
     label.style.top=top+'px';
-    label.dataset.active=String(macro?macroTarget===index:activity.value===(index===3?'voyage':'manufacture'));
+    label.dataset.active=String(macro?macroTarget===index:section?selectedSection===index-4:activity.value===(index===3?'voyage':'manufacture'));
+    if(section)label.setAttribute('aria-pressed',label.dataset.active);
   });
 }
 const layerNames=['宏观骨架','专题结构','研究活动'];
@@ -105,6 +115,7 @@ const layers=coordinates.map((points,index)=>{
   return {group,nodeMaterial,lineMaterial};
 });
 
+const selectedSectionMaterial=new MeshBasicMaterial({color:'#ffe1a5',transparent:true});
 const anchorMaterial=new LineBasicMaterial({color:'#a08860',transparent:true,opacity:.38});
 const anchorLines=[[-4,1],[4,1]].map(([x,y])=>{
   const line=new Line(new BufferGeometry().setFromPoints([new Vector3(x,y,0),new Vector3()]),anchorMaterial);
@@ -191,6 +202,13 @@ function render(){
   status.dataset.cameraZ=camera.position.z.toFixed(3);
   status.dataset.cameraX=camera.position.x.toFixed(3);
   status.dataset.cameraY=camera.position.y.toFixed(3);
+  for(const object of layers[1]!.group.children){
+    if(!(object instanceof Mesh))continue;
+    const selected=object.userData.pointIndex===selectedSection;
+    selectedSectionMaterial.opacity=layers[1]!.nodeMaterial.opacity;
+    object.material=selected?selectedSectionMaterial:layers[1]!.nodeMaterial;
+    object.scale.setScalar(selected?1.55:1);
+  }
   renderNodeLabels(depth);
   renderDepth();
 }
@@ -211,6 +229,16 @@ function animate(time:number){
 }
 const raycaster=new Raycaster();
 const pointer=new Vector2();
+canvas.addEventListener('click',event=>{
+  if(semanticStage!==1||replaying)return;
+  const rect=canvas.getBoundingClientRect();
+  pointer.set(2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height);
+  raycaster.setFromCamera(pointer,camera);
+  const hit=raycaster.intersectObjects(layers[1]!.group.children.filter(object=>object instanceof Mesh),false)[0];
+  if(!hit)return;
+  selectedSection=hit.object.userData.pointIndex;
+  render();
+});
 function advance(clientX:number,clientY:number,pixels:number){
   if(!pixels||replaying)return;
   const rect=canvas.getBoundingClientRect();
@@ -337,6 +365,7 @@ replayButton.addEventListener('click',()=>{
   scenario.value=recorded.settings.scenario??'entry';
   activity.value=recorded.settings.activity??'manufacture';
   macroTarget=undefined;
+  selectedSection=undefined;
   visitedDetail=false;
   semanticStage=0;
   fov.valueAsNumber=recorded.settings.fov;

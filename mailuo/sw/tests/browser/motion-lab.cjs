@@ -60,6 +60,13 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   await scene.selectOption('multi');
   await wheel(-1100);
   await page.getByText('专题结构 · 工匠制造 / 航海与经度',{exact:true}).waitFor();
+  const section=page.getByRole('button',{name:'钟表制造',exact:true});
+  await section.click();
+  assert.equal(await section.getAttribute('aria-pressed'),'true');
+  const voyageSection=page.getByRole('button',{name:'航海应用',exact:true});
+  await voyageSection.click();
+  assert.equal(await voyageSection.getAttribute('aria-pressed'),'true');
+  assert.equal(await section.getAttribute('aria-pressed'),'false');
   await scene.selectOption('remap');
   await page.evaluate(()=>{
     const canvas=document.querySelector('canvas');
