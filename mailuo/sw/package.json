@@ -12,7 +12,7 @@
     "build:core": "tsc -p tsconfig.build.json",
     "typecheck:core": "tsc -p tsconfig.build.json --noEmit",
     "build:web": "npm run build --workspace @mailuo/web-react",
-    "test:core": "npm run build:core && node tests/runtime/core.test.mjs && node tests/runtime/strict_extended.test.mjs && node tests/runtime/v05_completion.test.mjs && node tests/runtime/layout_gesture_plugin.test.mjs && node tests/runtime/spatial.test.mjs && node tests/runtime/presentation.test.mjs && node tests/runtime/context.test.mjs && node tests/runtime/research-context-pack.test.mjs && node tests/runtime/local-layout.test.mjs",
+    "test:core": "npm run build:core && node tests/runtime/core.test.mjs && node tests/runtime/strict_extended.test.mjs && node tests/runtime/v05_completion.test.mjs && node tests/runtime/layout_gesture_plugin.test.mjs && node tests/runtime/spatial.test.mjs && node tests/runtime/presentation.test.mjs && node tests/runtime/context.test.mjs && node tests/runtime/research-context-pack.test.mjs && node tests/runtime/local-layout.test.mjs && node tests/runtime/workspace-edit.test.mjs",
     "test:spatial": "npm run build:core && node tests/runtime/spatial.test.mjs",
     "test:presentation": "npm run build:core && node tests/runtime/presentation.test.mjs",
     "test:data": "python3 -m unittest discover -s tests -p \"test_*.py\" -v",
