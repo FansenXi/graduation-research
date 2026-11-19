@@ -13,6 +13,15 @@ const manifest = load('manifest.json');
 const index = load(manifest.indexes.recordId);
 const schema = load(manifest.schemas[0]);
 const view = load(manifest.views[0]);
+// The seed corpus has its own existing overview policy. Keep base-pack additions
+// such as archival lineages and expansion rules out of this generated pack.
+delete manifest.organization;
+delete schema.presentation;
+delete view.presentation;
+delete view.connectionExpansions;
+view.note = "Positions and zoom rules are view-only data. The research level opens the micro layer of the focused object's domain (detailScopeField); portalLinks list cross-domain drill-down entry points. Spatial layers, cross-scale anchors and visual rules are navigation/rendering policy, not historical claims.";
+Object.assign(view.spatial.layers.find(layer => layer.id === 'meso'), {depth: -5.5, localScale: .7});
+Object.assign(view.spatial.layers.find(layer => layer.id === 'research'), {depth: -11, localScale: .46});
 const records = new Map();
 const relations = [];
 for (const {path, kind} of manifest.files) {
@@ -61,11 +70,12 @@ for (const bundle of bundles) {
   const source = 'seed:source:' + id;
   sources.push({id: source, title: label + ' · 参考资料', url: bundle.url, evidence_level: 'bibliography',
     note: '工程语料的参考线索。具体引文位置与历史主张仍需核查。'});
+  sources.push(...(bundle.sources ?? []));
   shard(directory + '/records.jsonl', 'record', rows.map(([key, name, date, type]) => record(key, name, date, type, id, 'micro')));
   const connections = path.slice(1).map((target, i) => [path[i], target, 'context', 'inference', '探索路线中的相邻步骤，供工程测试。']);
   connections.push(...(bundle.links ?? []));
-  shard(directory + '/relations.jsonl', 'relation', connections.map(([from, to, type, status, description], i) =>
-    relation('seed:' + id + ':' + (i + 1), from, to, type, status, description, status === 'inference' ? [] : [source])));
+  shard(directory + '/relations.jsonl', 'relation', connections.map(([from, to, type, status, description, sourceIds], i) =>
+    relation('seed:' + id + ':' + (i + 1), from, to, type, status, description, sourceIds ?? (status === 'inference' ? [] : [source]))));
   const members = [...new Set([...rows.map(row => row[0]), ...path, ...(bundle.members?.split(' ') ?? []),
     ...connections.flatMap(([from, to]) => [from, to])])];
   for (const [recordId,,, ,ward] of rows) {

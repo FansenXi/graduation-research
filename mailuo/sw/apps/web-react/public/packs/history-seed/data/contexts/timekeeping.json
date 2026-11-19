@@ -18,15 +18,20 @@
       "galobs"
     ],
     "sourceIds": [
-      "seed:source:mb04"
+      "seed:source:mb04",
+      "source:utrecht-clock-contract",
+      "source:coster-fromanteel-contract"
     ],
     "activityRecordIds": [
       "clockmaking",
+      "utrecht-clock-contracting",
+      "fromanteel-workshop-contracting",
       "sea-trial"
     ],
     "sectionIds": [
       "context:timekeeping:section:pendulum",
       "context:timekeeping:section:clocks",
+      "context:timekeeping:section:transmission",
       "context:timekeeping:section:at-sea"
     ],
     "anchorIds": [
@@ -34,6 +39,8 @@
       "context:timekeeping:section:pendulum:anchor:measurement",
       "context:timekeeping:section:clocks:anchor:craft",
       "context:timekeeping:section:clocks:anchor:measurement",
+      "context:timekeeping:section:transmission:anchor:craft",
+      "context:timekeeping:section:transmission:anchor:measurement",
       "context:timekeeping:section:at-sea:anchor:navigation",
       "context:timekeeping:section:at-sea:anchor:measurement",
       "context:timekeeping:section:at-sea:anchor:galobs"
@@ -46,10 +53,13 @@
       "context:timekeeping:view:activity_view",
       "context:timekeeping:view:evidence_view"
     ],
-    "claimIds": [],
+    "claimIds": [
+      "context:timekeeping:claim:utrecht-contract-terms",
+      "context:timekeeping:claim:workshop-contract"
+    ],
     "status": "draft",
     "author": "脉络项目",
-    "version": 1,
+    "version": 3,
     "createdAt": "2026-11-18T00:00:00+08:00",
     "updatedAt": "2026-11-18T00:00:00+08:00",
     "revisionHistory": [
@@ -59,6 +69,20 @@
         "author": "脉络项目",
         "summary": "从种子语料生成研究语境",
         "ops": 0
+      },
+      {
+        "revision": 2,
+        "at": "2026-11-18T00:00:00+08:00",
+        "author": "脉络项目",
+        "summary": "补入塔钟改装及合同出处",
+        "ops": 5
+      },
+      {
+        "revision": 3,
+        "at": "2026-11-18T00:00:00+08:00",
+        "author": "脉络项目",
+        "summary": "补入作坊合同与技术传播研究单元",
+        "ops": 4
       }
     ],
     "coverageGaps": [
@@ -86,14 +110,31 @@
         "context:timekeeping:section:clocks:pendulum-clock",
         "context:timekeeping:section:clocks:coster",
         "context:timekeeping:section:clocks:fromanteel",
-        "context:timekeeping:section:clocks:clockmaking"
+        "context:timekeeping:section:clocks:clockmaking",
+        "context:timekeeping:section:clocks:utrecht-clock-contracting",
+        "context:timekeeping:section:clocks:utrecht-tower-clock",
+        "context:timekeeping:section:clocks:utrecht-clock-contract",
+        "context:timekeeping:section:clocks:utrecht-cathedral-chapter"
+      ]
+    },
+    {
+      "id": "context:timekeeping:section:transmission",
+      "contextId": "context:timekeeping",
+      "label": "作坊协作与技术传播",
+      "order": 2,
+      "membershipIds": [
+        "context:timekeeping:section:transmission:john-fromanteel",
+        "context:timekeeping:section:transmission:fromanteel-workshop-contracting",
+        "context:timekeeping:section:transmission:coster-fromanteel-contract",
+        "context:timekeeping:section:transmission:coster",
+        "context:timekeeping:section:transmission:clockmaking"
       ]
     },
     {
       "id": "context:timekeeping:section:at-sea",
       "contextId": "context:timekeeping",
       "label": "航海应用与使用限制",
-      "order": 2,
+      "order": 3,
       "membershipIds": [
         "context:timekeeping:section:at-sea:sea-trial"
       ]
@@ -248,6 +289,195 @@
       "addedAt": "2026-11-18T00:00:00+08:00"
     },
     {
+      "id": "context:timekeeping:section:clocks:utrecht-clock-contracting",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:clocks",
+      "subject": {
+        "id": "utrecht-clock-contracting",
+        "kind": "activity"
+      },
+      "role": "history.event",
+      "reason": "供专题读者检索摆钟与制造实践相关记录。",
+      "order": 4,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索摆钟与制造实践相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:clocks:utrecht-tower-clock",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:clocks",
+      "subject": {
+        "id": "utrecht-tower-clock",
+        "kind": "record"
+      },
+      "role": "history.instrument",
+      "reason": "供专题读者检索摆钟与制造实践相关记录。",
+      "order": 5,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索摆钟与制造实践相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:clocks:utrecht-clock-contract",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:clocks",
+      "subject": {
+        "id": "utrecht-clock-contract",
+        "kind": "record"
+      },
+      "role": "history.document",
+      "reason": "供专题读者检索摆钟与制造实践相关记录。",
+      "order": 6,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索摆钟与制造实践相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:clocks:utrecht-cathedral-chapter",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:clocks",
+      "subject": {
+        "id": "utrecht-cathedral-chapter",
+        "kind": "record"
+      },
+      "role": "history.institution",
+      "reason": "供专题读者检索摆钟与制造实践相关记录。",
+      "order": 7,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索摆钟与制造实践相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:transmission:john-fromanteel",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:transmission",
+      "subject": {
+        "id": "john-fromanteel",
+        "kind": "record"
+      },
+      "role": "history.person",
+      "reason": "供专题读者检索作坊协作与技术传播相关记录。",
+      "order": 0,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索作坊协作与技术传播相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:transmission:fromanteel-workshop-contracting",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:transmission",
+      "subject": {
+        "id": "fromanteel-workshop-contracting",
+        "kind": "activity"
+      },
+      "role": "history.event",
+      "reason": "供专题读者检索作坊协作与技术传播相关记录。",
+      "order": 1,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索作坊协作与技术传播相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:transmission:coster-fromanteel-contract",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:transmission",
+      "subject": {
+        "id": "coster-fromanteel-contract",
+        "kind": "record"
+      },
+      "role": "history.document",
+      "reason": "供专题读者检索作坊协作与技术传播相关记录。",
+      "order": 2,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索作坊协作与技术传播相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:transmission:coster",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:transmission",
+      "subject": {
+        "id": "coster",
+        "kind": "record"
+      },
+      "role": "history.person",
+      "reason": "供专题读者检索作坊协作与技术传播相关记录。",
+      "order": 3,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索作坊协作与技术传播相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
+      "id": "context:timekeeping:section:transmission:clockmaking",
+      "contextId": "context:timekeeping",
+      "sectionId": "context:timekeeping:section:transmission",
+      "subject": {
+        "id": "clockmaking",
+        "kind": "activity"
+      },
+      "role": "history.practice",
+      "reason": "供专题读者检索作坊协作与技术传播相关记录。",
+      "order": 4,
+      "status": "proposed",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "供专题读者检索作坊协作与技术传播相关记录。"
+        }
+      ],
+      "addedBy": "脉络项目",
+      "addedAt": "2026-11-18T00:00:00+08:00"
+    },
+    {
       "id": "context:timekeeping:section:at-sea:sea-trial",
       "contextId": "context:timekeeping",
       "sectionId": "context:timekeeping:section:at-sea",
@@ -347,6 +577,44 @@
       ]
     },
     {
+      "id": "context:timekeeping:section:transmission:anchor:craft",
+      "contextId": "context:timekeeping",
+      "subject": {
+        "kind": "section",
+        "id": "context:timekeeping:section:transmission"
+      },
+      "macroRecordId": "craft",
+      "weight": 1,
+      "basis": "researcher_defined",
+      "reason": "将「作坊协作与技术传播」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「作坊协作与技术传播」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
+      "id": "context:timekeeping:section:transmission:anchor:measurement",
+      "contextId": "context:timekeeping",
+      "subject": {
+        "kind": "section",
+        "id": "context:timekeeping:section:transmission"
+      },
+      "macroRecordId": "measurement",
+      "weight": 0.8,
+      "basis": "researcher_defined",
+      "reason": "将「作坊协作与技术传播」回映到相关骨架区域。",
+      "status": "draft",
+      "provenance": [
+        {
+          "kind": "editorial",
+          "note": "将「作坊协作与技术传播」回映到相关骨架区域。"
+        }
+      ]
+    },
+    {
       "id": "context:timekeeping:section:at-sea:anchor:navigation",
       "contextId": "context:timekeeping",
       "subject": {
@@ -418,6 +686,9 @@
           "sectionId": "context:timekeeping:section:clocks"
         },
         {
+          "sectionId": "context:timekeeping:section:transmission"
+        },
+        {
           "sectionId": "context:timekeeping:section:at-sea"
         }
       ],
@@ -438,6 +709,7 @@
       "visibleSectionIds": [
         "context:timekeeping:section:pendulum",
         "context:timekeeping:section:clocks",
+        "context:timekeeping:section:transmission",
         "context:timekeeping:section:at-sea"
       ]
     },
@@ -449,6 +721,7 @@
       "visibleSectionIds": [
         "context:timekeeping:section:pendulum",
         "context:timekeeping:section:clocks",
+        "context:timekeeping:section:transmission",
         "context:timekeeping:section:at-sea"
       ]
     },
@@ -460,11 +733,76 @@
       "visibleSectionIds": [
         "context:timekeeping:section:pendulum",
         "context:timekeeping:section:clocks",
+        "context:timekeeping:section:transmission",
         "context:timekeeping:section:at-sea"
       ]
     }
   ],
-  "claims": [],
+  "claims": [
+    {
+      "id": "context:timekeeping:claim:utrecht-contract-terms",
+      "contextId": "context:timekeeping",
+      "subjectIds": [
+        "coster",
+        "utrecht-cathedral-chapter",
+        "utrecht-tower-clock",
+        "utrecht-clock-contract"
+      ],
+      "activityIds": [
+        "utrecht-clock-contracting"
+      ],
+      "statement": "合同规定塔钟在八日内的误差不得超过半刻钟，试用两个月且验收合格后支付 350 荷兰盾。",
+      "evidence": {
+        "sourceIds": [
+          "source:utrecht-clock-contract"
+        ],
+        "relationIds": [
+          "seed:mb04:8"
+        ],
+        "note": "附录 III，第 77 页合同正文。文首记 1658 年 4 月 19 日，末尾科斯特署于海牙，记 5 月 1 日。参事会 5 月 3 日批准见编者注。条款本身只支持合同义务。"
+      },
+      "reviewStatus": "source_claim",
+      "author": "脉络项目",
+      "createdAt": "2026-11-18T00:00:00+08:00",
+      "provenance": [
+        {
+          "kind": "relation",
+          "id": "seed:mb04:8"
+        }
+      ]
+    },
+    {
+      "id": "context:timekeeping:claim:workshop-contract",
+      "contextId": "context:timekeeping",
+      "subjectIds": [
+        "coster",
+        "john-fromanteel",
+        "coster-fromanteel-contract"
+      ],
+      "activityIds": [
+        "fromanteel-workshop-contracting"
+      ],
+      "statement": "1657 年 9 月 3 日，约翰·弗罗曼蒂尔与科斯特在海牙立约，约定约翰在科斯特的作坊或住所制作钟表至 1658 年 5 月 1 日，并按原材料由谁提供约定报酬。",
+      "evidence": {
+        "sourceIds": [
+          "source:coster-fromanteel-contract"
+        ],
+        "relationIds": [
+          "seed:mb04:12"
+        ],
+        "note": "附录第 21–22 页合同正文。条款支持作坊工作及支付约定；所谓「秘密」的内容和传授方向在编者注中有多种解释，合同本身不足以确定跨国技术传播路径。"
+      },
+      "reviewStatus": "source_claim",
+      "author": "脉络项目",
+      "createdAt": "2026-11-18T00:00:00+08:00",
+      "provenance": [
+        {
+          "kind": "relation",
+          "id": "seed:mb04:12"
+        }
+      ]
+    }
+  ],
   "episodes": [
     {
       "id": "context:timekeeping:section:pendulum:episode",
@@ -487,9 +825,31 @@
         "context:timekeeping:section:clocks:pendulum-clock",
         "context:timekeeping:section:clocks:coster",
         "context:timekeeping:section:clocks:fromanteel",
-        "context:timekeeping:section:clocks:clockmaking"
+        "context:timekeeping:section:clocks:clockmaking",
+        "context:timekeeping:section:clocks:utrecht-clock-contracting",
+        "context:timekeeping:section:clocks:utrecht-tower-clock",
+        "context:timekeeping:section:clocks:utrecht-clock-contract",
+        "context:timekeeping:section:clocks:utrecht-cathedral-chapter"
       ],
-      "claimIds": []
+      "claimIds": [
+        "context:timekeeping:claim:utrecht-contract-terms"
+      ]
+    },
+    {
+      "id": "context:timekeeping:section:transmission:episode",
+      "sectionId": "context:timekeeping:section:transmission",
+      "label": "作坊协作与技术传播",
+      "question": "作坊合同能说明哪些工匠分工，传播中的哪些环节仍需核查？",
+      "membershipIds": [
+        "context:timekeeping:section:transmission:john-fromanteel",
+        "context:timekeeping:section:transmission:fromanteel-workshop-contracting",
+        "context:timekeeping:section:transmission:coster-fromanteel-contract",
+        "context:timekeeping:section:transmission:coster",
+        "context:timekeeping:section:transmission:clockmaking"
+      ],
+      "claimIds": [
+        "context:timekeeping:claim:workshop-contract"
+      ]
     },
     {
       "id": "context:timekeeping:section:at-sea:episode",

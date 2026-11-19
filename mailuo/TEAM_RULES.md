@@ -28,4 +28,4 @@ Inspect Mode 属于 P1 开发基础设施。报告使用真实运行状态并标
 
 [长期产品路线](docs/roadmap/PRODUCT_DIRECTION.md) 约束编辑器、真实案例和 Agent Harness 的推进顺序。现阶段以人工构建摆钟案例验证产品。
 
-G1 开发与审查使用[模块边界](docs/design/G1_BOUNDARIES.md)和[空间交互与运动设计规范](docs/design/SPATIAL_INTERACTION_V0.1.md)。交互和视觉负责人共同提交 Motion Lab 证据，中心 Agent 组织用户审阅，验收 Agent 独立复核。
+G1 评审遵循[模块边界](docs/design/G1_BOUNDARIES.md)与[空间交互运动规范](docs/design/SPATIAL_INTERACTION_V0.1.md)。B/A 按规范共同交付可调原型和联合评审记录。正式接入前由 F 组织用户审阅、E 独立复核。

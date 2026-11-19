@@ -109,6 +109,7 @@ export interface LabelRecord {
 }
 
 export interface SpatialAdapterResult {
+  recordLabel:(id:string)=>string|undefined;
   projection:SpatialProjection;
   labels:Map<string,LabelRecord>;
   macroPositions:Map<ID,Vec3>;
@@ -187,6 +188,7 @@ export interface SpatialRuntimeSnapshot {
 }
 
 export interface SpatialHandle {
+  focus(recordId:string):void;
   fitMacro():void;
   enterDetail(recordId?:string):void;
   zoomTo(zoom:number):void;
@@ -224,6 +226,8 @@ export interface PreviewProps {
 }
 
 export interface SpatialCanvasProps {
+  resolveMacroTarget?:(recordId:string)=>string|undefined;
+  contextEntryId?:string;
   adapter:SpatialAdapterResult;
   selectedId:string|null;
   hoveredId:string|null;
@@ -246,6 +250,10 @@ export interface SpatialCanvasProps {
 }
 
 export interface SpatialWorkspaceProps {
+  onReady?:()=>void;
+  resolveMacroTarget?:(recordId:string)=>string|undefined;
+  contextEntryId?:string;
+  controls?:{current:SpatialHandle|null};
   view:ViewDefinition;
   /** Resolved presentation contract from the workspace (schema + view + legacy fallbacks). */
   presentation?:PresentationConfig;

@@ -17,7 +17,7 @@ const policy=parseContextProjectionConfig(json(manifest.views[0]).contextProject
 for(const doc of documents){
   const [macro,topic,activity,evidence]=[.52,1.25,1.8,2.3].map(scale=>projectContextAtScale(doc,policy,scale));
   assert.equal(macro.sections.length,0);
-  assert.equal(topic.sections.length,3);
+  assert.equal(topic.sections.length,doc.context.id==='context:timekeeping'?4:3);
   assert.equal(topic.visibleMembershipIds.length,0);
   assert.ok(activity.visibleMembershipIds.length>0);
   assert.ok(evidence.visibleMembershipIds.length>activity.visibleMembershipIds.length);
@@ -25,6 +25,26 @@ for(const doc of documents){
 const clock=index.byContextId.get('context:timekeeping');
 assert.equal(resolveMacroRegion(clock,{kind:'activity',id:'sea-trial'}).primaryMacroId,'navigation');
 assert.equal(resolveMacroRegion(clock,{kind:'record',id:'isochronism'}).primaryMacroId,'pendulum');
+const contract=clock.claims.find(claim=>claim.id==='context:timekeeping:claim:utrecht-contract-terms');
+assert.equal(contract.reviewStatus,'source_claim');
+assert.deepEqual(contract.activityIds,['utrecht-clock-contracting']);
+assert.deepEqual(contract.evidence.sourceIds,['source:utrecht-clock-contract']);
+const contractSource=rows('source').find(source=>source.id===contract.evidence.sourceIds[0]);
+assert.equal(contractSource.evidence_level,'transcription');
+assert.match(contractSource.note,/第 77 页/);
+const documentedBy=rows('relation').find(relation=>relation.id===contract.evidence.relationIds[0]);
+assert.equal(documentedBy.typeId,'history.rel.documented_by');
+assert.deepEqual(documentedBy.roles,{source:['utrecht-clock-contracting'],target:['utrecht-clock-contract']});
+const manufacturing=clock.episodes.find(episode=>episode.id==='context:timekeeping:section:clocks:episode');
+assert.ok(manufacturing.claimIds.includes(contract.id));
+assert.ok(manufacturing.membershipIds.some(id=>clock.memberships.find(member=>member.id===id).subject.id===contract.activityIds[0]));
+assert.equal(resolveMacroRegion(clock,{kind:'activity',id:contract.activityIds[0]}).primaryMacroId,'craft');
+const workshop=clock.claims.find(claim=>claim.id==='context:timekeeping:claim:workshop-contract');
+assert.equal(workshop.reviewStatus,'source_claim');
+assert.match(workshop.evidence.note,/不足以确定跨国技术传播路径/);
+assert.deepEqual(workshop.evidence.sourceIds,['source:coster-fromanteel-contract']);
+assert.ok(clock.episodes.find(episode=>episode.sectionId.endsWith(':transmission')).claimIds.includes(workshop.id));
+assert.equal(resolveMacroRegion(clock,{kind:'activity',id:workshop.activityIds[0]}).primaryMacroId,'craft');
 const tycho=index.byContextId.get('context:tycho-kepler');
 assert.equal(resolveMacroRegion(tycho,{kind:'record',id:'log-computation'}).primaryMacroId,'log');
 const invalid=structuredClone(clock);

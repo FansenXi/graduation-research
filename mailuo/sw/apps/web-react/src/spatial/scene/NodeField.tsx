@@ -148,6 +148,7 @@ function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<strin
     if (node.reviewWeight < .7) desiredPx *= .94;
     const weight = frame?.weight ?? 1;
     let opacity = frame?.opacity ?? 1;
+    if (node.state === 'dimmed') opacity *= .48;
     if (selected) opacity = Math.min(1, opacity + .18);
     field.offsets.setXYZ(index, position[0], position[1], position[2]);
     // Faded context nodes shrink so a dived camera is not blocked by the macro plane.

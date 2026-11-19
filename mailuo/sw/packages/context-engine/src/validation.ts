@@ -42,7 +42,16 @@ const statusOf=<T extends string>(value:unknown,where:string,allowed:readonly T[
   return value as T;
 };
 
-export function parseResearchContextDocument(raw:unknown, refs:ContextReferenceContext):ResearchContextDocument{
+export function parseResearchContextDocument(raw:unknown,refs:ContextReferenceContext):ResearchContextDocument{
+  return parseContextResource(raw,refs);
+}
+
+/** Historic versions are structurally validated; external references are checked when restored. */
+export function parseResearchContextVersion(raw:unknown):ResearchContextDocument{
+  return parseContextResource(raw,undefined);
+}
+
+function parseContextResource(raw:unknown,refs:ContextReferenceContext|undefined):ResearchContextDocument{
   const doc=recordOf(raw,'research context document');
   if(doc.format!=='mailuo-research-context')fail('research context format must be mailuo-research-context');
   if(doc.formatVersion!=='0.1')fail(`unsupported research context version ${String(doc.formatVersion)}`);
@@ -85,6 +94,9 @@ export function parseResearchContextDocument(raw:unknown, refs:ContextReferenceC
     for(const id of section.membershipIds)requireRef(membershipIds,id,`section ${section.id} membershipIds`);
   }
   for(const membership of memberships){
+    for(const ref of membership.provenance){
+      if(ref.kind==='relation'&&ref.id)requireRelation(refs,ref.id,`membership ${membership.id} provenance`);
+    }
     if(membership.subject.kind==='record'||membership.subject.kind==='activity')requireRecord(refs,membership.subject.id,`membership ${membership.id} subject`);
     const section=sections.find(candidate=>candidate.id===membership.sectionId);
     if(!section)throw new Error(`membership ${membership.id} references missing section ${membership.sectionId}`);
@@ -131,11 +143,11 @@ function arrayOf(value:unknown,where:string):unknown[]{
 }
 function uniqueOrFail(ids:string[],label:string){const set=new Set(ids);if(set.size!==ids.length)fail(`duplicate ${label} id`);}
 function requireRef(ids:ReadonlySet<string>,id:string,where:string){if(!ids.has(id))fail(`${where} references missing ${id}`);}
-function requireRecord(refs:ContextReferenceContext,id:string,where:string){if(!refs.recordIds.has(id))fail(`${where} references missing record ${id}`);}
-function requireRelation(refs:ContextReferenceContext,id:string,where:string){if(!refs.relationIds.has(id))fail(`${where} references missing relation ${id}`);}
-function requireSource(refs:ContextReferenceContext,id:string,where:string){if(!refs.sourceIds.has(id))fail(`${where} references missing source ${id}`);}
+function requireRecord(refs:ContextReferenceContext|undefined,id:string,where:string){if(refs&&!refs.recordIds.has(id))fail(`${where} references missing record ${id}`);}
+function requireRelation(refs:ContextReferenceContext|undefined,id:string,where:string){if(refs&&!refs.relationIds.has(id))fail(`${where} references missing relation ${id}`);}
+function requireSource(refs:ContextReferenceContext|undefined,id:string,where:string){if(refs&&!refs.sourceIds.has(id))fail(`${where} references missing source ${id}`);}
 
-function parseContext(raw:Record<string,unknown>,refs:ContextReferenceContext):ResearchContext{
+function parseContext(raw:Record<string,unknown>,refs:ContextReferenceContext|undefined):ResearchContext{
   const context:ResearchContext={
     id:stringOf(raw.id,'context.id'),
     typeId:stringOf(raw.typeId,'context.typeId'),
@@ -205,7 +217,7 @@ function parseMembership(raw:unknown,where:string,context:ResearchContext):Conte
   return membership;
 }
 
-function parseClaim(raw:unknown,where:string,context:ResearchContext,refs:ContextReferenceContext):HistoricalClaim{
+function parseClaim(raw:unknown,where:string,context:ResearchContext,refs:ContextReferenceContext|undefined):HistoricalClaim{
   const item=recordOf(raw,where);
   const evidence=recordOf(item.evidence,`${where}.evidence`);
   return {
@@ -225,7 +237,7 @@ function parseClaim(raw:unknown,where:string,context:ResearchContext,refs:Contex
   };
 }
 
-function parseAnchor(raw:unknown,where:string,context:ResearchContext,refs:ContextReferenceContext,sections:ResearchSection[]):ContextCrossScaleAnchor{
+function parseAnchor(raw:unknown,where:string,context:ResearchContext,refs:ContextReferenceContext|undefined,sections:ResearchSection[]):ContextCrossScaleAnchor{
   const item=recordOf(raw,where);
   const subject=recordOf(item.subject,`${where}.subject`);
   const basis=statusOf(item.basis,`${where}.basis`,['historical_relation','researcher_defined','view_navigation'] as const) as AnchorBasis;

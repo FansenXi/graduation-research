@@ -27,6 +27,7 @@ export default defineConfig({
         main:path.resolve(dir,'index.html'),
         spatial:path.resolve(dir,'spatial.html'),
         bench:path.resolve(dir,'spatial-bench.html'),
+        motionLab:path.resolve(dir,'motion-lab.html'),
       },
     },
   },

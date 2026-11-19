@@ -1,4 +1,4 @@
-﻿import {Component, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Component, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Canvas, useFrame} from '@react-three/fiber';
 import {PerspectiveCamera,Vector3} from 'three';
@@ -445,7 +445,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       applyFrame();
       requestAnimationFrame(()=>{if(!userInteractedRef.current)applyFrame();});
       if(propsRef.current.level!==overviewLevelRef.current){
-        navigator.enterDetail(propsRef.current.selectedId);
+        navigator.enterDetail(propsRef.current.contextEntryId??propsRef.current.selectedId);
+        if(propsRef.current.selectedId)navigator.noteFocus(propsRef.current.selectedId);
         navigator.markDetail(true);
       }
     }
@@ -502,12 +503,15 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(!rigInstance)return;
     const now=performance.now();
     if(enter){
-      navigator.enterDetail(propsRef.current.selectedId);
+      navigator.enterDetail(propsRef.current.contextEntryId??propsRef.current.selectedId);
+      if(propsRef.current.selectedId)navigator.noteFocus(propsRef.current.selectedId);
       navigator.markDetail(true);
       detailArmedRef.current=true;
     }else{
       if(now>=suppressRemapUntilRef.current){
-        const decision=navigator.exitRemap();
+        const focus=propsRef.current.selectedId;
+        const target=focus?propsRef.current.resolveMacroTarget?.(focus):undefined;
+        const decision=navigator.exitRemap(target);
         if(decision){
           manualCameraAtRef.current=now;
           rigInstance.animateTo({
@@ -541,7 +545,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[]);
 
   const markReady=useCallback(()=>{
-    if(readyRef.current)return;
+    if(readyRef.current||!rigRef.current||fittedRigRef.current!==rigRef.current||!adapterRef.current)return;
     readyRef.current=true;
     const api=debugApiRef.current;
     if(api)api.ready=true;
@@ -747,7 +751,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // A synthetic topic-group node is not a historical record; navigate via its primary macro anchor.
     const group=currentAdapter.groups.find(candidate=>candidate.renderId===requested);
     if(group)propsRef.current.onSelect(group.renderId);
-    const entryMacroId=navigator.enterDetail((group?group.macroIds[0]:requested)??null);
+    const entryMacroId=navigator.enterDetail((group?group.macroIds[0]:propsRef.current.contextEntryId??requested)??null);
     navigator.markDetail(true);
     const currentZoom=rigInstance.getState().zoom;
     const targetZoom=clamp(Math.max(currentAdapter.semantic.enterZoom*1.12,currentZoom*1.28),.2,6);
@@ -787,6 +791,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handleZoomTo=useCallback((zoom:number)=>{
     const rigInstance=rigRef.current;
     if(!rigInstance)return;
+    userInteractedRef.current=true;
     // The semantic-zoom callback is published by the frame loop from the camera's actual zoom; publishing
     // the requested zoom up-front would make the parent swap layers before the camera arrives there.
     rigInstance.zoomToSemantic(zoom,motionRef.current.focusMs);
@@ -824,7 +829,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     propsRef.current.onSelect(recordId);
     if(levelRef.current!==overviewLevelRef.current)navigator.noteFocus(recordId);
     const position=focusPositionFor(recordId);
-    if(position)rigInstance.focusNode(position,{duration:motionRef.current.focusMs});
+    if(position)rigInstance.focusNode(position,{distance:rigInstance.getState().distance,duration:motionRef.current.focusMs});
   },[focusPositionFor,navigator]);
 
   const handleSetViewOffset=useCallback((offset:{x:number;y:number}|null)=>{setDebugViewOffset(offset);},[]);
@@ -856,6 +861,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[]);
 
   const handle=useMemo<SpatialHandle>(()=>({
+    focus:handleFocus,
     fitMacro:handleFitMacro,
     enterDetail:handleEnterDetail,
     zoomTo:handleZoomTo,
@@ -863,7 +869,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     setQuality:handleSetQuality,
     snapshot:handleSnapshot,
     toggleReducedMotion:handleToggleReducedMotion,
-  }),[handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSetQuality,handleSnapshot,handleToggleReducedMotion]);
+  }),[handleFocus,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSetQuality,handleSnapshot,handleToggleReducedMotion]);
 
   useEffect(()=>{
     propsRef.current.handleRef.current=handle;

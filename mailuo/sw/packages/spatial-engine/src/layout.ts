@@ -233,7 +233,7 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
       const anchor=layout?.anchor??position;
       const selected=id===selectedId;
       const near=selected?false:connectedToSelected(id);
-      const state:NodeState=selected?'selected':near?'related':detail?'default':'default';
+      const state:NodeState=selected?'selected':near?'related':selectedId&&level!=='overview'?'dimmed':'default';
       const emphasis=detail?0:level!=='overview'&&anchorMacroIds.has(id)?anchorEmphasis:0;
       nodes.push({
         renderId:projected.renderId,entityId:id,kind:'record',position,anchorPosition:anchor,
