@@ -78,9 +78,12 @@ let routeDetail=1;
 const sectionPanel=document.querySelector<HTMLElement>('#section-members')!;
 const sectionHeading=sectionPanel.querySelector('h2')!;
 const sectionList=sectionPanel.querySelector('ul')!;
-let sectionMembers:{label:string;members:string[];graph:Group;featured:Mesh|undefined}[]=[];
+let sectionMembers:{label:string;members:string[];ids:Set<string>;featured:Mesh|undefined}[]=[];
 const memberLabel=document.querySelector<HTMLElement>("#member-label")!;
 const featuredIds=["isochronism","utrecht-clock-contracting","fromanteel-workshop-contracting","sea-trial"];
+const microGraph=new Group();
+const backgroundNode=new MeshBasicMaterial({color:'#899ba5',transparent:true,opacity:.32});
+const backgroundEdge=new LineBasicMaterial({color:'#8396a2',transparent:true,opacity:.23});
 let displayedSection=-1;
 let selectedMember:Mesh|undefined;
 void loadInitial('history-seed').then(workspace=>{
@@ -88,40 +91,53 @@ void loadInitial('history-seed').then(workspace=>{
   if(!context)return;
   const records=workspace.editor.snapshot.records;
   const relations=workspace.editor.snapshot.relations;
-  sectionMembers=[...context.sections].sort((a,b)=>a.order-b.order).map((section,index)=>{
-    const ids=[...new Set(context.memberships.filter(member=>member.sectionId===section.id&&
-      member.status!=='rejected'&&member.subject.kind!=='claim').map(member=>member.subject.id))];
-    const members=ids.flatMap(id=>{
-      const record=records.get(id);
-      return record?[{id,label:resolveRecordLabel(record,workspace.presentation)||id}]:[];
-    });
-    const graph=new Group();
-    const positions=new Map<string,Vector3>();
+  const sections=[...context.sections].sort((a,b)=>a.order-b.order);
+  const positions=new Map<string,{sum:Vector3;count:number}>();
+  const nodes=new Map<string,Mesh>();
+  const membershipSets=sections.map((section,index)=>{
+    const ids=new Set(context.memberships.filter(member=>member.sectionId===section.id&&
+      member.status!=='rejected'&&member.subject.kind!=='claim'&&records.has(member.subject.id))
+      .map(member=>member.subject.id));
     const [x,y]=coordinates[2][index]!;
-    let featured:Mesh|undefined;
-    members.forEach(({id,label},memberIndex)=>{
-      const angle=memberIndex*2*Math.PI/members.length;
+    [...ids].forEach((id,memberIndex)=>{
+      const angle=memberIndex*2*Math.PI/ids.size;
       const position=new Vector3(x+Math.cos(angle)*1.1,y+Math.sin(angle)*.8,0);
-      if(id===featuredIds[index])position.set(x,y,0);
-      positions.set(id,position);
-      const node=new Mesh(memberGeometry,layers[2]!.nodeMaterial);
-      if(id===featuredIds[index])featured=node;
-      node.userData.label=label;
-      node.position.copy(position);
-      node.userData.recordId=id;
-      graph.add(node);
+      const entry=positions.get(id)??{sum:new Vector3(),count:0};
+      entry.sum.add(position);
+      entry.count++;
+      positions.set(id,entry);
     });
-    for(const relation of relations.values()){
-      const endpoints=[...new Set(Object.values(relation.roles).flat())];
-      if(endpoints.length<2||!endpoints.every(id=>positions.has(id)))continue;
-      const points=endpoints.map(id=>positions.get(id)!);
-      const center=points.reduce((sum,point)=>sum.add(point),new Vector3()).divideScalar(points.length);
-      for(const point of points){
-        graph.add(new Line(new BufferGeometry().setFromPoints([point,center]),layers[2]!.lineMaterial));
-      }
+    return ids;
+  });
+  for(const [id,entry] of positions){
+    const node=new Mesh(memberGeometry,layers[2]!.nodeMaterial);
+    const featuredIndex=featuredIds.indexOf(id);
+    if(featuredIndex>=0){
+      const [x,y]=coordinates[2][featuredIndex]!;
+      node.position.set(x,y,0);
     }
-    layers[2]!.group.add(graph);
-    return {label:section.label,members:members.map(member=>member.label),graph,featured};
+    else node.position.copy(entry.sum).divideScalar(entry.count);
+    const record=records.get(id)!;
+    node.userData={recordId:id,label:resolveRecordLabel(record,workspace.presentation)||id};
+    nodes.set(id,node);
+    microGraph.add(node);
+  }
+  for(const relation of relations.values()){
+    const ids=[...new Set(Object.values(relation.roles).flat())];
+    if(ids.length<2||!ids.every(id=>nodes.has(id)))continue;
+    const points=ids.map(id=>nodes.get(id)!.position);
+    const center=points.reduce((sum,point)=>sum.add(point),new Vector3()).divideScalar(points.length);
+    for(const point of points){
+      const line=new Line(new BufferGeometry().setFromPoints([point,center]),layers[2]!.lineMaterial);
+      line.userData.recordIds=ids;
+      microGraph.add(line);
+    }
+  }
+  layers[2]!.group.add(microGraph);
+  sectionMembers=sections.map((section,index)=>{
+    const ids=membershipSets[index]!;
+    return {label:section.label,ids,members:[...ids].map(id=>nodes.get(id)!.userData.label),
+      featured:nodes.get(featuredIds[index]!)};
   });
   render();
 }).catch(()=>{sectionHeading.textContent='研究单元暂不可用';});
@@ -129,17 +145,22 @@ void loadInitial('history-seed').then(workspace=>{
 function renderSectionMembers(){
   const section=sectionMembers[routeSection];
   sectionPanel.hidden=semanticStage!==2||!section;
-  for(const candidate of sectionMembers)candidate.graph.visible=semanticStage===2&&candidate===section;
+  microGraph.visible=!sectionPanel.hidden;
   for(const object of layers[2]!.group.children){
-    if(!(object instanceof Group))object.visible=sectionPanel.hidden;
-  }
-  if(selectedMember&&selectedMember.parent!==section?.graph){
-    selectedMember.material=layers[2]!.nodeMaterial;
-    selectedMember.scale.setScalar(1);
-    selectedMember=undefined;
+    if(object!==microGraph)object.visible=sectionPanel.hidden;
   }
   if(selectedMember)selectedNodeMaterial.opacity=layers[2]!.nodeMaterial.opacity;
-  sectionPanel.dataset.graphMembers=String(sectionPanel.hidden?0:section.graph.children.filter(child=>child instanceof Mesh).length);
+  for(const object of microGraph.children){
+    if(object instanceof Mesh){
+      object.material=object===selectedMember?selectedNodeMaterial:
+        section?.ids.has(object.userData.recordId)?layers[2]!.nodeMaterial:backgroundNode;
+    }else if(object instanceof Line){
+      object.material=(object.userData.recordIds as string[]).every(id=>section?.ids.has(id))
+        ?layers[2]!.lineMaterial:backgroundEdge;
+    }
+  }
+  sectionPanel.dataset.graphMembers=String(microGraph.visible?section?.ids.size??0:0);
+  sectionPanel.dataset.networkMembers=String(microGraph.children.filter(child=>child instanceof Mesh).length);
   if(!section||displayedSection===routeSection)return;
   displayedSection=routeSection;
   sectionHeading.textContent=section.label;
@@ -358,7 +379,7 @@ canvas.addEventListener('click',event=>{
   const rect=canvas.getBoundingClientRect();
   pointer.set(2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height);
   raycaster.setFromCamera(pointer,camera);
-  const graph=semanticStage===2?sectionMembers[routeSection]?.graph:undefined;
+  const graph=semanticStage===2&&microGraph.visible?microGraph:undefined;
   const hit=raycaster.intersectObjects((graph??layers[semanticStage]!.group).children.filter(object=>object instanceof Mesh),false)[0];
   if(!hit)return;
   if(graph){

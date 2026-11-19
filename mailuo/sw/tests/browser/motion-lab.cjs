@@ -76,6 +76,12 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   const memberCount=await page.locator('#section-members li').count();
   assert.ok(memberCount>1);
   assert.equal(Number(await page.locator('#section-members').getAttribute('data-graph-members')),memberCount);
+  const networkCount=Number(await page.locator('#section-members').getAttribute('data-network-members'));
+  assert.ok(networkCount>memberCount,'unfocused records remain in the shared network');
+  if(evidenceDir){
+    fs.mkdirSync(evidenceDir,{recursive:true});
+    await page.screenshot({path:path.join(evidenceDir,'motion-lab-shared-network.png')});
+  }
   await page.waitForFunction(()=>Number(document.querySelector('output').dataset.cameraZ)<-10.95);
   assert.ok(Math.abs(Number(await state.getAttribute('data-camera-x')))<.02);
   await scene.selectOption('remap');
@@ -102,6 +108,7 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   await page.getByLabel('微观活动').selectOption('voyage');
   await page.waitForFunction(()=>Number(document.querySelector('output').dataset.cameraX)>1.99);
   await page.locator('#member-label').filter({hasText:/航海计时/}).waitFor();
+  assert.equal(Number(await page.locator('#section-members').getAttribute('data-network-members')),networkCount);
   assert.equal(await page.locator('.node-label:visible').count(),1);
   await wheel(2700);
   await page.waitForFunction(()=>document.querySelector('output').dataset.macroTarget==='航海与经度'&&
