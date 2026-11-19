@@ -83,10 +83,12 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   await page.waitForFunction(()=>Number(document.querySelector('output').dataset.cameraZ)<-10.95);
   await page.getByLabel('微观活动').selectOption('voyage');
   await page.waitForFunction(()=>Number(document.querySelector('output').dataset.cameraX)>1.99);
+  await page.locator('.node-label[data-active=true]').filter({hasText:'航海试验'}).waitFor();
   await wheel(2700);
   await page.waitForFunction(()=>document.querySelector('output').dataset.macroTarget==='航海与经度'&&
     Number(document.querySelector('output').dataset.cameraZ)>12&&Number(document.querySelector('output').dataset.cameraX)>3.99);
   assert.match(await state.innerText(),/返回 航海与经度/);
+  await page.locator('.node-label[data-active=true]').filter({hasText:'航海与经度'}).waitFor();
   if(evidenceDir){
     fs.mkdirSync(evidenceDir,{recursive:true});
     await page.screenshot({path:path.join(evidenceDir,'motion-lab-remap.png')});

@@ -64,6 +64,26 @@ const coordinates=[
   [[-3,-1],[-1,1],[1,0],[3,1]],
   [[-3,1],[-1,-1],[0,1],[2,-.5],[4,1]],
 ] as const;
+const labelPoints=[coordinates[0][0],coordinates[0][4],coordinates[2][1],coordinates[2][3]];
+const nodeLabels=document.querySelectorAll<HTMLElement>('.node-label');
+const projectedLabel=new Vector3();
+function renderNodeLabels(depth:number){
+  camera.updateMatrixWorld();
+  const width=canvas.clientWidth,height=canvas.clientHeight;
+  nodeLabels.forEach((label,index)=>{
+    const macro=index<2;
+    const [x,y]=labelPoints[index]!;
+    projectedLabel.set(x,y+.28,macro?0:-2*depth).project(camera);
+    const left=(projectedLabel.x+1)*width/2;
+    const top=(1-projectedLabel.y)*height/2;
+    label.hidden=scenario.value==='entry'||(macro?semanticStage!==0:semanticStage!==2)
+      ||projectedLabel.z< -1||projectedLabel.z>1||left<65||left>width-65||top<30||top>height;
+    if(label.hidden)return;
+    label.style.left=left+'px';
+    label.style.top=top+'px';
+    label.dataset.active=String(macro?macroTarget===index:activity.value===(index===3?'voyage':'manufacture'));
+  });
+}
 const layerNames=['宏观骨架','专题结构','研究活动'];
 const layers=coordinates.map((points,index)=>{
   const group=new Group();
@@ -160,6 +180,7 @@ function render(){
   status.dataset.cameraZ=camera.position.z.toFixed(3);
   status.dataset.cameraX=camera.position.x.toFixed(3);
   status.dataset.cameraY=camera.position.y.toFixed(3);
+  renderNodeLabels(depth);
   renderDepth();
 }
 
