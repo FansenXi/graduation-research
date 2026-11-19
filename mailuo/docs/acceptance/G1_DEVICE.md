@@ -26,3 +26,5 @@
 后续实体复验改用含来源导入的 643f45f 生产包。协调机归档为 _work/integration/mailuo-g1-643f45f-device.zip，SHA-256 为 EC2BF14F2E81FBFFDA7A0A276F5BC30F9272268C8407A79ADFB366CF8418D396。运行入口与上一构建相同。
 
 当前复验包以 adec9cb 为准，含三维历史路径名称修复。协调机归档 _work/integration/mailuo-g1-adec9cb-device.zip，SHA-256 为 CE3C4A6C4EC81C1831D294D30330A7B2438EFCDDA6B25C6422CC03F18F9A14FA。Web 类型检查、四入口生产构建、完整 Edge G1 和 Motion Lab 用例均通过。截图、录像与无头采样保存于 _work/integration/g1-adec9cb-device-evidence。
+
+2026-11-19 优先级调整：用户要求手机页面先缓。手机实体双指、移动端排版和移动设备性能保留为后续验收项。当前 G1 继续推进桌面摆钟路径及桌面空间运动评审。模拟触屏结果按原环境留档。
