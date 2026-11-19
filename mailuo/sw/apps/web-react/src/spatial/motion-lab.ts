@@ -73,7 +73,7 @@ function renderNodeLabels(depth:number){
   nodeLabels.forEach((label,index)=>{
     const macro=index<2;
     const [x,y]=labelPoints[index]!;
-    projectedLabel.set(x,y+.28,macro?0:-2*depth).project(camera);
+    projectedLabel.set(x,y+.28,macro?0:-2*depth).add(scene.position).project(camera);
     const left=(projectedLabel.x+1)*width/2;
     const top=(1-projectedLabel.y)*height/2;
     label.hidden=scenario.value==='entry'||(macro?semanticStage!==0:semanticStage!==2)
@@ -160,12 +160,23 @@ function render(){
   if(!replaying){
     if(camera.position.z<0)visitedDetail=true;
     updateSemanticStage(progress);
+    if(camera.position.z<=0&&lastDirection<0)macroTarget=undefined;
   }
   if(trace&&recordingStart!==undefined)trace.frames.push({
     at:performance.now()-recordingStart,position:camera.position.toArray(),
     macroTarget,visitedDetail,stage:semanticStage,activity:activity.value,
   });
   activityControl.hidden=scenario.value!=='remap'||!visitedDetail;
+  // Rebase the visible scene while withdrawing. Coordinates in each layer stay fixed.
+  if(macroTarget===undefined){
+    scene.position.set(0,0,0);
+  }else{
+    const [x,y]=coordinates[0][macroTarget===1?4:0]!;
+    const t=Math.max(0,Math.min(1,camera.position.z/initialPosition.z));
+    const weight=t*t*(3-2*t);
+    scene.position.set((camera.position.x-x)*weight,(camera.position.y-y)*weight,0);
+  }
+  status.dataset.sceneX=scene.position.x.toFixed(3);
   const layerLabel=layerNames[semanticStage]??'研究活动';
   const exitLabel=macroTarget===undefined?'':' · 返回 '+macroNames[macroTarget];
   for(const line of anchorLines){
@@ -212,12 +223,10 @@ function advance(clientX:number,clientY:number,pixels:number){
   lastDirection=Math.sign(pixels);
   const targetZ=Math.max(5-2*spacing.valueAsNumber,Math.min(18,desiredPosition.z+pixels*speed.valueAsNumber));
   desiredPosition.addScaledVector(direction,(targetZ-desiredPosition.z)/direction.z);
-  if(scenario.value==='remap'&&visitedDetail&&pixels>0&&targetZ>=7&&macroTarget===undefined){
+  if(scenario.value==='remap'&&visitedDetail&&pixels>0&&macroTarget===undefined){
     macroTarget=activity.value==='voyage'?1:0;
-    desiredPosition.x=macroTarget===1?4:-4;
-    desiredPosition.y=1;
+
   }
-  if(pixels<0&&targetZ<7)macroTarget=undefined;
   if(reducedMotion.matches){
     if(frame)cancelAnimationFrame(frame);
     frame=0;

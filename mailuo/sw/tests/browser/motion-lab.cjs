@@ -86,7 +86,8 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   await page.locator('.node-label[data-active=true]').filter({hasText:'航海试验'}).waitFor();
   await wheel(2700);
   await page.waitForFunction(()=>document.querySelector('output').dataset.macroTarget==='航海与经度'&&
-    Number(document.querySelector('output').dataset.cameraZ)>12&&Number(document.querySelector('output').dataset.cameraX)>3.99);
+    Number(document.querySelector('output').dataset.cameraZ)>12&&Number(document.querySelector('output').dataset.sceneX)<-1.99);
+  assert.ok(Math.abs(Number(await state.getAttribute('data-camera-x'))-2)<.02,'centered withdrawal keeps lateral camera position');
   assert.match(await state.innerText(),/返回 航海与经度/);
   await page.locator('.node-label[data-active=true]').filter({hasText:'航海与经度'}).waitFor();
   if(evidenceDir){
