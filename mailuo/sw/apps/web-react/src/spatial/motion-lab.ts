@@ -67,11 +67,11 @@ const coordinates=[
 const labelPoints=[coordinates[0][0],coordinates[0][4],coordinates[2][1],coordinates[2][3],...coordinates[1]];
 const nodeLabels=document.querySelectorAll<HTMLElement>('.node-label');
 const projectedLabel=new Vector3();
-let selectedSection:number|undefined;
+let selectedNode:{layer:number;point:number}|undefined;
 nodeLabels.forEach((label,index)=>{
   if(index<4)return;
   label.addEventListener("click",()=>{
-    selectedSection=index-4;
+    selectedNode={layer:1,point:index-4};
     render();
   });
 });
@@ -90,7 +90,8 @@ function renderNodeLabels(depth:number){
     if(label.hidden)return;
     label.style.left=left+'px';
     label.style.top=top+'px';
-    label.dataset.active=String(macro?macroTarget===index:section?selectedSection===index-4:activity.value===(index===3?'voyage':'manufacture'));
+    label.dataset.active=String(macro?macroTarget===index:section?selectedNode?.layer===1&&selectedNode.point===index-4:activity.value===(index===3?'voyage':'manufacture'));
+    if(!section&&selectedNode?.layer===(macro?0:2)&&selectedNode.point===[0,4,1,3][index])label.dataset.active='true';
     if(section)label.setAttribute('aria-pressed',label.dataset.active);
   });
 }
@@ -115,7 +116,7 @@ const layers=coordinates.map((points,index)=>{
   return {group,nodeMaterial,lineMaterial};
 });
 
-const selectedSectionMaterial=new MeshBasicMaterial({color:'#ffe1a5',transparent:true});
+const selectedNodeMaterial=new MeshBasicMaterial({color:'#ffe1a5',transparent:true});
 const anchorMaterial=new LineBasicMaterial({color:'#a08860',transparent:true,opacity:.38});
 const anchorLines=[[-4,1],[4,1]].map(([x,y])=>{
   const line=new Line(new BufferGeometry().setFromPoints([new Vector3(x,y,0),new Vector3()]),anchorMaterial);
@@ -202,12 +203,14 @@ function render(){
   status.dataset.cameraZ=camera.position.z.toFixed(3);
   status.dataset.cameraX=camera.position.x.toFixed(3);
   status.dataset.cameraY=camera.position.y.toFixed(3);
-  for(const object of layers[1]!.group.children){
-    if(!(object instanceof Mesh))continue;
-    const selected=object.userData.pointIndex===selectedSection;
-    selectedSectionMaterial.opacity=layers[1]!.nodeMaterial.opacity;
-    object.material=selected?selectedSectionMaterial:layers[1]!.nodeMaterial;
-    object.scale.setScalar(selected?1.55:1);
+  for(const [layerIndex,layer] of layers.entries()){
+    for(const object of layer.group.children){
+      if(!(object instanceof Mesh))continue;
+      const selected=selectedNode?.layer===layerIndex&&object.userData.pointIndex===selectedNode.point;
+      if(selected)selectedNodeMaterial.opacity=layer.nodeMaterial.opacity;
+      object.material=selected?selectedNodeMaterial:layer.nodeMaterial;
+      object.scale.setScalar(selected?1.55:1);
+    }
   }
   renderNodeLabels(depth);
   renderDepth();
@@ -230,13 +233,13 @@ function animate(time:number){
 const raycaster=new Raycaster();
 const pointer=new Vector2();
 canvas.addEventListener('click',event=>{
-  if(semanticStage!==1||replaying)return;
+  if(replaying)return;
   const rect=canvas.getBoundingClientRect();
   pointer.set(2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height);
   raycaster.setFromCamera(pointer,camera);
-  const hit=raycaster.intersectObjects(layers[1]!.group.children.filter(object=>object instanceof Mesh),false)[0];
+  const hit=raycaster.intersectObjects(layers[semanticStage]!.group.children.filter(object=>object instanceof Mesh),false)[0];
   if(!hit)return;
-  selectedSection=hit.object.userData.pointIndex;
+  selectedNode={layer:semanticStage,point:hit.object.userData.pointIndex};
   render();
 });
 function advance(clientX:number,clientY:number,pixels:number){
@@ -365,7 +368,7 @@ replayButton.addEventListener('click',()=>{
   scenario.value=recorded.settings.scenario??'entry';
   activity.value=recorded.settings.activity??'manufacture';
   macroTarget=undefined;
-  selectedSection=undefined;
+  selectedNode=undefined;
   visitedDetail=false;
   semanticStage=0;
   fov.valueAsNumber=recorded.settings.fov;
