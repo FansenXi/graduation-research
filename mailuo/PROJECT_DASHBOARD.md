@@ -26,7 +26,15 @@ V0.4 仓库存档样本迁移在新目录保留原始字节和逐 ID 映射。E 
 
 [P06 #45](https://github.com/FansenXi/graduation-research/issues/45) 的共同目录通过双进程竞争、失败回退和幂等重试复验。E 在 Edge 三维验证同时保留 CLI 改动与网页草稿，同字段冲突须明确选择，较新的外部修改会使旧选择失效。普通工作区的 IndexedDB 保持原值。共享入口当前支持修订已有关系。[存储 PR #50](https://github.com/FansenXi/graduation-research/pull/50) · [网页 PR #52](https://github.com/FansenXi/graduation-research/pull/52)。
 
-下一批优先验证关系显示和分支身份、同一持久工作区的并发编辑与完整文本包往返。新文件协议需要用户确认，旧版会在重导出时丢掉未识别的资源。[关系显示 #46](https://github.com/FansenXi/graduation-research/issues/46) · [草稿 #45](https://github.com/FansenXi/graduation-research/issues/45) · [交换 #39](https://github.com/FansenXi/graduation-research/issues/39)。
+命名快照可从网页或 CLI 建立、预览和恢复。独立复验覆盖关系、两个作者视图、语境及其版本。并发提交使旧预览失效，重新预览后恢复成新版本，较新提交和原包均可查。[快照 PR #53](https://github.com/FansenXi/graduation-research/pull/53)。
+
+关系显示的独立投影身份、三维汇合点和端点高亮已通过组合复验。作者图层的读写、画布点选一次显示、视图与分支样式隔离仍在开发。[关系身份 #46](https://github.com/FansenXi/graduation-research/issues/46)。
+
+[P05 #56](https://github.com/FansenXi/graduation-research/issues/56) 的引文核对内核经独立复验。同页段落换序、重复候选及同版本的文本冲突均不会在目标页产生误导高亮。此测试使用合成文本，来源版本持久化和浏览器旧版阅读仍待接入。[引文 PR #58](https://github.com/FansenXi/graduation-research/pull/58)。
+
+[P05 #54](https://github.com/FansenXi/graduation-research/issues/54) 在真实二维和三维画布复验搜索原因和临时定位。连续定位与退出保留选中、相机、专题、研究单元、视角和导航，IndexedDB 与导出资源保持原值。作者层隐藏随图层集成复验。[搜索 PR #60](https://github.com/FansenXi/graduation-research/pull/60)。
+
+用户已批准 P07 版本化无损交换。工作线先用两份真实目录包核对来源资源和原件恢复，再接入浏览器完整保存与编辑后的重建。关系显示和分支身份的画布复验同步推进。[版本化交换决定](docs/decisions/002-versioned-workspace-exchange.md) · [关系显示 #46](https://github.com/FansenXi/graduation-research/issues/46) · [交换 #39](https://github.com/FansenXi/graduation-research/issues/39)。
 
 基础编辑器候选已复验无预设坐标、单点覆盖与视图撤销，补充三类导入、关系与来源编辑及专题视角。两案使用独立工作区取证。[基础编辑器候选验收](docs/acceptance/BASE_EDITOR.md)。编辑器尚在开发和验收阶段。
 
@@ -36,7 +44,7 @@ V0.4 仓库存档样本迁移在新目录保留原始字节和逐 ID 映射。E 
 | --- | --- |
 | 摆钟与精密计时 | 桌面可新建、修订与恢复专题，并从摆钟进入合同证据，缩回航海与经度。真实触屏和最终冻结候选回归待验。 |
 | 望远镜研究 | 浏览器回归覆盖进入专题、通信来源、缩回和返回。完整研究者编辑及桌面与触屏门禁待验。 |
-| 第谷—开普勒 | 样稿含三个片段，已定位《新天文学》原版。完整证据接入及浏览器流程待验。 |
+| 第谷—开普勒 | Edge 二维和三维通过专题、参考书目、星表计算、对数落点及显式返回。导出资源不变，书目状态仍为待核查。逐条史料核对和编辑验收待补。[PR #57](https://github.com/FansenXi/graduation-research/pull/57) |
 
 ## 构建、数据与演示
 

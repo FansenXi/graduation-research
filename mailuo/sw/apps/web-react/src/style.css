@@ -2,6 +2,10 @@
 .status-bar .zoom-hint{color:#a08a61;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zoom-chip{background:#1d2a33;border:1px solid #3c4d58;color:#c4b391;padding:4px 10px;border-radius:3px;font-size:11px;white-space:nowrap}
 .zoom-chip:hover{background:#26343f;color:#e7dcc6}
+.search-results button span,.search-results button small{display:block}
+.search-results button small{margin-top:4px;color:#aebec6;font-size:11px}
+.temporary-reveal{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;padding:9px 10px;background:#25343d;border:1px solid #6f6654;border-radius:4px;color:#e2d8c5;font-size:11px}
+.temporary-reveal button{flex:none;padding:4px 7px;background:transparent;border:1px solid #9b8b70;border-radius:3px;color:#f0e6d5;font-size:11px}
 .status-bar button.zoom-chip{font:inherit;font-size:11px;line-height:1.5}
 @media(max-width:900px){.status-bar .zoom-hint{display:none}}
 /* ---------- spatial (3D) layer ---------- */
@@ -106,6 +110,11 @@
 .corpus-switch{display:inline-block;margin:9px 0;color:#b3a484;font-size:11px;text-underline-offset:3px}.corpus-topics{display:block;max-width:100%;color:#e6e6df;background:#17232b;padding:7px 9px;border:1px solid #384751;font-size:12px}
 
 .context-relation-links { display: grid; gap: 4px; margin: 8px 0; }
+.context-sources ul { padding-left: 20px; margin: 8px 0; font-size: 12px; }
+.context-sources li { margin-bottom: 8px; line-height: 1.55; }
+.context-sources a { color: #dac69d; }
+.context-sources .source-level { display: inline-block; margin-left: 8px; color: #aebac0; }
+.context-sources .help { margin: 3px 0; }
 .context-relation-links button { text-align: left; color: #a6b5c0; background: transparent; border: 1px solid transparent; }
 .context-relation-links button:hover, .context-relation-links button:focus-visible { color: #edf3f7; border-color: #587083; }
 .relation-role .field { margin-bottom: 6px; }

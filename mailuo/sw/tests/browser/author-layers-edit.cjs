@@ -6,7 +6,9 @@ const path=require('node:path');
 const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
 
 const sample=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../fixtures/authored-view-two-layers.json'),'utf8'));
-const base={...sample,id:'fixture:construct-layers',views:[{id:'view:constructed',label:'研究者观察',positions:{}}]};
+const base={...sample,id:'fixture:construct-layers',records:[
+  ...sample.records,{id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}},
+],views:[{id:'view:constructed',label:'研究者观察',positions:{}}]};
 const url=process.env.MAILUO_BASE_URL||'http://127.0.0.1:5173/';
 
 async function run(){
@@ -41,6 +43,7 @@ async function run(){
     await layer('往来');
     await addObject('person:a',-140,0);
     await addObject('person:b',140,0);
+    await addObject('person:c',-230,95);
     await layer('工艺');
     await addObject('person:a',-140,180);
     await addObject('person:b',140,180);
@@ -70,13 +73,16 @@ async function run(){
       throw error;
     }
     await panel.waitFor({state:'hidden'});
-    await page.waitForFunction(()=>window.__spatialDebug?.diagnose()?.nodes.filter(node=>node.entityId).length===4);
+    await page.waitForFunction(()=>window.__spatialDebug?.diagnose()?.nodes.filter(node=>node.entityId).length===5);
     assert.equal(await originalCanvas.evaluate(element=>element===document.querySelector('.spatial-canvas-host canvas')),true,
       'authoring should keep the live WebGL canvas');
 
-    const pending=page.waitForEvent('download');
-    await page.getByRole('button',{name:'导出 ZIP',exact:true}).click();
-    const files=decodeZip(fs.readFileSync(await (await pending).path()));
+    async function archive(){
+      const pending=page.waitForEvent('download');
+      await page.getByRole('button',{name:'导出 ZIP',exact:true}).click();
+      return decodeZip(fs.readFileSync(await (await pending).path()));
+    }
+    const files=await archive();
     const view=JSON.parse(files['views.json'])[0],display=view.authoredDisplay;
     assert.deepEqual(display.layers.map(item=>item.name),['往来','工艺']);
     assert.equal(display.relationDisplays[0].relationId,'relation:letter');
@@ -91,8 +97,31 @@ async function run(){
       operations:[{type:'view.setting',key:'authoredDisplay',value:display}]}]);
     assert.deepEqual(view,expected.workspace.views[0]);
     await page.reload();
-    await page.getByRole('group',{name:'当前视图图层'}).getByRole('button',{name:'工艺',exact:true}).waitFor();
-    console.log('PASS create, pin and link authored layers through GUI with validation, rollback, reload and unchanged facts');
+    const layerControls=page.getByRole('group',{name:'当前视图图层'});
+    await layerControls.getByRole('button',{name:'工艺',exact:true}).waitFor();
+    const correspondence=layerControls.getByRole('button',{name:'往来',exact:true});
+    await correspondence.click();
+    await page.getByRole('status').filter({hasText:'已隐藏「往来」'}).waitFor();
+    await page.waitForFunction(()=>{
+      const spatial=window.__spatialDebug;
+      return spatial?.diagnose()?.nodes.some(node=>node.entityId==='person:a')&&
+        !spatial.diagnose().nodes.some(node=>node.entityId==='person:c')&&!spatial.snapshot()?.animating;
+    });
+    const hidden=await archive();
+    const pose=await page.evaluate(()=>window.__spatialDebug.snapshot().camera);
+    await page.getByRole('textbox',{name:'搜索知识对象'}).fill('丙');
+    const result=page.getByRole('button',{name:'丙',exact:true});
+    assert.match(await result.innerText(),/已隐藏在「往来」图层/);
+    await result.click();
+    await page.waitForFunction(()=>window.__spatialDebug?.diagnose()?.nodes.some(node=>node.entityId==='person:c'&&node.frame?.visible));
+    assert.equal(await correspondence.getAttribute('aria-pressed'),'false');
+    assert.deepEqual(await archive(),hidden);
+    await page.getByRole('button',{name:'返回原视图',exact:true}).click();
+    await page.waitForFunction(()=>!window.__spatialDebug?.diagnose()?.nodes.some(node=>node.entityId==='person:c'));
+    const restored=await page.evaluate(()=>window.__spatialDebug.snapshot().camera);
+    assert.deepEqual(restored.target,pose.target);
+    assert.deepEqual(await archive(),hidden);
+    console.log('PASS authored layer creation, cross-layer binding, rollback, reload and nonpersistent hidden layer reveal');
   }finally{
     await browser.close();
   }

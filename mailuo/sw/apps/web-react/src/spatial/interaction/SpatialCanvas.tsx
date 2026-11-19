@@ -229,13 +229,26 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   detailLevelRef.current=detailLevel;
   overviewLevelRef.current=overviewLevel;
 
-  const navigator=useMemo(()=>new SpatialNavigator({
+  const navigatorDeps=useMemo(()=>({
     getAdapter:()=>adapterRef.current,
     getCameraState:()=>rigRef.current?.getState()??null,
     getMotion:()=>motionRef.current,
     getSelectedId:()=>propsRef.current.selectedId,
     getRuntime:()=>runtimeRef.current,
   }),[]);
+  const ordinaryNavigator=useMemo(()=>new SpatialNavigator(navigatorDeps),[navigatorDeps]);
+  const temporaryNavigator=useMemo(()=>new SpatialNavigator(navigatorDeps),[navigatorDeps,props.temporaryNavigation]);
+  const navigator=props.temporaryNavigation?temporaryNavigator:ordinaryNavigator;
+  const priorEmphasisRef=useRef<Map<string,number>|null>(null);
+  useEffect(()=>{
+    const emphasized=runtimeRef.current.emphasizedIds;
+    if(props.temporaryNavigation){priorEmphasisRef.current=new Map(emphasized);emphasized.clear();}
+    else if(priorEmphasisRef.current){
+      emphasized.clear();
+      for(const [id,weight] of priorEmphasisRef.current)emphasized.set(id,weight);
+      priorEmphasisRef.current=null;
+    }
+  },[props.temporaryNavigation]);
 
   const reportFallback=useCallback((reason:string)=>{
     if(fallbackRef.current)return;
@@ -483,14 +496,14 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const previous=levelRef.current;
     levelRef.current=props.level;
     requestedLevelRef.current=props.level;
-    if(props.level!==overviewLevelRef.current)navigator.markDetail(true);
+    if(!props.temporaryNavigation&&props.level!==overviewLevelRef.current)navigator.markDetail(true);
     else detailArmedRef.current=false;
     // Wheel-entered layer changes keep the camera target where the user was; gently re-frame once the
     // semantic level actually flips. Manual enter/return animations set manualCameraAt and keep control.
     const manual=performance.now()-manualCameraAtRef.current<1500;
     const rigInstance=rigRef.current;
     const currentAdapter=adapterRef.current;
-    if(!manual&&rigInstance&&currentAdapter&&previous!==props.level){
+    if(!props.temporaryNavigation&&!manual&&rigInstance&&currentAdapter&&previous!==props.level){
       if(props.level==='research'&&previous!=='research'){
         const researchLayer=currentAdapter.spatialConfig.layers.find(layer=>layer.semanticLevel==='research');
         const zoom=researchLayer?.depth??-4.4;
@@ -504,11 +517,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         rigInstance.setTarget([center[0],center[1],0]);
       }
     }
-  },[props.level,overviewLevel,navigator]);
+  },[props.level,props.temporaryNavigation,overviewLevel,navigator]);
 
   useEffect(()=>{
-    if(levelRef.current!==overviewLevelRef.current&&props.selectedId)navigator.noteFocus(props.selectedId);
-  },[props.selectedId,navigator,overviewLevel]);
+    if(!props.temporaryNavigation&&levelRef.current!==overviewLevelRef.current&&props.selectedId)navigator.noteFocus(props.selectedId);
+  },[props.selectedId,props.temporaryNavigation,navigator,overviewLevel]);
 
   useEffect(()=>{
     if(props.qualityTier==='2d')reportFallback('quality-2d');
@@ -526,7 +539,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const rigInstance=rigRef.current;
     if(!rigInstance)return;
     const now=performance.now();
-    if(enter){
+    if(propsRef.current.temporaryNavigation){
+      // A temporary visit must not replace the user's cross-scale entry or breadcrumb history.
+      detailArmedRef.current=enter;
+    }else if(enter){
       navigator.enterDetail(propsRef.current.contextEntryId??propsRef.current.selectedId);
       if(propsRef.current.selectedId)navigator.noteFocus(propsRef.current.selectedId);
       navigator.markDetail(true);
@@ -783,6 +799,34 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(position)rigInstance.focusNode(position,{distance:rigInstance.getState().distance,duration:motionRef.current.focusMs});
   },[focusPositionFor,navigator]);
 
+  const handleLocate=useCallback((recordId:string):boolean=>{
+    const rigInstance=rigRef.current,currentAdapter=adapterRef.current;
+    const position=currentAdapter?.nodePositions.get(recordId);
+    const node=currentAdapter?.projection.nodes.find(item=>item.kind==='record'&&item.entityId===recordId);
+    if(!rigInstance||!currentAdapter||!position||!node)return false;
+    const layer=currentAdapter.projection.layers.find(item=>item.id===node.layerId);
+    const currentZoom=rigInstance.getState().zoom;
+    const zoom=node.semanticLevel>=2&&(!layer||layer.weightTarget<=0)
+      ?Math.max(currentZoom,currentAdapter.semantic.enterZoom*1.16):currentZoom;
+    const distance=distanceForSemanticZoom({fitDistance:Math.max(1,rigInstance.getFitDistance()),zoom,
+      overviewScale:Math.max(.01,motionRef.current.semanticOverviewScale)});
+    userInteractedRef.current=true;
+    manualCameraAtRef.current=performance.now();
+    rigInstance.animateTo({target:position,distance,duration:motionRef.current.focusMs});
+    return true;
+  },[]);
+
+  const handleRestoreCamera=useCallback((snapshot:CameraStateSnapshot)=>{
+    const rigInstance=rigRef.current;
+    if(!rigInstance)return;
+    userInteractedRef.current=true;
+    manualCameraAtRef.current=performance.now();
+    suppressRemapFor(1000);
+    detailArmedRef.current=levelRef.current!==overviewLevelRef.current;
+    rigInstance.restore(snapshot,0);
+    lastSemanticPublishRef.current={zoom:snapshot.zoom,at:performance.now()};
+  },[suppressRemapFor]);
+
   const handleEnterDetail=useCallback((recordId?:string)=>{
     manualCameraAtRef.current=performance.now();
     const rigInstance=rigRef.current;
@@ -892,6 +936,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
   const handle=useMemo<SpatialHandle>(()=>({
     focus:handleFocus,
+    locate:handleLocate,
+    restoreCamera:handleRestoreCamera,
     fitMacro:handleFitMacro,
     enterDetail:handleEnterDetail,
     zoomTo:handleZoomTo,
@@ -899,7 +945,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     setQuality:handleSetQuality,
     snapshot:handleSnapshot,
     toggleReducedMotion:handleToggleReducedMotion,
-  }),[handleFocus,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSetQuality,handleSnapshot,handleToggleReducedMotion]);
+  }),[handleFocus,handleLocate,handleRestoreCamera,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSetQuality,handleSnapshot,handleToggleReducedMotion]);
 
   useEffect(()=>{
     propsRef.current.handleRef.current=handle;

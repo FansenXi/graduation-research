@@ -8,7 +8,7 @@ type LayoutState={scope:string;prepared?:PreparedAuthoredSpatial;error?:string};
 
 export function useAuthoredCanvas(
   scope:string|undefined,view:ViewDefinition|undefined,snapshot:GraphSnapshot|undefined,
-  presentation:PresentationConfig|undefined,selectedId:string,
+  presentation:PresentationConfig|undefined,selectedId:string,revealLayerId?:string,
 ){
   const [layout,setLayout]=useState<LayoutState>();
   useEffect(()=>{
@@ -27,10 +27,10 @@ export function useAuthoredCanvas(
     const live=inspectAuthoredDisplay(view);
     if(live.status!=='authored')return;
     return {
-      sessionHiddenLayerIds:new Set(live.config.layers.filter(layer=>!layer.visible).map(layer=>layer.id)),
-      sessionRevealedLayerIds:new Set(live.config.layers.filter(layer=>layer.visible).map(layer=>layer.id)),
+      sessionHiddenLayerIds:new Set(live.config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId).map(layer=>layer.id)),
+      sessionRevealedLayerIds:new Set(live.config.layers.filter(layer=>layer.visible||layer.id===revealLayerId).map(layer=>layer.id)),
     };
-  },[view]);
+  },[view,revealLayerId]);
   const scene=useMemo(()=>{
     if(!prepared||!visibility)return;
     const result=composePreparedAuthoredSpatial(prepared,{selectedId,...visibility});

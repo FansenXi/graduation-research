@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {parseResearchContextDocuments,type ContextProjectionState,type ContextView,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {contextReferences,type Workspace,type WorkspaceViewEdit} from './workspace';
 import type {Position} from '../../../packages/layout-engine/src/index.js';
+import type {SourceEntity} from '../../../packages/core-model/src/index.js';
 
 type Props={
   workspace:Workspace;
@@ -24,6 +25,16 @@ type Props={
 
 type ContextLayout={algorithm:string;positions:Record<string,Position>;fixed?:Record<string,Position>};
 type LayoutSemanticPolicy={overviewTiers?:string[];granularityField?:string};
+
+const sourceLevelLabels=new Map([
+  ['bibliography','参考书目'],['catalogue_summary','目录摘要'],['transcription','史料抄录'],
+]);
+
+function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
+  const title=String(source?.title??id),url=source?.url??source?.uri;
+  return typeof url==='string'&&/^https?:\/\//i.test(url)
+    ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
+}
 
 export function ResearchContextPanel({workspace,document,state,onChoose,activeViewId,onChooseView,onSave,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onViewChange}:Props){
   const [draft,setDraft]=useState('');
@@ -501,6 +512,17 @@ export function ResearchContextPanel({workspace,document,state,onChoose,activeVi
         </details>;
       })}
       {document.context.coverageGaps?.map(gap=><p className="help" key={gap}>{gap}</p>)}
+      {document.context.sourceIds.length>0&&<details className="context-sources">
+        <summary>专题来源</summary>
+        <ul>{[...new Set(document.context.sourceIds)].map(id=>{
+          const source=snapshot.sources.get(id);
+          const level=typeof source?.evidence_level==='string'?sourceLevelLabels.get(source.evidence_level)??source.evidence_level:undefined;
+          return <li key={id}><SourceTitle id={id} source={source}/>
+            {level&&<span className="source-level">{level}</span>}
+            {typeof source?.note==='string'&&<p className="help">{source.note}</p>}
+          </li>;
+        })}</ul>
+      </details>}
       {scopedSectionId&&<button onClick={onClearSection}>显示整个专题</button>}
       {onReturnSection&&<button onClick={onReturnSection}>返回上一研究单元</button>}
       {sharedSections.length>0&&<div aria-label="当前对象的其他研究单元">
@@ -534,10 +556,7 @@ export function ResearchContextPanel({workspace,document,state,onChoose,activeVi
             </li>;
           })}</ul>
         </details>}
-        {claim.evidence.sourceIds.map(id=>{
-          const source=snapshot.sources.get(id), url=source?.url??source?.uri;
-          return typeof url==='string'&&/^https?:\/\//i.test(url)?<p key={id}><a href={url} target="_blank" rel="noreferrer">{String(source?.title??id)}</a></p>:<p key={id}>{String(source?.title??id)}</p>;
-        })}</section>)}
+        {claim.evidence.sourceIds.map(id=><p key={id}><SourceTitle id={id} source={snapshot.sources.get(id)}/></p>)}</section>)}
     </>}
   </div>;
 }

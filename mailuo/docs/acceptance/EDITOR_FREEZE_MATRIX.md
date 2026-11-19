@@ -103,8 +103,24 @@ Edge 三维独立复验中，研究者通过网页修订关系说明，CLI 同�
 
 运行 [shared-relation-edit.cjs](../../sw/tests/browser/shared-relation-edit.cjs)。证据覆盖本机共享入口修订既有关系。创建、删除和未联网草稿恢复仍须覆盖完整编辑流程。[共享网页 PR #52](https://github.com/FansenXi/graduation-research/pull/52)。
 
+命名快照独立复验同时覆盖 CLI 建立、Edge 读取并预览、CLI 在预览后提交以及 Edge 重新预览恢复。旧预览失败无新版本。恢复记录、关系、两份作者视图、语境和历史版本后，内容逐项与命名快照相同。E 另查重复名称失败、同请求重试返回原结果、网页新快照可由 CLI 查询，及恢复前提交、原输入的 SHA-256 保持原值。快照目前属于本机共享目录。跨格式导出完整编辑历史另行验收。[命名快照 PR #53](https://github.com/FansenXi/graduation-research/pull/53)。
+
 ## P04/P08 关系显示的投影身份
 
 独立组合候选 `c3386c7` 复验两层显示、同层重复、同端点关系与一人多角色。重新排序后身份和位置保持稳定，筛选隐藏时保留覆盖目标，实际丢失的引用单独报告。修正三维关系中心点，使其按参与者计算质心。复验发现选中跨层节点时新显示 ID 的分支未高亮，改以端点实体身份识别后独立通过。现有概览和研究层的默认投影、拓扑、原 ID、对象姿态和连线状态逐项一致，真实领域包哈希保持原值。
 
 复跑 [authored-display-projection.test.mjs](../../sw/tests/runtime/authored-display-projection.test.mjs) 和 [spatial.test.mjs](../../sw/tests/runtime/spatial.test.mjs)。作者图层保存、重叠边点选及样式覆盖的 GUI 和 CLI 门禁继续实施。[关系身份 #46](https://github.com/FansenXi/graduation-research/issues/46)。
+
+## P05 引文的文本位置核对
+
+用合成的旧版页和换序后的 OCR 文本核对原定位。旧版可查时保留原出处。新版本中原位变更、摘录在同页多次出现或两个副本使用同一版本 ID 却正文不同，都不会高亮错误目标。可返回同页文本候选，引用保持原版。缺少旧版本、页或正文分别报告。Unicode 使用码点计数，独立复验包含增补平面字符及 10,000 组候选搜索对照。运行 [citation-version.test.mjs](../../sw/tests/runtime/citation-version.test.mjs)。源码证据限于给定文本比较；版本存储、旧版材料和真实书目的逐字核对仍待验。[引文 PR #58](https://github.com/FansenXi/graduation-research/pull/58)。
+
+## G1 第谷专题回归
+
+E 在 Edge 二维与三维独立运行现有种子。由第谷精密观测进入仪器与观测、数据整理和星表组织，读取关联的参考书目及待核查说明。选择星表中的对数计算后，缩回实际到达对数骨架，显式返回回到第谷入口。前后 ZIP 的全部解码资源相同，领域包哈希保持原值。专题保持草稿且未写入历史主张。二维用例纳入 [g1.cjs](../../sw/tests/browser/g1.cjs)，三维证据另有截图及相机状态。[专题 PR #57](https://github.com/FansenXi/graduation-research/pull/57)。
+
+## P05 搜索和临时定位
+
+独立 Edge 用例从已平移的摆钟专题选中状态连续定位专题外的汉斯·利珀希和研究单元外的航海计时活动。真实二维画布绘出节点文字，三维投影的节点实际进入视口。退出后相机姿态、额外缩放、导航、选中、专题、视角、研究单元和可见投影恢复。临时定位前、中、后的 ZIP 资源和 IndexedDB 内容相同，写入计数保持原值。
+
+复跑 [search-visibility.cjs](../../sw/tests/browser/search-visibility.cjs)。作者图层的原因解释和临时展示随 #46 单独复验。[搜索 PR #60](https://github.com/FansenXi/graduation-research/pull/60)。
