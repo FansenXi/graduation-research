@@ -368,32 +368,47 @@ async function verifyAtlasNavigation(browser,hasTouch=false){
   await page.context().close();
 }
 
-async function verifySharedRecordNavigation(browser){
+async function verifySharedRecordNavigation(browser,renderer='2d'){
   const {page}=await newInstrumentedPage(browser);
-  await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
+  await page.goto(baseUrl+'/?pack=history-seed&renderer='+renderer);
   await page.getByRole('textbox',{name:'搜索知识对象'}).fill('摆钟与精密计时');
   await page.getByRole('button',{name:'摆钟与精密计时',exact:true}).click();
   await page.getByRole('button',{name:'进入专题：摆研究、钟表制造与航海计时',exact:true}).click();
   const manufacturing=page.getByRole('button',{name:'查看「摆钟与制造实践」',exact:true});
   await manufacturing.click();
-  await page.getByRole('slider',{name:'缩放比例'}).press('End');
+  if(renderer==='3d'){
+    const box=await page.locator('.spatial-canvas-host canvas').first().boundingBox();
+    await page.mouse.move(box.x+box.width*.32,box.y+box.height*.52);
+    await page.mouse.wheel(0,-320);
+    await page.getByRole('link',{name:/乌得勒支/}).first().waitFor({timeout:8000});
+  }
+  else await page.getByRole('slider',{name:'缩放比例'}).press('End');
   const coster=page.locator('section').filter({has:page.getByRole('heading',{name:'摆钟与制造实践',exact:true})})
     .getByRole('button',{name:'萨洛蒙·科斯特',exact:true});
   await coster.click();
+  const cameraAtCoster=async()=>{
+    await page.waitForFunction(()=>{
+      const view=window.__spatialDebug?.snapshot();
+      return view?.selectedId==='coster'&&view.animating===false;
+    });
+    return page.evaluate(()=>window.__spatialDebug.snapshot().camera);
+  };
+  const before=renderer==='3d'?await cameraAtCoster():null;
   await page.getByRole('button',{name:'也见于「作坊协作与技术传播」',exact:true}).click();
+  if(before)assert.deepEqual((await cameraAtCoster()).target,before.target,'shared record switch preserves the camera target');
   assert.equal(await page.getByRole('button',{name:'查看「作坊协作与技术传播」',exact:true}).getAttribute('aria-pressed'),'true');
   assert.equal(await coster.getAttribute('aria-pressed'),'true');
   await page.getByRole('link',{name:'科斯特与约翰·弗罗曼蒂尔的合同抄录',exact:true}).waitFor();
   await page.getByRole('button',{name:'返回上一研究单元',exact:true}).click();
   assert.equal(await manufacturing.getAttribute('aria-pressed'),'true');
   assert.equal(await coster.getAttribute('aria-pressed'),'true');
-  await page.getByText('沿关系查看其他研究单元',{exact:true}).click();
+  await page.getByLabel('沿关系查看其他研究单元').waitFor();
   await page.getByRole('button',{name:/→ 科斯特与弗罗曼蒂尔订立作坊合同 · 作坊协作与技术传播/}).click();
   assert.equal(await page.getByRole('button',{name:'科斯特与弗罗曼蒂尔订立作坊合同',exact:true}).getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'返回上一研究单元',exact:true}).click();
   assert.equal(await manufacturing.getAttribute('aria-pressed'),'true');
   assert.equal(await coster.getAttribute('aria-pressed'),'true');
-  console.log('PASS shared Coster record connects research units and preserves focus on return');
+  console.log(renderer,'PASS shared Coster record connects research units and preserves focus on return');
   await page.context().close();
 }
 async function verifyTelescopeRegression(browser){
@@ -555,6 +570,7 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
     await verifySpatialNavigation(browser,true);
     await verifySpatialNavigation(browser,true,true);
     await verifySharedRecordNavigation(browser);
+    await verifySharedRecordNavigation(browser,'3d');
     await verifyTelescopeRegression(browser);
   }finally{
     await browser.close();

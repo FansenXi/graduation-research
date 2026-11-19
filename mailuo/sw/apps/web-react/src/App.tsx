@@ -70,9 +70,9 @@ function fitCamera(width:number,height:number,bounds:{minX:number;minY:number;ma
   const scale=Math.max(MIN_SCALE,Math.min((width-140)/Math.max(1,bounds.maxX-bounds.minX),(height-190)/Math.max(1,bounds.maxY-bounds.minY),MAX_FIT_SCALE));
   return {scale,x:width/2-bounds.cx*scale,y:height/2-bounds.cy*scale};
 }
-function CanvasAtlas({ws,selected,onSelect,zoom,onZoom,projection,view,controls}:{ws:Workspace;selected:string;onSelect:(v:string)=>void;zoom:number;onZoom:(v:number)=>void;projection:GraphProjection;view:ViewDefinition;controls:AtlasControls}){
+function CanvasAtlas({ws,selected,onSelect,zoom,onZoom,projection,view,controls,dimContext}:{dimContext:boolean;ws:Workspace;selected:string;onSelect:(v:string)=>void;zoom:number;onZoom:(v:number)=>void;projection:GraphProjection;view:ViewDefinition;controls:AtlasControls}){
   const canvas=useRef<HTMLCanvasElement>(null),camera=useRef<CameraController|null>(null),gesture=useRef<GestureController|null>(null);
-  const stateRef=useRef({projection,ws,view,selected});stateRef.current={projection,ws,view,selected};
+  const stateRef=useRef({projection,ws,view,selected,dimContext});stateRef.current={projection,ws,view,selected,dimContext};
   const onZoomRef=useRef(onZoom);onZoomRef.current=onZoom;
   const requestDraw=useRef<()=>void>(()=>{});
   useEffect(()=>{
@@ -81,7 +81,7 @@ function CanvasAtlas({ws,selected,onSelect,zoom,onZoom,projection,view,controls}
     const draw=()=>{if(disposed)return;const bounds=el.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
       const width=Math.round(bounds.width*dpr),height=Math.round(bounds.height*dpr);
       if(el.width!==width||el.height!==height){el.width=width;el.height=height;}
-      const {projection:proj,ws:work,view:layout,selected:focus}=stateRef.current,cam=camera.current?.getState()??{x:0,y:0,scale:1};
+      const {projection:proj,ws:work,view:layout,selected:focus,dimContext:dim}=stateRef.current,cam=camera.current?.getState()??{x:0,y:0,scale:1};
       const records=work.editor.snapshot.records;
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,bounds.width,bounds.height);ctx.fillStyle='#101820';ctx.fillRect(0,0,bounds.width,bounds.height);
       ctx.translate(cam.x,cam.y);ctx.scale(cam.scale,cam.scale);
@@ -102,29 +102,41 @@ function CanvasAtlas({ws,selected,onSelect,zoom,onZoom,projection,view,controls}
         return;
       };
       const focusRender=`record:${focus}`;
+      const neighbours=new Set([focusRender]);
+      if(dim){
+        for(const edge of proj.edges){
+          if(edge.source===focusRender)neighbours.add(edge.target);
+          if(edge.target===focusRender)neighbours.add(edge.source);
+        }
+        const hubs=new Set([...neighbours].filter(id=>id.startsWith('relation-hub:')));
+        for(const edge of proj.edges){
+          if(hubs.has(edge.source))neighbours.add(edge.target);
+          if(hubs.has(edge.target))neighbours.add(edge.source);
+        }
+      }
       for(const edge of proj.edges){const a=point(edge.source),b=point(edge.target);if(!a||!b)continue;
         const highlighted=edge.source===focusRender||edge.target===focusRender;
         const detailEdge=isDetail(edge.source.slice(7))||isDetail(edge.target.slice(7));
         ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
         ctx.strokeStyle=highlighted?'#b49a6d':detailEdge?'#5c7d83':'#536678';
-        ctx.globalAlpha=highlighted?.85:detailEdge?.5:.55;ctx.lineWidth=(highlighted?1.7:1)/cam.scale;ctx.stroke();}
+        ctx.globalAlpha=highlighted?.85:dim?.24:detailEdge?.5:.55;ctx.lineWidth=(highlighted?1.7:1)/cam.scale;ctx.stroke();}
       ctx.globalAlpha=1;
       // Virtual drill-down portals are view configuration, not historical objects: never draw them as nodes.
-const labels:{p:Point;record:RecordEntity;active:boolean;detail:boolean;screenR:number}[]=[];
-      for(const node of proj.nodes){if(node.kind==='aggregate'&&node.renderId.startsWith('relation-hub:')){const p=point(node.renderId);if(!p)continue;const size=6/cam.scale;ctx.fillStyle='#a99a82';ctx.fillRect(p.x-size/2,p.y-size/2,size,size);continue;}
+const labels:{p:Point;record:RecordEntity;active:boolean;detail:boolean;screenR:number;alpha:number}[]=[];
+      for(const node of proj.nodes){const alpha=dim&&!neighbours.has(node.renderId)?.48:1;ctx.globalAlpha=alpha;if(node.kind==='aggregate'&&node.renderId.startsWith('relation-hub:')){const p=point(node.renderId);if(!p)continue;const size=6/cam.scale;ctx.fillStyle='#a99a82';ctx.fillRect(p.x-size/2,p.y-size/2,size,size);continue;}
         const id=node.entityId;if(!id)continue;const p=layout.positions[id];if(!p)continue;
         const record=records.get(id),active=id===focus,detail=isDetail(id);
         const grow=1+Math.max(0,Math.min(1,(cam.scale-1)/2))*.22,screenR=(active?8:detail?4.6:5)*grow,r=screenR/cam.scale;
         ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=active?'#d5b87e':detail?'#8aa39a':'#77929e';ctx.fill();
         if(active){ctx.beginPath();ctx.arc(p.x,p.y,r+4/cam.scale,0,Math.PI*2);ctx.strokeStyle='#e3cda2';ctx.lineWidth=1/cam.scale;ctx.stroke();}
-        if(record)labels.push({p,record,active,detail,screenR});
+        if(record)labels.push({p,record,active,detail,screenR,alpha});
       }
       const writeLabel=(text:string,x:number,y:number,px:number,color:string,weight:number)=>{
         ctx.font=`${weight} ${px/cam.scale}px system-ui`;ctx.textAlign='center';
         ctx.strokeStyle='rgba(13,19,26,.88)';ctx.lineWidth=3.2/cam.scale;ctx.strokeText(text,x,y);
         ctx.fillStyle=color;ctx.fillText(text,x,y);
       };
-      for(const label of labels){
+      for(const label of labels){ctx.globalAlpha=label.alpha;
         if(cam.scale<=.28&&!label.active)continue;
         const labelPx=label.active?13:11+Math.max(0,Math.min(1,(cam.scale-.8)/2.2))*3.5;
         const name=getName(label.record,work.presentation);
@@ -498,7 +510,7 @@ function App(){
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={reason=>{setRenderer('2d');try{window.localStorage.setItem('mailuo.renderer.v1','2d');}catch{/* ignore */}setNotice(`三维渲染不可用：${reason}；已切换到二维模式`);}}
       />
-      :<CanvasAtlas ws={ws} projection={projection} view={renderView??ws.view} zoom={zoom} onZoom={onAtlasZoom} selected={selected} onSelect={setSelected} controls={atlas}/>):<div className="loading">正在装载知识网络…</div>}
+      :<CanvasAtlas ws={ws} projection={projection} view={renderView??ws.view} zoom={zoom} onZoom={onAtlasZoom} selected={selected} onSelect={setSelected} controls={atlas} dimContext={!!scopedSection}/>):<div className="loading">正在装载知识网络…</div>}
       <div className="atlas-heading"><div className="eyebrow">MATHEMATICS · PHYSICS · HISTORY</div><h1>知识的形成与传递</h1></div>
       <div className="floating-search"><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onChange={e=>setSearch(e.target.value)}/>{search&&<div className="search-results">{[...snapshot?.records.values()??[]].filter(r=>getName(r,ws?.presentation).includes(search)).slice(0,12).map(r=><button key={r.id} onClick={()=>{setSelected(r.id);setSearch('')}}>{getName(r,ws?.presentation)}</button>)}</div>}
         {entryContexts.map(item=><button className="zoom-chip" key={item.context.id} disabled={renderer==='3d'&&!spatialReady}

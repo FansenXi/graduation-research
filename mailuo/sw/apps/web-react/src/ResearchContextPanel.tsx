@@ -378,9 +378,9 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
       {sharedSections.length>0&&<div aria-label="当前对象的其他研究单元">
         {sharedSections.map(section=><button key={section.id} onClick={()=>onFollowSectionRecord(section.id)}>也见于「{section.label}」</button>)}
       </div>}
-      {relationLinks.length>0&&<details><summary>沿关系查看其他研究单元</summary>
+      {relationLinks.length>0&&<div className="context-relation-links" aria-label="沿关系查看其他研究单元">
         {relationLinks.map(link=><button key={link.key} onClick={()=>onFollowSectionRecord(link.sectionId,link.recordId)}>{link.label}</button>)}
-      </details>}
+      </div>}
       {state?.sections.map(section=><section key={section.id}><h3>{section.label}</h3>
         <button aria-pressed={section.id===scopedSectionId} onClick={()=>onExploreSection(section.id)}>查看「{section.label}」</button>
         {document.episodes?.filter(episode=>episode.sectionId===section.id).map(episode=><p className="help" key={episode.id}>{episode.question}</p>)}
