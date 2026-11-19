@@ -17,6 +17,7 @@ import {RelationSchemaPanel} from './RelationSchemaPanel';
 import {RelationDetails} from './RelationDetails';
 import {RecordPositionPanel} from './RecordPositionPanel';
 import {SharedRelationReview} from './SharedRelationReview';
+import {SharedCheckpointMenu} from './SharedCheckpointMenu';
 import {readSharedWorkspace,saveSharedRelation,usesSharedWorkspace} from './shared-workspace';
 import {relationWeight,segmentDistanceSquared} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} from '../../../packages/context-engine/src/index.js';
@@ -786,7 +787,12 @@ function App(){
           {availableViews.map(view=><option key={view.id} value={view.id}>{typeof view.label==='string'&&view.label?view.label:view.id}</option>)}
         </select>
       </label>}
-      {shared?<span aria-label="共享工作区版本">{sharedRevision===undefined?'连接中':`版本 ${sharedRevision}`}</span>:
+      {shared?<><span aria-label="共享工作区版本">{sharedRevision===undefined?'连接中':`版本 ${sharedRevision}`}</span>
+        <SharedCheckpointMenu disabled={!ws||savingRelation} onChange={(next,notice)=>{
+          setSharedRevision(next.revision);
+          setWs(ws?selectWorkspaceView(next.workspace,ws.view.id):next.workspace);
+          setNotice(notice);
+        }}/></>:
         <><button onClick={()=>updateUndo('undo')} disabled={!ws?.editor.canUndo}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!ws?.editor.canRedo}>重做</button></>}
       <button className={`renderer-toggle ${renderer==='3d'?'active':''}`} onClick={()=>switchRenderer(renderer==='3d'?'2d':'3d')} title="切换二维/三维渲染">{renderer==='3d'?'三维':'二维'}</button>
       {!shared&&<><button onClick={()=>window.open(newWorkspaceHref(),'_blank','noopener')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws}>保存工作区</button></>}

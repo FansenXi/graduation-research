@@ -71,8 +71,8 @@ async function readGeneration(directory,revision){
 
 export async function readWorkspaceStore(directory){
   const revision=await getRevision(directory);
-  const {workspace}=await readGeneration(directory,revision);
-  return {revision,workspace};
+  const {workspace,checkpoints=[]}=await readGeneration(directory,revision);
+  return {revision,workspace,checkpoints};
 }
 
 export async function previewWorkspaceStore(directory,{expectedRevision,operations}){
@@ -84,10 +84,61 @@ export async function previewWorkspaceStore(directory,{expectedRevision,operatio
 }
 
 /** CAS between independent processes. Only a successful exclusive publication claims the next revision. */
-export async function commitWorkspaceStore(directory,{expectedRevision,requestId,operations}){
+export function commitWorkspaceStore(directory,{expectedRevision,requestId,operations}){
+  const input=structuredClone(operations);
+  return commitGeneration(directory,{expectedRevision,requestId,input},current=>
+    prepareWorkspaceBatch(current.workspace,input));
+}
+
+function checkpointName(name){
+  if(typeof name!=='string'||!name.trim()||name.trim().length>120||/[\x00-\x1f\x7f]/.test(name))
+    throw Error('checkpoint name must contain 1–120 visible characters');
+  return name.trim();
+}
+
+export function createWorkspaceCheckpoint(directory,{expectedRevision,requestId,name}){
+  const label=checkpointName(name);
+  return commitGeneration(directory,{expectedRevision,requestId,input:{checkpoint:label}},current=>{
+    if(current.checkpoints.some(entry=>entry.name===label))throw Error(`checkpoint already exists: ${label}`);
+    const checkpoint={name:label,revision:current.revision};
+    return {
+      workspace:current.workspace,checkpoints:[...current.checkpoints,checkpoint],
+      changes:[{kind:'checkpoint',name:label,savedRevision:checkpoint.revision}],
+    };
+  });
+}
+
+async function checkpointWorkspace(root,current,name){
+  const checkpoint=current.checkpoints.find(entry=>entry.name===name);
+  if(!checkpoint)throw Error(`checkpoint not found: ${name}`);
+  if(!safeRevision(checkpoint.revision)||checkpoint.revision>current.revision)throw Error('invalid saved checkpoint revision');
+  const {workspace}=await readGeneration(root,checkpoint.revision);
+  validateWorkspace(workspace);
+  const keys=new Set([...Object.keys(current.workspace),...Object.keys(workspace)]);
+  const resources=[...keys].filter(key=>JSON.stringify(current.workspace[key])!==JSON.stringify(workspace[key]));
+  return {checkpoint,workspace,resources};
+}
+
+export async function previewWorkspaceRestore(directory,{expectedRevision,name}){
+  const label=checkpointName(name);
+  if(!safeRevision(expectedRevision))throw Error('expected revision must be a nonnegative safe integer');
+  const current=await readWorkspaceStore(directory);
+  if(current.revision!==expectedRevision)throw new StaleWorkspaceError(expectedRevision,current.revision);
+  const {checkpoint,resources}=await checkpointWorkspace(directory,current,label);
+  return {revision:current.revision,checkpoint,resources};
+}
+
+export function restoreWorkspaceCheckpoint(directory,{expectedRevision,requestId,name}){
+  const label=checkpointName(name);
+  return commitGeneration(directory,{expectedRevision,requestId,input:{restore:label}},async(current,root)=>{
+    const {checkpoint,workspace,resources}=await checkpointWorkspace(root,current,label);
+    return {workspace,changes:[{kind:'checkpoint-restore',name:label,savedRevision:checkpoint.revision,resources}]};
+  });
+}
+
+async function commitGeneration(directory,{expectedRevision,requestId,input},prepare){
   if(!safeRevision(expectedRevision)||!safeRevision(expectedRevision+1))throw Error('expected revision must allow a new generation');
   if(typeof requestId!=='string'||!/^[a-zA-Z0-9:_-]{1,128}$/.test(requestId))throw Error('invalid request ID');
-  const input=structuredClone(operations);
   const fingerprint=createHash('sha256').update(serialize(input)).digest('hex');
   const root=resolve(directory);
   const nextRevision=expectedRevision+1;
@@ -104,14 +155,14 @@ export async function commitWorkspaceStore(directory,{expectedRevision,requestId
     throw new StaleWorkspaceError(expectedRevision,actual);
   }
 
-  const {revision,workspace}=await readWorkspaceStore(root);
-  if(expectedRevision!==revision)return compareAfterLoss();
-  const prepared=prepareWorkspaceBatch(workspace,input);
+  const current=await readWorkspaceStore(root);
+  if(expectedRevision!==current.revision)return compareAfterLoss();
+  const prepared=await prepare(current,root);
   const receipt={requestId,fingerprint,changes:prepared.changes};
   let warning;
   try{
     warning=await publishNewFile(join(root,file(nextRevision)),serialize({
-      format,version,revision:nextRevision,workspace:prepared.workspace,receipt,
+      format,version,revision:nextRevision,workspace:prepared.workspace,checkpoints:prepared.checkpoints??current.checkpoints,receipt,
     }));
   }catch(error){
     if(error.code==='EEXIST'||error.cause?.code==='EEXIST')return compareAfterLoss();
