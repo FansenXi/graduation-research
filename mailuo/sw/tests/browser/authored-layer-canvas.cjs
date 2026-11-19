@@ -16,6 +16,61 @@ const nodeB=identity('node-display','node:b:people');
 const letterHub=identity('relation-display','display:letter:letters');
 const peopleHub=identity('relation-display','display:letter:people');
 
+async function verifyRepeatedRole(browser){
+  const sample=structuredClone(input);
+  sample.id='fixture:overlapping-participants';
+  sample.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});
+  sample.schema.relationTypes[0].roles.recipient.max=2;
+  sample.relations[0].roles.recipient=['person:b','person:c'];
+  const config=sample.views[0].authoredDisplay;
+  config.layers[1].visible=false;
+  const original=config.nodeDisplays.find(node=>node.id==='node:b:letters');
+  config.nodeDisplays.push({...original,id:'node:c:letters',entityId:'person:c'});
+  const branches=config.relationDisplays[0].branches;
+  const recipient=branches.find(branch=>branch.id==='recipient');
+  recipient.id='recipient-b';
+  branches.push({...recipient,id:'recipient-c',participantId:'person:c',nodeDisplayId:'node:c:letters'});
+
+  for(const renderer of ['3d','2d']){
+    const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'});
+    await page.addInitScript(()=>{
+      const draw=CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText=function(...args){
+        if(this.canvas.dataset.atlasCanvas&&args[0]==='丙'){
+          const m=this.getTransform(),dpr=Math.min(2,devicePixelRatio||1);
+          window.__testViewTransform={scale:m.a/dpr,x:m.e/dpr,y:m.f/dpr};
+        }
+        return draw.apply(this,args);
+      };
+    });
+    try{
+      await page.goto(new URL(`?renderer=${renderer}`,base).href);
+      await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
+        name:'sample.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(sample)),
+      });
+      await page.getByRole('status').filter({hasText:'已导入'}).waitFor();
+      if(renderer==='3d'){
+        const ids=[letterHub,identity('node-display','node:b:letters')];
+        await page.waitForFunction(ids=>ids.every(id=>window.__spatialDebug?.diagnose()?.nodes
+          .some(node=>node.renderId===id&&node.frame?.weight>.99&&node.screen.inFront)),ids);
+        const [hub,endpoint]=await page.evaluate(ids=>ids.map(id=>window.__spatialDebug.diagnose().nodes.find(node=>node.renderId===id).screen),ids);
+        const bounds=await page.locator('.spatial-canvas-host canvas').first().boundingBox();
+        await page.mouse.click(bounds.x+(hub.x+endpoint.x)/2,bounds.y+(hub.y+endpoint.y)/2);
+      }else{
+        await page.waitForFunction(()=>window.__testViewTransform);
+        const transform=await page.evaluate(()=>window.__testViewTransform);
+        const bounds=await page.locator('canvas.atlas-canvas').boundingBox();
+        const x=((10+110+110)/3+110)/2;
+        await page.mouse.click(bounds.x+transform.x+transform.scale*x,bounds.y+transform.y+transform.scale*20);
+      }
+      const picker=page.getByRole('region',{name:'选择关系线'});
+      await picker.getByRole('button',{name:/recipient · 乙/}).waitFor();
+      await picker.getByRole('button',{name:/recipient · 丙/}).click();
+      await page.getByLabel('当前关系线',{exact:true}).getByText('recipient-c',{exact:true}).waitFor();
+    }finally{await page.close();}
+  }
+}
+
 async function run(){
   const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
   const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
@@ -96,6 +151,7 @@ async function run(){
     await page.mouse.click(bounds.x+bounds.width/2+separation*scale/4,bounds.y+bounds.height/2);
     await scope.getByText('display:letter:people',{exact:true}).waitFor();
     await scope.getByText('recipient',{exact:true}).first().waitFor();
+    await verifyRepeatedRole(browser);
     console.log('PASS two authored layers, overlapped role branches, source identity, stable visibility, reload and 2D picking');
   }finally{
     await browser.close();

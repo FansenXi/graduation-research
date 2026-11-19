@@ -66,6 +66,9 @@
 .authored-layers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .authored-layers button[aria-pressed="true"] { border-color: #bfa774; color: #f2e7cf; }
 .authored-layers button[aria-pressed="false"] { opacity: .64; }
+.layer-editor-group { min-width: 0; margin: 12px 0 16px; border: 1px solid #394752; border-radius: 5px; padding: 5px 10px 10px; }
+.layer-editor-group legend { padding: 0 5px; color: #c9d3d8; font-size: 12px; }
+.layer-display-list { margin-bottom: 4px; padding-left: 18px; color: #b6c3ca; font-size: 12px; }
 .relation-close{position:absolute;right:8px;top:8px;padding:3px 8px;border:0;border-radius:4px;background:#25343e;color:#ebeff0;font-size:16px}
 .relation-participants{margin:0;font-size:12px}
 .relation-participants>div{display:grid;grid-template-columns:minmax(48px,auto) 1fr;gap:8px;padding:7px 0;border-bottom:1px solid #30404a}

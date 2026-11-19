@@ -75,9 +75,9 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   }, [runtime, projection, adapter, camera, reducedMotion, motion.detailEnterMs, motion.detailExitMs, nodeTransitions, layerTransitions]);
 
   useEffect(()=>{
-    runtime.pickRelation=(point,accept)=>edgeRef.current?.pick(point,accept)??[];
+    runtime.pickRelation=(point,accept)=>edgeRef.current?.pick(point,(id,renderId)=>edgeIds.has(renderId)&&accept(id))??[];
     return ()=>{runtime.pickRelation=null;};
-  },[runtime]);
+  },[runtime,edgeIds]);
 
   useEffect(() => {
     const previous = gl.info.autoReset;

@@ -12,7 +12,7 @@ export interface EdgeFieldHandle {
   update: (edges: SpatialEdge[], frames: Map<string, RuntimeNodeFrame>, dtSeconds: number, timeSeconds: number,
     reducedMotion: boolean,detailWeight:number,selectedRelationId:string|null,selectedRenderId:string|null) => void;
   counts: () => number;
-  pick: (point:{x:number;y:number},accept:(id:string)=>boolean)=>RelationLineHit[];
+  pick: (point:{x:number;y:number},accept:(id:string,renderId:string)=>boolean)=>RelationLineHit[];
 }
 
 interface EdgeFieldProps {
@@ -346,7 +346,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
       }
       const {positions,alphas}=buffers.current;
       drawn.current.detail.forEach((edge,index)=>{
-        if(!accept(edge.relationId))return;
+        if(!accept(edge.relationId,edge.renderId))return;
         for(let segment=0;segment<segments;segment++){
           const vertex=2*(index*segments+segment);
           if(Math.min(alphas[vertex]!,alphas[vertex+1]!)>.03)consider(edge,positions,vertex*3);
@@ -355,7 +355,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
       const skeleton=skeletonArrays.current;
       drawn.current.skeleton.forEach((edge,index)=>{
         const offset=index*6;
-        if(accept(edge.relationId)&&Math.max(...skeleton.colors.subarray(offset,offset+3))>.08)
+        if(accept(edge.relationId,edge.renderId)&&Math.max(...skeleton.colors.subarray(offset,offset+3))>.08)
           consider(edge,skeleton.positions,offset);
       });
       return closestRelationLines(hits);

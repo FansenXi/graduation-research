@@ -1,0 +1,100 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
+
+const sample=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../fixtures/authored-view-two-layers.json'),'utf8'));
+const base={...sample,id:'fixture:construct-layers',views:[{id:'view:constructed',label:'研究者观察',positions:{}}]};
+const url=process.env.MAILUO_BASE_URL||'http://127.0.0.1:5173/';
+
+async function run(){
+  const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
+  const {prepareWorkspaceBatch}=await import('../../dist/workspace-commands/src/index.js');
+  const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+    ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
+  try{
+    const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
+    const failures=[];
+    page.on('pageerror',error=>failures.push(String(error)));
+    await page.goto(new URL('?renderer=3d',url).href);
+    await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
+      name:'base.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(base)),
+    });
+    await page.getByRole('status').filter({hasText:'已导入'}).waitFor();
+    const originalCanvas=await page.locator('.spatial-canvas-host canvas').first().elementHandle();
+    await page.getByRole('button',{name:'编辑图层',exact:true}).click();
+    const panel=page.getByRole('complementary',{name:'图层编辑器'});
+    async function layer(name){
+      await panel.getByRole('textbox',{name:'新图层名称',exact:true}).fill(name);
+      await panel.getByRole('button',{name:'添加图层',exact:true}).click();
+    }
+    const chooseObject=panel.getByRole('combobox',{name:/^引用已有对象/});
+    async function addObject(id,x,y){
+      await chooseObject.selectOption(id);
+      await panel.getByRole('button',{name:'添加节点显示',exact:true}).click();
+      await panel.getByRole('spinbutton',{name:'横坐标',exact:true}).fill(String(x));
+      await panel.getByRole('spinbutton',{name:'纵坐标',exact:true}).fill(String(y));
+      await panel.getByRole('button',{name:'固定此显示',exact:true}).click();
+    }
+    await layer('往来');
+    await addObject('person:a',-140,0);
+    await addObject('person:b',140,0);
+    await layer('工艺');
+    await addObject('person:a',-140,180);
+    await addObject('person:b',140,180);
+    const selectRelation=panel.getByRole('combobox',{name:/^引用已有关系/});
+    await selectRelation.selectOption('relation:letter');
+    await panel.getByRole('combobox',{name:/^sender · 甲/}).selectOption({label:'工艺 · 甲'});
+    await panel.getByRole('combobox',{name:/^recipient · 乙/}).selectOption({label:'往来 · 乙'});
+    await panel.getByRole('button',{name:'添加关系显示',exact:true}).click();
+
+    await page.getByRole('button',{name:'保存工作区',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await page.evaluate(()=>{
+      const put=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(){
+        IDBObjectStore.prototype.put=put;throw new DOMException('作者视图写入测试失败','QuotaExceededError');
+      };
+    });
+    const save=panel.getByRole('button',{name:'保存图层',exact:true});
+    await save.click();
+    await panel.getByRole('alert').filter({hasText:'作者视图写入测试失败'}).waitFor();
+    assert.equal(await panel.getByRole('combobox',{name:/^正在编辑的图层/}).locator('option:checked').innerText(),'工艺');
+    assert.equal(await page.getByLabel('当前视图图层').count(),0);
+    await save.click();
+    try{await page.getByRole('status').filter({hasText:'已保存图层'}).waitFor({timeout:6500});}
+    catch(error){
+      console.error({failures,alerts:await page.getByRole('alert').allTextContents(),status:await page.getByRole('status').allTextContents()});
+      throw error;
+    }
+    await panel.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>window.__spatialDebug?.diagnose()?.nodes.filter(node=>node.entityId).length===4);
+    assert.equal(await originalCanvas.evaluate(element=>element===document.querySelector('.spatial-canvas-host canvas')),true,
+      'authoring should keep the live WebGL canvas');
+
+    const pending=page.waitForEvent('download');
+    await page.getByRole('button',{name:'导出 ZIP',exact:true}).click();
+    const files=decodeZip(fs.readFileSync(await (await pending).path()));
+    const view=JSON.parse(files['views.json'])[0],display=view.authoredDisplay;
+    assert.deepEqual(display.layers.map(item=>item.name),['往来','工艺']);
+    assert.equal(display.relationDisplays[0].relationId,'relation:letter');
+    const target=display.relationDisplays[0].branches.find(branch=>branch.role==='recipient');
+    const targetDisplay=display.nodeDisplays.find(node=>node.id===target.nodeDisplayId);
+    assert.equal(targetDisplay.layerId,display.layers[0].id);
+    assert.deepEqual(targetDisplay.position,{x:140,y:0});
+    assert.deepEqual(JSON.parse(files['records.json']),base.records);
+    assert.deepEqual(JSON.parse(files['relations.json']),base.relations);
+    assert.deepEqual(JSON.parse(files['sources.json']),base.sources);
+    const expected=prepareWorkspaceBatch(base,[{type:'view.edit',viewId:'view:constructed',
+      operations:[{type:'view.setting',key:'authoredDisplay',value:display}]}]);
+    assert.deepEqual(view,expected.workspace.views[0]);
+    await page.reload();
+    await page.getByRole('group',{name:'当前视图图层'}).getByRole('button',{name:'工艺',exact:true}).waitFor();
+    console.log('PASS create, pin and link authored layers through GUI with validation, rollback, reload and unchanged facts');
+  }finally{
+    await browser.close();
+  }
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});
