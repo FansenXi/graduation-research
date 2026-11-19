@@ -295,6 +295,7 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
     node.semanticLevel=detail?2:0;
   }
   const relationById=new Map(input.relations.map(relation=>[relation.id,relation]));
+  const entityByRenderId=new Map(graph.nodes.map(node=>[node.renderId,node.entityId]));
   const edges:SpatialEdge[]=[];
   for(const projected of graph.edges){
     const relation=relationById.get(projected.relationId);
@@ -305,7 +306,10 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
     const directed=rule?.directed??fallback.directed??false;
     const dynamic:EdgeDynamic=rule?.dynamic??fallback.dynamic??'none';
     const endpoints=edgeEndpoints(projected);
-    const active=!!selectedId&&endpoints.some(renderId=>renderId===`record:${selectedId}`);
+    const active=!!selectedId&&endpoints.some(renderId=>{
+      const entityId=entityByRenderId.get(renderId);
+      return entityId===selectedId||(entityId===undefined&&renderId===`record:${selectedId}`);
+    });
     edges.push({renderId:projected.renderId,relationId:projected.relationId,endpointRenderIds:endpoints,
       visualType:relation?.typeId??'unknown',state:active?'active':'default',directed,line,dynamic,
       priority:active?100:line==='dashed'?40:25});
