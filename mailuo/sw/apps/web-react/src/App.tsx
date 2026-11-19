@@ -10,6 +10,7 @@ import {executeGraphBatch,prepareContextCommit,prepareRelationDraft,type Relatio
 import {contextReferences,loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,updateView,corpusSwitch,newWorkspaceHref,selectWorkspaceView,stageWorkspaceViewEdit,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
+import {buildSpatialAdapter} from './spatial/spatial-adapter';
 import {ResearchContextPanel} from './ResearchContextPanel';
 import {InstanceImportPanel} from './InstanceImportPanel';
 import {SchemaImportPanel} from './SchemaImportPanel';
@@ -23,14 +24,21 @@ import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} f
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {readForcedRenderer,webglSupport} from './spatial/quality';
-import type {RendererMode,SpatialHandle} from './spatial/contracts';
+import type {RendererMode,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
 import './style.css';
 
 type Mode='explore'|'record'|'relation'|'schema'|'source'|'context';
 type Point={x:number;y:number};
-type AtlasController={zoomTo:(scale:number)=>void;fit:()=>void;detail:()=>void};
+type AtlasController={zoomTo:(scale:number)=>void;fit:()=>void;detail:()=>void;snapshot:()=>CameraStateSnapshot;restore:(state:CameraStateSnapshot)=>void;focus:(id:string)=>void};
 type AtlasControls={current:AtlasController|null};
 type CameraStateSnapshot={x:number;y:number;scale:number};
+type TemporaryReveal={
+  recordId:string;selected:string;selectedRelationId:string;relationPanelSide:'left'|'right';
+  contextId:string;contextView?:{contextId:string;viewId:string};unitScope?:{contextId:string;sectionId:string};
+  unitTrail:{sectionId:string;recordId:string}[];entryAnchor:string;returnPath?:{from:string;to:string};
+  zoom:number;
+  camera:{mode:'2d';state:CameraStateSnapshot}|{mode:'3d';state:SpatialCameraSnapshot};
+};
 const MIN_SCALE=.18,MAX_SCALE=3.2,MAX_FIT_SCALE=.95;
 const clampScale=(value:number)=>Math.max(MIN_SCALE,Math.min(MAX_SCALE,value));
 function getName(record:RecordEntity|undefined,presentation:PresentationConfig=legacyPresentation){return resolveRecordLabel(record,presentation);}
@@ -204,6 +212,10 @@ const labels:{p:Point;record:RecordEntity;active:boolean;detail:boolean;screenR:
         const b=el.getBoundingClientRect(),target=clampScale(value),current=c.getState().scale;
         if(Math.abs(current-target)<1e-4)return;
         c.zoomAt(b.width/2,b.height/2,target/current,MIN_SCALE,MAX_SCALE);},
+      snapshot:()=>camera.current?.getState()??initial,
+      restore:(state)=>camera.current?.animateTo(state,0),
+      focus:(id)=>{const c=camera.current,el=canvas.current,p=stateRef.current.view.positions[id];if(!c||!el||!p)return;
+        const b=el.getBoundingClientRect();c.focus(p.x,p.y,b.width/2,b.height/2,c.getState().scale,440);},
       fit:()=>{const c=camera.current,el=canvas.current;if(!c||!el)return;
         const b=el.getBoundingClientRect(),frame=frameBounds(stateRef.current.projection,stateRef.current.view.positions);
         if(frame)c.animateTo(fitCamera(b.width,b.height,frame),480);},
@@ -320,12 +332,17 @@ function App(){
   const [sourceId,setSourceId]=useState('source:new'),[sourceTitle,setSourceTitle]=useState(''),[sourceUri,setSourceUri]=useState('');
   const [editingSource,setEditingSource]=useState<{id:string;locator:'url'|'uri'|'archive_id'}>();
   const [notice,setNotice]=useState(''),[revision,setRevision]=useState(0),[search,setSearch]=useState('');
+  const [reveal,setReveal]=useState<TemporaryReveal>();
+  const pendingRevealRestore=useRef<TemporaryReveal|undefined>(undefined);
+  const pendingRevealFocus=useRef<string|undefined>(undefined);
   const sourceImport=useRef<HTMLTextAreaElement>(null);
   const fileInput=useRef<HTMLInputElement>(null),atlas=useRef<AtlasController|null>(null);
   const projector=useMemo(()=>{
     const raw=(ws?.view.semanticProjection as SemanticConfig|undefined)??{granularityField:legacyPresentation.fieldRoles.tier,overviewTiers:['macro'],rules:[{id:'overview',enterZoom:0,exitZoom:0,allowedTiers:['macro']}],portalLinks:{}};
     return new SemanticProjector(ws?.presentation?{...raw,fieldRoles:{tier:ws.presentation.fieldRoles.tier,scope:ws.presentation.fieldRoles.scope||undefined}}:raw);
   },[ws?.view,ws?.presentation]);
+  // SemanticProjector keeps hysteresis and bundle state. A temporary visit must not change the original.
+  const previewProjector=useMemo(()=>new SemanticProjector(projector.config),[projector,!!reveal]);
   const importedDuringStartup=useRef(false);
   useEffect(()=>{
     let active=true;
@@ -457,7 +474,7 @@ function App(){
     const previous=previousAtlasScale.current;
     previousAtlasScale.current=scale;
     setZoom(scale);
-    if(!context||!overviewLevel||previous===undefined||previous<overviewLevel.minScale||scale>=overviewLevel.minScale)return;
+    if(reveal||!context||!overviewLevel||previous===undefined||previous<overviewLevel.minScale||scale>=overviewLevel.minScale)return;
     const target=contextMacroTarget(selected);
     if(!target||!snapshot?.records.has(target)||target===selected)return;
     setReturnPath({from:selected,to:target});
@@ -476,22 +493,31 @@ function App(){
   const projection=useMemo(()=>{
     if(!snapshot)return null;
     const options={zoom,focusIds:[selected],expandedIds:new Set<string>(),viewport:{width:1200,height:750},filters:{}};
+    const activeProjector=reveal?previewProjector:projector;
+    let graph:GraphProjection;
     if(ws?.view.semanticProjection===undefined){
-      const graph=adjacencyProjection.project(snapshot.records,relationsList,{...options,expandedIds:new Set(snapshot.records.keys())});
-      return {...graph,level:'overview',hiddenCount:0};
+      graph={...adjacencyProjection.project(snapshot.records,relationsList,{...options,expandedIds:new Set(snapshot.records.keys())}),level:'overview',hiddenCount:0};
+    }else{
+      graph=activeProjector.project(snapshot.records,relationsList,options);
+      if(context&&contextPolicy){
+        const state=projectContextAtScale(context,contextPolicy,zoom,selected,activeContextView);
+        const members=new Set(state.visibleMembershipIds);
+        const ids=new Set(graph.nodes.flatMap(node=>{
+          const record=node.entityId?snapshot.records.get(node.entityId):undefined;
+          return record&&activeProjector.config.overviewTiers.includes(String(record.fields[activeProjector.config.granularityField]))?[record.id]:[];
+        }));
+        for(const member of context.memberships)if(members.has(member.id)&&(!scopedSection||member.sectionId===scopedSection.id)&&member.subject.kind!=='claim')ids.add(member.subject.id);
+        const organized=adjacencyProjection.project(snapshot.records,relationsList,{...options,focusIds:[],expandedIds:ids});
+        graph={...organized,level:graph.level,hiddenCount:snapshot.records.size-ids.size};
+      }
     }
-    const graph=projector.project(snapshot.records,relationsList,options);
-    if(!context||!contextPolicy)return graph;
-    const state=projectContextAtScale(context,contextPolicy,zoom,selected,activeContextView);
-    const members=new Set(state.visibleMembershipIds);
-    const ids=new Set(graph.nodes.flatMap(node=>{
-      const record=node.entityId?snapshot.records.get(node.entityId):undefined;
-      return record&&projector.config.overviewTiers.includes(String(record.fields[projector.config.granularityField]))?[record.id]:[];
-    }));
-    for(const member of context.memberships)if(members.has(member.id)&&(!scopedSection||member.sectionId===scopedSection.id)&&member.subject.kind!=='claim')ids.add(member.subject.id);
-    const organized=adjacencyProjection.project(snapshot.records,relationsList,{...options,focusIds:[],expandedIds:ids});
-    return {...organized,level:graph.level,hiddenCount:snapshot.records.size-ids.size};
-  },[snapshot,relationsList,zoom,selected,projector,context,contextPolicy,scopedSection,activeContextView,ws?.view.semanticProjection]);
+    if(!reveal||!snapshot.records.has(reveal.recordId))return graph;
+    const ids=new Set(graph.nodes.flatMap(node=>node.entityId?[node.entityId]:[]));
+    ids.add(reveal.recordId);
+    const expanded=adjacencyProjection.project(snapshot.records,relationsList,{...options,focusIds:[],expandedIds:ids});
+    const nodes=new Map([...graph.nodes,...expanded.nodes].map(node=>[node.renderId,node]));
+    return {...graph,nodes:[...nodes.values()],edges:expanded.edges,hiddenCount:Math.max(0,snapshot.records.size-ids.size)};
+  },[snapshot,relationsList,zoom,selected,projector,previewProjector,reveal,context,contextPolicy,scopedSection,activeContextView,ws?.view.semanticProjection]);
   useEffect(()=>{
     const id=pendingPanelFocus.current;
     if(!id||id!==selected||!spatialReady||!projection?.nodes.some(node=>node.entityId===id))return;
@@ -510,19 +536,19 @@ function App(){
     });
     const memberIds=new Set(context.memberships.filter(member=>member.status!=='rejected'&&member.subject.kind!=='claim').map(member=>member.subject.id));
     const positions=Object.fromEntries(Object.entries(ws.view.positions).filter(([id])=>
-      memberIds.has(id)||isOverviewRecord(id)));
+      memberIds.has(id)||isOverviewRecord(id)||id===reveal?.recordId));
     const saved=(ws.view.contextLayouts as Record<string,{positions:ViewDefinition['positions']}>|undefined)?.[context.context.id]?.positions??{};
     const local=Object.fromEntries(Object.entries(saved).filter(([id,point])=>memberIds.has(id)
       && !isOverviewRecord(id)
       && Number.isFinite(point?.x)&&Number.isFinite(point?.y)));
     return {...ws.view,positions:{...positions,...local},contextPositionIds:Object.keys(local),
       contextMemberIds:[...memberIds],crossScaleAnchors,spatial:{...spatial,groups:[]}};
-  },[ws?.view,context,contextPolicy,projector,snapshot]);
+  },[ws?.view,context,contextPolicy,projector,snapshot,reveal?.recordId]);
   const atlasView=useMemo(()=>{
     if(renderer!=='2d'||!renderView||!snapshot)return renderView;
     const members=new Set(Array.isArray(renderView.contextMemberIds)?renderView.contextMemberIds:[]);
     const tier=projector.config.granularityField;
-    const ids=[...snapshot.records.values()].filter(record=>!context||members.has(record.id)||
+    const ids=[...snapshot.records.values()].filter(record=>!context||members.has(record.id)||record.id===reveal?.recordId||
       projector.config.overviewTiers.includes(String(record.fields[tier]))).map(record=>record.id);
     const graph:GraphProjection={nodes:ids.map(entityId=>({entityId,renderId:`record:${entityId}`,kind:'record'})),edges:[]};
     const anchorId=context?.context.macroAnchorIds[0];
@@ -533,7 +559,98 @@ function App(){
     const positions=Object.fromEntries(Object.entries(renderView.positions).filter(([id,point])=>
       !members.has(id)||Object.hasOwn(fixed,id)||!pinned.some(pin=>Math.hypot(point.x-pin.x,point.y-pin.y)<54)));
     return new IncrementalLayout().compute(graph,{...renderView,positions},{anchorId});
-  },[context,projector,renderer,renderView,snapshot]);
+  },[context,projector,renderer,renderView,snapshot,reveal?.recordId]);
+  // The 3D adapter can apply an organization view after the graph projection. Inspect that same adapter
+  // while searching, so a node dropped by the renderer is never described as present on the canvas.
+  const searchAdapters=useMemo(()=>{
+    if(renderer!=='3d'||!search||!ws||!snapshot||!projection)return undefined;
+    const input={view:renderView??ws.view,graph:projection,records:snapshot.records,relations:relationsList,
+      selectedId:selected,level:projection.level??'overview',semanticZoom:zoom,presentation:ws.presentation};
+    try{
+      const organization=reveal?undefined:ws.organization;
+      return {current:buildSpatialAdapter({...input,organization}),
+        unrestricted:organization?buildSpatialAdapter({...input,organization:undefined}):undefined};
+    }catch{return undefined;}
+  },[renderer,search,ws,snapshot,projection,renderView,relationsList,selected,zoom,reveal]);
+  function searchVisibility(record:RecordEntity):{visible:boolean;label:string}{
+    const graphVisible=!!projection?.nodes.some(node=>node.entityId===record.id&&node.kind==='record');
+    const spatialNode=searchAdapters?.current.projection.nodes.find(node=>node.entityId===record.id&&node.kind==='record');
+    const layer=spatialNode&&searchAdapters?.current.projection.layers.find(item=>item.id===spatialNode.layerId);
+    if(renderer==='3d'&&!searchAdapters)return {visible:false,label:'画布状态尚未就绪'};
+    const visible=renderer==='2d'?graphVisible:!!spatialNode&&!!layer&&layer.weightTarget>0;
+    if(visible)return {visible:true,label:'已在画布'};
+    if(context&&contextPolicy&&ws?.view.semanticProjection!==undefined){
+      const tier=record.fields[projector.config.granularityField];
+      if(!projector.config.overviewTiers.includes(String(tier))){
+        const members=context.memberships.filter(member=>member.subject.kind!=='claim'&&member.subject.id===record.id&&member.status!=='rejected');
+        if(!members.length)return {visible:false,label:'不在当前专题中'};
+        const scoped=scopedSection?members.filter(member=>member.sectionId===scopedSection.id):members;
+        if(!scoped.length)return {visible:false,label:'不在当前研究单元中'};
+        const activeView=context.views.find(view=>view.id===activeContextView);
+        const included=activeView?scoped.filter(member=>activeView.visibleSectionIds.includes(member.sectionId)&&
+          (!activeView.visibleMembershipIds||activeView.visibleMembershipIds.includes(member.id))):scoped;
+        if(!included.length)return {visible:false,label:'已被当前研究视角筛选'};
+        const expands=contextPolicy.levels.some(level=>level.minScale>zoom&&
+          projectContextAtScale(context,contextPolicy,level.minScale,selected,activeContextView).visibleMembershipIds.some(id=>included.some(member=>member.id===id)));
+        if(expands)return {visible:false,label:'当前尺度尚未展开'};
+      }
+    }
+    if(renderer==='3d'&&spatialNode&&layer?.weightTarget===0&&spatialNode.semanticLevel>=2)
+      return {visible:false,label:'当前尺度尚未展开'};
+    if(renderer==='3d'&&graphVisible&&!spatialNode&&searchAdapters?.unrestricted?.projection.nodes.some(node=>node.kind==='record'&&node.entityId===record.id))
+      return {visible:false,label:'已被当前视角筛选'};
+    return {visible:false,label:'当前未显示'};
+  }
+  function chooseSearchResult(record:RecordEntity){
+    const status=searchVisibility(record);
+    if(!reveal&&status.visible){
+      // Preserve the existing search selection behavior for semantic views; topic entry owns its camera move.
+      if(ws?.view.semanticProjection!==undefined)setSelected(record.id);
+      else focusContextRecord(record.id);
+      if(renderer==='2d'&&record.id===selected)atlas.current?.focus(record.id);
+      setSearch('');return;
+    }
+    if(renderer==='3d'&&(!spatialReady||!spatialControls.current||!searchAdapters)){setNotice('画布尚未就绪，请稍后重试');return;}
+    if(renderer==='2d'&&!atlas.current){setNotice('画布尚未就绪，请稍后重试');return;}
+    const camera=renderer==='2d'
+      ?{mode:'2d' as const,state:atlas.current!.snapshot()}
+      :{mode:'3d' as const,state:spatialControls.current!.snapshot().camera};
+    const previous=reveal??{recordId:record.id,selected,selectedRelationId,relationPanelSide,contextId,contextView,unitScope,zoom,
+      unitTrail:[...unitTrail],entryAnchor,returnPath,camera};
+    pendingRevealFocus.current=renderer==='3d'?record.id:undefined;
+    setReveal({...previous,recordId:record.id});
+    setSelected(record.id);setSelectedRelationId('');setSearch('');
+    if(renderer==='2d'&&reveal?.recordId===record.id)atlas.current?.focus(record.id);
+  }
+  function endReveal(){
+    if(!reveal)return;
+    pendingRevealFocus.current=undefined;
+    if(reveal.camera.mode==='3d')spatialControls.current?.restoreCamera(reveal.camera.state);
+    pendingRevealRestore.current=reveal;
+    setReveal(undefined);setSelected(reveal.selected);setContextId(reveal.contextId);setContextView(reveal.contextView);
+    setUnitScope(reveal.unitScope);setUnitTrail(reveal.unitTrail);setEntryAnchor(reveal.entryAnchor);setReturnPath(reveal.returnPath);
+    setRelationPanelSide(reveal.relationPanelSide);setZoom(reveal.zoom);
+  }
+  useEffect(()=>{
+    const id=pendingRevealFocus.current;
+    if(!id||!reveal||reveal.recordId!==id||selected!==id||renderer!=='3d'||!spatialReady)return;
+    pendingRevealFocus.current=undefined;
+    if(!spatialControls.current?.locate(id)){
+      setNotice('无法在当前画布定位该对象，已返回原视图');
+      endReveal();
+    }
+  },[reveal,selected,renderer,spatialReady,projection,renderView]);
+  useEffect(()=>{
+    const previous=pendingRevealRestore.current;
+    if(!previous||reveal||selected!==previous.selected||contextId!==previous.contextId)return;
+    pendingRevealRestore.current=undefined;
+    // The selection effect in CanvasAtlas may have begun a focus animation; restore after that effect.
+    if(previous.camera.mode==='2d'){
+      previousAtlasScale.current=undefined;
+      atlas.current?.restore(previous.camera.state);
+    }else spatialControls.current?.restoreCamera(previous.camera.state);
+    setSelectedRelationId(previous.selectedRelationId);
+  },[reveal,selected,contextId,atlasView]);
   async function saveWorkspaceState(next:Workspace){
     if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
     writingWorkspace.current=true;
@@ -782,27 +899,28 @@ function App(){
     <header className="bar"><div className="brand">脉络 <span>{shared?'共享工作区':'ATLAS / 0.5'}</span></div><nav className="toolbar" aria-label="工作模式">
       {(['explore','record','relation','schema','source','context'] as const).filter(x=>!shared||x==='explore'||x==='relation').map(x=><button key={x} className={mode===x?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
       {availableViews.length>1&&<label className="view-picker">视图
-        <select aria-label="当前视图" value={ws?.view.id} onChange={event=>changeWorkspaceView(event.target.value)}>
+        <select aria-label="当前视图" value={ws?.view.id} disabled={!!reveal} onChange={event=>changeWorkspaceView(event.target.value)}>
           {availableViews.map(view=><option key={view.id} value={view.id}>{typeof view.label==='string'&&view.label?view.label:view.id}</option>)}
         </select>
       </label>}
       {shared?<span aria-label="共享工作区版本">{sharedRevision===undefined?'连接中':`版本 ${sharedRevision}`}</span>:
         <><button onClick={()=>updateUndo('undo')} disabled={!ws?.editor.canUndo}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!ws?.editor.canRedo}>重做</button></>}
-      <button className={`renderer-toggle ${renderer==='3d'?'active':''}`} onClick={()=>switchRenderer(renderer==='3d'?'2d':'3d')} title="切换二维/三维渲染">{renderer==='3d'?'三维':'二维'}</button>
+      <button className={`renderer-toggle ${renderer==='3d'?'active':''}`} disabled={!!reveal} onClick={()=>switchRenderer(renderer==='3d'?'2d':'3d')} title="切换二维/三维渲染">{renderer==='3d'?'三维':'二维'}</button>
       {!shared&&<><button onClick={()=>window.open(newWorkspaceHref(),'_blank','noopener')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws}>保存工作区</button></>}
       <button onClick={()=>ws&&downloadWorkspaceArchive(ws)} disabled={!ws}>导出 ZIP</button>
-      {!shared&&<><button onClick={()=>fileInput.current?.click()}>导入</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={importFile}/></>}
+      {!shared&&<><button disabled={!!reveal} onClick={()=>fileInput.current?.click()}>导入</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={importFile}/></>}
     </nav></header>
     <main className="canvas-frame" data-editor-open={mode!=='explore'} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}>{ws&&projection&&!empty?(renderer==='3d'
       ?<SpatialWorkspace
         viewScopeId={viewScopeId}
+        temporaryNavigation={!!reveal}
         controls={spatialControls}
         onReady={()=>setSpatialReady(true)}
         resolveMacroTarget={contextMacroTarget}
         contextEntryId={entryAnchor||undefined}
         view={renderView??ws.view}
         presentation={ws.presentation}
-        organization={ws.organization}
+        organization={reveal?undefined:ws.organization}
         graph={projection}
         records={wsSnapshot!.records}
         relations={relationsList}
@@ -836,7 +954,11 @@ function App(){
           <button className="zoom-chip" onClick={()=>fileInput.current?.click()}>导入类型或工作区</button>
         </div>}
       </section>:<div className="atlas-heading">{semanticConfig&&<div className="eyebrow">MATHEMATICS · PHYSICS · HISTORY</div>}<h1>{semanticConfig?'知识的形成与传递':'知识网络'}</h1></div>}
-      {!empty&&<div className="floating-search"><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onChange={e=>setSearch(e.target.value)}/>{search&&<div className="search-results">{[...snapshot?.records.values()??[]].filter(r=>getName(r,ws?.presentation).includes(search)).slice(0,12).map(r=><button key={r.id} onClick={()=>{if(semanticConfig)setSelected(r.id);else focusContextRecord(r.id);setSearch('')}}>{getName(r,ws?.presentation)}</button>)}</div>}
+      {!empty&&<div className="floating-search"><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onChange={e=>setSearch(e.target.value)}/>{search&&<div className="search-results">{[...snapshot?.records.values()??[]].filter(r=>getName(r,ws?.presentation).includes(search)).slice(0,12).map(r=>{
+        const name=getName(r,ws?.presentation),visibility=searchVisibility(r),descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
+        return <button key={r.id} aria-label={name} aria-describedby={descriptionId} onClick={()=>chooseSearchResult(r)}><span>{name}</span><small id={descriptionId}>{visibility.label}{!visibility.visible&&visibility.label!=='画布状态尚未就绪'?' · 临时定位':''}</small></button>;
+      })}</div>}
+        {reveal&&<div className="temporary-reveal" role="status"><span>临时定位：{getName(snapshot?.records.get(reveal.recordId),ws?.presentation)}</span><button type="button" onClick={endReveal}>返回原视图</button></div>}
         {entryContexts.map(item=><button className="zoom-chip" key={item.context.id} disabled={renderer==='3d'&&!spatialReady}
           onClick={()=>openContextFromAnchor(item.context.id)}>进入专题：{item.context.label}</button>)}
         {alternatePack&&<a className="corpus-switch" href={alternatePack.href}>{alternatePack.label}</a>}
