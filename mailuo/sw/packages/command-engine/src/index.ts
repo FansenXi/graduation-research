@@ -112,7 +112,7 @@ export class WorkspaceEditor {
     }
     for(const relation of draft.snapshot.relations.values()){
       const type=draft.schema.getRelationType(relation.typeId)!;
-      checkFieldReferences(draft.snapshot,'relation',relation,type.fields);
+      checkFieldReferences(draft.snapshot,'relation',relation,type.fields??[]);
     }
     this.past.push(this.state);this.future=[];draft.snapshot.revision=this.state.snapshot.revision+1;this.state=draft;
     this.history.push({id:`revision:${draft.snapshot.revision}`,revision:draft.snapshot.revision,commandType:operations.map(o=>o.type).join(','),changedIds:changed,at:new Date().toISOString()});

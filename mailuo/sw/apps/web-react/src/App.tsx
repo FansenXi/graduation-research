@@ -591,7 +591,7 @@ function App(){
       if(refs.length<rule.min||rule.max!==undefined&&refs.length>rule.max)throw Error(`${role} 数量不符合约束`);
       if(!original||refs.length||Object.hasOwn(original.roles,role))roles[role]=refs;
     }
-    const fields=applyFieldDraft(chosenRelation.fields,relationValues,original?.fields);
+    const fields=applyFieldDraft(chosenRelation.fields??[],relationValues,original?.fields);
     const rel:RelationEntity={...original,id:original?.id??`user-relation:${crypto.randomUUID()}`,
       typeId:chosenRelation.id,schemaVersion:chosenRelation.version,roles,fields};
     executeGraphBatch(ed,[{type:'relation.upsert',value:rel,...(editingRelation?{expectedRevision:editingRelation.revision??0}:{})}]);
@@ -823,7 +823,7 @@ function App(){
             onClick={()=>setActiveRelationRole(current=>current===role?null:role)}>在画布选择</button>
           {activeRelationRole===role&&<p className="help relation-pick-hint">在画布上点选记录，再按 Esc 退出。</p>}
         </div>)}
-        {chosenRelation?.fields.map(f=><FieldInput key={f.id} field={f} value={relationValues[f.id]??''} onChange={v=>setRelationValues(old=>({...old,[f.id]:v}))}/>)}
+        {chosenRelation?.fields?.map(f=><FieldInput key={f.id} field={f} value={relationValues[f.id]??''} onChange={v=>setRelationValues(old=>({...old,[f.id]:v}))}/>)}
         <button className="primary" onClick={createRelation}>{editingRelation?'保存关系':'建立关系'}</button>
       </div>}
       {mode==='source'&&<div className="form"><label className="field">来源 ID<input value={sourceId} readOnly={!!editingSource} onChange={e=>setSourceId(e.target.value)}/></label><label className="field">来源标题<input value={sourceTitle} onChange={e=>setSourceTitle(e.target.value)}/></label><label className="field">链接或档案定位<input value={sourceUri} onChange={e=>setSourceUri(e.target.value)}/></label>{editingSource&&<details><summary>引用此来源的专题主张</summary><ul>{(ws?.contexts??[]).flatMap(document=>document.claims

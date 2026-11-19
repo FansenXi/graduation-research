@@ -98,6 +98,15 @@ assert.throws(()=>executeGraphBatch(editor,[{...operations[2],value:{...operatio
 assert.throws(()=>executeGraphBatch(editor,[{...operations[0],expectedRevision:99}]),/stale record revision/);
 assert.deepEqual(editor.exportSession(),before);
 
+const fieldless=structuredClone(base);
+delete fieldless.schema.relationTypes[0].fields;
+fieldless.relations[0].fields={};
+const fieldlessResult=prepareWorkspaceBatch(fieldless,[{
+  ...operations[2],value:{...fieldless.relations[0],roles:operations[2].value.roles},
+}]);
+assert.deepEqual(fieldlessResult.workspace.relations[0].roles,operations[2].value.roles);
+assert.equal(Object.hasOwn(fieldlessResult.workspace.schema.relationTypes[0],'fields'),false);
+
 const workdir=fileURLToPath(new URL('../..',import.meta.url));
 const command=join(workdir,'tools','workspace-edit.mjs');
 const tempBase=await realpath(tmpdir());
