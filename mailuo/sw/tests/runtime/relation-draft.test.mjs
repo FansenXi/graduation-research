@@ -62,6 +62,7 @@ assert.equal(keepDraft.status,'ready');
 assert.equal(keepDraft.operation.value.fields.description,draft.fields.description);
 assert.equal(prepareRelationDraft(relation,external,{...draft,fields:{...draft.fields,description:'草稿有新修改'}},[resolution]).status,'conflict');
 assert.equal(prepareRelationDraft(relation,{...external,fields:{...external.fields,description:'外部再改'}},draft,[resolution]).status,'conflict');
+assert.equal(prepareRelationDraft(relation,external,draft,[{...resolution,use:'invalid-choice'}]).status,'conflict');
 assert.throws(()=>prepareRelationDraft(relation,external,draft,[resolution,resolution]),/duplicate/);
 
 const omit={...draft,fields:{...draft.fields}};
