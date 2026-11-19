@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "id": "pendulum-sources",
+  "sources": [
+    {"id":"report","kind":"primary-edition","title":"惠更斯呈荷兰东印度公司董事的海上测经报告","url":"https://www.dbnl.org/tekst/huyg003oeuv09_01/huyg003oeuv09_01_0142.php"},
+    {"id":"paper","kind":"research-article","title":"Schliesser 与 Smith 对 1688 年海上测经报告的研究","url":"https://www.dbnl.org/tekst/_zev001199601_01/_zev001199601_01_0019.php"},
+    {"id":"contract","kind":"primary-edition","title":"1657 年 9 月 3 日科斯特与弗罗曼蒂尔契约抄录","url":"https://www.dbnl.org/tekst/huyg003oeuv17_01/huyg003oeuv17_01_0004.php"}
+  ],
+  "passages": [
+    {
+      "id":"report-clock-log","sourceId":"report","locator":"第 284 页，第 V 栏说明",
+      "paraphrase":"第 V 栏使用德赫拉夫日志记录的钟表经度，原值以时、分、秒表示。",
+      "annotations":[
+        {"key":"voyage-clock-log","action":"recorded","origin":"historical","modality":"attested","time":"1687 年返航","roles":{"recorder":[["person","de Graef"]],"output":[["document","德赫拉夫日志"]]}},
+        {"key":"report-correction","action":"calculated","origin":"historical","modality":"attested","time":"1688 年报告","roles":{"analyst":[["person","Christiaan Huygens"]],"input":[["document","德赫拉夫日志"]]}}
+      ]
+    },
+    {
+      "id":"report-corrected-course","sourceId":"report","locator":"第 284–285 页，第 VI–IX 栏说明及航迹地图",
+      "paraphrase":"惠更斯计算各纬度因地球自转而产生的钟速变化，把累计修正用于报告里的钟表经度，并绘制修正后的航迹。",
+      "annotations":[
+        {"key":"report-correction","action":"calculated","origin":"historical","modality":"attested","time":"1688 年报告","roles":{"analyst":[["person","惠更斯"]],"method":[["method","仅按地球自转效应修正钟速"]],"output":[["dataset","惠更斯报告的修正航迹"]]}}
+      ]
+    },
+    {
+      "id":"paper-return-logs","sourceId":"paper","locator":"第 202 页，The 1688 Report 首段",
+      "paraphrase":"论文指出德赫拉夫的日志和航海人员的船位日志给惠更斯提供了比较航迹的材料。",
+      "dependsOn":["report-clock-log"],
+      "annotations":[
+        {"key":"report-correction","action":"calculated","origin":"historical","modality":"attested","time":"1688 年报告","roles":{"analyst":[["person","惠更斯"]],"input":[["document","de Graaf's journal"],["document","航海人员船位日志"]]}}
+      ]
+    },
+    {
+      "id":"paper-alternative-courses","sourceId":"paper","locator":"第 205–210 页，图 5 与表 4",
+      "paraphrase":"论文作者用同一海试的钟表资料估算了采用牛顿理论修正的航迹，并与惠更斯报告中的修正航迹比较。论文保留惠更斯本人是否做过这类替代计算的疑问。",
+      "dependsOn":["report-clock-log","report-corrected-course"],
+      "annotations":[
+        {"key":"paper-comparison","action":"compared","origin":"historiography","modality":"reconstruction","time":"1996 年论文","roles":{"analyst":[["group","Schliesser 与 Smith"]],"input":[["document","de Graaf's journal"],["dataset","惠更斯报告的修正航迹"]],"method":[["method","以牛顿《原理》第一版为依据的钟速修正"]],"output":[["dataset","论文表 4 的终点经度偏差"]]}}
+      ]
+    },
+    {
+      "id":"paper-measurement-gap","sourceId":"paper","locator":"第 201–202 页，秒摆测量与缺失记录的讨论",
+      "paraphrase":"托马斯·赫尔德原拟沿途测量秒摆长度。惠更斯没有收到这组测量数据，论文无法确认拟议测量是否做过。",
+      "annotations":[
+        {"key":"helder-measurement","action":"recorded","origin":"historical","modality":"unavailable","time":"1686–1687 年航行","roles":{"recorder":[["person","托马斯·赫尔德"]],"output":[["dataset","拟取得的沿途秒摆长度"]]},"reason":"数据未到达惠更斯手中，活动实施情况未确认。"}
+      ]
+    },
+    {
+      "id":"contract-signing","sourceId":"contract","locator":"第 21 页，日期、缔约双方与公证人",
+      "paraphrase":"1657 年 9 月 3 日，钟表匠萨洛蒙·科斯特和约翰·弗罗曼蒂尔在海牙订立契约，约书亚·德普特为公证人。",
+      "annotations":[
+        {"key":"coster-contract","action":"agreed","origin":"historical","modality":"attested","time":"1657-09-03","roles":{"contractingParties":[["person","Salomon Coster"],["person","John Fromanteel"]],"notary":[["person","Josua de Putter"]],"document":[["document","科斯特与弗罗曼蒂尔的作坊合同"]]}}
+      ]
+    },
+    {
+      "id":"contract-obligation","sourceId":"contract","locator":"第 21–22 页，作坊劳动、材料与报酬条款",
+      "paraphrase":"合同规定约翰·弗罗曼蒂尔应在科斯特的作坊或住所完成钟表工作，报酬随原材料由谁提供而变化。",
+      "annotations":[
+        {"key":"contract-work","action":"manufactured","origin":"historical","modality":"obligation","time":"1657-09-03 至 1658-05-01","roles":{"worker":[["person","John Fromanteel"]],"host":[["person","Salomon Coster"]],"site":[["place","科斯特的作坊或住所"]],"document":[["document","科斯特与弗罗曼蒂尔的作坊合同"]]},"reason":"这是契约载明的义务，履约情况需要另找材料。"}
+      ]
+    },
+    {
+      "id":"contract-editorial-ambiguity","sourceId":"contract","locator":"第 22 页，编者关于传授条款的注 1",
+      "paraphrase":"编者讨论了技术秘密的不同解释，认为条文本身无法确定谁应向谁披露。",
+      "annotations":[
+        {"key":"contract-transfer","action":"communicated","origin":"historical","modality":"ambiguous","time":"1657 年契约","roles":{"possibleParticipants":[["person","Salomon Coster"],["person","John Fromanteel"]],"document":[["document","科斯特与弗罗曼蒂尔的作坊合同"]]},"reason":"方向及具体技术待查。"}
+      ]
+    }
+  ],
+  "identifications": [
+    {"kind":"person","label":"克里斯蒂安·惠更斯","aliases":["Christiaan Huygens","惠更斯"],"recordId":"m:huygens","reason":"报告作者和论文中的人物相同。骨架中的 huygens 记录的是研究主题。"},
+    {"kind":"person","label":"约翰内斯·德赫拉夫","aliases":["de Graef"],"reason":"论文第 202 页把人名和返航钟表日志联系起来。"},
+    {"kind":"document","label":"德赫拉夫的返航钟表日志","aliases":["德赫拉夫日志","de Graaf's journal"],"reason":"报告第 V 栏说明与论文第 202 页都识别为德赫拉夫的返航日志。"},
+    {"kind":"dataset","label":"惠更斯报告的修正航迹","aliases":[],"reason":"论文图 2 和讨论的修正航迹指向报告绘制的同一结果，区别于论文复算的替代航迹。"},
+    {"kind":"person","label":"萨洛蒙·科斯特","aliases":["Salomon Coster"],"recordId":"coster","reason":"与既有契约当事人记录对齐。"},
+    {"kind":"person","label":"约翰·弗罗曼蒂尔","aliases":["John Fromanteel"],"recordId":"john-fromanteel","reason":"与既有的个人记录对齐。家族仍作为独立对象。"},
+    {"kind":"document","label":"科斯特与弗罗曼蒂尔的作坊合同","aliases":[],"recordId":"coster-fromanteel-contract","reason":"两处引用指向同一日期和双方的契约。"}
+  ],
+  "contextSuggestions": [
+    {"eventKey":"report-correction","anchorId":"navigation","reason":"活动的产出是通过钟表推算的航迹，可从海上测经主题进入。"},
+    {"eventKey":"paper-comparison","anchorId":"newton","reason":"牛顿理论用于后世的替代修正比较，可从此查看该理论在比较中的作用。"}
+  ]
+}

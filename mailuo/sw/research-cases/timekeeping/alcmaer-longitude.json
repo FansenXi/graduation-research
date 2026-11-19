@@ -1,0 +1,128 @@
+{
+  "caseVersion": 1,
+  "id": "alcmaer-longitude",
+  "title": "一趟摆钟海试如何成为重力论证",
+  "scope": "1686–1687 年 Alcmaer 号航行、惠更斯的 1688 年报告及 1996 年论文对该报告的重建",
+  "questions": [
+    {
+      "id": "q-longitude",
+      "text": "返航记录能否支持用摆钟测定海上经度？",
+      "anchor": {"recordId": "navigation", "reason": "船上钟表读数被换算成相对于好望角的经度。"}
+    },
+    {
+      "id": "q-gravity",
+      "text": "这批海试记录能否区分惠更斯与牛顿对重力随纬度变化的解释？",
+      "anchor": {"recordId": "newton", "reason": "论文作者将牛顿理论给出的钟速修正应用于同一批记录，再比较终点偏差。"}
+    }
+  ],
+  "sources": [
+    {
+      "id": "src-report",
+      "kind": "primary-edition",
+      "citation": "Christiaan Huygens，1688 年 4 月 24 日呈荷兰东印度公司董事的报告。《惠更斯全集》第 IX 卷，第 2519 号，第 272–291 页。",
+      "url": "https://www.dbnl.org/tekst/huyg003oeuv09_01/huyg003oeuv09_01_0142.php"
+    },
+    {
+      "id": "src-paper",
+      "kind": "historical-study",
+      "citation": "Eric Schliesser 与 George E. Smith，Huygens's 1688 Report to the Directors of the Dutch East India Company on the Measurement of Longitude at Sea and its Implications for the Non-Uniformity of Gravity，De Zeventiende Eeuw，1996 年。",
+      "url": "https://www.dbnl.org/tekst/_zev001199601_01/_zev001199601_01_0019.php"
+    }
+  ],
+  "objects": [
+    {"id": "obj-huygens", "kind": "person", "label": "克里斯蒂安·惠更斯"},
+    {"id": "obj-degraaf", "kind": "person", "label": "约翰内斯·德赫拉夫"},
+    {"id": "obj-mariners", "kind": "group", "label": "Alcmaer 号航海人员"},
+    {"id": "obj-helder", "kind": "person", "label": "托马斯·赫尔德"},
+    {"id": "obj-authors", "kind": "group", "label": "Schliesser 与 Smith"},
+    {"id": "obj-clocks", "kind": "instrument", "label": "Alcmaer 号上的摆钟"},
+    {"id": "obj-clock-log", "kind": "document", "label": "德赫拉夫的返航钟表日志"},
+    {"id": "obj-navigation-log", "kind": "document", "label": "航海人员的船位日志"},
+    {"id": "obj-missing", "kind": "dataset", "label": "拟沿途取得的秒摆长度测量"},
+    {"id": "obj-tracks", "kind": "dataset", "label": "航海人员估计、未修正和修正后的三条航迹"},
+    {"id": "obj-rotation", "kind": "method", "label": "仅按地球自转效应修正钟速"},
+    {"id": "obj-newton", "kind": "method", "label": "按牛顿《原理》第一版的理论结果修正钟速"},
+    {"id": "obj-richer", "kind": "method", "label": "按里歇在卡宴的秒摆测量推得修正"},
+    {"id": "obj-varin", "kind": "method", "label": "按瓦兰等人在戈雷的秒摆测量推得修正"},
+    {"id": "obj-tachard", "kind": "dataset", "label": "惠更斯依据塔沙尔观测推得的经度基准"},
+    {"id": "obj-modern", "kind": "dataset", "label": "论文采用的现代经度基准"},
+    {"id": "obj-comparison", "kind": "dataset", "label": "替代修正与两种终点基准的比较"}
+  ],
+  "activities": [
+    {
+      "id": "act-pendulum", "kind": "observation", "status": "result-unavailable", "origin": "historical",
+      "label": "检查沿途秒摆长度", "date": "1686–1687",
+      "participants": [{"id": "obj-helder", "role": "拟执行测量"}, {"id": "obj-huygens", "role": "拟定测量指示"}],
+      "inputs": [], "methods": [], "outputs": [],
+      "gaps": [{"objectId": "obj-missing", "note": "惠更斯未取得沿途测量数据，论文作者也未确认拟议测量是否完成。"}],
+      "questionIds": ["q-gravity"]
+    },
+    {
+      "id": "act-logging", "kind": "observation", "status": "documented", "origin": "historical",
+      "label": "记录摆钟读数与返航航迹", "date": "1687",
+      "participants": [{"id": "obj-degraaf", "role": "监测并记录摆钟"}, {"id": "obj-mariners", "role": "记录船位估计"}],
+      "inputs": ["obj-clocks"], "methods": [], "outputs": ["obj-clock-log", "obj-navigation-log"], "gaps": [],
+      "questionIds": ["q-longitude", "q-gravity"]
+    },
+    {
+      "id": "act-correct", "kind": "calculation", "status": "documented", "origin": "historical",
+      "label": "从返航记录推算航迹并修正钟速", "date": "1688 年报告",
+      "participants": [{"id": "obj-huygens", "role": "计算并报告结果"}],
+      "inputs": ["obj-clock-log", "obj-navigation-log", "obj-tachard"], "methods": ["obj-rotation"], "outputs": ["obj-tracks"], "gaps": [],
+      "questionIds": ["q-longitude", "q-gravity"]
+    },
+    {
+      "id": "act-reconstruct", "kind": "comparison", "status": "documented", "origin": "historiography",
+      "label": "用同一份航行材料比较不同修正", "date": "1996 年论文",
+      "participants": [{"id": "obj-authors", "role": "重建替代航迹并核对比较基准"}],
+      "inputs": ["obj-tracks", "obj-clock-log", "obj-navigation-log", "obj-tachard", "obj-modern"],
+      "methods": ["obj-rotation", "obj-newton", "obj-richer", "obj-varin"], "outputs": ["obj-comparison"], "gaps": [],
+      "questionIds": ["q-gravity"]
+    }
+  ],
+  "claims": [
+    {
+      "id": "claim-correction", "kind": "contemporary", "authorId": "obj-huygens", "activityId": "act-correct",
+      "statement": "采用纬度相关的钟速修正后，摆钟给出的航迹更合理，所得返航终点接近报告采用的经度基准。",
+      "conditions": ["使用返航记录以及报告采用的经度基准。"], "review": "source-claim"
+    },
+    {
+      "id": "claim-rotation", "kind": "contemporary", "authorId": "obj-huygens", "activityId": "act-correct",
+      "statement": "惠更斯把海试结果解释为地球自转足以解释秒摆长度随纬度变化的证据。",
+      "conditions": ["终点经度基准的准确性会影响判断。"], "review": "source-claim"
+    },
+    {
+      "id": "claim-baseline", "kind": "historian-interpretation", "authorId": "obj-authors", "activityId": "act-reconstruct",
+      "statement": "更换终点基准会改变误差排序，因而这次航行未能提供充分依据，判定仅自转的解释优于牛顿理论给出的修正。",
+      "conditions": ["沿用论文比较的四种修正与两个经度基准。", "终点绝对误差只是论文讨论的判据之一。"], "review": "source-claim"
+    }
+  ],
+  "evidence": [
+    {"id": "ev-gap", "targetId": "act-pendulum", "sourceId": "src-paper", "locator": "第 201–202 页，Measuring the Length of a Seconds-Pendulum", "role": "limits", "note": "区分拟做的秒摆测量与惠更斯实际取得的航行材料。"},
+    {"id": "ev-logs", "targetId": "act-logging", "sourceId": "src-report", "locator": "第 283–285 页，表第 III 与 V 栏及其说明", "role": "documents", "note": "报告分别追溯航海人员估算值和德赫拉夫日志中的钟表测经值。"},
+    {"id": "ev-calc", "targetId": "act-correct", "sourceId": "src-report", "locator": "第 284–285 页，第 V–X 栏的说明和三条航迹的画法", "role": "documents", "note": "第 V 栏保留钟表数据，第 VI–VIII 栏显示修正步骤，第 IX–X 栏用于比较。"},
+    {"id": "ev-close", "targetId": "claim-correction", "sourceId": "src-report", "locator": "第 285 页，8 月 15 日终点读数与 14°25′ 基准的比较", "role": "supports", "note": "报告原值的偏差约为 16.5 角分。论文的表格按整角分列为 17。"},
+    {"id": "ev-attribution", "targetId": "claim-rotation", "sourceId": "src-paper", "locator": "第 198–199 页，1690 年《论重力之因》增补引文及分析", "role": "documents", "note": "论文从惠更斯自己的论述追溯他对海试物理意义的解释。"},
+    {"id": "ev-reconstruction", "targetId": "act-reconstruct", "sourceId": "src-paper", "locator": "第 205–210 页，图 3–5 与表 4", "role": "documents", "note": "替代航迹是论文作者复算的案例，惠更斯是否做过同样计算未获确认。"},
+    {"id": "ev-limit", "targetId": "claim-rotation", "sourceId": "src-paper", "locator": "第 211–212 页，The Tachard Measurement", "role": "limits", "note": "论文发现终点基准偏差影响对修正方案的比较。"},
+    {"id": "ev-tables", "targetId": "claim-baseline", "sourceId": "src-paper", "locator": "第 210–212 页，表 4、表 5 与结论", "role": "supports", "note": "比较终点基准更换前后的偏差与排序，保留论文对论证限度的判断。"}
+  ],
+  "comparison": {
+    "activityId": "act-reconstruct",
+    "evidenceId": "ev-tables",
+    "measurement": "特塞尔在好望角以西的经度差",
+    "unit": "arcmin-west",
+    "baselines": [
+      {"objectId": "obj-tachard", "arcminutes": 865},
+      {"objectId": "obj-modern", "arcminutes": 823}
+    ],
+    "estimates": [
+      {"methodId": "obj-rotation", "arcminutes": 848},
+      {"methodId": "obj-newton", "arcminutes": 806},
+      {"methodId": "obj-richer", "arcminutes": 770},
+      {"methodId": "obj-varin", "arcminutes": 570}
+    ],
+    "note": "按论文表 4、表 5 的整角分数据重建终点对照。现代基准由表 5 的差值反算。该比较复算终点偏差，不重算每日钟速或完整航迹。"
+  },
+  "readingOrder": ["act-pendulum", "act-logging", "act-correct", "act-reconstruct"]
+}
