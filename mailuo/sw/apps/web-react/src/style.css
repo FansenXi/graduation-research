@@ -96,6 +96,11 @@
 .corpus-switch{display:inline-block;margin:9px 0;color:#b3a484;font-size:11px;text-underline-offset:3px}.corpus-topics{display:block;max-width:100%;color:#e6e6df;background:#17232b;padding:7px 9px;border:1px solid #384751;font-size:12px}
 
 .context-relation-links { display: grid; gap: 4px; margin: 8px 0; }
+.context-sources ul { padding-left: 20px; margin: 8px 0; font-size: 12px; }
+.context-sources li { margin-bottom: 8px; line-height: 1.55; }
+.context-sources a { color: #dac69d; }
+.context-sources .source-level { display: inline-block; margin-left: 8px; color: #aebac0; }
+.context-sources .help { margin: 3px 0; }
 .context-relation-links button { text-align: left; color: #a6b5c0; background: transparent; border: 1px solid transparent; }
 .context-relation-links button:hover, .context-relation-links button:focus-visible { color: #edf3f7; border-color: #587083; }
 .relation-role .field { margin-bottom: 6px; }

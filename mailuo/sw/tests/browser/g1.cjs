@@ -528,6 +528,44 @@ async function verifyTelescopeRegression(browser){
   await page.context().close();
   console.log('PASS telescope context overview, correspondence source, remap and return');
 }
+
+async function verifyTychoBibliography(browser){
+  const {page}=await newInstrumentedPage(browser);
+  try{
+    await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
+    await page.getByRole('textbox',{name:'搜索知识对象'}).fill('第谷精密观测');
+    await page.getByRole('button',{name:'第谷精密观测',exact:true}).click();
+    await page.getByRole('button',{name:'进入专题：第谷观测体系与鲁道夫星表',exact:true}).click();
+    await page.getByRole('heading',{name:'仪器、助手与观测工作',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'数据整理与数学研究',exact:true}).waitFor();
+    const initial=(await downloadWorkspace(page)).bytes;
+
+    const scale=page.getByRole('slider',{name:'缩放比例'});
+    await scale.focus();
+    await scale.press('End');
+    await page.locator('summary').filter({hasText:/^专题来源$/}).click();
+    const source=page.getByRole('link',{name:'第谷、开普勒与鲁道夫星表 · 参考资料',exact:true});
+    await source.waitFor();
+    assert.match(await source.getAttribute('href'),/^https:\/\/sil\.si\.edu\//);
+    await page.getByText('参考书目',{exact:true}).waitFor();
+    await page.getByText(/具体引文位置与历史主张仍需核查/).waitFor();
+    await screenshot(page,'g1-tycho-bibliography');
+    await page.getByRole('button',{name:'星表中的对数计算',exact:true}).click();
+    await scale.focus();
+    await scale.press('Home');
+    const trail=page.getByLabel('跨尺度导航路径');
+    await trail.waitFor();
+    assert.equal(await trail.innerText(),'星表中的对数计算 → 对数');
+    await page.getByRole('button',{name:'返回专题入口',exact:true}).click();
+    await page.locator('.status-bar').getByText('第谷精密观测',{exact:true}).waitFor();
+    const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
+    assert.deepEqual(decodeZip((await downloadWorkspace(page)).bytes),decodeZip(initial));
+    console.log('PASS Tycho overview, bibliography classification, logarithm remap and explicit return without writes');
+  }finally{
+    await page.context().close();
+  }
+}
+
 async function startSpatialTiming(page){
   if(!evidenceDir)return;
   await page.evaluate(()=>{
@@ -665,6 +703,7 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
     await verifySharedRecordNavigation(browser);
     await verifySharedRecordNavigation(browser,'3d');
     await verifyTelescopeRegression(browser);
+    await verifyTychoBibliography(browser);
   }finally{
     await browser.close();
   }
