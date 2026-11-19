@@ -2,7 +2,8 @@ import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../..
 import type {GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {importWorkspaceJson} from '../../package-io/src/index.js';
 import {ViewEditor,type ViewOp} from '../../view-engine/src/index.js';
-import {graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand} from './registry.js';
+import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
+import {contextUpsertCommand,graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand} from './registry.js';
 
 /** Graph edits reuse the command engine and do not define a new package format. */
 export type GraphOperation = Extract<EditOperation,{type:keyof typeof graphCommandRegistry}>;
@@ -11,13 +12,16 @@ export type GraphValue = RecordEntity|RelationEntity|SourceEntity|TypeDefinition
 export type PresentValue = {present:false}|{present:true;value:GraphValue};
 export interface GraphChange {kind:GraphKind;id:string;before:PresentValue;after:PresentValue;}
 export interface ViewChange {kind:'view';id:string;before:{present:false}|{present:true;value:ViewDefinition};after:{present:true;value:ViewDefinition};}
-export type WorkspaceChange = GraphChange|ViewChange;
+export interface ContextChange {kind:'context';id:string;before:{present:false}|{present:true;value:ResearchContextDocument};after:{present:true;value:ResearchContextDocument};versionsAdded:ResearchContextDocument[];}
+export type WorkspaceChange = GraphChange|ViewChange|ContextChange;
 export type ViewEditOperation = {type:'view.edit';viewId:string;operations:ViewOp[]};
-export type WorkspaceOperation = GraphOperation|ViewEditOperation;
+export type ContextUpsertOperation = {type:'context.upsert';document:ResearchContextDocument;expectedVersion?:number};
+export type WorkspaceOperation = GraphOperation|ViewEditOperation|ContextUpsertOperation;
 export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];}
+export interface PreparedContextCommit {contexts:ResearchContextDocument[];contextVersions:ResearchContextDocument[];}
 
 export const workspaceCommandContractVersion=1;
-export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewEditCommand};
+export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewEditCommand,'context.upsert':contextUpsertCommand};
 
 function validateKeys(op:Record<string,unknown>,where:string,command:typeof viewEditCommand):void{
   for(const key of Object.keys(op)){
@@ -145,6 +149,13 @@ function parseWorkspaceOperations(raw:unknown):WorkspaceOperation[]{
   if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
   return raw.map((item,index)=>{
     const where=`operations[${index}]`,op=object(item,where);
+    if(op.type==='context.upsert'){
+      validateKeys(op,where,contextUpsertCommand);
+      parseResearchContextVersion(op.document);
+      if(op.expectedVersion!==undefined&&(typeof op.expectedVersion!=='number'||!Number.isFinite(op.expectedVersion)||op.expectedVersion<0||op.expectedVersion>Number.MAX_SAFE_INTEGER))
+        throw Error(`${where}.expectedVersion must be a nonnegative finite version`);
+      return structuredClone(op) as ContextUpsertOperation;
+    }
     if(op.type!=='view.edit')return parseGraphOperation(op,where);
     validateKeys(op,where,viewEditCommand);
     nonempty(op.viewId,`${where}.viewId`);
@@ -160,6 +171,68 @@ function same(left:unknown,right:unknown):boolean{
   const a=left as Record<string,unknown>,b=right as Record<string,unknown>;
   const keys=Object.keys(a);
   return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&same(a[key],b[key]));
+}
+
+/** Optional properties returned by context parsers may be undefined; JSON omits them. */
+function sameContext(left:unknown,right:unknown):boolean{
+  if(left===right)return true;
+  if(Array.isArray(left)||Array.isArray(right))
+    return Array.isArray(left)&&Array.isArray(right)&&left.length===right.length&&left.every((value,index)=>sameContext(value,right[index]));
+  if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
+  const a=left as Record<string,unknown>,b=right as Record<string,unknown>;
+  const aKeys=Object.keys(a).filter(key=>a[key]!==undefined),bKeys=Object.keys(b).filter(key=>b[key]!==undefined);
+  return aKeys.length===bKeys.length&&aKeys.every(key=>Object.hasOwn(b,key)&&b[key]!==undefined&&sameContext(a[key],b[key]));
+}
+
+function documents(raw:unknown,where:string):ResearchContextDocument[]{
+  if(!Array.isArray(raw))throw Error(`${where} must be an array`);
+  for(const document of raw)parseResearchContextVersion(document);
+  return structuredClone(raw) as ResearchContextDocument[];
+}
+const contextKey=(document:ResearchContextDocument)=>JSON.stringify([document.context.id,document.context.version]);
+
+/** Preserve every archived entry in order and reject conflicting content for the same version. */
+function mergeContextSnapshots(before:ResearchContextDocument[],after:ResearchContextDocument[],archives:ResearchContextDocument[]):ResearchContextDocument[]{
+  const beforeById=new Map<string,ResearchContextDocument>();
+  for(const document of before){
+    if(beforeById.has(document.context.id))throw Error(`duplicate context id ${document.context.id}`);
+    beforeById.set(document.context.id,document);
+  }
+  const afterById=new Map<string,ResearchContextDocument>();
+  for(const document of after){
+    if(afterById.has(document.context.id))throw Error(`duplicate context id ${document.context.id}`);
+    afterById.set(document.context.id,document);
+  }
+  const versions=new Map<string,ResearchContextDocument>();
+  function remember(document:ResearchContextDocument):boolean{
+    const key=contextKey(document),existing=versions.get(key);
+    if(existing&&!sameContext(existing,document))throw Error(`conflicting context version ${document.context.id}@${document.context.version}`);
+    if(existing)return false;
+    versions.set(key,document);return true;
+  }
+  for(const document of archives)remember(document);
+  // Check all active identities too, including unchanged documents.
+  for(const document of before)remember(document);
+  for(const document of after)remember(document);
+  const affected=new Set([...beforeById.keys(),...afterById.keys()].filter(id=>!sameContext(beforeById.get(id),afterById.get(id))));
+  const result=structuredClone(archives);
+  const stored=new Set(archives.map(contextKey));
+  for(const document of [...before,...after]){
+    const key=contextKey(document);
+    if(affected.has(document.context.id)&&!stored.has(key)){
+      result.push(structuredClone(document));stored.add(key);
+    }
+  }
+  return result;
+}
+
+/** Validate a GUI's proposed full document set without changing its undo/redo state. */
+export function prepareContextCommit(proposed:unknown,current:unknown,archived:unknown,refs:ContextReferenceContext):PreparedContextCommit{
+  const next=documents(proposed,'proposed contexts');
+  const previous=documents(current,'current contexts');
+  const versions=documents(archived,'context versions');
+  parseResearchContextDocuments(next,refs);
+  return {contexts:next,contextVersions:mergeContextSnapshots(previous,next,versions)};
 }
 function value(snapshot:GraphSnapshot,schema:ReturnType<WorkspaceEditor['schema']['toJSON']>,kind:GraphKind,id:string):PresentValue{
   const entry=kind==='record'?snapshot.records.get(id):kind==='relation'?snapshot.relations.get(id):kind==='source'?snapshot.sources.get(id):
@@ -182,7 +255,7 @@ function updateTypes(original:unknown,definitions:(TypeDefinition|RelationTypeDe
 }
 
 /**
- * Prepare one isolated graph transaction and ordered view edits. Only changed resources
+ * Prepare one isolated graph transaction and ordered view/context edits. Only changed resources
  * are replaced; omitted properties, nulls, non-target resources and array order remain as supplied.
  */
 export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspace{
@@ -191,7 +264,7 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
   const workspace=structuredClone(input);
   const {editor,views}=importWorkspaceJson(JSON.stringify(workspace),'local.workspace');
   const operations=parseWorkspaceOperations(raw);
-  const graphOperations=operations.filter((op):op is GraphOperation=>op.type!=='view.edit');
+  const graphOperations=operations.filter((op):op is GraphOperation=>op.type!=='view.edit'&&op.type!=='context.upsert');
   const before=editor.snapshot,beforeSchema=editor.schema.toJSON();
   if(graphOperations.length)executeGraphBatch(editor,graphOperations);
   const after=editor.snapshot,afterSchema=editor.schema.toJSON();
@@ -244,6 +317,35 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
     if(changedViews.size){
       if(implicit)workspace.views=[changedViews.get('default')!];
       else workspace.views=(workspace.views as ViewDefinition[]).map(view=>changedViews.get(view.id)??view);
+    }
+  }
+  const contextOperations=operations.filter((op):op is ContextUpsertOperation=>op.type==='context.upsert');
+  if(contextOperations.length){
+    const original=documents(workspace.contexts===undefined?[]:workspace.contexts,'current contexts');
+    const originalVersions=documents(workspace.contextVersions===undefined?[]:workspace.contextVersions,'context versions');
+    let active=structuredClone(original),versions=structuredClone(originalVersions);
+    const touched=new Set<string>();
+    for(const op of contextOperations){
+      const document=structuredClone(op.document),id=document.context.id;
+      const previous=active.find(item=>item.context.id===id);
+      const actual=previous?.context.version??0;
+      if(op.expectedVersion!==undefined&&op.expectedVersion!==actual)
+        throw Error(`stale context version ${id}: expected ${op.expectedVersion}, actual ${actual}`);
+      const next=previous?active.map(item=>item.context.id===id?document:item):[...active,document];
+      versions=mergeContextSnapshots(active,next,versions);
+      active=next;touched.add(id);
+    }
+    const refs:ContextReferenceContext={recordIds:new Set(after.records.keys()),relationIds:new Set(after.relations.keys()),sourceIds:new Set(after.sources.keys())};
+    const committed=prepareContextCommit(active,active,versions,refs);
+    if(!sameContext(original,committed.contexts))workspace.contexts=committed.contexts;
+    if(!sameContext(originalVersions,committed.contextVersions))workspace.contextVersions=committed.contextVersions;
+    const added=committed.contextVersions.slice(originalVersions.length);
+    for(const id of touched){
+      const previous=original.find(item=>item.context.id===id),next=committed.contexts.find(item=>item.context.id===id)!;
+      const versionsAdded=added.filter(item=>item.context.id===id);
+      if(!sameContext(previous,next)||versionsAdded.length)
+        changes.push({kind:'context',id,before:previous?{present:true,value:structuredClone(previous)}:{present:false},
+          after:{present:true,value:structuredClone(next)},versionsAdded:structuredClone(versionsAdded)});
     }
   }
   return {workspace,changes};

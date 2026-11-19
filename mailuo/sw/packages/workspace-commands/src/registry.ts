@@ -74,6 +74,29 @@ export const viewEditCommand=operation('view.edit','Apply an ordered list of edi
   operations:{type:'array',minItems:1,items:{oneOf:Object.values(viewCommandRegistry).map(command=>command.input)}},
 });
 
+const contextLists=['sections','memberships','claims','anchors','paths','views'];
+export const contextUpsertCommand=operation(
+  'context.upsert','Save a complete research context document. Expected version 0 requires that this context is absent.', ['document'],{
+    document:{
+      type:'object',required:['format','formatVersion','context',...contextLists],
+      properties:{
+        format:{const:'mailuo-research-context'},formatVersion:{const:'0.1'},
+        context:{
+          type:'object',required:['id','typeId','label','focusRecordIds','macroAnchorIds','status','author','version','createdAt','updatedAt'],
+          properties:{
+            id:identifier,typeId:identifier,label:identifier,author:identifier,
+            version:{type:'number',minimum:1,maximum:Number.MAX_SAFE_INTEGER},
+            focusRecordIds:{type:'array',items:identifier},macroAnchorIds:{type:'array',minItems:2,items:identifier},
+            status:{enum:['draft','in_review','published']},createdAt:identifier,updatedAt:identifier,
+          },
+        },
+        ...Object.fromEntries([...contextLists,'episodes'].map(name=>[name,{type:'array',items:{type:'object'}}])),
+      },
+    },
+    expectedVersion:{type:'number',minimum:0,maximum:Number.MAX_SAFE_INTEGER},
+  },
+);
+
 export function hasCommand<T extends object>(registry:T,type:unknown):type is keyof T{
   return typeof type==='string'&&Object.hasOwn(registry,type);
 }
