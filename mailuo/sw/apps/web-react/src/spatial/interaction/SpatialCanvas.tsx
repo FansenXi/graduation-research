@@ -403,7 +403,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           userInteractedRef.current=true;
           const id=source==="wheel"?propsRef.current.contextRouteRecordId:undefined;
           const adapter=adapterRef.current;
-          const target=id?(adapter?.nodePositions.get(id)??adapter?.macroPositions.get(propsRef.current.contextEntryId??'')):undefined;
+          const rig=rigRef.current;
+          const props=propsRef.current;
+          const section=adapter?.projection.nodes.find(node=>node.renderId==='group:'+props.contextRouteSectionId);
+          const macroId=props.selectedId?props.resolveMacroTarget?.(props.selectedId):undefined;
+          const macro=adapter?.macroPositions.get(macroId??props.contextEntryId??'');
+          const entering=rig&&adapter&&rig.getState().zoom<adapter.semantic.enterZoom;
+          const target=id?(factor>1?macro:(entering?section?.position:undefined)??adapter?.nodePositions.get(id)??macro):undefined;
           rigRef.current?.zoomAt(factor,id?null:anchor,target);
         },
         pan:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.panBy(dx,dy);},

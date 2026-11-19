@@ -388,10 +388,11 @@ export class CameraRig implements CameraRigLike {
       newDistance=clamp(oldDistance*factor,limits.min,limits.max);
     }
     const k=newDistance/Math.max(EPSILON,oldDistance);
-    if(routeTarget&&k<1){
-      this.goal.tx+=(routeTarget[0]-this.goal.tx)*(1-k);
-      this.goal.ty+=(routeTarget[1]-this.goal.ty)*(1-k);
-      this.goal.tz+=(routeTarget[2]-this.goal.tz)*(1-k);
+    if(routeTarget){
+      const progress=1-Math.min(k,1/k);
+      this.goal.tx+=(routeTarget[0]-this.goal.tx)*progress;
+      this.goal.ty+=(routeTarget[1]-this.goal.ty)*progress;
+      this.goal.tz+=(routeTarget[2]-this.goal.tz)*progress;
     }else if(!routeTarget&&anchor&&Math.abs(k-1)>1e-4){
       const world=this.screenToPlane(anchor,this.goal);
       if(world){

@@ -532,6 +532,7 @@ function App(){
         resolveMacroTarget={contextMacroTarget}
         contextEntryId={entryAnchor||undefined}
         contextRouteRecordId={contextRouteRecordId}
+        contextRouteSectionId={routeSection?.id}
         view={renderView??ws.view}
         presentation={ws.presentation}
         organization={ws.organization}
@@ -546,11 +547,15 @@ function App(){
         reducedMotion={reducedMotion}
         onSelect={id=>{
           const section=context?.sections.find(item=>'group:'+item.id===id);
-          if(section){setUnitTrail([]);setUnitScope({contextId,sectionId:section.id});}
+          if(section){setUnitTrail([]);setUnitScope({contextId,sectionId:section.id});setSelected(id??"");}
           else setSelected(id??'');
         }}
         onSemanticZoom={setZoom}
-        onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
+        onLevelChange={level=>{
+          if(level!=="overview"&&scopedSection&&selected==="group:"+scopedSection.id&&contextRouteRecordId){
+            setSelected(contextRouteRecordId);
+          }
+        }}
         onFallback={reason=>{setRenderer('2d');try{window.localStorage.setItem('mailuo.renderer.v1','2d');}catch{/* ignore */}setNotice(`三维渲染不可用：${reason}；已切换到二维模式`);}}
       />
       :<CanvasAtlas ws={ws} projection={projection} view={renderView??ws.view} zoom={zoom} onZoom={onAtlasZoom} selected={selected} onSelect={setSelected} controls={atlas} dimContext={!!scopedSection}/>):<div className="loading">正在装载知识网络…</div>}
