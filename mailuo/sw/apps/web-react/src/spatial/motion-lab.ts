@@ -87,6 +87,62 @@ const backgroundNode=new MeshBasicMaterial({color:'#899ba5',transparent:true,opa
 const backgroundEdge=new LineBasicMaterial({color:'#8396a2',transparent:true,opacity:.23});
 let displayedSection=-1;
 let selectedMember:Mesh|undefined;
+const MIN_MEMBER_GAP=.34;
+type MemberEdge={source:string;target:string};
+
+function separateMembers(nodes:Map<string,Mesh>){
+  const placed:Vector3[]=[];
+  const ordered=[...nodes].sort(([a],[b])=>Number(featuredIds.includes(b))-Number(featuredIds.includes(a)));
+  for(const [id,node] of ordered){
+    const origin=node.position.clone();
+    if(!featuredIds.includes(id)){
+      for(let ring=1;placed.some(point=>point.distanceTo(node.position)<MIN_MEMBER_GAP);ring++){
+        const candidates=ring*8;
+        for(let i=0;i<candidates;i++){
+          const angle=2*Math.PI*i/candidates;
+          node.position.set(origin.x+Math.cos(angle)*ring*MIN_MEMBER_GAP,origin.y+Math.sin(angle)*ring*MIN_MEMBER_GAP,0);
+          if(placed.every(point=>point.distanceTo(node.position)>=MIN_MEMBER_GAP))break;
+        }
+      }
+    }
+    placed.push(node.position);
+  }
+}
+
+function countCrossings(nodes:Map<string,Mesh>,edges:MemberEdge[]){
+  const side=(a:Vector3,b:Vector3,c:Vector3)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  let count=0;
+  for(const [index,edge] of edges.entries()){
+    const a=nodes.get(edge.source)!.position,b=nodes.get(edge.target)!.position;
+    for(const other of edges.slice(index+1)){
+      const c=nodes.get(other.source)!.position,d=nodes.get(other.target)!.position;
+      if(side(a,b,c)*side(a,b,d)<-1e-8&&side(c,d,a)*side(c,d,b)<-1e-8)count++;
+    }
+  }
+  return count;
+}
+
+function reduceCrossings(nodes:Map<string,Mesh>,edges:MemberEdge[]){
+  const movable=[...nodes].filter(([id])=>!featuredIds.includes(id)).map(([,node])=>node);
+  const length=()=>edges.reduce((sum,{source,target})=>sum+nodes.get(source)!.position.distanceTo(nodes.get(target)!.position),0);
+  let crossings=countCrossings(nodes,edges),totalLength=length();
+  for(let pass=0;pass<2;pass++){
+    for(const [index,a] of movable.entries())for(const b of movable.slice(index+1)){
+      const position=a.position.clone();
+      a.position.copy(b.position);
+      b.position.copy(position);
+      const next=countCrossings(nodes,edges),nextLength=length();
+      if(next<crossings&&nextLength<=totalLength*1.15){
+        crossings=next;
+        totalLength=nextLength;
+      }else{
+        b.position.copy(a.position);
+        a.position.copy(position);
+      }
+    }
+  }
+  return crossings;
+}
 void loadInitial('history-seed').then(async workspace=>{
   const context=workspace.contexts?.find(document=>document.context.id==='context:timekeeping');
   if(!context)return;
@@ -134,6 +190,15 @@ void loadInitial('history-seed').then(async workspace=>{
     nodes.set(id,node);
     microGraph.add(node);
   }
+  separateMembers(nodes);
+  const renderedEdges=[...relations.values()].flatMap(relation=>{
+    const ids=[...new Set(Object.values(relation.roles).flat())];
+    return ids.length===2&&ids.every(id=>nodes.has(id))?[{source:ids[0]!,target:ids[1]!}]:[];
+  });
+  sectionPanel.dataset.crossingsBefore=String(countCrossings(nodes,renderedEdges));
+  sectionPanel.dataset.crossingsAfter=String(reduceCrossings(nodes,renderedEdges));
+  const points=[...nodes.values()].map(node=>node.position);
+  sectionPanel.dataset.minimumGap=String(Math.min(...points.flatMap((a,index)=>points.slice(index+1).map(b=>a.distanceTo(b)))));
   for(const relation of relations.values()){
     const ids=[...new Set(Object.values(relation.roles).flat())];
     if(ids.length<2||!ids.every(id=>nodes.has(id)))continue;

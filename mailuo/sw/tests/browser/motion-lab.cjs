@@ -78,6 +78,13 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   assert.equal(Number(await page.locator('#section-members').getAttribute('data-graph-members')),memberCount);
   const networkCount=Number(await page.locator('#section-members').getAttribute('data-network-members'));
   assert.ok(networkCount>memberCount,'unfocused records remain in the shared network');
+  const panel=page.locator('#section-members');
+  const gap=Number(await panel.getAttribute('data-minimum-gap'));
+  const before=Number(await panel.getAttribute('data-crossings-before'));
+  const after=Number(await panel.getAttribute('data-crossings-after'));
+  assert.ok(gap>=.34-1e-8,'layout must preserve minimum node separation');
+  assert.ok(after<before,'layout should reduce crossings in the shared timekeeping network');
+  console.log('PASS layout separation and crossing reduction', {gap,before,after});
   if(evidenceDir){
     fs.mkdirSync(evidenceDir,{recursive:true});
     await page.screenshot({path:path.join(evidenceDir,'motion-lab-shared-network.png')});
