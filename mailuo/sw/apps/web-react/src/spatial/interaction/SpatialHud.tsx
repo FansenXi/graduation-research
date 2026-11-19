@@ -91,7 +91,9 @@ export function SpatialHud(props:SpatialHudProps){
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[props.throttleMs]);
 
-  const currentLayer=readout.layers.find(layer=>layer.semanticLevel===props.level)?.label??LEVEL_LABELS[props.level]??props.level;
+  const currentLayer=props.runtime.adapter?.authoredLayers
+    ? readout.layers.filter(layer=>layer.weight>.5).map(layer=>layer.label).join('、')||'图层已隐藏'
+    : readout.layers.find(layer=>layer.semanticLevel===props.level)?.label??LEVEL_LABELS[props.level]??props.level;
   const hasGroups=props.runtime.projection?.nodes.some(node=>node.kind==='group')??false;
   return <div className="spatial-hud" data-spatial-ui="1" aria-label="三维视图控制">
     <div className="spatial-breadcrumb">

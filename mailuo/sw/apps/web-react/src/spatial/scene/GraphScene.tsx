@@ -40,6 +40,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const edgeCache = useRef(new Map<string, SpatialEdge>());
   const previousLevel = useRef('');
   const edgeIds=useMemo(()=>new Set(projection.edges.map(edge=>edge.renderId)),[projection.edges]);
+  const branchEndpoints=useMemo(()=>new Map(projection.edges.map(edge=>[edge.renderId,new Set(edge.endpointRenderIds)])),[projection.edges]);
   const relationEndpoints=useMemo(()=>{
     const participants=new Map<string,Set<string>>();
     for(const edge of projection.edges){
@@ -74,7 +75,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   }, [runtime, projection, adapter, camera, reducedMotion, motion.detailEnterMs, motion.detailExitMs, nodeTransitions, layerTransitions]);
 
   useEffect(()=>{
-    runtime.pickRelation=(point,accept)=>edgeRef.current?.pick(point,accept)??null;
+    runtime.pickRelation=(point,accept)=>edgeRef.current?.pick(point,accept)??[];
     return ()=>{runtime.pickRelation=null;};
   },[runtime]);
 
@@ -152,7 +153,9 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
 
     const researchLayerId = projection.layers.find(layer => layer.semanticLevel === 'research')?.id;
     const detailWeight=researchLayerId?(layerWeights.get(researchLayerId)??0):0;
-    const selectedEndpoints=runtime.selectedRelationId?relationEndpoints.get(runtime.selectedRelationId):undefined;
+    const selectedBranch=runtime.selectedRelationRenderId;
+    const selectedEndpoints=selectedBranch?branchEndpoints.get(selectedBranch)
+      :runtime.selectedRelationId?relationEndpoints.get(runtime.selectedRelationId):undefined;
     const researchCenter = projection.researchCenter ?? [0, 0, 0];
     const extraZoom = camera.getExtraZoom?.() ?? 1;
     const layerGain = 1 + (Math.min(1.8, Math.max(1, extraZoom)) - 1) * .65;
@@ -211,7 +214,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const cameraState = camera.getState();
     const pxPerWorld = (size.height || 900) / Math.max(.001, 2 * cameraState.distance * Math.tan((camera.camera.fov * Math.PI / 180) / 2));
     nodeRef.current?.update(fadingNodes.length?[...projection.nodes,...fadingNodes]:projection.nodes, frames, quality, { pxPerWorld, zoom: cameraState.zoom, focusDepth: cameraState.distance, extraZoom });
-    edgeRef.current?.update(fadingEdges.length?[...projection.edges,...fadingEdges]:projection.edges, frames, dt, elapsedRef.current, reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null);
+    edgeRef.current?.update(fadingEdges.length?[...projection.edges,...fadingEdges]:projection.edges, frames, dt, elapsedRef.current, reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);
 
     const stats = statsRef.current;
     const now = performance.now();

@@ -69,6 +69,7 @@ function parseView(view:ViewDefinition,records:ReadonlyMap<ID,RecordEntity>,rela
 export interface AdapterInput {
   view:ViewDefinition;
   graph:GraphProjection;
+  authoredProjection?:SpatialProjection;
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
   selectedId?:string|null;
@@ -83,7 +84,7 @@ export interface AdapterInput {
 export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
   const parsed=parseView(input.view,input.records,input.relations);
   const presentation=input.presentation??presentationForView(input.view);
-  let projection=composeSpatialProjection({
+  let projection=input.authoredProjection??composeSpatialProjection({
     graph:input.graph,
     records:input.records,
     relations:input.relations,
@@ -104,7 +105,7 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
   const organizationView=presentation.organizationView;
   const requestedLineage=typeof window!=='undefined'?new URLSearchParams(window.location.search).get('lineage'):null;
   const lineageId=requestedLineage&&requestedLineage!=='none'?requestedLineage:organizationView?.defaultLineageId;
-  const lineage=(input.organization?.lineages??[]).find(candidate=>candidate.id===lineageId)??null;
+  const lineage=input.authoredProjection?null:(input.organization?.lineages??[]).find(candidate=>candidate.id===lineageId)??null;
   const lineageState:{active:boolean;keep:Set<string>} = {active:!!lineage,keep:new Set()};
   if(lineage){
     if(organizationView?.lineageIds?.length&&lineageId&&!organizationView.lineageIds.includes(lineageId))throw Error(`organization lineage ${lineageId} is not allowed by view.presentation.organizationView.lineageIds`);
@@ -179,18 +180,24 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
     projection={...projection,nodes:keptNodes,edges,stems,researchCenter:center,detailCenters:centers,lineageId:lineage.id,focusDepth:planeDepth,layers:projection.layers.map(layer=>layer.semanticLevel==='overview'?{...layer,weightTarget:input.level==='research'?(organizationView?.skeletonLayerWeight??.55):1}:layer)};
   }
 
-  const connectionExpansions=validateConnectionExpansions(presentation.connectionExpansions,{
+  const connectionExpansions=input.authoredProjection?[]:validateConnectionExpansions(presentation.connectionExpansions,{
     records:input.records,relations:input.relations,tiers:parsed.tiers,
   });
   const labels=new Map<string,LabelRecord>();
+  const occurrences=new Map<ID,number>();
+  if(input.authoredProjection)for(const node of projection.nodes)if(node.entityId)
+    occurrences.set(node.entityId,(occurrences.get(node.entityId)??0)+1);
   for(const node of projection.nodes){
     if(node.kind==='record'&&node.entityId){
       const record=input.records.get(node.entityId);
-      const subParts=[formatYearLabel(resolveDateNumber(record,presentation)),resolveTypeLabelWithLegacy(record,presentation)??(record?.typeId?.split('.').pop()??'')].filter(Boolean);
+      const layerName=input.authoredProjection?.layers.find(layer=>layer.id===node.layerId)?.label;
+      const shared=(occurrences.get(node.entityId)??0)>1;
+      const name=resolveRecordLabel(record,presentation)||node.entityId;
+      const subParts=[shared?undefined:layerName,formatYearLabel(resolveDateNumber(record,presentation)),resolveTypeLabelWithLegacy(record,presentation)??(record?.typeId?.split('.').pop()??'')].filter(Boolean);
       labels.set(node.renderId,{
         renderId:node.renderId,
         entityId:node.entityId,
-        label:resolveRecordLabel(record,presentation)||node.entityId,
+        label:shared&&layerName?`${name} · ${layerName}`:name,
         subLabel:subParts.join(' · '),
         priority:node.priority,
         layerId:node.layerId,
@@ -223,12 +230,16 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
     if(!node.entityId)continue;
     // View-only sunk-anchor proxies must not replace the real macro coordinates.
     if(node.renderId.startsWith('anchor:'))continue;
-    nodePositions.set(node.entityId,node.position);
-    if(node.semanticLevel===0)macroPositions.set(node.entityId,node.position);
+    if(!input.authoredProjection||!nodePositions.has(node.entityId))nodePositions.set(node.entityId,node.position);
+    if(node.semanticLevel===0&&(!input.authoredProjection||!macroPositions.has(node.entityId)))macroPositions.set(node.entityId,node.position);
   }
   const macroBounds:Bounds3|null=lineageMacroBounds??boundsOf(projection.nodes.filter(node=>node.semanticLevel===0));
-  const researchBounds:Bounds3|null=boundsOf(projection.nodes.filter(node=>node.layerId===parsed.researchLayerId));
+  const researchBounds:Bounds3|null=input.authoredProjection?null:boundsOf(projection.nodes.filter(node=>node.layerId===parsed.researchLayerId));
+  const authoredLayers=input.authoredProjection?.layers.map(layer=>({
+    id:layer.id,label:layer.label,depth:layer.depth,semanticLevel:layer.semanticLevel,localScale:1,
+  }));
   return {
+    authoredLayers:!!input.authoredProjection,
     projection,
     labels,
     recordLabel:id=>{
@@ -239,17 +250,17 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
     nodePositions,
     macroBounds,
     researchBounds,
-    anchors:parsed.anchors,
-    groups:(parsed.spatial.groups??[]).map(group=>{
+    anchors:input.authoredProjection?[]:parsed.anchors,
+    groups:(input.authoredProjection?[]:parsed.spatial.groups??[]).map(group=>{
       const node=projection.nodes.find(candidate=>candidate.renderId===`group:${group.id}`);
       return {id:group.id,renderId:`group:${group.id}`,label:group.label,position:node?.position??([0,0,0] as Vec3),macroIds:[...group.macroIds],memberIds:[...(group.memberIds??[])]};
     }),
     layers:projection.layers,
-    semantic:parsed.semantic,
-    spatialConfig:parsed.spatial,
+    semantic:input.authoredProjection?{...parsed.semantic,granularityField:'',detailTiers:[],overviewTiers:[]}:parsed.semantic,
+    spatialConfig:authoredLayers?{...parsed.spatial,layers:authoredLayers,groups:[]}:parsed.spatial,
     visuals:parsed.visuals,
     presentation,
     connectionExpansions:<ConnectionExpansionConfig[]>connectionExpansions,
-    warnings:parsed.warnings,
+    warnings:input.authoredProjection?[]:parsed.warnings,
   };
 }

@@ -8,6 +8,7 @@ import type {SpatialAdapterResult} from './contracts.js';
 
 /** Layer label comes from view policy (`view.spatial.layers`), not from renderer copy. */
 function layerLabel(adapter:SpatialAdapterResult,level:string):string{
+  if(adapter.authoredLayers)return adapter.layers.filter(layer=>layer.weightTarget>0).map(layer=>layer.label??layer.id).join('、')||'图层已隐藏';
   const layer=adapter.spatialConfig.layers.find(candidate=>candidate.semanticLevel===level)??adapter.spatialConfig.layers[0];
   return layer?.label??level;
 }
@@ -36,6 +37,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
         view:props.view,
         organization:props.organization,
         graph:props.graph,
+        authoredProjection:props.authoredProjection,
         records:props.records,
         relations:props.relations,
         selectedId:props.selectedId,
@@ -49,7 +51,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       setAdapterError(String(error));
       return null;
     }
-  },[props.view,props.presentation,props.organization,props.graph,props.records,props.relations,props.selectedId,props.level,props.semanticZoom]);
+  },[props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.records,props.relations,props.selectedId,props.level,props.semanticZoom]);
 
 
   useEffect(()=>{
@@ -116,6 +118,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       contextEntryId={props.contextEntryId}
       onSelect={props.onSelect}
       selectedRelationId={props.selectedRelationId}
+      selectedRelationRenderId={props.selectedRelationRenderId}
       relationIds={relationIds}
       onSelectRelation={props.onSelectRelation}
       suppressDoubleSelectNavigation={props.suppressDoubleSelectNavigation}
@@ -127,7 +130,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
     />
     <div className="spatial-meta" aria-hidden="true">
       <span>{layerLabel(adapter,props.level)}</span>
-      <span>{adapter.projection.nodes.filter(node=>node.entityId).length} 个对象</span>
+      <span>{adapter.projection.nodes.filter(node=>node.entityId).length} {adapter.authoredLayers?'个节点':'个对象'}</span>
       {stats&&<span>{stats.fps.toFixed(0)} fps</span>}
       <span>{qualityTier==='lite'?'精简渲染':'二维'}</span>
     </div>

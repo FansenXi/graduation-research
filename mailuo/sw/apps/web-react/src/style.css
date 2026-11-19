@@ -59,6 +59,13 @@
 .canvas-relation-inspector p,.canvas-relation-inspector li{font-size:12px;line-height:1.6;overflow-wrap:anywhere}
 .canvas-relation-inspector ul{padding-inline-start:18px;margin-block:6px}
 .canvas-relation-inspector a{color:#d6c099}
+.relation-line-scope { margin: 12px 36px 0 18px; font-size: 11px; }
+.relation-line-scope div { display: grid; grid-template-columns: 58px 1fr; gap: 6px; margin: 3px 0; }
+.relation-line-scope dt { color: #aab9bf; }
+.relation-line-scope dd { margin: 0; overflow-wrap: anywhere; }
+.authored-layers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.authored-layers button[aria-pressed="true"] { border-color: #bfa774; color: #f2e7cf; }
+.authored-layers button[aria-pressed="false"] { opacity: .64; }
 .relation-close{position:absolute;right:8px;top:8px;padding:3px 8px;border:0;border-radius:4px;background:#25343e;color:#ebeff0;font-size:16px}
 .relation-participants{margin:0;font-size:12px}
 .relation-participants>div{display:grid;grid-template-columns:minmax(48px,auto) 1fr;gap:8px;padding:7px 0;border-bottom:1px solid #30404a}
