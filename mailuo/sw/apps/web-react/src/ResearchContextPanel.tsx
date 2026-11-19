@@ -1,5 +1,5 @@
-import {useState} from 'react';
-import {parseResearchContextDocuments,type ContextProjectionState,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {parseResearchContextDocuments,type ContextProjectionState,type ContextView,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {contextReferences,updateView,type Workspace} from './workspace';
 import type {Position} from '../../../packages/layout-engine/src/index.js';
 
@@ -8,6 +8,8 @@ type Props={
   document?:ResearchContextDocument;
   state?:ContextProjectionState;
   onChoose:(id:string)=>void;
+  activeViewId?:string;
+  onChooseView?:(id:string)=>void;
   onSave:(documents:ResearchContextDocument[])=>Promise<void>;
   onFocus:(id:string)=>void;
   onExplore:(id:string,activity:boolean)=>void;
@@ -17,12 +19,13 @@ type Props={
   onFollowSectionRecord:(sectionId:string,recordId?:string)=>void;
   onReturnSection?:()=>void;
   onClearSection:()=>void;
-  onViewChange:()=>void;
+  onViewChange:()=>void|Promise<void>;
 };
 
-type ContextLayout={algorithm:string;positions:Record<string,Position>;fixed:Record<string,Position>};
+type ContextLayout={algorithm:string;positions:Record<string,Position>;fixed?:Record<string,Position>};
+type LayoutSemanticPolicy={overviewTiers?:string[];granularityField?:string};
 
-export function ResearchContextPanel({workspace,document,state,onChoose,onSave,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,onChoose,activeViewId,onChooseView,onSave,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onViewChange}:Props){
   const [draft,setDraft]=useState('');
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
@@ -32,10 +35,21 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
   const documents=workspace.contexts??[];
   const snapshot=workspace.editor.snapshot;
   const [busy,setBusy]=useState(false);
+  const [savedLayoutContext,setSavedLayoutContext]=useState<string>();
+  const contextId=document?.context.id;
+  const layoutScope=useRef<object|null>(null);
+  useLayoutEffect(()=>{
+    layoutScope.current={};
+    return ()=>{layoutScope.current=null;};
+  },[workspace,contextId]);
   const layouts=(workspace.view.contextLayouts??{}) as Record<string,ContextLayout>;
-  const layout=document?layouts[document.context.id]:undefined;
+  const layout=contextId?layouts[contextId]:undefined;
   const members=document?.memberships.filter(member=>member.status!=='rejected'&&member.subject.kind!=='claim')??[];
-  const selectedSections=new Set(members.filter(member=>member.subject.id===selectedId).map(member=>member.sectionId));
+  const activeView=document?.views.find(view=>view.id===activeViewId);
+  const visibleMembers=activeView?members.filter(member=>
+    activeView.visibleSectionIds.includes(member.sectionId)&&
+    (activeView.visibleMembershipIds?.includes(member.id)??true)):members;
+  const selectedSections=new Set(visibleMembers.filter(member=>member.subject.id===selectedId).map(member=>member.sectionId));
   const sharedSections=scopedSectionId&&selectedSections.has(scopedSectionId)
     ?document?.sections.filter(section=>section.id!==scopedSectionId&&selectedSections.has(section.id))??[]:[];
   const relationLinks=[];
@@ -47,7 +61,7 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
       const ids=new Set(Object.values(relation.roles).flat());
       if(!ids.has(selectedId))continue;
       const type=workspace.editor.schema.getRelationType(relation.typeId);
-      for(const member of members){
+      for(const member of visibleMembers){
         const recordId=member.subject.id;
         if(member.sectionId===scopedSectionId||recordId===selectedId||!ids.has(recordId))continue;
         const record=snapshot.records.get(recordId);
@@ -61,43 +75,101 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
       }
     }
   }
-  const [pinId,setPinId]=useState('');
+  const [pinSelection,setPinSelection]=useState<{contextId:string;recordId:string}>();
   const [pinX,setPinX]=useState('');
   const [pinY,setPinY]=useState('');
+  const semantic=workspace.view.semanticProjection as LayoutSemanticPolicy|undefined;
+  const granularityField=semantic?.granularityField??workspace.presentation.fieldRoles.tier;
+  const overviewTiers=semantic?.overviewTiers??['macro'];
+  const layoutNodes=[...new Set(members.map(member=>member.subject.id))].filter(id=>{
+    const record=snapshot.records.get(id);
+    return record&&!overviewTiers.includes(String(record.fields[granularityField]));
+  });
+  const pinId=pinSelection&&pinSelection.contextId===contextId&&layoutNodes.includes(pinSelection.recordId)
+    ?pinSelection.recordId:'';
+  const fixedPoint=layout?.fixed?.[pinId];
+  const savedX=fixedPoint?.x,savedY=fixedPoint?.y;
+  useEffect(()=>{
+    setPinX(savedX===undefined?'':String(savedX));
+    setPinY(savedY===undefined?'':String(savedY));
+  },[contextId,pinId,savedX,savedY]);
 
   function saveLayout(next:ContextLayout){
-    if(!document)return;
-    updateView(workspace,[{type:'view.setting',key:'contextLayouts',value:{...layouts,[document.context.id]:next}}]);
-    onViewChange();
+    if(!contextId)return;
+    const currentLayouts=(workspace.view.contextLayouts??{}) as Record<string,ContextLayout>;
+    updateView(workspace,[{type:'view.setting',key:'contextLayouts',value:{...currentLayouts,[contextId]:next}}]);
+    return onViewChange();
   }
-  async function arrange(){
-    if(!document)return;
-    setBusy(true);setError('');
+  async function applyLayout(action:()=>void|Promise<void>){
+    const scope=layoutScope.current;
+    setBusy(true);
+    setError('');
+    setSavedLayoutContext(undefined);
     try{
-      const {layeredLayout}=await import('../../../packages/layout-engine/src/local-layout.js');
-      const semantic=workspace.view.semanticProjection as {overviewTiers:string[];granularityField:string};
-      const nodes=[...new Set(members.map(member=>member.subject.id))].filter(id=>
-        !semantic.overviewTiers.includes(String(snapshot.records.get(id)?.fields[semantic.granularityField])));
-      const ids=new Set(nodes);
-      const edges=[...snapshot.relations.values()].flatMap(relation=>{
-        const from=relation.roles.source?.[0],to=relation.roles.target?.[0];
-        return from&&to&&ids.has(from)&&ids.has(to)?[{source:from,target:to}]:[];
-      });
-      const anchors=document.context.macroAnchorIds.map(id=>workspace.view.positions[id]).filter((point):point is Position=>!!point);
-      const center=anchors.reduce((point,next)=>({x:point.x+next.x/anchors.length,y:point.y+next.y/anchors.length}),{x:0,y:0});
-      const fixed=layout?.fixed??{};
-      const result=await layeredLayout.layout({nodes,edges,constraints:[
-        {kind:'preference',position:center},
-        ...Object.entries(fixed).filter(([id])=>ids.has(id)).map(([id,position])=>({kind:'fixed' as const,id,position})),
-      ]});
-      if(result.conflicts.length)throw Error(result.conflicts.join('；'));
-      saveLayout({algorithm:layeredLayout.id,positions:result.positions,fixed});
-    }catch(e){setError(String(e));}finally{setBusy(false);}
+      await action();
+      if(scope===layoutScope.current)setSavedLayoutContext(contextId);
+    }catch(error){
+      if(scope===layoutScope.current)setError(String(error));
+    }
+    finally{setBusy(false);}
+  }
+  function changeLayoutHistory(direction:'undo'|'redo'){
+    const editor=workspace.viewEditor;
+    const changed=direction==='undo'?editor.undo():editor.redo();
+    if(!changed)return;
+    workspace.view=editor.view;
+    return onViewChange();
+  }
+  async function arrange(fixed=layout?.fixed??{}){
+    if(!document)return;
+    const scope=layoutScope.current;
+    const originalView=workspace.view;
+    const {layeredLayout}=await import('../../../packages/layout-engine/src/local-layout.js');
+    const nodes=layoutNodes;
+    const ids=new Set(nodes);
+    const edges=[...snapshot.relations.values()].flatMap(relation=>{
+      const from=relation.roles.source?.[0],to=relation.roles.target?.[0];
+      return from&&to&&ids.has(from)&&ids.has(to)?[{source:from,target:to}]:[];
+    });
+    const anchors=document.context.macroAnchorIds.map(id=>originalView.positions[id]).filter((point):point is Position=>!!point);
+    const center=anchors.reduce((point,next)=>({x:point.x+next.x/anchors.length,y:point.y+next.y/anchors.length}),{x:0,y:0});
+    const result=await layeredLayout.layout({nodes,edges,constraints:[
+      {kind:'preference',position:center},
+      ...Object.entries(fixed).filter(([id])=>ids.has(id)).map(([id,position])=>({kind:'fixed' as const,id,position})),
+    ]});
+    if(scope!==layoutScope.current)return;
+    if(result.conflicts.length)throw Error(result.conflicts.join('；'));
+    if(workspace.view!==originalView)throw Error('布局已变更，请重新生成');
+    await saveLayout({algorithm:layeredLayout.id,positions:result.positions,fixed});
   }
   function pin(){
     const x=Number(pinX),y=Number(pinY);
     if(!pinId||!pinX.trim()||!pinY.trim()||!Number.isFinite(x)||!Number.isFinite(y)){setError('请选择记录并填写有效坐标');return;}
-    saveLayout({algorithm:layout?.algorithm??'authored',positions:{...layout?.positions,[pinId]:{x,y}},fixed:{...layout?.fixed,[pinId]:{x,y}}});
+    const overlap=Object.entries(layout?.fixed??{}).find(([id,point])=>id!==pinId&&point.x===x&&point.y===y);
+    if(overlap){
+      setSavedLayoutContext(undefined);
+      setError('此坐标已由另一条记录固定');
+      return;
+    }
+    const point={x,y};
+    const fixed={...layout?.fixed,[pinId]:point};
+    if(layout?.algorithm==='elk-layered'){
+      void applyLayout(()=>arrange(fixed));
+      return;
+    }
+    void applyLayout(()=>saveLayout({algorithm:layout?.algorithm??'existing',positions:{...layout?.positions,[pinId]:point},fixed}));
+  }
+  function unpin(){
+    if(!layout||!fixedPoint)return;
+    const fixed={...layout.fixed};
+    delete fixed[pinId];
+    if(layout.algorithm==='elk-layered'){
+      void applyLayout(()=>arrange(fixed));
+      return;
+    }
+    const positions={...layout.positions};
+    delete positions[pinId];
+    void applyLayout(()=>saveLayout({algorithm:layout.algorithm,positions,fixed}));
   }
 
   function createDraft(){
@@ -182,12 +254,18 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
     setStructured({...structured,context:{...structured.context,anchorIds:anchors.map(anchor=>anchor.id)},anchors});
   }
   function stepMember(resource:ResearchContextDocument,step:ResearchContextDocument['paths'][number]['steps'][number]){
-    const available=resource.memberships.filter(member=>member.status!=='rejected'&&member.subject.kind!=='claim'&&snapshot.records.has(member.subject.id));
+    const available=visibleMembers.filter(member=>snapshot.records.has(member.subject.id));
     if(step.membershipId)return available.find(member=>member.id===step.membershipId);
     if(!step.sectionId)return;
     const section=resource.sections.find(item=>item.id===step.sectionId);
     const members=(section?.membershipIds??[]).map(id=>available.find(member=>member.id===id)).filter(member=>member!==undefined);
     return members.find(member=>member.subject.kind==='activity'||resource.context.activityRecordIds.includes(member.subject.id))??members[0];
+  }
+  function stepIsVisible(step:ResearchContextDocument['paths'][number]['steps'][number]){
+    if(!activeView)return true;
+    if(step.membershipId&&activeView.visibleMembershipIds&&!activeView.visibleMembershipIds.includes(step.membershipId))return false;
+    const sectionId=step.sectionId??document?.memberships.find(member=>member.id===step.membershipId)?.sectionId;
+    return !sectionId||activeView.visibleSectionIds.includes(sectionId);
   }
   function describeStep(resource:ResearchContextDocument,step:ResearchContextDocument['paths'][number]['steps'][number]){
     const member=resource.memberships.find(item=>item.id===step.membershipId);
@@ -199,6 +277,21 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
   function updatePathSteps(pathId:string,steps:ResearchContextDocument['paths'][number]['steps']){
     if(!structured)return;
     setStructured({...structured,paths:structured.paths.map(path=>path.id===pathId?{...path,steps}:path)});
+  }
+  function replaceViews(views:ContextView[]){
+    if(!structured)return;
+    setStructured({...structured,views,context:{...structured.context,viewIds:views.map(view=>view.id)}});
+  }
+  function addView(){
+    if(!structured)return;
+    replaceViews([...structured.views,{
+      id:'view:'+crypto.randomUUID(),contextId:structured.context.id,label:'新研究视角',level:'activity_view',
+      visibleSectionIds:structured.sections.map(section=>section.id),
+    }]);
+  }
+  function updateDraftView(viewId:string,change:Partial<Pick<ContextView,'label'|'visibleSectionIds'>>){
+    if(!structured)return;
+    replaceViews(structured.views.map(view=>view.id===viewId?{...view,...change}:view));
   }
   async function save(version?:ResearchContextDocument){
     if(saving)return;
@@ -235,10 +328,15 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
   }
 
   return <div className="form">
-    <label className="field">专题<select aria-label="专题" value={document?.context.id??''} onChange={event=>{onChoose(event.target.value);setDraft('');setStructured(undefined);}}>
+    <label className="field">专题<select aria-label="专题" value={document?.context.id??''} disabled={busy} onChange={event=>{onChoose(event.target.value);setDraft('');setStructured(undefined);}}>
       <option value="">公共骨架</option>
       {documents.map(item=><option key={item.context.id} value={item.context.id}>{item.context.label}</option>)}
     </select></label>
+    {!draft&&!structured&&document&&document.views.length>0&&onChooseView&&
+      <label className="field">研究视角<select value={activeView?.id??''} onChange={event=>onChooseView(event.target.value)}>
+        <option value="">全部研究单元</option>
+        {document.views.map(view=><option key={view.id} value={view.id}>{view.label}</option>)}
+      </select></label>}
     <button onClick={createDraft}>新建专题</button>{document&&<>
       <button onClick={()=>{setDraft('');setStructured(structuredClone(document));}}>编辑专题</button>
       <button onClick={()=>{setStructured(undefined);setDraft(JSON.stringify(document,null,2));}}>编辑专题 JSON</button></>}
@@ -311,6 +409,28 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
         setStructured({...structured,context:{...structured.context,sectionIds:[...structured.context.sectionIds,id]},
           sections:[...structured.sections,{id,contextId:structured.context.id,label:'新研究单元',order,membershipIds:[]}]});
       }}>添加研究单元</button>
+      <fieldset>
+        <legend>研究视角</legend>
+        {structured.views.map((view,index)=><fieldset key={view.id}>
+          <legend>{view.label||'未命名视角'}</legend>
+          <label className="field">视角名称 {index+1}
+            <input value={view.label} onChange={event=>updateDraftView(view.id,{label:event.target.value})}/>
+          </label>
+          {structured.sections.map(section=><div key={section.id}>
+            <label>
+              <input type="checkbox" aria-label={`视角 ${index+1} · ${section.label}`}
+                checked={view.visibleSectionIds.includes(section.id)}
+                onChange={event=>updateDraftView(view.id,{
+                  visibleSectionIds:structured.sections.filter(item=>item.id===section.id
+                    ?event.target.checked:view.visibleSectionIds.includes(item.id)).map(item=>item.id),
+                })}/>
+              {section.label}
+            </label>
+          </div>)}
+          <button onClick={()=>replaceViews(structured.views.filter(item=>item.id!==view.id))}>移除研究视角 {index+1}</button>
+        </fieldset>)}
+        <button onClick={addView}>添加研究视角</button>
+      </fieldset>
       {structured.paths.map(path=><fieldset key={path.id}>
         <legend>{path.label}</legend>
         <label className="field">路径名称<input value={path.label} onChange={event=>
@@ -355,24 +475,36 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
           </div>)}
       </details>}
       <details><summary>专题布局</summary>
-        <button disabled={busy} onClick={arrange}>应用 ELK 局部分层布局</button>
-        <button disabled={busy||!layout} onClick={()=>saveLayout({algorithm:'existing',positions:layout?.fixed??{},fixed:layout?.fixed??{}})}>使用原布局</button>
-        <label className="field">固定位置记录<select value={pinId} onChange={e=>setPinId(e.target.value)}>
+        <button disabled={busy||!layoutNodes.length} onClick={()=>void applyLayout(()=>arrange())}>应用 ELK 局部分层布局</button>
+        <button disabled={busy||!layout} onClick={()=>void applyLayout(()=>
+          saveLayout({algorithm:'existing',positions:layout?.fixed??{},fixed:layout?.fixed??{}}))}>使用原布局</button>
+        <button disabled={busy||!workspace.viewEditor.canUndo} onClick={()=>void applyLayout(()=>changeLayoutHistory('undo'))}>撤销布局</button>
+        <button disabled={busy||!workspace.viewEditor.canRedo} onClick={()=>void applyLayout(()=>changeLayoutHistory('redo'))}>重做布局</button>
+        <label className="field">固定位置记录<select value={pinId} disabled={busy} onChange={event=>{
+          setError('');
+          setPinSelection({contextId:document.context.id,recordId:event.target.value});
+        }}>
           <option value="">选择细节记录</option>
-          {[...new Set(members.map(member=>member.subject.id))].map(id=><option key={id} value={id}>{String(snapshot.records.get(id)?.fields.name??id)}</option>)}
+          {layoutNodes.map(id=><option key={id} value={id}>{String(snapshot.records.get(id)?.fields.name??id)}{layout?.fixed?.[id]?'（已固定）':''}</option>)}
         </select></label>
-        <label className="field">X<input type="number" value={pinX} onChange={e=>setPinX(e.target.value)}/></label>
-        <label className="field">Y<input type="number" value={pinY} onChange={e=>setPinY(e.target.value)}/></label>
-        <button disabled={busy} onClick={pin}>保存固定位置</button>
+        <label className="field">固定 X 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinX} onChange={e=>setPinX(e.target.value)}/></label>
+        <label className="field">固定 Y 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinY} onChange={e=>setPinY(e.target.value)}/></label>
+        <button disabled={busy||!pinId} onClick={pin}>保存固定位置</button>
+        <button disabled={busy||!fixedPoint} onClick={unpin}>解除固定位置</button>
+        <p className="help" role="status" aria-label="布局保存状态">{busy?'正在保存布局…':savedLayoutContext===contextId?'布局已保存':''}</p>
       </details>
-      {[...document.paths].sort((a,b)=>a.order-b.order).map(path=><details key={path.id}><summary>{path.label}</summary>
-        <ol>{path.steps.map((step,index)=>{
-          const member=stepMember(document,step);
-          const title=describeStep(document,step);
-          return <li key={index}>{member?<button onClick={()=>onExplore(member.subject.id,
-            member.subject.kind==='activity'||document.context.activityRecordIds.includes(member.subject.id))}>{title}</button>:title}</li>;
-        })}</ol>
-      </details>)}
+      {[...document.paths].sort((a,b)=>a.order-b.order).map(path=>{
+        const steps=path.steps.filter(stepIsVisible);
+        if(activeView&&!steps.length)return null;
+        return <details key={path.id}><summary>{path.label}</summary>
+          <ol>{steps.map((step,index)=>{
+            const member=stepMember(document,step);
+            const title=describeStep(document,step);
+            return <li key={index}>{member?<button onClick={()=>onExplore(member.subject.id,
+              member.subject.kind==='activity'||document.context.activityRecordIds.includes(member.subject.id))}>{title}</button>:title}</li>;
+          })}</ol>
+        </details>;
+      })}
       {document.context.coverageGaps?.map(gap=><p className="help" key={gap}>{gap}</p>)}
       {scopedSectionId&&<button onClick={onClearSection}>显示整个专题</button>}
       {onReturnSection&&<button onClick={onReturnSection}>返回上一研究单元</button>}

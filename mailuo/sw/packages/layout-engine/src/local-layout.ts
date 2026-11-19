@@ -67,15 +67,20 @@ export const layeredLayout:LocalLayoutAdapter={
     const positions=Object.fromEntries((result.children??[]).map(node=>[
       node.id,fixed.get(node.id)??{x:center.x+(node.x??0)+36-(result.width??0)/2,y:center.y+(node.y??0)+22-(result.height??0)/2},
     ]));
+    const overlaps=(first:Position,second:Position)=>Math.abs(first.x-second.x)<72&&Math.abs(first.y-second.y)<44;
+    for(const [id,point] of fixed)for(const [other,candidate] of fixed){
+      if(id<other&&overlaps(point,candidate))conflicts.push('固定位置发生重叠 '+id+' / '+other);
+    }
+    const occupied=[...fixed.values()];
+    for(const id of nodes){
+      if(fixed.has(id))continue;
+      const point=positions[id]!;
+      while(occupied.some(other=>overlaps(point,other)))point.y+=64;
+      occupied.push(point);
+    }
     for(const order of orders){
       if(order.slice(1).some((id,index)=>positions[id]!.x<=positions[order[index]!]!.x))
         conflicts.push('布局无法满足阅读顺序 '+order.join(' → '));
-    }
-    for(const [id,point] of fixed)for(const other of nodes){
-      if(other===id)continue;
-      const candidate=positions[other]!;
-      if(Math.abs(point.x-candidate.x)<72&&Math.abs(point.y-candidate.y)<44)
-        conflicts.push('固定位置发生重叠 '+id+' / '+other);
     }
     return {positions:conflicts.length?{}:positions,conflicts};
   },

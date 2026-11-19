@@ -10,6 +10,9 @@ import {loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {ResearchContextPanel} from './ResearchContextPanel';
+import {InstanceImportPanel} from './InstanceImportPanel';
+import {SchemaImportPanel} from './SchemaImportPanel';
+import {RelationSchemaPanel} from './RelationSchemaPanel';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
@@ -248,6 +251,7 @@ function App(){
   };
   const [typeId,setTypeId]=useState(''),[values,setValues]=useState<Record<string,string>>({}),[relationType,setRelationType]=useState(''),[relRoles,setRelRoles]=useState<Record<string,string>>({}),[relationValues,setRelationValues]=useState<Record<string,string>>({});
   const [activeRelationRole,setActiveRelationRole]=useState<string|null>(null);
+  const [editingRelation,setEditingRelation]=useState<RelationEntity>();
   function changeMode(next:Mode){
     if(next!=='relation')setActiveRelationRole(null);
     setMode(next);
@@ -255,6 +259,7 @@ function App(){
   const [newType,setNewType]=useState('research.instrument-trade'),[newLabel,setNewLabel]=useState('仪器交易'),[fieldLines,setFieldLines]=useState('name | string | 名称 | required\namount | quantity | 金额\nnotes | text | 备注');
   const [migrationRename,setMigrationRename]=useState('{}'),[migrationDrop,setMigrationDrop]=useState('[]'),[migrationDefaults,setMigrationDefaults]=useState('{}');
   const [sourceId,setSourceId]=useState('source:new'),[sourceTitle,setSourceTitle]=useState(''),[sourceUri,setSourceUri]=useState('');
+  const [editingSource,setEditingSource]=useState<{id:string;locator:'url'|'uri'|'archive_id'}>();
   const [notice,setNotice]=useState(''),[revision,setRevision]=useState(0),[search,setSearch]=useState('');
   const sourceImport=useRef<HTMLTextAreaElement>(null);
   const fileInput=useRef<HTMLInputElement>(null),atlas=useRef<AtlasController|null>(null);
@@ -383,13 +388,16 @@ function App(){
     setSelected(entryAnchor);
     atlas.current?.zoomTo(Math.max(MIN_SCALE,overviewLevel.minScale*.8));
   }
-  const contextState=context&&contextPolicy?projectContextAtScale(context,contextPolicy,zoom,selected):undefined;
+  const [contextView,setContextView]=useState<{contextId:string;viewId:string}>();
+  const activeContextView=contextView&&contextView.contextId===contextId&&context?.views.some(view=>view.id===contextView.viewId)
+    ?contextView.viewId:undefined;
+  const contextState=context&&contextPolicy?projectContextAtScale(context,contextPolicy,zoom,selected,activeContextView):undefined;
   const projection=useMemo(()=>{
     if(!snapshot)return null;
     const options={zoom,focusIds:[selected],expandedIds:new Set<string>(),viewport:{width:1200,height:750},filters:{}};
     const graph=projector.project(snapshot.records,relationsList,options);
     if(!context||!contextPolicy)return graph;
-    const state=projectContextAtScale(context,contextPolicy,zoom,selected);
+    const state=projectContextAtScale(context,contextPolicy,zoom,selected,activeContextView);
     const members=new Set(state.visibleMembershipIds);
     const ids=new Set(graph.nodes.flatMap(node=>{
       const record=node.entityId?snapshot.records.get(node.entityId):undefined;
@@ -398,7 +406,7 @@ function App(){
     for(const member of context.memberships)if(members.has(member.id)&&(!scopedSection||member.sectionId===scopedSection.id)&&member.subject.kind!=='claim')ids.add(member.subject.id);
     const organized=adjacencyProjection.project(snapshot.records,relationsList,{...options,focusIds:[],expandedIds:ids});
     return {...organized,level:graph.level,hiddenCount:snapshot.records.size-ids.size};
-  },[snapshot,relationsList,zoom,selected,projector,context,contextPolicy,scopedSection]);
+  },[snapshot,relationsList,zoom,selected,projector,context,contextPolicy,scopedSection,activeContextView]);
   useEffect(()=>{
     const id=pendingPanelFocus.current;
     if(!id||id!==selected||!spatialReady||!projection?.nodes.some(node=>node.entityId===id))return;
@@ -422,9 +430,39 @@ function App(){
     const local=Object.fromEntries(Object.entries(saved).filter(([id,point])=>memberIds.has(id)
       && !isOverviewRecord(id)
       && Number.isFinite(point?.x)&&Number.isFinite(point?.y)));
-    return {...ws.view,positions:{...positions,...local},contextPositionIds:Object.keys(local),crossScaleAnchors,spatial:{...spatial,groups:[]}};
+    return {...ws.view,positions:{...positions,...local},contextPositionIds:Object.keys(local),
+      contextMemberIds:[...memberIds],crossScaleAnchors,spatial:{...spatial,groups:[]}};
   },[ws?.view,context,contextPolicy,projector,snapshot]);
-  const transact=(fn:(ed:WorkspaceEditor)=>void)=>{if(!ws)return;try{fn(ws.editor);setRevision(x=>x+1);setNotice('已更新工作区');}catch(e){setNotice(`操作未执行：${String(e)}`);}};
+  const atlasView=useMemo(()=>{
+    if(renderer!=='2d'||!renderView||!snapshot)return renderView;
+    const members=new Set(Array.isArray(renderView.contextMemberIds)?renderView.contextMemberIds:[]);
+    const tier=projector.config.granularityField;
+    const ids=[...snapshot.records.values()].filter(record=>!context||members.has(record.id)||
+      projector.config.overviewTiers.includes(String(record.fields[tier]))).map(record=>record.id);
+    const graph:GraphProjection={nodes:ids.map(entityId=>({entityId,renderId:`record:${entityId}`,kind:'record'})),edges:[]};
+    const anchorId=context?.context.macroAnchorIds[0];
+    const fixed=context&&renderView.contextLayouts
+      ?(renderView.contextLayouts as Record<string,{fixed?:Record<string,Point>}>)[context.context.id]?.fixed??{}
+      :{};
+    const pinned=Object.values(fixed);
+    const positions=Object.fromEntries(Object.entries(renderView.positions).filter(([id,point])=>
+      !members.has(id)||Object.hasOwn(fixed,id)||!pinned.some(pin=>Math.hypot(point.x-pin.x,point.y-pin.y)<54)));
+    return new IncrementalLayout().compute(graph,{...renderView,positions},{anchorId});
+  },[context,projector,renderer,renderView,snapshot]);
+  async function persistViewChange(){
+    if(!ws)return;
+    if(importingWorkspace.current)throw Error('请在导入完成后再编辑布局');
+    clearTimeout(autoSaveTimer.current);
+    setRevision(value=>value+1);
+    await saveLocal({session:ws.editor.exportSession(),viewSession:ws.viewEditor.exportSession(),
+      organization:ws.organization??null,contexts:ws.contexts??[],contextVersions:ws.contextVersions});
+  }
+  const transact=(fn:(ed:WorkspaceEditor)=>void)=>{
+    if(!ws)return;
+    if(importingWorkspace.current){setNotice('请在工作区导入完成后再编辑');return;}
+    try{fn(ws.editor);setRevision(x=>x+1);setNotice('已更新工作区');}
+    catch(error){setNotice(`操作未执行：${String(error)}`);}
+  };
   const selectedRecord=snapshot?.records.get(selected),selectedName=getName(selectedRecord,ws?.presentation),chosenType=types.find(x=>x.id===typeId),chosenRelation=relationTypes.find(x=>x.id===relationType);
   const relationRolePick=mode==='relation'&&activeRelationRole!==null
     ?chosenRelation?.roles[activeRelationRole]
@@ -475,12 +513,28 @@ function App(){
     // This is a view edit, not a historical assertion. New nodes get stable positions.
     const projection={nodes:[{renderId:`record:${id}`,entityId:id,kind:'record' as const}],edges:[]};const updated=new IncrementalLayout().compute(projection,ws!.view,{anchorId:selected});
     updateView(ws!,[{type:'position.set',id,x:updated.positions[id]!.x,y:updated.positions[id]!.y}]);setSelected(id);setValues({});});
+  function showRelation(id:string){
+    const relation=snapshot?.relations.get(id);
+    setEditingRelation(relation);
+    setActiveRelationRole(null);
+    setRelRoles(Object.fromEntries(Object.entries(relation?.roles??{}).map(([role,ids])=>[role,ids.join(', ')])));
+    setRelationValues(Object.fromEntries(Object.entries(relation?.fields??{}).map(([key,value])=>
+      [key,typeof value==='string'?value:JSON.stringify(value)])));
+    if(relation)setRelationType(relation.typeId);
+  }
   const createRelation=()=>transact(ed=>{if(!chosenRelation)throw Error('先选择关系类型');const roles:Record<string,string[]>={};for(const [role,rule] of Object.entries(chosenRelation.roles)){
-    const refs=parseRoleIds(relRoles[role]);if(refs.length<rule.min||rule.max!==undefined&&refs.length>rule.max)throw Error(`${role} 数量不符合约束`);roles[role]=refs;
+    const refs=parseRoleIds(relRoles[role]);if(refs.length<rule.min||rule.max!==undefined&&refs.length>rule.max)throw Error(`${role} 数量不符合约束`);
+    if(new Set(refs).size!==refs.length)throw Error(`${role} 含重复记录`);
+    roles[role]=refs;
   }
     const fields:Record<string,unknown>={};for(const field of chosenRelation.fields){const val=parseFieldValue(field,relationValues[field.id]??'');if(val!==undefined)fields[field.id]=val;}
-    const rel:RelationEntity={id:`user-relation:${crypto.randomUUID()}`,typeId:chosenRelation.id,schemaVersion:chosenRelation.version,roles,fields};
-    ed.transact([{type:'relation.upsert',value:rel}]);setActiveRelationRole(null);setRelRoles({});setRelationValues({});});
+    const original=editingRelation&&snapshot?.relations.get(editingRelation.id);
+    if(editingRelation&&!original)throw Error('此关系已被撤销或移除，请重新选择');
+    const rel:RelationEntity={...original,id:original?.id??`user-relation:${crypto.randomUUID()}`,
+      typeId:chosenRelation.id,schemaVersion:chosenRelation.version,roles,fields};
+    ed.transact([{type:'relation.upsert',value:rel,expectedRevision:editingRelation?(editingRelation.revision??0):undefined}]);
+    showRelation('');
+  });
   const publishSchema=()=>transact(ed=>{const fields:FieldDefinition[]=fieldLines.split('\n').filter(s=>s.trim()).map(line=>{
     const [id,dataType,label,requirement]=line.split('|').map(x=>x.trim());if(!id||!dataType)throw Error('字段格式必须为 ID | 类型 | 名称 | required');return {id,dataType,label,required:requirement==='required'};
   });const existing=ed.schema.getRecordType(newType);const entry:TypeDefinition={id:newType,label:newLabel,version:existing?existing.version+1:1,fields};
@@ -488,7 +542,25 @@ function App(){
     else ed.transact([{type:'schema.publish',value:entry}]);setTypeId(entry.id);setMode('record');});
   const modifySelectedRecord=()=>transact(ed=>{if(!selectedRecord)throw Error('请先选择一条记录');const type=ed.schema.getRecordType(selectedRecord.typeId)!;const fields:Record<string,unknown>={};for(const f of type.fields){const raw=values[f.id]??(selectedRecord.fields[f.id]===undefined?'':typeof selectedRecord.fields[f.id]==='string'?String(selectedRecord.fields[f.id]):JSON.stringify(selectedRecord.fields[f.id]));const val=parseFieldValue(f,raw);if(val!==undefined)fields[f.id]=val;}ed.transact([{type:'record.upsert',expectedRevision:selectedRecord.revision??0,value:{...selectedRecord,fields}}]);});
   const editSelected=()=>{if(!selectedRecord)return;setTypeId(selectedRecord.typeId);setValues(Object.fromEntries(Object.entries(selectedRecord.fields).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)])));setMode('record');};
-  const saveSource=()=>transact(ed=>{if(!sourceId||!sourceTitle)throw Error('请填写来源 ID 和标题');ed.transact([{type:'source.upsert',value:{id:sourceId,title:sourceTitle,uri:sourceUri,reviewStatus:'unverified'}}]);setSourceId(`source:${crypto.randomUUID()}`);setSourceTitle('');setSourceUri('');});
+  function loadSource(id:string){
+    const source=snapshot?.sources.get(id);
+    const locator=typeof source?.url==='string'?'url':typeof source?.uri==='string'?'uri':
+      typeof source?.archive_id==='string'?'archive_id':'uri';
+    setEditingSource(source?{id:source.id,locator}:undefined);
+    setSourceId(source?.id??`source:${crypto.randomUUID()}`);
+    setSourceTitle(typeof source?.title==='string'?source.title:'');
+    setSourceUri(typeof source?.[locator]==='string'?source[locator]:'');
+  }
+  const saveSource=()=>transact(ed=>{
+    const id=sourceId.trim(),title=sourceTitle.trim(),uri=sourceUri.trim();
+    if(!id||!title||!uri)throw Error('请填写来源 ID、标题和出处');
+    const original=ed.snapshot.sources.get(id);
+    if(original&&editingSource?.id!==id)throw Error('来源 ID 已存在，请从来源目录载入');
+    if(editingSource&&!original)throw Error('该来源已被撤销或移除');
+    const locator=editingSource?.locator??'uri';
+    ed.transact([{type:'source.upsert',value:{reviewStatus:'unverified',...original,id,title,[locator]:uri}}]);
+    loadSource('');
+  });
   const updateUndo=(direction:'undo'|'redo')=>{if(!ws)return;const succeeded=direction==='undo'?ws.editor.undo():ws.editor.redo();if(succeeded){setRevision(x=>x+1);setNotice(direction==='undo'?'已撤销':'已重做');}};
   function importSources(){
     const input=sourceImport.current;
@@ -534,6 +606,11 @@ function App(){
       importedDuringStartup.current=true;
       setWs(next);
       setActiveRelationRole(null);
+      setEditingRelation(undefined);setRelRoles({});setRelationValues({});
+      loadSource('');
+      setTypeId(next.editor.schema.listRecordTypes()[0]?.id??'');setValues({});
+      setRelationType(next.editor.schema.toJSON().relationTypes[0]?.id??'');
+      setSelected('');setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);setEntryAnchor('');setReturnPath(undefined);
       setRevision(value=>value+1);
       setNotice(`已导入 ${next.editor.snapshot.records.size} 条对象记录`);
     }catch(error){
@@ -574,7 +651,7 @@ function App(){
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={reason=>{setRenderer('2d');try{window.localStorage.setItem('mailuo.renderer.v1','2d');}catch{/* ignore */}setNotice(`三维渲染不可用：${reason}；已切换到二维模式`);}}
       />
-      :<CanvasAtlas ws={ws} projection={projection} view={renderView??ws.view} zoom={zoom} onZoom={onAtlasZoom} selected={selected} onSelect={selectCanvasRecord} controls={atlas} dimContext={!!scopedSection}/>):<div className="loading">正在装载知识网络…</div>}
+      :<CanvasAtlas ws={ws} projection={projection} view={atlasView??ws.view} zoom={zoom} onZoom={onAtlasZoom} selected={selected} onSelect={selectCanvasRecord} controls={atlas} dimContext={!!scopedSection}/>):<div className="loading">正在装载知识网络…</div>}
       <div className="atlas-heading"><div className="eyebrow">MATHEMATICS · PHYSICS · HISTORY</div><h1>知识的形成与传递</h1></div>
       <div className="floating-search"><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onChange={e=>setSearch(e.target.value)}/>{search&&<div className="search-results">{[...snapshot?.records.values()??[]].filter(r=>getName(r,ws?.presentation).includes(search)).slice(0,12).map(r=><button key={r.id} onClick={()=>{setSelected(r.id);setSearch('')}}>{getName(r,ws?.presentation)}</button>)}</div>}
         {entryContexts.map(item=><button className="zoom-chip" key={item.context.id} disabled={renderer==='3d'&&!spatialReady}
@@ -590,7 +667,10 @@ function App(){
         :<footer className="status-bar"><span>{selectedName||'全局网络'}</span><span>{levelRule?.label??projection?.level??''} · {visibleCount} 个可见对象{hiddenCount>0?` · ${hiddenCount} 项细节待展开`:''}</span>{nextLevelRule&&projection?.level===semanticRules[0]?.id&&<span className="zoom-hint">放大到 {nextLevelRule.enterZoom.toFixed(2)}× 或按「细节」展开</span>}<label>尺度 <input aria-label="缩放比例" type="range" min={MIN_SCALE} max={MAX_SCALE} step="0.01" value={clampScale(zoom)} onChange={e=>{const value=clampScale(Number(e.target.value));setZoom(value);atlas.current?.zoomTo(value);}}/></label><span>{zoom.toFixed(2)}×</span>{returnPath&&<span aria-label="跨尺度导航路径">{getName(snapshot?.records.get(returnPath.from),ws?.presentation)} → {getName(snapshot?.records.get(returnPath.to),ws?.presentation)}</span>}{context&&entryAnchor&&<button className="zoom-chip" onClick={returnToAtlasEntry}>返回专题入口</button>}<button className="zoom-chip" onClick={()=>atlas.current?.fit()}>总体</button><button className="zoom-chip" onClick={()=>atlas.current?.detail()}>细节</button></footer>}
     </main>
     {mode!=='explore'&&<aside className="inspector" aria-label="研究编辑器"><div className="inspector-title"><span>{mode==='schema'?'定义记录类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':'资料来源'}</span><button aria-label="关闭编辑面板" onClick={()=>changeMode('explore')}>×</button></div>
-      {mode==='context'&&ws&&<ResearchContextPanel workspace={ws} document={context} state={contextState} onChoose={id=>{setContextId(id);if(id!==contextId){setUnitScope(undefined);setUnitTrail([]);setEntryAnchor('');setReturnPath(undefined);}}}
+      {mode==='context'&&ws&&<ResearchContextPanel workspace={ws} document={context} state={contextState}
+        activeViewId={activeContextView} onChooseView={viewId=>{
+          setContextView(viewId?{contextId,viewId}:undefined);setUnitScope(undefined);setUnitTrail([]);
+        }} onChoose={id=>{setContextId(id);if(id!==contextId){setUnitScope(undefined);setUnitTrail([]);setEntryAnchor('');setReturnPath(undefined);}}}
         onSave={async contexts=>{
           if(importingWorkspace.current)throw Error('正在导入工作空间，请在导入完成后保存专题。');
           const versions=new Map((ws.contextVersions??[]).map(item=>[JSON.stringify([item.context.id,item.context.version]),item]));
@@ -599,14 +679,43 @@ function App(){
           clearTimeout(autoSaveTimer.current);
           await saveLocal({session:ws.editor.exportSession(),viewSession:ws.viewEditor.exportSession(),organization:ws.organization??null,contexts,contextVersions});
           setWs({...ws,contexts,contextVersions});
-        }} onFocus={focusContextRecord} onExplore={(id,activity)=>{setUnitScope(undefined);setUnitTrail([]);exploreContextMember(id,activity);}} onExploreSection={exploreSection} scopedSectionId={scopedSection?.id} selectedId={selected} onFollowSectionRecord={followSectionRecord} onReturnSection={unitTrail.length?returnToPreviousSection:undefined} onClearSection={()=>{setUnitScope(undefined);setUnitTrail([]);}} onViewChange={()=>setRevision(value=>value+1)}/>}
-      {mode==='schema'&&<div className="form"><label className="field">类型 ID<input value={newType} onChange={e=>setNewType(e.target.value)}/></label><label className="field">类型名称<input value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label><label className="field">字段定义（每行：ID | 数据类型 | 显示名 | required）<textarea rows={9} value={fieldLines} onChange={e=>setFieldLines(e.target.value)}/></label><label className="field">字段重命名映射（已有类型升级时）<textarea rows={2} value={migrationRename} onChange={e=>setMigrationRename(e.target.value)}/></label><label className="field">明确删除字段 JSON 数组<textarea rows={2} value={migrationDrop} onChange={e=>setMigrationDrop(e.target.value)}/></label><label className="field">新增字段默认值 JSON 对象<textarea rows={2} value={migrationDefaults} onChange={e=>setMigrationDefaults(e.target.value)}/></label><button className="primary" onClick={publishSchema}>发布类型或执行迁移</button><p className="help">修改已使用的类型需走显式 Schema 迁移，不允许静默丢弃字段。</p></div>}
-      {mode==='record'&&<div className="form"><label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({})}}>{types.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>{chosenType?.fields.map(f=><FieldInput key={f.id} field={f} value={values[f.id]??''} onChange={v=>setValues(old=>({...old,[f.id]:v}))}/>)}<button className="primary" onClick={createRecord}>创建新记录</button><button onClick={editSelected} disabled={!selectedRecord}>载入当前节点</button><button onClick={modifySelectedRecord} disabled={!selectedRecord||selectedRecord.typeId!==typeId}>更新当前记录</button></div>}
+        }} onFocus={focusContextRecord} onExplore={(id,activity)=>{setUnitScope(undefined);setUnitTrail([]);exploreContextMember(id,activity);}} onExploreSection={exploreSection} scopedSectionId={scopedSection?.id} selectedId={selected} onFollowSectionRecord={followSectionRecord} onReturnSection={unitTrail.length?returnToPreviousSection:undefined} onClearSection={()=>{setUnitScope(undefined);setUnitTrail([]);}} onViewChange={persistViewChange}/>}
+      {mode==='schema'&&<div className="form"><label className="field">类型 ID<input value={newType} onChange={e=>setNewType(e.target.value)}/></label><label className="field">类型名称<input value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label><label className="field">字段定义（每行：ID | 数据类型 | 显示名 | required）<textarea rows={9} value={fieldLines} onChange={e=>setFieldLines(e.target.value)}/></label><label className="field">字段重命名映射（已有类型升级时）<textarea rows={2} value={migrationRename} onChange={e=>setMigrationRename(e.target.value)}/></label><label className="field">明确删除字段 JSON 数组<textarea rows={2} value={migrationDrop} onChange={e=>setMigrationDrop(e.target.value)}/></label><label className="field">新增字段默认值 JSON 对象<textarea rows={2} value={migrationDefaults} onChange={e=>setMigrationDefaults(e.target.value)}/></label><button className="primary" onClick={publishSchema}>发布类型或执行迁移</button><p className="help">修改已使用的类型需走显式 Schema 迁移，不允许静默丢弃字段。</p>
+        {ws&&<SchemaImportPanel typeId={newType} existing={types.some(type=>type.id===newType.trim())} onPublish={value=>{
+          if(importingWorkspace.current)throw Error('请在工作区导入完成后再编辑类型');
+          if(ws.editor.schema.getRecordType(value.id))throw Error('该类型 ID 已存在');
+          ws.editor.transact([{type:'schema.publish',value}]);
+          setTypeId(value.id);setValues({});setMode('record');setRevision(previous=>previous+1);
+          setNotice('已导入记录类型');
+        }}/>}
+        {ws&&<RelationSchemaPanel recordTypes={types} onPublish={value=>{
+          if(importingWorkspace.current)throw Error('请在工作区导入完成后再编辑类型');
+          if(ws.editor.schema.getRelationType(value.id))throw Error('该关系类型 ID 已存在');
+          ws.editor.transact([{type:'schema.relation.publish',value}]);
+          setActiveRelationRole(null);setRelationType(value.id);setEditingRelation(undefined);
+          setRelRoles({});setRelationValues({});setMode('relation');setRevision(previous=>previous+1);
+          setNotice('已发布关系类型');
+        }}/>}
+      </div>}
+      {mode==='record'&&<div className="form"><label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({})}}>{types.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>{chosenType?.fields.map(f=><FieldInput key={f.id} field={f} value={values[f.id]??''} onChange={v=>setValues(old=>({...old,[f.id]:v}))}/>)}<button className="primary" onClick={createRecord}>创建新记录</button><button onClick={editSelected} disabled={!selectedRecord}>载入当前节点</button><button onClick={modifySelectedRecord} disabled={!selectedRecord||selectedRecord.typeId!==typeId}>更新当前记录</button>
+        {ws&&<InstanceImportPanel editor={ws.editor} onImport={operations=>{
+          if(importingWorkspace.current)throw Error('请在工作区导入完成后再导入实例');
+          ws.editor.transact(operations);
+          setRevision(value=>value+1);setNotice('实例已导入，可撤销本次导入');
+        }}/>}
+      </div>}
       {mode==='relation'&&<div className="form">
-        <label className="field">关系类型<select value={relationType} onChange={e=>{
+        <label className="field">现有关系<select value={editingRelation?.id??''} onChange={event=>showRelation(event.target.value)}>
+          <option value="">新建关系</option>
+          {relationsList.map(relation=><option key={relation.id} value={relation.id}>
+            {relation.id} · {Object.values(relation.roles).flat().map(id=>getName(snapshot?.records.get(id),ws?.presentation)||id).join(' / ')}
+          </option>)}
+        </select></label>
+        <label className="field">关系类型<select value={relationType} disabled={!!editingRelation} onChange={e=>{
           setRelationType(e.target.value);
           setActiveRelationRole(null);
           setRelRoles({});
+          setRelationValues({});
         }}>{relationTypes.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>
         {Object.entries(chosenRelation?.roles??{}).map(([role,rule])=><div className="relation-role" key={role}>
           <label className="field">{role} · {rule.min}–{rule.max??'不限'} 个记录 ID
@@ -620,9 +729,13 @@ function App(){
           {activeRelationRole===role&&<p className="help relation-pick-hint">在画布上点选记录，再按 Esc 退出。</p>}
         </div>)}
         {chosenRelation?.fields.map(f=><FieldInput key={f.id} field={f} value={relationValues[f.id]??''} onChange={v=>setRelationValues(old=>({...old,[f.id]:v}))}/>)}
-        <button className="primary" onClick={createRelation}>建立关系</button>
+        <button className="primary" onClick={createRelation}>{editingRelation?'保存关系':'建立关系'}</button>
       </div>}
-      {mode==='source'&&<div className="form"><label className="field">来源 ID<input value={sourceId} onChange={e=>setSourceId(e.target.value)}/></label><label className="field">来源标题<input value={sourceTitle} onChange={e=>setSourceTitle(e.target.value)}/></label><label className="field">链接或档案定位<input value={sourceUri} onChange={e=>setSourceUri(e.target.value)}/></label><button className="primary" onClick={saveSource}>保存来源</button><details><summary>批量导入来源</summary><label className="field">来源 JSONL<textarea ref={sourceImport} rows={5} placeholder="每行一条来源，填写 id、title 和 url、uri 或 archive_id"/></label><button onClick={importSources}>导入来源</button></details><h2>来源目录</h2>{[...snapshot?.sources.values()??[]].map(source=><details key={source.id}><summary>{String(source.title??source.id)}</summary><dl>{Object.entries(source).filter(([key,value])=>key!=='title'&&typeof value==='string'&&value).map(([key,value])=><div key={key}><dt>{({id:'来源 ID',url:'链接',uri:'链接或档案定位',archive_id:'档案号',date:'日期',evidence_level:'证据层级',reviewStatus:'审核状态',note:'说明'} as Record<string,string>)[key]??key}</dt><dd>{(key==='url'||key==='uri')&&/^https?:\/\//i.test(String(value))?<a href={String(value)} target="_blank" rel="noreferrer">{String(value)}</a>:String(value)}</dd></div>)}</dl></details>)}</div>}
+      {mode==='source'&&<div className="form"><label className="field">来源 ID<input value={sourceId} readOnly={!!editingSource} onChange={e=>setSourceId(e.target.value)}/></label><label className="field">来源标题<input value={sourceTitle} onChange={e=>setSourceTitle(e.target.value)}/></label><label className="field">链接或档案定位<input value={sourceUri} onChange={e=>setSourceUri(e.target.value)}/></label>{editingSource&&<details><summary>引用此来源的专题主张</summary><ul>{(ws?.contexts??[]).flatMap(document=>document.claims
+        .filter(claim=>claim.evidence.sourceIds.includes(editingSource.id))
+        .map(claim=><li key={claim.id}>{document.context.label} · {claim.statement}</li>))}</ul></details>}
+        <button className="primary" onClick={saveSource}>保存来源</button>
+        {editingSource&&<button onClick={()=>loadSource('')}>取消来源编辑</button>}<details><summary>批量导入来源</summary><label className="field">来源 JSONL<textarea ref={sourceImport} rows={5} placeholder="每行一条来源，填写 id、title 和 url、uri 或 archive_id"/></label><button onClick={importSources}>导入来源</button></details><h2>来源目录</h2>{[...snapshot?.sources.values()??[]].map(source=><details key={source.id}><summary>{String(source.title??source.id)}</summary><button onClick={()=>loadSource(source.id)}>编辑此来源</button><dl>{Object.entries(source).filter(([key,value])=>key!=='title'&&typeof value==='string'&&value).map(([key,value])=><div key={key}><dt>{({id:'来源 ID',url:'链接',uri:'链接或档案定位',archive_id:'档案号',date:'日期',evidence_level:'证据层级',reviewStatus:'审核状态',note:'说明'} as Record<string,string>)[key]??key}</dt><dd>{(key==='url'||key==='uri')&&/^https?:\/\//i.test(String(value))?<a href={String(value)} target="_blank" rel="noreferrer">{String(value)}</a>:String(value)}</dd></div>)}</dl></details>)}</div>}
     </aside>}
     {notice&&<div className="toast" role="status" onClick={()=>setNotice('')}>{notice}</div>}
   </div>;

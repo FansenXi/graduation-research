@@ -18,7 +18,11 @@ export class IncrementalLayout implements LayoutPlugin {
         const pos={x:anchor.x+Math.cos(angle)*radius,y:anchor.y+Math.sin(angle)*radius};
         if(occupied.every(other=>Math.hypot(pos.x-other.x,pos.y-other.y)>=distance)){placement=pos;break;}
       }
-      if(!placement)throw Error(`cannot place ${id} without collision`);
+      if(!placement){
+        // Extend the drawing when the local search is full.
+        const right=occupied.reduce((x,point)=>Math.max(x,point.x),anchor.x);
+        placement={x:right+distance,y:anchor.y};
+      }
       next.positions[id]=placement;occupied.push(placement);
     }
     return next;

@@ -21,12 +21,19 @@ export function projectContextAtScale(
   config:ContextProjectionConfig,
   scale:number,
   focusRecordId?:ID,
+  viewId?:ID,
 ):ContextProjectionState{
   const level=levelForScale(config,scale);
-  const documentSections=[...document.sections].sort((left,right)=>left.order-right.order);
-  const focusMemberships=focusRecordId?document.memberships.filter(membership=>membership.subject.id===focusRecordId):[];
+  const view=document.views.find(candidate=>candidate.id===viewId);
+  const sectionIds=view?new Set(view.visibleSectionIds):undefined;
+  const membershipIds=view?.visibleMembershipIds?new Set(view.visibleMembershipIds):undefined;
+  const documentSections=document.sections.filter(section=>!sectionIds||sectionIds.has(section.id))
+    .sort((left,right)=>left.order-right.order);
+  const included=(membership:ContextMembership)=>membership.status!=='rejected'
+    &&(!sectionIds||sectionIds.has(membership.sectionId))&&(!membershipIds||membershipIds.has(membership.id));
+  const focusMemberships=focusRecordId?document.memberships.filter(membership=>membership.subject.id===focusRecordId&&included(membership)):[];
   const visibleMembership=(membership:ContextMembership):boolean=>{
-    if(level.memberships==='none'||membership.status==='rejected')return false;
+    if(level.memberships==='none'||!included(membership))return false;
     if(level.memberships==='activities')return membership.subject.kind==='activity'||membership.subject.kind==='record'&&document.context.activityRecordIds.includes(membership.subject.id);
     return true;
   };
@@ -39,7 +46,12 @@ export function projectContextAtScale(
     }),
   }));
   const visibleMembershipIds=[...new Set(sectionsProjected.flatMap(section=>section.membershipIds))];
-  const claims=level.claims?document.claims:[];
+  const includedSubjects=view?new Set(document.memberships.filter(included).map(membership=>membership.subject.id)):undefined;
+  const episodeClaims=sectionIds?new Set(document.episodes?.filter(episode=>sectionIds.has(episode.sectionId))
+    .flatMap(episode=>episode.claimIds)):undefined;
+  const claims=level.claims?document.claims.filter(claim=>
+    !includedSubjects||includedSubjects.has(claim.id)||episodeClaims?.has(claim.id)
+    ||[...claim.subjectIds,...claim.activityIds].some(id=>includedSubjects.has(id))):[];
   const focusPath=buildFocusPath(document,focusMemberships,level);
   return {
     contextId:document.context.id,levelId:level.id,contextVisible:level.contextVisible,sections:sectionsProjected,

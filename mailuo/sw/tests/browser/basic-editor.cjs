@@ -1,0 +1,118 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
+
+const base=process.env.MAILUO_BASE_URL||'http://127.0.0.1:5173/';
+const typeId='test.editor.note';
+const relationId='test:note-relation';
+const recordId='test:editable-note';
+const sourceId='test:note-source';
+const relationType='history.rel.associated_with';
+const record={id:recordId,typeId,schemaVersion:1,fields:{name:'独立编辑验证笔记',tier:'macro'}};
+const relation={id:relationId,typeId:relationType,schemaVersion:1,roles:{source:[recordId],target:['pendulum']},
+  fields:{description:'实例导入关系',source_ids:[sourceId],status:'inference'}};
+const source={id:sourceId,title:'编辑验收定位',archive_id:'TEST-EDITOR-1'};
+
+async function run(){
+  const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
+  const browser=await chromium.launch({headless:true,
+    ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
+  const jsonFile=(name,payload)=>({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(payload))});
+  async function archive(page){
+    const download=page.waitForEvent('download');
+    await page.getByRole('button',{name:'导出 ZIP',exact:true}).click();
+    const item=await download;
+    return fs.readFileSync(await item.path());
+  }
+  async function exportEntities(page){
+    const files=decodeZip(await archive(page));
+    return Object.fromEntries(['records','relations','sources','schema'].map(key=>[key,JSON.parse(files[key+'.json'])]));
+  }
+  try{
+    const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
+    await page.goto(new URL('?pack=history-seed&renderer=2d',base).href);
+    await page.getByRole('button',{name:'类型',exact:true}).click();
+    await page.getByLabel('类型 ID',{exact:true}).fill(typeId);
+    const schemaFile=page.getByLabel('选择 JSON Schema 文件',{exact:true});
+    await schemaFile.setInputFiles(jsonFile('unsupported.json',{
+      type:'object',properties:{name:{type:'string',pattern:'^a'}},
+    }));
+    await page.getByRole('alert').filter({hasText:/name.*pattern/}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'发布导入类型',exact:true}).count(),0);
+    await schemaFile.setInputFiles(jsonFile('note.json',{
+      type:'object',title:'编辑验收记录',additionalProperties:false,required:['name','tier'],
+      properties:{name:{type:'string',title:'验收名称'},tier:{type:'string',enum:['macro','micro'],default:'macro'}},
+    }));
+    await page.getByRole('button',{name:'发布导入类型',exact:true}).click();
+    assert.equal(await page.getByRole('combobox',{name:/^记录类型/}).inputValue(),typeId);
+    await page.getByText('导入实例 JSON',{exact:true}).click();
+    const instances=page.getByLabel('实例 JSON 文件',{exact:true});
+    const bad={...relation,roles:{...relation.roles,target:['absent:missing']}};
+    await instances.setInputFiles(jsonFile('failed.json',{records:[record],relations:[bad],sources:[source]}));
+    await page.getByRole('alert').filter({hasText:/absent:missing/}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'确认导入实例',exact:true}).count(),0);
+    assert.ok(!(await exportEntities(page)).records.some(item=>item.id===recordId));
+    await instances.setInputFiles(jsonFile('valid.json',{records:[record],relations:[relation],sources:[source]}));
+    await page.getByRole('button',{name:'确认导入实例',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'实例已导入'}).waitFor();
+    const imported=await exportEntities(page);
+    assert.ok(imported.sources.some(item=>item.id===sourceId));
+    assert.deepEqual(imported.relations.find(item=>item.id===relationId).roles,relation.roles);
+
+    await page.getByRole('button',{name:'来源',exact:true}).click();
+    await page.getByText(source.title,{exact:true}).click();
+    await page.getByRole('button',{name:'编辑此来源',exact:true}).click();
+    await page.getByLabel('链接或档案定位',{exact:true}).fill('TEST-EDITOR-2');
+    await page.getByRole('button',{name:'保存来源',exact:true}).click();
+    await page.getByRole('button',{name:'记录',exact:true}).click();
+    await page.getByRole('textbox',{name:'搜索知识对象'}).fill(record.fields.name);
+    await page.getByRole('button',{name:record.fields.name,exact:true}).click();
+    await page.getByRole('button',{name:'载入当前节点',exact:true}).click();
+    await page.getByLabel('验收名称').fill('已修改的验证笔记');
+    await page.getByRole('button',{name:'更新当前记录',exact:true}).click();
+    await page.getByRole('button',{name:'关系',exact:true}).click();
+    await page.getByRole('combobox',{name:/^现有关系/}).selectOption(relationId);
+    await page.locator('#field-description').fill('已修改的关系说明');
+    await page.getByRole('button',{name:'保存关系',exact:true}).click();
+    const updated=await exportEntities(page);
+    assert.equal(updated.records.find(item=>item.id===recordId).fields.name,'已修改的验证笔记');
+    assert.equal(updated.sources.find(item=>item.id===sourceId).archive_id,'TEST-EDITOR-2');
+    const edited=updated.relations.find(item=>item.id===relationId);
+    assert.deepEqual(edited.roles,relation.roles);
+    assert.deepEqual(edited.fields.source_ids,[sourceId]);
+    assert.equal(edited.fields.description,'已修改的关系说明');
+    await page.getByRole('button',{name:'撤销',exact:true}).click();
+    assert.equal((await exportEntities(page)).relations.find(item=>item.id===relationId).fields.description,relation.fields.description);
+    await page.getByRole('button',{name:'重做',exact:true}).click();
+
+    await page.getByRole('button',{name:'类型',exact:true}).click();
+    await page.getByText('自定义关系类型',{exact:true}).click();
+    await page.getByLabel('自定义关系类型 ID',{exact:true}).fill('test.editor.relation');
+    await page.getByRole('button',{name:'添加角色',exact:true}).click();
+    await page.getByLabel('角色 3 ID',{exact:true}).fill('participant');
+    await page.getByRole('button',{name:'发布关系类型',exact:true}).click();
+    await page.getByLabel(/^source ·/).fill(recordId);
+    await page.getByLabel(/^target ·/).fill('pendulum');
+    await page.getByLabel(/^participant ·/).fill('craft');
+    await page.getByRole('button',{name:'建立关系',exact:true}).click();
+    const complete=await exportEntities(page);
+    assert.deepEqual(complete.relations.find(item=>item.typeId==='test.editor.relation')?.roles,
+      {source:[recordId],target:['pendulum'],participant:['craft']});
+
+    const bytes=await archive(page);
+    const restored=await browser.newPage();
+    await restored.goto(base);
+    await restored.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
+      name:'edited.zip',mimeType:'application/zip',buffer:bytes,
+    });
+    await restored.getByRole('status').filter({hasText:'已导入'}).waitFor();
+    assert.deepEqual(await exportEntities(restored),complete);
+    console.log('PASS Schema preview, atomic instance import, record/source/relation edits, history and ZIP recovery');
+  }finally{
+    await browser.close();
+  }
+}
+
+run().catch(error=>{console.error(error);process.exitCode=1;});

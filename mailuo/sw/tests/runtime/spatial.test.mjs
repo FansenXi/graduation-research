@@ -77,6 +77,37 @@ test('research projection carries the micro layer below the macro plane',()=>{co
 test('macro coordinates are identical between layers',()=>{for(const id of ['telescope','lens','newton','galobs']){const a=overview.nodes.find(node=>node.entityId===id).position;const b=detail.nodes.find(node=>node.entityId===id).position;assert.deepEqual(a,b);}});
 test('macro node identity and coordinates are stable across recomposition',()=>{const again=composeSpatialProjection({...baseInput,graph:overviewGraph,level:'overview',focusIds:['telescope'],selectedId:'telescope'});const a=overview.nodes.find(node=>node.entityId==='newton');const b=again.nodes.find(node=>node.entityId==='newton');assert.deepEqual(a.position,b.position);});
 test('micro nodes keep stable identity',()=>assert.ok(detail.nodes.filter(node=>node.entityId?.startsWith('m:')).every(node=>detailGraph.nodes.some(projected=>projected.renderId===node.renderId))));
+test('coordinate-free imported details and overview objects receive distinct stable positions',()=>{
+  const sourceIds=['m:lens','m:auzout','lens','telescope'];
+  const testView={...view,positions:Object.fromEntries(Object.entries(view.positions).filter(([id])=>!sourceIds.includes(id)))};
+  const graph={nodes:sourceIds.map(entityId=>({entityId,kind:'record',renderId:`record:${entityId}`})),edges:[]};
+  const before=structuredClone(testView);
+  const build=(focus)=>composeSpatialProjection({...baseInput,view:testView,graph,level:'research',focusIds:[focus],selectedId:focus});
+  const first=build('lens').nodes.filter(node=>sourceIds.includes(node.entityId));
+  const next=build('m:auzout').nodes.filter(node=>sourceIds.includes(node.entityId));
+  assert.deepEqual(first.map(node=>node.position),next.map(node=>node.position));
+  assert.equal(new Set(first.map(node=>node.position.join(','))).size,sourceIds.length);
+  assert.equal(first.find(node=>node.entityId==='m:lens').position[2],spatial.layers[2].depth);
+  assert.deepEqual(testView,before);
+});
+test('a saved detail coordinate overrides automatic layout and reserves its spot',()=>{
+  const ids=['m:lens','m:auzout'];
+  const positions=Object.fromEntries(Object.entries(view.positions).filter(([id])=>!ids.includes(id)));
+  positions['m:lens']={x:100,y:100};
+  const graph={nodes:ids.map(entityId=>({entityId,kind:'record',renderId:`record:${entityId}`})),edges:[]};
+  const result=composeSpatialProjection({...baseInput,view:{...view,positions,contextPositionIds:['m:lens']},
+    graph,level:'research',focusIds:[]});
+  const fixed=result.nodes.find(node=>node.entityId==='m:lens');
+  const automatic=result.nodes.find(node=>node.entityId==='m:auzout');
+  const macroPositions=recordList.filter(record=>record.fields.tier==='macro'&&positions[record.id]).map(record=>positions[record.id]);
+  const middle=values=>(Math.min(...values)+Math.max(...values))/2;
+  assert.deepEqual(fixed.position,[
+    (100-middle(macroPositions.map(point=>point.x)))*spatial.unitScale,
+    (middle(macroPositions.map(point=>point.y))-100)*spatial.unitScale,
+    spatial.layers[2].depth,
+  ]);
+  assert.ok(Math.hypot(fixed.position[0]-automatic.position[0],fixed.position[1]-automatic.position[1])>=.8);
+});
 test('macro anchors are emphasized while the research layer is active',()=>{const anchorsOfTelescope=['telescope'];const telescopeNode=detail.nodes.find(node=>node.entityId==='telescope');assert.ok(telescopeNode.emphasis>0);});
 test('detail nodes are grouped under their primary skeleton anchor',()=>{
   const researchLayer=spatial.layers[2];

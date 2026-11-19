@@ -1,5 +1,6 @@
 import type {GraphProjection, ID, ProjectedEdge, RecordEntity, RelationEntity, ViewDefinition} from '../../core-model/src/index.js';
 import {isDashedRelationStatus, presentationForView, resolveDateNumber, resolveReviewWeight} from '../../presentation-engine/src/index.js';
+import {IncrementalLayout} from '../../layout-engine/src/index.js';
 import type {Bounds3, CrossScaleAnchor, EdgeDynamic, EdgeLine, NodeState, SemanticTiers, SpatialBuildInput, SpatialConfig, SpatialEdge, SpatialLayer, SpatialNode, SpatialProjection, SpatialStem, SpatialStrata, SpatialVisuals, Vec3} from './types.js';
 
 interface TwoD {x:number;y:number;}
@@ -25,6 +26,7 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
   const presentation=input.presentation??presentationForView(view);
   const positions=view.positions;
   const authoredDetailIds=new Set(Array.isArray(view.contextPositionIds)?view.contextPositionIds:[]);
+  const contextMemberIds=Array.isArray(view.contextMemberIds)?new Set(view.contextMemberIds):undefined;
   const unit=spatial.unitScale;
   const macroTier=new Set(tiers.overviewTiers),detailTier=new Set(tiers.detailTiers);
   const tierOf=(record:RecordEntity|undefined)=>record?record.fields[tiers.granularityField]:undefined;
@@ -37,16 +39,29 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
   const depthOf=(layer:SpatialLayer)=>layer.depth;
 
   // Stable macro frame: view coordinates, centered, y flipped for a y-up 3D world.
-  const macroIds=[...records.keys()].filter(id=>isMacro(id)&&!!positions[id]);
-  const frame=centerOf(macroIds.map(id=>positions[id]!));
+  const macroIds=[...records.keys()].filter(id=>isMacro(id));
+  const positionedMacroIds=macroIds.filter(id=>!!positions[id]);
+  const frame=centerOf(positionedMacroIds.map(id=>positions[id]!));
   const toWorld=(point:TwoD,z:number):Vec3=>[(point.x-frame.x)*unit,(frame.y-point.y)*unit,z];
 
+  const outlineIds=new Set(macroIds);
+  for(const node of graph.nodes){
+    if(node.kind==='record'&&node.entityId&&!isDetail(node.entityId))outlineIds.add(node.entityId);
+  }
+  const outline={nodes:[...outlineIds].map(entityId=>({entityId,renderId:`record:${entityId}`,kind:'record' as const})),edges:[]};
+  const overviewPositions=new IncrementalLayout().compute(outline,{id:view.id,positions}, {anchorId:positionedMacroIds[0]}).positions;
   const macroWorld=new Map<ID,Vec3>();
-  for(const id of records.keys()){const point=positions[id];if(point)macroWorld.set(id,toWorld(point,depthOf(overviewLayer)));}
+  for(const id of outlineIds){const point=overviewPositions[id];if(point)macroWorld.set(id,toWorld(point,depthOf(overviewLayer)));}
 
   // Detail layer: independent local layout around the weighted cross-scale anchors.
-  const detailIds=[...records.keys()].filter(id=>isDetail(id)&&!!positions[id]);
-  const detailLocalCenter=centerOf(detailIds.map(id=>positions[id]!));
+  const detailIds=[...records.keys()].filter(id=>isDetail(id)&&(!contextMemberIds||contextMemberIds.has(id)));
+  const detailIdSet=new Set(detailIds);
+  for(const node of graph.nodes){
+    if(node.kind==='record'&&node.entityId&&isDetail(node.entityId)&&!detailIdSet.has(node.entityId)){
+      detailIds.push(node.entityId);
+      detailIdSet.add(node.entityId);
+    }
+  }
   const anchorsByRecord=new Map<ID,CrossScaleAnchor[]>();
   for(const anchor of anchors){const list=anchorsByRecord.get(anchor.recordId);if(list)list.push(anchor);else anchorsByRecord.set(anchor.recordId,[anchor]);}
   const anchorCenterOf=(recordId:ID):Vec3=>{
@@ -101,7 +116,7 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
     const width=Math.max(0,(categories.length-1)*categoryLaneWidth);
     const height=Math.max(0,(Math.max(...categories.map(category=>category.items.length))-1)*rowHeight);
     return {primaryId,base,categories,width,height};
-  }).sort((left,right)=>left.base[0]-right.base[0]);
+  }).sort((left,right)=>left.base[0]-right.base[0]||left.primaryId.localeCompare(right.primaryId));
   const placedBoxes:{left:number;right:number;top:number;bottom:number}[]=[];
   for(let index=0;index<groupDescriptors.length;index++){
     const descriptor=groupDescriptors[index]!;
@@ -137,6 +152,22 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
         });
       }
     }
+  }
+  // Explicit view positions win. Keep automatic positions clear of them without moving a pin.
+  const occupied:Vec3[]=[];
+  for(const [id,entry] of detailFinal){
+    const point=positions[id];
+    if(authoredDetailIds.has(id)&&point){
+      entry.position=toWorld(point,depthOf(detailLayer));
+      occupied.push(entry.position);
+    }
+  }
+  for(const [id,entry] of detailFinal){
+    if(authoredDetailIds.has(id)&&positions[id])continue;
+    while(occupied.some(point=>Math.hypot(point[0]-entry.position[0],point[1]-entry.position[1])<.8)){
+      entry.position[1]-=rowHeight;
+    }
+    occupied.push(entry.position);
   }
   // Sunk skeleton anchors: in the detail layer every detail cluster keeps its skeleton node visible as a
   // view-only proxy above the cluster, so users can tell which macro node the reading context belongs to.
@@ -227,9 +258,7 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
     if(projected.kind==='record'&&projected.entityId){
       const id=projected.entityId,record=records.get(id);
       const detail=isDetail(id),layout=detail?detailFinal.get(id):undefined;
-      const position=detail&&authoredDetailIds.has(id)&&positions[id]
-        ?toWorld(positions[id],depthOf(detailLayer))
-        :layout?.position??macroWorld.get(id)??[0,0,0];
+      const position=layout?.position??macroWorld.get(id)??[0,0,0];
       const anchor=layout?.anchor??position;
       const selected=id===selectedId;
       const near=selected?false:connectedToSelected(id);

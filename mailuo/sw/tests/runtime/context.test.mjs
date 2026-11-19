@@ -49,6 +49,23 @@ const base=()=>({
 let count=0;
 const test=(name,run)=>{try{run();count++;console.log('PASS',name);}catch(error){console.error('FAIL',name);throw error;}};
 
+test('research view restricts sections, membership and focus without changing the document',()=>{
+  const draft=base();
+  draft.views.push({id:'view:activity',contextId:draft.context.id,label:'Activity only',level:'activity_view',
+    visibleSectionIds:['sec:1'],visibleMembershipIds:['mem:1']});
+  draft.context.viewIds.push('view:activity');
+  const [document]=parseResearchContextDocuments([draft],refs);
+  const config={levels:[{id:'evidence',minScale:0,maxScale:3,contextVisible:true,
+    sections:'all',memberships:'all',claims:true}]};
+  const before=structuredClone(document);
+  const focused=projectContextAtScale(document,config,2,'a','view:activity');
+  assert.deepEqual(focused.sections.map(section=>section.id),['sec:1']);
+  assert.deepEqual(focused.visibleMembershipIds,['mem:1']);
+  assert.deepEqual(focused.focusPath,[]);
+  assert.deepEqual(projectContextAtScale(document,config,2).visibleMembershipIds,['mem:1','mem:2','mem:3']);
+  assert.deepEqual(document,before);
+});
+
 test('research context parses and indexes shared objects without copying',()=>{
   const documents=parseResearchContextDocuments([base()],refs);
   assert.equal(documents.length,1);

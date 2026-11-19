@@ -13,6 +13,15 @@ assert.deepEqual(pinned.positions.a,position);
 const invalid=await layeredLayout.layout({...problem,constraints:[{kind:'fixed',id:'a',position},{kind:'fixed',id:'a',position:{x:1,y:2}}]});
 assert.deepEqual(invalid.positions,{});
 assert.ok(invalid.conflicts.length);
+const onNeighbor=result.positions.b;
+const moved=await layeredLayout.layout({...problem,constraints:[{kind:'fixed',id:'a',position:onNeighbor}]});
+assert.deepEqual(moved.conflicts,[]);
+assert.deepEqual(moved.positions.a,onNeighbor);
+assert.ok(Math.abs(moved.positions.b.x-onNeighbor.x)>=72||Math.abs(moved.positions.b.y-onNeighbor.y)>=44);
+const samePoint=await layeredLayout.layout({...problem,constraints:[
+  {kind:'fixed',id:'a',position},{kind:'fixed',id:'b',position},
+]});
+assert.ok(samePoint.conflicts.some(message=>message.includes('固定位置发生重叠')));
 const ordered=await layeredLayout.layout({nodes:['a','b','c'],edges:[],constraints:[{kind:'order',ids:['a','b','c']}]});
 assert.ok(ordered.positions.a.x<ordered.positions.b.x&&ordered.positions.b.x<ordered.positions.c.x);
 console.log('PASS ELK feedback edges, input immutability, fixed position, order and conflict reporting');
