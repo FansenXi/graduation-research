@@ -2,7 +2,9 @@ import {defineConfig} from 'vite';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const dir=path.dirname(fileURLToPath(import.meta.url));
-export default defineConfig({
+const store=process.env.MAILUO_SHARED_WORKSPACE;
+export default defineConfig(async()=>({
+  plugins:store?[(await import(new URL('../../tools/workspace-store-http.mjs',import.meta.url).href)).workspaceStorePlugin(path.resolve(store))]:[],
   server:{
     fs:{allow:[path.resolve(dir,'../..')]},
     port:5173,
@@ -31,4 +33,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

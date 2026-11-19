@@ -6,7 +6,7 @@ import {SemanticProjector,type SemanticConfig} from '../../../packages/projectio
 import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import type {WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
-import {executeGraphBatch,prepareContextCommit} from '../../../packages/workspace-commands/src/index.js';
+import {executeGraphBatch,prepareContextCommit,prepareRelationDraft,type RelationDraftChoice,type RelationDraftPlan} from '../../../packages/workspace-commands/src/index.js';
 import {contextReferences,loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,updateView,corpusSwitch,newWorkspaceHref,selectWorkspaceView,stageWorkspaceViewEdit,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
@@ -16,6 +16,8 @@ import {SchemaImportPanel} from './SchemaImportPanel';
 import {RelationSchemaPanel} from './RelationSchemaPanel';
 import {RelationDetails} from './RelationDetails';
 import {RecordPositionPanel} from './RecordPositionPanel';
+import {SharedRelationReview} from './SharedRelationReview';
+import {readSharedWorkspace,saveSharedRelation,usesSharedWorkspace} from './shared-workspace';
 import {relationWeight,segmentDistanceSquared} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
@@ -274,6 +276,7 @@ const labels:{p:Point;record:RecordEntity;active:boolean;detail:boolean;screenR:
 }
 
 function App(){
+  const shared=usesSharedWorkspace();
   const [ws,setWs]=useState<Workspace|null>(null),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(.62),[mode,setMode]=useState<Mode>('explore');
   const reducedMotion=useReducedMotion();
   const [renderer,setRenderer]=useState<RendererMode>(()=>{
@@ -296,6 +299,10 @@ function App(){
   const [typeId,setTypeId]=useState(''),[values,setValues]=useState<Record<string,string>>({}),[relationType,setRelationType]=useState(''),[relRoles,setRelRoles]=useState<Record<string,string>>({}),[relationValues,setRelationValues]=useState<Record<string,string>>({});
   const [activeRelationRole,setActiveRelationRole]=useState<string|null>(null);
   const [editingRelation,setEditingRelation]=useState<RelationEntity>();
+  const [sharedRevision,setSharedRevision]=useState<number>();
+  const [sharedReview,setSharedReview]=useState<{revision:number;draft:RelationEntity;plan:RelationDraftPlan}>();
+  const [sharedChoices,setSharedChoices]=useState<RelationDraftChoice[]>([]);
+  const [savingRelation,setSavingRelation]=useState(false);
   const [selectedRelationId,setSelectedRelationId]=useState('');
   const [relationPanelSide,setRelationPanelSide]=useState<'left'|'right'>('right');
   function selectCanvasRelation(id:string,screenRatio:number){
@@ -303,6 +310,7 @@ function App(){
     setRelationPanelSide(screenRatio>.5?'left':'right');
   }
   function changeMode(next:Mode){
+    if(savingRelation||shared&&next!=='explore'&&next!=='relation')return;
     setSelectedRelationId('');
     if(next!=='relation')setActiveRelationRole(null);
     setMode(next);
@@ -319,11 +327,29 @@ function App(){
     return new SemanticProjector(ws?.presentation?{...raw,fieldRoles:{tier:ws.presentation.fieldRoles.tier,scope:ws.presentation.fieldRoles.scope||undefined}}:raw);
   },[ws?.view,ws?.presentation]);
   const importedDuringStartup=useRef(false);
-  useEffect(()=>{let active=true;(async()=>{const cached=await restoreLocal();return cached??loadInitial();})().then(data=>{if(active&&!importedDuringStartup.current){setWs(data);setSelected(data.editor.snapshot.records.has('telescope')?'telescope':'');setTypeId(data.editor.schema.listRecordTypes()[0]?.id??'');setRelationType(data.editor.schema.toJSON().relationTypes[0]?.id??'');}}).catch(e=>setNotice(String(e)));return ()=>{active=false};},[]);
+  useEffect(()=>{
+    let active=true;
+    async function initialize(){
+      try{
+        const initial=shared?await readSharedWorkspace():undefined;
+        const data=initial?.workspace??await restoreLocal()??await loadInitial();
+        if(!active||importedDuringStartup.current)return;
+        setWs(data);
+        setSharedRevision(initial?.revision);
+        setSelected(data.editor.snapshot.records.has('telescope')?'telescope':'');
+        setTypeId(data.editor.schema.listRecordTypes()[0]?.id??'');
+        setRelationType(data.editor.schema.toJSON().relationTypes[0]?.id??'');
+      }catch(error){
+        if(active)setNotice(String(error));
+      }
+    }
+    void initialize();
+    return ()=>{active=false};
+  },[shared]);
   const writingWorkspace=useRef(false);
   const autoSaveTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   useEffect(()=>{
-    if(!ws)return;
+    if(!ws||shared)return;
     const timer=setTimeout(()=>{
       if(writingWorkspace.current)return;
       void saveLocal(ws)
@@ -331,7 +357,7 @@ function App(){
     },350);
     autoSaveTimer.current=timer;
     return ()=>clearTimeout(timer);
-  },[ws,revision]);
+  },[ws,revision,shared]);
   // A browser without WebGL must not silently lose the 3D capability notice.
   useEffect(()=>{if(webglSupport().webgl||readForcedRenderer())return;setNotice('当前浏览器缺少 WebGL，已使用二维模式；三维渲染不可用。');},[]);
   // Keep a minimal debug surface in 2D mode so acceptance scripts can observe the renderer mode.
@@ -587,18 +613,20 @@ function App(){
       updateView(ws!,[{type:'position.set',id,x:updated.positions[id]!.x,y:updated.positions[id]!.y}]);
     }
     setSelected(id);setValues({});});
-  function showRelation(id:string){
-    const relation=snapshot?.relations.get(id);
+  function loadRelationDraft(relation:RelationEntity|undefined){
     setEditingRelation(relation);
+    setSharedReview(undefined);
+    setSharedChoices([]);
     setActiveRelationRole(null);
     setRelRoles(Object.fromEntries(Object.entries(relation?.roles??{}).map(([role,ids])=>[role,ids.join(', ')])));
     setRelationValues(Object.fromEntries(Object.entries(relation?.fields??{}).map(([key,value])=>[key,fieldText(value)])));
     if(relation)setRelationType(relation.typeId);
   }
-  const createRelation=()=>transact(ed=>{
+  function showRelation(id:string){
+    loadRelationDraft(snapshot?.relations.get(id));
+  }
+  function buildRelationDraft(original?:RelationEntity):RelationEntity{
     if(!chosenRelation)throw Error('先选择关系类型');
-    const original=editingRelation&&snapshot?.relations.get(editingRelation.id);
-    if(editingRelation&&!original)throw Error('此关系已被撤销或移除，请重新选择');
     const roles:Record<string,string[]>={};
     for(const [role,rule] of Object.entries(chosenRelation.roles)){
       const refs=parseRoleIds(relRoles[role]);
@@ -606,9 +634,42 @@ function App(){
       if(!original||refs.length||Object.hasOwn(original.roles,role))roles[role]=refs;
     }
     const fields=applyFieldDraft(chosenRelation.fields??[],relationValues,original?.fields);
-    const rel:RelationEntity={...original,id:original?.id??`user-relation:${crypto.randomUUID()}`,
+    return {...original,id:original?.id??`user-relation:${crypto.randomUUID()}`,
       typeId:chosenRelation.id,schemaVersion:chosenRelation.version,roles,fields};
-    executeGraphBatch(ed,[{type:'relation.upsert',value:rel,...(editingRelation?{expectedRevision:editingRelation.revision??0}:{})}]);
+  }
+  async function commitSharedRelation(confirm:boolean){
+    if(!editingRelation||writingWorkspace.current)return;
+    writingWorkspace.current=true;
+    setSavingRelation(true);
+    try{
+      const draft=buildRelationDraft(editingRelation);
+      const latest=await readSharedWorkspace();
+      const relation=latest.workspace.editor.snapshot.relations.get(draft.id);
+      const reviewed=confirm&&sharedReview?.revision===latest.revision&&JSON.stringify(sharedReview.draft)===JSON.stringify(draft);
+      const planned=prepareRelationDraft(editingRelation,relation,draft,reviewed?sharedChoices:[]);
+      if(planned.status!=='ready'||!reviewed&&planned.differences.some(item=>item.externalChanged)){
+        setSharedReview({revision:latest.revision,draft,plan:planned});
+        setSharedChoices([]);
+        return;
+      }
+      const revision=planned.operation?await saveSharedRelation(latest.revision,planned.operation):latest.revision;
+      const updated=planned.operation?await readSharedWorkspace():latest;
+      const next=ws?selectWorkspaceView(updated.workspace,ws.view.id):updated.workspace;
+      setWs(next);
+      setSharedRevision(updated.revision);
+      loadRelationDraft(next.editor.snapshot.relations.get(draft.id));
+      setNotice(`关系已保存 · 版本 ${revision}`);
+    }catch(error){
+      setNotice(`关系未提交：${String(error)}`);
+    }finally{
+      writingWorkspace.current=false;
+      setSavingRelation(false);
+    }
+  }
+  const createRelation=()=>transact(ed=>{
+    const original=editingRelation&&snapshot?.relations.get(editingRelation.id);
+    if(editingRelation&&!original)throw Error('此关系已被撤销或移除，请重新选择');
+    executeGraphBatch(ed,[{type:'relation.upsert',value:buildRelationDraft(original),...(editingRelation?{expectedRevision:editingRelation.revision??0}:{})}]);
     showRelation('');
   });
   const publishSchema=()=>transact(ed=>{const fields:FieldDefinition[]=fieldLines.split('\n').filter(s=>s.trim()).map(line=>{
@@ -718,17 +779,19 @@ function App(){
     setWs(next);
   }
   return <div className="workspace">
-    <header className="bar"><div className="brand">脉络 <span>ATLAS / 0.5</span></div><nav className="toolbar" aria-label="工作模式">
-      {(['explore','record','relation','schema','source','context'] as const).map(x=><button key={x} className={mode===x?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
+    <header className="bar"><div className="brand">脉络 <span>{shared?'共享工作区':'ATLAS / 0.5'}</span></div><nav className="toolbar" aria-label="工作模式">
+      {(['explore','record','relation','schema','source','context'] as const).filter(x=>!shared||x==='explore'||x==='relation').map(x=><button key={x} className={mode===x?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
       {availableViews.length>1&&<label className="view-picker">视图
         <select aria-label="当前视图" value={ws?.view.id} onChange={event=>changeWorkspaceView(event.target.value)}>
           {availableViews.map(view=><option key={view.id} value={view.id}>{typeof view.label==='string'&&view.label?view.label:view.id}</option>)}
         </select>
       </label>}
-      <button onClick={()=>updateUndo('undo')} disabled={!ws?.editor.canUndo}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!ws?.editor.canRedo}>重做</button>
+      {shared?<span aria-label="共享工作区版本">{sharedRevision===undefined?'连接中':`版本 ${sharedRevision}`}</span>:
+        <><button onClick={()=>updateUndo('undo')} disabled={!ws?.editor.canUndo}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!ws?.editor.canRedo}>重做</button></>}
       <button className={`renderer-toggle ${renderer==='3d'?'active':''}`} onClick={()=>switchRenderer(renderer==='3d'?'2d':'3d')} title="切换二维/三维渲染">{renderer==='3d'?'三维':'二维'}</button>
-      <button onClick={()=>window.open(newWorkspaceHref(),'_blank','noopener')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws}>保存工作区</button>
-      <button onClick={()=>ws&&downloadWorkspaceArchive(ws)} disabled={!ws}>导出 ZIP</button><button onClick={()=>fileInput.current?.click()}>导入</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={importFile}/>
+      {!shared&&<><button onClick={()=>window.open(newWorkspaceHref(),'_blank','noopener')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws}>保存工作区</button></>}
+      <button onClick={()=>ws&&downloadWorkspaceArchive(ws)} disabled={!ws}>导出 ZIP</button>
+      {!shared&&<><button onClick={()=>fileInput.current?.click()}>导入</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={importFile}/></>}
     </nav></header>
     <main className="canvas-frame" data-editor-open={mode!=='explore'} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}>{ws&&projection&&!empty?(renderer==='3d'
       ?<SpatialWorkspace
@@ -762,16 +825,16 @@ function App(){
         <button className="relation-close" type="button" aria-label="关闭关系详情" onClick={()=>setSelectedRelationId('')}>×</button>
         <RelationDetails relation={selectedRelation} type={relationTypes.find(type=>type.id===selectedRelation.typeId)}
           snapshot={snapshot} contexts={ws.contexts??[]} presentation={ws.presentation}
-          onFocus={focusContextRecord} onEdit={()=>{showRelation(selectedRelation.id);changeMode('relation');}}/>
+          onFocus={focusContextRecord} onEdit={()=>{if(!savingRelation){showRelation(selectedRelation.id);changeMode('relation');}}}/>
       </div>}
       {empty?<section className="empty-workspace" aria-label="空工作区">
         <h1>空工作区</h1>
-        <div className="empty-workspace-actions">
+        {!shared&&<div className="empty-workspace-actions">
           {types.length>0
             ?<button className="primary" onClick={()=>changeMode('record')}>创建首条记录</button>
             :<button className="primary" onClick={()=>changeMode('schema')}>新建类型</button>}
           <button className="zoom-chip" onClick={()=>fileInput.current?.click()}>导入类型或工作区</button>
-        </div>
+        </div>}
       </section>:<div className="atlas-heading">{semanticConfig&&<div className="eyebrow">MATHEMATICS · PHYSICS · HISTORY</div>}<h1>{semanticConfig?'知识的形成与传递':'知识网络'}</h1></div>}
       {!empty&&<div className="floating-search"><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onChange={e=>setSearch(e.target.value)}/>{search&&<div className="search-results">{[...snapshot?.records.values()??[]].filter(r=>getName(r,ws?.presentation).includes(search)).slice(0,12).map(r=><button key={r.id} onClick={()=>{if(semanticConfig)setSelected(r.id);else focusContextRecord(r.id);setSearch('')}}>{getName(r,ws?.presentation)}</button>)}</div>}
         {entryContexts.map(item=><button className="zoom-chip" key={item.context.id} disabled={renderer==='3d'&&!spatialReady}
@@ -823,12 +886,14 @@ function App(){
         }}/>}
       </div>}
       {mode==='relation'&&<div className="form">
-        <label className="field">现有关系<select value={editingRelation?.id??''} onChange={event=>showRelation(event.target.value)}>
-          <option value="">新建关系</option>
+        <label className="field">现有关系<select aria-label="现有关系" value={editingRelation?.id??''} disabled={savingRelation} onChange={event=>showRelation(event.target.value)}>
+          <option value="">{shared?'选择关系':'新建关系'}</option>
           {relationsList.map(relation=><option key={relation.id} value={relation.id}>
             {relation.id} · {Object.values(relation.roles).flat().map(id=>getName(snapshot?.records.get(id),ws?.presentation)||id).join(' / ')}
           </option>)}
         </select></label>
+        {(!shared||editingRelation)&&<>
+        <fieldset className="relation-draft-fields" disabled={savingRelation}>
         <label className="field">关系类型<select value={relationType} disabled={!!editingRelation} onChange={e=>{
           setRelationType(e.target.value);
           setActiveRelationRole(null);
@@ -840,14 +905,24 @@ function App(){
             <input value={relRoles[role]??''} placeholder="多个 ID 用逗号分隔" onChange={e=>{
               const value=e.target.value;
               setRelRoles(old=>({...old,[role]:value}));
+              setSharedReview(undefined);
             }}/>
           </label>
           <button type="button" className="zoom-chip" aria-label={`在画布选择：${role}`} aria-pressed={activeRelationRole===role}
             onClick={()=>setActiveRelationRole(current=>current===role?null:role)}>在画布选择</button>
           {activeRelationRole===role&&<p className="help relation-pick-hint">在画布上点选记录，再按 Esc 退出。</p>}
         </div>)}
-        {chosenRelation?.fields?.map(f=><FieldInput key={f.id} field={f} value={relationValues[f.id]??''} onChange={v=>setRelationValues(old=>({...old,[f.id]:v}))}/>)}
-        <button className="primary" onClick={createRelation}>{editingRelation?'保存关系':'建立关系'}</button>
+        {chosenRelation?.fields?.map(f=><FieldInput key={f.id} field={f} value={relationValues[f.id]??''} onChange={v=>{
+          setRelationValues(old=>({...old,[f.id]:v}));setSharedReview(undefined);
+        }}/>)}
+        </fieldset>
+        {!sharedReview&&<button className="primary" disabled={savingRelation} onClick={shared?()=>void commitSharedRelation(false):createRelation}>{editingRelation?'保存关系':'建立关系'}</button>}
+        {sharedReview&&<SharedRelationReview revision={sharedReview.revision} plan={sharedReview.plan} choices={sharedChoices} saving={savingRelation}
+          onChoose={(difference,use)=>setSharedChoices(previous=>[
+            ...previous.filter(item=>item.group!==difference.group||item.key!==difference.key),
+            {group:difference.group,key:difference.key,use,seenLatest:difference.latest,seenDraft:difference.draft},
+          ])} onApply={()=>void commitSharedRelation(true)}/>}
+        </>}
       </div>}
       {mode==='source'&&<div className="form"><label className="field">来源 ID<input value={sourceId} readOnly={!!editingSource} onChange={e=>setSourceId(e.target.value)}/></label><label className="field">来源标题<input value={sourceTitle} onChange={e=>setSourceTitle(e.target.value)}/></label><label className="field">链接或档案定位<input value={sourceUri} onChange={e=>setSourceUri(e.target.value)}/></label>{editingSource&&<details><summary>引用此来源的专题主张</summary><ul>{(ws?.contexts??[]).flatMap(document=>document.claims
         .filter(claim=>claim.evidence.sourceIds.includes(editingSource.id))
