@@ -324,6 +324,14 @@ async function verifyAtlasNavigation(browser,hasTouch=false){
   await page.getByRole('button',{name:'进入专题：摆研究、钟表制造与航海计时',exact:true}).click();
   await page.getByRole('heading',{name:'摆钟与制造实践',exact:true}).waitFor();
   await page.getByRole('heading',{name:'作坊协作与技术传播',exact:true}).waitFor();
+  const unit=page.getByRole('button',{name:'查看「作坊协作与技术传播」',exact:true});
+  await unit.click();
+  assert.equal(await unit.getAttribute('aria-pressed'),'true');
+  const visibleCount=async()=>Number((await page.locator('.status-bar').innerText()).match(/(\d+) 个可见对象/)[1]);
+  const scopedCount=await visibleCount();
+  await page.getByRole('button',{name:'显示整个专题',exact:true}).click();
+  assert.equal(await unit.getAttribute('aria-pressed'),'false');
+  assert.ok(await visibleCount()>scopedCount,'whole topic should restore activities from other units');
   const scale=page.getByRole('slider',{name:'缩放比例'});
   await page.getByText('专题阅读路径',{exact:true}).click();
   await page.getByRole('button',{name:'航海应用与使用限制',exact:true}).click();

@@ -11,12 +11,15 @@ type Props={
   onSave:(documents:ResearchContextDocument[])=>Promise<void>;
   onFocus:(id:string)=>void;
   onExplore:(id:string,activity:boolean)=>void;
+  onExploreSection:(id:string)=>void;
+  scopedSectionId?:string;
+  onClearSection:()=>void;
   onViewChange:()=>void;
 };
 
 type ContextLayout={algorithm:string;positions:Record<string,Position>;fixed:Record<string,Position>};
 
-export function ResearchContextPanel({workspace,document,state,onChoose,onSave,onFocus,onExplore,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,onChoose,onSave,onFocus,onExplore,onExploreSection,scopedSectionId,onClearSection,onViewChange}:Props){
   const [draft,setDraft]=useState('');
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
@@ -342,7 +345,9 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
         })}</ol>
       </details>)}
       {document.context.coverageGaps?.map(gap=><p className="help" key={gap}>{gap}</p>)}
+      {scopedSectionId&&<button onClick={onClearSection}>显示整个专题</button>}
       {state?.sections.map(section=><section key={section.id}><h3>{section.label}</h3>
+        <button aria-pressed={section.id===scopedSectionId} onClick={()=>onExploreSection(section.id)}>查看「{section.label}」</button>
         {document.episodes?.filter(episode=>episode.sectionId===section.id).map(episode=><p className="help" key={episode.id}>{episode.question}</p>)}
         {section.membershipIds.map(id=>{
           const member=document.memberships.find(item=>item.id===id);
