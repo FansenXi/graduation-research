@@ -77,6 +77,25 @@ test('research projection carries the micro layer below the macro plane',()=>{co
 test('macro coordinates are identical between layers',()=>{for(const id of ['telescope','lens','newton','galobs']){const a=overview.nodes.find(node=>node.entityId===id).position;const b=detail.nodes.find(node=>node.entityId===id).position;assert.deepEqual(a,b);}});
 test('macro node identity and coordinates are stable across recomposition',()=>{const again=composeSpatialProjection({...baseInput,graph:overviewGraph,level:'overview',focusIds:['telescope'],selectedId:'telescope'});const a=overview.nodes.find(node=>node.entityId==='newton');const b=again.nodes.find(node=>node.entityId==='newton');assert.deepEqual(a.position,b.position);});
 test('micro nodes keep stable identity',()=>assert.ok(detail.nodes.filter(node=>node.entityId?.startsWith('m:')).every(node=>detailGraph.nodes.some(projected=>projected.renderId===node.renderId))));
+test('relation hubs use participant positions and anchors regardless of projected node order',()=>{
+  const memberIds=['telescope','lens','m:lens'];
+  const hub={renderId:'relation-hub:synthetic',kind:'aggregate',memberIds};
+  const members=memberIds.map(entityId=>({renderId:`record:${entityId}`,entityId,kind:'record'}));
+  const graph={nodes:[hub,...members],edges:[]};
+  const before=structuredClone(graph);
+  const build=nodes=>composeSpatialProjection({...baseInput,graph:{nodes,edges:[]},level:'research',focusIds:['telescope']});
+  const first=build(graph.nodes),reordered=build([...members,hub]);
+  const actual=first.nodes.find(node=>node.renderId===hub.renderId);
+  const resolved=memberIds.map(id=>first.nodes.find(node=>node.entityId===id));
+  const average=field=>[0,1,2].map(axis=>resolved.reduce((sum,node)=>sum+node[field][axis],0)/resolved.length);
+  assert.deepEqual(actual.position,average('position'));
+  assert.deepEqual(actual.anchorPosition,average('anchorPosition'));
+  assert.equal(actual.layerId,spatial.layers.find(layer=>layer.semanticLevel==='research').id);
+  assert.equal(actual.semanticLevel,2);
+  assert.notDeepEqual(actual.position,[0,0,0]);
+  assert.deepEqual(reordered.nodes.find(node=>node.renderId===hub.renderId),actual);
+  assert.deepEqual(graph,before);
+});
 test('coordinate-free imported details and overview objects receive distinct stable positions',()=>{
   const sourceIds=['m:lens','m:auzout','lens','telescope'];
   const testView={...view,positions:Object.fromEntries(Object.entries(view.positions).filter(([id])=>!sourceIds.includes(id)))};
