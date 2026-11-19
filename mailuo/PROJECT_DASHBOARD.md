@@ -32,7 +32,9 @@ V0.4 仓库存档样本迁移在新目录保留原始字节和逐 ID 映射。E 
 
 [P05 #56](https://github.com/FansenXi/graduation-research/issues/56) 的引文核对内核经独立复验。同页段落换序、重复候选及同版本的文本冲突均不会在目标页产生误导高亮。此测试使用合成文本，来源版本持久化和浏览器旧版阅读仍待接入。[引文 PR #58](https://github.com/FansenXi/graduation-research/pull/58)。
 
-下一批优先验证关系显示和分支身份、同一持久工作区的并发编辑与完整文本包往返。新文件协议需要用户确认，旧版会在重导出时丢掉未识别的资源。[关系显示 #46](https://github.com/FansenXi/graduation-research/issues/46) · [草稿 #45](https://github.com/FansenXi/graduation-research/issues/45) · [交换 #39](https://github.com/FansenXi/graduation-research/issues/39)。
+[P05 #54](https://github.com/FansenXi/graduation-research/issues/54) 在真实二维和三维画布复验搜索原因和临时定位。连续定位与退出保留选中、相机、专题、研究单元、视角和导航，IndexedDB 与导出资源保持原值。作者层隐藏随图层集成复验。[搜索 PR #60](https://github.com/FansenXi/graduation-research/pull/60)。
+
+用户已批准 P07 版本化无损交换。工作线先用两份真实目录包核对来源资源和原件恢复，再接入浏览器完整保存与编辑后的重建。关系显示和分支身份的画布复验同步推进。[版本化交换决定](docs/decisions/002-versioned-workspace-exchange.md) · [关系显示 #46](https://github.com/FansenXi/graduation-research/issues/46) · [交换 #39](https://github.com/FansenXi/graduation-research/issues/39)。
 
 基础编辑器候选已复验无预设坐标、单点覆盖与视图撤销，补充三类导入、关系与来源编辑及专题视角。两案使用独立工作区取证。[基础编辑器候选验收](docs/acceptance/BASE_EDITOR.md)。编辑器尚在开发和验收阶段。
 

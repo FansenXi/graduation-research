@@ -118,3 +118,9 @@ Edge 三维独立复验中，研究者通过网页修订关系说明，CLI 同�
 ## G1 第谷专题回归
 
 E 在 Edge 二维与三维独立运行现有种子。由第谷精密观测进入仪器与观测、数据整理和星表组织，读取关联的参考书目及待核查说明。选择星表中的对数计算后，缩回实际到达对数骨架，显式返回回到第谷入口。前后 ZIP 的全部解码资源相同，领域包哈希保持原值。专题保持草稿且未写入历史主张。二维用例纳入 [g1.cjs](../../sw/tests/browser/g1.cjs)，三维证据另有截图及相机状态。[专题 PR #57](https://github.com/FansenXi/graduation-research/pull/57)。
+
+## P05 搜索和临时定位
+
+独立 Edge 用例从已平移的摆钟专题选中状态连续定位专题外的汉斯·利珀希和研究单元外的航海计时活动。真实二维画布绘出节点文字，三维投影的节点实际进入视口。退出后相机姿态、额外缩放、导航、选中、专题、视角、研究单元和可见投影恢复。临时定位前、中、后的 ZIP 资源和 IndexedDB 内容相同，写入计数保持原值。
+
+复跑 [search-visibility.cjs](../../sw/tests/browser/search-visibility.cjs)。作者图层的原因解释和临时展示随 #46 单独复验。[搜索 PR #60](https://github.com/FansenXi/graduation-research/pull/60)。
