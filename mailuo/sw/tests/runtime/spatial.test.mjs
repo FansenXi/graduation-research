@@ -5,6 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ShardedPackReader} from '../../dist/data-engine/src/index.js';
 import {SemanticProjector} from '../../dist/projection-engine/src/semantic.js';
+import {projectAuthoredDisplays} from '../../dist/projection-engine/src/index.js';
 import {resolvePresentation,validateConnectionExpansions} from '../../dist/presentation-engine/src/index.js';
 import {parseContextProjectionConfig} from '../../dist/context-engine/src/index.js';
 import {
@@ -77,6 +78,25 @@ test('research projection carries the micro layer below the macro plane',()=>{co
 test('macro coordinates are identical between layers',()=>{for(const id of ['telescope','lens','newton','galobs']){const a=overview.nodes.find(node=>node.entityId===id).position;const b=detail.nodes.find(node=>node.entityId===id).position;assert.deepEqual(a,b);}});
 test('macro node identity and coordinates are stable across recomposition',()=>{const again=composeSpatialProjection({...baseInput,graph:overviewGraph,level:'overview',focusIds:['telescope'],selectedId:'telescope'});const a=overview.nodes.find(node=>node.entityId==='newton');const b=again.nodes.find(node=>node.entityId==='newton');assert.deepEqual(a.position,b.position);});
 test('micro nodes keep stable identity',()=>assert.ok(detail.nodes.filter(node=>node.entityId?.startsWith('m:')).every(node=>detailGraph.nodes.some(projected=>projected.renderId===node.renderId))));
+test('relation hubs use participant positions and anchors regardless of projected node order',()=>{
+  const memberIds=['telescope','lens','m:lens'];
+  const hub={renderId:'relation-hub:synthetic',kind:'aggregate',memberIds};
+  const members=memberIds.map(entityId=>({renderId:`record:${entityId}`,entityId,kind:'record'}));
+  const graph={nodes:[hub,...members],edges:[]};
+  const before=structuredClone(graph);
+  const build=nodes=>composeSpatialProjection({...baseInput,graph:{nodes,edges:[]},level:'research',focusIds:['telescope']});
+  const first=build(graph.nodes),reordered=build([...members,hub]);
+  const actual=first.nodes.find(node=>node.renderId===hub.renderId);
+  const resolved=memberIds.map(id=>first.nodes.find(node=>node.entityId===id));
+  const average=field=>[0,1,2].map(axis=>resolved.reduce((sum,node)=>sum+node[field][axis],0)/resolved.length);
+  assert.deepEqual(actual.position,average('position'));
+  assert.deepEqual(actual.anchorPosition,average('anchorPosition'));
+  assert.equal(actual.layerId,spatial.layers.find(layer=>layer.semanticLevel==='research').id);
+  assert.equal(actual.semanticLevel,2);
+  assert.notDeepEqual(actual.position,[0,0,0]);
+  assert.deepEqual(reordered.nodes.find(node=>node.renderId===hub.renderId),actual);
+  assert.deepEqual(graph,before);
+});
 test('coordinate-free imported details and overview objects receive distinct stable positions',()=>{
   const sourceIds=['m:lens','m:auzout','lens','telescope'];
   const testView={...view,positions:Object.fromEntries(Object.entries(view.positions).filter(([id])=>!sourceIds.includes(id)))};
@@ -385,6 +405,33 @@ test('view declares configuration-driven context projection levels',()=>{
   assert.ok(parsed.levels.every(level=>level.maxScale>level.minScale));
   assert.equal(parsed.levels.find(level=>level.id==='topic_overview').memberships,'none');
   assert.equal(parsed.levels.find(level=>level.id==='evidence_view').claims,true);
+});
+
+test('edge selection resolves both authored display endpoints and legacy record IDs',()=>{
+  const relation={id:'selection:relation',typeId:'example.relation',schemaVersion:1,
+    roles:{sender:['telescope'],recipient:['lens']},fields:{}};
+  const authored=projectAuthoredDisplays({viewId:'selection:view',records,relations:new Map([[relation.id,relation]]),
+    nodeDisplays:[{id:'sender:display',entityId:'telescope',layerId:'one'},{id:'recipient:display',entityId:'lens',layerId:'one'}],
+    relationDisplays:[{id:'relation:display',relationId:relation.id,layerId:'one',branches:[
+      {id:'sender:branch',role:'sender',participantId:'telescope',nodeDisplayId:'sender:display'},
+      {id:'recipient:branch',role:'recipient',participantId:'lens',nodeDisplayId:'recipient:display'},
+    ]}]});
+  const build=(graph,selectedId)=>composeSpatialProjection({...baseInput,graph,relations:[relation],level:'overview',focusIds:[],selectedId});
+  const authoredSpatial=build(authored,'telescope');
+  for(const edge of authored.edges){
+    const expected=edge.participantId==='telescope'?'active':'default';
+    assert.equal(authoredSpatial.edges.find(item=>item.renderId===edge.renderId).state,expected);
+  }
+  assert.ok(build(authored,undefined).edges.every(edge=>edge.state==='default'));
+  const legacy={nodes:[{renderId:'record:telescope',entityId:'telescope',kind:'record'},
+    {renderId:'record:lens',entityId:'lens',kind:'record'}],
+    edges:[{renderId:'relation:selection:relation',relationId:relation.id,source:'record:telescope',target:'record:lens'}]};
+  assert.equal(build(legacy,'telescope').edges[0].state,'active');
+  assert.equal(build(legacy,'other').edges[0].state,'default');
+  const withoutEntity={...legacy,nodes:legacy.nodes.map(({renderId,kind})=>({renderId,kind}))};
+  assert.equal(build(withoutEntity,'telescope').edges[0].state,'active');
+  const aliased={...legacy,nodes:[{renderId:'record:telescope',entityId:'lens',kind:'record'}]};
+  assert.equal(build(aliased,'telescope').edges[0].state,'default');
 });
 
 console.log(JSON.stringify({passed:count}));

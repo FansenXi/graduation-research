@@ -1,4 +1,5 @@
 import type {ProjectionPlugin,GraphProjection,ID,RecordEntity,RelationEntity,ProjectionContext,ProjectedNode} from '../../core-model/src/index.js';
+export {projectAuthoredDisplays} from './authored-displays.js';
 /** Baseline plugin, not final LOD policy. Explicitly yields true records only. */
 export const adjacencyProjection:ProjectionPlugin={
   id:'core.adjacency',

@@ -251,7 +251,8 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
     if(kind==='aggregate')return 20;
     return 10;
   };
-  const nodeMap=new Map<string,SpatialNode>();
+  const recordsById=new Map<ID,SpatialNode>();
+  const aggregates:{node:SpatialNode;memberIds:ID[]}[]=[];
   const nodes:SpatialNode[]=[];
   nodes.push(...groupNodes);
   for(const projected of graph.nodes){
@@ -264,31 +265,37 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
       const near=selected?false:connectedToSelected(id);
       const state:NodeState=selected?'selected':near?'related':selectedId&&level!=='overview'?'dimmed':'default';
       const emphasis=detail?0:level!=='overview'&&anchorMacroIds.has(id)?anchorEmphasis:0;
-      nodes.push({
+      const node:SpatialNode={
         renderId:projected.renderId,entityId:id,kind:'record',position,anchorPosition:anchor,
         layerId:detail?detailLayer.id:overviewLayer.id,semanticLevel:detail?2:0,
         visualType:record?.typeId??'unknown',state,priority:priorityOf(id,'record'),
         anchorIds:layout?.anchorIds??[],emphasis,reviewWeight:resolveReviewWeight(record,presentation),
-      });
+      };
+      nodes.push(node);recordsById.set(id,node);
       continue;
     }
     if(projected.kind==='aggregate'){
-      const members=(projected.memberIds??[]).filter(id=>nodeMap.has(`record:${id}`));
-      const memberNodes=members.map(id=>nodeMap.get(`record:${id}`)!);
-      const position=centroidOf(memberNodes.map(node=>node.position));
-      const anchor=centroidOf(memberNodes.map(node=>node.anchorPosition));
-      const node:SpatialNode={renderId:projected.renderId,kind:'aggregate',position,anchorPosition:anchor,
-        layerId:memberNodes.some(node=>node.semanticLevel>=2)?detailLayer.id:overviewLayer.id,
-        semanticLevel:memberNodes.some(node=>node.semanticLevel>=2)?2:0,visualType:'aggregate',state:'aggregate',
+      const node:SpatialNode={renderId:projected.renderId,kind:'aggregate',position:[0,0,0],anchorPosition:[0,0,0],
+        layerId:overviewLayer.id,semanticLevel:0,visualType:'aggregate',state:'aggregate',
         priority:20,anchorIds:[],emphasis:0,reviewWeight:1};
-      nodes.push(node);nodeMap.set(node.renderId,node);continue;
+      nodes.push(node);aggregates.push({node,memberIds:projected.memberIds??[]});continue;
     }
     // Virtual drill-down portal markers are view metadata, not objects: never render them as nodes.
     if(projected.kind==='portal')continue;
     const id=projected.entityId;
-    if(id){const position=macroWorld.get(id)??[0,0,0];nodes.push({renderId:projected.renderId,entityId:id,kind:'record',position,anchorPosition:position,layerId:overviewLayer.id,semanticLevel:0,visualType:'unknown',state:'default',priority:10,anchorIds:[],emphasis:0,reviewWeight:1});}
+    if(id){const position=macroWorld.get(id)??[0,0,0];const node:SpatialNode={renderId:projected.renderId,entityId:id,kind:'record',position,anchorPosition:position,layerId:overviewLayer.id,semanticLevel:0,visualType:'unknown',state:'default',priority:10,anchorIds:[],emphasis:0,reviewWeight:1};nodes.push(node);recordsById.set(id,node);}
+  }
+  // Resolve aggregates after all records, even when a projection returns the hub first.
+  for(const {node,memberIds} of aggregates){
+    const members=memberIds.flatMap(id=>{const member=recordsById.get(id);return member?[member]:[];});
+    node.position=centroidOf(members.map(member=>member.position));
+    node.anchorPosition=centroidOf(members.map(member=>member.anchorPosition));
+    const detail=members.some(member=>member.semanticLevel>=2);
+    node.layerId=detail?detailLayer.id:overviewLayer.id;
+    node.semanticLevel=detail?2:0;
   }
   const relationById=new Map(input.relations.map(relation=>[relation.id,relation]));
+  const entityByRenderId=new Map(graph.nodes.map(node=>[node.renderId,node.entityId]));
   const edges:SpatialEdge[]=[];
   for(const projected of graph.edges){
     const relation=relationById.get(projected.relationId);
@@ -299,7 +306,10 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
     const directed=rule?.directed??fallback.directed??false;
     const dynamic:EdgeDynamic=rule?.dynamic??fallback.dynamic??'none';
     const endpoints=edgeEndpoints(projected);
-    const active=!!selectedId&&endpoints.some(renderId=>renderId===`record:${selectedId}`);
+    const active=!!selectedId&&endpoints.some(renderId=>{
+      const entityId=entityByRenderId.get(renderId);
+      return entityId===selectedId||(entityId===undefined&&renderId===`record:${selectedId}`);
+    });
     edges.push({renderId:projected.renderId,relationId:projected.relationId,endpointRenderIds:endpoints,
       visualType:relation?.typeId??'unknown',state:active?'active':'default',directed,line,dynamic,
       priority:active?100:line==='dashed'?40:25});

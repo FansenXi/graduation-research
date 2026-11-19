@@ -102,3 +102,9 @@ E 构造通信关系，两份真实 Node CLI 进程争用同一预期版号，�
 Edge 三维独立复验中，研究者通过网页修订关系说明，CLI 同时修改参与者；重新应用后两处均保留。双方修改同一字段时分别呈现三份值。外部再次提交后，网页读取新版、清空此前选择并等待作者决定。阻断一次 POST 后，输入、选择和已保存版号保持原值。恢复网络后重新提交，刷新结果一致。独立 Edge 上下文中的常规 IndexedDB 工作区未被共享入口写入。两份初始输入哈希不变。
 
 运行 [shared-relation-edit.cjs](../../sw/tests/browser/shared-relation-edit.cjs)。证据覆盖本机共享入口修订既有关系。创建、删除和未联网草稿恢复仍须覆盖完整编辑流程。[共享网页 PR #52](https://github.com/FansenXi/graduation-research/pull/52)。
+
+## P04/P08 关系显示的投影身份
+
+独立组合候选 `c3386c7` 复验两层显示、同层重复、同端点关系与一人多角色。重新排序后身份和位置保持稳定，筛选隐藏时保留覆盖目标，实际丢失的引用单独报告。修正三维关系中心点，使其按参与者计算质心。复验发现选中跨层节点时新显示 ID 的分支未高亮，改以端点实体身份识别后独立通过。现有概览和研究层的默认投影、拓扑、原 ID、对象姿态和连线状态逐项一致，真实领域包哈希保持原值。
+
+复跑 [authored-display-projection.test.mjs](../../sw/tests/runtime/authored-display-projection.test.mjs) 和 [spatial.test.mjs](../../sw/tests/runtime/spatial.test.mjs)。作者图层保存、重叠边点选及样式覆盖的 GUI 和 CLI 门禁继续实施。[关系身份 #46](https://github.com/FansenXi/graduation-research/issues/46)。
