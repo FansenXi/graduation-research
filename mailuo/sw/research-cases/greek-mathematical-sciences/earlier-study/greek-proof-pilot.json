@@ -1,0 +1,411 @@
+{
+  "format": "mailuo-research-case-draft",
+  "formatVersion": "0.1",
+  "id": "draft:greek-text-method-pilot",
+  "status": "draft",
+  "sources": [
+    {
+      "id": "draft:src:e-prop",
+      "label": "Heath 英译（1908），三一学院网站转录",
+      "url": "https://www.maths.tcd.ie/~dwilkins/Euclid/Elements_Heath1908/bk01_BookI/EuclidElementsBk01Prop01_Heath1908.php"
+    },
+    {
+      "id": "draft:src:e-post",
+      "label": "Heath 英译（1908），三一学院网站转录",
+      "url": "https://www.maths.tcd.ie/~dwilkins/Euclid/Elements_Heath1908/bk01_BookI/EuclidElementsBk01Postulates_Heath1908.php"
+    },
+    {
+      "id": "draft:src:e-def",
+      "label": "三一学院 Heath 1908 路径下转录；页面署 Lardner 1855，与命题页引注一致，版次归属待查",
+      "url": "https://www.maths.tcd.ie/~dwilkins/Euclid/Elements_Heath1908/bk01_BookI/EuclidElementsBk01Definitions_Heath1908.php"
+    },
+    {
+      "id": "draft:src:e-cn",
+      "label": "Heath 英译（1908），三一学院网站转录",
+      "url": "https://www.maths.tcd.ie/~dwilkins/Euclid/Elements_Heath1908/bk01_BookI/EuclidElementsBk01CommonNotions_Heath1908.php"
+    },
+    {
+      "id": "draft:src:a",
+      "label": "Heath 英译（1897），印本扫描的在线转录",
+      "url": "https://www.aproged.pt/biblioteca/worksofarchimede.pdf"
+    },
+    {
+      "id": "draft:src:a-pub",
+      "label": "剑桥大学出版社页面，Heath 译本卷一官方摘要",
+      "url": "https://www.cambridge.org/core/books/abs/works-of-archimedes/on-the-equilibrium-of-planes-book-i/ABD143DE39C93D81B514888D0018D998"
+    }
+  ],
+  "items": [
+    {
+      "id": "draft:e",
+      "kind": "work",
+      "label": "欧几里得《几何原本》卷一",
+      "summary": "以定义、公设和共同概念组织构造和证明。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-prop"
+        ],
+        "locator": "网页卷一标题与命题 1 标题"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": []
+    },
+    {
+      "id": "draft:e:p1",
+      "kind": "proposition",
+      "label": "在给定线段上构造等边三角形",
+      "summary": "在给定 AB 上构造等边三角形 ABC。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-prop"
+        ],
+        "locator": "卷一命题 1，首句与最后一段"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [
+        "draft:e:p1:close"
+      ],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:ab",
+      "kind": "object",
+      "label": "给定线段 AB",
+      "summary": "A、B 是给定有限直线段的两个端点。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-prop"
+        ],
+        "locator": "卷一命题 1，题述后第一段"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:circles",
+      "kind": "object",
+      "label": "由 A、B 分别作出的两圆",
+      "summary": "两圆分别以 A、B 为圆心，以 AB、BA 为半径。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-prop"
+        ],
+        "locator": "卷一命题 1，构造段，BCD 与 ACE"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:triangle",
+      "kind": "object",
+      "label": "三角形 ABC",
+      "summary": "以给定线段 AB 为一边、两圆交点 C 为第三顶点的三角形。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-prop"
+        ],
+        "locator": "卷一命题 1，结论段"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:post3",
+      "kind": "premise",
+      "label": "作圆规则",
+      "summary": "给定圆心和距离即可作圆。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-post"
+        ],
+        "locator": "卷一公设 3"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:post1",
+      "kind": "premise",
+      "label": "连点规则",
+      "summary": "两点间可作直线。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-post"
+        ],
+        "locator": "卷一公设 1"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:def15",
+      "kind": "premise",
+      "label": "圆的等半径性质",
+      "summary": "圆周上各点到圆心的距离相等。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-def"
+        ],
+        "locator": "卷一定义 15，可对照命题 1 内的 Def. 15 引注"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:def20",
+      "kind": "premise",
+      "label": "等边三角形定义",
+      "summary": "三条边相等的三角形为等边三角形。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-def"
+        ],
+        "locator": "卷一定义 20"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:cn1",
+      "kind": "premise",
+      "label": "等于同一对象的量彼此相等",
+      "summary": "用同一段长度建立三边相等。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-cn"
+        ],
+        "locator": "卷一共同概念 1"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:intersection",
+      "kind": "premise",
+      "label": "两圆有交点",
+      "summary": "文本取 C 为两圆的交点。这一段直接使用交点，未单列保证交点存在的公设。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-prop"
+        ],
+        "locator": "卷一命题 1，构造段直接选用交点 C"
+      },
+      "reviewStatus": "inference",
+      "dependsOn": [
+        "draft:e:circles"
+      ],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:p1:draw",
+      "kind": "step",
+      "label": "作圆并连接交点",
+      "summary": "由 A、B 各作一圆，再将 C 与 A、B 相连。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-prop"
+        ],
+        "locator": "卷一命题 1，构造段"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [
+        "draft:e:ab",
+        "draft:e:post3",
+        "draft:e:post1",
+        "draft:e:intersection"
+      ],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:p1:radii",
+      "kind": "step",
+      "label": "比较圆内半径",
+      "summary": "由两组等半径得 AC = AB、BC = BA。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-prop"
+        ],
+        "locator": "卷一命题 1，AC 等于 AB 与 BC 等于 BA 两段"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [
+        "draft:e:p1:draw",
+        "draft:e:def15"
+      ],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:e:p1:close",
+      "kind": "step",
+      "label": "由三边同长完成构造",
+      "summary": "由共同概念 1 得 CA = CB，由三边相等判定三角形为等边。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:e-prop"
+        ],
+        "locator": "卷一命题 1，C.N. 1 引注至收尾"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [
+        "draft:e:p1:radii",
+        "draft:e:cn1",
+        "draft:e:def20"
+      ],
+      "workId": "draft:e"
+    },
+    {
+      "id": "draft:a",
+      "kind": "work",
+      "label": "阿基米德《论平面图形的平衡》卷一",
+      "summary": "先列平衡公设，再论证重量与距离的关系。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:a"
+        ],
+        "locator": "Heath 英译，第 189 页卷题"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": []
+    },
+    {
+      "id": "draft:a:p2",
+      "kind": "proposition",
+      "label": "不等重物处于等距时向较重侧倾斜",
+      "summary": "到平衡点等距的两个重量不等时，平衡向较重侧破坏。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:a"
+        ],
+        "locator": "Heath 英译，第 190 页，命题 2 题述"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [
+        "draft:a:p2:restore"
+      ],
+      "workId": "draft:a"
+    },
+    {
+      "id": "draft:a:weights",
+      "kind": "object",
+      "label": "到平衡点等距的两个不等重量",
+      "summary": "原命题对象为置于等距处的一重一轻两个重量。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:a"
+        ],
+        "locator": "第 190 页，命题 2 题述与证明第一句"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:a"
+    },
+    {
+      "id": "draft:a:difference",
+      "kind": "object",
+      "label": "两重量的差",
+      "summary": "从较重一侧减去的份量。后续将其加回同一侧。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:a"
+        ],
+        "locator": "第 190 页，命题 2 证明段"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:a"
+    },
+    {
+      "id": "draft:a:post1",
+      "kind": "premise",
+      "label": "等重等距时平衡",
+      "summary": "相等重量置于等距处时平衡。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:a-pub"
+        ],
+        "locator": "第 189 页，卷一公设 1 前半句"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:a"
+    },
+    {
+      "id": "draft:a:post2",
+      "kind": "premise",
+      "label": "向平衡系统一侧加重",
+      "summary": "原本平衡时，一侧增重会向增重侧倾斜。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:a-pub"
+        ],
+        "locator": "第 189 页，卷一公设 2"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [],
+      "workId": "draft:a"
+    },
+    {
+      "id": "draft:a:p2:reduce",
+      "kind": "step",
+      "label": "减去差值获得平衡状态",
+      "summary": "从较重侧减去两者之差，剩余的重量相等且等距，据公设 1 平衡。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:a"
+        ],
+        "locator": "第 190 页，命题 2 证明段前半，标 Post. 1"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [
+        "draft:a:weights",
+        "draft:a:difference",
+        "draft:a:post1"
+      ],
+      "workId": "draft:a"
+    },
+    {
+      "id": "draft:a:p2:restore",
+      "kind": "step",
+      "label": "加回复原并判定倾斜",
+      "summary": "把差值加回原侧，恢复题设重量。据公设 2 向较重侧倾斜。",
+      "evidence": {
+        "sourceIds": [
+          "draft:src:a"
+        ],
+        "locator": "第 190 页，命题 2 证明段后半，标 Post. 2"
+      },
+      "reviewStatus": "source_claim",
+      "dependsOn": [
+        "draft:a:p2:reduce",
+        "draft:a:post2"
+      ],
+      "workId": "draft:a"
+    }
+  ],
+  "comparison": {
+    "id": "draft:compare:e-p1:a-p2",
+    "kind": "method_comparison",
+    "compares": [
+      "draft:e:p1",
+      "draft:a:p2"
+    ],
+    "summary": "两段都用中间状态连接已知前提和最终结论。欧几里得通过作图和等量传递建立目标图形，阿基米德先构造等重平衡，再用加重公设恢复题设并判定倾斜。",
+    "reviewStatus": "inference",
+    "evidence": {
+      "sourceIds": [
+        "draft:src:e-prop",
+        "draft:src:a"
+      ],
+      "locator": "欧几里得卷一命题 1 构造及证明段；阿基米德 Heath 第 190 页卷一命题 2 证明段"
+    }
+  },
+  "transmission": []
+}

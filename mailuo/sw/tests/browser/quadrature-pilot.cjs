@@ -20,6 +20,7 @@ async function upload(page,file){
 async function run(){
   if(!input)throw new Error('Set MAILUO_QUADRATURE_WORKSPACE to the generated workspace JSON.');
   const initial=JSON.parse(fs.readFileSync(input,'utf8'));
+  assert.deepEqual(initial.contexts.map(document=>document.context.id),[contextId]);
   const resultId='qp:result:four-thirds';
   assert.equal(initial.records.filter(record=>record.id===resultId).length,1);
   for(const proposition of ['p17','p24']){

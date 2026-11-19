@@ -1,8 +1,8 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {layeredLayout} from '../dist/layout-engine/src/local-layout.js';
+import {layeredLayout} from '../../dist/layout-engine/src/local-layout.js';
 
-const root=new URL('../domain-packs/history-seed/',import.meta.url);
+const root=new URL('../../domain-packs/history-seed/',import.meta.url);
 const read=(file)=>readFileSync(new URL(file,root),'utf8');
 const json=(file)=>JSON.parse(read(file));
 const manifest=json('manifest.json');
@@ -69,6 +69,17 @@ const context={id:contextId,typeId:'research.context',label:'阿基米德《抛�
   macroAnchorIds:[...new Set(anchors.map(anchor=>anchor.macroRecordId))],
   author,status:'draft',version:1,createdAt:builtAt,updatedAt:builtAt,revisionHistory:[]};
 const view=views[0];
+// Keep the common navigation skeleton and install only the Greek project as detailed content.
+const macroRecords=rows('record').filter(record=>
+  view.semanticProjection.overviewTiers.includes(record.fields[view.semanticProjection.granularityField]));
+const macroIds=new Set(macroRecords.map(record=>record.id));
+const macroRelations=rows('relation').filter(relation=>Object.values(relation.roles).flat().every(id=>macroIds.has(id)));
+const macroSourceIds=new Set(macroRelations.flatMap(relation=>relation.fields.source_ids??[]));
+const macroSources=rows('source').filter(source=>macroSourceIds.has(source.id));
+view.positions=Object.fromEntries(Object.entries(view.positions).filter(([id])=>macroIds.has(id)));
+view.semanticProjection={...view.semanticProjection,portalLinks:{},detailBundles:[]};
+view.spatial={...view.spatial,groups:[]};
+view.crossScaleAnchors=[];
 const anchorPositions=context.macroAnchorIds.map(id=>view.positions[id]);
 const center=anchorPositions.reduce((sum,point)=>({
   x:sum.x+point.x/anchorPositions.length,y:sum.y+point.y/anchorPositions.length,
@@ -82,8 +93,8 @@ const layout=await layeredLayout.layout({
 if(layout.conflicts.length)throw Error(layout.conflicts.join('；'));
 view.contextLayouts={...view.contextLayouts,[contextId]:{algorithm:layeredLayout.id,positions:layout.positions,fixed:{}}};
 const workspace={format:'mailuo-workspace',formatVersion:'0.5.1',id:'pilot:quadrature',schema,views,
-  records:[...rows('record'),...newRecords],relations:[...rows('relation'),...newRelations],
-  sources:[...rows('source'),...newSources],contexts:[...manifest.contexts.map(json),
+  records:[...macroRecords,...newRecords],relations:[...macroRelations,...newRelations],
+  sources:[...macroSources,...newSources],contexts:[
     {format:'mailuo-research-context',formatVersion:'0.1',context,sections,memberships,paths,claims,anchors,views:[]}]};
 
 const output=process.argv[2];

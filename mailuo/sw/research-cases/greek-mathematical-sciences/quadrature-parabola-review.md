@@ -16,11 +16,11 @@
 
 ## 默认入口试验
 
-在 `sw` 生成可导入的临时工作空间。转换器加入试验自定义类型、关系角色与语境；原领域包保持原值。草稿的主张性质、复核进度和提出者保存在结构化草稿中，导入版映射至现有证据状态和解释说明。此轮尚未生成正式分片领域包。
+在 `sw` 生成可独立导入的临时工作空间。样本包含公共宏观骨架和《抛物线求积》专题。转换器加入试验自定义类型、关系角色与语境；原领域包保持原值。草稿的主张性质、复核进度和提出者保存在结构化草稿中，导入版映射至现有证据状态和解释说明。此轮尚未生成正式分片领域包。
 
 ```powershell
 npm run build:core
-node research-cases/build-quadrature-workspace.mjs .quadrature-workspace.json
+node research-cases/greek-mathematical-sciences/build-quadrature-workspace.mjs .quadrature-workspace.json
 $env:MAILUO_QUADRATURE_WORKSPACE='.quadrature-workspace.json'
 $env:MAILUO_BASE_URL='http://127.0.0.1:5173/'
 node tests/browser/quadrature-pilot.cjs
