@@ -64,14 +64,34 @@ const coordinates=[
   [[-3,-1],[-1,1],[1,0],[3,1]],
   [[-3,1],[-1,-1],[0,1],[2,-.5],[4,1]],
 ] as const;
-const labelPoints=[coordinates[0][0],coordinates[0][4],coordinates[2][1],coordinates[2][3],...coordinates[1]];
+const labelPoints=[coordinates[0][0],coordinates[0][4],coordinates[2][1],coordinates[2][3],...coordinates[1],coordinates[2][0],coordinates[2][2]];
 const nodeLabels=document.querySelectorAll<HTMLElement>('.node-label');
 const projectedLabel=new Vector3();
 let selectedNode:{layer:number;point:number}|undefined;
+let routeMacro=2;
+let routeSection=1;
+let routeDetail=1;
+
+function selectNode(layer:number,point:number){
+  selectedNode={layer,point};
+  if(layer===0){
+    routeMacro=point;
+    routeSection=[1,0,1,2,3][point]??1;
+  }else if(layer===1){
+    routeSection=point;
+  }else{
+    routeDetail=point;
+    if(point===1||point===3)activity.value=point===3?"voyage":"manufacture";
+    return;
+  }
+  routeDetail=routeSection;
+  activity.value=routeDetail===3?"voyage":"manufacture";
+}
+
 nodeLabels.forEach((label,index)=>{
-  if(index<4)return;
+  if(index<4||index>=8)return;
   label.addEventListener("click",()=>{
-    selectedNode={layer:1,point:index-4};
+    selectNode(1,index-4);
     render();
   });
 });
@@ -80,7 +100,7 @@ function renderNodeLabels(depth:number){
   const width=canvas.clientWidth,height=canvas.clientHeight;
   nodeLabels.forEach((label,index)=>{
     const macro=index<2;
-    const section=index>=4;
+    const section=index>=4&&index<8;
     const [x,y]=labelPoints[index]!;
     projectedLabel.set(x,y+.28,macro?0:section?-depth:-2*depth).add(scene.position).project(camera);
     const left=(projectedLabel.x+1)*width/2;
@@ -91,7 +111,7 @@ function renderNodeLabels(depth:number){
     label.style.left=left+'px';
     label.style.top=top+'px';
     label.dataset.active=String(macro?macroTarget===index:section?selectedNode?.layer===1&&selectedNode.point===index-4:activity.value===(index===3?'voyage':'manufacture'));
-    if(!section&&selectedNode?.layer===(macro?0:2)&&selectedNode.point===[0,4,1,3][index])label.dataset.active='true';
+    if(!section&&selectedNode?.layer===(macro?0:2)&&selectedNode.point===[0,4,1,3,0,0,0,0,0,2][index])label.dataset.active='true';
     if(section)label.setAttribute('aria-pressed',label.dataset.active);
   });
 }
@@ -118,6 +138,9 @@ const layers=coordinates.map((points,index)=>{
 
 const selectedNodeMaterial=new MeshBasicMaterial({color:'#ffe1a5',transparent:true});
 const anchorMaterial=new LineBasicMaterial({color:'#a08860',transparent:true,opacity:.38});
+const routeLine=new Line(new BufferGeometry().setFromPoints([new Vector3(),new Vector3(),new Vector3()]),anchorMaterial);
+routeLine.frustumCulled=false;
+scene.add(routeLine);
 const anchorLines=[[-4,1],[4,1]].map(([x,y])=>{
   const line=new Line(new BufferGeometry().setFromPoints([new Vector3(x,y,0),new Vector3()]),anchorMaterial);
   line.frustumCulled=false;
@@ -191,6 +214,12 @@ function render(){
   status.dataset.sceneX=scene.position.x.toFixed(3);
   const layerLabel=layerNames[semanticStage]??'研究活动';
   const exitLabel=macroTarget===undefined?'':' · 返回 '+macroNames[macroTarget];
+  const routePoints=routeLine.geometry.getAttribute('position');
+  for(const [layer,point] of [routeMacro,routeSection,routeDetail].entries()){
+    const [x,y]=coordinates[layer]![point]!;
+    routePoints.setXYZ(layer,x,y,-layer*depth);
+  }
+  routePoints.needsUpdate=true;
   for(const line of anchorLines){
     line.visible=scenario.value!=='entry';
     const points=line.geometry.getAttribute('position');
@@ -239,7 +268,7 @@ canvas.addEventListener('click',event=>{
   raycaster.setFromCamera(pointer,camera);
   const hit=raycaster.intersectObjects(layers[semanticStage]!.group.children.filter(object=>object instanceof Mesh),false)[0];
   if(!hit)return;
-  selectedNode={layer:semanticStage,point:hit.object.userData.pointIndex};
+  selectNode(semanticStage,hit.object.userData.pointIndex);
   render();
 });
 function advance(clientX:number,clientY:number,pixels:number){
@@ -247,15 +276,20 @@ function advance(clientX:number,clientY:number,pixels:number){
   const rect=canvas.getBoundingClientRect();
   pointer.set(2*(clientX-rect.left)/rect.width-1,1-2*(clientY-rect.top)/rect.height);
   if(trace&&recordingStart!==undefined)trace.inputs.push({at:performance.now()-recordingStart,x:pointer.x,y:pointer.y,pixels});
-  camera.updateMatrixWorld();
-  raycaster.setFromCamera(pointer,camera);
-  const direction=raycaster.ray.direction;
   if(lastDirection!==Math.sign(pixels))desiredPosition.copy(camera.position);
   lastDirection=Math.sign(pixels);
   const targetZ=Math.max(5-2*spacing.valueAsNumber,Math.min(18,desiredPosition.z+pixels*speed.valueAsNumber));
-  desiredPosition.addScaledVector(direction,(targetZ-desiredPosition.z)/direction.z);
+  desiredPosition.z=targetZ;
+  if(pixels<0){
+    const section=coordinates[1][routeSection]!;
+    const [from,to,t]=targetZ>=0
+      ?[coordinates[0][routeMacro]!,section,Math.max(0,1-targetZ/initialPosition.z)]
+      :[section,coordinates[2][routeDetail]!,Math.min(1,-targetZ/(2*spacing.valueAsNumber-5))];
+    desiredPosition.x=from[0]+(to[0]-from[0])*t;
+    desiredPosition.y=from[1]+(to[1]-from[1])*t;
+  }
   if(scenario.value==='remap'&&visitedDetail&&pixels>0&&macroTarget===undefined){
-    macroTarget=activity.value==='voyage'?1:0;
+    macroTarget=routeDetail===3?1:0;
 
   }
   if(reducedMotion.matches){
@@ -329,6 +363,10 @@ resetButton.addEventListener('click',()=>{
   visitedDetail=false;
   semanticStage=0;
   activity.value="manufacture";
+  selectedNode=undefined;
+  routeMacro=2;
+  routeSection=1;
+  routeDetail=1;
   desiredPosition.copy(initialPosition);
   camera.position.copy(initialPosition);
   render();
@@ -337,8 +375,10 @@ resetButton.addEventListener('click',()=>{
 scenario.addEventListener('change',()=>resetButton.click());
 activity.addEventListener('change',()=>{
   if(scenario.value!=='remap'||camera.position.z>=0)return;
-  desiredPosition.x=activity.value==='voyage'?2:-1;
-  desiredPosition.y=activity.value==='voyage'?-.5:-1;
+  routeDetail=activity.value==='voyage'?3:1;
+  const [x,y]=coordinates[2][routeDetail]!;
+  desiredPosition.x=x;
+  desiredPosition.y=y;
   if(reducedMotion.matches){camera.position.copy(desiredPosition);render();}
   else if(!frame)frame=requestAnimationFrame(animate);
 });
@@ -369,6 +409,9 @@ replayButton.addEventListener('click',()=>{
   activity.value=recorded.settings.activity??'manufacture';
   macroTarget=undefined;
   selectedNode=undefined;
+  routeMacro=2;
+  routeSection=1;
+  routeDetail=1;
   visitedDetail=false;
   semanticStage=0;
   fov.valueAsNumber=recorded.settings.fov;

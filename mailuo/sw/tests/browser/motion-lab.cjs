@@ -27,7 +27,7 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   assert.equal(trace.formatVersion,1);
   assert.equal(trace.inputs.length,1);
   assert.ok(trace.frames.length>2);
-  assert.ok(trace.frames.at(-1).position[0]<0,'yaw should shift the forward ray to the left');
+  assert.ok(Math.abs(trace.frames.at(-1).position[0]+1)<.1);
   const independent=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
   await independent.goto(baseUrl+'/motion-lab.html');
   const file=independent.locator('#trace-file');
@@ -67,6 +67,11 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   await voyageSection.click();
   assert.equal(await voyageSection.getAttribute('aria-pressed'),'true');
   assert.equal(await section.getAttribute('aria-pressed'),'false');
+  await page.getByRole('button',{name:'技术传播',exact:true}).click();
+  await wheel(-1600);
+  await page.locator('.node-label').filter({hasText:'科斯特与弗罗曼蒂尔作坊合同'}).waitFor();
+  await page.waitForFunction(()=>Number(document.querySelector('output').dataset.cameraZ)<-10.95);
+  assert.ok(Math.abs(Number(await state.getAttribute('data-camera-x')))<.02);
   await scene.selectOption('remap');
   await page.evaluate(()=>{
     const canvas=document.querySelector('canvas');
