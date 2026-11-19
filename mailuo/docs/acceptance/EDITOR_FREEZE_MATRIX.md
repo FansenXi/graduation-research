@@ -88,3 +88,13 @@ Edge 三维与 Node 从同一份摆钟工作区出发，以固定时间修改专
 独立验收先发现转换允许记录或关系中的类型引用指向不存在的对象或来源。修复后四种悬空引用全部拒绝，输入和目标均未改变。重复 ID、分片被篡改及目标已存在也均拒绝。真实目录含当前便携格式无法保存的资源，工具逐项报告缺口并停止转换。测试未使用允许丢弃的选项。
 
 从 `sw` 构建核心后运行 [workspace-pack.test.mjs](../../sw/tests/runtime/workspace-pack.test.mjs)。版本化完整交换和 V0.4 迁移回归另行取证。[交换 PR #47](https://github.com/FansenXi/graduation-research/pull/47)。
+
+## P07 V0.4 仓库存档迁移
+
+独立复验输入样本及原文附件的 SHA-256 均为 `095c69515830e560c842e3d59e40f4077309bf03df47c7608f3b9d9cabba8f62`。逐条核对 67 个对象、94 条关系、7 项来源及 8 个分片。来源等级、关系状态、端点、旧字段值、索引和原文顺序映射通过。既有目录和指向原输入的输出均拒绝，原文件保持哈希。仓库存档样本的生产出处尚无独立证明；附件保存在迁移目录，随工作区格式交换的门禁仍待验。[迁移 PR #49](https://github.com/FansenXi/graduation-research/pull/49)。
+
+## P06 本机共同工作区
+
+E 构造通信关系，两份真实 Node CLI 进程争用同一预期版号，只有一份能够提交。混合失败批次不产生新版，成功后以相同请求重试仍返回最初的结果。对比同一关系的共同基线、提交值与草稿，角色及说明的不同修改可一起保留；对同一说明的相异修改要求明确选择。第一次独立复验发现一种未知选择会误解为采用提交值，修复后 E 核对五种无效值仍保留冲突。
+
+从 `sw` 编译核心后执行 [workspace-store.test.mjs](../../sw/tests/runtime/workspace-store.test.mjs) 和 [relation-draft.test.mjs](../../sw/tests/runtime/relation-draft.test.mjs)。共同工作区使用独占发布的新目录，保存源包。此处是 CLI 和存储证据，浏览器另行复验。[共享存储 PR #50](https://github.com/FansenXi/graduation-research/pull/50)。

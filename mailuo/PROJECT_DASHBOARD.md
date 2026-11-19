@@ -22,6 +22,10 @@
 
 [P07 #39](https://github.com/FansenXi/graduation-research/issues/39) 已独立复验含两份视图、来源和专题档案的 JSON 与 ZIP 往返，以及两份真实包的分片和索引审计。真实包的索引可在临时副本重建。转换拒绝悬空引用、校验和错误和有损输出。[交换 PR #47](https://github.com/FansenXi/graduation-research/pull/47)。
 
+V0.4 仓库存档样本迁移在新目录保留原始字节和逐 ID 映射。E 对照 67 个对象、94 条关系和 7 项来源，既有目录保护通过。样本的生产出处仍待确认，旧工作区归档无法装入新增的原件附件。[迁移 PR #49](https://github.com/FansenXi/graduation-research/pull/49)。
+
+[P06 #45](https://github.com/FansenXi/graduation-research/issues/45) 的共同目录通过双进程竞争、失败回退和幂等重试复验。网页候选可展示三方修改并重新应用已有关系草稿，开发自测通过，独立验收进行中。[存储 PR #50](https://github.com/FansenXi/graduation-research/pull/50) · [网页 PR #52](https://github.com/FansenXi/graduation-research/pull/52)。
+
 下一批优先验证关系显示和分支身份、同一持久工作区的并发编辑与完整文本包往返。新文件协议需要用户确认，旧版会在重导出时丢掉未识别的资源。[关系显示 #46](https://github.com/FansenXi/graduation-research/issues/46) · [草稿 #45](https://github.com/FansenXi/graduation-research/issues/45) · [交换 #39](https://github.com/FansenXi/graduation-research/issues/39)。
 
 基础编辑器候选已复验无预设坐标、单点覆盖与视图撤销，补充三类导入、关系与来源编辑及专题视角。两案使用独立工作区取证。[基础编辑器候选验收](docs/acceptance/BASE_EDITOR.md)。编辑器尚在开发和验收阶段。

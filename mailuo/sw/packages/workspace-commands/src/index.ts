@@ -4,6 +4,8 @@ import {importWorkspaceJson} from '../../package-io/src/index.js';
 import {ViewEditor,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand} from './registry.js';
+import {sameValue as same} from './value-equality.js';
+export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 
 /** Graph edits reuse the command engine and do not define a new package format. */
 export type GraphOperation = Extract<EditOperation,{type:keyof typeof graphCommandRegistry}>;
@@ -163,26 +165,8 @@ function parseWorkspaceOperations(raw:unknown):WorkspaceOperation[]{
   });
 }
 
-function same(left:unknown,right:unknown):boolean{
-  if(left===right)return true;
-  if(Array.isArray(left)||Array.isArray(right))
-    return Array.isArray(left)&&Array.isArray(right)&&left.length===right.length&&left.every((v,i)=>same(v,right[i]));
-  if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
-  const a=left as Record<string,unknown>,b=right as Record<string,unknown>;
-  const keys=Object.keys(a);
-  return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&same(a[key],b[key]));
-}
-
 /** Optional properties returned by context parsers may be undefined; JSON omits them. */
-function sameContext(left:unknown,right:unknown):boolean{
-  if(left===right)return true;
-  if(Array.isArray(left)||Array.isArray(right))
-    return Array.isArray(left)&&Array.isArray(right)&&left.length===right.length&&left.every((value,index)=>sameContext(value,right[index]));
-  if(!left||!right||typeof left!=='object'||typeof right!=='object')return false;
-  const a=left as Record<string,unknown>,b=right as Record<string,unknown>;
-  const aKeys=Object.keys(a).filter(key=>a[key]!==undefined),bKeys=Object.keys(b).filter(key=>b[key]!==undefined);
-  return aKeys.length===bKeys.length&&aKeys.every(key=>Object.hasOwn(b,key)&&b[key]!==undefined&&sameContext(a[key],b[key]));
-}
+const sameContext=(left:unknown,right:unknown)=>same(left,right,true);
 
 function documents(raw:unknown,where:string):ResearchContextDocument[]{
   if(!Array.isArray(raw))throw Error(`${where} must be an array`);
