@@ -26,6 +26,8 @@ D 和 C 共建摆钟案例，C、B 和 A 同步处理同一路径上的编辑与
 
 **领域研究工作线。** 保留摆钟作为已积累证据的回归案例。候选的小型异质案例是希腊化时期的几何证明与静力学。先试读《几何原本》卷一和《论平面图形的平衡》卷一中可逐条定位的命题。对象可包括命题、前提、构造、证明步骤、量和物理假设，同一条材料可支撑证明与出处两种观察方式。现有骨架中欧几里得、阿基米德主题可作入口。它们之间已有候选的「方法」边，原文证据应分别判断命题内部依赖、方法可比性以及具体历史联系。记录版本、命题号和局部证据，题材的正式范围另行确认。[欧几里得手稿与文本](https://www.claymath.org/library/historical/euclid/index.html) · [阿基米德《论平面图形的平衡》卷一](https://www.cambridge.org/core/books/abs/works-of-archimedes/on-the-equilibrium-of-planes-book-i/ABD143DE39C93D81B514888D0018D998)
 
+本轮新增专题按任务书采用阿基米德《抛物线求积》。从序言和命题 16、17、22、23、24 建立一项面积结论的两条论证路径，以及一条学术交流路径。后者区分致信对象多西修斯与原拟告知的科农。数学援引、通信和推荐阅读顺序分别建模。Heath 版的剑桥页面与哈佛扫描保留同版出处。先尝试使用现有版本化工作空间、Schema 与语境实现默认入口的导入、修改编排、查看证据与撤销。正式分片领域包、全部路径验收和主线运动整合分别留证据。[Heath 版章节](https://www.cambridge.org/core/books/abs/works-of-archimedes/quadrature-of-the-parabola/5A7B236D7719D853D995A55931E1A1BC) · [哈佛扫描](https://abel.math.harvard.edu/archive/archimedes09/pdf/Heath_QP.pdf)
+
 **交互研究问题。** 检验空间连续性和可直接操作的视觉反馈能否帮助用户跟踪对象、理解关联、改正错误。探索任务比较现有界面和连续跨层方案，固定该次输入版本、起点和任务，记录能否沿关系找到出处并回到预期宏观区域、错选和迷失次数。编辑任务单独比较从表单输入记录 ID 和在画布选取对象，记录完成情况、选错角色、恢复操作和耗时。两组试验使用可复现的浏览器轨迹。先做小样走查，结果用于确定下一轮可检验假设。[动画转换对照研究](https://www.microsoft.com/en-us/research/publication/animated-transitions-in-statistical-data-graphics/)
 
 ## Agent Harness 的职责和边界
