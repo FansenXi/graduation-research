@@ -99,9 +99,12 @@ async function run(){
     await page.getByLabel('来源标题',{exact:true}).fill(updatedSource.title);
     await page.getByRole('button',{name:'保存来源',exact:true}).click();
     await updated();
-    const download=page.waitForEvent('download');
-    await page.getByRole('button',{name:'导出 ZIP',exact:true}).click();
-    const files=decodeZip(fs.readFileSync(await (await download).path()));
+    const exportArchive=async()=>{
+      const download=page.waitForEvent('download');
+      await page.getByRole('button',{name:'导出 ZIP',exact:true}).click();
+      return decodeZip(fs.readFileSync(await (await download).path()));
+    };
+    const files=await exportArchive();
     assert.equal(JSON.parse(files['manifest.json']).packId,headless.id);
     for(const key of ['schema','records','relations','sources','views']){
       assert.deepEqual(JSON.parse(files[key+'.json']),headless[key],key);
@@ -112,7 +115,32 @@ async function run(){
     assert.deepEqual(headless.relations[0].roles.witnesses,[]);
     assert.equal(Object.hasOwn(headless.relations[0].roles,'auditor'),false);
     assert.equal(headless.relations[0].fields.quote,null);
-    console.log('PASS same input and stable IDs, GUI/CLI record, relation and source changes agree; authored view unchanged');
+    const record=headless.records[0],edge=headless.relations[0];
+    const textOperations=[
+      {type:'record.upsert',expectedRevision:record.revision,value:{...record,fields:{...record.fields,comment:'null'}}},
+      {type:'relation.upsert',expectedRevision:edge.revision,value:{...edge,fields:{...edge.fields,quote:'null'}}},
+    ];
+    const textOutput=path.join(directory,'edited-literal-text.json');
+    execFileSync(process.execPath,[path.resolve(__dirname,'../../tools/workspace-edit.mjs'),'apply',
+      '--workspace',output,'--operations',write('text-edits.json',textOperations),'--output',textOutput]);
+    const textExpected=JSON.parse(fs.readFileSync(textOutput,'utf8'));
+    await selectMode('记录');
+    await page.getByRole('button',{name:'载入当前节点',exact:true}).click();
+    assert.equal(await page.locator('#field-comment').inputValue(),'');
+    await page.locator('#field-comment').fill('null');
+    await page.getByRole('button',{name:'更新当前记录',exact:true}).click();
+    await updated();
+    await selectMode('关系');
+    await page.getByRole('combobox',{name:/^现有关系/}).selectOption(relation.id);
+    assert.equal(await page.locator('#field-quote').inputValue(),'');
+    await page.locator('#field-quote').fill('null');
+    await page.getByRole('button',{name:'保存关系',exact:true}).click();
+    await updated();
+    const textArchive=await exportArchive();
+    for(const key of ['schema','records','relations','sources','views']){
+      assert.deepEqual(JSON.parse(textArchive[key+'.json']),textExpected[key],key);
+    }
+    console.log('PASS GUI/CLI graph edits agree; untouched blank fields, literal null text, and authored view verified');
   }finally{
     await browser.close();
     for(const name of fs.readdirSync(directory))fs.unlinkSync(path.join(directory,name));

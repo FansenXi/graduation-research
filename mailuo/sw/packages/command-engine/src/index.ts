@@ -1,4 +1,4 @@
-import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntry,ID,TypeDefinition,RelationTypeDefinition} from '../../core-model/src/index.js';
+import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntry,ID,TypeDefinition,RelationTypeDefinition,FieldDefinition} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 export interface FieldMigration {from?:string;to:string;defaultValue?:unknown;}
 export interface SchemaMigration {next:TypeDefinition;rename?:Record<string,string>;drop?:string[];defaults?:Record<string,unknown>;}
@@ -16,6 +16,18 @@ export interface WorkingState {snapshot:GraphSnapshot;schema:SchemaRegistry;}
 const copy=<T>(value:T):T=>structuredClone(value);
 export function cloneSnapshot(s:GraphSnapshot):GraphSnapshot{return {records:new Map([...s.records].map(([k,v])=>[k,copy(v)])),relations:new Map([...s.relations].map(([k,v])=>[k,copy(v)])),sources:new Map([...s.sources].map(([k,v])=>[k,copy(v)])),revision:s.revision};}
 export function blankSnapshot():GraphSnapshot {return {records:new Map(),relations:new Map(),sources:new Map(),revision:0};}
+function checkFieldReferences(snapshot:GraphSnapshot,kind:'record'|'relation',entity:RecordEntity|RelationEntity,fields:readonly FieldDefinition[]){
+  for(const field of fields){
+    const value=entity.fields[field.id];
+    if(value===null||value===undefined||value==='')continue;
+    if(field.dataType==='record-reference'&&!snapshot.records.has(String(value))){
+      throw Error(`${kind} ${entity.id}: dangling reference ${field.id}: ${value}`);
+    }
+    if(field.dataType==='source-reference'&&!snapshot.sources.has(String(value))){
+      throw Error(`${kind} ${entity.id}: dangling source ${field.id}: ${value}`);
+    }
+  }
+}
 export class WorkspaceEditor {
   private state:WorkingState;private past:WorkingState[]=[];private future:WorkingState[]=[];
   readonly history:RevisionEntry[]=[];
@@ -96,11 +108,11 @@ export class WorkspaceEditor {
     for(const r of draft.snapshot.relations.values()){const v=draft.schema.validateRelation(r,draft.snapshot.records);if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);}
     for(const record of draft.snapshot.records.values()){
       const type=draft.schema.getRecordType(record.typeId)!;
-      for(const field of type.fields){
-        const value=record.fields[field.id];if(value===null||value===undefined||value==='')continue;
-        if(field.dataType==='record-reference'&&!draft.snapshot.records.has(String(value)))throw Error(`record ${record.id}: dangling reference ${field.id}: ${value}`);
-        if(field.dataType==='source-reference'&&!draft.snapshot.sources.has(String(value)))throw Error(`record ${record.id}: dangling source ${field.id}: ${value}`);
-      }
+      checkFieldReferences(draft.snapshot,'record',record,type.fields);
+    }
+    for(const relation of draft.snapshot.relations.values()){
+      const type=draft.schema.getRelationType(relation.typeId)!;
+      checkFieldReferences(draft.snapshot,'relation',relation,type.fields);
     }
     this.past.push(this.state);this.future=[];draft.snapshot.revision=this.state.snapshot.revision+1;this.state=draft;
     this.history.push({id:`revision:${draft.snapshot.revision}`,revision:draft.snapshot.revision,commandType:operations.map(o=>o.type).join(','),changedIds:changed,at:new Date().toISOString()});

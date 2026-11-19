@@ -44,6 +44,7 @@ function parseFieldValue(field:FieldDefinition,raw:string):unknown{
   }
 }
 function fieldText(value:unknown):string{
+  if(value===undefined||value===null)return '';
   return typeof value==='string'?value:JSON.stringify(value)??'';
 }
 function applyFieldDraft(definitions:FieldDefinition[],draft:Record<string,string>,original:Record<string,unknown>={}){
