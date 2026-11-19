@@ -1,0 +1,569 @@
+{
+  "format": "mailuo-research-case-draft",
+  "formatVersion": "0.1",
+  "id": "qp:context",
+  "status": "draft",
+  "sources": [
+    {
+      "id": "qp:src:heath1897",
+      "label": "T. L. Heath 编译，《阿基米德著作集》（1897），《抛物线求积》，233–252 页",
+      "url": "https://doi.org/10.1017/CBO9780511695124.018",
+      "mirrorUrl": "https://abel.math.harvard.edu/archive/archimedes09/pdf/Heath_QP.pdf",
+      "evidenceGroup": "heath-1897-tradition",
+      "note": "Cambridge 书目及序言与 Harvard 托管扫描同属一个 Heath 编译传统，计为一组文本证据。"
+    },
+    {
+      "id": "qp:src:winters2025",
+      "label": "Nicholas L. Winters, Method and Style in Archimedes’ Quadrature of the Parabola (2025)",
+      "url": "https://doi.org/10.1007/s00407-025-00352-w",
+      "evidenceGroup": "winters-2025",
+      "note": "现代史学解释，§1 及注 37、40 支持第二次论证及第 17 命题的过渡解释。"
+    }
+  ],
+  "records": [
+    {
+      "id": "qp:archimedes",
+      "kind": "person",
+      "label": "阿基米德",
+      "summary": "本书作者和序言自述者。"
+    },
+    {
+      "id": "qp:dositheus",
+      "kind": "person",
+      "label": "多西修斯",
+      "summary": "现存序言的文本受话人。"
+    },
+    {
+      "id": "qp:conon",
+      "kind": "person",
+      "label": "科农",
+      "summary": "据序言，阿基米德原拟告知此定理的友人。"
+    },
+    {
+      "id": "qp:work",
+      "kind": "work",
+      "label": "《抛物线求积》",
+      "summary": "Heath 编译《阿基米德著作集》第 233–252 页。"
+    },
+    {
+      "id": "qp:preface",
+      "kind": "document",
+      "label": "致多西修斯的序言",
+      "summary": "现存作品的书信式开头，交代受话人和发现、论证方式。"
+    },
+    {
+      "id": "qp:result:four-thirds",
+      "kind": "knowledge_result",
+      "label": "抛物线弓形面积是相同底和等高内接三角形的 4/3",
+      "summary": "两条论证共同导出的面积结论。"
+    },
+    {
+      "id": "qp:p2",
+      "kind": "proposition",
+      "label": "命题 2 · 切线与直径",
+      "summary": "命题 17 调用的切线性质，在该图形中给出 PV = PT。"
+    },
+    {
+      "id": "qp:p14",
+      "kind": "proposition",
+      "label": "命题 14 · 切线三角形的面积界",
+      "summary": "Heath 将命题 14、15 合排，讨论弦与直径成直角和不成直角的情形，并以杠杆平衡导出界。"
+    },
+    {
+      "id": "qp:p15",
+      "kind": "proposition",
+      "label": "命题 15 · 切线三角形的面积界",
+      "summary": "Heath 将命题 14、15 合排，讨论弦与直径成直角和不成直角的情形，并以杠杆平衡导出界。"
+    },
+    {
+      "id": "qp:p16",
+      "kind": "proposition",
+      "label": "命题 16 · 切线三角形",
+      "summary": "用两向反证及命题 14、15 的面积界，证弓形 S = ΔEqQ/3。"
+    },
+    {
+      "id": "qp:p17",
+      "kind": "proposition",
+      "label": "命题 17 · 将面积换算为内接三角形",
+      "summary": "借平行线和切线性质，qE = 2VT，PV = PT，故 ΔEqQ = 4 ΔPQq，再使用命题 16。"
+    },
+    {
+      "id": "qp:p20-cor",
+      "kind": "proposition",
+      "label": "命题 20 推论 · 任意小的未覆盖面积",
+      "summary": "反复内接三角形可使剩余各弓形总面积小于给定面积。"
+    },
+    {
+      "id": "qp:p21",
+      "kind": "proposition",
+      "label": "命题 21 · 子弓形内接三角形的比例",
+      "summary": "两个子弓形各自内接三角形面积为原内接三角形的八分之一。"
+    },
+    {
+      "id": "qp:p22",
+      "kind": "proposition",
+      "label": "命题 22 · 有限内接多边形的面积低于弓形",
+      "summary": "依命题 21 获得每轮三角形面积和是上一轮的四分之一，有限多边形面积小于弓形。"
+    },
+    {
+      "id": "qp:p23",
+      "kind": "proposition",
+      "label": "命题 23 · 有限四分之一递降和",
+      "summary": "有限的 A+B+…+Z 加上末项 Z/3 等于 4A/3。"
+    },
+    {
+      "id": "qp:p24",
+      "kind": "proposition",
+      "label": "命题 24 · 纯几何的两向反证",
+      "summary": "以 K = 4ΔPQq/3 为目标，通过有限内接多边形、余量和第 22、23 命题，排除弓形面积比 K 大或小。"
+    }
+  ],
+  "claims": [
+    {
+      "id": "qp:claim:addressee",
+      "subjectId": "qp:preface",
+      "assertedBy": "阿基米德",
+      "claimKind": "textual_attestation",
+      "reviewStatus": "text_checked_pending_independent_review",
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 233 页，序言致辞"
+        }
+      ],
+      "statement": "序言向多西修斯致意。实际送达情况在此次文本中无可核实记录。"
+    },
+    {
+      "id": "qp:claim:conon-intent",
+      "subjectId": "qp:preface",
+      "assertedBy": "阿基米德",
+      "claimKind": "author_self_report",
+      "reviewStatus": "text_checked_pending_independent_review",
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 233 页，序言首段"
+        }
+      ],
+      "statement": "作者听闻科农已去世，并回述曾计划向他传达此定理。"
+    },
+    {
+      "id": "qp:claim:discovery",
+      "subjectId": "qp:preface",
+      "assertedBy": "阿基米德",
+      "claimKind": "author_self_report",
+      "reviewStatus": "text_checked_pending_independent_review",
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 233–234 页，序言首段及末段"
+        }
+      ],
+      "statement": "作者回述先通过力学发现这一结果，再用几何论证。"
+    },
+    {
+      "id": "qp:claim:p16",
+      "subjectId": "qp:p16",
+      "assertedBy": "阿基米德",
+      "claimKind": "mathematical_proposition",
+      "reviewStatus": "text_checked_pending_independent_review",
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 244–245 页，命题 16，I、II 两向反证"
+        }
+      ],
+      "statement": "用两向反证及命题 14、15 的面积界，证弓形 S = ΔEqQ/3。"
+    },
+    {
+      "id": "qp:claim:p17",
+      "subjectId": "qp:p17",
+      "assertedBy": "阿基米德",
+      "claimKind": "mathematical_proposition",
+      "reviewStatus": "text_checked_pending_independent_review",
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 246 页，命题 17 全段"
+        }
+      ],
+      "statement": "借平行线和切线性质，qE = 2VT，PV = PT，故 ΔEqQ = 4 ΔPQq，再使用命题 16。"
+    },
+    {
+      "id": "qp:claim:p22",
+      "subjectId": "qp:p22",
+      "assertedBy": "阿基米德",
+      "claimKind": "mathematical_proposition",
+      "reviewStatus": "text_checked_pending_independent_review",
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "命题 22，从应用前一命题至有限内接多边形结论"
+        }
+      ],
+      "statement": "依命题 21 获得每轮三角形面积和是上一轮的四分之一，有限多边形面积小于弓形。"
+    },
+    {
+      "id": "qp:claim:p23",
+      "subjectId": "qp:p23",
+      "assertedBy": "阿基米德",
+      "claimKind": "mathematical_proposition",
+      "reviewStatus": "text_checked_pending_independent_review",
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "命题 23，从有限递降序列题述至减法后的式子，止于编译者代数括注之前"
+        }
+      ],
+      "statement": "有限的 A+B+…+Z 加上末项 Z/3 等于 4A/3。"
+    },
+    {
+      "id": "qp:claim:p24",
+      "subjectId": "qp:p24",
+      "assertedBy": "阿基米德",
+      "claimKind": "mathematical_proposition",
+      "reviewStatus": "text_checked_pending_independent_review",
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 251–252 页，命题 24 两向反证与结论"
+        }
+      ],
+      "statement": "以 K = 4ΔPQq/3 为目标，通过有限内接多边形、余量和第 22、23 命题，排除弓形面积比 K 大或小。"
+    },
+    {
+      "id": "qp:claim:shared-result",
+      "subjectId": "qp:result:four-thirds",
+      "assertedBy": "阿基米德",
+      "claimKind": "mathematical_proposition",
+      "reviewStatus": "text_checked_pending_independent_review",
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 246 页命题 17 及第 251–252 页命题 24 的题述与结论"
+        }
+      ],
+      "statement": "任一抛物线弓形的面积等于同底等高内接三角形面积的 4/3。"
+    },
+    {
+      "id": "qp:claim:transition",
+      "subjectId": "qp:p17",
+      "assertedBy": "Nicholas L. Winters",
+      "claimKind": "scholarly_interpretation",
+      "reviewStatus": "text_checked_pending_independent_review",
+      "evidence": [
+        {
+          "sourceId": "qp:src:winters2025",
+          "locator": "2025 年论文 §1、注 37 和 40"
+        }
+      ],
+      "statement": "第 17 命题具有过渡功能：回收前一段结论，第 18 至 24 命题以几何方式重新证明同一结果。"
+    }
+  ],
+  "relations": [
+    {
+      "id": "qp:rel:preface-addressee",
+      "kind": "addresses",
+      "roles": {
+        "source": [
+          "qp:preface"
+        ],
+        "target": [
+          "qp:dositheus"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 233 页，序言致辞"
+        }
+      ],
+      "reviewStatus": "text_checked_pending_independent_review"
+    },
+    {
+      "id": "qp:rel:planned-conon",
+      "kind": "intended_to_inform",
+      "roles": {
+        "source": [
+          "qp:archimedes"
+        ],
+        "target": [
+          "qp:conon"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 233 页，序言首段"
+        }
+      ],
+      "reviewStatus": "text_checked_pending_independent_review"
+    },
+    {
+      "id": "qp:rel:p16-p14",
+      "kind": "proof_uses",
+      "roles": {
+        "source": [
+          "qp:p16"
+        ],
+        "target": [
+          "qp:p14"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 245 页，命题 16 两处 [Props. 14, 15]"
+        }
+      ],
+      "reviewStatus": "text_checked_pending_independent_review"
+    },
+    {
+      "id": "qp:rel:p16-p15",
+      "kind": "proof_uses",
+      "roles": {
+        "source": [
+          "qp:p16"
+        ],
+        "target": [
+          "qp:p15"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 245 页，命题 16 两处 [Props. 14, 15]"
+        }
+      ],
+      "reviewStatus": "text_checked_pending_independent_review"
+    },
+    {
+      "id": "qp:rel:p17-p2",
+      "kind": "proof_uses",
+      "roles": {
+        "source": [
+          "qp:p17"
+        ],
+        "target": [
+          "qp:p2"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 246 页，命题 17，PV = PT 处 [Prop. 2]"
+        }
+      ],
+      "reviewStatus": "text_checked_pending_independent_review"
+    },
+    {
+      "id": "qp:rel:p17-p16",
+      "kind": "proof_uses",
+      "roles": {
+        "source": [
+          "qp:p17"
+        ],
+        "target": [
+          "qp:p16"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 246 页，命题 17，代入切线三角形面积处"
+        }
+      ],
+      "reviewStatus": "text_checked_pending_independent_review"
+    },
+    {
+      "id": "qp:rel:p17-result",
+      "kind": "derives",
+      "roles": {
+        "source": [
+          "qp:p17"
+        ],
+        "target": [
+          "qp:result:four-thirds"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 246 页，命题 17 结论"
+        }
+      ],
+      "reviewStatus": "text_checked_pending_independent_review"
+    },
+    {
+      "id": "qp:rel:p22-p21",
+      "kind": "proof_uses",
+      "roles": {
+        "source": [
+          "qp:p22"
+        ],
+        "target": [
+          "qp:p21"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "命题 22 证明，起首调用前一命题"
+        }
+      ],
+      "reviewStatus": "text_checked_pending_independent_review"
+    },
+    {
+      "id": "qp:rel:p24-p22",
+      "kind": "proof_uses",
+      "roles": {
+        "source": [
+          "qp:p24"
+        ],
+        "target": [
+          "qp:p22"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 252 页，命题 24，II 反证末段"
+        }
+      ],
+      "reviewStatus": "text_checked_pending_independent_review"
+    },
+    {
+      "id": "qp:rel:p24-p23",
+      "kind": "proof_uses",
+      "roles": {
+        "source": [
+          "qp:p24"
+        ],
+        "target": [
+          "qp:p23"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 251–252 页，命题 24，I 与 II 的有限和式"
+        }
+      ],
+      "reviewStatus": "text_checked_pending_independent_review"
+    },
+    {
+      "id": "qp:rel:p24-p20cor",
+      "kind": "parallel_argument",
+      "roles": {
+        "source": [
+          "qp:p24"
+        ],
+        "target": [
+          "qp:p20-cor"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "命题 24 I 的任意小余量构造；对照命题 20 推论"
+        }
+      ],
+      "reviewStatus": "inference_pending_review"
+    },
+    {
+      "id": "qp:rel:p24-result",
+      "kind": "derives",
+      "roles": {
+        "source": [
+          "qp:p24"
+        ],
+        "target": [
+          "qp:result:four-thirds"
+        ]
+      },
+      "evidence": [
+        {
+          "sourceId": "qp:src:heath1897",
+          "locator": "第 252 页，命题 24 结论"
+        }
+      ],
+      "reviewStatus": "text_checked_pending_independent_review"
+    }
+  ],
+  "sections": [
+    {
+      "id": "qp:section:preface",
+      "label": "序言与通信对象",
+      "recordIds": [
+        "qp:work",
+        "qp:preface",
+        "qp:archimedes",
+        "qp:dositheus",
+        "qp:conon"
+      ]
+    },
+    {
+      "id": "qp:section:mechanics",
+      "label": "从力学论证到切线三角形换算",
+      "recordIds": [
+        "qp:p14",
+        "qp:p15",
+        "qp:p16",
+        "qp:p2",
+        "qp:p17",
+        "qp:result:four-thirds"
+      ]
+    },
+    {
+      "id": "qp:section:geometry",
+      "label": "有限内接多边形的几何重证",
+      "recordIds": [
+        "qp:p20-cor",
+        "qp:p21",
+        "qp:p22",
+        "qp:p23",
+        "qp:p24",
+        "qp:result:four-thirds"
+      ]
+    }
+  ],
+  "anchors": [
+    {
+      "id": "qp:anchor:mechanics:archmath",
+      "subjectId": "qp:section:mechanics",
+      "macroRecordId": "archmath",
+      "basis": "researcher_defined",
+      "status": "draft",
+      "reason": "作为阅读定位，分别连接阿基米德数学与圆锥曲线骨架。"
+    },
+    {
+      "id": "qp:anchor:mechanics:conic",
+      "subjectId": "qp:section:mechanics",
+      "macroRecordId": "conic",
+      "basis": "researcher_defined",
+      "status": "draft",
+      "reason": "作为阅读定位，分别连接阿基米德数学与圆锥曲线骨架。"
+    },
+    {
+      "id": "qp:anchor:geometry:conic",
+      "subjectId": "qp:section:geometry",
+      "macroRecordId": "conic",
+      "basis": "researcher_defined",
+      "status": "draft",
+      "reason": "作为阅读定位，分别连接阿基米德数学与圆锥曲线骨架。"
+    },
+    {
+      "id": "qp:anchor:geometry:archmath",
+      "subjectId": "qp:section:geometry",
+      "macroRecordId": "archmath",
+      "basis": "researcher_defined",
+      "status": "draft",
+      "reason": "作为阅读定位，分别连接阿基米德数学与圆锥曲线骨架。"
+    }
+  ],
+  "readingOrder": [
+    "qp:section:preface",
+    "qp:section:mechanics",
+    "qp:section:geometry"
+  ]
+}
