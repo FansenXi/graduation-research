@@ -50,5 +50,56 @@ export interface ProjectedNode {renderId:string;entityId?:ID;kind:'record'|'aggr
 export interface ProjectedEdge {renderId:string;relationId:string;source:string;target:string;}
 export interface GraphProjection {nodes:ProjectedNode[];edges:ProjectedEdge[];hiddenCount?:number;level?:string;}
 export interface ProjectionPlugin {id:string;project(records:ReadonlyMap<ID,RecordEntity>,relations:readonly RelationEntity[],context:ProjectionContext):GraphProjection;}
+
+/** Transient author input for an identified projection; this is not a stored view format. */
+export interface AuthoredNodeDisplay {id:string;entityId:ID;layerId:string;}
+export interface AuthoredRelationBranch {id:string;role:string;participantId:ID;nodeDisplayId:string;}
+export interface AuthoredRelationDisplay {id:string;relationId:ID;layerId:string;branches:readonly AuthoredRelationBranch[];}
+/** Branch IDs are scoped to a display, and display IDs are scoped to the input view. */
+export interface DisplayTarget {displayId:string;branchId?:string;}
+/** Override payload is opaque: the projector only checks its target. */
+export interface DisplayOverride extends DisplayTarget {[key:string]:unknown;}
+export interface AuthoredDisplayProjectionInput {
+  viewId:string;
+  records:ReadonlyMap<ID,RecordEntity>;
+  relations:ReadonlyMap<ID,RelationEntity>;
+  nodeDisplays:readonly AuthoredNodeDisplay[];
+  relationDisplays:readonly AuthoredRelationDisplay[];
+  /** Visibility filters do not invalidate targets or overrides. Omission means visible. */
+  visibleNodeDisplayIds?:ReadonlySet<string>;
+  visibleRelationDisplayIds?:ReadonlySet<string>;
+  overrides?:readonly DisplayOverride[];
+  /** Carry a previous result's invalidations to require explicit reattachment after restoration. */
+  invalidatedTargets?:readonly DisplayTarget[];
+}
+export type DisplayProjectionIssueReason=
+  |'display-missing'|'relation-missing'|'branch-missing'|'role-missing'|'participant-removed'
+  |'ambiguous-participant'|'node-display-missing'|'node-display-mismatch'|'record-missing'
+  |'requires-reattachment';
+export interface DisplayProjectionIssue extends DisplayTarget {
+  reason:DisplayProjectionIssueReason;
+  relationId?:ID;
+  role?:string;
+  participantId?:ID;
+  nodeDisplayId?:string;
+}
+export interface OrphanedDisplayOverride extends DisplayTarget {overrideIndex:number;reason:DisplayProjectionIssueReason;}
+export interface ProjectedAuthoredNode extends ProjectedNode {
+  kind:'record';entityId:ID;viewId:string;layerId:string;nodeDisplayId:string;
+}
+export interface ProjectedAuthoredHub extends ProjectedNode {
+  kind:'aggregate';viewId:string;layerId:string;displayId:string;relationId:ID;memberRenderIds:string[];
+}
+export interface ProjectedAuthoredBranch extends ProjectedEdge {
+  viewId:string;layerId:string;displayId:string;branchId:string;role:string;participantId:ID;nodeDisplayId:string;
+}
+export interface AuthoredGraphProjection extends GraphProjection {
+  nodes:(ProjectedAuthoredNode|ProjectedAuthoredHub)[];
+  edges:ProjectedAuthoredBranch[];
+  issues:DisplayProjectionIssue[];
+  /** Indexes point back to the original, unchanged override collection. */
+  orphanedOverrides:OrphanedDisplayOverride[];
+  invalidatedTargets:DisplayTarget[];
+}
 export interface ViewDefinition {id:string;positions:Record<string,{x:number;y:number}>;[key:string]:unknown;}
 export interface RevisionEntry {id:string;revision:number;commandType:string;changedIds:string[];at:string;}
