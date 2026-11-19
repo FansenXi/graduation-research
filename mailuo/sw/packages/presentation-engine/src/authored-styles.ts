@@ -1,0 +1,224 @@
+import type {AuthoredDirection,AuthoredEdgeStyle,AuthoredLabelSpec,AuthoredLabelStage,AuthoredNodeStyle,
+  AuthoredStyleMatch,AuthoredStyleRule,AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
+import {authoredStyleTargetKey,diagnoseAuthoredDisplay,diagnoseAuthoredStyleTargets,inspectAuthoredDisplay,inspectAuthoredStyles,
+  type AuthoredDisplayGraph,type AuthoredDisplayIssue,type AuthoredStyleIssue,type AuthoredStyleTarget} from '../../view-engine/src/index.js';
+
+export interface AuthoredStyleSource {
+  level:'view'|'layer'|'rule'|'display'|'branch';id?:string;displayId?:string;
+  /** A numeric width mapping reports whether its field or fallback supplied the effective width. */
+  fieldId?:string;fallbackUsed?:boolean;
+}
+export type EdgeStyleProperty=keyof AuthoredEdgeStyle;
+export type NodeStyleProperty='shape'|'fill'|'stroke'|`labels.${AuthoredLabelStage}`;
+export type ResolvedEdgeStyle=Omit<AuthoredEdgeStyle,'widthPx'>&{widthPx?:number};
+export type DirectionResolution=
+  |{status:'unset'|'none'}
+  |{status:'unresolved';fromRole:string;toRole:string;reason:'unbound-role'|'ambiguous-binding'|'missing-participant'}
+  |{status:'resolved';fromRole:string;toRole:string;from:string[];to:string[];branchRole?:'from'|'to'|'other'};
+export interface ResolvedLabel {
+  text:string;stage:AuthoredLabelStage;sourceStage:AuthoredLabelStage;
+  fields:{fieldId:string;value:string;fallbackUsed:boolean}[];
+}
+export type EdgeStyleResolution=
+  |{status:'missing-display'|'missing-branch'|'missing-relation'}
+  |{status:'invalid-target';issues:AuthoredDisplayIssue[]}
+  |{status:'resolved';viewId:string;displayId:string;branchId?:string;role?:string;participantId?:string;layerId:string;relationId:string;
+    style:ResolvedEdgeStyle;sources:Partial<Record<EdgeStyleProperty,AuthoredStyleSource>>;
+    effectiveColor?:string;direction:DirectionResolution};
+export type NodeStyleResolution=
+  |{status:'missing-node-display'|'missing-record'}
+  |{status:'invalid-target';issues:AuthoredDisplayIssue[]}
+  |{status:'resolved';viewId:string;nodeDisplayId:string;layerId:string;entityId:string;style:AuthoredNodeStyle;
+    sources:Partial<Record<NodeStyleProperty,AuthoredStyleSource>>;label?:ResolvedLabel};
+export type PreparedAuthoredStyles=
+  |{status:'absent'}|{status:'occupied';value:unknown}
+  |{status:'ready';issues:AuthoredStyleIssue[];invalidatedTargets:AuthoredStyleTarget[];
+    resolveEdge:(target:{displayId:string;branchId?:string})=>EdgeStyleResolution;
+    resolveNode:(target:{nodeDisplayId:string;stage:AuthoredLabelStage})=>NodeStyleResolution};
+export interface AuthoredStylePreparationOptions {invalidatedTargets?:readonly AuthoredStyleTarget[];}
+
+const edgeProperties:readonly EdgeStyleProperty[]=['line','widthPx','color','lightness','opacity','name','direction','roleLabels'];
+const nodeProperties:readonly ('shape'|'fill'|'stroke')[]=['shape','fill','stroke'];
+const labelStages:readonly AuthoredLabelStage[]=['overview','detail','selected'];
+const ordered=<T>(rules:readonly AuthoredStyleRule<T>[])=>rules.map((rule,index)=>({rule,index}))
+  .sort((a,b)=>a.rule.priority-b.rule.priority||a.index-b.index).map(entry=>entry.rule);
+function matches(match:AuthoredStyleMatch,layerId:string,typeId:string,fields:Record<string,unknown>):boolean{
+  if(match.layerId!==undefined&&match.layerId!==layerId)return false;
+  if(match.typeId!==undefined&&match.typeId!==typeId)return false;
+  if(match.field&&(!Object.hasOwn(fields,match.field.fieldId)||fields[match.field.fieldId]!==match.field.equals))return false;
+  return true;
+}
+
+/** Parse and index once when view/graph changes; cache each target and return isolated results. */
+export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayGraph,
+  options:AuthoredStylePreparationOptions={}):PreparedAuthoredStyles{
+  const viewCopy=structuredClone(view),inspection=inspectAuthoredStyles(viewCopy);
+  if(inspection.status!=='authored')return inspection;
+  const snapshot:AuthoredDisplayGraph={records:structuredClone(graph.records),relations:structuredClone(graph.relations)};
+  const styles=inspection.config,displayInspection=inspectAuthoredDisplay(viewCopy);
+  const authored=displayInspection.status==='authored'?displayInspection.config:undefined;
+  const displays=new Map(authored?.relationDisplays.map(display=>[display.id,display])??[]);
+  const nodes=new Map(authored?.nodeDisplays.map(node=>[node.id,node])??[]);
+  const targetIssues=authored?diagnoseAuthoredDisplay(authored,snapshot):[];
+  const issues=diagnoseAuthoredStyleTargets(viewCopy,styles,snapshot);
+  const knownTargets=styleTargets(styles),invalidated=new Map<string,AuthoredStyleTarget>();
+  for(const target of options.invalidatedTargets??[]){
+    const key=authoredStyleTargetKey(target),known=knownTargets.get(key);
+    if(known)invalidated.set(key,known);
+  }
+  const actualIssueTargets=new Set(issues.map(authoredStyleTargetKey));
+  for(const issue of issues){const key=authoredStyleTargetKey(issue),known=knownTargets.get(key);if(known)invalidated.set(key,known);}
+  for(const [key,target] of invalidated)if(!actualIssueTargets.has(key))issues.push({...target,reason:'requires-reattachment'});
+  const stale=(target:AuthoredStyleTarget)=>invalidated.has(authoredStyleTargetKey(target));
+  const edgeLayers=new Map(styles.edge?.layers?.map(layer=>[layer.layerId,layer.style])??[]);
+  const nodeLayers=new Map(styles.node?.layers?.map(layer=>[layer.layerId,layer.style])??[]);
+  const edgeDisplays=new Map(styles.edge?.displays?.map(display=>[display.displayId,display])??[]);
+  const nodeDisplays=new Map(styles.node?.displays?.map(node=>[node.nodeDisplayId,node.style])??[]);
+  const edgeRules=ordered(styles.edge?.rules??[]),nodeRules=ordered(styles.node?.rules??[]);
+  const edgeCache=new Map<string,EdgeStyleResolution>(),nodeCache=new Map<string,NodeStyleResolution>();
+
+  function resolveEdge(target:{displayId:string;branchId?:string}):EdgeStyleResolution{
+    if(typeof target?.displayId!=='string'||!target.displayId.trim()||
+      (target.branchId!==undefined&&(typeof target.branchId!=='string'||!target.branchId.trim())))throw Error('invalid edge style target');
+    const key=JSON.stringify([target.displayId,target.branchId??null]);
+    let result=edgeCache.get(key);
+    if(!result){result=resolveEdgeUncached(target);edgeCache.set(key,result);}
+    return structuredClone(result);
+  }
+  function resolveEdgeUncached(target:{displayId:string;branchId?:string}):EdgeStyleResolution{
+    const display=displays.get(target.displayId);
+    if(!display)return {status:'missing-display'};
+    const branch=target.branchId===undefined?undefined:display.branches.find(item=>item.id===target.branchId);
+    if(target.branchId!==undefined&&!branch)return {status:'missing-branch'};
+    const relation=snapshot.relations.get(display.relationId);
+    if(!relation)return {status:'missing-relation'};
+    const invalid=targetIssues.filter(issue=>(issue.kind==='relation-display'&&issue.displayId===display.id)||
+      (branch&&issue.kind==='branch'&&issue.displayId===display.id&&issue.branchId===branch.id));
+    if(invalid.length)return {status:'invalid-target',issues:structuredClone(invalid)};
+    const style:ResolvedEdgeStyle={},sources:Partial<Record<EdgeStyleProperty,AuthoredStyleSource>>={};
+    const apply=(candidate:AuthoredEdgeStyle|undefined,source:AuthoredStyleSource)=>{
+      if(!candidate)return;
+      for(const key of edgeProperties){
+        const value=candidate[key];if(value===undefined)continue;
+        if(key==='widthPx'&&typeof candidate.widthPx==='object'){
+          const mapping=candidate.widthPx,raw=Object.hasOwn(relation.fields,mapping.fieldId)?relation.fields[mapping.fieldId]:undefined;
+          const valid=typeof raw==='number'&&Number.isFinite(raw);
+          const t=valid?(raw<=mapping.domain[0]?0:raw>=mapping.domain[1]?1:
+            (raw-mapping.domain[0])/(mapping.domain[1]-mapping.domain[0])):0;
+          style.widthPx=valid?mapping.rangePx[0]+t*(mapping.rangePx[1]-mapping.rangePx[0]):mapping.fallback;
+          sources.widthPx={...source,fieldId:mapping.fieldId,fallbackUsed:!valid};
+        }else {
+          // Each property, including a direction object, overrides only itself.
+          (style as Record<string,unknown>)[key]=structuredClone(value);sources[key]={...source};
+        }
+      }
+    };
+    apply(styles.edge?.defaults,{level:'view'});
+    if(!stale({scope:'edge-layer',layerId:display.layerId}))apply(edgeLayers.get(display.layerId),{level:'layer',id:display.layerId});
+    for(const rule of edgeRules)if(matches(rule.match,display.layerId,relation.typeId,relation.fields)&&
+      (!rule.match.layerId||!stale({scope:'edge-rule',ruleId:rule.id,layerId:rule.match.layerId})))apply(rule.style,{level:'rule',id:rule.id});
+    const override=edgeDisplays.get(display.id);
+    if(!stale({scope:'edge-display',displayId:display.id})){
+      apply(override?.style,{level:'display',id:display.id});
+      if(branch&&!stale({scope:'edge-branch',displayId:display.id,branchId:branch.id}))
+        apply(override?.branches?.find(item=>item.branchId===branch.id)?.style,{level:'branch',id:branch.id,displayId:display.id});
+    }
+    const direction=resolveDirection(style.direction,relation.roles,snapshot.records,branch?.role);
+    const effectiveColor=style.color===undefined?undefined:style.lightness===undefined?style.color:colorAtLightness(style.color,style.lightness);
+    return {status:'resolved',viewId:viewCopy.id,displayId:display.id,...(branch?{branchId:branch.id,role:branch.role,participantId:branch.participantId}:{}),
+      layerId:display.layerId,relationId:display.relationId,style,sources,effectiveColor,direction};
+  }
+  function resolveNode(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{
+    if(typeof target?.nodeDisplayId!=='string'||!target.nodeDisplayId.trim())throw Error('invalid node style target');
+    if(!labelStages.includes(target.stage))throw Error('invalid label stage');
+    const key=JSON.stringify([target.nodeDisplayId,target.stage]);
+    let result=nodeCache.get(key);
+    if(!result){result=resolveNodeUncached(target);nodeCache.set(key,result);}
+    return structuredClone(result);
+  }
+  function resolveNodeUncached(target:{nodeDisplayId:string;stage:AuthoredLabelStage}):NodeStyleResolution{
+    const node=nodes.get(target.nodeDisplayId);
+    if(!node)return {status:'missing-node-display'};
+    const record=snapshot.records.get(node.entityId);
+    if(!record)return {status:'missing-record'};
+    const invalid=targetIssues.filter(issue=>issue.kind==='node-display'&&issue.nodeDisplayId===node.id);
+    if(invalid.length)return {status:'invalid-target',issues:structuredClone(invalid)};
+    const style:AuthoredNodeStyle={},sources:Partial<Record<NodeStyleProperty,AuthoredStyleSource>>={};
+    const apply=(candidate:AuthoredNodeStyle|undefined,source:AuthoredStyleSource)=>{
+      if(!candidate)return;
+      for(const key of nodeProperties){const value=candidate[key];if(value!==undefined){(style as Record<string,unknown>)[key]=value;sources[key]={...source};}}
+      for(const stage of labelStages){
+        const spec=candidate.labels?.[stage];if(spec===undefined)continue;
+        style.labels??={};style.labels[stage]=structuredClone(spec);sources[`labels.${stage}`]={...source};
+      }
+    };
+    apply(styles.node?.defaults,{level:'view'});
+    if(!stale({scope:'node-layer',layerId:node.layerId}))apply(nodeLayers.get(node.layerId),{level:'layer',id:node.layerId});
+    for(const rule of nodeRules)if(matches(rule.match,node.layerId,record.typeId,record.fields)&&
+      (!rule.match.layerId||!stale({scope:'node-rule',ruleId:rule.id,layerId:rule.match.layerId})))apply(rule.style,{level:'rule',id:rule.id});
+    if(!stale({scope:'node-display',nodeDisplayId:node.id}))apply(nodeDisplays.get(node.id),{level:'display',id:node.id});
+    const stages:AuthoredLabelStage[]=target.stage==='selected'?['selected','detail','overview']:
+      target.stage==='detail'?['detail','overview']:['overview'];
+    const sourceStage=stages.find(stage=>style.labels?.[stage]!==undefined);
+    const label=sourceStage?resolveLabel(style.labels![sourceStage]!,record.fields,target.stage,sourceStage):undefined;
+    return {status:'resolved',viewId:viewCopy.id,nodeDisplayId:node.id,layerId:node.layerId,entityId:node.entityId,style,sources,...(label?{label}:{})};
+  }
+  return {status:'ready',issues,invalidatedTargets:[...invalidated.values()].map(target=>({...target})),resolveEdge,resolveNode};
+}
+
+function styleTargets(styles:AuthoredStylesConfig):Map<string,AuthoredStyleTarget>{
+  const targets=new Map<string,AuthoredStyleTarget>();
+  const add=(target:AuthoredStyleTarget)=>targets.set(authoredStyleTargetKey(target),target);
+  for(const kind of ['edge','node'] as const){
+    const scope=styles[kind];
+    for(const layer of scope?.layers??[])add({scope:kind==='edge'?'edge-layer':'node-layer',layerId:layer.layerId});
+    for(const rule of scope?.rules??[])if(rule.match.layerId)add({scope:kind==='edge'?'edge-rule':'node-rule',ruleId:rule.id,layerId:rule.match.layerId});
+  }
+  for(const display of styles.edge?.displays??[]){
+    add({scope:'edge-display',displayId:display.displayId});
+    for(const branch of display.branches??[])add({scope:'edge-branch',displayId:display.displayId,branchId:branch.branchId});
+  }
+  for(const node of styles.node?.displays??[])add({scope:'node-display',nodeDisplayId:node.nodeDisplayId});
+  return targets;
+}
+
+function resolveDirection(direction:AuthoredDirection|undefined,roles:Record<string,string[]>,records:ReadonlyMap<string,unknown>,
+  branchRole:string|undefined):DirectionResolution{
+  if(direction===undefined)return {status:'unset'};
+  if(direction==='none')return {status:'none'};
+  const {fromRole,toRole}=direction,from=Object.hasOwn(roles,fromRole)?roles[fromRole]:undefined,to=Object.hasOwn(roles,toRole)?roles[toRole]:undefined;
+  if(!Array.isArray(from)||!from.length||!Array.isArray(to)||!to.length)return {status:'unresolved',fromRole,toRole,reason:'unbound-role'};
+  if(new Set(from).size!==from.length||new Set(to).size!==to.length)return {status:'unresolved',fromRole,toRole,reason:'ambiguous-binding'};
+  if([...from,...to].some(id=>!records.has(id)))return {status:'unresolved',fromRole,toRole,reason:'missing-participant'};
+  const which=branchRole===undefined?undefined:branchRole===fromRole?'from':branchRole===toRole?'to':'other';
+  return {status:'resolved',fromRole,toRole,from:[...from],to:[...to],...(which?{branchRole:which}:{})};
+}
+
+function resolveLabel(spec:AuthoredLabelSpec,fields:Record<string,unknown>,stage:AuthoredLabelStage,sourceStage:AuthoredLabelStage):ResolvedLabel{
+  const values:ResolvedLabel['fields']=[];
+  for(const field of spec.fields){
+    const raw=Object.hasOwn(fields,field.fieldId)?fields[field.fieldId]:undefined;
+    const scalar=typeof raw==='string'?raw:typeof raw==='boolean'||typeof raw==='number'&&Number.isFinite(raw)?String(raw):undefined;
+    const fallbackUsed=scalar===undefined||scalar==='';
+    const value=fallbackUsed?field.fallback:scalar;
+    if(value!==undefined&&value!=='')values.push({fieldId:field.fieldId,value,fallbackUsed});
+  }
+  const text=values.map(item=>item.value).join(spec.separator??' · ');
+  return {text:text||spec.fallback||'',stage,sourceStage,fields:values};
+}
+
+/** Apply absolute HSL lightness to an opaque #RRGGBB colour; alpha remains a separate property. */
+export function colorAtLightness(hex:string,lightness:number):string{
+  if(!/^#[0-9a-fA-F]{6}$/.test(hex)||!Number.isFinite(lightness)||lightness<0||lightness>1)throw Error('invalid colour or lightness');
+  const [r,g,b]=[1,3,5].map(offset=>parseInt(hex.slice(offset,offset+2),16)/255) as [number,number,number];
+  const max=Math.max(r,g,b),min=Math.min(r,g,b),delta=max-min,oldLightness=(max+min)/2;
+  const saturation=delta===0?0:delta/(1-Math.abs(2*oldLightness-1));
+  let hue=0;
+  if(delta!==0){
+    if(max===r)hue=60*(((g-b)/delta)%6);else if(max===g)hue=60*((b-r)/delta+2);else hue=60*((r-g)/delta+4);
+    if(hue<0)hue+=360;
+  }
+  const c=(1-Math.abs(2*lightness-1))*saturation,x=c*(1-Math.abs((hue/60)%2-1)),m=lightness-c/2;
+  const rgb=hue<60?[c,x,0]:hue<120?[x,c,0]:hue<180?[0,c,x]:hue<240?[0,x,c]:hue<300?[x,0,c]:[c,0,x];
+  return '#'+rgb.map(channel=>Math.max(0,Math.min(255,Math.round((channel+m)*255))).toString(16).padStart(2,'0')).join('');
+}

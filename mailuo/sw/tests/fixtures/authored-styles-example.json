@@ -1,0 +1,32 @@
+{
+  "format": "mailuo-authored-styles",
+  "version": 1,
+  "edge": {
+    "defaults": {
+      "line": "solid", "widthPx": 1.5, "color": "#4267a1", "lightness": 0.5, "opacity": 0.8,
+      "name": "通信", "direction": {"fromRole": "sender", "toRole": "recipient"}, "roleLabels": true
+    },
+    "layers": [{"layerId": "layer:letters", "style": {"widthPx": 2}}],
+    "rules": [
+      {"id": "rule:width", "priority": 5, "match": {"typeId": "fixture.correspondence"},
+        "style": {"widthPx": {"fieldId": "weight", "domain": [0, 10], "rangePx": [1, 5], "fallback": 1.5}}},
+      {"id": "rule:alias", "priority": 10, "match": {"field": {"fieldId": "alias", "equals": "通信别名"}},
+        "style": {"line": "dashed"}}
+    ],
+    "displays": [{
+      "displayId": "display:letter:letters", "style": {"widthPx": 3},
+      "branches": [{"branchId": "sender", "style": {"color": "#ee8844"}}]
+    }]
+  },
+  "node": {
+    "defaults": {
+      "shape": "circle", "fill": "#698d9b", "stroke": "#d5e1e5",
+      "labels": {
+        "overview": {"fields": [{"fieldId": "name"}], "fallback": "未命名"},
+        "detail": {"fields": [{"fieldId": "name"}, {"fieldId": "year", "fallback": "年份未记"}], "separator": " · "},
+        "selected": {"fields": [{"fieldId": "name"}, {"fieldId": "shelf", "fallback": "馆藏号未记"}], "separator": " / "}
+      }
+    },
+    "displays": [{"nodeDisplayId": "node:a:letters", "style": {"shape": "diamond"}}]
+  }
+}

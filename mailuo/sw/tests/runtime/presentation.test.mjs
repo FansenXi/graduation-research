@@ -310,3 +310,4 @@ test('semantic projector accepts field roles as scope fallback',()=>{
 });
 
 console.log(JSON.stringify({passed:count}));
+await import('./authored-styles.test.mjs');

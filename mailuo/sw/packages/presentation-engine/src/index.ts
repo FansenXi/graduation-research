@@ -3,6 +3,7 @@ import type {
   ConnectionExpansionConfig, EvidencePolicy, ExpansionValidationContext, FieldRoles, OrganizationViewConfig, PresentationConfig,
 } from './types.js';
 export * from './types.js';
+export * from './authored-styles.js';
 
 /**
  * Parse, validate and resolve the presentation-semantics contract.
