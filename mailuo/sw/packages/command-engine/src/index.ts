@@ -28,6 +28,17 @@ function checkFieldReferences(snapshot:GraphSnapshot,kind:'record'|'relation',en
     }
   }
 }
+/** Validate typed field references after record and relation schemas have been validated. */
+export function validateGraphFieldReferences(snapshot:GraphSnapshot,schema:SchemaRegistry):void {
+  for(const record of snapshot.records.values()){
+    const type=schema.getRecordType(record.typeId)!;
+    checkFieldReferences(snapshot,'record',record,type.fields);
+  }
+  for(const relation of snapshot.relations.values()){
+    const type=schema.getRelationType(relation.typeId)!;
+    checkFieldReferences(snapshot,'relation',relation,type.fields??[]);
+  }
+}
 export class WorkspaceEditor {
   private state:WorkingState;private past:WorkingState[]=[];private future:WorkingState[]=[];
   readonly history:RevisionEntry[]=[];
@@ -106,14 +117,7 @@ export class WorkspaceEditor {
     // Validate complete resulting graph, not intermediate operation order.
     for(const r of draft.snapshot.records.values()){const v=draft.schema.validateRecord(r);if(!v.ok)throw Error(`record ${r.id}: ${v.errors.join('; ')}`);}
     for(const r of draft.snapshot.relations.values()){const v=draft.schema.validateRelation(r,draft.snapshot.records);if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);}
-    for(const record of draft.snapshot.records.values()){
-      const type=draft.schema.getRecordType(record.typeId)!;
-      checkFieldReferences(draft.snapshot,'record',record,type.fields);
-    }
-    for(const relation of draft.snapshot.relations.values()){
-      const type=draft.schema.getRelationType(relation.typeId)!;
-      checkFieldReferences(draft.snapshot,'relation',relation,type.fields??[]);
-    }
+    validateGraphFieldReferences(draft.snapshot,draft.schema);
     this.past.push(this.state);this.future=[];draft.snapshot.revision=this.state.snapshot.revision+1;this.state=draft;
     this.history.push({id:`revision:${draft.snapshot.revision}`,revision:draft.snapshot.revision,commandType:operations.map(o=>o.type).join(','),changedIds:changed,at:new Date().toISOString()});
     return {revision:draft.snapshot.revision,changedIds:changed};

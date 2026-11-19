@@ -5,6 +5,7 @@ import {lstat,mkdir,open,readFile,readdir,realpath,writeFile} from 'node:fs/prom
 import {basename,dirname,isAbsolute,join,relative,resolve,sep} from 'node:path';
 import {createHash} from 'node:crypto';
 import {ShardedPackReader} from '../dist/data-engine/src/index.js';
+import {validateGraphFieldReferences} from '../dist/command-engine/src/index.js';
 import {importPack,importPackArchive,exportPackArchive} from '../dist/package-io/src/index.js';
 import {decodeZip} from '../dist/archive-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../dist/context-engine/src/index.js';
@@ -153,7 +154,8 @@ function validatePortable(pack){
     for(const [i,item] of pack[key].entries())if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.id!=='string'||!item.id.trim())fail(`workspace.${key}[${i}].id must be a non-empty string`);
   }
   for(const key of ['contexts','contextVersions'])if(own(pack,key)&&!Array.isArray(pack[key]))fail(`workspace.${key} must be an array`);
-  importPack(pack);
+  const imported=importPack(pack);
+  validateGraphFieldReferences(imported.editor.snapshot,imported.editor.schema);
   const refs={recordIds:new Set(pack.records.map(x=>x.id)),relationIds:new Set(pack.relations.map(x=>x.id)),sourceIds:new Set(pack.sources.map(x=>x.id))};
   if(pack.contexts!==undefined)parseResearchContextDocuments(pack.contexts,refs);
   if(pack.contextVersions!==undefined){

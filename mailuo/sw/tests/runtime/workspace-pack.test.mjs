@@ -5,6 +5,7 @@ import {mkdtemp,readFile,writeFile,mkdir,cp,rm,stat,readdir} from 'node:fs/promi
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {exportPackArchive} from '../../dist/package-io/src/index.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const cli=join(root,'tools/workspace-pack.mjs');
@@ -63,6 +64,42 @@ try{
   assert.equal(await exists(dir),false);
   const packBase={...workspace};delete packBase.contextVersions;
   const portable=join(temp,'portable.json');await writeFile(portable,JSON.stringify(packBase));
+
+  // Typed field references are checked for both entity kinds on every conversion path.
+  for(const [entity,refType,target] of [
+    ['record','record-reference','workspace'],['record','source-reference','archive'],
+    ['relation','record-reference','pack'],['relation','source-reference','archive'],
+  ]){
+    const fixture=structuredClone(packBase),field='linked',missing=refType==='record-reference'?'missing:record':'missing:source';
+    fixture.schema[entity==='record'?'recordTypes':'relationTypes'][0].fields.push({id:field,dataType:refType});
+    fixture[entity==='record'?'records':'relations'][0].fields[field]=missing;
+    const input=join(temp,`${entity}-${refType}.json`),destination=join(temp,`${entity}-${refType}.out`);
+    const bytes=Buffer.from(JSON.stringify(fixture));await writeFile(input,bytes);
+    const result=run('convert','--input',input,'--to',target,'--output',destination);
+    assert.equal(result.status,1);
+    assert.match(result.error,new RegExp(`${entity} .*: dangling (reference|source) ${field}: ${missing}`));
+    assert.equal(await exists(destination),false);
+    assert.deepEqual(await readFile(input),bytes);
+    await writeFile(destination,'existing destination');
+    assert.equal(run('convert','--input',input,'--to',target,'--output',destination).status,1);
+    assert.equal(await readFile(destination,'utf8'),'existing destination');
+  }
+  const validRefs=structuredClone(packBase);
+  validRefs.schema.recordTypes[0].fields.push({id:'linkedRecord',dataType:'record-reference'},{id:'linkedSource',dataType:'source-reference'});
+  validRefs.schema.relationTypes[0].fields.push({id:'linkedRecord',dataType:'record-reference'},{id:'linkedSource',dataType:'source-reference'});
+  Object.assign(validRefs.records[0].fields,{linkedRecord:'b',linkedSource:'source:letter'});
+  Object.assign(validRefs.relations[0].fields,{linkedRecord:'a',linkedSource:'source:letter'});
+  const validRefsPath=join(temp,'valid-refs.json');await writeFile(validRefsPath,JSON.stringify(validRefs));
+  assert.equal(run('convert','--input',validRefsPath,'--to','archive','--output',join(temp,'valid-refs.zip')).ok,true);
+
+  // The package importer intentionally remains unchanged; the conversion CLI rejects
+  // an invalid reference even when the bad input is already an otherwise valid ZIP.
+  const invalidArchive=structuredClone(validRefs);invalidArchive.relations[0].fields.linkedSource='missing:source';
+  const invalidArchivePath=join(temp,'invalid-ref.zip');await writeFile(invalidArchivePath,exportPackArchive(invalidArchive));
+  const invalidArchiveOutput=join(temp,'invalid-ref-from-zip.json');
+  assert.match(run('convert','--input',invalidArchivePath,'--to','workspace','--output',invalidArchiveOutput).error,/relation r1: dangling source linkedSource: missing:source/);
+  assert.equal(await exists(invalidArchiveOutput),false);
+
   const created=run('convert','--input',portable,'--to','pack','--output',dir);
   assert.equal(created.ok,true);
   assert.equal(created.generatedMetadata['manifest.version'],'0.0.0');
@@ -79,6 +116,19 @@ try{
   assert.equal(run('convert','--input',dir,'--to','archive','--output',packZip,'--allow-loss').ok,true);
   assert.equal(run('convert','--input',packZip,'--to','workspace','--output',packZipJson).ok,true);
   assert.deepEqual(await readJson(packZipJson),packBase);
+
+  const validRefDir=join(temp,'valid-ref-pack');
+  assert.equal(run('convert','--input',validRefsPath,'--to','pack','--output',validRefDir).ok,true);
+  const invalidRefDir=join(temp,'invalid-ref-pack');await cp(validRefDir,invalidRefDir,{recursive:true});
+  const refShardPath=join(invalidRefDir,'data','records','all.jsonl');
+  const invalidShard=(await readFile(refShardPath,'utf8')).replace('"linkedRecord":"b"','"linkedRecord":"missing:record"');
+  await writeFile(refShardPath,invalidShard);
+  const refManifestPath=join(invalidRefDir,'manifest.json'),refManifest=await readJson(refManifestPath);
+  refManifest.files[0].sha256=createHash('sha256').update(invalidShard).digest('hex');await writeFile(refManifestPath,JSON.stringify(refManifest));
+  const refOut=join(temp,'invalid-ref-from-dir.json');
+  assert.match(run('convert','--input',invalidRefDir,'--to','workspace','--output',refOut).error,/record a: dangling reference linkedRecord: missing:record/);
+  assert.equal(await exists(refOut),false);
+  assert.equal(await readFile(refShardPath,'utf8'),invalidShard);
 
   const unknown=join(temp,'unknown.json');await writeFile(unknown,JSON.stringify({...packBase,extension:{history:['one']}}));
   const unknownResult=run('convert','--input',unknown,'--to','archive','--output',join(temp,'unknown.zip'));
