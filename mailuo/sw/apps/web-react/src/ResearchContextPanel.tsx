@@ -1,6 +1,6 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {parseResearchContextDocuments,type ContextProjectionState,type ContextView,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
-import {contextReferences,updateView,type Workspace} from './workspace';
+import {contextReferences,type Workspace,type WorkspaceViewEdit} from './workspace';
 import type {Position} from '../../../packages/layout-engine/src/index.js';
 
 type Props={
@@ -19,7 +19,7 @@ type Props={
   onFollowSectionRecord:(sectionId:string,recordId?:string)=>void;
   onReturnSection?:()=>void;
   onClearSection:()=>void;
-  onViewChange:()=>void|Promise<void>;
+  onViewChange:(edit:WorkspaceViewEdit)=>void|Promise<void>;
 };
 
 type ContextLayout={algorithm:string;positions:Record<string,Position>;fixed?:Record<string,Position>};
@@ -97,8 +97,7 @@ export function ResearchContextPanel({workspace,document,state,onChoose,activeVi
   function saveLayout(next:ContextLayout){
     if(!contextId)return;
     const currentLayouts=(workspace.view.contextLayouts??{}) as Record<string,ContextLayout>;
-    updateView(workspace,[{type:'view.setting',key:'contextLayouts',value:{...currentLayouts,[contextId]:next}}]);
-    return onViewChange();
+    return onViewChange({type:'view.setting',key:'contextLayouts',value:{...currentLayouts,[contextId]:next}});
   }
   async function applyLayout(action:()=>void|Promise<void>){
     const scope=layoutScope.current;
@@ -114,11 +113,7 @@ export function ResearchContextPanel({workspace,document,state,onChoose,activeVi
     finally{setBusy(false);}
   }
   function changeLayoutHistory(direction:'undo'|'redo'){
-    const editor=workspace.viewEditor;
-    const changed=direction==='undo'?editor.undo():editor.redo();
-    if(!changed)return;
-    workspace.view=editor.view;
-    return onViewChange();
+    return onViewChange(direction);
   }
   async function arrange(fixed=layout?.fixed??{}){
     if(!document)return;

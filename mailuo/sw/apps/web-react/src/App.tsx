@@ -7,7 +7,7 @@ import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import type {WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
 import {executeGraphBatch} from '../../../packages/workspace-commands/src/index.js';
-import {loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,updateView,corpusSwitch,newWorkspaceHref,selectWorkspaceView,type Workspace} from './workspace';
+import {loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,updateView,corpusSwitch,newWorkspaceHref,selectWorkspaceView,stageWorkspaceViewEdit,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {ResearchContextPanel} from './ResearchContextPanel';
@@ -15,6 +15,7 @@ import {InstanceImportPanel} from './InstanceImportPanel';
 import {SchemaImportPanel} from './SchemaImportPanel';
 import {RelationSchemaPanel} from './RelationSchemaPanel';
 import {RelationDetails} from './RelationDetails';
+import {RecordPositionPanel} from './RecordPositionPanel';
 import {relationWeight,segmentDistanceSquared} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
@@ -319,12 +320,12 @@ function App(){
   },[ws?.view,ws?.presentation]);
   const importedDuringStartup=useRef(false);
   useEffect(()=>{let active=true;(async()=>{const cached=await restoreLocal();return cached??loadInitial();})().then(data=>{if(active&&!importedDuringStartup.current){setWs(data);setSelected(data.editor.snapshot.records.has('telescope')?'telescope':'');setTypeId(data.editor.schema.listRecordTypes()[0]?.id??'');setRelationType(data.editor.schema.toJSON().relationTypes[0]?.id??'');}}).catch(e=>setNotice(String(e)));return ()=>{active=false};},[]);
-  const importingWorkspace=useRef(false);
+  const writingWorkspace=useRef(false);
   const autoSaveTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   useEffect(()=>{
     if(!ws)return;
     const timer=setTimeout(()=>{
-      if(importingWorkspace.current)return;
+      if(writingWorkspace.current)return;
       void saveLocal(ws)
       .catch(e=>setNotice(`无法保存：${String(e)}`));
     },350);
@@ -507,16 +508,27 @@ function App(){
       !members.has(id)||Object.hasOwn(fixed,id)||!pinned.some(pin=>Math.hypot(point.x-pin.x,point.y-pin.y)<54)));
     return new IncrementalLayout().compute(graph,{...renderView,positions},{anchorId});
   },[context,projector,renderer,renderView,snapshot]);
-  async function persistViewChange(){
-    if(!ws)return;
-    if(importingWorkspace.current)throw Error('请在导入完成后再编辑布局');
+  async function saveWorkspaceState(next:Workspace){
+    if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
+    writingWorkspace.current=true;
     clearTimeout(autoSaveTimer.current);
-    setRevision(value=>value+1);
-    await saveLocal(ws);
+    try{
+      await saveLocal(next);
+      setWs(next);
+    }finally{
+      writingWorkspace.current=false;
+    }
+  }
+  async function persistViewChange(edit:WorkspaceViewEdit){
+    if(!ws)return;
+    const next=stageWorkspaceViewEdit(ws,edit);
+    if(next===ws)return;
+    await saveWorkspaceState(next);
+    setNotice('已保存布局');
   }
   const transact=(fn:(ed:WorkspaceEditor)=>void)=>{
     if(!ws)return;
-    if(importingWorkspace.current){setNotice('请在工作区导入完成后再编辑');return;}
+    if(writingWorkspace.current){setNotice('请等待当前工作区操作完成');return;}
     try{fn(ws.editor);setRevision(x=>x+1);setNotice('已更新工作区');}
     catch(error){setNotice(`操作未执行：${String(error)}`);}
   };
@@ -569,7 +581,7 @@ function App(){
   const empty=!!snapshot&&!snapshot.records.size;
   const createRecord=()=>transact(ed=>{if(!chosenType)throw Error('先选择记录类型');const fields:Record<string,unknown>={};for(const field of chosenType.fields){const val=values[field.id]===undefined&&field.defaultValue!==undefined?field.defaultValue:parseFieldValue(field,values[field.id]??'');if(val!==undefined)fields[field.id]=val;}
     const id=`user:${crypto.randomUUID()}`;if(ed.snapshot.records.has(id))throw Error('记录 ID 已存在');executeGraphBatch(ed,[{type:'record.upsert',value:{id,typeId:chosenType.id,schemaVersion:chosenType.version,fields}}]);
-    if(!ws!.implicitView){
+    if(ws!.view.semanticProjection!==undefined&&!ws!.implicitView){
       const projection={nodes:[{renderId:`record:${id}`,entityId:id,kind:'record' as const}],edges:[]};
       const updated=new IncrementalLayout().compute(projection,ws!.view,{anchorId:selected});
       updateView(ws!,[{type:'position.set',id,x:updated.positions[id]!.x,y:updated.positions[id]!.y}]);
@@ -630,7 +642,7 @@ function App(){
     executeGraphBatch(ed,[{type:'source.upsert',value:{...(original??{reviewStatus:'unverified'}),id,title,[locator]:uri}}]);
     loadSource('');
   });
-  const updateUndo=(direction:'undo'|'redo')=>{if(!ws)return;const succeeded=direction==='undo'?ws.editor.undo():ws.editor.redo();if(succeeded){setRevision(x=>x+1);setNotice(direction==='undo'?'已撤销':'已重做');}};
+  const updateUndo=(direction:'undo'|'redo')=>{if(!ws||writingWorkspace.current)return;const succeeded=direction==='undo'?ws.editor.undo():ws.editor.redo();if(succeeded){setRevision(x=>x+1);setNotice(direction==='undo'?'已撤销':'已重做');}};
   function importSources(){
     const input=sourceImport.current;
     if(!input)return;
@@ -661,8 +673,8 @@ function App(){
     const input=event.currentTarget;
     const file=input.files?.[0];
     input.value='';
-    if(!file||importingWorkspace.current)return;
-    importingWorkspace.current=true;
+    if(!file||writingWorkspace.current)return;
+    writingWorkspace.current=true;
     try{
       const next=file.name.endsWith('.zip')
         ?parseWorkspaceArchive(new Uint8Array(await file.arrayBuffer()))
@@ -684,22 +696,21 @@ function App(){
       setNotice(`导入未完成：${String(error)}`);
       setRevision(value=>value+1);
     }finally{
-      importingWorkspace.current=false;
+      writingWorkspace.current=false;
     }
   }
   async function saveCurrentWorkspace(){
-    if(!ws||importingWorkspace.current)return;
-    clearTimeout(autoSaveTimer.current);
+    if(!ws||writingWorkspace.current)return;
     setNotice('正在保存工作区');
     try{
-      await saveLocal(ws);
+      await saveWorkspaceState(ws);
       setNotice('已保存工作区');
     }catch(error){
       setNotice(`无法保存：${String(error)}`);
     }
   }
   function changeWorkspaceView(id:string){
-    if(!ws||importingWorkspace.current)return;
+    if(!ws||writingWorkspace.current)return;
     const next=selectWorkspaceView(ws,id);
     if(next===ws)return;
     setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);
@@ -781,25 +792,22 @@ function App(){
           setContextView(viewId?{contextId,viewId}:undefined);setUnitScope(undefined);setUnitTrail([]);
         }} onChoose={id=>{setContextId(id);if(id!==contextId){setUnitScope(undefined);setUnitTrail([]);setEntryAnchor('');setReturnPath(undefined);}}}
         onSave={async contexts=>{
-          if(importingWorkspace.current)throw Error('正在导入工作空间，请在导入完成后保存专题。');
           const versions=new Map((ws.contextVersions??[]).map(item=>[JSON.stringify([item.context.id,item.context.version]),item]));
           for(const item of [...ws.contexts??[],...contexts])versions.set(JSON.stringify([item.context.id,item.context.version]),item);
           const contextVersions=[...versions.values()];
-          clearTimeout(autoSaveTimer.current);
           const next={...ws,contexts,contextVersions};
-          await saveLocal(next);
-          setWs(next);
+          await saveWorkspaceState(next);
         }} onFocus={focusContextRecord} onExplore={(id,activity)=>{setUnitScope(undefined);setUnitTrail([]);exploreContextMember(id,activity);}} onExploreSection={exploreSection} scopedSectionId={scopedSection?.id} selectedId={selected} onFollowSectionRecord={followSectionRecord} onReturnSection={unitTrail.length?returnToPreviousSection:undefined} onClearSection={()=>{setUnitScope(undefined);setUnitTrail([]);}} onViewChange={persistViewChange}/>}
       {mode==='schema'&&<div className="form"><label className="field">类型 ID<input value={newType} onChange={e=>setNewType(e.target.value)}/></label><label className="field">类型名称<input value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label><label className="field">字段定义（每行：ID | 数据类型 | 显示名 | required）<textarea rows={9} value={fieldLines} onChange={e=>setFieldLines(e.target.value)}/></label><label className="field">字段重命名映射（已有类型升级时）<textarea rows={2} value={migrationRename} onChange={e=>setMigrationRename(e.target.value)}/></label><label className="field">明确删除字段 JSON 数组<textarea rows={2} value={migrationDrop} onChange={e=>setMigrationDrop(e.target.value)}/></label><label className="field">新增字段默认值 JSON 对象<textarea rows={2} value={migrationDefaults} onChange={e=>setMigrationDefaults(e.target.value)}/></label><button className="primary" onClick={publishSchema}>发布类型或执行迁移</button><p className="help">修改已使用的类型需走显式 Schema 迁移，不允许静默丢弃字段。</p>
         {ws&&<SchemaImportPanel typeId={newType} existing={types.some(type=>type.id===newType.trim())} onPublish={value=>{
-          if(importingWorkspace.current)throw Error('请在工作区导入完成后再编辑类型');
+          if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
           if(ws.editor.schema.getRecordType(value.id))throw Error('该类型 ID 已存在');
           executeGraphBatch(ws.editor,[{type:'schema.publish',value}]);
           setTypeId(value.id);setValues({});setMode('record');setRevision(previous=>previous+1);
           setNotice('已导入记录类型');
         }}/>}
         {ws&&<RelationSchemaPanel recordTypes={types} onPublish={value=>{
-          if(importingWorkspace.current)throw Error('请在工作区导入完成后再编辑类型');
+          if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
           if(ws.editor.schema.getRelationType(value.id))throw Error('该关系类型 ID 已存在');
           executeGraphBatch(ws.editor,[{type:'schema.relation.publish',value}]);
           setActiveRelationRole(null);setRelationType(value.id);setEditingRelation(undefined);
@@ -808,8 +816,11 @@ function App(){
         }}/>}
       </div>}
       {mode==='record'&&<div className="form"><label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({})}}>{types.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>{chosenType?.fields.map(f=><FieldInput key={f.id} field={f} value={values[f.id]??''} onChange={v=>setValues(old=>({...old,[f.id]:v}))}/>)}<button className="primary" onClick={createRecord}>创建新记录</button><button onClick={editSelected} disabled={!selectedRecord}>载入当前节点</button><button onClick={modifySelectedRecord} disabled={!selectedRecord||selectedRecord.typeId!==typeId}>更新当前记录</button>
+        {ws&&selectedRecord&&!semanticConfig&&<RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}
+          recordId={selectedRecord.id} name={selectedName} position={ws.view.positions[selectedRecord.id]}
+          canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onEdit={persistViewChange}/>}
         {ws&&<InstanceImportPanel editor={ws.editor} onImport={operations=>{
-          if(importingWorkspace.current)throw Error('请在工作区导入完成后再导入实例');
+          if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
           executeGraphBatch(ws.editor,operations);
           setRevision(value=>value+1);setNotice('实例已导入，可撤销本次导入');
         }}/>}

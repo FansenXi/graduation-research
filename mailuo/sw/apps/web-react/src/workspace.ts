@@ -8,6 +8,7 @@ import {exportPack,importPack,importWorkspaceJson,exportPackArchive,importPackAr
 import {ViewEditor,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
 
 export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[]};
+export type WorkspaceViewEdit=ViewOp|'undo'|'redo';
 export const contextReferences=(snapshot:GraphSnapshot)=>({
   recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys()),
 });
@@ -22,6 +23,17 @@ function createWorkspace(id:string,editor:WorkspaceEditor,authoredViews:ViewDefi
   return {id,editor,view,viewEditor,viewEditors,implicitView:authoredViews.length===0,presentation:workspacePresentation(editor,view),organization,contexts};
 }
 export function updateView(ws:Workspace,ops:Parameters<ViewEditor['transact']>[0]):void{ws.viewEditor.transact(ops);ws.view=ws.viewEditor.view;}
+export function stageWorkspaceViewEdit(ws:Workspace,edit:WorkspaceViewEdit):Workspace{
+  const editor=ViewEditor.restoreSession(ws.viewEditor.exportSession());
+  if(edit==='undo'||edit==='redo'){
+    if(!editor[edit]())return ws;
+  }else editor.transact([edit]);
+  const view=editor.view;
+  return {...ws,view,viewEditor:editor,
+    viewEditors:ws.viewEditors.map(previous=>previous===ws.viewEditor?editor:previous),
+    presentation:workspacePresentation(ws.editor,view),
+  };
+}
 export function selectWorkspaceView(ws:Workspace,id:string):Workspace{
   const viewEditor=ws.viewEditors.find(candidate=>candidate.view.id===id);
   if(!viewEditor||viewEditor===ws.viewEditor)return ws;
@@ -122,7 +134,8 @@ type SavedWorkspace={
   viewSession:ViewSession;otherViewSessions?:ViewSession[];activeViewIndex?:number;
   organization?:DataOrganization|null;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];
 };
-export async function saveLocal(workspace:Workspace):Promise<void>{
+let pendingSave=Promise.resolve();
+export function saveLocal(workspace:Workspace):Promise<void>{
   const data:SavedWorkspace={
     id:workspace.id,implicitView:workspace.implicitView,
     session:workspace.editor.exportSession(),viewSession:workspace.viewEditor.exportSession(),
@@ -132,6 +145,11 @@ export async function saveLocal(workspace:Workspace):Promise<void>{
     data.activeViewIndex=workspace.viewEditors.indexOf(workspace.viewEditor);
     data.otherViewSessions=workspace.viewEditors.filter(editor=>editor!==workspace.viewEditor).map(editor=>editor.exportSession());
   }
+  const write=pendingSave.then(()=>writeWorkspace(data));
+  pendingSave=write.catch(()=>{});
+  return write;
+}
+async function writeWorkspace(data:SavedWorkspace):Promise<void>{
   const db=await openDb();
   try{
     await new Promise<void>((resolve,reject)=>{

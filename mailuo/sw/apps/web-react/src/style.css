@@ -18,6 +18,14 @@
 .empty-workspace-actions .primary,.empty-workspace-actions .zoom-chip{margin:0}
 .view-picker{display:flex;align-items:center;gap:5px;padding:0 4px;color:#aab8bd;font-size:12px}
 .view-picker select{max-width:152px;padding:4px 6px;border:1px solid #3d4d58;border-radius:4px;background:#16222b;color:#e6e6df}
+.record-position-panel{min-width:0;margin:16px 0;border:1px solid #394752;border-radius:5px;padding:8px 10px;color:#c9d3d8;font-size:12px}
+.record-position-panel legend{padding:0 5px}
+.record-position-summary{margin:3px 0 6px;overflow-wrap:anywhere}
+.record-position-coordinates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.record-position-coordinates .field{margin:5px 0 8px}
+.record-position-actions{display:flex;flex-wrap:wrap;gap:4px}
+.record-position-actions .zoom-chip{margin:0}
+.record-position-error{margin:8px 0 0;color:#f1b5a0}
 .spatial-canvas-host{position:absolute;inset:0}
 .spatial-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
 .spatial-label{
