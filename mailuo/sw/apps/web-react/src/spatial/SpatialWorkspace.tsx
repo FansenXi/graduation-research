@@ -99,7 +99,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
 
   return <div className="spatial-workspace" data-quality={qualityTier}>
     <SpatialCanvas
-      workspaceId={props.workspaceId}
+      viewScopeId={props.viewScopeId}
       adapter={adapter}
       selectedId={props.selectedId}
       hoveredId={null}

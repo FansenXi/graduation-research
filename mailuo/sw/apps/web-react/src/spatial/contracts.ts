@@ -224,7 +224,7 @@ export interface PreviewProps {
 }
 
 export interface SpatialCanvasProps {
-  workspaceId?:string;
+  viewScopeId?:string;
   resolveMacroTarget?:(recordId:string)=>string|undefined;
   contextEntryId?:string;
   adapter:SpatialAdapterResult;
@@ -253,7 +253,7 @@ export interface SpatialCanvasProps {
 }
 
 export interface SpatialWorkspaceProps {
-  workspaceId?:string;
+  viewScopeId?:string;
   onReady?:()=>void;
   resolveMacroTarget?:(recordId:string)=>string|undefined;
   contextEntryId?:string;

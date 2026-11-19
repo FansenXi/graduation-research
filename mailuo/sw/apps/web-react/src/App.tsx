@@ -7,7 +7,7 @@ import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import type {WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
 import {executeGraphBatch} from '../../../packages/workspace-commands/src/index.js';
-import {loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,updateView,corpusSwitch,newWorkspaceHref,type Workspace} from './workspace';
+import {loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,updateView,corpusSwitch,newWorkspaceHref,selectWorkspaceView,type Workspace} from './workspace';
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {ResearchContextPanel} from './ResearchContextPanel';
@@ -348,6 +348,8 @@ function App(){
     };
   },[renderer]);
   const wsSnapshot=useMemo(()=>ws?.editor.snapshot,[ws,revision]);
+  const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
+  const viewScopeId=ws?JSON.stringify([ws.id,ws.view.id]):undefined;
   const snapshot=wsSnapshot,types=ws?.editor.schema.listRecordTypes()??[],relationTypes=ws?.editor.schema.toJSON().relationTypes??[];
   const relationsList=useMemo(()=>wsSnapshot?[...wsSnapshot.relations.values()]:[],[wsSnapshot]);
   const selectedRelation=snapshot?.relations.get(selectedRelationId);
@@ -696,9 +698,22 @@ function App(){
       setNotice(`无法保存：${String(error)}`);
     }
   }
+  function changeWorkspaceView(id:string){
+    if(!ws||importingWorkspace.current)return;
+    const next=selectWorkspaceView(ws,id);
+    if(next===ws)return;
+    setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);
+    setEntryAnchor('');setReturnPath(undefined);setSelectedRelationId('');setZoom(.62);
+    setWs(next);
+  }
   return <div className="workspace">
     <header className="bar"><div className="brand">脉络 <span>ATLAS / 0.5</span></div><nav className="toolbar" aria-label="工作模式">
       {(['explore','record','relation','schema','source','context'] as const).map(x=><button key={x} className={mode===x?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
+      {availableViews.length>1&&<label className="view-picker">视图
+        <select aria-label="当前视图" value={ws?.view.id} onChange={event=>changeWorkspaceView(event.target.value)}>
+          {availableViews.map(view=><option key={view.id} value={view.id}>{typeof view.label==='string'&&view.label?view.label:view.id}</option>)}
+        </select>
+      </label>}
       <button onClick={()=>updateUndo('undo')} disabled={!ws?.editor.canUndo}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!ws?.editor.canRedo}>重做</button>
       <button className={`renderer-toggle ${renderer==='3d'?'active':''}`} onClick={()=>switchRenderer(renderer==='3d'?'2d':'3d')} title="切换二维/三维渲染">{renderer==='3d'?'三维':'二维'}</button>
       <button onClick={()=>window.open(newWorkspaceHref(),'_blank','noopener')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws}>保存工作区</button>
@@ -706,7 +721,7 @@ function App(){
     </nav></header>
     <main className="canvas-frame" data-editor-open={mode!=='explore'} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}>{ws&&projection&&!empty?(renderer==='3d'
       ?<SpatialWorkspace
-        workspaceId={ws.id}
+        viewScopeId={viewScopeId}
         controls={spatialControls}
         onReady={()=>setSpatialReady(true)}
         resolveMacroTarget={contextMacroTarget}
@@ -731,7 +746,7 @@ function App(){
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={reason=>{setRenderer('2d');try{window.localStorage.setItem('mailuo.renderer.v1','2d');}catch{/* ignore */}setNotice(`三维渲染不可用：${reason}；已切换到二维模式`);}}
       />
-      :<CanvasAtlas key={ws.id} ws={ws} projection={projection} view={atlasView??ws.view} zoom={zoom} onZoom={onAtlasZoom} selected={selected} onSelect={selectCanvasRecord} selectedRelationId={selectedRelationId} onSelectRelation={pickingRelationRole?undefined:selectCanvasRelation} controls={atlas} dimContext={!!scopedSection}/>):!ws?<div className="loading">正在装载知识网络…</div>:null}
+      :<CanvasAtlas key={viewScopeId} ws={ws} projection={projection} view={atlasView??ws.view} zoom={zoom} onZoom={onAtlasZoom} selected={selected} onSelect={selectCanvasRecord} selectedRelationId={selectedRelationId} onSelectRelation={pickingRelationRole?undefined:selectCanvasRelation} controls={atlas} dimContext={!!scopedSection}/>):!ws?<div className="loading">正在装载知识网络…</div>:null}
       {ws&&snapshot&&selectedRelation&&<div className="canvas-relation-inspector" data-side={relationPanelSide}>
         <button className="relation-close" type="button" aria-label="关闭关系详情" onClick={()=>setSelectedRelationId('')}>×</button>
         <RelationDetails relation={selectedRelation} type={relationTypes.find(type=>type.id===selectedRelation.typeId)}
