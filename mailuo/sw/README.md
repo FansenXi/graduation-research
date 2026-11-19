@@ -66,4 +66,8 @@ node tools/workspace-edit.mjs store preview --store ./demo.store --expect-revisi
 node tools/workspace-edit.mjs store apply --store ./demo.store --expect-revision 0 --request-id review-1 --operations EDITS.json
 ```
 
-共享目录使用支持同目录硬链接的本地文件系统，每次提交保存一个完整快照。请用工作区命令访问该目录。目前浏览器仍保存到本地 IndexedDB，共享工作区的网页接入另行验证。
+共享目录使用支持同目录硬链接的本地文件系统，每次提交保存一个完整快照。请用工作区命令访问该目录。
+
+可在本机测试浏览器与 CLI 编辑同一关系。先构建核心包，然后用环境变量 `MAILUO_SHARED_WORKSPACE` 指定上述共享目录的绝对路径。在浏览器应用目录 `apps/web-react` 使用 `vite --host 127.0.0.1` 或 `vite preview --host 127.0.0.1`，访问对应地址并加查询参数 `?shared-workspace=1`。此入口支持探索和修订现有关系。常规本地入口支持完整编辑表单。
+
+关系保存时先读取共享工作区的已提交版本。界面显示共同基线、已提交值和当前草稿。作者确认后可同时保留各自编辑的字段，或在同一字段的冲突中选择其一。网络错误会保留当前草稿。用 `node tests/browser/shared-relation-edit.cjs` 可复现手写通信工作区、CLI 修改角色、浏览器保留说明及同字段冲突处理。
