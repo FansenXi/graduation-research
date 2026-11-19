@@ -1,6 +1,6 @@
 # 脉络项目仪表盘
 
-更新于 2026-11-18，R1 启动。正式状态以 [里程碑](https://github.com/FansenXi/graduation-research/milestone/1) 和 [集成看板 #2](https://github.com/FansenXi/graduation-research/issues/2) 为准。选题报告第一阶段要验证可扩展的研究知识组织与连续探索，研究者与学习者的任务分别取证。
+更新于 2026-11-19。v1.0 编辑展示器冻结候选在 [PR #36](https://github.com/FansenXi/graduation-research/pull/36) 集成。研发任务见[里程碑](https://github.com/FansenXi/graduation-research/milestone/1)和[集成看板 #2](https://github.com/FansenXi/graduation-research/issues/2)。选题报告第一阶段要验证可扩展的研究知识组织与连续探索，研究者与学习者的任务分别取证。
 
 ## 当前里程碑
 
@@ -14,7 +14,13 @@
 
 [P02/P07 #32](https://github.com/FansenXi/graduation-research/issues/32) 独立 Edge 复验通过。一个包中的两份作者视图可分别打开，切换沿用三维画布，保存和反复导出恢复后顺序与坐标一致。此结果作为按视图 ID 修改布局及后续样式隔离的输入基线。[候选 PR #35](https://github.com/FansenXi/graduation-research/pull/35)。
 
-[P02/F10 #37](https://github.com/FansenXi/graduation-research/issues/37) 现可固定当前作者视图的节点位置，导入新记录后保持原固定点，解除后可自动布局。独立三维和 GUI/CLI 对账通过，包括保存失败回退与撤销重做。下一步接通专题提交和文本目录往返；跨进程持久版本核对与草稿恢复随 P06 取证。
+[P02/F10 #37](https://github.com/FansenXi/graduation-research/issues/37) 现可固定当前作者视图的节点位置，导入新记录后保持原固定点，解除后可自动布局。独立三维和 GUI/CLI 对账通过，包括保存失败回退与撤销重做；实际摆钟专题的固定、刷新、ZIP 重开与撤销通过。[布局 PR #41](https://github.com/FansenXi/graduation-research/pull/41)。
+
+[P02 #38](https://github.com/FansenXi/graduation-research/issues/38) 完成网页专题提交与 CLI 的独立对照。两端保存同一摆钟修改后，活动专题及档案一致，浏览器写入失败后可继续编辑。CLI 可查询操作参数并从标准输入读取工作区或命令。[专题 PR #48](https://github.com/FansenXi/graduation-research/pull/48) 与 [CLI PR #44](https://github.com/FansenXi/graduation-research/pull/44)。
+
+[P06 #40](https://github.com/FansenXi/graduation-research/issues/40) 验证旧会话恢复、撤销后从旧节点继续编辑及反复重开均生成新的图版号。失败事务保留内容、历史与重做栈。跨进程提交和未保存草稿仍待集成。
+
+下一批优先验证关系显示和分支身份、同一持久工作区的并发编辑与完整文本包往返。新文件协议需要用户确认，旧版会在重导出时丢掉未识别的资源。[关系显示 #46](https://github.com/FansenXi/graduation-research/issues/46) · [草稿 #45](https://github.com/FansenXi/graduation-research/issues/45) · [交换 #39](https://github.com/FansenXi/graduation-research/issues/39)。
 
 基础编辑器候选已复验无预设坐标、单点覆盖与视图撤销，补充三类导入、关系与来源编辑及专题视角。两案使用独立工作区取证。[基础编辑器候选验收](docs/acceptance/BASE_EDITOR.md)。编辑器尚在开发和验收阶段。
 
@@ -22,9 +28,9 @@
 
 | 黄金体验路径 | 当前状态 |
 | --- | --- |
-| 摆钟与精密计时 | 草稿语境有三个研究片段。科斯特塔钟合同找到史料抄录，正式结构及证据接入待验。#3、#7 阻碍集成。 |
-| 望远镜研究 | 草稿有三个片段和一条目录级主张。现有浏览器冒烟存在超时，准备回归基线。 |
-| 第谷—开普勒 | 草稿有三个片段，主张尚未入包。已定位《新天文学》原版，待核具体页段。 |
+| 摆钟与精密计时 | 桌面可新建、修订与恢复专题，并从摆钟进入合同证据，缩回航海与经度。真实触屏和最终冻结候选回归待验。 |
+| 望远镜研究 | 浏览器回归覆盖进入专题、通信来源、缩回和返回。完整研究者编辑及桌面与触屏门禁待验。 |
+| 第谷—开普勒 | 样稿含三个片段，已定位《新天文学》原版。完整证据接入及浏览器流程待验。 |
 
 ## 构建、数据与演示
 

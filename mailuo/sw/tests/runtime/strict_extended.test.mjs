@@ -29,6 +29,25 @@ const restored=WorkspaceEditor.restoreSession(session);
 test('editing session restores timeline',()=>assert.equal(restored.snapshot.revision,editor.snapshot.revision));
 test('restored session supports undo',()=>{assert(restored.undo());assert.equal(restored.snapshot.records.get('a').schemaVersion,1)});
 test('restored session supports redo',()=>{assert(restored.redo());assert.equal(restored.snapshot.records.get('a').schemaVersion,2)});
+test('a restored branch never reuses a historical commit ID after undo',()=>{
+  let branch=new WorkspaceEditor(blankSnapshot(),schema);
+  const commit=(id)=>branch.transact([{type:'record.upsert',value:record(id,id)}]).revision;
+  assert.equal(commit('first'),1);
+  assert.equal(commit('discarded'),2);
+  assert(branch.undo());
+  assert.equal(branch.snapshot.revision,1);
+  branch=WorkspaceEditor.restoreSession(JSON.parse(JSON.stringify(branch.exportSession())));
+  assert.throws(()=>branch.transact([{
+    type:'record.upsert',value:{...record('invalid','Invalid'),fields:{rogue:true}},
+  }]),/undeclared field rogue/);
+  assert.equal(commit('replacement'),3);
+  assert.equal(branch.canRedo,false);
+  assert(!branch.snapshot.records.has('discarded'));
+  assert(branch.undo());
+  branch=WorkspaceEditor.restoreSession(JSON.parse(JSON.stringify(branch.exportSession())));
+  assert.equal(commit('latest'),4);
+  assert.deepEqual(branch.history.map(entry=>entry.id),['revision:1','revision:2','revision:3','revision:4']);
+});
 const pack=exportPack('demo',restored.snapshot,restored.schema);
 test('export/import after migration',()=>assert.equal(importPack(JSON.parse(JSON.stringify(pack))).editor.snapshot.records.size,4));
 console.log(JSON.stringify({passed},null,2));

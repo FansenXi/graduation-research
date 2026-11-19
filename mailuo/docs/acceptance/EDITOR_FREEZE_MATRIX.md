@@ -48,7 +48,7 @@ node tests/runtime/workspace-edit.test.mjs
 node tests/browser/workspace-edit-parity.cjs
 ```
 
-当前证据涵盖图记录、来源、类型和迁移。视图与专题的共享编辑、带引用的删除、完整命令覆盖及同一持久存储上的并发仍待 P02 和 P06 验收。
+当前证据涵盖图记录、来源、类型和迁移。后续小节另列视图与专题的共享编辑证据。带引用的删除、完整命令覆盖及同一持久存储上的并发仍待 P02 和 P06 验收。
 
 ## P02 类型发布与迁移
 
@@ -67,3 +67,16 @@ node tests/browser/workspace-edit-parity.cjs
 从同一个双视图样本出发，在三维画布固定三个记录的坐标后导入第四个记录。独立复验确认三个节点的位置未移动，第四个节点获得自动位置。另一视图的完整数据保持原值。解除固定后节点重新参与自动布局，布局撤销重做与 ZIP 独立恢复通过。注入一次 IndexedDB 写入失败，实际画布、旧坐标和持久数据均保留，输入可继续修订，刷新仍可读取旧布局。
 
 网页执行的坐标操作与 CLI 的 `view.edit` 使用同一校验；命令通过 `viewId` 精确选择视图。CLI 视图操作可与图操作在同一文件批次提交，任何一组失败均不输出。复跑 [workspace-layout-parity.cjs](../../sw/tests/browser/workspace-layout-parity.cjs) 和 [workspace-view-commands.test.mjs](../../sw/tests/runtime/workspace-view-commands.test.mjs)。范围与独立证据见 [#37](https://github.com/FansenXi/graduation-research/issues/37)。同一视图中某个对象的多层显示仍需独立身份与固定值。
+同样的固定操作也在真实摆钟专题中独立复验。固定惠更斯的坐标后，三维画布、刷新和 ZIP 独立重开均保留坐标。撤销后等待绘制更新，14 个细节对象均回到原自动位置，历史记录保持原值。[布局 PR #41](https://github.com/FansenXi/graduation-research/pull/41)。
+
+## P02 专题提交与命令目录
+
+Edge 三维与 Node 从同一份摆钟工作区出发，以固定时间修改专题范围。CLI 从标准输入接收 `context.upsert`，两端活动专题和版本档案逐项一致。其他专题未额外归档。注入一次 IndexedDB 失败后，表单保留草稿，导出保持上次保存结果。重试、刷新和独立浏览器 ZIP 恢复后均得到预期版本。过期 CLI 版本被拒，未生成输出。
+
+接口目录 `operations list --json` 和 `operations describe TYPE --json` 返回当前操作及输入属性。可独立使用工作区文件或操作文件对应的 UTF-8 标准输入，预览差异一致。两项同时读取标准输入会被拒绝。运行 [workspace-cli-discovery.test.mjs](../../sw/tests/runtime/workspace-cli-discovery.test.mjs)、[workspace-context-commands.test.mjs](../../sw/tests/runtime/workspace-context-commands.test.mjs) 和 [g1.cjs](../../sw/tests/browser/g1.cjs)。[专题 PR #48](https://github.com/FansenXi/graduation-research/pull/48) 与 [CLI PR #44](https://github.com/FansenXi/graduation-research/pull/44)。
+
+## P06 图版本与撤销分支
+
+独立运行 Node 恢复旧版会话。撤销和重做恢复对应快照，既有历史中的版号保留。新提交以当前快照、撤销栈、重做栈和历史记录中已用的最高版号为基准。一次事务先改记录，再引入悬空关系，验证失败后内容、历史和重做栈一致，下一次有效提交的版号也未被提前消耗。多次写入 JSON、重开、撤销并放弃重做分支后，新版号保持唯一。
+
+从 `sw` 编译核心后执行 [strict_extended.test.mjs](../../sw/tests/runtime/strict_extended.test.mjs)。独立旧会话复验见 [#40](https://github.com/FansenXi/graduation-research/issues/40)。共享存储上的并发提交和草稿差异另行验收。

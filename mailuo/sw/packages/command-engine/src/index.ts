@@ -28,10 +28,18 @@ function checkFieldReferences(snapshot:GraphSnapshot,kind:'record'|'relation',en
     }
   }
 }
+function checkedRevision(value:number):number{
+  if(!Number.isSafeInteger(value)||value<0)throw Error('invalid workspace revision');
+  return value;
+}
 export class WorkspaceEditor {
   private state:WorkingState;private past:WorkingState[]=[];private future:WorkingState[]=[];
+  private latestRevision:number;
   readonly history:RevisionEntry[]=[];
-  constructor(snapshot:GraphSnapshot,schema:SchemaRegistry){this.state={snapshot:cloneSnapshot(snapshot),schema:new SchemaRegistry(schema.toJSON())};}
+  constructor(snapshot:GraphSnapshot,schema:SchemaRegistry){
+    this.latestRevision=checkedRevision(snapshot.revision);
+    this.state={snapshot:cloneSnapshot(snapshot),schema:new SchemaRegistry(schema.toJSON())};
+  }
   get snapshot(){return cloneSnapshot(this.state.snapshot);}
   get schema(){return new SchemaRegistry(this.state.schema.toJSON());}
   get canUndo(){return this.past.length>0;}
@@ -114,7 +122,9 @@ export class WorkspaceEditor {
       const type=draft.schema.getRelationType(relation.typeId)!;
       checkFieldReferences(draft.snapshot,'relation',relation,type.fields??[]);
     }
-    this.past.push(this.state);this.future=[];draft.snapshot.revision=this.state.snapshot.revision+1;this.state=draft;
+    const revision=checkedRevision(this.latestRevision+1);
+    this.past.push(this.state);this.future=[];draft.snapshot.revision=revision;this.state=draft;
+    this.latestRevision=revision;
     this.history.push({id:`revision:${draft.snapshot.revision}`,revision:draft.snapshot.revision,commandType:operations.map(o=>o.type).join(','),changedIds:changed,at:new Date().toISOString()});
     return {revision:draft.snapshot.revision,changedIds:changed};
   }
@@ -130,14 +140,20 @@ export class WorkspaceEditor {
     if(input.format!=='mailuo-session'||input.formatVersion!==1)throw Error('unsupported editing session');
     const decode=(s:typeof input.current):WorkingState=>{
       const unique=<T extends {id:string}>(values:T[]):Map<string,T>=>{const m=new Map<string,T>();for(const v of values){if(m.has(v.id))throw Error(`duplicate id ${v.id}`);m.set(v.id,copy(v));}return m;};
-      const schema=new SchemaRegistry(s.schema),snapshot:GraphSnapshot={records:unique(s.records),relations:unique(s.relations),sources:unique(s.sources),revision:s.revision};
+      const schema=new SchemaRegistry(s.schema),snapshot:GraphSnapshot={records:unique(s.records),relations:unique(s.relations),sources:unique(s.sources),revision:checkedRevision(s.revision)};
       for(const record of snapshot.records.values()){const v=schema.validateRecord(record);if(!v.ok)throw Error(`invalid restored record ${record.id}: ${v.errors.join('; ')}`);}
       for(const relation of snapshot.relations.values()){const v=schema.validateRelation(relation,snapshot.records);if(!v.ok)throw Error(`invalid restored relation ${relation.id}: ${v.errors.join('; ')}`);}
       return {schema,snapshot};
     };
     const current=decode(input.current);const editor=new WorkspaceEditor(current.snapshot,current.schema);
     editor.past=input.past.map(decode);editor.future=input.future.map(decode);
-    for(const entry of input.history)editor.history.push(copy(entry));
+    for(const stack of [editor.past,editor.future]){
+      for(const state of stack)editor.latestRevision=Math.max(editor.latestRevision,state.snapshot.revision);
+    }
+    for(const entry of input.history){
+      editor.latestRevision=Math.max(editor.latestRevision,checkedRevision(entry.revision));
+      editor.history.push(copy(entry));
+    }
     return editor;
   }
 }
