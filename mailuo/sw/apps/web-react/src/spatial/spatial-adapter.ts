@@ -28,18 +28,24 @@ function parseView(view:ViewDefinition,records:ReadonlyMap<ID,RecordEntity>,rela
   const config=view.semanticProjection as {
     granularityField?:string;overviewTiers?:string[];rules?:{id:string;enterZoom:number;exitZoom:number;allowedTiers:string[]}[];
   }|undefined;
-  if(!config?.granularityField||!config.overviewTiers?.length||!config.rules?.length)throw Error('三维渲染需要 semanticProjection 配置');
-  const semanticRules=config.rules;
+  if(view.semanticProjection!==undefined&&(!config?.granularityField||!config.overviewTiers?.length||!config.rules?.length)){
+    throw Error('semanticProjection 需要尺度字段、骨架范围和规则');
+  }
+  const semanticRules=config?.rules??[];
+  const overviewTiers=config?.overviewTiers??[];
   const tiers:SemanticTiers={
-    granularityField:config.granularityField,
-    overviewTiers:[...config.overviewTiers],
-    detailTiers:[...new Set(semanticRules.flatMap(rule=>rule.allowedTiers))].filter(tier=>!config.overviewTiers!.includes(tier)),
+    granularityField:config?.granularityField??'',
+    overviewTiers:[...overviewTiers],
+    detailTiers:[...new Set(semanticRules.flatMap(rule=>rule.allowedTiers))].filter(tier=>!overviewTiers.includes(tier)),
   };
-  const spatial=parseSpatialConfig(view);
+  const configSpatial=parseSpatialConfig(view);
+  const spatial=!config&&view.spatial===undefined
+    ?{...configSpatial,layers:[{...configSpatial.layers[0]!,label:'默认图层'}]}
+    :configSpatial;
   const anchorResult=parseAnchors(view,records,relations,tiers);
   const visuals=parseVisuals(view);
   const researchLayer=spatial.layers.find(layer=>layer.semanticLevel!=='overview');
-  const firstDetailRule=semanticRules.find(rule=>!config.overviewTiers!.every(tier=>rule.allowedTiers.includes(tier))&&rule.allowedTiers.length>config.overviewTiers!.length)??semanticRules[1];
+  const firstDetailRule=semanticRules.find(rule=>!overviewTiers.every(tier=>rule.allowedTiers.includes(tier))&&rule.allowedTiers.length>overviewTiers.length)??semanticRules[1];
   const parsed:ParsedView={
     spatial,
     anchors:anchorResult.anchors,
@@ -51,8 +57,8 @@ function parseView(view:ViewDefinition,records:ReadonlyMap<ID,RecordEntity>,rela
       enterZoom:firstDetailRule?.enterZoom??1.65,
       exitZoom:firstDetailRule?.exitZoom??1.42,
       overviewScale:.52,
-      granularityField:config.granularityField,
-      overviewTiers:[...config.overviewTiers],
+      granularityField:tiers.granularityField,
+      overviewTiers:[...overviewTiers],
       detailTiers:tiers.detailTiers,
     },
   };

@@ -58,8 +58,8 @@ async function verify(browser,scenario){
       await page.mouse.move(canvas.x+canvas.width*.5,canvas.y+canvas.height*.5);
       await page.mouse.wheel(0,-320);
     }
-    await page.waitForFunction(ids=>ids.every(id=>window.__spatialDebug?.diagnose()?.nodes
-      .some(node=>node.renderId==='record:'+id&&node.frame?.weight>.9)),scenario.endpoints,{timeout:6500});
+    await page.waitForFunction(ids=>!window.__spatialDebug?.snapshot()?.animating&&ids.every(id=>window.__spatialDebug?.diagnose()?.nodes
+      .some(node=>node.renderId==='record:'+id&&node.frame?.weight>.995)),scenario.endpoints,{timeout:6500});
     await page.mouse.move(canvas.x+20,canvas.y+250);
     const diagnostics=()=>page.evaluate(()=>window.__spatialDebug.diagnose());
     const ready=await diagnostics();
@@ -73,9 +73,19 @@ async function verify(browser,scenario){
     const bothEndpoints=()=>Promise.all(labels.map(name=>panel.getByRole('button',{name,exact:true}).count()))
       .then(counts=>counts.every(count=>count===1));
     const [a,b]=endpoints.map(node=>node.screen);
+    const length=Math.hypot(b.x-a.x,b.y-a.y);
+    assert.ok(length>0);
+    // The drawn edge can curve away from the straight chord between node centres.
+    const offsets=[0,-8,8,-16,16,-24,24,-36,36];
+    let selected=false;
     for(const fraction of [.5,.4,.6,.3,.7,.2,.8]){
-      await page.mouse.click(canvas.x+a.x+(b.x-a.x)*fraction,canvas.y+a.y+(b.y-a.y)*fraction);
-      if(await bothEndpoints())break;
+      for(const offset of offsets){
+        const x=a.x+(b.x-a.x)*fraction-(b.y-a.y)/length*offset;
+        const y=a.y+(b.y-a.y)*fraction+(b.x-a.x)/length*offset;
+        await page.mouse.click(canvas.x+x,canvas.y+y);
+        if(await bothEndpoints()){selected=true;break;}
+      }
+      if(selected)break;
     }
     assert.ok(await bothEndpoints(),JSON.stringify({endpoints,actual:await panel.allTextContents()}));
     await panel.getByRole('link',{name:scenario.source}).waitFor({timeout:2500});

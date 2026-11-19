@@ -12,6 +12,10 @@
 .spatial-workspace{position:absolute;inset:0;background:#05070a;overflow:hidden}
 .spatial-workspace canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 .spatial-workspace canvas:active{cursor:grabbing}
+.empty-workspace{position:absolute;top:43%;left:50%;width:calc(100% - 32px);transform:translate(-50%,-50%);text-align:center}
+.empty-workspace h1{margin:0 0 18px;font-size:24px;font-weight:500}
+.empty-workspace-actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
+.empty-workspace-actions .primary,.empty-workspace-actions .zoom-chip{margin:0}
 .spatial-canvas-host{position:absolute;inset:0}
 .spatial-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
 .spatial-label{

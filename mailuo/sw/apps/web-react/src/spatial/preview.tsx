@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SemanticProjector,type SemanticConfig} from '../../../../packages/projection-engine/src/semantic.js';
-import {loadInitial,type Workspace} from '../workspace.js';
+import {DEFAULT_PACK,loadInitial,packName,type Workspace} from '../workspace.js';
 import {SpatialWorkspace} from './SpatialWorkspace.js';
 import type {GraphProjection} from '../../../../packages/core-model/src/index.js';
 import '../style.css';
@@ -19,7 +19,7 @@ function Preview(){
   const [level,setLevel]=useState<string>('overview');
   const [fallback,setFallback]=useState<string|null>(null);
 
-  useEffect(()=>{let active=true;loadInitial().then(workspace=>{if(active)setWs(workspace);}).catch(reason=>{if(active)setError(String(reason));});return()=>{active=false};},[]);
+  useEffect(()=>{let active=true;loadInitial(packName??DEFAULT_PACK).then(workspace=>{if(active)setWs(workspace);}).catch(reason=>{if(active)setError(String(reason));});return()=>{active=false};},[]);
 
   const projector=useMemo(()=>{
     if(!ws)return null;

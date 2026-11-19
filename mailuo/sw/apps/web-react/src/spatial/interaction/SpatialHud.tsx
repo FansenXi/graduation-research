@@ -23,6 +23,7 @@ export interface SpatialHudProps {
   camera:CameraRigLike|null;
   qualityTier:QualityTier;
   level:string;
+  hasDetail:boolean;
   debugOpen:boolean;
   reducedMotion:boolean;
   throttleMs:number;
@@ -101,7 +102,7 @@ export function SpatialHud(props:SpatialHudProps){
     </div>
     <div className="spatial-controls">
       <button type="button" data-active={readout.level==='overview'} onClick={props.onFitMacro} disabled={!readout.interactive}>总体</button>
-      <button type="button" data-active={readout.level!=='overview'} onClick={props.onEnterDetail} disabled={!readout.interactive}>细节</button>
+      {props.hasDetail&&<button type="button" data-active={readout.level!=='overview'} onClick={props.onEnterDetail} disabled={!readout.interactive}>细节</button>}
       <button type="button" data-active={props.debugOpen} onClick={props.onToggleDebug}>调试</button>
       {props.reducedMotion&&<span className="spatial-readout">减弱动效</span>}
     </div>

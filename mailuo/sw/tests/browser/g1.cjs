@@ -276,7 +276,7 @@ async function verifyUserRecordExtension(browser){
 async function verifyArchiveOrganization(browser){
   const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
   const {page}=await newInstrumentedPage(browser);
-  await page.goto(baseUrl+'/?renderer=2d');
+  await page.goto(baseUrl+'/?pack=history-of-science&renderer=2d');
   await page.getByRole('button',{name:'导出 ZIP',exact:true}).waitFor();
   await page.locator('.atlas-canvas').waitFor();
   const zip=await downloadWorkspace(page);
@@ -316,7 +316,7 @@ async function pinch(page,canvas,start,end,mobile=false){
 }
 async function verifyAtlasNavigation(browser,hasTouch=false){
   const {page}=await newInstrumentedPage(browser,hasTouch);
-  await page.goto(baseUrl+'/?renderer=2d');
+  await page.goto(baseUrl+'/?pack=history-of-science&renderer=2d');
   await page.getByRole('link',{name:'打开摆钟等研究专题',exact:true}).click();
   await page.waitForURL(url=>url.searchParams.get('pack')==='history-seed'&&url.searchParams.get('renderer')==='2d');
   await page.getByRole('textbox',{name:'搜索知识对象'}).fill('摆钟与精密计时');

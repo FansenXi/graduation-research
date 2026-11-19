@@ -579,7 +579,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     }
     const cameraState=rigInstance.getState();
     const now=performance.now();
-    if(fittedRigRef.current===rigInstance){
+    if(fittedRigRef.current===rigInstance&&currentAdapter.semantic.detailTiers.length>0){
       const level=levelRef.current;
       if(level!==detailLevelRef.current&&cameraState.zoom>=currentAdapter.semantic.enterZoom){
         requestLevel(detailLevelRef.current,true);
@@ -751,12 +751,25 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     return null;
   },[]);
 
+  const handleFocus=useCallback((recordId:string)=>{
+    const rigInstance=rigRef.current;
+    if(!rigInstance)return;
+    propsRef.current.onSelect(recordId);
+    if(levelRef.current!==overviewLevelRef.current)navigator.noteFocus(recordId);
+    const position=focusPositionFor(recordId);
+    if(position)rigInstance.focusNode(position,{distance:rigInstance.getState().distance,duration:motionRef.current.focusMs});
+  },[focusPositionFor,navigator]);
+
   const handleEnterDetail=useCallback((recordId?:string)=>{
     manualCameraAtRef.current=performance.now();
     const rigInstance=rigRef.current;
     const currentAdapter=adapterRef.current;
     if(!rigInstance||!currentAdapter)return;
     const requested=recordId??propsRef.current.selectedId??undefined;
+    if(currentAdapter.semantic.detailTiers.length===0){
+      if(requested)handleFocus(requested);
+      return;
+    }
     // A synthetic topic-group node is not a historical record; navigate via its primary macro anchor.
     const group=currentAdapter.groups.find(candidate=>candidate.renderId===requested);
     if(group)propsRef.current.onSelect(group.renderId);
@@ -794,7 +807,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     });
     // The level change is published by the frame loop once the camera actually crosses `enterZoom`;
     // publishing it here makes the parent rebuild at the old zoom and can trigger an immediate re-map back.
-  },[detailFocusFor,focusPositionFor,navigator]);
+  },[detailFocusFor,focusPositionFor,handleFocus,navigator]);
   enterDetailRef.current=handleEnterDetail;
 
   const handleZoomTo=useCallback((zoom:number)=>{
@@ -831,15 +844,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handleToggleReducedMotion=useCallback((value?:boolean)=>{
     setReducedOverride(previous=>value??!(previous??(propsRef.current.reducedMotion||osReducedMotion)));
   },[osReducedMotion]);
-
-  const handleFocus=useCallback((recordId:string)=>{
-    const rigInstance=rigRef.current;
-    if(!rigInstance)return;
-    propsRef.current.onSelect(recordId);
-    if(levelRef.current!==overviewLevelRef.current)navigator.noteFocus(recordId);
-    const position=focusPositionFor(recordId);
-    if(position)rigInstance.focusNode(position,{distance:rigInstance.getState().distance,duration:motionRef.current.focusMs});
-  },[focusPositionFor,navigator]);
 
   const handleSetViewOffset=useCallback((offset:{x:number;y:number}|null)=>{setDebugViewOffset(offset);},[]);
 
@@ -1002,6 +1006,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       camera={rig}
       qualityTier={props.qualityTier}
       level={props.level}
+      hasDetail={adapter.semantic.detailTiers.length>0}
       debugOpen={debugOpen}
       reducedMotion={reducedMotion}
       throttleMs={storeMotion.hudThrottleMs}

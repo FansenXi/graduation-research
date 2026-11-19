@@ -6,8 +6,10 @@ export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';i
 export function exportPack(id:string,s:GraphSnapshot,schema:SchemaRegistry,views:ViewDefinition[]=[],contexts:unknown[]=[]):PortablePack{
  return {format:'mailuo-workspace',formatVersion:'0.5.1',id,schema:schema.toJSON(),records:[...s.records.values()],relations:[...s.relations.values()],sources:[...s.sources.values()],views:structuredClone(views),contexts:structuredClone(contexts)};
 }
-export function importPack(pack:PortablePack):{editor:WorkspaceEditor;views:ViewDefinition[];contexts?:unknown[];contextVersions?:unknown[];organization?:DataOrganization}{
+export function importPack(pack:PortablePack):{id:string;editor:WorkspaceEditor;views:ViewDefinition[];contexts?:unknown[];contextVersions?:unknown[];organization?:DataOrganization}{
  if(pack.format!=='mailuo-workspace'||pack.formatVersion!=='0.5.1')throw Error('unsupported package');
+ if(typeof pack.id!=='string'||!pack.id.trim())throw Error('workspace id is required');
+ if(!Array.isArray(pack.views))throw Error('workspace views must be an array');
  const organization=pack.organization;
  if(organization!==undefined&&(!organization||typeof organization.version!=='number'||!Array.isArray(organization.lineages)
    ||organization.lineages.some(lineage=>!lineage||typeof lineage.id!=='string'||!Array.isArray(lineage.skeletonIds)
@@ -19,8 +21,24 @@ export function importPack(pack:PortablePack):{editor:WorkspaceEditor;views:View
  const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
  for(const record of snapshot.records.values()){const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);}
  for(const relation of snapshot.relations.values()){const valid=schema.validateRelation(relation,snapshot.records);if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);}
- return {editor:new WorkspaceEditor(snapshot,schema),views:structuredClone(pack.views),contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(organization)};
+ return {id:pack.id,editor:new WorkspaceEditor(snapshot,schema),views:structuredClone(pack.views),contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(organization)};
 }
+
+/** Accept a domain schema or a workspace JSON file. Authored views are optional on text input. */
+export function importWorkspaceJson(textValue:string,localId:string):ReturnType<typeof importPack>{
+  const value=JSON.parse(textValue) as unknown;
+  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('workspace JSON must be an object');
+  const object=value as Record<string,unknown>;
+  if(object.format===undefined&&Array.isArray(object.recordTypes)&&Array.isArray(object.relationTypes)){
+    return importPack({
+      format:'mailuo-workspace',formatVersion:'0.5.1',id:localId,
+      schema:object as unknown as DomainSchema,records:[],relations:[],sources:[],views:[],
+    });
+  }
+  const pack=value as PortablePack;
+  return importPack({...pack,views:pack.views===undefined?[]:pack.views});
+}
+
 export function joinPack(base:PortablePack,extension:PortablePack):PortablePack{
  const records=new Map(base.records.map(r=>[r.id,r]));const relations=new Map(base.relations.map(r=>[r.id,r]));const sources=new Map(base.sources.map(r=>[r.id,r]));
  const add=<T extends {id:ID}>(dest:Map<ID,T>,items:T[])=>{for(const item of items){if(dest.has(item.id)&&JSON.stringify(dest.get(item.id))!==JSON.stringify(item))throw Error(`conflicting ID ${item.id}`);dest.set(item.id,item);}};
