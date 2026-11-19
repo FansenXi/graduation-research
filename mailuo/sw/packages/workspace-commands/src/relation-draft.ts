@@ -61,7 +61,7 @@ export function prepareRelationDraft(
         differences.push(difference);
         if(conflict){
           const choice=choicesByKey.get(JSON.stringify([group,key]));
-          if(!choice||!sameValue(choice.seenLatest,saved)||!sameValue(choice.seenDraft,edited))unresolved.push(difference);
+          if(!choice||(choice.use!=='latest'&&choice.use!=='draft')||!sameValue(choice.seenLatest,saved)||!sameValue(choice.seenDraft,edited))unresolved.push(difference);
           else result=choice.use==='draft'?edited:saved;
         }
       }
