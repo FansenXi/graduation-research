@@ -13,13 +13,16 @@ type Props={
   onExplore:(id:string,activity:boolean)=>void;
   onExploreSection:(id:string)=>void;
   scopedSectionId?:string;
+  selectedId:string;
+  onFollowSharedRecord:(id:string)=>void;
+  onReturnSection?:()=>void;
   onClearSection:()=>void;
   onViewChange:()=>void;
 };
 
 type ContextLayout={algorithm:string;positions:Record<string,Position>;fixed:Record<string,Position>};
 
-export function ResearchContextPanel({workspace,document,state,onChoose,onSave,onFocus,onExplore,onExploreSection,scopedSectionId,onClearSection,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,onChoose,onSave,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSharedRecord,onReturnSection,onClearSection,onViewChange}:Props){
   const [draft,setDraft]=useState('');
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
@@ -32,6 +35,9 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
   const layouts=(workspace.view.contextLayouts??{}) as Record<string,ContextLayout>;
   const layout=document?layouts[document.context.id]:undefined;
   const members=document?.memberships.filter(member=>member.status!=='rejected'&&member.subject.kind!=='claim')??[];
+  const selectedSections=new Set(members.filter(member=>member.subject.id===selectedId).map(member=>member.sectionId));
+  const sharedSections=scopedSectionId&&selectedSections.has(scopedSectionId)
+    ?document?.sections.filter(section=>section.id!==scopedSectionId&&selectedSections.has(section.id))??[]:[];
   const [pinId,setPinId]=useState('');
   const [pinX,setPinX]=useState('');
   const [pinY,setPinY]=useState('');
@@ -346,13 +352,17 @@ export function ResearchContextPanel({workspace,document,state,onChoose,onSave,o
       </details>)}
       {document.context.coverageGaps?.map(gap=><p className="help" key={gap}>{gap}</p>)}
       {scopedSectionId&&<button onClick={onClearSection}>显示整个专题</button>}
+      {onReturnSection&&<button onClick={onReturnSection}>返回上一研究单元</button>}
+      {sharedSections.length>0&&<div aria-label="当前对象的其他研究单元">
+        {sharedSections.map(section=><button key={section.id} onClick={()=>onFollowSharedRecord(section.id)}>也见于「{section.label}」</button>)}
+      </div>}
       {state?.sections.map(section=><section key={section.id}><h3>{section.label}</h3>
         <button aria-pressed={section.id===scopedSectionId} onClick={()=>onExploreSection(section.id)}>查看「{section.label}」</button>
         {document.episodes?.filter(episode=>episode.sectionId===section.id).map(episode=><p className="help" key={episode.id}>{episode.question}</p>)}
         {section.membershipIds.map(id=>{
           const member=document.memberships.find(item=>item.id===id);
           const record=member&&snapshot.records.get(member.subject.id);
-          return record&&<button key={id} title={member.reason} onClick={()=>onFocus(record.id)}>{String(record.fields.name??record.id)}</button>;
+          return record&&<button key={id} title={member.reason} aria-pressed={record.id===selectedId} onClick={()=>onFocus(record.id)}>{String(record.fields.name??record.id)}</button>;
         })}
       </section>)}
       {state?.claims.map(claim=><section key={claim.id}><p>{claim.statement}</p><p className="help">{claim.reviewStatus}</p>

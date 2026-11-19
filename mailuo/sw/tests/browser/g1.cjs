@@ -368,6 +368,28 @@ async function verifyAtlasNavigation(browser,hasTouch=false){
   await page.context().close();
 }
 
+async function verifySharedRecordNavigation(browser){
+  const {page}=await newInstrumentedPage(browser);
+  await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
+  await page.getByRole('textbox',{name:'搜索知识对象'}).fill('摆钟与精密计时');
+  await page.getByRole('button',{name:'摆钟与精密计时',exact:true}).click();
+  await page.getByRole('button',{name:'进入专题：摆研究、钟表制造与航海计时',exact:true}).click();
+  const manufacturing=page.getByRole('button',{name:'查看「摆钟与制造实践」',exact:true});
+  await manufacturing.click();
+  await page.getByRole('slider',{name:'缩放比例'}).press('End');
+  const coster=page.locator('section').filter({has:page.getByRole('heading',{name:'摆钟与制造实践',exact:true})})
+    .getByRole('button',{name:'萨洛蒙·科斯特',exact:true});
+  await coster.click();
+  await page.getByRole('button',{name:'也见于「作坊协作与技术传播」',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'查看「作坊协作与技术传播」',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await coster.getAttribute('aria-pressed'),'true');
+  await page.getByRole('link',{name:'科斯特与约翰·弗罗曼蒂尔的合同抄录',exact:true}).waitFor();
+  await page.getByRole('button',{name:'返回上一研究单元',exact:true}).click();
+  assert.equal(await manufacturing.getAttribute('aria-pressed'),'true');
+  assert.equal(await coster.getAttribute('aria-pressed'),'true');
+  console.log('PASS shared Coster record connects research units and preserves focus on return');
+  await page.context().close();
+}
 async function verifyTelescopeRegression(browser){
   const {page}=await newInstrumentedPage(browser);
   await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
@@ -526,6 +548,7 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
     await verifySpatialNavigation(browser);
     await verifySpatialNavigation(browser,true);
     await verifySpatialNavigation(browser,true,true);
+    await verifySharedRecordNavigation(browser);
     await verifyTelescopeRegression(browser);
   }finally{
     await browser.close();
