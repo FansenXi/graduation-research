@@ -24,6 +24,7 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
   // presentation alone, or from the legacy defaults. Historical data is never consulted beyond field roles.
   const presentation=input.presentation??presentationForView(view);
   const positions=view.positions;
+  const contextFocus=Array.isArray(view.contextFocusIds)?new Set(view.contextFocusIds):undefined;
   const authoredDetailIds=new Set(Array.isArray(view.contextPositionIds)?view.contextPositionIds:[]);
   const unit=spatial.unitScale;
   const macroTier=new Set(tiers.overviewTiers),detailTier=new Set(tiers.detailTiers);
@@ -138,6 +139,14 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
       }
     }
   }
+  if(input.refineDetailPositions){
+    const detailPositions=new Map([...detailFinal].map(([id,entry])=>{
+      const authored=authoredDetailIds.has(id)?positions[id]:undefined;
+      return [id,authored?toWorld(authored,depthOf(detailLayer)):entry.position] as const;
+    }));
+    input.refineDetailPositions(detailPositions,authoredDetailIds);
+    for(const [id,position] of detailPositions)detailFinal.get(id)!.position=position;
+  }
   // Sunk skeleton anchors: in the detail layer every detail cluster keeps its skeleton node visible as a
   // view-only proxy above the cluster, so users can tell which macro node the reading context belongs to.
   const clusterCenters=new Map<string,Vec3>();
@@ -233,7 +242,8 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
       const anchor=layout?.anchor??position;
       const selected=id===selectedId;
       const near=selected?false:connectedToSelected(id);
-      const state:NodeState=selected?'selected':near?'related':selectedId&&level!=='overview'?'dimmed':'default';
+      const state:NodeState=selected?'selected':near||contextFocus?.has(id)?'related':
+        (contextFocus||selectedId)&&level!=='overview'?'dimmed':'default';
       const emphasis=detail?0:level!=='overview'&&anchorMacroIds.has(id)?anchorEmphasis:0;
       nodes.push({
         renderId:projected.renderId,entityId:id,kind:'record',position,anchorPosition:anchor,

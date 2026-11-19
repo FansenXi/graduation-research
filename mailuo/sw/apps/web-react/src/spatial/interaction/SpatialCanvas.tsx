@@ -925,7 +925,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         const nodes=adapterNow.projection.nodes.map(node=>{
           const frame=frames.get(node.renderId);
           const label=screenPositionsRef.current.get(node.renderId);
-          return {renderId:node.renderId,entityId:node.entityId,layerId:node.layerId,kind:node.kind,semanticLevel:node.semanticLevel,projectionPosition:node.position,frame:frame?{visible:frame.visible,opacity:frame.opacity,weight:frame.weight,position:frame.position}:null,screen:project(frame?.position??node.position),labelVisible:!!label?.visible};
+          return {renderId:node.renderId,entityId:node.entityId,layerId:node.layerId,kind:node.kind,semanticLevel:node.semanticLevel,state:node.state,projectionPosition:node.position,frame:frame?{visible:frame.visible,opacity:frame.opacity,weight:frame.weight,position:frame.position}:null,screen:project(frame?.position??node.position),labelVisible:!!label?.visible};
         });
         return {level:adapterNow.projection.level,zoom:rigNow.getState().zoom,extraZoom:rigNow.getExtraZoom?.(),cameraTarget:rigNow.getState().target,layerWeights:[...runtimeRef.current.layerWeights],guides:runtimeRef.current.showGuides,nodes};
       },

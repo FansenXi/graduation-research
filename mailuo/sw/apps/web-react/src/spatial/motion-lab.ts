@@ -1,8 +1,9 @@
+import {countCrossings,countNodeEdgeConflicts,refineComposition,separateMembers} from './composition';
 import {layeredLayout} from '../../../../packages/layout-engine/src/local-layout.js';
 import {loadInitial} from '../workspace';
 import {resolveRecordLabel} from '../presentation';
 import {
-  BufferGeometry, Color, Group, Line, LineBasicMaterial, Line3, Mesh, MeshBasicMaterial,
+  BufferGeometry, Color, Group, Line, LineBasicMaterial, Mesh, MeshBasicMaterial,
   PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import {BokehPass} from 'three/addons/postprocessing/BokehPass.js';
@@ -87,95 +88,6 @@ const backgroundNode=new MeshBasicMaterial({color:'#899ba5',transparent:true,opa
 const backgroundEdge=new LineBasicMaterial({color:'#8396a2',transparent:true,opacity:.23});
 let displayedSection=-1;
 let selectedMember:Mesh|undefined;
-const MIN_MEMBER_GAP=.34;
-type MemberEdge={source:string;target:string};
-
-function separateMembers(nodes:Map<string,Mesh>){
-  const placed:Vector3[]=[];
-  const ordered=[...nodes].sort(([a],[b])=>Number(featuredIds.includes(b))-Number(featuredIds.includes(a)));
-  for(const [id,node] of ordered){
-    const origin=node.position.clone();
-    if(!featuredIds.includes(id)){
-      for(let ring=1;placed.some(point=>point.distanceTo(node.position)<MIN_MEMBER_GAP);ring++){
-        const candidates=ring*8;
-        for(let i=0;i<candidates;i++){
-          const angle=2*Math.PI*i/candidates;
-          node.position.set(origin.x+Math.cos(angle)*ring*MIN_MEMBER_GAP,origin.y+Math.sin(angle)*ring*MIN_MEMBER_GAP,0);
-          if(placed.every(point=>point.distanceTo(node.position)>=MIN_MEMBER_GAP))break;
-        }
-      }
-    }
-    placed.push(node.position);
-  }
-}
-
-function countCrossings(nodes:Map<string,Mesh>,edges:MemberEdge[]){
-  const side=(a:Vector3,b:Vector3,c:Vector3)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
-  let count=0;
-  for(const [index,edge] of edges.entries()){
-    const a=nodes.get(edge.source)!.position,b=nodes.get(edge.target)!.position;
-    for(const other of edges.slice(index+1)){
-      const c=nodes.get(other.source)!.position,d=nodes.get(other.target)!.position;
-      if(side(a,b,c)*side(a,b,d)<-1e-8&&side(c,d,a)*side(c,d,b)<-1e-8)count++;
-    }
-  }
-  return count;
-}
-
-function countNodeEdgeConflicts(nodes:Map<string,Mesh>,edges:MemberEdge[]){
-  const line=new Line3();
-  const closest=new Vector3();
-  let count=0;
-  for(const {source,target} of edges){
-    line.set(nodes.get(source)!.position,nodes.get(target)!.position);
-    for(const [id,node] of nodes){
-      if(id===source||id===target)continue;
-      line.closestPointToPoint(node.position,true,closest);
-      if(closest.distanceToSquared(node.position)<.18**2)count++;
-    }
-  }
-  return count;
-}
-
-function refineComposition(nodes:Map<string,Mesh>,edges:MemberEdge[]){
-  const movable=[...nodes].filter(([id])=>!featuredIds.includes(id)).map(([,node])=>node);
-  const length=()=>edges.reduce((sum,{source,target})=>sum+nodes.get(source)!.position.distanceTo(nodes.get(target)!.position),0);
-  const maxLength=length()*1.15;
-  let conflicts=countNodeEdgeConflicts(nodes,edges),crossings=countCrossings(nodes,edges);
-  for(let pass=0;pass<3;pass++){
-    for(const node of movable){
-      const origin=node.position.clone();
-      const best=origin.clone();
-      for(const radius of [MIN_MEMBER_GAP,2*MIN_MEMBER_GAP])for(let direction=0;direction<12;direction++){
-        const angle=direction*Math.PI/6;
-        node.position.set(origin.x+Math.cos(angle)*radius,origin.y+Math.sin(angle)*radius,0);
-        if([...nodes.values()].some(other=>other!==node&&other.position.distanceTo(node.position)<MIN_MEMBER_GAP))continue;
-        if(length()>maxLength)continue;
-        const nextConflicts=countNodeEdgeConflicts(nodes,edges);
-        const nextCrossings=countCrossings(nodes,edges);
-        if(nextConflicts<=conflicts&&nextCrossings<=crossings&&(nextConflicts<conflicts||nextCrossings<crossings)){
-          conflicts=nextConflicts;
-          crossings=nextCrossings;
-          best.copy(node.position);
-        }
-      }
-      node.position.copy(best);
-    }
-  }
-  for(const [index,a] of movable.entries())for(const b of movable.slice(index+1)){
-    const original=a.position.clone();
-    a.position.copy(b.position);
-    b.position.copy(original);
-    const next=countCrossings(nodes,edges);
-    if(next<crossings&&countNodeEdgeConflicts(nodes,edges)===conflicts&&length()<=maxLength){
-      crossings=next;
-    }else{
-      b.position.copy(a.position);
-      a.position.copy(original);
-    }
-  }
-  return {conflicts,crossings};
-}
 void loadInitial('history-seed').then(async workspace=>{
   const context=workspace.contexts?.find(document=>document.context.id==='context:timekeeping');
   if(!context)return;
@@ -223,14 +135,15 @@ void loadInitial('history-seed').then(async workspace=>{
     nodes.set(id,node);
     microGraph.add(node);
   }
-  separateMembers(nodes);
+  const pinned=new Set(featuredIds);
+  separateMembers(nodes,pinned,.34);
   const renderedEdges=[...relations.values()].flatMap(relation=>{
     const ids=[...new Set(Object.values(relation.roles).flat())];
     return ids.length===2&&ids.every(id=>nodes.has(id))?[{source:ids[0]!,target:ids[1]!}]:[];
   });
   sectionPanel.dataset.crossingsBefore=String(countCrossings(nodes,renderedEdges));
   sectionPanel.dataset.nodeEdgeConflictsBefore=String(countNodeEdgeConflicts(nodes,renderedEdges));
-  const refined=refineComposition(nodes,renderedEdges);
+  const refined=refineComposition(nodes,renderedEdges,pinned,.34);
   sectionPanel.dataset.crossingsAfter=String(refined.crossings);
   sectionPanel.dataset.nodeEdgeConflictsAfter=String(refined.conflicts);
   const points=[...nodes.values()].map(node=>node.position);

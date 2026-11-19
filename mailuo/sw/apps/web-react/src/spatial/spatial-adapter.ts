@@ -1,3 +1,5 @@
+import {Vector3} from 'three';
+import {refineComposition,separateMembers} from './composition';
 import type {DataOrganization, GraphProjection, ID, RecordEntity, RelationEntity, ViewDefinition} from '../../../../packages/core-model/src/index.js';
 import {
   boundsOf, composeSpatialProjection, parseAnchors, parseSpatialConfig, parseVisuals,
@@ -74,6 +76,22 @@ export interface AdapterInput {
   organization?:DataOrganization;
 }
 
+let compositionCache:{key:string;positions:ReadonlyMap<ID,Vec3>}|undefined;
+function refineContextPositions(positions:Map<ID,Vec3>,pinned:ReadonlySet<ID>,relations:readonly RelationEntity[]){
+  const edges=relations.flatMap(relation=>{
+    const ids=[...new Set(Object.values(relation.roles).flat())];
+    return ids.length===2&&ids.every(id=>positions.has(id))?[{source:ids[0]!,target:ids[1]!}]:[];
+  });
+  const key=JSON.stringify([[...positions],[...pinned],edges]);
+  if(compositionCache?.key!==key){
+    const nodes=new Map([...positions].map(([id,position])=>[id,{position:new Vector3(...position)}]));
+    separateMembers(nodes,pinned,.55);
+    // The local search serves bounded research contexts, whose poses persist across focus changes.
+    if(nodes.size<=40)refineComposition(nodes,edges,pinned,.55);
+    compositionCache={key,positions:new Map([...nodes].map(([id,node])=>[id,node.position.toArray()]))};
+  }
+  for(const [id,position] of compositionCache.positions)positions.set(id,[...position]);
+}
 export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
   const parsed=parseView(input.view,input.records,input.relations);
   const presentation=input.presentation??presentationForView(input.view);
@@ -91,6 +109,7 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
     focusIds:input.selectedId?[input.selectedId]:[],
     selectedId:input.selectedId??undefined,
     semanticZoom:input.semanticZoom,
+    refineDetailPositions:input.view.contextComposition?(positions,pinned)=>refineContextPositions(positions,pinned,input.relations):undefined,
   });
   // Data-level organization: the pack organization artifact decides which records belong to which
   // skeleton edge and their order. Presentation only supplies geometry/visibility policy.

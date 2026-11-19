@@ -102,6 +102,7 @@ export interface SpatialBuildInput {
   level:string;
   focusIds:ID[];
   selectedId?:ID;
+  refineDetailPositions?:(positions:Map<ID,Vec3>,pinned:ReadonlySet<ID>)=>void;
   semanticZoom:number;
 }
 

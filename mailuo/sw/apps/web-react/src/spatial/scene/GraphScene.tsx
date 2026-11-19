@@ -1,4 +1,4 @@
-﻿import {useEffect,useMemo,useRef} from 'react';
+import {useEffect,useMemo,useRef} from 'react';
 import type {PointerEvent as ReactPointerEvent} from 'react';
 import {useFrame,useThree} from '@react-three/fiber';
 import * as THREE from 'three';
@@ -183,6 +183,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       let opacity = layerWeight * expanded;
       if (emphasized > 0) opacity = Math.max(opacity, emphasized * .85);
       if (selected) opacity = Math.max(opacity, .92);
+      if (node.state === 'dimmed' && !hovered && !selected) opacity *= .48;
       let position = lerp3(node.anchorPosition, node.position, expanded);
       let anchorPosition = node.anchorPosition;
       if(layerGain>1.001&&researchLayerId&&node.layerId===researchLayerId){

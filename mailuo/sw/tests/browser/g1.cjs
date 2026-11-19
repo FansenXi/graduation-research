@@ -394,8 +394,17 @@ async function verifySharedRecordNavigation(browser,renderer='2d'){
     return page.evaluate(()=>window.__spatialDebug.snapshot().camera);
   };
   const before=renderer==='3d'?await cameraAtCoster():null;
+  const captureMicro=()=>page.evaluate(()=>window.__spatialDebug.diagnose().nodes.filter(node=>node.semanticLevel===2));
+  const beforeNodes=before?await captureMicro():null;
+  if(beforeNodes)assert.ok(beforeNodes.some(node=>node.state==='dimmed'),'other units should remain visible as dimmed context');
   await page.getByRole('button',{name:'也见于「作坊协作与技术传播」',exact:true}).click();
   if(before)assert.deepEqual((await cameraAtCoster()).target,before.target,'shared record switch preserves the camera target');
+  if(beforeNodes){
+    const afterNodes=await captureMicro();
+    const coordinates=nodes=>nodes.map(node=>[node.entityId,node.projectionPosition]);
+    assert.deepEqual(coordinates(afterNodes),coordinates(beforeNodes),'unit selection must preserve the shared network coordinates');
+    assert.equal(afterNodes.find(node=>node.entityId==='fromanteel-workshop-contracting').state,'related');
+  }
   assert.equal(await page.getByRole('button',{name:'查看「作坊协作与技术传播」',exact:true}).getAttribute('aria-pressed'),'true');
   assert.equal(await coster.getAttribute('aria-pressed'),'true');
   await page.getByRole('link',{name:'科斯特与约翰·弗罗曼蒂尔的合同抄录',exact:true}).waitFor();

@@ -397,10 +397,10 @@ function App(){
       const record=node.entityId?snapshot.records.get(node.entityId):undefined;
       return record&&projector.config.overviewTiers.includes(String(record.fields[projector.config.granularityField]))?[record.id]:[];
     }));
-    for(const member of context.memberships)if(members.has(member.id)&&(!scopedSection||member.sectionId===scopedSection.id)&&member.subject.kind!=='claim')ids.add(member.subject.id);
+    for(const member of context.memberships)if(members.has(member.id)&&(renderer==='3d'||!scopedSection||member.sectionId===scopedSection.id)&&member.subject.kind!=='claim')ids.add(member.subject.id);
     const organized=adjacencyProjection.project(snapshot.records,relationsList,{...options,focusIds:[],expandedIds:ids});
     return {...organized,level:graph.level,hiddenCount:snapshot.records.size-ids.size};
-  },[snapshot,relationsList,zoom,selected,projector,context,contextPolicy,scopedSection]);
+  },[snapshot,relationsList,zoom,selected,projector,context,contextPolicy,scopedSection,renderer]);
   useEffect(()=>{
     const id=pendingPanelFocus.current;
     if(!id||id!==selected||!spatialReady||!projection?.nodes.some(node=>node.entityId===id))return;
@@ -432,8 +432,11 @@ function App(){
         member.status!=='rejected'&&member.subject.kind!=='claim').map(member=>member.subject.id);
       return [{id:section.id,label:section.label,macroIds,memberIds:[...new Set(sectionMembers)],offsetY:index*.8}];
     });
-    return {...ws.view,positions:{...positions,...local},contextPositionIds:Object.keys(local),crossScaleAnchors,spatial:{...spatial,groups}};
-  },[ws?.view,context,contextPolicy,projector,snapshot]);
+    const contextFocusIds=scopedSection?context.memberships.filter(member=>member.sectionId===scopedSection.id&&
+      member.status!=='rejected'&&member.subject.kind!=='claim').map(member=>member.subject.id):undefined;
+    return {...ws.view,positions:{...positions,...local},contextPositionIds:Object.keys(local),contextFocusIds,contextComposition:true,
+      crossScaleAnchors,spatial:{...spatial,groups}};
+  },[ws?.view,context,contextPolicy,projector,snapshot,scopedSection]);
   const transact=(fn:(ed:WorkspaceEditor)=>void)=>{if(!ws)return;try{fn(ws.editor);setRevision(x=>x+1);setNotice('已更新工作区');}catch(e){setNotice(`操作未执行：${String(e)}`);}};
   const selectedRecord=snapshot?.records.get(selected),selectedName=getName(selectedRecord,ws?.presentation),chosenType=types.find(x=>x.id===typeId),chosenRelation=relationTypes.find(x=>x.id===relationType);
   const alternatePack=corpusSwitch();
