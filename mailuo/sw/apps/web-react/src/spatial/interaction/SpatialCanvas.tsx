@@ -88,8 +88,6 @@ interface SceneBridgeProps {
   hoveredRenderId:string|null;
   viewOffset:{x:number;y:number}|null;
   onHover:(renderId:string|null)=>void;
-  onSelect:(renderId:string)=>void;
-  onDoubleSelect:(renderId:string)=>void;
   onFrame:(dtSeconds:number)=>void;
   onFrameStats:(stats:FrameStats)=>void;
   onMetrics:(metrics:SceneMetrics)=>void;
@@ -123,8 +121,6 @@ function SceneBridge(props:SceneBridgeProps){
     hoveredId={props.hoveredRenderId}
     viewOffset={props.viewOffset}
     onHover={props.onHover}
-    onSelect={props.onSelect}
-    onDoubleSelect={props.onDoubleSelect}
     onFrameStats={props.onFrameStats}
     onMetrics={props.onMetrics}
     onReady={props.onSceneReady}
@@ -171,9 +167,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const gesturesRef=useRef<GestureHandle|null>(null);
   const debugApiRef=useRef<SpatialDebugApi|null>(null);
   const enterDetailRef=useRef<((recordId?:string)=>void)|null>(null);
-  /** Blank-tap resolver: the scene's picking plane swallows every pointer event, so the gesture
-   * layer resolves a tap itself and clears the selection when nothing is under the pointer. */
-  const handleTapRef=useRef<((point:{x:number;y:number},pointerType?:string)=>void)|null>(null);
   const adapterRef=useRef<SpatialAdapterResult|null>(null);
   const renderIdToEntityRef=useRef(new Map<string,string|undefined>());
   const screenPositionsRef=useRef<ScreenPositionTable>(new Map());
@@ -376,10 +369,18 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       if(!rig||!adapter)return null;
       const camera=rig.camera;
       const width=container.clientWidth||1,height=container.clientHeight||1;
-      let best:string|null=null,bestDistance=22*22;
-      for(const [renderId,frame] of runtimeRef.current.frames){
+      let labelHit:string|null=null,labelPriority=-Infinity;
+      for(const label of screenPositionsRef.current.values()){
+        if(label.visible&&label.priority>labelPriority&&point.x>=label.x&&point.x<=label.x+label.width&&point.y>=label.y&&point.y<=label.y+label.height){
+          labelHit=label.renderId;labelPriority=label.priority;
+        }
+      }
+      if(labelHit)return labelHit;
+      let best:string|null=null,bestDistance=16*16;
+      const projected=new Vector3();
+      for(const {renderId} of adapter.projection.nodes){
+        const frame=runtimeRef.current.frames.get(renderId);
         if(!frame||!frame.visible||frame.opacity<.18)continue;
-        const projected=new Vector3();
         projected.set(frame.position[0],frame.position[1],frame.position[2]).project(camera);
         if(projected.z>1||projected.z<-1)continue;
         const screenX=(projected.x*.5+.5)*width;
@@ -390,11 +391,22 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       }
       return best;
     };
-    handleTapRef.current=(point)=>{
-      // Node taps stay with the scene's own picking to avoid double handling; only blank taps
-      // are resolved here so the selection can be cleared.
+    let lastTap:string|null=null;
+    const tap=(point:{x:number;y:number},double=false)=>{
+      const current=propsRef.current;
       const hit=resolveTap(point);
-      if(!hit)propsRef.current.onSelect(null);
+      if(hit&&!hit.startsWith('relation-hub:')){
+        const entity=entityForRenderId(hit,renderIdToEntityRef.current);
+        current.onSelect(entity??null);
+        if(double&&hit===lastTap&&!current.suppressDoubleSelectNavigation)enterDetailRef.current?.(entity);
+      }else if(current.onSelectRelation&&!current.suppressDoubleSelectNavigation){
+        const accept=(id:string)=>current.relationIds?.has(id)===true;
+        const hub=hit?.slice('relation-hub:'.length);
+        const relation=hub&&accept(hub)?hub:runtimeRef.current.pickRelation?.(point,accept);
+        if(relation)current.onSelectRelation(relation,point.x/Math.max(1,container.clientWidth));
+        else current.onSelect(null);
+      }else current.onSelect(null);
+      lastTap=hit;
     };
     const handle=attachGestures(container,{
       getMotion:()=>motionRef.current,
@@ -403,13 +415,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         pan:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.panBy(dx,dy);},
         orbit:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.orbitBy(dx,dy);},
         interrupt:()=>{rigRef.current?.interrupt();},
-        tap:(point,pointerType)=>handleTapRef.current?.(point,pointerType),
+        tap:point=>tap(point),
+        doubleTap:point=>tap(point,true),
         onGestureState:kind=>{container.dataset.gesture=kind;},
       },
     });
     gesturesRef.current=handle;
     return ()=>{
-      handleTapRef.current=null;
       gesturesRef.current=null;
       handle.dispose();
     };
@@ -558,7 +570,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const rigInstance=rigRef.current;
     const currentAdapter=adapterRef.current;
     const instance=runtimeRef.current;
-    instance.selectedRenderId=propsRef.current.selectedId?`record:${propsRef.current.selectedId}`:null;
+    const selected=propsRef.current.selectedId;
+    instance.selectedRenderId=selected?.startsWith('group:')?selected:selected?`record:${selected}`:null;
+    instance.selectedRelationId=propsRef.current.selectedRelationId??null;
     if(!rigInstance||!currentAdapter){
       markReady();
       return;
@@ -591,11 +605,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     runtimeRef.current.hoveredRenderId=renderId;
     const entity=renderId?entityForRenderId(renderId,renderIdToEntityRef.current):undefined;
     propsRef.current.onHover?.(entity??null);
-  },[]);
-
-  const handleSceneSelect=useCallback((renderId:string)=>{
-    const entity=entityForRenderId(renderId,renderIdToEntityRef.current);
-    propsRef.current.onSelect(entity??null);
   },[]);
 
   const handleFrameStats=useCallback((stats:FrameStats)=>{
@@ -854,13 +863,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handleToggleDebug=useCallback(()=>setDebugOpen(previous=>!previous),[]);
   const handleResetMotion=useCallback(()=>{motionStore.reset();},[]);
 
-  const handleSceneDoubleSelect=useCallback((renderId:string)=>{
-    const entity=entityForRenderId(renderId,renderIdToEntityRef.current);
-    if(entity)propsRef.current.onSelect(entity);
-    if(propsRef.current.suppressDoubleSelectNavigation)return;
-    enterDetailRef.current?.(entity??undefined);
-  },[]);
-
   const handle=useMemo<SpatialHandle>(()=>({
     focus:handleFocus,
     fitMacro:handleFitMacro,
@@ -920,7 +922,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         const nodes=adapterNow.projection.nodes.map(node=>{
           const frame=frames.get(node.renderId);
           const label=screenPositionsRef.current.get(node.renderId);
-          return {renderId:node.renderId,entityId:node.entityId,layerId:node.layerId,kind:node.kind,semanticLevel:node.semanticLevel,projectionPosition:node.position,frame:frame?{visible:frame.visible,opacity:frame.opacity,weight:frame.weight,position:frame.position}:null,screen:project(frame?.position??node.position),labelVisible:!!label?.visible};
+          return {renderId:node.renderId,entityId:node.entityId,layerId:node.layerId,kind:node.kind,semanticLevel:node.semanticLevel,projectionPosition:node.position,frame:frame?{visible:frame.visible,opacity:frame.opacity,weight:frame.weight,position:frame.position,relationEndpoint:!!frame.relationEndpoint}:null,screen:project(frame?.position??node.position),labelVisible:!!label?.visible};
         });
         return {level:adapterNow.projection.level,zoom:rigNow.getState().zoom,extraZoom:rigNow.getExtraZoom?.(),cameraTarget:rigNow.getState().target,layerWeights:[...runtimeRef.current.layerWeights],guides:runtimeRef.current.showGuides,nodes};
       },
@@ -958,7 +960,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         gl={{antialias:quality.antialias,alpha:false,stencil:false,depth:true,powerPreference:'high-performance'}}
         frameloop="always"
         onCreated={handleOnCreated}
-        onPointerMissed={()=>{if(propsRef.current.selectedId)propsRef.current.onSelect(null);}}
         style={{position:'absolute',inset:0}}
       >
         <color attach="background" args={[visualTokens.color.background]}/>
@@ -973,8 +974,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           hoveredRenderId={hoveredRenderId}
           viewOffset={sceneViewOffset}
           onHover={handleSceneHover}
-          onSelect={handleSceneSelect}
-          onDoubleSelect={handleSceneDoubleSelect}
           onFrame={onFrame}
           onFrameStats={handleFrameStats}
           onMetrics={handleMetrics}

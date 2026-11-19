@@ -33,14 +33,22 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const layerTransitions = useMemo(() => new TransitionCoordinator({ tauMs: 240, reducedMotion }), []);
   const statsRef = useRef({ samples: [] as { t: number; ms: number }[], longTasks: 0, lastPublish: 0, lastMetrics: 0 });
   const elapsedRef = useRef(0);
-  const pointerRef = useRef({ downX: 0, downY: 0, downAt: 0, lastPick: 0, lastId: null as string | null, lastTapAt: 0, lastTapId: null as string | null });
+  const pointerRef = useRef({lastPick:0,lastId:null as string|null});
   const propsRef = useRef(props);
   propsRef.current = props;
   const nodeCache = useRef(new Map<string, SpatialNode>());
   const edgeCache = useRef(new Map<string, SpatialEdge>());
-  const unionRef = useRef({ key: '', nodes: [] as SpatialNode[], edges: [] as SpatialEdge[] });
-  const projectionKey = useRef('');
   const previousLevel = useRef('');
+  const edgeIds=useMemo(()=>new Set(projection.edges.map(edge=>edge.renderId)),[projection.edges]);
+  const relationEndpoints=useMemo(()=>{
+    const participants=new Map<string,Set<string>>();
+    for(const edge of projection.edges){
+      const ids=participants.get(edge.relationId)??new Set<string>();
+      for(const id of edge.endpointRenderIds)ids.add(id);
+      participants.set(edge.relationId,ids);
+    }
+    return participants;
+  },[projection.edges]);
   const { gl, size } = useThree();
 
   useEffect(() => {
@@ -56,12 +64,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     for (const renderId of nodeCache.current.keys()) if (!current.has(renderId)) nodeTransitions.setNodeTarget(renderId, 0);
     for (const node of projection.nodes) { nodeTransitions.setNodeTarget(node.renderId, 1); nodeCache.current.set(node.renderId, node); }
     for (const layer of projection.layers) layerTransitions.setLayerTarget(layer.id, layer.weightTarget);
-    const currentEdges = new Set(projection.edges.map(edge => edge.renderId));
     for (const edge of projection.edges) edgeCache.current.set(edge.renderId, edge);
-    for (const renderId of edgeCache.current.keys()) if (!currentEdges.has(renderId) && !projection.edges.some(edge => edge.renderId === renderId)) {
-      // Keep the cached edge for the retraction animation; it is dropped after endpoints reach zero.
-    }
-    projectionKey.current = projection.nodes.map(node => node.renderId).join('|');
     if (previousLevel.current !== projection.level) {
       // Entering expands gently, leaving retracts faster so the macro context returns promptly.
       const leaving = projection.level === 'overview' && previousLevel.current !== '';
@@ -69,6 +72,11 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       previousLevel.current = projection.level;
     }
   }, [runtime, projection, adapter, camera, reducedMotion, motion.detailEnterMs, motion.detailExitMs, nodeTransitions, layerTransitions]);
+
+  useEffect(()=>{
+    runtime.pickRelation=(point,accept)=>edgeRef.current?.pick(point,accept)??null;
+    return ()=>{runtime.pickRelation=null;};
+  },[runtime]);
 
   useEffect(() => {
     const previous = gl.info.autoReset;
@@ -118,30 +126,6 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       propsRef.current.onHover(found);
     }
   };
-  const onPointerDown = (event: ReactPointerEvent<THREE.Mesh>) => {
-    pointerRef.current.downX = event.nativeEvent.offsetX;
-    pointerRef.current.downY = event.nativeEvent.offsetY;
-    pointerRef.current.downAt = performance.now();
-  };
-  const onPointerUp = (event: ReactPointerEvent<THREE.Mesh>) => {
-    const pointer = pointerRef.current;
-    const dx = event.nativeEvent.offsetX - pointer.downX;
-    const dy = event.nativeEvent.offsetY - pointer.downY;
-    const elapsed = performance.now() - pointer.downAt;
-    if (Math.hypot(dx, dy) > 4 || elapsed > 520) return;
-    const found = pick(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
-    if (!found) return;
-    const now = performance.now();
-    if (pointer.lastTapId === found && now - pointer.lastTapAt < 340) {
-      pointer.lastTapId = null;
-      propsRef.current.onDoubleSelect(found);
-    } else {
-      pointer.lastTapId = found;
-      pointer.lastTapAt = now;
-      propsRef.current.onSelect(found);
-    }
-  };
-
   useFrame((_state, delta) => {
     const rawDelta = Math.min(1, Math.max(.0005, delta));
     const dt = Math.min(.08, rawDelta);
@@ -162,12 +146,13 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     nodeTransitions.step(dt * 1000);
     layerTransitions.step(dt * 1000);
     const currentIds = new Set(projection.nodes.map(node => node.renderId));
-    const currentLevel = projection.level;
     const frames = new Map<string, RuntimeNodeFrame>();
     const layerWeights = runtime.layerWeights;
     for (const layer of projection.layers) layerWeights.set(layer.id, layerTransitions.layerWeight(layer.id));
 
     const researchLayerId = projection.layers.find(layer => layer.semanticLevel === 'research')?.id;
+    const detailWeight=researchLayerId?(layerWeights.get(researchLayerId)??0):0;
+    const selectedEndpoints=runtime.selectedRelationId?relationEndpoints.get(runtime.selectedRelationId):undefined;
     const researchCenter = projection.researchCenter ?? [0, 0, 0];
     const extraZoom = camera.getExtraZoom?.() ?? 1;
     const layerGain = 1 + (Math.min(1.8, Math.max(1, extraZoom)) - 1) * .65;
@@ -182,7 +167,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       const emphasis = Math.max(node.emphasis, emphasized) + (hovered ? .3 : 0);
       let opacity = layerWeight * expanded;
       if (emphasized > 0) opacity = Math.max(opacity, emphasized * .85);
-      if (selected) opacity = Math.max(opacity, .92);
+      const relationEndpoint=selectedEndpoints?.has(node.renderId);
+      if (selected||relationEndpoint) opacity = Math.max(opacity, .92);
       let position = lerp3(node.anchorPosition, node.position, expanded);
       let anchorPosition = node.anchorPosition;
       if(layerGain>1.001&&researchLayerId&&node.layerId===researchLayerId){
@@ -195,8 +181,9 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         anchorPosition,
         weight: expanded,
         opacity: clamp01(opacity),
-        emphasis: Math.min(1, emphasis + (selected ? .4 : 0)),
+        emphasis: Math.min(1, emphasis + (selected||relationEndpoint ? .4 : 0)),
         visible: opacity > .02,
+        relationEndpoint,
       };
     };
 
@@ -211,25 +198,11 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       if (frame) { frames.set(renderId, frame); fadingNodes.push(node); continue; }
       nodeCache.current.delete(renderId);
     }
-    // Drop cached edges whose endpoints are fully gone from the frame state.
-    for (const [renderId, edge] of edgeCache.current) {
-      const exists = projection.edges.some(candidate => candidate.renderId === renderId);
-      if (exists) continue;
-      const visible = edge.endpointRenderIds.every(endpoint => frames.has(endpoint));
-      if (!visible) edgeCache.current.delete(renderId);
-    }
     const fadingEdges: SpatialEdge[] = [];
     for (const [renderId, edge] of edgeCache.current) {
-      if (projection.edges.some(candidate => candidate.renderId === renderId)) continue;
-      if (edge.endpointRenderIds.every(endpoint => frames.has(endpoint))) fadingEdges.push(edge);
-    }
-    const unionKey = `${projectionKey.current}|${fadingNodes.map(node => node.renderId).join(',')}|${fadingEdges.map(edge => edge.renderId).join(',')}|${currentLevel}`;
-    if (unionRef.current.key !== unionKey) {
-      unionRef.current = {
-        key: unionKey,
-        nodes: [...projection.nodes, ...fadingNodes],
-        edges: [...projection.edges, ...fadingEdges],
-      };
+      if(edgeIds.has(renderId))continue;
+      if(edge.endpointRenderIds.some(endpoint=>!currentIds.has(endpoint))&&edge.endpointRenderIds.every(endpoint=>frames.has(endpoint)))fadingEdges.push(edge);
+      else edgeCache.current.delete(renderId);
     }
     runtime.frames = frames;
     runtime.frameSerial++;
@@ -237,8 +210,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
 
     const cameraState = camera.getState();
     const pxPerWorld = (size.height || 900) / Math.max(.001, 2 * cameraState.distance * Math.tan((camera.camera.fov * Math.PI / 180) / 2));
-    nodeRef.current?.update(unionRef.current.nodes, frames, quality, { pxPerWorld, zoom: cameraState.zoom, focusDepth: cameraState.distance, extraZoom });
-    edgeRef.current?.update(unionRef.current.edges, frames, dt, elapsedRef.current, reducedMotion);
+    nodeRef.current?.update(fadingNodes.length?[...projection.nodes,...fadingNodes]:projection.nodes, frames, quality, { pxPerWorld, zoom: cameraState.zoom, focusDepth: cameraState.distance, extraZoom });
+    edgeRef.current?.update(fadingEdges.length?[...projection.edges,...fadingEdges]:projection.edges, frames, dt, elapsedRef.current, reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null);
 
     const stats = statsRef.current;
     const now = performance.now();
@@ -277,7 +250,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     <StemField adapter={adapter} runtime={runtime} />
     <EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />
     <NodeField ref={nodeRef} adapter={adapter} quality={quality} />
-    <mesh ref={catchRef} visible={false} onPointerMove={onPointerMove} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerOut={() => { runtime.hoveredRenderId = null; propsRef.current.onHover(null); }}>
+    <mesh ref={catchRef} visible={false} onPointerMove={onPointerMove} onPointerOut={() => { runtime.hoveredRenderId = null; propsRef.current.onHover(null); }}>
       <planeGeometry args={[1, 1]} />
       <meshBasicMaterial transparent opacity={0} depthWrite={false} />
     </mesh>

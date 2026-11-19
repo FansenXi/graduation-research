@@ -26,6 +26,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
   const [adapterError,setAdapterError]=useState<string|null>(null);
   const [stats,setStats]=useState<FrameStats|null>(null);
   const handleRef=useRef<SpatialHandle|null>(null);
+  const relationIds=useMemo(()=>new Set(props.relations.map(relation=>relation.id)),[props.relations]);
 
   const quality=useMemo(()=>qualitySettings(qualityTier,typeof window==='undefined'?1:window.devicePixelRatio||1),[qualityTier]);
 
@@ -113,6 +114,9 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       resolveMacroTarget={props.resolveMacroTarget}
       contextEntryId={props.contextEntryId}
       onSelect={props.onSelect}
+      selectedRelationId={props.selectedRelationId}
+      relationIds={relationIds}
+      onSelectRelation={props.onSelectRelation}
       suppressDoubleSelectNavigation={props.suppressDoubleSelectNavigation}
       onSemanticZoom={props.onSemanticZoom}
       onLevelChange={props.onLevelChange}

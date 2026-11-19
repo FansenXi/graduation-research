@@ -88,15 +88,16 @@ export function StemField({adapter,runtime}:StemFieldProps){
   const scratch=useRef({positions:new Float32Array(0),colors:new Float32Array(0),distances:new Float32Array(0)});
   useEffect(()=>()=>{geometry.dispose();material.dispose();},[geometry,material]);
   const stems=adapter.projection.stems??[];
-  const overviewDepth=adapter.layers.find(layer=>layer.semanticLevel==='overview')?.depth??0;
+  const mesoId=adapter.layers.find(layer=>layer.semanticLevel==='meso')?.id;
+  const researchId=adapter.layers.find(layer=>layer.semanticLevel==='research')?.id;
   const [red,green,blue]=hexToRgb(visualTokens.color.cool);
   useFrame(()=>{
     const lines=lineRef.current;
     if(!lines)return;
     if(!runtime.showGuides){lines.visible=false;return;}
     const frames=runtime.frames;
-    const mesoWeight=runtime.layerWeights.get('meso')??0;
-    const researchWeight=runtime.layerWeights.get('research')??0;
+    const mesoWeight=runtime.layerWeights.get(mesoId??'')??0;
+    const researchWeight=runtime.layerWeights.get(researchId??'')??0;
     const segments:{from:Vec3;to:Vec3;alpha:number}[]=[];
     for(const stem of stems){
       const layerWeight=stem.requiresLayer==='meso'?mesoWeight:researchWeight;
@@ -105,11 +106,14 @@ export function StemField({adapter,runtime}:StemFieldProps){
       const toFrame=stem.toRenderId?frames.get(stem.toRenderId):undefined;
       if(!fromFrame&&stem.fromRenderId)continue;
       if(!toFrame&&stem.toRenderId)continue;
-      let from=fromFrame?.position??stem.from;
+      const from=fromFrame?.position??stem.from;
       const to=toFrame?.position??stem.to;
       // Emergence guides connect two real nodes (macro anchor -> detail record); no baked offset point.
       const endpointVisibility=Math.min(fromFrame?.opacity??1,toFrame?.opacity??1);
-      const alpha=layerWeight*endpointVisibility*stem.opacity;
+      const onFocus=!!runtime.selectedRenderId&&
+        (stem.fromRenderId===runtime.selectedRenderId||stem.toRenderId===runtime.selectedRenderId);
+      const crossfade=onFocus?1:1-researchWeight;
+      const alpha=layerWeight*endpointVisibility*stem.opacity*crossfade;
       if(alpha<.015)continue;
       segments.push({from,to,alpha});
     }

@@ -159,8 +159,6 @@ export interface SpatialSceneProps {
   hoveredId:string|null;
   viewOffset:{x:number;y:number}|null;
   onHover:(renderId:string|null)=>void;
-  onSelect:(renderId:string)=>void;
-  onDoubleSelect:(renderId:string)=>void;
   onFrameStats:(stats:FrameStats)=>void;
   onMetrics:(metrics:SceneMetrics)=>void;
   onReady?:()=>void;
@@ -240,6 +238,9 @@ export interface SpatialCanvasProps {
   motion:MotionConfig;
   handleRef:{current:SpatialHandle|null};
   onSelect:(recordId:string|null)=>void;
+  selectedRelationId?:string|null;
+  relationIds?:ReadonlySet<string>;
+  onSelectRelation?:(id:string,screenRatio:number)=>void;
   suppressDoubleSelectNavigation?:boolean;
   onHover?:(recordId:string|null)=>void;
   onSemanticZoom:(zoom:number)=>void;
@@ -270,6 +271,8 @@ export interface SpatialWorkspaceProps {
   inspectorSide:'right'|'bottom';
   reducedMotion:boolean;
   onSelect:(recordId:string|null)=>void;
+  selectedRelationId?:string|null;
+  onSelectRelation?:(id:string,screenRatio:number)=>void;
   suppressDoubleSelectNavigation?:boolean;
   onSemanticZoom:(zoom:number)=>void;
   onLevelChange:(level:string)=>void;

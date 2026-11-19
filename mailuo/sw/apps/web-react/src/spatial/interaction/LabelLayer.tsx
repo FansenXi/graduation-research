@@ -233,6 +233,7 @@ export function LabelLayer(props:LabelLayerProps){
         selected:boolean;
         hovered:boolean;
         emphasized:boolean;
+        relationEndpoint:boolean;
         fontSize:number;
         width:number;
         height:number;
@@ -247,6 +248,7 @@ export function LabelLayer(props:LabelLayerProps){
         const isSelected=!!entityId&&!!selectedId&&entityId===selectedId;
         const isHovered=!!entityId&&!!hoveredEntity&&entityId===hoveredEntity;
         const isEmphasized=!!entityId&&emphasized.has(entityId);
+        const isRelationEndpoint=!!frame?.relationEndpoint;
         const layerWeight=finite(layerWeights.get(node.layerId)??fallbackLayerWeights.get(node.layerId)??1,1);
         let opacity=1;
         let visible=true;
@@ -263,13 +265,13 @@ export function LabelLayer(props:LabelLayerProps){
         const contextNode=detailActive&&node.semanticLevel===0;
         const anchorKeep=node.emphasis>=.4;
         if(contextNode){
-          const keep=isSelected||isHovered||isEmphasized||anchorKeep;
+          const keep=isSelected||isHovered||isEmphasized||anchorKeep||isRelationEndpoint;
           if(!keep)continue;
           // Fade with the node/layer instead of pinning text at a minimum brightness.
           opacity*=clamp(.25+.75*layerWeight,.18,1);
         }
-        const weight=clamp(opacity*(.55+.45*clamp(layerWeight,0,1)),0,1);
-        if(!isSelected&&!isHovered&&!isEmphasized&&!anchorKeep){
+        const weight=isRelationEndpoint?1:clamp(opacity*(.55+.45*clamp(layerWeight,0,1)),0,1);
+        if(!isSelected&&!isHovered&&!isEmphasized&&!anchorKeep&&!isRelationEndpoint){
           if(!visible)continue;
           if(frame&&frame.weight===0)continue;
           if(weight<minWeight)continue;
@@ -284,6 +286,7 @@ export function LabelLayer(props:LabelLayerProps){
         const anchorY=clamp(projected.y,MARGIN,height-MARGIN);
         let priority=record.priority;
         if(isSelected)priority+=500;
+        if(isRelationEndpoint)priority+=440;
         if(isHovered)priority+=420;
         if(isEmphasized)priority+=300;
         if(node.state==='related')priority+=120;
@@ -294,7 +297,7 @@ export function LabelLayer(props:LabelLayerProps){
         const labelHeight=isSelected&&record.subLabel?fontSize*1.25+12:fontSize*1.25;
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
-          selected:isSelected,hovered:isHovered,emphasized:isEmphasized,fontSize,
+          selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,fontSize,
           width:measured,height:labelHeight,
         });
       }
@@ -357,12 +360,13 @@ export function LabelLayer(props:LabelLayerProps){
         el.style.transform=`translate3d(${candidate.anchorX.toFixed(1)}px, ${(candidate.anchorY-LABEL_GAP_PX).toFixed(1)}px, 0) translate(-50%, -100%)`;
         const opacityScale=candidate.selected?1.15:candidate.hovered?1.08:candidate.emphasized?1.05:.95;
         el.style.opacity=clamp(candidate.weight*opacityScale,0,1).toFixed(3);
-        const foregroundBlur=candidate.node.semanticLevel>0?0:Math.max(0,(.6-(layerWeights.get(candidate.node.layerId)??1))*3.2);
+        const foregroundBlur=candidate.node.semanticLevel>0||candidate.relationEndpoint?0:Math.max(0,(.6-(layerWeights.get(candidate.node.layerId)??1))*3.2);
         el.style.filter=foregroundBlur>.05?`blur(${foregroundBlur.toFixed(2)}px)`:'';
         el.style.maxWidth=`${truncation}px`;
         el.dataset.selected=candidate.selected?'true':'false';
         el.dataset.state=candidate.selected?'selected':candidate.node.state;
         el.dataset.emphasized=candidate.emphasized?'true':'false';
+        el.dataset.relationEndpoint=String(candidate.relationEndpoint);
         el.style.fontSize=candidate.selected?'':`${candidate.fontSize}px`;
         sub.style.display=candidate.selected&&candidate.record.subLabel?'block':'none';
         el.style.zIndex=String(10+Math.round(candidate.priority));

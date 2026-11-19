@@ -9,6 +9,7 @@ export interface RuntimeNodeFrame {
   opacity:number;
   emphasis:number;
   visible:boolean;
+  relationEndpoint?:boolean;
 }
 
 /**
@@ -26,6 +27,8 @@ export class SpatialRuntime {
   metrics:SceneMetrics={nodes:0,edges:0,labels:0,drawCalls:0,triangles:0};
   hoveredRenderId:string|null=null;
   selectedRenderId:string|null=null;
+  selectedRelationId:string|null=null;
+  pickRelation:((point:{x:number;y:number},accept:(id:string)=>boolean)=>string|null)|null=null;
   /** Macro records temporarily emphasized by a multi-anchor re-mapping (0..1). */
   emphasizedIds:Map<string,number>=new Map();
   /** Debug/A-B switch: cross-layer mapping guides (stems). */

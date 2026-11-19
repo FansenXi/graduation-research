@@ -3,11 +3,9 @@ import type {MotionConfig} from '../contracts.js';
 /**
  * Pointer and wheel gestures for the spatial canvas.
  *
- * The gesture layer owns *camera input only*: wheel / ctrl-wheel zoom anchored on the pointer, left-button
+ * The gesture layer classifies input: wheel / ctrl-wheel zoom anchored on the pointer, left-button
  * or single-finger drag panning, right-button / shift-drag limited orbit, and two-finger pinch + pan with a
- * preserved anchor. Node picking belongs to the WebGL scene (R3F pointer events); to keep that path clean
- * this module suppresses the native `click` / `dblclick` that a browser emits when a drag or pinch ends, so
- * the scene only receives taps.
+ * preserved anchor. The caller resolves taps against the current scene.
  *
  * The listeners live on the canvas *host* element (the R3F canvas bubbles into it) and never call
  * `setPointerCapture`, which would steal R3F's pointer stream. Page scrolling, text selection and the
@@ -29,7 +27,7 @@ export interface GestureCallbacks {
   interrupt:()=>void;
   /** Single tap (click without drag, no double-tap). Blank taps are resolved by the caller via picking. */
   tap?:(point:GesturePoint,pointerType:string)=>void;
-  /** Touch double-tap; the shell turns it into a synthetic dblclick so scene picking receives it. */
+  /** Second tap in a double-click or double-tap sequence. */
   doubleTap?:(point:GesturePoint)=>void;
   /** Interaction phase changes; used for cursors / HUD hints. */
   onGestureState?:(kind:GestureKind)=>void;
@@ -228,7 +226,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     const wasGesture=mode==='pinch'||hadMultiplePointers;
     primaryPointer=null;
     setMode('idle');
-    const isTap=allowTap&&wasPrimary&&!wasGesture&&dragDistance<=CLICK_MOVE_THRESHOLD&&gestureDuration<=CLICK_MAX_MS;
+    const isTap=allowTap&&event.button===0&&wasPrimary&&!wasGesture&&dragDistance<=CLICK_MOVE_THRESHOLD&&gestureDuration<=CLICK_MAX_MS;
     if(!isTap){
       suppressClicks();
       return;
@@ -238,13 +236,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
       &&Math.hypot(event.clientX-lastTapX,event.clientY-lastTapY)<=DOUBLE_TAP_DISTANCE;
     if(isDouble){
       lastTapAt=0;
-      if(event.pointerType!=='mouse'){
-        // Mobile browsers do not reliably emit `dblclick` for DOM taps; synthesize one from this tap pair so
-        // the scene's R3F picking receives the same event a mouse double-click would produce.
-        const point=localPoint(event.clientX,event.clientY);
-        callbacks.doubleTap?.(point);
-        dispatchSyntheticDoubleClick(event.clientX,event.clientY);
-      }
+      callbacks.doubleTap?.(localPoint(event.clientX,event.clientY));
       return;
     }
     lastTapAt=tapTime;
@@ -258,8 +250,6 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
 
   // ------------------------------------------------------------------ native click suppression
 
-  let allowSyntheticDoubleClick=false;
-
   function onNativeClick(event:MouseEvent):void{
     if(guard(event))return;
     if(now()<suppressClicksUntil){
@@ -270,26 +260,11 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
   }
 
   function onNativeDoubleClick(event:MouseEvent):void{
-    if(allowSyntheticDoubleClick||guard(event))return;
+    if(guard(event))return;
     if(now()<suppressClicksUntil){
       event.stopPropagation();
       event.preventDefault();
     }
-  }
-
-  /** Re-emit a DOM `dblclick` for touch double-taps so the R3F scene's pointer picking sees it. */
-  function dispatchSyntheticDoubleClick(clientX:number,clientY:number):void{
-    const hit=typeof document.elementFromPoint==='function'?document.elementFromPoint(clientX,clientY):null;
-    const canvas=hit instanceof Element?hit.closest('canvas')??dom.querySelector('canvas'):dom.querySelector('canvas');
-    if(!canvas)return;
-    allowSyntheticDoubleClick=true;
-    try{
-      canvas.dispatchEvent(new MouseEvent('dblclick',{
-        bubbles:true,cancelable:true,view:window,detail:2,clientX,clientY,button:0,
-      }));
-    }catch{/* synthetic events are best effort */}
-    finally{allowSyntheticDoubleClick=false;}
-    suppressClicks();
   }
 
   function onContextMenu(event:MouseEvent):void{

@@ -6,10 +6,13 @@ import type {SpatialEdge} from '../../../../../packages/spatial-engine/src/index
 import type {RuntimeNodeFrame} from '../runtime.js';
 import {resolveEdgeToneColor} from '../../presentation.js';
 import {visualTokens} from '../visual-tokens.js';
+import {relationWeight,segmentDistanceSquared} from '../../network-display.js';
 
 export interface EdgeFieldHandle {
-  update: (edges: SpatialEdge[], frames: Map<string, RuntimeNodeFrame>, dtSeconds: number, timeSeconds: number, reducedMotion: boolean) => void;
+  update: (edges: SpatialEdge[], frames: Map<string, RuntimeNodeFrame>, dtSeconds: number, timeSeconds: number,
+    reducedMotion: boolean,detailWeight:number,selectedRelationId:string|null) => void;
   counts: () => number;
+  pick: (point:{x:number;y:number},accept:(id:string)=>boolean)=>string|null;
 }
 
 interface EdgeFieldProps {
@@ -65,7 +68,9 @@ const FRAGMENT_SHADER = `
     }
     vec3 color = vColor;
     float pulse = 0.0;
-    if (vActive > 0.5) {
+    if (vActive > 1.5) {
+      color = vec3(0.99, 0.82, 0.53);
+    } else if (vActive > 0.5) {
       color = mix(color, uActiveColor, 0.68);
       if (uReduced < 0.5) {
         float head = fract(vAlong - uTime * 0.32);
@@ -124,6 +129,8 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
   const segments = Math.max(1, quality.curveSegments);
   const buffers = useRef<EdgeBuffers>(allocate(segments, 128));
   const { size } = useThree();
+  const viewCamera=useThree(state=>state.camera);
+  const drawn=useRef<{skeleton:SpatialEdge[];detail:SpatialEdge[]}>({skeleton:[],detail:[]});
   const levels = useMemo(() => {
     const map = new Map<string, number>();
     for (const node of adapter.projection.nodes) map.set(node.renderId, node.semanticLevel);
@@ -167,7 +174,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
   }, [geometry, materials, skeletonGeometry, skeletonMaterial]);
 
   useImperativeHandle(ref, () => ({
-    update(edges, frames, dtSeconds, timeSeconds, reducedMotion) {
+    update(edges, frames, dtSeconds, timeSeconds, reducedMotion,detailWeight,selectedRelationId) {
       for (const material of materials) {
         material.uniforms.uTime!.value = timeSeconds;
         material.uniforms.uReduced!.value = reducedMotion ? 1 : 0;
@@ -179,7 +186,9 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
       for (const edge of edges) {
         const fromLevel = levels.get(edge.endpointRenderIds[0]!) ?? 0;
         const toLevel = levels.get(edge.endpointRenderIds[1]!) ?? 0;
-        const isSkeleton = fromLevel === 0 && toLevel === 0 && edge.state !== 'active';
+        const selected=edge.relationId===selectedRelationId;
+        if(relationWeight(detailWeight,fromLevel,toLevel,selected)<.035)continue;
+        const isSkeleton = fromLevel === 0 && toLevel === 0 && edge.state !== 'active'&&!selected;
         (isSkeleton ? skeleton : detail).push(edge);
       }
 
@@ -206,7 +215,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
         const alpha = Math.min(1, Math.pow(Math.min(fromFrame!.opacity, toFrame!.opacity), 1.35) * .85);
         const active = edge.state === 'active';
         const [baseR, baseG, baseB] = active ? hexToRgb(visualTokens.color.warm) : skeletonColor;
-        const strength = Math.min(1, alpha * 2.1);
+        const strength = Math.min(1, alpha * 2.1)*relationWeight(detailWeight,0,0,false)*(selectedRelationId ? .45 : 1);
         sk.positions[offset] = from[0]; sk.positions[offset + 1] = from[1]; sk.positions[offset + 2] = from[2];
         sk.positions[offset + 3] = to[0]; sk.positions[offset + 4] = to[1]; sk.positions[offset + 5] = to[2];
         for (let vertex = 0; vertex < 2; vertex++) {
@@ -234,7 +243,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
         buffers.current = data;
         lastDetailKey.current = '';
       }
-      const detailKey = detail.map(edge => edge.renderId).join('|');
+      const detailKey = detail.map(edge => `${edge.renderId}:${edge.visualType}:${edge.line}:${edge.directed}`).join('|');
       const vertexCount = detail.length * segments * 2;
       if (lastDetailKey.current !== detailKey) {
         for (let edgeIndex = 0; edgeIndex < detail.length; edgeIndex++) {
@@ -269,11 +278,13 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
         const toFrame = frames.get(edge.endpointRenderIds[1]!);
         const from = fromFrame?.position, to = toFrame?.position;
         const currentActive = activeWeights.current.get(edge.renderId) ?? 0;
-        const nextActive = currentActive + ((edge.state === 'active' ? 1 : 0) - currentActive) * smoothing;
+        const selected=edge.relationId===selectedRelationId;
+        const nextActive = currentActive + ((selected||edge.state === 'active' ? 1 : 0) - currentActive) * smoothing;
         activeWeights.current.set(edge.renderId, nextActive);
         const missing = !from || !to;
         const endpointOpacity = missing ? 0 : Math.min(fromFrame.opacity, toFrame.opacity);
-        const visibility = missing ? 0 : Math.pow(Math.min(1, endpointOpacity), 1.9);
+        const weight=relationWeight(detailWeight,levels.get(edge.endpointRenderIds[0]!)??0,levels.get(edge.endpointRenderIds[1]!)??0,selected);
+        const visibility = missing ? 0 : Math.pow(Math.min(1, endpointOpacity), 1.9)*weight;
         const dx = missing ? 0 : to[0] - from[0];
         const dy = missing ? 0 : to[1] - from[1];
         const dz = missing ? 0 : to[2] - from[2];
@@ -305,20 +316,51 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
               }
             }
             const base = edge.line === 'dashed' ? visualTokens.opacity.edge * .82 : visualTokens.opacity.edge;
-            data.alphas[vertex] = Math.min(1, base * visibility * (.5 + .5 * nextActive) * extraDim);
-            data.actives[vertex] = nextActive > .3 ? 1 : 0;
+            data.alphas[vertex] = selected?Math.max(.74,visibility):Math.min(1,base*visibility*(.5+.5*nextActive)*extraDim*(selectedRelationId ? .38 : 1));
+            data.actives[vertex] = selected?2:!selectedRelationId&&nextActive>.3?1:0;
           }
         }
       }
       count.current = { vertices: skeletonVertices + vertexCount, edges: skeleton.length + detail.length };
       geometry.setDrawRange(0, vertexCount);
+      drawn.current={skeleton,detail};
       for (const name of ['position', 'aAlpha', 'aActive']) {
         const attribute = geometry.getAttribute(name) as THREE.BufferAttribute | undefined;
         if (attribute) attribute.needsUpdate = true;
       }
     },
     counts: () => count.current.vertices,
-  }), [adapter, camera, geometry, levels, materials, segments, size.height, size.width, skeletonGeometry]);
+    pick(point,accept) {
+      let hit:string|null=null,best=9**2;
+      const from=new THREE.Vector3(),to=new THREE.Vector3();
+      const screen=(vector:THREE.Vector3,positions:Float32Array,offset:number)=>{
+        vector.fromArray(positions,offset).project(viewCamera);
+        if(vector.z< -1||vector.z>1)return false;
+        vector.set((vector.x*.5+.5)*size.width,(-vector.y*.5+.5)*size.height,vector.z);
+        return true;
+      };
+      function consider(id:string,positions:Float32Array,offset:number){
+        if(!screen(from,positions,offset)||!screen(to,positions,offset+3)||from.distanceToSquared(to)<1)return;
+        const distance=segmentDistanceSquared(point,from,to);
+        if(distance<best){best=distance;hit=id;}
+      }
+      const {positions,alphas}=buffers.current;
+      drawn.current.detail.forEach((edge,index)=>{
+        if(!accept(edge.relationId))return;
+        for(let segment=0;segment<segments;segment++){
+          const vertex=2*(index*segments+segment);
+          if(Math.min(alphas[vertex]!,alphas[vertex+1]!)>.03)consider(edge.relationId,positions,vertex*3);
+        }
+      });
+      const skeleton=skeletonArrays.current;
+      drawn.current.skeleton.forEach((edge,index)=>{
+        const offset=index*6;
+        if(accept(edge.relationId)&&Math.max(...skeleton.colors.subarray(offset,offset+3))>.08)
+          consider(edge.relationId,skeleton.positions,offset);
+      });
+      return hit;
+    },
+  }), [adapter, camera, geometry, levels, materials, segments, size.height, size.width, skeletonGeometry, viewCamera]);
 
   return <>
     <lineSegments geometry={skeletonGeometry} material={skeletonMaterial} frustumCulled={false} renderOrder={1}/>

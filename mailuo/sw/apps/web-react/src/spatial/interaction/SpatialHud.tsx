@@ -90,17 +90,14 @@ export function SpatialHud(props:SpatialHudProps){
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[props.throttleMs]);
 
-  const detailLevel=props.level;
-  void detailLevel;
+  const currentLayer=readout.layers.find(layer=>layer.semanticLevel===props.level)?.label??LEVEL_LABELS[props.level]??props.level;
+  const hasGroups=props.runtime.projection?.nodes.some(node=>node.kind==='group')??false;
   return <div className="spatial-hud" data-spatial-ui="1" aria-label="三维视图控制">
     <div className="spatial-breadcrumb">
-      <span>入口 <strong>{readout.entryLabel||'尚未进入研究层'}</strong></span>
+      <span aria-label="当前图层">当前图层 <strong>{currentLayer}</strong></span>
+      {readout.entryLabel&&<span>入口 <strong>{readout.entryLabel}</strong></span>}
       {readout.breadcrumbLabels.length>1&&<span aria-label="访问路径">{readout.breadcrumbLabels.join(' › ')}</span>}
-      {readout.emphasizedLabels.length>0&&<span>强调 {readout.emphasizedLabels.join(' / ')}</span>}
-      <span className="spatial-readout">语义缩放 {readout.zoom.toFixed(2)}</span>
-      <span className="spatial-readout">{readout.fps.toFixed(0)} fps</span>
-      <span className="spatial-readout">{qualityLabel(readout.quality)}</span>
-      <button type="button" onClick={props.onReturnToEntry} title="返回进入研究层时的宏观对象">返回入口</button>
+      {readout.entryLabel&&<button type="button" onClick={props.onReturnToEntry} title="返回进入研究层时的宏观对象">返回入口</button>}
     </div>
     <div className="spatial-controls">
       <button type="button" data-active={readout.level==='overview'} onClick={props.onFitMacro} disabled={!readout.interactive}>总体</button>
@@ -108,13 +105,17 @@ export function SpatialHud(props:SpatialHudProps){
       <button type="button" data-active={props.debugOpen} onClick={props.onToggleDebug}>调试</button>
       {props.reducedMotion&&<span className="spatial-readout">减弱动效</span>}
     </div>
-    <div className="spatial-layer-legend" aria-label="图层权重">
+    {props.debugOpen?<div className="spatial-layer-legend" aria-label="图层权重">
       {readout.layers.map(layer=><span key={layer.id} title={`${layer.id} · ${layer.semanticLevel}`}>
         <i style={{background:layer.semanticLevel==='overview'?visualTokens.color.layer.overview:visualTokens.color.layer.research}}/>
         {layer.label} {layer.weight.toFixed(2)}
       </span>)}
-      <span>{readout.labels} 标签</span>
-    </div>
+      <span>{readout.labels} 标签 · {readout.zoom.toFixed(2)}× · {readout.fps.toFixed(0)} fps · {qualityLabel(readout.quality)}</span>
+    </div>:<div className="spatial-layer-legend canvas-key" aria-label="画布图例">
+      <span><i data-mark="record"/>记录</span>
+      {hasGroups&&<span><i data-mark="group"/>分组或锚点</span>}
+      <span><i data-mark="relation"/>关系线可点选</span>
+    </div>}
   </div>;
 }
 
