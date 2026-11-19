@@ -15,6 +15,9 @@
     .node-label{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;padding:3px 7px;border-radius:4px;background:#101820;color:#edf3f7;font-size:14px;transform:translate(-50%,-100%)}
     button.node-label{pointer-events:auto;cursor:pointer;border:1px solid #5b6773}
     .node-label[data-active=true]{color:#ffdf9e;outline:1px solid #ab8950}
+    #section-members{position:absolute;right:18px;bottom:16px;max-width:290px;max-height:50%;overflow:auto;padding:10px 14px;background:#151c25;border:1px solid #43505e;border-radius:6px}
+    #section-members h2{font-size:15px;margin:0 0 6px}
+    #section-members ul{padding-left:18px;margin:0}
     output{position:absolute;left:18px;bottom:16px;pointer-events:none}
   </style>
 </head>
@@ -51,7 +54,7 @@
     <input id="trace-file" type="file" accept="application/json,.json" hidden>
     <span id="trace-message" role="status"></span>
   </header>
-  <main><canvas aria-label="三层透视图，沿指针方向滚轮推进或退出"></canvas><span class="node-label" hidden>工匠制造</span><span class="node-label" hidden>航海与经度</span><span class="node-label" hidden>钟表制造</span><span class="node-label" hidden>航海试验</span><button class="node-label" hidden>摆的研究</button><button class="node-label" hidden>钟表制造</button><button class="node-label" hidden>技术传播</button><button class="node-label" hidden>航海应用</button><span class="node-label" hidden>摆的等时性问题</span><span class="node-label" hidden>科斯特与弗罗曼蒂尔作坊合同</span><output></output></main>
+  <main><canvas aria-label="三层透视图，沿指针方向滚轮推进或退出"></canvas><span class="node-label" hidden>工匠制造</span><span class="node-label" hidden>航海与经度</span><span class="node-label" hidden>钟表制造</span><span class="node-label" hidden>航海试验</span><button class="node-label" hidden>摆的研究</button><button class="node-label" hidden>钟表制造</button><button class="node-label" hidden>技术传播</button><button class="node-label" hidden>航海应用</button><span class="node-label" hidden>摆的等时性问题</span><span class="node-label" hidden>科斯特与弗罗曼蒂尔作坊合同</span><aside id="section-members" hidden><h2></h2><ul></ul></aside><output></output></main>
   <script type="module" src="/src/spatial/motion-lab.ts"></script>
 </body>
 </html>

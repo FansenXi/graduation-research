@@ -48,8 +48,9 @@ export function corpusSwitch():{href:string;label:string}|null{
   return {href:packHref(target),label:PACK_SWITCH_LABELS[target]??target};
 }
 const BASE=new URL('./packs/'+packName+'/',window.location.href);
-const loader=webAssetLoader(BASE.href);
-export async function loadInitial():Promise<Workspace>{
+const defaultPackLoader=webAssetLoader(BASE.href);
+export async function loadInitial(id=packName):Promise<Workspace>{
+  const loader=id===packName?defaultPackLoader:webAssetLoader(new URL("./packs/"+id+"/",window.location.href).href);
   const {manifest,schema,view,organization,contextDocuments}=await loadPackBundle(loader);
   const registry=new SchemaRegistry(schema);
   const reader=new ShardedPackReader(manifest,loader);
@@ -67,7 +68,7 @@ type SemanticPolicy={granularityField?:string;rules?:{id?:string;label?:string;e
 const semanticPolicy=(view:ViewDefinition)=>view.semanticProjection as SemanticPolicy|undefined;
 /** The current pack owns projection policy; cached workspaces may predate new policy fields. */
 async function currentPackView():Promise<ViewDefinition|null>{
-  try{const bundle=await loadPackBundle(loader);return bundle.view;}catch{return null;}
+  try{const bundle=await loadPackBundle(defaultPackLoader);return bundle.view;}catch{return null;}
 }
 /** Fill newly added policy fields (labels, detail scope, presentation) without touching cached coordinates or field values. */
 export async function upgradeViewPolicy(viewEditor:ViewEditor):Promise<boolean>{
@@ -131,7 +132,7 @@ export async function restoreLocal():Promise<Workspace|null>{
   let organization=value.organization??undefined;
   let contexts:ResearchContextDocument[]|undefined;
   try{
-    const bundle=await loadPackBundle(loader);
+    const bundle=await loadPackBundle(defaultPackLoader);
     if(value.organization===undefined)organization=bundle.organization;
     if(value.contexts===undefined&&bundle.contextDocuments?.length){
       const snapshot=editor.snapshot;

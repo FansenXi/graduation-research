@@ -1,3 +1,5 @@
+import {loadInitial} from '../workspace';
+import {resolveRecordLabel} from '../presentation';
 import {
   BufferGeometry, Color, Group, Line, LineBasicMaterial, Mesh, MeshBasicMaterial,
   PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer,
@@ -72,6 +74,39 @@ let routeMacro=2;
 let routeSection=1;
 let routeDetail=1;
 
+const sectionPanel=document.querySelector<HTMLElement>('#section-members')!;
+const sectionHeading=sectionPanel.querySelector('h2')!;
+const sectionList=sectionPanel.querySelector('ul')!;
+let sectionMembers:{label:string;members:string[]}[]=[];
+let displayedSection=-1;
+void loadInitial('history-seed').then(workspace=>{
+  const context=workspace.contexts?.find(document=>document.context.id==='context:timekeeping');
+  if(!context)return;
+  const records=workspace.editor.snapshot.records;
+  sectionMembers=[...context.sections].sort((a,b)=>a.order-b.order).map(section=>({
+    label:section.label,
+    members:context.memberships.filter(member=>member.sectionId===section.id&&member.status!=='rejected')
+      .flatMap(member=>{
+        if(member.subject.kind==='claim')return [];
+        const record=records.get(member.subject.id);
+        return record?[resolveRecordLabel(record,workspace.presentation)||record.id]:[];
+      }),
+  }));
+  render();
+}).catch(()=>{sectionHeading.textContent='研究单元暂不可用';});
+
+function renderSectionMembers(){
+  const section=sectionMembers[routeSection];
+  sectionPanel.hidden=semanticStage!==2||!section;
+  if(!section||displayedSection===routeSection)return;
+  displayedSection=routeSection;
+  sectionHeading.textContent=section.label;
+  sectionList.replaceChildren(...section.members.map(name=>{
+    const item=document.createElement('li');
+    item.textContent=name;
+    return item;
+  }));
+}
 function selectNode(layer:number,point:number){
   selectedNode={layer,point};
   if(layer===0){
@@ -241,6 +276,7 @@ function render(){
       object.scale.setScalar(selected?1.55:1);
     }
   }
+  renderSectionMembers();
   renderNodeLabels(depth);
   renderDepth();
 }

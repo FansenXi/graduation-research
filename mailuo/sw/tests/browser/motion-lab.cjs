@@ -70,6 +70,9 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   await page.getByRole('button',{name:'技术传播',exact:true}).click();
   await wheel(-1600);
   await page.locator('.node-label').filter({hasText:'科斯特与弗罗曼蒂尔作坊合同'}).waitFor();
+  await page.getByRole('heading',{name:'作坊协作与技术传播'}).waitFor();
+  await page.locator('#section-members').getByText(/弗罗曼蒂尔/).first().waitFor();
+  assert.doesNotMatch(await page.locator('#section-members').innerText(),/乌得勒支/);
   await page.waitForFunction(()=>Number(document.querySelector('output').dataset.cameraZ)<-10.95);
   assert.ok(Math.abs(Number(await state.getAttribute('data-camera-x')))<.02);
   await scene.selectOption('remap');
