@@ -56,7 +56,7 @@ export function joinPack(base:PortablePack,extension:PortablePack):PortablePack{
 }
 
 /** Archive is an external transport only; imported content is always schema-validated. */
-export function exportPackArchive(pack:PortablePack):Uint8Array {
+export function exportPackArchive(pack:PortablePack,options:{preserveEmptyResources?:boolean}={}):Uint8Array {
   importPack(pack);
   const files={
     'manifest.json':JSON.stringify({format:'mailuo-archive',version:1,packId:pack.id}),
@@ -66,8 +66,8 @@ export function exportPackArchive(pack:PortablePack):Uint8Array {
     'sources.json':JSON.stringify(pack.sources),
     'views.json':JSON.stringify(pack.views),
     ...(pack.organization?{'organization.json':JSON.stringify(pack.organization)}:{}),
-    ...(pack.contextVersions?.length?{'context-versions.json':JSON.stringify(pack.contextVersions)}:{}),
-    ...(pack.contexts?.length?{'contexts.json':JSON.stringify(pack.contexts)}:{})
+    ...((pack.contextVersions?.length||options.preserveEmptyResources&&pack.contextVersions!==undefined)?{'context-versions.json':JSON.stringify(pack.contextVersions)}:{}),
+    ...((pack.contexts?.length||options.preserveEmptyResources&&pack.contexts!==undefined)?{'contexts.json':JSON.stringify(pack.contexts)}:{})
   };
   return encodeZip(files);
 }

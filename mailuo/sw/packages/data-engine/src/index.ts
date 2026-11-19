@@ -26,26 +26,35 @@ export class ShardedPackReader implements PackReader {
     if (!this.recordIndex) this.recordIndex=JSON.parse(await this.loader.text(this.manifest.indexes.recordId));
     return this.recordIndex!;
   }
-  async getRecords():Promise<RecordEntity[]> {
+  private async scanRecords():Promise<{records:RecordEntity[];index:Record<string,{file:string;typeId:string}>}> {
     const result:RecordEntity[]=[];
-    const observed=new Map<string,{file:string;typeId:string}>();
+    const observed:Record<string,{file:string;typeId:string}>=Object.create(null);
     for(const shard of this.manifest.files.filter(f=>f.kind==='record')){
       for(const raw of await this.rows(shard.path)){
         const record=raw as RecordEntity;
-        if(!record||typeof record.id!=='string'||typeof record.typeId!=='string')throw Error(`invalid record in ${shard.path}`);
-        if(observed.has(record.id))throw Error(`duplicate record ID ${record.id}`);
-        observed.set(record.id,{file:shard.path,typeId:record.typeId});result.push(record);
+        if(!record||typeof record.id!=='string'||!record.id.trim()||typeof record.typeId!=='string'||!record.typeId.trim())throw Error(`invalid record in ${shard.path}`);
+        if(Object.hasOwn(observed,record.id))throw Error(`duplicate record ID ${record.id}`);
+        observed[record.id]={file:shard.path,typeId:record.typeId};result.push(record);
       }
     }
+    return {records:result,index:observed};
+  }
+  /** Rebuild only from checksum- and count-validated record shards; the old index is not read. */
+  async buildRecordIndex():Promise<Record<string,{file:string;typeId:string}>> {
+    return (await this.scanRecords()).index;
+  }
+  async getRecords():Promise<RecordEntity[]> {
+    const {records,index:observed}=await this.scanRecords();
     const index=await this.index();
-    if(Object.keys(index).length!==observed.size)throw Error('record index size mismatch');
-    for(const [id,locator] of observed){const stored=index[id];if(!stored||stored.file!==locator.file||stored.typeId!==locator.typeId)throw Error(`stale record index ${id}`);}
+    if(!index||typeof index!=='object'||Array.isArray(index)||Object.keys(index).length!==Object.keys(observed).length)throw Error('record index size mismatch');
+    for(const [id,locator] of Object.entries(observed)){const stored=Object.hasOwn(index,id)?index[id]:undefined;if(!stored||stored.file!==locator.file||stored.typeId!==locator.typeId)throw Error(`stale record index ${id}`);}
     this.validatedIndex=true;
-    return result;
+    return records;
   }
   async getRecord(id:ID):Promise<RecordEntity|null> {
     if(!this.validatedIndex)await this.getRecords();
-    const location=(await this.index())[id];
+    const index=await this.index();
+    const location=Object.hasOwn(index,id)?index[id]:undefined;
     if (!location) return null;
     return ((await this.rows(location.file)) as RecordEntity[]).find(record=>record.id===id)??null;
   }
