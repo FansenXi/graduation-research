@@ -61,3 +61,9 @@ node tests/browser/workspace-edit-parity.cjs
 以同一关系的横向和纵向视图复验。Edge 157 实际切换后复用同一 WebGL 画布，保留选中的共享记录。鼠标平移改变相机目标，搜索能回到当前视图中的记录位置。浏览器保存并刷新后恢复激活视图。ZIP 连续两次导入新工作区并再导出，两个作者视图的 ID、顺序、坐标、空值及共享关系逐项一致。重复视图 ID 或后续视图坐标无效时拒绝导入，保留原工作区。
 
 从 `sw` 构建核心后执行 [workspace-view-roundtrip.cjs](../../sw/tests/browser/workspace-view-roundtrip.cjs)。证据见 [#32](https://github.com/FansenXi/graduation-research/issues/32)。激活视图是本地会话状态，ZIP 打开时使用包中第一份作者视图。焦点和相机的显式保存、按视图 ID 执行共有编辑命令、完整文本目录往返另行验收。
+
+## P06 图版本与撤销分支
+
+独立运行 Node 恢复旧版会话。撤销和重做恢复对应快照，既有历史中的版号保留。新提交以当前快照、撤销栈、重做栈和历史记录中已用的最高版号为基准。一次事务先改记录，再引入悬空关系，验证失败后内容、历史和重做栈一致，下一次有效提交的版号也未被提前消耗。多次写入 JSON、重开、撤销并放弃重做分支后，新版号保持唯一。
+
+从 `sw` 编译核心后执行 [strict_extended.test.mjs](../../sw/tests/runtime/strict_extended.test.mjs)。独立旧会话复验见 [#40](https://github.com/FansenXi/graduation-research/issues/40)。共享存储上的并发提交和草稿差异另行验收。
