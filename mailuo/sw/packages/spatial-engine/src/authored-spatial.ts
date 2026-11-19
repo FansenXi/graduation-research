@@ -1,0 +1,102 @@
+import type {AuthoredDisplayConfig,AuthoredGraphProjection,ID,ViewDefinition} from '../../core-model/src/index.js';
+import {layoutAuthoredDisplays,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
+import {isDashedRelationStatus,presentationForView,resolveReviewWeight,type PresentationConfig} from '../../presentation-engine/src/index.js';
+import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
+import {inspectAuthoredDisplay,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
+import {parseSpatialConfig,parseVisuals} from './config.js';
+import type {AuthoredSpatialEdge,AuthoredSpatialHub,AuthoredSpatialProjection,AuthoredSpatialRecord,SpatialConfig,SpatialVisuals,Vec3} from './types.js';
+
+export interface PrepareAuthoredSpatialInput {
+  view:ViewDefinition;
+  snapshot:AuthoredDisplayGraph;
+  spatial?:SpatialConfig;
+  visuals?:SpatialVisuals;
+  presentation?:PresentationConfig;
+}
+export type PreparedAuthoredSpatial=
+  |{status:'absent'}
+  |{status:'occupied';value:unknown}
+  |{status:'authored';view:ViewDefinition;snapshot:AuthoredDisplayGraph;config:AuthoredDisplayConfig;
+    layout:AuthoredDisplayLayout;unitScale:number;visuals:SpatialVisuals;presentation:PresentationConfig};
+export interface AuthoredSpatialOptions extends AuthoredViewProjectionOptions {
+  selectedId?:ID;
+  /** When supplied, select only this appearance of a shared record. */
+  selectedNodeDisplayId?:string;
+  focusIds?:readonly ID[];
+  semanticZoom?:number;
+}
+export type AuthoredSpatialResult=
+  |{status:'absent'}
+  |{status:'occupied';value:unknown}
+  |{status:'authored';config:AuthoredDisplayConfig;graph:AuthoredGraphProjection;projection:AuthoredSpatialProjection;
+    positions:ReadonlyMap<string,Position>;nodePositions:ReadonlyMap<string,Position>;unitScale:number;issues:AuthoredDisplayIssue[]};
+
+/** Prepare a frozen view/graph snapshot and run ELK once for all author layers, including hidden ones. */
+export async function prepareAuthoredSpatial(input:PrepareAuthoredSpatialInput):Promise<PreparedAuthoredSpatial>{
+  const view=structuredClone(input.view),inspection=inspectAuthoredDisplay(view);
+  if(inspection.status!=='authored')return inspection;
+  const snapshot:AuthoredDisplayGraph={records:structuredClone(input.snapshot.records),relations:structuredClone(input.snapshot.relations)};
+  const allLayers=new Set(inspection.config.layers.map(layer=>layer.id));
+  const full=projectAuthoredView(view,snapshot,{sessionRevealedLayerIds:allLayers});
+  if(full.status!=='authored')throw Error('authored view changed during preparation');
+  const spatial=structuredClone(input.spatial??parseSpatialConfig(view));
+  if(!Number.isFinite(spatial.unitScale)||spatial.unitScale<=0)throw Error('spatial unitScale must be positive');
+  const visuals=structuredClone(input.visuals??parseVisuals(view));
+  const presentation=structuredClone(input.presentation??presentationForView(view));
+  const layout=await layoutAuthoredDisplays(view.id,full.config,full.projection);
+  return {status:'authored',view,snapshot,config:full.config,layout,unitScale:spatial.unitScale,visuals,presentation};
+}
+
+/** Apply session filters and selection to an existing prepared layout without running ELK again. */
+export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
+  options:AuthoredSpatialOptions={}):AuthoredSpatialResult {
+  if(prepared.status!=='authored')return prepared;
+  const authored=projectAuthoredView(prepared.view,prepared.snapshot,options);
+  if(authored.status!=='authored')throw Error('prepared authored view is no longer available');
+  const {config,projection:graph,issues}=authored;
+  const positions=new Map([...prepared.layout.positionsByRenderId].map(([id,point])=>[id,{...point}]));
+  const nodePositions=new Map([...prepared.layout.nodePositions].map(([id,point])=>[id,{...point}]));
+  const world=(point:Position):Vec3=>[point.x*prepared.unitScale,-point.y*prepared.unitScale,0];
+  const positionOf=(id:string):Vec3=>{
+    const point=positions.get(id);
+    if(!point)throw Error(`missing prepared position ${id}`);
+    return world(point);
+  };
+  const selected=(nodeDisplayId:string,entityId:string)=>options.selectedNodeDisplayId!==undefined
+    ?options.selectedNodeDisplayId===nodeDisplayId:!!options.selectedId&&options.selectedId===entityId;
+  const nodes:(AuthoredSpatialRecord|AuthoredSpatialHub)[]=graph.nodes.map(node=>{
+    const position=positionOf(node.renderId);
+    if(node.kind==='record'){
+      const record=prepared.snapshot.records.get(node.entityId),active=selected(node.nodeDisplayId,node.entityId);
+      return {renderId:node.renderId,entityId:node.entityId,kind:'record',viewId:node.viewId,nodeDisplayId:node.nodeDisplayId,
+        position,anchorPosition:[...position],layerId:node.layerId,semanticLevel:0,visualType:record?.typeId??'unknown',
+        state:active?'selected':'default',priority:active?100:10,anchorIds:[],emphasis:0,
+        reviewWeight:resolveReviewWeight(record,prepared.presentation)};
+    }
+    const members=prepared.layout.hubMembers.get(node.renderId);
+    if(!members)throw Error(`missing prepared hub members ${node.renderId}`);
+    return {renderId:node.renderId,kind:'aggregate',viewId:node.viewId,displayId:node.displayId,relationId:node.relationId,
+      memberRenderIds:[...members],visibleMemberRenderIds:[...node.memberRenderIds],position,anchorPosition:[...position],layerId:node.layerId,semanticLevel:0,
+      visualType:'aggregate',state:'aggregate',priority:20,anchorIds:[],emphasis:0,reviewWeight:1};
+  });
+  const edges:AuthoredSpatialEdge[]=graph.edges.map(edge=>{
+    const relation=prepared.snapshot.relations.get(edge.relationId),rule=relation?prepared.visuals.relationTypes?.[relation.typeId]:undefined;
+    const fallback=prepared.visuals.defaultEdge??{},active=selected(edge.nodeDisplayId,edge.participantId);
+    const line=rule?.line??fallback.line??(isDashedRelationStatus(relation,prepared.presentation)?'dashed':'solid');
+    return {renderId:edge.renderId,relationId:edge.relationId,endpointRenderIds:[edge.source,edge.target],
+      viewId:edge.viewId,layerId:edge.layerId,displayId:edge.displayId,branchId:edge.branchId,role:edge.role,
+      participantId:edge.participantId,nodeDisplayId:edge.nodeDisplayId,visualType:relation?.typeId??'unknown',
+      state:active?'active':'default',directed:rule?.directed??fallback.directed??false,line,
+      dynamic:rule?.dynamic??fallback.dynamic??'none',priority:active?100:line==='dashed'?40:25};
+  });
+  const layerVisible=(id:string,visible:boolean)=>(visible||(options.sessionRevealedLayerIds?.has(id)??false))&&
+    !(options.sessionHiddenLayerIds?.has(id)??false);
+  const allPoints=[...nodePositions.values()];
+  const center:Vec3=allPoints.length?world({x:allPoints.reduce((sum,p)=>sum+p.x,0)/allPoints.length,
+    y:allPoints.reduce((sum,p)=>sum+p.y,0)/allPoints.length}):[0,0,0];
+  const projection:AuthoredSpatialProjection={nodes,edges,focusIds:[...(options.focusIds??[])],
+    transitionMap:Object.fromEntries(nodes.map(node=>[node.renderId,node.renderId])),level:'overview',semanticZoom:options.semanticZoom,
+    layers:config.layers.map(layer=>({id:layer.id,label:layer.name,depth:0,weightTarget:layerVisible(layer.id,layer.visible)?1:0,semanticLevel:'overview'})),
+    stems:[],researchCenter:center,detailCenters:{}};
+  return {status:'authored',config,graph,projection,positions,nodePositions,unitScale:prepared.unitScale,issues};
+}

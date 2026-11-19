@@ -86,6 +86,24 @@ export interface SpatialProjection {
   focusDepth?:number;
 }
 
+/** Additional author identities survive the spatial conversion for hit testing. */
+export interface AuthoredSpatialRecord extends SpatialNode {
+  kind:'record';entityId:ID;viewId:string;nodeDisplayId:string;
+}
+export interface AuthoredSpatialHub extends SpatialNode {
+  kind:'aggregate';viewId:string;displayId:string;relationId:ID;
+  /** All members used for the stable centroid, including temporarily hidden nodes. */
+  memberRenderIds:string[];
+  visibleMemberRenderIds:string[];
+}
+export interface AuthoredSpatialEdge extends SpatialEdge {
+  viewId:string;layerId:string;displayId:string;branchId:string;role:string;participantId:ID;nodeDisplayId:string;
+}
+export interface AuthoredSpatialProjection extends SpatialProjection {
+  nodes:(AuthoredSpatialRecord|AuthoredSpatialHub)[];
+  edges:AuthoredSpatialEdge[];
+}
+
 export interface SemanticTiers {granularityField:string;overviewTiers:string[];detailTiers:string[];}
 
 export interface SpatialBuildInput {

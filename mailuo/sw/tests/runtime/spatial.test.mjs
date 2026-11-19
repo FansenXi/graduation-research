@@ -435,3 +435,4 @@ test('edge selection resolves both authored display endpoints and legacy record 
 });
 
 console.log(JSON.stringify({passed:count}));
+await import('./authored-spatial.test.mjs');
