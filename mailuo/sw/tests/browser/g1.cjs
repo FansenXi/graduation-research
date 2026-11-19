@@ -3,6 +3,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
+const {execFileSync} = require('node:child_process');
 const {chromium} = require(process.env.MAILUO_PLAYWRIGHT_MODULE || 'playwright-core');
 const baseUrl = (process.env.MAILUO_BASE_URL || 'http://127.0.0.1:5173').replace(/\/$/,'');
 const evidenceDir = process.env.MAILUO_BROWSER_EVIDENCE;
@@ -127,6 +129,85 @@ function verifyHistoryEquals(expected,actual){
   }
   assert.equal(actual['organization.json'],expected['organization.json'],'organization must be unchanged');
 }
+
+async function verifyContextCommandParity(browser){
+  const {page}=await newInstrumentedPage(browser);
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'mailuo-context-parity-'));
+  const input=path.join(directory,'base.json'),output=path.join(directory,'edited.json');
+  const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
+  const now='2026-11-19T12:00:00.000Z';
+  const title='机械设计、钟表作坊与航海试验';
+  try{
+    await page.clock.setFixedTime(new Date(now));
+    await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
+    await page.getByRole('button',{name:'研究语境',exact:true}).click();
+    await page.getByLabel('专题',{exact:true}).selectOption('context:timekeeping');
+    await page.getByRole('button',{name:'保存工作区',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    const archive=decodeZip((await downloadWorkspace(page)).bytes);
+    const base={format:'mailuo-workspace',formatVersion:'0.5.1',id:JSON.parse(archive['manifest.json']).packId};
+    for(const key of ['schema','records','relations','sources','views','contexts','organization']){
+      if(archive[key+'.json']!==undefined)base[key]=JSON.parse(archive[key+'.json']);
+    }
+    if(archive['context-versions.json']!==undefined)base.contextVersions=JSON.parse(archive['context-versions.json']);
+    const before=base.contexts.find(item=>item.context.id==='context:timekeeping');
+    const document=structuredClone(before);
+    const version=before.context.version+1;
+    const history=[...before.context.revisionHistory,{
+      revision:version,author:before.context.author,at:now,summary:'编辑研究语境',ops:1,
+    }];
+    Object.assign(document.context,{label:title,version,updatedAt:now,revisionHistory:history});
+    const operation={type:'context.upsert',expectedVersion:before.context.version,document};
+    fs.writeFileSync(input,JSON.stringify(base));
+    execFileSync(process.execPath,[path.resolve(__dirname,'../../tools/workspace-edit.mjs'),'apply',
+      '--workspace',input,'--operations','-','--output',output],{input:JSON.stringify([operation])});
+    const expected=JSON.parse(fs.readFileSync(output,'utf8'));
+
+    await page.getByRole('button',{name:'编辑专题',exact:true}).click();
+    await page.getByLabel('专题名称').fill(title);
+    await page.evaluate(()=>{
+      const put=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(){
+        IDBObjectStore.prototype.put=put;
+        throw new DOMException('专题存储测试失败','QuotaExceededError');
+      };
+    });
+    await page.getByRole('button',{name:'保存专题',exact:true}).click();
+    await page.getByRole('alert').filter({hasText:'专题存储测试失败'}).waitFor();
+    assert.equal(await page.getByLabel('专题名称').inputValue(),title);
+    const preserved=decodeZip((await downloadWorkspace(page)).bytes);
+    assert.equal(preserved['contexts.json'],archive['contexts.json']);
+    assert.equal(preserved['context-versions.json'],archive['context-versions.json']);
+
+    await page.getByRole('button',{name:'保存专题',exact:true}).click();
+    await page.getByText(`版本 ${version} · ${before.context.author}`,{exact:true}).waitFor();
+    async function compare(expectedContexts){
+      const saved=decodeZip((await downloadWorkspace(page)).bytes);
+      assert.deepEqual(JSON.parse(saved['contexts.json']),expectedContexts);
+      assert.deepEqual(JSON.parse(saved['context-versions.json']),expected.contextVersions);
+      verifyHistoryEquals(archive,saved);
+      assert.equal(saved['views.json'],archive['views.json']);
+    }
+    await compare(expected.contexts);
+    await page.getByRole('button',{name:'撤销专题编辑',exact:true}).click();
+    await page.getByText(`版本 ${before.context.version} · ${before.context.author}`,{exact:true}).waitFor();
+    await compare(base.contexts);
+    await page.getByRole('button',{name:'重做专题编辑',exact:true}).click();
+    await page.getByText(`版本 ${version} · ${before.context.author}`,{exact:true}).waitFor();
+    await compare(expected.contexts);
+    await page.reload();
+    await page.getByRole('button',{name:'研究语境',exact:true}).click();
+    await page.getByLabel('专题',{exact:true}).selectOption('context:timekeeping');
+    await page.getByText(`版本 ${version} · ${before.context.author}`,{exact:true}).waitFor();
+    await compare(expected.contexts);
+    console.log('PASS same context revision through GUI and CLI, failed save draft, undo/redo and reload');
+  }finally{
+    await page.context().close();
+    for(const file of fs.readdirSync(directory))fs.unlinkSync(path.join(directory,file));
+    fs.rmdirSync(directory);
+  }
+}
+
 async function verifyArchiveVersions(browser){
   const {page}=await newInstrumentedPage(browser);
   await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
@@ -572,6 +653,7 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
   try{
     await verifyCreation(browser);
     await verifyUserRecordExtension(browser);
+    await verifyContextCommandParity(browser);
     await verifyArchiveVersions(browser);
     await verifyArchiveOrganization(browser);
     await verifyAtlasNavigation(browser);
