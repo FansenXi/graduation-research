@@ -1,7 +1,7 @@
 import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
 import type {GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {importWorkspaceJson} from '../../package-io/src/index.js';
-import {ViewEditor,type ViewOp} from '../../view-engine/src/index.js';
+import {ViewEditor,type AuthoredDisplayGraph,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
@@ -142,9 +142,9 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
   });
 }
 
-/** Edit a live GUI view with the same runtime checks used by workspace previews. */
-export function executeViewBatch(editor:ViewEditor,rawOps:unknown):void{
-  editor.transact(parseViewOperations(rawOps,'operations'));
+/** Authored display edits additionally need the current graph for reference validation. */
+export function executeViewBatch(editor:ViewEditor,rawOps:unknown,graph?:AuthoredDisplayGraph):void{
+  editor.transact(parseViewOperations(rawOps,'operations'),graph);
 }
 
 function parseWorkspaceOperations(raw:unknown):WorkspaceOperation[]{
@@ -286,7 +286,7 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
     for(const op of viewOperations){
       const target=viewEditors.get(op.viewId);
       if(!target)throw Error(`view ${op.viewId} not found`);
-      executeViewBatch(target,op.operations);
+      executeViewBatch(target,op.operations,after);
       touched.add(op.viewId);
     }
     const changedViews=new Map<string,ViewDefinition>();
