@@ -857,6 +857,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handleSceneDoubleSelect=useCallback((renderId:string)=>{
     const entity=entityForRenderId(renderId,renderIdToEntityRef.current);
     if(entity)propsRef.current.onSelect(entity);
+    if(propsRef.current.suppressDoubleSelectNavigation)return;
     enterDetailRef.current?.(entity??undefined);
   },[]);
 

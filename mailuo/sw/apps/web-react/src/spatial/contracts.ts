@@ -240,6 +240,7 @@ export interface SpatialCanvasProps {
   motion:MotionConfig;
   handleRef:{current:SpatialHandle|null};
   onSelect:(recordId:string|null)=>void;
+  suppressDoubleSelectNavigation?:boolean;
   onHover?:(recordId:string|null)=>void;
   onSemanticZoom:(zoom:number)=>void;
   onLevelChange:(level:string)=>void;
@@ -269,6 +270,7 @@ export interface SpatialWorkspaceProps {
   inspectorSide:'right'|'bottom';
   reducedMotion:boolean;
   onSelect:(recordId:string|null)=>void;
+  suppressDoubleSelectNavigation?:boolean;
   onSemanticZoom:(zoom:number)=>void;
   onLevelChange:(level:string)=>void;
   onFallback:(reason:string)=>void;

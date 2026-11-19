@@ -64,3 +64,8 @@
 .context-relation-links { display: grid; gap: 4px; margin: 8px 0; }
 .context-relation-links button { text-align: left; color: #a6b5c0; background: transparent; border: 1px solid transparent; }
 .context-relation-links button:hover, .context-relation-links button:focus-visible { color: #edf3f7; border-color: #587083; }
+.relation-role .field { margin-bottom: 6px; }
+.relation-role button[aria-pressed="true"] { border-color: #bb9d6e; color: #f0e5d0; background: #26343f; }
+.relation-pick-hint { margin: 4px 0 0; }
+.canvas-frame[data-picking-relation-role] canvas { cursor: crosshair; }
+.canvas-frame[data-picking-relation-role] canvas:active { cursor: grabbing; }
