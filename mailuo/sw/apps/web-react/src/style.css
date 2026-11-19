@@ -16,6 +16,8 @@
 .empty-workspace h1{margin:0 0 18px;font-size:24px;font-weight:500}
 .empty-workspace-actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
 .empty-workspace-actions .primary,.empty-workspace-actions .zoom-chip{margin:0}
+.view-picker{display:flex;align-items:center;gap:5px;padding:0 4px;color:#aab8bd;font-size:12px}
+.view-picker select{max-width:152px;padding:4px 6px;border:1px solid #3d4d58;border-radius:4px;background:#16222b;color:#e6e6df}
 .spatial-canvas-host{position:absolute;inset:0}
 .spatial-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
 .spatial-label{

@@ -8,9 +8,13 @@
 
 [P01 #28](https://github.com/FansenXi/graduation-research/issues/28) 已通过独立 Edge 验收。从空工作区建立自定义类型和多角色网，保存刷新，并在隔离工作区恢复。纯类型包和无预设视图的手写数据也可打开。切换数据时保留三维画布。[候选 PR #30](https://github.com/FansenXi/graduation-research/pull/30)。
 
-[P02 #29](https://github.com/FansenXi/graduation-research/issues/29) 首切片已对账同一文本基线经 GUI 和 CLI 更新记录、关系与来源后的结果。下一步增加 Schema、视图和专题编辑的双入口覆盖。两端对同一工作区的持久版本核对与草稿恢复随 P06 取证。
+[P02 #29](https://github.com/FansenXi/graduation-research/issues/29) 首切片已对账同一文本基线经 GUI 和 CLI 更新记录、关系与来源后的结果。[候选 PR #31](https://github.com/FansenXi/graduation-research/pull/31)。
 
-[P02 #33](https://github.com/FansenXi/graduation-research/issues/33) 已复验类型发布和显式迁移的共享执行。从同一输入由 GUI 和 CLI 修改字段后，受影响记录和引用对账通过。CLI 失败批次保留原输入，GUI 的撤销、重做通过。视图、专题的共享提交与混合编辑仍待验证。
+[P02 #33](https://github.com/FansenXi/graduation-research/issues/33) 已复验类型发布和显式迁移的共享执行。GUI 与 CLI 从同一输入修改字段后，受影响记录及引用一致。CLI 失败批次保留原输入，GUI 的撤销、重做通过。[候选 PR #34](https://github.com/FansenXi/graduation-research/pull/34)。
+
+[P02/P07 #32](https://github.com/FansenXi/graduation-research/issues/32) 独立 Edge 复验通过。一个包中的两份作者视图可分别打开，切换沿用三维画布，保存和反复导出恢复后顺序与坐标一致。此结果作为按视图 ID 修改布局及后续样式隔离的输入基线。[候选 PR #35](https://github.com/FansenXi/graduation-research/pull/35)。
+
+下一步让 GUI 与 CLI 按视图 ID 提交同一布局修改，再接通专题提交。两端对同一工作区的持久版本核对与草稿恢复随 P06 取证。
 
 基础编辑器候选已复验无预设坐标、单点覆盖与视图撤销，补充三类导入、关系与来源编辑及专题视角。两案使用独立工作区取证。[基础编辑器候选验收](docs/acceptance/BASE_EDITOR.md)。编辑器尚在开发和验收阶段。
 

@@ -2,6 +2,7 @@ import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {WorkspaceEditor} from '../../command-engine/src/index.js';
+import {ViewEditor} from '../../view-engine/src/index.js';
 export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];contextVersions?:unknown[];organization?:DataOrganization;}
 export function exportPack(id:string,s:GraphSnapshot,schema:SchemaRegistry,views:ViewDefinition[]=[],contexts:unknown[]=[]):PortablePack{
  return {format:'mailuo-workspace',formatVersion:'0.5.1',id,schema:schema.toJSON(),records:[...s.records.values()],relations:[...s.relations.values()],sources:[...s.sources.values()],views:structuredClone(views),contexts:structuredClone(contexts)};
@@ -21,7 +22,8 @@ export function importPack(pack:PortablePack):{id:string;editor:WorkspaceEditor;
  const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
  for(const record of snapshot.records.values()){const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);}
  for(const relation of snapshot.relations.values()){const valid=schema.validateRelation(relation,snapshot.records);if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);}
- return {id:pack.id,editor:new WorkspaceEditor(snapshot,schema),views:structuredClone(pack.views),contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(organization)};
+ const views=[...unique(pack.views,'view').values()].map(view=>new ViewEditor(view).view);
+ return {id:pack.id,editor:new WorkspaceEditor(snapshot,schema),views,contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(organization)};
 }
 
 /** Accept a domain schema or a workspace JSON file. Authored views are optional on text input. */

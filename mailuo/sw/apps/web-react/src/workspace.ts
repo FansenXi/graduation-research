@@ -7,7 +7,7 @@ import {mergePresentationPolicy,resolvePresentation,type PresentationConfig} fro
 import {exportPack,importPack,importWorkspaceJson,exportPackArchive,importPackArchive,type PortablePack} from '../../../packages/package-io/src/index.js';
 import {ViewEditor,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
 
-export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[]};
+export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[]};
 export const contextReferences=(snapshot:GraphSnapshot)=>({
   recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys()),
 });
@@ -15,12 +15,19 @@ export const contextReferences=(snapshot:GraphSnapshot)=>({
 function workspacePresentation(editor:WorkspaceEditor,view:ViewDefinition):PresentationConfig{
   return resolvePresentation(editor.schema.toJSON(),view);
 }
-function createWorkspace(id:string,editor:WorkspaceEditor, authoredView?:ViewDefinition, organization?:DataOrganization, contexts?:ResearchContextDocument[]):Workspace{
-  const viewEditor=new ViewEditor(authoredView??{id:'default',positions:{}});
+function createWorkspace(id:string,editor:WorkspaceEditor,authoredViews:ViewDefinition[]=[],organization?:DataOrganization,contexts?:ResearchContextDocument[]):Workspace{
+  const viewEditors=(authoredViews.length?authoredViews:[{id:'default',positions:{}}]).map(view=>new ViewEditor(view));
+  const viewEditor=viewEditors[0]!;
   const view=viewEditor.view;
-  return {id,editor,view,viewEditor,implicitView:authoredView===undefined,presentation:workspacePresentation(editor,view),organization,contexts};
+  return {id,editor,view,viewEditor,viewEditors,implicitView:authoredViews.length===0,presentation:workspacePresentation(editor,view),organization,contexts};
 }
 export function updateView(ws:Workspace,ops:Parameters<ViewEditor['transact']>[0]):void{ws.viewEditor.transact(ops);ws.view=ws.viewEditor.view;}
+export function selectWorkspaceView(ws:Workspace,id:string):Workspace{
+  const viewEditor=ws.viewEditors.find(candidate=>candidate.view.id===id);
+  if(!viewEditor||viewEditor===ws.viewEditor)return ws;
+  const view=viewEditor.view;
+  return {...ws,view,viewEditor,presentation:workspacePresentation(ws.editor,view)};
+}
 
 export const DEFAULT_PACK='history-of-science';
 const PACK_SEGMENT=/^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -67,7 +74,7 @@ export async function loadInitial(id=packName):Promise<Workspace>{
   const imported=importPack(pack);
   const refs={recordIds:new Set(records.map(record=>record.id)),relationIds:new Set(relations.map(relation=>relation.id)),sourceIds:new Set(sources.map(source=>source.id))};
   const contexts=contextDocuments?.length?parseResearchContextDocuments(contextDocuments,refs):undefined;
-  return createWorkspace(imported.id,imported.editor,imported.views[0],organization,contexts);
+  return createWorkspace(imported.id,imported.editor,imported.views,organization,contexts);
 }
 const STORE='mailuo-v05-workspace';
 /** The default workspace can reopen the previous local state. A sample opened explicitly has its own slot. */
@@ -109,13 +116,22 @@ function readContextVersions(raw:unknown):ResearchContextDocument[]|undefined{
   if(keys.size!==versions.length)throw Error('duplicate context version');
   return versions;
 }
-type SavedWorkspace={id?:string;implicitView?:boolean;session:ReturnType<WorkspaceEditor['exportSession']>;viewSession:ViewSession;organization?:DataOrganization|null;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[]};
+type SavedWorkspace={
+  id?:string;implicitView?:boolean;
+  session:ReturnType<WorkspaceEditor['exportSession']>;
+  viewSession:ViewSession;otherViewSessions?:ViewSession[];activeViewIndex?:number;
+  organization?:DataOrganization|null;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];
+};
 export async function saveLocal(workspace:Workspace):Promise<void>{
   const data:SavedWorkspace={
     id:workspace.id,implicitView:workspace.implicitView,
     session:workspace.editor.exportSession(),viewSession:workspace.viewEditor.exportSession(),
     organization:workspace.organization??null,contexts:workspace.contexts??[],contextVersions:workspace.contextVersions,
   };
+  if(workspace.viewEditors.length>1){
+    data.activeViewIndex=workspace.viewEditors.indexOf(workspace.viewEditor);
+    data.otherViewSessions=workspace.viewEditors.filter(editor=>editor!==workspace.viewEditor).map(editor=>editor.exportSession());
+  }
   const db=await openDb();
   try{
     await new Promise<void>((resolve,reject)=>{
@@ -136,6 +152,10 @@ export async function restoreLocal():Promise<Workspace|null>{
   if(!stored)return null;
   const value=stored as SavedWorkspace;
   const viewEditor=ViewEditor.restoreSession(value.viewSession);
+  const viewEditors=(value.otherViewSessions??[]).map(session=>ViewEditor.restoreSession(session));
+  const activeIndex=value.activeViewIndex??0;
+  if(!Number.isInteger(activeIndex)||activeIndex<0||activeIndex>viewEditors.length)throw Error('invalid saved view index');
+  viewEditors.splice(activeIndex,0,viewEditor);
   const editor=WorkspaceEditor.restoreSession(value.session);
   let organization=value.organization??undefined;
   let contexts:ResearchContextDocument[]|undefined;
@@ -152,7 +172,9 @@ export async function restoreLocal():Promise<Workspace|null>{
   }
   const view=viewEditor.view;
   if(value.contexts!==undefined)contexts=parseResearchContextDocuments(value.contexts,contextReferences(editor.snapshot));
-  return {id:value.id??legacyPack??'local.workspace',implicitView:value.implicitView??false,editor,view,viewEditor,presentation:workspacePresentation(editor,view),organization,contexts,contextVersions:readContextVersions(value.contextVersions)};
+  return {id:value.id??legacyPack??'local.workspace',implicitView:value.implicitView??false,
+    editor,view,viewEditor,viewEditors,presentation:workspacePresentation(editor,view),organization,contexts,
+    contextVersions:readContextVersions(value.contextVersions)};
 }
 function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
   const request=indexedDB.open(STORE,1);
@@ -160,7 +182,7 @@ function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
   request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
 });}
 export function serializeWorkspace(ws:Workspace){
-  const views=ws.implicitView&&!ws.viewEditor.canUndo?[]:[ws.view];
+  const views=ws.implicitView&&!ws.viewEditor.canUndo?[]:ws.viewEditors.map(editor=>editor.view);
   return {...exportPack(ws.id,ws.editor.snapshot,ws.editor.schema,views,ws.contexts??[]),organization:ws.organization,contextVersions:ws.contextVersions};
 }
 function workspaceFromImported(imported:ReturnType<typeof importPack>):Workspace{
@@ -170,7 +192,7 @@ function workspaceFromImported(imported:ReturnType<typeof importPack>):Workspace
     const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
     contexts=parseResearchContextDocuments(imported.contexts,refs);
   }
-  return {...createWorkspace(imported.id,imported.editor,imported.views[0],imported.organization,contexts),
+  return {...createWorkspace(imported.id,imported.editor,imported.views,imported.organization,contexts),
     contextVersions:readContextVersions(imported.contextVersions)};
 }
 export function parseWorkspace(textValue:string):Workspace{return workspaceFromImported(importWorkspaceJson(textValue,localId));}

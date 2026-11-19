@@ -9,8 +9,8 @@ export class ViewEditor {
   readonly history:ViewRevision[]=[];private revision=0;
   constructor(view:ViewDefinition){this.current=copy(view);this.validate(this.current);}
   private validate(view:ViewDefinition){
-    if(!view.id||!view.positions||typeof view.positions!=='object')throw Error('invalid view');
-    for(const [id,p] of Object.entries(view.positions))if(!id||!Number.isFinite(p.x)||!Number.isFinite(p.y))throw Error(`invalid position ${id}`);
+    if(typeof view?.id!=='string'||!view.id.trim()||!view.positions||typeof view.positions!=='object'||Array.isArray(view.positions))throw Error('invalid view');
+    for(const [id,p] of Object.entries(view.positions))if(!id||!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))throw Error(`invalid position ${id}`);
   }
   get view(){return copy(this.current);}
   get canUndo(){return !!this.past.length;}

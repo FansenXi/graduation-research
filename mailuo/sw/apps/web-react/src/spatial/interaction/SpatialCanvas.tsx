@@ -195,7 +195,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
    * the second rig as well.
    */
   const fittedRigRef=useRef<CameraRig|null>(null);
-  const fittedWorkspaceRef=useRef(props.workspaceId);
+  const fittedViewScopeRef=useRef(props.viewScopeId);
   /** Set as soon as the user gives any camera input; stops the layout-settling refit from overriding them. */
   const userInteractedRef=useRef(false);
   const refitTimerRef=useRef<number|null>(null);
@@ -442,10 +442,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     renderIdToEntityRef.current=new Map(adapter.projection.nodes.map(node=>[node.renderId,node.entityId]));
     const rigInstance=rigRef.current;
     if(!rigInstance)return;
-    if(fittedRigRef.current!==rigInstance||fittedWorkspaceRef.current!==props.workspaceId){
+    if(fittedRigRef.current!==rigInstance||fittedViewScopeRef.current!==props.viewScopeId){
       fittedRigRef.current=rigInstance;
-      if(fittedWorkspaceRef.current!==props.workspaceId){
-        fittedWorkspaceRef.current=props.workspaceId;
+      if(fittedViewScopeRef.current!==props.viewScopeId){
+        fittedViewScopeRef.current=props.viewScopeId;
         navigator.reset();
         userInteractedRef.current=false;
         detailArmedRef.current=false;
@@ -464,7 +464,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       };
       applyFrame();
       requestAnimationFrame(()=>{
-        if(!userInteractedRef.current&&fittedWorkspaceRef.current===props.workspaceId&&rigRef.current===rigInstance)applyFrame();
+        if(!userInteractedRef.current&&fittedViewScopeRef.current===props.viewScopeId&&rigRef.current===rigInstance)applyFrame();
       });
       if(propsRef.current.level!==overviewLevelRef.current){
         navigator.enterDetail(propsRef.current.contextEntryId??propsRef.current.selectedId);
@@ -475,7 +475,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // The entry animation already targets the research cluster; never start a second camera
     // animation mid-flight (it would add velocity and make 50ms continuity sampling look jumpy).
     if(pendingDetailFocusRef.current)pendingDetailFocusRef.current=null;
-  },[adapter,navigator,overviewLevel,props.workspaceId]);
+  },[adapter,navigator,overviewLevel,props.viewScopeId]);
 
   useEffect(()=>{
     const previous=levelRef.current;
