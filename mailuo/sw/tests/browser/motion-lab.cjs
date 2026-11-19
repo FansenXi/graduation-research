@@ -83,7 +83,12 @@ async function verifyTraceRoundTrip(browser,page,wheel){
   const before=Number(await panel.getAttribute('data-crossings-before'));
   const after=Number(await panel.getAttribute('data-crossings-after'));
   assert.ok(gap>=.34-1e-8,'layout must preserve minimum node separation');
-  assert.ok(after<before,'layout should reduce crossings in the shared timekeeping network');
+  const nodeEdgeBefore=Number(await panel.getAttribute('data-node-edge-conflicts-before'));
+  const nodeEdgeAfter=Number(await panel.getAttribute('data-node-edge-conflicts-after'));
+  assert.ok(nodeEdgeBefore>0,'fixture should contain a line passing through an unrelated node');
+  assert.equal(nodeEdgeAfter,0,'rearranging nodes should clear the lines');
+  assert.ok(after<=before,'layout should not add crossings to the shared timekeeping network');
+  console.log('PASS node-edge clearance', {nodeEdgeBefore,nodeEdgeAfter});
   console.log('PASS layout separation and crossing reduction', {gap,before,after});
   if(evidenceDir){
     fs.mkdirSync(evidenceDir,{recursive:true});

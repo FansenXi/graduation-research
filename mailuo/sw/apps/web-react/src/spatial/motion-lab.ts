@@ -2,7 +2,7 @@ import {layeredLayout} from '../../../../packages/layout-engine/src/local-layout
 import {loadInitial} from '../workspace';
 import {resolveRecordLabel} from '../presentation';
 import {
-  BufferGeometry, Color, Group, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial,
+  BufferGeometry, Color, Group, Line, LineBasicMaterial, Line3, Mesh, MeshBasicMaterial,
   PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import {BokehPass} from 'three/addons/postprocessing/BokehPass.js';
@@ -122,52 +122,59 @@ function countCrossings(nodes:Map<string,Mesh>,edges:MemberEdge[]){
   return count;
 }
 
-function reduceCrossings(nodes:Map<string,Mesh>,edges:MemberEdge[]){
-  const movable=[...nodes].filter(([id])=>!featuredIds.includes(id)).map(([,node])=>node);
-  const length=()=>edges.reduce((sum,{source,target})=>sum+nodes.get(source)!.position.distanceTo(nodes.get(target)!.position),0);
-  let crossings=countCrossings(nodes,edges),totalLength=length();
-  for(let pass=0;pass<2;pass++){
-    for(const [index,a] of movable.entries())for(const b of movable.slice(index+1)){
-      const position=a.position.clone();
-      a.position.copy(b.position);
-      b.position.copy(position);
-      const next=countCrossings(nodes,edges),nextLength=length();
-      if(next<crossings&&nextLength<=totalLength*1.15){
-        crossings=next;
-        totalLength=nextLength;
-      }else{
-        b.position.copy(a.position);
-        a.position.copy(position);
-      }
+function countNodeEdgeConflicts(nodes:Map<string,Mesh>,edges:MemberEdge[]){
+  const line=new Line3();
+  const closest=new Vector3();
+  let count=0;
+  for(const {source,target} of edges){
+    line.set(nodes.get(source)!.position,nodes.get(target)!.position);
+    for(const [id,node] of nodes){
+      if(id===source||id===target)continue;
+      line.closestPointToPoint(node.position,true,closest);
+      if(closest.distanceToSquared(node.position)<.18**2)count++;
     }
   }
-  return crossings;
+  return count;
 }
-function clipEdgeAtNodes(start:Vector3,end:Vector3,obstacles:Vector3[]){
-  // Allow for the largest selected sphere plus a small visual gap.
-  const clearance=.18;
-  const direction=end.clone().sub(start);
-  const length=direction.length();
-  if(length===0)return [];
-  direction.divideScalar(length);
-  const cuts=obstacles.flatMap(position=>{
-    const delta=position.clone().sub(start);
-    const along=delta.dot(direction);
-    const acrossSquared=Math.max(0,delta.lengthSq()-along*along);
-    if(acrossSquared>=clearance*clearance)return [];
-    const half=Math.sqrt(clearance*clearance-acrossSquared);
-    const from=Math.max(0,along-half),to=Math.min(length,along+half);
-    return from<to?[{from,to}]:[];
-  }).sort((a,b)=>a.from-b.from);
-  const points:Vector3[]=[];
-  const at=(distance:number)=>start.clone().addScaledVector(direction,distance);
-  let cursor=0;
-  for(const {from,to} of cuts){
-    if(from>cursor)points.push(at(cursor),at(from));
-    cursor=Math.max(cursor,to);
+
+function refineComposition(nodes:Map<string,Mesh>,edges:MemberEdge[]){
+  const movable=[...nodes].filter(([id])=>!featuredIds.includes(id)).map(([,node])=>node);
+  const length=()=>edges.reduce((sum,{source,target})=>sum+nodes.get(source)!.position.distanceTo(nodes.get(target)!.position),0);
+  const maxLength=length()*1.15;
+  let conflicts=countNodeEdgeConflicts(nodes,edges),crossings=countCrossings(nodes,edges);
+  for(let pass=0;pass<3;pass++){
+    for(const node of movable){
+      const origin=node.position.clone();
+      const best=origin.clone();
+      for(const radius of [MIN_MEMBER_GAP,2*MIN_MEMBER_GAP])for(let direction=0;direction<12;direction++){
+        const angle=direction*Math.PI/6;
+        node.position.set(origin.x+Math.cos(angle)*radius,origin.y+Math.sin(angle)*radius,0);
+        if([...nodes.values()].some(other=>other!==node&&other.position.distanceTo(node.position)<MIN_MEMBER_GAP))continue;
+        if(length()>maxLength)continue;
+        const nextConflicts=countNodeEdgeConflicts(nodes,edges);
+        const nextCrossings=countCrossings(nodes,edges);
+        if(nextConflicts<=conflicts&&nextCrossings<=crossings&&(nextConflicts<conflicts||nextCrossings<crossings)){
+          conflicts=nextConflicts;
+          crossings=nextCrossings;
+          best.copy(node.position);
+        }
+      }
+      node.position.copy(best);
+    }
   }
-  if(cursor<length)points.push(at(cursor),end);
-  return points;
+  for(const [index,a] of movable.entries())for(const b of movable.slice(index+1)){
+    const original=a.position.clone();
+    a.position.copy(b.position);
+    b.position.copy(original);
+    const next=countCrossings(nodes,edges);
+    if(next<crossings&&countNodeEdgeConflicts(nodes,edges)===conflicts&&length()<=maxLength){
+      crossings=next;
+    }else{
+      b.position.copy(a.position);
+      a.position.copy(original);
+    }
+  }
+  return {conflicts,crossings};
 }
 void loadInitial('history-seed').then(async workspace=>{
   const context=workspace.contexts?.find(document=>document.context.id==='context:timekeeping');
@@ -222,7 +229,10 @@ void loadInitial('history-seed').then(async workspace=>{
     return ids.length===2&&ids.every(id=>nodes.has(id))?[{source:ids[0]!,target:ids[1]!}]:[];
   });
   sectionPanel.dataset.crossingsBefore=String(countCrossings(nodes,renderedEdges));
-  sectionPanel.dataset.crossingsAfter=String(reduceCrossings(nodes,renderedEdges));
+  sectionPanel.dataset.nodeEdgeConflictsBefore=String(countNodeEdgeConflicts(nodes,renderedEdges));
+  const refined=refineComposition(nodes,renderedEdges);
+  sectionPanel.dataset.crossingsAfter=String(refined.crossings);
+  sectionPanel.dataset.nodeEdgeConflictsAfter=String(refined.conflicts);
   const points=[...nodes.values()].map(node=>node.position);
   sectionPanel.dataset.minimumGap=String(Math.min(...points.flatMap((a,index)=>points.slice(index+1).map(b=>a.distanceTo(b)))));
   for(const relation of relations.values()){
@@ -230,10 +240,8 @@ void loadInitial('history-seed').then(async workspace=>{
     if(ids.length<2||!ids.every(id=>nodes.has(id)))continue;
     const points=ids.map(id=>nodes.get(id)!.position);
     const center=points.reduce((sum,point)=>sum.add(point),new Vector3()).divideScalar(points.length);
-    const obstacles=[...nodes].filter(([id])=>!ids.includes(id)).map(([,node])=>node.position);
     for(const point of points){
-      const segments=clipEdgeAtNodes(point,center,obstacles);
-      const line=new LineSegments(new BufferGeometry().setFromPoints(segments),layers[2]!.lineMaterial);
+      const line=new Line(new BufferGeometry().setFromPoints([point,center]),layers[2]!.lineMaterial);
       line.userData.recordIds=ids;
       microGraph.add(line);
     }
