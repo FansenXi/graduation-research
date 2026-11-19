@@ -2,7 +2,7 @@ import {layeredLayout} from '../../../../packages/layout-engine/src/local-layout
 import {loadInitial} from '../workspace';
 import {resolveRecordLabel} from '../presentation';
 import {
-  BufferGeometry, Color, Group, Line, LineBasicMaterial, Mesh, MeshBasicMaterial,
+  BufferGeometry, Color, Group, Line, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial,
   PerspectiveCamera, Raycaster, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import {BokehPass} from 'three/addons/postprocessing/BokehPass.js';
@@ -143,6 +143,32 @@ function reduceCrossings(nodes:Map<string,Mesh>,edges:MemberEdge[]){
   }
   return crossings;
 }
+function clipEdgeAtNodes(start:Vector3,end:Vector3,obstacles:Vector3[]){
+  // Allow for the largest selected sphere plus a small visual gap.
+  const clearance=.18;
+  const direction=end.clone().sub(start);
+  const length=direction.length();
+  if(length===0)return [];
+  direction.divideScalar(length);
+  const cuts=obstacles.flatMap(position=>{
+    const delta=position.clone().sub(start);
+    const along=delta.dot(direction);
+    const acrossSquared=Math.max(0,delta.lengthSq()-along*along);
+    if(acrossSquared>=clearance*clearance)return [];
+    const half=Math.sqrt(clearance*clearance-acrossSquared);
+    const from=Math.max(0,along-half),to=Math.min(length,along+half);
+    return from<to?[{from,to}]:[];
+  }).sort((a,b)=>a.from-b.from);
+  const points:Vector3[]=[];
+  const at=(distance:number)=>start.clone().addScaledVector(direction,distance);
+  let cursor=0;
+  for(const {from,to} of cuts){
+    if(from>cursor)points.push(at(cursor),at(from));
+    cursor=Math.max(cursor,to);
+  }
+  if(cursor<length)points.push(at(cursor),end);
+  return points;
+}
 void loadInitial('history-seed').then(async workspace=>{
   const context=workspace.contexts?.find(document=>document.context.id==='context:timekeeping');
   if(!context)return;
@@ -204,8 +230,10 @@ void loadInitial('history-seed').then(async workspace=>{
     if(ids.length<2||!ids.every(id=>nodes.has(id)))continue;
     const points=ids.map(id=>nodes.get(id)!.position);
     const center=points.reduce((sum,point)=>sum.add(point),new Vector3()).divideScalar(points.length);
+    const obstacles=[...nodes].filter(([id])=>!ids.includes(id)).map(([,node])=>node.position);
     for(const point of points){
-      const line=new Line(new BufferGeometry().setFromPoints([point,center]),layers[2]!.lineMaterial);
+      const segments=clipEdgeAtNodes(point,center,obstacles);
+      const line=new LineSegments(new BufferGeometry().setFromPoints(segments),layers[2]!.lineMaterial);
       line.userData.recordIds=ids;
       microGraph.add(line);
     }
