@@ -14,6 +14,8 @@ function equal(a:unknown,b:unknown,seen=new WeakMap<object,object>()):boolean{
   return first.length===second.length&&first.every((key,index)=>key===second[index]&&
     equal((a as Record<string,unknown>)[key],(b as Record<string,unknown>)[key],seen));
 }
+/** Shared comparison for atomic cache and operation-history publication. */
+export const sameWorkspaceCache=equal;
 export function captureWorkspaceCache(workspace:Workspace):SavedWorkspace{
   const snapshot=captureLocalWorkspace(workspace);
   return workspace.localSnapshotSession===1?{...snapshot,localSnapshotSession:1}:snapshot;

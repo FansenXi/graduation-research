@@ -6,9 +6,10 @@ import {SemanticProjector,type SemanticConfig} from '../../../packages/projectio
 import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {WorkspaceEditor,type EditOperation} from '../../../packages/command-engine/src/index.js';
-import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,isDefaultLinkType,planCanvasLink,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,stageLayerAuthoring,stageSelectedLayerCopy,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type RelationDraftChoice,type RelationDraftPlan} from '../../../packages/workspace-commands/src/index.js';
+import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,isDefaultLinkType,planCanvasLink,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,stageLayerAuthoring,stageSelectedLayerCopy,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
+import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,type CanvasNodeBaseline,type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
-import {contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolvePresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
@@ -30,6 +31,7 @@ import {LocalCheckpointMenu} from './LocalCheckpointMenu';
 import {ProjectFileControls} from './ProjectFileControls';
 import {loadProjectRecoverySource,markProjectWorkspaceCache,prepareProjectOpenCache,readProjectCacheMarker,type ProjectOpenDetails,type ProjectOpenPreparation,type ProjectWorkspaceOrigin} from './project-file-adapter';
 import {captureWorkspaceCache,createWorkspaceCache,loadNewWorkspaceOrigin,saveWorkspaceCache,workspaceCacheMatches} from './app-project-cache';
+import {createBrowserWorkspaceHistoryStore,createWorkspaceHistoryApi} from './workspace-history-store';
 import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
 import {useAuthoredCanvas} from './useAuthoredCanvas';
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
@@ -53,7 +55,7 @@ import {readSharedWorkspace,saveSharedRelation,usesSharedWorkspace} from './shar
 import {closestRelationLines,relationWeight,segmentDistanceSquared,type RelationLineHit,type SelectRelationLine} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,createInitialAuthoredLayer,inspectAuthoredDisplay,planNodeDisplayOffset,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,createAuthoredLayerWithDepth,createInitialAuthoredLayer,inspectAuthoredDisplay,planNodeDisplayOffset,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {readForcedRenderer,webglSupport} from './spatial/quality';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,RendererMode,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
@@ -461,6 +463,8 @@ function App(){
   const setWs=(value:Workspace|null)=>{setWorkspace(value);setRevision(previous=>previous+1);};
   const [workspaceCacheKey,setWorkspaceCacheKey]=useState(localWorkspaceKey),cacheKeyRef=useRef(localWorkspaceKey);
   const cacheBaselines=useRef(new Map<string,unknown>()),cacheQueue=useRef<Promise<void>>(Promise.resolve());
+  const unifiedHistory=useRef<{key:string;api:WorkspaceHistoryApi;session:WorkspaceSession}|undefined>(undefined);
+  const [historyState,setHistoryState]=useState<{key:string;canUndo:boolean;canRedo:boolean}>();
   const projectCacheFlags=useRef(new Map<string,boolean>());
   const [projectSessionId,setProjectSessionId]=useState<string>(),[projectOrigin,setProjectOrigin]=useState<ProjectWorkspaceOrigin>();
   const [projectRecoverySha,setProjectRecoverySha]=useState<string>(),[projectReadOnly,setProjectReadOnly]=useState(false);
@@ -1114,9 +1118,86 @@ function App(){
       writingWorkspace.current=false;
     }
   }
+  function usesUnifiedHistory(current:Workspace){return !shared&&current.exchangeState?.raw.formatVersion==='0.5.3';}
+  function withNewLayerDepth(current:Workspace,config:AuthoredDisplayConfig):AuthoredDisplayConfig{
+    const before=inspectAuthoredDisplay(current.view);
+    if(before.status==='occupied')throw Error('图层字段已被其他数据占用');
+    const oldIds=new Set(before.status==='authored'?before.config.layers.map(layer=>layer.id):[]);
+    let working:AuthoredDisplayConfig={...config,layers:config.layers.filter(layer=>oldIds.has(layer.id))};
+    for(const layer of config.layers){
+      if(oldIds.has(layer.id))continue;
+      working=Object.hasOwn(layer,'mailuoLayerDepth')?{...working,layers:[...working.layers,layer]}:
+        createAuthoredLayerWithDepth(working,layer);
+    }
+    const byId=new Map(working.layers.map(layer=>[layer.id,layer]));
+    return {...config,layers:config.layers.map(layer=>byId.get(layer.id)!)};
+  }
+  function historyApiFor(key:string){
+    return createWorkspaceHistoryApi(createBrowserWorkspaceHistoryStore({key,
+      expectedWorkspace:()=>cacheBaselines.current.get(key) as SavedWorkspace|undefined,
+      stillCurrent:()=>cacheKeyRef.current===key,
+      onPublish:saved=>{cacheBaselines.current.set(key,saved);},
+    }));
+  }
+  async function bindHistory(current:Workspace){
+    const key=cacheKeyRef.current,cached=unifiedHistory.current;
+    if(cached?.key===key&&cached.session.workspaceId===current.id)return cached;
+    await cacheQueue.current;
+    const api=historyApiFor(key);
+    let session:WorkspaceSession;
+    try{session=await api.loadWorkspaceSession(current.id);}
+    catch(error){
+      if(!(error instanceof Error)||!error.message.includes('history workspace is unavailable'))throw error;
+      await saveScopedWorkspace(current,key);
+      session=await api.startWorkspaceSession(current.id,await materializeWorkspace(current));
+    }
+    if(key!==cacheKeyRef.current)throw Error('工作区已切换，请重新操作');
+    const binding={key,api,session};unifiedHistory.current=binding;
+    setHistoryState({key,canUndo:session.canUndo,canRedo:session.canRedo});
+    return binding;
+  }
+  async function commitUnifiedHistory(current:Workspace,action:HistoryAction){
+    if(!usesUnifiedHistory(current)||projectReadOnly)throw Error('当前工作区不能使用统一操作历史');
+    if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
+    writingWorkspace.current=true;clearTimeout(autoSaveTimer.current);
+    try{
+      const binding=await bindHistory(current);
+      if(!sameValue(await materializeWorkspace(current),binding.session.workspace))
+        throw Error('工作区包含尚未纳入统一历史的修改，请保留草稿并重新打开');
+      const request={workspaceId:current.id,expectedRevision:binding.session.revision,requestId:crypto.randomUUID(),action};
+      const plan=await binding.api.prepareHistoryAction(binding.session,request);
+      const result=await binding.api.commitHistoryAction(binding.session,plan);
+      binding.session=result.session;
+      const saved=cacheBaselines.current.get(binding.key) as SavedWorkspace|undefined;
+      if(!saved)throw Error('已提交的工作区缓存不可用，请重新打开');
+      const next=workspaceFromLocalSession(saved);
+      latestWorkspace.current=next;setWs(next);
+      setHistoryState({key:binding.key,canUndo:result.session.canUndo,canRedo:result.session.canRedo});
+    }finally{writingWorkspace.current=false;}
+  }
+  useEffect(()=>{
+    unifiedHistory.current=undefined;setHistoryState(undefined);
+    if(!ws||!usesUnifiedHistory(ws)||projectReadOnly)return;
+    const key=workspaceCacheKey,id=ws.id,api=historyApiFor(key);let active=true;
+    void api.loadWorkspaceSession(id).then(session=>{
+      if(!active||cacheKeyRef.current!==key)return;
+      unifiedHistory.current={key,api,session};setHistoryState({key,canUndo:session.canUndo,canRedo:session.canRedo});
+    }).catch(error=>{
+      if(active&&!(error instanceof Error&&error.message.includes('history workspace is unavailable')))
+        setNotice(`无法恢复操作历史：${error instanceof Error?error.message:String(error)}`);
+    });
+    return ()=>{active=false;};
+  },[workspaceCacheKey,workspace?.id,workspace?.exchangeState?.raw.formatVersion,projectReadOnly,shared]);
   async function commitLayerCreation(current:Workspace,input:LayerCreationInput){
     if(latestWorkspace.current!==current||writingWorkspace.current)throw Error('工作区已变化，请重新操作。');
     const staged=stageLayerAuthoring(current.editor,current.viewEditor,input);
+    if(usesUnifiedHistory(current)){
+      const display=inspectAuthoredDisplay(staged.viewEditor.view);
+      if(display.status!=='authored')throw Error('新建的图层显示不可用');
+      await commitUnifiedHistory(current,{kind:'edit',operations:[...input.graphOperations,{type:'view.edit',viewId:current.view.id,
+        operations:[{type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:withNewLayerDepth(current,display.config)}]}]});
+      return;
+    }
     const next:Workspace={...current,editor:staged.editor,view:staged.viewEditor.view,viewEditor:staged.viewEditor,
       presentation:resolvePresentation(staged.editor.schema.toJSON(),staged.viewEditor.view),
       viewEditors:current.viewEditors.map(view=>view===current.viewEditor?staged.viewEditor:view),implicitView:false,
@@ -1163,6 +1244,12 @@ function App(){
   }
   async function persistViewChange(edit:WorkspaceViewEdit){
     if(!ws)return;
+    if(usesUnifiedHistory(ws)){
+      await commitUnifiedHistory(ws,edit==='undo'||edit==='redo'?{kind:edit}:
+        {kind:'edit',operations:[{type:'view.edit',viewId:ws.view.id,operations:[edit]}]});
+      if(mode==='position')clearEditorDraft();
+      setNotice(edit==='undo'?'已撤销':edit==='redo'?'已重做':'已保存布局');return;
+    }
     const next=stageWorkspaceViewEdit(ws,edit);
     if(next===ws)return;
     await saveWorkspaceState(next);
@@ -1571,9 +1658,10 @@ function App(){
         if(!current||writingWorkspace.current||JSON.stringify([current.editor.exportSession(),current.viewEditor.exportSession()])!==session.workspaceToken)
           throw Error('工作区已变化，请重新移动。');
         const operation=planNodeDisplayOffset(current.view,session.nodeDisplayIds,session.baseByDisplay,session.delta);
-        const next=stageWorkspaceViewEdit(current,operation);
         pendingDragPositions.current=operation.items.map(item=>({id:item.id,position:item.position!}));
-        await saveWorkspaceState(next);
+        if(usesUnifiedHistory(current))await commitUnifiedHistory(current,{kind:'edit',operations:[{
+          type:'view.edit',viewId:current.view.id,operations:[operation]}]});
+        else await saveWorkspaceState(stageWorkspaceViewEdit(current,operation));
         setNotice(`已移动 ${operation.items.length} 个节点显示`);
       }catch(error){pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);
         setNotice(`节点未移动：${error instanceof Error?error.message:String(error)}`);}
@@ -1596,8 +1684,9 @@ function App(){
     if(!ws||!authoredConfig)return;
     try{
       const next={...authoredConfig,layers:authoredConfig.layers.map(layer=>layer.id===id?{...layer,visible}:layer)};
-      const changed=stageWorkspaceViewEdit(ws,{type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:next});
-      await saveWorkspaceState(changed);
+      const operation={type:'view.setting' as const,key:AUTHORED_DISPLAY_KEY,value:next};
+      if(usesUnifiedHistory(ws))await commitUnifiedHistory(ws,{kind:'edit',operations:[{type:'view.edit',viewId:ws.view.id,operations:[operation]}]});
+      else await saveWorkspaceState(stageWorkspaceViewEdit(ws,operation));
       if(!visible&&revealedEditingLayer===id)setEditingReveal(undefined);
       if(activeLine?.layerId===id&&!visible)clearRelationSelection();
       setNotice(`已${visible?'显示':'隐藏'}「${layerName(id)}」`);
@@ -1668,8 +1757,10 @@ function App(){
     const current=latestWorkspace.current;
     if(!current||writingWorkspace.current)return;
     try{
-      const next=stageWorkspaceViewEdit(current,{type:'layer.move',id,index});
-      await saveWorkspaceState(next);setNotice(`已调整「${layerName(id)}」的顺序，可撤销。`);
+      const operation={type:'layer.move' as const,id,index};
+      if(usesUnifiedHistory(current))await commitUnifiedHistory(current,{kind:'edit',operations:[{type:'view.edit',viewId:current.view.id,operations:[operation]}]});
+      else await saveWorkspaceState(stageWorkspaceViewEdit(current,operation));
+      setNotice(`已调整「${layerName(id)}」的顺序，可撤销。`);
     }catch(error){setNotice(`未能调整图层顺序：${String(error)}`);}
   }
   function relationName(id:string){
@@ -1757,8 +1848,9 @@ function App(){
   }
   async function saveAuthoredLayers(config:AuthoredDisplayConfig){
     if(!ws)return;
-    const staged=stageWorkspaceViewEdit(ws,{type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:config});
-    await saveWorkspaceState(staged);
+    const operation={type:'view.setting' as const,key:AUTHORED_DISPLAY_KEY,value:usesUnifiedHistory(ws)?withNewLayerDepth(ws,config):config};
+    if(usesUnifiedHistory(ws))await commitUnifiedHistory(ws,{kind:'edit',operations:[{type:'view.edit',viewId:ws.view.id,operations:[operation]}]});
+    else await saveWorkspaceState(stageWorkspaceViewEdit(ws,operation));
     if(!authoredConfig){
       setContextId('');setContextView(undefined);setEntryAnchor('');setUnitScope(undefined);setUnitTrail([]);setReturnPath(undefined);
     }
@@ -1982,12 +2074,25 @@ function App(){
       executeGraphBatch(ed,[{type:'schema.migrate',value:{next:entry,drop:removedSchemaFields.map(field=>field.id),defaults}}]);
     }
     else executeGraphBatch(ed,[{type:'schema.publish',value:entry}]);setTypeId(entry.id);setMode('record');});
-  const modifySelectedRecord=()=>transact(ed=>{
-    if(!selectedRecord)throw Error('请先选择一条记录');
-    const type=ed.schema.getRecordType(selectedRecord.typeId)!;
-    const fields=applyFieldDraft(type.fields,values,selectedRecord.fields);
-    executeGraphBatch(ed,[{type:'record.upsert',expectedRevision:selectedRecord.revision??0,value:{...selectedRecord,fields}}]);
-  });
+  const modifySelectedRecord=()=>{
+    if(ws&&usesUnifiedHistory(ws)){
+      void (async()=>{try{
+        if(!selectedRecord)throw Error('请先选择一条记录');
+        const type=ws.editor.schema.getRecordType(selectedRecord.typeId)!;
+        const fields=applyFieldDraft(type.fields,values,selectedRecord.fields);
+        await commitUnifiedHistory(ws,{kind:'edit',operations:[{type:'record.upsert',
+          expectedRevision:selectedRecord.revision??0,value:{...selectedRecord,fields}}]});
+        clearEditorDraft();setNotice('已更新工作区');
+      }catch(error){setNotice(`操作未执行：${String(error)}`);}})();
+      return;
+    }
+    transact(ed=>{
+      if(!selectedRecord)throw Error('请先选择一条记录');
+      const type=ed.schema.getRecordType(selectedRecord.typeId)!;
+      const fields=applyFieldDraft(type.fields,values,selectedRecord.fields);
+      executeGraphBatch(ed,[{type:'record.upsert',expectedRevision:selectedRecord.revision??0,value:{...selectedRecord,fields}}]);
+    });
+  };
   const editSelected=()=>{if(!selectedRecord)return;setTypeId(selectedRecord.typeId);setValues(Object.fromEntries(Object.entries(selectedRecord.fields).map(([k,v])=>[k,fieldText(v)])));setMode('record');};
   function loadSource(id:string){
     const source=snapshot?.sources.get(id);
@@ -2010,6 +2115,10 @@ function App(){
   async function updateUndo(direction:'undo'|'redo'){
     if(!ws||projectReadOnly||writingWorkspace.current)return;
     try{
+      if(usesUnifiedHistory(ws)){
+        await commitUnifiedHistory(ws,{kind:direction});
+        setNotice(direction==='undo'?'已撤销':'已重做');return;
+      }
       const next=stageWorkspaceGraphHistory(ws,direction);
       if(next===ws)return;
       if(ws.exchangeState)checkCitationReferencesAfterGraphEdit(ws.exchangeState,next.editor.snapshot);
@@ -2215,7 +2324,7 @@ function App(){
           setWs(ws?selectWorkspaceView(next.workspace,ws.view.id):next.workspace);
           setNotice(notice);
         }}/></>:
-        <><button onClick={()=>updateUndo('undo')} disabled={!!canvasCreateDraft||projectReadOnly||projectPreparing||!ws?.editor.canUndo||copyPanelOpen}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!!canvasCreateDraft||projectReadOnly||projectPreparing||!ws?.editor.canRedo||copyPanelOpen}>重做</button>
+        <><button onClick={()=>updateUndo('undo')} disabled={!!canvasCreateDraft||projectReadOnly||projectPreparing||!(ws&&usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canUndo:ws?.editor.canUndo)||copyPanelOpen}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!!canvasCreateDraft||projectReadOnly||projectPreparing||!(ws&&usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canRedo:ws?.editor.canRedo)||copyPanelOpen}>重做</button>
           <LocalCheckpointMenu key={workspaceCacheKey} slot={workspaceCacheKey} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}
             getWorkspace={()=>{if(cacheKeyRef.current!==workspaceCacheKey)throw Error('工作区已切换');return currentLocalCheckpointWorkspace();}}
             beforeAction={()=>{if(cacheKeyRef.current!==workspaceCacheKey)throw Error('工作区已切换');return saveScopedWorkspace(currentLocalCheckpointWorkspace(),workspaceCacheKey);}}/>
