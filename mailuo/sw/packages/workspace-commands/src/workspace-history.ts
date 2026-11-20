@@ -259,7 +259,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         if(!sameValue(request,saved))throw Error('history request changed during preview');
         const replay:PreparedHistoryAction={workspaceId:saved.workspaceId,baseRevision:saved.expectedRevision,
           requestId:saved.requestId,action:clone(saved.action),changes:[]};
-        plans.set(replay,{publicPlan:clone(replay),base:clone(base),request:saved,requestDigest});return replay;
+        plans.set(replay,{publicPlan:clone(replay),base:clone(base),request:saved,requestDigest});return freeze(replay);
       }
       if(saved.expectedRevision!==base.state.revision)throw Error('history request workspace or revision is invalid');
       const result=await applyAction(base.state,saved.action);
@@ -267,37 +267,38 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const plan:PreparedHistoryAction={workspaceId:saved.workspaceId,baseRevision:saved.expectedRevision,requestId:saved.requestId,
         action:clone(saved.action),changes:result.changes};
       plans.set(plan,{publicPlan:clone(plan),base:clone(base),request:saved,requestDigest});
-      return plan;
+      return freeze(plan);
     },
     async commitHistoryAction(session,prepared):Promise<HistoryCommitResult>{
       const supplied=captured(session),plan=plans.get(prepared);
       if(!plan||!sameValue(prepared,plan.publicPlan))throw Error('history preview or request changed');
       if(supplied.state.workspaceId!==plan.base.state.workspaceId)throw Error('history workspace identity changed');
+      const capturedPreview=plan.publicPlan;
       const authority=await current(plan.base.state.workspaceId);
-      const previous=authority.state.receipts.find(item=>item.requestId===prepared.requestId);
+      const previous=authority.state.receipts.find(item=>item.requestId===capturedPreview.requestId);
       const baseDigest=await digest(plan.base.serialized);
       if(previous){
-        const replay=await store.compareAndSwap({workspaceId:prepared.workspaceId,expectedRevision:prepared.baseRevision,
-          expectedDigest:baseDigest,requestId:prepared.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized:authority.serialized});
+        const replay=await store.compareAndSwap({workspaceId:capturedPreview.workspaceId,expectedRevision:capturedPreview.baseRevision,
+          expectedDigest:baseDigest,requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized:authority.serialized});
         if(replay.status==='request-conflict')throw Error('history request ID was reused with different content');
         if(replay.status!=='replayed')throw Error('history request replay is stale');
         const state=await parse(replay.currentSerialized);
-        return {session:makeSession(state,replay.currentSerialized),receipt:{requestId:prepared.requestId,committedRevision:replay.committedRevision,replayed:true}};
+        return {session:makeSession(state,replay.currentSerialized),receipt:{requestId:capturedPreview.requestId,committedRevision:replay.committedRevision,replayed:true}};
       }
-      if(supplied.state.revision!==prepared.baseRevision||authority.state.revision!==prepared.baseRevision||
+      if(supplied.state.revision!==capturedPreview.baseRevision||authority.state.revision!==capturedPreview.baseRevision||
         authority.serialized!==plan.base.serialized)throw Error('history preview is stale: revision or baseline changed');
       const applied=await applyAction(plan.base.state,plan.publicPlan.action);
       if(!sameValue(applied.changes,plan.publicPlan.changes))throw Error('history preview changed');
       applied.state.revision++;
-      applied.state.receipts.push({requestId:prepared.requestId,requestDigest:plan.requestDigest,committedRevision:applied.state.revision});
+      applied.state.receipts.push({requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:applied.state.revision});
       const nextSerialized=await serialize(applied.state);
-      const result=await store.compareAndSwap({workspaceId:prepared.workspaceId,expectedRevision:prepared.baseRevision,
-        expectedDigest:baseDigest,requestId:prepared.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized});
+      const result=await store.compareAndSwap({workspaceId:capturedPreview.workspaceId,expectedRevision:capturedPreview.baseRevision,
+        expectedDigest:baseDigest,requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized});
       if(result.status==='stale')throw Error('history preview is stale: revision or baseline changed');
       if(result.status==='request-conflict')throw Error('history request ID was reused with different content');
       if(!('committedRevision' in result))throw Error('invalid history store response');
       const state=await parse(result.currentSerialized);
-      return {session:makeSession(state,result.currentSerialized),receipt:{requestId:prepared.requestId,
+      return {session:makeSession(state,result.currentSerialized),receipt:{requestId:capturedPreview.requestId,
         committedRevision:result.committedRevision,replayed:result.status==='replayed'}};
     },
     serializeWorkspaceSession(session){return captured(session).serialized;},

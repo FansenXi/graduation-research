@@ -69,8 +69,7 @@ test('copy rejects nested plan or citation tampering and a changed baseline atom
   assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
   assert.ok(plan.citations.length>0);
   const prepared=await api.prepareHistoryAction(session,req(session,'nested',{kind:'copy-selection',plan}));
-  prepared.action.plan.request.targets[0].newLayer.mailuoLayerDepth.depth=-99;
-  await assert.rejects(api.commitHistoryAction(session,prepared),/copy|preview|stale|changed|plan|复制|预览/i);
+  assert.throws(()=>{prepared.action.plan.request.targets[0].newLayer.mailuoLayerDepth.depth=-99;},TypeError);
   assert.deepEqual((await api.loadWorkspaceSession(workspaceId)).workspace,initial);
   for(const mutate of [p=>{p.citations[0].newCitationId='copy:forged-citation';},
     p=>{p.baseline.sourceVersions[0].pages[0].text='altered evidence';}]){

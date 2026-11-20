@@ -20,7 +20,7 @@ export interface HistoryRequest {
   readonly action:HistoryAction;
 }
 
-/** A prepared action is inspected for display; the implementation must verify its complete baseline at commit. */
+/** A prepared action and its nested data are frozen for display and checked against the complete baseline at commit. */
 export interface PreparedHistoryAction {
   readonly workspaceId:string;
   readonly baseRevision:number;
