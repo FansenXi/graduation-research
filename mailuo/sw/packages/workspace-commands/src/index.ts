@@ -5,11 +5,13 @@ import {ViewEditor,type AuthoredDisplayGraph,type ViewOp} from '../../view-engin
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
+import {assertDeletionReferences} from './deletion-references.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
 
 /** Graph edits reuse the command engine and do not define a new package format. */
 export type GraphOperation = Extract<EditOperation,{type:keyof typeof graphCommandRegistry}>;
+export type GraphDeletion = Extract<GraphOperation,{type:'record.delete'|'relation.delete'}>;
 export type GraphKind = 'record'|'relation'|'source'|'record-type'|'relation-type';
 export type GraphValue = RecordEntity|RelationEntity|SourceEntity|TypeDefinition|RelationTypeDefinition;
 export type PresentValue = {present:false}|{present:true;value:GraphValue};
@@ -79,6 +81,11 @@ function parseGraphOperation(item:unknown,where:string):GraphOperation{
   const op=object(item,where);
   if(!hasCommand(graphCommandRegistry,op.type))throw Error(`${where}.type is not supported`);
   validateKeys(op,where,graphCommandRegistry[op.type]);
+  if(op.type==='record.delete'||op.type==='relation.delete'){
+    nonempty(op.id,`${where}.id`);
+    if(op.expectedRevision!==undefined)integer(op.expectedRevision,`${where}.expectedRevision`,0);
+    return structuredClone(op) as GraphDeletion;
+  }
   const value=object(op.value,`${where}.value`);
   if(op.type==='schema.publish'||op.type==='schema.relation.publish'){
     schemaType(value,`${where}.value`,op.type==='schema.relation.publish');
@@ -136,6 +143,7 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
     }else{
       nonempty(op.id,`${location}.id`);
       if(op.id==='__proto__')throw Error(`${location}.id is reserved`);
+      if(op.type==='layer.move')integer(op.index,`${location}.index`,0);
       if(op.type==='position.set')for(const coordinate of ['x','y'])
         if(typeof op[coordinate]!=='number'||!Number.isFinite(op[coordinate]))throw Error(`${location}.${coordinate} must be finite`);
     }
@@ -255,9 +263,9 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
   const after=editor.snapshot,afterSchema=editor.schema.toJSON();
   const targets=new Map<string,{kind:GraphKind;id:string}>();
   for(const op of graphOperations){
-    const kind:GraphKind=op.type==='record.upsert'?'record':op.type==='relation.upsert'?'relation':op.type==='source.upsert'?'source':
+    const kind:GraphKind=op.type==='record.upsert'||op.type==='record.delete'?'record':op.type==='relation.upsert'||op.type==='relation.delete'?'relation':op.type==='source.upsert'?'source':
       op.type==='schema.relation.publish'?'relation-type':'record-type';
-    const id=op.type==='schema.migrate'?op.value.next.id:op.value.id;
+    const id=op.type==='record.delete'||op.type==='relation.delete'?op.id:op.type==='schema.migrate'?op.value.next.id:op.value.id;
     targets.set(JSON.stringify([kind,id]),{kind,id});
   }
   // A migration changes every matching record even when there is no record.upsert operation.
@@ -333,5 +341,7 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
           after:{present:true,value:structuredClone(next)},versionsAdded:structuredClone(versionsAdded)});
     }
   }
+  const deletes=graphOperations.filter((op):op is GraphDeletion=>op.type==='record.delete'||op.type==='relation.delete');
+  if(deletes.length)assertDeletionReferences(workspace,after,deletes);
   return {workspace,changes};
 }

@@ -244,7 +244,7 @@ export interface SpatialCanvasProps {
   reducedMotion:boolean;
   motion:MotionConfig;
   handleRef:{current:SpatialHandle|null};
-  onSelect:(recordId:string|null)=>void;
+  onSelect:(recordId:string|null,renderId?:string)=>void;
   selectedRelationId?:string|null;
   selectedRelationRenderId?:string|null;
   relationIds?:ReadonlySet<string>;
@@ -281,7 +281,7 @@ export interface SpatialWorkspaceProps {
   inspectorOpen:boolean;
   inspectorSide:'right'|'bottom';
   reducedMotion:boolean;
-  onSelect:(recordId:string|null)=>void;
+  onSelect:(recordId:string|null,renderId?:string)=>void;
   selectedRelationId?:string|null;
   selectedRelationRenderId?:string|null;
   onSelectRelation?:SelectRelationLine;

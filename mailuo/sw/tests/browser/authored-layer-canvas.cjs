@@ -117,7 +117,24 @@ async function run(){
     await scope.getByText('display:letter:people',{exact:true}).waitFor();
     await scope.getByText('recipient',{exact:true}).first().waitFor();
     await scope.getByText('relation:letter',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'关闭关系详情'}).click();
+    await page.getByRole('button',{name:'删除共享关系',exact:true}).click();
+    const deletion=page.getByRole('region',{name:'删除确认'});
+    await deletion.getByRole('alert').filter({hasText:'仍引用该记录或关系'}).waitFor();
+    await deletion.getByRole('button',{name:'关闭',exact:true}).click();
+    await page.getByRole('button',{name:'移除此分支',exact:true}).click();
+    await page.getByRole('button',{name:'确认移除分支',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已移除此关系分支'}).waitFor();
+    const branchExport=page.waitForEvent('download');
+    await page.getByRole('button',{name:'导出 ZIP',exact:true}).click();
+    const branchFiles=decodeZip(fs.readFileSync(await(await branchExport).path()));
+    const remaining=JSON.parse(branchFiles['views.json'])[0].authoredDisplay.relationDisplays;
+    assert.deepEqual(remaining[0],view.authoredDisplay.relationDisplays[0]);
+    assert.deepEqual(remaining[1].branches,view.authoredDisplay.relationDisplays[1].branches.filter(item=>item.id!=='recipient'));
+    assert.deepEqual(JSON.parse(branchFiles['relations.json']),input.relations);
+    assert.deepEqual(JSON.parse(branchFiles['sources.json']),input.sources);
+    await page.getByRole('button',{name:'编辑图层',exact:true}).click();
+    await page.getByRole('button',{name:'撤销视图修改',exact:true}).click();
+    await page.getByRole('complementary',{name:'图层编辑器'}).waitFor({state:'hidden'});
 
     await layers.getByRole('button',{name:'通信',exact:true}).click();
     await page.getByRole('status').filter({hasText:'已隐藏「通信」'}).waitFor();

@@ -132,3 +132,27 @@
 .relation-pick-hint { margin: 4px 0 0; }
 .canvas-frame[data-picking-relation-role] canvas { cursor: crosshair; }
 .canvas-frame[data-picking-relation-role] canvas:active { cursor: grabbing; }
+
+.workspace-start { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.workspace-start-content { width: min(100%, 360px); }
+.workspace-start h1 { margin: 0 0 25px; font-size: 36px; font-weight: 550; letter-spacing: .12em; }
+.workspace-start-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.workspace-start-actions button { min-height: 44px; margin: 0; padding: 8px 16px; }
+.workspace-start-import { border: 1px solid #53636f; border-radius: 4px; background: #18242d; color: #e6e6df; }
+.workspace-start-content p { margin: 15px 0; color: #acbac2; font-size: 13px; line-height: 1.55; }
+.workspace-start-content a { color: #d7c49d; font-size: 13px; text-underline-offset: 3px; }
+.workspace-start-content [role=alert] { color: #efae9c; overflow-wrap: anywhere; }
+.workspace-home { border: 0; padding: 0; background: transparent; color: inherit; font-weight: inherit; letter-spacing: inherit; }
+.layer-order-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; }
+.layer-order-controls span { flex-basis: 100%; color: #aebac0; font-size: 12px; }
+.layer-remove-preview { margin-top: 10px; padding: 10px; border: 1px solid #79574f; border-radius: 4px; }
+.layer-remove-preview p { margin: 0 0 8px; font-size: 12px; line-height: 1.5; }
+.zoom-chip.destructive-action { color: #efb09d; }
+.record-selection-actions { position: absolute; right: 20px; top: 20px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: min(286px,calc(100% - 40px)); padding: 12px; border: 1px solid #46565e; border-radius: 5px; background: #17232b; }
+.record-selection-actions strong { flex-basis: 100%; font-size: 14px; overflow-wrap: anywhere; }
+.record-selection-actions span,.record-selection-actions small { flex-basis: 100%; color: #aebac0; font-size: 12px; }
+@media(max-width:720px) { .record-selection-actions { top: auto; bottom: 92px; right: 12px; } }
+.relation-edit-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 14px; }
+.graph-deletion-confirm { position: absolute; z-index: 6; top: 18px; right: 18px; width: min(345px,calc(100% - 36px)); padding: 14px; color: #e4dfdc; background: #202829; border: 1px solid #886155; border-radius: 5px; }
+.graph-deletion-confirm h2 { margin: 0; font-size: 15px; }
+.graph-deletion-confirm p { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
