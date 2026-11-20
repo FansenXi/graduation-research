@@ -35,6 +35,12 @@ export interface HistoryCommitResult {
   readonly receipt:{readonly requestId:string;readonly committedRevision:number;readonly replayed:boolean};
 }
 
+export interface WorkspaceHistoryInspection extends WorkspaceSession {
+  /** SHA-256 of the exact UTF-8 serialized session, for the storage comparison. */
+  readonly digest:string;
+  readonly receipts:readonly {readonly requestId:string;readonly requestDigest:string;readonly committedRevision:number}[];
+}
+
 /**
  * Hosts atomically compare the revision and SHA-256 of the exact UTF-8 serialized
  * baseline, publish the new serialized session, and persist its request receipt.
@@ -47,7 +53,7 @@ export interface WorkspaceHistoryStore {
   read(workspaceId:string):Promise<{readonly revision:number;readonly serialized:string}|undefined>;
   create(workspaceId:string,serialized:string):Promise<void>;
   compareAndSwap(input:{readonly workspaceId:string;readonly expectedRevision:number;readonly expectedDigest:string;
-    readonly requestId:string;readonly requestDigest:string;readonly nextSerialized:string}):Promise<
+    readonly requestId:string;readonly requestDigest:string;readonly request:HistoryRequest;readonly nextSerialized:string}):Promise<
       {readonly status:'committed'|'replayed';readonly committedRevision:number;readonly currentSerialized:string}|
       {readonly status:'stale'|'request-conflict';readonly currentSerialized:string}
     >;

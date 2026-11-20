@@ -85,3 +85,22 @@ test('copy rejects nested plan or citation tampering and a changed baseline atom
   const expected=clone(initial);expected.records[0].fields.name='甲修订';expected.records[0].revision=1;
   assert.deepEqual((await api.loadWorkspaceSession(workspaceId)).workspace,expected);
 });
+
+test('a request retried after cache restoration returns the newest session and original receipt',async()=>{
+  const initial=await original(),api=commands.createWorkspaceHistoryApi();
+  let session=await api.startWorkspaceSession(workspaceId,initial);
+  const firstRequest=req(session,'retry-after-reopen',rename(initial));
+  session=(await api.commitHistoryAction(session,await api.prepareHistoryAction(session,firstRequest))).session;
+  session=(await api.commitHistoryAction(session,await api.prepareHistoryAction(session,req(session,'later-move',move)))).session;
+  const cache=api.serializeWorkspaceSession(session),reopened=commands.createWorkspaceHistoryApi();
+  const restored=await reopened.restoreWorkspaceSession(cache);
+  const replay=await reopened.commitHistoryAction(restored,await reopened.prepareHistoryAction(restored,firstRequest));
+  const expected=clone(initial);expected.records[0].fields.name='甲修订';expected.records[0].revision=1;
+  const node=expected.views[0].authoredDisplay.nodeDisplays.find(item=>item.id==='node:a:letters');
+  node.position={x:45,y:30};node.fixed=true;
+  assert.deepEqual(replay.session.workspace,expected);assert.equal(replay.session.revision,2);
+  assert.deepEqual(replay.receipt,{requestId:'retry-after-reopen',committedRevision:1,replayed:true});
+  const conflict={...firstRequest,action:move};
+  await assert.rejects(async()=>reopened.commitHistoryAction(restored,await reopened.prepareHistoryAction(restored,conflict)),/request|duplicate|请求|重复/i);
+  assert.deepEqual((await reopened.loadWorkspaceSession(workspaceId)).workspace,expected);
+});

@@ -1,4 +1,4 @@
-import {decodeWorkspaceV2,decodeWorkspaceV3} from '../../package-io/src/index.js';
+import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
 import {prepareWorkspaceBatch,prepareWorkspaceBatchV3,previewRelationReconnect,stageRelationReconnect,publicRelationReconnectPreview,
   undoRelationReconnect,redoRelationReconnect,assertPreservableJson} from './index.js';
 import {citationOperationRegistry,prepareCitationBatchV2} from '../../citation-engine/src/index.js';
@@ -163,7 +163,7 @@ function retainOperationData(workspace:JsonObject,operations:unknown):unknown{
   return operationsCopy;
 }
 function retainPositionMetadata(before:JsonObject,prepared:any,operations:unknown):void{
-  const originals=new Map<string,any>(before.views.map((view:any)=>[view.id,view]));
+  const originals=new Map<string,any>((before.views??[]).map((view:any)=>[view.id,view]));
   const removed=new Set();
   if(Array.isArray(operations))for(const batch of operations){
     if(batch?.type!=='view.edit'||!Array.isArray(batch.operations))continue;
@@ -206,8 +206,18 @@ function guardCitationReferences(before:JsonObject,after:JsonObject,deletionPrev
   }
 }
 
-/** Only verified V2 input is projected into the existing synchronous command engine. */
+/** Capture inputs before asynchronous validation and never return a stale transaction. */
 export async function prepareVersionedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean}={}):Promise<VersionedWorkspaceBatchResult>{
+  requireJsonValue(workspace);requireJsonValue(operations,'operations');requireJsonValue(options,'options');
+  const capturedWorkspace=structuredClone(workspace),capturedOperations=structuredClone(operations),capturedOptions=structuredClone(options);
+  const result=await prepareCapturedWorkspaceBatch(capturedWorkspace,capturedOperations,capturedOptions);
+  requireJsonValue(workspace);requireJsonValue(operations,'operations');requireJsonValue(options,'options');
+  if(!sameValue(workspace,capturedWorkspace)||!sameValue(operations,capturedOperations)||!sameValue(options,capturedOptions))
+    throw Error('workspace transaction input changed during preparation');
+  return result;
+}
+
+async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean}):Promise<VersionedWorkspaceBatchResult>{
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&op.type==='relation.branch.restore')){
     if(operations.length!==1)throw Error('relation.branch.restore must be the only operation in its transaction');
     const op=operations[0];requireJsonValue(op,'operation');
@@ -231,6 +241,17 @@ export async function prepareVersionedWorkspaceBatch(workspace:unknown,operation
     const result=await stageRelationReconnect(workspace,plan);return {...result,reconnectPreviews:[summary]};
   }
   if(!object(workspace))return prepareWorkspaceBatch(workspace,operations,options);
+  if(workspace.formatVersion==='0.5.1'){
+    const text=requireJsonValue(workspace);importWorkspaceJson(text,'local.workspace');
+    if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
+    requireJsonValue(operations,'operations');
+    const prepared=prepareWorkspaceBatch(workspace,retainOperationData(workspace,operations),options);
+    if(prepared.blocked)return {...prepared,workspace:structuredClone(workspace)};
+    retainPositionMetadata(workspace,prepared,operations);
+    guardCitationReferences(workspace,prepared.workspace,prepared.deletionPreviews);
+    importWorkspaceJson(requireJsonValue(prepared.workspace),'local.workspace');
+    return prepared;
+  }
   if(workspace.formatVersion==='0.5.3'){
     const {raw}=await decodeWorkspaceV3(requireJsonValue(workspace));
     if(!options.preview)assertGenericWritePreservesSnapshot(raw);
