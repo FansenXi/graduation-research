@@ -131,6 +131,7 @@ test('an opaque cross-view link blocks deletion but local names in another view 
       {id:'author',role:'author',participantId:'person:a',nodeDisplayId:'node:a:other'}]}]};
   // The display and branch IDs are legal in another view; a local link stays local.
   other.localLink={targetViewId:'view:legacy',targetDisplayId:'display:letter:letters',targetBranchId:'recipient'};
+  other.authoredDisplay.extension={scope:{viewId:'view:layers'},target:{displayId:'unrelated:display'}};
   const safe=await commands.previewRelationLayerDeletion(before,operation);
   assert.equal(safe.canCommit,true,JSON.stringify(safe.blockers));
   const after=(await commands.stageRelationLayerDeletion(before,safe)).workspace;
@@ -139,6 +140,8 @@ test('an opaque cross-view link blocks deletion but local names in another view 
     {targetViewId:'view:layers',targetDisplayId:'display:letter:letters',targetBranchId:'recipient'},
     {targetViewId:'view:layers',targetBranchId:'recipient'},
     {nested:[{targetViewId:'view:layers',targetDisplayId:'display:letter:letters'}]},
+    {scope:{viewId:'view:layers'},target:{displayId:'display:letter:letters',branchId:'recipient'}},
+    {scope:{views:['view:layers']},targets:[{'display:letter:letters':{branch:'recipient'}}]},
     {'view:layers':{'display:letter:letters':{custom:true}}},
   ]){
     const input=structuredClone(before);input.views[1].externalLink=link;const snapshot=structuredClone(input);
@@ -146,6 +149,16 @@ test('an opaque cross-view link blocks deletion but local names in another view 
     assert.equal(plan.canCommit,false,JSON.stringify(plan));
     assert.ok(plan.blockers.some(item=>item.kind==='opaque-resource'&&item.resource.includes('externalLink')));
     await assert.rejects(commands.stageRelationLayerDeletion(input,plan),/unresolved/);assert.deepEqual(input,snapshot);
+  }
+  for(const location of ['display','style','direct-display']){
+    const input=structuredClone(before),link={scope:{viewId:'view:layers'},target:{displayId:'display:letter:letters'}};
+    if(location==='display')input.views[1].authoredDisplay.nodeDisplays[0].vendor=link;
+    else if(location==='direct-display')Object.assign(input.views[1].authoredDisplay.nodeDisplays[0],
+      {targetViewId:'view:layers',targetDisplayId:'display:letter:letters'});
+    else input.views[1].authoredStyles={format:'mailuo-authored-styles',version:1,edge:{displays:[{
+      displayId:'display:letter:letters',style:{color:'#123456',vendor:link}}]}};
+    const plan=await commands.previewRelationLayerDeletion(input,operation);
+    assert.equal(plan.canCommit,false,JSON.stringify(plan));assert.ok(plan.blockers.some(item=>item.kind==='opaque-resource'));
   }
 });
 
@@ -155,7 +168,7 @@ test('node deletion also blocks an explicit cross-view link while allowing the s
     nodeDisplays:[{id:'node:b:letters',entityId:'person:a',layerId:'layer:other'}],relationDisplays:[]};
   const op={type:'record.delete-linked',id:'person:b',expectedRevision:0};
   const safe=await commands.previewNodeDeletionV2(before,op);assert.equal(safe.canCommit,true,JSON.stringify(safe.blockers));
-  const linked=structuredClone(before);linked.views[1].externalLink={targetViewId:'view:layers',targetNodeDisplayId:'node:b:letters'};
+  const linked=structuredClone(before);linked.views[1].externalLink={scope:{viewId:'view:layers'},target:{nodeDisplayId:'node:b:letters'}};
   const snapshot=structuredClone(linked),plan=await commands.previewNodeDeletionV2(linked,op);
   assert.equal(plan.canCommit,false);assert.ok(plan.blockers.some(item=>item.kind==='opaque-resource'&&item.resource.includes('externalLink')));
   await assert.rejects(commands.stageNodeDeletionV2(linked,plan),/unresolved/);assert.deepEqual(linked,snapshot);
@@ -164,8 +177,8 @@ test('node deletion also blocks an explicit cross-view link while allowing the s
 test('cross-view reference blockers prevent CLI and store publication',async()=>{
   const temp=await mkdtemp(join(tmpdir(),'mailuo-relation-delete-'));
   try{
-    const before=workspace({shared:true});before.views[1].externalLink={targetViewId:'view:layers',
-      targetDisplayId:'display:letter:letters',targetBranchId:'recipient'};
+    const before=workspace({shared:true});before.views[1].externalLink={scope:{viewId:'view:layers'},
+      target:{displayId:'display:letter:letters',branchId:'recipient'}};
     const source=join(temp,'source.json'),ops=join(temp,'ops.json'),out=join(temp,'out.json');
     const original=Buffer.from(JSON.stringify(before));await writeFile(source,original);await writeFile(ops,JSON.stringify([operation]));
     const run=(...args)=>spawnSync(process.execPath,['tools/workspace-edit.mjs',...args],{encoding:'utf8'});

@@ -135,35 +135,100 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     if(branchIds.has(id)&&!entityIds.has(id)&&!nonBranchIds.has(id)&&knownBranchName(path,isKey))return;
     paths.add('workspace.'+path.join('.'));
   }
+  // These are structural boundaries, not assumptions about fields inside an extension.
+  // Unknown children are scanned as whole subtrees, so references split across
+  // nested objects or arrays are considered together without joining local displays.
+  const index=(value:string|undefined)=>value!==undefined&&/^(0|[1-9]\d*)$/.test(value);
+  function styleContainer(tail:string[]):boolean{
+    if(!tail.length)return true;
+    if(tail.length===1&&['widthPx','direction','labels'].includes(tail[0]!))return true;
+    if(tail[0]!=='labels'||!['overview','detail','selected'].includes(tail[1]??''))return false;
+    return tail.length===2||tail.length===3&&tail[2]==='fields'||
+      tail.length===4&&tail[2]==='fields'&&index(tail[3]);
+  }
+  function viewContainer(view:Record<string,unknown>,tail:string[]):boolean{
+    if(!tail.length)return true;
+    if(tail[0]==='positions')return tail.length<=2;
+    if(tail[0]==='authoredDisplay'){
+      const config=view.authoredDisplay;
+      if(!object(config)||config.format!=='mailuo-authored-display'||config.version!==1)return false;
+      if(tail.length===1)return true;
+      if(!['layers','nodeDisplays','relationDisplays','transitions'].includes(tail[1]??''))return false;
+      if(tail.length===2||tail.length===3&&index(tail[2]))return true;
+      if(tail[1]==='nodeDisplays'&&index(tail[2])&&tail.length===4&&tail[3]==='position')return true;
+      return tail[1]==='relationDisplays'&&index(tail[2])&&tail[3]==='branches'&&
+        (tail.length===4||tail.length===5&&index(tail[4]));
+    }
+    if(tail[0]!=='authoredStyles')return false;
+    const styles=view.authoredStyles;
+    if(!object(styles)||styles.format!=='mailuo-authored-styles'||styles.version!==1)return false;
+    if(tail.length===1)return true;
+    if(!['node','edge'].includes(tail[1]??''))return false;
+    if(tail.length===2)return true;
+    if(tail[2]==='defaults')return styleContainer(tail.slice(3));
+    if(!['layers','rules','displays'].includes(tail[2]??''))return false;
+    if(tail.length===3)return true;
+    if(!index(tail[3]))return false;
+    if(tail.length===4)return true;
+    if(tail[4]==='style')return styleContainer(tail.slice(5));
+    if(tail[2]==='rules'&&tail[4]==='match')return tail.length===5||tail.length===6&&tail[5]==='field';
+    if(tail[2]!=='displays'||tail[4]!=='branches')return false;
+    if(tail.length===5)return true;
+    if(!index(tail[5]))return false;
+    return tail.length===6||tail[6]==='style'&&styleContainer(tail.slice(7));
+  }
+  function scanForeignViewExtensions(view:Record<string,unknown>,viewIndex:number){
+    if(typeof view.id!=='string')return;
+    function inspect(value:unknown,path:string[],propertyKey?:string){
+      const occurrences=new Map<string,number>();
+      const add=(text:string)=>occurrences.set(text,(occurrences.get(text)??0)+1);
+      if(propertyKey!==undefined)add(propertyKey);
+      function collect(item:unknown):void{
+        if(typeof item==='string'){add(item);return;}
+        if(Array.isArray(item)){for(const child of item)collect(child);return;}
+        if(object(item))for(const [key,child] of Object.entries(item)){add(key);collect(child);}
+      }
+      collect(value);
+      for(const [target,removed] of viewIds){
+        if(target===view.id||!occurrences.has(target))continue;
+        if([...removed].some(id=>occurrences.has(id)&&(id!==target||(occurrences.get(id)??0)>1))){
+          paths.add('workspace.'+path.join('.'));return;
+        }
+      }
+    }
+    function visit(value:unknown,tail:string[],propertyKey?:string):void{
+      const path=['views',String(viewIndex),...tail];
+      if(!viewContainer(view,tail)){inspect(value,path,propertyKey);return;}
+      if(Array.isArray(value))value.forEach((item,i)=>visit(item,[...tail,String(i)]));
+      else if(object(value)){
+        // Direct opaque fields on a known object can jointly describe a link;
+        // declared text and typed identities do not participate in that match.
+        const direct=Object.fromEntries(Object.entries(value).filter(([key,item])=>typeof item==='string'&&
+          !knownTextOrScopedIdentity([...path,key],false,item)));
+        inspect(direct,path);
+        for(const [key,item] of Object.entries(value))visit(item,[...tail,key],key);
+      }
+    }
+    visit(view,[]);
+  }
   function walk(value:unknown,path:string[],ids:ReadonlySet<string>){
     if(archived(path))return;
     if(typeof value==='string'){check(value,path,false,ids);return;}
     if(Array.isArray(value)){
       for(const [index,item] of value.entries()){
         let scope=ids;
-        if(path.length===1&&path[0]==='views'&&object(item)&&typeof item.id==='string')
+        if(path.length===1&&path[0]==='views'&&object(item)&&typeof item.id==='string'){
+          scanForeignViewExtensions(item,index);
           scope=new Set([...entityIds,...removedCitationIds,...viewIds.get(item.id)??[]]);
+        }
         walk(item,[...path,String(index)],scope);
       }
       return;
     }
     if(!object(value))return;
-    // Unknown extensions in another view may explicitly name the affected view.
-    // Apply that view's local identities only inside the referencing object; a
-    // same-named local display or branch elsewhere keeps its own scope.
-    let scoped=ids;
-    const currentView=path[0]==='views'&&path.length>=3&&Array.isArray(candidate.views)?candidate.views[Number(path[1])]:undefined;
-    const currentViewId=object(currentView)&&typeof currentView.id==='string'?currentView.id:undefined;
-    if(currentViewId){
-      for(const [key,item] of Object.entries(value))if(typeof item==='string'&&item!==currentViewId&&viewIds.has(item)&&
-        !knownTextOrScopedIdentity([...path,key],false,item))
-        scoped=new Set([...scoped,...viewIds.get(item)??[]]);
-    }
     for(const [key,item] of Object.entries(value)){
       const next=[...path,key];if(archived(next))continue;
-      const target=currentViewId&&key!==currentViewId&&!knownTextOrScopedIdentity(next,true,key)?viewIds.get(key):undefined;
-      const childScope=target?new Set([...scoped,...target]):scoped;
-      check(key,next,true,childScope);walk(item,next,childScope);
+      check(key,next,true,ids);walk(item,next,ids);
     }
   }
   walk(candidate,[],allIds);
