@@ -1,4 +1,4 @@
-.authoring-layer-dock { position: absolute; top: 18px; right: 18px; z-index: 3; }
+.authoring-layer-dock { position: absolute; bottom: 155px; left: 18px; z-index: 4; }
 .authoring-layer-list {
   width: 48px;
   color: #e6e9e7;
