@@ -130,10 +130,39 @@ function label(record:RecordEntity):string{
 function metadataHasReference(value:unknown,known:readonly string[],identities:ReadonlySet<string>):boolean{
   return unknownIdentity(value,known,identities);
 }
+function schemaFieldHasUnknownReference(field:FieldDefinition,identities:ReadonlySet<string>):boolean{
+  if(metadataHasReference(field,['id','label','dataType','required','defaultValue','validation','presentation'],identities)||
+    hasIdentity(field.defaultValue,identities)||referenceLike(field.defaultValue))return true;
+  const validation=field.validation as unknown,presentation=field.presentation as unknown;
+  if(unknownIdentity(validation,['min','max','minLength','maxLength','choices'],identities)||
+    unknownIdentity(presentation,['editorId','rendererId','group','order'],identities))return true;
+  if(object(validation))for(const [key,value] of Object.entries(validation)){
+    if(key==='choices'&&Array.isArray(value)){
+      if(value.some(item=>(object(item)||Array.isArray(item))&&(hasIdentity(item,identities)||referenceLike(item))))return true;
+    }else if(['min','max','minLength','maxLength'].includes(key)&&typeof value!=='number'&&
+      (hasIdentity(value,identities)||referenceLike(value)))return true;
+  }
+  if(object(presentation))for(const [key,value] of Object.entries(presentation)){
+    if(['editorId','rendererId','group'].includes(key)&&typeof value!=='string'&&
+      (hasIdentity(value,identities)||referenceLike(value)))return true;
+    if(key==='order'&&typeof value!=='number'&&(hasIdentity(value,identities)||referenceLike(value)))return true;
+  }
+  return false;
+}
+const sourceIdList=(value:unknown):value is string[]=>Array.isArray(value)&&value.every(text);
 function fieldsHaveUnknownReference(fields:Record<string,unknown>,definitions:readonly FieldDefinition[],identities:ReadonlySet<string>):boolean{
   const known=new Map(definitions.map(item=>[item.id,item]));
   for(const [key,value] of Object.entries(fields)){
     const field=known.get(key);
+    if(field?.dataType==='array'&&key==='source_ids'){
+      if(value!==undefined&&value!==null&&!sourceIdList(value))return true;
+      continue;
+    }
+    if(field?.dataType==='quantity'||field?.dataType==='date-range'){
+      const knownParts=field.dataType==='quantity'?['value','unit']:['start','end'];
+      if(unknownIdentity(value,knownParts,identities))return true;
+      continue;
+    }
     if(!field||field.dataType==='object'||field.dataType==='array'&&key!=='source_ids'){
       if(identities.has(key)||hasIdentity(value,identities)||referenceLike({[key]:value}))return true;
     }
@@ -145,7 +174,7 @@ function fieldDependencies(fields:Record<string,unknown>,definitions:readonly Fi
     const value=fields[field.id];
     if(field.dataType==='record-reference'&&text(value))recordIds.add(value);
     if(field.dataType==='source-reference'&&text(value))sourceIds.add(value);
-    if(field.id==='source_ids'&&field.dataType==='array'&&Array.isArray(value))for(const id of value)if(text(id))sourceIds.add(id);
+    if(field.id==='source_ids'&&field.dataType==='array'&&sourceIdList(value))for(const id of value)sourceIds.add(id);
   }
 }
 function rewriteFields(fields:Record<string,unknown>,definitions:readonly FieldDefinition[],records:ReadonlyMap<string,string>,sources:ReadonlyMap<string,string>):Record<string,unknown>{
@@ -154,7 +183,7 @@ function rewriteFields(fields:Record<string,unknown>,definitions:readonly FieldD
     const value=next[field.id];
     if(field.dataType==='record-reference'&&text(value)&&records.has(value))next[field.id]=records.get(value);
     if(field.dataType==='source-reference'&&text(value)&&sources.has(value))next[field.id]=sources.get(value);
-    if(field.id==='source_ids'&&field.dataType==='array'&&Array.isArray(value))next[field.id]=value.map(id=>typeof id==='string'&&sources.has(id)?sources.get(id):id);
+    if(field.id==='source_ids'&&field.dataType==='array'&&sourceIdList(value))next[field.id]=value.map(id=>sources.get(id)??id);
   }
   return next;
 }
@@ -359,32 +388,41 @@ async function build(sourceBytes:Uint8Array,targetBytes:Uint8Array,request:Cross
   const recordTypes=new Map(source.schema.recordTypes.map(type=>[type.id,type]));
   const relationTypes=new Map(source.schema.relationTypes.map(type=>[type.id,type]));
   const schema=clone(target.schema),requiredRecords=new Set<string>(),requiredSources=new Set<string>();
-  function ensureRecordType(id:string){
-    const type=recordTypes.get(id);if(!type)throw Error(`source record type ${id} is missing`);
+  const checkedRecordTypes=new Set<string>(),checkedRelationTypes=new Set<string>();
+  function ensureRecordType(id:string,role?:string){
+    const type=recordTypes.get(id);
+    if(!type){
+      if(role){conflicts.push({kind:'allowed-type-missing',detail:`${role}: record type ${id}`});return undefined;}
+      throw Error(`source record type ${id} is missing`);
+    }
+    if(checkedRecordTypes.has(id))return type;
+    checkedRecordTypes.add(id);
     const existing=schema.recordTypes.find(item=>item.id===id);
     if(existing&&!sameValue(existing,type))conflicts.push({kind:'schema-conflict',detail:`record type ${id}`});
-    else if(!existing){
-      if(metadataHasReference(type,['id','version','label','fields'],sourceIdentities)||type.fields.some(field=>
-        metadataHasReference(field,['id','label','dataType','required','defaultValue','validation','presentation'],sourceIdentities)||
-        hasIdentity(field.defaultValue,sourceIdentities)))conflicts.push({kind:'opaque-reference',detail:`record type ${id}`});
-      schema.recordTypes.push(clone(type));
-    }
+    if(metadataHasReference(type,['id','version','label','fields'],sourceIdentities)||
+      type.fields.some(field=>schemaFieldHasUnknownReference(field,sourceIdentities)))
+      conflicts.push({kind:'opaque-reference',detail:`record type ${id}`});
+    if(!existing)schema.recordTypes.push(clone(type));
     return type;
   }
   function ensureRelationType(id:string){
     const type=relationTypes.get(id);if(!type)throw Error(`source relation type ${id} is missing`);
+    if(checkedRelationTypes.has(id))return type;
+    checkedRelationTypes.add(id);
     const existing=schema.relationTypes.find(item=>item.id===id);
     if(existing&&!sameValue(existing,type))conflicts.push({kind:'schema-conflict',detail:`relation type ${id}`});
-    else if(!existing){
-      if(metadataHasReference(type,['id','version','label','fields','roles'],sourceIdentities)||(type.fields??[]).some(field=>
-        metadataHasReference(field,['id','label','dataType','required','defaultValue','validation','presentation'],sourceIdentities)||
-        hasIdentity(field.defaultValue,sourceIdentities)))conflicts.push({kind:'opaque-reference',detail:`relation type ${id}`});
-      schema.relationTypes.push(clone(type));
+    if(metadataHasReference(type,['id','version','label','fields','roles'],sourceIdentities)||
+      (type.fields??[]).some(field=>schemaFieldHasUnknownReference(field,sourceIdentities))||
+      Object.values(type.roles).some(rule=>metadataHasReference(rule,['min','max','allowedTypes','label'],sourceIdentities)))
+      conflicts.push({kind:'opaque-reference',detail:`relation type ${id}`});
+    if(!existing)schema.relationTypes.push(clone(type));
+    for(const [role,rule] of Object.entries(type.roles)){
+      for(const allowedType of rule.allowedTypes??[])ensureRecordType(allowedType,`relation type ${id} role ${role}`);
     }
     return type;
   }
   for(const mapping of records){
-    const record=srcGraph.records.get(mapping.sourceRecordId)!,type=ensureRecordType(record.typeId);
+    const record=srcGraph.records.get(mapping.sourceRecordId)!,type=ensureRecordType(record.typeId)!;
     if(mapping.mode==='reuse')continue;
     if(metadataHasReference(record,['id','typeId','schemaVersion','fields','revision'],sourceIdentities)||
       fieldsHaveUnknownReference(record.fields,type.fields,sourceIdentities))
@@ -434,7 +472,8 @@ async function build(sourceBytes:Uint8Array,targetBytes:Uint8Array,request:Cross
   }
   const sources:CrossProjectCopyPlan['sources']=[],sourceMap=new Map<string,string>();
   for(const sourceId of requiredSources){
-    const item=srcGraph.sources.get(sourceId);if(!item)throw Error(`source resource ${sourceId} is missing`);
+    const item=srcGraph.sources.get(sourceId);
+    if(!item){conflicts.push({kind:'source-missing',detail:sourceId});continue;}
     const targetSourceId=allocation('source',sourceId);sources.push({sourceSourceId:sourceId,targetSourceId,
       label:text(item.title)?item.title:text(item.name)?item.name:sourceId,
       versionIds:parsedVersions.filter(version=>version.sourceId===sourceId).map(version=>version.versionId)});sourceMap.set(sourceId,targetSourceId);
