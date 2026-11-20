@@ -66,6 +66,10 @@ export const graphCommandRegistry={
 export const nodeDeletionCommand=operation('record.delete-linked',
   'Preview and delete a record together with its directly connected display branches and binary relations.',
   ['id'],{id:identifier,expectedRevision:revision});
+export const nodeDeletionBatchCommand=operation('record.delete-linked.batch',
+  'Preview and atomically delete selected records and their directly connected display branches and binary relations.',
+  ['items'],{items:{type:'array',minItems:1,items:{type:'object',required:['id'],additionalProperties:false,
+    properties:{id:identifier,expectedRevision:revision}}}});
 export const pendingRelationUpdateCommand=operation('relation.pending.update',
   'Edit fields or roles of an incomplete V3 relation; unspecified fields and roles are preserved.',
   ['id'],{id:identifier,expectedRevision:revision,fields,roles:{type:'object',additionalProperties:{type:'array',items:identifier,uniqueItems:true}}});
