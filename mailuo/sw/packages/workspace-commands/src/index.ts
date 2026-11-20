@@ -3,13 +3,15 @@ import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, Sou
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,previewNodeDisplayMove,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMovePreview,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
-import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
+import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {assertDeletionReferences} from './deletion-references.js';
 import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,type NodeDeletionOperation,type NodeDeletionPreview} from './node-deletion.js';
 export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference,NodeDeletionSource} from './node-deletion.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
+export {previewRelationLayerDeletion,stageRelationLayerDeletion,publicRelationLayerDeletionPreview,undoRelationLayerDeletion,redoRelationLayerDeletion} from './relation-layer-deletion.js';
+export type {RelationLayerDeletionOperation,RelationLayerDeletionPreview,RelationLayerDeletionHistory,RelationLayerDeletionBlocker,RelationLayerDeletionRetention} from './relation-layer-deletion.js';
 export {previewRelationReconnect,stageRelationReconnect,undoRelationReconnect,redoRelationReconnect,publicRelationReconnectPreview} from './relation-reconnect.js';
 export type {RelationReconnectOperation,RelationReconnectPreview,RelationReconnectHistory,RelationReconnectEndpoint,RelationReconnectBlocker} from './relation-reconnect.js';
 export {planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy} from './copy-citation-transaction.js';
@@ -55,7 +57,8 @@ export const workspaceCommandContractVersion=1;
 export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewEditCommand,'view.style.set':viewStyleSetCommand,
   'view.style.clear':viewStyleClearCommand,'view.style.rule.set':viewNodeRuleSetCommand,'view.style.rule.remove':viewNodeRuleRemoveCommand,
   'context.upsert':contextUpsertCommand,'record.delete-linked':nodeDeletionCommand};
-export const workspaceV2CommandRegistry={...workspaceCommandRegistry,'relation.branch.reconnect':relationReconnectCommand,'relation.branch.restore':relationReconnectRestoreCommand};
+export const workspaceV2CommandRegistry={...workspaceCommandRegistry,'relation.layer.delete':relationLayerDeletionCommand,'relation.layer.restore':relationLayerRestoreCommand,
+  'relation.branch.reconnect':relationReconnectCommand,'relation.branch.restore':relationReconnectRestoreCommand};
 export const workspaceV3CommandRegistry={...workspaceV2CommandRegistry,'relation.pending.update':pendingRelationUpdateCommand,
   'record.delete-linked.batch':nodeDeletionBatchCommand};
 
