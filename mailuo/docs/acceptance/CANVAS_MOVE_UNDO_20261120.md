@@ -29,6 +29,8 @@ node tests/browser/canvas-move-tool.cjs
 
 独立审查后，测试改为根据原始夹具与明确操作构造完整预期，补充晚重试、两个客户端竞争及待补全关系删除和引文复制的顺序。新版运行结果为 2 通过、7 失败：两项通过只确认普通命令、删除及复制夹具可由已有命令执行；其余因历史服务尚不存在失败，未证明历史行为通过。[新版红灯](evidence/unified-history-red-v3.txt)。
 
+随后补充图层排序、关系修改和复合创建交错操作；复制计划及基线篡改；同一请求并发重试和同 ID 不同内容竞争。结果为 2 项夹具前置通过、10 项因历史服务或内存 store 尚不存在而失败。[最新红灯](evidence/unified-history-red-v4.txt)。这些测试目前仍不覆盖实际 IndexedDB/CLI 跨进程竞争，也不证明 `.mlproj` 附件或项目文件中的历史跨进程恢复。
+
 ## 搜索选中后直接拖动
 
 二维浏览器通过搜索选中同一对象并修改名称后，直接拖动画布上可见的显示，界面提示“部分选中节点当前不可见”，操作未提交。[实际截图](evidence/canvas-move-undo-ea39ad2/search-edit-drag-2d.png) · [#117](https://github.com/FansenXi/graduation-research/issues/117)。重新单击画布中的具体显示后可以完成拖动。`node tests/browser/canvas-search-move.cjs` 固定直接拖动的预期，当前在等待移动完成时失败；暂列 P2，待主线阻断问题解决后处理。

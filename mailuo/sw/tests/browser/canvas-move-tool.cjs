@@ -72,15 +72,17 @@ async function run(){
         assert.ok(drift<1,`dragging a node should not pan the camera; drift=${drift}`);
         const changed=await download();
         const moved=changed[0].authoredDisplay.nodeDisplays.find(node=>node.id===nodeDisplayId);
+        assert.notDeepEqual(moved.position,original,'the exported position must change with the drag');
         if(renderer==='2d'){
           const expected={x:original.x+75/beforeCamera.scale,y:original.y+45/beforeCamera.scale};
           assert.ok(Math.hypot(moved.position.x-expected.x,moved.position.y-expected.y)<.01,
             `the selected display must follow the pointer; expected ${JSON.stringify(expected)}, received ${JSON.stringify(moved.position)}`);
         }else{
-          await page.waitForFunction(({id,x,y})=>{
-            const point=window.__spatialDebug?.diagnose()?.nodes.find(node=>node.renderId===id)?.screen;
-            return point&&Math.hypot(point.x-x,point.y-y)<8;
-          },{id:renderId,x:start.x+75-(await canvas.boundingBox()).x,y:start.y+45-(await canvas.boundingBox()).y});
+          await page.waitForFunction(({id,x,y,position})=>{
+            const node=window.__spatialDebug?.diagnose()?.nodes.find(item=>item.renderId===id),point=node?.screen,world=node?.projectionPosition;
+            return point&&world&&Math.hypot(point.x-x,point.y-y)<8&&
+              Math.hypot(world[0]-position.x*.01,world[1]+position.y*.01)<.0001;
+          },{id:renderId,x:start.x+75-(await canvas.boundingBox()).x,y:start.y+45-(await canvas.boundingBox()).y,position:moved.position});
         }
         assert.equal(moved.fixed,true);
         assert.deepEqual(changed[0].authoredDisplay.nodeDisplays.filter(node=>node.id!==nodeDisplayId),

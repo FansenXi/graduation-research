@@ -167,6 +167,38 @@ test('one compound graph and view edit is one reversible user action',async()=>{
   assert.deepEqual(session.workspace,created);
 });
 
+test('layer order, relation editing and compound creation undo in reverse commit order',async()=>{
+  const v2=initialV2Workspace();
+  v2.relations.push({...clone(v2.relations[0]),id:'relation:letter:people',fields:{alias:'人物通信',source_id:'source:letter'}});
+  v2.views[0].authoredDisplay.relationDisplays[1].relationId='relation:letter:people';
+  const initial=await migrateWorkspaceV2ToV3(v2),api=commands.createWorkspaceHistoryApi();
+  let session=await api.startWorkspaceSession(workspaceId,initial);
+  const reordered=clone(initial),layers=reordered.views[0].authoredDisplay.layers;
+  [layers[0],layers[1]]=[layers[1],layers[0]];
+  session=await act(api,session,'reorder',edit([viewEdit([{type:'layer.move',id:'layer:people',index:0}])]));
+  assert.deepEqual(session.workspace,reordered);
+  const changedRelation=clone(reordered),relation=changedRelation.relations.find(item=>item.id==='relation:letter');
+  relation.fields.alias='书信订正';relation.revision=1;
+  const relationOperation={type:'relation.upsert',expectedRevision:0,value:{...clone(initial.relations[0]),
+    fields:{...clone(initial.relations[0].fields),alias:'书信订正'}}};
+  session=await act(api,session,'edit-relation',edit([relationOperation]));
+  assert.deepEqual(session.workspace,changedRelation);
+  const configuration=clone(changedRelation.views[0].authoredDisplay);
+  configuration.nodeDisplays.push({id:'node:c:letters',entityId:'person:c',layerId:'layer:letters',position:{x:225,y:20},fixed:true});
+  const record={id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}};
+  const created=clone(changedRelation);created.records.push({...clone(record),revision:1});
+  created.views[0].authoredDisplay=configuration;
+  session=await act(api,session,'add-c',edit([{type:'record.upsert',value:record},
+    viewEdit([{type:'view.setting',key:'authoredDisplay',value:configuration}])]));
+  assert.deepEqual(session.workspace,created);
+  for(const [id,expected] of [['undo-add',changedRelation],['undo-relation',reordered],['undo-reorder',initial]]){
+    session=await act(api,session,id,undo);assert.deepEqual(session.workspace,expected);
+  }
+  for(const [id,expected] of [['redo-reorder',reordered],['redo-relation',changedRelation],['redo-add',created]]){
+    session=await act(api,session,id,redo);assert.deepEqual(session.workspace,expected);
+  }
+});
+
 test('deletion and citation-preserving copy join one ordered history without losing a pending relation',async()=>{
   const initial=await pendingFixture(),api=commands.createWorkspaceHistoryApi();
   let session=await api.startWorkspaceSession(workspaceId,initial);
@@ -186,6 +218,35 @@ test('deletion and citation-preserving copy join one ordered history without los
   assert.deepEqual(session.workspace,expectedDeleted);
   session=await act(api,session,'redo-copy',redo);
   assert.deepEqual(session.workspace,expectedCopied);
+});
+
+test('tampered copy plans and changed baselines cannot publish or change the ordered history',async()=>{
+  const initial=await pendingFixture(),api=commands.createWorkspaceHistoryApi();
+  let session=await api.startWorkspaceSession(workspaceId,initial);
+  session=await act(api,session,'delete-b',edit([{type:'record.delete-linked',id:'person:b',expectedRevision:0}]));
+  const expectedDeleted=expectedPendingDeletion(initial),before=visible(session);
+  assert.deepEqual(session.workspace,expectedDeleted);
+  const plan=await planPendingCopy(session.workspace);
+  const prepared=await api.prepareHistoryAction(session,request(session,'copy-protected',{kind:'copy-selection',plan}));
+  for(const modify of [
+    copy=>{copy.request.targets[0].newLayer.id='layer:altered';},
+    copy=>{copy.citations[0].newCitationId='citation:altered';},
+  ]){
+    const altered=clone(plan);modify(altered);
+    await assert.rejects(api.commitHistoryAction(session,{...prepared,action:{kind:'copy-selection',plan:altered}}));
+    assert.deepEqual(visible(session),before);
+    assert.deepEqual(visible(await api.loadWorkspaceSession(workspaceId)),before);
+  }
+  const forged={...session,workspace:clone(session.workspace)};
+  forged.workspace.sourceVersions[0].pages[0].text='篡改后的来源';
+  await assert.rejects(api.commitHistoryAction(forged,prepared));
+  assert.deepEqual(visible(await api.loadWorkspaceSession(workspaceId)),before);
+  const reordered=clone(expectedDeleted),layers=reordered.views[0].authoredDisplay.layers;
+  [layers[0],layers[1]]=[layers[1],layers[0]];
+  const later=await act(api,session,'later-reorder',edit([viewEdit([{type:'layer.move',id:'layer:people',index:0}])]));
+  await assert.rejects(api.commitHistoryAction(later,prepared),/revision|stale|changed|版本|变化/i);
+  assert.deepEqual(later.workspace,reordered);
+  assert.deepEqual((await api.loadWorkspaceSession(workspaceId)).workspace,reordered);
 });
 
 test('stale previews and repeated request IDs cannot duplicate or overwrite edits',async()=>{
@@ -240,6 +301,29 @@ test('two clients sharing an authoritative store cannot both commit from the sam
   assert.deepEqual(current.workspace,expected,'the losing edit must not be partially published');
   assert.equal(current.revision,left.revision+1);
   assert.deepEqual(left.workspace,initial);assert.deepEqual(right.workspace,initial);assert.deepEqual(initial,original);
+});
+
+test('concurrent identical requests commit once, while conflicting reuse of a request ID is rejected',async()=>{
+  for(const identical of [true,false]){
+    const initial=await initialWorkspace(),store=commands.createInMemoryWorkspaceHistoryStore();
+    const first=commands.createWorkspaceHistoryApi(store),second=commands.createWorkspaceHistoryApi(store);
+    const left=await first.startWorkspaceSession(workspaceId,initial),right=await second.loadWorkspaceSession(workspaceId);
+    const rename={type:'record.upsert',expectedRevision:0,value:{...clone(initial.records[0]),fields:{name:'甲修订'}}};
+    const leftPlan=await first.prepareHistoryAction(left,request(left,'shared-request',edit([rename])));
+    const rightAction=identical?edit([rename]):edit([viewEdit([move])]);
+    const rightPlan=await second.prepareHistoryAction(right,request(right,'shared-request',rightAction));
+    const results=await Promise.allSettled([first.commitHistoryAction(left,leftPlan),second.commitHistoryAction(right,rightPlan)]);
+    const successes=results.filter(result=>result.status==='fulfilled');
+    assert.equal(successes.length,identical?2:1);
+    if(identical){
+      assert.deepEqual(successes.map(result=>result.value.receipt.replayed).sort(),[false,true]);
+      assert.ok(successes.every(result=>result.value.receipt.committedRevision===left.revision+1));
+    }else assert.equal(results.filter(result=>result.status==='rejected').length,1);
+    const current=await first.loadWorkspaceSession(workspaceId);
+    const expected=identical||results[0].status==='fulfilled'?expectedRename(initial):expectedMove(initial,45,30);
+    assert.deepEqual(current.workspace,expected);
+    assert.equal(current.revision,left.revision+1);
+  }
 });
 
 test('an edit after undo clears the abandoned redo branch and cache round-trip preserves the active history',async()=>{
