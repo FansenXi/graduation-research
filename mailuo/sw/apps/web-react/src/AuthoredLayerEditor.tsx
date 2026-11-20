@@ -120,7 +120,8 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,onSav
     finally{setBusy(false);}
   }
 
-  return <aside className="inspector" aria-label="图层编辑器">
+  const hasChanges=inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(draft):!!draft.layers.length;
+  return <aside className="inspector authored-layer-editor" aria-label="图层编辑器">
     <div className="inspector-title"><span>图层编辑</span><button type="button" aria-label="关闭图层编辑" disabled={busy} onClick={onClose}>×</button></div>
     <div className="form">
       {inspection.status==='occupied'?<p role="alert">当前视图的作者图层字段由其他扩展占用。</p>:<>
@@ -143,7 +144,7 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,onSav
             <button type="button" className="zoom-chip destructive-action" onClick={()=>setConfirmRemoval(true)}>删除图层</button>
           </div>}
           {removal&&layer&&<section className="layer-remove-preview" aria-label="删除图层影响">
-            <p>将从当前视图移除「{layer.name}」的 {removal.removedNodeDisplays.length} 个节点显示、{removal.removedRelationDisplays.length} 个关系显示，以及其他关系显示中的 {removal.removedBranches.length} 条分支。</p>
+            <p>移除「{layer.name}」后，当前视图将少 {removal.removedNodeDisplays.length} 个节点显示、{removal.removedRelationDisplays.length} 个关系显示。其余关系显示将移除 {removal.removedBranches.length} 条分支。</p>
             {!!affectedLayers?.size&&<p>受影响的其他图层：{draft.layers.filter(item=>affectedLayers.has(item.id)).map(item=>item.name).join('、')}。</p>}
             <p>共享记录、关系和来源仍保留。</p>
             <button type="button" className="zoom-chip destructive-action" onClick={()=>{
@@ -205,15 +206,17 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,onSav
             </ul>}
           </fieldset>
         </>}
-        <button type="button" className="primary" disabled={busy||!!removal||(!draft.layers.length&&inspection.status==='absent')||draft.layers.some(item=>!item.name.trim())}
-          onClick={()=>void save()}>保存图层</button>{' '}
-        <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
-        {!confirmRemoval&&inspection.status==='authored'&&JSON.stringify(inspection.config)===JSON.stringify(draft)&&<div className="layer-order-controls">
-          <button type="button" className="zoom-chip" disabled={busy||!canUndo} onClick={()=>void restore('undo')}>撤销视图修改</button>
-          <button type="button" className="zoom-chip" disabled={busy||!canRedo} onClick={()=>void restore('redo')}>重做视图修改</button>
-        </div>}
-        {error&&<p role="alert">{error}</p>}
       </>}
     </div>
+    <footer className="layer-editor-footer">
+      {error&&<p role="alert">{error}</p>}
+      {inspection.status!=='occupied'&&<button type="button" className="primary" disabled={busy||!!removal||!hasChanges||draft.layers.some(item=>!item.name.trim())}
+        onClick={()=>void save()}>保存图层</button>}
+      <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
+      {!confirmRemoval&&inspection.status==='authored'&&!hasChanges&&<>
+        <button type="button" className="zoom-chip" disabled={busy||!canUndo} onClick={()=>void restore('undo')}>撤销视图修改</button>
+        <button type="button" className="zoom-chip" disabled={busy||!canRedo} onClick={()=>void restore('redo')}>重做视图修改</button>
+      </>}
+    </footer>
   </aside>;
 }

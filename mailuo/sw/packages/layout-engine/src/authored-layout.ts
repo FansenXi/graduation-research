@@ -61,8 +61,13 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
     const members=memberIds.map(id=>positionsByRenderId.get(id));
     if(!members.length||members.some(position=>!position))throw Error(`missing hub members ${node.displayId}`);
     const points=members as Position[];
-    positionsByRenderId.set(node.renderId,{x:points.reduce((sum,point)=>sum+point.x,0)/points.length,
-      y:points.reduce((sum,point)=>sum+point.y,0)/points.length});
+    const centroid={x:points.reduce((sum,point)=>sum+point.x,0)/points.length,
+      y:points.reduce((sum,point)=>sum+point.y,0)/points.length};
+    // A relation can have several roles on one displayed node. Use ELK's separated hub
+    // when the centroid leaves too little room for a branch to be picked.
+    const overlapsEndpoint=points.some(point=>Math.hypot(centroid.x-point.x,centroid.y-point.y)<24);
+    const position=overlapsEndpoint?result.positions[hubKey(node.displayId)]!:centroid;
+    positionsByRenderId.set(node.renderId,{...position});
     hubMembers.set(node.renderId,memberIds);
   }
   return {nodePositions,positionsByRenderId,hubMembers};

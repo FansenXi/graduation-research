@@ -4,12 +4,12 @@ import {newWorkspaceEntry,parseWorkspace,parseWorkspaceArchive,resumeWorkspaceHr
 export function WorkspaceStart(){
   const [resume,setResume]=useState<string>();
   const [busy,setBusy]=useState(false);
-  const [error,setError]=useState('');
+  const [error,setError]=useState<{message:string;detail:string}>();
   const fileInput=useRef<HTMLInputElement>(null);
   useEffect(()=>{
     let active=true;
-    void resumeWorkspaceHref().then(href=>{if(active)setResume(href);}).catch(()=>{
-      if(active)setError('暂时无法读取本地工作区。');
+    void resumeWorkspaceHref().then(href=>{if(active)setResume(href);}).catch(cause=>{
+      if(active)setError({message:'暂时无法读取本地工作区。',detail:String(cause)});
     });
     return ()=>{active=false;};
   },[]);
@@ -20,7 +20,7 @@ export function WorkspaceStart(){
     input.value='';
     if(!file||busy)return;
     setBusy(true);
-    setError('');
+    setError(undefined);
     try{
       const entry=newWorkspaceEntry();
       const workspace=file.name.toLowerCase().endsWith('.zip')
@@ -29,7 +29,11 @@ export function WorkspaceStart(){
       await saveLocal(workspace,entry.id);
       window.location.assign(entry.href);
     }catch(cause){
-      setError(`导入失败。${cause instanceof Error?cause.message:String(cause)}`);
+      const detail=cause instanceof Error?cause.message:String(cause);
+      const message=cause instanceof SyntaxError?'文件内的 JSON 无法解析。':
+        detail==='unsupported package'?'工作区文件的格式或版本不受支持。':
+        file.name.toLowerCase().endsWith('.zip')?'这个 ZIP 无法读取为有效的工作区。':'无法读取工作区或类型定义。';
+      setError({message:`导入失败。${message}`,detail});
       setBusy(false);
     }
   }
@@ -47,7 +51,7 @@ export function WorkspaceStart(){
       <p>支持工作区 JSON、ZIP 或类型 Schema。</p>
       {resume&&!busy&&<a href={resume}>继续上次的工作区</a>}
       {busy&&<p role="status">正在导入工作区</p>}
-      {error&&<p role="alert">{error}</p>}
+      {error&&<><p role="alert">{error.message}</p><details><summary>错误详情</summary><p>{error.detail}</p></details></>}
     </div>
   </main>;
 }

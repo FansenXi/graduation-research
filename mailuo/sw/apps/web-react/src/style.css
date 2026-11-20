@@ -142,6 +142,7 @@
 .workspace-start-content p { margin: 15px 0; color: #acbac2; font-size: 13px; line-height: 1.55; }
 .workspace-start-content a { color: #d7c49d; font-size: 13px; text-underline-offset: 3px; }
 .workspace-start-content [role=alert] { color: #efae9c; overflow-wrap: anywhere; }
+.workspace-start-content details { color: #acbac2; font-size: 13px; overflow-wrap: anywhere; }
 .workspace-home { border: 0; padding: 0; background: transparent; color: inherit; font-weight: inherit; letter-spacing: inherit; }
 .layer-order-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; }
 .layer-order-controls span { flex-basis: 100%; color: #aebac0; font-size: 12px; }
@@ -156,3 +157,8 @@
 .graph-deletion-confirm { position: absolute; z-index: 6; top: 18px; right: 18px; width: min(345px,calc(100% - 36px)); padding: 14px; color: #e4dfdc; background: #202829; border: 1px solid #886155; border-radius: 5px; }
 .graph-deletion-confirm h2 { margin: 0; font-size: 15px; }
 .graph-deletion-confirm p { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.inspector.authored-layer-editor { display: grid; grid-template-rows: auto minmax(0,1fr) auto; overflow: hidden; }
+.authored-layer-editor .form { overflow: auto; }
+.layer-editor-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 12px 18px; border-top: 1px solid #394752; }
+.layer-editor-footer .primary { margin: 0; }
+.layer-editor-footer p { flex-basis: 100%; margin: 0; color: #efae9c; font-size: 12px; overflow-wrap: anywhere; }
