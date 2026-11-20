@@ -87,8 +87,8 @@ export function stageLayerAuthoring(current:WorkspaceEditor,currentView:ViewEdit
   return stageLayerAuthoringInternal(current,currentView,input,false);
 }
 
-/** Call only with a workspace already validated as V3; the existing history stays authoritative. */
-export function stageLayerAuthoringV3(current:WorkspaceEditor,currentView:ViewEditor,input:LayerCreationInput){
+/** Internal staging after the caller has validated the complete V3 workspace. */
+export function stageValidatedLayerAuthoringV3Internal(current:WorkspaceEditor,currentView:ViewEditor,input:LayerCreationInput){
   if(current.exportSession().formatVersion!==2)throw Error('V3 authoring requires a validated V3 editor');
   validateV3Creation(current,input);
   return stageLayerAuthoringInternal(current,currentView,input,true);

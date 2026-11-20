@@ -52,7 +52,7 @@ export function readDisplayCreationOrder(config:AuthoredDisplayConfig):DisplayCr
   if(!ledger)return {status:'occupied',orders,issues:[{kind:'unsupported-order'}]};
   const live=new Set(config.nodeDisplays.map(node=>node.id)),byId=new Map<string,Entry[]>(),byOrder=new Map<number,Set<string>>();
   for(const entry of ledger.entries){
-    if(!live.has(entry.nodeDisplayId)){issues.push({kind:'display-missing',nodeDisplayId:entry.nodeDisplayId});continue;}
+    if(!live.has(entry.nodeDisplayId))issues.push({kind:'display-missing',nodeDisplayId:entry.nodeDisplayId});
     const ids=byId.get(entry.nodeDisplayId)??[];ids.push(entry);byId.set(entry.nodeDisplayId,ids);
     const sameOrder=byOrder.get(entry.order)??new Set<string>();sameOrder.add(entry.nodeDisplayId);byOrder.set(entry.order,sameOrder);
   }
@@ -60,7 +60,7 @@ export function readDisplayCreationOrder(config:AuthoredDisplayConfig):DisplayCr
   for(const [order,ids] of byOrder)if(ids.size>1)issues.push({kind:'duplicate-order',order,nodeDisplayIds:[...ids]});
   for(const [id,entries] of byId){
     const entry=entries[0]!;
-    if(entries.length===1&&byOrder.get(entry.order)?.size===1)orders.set(id,entry.order);
+    if(live.has(id)&&entries.length===1&&byOrder.get(entry.order)?.size===1)orders.set(id,entry.order);
   }
   return {status:'available',orders,issues};
 }
@@ -125,8 +125,7 @@ function applyChange(change:ViewChange,assign:boolean):AuthoredDisplayConfig{
   }
   if(assign&&change.added.length){
     const current=ledger??{format:FORMAT,version:1,entries:[]};
-    const live=new Set(output.nodeDisplays.map(node=>node.id));
-    const max=current.entries.filter(entry=>live.has(entry.nodeDisplayId)).reduce((value,entry)=>Math.max(value,entry.order),-1);
+    const max=current.entries.reduce((value,entry)=>Math.max(value,entry.order),-1);
     if(!Number.isSafeInteger(max+1))throw Error('creation order limit reached');
     current.entries.push({nodeDisplayId:change.added[0]!,order:max+1});
     values[DISPLAY_CREATION_ORDER_KEY]=current;

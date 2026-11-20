@@ -3,7 +3,7 @@ import {parseCitation,parseSourceVersions,validateCitationResources} from '../..
 import {AUTHORED_DISPLAY_KEY,EDGE_STYLE_PROPERTIES,ViewEditor,diagnoseAuthoredDisplay,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import type {AuthoredDisplayConfig,RelationEntity,RelationTypeDefinition} from '../../core-model/src/index.js';
 import {sameValue} from './value-equality.js';
-import {reservedWorkspaceStrings} from './copy-citation-transaction.js';
+import {reservedWorkspaceStrings} from './identity-reservation.js';
 
 type Workspace=PortablePackV2|PortablePackV3;
 export interface RelationReconnectOperation {

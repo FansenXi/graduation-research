@@ -6,7 +6,8 @@ import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchC
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,layerAuthorCreationCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {finalizeWorkspaceDisplayCreationOrder} from './display-creation-order.js';
-import {stageLayerAuthoringV3,type LayerCreationInput} from './layer-authoring.js';
+import {stageValidatedLayerAuthoringV3Internal,type LayerCreationInput} from './layer-authoring.js';
+import {assertCreationIdentityAvailable,reservedWorkspaceStrings} from './identity-reservation.js';
 import {assertDeletionReferences} from './deletion-references.js';
 import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,type NodeDeletionOperation,type NodeDeletionPreview} from './node-deletion.js';
 export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference,NodeDeletionSource} from './node-deletion.js';
@@ -22,7 +23,7 @@ export type {CitationCopyIdKind,CitationCopyIdFactory,VersionedCopyWorkspace,Cit
 export {CutClipboardController} from './cut-clipboard.js';
 export type {CutWorkspaceVersion,CutClipboardSelection,CutPasteTarget,CutPastePreview,CutPasteNodePreview,CutPasteConflict,CutPasteRelationEffect,CutPasteStage} from './cut-clipboard.js';
 export {defaultNodeOperations,defaultRelationOperations,type DefaultNodeInput,type DefaultRelationInput} from './default-authoring.js';
-export {stageLayerAuthoring,stageLayerAuthoringV3,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
+export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
   type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';
 export {planCanvasLink,isDefaultLinkType,type CanvasLinkInput} from './canvas-link.js';
 export {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdFactory,type CopyIdKind,type SelectedLayerCopyInput,
@@ -414,49 +415,67 @@ export function assertPreservableJson(value:unknown,path='$',seen=new Set<object
   }else for(const [key,item] of Object.entries(value))assertPreservableJson(item,`${path}.${key}`,seen);
   seen.delete(value);
 }
+/** Capture both public inputs once and reject any change before returning. */
+async function withStableInputs<T,R>(base:unknown,input:T,label:string,
+  prepare:(capturedBase:unknown,capturedInput:T)=>Promise<R>):Promise<R>{
+  assertPreservableJson(base);assertPreservableJson(input,label);
+  const capturedBase=structuredClone(base),capturedInput=structuredClone(input);
+  const result=await prepare(capturedBase,capturedInput);
+  if(!same(base,capturedBase)||!same(input,capturedInput))throw Error(`workspace or ${label} changed during preparation`);
+  return result;
+}
+
 /** V2 must be validated in its actual format before any legacy command projection. */
 export async function previewNodeDeletionV2(base:unknown,operation:NodeDeletionOperation):Promise<NodeDeletionPreview>{
-  assertPreservableJson(base);
-  const text=JSON.stringify(base);
-  if(typeof text!=='string')throw Error('invalid V2 workspace');
-  const {raw}=await decodeWorkspaceV2(text);
-  if(!same(base,raw))throw Error('V2 workspace contains non-JSON values');
-  const plan=previewNodeDeletion({...raw,formatVersion:'0.5.1'},operation);
-  plan.baseline=structuredClone(raw) as unknown as Record<string,unknown>;
-  return plan;
+  return withStableInputs(base,operation,'deletion request',async(capturedBase,capturedOperation)=>{
+    const text=JSON.stringify(capturedBase);
+    if(typeof text!=='string')throw Error('invalid V2 workspace');
+    const {raw}=await decodeWorkspaceV2(text);
+    if(!same(capturedBase,raw))throw Error('V2 workspace contains non-JSON values');
+    const plan=previewNodeDeletion({...raw,formatVersion:'0.5.1'},capturedOperation);
+    plan.baseline=structuredClone(raw) as unknown as Record<string,unknown>;
+    return plan;
+  });
 }
 export async function stageNodeDeletionV2(base:unknown,preview:NodeDeletionPreview){
-  if(!same(base,preview.baseline))throw Error('workspace changed since deletion preview');
-  const plan=await previewNodeDeletionV2(base,preview.operation);
-  if(!plan.canCommit)throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
-  const prepared=appendDeletedCitations(prepareWorkspaceBatch({...deletionInput(plan),formatVersion:'0.5.1'},plan.operations),plan);
-  prepared.workspace.formatVersion='0.5.2';
-  await decodeWorkspaceV2(JSON.stringify(prepared.workspace));
-  const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,before:structuredClone(plan.baseline),after:structuredClone(prepared.workspace)};
-  return {...prepared,history};
+  return withStableInputs(base,preview,'deletion preview',async(capturedBase,capturedPreview)=>{
+    if(!same(capturedBase,capturedPreview.baseline))throw Error('workspace changed since deletion preview');
+    const plan=await previewNodeDeletionV2(capturedBase,capturedPreview.operation);
+    if(!same(plan,capturedPreview))throw Error('deletion preview changed');
+    if(!plan.canCommit)throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
+    const prepared=appendDeletedCitations(prepareWorkspaceBatch({...deletionInput(plan),formatVersion:'0.5.1'},plan.operations),plan);
+    prepared.workspace.formatVersion='0.5.2';
+    await decodeWorkspaceV2(JSON.stringify(prepared.workspace));
+    const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,before:structuredClone(plan.baseline),after:structuredClone(prepared.workspace)};
+    return {...prepared,history};
+  });
 }
 /** V3 allows only the missing required roles explicitly declared by its completion marker. */
 export async function previewNodeDeletionV3(base:unknown,operation:NodeDeletionOperation):Promise<NodeDeletionPreview>{
-  assertPreservableJson(base);
-  const text=JSON.stringify(base);if(typeof text!=='string')throw Error('invalid V3 workspace');
-  const decoded=await decodeWorkspaceV3(text);
-  if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
-  const plan=planNodeDeletionFromImported(decoded.raw as unknown as Record<string,unknown>,operation,decoded,true);
-  if(plan.canCommit){
-    try{prepareWorkspaceOperations(deletionInput(plan),plan.operations,{},decoded);}
-    catch(error){plan.blockers.push({kind:'resource-reference',message:error instanceof Error?error.message:String(error)});plan.canCommit=false;}
-  }
-  return plan;
+  return withStableInputs(base,operation,'deletion request',async(capturedBase,capturedOperation)=>{
+    const text=JSON.stringify(capturedBase);if(typeof text!=='string')throw Error('invalid V3 workspace');
+    const decoded=await decodeWorkspaceV3(text);
+    if(!same(capturedBase,decoded.raw))throw Error('V3 workspace contains non-JSON values');
+    const plan=planNodeDeletionFromImported(decoded.raw as unknown as Record<string,unknown>,capturedOperation,decoded,true);
+    if(plan.canCommit){
+      try{prepareWorkspaceOperations(deletionInput(plan),plan.operations,{},decoded);}
+      catch(error){plan.blockers.push({kind:'resource-reference',message:error instanceof Error?error.message:String(error)});plan.canCommit=false;}
+    }
+    return plan;
+  });
 }
 export async function stageNodeDeletionV3(base:unknown,preview:NodeDeletionPreview){
-  if(!same(base,preview.baseline))throw Error('workspace changed since deletion preview');
-  const plan=await previewNodeDeletionV3(base,preview.operation);
-  if(!plan.canCommit)throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
-  const decoded=await decodeWorkspaceV3(JSON.stringify(plan.baseline));
-  const prepared=appendDeletedCitations(prepareWorkspaceOperations(deletionInput(plan),plan.operations,{},decoded),plan);
-  await decodeWorkspaceV3(JSON.stringify(prepared.workspace));
-  const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,before:structuredClone(plan.baseline),after:structuredClone(prepared.workspace)};
-  return {...prepared,history};
+  return withStableInputs(base,preview,'deletion preview',async(capturedBase,capturedPreview)=>{
+    if(!same(capturedBase,capturedPreview.baseline))throw Error('workspace changed since deletion preview');
+    const plan=await previewNodeDeletionV3(capturedBase,capturedPreview.operation);
+    if(!same(plan,capturedPreview))throw Error('deletion preview changed');
+    if(!plan.canCommit)throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
+    const decoded=await decodeWorkspaceV3(JSON.stringify(plan.baseline));
+    const prepared=appendDeletedCitations(prepareWorkspaceOperations(deletionInput(plan),plan.operations,{},decoded),plan);
+    await decodeWorkspaceV3(JSON.stringify(prepared.workspace));
+    const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,before:structuredClone(plan.baseline),after:structuredClone(prepared.workspace)};
+    return {...prepared,history};
+  });
 }
 
 export interface NodeDeletionBatchPreview {
@@ -539,7 +558,9 @@ export async function stageNodeDeletionBatchV3(base:unknown,preview:NodeDeletion
 
 /** Edit the preserved relation and remove its marker only when every required role is complete. */
 export async function updatePendingRelationV3(base:unknown,operation:PendingRelationUpdateOperation){
-  assertPreservableJson(base);assertPreservableJson(operation,'operation');
+  return withStableInputs(base,operation,'pending relation request',preparePendingRelationV3);
+}
+async function preparePendingRelationV3(base:unknown,operation:PendingRelationUpdateOperation){
   const decoded=await decodeWorkspaceV3(JSON.stringify(base));
   if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
   const marker=decoded.raw.mailuoLocalSnapshot;
@@ -594,7 +615,18 @@ export async function prepareWorkspaceLayerAuthoringV3(base:unknown,viewId:strin
   const view=decoded.views.find(item=>item.id===viewId)??
     (decoded.views.length===0&&viewId==='default'?{id:'default',positions:{}}:undefined);
   if(!view)throw Error(`view ${viewId} not found`);
-  const staged=stageLayerAuthoringV3(decoded.editor,new ViewEditor(view),capturedInput);
+  const staged=stageValidatedLayerAuthoringV3Internal(decoded.editor,new ViewEditor(view),capturedInput);
+  const workspace=decoded.raw as unknown as Record<string,unknown>,display=capturedInput.display;
+  assertCreationIdentityAvailable(workspace,{kind:display.kind==='node'?'record':'relation',
+    id:display.kind==='node'?display.recordId:display.relationId});
+  assertCreationIdentityAvailable(workspace,{kind:display.kind==='node'?'node-display':'relation-display',id:display.id,viewId});
+  if(display.kind==='relation')for(const branch of display.branches)
+    assertCreationIdentityAvailable(workspace,{kind:'branch',id:branch.id,viewId});
+  if(capturedInput.initialConfig)for(const layer of capturedInput.initialConfig.layers)
+    assertCreationIdentityAvailable(workspace,{kind:'layer',id:layer.id,viewId});
+  const reserved=reservedWorkspaceStrings(workspace);
+  for(const operation of capturedInput.graphOperations)if((operation.type==='schema.publish'||operation.type==='schema.relation.publish')&&reserved.has(operation.value.id))
+    throw Error(`schema identity ${operation.value.id} is already reserved or referenced`);
   const result=await prepareWorkspaceBatchV3Captured(capturedBase,staged.operations,capturedOptions,
     capturedInput.display.kind==='node'?'single':'unordered');
   if(!same(base,capturedBase)||!same(input,capturedInput)||!same(options,capturedOptions))throw Error('workspace, creation or options changed during preparation');

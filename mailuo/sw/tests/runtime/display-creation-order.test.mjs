@@ -8,10 +8,11 @@ import {createHash} from 'node:crypto';
 import {migrateWorkspaceV2ToV3,migrateWorkspaceV3ToV2,decodeWorkspaceV2,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
 import {convertWorkspaceToProject,decodeProject,encodeProject,replaceProjectWorkspace} from '../../dist/project-files/src/index.js';
 import {ViewEditor} from '../../dist/view-engine/src/index.js';
+import {stageValidatedLayerAuthoringV3Internal as stageLayerAuthoringV3} from '../../dist/workspace-commands/src/layer-authoring.js';
 import * as workspaceCommands from '../../dist/workspace-commands/src/index.js';
 import {prepareWorkspaceDisplayCreationOrder,readDisplayCreationOrder,resolveLayerNavigationWithCreationOrder} from '../../dist/workspace-commands/src/display-creation-order.js';
 import {planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,
-  stageLayerAuthoringV3,stageCoordinatedLayerHistory,prepareWorkspaceBatchV3,
+  stageCoordinatedLayerHistory,prepareWorkspaceBatchV3,
   previewNodeDeletionV3,stageNodeDeletionV3,previewNodeDeletionBatchV3,stageNodeDeletionBatchV3,
   undoNodeDeletion,defaultNodeOperations,CutClipboardController} from '../../dist/workspace-commands/src/index.js';
 import {createWorkspaceStore,commitWorkspaceStore,readWorkspaceStore} from '../../tools/workspace-store.mjs';
@@ -231,6 +232,37 @@ test('unknown, duplicate and stale imported orders never become reliable candida
   await assert.rejects(ordered(w,candidate),/order|reserved|conflict/i);assert.deepEqual(w,before);
 });
 
+test('stale ledger entries still participate in conflict detection and remain reserved',async()=>{
+  const before=await sample(),c=config(before);c.relationDisplays=[];
+  c.nodeDisplays=c.nodeDisplays.filter(item=>item.id!=='node:b:people');
+  c.nodeDisplays.push({id:'node:c:people',entityId:'person:a',layerId:'layer:people'});
+  c.transitions=[{id:'to:a',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'},
+    {id:'to:c',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:c:people'}];
+  c[key]=ledger([{nodeDisplayId:'node:a:people',order:0},{nodeDisplayId:'node:b:people',order:0},{nodeDisplayId:'node:c:people',order:1}]);
+  const checked=readDisplayCreationOrder(c);
+  assert.equal(checked.orders.has('node:a:people'),false);
+  assert.ok(checked.issues.some(issue=>issue.kind==='duplicate-order'&&issue.order===0));
+  assert.ok(checked.issues.some(issue=>issue.kind==='display-missing'&&issue.nodeDisplayId==='node:b:people'));
+  const decoded=await decodeWorkspaceV3(JSON.stringify(before));
+  const result=resolveLayerNavigationWithCreationOrder({viewId:'view:layers',config:c,graph:decoded.editor.snapshot,
+    schema:decoded.editor.schema,nodeDisplayId:'node:a:letters',targetLayerId:'layer:people'});
+  assert.equal(result.kind,'choice-required');
+  const proposal=structuredClone(before);add(proposal,'node:new');
+  const after=await ordered(before,proposal);
+  assert.equal(readDisplayCreationOrder(config(after)).orders.get('node:new'),2);
+  assert.equal(config(after)[key].entries.find(item=>item.nodeDisplayId==='node:b:people').order,0);
+});
+
+test('single creation allocates above every ledger entry including missing displays',async()=>{
+  const before=await sample();config(before)[key]=ledger([{nodeDisplayId:'node:a:people',order:0},{nodeDisplayId:'node:missing',order:1}]);
+  const input={graphOperations:[{type:'record.upsert',value:{id:'person:new',typeId:'fixture.person',schemaVersion:1,fields:{name:'New'}}}],
+    display:{kind:'node',id:'node:new',recordId:'person:new',layerId:'layer:letters'}};
+  const saved=structuredClone(before),result=await workspaceCommands.prepareWorkspaceLayerAuthoringV3(before,'view:layers',input);
+  assert.equal(readDisplayCreationOrder(config(result.workspace)).orders.get('node:new'),2);
+  assert.deepEqual(config(result.workspace)[key].entries.find(item=>item.nodeDisplayId==='node:missing'),{nodeDisplayId:'node:missing',order:1});
+  assert.deepEqual(before,saved);
+});
+
 test('migration stops if legacy data already occupies the order field and preserves unrelated extensions',async()=>{
   const old={...structuredClone(fixture),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1}};
   config(old).otherExtension={keep:[1,null]};
@@ -319,6 +351,41 @@ test('special V3 deletion branches use captured requests and reject mutations du
     try{await assert.rejects(prepareWorkspaceBatchV3(before,operations),/changed|stale/i);assert.equal(changed,true);assert.deepEqual(before,saved);}
     finally{crypto.subtle.digest=digest;}
   }
+});
+
+test('direct V3 deletion preview and stage capture caller inputs and revalidate the full preview',async()=>{
+  const before=await sample(),bytes=Buffer.from('snapshot data');
+  before.exchange.origin={kind:'workspace',name:'input.json',size:bytes.length,
+    sha256:createHash('sha256').update(bytes).digest('hex'),base64:bytes.toString('base64')};
+  const saved=structuredClone(before),op={type:'record.delete-linked',id:'person:b',expectedRevision:0};
+  const digest=crypto.subtle.digest.bind(crypto.subtle);let calls=0,changed=false;
+  crypto.subtle.digest=async(...args)=>{if(++calls===1){op.id='person:a';changed=true;}return digest(...args);};
+  try{await assert.rejects(previewNodeDeletionV3(before,op),/changed|stale/i);assert.equal(changed,true);assert.deepEqual(before,saved);}
+  finally{crypto.subtle.digest=digest;}
+  const original=await previewNodeDeletionV3(before,{type:'record.delete-linked',id:'person:b',expectedRevision:0});
+  const modified=structuredClone(original);modified.recordLabel='misleading preview';
+  await assert.rejects(stageNodeDeletionV3(before,modified),/preview.*changed|changed.*preview/i);
+  calls=0;changed=false;crypto.subtle.digest=async(...args)=>{if(++calls===2){original.operation={type:'record.delete-linked',id:'person:a'};changed=true;}return digest(...args);};
+  try{await assert.rejects(stageNodeDeletionV3(before,original),/changed|stale/i);assert.equal(changed,true);assert.deepEqual(before,saved);}
+  finally{crypto.subtle.digest=digest;}
+});
+
+test('V2 deletion preview and direct V3 pending repair reject in-flight request changes',async()=>{
+  const bytes=Buffer.from('snapshot data'),origin={kind:'workspace',name:'input.json',size:bytes.length,
+    sha256:createHash('sha256').update(bytes).digest('hex'),base64:bytes.toString('base64')};
+  const v2={...structuredClone(fixture),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1,origin}};
+  const operation={type:'record.delete-linked',id:'person:b',expectedRevision:0},digest=crypto.subtle.digest.bind(crypto.subtle);
+  let calls=0,changed=false;
+  crypto.subtle.digest=async(...args)=>{if(++calls===1){operation.id='person:a';changed=true;}return digest(...args);};
+  try{await assert.rejects(workspaceCommands.previewNodeDeletionV2(v2,operation),/changed|stale/i);assert.equal(changed,true);}
+  finally{crypto.subtle.digest=digest;}
+  const raw=structuredClone(v2);raw.schema.relationTypes[0].roles.recipient.min=1;
+  const source=await migrateWorkspaceV2ToV3(raw),deletion={type:'record.delete-linked',id:'person:b',expectedRevision:0};
+  const pending=(await stageNodeDeletionV3(source,await previewNodeDeletionV3(source,deletion))).workspace;
+  const request={type:'relation.pending.update',id:'relation:letter',expectedRevision:1,fields:{alias:'before'}};
+  calls=0;changed=false;crypto.subtle.digest=async(...args)=>{if(++calls===1){request.fields.alias='after';changed=true;}return digest(...args);};
+  try{await assert.rejects(workspaceCommands.updatePendingRelationV3(pending,request),/changed|stale/i);assert.equal(changed,true);}
+  finally{crypto.subtle.digest=digest;}
 });
 
 test('confirmed creation rejects a request changed while its workspace is being validated',async()=>{

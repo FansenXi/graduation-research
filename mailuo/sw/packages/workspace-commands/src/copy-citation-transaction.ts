@@ -4,6 +4,7 @@ import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,ViewEditor} from '..
 import {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdKind,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from './copy-selection.js';
 import {sameValue} from './value-equality.js';
 import {prepareWorkspaceDisplayCreationOrder} from './display-creation-order.js';
+import {reservedWorkspaceStrings} from './identity-reservation.js';
 
 export type CitationCopyIdKind=CopyIdKind|'citation';
 export type CitationCopyIdFactory=(kind:CitationCopyIdKind,originalId:string)=>string;
@@ -76,16 +77,6 @@ function isNamedSnapshot(workspace:VersionedCopyWorkspace):boolean{
   const marker=workspace?.mailuoLocalSnapshot;
   return !!marker&&typeof marker==='object'&&!Array.isArray(marker)&&
     (marker as {format?:unknown}).format==='mailuo-local-snapshot-session';
-}
-
-/** Unrecognized data can still contain identity references; reserve exact strings and keys. */
-export function reservedWorkspaceStrings(value:unknown,result=new Set<string>()):Set<string>{
-  if(typeof value==='string')result.add(value);
-  else if(Array.isArray(value))for(const item of value)reservedWorkspaceStrings(item,result);
-  else if(value&&typeof value==='object')for(const [key,item] of Object.entries(value)){
-    result.add(key);reservedWorkspaceStrings(item,result);
-  }
-  return result;
 }
 
 /**
