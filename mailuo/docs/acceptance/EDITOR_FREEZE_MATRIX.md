@@ -71,6 +71,12 @@ node tests/browser/workspace-edit-parity.cjs
 网页执行的坐标操作与 CLI 的 `view.edit` 使用同一校验；命令通过 `viewId` 精确选择视图。CLI 视图操作可与图操作在同一文件批次提交，任何一组失败均不输出。复跑 [workspace-layout-parity.cjs](../../sw/tests/browser/workspace-layout-parity.cjs) 和 [workspace-view-commands.test.mjs](../../sw/tests/runtime/workspace-view-commands.test.mjs)。范围与独立证据见 [#37](https://github.com/FansenXi/graduation-research/issues/37)。同一视图中某个对象的多层显示仍需独立身份与固定值。
 同样的固定操作也在真实摆钟专题中独立复验。固定惠更斯的坐标后，三维画布、刷新和 ZIP 独立重开均保留坐标。撤销后等待绘制更新，14 个细节对象均回到原自动位置，历史记录保持原值。[布局 PR #41](https://github.com/FansenXi/graduation-research/pull/41)。
 
+## P04 通过节点显示进入另一层
+
+从「编辑图层」的「层间对应」按名称选两层及各自的节点显示，保存后从画布中的该次显示进入目标。作者可声明同一显示的多个对应，读者按目标名称选择。移动到另一显示后，「缩回到」采用当前显示所关联的上层目标，「返回上一步」恢复之前的相机和焦点。目标层原本隐藏时仅在会话内显露。删除有对应的图层需先确认影响，视图撤销恢复对应。
+
+中心用两维 Edge 在含有重复显示、隐藏层和两个回映的样本完成上述操作，并核对 ZIP 中原始显隐、记录和关系。CLI 使用现有 `view.edit` 和 `view.setting authoredDisplay` 保存同一配置，核心回归检查重复及失效绑定、同层配对失败、删除影响和归档重开。运行 [authored-layer-navigation.cjs](../../sw/tests/browser/authored-layer-navigation.cjs) 和 [authored-view-commands.test.mjs](../../sw/tests/runtime/authored-view-commands.test.mjs)。连续滚轮跨层、真实触屏和独立验收待取证。[P04 #69](https://github.com/FansenXi/graduation-research/issues/69)
+
 ## P02 专题提交与命令目录
 
 Edge 三维与 Node 从同一份摆钟工作区出发，以固定时间修改专题范围。CLI 从标准输入接收 `context.upsert`，两端活动专题和版本档案逐项一致。其他专题未额外归档。注入一次 IndexedDB 失败后，表单保留草稿，导出保持上次保存结果。重试、刷新和独立浏览器 ZIP 恢复后均得到预期版本。过期 CLI 版本被拒，未生成输出。

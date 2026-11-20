@@ -2,6 +2,7 @@ import {useMemo,useState} from 'react';
 import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {inspectAuthoredDisplay,moveAuthoredLayer,planAuthoredLayerRemoval} from '../../../packages/view-engine/src/index.js';
 import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
+import {LayerTransitionEditor} from './LayerTransitionEditor';
 
 type Props={
   view:ViewDefinition;
@@ -77,6 +78,9 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,recor
   }
   function removeNode(){
     if(!node)return;
+    if(draft.transitions?.some(route=>route.upperNodeDisplayId===node.id||route.lowerNodeDisplayId===node.id)){
+      setError('请先移除引用此节点显示的层间对应');return;
+    }
     if(draft.relationDisplays.some(display=>display.branches.some(branch=>branch.nodeDisplayId===node.id))){
       setError('请先移除引用此节点显示的关系显示');return;
     }
@@ -148,6 +152,7 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,recor
           {removal&&layer&&<section className="layer-remove-preview" aria-label="删除图层影响">
             <p>移除「{layer.name}」后，当前视图将少 {removal.removedNodeDisplays.length} 个节点显示、{removal.removedRelationDisplays.length} 个关系显示。其余关系显示将移除 {removal.removedBranches.length} 条分支。</p>
             {!!affectedLayers?.size&&<p>受影响的其他图层：{draft.layers.filter(item=>affectedLayers.has(item.id)).map(item=>item.name).join('、')}。</p>}
+            {!!removal.removedTransitions.length&&<p>涉及此图层的 {removal.removedTransitions.length} 组层间对应也会移除。</p>}
             <p>共享记录、关系和来源仍保留。</p>
             <button type="button" className="zoom-chip destructive-action" onClick={()=>{
               setDraft(removal.config);
@@ -156,6 +161,7 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,recor
             <button type="button" className="zoom-chip" onClick={()=>setConfirmRemoval(false)}>保留图层</button>
           </section>}
         </fieldset>
+        <LayerTransitionEditor config={draft} nodeName={nodeLabel} busy={busy} onChange={transitions=>setDraft({...draft,transitions})}/>
         {layer&&<>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend>节点显示</legend>

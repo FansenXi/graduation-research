@@ -4,7 +4,7 @@ import type {CameraState} from '../../../packages/camera-engine/src/index.js';
 import {CameraController,GestureController} from '../../../packages/camera-engine/src/index.js';
 import {SemanticProjector,type SemanticConfig} from '../../../packages/projection-engine/src/semantic.js';
 import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
-import type {AuthoredDisplayConfig,FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
 import {executeGraphBatch,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,type GraphDeletion,type RelationDraftChoice,type RelationDraftPlan} from '../../../packages/workspace-commands/src/index.js';
 import {contextReferences,loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceViewEdit,type Workspace,type WorkspaceViewEdit} from './workspace';
@@ -27,7 +27,7 @@ import {readSharedWorkspace,saveSharedRelation,usesSharedWorkspace} from './shar
 import {closestRelationLines,relationWeight,segmentDistanceSquared,type RelationLineHit,type SelectRelationLine} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,authoredLayerDestinations,inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {readForcedRenderer,webglSupport} from './spatial/quality';
 import type {CanvasPlacement,RendererMode,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
@@ -35,7 +35,9 @@ import './style.css';
 
 type Mode='explore'|'record'|'relation'|'schema'|'source'|'context'|'position';
 type Point={x:number;y:number};
-type AtlasController={zoomTo:(scale:number)=>void;fit:()=>void;detail:()=>void;snapshot:()=>CameraStateSnapshot;restore:(state:CameraStateSnapshot)=>void;focus:(id:string)=>void};
+type AtlasController={zoomTo:(scale:number)=>void;fit:()=>void;detail:()=>void;snapshot:()=>CameraStateSnapshot;restore:(state:CameraStateSnapshot)=>void;focus:(id:string,renderId?:string,scale?:number)=>void};
+type LayerVisit={viewScope:string;recordId:string;renderId?:string;camera:
+  {mode:'2d';state:CameraStateSnapshot}|{mode:'3d';state:SpatialCameraSnapshot};revealedLayerId?:string};
 type AtlasControls={current:AtlasController|null};
 type CameraStateSnapshot={x:number;y:number;scale:number};
 type TemporaryReveal={
@@ -238,11 +240,11 @@ const labels:{p:Point;record:RecordEntity;name?:string;active:boolean;detail:boo
         c.zoomAt(b.width/2,b.height/2,target/current,MIN_SCALE,MAX_SCALE);},
       snapshot:()=>camera.current?.getState()??initial,
       restore:(state)=>camera.current?.animateTo(state,0),
-      focus:(id)=>{const c=camera.current,el=canvas.current,state=stateRef.current;
-        const display=state.displayPositions?state.projection.nodes.find(node=>node.entityId===id):undefined;
+      focus:(id,renderId,scale)=>{const c=camera.current,el=canvas.current,state=stateRef.current;
+        const display=state.displayPositions?state.projection.nodes.find(node=>node.entityId===id&&(!renderId||node.renderId===renderId)):undefined;
         const p=display?state.displayPositions?.get(display.renderId):state.view.positions[id];
         if(!c||!el||!p)return;
-        const b=el.getBoundingClientRect();c.focus(p.x,p.y,b.width/2,b.height/2,c.getState().scale,440);},
+        const b=el.getBoundingClientRect();c.focus(p.x,p.y,b.width/2,b.height/2,scale??c.getState().scale,440);},
       fit:()=>{const c=camera.current,el=canvas.current;if(!c||!el)return;
         const b=el.getBoundingClientRect(),frame=frameBounds(stateRef.current.projection,stateRef.current.view.positions,stateRef.current.displayPositions);
         if(frame)c.animateTo(fitCamera(b.width,b.height,frame),480);},
@@ -338,6 +340,10 @@ function App(){
   },[workspace,revision]);
   const [layerEditorOpen,setLayerEditorOpen]=useState(false);
   const [selectedNodeRenderId,setSelectedNodeRenderId]=useState<string>();
+  const [layerVisits,setLayerVisits]=useState<LayerVisit[]>([]);
+  const [routeReveal,setRouteReveal]=useState<{viewScope:string;layerId:string}>();
+  const pendingLayerFocus=useRef<{viewScope:string;layerId:string;nodeDisplayId:string;direction:'enter'|'exit'}|undefined>(undefined);
+  const pendingLayerReturn=useRef<LayerVisit|undefined>(undefined);
   const [positionDisplayId,setPositionDisplayId]=useState<string>();
   const [placingPosition,setPlacingPosition]=useState(false);
   const [deletePrompt,setDeletePrompt]=useState<{operation:GraphDeletion;label:string;error?:string}>();
@@ -482,7 +488,8 @@ function App(){
   const authoredConfig=authoredView?.status==='authored'?authoredView.config:undefined;
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const viewScopeId=ws?JSON.stringify([ws.id,ws.view.id]):undefined;
-  const authoredCanvas=useAuthoredCanvas(authoredConfig?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,reveal?.layerId);
+  const revealedRouteLayer=routeReveal&&routeReveal.viewScope===viewScopeId?routeReveal.layerId:undefined;
+  const authoredCanvas=useAuthoredCanvas(authoredConfig?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,reveal?.layerId??revealedRouteLayer);
   const authoredLabels=useMemo(()=>{
     const scene=authoredCanvas.scene;
     if(!scene||!wsSnapshot)return;
@@ -886,6 +893,68 @@ function App(){
     'nodeDisplayId' in node&&node.entityId===selected?[node]:[])??[];
   const selectedNodeDisplay=authoredSelection.find(node=>node.renderId===selectedNodeRenderId)??
     (authoredSelection.length===1?authoredSelection[0]:undefined);
+  const routes=authoredConfig&&selectedNodeDisplay&&!reveal?(['enter','exit'] as const).flatMap(direction=>
+    authoredLayerDestinations(authoredConfig,selectedNodeDisplay.nodeDisplayId,direction)
+      .flatMap(destination=>snapshot?.records.has(destination.node.entityId)?[{...destination,direction}]:[])):[];
+  const previousLayerVisit=layerVisits.at(-1);
+  const showLayerReturn=!!previousLayerVisit&&previousLayerVisit.viewScope===viewScopeId&&!reveal;
+
+  function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit'){
+    if(!viewScopeId||layerEditorOpen||mode!=='explore'||!snapshot?.records.has(node.entityId))return;
+    const spatial=spatialControls.current,flat=atlas.current;
+    const camera=renderer==='3d'&&spatial?{mode:'3d' as const,state:spatial.snapshot().camera}:
+      renderer==='2d'&&flat?{mode:'2d' as const,state:flat.snapshot()}:undefined;
+    if(!camera){setNotice('画布正在准备，请稍后继续。');return;}
+    const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:selectedNodeDisplay?.renderId,camera,
+      revealedLayerId:revealedRouteLayer};
+    setLayerVisits(previous=>[...previous.filter(visit=>visit.viewScope===viewScopeId),current]);
+    pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,nodeDisplayId:node.id,direction};
+    setRouteReveal({viewScope:viewScopeId,layerId:node.layerId});
+    clearRelationSelection();setDeletePrompt(undefined);
+  }
+  function returnToPreviousLayerVisit(){
+    if(!previousLayerVisit||previousLayerVisit.viewScope!==viewScopeId)return;
+    pendingLayerFocus.current=undefined;
+    pendingLayerReturn.current=previousLayerVisit;
+    setLayerVisits(previous=>previous.slice(0,-1));
+    setRouteReveal(previousLayerVisit.revealedLayerId?{viewScope:viewScopeId,layerId:previousLayerVisit.revealedLayerId}:undefined);
+    setSelected(previousLayerVisit.recordId);setSelectedNodeRenderId(previousLayerVisit.renderId);
+    clearRelationSelection();setDeletePrompt(undefined);
+  }
+  useEffect(()=>{
+    const pending=pendingLayerFocus.current,previous=pendingLayerReturn.current;
+    if(previous&&previous.viewScope!==viewScopeId)pendingLayerReturn.current=undefined;
+    if(pending&&pending.viewScope!==viewScopeId){pendingLayerFocus.current=undefined;return;}
+    if(previous&&previous.viewScope===viewScopeId&&!pending){
+      if(previous.camera.mode===renderer){
+        if(previous.camera.mode==='3d'){
+          if(!spatialReady||!spatialControls.current)return;
+          spatialControls.current.restoreCamera(previous.camera.state);
+        }else{
+          if(!atlas.current)return;
+          atlas.current.restore(previous.camera.state);
+        }
+      }else if(previous.recordId){
+        if(renderer==='3d'){
+          if(!spatialReady||!spatialControls.current?.locate(previous.recordId,previous.renderId))return;
+        }else atlas.current?.focus(previous.recordId,previous.renderId);
+      }
+      pendingLayerReturn.current=undefined;
+      return;
+    }
+    if(!pending||routeReveal?.layerId!==pending.layerId)return;
+    const target=authoredCanvas.scene?.graph.nodes.find(node=>'nodeDisplayId' in node&&node.nodeDisplayId===pending.nodeDisplayId);
+    if(!target?.entityId)return;
+    const nextZoom=clampScale(zoom*(pending.direction==='enter'?1.45:.69));
+    if(renderer==='3d'){
+      if(!spatialReady||!spatialControls.current?.locate(target.entityId,target.renderId,nextZoom))return;
+    }else{
+      if(!atlas.current)return;
+      atlas.current.focus(target.entityId,target.renderId,nextZoom);
+    }
+    pendingLayerFocus.current=undefined;
+    setSelected(target.entityId);setSelectedNodeRenderId(target.renderId);
+  },[authoredCanvas.scene,renderer,routeReveal,spatialReady,viewScopeId,zoom,selected]);
   const positionDisplay=positionDisplayId?authoredConfig?.nodeDisplays.find(node=>node.id===positionDisplayId&&node.entityId===selected):undefined;
   const positionRenderId=positionDisplay?authoredSelection.find(node=>node.nodeDisplayId===positionDisplay.id)?.renderId:undefined;
   const placement:CanvasPlacement|undefined=mode==='position'&&placingPosition&&selectedRecord&&(!positionDisplayId||positionRenderId)
@@ -1369,6 +1438,13 @@ function App(){
           {!authoredConfig.layers.length&&<p className="help">当前视图没有图层。</p>}
           {authoredConfig.layers.map(layer=><button className="zoom-chip" key={layer.id} type="button" aria-pressed={layer.visible}
             disabled={shared||layerEditorOpen||!!reveal} onClick={()=>void setLayerVisibility(layer.id,!layer.visible)}>{layer.name}</button>)}
+        </div>}
+        {mode==='explore'&&!layerEditorOpen&&!!(routes.length||showLayerReturn)&&<div className="authored-route-actions" aria-label="图层导航" role="group">
+          {routes.map(({node,layer,route,direction})=><button type="button" key={JSON.stringify([route.id,direction])} className="zoom-chip"
+            onClick={()=>followLayerRoute(node,direction)}>
+            {direction==='enter'?'进入':'缩回到'} {layer.name} · {referenceRecordNames.get(node.entityId)}
+          </button>)}
+          {showLayerReturn&&<button type="button" className="zoom-chip" onClick={returnToPreviousLayerVisit}>返回上一步</button>}
         </div>}
         {!authoredConfig&&entryContexts.map(item=><button className="zoom-chip" key={item.context.id} disabled={renderer==='3d'&&!spatialReady}
           onClick={()=>openContextFromAnchor(item.context.id)}>进入专题：{item.context.label}</button>)}
