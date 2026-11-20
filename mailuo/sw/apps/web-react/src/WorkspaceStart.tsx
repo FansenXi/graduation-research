@@ -1,14 +1,18 @@
 import {useEffect,useRef,useState,type ChangeEvent} from 'react';
-import {newWorkspaceEntry,parseWorkspace,parseWorkspaceArchive,resumeWorkspaceHref,saveLocal} from './workspace';
+import {listSavedWorkspaces,newWorkspaceEntry,parseWorkspace,parseWorkspaceArchive,resumeWorkspaceHref,saveLocal,workspaceNameFromFile,type SavedWorkspaceLink} from './workspace';
+import {disambiguateOptions} from './ReferenceSelect';
 
 export function WorkspaceStart(){
   const [resume,setResume]=useState<string>();
+  const [saved,setSaved]=useState<SavedWorkspaceLink[]>([]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<{message:string;detail:string}>();
   const fileInput=useRef<HTMLInputElement>(null);
   useEffect(()=>{
     let active=true;
-    void resumeWorkspaceHref().then(href=>{if(active)setResume(href);}).catch(cause=>{
+    void Promise.all([resumeWorkspaceHref(),listSavedWorkspaces()]).then(([href,links])=>{
+      if(active){setResume(href);setSaved(links);}
+    }).catch(cause=>{
       if(active)setError({message:'暂时无法读取本地工作区。',detail:String(cause)});
     });
     return ()=>{active=false;};
@@ -26,7 +30,7 @@ export function WorkspaceStart(){
       const workspace=file.name.toLowerCase().endsWith('.zip')
         ?await parseWorkspaceArchive(new Uint8Array(await file.arrayBuffer()))
         :await parseWorkspace(await file.text(),entry.id);
-      await saveLocal(workspace,entry.id);
+      await saveLocal(workspace,entry.id,workspaceNameFromFile(file.name));
       window.location.assign(entry.href);
     }catch(cause){
       const detail=cause instanceof Error?cause.message:String(cause);
@@ -50,6 +54,12 @@ export function WorkspaceStart(){
       </div>
       <p>支持工作区 JSON、ZIP 或类型 Schema。</p>
       {resume&&!busy&&<a href={resume}>继续上次的工作区</a>}
+      {!!saved.length&&!busy&&<section className="saved-workspaces" aria-label="已保存的工作区">
+        <h2>已保存的工作区</h2>
+        <ul>{disambiguateOptions(saved.map(item=>({id:item.href,label:item.name,
+          context:item.savedAt?new Date(item.savedAt).toLocaleString('zh-CN',{hour12:false}):undefined}))).map(item=>
+          <li key={item.id}><a href={item.id}>{item.label}</a></li>)}</ul>
+      </section>}
       {busy&&<p role="status">正在导入工作区</p>}
       {error&&<><p role="alert">{error.message}</p><details><summary>错误详情</summary><p>{error.detail}</p></details></>}
     </div>

@@ -433,7 +433,7 @@ async function directoryFromV2(pack){
   updateListed(snapshot,manifest,'contextVersions',pack.contextVersions,item=>`${item.context?.id}@${item.context?.version}`);
   // sourceVersions/citations are identity-preserving resources; their structure is validated
   // by the workspace layer, the exchange only has to keep every resource verbatim.
-  updateListed(snapshot,manifest,'sourceVersions',pack.sourceVersions,item=>item&&typeof item.sourceId==='string'&&typeof item.versionId==='string'?`${item.sourceId}@${item.versionId}`:undefined);
+  updateListed(snapshot,manifest,'sourceVersions',pack.sourceVersions,item=>item&&typeof item.sourceId==='string'&&typeof item.versionId==='string'?JSON.stringify([item.sourceId,item.versionId]):undefined);
   updateListed(snapshot,manifest,'citations',pack.citations,item=>item&&typeof item.id==='string'?item.id:undefined);
   if(own(pack,'organization')){
     const path=manifest.organization?.[0]??uniquePath(snapshot,'data/organization/organization.json');
