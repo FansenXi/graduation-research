@@ -3,7 +3,7 @@ import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, Sou
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,previewNodeDisplayMove,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMovePreview,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
-import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,layerAuthorCreationCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
+import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,layerAuthorCreationCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {finalizeWorkspaceDisplayCreationOrder} from './display-creation-order.js';
 import {stageValidatedLayerAuthoringV3Internal,type LayerCreationInput} from './layer-authoring.js';
@@ -15,6 +15,8 @@ export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type R
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
 export {DISPLAY_CREATION_ORDER_KEY,readDisplayCreationOrder,resolveLayerNavigationWithCreationOrder,prepareAuthoredDisplayCreationOrder,prepareWorkspaceDisplayCreationOrder,
   type DisplayCreationOrderIssue,type DisplayCreationOrderInspection,type DisplayCreationOrderOptions} from './display-creation-order.js';
+export {previewRelationLayerDeletion,stageRelationLayerDeletion,publicRelationLayerDeletionPreview,undoRelationLayerDeletion,redoRelationLayerDeletion} from './relation-layer-deletion.js';
+export type {RelationLayerDeletionOperation,RelationLayerDeletionPreview,RelationLayerDeletionHistory,RelationLayerDeletionBlocker,RelationLayerDeletionRetention} from './relation-layer-deletion.js';
 export {previewRelationReconnect,stageRelationReconnect,undoRelationReconnect,redoRelationReconnect,publicRelationReconnectPreview} from './relation-reconnect.js';
 export type {RelationReconnectOperation,RelationReconnectPreview,RelationReconnectHistory,RelationReconnectEndpoint,RelationReconnectBlocker} from './relation-reconnect.js';
 export {planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy} from './copy-citation-transaction.js';
@@ -58,7 +60,8 @@ export const workspaceCommandContractVersion=1;
 export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewEditCommand,'view.style.set':viewStyleSetCommand,
   'view.style.clear':viewStyleClearCommand,'view.style.rule.set':viewNodeRuleSetCommand,'view.style.rule.remove':viewNodeRuleRemoveCommand,
   'context.upsert':contextUpsertCommand,'record.delete-linked':nodeDeletionCommand};
-export const workspaceV2CommandRegistry={...workspaceCommandRegistry,'relation.branch.reconnect':relationReconnectCommand,'relation.branch.restore':relationReconnectRestoreCommand};
+export const workspaceV2CommandRegistry={...workspaceCommandRegistry,'relation.layer.delete':relationLayerDeletionCommand,'relation.layer.restore':relationLayerRestoreCommand,
+  'relation.branch.reconnect':relationReconnectCommand,'relation.branch.restore':relationReconnectRestoreCommand};
 export const workspaceV3CommandRegistry={...workspaceV2CommandRegistry,'relation.pending.update':pendingRelationUpdateCommand,
   'record.delete-linked.batch':nodeDeletionBatchCommand,'layer.author.create':layerAuthorCreationCommand};
 

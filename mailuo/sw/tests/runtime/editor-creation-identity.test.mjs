@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {migrateWorkspaceV2ToV3} from '../../dist/package-io/src/index.js';
-import {prepareWorkspaceLayerAuthoringV3} from '../../dist/workspace-commands/src/index.js';
+import {prepareWorkspaceLayerAuthoringV3,previewRelationLayerDeletion,stageRelationLayerDeletion} from '../../dist/workspace-commands/src/index.js';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 async function workspace(){
@@ -68,4 +68,32 @@ test('different typed identities and other-view display IDs do not conflict',asy
   assert.ok(result.workspace.records.some(record=>record.id==='person:new'));
   assert.ok(result.workspace.views[0].authoredDisplay.nodeDisplays.some(node=>node.id==='node:new'));
   assert.deepEqual(result.workspace.views[1],base.views[1]);assert.deepEqual(result.workspace.sources,base.sources);
+});
+
+test('node order metadata does not reserve the same spelling in the relation-display scope',async()=>{
+  const base=await workspace(),cfg=base.views[0].authoredDisplay;
+  cfg.nodeDisplays.push({id:'display:new',entityId:'person:a',layerId:'layer:letters'});
+  cfg.mailuoNodeCreationOrder={format:'mailuo-node-display-creation-order',version:1,entries:[{nodeDisplayId:'display:new',order:0}]};
+  const result=await prepareWorkspaceLayerAuthoringV3(base,'view:layers',relationCreation(base));
+  assert.ok(result.workspace.views[0].authoredDisplay.nodeDisplays.some(node=>node.id==='display:new'));
+  assert.ok(result.workspace.views[0].authoredDisplay.relationDisplays.some(display=>display.id==='display:new'));
+  assert.deepEqual(result.workspace.views[0].authoredDisplay.mailuoNodeCreationOrder,cfg.mailuoNodeCreationOrder);
+});
+
+test('relation deletion retains independent same-name node order metadata',async()=>{
+  const base=await workspace(),cfg=base.views[0].authoredDisplay;
+  base.views[1]=otherView({id:'node:other',entityId:'person:a',layerId:'layer:other'});
+  cfg.nodeDisplays.push({id:'display:letter:letters',entityId:'person:a',layerId:'layer:letters'});
+  cfg.mailuoNodeCreationOrder={format:'mailuo-node-display-creation-order',version:1,
+    entries:[{nodeDisplayId:'display:letter:letters',order:0}]};
+  const plan=await previewRelationLayerDeletion(base,{type:'relation.layer.delete',viewId:'view:layers',
+    displayId:'display:letter:letters',expectedRelationRevision:0});
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  const after=(await stageRelationLayerDeletion(base,plan)).workspace;
+  assert.ok(after.views[0].authoredDisplay.nodeDisplays.some(node=>node.id==='display:letter:letters'));
+  assert.deepEqual(after.views[0].authoredDisplay.mailuoNodeCreationOrder,cfg.mailuoNodeCreationOrder);
+  const opaque=structuredClone(base);opaque.views[0].authoredDisplay.mailuoNodeCreationOrder.format='future-order';
+  const blocked=await previewRelationLayerDeletion(opaque,{type:'relation.layer.delete',viewId:'view:layers',
+    displayId:'display:letter:letters',expectedRelationRevision:0});
+  assert.equal(blocked.canCommit,false);assert.ok(blocked.blockers.some(item=>item.kind==='opaque-resource'));
 });

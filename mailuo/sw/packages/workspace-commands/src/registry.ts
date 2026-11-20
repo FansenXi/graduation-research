@@ -85,6 +85,12 @@ export const layerAuthorCreationCommand=operation('layer.author.create',
           relationId:identifier,layerId:identifier,branches:{type:'array',items:{type:'object',required:['id','role','participantId','nodeDisplayId'],
             properties:{id:identifier,role:identifier,participantId:identifier,nodeDisplayId:identifier}}}}},
       ]},initialConfig:{type:'object'}}}});
+export const relationLayerDeletionCommand=operation('relation.layer.delete',
+  'Preview and delete the selected relation in one view layer; retain shared relations and evidence.',
+  ['viewId','displayId','expectedRelationRevision'],{viewId:identifier,displayId:identifier,expectedRelationRevision:revision,
+    expectedPreviewSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}});
+export const relationLayerRestoreCommand=operation('relation.layer.restore',
+  'Undo or redo a verified layer-scoped relation deletion.', ['direction','history'],{direction:{enum:['undo','redo']},history:{type:'object'}});
 export const relationReconnectCommand=operation('relation.branch.reconnect',
   'Preview one relation branch; CLI/store commits require the workspace-and-operation preview SHA-256 and explicitly split shared relations.',
   ['viewId','displayId','branchId','targetNodeDisplayId','expectedRelationRevision'],{

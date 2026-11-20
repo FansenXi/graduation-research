@@ -41,6 +41,9 @@ function parseLedger(value:unknown):Ledger|undefined{
   return {format:FORMAT,version:1,entries};
 }
 
+/** Recognize only the complete versioned ledger shape, without inferring trust. */
+export function isRecognizedDisplayCreationOrder(value:unknown):boolean{return parseLedger(value)!==undefined;}
+
 /**
  * Only live displays with unambiguous recorded values enter the returned map.
  * Old displays, unordered batches and any conflicting records remain unknown.

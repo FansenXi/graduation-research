@@ -19,7 +19,7 @@
 | 优先级 | 问题与处理 |
 | --- | --- |
 | P1 | 当前主画布的作者图层实际仍共处深度 0。[#110](https://github.com/FansenXi/graduation-research/pull/110) 的版本化层深和跨层候选底层已合入集成候选；复制新层缺深度、待补全关系分支无法导航两项在独立测试页复验通过。主画布、创建顺序与项目控件仍需接线，不能据此标为完成。 |
-| P1 | `.mlproj` 容器已有独立测试，但主界面项目打开、独立缓存、附件恢复和保存还未完整接线。独立复核发现 [#112](https://github.com/FansenXi/graduation-research/pull/112) 的测试宿主刷新后会丢失项目只读状态，主界面分支正在修复并验证；系统原生选择器仍待实测。[验收记录](https://github.com/FansenXi/graduation-research/blob/fdb96225d07d5d9a4a7f48eb7c69f4f20ace96a2/mailuo/docs/acceptance/independent-pr112-3aca59c/README.md)。 |
+| P1 | 独立验收 [#121](https://github.com/FansenXi/graduation-research/pull/121) 时发现，四类旧 JSON/ZIP 导入并编辑后无法从主界面导出或创建项目副本；原件没有改变，但修改只能留在本地缓存。[问题 #123](https://github.com/FansenXi/graduation-research/issues/123) · [复现和原件摘要](https://github.com/FansenXi/graduation-research/blob/9e92d34/mailuo/docs/acceptance/independent-project-main-74008d1/README.md)。正在将旧文件显式复制迁移至当前格式，保留原包、附件和未知字段后通过同一项目路径编辑；无法安全解释的内容会阻止迁移并提示。系统原生文件选择器仍待实测。 |
 | P1 | 删除节点的直接关系、引文及多角色剩余成员已有内核事务；多选删除已合入候选 [#108](https://github.com/FansenXi/graduation-research/pull/108)，主界面影响预览、提交时并发检查和跨重开历史仍待接线。 |
 | P1 | 二维和三维中拖动节点后顶部撤销仍禁用；二维进一步证实先改名再拖动时，顶部撤销会撤掉较早的改名并保留新位置。图记录与视图历史需要按实际操作顺序统一，重做和跨重开边界仍待验证。[#115](https://github.com/FansenXi/graduation-research/issues/115) · [红灯测试 #116](https://github.com/FansenXi/graduation-research/pull/116)。 |
 | P1 | 移动显示、复制、剪切、改接等操作需要统一版本化工作区事务，并完成 GUI、CLI、撤销及文件恢复的联合验证。图层深度实现不得覆盖统一复制事务或待补全关系。 |
@@ -45,10 +45,10 @@
 
 现有希腊材料与钟表材料分别作为案例工作，不能把两者强行组合成默认项目。历史主张、来源和研究组织可以继续演化，不以现有材料固定模型。编辑器、真实案例及后续 Agent 辅助能力共享数据契约并持续联合验证。[产品路线](docs/roadmap/PRODUCT_DIRECTION.md) · [基础操作设计](docs/design/EDITOR_BASIC_OPERATIONS.md)。
 
-旧工作区和真实史料文件保留原件；项目格式变更经显式版本化迁移并验证可恢复性。用户已批准版本化无损交换，未发布的内部快照不作为无限兼容承诺。
+旧工作区和真实史料文件保留原件；项目格式变更经显式版本化复制迁移并验证可恢复性。用户已批准版本化无损交换，尚未冻结或发布的旧内部格式不长期保留并行编辑及写回路径。
 
 ## 后续与决定
 
-当前先完成项目打开与缓存隔离，再按依赖集成统一复制事务、层深和节点删除界面，逐项开展独立浏览器验收。需要改变研究方向、历史数据语义、不可逆协议或公开未授权资料时提交用户决定；当前没有额外待批准事项。
+当前先接通旧项目复制迁移与项目保存，并完成“改名、拖动、按实际顺序撤销与重做”的主界面操作链；再按依赖接入统一复制事务、层深和节点删除界面，逐项开展独立浏览器验收。需要改变研究方向、历史数据语义、不可逆协议或公开未授权资料时提交用户决定；当前没有额外待批准事项。
 
 旧仪表盘中的阶段记录完整保存在[历史记录](docs/roadmap/PROJECT_DASHBOARD_HISTORY_20261120.md)；其中状态反映记录时点，不能代替本页的当前状态。
