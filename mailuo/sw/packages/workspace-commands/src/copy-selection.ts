@@ -7,6 +7,7 @@ import {supportsExistingLayerStyleCopy} from './copy-style-safety.js';
 
 export type CopyIdKind='node-display'|'relation'|'relation-display'|'branch'|'transition'|'node-style-rule'|'edge-style-rule';
 export type CopyIdFactory=(kind:CopyIdKind,originalId:string)=>string;
+export interface SelectedLayerCopyOptions {allowIncompleteRelationCopy?:boolean;}
 export interface SelectedLayerCopyInput {
   selectedNodeDisplayIds:string[];
   targets:({sourceLayerId:string;newLayer:AuthoredLayer;existingLayerId?:never}|{sourceLayerId:string;existingLayerId:string;newLayer?:never})[];
@@ -42,7 +43,7 @@ function graphBaseline(graph:GraphSnapshot){return {revision:graph.revision,reco
 
 /** Preview copying selected layer content within the same workspace. */
 export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
-  input:SelectedLayerCopyInput,createId:CopyIdFactory):SelectedLayerCopyPreview {
+  input:SelectedLayerCopyInput,createId:CopyIdFactory,options:SelectedLayerCopyOptions={}):SelectedLayerCopyPreview {
   const inspected=inspectAuthoredDisplay(view);
   if(inspected.status!=='authored')throw Error('a supported layer configuration is required');
   const config=inspected.config;
@@ -154,13 +155,16 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
     const actual=display.branches.map(branch=>JSON.stringify([branch.role,branch.participantId])).sort();
     const complete=expected.length===actual.length&&expected.every((item,index)=>item===actual[index]);
     if(!complete||display.branches.some(branch=>!nodeMap.has(branch.nodeDisplayId))){excludedRelationDisplayIds.push(display.id);continue;}
-    if(relation.mailuoRelationCompletion?.format==='mailuo-relation-completion'&&relation.mailuoRelationCompletion.version===1&&
-      relation.mailuoRelationCompletion.status==='incomplete')
+    const incomplete=relation.mailuoRelationCompletion?.format==='mailuo-relation-completion'&&
+      relation.mailuoRelationCompletion.version===1&&relation.mailuoRelationCompletion.status==='incomplete';
+    if(incomplete&&!options.allowIncompleteRelationCopy)
       conflicts.push({kind:'incomplete-relation-copy-not-supported',relationId:relation.id});
     const newRelationId=nextId('relation',relation.id),newDisplayId=nextId('relation-display',display.id);
     displayMap.set(display.id,newDisplayId);
     const {revision:_,...relationCopy}=structuredClone(relation);
-    graphOperations.push({type:'relation.upsert',value:{...relationCopy,id:newRelationId}});
+    graphOperations.push(incomplete&&options.allowIncompleteRelationCopy
+      ?{type:'relation.copy-incomplete',sourceId:relation.id,id:newRelationId,expectedRevision:relation.revision??0}
+      :{type:'relation.upsert',value:{...relationCopy,id:newRelationId}});
     relationDisplays.push({...structuredClone(display),id:newDisplayId,relationId:newRelationId,layerId:target.layer.id,
       branches:display.branches.map(branch=>{
         const id=nextId('branch',branch.id);branchMap.set(JSON.stringify([display.id,branch.id]),id);

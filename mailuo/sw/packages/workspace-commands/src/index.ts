@@ -20,7 +20,7 @@ export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHist
   type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';
 export {planCanvasLink,isDefaultLinkType,type CanvasLinkInput} from './canvas-link.js';
 export {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdFactory,type CopyIdKind,type SelectedLayerCopyInput,
-  type SelectedLayerCopyPreview,type SelectedLayerCopyStyleEffects} from './copy-selection.js';
+  type SelectedLayerCopyPreview,type SelectedLayerCopyStyleEffects,type SelectedLayerCopyOptions} from './copy-selection.js';
 
 /** Graph edits reuse the command engine and do not define a new package format. */
 export type GraphOperation = Extract<EditOperation,{type:keyof typeof graphCommandRegistry}>;
