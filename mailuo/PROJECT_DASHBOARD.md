@@ -8,6 +8,8 @@
 
 项目容器与半三维场景进入属性设计。继续复用 V2 工作区载荷，补项目清单、每层深度及位置、节点和边的显示属性。现有表单的字段校验、按名称引用和事务作为图形编辑及 CLI 的共同基础。设计稿分别记录当前能力与待开发接口。[项目文件](docs/design/MLPROJ_PROJECT_FORMAT.md) · [场景属性](docs/design/EDITOR_SCENE_PROPERTIES.md)
 
+本轮确认边在图层内独立，跨层只用导航映射。复制图层时复制层内节点显示与边。编辑通过图层浮窗切层，预览可按逻辑落点下钻。文件只在显式保存时写回。已有共享关系转成层内关系的迁移规则仍需设计及验收。[设计稿 PR #80](https://github.com/FansenXi/graduation-research/pull/80)
+
 接续 DSH 阶段工作。作者图层与版本化交换已合入集成候选，两份真实领域包完成从 CLI 导入、浏览器编辑、保存到导出恢复的独立对账。[图层 PR #61](https://github.com/FansenXi/graduation-research/pull/61) · [交换 PR #63](https://github.com/FansenXi/graduation-research/pull/63)
 
 候选首页提供新建、导入和继续编辑。画布可选中节点后编辑、删除或点选新位置，图层可创建、改名、调整顺序和删除。关系可按名称选择参与者及来源，可分别编辑共享关系和移除当前分支。内部 ID 随创建生成，引用和修改通过名称选择。位置与旧引用已经过独立浏览器对账，相关改动已合入集成候选。完整的导入与手工重建对照留到冻结前。[体验 #64](https://github.com/FansenXi/graduation-research/issues/64) · [合入 PR #67](https://github.com/FansenXi/graduation-research/pull/67) · [操作清单](docs/acceptance/EDITOR_HANDOFF_20261120.md) · [最终可用性验收](docs/acceptance/EDITOR_FINAL_USABILITY.md)
