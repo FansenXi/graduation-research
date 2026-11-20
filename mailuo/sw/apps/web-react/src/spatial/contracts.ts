@@ -7,6 +7,7 @@ import type {
 import type {ConnectionExpansionConfig, PresentationConfig} from '../../../../packages/presentation-engine/src/index.js';
 import type {GraphProjection} from '../../../../packages/core-model/src/index.js';
 import type {SelectRelationLine} from '../network-display.js';
+import type {ResolvedAuthoredEdgeStyle} from './scene/AuthoredEdgeField.js';
 
 export type QualityTier='lite'|'2d';
 export type RendererMode='3d'|'2d';
@@ -111,6 +112,7 @@ export interface LabelRecord {
 
 export interface SpatialAdapterResult {
   authoredLayers?:boolean;
+  authoredEdgeStyles?:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>;
   recordLabel:(id:string)=>string|undefined;
   projection:SpatialProjection;
   labels:Map<string,LabelRecord>;

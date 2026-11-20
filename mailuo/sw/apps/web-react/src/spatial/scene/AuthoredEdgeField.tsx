@@ -6,9 +6,10 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import type {SpatialEdge,Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
-import {closestRelationLines,segmentDistanceSquared,type RelationLineHit} from '../../network-display.js';
+import type {RelationLineHit} from '../../network-display.js';
+import {AUTHORED_DASH_GAP,AUTHORED_DASH_ON,pickAuthoredEdgeGeometry,type AuthoredEdgePickGeometry,type AuthoredLinePattern} from '../../authored-edge-geometry.js';
+export type {AuthoredEdgePickGeometry,AuthoredLinePattern} from '../../authored-edge-geometry.js';
 
-export type AuthoredLinePattern='solid'|'dashed'|'dotted';
 /** Endpoints refer to the projected branch, not inferred historical direction. */
 export type AuthoredArrow='none'|'to-source'|'to-target'|'both';
 export interface ResolvedAuthoredEdgeStyle {
@@ -27,22 +28,9 @@ export interface AuthoredEdgeLabel {
   position:Vec3;
   opacity:number;
 }
-export interface AuthoredEdgePickGeometry {
-  renderId:string;
-  relationId:string;
-  from:{x:number;y:number};
-  to:{x:number;y:number};
-  widthPx:number;
-  pattern:AuthoredLinePattern;
-  /** Distance from the shader's original segment start to the clipped start, in CSS pixels. */
-  patternOffsetPx:number;
-  opacity:number;
-  /** Arrow strokes use the same screen coordinates as the drawn geometry. */
-  arrows:readonly {from:{x:number;y:number};to:{x:number;y:number}}[];
-}
 export interface AuthoredEdgeFieldHandle {
   /** Include fading edges here when desired; visibleRenderIds controls interaction independently. */
-  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>):void;
+  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderId?:string|null):void;
   /** CSS-pixel geometry with a minimum 9px tolerance; scene-depth occlusion is owned by the host. */
   pick(point:{x:number;y:number},accept:(relationId:string)=>boolean):RelationLineHit[];
   pickGeometry():readonly AuthoredEdgePickGeometry[];
@@ -61,9 +49,6 @@ type Point={x:number;y:number};
 type Segment={from:Point;to:Point};
 type Buffers={capacity:number;positions:Float32Array;colors:Float32Array;widths:Float32Array;
   opacities:Float32Array;patterns:Float32Array;kinds:Float32Array};
-// Dash and dot spacing is also in CSS pixels; the phase restarts for every branch.
-const DASH_ON=10,DASH_GAP=7;
-const dotPeriod=(width:number)=>Math.max(6,width*2.5);
 const clamp01=(value:number)=>Math.min(1,Math.max(0,value));
 const validStyle=(style:ResolvedAuthoredEdgeStyle|undefined):style is ResolvedAuthoredEdgeStyle=>!!style&&
   /^#[\da-f]{6}$/i.test(style.color)&&Number.isFinite(style.widthPx)&&style.widthPx>0&&
@@ -122,7 +107,7 @@ function makeMaterial():LineMaterial{
       vec2 point = gl_FragCoord.xy / max(uPixelRatio, 0.001) - uViewportOrigin - vAuthoredStart;
       float along = dot(point, direction);
       if (vAuthoredPattern < 1.5) {
-        if (mod(along, ${DASH_ON+DASH_GAP}.0) > ${DASH_ON}.0) discard;
+        if (mod(along, ${AUTHORED_DASH_ON+AUTHORED_DASH_GAP}.0) > ${AUTHORED_DASH_ON}.0) discard;
       } else {
         float period = max(6.0, vAuthoredWidth * 2.5);
         float phase = mod(along + period * 0.5, period) - period * 0.5;
@@ -202,25 +187,6 @@ function arrowSegments(from:Vec3,to:Vec3,screen:{from:Point;to:Point},towards:'s
   return {world:tails.map(tail=>[unproject(tail),worldPoint]),screen:tails.map(tail=>({from:tail,to:tip}))};
 }
 
-function patternedDistance(point:Point,line:AuthoredEdgePickGeometry):number{
-  const dx=line.to.x-line.from.x,dy=line.to.y-line.from.y,length=Math.hypot(dx,dy);
-  if(length<.001)return Infinity;
-  if(line.pattern==='solid')return segmentDistanceSquared(point,line.from,line.to);
-  const ux=dx/length,uy=dy/length,along=(point.x-line.from.x)*ux+(point.y-line.from.y)*uy;
-  const period=line.pattern==='dashed'?DASH_ON+DASH_GAP:dotPeriod(line.widthPx);
-  const index=Math.floor((along+line.patternOffsetPx)/period);
-  let best=Infinity;
-  for(let i=index-1;i<=index+1;i++){
-    const start=i*period-line.patternOffsetPx;
-    const end=line.pattern==='dotted'?start:start+DASH_ON;
-    const first=Math.max(0,start),last=Math.min(length,end);
-    if(last<first)continue;
-    best=Math.min(best,segmentDistanceSquared(point,{x:line.from.x+ux*first,y:line.from.y+uy*first},
-      {x:line.from.x+ux*last,y:line.from.y+uy*last}));
-  }
-  return best;
-}
-
 /** Author styles are resolved outside this component; no view or shared relation is mutated here. */
 export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFieldProps>(function AuthoredEdgeField(props,ref){
   const {size,gl,camera}=useThree();
@@ -234,8 +200,8 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
   },[]);
   useEffect(()=>()=>{state.geometry.dispose();state.material.dispose();},[state]);
   useImperativeHandle(ref,()=>({
-    update(edges,frames){
-      const maxSegments=Math.max(1,edges.length*5);
+    update(edges,frames,selectedRenderId){
+      const maxSegments=Math.max(1,edges.length*6);
       if(maxSegments>state.data.capacity){
         const old=state.geometry;
         state.data=allocate(Math.max(maxSegments,state.data.capacity*2));
@@ -268,6 +234,8 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         const opacity=style.opacity*clamp01(Math.min(a.opacity,b.opacity));
         if(opacity<=0)continue;
         if(Math.hypot(a.position[0]-b.position[0],a.position[1]-b.position[1],a.position[2]-b.position[2])<1e-8)continue;
+        // Selection is a transient halo; the author's colour, opacity and width remain the base stroke.
+        if(edge.renderId===selectedRenderId)write(a.position,b.position,{...style,color:'#ffffff',widthPx:style.widthPx+4},opacity*.28,0);
         write(a.position,b.position,style,opacity,0);branches++;
         const screen=screenSegment(a.position,b.position,viewProjection,camera.projectionMatrix,width,height);
         const arrows:Segment[]=[];
@@ -294,15 +262,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         (state.geometry.getAttribute(name) as THREE.InstancedBufferAttribute).needsUpdate=true;
     },
     pick(point,accept){
-      const hits:RelationLineHit[]=[];let largestRadius=9;
-      for(const line of state.picking){
-        if(!visible.current.has(line.renderId)||!accept(line.relationId)||line.opacity<=0)continue;
-        const radius=Math.max(9,line.widthPx/2+4);largestRadius=Math.max(largestRadius,radius);
-        let distanceSquared=patternedDistance(point,line);
-        for(const arrow of line.arrows)distanceSquared=Math.min(distanceSquared,segmentDistanceSquared(point,arrow.from,arrow.to));
-        if(distanceSquared<radius*radius)hits.push({renderId:line.renderId,relationId:line.relationId,distanceSquared});
-      }
-      return closestRelationLines(hits,largestRadius);
+      return pickAuthoredEdgeGeometry(point,state.picking,visible.current,accept);
     },
     pickGeometry:()=>state.picking.filter(line=>visible.current.has(line.renderId)),
     labels:()=>state.labels.filter(label=>visible.current.has(label.renderId)),

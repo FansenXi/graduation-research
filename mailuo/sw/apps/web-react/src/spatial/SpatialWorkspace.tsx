@@ -5,6 +5,7 @@ import {SpatialCanvas} from './interaction/SpatialCanvas.js';
 import {useMotionConfig,useReducedMotion} from './motion-config.js';
 import {defaultQualityTier, qualitySettings, readForcedQuality, shouldDowngrade, webglSupport} from './quality.js';
 import type {SpatialAdapterResult} from './contracts.js';
+import {buildAuthoredCanvasEdgeStyles} from '../authored-edge-styles.js';
 
 /** Layer label comes from view policy (`view.spatial.layers`), not from renderer copy. */
 function layerLabel(adapter:SpatialAdapterResult,level:string):string{
@@ -31,8 +32,16 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
 
   const quality=useMemo(()=>qualitySettings(qualityTier,typeof window==='undefined'?1:window.devicePixelRatio||1),[qualityTier]);
 
+  // Styles can change independently of the prepared geometry; never re-run layout just to render them.
+  const authoredStyles=useMemo(()=>{
+    if(!props.authoredProjection)return undefined;
+    try{return {value:buildAuthoredCanvasEdgeStyles(props.view,props.records,props.relations)};}
+    catch(error){return {error:String(error)};}
+  },[props.view,props.records,props.relations,!!props.authoredProjection]);
+
   const adapter=useMemo(()=>{
     try{
+      if(authoredStyles?.error)throw Error(`作者样式无法解析：${authoredStyles.error}`);
       const result=buildSpatialAdapter({
         view:props.view,
         organization:props.organization,
@@ -45,13 +54,19 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
         semanticZoom:props.semanticZoom,
         presentation:props.presentation,
       });
+      if(result.authoredLayers){
+        if(!authoredStyles?.value)throw Error('作者图层缺少可解析的关系样式');
+        result.authoredEdgeStyles=authoredStyles.value.styles;
+        if(authoredStyles.value.status==='occupied')result.warnings.push('视图包含无法识别的作者样式，当前使用默认线条');
+        if(authoredStyles.value.issues)result.warnings.push(`${authoredStyles.value.issues} 项作者样式目标需要检查`);
+      }
       setAdapterError(null);
       return result;
     }catch(error){
       setAdapterError(String(error));
       return null;
     }
-  },[props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.records,props.relations,props.selectedId,props.level,props.semanticZoom]);
+  },[props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.records,props.relations,props.selectedId,props.level,props.semanticZoom,authoredStyles]);
 
 
   useEffect(()=>{

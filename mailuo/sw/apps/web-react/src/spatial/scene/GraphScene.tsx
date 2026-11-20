@@ -8,6 +8,7 @@ import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import {sharedSpatialRuntime, type RuntimeNodeFrame, type SpatialRuntime} from '../runtime.js';
 import {NodeField, type NodeFieldHandle} from './NodeField.js';
 import {EdgeField, type EdgeFieldHandle} from './EdgeField.js';
+import {AuthoredEdgeField,type AuthoredEdgeFieldHandle,type ResolvedAuthoredEdgeStyle} from './AuthoredEdgeField.js';
 
 import {LayerPlanes,StemField} from './layers.js';
 import {visualTokens} from '../visual-tokens.js';
@@ -19,14 +20,17 @@ const lerp3 = (from: Vec3, to: Vec3, t: number): Vec3 => [
 ];
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+const NO_AUTHORED_STYLES:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>=new Map();
 
 /** Scene root: camera stepping, semantic transitions, frame state, pointer picking and stats. */
-export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime }) {
+export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime; authoredEdgeRef?:{current:AuthoredEdgeFieldHandle|null} }) {
   const { projection, adapter, camera, quality, motion, reducedMotion, selectedId, hoveredId } = props;
   const fallbackRuntime = useMemo(() => sharedSpatialRuntime(), []);
   const runtime = props.runtime ?? fallbackRuntime;
   const nodeRef = useRef<NodeFieldHandle | null>(null);
   const edgeRef = useRef<EdgeFieldHandle | null>(null);
+  const localAuthoredEdgeRef=useRef<AuthoredEdgeFieldHandle|null>(null);
+  const authoredEdgeRef=props.authoredEdgeRef??localAuthoredEdgeRef;
   const catchRef = useRef<THREE.Mesh | null>(null);
   const readyRef = useRef(false);
   const nodeTransitions = useMemo(() => new TransitionCoordinator({ tauMs: 260, reducedMotion }), []);
@@ -75,9 +79,11 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   }, [runtime, projection, adapter, camera, reducedMotion, motion.detailEnterMs, motion.detailExitMs, nodeTransitions, layerTransitions]);
 
   useEffect(()=>{
-    runtime.pickRelation=(point,accept)=>edgeRef.current?.pick(point,(id,renderId)=>edgeIds.has(renderId)&&accept(id))??[];
+    runtime.pickRelation=(point,accept)=>adapter.authoredLayers
+      ?authoredEdgeRef.current?.pick(point,accept)??[]
+      :edgeRef.current?.pick(point,(id,renderId)=>edgeIds.has(renderId)&&accept(id))??[];
     return ()=>{runtime.pickRelation=null;};
-  },[runtime,edgeIds]);
+  },[runtime,edgeIds,adapter.authoredLayers,authoredEdgeRef]);
 
   useEffect(() => {
     const previous = gl.info.autoReset;
@@ -214,7 +220,9 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const cameraState = camera.getState();
     const pxPerWorld = (size.height || 900) / Math.max(.001, 2 * cameraState.distance * Math.tan((camera.camera.fov * Math.PI / 180) / 2));
     nodeRef.current?.update(fadingNodes.length?[...projection.nodes,...fadingNodes]:projection.nodes, frames, quality, { pxPerWorld, zoom: cameraState.zoom, focusDepth: cameraState.distance, extraZoom });
-    edgeRef.current?.update(fadingEdges.length?[...projection.edges,...fadingEdges]:projection.edges, frames, dt, elapsedRef.current, reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);
+    const edges=fadingEdges.length?[...projection.edges,...fadingEdges]:projection.edges;
+    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedEndpoints?selectedBranch:null);
+    else edgeRef.current?.update(edges,frames,dt,elapsedRef.current,reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);
 
     const stats = statsRef.current;
     const now = performance.now();
@@ -240,7 +248,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       stats.lastMetrics = now;
       const nodeCounts = nodeRef.current?.counts() ?? { records: 0, structural: 0 };
       runtime.metrics.nodes = nodeCounts.records;
-      runtime.metrics.edges = edgeRef.current?.counts() ?? 0;
+      runtime.metrics.edges = adapter.authoredLayers?authoredEdgeRef.current?.counts()??0:edgeRef.current?.counts()??0;
       runtime.metrics.drawCalls = frameCalls;
       runtime.metrics.triangles = frameTriangles;
       propsRef.current.onMetrics({ ...runtime.metrics });
@@ -251,7 +259,9 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     <color attach="background" args={[visualTokens.color.background]} />
     <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} />
     <StemField adapter={adapter} runtime={runtime} />
-    <EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />
+    {adapter.authoredLayers
+      ?<AuthoredEdgeField ref={authoredEdgeRef} styles={adapter.authoredEdgeStyles??NO_AUTHORED_STYLES} visibleRenderIds={edgeIds}/>
+      :<EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />}
     <NodeField ref={nodeRef} adapter={adapter} quality={quality} />
     <mesh ref={catchRef} visible={false} onPointerMove={onPointerMove} onPointerOut={() => { runtime.hoveredRenderId = null; propsRef.current.onHover(null); }}>
       <planeGeometry args={[1, 1]} />

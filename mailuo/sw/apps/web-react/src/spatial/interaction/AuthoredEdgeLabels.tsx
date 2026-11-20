@@ -1,6 +1,7 @@
 import {useEffect,useRef} from 'react';
 import {Vector3,type Camera} from 'three';
 import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
+import {nextAuthoredLabelOffset} from '../../authored-edge-geometry.js';
 
 export interface AuthoredEdgeLabelsProps {
   fieldRef:{current:AuthoredEdgeFieldHandle|null};
@@ -18,7 +19,7 @@ export function AuthoredEdgeLabels({fieldRef,camera}:AuthoredEdgeLabelsProps){
     let raf=0,disposed=false;
     const frame=()=>{
       if(disposed)return;
-      const width=root.clientWidth,height=root.clientHeight,keep=new Set<string>();
+      const width=root.clientWidth,height=root.clientHeight,keep=new Set<string>(),labelCounts=new Map<string,number>();
       for(const label of fieldRef.current?.labels()??[]){
         projected.fromArray(label.position).project(camera);
         const x=(projected.x*.5+.5)*width,y=(-projected.y*.5+.5)*height;
@@ -33,7 +34,8 @@ export function AuthoredEdgeLabels({fieldRef,camera}:AuthoredEdgeLabelsProps){
         }
         if(element.textContent!==label.text)element.textContent=label.text;
         element.style.opacity=String(label.opacity);
-        element.style.transform=`translate3d(${x.toFixed(1)}px,${(y-7).toFixed(1)}px,0) translate(-50%,-100%)`;
+        const offset=nextAuthoredLabelOffset(labelCounts,x,y);
+        element.style.transform=`translate3d(${x.toFixed(1)}px,${(y-7-offset).toFixed(1)}px,0) translate(-50%,-100%)`;
       }
       for(const [id,element] of elements)if(!keep.has(id)){element.remove();elements.delete(id);}
       raf=requestAnimationFrame(frame);

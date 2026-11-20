@@ -1,0 +1,39 @@
+import type {RecordEntity,RelationEntity,ViewDefinition} from '../../../packages/core-model/src/index.js';
+import {projectAuthoredView} from '../../../packages/projection-engine/src/index.js';
+import {colorAtLightness,prepareAuthoredStyles,type EdgeStyleResolution} from '../../../packages/presentation-engine/src/index.js';
+import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
+import type {ResolvedAuthoredEdgeStyle} from './spatial/scene/AuthoredEdgeField.js';
+import {visualTokens} from './spatial/visual-tokens.js';
+
+export interface AuthoredCanvasEdgeStyles {
+  styles:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>;
+  resolutions:ReadonlyMap<string,EdgeStyleResolution>;
+  status:'absent'|'occupied'|'ready';
+  issues:number;
+}
+
+/** Resolve all valid branches, including hidden layers, without changing the authored view. */
+export function buildAuthoredCanvasEdgeStyles(view:ViewDefinition,records:ReadonlyMap<string,RecordEntity>,
+  relations:readonly RelationEntity[]):AuthoredCanvasEdgeStyles|undefined{
+  const display=inspectAuthoredDisplay(view);
+  if(display.status!=='authored')return;
+  const graph={records:new Map(records),relations:new Map(relations.map(relation=>[relation.id,relation]))};
+  const projected=projectAuthoredView(view,graph,{sessionRevealedLayerIds:new Set(display.config.layers.map(layer=>layer.id))});
+  if(projected.status!=='authored')return;
+  const prepared=prepareAuthoredStyles(view,graph);
+  const styles=new Map<string,ResolvedAuthoredEdgeStyle>(),resolutions=new Map<string,EdgeStyleResolution>();
+  for(const edge of projected.projection.edges){
+    const resolution=prepared.status==='ready'?prepared.resolveEdge({displayId:edge.displayId,branchId:edge.branchId}):undefined;
+    if(resolution)resolutions.set(edge.renderId,resolution);
+    const resolved=resolution?.status==='resolved'?resolution:undefined;
+    const style=resolved?.style;
+    const color=resolved?.effectiveColor??(style?.lightness===undefined?visualTokens.color.edge.context:
+      colorAtLightness(visualTokens.color.edge.context,style.lightness));
+    const arrow=resolved?.direction.status==='resolved'&&resolved.direction.branchRole==='from'?'to-source':
+      resolved?.direction.status==='resolved'&&resolved.direction.branchRole==='to'?'to-target':'none';
+    const roleLabel=[style?.name,style?.roleLabels?edge.role:undefined].filter(Boolean).join(' · ')||undefined;
+    styles.set(edge.renderId,{color,widthPx:style?.widthPx??1,opacity:style?.opacity??.85,
+      pattern:style?.line??'solid',arrow,roleLabel});
+  }
+  return {styles,resolutions,status:prepared.status,issues:prepared.status==='ready'?prepared.issues.length:0};
+}
