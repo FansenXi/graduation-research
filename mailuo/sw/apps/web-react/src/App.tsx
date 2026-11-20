@@ -1292,10 +1292,19 @@ function App(){
       setSavingCitation(false);
     }
   }
-  const transact=(fn:(ed:WorkspaceEditor)=>void)=>{
+  const transact=(fn:(ed:WorkspaceEditor)=>EditOperation[],after?:(operations:EditOperation[])=>void)=>{
     if(!ws||projectReadOnly)return;
     if(writingWorkspace.current){setNotice('请等待当前工作区操作完成');return;}
-    try{fn(ws.editor);setRevision(x=>x+1);clearEditorDraft();setNotice('已更新工作区');}
+    try{
+      const operations=fn(ws.editor);
+      if(usesUnifiedHistory(ws)){
+        void commitUnifiedHistory(ws,{kind:'edit',operations}).then(()=>{
+          after?.(operations);clearEditorDraft();setNotice('已更新工作区');
+        }).catch(error=>setNotice(`操作未执行：${String(error)}`));
+        return;
+      }
+      executeGraphBatch(ws.editor,operations);setRevision(x=>x+1);after?.(operations);clearEditorDraft();setNotice('已更新工作区');
+    }
     catch(error){setNotice(`操作未执行：${String(error)}`);}
   };
   const selectedRecord=snapshot?.records.get(selected),selectedName=getName(selectedRecord,ws?.presentation),chosenType=types.find(x=>x.id===typeId),chosenRelation=relationTypes.find(x=>x.id===relationType);
@@ -2071,9 +2080,15 @@ function App(){
       if(removedSchemaFields.length&&!confirmSchemaDrop)throw Error('请确认移除字段及其值。');
       const defaults=Object.fromEntries(addedSchemaFields.filter(field=>migrationDefaults[field.id]?.trim())
         .map(field=>[field.id,parseFieldValue(field,migrationDefaults[field.id]!) ]));
-      executeGraphBatch(ed,[{type:'schema.migrate',value:{next:entry,drop:removedSchemaFields.map(field=>field.id),defaults}}]);
+      return [{type:'schema.migrate',value:{next:entry,drop:removedSchemaFields.map(field=>field.id),defaults}}];
     }
-    else executeGraphBatch(ed,[{type:'schema.publish',value:entry}]);setTypeId(entry.id);setMode('record');});
+    return [{type:'schema.publish',value:entry}];
+  },operations=>{
+    const operation=operations[0];
+    if(operation?.type==='schema.migrate')setTypeId(operation.value.next.id);
+    else if(operation?.type==='schema.publish')setTypeId(operation.value.id);
+    setMode('record');
+  });
   const modifySelectedRecord=()=>{
     if(ws&&usesUnifiedHistory(ws)){
       void (async()=>{try{
@@ -2090,7 +2105,7 @@ function App(){
       if(!selectedRecord)throw Error('请先选择一条记录');
       const type=ed.schema.getRecordType(selectedRecord.typeId)!;
       const fields=applyFieldDraft(type.fields,values,selectedRecord.fields);
-      executeGraphBatch(ed,[{type:'record.upsert',expectedRevision:selectedRecord.revision??0,value:{...selectedRecord,fields}}]);
+      return [{type:'record.upsert',expectedRevision:selectedRecord.revision??0,value:{...selectedRecord,fields}}];
     });
   };
   const editSelected=()=>{if(!selectedRecord)return;setTypeId(selectedRecord.typeId);setValues(Object.fromEntries(Object.entries(selectedRecord.fields).map(([k,v])=>[k,fieldText(v)])));setMode('record');};
@@ -2109,9 +2124,8 @@ function App(){
     if(original&&editingSource?.id!==id)throw Error('来源 ID 已存在，请从来源目录载入');
     if(editingSource&&!original)throw Error('该来源已被撤销或移除');
     const locator=editingSource?.locator??'uri';
-    executeGraphBatch(ed,[{type:'source.upsert',value:{...(original??{reviewStatus:'unverified'}),id,title,[locator]:uri}}]);
-    loadSource('');
-  });
+    return [{type:'source.upsert',value:{...(original??{reviewStatus:'unverified'}),id,title,[locator]:uri}}];
+  },()=>loadSource(''));
   async function updateUndo(direction:'undo'|'redo'){
     if(!ws||projectReadOnly||writingWorkspace.current)return;
     try{
@@ -2149,9 +2163,8 @@ function App(){
         return [{type:'source.upsert' as const,value:{...value,id,reviewStatus:'unverified'}}];
       });
       if(!operations.length)throw Error('请粘贴来源 JSONL');
-      executeGraphBatch(editor,operations);
-      input.value='';
-    });
+      return operations;
+    },()=>{input.value='';});
   }
 
   function chooseImport(_newWorkspace:boolean){

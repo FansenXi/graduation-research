@@ -11,6 +11,7 @@ async function run(){
   const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
     ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'});
+  page.setDefaultTimeout(12000);
   try{
     await page.goto(new URL('?renderer=3d',base).href);
     const id=randomUUID(),key=`workspace:${id}`;
@@ -59,6 +60,24 @@ async function run(){
     await button(page,'重做').click();
     await page.getByRole('status').filter({hasText:'已重做'}).waitFor();
     assert.deepEqual((await read()).relations,linked.relations);
+    await button(page,'来源').click();
+    await page.getByLabel('来源标题').fill('验收文献');
+    await page.getByLabel('链接或档案定位').fill('https://example.org/source');
+    await button(page,'保存来源').click();
+    await page.getByRole('status').filter({hasText:'已更新工作区'}).waitFor();
+    await button(page,'关闭编辑面板').click();
+    await page.waitForFunction(async key=>{
+      const history=await import('/src/workspace-history-cache.ts'),work=await import('/src/workspace.ts');
+      const saved=await history.readWorkspaceHistoryCache(key);
+      return (await work.materializeWorkspace(work.workspaceFromLocalSession(saved.workspace))).sources.length===1;
+    },key);
+    await button(page,'撤销').click();
+    await page.getByRole('status').filter({hasText:'已撤销'}).waitFor();
+    const withoutSource=await read();assert.equal(withoutSource.sources.length,0);
+    assert.deepEqual(withoutSource.records,linked.records);assert.deepEqual(withoutSource.relations,linked.relations);
+    await button(page,'重做').click();
+    await page.getByRole('status').filter({hasText:'已重做'}).waitFor();
+    assert.equal((await read()).sources[0].title,'验收文献');
     await button(page,'编辑图层').click();
     const editor=page.getByRole('complementary',{name:'图层编辑器'});
     await editor.getByRole('textbox',{name:'新图层名称'}).fill('图层2');
@@ -97,7 +116,7 @@ async function run(){
       fs.mkdirSync(process.env.MAILUO_BROWSER_EVIDENCE,{recursive:true});
       await page.screenshot({path:path.join(process.env.MAILUO_BROWSER_EVIDENCE,'blank-project-two-layers.png')});
     }
-    console.log('PASS blank V3 workspace, graphical connection, ordered undo/redo, layer visibility and cache reload');
+    console.log('PASS blank V3 workspace, graphical connection, source editing, ordered undo/redo, layer visibility and cache reload');
   }finally{await browser.close();}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
