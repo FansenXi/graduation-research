@@ -77,7 +77,7 @@ async function main(){
   }
   const operations=await readOperations(values['--operations']);
   const prepared=await prepareAnyWorkspaceBatch(project.workspace,operations,{preview:mode==='preview'});
-  if(mode==='preview')return {ok:true,sourceSha256,unverifiedResources:project.unverifiedResources,changes:prepared.changes,...(prepared.blocked?{blocked:true}:{}),...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{})};
+  if(mode==='preview')return {ok:true,sourceSha256,unverifiedResources:project.unverifiedResources,changes:prepared.changes,...(prepared.blocked?{blocked:true}:{}),...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{})};
   if(prepared.blocked)throw Error('project edit is blocked by unresolved conflicts');
   const workspaceBytes=new TextEncoder().encode(JSON.stringify(prepared.workspace));
   const updated=await replaceProjectWorkspace(project,workspaceBytes),bytes=await encodeProject(updated);
