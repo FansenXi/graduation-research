@@ -10,6 +10,8 @@ import {planNodeDeletion,publicNodeDeletionPreview,type NodeDeletionOperation,ty
 export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView} from './node-deletion.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
+export {CutClipboardController} from './cut-clipboard.js';
+export type {CutWorkspaceVersion,CutClipboardSelection,CutPasteTarget,CutPastePreview,CutPasteNodePreview,CutPasteConflict,CutPasteRelationEffect,CutPasteStage} from './cut-clipboard.js';
 export {defaultNodeOperations,defaultRelationOperations,type DefaultNodeInput,type DefaultRelationInput} from './default-authoring.js';
 export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
   type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';
