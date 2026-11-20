@@ -1,0 +1,179 @@
+{
+  "candidate": "8b9167fd54b7d71fac9b757f3fe6a5dd14f90cbf",
+  "browser": "157.0.4341.42",
+  "scenario": "isolated controlled component fixture",
+  "snapshots": [
+    {
+      "stage": "auto-open-on-second-layer",
+      "layers": [
+        {
+          "id": "internal:layer:a",
+          "name": "图层0",
+          "visible": true
+        },
+        {
+          "id": "internal:layer:b",
+          "name": "人物",
+          "visible": true
+        }
+      ],
+      "currentLayerId": "internal:layer:a",
+      "events": [],
+      "visible": "图层\n2\n‹\n图层0\n当前编辑层\n隐藏\n编辑名称和定义\n↑\n↓\n人物\n隐藏\n编辑名称和定义\n↑\n↓"
+    },
+    {
+      "stage": "remains-collapsed-after-growth",
+      "layers": [
+        {
+          "id": "internal:layer:a",
+          "name": "图层0",
+          "visible": true
+        },
+        {
+          "id": "internal:layer:b",
+          "name": "人物",
+          "visible": true
+        },
+        {
+          "id": "internal:layer:c",
+          "name": "人物",
+          "visible": false
+        }
+      ],
+      "currentLayerId": "internal:layer:a",
+      "events": [],
+      "visible": "图层\n3\n›"
+    },
+    {
+      "stage": "hidden-selected-layer",
+      "layers": [
+        {
+          "id": "internal:layer:a",
+          "name": "图层0",
+          "visible": true
+        },
+        {
+          "id": "internal:layer:b",
+          "name": "人物",
+          "visible": true
+        },
+        {
+          "id": "internal:layer:c",
+          "name": "人物",
+          "visible": false
+        }
+      ],
+      "currentLayerId": "internal:layer:c",
+      "events": [
+        {
+          "action": "select",
+          "id": "internal:layer:c"
+        },
+        {
+          "action": "visibility",
+          "id": "internal:layer:c",
+          "visible": true
+        },
+        {
+          "action": "visibility",
+          "id": "internal:layer:c",
+          "visible": false
+        }
+      ],
+      "visible": "图层\n3\n‹\n图层0\n隐藏\n编辑名称和定义\n↑\n↓\n人物 · 同名第 1 个\n隐藏\n编辑名称和定义\n↑\n↓\n人物 · 同名第 2 个\n当前编辑层\n显示\n编辑名称和定义\n↑\n↓"
+    },
+    {
+      "stage": "ordered-and-edited",
+      "layers": [
+        {
+          "id": "internal:layer:b",
+          "name": "人物",
+          "visible": true
+        },
+        {
+          "id": "internal:layer:a",
+          "name": "图层0",
+          "visible": true
+        },
+        {
+          "id": "internal:layer:c",
+          "name": "人物",
+          "visible": false
+        }
+      ],
+      "currentLayerId": "internal:layer:b",
+      "events": [
+        {
+          "action": "select",
+          "id": "internal:layer:c"
+        },
+        {
+          "action": "visibility",
+          "id": "internal:layer:c",
+          "visible": true
+        },
+        {
+          "action": "visibility",
+          "id": "internal:layer:c",
+          "visible": false
+        },
+        {
+          "action": "select",
+          "id": "internal:layer:b"
+        },
+        {
+          "action": "reorder",
+          "id": "internal:layer:b",
+          "index": 0
+        },
+        {
+          "action": "edit",
+          "id": "internal:layer:c"
+        },
+        {
+          "action": "select",
+          "id": "internal:layer:b"
+        },
+        {
+          "action": "edit",
+          "id": "internal:layer:b"
+        }
+      ],
+      "visible": "图层\n3\n‹\n人物 · 同名第 1 个\n当前编辑层\n隐藏\n编辑名称和定义\n↑\n↓\n图层0\n隐藏\n编辑名称和定义\n↑\n↓\n人物 · 同名第 2 个\n显示\n编辑名称和定义\n↑\n↓"
+    },
+    {
+      "stage": "controlled-parent-does-not-update",
+      "layers": [
+        {
+          "id": "internal:layer:a",
+          "name": "图层0",
+          "visible": true
+        },
+        {
+          "id": "internal:layer:b",
+          "name": "人物",
+          "visible": true
+        }
+      ],
+      "currentLayerId": "internal:layer:a",
+      "events": [
+        {
+          "action": "select",
+          "id": "internal:layer:b"
+        },
+        {
+          "action": "visibility",
+          "id": "internal:layer:b",
+          "visible": false
+        },
+        {
+          "action": "reorder",
+          "id": "internal:layer:a",
+          "index": 1
+        }
+      ],
+      "visible": "图层\n2\n‹\n图层0\n当前编辑层\n隐藏\n编辑名称和定义\n↑\n↓\n人物\n隐藏\n编辑名称和定义\n↑\n↓"
+    }
+  ],
+  "errors": []
+}
