@@ -24,6 +24,12 @@ const initialConfig=():AuthoredDisplayConfig=>({
 });
 const newId=(prefix:string)=>`${prefix}:${crypto.randomUUID()}`;
 
+export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays:readonly AuthoredViewNodeDisplay[],recordName:(id:string)=>string){
+  const name=recordName(display.entityId);
+  const matching=displays.filter(other=>other.layerId===display.layerId&&recordName(other.entityId)===name);
+  return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
+}
+
 export function AuthoredLayerEditor({view,snapshot,recordName,relationName,recordOptions,relationOptions,roleName,onSave,onHistory,canUndo,canRedo,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>inspection.status==='authored'?structuredClone(inspection.config):initialConfig());
@@ -50,9 +56,7 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,recor
   const layerRelations=draft.relationDisplays.filter(item=>item.layerId===layerId);
 
   function nodeLabel(display:AuthoredViewNodeDisplay){
-    const name=recordName(display.entityId);
-    const matching=draft.nodeDisplays.filter(other=>other.layerId===display.layerId&&recordName(other.entityId)===name);
-    return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个` : name;
+    return authoredNodeDisplayName(display,draft.nodeDisplays,recordName);
   }
 
   function pickNode(display:AuthoredViewNodeDisplay|undefined){

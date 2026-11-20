@@ -73,9 +73,9 @@ node tests/browser/workspace-edit-parity.cjs
 
 ## P04 通过节点显示进入另一层
 
-从「编辑图层」的「层间对应」按名称选两层及各自的节点显示，保存后从画布中的该次显示进入目标。作者可声明同一显示的多个对应，读者按目标名称选择。移动到另一显示后，「缩回到」采用当前显示所关联的上层目标，「返回上一步」恢复之前的相机和焦点。目标层原本隐藏时仅在会话内显露。删除有对应的图层需先确认影响，视图撤销恢复对应。
+从「编辑图层」的「层间对应」按名称选两层及各自的节点显示，保存后从画布中的该次显示进入目标。当前方向只有一个对应时，连续滚轮达到阈值也可进入或退出。多个对应时，读者可按目标名称选择。移动到另一显示后，回映采用当前显示所关联的上层目标。「返回上一步」恢复之前的相机和焦点。目标层原本隐藏时仅在会话内显露。删除有对应的图层需先确认影响，视图撤销恢复对应。
 
-中心用两维 Edge 在含有重复显示、隐藏层和两个回映的样本完成上述操作，并核对 ZIP 中原始显隐、记录和关系。CLI 使用现有 `view.edit` 和 `view.setting authoredDisplay` 保存同一配置，核心回归检查重复及失效绑定、同层配对失败、删除影响和归档重开。运行 [authored-layer-navigation.cjs](../../sw/tests/browser/authored-layer-navigation.cjs) 和 [authored-view-commands.test.mjs](../../sw/tests/runtime/authored-view-commands.test.mjs)。连续滚轮跨层、真实触屏和独立验收待取证。[P04 #69](https://github.com/FansenXi/graduation-research/issues/69)
+中心通过 Edge 二维和三维验证按钮与滚轮路径，核对 ZIP 中原始显隐、记录和关系。E 另用城市概览和街区细节样本通过按钮路径，验证同一对象只有匹配的那次显示参与导航，返回逐值恢复相机。CLI 使用现有 `view.edit` 和 `view.setting authoredDisplay` 保存同一配置，核心回归检查重复及失效绑定、同层配对失败、删除影响和归档重开。运行 [authored-layer-navigation.cjs](../../sw/tests/browser/authored-layer-navigation.cjs) 和 [authored-view-commands.test.mjs](../../sw/tests/runtime/authored-view-commands.test.mjs)。未选中时的默认目标、运动语言对照和真实触屏待取证。[P04 #69](https://github.com/FansenXi/graduation-research/issues/69)
 
 ## P02 专题提交与命令目录
 

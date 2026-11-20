@@ -25,7 +25,7 @@ import {RecordPositionPanel} from './RecordPositionPanel';
 import {SharedRelationReview} from './SharedRelationReview';
 import {SharedCheckpointMenu} from './SharedCheckpointMenu';
 import {useAuthoredCanvas} from './useAuthoredCanvas';
-import {AuthoredLayerEditor} from './AuthoredLayerEditor';
+import {AuthoredLayerEditor,authoredNodeDisplayName} from './AuthoredLayerEditor';
 import {readSharedWorkspace,saveSharedRelation,usesSharedWorkspace} from './shared-workspace';
 import {closestRelationLines,relationWeight,segmentDistanceSquared,type RelationLineHit,type SelectRelationLine} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} from '../../../packages/context-engine/src/index.js';
@@ -41,6 +41,7 @@ type Point={x:number;y:number};
 type AtlasController={zoomTo:(scale:number)=>void;fit:()=>void;detail:()=>void;snapshot:()=>CameraStateSnapshot;restore:(state:CameraStateSnapshot)=>void;focus:(id:string,renderId?:string,scale?:number)=>void};
 type LayerVisit={viewScope:string;recordId:string;renderId?:string;camera:
   {mode:'2d';state:CameraStateSnapshot}|{mode:'3d';state:SpatialCameraSnapshot};revealedLayerId?:string};
+const LAYER_ZOOM_STEP=1.45;
 type AtlasControls={current:AtlasController|null};
 type CameraStateSnapshot={x:number;y:number;scale:number};
 type TemporaryReveal={
@@ -346,8 +347,9 @@ function App(){
   const [selectedNodeRenderId,setSelectedNodeRenderId]=useState<string>();
   const [layerVisits,setLayerVisits]=useState<LayerVisit[]>([]);
   const [routeReveal,setRouteReveal]=useState<{viewScope:string;layerId:string}>();
-  const pendingLayerFocus=useRef<{viewScope:string;layerId:string;nodeDisplayId:string;direction:'enter'|'exit'}|undefined>(undefined);
+  const pendingLayerFocus=useRef<{viewScope:string;layerId:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number}|undefined>(undefined);
   const pendingLayerReturn=useRef<LayerVisit|undefined>(undefined);
+  const layerZoomAnchor=useRef<{viewScope:string;renderId:string;scale:number}|undefined>(undefined);
   const [positionDisplayId,setPositionDisplayId]=useState<string>();
   const [placingPosition,setPlacingPosition]=useState(false);
   const [deletePrompt,setDeletePrompt]=useState<{operation:GraphDeletion;label:string;error?:string}>();
@@ -594,11 +596,16 @@ function App(){
     const previous=previousAtlasScale.current;
     previousAtlasScale.current=scale;
     setZoom(scale);
+    if(authoredConfig){handleLayerZoom(scale);return;}
     if(reveal||!context||!overviewLevel||previous===undefined||previous<overviewLevel.minScale||scale>=overviewLevel.minScale)return;
     const target=contextMacroTarget(selected);
     if(!target||!snapshot?.records.has(target)||target===selected)return;
     setReturnPath({from:selected,to:target});
     setSelected(target);
+  }
+  function onSpatialZoom(scale:number){
+    setZoom(scale);
+    handleLayerZoom(scale);
   }
   function returnToAtlasEntry(){
     if(!entryAnchor||!overviewLevel)return;
@@ -934,10 +941,29 @@ function App(){
   const routes=authoredConfig&&selectedNodeDisplay&&!reveal?(['enter','exit'] as const).flatMap(direction=>
     authoredLayerDestinations(authoredConfig,selectedNodeDisplay.nodeDisplayId,direction)
       .flatMap(destination=>snapshot?.records.has(destination.node.entityId)?[{...destination,direction}]:[])):[];
+  const routeOptions=disambiguateOptions(routes.map(item=>{
+    const name=authoredNodeDisplayName(item.node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名记录');
+    return {...item,id:JSON.stringify([item.route.id,item.direction]),label:`${item.direction==='enter'?'进入':'缩回到'} ${item.layer.name} · ${name}`};
+  }));
   const previousLayerVisit=layerVisits.at(-1);
   const showLayerReturn=!!previousLayerVisit&&previousLayerVisit.viewScope===viewScopeId&&!reveal;
 
-  function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit'){
+  function handleLayerZoom(scale:number){
+    if(!viewScopeId||!selectedNodeDisplay||!routes.length||mode!=='explore'||reveal||layerEditorOpen||
+        selectedRelation||pendingLayerFocus.current||pendingLayerReturn.current)return;
+    const renderId=selectedNodeDisplay.renderId;
+    let anchor=layerZoomAnchor.current;
+    if(!anchor||anchor.viewScope!==viewScopeId||anchor.renderId!==renderId){
+      anchor={viewScope:viewScopeId,renderId,scale:zoom};
+      layerZoomAnchor.current=anchor;
+    }
+    const ratio=scale/anchor.scale;
+    const direction=ratio>=LAYER_ZOOM_STEP?'enter':ratio<=1/LAYER_ZOOM_STEP?'exit':undefined;
+    if(!direction)return;
+    const candidates=routes.filter(route=>route.direction===direction);
+    if(candidates.length===1)followLayerRoute(candidates[0]!.node,direction,scale);
+  }
+  function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number){
     if(!viewScopeId||layerEditorOpen||mode!=='explore'||!snapshot?.records.has(node.entityId))return;
     const spatial=spatialControls.current,flat=atlas.current;
     const camera=renderer==='3d'&&spatial?{mode:'3d' as const,state:spatial.snapshot().camera}:
@@ -946,7 +972,7 @@ function App(){
     const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:selectedNodeDisplay?.renderId,camera,
       revealedLayerId:revealedRouteLayer};
     setLayerVisits(previous=>[...previous.filter(visit=>visit.viewScope===viewScopeId),current]);
-    pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,nodeDisplayId:node.id,direction};
+    pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,nodeDisplayId:node.id,direction,zoom:requestedZoom};
     setRouteReveal({viewScope:viewScopeId,layerId:node.layerId});
     clearRelationSelection();setDeletePrompt(undefined);
   }
@@ -978,12 +1004,14 @@ function App(){
         }else atlas.current?.focus(previous.recordId,previous.renderId);
       }
       pendingLayerReturn.current=undefined;
+      layerZoomAnchor.current=previous.renderId?{viewScope:previous.viewScope,renderId:previous.renderId,
+        scale:previous.camera.mode==='3d'?previous.camera.state.zoom:previous.camera.state.scale}:undefined;
       return;
     }
     if(!pending||routeReveal?.layerId!==pending.layerId)return;
     const target=authoredCanvas.scene?.graph.nodes.find(node=>'nodeDisplayId' in node&&node.nodeDisplayId===pending.nodeDisplayId);
     if(!target?.entityId)return;
-    const nextZoom=clampScale(zoom*(pending.direction==='enter'?1.45:.69));
+    const nextZoom=clampScale(pending.zoom??zoom*(pending.direction==='enter'?LAYER_ZOOM_STEP:1/LAYER_ZOOM_STEP));
     if(renderer==='3d'){
       if(!spatialReady||!spatialControls.current?.locate(target.entityId,target.renderId,nextZoom))return;
     }else{
@@ -991,6 +1019,7 @@ function App(){
       atlas.current.focus(target.entityId,target.renderId,nextZoom);
     }
     pendingLayerFocus.current=undefined;
+    layerZoomAnchor.current={viewScope:pending.viewScope,renderId:target.renderId,scale:nextZoom};
     setSelected(target.entityId);setSelectedNodeRenderId(target.renderId);
   },[authoredCanvas.scene,renderer,routeReveal,spatialReady,viewScopeId,zoom,selected]);
   const positionDisplay=positionDisplayId?authoredConfig?.nodeDisplays.find(node=>node.id===positionDisplayId&&node.entityId===selected):undefined;
@@ -1403,7 +1432,7 @@ function App(){
         onSelectRelation={selectCanvasRelation}
         selectedRelationRenderId={selectedRelationRenderId}
         suppressDoubleSelectNavigation={pickingRelationRole}
-        onSemanticZoom={setZoom}
+        onSemanticZoom={onSpatialZoom}
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={reason=>{setRenderer('2d');try{window.localStorage.setItem('mailuo.renderer.v1','2d');}catch{/* ignore */}setNotice(`三维渲染不可用：${reason}；已切换到二维模式`);}}
       />
@@ -1501,9 +1530,9 @@ function App(){
             disabled={shared||layerEditorOpen||!!reveal} onClick={()=>void setLayerVisibility(layer.id,!layer.visible)}>{layer.name}</button>)}
         </div>}
         {mode==='explore'&&!layerEditorOpen&&!!(routes.length||showLayerReturn)&&<div className="authored-route-actions" aria-label="图层导航" role="group">
-          {routes.map(({node,layer,route,direction})=><button type="button" key={JSON.stringify([route.id,direction])} className="zoom-chip"
+          {routeOptions.map(({id,node,direction,label})=><button type="button" key={id} className="zoom-chip"
             onClick={()=>followLayerRoute(node,direction)}>
-            {direction==='enter'?'进入':'缩回到'} {layer.name} · {referenceRecordNames.get(node.entityId)}
+            {label}
           </button>)}
           {showLayerReturn&&<button type="button" className="zoom-chip" onClick={returnToPreviousLayerVisit}>返回上一步</button>}
         </div>}

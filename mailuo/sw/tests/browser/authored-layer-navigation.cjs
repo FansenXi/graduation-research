@@ -71,6 +71,23 @@ async function run(){
     await navigation.getByRole('button',{name:'返回上一步',exact:true}).click();
     await selection.getByText('人物',{exact:true}).waitFor();
     await selection.getByText('乙',{exact:true}).waitFor();
+    await navigation.getByRole('button',{name:'返回上一步',exact:true}).click();
+    await selection.getByText('通信',{exact:true}).waitFor();
+    await selection.getByText('甲',{exact:true}).waitFor();
+    const canvas=page.locator(renderer==='2d'?'canvas.atlas-canvas':'.spatial-canvas-host canvas').first();
+    const bounds=await canvas.boundingBox();
+    await page.mouse.move(bounds.x+bounds.width*.53,bounds.y+bounds.height*.49);
+    await page.mouse.wheel(0,-260);
+    await page.mouse.wheel(0,-260);
+    await selection.getByText('人物',{exact:true}).waitFor();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await clickDisplay(page,'node:b:people',renderer);
+    await navigation.getByRole('button',{name:'缩回到 通信 · 乙',exact:true}).waitFor();
+    await page.mouse.move(bounds.x+bounds.width*.53,bounds.y+bounds.height*.49);
+    await page.mouse.wheel(0,260);
+    await page.mouse.wheel(0,260);
+    await selection.getByText('通信',{exact:true}).waitFor();
+    await selection.getByText('乙',{exact:true}).waitFor();
     if(evidence){
       fs.mkdirSync(evidence,{recursive:true});
       await page.screenshot({path:path.join(evidence,`layer-navigation-return-${renderer}.png`)});
@@ -84,7 +101,7 @@ async function run(){
     assert.deepEqual(views[0].authoredDisplay.transitions.map(({upperNodeDisplayId,lowerNodeDisplayId})=>[upperNodeDisplayId,lowerNodeDisplayId]),
       [['node:a:letters','node:a:people'],['node:b:letters','node:b:people']]);
     await page.close();
-    console.log(`PASS ${renderer} authored layer navigation, temporary visibility, focus-based return, history and ZIP`);
+    console.log(`PASS ${renderer} authored layer navigation by button and wheel, temporary visibility, focus-based return, history and ZIP`);
     }
   }finally{await browser.close();}
 }
