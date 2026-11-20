@@ -16,7 +16,8 @@ export interface SelectedLayerCopyInput {
   recordLabels?:Readonly<Record<string,string>>;
   resolutions?:Readonly<Record<string,{kind:'keep-both'}|{kind:'reuse-display';displayId:string}>>;
 }
-export type SelectedLayerCopyConflict={kind:'citation-copy-not-supported';relationId:string;citationIds:string[]}|{kind:'style-copy-not-supported'}|
+export type SelectedLayerCopyConflict={kind:'citation-copy-not-supported';relationId:string;citationIds:string[]}|
+  {kind:'incomplete-relation-copy-not-supported';relationId:string}|{kind:'style-copy-not-supported'}|
   {kind:'duplicate-target'|'name-collision';sourceDisplayId:string;existingDisplayIds:string[]}|
   {kind:'position-metadata-not-supported';sourceDisplayId:string}|{kind:'transition-same-target';transitionId:string}|
   {kind:'identity-merge-not-supported';sourceDisplayId:string;targetDisplayId:string};
@@ -153,6 +154,9 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
     const actual=display.branches.map(branch=>JSON.stringify([branch.role,branch.participantId])).sort();
     const complete=expected.length===actual.length&&expected.every((item,index)=>item===actual[index]);
     if(!complete||display.branches.some(branch=>!nodeMap.has(branch.nodeDisplayId))){excludedRelationDisplayIds.push(display.id);continue;}
+    if(relation.mailuoRelationCompletion?.format==='mailuo-relation-completion'&&relation.mailuoRelationCompletion.version===1&&
+      relation.mailuoRelationCompletion.status==='incomplete')
+      conflicts.push({kind:'incomplete-relation-copy-not-supported',relationId:relation.id});
     const newRelationId=nextId('relation',relation.id),newDisplayId=nextId('relation-display',display.id);
     displayMap.set(display.id,newDisplayId);
     const {revision:_,...relationCopy}=structuredClone(relation);

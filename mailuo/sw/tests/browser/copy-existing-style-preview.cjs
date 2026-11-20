@@ -41,8 +41,13 @@ async function run(){
     await panel.getByRole('button',{name:'预览复制'}).click();
     await panel.getByRole('alert').filter({hasText:'样式暂不能安全复制'}).waitFor();
     assert.equal(await panel.getByRole('button',{name:'确认复制'}).isDisabled(),true);
+    await page.goto(url+'?incomplete');
+    await panel.getByLabel('复制到').selectOption('layer:target');
+    await panel.getByRole('button',{name:'预览复制'}).click();
+    await panel.getByRole('alert').filter({hasText:'「通信」尚待补全，暂不能复制。'}).waitFor();
+    assert.equal(await panel.getByRole('button',{name:'确认复制'}).isDisabled(),true);
     assert.deepEqual(errors,[]);
-    console.log('PASS existing-layer style preview, identity-safe wording and unknown-style guard');
+    console.log('PASS existing-layer style preview, unknown-style guard and incomplete V3 explanation');
   }finally{await browser?.close();await server.close();fs.rmSync(actualCache,{recursive:true,force:true});}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

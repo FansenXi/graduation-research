@@ -97,7 +97,8 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
           </select></label>)}
         {preview.conflicts.map((conflict,index)=>conflict.kind==='duplicate-target'||conflict.kind==='name-collision'?null:
           <p role="alert" key={index}>{conflict.kind==='citation-copy-not-supported'?`「${relationName(conflict.relationId)}」有关联引文，暂不能安全复制。`:
-            conflict.kind==='style-copy-not-supported'?'目标中的样式暂不能安全复制。':
+            conflict.kind==='incomplete-relation-copy-not-supported'?`「${relationName(conflict.relationId)}」尚待补全，暂不能复制。`:
+            conflict.kind==='style-copy-not-supported'?'部分样式暂不能安全复制。':
             conflict.kind==='identity-merge-not-supported'?'暂不支持把不同对象合并为同一对象，请保留两条。':
             conflict.kind==='position-metadata-not-supported'?'原位置包含额外信息，暂不能自动安排副本位置。':
             '某个层间对应的两端会进入同一层，暂不能复制。'}
