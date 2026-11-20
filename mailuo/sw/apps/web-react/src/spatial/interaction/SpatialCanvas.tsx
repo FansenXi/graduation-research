@@ -820,15 +820,15 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(position)rigInstance.focusNode(position,{distance:rigInstance.getState().distance,duration:motionRef.current.focusMs});
   },[focusPositionFor,navigator]);
 
-  const handleLocate=useCallback((recordId:string):boolean=>{
+  const handleLocate=useCallback((recordId:string,renderId?:string,requestedZoom?:number):boolean=>{
     const rigInstance=rigRef.current,currentAdapter=adapterRef.current;
-    const position=currentAdapter?.nodePositions.get(recordId);
-    const node=currentAdapter?.projection.nodes.find(item=>item.kind==='record'&&item.entityId===recordId);
+    const node=currentAdapter?.projection.nodes.find(item=>item.kind==='record'&&item.entityId===recordId&&(!renderId||item.renderId===renderId));
+    const position=renderId?node?.position:currentAdapter?.nodePositions.get(recordId);
     if(!rigInstance||!currentAdapter||!position||!node)return false;
     const layer=currentAdapter.projection.layers.find(item=>item.id===node.layerId);
     const currentZoom=rigInstance.getState().zoom;
-    const zoom=node.semanticLevel>=2&&(!layer||layer.weightTarget<=0)
-      ?Math.max(currentZoom,currentAdapter.semantic.enterZoom*1.16):currentZoom;
+    const zoom=requestedZoom??(node.semanticLevel>=2&&(!layer||layer.weightTarget<=0)
+      ?Math.max(currentZoom,currentAdapter.semantic.enterZoom*1.16):currentZoom);
     const distance=distanceForSemanticZoom({fitDistance:Math.max(1,rigInstance.getFitDistance()),zoom,
       overviewScale:Math.max(.01,motionRef.current.semanticOverviewScale)});
     userInteractedRef.current=true;

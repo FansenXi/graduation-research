@@ -58,11 +58,18 @@ export interface AuthoredRelationDisplay {id:string;relationId:ID;layerId:string
 /** Optional, explicitly marked author-view extension; unrelated view fields remain opaque. */
 export interface AuthoredLayer {id:string;name:string;visible:boolean;}
 export interface AuthoredViewNodeDisplay extends AuthoredNodeDisplay {position?:{x:number;y:number};fixed?:boolean;}
+/** A transition between concrete displays in one view. */
+export interface AuthoredLayerTransition {
+  id:string;
+  upperNodeDisplayId:string;
+  lowerNodeDisplayId:string;
+}
 export interface AuthoredDisplayConfig {
   format:'mailuo-authored-display';version:1;
   layers:readonly AuthoredLayer[];
   nodeDisplays:readonly AuthoredViewNodeDisplay[];
   relationDisplays:readonly AuthoredRelationDisplay[];
+  transitions?:readonly AuthoredLayerTransition[];
 }
 export type AuthoredLabelStage='overview'|'detail'|'selected';
 export interface AuthoredLabelField {fieldId:string;fallback?:string;}

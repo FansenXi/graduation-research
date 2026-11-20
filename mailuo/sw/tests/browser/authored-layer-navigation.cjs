@@ -1,0 +1,108 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
+
+const sample=require('../fixtures/authored-view-two-layers.json');
+const base=process.env.MAILUO_BASE_URL||'http://127.0.0.1:8299/';
+const evidence=process.env.MAILUO_BROWSER_EVIDENCE;
+const identity=id=>JSON.stringify(['node-display',sample.views[0].id,id]);
+
+async function clickDisplay(page,id,renderer){
+  const screen=renderer==='2d'?await page.waitForFunction(point=>{
+    const matrix=window.__layerNavigationMatrix;
+    return matrix?{x:matrix.x+matrix.scale*point.x,y:matrix.y+matrix.scale*point.y}:false;
+  },sample.views[0].authoredDisplay.nodeDisplays.find(node=>node.id===id).position).then(handle=>handle.jsonValue()):
+    await page.waitForFunction(renderId=>{
+    const node=window.__spatialDebug?.diagnose()?.nodes.find(candidate=>candidate.renderId===renderId);
+    return node?.frame?.weight>.99&&node.screen.inFront?node.screen:null;
+  },identity(id)).then(handle=>handle.jsonValue());
+  const canvas=page.locator(renderer==='2d'?'canvas.atlas-canvas':'.spatial-canvas-host canvas').first();
+  const bounds=await canvas.boundingBox();
+  await page.mouse.click(bounds.x+screen.x,bounds.y+screen.y);
+}
+
+async function run(){
+  const {decodeZip}=await import('../../dist/archive-engine/src/index.js');
+  const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+    ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
+  try{
+    for(const renderer of ['2d','3d']){
+    const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'});
+    await page.addInitScript(()=>{
+      const fillText=CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText=function(...args){
+        if(this.canvas.dataset.atlasCanvas){
+          const matrix=this.getTransform(),ratio=Math.min(2,devicePixelRatio||1);
+          window.__layerNavigationMatrix={x:matrix.e/ratio,y:matrix.f/ratio,scale:matrix.a/ratio};
+        }
+        return fillText.apply(this,args);
+      };
+    });
+    await page.goto(new URL(`?renderer=${renderer}`,base).href);
+    await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles(path.join(__dirname,'../fixtures/authored-view-two-layers.json'));
+    const layers=page.getByRole('group',{name:'当前视图图层'});
+    const people=layers.getByRole('button',{name:'人物',exact:true});
+    await people.click();
+    await page.getByRole('status').filter({hasText:'已隐藏「人物」'}).waitFor();
+    await page.getByRole('button',{name:'编辑图层',exact:true}).click();
+    const panel=page.getByRole('complementary',{name:'图层编辑器'});
+    const editor=panel.getByRole('group',{name:'层间对应'});
+    for(const person of ['甲','乙']){
+      await editor.getByRole('combobox',{name:'上层',exact:true}).selectOption({label:'通信'});
+      await editor.getByRole('combobox',{name:'上层起点',exact:true}).selectOption({label:person});
+      await editor.getByRole('combobox',{name:'下层',exact:true}).selectOption({label:'人物'});
+      await editor.getByRole('combobox',{name:'下层目标',exact:true}).selectOption({label:person});
+      await editor.getByRole('button',{name:'添加对应'}).click();
+    }
+    await panel.getByRole('button',{name:'保存图层',exact:true}).click();
+    await panel.waitFor({state:'hidden'});
+    await clickDisplay(page,'node:a:letters',renderer);
+    const navigation=page.getByRole('group',{name:'图层导航'});
+    await navigation.getByRole('button',{name:'进入 人物 · 甲',exact:true}).click();
+    const selection=page.getByRole('region',{name:'选中节点操作'});
+    await selection.getByText('人物',{exact:true}).waitFor();
+    assert.equal(await people.getAttribute('aria-pressed'),'false');
+    await clickDisplay(page,'node:b:people',renderer);
+    await navigation.getByRole('button',{name:'缩回到 通信 · 乙',exact:true}).click();
+    await selection.getByText('通信',{exact:true}).waitFor();
+    await selection.getByText('乙',{exact:true}).waitFor();
+    await navigation.getByRole('button',{name:'返回上一步',exact:true}).click();
+    await selection.getByText('人物',{exact:true}).waitFor();
+    await selection.getByText('乙',{exact:true}).waitFor();
+    await navigation.getByRole('button',{name:'返回上一步',exact:true}).click();
+    await selection.getByText('通信',{exact:true}).waitFor();
+    await selection.getByText('甲',{exact:true}).waitFor();
+    const canvas=page.locator(renderer==='2d'?'canvas.atlas-canvas':'.spatial-canvas-host canvas').first();
+    const bounds=await canvas.boundingBox();
+    await page.mouse.move(bounds.x+bounds.width*.53,bounds.y+bounds.height*.49);
+    await page.mouse.wheel(0,-260);
+    await page.mouse.wheel(0,-260);
+    await selection.getByText('人物',{exact:true}).waitFor();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await clickDisplay(page,'node:b:people',renderer);
+    await navigation.getByRole('button',{name:'缩回到 通信 · 乙',exact:true}).waitFor();
+    await page.mouse.move(bounds.x+bounds.width*.53,bounds.y+bounds.height*.49);
+    await page.mouse.wheel(0,260);
+    await page.mouse.wheel(0,260);
+    await selection.getByText('通信',{exact:true}).waitFor();
+    await selection.getByText('乙',{exact:true}).waitFor();
+    if(evidence){
+      fs.mkdirSync(evidence,{recursive:true});
+      await page.screenshot({path:path.join(evidence,`layer-navigation-return-${renderer}.png`)});
+    }
+    const download=page.waitForEvent('download');
+    await page.getByRole('button',{name:'导出 ZIP',exact:true}).click();
+    const files=decodeZip(fs.readFileSync(await (await download).path()));
+    assert.deepEqual(JSON.parse(files['relations.json']),sample.relations);
+    const views=JSON.parse(files['views.json']);
+    assert.equal(views[0].authoredDisplay.layers.find(layer=>layer.name==='人物').visible,false);
+    assert.deepEqual(views[0].authoredDisplay.transitions.map(({upperNodeDisplayId,lowerNodeDisplayId})=>[upperNodeDisplayId,lowerNodeDisplayId]),
+      [['node:a:letters','node:a:people'],['node:b:letters','node:b:people']]);
+    await page.close();
+    console.log(`PASS ${renderer} authored layer navigation by button and wheel, temporary visibility, focus-based return, history and ZIP`);
+    }
+  }finally{await browser.close();}
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});

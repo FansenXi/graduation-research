@@ -8,12 +8,14 @@ export type AuthoredDisplayInspection=
   |{status:'authored';config:AuthoredDisplayConfig};
 export type AuthoredDisplayIssueReason=
   |'layer-missing'|'record-missing'|'relation-missing'|'node-display-missing'|'node-display-mismatch'
-  |'node-layer-missing'|'display-layer-missing'|'role-missing'|'role-invalid'|'participant-removed'|'ambiguous-participant';
+  |'node-layer-missing'|'display-layer-missing'|'role-missing'|'role-invalid'|'participant-removed'|'ambiguous-participant'
+  |'transition-same-layer'|'transition-duplicate';
 export interface AuthoredDisplayIssue {
-  kind:'node-display'|'relation-display'|'branch';
+  kind:'node-display'|'relation-display'|'branch'|'transition';
   reason:AuthoredDisplayIssueReason;
   nodeDisplayId?:string;displayId?:string;branchId?:string;layerId?:string;
   entityId?:string;relationId?:string;role?:string;participantId?:string;
+  transitionId?:string;transitionSide?:'upper'|'lower';
 }
 export type AuthoredDisplayGraph=Pick<GraphSnapshot,'records'|'relations'>;
 
@@ -72,6 +74,16 @@ export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefi
       unique(branchIds,branch.id,`branch in ${display.id}`);
     });
   });
+  if(value.transitions!==undefined){
+    const transitionIds=new Set<string>();
+    array(value.transitions,'authoredDisplay.transitions').forEach((raw,index)=>{
+      const label=`authoredDisplay.transitions[${index}]`,transition=fieldObject(raw,label);
+      id(transition.id,`${label}.id`);
+      id(transition.upperNodeDisplayId,`${label}.upperNodeDisplayId`);
+      id(transition.lowerNodeDisplayId,`${label}.lowerNodeDisplayId`);
+      unique(transitionIds,transition.id,'transition');
+    });
+  }
   // Never rebuild the author's object: additional fields, nulls and array order survive untouched.
   return structuredClone(value) as unknown as AuthoredDisplayConfig;
 }
@@ -98,6 +110,7 @@ export function planAuthoredLayerRemoval(config:AuthoredDisplayConfig,layerId:st
   if(!config.layers.some(layer=>layer.id===layerId))throw Error(`unknown layer ${layerId}`);
   const removedNodeDisplays=config.nodeDisplays.filter(node=>node.layerId===layerId);
   const nodes=new Set(removedNodeDisplays.map(node=>node.id));
+  const removedTransitions=config.transitions?.filter(route=>nodes.has(route.upperNodeDisplayId)||nodes.has(route.lowerNodeDisplayId))??[];
   const removedRelationDisplays:typeof config.relationDisplays[number][]=[];
   const removedBranches:{displayId:string;branchId:string;layerId:string}[]=[];
   const relationDisplays=config.relationDisplays.flatMap(display=>{
@@ -112,9 +125,28 @@ export function planAuthoredLayerRemoval(config:AuthoredDisplayConfig,layerId:st
     }
     return [{...display,branches}];
   });
+  const transitions=config.transitions?.filter(route=>!nodes.has(route.upperNodeDisplayId)&&!nodes.has(route.lowerNodeDisplayId));
   return {config:{...config,layers:config.layers.filter(layer=>layer.id!==layerId),
-    nodeDisplays:config.nodeDisplays.filter(node=>!nodes.has(node.id)),relationDisplays},
-    removedNodeDisplays,removedRelationDisplays,removedBranches};
+    nodeDisplays:config.nodeDisplays.filter(node=>!nodes.has(node.id)),relationDisplays,
+    ...(transitions?{transitions}:{})},
+    removedNodeDisplays,removedRelationDisplays,removedBranches,removedTransitions};
+}
+
+export function authoredLayerDestinations(config:AuthoredDisplayConfig,nodeDisplayId:string,direction:'enter'|'exit'){
+  const nodes=new Map(config.nodeDisplays.map(node=>[node.id,node]));
+  const layers=new Map(config.layers.map(layer=>[layer.id,layer]));
+  const source=nodes.get(nodeDisplayId);
+  if(!source||!layers.has(source.layerId))return [];
+  const [from,to]=direction==='enter'?['upperNodeDisplayId','lowerNodeDisplayId'] as const:['lowerNodeDisplayId','upperNodeDisplayId'] as const;
+  const seen=new Set<string>();
+  return (config.transitions??[]).flatMap(route=>{
+    if(route[from]!==nodeDisplayId)return [];
+    const node=nodes.get(route[to]);
+    const layer=node&&layers.get(node.layerId);
+    if(!node||!layer||node.layerId===source.layerId||seen.has(node.id))return [];
+    seen.add(node.id);
+    return [{route,node,layer}];
+  });
 }
 
 /** Diagnose reference state without changing the view or the historical graph. */
@@ -147,6 +179,17 @@ export function diagnoseAuthoredDisplay(config:AuthoredDisplayConfig,graph?:Auth
       if(roleIssue)issues.push({...reference,reason:roleIssue});
     }
   }
+  const seenTransitions=new Set<string>();
+  for(const route of config.transitions??[]){
+    const upper=nodes.get(route.upperNodeDisplayId),lower=nodes.get(route.lowerNodeDisplayId);
+    const reference={kind:'transition' as const,transitionId:route.id};
+    if(!upper)issues.push({...reference,reason:'node-display-missing',transitionSide:'upper',nodeDisplayId:route.upperNodeDisplayId});
+    if(!lower)issues.push({...reference,reason:'node-display-missing',transitionSide:'lower',nodeDisplayId:route.lowerNodeDisplayId});
+    if(upper&&lower&&upper.layerId===lower.layerId)issues.push({...reference,reason:'transition-same-layer',layerId:upper.layerId});
+    const pair=JSON.stringify([route.upperNodeDisplayId,route.lowerNodeDisplayId]);
+    if(seenTransitions.has(pair))issues.push({...reference,reason:'transition-duplicate'});
+    seenTransitions.add(pair);
+  }
   return issues;
 }
 
@@ -160,7 +203,7 @@ function relationRoleIssue(roles:Record<string,string[]>,branch:AuthoredRelation
 
 const issueKey=(issue:AuthoredDisplayIssue)=>JSON.stringify([issue.kind,issue.reason,issue.nodeDisplayId??null,
   issue.displayId??null,issue.branchId??null,issue.layerId??null,issue.entityId??null,issue.relationId??null,
-  issue.role??null,issue.participantId??null]);
+  issue.role??null,issue.participantId??null,issue.transitionId??null,issue.transitionSide??null]);
 /** Existing dangling references stay diagnosable; a transaction may not introduce new ones. */
 export function introducedAuthoredDisplayIssues(previous:AuthoredDisplayConfig|undefined,next:AuthoredDisplayConfig,
   graph?:AuthoredDisplayGraph):AuthoredDisplayIssue[]{

@@ -5,7 +5,7 @@ import {mkdtemp,readFile,readdir,realpath,rmdir,unlink,writeFile} from 'node:fs/
 import {tmpdir} from 'node:os';
 import {basename,dirname,join,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {ViewEditor,diagnoseAuthoredDisplay,inspectAuthoredDisplay,planAuthoredLayerRemoval} from '../../dist/view-engine/src/index.js';
+import {ViewEditor,authoredLayerDestinations,diagnoseAuthoredDisplay,inspectAuthoredDisplay,planAuthoredLayerRemoval} from '../../dist/view-engine/src/index.js';
 import {importPack,exportPackArchive,importPackArchive} from '../../dist/package-io/src/index.js';
 import {executeViewBatch,prepareWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
 import {projectAuthoredView} from '../../dist/projection-engine/src/index.js';
@@ -62,6 +62,32 @@ test('reordering layers preserves node positions and display and branch identiti
   assert.deepEqual(result.config.nodeDisplays,original.config.nodeDisplays);
   assert.deepEqual(result.projection.edges.map(edge=>edge.renderId).sort(),original.projection.edges.map(edge=>edge.renderId).sort());
   assert.deepEqual(editor.view.positions,view.positions);
+});
+
+test('layer transitions target exact displays and are separate from shared relations',()=>{
+  const configured={...clone(config),transitions:[
+    {id:'route:a',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'},
+    {id:'route:b',upperNodeDisplayId:'node:b:letters',lowerNodeDisplayId:'node:b:people'},
+    {id:'route:cross',upperNodeDisplayId:'node:b:letters',lowerNodeDisplayId:'node:a:people'},
+  ]};
+  const prepared=prepareWorkspaceBatch(base,[viewEdit(configured)]).workspace;
+  assert.deepEqual(prepared.records,base.records);
+  assert.deepEqual(prepared.relations,base.relations);
+  assert.deepEqual(prepared.views[0].authoredDisplay.transitions,configured.transitions);
+  assert.deepEqual(authoredLayerDestinations(configured,'node:a:people','exit').map(target=>target.node.id),['node:a:letters','node:b:letters']);
+  const viewEditor=new ViewEditor(prepared.views[0]);
+  const sameLayer={...configured,transitions:[{id:'same',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:letters'}]};
+  assert.throws(()=>executeViewBatch(viewEditor,setting(sameLayer),graph),/transition-same-layer/);
+  const duplicate={...configured,transitions:[...configured.transitions,{...configured.transitions[0],id:'route:duplicate'}]};
+  assert.throws(()=>executeViewBatch(viewEditor,setting(duplicate),graph),/transition-duplicate/);
+  const dangling={...configured,transitions:[{id:'dangling',upperNodeDisplayId:'no-display',lowerNodeDisplayId:'node:b:people'}]};
+  assert.throws(()=>executeViewBatch(viewEditor,setting(dangling),graph),/node-display-missing/);
+  assert.deepEqual(viewEditor.view,prepared.views[0]);
+  const deleted=planAuthoredLayerRemoval(configured,'layer:letters');
+  assert.deepEqual(deleted.removedTransitions,configured.transitions);
+  assert.deepEqual(deleted.config.transitions,[]);
+  const archive=importPackArchive(exportPackArchive(prepared));
+  assert.deepEqual(archive.views[0].authoredDisplay.transitions,configured.transitions);
 });
 
 test('layer removal reports cross-layer effects and CLI batches only change the specified view',()=>{

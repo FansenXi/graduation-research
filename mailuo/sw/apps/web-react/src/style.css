@@ -184,3 +184,4 @@
 .relation-role-participants li { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: #d8e3e8; font-size: 12px; overflow-wrap: anywhere; }
 .canvas-frame[data-placing-node] canvas { cursor: crosshair; }
 .canvas-frame[data-placing-node] canvas:active { cursor: crosshair; }
+.authored-route-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
