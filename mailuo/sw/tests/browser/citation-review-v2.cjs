@@ -24,7 +24,7 @@ async function main(){
     if(process.env.MAILUO_EVIDENCE_DIR)await page.screenshot({path:path.join(process.env.MAILUO_EVIDENCE_DIR,'citation-before.png'),fullPage:true});
     await candidate.click();
     await page.getByText('已保存到当前示例，可导出工作区。').waitFor();
-    assert.equal(await status.textContent(),'已核对');
+    assert.equal(await status.textContent(),'摘录与正文一致');
     assert.equal(await target.locator('[data-citation-highlight="c1"]').textContent(),'甲段');
     assert.equal(await page.locator('[data-old-citation-highlight="c1"]').textContent(),'甲段');
     const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'导出工作区'}).click();
@@ -33,7 +33,7 @@ async function main(){
     assert.equal(written.citations[0].originalLocator.versionId,'v1');assert.equal(written.citations[0].history[0].versionId,'v1');
     assert.deepEqual(written.sourceVersions,sample.sourceVersions);
     await page.getByLabel('导入工作区').setInputFiles({name:'confirmed.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(written))});
-    await page.waitForFunction(()=>document.querySelector('[data-citation-state]')?.textContent==='已核对');
+    await page.waitForFunction(()=>document.querySelector('[data-citation-state]')?.textContent==='摘录与正文一致');
     if(process.env.MAILUO_EVIDENCE_DIR)await page.screenshot({path:path.join(process.env.MAILUO_EVIDENCE_DIR,'citation-confirmed.png'),fullPage:true});
     const noText=structuredClone(sample);delete noText.sourceVersions[0].pages;
     await page.getByLabel('导入工作区').setInputFiles({name:'no-text.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(noText))});
@@ -44,14 +44,14 @@ async function main(){
     await page.waitForFunction(()=>document.querySelectorAll('[aria-label="同页候选"] button').length===2);
     assert.equal(await page.locator('.citation-target mark').count(),0,'repeated candidates are suggestions');
     await page.getByRole('button',{name:'确认新位置 · 候选 2',exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('[data-citation-state]')?.textContent==='已核对');
+    await page.waitForFunction(()=>document.querySelector('[data-citation-state]')?.textContent==='摘录与正文一致');
     assert.equal(await page.locator('.citation-target [data-citation-highlight="c1"]').textContent(),'甲段');
     const misplaced=structuredClone(sample);misplaced.citations[0].locator.range={start:3,end:5};misplaced.citations[0].originalLocator.range={start:3,end:5};
     await page.getByLabel('导入工作区').setInputFiles({name:'misplaced.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(misplaced))});
     await page.waitForFunction(()=>document.querySelector('[data-citation-state]')?.textContent==='需重新定位');
     assert.equal(await page.locator('.citation-target mark').count(),0);
     await page.getByRole('button',{name:'确认新位置 · 候选 1',exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('[data-citation-state]')?.textContent==='已核对');
+    await page.waitForFunction(()=>document.querySelector('[data-citation-state]')?.textContent==='摘录与正文一致');
     assert.equal(await page.locator('[data-old-citation-highlight="c1"]').count(),0,'an original mismatch remains unhighlighted');
     assert.deepEqual(errors,[]);
     console.log('PASS independent V2 citation review: mismatch, old evidence, confirmation, export/import, no-text and repeated candidates');

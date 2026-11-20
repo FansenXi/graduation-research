@@ -79,6 +79,7 @@ async function verifySourceVersionCopy(browser,decodePackArchiveV2){
     assert.equal(second.pages[0].text,'另一段\n试验记述');
     if(evidence)await page.screenshot({path:path.join(evidence,'citation-source-versions.png')});
 
+    await page.getByRole('button',{name:'关闭编辑面板'}).click();
     await page.getByRole('button',{name:'返回工作区首页'}).click();
     const workspaces=page.getByRole('region',{name:'已保存的工作区'});
     await workspaces.getByRole('link',{name:'工作区副本 · 来源正文与引文',exact:true}).waitFor();
@@ -113,13 +114,17 @@ async function main(){
       await page.screenshot({path:path.join(evidence,'citation-main-mismatch.png')});
     }
     await citation.getByRole('button',{name:'确认新位置 · 候选 1'}).click();
-    await citation.getByText('已核对',{exact:true}).waitFor();
+    await citation.getByText('摘录与正文一致',{exact:true}).waitFor();
+    await citation.getByText('已确认绑定位置',{exact:true}).waitFor();
     assert.equal(await citation.locator('[data-citation-highlight="c1"]').textContent(),'甲段');
     await page.getByRole('region',{name:'当前关系线'}).getByText('人物',{exact:true}).waitFor();
     await reader.getByText('登记引文',{exact:true}).click();
     await reader.getByRole('textbox',{name:'引文摘录'}).fill('乙段');
     await reader.getByRole('button',{name:'引用此处 · 候选 1'}).click();
-    await reader.locator('[data-citation-id]').nth(1).waitFor();
+    const newCitation=reader.locator('[data-citation-id]').nth(1);
+    await newCitation.getByText('待人工确认',{exact:true}).waitFor();
+    await newCitation.getByRole('button',{name:'确认当前定位',exact:true}).click();
+    await newCitation.getByText('已确认绑定位置',{exact:true}).waitFor();
     const downloading=page.waitForEvent('download');
     await page.getByRole('button',{name:'导出 ZIP',exact:true}).click();
     const download=await downloading;
@@ -131,9 +136,11 @@ async function main(){
     assert.equal(exported.citations[0].originalLocator.versionId,'v1');
     assert.equal(exported.citations[0].history[0].versionId,'v1');
     assert.deepEqual(exported.citations[1].locator.range,{start:0,end:2});
+    assert.equal(exported.citations[1].status,'verified');
+    assert.equal(exported.citations[1].history?.length??0,0);
     await page.reload();
     await openRelation(page);
-    await citation.getByText('已核对',{exact:true}).waitFor();
+    await citation.getByText('摘录与正文一致',{exact:true}).waitFor();
     assert.equal(await reader.locator('[data-citation-id]').count(),2);
     await verifySourceVersionCopy(browser,decodePackArchiveV2);
     console.log('PASS main workspace: select line, verify changed text, keep old evidence, add quotation, reload and export');

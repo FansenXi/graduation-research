@@ -45,7 +45,7 @@ function nearbyText(text:string,range:TextRange){
   return <>{from>0&&'…'}{points.slice(from,range.start).join('')}<strong>{points.slice(range.start,range.end).join('')}</strong>{points.slice(range.end,to).join('')}{to<points.length&&'…'}</>;
 }
 function evidenceLabel(evidence:ResolvedEvidence):string{
-  if(evidence.state==='verified')return '已核对';
+  if(evidence.state==='verified')return '摘录与正文一致';
   if(evidence.state==='needs-relocation')return '需重新定位';
   if(evidence.check.original.availability!=='available')return '无法核对（旧版正文不可得）';
   if(evidence.check.original.comparison!=='match')return '无法核对（旧版定位与摘录不符）';
@@ -92,7 +92,7 @@ function CitationRow({citation,snapshot,versions,title,saving,onReverify}:{
       <div><dt>绑定版本</dt><dd>{versionName(sourceVersions,citation.locator.versionId)} · {pageName(evidence.originalVersion,citation.locator.pageId)}</dd></div>
       {sourceLocator(snapshot,citation.locator.sourceId)&&<div><dt>书目/馆藏</dt><dd>{sourceLocator(snapshot,citation.locator.sourceId)}</dd></div>}
       <div><dt>摘录</dt><dd>「{citation.locator.excerpt}」</dd></div>
-      <div><dt>核查状态</dt><dd>{citation.status==='verified'?'已由用户确认':'未确认'}</dd></div>
+      <div><dt>人工确认</dt><dd>{citation.status==='verified'?'已确认绑定位置':'待人工确认'}</dd></div>
     </dl>
     {sourceVersions.length>1&&<label className="field">核对目标版本
       <select aria-label="核对目标版本" value={evidence.targetVersionId??''} onChange={event=>setTargetVersionId(event.target.value||undefined)}>
@@ -105,6 +105,8 @@ function CitationRow({citation,snapshot,versions,title,saving,onReverify}:{
         <MarkedText text={targetPageText} range={targetHighlight} highlightId={targetHighlight?citation.id:undefined}/>
       </p>
     </div>}
+    {targetHighlight&&onReverify&&(citation.status==='unverified'||evidence.targetVersionId!==citation.locator.versionId)&&
+      <button type="button" className="zoom-chip" disabled={saving} onClick={()=>void reverify(targetHighlight)}>确认当前定位</button>}
     {evidence.state==='needs-relocation'&&<div className="citation-warning" role="alert">
       <p>原定位与摘录失配。请先查看旧版依据，再核对新位置。</p>
       {showCandidates&&<ul aria-label="同页候选">{candidates.ranges.map((range,index)=><li key={`${range.start}-${range.end}`}>

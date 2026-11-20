@@ -525,7 +525,7 @@ export function prepareCitationBatchV2(input:unknown,operations:unknown):Prepare
       if(!targets.has(`citation:${id}`))targets.set(`citation:${id}`,{kind:'citation',id,before:structuredClone(citationsRaw[position])});
       const rawCurrent=cloneObject(citationsRaw[position],`workspace.citations[${position}]`);
       citationsRaw[position]={...rawCurrent,originalLocator:rawCurrent.originalLocator??structuredClone(current.originalLocator),
-        locator:next,history:[...(current.history??[]),structuredClone(current.locator)],status:'verified'};
+        locator:next,...(!locatorEqual(current.locator,next)?{history:[...(current.history??[]),structuredClone(current.locator)]}:{}),status:'verified'};
       citations=parseCitations(citationsRaw,'workspace.citations');
     }else throw Error(`${where}.type is not a supported V2 citation operation`);
   }
