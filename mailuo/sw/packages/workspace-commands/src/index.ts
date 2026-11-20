@@ -13,6 +13,8 @@ export {preserveWorkspaceEdits} from './preserve-workspace.js';
 export {planCitationPreservingCopyV2,commitCitationPreservingCopyV2,restoreCitationPreservingCopyV2} from './copy-citation-transaction.js';
 export type {CitationCopyIdKind,CitationCopyIdFactory,CitationCopyMapping,CitationPreservingCopyConflict,CitationPreservingCopyRequest,
   CitationPreservingCopyPlan,CitationPreservingCopyHistory} from './copy-citation-transaction.js';
+export {CutClipboardController} from './cut-clipboard.js';
+export type {CutWorkspaceVersion,CutClipboardSelection,CutPasteTarget,CutPastePreview,CutPasteNodePreview,CutPasteConflict,CutPasteRelationEffect,CutPasteStage} from './cut-clipboard.js';
 export {defaultNodeOperations,defaultRelationOperations,type DefaultNodeInput,type DefaultRelationInput} from './default-authoring.js';
 export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
   type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';

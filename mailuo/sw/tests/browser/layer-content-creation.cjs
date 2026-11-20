@@ -42,8 +42,8 @@ async function run(){
     await button(editor,'保存图层').click();
     await editor.waitFor({state:'hidden'});
     const layers=page.getByRole('group',{name:'当前视图图层'});
-    await button(layers,'图层0').waitFor();
-    await button(layers,'图层2').waitFor();
+    await button(layers,'选择「图层0」').waitFor();
+    await button(layers,'选择「图层2」').waitFor();
     await button(page,'保存工作区').click();
     await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
     const download=page.waitForEvent('download');
@@ -59,14 +59,14 @@ async function run(){
     const line=config.relationDisplays.find(display=>display.layerId===first.id);
     assert.ok(line);assert.equal(line.branches.length,2);assert.equal(line.relationId,relations[0].id);
     const hub=JSON.stringify(['relation-display',view.id,line.id]);
-    await button(layers,'图层0').click();
+    await button(layers,'隐藏「图层0」').click();
     await page.getByRole('status').filter({hasText:'已隐藏「图层0」'}).waitFor();
-    await button(layers,'图层0').click();
+    await button(layers,'显示「图层0」').click();
     await page.getByRole('status').filter({hasText:'已显示「图层0」'}).waitFor();
     await page.waitForFunction(id=>window.__spatialDebug?.diagnose()?.nodes.filter(node=>node.kind==='record').length===2&&
       window.__spatialDebug.diagnose().nodes.some(node=>node.renderId===id),hub);
     await page.reload();
-    await button(layers,'图层0').waitFor();
+    await button(layers,'选择「图层0」').waitFor();
     await page.waitForFunction(id=>window.__spatialDebug?.diagnose()?.nodes.filter(node=>node.kind==='record').length===2&&
       window.__spatialDebug.diagnose().nodes.some(node=>node.renderId===id),hub);
     const previousUrl=page.url();
@@ -75,8 +75,8 @@ async function run(){
     await(await chooser).setFiles({name:'layer-content-test.zip',mimeType:'application/zip',buffer:fs.readFileSync(originalArchive)});
     await page.waitForURL(url=>url.href!==previousUrl);
     assert.notEqual(page.url(),previousUrl,'reopening must create a different workspace');
-    await button(layers,'图层0').waitFor();
-    await button(layers,'图层2').waitFor();
+    await button(layers,'选择「图层0」').waitFor();
+    await button(layers,'选择「图层2」').waitFor();
     await page.waitForFunction(id=>window.__spatialDebug?.diagnose()?.nodes.filter(node=>node.kind==='record').length===2&&
       window.__spatialDebug.diagnose().nodes.some(node=>node.renderId===id),hub);
     const reopened=page.waitForEvent('download');
