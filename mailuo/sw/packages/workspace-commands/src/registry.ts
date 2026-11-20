@@ -14,7 +14,7 @@ const roleDefinitions={
   type:'object',
   additionalProperties:{
     type:'object',required:['min'],
-    properties:{min:revision,max:revision,allowedTypes:{type:'array',items:identifier}},
+    properties:{min:revision,max:revision,allowedTypes:{type:'array',items:identifier},label:identifier},
   },
 };
 const relationType={

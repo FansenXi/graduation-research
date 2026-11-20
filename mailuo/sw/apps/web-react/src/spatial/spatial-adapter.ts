@@ -192,8 +192,10 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
       const record=input.records.get(node.entityId);
       const layerName=input.authoredProjection?.layers.find(layer=>layer.id===node.layerId)?.label;
       const shared=(occurrences.get(node.entityId)??0)>1;
-      const name=resolveRecordLabel(record,presentation)||node.entityId;
-      const subParts=[shared?undefined:layerName,formatYearLabel(resolveDateNumber(record,presentation)),resolveTypeLabelWithLegacy(record,presentation)??(record?.typeId?.split('.').pop()??'')].filter(Boolean);
+      const recordLabel=resolveRecordLabel(record,presentation);
+      const title=typeof record?.fields.title==='string'?record.fields.title.trim():'';
+      const name=recordLabel&&recordLabel!==node.entityId?recordLabel:title||'未命名记录';
+      const subParts=[shared?undefined:layerName,formatYearLabel(resolveDateNumber(record,presentation)),resolveTypeLabelWithLegacy(record,presentation)].filter(Boolean);
       labels.set(node.renderId,{
         renderId:node.renderId,
         entityId:node.entityId,

@@ -66,6 +66,7 @@ async function verifyRepeatedRole(browser){
       const picker=page.getByRole('region',{name:'选择关系线'});
       await picker.getByRole('button',{name:/recipient · 乙/}).waitFor();
       await picker.getByRole('button',{name:/recipient · 丙/}).click();
+      await page.getByText('技术信息',{exact:true}).click();
       await page.getByLabel('当前关系线',{exact:true}).getByText('recipient-c',{exact:true}).waitFor();
     }finally{await page.close();}
   }
@@ -104,6 +105,8 @@ async function run(){
     await choices.getByRole('button',{name:'通信别名 · 通信 · author',exact:true}).waitFor();
     await choices.getByRole('button',{name:'通信别名 · 通信 · sender',exact:true}).click();
     const scope=page.getByLabel('当前关系线',{exact:true});
+    assert.equal(await scope.getByText('display:letter:letters',{exact:true}).isVisible(),false);
+    await scope.getByText('技术信息',{exact:true}).click();
     await scope.getByText('display:letter:letters',{exact:true}).waitFor();
     await scope.getByText('sender',{exact:true}).first().waitFor();
     await scope.getByText('relation:letter',{exact:true}).waitFor();
@@ -114,6 +117,7 @@ async function run(){
     }
     await page.getByRole('button',{name:'关闭关系详情'}).click();
     await clickBranch(peopleHub,nodeB);
+    await scope.getByText('技术信息',{exact:true}).click();
     await scope.getByText('display:letter:people',{exact:true}).waitFor();
     await scope.getByText('recipient',{exact:true}).first().waitFor();
     await scope.getByText('relation:letter',{exact:true}).waitFor();
@@ -166,6 +170,7 @@ async function run(){
     const separation=people[1].position.x-people[0].position.x;
     const scale=Number(await page.getByRole('slider',{name:'缩放比例'}).inputValue());
     await page.mouse.click(bounds.x+bounds.width/2+separation*scale/4,bounds.y+bounds.height/2);
+    await scope.getByText('技术信息',{exact:true}).click();
     await scope.getByText('display:letter:people',{exact:true}).waitFor();
     await scope.getByText('recipient',{exact:true}).first().waitFor();
     await verifyRepeatedRole(browser);

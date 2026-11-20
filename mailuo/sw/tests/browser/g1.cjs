@@ -300,8 +300,8 @@ async function verifyUserRecordExtension(browser){
   assert.ok(record?.id.startsWith('user:'));
   await page.getByRole('button',{name:'关系',exact:true}).click();
   await page.locator('.inspector').getByLabel(/关系类型/).selectOption('history.rel.associated_with');
-  await page.getByLabel(/^source ·/).fill(record.id);
-  await page.getByLabel(/^target ·/).fill('craft');
+  await page.getByRole('combobox',{name:/^选择起点记录/}).selectOption(record.id);
+  await page.getByRole('combobox',{name:/^选择终点记录/}).selectOption('craft');
   await page.locator('#field-description').fill('验收用候选关系');
   await page.locator('#field-layer').fill('micro');
   await page.locator('#field-status').fill('inference');

@@ -71,7 +71,7 @@ async function run(){
     const review=page.getByRole('region',{name:'对照关系修改'});
     await review.getByRole('heading',{name:'对照第 1 版'}).waitFor();
     const participants=review.getByRole('group',{name:'角色 · recipient'});
-    assert.deepEqual(await participants.locator('dd').allTextContents(),['b','c','b']);
+    assert.deepEqual(await participants.locator('dd').allTextContents(),['乙','丙','乙']);
     assert.equal(await note.inputValue(),'研究者补充说明');
     assert.equal(store('show').workspace.relations[0].fields.note,'初始说明');
     const reapply=page.getByRole('button',{name:'重新应用并提交',exact:true});
@@ -85,7 +85,7 @@ async function run(){
     assert.equal((await applyExternal(2,{fields:{note:'命令行的说明'}})).revision,3);
     await page.getByRole('button',{name:'保存关系',exact:true}).click();
     await review.getByRole('heading',{name:'对照第 3 版'}).waitFor();
-    const noteReview=review.getByRole('group',{name:'字段 · note'});
+    const noteReview=review.getByRole('group',{name:'字段 · 说明'});
     assert.deepEqual(await noteReview.locator('dd').allTextContents(),['研究者补充说明','命令行的说明','未保存的说明']);
     assert.equal(await reapply.isDisabled(),true);
     if(process.env.MAILUO_BROWSER_EVIDENCE){

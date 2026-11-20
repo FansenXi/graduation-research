@@ -64,6 +64,8 @@
 .canvas-relation-inspector ul{padding-inline-start:18px;margin-block:6px}
 .canvas-relation-inspector a{color:#d6c099}
 .relation-line-scope { margin: 12px 36px 0 18px; font-size: 11px; }
+.relation-line-scope dl { margin: 4px 0; }
+.relation-line-scope summary { cursor: pointer; color: #aab9bf; }
 .relation-line-scope div { display: grid; grid-template-columns: 58px 1fr; gap: 6px; margin: 3px 0; }
 .relation-line-scope dt { color: #aab9bf; }
 .relation-line-scope dd { margin: 0; overflow-wrap: anywhere; }

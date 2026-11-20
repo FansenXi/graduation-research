@@ -84,8 +84,8 @@ assert.throws(()=>executeGraphBatch(unchanged,[{type:'schema.migrate',value:{nex
 assert.throws(()=>executeGraphBatch(unchanged,[{type:'schema.migrate',value:{next,renmae:{name:'full_name'}}}]),/renmae is not supported/);
 assert.throws(()=>executeGraphBatch(unchanged,[{type:'schema.migrate',value:{next,rename:null}}]),/rename must be an object/);
 assert.throws(()=>executeGraphBatch(unchanged,[{type:'schema.relation.publish',value:{...newRelation,roles:{user:{min:2,max:1}}}}]),/invalid relation role/);
-assert.throws(()=>executeGraphBatch(unchanged,[{type:'record.delete',id:'a'}]),/not supported/);
-assert.throws(()=>executeGraphBatch(unchanged,[{type:'relation.delete',id:'r'}]),/not supported/);
+assert.throws(()=>executeGraphBatch(unchanged,[{type:'record.delete',id:'a'}]),/record referenced by relation/);
+assert.throws(()=>executeGraphBatch(unchanged,[{type:'relation.delete',id:'r',expectedRevision:999}]),/stale relation revision/);
 assert.deepEqual(unchanged.exportSession(),session);
 
 const workdir=fileURLToPath(new URL('../..',import.meta.url));

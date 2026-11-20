@@ -3,11 +3,15 @@ import {parseResearchContextDocuments,type ContextProjectionState,type ContextVi
 import {contextReferences,type Workspace,type WorkspaceViewEdit} from './workspace';
 import type {Position} from '../../../packages/layout-engine/src/index.js';
 import type {SourceEntity} from '../../../packages/core-model/src/index.js';
+import type {ReferenceOption} from './ReferenceSelect';
 
 type Props={
   workspace:Workspace;
   document?:ResearchContextDocument;
   state?:ContextProjectionState;
+  recordName:(id:string)=>string;
+  sourceOptions:readonly ReferenceOption[];
+  relationOptions:readonly ReferenceOption[];
   onChoose:(id:string)=>void;
   activeViewId?:string;
   onChooseView?:(id:string)=>void;
@@ -36,7 +40,7 @@ function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
     ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
 }
 
-export function ResearchContextPanel({workspace,document,state,onChoose,activeViewId,onChooseView,onSave,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,activeViewId,onChooseView,onSave,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onViewChange}:Props){
   const [draft,setDraft]=useState('');
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
@@ -82,7 +86,7 @@ export function ResearchContextPanel({workspace,document,state,onChoose,activeVi
         if(seen.has(key))continue;
         seen.add(key);
         relationLinks.push({key,recordId,sectionId:section.id,
-          label:(type?.label??legacyRelationLabels[relation.typeId]??'关联记录')+' → '+String(record.fields.name??record.id)+' · '+section.label});
+          label:(type?.label??legacyRelationLabels[relation.typeId]??'关联记录')+' → '+recordName(record.id)+' · '+section.label});
       }
     }
   }
@@ -360,11 +364,11 @@ export function ResearchContextPanel({workspace,document,state,onChoose,activeVi
           const policy=workspace.view.semanticProjection as {overviewTiers?:string[];granularityField?:string}|undefined;
           return structured.context.macroAnchorIds.includes(record.id)||
             policy?.overviewTiers?.includes(String(record.fields[policy.granularityField??'']));
-        }).map(record=><option key={record.id} value={record.id}>{String(record.fields.name??record.id)}</option>)}
+        }).map(record=><option key={record.id} value={record.id}>{recordName(record.id)}</option>)}
       </select></label>
       <label className="field">专题来源<select multiple value={structured.context.sourceIds} onChange={event=>
         setStructured({...structured,context:{...structured.context,sourceIds:Array.from(event.target.selectedOptions,option=>option.value)}})}>
-        {[...snapshot.sources.values()].map(source=><option key={source.id} value={source.id}>{String(source.title??source.id)}</option>)}
+        {sourceOptions.map(source=><option key={source.id} value={source.id}>{source.label}</option>)}
       </select></label>
       {structured.sections.map((section,index)=><div key={section.id}>
         <label className="field">研究单元 {index+1}<input value={section.label} onChange={event=>
@@ -372,23 +376,23 @@ export function ResearchContextPanel({workspace,document,state,onChoose,activeVi
         <label className="field">研究单元 {index+1} 的成员<select value="" onChange={event=>addMember(section.id,event.target.value)}>
           <option value="">引用现有记录</option>
           {[...snapshot.records.values()].filter(record=>!structured.memberships.some(item=>item.sectionId===section.id&&item.subject.id===record.id))
-            .map(record=><option key={record.id} value={record.id}>{String(record.fields.name??record.id)}</option>)}
+            .map(record=><option key={record.id} value={record.id}>{recordName(record.id)}</option>)}
         </select></label>
         <label className="field">研究单元 {index+1} 的返回区域<select multiple
           value={structured.anchors.filter(anchor=>anchor.subject.kind==='section'&&anchor.subject.id===section.id&&anchor.basis==='view_navigation').map(anchor=>anchor.macroRecordId)}
           onChange={event=>updateSectionAnchors(section.id,Array.from(event.target.selectedOptions,option=>option.value))}>
-          {structured.context.macroAnchorIds.map(id=><option key={id} value={id}>{String(snapshot.records.get(id)?.fields.name??id)}</option>)}
+          {structured.context.macroAnchorIds.map(id=><option key={id} value={id}>{recordName(id)}</option>)}
         </select></label>
         <ul>{structured.memberships.filter(item=>item.sectionId===section.id).map(item=>
-          <li key={item.id}><span>{String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)} · {item.role}</span>
+          <li key={item.id}><span>{recordName(item.subject.id)} · {item.role}</span>
             {item.subject.kind!=='claim'&&<label className="help">
-              <input type="checkbox" aria-label={`作为研究活动 · ${String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)}`}
+              <input type="checkbox" aria-label={`作为研究活动 · ${recordName(item.subject.id)}`}
                 checked={structured.context.activityRecordIds.includes(item.subject.id)||item.subject.kind==='activity'}
                 onChange={event=>setContextActivity(item.subject.id,event.target.checked)}/>
               在活动尺度显示
             </label>}
             {structured.sections.length>1&&<label className="field">所属研究单元
-              <select aria-label={`所属研究单元 · ${String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)}`}
+              <select aria-label={`所属研究单元 · ${recordName(item.subject.id)}`}
                 value={section.id} onChange={event=>moveMembership(item.id,event.target.value)}>
                 {structured.sections.filter(target=>target.id===section.id||!structured.memberships.some(member=>
                   member.sectionId===target.id&&member.subject.kind===item.subject.kind&&member.subject.id===item.subject.id))
@@ -397,14 +401,13 @@ export function ResearchContextPanel({workspace,document,state,onChoose,activeVi
               {structured.episodes?.some(episode=>episode.membershipIds.includes(item.id))&&
                 <small>移动后，此成员将离开原研究片段。</small>}
             </label>}
-            <label className="field">关系引用 · {String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)}
-              <select multiple aria-label={`关系引用 · ${String(snapshot.records.get(item.subject.id)?.fields.name??item.subject.id)}`}
+            <label className="field">关系引用 · {recordName(item.subject.id)}
+              <select multiple aria-label={`关系引用 · ${recordName(item.subject.id)}`}
                 value={item.provenance.filter(ref=>ref.kind==='relation'&&ref.id).map(ref=>ref.id!)}
                 onChange={event=>editMembershipRelations(item.id,Array.from(event.target.selectedOptions,option=>option.value))}>
-                {[...snapshot.relations.values()].filter(relation=>
-                  Object.values(relation.roles).some(ids=>ids.includes(item.subject.id))||
-                  item.provenance.some(ref=>ref.kind==='relation'&&ref.id===relation.id)).map(relation=>
-                    <option key={relation.id} value={relation.id}>{String(relation.fields.description??relation.typeId)} · {relation.id}</option>)}
+                {relationOptions.filter(option=>Object.values(snapshot.relations.get(option.id)?.roles??{}).some(ids=>ids.includes(item.subject.id))||
+                  item.provenance.some(ref=>ref.kind==='relation'&&ref.id===option.id)).map(option=>
+                    <option key={option.id} value={option.id}>{option.label}</option>)}
               </select>
             </label>
           </li>)}</ul>
@@ -491,7 +494,7 @@ export function ResearchContextPanel({workspace,document,state,onChoose,activeVi
           setPinSelection({contextId:document.context.id,recordId:event.target.value});
         }}>
           <option value="">选择细节记录</option>
-          {layoutNodes.map(id=><option key={id} value={id}>{String(snapshot.records.get(id)?.fields.name??id)}{layout?.fixed?.[id]?'（已固定）':''}</option>)}
+          {layoutNodes.map(id=><option key={id} value={id}>{recordName(id)}{layout?.fixed?.[id]?'（已固定）':''}</option>)}
         </select></label>
         <label className="field">固定 X 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinX} onChange={e=>setPinX(e.target.value)}/></label>
         <label className="field">固定 Y 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinY} onChange={e=>setPinY(e.target.value)}/></label>
