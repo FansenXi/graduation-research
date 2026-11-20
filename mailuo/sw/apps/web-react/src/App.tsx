@@ -1051,7 +1051,7 @@ function App(){
     const next:Workspace={...current,editor:staged.editor,view:staged.viewEditor.view,viewEditor:staged.viewEditor,
       presentation:resolvePresentation(staged.editor.schema.toJSON(),staged.viewEditor.view),
       viewEditors:current.viewEditors.map(view=>view===current.viewEditor?staged.viewEditor:view),implicitView:false,
-      coordinatedLayerHistory:[...current.coordinatedLayerHistory??[],staged.historyEntry]};
+      coordinatedLayerHistory:[...current.coordinatedLayerHistory??[],{...staged.historyEntry,beforeImplicitView:current.implicitView,afterImplicitView:false}]};
     await saveWorkspaceState(next);
   }
   function canvasCreationTarget(current:Workspace):CanvasNodeTarget{
