@@ -1,7 +1,12 @@
 export type ID = string;
 export type JsonValue = string | number | boolean | null | JsonValue[] | {[key:string]:JsonValue};
 export interface RecordEntity {id:ID;typeId:string;schemaVersion:number;fields:Record<string,unknown>;revision?:number;legacy?:unknown;}
-export interface RelationEntity {id:ID;typeId:string;schemaVersion:number;roles:Record<string,ID[]>;fields:Record<string,unknown>;revision?:number;legacy?:unknown;}
+/** Versioned authoring state used only by workspaces that explicitly support incomplete relations. */
+export interface RelationCompletion {
+  format:'mailuo-relation-completion';version:1;status:'incomplete';
+  missing:{role:string;minimum:number;actual:number}[];
+}
+export interface RelationEntity {id:ID;typeId:string;schemaVersion:number;roles:Record<string,ID[]>;fields:Record<string,unknown>;revision?:number;legacy?:unknown;mailuoRelationCompletion?:RelationCompletion;}
 export interface SourceEntity {id:ID;[key:string]:unknown;}
 export interface ShardDescriptor {path:string;kind:'record'|'relation'|'source';count:number;sha256:string;}
 export interface DatasetManifest {format:'mailuo-pack';formatVersion:string;id:string;version:string;files:ShardDescriptor[];indexes:{recordId:string};schemas:string[];views:string[];organization?:string[];contexts?:string[];}

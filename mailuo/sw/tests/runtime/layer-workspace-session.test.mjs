@@ -13,6 +13,22 @@ const bundle=await build({entryPoints:[fileURLToPath(new URL('../../apps/web-rea
 const workspace=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 
+test('web layer move and removal receive the graph snapshot and have independent undo',()=>{
+  const {editor}=importPack(fixture),viewEditor=new ViewEditor(fixture.views[0]);
+  const live={id:'workspace:test',implicitView:false,editor,view:viewEditor.view,viewEditor,viewEditors:[viewEditor],presentation:{}};
+  const before=editor.exportSession();
+  const moved=workspace.stageWorkspaceViewEdit(live,{type:'layer.move',id:'layer:people',index:0});
+  assert.deepEqual(moved.view.authoredDisplay.layers.map(layer=>layer.id),['layer:people','layer:letters']);
+  assert.deepEqual(moved.editor.exportSession(),before);
+  const movedUndo=workspace.stageWorkspaceViewEdit(moved,'undo');
+  assert.deepEqual(movedUndo.view,fixture.views[0]);
+  assert.deepEqual(workspace.stageWorkspaceViewEdit(movedUndo,'redo').view,moved.view);
+  const removed=workspace.stageWorkspaceViewEdit(live,{type:'layer.remove',id:'layer:people'});
+  assert.deepEqual(removed.view.authoredDisplay.layers.map(layer=>layer.id),['layer:letters']);
+  assert.deepEqual(removed.editor.exportSession(),before);
+  assert.deepEqual(workspace.stageWorkspaceViewEdit(removed,'undo').view,fixture.views[0]);
+});
+
 test('the real web workspace captures and restores a joint edit with its undo boundary',()=>{
   const {editor}=importPack(fixture),viewEditor=new ViewEditor(fixture.views[0]),other=new ViewEditor(fixture.views[1]);
   const staged=stageLayerAuthoring(editor,viewEditor,{graphOperations:[{type:'record.upsert',value:{
