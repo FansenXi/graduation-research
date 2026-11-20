@@ -1,0 +1,15 @@
+.citation-evidence { padding: 0 18px 16px; }
+.citation-evidence h3 { margin: 8px 0; font-size: 13px; }
+.citation-evidence .citation { border-top: 1px solid #40505b; padding: 12px 0; font-size: 12px; }
+.citation-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.citation-status { color: #e8c98e; }
+.citation-meta { margin: 8px 0; display: grid; gap: 6px; }
+.citation-meta dt { color: #aebac0; }
+.citation-meta dd { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.citation-page { padding: 10px; background: #101a22; white-space: pre-wrap; overflow-wrap: anywhere; }
+.citation-page mark { background: #e8c98e; color: #101a22; }
+.citation-warning { border-inline-start: 2px solid #b39b73; padding-inline-start: 10px; }
+.citation-evidence details { margin-top: 8px; }
+.citation-evidence summary { cursor: pointer; }
+.citation-evidence ul { padding-inline-start: 15px; }
+.citation-snippet { white-space: pre-wrap; overflow-wrap: anywhere; }

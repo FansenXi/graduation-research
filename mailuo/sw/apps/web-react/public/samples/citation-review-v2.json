@@ -1,0 +1,27 @@
+{
+  "format": "mailuo-workspace",
+  "formatVersion": "0.5.2",
+  "id": "synthetic:citation-review",
+  "schema": {
+    "recordTypes": [{"id":"person","version":1,"fields":[{"id":"name","dataType":"string"}]}],
+    "relationTypes": [{"id":"letter","version":1,"roles":{"sender":{"min":1},"recipient":{"min":1}},"fields":[]}]
+  },
+  "records": [
+    {"id":"a","typeId":"person","schemaVersion":1,"fields":{"name":"甲"}},
+    {"id":"b","typeId":"person","schemaVersion":1,"fields":{"name":"乙"}}
+  ],
+  "relations": [{"id":"r1","typeId":"letter","schemaVersion":1,"roles":{"sender":["a"],"recipient":["b"]},"fields":{}}],
+  "sources": [{"id":"s1","title":"合成示例来源","evidence_level":"unverified"}],
+  "views": [],
+  "sourceVersions": [
+    {"sourceId":"s1","versionId":"v1","label":"旧版","pages":[{"pageId":"p77","text":"甲段\n乙段"}]},
+    {"sourceId":"s1","versionId":"v2","label":"段落换序","pages":[{"pageId":"p77","text":"乙段\n甲段"}]}
+  ],
+  "citations": [{
+    "id":"c1","target":{"kind":"relation","id":"r1"},
+    "locator":{"sourceId":"s1","versionId":"v1","pageId":"p77","range":{"start":0,"end":2},"excerpt":"甲段"},
+    "originalLocator":{"sourceId":"s1","versionId":"v1","pageId":"p77","range":{"start":0,"end":2},"excerpt":"甲段"},
+    "status":"unverified"
+  }],
+  "exchange": {"format":"mailuo-exchange","version":1}
+}

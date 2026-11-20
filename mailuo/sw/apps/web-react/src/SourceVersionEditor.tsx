@@ -1,0 +1,58 @@
+import {useState} from 'react';
+import type {SourceVersionEntity,SourceVersionPage} from '../../../packages/citation-engine/src/index.js';
+import {pageName,versionName} from './CitationEvidence';
+
+type PageDraft={id:string;label:string;text:string};
+
+export function SourceVersionEditor({sourceId,versions,saving,onSave}:{
+  sourceId:string;versions:readonly SourceVersionEntity[];saving:boolean;
+  onSave:(version:SourceVersionEntity)=>Promise<void>;
+}){
+  const [open,setOpen]=useState(false);
+  const [name,setName]=useState('');
+  const [pages,setPages]=useState<PageDraft[]>([]);
+  const [error,setError]=useState('');
+
+  function begin(){
+    const previous=versions.at(-1);
+    setPages((previous?.pages??[]).map(page=>({id:page.pageId,label:pageName(previous,page.pageId),text:page.text??''})));
+    setOpen(true);
+  }
+  function updatePage(index:number,change:Partial<PageDraft>){
+    setPages(current=>current.map((page,position)=>position===index?{...page,...change}:page));
+  }
+  async function submit(){
+    setError('');
+    try{
+      if(!name.trim())throw Error('请填写版本名称。');
+      if(versions.some(version=>versionName(versions,version.versionId)===name.trim()))throw Error('请使用一个新的版本名称。');
+      const nonblank=pages.filter(page=>page.text.trim());
+      if(!nonblank.length)throw Error('请至少添加一页正文。');
+      const labels=nonblank.map(page=>page.label.trim());
+      if(labels.some(label=>!label)||new Set(labels).size!==labels.length)throw Error('请为每个有正文的页面填写不同的名称。');
+      const entries:SourceVersionPage[]=nonblank.map((page,index)=>({pageId:page.id,label:labels[index],text:page.text}));
+      await onSave({sourceId,versionId:`version:${crypto.randomUUID()}`,label:name.trim(),pages:entries});
+      setOpen(false);setName('');setPages([]);
+    }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
+  }
+  return <section className="source-version-editor" aria-label="来源正文版本">
+    {!!versions.length&&<ul>{versions.map(version=><li key={version.versionId}>
+      {versionName(versions,version.versionId)} · {version.pages?.length??0} 页
+    </li>)}</ul>}
+    {!open?<button type="button" className="zoom-chip" disabled={saving} onClick={begin}>添加正文版本</button>:
+      <fieldset disabled={saving}>
+        <legend>新正文版本</legend>
+        <label className="field">版本名称<input value={name} onChange={event=>setName(event.target.value)}/></label>
+        {pages.map((page,index)=><fieldset key={page.id}>
+          <legend>{index+1}. 页面</legend>
+          <label className="field">页面名称<input value={page.label} onChange={event=>updatePage(index,{label:event.target.value})}/></label>
+          <label className="field">正文<textarea rows={3} aria-label="正文" value={page.text} onChange={event=>updatePage(index,{text:event.target.value})}/></label>
+          <button type="button" className="zoom-chip" onClick={()=>setPages(current=>current.filter(item=>item.id!==page.id))}>从本版移除页面</button>
+        </fieldset>)}
+        <button type="button" className="zoom-chip" onClick={()=>setPages(current=>[...current,{id:`page:${crypto.randomUUID()}`,label:'',text:''}])}>添加页面</button>
+        <button type="button" className="primary" onClick={()=>void submit()}>保存正文版本</button>{' '}
+        <button type="button" className="zoom-chip" onClick={()=>{setOpen(false);setName('');setPages([]);setError('');}}>取消</button>
+        {error&&<p role="alert">{error}</p>}
+      </fieldset>}
+  </section>;
+}

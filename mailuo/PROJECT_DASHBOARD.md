@@ -6,7 +6,9 @@
 
 接续 DSH 阶段工作。作者图层与版本化交换已合入集成候选，两份真实领域包完成从 CLI 导入、浏览器编辑、保存到导出恢复的独立对账。[图层 PR #61](https://github.com/FansenXi/graduation-research/pull/61) · [交换 PR #63](https://github.com/FansenXi/graduation-research/pull/63)
 
-候选首页提供新建、导入和继续编辑。画布可选中节点后编辑、删除或点选新位置，图层可创建、改名、调整顺序和删除。关系可按名称选择参与者及来源，可分别编辑共享关系和移除当前分支。内部 ID 随创建生成，引用和修改通过名称选择。位置与旧引用已经过独立浏览器对账。完整的导入与手工重建对照留到冻结前。[体验 #64](https://github.com/FansenXi/graduation-research/issues/64) · [操作清单](docs/acceptance/EDITOR_HANDOFF_20261120.md) · [最终可用性验收](docs/acceptance/EDITOR_FINAL_USABILITY.md)
+候选首页提供新建、导入和继续编辑。画布可选中节点后编辑、删除或点选新位置，图层可创建、改名、调整顺序和删除。关系可按名称选择参与者及来源，可分别编辑共享关系和移除当前分支。内部 ID 随创建生成，引用和修改通过名称选择。位置与旧引用已经过独立浏览器对账，相关改动已合入集成候选。完整的导入与手工重建对照留到冻结前。[体验 #64](https://github.com/FansenXi/graduation-research/issues/64) · [合入 PR #67](https://github.com/FansenXi/graduation-research/pull/67) · [操作清单](docs/acceptance/EDITOR_HANDOFF_20261120.md) · [最终可用性验收](docs/acceptance/EDITOR_FINAL_USABILITY.md)
+
+引文候选已在主画布验证从关系线查证旧版、核对新位置、按摘录登记及导出恢复。正文可另存版本。旧工作区从来源目录创建独立副本后可使用版本化引文。操作名称与原文上下文提供定位，诊断可查内部标识。共享引文编辑和本地统一版本历史仍待验。[P05 #56](https://github.com/FansenXi/graduation-research/issues/56) · [引文回归](docs/acceptance/CITATION_V2_HANDOFF.md)
 
 首个冻结候选按[功能需求与原型清单](docs/roadmap/EDITOR_FREEZE_REQUIREMENTS.md)和[UI 与交互验收规范](docs/design/EDITOR_FREEZE_INTERACTION.md)验收。首要依赖是从空工作区建立任意类型的网络、GUI 与 CLI 的编辑等价及纯文本包恢复。当前画布候选已用摆钟和阿基米德论证跑通关系点选及来源核查的部分步骤。[草稿 PR #27](https://github.com/FansenXi/graduation-research/pull/27) 将共享关系、显示与分支的区分及五项补充场景纳入原型。F09 节点样式和标签、F10 局部固定布局已纳入冻结范围。各原型的实现和证据见[冻结验收记录](docs/acceptance/EDITOR_FREEZE_MATRIX.md)。
 

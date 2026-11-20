@@ -1,0 +1,10 @@
+:root{font-family:system-ui,sans-serif;color:#e8e7e1;background:#151c23;line-height:1.55}
+body{margin:0}button,.file-button{font:inherit;color:#e8e7e1;background:#2a3945;border:1px solid #526775;border-radius:5px;padding:.45rem .7rem;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}.review{max-width:850px;margin:auto;padding:2rem 1.25rem}
+header,.citation-head,.actions{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+h1{font-size:1.6rem;margin:0}h3{font-size:1.2rem}h4{margin-bottom:.4rem}.review header p,.help{color:#b9c4c9}
+.file-button input{position:absolute;width:1px;height:1px;opacity:0}.citation{border:1px solid #3b505d;border-radius:8px;padding:1.1rem;margin:1rem 0;background:#1b2730}
+.citation-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.5rem;margin:1rem 0}.citation-meta div{display:grid}.citation-meta dt{color:#a8b7be;font-size:.85rem}.citation-meta dd{margin:0}
+.citation-page{white-space:pre-wrap;padding:.8rem;background:#111a20;border-radius:5px}.citation-warning{border-left:3px solid #e0b761;padding-left:1rem}
+mark{background:#f6d47c;color:#1b1c1c}.field{display:grid;gap:.3rem;margin:.65rem 0}input,textarea,select{font:inherit;padding:.4rem;color:#e8e7e1;background:#111a20;border:1px solid #526775;border-radius:4px}
+.citation-old{border-top:1px solid #3b505d;margin-top:1rem}.citation-status{color:#f2d18a}.primary{background:#3d655f}

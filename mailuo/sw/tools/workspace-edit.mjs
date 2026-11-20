@@ -2,6 +2,7 @@
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {workspaceCommandContractVersion,workspaceCommandRegistry} from '../dist/workspace-commands/src/index.js';
+import {citationOperationRegistry} from '../dist/citation-engine/src/index.js';
 import {decodeWorkspaceV2,importWorkspaceJson,parseExactJson} from '../dist/package-io/src/index.js';
 import {prepareAnyWorkspaceBatch} from './workspace-batch.mjs';
 import {prepareAuthoredStyles} from '../dist/presentation-engine/src/index.js';
@@ -11,6 +12,8 @@ import {commitWorkspaceStore,createWorkspaceCheckpoint,createWorkspaceStore,prev
 const usage=`Usage:
   node tools/workspace-edit.mjs operations list --json
   node tools/workspace-edit.mjs operations describe TYPE --json
+  node tools/workspace-edit.mjs operations list --json --version 2
+  node tools/workspace-edit.mjs operations describe TYPE --json --version 2
   node tools/workspace-edit.mjs style explain --workspace BASE.json --view VIEW_ID --display DISPLAY_ID [--branch BRANCH_ID] --json
   node tools/workspace-edit.mjs style explain --workspace BASE.json --view VIEW_ID --node NODE_DISPLAY_ID [--stage overview|detail|selected] --json
   node tools/workspace-edit.mjs preview --workspace BASE.json --operations EDITS.json
@@ -67,10 +70,12 @@ function argsOf(args){
     return {mode,action,values};
   }
   if(mode==='operations'){
-    const [action,type,flag]=options;
-    if(action==='list'&&type==='--json'&&options.length===2)return {mode,action};
-    if(action==='describe'&&type&&!type.startsWith('--')&&flag==='--json'&&options.length===3)return {mode,action,type};
-    throw Error('choose operations list --json or operations describe TYPE --json');
+    const v2=options.at(-2)==='--version'&&options.at(-1)==='2';
+    const plain=v2?options.slice(0,-2):options;
+    const [action,type,flag]=plain;
+    if(action==='list'&&type==='--json'&&plain.length===2)return {mode,action,v2};
+    if(action==='describe'&&type&&!type.startsWith('--')&&flag==='--json'&&plain.length===3)return {mode,action,type,v2};
+    throw Error('choose operations list --json or operations describe TYPE --json, optionally with --version 2');
   }
   if(mode==='store'){
     const [action,...parameters]=options;
@@ -111,9 +116,10 @@ async function readJson(path,{workspace=false,exact=false}={}){
 }
 
 function describeOperations(args){
-  if(args.action==='list')return {version:workspaceCommandContractVersion,operations:Object.values(workspaceCommandRegistry)};
-  if(!Object.hasOwn(workspaceCommandRegistry,args.type))throw Error(`unknown operation ${args.type}`);
-  return {version:workspaceCommandContractVersion,operation:workspaceCommandRegistry[args.type]};
+  const registry=args.v2?{...workspaceCommandRegistry,...citationOperationRegistry}:workspaceCommandRegistry;
+  if(args.action==='list')return {version:workspaceCommandContractVersion,operations:Object.values(registry)};
+  if(!Object.hasOwn(registry,args.type))throw Error(`unknown operation ${args.type}`);
+  return {version:workspaceCommandContractVersion,operation:registry[args.type]};
 }
 
 async function explainStyle(values){

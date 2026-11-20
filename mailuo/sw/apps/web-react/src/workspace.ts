@@ -71,6 +71,7 @@ function withRenderer(key:string,value:string):string{
   return '?'+query.toString();
 }
 const RECENT_WORKSPACE='mailuo.recent-workspace.v1';
+const WORKSPACE_METADATA_PREFIX='metadata:workspace:';
 export function showWorkspaceStart(){
   return !workspaceId&&!params.has('pack')&&!params.has('resume')&&
     !params.has('renderer')&&params.get('shared-workspace')!=='1';
@@ -95,6 +96,40 @@ export async function resumeWorkspaceHref():Promise<string|undefined>{
     const [hasRecent,hasLegacy]=await Promise.all([valid?saved(valid):false,saved('state')]);
     if(valid&&hasRecent)return withRenderer('workspace',valid.slice('workspace:'.length));
     if(hasLegacy)return withRenderer('resume','1');
+  }finally{db.close();}
+}
+type SavedWorkspaceMetadata={name?:string;savedAt:number};
+export interface SavedWorkspaceLink {href:string;name:string;savedAt?:number;}
+
+export function workspaceNameFromFile(filename:string):string{
+  return filename.replace(/(?:\.atlas)?\.(json|zip)$/i,'').trim()||'导入的工作区';
+}
+
+export async function listSavedWorkspaces():Promise<SavedWorkspaceLink[]>{
+  const db=await openDb();
+  try{
+    const store=db.transaction('workspaces','readonly').objectStore('workspaces');
+    const keys=await new Promise<IDBValidKey[]>((resolve,reject)=>{
+      const request=store.getAllKeys();
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error);
+    });
+    const entries=keys.flatMap(key=>{
+      if(typeof key!=='string'||key.startsWith(WORKSPACE_METADATA_PREFIX))return [];
+      if(key==='state')return [{key,href:withRenderer('resume','1'),fallback:'原本地工作区'}];
+      if(/^workspace:[A-Za-z0-9-]{1,80}$/.test(key))return [{key,href:withRenderer('workspace',key.slice('workspace:'.length)),fallback:'未命名工作区'}];
+      const pack=resolvePackName(key.startsWith('pack:')?key.slice('pack:'.length):key);
+      return pack?[{key,href:withRenderer('pack',pack),fallback:pack===DEFAULT_PACK?'数理史公共骨架':pack==='history-seed'?'摆钟等研究专题':'已保存的领域包'}]:[];
+    });
+    const links=await Promise.all(entries.map(({key,href,fallback})=>new Promise<SavedWorkspaceLink>((resolve,reject)=>{
+      const request=store.get(WORKSPACE_METADATA_PREFIX+key);
+      request.onsuccess=()=>{
+        const value=request.result as SavedWorkspaceMetadata|undefined;
+        resolve({href,name:value?.name??fallback,savedAt:value?.savedAt});
+      };
+      request.onerror=()=>reject(request.error);
+    })));
+    return links.sort((a,b)=>(b.savedAt??0)-(a.savedAt??0));
   }finally{db.close();}
 }
 const PACK_SWITCH_LABELS:Record<string,string>={[DEFAULT_PACK]:'返回原领域包','history-seed':'打开摆钟等研究专题'};
@@ -168,7 +203,7 @@ type SavedWorkspace={
   exchangeState?:ExchangeState;
 };
 let pendingSave=Promise.resolve();
-export function saveLocal(workspace:Workspace,key=KEY):Promise<void>{
+export function saveLocal(workspace:Workspace,key=KEY,displayName?:string):Promise<void>{
   const data:SavedWorkspace={
     id:workspace.id,implicitView:workspace.implicitView,
     session:workspace.editor.exportSession(),viewSession:workspace.viewEditor.exportSession(),
@@ -180,7 +215,7 @@ export function saveLocal(workspace:Workspace,key=KEY):Promise<void>{
     data.otherViewSessions=workspace.viewEditors.filter(editor=>editor!==workspace.viewEditor).map(editor=>editor.exportSession());
   }
   const write=pendingSave.then(async()=>{
-    await writeWorkspace(data,key);
+    await writeWorkspace(data,key,displayName);
     if(key.startsWith('workspace:')){
       try{localStorage.setItem(RECENT_WORKSPACE,key);}catch{/* the workspace is already saved */}
     }
@@ -188,14 +223,26 @@ export function saveLocal(workspace:Workspace,key=KEY):Promise<void>{
   pendingSave=write.catch(()=>{});
   return write;
 }
-async function writeWorkspace(data:SavedWorkspace,key:string):Promise<void>{
+async function writeWorkspace(data:SavedWorkspace,key:string,displayName?:string):Promise<void>{
   const db=await openDb();
   try{
     await new Promise<void>((resolve,reject)=>{
       const tx=db.transaction('workspaces','readwrite');
       tx.oncomplete=()=>resolve();
       tx.onabort=()=>reject(tx.error??Error('workspace save aborted'));
-      tx.objectStore('workspaces').put(data,key);
+      const store=tx.objectStore('workspaces');
+      store.put(data,key);
+      const metadataKey=WORKSPACE_METADATA_PREFIX+key;
+      const metadata=store.get(metadataKey);
+      metadata.onsuccess=()=>{
+        try{
+          const previous=metadata.result as SavedWorkspaceMetadata|undefined;
+          store.put({name:displayName??previous?.name,savedAt:Date.now()} satisfies SavedWorkspaceMetadata,metadataKey);
+        }catch(error){
+          reject(error);
+          tx.abort();
+        }
+      };
     });
   }finally{
     db.close();
