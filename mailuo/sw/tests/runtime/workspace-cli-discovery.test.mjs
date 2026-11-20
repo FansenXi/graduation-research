@@ -23,8 +23,23 @@ for(const command of list.operations){
   assert.equal(command.input.additionalProperties,false);
 }
 const view=list.operations.find(command=>command.type==='view.edit');
-assert.deepEqual(view.input.properties.operations.items.oneOf.map(item=>item.properties.type.const),
-  ['position.set','position.remove','layer.move','layer.remove','view.setting']);
+const viewOperations=view.input.properties.operations.items.oneOf;
+assert.deepEqual(viewOperations.map(item=>item.properties.type.const),
+  ['position.set','position.remove','node-displays.position','node-display.move','layer.move','layer.remove','view.setting']);
+const byType=new Map(viewOperations.map(item=>[item.properties.type.const,item]));
+const batchPositions=byType.get('node-displays.position');
+assert.deepEqual(batchPositions.required,['type','layerId','items']);
+assert.deepEqual(batchPositions.properties.items.items.required,['id','position']);
+assert.equal(batchPositions.properties.items.items.additionalProperties,false);
+assert.deepEqual(batchPositions.properties.items.items.properties.position.oneOf.map(item=>item.type),['null','object']);
+const moveDisplay=byType.get('node-display.move');
+assert.deepEqual(moveDisplay.required,['type','id','targetLayerId','x','y']);
+assert.equal(moveDisplay.properties.duplicate.const,'keep-both');
+assert.equal(moveDisplay.properties.removeTransitions.uniqueItems,true);
+assert.equal(moveDisplay.additionalProperties,false);
+const deletion=list.operations.find(command=>command.type==='record.delete-linked');
+assert.ok(deletion,'the coordinated deletion command must be discoverable');
+assert.deepEqual(deletion.input.required,['type','id']);
 assert.equal(view.input.properties.operations.minItems,1);
 assert.equal(run(['operations','describe','unregistered.command','--json']).status,1);
 assert.equal(run(['operations','describe','__proto__','--json']).status,1);

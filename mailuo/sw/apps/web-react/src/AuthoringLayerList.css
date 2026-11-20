@@ -1,0 +1,56 @@
+.authoring-layer-dock { position: absolute; top: 18px; right: 18px; z-index: 3; }
+.authoring-layer-list {
+  width: 48px;
+  color: #e6e9e7;
+  background: #192630;
+  border: 1px solid #40505b;
+  border-radius: 0 7px 7px 0;
+  box-shadow: 0 8px 24px #080e1670;
+  font: 13px/1.4 system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+}
+.authoring-layer-list.is-expanded { width: min(312px, calc(100vw - 24px)); border-radius: 7px; }
+.authoring-layer-list button { font: inherit; cursor: pointer; }
+.authoring-layer-list button:focus-visible { outline: 2px solid #edc98c; outline-offset: 2px; position: relative; z-index: 1; }
+.authoring-layer-list button:disabled { opacity: .32; cursor: not-allowed; }
+.authoring-layer-list__bookmark {
+  display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; min-height: 126px;
+  padding: 13px 7px; border: 0; border-radius: inherit; background: transparent; color: #e0e6e4;
+}
+.authoring-layer-list__bookmark:hover { background: #263741; }
+.authoring-layer-list:not(.is-expanded) .authoring-layer-list__bookmark > span:first-of-type { writing-mode: vertical-rl; letter-spacing: .15em; }
+.authoring-layer-list.is-expanded .authoring-layer-list__bookmark {
+  flex-direction: row; min-height: 48px; padding: 0 14px; border-radius: 7px 7px 0 0;
+  font-weight: 600;
+}
+.authoring-layer-list__count { color: #adbec3; font-size: 11px; font-weight: 400; }
+.authoring-layer-list__chevron { font-size: 21px; line-height: 1; color: #a8b9bf; }
+.authoring-layer-list.is-expanded .authoring-layer-list__chevron { margin-left: auto; }
+.authoring-layer-list__panel { border-top: 1px solid #364751; max-height: min(60vh, 540px); overflow-y: auto; }
+.authoring-layer-list__panel[hidden] { display: none; }
+.authoring-layer-list__empty { margin: 0; padding: 16px; color: #a6b5b9; }
+.authoring-layer-list__items { list-style: none; margin: 0; padding: 7px; }
+.authoring-layer-list__item { border: 1px solid transparent; border-radius: 5px; padding: 3px 5px; }
+.authoring-layer-list__item + .authoring-layer-list__item { margin-top: 4px; }
+.authoring-layer-list__item.is-current { border-color: #817253; background: #29353a; }
+.authoring-layer-list__row, .authoring-layer-list__actions { display: flex; align-items: center; gap: 3px; }
+.authoring-layer-list__select, .authoring-layer-list__visibility, .authoring-layer-list__actions button {
+  border: 0; border-radius: 4px; background: transparent; color: inherit;
+}
+.authoring-layer-list__select { min-width: 0; flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px; text-align: left; }
+.authoring-layer-list__name-row { display: flex; gap: 5px; width: 100%; min-width: 0; align-items: baseline; }
+.authoring-layer-list__name { display: block; min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.authoring-layer-list__ordinal { flex: none; white-space: nowrap; color: #adbec3; font-size: 11px; }
+.authoring-layer-list__current { color: #e6c78f; font-size: 11px; }
+.authoring-layer-list__selected { color: #adbec3; font-size: 11px; }
+.authoring-layer-list__visibility { display: flex; align-items: center; gap: 4px; padding: 8px 5px; color: #b9c9cc; font-size: 11px; }
+.authoring-layer-list__actions { padding-left: 3px; }
+.authoring-layer-list__edit { padding: 5px; color: #b9c9cc !important; font-size: 11px !important; }
+.authoring-layer-list__contents-toggle { border: 0; background: transparent; color: #b9c9cc; padding: 5px; text-align: left; font-size: 11px !important; }
+.authoring-layer-list__contents { padding: 4px 8px 8px; color: #c4d0d1; font-size: 12px; }
+.authoring-layer-list__contents strong { color: #e1e7e5; font-weight: 500; }
+.authoring-layer-list__contents ul { margin: 4px 0 9px; padding-left: 20px; }
+.authoring-layer-list__contents li { overflow-wrap: anywhere; }
+.authoring-layer-list__contents p { margin: 4px 0 9px; color: #90a1a7; }
+.authoring-layer-list__order { display: flex; gap: 2px; margin-left: auto; }
+.authoring-layer-list__order button { width: 30px; height: 28px; color: #b9c9cc; font-size: 16px; }
+.authoring-layer-list__select:hover, .authoring-layer-list__visibility:hover, .authoring-layer-list__actions button:hover:not(:disabled) { background: #344650; }

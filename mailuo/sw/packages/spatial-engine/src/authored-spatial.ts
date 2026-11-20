@@ -24,6 +24,8 @@ export interface AuthoredSpatialOptions extends AuthoredViewProjectionOptions {
   selectedNodeDisplayId?:string;
   focusIds?:readonly ID[];
   semanticZoom?:number;
+  /** Explicit author layer depths in world units; missing entries retain depth 0. */
+  layerDepths?:ReadonlyMap<string,number>;
 }
 export type AuthoredSpatialResult=
   |{status:'absent'}
@@ -54,18 +56,27 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
   const authored=projectAuthoredView(prepared.view,prepared.snapshot,options);
   if(authored.status!=='authored')throw Error('prepared authored view is no longer available');
   const {config,projection:graph,issues}=authored;
+  const layerIds=new Set(config.layers.map(layer=>layer.id));
+  if(options.layerDepths!==undefined){
+    if(!options.layerDepths||typeof options.layerDepths.entries!=='function')throw Error('layer depths must be a map');
+    for(const [id,depth] of options.layerDepths){
+      if(!layerIds.has(id))throw Error(`layer depth references unknown layer ${id}`);
+      if(typeof depth!=='number'||!Number.isFinite(depth))throw Error(`layer depth for ${id} must be finite`);
+    }
+  }
+  const depthOf=(layerId:string)=>options.layerDepths?.get(layerId)??0;
   const positions=new Map([...prepared.layout.positionsByRenderId].map(([id,point])=>[id,{...point}]));
   const nodePositions=new Map([...prepared.layout.nodePositions].map(([id,point])=>[id,{...point}]));
-  const world=(point:Position):Vec3=>[point.x*prepared.unitScale,-point.y*prepared.unitScale,0];
-  const positionOf=(id:string):Vec3=>{
+  const world=(point:Position,depth=0):Vec3=>[point.x*prepared.unitScale,-point.y*prepared.unitScale,depth];
+  const positionOf=(id:string,layerId:string):Vec3=>{
     const point=positions.get(id);
     if(!point)throw Error(`missing prepared position ${id}`);
-    return world(point);
+    return world(point,depthOf(layerId));
   };
   const selected=(nodeDisplayId:string,entityId:string)=>options.selectedNodeDisplayId!==undefined
     ?options.selectedNodeDisplayId===nodeDisplayId:!!options.selectedId&&options.selectedId===entityId;
   const nodes:(AuthoredSpatialRecord|AuthoredSpatialHub)[]=graph.nodes.map(node=>{
-    const position=positionOf(node.renderId);
+    const position=positionOf(node.renderId,node.layerId);
     if(node.kind==='record'){
       const record=prepared.snapshot.records.get(node.entityId),active=selected(node.nodeDisplayId,node.entityId);
       return {renderId:node.renderId,entityId:node.entityId,kind:'record',viewId:node.viewId,nodeDisplayId:node.nodeDisplayId,
@@ -91,12 +102,14 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
   });
   const layerVisible=(id:string,visible:boolean)=>(visible||(options.sessionRevealedLayerIds?.has(id)??false))&&
     !(options.sessionHiddenLayerIds?.has(id)??false);
-  const allPoints=[...nodePositions.values()];
-  const center:Vec3=allPoints.length?world({x:allPoints.reduce((sum,p)=>sum+p.x,0)/allPoints.length,
-    y:allPoints.reduce((sum,p)=>sum+p.y,0)/allPoints.length}):[0,0,0];
+  const nodeLayers=new Map(config.nodeDisplays.map(node=>[node.id,node.layerId]));
+  const allPoints=[...nodePositions];
+  const center:Vec3=allPoints.length?world({x:allPoints.reduce((sum,[,p])=>sum+p.x,0)/allPoints.length,
+    y:allPoints.reduce((sum,[,p])=>sum+p.y,0)/allPoints.length},
+    allPoints.reduce((sum,[id])=>sum+depthOf(nodeLayers.get(id)??''),0)/allPoints.length):[0,0,0];
   const projection:AuthoredSpatialProjection={nodes,edges,focusIds:[...(options.focusIds??[])],
     transitionMap:Object.fromEntries(nodes.map(node=>[node.renderId,node.renderId])),level:'overview',semanticZoom:options.semanticZoom,
-    layers:config.layers.map(layer=>({id:layer.id,label:layer.name,depth:0,weightTarget:layerVisible(layer.id,layer.visible)?1:0,semanticLevel:'overview'})),
+    layers:config.layers.map(layer=>({id:layer.id,label:layer.name,depth:depthOf(layer.id),weightTarget:layerVisible(layer.id,layer.visible)?1:0,semanticLevel:'overview'})),
     stems:[],researchCenter:center,detailCenters:{}};
   return {status:'authored',config,graph,projection,positions,nodePositions,unitScale:prepared.unitScale,issues};
 }

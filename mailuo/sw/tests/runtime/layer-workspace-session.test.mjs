@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {importPack} from '../../dist/package-io/src/index.js';
 import {ViewEditor} from '../../dist/view-engine/src/index.js';
 import {planSelectedLayerCopy,stageLayerAuthoring,stageSelectedLayerCopy} from '../../dist/workspace-commands/src/index.js';
 
 globalThis.location={search:'?workspace=test'};
-const bundle=await build({entryPoints:[new URL('../../apps/web-react/src/workspace.ts',import.meta.url).pathname.replace(/^\/(\w:)/,'$1')],
+const bundle=await build({entryPoints:[fileURLToPath(new URL('../../apps/web-react/src/workspace.ts',import.meta.url))],
   bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
 const workspace=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));

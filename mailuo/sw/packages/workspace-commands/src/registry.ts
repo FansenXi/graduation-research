@@ -63,6 +63,10 @@ export const graphCommandRegistry={
   }),
 };
 
+export const nodeDeletionCommand=operation('record.delete-linked',
+  'Preview and delete a record together with its directly connected display branches and binary relations.',
+  ['id'],{id:identifier,expectedRevision:revision});
+
 const positionId={...identifier,not:{const:'__proto__'}};
 export const viewCommandRegistry={
   'position.set':operation('position.set','Fix the position of a record in this view.', ['id','x','y'],{id:positionId,x:{type:'number'},y:{type:'number'}}),

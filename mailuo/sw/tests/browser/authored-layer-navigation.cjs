@@ -10,6 +10,16 @@ const evidence=process.env.MAILUO_BROWSER_EVIDENCE;
 const identity=id=>JSON.stringify(['node-display',sample.views[0].id,id]);
 
 async function clickDisplay(page,id,renderer){
+  if(renderer==='2d')await page.evaluate(async()=>{
+    let previous,stable=0;
+    for(let frame=0;frame<180&&stable<4;frame++){
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      const value=window.__layerNavigationMatrix;
+      stable=value&&previous&&Math.abs(value.x-previous.x)<.01&&Math.abs(value.y-previous.y)<.01&&Math.abs(value.scale-previous.scale)<.0001?stable+1:0;
+      previous=value&&{...value};
+    }
+  });
+  else await page.waitForFunction(()=>window.__spatialDebug?.snapshot()&&!window.__spatialDebug.snapshot().animating);
   const screen=renderer==='2d'?await page.waitForFunction(point=>{
     const matrix=window.__layerNavigationMatrix;
     return matrix?{x:matrix.x+matrix.scale*point.x,y:matrix.y+matrix.scale*point.y}:false;
@@ -20,7 +30,9 @@ async function clickDisplay(page,id,renderer){
   },identity(id)).then(handle=>handle.jsonValue());
   const canvas=page.locator(renderer==='2d'?'canvas.atlas-canvas':'.spatial-canvas-host canvas').first();
   const bounds=await canvas.boundingBox();
+  const target=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.outerHTML.slice(0,180),{x:bounds.x+screen.x,y:bounds.y+screen.y});
   await page.mouse.click(bounds.x+screen.x,bounds.y+screen.y);
+  return {screen,target};
 }
 
 async function run(){
@@ -32,6 +44,18 @@ async function run(){
     const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'});
     await page.addInitScript(()=>{
       const fillText=CanvasRenderingContext2D.prototype.fillText;
+      const clearRect=CanvasRenderingContext2D.prototype.clearRect,arc=CanvasRenderingContext2D.prototype.arc;
+      CanvasRenderingContext2D.prototype.clearRect=function(...args){
+        if(this.canvas.dataset.atlasCanvas)window.__layerNavigationArcs=[];
+        return clearRect.apply(this,args);
+      };
+      CanvasRenderingContext2D.prototype.arc=function(x,y,...args){
+        if(this.canvas.dataset.atlasCanvas){
+          const matrix=this.getTransform(),ratio=Math.min(2,devicePixelRatio||1);
+          window.__layerNavigationArcs?.push({world:{x,y},screen:{x:(matrix.a*x+matrix.c*y+matrix.e)/ratio,y:(matrix.b*x+matrix.d*y+matrix.f)/ratio}});
+        }
+        return arc.call(this,x,y,...args);
+      };
       CanvasRenderingContext2D.prototype.fillText=function(...args){
         if(this.canvas.dataset.atlasCanvas){
           const matrix=this.getTransform(),ratio=Math.min(2,devicePixelRatio||1);
@@ -43,7 +67,7 @@ async function run(){
     await page.goto(new URL(`?renderer=${renderer}`,base).href);
     await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles(path.join(__dirname,'../fixtures/authored-view-two-layers.json'));
     const layers=page.getByRole('group',{name:'当前视图图层'});
-    const people=layers.getByRole('button',{name:'人物',exact:true});
+    const people=layers.getByRole('button',{name:/^(显示|隐藏)「人物」$/});
     await people.click();
     await page.getByRole('status').filter({hasText:'已隐藏「人物」'}).waitFor();
     await page.getByRole('button',{name:'编辑图层',exact:true}).click();
@@ -61,6 +85,7 @@ async function run(){
     const canvas=page.locator(renderer==='2d'?'canvas.atlas-canvas':'.spatial-canvas-host canvas').first();
     await canvas.waitFor();
     const bounds=await canvas.boundingBox();
+    await page.getByRole('button',{name:'预览',exact:true}).click();
     await page.mouse.move(bounds.x+bounds.width*.53,bounds.y+bounds.height*.49);
     const initialZoom=await page.waitForFunction(renderer=>renderer==='2d'
       ?window.__layerNavigationMatrix?.scale:window.__spatialDebug?.snapshot()?.zoom,renderer).then(result=>result.jsonValue());
@@ -84,7 +109,20 @@ async function run(){
     await navigation.getByRole('button',{name:'进入 人物 · 甲',exact:true}).click();
     await selection.getByText('人物',{exact:true}).waitFor();
     assert.equal(await people.getAttribute('aria-pressed'),'false');
-    await clickDisplay(page,'node:b:people',renderer);
+    // The 2D camera's focus transition continues after the selected-layer label updates.
+    if(renderer==='2d')await page.waitForTimeout(650);
+    const clicked=await clickDisplay(page,'node:b:people',renderer);
+    try{await selection.getByText('乙',{exact:true}).waitFor({timeout:5000});}
+    catch(error){
+      console.error('navigation selection diagnostics',JSON.stringify({renderer,clicked,selection:await selection.allTextContents(),navigation:await navigation.allTextContents(),
+        spatial:await page.evaluate(()=>window.__spatialDebug?.diagnose?.()),arcs:await page.evaluate(()=>window.__layerNavigationArcs),
+        matrix:await page.evaluate(()=>window.__layerNavigationMatrix)}));
+      throw error;
+    }
+    if(renderer==='2d')await page.waitForFunction(({width,height})=>{
+      const matrix=window.__layerNavigationMatrix;
+      return matrix&&Math.abs(matrix.x+matrix.scale*115-width/2)<1&&Math.abs(matrix.y+matrix.scale*120-height/2)<1;
+    },{width:bounds.width,height:bounds.height},{timeout:4000});
     await navigation.getByRole('button',{name:'缩回到 通信 · 乙',exact:true}).click();
     await selection.getByText('通信',{exact:true}).waitFor();
     await selection.getByText('乙',{exact:true}).waitFor();

@@ -4,6 +4,7 @@ import {createInitialAuthoredLayer,formatNodeDisplayMoveLayers,inspectAuthoredDi
   type NodeDisplayMoveOp,type NodeDisplayMovePreview} from '../../../packages/view-engine/src/index.js';
 import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {LayerTransitionEditor} from './LayerTransitionEditor';
+import type {MoveRelationEvidence} from './move-evidence-preview';
 
 type Props={
   view:ViewDefinition;
@@ -14,12 +15,14 @@ type Props={
   recordOptions:readonly ReferenceOption[];
   relationOptions:readonly ReferenceOption[];
   roleName:(relationId:string,role:string)=>string;
+  relationEvidence:(id:string)=>MoveRelationEvidence|undefined;
   onSave:(config:AuthoredDisplayConfig)=>Promise<void>;
   revisionToken:string;
   onMove:(operation:NodeDisplayMoveOp,revisionToken:string)=>Promise<void>;
   onHistory:(direction:'undo'|'redo')=>Promise<void>;
   canUndo:boolean;
   canRedo:boolean;
+  initialLayerId?:string;
   onClose:()=>void;
 };
 
@@ -34,11 +37,11 @@ export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays
   return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
 }
 
-export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,onSave,revisionToken,onMove,onHistory,canUndo,canRedo,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,revisionToken,onMove,onHistory,canUndo,canRedo,initialLayerId,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>inspection.status==='authored'?structuredClone(inspection.config):
     inspection.status==='absent'?createInitialAuthoredLayer(view,snapshot,projection,newId):initialConfig());
-  const [layerId,setLayerId]=useState(draft.layers[0]?.id??'');
+  const [layerId,setLayerId]=useState(draft.layers.some(layer=>layer.id===initialLayerId)?initialLayerId!:draft.layers[0]?.id??'');
   const [newName,setNewName]=useState('');
   const [recordId,setRecordId]=useState('');
   const [nodeId,setNodeId]=useState('');
@@ -242,7 +245,14 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
                     const change=formatNodeDisplayMoveLayers(item,draft.layers);
                     const display=draft.relationDisplays.find(candidate=>candidate.id===item.displayId);
                     const roles=[...new Set(display?.branches.filter(branch=>item.branchIds.includes(branch.id)).map(branch=>roleName(item.relationId,branch.role))??[])];
-                    return <p key={item.displayId}>{relationName(item.relationId)}{roles.length?` · ${roles.join('、')}`:''}：{change.before} → {change.after}</p>;
+                    const evidence=relationEvidence(item.relationId);
+                    return <div key={item.displayId}>
+                      <p>{relationName(item.relationId)}{roles.length?` · ${roles.join('、')}`:''}：{change.before} → {change.after}</p>
+                      {!!evidence?.sources.length&&<p>来源：{evidence.sources.map(source=>source.name).join('、')}</p>}
+                      {evidence?.citations.map(citation=><p key={citation.id}>引文：{citation.sourceName} · {citation.status==='verified'?'已标记核验':'待核验'}</p>)}
+                      {evidence?.citationState==='unavailable'&&<p>当前工作区未提供引文索引。</p>}
+                      {evidence?.citationState==='error'&&<p role="alert">无法读取引文资源，请先检查来源数据。</p>}
+                    </div>;
                   })}
                   {movePlan.preview.transitions.map(item=>{
                     const change=formatNodeDisplayMoveLayers(item,draft.layers);
