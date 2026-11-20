@@ -73,6 +73,18 @@ export const nodeDeletionBatchCommand=operation('record.delete-linked.batch',
 export const pendingRelationUpdateCommand=operation('relation.pending.update',
   'Edit fields or roles of an incomplete V3 relation; unspecified fields and roles are preserved.',
   ['id'],{id:identifier,expectedRevision:revision,fields,roles:{type:'object',additionalProperties:{type:'array',items:identifier,uniqueItems:true}}});
+export const layerAuthorCreationCommand=operation('layer.author.create',
+  'Create one graph object and its authored display in a validated V3 workspace.',
+  ['viewId','creation'],{viewId:identifier,creation:{type:'object',required:['graphOperations','display'],additionalProperties:false,
+    properties:{graphOperations:{type:'array',minItems:1,items:{oneOf:[graphCommandRegistry['record.upsert'].input,
+      graphCommandRegistry['relation.upsert'].input,graphCommandRegistry['schema.publish'].input,graphCommandRegistry['schema.relation.publish'].input]}},
+      display:{oneOf:[
+        {type:'object',required:['kind','id','recordId','layerId'],additionalProperties:false,properties:{kind:{const:'node'},id:identifier,
+          recordId:identifier,layerId:identifier,position:{type:'object',required:['x','y'],properties:{x:{type:'number'},y:{type:'number'}}},fixed:{type:'boolean'}}},
+        {type:'object',required:['kind','id','relationId','layerId','branches'],additionalProperties:false,properties:{kind:{const:'relation'},id:identifier,
+          relationId:identifier,layerId:identifier,branches:{type:'array',items:{type:'object',required:['id','role','participantId','nodeDisplayId'],
+            properties:{id:identifier,role:identifier,participantId:identifier,nodeDisplayId:identifier}}}}},
+      ]},initialConfig:{type:'object'}}}});
 export const relationReconnectCommand=operation('relation.branch.reconnect',
   'Preview one relation branch; CLI/store commits require the workspace-and-operation preview SHA-256 and explicitly split shared relations.',
   ['viewId','displayId','branchId','targetNodeDisplayId','expectedRelationRevision'],{

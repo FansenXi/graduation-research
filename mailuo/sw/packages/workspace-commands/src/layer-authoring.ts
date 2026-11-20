@@ -13,6 +13,29 @@ export interface CoordinatedLayerHistoryEntry {
   beforeImplicitView?:boolean;afterImplicitView?:boolean;
 }
 
+/** A confirmed creation must not smuggle unrelated graph or schema edits into its transaction. */
+function validateV3Creation(current:WorkspaceEditor,input:LayerCreationInput):void{
+  if(!input||typeof input!=='object'||Object.keys(input).some(key=>!['graphOperations','display','initialConfig'].includes(key))||
+    !Array.isArray(input.graphOperations)||!input.display||typeof input.display!=='object')throw Error('invalid creation request');
+  const display=input.display;
+  if(display.kind!=='node'&&display.kind!=='relation')throw Error('invalid creation display kind');
+  const allowed=display.kind==='node'?['kind','id','recordId','layerId','position','fixed']:
+    ['kind','id','relationId','layerId','branches'];
+  if(Object.keys(display).some(key=>!allowed.includes(key)))throw Error('unsupported creation display data');
+  const creates=input.graphOperations.filter(op=>op.type===(display.kind==='node'?'record.upsert':'relation.upsert'));
+  if(creates.length!==1)throw Error('creation requires exactly one new graph object');
+  const created=creates[0];
+  if(!created||(created.type!=='record.upsert'&&created.type!=='relation.upsert')||
+    created.value.id!==(display.kind==='node'?display.recordId:display.relationId))throw Error('creation graph object does not match its display');
+  const publications=input.graphOperations.filter(op=>op.type===(display.kind==='node'?'schema.publish':'schema.relation.publish'));
+  if(publications.length>1||input.graphOperations.length!==1+publications.length)throw Error('creation cannot include unrelated graph edits');
+  for(const op of publications){
+    if(op.type!=='schema.publish'&&op.type!=='schema.relation.publish')throw Error('invalid creation schema');
+    const existing=display.kind==='node'?current.schema.getRecordType(op.value.id):current.schema.getRelationType(op.value.id);
+    if(existing||op.value.id!==created.value.typeId)throw Error('creation can publish only its own new schema');
+  }
+}
+
 /** Stage a newly created graph object and its explicit layer display on private editor copies. */
 function stageLayerAuthoringInternal(current:WorkspaceEditor,currentView:ViewEditor,input:LayerCreationInput,recordOrder:boolean){
   const beforeGraph=current.snapshot,beforeView=currentView.view,inspection=inspectAuthoredDisplay(beforeView);
@@ -67,6 +90,7 @@ export function stageLayerAuthoring(current:WorkspaceEditor,currentView:ViewEdit
 /** Call only with a workspace already validated as V3; the existing history stays authoritative. */
 export function stageLayerAuthoringV3(current:WorkspaceEditor,currentView:ViewEditor,input:LayerCreationInput){
   if(current.exportSession().formatVersion!==2)throw Error('V3 authoring requires a validated V3 editor');
+  validateV3Creation(current,input);
   return stageLayerAuthoringInternal(current,currentView,input,true);
 }
 

@@ -18,6 +18,12 @@ export interface DisplayCreationOrderInspection {
   status:'absent'|'available'|'occupied';orders:Map<string,number>;issues:DisplayCreationOrderIssue[];
 }
 export interface DisplayCreationOrderOptions {mode:'single'|'unordered'|'auto';}
+export class DisplayCreationOrderConflictError extends Error {
+  constructor(viewId:string,nodeDisplayId:string){
+    super(`view ${viewId}: creation order conflict for ${nodeDisplayId} must be resolved before removing another display`);
+    this.name='DisplayCreationOrderConflictError';
+  }
+}
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const text=(v:unknown):v is string=>typeof v==='string'&&!!v.trim();
 const own=(v:object,key:string)=>Object.hasOwn(v,key);
@@ -109,6 +115,13 @@ function applyChange(change:ViewChange,assign:boolean):AuthoredDisplayConfig{
   if(ledger){
     for(const id of change.added)if(ledger.entries.some(entry=>entry.nodeDisplayId===id))throw Error(`node display ${id} conflicts with a reserved order record`);
     ledger.entries=ledger.entries.filter(entry=>!change.removed.includes(entry.nodeDisplayId));
+    values[DISPLAY_CREATION_ORDER_KEY]=ledger;
+    if(change.removed.length&&change.before){
+      const previouslyTrusted=readDisplayCreationOrder(change.before).orders;
+      const stillLive=new Set(change.before.nodeDisplays.map(node=>node.id));
+      for(const id of readDisplayCreationOrder(output).orders.keys())
+        if(stillLive.has(id)&&!previouslyTrusted.has(id))throw new DisplayCreationOrderConflictError(change.viewId,id);
+    }
   }
   if(assign&&change.added.length){
     const current=ledger??{format:FORMAT,version:1,entries:[]};
@@ -176,10 +189,10 @@ export async function prepareWorkspaceDisplayCreationOrder(before:unknown,candid
 }
 
 /**
- * Finalize a generic V3 transaction. Unmarked additions have unknown order;
- * a trusted creation transaction may supply the exact allocator-produced ledger.
+ * Finalize a V3 transaction. Only an explicit authoring transaction may use
+ * `single`; ordinary view edits must leave the incoming ledger unchanged.
  */
-export async function finalizeWorkspaceDisplayCreationOrder(before:unknown,candidate:unknown):Promise<PortablePackV3>{
+export async function finalizeWorkspaceDisplayCreationOrder(before:unknown,candidate:unknown,mode:'single'|'unordered'='unordered'):Promise<PortablePackV3>{
   requireJson(before,'workspace');requireJson(candidate,'candidate');
   const capturedBefore=structuredClone(before),capturedCandidate=structuredClone(candidate);
   const prior=await decodeWorkspaceV3(JSON.stringify(capturedBefore)),next=await decodeWorkspaceV3(JSON.stringify(capturedCandidate));
@@ -196,21 +209,14 @@ export async function finalizeWorkspaceDisplayCreationOrder(before:unknown,candi
     if(previous.present)config[DISPLAY_CREATION_ORDER_KEY]=structuredClone(previous.value);
     else delete config[DISPLAY_CREATION_ORDER_KEY];
   }
-  const unordered=await prepareWorkspaceDisplayCreationOrder(prior.raw,normalized,{mode:'unordered'});
-  const single=await prepareWorkspaceDisplayCreationOrder(prior.raw,normalized,{mode:'auto'});
-  const expectedViews=new Map(single.views.map(view=>[view.id,view]));
-  const explicitlyAllocated=new Set<string>();
+  const result=await prepareWorkspaceDisplayCreationOrder(prior.raw,normalized,{mode});
+  const expectedViews=new Map(result.views.map(view=>[view.id,view]));
   for(const view of next.raw.views){
     const actual=valueOf(view),old=valueOf(previousViews.get(view.id)),expected=valueOf(expectedViews.get(view.id));
-    if(!sameValue(actual,old)&&!sameValue(actual,expected))throw Error(`view ${view.id} creation order was forged or changed`);
-    if(!sameValue(actual,old))explicitlyAllocated.add(view.id);
+    if(mode==='single'?!sameValue(actual,expected):!sameValue(actual,old))
+      throw Error(`view ${view.id} creation order requires an explicit creation transaction`);
   }
   requireJson(before,'workspace');requireJson(candidate,'candidate');
   if(!sameValue(before,capturedBefore)||!sameValue(candidate,capturedCandidate))throw Error('workspace or candidate changed during creation order preparation');
-  for(const view of unordered.views){
-    if(!explicitlyAllocated.has(view.id))continue;
-    const expected=expectedViews.get(view.id);
-    if(expected)view.authoredDisplay=structuredClone(expected.authoredDisplay);
-  }
-  return unordered;
+  return result;
 }

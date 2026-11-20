@@ -3,7 +3,7 @@ import {importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments} from '../../context-engine/src/index.js';
 import {opaqueDeletionReferences} from './deletion-opaque-references.js';
-import {prepareAuthoredDisplayCreationOrder} from './display-creation-order.js';
+import {DisplayCreationOrderConflictError,prepareAuthoredDisplayCreationOrder} from './display-creation-order.js';
 
 export interface NodeDeletionOperation {type:'record.delete-linked';id:string;expectedRevision?:number;}
 export type NodeDeletionBlocker =
@@ -12,6 +12,7 @@ export type NodeDeletionBlocker =
   | {kind:'citation-identity';citationId:string;message:string}
   | {kind:'field-reference';ownerKind:'record'|'relation';ownerId:string;fieldId:string}
   | {kind:'ambiguous-relation-shape';relationId:string}
+  | {kind:'creation-order-conflict';viewId:string;message:string}
   | {kind:'opaque-resource';resource:string}
   | {kind:'resource-reference';message:string};
 export interface NodeDeletionRelation {
@@ -176,7 +177,10 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
           relationDisplays:nextDisplays,...(transitions?{transitions}:{})};
         if(allowIncomplete){
           try{nextConfig=prepareAuthoredDisplayCreationOrder(config,nextConfig,{mode:'unordered'});}
-          catch(error){blockers.push({kind:'opaque-resource',resource:`workspace.views.${view.id}.authoredDisplay.mailuoNodeCreationOrder`});}
+          catch(error){
+            if(error instanceof DisplayCreationOrderConflictError)blockers.push({kind:'creation-order-conflict',viewId:view.id,message:error.message});
+            else blockers.push({kind:'opaque-resource',resource:`workspace.views.${view.id}.authoredDisplay.mailuoNodeCreationOrder`});
+          }
         }
         edits.push({type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:nextConfig});
         const styles=inspectAuthoredStyles(view);

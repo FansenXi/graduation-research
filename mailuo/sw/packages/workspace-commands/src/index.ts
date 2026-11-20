@@ -3,9 +3,10 @@ import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, Sou
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,previewNodeDisplayMove,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMovePreview,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
-import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
+import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,layerAuthorCreationCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {finalizeWorkspaceDisplayCreationOrder} from './display-creation-order.js';
+import {stageLayerAuthoringV3,type LayerCreationInput} from './layer-authoring.js';
 import {assertDeletionReferences} from './deletion-references.js';
 import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,type NodeDeletionOperation,type NodeDeletionPreview} from './node-deletion.js';
 export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference,NodeDeletionSource} from './node-deletion.js';
@@ -47,7 +48,8 @@ export type ContextUpsertOperation = {type:'context.upsert';document:ResearchCon
 type OrdinaryWorkspaceOperation = GraphOperation|ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation|ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation|ContextUpsertOperation;
 export interface PendingRelationUpdateOperation {type:'relation.pending.update';id:string;expectedRevision?:number;roles?:Record<string,string[]>;fields?:Record<string,unknown>;}
 export interface NodeDeletionBatchOperation {type:'record.delete-linked.batch';items:{id:string;expectedRevision?:number}[];}
-export type WorkspaceOperation = OrdinaryWorkspaceOperation|NodeDeletionOperation|NodeDeletionBatchOperation|PendingRelationUpdateOperation;
+export interface LayerAuthorCreationOperation {type:'layer.author.create';viewId:string;creation:LayerCreationInput;}
+export type WorkspaceOperation = OrdinaryWorkspaceOperation|NodeDeletionOperation|NodeDeletionBatchOperation|PendingRelationUpdateOperation|LayerAuthorCreationOperation;
 export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];movePreviews?:NodeDisplayMovePreview[];deletionPreviews?:ReturnType<typeof publicNodeDeletionPreview>[];blocked?:true;}
 export interface PreparedContextCommit {contexts:ResearchContextDocument[];contextVersions:ResearchContextDocument[];}
 
@@ -57,7 +59,7 @@ export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewE
   'context.upsert':contextUpsertCommand,'record.delete-linked':nodeDeletionCommand};
 export const workspaceV2CommandRegistry={...workspaceCommandRegistry,'relation.branch.reconnect':relationReconnectCommand,'relation.branch.restore':relationReconnectRestoreCommand};
 export const workspaceV3CommandRegistry={...workspaceV2CommandRegistry,'relation.pending.update':pendingRelationUpdateCommand,
-  'record.delete-linked.batch':nodeDeletionBatchCommand};
+  'record.delete-linked.batch':nodeDeletionBatchCommand,'layer.author.create':layerAuthorCreationCommand};
 
 function validateKeys(op:Record<string,unknown>,where:string,command:typeof viewEditCommand):void{
   for(const key of Object.keys(op)){
@@ -574,17 +576,47 @@ export async function updatePendingRelationV3(base:unknown,operation:PendingRela
 }
 /** Validate and dispatch one V3 workspace transaction without downgrading its graph. */
 export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{preview?:boolean}={}):Promise<PreparedWorkspace>{
-  assertPreservableJson(base);assertPreservableJson(raw,'operations');
+  assertPreservableJson(base);assertPreservableJson(raw,'operations');assertPreservableJson(options,'options');
   const capturedBase=structuredClone(base),capturedRaw=structuredClone(raw),capturedOptions=structuredClone(options);
+  const result=await prepareWorkspaceBatchV3Captured(capturedBase,capturedRaw,capturedOptions);
+  if(!same(base,capturedBase)||!same(raw,capturedRaw)||!same(options,capturedOptions))throw Error('workspace, operations or options changed during preparation');
+  return result;
+}
+
+/** Prepare one confirmed graph-and-display creation through the shared V3 workspace transaction. */
+export async function prepareWorkspaceLayerAuthoringV3(base:unknown,viewId:string,input:LayerCreationInput,
+  options:{preview?:boolean}={}):Promise<PreparedWorkspace>{
+  assertPreservableJson(base);assertPreservableJson(input,'creation');assertPreservableJson(options,'options');
+  if(typeof viewId!=='string'||!viewId.trim())throw Error('view ID is required');
+  const capturedBase=structuredClone(base),capturedInput=structuredClone(input),capturedOptions=structuredClone(options);
   const decoded=await decodeWorkspaceV3(JSON.stringify(capturedBase));
   if(!same(capturedBase,decoded.raw))throw Error('V3 workspace contains non-JSON values');
-  if(!same(base,capturedBase)||!same(raw,capturedRaw)||!same(options,capturedOptions))throw Error('workspace, operations or options changed during preparation');
+  const view=decoded.views.find(item=>item.id===viewId)??
+    (decoded.views.length===0&&viewId==='default'?{id:'default',positions:{}}:undefined);
+  if(!view)throw Error(`view ${viewId} not found`);
+  const staged=stageLayerAuthoringV3(decoded.editor,new ViewEditor(view),capturedInput);
+  const result=await prepareWorkspaceBatchV3Captured(capturedBase,staged.operations,capturedOptions,
+    capturedInput.display.kind==='node'?'single':'unordered');
+  if(!same(base,capturedBase)||!same(input,capturedInput)||!same(options,capturedOptions))throw Error('workspace, creation or options changed during preparation');
+  return result;
+}
+
+/** Dispatch only immutable snapshots; the public entry points recheck all caller inputs before return. */
+async function prepareWorkspaceBatchV3Captured(base:unknown,raw:unknown,options:{preview?:boolean},
+  orderMode:'single'|'unordered'='unordered'):Promise<PreparedWorkspace>{
+  const decoded=await decodeWorkspaceV3(JSON.stringify(base));
+  if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
   if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
   const special=raw.some(item=>item&&typeof item==='object'&&!Array.isArray(item)&&
-    (item.type==='record.delete-linked'||item.type==='record.delete-linked.batch'||item.type==='relation.pending.update'));
+    (item.type==='record.delete-linked'||item.type==='record.delete-linked.batch'||item.type==='relation.pending.update'||item.type==='layer.author.create'));
   if(special){
     if(raw.length!==1)throw Error('this operation must be the only operation in its transaction');
     const op=object(raw[0],'operations[0]');
+    if(op.type==='layer.author.create'){
+      if(Object.keys(op).some(key=>!['type','viewId','creation'].includes(key))||typeof op.viewId!=='string'||!op.viewId.trim())
+        throw Error('invalid layer author creation operation');
+      return prepareWorkspaceLayerAuthoringV3(decoded.raw,op.viewId,op.creation as LayerCreationInput,options);
+    }
     if(op.type==='record.delete-linked'){
       const plan=await previewNodeDeletionV3(decoded.raw,op as unknown as NodeDeletionOperation),summary=publicNodeDeletionPreview(plan);
       if(!plan.canCommit){
@@ -607,16 +639,15 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
   const marker=decoded.raw.mailuoLocalSnapshot;
   if(!options.preview&&marker&&typeof marker==='object'&&!Array.isArray(marker)&&(marker as Record<string,unknown>).format==='mailuo-local-snapshot-session')
     throw Error('named snapshot must be restored by the browser before editing');
-  const prepared=prepareWorkspaceOperations(decoded.raw as unknown as Record<string,unknown>,capturedRaw,capturedOptions,decoded);
+  const prepared=prepareWorkspaceOperations(decoded.raw as unknown as Record<string,unknown>,raw,options,decoded);
   if(!prepared.blocked){
-    const ordered=await finalizeWorkspaceDisplayCreationOrder(decoded.raw,prepared.workspace);
+    const ordered=await finalizeWorkspaceDisplayCreationOrder(decoded.raw,prepared.workspace,orderMode);
     prepared.workspace=ordered as unknown as Record<string,unknown>;
     for(const change of prepared.changes)if(change.kind==='view'){
       const view=ordered.views.find(item=>item.id===change.id);
       if(view)change.after={present:true,value:structuredClone(view)};
     }
   }
-  if(!same(base,capturedBase)||!same(raw,capturedRaw)||!same(options,capturedOptions))throw Error('workspace, operations or options changed during preparation');
   return prepared;
 }
 /** A deletion history can be handed to a unified history owner and safely serialized. */
