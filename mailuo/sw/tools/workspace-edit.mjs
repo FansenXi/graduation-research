@@ -193,8 +193,11 @@ async function main(){
     const warning=args.mode==='apply'?await publishNewFile(args.output,JSON.stringify(prepared.workspace,null,2)+'\n'):undefined;
     process.stdout.write(JSON.stringify({ok:true,...(args.mode==='apply'?{output:resolve(args.output)}:{}),...(warning?{warning}:{}),
       changes:prepared.changes,...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),
-      ...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),...(prepared.reconnectPreviews?{reconnectPreviews:prepared.reconnectPreviews}:{}),
-      ...(args.mode==='apply'&&prepared.history?.format==='mailuo-relation-reconnect-history'?{history:prepared.history}:{}),...(prepared.blocked?{blocked:true}:{})})+'\n');
+      ...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),
+      ...(prepared.relationDeletionPreviews?{relationDeletionPreviews:prepared.relationDeletionPreviews}:{}),
+      ...(prepared.reconnectPreviews?{reconnectPreviews:prepared.reconnectPreviews}:{}),
+      ...(args.mode==='apply'&&['mailuo-relation-layer-deletion-history','mailuo-relation-reconnect-history'].includes(prepared.history?.format)?{history:prepared.history}:{}),
+      ...(prepared.blocked?{blocked:true}:{})})+'\n');
   }catch(error){
     const stale=error instanceof StaleWorkspaceError;
     console.error(JSON.stringify({ok:false,error:error instanceof Error?error.message:String(error),
