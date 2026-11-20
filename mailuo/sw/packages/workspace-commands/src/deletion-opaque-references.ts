@@ -64,8 +64,28 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     const s=path.join('/');
     if(isKey&&/^schema\/relationTypes\/\d+\/roles\/[^/]+$/.test(s))return true;
     if(isKey&&/^relations\/\d+\/roles\/[^/]+$/.test(s))return true;
+    if(isKey&&/^contexts\/\d+\/context\/(?:label|description|author)$/.test(s))return true;
+    if(isKey&&/^views\/\d+\/positions\/[^/]+$/.test(s)&&id!==deletedRecordId)return true;
     if(isKey)return false;
+    // These positions refer to records even if an unrelated relation or display has the same ID.
+    if(id!==deletedRecordId&&(/^relations\/\d+\/roles\/[^/]+\/\d+$/.test(s)||
+      /^views\/\d+\/authoredDisplay\/nodeDisplays\/\d+\/entityId$/.test(s)||
+      /^views\/\d+\/authoredDisplay\/relationDisplays\/\d+\/branches\/\d+\/participantId$/.test(s)))return true;
+    if(id!==deletedRecordId&&/^citations\/\d+\/target\/id$/.test(s)&&Array.isArray(candidate.citations)){
+      const citation=candidate.citations[Number(path[1])];
+      if(object(citation)&&object(citation.target)&&citation.target.kind==='record')return true;
+    }
+    if(/^views\/\d+\/authoredDisplay\/(?:transitions\/\d+\/(?:upperNodeDisplayId|lowerNodeDisplayId)|relationDisplays\/\d+\/branches\/\d+\/nodeDisplayId)$/.test(s)&&
+      Array.isArray(candidate.views)){
+      const view=candidate.views[Number(path[1])];
+      if(object(view)&&object(view.authoredDisplay)&&Array.isArray(view.authoredDisplay.nodeDisplays)&&
+        view.authoredDisplay.nodeDisplays.some(node=>object(node)&&node.id===id))return true;
+    }
+    if(/^citations\/\d+\/id$/.test(s)&&!removedCitationIds.has(id))return true;
     return /^sources\/\d+\/(?:title|note|date|evidence_level|url|uri|archive_id)$/.test(s)||
+      /^sources\/\d+\/id$/.test(s)||/^sourceVersions\/\d+\/(?:sourceId|versionId|pages\/\d+\/pageId)$/.test(s)||
+      /^citations\/\d+\/(?:locator|originalLocator|history\/\d+)\/(?:sourceId|versionId|pageId)$/.test(s)||
+      /^views\/\d+\/authoredStyles\/edge\/(?:defaults|layers\/\d+\/style|rules\/\d+\/style|displays\/\d+\/style|displays\/\d+\/branches\/\d+\/style)\/name$/.test(s)||
       /^schema\/(?:recordTypes|relationTypes)\/\d+\/(?:id|label)$/.test(s)||
       /^schema\/(?:recordTypes|relationTypes)\/\d+\/fields\/\d+\/(?:id|label|dataType)$/.test(s)||
       /^schema\/relationTypes\/\d+\/roles\/[^/]+\/(?:label|allowedTypes\/\d+)$/.test(s)||

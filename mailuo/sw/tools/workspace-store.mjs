@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 import {mkdir,readFile,readdir,rmdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {decodeWorkspaceV3,importWorkspaceJson,parseExactJson} from '../dist/package-io/src/index.js';
@@ -102,7 +103,8 @@ export async function previewWorkspaceStore(directory,{expectedRevision,operatio
   if(revision!==expectedRevision)throw new StaleWorkspaceError(expectedRevision,revision);
   const prepared=await prepareAnyWorkspaceBatch(workspace,operations,{preview:true});
   return {revision,changes:prepared.changes,...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),
-    ...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),...(prepared.blocked?{blocked:true}:{})};
+    ...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),
+    ...(prepared.relationDeletionPreviews?{relationDeletionPreviews:prepared.relationDeletionPreviews}:{}),...(prepared.blocked?{blocked:true}:{})};
 }
 
 /** CAS between independent processes. Only a successful exclusive publication claims the next revision. */
@@ -172,7 +174,13 @@ async function commitGeneration(directory,{expectedRevision,requestId,input},pre
       const known=await readGeneration(root,nextRevision);
       if(known.receipt?.requestId===requestId){
         if(known.receipt.fingerprint!==fingerprint)throw Error('request ID was already used with different operations at this revision');
-        return {revision:nextRevision,changes:known.receipt.changes,replayed:true};
+        let history;
+        if(Array.isArray(input)&&input.length===1&&['relation.layer.delete','relation.layer.restore'].includes(input[0]?.type)){
+          const previous=await readGeneration(root,expectedRevision),replayed=await prepareAnyWorkspaceBatch(previous.workspace,input);
+          if(!isDeepStrictEqual(replayed.workspace,known.workspace))throw Error('stored relation deletion replay does not match its committed workspace');
+          history=replayed.history;
+        }
+        return {revision:nextRevision,changes:known.receipt.changes,replayed:true,...(history?{history}:{})};
       }
     }
     throw new StaleWorkspaceError(expectedRevision,actual);
@@ -197,5 +205,6 @@ async function commitGeneration(directory,{expectedRevision,requestId,input},pre
     if(error.code==='EEXIST'||error.cause?.code==='EEXIST')return compareAfterLoss();
     throw error;
   }
-  return {revision:nextRevision,changes:prepared.changes,replayed:false,...(warning?{warning}:{})};
+  return {revision:nextRevision,changes:prepared.changes,replayed:false,
+    ...(prepared.history?.format==='mailuo-relation-layer-deletion-history'?{history:prepared.history}:{}),...(warning?{warning}:{})};
 }
