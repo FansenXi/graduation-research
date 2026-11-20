@@ -10,6 +10,9 @@ import {planNodeDeletion,publicNodeDeletionPreview,type NodeDeletionOperation,ty
 export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView} from './node-deletion.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
+export {planCitationPreservingCopyV2,commitCitationPreservingCopyV2,restoreCitationPreservingCopyV2} from './copy-citation-transaction.js';
+export type {CitationCopyIdKind,CitationCopyIdFactory,CitationCopyMapping,CitationPreservingCopyConflict,CitationPreservingCopyRequest,
+  CitationPreservingCopyPlan,CitationPreservingCopyHistory} from './copy-citation-transaction.js';
 export {defaultNodeOperations,defaultRelationOperations,type DefaultNodeInput,type DefaultRelationInput} from './default-authoring.js';
 export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
   type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';

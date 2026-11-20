@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {decodeWorkspaceV2} from '../../dist/package-io/src/index.js';
+import {decodeWorkspaceV2,encodePackArchiveV2,decodePackArchiveV2} from '../../dist/package-io/src/index.js';
 import * as commands from '../../dist/workspace-commands/src/index.js';
 
 const source=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 const locator=(versionId,pageId)=>({sourceId:'source:letter',versionId,pageId,range:{start:0,end:2},excerpt:'甲乙',opaqueLocator:{keep:true}});
 function sample(){
   const workspace={...structuredClone(source),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1}};
+  workspace.relations[0].opaqueRelation={notes:['需随副本保留'],nullable:null};
   workspace.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}},
     {id:'person:d',typeId:'fixture.person',schemaVersion:1,fields:{name:'丁'}});
   workspace.relations.push({id:'relation:outside',typeId:'fixture.correspondence',schemaVersion:1,
@@ -46,11 +47,15 @@ async function makePlan(workspace,target=newTarget){
 function assertExpected(before,after,targetId){
   assert.deepEqual(after.records,before.records);assert.deepEqual(after.sources,before.sources);
   assert.deepEqual(after.sourceVersions,before.sourceVersions);assert.deepEqual(after.views[1],before.views[1]);
+  assert.deepEqual(after.exchange,before.exchange);assert.deepEqual(after.extension,before.extension);
   for(const relation of before.relations)assert.deepEqual(after.relations.find(item=>item.id===relation.id),relation);
   assert.equal(after.relations.length,before.relations.length+1);
   const newRelation=after.relations.find(item=>item.id==='copy:relation:1');
   assert.ok(newRelation);assert.deepEqual(newRelation.roles,before.relations[0].roles);
   assert.deepEqual(newRelation.fields,before.relations[0].fields);
+  const {id:oldId,revision:oldRevision,...oldPayload}=before.relations[0];
+  const {id:newId,revision:newRevision,...newPayload}=newRelation;
+  assert.deepEqual(newPayload,oldPayload);
   const originalCitations=after.citations.filter(item=>before.citations.some(old=>old.id===item.id));
   assert.deepEqual(originalCitations,before.citations);
   assert.equal(after.citations.length,before.citations.length+1);
@@ -74,6 +79,7 @@ test('new and existing layer copy citation evidence atomically with independent 
   for(const [target,id] of [[newTarget,'layer:copy'],[existingTarget,'layer:target']]){
     const before=sample(),snapshot=structuredClone(before),plan=await makePlan(before,target);
     assert.equal(plan.canCommit,true);assert.deepEqual(plan.excludedRelationDisplayIds,['display:outside:letters']);
+    assert.equal(Object.hasOwn(plan,'graphPlan'),false,'preview must not expose the graph-only staging plan');
     assert.deepEqual(plan.citations,[{sourceCitationId:'citation:verified',newCitationId:'copy:citation:1',
       sourceRelationId:'relation:letter',newRelationId:'copy:relation:1'}]);
     assert.deepEqual(before,snapshot,'preview must not mutate the workspace');
@@ -81,6 +87,8 @@ test('new and existing layer copy citation evidence atomically with independent 
     assertExpected(before,committed.workspace,id);
     assert.deepEqual(before,snapshot,'commit stages changes on a private copy');
     await decodeWorkspaceV2(JSON.stringify(committed.workspace));
+    const decodedArchive=await decodePackArchiveV2(await encodePackArchiveV2(committed.workspace));
+    assert.deepEqual(decodedArchive.raw,committed.workspace);
   }
 });
 
@@ -144,4 +152,126 @@ test('existing target style remains a guarded conflict',async()=>{
   assert.equal(plan.canCommit,false);assert.ok(plan.conflicts.some(item=>item.kind==='style-copy-not-supported'));
   await assert.rejects(commands.commitCitationPreservingCopyV2(before,plan),/conflict|blocked/i);
   assert.deepEqual(before,snapshot);
+});
+
+test('every citation of a copied relation receives its own identity and retains its evidence',async()=>{
+  const before=sample();
+  before.citations.push({id:'citation:second',target:{kind:'relation',id:'relation:letter'},
+    locator:locator('v1','p1'),originalLocator:locator('v1','p1'),status:'unverified',
+    opaqueEvidence:{notes:['第二条证据']}});
+  const snapshot=structuredClone(before),plan=await makePlan(before);
+  assert.deepEqual(plan.citations.map(item=>[item.sourceCitationId,item.newCitationId,item.newRelationId]),[
+    ['citation:verified','copy:citation:1','copy:relation:1'],
+    ['citation:second','copy:citation:2','copy:relation:1']]);
+  const result=await commands.commitCitationPreservingCopyV2(before,plan);
+  assert.deepEqual(result.workspace.citations.slice(0,before.citations.length),before.citations);
+  assert.deepEqual(result.workspace.citations.slice(-2),[before.citations[0],before.citations[3]].map((item,index)=>({
+    ...item,id:`copy:citation:${index+1}`,target:{...item.target,id:'copy:relation:1'}})));
+  assert.deepEqual(before,snapshot);
+});
+
+test('a real named snapshot is readable in preview but cannot be changed by this generic transaction',async()=>{
+  const before=JSON.parse(await readFile(new URL('./fixtures/named-snapshot-gui.json',import.meta.url),'utf8'));
+  const snapshot=structuredClone(before),plan=await makePlan(before);
+  assert.equal(plan.canCommit,false);
+  assert.ok(plan.conflicts.some(item=>item.kind==='named-snapshot-write-not-supported'));
+  await assert.rejects(commands.commitCitationPreservingCopyV2(before,plan),/named snapshot/i);
+  assert.deepEqual(before,snapshot);
+  const future=structuredClone(before);future.mailuoLocalSnapshot.version=99;
+  const futurePlan=await makePlan(future);
+  await assert.rejects(commands.commitCitationPreservingCopyV2(future,futurePlan),/named snapshot/i);
+  assert.equal(future.mailuoLocalSnapshot.version,99);
+  const unrelated=sample();unrelated.mailuoLocalSnapshot={format:'unrelated-extension',version:1,data:'keep'};
+  const unrelatedResult=await commands.commitCitationPreservingCopyV2(unrelated,await makePlan(unrelated));
+  assert.deepEqual(unrelatedResult.workspace.mailuoLocalSnapshot,unrelated.mailuoLocalSnapshot);
+});
+
+test('tampered serialized history is rejected before any restoration',async()=>{
+  const before=sample(),committed=await commands.commitCitationPreservingCopyV2(before,await makePlan(before));
+  const altered=JSON.parse(JSON.stringify(committed.history));
+  altered.after.citations.at(-1).locator.pageId='p1';
+  const unchanged=structuredClone(committed.workspace);
+  await assert.rejects(commands.restoreCitationPreservingCopyV2(committed.workspace,altered,'undo'),/stale|changed|history/i);
+  assert.deepEqual(committed.workspace,unchanged);
+  const forged=JSON.parse(JSON.stringify(committed.history));
+  forged.before.citations[0].status='unverified';
+  await assert.rejects(commands.restoreCitationPreservingCopyV2(committed.workspace,forged,'undo'),/stale|changed|history/i);
+  assert.deepEqual(committed.workspace,unchanged);
+});
+
+test('a workspace changed while commit or undo is pending is rejected',async()=>{
+  const before=sample(),plan=await makePlan(before);
+  const pendingCommit=commands.commitCitationPreservingCopyV2(before,plan);
+  before.citations[0].opaqueEvidence.notes.push('并发编辑');
+  const concurrentlyChanged=structuredClone(before);
+  await assert.rejects(pendingCommit,/stale|changed/i);
+  assert.deepEqual(before,concurrentlyChanged);
+  const fresh=sample(),committed=await commands.commitCitationPreservingCopyV2(fresh,await makePlan(fresh));
+  const pendingUndo=commands.restoreCitationPreservingCopyV2(committed.workspace,committed.history,'undo');
+  committed.workspace.citations[0].opaqueEvidence.notes.push('并发编辑');
+  const changedResult=structuredClone(committed.workspace);
+  await assert.rejects(pendingUndo,/stale|changed/i);
+  assert.deepEqual(committed.workspace,changedResult);
+});
+
+test('copying two displays of one relation creates two relations with separate copied citations',async()=>{
+  const before=sample(),snapshot=structuredClone(before);
+  const selectedAcrossLayers=['node:a:letters','node:b:letters','node:a:people','node:b:people'];
+  const req={viewId:'view:layers',selectedNodeDisplayIds:selectedAcrossLayers,targets:[
+    newTarget,{sourceLayerId:'layer:people',newLayer:{id:'layer:copy:people',name:'人物副本',visible:true}}]};
+  const plan=await commands.planCitationPreservingCopyV2(before,req,ids());
+  assert.equal(plan.canCommit,true);assert.equal(plan.relations.length,2);
+  assert.deepEqual(plan.citations.map(item=>[item.sourceCitationId,item.newCitationId,item.newRelationId]),[
+    ['citation:verified','copy:citation:1','copy:relation:1'],
+    ['citation:verified','copy:citation:2','copy:relation:2']]);
+  const result=await commands.commitCitationPreservingCopyV2(before,plan);
+  assert.deepEqual(result.workspace.citations.slice(-2),[1,2].map(index=>({...before.citations[0],
+    id:`copy:citation:${index}`,target:{...before.citations[0].target,id:`copy:relation:${index}`}})));
+  assert.deepEqual(before,snapshot);
+});
+
+test('the V2 transaction refuses a newer workspace without changing or converting it',async()=>{
+  const newer=sample();newer.formatVersion='0.5.3';
+  newer.relations[0].opaqueFutureState={pending:true,reason:'fixture only'};
+  const snapshot=structuredClone(newer),bytes=JSON.stringify(newer);
+  await assert.rejects(commands.planCitationPreservingCopyV2(newer,request(newTarget),ids()),/unsupported V2/i);
+  assert.deepEqual(newer,snapshot);assert.equal(JSON.stringify(newer),bytes);
+});
+
+test('namesake records remain distinct when copying a cited relation into an existing layer',async()=>{
+  const before=sample();before.records.find(item=>item.id==='person:d').fields.name='甲';
+  const namesakes={...labels,'person:d':'甲'},base={...request(existingTarget),recordLabels:namesakes};
+  const unresolved=await commands.planCitationPreservingCopyV2(before,base,ids());
+  assert.equal(unresolved.canCommit,false);
+  assert.ok(unresolved.conflicts.some(item=>item.kind==='name-collision'&&item.sourceDisplayId==='node:a:letters'));
+  const forbidden=await commands.planCitationPreservingCopyV2(before,{...base,resolutions:{
+    'node:a:letters':{kind:'reuse-display',displayId:'node:d:target'}}},ids());
+  assert.equal(forbidden.canCommit,false);
+  assert.ok(forbidden.conflicts.some(item=>item.kind==='identity-merge-not-supported'));
+  const allowed=await commands.planCitationPreservingCopyV2(before,{...base,resolutions:{
+    'node:a:letters':{kind:'keep-both'}}},ids());
+  const after=(await commands.commitCitationPreservingCopyV2(before,allowed)).workspace;
+  const nodes=after.views[0].authoredDisplay.nodeDisplays;
+  assert.equal(nodes.find(item=>item.id==='node:d:target').entityId,'person:d');
+  assert.equal(nodes.find(item=>item.id==='copy:node-display:1').entityId,'person:a');
+  assert.deepEqual(after.records,before.records);
+  assert.equal(after.citations.at(-1).target.id,'copy:relation:1');
+});
+
+test('new-layer styles and cited relation evidence are copied together',async()=>{
+  const before=sample();before.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,
+    node:{layers:[{layerId:'layer:letters',style:{fill:'#445566'}}],displays:[
+      {nodeDisplayId:'node:a:letters',style:{shape:'square'}}]},
+    edge:{layers:[{layerId:'layer:letters',style:{widthPx:2}}],displays:[
+      {displayId:'display:letter:letters',style:{color:'#778899'},branches:[{branchId:'sender',style:{line:'dashed'}}]}]}};
+  const old=structuredClone(before.views[0].authoredStyles),plan=await makePlan(before);
+  const committed=await commands.commitCitationPreservingCopyV2(before,plan),styles=committed.workspace.views[0].authoredStyles;
+  assert.deepEqual(styles.node.layers,[...old.node.layers,{layerId:'layer:copy',style:{fill:'#445566'}}]);
+  assert.deepEqual(styles.node.displays,[...old.node.displays,{nodeDisplayId:'copy:node-display:1',style:{shape:'square'}}]);
+  assert.deepEqual(styles.edge.layers,[...old.edge.layers,{layerId:'layer:copy',style:{widthPx:2}}]);
+  assert.deepEqual(styles.edge.displays,[...old.edge.displays,{displayId:'copy:relation-display:1',
+    style:{color:'#778899'},branches:[{branchId:'copy:branch:1',style:{line:'dashed'}}]}]);
+  assert.equal(committed.workspace.citations.at(-1).target.id,'copy:relation:1');
+  const undone=await commands.restoreCitationPreservingCopyV2(committed.workspace,committed.history,'undo');
+  assert.deepEqual(undone,before);
 });
