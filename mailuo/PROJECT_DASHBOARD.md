@@ -8,7 +8,7 @@
 
 项目容器与半三维场景进入属性设计。继续复用 V2 工作区载荷，补项目清单、每层深度及位置、节点和边的显示属性。现有表单的字段校验、按名称引用和事务作为图形编辑及 CLI 的共同基础。设计稿分别记录当前能力与待开发接口。[项目文件](docs/design/MLPROJ_PROJECT_FORMAT.md) · [场景属性](docs/design/EDITOR_SCENE_PROPERTIES.md)
 
-本轮确认边在图层内独立，跨层只用导航映射。复制图层时复制层内节点显示与边。编辑通过图层浮窗切层，预览可按逻辑落点下钻。文件只在显式保存时写回。已有共享关系转成层内关系的迁移规则仍需设计及验收。[设计稿 PR #80](https://github.com/FansenXi/graduation-research/pull/80)
+本轮确认图层之间可以有表达历史含义的跨层边，并可沿边双向导航。同项目复制的节点引用同一对象，跨项目副本独立。复制多层子集时，每个来源层分别选择目标层，默认新建。编辑通过图层浮窗切层，文件只在显式保存时写回。旧项目共享关系及引文的迁移规则仍需设计及验收。[设计稿 PR #80](https://github.com/FansenXi/graduation-research/pull/80)
 
 接续 DSH 阶段工作。作者图层与版本化交换已合入集成候选，两份真实领域包完成从 CLI 导入、浏览器编辑、保存到导出恢复的独立对账。[图层 PR #61](https://github.com/FansenXi/graduation-research/pull/61) · [交换 PR #63](https://github.com/FansenXi/graduation-research/pull/63)
 
