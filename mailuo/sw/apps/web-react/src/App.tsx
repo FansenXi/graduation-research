@@ -24,6 +24,8 @@ import {SourceVersionEditor} from './SourceVersionEditor';
 import {RecordPositionPanel} from './RecordPositionPanel';
 import {SharedRelationReview} from './SharedRelationReview';
 import {SharedCheckpointMenu} from './SharedCheckpointMenu';
+import {LocalCheckpointMenu} from './LocalCheckpointMenu';
+import {restoreLocalSnapshot,type LocalSnapshotPreview} from './local-snapshots';
 import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
 import {useAuthoredCanvas} from './useAuthoredCanvas';
 import {AuthoredLayerEditor,authoredNodeDisplayName} from './AuthoredLayerEditor';
@@ -1474,6 +1476,29 @@ function App(){
       setNotice(`无法保存：${String(error)}`);
     }
   }
+  async function prepareLocalCheckpoint(){
+    const current=latestWorkspace.current;
+    if(!current||writingWorkspace.current)throw Error('工作区正在更新，请稍后重试。');
+    writingWorkspace.current=true;
+    clearTimeout(autoSaveTimer.current);
+    try{
+      await saveLocal(current);
+      return current;
+    }finally{writingWorkspace.current=false;}
+  }
+  async function openLocalCheckpoint(preview:LocalSnapshotPreview){
+    if(!latestWorkspace.current||writingWorkspace.current)throw Error('工作区正在更新，请稍后重试。');
+    writingWorkspace.current=true;
+    clearTimeout(autoSaveTimer.current);
+    try{
+      const restored=await restoreLocalSnapshot(preview,()=>{
+        const current=latestWorkspace.current;
+        if(!current)throw Error('当前工作区已关闭。');
+        return current;
+      });
+      window.location.assign(restored.href);
+    }finally{writingWorkspace.current=false;}
+  }
   async function returnToWorkspaceStart(){
     if(writingWorkspace.current)return;
     try{
@@ -1507,7 +1532,9 @@ function App(){
           setWs(ws?selectWorkspaceView(next.workspace,ws.view.id):next.workspace);
           setNotice(notice);
         }}/></>:
-        <><button onClick={()=>updateUndo('undo')} disabled={!ws?.editor.canUndo}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!ws?.editor.canRedo}>重做</button></>}
+        <><button onClick={()=>updateUndo('undo')} disabled={!ws?.editor.canUndo}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!ws?.editor.canRedo}>重做</button>
+          <LocalCheckpointMenu disabled={!ws||mode!=='explore'||layerEditorOpen||stylePanelOpen} prepare={prepareLocalCheckpoint} onRestore={openLocalCheckpoint}/>
+        </>}
       <button className={`renderer-toggle ${renderer==='3d'?'active':''}`} disabled={!!reveal} onClick={()=>switchRenderer(renderer==='3d'?'2d':'3d')} title="切换二维/三维渲染">{renderer==='3d'?'三维':'二维'}</button>
       {!shared&&<><button onClick={()=>window.open(newWorkspaceHref(),'_blank','noopener')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws}>保存工作区</button></>}
       <button onClick={()=>ws&&void downloadWorkspaceArchive(ws).catch(error=>setNotice(`导出未完成：${String(error)}`))} disabled={!ws}>导出 ZIP</button>
