@@ -21,7 +21,7 @@
   "records": [
     {"id": "qp:p17", "typeId": "quadrature.entry", "schemaVersion": 1, "fields": {"name": "命题 17 · 力学论证"}},
     {"id": "qp:p24", "typeId": "quadrature.entry", "schemaVersion": 1, "fields": {"name": "命题 24 · 几何论证"}},
-    {"id": "qp:result:four-thirds", "typeId": "quadrature.entry", "schemaVersion": 1, "fields": {"name": "弓形面积为内接三角形的 4/3"}}
+    {"id": "qp:result:four-thirds", "typeId": "quadrature.entry", "schemaVersion": 1, "fields": {"name": "抛物线弓形面积为同底等高三角形的 4/3"}}
   ],
   "relations": [
     {"id": "qp:rel:p17-result", "typeId": "quadrature.derives", "schemaVersion": 1,
