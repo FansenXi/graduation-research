@@ -1,0 +1,22 @@
+{
+  "options": {
+    "base": "http://127.0.0.1:5187/",
+    "playwright": "D:/Grad/mailuo/_work/integration/mailuo-b0cc4a9-unpacked-check/mailuo/sw/node_modules/playwright-core",
+    "edge": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+    "archive": "D:\\Grad\\mailuo-v1-named-node-styles\\mailuo\\sw\\dist\\archive-engine\\src\\index.js",
+    "evidence": "D:/Grad/mailuo/_work/integration/basic-editor-20261120/automated",
+    "timeout": 20000,
+    "headed": false,
+    "swiftshader": true,
+    "only": "^01-default-empty$"
+  },
+  "startedAt": "2026-11-20T08:01:28.808Z",
+  "browserVersion": "157.0.4341.42",
+  "node": "v24.22.3",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "locale": "zh-CN",
+  "blockedRequests": "*/packs/*"
+}

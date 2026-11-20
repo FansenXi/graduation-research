@@ -4,6 +4,7 @@ import {AUTHORED_DISPLAY_KEY,inspectAuthoredDisplay,introducedAuthoredDisplayIss
 import {AUTHORED_STYLES_KEY,inspectAuthoredStyles,introducedAuthoredStyleIssues,isAuthoredStylesMarker} from './authored-styles.js';
 export * from './authored-display.js';
 export * from './authored-styles.js';
+export type {NodeDisplayMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
 export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}
   |{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};

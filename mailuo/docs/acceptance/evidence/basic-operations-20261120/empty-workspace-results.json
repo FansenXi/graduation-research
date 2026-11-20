@@ -1,0 +1,9 @@
+[
+  {
+    "name": "01-default-empty",
+    "status": "PASS",
+    "phase": "save and refresh empty",
+    "packRequests": [],
+    "events": []
+  }
+]

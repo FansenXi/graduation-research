@@ -1,0 +1,52 @@
+import type {ID} from '../../core-model/src/index.js';
+
+/** A move targets one authored display. Entity identity is an optional stale-selection check. */
+export interface NodeDisplayMoveOp {
+  type:'node-display.move';
+  id:string;
+  targetLayerId:string;
+  x:number;
+  y:number;
+  expectedEntityId?:ID;
+  duplicate?:'keep-both';
+  removeTransitions?:readonly string[];
+}
+
+export interface NodeDisplayMoveRelationEffect {
+  displayId:string;
+  relationId:ID;
+  relationTypeId:string;
+  branchIds:readonly string[];
+  beforeLayerIds:readonly string[];
+  afterLayerIds:readonly string[];
+}
+
+export interface NodeDisplayMoveTransitionEffect {
+  transitionId:string;
+  beforeLayerIds:readonly string[];
+  afterLayerIds:readonly string[];
+  becomesSameLayer:boolean;
+}
+
+export type NodeDisplayMoveConflict =
+  |{kind:'duplicate-node-display';existingDisplayIds:readonly string[];choices:readonly ['keep-both','cancel']}
+  |{kind:'transition-same-layer';transitionId:string;choices:readonly ['remove-transition','cancel']}
+  |{kind:'relation-type-not-permitted';displayId:string;relationId:ID;relationTypeId:string;choices:readonly ['cancel']};
+
+export interface NodeDisplayMovePreview {
+  operation:NodeDisplayMoveOp;
+  entityId:ID;
+  sourceLayerId:string;
+  targetLayerId:string;
+  beforePosition?:{x:number;y:number};
+  afterPosition:{x:number;y:number};
+  relations:readonly NodeDisplayMoveRelationEffect[];
+  transitions:readonly NodeDisplayMoveTransitionEffect[];
+  conflicts:readonly NodeDisplayMoveConflict[];
+  canCommit:boolean;
+}
+
+/** Explicit input to the planner; durable policy storage has not yet been specified. */
+export interface NodeDisplayMovePolicy {
+  allowedRelationTypes(fromLayerId:string,toLayerId:string):readonly string[]|undefined;
+}

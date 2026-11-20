@@ -1,0 +1,277 @@
+{
+  "first": {
+    "snapshot": {
+      "mode": "3d",
+      "quality": "lite",
+      "camera": {
+        "position": [
+          -0.35210367208941806,
+          1.3599262678653778,
+          4.951079981063185
+        ],
+        "target": [
+          -0.35210367208941806,
+          0.6622106946441954,
+          0
+        ],
+        "distance": 5,
+        "yaw": 0,
+        "pitch": 0.14,
+        "zoom": 0.10400000000000001,
+        "extraZoom": 1,
+        "fitDistance": 1
+      },
+      "level": "overview",
+      "zoom": 0.10400000000000001,
+      "visibleNodes": 2,
+      "visibleEdges": 0,
+      "labels": 1,
+      "selectedId": "user:0ae9833c-3831-467a-b5ef-5c2e58f81111",
+      "activeEdgeCount": 0,
+      "edgeStates": {
+        "active": 0,
+        "context": 0,
+        "default": 0
+      },
+      "layers": [
+        {
+          "id": "overview",
+          "weight": 0.5608618296905687
+        }
+      ],
+      "navigation": {
+        "breadcrumbs": [],
+        "emphasized": []
+      },
+      "stats": {
+        "fps": 0,
+        "p50": 20.699999928474426,
+        "p95": 20.699999928474426,
+        "max": 20.699999928474426,
+        "longTasks": 0,
+        "frames": 1,
+        "sampleMs": 1
+      },
+      "metrics": {
+        "nodes": 1,
+        "edges": 0,
+        "labels": 1,
+        "drawCalls": 0,
+        "triangles": 0
+      },
+      "errors": [],
+      "viewOffset": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 840
+      },
+      "viewOffsetPixels": null,
+      "animating": false,
+      "projectionLevel": "overview",
+      "viewport": {
+        "width": 1440,
+        "height": 840
+      },
+      "sceneFrameCount": 2
+    },
+    "nodes": [
+      {
+        "renderId": "record:user:0ae9833c-3831-467a-b5ef-5c2e58f81111",
+        "entityId": "user:0ae9833c-3831-467a-b5ef-5c2e58f81111",
+        "layerId": "overview",
+        "kind": "record",
+        "semanticLevel": 0,
+        "projectionPosition": [
+          0.4719902932873782,
+          0.5828594710927282,
+          0
+        ],
+        "frame": {
+          "visible": true,
+          "opacity": 0.92,
+          "weight": 0.5431225724020948,
+          "position": [
+            0.4719902932873782,
+            0.5828594710927282,
+            0
+          ],
+          "relationEndpoint": false
+        },
+        "screen": {
+          "x": 909.7708198529579,
+          "y": 438.09406996985877,
+          "inFront": true
+        },
+        "labelVisible": true
+      },
+      {
+        "renderId": "record:user:2ac2f867-de02-49ae-9eda-e720fe6db476",
+        "entityId": "user:2ac2f867-de02-49ae-9eda-e720fe6db476",
+        "layerId": "overview",
+        "kind": "record",
+        "semanticLevel": 0,
+        "projectionPosition": [
+          -0.35210367208941806,
+          0.6622106946441954,
+          0
+        ],
+        "frame": {
+          "visible": true,
+          "opacity": 0.3806326205669557,
+          "weight": 0.6786566680370337,
+          "position": [
+            -0.35210367208941806,
+            0.6622106946441954,
+            0
+          ],
+          "relationEndpoint": false
+        },
+        "screen": {
+          "x": 720,
+          "y": 420.0000000000001,
+          "inFront": true
+        },
+        "labelVisible": false
+      }
+    ]
+  },
+  "after": {
+    "snapshot": {
+      "mode": "3d",
+      "quality": "lite",
+      "camera": {
+        "position": [
+          -0.35210367208941806,
+          1.3599262678653778,
+          4.951079981063185
+        ],
+        "target": [
+          -0.35210367208941806,
+          0.6622106946441954,
+          0
+        ],
+        "distance": 5,
+        "yaw": 0,
+        "pitch": 0.14,
+        "zoom": 0.10400000000000001,
+        "extraZoom": 1,
+        "fitDistance": 1
+      },
+      "level": "overview",
+      "zoom": 0.10400000000000001,
+      "visibleNodes": 2,
+      "visibleEdges": 0,
+      "labels": 2,
+      "selectedId": "user:2ac2f867-de02-49ae-9eda-e720fe6db476",
+      "activeEdgeCount": 0,
+      "edgeStates": {
+        "active": 0,
+        "context": 0,
+        "default": 0
+      },
+      "layers": [
+        {
+          "id": "overview",
+          "weight": 0.9148410095795083
+        }
+      ],
+      "navigation": {
+        "breadcrumbs": [],
+        "emphasized": []
+      },
+      "stats": {
+        "fps": 57.528268198032976,
+        "p50": 13.299999952316284,
+        "p95": 39.5,
+        "max": 102.29999995231628,
+        "longTasks": 1,
+        "frames": 30,
+        "sampleMs": 504.10000002384186
+      },
+      "metrics": {
+        "nodes": 2,
+        "edges": 0,
+        "labels": 2,
+        "drawCalls": 6,
+        "triangles": 40
+      },
+      "errors": [],
+      "viewOffset": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 840
+      },
+      "viewOffsetPixels": null,
+      "animating": false,
+      "projectionLevel": "overview",
+      "viewport": {
+        "width": 1440,
+        "height": 840
+      },
+      "sceneFrameCount": 2
+    },
+    "nodes": [
+      {
+        "renderId": "record:user:2ac2f867-de02-49ae-9eda-e720fe6db476",
+        "entityId": "user:2ac2f867-de02-49ae-9eda-e720fe6db476",
+        "layerId": "overview",
+        "kind": "record",
+        "semanticLevel": 0,
+        "projectionPosition": [
+          -0.35210367208941806,
+          0.6622106946441954,
+          0
+        ],
+        "frame": {
+          "visible": true,
+          "opacity": 0.92,
+          "weight": 0.9913865379379372,
+          "position": [
+            -0.35210367208941806,
+            0.6622106946441954,
+            0
+          ],
+          "relationEndpoint": false
+        },
+        "screen": {
+          "x": 720,
+          "y": 420.0000000000001,
+          "inFront": true
+        },
+        "labelVisible": true
+      },
+      {
+        "renderId": "record:user:0ae9833c-3831-467a-b5ef-5c2e58f81111",
+        "entityId": "user:0ae9833c-3831-467a-b5ef-5c2e58f81111",
+        "layerId": "overview",
+        "kind": "record",
+        "semanticLevel": 0,
+        "projectionPosition": [
+          0.4719902932873782,
+          0.5828594710927282,
+          0
+        ],
+        "frame": {
+          "visible": true,
+          "opacity": 0.9027408068747659,
+          "weight": 0.9867734365009456,
+          "position": [
+            0.4719902932873782,
+            0.5828594710927282,
+            0
+          ],
+          "relationEndpoint": false
+        },
+        "screen": {
+          "x": 909.7708198529579,
+          "y": 438.09406996985877,
+          "inFront": true
+        },
+        "labelVisible": true
+      }
+    ],
+    "selectionPanel": "基础验收甲\n编辑记录\n移动节点\n删除共享记录"
+  }
+}

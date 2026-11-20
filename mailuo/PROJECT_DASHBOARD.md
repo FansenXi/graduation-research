@@ -10,7 +10,13 @@
 
 本轮确认图层之间可以有表达历史含义的跨层边，并可沿边双向导航。同项目复制的节点引用同一对象，跨项目副本独立。复制多层子集时，每个来源层分别选择目标层，默认新建。编辑通过图层浮窗切层，文件只在显式保存时写回。旧项目共享关系及引文的迁移规则仍需设计及验收。[设计稿 PR #80](https://github.com/FansenXi/graduation-research/pull/80)
 
-项目、图层、节点及显示、层内和跨层关系、类型与来源的增删改查、移动和数据影响已整理为[基本操作设计稿](docs/design/EDITOR_BASIC_OPERATIONS.md)。跨层移动显示及多角色关系的删除仍需确认具体规则；这些条目是设计，不代表已实现或通过浏览器验收。
+当前优先核对空项目中节点、边和图层的增删改查、选择、多选、移动、复制、剪切、粘贴、撤销与保存重开。复杂跨层和多角色组合排在基础操作之后。[基本操作设计](docs/design/EDITOR_BASIC_OPERATIONS.md)及[基础操作验收](docs/acceptance/EDITOR_BASIC_OPERATIONS_ACCEPTANCE.md)是待实现和验证的目标，不代表已通过实机验收。
+
+现状走查发现空项目需先定义类型才能建点和建线，Ctrl 多选没有保留原选择，直接拖动节点会带动画布；添加第一个作者图层后，原节点可搜索但当前层不显示。删除参与者的现有命令会因关系引用而阻止删除。[实测与截图](docs/acceptance/EDITOR_BASIC_BASELINE_20261120.md)。接下来先定义接口、编写内核和 CLI 的独立预期测试，再实现基础操作；图形专项验收放在功能齐备后。
+
+首个「移动节点的一次显示」的[接口契约](docs/architecture/EDITOR_OPERATION_CONTRACT.md)和独立预期测试已写出。测试先行阶段编译通过，目标命令未实现导致六项失败；两项文件和版本场景为待完成，范围断言对错误移动另一处显示的合成变异有效。[红灯记录](docs/acceptance/evidence/basic-operations-20261120/move-contract-red.txt)。这些结果不是功能验收结论。
+
+已确认移动节点显示至其他层时预览并保留相关关系；删除多角色关系中的节点只清理与该节点直接关联的参与及分支，其他参与者和关系内容保留。若删除后必需角色不足，其不完整状态的持久化及校验仍需设计。
 
 接续 DSH 阶段工作。作者图层与版本化交换已合入集成候选，两份真实领域包完成从 CLI 导入、浏览器编辑、保存到导出恢复的独立对账。[图层 PR #61](https://github.com/FansenXi/graduation-research/pull/61) · [交换 PR #63](https://github.com/FansenXi/graduation-research/pull/63)
 

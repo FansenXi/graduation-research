@@ -1,0 +1,134 @@
+✖ preview reports the exact display and its relationship without changing the input (2.6221ms)
+✖ move affects one display only; one undo and redo restore the whole view (0.6306ms)
+✖ target-layer duplicates and same-layer transitions are reported before commit (0.497ms)
+✖ a layer-pair policy can block the relationship without changing its type or evidence (0.4913ms)
+✖ workspace command applies the same operation and CLI discovery exposes it (1.0695ms)
+✖ CLI preview does not modify its input; CLI apply writes only the intended display (199.5684ms)
+✔ a faulty implementation that moves both displays fails the identity-scope assertion (1.7817ms)
+✔ cached workspace revision conflicts and request-id retries use the move command without duplication (0.1089ms) # TODO
+✔ a saved .mlproj survives write interruption, detects external changes and opens in a new process (0.0805ms) # TODO
+ℹ tests 9
+ℹ suites 0
+ℹ pass 1
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 2
+ℹ duration_ms 379.8754
+
+✖ failing tests:
+
+test at tests\runtime\node-display-move.test.mjs:43:1
+✖ preview reports the exact display and its relationship without changing the input (2.6221ms)
+  AssertionError [ERR_ASSERTION]: a shared preview function must be exported
+  + actual - expected
+
+  + 'undefined'
+  - 'function'
+
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/tests/runtime/node-display-move.test.mjs:45:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'function',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\runtime\node-display-move.test.mjs:60:1
+✖ move affects one display only; one undo and redo restore the whole view (0.6306ms)
+  Error: operations[0].type is not supported
+      at file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/dist/workspace-commands/src/index.js:135:19
+      at Array.map (<anonymous>)
+      at parseViewOperations (file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/dist/workspace-commands/src/index.js:132:16)
+      at executeViewBatch (file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/dist/workspace-commands/src/index.js:160:21)
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/tests/runtime/node-display-move.test.mjs:63:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at tests\runtime\node-display-move.test.mjs:73:1
+✖ target-layer duplicates and same-layer transitions are reported before commit (0.497ms)
+  AssertionError [ERR_ASSERTION]: a shared preview function must be exported
+  + actual - expected
+
+  + 'undefined'
+  - 'function'
+
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/tests/runtime/node-display-move.test.mjs:78:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'function',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\runtime\node-display-move.test.mjs:88:1
+✖ a layer-pair policy can block the relationship without changing its type or evidence (0.4913ms)
+  AssertionError [ERR_ASSERTION]: a shared preview function must be exported
+  + actual - expected
+
+  + 'undefined'
+  - 'function'
+
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/tests/runtime/node-display-move.test.mjs:90:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'function',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\runtime\node-display-move.test.mjs:98:1
+✖ workspace command applies the same operation and CLI discovery exposes it (1.0695ms)
+  Error: operations[0].operations[0].type is not supported
+      at file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/dist/workspace-commands/src/index.js:135:19
+      at Array.map (<anonymous>)
+      at parseViewOperations (file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/dist/workspace-commands/src/index.js:132:16)
+      at file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/dist/workspace-commands/src/index.js:240:68
+      at Array.map (<anonymous>)
+      at parseWorkspaceOperations (file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/dist/workspace-commands/src/index.js:211:16)
+      at prepareWorkspaceBatch (file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/dist/workspace-commands/src/index.js:336:24)
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/tests/runtime/node-display-move.test.mjs:100:18)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+
+test at tests\runtime\node-display-move.test.mjs:110:1
+✖ CLI preview does not modify its input; CLI apply writes only the intended display (199.5684ms)
+  AssertionError [ERR_ASSERTION]: {"ok":false,"error":"operations[0].operations[0].type is not supported"}
+
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo-v1-editing-design/mailuo/sw/tests/runtime/node-display-move.test.mjs:118:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+exit code: 1
