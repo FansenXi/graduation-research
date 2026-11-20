@@ -78,7 +78,7 @@ function isNamedSnapshot(workspace:VersionedCopyWorkspace):boolean{
 }
 
 /** Unrecognized data can still contain identity references; reserve exact strings and keys. */
-function reservedWorkspaceStrings(value:unknown,result=new Set<string>()):Set<string>{
+export function reservedWorkspaceStrings(value:unknown,result=new Set<string>()):Set<string>{
   if(typeof value==='string')result.add(value);
   else if(Array.isArray(value))for(const item of value)reservedWorkspaceStrings(item,result);
   else if(value&&typeof value==='object')for(const [key,item] of Object.entries(value)){
