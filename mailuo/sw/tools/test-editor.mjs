@@ -24,7 +24,7 @@ const requiredNames = [
 
 // Include newly added tests for these editor subsystems without shell globs.
 export function editorFiles(names) {
-  const pattern = /^(?:canvas|layer|node-display|node-delete|cross-layer|authored-layer|copy|default-authoring|default-layer|spatial-selection|named-snapshot|mlproj|project-files?)(?:-[\w-]+)?\.test\.mjs$/;
+  const pattern = /^(?:canvas|layer|node-display|node-delete|cross-layer|authored-layer|move-evidence|copy|default-authoring|default-layer|spatial-selection|named-snapshot|mlproj|project-files?|project-session)(?:-[\w-]+)?\.test\.mjs$/;
   const discovered = names.filter(name => pattern.test(name));
   return [...new Set([...requiredNames, ...discovered])].sort().map(name => `tests/runtime/${name}`);
 }
