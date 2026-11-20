@@ -22,10 +22,12 @@ const requiredNames = [
   'editor-test-gate',
 ].map(name => `${name}.test.mjs`);
 
-// Include newly added tests for these editor subsystems without shell globs.
+// Discover runtime tests without relying on naming conventions for new features.
+// Performance has a separate, explicitly reported execution path.
+export const excludedRuntimeTests = ['performance.test.mjs'];
 export function editorFiles(names) {
-  const pattern = /^(?:canvas|layer|node-display|node-delete|cross-layer|authored-layer|move-evidence|copy|default-authoring|default-layer|spatial-selection|named-snapshot|mlproj|project-files?|project-session)(?:-[\w-]+)?\.test\.mjs$/;
-  const discovered = names.filter(name => pattern.test(name));
+  const excluded = new Set(excludedRuntimeTests);
+  const discovered = names.filter(name => name.endsWith('.test.mjs') && !excluded.has(name));
   return [...new Set([...requiredNames, ...discovered])].sort().map(name => `tests/runtime/${name}`);
 }
 
@@ -68,6 +70,7 @@ async function main() {
   }
 
   const testFiles = editorFiles(readdirSync(new URL('../tests/runtime/', import.meta.url)));
+  console.log(`Excluded from this gate: ${excludedRuntimeTests.join(', ')} (run separately with test:performance).`);
   console.log(`Running ${testFiles.length} editor runtime test files...`);
   const child = spawn(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=1', ...testFiles], {
     cwd: root,

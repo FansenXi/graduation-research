@@ -7,7 +7,9 @@ test('editor subsystem tests are discovered while baseline files remain required
     'layer-input-mode.test.mjs', 'node-delete-linked.test.mjs', 'cross-layer-relation-candidates.test.mjs',
     'authored-layer-depths.test.mjs', 'named-snapshot-cli.test.mjs', 'mlproj.test.mjs',
     'mlproj-project-file.test.mjs', 'project-file.test.mjs', 'project-files-save.test.mjs',
-    'project-session.test.mjs', 'move-evidence-preview.test.mjs', 'performance.test.mjs']);
+    'project-session.test.mjs', 'move-evidence-preview.test.mjs', 'authoring-layer-focus.test.mjs',
+    'authoring-layer-list.test.mjs', 'project-writeback.test.mjs', 'unfamiliar-feature.test.mjs',
+    'performance.test.mjs', 'helper.mjs']);
   assert.ok(files.includes('tests/runtime/node-display-move.test.mjs'));
   for (const name of ['canvas-selection-resolution', 'layer-input-mode', 'node-delete-linked',
     'cross-layer-relation-candidates', 'authored-layer-depths', 'named-snapshot-cli',
@@ -17,7 +19,12 @@ test('editor subsystem tests are discovered while baseline files remain required
   assert.equal(files.filter(name => name.endsWith('/canvas-selection.test.mjs')).length, 1);
   assert.ok(files.includes('tests/runtime/project-session.test.mjs'));
   assert.ok(files.includes('tests/runtime/move-evidence-preview.test.mjs'));
+  assert.ok(files.includes('tests/runtime/authoring-layer-focus.test.mjs'));
+  assert.ok(files.includes('tests/runtime/authoring-layer-list.test.mjs'));
+  assert.ok(files.includes('tests/runtime/project-writeback.test.mjs'));
+  assert.ok(files.includes('tests/runtime/unfamiliar-feature.test.mjs'));
   assert.ok(!files.includes('tests/runtime/performance.test.mjs'));
+  assert.ok(!files.includes('tests/runtime/helper.mjs'));
 });
 
 test('a complete passing TAP summary passes the editor gate', () => {
