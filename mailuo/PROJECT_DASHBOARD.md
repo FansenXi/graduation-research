@@ -21,9 +21,9 @@
 | P1 | 当前作者图层实际仍共处深度 0；真实层深、版本化工作区和跨层焦点正在统一实现。候选 [#110](https://github.com/FansenXi/graduation-research/pull/110) 的独立复核发现复制新图层缺少深度、待补全关系的有效跨层分支无法导航，修复与复验完成前不合入。 |
 | P1 | `.mlproj` 容器已有独立测试，但主界面项目打开、独立缓存、附件恢复和保存还未完整接线。独立复核发现 [#112](https://github.com/FansenXi/graduation-research/pull/112) 的测试宿主刷新后会丢失项目只读状态，主界面分支正在修复并验证；系统原生选择器仍待实测。[验收记录](https://github.com/FansenXi/graduation-research/blob/fdb96225d07d5d9a4a7f48eb7c69f4f20ace96a2/mailuo/docs/acceptance/independent-pr112-3aca59c/README.md)。 |
 | P1 | 删除节点的直接关系、引文及多角色剩余成员已有内核事务；多选删除已合入候选 [#108](https://github.com/FansenXi/graduation-research/pull/108)，主界面影响预览、提交时并发检查和跨重开历史仍待接线。 |
-| P1 | 二维和三维中拖动节点后顶部撤销仍禁用；图记录与视图历史的操作顺序需要统一。待验证交错编辑的撤销、重做和跨重开边界。[#115](https://github.com/FansenXi/graduation-research/issues/115) · [红灯测试 #116](https://github.com/FansenXi/graduation-research/pull/116)。 |
+| P1 | 二维和三维中拖动节点后顶部撤销仍禁用；二维进一步证实先改名再拖动时，顶部撤销会撤掉较早的改名并保留新位置。图记录与视图历史需要按实际操作顺序统一，重做和跨重开边界仍待验证。[#115](https://github.com/FansenXi/graduation-research/issues/115) · [红灯测试 #116](https://github.com/FansenXi/graduation-research/pull/116)。 |
 | P1 | 移动显示、复制、剪切、改接等操作需要统一版本化工作区事务，并完成 GUI、CLI、撤销及文件恢复的联合验证。图层深度实现不得覆盖统一复制事务或待补全关系。 |
-| P2 | 初始画面中节点与标签偏小，搜索控件可能遮挡节点，可先平移操作；按批次改善可发现性和画面表现。真实手机、实体双指和目标设备性能留待后续。 |
+| P2 | 初始画面中节点与标签偏小，搜索控件可能遮挡节点，可先平移操作。搜索选中并编辑共享节点后直接拖动会误报不可见，重新单击具体显示可绕行 [#117](https://github.com/FansenXi/graduation-research/issues/117)。按批次改善这些体验；真实手机、实体双指和目标设备性能留待后续。 |
 
 普通文件写回的最终检查与替换之间已经在测试中复现外部写入被覆盖的窗口；现有机制属于乐观检查。主界面需要清楚提示并提供保留原件的安全副本路径，不能声称已具备完整的并发保护。[项目文件 #82](https://github.com/FansenXi/graduation-research/issues/82) · [独立验收 #93](https://github.com/FansenXi/graduation-research/pull/93)。
 

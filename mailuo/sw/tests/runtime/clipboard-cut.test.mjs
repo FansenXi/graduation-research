@@ -221,14 +221,32 @@ test('cut and preview are bound to their source identity and preview revision',(
   assert.throws(()=>clipboard.previewPaste({projectId,workspaceVersion,viewEditor:new ViewEditor(otherView),graph:s.graph,targets}),/view/i);
 });
 
-test('unsupported 0.5.3 is rejected without changing the pending cut or view',()=>{
+test('unsupported 0.5.4 is rejected without changing the pending cut or view',()=>{
   const s=setup(),clipboard=controller(),before=s.viewEditor.exportSession();
-  assert.throws(()=>clipboard.cut({projectId,workspaceVersion:'0.5.3',viewEditor:s.viewEditor,graph:s.graph,
+  assert.throws(()=>clipboard.cut({projectId,workspaceVersion:'0.5.4',viewEditor:s.viewEditor,graph:s.graph,
     displayIds:['node:a:letters']}),/unsupported workspace version/i);
   assert.equal(clipboard.selection,null);cut(clipboard,s);const plan=preview(clipboard,s);
-  assert.throws(()=>clipboard.previewPaste({projectId,workspaceVersion:'0.5.3',viewEditor:s.viewEditor,graph:s.graph,targets}),/unsupported workspace version/i);
-  assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion:'0.5.3',viewEditor:s.viewEditor,graph:s.graph,preview:plan}),/unsupported workspace version/i);
+  assert.throws(()=>clipboard.previewPaste({projectId,workspaceVersion:'0.5.4',viewEditor:s.viewEditor,graph:s.graph,targets}),/unsupported workspace version/i);
+  assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion:'0.5.4',viewEditor:s.viewEditor,graph:s.graph,preview:plan}),/unsupported workspace version/i);
   assert.deepEqual(s.viewEditor.exportSession(),before);assert.ok(clipboard.selection);
+});
+
+test('a V3 cut moves the same appearances, retaining their saved layer depths and evidence',async()=>{
+  const s=setup(),legacy={...s.workspace,formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1},
+    citations:[{id:'citation:1',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',page:'12'}}]};
+  const w=await migrateWorkspaceV2ToV3(legacy);
+  w.views[0].authoredDisplay.layers.find(item=>item.id==='layer:people').mailuoLayerDepth={format:'mailuo-authored-layer-depth',version:1,depth:-8};
+  const before=structuredClone(w),decoded=await decodeWorkspaceV3(JSON.stringify(w)),graph=decoded.editor.snapshot;
+  const viewEditor=new ViewEditor(w.views[0]),clipboard=controller(),version='0.5.3';
+  clipboard.cut({projectId,workspaceVersion:version,viewEditor,graph,displayIds:['node:a:letters','node:b:letters']});
+  const plan=clipboard.previewPaste({projectId,workspaceVersion:version,viewEditor,graph,targets});
+  assert.equal(plan.canCommit,true);
+  const staged=clipboard.stagePaste({projectId,workspaceVersion:version,viewEditor,graph,preview:plan});
+  const result=(await prepareAnyWorkspaceBatch(w,[plan.command])).workspace;
+  assert.deepEqual(result.views[0],staged.viewEditor.view);
+  assert.equal(result.views[0].authoredDisplay.layers.find(item=>item.id==='layer:people').mailuoLayerDepth.depth,-8);
+  assert.deepEqual(result.relations,before.relations);assert.deepEqual(result.sources,before.sources);assert.deepEqual(result.citations,before.citations);
+  assert.deepEqual(w,before);
 });
 
 test('V2 dispatch retains the actual workspace version and exchange resources',async()=>{
