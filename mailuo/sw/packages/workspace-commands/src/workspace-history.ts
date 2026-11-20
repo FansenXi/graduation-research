@@ -1,0 +1,256 @@
+import {decodeWorkspaceVersioned,parseExactJson} from '../../package-io/src/index.js';
+import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
+  type VersionedCopyWorkspace} from './copy-citation-transaction.js';
+import {prepareVersionedWorkspaceBatch,requireJsonValue} from './versioned-batch.js';
+import {sameValue} from './value-equality.js';
+import type {HistoryAction,HistoryCommitResult,HistoryRequest,PreparedHistoryAction,WorkspaceHistoryApi,
+  WorkspaceHistoryStore,WorkspaceSession} from './history-contract.js';
+
+type Workspace=Record<string,unknown>;
+interface Entry {action:Extract<HistoryAction,{kind:'edit'|'copy-selection'}>;before:Workspace;after:Workspace;copyHistory?:CitationPreservingCopyHistory;}
+interface StoredReceipt {requestId:string;requestDigest:string;committedRevision:number;}
+interface State {workspaceId:string;revision:number;workspace:Workspace;past:Entry[];future:Entry[];receipts:StoredReceipt[];}
+interface Envelope {format:'mailuo-workspace-history-session';version:1;state:State;checksum:string;}
+interface CapturedSession {state:State;serialized:string;}
+interface CapturedPlan {publicPlan:PreparedHistoryAction;base:CapturedSession;requestDigest:string;}
+
+const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
+const nonempty=(value:unknown):value is string=>typeof value==='string'&&!!value.trim();
+const safeRevision=(value:unknown):value is number=>Number.isSafeInteger(value)&&Number(value)>=0;
+const clone=<T>(value:T):T=>structuredClone(value);
+function canonical(value:unknown):string{
+  if(Array.isArray(value))return `[${value.map(canonical).join(',')}]`;
+  if(object(value))return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
+  return JSON.stringify(value);
+}
+async function digest(value:string):Promise<string>{
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
+  return [...new Uint8Array(bytes)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+async function serialize(state:State):Promise<string>{
+  requireJsonValue(state,'history session');
+  const envelope:Envelope={format:'mailuo-workspace-history-session',version:1,state,checksum:await digest(canonical(state))};
+  return JSON.stringify(envelope);
+}
+function validateAction(value:unknown):asserts value is HistoryAction{
+  if(!object(value)||!['edit','copy-selection','undo','redo'].includes(String(value.kind)))throw Error('invalid history request action');
+  const allowed=value.kind==='edit'?['kind','operations']:value.kind==='copy-selection'?['kind','plan']:['kind'];
+  if(Object.keys(value).some(key=>!allowed.includes(key))||
+    value.kind==='edit'&&!Array.isArray(value.operations)||value.kind==='copy-selection'&&!object(value.plan))
+    throw Error('invalid history request action');
+}
+function validateState(value:unknown):asserts value is State{
+  if(!object(value)||!nonempty(value.workspaceId)||!safeRevision(value.revision)||!object(value.workspace)||
+    !Array.isArray(value.past)||!Array.isArray(value.future)||!Array.isArray(value.receipts))throw Error('invalid history session');
+  const state=value as unknown as State;
+  if(state.receipts.length!==state.revision)throw Error('invalid history session receipts');
+  const ids=new Set<string>(),revisions=new Set<number>();
+  for(const item of state.receipts){
+    if(!object(item)||!nonempty(item.requestId)||typeof item.requestDigest!=='string'||!/^[a-f0-9]{64}$/.test(item.requestDigest)||
+      !safeRevision(item.committedRevision)||item.committedRevision<1||item.committedRevision>state.revision||
+      ids.has(item.requestId)||revisions.has(item.committedRevision))throw Error('invalid history session receipt');
+    ids.add(item.requestId);revisions.add(item.committedRevision);
+  }
+  for(const entry of [...state.past,...state.future]){
+    if(!object(entry)||!object(entry.before)||!object(entry.after))throw Error('invalid history entry');
+    validateAction(entry.action);
+    if(entry.action.kind!=='edit'&&entry.action.kind!=='copy-selection')throw Error('invalid history entry action');
+    if(entry.action.kind==='copy-selection'&&!object(entry.copyHistory))throw Error('invalid copy history entry');
+  }
+  let cursor:Workspace|undefined;
+  for(const entry of state.past){
+    if(cursor&&!sameValue(cursor,entry.before))throw Error('history entries are not contiguous');
+    cursor=entry.after;
+  }
+  if(cursor&&!sameValue(cursor,state.workspace))throw Error('history baseline changed');
+  cursor=state.workspace;
+  for(const entry of [...state.future].reverse()){
+    if(!sameValue(cursor,entry.before))throw Error('redo history baseline changed');
+    cursor=entry.after;
+  }
+}
+async function parse(serialized:string,verifyEntries=false):Promise<State>{
+  const envelope=parseExactJson(serialized,'history session');
+  if(!object(envelope)||envelope.format!=='mailuo-workspace-history-session'||envelope.version!==1||
+    typeof envelope.checksum!=='string'||!/^[a-f0-9]{64}$/.test(envelope.checksum))throw Error('invalid history session envelope');
+  validateState(envelope.state);
+  requireJsonValue(envelope.state,'history session');
+  if(envelope.checksum!==await digest(canonical(envelope.state)))throw Error('history session checksum mismatch');
+  await decodeWorkspaceVersioned(requireJsonValue(envelope.state.workspace));
+  if(verifyEntries){
+    for(const entry of [...envelope.state.past,...envelope.state.future]){
+      await decodeWorkspaceVersioned(requireJsonValue(entry.before));
+      await decodeWorkspaceVersioned(requireJsonValue(entry.after));
+      await verifyEntry(entry);
+    }
+  }
+  return envelope.state;
+}
+async function verifyEntry(entry:Entry):Promise<void>{
+  if(entry.action.kind==='edit'){
+    const result=await prepareVersionedWorkspaceBatch(entry.before,entry.action.operations);
+    if(result.blocked||!sameValue(result.workspace,entry.after))throw Error('history entry no longer matches its edit');
+  }else{
+    if(!entry.copyHistory)throw Error('missing copy history');
+    if(!sameValue(entry.copyHistory.plan,entry.action.plan)||!sameValue(entry.copyHistory.before,entry.before)||
+      !sameValue(entry.copyHistory.after,entry.after))throw Error('copy history does not match its entry');
+    const restored=await restoreWorkspaceSelectionCopy(entry.after as VersionedCopyWorkspace,entry.copyHistory,'undo');
+    if(!sameValue(restored,entry.before))throw Error('history entry no longer matches its copy');
+    const redone=await restoreWorkspaceSelectionCopy(entry.before as VersionedCopyWorkspace,entry.copyHistory,'redo');
+    if(!sameValue(redone,entry.after))throw Error('history entry no longer matches its copy');
+  }
+}
+async function applyAction(state:State,action:HistoryAction):Promise<{state:State;changes:unknown[]}>{
+  const next=clone(state);
+  if(action.kind==='undo'||action.kind==='redo'){
+    const from=action.kind==='undo'?next.past:next.future,to=action.kind==='undo'?next.future:next.past;
+    const entry=from[from.length-1];
+    if(!entry)throw Error(`no ${action.kind} history`);
+    const expected=action.kind==='undo'?entry.after:entry.before;
+    if(!sameValue(next.workspace,expected))throw Error('history baseline changed');
+    await verifyEntry(entry);
+    from.pop();to.push(entry);next.workspace=clone(action.kind==='undo'?entry.before:entry.after);
+    return {state:next,changes:[]};
+  }
+  let after:Workspace,changes:unknown[],copyHistory:CitationPreservingCopyHistory|undefined;
+  if(action.kind==='edit'){
+    const result=await prepareVersionedWorkspaceBatch(next.workspace,action.operations);
+    if(result.blocked)throw Error('history preview has unresolved blockers');
+    after=result.workspace;changes=result.changes;
+  }else{
+    const result=await commitWorkspaceSelectionCopy(next.workspace as VersionedCopyWorkspace,action.plan as CitationPreservingCopyPlan);
+    after=result.workspace as Workspace;copyHistory=result.history;
+    changes=[{kind:'copy-selection',plan:clone(action.plan)}];
+  }
+  if(sameValue(after,next.workspace))throw Error('history action made no change');
+  await decodeWorkspaceVersioned(requireJsonValue(after));
+  const entry:Entry={action:clone(action),before:clone(next.workspace),after:clone(after),...(copyHistory?{copyHistory:clone(copyHistory)}:{})};
+  next.past.push(entry);next.future=[];next.workspace=clone(after);
+  return {state:next,changes:clone(changes)};
+}
+function freeze<T>(value:T):T{
+  if(value&&typeof value==='object'){
+    for(const child of Object.values(value))freeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/** This store is authoritative only for callers sharing this JavaScript instance. */
+export function createInMemoryWorkspaceHistoryStore():WorkspaceHistoryStore{
+  const records=new Map<string,{state:State;serialized:string}>();
+  return {
+    async read(workspaceId){const current=records.get(workspaceId);return current?{revision:current.state.revision,serialized:current.serialized}:undefined;},
+    async create(workspaceId,serialized){
+      const state=await parse(serialized,true);
+      if(state.workspaceId!==workspaceId)throw Error('history workspace identity mismatch');
+      if(records.has(workspaceId))throw Error('history workspace already exists');
+      records.set(workspaceId,{state,serialized});
+    },
+    async compareAndSwap(input){
+      for(;;){
+        const current=records.get(input.workspaceId);
+        if(!current)throw Error('history workspace is unavailable');
+        const actualDigest=await digest(current.serialized);
+        if(records.get(input.workspaceId)!==current)continue;
+        const receipt=current.state.receipts.find(item=>item.requestId===input.requestId);
+        if(receipt)return receipt.requestDigest===input.requestDigest?
+          {status:'replayed',committedRevision:receipt.committedRevision,currentSerialized:current.serialized}:
+          {status:'request-conflict',currentSerialized:current.serialized};
+        if(current.state.revision!==input.expectedRevision||actualDigest!==input.expectedDigest)
+          return {status:'stale',currentSerialized:current.serialized};
+        const next=await parse(input.nextSerialized);
+        if(records.get(input.workspaceId)!==current)continue;
+        const last=next.receipts[next.receipts.length-1];
+        if(next.workspaceId!==input.workspaceId||next.revision!==current.state.revision+1||
+          !sameValue(next.receipts.slice(0,-1),current.state.receipts)||!last||last.requestId!==input.requestId||
+          last.requestDigest!==input.requestDigest||last.committedRevision!==next.revision)throw Error('invalid history publication');
+        records.set(input.workspaceId,{state:next,serialized:input.nextSerialized});
+        return {status:'committed',committedRevision:next.revision,currentSerialized:input.nextSerialized};
+      }
+    },
+  };
+}
+
+/** A host must provide its own atomic store to coordinate independent browser or CLI processes. */
+export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMemoryWorkspaceHistoryStore()):WorkspaceHistoryApi{
+  const sessions=new WeakMap<WorkspaceSession,CapturedSession>(),plans=new WeakMap<PreparedHistoryAction,CapturedPlan>();
+  function makeSession(state:State,serialized:string):WorkspaceSession{
+    const session:WorkspaceSession=freeze({workspaceId:state.workspaceId,revision:state.revision,workspace:clone(state.workspace),
+      canUndo:state.past.length>0,canRedo:state.future.length>0});
+    sessions.set(session,{state:clone(state),serialized});return session;
+  }
+  function captured(session:WorkspaceSession):CapturedSession{
+    const found=sessions.get(session);if(!found)throw Error('invalid or foreign workspace session');return found;
+  }
+  async function current(workspaceId:string):Promise<CapturedSession>{
+    const stored=await store.read(workspaceId);if(!stored)throw Error('history workspace is unavailable');
+    const state=await parse(stored.serialized);
+    if(state.workspaceId!==workspaceId||state.revision!==stored.revision)throw Error('history store returned an invalid session');
+    return {state,serialized:stored.serialized};
+  }
+  return {
+    async startWorkspaceSession(workspaceId,workspace){
+      if(!nonempty(workspaceId))throw Error('invalid workspace identity');
+      const text=requireJsonValue(workspace);await decodeWorkspaceVersioned(text);
+      const state:State={workspaceId,revision:0,workspace:JSON.parse(text),past:[],future:[],receipts:[]};
+      const serialized=await serialize(state);await store.create(workspaceId,serialized);return makeSession(state,serialized);
+    },
+    async loadWorkspaceSession(workspaceId){const found=await current(workspaceId);return makeSession(found.state,found.serialized);},
+    async prepareHistoryAction(session,request){
+      const base=captured(session);requireJsonValue(request,'history request');
+      if(!object(request)||request.workspaceId!==base.state.workspaceId||!nonempty(request.requestId)||
+        !safeRevision(request.expectedRevision)||request.expectedRevision!==base.state.revision)throw Error('history request workspace or revision is invalid');
+      validateAction(request.action);
+      const saved=clone(request),result=await applyAction(base.state,saved.action);
+      if(!sameValue(request,saved))throw Error('history request changed during preview');
+      const plan:PreparedHistoryAction={workspaceId:saved.workspaceId,baseRevision:saved.expectedRevision,requestId:saved.requestId,
+        action:clone(saved.action),changes:result.changes};
+      plans.set(plan,{publicPlan:clone(plan),base:clone(base),requestDigest:await digest(canonical(saved))});
+      return plan;
+    },
+    async commitHistoryAction(session,prepared):Promise<HistoryCommitResult>{
+      const supplied=captured(session),plan=plans.get(prepared);
+      if(!plan||!sameValue(prepared,plan.publicPlan))throw Error('history preview or request changed');
+      if(supplied.state.workspaceId!==plan.base.state.workspaceId)throw Error('history workspace identity changed');
+      const authority=await current(plan.base.state.workspaceId);
+      const previous=authority.state.receipts.find(item=>item.requestId===prepared.requestId);
+      const baseDigest=await digest(plan.base.serialized);
+      if(previous){
+        const replay=await store.compareAndSwap({workspaceId:prepared.workspaceId,expectedRevision:prepared.baseRevision,
+          expectedDigest:baseDigest,requestId:prepared.requestId,requestDigest:plan.requestDigest,nextSerialized:authority.serialized});
+        if(replay.status==='request-conflict')throw Error('history request ID was reused with different content');
+        if(replay.status!=='replayed')throw Error('history request replay is stale');
+        const state=await parse(replay.currentSerialized);
+        return {session:makeSession(state,replay.currentSerialized),receipt:{requestId:prepared.requestId,committedRevision:replay.committedRevision,replayed:true}};
+      }
+      if(supplied.state.revision!==prepared.baseRevision||authority.state.revision!==prepared.baseRevision||
+        authority.serialized!==plan.base.serialized)throw Error('history preview is stale: revision or baseline changed');
+      const applied=await applyAction(plan.base.state,plan.publicPlan.action);
+      if(!sameValue(applied.changes,plan.publicPlan.changes))throw Error('history preview changed');
+      applied.state.revision++;
+      applied.state.receipts.push({requestId:prepared.requestId,requestDigest:plan.requestDigest,committedRevision:applied.state.revision});
+      const nextSerialized=await serialize(applied.state);
+      const result=await store.compareAndSwap({workspaceId:prepared.workspaceId,expectedRevision:prepared.baseRevision,
+        expectedDigest:baseDigest,requestId:prepared.requestId,requestDigest:plan.requestDigest,nextSerialized});
+      if(result.status==='stale')throw Error('history preview is stale: revision or baseline changed');
+      if(result.status==='request-conflict')throw Error('history request ID was reused with different content');
+      if(!('committedRevision' in result))throw Error('invalid history store response');
+      const state=await parse(result.currentSerialized);
+      return {session:makeSession(state,result.currentSerialized),receipt:{requestId:prepared.requestId,
+        committedRevision:result.committedRevision,replayed:result.status==='replayed'}};
+    },
+    serializeWorkspaceSession(session){return captured(session).serialized;},
+    async restoreWorkspaceSession(serialized){
+      const state=await parse(serialized,true),existing=await store.read(state.workspaceId);
+      if(!existing){
+        try{await store.create(state.workspaceId,serialized);}catch(error){
+          const raced=await store.read(state.workspaceId);if(!raced||raced.serialized!==serialized)throw error;
+        }
+        return makeSession(state,serialized);
+      }
+      if(existing.serialized!==serialized||existing.revision!==state.revision)throw Error('history cache is stale: authoritative session changed');
+      return makeSession(state,serialized);
+    },
+  };
+}
