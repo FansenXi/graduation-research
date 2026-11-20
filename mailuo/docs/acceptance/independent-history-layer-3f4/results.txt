@@ -1,0 +1,33 @@
+Candidate: 3f4ecbd6c96d99cfcebc46b4be576a6dd1ea469a
+Core TypeScript build: exit 0
+
+Candidate history-relation-layer-deletion.test.mjs and history-async-capture.test.mjs:
+✔ prepared request ID and nested action cannot change during an asynchronous commit
+✔ prepared preview remains immutable while the storage CAS is waiting
+✔ layer deletion preserves shared relation with bound preview and reversible CLI forwarding
+✔ layer deletion removes unique relation and citation with bound preview and reversible CLI forwarding
+✔ a blocked relation deletion preview preserves the workspace and exposes blockers
+✔ pending relationship evidence and depth survive deletion and interleaved unified undo and redo
+tests 6, pass 6, fail 0
+
+Selected candidate relation-layer-delete.test.mjs cases:
+✔ deleting an unshared relation removes its current-layer displays and direct citation in one undo
+✔ all same-relation displays in this layer are removed while other layers and evidence remain
+✔ other live resources and unscoped views explicitly retain the relation and its citation
+✔ opaque references to a removed display or branch block with no partial changes
+✔ an opaque cross-view link blocks deletion but local names in another view remain independent
+✔ node deletion also blocks an explicit cross-view link while allowing the same local display ID
+✔ a source and relation may share an ID without binding source references to the relation
+✔ invalid requests, opaque identities and stale operation proofs are rejected
+✔ a pending V3 relation and evidence survive a layer-only deletion and project reopen
+✔ reconnect, delete the split relation and undo both transactions in order
+tests 10, pass 10, fail 0
+
+Independent QA cases:
+✔ shared relation keeps both sources, two citations and all unrelated entities
+✔ old deletion preview cannot overwrite a newer shared-relation or evidence edit
+✔ mutating nested deletion candidates or input during async preparation is rejected
+✔ rename, shared-layer deletion and move undo and redo in user order
+✔ an old prepared history action and async operation tampering leave authority unchanged
+✔ layer deletion preview stays immutable while the authoritative CAS is waiting
+tests 6, pass 6, fail 0
