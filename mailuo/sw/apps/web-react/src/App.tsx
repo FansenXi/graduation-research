@@ -1590,7 +1590,7 @@ function App(){
       {!shared&&<button type="button" disabled={!ws||layerEditorOpen||stylePanelOpen||nodeStyleOpen||!!reveal} onClick={()=>{changeMode('explore');setLayerEditorOpen(true);}}>编辑图层</button>}
       {availableViews.length>1&&<label className="view-picker">视图
         <select aria-label="当前视图" value={ws?.view.id} disabled={layerEditorOpen||!!reveal} onChange={event=>changeWorkspaceView(event.target.value)}>
-          {availableViews.map(view=><option key={view.id} value={view.id}>{typeof view.label==='string'&&view.label?view.label:view.id}</option>)}
+          {availableViews.map((view,index)=><option key={view.id} value={view.id}>{typeof view.label==='string'&&view.label.trim()?view.label:`视图 ${index+1}`}</option>)}
         </select>
       </label>}
       {shared?<><span aria-label="共享工作区版本">{sharedRevision===undefined?'连接中':`版本 ${sharedRevision}`}</span>
@@ -1600,7 +1600,7 @@ function App(){
           setNotice(notice);
         }}/></>:
         <><button onClick={()=>updateUndo('undo')} disabled={!ws?.editor.canUndo}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!ws?.editor.canRedo}>重做</button>
-          <LocalCheckpointMenu disabled={!ws||mode!=='explore'||layerEditorOpen||stylePanelOpen} getWorkspace={currentLocalCheckpointWorkspace}/>
+          <LocalCheckpointMenu disabled={!ws||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} getWorkspace={currentLocalCheckpointWorkspace}/>
         </>}
       <button className={`renderer-toggle ${renderer==='3d'?'active':''}`} disabled={!!reveal} onClick={()=>switchRenderer(renderer==='3d'?'2d':'3d')} title="切换二维/三维渲染">{renderer==='3d'?'三维':'二维'}</button>
       {!shared&&<><button onClick={()=>window.open(newWorkspaceHref(),'_blank','noopener')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws}>保存工作区</button></>}

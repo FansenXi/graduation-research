@@ -14,6 +14,8 @@
 
 普通浏览器工作区的命名快照通过独立操作验收。可预览差异、恢复到新工作区、撤销重做，并从首页继续原工作区；快照 ZIP 可通过菜单导入到独立工作区。Windows Edge 的桌面回归通过摆钟、望远镜与第谷入口、证据查看及跨尺度返回，含桌面视口的模拟双指。390 × 844 视口中未能在限定时间出现摆钟证据链接，手机验收保持在后续队列。[快照 PR #76](https://github.com/FansenXi/graduation-research/pull/76) · [浏览器验收](docs/acceptance/EDITOR_FREEZE_MATRIX.md)
 
+快照预览在自动保存前后连续操作时可能重复提示过期。等待保存后可以继续，原件与草稿均可保留。该问题列为 P2。[#77](https://github.com/FansenXi/graduation-research/issues/77)
+
 关系线样式已在生产二维和三维通过独立选取、单分支加粗及 ZIP 重开，合并引文后的生产构建复跑通过。运行证据含同一端点重叠分支、单项覆盖、错误输入、撤销和共享数据对账。后续补节点字段标签、交叠线图形辨识及三维遮挡。[关系样式 PR #71](https://github.com/FansenXi/graduation-research/pull/71)
 
 层间对应可按名称选择上下层显示，读者能从新的细节焦点回映，并通过历史返回。中心已在二维和三维跑通按钮路径，独立验收与滚轮行为逐项记录。[层间对应 #69](https://github.com/FansenXi/graduation-research/issues/69) · [导航 PR #70](https://github.com/FansenXi/graduation-research/pull/70)

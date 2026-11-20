@@ -26,6 +26,12 @@
 
 更改标签或规则时保留可对应的未知扩展；如果删除或更换字段会丢失无法对应的扩展，命令报告具体位置并停止。清除最后一个样式属性时仍保留该图层或显示项上的未知数据。目标作用域与节点、关系样式种类不一致时拒绝写入。
 
-运行 `node tests/runtime/authored-node-styles-f09.test.mjs`，以及现有 `authored-styles.test.mjs`、`authored-styles-commands.test.mjs`。本切片只提供内核和命令；节点检查面板及二维、三维渲染消费由后续集成。
+运行 `node tests/runtime/authored-node-styles-f09.test.mjs`，以及现有 `authored-styles.test.mjs`、`authored-styles-commands.test.mjs`。
 
 `ce6c99e` 先于版本化交换实现。集成时合并已有 V2 编辑与交换能力；`style explain` 读取 0.5.2 时需走 `decodeWorkspaceV2`，其他输入沿用原有读取器，不得先改写版本号再跳过校验。集成后以环境变量 `MAILUO_REQUIRE_V2=1` 运行 `node tests/runtime/authored-node-styles-v2.test.mjs`。该回归核对 V2 命令、样式解释、JSON/ZIP/目录重开和未知扩展，并在两份真实包的副本上核对原件恢复；源包保持原样。
+
+## 画布与编辑入口
+
+作者图层中可在一次节点显示上打开「编辑节点样式」。可编辑视图默认、图层默认、匹配规则及当前显示的形状、填充、描边和按阶段取值的标签。每个属性可独立恢复继承。面板用字段名称配置和试读，记录与来源引用按名称呈现在画布，导出的业务字段继续保存原有稳定引用。
+
+二维和三维都消费已解析的标签和样式，分别按自身的相机尺度进入细节阶段。选中同一对象的一次显示时，只对该次显示应用选中阶段。用 [authored-node-style-app.cjs](../../sw/tests/browser/authored-node-style-app.cjs) 在真实 Edge 检查规则、重复显示、撤销重做、CLI 指令对账和 ZIP 重开。用 [authored-node-styles-performance.cjs](../../sw/tests/browser/authored-node-styles-performance.cjs) 复跑生成的 100 和 500 节点场景；帧时间受设备和渲染后端影响。
