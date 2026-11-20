@@ -1,0 +1,73 @@
+{
+  "ids": [
+    "node:a:letters",
+    "node:b:letters"
+  ],
+  "notices": [
+    "拖动节点移动，拖动画布平移",
+    "已选择 2 个节点",
+    "已移动 2 个节点显示"
+  ],
+  "nodes": {
+    "node:a:letters": {
+      "id": "node:a:letters",
+      "entityId": "person:a",
+      "layerId": "layer:letters",
+      "position": {
+        "x": -209.87901149222552,
+        "y": -102.50727970090593
+      },
+      "fixed": true
+    },
+    "node:b:letters": {
+      "id": "node:b:letters",
+      "entityId": "person:b",
+      "layerId": "layer:letters",
+      "position": {
+        "x": 30.12098850777447,
+        "y": -102.50727970090593
+      },
+      "fixed": true
+    },
+    "node:a:people": {
+      "id": "node:a:people",
+      "entityId": "person:a",
+      "layerId": "layer:people",
+      "position": {
+        "x": -240,
+        "y": 300
+      },
+      "fixed": true
+    },
+    "node:b:people": {
+      "id": "node:b:people",
+      "entityId": "person:b",
+      "layerId": "layer:people",
+      "position": {
+        "x": 0,
+        "y": 300
+      },
+      "fixed": true
+    },
+    "node:c:letters": {
+      "id": "node:c:letters",
+      "entityId": "person:c",
+      "layerId": "layer:letters",
+      "position": {
+        "x": 240,
+        "y": -120
+      },
+      "fixed": true
+    },
+    "node:a:letters:alternate": {
+      "id": "node:a:letters:alternate",
+      "entityId": "person:a",
+      "layerId": "layer:letters",
+      "position": {
+        "x": -240,
+        "y": 100
+      },
+      "fixed": true
+    }
+  }
+}

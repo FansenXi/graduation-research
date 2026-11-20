@@ -47,6 +47,14 @@
 
 该候选尚未完成图层列表的独立焦点切换、完整层深和层深持久化验收，不能据上述检查关闭 #81 或宣称 B10 整体通过。
 
+### 三维缩放边界修复复验
+
+在新的 detached worktree 检出精确提交 `d48e975697342cee782f30ec09d82480f13905f6`，使用独立端口 `127.0.0.1:19274` 和 Edge 157.0.4341.42。保留上文 `e3699d6` 的失败证据，以相同的二维、三维操作路径和取证脚本重复 4 次：二维 4/4、三维 4/4 通过。每次均从人物层乙沿显式对应滚轮缩回通信层乙；三维在缩回前相机距离为 5，缩回后为 6，焦点已切换。[第 1 次记录](independent-editor-g1-evidence/d48e975-return-1/trace.json)、[第 4 次记录](independent-editor-g1-evidence/d48e975-return-4/trace.json)、[第 4 次日志](independent-editor-g1-evidence/d48e975-return-4/run.txt)。这是有限次数复验，不代表所有场景均不会再出现超时。
+
+另以同一对象在通信层和人物层的两个明确显示作为目标，分别验证进层和退层的方向反转。每个方向先滚轮一次、反向一次、再向原方向一次，焦点仍在原层；再向原方向滚动一次后才切层。[滚轮输入、焦点和相机记录](independent-editor-g1-evidence/d48e975-reversal/results.json)、[返回通信层截图](independent-editor-g1-evidence/d48e975-reversal/returned-letters.png)。
+
+三维 10 项专项检查再次通过，包括普通编辑、移动工具和连线工具中的滚轮保持原层，及没有显式对应的节点在预览缩放时保持原层；相同四项二维对照也通过。[三维结果](independent-editor-g1-evidence/d48e975-3d/results-all.json)、[二维对照](independent-editor-g1-evidence/d48e975-2d-controls/results-wheel-no-route.json)。该提交本身没有包含图层列表的 App 接线、焦点规划和层深持久化，相关整体验收仍待后续候选。
+
 ## B01–B10 覆盖范围
 
 - B01、B04、B06、B07、B08：本轮未做完整操作，待验证。样本由导入得到，不能据此认定表单或画布建点成功。

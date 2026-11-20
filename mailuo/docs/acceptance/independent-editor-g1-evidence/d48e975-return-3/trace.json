@@ -1,0 +1,553 @@
+[
+  {
+    "stage": "before-return-wheel",
+    "renderer": "2d",
+    "time": 2155.100000023842,
+    "selection": "乙\n人物",
+    "navigation": "缩回到 通信 · 乙\n返回上一步",
+    "matrix": {
+      "x": 599.3300170898438,
+      "y": 386.7501220703125,
+      "scale": 1.5979262590408325
+    },
+    "snapshot": null
+  },
+  {
+    "stage": "after-return-wheel",
+    "renderer": "2d",
+    "time": 2229.399999976158,
+    "selection": "乙\n通信",
+    "navigation": "进入 人物 · 乙\n返回上一步",
+    "matrix": {
+      "x": 665.0927734375,
+      "y": 396.5970764160156,
+      "scale": 0.949999988079071
+    },
+    "snapshot": null
+  },
+  {
+    "stage": "return-visible",
+    "renderer": "2d",
+    "time": 2243.399999976158,
+    "selection": "乙\n通信",
+    "navigation": "进入 人物 · 乙\n返回上一步",
+    "matrix": {
+      "x": 665.0927734375,
+      "y": 396.5970764160156,
+      "scale": 0.949999988079071
+    },
+    "snapshot": null
+  },
+  {
+    "stage": "before-return-wheel",
+    "renderer": "3d",
+    "time": 1847.7999999523163,
+    "selection": "乙\n人物",
+    "navigation": "缩回到 通信 · 乙\n返回上一步",
+    "snapshot": {
+      "mode": "3d",
+      "quality": "lite",
+      "camera": {
+        "position": [
+          0.15,
+          -0.5022844267788175,
+          4.951079981063185
+        ],
+        "target": [
+          0.15,
+          -1.2,
+          0
+        ],
+        "distance": 5,
+        "yaw": 0,
+        "pitch": 0.14,
+        "zoom": 0.16170771616533064,
+        "extraZoom": 1.515885868870569,
+        "fitDistance": 1.0257249032630589
+      },
+      "level": "overview",
+      "zoom": 0.16170771616533064,
+      "visibleNodes": 6,
+      "visibleEdges": 3,
+      "labels": 4,
+      "selectedId": "person:b",
+      "activeEdgeCount": 2,
+      "edgeStates": {
+        "active": 2,
+        "context": 0,
+        "default": 4
+      },
+      "layers": [
+        {
+          "id": "layer:letters",
+          "weight": 1
+        },
+        {
+          "id": "layer:people",
+          "weight": 1
+        }
+      ],
+      "navigation": {
+        "breadcrumbs": [],
+        "emphasized": []
+      },
+      "stats": {
+        "fps": 65.50840216759109,
+        "p50": 13.199999928474426,
+        "p95": 30.899999976158142,
+        "max": 102.39999997615814,
+        "longTasks": 0,
+        "frames": 70,
+        "sampleMs": 1053.2999999523163
+      },
+      "metrics": {
+        "nodes": 2,
+        "edges": 3,
+        "labels": 4,
+        "drawCalls": 5,
+        "triangles": 140
+      },
+      "errors": [],
+      "viewOffset": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 840
+      },
+      "viewOffsetPixels": null,
+      "animating": false,
+      "projectionLevel": "overview",
+      "viewport": {
+        "width": 1440,
+        "height": 840
+      },
+      "sceneFrameCount": 6
+    },
+    "nodes": [
+      {
+        "renderId": "[\"node-display\",\"view:layers\",\"node:a:letters\"]",
+        "entityId": "person:a",
+        "layerId": "layer:letters",
+        "screen": {
+          "x": 708.1292999465987,
+          "y": 184.90885841759786,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            0.1,
+            -0.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      },
+      {
+        "renderId": "[\"node-display\",\"view:layers\",\"node:b:letters\"]",
+        "entityId": "person:b",
+        "layerId": "layer:letters",
+        "screen": {
+          "x": 945.5433010146236,
+          "y": 184.90885841759786,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            1.1,
+            -0.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      },
+      {
+        "renderId": "[\"node-display\",\"view:layers\",\"node:a:people\"]",
+        "entityId": "person:a",
+        "layerId": "layer:people",
+        "screen": {
+          "x": 720,
+          "y": 420.0000000000001,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            0.15,
+            -1.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      },
+      {
+        "renderId": "[\"node-display\",\"view:layers\",\"node:b:people\"]",
+        "entityId": "person:b",
+        "layerId": "layer:people",
+        "screen": {
+          "x": 950.7881032341884,
+          "y": 420.0000000000001,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            1.1500000000000001,
+            -1.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      },
+      {
+        "renderId": "[\"relation-display\",\"view:layers\",\"display:letter:letters\"]",
+        "layerId": "layer:letters",
+        "screen": {
+          "x": 826.8363004806113,
+          "y": 184.90885841759786,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            0.6,
+            -0.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      },
+      {
+        "renderId": "[\"relation-display\",\"view:layers\",\"display:letter:people\"]",
+        "layerId": "layer:people",
+        "screen": {
+          "x": 835.3940516170942,
+          "y": 420.0000000000001,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            0.65,
+            -1.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      }
+    ]
+  },
+  {
+    "stage": "after-return-wheel",
+    "renderer": "3d",
+    "time": 1958.6999999284744,
+    "selection": "乙\n通信",
+    "navigation": "进入 人物 · 乙\n返回上一步",
+    "snapshot": {
+      "mode": "3d",
+      "quality": "lite",
+      "camera": {
+        "position": [
+          1.0627363807775079,
+          0.6295356346915121,
+          5.942384324564265
+        ],
+        "target": [
+          1.0627363807775079,
+          -0.20772305317390685,
+          0.001088347288442115
+        ],
+        "distance": 6,
+        "yaw": 0,
+        "pitch": 0.14,
+        "zoom": 0.08889615828279844,
+        "extraZoom": 1,
+        "fitDistance": 1.0257249032630589
+      },
+      "level": "overview",
+      "zoom": 0.08889615828279844,
+      "visibleNodes": 3,
+      "visibleEdges": 3,
+      "labels": 2,
+      "selectedId": "person:b",
+      "activeEdgeCount": 1,
+      "edgeStates": {
+        "active": 1,
+        "context": 0,
+        "default": 2
+      },
+      "layers": [
+        {
+          "id": "layer:letters",
+          "weight": 1
+        },
+        {
+          "id": "layer:people",
+          "weight": 0
+        }
+      ],
+      "navigation": {
+        "breadcrumbs": [],
+        "emphasized": []
+      },
+      "stats": {
+        "fps": 65.50840216759109,
+        "p50": 13.199999928474426,
+        "p95": 30.899999976158142,
+        "max": 102.39999997615814,
+        "longTasks": 0,
+        "frames": 70,
+        "sampleMs": 1053.2999999523163
+      },
+      "metrics": {
+        "nodes": 2,
+        "edges": 3,
+        "labels": 2,
+        "drawCalls": 5,
+        "triangles": 140
+      },
+      "errors": [],
+      "viewOffset": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 840
+      },
+      "viewOffsetPixels": null,
+      "animating": false,
+      "projectionLevel": "overview",
+      "viewport": {
+        "width": 1440,
+        "height": 840
+      },
+      "sceneFrameCount": 3
+    },
+    "nodes": [
+      {
+        "renderId": "[\"node-display\",\"view:layers\",\"node:a:letters\"]",
+        "entityId": "person:a",
+        "layerId": "layer:letters",
+        "screen": {
+          "x": 534.8432473048431,
+          "y": 418.50000000000006,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            0.1,
+            -0.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      },
+      {
+        "renderId": "[\"node-display\",\"view:layers\",\"node:b:letters\"]",
+        "entityId": "person:b",
+        "layerId": "layer:letters",
+        "screen": {
+          "x": 727.1666666666666,
+          "y": 418.50000000000006,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            1.1,
+            -0.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      },
+      {
+        "renderId": "[\"relation-display\",\"view:layers\",\"display:letter:letters\"]",
+        "layerId": "layer:letters",
+        "screen": {
+          "x": 631.0049569857548,
+          "y": 418.50000000000006,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            0.6,
+            -0.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      }
+    ]
+  },
+  {
+    "stage": "return-visible",
+    "renderer": "3d",
+    "time": 1967.0999999046326,
+    "selection": "乙\n通信",
+    "navigation": "进入 人物 · 乙\n返回上一步",
+    "snapshot": {
+      "mode": "3d",
+      "quality": "lite",
+      "camera": {
+        "position": [
+          1.0627363807775079,
+          0.6295356346915121,
+          5.942384324564265
+        ],
+        "target": [
+          1.0627363807775079,
+          -0.20772305317390685,
+          0.001088347288442115
+        ],
+        "distance": 6,
+        "yaw": 0,
+        "pitch": 0.14,
+        "zoom": 0.08889615828279844,
+        "extraZoom": 1,
+        "fitDistance": 1.0257249032630589
+      },
+      "level": "overview",
+      "zoom": 0.08889615828279844,
+      "visibleNodes": 3,
+      "visibleEdges": 3,
+      "labels": 2,
+      "selectedId": "person:b",
+      "activeEdgeCount": 1,
+      "edgeStates": {
+        "active": 1,
+        "context": 0,
+        "default": 2
+      },
+      "layers": [
+        {
+          "id": "layer:letters",
+          "weight": 1
+        },
+        {
+          "id": "layer:people",
+          "weight": 0
+        }
+      ],
+      "navigation": {
+        "breadcrumbs": [],
+        "emphasized": []
+      },
+      "stats": {
+        "fps": 65.50840216759109,
+        "p50": 13.199999928474426,
+        "p95": 30.899999976158142,
+        "max": 102.39999997615814,
+        "longTasks": 0,
+        "frames": 70,
+        "sampleMs": 1053.2999999523163
+      },
+      "metrics": {
+        "nodes": 2,
+        "edges": 3,
+        "labels": 2,
+        "drawCalls": 5,
+        "triangles": 140
+      },
+      "errors": [],
+      "viewOffset": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 840
+      },
+      "viewOffsetPixels": null,
+      "animating": false,
+      "projectionLevel": "overview",
+      "viewport": {
+        "width": 1440,
+        "height": 840
+      },
+      "sceneFrameCount": 3
+    },
+    "nodes": [
+      {
+        "renderId": "[\"node-display\",\"view:layers\",\"node:a:letters\"]",
+        "entityId": "person:a",
+        "layerId": "layer:letters",
+        "screen": {
+          "x": 534.8432473048431,
+          "y": 418.50000000000006,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            0.1,
+            -0.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      },
+      {
+        "renderId": "[\"node-display\",\"view:layers\",\"node:b:letters\"]",
+        "entityId": "person:b",
+        "layerId": "layer:letters",
+        "screen": {
+          "x": 727.1666666666666,
+          "y": 418.50000000000006,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            1.1,
+            -0.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      },
+      {
+        "renderId": "[\"relation-display\",\"view:layers\",\"display:letter:letters\"]",
+        "layerId": "layer:letters",
+        "screen": {
+          "x": 631.0049569857548,
+          "y": 418.50000000000006,
+          "inFront": true
+        },
+        "frame": {
+          "visible": true,
+          "opacity": 1,
+          "weight": 1,
+          "position": [
+            0.6,
+            -0.2,
+            0
+          ],
+          "relationEndpoint": false
+        }
+      }
+    ]
+  }
+]

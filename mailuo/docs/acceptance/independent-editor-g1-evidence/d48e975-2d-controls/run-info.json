@@ -1,0 +1,8 @@
+{
+  "productCommit": "d48e975697342cee782f30ec09d82480f13905f6",
+  "node": "v24.22.3",
+  "browser": "157.0.4341.42",
+  "renderer": "2d",
+  "baseUrl": "http://127.0.0.1:19274/",
+  "fixtureSha256": "ff0da51d255b71430b42820e0ea66a706af69a86cefceb7f9fdfded0792725ba"
+}

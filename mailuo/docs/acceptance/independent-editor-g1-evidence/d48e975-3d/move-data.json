@@ -1,0 +1,24 @@
+{
+  "moved": {
+    "id": "node:b:letters",
+    "entityId": "person:b",
+    "layerId": "layer:manuscript",
+    "position": {
+      "x": 240,
+      "y": 80
+    },
+    "fixed": true
+  },
+  "unchanged": {
+    "id": "node:b:people",
+    "entityId": "person:b",
+    "layerId": "layer:people",
+    "position": {
+      "x": 0,
+      "y": 300
+    },
+    "fixed": true
+  },
+  "missingPreview": [],
+  "undo": "restored"
+}

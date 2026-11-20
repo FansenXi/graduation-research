@@ -1,0 +1,42 @@
+[
+  {
+    "name": "different-offset",
+    "result": "PASS"
+  },
+  {
+    "name": "different-drag",
+    "result": "PASS"
+  },
+  {
+    "name": "same-offset",
+    "result": "PASS"
+  },
+  {
+    "name": "wheel-move",
+    "result": "PASS"
+  },
+  {
+    "name": "wheel-link",
+    "result": "PASS"
+  },
+  {
+    "name": "wheel-edit",
+    "result": "PASS"
+  },
+  {
+    "name": "wheel-explore",
+    "result": "PASS"
+  },
+  {
+    "name": "wheel-no-route",
+    "result": "PASS"
+  },
+  {
+    "name": "visibility",
+    "result": "PASS"
+  },
+  {
+    "name": "display-move",
+    "result": "PASS"
+  }
+]

@@ -1,0 +1,105 @@
+{
+  "browser": "157.0.4341.42",
+  "log": [
+    {
+      "stage": "initial-letters",
+      "selection": "乙\n通信",
+      "navigation": "进入 人物 · 乙",
+      "zoom": 0.11659418920655584,
+      "distance": 5,
+      "animating": false,
+      "selectedId": "person:b"
+    },
+    {
+      "stage": "letters-in",
+      "selection": "乙\n通信",
+      "navigation": "进入 人物 · 乙",
+      "zoom": 0.14127374151101096,
+      "distance": 5,
+      "animating": false,
+      "selectedId": "person:b"
+    },
+    {
+      "stage": "letters-reverse",
+      "selection": "乙\n通信",
+      "navigation": "进入 人物 · 乙",
+      "zoom": 0.11659418920655587,
+      "distance": 5,
+      "animating": false,
+      "selectedId": "person:b"
+    },
+    {
+      "stage": "letters-in-again",
+      "selection": "乙\n通信",
+      "navigation": "进入 人物 · 乙",
+      "zoom": 0.141273741511011,
+      "distance": 5,
+      "animating": false,
+      "selectedId": "person:b"
+    },
+    {
+      "stage": "letters-cross-threshold",
+      "selection": "乙\n人物",
+      "navigation": "缩回到 通信 · 乙\n返回上一步",
+      "zoom": 0.11659418920655584,
+      "distance": 5,
+      "animating": false,
+      "selectedId": "person:b"
+    },
+    {
+      "stage": "entered-people",
+      "selection": "乙\n人物",
+      "navigation": "缩回到 通信 · 乙\n返回上一步",
+      "zoom": 0.11659418920655584,
+      "distance": 5,
+      "animating": false,
+      "selectedId": "person:b"
+    },
+    {
+      "stage": "people-out",
+      "selection": "乙\n人物",
+      "navigation": "缩回到 通信 · 乙\n返回上一步",
+      "zoom": 0.09716182433879653,
+      "distance": 6,
+      "animating": false,
+      "selectedId": "person:b"
+    },
+    {
+      "stage": "people-reverse",
+      "selection": "乙\n人物",
+      "navigation": "缩回到 通信 · 乙\n返回上一步",
+      "zoom": 0.11772811792584248,
+      "distance": 5,
+      "animating": false,
+      "selectedId": "person:b"
+    },
+    {
+      "stage": "people-out-again",
+      "selection": "乙\n人物",
+      "navigation": "缩回到 通信 · 乙\n返回上一步",
+      "zoom": 0.09716182433879657,
+      "distance": 5.999999999999998,
+      "animating": false,
+      "selectedId": "person:b"
+    },
+    {
+      "stage": "people-cross-threshold",
+      "selection": "乙\n通信",
+      "navigation": "进入 人物 · 乙\n返回上一步",
+      "zoom": 0.09716182433879657,
+      "distance": 5.999999999999998,
+      "animating": false,
+      "selectedId": "person:b"
+    },
+    {
+      "stage": "returned-letters",
+      "selection": "乙\n通信",
+      "navigation": "进入 人物 · 乙\n返回上一步",
+      "zoom": 0.09716182433879657,
+      "distance": 5.999999999999998,
+      "animating": false,
+      "selectedId": "person:b"
+    }
+  ],
+  "errors": []
+}
