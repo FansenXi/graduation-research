@@ -51,7 +51,7 @@ async function run(){
     await page.getByLabel(/^字段定义/).fill('full_name | string | 姓名 | required\nnote | text | 备注\nactive | boolean | 有效 | required');
     await page.getByLabel(/^字段重命名映射/).fill('{"name":"full_name"}');
     await page.getByLabel(/^新增字段默认值/).fill('{"active":false}');
-    await page.getByRole('button',{name:'发布类型或执行迁移'}).click();
+    await page.getByRole('button',{name:'执行类型迁移',exact:true}).click();
     await page.getByRole('status').filter({hasText:'已更新工作区'}).waitFor();
     async function exported(){
       const download=page.waitForEvent('download');

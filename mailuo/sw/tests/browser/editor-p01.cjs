@@ -209,7 +209,10 @@ async function run(){
 
   try{
     await runCase('01-default-empty',async({page,requests},step)=>{
-      step('fresh unmodified URL');await boot(page,options.base);
+      step('fresh unmodified URL and start screen');await page.goto(options.base);
+      await page.getByRole('button',{name:'导入工作区',exact:true}).waitFor();
+      assert.equal(await page.locator('canvas').count(),0);
+      await page.getByRole('button',{name:'新建工作区',exact:true}).click();
       await page.getByRole('region',{name:'空工作区'}).waitFor();
       await page.getByRole('button',{name:'新建类型',exact:true}).waitFor();
       await screenshot(page,'01-default');
@@ -226,8 +229,10 @@ async function run(){
       await page.getByRole('button',{name:'新建类型',exact:true}).click();
       await page.getByLabel('类型 ID',{exact:true}).fill('qa.gui.sample');
       await page.getByLabel('类型名称',{exact:true}).fill('图形样本');
-      await page.getByLabel('字段定义（每行：ID | 数据类型 | 显示名 | required）').fill('name | string | 名称 | required\nbatch | string | 批号');
-      await page.getByRole('button',{name:'发布类型或执行迁移'}).click();
+      await page.getByRole('button',{name:'添加记录字段',exact:true}).click();
+      await page.getByLabel('字段 2 名称',{exact:true}).fill('批号');
+      await page.getByLabel('字段 2 标识',{exact:true}).fill('batch');
+      await page.getByRole('button',{name:'创建记录类型',exact:true}).click();
       await page.locator('#field-name').fill('图形样本甲');await page.locator('#field-batch').fill('G-01');
       await page.getByRole('button',{name:'创建新记录'}).click();
       await page.locator('#field-name').fill('图形样本乙');await page.locator('#field-batch').fill('G-02');
@@ -281,7 +286,7 @@ async function run(){
       assert.deepEqual(blank['records.json'],[]);assert.deepEqual(blank['relations.json'],[]);assert.deepEqual(blank['views.json'],[]);
       await fresh.getByRole('button',{name:'新建类型',exact:true}).click();
       await fresh.getByLabel('类型 ID',{exact:true}).fill('qa.tab.sample');await fresh.getByLabel('类型名称',{exact:true}).fill('另一工作区');
-      await fresh.getByRole('button',{name:'发布类型或执行迁移'}).click();
+      await fresh.getByRole('button',{name:'创建记录类型',exact:true}).click();
       await fresh.locator('#field-name').fill('独立工作区记录');await fresh.getByRole('button',{name:'创建新记录'}).click();await save(fresh);
       const other=await exportZip(fresh,'02-new-tab-created');assert.equal(other['records.json'].length,1);assert.equal(other['records.json'][0].fields.name,'独立工作区记录');
       await page.reload();await page.getByRole('textbox',{name:'搜索知识对象'}).waitFor();

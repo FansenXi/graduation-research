@@ -162,3 +162,10 @@
 .layer-editor-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 12px 18px; border-top: 1px solid #394752; }
 .layer-editor-footer .primary { margin: 0; }
 .layer-editor-footer p { flex-basis: 100%; margin: 0; color: #efae9c; font-size: 12px; overflow-wrap: anywhere; }
+.relation-field-authoring { margin: 12px 0; }
+.relation-field-authoring fieldset { min-width: 0; margin: 0 0 10px; }
+.relation-field-required { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; font-size: 12px; }
+.relation-field-values { margin: 9px 0; font-size: 12px; }
+.relation-field-values div { display: grid; grid-template-columns: minmax(50px,auto) 1fr; gap: 8px; margin-bottom: 5px; }
+.relation-field-values dt { color: #a6b5c0; }
+.relation-field-values dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
