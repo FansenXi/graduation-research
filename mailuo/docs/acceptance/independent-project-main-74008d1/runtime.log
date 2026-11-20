@@ -1,0 +1,18 @@
+PASS versioned project manifest, binary resources, snapshots and explicit old input preservation
+✔ tests\runtime\project-container.test.mjs (236.9012ms)
+PASS .mlproj CLI import, preview, edit, original extraction and fresh process
+✔ tests\runtime\project-file-cli.test.mjs (7640.0976ms)
+PASS independent cache, version conflict, non-overwriting Save As, recovery and fresh process
+✔ tests\runtime\project-session.test.mjs (1692.9931ms)
+✔ migrate a copy of a real project, preview, save and reopen its incomplete relation (2838.1398ms)
+✔ convert a V3 archive into a project while retaining the complete original bytes (10.5955ms)
+PASS .mlproj optimistic writeback, retained backup, external conflict, interruption and fresh process
+✔ tests\runtime\project-writeback.test.mjs (1320.5535ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14694.6328

@@ -1,0 +1,62 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19887/",
+  "results": [
+    {
+      "case": "legacy-json",
+      "version": "0.5.1",
+      "inputSha256": "30cc257fffc94d06cb63795f31efffc9d60c965493d0a566cb262452ed73c1a9",
+      "steps": [],
+      "url": "http://127.0.0.1:19887/?workspace=3f5fa599-533b-4412-9cfa-d75d026ddcf6&renderer=2d",
+      "exportDisabledBeforeEdit": true,
+      "graphAndEvidencePreserved": true,
+      "exportDisabledAfterEdit": true,
+      "projectCopyError": "无法创建项目副本。请先确认工作区来源及版本",
+      "exportDisabledAfterReload": true,
+      "inputSha256After": "30cc257fffc94d06cb63795f31efffc9d60c965493d0a566cb262452ed73c1a9",
+      "status": "BLOCKED"
+    },
+    {
+      "case": "legacy-zip",
+      "version": "0.5.1",
+      "inputSha256": "d02aa966b57c8c87790a9abe156b66b2ff659c80b9d8200521c411debcbc2ca9",
+      "steps": [],
+      "url": "http://127.0.0.1:19887/?workspace=b4980af4-48d0-41c7-b042-e2de987f2e14&renderer=2d",
+      "exportDisabledBeforeEdit": true,
+      "graphAndEvidencePreserved": true,
+      "exportDisabledAfterEdit": true,
+      "projectCopyError": "无法创建项目副本。请先确认工作区来源及版本",
+      "exportDisabledAfterReload": true,
+      "inputSha256After": "d02aa966b57c8c87790a9abe156b66b2ff659c80b9d8200521c411debcbc2ca9",
+      "status": "BLOCKED"
+    },
+    {
+      "case": "v2-json",
+      "version": "0.5.2",
+      "inputSha256": "8d8028db36a6833c41a28adcd36c14ddfaac9905738265570376c37cf4df4fcd",
+      "steps": [],
+      "url": "http://127.0.0.1:19887/?workspace=e99688de-8f3f-43d7-a503-dd3061fdef20&renderer=2d",
+      "exportDisabledBeforeEdit": true,
+      "graphAndEvidencePreserved": true,
+      "exportDisabledAfterEdit": true,
+      "projectCopyError": "无法创建项目副本。请先确认工作区来源及版本",
+      "exportDisabledAfterReload": true,
+      "inputSha256After": "8d8028db36a6833c41a28adcd36c14ddfaac9905738265570376c37cf4df4fcd",
+      "status": "BLOCKED"
+    },
+    {
+      "case": "v2-zip",
+      "version": "0.5.2",
+      "inputSha256": "6cae668e8ef07888c403260e503602cd7df4340af14e1ff3bf122f39aeec78a5",
+      "steps": [],
+      "url": "http://127.0.0.1:19887/?workspace=571c8373-47be-4616-915c-6696c2afa091&renderer=2d",
+      "exportDisabledBeforeEdit": true,
+      "graphAndEvidencePreserved": true,
+      "exportDisabledAfterEdit": true,
+      "projectCopyError": "无法创建项目副本。请先确认工作区来源及版本",
+      "exportDisabledAfterReload": true,
+      "inputSha256After": "6cae668e8ef07888c403260e503602cd7df4340af14e1ff3bf122f39aeec78a5",
+      "status": "BLOCKED"
+    }
+  ]
+}

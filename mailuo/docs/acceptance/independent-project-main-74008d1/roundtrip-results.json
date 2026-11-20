@@ -1,0 +1,30 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19888/",
+  "results": [
+    {
+      "case": "project-copy-and-recovery",
+      "projectSha256": "7d9e183c3aa00bbed1d083776dd2c97135f17befab13f5f17e4a53afd572214b",
+      "workspaceSha256": "37ae687c4af9cda2b31130aacaf9f9fc0ee249f04c8144a0c97fcf850e7df841",
+      "status": "PASS",
+      "copySha256": "3b54b906dc931dd1cb136698b3fb1b33c463bc4dc6823f928b402fb0d9ef75d2",
+      "recoverySha256": "3b54b906dc931dd1cb136698b3fb1b33c463bc4dc6823f928b402fb0d9ef75d2",
+      "preserved": [
+        "full V2 workspace",
+        "citations",
+        "source versions",
+        "origin bytes",
+        "attachment bytes",
+        "unknown resources",
+        "manifest metadata",
+        "original project",
+        "old cache and snapshot slot"
+      ]
+    },
+    {
+      "case": "readonly-refresh",
+      "projectSha256": "24e24f78d16afe89a2062c72d1c598549f67739e3973f851a0b15ab6ed5d4fd0",
+      "status": "PASS"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+First project-roundtrip fixture included an explicit empty claim provenance array. The existing context validator rejected it before browser launch:
+Error: claims[0].provenance must contain at least one provenance reference
+The fixture was corrected by omitting that optional field; the subsequent browser round-trip used the corrected valid input and passed.
