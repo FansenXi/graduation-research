@@ -4,6 +4,8 @@
 
 ## 当前里程碑
 
+实机反馈指出空工作区缺少可发现的连线入口、节点移动与画布拖动难以区分，以及首次添加图层会让原内容难以找回。下一批功能从空项目建点、连线、移动和切回图层0开始。画布工具、默认空类型、图层书签和分批验收已整理为[编辑器功能设计稿](docs/design/EDITOR_AUTHORING_DESIGN.md)。
+
 接续 DSH 阶段工作。作者图层与版本化交换已合入集成候选，两份真实领域包完成从 CLI 导入、浏览器编辑、保存到导出恢复的独立对账。[图层 PR #61](https://github.com/FansenXi/graduation-research/pull/61) · [交换 PR #63](https://github.com/FansenXi/graduation-research/pull/63)
 
 候选首页提供新建、导入和继续编辑。画布可选中节点后编辑、删除或点选新位置，图层可创建、改名、调整顺序和删除。关系可按名称选择参与者及来源，可分别编辑共享关系和移除当前分支。内部 ID 随创建生成，引用和修改通过名称选择。位置与旧引用已经过独立浏览器对账，相关改动已合入集成候选。完整的导入与手工重建对照留到冻结前。[体验 #64](https://github.com/FansenXi/graduation-research/issues/64) · [合入 PR #67](https://github.com/FansenXi/graduation-research/pull/67) · [操作清单](docs/acceptance/EDITOR_HANDOFF_20261120.md) · [最终可用性验收](docs/acceptance/EDITOR_FINAL_USABILITY.md)
