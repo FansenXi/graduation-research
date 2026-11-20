@@ -186,8 +186,16 @@ async function run(){
     const selection=page.getByRole('region',{name:'选中节点操作'});
     await selection.getByText('通信',{exact:true}).waitFor();
     const navigation=page.getByRole('group',{name:'图层导航'});
+    const supportsPreview=await button(page,'预览').count()>0;
+    if(supportsPreview&&(tool==='explore'||noRoute)){
+      await button(page,'预览').click();
+      assert.equal(await button(page,'返回编辑').getAttribute('aria-pressed'),'true');
+      assert.equal(await button(page,'移动').isDisabled(),true);
+      assert.equal(await button(page,'连线').isDisabled(),true);
+    }
     if(noRoute)assert.equal(await navigation.count(),0,'the selected display has no explicit route');
-    else await navigation.getByRole('button',{name:'进入 人物 · 乙',exact:true}).waitFor();
+    else if(tool==='explore'||!supportsPreview)await navigation.getByRole('button',{name:'进入 人物 · 乙',exact:true}).waitFor();
+    else assert.equal(await navigation.count(),0,'editing has no layer-navigation controls');
     if(tool==='move'||tool==='link')await button(page,tool==='move'?'移动':'连线').click();
     if(tool==='move'||tool==='link')assert.equal(await button(page,tool==='move'?'移动':'连线').getAttribute('aria-pressed'),'true');
     const canvas=await page.locator(renderer==='3d'?'.spatial-canvas-host canvas':'canvas.atlas-canvas').first().boundingBox();
@@ -201,7 +209,13 @@ async function run(){
     await page.screenshot({path:path.join(evidence,`wheel-${tool}.png`)});
     fs.writeFileSync(path.join(evidence,`wheel-${tool}.json`),JSON.stringify({beforeScale,afterScale,selectionText,navText},null,2));
     assert.ok(afterScale>beforeScale,'wheel must actually zoom');
-    assert.match(selectionText,tool==='explore'?/人物/:/通信/,tool==='explore'?'explicit route must work in explore':'editing wheel must retain the selected layer');
+    assert.match(selectionText,tool==='explore'?/人物/:/通信/,tool==='explore'?'explicit route must work in preview':'editing wheel must retain the selected layer');
+    if(supportsPreview&&(tool==='explore'||noRoute)){
+      await button(page,'返回编辑').click();
+      assert.equal(await button(page,'预览').getAttribute('aria-pressed'),'false');
+      assert.equal(await button(page,'移动').isEnabled(),true);
+      assert.equal(await navigation.count(),0,'navigation controls close when returning to editing');
+    }
   }
   async function visibility(page,before){
     const group=page.getByRole('group',{name:'当前视图图层'});
@@ -265,6 +279,7 @@ async function run(){
     'same-offset':({page,before})=>multi(page,before,{same:true}),
     'wheel-move':({page})=>wheel(page,'move'),
     'wheel-link':({page})=>wheel(page,'link'),
+    'wheel-edit':({page})=>wheel(page,'edit'),
     'wheel-explore':({page})=>wheel(page,'explore'),
     'wheel-no-route':({page})=>wheel(page,'no-route'),
     'visibility':({page,before})=>visibility(page,before),

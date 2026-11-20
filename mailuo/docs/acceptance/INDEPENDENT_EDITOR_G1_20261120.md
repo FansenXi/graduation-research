@@ -33,6 +33,20 @@
 
 [二维完整结果](independent-editor-g1-evidence/b0035fd-v2/results-all.json)和[三维完整结果](independent-editor-g1-evidence/b0035fd-v2-3d-final/results-all.json)包含各用例结果。先前根目录及 `b0035fd-v2-3d`、`b0035fd-v2-3d-panned` 是调试记录：初版预览角色断言误用了英文角色 ID，已在最终样本中改为检查界面显示的中文角色；三维初版有节点被浮层遮挡，已通过平移相机消除，不能把初版超时当作产品多选结论。
 
+## 修复候选复验
+
+在独立 detached worktree 和 `127.0.0.1:19272` 上运行产品提交 `e3699d6385dae06c9b147730cf4c6218356a7af8`，使用相同合成样本和 Edge。二维、三维各 10 个专项用例均通过：[二维结果](independent-editor-g1-evidence/e3699d6-2d/results-all.json)、[三维结果](independent-editor-g1-evidence/e3699d6-3d/results-all.json)。
+
+- 不同对象甲、乙的数值位移及画布拖动均使两个选中显示按同一位移移动，未选丙、同一对象的其他显示和证据保持；每项一次撤销恢复完整视图。[二维位移数据](independent-editor-g1-evidence/e3699d6-2d/different-offset.json)、[三维拖动数据](independent-editor-g1-evidence/e3699d6-3d/different-drag.json)。同一对象两次显示的数值位移及一次撤销也通过。
+- 普通编辑、移动和连线状态下，滚轮缩放保持选中层。进入“预览”后，移动与连线工具不可用，滚轮可沿 `transition:b` 进入人物层；没有对应的丙仍留在原层，返回编辑后导航控件关闭。
+- 移层影响预览按关系显示角色、“通信来源”“复核来源”“档案来源”和“引文来源”，并显示导航对应变化；确认移动及一次撤销后，全部记录、显示身份、关系、来源、正文版本和引文符合预期。[预览文字](independent-editor-g1-evidence/e3699d6-2d/move-preview.txt)、[截图](independent-editor-g1-evidence/e3699d6-2d/move-preview.png)。
+
+额外运行候选自带 `authored-layer-navigation.cjs` 四次，二维 4/4 通过，三维 2/4 通过、2/4 在滚轮缩回后等待通信层时超时。[第 2 次失败日志](independent-editor-g1-evidence/e3699d6-return-repeat-2/run.txt)、[第 3 次失败日志](independent-editor-g1-evidence/e3699d6-return-repeat-3/run.txt)。因此上述 10 项通过不代表三维往返导航已验收。
+
+在保留原操作路径的独立取证脚本中，三维又连续两次复现该超时。第二次故障前，选中显示为 `node:b:people`，界面提供“缩回到 通信 · 乙”；滚轮将 zoom 从 `0.1066753899` 降至 `0.0888961583`，相机距离从 `5` 到 `6`，此后再次滚轮仍停在相同值，30 秒后仍选中人物层乙，动画标记为 `false`、运行时错误为空。点击同一候选的导航按钮立即回到通信层。代码中的跨层缩放比例阈值为 `1/1.45`，本次实际比例约为 `0.833`；达到相机距离上限后无法继续达到该比例，是需要修复或进一步核定的具体原因。[状态记录](independent-editor-g1-evidence/e3699d6-return-trace-2/trace.json)、[故障截图](independent-editor-g1-evidence/e3699d6-return-trace-2/failure-3d.png)。
+
+该候选尚未完成图层列表的独立焦点切换、完整层深和层深持久化验收，不能据上述检查关闭 #81 或宣称 B10 整体通过。
+
 ## B01–B10 覆盖范围
 
 - B01、B04、B06、B07、B08：本轮未做完整操作，待验证。样本由导入得到，不能据此认定表单或画布建点成功。
@@ -64,4 +78,4 @@ $env:MAILUO_RENDERER='2d'
 node tests/browser/independent-editor-g1.cjs all
 ```
 
-将 `MAILUO_RENDERER` 改为 `3d` 并使用另一个证据目录，可重跑三维。脚本支持传入单个用例名称，如 `different-offset`、`different-drag`、`same-offset`、`wheel-move`、`wheel-link`、`wheel-explore`、`wheel-no-route`、`visibility` 和 `display-move`。基线包含明确的失败断言，运行全部用例预期退出码为 1。
+将 `MAILUO_RENDERER` 改为 `3d` 并使用另一个证据目录，可重跑三维。脚本支持传入单个用例名称，如 `different-offset`、`different-drag`、`same-offset`、`wheel-move`、`wheel-link`、`wheel-edit`、`wheel-explore`、`wheel-no-route`、`visibility` 和 `display-move`。基线包含明确的失败断言，运行全部用例预期退出码为 1。三维往返导航的专用取证入口为 `tests/browser/independent-layer-return-e369.cjs`。
