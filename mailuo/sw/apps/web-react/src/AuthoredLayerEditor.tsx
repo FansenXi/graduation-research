@@ -1,6 +1,6 @@
 import {useMemo,useState} from 'react';
 import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphProjection,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {createInitialAuthoredLayer,inspectAuthoredDisplay,moveAuthoredLayer,planAuthoredLayerRemoval,previewNodeDisplayMove,
+import {createInitialAuthoredLayer,formatNodeDisplayMoveLayers,inspectAuthoredDisplay,moveAuthoredLayer,planAuthoredLayerRemoval,previewNodeDisplayMove,
   type NodeDisplayMoveOp,type NodeDisplayMovePreview} from '../../../packages/view-engine/src/index.js';
 import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {LayerTransitionEditor} from './LayerTransitionEditor';
@@ -68,6 +68,13 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
 
   function nodeLabel(display:AuthoredViewNodeDisplay){
     return authoredNodeDisplayName(display,draft.nodeDisplays,recordName);
+  }
+  function transitionLabel(id:string){
+    const route=draft.transitions?.find(candidate=>candidate.id===id);
+    return route?[route.upperNodeDisplayId,route.lowerNodeDisplayId].map(nodeId=>{
+      const display=draft.nodeDisplays.find(candidate=>candidate.id===nodeId);
+      return display?nodeLabel(display):'未找到的节点';
+    }).join(' ↔ '):'未找到的对应';
   }
 
   function pickNode(display:AuthoredViewNodeDisplay|undefined){
@@ -230,7 +237,17 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
                 {movePlan&&<section aria-label="移动影响预览">
                   <p>{movePlan.preview.entityLabel}：{movePlan.preview.sourceLayerLabel} → {movePlan.preview.targetLayerLabel}。</p>
                   <p>关联 {movePlan.preview.relations.length} 条关系、{movePlan.preview.transitions.length} 条层间对应；节点资料和来源保留。</p>
-                  {movePlan.preview.relations.map(item=><p key={item.displayId}>{relationName(item.relationId)} · {item.branchIds.length} 个参与分支</p>)}
+                  {movePlan.preview.relations.some(item=>new Set(item.afterLayerIds).size>1)&&<p>跨层关系会保留；移动不会自动建立新的导航对应。</p>}
+                  {movePlan.preview.relations.map(item=>{
+                    const change=formatNodeDisplayMoveLayers(item,draft.layers);
+                    const display=draft.relationDisplays.find(candidate=>candidate.id===item.displayId);
+                    const roles=[...new Set(display?.branches.filter(branch=>item.branchIds.includes(branch.id)).map(branch=>roleName(item.relationId,branch.role))??[])];
+                    return <p key={item.displayId}>{relationName(item.relationId)}{roles.length?` · ${roles.join('、')}`:''}：{change.before} → {change.after}</p>;
+                  })}
+                  {movePlan.preview.transitions.map(item=>{
+                    const change=formatNodeDisplayMoveLayers(item,draft.layers);
+                    return <p key={item.transitionId}>导航对应 {transitionLabel(item.transitionId)}：{change.before} → {change.after}{item.becomesSameLayer?'，需要处理':''}</p>;
+                  })}
                   {movePlan.preview.conflicts.map(conflict=>conflict.kind==='duplicate-node-display'?<label className="field" key="duplicate">
                     <input type="checkbox" checked={moveDuplicate} onChange={event=>{setMoveDuplicate(event.target.checked);setMovePlan(undefined);}}/>
                     目标图层已有同一节点，保留两次显示
@@ -238,7 +255,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
                     <input type="checkbox" checked={moveTransitions.includes(conflict.transitionId)} onChange={event=>{
                       setMoveTransitions(previous=>event.target.checked?[...previous,conflict.transitionId]:previous.filter(id=>id!==conflict.transitionId));setMovePlan(undefined);
                     }}/>
-                    移除移动后处于同层的失效导航对应
+                    移除移动后处于同层的导航对应：{transitionLabel(conflict.transitionId)}
                   </label>:<p role="alert" key={conflict.displayId}>当前图层关系规则不允许「{relationName(conflict.relationId)}」。</p>)}
                   {!movePlan.preview.canCommit&&<p>选择处理方式后再次预览，或取消移动。</p>}
                   <button type="button" className="primary" disabled={!movePlan.preview.canCommit} onClick={()=>void commitMove()}>确认移动</button>

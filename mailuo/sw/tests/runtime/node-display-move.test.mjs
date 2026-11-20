@@ -5,6 +5,8 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join} from 'node:path';
 import * as viewEngine from '../../dist/view-engine/src/index.js';
+import {projectAuthoredView} from '../../dist/projection-engine/src/index.js';
+import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
 import {importPack} from '../../dist/package-io/src/index.js';
 import {executeViewBatch, prepareWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
 import {createWorkspaceStore,previewWorkspaceStore,commitWorkspaceStore,readWorkspaceStore} from '../../tools/workspace-store.mjs';
@@ -61,6 +63,18 @@ test('preview reports the exact display and its relationship without changing th
   assert.deepEqual(workspace,before,'preview must not mutate the workspace');
 });
 
+test('move preview names every affected layer and distinguishes within-layer and cross-layer relationships',()=>{
+  const workspace=sample(),graph=importPack(workspace).editor.snapshot;
+  const preview=viewEngine.previewNodeDisplayMove(workspace.views[0],graph,move);
+  assert.equal(typeof viewEngine.formatNodeDisplayMoveLayers,'function');
+  assert.deepEqual(viewEngine.formatNodeDisplayMoveLayers(preview.relations[0],workspace.views[0].authoredDisplay.layers),{
+    before:'通信（层内）',after:'通信、手稿（跨层）',
+  });
+  assert.deepEqual(viewEngine.formatNodeDisplayMoveLayers({beforeLayerIds:['layer:letters','layer:manuscript'],afterLayerIds:['layer:manuscript']},workspace.views[0].authoredDisplay.layers),{
+    before:'通信、手稿（跨层）',after:'手稿（层内）',
+  });
+});
+
 test('move affects one display only; one undo and redo restore the whole view',()=>{
   const workspace=sample(),before=clone(workspace),graph=importPack(workspace).editor.snapshot;
   const editor=new viewEngine.ViewEditor(workspace.views[0]);
@@ -73,6 +87,33 @@ test('move affects one display only; one undo and redo restore the whole view',(
   assert.deepEqual(editor.view,updated.views[0],'redo must restore the exact moved view');
   assert.deepEqual(workspace,before);
 });
+
+test('moving one display projects the existing relationship branch to that display in the new layer',async()=>{
+  const workspace=sample(),graph=importPack(workspace).editor.snapshot,editor=new viewEngine.ViewEditor(workspace.views[0]);
+  executeViewBatch(editor,[move],graph);
+  const projected=projectAuthoredView(editor.view,graph);
+  assert.equal(projected.status,'authored');
+  const a=projected.projection.nodes.find(node=>node.kind==='record'&&node.nodeDisplayId==='node:a:letters');
+  const b=projected.projection.nodes.find(node=>node.kind==='record'&&node.nodeDisplayId==='node:b:letters');
+  assert.equal(a.layerId,'layer:letters');assert.equal(b.layerId,'layer:manuscript');
+  const branch=projected.projection.edges.find(edge=>edge.displayId==='display:letter:letters'&&edge.branchId==='recipient');
+  assert.equal(branch.relationId,'relation:letter');assert.equal(branch.role,'recipient');assert.equal(branch.participantId,'person:b');
+  assert.ok([branch.source,branch.target].includes(b.renderId),'the moved appearance remains the endpoint of the recipient branch');
+  const prepared=await prepareAuthoredSpatial({view:editor.view,snapshot:graph});
+  const spatial=composePreparedAuthoredSpatial(prepared);
+  assert.equal(spatial.status,'authored');
+  const spatialBranch=spatial.projection.edges.find(edge=>edge.displayId==='display:letter:letters'&&edge.branchId==='recipient');
+  assert.equal(spatialBranch.relationId,'relation:letter');assert.ok(spatialBranch.endpointRenderIds.includes(b.renderId));
+  assert.equal(graph.relations.get('relation:letter').fields.source_id,'source:letter');
+  assert.deepEqual(viewEngine.authoredLayerDestinations(editor.view.authoredDisplay,'node:b:letters','exit'),[],
+    'current implementation does not turn a relationship branch into a navigation mapping');
+  assert.equal(editor.undo(),true);
+  const restored=projectAuthoredView(editor.view,graph);
+  assert.equal(restored.projection.nodes.find(node=>node.kind==='record'&&node.nodeDisplayId==='node:b:letters').layerId,'layer:letters');
+  assert.equal(restored.projection.edges.find(edge=>edge.displayId==='display:letter:letters'&&edge.branchId==='recipient').participantId,'person:b');
+});
+
+test.todo('a moved cross-layer relationship supports source-aware navigation and reverse focus without changing its historical meaning');
 
 test('target-layer duplicates and same-layer transitions are reported before commit',()=>{
   const workspace=sample(),config=workspace.views[0].authoredDisplay;

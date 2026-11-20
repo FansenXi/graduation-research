@@ -1,4 +1,4 @@
-import type {AuthoredDisplayConfig, AuthoredViewNodeDisplay, ViewDefinition} from '../../core-model/src/index.js';
+import type {AuthoredDisplayConfig, AuthoredLayer, AuthoredViewNodeDisplay, ViewDefinition} from '../../core-model/src/index.js';
 import {inspectAuthoredDisplay, type AuthoredDisplayGraph} from './authored-display.js';
 import type {NodeDisplayMoveOp, NodeDisplayMovePolicy, NodeDisplayMovePreview, NodeDisplayMoveConflict,
   NodeDisplayMoveRelationEffect, NodeDisplayMoveTransitionEffect} from './node-display-move-contract.js';
@@ -95,6 +95,17 @@ function inspectMove(view:ViewDefinition,graph:AuthoredDisplayGraph,op:NodeDispl
 /** Inspect one move without modifying the view, graph, history or source file. */
 export function previewNodeDisplayMove(view:ViewDefinition,graph:AuthoredDisplayGraph,op:NodeDisplayMoveOp,policy?:NodeDisplayMovePolicy):NodeDisplayMovePreview {
   return inspectMove(view,graph,op,policy).preview;
+}
+
+/** Human-readable layer change, with no inference about historical or navigation semantics. */
+export function formatNodeDisplayMoveLayers(effect:{beforeLayerIds:readonly string[];afterLayerIds:readonly string[]},layers:readonly AuthoredLayer[]){
+  const names=new Map(layers.map(layer=>[layer.id,layer.name]));
+  const format=(ids:readonly string[])=>{
+    const unique=[...new Set(ids)];
+    if(!unique.length)return '未定位图层';
+    return `${unique.map(id=>names.get(id)??'未找到的图层').join('、')}（${unique.length===1?'层内':'跨层'}）`;
+  };
+  return {before:format(effect.beforeLayerIds),after:format(effect.afterLayerIds)};
 }
 
 /** Return an edited configuration; callers commit it as one ViewEditor transaction. */
