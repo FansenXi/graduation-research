@@ -27,6 +27,7 @@ import type {ScreenPositionTable} from './LabelLayer.js';
 import {SpatialHud} from './SpatialHud.js';
 import {DebugPanel} from './DebugPanel.js';
 import {SpatialNavigator} from './navigation.js';
+import {screenToLayer3D} from '../../canvas-node-coordinates.js';
 
 const CAMERA_FOV=40;
 const CAMERA_NEAR=.1;
@@ -445,6 +446,16 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         return;
       }
       const hit=resolveTap(point);
+      if(current.blankCreation&&!hit){
+        const accept=(id:string)=>current.relationIds?.has(id)===true;
+        const lines=runtimeRef.current.pickRelation?.(point,accept);
+        if(!lines?.length){
+          const rig=rigRef.current,adapter=adapterRef.current,rect=container.getBoundingClientRect();
+          const position=rig&&adapter?screenToLayer3D({client:{x:rect.left+point.x,y:rect.top+point.y},rect,camera:rig.camera,
+            layer:{depth:current.blankCreation.depth,origin:{x:0,y:0},unitScale:adapter.spatialConfig.unitScale}}):null;
+          current.blankCreation.onPlace(position,point);lastTap=null;return;
+        }
+      }
       const aggregate=hit&&adapterRef.current?.projection.nodes.find(node=>node.renderId===hit)?.kind==='aggregate';
       if(hit&&!hit.startsWith('relation-hub:')&&!aggregate){
         const entity=entityForRenderId(hit,renderIdToEntityRef.current);

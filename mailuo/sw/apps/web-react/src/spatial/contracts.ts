@@ -240,6 +240,11 @@ export interface CanvasPlacement {
   renderId?:string;
   onPlace:(position:{x:number;y:number}|null)=>void;
 }
+export interface CanvasBlankCreation {
+  /** Current authoring plane in world units; the XY layer offset is in layout units. */
+  depth:number;
+  onPlace:(position:{x:number;y:number}|null,screen:{x:number;y:number})=>void;
+}
 export interface CanvasNodeDrag {
   begin:(recordId:string,renderId:string,point:{x:number;y:number})=>boolean;
   move:(point:{x:number;y:number})=>void;
@@ -266,6 +271,7 @@ export interface SpatialCanvasProps {
   handleRef:{current:SpatialHandle|null};
   onSelect:(recordId:string|null,renderId?:string,additive?:boolean)=>void;
   placement?:CanvasPlacement;
+  blankCreation?:CanvasBlankCreation;
   nodeDrag?:CanvasNodeDrag;
   selectedRelationId?:string|null;
   selectedRelationRenderId?:string|null;
@@ -311,6 +317,7 @@ export interface SpatialWorkspaceProps {
   reducedMotion:boolean;
   onSelect:(recordId:string|null,renderId?:string,additive?:boolean)=>void;
   placement?:CanvasPlacement;
+  blankCreation?:CanvasBlankCreation;
   nodeDrag?:CanvasNodeDrag;
   selectedRelationId?:string|null;
   selectedRelationRenderId?:string|null;

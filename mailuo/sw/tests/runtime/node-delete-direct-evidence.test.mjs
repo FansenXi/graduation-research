@@ -132,6 +132,20 @@ test('citation identities remain distinct from equally named live record or sour
   }
 });
 
+test('a declared source_ids item is a source even when its ID matches the removed citation',async()=>{
+  const input=workspace();input.citations[0].id='source:letter';
+  input.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'array'},{id:'tags',dataType:'array'});
+  input.relations[0].fields.source_ids=['source:letter'];
+  const before=await migrateWorkspaceV2ToV3(input),plan=await commands.previewNodeDeletionV3(before,operation);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  const after=(await commands.stageNodeDeletionV3(before,plan)).workspace;
+  assert.deepEqual(after.relations[0].fields.source_ids,['source:letter']);assert.deepEqual(after.sources,before.sources);
+  assert.deepEqual(commands.undoNodeDeletion(after,(await commands.stageNodeDeletionV3(before,plan)).history),before);
+  const opaque=structuredClone(input);opaque.relations[0].fields.tags=['source:letter'];
+  const blocked=await commands.previewNodeDeletionV3(await migrateWorkspaceV2ToV3(opaque),operation);
+  assert.equal(blocked.canCommit,false);assert.ok(blocked.blockers.some(item=>item.kind==='opaque-resource'&&item.resource.includes('fields.tags')));
+});
+
 test('direct citation removal never coerces or deletes an unrelated opaque identity',async()=>{
   const input=workspace();input.citations[0].id='1';
   const opaque={id:1,target:{kind:'record',id:'person:a'},unrecognized:true};input.citations.push(opaque);
