@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {decodeWorkspaceV2} from '../../dist/package-io/src/index.js';
 import {prepareAuthoredStyles} from '../../dist/presentation-engine/src/authored-styles.js';
+import {ViewEditor} from '../../dist/view-engine/src/index.js';
 import * as commands from '../../dist/workspace-commands/src/index.js';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
@@ -125,4 +126,19 @@ test('a changed target style invalidates the preview without partial copying',as
   const snapshot=structuredClone(changed);
   await assert.rejects(commands.commitCitationPreservingCopyV2(changed,plan),/stale|changed/i);
   assert.deepEqual(changed,snapshot);
+});
+
+test('legacy graph-and-view staging preserves styles and undoes them in one coordinated step',async()=>{
+  const before=sample();before.citations=[];
+  const decoded=await decodeWorkspaceV2(JSON.stringify(before)),view=decoded.views[0];
+  const {viewId,...copyRequest}=request;
+  const plan=commands.planSelectedLayerCopy(view,decoded.editor.snapshot,{...copyRequest,citations:[]},ids());
+  assert.equal(plan.canCommit,true);assert.equal(plan.styleEffects.targets[0].inheritance,'target-layer-and-rules');
+  const staged=commands.stageSelectedLayerCopy(decoded.editor,new ViewEditor(view),plan,[]);
+  assert.deepEqual(staged.viewEditor.view.authoredStyles.node.layers,view.authoredStyles.node.layers);
+  assert.deepEqual(staged.viewEditor.view.authoredStyles.node.rules,view.authoredStyles.node.rules);
+  const undone=commands.stageCoordinatedLayerHistory(staged.editor,staged.viewEditor,staged.historyEntry,'undo');
+  assert.deepEqual(undone.viewEditor.view,view);
+  assert.equal(undone.editor.snapshot.relations.has('copy:relation:1'),false);
+  assert.deepEqual(before.views[0],view);
 });
