@@ -29,7 +29,7 @@ import {adjacencyProjection} from '../../../packages/projection-engine/src/index
 import {AUTHORED_DISPLAY_KEY,inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {readForcedRenderer,webglSupport} from './spatial/quality';
-import type {RendererMode,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
+import type {CanvasPlacement,RendererMode,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
 import './style.css';
 
 type Mode='explore'|'record'|'relation'|'schema'|'source'|'context'|'position';
@@ -122,7 +122,7 @@ function fitCamera(width:number,height:number,bounds:{minX:number;minY:number;ma
   const scale=Math.max(MIN_SCALE,Math.min((width-140)/Math.max(1,bounds.maxX-bounds.minX),(height-190)/Math.max(1,bounds.maxY-bounds.minY),MAX_FIT_SCALE));
   return {scale,x:width/2-bounds.cx*scale,y:height/2-bounds.cy*scale};
 }
-function CanvasAtlas({ws,selected,onSelect,selectedRelationId,selectedRelationRenderId,onSelectRelation,zoom,onZoom,projection,view,displayPositions,displayLabels,controls,dimContext}:{dimContext:boolean;ws:Workspace;selected:string;onSelect:(v:string|null,renderId?:string)=>void;selectedRelationId:string;selectedRelationRenderId?:string;onSelectRelation?:SelectRelationLine;zoom:number;onZoom:(v:number)=>void;projection:GraphProjection;view:ViewDefinition;displayPositions?:ReadonlyMap<string,Point>;displayLabels?:ReadonlyMap<string,string>;controls:AtlasControls}){
+function CanvasAtlas({ws,selected,onSelect,placement,positionEditorOpen,selectedRelationId,selectedRelationRenderId,onSelectRelation,zoom,onZoom,projection,view,displayPositions,displayLabels,controls,dimContext}:{dimContext:boolean;ws:Workspace;selected:string;onSelect:(v:string|null,renderId?:string)=>void;placement?:CanvasPlacement;positionEditorOpen?:boolean;selectedRelationId:string;selectedRelationRenderId?:string;onSelectRelation?:SelectRelationLine;zoom:number;onZoom:(v:number)=>void;projection:GraphProjection;view:ViewDefinition;displayPositions?:ReadonlyMap<string,Point>;displayLabels?:ReadonlyMap<string,string>;controls:AtlasControls}){
   const canvas=useRef<HTMLCanvasElement>(null),camera=useRef<CameraController|null>(null),gesture=useRef<GestureController|null>(null);
   const stateRef=useRef({projection,ws,view,displayPositions,displayLabels,selected,selectedRelationId,selectedRelationRenderId,dimContext});
   stateRef.current={projection,ws,view,displayPositions,displayLabels,selected,selectedRelationId,selectedRelationRenderId,dimContext};
@@ -297,12 +297,13 @@ const labels:{p:Point;record:RecordEntity;name?:string;active:boolean;detail:boo
     const current=stateRef.current;
     const focusChanged=previousFocus.current!==selected;
     previousFocus.current=selected;
+    if(positionEditorOpen){requestDraw.current();return;}
     if(current.displayPositions&&!focusChanged){requestDraw.current();return;}
     const display=current.displayPositions?current.projection.nodes.find(node=>node.entityId===selected):undefined;
     const p=current.displayPositions?(display?current.displayPositions.get(display.renderId):undefined):view.positions[selected];
     if(!p){requestDraw.current();return;}
     const b=el.getBoundingClientRect();c.focus(p.x,p.y,b.width/2,b.height/2,Math.max(MIN_SCALE,c.getState().scale),440);
-  },[selected,view]);
+  },[selected,view,positionEditorOpen]);
   useEffect(()=>requestDraw.current(),[projection,ws,view,displayPositions,displayLabels,selected,selectedRelationId,selectedRelationRenderId]);
   const relative=(e:{clientX:number;clientY:number}):Point=>{const b=canvas.current!.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top};};
   const onDown=(e:ReactPointerEvent<HTMLCanvasElement>)=>{e.currentTarget.setPointerCapture(e.pointerId);const p=relative(e);gesture.current?.pointerDown(e.pointerId,p.x,p.y);};
@@ -310,11 +311,12 @@ const labels:{p:Point;record:RecordEntity;name?:string;active:boolean;detail:boo
   const onUp=(e:ReactPointerEvent<HTMLCanvasElement>)=>{const p=relative(e),outcome=gesture.current?.pointerUp(e.pointerId);
     if(!outcome?.click||e.type==='pointercancel'||e.button!==0)return;
     const cam=camera.current?.getState()??{x:0,y:0,scale:1};
+    const local={x:(p.x-cam.x)/cam.scale,y:(p.y-cam.y)/cam.scale};
+    if(placement){placement.onPlace(local);return;}
     const visible=new Set(projection.nodes.flatMap(node=>node.entityId?[displayPositions?node.renderId:node.entityId]:[]));
     const key=nearest(p.x,p.y,displayPositions??Object.entries(view.positions),visible,cam,onSelectRelation?14:25);
     const id=displayPositions?projection.nodes.find(node=>node.renderId===key)?.entityId:key;
     if(id){onSelect(id,displayPositions?key??undefined:undefined);return;}
-    const local={x:(p.x-cam.x)/cam.scale,y:(p.y-cam.y)/cam.scale};
     const hits=closestRelationLines(drawnRelations.current.map(line=>({
       relationId:line.relationId,renderId:line.renderId,distanceSquared:segmentDistanceSquared(local,line.from,line.to)*cam.scale**2,
     })));
@@ -328,8 +330,9 @@ function App(){
   const shared=usesSharedWorkspace();
   const [ws,setWs]=useState<Workspace|null>(null),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(.62),[mode,setMode]=useState<Mode>('explore');
   const [layerEditorOpen,setLayerEditorOpen]=useState(false);
-  const [initialNodeDisplayId,setInitialNodeDisplayId]=useState<string>();
   const [selectedNodeRenderId,setSelectedNodeRenderId]=useState<string>();
+  const [positionDisplayId,setPositionDisplayId]=useState<string>();
+  const [placingPosition,setPlacingPosition]=useState(false);
   const [deletePrompt,setDeletePrompt]=useState<{operation:GraphDeletion;label:string;error?:string}>();
   const [deleteBusy,setDeleteBusy]=useState(false);
   const [removingBranch,setRemovingBranch]=useState<string>();
@@ -396,6 +399,7 @@ function App(){
     clearRelationSelection();
     setDeletePrompt(undefined);
     if(next!=='relation')setActiveRelationRole(null);
+    if(next!=='position'){setPlacingPosition(false);setPositionDisplayId(undefined);}
     setMode(next);
   }
   const [newType,setNewType]=useState(''),[newLabel,setNewLabel]=useState(''),[fieldLines,setFieldLines]=useState('name | string | 名称 | required');
@@ -801,6 +805,7 @@ function App(){
     if(!relationRolePick||activeRelationRole===null){
       clearRelationSelection();
       setDeletePrompt(undefined);
+      if(mode==='position'&&id!==selected){setPlacingPosition(false);setPositionDisplayId(undefined);setMode('explore');}
       setSelected(id??'');
       setSelectedNodeRenderId(renderId);
       return;
@@ -836,6 +841,36 @@ function App(){
     'nodeDisplayId' in node&&node.entityId===selected?[node]:[])??[];
   const selectedNodeDisplay=authoredSelection.find(node=>node.renderId===selectedNodeRenderId)??
     (authoredSelection.length===1?authoredSelection[0]:undefined);
+  const positionDisplay=positionDisplayId?authoredConfig?.nodeDisplays.find(node=>node.id===positionDisplayId&&node.entityId===selected):undefined;
+  const positionRenderId=positionDisplay?authoredSelection.find(node=>node.nodeDisplayId===positionDisplay.id)?.renderId:undefined;
+  const placement:CanvasPlacement|undefined=mode==='position'&&placingPosition&&selectedRecord&&(!positionDisplayId||positionRenderId)
+    ?{recordId:selectedRecord.id,renderId:positionRenderId,onPlace:point=>{
+      if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y)){
+        setNotice('无法从当前角度确定位置。可以调整角度或输入坐标。');
+        return;
+      }
+      setPlacingPosition(false);
+      void changeNodePosition({type:'position.set',id:selectedRecord.id,x:Number(point.x.toFixed(2)),y:Number(point.y.toFixed(2))})
+        .catch(error=>setNotice(`位置未保存。${String(error)}`));
+    }}:undefined;
+  useEffect(()=>{
+    if(!placingPosition)return;
+    const cancel=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'){setPlacingPosition(false);setNotice('已取消画布放置');}
+    };
+    window.addEventListener('keydown',cancel);
+    return ()=>window.removeEventListener('keydown',cancel);
+  },[placingPosition]);
+
+  async function changeNodePosition(edit:WorkspaceViewEdit){
+    if(!positionDisplayId||edit==='undo'||edit==='redo'){await persistViewChange(edit);return;}
+    if(!authoredConfig||!positionDisplay)throw Error('当前节点显示已不可用');
+    if(edit.type!=='position.set'&&edit.type!=='position.remove')throw Error('当前操作只能调整节点的显示位置');
+    const {position:oldPosition,...appearance}=positionDisplay;
+    const changed=edit.type==='position.set'?{...appearance,fixed:true,position:{x:edit.x,y:edit.y}}:{...appearance,fixed:false};
+    await persistViewChange({type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:{...authoredConfig,
+      nodeDisplays:authoredConfig.nodeDisplays.map(node=>node.id===changed.id?changed:node)}});
+  }
   const semanticRules=semanticConfig?.rules??[];
   const levelRule=semanticRules.find(rule=>rule.id===projection?.level);
   const nextLevelRule=semanticRules[1];
@@ -1089,6 +1124,7 @@ function App(){
       setWs(next);
       setDeletePrompt(undefined);
       setSelectedNodeRenderId(undefined);
+      if(mode==='position')changeMode('explore');
       setActiveRelationRole(null);
       setEditingRelation(undefined);setRelRoles({});setRelationValues({});
       loadSource('');
@@ -1126,6 +1162,7 @@ function App(){
     const next=selectWorkspaceView(ws,id);
     if(next===ws)return;
     setDeletePrompt(undefined);
+    if(mode==='position')changeMode('explore');
     setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);
     setEntryAnchor('');setReturnPath(undefined);clearRelationSelection();setZoom(.62);
     setWs(next);
@@ -1134,7 +1171,7 @@ function App(){
     <header className="bar"><div className="brand">{shared?'脉络':<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={mode!=='explore'||layerEditorOpen} onClick={()=>void returnToWorkspaceStart()}>脉络</button>} <span>{shared?'共享工作区':'ATLAS / 0.5'}</span></div><nav className="toolbar" aria-label="工作模式">
       {(['explore','record','relation','schema','source','context'] as const).filter(x=>!shared||x==='explore'||x==='relation').map(x=><button key={x} disabled={layerEditorOpen} className={mode===x?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
-      {!shared&&<button type="button" disabled={!ws||layerEditorOpen||!!reveal} onClick={()=>{changeMode('explore');setInitialNodeDisplayId(undefined);setLayerEditorOpen(true);}}>编辑图层</button>}
+      {!shared&&<button type="button" disabled={!ws||layerEditorOpen||!!reveal} onClick={()=>{changeMode('explore');setLayerEditorOpen(true);}}>编辑图层</button>}
       {availableViews.length>1&&<label className="view-picker">视图
         <select aria-label="当前视图" value={ws?.view.id} disabled={layerEditorOpen||!!reveal} onChange={event=>changeWorkspaceView(event.target.value)}>
           {availableViews.map(view=><option key={view.id} value={view.id}>{typeof view.label==='string'&&view.label?view.label:view.id}</option>)}
@@ -1152,7 +1189,8 @@ function App(){
       <button onClick={()=>ws&&void downloadWorkspaceArchive(ws).catch(error=>setNotice(`导出未完成：${String(error)}`))} disabled={!ws}>导出 ZIP</button>
       {!shared&&<><button disabled={!ws||!!reveal||mode!=='explore'||layerEditorOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={importFile}/></>}
     </nav></header>
-    <main className="canvas-frame" data-editor-open={mode!=='explore'||layerEditorOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}>{ws&&projection&&!empty?(renderer==='3d'
+    <main className="canvas-frame" data-editor-open={mode!=='explore'||layerEditorOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
+      data-placing-node={placement?'true':undefined}>{ws&&projection&&!empty?(renderer==='3d'
       ?<SpatialWorkspace
         viewScopeId={viewScopeId}
         temporaryNavigation={!!reveal}
@@ -1175,6 +1213,7 @@ function App(){
         inspectorSide={narrow?'bottom':'right'}
         reducedMotion={reducedMotion}
         onSelect={selectCanvasRecord}
+        placement={placement}
         onSelectRelation={selectCanvasRelation}
         selectedRelationRenderId={selectedRelationRenderId}
         suppressDoubleSelectNavigation={pickingRelationRole}
@@ -1182,7 +1221,7 @@ function App(){
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={reason=>{setRenderer('2d');try{window.localStorage.setItem('mailuo.renderer.v1','2d');}catch{/* ignore */}setNotice(`三维渲染不可用：${reason}；已切换到二维模式`);}}
       />
-      :<CanvasAtlas key={viewScopeId} ws={ws} projection={projection} view={atlasView??ws.view} displayPositions={authoredCanvas.scene?.positions} displayLabels={authoredLabels} zoom={zoom} onZoom={onAtlasZoom} selected={selected} onSelect={selectCanvasRecord} selectedRelationId={selectedRelationId} selectedRelationRenderId={selectedRelationRenderId} onSelectRelation={pickingRelationRole?undefined:selectCanvasRelation} controls={atlas} dimContext={!!scopedSection}/>)
+      :<CanvasAtlas key={viewScopeId} ws={ws} projection={projection} view={atlasView??ws.view} displayPositions={authoredCanvas.scene?.positions} displayLabels={authoredLabels} zoom={zoom} onZoom={onAtlasZoom} selected={selected} onSelect={selectCanvasRecord} placement={placement} positionEditorOpen={mode==='position'} selectedRelationId={selectedRelationId} selectedRelationRenderId={selectedRelationRenderId} onSelectRelation={pickingRelationRole?undefined:selectCanvasRelation} controls={atlas} dimContext={!!scopedSection}/>)
       :!ws?<div className="loading">正在装载知识网络…</div>:null}
       {authoredCanvas.error&&<div className="spatial-warnings" role="alert">图层布局未完成：{authoredCanvas.error}</div>}
       {relationLineChoices.length>0&&<section className="canvas-relation-inspector" data-side={relationPanelSide} aria-label="选择关系线">
@@ -1226,7 +1265,7 @@ function App(){
           {selectedNodeDisplay&&<span>{layerName(selectedNodeDisplay.layerId)}</span>}
           <button type="button" className="zoom-chip" onClick={editSelected}>编辑记录</button>
           {authoredConfig?(selectedNodeDisplay?<button type="button" className="zoom-chip" onClick={()=>{
-            setInitialNodeDisplayId(selectedNodeDisplay.nodeDisplayId);setLayerEditorOpen(true);
+            setPositionDisplayId(selectedNodeDisplay.nodeDisplayId);changeMode('position');
           }}>移动此节点显示</button>:<small>点选画布中要移动的节点显示。</small>):
             !semanticConfig?<button type="button" className="zoom-chip" onClick={()=>changeMode('position')}>移动节点</button>:
             context&&<button type="button" className="zoom-chip" onClick={()=>changeMode('context')}>专题布局</button>}
@@ -1274,11 +1313,17 @@ function App(){
     {layerEditorOpen&&ws&&snapshot&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot}
       recordName={id=>getName(snapshot.records.get(id),ws.presentation)||id} relationName={relationName}
       canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onHistory={persistViewChange}
-      initialNodeDisplayId={initialNodeDisplayId} onSave={saveAuthoredLayers} onClose={()=>setLayerEditorOpen(false)}/>}
+      onSave={saveAuthoredLayers} onClose={()=>setLayerEditorOpen(false)}/>}
     {mode!=='explore'&&<aside className="inspector" aria-label="研究编辑器"><div className="inspector-title"><span>{mode==='schema'?'定义记录类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</span><button aria-label="关闭编辑面板" onClick={()=>changeMode('explore')}>×</button></div>
-      {mode==='position'&&ws&&selectedRecord&&<div className="form"><RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}
-        recordId={selectedRecord.id} name={selectedName} position={ws.view.positions[selectedRecord.id]}
-        canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onEdit={persistViewChange}/></div>}
+      {mode==='position'&&ws&&selectedRecord&&<div className="form">
+        <button type="button" className="zoom-chip" aria-pressed={!!placement} onClick={()=>setPlacingPosition(value=>!value)}
+          disabled={!!positionDisplayId&&!positionRenderId}>{placement?'取消画布放置':'在画布点选新位置'}</button>
+        {placement&&<p className="help">在画布上点一下以固定新位置，或按 Esc 取消。</p>}
+        <RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id,positionDisplayId])}
+          recordId={selectedRecord.id} name={positionDisplay?`${selectedName} · ${layerName(positionDisplay.layerId)}`:selectedName}
+          position={positionDisplayId?positionDisplay?.position:ws.view.positions[selectedRecord.id]}
+          canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onEdit={changeNodePosition}/>
+      </div>}
       {mode==='context'&&ws&&<ResearchContextPanel workspace={ws} document={context} state={contextState}
         activeViewId={activeContextView} onChooseView={viewId=>{
           setContextView(viewId?{contextId,viewId}:undefined);setUnitScope(undefined);setUnitTrail([]);

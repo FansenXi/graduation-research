@@ -11,7 +11,6 @@ type Props={
   onHistory:(direction:'undo'|'redo')=>Promise<void>;
   canUndo:boolean;
   canRedo:boolean;
-  initialNodeDisplayId?:string;
   onClose:()=>void;
 };
 
@@ -20,16 +19,15 @@ const initialConfig=():AuthoredDisplayConfig=>({
 });
 const newId=(prefix:string)=>`${prefix}:${crypto.randomUUID()}`;
 
-export function AuthoredLayerEditor({view,snapshot,recordName,relationName,onSave,onHistory,canUndo,canRedo,initialNodeDisplayId,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,recordName,relationName,onSave,onHistory,canUndo,canRedo,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>inspection.status==='authored'?structuredClone(inspection.config):initialConfig());
-  const initialNode=draft.nodeDisplays.find(node=>node.id===initialNodeDisplayId);
-  const [layerId,setLayerId]=useState(initialNode?.layerId??draft.layers[0]?.id??'');
+  const [layerId,setLayerId]=useState(draft.layers[0]?.id??'');
   const [newName,setNewName]=useState('');
   const [recordId,setRecordId]=useState('');
-  const [nodeId,setNodeId]=useState(initialNode?.id??'');
-  const [x,setX]=useState(initialNode?.position?String(initialNode.position.x):'');
-  const [y,setY]=useState(initialNode?.position?String(initialNode.position.y):'');
+  const [nodeId,setNodeId]=useState('');
+  const [x,setX]=useState('');
+  const [y,setY]=useState('');
   const [relationId,setRelationId]=useState('');
   const [bindings,setBindings]=useState<Record<string,string>>({});
   const [busy,setBusy]=useState(false);

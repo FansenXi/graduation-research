@@ -80,6 +80,8 @@ export interface SpatialProjection {
   researchCenter:Vec3;
   /** Per-skeleton-anchor centroid of the detail nodes grouped under it (entry framing). */
   detailCenters:Record<string,Vec3>;
+  /** Authored coordinates at the overview plane's world origin. */
+  overviewOrigin?:{x:number;y:number};
   /** Active data-organization lineage (rendering hint; organization itself lives in pack data). */
   lineageId?:string;
   /** Depth to frame when a lineage is active; frontend must not hardcode domain depth. */

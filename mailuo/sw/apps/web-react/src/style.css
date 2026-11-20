@@ -174,3 +174,5 @@
 .relation-role h3 small { color: #a6b5c0; font-weight: 400; }
 .relation-role-participants { list-style: none; margin: 0; padding: 0; }
 .relation-role-participants li { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: #d8e3e8; font-size: 12px; overflow-wrap: anywhere; }
+.canvas-frame[data-placing-node] canvas { cursor: crosshair; }
+.canvas-frame[data-placing-node] canvas:active { cursor: crosshair; }
