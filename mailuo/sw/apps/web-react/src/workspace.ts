@@ -5,7 +5,7 @@ import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchC
 import {ShardedPackReader,loadPackBundle,webAssetLoader} from '../../../packages/data-engine/src/index.js';
 import {mergePresentationPolicy,resolvePresentation,type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
 import {exportPack,importPack,importWorkspaceJson,exportPackArchive,importPackArchive,type PortablePack} from '../../../packages/package-io/src/index.js';
-import {ViewEditor,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,ViewEditor,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
 import {executeViewBatch} from '../../../packages/workspace-commands/src/index.js';
 
 export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[]};
@@ -28,7 +28,10 @@ export function stageWorkspaceViewEdit(ws:Workspace,edit:WorkspaceViewEdit):Work
   const editor=ViewEditor.restoreSession(ws.viewEditor.exportSession());
   if(edit==='undo'||edit==='redo'){
     if(!editor[edit]())return ws;
-  }else executeViewBatch(editor,[edit]);
+  }else{
+    const graph=edit.type==='view.setting'&&edit.key===AUTHORED_DISPLAY_KEY?ws.editor.snapshot:undefined;
+    executeViewBatch(editor,[edit],graph);
+  }
   const view=editor.view;
   return {...ws,view,viewEditor:editor,
     viewEditors:ws.viewEditors.map(previous=>previous===ws.viewEditor?editor:previous),

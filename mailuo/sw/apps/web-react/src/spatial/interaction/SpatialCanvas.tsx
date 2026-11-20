@@ -410,15 +410,17 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const tap=(point:{x:number;y:number},double=false)=>{
       const current=propsRef.current;
       const hit=resolveTap(point);
-      if(hit&&!hit.startsWith('relation-hub:')){
+      const aggregate=hit&&adapterRef.current?.projection.nodes.find(node=>node.renderId===hit)?.kind==='aggregate';
+      if(hit&&!hit.startsWith('relation-hub:')&&!aggregate){
         const entity=entityForRenderId(hit,renderIdToEntityRef.current);
         current.onSelect(entity??null);
         if(double&&hit===lastTap&&!current.suppressDoubleSelectNavigation)enterDetailRef.current?.(entity);
       }else if(current.onSelectRelation&&!current.suppressDoubleSelectNavigation){
         const accept=(id:string)=>current.relationIds?.has(id)===true;
-        const hub=hit?.slice('relation-hub:'.length);
-        const relation=hub&&accept(hub)?hub:runtimeRef.current.pickRelation?.(point,accept);
-        if(relation)current.onSelectRelation(relation,point.x/Math.max(1,container.clientWidth));
+        const hub=hit?.startsWith('relation-hub:')?hit.slice('relation-hub:'.length):undefined;
+        const lines=hub&&accept(hub)?undefined:runtimeRef.current.pickRelation?.(point,accept);
+        const relation=hub&&accept(hub)?hub:lines?.[0]?.relationId;
+        if(relation)current.onSelectRelation(relation,point.x/Math.max(1,container.clientWidth),lines);
         else current.onSelect(null);
       }else current.onSelect(null);
       lastTap=hit;
@@ -599,6 +601,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const selected=propsRef.current.selectedId;
     instance.selectedRenderId=selected?.startsWith('group:')?selected:selected?`record:${selected}`:null;
     instance.selectedRelationId=propsRef.current.selectedRelationId??null;
+    instance.selectedRelationRenderId=propsRef.current.selectedRelationRenderId??null;
     if(!rigInstance||!currentAdapter){
       markReady();
       return;

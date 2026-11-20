@@ -1,4 +1,20 @@
 type Point={x:number;y:number};
+export type RelationLineHit={relationId:string;renderId:string;distanceSquared:number};
+export type SelectRelationLine=(id:string,screenRatio:number,lines?:readonly RelationLineHit[])=>void;
+
+/** Each visible line is a selectable occurrence, even when the geometry overlaps. */
+export function closestRelationLines(lines:Iterable<RelationLineHit>,radius=9):RelationLineHit[]{
+  const byRenderId=new Map<string,RelationLineHit>();
+  for(const line of lines){
+    if(!Number.isFinite(line.distanceSquared)||line.distanceSquared>=radius*radius)continue;
+    const previous=byRenderId.get(line.renderId);
+    if(!previous||line.distanceSquared<previous.distanceSquared)byRenderId.set(line.renderId,line);
+  }
+  const hits=[...byRenderId.values()].sort((left,right)=>left.distanceSquared-right.distanceSquared);
+  if(!hits.length)return [];
+  const limit=(Math.sqrt(hits[0]!.distanceSquared)+2.5)**2;
+  return hits.filter(hit=>hit.distanceSquared<=limit);
+}
 
 export function relationWeight(detailWeight:number,fromLevel:number,toLevel:number,selected:boolean){
   if(selected||Math.min(fromLevel,toLevel)>=2)return 1;

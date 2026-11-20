@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {importPack} from '../../dist/package-io/src/index.js';
+import {layeredLayout} from '../../dist/layout-engine/src/local-layout.js';
+import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
+
+const base=JSON.parse(await fs.readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
+const clone=structuredClone;
+const snapshot=()=>importPack(base).editor.snapshot;
+const prepare=(view=base.views[0],graph=snapshot())=>prepareAuthoredSpatial({view,snapshot:graph});
+const asEntries=map=>[...map].sort(([a],[b])=>a<b?-1:a>b?1:0);
+const notOverlapping=(a,b)=>Math.abs(a.x-b.x)>=72||Math.abs(a.y-b.y)>=44;
+
+test('two layers use separate fixed positions and retain relation and branch identity in 2D and 3D',async()=>{
+  const input=clone(base),graph=importPack(input).editor.snapshot,before=clone(input);
+  const prepared=await prepare(input.views[0],graph),result=composePreparedAuthoredSpatial(prepared);
+  assert.equal(result.status,'authored');assert.deepEqual(input,before);assert.deepEqual(result.issues,[]);
+  assert.deepEqual(result.nodePositions.get('node:a:letters'),{x:10,y:20});
+  assert.deepEqual(result.nodePositions.get('node:a:people'),{x:15,y:120});
+  assert.deepEqual(result.projection.layers.map(layer=>[layer.id,layer.label,layer.weightTarget,layer.depth]),[
+    ['layer:letters','通信',1,0],['layer:people','人物',1,0],
+  ]);
+  assert.equal(result.projection.edges.length,6);
+  for(const node of result.projection.nodes){
+    const point=result.positions.get(node.renderId);
+    assert.ok(point);assert.equal(node.position[0],point.x*result.unitScale);
+    assert.equal(node.position[1],-point.y*result.unitScale);assert.equal(node.position[2],0);
+    assert.deepEqual(node.anchorPosition,node.position);
+  }
+  for(const edge of result.projection.edges){
+    const projected=result.graph.edges.find(item=>item.renderId===edge.renderId);
+    for(const key of ['viewId','layerId','displayId','branchId','relationId','role','participantId','nodeDisplayId'])
+      assert.equal(edge[key],projected[key]);
+    assert.ok(edge.endpointRenderIds.every(id=>result.positions.has(id)));
+  }
+  for(const hub of result.projection.nodes.filter(node=>node.kind==='aggregate')){
+    const points=hub.memberRenderIds.map(id=>result.positions.get(id));
+    const avg={x:points.reduce((sum,point)=>sum+point.x,0)/points.length,
+      y:points.reduce((sum,point)=>sum+point.y,0)/points.length};
+    assert.deepEqual(result.positions.get(hub.renderId),avg);
+    assert.equal(hub.relationId,'relation:letter');assert.equal(hub.memberRenderIds.length,2);
+  }
+  assert.equal(graph.relations.get('relation:letter').fields.alias,'通信别名');
+});
+
+test('automatic positions are deterministic and selection or filtering reuses one ELK layout',async()=>{
+  const original=layeredLayout.layout;let calls=0;
+  layeredLayout.layout=async input=>{calls++;return original(input);};
+  try{
+    const view=clone(base.views[0]);
+    for(const node of view.authoredDisplay.nodeDisplays){delete node.position;delete node.fixed;}
+    const prepared=await prepare(view),initial=composePreparedAuthoredSpatial(prepared);
+    assert.equal(calls,1);
+    const positions=[...initial.nodePositions.values()];
+    for(let i=0;i<positions.length;i++)for(let j=i+1;j<positions.length;j++)assert.ok(notOverlapping(positions[i],positions[j]));
+    assert.notDeepEqual(initial.nodePositions.get('node:a:letters'),initial.nodePositions.get('node:a:people'));
+    const selected=composePreparedAuthoredSpatial(prepared,{selectedNodeDisplayId:'node:a:letters'});
+    const hidden=composePreparedAuthoredSpatial(prepared,{sessionHiddenLayerIds:new Set(['layer:people'])});
+    assert.equal(calls,1);
+    assert.equal(selected.projection.nodes.filter(node=>node.state==='selected').length,1);
+    assert.ok(selected.projection.edges.filter(edge=>edge.state==='active').every(edge=>edge.nodeDisplayId==='node:a:letters'));
+    assert.equal(selected.projection.edges.filter(edge=>edge.state==='active').length,2);
+    assert.deepEqual(asEntries(hidden.nodePositions),asEntries(initial.nodePositions));
+    const firstA=initial.projection.nodes.find(node=>node.kind==='record'&&node.nodeDisplayId==='node:a:letters');
+    const hiddenA=hidden.projection.nodes.find(node=>node.kind==='record'&&node.nodeDisplayId==='node:a:letters');
+    assert.deepEqual(hiddenA.position,firstA.position);
+    const hiddenView=clone(view);hiddenView.authoredDisplay.layers[1].visible=false;
+    const reloaded=await prepare(hiddenView);
+    assert.deepEqual(asEntries(composePreparedAuthoredSpatial(reloaded).nodePositions),asEntries(initial.nodePositions));
+    const reordered=clone(view);reordered.authoredDisplay.layers.reverse();reordered.authoredDisplay.nodeDisplays.reverse();
+    reordered.authoredDisplay.relationDisplays.reverse();
+    for(const display of reordered.authoredDisplay.relationDisplays)display.branches.reverse();
+    const again=composePreparedAuthoredSpatial(await prepare(reordered));
+    assert.deepEqual(asEntries(again.nodePositions),asEntries(initial.nodePositions));
+    assert.deepEqual(asEntries(again.positions),asEntries(initial.positions));
+    assert.equal(calls,3);
+  }finally{layeredLayout.layout=original;}
+});
+
+test('explicit overlaps remain exact while automatic nodes avoid them and legacy constraints still reject overlaps',async()=>{
+  const problem={nodes:['a','b'],edges:[],constraints:[{kind:'fixed',id:'a',position:{x:10,y:20}},
+    {kind:'fixed',id:'b',position:{x:10,y:20}}]};
+  assert.ok((await layeredLayout.layout(problem)).conflicts.some(issue=>issue.includes('重叠')));
+  const view=clone(base.views[0]);
+  for(const node of view.authoredDisplay.nodeDisplays){delete node.position;delete node.fixed;}
+  view.authoredDisplay.nodeDisplays[0].position={x:10,y:20};view.authoredDisplay.nodeDisplays[0].fixed=true;
+  view.authoredDisplay.nodeDisplays[2].position={x:10,y:20};
+  const result=composePreparedAuthoredSpatial(await prepare(view));
+  assert.deepEqual(result.nodePositions.get('node:a:letters'),{x:10,y:20});
+  assert.deepEqual(result.nodePositions.get('node:a:people'),{x:10,y:20});
+  for(const id of ['node:b:letters','node:b:people'])assert.ok(notOverlapping(result.nodePositions.get(id),{x:10,y:20}));
+  assert.ok(notOverlapping(result.nodePositions.get('node:b:letters'),result.nodePositions.get('node:b:people')));
+});
+
+test('hidden cross-layer participants do not move surviving nodes or change the hub centroid basis',async()=>{
+  const view=clone(base.views[0]);
+  const display=view.authoredDisplay.relationDisplays[0];
+  display.branches.find(branch=>branch.role==='recipient').nodeDisplayId='node:b:people';
+  const prepared=await prepare(view),shown=composePreparedAuthoredSpatial(prepared);
+  const hidden=composePreparedAuthoredSpatial(prepared,{sessionHiddenLayerIds:new Set(['layer:people'])});
+  const findHub=result=>result.projection.nodes.find(node=>node.kind==='aggregate'&&node.displayId===display.id);
+  const shownHub=findHub(shown),hiddenHub=findHub(hidden);
+  assert.deepEqual(hiddenHub.position,shownHub.position);
+  assert.deepEqual(hiddenHub.memberRenderIds,shownHub.memberRenderIds);
+  assert.equal(hiddenHub.memberRenderIds.length,2);assert.equal(hiddenHub.visibleMemberRenderIds.length,1);
+  assert.ok(hiddenHub.memberRenderIds.every(id=>hidden.positions.has(id)));
+  const points=hiddenHub.memberRenderIds.map(id=>hidden.positions.get(id));
+  assert.deepEqual(hidden.positions.get(hiddenHub.renderId),{
+    x:points.reduce((sum,p)=>sum+p.x,0)/points.length,y:points.reduce((sum,p)=>sum+p.y,0)/points.length,
+  });
+  assert.deepEqual(hidden.projection.layers.map(layer=>layer.weightTarget),[1,0]);
+  const savedHidden=clone(view);savedHidden.authoredDisplay.layers[1].visible=false;
+  const afterReload=composePreparedAuthoredSpatial(await prepare(savedHidden));
+  assert.deepEqual(findHub(afterReload).position,shownHub.position);
+  const revealed=composePreparedAuthoredSpatial(await prepare(savedHidden),{sessionRevealedLayerIds:new Set(['layer:people'])});
+  assert.equal(revealed.projection.edges.length,6);
+});
+
+test('graph and view inputs are snapshots; selection and caller edits do not mutate prepared coordinates',async()=>{
+  const view=clone(base.views[0]),graph=snapshot(),before=clone(view);
+  const prepared=await prepare(view,graph);
+  view.authoredDisplay.nodeDisplays[0].position.x=9999;graph.records.get('person:a').fields.name='其他';
+  const result=composePreparedAuthoredSpatial(prepared,{selectedId:'person:a'});
+  assert.equal(result.nodePositions.get('node:a:letters').x,before.authoredDisplay.nodeDisplays[0].position.x);
+  assert.equal(result.projection.nodes.filter(node=>node.kind==='record'&&node.state==='selected').length,2);
+  const first=result.projection.nodes.find(node=>node.kind==='record');
+  result.positions.get(first.renderId).x=7777;
+  assert.notEqual(composePreparedAuthoredSpatial(prepared).positions.get(first.renderId).x,7777);
+});
+
+test('opaque or absent author fields retain the legacy fallback and do not invoke ELK',async()=>{
+  const original=layeredLayout.layout;let calls=0;
+  layeredLayout.layout=async input=>{calls++;return original(input);};
+  try{
+    const absent=await prepare({id:'plain',positions:{}});
+    const occupied=await prepare(base.views[1]);
+    assert.deepEqual(composePreparedAuthoredSpatial(absent),{status:'absent'});
+    assert.deepEqual(composePreparedAuthoredSpatial(occupied),{status:'occupied',value:base.views[1].authoredDisplay});
+    assert.equal(calls,0);
+  }finally{layeredLayout.layout=original;}
+});
+
+test('deleted relations remain diagnosed and author displays and source records stay unchanged',async()=>{
+  const graph=snapshot(),view=clone(base.views[0]),before=clone(view);
+  graph.relations.delete('relation:letter');
+  const result=composePreparedAuthoredSpatial(await prepare(view,graph));
+  assert.equal(result.projection.edges.length,0);
+  assert.equal(result.issues.filter(issue=>issue.kind==='relation-display'&&issue.reason==='relation-missing').length,2);
+  assert.deepEqual(view,before);assert.equal(result.projection.nodes.filter(node=>node.kind==='record').length,4);
+});
+
+test('arbitrary display IDs and empty author views have safe deterministic layout keys',async()=>{
+  const view=clone(base.views[0]);
+  for(const node of view.authoredDisplay.nodeDisplays){delete node.position;delete node.fixed;}
+  view.authoredDisplay.nodeDisplays.push({id:'__proto__',entityId:'person:a',layerId:'layer:letters'},
+    {id:'constructor',entityId:'person:a',layerId:'layer:letters'});
+  const result=composePreparedAuthoredSpatial(await prepare(view));
+  assert.ok(notOverlapping(result.nodePositions.get('__proto__'),result.nodePositions.get('constructor')));
+  assert.notDeepEqual(result.nodePositions.get('__proto__'),result.nodePositions.get('node:a:letters'));
+  const empty={id:'empty',positions:{},authoredDisplay:{format:'mailuo-authored-display',version:1,layers:[],nodeDisplays:[],relationDisplays:[]}};
+  const blank=composePreparedAuthoredSpatial(await prepare(empty));
+  assert.equal(blank.status,'authored');assert.deepEqual(blank.projection.nodes,[]);assert.deepEqual(blank.projection.layers,[]);
+  assert.deepEqual(blank.projection.researchCenter,[0,0,0]);
+});

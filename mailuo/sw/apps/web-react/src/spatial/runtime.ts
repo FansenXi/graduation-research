@@ -1,6 +1,7 @@
 import type {CameraRigLike, FrameStats, SceneMetrics, SpatialAdapterResult} from './contracts.js';
 import {emptyStats} from './quality.js';
 import type {SpatialProjection, Vec3} from '../../../../packages/spatial-engine/src/index.js';
+import type {RelationLineHit} from '../network-display.js';
 
 export interface RuntimeNodeFrame {
   position:Vec3;
@@ -28,7 +29,8 @@ export class SpatialRuntime {
   hoveredRenderId:string|null=null;
   selectedRenderId:string|null=null;
   selectedRelationId:string|null=null;
-  pickRelation:((point:{x:number;y:number},accept:(id:string)=>boolean)=>string|null)|null=null;
+  selectedRelationRenderId:string|null=null;
+  pickRelation:((point:{x:number;y:number},accept:(id:string)=>boolean)=>RelationLineHit[])|null=null;
   /** Macro records temporarily emphasized by a multi-anchor re-mapping (0..1). */
   emphasizedIds:Map<string,number>=new Map();
   /** Debug/A-B switch: cross-layer mapping guides (stems). */

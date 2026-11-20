@@ -14,6 +14,8 @@ export interface LocalLayoutProblem {
   nodes:string[];
   edges:{source:string;target:string}[];
   constraints:LayoutConstraint[];
+  /** Preserve intentionally coincident authored positions; automatic nodes still avoid them. */
+  allowOverlappingFixed?:boolean;
 }
 export interface LocalLayoutResult {
   positions:Record<string,Position>;
@@ -26,7 +28,7 @@ export interface LocalLayoutAdapter {
 
 export const layeredLayout:LocalLayoutAdapter={
   id:'elk-layered',
-  async layout({nodes,edges,constraints}){
+  async layout({nodes,edges,constraints,allowOverlappingFixed=false}){
     const ids=new Set(nodes),conflicts:string[]=[];
     const fixed=new Map<string,Position>();
     const links=edges.map(edge=>({...edge}));
@@ -68,7 +70,7 @@ export const layeredLayout:LocalLayoutAdapter={
       node.id,fixed.get(node.id)??{x:center.x+(node.x??0)+36-(result.width??0)/2,y:center.y+(node.y??0)+22-(result.height??0)/2},
     ]));
     const overlaps=(first:Position,second:Position)=>Math.abs(first.x-second.x)<72&&Math.abs(first.y-second.y)<44;
-    for(const [id,point] of fixed)for(const [other,candidate] of fixed){
+    if(!allowOverlappingFixed)for(const [id,point] of fixed)for(const [other,candidate] of fixed){
       if(id<other&&overlaps(point,candidate))conflicts.push('固定位置发生重叠 '+id+' / '+other);
     }
     const occupied=[...fixed.values()];

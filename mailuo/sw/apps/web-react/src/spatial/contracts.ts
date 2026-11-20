@@ -6,6 +6,7 @@ import type {
 } from '../../../../packages/spatial-engine/src/index.js';
 import type {ConnectionExpansionConfig, PresentationConfig} from '../../../../packages/presentation-engine/src/index.js';
 import type {GraphProjection} from '../../../../packages/core-model/src/index.js';
+import type {SelectRelationLine} from '../network-display.js';
 
 export type QualityTier='lite'|'2d';
 export type RendererMode='3d'|'2d';
@@ -109,6 +110,7 @@ export interface LabelRecord {
 }
 
 export interface SpatialAdapterResult {
+  authoredLayers?:boolean;
   recordLabel:(id:string)=>string|undefined;
   projection:SpatialProjection;
   labels:Map<string,LabelRecord>;
@@ -244,8 +246,9 @@ export interface SpatialCanvasProps {
   handleRef:{current:SpatialHandle|null};
   onSelect:(recordId:string|null)=>void;
   selectedRelationId?:string|null;
+  selectedRelationRenderId?:string|null;
   relationIds?:ReadonlySet<string>;
-  onSelectRelation?:(id:string,screenRatio:number)=>void;
+  onSelectRelation?:SelectRelationLine;
   suppressDoubleSelectNavigation?:boolean;
   onHover?:(recordId:string|null)=>void;
   onSemanticZoom:(zoom:number)=>void;
@@ -269,6 +272,7 @@ export interface SpatialWorkspaceProps {
   /** Optional data-level organization artifact (lineages) loaded from the pack. */
   organization?:DataOrganization;
   graph:GraphProjection;
+  authoredProjection?:SpatialProjection;
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
   selectedId:string|null;
@@ -279,7 +283,8 @@ export interface SpatialWorkspaceProps {
   reducedMotion:boolean;
   onSelect:(recordId:string|null)=>void;
   selectedRelationId?:string|null;
-  onSelectRelation?:(id:string,screenRatio:number)=>void;
+  selectedRelationRenderId?:string|null;
+  onSelectRelation?:SelectRelationLine;
   suppressDoubleSelectNavigation?:boolean;
   onSemanticZoom:(zoom:number)=>void;
   onLevelChange:(level:string)=>void;

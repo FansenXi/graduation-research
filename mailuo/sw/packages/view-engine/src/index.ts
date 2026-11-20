@@ -1,4 +1,7 @@
 import type {ViewDefinition,ID} from '../../core-model/src/index.js';
+import {AUTHORED_DISPLAY_KEY,inspectAuthoredDisplay,introducedAuthoredDisplayIssues,isAuthoredDisplayMarker,
+  type AuthoredDisplayGraph} from './authored-display.js';
+export * from './authored-display.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
 export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown};
 export interface ViewSession {format:'mailuo-view-session';version:1;current:ViewDefinition;past:ViewDefinition[];future:ViewDefinition[];history:ViewRevision[];revision:number;}
@@ -11,19 +14,34 @@ export class ViewEditor {
   private validate(view:ViewDefinition){
     if(typeof view?.id!=='string'||!view.id.trim()||!view.positions||typeof view.positions!=='object'||Array.isArray(view.positions))throw Error('invalid view');
     for(const [id,p] of Object.entries(view.positions))if(!id||!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))throw Error(`invalid position ${id}`);
+    inspectAuthoredDisplay(view);
   }
   get view(){return copy(this.current);}
   get canUndo(){return !!this.past.length;}
   get canRedo(){return !!this.future.length;}
-  transact(ops:ViewOp[]){
+  transact(ops:ViewOp[],graph?:AuthoredDisplayGraph){
     if(!ops.length)throw Error('empty view transaction');
     const next=copy(this.current),ids:ID[]=[];
     for(const op of ops){
       if(op.type==='position.set'){next.positions[op.id]={x:op.x,y:op.y};ids.push(op.id);}
       else if(op.type==='position.remove'){delete next.positions[op.id];ids.push(op.id);}
-      else {if(['id','positions'].includes(op.key))throw Error('reserved view setting');next[op.key]=copy(op.value);ids.push(op.key);}
+      else {
+        if(['id','positions'].includes(op.key))throw Error('reserved view setting');
+        if(op.key===AUTHORED_DISPLAY_KEY&&Object.hasOwn(next,op.key)&&!isAuthoredDisplayMarker(next[op.key])&&isAuthoredDisplayMarker(op.value))
+          throw Error('authoredDisplay field is occupied by an unrecognized value');
+        next[op.key]=copy(op.value);ids.push(op.key);
+      }
     }
-    this.validate(next);this.past.push(this.current);this.current=next;this.future=[];this.revision++;
+    this.validate(next);
+    if(ops.some(op=>op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
+      const before=inspectAuthoredDisplay(this.current),after=inspectAuthoredDisplay(next);
+      if(after.status==='authored'){
+        if(!graph)throw Error('authoredDisplay edits require the current graph snapshot');
+        const introduced=introducedAuthoredDisplayIssues(before.status==='authored'?before.config:undefined,after.config,graph);
+        if(introduced.length)throw Error(`authoredDisplay introduces invalid references: ${JSON.stringify(introduced)}`);
+      }
+    }
+    this.past.push(this.current);this.current=next;this.future=[];this.revision++;
     this.history.push({revision:this.revision,op:ops.map(o=>o.type).join(','),ids});
   }
   undo(){const prior=this.past.pop();if(!prior)return false;this.future.push(this.current);this.current=prior;return true;}

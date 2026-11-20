@@ -55,6 +55,15 @@ export interface ProjectionPlugin {id:string;project(records:ReadonlyMap<ID,Reco
 export interface AuthoredNodeDisplay {id:string;entityId:ID;layerId:string;}
 export interface AuthoredRelationBranch {id:string;role:string;participantId:ID;nodeDisplayId:string;}
 export interface AuthoredRelationDisplay {id:string;relationId:ID;layerId:string;branches:readonly AuthoredRelationBranch[];}
+/** Optional, explicitly marked author-view extension; unrelated view fields remain opaque. */
+export interface AuthoredLayer {id:string;name:string;visible:boolean;}
+export interface AuthoredViewNodeDisplay extends AuthoredNodeDisplay {position?:{x:number;y:number};fixed?:boolean;}
+export interface AuthoredDisplayConfig {
+  format:'mailuo-authored-display';version:1;
+  layers:readonly AuthoredLayer[];
+  nodeDisplays:readonly AuthoredViewNodeDisplay[];
+  relationDisplays:readonly AuthoredRelationDisplay[];
+}
 /** Branch IDs are scoped to a display, and display IDs are scoped to the input view. */
 export interface DisplayTarget {displayId:string;branchId?:string;}
 /** Override payload is opaque: the projector only checks its target. */

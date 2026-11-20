@@ -1,0 +1,50 @@
+import type {AuthoredDisplayConfig,AuthoredGraphProjection,DisplayTarget,ViewDefinition} from '../../core-model/src/index.js';
+import {diagnoseAuthoredDisplay,inspectAuthoredDisplay,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
+import {projectAuthoredDisplays} from './authored-displays.js';
+
+export interface AuthoredViewProjectionOptions {
+  /** Temporary visibility changes are session inputs and never rewrite the authored layer. */
+  sessionRevealedLayerIds?:ReadonlySet<string>;
+  sessionHiddenLayerIds?:ReadonlySet<string>;
+  visibleNodeDisplayIds?:ReadonlySet<string>;
+  visibleRelationDisplayIds?:ReadonlySet<string>;
+  invalidatedTargets?:readonly DisplayTarget[];
+}
+export type AuthoredViewProjectionResult=
+  |{status:'absent'}
+  |{status:'occupied';value:unknown}
+  |{status:'authored';config:AuthoredDisplayConfig;projection:AuthoredGraphProjection;issues:AuthoredDisplayIssue[]};
+
+/** Resolve an author view without mutating it; callers can fall back when the slot is absent or occupied. */
+export function projectAuthoredView(view:ViewDefinition,graph:AuthoredDisplayGraph,
+  options:AuthoredViewProjectionOptions={}):AuthoredViewProjectionResult {
+  const inspected=inspectAuthoredDisplay(view);
+  if(inspected.status!=='authored')return inspected;
+  const {config}=inspected;
+  const visibleLayers=new Set(config.layers.filter(layer=>
+    (layer.visible||(options.sessionRevealedLayerIds?.has(layer.id)??false))&&!(options.sessionHiddenLayerIds?.has(layer.id)??false),
+  ).map(layer=>layer.id));
+  const visibleNodeDisplayIds=new Set(config.nodeDisplays.filter(node=>visibleLayers.has(node.layerId)&&
+    (options.visibleNodeDisplayIds?.has(node.id)??true)).map(node=>node.id));
+  const visibleRelationDisplayIds=new Set(config.relationDisplays.filter(display=>visibleLayers.has(display.layerId)&&
+    (options.visibleRelationDisplayIds?.has(display.id)??true)).map(display=>display.id));
+  const projection=projectAuthoredDisplays({viewId:view.id,records:graph.records,relations:graph.relations,
+    nodeDisplays:config.nodeDisplays,relationDisplays:config.relationDisplays,visibleNodeDisplayIds,visibleRelationDisplayIds,
+    invalidatedTargets:options.invalidatedTargets});
+  const issues=diagnoseAuthoredDisplay(config,graph);
+  // A missing author layer is a lost target, not a visibility filter. Carry its affected display
+  // or branch identities forward so an explicit prior state can prevent silent reattachment.
+  const targets=new Map(projection.invalidatedTargets.map(target=>[targetKey(target),target]));
+  for(const issue of issues){
+    if(issue.kind==='relation-display'&&issue.reason==='layer-missing'&&issue.displayId){
+      const target={displayId:issue.displayId};targets.set(targetKey(target),target);
+    }else if(issue.kind==='branch'&&issue.reason==='node-layer-missing'&&issue.displayId&&issue.branchId){
+      const target={displayId:issue.displayId,branchId:issue.branchId};targets.set(targetKey(target),target);
+    }
+  }
+  projection.invalidatedTargets=[...targets.values()];
+  return {status:'authored',config,projection,issues};
+}
+
+const targetKey=(target:DisplayTarget)=>JSON.stringify(target.branchId===undefined
+  ?['display',target.displayId]:['branch',target.displayId,target.branchId]);

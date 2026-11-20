@@ -1,4 +1,6 @@
 import type {GraphProjection,ViewDefinition,ID} from '../../core-model/src/index.js';
+export {layoutAuthoredDisplays} from './authored-layout.js';
+export type {AuthoredDisplayLayout} from './authored-layout.js';
 export type Position={x:number;y:number};
 export interface LayoutContext {anchorId?:ID;minDistance?:number;searchRadius?:number;}
 export interface LayoutPlugin {id:string;compute(projection:GraphProjection,view:ViewDefinition,context?:LayoutContext):ViewDefinition;}

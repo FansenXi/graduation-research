@@ -6,13 +6,13 @@ import type {SpatialEdge} from '../../../../../packages/spatial-engine/src/index
 import type {RuntimeNodeFrame} from '../runtime.js';
 import {resolveEdgeToneColor} from '../../presentation.js';
 import {visualTokens} from '../visual-tokens.js';
-import {relationWeight,segmentDistanceSquared} from '../../network-display.js';
+import {closestRelationLines,relationWeight,segmentDistanceSquared,type RelationLineHit} from '../../network-display.js';
 
 export interface EdgeFieldHandle {
   update: (edges: SpatialEdge[], frames: Map<string, RuntimeNodeFrame>, dtSeconds: number, timeSeconds: number,
-    reducedMotion: boolean,detailWeight:number,selectedRelationId:string|null) => void;
+    reducedMotion: boolean,detailWeight:number,selectedRelationId:string|null,selectedRenderId:string|null) => void;
   counts: () => number;
-  pick: (point:{x:number;y:number},accept:(id:string)=>boolean)=>string|null;
+  pick: (point:{x:number;y:number},accept:(id:string,renderId:string)=>boolean)=>RelationLineHit[];
 }
 
 interface EdgeFieldProps {
@@ -174,7 +174,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
   }, [geometry, materials, skeletonGeometry, skeletonMaterial]);
 
   useImperativeHandle(ref, () => ({
-    update(edges, frames, dtSeconds, timeSeconds, reducedMotion,detailWeight,selectedRelationId) {
+    update(edges, frames, dtSeconds, timeSeconds, reducedMotion,detailWeight,selectedRelationId,selectedRenderId) {
       for (const material of materials) {
         material.uniforms.uTime!.value = timeSeconds;
         material.uniforms.uReduced!.value = reducedMotion ? 1 : 0;
@@ -186,7 +186,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
       for (const edge of edges) {
         const fromLevel = levels.get(edge.endpointRenderIds[0]!) ?? 0;
         const toLevel = levels.get(edge.endpointRenderIds[1]!) ?? 0;
-        const selected=edge.relationId===selectedRelationId;
+        const selected=selectedRenderId?edge.renderId===selectedRenderId:edge.relationId===selectedRelationId;
         if(relationWeight(detailWeight,fromLevel,toLevel,selected)<.035)continue;
         const isSkeleton = fromLevel === 0 && toLevel === 0 && edge.state !== 'active'&&!selected;
         (isSkeleton ? skeleton : detail).push(edge);
@@ -278,7 +278,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
         const toFrame = frames.get(edge.endpointRenderIds[1]!);
         const from = fromFrame?.position, to = toFrame?.position;
         const currentActive = activeWeights.current.get(edge.renderId) ?? 0;
-        const selected=edge.relationId===selectedRelationId;
+        const selected=selectedRenderId?edge.renderId===selectedRenderId:edge.relationId===selectedRelationId;
         const nextActive = currentActive + ((selected||edge.state === 'active' ? 1 : 0) - currentActive) * smoothing;
         activeWeights.current.set(edge.renderId, nextActive);
         const missing = !from || !to;
@@ -331,7 +331,7 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
     },
     counts: () => count.current.vertices,
     pick(point,accept) {
-      let hit:string|null=null,best=9**2;
+      const hits:RelationLineHit[]=[];
       const from=new THREE.Vector3(),to=new THREE.Vector3();
       const screen=(vector:THREE.Vector3,positions:Float32Array,offset:number)=>{
         vector.fromArray(positions,offset).project(viewCamera);
@@ -339,26 +339,26 @@ export const EdgeField = forwardRef<EdgeFieldHandle, EdgeFieldProps>(function Ed
         vector.set((vector.x*.5+.5)*size.width,(-vector.y*.5+.5)*size.height,vector.z);
         return true;
       };
-      function consider(id:string,positions:Float32Array,offset:number){
+      function consider(edge:SpatialEdge,positions:Float32Array,offset:number){
         if(!screen(from,positions,offset)||!screen(to,positions,offset+3)||from.distanceToSquared(to)<1)return;
-        const distance=segmentDistanceSquared(point,from,to);
-        if(distance<best){best=distance;hit=id;}
+        const distanceSquared=segmentDistanceSquared(point,from,to);
+        if(distanceSquared<81)hits.push({relationId:edge.relationId,renderId:edge.renderId,distanceSquared});
       }
       const {positions,alphas}=buffers.current;
       drawn.current.detail.forEach((edge,index)=>{
-        if(!accept(edge.relationId))return;
+        if(!accept(edge.relationId,edge.renderId))return;
         for(let segment=0;segment<segments;segment++){
           const vertex=2*(index*segments+segment);
-          if(Math.min(alphas[vertex]!,alphas[vertex+1]!)>.03)consider(edge.relationId,positions,vertex*3);
+          if(Math.min(alphas[vertex]!,alphas[vertex+1]!)>.03)consider(edge,positions,vertex*3);
         }
       });
       const skeleton=skeletonArrays.current;
       drawn.current.skeleton.forEach((edge,index)=>{
         const offset=index*6;
-        if(accept(edge.relationId)&&Math.max(...skeleton.colors.subarray(offset,offset+3))>.08)
-          consider(edge.relationId,skeleton.positions,offset);
+        if(accept(edge.relationId,edge.renderId)&&Math.max(...skeleton.colors.subarray(offset,offset+3))>.08)
+          consider(edge,skeleton.positions,offset);
       });
-      return hit;
+      return closestRelationLines(hits);
     },
   }), [adapter, camera, geometry, levels, materials, segments, size.height, size.width, skeletonGeometry, viewCamera]);
 
