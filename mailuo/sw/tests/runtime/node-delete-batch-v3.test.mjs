@@ -90,6 +90,10 @@ test('the batch checks original revisions and rejects stale preview or invalid s
   const before=await workspace(),plan=await commands.previewNodeDeletionBatchV3(before,batch);
   const changed=structuredClone(before);changed.views[0].label='其他编辑';
   await assert.rejects(commands.stageNodeDeletionBatchV3(changed,plan),/changed/);
+  const changedOperation=structuredClone(plan);changedOperation.operation.items[0].id='person:a';
+  await assert.rejects(commands.stageNodeDeletionBatchV3(before,changedOperation),/preview changed/);
+  const changedSummary=structuredClone(plan);changedSummary.deletions[0].recordLabel='不同的预览';
+  await assert.rejects(commands.stageNodeDeletionBatchV3(before,changedSummary),/preview changed/);
   for(const items of [[],[{id:'person:b'},{id:'person:b'}],[{id:'missing'}],[{id:'person:b',expectedRevision:1}],
     [{id:'person:b',unknown:true}]]){
     await assert.rejects(commands.previewNodeDeletionBatchV3(before,{type:batch.type,items}));

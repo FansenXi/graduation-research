@@ -513,6 +513,7 @@ export async function previewNodeDeletionBatchV3(base:unknown,operation:NodeDele
 export async function stageNodeDeletionBatchV3(base:unknown,preview:NodeDeletionBatchPreview){
   if(!same(base,preview.baseline))throw Error('workspace changed since deletion preview');
   const prepared=await prepareNodeDeletionBatchV3(base,preview.operation);
+  if(!same(preview,prepared.plan))throw Error('deletion preview changed');
   if(!prepared.plan.canCommit)throw Error(`deletion has unresolved conflicts: ${JSON.stringify(prepared.plan.blockedDeletions)}`);
   const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,
     before:structuredClone(prepared.plan.baseline),after:structuredClone(prepared.workspace)};
