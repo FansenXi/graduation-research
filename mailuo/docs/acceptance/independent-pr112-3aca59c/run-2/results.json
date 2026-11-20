@@ -1,0 +1,79 @@
+{
+  "browser": "157.0.4341.42",
+  "origin": "http://127.0.0.1:19285",
+  "originalSha": "3bb8adad7d81433b76333a55883ea42c75ea7a226161557fb2d0ba3c945e7fa6",
+  "results": [
+    {
+      "case": "recovery-and-cache",
+      "details": {
+        "oldKey": "workspace:project-copy-test",
+        "newKey": "workspace:f4602f60-2da6-420e-a9d6-f677c567318b",
+        "originalSha": "3bb8adad7d81433b76333a55883ea42c75ea7a226161557fb2d0ba3c945e7fa6",
+        "recoveredSha": "15450cbe3d438058e8d79e646a6885108181e73f3a0cc7cbae630350d6c30118",
+        "wrongSourceRejected": true,
+        "attachmentSha": "648296e6ac8d8038f868b977459c3dc3adec00ae5dbcd0037e1998c212cae319",
+        "vendorSha": "8be80a5c9cc42442f0782c405bcad7404408468c86d4542a21d2852debee3ff2"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "workspace-key-collision",
+      "details": {
+        "oldKey": "workspace:project-copy-test",
+        "collidingKey": "workspace:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "priorAndSentinelUnchanged": true,
+        "noSourceMetadata": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "metadata-source-collision",
+      "details": [
+        {
+          "kind": "metadata",
+          "key": "workspace:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "error": "ConstraintError: Key already exists in the object store.",
+          "workspaceNotCreated": true,
+          "sentinelUnchanged": true
+        },
+        {
+          "kind": "source",
+          "key": "workspace:cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "error": "ConstraintError: Key already exists in the object store.",
+          "workspaceNotCreated": true,
+          "sentinelUnchanged": true
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "case": "prepare-race",
+      "details": {
+        "oldKey": "workspace:project-copy-test",
+        "unadoptedKey": "workspace:ca37605f-e2c1-4784-87e6-24f81cb7c6e0",
+        "liveEdit": "刷新前修改",
+        "previousCacheIntact": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "unmount-during-prepare",
+      "details": {
+        "oldKey": "workspace:project-copy-test",
+        "workspaceNotAdopted": true,
+        "previousCacheIntact": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "missing-recovery-source",
+      "details": {
+        "key": "workspace:99084f05-200b-4d1a-961f-b54372c9f8f0",
+        "simulatedMissingSourceDeclaration": true,
+        "downloads": 0,
+        "liveEditPreserved": true
+      },
+      "status": "PASS"
+    }
+  ]
+}

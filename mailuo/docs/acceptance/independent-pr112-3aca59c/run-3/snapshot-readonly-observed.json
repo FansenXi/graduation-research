@@ -1,0 +1,16 @@
+{
+  "key": "workspace:f7da32fb-4104-4ecb-844b-e6cdbf4b3b5f",
+  "snapshotSha": "1c1b0d33650f8bd97807c0f76e5a208725cd993e342cb3f0758277c3fb36b081",
+  "source": {
+    "format": "mailuo-project-cache-source",
+    "version": 1,
+    "projectId": "qa:project112",
+    "originalSha256": "1c1b0d33650f8bd97807c0f76e5a208725cd993e342cb3f0758277c3fb36b081"
+  },
+  "beforeDisabled": true,
+  "afterDisabled": false,
+  "beforeCount": 4,
+  "afterCount": 6,
+  "recoveryExportRejected": true,
+  "originalUnchanged": true
+}

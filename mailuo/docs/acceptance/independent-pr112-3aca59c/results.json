@@ -1,0 +1,59 @@
+{
+  "browser": "157.0.4341.42",
+  "origin": "http://127.0.0.1:19285",
+  "originalSha": "25773a9357a0c469469acdc756b75ab1e9acbc16ab13be1e1e763e762829730b",
+  "results": [
+    {
+      "case": "recovery-and-cache",
+      "details": {
+        "oldKey": "workspace:project-copy-test",
+        "newKey": "workspace:48b7079c-13a3-4e9d-9386-c452a56e0974",
+        "originalSha": "25773a9357a0c469469acdc756b75ab1e9acbc16ab13be1e1e763e762829730b",
+        "recoveredSha": "7dc1b3c3be7664c1905b4229730f1f8fa5ea2117be31872c6510255c07cf6043",
+        "wrongSourceRejected": true,
+        "attachmentSha": "648296e6ac8d8038f868b977459c3dc3adec00ae5dbcd0037e1998c212cae319",
+        "vendorSha": "8be80a5c9cc42442f0782c405bcad7404408468c86d4542a21d2852debee3ff2"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "workspace-key-collision",
+      "details": {
+        "oldKey": "workspace:project-copy-test",
+        "collidingKey": "workspace:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "priorAndSentinelUnchanged": true,
+        "noSourceMetadata": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "prepare-race",
+      "details": {
+        "oldKey": "workspace:project-copy-test",
+        "unadoptedKey": "workspace:b82cc14c-d6eb-4ed4-985a-a8e3de01758e",
+        "liveEdit": "刷新前修改",
+        "previousCacheIntact": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "unmount-during-prepare",
+      "details": {
+        "oldKey": "workspace:project-copy-test",
+        "workspaceNotAdopted": true,
+        "previousCacheIntact": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "missing-recovery-source",
+      "details": {
+        "key": "workspace:9e8402b4-a0a6-4e04-b3a3-e690560bed9a",
+        "simulatedMissingSourceDeclaration": true,
+        "downloads": 0,
+        "liveEditPreserved": true
+      },
+      "status": "PASS"
+    }
+  ]
+}

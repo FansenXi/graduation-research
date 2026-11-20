@@ -1,0 +1,1912 @@
+{
+  "oldKey": "workspace:project-copy-test",
+  "newKey": "workspace:b42f0272-74eb-45b5-a23d-01acb344b3db",
+  "oldValue": {
+    "id": "workspace:project-copy-test",
+    "implicitView": true,
+    "session": {
+      "format": "mailuo-session",
+      "formatVersion": 1,
+      "current": {
+        "schema": {
+          "recordTypes": [
+            {
+              "id": "record.default",
+              "version": 1,
+              "label": "默认空类型",
+              "fields": [
+                {
+                  "id": "name",
+                  "label": "名称",
+                  "dataType": "string"
+                }
+              ]
+            }
+          ],
+          "relationTypes": [
+            {
+              "id": "relation.default",
+              "version": 1,
+              "label": "待分类关系",
+              "roles": {
+                "source": {
+                  "min": 1,
+                  "max": 1,
+                  "label": "起点"
+                },
+                "target": {
+                  "min": 1,
+                  "max": 1,
+                  "label": "终点"
+                }
+              },
+              "fields": []
+            }
+          ]
+        },
+        "records": [
+          {
+            "id": "record:a",
+            "typeId": "record.default",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "甲"
+            },
+            "revision": 1
+          },
+          {
+            "id": "record:b",
+            "typeId": "record.default",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "乙"
+            },
+            "legacy": {
+              "note": "保留"
+            },
+            "revision": 1
+          }
+        ],
+        "relations": [
+          {
+            "id": "relation:a-b",
+            "typeId": "relation.default",
+            "schemaVersion": 1,
+            "roles": {
+              "source": [
+                "record:a"
+              ],
+              "target": [
+                "record:b"
+              ]
+            },
+            "fields": {},
+            "revision": 1
+          }
+        ],
+        "sources": [
+          {
+            "id": "source:letter",
+            "title": "原始记录",
+            "uri": "archive:letter",
+            "metadata": {
+              "archiveId": "A-1",
+              "tags": [
+                "原件"
+              ]
+            }
+          }
+        ],
+        "revision": 3
+      },
+      "past": [
+        {
+          "schema": {
+            "recordTypes": [],
+            "relationTypes": []
+          },
+          "records": [],
+          "relations": [],
+          "sources": [],
+          "revision": 0
+        },
+        {
+          "schema": {
+            "recordTypes": [
+              {
+                "id": "record.default",
+                "version": 1,
+                "label": "默认空类型",
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": "名称",
+                    "dataType": "string"
+                  }
+                ]
+              }
+            ],
+            "relationTypes": []
+          },
+          "records": [
+            {
+              "id": "record:a",
+              "typeId": "record.default",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "甲"
+              },
+              "revision": 1
+            }
+          ],
+          "relations": [],
+          "sources": [],
+          "revision": 1
+        },
+        {
+          "schema": {
+            "recordTypes": [
+              {
+                "id": "record.default",
+                "version": 1,
+                "label": "默认空类型",
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": "名称",
+                    "dataType": "string"
+                  }
+                ]
+              }
+            ],
+            "relationTypes": []
+          },
+          "records": [
+            {
+              "id": "record:a",
+              "typeId": "record.default",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "甲"
+              },
+              "revision": 1
+            },
+            {
+              "id": "record:b",
+              "typeId": "record.default",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "乙"
+              },
+              "legacy": {
+                "note": "保留"
+              },
+              "revision": 1
+            }
+          ],
+          "relations": [],
+          "sources": [
+            {
+              "id": "source:letter",
+              "title": "原始记录",
+              "uri": "archive:letter",
+              "metadata": {
+                "archiveId": "A-1",
+                "tags": [
+                  "原件"
+                ]
+              }
+            }
+          ],
+          "revision": 2
+        }
+      ],
+      "future": [],
+      "history": [
+        {
+          "id": "revision:1",
+          "revision": 1,
+          "commandType": "schema.publish,record.upsert",
+          "changedIds": [
+            "schema:record.default",
+            "record:a"
+          ],
+          "at": "2026-11-20T12:51:30.976Z"
+        },
+        {
+          "id": "revision:2",
+          "revision": 2,
+          "commandType": "record.upsert,source.upsert",
+          "changedIds": [
+            "record:b",
+            "source:letter"
+          ],
+          "at": "2026-11-20T12:51:30.977Z"
+        },
+        {
+          "id": "revision:3",
+          "revision": 3,
+          "commandType": "schema.relation.publish,relation.upsert",
+          "changedIds": [
+            "relation-schema:relation.default",
+            "relation:a-b"
+          ],
+          "at": "2026-11-20T12:51:30.977Z"
+        }
+      ]
+    },
+    "viewSession": {
+      "format": "mailuo-view-session",
+      "version": 1,
+      "current": {
+        "id": "default",
+        "positions": {},
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:one",
+              "name": "研究层",
+              "visible": true
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "display:a",
+              "entityId": "record:a",
+              "layerId": "layer:one",
+              "position": {
+                "x": 10,
+                "y": 20
+              }
+            },
+            {
+              "id": "display:b",
+              "entityId": "record:b",
+              "layerId": "layer:one",
+              "position": {
+                "x": 50,
+                "y": 60
+              }
+            }
+          ],
+          "relationDisplays": [
+            {
+              "id": "display:relation",
+              "relationId": "relation:a-b",
+              "layerId": "layer:one",
+              "branches": [
+                {
+                  "id": "branch:source",
+                  "role": "source",
+                  "participantId": "record:a",
+                  "nodeDisplayId": "display:a"
+                },
+                {
+                  "id": "branch:target",
+                  "role": "target",
+                  "participantId": "record:b",
+                  "nodeDisplayId": "display:b"
+                }
+              ]
+            }
+          ],
+          "extension": {
+            "keep": [
+              "用户图层扩展"
+            ]
+          }
+        }
+      },
+      "past": [
+        {
+          "id": "default",
+          "positions": {}
+        }
+      ],
+      "future": [],
+      "history": [
+        {
+          "revision": 1,
+          "op": "view.setting",
+          "ids": [
+            "authoredDisplay"
+          ]
+        }
+      ],
+      "revision": 1
+    },
+    "organization": null,
+    "contexts": []
+  },
+  "oldAfter": {
+    "id": "workspace:project-copy-test",
+    "implicitView": true,
+    "session": {
+      "format": "mailuo-session",
+      "formatVersion": 1,
+      "current": {
+        "schema": {
+          "recordTypes": [
+            {
+              "id": "record.default",
+              "version": 1,
+              "label": "默认空类型",
+              "fields": [
+                {
+                  "id": "name",
+                  "label": "名称",
+                  "dataType": "string"
+                }
+              ]
+            }
+          ],
+          "relationTypes": [
+            {
+              "id": "relation.default",
+              "version": 1,
+              "label": "待分类关系",
+              "roles": {
+                "source": {
+                  "min": 1,
+                  "max": 1,
+                  "label": "起点"
+                },
+                "target": {
+                  "min": 1,
+                  "max": 1,
+                  "label": "终点"
+                }
+              },
+              "fields": []
+            }
+          ]
+        },
+        "records": [
+          {
+            "id": "record:a",
+            "typeId": "record.default",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "甲"
+            },
+            "revision": 1
+          },
+          {
+            "id": "record:b",
+            "typeId": "record.default",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "乙"
+            },
+            "legacy": {
+              "note": "保留"
+            },
+            "revision": 1
+          }
+        ],
+        "relations": [
+          {
+            "id": "relation:a-b",
+            "typeId": "relation.default",
+            "schemaVersion": 1,
+            "roles": {
+              "source": [
+                "record:a"
+              ],
+              "target": [
+                "record:b"
+              ]
+            },
+            "fields": {},
+            "revision": 1
+          }
+        ],
+        "sources": [
+          {
+            "id": "source:letter",
+            "title": "原始记录",
+            "uri": "archive:letter",
+            "metadata": {
+              "archiveId": "A-1",
+              "tags": [
+                "原件"
+              ]
+            }
+          }
+        ],
+        "revision": 3
+      },
+      "past": [
+        {
+          "schema": {
+            "recordTypes": [],
+            "relationTypes": []
+          },
+          "records": [],
+          "relations": [],
+          "sources": [],
+          "revision": 0
+        },
+        {
+          "schema": {
+            "recordTypes": [
+              {
+                "id": "record.default",
+                "version": 1,
+                "label": "默认空类型",
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": "名称",
+                    "dataType": "string"
+                  }
+                ]
+              }
+            ],
+            "relationTypes": []
+          },
+          "records": [
+            {
+              "id": "record:a",
+              "typeId": "record.default",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "甲"
+              },
+              "revision": 1
+            }
+          ],
+          "relations": [],
+          "sources": [],
+          "revision": 1
+        },
+        {
+          "schema": {
+            "recordTypes": [
+              {
+                "id": "record.default",
+                "version": 1,
+                "label": "默认空类型",
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": "名称",
+                    "dataType": "string"
+                  }
+                ]
+              }
+            ],
+            "relationTypes": []
+          },
+          "records": [
+            {
+              "id": "record:a",
+              "typeId": "record.default",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "甲"
+              },
+              "revision": 1
+            },
+            {
+              "id": "record:b",
+              "typeId": "record.default",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "乙"
+              },
+              "legacy": {
+                "note": "保留"
+              },
+              "revision": 1
+            }
+          ],
+          "relations": [],
+          "sources": [
+            {
+              "id": "source:letter",
+              "title": "原始记录",
+              "uri": "archive:letter",
+              "metadata": {
+                "archiveId": "A-1",
+                "tags": [
+                  "原件"
+                ]
+              }
+            }
+          ],
+          "revision": 2
+        }
+      ],
+      "future": [],
+      "history": [
+        {
+          "id": "revision:1",
+          "revision": 1,
+          "commandType": "schema.publish,record.upsert",
+          "changedIds": [
+            "schema:record.default",
+            "record:a"
+          ],
+          "at": "2026-11-20T12:51:30.976Z"
+        },
+        {
+          "id": "revision:2",
+          "revision": 2,
+          "commandType": "record.upsert,source.upsert",
+          "changedIds": [
+            "record:b",
+            "source:letter"
+          ],
+          "at": "2026-11-20T12:51:30.977Z"
+        },
+        {
+          "id": "revision:3",
+          "revision": 3,
+          "commandType": "schema.relation.publish,relation.upsert",
+          "changedIds": [
+            "relation-schema:relation.default",
+            "relation:a-b"
+          ],
+          "at": "2026-11-20T12:51:30.977Z"
+        }
+      ]
+    },
+    "viewSession": {
+      "format": "mailuo-view-session",
+      "version": 1,
+      "current": {
+        "id": "default",
+        "positions": {},
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:one",
+              "name": "研究层",
+              "visible": true
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "display:a",
+              "entityId": "record:a",
+              "layerId": "layer:one",
+              "position": {
+                "x": 10,
+                "y": 20
+              }
+            },
+            {
+              "id": "display:b",
+              "entityId": "record:b",
+              "layerId": "layer:one",
+              "position": {
+                "x": 50,
+                "y": 60
+              }
+            }
+          ],
+          "relationDisplays": [
+            {
+              "id": "display:relation",
+              "relationId": "relation:a-b",
+              "layerId": "layer:one",
+              "branches": [
+                {
+                  "id": "branch:source",
+                  "role": "source",
+                  "participantId": "record:a",
+                  "nodeDisplayId": "display:a"
+                },
+                {
+                  "id": "branch:target",
+                  "role": "target",
+                  "participantId": "record:b",
+                  "nodeDisplayId": "display:b"
+                }
+              ]
+            }
+          ],
+          "extension": {
+            "keep": [
+              "用户图层扩展"
+            ]
+          }
+        }
+      },
+      "past": [
+        {
+          "id": "default",
+          "positions": {}
+        }
+      ],
+      "future": [],
+      "history": [
+        {
+          "revision": 1,
+          "op": "view.setting",
+          "ids": [
+            "authoredDisplay"
+          ]
+        }
+      ],
+      "revision": 1
+    },
+    "organization": null,
+    "contexts": []
+  },
+  "newCache": {
+    "id": "qa:project112",
+    "implicitView": false,
+    "session": {
+      "format": "mailuo-session",
+      "formatVersion": 1,
+      "current": {
+        "schema": {
+          "recordTypes": [
+            {
+              "id": "fixture.person",
+              "version": 1,
+              "label": "人物",
+              "fields": [
+                {
+                  "id": "name",
+                  "dataType": "string",
+                  "required": true
+                }
+              ]
+            }
+          ],
+          "relationTypes": [
+            {
+              "id": "fixture.correspondence",
+              "version": 1,
+              "label": "通信",
+              "roles": {
+                "sender": {
+                  "min": 1,
+                  "max": 1
+                },
+                "recipient": {
+                  "min": 0,
+                  "max": 1
+                },
+                "author": {
+                  "min": 1,
+                  "max": 1
+                }
+              },
+              "fields": [
+                {
+                  "id": "alias",
+                  "dataType": "string"
+                },
+                {
+                  "id": "source_id",
+                  "dataType": "source-reference"
+                }
+              ]
+            }
+          ]
+        },
+        "records": [
+          {
+            "id": "qa:a",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "甲"
+            },
+            "vendor": {
+              "keep": [
+                "record-extension",
+                null
+              ]
+            }
+          },
+          {
+            "id": "qa:b",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "乙"
+            }
+          },
+          {
+            "id": "qa:c",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "丙"
+            }
+          },
+          {
+            "id": "qa:d",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "丁"
+            }
+          }
+        ],
+        "relations": [
+          {
+            "id": "qa:relation:letters",
+            "typeId": "fixture.correspondence",
+            "schemaVersion": 1,
+            "roles": {
+              "sender": [
+                "qa:a"
+              ],
+              "recipient": [
+                "qa:b"
+              ],
+              "author": [
+                "qa:a"
+              ]
+            },
+            "fields": {
+              "alias": "甲乙通信",
+              "source_id": "qa:source:letters"
+            },
+            "vendor": {
+              "keep": "relation-extension"
+            }
+          },
+          {
+            "id": "qa:relation:people",
+            "typeId": "fixture.correspondence",
+            "schemaVersion": 1,
+            "roles": {
+              "sender": [
+                "qa:c"
+              ],
+              "recipient": [
+                "qa:d"
+              ],
+              "author": [
+                "qa:c"
+              ]
+            },
+            "fields": {
+              "alias": "丙丁通信",
+              "source_id": "qa:source:people"
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "qa:source:letters",
+            "title": "甲乙来源"
+          },
+          {
+            "id": "qa:source:people",
+            "title": "丙丁来源"
+          }
+        ],
+        "revision": 0
+      },
+      "past": [],
+      "future": [],
+      "history": []
+    },
+    "viewSession": {
+      "format": "mailuo-view-session",
+      "version": 1,
+      "current": {
+        "id": "view:layers",
+        "label": "独立两层",
+        "positions": {},
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:letters",
+              "name": "通信",
+              "visible": true
+            },
+            {
+              "id": "layer:people",
+              "name": "人物",
+              "visible": true
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "node:a:letters",
+              "entityId": "qa:a",
+              "layerId": "layer:letters",
+              "position": {
+                "x": -240,
+                "y": -120
+              },
+              "fixed": true
+            },
+            {
+              "id": "node:b:letters",
+              "entityId": "qa:b",
+              "layerId": "layer:letters",
+              "position": {
+                "x": 0,
+                "y": -120
+              },
+              "fixed": true
+            },
+            {
+              "id": "node:c:people",
+              "entityId": "qa:c",
+              "layerId": "layer:people",
+              "position": {
+                "x": -240,
+                "y": 120
+              },
+              "fixed": true
+            },
+            {
+              "id": "node:d:people",
+              "entityId": "qa:d",
+              "layerId": "layer:people",
+              "position": {
+                "x": 0,
+                "y": 120
+              },
+              "fixed": true
+            }
+          ],
+          "relationDisplays": [
+            {
+              "id": "display:letters",
+              "relationId": "qa:relation:letters",
+              "layerId": "layer:letters",
+              "branches": [
+                {
+                  "id": "letters:sender",
+                  "role": "sender",
+                  "participantId": "qa:a",
+                  "nodeDisplayId": "node:a:letters"
+                },
+                {
+                  "id": "letters:recipient",
+                  "role": "recipient",
+                  "participantId": "qa:b",
+                  "nodeDisplayId": "node:b:letters"
+                },
+                {
+                  "id": "letters:author",
+                  "role": "author",
+                  "participantId": "qa:a",
+                  "nodeDisplayId": "node:a:letters"
+                }
+              ]
+            },
+            {
+              "id": "display:people",
+              "relationId": "qa:relation:people",
+              "layerId": "layer:people",
+              "branches": [
+                {
+                  "id": "people:sender",
+                  "role": "sender",
+                  "participantId": "qa:c",
+                  "nodeDisplayId": "node:c:people"
+                },
+                {
+                  "id": "people:recipient",
+                  "role": "recipient",
+                  "participantId": "qa:d",
+                  "nodeDisplayId": "node:d:people"
+                },
+                {
+                  "id": "people:author",
+                  "role": "author",
+                  "participantId": "qa:c",
+                  "nodeDisplayId": "node:c:people"
+                }
+              ]
+            }
+          ],
+          "transitions": [
+            {
+              "id": "qa:route:a-to-c",
+              "upperNodeDisplayId": "node:a:letters",
+              "lowerNodeDisplayId": "node:c:people"
+            }
+          ]
+        }
+      },
+      "past": [],
+      "future": [],
+      "history": [],
+      "revision": 0
+    },
+    "otherViewSessions": [],
+    "activeViewIndex": 0,
+    "exchangeState": {
+      "raw": {
+        "format": "mailuo-workspace",
+        "formatVersion": "0.5.2",
+        "id": "qa:project112",
+        "schema": {
+          "recordTypes": [
+            {
+              "id": "fixture.person",
+              "version": 1,
+              "label": "人物",
+              "fields": [
+                {
+                  "id": "name",
+                  "dataType": "string",
+                  "required": true
+                }
+              ]
+            }
+          ],
+          "relationTypes": [
+            {
+              "id": "fixture.correspondence",
+              "version": 1,
+              "label": "通信",
+              "roles": {
+                "sender": {
+                  "min": 1,
+                  "max": 1
+                },
+                "recipient": {
+                  "min": 0,
+                  "max": 1
+                },
+                "author": {
+                  "min": 1,
+                  "max": 1
+                }
+              },
+              "fields": [
+                {
+                  "id": "alias",
+                  "dataType": "string"
+                },
+                {
+                  "id": "source_id",
+                  "dataType": "source-reference"
+                }
+              ]
+            }
+          ]
+        },
+        "records": [
+          {
+            "id": "qa:a",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "甲"
+            },
+            "vendor": {
+              "keep": [
+                "record-extension",
+                null
+              ]
+            }
+          },
+          {
+            "id": "qa:b",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "乙"
+            }
+          },
+          {
+            "id": "qa:c",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "丙"
+            }
+          },
+          {
+            "id": "qa:d",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "丁"
+            }
+          }
+        ],
+        "relations": [
+          {
+            "id": "qa:relation:letters",
+            "typeId": "fixture.correspondence",
+            "schemaVersion": 1,
+            "roles": {
+              "sender": [
+                "qa:a"
+              ],
+              "recipient": [
+                "qa:b"
+              ],
+              "author": [
+                "qa:a"
+              ]
+            },
+            "fields": {
+              "alias": "甲乙通信",
+              "source_id": "qa:source:letters"
+            },
+            "vendor": {
+              "keep": "relation-extension"
+            }
+          },
+          {
+            "id": "qa:relation:people",
+            "typeId": "fixture.correspondence",
+            "schemaVersion": 1,
+            "roles": {
+              "sender": [
+                "qa:c"
+              ],
+              "recipient": [
+                "qa:d"
+              ],
+              "author": [
+                "qa:c"
+              ]
+            },
+            "fields": {
+              "alias": "丙丁通信",
+              "source_id": "qa:source:people"
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "qa:source:letters",
+            "title": "甲乙来源"
+          },
+          {
+            "id": "qa:source:people",
+            "title": "丙丁来源"
+          }
+        ],
+        "views": [
+          {
+            "id": "view:layers",
+            "label": "独立两层",
+            "positions": {},
+            "authoredDisplay": {
+              "format": "mailuo-authored-display",
+              "version": 1,
+              "layers": [
+                {
+                  "id": "layer:letters",
+                  "name": "通信",
+                  "visible": true
+                },
+                {
+                  "id": "layer:people",
+                  "name": "人物",
+                  "visible": true
+                }
+              ],
+              "nodeDisplays": [
+                {
+                  "id": "node:a:letters",
+                  "entityId": "qa:a",
+                  "layerId": "layer:letters",
+                  "position": {
+                    "x": -240,
+                    "y": -120
+                  },
+                  "fixed": true
+                },
+                {
+                  "id": "node:b:letters",
+                  "entityId": "qa:b",
+                  "layerId": "layer:letters",
+                  "position": {
+                    "x": 0,
+                    "y": -120
+                  },
+                  "fixed": true
+                },
+                {
+                  "id": "node:c:people",
+                  "entityId": "qa:c",
+                  "layerId": "layer:people",
+                  "position": {
+                    "x": -240,
+                    "y": 120
+                  },
+                  "fixed": true
+                },
+                {
+                  "id": "node:d:people",
+                  "entityId": "qa:d",
+                  "layerId": "layer:people",
+                  "position": {
+                    "x": 0,
+                    "y": 120
+                  },
+                  "fixed": true
+                }
+              ],
+              "relationDisplays": [
+                {
+                  "id": "display:letters",
+                  "relationId": "qa:relation:letters",
+                  "layerId": "layer:letters",
+                  "branches": [
+                    {
+                      "id": "letters:sender",
+                      "role": "sender",
+                      "participantId": "qa:a",
+                      "nodeDisplayId": "node:a:letters"
+                    },
+                    {
+                      "id": "letters:recipient",
+                      "role": "recipient",
+                      "participantId": "qa:b",
+                      "nodeDisplayId": "node:b:letters"
+                    },
+                    {
+                      "id": "letters:author",
+                      "role": "author",
+                      "participantId": "qa:a",
+                      "nodeDisplayId": "node:a:letters"
+                    }
+                  ]
+                },
+                {
+                  "id": "display:people",
+                  "relationId": "qa:relation:people",
+                  "layerId": "layer:people",
+                  "branches": [
+                    {
+                      "id": "people:sender",
+                      "role": "sender",
+                      "participantId": "qa:c",
+                      "nodeDisplayId": "node:c:people"
+                    },
+                    {
+                      "id": "people:recipient",
+                      "role": "recipient",
+                      "participantId": "qa:d",
+                      "nodeDisplayId": "node:d:people"
+                    },
+                    {
+                      "id": "people:author",
+                      "role": "author",
+                      "participantId": "qa:c",
+                      "nodeDisplayId": "node:c:people"
+                    }
+                  ]
+                }
+              ],
+              "transitions": [
+                {
+                  "id": "qa:route:a-to-c",
+                  "upperNodeDisplayId": "node:a:letters",
+                  "lowerNodeDisplayId": "node:c:people"
+                }
+              ]
+            }
+          }
+        ],
+        "extension": {
+          "empty": [],
+          "value": null
+        },
+        "exchange": {
+          "format": "mailuo-exchange",
+          "version": 1
+        },
+        "unknownRoot": {
+          "keep": [
+            "custom",
+            null
+          ]
+        },
+        "sourceVersions": [
+          {
+            "sourceId": "qa:source:letters",
+            "versionId": "v1",
+            "pages": [
+              {
+                "pageId": "p1",
+                "text": "原文证据"
+              }
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "id": "qa:citation",
+            "target": {
+              "kind": "relation",
+              "id": "qa:relation:letters"
+            },
+            "locator": {
+              "sourceId": "qa:source:letters",
+              "versionId": "v1",
+              "pageId": "p1",
+              "range": {
+                "start": 0,
+                "end": 2
+              },
+              "excerpt": "原文"
+            },
+            "originalLocator": {
+              "sourceId": "qa:source:letters",
+              "versionId": "v1",
+              "pageId": "p1",
+              "range": {
+                "start": 0,
+                "end": 2
+              },
+              "excerpt": "原文"
+            },
+            "status": "unverified"
+          }
+        ]
+      },
+      "baseline": {
+        "format": "mailuo-workspace",
+        "formatVersion": "0.5.1",
+        "id": "qa:project112",
+        "schema": {
+          "recordTypes": [
+            {
+              "id": "fixture.person",
+              "version": 1,
+              "label": "人物",
+              "fields": [
+                {
+                  "id": "name",
+                  "dataType": "string",
+                  "required": true
+                }
+              ]
+            }
+          ],
+          "relationTypes": [
+            {
+              "id": "fixture.correspondence",
+              "version": 1,
+              "label": "通信",
+              "roles": {
+                "sender": {
+                  "min": 1,
+                  "max": 1
+                },
+                "recipient": {
+                  "min": 0,
+                  "max": 1
+                },
+                "author": {
+                  "min": 1,
+                  "max": 1
+                }
+              },
+              "fields": [
+                {
+                  "id": "alias",
+                  "dataType": "string"
+                },
+                {
+                  "id": "source_id",
+                  "dataType": "source-reference"
+                }
+              ]
+            }
+          ]
+        },
+        "records": [
+          {
+            "id": "qa:a",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "甲"
+            },
+            "vendor": {
+              "keep": [
+                "record-extension",
+                null
+              ]
+            }
+          },
+          {
+            "id": "qa:b",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "乙"
+            }
+          },
+          {
+            "id": "qa:c",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "丙"
+            }
+          },
+          {
+            "id": "qa:d",
+            "typeId": "fixture.person",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "丁"
+            }
+          }
+        ],
+        "relations": [
+          {
+            "id": "qa:relation:letters",
+            "typeId": "fixture.correspondence",
+            "schemaVersion": 1,
+            "roles": {
+              "sender": [
+                "qa:a"
+              ],
+              "recipient": [
+                "qa:b"
+              ],
+              "author": [
+                "qa:a"
+              ]
+            },
+            "fields": {
+              "alias": "甲乙通信",
+              "source_id": "qa:source:letters"
+            },
+            "vendor": {
+              "keep": "relation-extension"
+            }
+          },
+          {
+            "id": "qa:relation:people",
+            "typeId": "fixture.correspondence",
+            "schemaVersion": 1,
+            "roles": {
+              "sender": [
+                "qa:c"
+              ],
+              "recipient": [
+                "qa:d"
+              ],
+              "author": [
+                "qa:c"
+              ]
+            },
+            "fields": {
+              "alias": "丙丁通信",
+              "source_id": "qa:source:people"
+            }
+          }
+        ],
+        "sources": [
+          {
+            "id": "qa:source:letters",
+            "title": "甲乙来源"
+          },
+          {
+            "id": "qa:source:people",
+            "title": "丙丁来源"
+          }
+        ],
+        "views": [
+          {
+            "id": "view:layers",
+            "label": "独立两层",
+            "positions": {},
+            "authoredDisplay": {
+              "format": "mailuo-authored-display",
+              "version": 1,
+              "layers": [
+                {
+                  "id": "layer:letters",
+                  "name": "通信",
+                  "visible": true
+                },
+                {
+                  "id": "layer:people",
+                  "name": "人物",
+                  "visible": true
+                }
+              ],
+              "nodeDisplays": [
+                {
+                  "id": "node:a:letters",
+                  "entityId": "qa:a",
+                  "layerId": "layer:letters",
+                  "position": {
+                    "x": -240,
+                    "y": -120
+                  },
+                  "fixed": true
+                },
+                {
+                  "id": "node:b:letters",
+                  "entityId": "qa:b",
+                  "layerId": "layer:letters",
+                  "position": {
+                    "x": 0,
+                    "y": -120
+                  },
+                  "fixed": true
+                },
+                {
+                  "id": "node:c:people",
+                  "entityId": "qa:c",
+                  "layerId": "layer:people",
+                  "position": {
+                    "x": -240,
+                    "y": 120
+                  },
+                  "fixed": true
+                },
+                {
+                  "id": "node:d:people",
+                  "entityId": "qa:d",
+                  "layerId": "layer:people",
+                  "position": {
+                    "x": 0,
+                    "y": 120
+                  },
+                  "fixed": true
+                }
+              ],
+              "relationDisplays": [
+                {
+                  "id": "display:letters",
+                  "relationId": "qa:relation:letters",
+                  "layerId": "layer:letters",
+                  "branches": [
+                    {
+                      "id": "letters:sender",
+                      "role": "sender",
+                      "participantId": "qa:a",
+                      "nodeDisplayId": "node:a:letters"
+                    },
+                    {
+                      "id": "letters:recipient",
+                      "role": "recipient",
+                      "participantId": "qa:b",
+                      "nodeDisplayId": "node:b:letters"
+                    },
+                    {
+                      "id": "letters:author",
+                      "role": "author",
+                      "participantId": "qa:a",
+                      "nodeDisplayId": "node:a:letters"
+                    }
+                  ]
+                },
+                {
+                  "id": "display:people",
+                  "relationId": "qa:relation:people",
+                  "layerId": "layer:people",
+                  "branches": [
+                    {
+                      "id": "people:sender",
+                      "role": "sender",
+                      "participantId": "qa:c",
+                      "nodeDisplayId": "node:c:people"
+                    },
+                    {
+                      "id": "people:recipient",
+                      "role": "recipient",
+                      "participantId": "qa:d",
+                      "nodeDisplayId": "node:d:people"
+                    },
+                    {
+                      "id": "people:author",
+                      "role": "author",
+                      "participantId": "qa:c",
+                      "nodeDisplayId": "node:c:people"
+                    }
+                  ]
+                }
+              ],
+              "transitions": [
+                {
+                  "id": "qa:route:a-to-c",
+                  "upperNodeDisplayId": "node:a:letters",
+                  "lowerNodeDisplayId": "node:c:people"
+                }
+              ]
+            }
+          }
+        ],
+        "contexts": []
+      }
+    }
+  },
+  "source": {
+    "format": "mailuo-project-cache-source",
+    "version": 1,
+    "projectId": "qa:project112",
+    "originalSha256": "3bb8adad7d81433b76333a55883ea42c75ea7a226161557fb2d0ba3c945e7fa6"
+  },
+  "manifest": {
+    "format": "mailuo-project",
+    "formatVersion": 1,
+    "projectId": "qa:project112",
+    "name": "独立项目",
+    "resources": [
+      {
+        "kind": "workspace",
+        "path": "workspace.json",
+        "size": 3712,
+        "sha256": "eb0ba21b21115a4d24a477a5b77fc81ff374b6735e168fcae1b067c5a2ffa542"
+      },
+      {
+        "kind": "original",
+        "path": "original/input",
+        "sourceName": "source.json",
+        "size": 3687,
+        "sha256": "de1f1b5f2f043ff8b32086899f90dcc31f86fe94fa4e00c51fdcc8673390bfe3"
+      },
+      {
+        "kind": "attachment",
+        "path": "attachments/a.bin",
+        "size": 6,
+        "sha256": "648296e6ac8d8038f868b977459c3dc3adec00ae5dbcd0037e1998c212cae319",
+        "required": false,
+        "extra": {
+          "keep": true
+        }
+      },
+      {
+        "kind": "vendor-data",
+        "path": "vendor/a.bin",
+        "size": 19,
+        "sha256": "8be80a5c9cc42442f0782c405bcad7404408468c86d4542a21d2852debee3ff2",
+        "required": false,
+        "extra": {
+          "keep": true
+        }
+      }
+    ],
+    "vendor": {
+      "keep": [
+        "manifest",
+        null
+      ]
+    }
+  },
+  "workspace": {
+    "format": "mailuo-workspace",
+    "formatVersion": "0.5.2",
+    "id": "qa:project112",
+    "schema": {
+      "recordTypes": [
+        {
+          "id": "fixture.person",
+          "version": 1,
+          "label": "人物",
+          "fields": [
+            {
+              "id": "name",
+              "dataType": "string",
+              "required": true
+            }
+          ]
+        }
+      ],
+      "relationTypes": [
+        {
+          "id": "fixture.correspondence",
+          "version": 1,
+          "label": "通信",
+          "roles": {
+            "sender": {
+              "min": 1,
+              "max": 1
+            },
+            "recipient": {
+              "min": 0,
+              "max": 1
+            },
+            "author": {
+              "min": 1,
+              "max": 1
+            }
+          },
+          "fields": [
+            {
+              "id": "alias",
+              "dataType": "string"
+            },
+            {
+              "id": "source_id",
+              "dataType": "source-reference"
+            }
+          ]
+        }
+      ]
+    },
+    "records": [
+      {
+        "id": "qa:a",
+        "typeId": "fixture.person",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "刷新前修改"
+        },
+        "vendor": {
+          "keep": [
+            "record-extension",
+            null
+          ]
+        },
+        "revision": 1
+      },
+      {
+        "id": "qa:b",
+        "typeId": "fixture.person",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "乙"
+        }
+      },
+      {
+        "id": "qa:c",
+        "typeId": "fixture.person",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "丙"
+        }
+      },
+      {
+        "id": "qa:d",
+        "typeId": "fixture.person",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "丁"
+        }
+      }
+    ],
+    "relations": [
+      {
+        "id": "qa:relation:letters",
+        "typeId": "fixture.correspondence",
+        "schemaVersion": 1,
+        "roles": {
+          "sender": [
+            "qa:a"
+          ],
+          "recipient": [
+            "qa:b"
+          ],
+          "author": [
+            "qa:a"
+          ]
+        },
+        "fields": {
+          "alias": "甲乙通信",
+          "source_id": "qa:source:letters"
+        },
+        "vendor": {
+          "keep": "relation-extension"
+        }
+      },
+      {
+        "id": "qa:relation:people",
+        "typeId": "fixture.correspondence",
+        "schemaVersion": 1,
+        "roles": {
+          "sender": [
+            "qa:c"
+          ],
+          "recipient": [
+            "qa:d"
+          ],
+          "author": [
+            "qa:c"
+          ]
+        },
+        "fields": {
+          "alias": "丙丁通信",
+          "source_id": "qa:source:people"
+        }
+      }
+    ],
+    "sources": [
+      {
+        "id": "qa:source:letters",
+        "title": "甲乙来源"
+      },
+      {
+        "id": "qa:source:people",
+        "title": "丙丁来源"
+      }
+    ],
+    "views": [
+      {
+        "id": "view:layers",
+        "label": "独立两层",
+        "positions": {},
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:letters",
+              "name": "通信",
+              "visible": true
+            },
+            {
+              "id": "layer:people",
+              "name": "人物",
+              "visible": true
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "node:a:letters",
+              "entityId": "qa:a",
+              "layerId": "layer:letters",
+              "position": {
+                "x": -240,
+                "y": -120
+              },
+              "fixed": true
+            },
+            {
+              "id": "node:b:letters",
+              "entityId": "qa:b",
+              "layerId": "layer:letters",
+              "position": {
+                "x": 0,
+                "y": -120
+              },
+              "fixed": true
+            },
+            {
+              "id": "node:c:people",
+              "entityId": "qa:c",
+              "layerId": "layer:people",
+              "position": {
+                "x": -240,
+                "y": 120
+              },
+              "fixed": true
+            },
+            {
+              "id": "node:d:people",
+              "entityId": "qa:d",
+              "layerId": "layer:people",
+              "position": {
+                "x": 0,
+                "y": 120
+              },
+              "fixed": true
+            }
+          ],
+          "relationDisplays": [
+            {
+              "id": "display:letters",
+              "relationId": "qa:relation:letters",
+              "layerId": "layer:letters",
+              "branches": [
+                {
+                  "id": "letters:sender",
+                  "role": "sender",
+                  "participantId": "qa:a",
+                  "nodeDisplayId": "node:a:letters"
+                },
+                {
+                  "id": "letters:recipient",
+                  "role": "recipient",
+                  "participantId": "qa:b",
+                  "nodeDisplayId": "node:b:letters"
+                },
+                {
+                  "id": "letters:author",
+                  "role": "author",
+                  "participantId": "qa:a",
+                  "nodeDisplayId": "node:a:letters"
+                }
+              ]
+            },
+            {
+              "id": "display:people",
+              "relationId": "qa:relation:people",
+              "layerId": "layer:people",
+              "branches": [
+                {
+                  "id": "people:sender",
+                  "role": "sender",
+                  "participantId": "qa:c",
+                  "nodeDisplayId": "node:c:people"
+                },
+                {
+                  "id": "people:recipient",
+                  "role": "recipient",
+                  "participantId": "qa:d",
+                  "nodeDisplayId": "node:d:people"
+                },
+                {
+                  "id": "people:author",
+                  "role": "author",
+                  "participantId": "qa:c",
+                  "nodeDisplayId": "node:c:people"
+                }
+              ]
+            }
+          ],
+          "transitions": [
+            {
+              "id": "qa:route:a-to-c",
+              "upperNodeDisplayId": "node:a:letters",
+              "lowerNodeDisplayId": "node:c:people"
+            }
+          ]
+        }
+      }
+    ],
+    "extension": {
+      "empty": [],
+      "value": null
+    },
+    "exchange": {
+      "format": "mailuo-exchange",
+      "version": 1
+    },
+    "unknownRoot": {
+      "keep": [
+        "custom",
+        null
+      ]
+    },
+    "sourceVersions": [
+      {
+        "sourceId": "qa:source:letters",
+        "versionId": "v1",
+        "pages": [
+          {
+            "pageId": "p1",
+            "text": "原文证据"
+          }
+        ]
+      }
+    ],
+    "citations": [
+      {
+        "id": "qa:citation",
+        "target": {
+          "kind": "relation",
+          "id": "qa:relation:letters"
+        },
+        "locator": {
+          "sourceId": "qa:source:letters",
+          "versionId": "v1",
+          "pageId": "p1",
+          "range": {
+            "start": 0,
+            "end": 2
+          },
+          "excerpt": "原文"
+        },
+        "originalLocator": {
+          "sourceId": "qa:source:letters",
+          "versionId": "v1",
+          "pageId": "p1",
+          "range": {
+            "start": 0,
+            "end": 2
+          },
+          "excerpt": "原文"
+        },
+        "status": "unverified"
+      }
+    ]
+  }
+}
