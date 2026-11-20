@@ -69,7 +69,7 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
   useEffect(()=>{
     if(previousRevision.current!==workspaceRevision){previousRevision.current=workspaceRevision;setNotice('');}
   },[workspaceRevision]);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(!dirty)return;
     const warn=(event:BeforeUnloadEvent)=>{if(warnBeforeUnload.current?.()===false)return;event.preventDefault();event.returnValue='';};
     window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
@@ -100,7 +100,11 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
         if(typeof onPrepareOpen!=='function')throw Error('missing project cache preparation');
         await onPrepareOpen({currentWorkspace:current.workspace,currentWorkspaceRevision:choice.revision,currentEditorDraftRevision:choice.draftRevision,currentWorkspaceCacheKey:choice.cacheKey,
           nextWorkspace:captureProjectWorkspace(next.workspace),details:{...details}});
-      }catch(cause){throw Error('无法准备项目缓存，当前工作区仍在此处。',{cause});}
+      }catch(cause){
+        const message=detail(cause);
+        if(/其他标签页|缓存发生变化/.test(message))throw Error('无法准备项目缓存：本地工作区已被其他标签页修改，当前修改仍在此处。',{cause});
+        throw Error('无法准备项目缓存，当前工作区仍在此处。',{cause});
+      }
       if(!choiceStillCurrent(choice))throw Error('工作区在选择文件时发生变化，当前修改仍在此处。');
       onOpen(next.workspace,details);
       const previous=bindingRef.current;bindingRef.current=next;setBinding(next);setCleanRevision(undefined);
@@ -139,28 +143,29 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
     const file=event.currentTarget.files?.[0];event.currentTarget.value='';
     if(file)void openFile(file);
   }
-  function stillCurrent(current:BrowserProjectBinding,revision:number):boolean{
-    return bindingRef.current===current&&latest.current.activeProjectSessionId===current.sessionId&&latest.current.workspaceRevision===revision;
+  function stillCurrent(current:BrowserProjectBinding,revision:number,draftRevision:number):boolean{
+    return bindingRef.current===current&&latest.current.activeProjectSessionId===current.sessionId&&
+      latest.current.workspaceRevision===revision&&latest.current.editorDraftRevision===draftRevision;
   }
-  async function stageCurrent(current:BrowserProjectBinding,revision:number){
+  async function stageCurrent(current:BrowserProjectBinding,revision:number,draftRevision:number){
     const currentWorkspace=latest.current.workspace;
     if(!currentWorkspace||latest.current.activeProjectSessionId!==current.sessionId)throw Error('当前工作区已切换，请重新打开项目');
     const snapshot=captureProjectWorkspace(currentWorkspace);
     await current.stage(snapshot);
-    if(!stillCurrent(current,revision))throw Error('工作区在准备文件时发生变化，请重试');
+    if(!stillCurrent(current,revision,draftRevision))throw Error('工作区在准备文件时发生变化，请重试');
   }
   async function saveCurrent():Promise<boolean>{
     const current=bindingRef.current;
     if(!current||!active||!current.canSave||pendingEditorDraft||!begin())return false;
     setError('');setNotice('');
-    const revision=latest.current.workspaceRevision;
+    const revision=latest.current.workspaceRevision,draftRevision=latest.current.editorDraftRevision;
     try{
       const permission=current.requestWritePermission();
       if(!await permission)throw Error('未获得文件写入权限，请下载项目副本');
       if(cleanRevision===undefined)throw Error('项目仍在打开，请稍后重试');
-      if(revision!==cleanRevision)await stageCurrent(current,revision);
+      if(revision!==cleanRevision)await stageCurrent(current,revision,draftRevision);
       const result=await current.save();if(result.backup)setBackup(result.backup);
-      if(stillCurrent(current,revision)){setCleanRevision(revision);setNotice('已保存项目，原文件备份已保留。');return true;}
+      if(stillCurrent(current,revision,draftRevision)){setCleanRevision(revision);setNotice('已保存项目，原文件备份已保留。');return true;}
       setNotice('已保存先前版本，当前修改尚未保存。');return false;
     }catch(cause){
       if(cause instanceof ProjectSourceChangedError){if(cause.backup)setBackup(cause.backup);setError('源文件已被其他程序修改。当前修改仍在此处，请重新打开或下载项目副本。');}
@@ -176,15 +181,15 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
     const current=bindingRef.current;
     if(!current||!active||pendingEditorDraft||!begin())return;
     setError('');setNotice('');
-    const revision=latest.current.workspaceRevision;
+    const revision=latest.current.workspaceRevision,draftRevision=latest.current.editorDraftRevision;
     try{
       if(cleanRevision===undefined)throw Error('项目仍在打开，请稍后重试');
       if(revision!==cleanRevision){
         if(current.readOnly)throw Error('项目中的命名快照尚未验证，不能写出修改');
-        await stageCurrent(current,revision);
+        await stageCurrent(current,revision,draftRevision);
       }
       const prepared=await current.prepareDownload(downloadName(current.name,'-副本'));
-      if(!stillCurrent(current,revision))throw Error('工作区在准备文件时发生变化，请重试');
+      if(!stillCurrent(current,revision,draftRevision))throw Error('工作区在准备文件时发生变化，请重试');
       current.download(prepared);setNotice('已请求下载副本；当前项目的保存状态不变。');
     }catch(cause){setError(`无法下载项目副本。${detail(cause)}`);}finally{end();}
   }

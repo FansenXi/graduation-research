@@ -449,7 +449,7 @@ function App(){
   const [canvasLinkStart,setCanvasLinkStart]=useState<{nodeDisplayId:string;name:string}>();
   const [canvasMoveMode,setCanvasMoveMode]=useState(false);
   const [canvasCreateMode,setCanvasCreateMode]=useState(false);
-  const [canvasCreateDraft,setCanvasCreateDraft]=useState<CanvasCreateDraft>();
+  const [canvasCreateDraft,setCanvasCreateDraftValue]=useState<CanvasCreateDraft>();
   const [layerWorkspaceMode,setLayerWorkspaceMode]=useState<LayerWorkspaceMode>('edit');
   const canvasDragSession=useRef<CanvasDragSession|undefined>(undefined);
   const pendingDragPositions=useRef<{id:string;position:Point}[]|undefined>(undefined);
@@ -467,9 +467,16 @@ function App(){
   const [projectDirty,setProjectDirty]=useState(false),[projectPanelOpen,setProjectPanelOpen]=useState(false),[projectPreparing,setProjectPreparing]=useState(false);
   const projectDirtyRef=useRef(false);
   const [editorDraftDirty,setEditorDraftDirty]=useState(false),[editorDraftRevision,setEditorDraftRevision]=useState(0),draftClock=useRef(0);
+  const canvasCreateDraftRef=useRef<CanvasCreateDraft|undefined>(undefined);
   function markEditorDraft(){draftClock.current++;setEditorDraftRevision(draftClock.current);setEditorDraftDirty(true);}
   function clearEditorDraft(){draftClock.current++;setEditorDraftRevision(draftClock.current);setEditorDraftDirty(false);}
+  function setCanvasCreateDraft(value:CanvasCreateDraft|undefined){
+    if(canvasCreateDraftRef.current!==value){canvasCreateDraftRef.current=value;draftClock.current++;setEditorDraftRevision(draftClock.current);}
+    setCanvasCreateDraftValue(value);
+  }
   const [pendingNavigation,setPendingNavigation]=useState<'home'|'new'|'import'|'versioned-copy'>();
+  const cancelNavigation=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{if(pendingNavigation)cancelNavigation.current?.focus();},[pendingNavigation]);
   const preparedProject=useRef<{key:string;baseline:SavedWorkspace;revision:number;draftRevision:number}|undefined>(undefined);
   const allowNavigation=useRef(false),importChoiceRevision=useRef<number|undefined>(undefined),importChoiceDraft=useRef<number|undefined>(undefined);
   const [savingCitation,setSavingCitation]=useState(false);
@@ -633,33 +640,33 @@ function App(){
       try{
         const initial=shared?await readSharedWorkspace():undefined;
         let restored=shared?null:await restoreLocalWithBaseline();
+        let baseline:unknown=restored?.baseline,projectFlag:boolean|undefined;
         let data=initial?.workspace??restored?.workspace;
         if(!data){
           data=await loadInitial();
           if(!shared&&!packName){
             try{
-              const baseline=await createWorkspaceCache(captureWorkspaceCache(data),localWorkspaceKey,{newV2:true});
-              cacheBaselines.current.set(localWorkspaceKey,baseline);
+              baseline=await createWorkspaceCache(captureWorkspaceCache(data),localWorkspaceKey,{newV2:true});
             }catch(error){
               restored=await restoreLocalWithBaseline();
               if(!restored)throw error;
-              data=restored.workspace;
+              data=restored.workspace;baseline=restored.baseline;
             }
-          }else cacheBaselines.current.set(localWorkspaceKey,undefined);
+          }
         }
-        if(restored)cacheBaselines.current.set(localWorkspaceKey,restored.baseline);
         let origin:ProjectWorkspaceOrigin|undefined,source:Awaited<ReturnType<typeof loadProjectRecoverySource>>=undefined,readOnly=false;
         if(!shared){
           try{source=await loadProjectRecoverySource(localWorkspaceKey);}catch{/* Keep the workspace and refuse to guess its origin. */}
           const marker=readProjectCacheMarker(restored?.baseline);
           const consistent=marker==='absent'||marker==='read-only'&&source?.readOnly===true||marker==='writable'&&source?.readOnly===false;
           if(source&&source.projectId===data.id&&consistent){
-            origin='project-v2-recovery';readOnly=source.readOnly;projectCacheFlags.current.set(localWorkspaceKey,source.readOnly);
+            origin='project-v2-recovery';readOnly=source.readOnly;projectFlag=source.readOnly;
           }
-          else if(marker!=='absent'){readOnly=true;projectCacheFlags.current.set(localWorkspaceKey,true);}
+          else if(marker!=='absent'){readOnly=true;projectFlag=true;}
           else try{origin=await loadNewWorkspaceOrigin(localWorkspaceKey,data);}catch{/* Keep the workspace with unknown origin. */}
         }
         if(!active||importedDuringStartup.current)return;
+        if(!shared){cacheBaselines.current.set(localWorkspaceKey,baseline);if(projectFlag!==undefined)projectCacheFlags.current.set(localWorkspaceKey,projectFlag);}
         setProjectOrigin(origin);setProjectRecoverySha(origin==='project-v2-recovery'?source?.originalSha256:undefined);setProjectReadOnly(readOnly);
         setWs(data);
         setSharedRevision(initial?.revision);
@@ -1121,7 +1128,7 @@ function App(){
     if(!layer.visible)throw Error('目标图层已隐藏，请先显示图层。');
     return {kind:'existing',layerId:layer.id,visible:true};
   }
-  const blankCreation:CanvasBlankCreation|undefined=canvasCreateMode&&!canvasCreateDraft?{
+  const blankCreation:CanvasBlankCreation|undefined=canvasCreateMode&&!canvasCreateDraft&&!projectReadOnly?{
     // Authored layers currently render on world Z=0; persisted depth needs the versioned layer-depth contract.
     depth:0,
     onPlace:(position,anchor)=>{
@@ -1136,7 +1143,7 @@ function App(){
   }:undefined;
   async function commitCanvasNode(name:string){
     const draft=canvasCreateDraft,current=latestWorkspace.current;
-    if(!draft||!current||draft.viewScope!==viewScopeId||writingWorkspace.current)throw Error('工作区已变化，请重新选择位置。');
+    if(!draft||!current||projectReadOnly||draft.viewScope!==viewScopeId||writingWorkspace.current)throw Error('工作区已变化，请重新选择位置。');
     const target=canvasCreationTarget(current);
     assertCanvasNodeBaseline(current.editor,current.viewEditor,draft.baseline,target);
     const plan=planCanvasNodeCreation(current.editor,current.viewEditor,{target,position:draft.position,name});
@@ -1155,6 +1162,7 @@ function App(){
     const next=stageWorkspaceViewEdit(ws,edit);
     if(next===ws)return;
     await saveWorkspaceState(next);
+    if(mode==='position')clearEditorDraft();
     setNotice('已保存布局');
   }
   async function commitCitation(edit:CitationEdit){
@@ -2105,7 +2113,7 @@ function App(){
     setProjectSessionId(details.sessionId);setProjectOrigin(undefined);setProjectRecoverySha(details.originalSha256);setProjectReadOnly(details.readOnly);
     importedDuringStartup.current=true;latestWorkspace.current=next;setWs(next);clearEditorDraft();
     setMode('explore');setLayerEditorOpen(false);setStylePanelOpen(false);setNodeStyleOpen(false);setCopyDisplayIds(undefined);
-    setCanvasLinkMode(false);setCanvasMoveMode(false);setDeletePrompt(undefined);setSelectedNodeRenderId(undefined);
+    setCanvasLinkMode(false);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setDeletePrompt(undefined);setSelectedNodeRenderId(undefined);
     setActiveRelationRole(null);setEditingRelation(undefined);setRelRoles({});setRelationValues({});
     loadSource('');setTypeId(next.editor.schema.listRecordTypes()[0]?.id??'');setValues({});
     setRelationType(next.editor.schema.toJSON().relationTypes[0]?.id??'');setSelected('');clearRelationSelection();setSearch('');
@@ -2216,16 +2224,16 @@ function App(){
       {!shared&&<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={importFile}/></>}
     </nav></header>
     {!shared&&<div className="project-file-panel" hidden={!projectPanelOpen}>
-      <ProjectFileControls workspace={workspace} workspaceRevision={revision} pendingEditorDraft={editorDraftDirty} editorDraftRevision={editorDraftRevision} workspaceCacheKey={workspaceCacheKey} activeProjectSessionId={projectSessionId}
+      <ProjectFileControls workspace={workspace} workspaceRevision={revision} pendingEditorDraft={editorDraftDirty||!!canvasCreateDraft} editorDraftRevision={editorDraftRevision} workspaceCacheKey={workspaceCacheKey} activeProjectSessionId={projectSessionId}
         workspaceOrigin={projectOrigin} recoverySourceSha256={projectRecoverySha} onPrepareOpen={prepareProject} onOpen={adoptProject}
         onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
       {editorDraftDirty&&mode==='explore'&&<button type="button" onClick={discardEditorDraft}>放弃编辑草稿</button>}
     </div>}
     {projectReadOnly&&<p className="project-readonly-state" role="status">只读项目：来源或命名快照尚未验证。</p>}
-    {pendingNavigation&&<section className="project-file-confirm" role="dialog" aria-label="未保存的修改">
+    {pendingNavigation&&<section className="project-file-confirm" role="dialog" aria-label="未保存的修改" onKeyDown={event=>{if(event.key==='Escape')setPendingNavigation(undefined);}}>
       <p>{pendingNavigation==='new'?'当前页面和编辑草稿会继续保留。':editorDraftDirty?'编辑面板中有尚未应用的内容，继续会放弃它。':'项目文件尚未保存。当前修改会保留在本地工作区，恢复项目附件时需要原项目或备份。'}</p>
       <button type="button" onClick={()=>continueNavigation(pendingNavigation)}>{editorDraftDirty&&pendingNavigation!=='new'?'放弃草稿并继续':'保留草稿并继续'}</button>
-      <button type="button" onClick={()=>setPendingNavigation(undefined)}>取消</button>
+      <button ref={cancelNavigation} type="button" onClick={()=>setPendingNavigation(undefined)}>取消</button>
     </section>}
     <main className="canvas-frame" inert={projectPreparing?true:undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
       data-creating-node={canvasCreateMode?'true':undefined} data-placing-node={placement?'true':undefined}>{ws&&projection&&(!empty||canvasCreateMode)?(renderer==='3d'

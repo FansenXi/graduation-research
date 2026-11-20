@@ -138,6 +138,7 @@ export async function createProjectFromWorkspace(snapshot:SavedWorkspace,options
 export async function recoverProjectCopy(snapshot:SavedWorkspace,originalBytes:Uint8Array,expectedSha256:string):Promise<{session:ProjectSession;name:string}>{
   if(!/^[0-9a-f]{64}$/.test(expectedSha256))throw Error('缺少打开原项目时的摘要');
   const original=await decodeProject(originalBytes),source=await unboundSession(originalBytes);
+  if(original.workspace.formatVersion!=='0.5.2')throw Error('当前项目工作区版本暂不支持恢复');
   if(source.read().sourceVersion!==expectedSha256)throw Error('原项目摘要不匹配，请选择打开时的原项目或备份');
   if(original.unverifiedResources.length)throw Error('项目中的命名快照尚未验证，无法导出修改');
   const exchange=snapshot.exchangeState;
@@ -165,6 +166,7 @@ export class BrowserProjectBinding {
   }
   static async open(bytes:Uint8Array,handle?:ProjectPickerHandle):Promise<BrowserProjectBinding>{
     const original=await decodeProject(bytes);
+    if(original.workspace.formatVersion!=='0.5.2')throw Error('unsupported project workspace version');
     const parsed=await parseWorkspace(JSON.stringify(original.workspace));
     const workspace=original.manifest.defaultViewId?selectWorkspaceView(parsed,original.manifest.defaultViewId):parsed;
     let db:IDBDatabase|undefined,drafts:IDBDatabase|undefined,source:ProjectFileTarget=fallbackSource(bytes);

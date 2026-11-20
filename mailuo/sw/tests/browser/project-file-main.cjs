@@ -19,6 +19,9 @@ async function run(){
     document.resources.set(name,new Uint8Array(value));
   }
   const project=Buffer.from(await codec.encodeProject(document));
+  const v3Codec=await import('../../dist/package-io/src/index.js');
+  const v3Workspace=await v3Codec.migrateWorkspaceV2ToV3(document.workspace);
+  const v3Project=Buffer.from(await codec.convertWorkspaceToProject(Buffer.from(JSON.stringify(v3Workspace)),{name:'V3 项目',sourceName:'v3.json'}));
   const snapshot=fs.readFileSync(path.join(__dirname,'../runtime/fixtures/named-snapshot-gui.json'));
   const readOnlyDocument=await codec.decodeProject(project);
   readOnlyDocument.manifest.resources.push({kind:'snapshot',path:'snapshots/named.json',size:snapshot.length,sha256:hash(snapshot)});
@@ -95,6 +98,13 @@ async function run(){
     await page.getByRole('button',{name:'关闭编辑面板'}).click();
     await page.getByRole('button',{name:'项目文件',exact:true}).click();
     await page.getByText('编辑面板中有尚未应用的内容，请先应用或放弃编辑草稿。',{exact:true}).waitFor();
+    if(process.env.MAILUO_PROJECT_MAIN_EVIDENCE){
+      fs.mkdirSync(process.env.MAILUO_PROJECT_MAIN_EVIDENCE,{recursive:true});
+      await page.screenshot({path:path.join(process.env.MAILUO_PROJECT_MAIN_EVIDENCE,'editor-draft.png')});
+      await page.setViewportSize({width:390,height:844});
+      await page.screenshot({path:path.join(process.env.MAILUO_PROJECT_MAIN_EVIDENCE,'editor-draft-mobile.png')});
+      await page.setViewportSize({width:1440,height:900});
+    }
     assert.equal(await page.getByRole('button',{name:'下载项目副本',exact:true}).isDisabled(),true);
     await page.getByRole('button',{name:'返回工作区首页'}).click();
     await page.getByRole('dialog',{name:'未保存的修改'}).getByText(/继续会放弃它/).waitFor();
@@ -182,6 +192,7 @@ async function run(){
     assert.equal(await readonly.getByRole('button',{name:'记录',exact:true}).isDisabled(),true);
     assert.equal(await readonly.getByRole('button',{name:'关系',exact:true}).isDisabled(),true);
     assert.equal(await readonly.getByRole('button',{name:'编辑图层',exact:true}).isDisabled(),true);
+    assert.equal(await readonly.getByRole('button',{name:'画布建点',exact:true}).isDisabled(),true);
     assert.equal(await readonly.getByRole('button',{name:'导出 ZIP',exact:true}).isDisabled(),true);
     await readonly.getByLabel('搜索知识对象').fill('甲');await readonly.getByRole('button',{name:'甲',exact:true}).click();
     assert.equal(await readonly.getByRole('button',{name:'编辑记录',exact:true}).count(),0);
@@ -191,8 +202,10 @@ async function run(){
     assert.deepEqual(fs.readFileSync(await(await snapshotDownload).path()),readOnlyProject);
     await readonly.reload();
     await readonly.getByText('只读项目：来源或命名快照尚未验证。',{exact:true}).waitFor();
+    if(process.env.MAILUO_PROJECT_MAIN_EVIDENCE)await readonly.screenshot({path:path.join(process.env.MAILUO_PROJECT_MAIN_EVIDENCE,'readonly-after-reload.png')});
     assert.equal(await readonly.getByRole('button',{name:'记录',exact:true}).isDisabled(),true);
     assert.equal(await readonly.getByRole('button',{name:'编辑图层',exact:true}).isDisabled(),true);
+    assert.equal(await readonly.getByRole('button',{name:'画布建点',exact:true}).isDisabled(),true);
     const readonlyCache=await readonly.evaluate(async()=>{
       const key='workspace:'+new URL(location.href).searchParams.get('workspace');
       const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('mailuo-v05-workspace',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
@@ -269,6 +282,62 @@ async function run(){
     await checkTab.getByRole('button',{name:'第一标签修改',exact:true}).waitFor();
     assert.equal(await checkTab.getByRole('button',{name:'第二标签修改',exact:true}).count(),0);
     await checkTab.close();await firstTab.close();await secondTab.close();
+
+    const preparing=await context.newPage(),blocker=await context.newPage();
+    preparing.setDefaultTimeout(7000);blocker.setDefaultTimeout(7000);
+    const prepareUrl=new URL('?workspace=project-prepare-race&renderer=2d',base).href;
+    await preparing.goto(prepareUrl);await preparing.getByRole('heading',{name:'空工作区'}).waitFor();
+    await preparing.getByRole('button',{name:'记录',exact:true}).click();
+    await preparing.getByPlaceholder('未命名节点').fill('准备期间的节点');
+    await preparing.getByRole('button',{name:'创建新记录',exact:true}).click();
+    await preparing.getByRole('status').filter({hasText:'已创建节点'}).waitFor();
+    await preparing.getByRole('button',{name:'关闭编辑面板'}).click();
+    await preparing.getByRole('button',{name:'保存工作区',exact:true}).click();
+    await preparing.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await blocker.goto(prepareUrl);await blocker.getByLabel('搜索知识对象').waitFor();
+    await blocker.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('mailuo-v05-workspace',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+      const tx=db.transaction('workspaces','readwrite'),store=tx.objectStore('workspaces'),key='workspace:project-prepare-race';
+      window.releaseWorkspaceLock=()=>{window.shouldReleaseWorkspaceLock=true;};
+      await new Promise((resolve,reject)=>{
+        let announced=false;
+        const next=()=>{const request=store.get(key);request.onerror=()=>reject(request.error);request.onsuccess=()=>{
+          if(!announced){announced=true;resolve();}
+          if(window.shouldReleaseWorkspaceLock){const data=request.result;data.externalEvidence='other-tab';store.put(data,key);}
+          else next();
+        };};next();
+      });
+      tx.oncomplete=()=>db.close();
+    });
+    await preparing.getByRole('button',{name:'项目文件',exact:true}).click();
+    await preparing.getByRole('button',{name:'打开项目',exact:true}).click();
+    const prepareChooser=preparing.waitForEvent('filechooser');
+    await preparing.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'放弃并打开'}).click();
+    await(await prepareChooser).setFiles({name:'source.mlproj',mimeType:'application/zip',buffer:project});
+    await preparing.waitForFunction(()=>document.querySelector('main.canvas-frame')?.inert===true);
+    assert.equal(await preparing.getByRole('button',{name:'记录',exact:true}).isDisabled(),true);
+    await blocker.evaluate(()=>window.releaseWorkspaceLock());
+    await preparing.getByRole('alert').filter({hasText:'准备项目缓存'}).waitFor();
+    assert.equal(preparing.url(),prepareUrl);
+    await preparing.getByLabel('搜索知识对象').fill('准备期间的节点');
+    await preparing.getByRole('button',{name:'准备期间的节点',exact:true}).waitFor();
+    const external=await blocker.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('mailuo-v05-workspace',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+      try{return await new Promise((resolve,reject)=>{const req=db.transaction('workspaces').objectStore('workspaces').get('workspace:project-prepare-race');req.onsuccess=()=>resolve(req.result.externalEvidence);req.onerror=()=>reject(req.error);});}finally{db.close();}
+    });
+    assert.equal(external,'other-tab');
+    await preparing.close();await blocker.close();
+    const v3Page=await context.newPage();v3Page.setDefaultTimeout(7000);
+    const v3Url=new URL('?workspace=v3-rejection-test&renderer=2d',base).href;
+    await v3Page.goto(v3Url);await v3Page.getByRole('heading',{name:'空工作区'}).waitFor();
+    await v3Page.getByRole('button',{name:'项目文件',exact:true}).click();
+    await v3Page.getByRole('button',{name:'打开项目',exact:true}).click();
+    const v3Chooser=v3Page.waitForEvent('filechooser');
+    await v3Page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'放弃并打开'}).click();
+    await(await v3Chooser).setFiles({name:'v3.mlproj',mimeType:'application/zip',buffer:v3Project});
+    await v3Page.getByRole('alert').filter({hasText:'格式或版本不受支持'}).waitFor();
+    assert.equal(v3Page.url(),v3Url);await v3Page.getByRole('heading',{name:'空工作区'}).waitFor();
+    await v3Page.close();
     console.log('PASS main app: isolated caches, snapshots, navigation guards, downloads, refresh, read-only and cross-tab conflict');
   }finally{await context.close();await browser.close();}
 }
