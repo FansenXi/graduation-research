@@ -19,6 +19,7 @@ export interface CitationPreservingCopyPlan {
   relations:SelectedLayerCopyPreview['relations'];
   citations:CitationCopyMapping[];
   excludedRelationDisplayIds:string[];
+  styleEffects:SelectedLayerCopyPreview['styleEffects'];
   conflicts:CitationPreservingCopyConflict[];
   canCommit:boolean;
 }
@@ -114,6 +115,7 @@ async function buildCopyPlan(workspace:PortablePackV2,request:CitationPreserving
   const plan:CitationPreservingCopyPlan=structuredClone({format:'mailuo-citation-preserving-copy',version:1,
     request:capturedRequest,baseline:decoded.raw,allocations,
     nodes:graphPlan.nodes,relations:graphPlan.relations,citations,excludedRelationDisplayIds:graphPlan.excludedRelationDisplayIds,
+    styleEffects:graphPlan.styleEffects,
     conflicts,canCommit:!conflicts.length&&graphPlan.canCommit});
   return {plan,graphPlan};
 }

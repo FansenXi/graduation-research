@@ -118,3 +118,11 @@ test('unrecognized or opaque authored styles block without graph, citation or st
     assert.deepEqual(before,snapshot);
   }
 });
+
+test('a changed target style invalidates the preview without partial copying',async()=>{
+  const before=sample(),plan=await commands.planCitationPreservingCopyV2(before,request,ids());
+  const changed=structuredClone(before);changed.views[0].authoredStyles.node.layers[1].style.fill='#246810';
+  const snapshot=structuredClone(changed);
+  await assert.rejects(commands.commitCitationPreservingCopyV2(changed,plan),/stale|changed/i);
+  assert.deepEqual(changed,snapshot);
+});
