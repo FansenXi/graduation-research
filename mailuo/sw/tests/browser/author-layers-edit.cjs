@@ -28,6 +28,9 @@ async function run(){
     const originalCanvas=await page.locator('.spatial-canvas-host canvas').first().elementHandle();
     await page.getByRole('button',{name:'编辑图层',exact:true}).click();
     const panel=page.getByRole('complementary',{name:'图层编辑器'});
+    assert.equal(await panel.getByRole('combobox',{name:'正在编辑的图层'}).locator('option:checked').innerText(),'图层0');
+    await panel.getByRole('button',{name:'删除图层',exact:true}).click();
+    await panel.getByRole('button',{name:'确认移除图层',exact:true}).click();
     async function layer(name){
       await panel.getByRole('textbox',{name:'新图层名称',exact:true}).fill(name);
       await panel.getByRole('button',{name:'添加图层',exact:true}).click();
@@ -73,7 +76,11 @@ async function run(){
       throw error;
     }
     await panel.waitFor({state:'hidden'});
-    await page.waitForFunction(()=>window.__spatialDebug?.diagnose()?.nodes.filter(node=>node.entityId).length===5);
+    try{await page.waitForFunction(()=>window.__spatialDebug?.diagnose()?.nodes.filter(node=>node.entityId).length===5);}
+    catch(error){
+      console.error('layer render diagnostics',JSON.stringify(await page.evaluate(()=>({nodes:window.__spatialDebug?.diagnose()?.nodes.map(node=>({renderId:node.renderId,entityId:node.entityId,layerId:node.layerId,visible:node.frame?.visible})),alerts:[...document.querySelectorAll('[role=alert]')].map(item=>item.textContent)}))));
+      throw error;
+    }
     assert.equal(await originalCanvas.evaluate(element=>element===document.querySelector('.spatial-canvas-host canvas')),true,
       'authoring should keep the live WebGL canvas');
 
@@ -84,6 +91,9 @@ async function run(){
     }
     const files=await archive();
     const view=JSON.parse(files['views.json'])[0],display=view.authoredDisplay;
+    const expectedDisplays=display.nodeDisplays.map(item=>JSON.stringify(['node-display',view.id,item.id])).sort();
+    const renderedDisplays=await page.evaluate(()=>window.__spatialDebug.diagnose().nodes.filter(node=>node.entityId).map(node=>node.renderId).sort());
+    assert.deepEqual(renderedDisplays,expectedDisplays,'every saved node display must be rendered exactly once');
     assert.deepEqual(display.layers.map(item=>item.name),['往来','工艺']);
     assert.equal(display.relationDisplays[0].relationId,'relation:letter');
     const target=display.relationDisplays[0].branches.find(branch=>branch.role==='recipient');
@@ -98,8 +108,8 @@ async function run(){
     assert.deepEqual(view,expected.workspace.views[0]);
     await page.reload();
     const layerControls=page.getByRole('group',{name:'当前视图图层'});
-    await layerControls.getByRole('button',{name:'工艺',exact:true}).waitFor();
-    const correspondence=layerControls.getByRole('button',{name:'往来',exact:true});
+    await layerControls.getByRole('button',{name:'选择「工艺」',exact:true}).waitFor();
+    const correspondence=layerControls.getByRole('button',{name:/^(显示|隐藏)「往来」$/});
     await correspondence.click();
     await page.getByRole('status').filter({hasText:'已隐藏「往来」'}).waitFor();
     await page.waitForFunction(()=>{

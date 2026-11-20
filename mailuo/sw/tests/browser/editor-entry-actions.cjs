@@ -45,10 +45,10 @@ async function run(){
     assert.equal(await button(panel,'上移图层').isDisabled(),true);
     await button(panel,'下移图层').click();
     await saveLayers();
-    assert.deepEqual(await layers.getByRole('button').allTextContents(),['人物','通信']);
+    assert.deepEqual(await layers.locator('.authoring-layer-list__name').allTextContents(),['人物','通信']);
     await page.reload();
     await layers.waitFor();
-    assert.deepEqual(await layers.getByRole('button').allTextContents(),['人物','通信']);
+    assert.deepEqual(await layers.locator('.authoring-layer-list__name').allTextContents(),['人物','通信']);
     const reordered=await layerConfig();
 
     await show();
@@ -81,7 +81,9 @@ async function run(){
     await button(panel,'删除图层').click();
     await button(panel,'确认移除图层').click();
     await saveLayers();
-    await layers.getByText('当前视图没有图层。').waitFor();
+    if(await layers.getByRole('button',{name:/展开图层列表/}).isVisible())
+      await layers.getByRole('button',{name:/展开图层列表/}).click();
+    await layers.getByText('还没有图层').waitFor();
     assert.deepEqual((await layerConfig()).layers,[]);
 
     await load({...input,views:[],records:[...input.records,{id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}}]});
