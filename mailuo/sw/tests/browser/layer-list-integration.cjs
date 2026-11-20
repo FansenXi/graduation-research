@@ -56,6 +56,12 @@ async function run(){
         if(renderer==='3d')await page.waitForFunction(()=>!window.__spatialDebug?.diagnose()?.nodes.some(node=>node.renderId==='["node-display","view:layers","node:a:people"]'));
         await list.getByRole('button',{name:'显示「人物」'}).click();
         await list.getByRole('button',{name:'隐藏「人物」'}).waitFor();
+        await list.getByRole('button',{name:'上移「人物」'}).click();
+        await page.getByRole('status').filter({hasText:'已调整「人物」的顺序'}).waitFor();
+        assert.deepEqual(await list.locator('.authoring-layer-list__name').allTextContents(),['人物','通信']);
+        await list.getByRole('button',{name:'下移「人物」'}).click();
+        await page.waitForFunction(()=>[...document.querySelectorAll('.authoring-layer-list__name')].map(item=>item.textContent).join('|')==='通信|人物');
+        assert.deepEqual(await list.locator('.authoring-layer-list__name').allTextContents(),['通信','人物']);
         if(renderer==='3d'){
           await page.waitForFunction(()=>window.__spatialDebug?.diagnose()?.nodes.some(node=>node.renderId==='["node-display","view:layers","node:a:people"]'));
           const canvas=page.locator('.spatial-canvas-host canvas').first(),bounds=await canvas.boundingBox();
