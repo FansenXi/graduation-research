@@ -7,7 +7,7 @@ import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
 import {executeGraphBatch,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,type GraphDeletion,type RelationDraftChoice,type RelationDraftPlan} from '../../../packages/workspace-commands/src/index.js';
-import {contextReferences,loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceViewEdit,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {contextReferences,loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceViewEdit,workspaceNameFromFile,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolvePresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
@@ -18,6 +18,9 @@ import {RelationSchemaPanel} from './RelationSchemaPanel';
 import {completeFields,FieldDefinitionEditor,type EditableField} from './FieldDefinitionEditor';
 import {disambiguateOptions,ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {RelationDetails} from './RelationDetails';
+import {CitationEvidence} from './CitationEvidence';
+import {checkCitationReferencesAfterGraphEdit,createVersionedWorkspaceCopy,readWorkspaceCitations,stageWorkspaceCitationEdit,type CitationEdit} from './citation-workspace';
+import {SourceVersionEditor} from './SourceVersionEditor';
 import {RecordPositionPanel} from './RecordPositionPanel';
 import {SharedRelationReview} from './SharedRelationReview';
 import {SharedCheckpointMenu} from './SharedCheckpointMenu';
@@ -335,6 +338,7 @@ function App(){
   const shared=usesSharedWorkspace();
   const [workspace,setWs]=useState<Workspace|null>(null),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(.62),[mode,setMode]=useState<Mode>('explore');
   const [revision,setRevision]=useState(0);
+  const [savingCitation,setSavingCitation]=useState(false);
   const ws=useMemo(()=>workspace&&{
     ...workspace,presentation:resolvePresentation(workspace.editor.schema.toJSON(),workspace.view),
   },[workspace,revision]);
@@ -502,6 +506,7 @@ function App(){
     }));
   },[authoredCanvas.scene,wsSnapshot,ws?.presentation]);
   const snapshot=wsSnapshot;
+  const workspaceCitations=useMemo(()=>snapshot?readWorkspaceCitations(ws?.exchangeState,snapshot):undefined,[ws?.exchangeState,snapshot]);
   const types=useMemo(()=>ws?.editor.schema.listRecordTypes()??[],[ws]);
   const relationTypes=useMemo(()=>ws?.editor.schema.toJSON().relationTypes??[],[ws]);
   const typeOptions=useMemo(()=>disambiguateOptions(types.map(type=>({id:type.id,label:type.label??'未命名类型',
@@ -797,6 +802,39 @@ function App(){
     if(next===ws)return;
     await saveWorkspaceState(next);
     setNotice('已保存布局');
+  }
+  async function commitCitation(edit:CitationEdit){
+    if(!ws||shared||writingWorkspace.current)throw Error('当前工作区暂时不能保存引文，请稍后重试。');
+    writingWorkspace.current=true;
+    clearTimeout(autoSaveTimer.current);
+    setSavingCitation(true);
+    try{
+      const next=await stageWorkspaceCitationEdit(ws,edit);
+      await saveLocal(next);
+      setWs(next);
+      setNotice(edit.type==='source.version.upsert'?'已保存正文版本':'已保存引文');
+    }finally{
+      writingWorkspace.current=false;
+      setSavingCitation(false);
+    }
+  }
+  async function openVersionedCopy(){
+    if(!ws||shared||ws.exchangeState||writingWorkspace.current)return;
+    writingWorkspace.current=true;
+    clearTimeout(autoSaveTimer.current);
+    setSavingCitation(true);
+    try{
+      const entry=newWorkspaceEntry();
+      const copy=await createVersionedWorkspaceCopy(ws,entry.id);
+      await saveLocal(ws);
+      await saveLocal(copy,entry.id,'工作区副本 · 来源正文与引文');
+      window.location.assign(entry.href);
+    }catch(error){
+      setNotice(`未能创建工作区副本：${error instanceof Error?error.message:String(error)}`);
+    }finally{
+      writingWorkspace.current=false;
+      setSavingCitation(false);
+    }
   }
   const transact=(fn:(ed:WorkspaceEditor)=>void)=>{
     if(!ws)return;
@@ -1200,7 +1238,21 @@ function App(){
     executeGraphBatch(ed,[{type:'source.upsert',value:{...(original??{reviewStatus:'unverified'}),id,title,[locator]:uri}}]);
     loadSource('');
   });
-  const updateUndo=(direction:'undo'|'redo')=>{if(!ws||writingWorkspace.current)return;const succeeded=direction==='undo'?ws.editor.undo():ws.editor.redo();if(succeeded){setRevision(x=>x+1);setNotice(direction==='undo'?'已撤销':'已重做');}};
+  function updateUndo(direction:'undo'|'redo'){
+    if(!ws||writingWorkspace.current)return;
+    try{
+      const editor=ws.exchangeState?WorkspaceEditor.restoreSession(ws.editor.exportSession()):ws.editor;
+      if(!editor[direction]())return;
+      if(ws.exchangeState){
+        checkCitationReferencesAfterGraphEdit(ws.exchangeState,editor.snapshot);
+        setWs({...ws,editor});
+      }
+      setRevision(value=>value+1);
+      setNotice(direction==='undo'?'已撤销':'已重做');
+    }catch(error){
+      setNotice(error instanceof Error?error.message:String(error));
+    }
+  }
   function importSources(){
     const input=sourceImport.current;
     if(!input)return;
@@ -1247,11 +1299,11 @@ function App(){
       clearTimeout(autoSaveTimer.current);
       if(entry){
         if(ws)await saveLocal(ws);
-        await saveLocal(next,entry.id);
+        await saveLocal(next,entry.id,workspaceNameFromFile(file.name));
         window.location.assign(entry.href);
         return;
       }
-      await saveLocal(next);
+      await saveLocal(next,undefined,workspaceNameFromFile(file.name));
       importedDuringStartup.current=true;
       if(next.id!==ws?.id)setZoom(.62);
       setWs(next);
@@ -1388,6 +1440,15 @@ function App(){
           snapshot={snapshot} contexts={ws.contexts??[]} presentation={ws.presentation}
           recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} sourceName={id=>referenceSourceNames.get(id)??'找不到原来源'}
           onFocus={focusContextRecord} onEdit={()=>{if(!savingRelation){showRelation(selectedRelation.id);changeMode('relation');}}}/>
+        {workspaceCitations?.error&&<div className="form">
+          <p>无法读取当前工作区的引文资源。原始资源仍在包内。</p>
+          <details><summary>技术信息</summary>{workspaceCitations.error}</details>
+        </div>}
+        {workspaceCitations?.evidence&&<CitationEvidence key={selectedRelation.id} relation={selectedRelation} snapshot={workspaceCitations.evidence}
+          sourceTitle={id=>referenceSourceNames.get(id)??'找不到原来源'} saving={savingCitation}
+          onReverify={shared?undefined:(id,expectedLocator,locator)=>commitCitation({type:'citation.reverify',id,expectedLocator,
+            expectedVersionId:expectedLocator.versionId,locator})}
+          onSetCitation={shared?undefined:value=>commitCitation({type:'citation.set',value})}/>}
         {!shared&&!reveal&&<div className="relation-edit-actions">
           {activeLine&&<button type="button" className="zoom-chip" onClick={()=>setRemovingBranch(activeLine.renderId)}>移除此分支</button>}
           <button type="button" className="zoom-chip destructive-action" onClick={()=>optionallyDelete({
@@ -1590,6 +1651,11 @@ function App(){
         {editingSource&&<button onClick={()=>loadSource('')}>取消来源编辑</button>}
         <details><summary>批量导入来源</summary><label className="field">来源 JSONL<textarea ref={sourceImport} rows={5} placeholder="每行一条来源，填写 id、title 和 url、uri 或 archive_id"/></label><button onClick={importSources}>导入来源</button></details>
         <h2>来源目录</h2>
+        {!ws?.exchangeState&&!!snapshot?.sources.size&&<details>
+          <summary>启用来源正文与引文核对</summary>
+          <p className="help">在独立工作区中添加正文版本。原工作区仍可继续使用。</p>
+          <button type="button" className="zoom-chip" disabled={savingCitation} onClick={()=>void openVersionedCopy()}>创建支持来源版本的副本</button>
+        </details>}
         {[...snapshot?.sources.values()??[]].map(source=><details key={source.id}>
           <summary>{referenceSourceNames.get(source.id)}</summary>
           <button onClick={()=>loadSource(source.id)}>编辑此来源</button>
@@ -1597,6 +1663,9 @@ function App(){
             <dt>{({url:'链接',uri:'链接或档案定位',archive_id:'档案号',date:'日期',evidence_level:'证据层级',reviewStatus:'审核状态',note:'说明'} as Record<string,string>)[key]??key}</dt>
             <dd>{(key==='url'||key==='uri')&&/^https?:\/\//i.test(String(value))?<a href={String(value)} target="_blank" rel="noreferrer">{String(value)}</a>:String(value)}</dd>
           </div>)}</dl>
+          {workspaceCitations?.evidence&&<SourceVersionEditor sourceId={source.id} saving={savingCitation}
+            versions={[...workspaceCitations.evidence.sourceVersions.values()].filter(version=>version.sourceId===source.id)}
+            onSave={version=>commitCitation({type:'source.version.upsert',value:version})}/>}
           <details><summary>技术信息</summary><dl><div><dt>来源 ID</dt><dd>{source.id}</dd></div></dl></details>
         </details>)}
       </div>}
