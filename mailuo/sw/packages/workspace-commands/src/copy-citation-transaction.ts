@@ -3,6 +3,7 @@ import {decodeWorkspaceVersioned,type PortablePackV2,type PortablePackV3} from '
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,ViewEditor} from '../../view-engine/src/index.js';
 import {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdKind,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from './copy-selection.js';
 import {sameValue} from './value-equality.js';
+import {prepareWorkspaceDisplayCreationOrder} from './display-creation-order.js';
 
 export type CitationCopyIdKind=CopyIdKind|'citation';
 export type CitationCopyIdFactory=(kind:CitationCopyIdKind,originalId:string)=>string;
@@ -210,7 +211,10 @@ async function commitCopy(workspace:VersionedCopyWorkspace,plan:CitationPreservi
         target:{...structuredClone(original.target as Record<string,unknown>),id:mapping.newRelationId}};
     })];
   }
-  const checked=await validatedWorkspace(result);
+  const ordered=result.formatVersion==='0.5.3'
+    ?await prepareWorkspaceDisplayCreationOrder(decoded.raw,result,{mode:'auto'})
+    :result;
+  const checked=await validatedWorkspace(ordered);
   if(checked.citationResourceConflict)throw Error('copied citation resources are not supported');
   requireJson(workspace);requireJson(plan,'copy preview');
   if(!sameValue(workspace,capturedWorkspace)||!sameValue(plan,capturedPlan))throw Error('copy preview is stale: input changed');

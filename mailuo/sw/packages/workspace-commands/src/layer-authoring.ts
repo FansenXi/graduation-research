@@ -2,6 +2,7 @@ import {WorkspaceEditor,type EditOperation} from '../../command-engine/src/index
 import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredViewNodeDisplay,ViewDefinition} from '../../core-model/src/index.js';
 import {AUTHORED_DISPLAY_KEY,inspectAuthoredDisplay,ViewEditor} from '../../view-engine/src/index.js';
 import {sameValue} from './value-equality.js';
+import {DISPLAY_CREATION_ORDER_KEY,prepareAuthoredDisplayCreationOrder} from './display-creation-order.js';
 
 export type LayerCreationDisplay=
   |{kind:'node';id:string;recordId:string;layerId:string;position?:{x:number;y:number};fixed?:boolean}
@@ -13,7 +14,7 @@ export interface CoordinatedLayerHistoryEntry {
 }
 
 /** Stage a newly created graph object and its explicit layer display on private editor copies. */
-export function stageLayerAuthoring(current:WorkspaceEditor,currentView:ViewEditor,input:LayerCreationInput){
+function stageLayerAuthoringInternal(current:WorkspaceEditor,currentView:ViewEditor,input:LayerCreationInput,recordOrder:boolean){
   const beforeGraph=current.snapshot,beforeView=currentView.view,inspection=inspectAuthoredDisplay(beforeView);
   if(inspection.status==='occupied'||inspection.status==='absent'&&!input.initialConfig)throw Error('a supported layer configuration is required');
   if(inspection.status==='authored'&&input.initialConfig)throw Error('cannot replace an existing layer configuration');
@@ -45,12 +46,28 @@ export function stageLayerAuthoring(current:WorkspaceEditor,currentView:ViewEdit
     const relationDisplay={id:display.id,relationId:display.relationId,layerId:display.layerId,branches:structuredClone(display.branches)};
     next={...config,relationDisplays:[...config.relationDisplays,relationDisplay]};
   }
+  if(recordOrder){
+    if(inspection.status==='absent'&&Object.hasOwn(config,DISPLAY_CREATION_ORDER_KEY))
+      throw Error('initial creation order field is occupied');
+    next=prepareAuthoredDisplayCreationOrder(config,next,{mode:display.kind==='node'?'single':'unordered'});
+  }
   const viewOperation={type:'view.setting' as const,key:AUTHORED_DISPLAY_KEY,value:next};
-  viewEditor.transact([viewOperation],editor.snapshot);
+  viewEditor.transact([viewOperation],editor.snapshot,recordOrder?{authoredLayerDepth:'v3'}:{});
   const historyEntry:CoordinatedLayerHistoryEntry={beforeGraphRevision:beforeGraph.revision,afterGraphRevision:editor.snapshot.revision,
     viewId:beforeView.id,beforeView,afterView:viewEditor.view};
   const operations=[...structuredClone(input.graphOperations),{type:'view.edit' as const,viewId:beforeView.id,operations:[viewOperation]}];
   return {editor,viewEditor,historyEntry,operations};
+}
+
+/** Existing pre-V3 entry point; it leaves unknown authored fields untouched. */
+export function stageLayerAuthoring(current:WorkspaceEditor,currentView:ViewEditor,input:LayerCreationInput){
+  return stageLayerAuthoringInternal(current,currentView,input,false);
+}
+
+/** Call only with a workspace already validated as V3; the existing history stays authoritative. */
+export function stageLayerAuthoringV3(current:WorkspaceEditor,currentView:ViewEditor,input:LayerCreationInput){
+  if(current.exportSession().formatVersion!==2)throw Error('V3 authoring requires a validated V3 editor');
+  return stageLayerAuthoringInternal(current,currentView,input,true);
 }
 
 /** Undo/redo both components on copies; reject intervening changes without discarding either side. */

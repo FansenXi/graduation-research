@@ -5,11 +5,14 @@ import {tmpdir} from 'node:os';
 import {basename,dirname,join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {migrateWorkspaceV2ToV3,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
+import {migrateWorkspaceV2ToV3,decodeWorkspaceV2,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
 import {convertWorkspaceToProject,decodeProject,encodeProject,replaceProjectWorkspace} from '../../dist/project-files/src/index.js';
-import {ViewEditor,resolveAuthoredLayerNavigation} from '../../dist/view-engine/src/index.js';
-import {prepareWorkspaceDisplayCreationOrder,readDisplayCreationOrder} from '../../dist/workspace-commands/src/display-creation-order.js';
-import {planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy} from '../../dist/workspace-commands/src/index.js';
+import {ViewEditor} from '../../dist/view-engine/src/index.js';
+import {prepareWorkspaceDisplayCreationOrder,readDisplayCreationOrder,resolveLayerNavigationWithCreationOrder} from '../../dist/workspace-commands/src/display-creation-order.js';
+import {planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,
+  stageLayerAuthoringV3,stageCoordinatedLayerHistory,prepareWorkspaceBatchV3,
+  previewNodeDeletionV3,stageNodeDeletionV3,previewNodeDeletionBatchV3,stageNodeDeletionBatchV3,
+  undoNodeDeletion,defaultNodeOperations,CutClipboardController} from '../../dist/workspace-commands/src/index.js';
 import {createWorkspaceStore,commitWorkspaceStore,readWorkspaceStore} from '../../tools/workspace-store.mjs';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
@@ -51,6 +54,21 @@ test('move preserves order, deletion removes it, and a copied display gets its o
   assert.equal(readDisplayCreationOrder(config(removed)).orders.get('node:copy'),1);
 });
 
+test('real V3 cut and paste retains display identity and order through undo',async()=>{
+  const initial=await sample(),proposal=structuredClone(initial);add(proposal,'node:cut');
+  const before=await ordered(initial,proposal),decoded=await decodeWorkspaceV3(JSON.stringify(before));
+  const viewEditor=new ViewEditor(decoded.views[0]),graph=decoded.editor.snapshot,clipboard=new CutClipboardController();
+  const common={projectId:'project:order',workspaceVersion:'0.5.3',viewEditor,graph};
+  clipboard.cut({...common,displayIds:['node:cut']});
+  const preview=clipboard.previewPaste({...common,targets:[{id:'node:cut',targetLayerId:'layer:people',x:12,y:20,duplicate:'keep-both'}]});
+  assert.equal(preview.canCommit,true,JSON.stringify(preview.conflicts));
+  const staged=clipboard.stagePaste({...common,preview}),result=await prepareWorkspaceBatchV3(before,[staged.command]);
+  assert.equal(readDisplayCreationOrder(config(result.workspace)).orders.get('node:cut'),0);
+  assert.equal(config(result.workspace).nodeDisplays.find(node=>node.id==='node:cut').layerId,'layer:people');
+  assert.deepEqual(result.workspace.views[0],staged.viewEditor.view);
+  assert.equal(staged.viewEditor.undo(),true);assert.deepEqual(staged.viewEditor.view,viewEditor.view);
+});
+
 test('a real single-display copy is stamped as a new creation rather than inheriting its source',async()=>{
   const initial=await sample(),proposal=structuredClone(initial);add(proposal,'node:original');
   const before=await ordered(initial,proposal),counts=new Map();
@@ -59,11 +77,96 @@ test('a real single-display copy is stamped as a new creation rather than inheri
     targets:[{sourceLayerId:'layer:letters',existingLayerId:'layer:people'}],
     recordLabels:{'person:a':'甲','person:b':'乙'},resolutions:{'node:original':{kind:'keep-both'}}};
   const plan=await planWorkspaceSelectionCopy(before,request,ids);assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
-  const staged=await commitWorkspaceSelectionCopy(before,plan),after=await ordered(before,staged.workspace);
+  const staged=await commitWorkspaceSelectionCopy(before,plan),after=staged.workspace;
   const copied=plan.nodes[0].newDisplayId;
   assert.equal(readDisplayCreationOrder(config(after)).orders.get('node:original'),0);
   assert.equal(readDisplayCreationOrder(config(after)).orders.get(copied),1);
-  assert.equal(readDisplayCreationOrder(config(staged.workspace)).orders.has(copied),false,'the caller must include the allocator in its transaction');
+  assert.deepEqual(await restoreWorkspaceSelectionCopy(after,staged.history,'undo'),before);
+  assert.deepEqual(await restoreWorkspaceSelectionCopy(before,staged.history,'redo'),after);
+});
+
+test('a multi-display copy keeps its new displays unordered and restores the entire prior ledger',async()=>{
+  const initial=await sample(),proposal=structuredClone(initial);add(proposal,'node:original');const before=await ordered(initial,proposal);
+  const counts=new Map(),ids=kind=>{const n=(counts.get(kind)??0)+1;counts.set(kind,n);return `batch:${kind}:${n}`;};
+  const request={viewId:'view:layers',selectedNodeDisplayIds:['node:original','node:b:letters'],
+    targets:[{sourceLayerId:'layer:letters',existingLayerId:'layer:people'}],recordLabels:{'person:a':'甲','person:b':'乙'},
+    resolutions:{'node:original':{kind:'keep-both'},'node:b:letters':{kind:'keep-both'}}};
+  const plan=await planWorkspaceSelectionCopy(before,request,ids);assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
+  const result=await commitWorkspaceSelectionCopy(before,plan),orders=readDisplayCreationOrder(config(result.workspace)).orders;
+  assert.equal(orders.get('node:original'),0);for(const node of plan.nodes)assert.equal(orders.has(node.newDisplayId),false);
+  assert.deepEqual(await restoreWorkspaceSelectionCopy(result.workspace,result.history,'undo'),before);
+});
+
+test('the common V3 authoring transaction assigns order and its existing coordinated history restores it',async()=>{
+  const before=await sample(),decoded=await decodeWorkspaceV3(JSON.stringify(before)),view=new ViewEditor(decoded.views[0]);
+  const input={graphOperations:[{type:'record.upsert',value:{id:'person:new',typeId:'fixture.person',schemaVersion:1,fields:{name:'New'}}}],
+    display:{kind:'node',id:'node:new',recordId:'person:new',layerId:'layer:letters'}};
+  const staged=stageLayerAuthoringV3(decoded.editor,view,input);
+  assert.equal(readDisplayCreationOrder(staged.viewEditor.view.authoredDisplay).orders.get('node:new'),0);
+  assert.equal(staged.operations.at(-1).operations[0].value[key].entries[0].nodeDisplayId,'node:new');
+  const replay=await prepareWorkspaceBatchV3(before,staged.operations);
+  assert.equal(readDisplayCreationOrder(config(replay.workspace)).orders.get('node:new'),0);
+  const undone=stageCoordinatedLayerHistory(staged.editor,staged.viewEditor,staged.historyEntry,'undo');
+  assert.deepEqual(undone.viewEditor.view,view.view);assert.equal(undone.editor.snapshot.records.has('person:new'),false);
+  const redone=stageCoordinatedLayerHistory(undone.editor,undone.viewEditor,staged.historyEntry,'redo');
+  assert.deepEqual(redone.viewEditor.view,staged.viewEditor.view);assert.equal(redone.editor.snapshot.records.has('person:new'),true);
+});
+
+test('first V3 creation and one undo restore the full original empty view',async()=>{
+  const before={format:'mailuo-workspace',formatVersion:'0.5.3',id:'empty',schema:{recordTypes:[],relationTypes:[]},
+    records:[],relations:[],sources:[],views:[],exchange:{format:'mailuo-exchange',version:1}};
+  const decoded=await decodeWorkspaceV3(JSON.stringify(before)),view=new ViewEditor({id:'default',positions:{}});
+  const graphOperations=defaultNodeOperations(decoded.editor,{recordId:'person:first',typeId:'type:first',name:'First'});
+  const input={graphOperations,initialConfig:{format:'mailuo-authored-display',version:1,
+    layers:[{id:'layer:first',name:'First',visible:true,mailuoLayerDepth:{format:'mailuo-authored-layer-depth',version:1,depth:0}}],nodeDisplays:[],relationDisplays:[]},
+    display:{kind:'node',id:'node:first',recordId:'person:first',layerId:'layer:first'}};
+  const staged=stageLayerAuthoringV3(decoded.editor,view,input),replay=await prepareWorkspaceBatchV3(before,staged.operations);
+  assert.equal(readDisplayCreationOrder(config(replay.workspace)).orders.get('node:first'),0);
+  const undone=stageCoordinatedLayerHistory(staged.editor,staged.viewEditor,staged.historyEntry,'undo');
+  assert.deepEqual(undone.viewEditor.view,{id:'default',positions:{}});assert.equal(undone.editor.snapshot.records.size,0);
+  const redone=stageCoordinatedLayerHistory(undone.editor,undone.viewEditor,staged.historyEntry,'redo');
+  assert.deepEqual(redone.viewEditor.view,staged.viewEditor.view);
+  const v2={...structuredClone(fixture),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1}};
+  const old=await decodeWorkspaceV2(JSON.stringify(v2));
+  assert.throws(()=>stageLayerAuthoringV3(old.editor,new ViewEditor(old.views[0]),input),/V3/);
+});
+
+test('unmarked V3 view edits stay unknown; explicit creations use the allocator and reject forged values',async()=>{
+  const before=await sample(),proposal=structuredClone(before);add(proposal,'node:cli');
+  const op=w=>[{type:'view.edit',viewId:'view:layers',operations:[{type:'view.setting',key:'authoredDisplay',value:config(w)}]}];
+  const imported=await prepareWorkspaceBatchV3(before,op(proposal));
+  assert.equal(readDisplayCreationOrder(config(imported.workspace)).orders.has('node:cli'),false);
+  const explicitlyCreated=await ordered(before,proposal);
+  const result=await prepareWorkspaceBatchV3(before,op(explicitlyCreated));
+  assert.equal(readDisplayCreationOrder(config(result.workspace)).orders.get('node:cli'),0);
+  const change=result.changes.find(item=>item.kind==='view'&&item.id==='view:layers');
+  assert.deepEqual(change.after.value,result.workspace.views.find(view=>view.id==='view:layers'));
+  const forged=structuredClone(proposal);config(forged)[key]=ledger([{nodeDisplayId:'node:cli',order:999}]);
+  await assert.rejects(prepareWorkspaceBatchV3(before,op(forged)),/order|forg|changed/i);
+  const altered=structuredClone(result.workspace);config(altered)[key].entries[0].order=999;
+  await assert.rejects(prepareWorkspaceBatchV3(result.workspace,op(altered)),/order|forg|changed/i);
+});
+
+test('deleting a recorded display clears its ledger entry and one undo restores both',async()=>{
+  const initial=await sample(),proposal=structuredClone(initial);
+  config(proposal).nodeDisplays.push({id:'node:b:ordered',entityId:'person:b',layerId:'layer:letters'});
+  const before=await ordered(initial,proposal),plan=await previewNodeDeletionV3(before,{type:'record.delete-linked',id:'person:b',expectedRevision:0});
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  const result=await stageNodeDeletionV3(before,plan);
+  assert.equal(readDisplayCreationOrder(config(result.workspace)).orders.has('node:b:ordered'),false);
+  assert.deepEqual(undoNodeDeletion(result.workspace,result.history),before);
+});
+
+test('one batch deletion removes every affected entry and restores the full ledger on undo',async()=>{
+  const initial=await sample(),first=structuredClone(initial);add(first,'node:a:ordered');
+  const a=await ordered(initial,first),second=structuredClone(a);
+  config(second).nodeDisplays.push({id:'node:b:ordered',entityId:'person:b',layerId:'layer:letters'});
+  const before=await ordered(a,second),request={type:'record.delete-linked.batch',items:[{id:'person:a'},{id:'person:b'}]};
+  const preview=await previewNodeDeletionBatchV3(before,request);
+  assert.equal(preview.canCommit,true,JSON.stringify(preview.blockedDeletions));
+  const result=await stageNodeDeletionBatchV3(before,preview);
+  assert.equal(readDisplayCreationOrder(config(result.workspace)).orders.size,0);
+  assert.deepEqual(undoNodeDeletion(result.workspace,result.history),before);
 });
 
 test('order scope is per view even when two views use the same display ID',async()=>{
@@ -93,9 +196,9 @@ test('navigation chooses only a uniquely ordered live candidate and asks when an
   c.transitions=[{id:'t:a',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'},
     {id:'t:b',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:people'}];
   c[key]=ledger([{nodeDisplayId:'node:a:people',order:3},{nodeDisplayId:'node:b:people',order:1}]);
-  const decoded=await decodeWorkspaceV3(JSON.stringify(before)),query=()=>resolveAuthoredLayerNavigation({
+  const decoded=await decodeWorkspaceV3(JSON.stringify(before)),query=()=>resolveLayerNavigationWithCreationOrder({
     viewId:'view:layers',config:c,graph:decoded.editor.snapshot,schema:decoded.editor.schema,
-    nodeDisplayId:'node:a:letters',targetLayerId:'layer:people',creationOrder:readDisplayCreationOrder(c).orders});
+    nodeDisplayId:'node:a:letters',targetLayerId:'layer:people'});
   assert.equal(query().target.nodeDisplayId,'node:b:people');
   c[key].entries.pop();assert.equal(query().kind,'choice-required');
   c[key].entries.push({nodeDisplayId:'node:b:people',order:3});assert.equal(query().kind,'choice-required');
@@ -127,6 +230,23 @@ test('a late concurrent input mutation is detected before returning the candidat
   crypto.subtle.digest=async(...args)=>{calls++;if(calls===2){before.views[0].label='concurrent';changed=true;}return digest(...args);};
   try{await assert.rejects(ordered(before,candidate),/changed|stale/i);assert.equal(changed,true);}
   finally{crypto.subtle.digest=digest;}
+});
+
+test('generic V3 preparation rejects late mutations of the original workspace or request',async()=>{
+  for(const target of ['workspace','request']){
+    const before=await sample(),bytes=Buffer.from('original bytes');
+    before.exchange.origin={kind:'workspace',name:'input.json',size:bytes.length,
+      sha256:createHash('sha256').update(bytes).digest('hex'),base64:bytes.toString('base64')};
+    const proposal=structuredClone(before);add(proposal,'node:new');
+    const operations=[{type:'view.edit',viewId:'view:layers',operations:[{type:'view.setting',key:'authoredDisplay',value:config(proposal)}]}];
+    const digest=crypto.subtle.digest.bind(crypto.subtle);let calls=0,changed=false;
+    crypto.subtle.digest=async(...args)=>{calls++;if(calls===2){
+      if(target==='workspace')before.views[0].label='concurrent';else operations[0].operations[0].value.nodeDisplays[0].fixed=false;
+      changed=true;
+    }return digest(...args);};
+    try{await assert.rejects(prepareWorkspaceBatchV3(before,operations),/changed|stale/i);assert.equal(changed,true);}
+    finally{crypto.subtle.digest=digest;}
+  }
 });
 
 test('a project file preserves the ledger through a separate process and retains original bytes',async()=>{

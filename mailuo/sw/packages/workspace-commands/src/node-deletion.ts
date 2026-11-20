@@ -1,8 +1,9 @@
-import type {AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
 import {importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments} from '../../context-engine/src/index.js';
 import {opaqueDeletionReferences} from './deletion-opaque-references.js';
+import {prepareAuthoredDisplayCreationOrder} from './display-creation-order.js';
 
 export interface NodeDeletionOperation {type:'record.delete-linked';id:string;expectedRevision?:number;}
 export type NodeDeletionBlocker =
@@ -171,8 +172,13 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
         transitionIds.push(route.id);return false;
       });
       if(removedIds.size||removedDisplays.size||branches.length||transitionIds.length){
-        edits.push({type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:{...config,nodeDisplays:config.nodeDisplays.filter(node=>!removedIds.has(node.id)),
-          relationDisplays:nextDisplays,...(transitions?{transitions}:{})}});
+        let nextConfig:AuthoredDisplayConfig={...config,nodeDisplays:config.nodeDisplays.filter(node=>!removedIds.has(node.id)),
+          relationDisplays:nextDisplays,...(transitions?{transitions}:{})};
+        if(allowIncomplete){
+          try{nextConfig=prepareAuthoredDisplayCreationOrder(config,nextConfig,{mode:'unordered'});}
+          catch(error){blockers.push({kind:'opaque-resource',resource:`workspace.views.${view.id}.authoredDisplay.mailuoNodeCreationOrder`});}
+        }
+        edits.push({type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:nextConfig});
         const styles=inspectAuthoredStyles(view);
         const removedBranchKeys=new Set(branches.map(item=>JSON.stringify([item.displayId,item.branchId])));
         if(styles.status==='authored'){

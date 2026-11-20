@@ -5,12 +5,13 @@ import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeR
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
+import {finalizeWorkspaceDisplayCreationOrder} from './display-creation-order.js';
 import {assertDeletionReferences} from './deletion-references.js';
 import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,type NodeDeletionOperation,type NodeDeletionPreview} from './node-deletion.js';
 export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference,NodeDeletionSource} from './node-deletion.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
-export {DISPLAY_CREATION_ORDER_KEY,readDisplayCreationOrder,prepareWorkspaceDisplayCreationOrder,
+export {DISPLAY_CREATION_ORDER_KEY,readDisplayCreationOrder,resolveLayerNavigationWithCreationOrder,prepareAuthoredDisplayCreationOrder,prepareWorkspaceDisplayCreationOrder,
   type DisplayCreationOrderIssue,type DisplayCreationOrderInspection,type DisplayCreationOrderOptions} from './display-creation-order.js';
 export {planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy} from './copy-citation-transaction.js';
 export type {CitationCopyIdKind,CitationCopyIdFactory,VersionedCopyWorkspace,CitationCopyMapping,CitationPreservingCopyConflict,CitationPreservingCopyRequest,
@@ -18,7 +19,7 @@ export type {CitationCopyIdKind,CitationCopyIdFactory,VersionedCopyWorkspace,Cit
 export {CutClipboardController} from './cut-clipboard.js';
 export type {CutWorkspaceVersion,CutClipboardSelection,CutPasteTarget,CutPastePreview,CutPasteNodePreview,CutPasteConflict,CutPasteRelationEffect,CutPasteStage} from './cut-clipboard.js';
 export {defaultNodeOperations,defaultRelationOperations,type DefaultNodeInput,type DefaultRelationInput} from './default-authoring.js';
-export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
+export {stageLayerAuthoring,stageLayerAuthoringV3,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
   type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';
 export {planCanvasLink,isDefaultLinkType,type CanvasLinkInput} from './canvas-link.js';
 export {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdFactory,type CopyIdKind,type SelectedLayerCopyInput,
@@ -571,8 +572,10 @@ export async function updatePendingRelationV3(base:unknown,operation:PendingRela
 /** Validate and dispatch one V3 workspace transaction without downgrading its graph. */
 export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{preview?:boolean}={}):Promise<PreparedWorkspace>{
   assertPreservableJson(base);assertPreservableJson(raw,'operations');
-  const decoded=await decodeWorkspaceV3(JSON.stringify(base));
-  if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
+  const capturedBase=structuredClone(base),capturedRaw=structuredClone(raw),capturedOptions=structuredClone(options);
+  const decoded=await decodeWorkspaceV3(JSON.stringify(capturedBase));
+  if(!same(capturedBase,decoded.raw))throw Error('V3 workspace contains non-JSON values');
+  if(!same(base,capturedBase)||!same(raw,capturedRaw)||!same(options,capturedOptions))throw Error('workspace, operations or options changed during preparation');
   if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
   const special=raw.some(item=>item&&typeof item==='object'&&!Array.isArray(item)&&
     (item.type==='record.delete-linked'||item.type==='record.delete-linked.batch'||item.type==='relation.pending.update'));
@@ -601,8 +604,16 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
   const marker=decoded.raw.mailuoLocalSnapshot;
   if(!options.preview&&marker&&typeof marker==='object'&&!Array.isArray(marker)&&(marker as Record<string,unknown>).format==='mailuo-local-snapshot-session')
     throw Error('named snapshot must be restored by the browser before editing');
-  const prepared=prepareWorkspaceOperations(decoded.raw as unknown as Record<string,unknown>,raw,options,decoded);
-  if(!prepared.blocked)await decodeWorkspaceV3(JSON.stringify(prepared.workspace));
+  const prepared=prepareWorkspaceOperations(decoded.raw as unknown as Record<string,unknown>,capturedRaw,capturedOptions,decoded);
+  if(!prepared.blocked){
+    const ordered=await finalizeWorkspaceDisplayCreationOrder(decoded.raw,prepared.workspace);
+    prepared.workspace=ordered as unknown as Record<string,unknown>;
+    for(const change of prepared.changes)if(change.kind==='view'){
+      const view=ordered.views.find(item=>item.id===change.id);
+      if(view)change.after={present:true,value:structuredClone(view)};
+    }
+  }
+  if(!same(base,capturedBase)||!same(raw,capturedRaw)||!same(options,capturedOptions))throw Error('workspace, operations or options changed during preparation');
   return prepared;
 }
 /** A deletion history can be handed to a unified history owner and safely serialized. */
