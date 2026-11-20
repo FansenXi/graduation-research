@@ -5,6 +5,7 @@ import {importWorkspaceJson,parseExactJson} from '../dist/package-io/src/index.j
 import {prepareContextCommit} from '../dist/workspace-commands/src/index.js';
 import {prepareAnyWorkspaceBatch,requireJsonValue,validateWorkspaceV2Value} from './workspace-batch.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
+import {assertGenericWritePreservesSnapshot} from './snapshot-write-guard.mjs';
 
 const format='mailuo-local-store';
 const version=1;
@@ -44,6 +45,7 @@ export async function createWorkspaceStore(directory,workspace){
   const root=resolve(directory);
   const baseline=structuredClone(workspace);
   await validateWorkspace(baseline);
+  assertGenericWritePreservesSnapshot(baseline);
   await mkdir(root);
   let warning;
   try{warning=await publishNewFile(join(root,file(0)),serialize({
@@ -179,6 +181,7 @@ async function commitGeneration(directory,{expectedRevision,requestId,input},pre
   fingerprint=createHash('sha256').update(serialize(input)).digest('hex');
   if(expectedRevision!==current.revision)return compareAfterLoss();
   const prepared=await prepare(current,root);
+  assertGenericWritePreservesSnapshot(prepared.workspace);
   if(prepared.workspace.formatVersion!==current.workspace.formatVersion)throw Error('workspace version changed during transaction');
   if(prepared.workspace.formatVersion==='0.5.2')await validateWorkspace(prepared.workspace);
   const receipt={requestId,fingerprint,changes:prepared.changes};
