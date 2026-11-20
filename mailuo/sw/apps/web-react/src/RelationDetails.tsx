@@ -40,7 +40,7 @@ export function collectRelationEvidence(relation:RelationEntity,type:RelationTyp
 export function RelationDetails({relation,type,snapshot,contexts,presentation,recordName,sourceName,roleName,onFocus,onEdit}:{
   relation:RelationEntity;type?:RelationTypeDefinition;snapshot:GraphSnapshot;
   contexts:ResearchContextDocument[];presentation:PresentationConfig;
-  recordName:(id:string)=>string;sourceName:(id:string)=>string;roleName?:(role:string)=>string;onFocus:(id:string)=>void;onEdit:()=>void;
+  recordName:(id:string)=>string;sourceName:(id:string)=>string;roleName?:(role:string)=>string;onFocus:(id:string)=>void;onEdit?:()=>void;
 }){
   const label=describeType(relation,type);
   const roles=Object.entries(relation.roles);
@@ -83,6 +83,6 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
       </li>;
     })}</ul>}
     {[...locators].map(locator=><p key={locator} className="help" aria-label="关系证据定位">{locator}</p>)}
-    <button className="zoom-chip" onClick={onEdit}>编辑该关系</button>
+    {onEdit&&<button className="zoom-chip" onClick={onEdit}>编辑该关系</button>}
   </section>;
 }

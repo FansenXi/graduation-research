@@ -61,6 +61,7 @@ async function run(){
     const canvas=page.locator(renderer==='2d'?'canvas.atlas-canvas':'.spatial-canvas-host canvas').first();
     await canvas.waitFor();
     const bounds=await canvas.boundingBox();
+    await page.getByRole('button',{name:'预览',exact:true}).click();
     await page.mouse.move(bounds.x+bounds.width*.53,bounds.y+bounds.height*.49);
     const initialZoom=await page.waitForFunction(renderer=>renderer==='2d'
       ?window.__layerNavigationMatrix?.scale:window.__spatialDebug?.snapshot()?.zoom,renderer).then(result=>result.jsonValue());
