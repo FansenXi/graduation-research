@@ -39,7 +39,7 @@ test('web V3 load, layer planning, session capture and archive preserve pending 
   const projection=await workspace.captureWorkspaceProjection(ws);
   assert.equal(projection.formatVersion,'0.5.3');assert.equal(projection.graph.revision,ws.editor.snapshot.revision);
   const plan=workspace.planNewWorkspaceLayer(ws,{id:'layer:new',name:'新层',visible:true});
-  const added=workspace.stageWorkspaceViewEdit(ws,plan);
+  const added=workspace.stageNewWorkspaceLayer(ws,plan);
   assert.equal(added.view.authoredDisplay.layers.at(-1).mailuoLayerDepth.depth,-13.5);
   assert.equal(projection.view.authoredDisplay.layers.length,2);
   const prepared=await prepareAuthoredSpatial({view:projection.view,snapshot:projection.graph});
@@ -51,6 +51,31 @@ test('web V3 load, layer planning, session capture and archive preserve pending 
   assert.equal(decoded.views[0].authoredDisplay.layers.at(-1).mailuoLayerDepth.depth,-13.5);
   assert.deepEqual(decoded.sourceVersions,raw.sourceVersions);assert.deepEqual(decoded.citations,raw.citations);
   assert.deepEqual(decoded.unknownRoot,raw.unknownRoot);assert.deepEqual(raw,original);
+});
+
+test('a stale new-layer plan cannot overwrite an intervening layer edit',async()=>{
+  const raw=await sample(),ws=await workspace.parseWorkspace(JSON.stringify(raw));
+  const plan=workspace.planNewWorkspaceLayer(ws,{id:'layer:new',name:'新层',visible:true});
+  const changed=workspace.stageWorkspaceViewEdit(ws,{type:'layer.depth.set',id:'layer:people',depth:-8});
+  const before=workspace.captureLocalWorkspace(changed);
+  assert.throws(()=>workspace.stageNewWorkspaceLayer(changed,plan),/changed|stale|变化/i);
+  assert.deepEqual(workspace.captureLocalWorkspace(changed),before);
+  const fresh=workspace.planNewWorkspaceLayer(changed,{id:'layer:new',name:'新层',visible:true});
+  const staged=workspace.stageNewWorkspaceLayer(changed,fresh);
+  assert.equal(staged.view.authoredDisplay.layers.at(-1).mailuoLayerDepth.depth,-13.5);
+});
+
+test('a new V3 workspace can create two distinct layers without first creating nodes',async()=>{
+  const empty=await workspace.createEmptyV3Workspace('workspace:empty');
+  const first=workspace.stageNewWorkspaceLayer(empty,workspace.planNewWorkspaceLayer(empty,{id:'layer:first',name:'第一层',visible:true}));
+  const second=workspace.stageNewWorkspaceLayer(first,workspace.planNewWorkspaceLayer(first,{id:'layer:second',name:'第二层',visible:true}));
+  const raw=(await decodePackArchiveV3(await workspace.encodeWorkspaceArchive(second))).raw;
+  assert.deepEqual(raw.views[0].authoredDisplay.layers.map(item=>item.mailuoLayerDepth.depth),[0,-5.5]);
+  assert.deepEqual(raw.records,[]);assert.deepEqual(raw.relations,[]);
+  const undone=workspace.stageWorkspaceViewEdit(first,'undo');
+  assert.deepEqual((await decodePackArchiveV3(await workspace.encodeWorkspaceArchive(undone))).raw.views,[]);
+  const redone=workspace.stageWorkspaceViewEdit(undone,'redo');
+  assert.equal((await decodePackArchiveV3(await workspace.encodeWorkspaceArchive(redone))).raw.views[0].authoredDisplay.layers[0].mailuoLayerDepth.depth,0);
 });
 
 test('legacy V2 unknown depth stays opaque and new layers require an explicit copy migration',async()=>{

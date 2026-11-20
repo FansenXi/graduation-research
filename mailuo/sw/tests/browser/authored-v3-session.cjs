@@ -35,7 +35,7 @@ async function main(){
     await a.evaluate(async raw=>{
       window.ws=await work.parseWorkspace(JSON.stringify(raw));
       ws=work.stageWorkspaceViewEdit(ws,{type:'layer.depth.set',id:'layer:people',depth:-8});
-      ws=work.stageWorkspaceViewEdit(ws,work.planNewWorkspaceLayer(ws,{id:'layer:new',name:'新层',visible:true}));
+      ws=work.stageNewWorkspaceLayer(ws,work.planNewWorkspaceLayer(ws,{id:'layer:new',name:'新层',visible:true}));
       ws=await cite.stageWorkspaceCitationEdit(ws,{type:'citation.set',value:{id:'citation:2',target:{kind:'relation',id:'relation:letter'},
         locator:{sourceId:'source:letter',versionId:'old',pageId:'p1',excerpt:'甲',range:{start:0,end:1}},status:'unverified'}});
       await work.saveLocal(ws,work.localWorkspaceKey,'V3 保存');

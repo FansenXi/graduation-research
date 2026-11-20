@@ -6,6 +6,7 @@ import * as io from '../../dist/package-io/src/index.js';
 import * as views from '../../dist/view-engine/src/index.js';
 import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
 import {prepareAnyWorkspaceBatch} from '../../tools/workspace-batch.mjs';
+import {planSelectedLayerCopy,stageSelectedLayerCopy} from '../../dist/workspace-commands/src/index.js';
 import {convertWorkspaceToProject,decodeProject,encodeProject,replaceProjectWorkspace} from '../../dist/project-files/src/index.js';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
@@ -70,6 +71,23 @@ test('a newly created V3 layer gets an explicit distinct depth without rewriting
   assert.throws(()=>views.createAuthoredLayerWithDepth(next,{id:'layer:new',name:'重复',visible:true}),/duplicate|already/i);
   assert.throws(()=>views.createAuthoredLayerWithDepth(next,{id:'layer:x',name:'坏间距',visible:true},{spacing:0}),/spacing/i);
   assert.deepEqual(config,before);
+});
+
+test('copying displays to a planned V3 layer commits its new depth as one view change',async()=>{
+  const original=await io.migrateWorkspaceV2ToV3(v2()),decoded=await io.decodeWorkspaceV3(JSON.stringify(original));
+  const config=original.views[0].authoredDisplay;
+  const added=views.createAuthoredLayerWithDepth(config,{id:'layer:copy',name:'副本',visible:true}).layers.at(-1);
+  let id=0;
+  const plan=planSelectedLayerCopy(original.views[0],decoded.editor.snapshot,{selectedNodeDisplayIds:['node:a:letters'],
+    targets:[{sourceLayerId:'layer:letters',newLayer:added}],citations:[]},kind=>`copy:${kind}:${++id}`);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
+  const viewEditor=new views.ViewEditor(original.views[0]);
+  assert.throws(()=>stageSelectedLayerCopy(decoded.editor,viewEditor,plan,[]),/depth.*V3|V3.*depth/i);
+  const staged=stageSelectedLayerCopy(decoded.editor,viewEditor,plan,[],{authoredLayerDepth:'v3'});
+  assert.equal(staged.viewEditor.view.authoredDisplay.layers.at(-1).mailuoLayerDepth.depth,-5.5);
+  const result=(await prepareAnyWorkspaceBatch(original,plan.operations)).workspace;
+  assert.deepEqual(result.views[0],staged.viewEditor.view);assert.deepEqual(result.relations,original.relations);
+  assert.deepEqual(result.sources,original.sources);
 });
 
 test('a copied old project saves V3 depth and an incomplete relation together with original resources',async()=>{

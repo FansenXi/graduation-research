@@ -9,6 +9,7 @@ import {exportPack,importPack,importWorkspaceJson,exportPackArchive,importPackAr
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,inspectAuthoredDisplay,createAuthoredLayerWithDepth,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
 import {assertIndependentViewHistory,assertPreservableJson,executeViewBatch,preserveWorkspaceEdits,stageLayerWorkspaceHistory,
   type CoordinatedLayerHistoryEntry} from '../../../packages/workspace-commands/src/index.js';
+import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 
 type ExchangeState={raw:PortablePackV2|PortablePackV3;baseline:PortablePack};
 export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];exchangeState?:ExchangeState;localSnapshotSession?:1;coordinatedLayerHistory?:CoordinatedLayerHistoryEntry[]};
@@ -452,12 +453,30 @@ export async function captureWorkspaceProjection(ws:Workspace):Promise<{formatVe
   const raw=await materializeWorkspace(frozen);
   return {formatVersion:raw.formatVersion,view:frozen.viewEditor.view,graph:frozen.editor.snapshot,presentation:structuredClone(frozen.presentation),workspace:raw};
 }
-/** The GUI commits this one view operation as a V3 edit; no existing layer moves. */
-export function planNewWorkspaceLayer(ws:Workspace,layer:AuthoredLayer,options:{spacing?:number}={}):ViewOp{
+export interface NewWorkspaceLayerPlan {token:object;operation:ViewOp;}
+const newLayerPlans=new WeakMap<object,{baseline:SavedWorkspace;operation:ViewOp}>();
+/** Plan against the whole current session; no existing layer moves. */
+export function planNewWorkspaceLayer(ws:Workspace,layer:AuthoredLayer,options:{spacing?:number}={}):NewWorkspaceLayerPlan{
   if(ws.exchangeState?.raw.formatVersion!=='0.5.3')throw Error('新图层的独立深度需要先创建 V3 工作区副本');
   const display=inspectAuthoredDisplay(ws.viewEditor.view);
-  if(display.status!=='authored')throw Error('当前视图没有可编辑的图层');
-  return {type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:createAuthoredLayerWithDepth(display.config,layer,options)};
+  if(display.status==='occupied')throw Error('图层字段已被其他数据占用');
+  const config=display.status==='authored'?display.config:{format:'mailuo-authored-display' as const,version:1 as const,layers:[],nodeDisplays:[],relationDisplays:[]};
+  const operation:ViewOp={type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:createAuthoredLayerWithDepth(config,layer,options)};
+  const token={};newLayerPlans.set(token,{baseline:captureLocalWorkspace(ws),operation:structuredClone(operation)});
+  return {token,operation:structuredClone(operation)};
+}
+/** Stage only if graph, all views and evidence still match the planned session. */
+export function stageNewWorkspaceLayer(ws:Workspace,plan:NewWorkspaceLayerPlan):Workspace{
+  const saved=plan?.token&&newLayerPlans.get(plan.token);
+  if(!saved||!sameValue(saved.baseline,captureLocalWorkspace(ws)))throw Error('工作区已变化，请重新规划图层');
+  return stageWorkspaceViewEdit(ws,structuredClone(saved.operation));
+}
+/** Create a new V3 workspace; importing old data always uses a separate migration. */
+export async function createEmptyV3Workspace(id:string):Promise<Workspace>{
+  if(typeof id!=='string'||!id.trim())throw Error('工作区需要有效标识');
+  const raw:PortablePackV3={format:'mailuo-workspace',formatVersion:'0.5.3',id,
+    schema:{recordTypes:[],relationTypes:[]},records:[],relations:[],sources:[],views:[],exchange:{format:'mailuo-exchange',version:1}};
+  return workspaceFromExchange(await decodeWorkspaceV3(JSON.stringify(raw)));
 }
 /** Migrate a separate V2 copy; legacy extension collisions abort without changing the source. */
 export async function createV3WorkspaceCopy(ws:Workspace,id:string):Promise<Workspace>{
