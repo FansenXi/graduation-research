@@ -15,13 +15,17 @@ const entry=fileURLToPath(new URL('../../apps/web-react/src/workspace.ts',import
 const bundle=await build({entryPoints:[entry],bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
 const moduleDir=await mkdtemp(join(tmpdir(),'mailuo-v3-web-')),moduleFile=join(moduleDir,'workspace.mjs');
 await writeFile(moduleFile,bundle.outputFiles[0].contents,{flag:'wx'});
+const citationBundle=await build({entryPoints:[fileURLToPath(new URL('../../apps/web-react/src/citation-workspace.ts',import.meta.url))],
+  bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
+const citationFile=join(moduleDir,'citation-workspace.mjs');await writeFile(citationFile,citationBundle.outputFiles[0].contents,{flag:'wx'});
 test.after(async()=>cleanup(moduleDir));
 const workspace=await import(pathToFileURL(moduleFile).href);
+const citations=await import(pathToFileURL(citationFile).href);
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 async function sample(){
   const raw={...structuredClone(fixture),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1},
     sourceVersions:[{sourceId:'source:letter',versionId:'old',pages:[{pageId:'p1',text:'甲乙'}]}],
-    citations:[{id:'citation:1',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'old',pageId:'p1',excerpt:'甲'},status:'unverified'}],
+    citations:[{id:'citation:1',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'old',pageId:'p1',excerpt:'甲',range:{start:0,end:1}},status:'unverified'}],
     unknownRoot:{keep:['opaque',null]}};
   raw.schema.relationTypes[0].roles.recipient={min:1,max:1};raw.schema.relationTypes[0].roles.carrier={min:1,max:1};
   raw.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});raw.relations[0].roles.carrier=['person:c'];
@@ -108,6 +112,16 @@ test('V3 export rejects unrepresentable live view data instead of silently dropp
   const before=workspace.captureLocalWorkspace(ws);
   await assert.rejects(workspace.encodeWorkspaceArchive(ws),/JSON|preserv|represent/i);
   assert.deepEqual(workspace.captureLocalWorkspace(ws),before);
+});
+
+test('an asynchronous citation edit rejects an intervening view change and preserves both sessions',async()=>{
+  const raw=await sample(),ws=await workspace.parseWorkspace(JSON.stringify(raw));
+  const pending=citations.stageWorkspaceCitationEdit(ws,{type:'source.version.upsert',value:{sourceId:'source:letter',versionId:'new',pages:[{pageId:'p2',text:'甲乙'}]}});
+  ws.viewEditor.transact([{type:'position.set',id:'person:a',x:99,y:5}]);
+  const changed=workspace.captureLocalWorkspace(ws);
+  await assert.rejects(pending,/stale|changed|变化/i);
+  assert.deepEqual(workspace.captureLocalWorkspace(ws),changed);
+  assert.deepEqual(raw.sourceVersions,[{sourceId:'source:letter',versionId:'old',pages:[{pageId:'p1',text:'甲乙'}]}]);
 });
 
 test('a new process reopens a captured V3 session and exports the same depth and evidence',async()=>{
