@@ -36,12 +36,49 @@ function knownBranchName(path:readonly string[],keyOccurrence:boolean):boolean{
  */
 export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:Record<string,unknown>,
   entityIds:ReadonlySet<string>,viewIds:ReadonlyMap<string,ReadonlySet<string>>,
-  branchIds:ReadonlySet<string>,nonBranchIds:ReadonlySet<string>):string[]{
+  branchIds:ReadonlySet<string>,nonBranchIds:ReadonlySet<string>,deletedRecordId:string):string[]{
   const paths=new Set<string>(),allIds=new Set([...entityIds,...nonBranchIds,...branchIds]);
   if(object(input.mailuoLocalSnapshot)&&input.mailuoLocalSnapshot.format==='mailuo-local-snapshot-session')
     paths.add('workspace.mailuoLocalSnapshot');
+  function declaredField(path:readonly string[]):string|undefined{
+    if(path.length!==4||!['records','relations'].includes(path[0]??'')||path[2]!=='fields')return;
+    const owners=candidate[path[0]!];if(!Array.isArray(owners))return;
+    const owner=owners[Number(path[1])];if(!object(owner)||typeof owner.typeId!=='string'||!object(candidate.schema))return;
+    const definitions=candidate.schema[path[0]==='records'?'recordTypes':'relationTypes'];
+    if(!Array.isArray(definitions))return;
+    const type=definitions.find(item=>object(item)&&item.id===owner.typeId);
+    if(!object(type)||!Array.isArray(type.fields))return;
+    const field=type.fields.find(item=>object(item)&&item.id===path[3]);
+    return object(field)&&typeof field.dataType==='string'?field.dataType:undefined;
+  }
+  function knownTextOrScopedIdentity(path:readonly string[],isKey:boolean,id:string):boolean{
+    const field=declaredField(path);
+    if(field){
+      if(isKey)return true; // This is a declared field name, not an object reference.
+      if(['string','text','enum','source-reference'].includes(field))return true;
+      if(field==='record-reference')return id!==deletedRecordId;
+    }
+    const s=path.join('/');
+    if(isKey&&/^schema\/relationTypes\/\d+\/roles\/[^/]+$/.test(s))return true;
+    if(isKey&&/^relations\/\d+\/roles\/[^/]+$/.test(s))return true;
+    if(isKey)return false;
+    return /^sources\/\d+\/(?:title|note|date|evidence_level|url|uri|archive_id)$/.test(s)||
+      /^schema\/(?:recordTypes|relationTypes)\/\d+\/(?:id|label)$/.test(s)||
+      /^schema\/(?:recordTypes|relationTypes)\/\d+\/fields\/\d+\/(?:id|label|dataType)$/.test(s)||
+      /^schema\/relationTypes\/\d+\/roles\/[^/]+\/(?:label|allowedTypes\/\d+)$/.test(s)||
+      /^(?:records|relations)\/\d+\/id$/.test(s)||/^views\/\d+\/(?:id|label)$/.test(s)||
+      /^organization\/lineages\/\d+\/label$/.test(s)||
+      /^contexts\/\d+\/context\/(?:label|description|author)$/.test(s)||
+      /^contexts\/\d+\/(?:sections|memberships|claims|anchors|paths|views|episodes)\/\d+\/(?:label|description|reason|statement|interpretation|question)$/.test(s)||
+      /^sourceVersions\/\d+\/label$/.test(s)||
+      /^contexts\/\d+\/(?:context|(?:sections|memberships|claims|anchors|paths|views|episodes)\/\d+)\/provenance\/\d+\/note$/.test(s)||
+      /^contexts\/\d+\/paths\/\d+\/steps\/\d+\/note$/.test(s)||
+      /^views\/\d+\/authoredDisplay\/(?:layers|nodeDisplays|relationDisplays|transitions)\/\d+\/(?:id|name)$/.test(s)||
+      /^views\/\d+\/authoredDisplay\/relationDisplays\/\d+\/branches\/\d+\/(?:id|role)$/.test(s);
+  }
   function check(id:string,path:string[],isKey:boolean,ids:ReadonlySet<string>){
     if(!ids.has(id))return;
+    if(knownTextOrScopedIdentity(path,isKey,id))return;
     if(branchIds.has(id)&&!entityIds.has(id)&&!nonBranchIds.has(id)&&knownBranchName(path,isKey))return;
     paths.add('workspace.'+path.join('.'));
   }

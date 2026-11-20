@@ -28,6 +28,9 @@ import {SharedCheckpointMenu} from './SharedCheckpointMenu';
 import {LocalCheckpointMenu} from './LocalCheckpointMenu';
 import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
 import {useAuthoredCanvas} from './useAuthoredCanvas';
+import {resolveSelectedDisplay} from './canvas-selection-resolver';
+import {canUseLayerNavigation,type LayerWorkspaceMode} from './layer-input-mode';
+import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName} from './AuthoredLayerEditor';
 import {LayerCopyPanel} from './LayerCopyPanel';
 import {AuthoredEdgeStylePanel,type EdgeStylePanelOperation,type EdgeStyleSaveContext} from './AuthoredEdgeStylePanel';
@@ -427,6 +430,7 @@ function App(){
   const [canvasLinkMode,setCanvasLinkMode]=useState(false);
   const [canvasLinkStart,setCanvasLinkStart]=useState<{nodeDisplayId:string;name:string}>();
   const [canvasMoveMode,setCanvasMoveMode]=useState(false);
+  const [layerWorkspaceMode,setLayerWorkspaceMode]=useState<LayerWorkspaceMode>('edit');
   const canvasDragSession=useRef<CanvasDragSession|undefined>(undefined);
   const pendingDragPositions=useRef<{id:string;position:Point}[]|undefined>(undefined);
   const [canvasDragPreview,setCanvasDragPreview]=useState<{positions:Map<string,Point>}|undefined>();
@@ -540,7 +544,8 @@ function App(){
     }
   }
   function changeMode(next:Mode){
-    if(layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||savingRelation||shared&&next!=='explore'&&next!=='relation')return;
+    if(layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||savingRelation||
+      layerWorkspaceMode==='preview'&&next!=='explore'||shared&&next!=='explore'&&next!=='relation')return;
     setCanvasLinkMode(false);setCanvasLinkStart(undefined);
     setCanvasMoveMode(false);canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);
     clearRelationSelection();
@@ -624,7 +629,7 @@ function App(){
     authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0];
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const viewScopeId=ws?JSON.stringify([ws.id,ws.view.id]):undefined;
-  useEffect(()=>{setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasMoveMode(false);canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);},[viewScopeId]);
+  useEffect(()=>{setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasMoveMode(false);setLayerWorkspaceMode('edit');canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);},[viewScopeId]);
   useEffect(()=>{
     if(!canvasLinkMode)return;
     const cancel=(event:KeyboardEvent)=>{
@@ -1237,10 +1242,14 @@ function App(){
   }));
   const previousLayerVisit=layerVisits.at(-1);
   const showLayerReturn=!!previousLayerVisit&&previousLayerVisit.viewScope===viewScopeId&&!reveal;
+  const layerNavigationAllowed=canUseLayerNavigation({mode:layerWorkspaceMode,
+    tool:canvasLinkMode?'link':canvasMoveMode?'move':'select',
+    dialogOpen:mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!selectedRelation,
+    temporaryReveal:!!reveal});
 
   function handleLayerZoom(scale:number){
-    if(!viewScopeId||!selectedNodeDisplay||!routes.length||mode!=='explore'||reveal||layerEditorOpen||
-        selectedRelation||pendingLayerFocus.current||pendingLayerReturn.current)return;
+    if(!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||!routes.length||
+        pendingLayerFocus.current||pendingLayerReturn.current)return;
     const renderId=selectedNodeDisplay.renderId;
     let anchor=layerZoomAnchor.current;
     if(!anchor||anchor.viewScope!==viewScopeId||anchor.renderId!==renderId){
@@ -1254,7 +1263,7 @@ function App(){
     if(candidates.length===1)followLayerRoute(candidates[0]!.node,direction,scale);
   }
   function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number){
-    if(!viewScopeId||layerEditorOpen||mode!=='explore'||!snapshot?.records.has(node.entityId))return;
+    if(!layerNavigationAllowed||!viewScopeId||!snapshot?.records.has(node.entityId))return;
     const spatial=spatialControls.current,flat=atlas.current;
     const camera=renderer==='3d'&&spatial?{mode:'3d' as const,state:spatial.snapshot().camera}:
       renderer==='2d'&&flat?{mode:'2d' as const,state:flat.snapshot()}:undefined;
@@ -1351,7 +1360,7 @@ function App(){
     try{
       if(!batchOffsetX.trim()||!batchOffsetY.trim())throw Error('请输入水平和垂直位移。');
       const chosen=canvasSelection.map(item=>{
-        const node=authoredSelection.find(candidate=>candidate.renderId===renderIdForSelection(item));
+        const node=resolveSelectedDisplay(authoredCanvas.scene!.graph.nodes,item);
         if(!node)throw Error('部分选中节点当前不可见，请先显示其所在图层。');
         return node;
       });
@@ -1369,10 +1378,10 @@ function App(){
     try{
       const selectedItems=canvasSelectionRef.current;
       const selectedHit=selectedItems.some(item=>renderIdForSelection(item)===renderId);
-      const selectedDisplay=authoredSelection.find(node=>node.renderId===renderId);
+      const selectedDisplay=resolveSelectedDisplay(authoredCanvas.scene.graph.nodes,{recordId,renderId});
       const chosenItems=selectedHit?selectedItems:[{recordId,renderId,...(selectedDisplay?{nodeDisplayId:selectedDisplay.nodeDisplayId}:{})}];
       const chosen=chosenItems.map(item=>{
-        const node=authoredSelection.find(candidate=>candidate.renderId===renderIdForSelection(item));
+        const node=resolveSelectedDisplay(authoredCanvas.scene!.graph.nodes,item);
         if(!node)throw Error('部分选中节点当前不可见，请先显示其所在图层。');
         return node;
       });
@@ -1905,12 +1914,14 @@ function App(){
     <header className="bar"><div className="brand">{shared?'脉络':<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>void returnToWorkspaceStart()}>脉络</button>} <span>{shared?'共享工作区':'ATLAS / 0.5'}</span></div><nav className="toolbar" aria-label="工作模式">
       {import.meta.env.DEV&&<button type="button" aria-pressed={inspectOpen} disabled={!ws} onClick={()=>setInspectOpen(value=>!value)}>诊断模式</button>}
-      {(['explore','record','relation','schema','source','context'] as const).filter(x=>!shared||x==='explore'||x==='relation').map(x=><button key={x} disabled={layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} className={mode===x?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
-      {!shared&&authoredConfig&&<button type="button" aria-pressed={canvasMoveMode} disabled={layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
+      {(['explore','record','relation','schema','source','context'] as const).filter(x=>!shared||x==='explore'||x==='relation').map(x=><button key={x} disabled={layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||layerWorkspaceMode==='preview'&&x!=='explore'} className={mode===x?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
+      {authoredConfig&&<button type="button" aria-pressed={layerWorkspaceMode==='preview'} disabled={layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
+        onClick={()=>{changeMode('explore');layerZoomAnchor.current=undefined;setLayerWorkspaceMode(layerWorkspaceMode==='edit'?'preview':'edit');}}>{layerWorkspaceMode==='preview'?'返回编辑':'预览'}</button>}
+      {!shared&&authoredConfig&&<button type="button" aria-pressed={canvasMoveMode} disabled={layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
         onClick={()=>{if(canvasMoveMode){setCanvasMoveMode(false);canvasDragSession.current=undefined;setCanvasDragPreview(undefined);return;}changeMode('explore');setCanvasMoveMode(true);}}>移动</button>}
-      {!shared&&authoredConfig&&<button type="button" aria-pressed={canvasLinkMode} disabled={layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
+      {!shared&&authoredConfig&&<button type="button" aria-pressed={canvasLinkMode} disabled={layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
         onClick={()=>{if(canvasLinkMode){setCanvasLinkMode(false);setCanvasLinkStart(undefined);return;}changeMode('explore');setCanvasLinkMode(true);}}>连线</button>}
-      {!shared&&<button type="button" disabled={!ws||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal} onClick={()=>{changeMode('explore');setLayerEditorOpen(true);}}>编辑图层</button>}
+      {!shared&&<button type="button" disabled={!ws||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal} onClick={()=>{changeMode('explore');setLayerEditorOpen(true);}}>编辑图层</button>}
       {availableViews.length>1&&<label className="view-picker">视图
         <select aria-label="当前视图" value={ws?.view.id} disabled={layerEditorOpen||copyPanelOpen||!!reveal} onChange={event=>changeWorkspaceView(event.target.value)}>
           {availableViews.map((view,index)=><option key={view.id} value={view.id}>{typeof view.label==='string'&&view.label.trim()?view.label:`视图 ${index+1}`}</option>)}
@@ -2004,8 +2015,8 @@ function App(){
           snapshot={snapshot} contexts={ws.contexts??[]} presentation={ws.presentation}
           recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} sourceName={id=>referenceSourceNames.get(id)??'找不到原来源'}
           roleName={role=>canvasRoleName(selectedRelation.id,role)}
-          onFocus={focusContextRecord} onEdit={()=>{if(!savingRelation&&!stylePanelOpen&&!nodeStyleOpen){showRelation(selectedRelation.id);changeMode('relation');}}}/>
-        {!shared&&!reveal&&<div className="relation-edit-actions">
+          onFocus={focusContextRecord} onEdit={layerWorkspaceMode==='preview'?undefined:()=>{if(!savingRelation&&!stylePanelOpen&&!nodeStyleOpen){showRelation(selectedRelation.id);changeMode('relation');}}}/>
+        {!shared&&!reveal&&layerWorkspaceMode!=='preview'&&<div className="relation-edit-actions">
           {activeLine&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen||mode!=='explore'||layerEditorOpen}
             onClick={()=>setStylePanelOpen(true)}>编辑线条样式</button>}
           {activeLine&&<button type="button" className="zoom-chip" onClick={()=>setRemovingBranch(activeLine.renderId)}>移除此分支</button>}
@@ -2024,13 +2035,14 @@ function App(){
         </div>}
         {workspaceCitations?.evidence&&<CitationEvidence key={selectedRelation.id} relation={selectedRelation} snapshot={workspaceCitations.evidence}
           sourceTitle={id=>referenceSourceNames.get(id)??'找不到原来源'} saving={savingCitation}
-          onReverify={shared?undefined:(id,expectedLocator,locator)=>commitCitation({type:'citation.reverify',id,expectedLocator,
+          onReverify={shared||layerWorkspaceMode==='preview'?undefined:(id,expectedLocator,locator)=>commitCitation({type:'citation.reverify',id,expectedLocator,
             expectedVersionId:expectedLocator.versionId,locator})}
-          onSetCitation={shared?undefined:value=>commitCitation({type:'citation.set',value})}/>}
+          onSetCitation={shared||layerWorkspaceMode==='preview'?undefined:value=>commitCitation({type:'citation.set',value})}/>}
       </div>}
       {selectedRecord&&mode==='explore'&&!shared&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal&&
         <section className="record-selection-actions" aria-label="选中节点操作">
-          {canvasSelection.length>1?<>
+          {layerWorkspaceMode==='preview'?<><strong>{selectionTitle||'未命名记录'}</strong>{selectedNodeDisplay&&<span>{layerName(selectedNodeDisplay.layerId)}</span>}</>:
+          canvasSelection.length>1?<>
           <strong>已选择 {canvasSelection.length} 个节点</strong>
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
@@ -2084,7 +2096,7 @@ function App(){
           {authoredConfig.layers.map(layer=><button className="zoom-chip" key={layer.id} type="button" aria-pressed={layer.visible}
             disabled={shared||layerEditorOpen||!!reveal} onClick={()=>void setLayerVisibility(layer.id,!layer.visible)}>{layer.name}</button>)}
         </div>}
-        {mode==='explore'&&!layerEditorOpen&&!stylePanelOpen&&!selectedRelation&&!!(routes.length||showLayerReturn)&&<div className="authored-route-actions" aria-label="图层导航" role="group">
+        {layerNavigationAllowed&&!!(routes.length||showLayerReturn)&&<div className="authored-route-actions" aria-label="图层导航" role="group">
           {routeOptions.map(({id,node,direction,label})=><button type="button" key={id} className="zoom-chip"
             onClick={()=>followLayerRoute(node,direction)}>
             {label}
@@ -2136,10 +2148,14 @@ function App(){
     {layerEditorOpen&&ws&&snapshot&&projection&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot} projection={projection}
       recordOptions={fieldReferences['record-reference']} relationOptions={relationReferences} roleName={nameOfRole}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} relationName={relationName}
-      revisionToken={JSON.stringify([ws.editor.exportSession(),ws.viewEditor.exportSession()])}
+      relationEvidence={id=>{const relation=snapshot.relations.get(id);return relation?moveRelationEvidence({relation,
+        type:relationTypes.find(type=>type.id===relation.typeId),contexts:ws.contexts??[],
+        citations:workspaceCitations?.evidence?[...workspaceCitations.evidence.citations.values()]:undefined,
+        citationError:workspaceCitations?.error,sourceName:sourceId=>referenceSourceNames.get(sourceId)}):undefined;}}
+      revisionToken={JSON.stringify([ws.editor.exportSession(),ws.viewEditor.exportSession(),ws.exchangeState,ws.contexts])}
       onMove={async (operation,expectedToken)=>{
         const current=latestWorkspace.current;
-        if(!current||current.view.id!==ws.view.id||JSON.stringify([current.editor.exportSession(),current.viewEditor.exportSession()])!==expectedToken)
+        if(!current||current.view.id!==ws.view.id||JSON.stringify([current.editor.exportSession(),current.viewEditor.exportSession(),current.exchangeState,current.contexts])!==expectedToken)
           throw Error('工作区已变化，请重新预览移动；输入内容仍然保留。');
         const next=stageWorkspaceViewEdit(current,operation);
         await saveWorkspaceState(next);

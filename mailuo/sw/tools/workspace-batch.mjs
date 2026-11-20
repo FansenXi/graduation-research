@@ -2,6 +2,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV2} from '../dist/package-io/src/index.js';
 import {prepareWorkspaceBatch} from '../dist/workspace-commands/src/index.js';
 import {citationOperationRegistry,prepareCitationBatchV2} from '../dist/citation-engine/src/index.js';
+import {assertGenericWritePreservesSnapshot} from './snapshot-write-guard.mjs';
 
 const own=(value,key)=>Object.hasOwn(value,key);
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -174,6 +175,7 @@ function guardCitationReferences(before,after){
 export async function prepareAnyWorkspaceBatch(workspace,operations,options={}){
   if(workspace?.formatVersion!=='0.5.2')return prepareWorkspaceBatch(workspace,operations,options);
   const {raw}=await validateWorkspaceV2Value(workspace);
+  if(!options.preview)assertGenericWritePreservesSnapshot(raw);
   requireJsonValue(operations,'operations');
   const legacyProjection={...raw,formatVersion:'0.5.1'};
   const resourceOps=Array.isArray(operations)?operations.filter(op=>object(op)&&Object.hasOwn(citationOperationRegistry,op.type)):[];
