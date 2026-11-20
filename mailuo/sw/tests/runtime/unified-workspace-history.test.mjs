@@ -348,16 +348,17 @@ test('an edit after undo clears the abandoned redo branch and cache round-trip p
   assert.deepEqual(afterUndo.workspace.sourceVersions,initial.sourceVersions);
 });
 
-test('a V2 project remains V2 during ordinary editing and undo',async()=>{
-  const initial=initialV2Workspace(),untouched=clone(initial),api=commands.createWorkspaceHistoryApi();
+test('a preserved V2 source is explicitly migrated before entering the current history',async()=>{
+  const source=initialV2Workspace(),untouched=clone(source),initial=await migrateWorkspaceV2ToV3(source);
+  const api=commands.createWorkspaceHistoryApi();
   let session=await api.startWorkspaceSession(workspaceId,initial);
-  session=await act(api,session,'v2-move',edit([viewEdit([move])]));
-  assert.equal(session.workspace.formatVersion,'0.5.2');
+  session=await act(api,session,'migrated-move',edit([viewEdit([move])]));
+  assert.equal(session.workspace.formatVersion,'0.5.3');
   assert.deepEqual(session.workspace,expectedMove(initial,45,30));
   assert.deepEqual(position(session.workspace,'node:a:letters'),{x:45,y:30});
-  assert.deepEqual(session.workspace.exchange,initial.exchange);
-  assert.deepEqual(session.workspace.citations,initial.citations);
-  session=await act(api,session,'v2-undo',undo);
+  assert.deepEqual(session.workspace.exchange,source.exchange);
+  assert.deepEqual(session.workspace.citations,source.citations);
+  session=await act(api,session,'migrated-undo',undo);
   assert.deepEqual(session.workspace,initial);
-  assert.deepEqual(initial,untouched,'opening and editing must not rewrite the source document');
+  assert.deepEqual(source,untouched,'explicit migration and editing must not rewrite the source document');
 });
