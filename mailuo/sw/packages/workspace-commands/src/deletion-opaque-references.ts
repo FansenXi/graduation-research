@@ -70,7 +70,10 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     // These positions refer to records even if an unrelated relation or display has the same ID.
     if(id!==deletedRecordId&&(/^relations\/\d+\/roles\/[^/]+\/\d+$/.test(s)||
       /^views\/\d+\/authoredDisplay\/nodeDisplays\/\d+\/entityId$/.test(s)||
-      /^views\/\d+\/authoredDisplay\/relationDisplays\/\d+\/branches\/\d+\/participantId$/.test(s)))return true;
+      /^views\/\d+\/authoredDisplay\/relationDisplays\/\d+\/branches\/\d+\/participantId$/.test(s)||
+      /^organization\/lineages\/\d+\/(?:skeletonIds\/\d+|steps\/\d+\/recordId)$/.test(s)||
+      /^contexts\/\d+\/(?:context\/(?:focusRecordIds|activityRecordIds|macroAnchorIds)\/\d+|claims\/\d+\/(?:subjectIds|activityIds)\/\d+|anchors\/\d+\/(?:macroRecordId|subject\/id)|memberships\/\d+\/subject\/id)$/.test(s)))return true;
+    if(/^contexts\/\d+\/(?:context\/sourceIds|claims\/\d+\/evidence\/sourceIds)\/\d+$/.test(s))return true;
     if(/^citations\/\d+\/target\/id$/.test(s)&&Array.isArray(candidate.citations)){
       const citation=candidate.citations[Number(path[1])];
       if(object(citation)&&object(citation.target)){
@@ -81,6 +84,16 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     }
     if(/^views\/\d+\/authoredDisplay\/relationDisplays\/\d+\/relationId$/.test(s)&&Array.isArray(candidate.relations)&&
       candidate.relations.some(relation=>object(relation)&&relation.id===id))return true;
+    if(/^contexts\/\d+\/(?:anchors\/\d+\/relationIds|claims\/\d+\/evidence\/relationIds)\/\d+$/.test(s)&&
+      Array.isArray(candidate.relations)&&candidate.relations.some(relation=>object(relation)&&relation.id===id))return true;
+    if(/^contexts\/\d+\/(?:context|(?:sections|memberships|claims|anchors|paths|views|episodes)\/\d+)\/provenance\/\d+\/id$/.test(s)){
+      let entry:unknown=candidate;
+      for(const part of path.slice(0,-1))entry=Array.isArray(entry)?entry[Number(part)]:object(entry)?entry[part]:undefined;
+      if(object(entry)&&entry.kind==='relation'&&Array.isArray(candidate.relations)&&
+        candidate.relations.some(relation=>object(relation)&&relation.id===id))return true;
+      if(object(entry)&&entry.kind==='source'&&Array.isArray(candidate.sources)&&
+        candidate.sources.some(source=>object(source)&&source.id===id))return true;
+    }
     if(/^views\/\d+\/authoredDisplay\/(?:transitions\/\d+\/(?:upperNodeDisplayId|lowerNodeDisplayId)|relationDisplays\/\d+\/branches\/\d+\/nodeDisplayId)$/.test(s)&&
       Array.isArray(candidate.views)){
       const view=candidate.views[Number(path[1])];

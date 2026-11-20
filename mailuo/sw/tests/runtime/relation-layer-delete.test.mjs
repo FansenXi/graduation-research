@@ -30,6 +30,11 @@ function workspace({shared=false}={}){
 async function cleanup(temp){const actual=await realpath(temp),root=await realpath(tmpdir());
   assert.equal(dirname(actual).toLowerCase(),root.toLowerCase());assert.ok(basename(actual).startsWith('mailuo-relation-delete-'));
   await rm(actual,{recursive:true,force:true});}
+const relationContext=()=>({format:'mailuo-research-context',formatVersion:'0.1',context:{id:'ctx',typeId:'test',label:'研究',
+  focusRecordIds:['person:a'],macroAnchorIds:['person:a','person:b'],anchorIds:['anchor'],status:'draft',author:'test',version:1,
+  createdAt:'2026-01-01',updatedAt:'2026-01-01'},sections:[],memberships:[],claims:[],paths:[],views:[],anchors:[
+  {id:'anchor',contextId:'ctx',subject:{kind:'record',id:'person:a'},macroRecordId:'person:b',basis:'historical_relation',
+    relationIds:['relation:letter'],status:'in_review',provenance:[{kind:'relation',id:'relation:letter'}]}]});
 
 test('deleting an unshared relation removes its current-layer displays and direct citation in one undo',async()=>{
   const before=workspace(),snapshot=structuredClone(before);
@@ -85,11 +90,7 @@ test('other live resources and unscoped views explicitly retain the relation and
       focusRecordIds:['person:a'],macroAnchorIds:['person:a','person:b'],status:'draft',author:'test',version:1,
       createdAt:'2026-01-01',updatedAt:'2026-01-01',customReferences:['relation:letter']},
       sections:[],memberships:[],claims:[],anchors:[],paths:[],views:[]}];},
-    w=>{w.contexts=[{format:'mailuo-research-context',formatVersion:'0.1',context:{id:'ctx',typeId:'test',label:'研究',
-      focusRecordIds:['person:a'],macroAnchorIds:['person:a','person:b'],anchorIds:['anchor'],status:'draft',author:'test',version:1,
-      createdAt:'2026-01-01',updatedAt:'2026-01-01'},sections:[],memberships:[],claims:[],paths:[],views:[],anchors:[
-      {id:'anchor',contextId:'ctx',subject:{kind:'record',id:'person:a'},macroRecordId:'person:b',basis:'historical_relation',
-        relationIds:['relation:letter'],status:'in_review',provenance:[{kind:'relation',id:'relation:letter'}]}]}];},
+    w=>{w.contexts=[relationContext()];},
     w=>{w.extension={reference:'relation:letter'};},
     w=>{w.extension={reference:'citation:r'};},
     w=>{w.views[1].authoredDisplay={format:'future-unknown',version:4};},
@@ -142,6 +143,24 @@ test('a source and relation may share an ID without binding source references to
   assert.deepEqual(after.sources,before.sources);assert.deepEqual(after.sourceVersions,before.sourceVersions);
 });
 
+test('research context and organization keep their typed source and record identities',async()=>{
+  for(const kind of ['source','record']){
+    const before=workspace(),id='relation:letter';
+    const context=relationContext();context.anchors=[];context.context.anchorIds=[];
+    if(kind==='source'){
+      before.sources[0].id=id;before.sourceVersions[0].sourceId=id;before.citations[0].locator.sourceId=id;
+      before.relations[0].fields.source_id=id;before.relations[0].fields.source_ids[0]=id;context.context.sourceIds=[id];
+    }else{
+      before.records.push({id,typeId:'fixture.person',schemaVersion:1,fields:{name:'同名记录'}});
+      context.context.focusRecordIds=[id];before.organization={version:1,lineages:[{id:'lineage',skeletonIds:[id],steps:[]}]};
+    }
+    before.contexts=[context];const plan=await commands.previewRelationLayerDeletion(before,operation);
+    assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));assert.equal(plan.mode,'delete-relation',JSON.stringify(plan.retainedBy));
+    const after=(await commands.stageRelationLayerDeletion(before,plan)).workspace;
+    assert.deepEqual(after.contexts,before.contexts);assert.deepEqual(after.organization,before.organization);
+  }
+});
+
 test('record identities stay distinct from equal relation and display identities',async()=>{
   for(const id of ['relation:letter','display:letter:letters']){
     const before=workspace();before.records.push({id,typeId:'fixture.person',schemaVersion:1,fields:{name:'同名记录'}});
@@ -173,15 +192,18 @@ test('independent source-version, citation and node-display identities may match
 });
 
 test('a relation and its selected display can have the same identity in their separate scopes',async()=>{
-  for(const shared of [false,true]){
+  for(const situation of ['isolated','other-layer','context']){
+    const shared=situation==='other-layer';
     const before=workspace({shared}),id='relation:letter';
+    if(situation==='context')before.contexts=[relationContext()];
     before.views[0].authoredDisplay.relationDisplays[0].id=id;
     before.views[0].authoredStyles.edge.displays[0].displayId=id;
     const plan=await commands.previewRelationLayerDeletion(before,{...operation,displayId:id});
     assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
-    assert.equal(plan.mode,shared?'remove-layer-displays':'delete-relation',JSON.stringify(plan.retainedBy));
+    const retained=situation!=='isolated';
+    assert.equal(plan.mode,retained?'remove-layer-displays':'delete-relation',JSON.stringify(plan.retainedBy));
     const after=(await commands.stageRelationLayerDeletion(before,plan)).workspace;
-    assert.deepEqual(after.relations,shared?before.relations:[]);assert.deepEqual(after.citations,shared?before.citations:[]);
+    assert.deepEqual(after.relations,retained?before.relations:[]);assert.deepEqual(after.citations,retained?before.citations:[]);
   }
 });
 
@@ -216,21 +238,41 @@ test('a pending V3 relation and evidence survive a layer-only deletion and proje
   assert.deepEqual(await commands.undoRelationLayerDeletion(reopened,result.history),before);
 });
 
+test('deleting a V3 relation display preserves explicit depth and cross-layer navigation',async()=>{
+  const before=await migrateWorkspaceV2ToV3(workspace({shared:true}));
+  before.views[0].authoredDisplay.layers.forEach((layer,index)=>{
+    layer.mailuoLayerDepth={format:'mailuo-authored-layer-depth',version:1,depth:index===0?0:-index*5.5};
+  });
+  before.views[0].authoredDisplay.transitions=[{id:'route:a',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'}];
+  const plan=await commands.previewRelationLayerDeletion(before,operation);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));assert.equal(plan.mode,'remove-layer-displays');
+  const result=await commands.stageRelationLayerDeletion(before,plan);
+  assert.deepEqual(result.workspace.views[0].authoredDisplay.layers,before.views[0].authoredDisplay.layers);
+  assert.deepEqual(result.workspace.views[0].authoredDisplay.transitions,before.views[0].authoredDisplay.transitions);
+  const bytes=await convertWorkspaceToProject(new TextEncoder().encode(JSON.stringify(result.workspace)),{name:'层深',sourceName:'depth.json'});
+  const reopened=(await decodeProject(bytes)).workspace;
+  assert.deepEqual(await commands.undoRelationLayerDeletion(reopened,result.history),before);
+});
+
 test('reconnect, delete the split relation and undo both transactions in order',async()=>{
-  const before=workspace({shared:true});before.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});
-  before.views[0].authoredDisplay.nodeDisplays.push({id:'node:c:letters',entityId:'person:c',layerId:'layer:letters'});
-  const reconnect={type:'relation.branch.reconnect',viewId:'view:layers',displayId:'display:letter:letters',branchId:'recipient',
-    targetNodeDisplayId:'node:c:letters',expectedRelationRevision:0,split:{relationId:'relation:new',citationIds:[{oldId:'citation:r',newId:'citation:new'}]}};
-  const reconnectPlan=await commands.previewRelationReconnect(before,reconnect);
-  assert.equal(reconnectPlan.canCommit,true,JSON.stringify(reconnectPlan.blockers));
-  const changed=await commands.stageRelationReconnect(before,reconnectPlan);
-  const deletePlan=await commands.previewRelationLayerDeletion(changed.workspace,{...operation,expectedRelationRevision:1});
-  assert.equal(deletePlan.canCommit,true,JSON.stringify(deletePlan.blockers));assert.equal(deletePlan.mode,'delete-relation');
-  const deleted=await commands.stageRelationLayerDeletion(changed.workspace,deletePlan);
-  assert.deepEqual(deleted.workspace.relations,before.relations);assert.deepEqual(deleted.workspace.citations,before.citations);
-  assert.deepEqual(deleted.workspace.views[0].authoredDisplay.relationDisplays,[before.views[0].authoredDisplay.relationDisplays[1]]);
-  const undoDelete=await commands.undoRelationLayerDeletion(deleted.workspace,deleted.history);
-  assert.deepEqual(undoDelete,changed.workspace);assert.deepEqual(await commands.undoRelationReconnect(undoDelete,changed.history),before);
+  for(const version of [2,3]){
+    let before=workspace({shared:true});before.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});
+    before.views[0].authoredDisplay.nodeDisplays.push({id:'node:c:letters',entityId:'person:c',layerId:'layer:letters'});
+    if(version===3){before=await migrateWorkspaceV2ToV3(before);before.views[0].authoredDisplay.layers.forEach((layer,index)=>{
+      layer.mailuoLayerDepth={format:'mailuo-authored-layer-depth',version:1,depth:index===0?0:-index*5.5};});}
+    const reconnect={type:'relation.branch.reconnect',viewId:'view:layers',displayId:'display:letter:letters',branchId:'recipient',
+      targetNodeDisplayId:'node:c:letters',expectedRelationRevision:0,split:{relationId:'relation:new',citationIds:[{oldId:'citation:r',newId:'citation:new'}]}};
+    const reconnectPlan=await commands.previewRelationReconnect(before,reconnect);
+    assert.equal(reconnectPlan.canCommit,true,JSON.stringify(reconnectPlan.blockers));
+    const changed=await commands.stageRelationReconnect(before,reconnectPlan);
+    const deletePlan=await commands.previewRelationLayerDeletion(changed.workspace,{...operation,expectedRelationRevision:1});
+    assert.equal(deletePlan.canCommit,true,JSON.stringify(deletePlan.blockers));assert.equal(deletePlan.mode,'delete-relation');
+    const deleted=await commands.stageRelationLayerDeletion(changed.workspace,deletePlan);
+    assert.deepEqual(deleted.workspace.relations,before.relations);assert.deepEqual(deleted.workspace.citations,before.citations);
+    assert.deepEqual(deleted.workspace.views[0].authoredDisplay.relationDisplays,[before.views[0].authoredDisplay.relationDisplays[1]]);
+    const undoDelete=await commands.undoRelationLayerDeletion(deleted.workspace,deleted.history);
+    assert.deepEqual(undoDelete,changed.workspace);assert.deepEqual(await commands.undoRelationReconnect(undoDelete,changed.history),before);
+  }
 });
 
 test('CLI and store use the same bound preview, atomic commit, undo and idempotent replay',async()=>{
