@@ -46,6 +46,18 @@ function validateAction(value:unknown):asserts value is HistoryAction{
     value.kind==='edit'&&!Array.isArray(value.operations)||value.kind==='copy-selection'&&!object(value.plan))
     throw Error('invalid history request action');
 }
+
+/** Hash the complete JSON request using the same canonical form as stored receipts. */
+export async function digestHistoryRequest(request:unknown):Promise<string>{
+  requireJsonValue(request,'history request');
+  if(!object(request)||!nonempty(request.workspaceId)||!nonempty(request.requestId)||!safeRevision(request.expectedRevision))
+    throw Error('invalid history request workspace, revision or request ID');
+  validateAction(request.action);
+  const captured=clone(request),result=await digest(canonical(captured));
+  requireJsonValue(request,'history request');
+  if(!sameValue(request,captured))throw Error('history request changed during digest');
+  return result;
+}
 function validateState(value:unknown):asserts value is State{
   if(!object(value)||!nonempty(value.workspaceId)||!safeRevision(value.revision)||!object(value.workspace)||
     !Array.isArray(value.past)||!Array.isArray(value.future)||!Array.isArray(value.receipts))throw Error('invalid history session');
@@ -162,7 +174,7 @@ export async function verifyWorkspaceHistoryTransition(currentSerialized:string,
     !safeRevision(saved.expectedRevision)||saved.expectedRevision!==current.revision)throw Error('invalid history transition request');
   validateAction(saved.action);
   if(current.receipts.some(item=>item.requestId===saved.requestId))throw Error('history request ID already exists');
-  const requestDigest=await digest(canonical(saved)),applied=await applyAction(current,saved.action);
+  const requestDigest=await digestHistoryRequest(saved),applied=await applyAction(current,saved.action);
   applied.state.revision++;
   applied.state.receipts.push({requestId:saved.requestId,requestDigest,committedRevision:applied.state.revision});
   if(!sameValue(applied.state,next)||!sameValue(request,saved))throw Error('history transition does not match the complete request');
@@ -184,7 +196,7 @@ export function createInMemoryWorkspaceHistoryStore():WorkspaceHistoryStore{
       requireJsonValue(input,'history publication');
       const saved=clone(input);
       if(saved.request.workspaceId!==saved.workspaceId||saved.request.requestId!==saved.requestId||
-        saved.request.expectedRevision!==saved.expectedRevision||saved.requestDigest!==await digest(canonical(saved.request)))
+        saved.request.expectedRevision!==saved.expectedRevision||saved.requestDigest!==await digestHistoryRequest(saved.request))
         throw Error('invalid history publication request');
       const unchanged=()=>{if(!sameValue(input,saved))throw Error('history publication changed during validation');};
       for(;;){
@@ -240,7 +252,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       if(!object(request)||request.workspaceId!==base.state.workspaceId||!nonempty(request.requestId)||
         !safeRevision(request.expectedRevision))throw Error('history request workspace or revision is invalid');
       validateAction(request.action);
-      const saved=clone(request),requestDigest=await digest(canonical(saved));
+      const saved=clone(request),requestDigest=await digestHistoryRequest(saved);
       const receipt=base.state.receipts.find(item=>item.requestId===saved.requestId);
       if(receipt){
         if(receipt.requestDigest!==requestDigest)throw Error('history request ID was reused with different content');

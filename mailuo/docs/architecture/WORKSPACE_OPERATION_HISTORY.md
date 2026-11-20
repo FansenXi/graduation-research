@@ -80,6 +80,7 @@ interface WorkspaceHistoryApi {
 }
 createWorkspaceHistoryApi(store?: WorkspaceHistoryStore): WorkspaceHistoryApi;
 createInMemoryWorkspaceHistoryStore(): WorkspaceHistoryStore;
+digestHistoryRequest(request: unknown): Promise<string>;
 inspectWorkspaceHistorySession(serialized: string): Promise<WorkspaceHistoryInspection>;
 verifyWorkspaceHistoryTransition(currentSerialized: string, nextSerialized: string,
   request: HistoryRequest): Promise<{current: WorkspaceHistoryInspection; next: WorkspaceHistoryInspection}>;
@@ -90,6 +91,8 @@ verifyWorkspaceHistoryTransition(currentSerialized: string, nextSerialized: stri
 比较修订和基线摘要、发布新会话及保存请求回执必须由同一个权威存储事务完成。内存存储只覆盖同一共享实例；浏览器多标签页需要 IndexedDB 事务适配，CLI 需要使用或扩展现有文件 store 的原子发布机制。未完成对应适配与实际跨入口测试时，不把单次会话比较称为跨进程保护。宿主在异步准备结束、发布前也须核对当前会话身份。
 
 `inspectWorkspaceHistorySession` 核验缓存校验和、历史链及各版本资源，返回只读工作区、修订、回执和精确序列化内容的 SHA-256 摘要。`verifyWorkspaceHistoryTransition` 还依据完整请求重算一次操作并比较整个后继，包括引用复制计划及回执。持久适配器应在事务外完成这些异步校验，再在事务内重读并比较基线摘要，连同工作区缓存一次发布；如果已有同请求回执，应先核对请求摘要并返回当前权威状态。校验和不代表写入权限，权限与原子性由宿主存储边界负责。
+
+`digestHistoryRequest` 校验请求的身份、修订、动作和 JSON 值，并按历史回执相同的规范计算摘要；请求中的其他 JSON 字段也参与摘要。动作的业务可执行性仍由操作预览和后继验证检查。
 
 当前检查器会重放所有历史项，发布时还会重算待提交操作；历史较长或工作区较大时可能产生明显开销，需要在真实规模下测量并优化。检查器不能替代对外部项目附件的校验。
 
