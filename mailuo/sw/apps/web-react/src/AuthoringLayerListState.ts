@@ -14,8 +14,8 @@ export function setLayerListExpanded(state:LayerListState,expanded:boolean):Laye
   return state.expanded===expanded?state:{...state,expanded};
 }
 
-/** Ordinals distinguish same-name layers in their current displayed order. */
-export function describeLayerNames(layers:readonly {name:string}[]):string[]{
+/** Ordinals are separate from names so they remain visible when names are clipped. */
+export function describeLayerNameParts(layers:readonly {name:string}[]):{name:string;ordinal?:string}[]{
   const names=layers.map(layer=>layer.name.trim()||'未命名图层');
   const totals=new Map<string,number>();
   const seen=new Map<string,number>();
@@ -23,6 +23,10 @@ export function describeLayerNames(layers:readonly {name:string}[]):string[]{
   return names.map(name=>{
     const number=(seen.get(name)??0)+1;
     seen.set(name,number);
-    return (totals.get(name)??0)>1?`${name} · 同名第 ${number} 个`:name;
+    return (totals.get(name)??0)>1?{name,ordinal:`同名第 ${number} 个`}:{name};
   });
+}
+
+export function describeLayerNames(layers:readonly {name:string}[]):string[]{
+  return describeLayerNameParts(layers).map(item=>item.ordinal?`${item.name} · ${item.ordinal}`:item.name);
 }

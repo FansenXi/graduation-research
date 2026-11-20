@@ -11,9 +11,11 @@ const readonly=query.has('readonly');
 function Fixture(){
   const [layers,setLayers]=useState<AuthoringLayer[]>(query.has('two')?[first,second]:[first]);
   const [currentLayerId,setCurrentLayerId]=useState(first.id);
-  Object.assign(window,{layerListTest:{setLayers,read:()=>({layers,currentLayerId,events:[...events]})}});
+  const [selectionCounts,setSelectionCounts]=useState<ReadonlyMap<string,number>>(new Map());
+  Object.assign(window,{layerListTest:{setLayers,setSelectionCounts:(entries:[string,number][])=>setSelectionCounts(new Map(entries)),
+    read:()=>({layers,currentLayerId,events:[...events]})}});
   return <AuthoringLayerList layers={layers} currentLayerId={currentLayerId}
-    onSelect={id=>{events.push({action:'select',id});if(!readonly)setCurrentLayerId(id);}}
+    selectionCounts={selectionCounts} onSelect={(id,options)=>{events.push({action:'select',id,additive:options.additive});if(!readonly)setCurrentLayerId(id);}}
     onToggleVisibility={(id,visible)=>{events.push({action:'visibility',id,visible});
       if(!readonly)setLayers(previous=>previous.map(layer=>layer.id===id?{...layer,visible}:layer));}}
     onEditLayer={id=>events.push({action:'edit',id})}
