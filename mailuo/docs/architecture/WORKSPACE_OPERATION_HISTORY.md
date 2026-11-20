@@ -16,6 +16,7 @@
 type SessionRevision = number; // 同一工作区会话内单调递增
 type HistoryAction =
   | {kind: 'edit'; operations: readonly unknown[]} // 由现有命令注册表解析和校验
+  | {kind: 'copy-selection'; plan: unknown} // 复用并重新验证现有复制计划
   | {kind: 'undo'}
   | {kind: 'redo'};
 
@@ -44,19 +45,42 @@ interface PreparedHistoryAction {
   // 实现保留并校验不可变基线、候选与请求；调用方不自行拼装可提交结果。
 }
 
+interface HistoryCommitResult {
+  session: WorkspaceSession; // 当前权威状态，不是旧请求当时的快照
+  receipt: {requestId: string; committedRevision: number; replayed: boolean};
+}
+
+interface WorkspaceHistoryStore {
+  read(workspaceId: string): Promise<{revision: number; serialized: string} | undefined>;
+  create(workspaceId: string, serialized: string): Promise<void>; // 仅允许创建新会话
+  compareAndSwap(input: {
+    workspaceId: string; expectedRevision: number; expectedDigest: string;
+    requestId: string; requestDigest: string; nextSerialized: string;
+  }): Promise<
+    | {status: 'committed' | 'replayed'; committedRevision: number; currentSerialized: string}
+    | {status: 'stale' | 'request-conflict'; currentSerialized: string}
+  >;
+}
+
 interface WorkspaceHistoryApi {
   startWorkspaceSession(workspaceId: string, workspace: unknown): Promise<WorkspaceSession>;
+  loadWorkspaceSession(workspaceId: string): Promise<WorkspaceSession>;
   prepareHistoryAction(session: WorkspaceSession, request: HistoryRequest): Promise<PreparedHistoryAction>;
-  commitHistoryAction(session: WorkspaceSession, prepared: PreparedHistoryAction): Promise<WorkspaceSession>;
+  commitHistoryAction(session: WorkspaceSession, prepared: PreparedHistoryAction): Promise<HistoryCommitResult>;
   serializeWorkspaceSession(session: WorkspaceSession): string;
   restoreWorkspaceSession(serialized: string): Promise<WorkspaceSession>;
 }
-createWorkspaceHistoryApi(): WorkspaceHistoryApi;
+createWorkspaceHistoryApi(store?: WorkspaceHistoryStore): WorkspaceHistoryApi;
+createInMemoryWorkspaceHistoryStore(): WorkspaceHistoryStore;
 ```
 
-预览不得改变工作区、历史栈、缓存或文件。提交重新验证工作区身份、修订及请求；会话变化时保留输入并要求重新预览。对相同请求 ID 和相同内容的重试返回首次结果，不重复执行；同 ID 换内容被拒绝。提交、撤销和重做各产生新的会话修订，不能用图记录自身的版本号代替该修订。宿主在异步准备结束、发布前仍须核对当前会话身份。
+预览不得改变工作区、历史栈、缓存或文件。提交重新验证工作区身份、修订及请求；会话变化时保留输入并要求重新预览。对相同请求 ID 和相同内容的重试返回首次提交的回执与当前权威会话，不重复执行；即使其后已有新编辑，也不能将旧快照重新发布。同 ID 换内容被拒绝。提交、撤销和重做各产生新的会话修订，不能用图记录自身的版本号代替该修订。
+
+比较修订和基线摘要、发布新会话及保存请求回执必须由同一个权威存储事务完成。内存存储只覆盖同一共享实例；浏览器多标签页需要 IndexedDB 事务适配，CLI 需要使用或扩展现有文件 store 的原子发布机制。未完成对应适配与实际跨入口测试时，不把单次会话比较称为跨进程保护。宿主在异步准备结束、发布前也须核对当前会话身份。
 
 历史项同时表示一个用户动作的全部持久效果。新编辑发生在撤销之后时，重做分支按通常编辑器规则失效；不能从另一内部历史栈补取一个更旧的动作。若所需基线缺失、预览过期或目标已被外部修改，应拒绝操作并提供可理解的原因，不猜测历史顺序。对旧工作区，保留原文件和缓存；无法确定旧的跨栈先后顺序时，从明确的会话边界建立新历史，不自动改写或倒排原有操作。
+
+普通 `operations` 使用现有版本化命令分派；批量删除和保留引文的复制还使用各自的专门规划与提交契约。历史服务必须重新验证这些完整事务，并将各自涉及的记录、图层、来源和引文作为一次操作纳入同一顺序；未接入的事务要明确拒绝，不能只恢复其中一部分。复制计划中的自动生成身份应由已验证的原事务处理，不由历史层臆造历史关系。
 
 本契约允许在本地编辑缓存维护历史。若需要将新历史格式写入 `.mlproj`，须先明确版本、迁移、旧客户端处理和可恢复性，再按既有授权与格式规则实施；不能把未写入项目文件的本地历史宣称为文件内版本。
 
