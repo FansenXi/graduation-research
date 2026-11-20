@@ -107,7 +107,7 @@ try{
   const utf=join(temp,'invalid-utf.json'),goodBuffer=Buffer.from(JSON.stringify(base)),marker=goodBuffer.indexOf(Buffer.from('opaqueRoot'));
   const damagedBytes=Buffer.concat([goodBuffer.subarray(0,marker),Buffer.from([255]),goodBuffer.subarray(marker+1)]);await writeFile(utf,damagedBytes);
   assert.match(run(edit,'preview','--workspace',utf,'--operations',ops).error,/invalid UTF-8/);
-  const unknown=join(temp,'unknown.json');await writeFile(unknown,JSON.stringify({...base,formatVersion:'0.5.3'}));
+  const unknown=join(temp,'unknown.json');await writeFile(unknown,JSON.stringify({...base,formatVersion:'99.0.0'}));
   assert.match(run(edit,'preview','--workspace',unknown,'--operations',ops).error,/unsupported package/);
 
   const store=join(temp,'store');
