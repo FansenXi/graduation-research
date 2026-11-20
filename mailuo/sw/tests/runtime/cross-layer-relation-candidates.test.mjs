@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as viewEngine from '../../dist/view-engine/src/index.js';
 import {importPack} from '../../dist/package-io/src/index.js';
+import {SchemaRegistry} from '../../dist/schema-engine/src/index.js';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 const clone=structuredClone;
@@ -158,4 +159,70 @@ test('citation locator checks distinguish missing input, invalid references, mat
   assert.match(invalid.citations[0].locatorCheck.reason,/pageId/);
   const badIndex=query(sample,'node:a:letters',{citationIndex:[{id:'invalid'}]})[0].evidence;
   assert.equal(badIndex.index.state,'invalid');assert.match(badIndex.index.reason,/target/);assert.equal(badIndex.citations,null);
+});
+
+function setupSourceArray(){
+  const sample=setup(),definition=sample.schema.toJSON();
+  definition.relationTypes[0].fields.push({id:'source_ids',dataType:'array'},{id:'tags',dataType:'array'});
+  sample.schema=new SchemaRegistry(definition);
+  sample.graph.sources.set('source:review',{id:'source:review',title:'评论'});
+  sample.graph.sources.set('source:archive',{id:'source:archive',title:'档案'});
+  sample.graph.relations.get('relation:letter').fields.source_ids=['source:review','source:archive'];
+  sample.graph.relations.get('relation:letter').fields.tags=['source:unrelated-tag'];
+  return sample;
+}
+
+test('every source_ids reference must resolve on both sides without changing the historical evidence',()=>{
+  const sample=setupSourceArray(),{graph,view}=sample;
+  const before=clone({graph,view,workspace:sample.workspace});
+  const options={citationIndex:[citation],sourceVersions:[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p12',text:'原文后续'}]}]};
+  for(const id of ['node:a:letters','node:b:letters']){
+    const result=inspect(sample,id,options);
+    assert.equal(result.candidates.length,1);
+    assert.deepEqual(result.issues,[]);
+    assert.deepEqual(result.candidates[0].relation.fields.source_ids,['source:review','source:archive']);
+    assert.deepEqual(result.candidates[0].evidence.citations[0].locatorCheck,
+      {state:'verified',reason:'locator-matches-source-version'});
+  }
+  assert.deepEqual({graph,view,workspace:sample.workspace},before);
+
+  // A matching separate citation cannot replace another missing source reference.
+  graph.sources.delete('source:archive');
+  const missingBefore=clone({graph,view,workspace:sample.workspace});
+  for(const id of ['node:a:letters','node:b:letters']){
+    const result=inspect(sample,id,options);
+    assert.deepEqual(result.candidates,[]);
+    assert.deepEqual(result.issues,[{kind:'relation-display',displayId:'display:letter:letters',relationId:'relation:letter',
+      reason:'relation-invalid',detail:'missing source-reference source_ids[1]: source:archive'}]);
+  }
+  assert.deepEqual({graph,view,workspace:sample.workspace},missingBefore,
+    'a failed lookup cannot delete or rewrite the relation, citations, remaining sources or displays');
+  assert.deepEqual(graph.relations.get('relation:letter').fields.source_ids,['source:review','source:archive']);
+  assert.deepEqual(graph.sources.get('source:review'),{id:'source:review',title:'评论'});
+});
+
+test('source_ids validates every array item and retains optional empty arrays',()=>{
+  for(const [value,detail] of [
+    [['source:missing','source:archive'],'missing source-reference source_ids[0]: source:missing'],
+    [['source:review',''],'invalid source-reference source_ids[1]'],
+    [['source:review',null],'invalid source-reference source_ids[1]'],
+    [['source:review',42],'invalid source-reference source_ids[1]'],
+  ]){
+    const sample=setupSourceArray();sample.graph.relations.get('relation:letter').fields.source_ids=value;
+    const result=inspect(sample,'node:a:letters');
+    assert.deepEqual(result.candidates,[]);assert.equal(result.issues[0].reason,'relation-invalid');
+    assert.equal(result.issues[0].detail,detail);
+  }
+  const mismatched=setupSourceArray();
+  mismatched.graph.sources.set('source:archive',{id:'source:other',title:'错误身份'});
+  assert.equal(inspect(mismatched,'node:a:letters').issues[0].detail,
+    'missing source-reference source_ids[1]: source:archive');
+  const notArray=setupSourceArray();notArray.graph.relations.get('relation:letter').fields.source_ids='';
+  assert.equal(inspect(notArray,'node:a:letters').issues[0].detail,'invalid source-reference source_ids');
+  for(const value of [[],null,undefined]){
+    const sample=setupSourceArray(),fields=sample.graph.relations.get('relation:letter').fields;
+    if(value===undefined)delete fields.source_ids;else fields.source_ids=value;
+    assert.equal(query(sample,'node:a:letters').length,1,'an empty optional array remains valid');
+    assert.deepEqual(fields.tags,['source:unrelated-tag'],'unrelated arrays are not source references');
+  }
 });

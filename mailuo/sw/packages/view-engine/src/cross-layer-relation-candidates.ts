@@ -3,10 +3,16 @@ import type {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {parseCitation,parseSourceVersions,resolveCitationEvidence} from '../../citation-engine/src/index.js';
 import {parseAuthoredDisplay} from './authored-display.js';
 
+/**
+ * Callers must obtain the graph, schema, citation index and source versions from
+ * one consistent workspace snapshot and provide a complete citation index when
+ * available. Their interfaces do not carry a shared revision, so this query
+ * cannot detect stale, mixed-revision or incomplete inputs.
+ */
 export interface CrossLayerRelationQuery {
   viewId:string;
   config:AuthoredDisplayConfig;
-  /** A snapshot and schema from the same current workspace revision. */
+  /** The caller supplies the graph and schema from the same workspace revision. */
   graph:Pick<GraphSnapshot,'records'|'relations'|'sources'>;
   schema:Pick<SchemaRegistry,'validateRelation'|'getRelationType'>;
   nodeDisplayId:string;
@@ -145,6 +151,19 @@ function relationIssue(relation:RelationEntity,key:string,graph:CrossLayerRelati
     if(!validation.ok)return {reason:'relation-invalid',detail:validation.errors.join('; ')};
   }catch(error){return {reason:'relation-invalid',detail:message(error)};}
   for(const field of type.fields??[]){
+    // The history-domain schema declares this established source-ID list as a generic array.
+    // Other array fields do not acquire reference semantics from their contents.
+    if(field.id==='source_ids'&&field.dataType==='array'){
+      const sourceIds=relation.fields[field.id];
+      if(sourceIds===undefined||sourceIds===null)continue;
+      if(!Array.isArray(sourceIds))return {reason:'relation-invalid',detail:`invalid source-reference ${field.id}`};
+      for(const [index,sourceId] of sourceIds.entries()){
+        if(!id(sourceId))return {reason:'relation-invalid',detail:`invalid source-reference ${field.id}[${index}]`};
+        const source=graph.sources.get(sourceId);
+        if(!source||source.id!==sourceId)return {reason:'relation-invalid',detail:`missing source-reference ${field.id}[${index}]: ${sourceId}`};
+      }
+      continue;
+    }
     if(field.dataType!=='record-reference'&&field.dataType!=='source-reference')continue;
     const value=relation.fields[field.id];
     if(value===undefined||value===null||value==='')continue;
