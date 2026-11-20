@@ -1,0 +1,163 @@
+{
+  "candidateCommit": "5dd16ba8f7da1d1e85732066a26377c260acc258",
+  "browser": "157.0.4341.42",
+  "node": "v24.22.3",
+  "outcomes": [
+    {
+      "label": "plain",
+      "inputHash": "0fb987d855a055204783dfde7ae7e16c6a2169df41f1cb70fd2170140db050b1",
+      "zipHash": "4a192a6fd246ec53b64e9aaa51943c1110ac3165ecd1b7ae09f689cbde533132",
+      "origin": false,
+      "preview": "allowed",
+      "results": [
+        {
+          "check": "apply",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "same-apply",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "workspace-convert",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "archive-convert",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "pack-convert",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "store-init",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "store-apply",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser"
+        },
+        {
+          "check": "store-checkpoint",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser"
+        },
+        {
+          "check": "restore-protected-current",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser"
+        },
+        {
+          "check": "restore-protected-target",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser"
+        }
+      ],
+      "restoreOriginal": "exact bytes",
+      "browserImport": "accepted",
+      "browserTamper": "rejected"
+    },
+    {
+      "label": "origin",
+      "inputHash": "3b22cfae9aec9596f38bff238438e88d1a9c7afba103eae399ed47826146cfa2",
+      "zipHash": "8814a4acccee0ea730101befc2d34a7017b7ed06cd3087c2ce2f13c7fa78aa6e",
+      "origin": true,
+      "preview": "allowed",
+      "results": [
+        {
+          "check": "apply",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "same-apply",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "workspace-convert",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "archive-convert",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "pack-convert",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "store-init",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser",
+          "outputExists": false
+        },
+        {
+          "check": "store-apply",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser"
+        },
+        {
+          "check": "store-checkpoint",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser"
+        },
+        {
+          "check": "restore-protected-current",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser"
+        },
+        {
+          "check": "restore-protected-target",
+          "status": 1,
+          "ok": false,
+          "error": "named snapshot cannot be written by the generic CLI; import and restore it in the browser"
+        }
+      ],
+      "restoreOriginal": "exact bytes",
+      "browserImport": "accepted",
+      "browserTamper": "rejected"
+    }
+  ]
+}

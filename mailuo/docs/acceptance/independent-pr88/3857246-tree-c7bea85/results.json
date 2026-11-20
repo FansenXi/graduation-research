@@ -1,0 +1,26 @@
+{
+  "candidate": "D:/Grad/mailuo-v1-g1-independent-qa/_qa_pr88/mailuo/sw",
+  "results": [
+    {
+      "name": "identities roles and reverse focus",
+      "result": "PASS"
+    },
+    {
+      "name": "visibility and coordinate independence",
+      "result": "PASS"
+    },
+    {
+      "name": "missing direct source reference has a reason",
+      "result": "PASS"
+    },
+    {
+      "name": "missing source in source_ids is surfaced",
+      "result": "FAIL",
+      "error": "AssertionError [ERR_ASSERTION]: missing source:archive must be visible in diagnostics rather than silently returned as complete evidence\n    at file:///D:/Grad/mailuo-v1-g1-independent-qa/mailuo/sw/tests/browser/independent-cross-layer-pr88.mjs:80:10\n    at async test (file:///D:/Grad/mailuo-v1-g1-independent-qa/mailuo/sw/tests/browser/independent-cross-layer-pr88.mjs:28:7)\n    at async file:///D:/Grad/mailuo-v1-g1-independent-qa/mailuo/sw/tests/browser/independent-cross-layer-pr88.mjs:75:1"
+    },
+    {
+      "name": "explicit layer depths and edge endpoints",
+      "result": "PASS"
+    }
+  ]
+}

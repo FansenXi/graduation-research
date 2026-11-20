@@ -1,0 +1,1 @@
+[{"type":"record.upsert","expectedRevision":1,"value":{"id":"person:a","typeId":"fixture.person","schemaVersion":1,"fields":{"name":"不应写入"}}}]
