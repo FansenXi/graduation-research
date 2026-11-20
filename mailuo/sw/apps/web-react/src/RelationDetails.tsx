@@ -16,14 +16,15 @@ function describeType(relation:RelationEntity,type:RelationTypeDefinition|undefi
   return commonLabels[key]??type?.label??relation.typeId;
 }
 
-export function RelationDetails({relation,type,snapshot,contexts,presentation,recordName,sourceName,onFocus,onEdit}:{
+export function RelationDetails({relation,type,snapshot,contexts,presentation,recordName,sourceName,roleName,onFocus,onEdit}:{
   relation:RelationEntity;type?:RelationTypeDefinition;snapshot:GraphSnapshot;
   contexts:ResearchContextDocument[];presentation:PresentationConfig;
-  recordName:(id:string)=>string;sourceName:(id:string)=>string;onFocus:(id:string)=>void;onEdit:()=>void;
+  recordName:(id:string)=>string;sourceName:(id:string)=>string;roleName?:(role:string)=>string;onFocus:(id:string)=>void;onEdit:()=>void;
 }){
   const label=describeType(relation,type);
   const roles=Object.entries(relation.roles);
   function nameOfRole(role:string){
+    if(roleName)return roleName(role);
     const label=type?.roles[role]?.label;
     return typeof label==='string'&&label.trim()?label:role==='source'?'起点':role==='target'?'终点':role;
   }
