@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
-const bundle=await build({entryPoints:[new URL('../../apps/web-react/src/spatial/interaction/gestures.ts',import.meta.url).pathname.replace(/^\/(\w:)/,'$1')],
+const bundle=await build({entryPoints:[fileURLToPath(new URL('../../apps/web-react/src/spatial/interaction/gestures.ts',import.meta.url))],
   bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
 const {attachGestures}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 class EventSource {

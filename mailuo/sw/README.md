@@ -29,10 +29,13 @@ bash tests/run_offline_checks.sh
 
 ```bash
 npm run test:core
+npm run test:editor
 npm run test:data
 npm run test:performance
 npm run audit:pack
 ```
+
+`test:editor` 先编译内核，再运行图层、节点显示移动、复制、选择、连线、输入和会话等编辑器运行时测试。必需的测试文件和自动发现的文件名前缀写在 `tools/test-editor.mjs`；新增其他名称的相关测试时应更新清单。完整 `test:core`、CLI 专项和真实浏览器操作仍需分别运行。命令输出通过、失败、跳过和 TODO 数量：全部通过时退出码为 0，构建或测试失败为 1，有跳过或 TODO 时为 2，表示验收尚未完成。安装依赖后也可直接运行 `node tools/test-editor.mjs`。
 
 ## 正式 React 环境
 
