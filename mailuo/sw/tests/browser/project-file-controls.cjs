@@ -139,7 +139,7 @@ async function main(){
     const fileBytes=Buffer.from(await active.evaluate(async()=>Array.from(new Uint8Array(await (await window.testProjectHandle.getFile()).arrayBuffer()))));
     assert.equal((await codec.decodeProject(fileBytes)).workspace.records[0].fields.name,'页面修改');
     const backupDownload=active.waitForEvent('download');
-    await active.getByRole('button',{name:'下载保存前备份',exact:true}).click();
+    await active.getByRole('button',{name:'下载最近保留的备份',exact:true}).click();
     assert.deepEqual(await fs.readFile(await (await backupDownload).path()),project);
     await active.getByRole('button',{name:'修改对象名称'}).click();
     await active.getByText('有未保存修改',{exact:true}).waitFor();
@@ -157,7 +157,29 @@ async function main(){
       }finally{db.close();}
     },'/@fs/'+path.join(root,'packages/project-files/src/index.ts').replaceAll('\\','/'));
     assert.deepEqual(recovered,{dirty:true,name:'再次修改'});
+    assert.equal(await active.getByRole('button',{name:'下载最近保留的备份',exact:true}).isVisible(),true);
     await picked.context.close();
+    const uncertain=await pageWithPicker(true),uncertainPage=uncertain.page;
+    await uncertainPage.evaluate(async()=>{
+      await window.prepareHandle();const original=window.testProjectHandle;
+      const wrapped={getFile:()=>original.getFile(),createWritable:async options=>{
+        const writer=await original.createWritable(options);
+        return {write:bytes=>writer.write(bytes),close:async()=>{await writer.close();throw Error('确认结果丢失');},abort:()=>writer.abort()};
+      }};
+      Object.defineProperty(window,'showOpenFilePicker',{configurable:true,value:async()=>[wrapped]});
+    });
+    await uncertainPage.getByRole('button',{name:'打开项目',exact:true}).click();
+    await uncertainPage.getByText('合成研究',{exact:true}).waitFor();
+    await uncertainPage.getByRole('button',{name:'修改对象名称'}).click();
+    await uncertainPage.getByRole('button',{name:'保存项目',exact:true}).click();
+    await uncertainPage.getByRole('alert').filter({hasText:'保存结果尚不确定'}).waitFor();
+    await uncertainPage.getByText('有未保存修改',{exact:true}).waitFor();
+    const uncertainFile=Buffer.from(await uncertainPage.evaluate(async()=>Array.from(new Uint8Array(await (await window.testProjectHandle.getFile()).arrayBuffer()))));
+    assert.equal((await codec.decodeProject(uncertainFile)).workspace.records[0].fields.name,'页面修改');
+    const uncertainBackup=uncertainPage.waitForEvent('download');
+    await uncertainPage.getByRole('button',{name:'下载最近保留的备份',exact:true}).click();
+    assert.deepEqual(await fs.readFile(await (await uncertainBackup).path()),project);
+    await uncertain.context.close();
     const changing=await pageWithPicker(true),changingPage=changing.page;
     await changingPage.evaluate(()=>window.prepareHandle());
     await changingPage.getByRole('button',{name:'打开项目',exact:true}).click();

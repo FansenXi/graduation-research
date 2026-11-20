@@ -136,7 +136,10 @@ export function ProjectFileControls({workspace,workspaceRevision,activeProjectSe
       setNotice('已保存先前版本，当前修改尚未保存。');return false;
     }catch(cause){
       if(cause instanceof ProjectSourceChangedError){if(cause.backup)setBackup(cause.backup);setError('源文件已被其他程序修改。当前修改仍在此处，请重新打开或下载项目副本。');}
-      else if(cause instanceof ProjectWriteError){if(cause.backup)setBackup(cause.backup);setError(cause.outcome==='unknown'?'保存结果尚不确定，请检查原文件并使用备份恢复。当前修改仍在此处。':'保存未完成，当前修改仍在此处。');}
+      else if(cause instanceof ProjectWriteError){
+        if(cause.backup)setBackup(cause.backup);
+        setError(cause.outcome==='unknown'?(cause.backup?'保存结果尚不确定，请检查原文件或下载本次保存前备份。当前修改仍在此处。':'保存结果尚不确定，请检查原文件。当前修改仍在此处。'):'保存未完成，当前修改仍在此处。');
+      }
       else setError(`无法保存项目。${detail(cause)}`);
       return false;
     }finally{end();}
@@ -187,7 +190,7 @@ export function ProjectFileControls({workspace,workspaceRevision,activeProjectSe
       <button type="button" disabled={disabled||busy} onClick={pickProject}>放弃并打开</button>
       <button ref={cancelSwitch} type="button" disabled={busy} onClick={()=>setConfirmSwitch(false)}>取消</button>
     </section>}
-    {backup&&active&&<button type="button" disabled={disabled||busy} onClick={()=>void downloadBackup()}>下载保存前备份</button>}
+    {backup&&active&&<button type="button" disabled={disabled||busy} onClick={()=>void downloadBackup()}>下载最近保留的备份</button>}
     {notice&&<p role="status">{notice}</p>}
     {error&&<p role="alert">{error}</p>}
   </section>;
