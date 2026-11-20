@@ -1,6 +1,6 @@
 # 脉络编辑器功能设计
 
-设计稿，2026-11-20。适用于桌面主线编辑器。功能范围沿用[冻结需求 F01–F10](../roadmap/EDITOR_FREEZE_REQUIREMENTS.md)，界面验收沿用[UI-01 至 UI-09](EDITOR_FREEZE_INTERACTION.md)。项目入口按[`.mlproj` 项目文件设计](MLPROJ_PROJECT_FORMAT.md)细化，每项属性的入口和 CLI 对应见[场景属性与编辑接口](EDITOR_SCENE_PROPERTIES.md)。
+设计稿，2026-11-20。适用于桌面主线编辑器。功能范围沿用[冻结需求 F01–F10](../roadmap/EDITOR_FREEZE_REQUIREMENTS.md)，界面验收沿用[UI-01 至 UI-09](EDITOR_FREEZE_INTERACTION.md)。项目入口按[`.mlproj` 项目文件设计](MLPROJ_PROJECT_FORMAT.md)细化，每项属性的入口和 CLI 对应见[场景属性与编辑接口](EDITOR_SCENE_PROPERTIES.md)。各元素的增删改查、移动及其数据影响见[基本操作设计](EDITOR_BASIC_OPERATIONS.md)。
 
 ## 用户可以完成的工作
 

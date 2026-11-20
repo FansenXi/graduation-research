@@ -10,6 +10,8 @@
 
 本轮确认图层之间可以有表达历史含义的跨层边，并可沿边双向导航。同项目复制的节点引用同一对象，跨项目副本独立。复制多层子集时，每个来源层分别选择目标层，默认新建。编辑通过图层浮窗切层，文件只在显式保存时写回。旧项目共享关系及引文的迁移规则仍需设计及验收。[设计稿 PR #80](https://github.com/FansenXi/graduation-research/pull/80)
 
+项目、图层、节点及显示、层内和跨层关系、类型与来源的增删改查、移动和数据影响已整理为[基本操作设计稿](docs/design/EDITOR_BASIC_OPERATIONS.md)。跨层移动显示及多角色关系的删除仍需确认具体规则；这些条目是设计，不代表已实现或通过浏览器验收。
+
 接续 DSH 阶段工作。作者图层与版本化交换已合入集成候选，两份真实领域包完成从 CLI 导入、浏览器编辑、保存到导出恢复的独立对账。[图层 PR #61](https://github.com/FansenXi/graduation-research/pull/61) · [交换 PR #63](https://github.com/FansenXi/graduation-research/pull/63)
 
 候选首页提供新建、导入和继续编辑。画布可选中节点后编辑、删除或点选新位置，图层可创建、改名、调整顺序和删除。关系可按名称选择参与者及来源，可分别编辑共享关系和移除当前分支。内部 ID 随创建生成，引用和修改通过名称选择。位置与旧引用已经过独立浏览器对账，相关改动已合入集成候选。完整的导入与手工重建对照留到冻结前。[体验 #64](https://github.com/FansenXi/graduation-research/issues/64) · [合入 PR #67](https://github.com/FansenXi/graduation-research/pull/67) · [操作清单](docs/acceptance/EDITOR_HANDOFF_20261120.md) · [最终可用性验收](docs/acceptance/EDITOR_FINAL_USABILITY.md)
