@@ -129,7 +129,7 @@ function json(bytes:Uint8Array,label:string):unknown{return parseExactJson(text(
 export async function createEmptyProject(name:string):Promise<Uint8Array>{
   if(typeof name!=='string'||!name.trim())throw Error('invalid project name');
   const id=`project:${crypto.randomUUID()}`;
-  const workspace={format:'mailuo-workspace',formatVersion:'0.5.2',id,
+  const workspace={format:'mailuo-workspace',formatVersion:'0.5.3',id,
     schema:{recordTypes:[],relationTypes:[]},records:[],relations:[],sources:[],views:[],
     exchange:{format:'mailuo-exchange',version:1}};
   const bytes=encoder.encode(JSON.stringify(workspace));
