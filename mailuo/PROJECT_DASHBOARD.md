@@ -8,6 +8,7 @@
 - 空工作区可以通过记录表单创建两个节点，在画布上连接，增加空图层，隐藏并恢复第一层；刷新及 ZIP 导入后的样例数据经过对账。[操作截图](docs/acceptance/evidence/layer-content-current/blank-project-two-layers.png) · [测试](sw/tests/browser/layer-content-creation.cjs)。
 - 图层列表能选择当前编辑层、分别控制显隐、调整顺序、改名和展开层内内容清单。二维、三维分别复验了选层、相机位置恢复和已有显式导航映射；清单中的条目尚不能直接同步选中画布对象。[集成测试](sw/tests/browser/layer-list-integration.cjs) · [独立验收 #93](https://github.com/FansenXi/graduation-research/pull/93)。
 - 画布建点支持点击空白输入名称、自动生成内部身份、在选中层创建、取消及撤销重做；二维、三维测试核对了位置、切层与刷新。首次建点撤销后保留原空视图状态的修复也已独立复验。[二维截图](docs/acceptance/evidence/canvas-create-app/canvas-create-2d.png) · [三维截图](docs/acceptance/evidence/canvas-create-app/canvas-create-3d.png) · [测试](sw/tests/browser/canvas-create-main.cjs)。
+- 二维与三维中启用移动工具后可拖动指定显示；同一对象在另一图层中的显示、关系和来源在测试中保持不变，取消下一次拖动不产生部分修改。顶部撤销未能用于此次拖动，见下方 P1。[拖动测试与截图 #116](https://github.com/FansenXi/graduation-research/pull/116)。
 
 这些证据分别覆盖所述场景。节点、关系和图层的所有基础操作、统一撤销、项目保存重开及完整可用性仍需联合验收。
 
@@ -17,9 +18,10 @@
 
 | 优先级 | 问题与处理 |
 | --- | --- |
-| P1 | 当前作者图层实际仍共处深度 0；真实层深、版本化工作区和跨层焦点正在统一实现。候选 [#110](https://github.com/FansenXi/graduation-research/pull/110) 暂不合入，须先与统一复制事务协调并独立验收。 |
-| P1 | `.mlproj` 容器已有独立测试，但主界面项目打开、独立缓存、附件恢复和保存还未完整接线。控件候选 [#103](https://github.com/FansenXi/graduation-research/pull/103)、缓存隔离候选 [#112](https://github.com/FansenXi/graduation-research/pull/112) 待独立复核和真实主界面集成。 |
+| P1 | 当前作者图层实际仍共处深度 0；真实层深、版本化工作区和跨层焦点正在统一实现。候选 [#110](https://github.com/FansenXi/graduation-research/pull/110) 的独立复核发现复制新图层缺少深度、待补全关系的有效跨层分支无法导航，修复与复验完成前不合入。 |
+| P1 | `.mlproj` 容器已有独立测试，但主界面项目打开、独立缓存、附件恢复和保存还未完整接线。独立复核发现 [#112](https://github.com/FansenXi/graduation-research/pull/112) 的测试宿主刷新后会丢失项目只读状态，主界面分支正在修复并验证；系统原生选择器仍待实测。[验收记录](https://github.com/FansenXi/graduation-research/blob/fdb96225d07d5d9a4a7f48eb7c69f4f20ace96a2/mailuo/docs/acceptance/independent-pr112-3aca59c/README.md)。 |
 | P1 | 删除节点的直接关系、引文及多角色剩余成员已有内核事务；多选删除已合入候选 [#108](https://github.com/FansenXi/graduation-research/pull/108)，主界面影响预览、提交时并发检查和跨重开历史仍待接线。 |
+| P1 | 二维和三维中拖动节点后顶部撤销仍禁用；图记录与视图历史的操作顺序需要统一。待验证交错编辑的撤销、重做和跨重开边界。[#115](https://github.com/FansenXi/graduation-research/issues/115) · [红灯测试 #116](https://github.com/FansenXi/graduation-research/pull/116)。 |
 | P1 | 移动显示、复制、剪切、改接等操作需要统一版本化工作区事务，并完成 GUI、CLI、撤销及文件恢复的联合验证。图层深度实现不得覆盖统一复制事务或待补全关系。 |
 | P2 | 初始画面中节点与标签偏小，搜索控件可能遮挡节点，可先平移操作；按批次改善可发现性和画面表现。真实手机、实体双指和目标设备性能留待后续。 |
 
@@ -28,6 +30,8 @@
 ## 构建与验收
 
 隔离工作树在提交 `fd55c9c` 上配置 Edge 和 Playwright 后运行完整编辑器运行时门禁：303 项通过、0 项失败、4 项 TODO，退出码 2，门禁尚未通过。[完整记录](docs/acceptance/evidence/editor-gate-fd55c9c.txt)。该结果不覆盖此后合入的 #107、#108 或尚未接线的界面。
+
+候选 `ea39ad2` 重跑得到 328 项通过、1 项失败、4 项 TODO；失败时并行运行的测试触发 Windows `R6016` 线程资源不足。将失败的 `workspace-pack.test.mjs` 单独低负载重跑后通过；完整门禁仍保留失败结果，后续集成稳定后错峰复跑。[原始日志](docs/acceptance/evidence/editor-gate-ea39ad2.txt)。
 
 浏览器驱动已登记为开发依赖；本机没有 npm，尚未执行干净安装。仓库提交钩子因当前工作树缺少 `tools/engineering_quality.py` 而未运行。系统原生文件选择器、真实触屏和断电或网络文件系统上的保存行为尚未实测。
 
