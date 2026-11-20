@@ -1,0 +1,18 @@
+{
+  "collision": "EEXIST: file already exists, link 'D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-project-file-pr94\\82b892a-independent-v5\\.save-as-existing.mlproj.5ba5d949-5939-49bc-a858-5cfd2343ea6b.tmp' -> 'D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-project-file-pr94\\82b892a-independent-v5\\save-as-existing.mlproj'",
+  "existingUnchanged": true,
+  "sourceSha256": "a2aa5fd383d36bd753bfb27df090ae11d3f428e8b7d81a6558d3e40949384d6a",
+  "sourceBeforeSha256": "a2aa5fd383d36bd753bfb27df090ae11d3f428e8b7d81a6558d3e40949384d6a",
+  "newSha256": "fd9ecb5343a9e94e257680bab39c3c3fbebeb95b0cf7093a00585a5830bb4726",
+  "dirtyAfterSuccess": false,
+  "sourceAfterSuccess": {
+    "status": "unchanged",
+    "expected": "fd9ecb5343a9e94e257680bab39c3c3fbebeb95b0cf7093a00585a5830bb4726",
+    "actual": "fd9ecb5343a9e94e257680bab39c3c3fbebeb95b0cf7093a00585a5830bb4726"
+  },
+  "resources": [
+    "attachments/memo.bin",
+    "extensions/opaque.bin",
+    "snapshots/browser.json"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "candidate": "82b892a8a38cf9efebddf2ba671a544a517521d1",
+  "injection": {
+    "beforeSha256": "31f6deb86dd849dcf38838e7ab976045c25f36376d0eb36382f4e5f094f37290",
+    "externalSha256": "31e10870f7f815ec65bfa082aab597a5a02edbe31a8149962b913cd28e7dec48"
+  },
+  "sourceAfterSha256": "f0d42cf36fbc5b135bb94b161d47e3a2c85c070577583bcd1432c7068a5ebde4",
+  "draftSha256": "f0d42cf36fbc5b135bb94b161d47e3a2c85c070577583bcd1432c7068a5ebde4",
+  "backupSha256": "31f6deb86dd849dcf38838e7ab976045c25f36376d0eb36382f4e5f094f37290",
+  "originalSha256": "31f6deb86dd849dcf38838e7ab976045c25f36376d0eb36382f4e5f094f37290",
+  "returnedCapability": "optimistic-check",
+  "returnedDirty": false,
+  "externalWriteOverwritten": true
+}

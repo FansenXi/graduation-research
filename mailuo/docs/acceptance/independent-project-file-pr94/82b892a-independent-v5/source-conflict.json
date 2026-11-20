@@ -1,0 +1,9 @@
+{
+  "error": "source file changed; keep the draft and reopen, compare or save a copy",
+  "expected": "a65dfbd25e0a395f86c8ce9ce025afac20e6263048266821ddef074a696c1772",
+  "actual": "1ba123af61cabdfb01007355c56d3e5df54ecc7b2d5ae3dc9426b4e3d62a4702",
+  "externalSha256": "1ba123af61cabdfb01007355c56d3e5df54ecc7b2d5ae3dc9426b4e3d62a4702",
+  "draftSha256": "f753586aaacc376ad92743226aa6593f94b679ed0cbef966440fc279c9d5e8b0",
+  "dirty": true,
+  "recoveredDirty": true
+}

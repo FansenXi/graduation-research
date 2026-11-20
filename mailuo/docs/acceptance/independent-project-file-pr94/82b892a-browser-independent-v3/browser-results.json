@@ -1,0 +1,74 @@
+{
+  "browser": "157.0.4341.42",
+  "download": {
+    "status": "download-requested",
+    "binding": "unbound-download",
+    "revision": 1
+  },
+  "afterDownload": {
+    "dirty": true,
+    "revision": 1,
+    "source": {
+      "status": "unchanged",
+      "expected": "2a55a86988ea20add433e5337d285287436e6cb2ed9a27d2f62c3e2826481d29",
+      "actual": "2a55a86988ea20add433e5337d285287436e6cb2ed9a27d2f62c3e2826481d29"
+    }
+  },
+  "unbound": {
+    "result": {
+      "status": "download-requested",
+      "binding": "unbound-download",
+      "revision": 0
+    },
+    "dirty": true,
+    "source": {
+      "status": "unbound"
+    }
+  },
+  "failure": {
+    "conflict": {
+      "name": "ProjectSourceChangedError",
+      "message": "source file changed; keep the draft and reopen, compare or save a copy",
+      "expected": "2a55a86988ea20add433e5337d285287436e6cb2ed9a27d2f62c3e2826481d29",
+      "actual": "34fa1954fb1e78a61c417f01b13b566b328839c6a8c08f893fcb5b7d165e7986"
+    },
+    "externalPreserved": true,
+    "dirty": true,
+    "draftPreserved": true,
+    "recoveredDirty": true,
+    "recoveredSource": {
+      "status": "changed",
+      "expected": "2a55a86988ea20add433e5337d285287436e6cb2ed9a27d2f62c3e2826481d29",
+      "actual": "34fa1954fb1e78a61c417f01b13b566b328839c6a8c08f893fcb5b7d165e7986"
+    },
+    "failure": {
+      "name": "ProjectWriteError",
+      "message": "project save failed: QA injected write failure; backup preserved as backup:76bc7194-658e-4a7e-8d56-f69e1db84eb9",
+      "outcome": "not-committed",
+      "backup": "backup:76bc7194-658e-4a7e-8d56-f69e1db84eb9"
+    },
+    "backupPreserved": true,
+    "sourcePreserved": true,
+    "failureDirty": true,
+    "failureDraftPreserved": true,
+    "uncertain": {
+      "error": {
+        "name": "ProjectWriteError",
+        "message": "project save failed: QA injected post-close acknowledgement loss; backup preserved as backup:e915aba7-6f2d-4e05-bd4c-7d8fca766f25",
+        "outcome": "unknown",
+        "backup": "backup:e915aba7-6f2d-4e05-bd4c-7d8fca766f25"
+      },
+      "sourceIsDraft": true,
+      "backupPreserved": true,
+      "dirty": true,
+      "draftPreserved": true,
+      "source": {
+        "status": "changed",
+        "expected": "2a55a86988ea20add433e5337d285287436e6cb2ed9a27d2f62c3e2826481d29",
+        "actual": "995ff0ab14c7865c7c71edbf0b25bb050a6a85888bb9b105d15917335f38a6ef"
+      }
+    },
+    "stale": "project draft changed since download was prepared"
+  },
+  "errors": []
+}

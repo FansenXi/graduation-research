@@ -1,0 +1,26 @@
+{
+  "imported": {
+    "status": 1,
+    "ok": false,
+    "error": "import named snapshots through the browser snapshot recovery"
+  },
+  "preview": {
+    "status": 0,
+    "unverifiedResources": [
+      "snapshots/browser.json"
+    ]
+  },
+  "apply": {
+    "status": 1,
+    "ok": false,
+    "error": "snapshot validator required before project write: snapshots/browser.json"
+  },
+  "save": {
+    "status": 1,
+    "ok": false,
+    "error": "snapshot validator required before project write: snapshots/browser.json"
+  },
+  "sourceBeforeSha256": "a2aa5fd383d36bd753bfb27df090ae11d3f428e8b7d81a6558d3e40949384d6a",
+  "sourceAfterSha256": "a2aa5fd383d36bd753bfb27df090ae11d3f428e8b7d81a6558d3e40949384d6a",
+  "outputExists": false
+}

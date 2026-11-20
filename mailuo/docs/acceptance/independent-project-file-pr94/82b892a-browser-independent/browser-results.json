@@ -1,0 +1,46 @@
+{
+  "browser": "157.0.4341.42",
+  "download": {
+    "status": "download-requested",
+    "binding": "unbound-download",
+    "revision": 1
+  },
+  "afterDownload": {
+    "dirty": true,
+    "revision": 1,
+    "source": {
+      "status": "unchanged",
+      "expected": "014045388064d6dc570ad2a9ce6d064c22abba2297bfe90461cc921e4af50cb8",
+      "actual": "014045388064d6dc570ad2a9ce6d064c22abba2297bfe90461cc921e4af50cb8"
+    }
+  },
+  "failure": {
+    "conflict": {
+      "name": "ProjectSourceChangedError",
+      "message": "source file changed; keep the draft and reopen, compare or save a copy",
+      "expected": "014045388064d6dc570ad2a9ce6d064c22abba2297bfe90461cc921e4af50cb8",
+      "actual": "e6b2ed11b509efd8ba4d619838751073a3303ca916c4eaf1a0a92b5b2f546d9b"
+    },
+    "externalPreserved": true,
+    "dirty": true,
+    "draftPreserved": true,
+    "recoveredDirty": true,
+    "recoveredSource": {
+      "status": "changed",
+      "expected": "014045388064d6dc570ad2a9ce6d064c22abba2297bfe90461cc921e4af50cb8",
+      "actual": "e6b2ed11b509efd8ba4d619838751073a3303ca916c4eaf1a0a92b5b2f546d9b"
+    },
+    "failure": {
+      "name": "ProjectWriteError",
+      "message": "project save failed: QA injected write failure; backup preserved as backup:72bf5762-96b1-4bc9-a6a6-b35916160a01",
+      "outcome": "not-committed",
+      "backup": "backup:72bf5762-96b1-4bc9-a6a6-b35916160a01"
+    },
+    "backupPreserved": true,
+    "sourcePreserved": true,
+    "failureDirty": true,
+    "failureDraftPreserved": true,
+    "stale": "project draft changed since download was prepared"
+  },
+  "errors": []
+}

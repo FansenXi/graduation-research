@@ -1,0 +1,23 @@
+{
+  "candidateCommit": "82b892a8a38cf9efebddf2ba671a544a517521d1",
+  "node": "v24.22.3",
+  "python": "C:/Users/UID06604/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe",
+  "results": [
+    {
+      "name": "explicit V2 import and independent ZIP verification",
+      "result": "PASS"
+    },
+    {
+      "name": "binary, unknown optional resources and actual snapshot retain bytes",
+      "result": "PASS"
+    },
+    {
+      "name": "named snapshot cannot become workspace or be rewritten without verification",
+      "result": "PASS"
+    },
+    {
+      "name": "real source conflict retains external change and dirty draft",
+      "result": "PASS"
+    }
+  ]
+}

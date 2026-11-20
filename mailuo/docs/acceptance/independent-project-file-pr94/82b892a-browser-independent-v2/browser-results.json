@@ -1,0 +1,63 @@
+{
+  "browser": "157.0.4341.42",
+  "download": {
+    "status": "download-requested",
+    "binding": "unbound-download",
+    "revision": 1
+  },
+  "afterDownload": {
+    "dirty": true,
+    "revision": 1,
+    "source": {
+      "status": "unchanged",
+      "expected": "ad35655951e49d2e4ae4bf9e29528808243a399431351ede72bcec232c527d93",
+      "actual": "ad35655951e49d2e4ae4bf9e29528808243a399431351ede72bcec232c527d93"
+    }
+  },
+  "failure": {
+    "conflict": {
+      "name": "ProjectSourceChangedError",
+      "message": "source file changed; keep the draft and reopen, compare or save a copy",
+      "expected": "ad35655951e49d2e4ae4bf9e29528808243a399431351ede72bcec232c527d93",
+      "actual": "700da4a6f4726d14d701f92f0b375889208632b3943f01b1aed6ebb6c07dcc5d"
+    },
+    "externalPreserved": true,
+    "dirty": true,
+    "draftPreserved": true,
+    "recoveredDirty": true,
+    "recoveredSource": {
+      "status": "changed",
+      "expected": "ad35655951e49d2e4ae4bf9e29528808243a399431351ede72bcec232c527d93",
+      "actual": "700da4a6f4726d14d701f92f0b375889208632b3943f01b1aed6ebb6c07dcc5d"
+    },
+    "failure": {
+      "name": "ProjectWriteError",
+      "message": "project save failed: QA injected write failure; backup preserved as backup:4fe9e834-4b4a-40b8-86bb-8ba012b7f266",
+      "outcome": "not-committed",
+      "backup": "backup:4fe9e834-4b4a-40b8-86bb-8ba012b7f266"
+    },
+    "backupPreserved": true,
+    "sourcePreserved": true,
+    "failureDirty": true,
+    "failureDraftPreserved": true,
+    "uncertain": {
+      "error": {
+        "name": "ProjectWriteError",
+        "message": "project save failed: QA injected post-close acknowledgement loss; backup preserved as backup:c74ea15e-e34f-40ca-b44b-94312efe480f",
+        "outcome": "unknown",
+        "backup": "backup:c74ea15e-e34f-40ca-b44b-94312efe480f"
+      },
+      "sourceIsDraft": true,
+      "backupPreserved": true,
+      "dirty": true,
+      "draftPreserved": true,
+      "source": {
+        "status": "changed",
+        "expected": "ad35655951e49d2e4ae4bf9e29528808243a399431351ede72bcec232c527d93",
+        "actual": "7e23568ecbb8619eee0cef723b257b2340567def747f5ed454f772d358d34603"
+      }
+    },
+    "stale": "project draft changed since download was prepared"
+  },
+  "errors": []
+}
