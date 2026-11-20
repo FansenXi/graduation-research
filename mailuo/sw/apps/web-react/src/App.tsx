@@ -34,7 +34,7 @@ import {prepareWorkspaceFileImport} from './import-workspace-file';
 import {captureWorkspaceCache,createWorkspaceCache,loadNewWorkspaceOrigin,saveWorkspaceCache,workspaceCacheMatches} from './app-project-cache';
 import {createBrowserWorkspaceHistoryStore,createWorkspaceHistoryApi} from './workspace-history-store';
 import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
-import {useAuthoredCanvas} from './useAuthoredCanvas';
+import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas';
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
 import {advanceLayerZoomIntent,canUseLayerNavigation,captureLayerZoomAnchor,type LayerWorkspaceMode} from './layer-input-mode';
 import {moveRelationEvidence} from './move-evidence-preview';
@@ -756,8 +756,11 @@ function App(){
   },[selected,selectedNodeRenderId,viewScopeId]);
   const revealedRouteLayer=routeReveal&&routeReveal.viewScope===viewScopeId?routeReveal.layerId:undefined;
   const revealedEditingLayer=editingReveal&&editingReveal.viewScope===viewScopeId?editingReveal.layerId:undefined;
-  const authoredCanvas=useAuthoredCanvas(authoredConfig?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,
-    reveal?.layerId??(layerWorkspaceMode==='edit'?revealedEditingLayer:revealedRouteLayer));
+  const versionedDepth=ws?.exchangeState?.raw.formatVersion==='0.5.3';
+  const canvasReveal=reveal?.layerId??(layerWorkspaceMode==='edit'?revealedEditingLayer:revealedRouteLayer);
+  const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal);
+  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal);
+  const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   useEffect(()=>{
     const pending=pendingDragPositions.current,scene=authoredCanvas.scene;
     if(!pending)return;
@@ -1216,11 +1219,13 @@ function App(){
     return {kind:'existing',layerId:layer.id,visible:true};
   }
   const blankCreation:CanvasBlankCreation|undefined=canvasCreateMode&&!canvasCreateDraft&&!projectReadOnly?{
-    // Authored layers currently render on world Z=0; persisted depth needs the versioned layer-depth contract.
-    depth:0,
+    depth:renderer==='3d'&&versionedDepth&&authoringLayer?authoredCanvas.scene?.projection.layers.find(layer=>layer.id===authoringLayer.id)?.depth??0:0,
     onPlace:(position,anchor)=>{
       const current=latestWorkspace.current;
       if(!current||!viewScopeId||writingWorkspace.current){setNotice('工作区尚未准备好，请稍后重试。');return;}
+      if(renderer==='3d'&&versionedDepth&&authoringLayer&&!authoredCanvas.scene?.projection.layers.some(layer=>layer.id===authoringLayer.id)){
+        setNotice('图层场景正在准备，请稍后重试。');return;
+      }
       if(!position){setNotice('无法在当前图层确定位置，请调整视角后重试。');return;}
       try{
         const target=canvasCreationTarget(current);
@@ -1745,8 +1750,11 @@ function App(){
         const node=authoredCanvas.scene?.graph.nodes.find(item=>'nodeDisplayId' in item&&item.nodeDisplayId===nodeDisplayId);
         if(!node?.entityId||!spatial.locate(node.entityId,node.renderId))return;
       }else{
+        const depth=authoredCanvas.scene?.projection.layers.find(layer=>layer.id===pending.layerId)?.depth;
+        if(versionedDepth&&depth===undefined)return;
+        const targetDepth=depth??0;
         const state=spatial.snapshot().camera,[x,y,z]=state.target;
-        spatial.restoreCamera({...state,target:[0,0,0],position:[state.position[0]-x,state.position[1]-y,state.position[2]-z]});
+        spatial.restoreCamera({...state,target:[0,0,targetDepth],position:[state.position[0]-x,state.position[1]-y,state.position[2]-z+targetDepth]});
       }
     }else{
       const flat=atlas.current;if(!flat)return;
@@ -1763,7 +1771,7 @@ function App(){
       }
     }
     pendingAuthoringLayerFocus.current=undefined;
-  },[viewScopeId,authoringLayer?.id,authoredCanvas.scene,renderer,spatialReady]);
+  },[viewScopeId,authoringLayer?.id,authoredCanvas.scene,renderer,spatialReady,versionedDepth]);
   async function reorderAuthoringLayer(id:string,index:number){
     const current=latestWorkspace.current;
     if(!current||writingWorkspace.current)return;
