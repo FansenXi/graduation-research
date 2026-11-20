@@ -958,6 +958,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handle=useMemo<SpatialHandle>(()=>({
     focus:handleFocus,
     locate:handleLocate,
+    listVisibleRelations:()=>{
+      const scene=adapterRef.current?.projection;
+      if(!scene)return [];
+      const layers=new Set(scene.layers.filter(layer=>layer.weightTarget>0).map(layer=>layer.id));
+      const nodes=new Set(scene.nodes.filter(node=>layers.has(node.layerId)).map(node=>node.renderId));
+      return scene.edges.filter(edge=>edge.endpointRenderIds.every(renderId=>nodes.has(renderId)));
+    },
     restoreCamera:handleRestoreCamera,
     fitMacro:handleFitMacro,
     enterDetail:handleEnterDetail,

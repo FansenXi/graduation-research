@@ -185,3 +185,10 @@
 .canvas-frame[data-placing-node] canvas { cursor: crosshair; }
 .canvas-frame[data-placing-node] canvas:active { cursor: crosshair; }
 .authored-route-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.visible-relation-finder { margin-top: 6px; color: #b9c7ce; font-size: 12px; }
+.visible-relation-finder summary { padding: 4px 0; cursor: pointer; width: fit-content; }
+.visible-relation-content { padding: 6px; border: 1px solid #46565e; border-radius: 4px; background: #17232b; }
+.visible-relation-content ul { max-height: min(255px, 35dvh); overflow-y: auto; margin: 5px 0 0; padding: 0; list-style: none; }
+.visible-relation-content li button { width: 100%; text-align: left; padding: 7px; color: #d9e2e4; border: 0; background: transparent; }
+.visible-relation-content li button:hover,.visible-relation-content li button:focus-visible { background: #293c46; }
+.canvas-relation-inspector:focus-visible { outline: 1px solid #b39b73; }
