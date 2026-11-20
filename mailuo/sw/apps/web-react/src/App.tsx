@@ -139,13 +139,14 @@ function fitCamera(width:number,height:number,bounds:{minX:number;minY:number;ma
   const scale=Math.max(MIN_SCALE,Math.min((width-140)/Math.max(1,bounds.maxX-bounds.minX),(height-190)/Math.max(1,bounds.maxY-bounds.minY),MAX_FIT_SCALE));
   return {scale,x:width/2-bounds.cx*scale,y:height/2-bounds.cy*scale};
 }
-function CanvasAtlas({ws,selected,onSelect,placement,positionEditorOpen,selectedRelationId,selectedRelationRenderId,onSelectRelation,zoom,onZoom,projection,view,displayPositions,displayLabels,authoredStyles,controls,dimContext}:{dimContext:boolean;ws:Workspace;selected:string;onSelect:(v:string|null,renderId?:string)=>void;placement?:CanvasPlacement;positionEditorOpen?:boolean;selectedRelationId:string;selectedRelationRenderId?:string;onSelectRelation?:SelectRelationLine;zoom:number;onZoom:(v:number)=>void;projection:GraphProjection;view:ViewDefinition;displayPositions?:ReadonlyMap<string,Point>;displayLabels?:ReadonlyMap<string,string>;authoredStyles?:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>;controls:AtlasControls}){
+function CanvasAtlas({ws,selected,onSelect,placement,positionEditorOpen,selectedRelationId,selectedRelationRenderId,onSelectRelation,zoom,onZoom,projection,view,displayPositions,displayLabels,authoredStyles,controls,dimContext}:{dimContext:boolean;ws:Workspace;selected:string;onSelect:(v:string|null,renderId?:string)=>void;placement?:CanvasPlacement;positionEditorOpen?:boolean;selectedRelationId:string;selectedRelationRenderId?:string;onSelectRelation?:SelectRelationLine;zoom:number;onZoom:(v:number,inputMagnification?:boolean)=>void;projection:GraphProjection;view:ViewDefinition;displayPositions?:ReadonlyMap<string,Point>;displayLabels?:ReadonlyMap<string,string>;authoredStyles?:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>;controls:AtlasControls}){
   const canvas=useRef<HTMLCanvasElement>(null),camera=useRef<CameraController|null>(null),gesture=useRef<GestureController|null>(null);
   const stateRef=useRef({projection,ws,view,displayPositions,displayLabels,authoredStyles,selected,selectedRelationId,selectedRelationRenderId,dimContext});
   stateRef.current={projection,ws,view,displayPositions,displayLabels,authoredStyles,selected,selectedRelationId,selectedRelationRenderId,dimContext};
   const drawnRelations=useRef<{relationId:string;renderId:string;from:Point;to:Point}[]>([]);
   const drawnAuthored=useRef<AuthoredCanvasEdgeDrawn[]>([]);
   const onZoomRef=useRef(onZoom);onZoomRef.current=onZoom;
+  const inputMagnification=useRef(false);
   const requestDraw=useRef<()=>void>(()=>{});
   useEffect(()=>{
     const el=canvas.current;if(!el)return;const ctx=el.getContext('2d');if(!ctx)return;
@@ -252,7 +253,13 @@ const labels:{p:Point;record:RecordEntity;name?:string;active:boolean;detail:boo
     const rect=el.getBoundingClientRect();
     const initialFrame=frameBounds(stateRef.current.projection,stateRef.current.view.positions,stateRef.current.displayPositions);
     const initial=initialFrame?fitCamera(rect.width,rect.height,initialFrame):{x:rect.width/2,y:rect.height/2,scale:clampScale(zoom)};
-    camera.current=new CameraController(initial,undefined,(next:CameraState)=>{requestDraw.current();onZoomRef.current(next.scale);});
+    let lastScale=initial.scale;
+    camera.current=new CameraController(initial,undefined,(next:CameraState)=>{
+      requestDraw.current();
+      if(next.scale===lastScale)return;
+      lastScale=next.scale;
+      onZoomRef.current(next.scale,inputMagnification.current);
+    });
     gesture.current=new GestureController(camera.current,MIN_SCALE,MAX_SCALE);
     controls.current={
       zoomTo:(value:number)=>{const c=camera.current,el=canvas.current;if(!c||!el)return;
@@ -312,7 +319,10 @@ const labels:{p:Point;record:RecordEntity;name?:string;active:boolean;detail:boo
     const el=canvas.current;if(!el)return;
     const onWheel=(event:WheelEvent)=>{event.preventDefault();const c=camera.current;if(!c)return;
       const b=el.getBoundingClientRect(),factor=Math.exp(-event.deltaY*(event.ctrlKey?.0022:.001));
-      c.zoomAt(event.clientX-b.left,event.clientY-b.top,factor,MIN_SCALE,MAX_SCALE);};
+      inputMagnification.current=true;
+      try{c.zoomAt(event.clientX-b.left,event.clientY-b.top,factor,MIN_SCALE,MAX_SCALE);}
+      finally{inputMagnification.current=false;}
+    };
     el.addEventListener('wheel',onWheel,{passive:false});
     return ()=>el.removeEventListener('wheel',onWheel);
   },[]);
@@ -333,7 +343,12 @@ const labels:{p:Point;record:RecordEntity;name?:string;active:boolean;detail:boo
   useEffect(()=>requestDraw.current(),[projection,ws,view,displayPositions,displayLabels,authoredStyles,selected,selectedRelationId,selectedRelationRenderId]);
   const relative=(e:{clientX:number;clientY:number}):Point=>{const b=canvas.current!.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top};};
   const onDown=(e:ReactPointerEvent<HTMLCanvasElement>)=>{e.currentTarget.setPointerCapture(e.pointerId);const p=relative(e);gesture.current?.pointerDown(e.pointerId,p.x,p.y);};
-  const onMove=(e:ReactPointerEvent<HTMLCanvasElement>)=>{const p=relative(e);gesture.current?.pointerMove(e.pointerId,p.x,p.y);};
+  const onMove=(e:ReactPointerEvent<HTMLCanvasElement>)=>{
+    const p=relative(e);
+    inputMagnification.current=true;
+    try{gesture.current?.pointerMove(e.pointerId,p.x,p.y);}
+    finally{inputMagnification.current=false;}
+  };
   const onUp=(e:ReactPointerEvent<HTMLCanvasElement>)=>{const p=relative(e),outcome=gesture.current?.pointerUp(e.pointerId);
     if(!outcome?.click||e.type==='pointercancel'||e.button!==0)return;
     const cam=camera.current?.getState()??{x:0,y:0,scale:1};
@@ -626,20 +641,24 @@ function App(){
     if(!context?.memberships.some(member=>member.subject.kind!=='claim'&&member.subject.id===recordId&&member.status!=='rejected'))return;
     return resolveMacroRegion(context,{kind:'record',id:recordId}).primaryMacroId;
   }
-  function onAtlasZoom(scale:number){
+  function onAtlasZoom(scale:number,fromInput=false){
     const previous=previousAtlasScale.current;
     previousAtlasScale.current=scale;
     setZoom(scale);
-    if(authoredConfig){handleLayerZoom(scale);return;}
+    if(authoredConfig){onLayerScaleChange(scale,fromInput);return;}
     if(reveal||!context||!overviewLevel||previous===undefined||previous<overviewLevel.minScale||scale>=overviewLevel.minScale)return;
     const target=contextMacroTarget(selected);
     if(!target||!snapshot?.records.has(target)||target===selected)return;
     setReturnPath({from:selected,to:target});
     setSelected(target);
   }
-  function onSpatialZoom(scale:number){
+  function onSpatialZoom(scale:number,fromInput=false){
     setZoom(scale);
-    handleLayerZoom(scale);
+    onLayerScaleChange(scale,fromInput);
+  }
+  function onLayerScaleChange(scale:number,fromInput:boolean){
+    if(fromInput)handleLayerZoom(scale);
+    else layerZoomAnchor.current=undefined;
   }
   function returnToAtlasEntry(){
     if(!entryAnchor||!overviewLevel)return;
