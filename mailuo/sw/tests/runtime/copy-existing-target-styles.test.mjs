@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {decodeWorkspaceV2} from '../../dist/package-io/src/index.js';
+import {decodeWorkspaceV2,decodeWorkspaceV3,migrateWorkspaceV2ToV3} from '../../dist/package-io/src/index.js';
 import {prepareAuthoredStyles} from '../../dist/presentation-engine/src/authored-styles.js';
 import {ViewEditor} from '../../dist/view-engine/src/index.js';
 import * as commands from '../../dist/workspace-commands/src/index.js';
@@ -161,4 +161,21 @@ test('a new copy preview cannot drop its style effects before commit',async()=>{
   const snapshot=structuredClone(before);
   await assert.rejects(commands.commitCitationPreservingCopyV2(before,changed),/preview|plan|changed/i);
   assert.deepEqual(before,snapshot);
+});
+
+test('a genuinely incomplete V3 relation is blocked by preview rather than copied or downgraded',async()=>{
+  const v2=sample();v2.citations=[];v2.schema.relationTypes[0].roles.recipient.min=1;
+  const v3=await migrateWorkspaceV2ToV3(v2),operation={type:'record.delete-linked',id:'person:b',expectedRevision:0};
+  const deletion=await commands.previewNodeDeletionV3(v3,operation);
+  assert.equal(deletion.canCommit,true,JSON.stringify(deletion.blockers));
+  const pending=(await commands.stageNodeDeletionV3(v3,deletion)).workspace,snapshot=structuredClone(pending);
+  assert.equal(pending.relations.find(item=>item.id==='relation:letter').mailuoRelationCompletion.status,'incomplete');
+  await assert.rejects(commands.planCitationPreservingCopyV2(pending,request,ids()),/unsupported V2/i);
+  const decoded=await decodeWorkspaceV3(JSON.stringify(pending));
+  const plan=commands.planSelectedLayerCopy(decoded.views[0],decoded.editor.snapshot,{
+    selectedNodeDisplayIds:['node:a:letters'],targets:request.targets,recordLabels:labels,citations:[]},ids());
+  assert.equal(plan.canCommit,false);
+  assert.ok(plan.conflicts.some(item=>item.kind==='incomplete-relation-copy-not-supported'&&item.relationId==='relation:letter'));
+  assert.throws(()=>commands.stageSelectedLayerCopy(decoded.editor,new ViewEditor(decoded.views[0]),plan,[]),/conflict/i);
+  assert.deepEqual(pending,snapshot);
 });
