@@ -11,6 +11,7 @@ export {preserveWorkspaceEdits} from './preserve-workspace.js';
 export {defaultNodeOperations,defaultRelationOperations,type DefaultNodeInput,type DefaultRelationInput} from './default-authoring.js';
 export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
   type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';
+export {planCanvasLink,isDefaultLinkType,type CanvasLinkInput} from './canvas-link.js';
 
 /** Graph edits reuse the command engine and do not define a new package format. */
 export type GraphOperation = Extract<EditOperation,{type:keyof typeof graphCommandRegistry}>;
