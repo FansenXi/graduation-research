@@ -24,7 +24,7 @@ for(const command of list.operations){
 }
 const view=list.operations.find(command=>command.type==='view.edit');
 assert.deepEqual(view.input.properties.operations.items.oneOf.map(item=>item.properties.type.const),
-  ['position.set','position.remove','view.setting']);
+  ['position.set','position.remove','layer.move','layer.remove','view.setting']);
 assert.equal(view.input.properties.operations.minItems,1);
 assert.equal(run(['operations','describe','unregistered.command','--json']).status,1);
 assert.equal(run(['operations','describe','__proto__','--json']).status,1);

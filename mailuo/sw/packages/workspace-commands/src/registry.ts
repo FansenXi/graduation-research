@@ -42,7 +42,9 @@ function operation(type:string,description:string,required:string[],properties:R
 
 export const graphCommandRegistry={
   'record.upsert':operation('record.upsert','Create or update a record.', ['value'],{value:record,expectedRevision:revision}),
+  'record.delete':operation('record.delete','Delete a record when its live references have been removed.', ['id'],{id:identifier,expectedRevision:revision}),
   'relation.upsert':operation('relation.upsert','Create or update a relation and its role participants.', ['value'],{value:relation,expectedRevision:revision}),
+  'relation.delete':operation('relation.delete','Delete a relation when its live references have been removed.', ['id'],{id:identifier,expectedRevision:revision}),
   'source.upsert':operation('source.upsert','Create or update a source.', ['value'],{
     value:{type:'object',required:['id'],properties:{id:identifier}},
   }),
@@ -65,6 +67,8 @@ const positionId={...identifier,not:{const:'__proto__'}};
 export const viewCommandRegistry={
   'position.set':operation('position.set','Fix the position of a record in this view.', ['id','x','y'],{id:positionId,x:{type:'number'},y:{type:'number'}}),
   'position.remove':operation('position.remove','Remove a fixed position from this view.', ['id'],{id:positionId}),
+  'layer.move':operation('layer.move','Move a layer to a zero-based position in this view.', ['id','index'],{id:identifier,index:revision}),
+  'layer.remove':operation('layer.remove','Remove a layer and its displays, including branches that reference its node displays. Shared records and relations remain.', ['id'],{id:identifier}),
   'view.setting':operation('view.setting','Set a property on the view.', ['key','value'],{
     key:{...identifier,not:{enum:['id','positions','__proto__']}},value:{},
   }),

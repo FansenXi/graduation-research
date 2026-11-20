@@ -103,7 +103,7 @@ async function run(){
 
     const bytes=await archive(page);
     const restored=await browser.newPage();
-    await restored.goto(base);
+    await restored.goto(new URL('?renderer=2d',base).href);
     await restored.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
       name:'edited.zip',mimeType:'application/zip',buffer:bytes,
     });

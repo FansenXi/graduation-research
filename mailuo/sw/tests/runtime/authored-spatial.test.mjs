@@ -117,6 +117,19 @@ test('hidden cross-layer participants do not move surviving nodes or change the 
   assert.equal(revealed.projection.edges.length,6);
 });
 
+test('roles attached to the same display still have a separate visible hub',async()=>{
+  const view=clone(base.views[0]);
+  const display=view.authoredDisplay.relationDisplays[0];
+  display.branches=display.branches.filter(branch=>branch.role!=='recipient');
+  const result=composePreparedAuthoredSpatial(await prepare(view));
+  const hub=result.projection.nodes.find(node=>node.kind==='aggregate'&&node.displayId===display.id);
+  const endpoint=result.projection.nodes.find(node=>node.nodeDisplayId==='node:a:letters');
+  const points=[hub,endpoint].map(node=>result.positions.get(node.renderId));
+  assert.ok(Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y)>=44);
+  assert.equal(result.graph.edges.filter(edge=>edge.displayId===display.id).length,2);
+  assert.deepEqual(points[1],view.authoredDisplay.nodeDisplays[0].position);
+});
+
 test('graph and view inputs are snapshots; selection and caller edits do not mutate prepared coordinates',async()=>{
   const view=clone(base.views[0]),graph=snapshot(),before=clone(view);
   const prepared=await prepare(view,graph);

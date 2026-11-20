@@ -413,7 +413,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const aggregate=hit&&adapterRef.current?.projection.nodes.find(node=>node.renderId===hit)?.kind==='aggregate';
       if(hit&&!hit.startsWith('relation-hub:')&&!aggregate){
         const entity=entityForRenderId(hit,renderIdToEntityRef.current);
-        current.onSelect(entity??null);
+        current.onSelect(entity??null,hit);
         if(double&&hit===lastTap&&!current.suppressDoubleSelectNavigation)enterDetailRef.current?.(entity);
       }else if(current.onSelectRelation&&!current.suppressDoubleSelectNavigation){
         const accept=(id:string)=>current.relationIds?.has(id)===true;

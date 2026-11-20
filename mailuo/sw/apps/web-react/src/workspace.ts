@@ -70,7 +70,33 @@ function withRenderer(key:string,value:string):string{
   if(renderer==='2d'||renderer==='3d')query.set('renderer',renderer);
   return '?'+query.toString();
 }
-export function newWorkspaceHref(){return withRenderer('workspace',crypto.randomUUID());}
+const RECENT_WORKSPACE='mailuo.recent-workspace.v1';
+export function showWorkspaceStart(){
+  return !workspaceId&&!params.has('pack')&&!params.has('resume')&&
+    !params.has('renderer')&&params.get('shared-workspace')!=='1';
+}
+export function newWorkspaceEntry(){
+  const id=crypto.randomUUID();
+  return {id:`workspace:${id}`,href:withRenderer('workspace',id)};
+}
+export function newWorkspaceHref(){return newWorkspaceEntry().href;}
+export async function resumeWorkspaceHref():Promise<string|undefined>{
+  let recent:string|null=null;
+  try{recent=localStorage.getItem(RECENT_WORKSPACE);}catch{/* storage unavailable */}
+  const db=await openDb();
+  try{
+    const store=db.transaction('workspaces','readonly').objectStore('workspaces');
+    const saved=(key:string)=>new Promise<boolean>((resolve,reject)=>{
+      const request=store.getKey(key);
+      request.onsuccess=()=>resolve(request.result!==undefined);
+      request.onerror=()=>reject(request.error);
+    });
+    const valid=recent&&/^workspace:[A-Za-z0-9-]{1,80}$/.test(recent)?recent:undefined;
+    const [hasRecent,hasLegacy]=await Promise.all([valid?saved(valid):false,saved('state')]);
+    if(valid&&hasRecent)return withRenderer('workspace',valid.slice('workspace:'.length));
+    if(hasLegacy)return withRenderer('resume','1');
+  }finally{db.close();}
+}
 const PACK_SWITCH_LABELS:Record<string,string>={[DEFAULT_PACK]:'返回原领域包','history-seed':'打开摆钟等研究专题'};
 /** Alternate shipped pack for the corpus switch; the loader itself is not limited to these ids. */
 export function corpusSwitch():{href:string;label:string}|null{
@@ -142,7 +168,7 @@ type SavedWorkspace={
   exchangeState?:ExchangeState;
 };
 let pendingSave=Promise.resolve();
-export function saveLocal(workspace:Workspace):Promise<void>{
+export function saveLocal(workspace:Workspace,key=KEY):Promise<void>{
   const data:SavedWorkspace={
     id:workspace.id,implicitView:workspace.implicitView,
     session:workspace.editor.exportSession(),viewSession:workspace.viewEditor.exportSession(),
@@ -153,18 +179,23 @@ export function saveLocal(workspace:Workspace):Promise<void>{
     data.activeViewIndex=workspace.viewEditors.indexOf(workspace.viewEditor);
     data.otherViewSessions=workspace.viewEditors.filter(editor=>editor!==workspace.viewEditor).map(editor=>editor.exportSession());
   }
-  const write=pendingSave.then(()=>writeWorkspace(data));
+  const write=pendingSave.then(async()=>{
+    await writeWorkspace(data,key);
+    if(key.startsWith('workspace:')){
+      try{localStorage.setItem(RECENT_WORKSPACE,key);}catch{/* the workspace is already saved */}
+    }
+  });
   pendingSave=write.catch(()=>{});
   return write;
 }
-async function writeWorkspace(data:SavedWorkspace):Promise<void>{
+async function writeWorkspace(data:SavedWorkspace,key:string):Promise<void>{
   const db=await openDb();
   try{
     await new Promise<void>((resolve,reject)=>{
       const tx=db.transaction('workspaces','readwrite');
       tx.oncomplete=()=>resolve();
       tx.onabort=()=>reject(tx.error??Error('workspace save aborted'));
-      tx.objectStore('workspaces').put(data,KEY);
+      tx.objectStore('workspaces').put(data,key);
     });
   }finally{
     db.close();
@@ -226,12 +257,12 @@ function workspaceFromExchange(exchange:DecodedWorkspaceV2):Workspace{
   const baseline=structuredClone(serializeWorkspace(ws));
   return {...ws,exchangeState:{raw:exchange.raw,baseline}};
 }
-export async function parseWorkspace(textValue:string):Promise<Workspace>{
+export async function parseWorkspace(textValue:string,defaultId=localId):Promise<Workspace>{
   const format=JSON.parse(textValue);
   if(format?.format==='mailuo-workspace'&&format.formatVersion==='0.5.2'){
     return workspaceFromExchange(await decodeWorkspaceV2(textValue));
   }
-  return workspaceFromImported(importWorkspaceJson(textValue,localId));
+  return workspaceFromImported(importWorkspaceJson(textValue,defaultId));
 }
 
 export async function parseWorkspaceArchive(bytes:Uint8Array):Promise<Workspace>{

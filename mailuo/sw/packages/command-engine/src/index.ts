@@ -109,7 +109,8 @@ export class WorkspaceEditor {
       }else if(op.type==='record.delete'){
         const old=draft.snapshot.records.get(op.id);if(!old)throw Error('missing record');
         if(op.expectedRevision!==undefined&&(old.revision??0)!==op.expectedRevision)throw Error('stale record revision');
-        if([...draft.snapshot.relations.values()].some(r=>Object.values(r.roles).flat().includes(op.id)))throw Error('record referenced by relation');
+        const referringRelations=[...draft.snapshot.relations.values()].filter(relation=>Object.values(relation.roles).some(ids=>ids.includes(op.id)));
+        if(referringRelations.length)throw Error(`record referenced by relation ${referringRelations.map(relation=>relation.id).join(', ')}`);
         draft.snapshot.records.delete(op.id);changed.push(op.id);
       }else if(op.type==='relation.upsert'){
         const old=draft.snapshot.relations.get(op.value.id);
@@ -117,7 +118,9 @@ export class WorkspaceEditor {
         const value=copy(op.value);value.revision=(old?.revision??0)+1;
         draft.snapshot.relations.set(value.id,value);changed.push(value.id);
       }else if(op.type==='relation.delete'){
-        if(!draft.snapshot.relations.delete(op.id))throw Error('missing relation');changed.push(op.id);
+        const old=draft.snapshot.relations.get(op.id);if(!old)throw Error('missing relation');
+        if(op.expectedRevision!==undefined&&(old.revision??0)!==op.expectedRevision)throw Error('stale relation revision');
+        draft.snapshot.relations.delete(op.id);changed.push(op.id);
       }else if(op.type==='source.upsert'){
         draft.snapshot.sources.set(op.value.id,copy(op.value));changed.push(op.value.id);
       }

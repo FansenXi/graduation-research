@@ -83,6 +83,40 @@ export function inspectAuthoredDisplay(view:ViewDefinition):AuthoredDisplayInspe
   return config?{status:'authored',config}:{status:'occupied',value:structuredClone(value)};
 }
 
+export function moveAuthoredLayer(config:AuthoredDisplayConfig,layerId:string,index:number):AuthoredDisplayConfig {
+  const current=config.layers.findIndex(layer=>layer.id===layerId);
+  if(current<0)throw Error(`unknown layer ${layerId}`);
+  if(!Number.isInteger(index)||index<0||index>=config.layers.length)throw Error('invalid layer order');
+  if(current===index)return config;
+  const layers=config.layers.slice();
+  const [layer]=layers.splice(current,1);
+  layers.splice(index,0,layer!);
+  return {...config,layers};
+}
+
+export function planAuthoredLayerRemoval(config:AuthoredDisplayConfig,layerId:string){
+  if(!config.layers.some(layer=>layer.id===layerId))throw Error(`unknown layer ${layerId}`);
+  const removedNodeDisplays=config.nodeDisplays.filter(node=>node.layerId===layerId);
+  const nodes=new Set(removedNodeDisplays.map(node=>node.id));
+  const removedRelationDisplays:typeof config.relationDisplays[number][]=[];
+  const removedBranches:{displayId:string;branchId:string;layerId:string}[]=[];
+  const relationDisplays=config.relationDisplays.flatMap(display=>{
+    const branches=display.branches.filter(branch=>!nodes.has(branch.nodeDisplayId));
+    if(display.layerId===layerId||(!branches.length&&display.branches.length)){
+      removedRelationDisplays.push(display);
+      return [];
+    }
+    if(branches.length===display.branches.length)return [display];
+    for(const branch of display.branches)if(nodes.has(branch.nodeDisplayId)){
+      removedBranches.push({displayId:display.id,branchId:branch.id,layerId:display.layerId});
+    }
+    return [{...display,branches}];
+  });
+  return {config:{...config,layers:config.layers.filter(layer=>layer.id!==layerId),
+    nodeDisplays:config.nodeDisplays.filter(node=>!nodes.has(node.id)),relationDisplays},
+    removedNodeDisplays,removedRelationDisplays,removedBranches};
+}
+
 /** Diagnose reference state without changing the view or the historical graph. */
 export function diagnoseAuthoredDisplay(config:AuthoredDisplayConfig,graph?:AuthoredDisplayGraph):AuthoredDisplayIssue[]{
   const issues:AuthoredDisplayIssue[]=[];

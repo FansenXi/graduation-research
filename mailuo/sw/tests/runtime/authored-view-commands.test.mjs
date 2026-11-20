@@ -5,7 +5,7 @@ import {mkdtemp,readFile,readdir,realpath,rmdir,unlink,writeFile} from 'node:fs/
 import {tmpdir} from 'node:os';
 import {basename,dirname,join,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {ViewEditor,diagnoseAuthoredDisplay,inspectAuthoredDisplay} from '../../dist/view-engine/src/index.js';
+import {ViewEditor,diagnoseAuthoredDisplay,inspectAuthoredDisplay,planAuthoredLayerRemoval} from '../../dist/view-engine/src/index.js';
 import {importPack,exportPackArchive,importPackArchive} from '../../dist/package-io/src/index.js';
 import {executeViewBatch,prepareWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
 import {projectAuthoredView} from '../../dist/projection-engine/src/index.js';
@@ -55,14 +55,34 @@ test('author visibility persists while temporary visibility and filtering stay i
 });
 
 test('reordering layers preserves node positions and display and branch identities',()=>{
-  const original=projectAuthoredView(view,graph),editor=new ViewEditor(view),reordered=clone(config);
-  reordered.layers.reverse();
-  executeViewBatch(editor,setting(reordered),graph);
+  const original=projectAuthoredView(view,graph),editor=new ViewEditor(view);
+  executeViewBatch(editor,[{type:'layer.move',id:'layer:people',index:0}],graph);
   const result=projectAuthoredView(editor.view,graph);
   assert.deepEqual(result.config.layers.map(layer=>layer.id),['layer:people','layer:letters']);
   assert.deepEqual(result.config.nodeDisplays,original.config.nodeDisplays);
   assert.deepEqual(result.projection.edges.map(edge=>edge.renderId).sort(),original.projection.edges.map(edge=>edge.renderId).sort());
   assert.deepEqual(editor.view.positions,view.positions);
+});
+
+test('layer removal reports cross-layer effects and CLI batches only change the specified view',()=>{
+  const workspace=clone(base);
+  const before=workspace.views[0].authoredDisplay;
+  before.relationDisplays[1].branches[0].nodeDisplayId='node:a:letters';
+  const removal=planAuthoredLayerRemoval(before,'layer:letters');
+  assert.equal(removal.removedNodeDisplays.length,2);
+  assert.equal(removal.removedRelationDisplays.length,1);
+  assert.deepEqual(removal.removedBranches,[{displayId:'display:letter:people',branchId:'sender',layerId:'layer:people'}]);
+  const edit={type:'view.edit',viewId:view.id,operations:[{type:'layer.remove',id:'layer:letters'}]};
+  const prepared=prepareWorkspaceBatch(workspace,[edit]).workspace;
+  assert.deepEqual(prepared,{...workspace,views:[{...workspace.views[0],authoredDisplay:removal.config},workspace.views[1]]});
+  const editor=new ViewEditor(workspace.views[0]);
+  executeViewBatch(editor,edit.operations,graph);
+  assert.deepEqual(editor.view.authoredDisplay,removal.config);
+  assert.equal(editor.undo(),true);
+  assert.deepEqual(editor.view.authoredDisplay,before);
+  const previous=editor.exportSession();
+  assert.throws(()=>executeViewBatch(editor,[{type:'layer.move',id:'layer:letters',index:20}],graph),/invalid layer order/);
+  assert.deepEqual(editor.exportSession(),previous);
 });
 
 test('unknown extension values are occupied, survive JSON and ZIP, and cannot be overwritten by authoring',()=>{

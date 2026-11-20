@@ -1,0 +1,63 @@
+{
+  "format": "mailuo-workspace",
+  "formatVersion": "0.5.1",
+  "id": "case:quadrature-authoring",
+  "schema": {
+    "recordTypes": [
+      {"id": "quadrature.entry", "label": "求积条目", "version": 1, "fields": [
+        {"id": "name", "label": "名称", "dataType": "string", "required": true}
+      ]}
+    ],
+    "relationTypes": [
+      {"id": "quadrature.derives", "label": "推出", "version": 1, "roles": {
+        "source": {"min": 1, "max": 1, "allowedTypes": []},
+        "target": {"min": 1, "max": 1, "allowedTypes": []}
+      }, "fields": [
+        {"id": "source_id", "label": "来源", "dataType": "source-reference"},
+        {"id": "locator", "label": "证据定位", "dataType": "text"}
+      ]}
+    ]
+  },
+  "records": [
+    {"id": "qp:p17", "typeId": "quadrature.entry", "schemaVersion": 1, "fields": {"name": "命题 17 · 力学论证"}},
+    {"id": "qp:p24", "typeId": "quadrature.entry", "schemaVersion": 1, "fields": {"name": "命题 24 · 几何论证"}},
+    {"id": "qp:result:four-thirds", "typeId": "quadrature.entry", "schemaVersion": 1, "fields": {"name": "弓形面积为内接三角形的 4/3"}}
+  ],
+  "relations": [
+    {"id": "qp:rel:p17-result", "typeId": "quadrature.derives", "schemaVersion": 1,
+      "roles": {"source": ["qp:p17"], "target": ["qp:result:four-thirds"]},
+      "fields": {"source_id": "qp:src:heath1897", "locator": "第 246 页，命题 17 结论"}},
+    {"id": "qp:rel:p24-result", "typeId": "quadrature.derives", "schemaVersion": 1,
+      "roles": {"source": ["qp:p24"], "target": ["qp:result:four-thirds"]},
+      "fields": {"source_id": "qp:src:heath1897", "locator": "第 252 页，命题 24 结论"}}
+  ],
+  "sources": [
+    {"id": "qp:src:heath1897", "title": "Heath 英译《抛物线求积》（1897）", "reviewStatus": "unverified",
+      "uri": "https://abel.math.harvard.edu/archive/archimedes09/pdf/Heath_QP.pdf"}
+  ],
+  "views": [
+    {"id": "default", "positions": {}, "authoredDisplay": {
+      "format": "mailuo-authored-display", "version": 1,
+      "layers": [
+        {"id": "layer:mechanical", "name": "力学论证", "visible": true},
+        {"id": "layer:geometric", "name": "几何论证", "visible": true}
+      ],
+      "nodeDisplays": [
+        {"id": "node:p17", "entityId": "qp:p17", "layerId": "layer:mechanical"},
+        {"id": "node:result:m", "entityId": "qp:result:four-thirds", "layerId": "layer:mechanical"},
+        {"id": "node:p24", "entityId": "qp:p24", "layerId": "layer:geometric"},
+        {"id": "node:result:g", "entityId": "qp:result:four-thirds", "layerId": "layer:geometric"}
+      ],
+      "relationDisplays": [
+        {"id": "display:p17", "relationId": "qp:rel:p17-result", "layerId": "layer:mechanical", "branches": [
+          {"id": "source", "role": "source", "participantId": "qp:p17", "nodeDisplayId": "node:p17"},
+          {"id": "target", "role": "target", "participantId": "qp:result:four-thirds", "nodeDisplayId": "node:result:m"}
+        ]},
+        {"id": "display:p24", "relationId": "qp:rel:p24-result", "layerId": "layer:geometric", "branches": [
+          {"id": "source", "role": "source", "participantId": "qp:p24", "nodeDisplayId": "node:p24"},
+          {"id": "target", "role": "target", "participantId": "qp:result:four-thirds", "nodeDisplayId": "node:result:g"}
+        ]}
+      ]
+    }}
+  ]
+}

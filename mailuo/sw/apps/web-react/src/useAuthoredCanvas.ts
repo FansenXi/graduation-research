@@ -27,10 +27,13 @@ export function useAuthoredCanvas(
     const live=inspectAuthoredDisplay(view);
     if(live.status!=='authored')return;
     return {
-      sessionHiddenLayerIds:new Set(live.config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId).map(layer=>layer.id)),
+      sessionHiddenLayerIds:new Set([
+        ...live.config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId).map(layer=>layer.id),
+        ...(prepared?.status==='authored'?prepared.config.layers.filter(layer=>!live.config.layers.some(current=>current.id===layer.id)).map(layer=>layer.id):[]),
+      ]),
       sessionRevealedLayerIds:new Set(live.config.layers.filter(layer=>layer.visible||layer.id===revealLayerId).map(layer=>layer.id)),
     };
-  },[view,revealLayerId]);
+  },[view,revealLayerId,prepared]);
   const scene=useMemo(()=>{
     if(!prepared||!visibility)return;
     const result=composePreparedAuthoredSpatial(prepared,{selectedId,...visibility});

@@ -4,6 +4,8 @@
 
 ## 当前里程碑
 
+2026-11-20 接续 DSH 阶段工作。已复跑版本化交换、候选画布、样式和引文的现有用例。浏览器走查确认首次入口有过多编辑控件、选中节点缺直接操作、图层缺排序和删除。以新建／导入首页和选中元素编辑为下一批交付，冻结前进行一次双路径操作对照。[交接与操作清单](docs/acceptance/EDITOR_HANDOFF_20261120.md) · [最终可用性验收](docs/acceptance/EDITOR_FINAL_USABILITY.md)
+
 首个冻结候选按[功能需求与原型清单](docs/roadmap/EDITOR_FREEZE_REQUIREMENTS.md)和[UI 与交互验收规范](docs/design/EDITOR_FREEZE_INTERACTION.md)验收。首要依赖是从空工作区建立任意类型的网络、GUI 与 CLI 的编辑等价及纯文本包恢复。当前画布候选已用摆钟和阿基米德论证跑通关系点选及来源核查的部分步骤。[草稿 PR #27](https://github.com/FansenXi/graduation-research/pull/27) 将共享关系、显示与分支的区分及五项补充场景纳入原型。F09 节点样式和标签、F10 局部固定布局已纳入冻结范围。各原型的实现和证据见[冻结验收记录](docs/acceptance/EDITOR_FREEZE_MATRIX.md)。
 
 [P01 #28](https://github.com/FansenXi/graduation-research/issues/28) 已通过独立 Edge 验收。从空工作区建立自定义类型和多角色网，保存刷新，并在隔离工作区恢复。纯类型包和无预设视图的手写数据也可打开。切换数据时保留三维画布。[候选 PR #30](https://github.com/FansenXi/graduation-research/pull/30)。
