@@ -1,23 +1,26 @@
 #!/usr/bin/env node
 // Conversion is deliberately explicit: the established formats do not all carry the same data.
 import {constants as fsConstants} from 'node:fs';
-import {lstat,mkdir,open,readFile,readdir,realpath,writeFile} from 'node:fs/promises';
+import {lstat,mkdir,open,readFile,readdir,realpath,writeFile,link,unlink,rmdir} from 'node:fs/promises';
 import {basename,dirname,isAbsolute,join,relative,resolve,sep} from 'node:path';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 import {ShardedPackReader} from '../dist/data-engine/src/index.js';
 import {validateGraphFieldReferences} from '../dist/command-engine/src/index.js';
-import {importPack,importPackArchive,exportPackArchive} from '../dist/package-io/src/index.js';
+import {importPack,importPackArchive,exportPackArchive,decodeWorkspaceV2,encodePackArchiveV2,decodePackArchiveV2,safeExchangePath,decodeExchangeBytes} from '../dist/package-io/src/index.js';
 import {decodeZip} from '../dist/archive-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../dist/context-engine/src/index.js';
 
 const usage=`Usage:
-  node tools/workspace-pack.mjs convert --input PATH --output NEW_PATH --to workspace|archive|pack [--allow-loss]
+  node tools/workspace-pack.mjs convert --input PATH --output NEW_PATH --to workspace|archive|pack [--version 1|2] [--id ID] [--allow-loss]
+  node tools/workspace-pack.mjs restore-original --input PATH --output NEW_PATH
   node tools/workspace-pack.mjs validate-index --pack DIR
   node tools/workspace-pack.mjs rebuild-index --pack DIR --output NEW_DIR
 
 Build first with npm run build:core. Input formats are detected from content.
-Conversion rejects unrepresentable resources unless --allow-loss is explicit; every
-loss is reported as a resource and reason. Output paths must not already exist.
+Version 2 is the default and preserves original files for restore-original.
+Version 1 requires --version 1; --allow-loss applies only to version 1.
+Output paths must not already exist.
 Index rebuilding copies the entire directory and changes only its record index.
 `;
 const own=(object,key)=>Object.hasOwn(object,key);
@@ -64,17 +67,20 @@ function parse(text,label){
 function parseArgs(args){
   if(args.length===1&&['--help','-h'].includes(args[0]))return {help:true};
   const [mode,...rest]=args;
-  const required=mode==='convert'?['--input','--output','--to']:mode==='validate-index'?['--pack']:mode==='rebuild-index'?['--pack','--output']:null;
-  if(!required)fail('choose convert, validate-index or rebuild-index');
+  const required=mode==='convert'?['--input','--output','--to']:mode==='restore-original'?['--input','--output']:mode==='validate-index'?['--pack']:mode==='rebuild-index'?['--pack','--output']:null;
+  if(!required)fail('choose convert, restore-original, validate-index or rebuild-index');
   const result={mode};
   for(let i=0;i<rest.length;i++){
     const key=rest[i];
     if(key==='--allow-loss'&&mode==='convert'&&!result.allowLoss){result.allowLoss=true;continue;}
-    if(!required.includes(key)||own(result,key)||!rest[i+1]||rest[i+1].startsWith('--'))fail(`invalid option ${key}`);
+    if(![...required,...(mode==='convert'?['--version','--id']:[])].includes(key)||own(result,key)||!rest[i+1]||rest[i+1].startsWith('--'))fail(`invalid option ${key}`);
     result[key]=rest[++i];
   }
   for(const key of required)if(!result[key])fail(`missing ${key}`);
   if(mode==='convert'&&!['workspace','archive','pack'].includes(result['--to']))fail('invalid --to; choose workspace, archive or pack');
+  if(mode==='convert'&&!['1','2'].includes(result['--version']??'2'))fail('invalid --version; choose 1 or 2');
+  if(result.allowLoss&&result['--version']!=='1')fail('--allow-loss requires --version 1');
+  if(result['--id']&&result['--version']==='1')fail('--id requires --version 2');
   return result;
 }
 
@@ -103,12 +109,12 @@ async function snapshotDirectory(root){
   return {dir,files,dirs};
 }
 
-function manifestInfo(snapshot,{missingIndex=false}={}){
+function manifestInfo(snapshot,{missingIndex=false,allowV06=false}={}){
   const {files}=snapshot;
   const read=(path)=>{safePath(path);const content=files.get(path);if(!content)fail(`missing pack resource: ${path}`);return decode(content,path);};
   const manifest=parse(read('manifest.json'),'manifest.json');
-  if(!manifest||manifest.format!=='mailuo-pack'||!/^0\.5\./.test(String(manifest.formatVersion))||typeof manifest.id!=='string'||!manifest.id.trim()||typeof manifest.version!=='string'||!Array.isArray(manifest.files)||!manifest.indexes||typeof manifest.indexes!=='object'||Array.isArray(manifest.indexes)||!Array.isArray(manifest.schemas)||!Array.isArray(manifest.views))fail('unsupported or invalid pack manifest');
-  for(const key of ['organization','contexts'])if(own(manifest,key)&&!Array.isArray(manifest[key]))fail(`manifest.${key} must be an array`);
+  if(!manifest||manifest.format!=='mailuo-pack'||!(/^0\.5\./.test(String(manifest.formatVersion))||(allowV06&&manifest.formatVersion==='0.6.0'))||typeof manifest.id!=='string'||!manifest.id.trim()||typeof manifest.version!=='string'||!Array.isArray(manifest.files)||!manifest.indexes||typeof manifest.indexes!=='object'||Array.isArray(manifest.indexes)||!Array.isArray(manifest.schemas)||!Array.isArray(manifest.views))fail('unsupported or invalid pack manifest');
+  for(const key of ['organization','contexts',...(allowV06?['contextVersions']:[])])if(own(manifest,key)&&!Array.isArray(manifest[key]))fail(`manifest.${key} must be an array`);
   const used=new Map([['manifest.json','manifest']]);
   function claim(path,kind,missing=false){
     safePath(path);
@@ -123,18 +129,19 @@ function manifestInfo(snapshot,{missingIndex=false}={}){
     if(!descriptor||!['record','relation','source'].includes(descriptor.kind)||!Number.isSafeInteger(descriptor.count)||descriptor.count<0||typeof descriptor.sha256!=='string'||!/^[0-9a-f]{64}$/.test(descriptor.sha256))fail(`invalid shard descriptor: ${JSON.stringify(descriptor)}`);
     claim(descriptor.path,`${descriptor.kind} shard`);
   }
-  for(const kind of ['schemas','views','organization','contexts'])for(const path of manifest[kind]??[])claim(path,kind);
+  for(const kind of ['schemas','views','organization','contexts',...(allowV06?['contextVersions']:[])])for(const path of manifest[kind]??[])claim(path,kind);
+  if(manifest.formatVersion==='0.6.0'){if(typeof manifest.exchange!=='string')fail('manifest.exchange is required for 0.6.0');claim(manifest.exchange,'exchange');}
   return {manifest,read,indexPath,used};
 }
 
 async function verifyShards(info,{rebuild=false}={}){
   const loader={text:async path=>info.read(path)};
-  const reader=new ShardedPackReader(info.manifest,loader);
+  const reader=new ShardedPackReader(info.manifest,loader,{allowV06:true});
   // buildRecordIndex uses the same row-count and SHA-256 validation as normal reads,
   // but does not trust the possibly missing or corrupt old index.
   const rebuilt=await reader.buildRecordIndex();
   if(!rebuild)parse(info.read(info.indexPath),info.indexPath);
-  const records=rebuild?await new ShardedPackReader(info.manifest,{text:async path=>path===info.indexPath?JSON.stringify(rebuilt):info.read(path)}).getRecords():await reader.getRecords();
+  const records=rebuild?await new ShardedPackReader(info.manifest,{text:async path=>path===info.indexPath?JSON.stringify(rebuilt):info.read(path)},{allowV06:true}).getRecords():await reader.getRecords();
   const [relations,sources]=await Promise.all([reader.getRelations(),reader.getSources()]);
   for(const descriptor of info.manifest.files){
     const lines=info.read(descriptor.path).split(/\r?\n/);
@@ -234,8 +241,8 @@ function targetLosses(pack,target){
   return result;
 }
 
-function directoryFromPortable(pack){
-  if(!pack.views.length)fail('mailuo-pack loader requires at least one authored view; a default would change workspace.views');
+function directoryFromPortable(pack,{allowEmptyViews=false}={}){
+  if(!allowEmptyViews&&!pack.views.length)fail('mailuo-pack loader requires at least one authored view; a default would change workspace.views');
   const files=new Map(),dirs=new Set();
   function put(path,value){safePath(path);files.set(path,Buffer.from(value));let parent=path.substring(0,path.lastIndexOf('/'));while(parent){dirs.add(parent);parent=parent.substring(0,parent.lastIndexOf('/'));}}
   const shards=[];
@@ -254,6 +261,189 @@ function directoryFromPortable(pack){
   return {files,dirs:[...dirs]};
 }
 
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+function fileDescriptor(path,bytes){return {path,size:bytes.length,sha256:hash(bytes),base64:bytes.toString('base64')};}
+function directoryDescriptor(snapshot,exclude){
+  const files=[...snapshot.files].filter(([path])=>path!==exclude).map(([path,bytes])=>fileDescriptor(path,bytes));
+  const manifest=files.find(file=>file.path==='manifest.json');
+  if(!manifest)fail('missing original manifest.json');
+  return {kind:'directory',directories:[...snapshot.dirs],files,manifestSha256:manifest.sha256};
+}
+function snapshotFromDescriptor(descriptor){
+  return {dirs:[...descriptor.directories],files:new Map(descriptor.files.map(entry=>[entry.path,Buffer.from(decodeExchangeBytes(entry.base64,entry.path))]))};
+}
+function sourceDescriptor(kind,name,bytes){return {kind,name,size:bytes.length,sha256:hash(bytes),base64:bytes.toString('base64')};}
+const v2Core=new Set([...portableKeys,'exchange']);
+function workspaceExtras(pack){return Object.fromEntries(Object.entries(pack).filter(([key])=>!v2Core.has(key)));}
+async function validateV2(pack){return (await decodeWorkspaceV2(JSON.stringify(pack))).raw;}
+
+async function readV2Directory(snapshot){
+  const info=manifestInfo(snapshot,{allowV06:true}),m=info.manifest;
+  if(m.formatVersion!=='0.6.0'){
+    const {pack}=await directoryPortable(snapshot);
+    if(m.schemas.length!==1)fail(`manifest.schemas: cannot project ${m.schemas.length} schemas; extra resources: ${m.schemas.slice(1).join(', ')}`);
+    if((m.organization??[]).length>1)fail(`manifest.organization: multiple resources cannot be projected: ${m.organization.join(', ')}`);
+    const raw={...pack,formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1,origin:directoryDescriptor(snapshot)}};
+    return {pack:await validateV2(raw),info};
+  }
+  if(m.schemas.length!==1)fail(`manifest.schemas: expected one schema, found ${m.schemas.length}`);
+  if((m.organization??[]).length>1)fail(`manifest.organization: multiple resources cannot be projected: ${m.organization.join(', ')}`);
+  const meta=parse(info.read(m.exchange),m.exchange);
+  if(!meta||meta.format!=='mailuo-directory-exchange'||meta.version!==1||!meta.workspaceExtras||typeof meta.workspaceExtras!=='object'||Array.isArray(meta.workspaceExtras))fail(`invalid directory exchange resource: ${m.exchange}`);
+  for(const key of Object.keys(meta))if(!['format','version','workspaceExtras','exchange'].includes(key))fail(`unsupported ${m.exchange} field: ${key}`);
+  for(const key of Object.keys(meta.workspaceExtras))if(v2Core.has(key))fail(`conflicting workspace extra: ${key}`);
+  const data=await verifyShards(info);
+  const pack={...meta.workspaceExtras,format:'mailuo-workspace',formatVersion:'0.5.2',id:m.id,
+    schema:parse(info.read(m.schemas[0]),m.schemas[0]),records:data.records,relations:data.relations,sources:data.sources,
+    views:m.views.map(path=>parse(info.read(path),path)),exchange:meta.exchange};
+  if(m.organization?.length)pack.organization=parse(info.read(m.organization[0]),m.organization[0]);
+  if(own(m,'contexts'))pack.contexts=m.contexts.map(path=>parse(info.read(path),path));
+  if(own(m,'contextVersions'))pack.contextVersions=m.contextVersions.map(path=>parse(info.read(path),path));
+  await validateV2(pack);
+  if(!pack.exchange.origin)pack.exchange.origin=directoryDescriptor(snapshot);
+  // The exchange file is deliberately excluded to prevent recursive snapshots.
+  pack.exchange.directory=directoryDescriptor(snapshot,m.exchange);
+  return {pack:await validateV2(pack),info};
+}
+
+async function readInputV2(input,id){
+  const full=await realpath(resolve(input)),stat=await lstat(full);
+  if(stat.isDirectory()){
+    if(id)fail('--id applies only to a pure schema input');
+    const snapshot=await snapshotDirectory(full);
+    return {...await readV2Directory(snapshot),kind:'pack',source:full,snapshot};
+  }
+  if(!stat.isFile())fail('input must be a regular file or a pack directory');
+  const bytes=await readFile(full);
+  let raw,kind;
+  if(bytes[0]===0x50&&bytes[1]===0x4b){
+    kind='archive';
+    const files=decodeZip(bytes),manifest=parse(files['manifest.json'],'archive manifest.json');
+    if(manifest.version===2)raw=(await decodePackArchiveV2(bytes)).raw;
+    else {
+      const old=portableFromArchive(bytes).pack;
+      raw={...old,formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1,origin:sourceDescriptor(kind,basename(full),bytes)}};
+    }
+  }else{
+    const parsed=parse(decode(bytes,input),input);
+    if(parsed?.format==='mailuo-workspace'&&parsed.formatVersion==='0.5.2'){kind='workspace';raw=(await decodeWorkspaceV2(decode(bytes,input))).raw;}
+    else if(parsed?.format==='mailuo-workspace'){
+      kind='workspace';if(!own(parsed,'views'))parsed.views=[];validatePortable(parsed);
+      const displacedRoot=own(parsed,'exchange')?{exchange:parsed.exchange}:undefined;
+      raw={...parsed,formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1,origin:sourceDescriptor(kind,basename(full),bytes),...(displacedRoot?{displacedRoot}:{})}};
+    }else if(parsed&&Array.isArray(parsed.recordTypes)&&Array.isArray(parsed.relationTypes)){
+      kind='schema';
+      raw={format:'mailuo-workspace',formatVersion:'0.5.2',id:id??`schema:${hash(bytes).slice(0,16)}`,schema:parsed,records:[],relations:[],sources:[],views:[],exchange:{format:'mailuo-exchange',version:1,origin:sourceDescriptor(kind,basename(full),bytes)}};
+    }else fail('unsupported input: expected workspace, schema, archive or pack');
+  }
+  if(id&&kind!=='schema')fail('--id applies only to a pure schema input');
+  if(!raw.exchange.origin)raw.exchange.origin=sourceDescriptor(kind,basename(full),bytes);
+  return {pack:await validateV2(raw),kind,source:full};
+}
+
+function put(snapshot,path,contents){
+  safeExchangePath(path);
+  snapshot.files.set(path,Buffer.isBuffer(contents)?contents:Buffer.from(contents));
+  let parent=path.substring(0,path.lastIndexOf('/'));
+  while(parent){if(!snapshot.dirs.includes(parent))snapshot.dirs.push(parent);parent=parent.substring(0,parent.lastIndexOf('/'));}
+}
+function uniquePath(snapshot,preferred){
+  const taken=new Set([...snapshot.dirs,...snapshot.files.keys()].map(p=>p.normalize('NFC').toLowerCase()));
+  let path=preferred,i=1;
+  while(taken.has(path.normalize('NFC').toLowerCase()))path=preferred.replace(/(\.[^./]+)?$/,`-${i++}$1`);
+  return path;
+}
+function setResource(snapshot,path,value){
+  const old=snapshot.files.has(path)?parse(decode(snapshot.files.get(path),path),path):undefined;
+  if(!isDeepStrictEqual(old,value))put(snapshot,path,json(value));
+}
+function updateRows(snapshot,manifest,kind,key,desired){
+  const descriptors=manifest.files.filter(item=>item.kind===kind),oldById=new Map(),groups=[];
+  for(const [shard,descriptor] of descriptors.entries()){
+    const text=decode(snapshot.files.get(descriptor.path),descriptor.path),rows=[];
+    for(const line of text.split(/\r?\n/))if(line){const item=parse(line,descriptor.path);rows.push(item);oldById.set(item.id,{shard,item,line});}
+    groups.push({text,rows,desired:[]});
+  }
+  let last=-1;
+  for(const [i,item] of desired.entries()){
+    const old=oldById.get(item.id);
+    if(!old&&descriptors.length!==1)fail(`workspace.${key}[${i}]: new ${kind} ${item.id} has no unambiguous shard location among ${descriptors.length} shards`);
+    const shard=old?.shard??0;
+    if(shard<last)fail(`workspace.${key}[${i}]: ${kind} ${item.id} was reordered across shards; shard location is ambiguous`);
+    last=shard;groups[shard].desired.push(item);
+  }
+  let indexChanged=false;
+  for(const [shard,descriptor] of descriptors.entries()){
+    const group=groups[shard];
+    if(isDeepStrictEqual(group.rows,group.desired))continue;
+    const newline=group.text.includes('\r\n')?'\r\n':'\n';
+    const render=item=>{
+      const old=oldById.get(item.id);
+      if(kind==='record'&&(!old||old.item.typeId!==item.typeId))indexChanged=true;
+      return old&&isDeepStrictEqual(old.item,item)?old.line:JSON.stringify(item);
+    };
+    const sameOrder=group.rows.length===group.desired.length&&group.rows.every((item,i)=>item.id===group.desired[i].id);
+    let offset=0;
+    const updated=sameOrder?group.text.split(/(?<=\n)/).map(chunk=>{
+      const ending=chunk.endsWith('\r\n')?'\r\n':chunk.endsWith('\n')?'\n':'';
+      const body=ending?chunk.slice(0,-ending.length):chunk;
+      return body?render(group.desired[offset++])+ending:chunk;
+    }).join(''):group.desired.map(render).join(newline)+(group.desired.length?newline:'');
+    if(kind==='record'&&group.rows.some(item=>!group.desired.some(next=>next.id===item.id)))indexChanged=true;
+    put(snapshot,descriptor.path,updated);descriptor.count=group.desired.length;descriptor.sha256=hash(Buffer.from(updated));
+  }
+  return indexChanged;
+}
+function updateListed(snapshot,manifest,key,values,idOf){
+  const oldPaths=manifest[key]??[],byId=new Map();
+  for(const path of oldPaths){const item=parse(decode(snapshot.files.get(path),path),path),id=idOf(item);if(byId.has(id))fail(`duplicate ${key} identity: ${id}`);byId.set(id,path);}
+  if(values===undefined){delete manifest[key];return;}
+  const seen=new Set();
+  manifest[key]=values.map((item,i)=>{
+    const id=idOf(item);if(typeof id!=='string'||!id||seen.has(id))fail(`invalid or duplicate ${key} identity: ${id}`);seen.add(id);
+    const path=byId.get(id)??uniquePath(snapshot,`data/exchange-${key}/${String(i+1).padStart(4,'0')}.json`);
+    setResource(snapshot,path,item);return path;
+  });
+}
+async function directoryFromV2(pack){
+  const base=pack.exchange.directory??(pack.exchange.origin?.kind==='directory'?pack.exchange.origin:undefined);
+  const snapshot=base?snapshotFromDescriptor(base):directoryFromPortable(pack,{allowEmptyViews:true});
+  const manifest=parse(decode(snapshot.files.get('manifest.json'),'manifest.json'),'manifest.json');
+  if(manifest.formatVersion==='0.6.0'&&!snapshot.files.has(manifest.exchange))
+    put(snapshot,manifest.exchange,json({format:'mailuo-directory-exchange',version:1,workspaceExtras:workspaceExtras(pack),exchange:pack.exchange}));
+  if(!base){
+    if(own(pack,'contextVersions'))manifest.contextVersions=[];
+  }
+  // Validate all pre-existing shard checksums before modifying any copied bytes.
+  const initial={...snapshot,dir:'<memory>'};
+  const info=manifestInfo(initial,{allowV06:true,missingIndex:false});
+  await verifyShards(info);
+  if(manifest.schemas.length!==1)fail('manifest.schemas: expected exactly one editable schema');
+  if((manifest.organization??[]).length>1)fail('manifest.organization: multiple editable resources');
+  const recordIndexChanged=updateRows(snapshot,manifest,'record','records',pack.records);
+  updateRows(snapshot,manifest,'relation','relations',pack.relations);
+  updateRows(snapshot,manifest,'source','sources',pack.sources);
+  setResource(snapshot,manifest.schemas[0],pack.schema);
+  updateListed(snapshot,manifest,'views',pack.views,item=>item.id);
+  updateListed(snapshot,manifest,'contexts',pack.contexts,item=>item.context?.id);
+  updateListed(snapshot,manifest,'contextVersions',pack.contextVersions,item=>`${item.context?.id}@${item.context?.version}`);
+  if(own(pack,'organization')){
+    const path=manifest.organization?.[0]??uniquePath(snapshot,'data/organization/organization.json');
+    setResource(snapshot,path,pack.organization);manifest.organization=[path];
+  }else delete manifest.organization;
+  if(recordIndexChanged){
+    const old=parse(decode(snapshot.files.get(manifest.indexes.recordId),manifest.indexes.recordId),manifest.indexes.recordId),index=Object.create(null);
+    for(const d of manifest.files.filter(item=>item.kind==='record'))for(const line of decode(snapshot.files.get(d.path),d.path).split(/\r?\n/))if(line){const record=parse(line,d.path);index[record.id]={...(Object.hasOwn(old,record.id)?old[record.id]:{}),file:d.path,typeId:record.typeId};}
+    put(snapshot,manifest.indexes.recordId,json(index));
+  }
+  const exchangePath=manifest.formatVersion==='0.6.0'?manifest.exchange:uniquePath(snapshot,'meta/mailuo-exchange-v2.json');
+  manifest.formatVersion='0.6.0';manifest.id=pack.id;manifest.exchange=exchangePath;
+  put(snapshot,exchangePath,json({format:'mailuo-directory-exchange',version:1,workspaceExtras:workspaceExtras(pack),exchange:pack.exchange}));
+  put(snapshot,'manifest.json',json(manifest));
+  await readV2Directory({...snapshot,dir:'<output>'});
+  return snapshot;
+}
+
 async function destinationPath(output,source,sourceIsDirectory){
   const requested=resolve(output),parent=await realpath(dirname(requested)),dest=join(parent,basename(requested));
   const rel=relative(source,dest);
@@ -262,21 +452,47 @@ async function destinationPath(output,source,sourceIsDirectory){
   return dest;
 }
 async function writeNewFile(dest,contents){
-  const handle=await open(dest,fsConstants.O_WRONLY|fsConstants.O_CREAT|fsConstants.O_EXCL,0o600);
-  try{await handle.writeFile(contents);}catch(error){throw Error(`failed to complete new file ${dest}; partial output remains: ${error.message}`);}finally{await handle.close();}
+  const temp=join(dirname(dest),`.${basename(dest)}.${randomUUID()}.tmp`);
+  const handle=await open(temp,fsConstants.O_WRONLY|fsConstants.O_CREAT|fsConstants.O_EXCL,0o600);
+  try{await handle.writeFile(contents);await handle.sync();}catch(error){await handle.close();await unlink(temp);throw error;}
+  await handle.close();
+  try{await link(temp,dest);}finally{await unlink(temp);}
 }
 async function writeNewDirectory(dest,snapshot){
-  await mkdir(dest);
+  // Only remove paths created by this operation if a write fails.
+  const dirs=new Set(snapshot.dirs);
+  for(const path of [...dirs,...snapshot.files.keys()]){
+    safeExchangePath(path);let parent=path.substring(0,path.lastIndexOf('/'));
+    while(parent){dirs.add(parent);parent=parent.substring(0,parent.lastIndexOf('/'));}
+  }
+  const paths=new Set();
+  for(const path of [...dirs,...snapshot.files.keys()]){
+    const key=path.normalize('NFC').toLowerCase();
+    if(paths.has(key))fail(`duplicate or colliding output path: ${path}`);
+    paths.add(key);
+  }
+  const createdFiles=[],createdDirs=[];
   try{
-    for(const dir of [...snapshot.dirs].sort((a,b)=>a.split('/').length-b.split('/').length))await mkdir(join(dest,...dir.split('/')),{recursive:true});
-    for(const [path,bytes] of snapshot.files){const full=join(dest,...safePath(path).split('/'));await mkdir(dirname(full),{recursive:true});await writeFile(full,bytes,{flag:'wx'});}
-  }catch(error){throw Error(`failed to complete new directory ${dest}; partial output remains: ${error.message}`);}
+    await mkdir(dest);createdDirs.push(dest);
+    for(const dir of [...dirs].sort((a,b)=>a.split('/').length-b.split('/').length)){
+      const full=join(dest,...dir.split('/'));await mkdir(full);createdDirs.push(full);
+    }
+    for(const [path,bytes] of snapshot.files){
+      const full=join(dest,...path.split('/')),handle=await open(full,fsConstants.O_WRONLY|fsConstants.O_CREAT|fsConstants.O_EXCL,0o600);
+      createdFiles.push(full);try{await handle.writeFile(bytes);}finally{await handle.close();}
+    }
+  }catch(error){
+    const cleanup=[];
+    for(const path of createdFiles.reverse())try{await unlink(path);}catch(e){cleanup.push(`${path}: ${e.message}`);}
+    for(const path of createdDirs.reverse())try{await rmdir(path);}catch(e){cleanup.push(`${path}: ${e.message}`);}
+    throw Error(`failed to complete new directory ${dest}: ${error.message}${cleanup.length?`; cleanup failed: ${cleanup.join(', ')}`:''}`);
+  }
 }
 
 async function main(){
   const args=parseArgs(process.argv.slice(2));if(args.help){process.stdout.write(usage);return;}
   if(args.mode==='validate-index'||args.mode==='rebuild-index'){
-    const snapshot=await snapshotDirectory(args['--pack']),info=manifestInfo(snapshot,{missingIndex:args.mode==='rebuild-index'});
+    const snapshot=await snapshotDirectory(args['--pack']),info=manifestInfo(snapshot,{missingIndex:args.mode==='rebuild-index',allowV06:true});
     const checked=await verifyShards(info,{rebuild:args.mode==='rebuild-index'});
     let output;
     if(args.mode==='rebuild-index'){
@@ -285,6 +501,22 @@ async function main(){
       await writeNewDirectory(output,snapshot);
     }
     process.stdout.write(json({ok:true,operation:args.mode,source:snapshot.dir,...(output?{output}:{}),records:checked.records.length,relations:checked.relations.length,sources:checked.sources.length,index:info.indexPath}));return;
+  }
+  if(args.mode==='restore-original'||args['--version']!=='1'){
+    const input=await readInputV2(args['--input'],args['--id']);
+    const output=await destinationPath(args['--output'],input.source,input.kind==='pack');
+    if(args.mode==='restore-original'){
+      const origin=input.pack.exchange.origin;if(!origin)fail('workspace.exchange.origin is missing; no original resource to restore');
+      if(origin.kind==='directory')await writeNewDirectory(output,snapshotFromDescriptor(origin));
+      else await writeNewFile(output,decodeExchangeBytes(origin.base64,`origin ${origin.name}`));
+      process.stdout.write(json({ok:true,operation:'restore-original',source:input.source,output,origin:origin.kind}));return;
+    }
+    const target=args['--to'];
+    if(target==='workspace'){
+      const text=json(input.pack);await decodeWorkspaceV2(text);await writeNewFile(output,text);
+    }else if(target==='archive')await writeNewFile(output,await encodePackArchiveV2(input.pack));
+    else await writeNewDirectory(output,await directoryFromV2(input.pack));
+    process.stdout.write(json({ok:true,source:input.source,output,from:input.kind,to:target,version:2,mode:'editable',...(target==='pack'?{formatVersion:'0.6.0'}:{})}));return;
   }
   const input=await readInput(args['--input']),target=args['--to'];
   const output=await destinationPath(args['--output'],input.source,input.kind==='pack');

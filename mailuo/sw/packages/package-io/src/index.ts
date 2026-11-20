@@ -85,10 +85,11 @@ export function importPackArchive(bytes:Uint8Array):ReturnType<typeof importPack
 
 /** V2 carries exchange resources separately from historical records. */
 export interface ExchangeFile {path:string;size:number;sha256:string;base64:string;}
+export interface ExchangeDirectory {kind:'directory';directories:string[];files:ExchangeFile[];manifestSha256:string;}
 export type ExchangeOrigin =
-  | {kind:'directory';directories:string[];files:ExchangeFile[];manifestSha256:string}
+  | ExchangeDirectory
   | {kind:'workspace'|'schema'|'archive';name:string;size:number;sha256:string;base64:string};
-export interface WorkspaceExchange {format:'mailuo-exchange';version:1;origin?:ExchangeOrigin;displacedRoot?:Record<string,unknown>;[key:string]:unknown;}
+export interface WorkspaceExchange {format:'mailuo-exchange';version:1;origin?:ExchangeOrigin;directory?:ExchangeDirectory;displacedRoot?:Record<string,unknown>;[key:string]:unknown;}
 export type PortablePackV2=Omit<PortablePack,'formatVersion'> & {formatVersion:'0.5.2';exchange:WorkspaceExchange;[key:string]:unknown};
 export interface DecodedWorkspaceV2 {
   /** The complete JSON value, including opaque schema and root fields. Persist this, not a reconstructed editor. */
@@ -172,8 +173,10 @@ async function validateExchange(exchange:unknown):Promise<void>{
   const e=exchange as WorkspaceExchange;
   if(e.format!=='mailuo-exchange'||e.version!==1)throw Error('unsupported workspace.exchange');
   if(e.displacedRoot!==undefined&&(!e.displacedRoot||typeof e.displacedRoot!=='object'||Array.isArray(e.displacedRoot)))throw Error('invalid exchange.displacedRoot');
-  if(e.origin===undefined)return;
-  const origin=e.origin;
+  if(e.origin!==undefined)await validateOrigin(e.origin);
+  if(e.directory!==undefined){if(e.directory.kind!=='directory')throw Error('invalid exchange.directory');await validateOrigin(e.directory);}
+}
+async function validateOrigin(origin:ExchangeOrigin):Promise<void>{
   if(!origin||typeof origin!=='object'||Array.isArray(origin))throw Error('invalid exchange.origin');
   if(origin.kind==='directory'){
     if(!Array.isArray(origin.directories)||!Array.isArray(origin.files))throw Error('invalid directory origin');
