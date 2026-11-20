@@ -4,7 +4,7 @@
 
 本工作树从本地 `d72f90a` 继续，该提交包含 [#125](https://github.com/FansenXi/graduation-research/pull/125) 的项目迁移及 [#126](https://github.com/FansenXi/graduation-research/pull/126) 的部分统一历史候选。它们尚未完成独立整体验收；以下既有记录属于各自注明版本的证据，不代表本工作树的全部行为已通过。
 
-[#129](https://github.com/FansenXi/graduation-research/issues/129) 的本地代码提交 `9b3f8f3` 已通过指定操作链的[独立验收](docs/acceptance/evidence/editor-depth-20261120/QA_REPORT.md)：从主页用画布创建节点、连接、切层、在第二层建点并在新浏览器上下文中重开项目；两层深度、相机和关系端点经核对。连续快速建点可能需要等待图层布局准备，尚未评价等待时长。项目文件原地保存、完整统一历史和编辑器其余基本操作仍待分别验收；本工作树尚未因此成为冻结基线。
+[#129](https://github.com/FansenXi/graduation-research/issues/129) 的代码提交 `9b3f8f3` 已通过指定操作链的[独立验收](docs/acceptance/evidence/editor-depth-20261120/QA_REPORT.md)：从主页用画布创建节点、连接、切层、在第二层建点并在新浏览器上下文中重开项目；两层深度、相机和关系端点经核对。候选已提交草稿 [#130](https://github.com/FansenXi/graduation-research/pull/130)，使用临时基线供审阅，依赖的项目迁移和统一历史尚待验收及正式集成。连续快速建点可能需要等待图层布局准备，尚未评价等待时长。项目文件原地保存和编辑器其余基本操作仍待分别验收；本工作树尚未因此成为冻结基线。
 
 ## 当前已验证的操作
 
