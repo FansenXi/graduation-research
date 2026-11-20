@@ -6,7 +6,7 @@ import {SemanticProjector,type SemanticConfig} from '../../../packages/projectio
 import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {WorkspaceEditor,type EditOperation} from '../../../packages/command-engine/src/index.js';
-import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,isDefaultLinkType,planCanvasLink,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,stageLayerAuthoring,stageSelectedLayerCopy,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
+import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,isDefaultLinkType,planCanvasLink,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,type CanvasNodeBaseline,type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
 import {contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
@@ -101,6 +101,20 @@ function roleLabel(role:string,label?:string){
 function referenceText(value:unknown,maxLength=60){
   const text=typeof value==='string'?value.trim().replace(/\s+/g,' '):typeof value==='number'?String(value):'';
   return text.length>maxLength?text.slice(0,maxLength-1)+'…':text;
+}
+function deletionCitationLocation(value:unknown,versions:unknown){
+  if(!value||typeof value!=='object'||Array.isArray(value))return '未提供定位';
+  const locator=value as Record<string,unknown>,page=referenceText(locator.page,80),pageId=referenceText(locator.pageId,80);
+  const matching=Array.isArray(versions)?versions.filter(item=>item&&typeof item==='object'&&!Array.isArray(item)&&item.sourceId===locator.sourceId):[];
+  const index=matching.findIndex(item=>item.versionId===locator.versionId),version=index>=0?matching[index]:undefined;
+  const versionLabel=version?referenceText(version.label):'';
+  const pages=Array.isArray(version?.pages)?version.pages:[];
+  const matchedPage=pages.find((item:unknown)=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as Record<string,unknown>).pageId===locator.pageId);
+  const pageLabel=matchedPage?referenceText(matchedPage.label,80):'';
+  const pageNumber=/^(?:p\s*)?(\d+)$/i.exec(page||pageId)?.[1];
+  const location=pageLabel&&pageLabel!==pageId?pageLabel:pageNumber?`第 ${pageNumber} 页`:page?`定位：${page}`:pageId?'原页':'未提供定位';
+  const excerpt=referenceText(locator.excerpt,100);
+  return [version?(versionLabel&&versionLabel!==locator.versionId?versionLabel:`第 ${index+1} 版`):'',location,excerpt?`摘录「${excerpt}」`:''].filter(Boolean).join(' · ');
 }
 const defaultRecordTypeFields=():EditableField[]=>[{key:0,id:'name',label:'名称',dataType:'string',required:true}];
 function parseFieldValue(field:FieldDefinition,raw:string):unknown{
@@ -511,7 +525,9 @@ function App(){
   const [batchPositionOpen,setBatchPositionOpen]=useState(false);
   const [batchOffsetX,setBatchOffsetX]=useState('0'),[batchOffsetY,setBatchOffsetY]=useState('0');
   const [batchPositionBusy,setBatchPositionBusy]=useState(false);
-  const [deletePrompt,setDeletePrompt]=useState<{operation:GraphDeletion;label:string;error?:string}>();
+  const [deletePrompt,setDeletePrompt]=useState<{operation:GraphDeletion;label:string;error?:string;detail?:string;pending?:boolean;
+    preview?:NodeDeletionPreview;key?:string;revision?:number;blockingReasons?:string[];relationDetails?:Record<string,{label:string;removedRoles:string[];missingRoles:string[]}>;
+    names?:{records:Record<string,string>;relations:Record<string,string>;sources:Record<string,string>;fields:Record<string,string>}}>();
   const [deleteBusy,setDeleteBusy]=useState(false);
   const [removingBranch,setRemovingBranch]=useState<string>();
   const reducedMotion=useReducedMotion();
@@ -1900,9 +1916,66 @@ function App(){
       throw Error('视图、数据或选中节点已变化，请重新加载草稿');
     setNotice(await applyStyleBatch(current,operations)?'已保存节点样式':'样式没有变化');
   }
-  function optionallyDelete(operation:GraphDeletion,label:string){
-    if(!ws||shared||writingWorkspace.current)return;
-    const request={operation,label};
+  async function optionallyDelete(operation:GraphDeletion,label:string){
+    if(!ws||shared||writingWorkspace.current||deleteBusy)return;
+    const request={operation,label:operation.type==='record.delete'&&usesUnifiedHistory(ws)&&label===operation.id?'未命名节点':label};
+    if(operation.type==='record.delete'&&usesUnifiedHistory(ws)){
+      const current=ws,key=cacheKeyRef.current,revision=revisionClock.current;
+      setDeleteBusy(true);setDeletePrompt({...request,pending:true});
+      try{
+        const baseline=await materializeWorkspace(current);
+        const preview=await previewNodeDeletionV3(baseline,{type:'record.delete-linked',id:operation.id,expectedRevision:operation.expectedRevision});
+        const fresh=await materializeWorkspace(current);
+        if(latestWorkspace.current!==current||cacheKeyRef.current!==key||revisionClock.current!==revision||
+          !sameValue(fresh,preview.baseline))throw Error('工作区已变化，请重新预览。');
+        const recordName=(id:string)=>{const name=referenceRecordNames.get(id);return !name?'找不到原节点':name===id?'未命名节点':name;};
+        const relationLabel=(id:string)=>{if(!current.editor.snapshot.relations.has(id))return '找不到原关系';
+          const name=relationName(id);return name===id?'未命名关系':name;};
+        const fieldName=(kind:'record'|'relation',id:string,fieldId:string)=>{
+          const owner=kind==='record'?current.editor.snapshot.records.get(id):current.editor.snapshot.relations.get(id);
+          const type=owner&&(kind==='record'?current.editor.schema.getRecordType(owner.typeId):current.editor.schema.getRelationType(owner.typeId));
+          const name=referenceText(type?.fields.find(field=>field.id===fieldId)?.label);
+          return name&&name!==fieldId?name:'未命名字段';
+        };
+        const refs=[...preview.fieldReferences,...preview.blockers.filter(item=>item.kind==='field-reference')];
+        const names={
+          records:Object.fromEntries([...current.editor.snapshot.records.keys()].map(id=>[id,recordName(id)])),
+          relations:Object.fromEntries([...current.editor.snapshot.relations.keys()].map(id=>[id,relationLabel(id)])),
+          sources:Object.fromEntries([...current.editor.snapshot.sources.values()].map(source=>{const name=referenceText(source.title);return [source.id,name&&name!==source.id?name:'未命名来源'];})),
+          fields:Object.fromEntries(refs.map(item=>[JSON.stringify([item.ownerKind,item.ownerId,item.fieldId]),fieldName(item.ownerKind,item.ownerId,item.fieldId)])),
+        };
+        const describeRole=(relationId:string,role:string)=>{
+          const relation=current.editor.snapshot.relations.get(relationId);
+          const definition=relation&&current.editor.schema.getRelationType(relation.typeId)?.roles[role];
+          const label=referenceText(definition?.label);
+          return label&&label!==role?label:['source','target','sender','recipient','author'].includes(role)?roleLabel(role):'未命名角色';
+        };
+        const relationDetails=Object.fromEntries(preview.relations.map(effect=>{
+          const relation=current.editor.snapshot.relations.get(effect.relationId);
+          const type=relation&&current.editor.schema.getRelationType(relation.typeId);
+          const describe=(role:string)=>describeRole(effect.relationId,role);
+          const missingRoles=relation&&type?Object.entries(type.roles).filter(([role,rule])=>
+            (relation.roles[role]??[]).filter(id=>id!==operation.id).length<rule.min).map(([role])=>describe(role)):[];
+          return [effect.relationId,{label:relationLabel(effect.relationId),removedRoles:effect.removedRoles.map(describe),missingRoles}];
+        }));
+        const blockingReasons=preview.blockers.map(blocker=>{
+          switch(blocker.kind){
+            case 'role-cardinality':return `关系「${relationLabel(blocker.relationId)}」的「${describeRole(blocker.relationId,blocker.role)}」角色需要更多参与者。`;
+            case 'ambiguous-relation-shape':return `关系「${relationLabel(blocker.relationId)}」的参与方式无法安全判断。`;
+            case 'field-reference':return `${blocker.ownerKind==='record'?'节点':'关系'}「${blocker.ownerKind==='record'?recordName(blocker.ownerId):relationLabel(blocker.ownerId)}」的必填字段「${fieldName(blocker.ownerKind,blocker.ownerId,blocker.fieldId)}」仍引用该节点。`;
+            case 'citation-target':return '一条引文仍引用受影响的内容。';
+            case 'citation-identity':return '一条引文的身份无法安全确认。';
+            case 'opaque-resource':return '扩展数据中存在无法安全处理的引用。';
+            case 'resource-reference':return '工作区中的关联数据无法安全处理，请查看技术信息。';
+          }
+        });
+        setDeletePrompt({...request,preview,key,revision,relationDetails,blockingReasons,names,
+          ...(!preview.canCommit?{error:'现有数据阻止删除，请先处理下列影响。',detail:JSON.stringify(preview.blockers,null,2)}:{})});
+      }catch(error){const detail=error instanceof Error?error.message:String(error);
+        setDeletePrompt({...request,error:detail.includes('工作区已变化')?detail:'无法生成删除预览，请检查工作区后重试。',detail});}
+      finally{setDeleteBusy(false);}
+      return;
+    }
     try{
       validateDeletion(ws,operation);
       setDeletePrompt(request);
@@ -1920,6 +1993,19 @@ function App(){
     const {operation,label}=deletePrompt;
     setDeleteBusy(true);
     try{
+      if(operation.type==='record.delete'&&deletePrompt.preview){
+        const current=latestWorkspace.current;
+        if(!current)throw Error('工作区已变化，请重新预览。');
+        const fresh=await materializeWorkspace(current);
+        if(cacheKeyRef.current!==deletePrompt.key||revisionClock.current!==deletePrompt.revision||
+          !sameValue(fresh,deletePrompt.preview.baseline)||latestWorkspace.current!==current)
+          throw Error('工作区已变化，请重新预览。');
+        await commitUnifiedHistory(current,{kind:'edit',operations:[deletePrompt.preview.operation]});
+        setDeletePrompt(undefined);
+        if(selected===operation.id){setSelected('');setSelectedNodeRenderId(undefined);}
+        setNotice(`已删除「${label}」，可撤销。`);
+        return;
+      }
       validateDeletion(ws,operation);
       const editor=WorkspaceEditor.restoreSession(ws.editor.exportSession());
       executeGraphBatch(editor,[operation]);
@@ -1928,7 +2014,8 @@ function App(){
       if(operation.type==='record.delete'&&selected===operation.id){setSelected('');setSelectedNodeRenderId(undefined);}
       if(operation.type==='relation.delete'&&selectedRelationId===operation.id)clearRelationSelection();
       setNotice(`已删除「${label}」，可撤销。`);
-    }catch(error){setDeletePrompt({...deletePrompt,error:error instanceof Error?error.message:String(error)});}
+    }catch(error){setDeletePrompt({...deletePrompt,error:deletePrompt.preview?'工作区已变化或删除未能完成，请重新预览。':error instanceof Error?error.message:String(error),
+      ...(deletePrompt.preview?{detail:error instanceof Error?error.message:String(error)}:{})});}
     finally{setDeleteBusy(false);}
   }
   async function removeSelectedBranch(){
@@ -2526,9 +2613,39 @@ function App(){
         </section>}
       {deletePrompt&&<section className="graph-deletion-confirm" aria-label="删除确认">
         <h2>删除「{deletePrompt.label}」</h2>
-        {deletePrompt.error?<p role="alert">{deletePrompt.error}</p>:<p>删除作用于工作区里的共享{deletePrompt.operation.type==='record.delete'?'记录':'关系'}。可以撤销。</p>}
-        {!deletePrompt.error&&<button type="button" className="zoom-chip destructive-action" disabled={deleteBusy} onClick={()=>void confirmDeletion()}>确认删除</button>}{' '}
-        <button type="button" className="zoom-chip" disabled={deleteBusy} onClick={()=>setDeletePrompt(undefined)}>{deletePrompt.error?'关闭':'取消'}</button>
+        <div className="graph-deletion-impact">
+          {deletePrompt.pending?<p>正在准备删除影响预览…</p>:deletePrompt.preview?<>
+            <p>删除共享节点及其相关显示。来源保留，删除后可以撤销。</p>
+            <p>将删除 {deletePrompt.preview.relations.filter(item=>item.action==='delete').length} 条二元关系</p>
+            <ul>{deletePrompt.preview.relations.filter(item=>item.action==='delete').map(item=><li key={item.relationId}>
+              {deletePrompt.relationDetails?.[item.relationId]?.label??'未命名关系'}：{item.remainingParticipants.map(node=>deletePrompt.names?.records[node.id]??'找不到原节点').join('、')||'无其他参与者'}
+            </li>)}</ul>
+            <p>将保留并更新 {deletePrompt.preview.relations.filter(item=>item.action==='update').length} 条多角色关系</p>
+            <ul>{deletePrompt.preview.relations.filter(item=>item.action==='update').map(item=>{
+              const info=deletePrompt.relationDetails?.[item.relationId];
+              return <li key={item.relationId}>{info?.label??'未命名关系'}：移除{info?.removedRoles.join('、')}；保留 {item.remainingParticipants.map(node=>deletePrompt.names?.records[node.id]??'找不到原节点').join('、')||'无其他参与者'}。
+                {!!info?.missingRoles.length&&<> {info.missingRoles.join('、')}需要补全。</>}</li>;
+            })}</ul>
+            <p>{deletePrompt.preview.relatedNodes.length} 个相关节点保留</p>
+            {!!deletePrompt.preview.relatedNodes.length&&<p>{deletePrompt.preview.relatedNodes.map(node=>deletePrompt.names?.records[node.id]??'找不到原节点').join('、')}</p>}
+            <p>受影响图层：{deletePrompt.preview.views.flatMap(view=>[...view.nodes,...view.branches].map(item=>`${view.label===view.viewId?'未命名视图':view.label} / ${item.layerName===item.layerId?'未命名图层':item.layerName}`)).filter((item,index,all)=>all.indexOf(item)===index).join('、')||'无'}</p>
+            {!!deletePrompt.preview.preservedSources.length&&<p>保留来源：{deletePrompt.preview.preservedSources.map(source=>deletePrompt.names?.sources[source.id]??'找不到原来源').join('、')}</p>}
+            {!!deletePrompt.preview.citations.length&&<><p>将移除 {deletePrompt.preview.citations.length} 条直接引文，来源保留：</p><ul>{deletePrompt.preview.citations.map(citation=><li key={citation.citationId}>
+              {citation.target.kind==='record'?'节点':'关系'}「{citation.target.kind==='record'?deletePrompt.names?.records[citation.target.id]??'找不到原节点':deletePrompt.names?.relations[citation.target.id]??'找不到原关系'}」 · 来源：{citation.sourceIds.map(id=>deletePrompt.names?.sources[id]??'找不到原来源').join('、')||'未标明来源'} · {deletionCitationLocation(citation.citation.locator,deletePrompt.preview?.baseline.sourceVersions)}
+            </li>)}</ul></>}
+            {!!deletePrompt.preview.fieldReferences.length&&<><p>将清空 {deletePrompt.preview.fieldReferences.length} 处可选引用：</p><ul>{deletePrompt.preview.fieldReferences.map(item=><li key={`${item.ownerKind}:${item.ownerId}:${item.fieldId}`}>
+              {item.ownerKind==='record'?'节点':'关系'}「{item.ownerKind==='record'?deletePrompt.names?.records[item.ownerId]??'找不到原节点':deletePrompt.names?.relations[item.ownerId]??'找不到原关系'}」的「{deletePrompt.names?.fields[JSON.stringify([item.ownerKind,item.ownerId,item.fieldId])]??'未命名字段'}」
+            </li>)}</ul></>}
+          </>:!deletePrompt.error&&<p>删除作用于工作区里的共享{deletePrompt.operation.type==='record.delete'?'记录':'关系'}。可以撤销。</p>}
+          {deletePrompt.error&&<p role="alert">{deletePrompt.error}</p>}
+          {!!deletePrompt.blockingReasons?.length&&<ul>{deletePrompt.blockingReasons.map((reason,index)=><li key={index}>{reason}</li>)}</ul>}
+          {(deletePrompt.detail||!!deletePrompt.preview?.citations.length||!!deletePrompt.preview?.fieldReferences.length)&&<details><summary>技术信息</summary>
+            {deletePrompt.detail&&<pre>{deletePrompt.detail}</pre>}
+            {deletePrompt.preview&&<pre>{JSON.stringify({citations:deletePrompt.preview.citations,fieldReferences:deletePrompt.preview.fieldReferences},null,2)}</pre>}
+          </details>}
+        </div>
+        <div>{!deletePrompt.error&&!deletePrompt.pending&&<button type="button" className="zoom-chip destructive-action" disabled={deleteBusy} onClick={()=>void confirmDeletion()}>确认删除</button>}{' '}
+        <button type="button" className="zoom-chip" disabled={deleteBusy} onClick={()=>setDeletePrompt(undefined)}>{deletePrompt.error?'关闭':'取消'}</button></div>
       </section>}
       {empty?<section className="empty-workspace" aria-label="空工作区">
         <h1>空工作区</h1>

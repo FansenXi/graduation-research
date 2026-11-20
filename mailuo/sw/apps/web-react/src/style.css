@@ -162,9 +162,11 @@
 .record-selection-actions span,.record-selection-actions small { flex-basis: 100%; color: #aebac0; font-size: 12px; }
 @media(max-width:720px) { .record-selection-actions { top: auto; bottom: 92px; right: 12px; } }
 .relation-edit-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 14px; }
-.graph-deletion-confirm { position: absolute; z-index: 6; top: 18px; right: 18px; width: min(345px,calc(100% - 36px)); padding: 14px; color: #e4dfdc; background: #202829; border: 1px solid #886155; border-radius: 5px; }
+.graph-deletion-confirm { position: absolute; z-index: 6; top: 18px; right: 18px; width: min(345px,calc(100% - 36px)); max-height: calc(100% - 36px); display: flex; flex-direction: column; padding: 14px; color: #e4dfdc; background: #202829; border: 1px solid #886155; border-radius: 5px; }
 .graph-deletion-confirm h2 { margin: 0; font-size: 15px; }
 .graph-deletion-confirm p { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.graph-deletion-confirm .graph-deletion-impact { overflow-y: auto; min-height: 0; overflow-wrap: anywhere; }
+.graph-deletion-confirm pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .inspector.authored-layer-editor { display: grid; grid-template-rows: auto minmax(0,1fr) auto; overflow: hidden; }
 .authored-layer-editor .form { overflow: auto; }
 .layer-editor-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 12px 18px; border-top: 1px solid #394752; }

@@ -307,7 +307,9 @@ export async function restoreLocalWithBaseline():Promise<{workspace:Workspace;ba
   const value=stored as SavedWorkspace;
   if(Object.hasOwn(value,'localSnapshotSession')){
     if(value.localSnapshotSession!==1)throw Error('unsupported local snapshot session version');
-    const {localSnapshotSession:_,...session}=value;
+    // Project origin and read-only state belong to the cache envelope, not the snapshot session.
+    // Keep the untouched stored value as the baseline for the caller's protection checks.
+    const {localSnapshotSession:_,localProjectCache: _projectCache,...session}=value as SavedWorkspace&{localProjectCache?:unknown};
     const {validateLocalSnapshotSession}=await import('./local-snapshots.js');
     await validateLocalSnapshotSession(session);
     return {workspace:workspaceFromLocalSession(session),baseline:structuredClone(stored)};
