@@ -24,13 +24,13 @@
 - `layer.depth.set` 和含新深度的 `view.setting` 只在调用方确认当前会话来自已校验 V3 时启用，旧工作区的同名未知字段不被解释或改写。旧工作区仍可操作原有图层。V3 新层的 GUI 接线需要使用上述规划器，而不是直接向数组追加未带深度的图层。
 - `captureWorkspaceProjection` 同步冻结编辑会话后验证其可保存的工作区，返回该会话的图、视图、格式版本、呈现配置和工作区原始资源。`useVersionedAuthoredCanvas(scope, workspace, revision, selectedId, revealLayerId?)` 使用同一次冻结结果并对异步布局做过期检查；调用方传入编辑修订，使原地修改图的事件也能触发新捕获。仅 V3 投影读取持久深度，临时 `layerDepths` 仍可按图层 ID 覆盖；显示、隐藏和侧栏重排不改变深度。
 - `parseWorkspace`、`parseWorkspaceArchive`、本地缓存、命名快照、`materializeWorkspace` 和 `encodeWorkspaceArchive` 保留 V3 版本、待补全关系、来源及引文。`createV3WorkspaceCopy` 是 V2 到 V3 的显式副本入口。来源与引文编辑先校验真实 V3，再调用资源命令并重新校验 V3。
-- 统一的 `planWorkspaceSelectionCopy`、`commitWorkspaceSelectionCopy`、`restoreWorkspaceSelectionCopy` 在校验 V3 后传递层深能力，将新图层、完整或待补全关系、显示、样式和引文一同暂存。复制引文保留其自身核验状态，该状态不代表整条关系或全部来源均已核验；参与者尚未全部选中的关系仍留在原处。
+- 统一的 `planWorkspaceSelectionCopy`、`commitWorkspaceSelectionCopy`、`restoreWorkspaceSelectionCopy` 在校验 V3 后传递层深能力，将新图层、完整或待补全关系、显示、样式和引文一同暂存。复制到新 V3 图层前，调用方须用 `createAuthoredLayerWithDepth` 或显式指定深度；缺失或损坏时预览返回冲突。复制引文保留其自身核验状态，该状态不代表整条关系或全部来源均已核验；参与者尚未全部选中的关系仍留在原处。
 
 主界面尚需切换到版本化 hook，接入新层规划、项目副本和 V3 图事务入口。当前 `serializeWorkspace` 仍是供现有编辑路径使用的 V1 投影；不能把含待补全关系的投影交给只接受 V1 的 `prepareWorkspaceBatch`。项目控件和 App 接线不属于本分支修改。
 
 ## 目标选择与显示创建顺序契约
 
-`resolveAuthoredLayerNavigation` 根据当前显示、显式映射和有效关系分支查找另一层；关系本身不自动提供上下语义。目标层存在编辑相机缓存时由 `planAuthoredEditingLayerSwitch` 优先恢复缓存。首次进入存在多个候选时，调用方提供每个候选已记录的 `creationOrder`，函数选择最小序号。序号缺失或重复时返回待选择；历史返回由 `AuthoredLayerNavigationHistory` 恢复实际访问点。
+`resolveAuthoredLayerNavigation` 根据当前显示、显式映射和有效关系分支查找另一层；关系本身不自动提供上下语义。调用方仅在图、schema 和证据来自同一已验证 V3 快照时传入 `allowIncompleteRelations:true`；通过 marker 和角色校验的待补全关系，可沿实际保留的跨层分支双向导航。目标层存在编辑相机缓存时由 `planAuthoredEditingLayerSwitch` 优先恢复缓存。首次进入存在多个候选时，调用方提供每个候选已记录的 `creationOrder`，函数选择最小序号。序号缺失或重复时返回待选择；历史返回由 `AuthoredLayerNavigationHistory` 恢复实际访问点。
 
 创建序号的完整记录机制尚待实现，应由统一工作区事务拥有，覆盖以下入口：
 

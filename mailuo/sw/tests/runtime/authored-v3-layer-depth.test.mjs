@@ -73,6 +73,15 @@ test('a newly created V3 layer gets an explicit distinct depth without rewriting
   assert.deepEqual(config,before);
 });
 
+test('a V3 generic view replacement cannot silently add a layer without depth',async()=>{
+  const raw=await io.migrateWorkspaceV2ToV3(v2()),decoded=await io.decodeWorkspaceV3(JSON.stringify(raw));
+  const editor=new views.ViewEditor(raw.views[0]),config=clone(raw.views[0].authoredDisplay),before=editor.view;
+  config.layers.push({id:'layer:unplanned',name:'未规划',visible:true});
+  assert.throws(()=>editor.transact([{type:'view.setting',key:'authoredDisplay',value:config}],decoded.editor.snapshot,
+    {authoredLayerDepth:'v3'}),/new layer.*depth|depth.*required/i);
+  assert.deepEqual(editor.view,before);
+});
+
 test('copying displays to a planned V3 layer commits its new depth as one view change',async()=>{
   const original=await io.migrateWorkspaceV2ToV3(v2()),decoded=await io.decodeWorkspaceV3(JSON.stringify(original));
   const config=original.views[0].authoredDisplay;
