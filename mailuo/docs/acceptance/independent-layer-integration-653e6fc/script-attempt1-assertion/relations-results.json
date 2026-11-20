@@ -1,0 +1,18 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19286/",
+  "results": [
+    {
+      "renderer": "2d",
+      "checks": [],
+      "status": "FAIL",
+      "error": "locator.waitFor: Timeout 6000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByLabel('当前关系线', { exact: true }).getByText('recipient', { exact: true }).first() to be visible\u001b[22m\n\n    at run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-layer-relations-653e6fc.cjs:69:67)"
+    },
+    {
+      "renderer": "3d",
+      "checks": [],
+      "status": "FAIL",
+      "error": "locator.waitFor: Timeout 6000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByLabel('当前关系线', { exact: true }).getByText('recipient', { exact: true }).first() to be visible\u001b[22m\n\n    at run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-layer-relations-653e6fc.cjs:69:67)"
+    }
+  ]
+}

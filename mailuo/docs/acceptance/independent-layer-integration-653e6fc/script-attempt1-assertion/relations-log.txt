@@ -1,0 +1,10 @@
+FAIL 2d [] locator.waitFor: Timeout 6000ms exceeded.
+Call log:
+[2m  - waiting for getByLabel('当前关系线', { exact: true }).getByText('recipient', { exact: true }).first() to be visible[22m
+
+    at run (D:\Grad\mailuo-v1-g1-independent-qa\mailuo\sw\tests\browser\independent-layer-relations-653e6fc.cjs:69:67)
+FAIL 3d [] locator.waitFor: Timeout 6000ms exceeded.
+Call log:
+[2m  - waiting for getByLabel('当前关系线', { exact: true }).getByText('recipient', { exact: true }).first() to be visible[22m
+
+    at run (D:\Grad\mailuo-v1-g1-independent-qa\mailuo\sw\tests\browser\independent-layer-relations-653e6fc.cjs:69:67)

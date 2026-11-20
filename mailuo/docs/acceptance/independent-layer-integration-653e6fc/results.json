@@ -1,0 +1,389 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19286/",
+  "results": [
+    {
+      "case": "reorder-undo",
+      "renderer": "2d",
+      "details": {
+        "before": [
+          "layer:letters",
+          "layer:people"
+        ],
+        "sorted": [
+          "layer:people",
+          "layer:letters"
+        ],
+        "undone": [
+          "layer:letters",
+          "layer:people"
+        ],
+        "unchanged": [
+          "node display IDs",
+          "positions",
+          "relation displays and branches",
+          "records",
+          "relations",
+          "sources",
+          "transitions"
+        ]
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "contents-visibility",
+      "renderer": "2d",
+      "details": {
+        "hiddenLayer": "layer:people",
+        "visible": [
+          "甲",
+          "乙"
+        ]
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "cross-layer-selection",
+      "renderer": "2d",
+      "details": {
+        "modifier": "Control",
+        "first": {
+          "id": "node:a:letters",
+          "p": {
+            "x": 571.1999988555908,
+            "y": 405.5999994277954
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "atlas-canvas",
+            "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+          }
+        },
+        "second": {
+          "id": "node:c:people",
+          "p": {
+            "x": 719.9999866485596,
+            "y": 480.0000066757202
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "atlas-canvas",
+            "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+          }
+        },
+        "letters": "通信\n已选 1 个节点",
+        "people": "人物\n当前编辑层\n已选 1 个节点"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "camera-cache",
+      "renderer": "2d",
+      "details": {
+        "letters": {
+          "x": 829.1797485351562,
+          "y": 470.4547424316406,
+          "scale": 0.6990480422973633
+        },
+        "people": {
+          "x": 661.9671630859375,
+          "y": 463.19757080078125,
+          "scale": 0.5838940143585205
+        },
+        "restoredLetters": {
+          "x": 829.1797485351562,
+          "y": 470.4547424316406,
+          "scale": 0.6990480422973633
+        },
+        "restoredPeople": {
+          "x": 661.9671630859375,
+          "y": 463.19757080078125,
+          "scale": 0.5838940143585205
+        }
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "preview-route",
+      "renderer": "2d",
+      "details": {
+        "first": {
+          "id": "node:a:letters",
+          "p": {
+            "x": 571.1999988555908,
+            "y": 405.5999994277954
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "atlas-canvas",
+            "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+          }
+        },
+        "second": {
+          "id": "node:d:people",
+          "p": {
+            "x": 868.9324951171875,
+            "y": 480.00001430511475
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "atlas-canvas",
+            "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+          }
+        },
+        "route": "node:a:letters -> node:c:people",
+        "withinLayer": "node:d:people",
+        "returned": "node:a:letters"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "reorder-undo",
+      "renderer": "3d",
+      "details": {
+        "before": [
+          "layer:letters",
+          "layer:people"
+        ],
+        "sorted": [
+          "layer:people",
+          "layer:letters"
+        ],
+        "undone": [
+          "layer:letters",
+          "layer:people"
+        ],
+        "unchanged": [
+          "node display IDs",
+          "positions",
+          "relation displays and branches",
+          "records",
+          "relations",
+          "sources",
+          "transitions"
+        ]
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "contents-visibility",
+      "renderer": "3d",
+      "details": {
+        "hiddenLayer": "layer:people",
+        "visible": [
+          "[\"node-display\",\"view:layers\",\"node:a:letters\"]",
+          "[\"node-display\",\"view:layers\",\"node:b:letters\"]",
+          "[\"relation-display\",\"view:layers\",\"display:letters\"]"
+        ]
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "cross-layer-selection",
+      "renderer": "3d",
+      "details": {
+        "modifier": "Meta",
+        "first": {
+          "id": "node:a:letters",
+          "p": {
+            "x": 457.62695236740024,
+            "y": 382.6214189764436
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "",
+            "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+          },
+          "obstruction": {
+            "p": {
+              "x": 147.2362470400783,
+              "y": 196.38703366953328
+            },
+            "target": {
+              "tag": "INPUT",
+              "cls": "",
+              "html": "<input aria-label=\"搜索知识对象\" placeholder=\"查找对象\" value=\"\">"
+            }
+          },
+          "workaround": "pan canvas by +300,+180"
+        },
+        "second": {
+          "id": "node:c:people",
+          "p": {
+            "x": 720,
+            "y": 480.0000000000001
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "",
+            "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+          }
+        },
+        "letters": "通信\n已选 1 个节点",
+        "people": "人物\n当前编辑层\n已选 1 个节点"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "camera-cache",
+      "renderer": "3d",
+      "details": {
+        "letters": {
+          "position": [
+            -0.4346044795727837,
+            0.8698524841488094,
+            4.926894485764472
+          ],
+          "target": [
+            -0.4346044795727837,
+            0.17213691092762692,
+            -0.02418549529871347
+          ],
+          "distance": 5,
+          "yaw": 0,
+          "pitch": 0.14,
+          "zoom": 0.331333886721777,
+          "extraZoom": 1.2116705169649007,
+          "fitDistance": 2.6293474276493036
+        },
+        "people": {
+          "position": [
+            0.2559783650767197,
+            0.9623224581085321,
+            5.4225642358945425
+          ],
+          "target": [
+            0.2559783650767197,
+            0.1943057167955608,
+            -0.027381929819896622
+          ],
+          "distance": 5.503795319969894,
+          "yaw": 0,
+          "pitch": 0.14,
+          "zoom": 0.24842142247126967,
+          "extraZoom": 1,
+          "fitDistance": 2.6293474276493036
+        },
+        "restoredLetters": {
+          "position": [
+            -0.4346044795727837,
+            0.8698524841488094,
+            4.926894485764472
+          ],
+          "target": [
+            -0.4346044795727837,
+            0.17213691092762692,
+            -0.02418549529871347
+          ],
+          "distance": 5,
+          "yaw": 0,
+          "pitch": 0.14,
+          "zoom": 0.331333886721777,
+          "extraZoom": 1.2116705169649007,
+          "fitDistance": 2.6293474276493036
+        },
+        "restoredPeople": {
+          "position": [
+            0.2559783650767197,
+            0.9623224581085321,
+            5.4225642358945425
+          ],
+          "target": [
+            0.2559783650767197,
+            0.1943057167955608,
+            -0.027381929819896622
+          ],
+          "distance": 5.503795319969894,
+          "yaw": 0,
+          "pitch": 0.14,
+          "zoom": 0.24842142247126967,
+          "extraZoom": 1,
+          "fitDistance": 2.6293474276493036
+        }
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "preview-route",
+      "renderer": "3d",
+      "details": {
+        "first": {
+          "id": "node:a:letters",
+          "p": {
+            "x": 457.62695236740024,
+            "y": 382.6214189764436
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "",
+            "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+          },
+          "obstruction": {
+            "p": {
+              "x": 147.2362470400783,
+              "y": 196.38703366953328
+            },
+            "target": {
+              "tag": "INPUT",
+              "cls": "",
+              "html": "<input aria-label=\"搜索知识对象\" placeholder=\"查找对象\" value=\"\">"
+            }
+          },
+          "workaround": "pan canvas by +300,+180"
+        },
+        "second": {
+          "id": "node:d:people",
+          "p": {
+            "x": 1273.8914477620522,
+            "y": 480.0000000000001
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "",
+            "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+          }
+        },
+        "route": "node:a:letters -> node:c:people",
+        "withinLayer": "node:d:people",
+        "returned": "node:a:letters"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "reorder-only",
+      "renderer": "2d",
+      "details": {
+        "status": [
+          "已调整「人物」的顺序，可撤销。"
+        ]
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "create-rename",
+      "renderer": "2d",
+      "details": {
+        "method": "record form",
+        "recordId": "user:88620685-997b-4710-a571-ba0b865b9894",
+        "display": {
+          "id": "node-display:ed6dfed8-c547-448d-b671-3a08df64c471",
+          "entityId": "user:88620685-997b-4710-a571-ba0b865b9894",
+          "layerId": "layer:people"
+        },
+        "layerOrder": [
+          {
+            "id": "layer:letters",
+            "name": "通信",
+            "visible": true
+          },
+          {
+            "id": "layer:people",
+            "name": "人物修订",
+            "visible": true
+          }
+        ]
+      },
+      "status": "PASS"
+    }
+  ]
+}

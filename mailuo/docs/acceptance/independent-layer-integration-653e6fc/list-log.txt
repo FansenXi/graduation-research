@@ -1,0 +1,1 @@
+PASS current-layer choice, readable layer contents, editor target and independent visibility in 2D/3D
