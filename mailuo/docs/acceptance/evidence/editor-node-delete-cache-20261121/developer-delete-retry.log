@@ -1,0 +1,6 @@
+creating 甲
+creating 乙
+creating 丙
+PASS ordinary binary deletion, cancel, undo/redo and new-context project reopen
+PASS two-layer multi-role deletion, evidence, undo, reopened cache and continued edit
+PASS stale preview preserves the other tab edit and all nodes

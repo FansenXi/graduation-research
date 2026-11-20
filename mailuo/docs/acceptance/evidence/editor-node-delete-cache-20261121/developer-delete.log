@@ -1,0 +1,13 @@
+creating 甲
+creating 乙
+creating 丙
+locator.waitFor: Timeout 15000ms exceeded.
+Call log:
+  - waiting for getByRole('status').filter({ hasText: '请选择同一图层中的终点' }) to be visible
+
+    at main (D:\Grad\mailuo\_work\qa-delete-cache-d5ff68f\mailuo\sw\tests\browser\node-delete-history-v3.cjs:68:91) {
+  log: [
+    "  - waiting for getByRole('status').filter({ hasText: '请选择同一图层中的终点' }) to be visible"
+  ],
+  name: 'TimeoutError'
+}
