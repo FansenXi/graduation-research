@@ -36,8 +36,11 @@
   border: 0; border-radius: 4px; background: transparent; color: inherit;
 }
 .authoring-layer-list__select { min-width: 0; flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px; text-align: left; }
-.authoring-layer-list__name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.authoring-layer-list__name-row { display: flex; gap: 5px; width: 100%; min-width: 0; align-items: baseline; }
+.authoring-layer-list__name { display: block; min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.authoring-layer-list__ordinal { flex: none; white-space: nowrap; color: #adbec3; font-size: 11px; }
 .authoring-layer-list__current { color: #e6c78f; font-size: 11px; }
+.authoring-layer-list__selected { color: #adbec3; font-size: 11px; }
 .authoring-layer-list__visibility { display: flex; align-items: center; gap: 4px; padding: 8px 5px; color: #b9c9cc; font-size: 11px; }
 .authoring-layer-list__actions { padding-left: 3px; }
 .authoring-layer-list__edit { padding: 5px; color: #b9c9cc !important; font-size: 11px !important; }

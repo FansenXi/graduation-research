@@ -1,0 +1,20 @@
+.canvas-node-name-editor {
+  position: absolute; z-index: 5; width: 252px; max-width: calc(100% - 16px);
+  box-sizing: border-box; padding: 12px; color: #e6e9e7; background: #1a2932;
+  border: 1px solid #788a8b; border-radius: 6px; box-shadow: 0 8px 26px #080e1699;
+  font: 12px/1.4 system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+}
+.canvas-node-name-editor * { box-sizing: border-box; }
+.canvas-node-name-editor__label { display: block; color: #cbd6d4; }
+.canvas-node-name-editor input {
+  display: block; width: 100%; margin-top: 6px; padding: 8px 9px; color: #f1f2ec; background: #101a22;
+  border: 1px solid #71837e; border-radius: 4px; font: inherit;
+}
+.canvas-node-name-editor input:focus-visible, .canvas-node-name-editor button:focus-visible { outline: 2px solid #e4c48e; outline-offset: 2px; }
+.canvas-node-name-editor input::placeholder { color: #91a4a8; }
+.canvas-node-name-editor__error { margin: 8px 0 0; color: #ffb5a9; overflow-wrap: anywhere; }
+.canvas-node-name-editor__actions { display: flex; align-items: center; gap: 6px; margin-top: 9px; }
+.canvas-node-name-editor__actions span { flex: 1; color: #aabbbd; font-size: 10px; }
+.canvas-node-name-editor__actions button { padding: 5px 8px; color: #dce5e2; background: #30434a; border: 0; border-radius: 3px; font: inherit; cursor: pointer; }
+.canvas-node-name-editor__actions button[type="submit"] { color: #17242a; background: #d6bc8b; }
+.canvas-node-name-editor__actions button:disabled { opacity: .45; cursor: wait; }

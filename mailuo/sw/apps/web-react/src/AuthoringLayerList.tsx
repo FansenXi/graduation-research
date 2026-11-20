@@ -1,24 +1,26 @@
 import {useEffect,useId,useState} from 'react';
-import {describeLayerNames,initialLayerListState,observeLayerCount,setLayerListExpanded} from './AuthoringLayerListState';
+import {describeLayerNameParts,describeLayerNames,initialLayerListState,observeLayerCount,setLayerListExpanded} from './AuthoringLayerListState';
 import './AuthoringLayerList.css';
 
 export type AuthoringLayer={id:string;name:string;visible:boolean};
 export type AuthoringLayerListProps={
   layers:readonly AuthoringLayer[];
   currentLayerId:string|null;
-  onSelect:(id:string)=>void;
+  onSelect:(id:string,options:{additive:boolean})=>void;
   onToggleVisibility:(id:string,visible:boolean)=>void;
   onEditLayer:(id:string)=>void;
   /** index is the requested zero-based final position in layers. */
   onReorderLayer:(id:string,index:number)=>void;
+  selectionCounts?:ReadonlyMap<string,number>;
 };
 
 /** A controlled layer list. Remount it when switching to another view. */
-export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onReorderLayer}:AuthoringLayerListProps){
+export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onReorderLayer,selectionCounts}:AuthoringLayerListProps){
   const [listState,setListState]=useState(()=>initialLayerListState(layers.length));
   const panelId=useId();
   useEffect(()=>setListState(previous=>observeLayerCount(previous,layers.length)),[layers.length]);
   const names=describeLayerNames(layers);
+  const parts=describeLayerNameParts(layers);
 
   return <aside className={`authoring-layer-list${listState.expanded?' is-expanded':''}`} aria-label="图层列表">
     <button type="button" className="authoring-layer-list__bookmark" aria-expanded={listState.expanded} aria-controls={panelId}
@@ -38,9 +40,11 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
           return <li key={layer.id} className={`authoring-layer-list__item${isCurrent?' is-current':''}`}>
             <div className="authoring-layer-list__row">
               <button type="button" className="authoring-layer-list__select" aria-label={`选择「${name}」`}
-                aria-pressed={isCurrent} title={name} onClick={event=>{if(event.detail<2)onSelect(layer.id);}} onDoubleClick={()=>onEditLayer(layer.id)}>
-                <span className="authoring-layer-list__name">{name}</span>
+                aria-pressed={isCurrent} title={name} onClick={event=>{if(event.detail<2)onSelect(layer.id,{additive:event.ctrlKey||event.metaKey});}} onDoubleClick={()=>onEditLayer(layer.id)}>
+                <span className="authoring-layer-list__name-row"><span className="authoring-layer-list__name">{parts[index]!.name}</span>
+                  {parts[index]!.ordinal&&<span className="authoring-layer-list__ordinal">{parts[index]!.ordinal}</span>}</span>
                 {isCurrent&&<span className="authoring-layer-list__current">当前编辑层</span>}
+                {!!selectionCounts?.get(layer.id)&&<span className="authoring-layer-list__selected">已选 {selectionCounts.get(layer.id)} 个节点</span>}
               </button>
               <button type="button" className="authoring-layer-list__visibility"
                 aria-label={`${layer.visible?'隐藏':'显示'}「${name}」`} title={`${layer.visible?'隐藏':'显示'}此图层`}

@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
+const net=require('node:net');
 const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
 
 async function run(){
@@ -10,7 +11,11 @@ async function run(){
   const root=path.resolve(__dirname,'../..');
   const tempRoot=fs.realpathSync(os.tmpdir());
   const cacheDir=fs.mkdtempSync(path.join(tempRoot,'mailuo-layer-list-vite-'));
-  const server=await createServer({configFile:false,root,cacheDir,server:{host:'127.0.0.1',port:0,strictPort:true}});
+  const freePort=await new Promise((resolve,reject)=>{
+    const probe=net.createServer();probe.once('error',reject);
+    probe.listen(0,'127.0.0.1',()=>{const port=probe.address().port;probe.close(error=>error?reject(error):resolve(port));});
+  });
+  const server=await createServer({configFile:false,root,cacheDir,server:{host:'127.0.0.1',port:freePort,strictPort:true}});
   await server.listen();
   const port=server.httpServer.address().port;
   const url=`http://127.0.0.1:${port}/tests/browser/authoring-layer-list.html`;
@@ -54,6 +59,11 @@ async function run(){
     assert.equal((await read()).currentLayerId,'internal:layer:c','a hidden current layer remains the editing target');
     assert.equal(await third.getAttribute('aria-pressed'),'true');
     assert.equal((await read()).layers[2].visible,false);
+    await second.click({modifiers:['Control']});
+    assert.ok((await read()).events.some(event=>event.action==='select'&&event.id==='internal:layer:b'&&event.additive===true));
+    await page.evaluate(()=>window.layerListTest.setSelectionCounts([['internal:layer:a',2],['internal:layer:c',1]]));
+    await page.getByText('已选 2 个节点',{exact:true}).waitFor();
+    await page.getByText('已选 1 个节点',{exact:true}).waitFor();
     await page.getByRole('button',{name:'编辑「人物 · 同名第 1 个」的名称和定义'}).click();
     const selectionsBeforeDoubleClick=(await read()).events.filter(event=>event.action==='select'&&event.id==='internal:layer:b').length;
     await second.dblclick();
@@ -73,6 +83,20 @@ async function run(){
       [button.textContent,button.getAttribute('aria-label'),button.getAttribute('title')].join(' ')).join('\n'));
     assert.doesNotMatch(accessibleLabels,/internal:layer/,'names and accessible actions must not expose layer IDs');
     assert.equal(await page.locator('input,textarea').count(),0);
+    const longName='这是一条用于检查图层名称过长时仍能辨认不同项目的研究材料记录';
+    await page.evaluate(name=>window.layerListTest.setLayers([
+      {id:'long:one',name,visible:true},{id:'long:two',name,visible:true},
+    ]),longName);
+    const firstLong=page.getByRole('button',{name:`选择「${longName} · 同名第 1 个」`});
+    const secondLong=page.getByRole('button',{name:`选择「${longName} · 同名第 2 个」`});
+    for(const [row,ordinal] of [[firstLong,'同名第 1 个'],[secondLong,'同名第 2 个']]){
+      const badge=row.locator('.authoring-layer-list__ordinal');
+      assert.equal(await badge.innerText(),ordinal);
+      const [parentBox,badgeBox]=await Promise.all([row.boundingBox(),badge.boundingBox()]);
+      assert.ok(badgeBox.x>=parentBox.x&&badgeBox.x+badgeBox.width<=parentBox.x+parentBox.width,'duplicate ordinal must remain visible');
+    }
+    await secondLong.focus();await page.keyboard.press('Enter');
+    assert.equal(await secondLong.getAttribute('aria-pressed'),'true');
     if(process.env.MAILUO_BROWSER_EVIDENCE){
       fs.mkdirSync(process.env.MAILUO_BROWSER_EVIDENCE,{recursive:true});
       await page.screenshot({path:path.join(process.env.MAILUO_BROWSER_EVIDENCE,'authoring-layer-list-expanded.png')});
