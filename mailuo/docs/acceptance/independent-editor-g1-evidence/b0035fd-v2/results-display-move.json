@@ -1,0 +1,7 @@
+[
+  {
+    "name": "display-move",
+    "result": "FAIL",
+    "error": "AssertionError [ERR_ASSERTION]: the preview must identify each affected relation, role, source and navigation\n+ actual - expected\n\n+ [\n+   'letter 的 通信来源',\n+   'review 的 复核来源',\n+   'review 的 档案来源',\n+   'review 的 引文来源'\n+ ]\n- []\n\n    at moveDisplay (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:207:12)\n    at async run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:224:31)"
+  }
+]

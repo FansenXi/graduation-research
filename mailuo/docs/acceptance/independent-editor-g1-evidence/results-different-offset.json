@@ -1,0 +1,7 @@
+[
+  {
+    "name": "different-offset",
+    "result": "FAIL",
+    "error": "AssertionError [ERR_ASSERTION]: node:a:letters must move by (40,30)\n+ actual - expected\n\n  {\n    entityId: 'person:a',\n    fixed: true,\n    id: 'node:a:letters',\n    layerId: 'layer:letters',\n    position: {\n+     x: -240,\n+     y: -120\n-     x: -200,\n-     y: -90\n    }\n  }\n\n    at multi (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:128:38)\n    at async run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:201:31)"
+  }
+]

@@ -1,0 +1,43 @@
+[
+  {
+    "name": "different-offset",
+    "result": "FAIL",
+    "error": "AssertionError [ERR_ASSERTION]: node:a:letters must move by (40,30)\n+ actual - expected\n\n  {\n    entityId: 'person:a',\n    fixed: true,\n    id: 'node:a:letters',\n    layerId: 'layer:letters',\n    position: {\n+     x: -240,\n+     y: -120\n-     x: -200,\n-     y: -90\n    }\n  }\n\n    at multi (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:177:38)\n    at async run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:279:31)"
+  },
+  {
+    "name": "different-drag",
+    "result": "FAIL",
+    "error": "AssertionError [ERR_ASSERTION]: drag must move both selected displays\n    at multi (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:175:14)\n    at async run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:279:31)"
+  },
+  {
+    "name": "same-offset",
+    "result": "PASS"
+  },
+  {
+    "name": "wheel-move",
+    "result": "FAIL",
+    "error": "AssertionError [ERR_ASSERTION]: editing wheel must retain the selected layer\n    at wheel (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:204:12)\n    at async run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:279:31)"
+  },
+  {
+    "name": "wheel-link",
+    "result": "FAIL",
+    "error": "AssertionError [ERR_ASSERTION]: editing wheel must retain the selected layer\n    at wheel (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:204:12)\n    at async run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:279:31)"
+  },
+  {
+    "name": "wheel-explore",
+    "result": "PASS"
+  },
+  {
+    "name": "wheel-no-route",
+    "result": "PASS"
+  },
+  {
+    "name": "visibility",
+    "result": "PASS"
+  },
+  {
+    "name": "display-move",
+    "result": "FAIL",
+    "error": "AssertionError [ERR_ASSERTION]: the preview must identify each affected relation, role, source and navigation\n+ actual - expected\n\n+ [\n+   'letter 的 通信来源',\n+   'review 的 复核来源',\n+   'review 的 档案来源',\n+   'review 的 引文来源'\n+ ]\n- []\n\n    at moveDisplay (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:260:12)\n    at async run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-editor-g1.cjs:279:31)"
+  }
+]

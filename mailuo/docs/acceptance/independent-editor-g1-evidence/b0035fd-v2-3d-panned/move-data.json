@@ -1,0 +1,29 @@
+{
+  "moved": {
+    "id": "node:b:letters",
+    "entityId": "person:b",
+    "layerId": "layer:manuscript",
+    "position": {
+      "x": 240,
+      "y": 80
+    },
+    "fixed": true
+  },
+  "unchanged": {
+    "id": "node:b:people",
+    "entityId": "person:b",
+    "layerId": "layer:people",
+    "position": {
+      "x": 0,
+      "y": 300
+    },
+    "fixed": true
+  },
+  "missingPreview": [
+    "letter 的 通信来源",
+    "review 的 复核来源",
+    "review 的 档案来源",
+    "review 的 引文来源"
+  ],
+  "undo": "restored"
+}
