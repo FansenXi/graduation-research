@@ -21,6 +21,8 @@ import {attachGestures} from './gestures.js';
 import type {GestureHandle} from './gestures.js';
 import {FrameMeter, observeLongTasks} from './frame-stats.js';
 import {LabelLayer} from './LabelLayer.js';
+import {AuthoredEdgeLabels} from './AuthoredEdgeLabels.js';
+import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
 import type {ScreenPositionTable} from './LabelLayer.js';
 import {SpatialHud} from './SpatialHud.js';
 import {DebugPanel} from './DebugPanel.js';
@@ -81,6 +83,7 @@ interface SceneBridgeProps {
   runtime: SpatialRuntime;
   rig:CameraRig;
   adapter:SpatialAdapterResult;
+  authoredEdgeRef:{current:AuthoredEdgeFieldHandle|null};
   quality:QualitySettings;
   motion:MotionConfig;
   reducedMotion:boolean;
@@ -113,6 +116,7 @@ function SceneBridge(props:SceneBridgeProps){
     runtime={props.runtime}
     projection={props.adapter.projection}
     adapter={props.adapter}
+    authoredEdgeRef={props.authoredEdgeRef}
     camera={rig}
     quality={props.quality}
     motion={props.motion}
@@ -169,6 +173,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const debugApiRef=useRef<SpatialDebugApi|null>(null);
   const enterDetailRef=useRef<((recordId?:string)=>void)|null>(null);
   const adapterRef=useRef<SpatialAdapterResult|null>(null);
+  const authoredEdgeRef=useRef<AuthoredEdgeFieldHandle|null>(null);
   const renderIdToEntityRef=useRef(new Map<string,string|undefined>());
   const screenPositionsRef=useRef<ScreenPositionTable>(new Map());
   const labelsRef=useRef<Map<string,LabelRecord>|null>(null);
@@ -1056,6 +1061,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           runtime={runtime}
           rig={rig}
           adapter={adapter}
+          authoredEdgeRef={authoredEdgeRef}
           quality={quality}
           motion={storeMotion}
           reducedMotion={reducedMotion}
@@ -1085,6 +1091,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       screenPositions={screenPositionsRef}
       onVisibleCount={count=>{visibleLabelsRef.current=count;}}
     />
+
+    {adapter.authoredLayers&&<AuthoredEdgeLabels fieldRef={authoredEdgeRef} camera={cameraInstance}/>}
 
     {showCanvas&&<SpatialHud
       runtime={runtime}

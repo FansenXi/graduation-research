@@ -6,7 +6,7 @@ import {ShardedPackReader,loadPackBundle,webAssetLoader} from '../../../packages
 import {mergePresentationPolicy,resolvePresentation,type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
 import {decodeZip} from '../../../packages/archive-engine/src/index.js';
 import {exportPack,importPack,importWorkspaceJson,exportPackArchive,importPackArchive,decodeWorkspaceV2,decodePackArchiveV2,encodePackArchiveV2,type DecodedWorkspaceV2,type PortablePack,type PortablePackV2} from '../../../packages/package-io/src/index.js';
-import {AUTHORED_DISPLAY_KEY,ViewEditor,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
 import {executeViewBatch,preserveWorkspaceEdits} from '../../../packages/workspace-commands/src/index.js';
 
 type ExchangeState={raw:PortablePackV2;baseline:PortablePack};
@@ -31,7 +31,7 @@ export function stageWorkspaceViewEdit(ws:Workspace,edit:WorkspaceViewEdit):Work
   if(edit==='undo'||edit==='redo'){
     if(!editor[edit]())return ws;
   }else{
-    const graph=edit.type==='view.setting'&&edit.key===AUTHORED_DISPLAY_KEY?ws.editor.snapshot:undefined;
+    const graph=edit.type==='view.setting'&&(edit.key===AUTHORED_DISPLAY_KEY||edit.key===AUTHORED_STYLES_KEY)?ws.editor.snapshot:undefined;
     executeViewBatch(editor,[edit],graph);
   }
   const view=editor.view;

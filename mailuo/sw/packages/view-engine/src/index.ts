@@ -1,7 +1,9 @@
 import type {ViewDefinition,ID} from '../../core-model/src/index.js';
 import {AUTHORED_DISPLAY_KEY,inspectAuthoredDisplay,introducedAuthoredDisplayIssues,isAuthoredDisplayMarker,
   moveAuthoredLayer,planAuthoredLayerRemoval,type AuthoredDisplayGraph} from './authored-display.js';
+import {AUTHORED_STYLES_KEY,inspectAuthoredStyles,introducedAuthoredStyleIssues,isAuthoredStylesMarker} from './authored-styles.js';
 export * from './authored-display.js';
+export * from './authored-styles.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
 export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}
   |{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
@@ -16,6 +18,7 @@ export class ViewEditor {
     if(typeof view?.id!=='string'||!view.id.trim()||!view.positions||typeof view.positions!=='object'||Array.isArray(view.positions))throw Error('invalid view');
     for(const [id,p] of Object.entries(view.positions))if(!id||!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))throw Error(`invalid position ${id}`);
     inspectAuthoredDisplay(view);
+    inspectAuthoredStyles(view);
   }
   get view(){return copy(this.current);}
   get canUndo(){return !!this.past.length;}
@@ -37,6 +40,8 @@ export class ViewEditor {
         if(['id','positions'].includes(op.key))throw Error('reserved view setting');
         if(op.key===AUTHORED_DISPLAY_KEY&&Object.hasOwn(next,op.key)&&!isAuthoredDisplayMarker(next[op.key])&&isAuthoredDisplayMarker(op.value))
           throw Error('authoredDisplay field is occupied by an unrecognized value');
+        if(op.key===AUTHORED_STYLES_KEY&&Object.hasOwn(next,op.key)&&!isAuthoredStylesMarker(next[op.key])&&isAuthoredStylesMarker(op.value))
+          throw Error('authoredStyles field is occupied by an unrecognized value');
         next[op.key]=copy(op.value);ids.push(op.key);
       }
     }
@@ -47,6 +52,14 @@ export class ViewEditor {
         if(!graph)throw Error('authoredDisplay edits require the current graph snapshot');
         const introduced=introducedAuthoredDisplayIssues(before.status==='authored'?before.config:undefined,after.config,graph);
         if(introduced.length)throw Error(`authoredDisplay introduces invalid references: ${JSON.stringify(introduced)}`);
+      }
+    }
+    if(ops.some(op=>op.type==='view.setting'&&op.key===AUTHORED_STYLES_KEY)){
+      const before=inspectAuthoredStyles(this.current),after=inspectAuthoredStyles(next);
+      if(after.status==='authored'){
+        if(!graph)throw Error('authoredStyles edits require the current graph snapshot');
+        const introduced=introducedAuthoredStyleIssues(next,before.status==='authored'?before.config:undefined,after.config,graph);
+        if(introduced.length)throw Error(`authoredStyles introduces invalid references: ${JSON.stringify(introduced)}`);
       }
     }
     this.past.push(this.current);this.current=next;this.future=[];this.revision++;

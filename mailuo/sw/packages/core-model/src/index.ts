@@ -71,6 +71,39 @@ export interface AuthoredDisplayConfig {
   relationDisplays:readonly AuthoredRelationDisplay[];
   transitions?:readonly AuthoredLayerTransition[];
 }
+export type AuthoredLabelStage='overview'|'detail'|'selected';
+export interface AuthoredLabelField {fieldId:string;fallback?:string;}
+export interface AuthoredLabelSpec {fields:readonly AuthoredLabelField[];separator?:string;fallback?:string;}
+/** Linear, clamped numeric mapping to screen CSS pixels; missing/non-finite inputs use fallback. */
+export interface AuthoredWidthMapping {fieldId:string;domain:readonly [number,number];rangePx:readonly [number,number];fallback:number;}
+/** Role endpoints describe arrow presentation only; they do not assert historical causality. */
+export type AuthoredDirection='none'|{fromRole:string;toRole:string};
+export interface AuthoredEdgeStyle {
+  /** widthPx is in screen CSS pixels and does not scale with canvas zoom. */
+  line?:'solid'|'dashed'|'dotted';widthPx?:number|AuthoredWidthMapping;color?:string;
+  /** Absolute HSL lightness and separate alpha, both in [0,1]. Colours use #RRGGBB. */
+  lightness?:number;opacity?:number;
+  name?:string;direction?:AuthoredDirection;roleLabels?:boolean;
+}
+export interface AuthoredNodeStyle {
+  shape?:'circle'|'square'|'diamond'|'triangle';fill?:string;stroke?:string;
+  labels?:Partial<Record<AuthoredLabelStage,AuthoredLabelSpec>>;
+}
+/** Match all supplied selectors; field equality requires a present, scalar field value. */
+export interface AuthoredStyleMatch {layerId?:string;typeId?:string;field?:{fieldId:string;equals:string|number|boolean|null};}
+/** Lower priority applies first; ties follow author array order, with later rules winning. */
+export interface AuthoredStyleRule<T> {id:string;priority:number;match:AuthoredStyleMatch;style:T;}
+export interface AuthoredStyleLayer<T> {layerId:string;style:T;}
+export interface AuthoredEdgeDisplayStyle {displayId:string;style?:AuthoredEdgeStyle;branches?:readonly {branchId:string;style:AuthoredEdgeStyle}[];}
+export interface AuthoredNodeDisplayStyle {nodeDisplayId:string;style:AuthoredNodeStyle;}
+/** Each property resolves view default -> layer -> matching rules -> display -> branch. */
+export interface AuthoredStylesConfig {
+  format:'mailuo-authored-styles';version:1;
+  edge?:{defaults?:AuthoredEdgeStyle;layers?:readonly AuthoredStyleLayer<AuthoredEdgeStyle>[];
+    rules?:readonly AuthoredStyleRule<AuthoredEdgeStyle>[];displays?:readonly AuthoredEdgeDisplayStyle[];};
+  node?:{defaults?:AuthoredNodeStyle;layers?:readonly AuthoredStyleLayer<AuthoredNodeStyle>[];
+    rules?:readonly AuthoredStyleRule<AuthoredNodeStyle>[];displays?:readonly AuthoredNodeDisplayStyle[];};
+}
 /** Branch IDs are scoped to a display, and display IDs are scoped to the input view. */
 export interface DisplayTarget {displayId:string;branchId?:string;}
 /** Override payload is opaque: the projector only checks its target. */

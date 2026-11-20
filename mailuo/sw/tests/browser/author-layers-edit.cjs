@@ -49,8 +49,8 @@ async function run(){
     await addObject('person:b',140,180);
     const selectRelation=panel.getByRole('combobox',{name:/^引用已有关系/});
     await selectRelation.selectOption('relation:letter');
-    await panel.getByRole('combobox',{name:/^sender · 甲/}).selectOption({label:'工艺 · 甲'});
-    await panel.getByRole('combobox',{name:/^recipient · 乙/}).selectOption({label:'往来 · 乙'});
+    await panel.getByRole('combobox',{name:/^发件人 · 甲/}).selectOption({label:'工艺 · 甲'});
+    await panel.getByRole('combobox',{name:/^收件人 · 乙/}).selectOption({label:'往来 · 乙'});
     await panel.getByRole('button',{name:'添加关系显示',exact:true}).click();
 
     await page.getByRole('button',{name:'保存工作区',exact:true}).click();

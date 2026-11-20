@@ -78,6 +78,23 @@ export const viewEditCommand=operation('view.edit','Apply an ordered list of edi
   operations:{type:'array',minItems:1,items:{oneOf:Object.values(viewCommandRegistry).map(command=>command.input)}},
 });
 
+const styleKind={enum:['edge','node']};
+const styleTarget={
+  type:'object',required:['scope'],additionalProperties:false,
+  properties:{
+    scope:{enum:['view','layer','rule','display','branch','node-display']},
+    layerId:identifier,ruleId:identifier,displayId:identifier,branchId:identifier,nodeDisplayId:identifier,
+  },
+};
+export const viewStyleSetCommand=operation('view.style.set',
+  'Override one authored style property on the view default, a layer default, an existing field/type rule, one relation display or one branch. The complete authoredStyles configuration is validated before it is written.', ['viewId','target','property','value'],{
+    viewId:identifier,kind:styleKind,target:styleTarget,property:identifier,value:{},
+  });
+export const viewStyleClearCommand=operation('view.style.clear',
+  'Clear one authored style property override so the next inheritance level applies.', ['viewId','target','property'],{
+    viewId:identifier,kind:styleKind,target:styleTarget,property:identifier,
+  });
+
 const contextLists=['sections','memberships','claims','anchors','paths','views'];
 export const contextUpsertCommand=operation(
   'context.upsert','Save a complete research context document. Expected version 0 requires that this context is absent.', ['document'],{

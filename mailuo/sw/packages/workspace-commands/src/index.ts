@@ -1,9 +1,9 @@
 import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
 import type {GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {importWorkspaceJson} from '../../package-io/src/index.js';
-import {ViewEditor,type AuthoredDisplayGraph,type ViewOp} from '../../view-engine/src/index.js';
+import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,inspectAuthoredStyles,type AuthoredDisplayGraph,type AuthoredStyleEdit,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
-import {contextUpsertCommand,graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand} from './registry.js';
+import {contextUpsertCommand,graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {assertDeletionReferences} from './deletion-references.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
@@ -20,13 +20,16 @@ export interface ViewChange {kind:'view';id:string;before:{present:false}|{prese
 export interface ContextChange {kind:'context';id:string;before:{present:false}|{present:true;value:ResearchContextDocument};after:{present:true;value:ResearchContextDocument};versionsAdded:ResearchContextDocument[];}
 export type WorkspaceChange = GraphChange|ViewChange|ContextChange;
 export type ViewEditOperation = {type:'view.edit';viewId:string;operations:ViewOp[]};
+export type ViewStyleSetOperation = {type:'view.style.set';viewId:string;kind?:'edge'|'node';target:AuthoredStyleEdit['target'];property:string;value:unknown};
+export type ViewStyleClearOperation = {type:'view.style.clear';viewId:string;kind?:'edge'|'node';target:AuthoredStyleEdit['target'];property:string};
 export type ContextUpsertOperation = {type:'context.upsert';document:ResearchContextDocument;expectedVersion?:number};
-export type WorkspaceOperation = GraphOperation|ViewEditOperation|ContextUpsertOperation;
+export type WorkspaceOperation = GraphOperation|ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation|ContextUpsertOperation;
 export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];}
 export interface PreparedContextCommit {contexts:ResearchContextDocument[];contextVersions:ResearchContextDocument[];}
 
 export const workspaceCommandContractVersion=1;
-export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewEditCommand,'context.upsert':contextUpsertCommand};
+export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewEditCommand,'view.style.set':viewStyleSetCommand,
+  'view.style.clear':viewStyleClearCommand,'context.upsert':contextUpsertCommand};
 
 function validateKeys(op:Record<string,unknown>,where:string,command:typeof viewEditCommand):void{
   for(const key of Object.keys(op)){
@@ -156,6 +159,37 @@ export function executeViewBatch(editor:ViewEditor,rawOps:unknown,graph?:Authore
   editor.transact(parseViewOperations(rawOps,'operations'),graph);
 }
 
+const styleScopes=['view','layer','rule','display','branch','node-display'] as const;
+const styleTargetFields=['layerId','ruleId','displayId','branchId','nodeDisplayId'] as const;
+function parseStyleTarget(raw:unknown,where:string):AuthoredStyleEdit['target']{
+  const target=object(raw,where);
+  if(typeof target.scope!=='string'||!(styleScopes as readonly string[]).includes(target.scope))
+    throw Error(`${where}.scope must be one of ${styleScopes.join('|')}`);
+  for(const key of Object.keys(target)){
+    if(key!=='scope'&&!(styleTargetFields as readonly string[]).includes(key))throw Error(`${where}.${key} is not supported`);
+  }
+  for(const key of styleTargetFields)if(target[key]!==undefined)nonempty(target[key],`${where}.${key}`);
+  return structuredClone(target) as unknown as AuthoredStyleEdit['target'];
+}
+function parseStyleOperation(op:Record<string,unknown>,where:string,clear:boolean):ViewStyleSetOperation|ViewStyleClearOperation{
+  validateKeys(op,where,clear?viewStyleClearCommand:viewStyleSetCommand);
+  nonempty(op.viewId,`${where}.viewId`);
+  if(op.kind!==undefined&&op.kind!=='edge'&&op.kind!=='node')throw Error(`${where}.kind must be edge or node`);
+  const target=parseStyleTarget(op.target,`${where}.target`);
+  nonempty(op.property,`${where}.property`);
+  if(!clear&&!Object.hasOwn(op,'value'))throw Error(`${where}.value is required`);
+  return structuredClone(clear?{type:'view.style.clear',viewId:op.viewId,kind:op.kind,target,property:op.property}
+    :{type:'view.style.set',viewId:op.viewId,kind:op.kind,target,property:op.property,value:op.value}) as ViewStyleSetOperation|ViewStyleClearOperation;
+}
+/** Shared by the workspace batch and the CLI: one property set/clear keeps every other style value intact. */
+export function applyViewStyleOperation(editor:ViewEditor,op:ViewStyleSetOperation|ViewStyleClearOperation,graph?:AuthoredDisplayGraph):void{
+  const before=inspectAuthoredStyles(editor.view),clear=op.type==='view.style.clear';
+  const next=applyAuthoredStyleEdit(editor.view,{...(op.kind?{kind:op.kind}:{}),clear,target:op.target,property:op.property,
+    ...(clear?{}:{value:op.value})});
+  if(before.status==='authored'&&same(before.config,next))return;
+  editor.transact([{type:'view.setting',key:AUTHORED_STYLES_KEY,value:next}],graph);
+}
+
 function parseWorkspaceOperations(raw:unknown):WorkspaceOperation[]{
   if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
   return raw.map((item,index)=>{
@@ -167,6 +201,8 @@ function parseWorkspaceOperations(raw:unknown):WorkspaceOperation[]{
         throw Error(`${where}.expectedVersion must be a nonnegative finite version`);
       return structuredClone(op) as ContextUpsertOperation;
     }
+    if(op.type==='view.style.set'||op.type==='view.style.clear')
+      return parseStyleOperation(op,where,op.type==='view.style.clear');
     if(op.type!=='view.edit')return parseGraphOperation(op,where);
     validateKeys(op,where,viewEditCommand);
     nonempty(op.viewId,`${where}.viewId`);
@@ -257,7 +293,7 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
   const workspace=structuredClone(input);
   const {editor,views}=importWorkspaceJson(JSON.stringify(workspace),'local.workspace');
   const operations=parseWorkspaceOperations(raw);
-  const graphOperations=operations.filter((op):op is GraphOperation=>op.type!=='view.edit'&&op.type!=='context.upsert');
+  const graphOperations=operations.filter((op):op is GraphOperation=>op.type!=='view.edit'&&op.type!=='view.style.set'&&op.type!=='view.style.clear'&&op.type!=='context.upsert');
   const before=editor.snapshot,beforeSchema=editor.schema.toJSON();
   if(graphOperations.length)executeGraphBatch(editor,graphOperations);
   const after=editor.snapshot,afterSchema=editor.schema.toJSON();
@@ -286,7 +322,8 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
     if(recordTypes.size)schema.recordTypes=updateTypes(schema.recordTypes,afterSchema.recordTypes,recordTypes);
     if(relationTypes.size)schema.relationTypes=updateTypes(schema.relationTypes,afterSchema.relationTypes,relationTypes);
   }
-  const viewOperations=operations.filter((op):op is ViewEditOperation=>op.type==='view.edit');
+  const viewOperations=operations.filter((op):op is ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation=>
+    op.type==='view.edit'||op.type==='view.style.set'||op.type==='view.style.clear');
   if(viewOperations.length){
     const implicit=views.length===0;
     const startingViews=implicit?[{id:'default',positions:{}}]:views;
@@ -295,7 +332,8 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
     for(const op of viewOperations){
       const target=viewEditors.get(op.viewId);
       if(!target)throw Error(`view ${op.viewId} not found`);
-      executeViewBatch(target,op.operations,after);
+      if(op.type==='view.edit')executeViewBatch(target,op.operations,after);
+      else applyViewStyleOperation(target,op,after);
       touched.add(op.viewId);
     }
     const changedViews=new Map<string,ViewDefinition>();
