@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {prepareWorkspaceBatch,workspaceCommandContractVersion,workspaceCommandRegistry} from '../dist/workspace-commands/src/index.js';
+import {workspaceCommandContractVersion,workspaceCommandRegistry} from '../dist/workspace-commands/src/index.js';
+import {decodeWorkspaceV2,parseExactJson} from '../dist/package-io/src/index.js';
+import {prepareAnyWorkspaceBatch} from './workspace-batch.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 import {commitWorkspaceStore,createWorkspaceCheckpoint,createWorkspaceStore,previewWorkspaceRestore,previewWorkspaceStore,readWorkspaceStore,restoreWorkspaceCheckpoint,StaleWorkspaceError} from './workspace-store.mjs';
 
@@ -66,16 +68,23 @@ function argsOf(args){
   return {mode,workspace:values['--workspace'],operations:values['--operations'],output:values['--output']};
 }
 
-async function readJson(path){
-  let data;
+async function readJson(path,{workspace=false,exact=false}={}){
+  let bytes;
   if(path==='-'){
     const chunks=[];
     for await(const chunk of process.stdin)chunks.push(chunk);
-    data=Buffer.concat(chunks).toString('utf8');
+    bytes=Buffer.concat(chunks);
   }else{
-    data=await readFile(path,'utf8');
+    bytes=await readFile(path);
   }
-  try{return JSON.parse(data);}catch(error){throw Error(`invalid JSON in ${path==='-'?'stdin':path}: ${error.message}`);}
+  const data=bytes.toString('utf8');
+  let value;try{value=JSON.parse(data);}catch(error){throw Error(`invalid JSON in ${path==='-'?'stdin':path}: ${error.message}`);}
+  if(exact||(workspace&&(value?.formatVersion==='0.5.2'||value?.exchange?.format==='mailuo-exchange'))){
+    let exact;try{exact=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);}catch{throw Error(`invalid UTF-8 in ${path==='-'?'stdin':path}`);}
+    if(workspace&&value?.formatVersion==='0.5.2')return (await decodeWorkspaceV2(exact)).raw;
+    return parseExactJson(exact,path==='-'?'stdin':path);
+  }
+  return value;
 }
 
 function describeOperations(args){
@@ -86,7 +95,7 @@ function describeOperations(args){
 
 async function updateStore({action,values}){
   const directory=values['--store'];
-  if(action==='init')return createWorkspaceStore(directory,await readJson(values['--workspace']));
+  if(action==='init')return createWorkspaceStore(directory,await readJson(values['--workspace'],{workspace:true}));
   if(action==='show')return readWorkspaceStore(directory);
   const revision=values['--expect-revision'];
   if(!/^(0|[1-9][0-9]*)$/.test(revision))throw Error('invalid expected revision');
@@ -95,7 +104,8 @@ async function updateStore({action,values}){
   if(action==='checkpoint')return createWorkspaceCheckpoint(directory,{...target,name});
   if(action==='preview-restore')return previewWorkspaceRestore(directory,{...target,name});
   if(action==='restore')return restoreWorkspaceCheckpoint(directory,{...target,name});
-  const request={...target,operations:await readJson(values['--operations'])};
+  const {workspace}=await readWorkspaceStore(directory);
+  const request={...target,operations:await readJson(values['--operations'],{exact:workspace.formatVersion==='0.5.2'})};
   if(action==='preview')return previewWorkspaceStore(directory,request);
   return commitWorkspaceStore(directory,request);
 }
@@ -118,8 +128,9 @@ async function main(){
       const normalize=path=>process.platform==='win32'?resolve(path).toLowerCase():resolve(path);
       if(normalize(args.workspace)===normalize(args.output))throw Error('output must differ from workspace input');
     }
-    const [base,operations]=await Promise.all([readJson(args.workspace),readJson(args.operations)]);
-    const prepared=prepareWorkspaceBatch(base,operations);
+    const base=await readJson(args.workspace,{workspace:true});
+    const operations=await readJson(args.operations,{exact:base?.formatVersion==='0.5.2'});
+    const prepared=await prepareAnyWorkspaceBatch(base,operations);
     const warning=args.mode==='apply'?await publishNewFile(args.output,JSON.stringify(prepared.workspace,null,2)+'\n'):undefined;
     process.stdout.write(JSON.stringify({ok:true,...(args.mode==='apply'?{output:resolve(args.output)}:{}),...(warning?{warning}:{}),changes:prepared.changes})+'\n');
   }catch(error){

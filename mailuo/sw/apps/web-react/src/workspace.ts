@@ -4,11 +4,13 @@ import type {DataOrganization,GraphSnapshot,ViewDefinition} from '../../../packa
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {ShardedPackReader,loadPackBundle,webAssetLoader} from '../../../packages/data-engine/src/index.js';
 import {mergePresentationPolicy,resolvePresentation,type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
-import {exportPack,importPack,importWorkspaceJson,exportPackArchive,importPackArchive,type PortablePack} from '../../../packages/package-io/src/index.js';
+import {decodeZip} from '../../../packages/archive-engine/src/index.js';
+import {exportPack,importPack,importWorkspaceJson,exportPackArchive,importPackArchive,decodeWorkspaceV2,decodePackArchiveV2,encodePackArchiveV2,type DecodedWorkspaceV2,type PortablePack,type PortablePackV2} from '../../../packages/package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,ViewEditor,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
-import {executeViewBatch} from '../../../packages/workspace-commands/src/index.js';
+import {executeViewBatch,preserveWorkspaceEdits} from '../../../packages/workspace-commands/src/index.js';
 
-export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[]};
+type ExchangeState={raw:PortablePackV2;baseline:PortablePack};
+export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];exchangeState?:ExchangeState};
 export type WorkspaceViewEdit=ViewOp|'undo'|'redo';
 export const contextReferences=(snapshot:GraphSnapshot)=>({
   recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys()),
@@ -137,6 +139,7 @@ type SavedWorkspace={
   session:ReturnType<WorkspaceEditor['exportSession']>;
   viewSession:ViewSession;otherViewSessions?:ViewSession[];activeViewIndex?:number;
   organization?:DataOrganization|null;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];
+  exchangeState?:ExchangeState;
 };
 let pendingSave=Promise.resolve();
 export function saveLocal(workspace:Workspace):Promise<void>{
@@ -145,6 +148,7 @@ export function saveLocal(workspace:Workspace):Promise<void>{
     session:workspace.editor.exportSession(),viewSession:workspace.viewEditor.exportSession(),
     organization:workspace.organization??null,contexts:workspace.contexts??[],contextVersions:workspace.contextVersions,
   };
+  if(workspace.exchangeState)data.exchangeState=workspace.exchangeState;
   if(workspace.viewEditors.length>1){
     data.activeViewIndex=workspace.viewEditors.indexOf(workspace.viewEditor);
     data.otherViewSessions=workspace.viewEditors.filter(editor=>editor!==workspace.viewEditor).map(editor=>editor.exportSession());
@@ -182,7 +186,7 @@ export async function restoreLocal():Promise<Workspace|null>{
   let organization=value.organization??undefined;
   let contexts:ResearchContextDocument[]|undefined;
   const legacyPack=packName??(!workspaceId&&value.id===undefined?DEFAULT_PACK:null);
-  if(legacyPack){
+  if(legacyPack&&!value.exchangeState){
     try{
       const bundle=await loadPackBundle(packLoader(legacyPack));
       upgradeViewPolicy(viewEditor,bundle.view);
@@ -196,7 +200,7 @@ export async function restoreLocal():Promise<Workspace|null>{
   if(value.contexts!==undefined)contexts=parseResearchContextDocuments(value.contexts,contextReferences(editor.snapshot));
   return {id:value.id??legacyPack??'local.workspace',implicitView:value.implicitView??false,
     editor,view,viewEditor,viewEditors,presentation:workspacePresentation(editor,view),organization,contexts,
-    contextVersions:readContextVersions(value.contextVersions)};
+    contextVersions:readContextVersions(value.contextVersions),exchangeState:value.exchangeState};
 }
 function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
   const request=indexedDB.open(STORE,1);
@@ -217,15 +221,32 @@ function workspaceFromImported(imported:ReturnType<typeof importPack>):Workspace
   return {...createWorkspace(imported.id,imported.editor,imported.views,imported.organization,contexts),
     contextVersions:readContextVersions(imported.contextVersions)};
 }
-export function parseWorkspace(textValue:string):Workspace{return workspaceFromImported(importWorkspaceJson(textValue,localId));}
-export function downloadWorkspace(ws:Workspace){const blob=new Blob([JSON.stringify(serializeWorkspace(ws),null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='mailuo-workspace.json';link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
-
-export function parseWorkspaceArchive(bytes:Uint8Array):Workspace{
-  const imported=importPackArchive(bytes);
-  return workspaceFromImported(imported);
+function workspaceFromExchange(exchange:DecodedWorkspaceV2):Workspace{
+  const ws=workspaceFromImported({...exchange,id:exchange.raw.id});
+  const baseline=structuredClone(serializeWorkspace(ws));
+  return {...ws,exchangeState:{raw:exchange.raw,baseline}};
 }
-export function downloadWorkspaceArchive(ws:Workspace){
-  const archive=exportPackArchive(serializeWorkspace(ws));
+export async function parseWorkspace(textValue:string):Promise<Workspace>{
+  const format=JSON.parse(textValue);
+  if(format?.format==='mailuo-workspace'&&format.formatVersion==='0.5.2'){
+    return workspaceFromExchange(await decodeWorkspaceV2(textValue));
+  }
+  return workspaceFromImported(importWorkspaceJson(textValue,localId));
+}
+
+export async function parseWorkspaceArchive(bytes:Uint8Array):Promise<Workspace>{
+  const manifest=decodeZip(bytes)['manifest.json'];
+  if(manifest&&JSON.parse(manifest)?.version===2){
+    return workspaceFromExchange(await decodePackArchiveV2(bytes));
+  }
+  return workspaceFromImported(importPackArchive(bytes));
+}
+export async function downloadWorkspaceArchive(ws:Workspace){
+  const current=serializeWorkspace(ws);
+  const exchange=ws.exchangeState;
+  const archive=exchange
+    ?await encodePackArchiveV2(preserveWorkspaceEdits(exchange.raw,exchange.baseline,current))
+    :exportPackArchive(current);
   const safeCopy=new Uint8Array(archive.length);safeCopy.set(archive);const blob=new Blob([safeCopy.buffer],{type:'application/zip'});
   const url=URL.createObjectURL(blob);const anchor=document.createElement('a');anchor.href=url;anchor.download='mailuo-workspace.atlas.zip';anchor.click();
   window.setTimeout(()=>URL.revokeObjectURL(url),2000);

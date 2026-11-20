@@ -4,8 +4,9 @@ export class ShardedPackReader implements PackReader {
   private cache = new Map<string, unknown[]>();
   private recordIndex: Record<string,{file:string,typeId:string}> | null = null;
   private validatedIndex=false;
-  constructor(public readonly manifest:DatasetManifest, private readonly loader:AssetLoader) {
-    if(manifest.format!=='mailuo-pack'||!/^0\.5\./.test(manifest.formatVersion)||!Array.isArray(manifest.files)||!manifest.indexes?.recordId)throw Error('unsupported or invalid data manifest');
+  constructor(public readonly manifest:DatasetManifest, private readonly loader:AssetLoader, options:{allowV06?:boolean}={}) {
+    const supported=/^0\.5\./.test(manifest.formatVersion)||(options.allowV06===true&&manifest.formatVersion==='0.6.0');
+    if(manifest.format!=='mailuo-pack'||!supported||!Array.isArray(manifest.files)||!manifest.indexes?.recordId)throw Error('unsupported or invalid data manifest');
   }
   private async rows(path:string):Promise<unknown[]> {
     if (!this.cache.has(path)) {

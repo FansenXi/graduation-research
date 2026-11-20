@@ -11,6 +11,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const cli=join(root,'tools/workspace-pack.mjs');
 const temp=await mkdtemp(join(tmpdir(),'mailuo-pack-test-'));
 const run=(...args)=>{
+  if(args[0]==='convert')args.push('--version','1');
   const result=spawnSync(process.execPath,[cli,...args],{cwd:root,encoding:'utf8'});
   let body;
   try{body=JSON.parse(result.status===0?result.stdout:result.stderr);}catch{throw Error(`invalid CLI response ${result.status}: ${result.stdout} ${result.stderr}`);}
