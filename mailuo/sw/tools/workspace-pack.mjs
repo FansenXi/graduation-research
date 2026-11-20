@@ -10,6 +10,7 @@ import {validateGraphFieldReferences} from '../dist/command-engine/src/index.js'
 import {importPack,importPackArchive,exportPackArchive,decodeWorkspaceV2,encodePackArchiveV2,decodePackArchiveV2,safeExchangePath,decodeExchangeBytes} from '../dist/package-io/src/index.js';
 import {decodeZip} from '../dist/archive-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../dist/context-engine/src/index.js';
+import {assertGenericWritePreservesSnapshot} from './snapshot-write-guard.mjs';
 
 const usage=`Usage:
   node tools/workspace-pack.mjs convert --input PATH --output NEW_PATH --to workspace|archive|pack [--version 1|2] [--id ID] [--allow-loss]
@@ -504,6 +505,10 @@ async function main(){
     const checked=await verifyShards(info,{rebuild:args.mode==='rebuild-index'});
     let output;
     if(args.mode==='rebuild-index'){
+      if(info.manifest.formatVersion==='0.6.0'){
+        const meta=parse(info.read(info.manifest.exchange),info.manifest.exchange);
+        assertGenericWritePreservesSnapshot(meta?.workspaceExtras);
+      }
       output=await destinationPath(args['--output'],snapshot.dir,true);
       snapshot.files.set(info.indexPath,Buffer.from(json(checked.rebuilt)));
       await writeNewDirectory(output,snapshot);
@@ -519,6 +524,7 @@ async function main(){
       else await writeNewFile(output,decodeExchangeBytes(origin.base64,`origin ${origin.name}`));
       process.stdout.write(json({ok:true,operation:'restore-original',source:input.source,output,origin:origin.kind}));return;
     }
+    assertGenericWritePreservesSnapshot(input.pack);
     const target=args['--to'];
     if(target==='workspace'){
       const text=json(input.pack);await decodeWorkspaceV2(text);await writeNewFile(output,text);

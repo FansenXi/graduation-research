@@ -463,7 +463,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const handle=attachGestures(container,{
       getMotion:()=>motionRef.current,
       callbacks:{
-        zoom:(factor,anchor)=>{userInteractedRef.current=true;rigRef.current?.zoomAt(factor,anchor);},
+        zoom:(factor,anchor)=>{userInteractedRef.current=true;rigRef.current?.zoomAt(factor,anchor);propsRef.current.onLayerZoomInput?.(factor);},
         pan:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.panBy(dx,dy);},
         orbit:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.orbitBy(dx,dy);},
         interrupt:()=>{rigRef.current?.interrupt();},

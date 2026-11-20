@@ -2,6 +2,7 @@ import type {AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/ind
 import {importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments} from '../../context-engine/src/index.js';
+import {opaqueDeletionReferences} from './deletion-opaque-references.js';
 
 export interface NodeDeletionOperation {type:'record.delete-linked';id:string;expectedRevision?:number;}
 export type NodeDeletionBlocker =
@@ -30,11 +31,6 @@ export interface NodeDeletionPreview {
 }
 
 function isObject(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==='object'&&!Array.isArray(v);}
-function containsExact(value:unknown,values:Set<string>):boolean{
-  if(typeof value==='string')return values.has(value);
-  if(Array.isArray(value))return value.some(item=>containsExact(item,values));
-  return isObject(value)&&Object.values(value).some(item=>containsExact(item,values));
-}
 function label(value:unknown,fallback:string):string{return typeof value==='string'&&value.trim()?value:fallback;}
 
 /** Build a plan without touching input, histories, sources or citations. */
@@ -87,23 +83,15 @@ export function planNodeDeletion(input:unknown,operation:NodeDeletionOperation):
       relationIds:new Set([...graph.relations.keys()].filter(id=>!deletedRelationIds.has(id))),sourceIds:new Set(graph.sources.keys())});}
     catch(error){blockers.push({kind:'resource-reference',message:`研究语境仍有引用。${error instanceof Error?error.message:String(error)}`});}
   }
-  if(isObject(input.mailuoLocalSnapshot)&&input.mailuoLocalSnapshot.format==='mailuo-local-snapshot-session'&&input.mailuoLocalSnapshot.version===1)
-    blockers.push({kind:'opaque-resource',resource:'mailuoLocalSnapshot'});
   const affectedEntityIds=new Set([record.id,...deletedRelationIds]);
-  const knownRoot=new Set(['format','formatVersion','id','schema','records','relations','sources','views','contexts','contextVersions',
-    'organization','citations','sourceVersions','exchange','mailuoLocalSnapshot']);
-  for(const [key,value] of Object.entries(input))if(!knownRoot.has(key)&&containsExact(value,affectedEntityIds))
-    blockers.push({kind:'opaque-resource',resource:`workspace.${key}`});
+  const nonBranchIds=new Set(affectedEntityIds),allBranchIds=new Set<string>();
+  const removedIdsByView=new Map<string,Set<string>>();
+  const plannedViews=new Map<string,ViewDefinition>();
   const viewOps:unknown[]=[],affectedViews:NodeDeletionView[]=[];
   for(const view of views){
     const inspection=inspectAuthoredDisplay(view),edits:unknown[]=[];
     const removedIds=new Set<string>(),removedDisplays=new Set<string>(),branches:NodeDeletionView['branches']=[],transitionIds:string[]=[];
     let nodes:NodeDeletionView['nodes']=[];
-    if(inspection.status==='occupied'&&containsExact(view.authoredDisplay,affectedEntityIds))
-      blockers.push({kind:'opaque-resource',resource:`view:${view.id}.authoredDisplay`});
-    const knownView=new Set(['id','label','positions','authoredDisplay','authoredStyles','semanticProjection','spatial','crossScaleAnchors']);
-    for(const [key,value] of Object.entries(view))if(!knownView.has(key)&&containsExact(value,affectedEntityIds))
-      blockers.push({kind:'opaque-resource',resource:`view:${view.id}.${key}`});
     if(inspection.status==='authored'){
       const config=inspection.config,layers=new Map(config.layers.map(layer=>[layer.id,layer.name]));
       nodes=config.nodeDisplays.filter(node=>node.entityId===record.id).map(node=>({id:node.id,layerId:node.layerId,layerName:layers.get(node.layerId)??node.layerId}));
@@ -128,8 +116,6 @@ export function planNodeDeletion(input:unknown,operation:NodeDeletionOperation):
           relationDisplays:nextDisplays,...(transitions?{transitions}:{})}});
         const styles=inspectAuthoredStyles(view);
         const removedBranchKeys=new Set(branches.map(item=>JSON.stringify([item.displayId,item.branchId])));
-        const removedRefs=new Set([...removedIds,...removedDisplays,...branches.map(item=>item.branchId)]);
-        if(styles.status==='occupied'&&containsExact(view.authoredStyles,removedRefs))blockers.push({kind:'opaque-resource',resource:`view:${view.id}.authoredStyles`});
         if(styles.status==='authored'){
           const old=styles.config,next:AuthoredStylesConfig={...old,
             ...(old.node?{node:{...old.node,...(old.node.displays?{displays:old.node.displays.filter(item=>!removedIds.has(item.nodeDisplayId))}:{})}}:{}),
@@ -140,12 +126,34 @@ export function planNodeDeletion(input:unknown,operation:NodeDeletionOperation):
         }
       }
     }
+    const viewRemovedIds=new Set([...removedIds,...removedDisplays,...branches.map(item=>item.branchId),...transitionIds]);
+    removedIdsByView.set(view.id,viewRemovedIds);
+    for(const id of [...removedIds,...removedDisplays,...transitionIds])nonBranchIds.add(id);
+    for(const branch of branches)allBranchIds.add(branch.branchId);
     if(Object.hasOwn(view.positions,record.id))edits.push({type:'position.remove',id:record.id});
     if(edits.length){
       viewOps.push({type:'view.edit',viewId:view.id,operations:edits});
       affectedViews.push({viewId:view.id,label:label(view.label,view.id),nodeDisplayIds:nodes.map(node=>node.id),nodes,branches,transitionIds});
+      const next=structuredClone(view);
+      for(const edit of edits){
+        if(!isObject(edit))throw Error('invalid planned view edit');
+        if(edit.type==='view.setting'&&typeof edit.key==='string')next[edit.key]=structuredClone(edit.value);
+        else if(edit.type==='position.remove'&&typeof edit.id==='string')delete next.positions[edit.id];
+        else throw Error('unsupported planned view edit');
+      }
+      plannedViews.set(view.id,next);
     }
   }
+  // Scan the complete proposed result. The candidate never replaces the input or its history.
+  const candidate=structuredClone(input);
+  candidate.records=(candidate.records as {id:string}[]).filter(item=>item.id!==record.id);
+  const updates=new Map<string,unknown>();
+  for(const raw of graphOps)if(isObject(raw)&&raw.type==='relation.upsert'&&isObject(raw.value)&&typeof raw.value.id==='string')
+    updates.set(raw.value.id,raw.value);
+  candidate.relations=(candidate.relations as {id:string}[]).filter(item=>!deletedRelationIds.has(item.id)).map(item=>updates.get(item.id)??item);
+  if(Array.isArray(candidate.views))candidate.views=candidate.views.map(item=>isObject(item)&&typeof item.id==='string'?plannedViews.get(item.id)??item:item);
+  for(const resource of opaqueDeletionReferences(input,candidate,affectedEntityIds,removedIdsByView,allBranchIds,nonBranchIds,record.id))
+    blockers.push({kind:'opaque-resource',resource});
   graphOps.push({type:'record.delete',id:record.id,...(operation.expectedRevision!==undefined?{expectedRevision:operation.expectedRevision}:{})});
   const relatedNodes=[...new Map(relations.flatMap(relation=>relation.remainingParticipants).map(item=>[item.id,item])).values()];
   return {operation:structuredClone(operation),recordId:record.id,recordLabel:label(record.fields.name,record.id),relations,relatedNodes,views:affectedViews,

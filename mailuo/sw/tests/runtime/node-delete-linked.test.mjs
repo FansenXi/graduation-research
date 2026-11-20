@@ -1,14 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile, writeFile, rm, access} from 'node:fs/promises';
+import {mkdtemp, readFile, writeFile, rm, access, realpath} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,basename,dirname} from 'node:path';
 import * as commands from '../../dist/workspace-commands/src/index.js';
 import {createWorkspaceStore,previewWorkspaceStore,commitWorkspaceStore,readWorkspaceStore} from '../../tools/workspace-store.mjs';
 
 const fixture = JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json', import.meta.url), 'utf8'));
+async function cleanup(temp){
+  const target=await realpath(temp),root=await realpath(tmpdir());
+  assert.equal(dirname(target).toLowerCase(),root.toLowerCase());assert.ok(basename(target).startsWith('mailuo-delete-'));
+  await rm(target,{recursive:true,force:true});
+}
 const op = {type:'record.delete-linked', id:'person:b', expectedRevision:0};
 function sample(){
   const w=structuredClone(fixture);
@@ -109,9 +114,9 @@ test('research context references and opaque resources block without changing th
   assert.ok(plan.blockers.some(b=>b.kind==='resource-reference'&&/研究语境/.test(b.message)),JSON.stringify(plan.blockers));
   assert.deepEqual(before,original);
   const opaque=sample();opaque.extra={customRefs:['person:b']};
-  assert.ok(commands.previewNodeDeletion(opaque,op).blockers.some(b=>b.kind==='opaque-resource'&&b.resource==='workspace.extra'));
+  assert.ok(commands.previewNodeDeletion(opaque,op).blockers.some(b=>b.kind==='opaque-resource'&&b.resource.startsWith('workspace.extra')));
   const snapshot=sample();snapshot.mailuoLocalSnapshot={format:'mailuo-local-snapshot-session',version:1};
-  assert.ok(commands.previewNodeDeletion(snapshot,op).blockers.some(b=>b.kind==='opaque-resource'&&b.resource==='mailuoLocalSnapshot'));
+  assert.ok(commands.previewNodeDeletion(snapshot,op).blockers.some(b=>b.kind==='opaque-resource'&&b.resource==='workspace.mailuoLocalSnapshot'));
   before.citations.push({id:'citation:b',target:{kind:'record',id:'person:b'}});
   const combined=commands.previewNodeDeletion(before,op);
   assert.ok(combined.blockers.some(b=>b.kind==='resource-reference'&&/研究语境/.test(b.message)));
@@ -217,7 +222,135 @@ test('V2 dispatch validates the real version and preserves opaque resources and 
     assert.equal(JSON.parse(pre.stdout).deletionPreviews[0].canCommit,true);
     const apply=run('apply','--workspace',input,'--operations',ops,'--output',output);assert.equal(apply.status,0,apply.stderr);
     assert.deepEqual(JSON.parse(await readFile(output,'utf8')),staged.workspace);
-  }finally{await rm(temp,{recursive:true,force:true});}
+  }finally{await cleanup(temp);}
+});
+
+test('V2 deletion blocks unknown snapshot versions and unrecognized references inside known resources',async()=>{
+  const make=()=>({...sample(),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1}});
+  const cases=[
+    ['workspace.mailuoLocalSnapshot',w=>{w.mailuoLocalSnapshot={format:'mailuo-local-snapshot-session',version:2,session:{opaque:true}};}],
+    ['workspace.extra',w=>{w.extra={'person:b':{color:'red'}};}],
+    ['workspace.extra',w=>{w.extra={targetDisplay:'node:b:letters'};}],
+    ['workspace.extra',w=>{w.extra={targetBranch:'recipient'};}],
+    ['workspace.extra',w=>{w.extra={targetTransition:'route:b'};}],
+    ['workspace.records.0.legacy',w=>{w.records[0].legacy={customReferences:['person:b']};}],
+    ['workspace.relations.0.legacy',w=>{w.relations[0].legacy={customReferences:['person:b']};}],
+    ['workspace.sources.0.customReferences',w=>{w.sources[0].customReferences=['person:b'];}],
+    ['workspace.views.0.authoredDisplay.layers.0.customReferences',w=>{w.views[0].authoredDisplay.layers[0].customReferences=['person:b'];}],
+    ['workspace.schema.recordTypes.0.customReferences',w=>{w.schema.recordTypes[0].customReferences=['person:b'];}],
+    ['workspace.schema.recordTypes.0.fields.0.validation.customReferences',w=>{
+      w.schema.recordTypes[0].fields[0].validation={customReferences:['person:b']};}],
+    ['workspace.organization.lineages.0.customReferences',w=>{
+      w.organization={version:1,lineages:[{id:'lineage:one',skeletonIds:['person:a'],steps:[],customReferences:['person:b']}]};}],
+    ['workspace.contexts.0.context.customReferences',w=>{
+      w.contexts=[{format:'mailuo-research-context',formatVersion:'0.1',context:{id:'ctx',typeId:'test',label:'test',
+        focusRecordIds:['person:a'],macroAnchorIds:['person:a','person:c'],status:'draft',author:'test',version:1,
+        createdAt:'2026-01-01',updatedAt:'2026-01-01',customReferences:['person:b']},
+        sections:[],memberships:[],claims:[],anchors:[],paths:[],views:[]}];}],
+    ['workspace.citations.0.target.customReferences',w=>{w.citations[0].target.customReferences=['person:b'];}],
+    ['workspace.citations.0.target.id',w=>{w.citations[0].target={kind:'future-kind',id:'person:b'};}],
+    ['workspace.sourceVersions.0.pages.0.customReferences',w=>{w.sourceVersions=[{sourceId:'source:letter',versionId:'v1',
+      pages:[{pageId:'1',text:'合成正文',customReferences:['person:b']}]}];}],
+  ];
+  for(const [resource,mutate] of cases){
+    const before=make();mutate(before);const original=structuredClone(before);
+    const plan=await commands.previewNodeDeletionV2(before,op);
+    assert.ok(plan.blockers.some(item=>item.kind==='opaque-resource'&&item.resource.startsWith(resource)),`${resource}: ${JSON.stringify(plan.blockers)}`);
+    assert.equal(plan.canCommit,false,resource);
+    await assert.rejects(commands.stageNodeDeletionV2(before,plan),/unresolved/);
+    assert.deepEqual(before,original,resource);
+  }
+  const unrelated=make();unrelated.extra={preserve:{'person:a':{targetDisplay:'node:a:letters'}}};
+  unrelated.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,
+    edge:{defaults:{direction:{fromRole:'sender',toRole:'recipient'}}}};
+  unrelated.views[0].semanticProjection={granularityField:'name',overviewTiers:['person'],
+    rules:[{id:'recipient',enterZoom:0,exitZoom:0,allowedTiers:['person']}],portalLinks:{}};
+  unrelated.views[1].authoredDisplay.nodeDisplays.find(item=>item.entityId==='person:c').id='node:b:letters';
+  unrelated.views[1].authoredDisplay.relationDisplays[0].branches.find(item=>item.participantId==='person:c').nodeDisplayId='node:b:letters';
+  unrelated.views[1].authoredDisplay.relationDisplays[0].branches.find(item=>item.participantId==='person:c').id='recipient';
+  unrelated.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'1',text:'person:b'}]}];
+  unrelated.contextVersions=[{format:'mailuo-research-context',formatVersion:'0.1',context:{id:'archived',typeId:'test',label:'history',
+    focusRecordIds:['person:b'],macroAnchorIds:['person:a','person:c'],status:'draft',author:'test',version:1,
+    createdAt:'2026-01-01',updatedAt:'2026-01-01',customReferences:['person:b']},
+    sections:[],memberships:[],claims:[],anchors:[],paths:[],views:[]}];
+  const safe=await commands.previewNodeDeletionV2(unrelated,op);
+  assert.equal(safe.canCommit,true,JSON.stringify(safe.blockers));
+  const out=(await commands.stageNodeDeletionV2(unrelated,safe)).workspace;
+  assert.deepEqual(out.extra,unrelated.extra);assert.deepEqual(out.contextVersions,unrelated.contextVersions);
+  assert.deepEqual(out.sourceVersions,unrelated.sourceVersions);
+});
+
+test('V2 CLI refuses unknown references without changing the source or creating output',async()=>{
+  const temp=await mkdtemp(join(tmpdir(),'mailuo-delete-opaque-cli-'));
+  try{
+    const before={...sample(),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1},
+      extra:{'person:b':{targetDisplay:'node:b:letters'}}};
+    const input=join(temp,'in.json'),ops=join(temp,'ops.json'),output=join(temp,'out.json');
+    const bytes=Buffer.from(JSON.stringify(before));await writeFile(input,bytes);await writeFile(ops,JSON.stringify([op]));
+    const run=(...args)=>spawnSync(process.execPath,['tools/workspace-edit.mjs',...args],{encoding:'utf8'});
+    const preview=run('preview','--workspace',input,'--operations',ops);assert.equal(preview.status,0,preview.stderr);
+    const result=JSON.parse(preview.stdout);assert.equal(result.blocked,true);
+    assert.ok(result.deletionPreviews[0].blockers.some(item=>item.kind==='opaque-resource'&&item.resource.startsWith('workspace.extra')));
+    const apply=run('apply','--workspace',input,'--operations',ops,'--output',output);
+    assert.notEqual(apply.status,0);assert.match(apply.stderr,/workspace.extra/);
+    assert.deepEqual(await readFile(input),bytes);await assert.rejects(access(output));
+  }finally{await cleanup(temp);}
+});
+
+test('deletion of a real exported named snapshot is previewable but cannot be written',async()=>{
+  const temp=await mkdtemp(join(tmpdir(),'mailuo-delete-snapshot-'));
+  try{
+    const original=await readFile(new URL('./fixtures/named-snapshot-gui.json',import.meta.url));
+    const input=join(temp,'snapshot.json'),ops=join(temp,'ops.json'),output=join(temp,'out.json');
+    await writeFile(input,original);await writeFile(ops,JSON.stringify([op]));
+    const run=(...args)=>spawnSync(process.execPath,['tools/workspace-edit.mjs',...args],{encoding:'utf8'});
+    const preview=run('preview','--workspace',input,'--operations',ops);assert.equal(preview.status,0,preview.stderr);
+    assert.equal(JSON.parse(preview.stdout).blocked,true);
+    const apply=run('apply','--workspace',input,'--operations',ops,'--output',output);
+    assert.notEqual(apply.status,0);assert.match(apply.stderr,/named snapshot.*browser/i);
+    assert.deepEqual(await readFile(input),original);await assert.rejects(access(output));
+  }finally{await cleanup(temp);}
+});
+
+test('organization skeleton and base relation references block deletion',async()=>{
+  const skeleton={...sample(),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1},
+    organization:{version:1,lineages:[{id:'lineage',skeletonIds:['person:b'],steps:[]}]}};
+  const p1=await commands.previewNodeDeletionV2(skeleton,op);
+  assert.equal(p1.canCommit,false);assert.ok(p1.blockers.some(b=>/organization|研究脉络/.test(b.resource??b.message??'')));
+  const binary={...binarySample(),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1},
+    organization:{version:1,lineages:[{id:'lineage',skeletonIds:['person:a'],baseRelationIds:['relation:letter'],steps:[]}]}};
+  const p2=await commands.previewNodeDeletionV2(binary,op);
+  assert.equal(p2.canCommit,false);assert.ok(p2.blockers.some(b=>/organization|研究脉络/.test(b.resource??b.message??'')));
+  await assert.rejects(commands.stageNodeDeletionV2(binary,p2),/unresolved/);
+  assert.equal(binary.relations[0].id,'relation:letter');assert.equal(binary.sources[0].id,'source:letter');
+});
+
+test('declared text fields and source titles are not treated as identity references',async()=>{
+  const cases=[
+    w=>{w.records[0].fields.name='recipient';},
+    w=>{w.relations[0].fields.alias='recipient';},
+    w=>{w.sources[0].title='recipient';},
+    w=>{w.records[0].fields.name='person:b';},
+    w=>{w.relations[0].fields.alias='person:b';},
+    w=>{w.sources[0].title='person:b';},
+    w=>{w.sources[0].note='recipient';},
+    w=>{w.views[0].label='person:b';},
+    w=>{w.views[0].authoredDisplay.layers[0].name='recipient';},
+    w=>{w.schema.recordTypes[0].label='recipient';},
+    w=>{w.organization={version:1,lineages:[{id:'lineage',label:'person:b',skeletonIds:['person:a'],steps:[]}]};},
+    w=>{w.contexts=[{format:'mailuo-research-context',formatVersion:'0.1',context:{id:'ctx',typeId:'test',label:'recipient',
+      focusRecordIds:['person:a'],macroAnchorIds:['person:a','person:c'],status:'draft',author:'test',version:1,
+      createdAt:'2026-01-01',updatedAt:'2026-01-01'},sections:[],memberships:[],claims:[],anchors:[],paths:[],views:[]}];},
+  ];
+  for(const mutate of cases){
+    const before={...sample(),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1}};
+    mutate(before);const plan=await commands.previewNodeDeletionV2(before,op);
+    assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+    const after=(await commands.stageNodeDeletionV2(before,plan)).workspace;
+    assert.deepEqual(after.records[0],before.records[0]);
+    assert.deepEqual(after.relations[0].fields,before.relations[0].fields);
+    assert.deepEqual(after.sources,before.sources);
+  }
 });
 
 test('CLI preview and atomic store share the deletion operation, concurrency and idempotency',async()=>{
@@ -251,5 +384,5 @@ test('CLI preview and atomic store share the deletion operation, concurrency and
     await assert.rejects(commitWorkspaceStore(blockedStore,{expectedRevision:0,requestId:'blocked',operations:[op]}),/citation-target/);
     assert.equal((await readWorkspaceStore(blockedStore)).revision,0);
     assert.deepEqual((await readWorkspaceStore(blockedStore)).workspace,blocked);
-  }finally{await rm(temp,{recursive:true,force:true});}
+  }finally{await cleanup(temp);}
 });
