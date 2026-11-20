@@ -506,14 +506,21 @@ async function prepareNodeDeletionBatchV3(base:unknown,operation:NodeDeletionBat
 
 /** Preview the whole selection without exposing or publishing intermediate workspace states. */
 export async function previewNodeDeletionBatchV3(base:unknown,operation:NodeDeletionBatchOperation):Promise<NodeDeletionBatchPreview>{
-  return (await prepareNodeDeletionBatchV3(base,operation)).plan;
+  assertPreservableJson(base);assertPreservableJson(operation,'operation');
+  const capturedBase=structuredClone(base),capturedOperation=structuredClone(operation);
+  const result=await prepareNodeDeletionBatchV3(capturedBase,capturedOperation);
+  if(!same(base,capturedBase)||!same(operation,capturedOperation))throw Error('workspace or deletion request changed during preview');
+  return result.plan;
 }
 
 /** A batch is committed only after the complete preview still matches its original baseline. */
 export async function stageNodeDeletionBatchV3(base:unknown,preview:NodeDeletionBatchPreview){
-  if(!same(base,preview.baseline))throw Error('workspace changed since deletion preview');
-  const prepared=await prepareNodeDeletionBatchV3(base,preview.operation);
-  if(!same(preview,prepared.plan))throw Error('deletion preview changed');
+  assertPreservableJson(base);assertPreservableJson(preview,'preview');
+  const capturedBase=structuredClone(base),capturedPreview=structuredClone(preview);
+  if(!same(capturedBase,capturedPreview.baseline))throw Error('workspace changed since deletion preview');
+  const prepared=await prepareNodeDeletionBatchV3(capturedBase,capturedPreview.operation);
+  if(!same(capturedPreview,prepared.plan))throw Error('deletion preview changed');
+  if(!same(base,capturedBase)||!same(preview,capturedPreview))throw Error('workspace or deletion preview changed during preparation');
   if(!prepared.plan.canCommit)throw Error(`deletion has unresolved conflicts: ${JSON.stringify(prepared.plan.blockedDeletions)}`);
   const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,
     before:structuredClone(prepared.plan.baseline),after:structuredClone(prepared.workspace)};

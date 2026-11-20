@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {mkdtemp,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -97,6 +98,51 @@ test('the batch checks original revisions and rejects stale preview or invalid s
   for(const items of [[],[{id:'person:b'},{id:'person:b'}],[{id:'missing'}],[{id:'person:b',expectedRevision:1}],
     [{id:'person:b',unknown:true}]]){
     await assert.rejects(commands.previewNodeDeletionBatchV3(before,{type:batch.type,items}));
+  }
+});
+
+test('changes to the workspace or preview during async preparation prevent publication',async()=>{
+  for(const changedPart of ['workspace','preview']){
+    const before=await workspace(),bytes=Buffer.from('input bytes');
+    before.exchange.origin={kind:'workspace',name:'input.json',size:bytes.length,
+      sha256:createHash('sha256').update(bytes).digest('hex'),base64:bytes.toString('base64')};
+    const plan=await commands.previewNodeDeletionBatchV3(before,batch);
+    const originalDigest=crypto.subtle.digest,digest=originalDigest.bind(crypto.subtle);let calls=0,changed=false;
+    crypto.subtle.digest=async(...args)=>{
+      calls++;
+      if(calls===2){
+        if(changedPart==='workspace')before.views[0].label='concurrent edit';
+        else plan.operation.items[0].id='person:a';
+        changed=true;
+      }
+      return digest(...args);
+    };
+    try{
+      await assert.rejects(commands.stageNodeDeletionBatchV3(before,plan),/changed/);
+      assert.equal(changed,true,'the concurrent change must occur after preparation starts');
+    }finally{crypto.subtle.digest=originalDigest;}
+  }
+});
+
+test('changes to the workspace or request during async preview invalidate that preview',async()=>{
+  for(const changedPart of ['workspace','request']){
+    const before=await workspace(),request=structuredClone(batch),bytes=Buffer.from('input bytes');
+    before.exchange.origin={kind:'workspace',name:'input.json',size:bytes.length,
+      sha256:createHash('sha256').update(bytes).digest('hex'),base64:bytes.toString('base64')};
+    const originalDigest=crypto.subtle.digest,digest=originalDigest.bind(crypto.subtle);let calls=0,changed=false;
+    crypto.subtle.digest=async(...args)=>{
+      calls++;
+      if(calls===2){
+        if(changedPart==='workspace')before.views[0].label='concurrent edit';
+        else request.items[0].id='person:a';
+        changed=true;
+      }
+      return digest(...args);
+    };
+    try{
+      await assert.rejects(commands.previewNodeDeletionBatchV3(before,request),/changed/);
+      assert.equal(changed,true,'the concurrent change must occur after preview starts');
+    }finally{crypto.subtle.digest=originalDigest;}
   }
 });
 
