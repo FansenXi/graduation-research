@@ -269,3 +269,29 @@ test('a project file can preview, save a copy, reopen and undo the same reconnec
     assert.deepEqual(await readFile(source),Buffer.from(oldBytes));
   }finally{await cleanup(temp);}
 });
+
+test('a V3 project retains its pending role across scoped reconnection and reopen',async()=>{
+  const temp=await mkdtemp(join(tmpdir(),'mailuo-reconnect-'));
+  try{
+    const old=workspace();old.schema.relationTypes[0].roles.recipient={min:1,max:1};
+    const v3=await migrateWorkspaceV2ToV3(old),deletion={type:'record.delete-linked',id:'person:b',expectedRevision:0};
+    const pending=(await commands.stageNodeDeletionV3(v3,await commands.previewNodeDeletionV3(v3,deletion))).workspace;
+    const project=await convertWorkspaceToProject(new TextEncoder().encode(JSON.stringify(pending)),{name:'待补全',sourceName:'pending.json'});
+    const source=join(temp,'pending.mlproj'),target=join(temp,'edited.mlproj'),ops=join(temp,'ops.json');
+    await writeFile(source,project,{flag:'wx'});
+    const operation={type:'relation.branch.reconnect',viewId:'view:layers',displayId:'display:letter:letters',branchId:'sender',
+      targetNodeDisplayId:'node:c:letters',expectedRelationRevision:1,split};
+    await writeFile(ops,JSON.stringify([operation]));
+    const run=(...args)=>spawnSync(process.execPath,['tools/project-file.mjs',...args],{encoding:'utf8'});
+    const preview=run('preview','--input',source,'--operations',ops);assert.equal(preview.status,0,preview.stderr);
+    const token=JSON.parse(preview.stdout).reconnectPreviews[0].workspaceSha256;
+    await writeFile(ops,JSON.stringify([{...operation,expectedWorkspaceSha256:token}]));
+    const result=run('apply','--input',source,'--operations',ops,'--output',target);assert.equal(result.status,0,result.stderr);
+    const child=spawnSync(process.execPath,['--input-type=module','-e',
+      "import {readFile} from 'node:fs/promises';import {decodeProject} from './dist/project-files/src/index.js';const p=await decodeProject(await readFile(process.argv[1]));process.stdout.write(JSON.stringify(p.workspace));",target],{encoding:'utf8'});
+    assert.equal(child.status,0,child.stderr);const reopened=JSON.parse(child.stdout);
+    assert.deepEqual(reopened.relations[1].mailuoRelationCompletion.missing,[{role:'recipient',minimum:1,actual:0}]);
+    assert.deepEqual(reopened.relations[1].roles.sender,['person:c']);assert.deepEqual(reopened.sources,pending.sources);
+    assert.deepEqual(await readFile(source),Buffer.from(project));
+  }finally{await cleanup(temp);}
+});
