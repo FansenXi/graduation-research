@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {basename,dirname,join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {migrateWorkspaceV2ToV3,decodeWorkspaceV2,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
+import {migrateWorkspaceV2ToV3,migrateWorkspaceV3ToV2,decodeWorkspaceV2,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
 import {convertWorkspaceToProject,decodeProject,encodeProject,replaceProjectWorkspace} from '../../dist/project-files/src/index.js';
 import {ViewEditor} from '../../dist/view-engine/src/index.js';
 import {prepareWorkspaceDisplayCreationOrder,readDisplayCreationOrder,resolveLayerNavigationWithCreationOrder} from '../../dist/workspace-commands/src/display-creation-order.js';
@@ -189,6 +189,20 @@ test('unknown, duplicate and stale imported orders never become reliable candida
   assert.ok(inspected.issues.some(x=>x.kind==='display-missing'));
   const before=structuredClone(w),candidate=structuredClone(w);add(candidate,'missing:display');
   await assert.rejects(ordered(w,candidate),/order|reserved|conflict/i);assert.deepEqual(w,before);
+});
+
+test('migration stops if legacy data already occupies the order field and preserves unrelated extensions',async()=>{
+  const old={...structuredClone(fixture),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1}};
+  config(old).otherExtension={keep:[1,null]};
+  const migrated=await migrateWorkspaceV2ToV3(old);
+  assert.deepEqual(config(migrated).otherExtension,{keep:[1,null]});
+  config(old)[key]=ledger([{nodeDisplayId:'node:a:letters',order:0}]);
+  const saved=structuredClone(old);
+  await assert.rejects(migrateWorkspaceV2ToV3(old),/order.*occupied|occupied.*order/i);
+  assert.deepEqual(old,saved);
+  const proposed=structuredClone(migrated);add(proposed,'node:new');
+  const orderedV3=await ordered(migrated,proposed);
+  await assert.rejects(migrateWorkspaceV3ToV2(orderedV3),/order.*downgrad|downgrad.*order/i);
 });
 
 test('navigation chooses only a uniquely ordered live candidate and asks when any candidate is unknown or conflicting',async()=>{

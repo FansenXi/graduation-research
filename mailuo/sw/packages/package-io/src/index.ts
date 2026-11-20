@@ -4,6 +4,8 @@ import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {WorkspaceEditor,validateGraphFieldReferences} from '../../command-engine/src/index.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,ViewEditor} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../../context-engine/src/index.js';
+/** Reserved in V3; legacy content at this key requires explicit resolution. */
+export const DISPLAY_CREATION_ORDER_KEY='mailuoNodeCreationOrder';
 export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];contextVersions?:unknown[];/** Immutable source-text versions and citations; structure is validated by the workspace layer, exchange only preserves them. */sourceVersions?:unknown[];citations?:unknown[];organization?:DataOrganization;}
 export function exportPack(id:string,s:GraphSnapshot,schema:SchemaRegistry,views:ViewDefinition[]=[],contexts:unknown[]=[]):PortablePack{
  return {format:'mailuo-workspace',formatVersion:'0.5.1',id,schema:schema.toJSON(),records:[...s.records.values()],relations:[...s.relations.values()],sources:[...s.sources.values()],views:structuredClone(views),contexts:structuredClone(contexts)};
@@ -290,6 +292,8 @@ export async function migrateWorkspaceV2ToV3(value:unknown):Promise<PortablePack
   for(const relation of raw.relations)if(Object.hasOwn(relation,'mailuoRelationCompletion'))
     throw Error(`relation ${relation.id}: completion marker field is occupied by legacy data`);
   for(const view of raw.views){
+    if(view.authoredDisplay&&typeof view.authoredDisplay==='object'&&Object.hasOwn(view.authoredDisplay,DISPLAY_CREATION_ORDER_KEY))
+      throw Error(`view ${view.id}: creation order field is occupied by legacy data`);
     const display=inspectAuthoredDisplay(view);
     if(display.status==='authored')for(const layer of display.config.layers)
       if(Object.hasOwn(layer,AUTHORED_LAYER_DEPTH_KEY))throw Error(`view ${view.id}, layer ${layer.id}: depth field is occupied by legacy data`);
@@ -307,6 +311,8 @@ export async function migrateWorkspaceV3ToV2(value:unknown):Promise<PortablePack
   if(raw.relations.some(relation=>Object.hasOwn(relation,'mailuoRelationCompletion')))
     throw Error('incomplete relations cannot be downgraded to V2');
   for(const view of raw.views){
+    if(view.authoredDisplay&&typeof view.authoredDisplay==='object'&&Object.hasOwn(view.authoredDisplay,DISPLAY_CREATION_ORDER_KEY))
+      throw Error(`view ${view.id}: creation order cannot be downgraded to V2`);
     const display=inspectAuthoredDisplay(view);
     if(display.status==='authored'&&display.config.layers.some(layer=>Object.hasOwn(layer,AUTHORED_LAYER_DEPTH_KEY)))
       throw Error(`view ${view.id}: authored layer depth cannot be downgraded to V2`);

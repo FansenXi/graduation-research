@@ -1,11 +1,11 @@
-import {decodeWorkspaceV3,type PortablePackV3} from '../../package-io/src/index.js';
+import {decodeWorkspaceV3,DISPLAY_CREATION_ORDER_KEY,type PortablePackV3} from '../../package-io/src/index.js';
 import {inspectAuthoredDisplay,parseAuthoredDisplay,resolveAuthoredLayerNavigation,
   type AuthoredLayerNavigationInput,type AuthoredLayerNavigationResult} from '../../view-engine/src/index.js';
 import type {AuthoredDisplayConfig,ViewDefinition} from '../../core-model/src/index.js';
 import {sameValue} from './value-equality.js';
 
 /** This ledger belongs to one authored view. It records order, not identity. */
-export const DISPLAY_CREATION_ORDER_KEY='mailuoNodeCreationOrder';
+export {DISPLAY_CREATION_ORDER_KEY};
 const FORMAT='mailuo-node-display-creation-order';
 type Entry={nodeDisplayId:string;order:number};
 type Ledger={format:typeof FORMAT;version:1;entries:Entry[]};
