@@ -189,6 +189,14 @@ async function run(){
         ?[...document.querySelectorAll('[data-spatial-label-layer] [data-render-id]')].some(item=>item.dataset.renderId===id&&item.textContent.includes('甲馆'))
         :window.__qaNodeTexts?.some(item=>item.text.includes('甲馆')&&item.text.includes('通信')),{renderer,id:aLetters});
       assert.doesNotMatch(await label(page,renderer,aPeople,'人物'),/甲馆/,'the other display must stay in detail stage');
+      await page.getByRole('region',{name:'选中节点操作'}).locator('strong').filter({hasText:'甲馆'}).waitFor();
+      if(renderer==='3d')await page.waitForFunction(id=>{
+        const overlay=document.querySelector('[data-spatial-label-layer]');
+        const selected=[...overlay.querySelectorAll('[data-render-id]')].find(item=>item.dataset.renderId===id);
+        if(selected?.dataset.visible!=='true'||selected.dataset.selected!=='true')return false;
+        const bounds=overlay.getBoundingClientRect(),box=selected.getBoundingClientRect();
+        return box.left>=bounds.left+4&&box.top>=bounds.top+4&&box.right<=bounds.right-4&&box.bottom<=bounds.bottom-4;
+      },aLetters);
       await page.screenshot({path:path.join(evidence,`${renderer}-selected.png`)});
       await page.getByRole('button',{name:'编辑节点样式',exact:true}).click();
       const panel=page.getByRole('complementary',{name:'节点样式'}),row=name=>panel.getByRole('group',{name:name+'属性',exact:true});

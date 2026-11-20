@@ -1129,6 +1129,8 @@ function App(){
   },[authoredCanvas.scene,renderer,routeReveal,spatialReady,viewScopeId,zoom,selected]);
   const selectedStyleNode=authoredSelection.find(node=>node.renderId===selectedNodeRenderId);
   latestNodeDisplay.current=selectedStyleNode?.nodeDisplayId;
+  const selectionStyle=selectedStyleNode?authoredNodeStyles?.value?.styles.get(selectedStyleNode.renderId):undefined;
+  const selectionTitle=selectionStyle?authoredNodeLabel(selectionStyle,'selected',selectedName):selectedName;
   const positionDisplay=positionDisplayId?authoredConfig?.nodeDisplays.find(node=>node.id===positionDisplayId&&node.entityId===selected):undefined;
   const positionRenderId=positionDisplay?authoredSelection.find(node=>node.nodeDisplayId===positionDisplay.id)?.renderId:undefined;
   const placement:CanvasPlacement|undefined=mode==='position'&&placingPosition&&selectedRecord&&(!positionDisplayId||positionRenderId)
@@ -1705,7 +1707,7 @@ function App(){
       </div>}
       {selectedRecord&&mode==='explore'&&!shared&&!layerEditorOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal&&
         <section className="record-selection-actions" aria-label="选中节点操作">
-          <strong>{selectedName||selectedRecord.id}</strong>
+          <strong>{selectionTitle||'未命名记录'}</strong>
           {selectedNodeDisplay&&<span>{layerName(selectedNodeDisplay.layerId)}</span>}
           {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
             onClick={()=>setNodeStyleOpen(true)}>编辑节点样式</button>}
