@@ -89,7 +89,7 @@ async function run(){
       fs.mkdirSync(process.env.MAILUO_BROWSER_EVIDENCE,{recursive:true});
       await page.screenshot({path:path.join(process.env.MAILUO_BROWSER_EVIDENCE,'blank-project-two-layers.png')});
     }
-    console.log('PASS blank workspace, graphical connection, new layer, switch back, cache reload and ZIP reopen');
+    console.log('PASS blank workspace, graphical connection, layer visibility, cache reload and ZIP reopen');
   }finally{await browser.close();}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
