@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {importPack} from '../../dist/package-io/src/index.js';
+import {prepareAuthoredStyles} from '../../dist/presentation-engine/src/authored-styles.js';
 import * as commands from '../../dist/workspace-commands/src/index.js';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
@@ -74,11 +75,38 @@ test('a mismatched branch or colliding target is rejected before a copy can be c
     {sourceLayerId:'layer:letters',newLayer:{id:'layer:people',name:'重复',visible:true}}]),/target/i);
 });
 
-test('customized styles are not silently lost when copying to a new layer',()=>{
+test('customized styles follow copied node and relation displays while original styles remain unchanged',()=>{
   const workspace=structuredClone(fixture);
-  workspace.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,node:{displays:[
-    {nodeDisplayId:'node:a:letters',style:{shape:'square',fill:'#112233'}},
-  ]}};
+  workspace.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,
+    node:{layers:[{layerId:'layer:letters',style:{fill:'#445566'}}],rules:[
+      {id:'rule:letters',priority:2,match:{layerId:'layer:letters'},style:{stroke:'#123456'}},
+      {id:'rule:global',priority:2,match:{},style:{fill:'#778899'}},
+    ],displays:[{nodeDisplayId:'node:a:letters',style:{shape:'square',fill:'#112233'}}]},
+    edge:{layers:[{layerId:'layer:letters',style:{widthPx:2}}],displays:[{
+      displayId:'display:letter:letters',style:{color:'#778899'},branches:[{branchId:'sender',style:{line:'dashed'}}],
+    }]}};
+  const before=structuredClone(workspace.views[0].authoredStyles);
+  const p=plan(workspace,['node:a:letters','node:b:letters'],[target]);
+  assert.equal(p.canCommit,true);assert.deepEqual(p.conflicts,[]);
+  const result=commands.prepareWorkspaceBatch(workspace,p.operations).workspace,out=result.views[0].authoredStyles;
+  assert.deepEqual(out.node.layers,[...before.node.layers,{layerId:'layer:copy',style:{fill:'#445566'}}]);
+  assert.deepEqual(out.node.rules.map(rule=>[rule.id,rule.match.layerId??null]),[
+    ['rule:letters','layer:letters'],['copy:node-style-rule:1','layer:copy'],['rule:global',null]]);
+  assert.deepEqual(out.node.displays,[...before.node.displays,{nodeDisplayId:'copy:node-display:1',style:{shape:'square',fill:'#112233'}}]);
+  assert.deepEqual(out.edge.layers,[...before.edge.layers,{layerId:'layer:copy',style:{widthPx:2}}]);
+  assert.deepEqual(out.edge.displays,[...before.edge.displays,{displayId:'copy:relation-display:1',style:{color:'#778899'},
+    branches:[{branchId:'copy:branch:1',style:{line:'dashed'}}]}]);
+  const resolved=prepareAuthoredStyles(result.views[0],importPack(result).editor.snapshot);
+  assert.equal(resolved.status,'ready');
+  assert.deepEqual(resolved.resolveNode({nodeDisplayId:'copy:node-display:1',stage:'overview'}).style,
+    {fill:'#112233',stroke:'#123456',shape:'square'});
+  assert.deepEqual(resolved.resolveEdge({displayId:'copy:relation-display:1',branchId:'copy:branch:1'}).style,
+    {widthPx:2,color:'#778899',line:'dashed'});
+  assert.deepEqual(workspace.views[0].authoredStyles,before);
+});
+
+test('an unknown style format prevents copying until its contents can be preserved',()=>{
+  const workspace=structuredClone(fixture);workspace.views[0].authoredStyles={format:'unknown',version:9,custom:{keep:true}};
   const p=plan(workspace,['node:a:letters','node:b:letters'],[target]);
   assert.equal(p.canCommit,false);assert.deepEqual(p.operations,[]);
   assert.deepEqual(p.conflicts,[{kind:'style-copy-not-supported'}]);
