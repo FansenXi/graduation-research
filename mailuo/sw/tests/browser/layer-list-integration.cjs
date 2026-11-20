@@ -41,6 +41,10 @@ async function run(){
         assert.equal(await list.getByRole('button',{name:'选择「人物」'}).getAttribute('aria-pressed'),'true');
         await page.getByRole('button',{name:'记录',exact:true}).click();
         assert.equal(await page.getByLabel('新内容所属图层').locator('option:checked').textContent(),'人物');
+        await page.getByLabel('新内容所属图层').selectOption({label:'通信'});
+        assert.equal(await list.getByRole('button',{name:'选择「通信」'}).getAttribute('aria-pressed'),'true');
+        await page.getByLabel('新内容所属图层').selectOption({label:'人物'});
+        assert.equal(await list.getByRole('button',{name:'选择「人物」'}).getAttribute('aria-pressed'),'true');
         await page.getByRole('button',{name:'关闭编辑面板'}).click();
         await list.getByRole('button',{name:'编辑「人物」的名称和定义'}).click();
         const editor=page.getByRole('complementary',{name:'图层编辑器'});
@@ -54,8 +58,17 @@ async function run(){
         await list.getByRole('button',{name:'隐藏「人物」'}).click();
         await list.getByRole('button',{name:'显示「人物」'}).waitFor();
         if(renderer==='3d')await page.waitForFunction(()=>!window.__spatialDebug?.diagnose()?.nodes.some(node=>node.renderId==='["node-display","view:layers","node:a:people"]'));
+        await page.getByRole('navigation',{name:'工作模式'}).getByRole('button',{name:'画布建点',exact:true}).click();
+        await page.getByRole('status').filter({hasText:'目标图层已隐藏，请先显示图层'}).waitFor();
+        assert.equal(await page.getByRole('button',{name:'画布建点',exact:true}).getAttribute('aria-pressed'),'false');
         await list.getByRole('button',{name:'显示「人物」'}).click();
         await list.getByRole('button',{name:'隐藏「人物」'}).waitFor();
+        await list.getByRole('button',{name:'上移「人物」'}).click();
+        await page.getByRole('status').filter({hasText:'已调整「人物」的顺序'}).waitFor();
+        assert.deepEqual(await list.locator('.authoring-layer-list__name').allTextContents(),['人物','通信']);
+        await list.getByRole('button',{name:'下移「人物」'}).click();
+        await page.waitForFunction(()=>[...document.querySelectorAll('.authoring-layer-list__name')].map(item=>item.textContent).join('|')==='通信|人物');
+        assert.deepEqual(await list.locator('.authoring-layer-list__name').allTextContents(),['通信','人物']);
         if(renderer==='3d'){
           await page.waitForFunction(()=>window.__spatialDebug?.diagnose()?.nodes.some(node=>node.renderId==='["node-display","view:layers","node:a:people"]'));
           const canvas=page.locator('.spatial-canvas-host canvas').first(),bounds=await canvas.boundingBox();

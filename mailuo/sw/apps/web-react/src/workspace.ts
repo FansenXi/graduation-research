@@ -34,7 +34,8 @@ export function stageWorkspaceViewEdit(ws:Workspace,edit:WorkspaceViewEdit):Work
     catch{throw Error('这一步同时修改了节点或关系与图层，请使用工作区的撤销或重做。');}
     if(!editor[edit]())return ws;
   }else{
-    const graph=edit.type==='node-display.move'||edit.type==='node-displays.position'||edit.type==='view.setting'&&(edit.key===AUTHORED_DISPLAY_KEY||edit.key===AUTHORED_STYLES_KEY)?ws.editor.snapshot:undefined;
+    const graph=edit.type==='layer.move'||edit.type==='layer.remove'||edit.type==='node-display.move'||edit.type==='node-displays.position'||
+      edit.type==='view.setting'&&(edit.key===AUTHORED_DISPLAY_KEY||edit.key===AUTHORED_STYLES_KEY)?ws.editor.snapshot:undefined;
     executeViewBatch(editor,[edit],graph);
   }
   const view=editor.view;
@@ -49,7 +50,8 @@ export function stageWorkspaceGraphHistory(ws:Workspace,direction:'undo'|'redo')
   const activeIndex=ws.viewEditors.indexOf(ws.viewEditor);
   if(activeIndex<0)throw Error('当前视图不可用');
   const viewEditor=staged.viewEditors[activeIndex]!,view=viewEditor.view;
-  return {...ws,editor:staged.editor,view,viewEditor,viewEditors:staged.viewEditors,
+  const implicitView=(direction==='undo'?staged.entry?.beforeImplicitView:staged.entry?.afterImplicitView)??ws.implicitView;
+  return {...ws,implicitView,editor:staged.editor,view,viewEditor,viewEditors:staged.viewEditors,
     presentation:workspacePresentation(staged.editor,view)};
 }
 export function selectWorkspaceView(ws:Workspace,id:string):Workspace{
@@ -236,6 +238,8 @@ function readCoordinatedLayerHistory(value:unknown):CoordinatedLayerHistoryEntry
       !Number.isSafeInteger(entry.beforeGraphRevision)||entry.beforeGraphRevision<0||
       !Number.isSafeInteger(entry.afterGraphRevision)||entry.afterGraphRevision<=entry.beforeGraphRevision||
       revisions.has(entry.afterGraphRevision))throw Error('invalid joint layer history entry');
+    if((entry.beforeImplicitView!==undefined||entry.afterImplicitView!==undefined)&&
+      (typeof entry.beforeImplicitView!=='boolean'||typeof entry.afterImplicitView!=='boolean'))throw Error('invalid joint layer implicit view history');
     const before=new ViewEditor(entry.beforeView).view,after=new ViewEditor(entry.afterView).view;
     if(before.id!==entry.viewId||after.id!==entry.viewId)throw Error('joint layer history references a different view');
     revisions.add(entry.afterGraphRevision);

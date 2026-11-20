@@ -6,6 +6,7 @@ export type EditOperation =
   | {type:'record.upsert';value:RecordEntity;expectedRevision?:number}
   | {type:'record.delete';id:ID;expectedRevision?:number}
   | {type:'relation.upsert';value:RelationEntity;expectedRevision?:number}
+  | {type:'relation.copy-incomplete';sourceId:ID;id:ID;expectedRevision?:number}
   | {type:'relation.delete';id:ID;expectedRevision?:number}
   | {type:'source.upsert';value:SourceEntity}
   | {type:'schema.publish';value:TypeDefinition}
@@ -47,7 +48,7 @@ export class WorkspaceEditor {
   private state:WorkingState;private past:WorkingState[]=[];private future:WorkingState[]=[];
   private latestRevision:number;
   readonly history:RevisionEntry[]=[];
-  constructor(snapshot:GraphSnapshot,schema:SchemaRegistry){
+  constructor(snapshot:GraphSnapshot,schema:SchemaRegistry,private readonly options:{allowIncompleteRelations?:boolean}={}){
     this.latestRevision=checkedRevision(snapshot.revision);
     this.state={snapshot:cloneSnapshot(snapshot),schema:new SchemaRegistry(schema.toJSON())};
   }
@@ -115,7 +116,50 @@ export class WorkspaceEditor {
       }else if(op.type==='relation.upsert'){
         const old=draft.snapshot.relations.get(op.value.id);
         if(op.expectedRevision!==undefined&&(old?.revision??0)!==op.expectedRevision)throw Error('stale relation revision');
+        if(this.options.allowIncompleteRelations&&op.value.mailuoRelationCompletion&&!old?.mailuoRelationCompletion){
+          if(!old)throw Error('an incomplete relation must originate in an existing relation');
+          const deleted=new Set(operations.filter((item):item is Extract<EditOperation,{type:'record.delete'}>=>item.type==='record.delete').map(item=>item.id));
+          if(!deleted.size||![...deleted].some(id=>Object.values(old.roles).some(ids=>ids.includes(id))))
+            throw Error('an incomplete relation requires deletion of one of its participants');
+          const expected=Object.fromEntries(Object.entries(old.roles).map(([role,ids])=>[role,ids.filter(id=>!deleted.has(id))]));
+          const cleared=copy(old);
+          for(const field of draft.schema.getRelationType(old.typeId)?.fields??[])
+            if(!field.required&&field.dataType==='record-reference'&&typeof cleared.fields[field.id]==='string'&&deleted.has(cleared.fields[field.id] as string))delete cleared.fields[field.id];
+          const {roles:oldRoles,revision:oldRevision,mailuoRelationCompletion:oldCompletion,...oldRest}=cleared;
+          const {roles:newRoles,revision:newRevision,mailuoRelationCompletion:newCompletion,...newRest}=op.value;
+          if(JSON.stringify(expected)!==JSON.stringify(newRoles)||JSON.stringify(oldRest)!==JSON.stringify(newRest))
+            throw Error('creating an incomplete relation may only remove the deleted participants');
+        }
+        if(this.options.allowIncompleteRelations&&old?.mailuoRelationCompletion&&op.value.mailuoRelationCompletion&&
+          Array.isArray(old.mailuoRelationCompletion.missing)&&Array.isArray(op.value.mailuoRelationCompletion.missing)){
+          const earlier=new Map(old.mailuoRelationCompletion.missing.map(item=>[item.role,item.actual]));
+          const worsened=op.value.mailuoRelationCompletion.missing.some(item=>!earlier.has(item.role)||item.actual<earlier.get(item.role)!);
+          if(worsened){
+            const deleted=new Set(operations.filter((item):item is Extract<EditOperation,{type:'record.delete'}>=>item.type==='record.delete').map(item=>item.id));
+            const expected=Object.fromEntries(Object.entries(old.roles).map(([role,ids])=>[role,ids.filter(id=>!deleted.has(id))]));
+            const cleared=copy(old);
+            for(const field of draft.schema.getRelationType(old.typeId)?.fields??[])
+              if(!field.required&&field.dataType==='record-reference'&&typeof cleared.fields[field.id]==='string'&&deleted.has(cleared.fields[field.id] as string))delete cleared.fields[field.id];
+            const {roles:oldRoles,revision:oldRevision,mailuoRelationCompletion:oldCompletion,...oldRest}=cleared;
+            const {roles:newRoles,revision:newRevision,mailuoRelationCompletion:newCompletion,...newRest}=op.value;
+            if(!deleted.size||JSON.stringify(expected)!==JSON.stringify(newRoles)||JSON.stringify(oldRest)!==JSON.stringify(newRest))
+              throw Error('additional missing roles require deleting the affected participants');
+          }
+        }
         const value=copy(op.value);value.revision=(old?.revision??0)+1;
+        draft.snapshot.relations.set(value.id,value);changed.push(value.id);
+      }else if(op.type==='relation.copy-incomplete'){
+        if(Object.keys(op).some(key=>!['type','sourceId','id','expectedRevision'].includes(key))||
+          typeof op.sourceId!=='string'||!op.sourceId.trim()||typeof op.id!=='string'||!op.id.trim())
+          throw Error('invalid incomplete relation copy');
+        const source=draft.snapshot.relations.get(op.sourceId);
+        if(!source)throw Error('missing source relation');
+        if(draft.snapshot.relations.has(op.id))throw Error('duplicate relation ID');
+        if(!this.options.allowIncompleteRelations||source.mailuoRelationCompletion?.format!=='mailuo-relation-completion'||
+          source.mailuoRelationCompletion.version!==1||source.mailuoRelationCompletion.status!=='incomplete')
+          throw Error('source relation is not a supported incomplete relation');
+        if(op.expectedRevision!==undefined&&(source.revision??0)!==op.expectedRevision)throw Error('stale source relation revision');
+        const value=copy(source);value.id=op.id;value.revision=1;
         draft.snapshot.relations.set(value.id,value);changed.push(value.id);
       }else if(op.type==='relation.delete'){
         const old=draft.snapshot.relations.get(op.id);if(!old)throw Error('missing relation');
@@ -127,7 +171,7 @@ export class WorkspaceEditor {
     }
     // Validate complete resulting graph, not intermediate operation order.
     for(const r of draft.snapshot.records.values()){const v=draft.schema.validateRecord(r);if(!v.ok)throw Error(`record ${r.id}: ${v.errors.join('; ')}`);}
-    for(const r of draft.snapshot.relations.values()){const v=draft.schema.validateRelation(r,draft.snapshot.records);if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);}
+    for(const r of draft.snapshot.relations.values()){const v=draft.schema.validateRelation(r,draft.snapshot.records,{allowIncomplete:this.options.allowIncompleteRelations});if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);}
     validateGraphFieldReferences(draft.snapshot,draft.schema);
     const revision=checkedRevision(this.latestRevision+1);
     this.past.push(this.state);this.future=[];draft.snapshot.revision=revision;this.state=draft;
@@ -141,18 +185,19 @@ export class WorkspaceEditor {
   /** Full offline session: retained undo/redo states remain restorable after reload. */
   exportSession(){
     const encode=(s:WorkingState)=>({schema:s.schema.toJSON(),records:[...s.snapshot.records.values()],relations:[...s.snapshot.relations.values()],sources:[...s.snapshot.sources.values()],revision:s.snapshot.revision});
-    return {format:'mailuo-session',formatVersion:1,current:encode(this.state),past:this.past.map(encode),future:this.future.map(encode),history:copy(this.history)};
+    return {format:'mailuo-session',formatVersion:this.options.allowIncompleteRelations?2:1,current:encode(this.state),past:this.past.map(encode),future:this.future.map(encode),history:copy(this.history)};
   }
   static restoreSession(input:ReturnType<WorkspaceEditor['exportSession']>):WorkspaceEditor{
-    if(input.format!=='mailuo-session'||input.formatVersion!==1)throw Error('unsupported editing session');
+    if(input.format!=='mailuo-session'||![1,2].includes(input.formatVersion))throw Error('unsupported editing session');
+    const allowIncompleteRelations=input.formatVersion===2;
     const decode=(s:typeof input.current):WorkingState=>{
       const unique=<T extends {id:string}>(values:T[]):Map<string,T>=>{const m=new Map<string,T>();for(const v of values){if(m.has(v.id))throw Error(`duplicate id ${v.id}`);m.set(v.id,copy(v));}return m;};
       const schema=new SchemaRegistry(s.schema),snapshot:GraphSnapshot={records:unique(s.records),relations:unique(s.relations),sources:unique(s.sources),revision:checkedRevision(s.revision)};
       for(const record of snapshot.records.values()){const v=schema.validateRecord(record);if(!v.ok)throw Error(`invalid restored record ${record.id}: ${v.errors.join('; ')}`);}
-      for(const relation of snapshot.relations.values()){const v=schema.validateRelation(relation,snapshot.records);if(!v.ok)throw Error(`invalid restored relation ${relation.id}: ${v.errors.join('; ')}`);}
+      for(const relation of snapshot.relations.values()){const v=schema.validateRelation(relation,snapshot.records,{allowIncomplete:allowIncompleteRelations});if(!v.ok)throw Error(`invalid restored relation ${relation.id}: ${v.errors.join('; ')}`);}
       return {schema,snapshot};
     };
-    const current=decode(input.current);const editor=new WorkspaceEditor(current.snapshot,current.schema);
+    const current=decode(input.current);const editor=new WorkspaceEditor(current.snapshot,current.schema,{allowIncompleteRelations});
     editor.past=input.past.map(decode);editor.future=input.future.map(decode);
     for(const stack of [editor.past,editor.future]){
       for(const state of stack)editor.latestRevision=Math.max(editor.latestRevision,state.snapshot.revision);

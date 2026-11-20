@@ -1,22 +1,26 @@
 import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
-import {decodeWorkspaceV2,importWorkspaceJson} from '../../package-io/src/index.js';
+import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,previewNodeDisplayMove,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMovePreview,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
-import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
+import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {assertDeletionReferences} from './deletion-references.js';
-import {planNodeDeletion,publicNodeDeletionPreview,type NodeDeletionOperation,type NodeDeletionPreview} from './node-deletion.js';
-export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView} from './node-deletion.js';
+import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,type NodeDeletionOperation,type NodeDeletionPreview} from './node-deletion.js';
+export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference,NodeDeletionSource} from './node-deletion.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
+export {planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy} from './copy-citation-transaction.js';
+export type {CitationCopyIdKind,CitationCopyIdFactory,VersionedCopyWorkspace,CitationCopyMapping,CitationPreservingCopyConflict,CitationPreservingCopyRequest,
+  CitationPreservingCopyPlan,CitationPreservingCopyHistory} from './copy-citation-transaction.js';
 export {CutClipboardController} from './cut-clipboard.js';
 export type {CutWorkspaceVersion,CutClipboardSelection,CutPasteTarget,CutPastePreview,CutPasteNodePreview,CutPasteConflict,CutPasteRelationEffect,CutPasteStage} from './cut-clipboard.js';
 export {defaultNodeOperations,defaultRelationOperations,type DefaultNodeInput,type DefaultRelationInput} from './default-authoring.js';
 export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
   type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';
 export {planCanvasLink,isDefaultLinkType,type CanvasLinkInput} from './canvas-link.js';
-export {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdFactory,type CopyIdKind,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from './copy-selection.js';
+export {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdFactory,type CopyIdKind,type SelectedLayerCopyInput,
+  type SelectedLayerCopyPreview,type SelectedLayerCopyStyleEffects,type SelectedLayerCopyOptions} from './copy-selection.js';
 
 /** Graph edits reuse the command engine and do not define a new package format. */
 export type GraphOperation = Extract<EditOperation,{type:keyof typeof graphCommandRegistry}>;
@@ -27,7 +31,8 @@ export type PresentValue = {present:false}|{present:true;value:GraphValue};
 export interface GraphChange {kind:GraphKind;id:string;before:PresentValue;after:PresentValue;}
 export interface ViewChange {kind:'view';id:string;before:{present:false}|{present:true;value:ViewDefinition};after:{present:true;value:ViewDefinition};}
 export interface ContextChange {kind:'context';id:string;before:{present:false}|{present:true;value:ResearchContextDocument};after:{present:true;value:ResearchContextDocument};versionsAdded:ResearchContextDocument[];}
-export type WorkspaceChange = GraphChange|ViewChange|ContextChange;
+export interface CitationDeletionChange {kind:'citation';id:string;before:{present:true;value:Record<string,unknown>};after:{present:false};}
+export type WorkspaceChange = GraphChange|ViewChange|ContextChange|CitationDeletionChange;
 export type ViewEditOperation = {type:'view.edit';viewId:string;operations:ViewOp[]};
 export type ViewStyleSetOperation = {type:'view.style.set';viewId:string;kind?:'edge'|'node';target:AuthoredStyleEdit['target'];property:string;value:unknown};
 export type ViewStyleClearOperation = {type:'view.style.clear';viewId:string;kind?:'edge'|'node';target:AuthoredStyleEdit['target'];property:string};
@@ -35,7 +40,9 @@ export type ViewNodeRuleSetOperation = {type:'view.style.rule.set';viewId:string
 export type ViewNodeRuleRemoveOperation = {type:'view.style.rule.remove';viewId:string;kind:'node';ruleId:string};
 export type ContextUpsertOperation = {type:'context.upsert';document:ResearchContextDocument;expectedVersion?:number};
 type OrdinaryWorkspaceOperation = GraphOperation|ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation|ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation|ContextUpsertOperation;
-export type WorkspaceOperation = OrdinaryWorkspaceOperation|NodeDeletionOperation;
+export interface PendingRelationUpdateOperation {type:'relation.pending.update';id:string;expectedRevision?:number;roles?:Record<string,string[]>;fields?:Record<string,unknown>;}
+export interface NodeDeletionBatchOperation {type:'record.delete-linked.batch';items:{id:string;expectedRevision?:number}[];}
+export type WorkspaceOperation = OrdinaryWorkspaceOperation|NodeDeletionOperation|NodeDeletionBatchOperation|PendingRelationUpdateOperation;
 export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];movePreviews?:NodeDisplayMovePreview[];deletionPreviews?:ReturnType<typeof publicNodeDeletionPreview>[];blocked?:true;}
 export interface PreparedContextCommit {contexts:ResearchContextDocument[];contextVersions:ResearchContextDocument[];}
 
@@ -43,6 +50,8 @@ export const workspaceCommandContractVersion=1;
 export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewEditCommand,'view.style.set':viewStyleSetCommand,
   'view.style.clear':viewStyleClearCommand,'view.style.rule.set':viewNodeRuleSetCommand,'view.style.rule.remove':viewNodeRuleRemoveCommand,
   'context.upsert':contextUpsertCommand,'record.delete-linked':nodeDeletionCommand};
+export const workspaceV3CommandRegistry={...workspaceCommandRegistry,'relation.pending.update':pendingRelationUpdateCommand,
+  'record.delete-linked.batch':nodeDeletionBatchCommand};
 
 function validateKeys(op:Record<string,unknown>,where:string,command:typeof viewEditCommand):void{
   for(const key of Object.keys(op)){
@@ -343,10 +352,22 @@ function updateTypes(original:unknown,definitions:(TypeDefinition|RelationTypeDe
 }
 
 /** Deletion is one workspace operation spanning graph, all views and direct references. */
+function deletionInput(plan:NodeDeletionPreview):Record<string,unknown>{
+  const workspace=structuredClone(plan.baseline),ids=new Set(plan.citations.map(item=>item.citationId));
+  if(ids.size&&Array.isArray(workspace.citations))workspace.citations=workspace.citations.filter(item=>{
+    if(!item||typeof item!=='object'||Array.isArray(item))return true;
+    const id=(item as Record<string,unknown>).id;return typeof id!=='string'||!ids.has(id);
+  });
+  return workspace;
+}
+function appendDeletedCitations(prepared:PreparedWorkspace,plan:NodeDeletionPreview):PreparedWorkspace{
+  for(const item of plan.citations)prepared.changes.push({kind:'citation',id:item.citationId,before:{present:true,value:structuredClone(item.citation)},after:{present:false}});
+  return prepared;
+}
 export function previewNodeDeletion(base:unknown,operation:NodeDeletionOperation):NodeDeletionPreview{
   const plan=planNodeDeletion(base,operation);
   if(plan.canCommit){
-    try{prepareWorkspaceBatch(plan.baseline,plan.operations);}
+    try{prepareWorkspaceBatch(deletionInput(plan),plan.operations);}
     catch(error){plan.blockers.push({kind:'resource-reference',message:error instanceof Error?error.message:String(error)});plan.canCommit=false;}
   }
   return plan;
@@ -358,7 +379,7 @@ export function stageNodeDeletion(base:unknown,preview:NodeDeletionPreview){
   if(!same(base,preview.baseline))throw Error('workspace changed since deletion preview');
   const plan=previewNodeDeletion(base,preview.operation);
   if(!plan.canCommit)throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
-  const prepared=prepareWorkspaceBatch(plan.baseline,plan.operations);
+  const prepared=appendDeletedCitations(prepareWorkspaceBatch(deletionInput(plan),plan.operations),plan);
   const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,before:structuredClone(plan.baseline),after:structuredClone(prepared.workspace)};
   return {...prepared,history};
 }
@@ -399,11 +420,187 @@ export async function stageNodeDeletionV2(base:unknown,preview:NodeDeletionPrevi
   if(!same(base,preview.baseline))throw Error('workspace changed since deletion preview');
   const plan=await previewNodeDeletionV2(base,preview.operation);
   if(!plan.canCommit)throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
-  const prepared=prepareWorkspaceBatch({...plan.baseline,formatVersion:'0.5.1'},plan.operations);
+  const prepared=appendDeletedCitations(prepareWorkspaceBatch({...deletionInput(plan),formatVersion:'0.5.1'},plan.operations),plan);
   prepared.workspace.formatVersion='0.5.2';
   await decodeWorkspaceV2(JSON.stringify(prepared.workspace));
   const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,before:structuredClone(plan.baseline),after:structuredClone(prepared.workspace)};
   return {...prepared,history};
+}
+/** V3 allows only the missing required roles explicitly declared by its completion marker. */
+export async function previewNodeDeletionV3(base:unknown,operation:NodeDeletionOperation):Promise<NodeDeletionPreview>{
+  assertPreservableJson(base);
+  const text=JSON.stringify(base);if(typeof text!=='string')throw Error('invalid V3 workspace');
+  const decoded=await decodeWorkspaceV3(text);
+  if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
+  const plan=planNodeDeletionFromImported(decoded.raw as unknown as Record<string,unknown>,operation,decoded,true);
+  if(plan.canCommit){
+    try{prepareWorkspaceOperations(deletionInput(plan),plan.operations,{},decoded);}
+    catch(error){plan.blockers.push({kind:'resource-reference',message:error instanceof Error?error.message:String(error)});plan.canCommit=false;}
+  }
+  return plan;
+}
+export async function stageNodeDeletionV3(base:unknown,preview:NodeDeletionPreview){
+  if(!same(base,preview.baseline))throw Error('workspace changed since deletion preview');
+  const plan=await previewNodeDeletionV3(base,preview.operation);
+  if(!plan.canCommit)throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
+  const decoded=await decodeWorkspaceV3(JSON.stringify(plan.baseline));
+  const prepared=appendDeletedCitations(prepareWorkspaceOperations(deletionInput(plan),plan.operations,{},decoded),plan);
+  await decodeWorkspaceV3(JSON.stringify(prepared.workspace));
+  const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,before:structuredClone(plan.baseline),after:structuredClone(prepared.workspace)};
+  return {...prepared,history};
+}
+
+export interface NodeDeletionBatchPreview {
+  operation:NodeDeletionBatchOperation;
+  /** Effects are listed in the order used to construct the complete candidate. */
+  deletions:ReturnType<typeof publicNodeDeletionPreview>[];
+  /** Remaining selections and their reasons if no safe deletion order can be found. */
+  blockedDeletions:ReturnType<typeof publicNodeDeletionPreview>[];
+  canCommit:boolean;
+  /** Private baseline for stale-preview checking; not sent by the CLI. */
+  baseline:Record<string,unknown>;
+}
+
+async function prepareNodeDeletionBatchV3(base:unknown,operation:NodeDeletionBatchOperation){
+  assertPreservableJson(base);assertPreservableJson(operation,'operation');
+  const decoded=await decodeWorkspaceV3(JSON.stringify(base));
+  if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
+  const marker=decoded.raw.mailuoLocalSnapshot;
+  if(marker&&typeof marker==='object'&&!Array.isArray(marker)&&(marker as Record<string,unknown>).format==='mailuo-local-snapshot-session')
+    throw Error('named snapshot must be restored by the browser before editing');
+  if(!operation||operation.type!=='record.delete-linked.batch'||Object.keys(operation).some(key=>!['type','items'].includes(key))||
+    !Array.isArray(operation.items)||!operation.items.length)throw Error('invalid node deletion batch');
+  const ids=new Set<string>();
+  for(const item of operation.items){
+    if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.id!=='string'||!item.id.trim()||
+      Object.keys(item).some(key=>!['id','expectedRevision'].includes(key)))throw Error('invalid node deletion batch item');
+    if(ids.has(item.id))throw Error(`duplicate node deletion ${item.id}`);ids.add(item.id);
+    if(item.expectedRevision!==undefined&&(!Number.isSafeInteger(item.expectedRevision)||item.expectedRevision<0))throw Error('invalid expected record revision');
+    const record=decoded.editor.snapshot.records.get(item.id);
+    if(!record)throw Error(`missing record ${item.id}`);
+    if(item.expectedRevision!==undefined&&(record.revision??0)!==item.expectedRevision)throw Error('stale record revision');
+  }
+  const baseline=structuredClone(decoded.raw) as unknown as Record<string,unknown>;
+  let workspace=structuredClone(baseline);
+  const remaining=operation.items.map(item=>item.id),deletions:NodeDeletionBatchPreview['deletions']=[];
+  const changes=new Map<string,WorkspaceChange>();
+  while(remaining.length){
+    const blocked:NodeDeletionBatchPreview['blockedDeletions']=[];
+    let advanced=false;
+    for(const [index,id] of remaining.entries()){
+      // Revisions were checked together against the original baseline. Earlier deletions may
+      // legitimately update another selected record's optional references and revision.
+      const plan=await previewNodeDeletionV3(workspace,{type:'record.delete-linked',id});
+      if(!plan.canCommit){blocked.push(publicNodeDeletionPreview(plan));continue;}
+      const staged=await stageNodeDeletionV3(workspace,plan);
+      workspace=staged.workspace;deletions.push(publicNodeDeletionPreview(plan));remaining.splice(index,1);
+      for(const change of staged.changes){
+        const key=JSON.stringify([change.kind,change.id]),first=changes.get(key);
+        changes.set(key,first?{...first,after:structuredClone(change.after)} as WorkspaceChange:structuredClone(change));
+      }
+      advanced=true;break;
+    }
+    if(!advanced)return {plan:{operation:structuredClone(operation),deletions,blockedDeletions:blocked,canCommit:false,baseline},workspace,changes:[...changes.values()]};
+  }
+  return {plan:{operation:structuredClone(operation),deletions,blockedDeletions:[],canCommit:true,baseline},workspace,changes:[...changes.values()]};
+}
+
+/** Preview the whole selection without exposing or publishing intermediate workspace states. */
+export async function previewNodeDeletionBatchV3(base:unknown,operation:NodeDeletionBatchOperation):Promise<NodeDeletionBatchPreview>{
+  assertPreservableJson(base);assertPreservableJson(operation,'operation');
+  const capturedBase=structuredClone(base),capturedOperation=structuredClone(operation);
+  const result=await prepareNodeDeletionBatchV3(capturedBase,capturedOperation);
+  if(!same(base,capturedBase)||!same(operation,capturedOperation))throw Error('workspace or deletion request changed during preview');
+  return result.plan;
+}
+
+/** A batch is committed only after the complete preview still matches its original baseline. */
+export async function stageNodeDeletionBatchV3(base:unknown,preview:NodeDeletionBatchPreview){
+  assertPreservableJson(base);assertPreservableJson(preview,'preview');
+  const capturedBase=structuredClone(base),capturedPreview=structuredClone(preview);
+  if(!same(capturedBase,capturedPreview.baseline))throw Error('workspace changed since deletion preview');
+  const prepared=await prepareNodeDeletionBatchV3(capturedBase,capturedPreview.operation);
+  if(!same(capturedPreview,prepared.plan))throw Error('deletion preview changed');
+  if(!same(base,capturedBase)||!same(preview,capturedPreview))throw Error('workspace or deletion preview changed during preparation');
+  if(!prepared.plan.canCommit)throw Error(`deletion has unresolved conflicts: ${JSON.stringify(prepared.plan.blockedDeletions)}`);
+  const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,
+    before:structuredClone(prepared.plan.baseline),after:structuredClone(prepared.workspace)};
+  return {workspace:prepared.workspace,changes:prepared.changes,history};
+}
+
+/** Edit the preserved relation and remove its marker only when every required role is complete. */
+export async function updatePendingRelationV3(base:unknown,operation:PendingRelationUpdateOperation){
+  assertPreservableJson(base);assertPreservableJson(operation,'operation');
+  const decoded=await decodeWorkspaceV3(JSON.stringify(base));
+  if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
+  const marker=decoded.raw.mailuoLocalSnapshot;
+  if(marker&&typeof marker==='object'&&!Array.isArray(marker)&&(marker as Record<string,unknown>).format==='mailuo-local-snapshot-session')
+    throw Error('named snapshot must be restored by the browser before editing');
+  if(!operation||operation.type!=='relation.pending.update'||typeof operation.id!=='string'||!operation.id.trim()||
+    Object.keys(operation).some(key=>!['type','id','expectedRevision','roles','fields'].includes(key)))throw Error('invalid pending relation operation');
+  if(operation.expectedRevision!==undefined&&(!Number.isSafeInteger(operation.expectedRevision)||operation.expectedRevision<0))throw Error('invalid expected relation revision');
+  if(operation.roles===undefined&&operation.fields===undefined)throw Error('supply roles or fields to update');
+  if(operation.roles!==undefined)object(operation.roles,'pending relation roles');
+  if(operation.fields!==undefined)object(operation.fields,'pending relation fields');
+  const snapshot=decoded.editor.snapshot,old=snapshot.relations.get(operation.id);
+  if(!old?.mailuoRelationCompletion)throw Error('relation is not incomplete');
+  if(operation.expectedRevision!==undefined&&(old.revision??0)!==operation.expectedRevision)throw Error('stale relation revision');
+  const type=decoded.editor.schema.getRelationType(old.typeId);if(!type)throw Error('missing relation type');
+  const roles=structuredClone({...old.roles,...operation.roles});
+  const fields=structuredClone({...old.fields,...operation.fields});
+  const next={...structuredClone(old),roles,fields};
+  const missing=Object.entries(type.roles).flatMap(([role,rule])=>{
+    const participants=roles[role];if(participants!==undefined&&!Array.isArray(participants))throw Error(`invalid participants for ${role}`);
+    const actual=participants?.length??0;return actual<rule.min?[{role,minimum:rule.min,actual}]:[];
+  });
+  const previous=new Map(old.mailuoRelationCompletion.missing.map(item=>[item.role,item.actual]));
+  if(missing.some(item=>!previous.has(item.role)||item.actual<previous.get(item.role)!))
+    throw Error('repair cannot create additional missing roles');
+  if(missing.length)next.mailuoRelationCompletion={format:'mailuo-relation-completion',version:1,status:'incomplete',missing};
+  else delete next.mailuoRelationCompletion;
+  const graphOp={type:'relation.upsert',expectedRevision:old.revision??0,value:next};
+  const prepared=prepareWorkspaceOperations(decoded.raw as unknown as Record<string,unknown>,[graphOp],{},decoded);
+  await decodeWorkspaceV3(JSON.stringify(prepared.workspace));
+  const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,
+    before:structuredClone(decoded.raw) as unknown as Record<string,unknown>,after:structuredClone(prepared.workspace)};
+  return {...prepared,history};
+}
+/** Validate and dispatch one V3 workspace transaction without downgrading its graph. */
+export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{preview?:boolean}={}):Promise<PreparedWorkspace>{
+  assertPreservableJson(base);assertPreservableJson(raw,'operations');
+  const decoded=await decodeWorkspaceV3(JSON.stringify(base));
+  if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
+  if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
+  const special=raw.some(item=>item&&typeof item==='object'&&!Array.isArray(item)&&
+    (item.type==='record.delete-linked'||item.type==='record.delete-linked.batch'||item.type==='relation.pending.update'));
+  if(special){
+    if(raw.length!==1)throw Error('this operation must be the only operation in its transaction');
+    const op=object(raw[0],'operations[0]');
+    if(op.type==='record.delete-linked'){
+      const plan=await previewNodeDeletionV3(decoded.raw,op as unknown as NodeDeletionOperation),summary=publicNodeDeletionPreview(plan);
+      if(!plan.canCommit){
+        if(options.preview)return {workspace:structuredClone(decoded.raw) as unknown as Record<string,unknown>,changes:[],deletionPreviews:[summary],blocked:true};
+        throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
+      }
+      const result=await stageNodeDeletionV3(decoded.raw,plan);return {...result,deletionPreviews:[summary]};
+    }
+    if(op.type==='record.delete-linked.batch'){
+      const plan=await previewNodeDeletionBatchV3(decoded.raw,op as unknown as NodeDeletionBatchOperation);
+      const summaries=[...plan.deletions,...plan.blockedDeletions];
+      if(!plan.canCommit){
+        if(options.preview)return {workspace:structuredClone(decoded.raw) as unknown as Record<string,unknown>,changes:[],deletionPreviews:summaries,blocked:true};
+        throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockedDeletions)}`);
+      }
+      const result=await stageNodeDeletionBatchV3(decoded.raw,plan);return {...result,deletionPreviews:summaries};
+    }
+    return updatePendingRelationV3(decoded.raw,op as unknown as PendingRelationUpdateOperation);
+  }
+  const marker=decoded.raw.mailuoLocalSnapshot;
+  if(!options.preview&&marker&&typeof marker==='object'&&!Array.isArray(marker)&&(marker as Record<string,unknown>).format==='mailuo-local-snapshot-session')
+    throw Error('named snapshot must be restored by the browser before editing');
+  const prepared=prepareWorkspaceOperations(decoded.raw as unknown as Record<string,unknown>,raw,options,decoded);
+  if(!prepared.blocked)await decodeWorkspaceV3(JSON.stringify(prepared.workspace));
+  return prepared;
 }
 /** A deletion history can be handed to a unified history owner and safely serialized. */
 export function undoNodeDeletion(current:unknown,history:NodeDeletionHistory){
@@ -428,11 +625,15 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown,options:{preview?
       if(options.preview)return {workspace:structuredClone(input),changes:[],deletionPreviews:[summary],blocked:true};
       throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
     }
-    const prepared=prepareWorkspaceBatch(input,plan.operations);
+    const prepared=stageNodeDeletion(input,plan);
     return {...prepared,deletionPreviews:[summary]};
   }
+  return prepareWorkspaceOperations(input,raw,options);
+}
+function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,options:{preview?:boolean}={},
+  imported?:ReturnType<typeof importWorkspaceJson>):PreparedWorkspace{
   const workspace=structuredClone(input);
-  const {editor,views}=importWorkspaceJson(JSON.stringify(workspace),'local.workspace');
+  const {editor,views}=imported??importWorkspaceJson(JSON.stringify(workspace),'local.workspace');
   const operations=parseWorkspaceOperations(raw);
   const graphOperations=operations.filter((op):op is GraphOperation=>op.type!=='view.edit'&&op.type!=='view.style.set'&&op.type!=='view.style.clear'&&op.type!=='view.style.rule.set'&&op.type!=='view.style.rule.remove'&&op.type!=='context.upsert');
   const before=editor.snapshot,beforeSchema=editor.schema.toJSON();

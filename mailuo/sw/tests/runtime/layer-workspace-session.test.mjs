@@ -6,12 +6,47 @@ import {build} from 'esbuild';
 import {importPack} from '../../dist/package-io/src/index.js';
 import {ViewEditor} from '../../dist/view-engine/src/index.js';
 import {planSelectedLayerCopy,stageLayerAuthoring,stageSelectedLayerCopy} from '../../dist/workspace-commands/src/index.js';
+import {planCanvasNodeCreation} from '../../dist/workspace-commands/src/canvas-node-create.js';
 
 globalThis.location={search:'?workspace=test'};
 const bundle=await build({entryPoints:[fileURLToPath(new URL('../../apps/web-react/src/workspace.ts',import.meta.url))],
   bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
 const workspace=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
+
+test('undoing the first canvas node restores implicit or explicit empty views exactly',()=>{
+  for(const implicitView of [true,false]){
+    const pack={format:'mailuo-workspace',formatVersion:'0.5.1',id:'workspace:empty',schema:{recordTypes:[],relationTypes:[]},records:[],relations:[],sources:[],views:[]};
+    const {editor}=importPack(pack),viewEditor=new ViewEditor({id:'default',positions:{}});
+    const initial={id:pack.id,implicitView,editor,view:viewEditor.view,viewEditor,viewEditors:[viewEditor],presentation:{}};
+    const original=workspace.serializeWorkspace(initial),counter={value:0};
+    const plan=planCanvasNodeCreation(editor,viewEditor,{target:{kind:'initial'},position:{x:12,y:34},name:'首点'},kind=>`${kind}:${++counter.value}`);
+    const staged=stageLayerAuthoring(editor,viewEditor,plan.input);
+    const created={...initial,implicitView:false,editor:staged.editor,view:staged.viewEditor.view,viewEditor:staged.viewEditor,
+      viewEditors:[staged.viewEditor],coordinatedLayerHistory:[{...staged.historyEntry,beforeImplicitView:implicitView,afterImplicitView:false}]};
+    const restored=workspace.workspaceFromLocalSession(JSON.parse(JSON.stringify(workspace.captureLocalWorkspace(created))));
+    const undone=workspace.stageWorkspaceGraphHistory(restored,'undo');
+    assert.deepEqual(workspace.serializeWorkspace(undone),original,`undo must restore the ${implicitView?'implicit':'explicit'} empty view`);
+    const redone=workspace.stageWorkspaceGraphHistory(undone,'redo');
+    assert.deepEqual(workspace.serializeWorkspace(redone),workspace.serializeWorkspace(created));
+  }
+});
+
+test('web layer move and removal receive the graph snapshot and have independent undo',()=>{
+  const {editor}=importPack(fixture),viewEditor=new ViewEditor(fixture.views[0]);
+  const live={id:'workspace:test',implicitView:false,editor,view:viewEditor.view,viewEditor,viewEditors:[viewEditor],presentation:{}};
+  const before=editor.exportSession();
+  const moved=workspace.stageWorkspaceViewEdit(live,{type:'layer.move',id:'layer:people',index:0});
+  assert.deepEqual(moved.view.authoredDisplay.layers.map(layer=>layer.id),['layer:people','layer:letters']);
+  assert.deepEqual(moved.editor.exportSession(),before);
+  const movedUndo=workspace.stageWorkspaceViewEdit(moved,'undo');
+  assert.deepEqual(movedUndo.view,fixture.views[0]);
+  assert.deepEqual(workspace.stageWorkspaceViewEdit(movedUndo,'redo').view,moved.view);
+  const removed=workspace.stageWorkspaceViewEdit(live,{type:'layer.remove',id:'layer:people'});
+  assert.deepEqual(removed.view.authoredDisplay.layers.map(layer=>layer.id),['layer:letters']);
+  assert.deepEqual(removed.editor.exportSession(),before);
+  assert.deepEqual(workspace.stageWorkspaceViewEdit(removed,'undo').view,fixture.views[0]);
+});
 
 test('the real web workspace captures and restores a joint edit with its undo boundary',()=>{
   const {editor}=importPack(fixture),viewEditor=new ViewEditor(fixture.views[0]),other=new ViewEditor(fixture.views[1]);

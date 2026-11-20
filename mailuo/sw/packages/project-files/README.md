@@ -1,6 +1,6 @@
 # 项目文件、会话与草稿
 
-`createEmptyProject(name)` 创建独立项目 ID 和零节点、零关系、零视图的 V2 工作区。`decodeProject(bytes)` 校验 `mailuo-project` 1 清单、资源路径、大小、SHA-256 和 `workspace.json`；`previewProject(bytes)` 返回清单并标明资源摘要尚未完整校验。`encodeProject(document)` 保留清单中的未知可选字段、资源描述及已登记资源字节。`replaceProjectWorkspace(document, bytes)` 只替换当前工作区及其外层资源摘要。`convertWorkspaceToProject(bytes, {name, sourceName})` 显式转换 V1 工作区 JSON、V1 ZIP 或 V2 JSON/ZIP，原始输入作为 `original/input` 资源完整保留；调用方须写入新位置。目录、V0.4 和不受支持的 ZIP 子集会报错，不能自动转换。
+`createEmptyProject(name)` 创建独立项目 ID 和零节点、零关系、零视图的 V2 工作区。`decodeProject(bytes)` 校验 `mailuo-project` 1 清单、资源路径、大小、SHA-256，并按工作区版本分派 V2 或 V3 的 `workspace.json` 校验；`previewProject(bytes)` 返回清单并标明资源摘要尚未完整校验。`encodeProject(document)` 保留清单中的未知可选字段、资源描述及已登记资源字节。`replaceProjectWorkspace(document, bytes)` 只替换当前工作区及其外层资源摘要。`convertWorkspaceToProject(bytes, {name, sourceName})` 显式转换 V1 工作区 JSON、V1 ZIP 或 V2/V3 JSON/ZIP，原始输入作为 `original/input` 资源完整保留；调用方须写入新位置。目录、V0.4 和不受支持的 ZIP 子集会报错，不能自动转换。迁移现有项目时先复制工作区并另存项目，旧版本读取器会拒绝 V3 工作区。
 
 项目 ZIP 当前只接受不压缩的 UTF-8 路径，支持二进制条目；最大包体为 64 MiB、最多 2000 个条目。重名及跨平台路径碰撞、未登记条目、未知必需能力、未知必需资源、损坏摘要、重叠条目及不支持版本均会拒绝。具有未验证命名快照资源的项目可读取和原样备份，但不能作为可写项目编码；调用方须提供 `verifySnapshot(bytes, descriptor)` 并完整校验恢复会话，不得更改快照字节或重新计算其内部摘要。现有浏览器 `importLocalSnapshot` 校验成功后会写入 IndexedDB，产品需要提供无副作用的校验入口；本测试只在隔离浏览器配置中使用导入验证。`validateProjectForWrite(bytes, options)` 可作为保存前的项目校验器。现有 V2 解码器本身不会验证命名快照会话。
 
@@ -16,6 +16,6 @@
 
 `openProjectDraftDatabase()` 使用独立 IndexedDB 数据库。`saveProjectDraft(db, slot, session, expectedCacheRevision)` 在一个事务中核对缓存修订并写入草稿，首次使用 `null`；返回缓存修订与草稿修订，供界面判断是否还需保存后续编辑。`loadProjectDraft(db, slot, {validate, source})` 校验草稿、基线摘要与格式后恢复，结果保持未保存。调用方分配独立 `slot`，决定何时写入缓存和提示恢复，并在恢复时重新提供文件句柄；模块不自动保存，也不清除草稿或备份。草稿只保存调用方提供的字节，撤销历史必须由调用方显式编码。
 
-CLI 使用 `node tools/project-file.mjs --help` 查看创建、显式导入、读取、预览、另存、按源 SHA-256 保存和提取原件命令。预览返回 `sourceSha256`；普通保存要求传入该值，并返回能力级别与备份路径。带未验证快照的项目可以检查和预览，但不能写出。图形界面尚未接线；#85 后续版本分派和待补全关系必须由统一 codec 接入，不能在此静默迁移。
+CLI 使用 `node tools/project-file.mjs --help` 查看创建、显式导入、读取、预览、另存、按源 SHA-256 保存和提取原件命令。预览返回 `sourceSha256` 和删除影响；普通保存要求传入该值，并返回能力级别与备份路径。带未验证快照的项目可以检查和预览，但不能写出。图形界面尚未接线；V3 当前状态随项目保存，撤销历史仍须由调用方显式编码。
 
 构建后运行 `project-container.test.mjs`、`project-file-cli.test.mjs`、`project-session.test.mjs`、`project-writeback.test.mjs`，并设置 `MAILUO_PLAYWRIGHT_MODULE` 运行 `project-session-browser.test.mjs` 和 `project-writeback-browser.test.mjs`。这些测试使用隔离合成数据，覆盖原件、未知扩展、真实格式命名快照、冲突、进程中断和重开。系统文件选择器与完整图形编辑流程仍需验收。

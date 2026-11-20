@@ -93,16 +93,20 @@ test('required-role shortfall blocks without deleting unrelated participants or 
   assert.deepEqual(before,snapshot);
 });
 
-test('record citations and typed field references are reported and preserved',()=>{
+test('record citations and optional references are previewed and removed with one undo',()=>{
   const before=sample();
   before.citations.push({id:'citation:b',target:{kind:'record',id:'person:b'}});
   before.schema.recordTypes[0].fields.push({id:'mentor',dataType:'record-reference'});
   before.records[0].fields.mentor='person:b';
   const plan=commands.previewNodeDeletion(before,op);
-  assert.ok(plan.blockers.some(b=>b.kind==='citation-target'&&b.citationId==='citation:b'));
-  assert.ok(plan.blockers.some(b=>b.kind==='field-reference'&&b.ownerId==='person:a'&&b.fieldId==='mentor'));
-  assert.equal(plan.canCommit,false);
-  assert.throws(()=>commands.stageNodeDeletion(before,plan),/unresolved/);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  assert.deepEqual(plan.citations.map(item=>item.citationId),['citation:b']);
+  assert.deepEqual(plan.fieldReferences.map(item=>[item.ownerId,item.fieldId]),[['person:a','mentor']]);
+  const result=commands.stageNodeDeletion(before,plan);
+  assert.deepEqual(result.workspace.citations.map(item=>item.id),['citation:r']);
+  assert.equal(Object.hasOwn(result.workspace.records[0].fields,'mentor'),false);
+  assert.deepEqual(result.workspace.sources,before.sources);
+  assert.deepEqual(commands.undoNodeDeletion(result.workspace,result.history),before);
 });
 
 test('research context references and opaque resources block without changing the workspace',()=>{
@@ -120,7 +124,8 @@ test('research context references and opaque resources block without changing th
   before.citations.push({id:'citation:b',target:{kind:'record',id:'person:b'}});
   const combined=commands.previewNodeDeletion(before,op);
   assert.ok(combined.blockers.some(b=>b.kind==='resource-reference'&&/研究语境/.test(b.message)));
-  assert.ok(combined.blockers.some(b=>b.kind==='citation-target'&&b.citationId==='citation:b'));
+  assert.deepEqual(combined.citations.map(item=>item.citationId),['citation:b']);
+  assert.throws(()=>commands.stageNodeDeletion(before,combined),/unresolved/);
 });
 
 test('styles on removed displays are undone together, other styles stay unchanged',()=>{
@@ -152,11 +157,14 @@ test('removing one endpoint deletes a binary relation and its displays while pre
   assert.deepEqual(commands.undoNodeDeletion(after.workspace,after.history),before);
 });
 
-test('a citation of a deleted binary relation blocks and preserves the whole input',()=>{
+test('a citation of a deleted binary relation is previewed and restored by undo',()=>{
   const before=binarySample();before.citations=[{id:'citation:r',target:{kind:'relation',id:'relation:letter'}}];
   const original=structuredClone(before),plan=commands.previewNodeDeletion(before,op);
-  assert.ok(plan.blockers.some(b=>b.kind==='citation-target'&&b.citationId==='citation:r'));
-  assert.throws(()=>commands.stageNodeDeletion(before,plan),/unresolved/);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  assert.deepEqual(plan.citations.map(item=>item.citationId),['citation:r']);
+  const result=commands.stageNodeDeletion(before,plan);
+  assert.deepEqual(result.workspace.citations,[]);assert.deepEqual(result.workspace.sources,before.sources);
+  assert.deepEqual(commands.undoNodeDeletion(result.workspace,result.history),before);
   assert.deepEqual(before,original);
 });
 
@@ -179,18 +187,12 @@ test('an ambiguous single-role relationship blocks rather than silently deleting
   assert.equal(plan.canCommit,false);
 });
 
-test('a required role in a three-participant relationship remains as an editable incomplete relation',
-  {todo:'requires an explicitly versioned relation-completion protocol'},()=>{
+test('a legacy workspace blocks a missing required role until an explicit version migration',()=>{
   const before=sample();before.relations[0].roles.recipient=['person:b'];
   before.schema.relationTypes[0].roles.carrier={min:1,max:1};before.relations[0].roles.carrier=['person:c'];
   const plan=commands.previewNodeDeletion(before,op);
-  assert.equal(plan.canCommit,true,'deleting person:b should create a durable pending role');
-  const after=commands.stageNodeDeletion(before,plan).workspace;
-  assert.equal(after.records.some(record=>record.id==='person:b'),false);
-  const relation=after.relations.find(item=>item.id==='relation:letter');
-  assert.deepEqual(relation.roles,{sender:['person:a'],recipient:[],author:['person:a'],carrier:['person:c']});
-  assert.equal(relation.completion.status,'incomplete');
-  assert.deepEqual(after.sources,before.sources);assert.deepEqual(after.citations,before.citations);
+  assert.equal(plan.canCommit,false);
+  assert.ok(plan.blockers.some(item=>item.kind==='role-cardinality'&&item.role==='recipient'));
 });
 
 test('V2 dispatch validates the real version and preserves opaque resources and source bytes',async()=>{
@@ -377,17 +379,18 @@ test('CLI preview and atomic store share the deletion operation, concurrency and
     assert.deepEqual((await readWorkspaceStore(store)).workspace,expected(workspace));
     await assert.rejects(commitWorkspaceStore(store,{expectedRevision:0,requestId:'different',operations:[op]}),/expected revision 0, actual revision 1/);
     assert.deepEqual(JSON.parse(await readFile(input,'utf8')),workspace);
-    const blocked=sample();blocked.citations.push({id:'citation:b',target:{kind:'record',id:'person:b'}});
+    const blocked=sample();blocked.citations.push({id:'citation:b',target:{kind:'record',id:'person:b'}});blocked.extra={customRef:'person:b'};
     const blockedPath=join(temp,'blocked.json'),noOutput=join(temp,'must-not-exist.json'),blockedStore=join(temp,'blocked-store');
     const sourceBytes=Buffer.from(JSON.stringify(blocked));await writeFile(blockedPath,sourceBytes);
     const failedPreview=cli('preview','--workspace',blockedPath,'--operations',ops);
     assert.equal(failedPreview.status,0,failedPreview.stderr);
     assert.equal(JSON.parse(failedPreview.stdout).blocked,true);
+    assert.equal(JSON.parse(failedPreview.stdout).deletionPreviews[0].citations[0].citationId,'citation:b');
     const failedApply=cli('apply','--workspace',blockedPath,'--operations',ops,'--output',noOutput);
-    assert.notEqual(failedApply.status,0);assert.match(failedApply.stderr,/citation-target/);
+    assert.notEqual(failedApply.status,0);assert.match(failedApply.stderr,/opaque-resource/);
     await assert.rejects(access(noOutput));assert.deepEqual(await readFile(blockedPath),sourceBytes);
     await createWorkspaceStore(blockedStore,blocked);
-    await assert.rejects(commitWorkspaceStore(blockedStore,{expectedRevision:0,requestId:'blocked',operations:[op]}),/citation-target/);
+    await assert.rejects(commitWorkspaceStore(blockedStore,{expectedRevision:0,requestId:'blocked',operations:[op]}),/opaque-resource/);
     assert.equal((await readWorkspaceStore(blockedStore)).revision,0);
     assert.deepEqual((await readWorkspaceStore(blockedStore)).workspace,blocked);
   }finally{await cleanup(temp);}

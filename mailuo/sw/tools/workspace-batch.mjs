@@ -1,6 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
-import {decodeWorkspaceV2} from '../dist/package-io/src/index.js';
-import {prepareWorkspaceBatch} from '../dist/workspace-commands/src/index.js';
+import {decodeWorkspaceV2,decodeWorkspaceV3} from '../dist/package-io/src/index.js';
+import {prepareWorkspaceBatch,prepareWorkspaceBatchV3} from '../dist/workspace-commands/src/index.js';
 import {citationOperationRegistry,prepareCitationBatchV2} from '../dist/citation-engine/src/index.js';
 import {assertGenericWritePreservesSnapshot} from './snapshot-write-guard.mjs';
 
@@ -152,19 +152,26 @@ function retainPositionMetadata(before,prepared,operations){
     if(change?.after?.present)change.after.value=structuredClone(view);
   }
 }
-function guardCitationReferences(before,after){
+function guardCitationReferences(before,after,deletionPreviews=[]){
   const sets=(workspace,key)=>new Set((workspace[key]??[]).map(item=>item?.id));
   const sourcesBefore=sets(before,'sources'),sourcesAfter=sets(after,'sources');
   const recordsBefore=sets(before,'records'),recordsAfter=sets(after,'records');
   const relationsBefore=sets(before,'relations'),relationsAfter=sets(after,'relations');
+  const cleaned=new Map(deletionPreviews.flatMap(preview=>(preview.citations??[]).map(item=>[item.citationId,item.target])));
+  const remainingCitations=sets(after,'citations');
   for(const [index,version] of (before.sourceVersions??[]).entries()){
     const id=version?.sourceId;
     if(typeof id==='string'&&sourcesBefore.has(id)&&!sourcesAfter.has(id))throw Error(`workspace.sourceVersions[${index}] refers to removed source ${id}`);
   }
   for(const [index,citation] of (before.citations??[]).entries()){
     const target=citation?.target;
-    if(target?.kind==='record'&&recordsBefore.has(target.id)&&!recordsAfter.has(target.id))throw Error(`workspace.citations[${index}] targets removed record ${target.id}`);
-    if(target?.kind==='relation'&&relationsBefore.has(target.id)&&!relationsAfter.has(target.id))throw Error(`workspace.citations[${index}] targets removed relation ${target.id}`);
+    const removed=target?.kind==='record'&&recordsBefore.has(target.id)&&!recordsAfter.has(target.id)||
+      target?.kind==='relation'&&relationsBefore.has(target.id)&&!relationsAfter.has(target.id);
+    if(removed){
+      const expected=cleaned.get(citation?.id);
+      if(!expected||expected.kind!==target.kind||expected.id!==target.id||remainingCitations.has(citation.id))
+        throw Error(`workspace.citations[${index}] targets removed ${target.kind} ${target.id}`);
+    }
     const locators=[citation?.locator,citation?.originalLocator,...(Array.isArray(citation?.history)?citation.history:[])];
     for(const locator of locators)if(typeof locator?.sourceId==='string'&&sourcesBefore.has(locator.sourceId)&&!sourcesAfter.has(locator.sourceId))
       throw Error(`workspace.citations[${index}] refers to removed source ${locator.sourceId}`);
@@ -173,6 +180,26 @@ function guardCitationReferences(before,after){
 
 /** Only verified V2 input is projected into the existing synchronous command engine. */
 export async function prepareAnyWorkspaceBatch(workspace,operations,options={}){
+  if(workspace?.formatVersion==='0.5.3'){
+    const {raw}=await decodeWorkspaceV3(requireJsonValue(workspace));
+    if(!options.preview)assertGenericWritePreservesSnapshot(raw);
+    requireJsonValue(operations,'operations');
+    const resourceOps=Array.isArray(operations)?operations.filter(op=>object(op)&&Object.hasOwn(citationOperationRegistry,op.type)):[];
+    const otherOps=Array.isArray(operations)?operations.filter(op=>!object(op)||!Object.hasOwn(citationOperationRegistry,op.type)):operations;
+    const prepared=Array.isArray(otherOps)&&otherOps.length===0&&resourceOps.length
+      ?{workspace:structuredClone(raw),changes:[]}
+      :await prepareWorkspaceBatchV3(raw,retainOperationData(raw,otherOps),options);
+    if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
+    retainPositionMetadata(raw,prepared,operations);
+    if(resourceOps.length){
+      const result=prepareCitationBatchV2({...prepared.workspace,formatVersion:'0.5.2'},resourceOps);
+      prepared.workspace={...result.workspace,formatVersion:'0.5.3'};prepared.changes.push(...result.changes);
+    }
+    guardCitationReferences(raw,prepared.workspace,prepared.deletionPreviews);
+    await decodeWorkspaceV3(requireJsonValue(prepared.workspace));
+    if(prepared.history)prepared.history.after=structuredClone(prepared.workspace);
+    return prepared;
+  }
   if(workspace?.formatVersion!=='0.5.2')return prepareWorkspaceBatch(workspace,operations,options);
   const {raw}=await validateWorkspaceV2Value(workspace);
   if(!options.preview)assertGenericWritePreservesSnapshot(raw);
@@ -186,11 +213,12 @@ export async function prepareAnyWorkspaceBatch(workspace,operations,options={}){
   if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
   prepared.workspace.formatVersion='0.5.2';
   retainPositionMetadata(raw,prepared,operations);
-  guardCitationReferences(raw,prepared.workspace);
+  guardCitationReferences(raw,prepared.workspace,prepared.deletionPreviews);
   if(resourceOps.length){
     const result=prepareCitationBatchV2(prepared.workspace,resourceOps);
     prepared.workspace=result.workspace;prepared.changes.push(...result.changes);
   }
   await validateWorkspaceV2Value(prepared.workspace);
+  if(prepared.history){prepared.history.before=structuredClone(raw);prepared.history.after=structuredClone(prepared.workspace);}
   return prepared;
 }

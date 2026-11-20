@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {access,mkdtemp,readFile,realpath,rm,writeFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {basename,dirname,join} from 'node:path';
-import {importPack} from '../../dist/package-io/src/index.js';
+import {importPack,migrateWorkspaceV2ToV3,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
 import {projectAuthoredView} from '../../dist/projection-engine/src/index.js';
 import {ViewEditor} from '../../dist/view-engine/src/index.js';
 import * as commands from '../../dist/workspace-commands/src/index.js';
@@ -238,7 +239,37 @@ test('V2 dispatch retains the actual workspace version and exchange resources',a
   const result=await prepareAnyWorkspaceBatch(input,[plan.command]);
   assert.equal(result.workspace.formatVersion,v2);assert.deepEqual(result.workspace.exchange,input.exchange);
   assert.deepEqual(result.workspace.extra,input.extra);assert.deepEqual(result.workspace.views[0],expectedView(s.viewEditor.view));
-  await assert.rejects(prepareAnyWorkspaceBatch({...input,formatVersion:'0.5.3'},[plan.command]),/unsupported/i);
+  const v3=await prepareAnyWorkspaceBatch({...input,formatVersion:'0.5.3'},[plan.command]);
+  assert.equal(v3.workspace.formatVersion,'0.5.3');assert.deepEqual(v3.workspace.views[0],expectedView(s.viewEditor.view));
+  assert.deepEqual(v3.workspace.exchange,input.exchange);assert.deepEqual(v3.workspace.extra,input.extra);
+  await assert.rejects(prepareAnyWorkspaceBatch({...input,formatVersion:'0.5.4'},[plan.command]),/unsupported/i);
+});
+
+test('generic V3 view edits preserve a real incomplete relation and its evidence',async()=>{
+  const w=setup().workspace;w.formatVersion='0.5.2';
+  const entry=(path,bytes)=>({path,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),base64:bytes.toString('base64')});
+  const manifest=entry('manifest.json',Buffer.from('{"synthetic":true}')),attachment=entry('evidence/original.bin',Buffer.from([0,255,3]));
+  w.exchange={format:'mailuo-exchange',version:1,directory:{kind:'directory',directories:['evidence'],files:[manifest,attachment],manifestSha256:manifest.sha256}};
+  w.schema.relationTypes[0].roles.recipient={min:1,max:1};w.schema.relationTypes[0].roles.carrier={min:1,max:1};
+  w.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});
+  w.relations[0].roles.carrier=['person:c'];
+  const config=w.views[0].authoredDisplay;
+  config.nodeDisplays.push({id:'node:c:letters',entityId:'person:c',layerId:'layer:letters',position:{x:220,y:20}});
+  config.relationDisplays[0].branches.push({id:'carrier',role:'carrier',participantId:'person:c',nodeDisplayId:'node:c:letters'});
+  w.citations=[{id:'cite:letter',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',page:'12'}}];
+  w.extra={unrecognized:['preserve']};
+  const v3=await migrateWorkspaceV2ToV3(w),op={type:'record.delete-linked',id:'person:b',expectedRevision:0};
+  const pending=(await commands.stageNodeDeletionV3(v3,await commands.previewNodeDeletionV3(v3,op))).workspace;
+  assert.deepEqual(pending.relations[0].mailuoRelationCompletion.missing,[{role:'recipient',minimum:1,actual:0}]);
+  const edit={type:'view.edit',viewId:'view:layers',operations:[{type:'node-display.move',id:'node:a:letters',
+    targetLayerId:'layer:letters',x:90,y:110,expectedEntityId:'person:a'}]};
+  const after=(await prepareAnyWorkspaceBatch(pending,[edit])).workspace;
+  assert.equal(after.formatVersion,'0.5.3');
+  for(const key of ['schema','records','relations','sources','citations','exchange','extra'])assert.deepEqual(after[key],pending[key],key);
+  assert.deepEqual(after.views[1],pending.views[1]);
+  const node=after.views[0].authoredDisplay.nodeDisplays.find(item=>item.id==='node:a:letters');
+  assert.deepEqual(node.position,{x:90,y:110});assert.equal(node.entityId,'person:a');
+  await decodeWorkspaceV3(JSON.stringify(after));
 });
 
 test('one command works through CLI and store concurrency without partial publication',async()=>{
@@ -261,7 +292,7 @@ test('one command works through CLI and store concurrency without partial public
     const badApply=run('apply','--workspace',input,'--operations',badOps,'--output',badOutput);
     assert.notEqual(badApply.status,0);await assert.rejects(access(badOutput));assert.equal(await readFile(input,'utf8'),source);
     const futureInput=join(temp,'future.json'),futureOutput=join(temp,'future-output.json');
-    const futureBytes=JSON.stringify({...s.workspace,formatVersion:'0.5.3'});await writeFile(futureInput,futureBytes);
+    const futureBytes=JSON.stringify({...s.workspace,formatVersion:'0.5.4'});await writeFile(futureInput,futureBytes);
     const futurePre=run('preview','--workspace',futureInput,'--operations',ops);assert.notEqual(futurePre.status,0);
     const futureApply=run('apply','--workspace',futureInput,'--operations',ops,'--output',futureOutput);
     assert.notEqual(futureApply.status,0);assert.match(futureApply.stderr,/unsupported/i);
