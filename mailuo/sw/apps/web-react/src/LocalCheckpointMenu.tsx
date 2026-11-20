@@ -4,9 +4,9 @@ import {createLocalSnapshot,exportLocalSnapshot,importLocalSnapshot,listLocalSna
 import type {Workspace} from './workspace';
 
 const labels:Record<string,string>={
-  schema:'类型',records:'记录',relations:'关系',sources:'来源',views:'视图',contexts:'研究语境',
+  id:'工作区标识',schema:'类型',records:'记录',relations:'关系',sources:'来源',views:'视图',contexts:'研究语境',
   contextVersions:'语境版本',sourceVersions:'来源正文版本',citations:'引文',organization:'领域组织',
-  graphSession:'图编辑历史',viewSession:'视图编辑历史',session:'编辑历史',
+  exchange:'交换资料','editing.session':'图编辑历史','view.sessions':'视图编辑历史',
 };
 
 function downloadSnapshot(data:string|Uint8Array,name:string){
@@ -54,11 +54,11 @@ export function LocalCheckpointMenu({disabled,prepare,onRestore}:{
     });
   }
   return <div className="checkpoint-menu">
-    <button type="button" disabled={disabled} aria-expanded={open} onClick={()=>{
+    <button type="button" disabled={disabled} aria-expanded={open&&!disabled} onClick={()=>{
       if(open){setOpen(false);setPreview(undefined);}
       else{setOpen(true);void run(refresh);}
     }}>版本快照</button>
-    {open&&<section className="checkpoint-popup" aria-label="版本快照">
+    {open&&!disabled&&<section className="checkpoint-popup" aria-label="版本快照">
       <label className="field">快照名称<input maxLength={120} value={name} onChange={event=>setName(event.target.value)}/></label>
       <button type="button" disabled={disabled||busy||!name.trim()} onClick={()=>void run(async()=>{
         const saved=await createLocalSnapshot(await prepare(),name);
@@ -77,7 +77,7 @@ export function LocalCheckpointMenu({disabled,prepare,onRestore}:{
       {preview&&<div className="checkpoint-restoration">
         <p>将在新工作区打开「{preview.snapshot.name}」。原工作区和恢复前快照继续保留。</p>
         {preview.changes.length?<ul>{preview.changes.map(change=><li key={change.resource}>
-          {labels[change.resource]??change.resource}
+          {Object.hasOwn(labels,change.resource)?labels[change.resource]:'扩展数据'}
           {change.added?.length?` · 增加 ${change.added.length}`:''}
           {change.removed?.length?` · 移除 ${change.removed.length}`:''}
           {change.updated?.length?` · 修改 ${change.updated.length}`:''}

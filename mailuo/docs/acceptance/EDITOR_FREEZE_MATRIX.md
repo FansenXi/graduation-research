@@ -23,7 +23,19 @@
 - `mailuo-workspace` 由 `packages/package-io` 导入完整 JSON 快照，Web 补做研究语境引用校验。`apps/web-react/src/workspace.ts` 将浏览器编辑会话单独写入 IndexedDB。
 - `mailuo-archive` 由 `packages/package-io` 将工作区快照分拆成 ZIP 内的 JSON。`WorkspaceEditor` 会话和 `ViewEditor` 会话仍从浏览器缓存恢复，ZIP 往返只证明包内已有资源。
 
-冻结前先验收 P01，确定空工作区和无预设视图的文本输入。P02 以同一份初始快照与可追踪的编辑输入证明 GUI 和 CLI 生成等价差异。P04 验证图层、映射和固定布局。P08 使用同一视图编辑契约验证样式继承、跨层及分支隔离、分级标签和三种入口往返。覆盖率待逐项枚举持久化入口后计算。
+冻结前先验收 P01，确定空工作区和无预设视图的文本输入。P02 以同一份初始快照与可追踪的编辑输入证明 GUI 和 CLI 生成等价差异。P04 验证图层、映射和固定布局。P08 使用同一视图编辑契约验证样式继承、跨层及分支隔离、分级标签和三种入口往返。
+
+## P02 已实测的编辑等价范围
+
+在含诊断与本地快照的候选 `d68cedd` 上复跑以下三个浏览器与 CLI 对账。脚本从同一基线生成并比较导出资源，每项退出码为 0。其他入口的覆盖见后文对应切片。
+
+| GUI 动作 | CLI 操作 | 验证差异 | 浏览器脚本 |
+| --- | --- | --- | --- |
+| 修订记录字段、关系角色及字段、已有来源 | `record.upsert`、`relation.upsert`、`source.upsert` | 类型、记录、关系、来源和作者视图逐项一致，区分空值、空列表和缺省 | [workspace-edit-parity.cjs](../../sw/tests/browser/workspace-edit-parity.cjs) |
+| 迁移字段，撤销并重做，导入来源 | `schema.migrate`、`source.upsert` | 迁移改动两条记录，预览与提交一致；冲突批次保持原有来源 | [schema-commands-parity.cjs](../../sw/tests/browser/schema-commands-parity.cjs) |
+| 对一份作者视图固定坐标、导入新节点、解除固定 | `view.edit`、`record.upsert` | 三个手工坐标保留，第四个自动布局；写入失败可重试，另一份视图保持原值 | [workspace-layout-parity.cjs](../../sw/tests/browser/workspace-layout-parity.cjs) |
+
+CLI 命令和参数可用 `node tools/workspace-edit.mjs operations list --json --version 2` 和 `operations describe` 检查。逐个复核持久化界面动作后再汇总覆盖率，浏览器本地快照与本机共享目录的恢复分别记录。
 
 ## 当前画布证据
 
@@ -122,6 +134,14 @@ Edge 三维独立复验中，研究者通过网页修订关系说明，CLI 同�
 运行 [shared-relation-edit.cjs](../../sw/tests/browser/shared-relation-edit.cjs)。证据覆盖本机共享入口修订既有关系。创建、删除和未联网草稿恢复仍须覆盖完整编辑流程。[共享网页 PR #52](https://github.com/FansenXi/graduation-research/pull/52)。
 
 命名快照独立复验同时覆盖 CLI 建立、Edge 读取并预览、CLI 在预览后提交以及 Edge 重新预览恢复。旧预览失败无新版本。恢复记录、关系、两份作者视图、语境和历史版本后，内容逐项与命名快照相同。E 另查重复名称失败、同请求重试返回原结果、网页新快照可由 CLI 查询，及恢复前提交、原输入的 SHA-256 保持原值。快照目前属于本机共享目录。跨格式导出完整编辑历史另行验收。[命名快照 PR #53](https://github.com/FansenXi/graduation-research/pull/53)。
+
+## P06 浏览器本地快照
+
+普通工作区的「版本快照」可按名称保存，通过记录、视图和编辑历史预览差异，恢复到独立的新工作区。从首页可以继续打开含有后续编辑的原工作区，菜单另保留恢复前的快照。本地快照使用独立交换资源，通过快照菜单导出 ZIP 和导入。一般工作区 ZIP 的入口负责打开当前内容和附件。
+
+中心与 E 在实际 Edge 验证新建和取消、预览后继续提交导致旧预览失效、恢复到新的工作区，以及首页再次打开原件。对照恢复后的关系、来源、两份作者视图、来源正文和引文，核对原件保留后续编辑。恢复的记录编辑与视图编辑均可独立撤销和重做。E 用新的浏览器上下文导入快照 ZIP，再次恢复并对账。浏览器本地存储与原有 CLI 共同目录属于两个工作区入口。
+
+运行 [local-checkpoint-menu.cjs](../../sw/tests/browser/local-checkpoint-menu.cjs) 和 [local-snapshots.cjs](../../sw/tests/browser/local-snapshots.cjs)。独立证据在工作区 `_work/integration/v1-local-checkpoints-independent/run-1795152588816/`。
 
 ## P04/P08 关系显示的投影身份
 
