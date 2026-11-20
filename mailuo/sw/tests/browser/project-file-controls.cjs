@@ -23,12 +23,12 @@ async function main(){
   fixture.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'合成正文'}]}];
   fixture.citations=[{id:'citation:1',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p1'},status:'unverified'}];
   const source=Buffer.from(JSON.stringify(fixture));
-  const converted=await codec.decodeProject(await codec.convertWorkspaceToProject(source,{name:'合成研究',sourceName:'legacy.json'}));
+  const converted=await codec.decodeProject(await codec.convertWorkspaceToCurrentProject(source,{name:'合成研究',sourceName:'legacy.json'}));
   converted.manifest.defaultViewId='view:legacy';
   const project=Buffer.from(await codec.encodeProject(converted));
   const zip=await import('../../dist/archive-engine/src/index.js'),entries=zip.decodeZipBytes(project);
   const v3Manifest=JSON.parse(new TextDecoder().decode(entries.get('manifest.json'))),v3Workspace=JSON.parse(new TextDecoder().decode(entries.get('workspace.json')));
-  v3Workspace.formatVersion='0.5.3';
+  v3Workspace.formatVersion='0.5.4';
   const v3Bytes=new TextEncoder().encode(JSON.stringify(v3Workspace)),descriptor=v3Manifest.resources.find(item=>item.kind==='workspace');
   descriptor.size=v3Bytes.length;descriptor.sha256=createHash('sha256').update(v3Bytes).digest('hex');
   const v3Entries=new Map(entries);v3Entries.set('workspace.json',v3Bytes);v3Entries.set('manifest.json',new TextEncoder().encode(JSON.stringify(v3Manifest)));
@@ -228,7 +228,7 @@ async function main(){
     const savedEarlier=Buffer.from(await slow.evaluate(async()=>Array.from(new Uint8Array(await (await window.testProjectHandle.getFile()).arrayBuffer()))));
     assert.equal((await codec.decodeProject(savedEarlier)).workspace.records[0].fields.name,'页面修改');
     await concurrent.context.close();
-    console.log('PASS project controls: fallback, V3 rejection, snapshots, downloads, OPFS save, conflict, draft and selection/save races');
+    console.log('PASS project controls: fallback, unsupported version, snapshots, downloads, OPFS save, conflict, draft and selection/save races');
   }finally{
     await browser?.close();if(server.exitCode===null){const exited=once(server,'exit');server.kill();await exited;}
   }

@@ -22,9 +22,10 @@ try{
   const operations=join(temp,'operations.json'),restored=join(temp,'original.json');
   const blank=join(temp,'blank.mlproj');
   assert.equal(run('create','--name','空白','--output',blank).status,0);
-  assert.deepEqual((await decodeProject(await readFile(blank))).workspace.records,[]);
+  const empty=await decodeProject(await readFile(blank));assert.equal(empty.workspace.formatVersion,'0.5.3');assert.deepEqual(empty.workspace.records,[]);
   await writeFile(input,sourceBytes);await writeFile(operations,JSON.stringify([{type:'record.upsert',value:{id:'person:a',typeId:'fixture.person',schemaVersion:1,fields:{name:'经 CLI 修改'}}}]));
   assert.equal(run('import','--input',input,'--name','合成项目','--output',project).status,0);
+  assert.equal((await decodeProject(await readFile(project))).workspace.formatVersion,'0.5.3');
   const inspect=run('inspect','--input',project);
   assert.equal(inspect.status,0);assert.equal(inspect.project.name,'合成项目');assert.equal(inspect.project.projectId,'fixture:authored-layers');
   assert.deepEqual(inspect.unverifiedResources,[]);

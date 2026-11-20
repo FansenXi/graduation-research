@@ -9,7 +9,7 @@ import {WorkspaceEditor,type EditOperation} from '../../../packages/command-engi
 import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,isDefaultLinkType,planCanvasLink,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,stageLayerAuthoring,stageSelectedLayerCopy,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,type CanvasNodeBaseline,type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
-import {contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolvePresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
@@ -29,7 +29,8 @@ import {SharedRelationReview} from './SharedRelationReview';
 import {SharedCheckpointMenu} from './SharedCheckpointMenu';
 import {LocalCheckpointMenu} from './LocalCheckpointMenu';
 import {ProjectFileControls} from './ProjectFileControls';
-import {loadProjectRecoverySource,markProjectWorkspaceCache,prepareProjectOpenCache,readProjectCacheMarker,type ProjectOpenDetails,type ProjectOpenPreparation,type ProjectWorkspaceOrigin} from './project-file-adapter';
+import {createImportedProjectCache,loadProjectRecoverySource,markProjectWorkspaceCache,prepareProjectOpenCache,readProjectCacheMarker,type ProjectOpenDetails,type ProjectOpenPreparation,type ProjectWorkspaceOrigin} from './project-file-adapter';
+import {prepareWorkspaceFileImport} from './import-workspace-file';
 import {captureWorkspaceCache,createWorkspaceCache,loadNewWorkspaceOrigin,saveWorkspaceCache,workspaceCacheMatches} from './app-project-cache';
 import {createBrowserWorkspaceHistoryStore,createWorkspaceHistoryApi} from './workspace-history-store';
 import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
@@ -479,6 +480,7 @@ function App(){
     setCanvasCreateDraftValue(value);
   }
   const [pendingNavigation,setPendingNavigation]=useState<'home'|'new'|'import'|'versioned-copy'>();
+  const [pendingImportFile,setPendingImportFile]=useState<File>();
   const [pendingEditorMode,setPendingEditorMode]=useState<Mode>();
   const cancelNavigation=useRef<HTMLButtonElement>(null),continueEditor=useRef<HTMLButtonElement>(null);
   useEffect(()=>{if(pendingNavigation)cancelNavigation.current?.focus();},[pendingNavigation]);
@@ -654,7 +656,7 @@ function App(){
           data=await loadInitial();
           if(!shared&&!packName){
             try{
-              baseline=await createWorkspaceCache(captureWorkspaceCache(data),localWorkspaceKey,{newV2:true});
+              baseline=await createWorkspaceCache(captureWorkspaceCache(data),localWorkspaceKey,{newV3:true});
             }catch(error){
               restored=await restoreLocalWithBaseline();
               if(!restored)throw error;
@@ -668,14 +670,14 @@ function App(){
           const marker=readProjectCacheMarker(restored?.baseline);
           const consistent=marker==='absent'||marker==='read-only'&&source?.readOnly===true||marker==='writable'&&source?.readOnly===false;
           if(source&&source.projectId===data.id&&consistent){
-            origin='project-v2-recovery';readOnly=source.readOnly;projectFlag=source.readOnly;
+            origin=source.kind==='imported-current'?'imported-current-recovery':'project-v2-recovery';readOnly=source.readOnly;projectFlag=source.readOnly;
           }
           else if(marker!=='absent'){readOnly=true;projectFlag=true;}
           else try{origin=await loadNewWorkspaceOrigin(localWorkspaceKey,data);}catch{/* Keep the workspace with unknown origin. */}
         }
         if(!active||importedDuringStartup.current)return;
         if(!shared){cacheBaselines.current.set(localWorkspaceKey,baseline);if(projectFlag!==undefined)projectCacheFlags.current.set(localWorkspaceKey,projectFlag);}
-        setProjectOrigin(origin);setProjectRecoverySha(origin==='project-v2-recovery'?source?.originalSha256:undefined);setProjectReadOnly(readOnly);
+        setProjectOrigin(origin);setProjectRecoverySha(origin==='project-v2-recovery'||origin==='imported-current-recovery'?source?.originalSha256:undefined);setProjectReadOnly(readOnly);
         setWs(data);
         setSharedRevision(initial?.revision);
         setSelected(data.editor.snapshot.records.has('telescope')?'telescope':'');
@@ -2175,25 +2177,33 @@ function App(){
     importChoiceRevision.current=revisionClock.current;importChoiceDraft.current=draftClock.current;
     fileInput.current?.click();
   }
-  async function importFile(event:ChangeEvent<HTMLInputElement>){
+  function selectImportFile(event:ChangeEvent<HTMLInputElement>){
     const input=event.currentTarget;
     const file=input.files?.[0];
     input.value='';
     if(!file||writingWorkspace.current)return;
+    setPendingImportFile(file);
+  }
+  async function importFile(){
+    const file=pendingImportFile;if(!file||writingWorkspace.current)return;
+    setPendingImportFile(undefined);
     if(importChoiceRevision.current!==revisionClock.current||importChoiceDraft.current!==draftClock.current){setNotice('选择文件期间工作区发生变化，请重新导入。');return;}
     writingWorkspace.current=true;
     setProjectPreparing(true);
     try{
       const entry=newWorkspaceEntry();
-      const next=await (file.name.toLowerCase().endsWith('.zip')
-        ?parseWorkspaceArchive(new Uint8Array(await file.arrayBuffer()))
-        :parseWorkspace(await file.text(),entry.id));
+      const {workspace:next,projectBytes}=await prepareWorkspaceFileImport(file,entry.id);
       clearTimeout(autoSaveTimer.current);
       if(importChoiceRevision.current!==revisionClock.current||importChoiceDraft.current!==draftClock.current)throw Error('选择文件期间工作区发生变化，请重新导入');
+      const oldKey=cacheKeyRef.current;
       if(ws&&!projectReadOnly)await saveScopedWorkspace(ws);
+      else await cacheQueue.current;
       if(importChoiceRevision.current!==revisionClock.current||importChoiceDraft.current!==draftClock.current)throw Error('准备导入时工作区发生变化，请重新导入');
-      await createWorkspaceCache(captureWorkspaceCache(next),entry.id,{name:workspaceNameFromFile(file.name)});
+      if(cacheBaselines.current.has(oldKey)&&!await workspaceCacheMatches(oldKey,cacheBaselines.current.get(oldKey)))throw Error('本地工作区已被其他标签页修改');
+      if(projectBytes)await createImportedProjectCache(entry.id,next,projectBytes);
+      else await createWorkspaceCache(captureWorkspaceCache(next),entry.id,{name:workspaceNameFromFile(file.name)});
       if(importChoiceRevision.current!==revisionClock.current||importChoiceDraft.current!==draftClock.current)throw Error('准备导入时工作区发生变化，请重新导入');
+      if(cacheBaselines.current.has(oldKey)&&!await workspaceCacheMatches(oldKey,cacheBaselines.current.get(oldKey)))throw Error('本地工作区已被其他标签页修改');
       allowNavigation.current=true;window.location.assign(entry.href);
     }catch(error){
       setNotice(`导入未完成：${String(error)}`);
@@ -2206,7 +2216,7 @@ function App(){
     setNotice('正在保存到本地缓存');
     try{
       await saveScopedWorkspace(ws);
-      setNotice(projectSessionId||projectOrigin==='project-v2-recovery'?'已保存到本地缓存；项目文件请在“项目文件”面板保存或下载副本。':'已保存到本地缓存');
+      setNotice(projectSessionId||projectOrigin==='project-v2-recovery'||projectOrigin==='imported-current-recovery'?'已保存到本地缓存；项目文件请在“项目文件”面板保存或下载副本。':'已保存到本地缓存');
     }catch(error){
       setNotice(`无法保存：${String(error)}`);
     }
@@ -2346,8 +2356,8 @@ function App(){
       {!shared&&<><button type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</button>
         {!projectPanelOpen&&projectSessionId&&projectDirty&&<span className="project-unsaved-state">项目修改尚未保存</span>}
         <button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws||projectReadOnly||projectPreparing||editorDraftDirty||!!canvasCreateDraft}>保存到本地缓存</button></>}
-      <button onClick={()=>ws&&void downloadWorkspaceArchive(ws).catch(error=>setNotice(`导出未完成：${String(error)}`))} disabled={!ws||projectPreparing||projectReadOnly||!!canvasCreateDraft||!shared&&(!!projectSessionId||projectOrigin==='project-v2-recovery'||!projectOrigin&&!packName)}>导出 ZIP</button>
-      {!shared&&<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={importFile}/></>}
+      <button onClick={()=>ws&&void downloadWorkspaceArchive(ws).catch(error=>setNotice(`导出未完成：${String(error)}`))} disabled={!ws||projectPreparing||projectReadOnly||!!canvasCreateDraft||!shared&&(!!projectSessionId||projectOrigin==='project-v2-recovery'||projectOrigin==='imported-current-recovery'||!projectOrigin&&!packName)}>导出 ZIP</button>
+      {!shared&&<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}
     </nav></header>
     {!shared&&<div className="project-file-panel" hidden={!projectPanelOpen}>
       {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
@@ -2357,8 +2367,14 @@ function App(){
       {editorDraftDirty&&mode==='explore'&&<button type="button" onClick={discardEditorDraft}>放弃编辑草稿</button>}
     </div>}
     {projectReadOnly&&<p className="project-readonly-state" role="status">只读项目：来源或命名快照尚未验证。</p>}
+    {pendingImportFile&&<section className="project-file-confirm" role="dialog" aria-label="导入工作区副本">
+      <p>导入「{pendingImportFile.name}」时会创建独立副本。旧版工作区会迁移到当前格式，原文件不会修改。</p>
+      <button type="button" onClick={()=>void importFile()}>导入副本</button>
+      <button type="button" onClick={()=>setPendingImportFile(undefined)}>取消</button>
+    </section>}
     {pendingNavigation&&<section className="project-file-confirm" role="dialog" aria-label="未保存的修改" onKeyDown={event=>{if(event.key==='Escape')setPendingNavigation(undefined);}}>
       <p>{pendingNavigation==='new'?'当前页面和编辑草稿会继续保留。':editorDraftDirty?'编辑面板中有尚未应用的内容，继续会放弃它。':'项目文件尚未保存。当前修改会保留在本地工作区，恢复项目附件时需要原项目或备份。'}</p>
+      {pendingNavigation==='import'&&<p>支持的旧版工作区会转换为新版副本，所选原文件会保留在新工作区的本地缓存中。</p>}
       <button type="button" onClick={()=>continueNavigation(pendingNavigation)}>{editorDraftDirty&&pendingNavigation!=='new'?'放弃草稿并继续':'保留草稿并继续'}</button>
       <button ref={cancelNavigation} type="button" onClick={()=>setPendingNavigation(undefined)}>取消</button>
     </section>}

@@ -3,7 +3,7 @@ import {lstat,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {basename,resolve} from 'node:path';
 import {parseExactJson} from '../dist/package-io/src/index.js';
-import {createEmptyProject,convertWorkspaceToProject,decodeProject,encodeProject,replaceProjectWorkspace,validateProjectForWrite,openProjectSession,ProjectSourceChangedError,ProjectWriteError} from '../dist/project-files/src/index.js';
+import {createEmptyProject,convertWorkspaceToCurrentProject,decodeProject,encodeProject,migrateProjectToCurrent,replaceProjectWorkspace,validateProjectForWrite,openProjectSession,ProjectSourceChangedError,ProjectWriteError} from '../dist/project-files/src/index.js';
 import {prepareAnyWorkspaceBatch} from './workspace-batch.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 import {projectFileTarget} from './project-file-io.mjs';
@@ -11,24 +11,26 @@ import {projectFileTarget} from './project-file-io.mjs';
 const usage=`Usage:
   node tools/project-file.mjs create --name NAME --output NEW.mlproj
   node tools/project-file.mjs import --input OLD_JSON_OR_ZIP --name NAME --output NEW.mlproj
+  node tools/project-file.mjs migrate-project --input OLD.mlproj --output NEW.mlproj
   node tools/project-file.mjs inspect --input FILE.mlproj
   node tools/project-file.mjs preview --input FILE.mlproj --operations EDITS.json
   node tools/project-file.mjs apply --input FILE.mlproj --operations EDITS.json --output NEW.mlproj
   node tools/project-file.mjs save --input FILE.mlproj --operations EDITS.json --expect-sha256 OPENED_SHA256
   node tools/project-file.mjs restore-original --input FILE.mlproj --resource PATH --output NEW_FILE
 
-Build core first. Output paths must be new. Directory and V0.4 imports are not supported.
+Build core first. Create and import produce current V3 workspaces. Migrate older projects to a new copy before editing.
+Output paths must be new. Directory and V0.4 imports are not supported.
 Save retains an original backup and uses optimistic checks, not an atomic compare-and-swap.
 Named snapshot resources require the browser's full session validator before a project can be written.
 `;
 function argsOf(args){
   if(args.length===1&&['--help','-h'].includes(args[0]))return {help:true};
   const [mode,...tokens]=args;
-  const keys=mode==='create'?['name','output']:mode==='import'?['input','name','output']:mode==='inspect'?['input']:
+  const keys=mode==='create'?['name','output']:mode==='import'?['input','name','output']:mode==='migrate-project'?['input','output']:mode==='inspect'?['input']:
     mode==='preview'?['input','operations']:mode==='apply'?['input','operations','output']:
     mode==='save'?['input','operations','expect-sha256']:
     mode==='restore-original'?['input','resource','output']:null;
-  if(!keys)throw Error('choose create, import, inspect, preview, apply, save or restore-original');
+  if(!keys)throw Error('choose create, import, migrate-project, inspect, preview, apply, save or restore-original');
   const values={};
   for(let i=0;i<tokens.length;i+=2){
     const key=tokens[i],value=tokens[i+1];
@@ -59,7 +61,12 @@ async function main(){
   if(mode==='create')return {ok:true,...await publish(values['--output'],await createEmptyProject(values['--name']))};
   if(mode==='import'){
     const bytes=await readRegular(input);
-    const project=await convertWorkspaceToProject(bytes,{name:values['--name'],sourceName:basename(input)});
+    const project=await convertWorkspaceToCurrentProject(bytes,{name:values['--name'],sourceName:basename(input)});
+    return {ok:true,...await publish(values['--output'],project)};
+  }
+  if(mode==='migrate-project'){
+    const bytes=await readRegular(input);
+    const project=await migrateProjectToCurrent(bytes,{sourceName:basename(input)});
     return {ok:true,...await publish(values['--output'],project)};
   }
   const inputBytes=await readRegular(input),sourceSha256=createHash('sha256').update(inputBytes).digest('hex');
@@ -70,6 +77,8 @@ async function main(){
     if(!resource)throw Error('original resource not found');
     return {ok:true,...await publish(values['--output'],project.resources.get(resource.path))};
   }
+  if((mode==='apply'||mode==='save')&&project.workspace.formatVersion!=='0.5.3')
+    throw Error('old project workspace must be copied to the current version with migrate-project before editing');
   if(mode==='save'){
     const expected=values['--expect-sha256'];
     if(!/^[0-9a-f]{64}$/.test(expected))throw Error('invalid expected SHA-256');

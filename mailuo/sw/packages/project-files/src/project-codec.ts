@@ -1,5 +1,5 @@
 import {decodeZipBytes,encodeZipBytes} from '../../archive-engine/src/index.js';
-import {decodePackArchiveV2,decodePackArchiveV3,decodeWorkspaceVersioned,importPackArchive,parseExactJson,safeExchangePath,type PortablePackV2,type PortablePackV3} from '../../package-io/src/index.js';
+import {decodePackArchiveV2,decodePackArchiveV3,decodeWorkspaceVersioned,importPackArchive,migrateWorkspaceV2ToV3,parseExactJson,safeExchangePath,type PortablePackV2,type PortablePackV3} from '../../package-io/src/index.js';
 
 export interface ProjectResourceDescriptor {
   kind:string;path:string;size:number;sha256:string;required?:boolean;[key:string]:unknown;
@@ -129,7 +129,7 @@ function json(bytes:Uint8Array,label:string):unknown{return parseExactJson(text(
 export async function createEmptyProject(name:string):Promise<Uint8Array>{
   if(typeof name!=='string'||!name.trim())throw Error('invalid project name');
   const id=`project:${crypto.randomUUID()}`;
-  const workspace={format:'mailuo-workspace',formatVersion:'0.5.2',id,
+  const workspace={format:'mailuo-workspace',formatVersion:'0.5.3',id,
     schema:{recordTypes:[],relationTypes:[]},records:[],relations:[],sources:[],views:[],
     exchange:{format:'mailuo-exchange',version:1}};
   const bytes=encoder.encode(JSON.stringify(workspace));
@@ -176,4 +176,37 @@ export async function convertWorkspaceToProject(input:Uint8Array,options:{name:s
   const originalDescriptor:ProjectResourceDescriptor={kind:'original',path:'original/input',sourceName:options.sourceName,size:original.length,sha256:await hash(original)};
   const manifest:ProjectManifest={format:'mailuo-project',formatVersion:1,projectId:checked.id,name:options.name,resources:[workspaceDescriptor,originalDescriptor]};
   return encodeProject({manifest,resources:new Map([['workspace.json',workspaceBytes],['original/input',original]])});
+}
+
+/** Explicitly migrate an imported workspace copy to the current version, retaining its exact source. */
+export async function convertWorkspaceToCurrentProject(input:Uint8Array,options:{name:string;sourceName:string}):Promise<Uint8Array>{
+  if(input[0]===0x50&&input[1]===0x4b){
+    const files=decodeZipBytes(input),manifestBytes=files.get('manifest.json');
+    if(manifestBytes){
+      const manifest=json(manifestBytes,'archive manifest');
+      if(object(manifest)&&manifest.format==='mailuo-archive'&&manifest.version===1){
+        const unknown=Object.keys(manifest).find(key=>!['format','version','packId'].includes(key));
+        if(unknown)throw Error(`legacy archive manifest field cannot be safely migrated: ${unknown}`);
+      }
+    }
+  }
+  const converted=await convertWorkspaceToProject(input,options),project=await decodeProject(converted);
+  if(project.workspace.formatVersion==='0.5.3')return converted;
+  const migrated=await migrateWorkspaceV2ToV3(project.workspace);
+  return encodeProject(await replaceProjectWorkspace(project,encoder.encode(JSON.stringify(migrated))));
+}
+
+/** Make an independent V3 project copy; the complete old project remains an immutable resource. */
+export async function migrateProjectToCurrent(input:Uint8Array,options:{sourceName:string}):Promise<Uint8Array>{
+  if(typeof options?.sourceName!=='string'||!options.sourceName||/[\\/\x00-\x1f]/.test(options.sourceName))throw Error('invalid project source name');
+  const original=copy(input),project=await decodeProject(original);
+  if(project.workspace.formatVersion==='0.5.3')return original;
+  if(project.unverifiedResources.length)throw Error('snapshot validator required before project migration');
+  const migrated=await migrateWorkspaceV2ToV3(project.workspace),updated=await replaceProjectWorkspace(project,encoder.encode(JSON.stringify(migrated)));
+  const digest=await hash(original),base=`original/project-${digest}`,taken=new Set(updated.manifest.resources.map(item=>item.path.normalize('NFC').toLowerCase()));
+  let path=`${base}.mlproj`,suffix=0;
+  while(taken.has(path.normalize('NFC').toLowerCase()))path=`${base}-${++suffix}.mlproj`;
+  updated.manifest.resources.push({kind:'original',path,sourceName:options.sourceName,size:original.length,sha256:digest});
+  updated.resources.set(path,original);
+  return encodeProject(updated);
 }

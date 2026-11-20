@@ -14,7 +14,7 @@ async function run(){
   const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'../fixtures/authored-view-two-layers.json'),'utf8'));
   fixture.unknownRoot={note:'需要保留的扩展'};
   const original=Buffer.from(JSON.stringify(fixture));
-  const document=await codec.decodeProject(await codec.convertWorkspaceToProject(original,{name:'两层项目',sourceName:'source.json'}));
+  const document=await codec.decodeProject(await codec.convertWorkspaceToCurrentProject(original,{name:'两层项目',sourceName:'source.json'}));
   const hash=value=>createHash('sha256').update(value).digest('hex');
   const attachment=Buffer.from([0,255,128,13,10,42]),unknown=Buffer.from('未知资源\u0000');
   for(const [kind,name,value] of [['attachment','attachments/original.bin',attachment],['vendor-data','extension/opaque.bin',unknown]]){
@@ -22,11 +22,10 @@ async function run(){
     document.resources.set(name,new Uint8Array(value));
   }
   const project=Buffer.from(await codec.encodeProject(document));
-  const v3Codec=await import('../../dist/package-io/src/index.js');
-  const v3Workspace=await v3Codec.migrateWorkspaceV2ToV3(document.workspace);
+  const v3Workspace=structuredClone(document.workspace);
   const v3Project=Buffer.from(await codec.convertWorkspaceToProject(Buffer.from(JSON.stringify(v3Workspace)),{name:'V3 项目',sourceName:'v3.json'}));
   const pendingSource=structuredClone(document.workspace);pendingSource.schema.relationTypes[0].roles.recipient={min:1,max:1};
-  const v3WithRequiredRole=await v3Codec.migrateWorkspaceV2ToV3(pendingSource);
+  const v3WithRequiredRole=pendingSource;
   const {prepareAnyWorkspaceBatch}=await import('../../tools/workspace-batch.mjs');
   const pendingV3=(await prepareAnyWorkspaceBatch(v3WithRequiredRole,[{type:'record.delete-linked',id:'person:b',expectedRevision:0}])).workspace;
   const snapshot=fs.readFileSync(path.join(__dirname,'../runtime/fixtures/named-snapshot-gui.json'));
@@ -195,13 +194,16 @@ async function run(){
     const importChooser=page.waitForEvent('filechooser');
     await page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'保留草稿并继续'}).click();
     await(await importChooser).setFiles({name:'来源.json',mimeType:'application/json',buffer:original});
+    await page.getByRole('dialog',{name:'导入工作区副本'}).getByRole('button',{name:'导入副本'}).click();
     await page.waitForURL(url=>url.href!==previousProjectUrl);
     await page.getByLabel('搜索知识对象').fill('甲');
     await page.getByRole('button',{name:'甲',exact:true}).waitFor();
     await page.getByRole('button',{name:'项目文件',exact:true}).click();
-    await page.getByRole('button',{name:'创建项目副本',exact:true}).click();
-    await page.getByRole('button',{name:'下载新项目副本',exact:true}).click();
-    await page.getByRole('alert').filter({hasText:'确认工作区来源及版本'}).waitFor();
+    const importedDownload=page.waitForEvent('download');
+    await page.getByRole('button',{name:'下载导入项目副本',exact:true}).click();
+    const importedCopy=await codec.decodeProject(fs.readFileSync(await(await importedDownload).path()));
+    assert.equal(importedCopy.workspace.formatVersion,'0.5.3');
+    assert.deepEqual(Buffer.from(importedCopy.resources.get('original/input')),original);
     const preservedProject=await context.newPage();preservedProject.setDefaultTimeout(7000);
     await preservedProject.goto(previousProjectUrl);
     await preservedProject.getByLabel('搜索知识对象').fill('甲修订');
@@ -359,8 +361,8 @@ async function run(){
     const v3Chooser=v3Page.waitForEvent('filechooser');
     await v3Page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'切换并打开'}).click();
     await(await v3Chooser).setFiles({name:'v3.mlproj',mimeType:'application/zip',buffer:v3Project});
-    await v3Page.getByRole('alert').filter({hasText:'格式或版本不受支持'}).waitFor();
-    assert.equal(v3Page.url(),v3Url);await v3Page.getByRole('heading',{name:'空工作区'}).waitFor();
+    await v3Page.getByText('V3 项目',{exact:true}).waitFor();
+    assert.notEqual(v3Page.url(),v3Url);assert.equal(await v3Page.getByRole('button',{name:'记录',exact:true}).isDisabled(),false);
     await v3Page.close();
 
     const v3Current=await context.newPage();v3Current.setDefaultTimeout(7000);
@@ -371,6 +373,7 @@ async function run(){
     const v3Import=v3Current.waitForEvent('filechooser');
     await v3Current.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'保留草稿并继续'}).click();
     await(await v3Import).setFiles({name:'pending-v3.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pendingV3))});
+    await v3Current.getByRole('dialog',{name:'导入工作区副本'}).getByRole('button',{name:'导入副本'}).click();
     await v3Current.waitForURL(url=>url.href!==v3Start);
     await v3Current.getByLabel('搜索知识对象').waitFor();
     const preservedV3Url=v3Current.url();

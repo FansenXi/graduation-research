@@ -25,6 +25,7 @@ async function run(){
     if(process.env.MAILUO_BROWSER_EVIDENCE)await page.screenshot({path:path.join(process.env.MAILUO_BROWSER_EVIDENCE,'workspace-home.png')});
 
     await input(page).setInputFiles(file({format:'invalid'}));
+    await page.getByRole('dialog',{name:'导入工作区副本'}).getByRole('button',{name:'导入副本'}).click();
     await page.getByRole('alert').filter({hasText:'导入失败'}).waitFor();
     assert.equal(await resume(page).count(),0);
     await button(page,'新建工作区').click();
@@ -32,14 +33,17 @@ async function run(){
     const blankUrl=page.url();
     assert.ok(new URL(blankUrl).searchParams.get('workspace'));
     await button(page,'返回工作区首页').click();
+    await page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'保留草稿并继续'}).click();
     await button(page,'导入工作区').waitFor();
     assert.equal(new URL(await resume(page).getAttribute('href'),base).href,blankUrl);
 
     await input(page).setInputFiles(file(fixture));
+    await page.getByRole('dialog',{name:'导入工作区副本'}).getByRole('button',{name:'导入副本'}).click();
     await page.getByRole('group',{name:'当前视图图层'}).waitFor();
     const importUrl=page.url();
     assert.notEqual(importUrl,blankUrl);
     await button(page,'返回工作区首页').click();
+    await page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'保留草稿并继续'}).click();
     await resume(page).waitFor();
     assert.equal(new URL(await resume(page).getAttribute('href'),base).href,importUrl);
     await resume(page).click();
@@ -47,8 +51,10 @@ async function run(){
     assert.equal(page.url(),importUrl);
     const selection=page.waitForEvent('filechooser');
     await button(page,'导入到新工作区').click();
+    await page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'保留草稿并继续'}).click();
     const tiny={...fixture,id:'independent:tiny',records:[],relations:[],sources:[],views:[]};
     await(await selection).setFiles(file(tiny));
+    await page.getByRole('dialog',{name:'导入工作区副本'}).getByRole('button',{name:'导入副本'}).click();
     await page.getByRole('heading',{name:'空工作区'}).waitFor();
     assert.notEqual(page.url(),importUrl);
     await page.goto(importUrl);

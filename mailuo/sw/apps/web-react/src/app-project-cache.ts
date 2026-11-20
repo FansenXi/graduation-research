@@ -1,7 +1,7 @@
 import {captureLocalWorkspace,localWorkspaceMetadataPrefix,openLocalWorkspaceDb,type SavedWorkspace,type Workspace} from './workspace.js';
 
 const originPrefix='workspace-origin:v1:';
-type NewWorkspaceOrigin={format:'mailuo-new-workspace';version:1;workspaceId:string;kind:'new-v2'};
+type NewWorkspaceOrigin={format:'mailuo-new-workspace';version:1;workspaceId:string;kind:'new-v2'|'new-v3'};
 
 /** Structured-cloned session values retain undefined, sparse arrays and signed zero. */
 function equal(a:unknown,b:unknown,seen=new WeakMap<object,object>()):boolean{
@@ -42,9 +42,9 @@ export async function saveWorkspaceCache(snapshot:SavedWorkspace,key:string,expe
   }finally{db.close();}
 }
 /** Create a new cache without replacing an existing workspace or provenance record. */
-export async function createWorkspaceCache(snapshot:SavedWorkspace,key:string,options:{name?:string;newV2?:boolean}={}):Promise<SavedWorkspace>{
+export async function createWorkspaceCache(snapshot:SavedWorkspace,key:string,options:{name?:string;newV2?:boolean;newV3?:boolean}={}):Promise<SavedWorkspace>{
   const data=structuredClone(snapshot);
-  if(typeof data.id!=='string'||!data.id||options.newV2&&data.exchangeState)throw Error('invalid new workspace cache');
+  if(typeof data.id!=='string'||!data.id||options.newV2&&data.exchangeState||options.newV3&&data.exchangeState?.raw.formatVersion!=='0.5.3'||options.newV2&&options.newV3)throw Error('invalid new workspace cache');
   const workspaceId=data.id;
   const db=await openLocalWorkspaceDb();
   try{
@@ -54,8 +54,8 @@ export async function createWorkspaceCache(snapshot:SavedWorkspace,key:string,op
       try{
         store.add(data,key);
         store.add({name:options.name,savedAt:Date.now()},localWorkspaceMetadataPrefix+key);
-        if(options.newV2){
-          const origin:NewWorkspaceOrigin={format:'mailuo-new-workspace',version:1,workspaceId,kind:'new-v2'};
+        if(options.newV2||options.newV3){
+          const origin:NewWorkspaceOrigin={format:'mailuo-new-workspace',version:1,workspaceId,kind:options.newV3?'new-v3':'new-v2'};
           store.add(origin,originPrefix+key);
         }
       }catch(error){tx.abort();reject(error);}
@@ -63,7 +63,7 @@ export async function createWorkspaceCache(snapshot:SavedWorkspace,key:string,op
     return structuredClone(data);
   }finally{db.close();}
 }
-export async function loadNewWorkspaceOrigin(key:string,workspace:Workspace):Promise<'new-v2'|undefined>{
+export async function loadNewWorkspaceOrigin(key:string,workspace:Workspace):Promise<'new-v2'|'new-v3'|undefined>{
   const db=await openLocalWorkspaceDb();
   try{
     return await new Promise((resolve,reject)=>{
@@ -72,8 +72,9 @@ export async function loadNewWorkspaceOrigin(key:string,workspace:Workspace):Pro
       tx.onabort=()=>reject(tx.error??Error('工作区来源读取中止'));
       tx.oncomplete=()=>{
         const value=source.result as Partial<NewWorkspaceOrigin>|undefined;
-        resolve(value?.format==='mailuo-new-workspace'&&value.version===1&&value.kind==='new-v2'&&
-          value.workspaceId===workspace.id&&saved.result?.id===workspace.id&&!workspace.exchangeState?'new-v2':undefined);
+        const valid=value?.format==='mailuo-new-workspace'&&value.version===1&&value.workspaceId===workspace.id&&saved.result?.id===workspace.id;
+        resolve(valid&&value.kind==='new-v2'&&!workspace.exchangeState?'new-v2':
+          valid&&value.kind==='new-v3'&&workspace.exchangeState?.raw.formatVersion==='0.5.3'?'new-v3':undefined);
       };
     });
   }finally{db.close();}
