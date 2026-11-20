@@ -192,3 +192,12 @@
 .visible-relation-content li button { width: 100%; text-align: left; padding: 7px; color: #d9e2e4; border: 0; background: transparent; }
 .visible-relation-content li button:hover,.visible-relation-content li button:focus-visible { background: #293c46; }
 .canvas-relation-inspector:focus-visible { outline: 1px solid #b39b73; }
+.inspect-panel { position:absolute; z-index:5; left:20px; bottom:134px; width:min(365px,calc(100% - 40px)); max-height:calc(100dvh - 235px); overflow:auto; padding:12px 15px; color:#d8e4eb; background:#17232b; border:1px solid #53636f; border-radius:5px; font-size:12px; }
+.inspect-panel header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.inspect-panel h2 { margin:0; font-size:15px; }
+.inspect-panel dl { display:grid; gap:4px; margin:10px 0; }
+.inspect-panel dl div { display:grid; grid-template-columns:78px minmax(0,1fr); gap:7px; }
+.inspect-panel dt { color:#abbac4; }
+.inspect-panel dd { margin:0; overflow-wrap:anywhere; }
+.inspect-panel .field { margin:8px 0; }
+.inspect-actions { display:flex; flex-wrap:wrap; gap:5px; }
