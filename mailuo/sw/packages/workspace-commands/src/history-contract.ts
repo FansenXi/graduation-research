@@ -47,7 +47,8 @@ export interface WorkspaceHistoryInspection extends WorkspaceSession {
  * An existing matching receipt wins over a stale baseline and returns the latest
  * serialized authority; an existing different request digest is a conflict.
  * create must also restore receipts embedded in an imported serialized session.
- * The request digest is SHA-256 over the canonical, key-sorted JSON request.
+ * The request digest is SHA-256 over the canonical, key-sorted JSON request;
+ * use digestHistoryRequest to validate and calculate it.
  */
 export interface WorkspaceHistoryStore {
   read(workspaceId:string):Promise<{readonly revision:number;readonly serialized:string}|undefined>;

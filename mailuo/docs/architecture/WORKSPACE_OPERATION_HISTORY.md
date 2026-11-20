@@ -2,7 +2,9 @@
 
 状态：共享历史服务首版。关联 [#115](https://github.com/FansenXi/graduation-research/issues/115) 和 [PR #116](https://github.com/FansenXi/graduation-research/pull/116)。当前主界面尚未接入本契约。
 
-服务复用 V1/V2/V3 版本化操作和 V2/V3 保留引文的复制事务；V1 编辑保留原版号、未知扩展及已有来源和引文。历史项保留完整前后工作区，复制项在恢复时重新核验原计划。会话缓存含 SHA-256 校验和、历史及请求回执，可用 `serializeWorkspaceSession` / `restoreWorkspaceSession` 在明确的新会话边界恢复；其大小随历史步数与工作区体积增长。该缓存不改写项目文件，也不替代项目容器的附件保存。
+服务复用当前工作区格式的版本化操作和保留引文的复制事务。真实旧项目先保留原件，经过显式、无损的副本迁移进入当前格式，再使用统一编辑管线；无法解释的扩展应在迁移时报告。共享分派器暂保留已有旧版入口及未知字段保护，不作为长期维护独立旧版编辑管线的产品承诺。
+
+历史项保留完整前后工作区，复制项在恢复时重新核验原计划。会话缓存含 SHA-256 校验和、历史及请求回执，可用 `serializeWorkspaceSession` / `restoreWorkspaceSession` 在明确的新会话边界恢复；其大小随历史步数与工作区体积增长。该缓存不改写项目文件，也不替代项目容器的附件保存。
 
 默认内存存储仅协调共享同一实例的调用方；实际多标签页和 CLI 进程尚需各自的持久存储适配及联合测试。浏览器适配须与现有 `workspaces` IndexedDB 事务及工作区缓存基线合并为同一个原子边界，不能先发布内存历史再另行保存缓存。当前 CLI 的业务命令分派已复用共享版本化服务，CLI 尚未接入统一历史。
 
@@ -78,6 +80,7 @@ interface WorkspaceHistoryApi {
 }
 createWorkspaceHistoryApi(store?: WorkspaceHistoryStore): WorkspaceHistoryApi;
 createInMemoryWorkspaceHistoryStore(): WorkspaceHistoryStore;
+digestHistoryRequest(request: unknown): Promise<string>;
 inspectWorkspaceHistorySession(serialized: string): Promise<WorkspaceHistoryInspection>;
 verifyWorkspaceHistoryTransition(currentSerialized: string, nextSerialized: string,
   request: HistoryRequest): Promise<{current: WorkspaceHistoryInspection; next: WorkspaceHistoryInspection}>;
@@ -88,6 +91,8 @@ verifyWorkspaceHistoryTransition(currentSerialized: string, nextSerialized: stri
 比较修订和基线摘要、发布新会话及保存请求回执必须由同一个权威存储事务完成。内存存储只覆盖同一共享实例；浏览器多标签页需要 IndexedDB 事务适配，CLI 需要使用或扩展现有文件 store 的原子发布机制。未完成对应适配与实际跨入口测试时，不把单次会话比较称为跨进程保护。宿主在异步准备结束、发布前也须核对当前会话身份。
 
 `inspectWorkspaceHistorySession` 核验缓存校验和、历史链及各版本资源，返回只读工作区、修订、回执和精确序列化内容的 SHA-256 摘要。`verifyWorkspaceHistoryTransition` 还依据完整请求重算一次操作并比较整个后继，包括引用复制计划及回执。持久适配器应在事务外完成这些异步校验，再在事务内重读并比较基线摘要，连同工作区缓存一次发布；如果已有同请求回执，应先核对请求摘要并返回当前权威状态。校验和不代表写入权限，权限与原子性由宿主存储边界负责。
+
+`digestHistoryRequest` 校验请求的身份、修订、动作和 JSON 值，并按历史回执相同的规范计算摘要；请求中的其他 JSON 字段也参与摘要。动作的业务可执行性仍由操作预览和后继验证检查。
 
 当前检查器会重放所有历史项，发布时还会重算待提交操作；历史较长或工作区较大时可能产生明显开销，需要在真实规模下测量并优化。检查器不能替代对外部项目附件的校验。
 
