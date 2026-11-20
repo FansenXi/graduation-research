@@ -187,6 +187,20 @@ test('selection from multiple layers preserves other displays and their relation
   assert.equal(staged.viewEditor.undo(),true);assert.deepEqual(staged.viewEditor.view,before);
 });
 
+test('one cut undo does not split an earlier coordinated graph and view edit',()=>{
+  const s=setup(),graphEditor=importPack(s.workspace).editor;
+  const joint=commands.stageLayerAuthoring(graphEditor,s.viewEditor,{graphOperations:[{type:'record.upsert',value:{
+    id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}}}],
+    display:{kind:'node',id:'node:c:letters',recordId:'person:c',layerId:'layer:letters'}});
+  s.viewEditor=joint.viewEditor;s.graph=joint.editor.snapshot;
+  const jointView=s.viewEditor.view,clipboard=controller();cut(clipboard,s,['node:a:letters']);
+  const plan=preview(clipboard,s,[targets[0]]);
+  const staged=clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan});
+  assert.doesNotThrow(()=>commands.assertIndependentViewHistory(joint.editor,staged.viewEditor,[joint.historyEntry],'undo'));
+  assert.equal(staged.viewEditor.undo(),true);assert.deepEqual(staged.viewEditor.view,jointView);
+  assert.throws(()=>commands.assertIndependentViewHistory(joint.editor,staged.viewEditor,[joint.historyEntry],'undo'),/together|joint/i);
+});
+
 test('cut and preview are bound to their source identity and preview revision',()=>{
   const s=setup(),clipboard=controller();cut(clipboard,s);const plan=preview(clipboard,s);
   const changedGraph=structuredClone(s.graph);changedGraph.revision++;
