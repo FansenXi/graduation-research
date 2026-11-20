@@ -47,7 +47,7 @@
 
 旧工作区和真实史料文件保留原件；项目格式变更经显式版本化复制迁移并验证可恢复性。用户已批准版本化无损交换，尚未冻结或发布的旧内部格式不长期保留并行编辑及写回路径。
 
-打开或恢复项目保留现有身份；向当前项目导入其他项目的内容作为一次批量新建，统一映射对象、关系、显示及证据引用。导入后作者可比较相似对象并选择融合或保持分开 [#128](https://github.com/FansenXi/graduation-research/issues/128)。现有跨项目复制候选 [#122](https://github.com/FansenXi/graduation-research/pull/122) 需按此契约复核，不能仅依据字符串内容猜测未知引用。[身份契约与任务](docs/architecture/PROJECT_IMPORT_IDENTITY.md)。
+打开或恢复项目保留现有身份；向当前项目导入其他项目的内容作为一次批量新建，统一映射对象、关系、显示及证据引用。作者可在当前图层比较手建、已有或导入的相似对象，并选择融合或保持分开 [#128](https://github.com/FansenXi/graduation-research/issues/128)。现有跨项目复制候选 [#122](https://github.com/FansenXi/graduation-research/pull/122) 需按此契约复核，不能仅依据字符串内容猜测未知引用。[身份契约与任务](docs/architecture/PROJECT_IMPORT_IDENTITY.md)。
 
 ## 后续与决定
 
