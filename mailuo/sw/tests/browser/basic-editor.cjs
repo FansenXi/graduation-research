@@ -5,12 +5,10 @@ const fs=require('node:fs');
 const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
 
 const base=process.env.MAILUO_BASE_URL||'http://127.0.0.1:5173/';
-const typeId='test.editor.note';
 const relationId='test:note-relation';
 const recordId='test:editable-note';
 const sourceId='test:note-source';
 const relationType='history.rel.associated_with';
-const record={id:recordId,typeId,schemaVersion:1,fields:{name:'独立编辑验证笔记',tier:'macro'}};
 const relation={id:relationId,typeId:relationType,schemaVersion:1,roles:{source:[recordId],target:['pendulum']},
   fields:{description:'实例导入关系',source_ids:[sourceId],status:'inference'}};
 const source={id:sourceId,title:'编辑验收定位',archive_id:'TEST-EDITOR-1'};
@@ -34,7 +32,6 @@ async function run(){
     const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
     await page.goto(new URL('?pack=history-seed&renderer=2d',base).href);
     await page.getByRole('button',{name:'类型',exact:true}).click();
-    await page.getByLabel('类型 ID',{exact:true}).fill(typeId);
     const schemaFile=page.getByLabel('选择 JSON Schema 文件',{exact:true});
     await schemaFile.setInputFiles(jsonFile('unsupported.json',{
       type:'object',properties:{name:{type:'string',pattern:'^a'}},
@@ -46,7 +43,9 @@ async function run(){
       properties:{name:{type:'string',title:'验收名称'},tier:{type:'string',enum:['macro','micro'],default:'macro'}},
     }));
     await page.getByRole('button',{name:'发布导入类型',exact:true}).click();
-    assert.equal(await page.getByRole('combobox',{name:/^记录类型/}).inputValue(),typeId);
+    const typeId=await page.getByRole('combobox',{name:/^记录类型/}).inputValue();
+    assert.match(typeId,/^record\.[a-f0-9-]+$/);
+    const record={id:recordId,typeId,schemaVersion:1,fields:{name:'独立编辑验证笔记',tier:'macro'}};
     await page.getByText('导入实例 JSON',{exact:true}).click();
     const instances=page.getByLabel('实例 JSON 文件',{exact:true});
     const bad={...relation,roles:{...relation.roles,target:['absent:missing']}};
@@ -66,6 +65,9 @@ async function run(){
     await page.getByRole('button',{name:'编辑此来源',exact:true}).click();
     await page.getByLabel('链接或档案定位',{exact:true}).fill('TEST-EDITOR-2');
     await page.getByRole('button',{name:'保存来源',exact:true}).click();
+    await page.getByLabel('来源标题',{exact:true}).fill('新登记的来源');
+    await page.getByLabel('链接或档案定位',{exact:true}).fill('TEST-EDITOR-3');
+    await page.getByRole('button',{name:'保存来源',exact:true}).click();
     await page.getByRole('button',{name:'记录',exact:true}).click();
     await page.getByRole('textbox',{name:'搜索知识对象'}).fill(record.fields.name);
     await page.getByRole('button',{name:record.fields.name,exact:true}).click();
@@ -79,6 +81,7 @@ async function run(){
     const updated=await exportEntities(page);
     assert.equal(updated.records.find(item=>item.id===recordId).fields.name,'已修改的验证笔记');
     assert.equal(updated.sources.find(item=>item.id===sourceId).archive_id,'TEST-EDITOR-2');
+    assert.match(updated.sources.find(item=>item.title==='新登记的来源').id,/^source:[a-f0-9-]+$/);
     const edited=updated.relations.find(item=>item.id===relationId);
     assert.deepEqual(edited.roles,relation.roles);
     assert.deepEqual(edited.fields.source_ids,[sourceId]);
@@ -89,30 +92,34 @@ async function run(){
 
     await page.getByRole('button',{name:'类型',exact:true}).click();
     await page.getByText('自定义关系类型',{exact:true}).click();
-    await page.getByLabel('自定义关系类型 ID',{exact:true}).fill('test.editor.relation');
+    await page.getByLabel('关系类型名称',{exact:true}).fill('验收协作');
     await page.getByRole('button',{name:'添加角色',exact:true}).click();
-    await page.getByLabel('角色 3 ID',{exact:true}).fill('participant');
+    await page.getByLabel('角色 3 名称',{exact:true}).fill('参与者');
     await page.getByRole('button',{name:'添加关系字段',exact:true}).click();
-    await page.getByLabel('字段 1 名称',{exact:true}).fill('出处');
-    await page.getByLabel('字段 1 标识',{exact:true}).fill('source_id');
-    await page.getByRole('combobox',{name:/^字段 1 类型/}).selectOption('source-reference');
+    const relationFields=page.getByRole('group',{name:'关系字段',exact:true});
+    await relationFields.getByLabel('字段 1 名称',{exact:true}).fill('出处');
+    await relationFields.getByRole('combobox',{name:/^字段 1 类型/}).selectOption('source-reference');
     await page.getByRole('button',{name:'添加关系字段',exact:true}).click();
-    await page.getByLabel('字段 2 名称',{exact:true}).fill('卷页');
-    await page.getByLabel('字段 2 标识',{exact:true}).fill('locator');
-    await page.getByRole('combobox',{name:/^字段 2 类型/}).selectOption('text');
+    await relationFields.getByLabel('字段 2 名称',{exact:true}).fill('卷页');
+    await relationFields.getByRole('combobox',{name:/^字段 2 类型/}).selectOption('text');
     await page.getByRole('button',{name:'发布关系类型',exact:true}).click();
     await page.getByRole('combobox',{name:/^选择起点记录/}).selectOption(recordId);
     await page.getByRole('region',{name:'起点参与者',exact:true}).getByText('已修改的验证笔记',{exact:true}).waitFor();
-    await page.getByLabel(/^target ·/).fill('pendulum');
-    await page.getByLabel(/^participant ·/).fill('craft');
+    await page.getByRole('combobox',{name:/^选择终点记录/}).selectOption('pendulum');
+    await page.getByRole('combobox',{name:/^选择参与者记录/}).selectOption('craft');
     await page.getByRole('combobox',{name:/^出处/}).selectOption(sourceId);
     await page.getByLabel('卷页',{exact:true}).fill('第 42 页，第三段');
     await page.getByRole('button',{name:'建立关系',exact:true}).click();
     const complete=await exportEntities(page);
-    assert.deepEqual(complete.relations.find(item=>item.typeId==='test.editor.relation')?.roles,
-      {source:[recordId],target:['pendulum'],participant:['craft']});
-    assert.deepEqual(complete.relations.find(item=>item.typeId==='test.editor.relation')?.fields,
-      {source_id:sourceId,locator:'第 42 页，第三段'});
+    const custom=complete.schema.relationTypes.find(item=>item.label==='验收协作');
+    assert.match(custom.id,/^relation\.[a-f0-9-]+$/);
+    const participant=Object.entries(custom.roles).find(([,rule])=>rule.label==='参与者')[0];
+    assert.match(participant,/^role\.[a-f0-9-]+$/);
+    const fields=Object.fromEntries(custom.fields.map(field=>[field.label,field.id]));
+    assert.ok(Object.values(fields).every(id=>id.startsWith('field.')));
+    const created=complete.relations.find(item=>item.typeId===custom.id);
+    assert.deepEqual(created.roles,{source:[recordId],target:['pendulum'],[participant]:['craft']});
+    assert.deepEqual(created.fields,{[fields.出处]:sourceId,[fields.卷页]:'第 42 页，第三段'});
 
     const bytes=await archive(page);
     const restored=await browser.newPage();

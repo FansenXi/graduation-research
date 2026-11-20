@@ -1,10 +1,12 @@
 # 脉络项目仪表盘
 
-更新于 2026-11-19。v1.0 编辑展示器冻结候选在 [PR #36](https://github.com/FansenXi/graduation-research/pull/36) 集成。研发任务见[里程碑](https://github.com/FansenXi/graduation-research/milestone/1)和[集成看板 #2](https://github.com/FansenXi/graduation-research/issues/2)。选题报告第一阶段要验证可扩展的研究知识组织与连续探索，研究者与学习者的任务分别取证。
+更新于 2026-11-20。v1.0 编辑展示器冻结候选在 [PR #36](https://github.com/FansenXi/graduation-research/pull/36) 集成。研发任务见[里程碑](https://github.com/FansenXi/graduation-research/milestone/1)和[集成看板 #2](https://github.com/FansenXi/graduation-research/issues/2)。选题报告第一阶段要验证可扩展的研究知识组织与连续探索，研究者与学习者的任务分别取证。
 
 ## 当前里程碑
 
-2026-11-20 接续 DSH 阶段工作。已复跑版本化交换、候选画布、样式和引文的现有用例。浏览器走查确认首次入口有过多编辑控件、选中节点缺直接操作、图层缺排序和删除。以新建／导入首页和选中元素编辑为下一批交付，冻结前进行一次双路径操作对照。[交接与操作清单](docs/acceptance/EDITOR_HANDOFF_20261120.md) · [最终可用性验收](docs/acceptance/EDITOR_FINAL_USABILITY.md)
+接续 DSH 阶段工作。作者图层与版本化交换已合入集成候选，两份真实领域包完成从 CLI 导入、浏览器编辑、保存到导出恢复的独立对账。[图层 PR #61](https://github.com/FansenXi/graduation-research/pull/61) · [交换 PR #63](https://github.com/FansenXi/graduation-research/pull/63)
+
+候选首页提供新建、导入和继续编辑。画布可选中节点后编辑、删除或点选新位置，图层可创建、改名、调整顺序和删除。关系可按名称选择参与者及来源，可分别编辑共享关系和移除当前分支。内部 ID 随创建生成，引用和修改通过名称选择。位置与旧引用已经过独立浏览器对账。完整的导入与手工重建对照留到冻结前。[体验 #64](https://github.com/FansenXi/graduation-research/issues/64) · [操作清单](docs/acceptance/EDITOR_HANDOFF_20261120.md) · [最终可用性验收](docs/acceptance/EDITOR_FINAL_USABILITY.md)
 
 首个冻结候选按[功能需求与原型清单](docs/roadmap/EDITOR_FREEZE_REQUIREMENTS.md)和[UI 与交互验收规范](docs/design/EDITOR_FREEZE_INTERACTION.md)验收。首要依赖是从空工作区建立任意类型的网络、GUI 与 CLI 的编辑等价及纯文本包恢复。当前画布候选已用摆钟和阿基米德论证跑通关系点选及来源核查的部分步骤。[草稿 PR #27](https://github.com/FansenXi/graduation-research/pull/27) 将共享关系、显示与分支的区分及五项补充场景纳入原型。F09 节点样式和标签、F10 局部固定布局已纳入冻结范围。各原型的实现和证据见[冻结验收记录](docs/acceptance/EDITOR_FREEZE_MATRIX.md)。
 

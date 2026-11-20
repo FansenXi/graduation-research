@@ -88,7 +88,9 @@ async function run(){
     await updated();
     await selectMode('关系');
     await page.getByRole('combobox',{name:/^现有关系/}).selectOption(relation.id);
-    await page.getByLabel(/^reference ·/).fill(updatedRelation.roles.reference.join(', '));
+    const chosen=await page.getByRole('region',{name:'reference参与者'}).getByRole('button',{name:/^移除reference/}).all();
+    for(const option of chosen.reverse())await option.click();
+    for(const id of updatedRelation.roles.reference)await page.getByRole('combobox',{name:/^选择reference记录/}).selectOption(id);
     await page.locator('#field-description').fill(updatedRelation.fields.description);
     await page.locator('#field-citation').selectOption(source.id);
     await page.getByRole('button',{name:'保存关系',exact:true}).click();

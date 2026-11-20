@@ -9,7 +9,7 @@ export interface PackReader {getRecords():Promise<RecordEntity[]>;getRecord(id:I
 export type FieldValueType='string'|'text'|'number'|'boolean'|'date-range'|'enum'|'record-reference'|'source-reference'|'array'|'object'|'quantity';
 export interface FieldDefinition {id:string;label?:string;dataType:string;required?:boolean;defaultValue?:unknown;validation?:{min?:number;max?:number;minLength?:number;maxLength?:number;choices?:unknown[]};presentation?:{editorId?:string;rendererId?:string;group?:string;order?:number};}
 export interface TypeDefinition {id:string;version:number;label?:string;fields:FieldDefinition[];}
-export interface RelationTypeDefinition {id:string;version:number;label?:string;roles:Record<string,{min:number;max?:number;allowedTypes?:string[]}>;fields:FieldDefinition[];}
+export interface RelationTypeDefinition {id:string;version:number;label?:string;roles:Record<string,{min:number;max?:number;allowedTypes?:string[];label?:string}>;fields:FieldDefinition[];}
 export interface OrganizationProvenance {sourceId?:ID;claim?:string;}
 export interface OrganizationStep {
   /** Existing record that takes part in this lineage step (event, document, instrument, ...). */

@@ -4,8 +4,6 @@ import type {FieldDefinition,TypeDefinition} from '../../../packages/core-model/
 import {readSchemaImport,schemaImportType,type SchemaImportPreview} from './schema-import';
 
 interface Props {
-  typeId:string;
-  existing:boolean;
   onPublish:(value:TypeDefinition)=>void;
 }
 
@@ -19,7 +17,7 @@ function fieldConstraints(field:FieldDefinition):string{
   return constraints.join(' · ');
 }
 
-export function SchemaImportPanel({typeId,existing,onPublish}:Props){
+export function SchemaImportPanel({onPublish}:Props){
   const [input,setInput]=useState<{name:string;preview:SchemaImportPreview}>();
   const [error,setError]=useState('');
   const [reading,setReading]=useState(false);
@@ -49,9 +47,9 @@ export function SchemaImportPanel({typeId,existing,onPublish}:Props){
   }
 
   function publish(){
-    if(!input||existing)return;
+    if(!input)return;
     try{
-      const value=schemaImportType(input.preview,typeId);
+      const value=schemaImportType(input.preview,`record.${crypto.randomUUID()}`);
       setError('');
       onPublish(value);
     }catch(cause){
@@ -82,9 +80,8 @@ export function SchemaImportPanel({typeId,existing,onPublish}:Props){
         </div>)}
       </dl>}
       {input.preview.closesUnspecifiedProperties&&<p className="help">导入后，记录只接收上面列出的字段。</p>}
-      <p className="help">编辑器按未填写处理空值。新类型 ID 取自上方的「类型 ID」。</p>
-      {existing&&<p role="alert">该类型 ID 已存在。现有类型的变更请使用显式迁移。</p>}
-      <button type="button" className="primary" onClick={publish} disabled={existing||!typeId.trim()}>发布导入类型</button>
+      <p className="help">编辑器按未填写处理空值。</p>
+      <button type="button" className="primary" onClick={publish}>发布导入类型</button>
     </>}
     {error&&<p role="alert">{error}</p>}
   </fieldset>;

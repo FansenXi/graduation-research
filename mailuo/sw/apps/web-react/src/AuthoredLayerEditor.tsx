@@ -1,17 +1,20 @@
 import {useMemo,useState} from 'react';
 import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {inspectAuthoredDisplay,moveAuthoredLayer,planAuthoredLayerRemoval} from '../../../packages/view-engine/src/index.js';
+import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 
 type Props={
   view:ViewDefinition;
   snapshot:GraphSnapshot;
   recordName:(id:string)=>string;
   relationName:(id:string)=>string;
+  recordOptions:readonly ReferenceOption[];
+  relationOptions:readonly ReferenceOption[];
+  roleName:(relationId:string,role:string)=>string;
   onSave:(config:AuthoredDisplayConfig)=>Promise<void>;
   onHistory:(direction:'undo'|'redo')=>Promise<void>;
   canUndo:boolean;
   canRedo:boolean;
-  initialNodeDisplayId?:string;
   onClose:()=>void;
 };
 
@@ -20,16 +23,15 @@ const initialConfig=():AuthoredDisplayConfig=>({
 });
 const newId=(prefix:string)=>`${prefix}:${crypto.randomUUID()}`;
 
-export function AuthoredLayerEditor({view,snapshot,recordName,relationName,onSave,onHistory,canUndo,canRedo,initialNodeDisplayId,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,recordName,relationName,recordOptions,relationOptions,roleName,onSave,onHistory,canUndo,canRedo,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>inspection.status==='authored'?structuredClone(inspection.config):initialConfig());
-  const initialNode=draft.nodeDisplays.find(node=>node.id===initialNodeDisplayId);
-  const [layerId,setLayerId]=useState(initialNode?.layerId??draft.layers[0]?.id??'');
+  const [layerId,setLayerId]=useState(draft.layers[0]?.id??'');
   const [newName,setNewName]=useState('');
   const [recordId,setRecordId]=useState('');
-  const [nodeId,setNodeId]=useState(initialNode?.id??'');
-  const [x,setX]=useState(initialNode?.position?String(initialNode.position.x):'');
-  const [y,setY]=useState(initialNode?.position?String(initialNode.position.y):'');
+  const [nodeId,setNodeId]=useState('');
+  const [x,setX]=useState('');
+  const [y,setY]=useState('');
   const [relationId,setRelationId]=useState('');
   const [bindings,setBindings]=useState<Record<string,string>>({});
   const [busy,setBusy]=useState(false);
@@ -48,8 +50,8 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,onSav
 
   function nodeLabel(display:AuthoredViewNodeDisplay){
     const name=recordName(display.entityId);
-    return draft.nodeDisplays.some(other=>other.id!==display.id&&other.layerId===display.layerId&&other.entityId===display.entityId)
-      ? `${name} · ${display.id.slice(-6)}` : name;
+    const matching=draft.nodeDisplays.filter(other=>other.layerId===display.layerId&&recordName(other.entityId)===name);
+    return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个` : name;
   }
 
   function pickNode(display:AuthoredViewNodeDisplay|undefined){
@@ -157,10 +159,8 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,onSav
         {layer&&<>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend>节点显示</legend>
-            <label className="field">引用已有对象<select value={recordId} onChange={event=>setRecordId(event.target.value)}>
-              <option value="">选择对象</option>
-              {[...snapshot.records.keys()].map(id=><option key={id} value={id}>{recordName(id)} · {id}</option>)}
-            </select></label>
+            <ReferenceSelect label="引用已有对象" value={recordId} onChange={setRecordId} placeholder="选择对象"
+              options={recordOptions}/>
             <button type="button" className="zoom-chip" disabled={!recordId} onClick={addObject}>添加节点显示</button>
             <label className="field">当前节点显示<select value={nodeId} onChange={event=>pickNode(draft.nodeDisplays.find(item=>item.id===event.target.value))}>
               <option value="">选择节点显示</option>
@@ -180,11 +180,9 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,onSav
           </fieldset>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend>关系显示</legend>
-            <label className="field">引用已有关系<select value={relationId} onChange={event=>{setRelationId(event.target.value);setBindings({});}}>
-              <option value="">选择关系</option>
-              {[...snapshot.relations.keys()].map(id=><option key={id} value={id}>{relationName(id)} · {id}</option>)}
-            </select></label>
-            {participants.map(({role,id,key})=><label className="field" key={key}>{role} · {recordName(id)}
+            <ReferenceSelect label="引用已有关系" value={relationId} onChange={value=>{setRelationId(value);setBindings({});}} placeholder="选择关系"
+              options={relationOptions}/>
+            {participants.map(({role,id,key})=><label className="field" key={key}>{roleName(relationId,role)} · {recordName(id)}
               <select value={bindings[key]??''} onChange={event=>{
                 const value=event.target.value;
                 setBindings(previous=>({...previous,[key]:value}));

@@ -64,7 +64,7 @@ function retainType(original,next){
   }
   if(object(original.roles)&&object(result.roles)){
     for(const [role,value] of Object.entries(result.roles))
-      result.roles[role]=retainUnknownFields(original.roles[role],value,new Set(['min','max','allowedTypes']));
+      result.roles[role]=retainUnknownFields(original.roles[role],value,new Set(['min','max','allowedTypes','label']));
   }
   return result;
 }

@@ -1,7 +1,7 @@
 import {Component, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Canvas, useFrame} from '@react-three/fiber';
-import {PerspectiveCamera,Vector3} from 'three';
+import {PerspectiveCamera,Plane,Raycaster,Vector2,Vector3} from 'three';
 import type {WebGLRenderer} from 'three';
 import {distanceForSemanticZoom} from '../../../../../packages/spatial-engine/src/index.js';
 import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
@@ -409,6 +409,22 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     let lastTap:string|null=null;
     const tap=(point:{x:number;y:number},double=false)=>{
       const current=propsRef.current;
+      if(current.placement){
+        const {placement}=current;
+        const adapter=adapterRef.current,rig=rigRef.current;
+        const node=adapter?.projection.nodes.find(candidate=>placement.renderId?candidate.renderId===placement.renderId:
+          candidate.entityId===placement.recordId&&candidate.semanticLevel===0);
+        if(!adapter||!rig||!node){placement.onPlace(null);return;}
+        const ray=new Raycaster();
+        ray.setFromCamera(new Vector2(2*point.x/Math.max(1,container.clientWidth)-1,
+          1-2*point.y/Math.max(1,container.clientHeight)),rig.camera);
+        const intersection=ray.ray.intersectPlane(new Plane(new Vector3(0,0,1),-node.position[2]),new Vector3());
+        const origin=adapter.projection.overviewOrigin??{x:0,y:0};
+        const unitScale=adapter.spatialConfig.unitScale;
+        placement.onPlace(intersection?{x:origin.x+intersection.x/unitScale,y:origin.y-intersection.y/unitScale}:null);
+        lastTap=null;
+        return;
+      }
       const hit=resolveTap(point);
       const aggregate=hit&&adapterRef.current?.projection.nodes.find(node=>node.renderId===hit)?.kind==='aggregate';
       if(hit&&!hit.startsWith('relation-hub:')&&!aggregate){

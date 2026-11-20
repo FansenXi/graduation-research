@@ -228,6 +228,12 @@ export interface PreviewProps {
   view:ViewDefinition;
 }
 
+export interface CanvasPlacement {
+  recordId:string;
+  renderId?:string;
+  onPlace:(position:{x:number;y:number}|null)=>void;
+}
+
 export interface SpatialCanvasProps {
   viewScopeId?:string;
   temporaryNavigation?:boolean;
@@ -245,6 +251,7 @@ export interface SpatialCanvasProps {
   motion:MotionConfig;
   handleRef:{current:SpatialHandle|null};
   onSelect:(recordId:string|null,renderId?:string)=>void;
+  placement?:CanvasPlacement;
   selectedRelationId?:string|null;
   selectedRelationRenderId?:string|null;
   relationIds?:ReadonlySet<string>;
@@ -282,6 +289,7 @@ export interface SpatialWorkspaceProps {
   inspectorSide:'right'|'bottom';
   reducedMotion:boolean;
   onSelect:(recordId:string|null,renderId?:string)=>void;
+  placement?:CanvasPlacement;
   selectedRelationId?:string|null;
   selectedRelationRenderId?:string|null;
   onSelectRelation?:SelectRelationLine;

@@ -336,7 +336,7 @@ export function composeSpatialProjection(input:SpatialBuildInput):SpatialProject
     list.push(entry.position);centersByAnchor.set(primary,list);
   }
   for(const [anchorId,points] of centersByAnchor)detailCenters[anchorId]=centroidOf(points);
-  return {nodes,edges,focusIds:[...focusIds],transitionMap,level,layers,stems,researchCenter,detailCenters};
+  return {nodes,edges,focusIds:[...focusIds],transitionMap,level,layers,stems,researchCenter,detailCenters,overviewOrigin:frame};
 }
 
 function edgeEndpoints(edge:ProjectedEdge):string[]{

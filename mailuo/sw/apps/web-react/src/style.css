@@ -64,6 +64,8 @@
 .canvas-relation-inspector ul{padding-inline-start:18px;margin-block:6px}
 .canvas-relation-inspector a{color:#d6c099}
 .relation-line-scope { margin: 12px 36px 0 18px; font-size: 11px; }
+.relation-line-scope dl { margin: 4px 0; }
+.relation-line-scope summary { cursor: pointer; color: #aab9bf; }
 .relation-line-scope div { display: grid; grid-template-columns: 58px 1fr; gap: 6px; margin: 3px 0; }
 .relation-line-scope dt { color: #aab9bf; }
 .relation-line-scope dd { margin: 0; overflow-wrap: anywhere; }
@@ -119,6 +121,8 @@
 .context-relation-links button:hover, .context-relation-links button:focus-visible { color: #edf3f7; border-color: #587083; }
 .relation-role .field { margin-bottom: 6px; }
 .relation-draft-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.relation-save-footer { position: sticky; bottom: 0; margin: 12px -20px -28px; padding: 12px 20px; border-top: 1px solid #394752; background: #1a2630; }
+.relation-save-footer .primary { margin: 0; }
 .shared-relation-review h2 { margin: 0 0 12px; font-size: 14px; }
 .shared-relation-review fieldset { min-width: 0; margin: 0 0 10px; }
 .shared-relation-review dl { margin: 6px 0 10px; }
@@ -174,3 +178,5 @@
 .relation-role h3 small { color: #a6b5c0; font-weight: 400; }
 .relation-role-participants { list-style: none; margin: 0; padding: 0; }
 .relation-role-participants li { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: #d8e3e8; font-size: 12px; overflow-wrap: anywhere; }
+.canvas-frame[data-placing-node] canvas { cursor: crosshair; }
+.canvas-frame[data-placing-node] canvas:active { cursor: crosshair; }
