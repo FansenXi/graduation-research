@@ -10,6 +10,8 @@ import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,
 export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference,NodeDeletionSource} from './node-deletion.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
+export {DISPLAY_CREATION_ORDER_KEY,readDisplayCreationOrder,prepareWorkspaceDisplayCreationOrder,
+  type DisplayCreationOrderIssue,type DisplayCreationOrderInspection,type DisplayCreationOrderOptions} from './display-creation-order.js';
 export {planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy} from './copy-citation-transaction.js';
 export type {CitationCopyIdKind,CitationCopyIdFactory,VersionedCopyWorkspace,CitationCopyMapping,CitationPreservingCopyConflict,CitationPreservingCopyRequest,
   CitationPreservingCopyPlan,CitationPreservingCopyHistory} from './copy-citation-transaction.js';
