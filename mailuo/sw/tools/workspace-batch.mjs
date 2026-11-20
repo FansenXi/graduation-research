@@ -1,6 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV2,decodeWorkspaceV3} from '../dist/package-io/src/index.js';
-import {prepareWorkspaceBatch,prepareWorkspaceBatchV3} from '../dist/workspace-commands/src/index.js';
+import {prepareWorkspaceBatch,prepareWorkspaceBatchV3,previewRelationReconnect,stageRelationReconnect,publicRelationReconnectPreview,undoRelationReconnect,redoRelationReconnect} from '../dist/workspace-commands/src/index.js';
 import {citationOperationRegistry,prepareCitationBatchV2} from '../dist/citation-engine/src/index.js';
 import {assertGenericWritePreservesSnapshot} from './snapshot-write-guard.mjs';
 
@@ -173,6 +173,28 @@ function guardCitationReferences(before,after){
 
 /** Only verified V2 input is projected into the existing synchronous command engine. */
 export async function prepareAnyWorkspaceBatch(workspace,operations,options={}){
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&op.type==='relation.branch.restore')){
+    if(operations.length!==1)throw Error('relation.branch.restore must be the only operation in its transaction');
+    const op=operations[0];requireJsonValue(op,'operation');
+    if(Object.keys(op).some(key=>!['type','direction','history'].includes(key))||!['undo','redo'].includes(op.direction)||!object(op.history))
+      throw Error('invalid relation.branch.restore operation');
+    if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
+    const restored=await (op.direction==='undo'?undoRelationReconnect(workspace,op.history):redoRelationReconnect(workspace,op.history));
+    if(!options.preview)assertGenericWritePreservesSnapshot(restored);
+    return {workspace:restored,changes:[{kind:'relation-reconnect-restore',direction:op.direction}],
+      reconnectPreviews:[{mode:op.direction,canCommit:true}],history:structuredClone(op.history)};
+  }
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&op.type==='relation.branch.reconnect')){
+    if(operations.length!==1)throw Error('relation.branch.reconnect must be the only operation in its transaction');
+    const plan=await previewRelationReconnect(workspace,operations[0]),summary=publicRelationReconnectPreview(plan);
+    if(!plan.canCommit){
+      if(options.preview)return {workspace:structuredClone(workspace),changes:[],reconnectPreviews:[summary],blocked:true};
+      throw Error(`reconnect preview has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
+    }
+    if(!options.preview&&!operations[0].expectedWorkspaceSha256)throw Error('reconnect commit requires the preview workspace digest');
+    if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
+    const result=await stageRelationReconnect(workspace,plan);return {...result,reconnectPreviews:[summary]};
+  }
   if(workspace?.formatVersion==='0.5.3'){
     const {raw}=await decodeWorkspaceV3(requireJsonValue(workspace));
     if(!options.preview)assertGenericWritePreservesSnapshot(raw);

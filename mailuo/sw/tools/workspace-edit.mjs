@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {workspaceCommandContractVersion,workspaceCommandRegistry,workspaceV3CommandRegistry} from '../dist/workspace-commands/src/index.js';
+import {workspaceCommandContractVersion,workspaceCommandRegistry,workspaceV2CommandRegistry,workspaceV3CommandRegistry} from '../dist/workspace-commands/src/index.js';
 import {citationOperationRegistry} from '../dist/citation-engine/src/index.js';
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson,parseExactJson} from '../dist/package-io/src/index.js';
 import {prepareAnyWorkspaceBatch} from './workspace-batch.mjs';
@@ -33,6 +33,7 @@ Inspect a command with operations describe before preparing an edit. Authored st
 through view.style.set and view.style.clear (scope view|layer|rule|display|branch|node-display),
 and style explain reports the effective value and inheritance source for one display, branch or node.
 Preview writes no files. Apply creates a new output file and never replaces an existing file.
+Reconnect apply returns a serializable history; submit relation.branch.restore to undo or redo it.
 In a store, editors must specify the observed revision. Reuse the same request ID and
 operation input to retry a submission against that revision.
 `;
@@ -120,7 +121,7 @@ async function readJson(path,{workspace=false,exact=false}={}){
 
 function describeOperations(args){
   const registry=args.version==='3'?{...workspaceV3CommandRegistry,...citationOperationRegistry}:
-    args.version==='2'?{...workspaceCommandRegistry,...citationOperationRegistry}:workspaceCommandRegistry;
+    args.version==='2'?{...workspaceV2CommandRegistry,...citationOperationRegistry}:workspaceCommandRegistry;
   if(args.action==='list')return {version:workspaceCommandContractVersion,operations:Object.values(registry)};
   if(!Object.hasOwn(registry,args.type))throw Error(`unknown operation ${args.type}`);
   return {version:workspaceCommandContractVersion,operation:registry[args.type]};
@@ -192,7 +193,8 @@ async function main(){
     const warning=args.mode==='apply'?await publishNewFile(args.output,JSON.stringify(prepared.workspace,null,2)+'\n'):undefined;
     process.stdout.write(JSON.stringify({ok:true,...(args.mode==='apply'?{output:resolve(args.output)}:{}),...(warning?{warning}:{}),
       changes:prepared.changes,...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),
-      ...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),...(prepared.blocked?{blocked:true}:{})})+'\n');
+      ...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),...(prepared.reconnectPreviews?{reconnectPreviews:prepared.reconnectPreviews}:{}),
+      ...(args.mode==='apply'&&prepared.history?.format==='mailuo-relation-reconnect-history'?{history:prepared.history}:{}),...(prepared.blocked?{blocked:true}:{})})+'\n');
   }catch(error){
     const stale=error instanceof StaleWorkspaceError;
     console.error(JSON.stringify({ok:false,error:error instanceof Error?error.message:String(error),
