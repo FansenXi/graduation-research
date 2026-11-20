@@ -113,7 +113,7 @@ export function applyNodeDisplayMove(view:ViewDefinition,graph:AuthoredDisplayGr
   const {config,preview}=inspectMove(view,graph,op,policy);
   if(!preview.canCommit)throw Error(`node-display.move has unresolved conflicts: ${JSON.stringify(preview.conflicts)}`);
   const nodeDisplays=config.nodeDisplays.map((item):AuthoredViewNodeDisplay=>item.id===op.id
-    ?{...item,layerId:op.targetLayerId,position:{x:op.x,y:op.y},fixed:true}:item);
+    ?{...item,layerId:op.targetLayerId,position:{...item.position,x:op.x,y:op.y},fixed:true}:item);
   const transitions=config.transitions?.filter(transition=>!op.removeTransitions?.includes(transition.id));
   return {...config,nodeDisplays,...(transitions?{transitions}:{})};
 }

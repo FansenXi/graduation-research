@@ -1,3 +1,4 @@
+.authoring-layer-dock { position: absolute; top: 18px; right: 18px; z-index: 3; }
 .authoring-layer-list {
   width: 48px;
   color: #e6e9e7;
@@ -44,6 +45,12 @@
 .authoring-layer-list__visibility { display: flex; align-items: center; gap: 4px; padding: 8px 5px; color: #b9c9cc; font-size: 11px; }
 .authoring-layer-list__actions { padding-left: 3px; }
 .authoring-layer-list__edit { padding: 5px; color: #b9c9cc !important; font-size: 11px !important; }
+.authoring-layer-list__contents-toggle { border: 0; background: transparent; color: #b9c9cc; padding: 5px; text-align: left; font-size: 11px !important; }
+.authoring-layer-list__contents { padding: 4px 8px 8px; color: #c4d0d1; font-size: 12px; }
+.authoring-layer-list__contents strong { color: #e1e7e5; font-weight: 500; }
+.authoring-layer-list__contents ul { margin: 4px 0 9px; padding-left: 20px; }
+.authoring-layer-list__contents li { overflow-wrap: anywhere; }
+.authoring-layer-list__contents p { margin: 4px 0 9px; color: #90a1a7; }
 .authoring-layer-list__order { display: flex; gap: 2px; margin-left: auto; }
 .authoring-layer-list__order button { width: 30px; height: 28px; color: #b9c9cc; font-size: 16px; }
 .authoring-layer-list__select:hover, .authoring-layer-list__visibility:hover, .authoring-layer-list__actions button:hover:not(:disabled) { background: #344650; }

@@ -95,7 +95,7 @@ async function run(){
     await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles(fixture);
     await page.getByRole('status').filter({hasText:'已导入'}).waitFor();
     const layers=page.getByRole('group',{name:'当前视图图层'});
-    await layers.getByRole('button',{name:'通信',exact:true}).waitFor();
+    await layers.getByRole('button',{name:'选择「通信」',exact:true}).waitFor();
     const canvas=page.locator('.spatial-canvas-host canvas').first();
     await canvas.waitFor();
     const diagnostics=()=>page.evaluate(()=>window.__spatialDebug.diagnose());
@@ -153,14 +153,14 @@ async function run(){
     await page.getByRole('button',{name:'撤销视图修改',exact:true}).click();
     await page.getByRole('complementary',{name:'图层编辑器'}).waitFor({state:'hidden'});
 
-    await layers.getByRole('button',{name:'通信',exact:true}).click();
+    await layers.getByRole('button',{name:'隐藏「通信」',exact:true}).click();
     await page.getByRole('status').filter({hasText:'已隐藏「通信」'}).waitFor();
     await page.waitForFunction(id=>!window.__spatialDebug?.diagnose()?.nodes.some(node=>node.renderId===id),letterHub);
     const filtered=await diagnostics();
     assert.deepEqual(filtered.nodes.find(node=>node.renderId===nodeB).projectionPosition,
       initial.nodes.find(node=>node.renderId===nodeB).projectionPosition);
     assert.equal(await canvas.evaluate(element=>element.isConnected),true);
-    await layers.getByRole('button',{name:'通信',exact:true}).click();
+    await layers.getByRole('button',{name:'显示「通信」',exact:true}).click();
     await page.getByRole('status').filter({hasText:'已显示「通信」'}).waitFor();
     await page.waitForFunction(ids=>ids.every(id=>window.__spatialDebug?.diagnose()?.nodes
       .some(node=>node.renderId===id&&node.frame?.weight>.99&&node.screen.inFront)),[nodeA,letterHub]);
@@ -168,7 +168,7 @@ async function run(){
     await choices.getByRole('button',{name:'通信别名 · 通信 · 发件人',exact:true}).click();
     await page.getByRole('region',{name:'选中关系'}).getByText('通信来源',{exact:true}).waitFor();
     await page.getByRole('button',{name:'关闭关系详情'}).click();
-    await layers.getByRole('button',{name:'通信',exact:true}).click();
+    await layers.getByRole('button',{name:'隐藏「通信」',exact:true}).click();
     await page.getByRole('status').filter({hasText:'已隐藏「通信」'}).waitFor();
     await page.waitForFunction(id=>!window.__spatialDebug?.diagnose()?.nodes.some(node=>node.renderId===id),letterHub);
     const pending=page.waitForEvent('download');
@@ -184,8 +184,8 @@ async function run(){
     assert.deepEqual(JSON.parse(files['sources.json']),input.sources);
 
     await page.reload();
-    await layers.getByRole('button',{name:'通信',exact:true}).waitFor();
-    assert.equal(await layers.getByRole('button',{name:'通信',exact:true}).getAttribute('aria-pressed'),'false');
+    await layers.getByRole('button',{name:'显示「通信」',exact:true}).waitFor();
+    assert.equal(await layers.getByRole('button',{name:'显示「通信」',exact:true}).getAttribute('aria-pressed'),'false');
     await page.getByRole('navigation',{name:'工作模式'}).getByRole('button',{name:'三维',exact:true}).click();
     const fallback=page.locator('canvas.atlas-canvas');
     await fallback.waitFor();
