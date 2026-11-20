@@ -159,7 +159,7 @@ export function corpusSwitch():{href:string;label:string}|null{
 const packLoader=(id:string)=>webAssetLoader(new URL('./packs/'+id+'/',window.location.href).href);
 const localId=workspaceId?`workspace:${workspaceId}`:'local.workspace';
 export async function loadInitial(id=packName):Promise<Workspace>{
-  if(!id)return createWorkspace(localId,new WorkspaceEditor(blankSnapshot(),new SchemaRegistry()));
+  if(!id)return createEmptyV3Workspace(localId);
   const loader=packLoader(id);
   const {manifest,schema,view,organization,contextDocuments}=await loadPackBundle(loader);
   const registry=new SchemaRegistry(schema);

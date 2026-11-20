@@ -1,17 +1,19 @@
-import {browserProjectFileTarget,createEmptyProject,decodeProject,downloadPreparedProjectCopy,encodeProject,openProjectBackupDatabase,openProjectDraftDatabase,
+import {browserProjectFileTarget,convertWorkspaceToCurrentProject,createEmptyProject,decodeProject,downloadPreparedProjectCopy,encodeProject,migrateProjectToCurrent,openProjectBackupDatabase,openProjectDraftDatabase,
   openProjectSession,prepareBrowserProjectDownload,readProjectBackup,replaceProjectWorkspace,saveProjectDraft,
   type BrowserProjectHandle,type OpenProject,type PreparedProjectDownload,type ProjectFileTarget,type ProjectSession} from '../../../packages/project-files/src/index.js';
 import {preserveWorkspaceEdits} from '../../../packages/workspace-commands/src/index.js';
 import {validateLocalSnapshotSession} from './local-snapshots.js';
 import {captureLocalWorkspace,localWorkspaceMetadataPrefix,openLocalWorkspaceDb,parseWorkspace,saveLocal,selectWorkspaceView,serializeWorkspace,workspaceFromLocalSession,type SavedWorkspace,type Workspace} from './workspace.js';
 
-export type ProjectWorkspaceOrigin='new-v2'|'standalone-v2'|'project-v2-recovery';
+export type ProjectWorkspaceOrigin='new-v2'|'new-v3'|'standalone-v2'|'project-v2-recovery'|'imported-current-recovery';
 export interface ProjectBindingDetails {sessionId:string;projectId:string;name:string;readOnly:boolean;canSave:boolean;originalSha256:string;}
 export interface ProjectOpenDetails extends ProjectBindingDetails {workspaceCacheKey:string;}
 export interface ProjectOpenPreparation {
   currentWorkspace:Workspace|null;currentWorkspaceRevision:number;currentEditorDraftRevision?:number;currentWorkspaceCacheKey?:string;
   nextWorkspace:SavedWorkspace;details:ProjectOpenDetails;
+  importedSource?:ImportedProjectSource;
 }
+export interface ImportedProjectSource {projectBytes:Uint8Array;sourcePath:string;sourceKind:'workspace'|'project';}
 export function markProjectWorkspaceCache(snapshot:SavedWorkspace,readOnly:boolean):SavedWorkspace{
   return {...snapshot,localProjectCache:{format:'mailuo-project-cache',version:1,readOnly}} as SavedWorkspace;
 }
@@ -47,12 +49,27 @@ function fallbackSource(bytes:Uint8Array):ProjectFileTarget{
 }
 
 const projectSourcePrefix='project-cache-source:v1:';
+const importedProjectBytesPrefix='project-import-bytes:v1:';
 const projectCacheKey=(key:string)=>/^workspace:[A-Za-z0-9-]{1,80}$/.test(key);
+async function sha256(bytes:Uint8Array):Promise<string>{
+  const digest=await crypto.subtle.digest('SHA-256',Uint8Array.from(bytes));
+  return Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('');
+}
 /** Preserve the current cache and create a separate project cache and its source digest atomically. */
 export async function prepareProjectOpenCache(preparation:ProjectOpenPreparation):Promise<void>{
   const {currentWorkspace,currentWorkspaceCacheKey,nextWorkspace,details}=preparation,key=details.workspaceCacheKey;
   if(!projectCacheKey(key)||key===currentWorkspaceCacheKey||nextWorkspace.id!==details.projectId||!/^[0-9a-f]{64}$/.test(details.originalSha256))
     throw Error('invalid project cache preparation');
+  const importedProject=preparation.importedSource;
+  let imported: {kind:'imported-current';inputSha256:string;sourceName:string;projectName:string;sourceKind:'workspace'|'project'}|undefined;
+  if(importedProject){
+    const project=await decodeProject(importedProject.projectBytes),original=project.manifest.resources.find(item=>item.kind==='original'&&item.path===importedProject.sourcePath);
+    if(details.readOnly||project.unverifiedResources.length||project.workspace.formatVersion!=='0.5.3'||
+      project.manifest.projectId!==details.projectId||await sha256(importedProject.projectBytes)!==details.originalSha256||
+      !original||typeof original.sourceName!=='string'||!nextWorkspace.exchangeState||
+      JSON.stringify(nextWorkspace.exchangeState.raw)!==JSON.stringify(project.workspace))throw Error('invalid imported project cache');
+    imported={kind:'imported-current',inputSha256:original.sha256,sourceName:original.sourceName,projectName:project.manifest.name,sourceKind:importedProject.sourceKind};
+  }
   if(currentWorkspace){
     if(!currentWorkspaceCacheKey)throw Error('current workspace cache key is required');
     await saveLocal(currentWorkspace,currentWorkspaceCacheKey);
@@ -65,13 +82,15 @@ export async function prepareProjectOpenCache(preparation:ProjectOpenPreparation
       try{
         store.add(markProjectWorkspaceCache(nextWorkspace,details.readOnly),key);
         store.add({name:details.name,savedAt:Date.now()},localWorkspaceMetadataPrefix+key);
-        store.add({format:'mailuo-project-cache-source',version:1,projectId:details.projectId,originalSha256:details.originalSha256,readOnly:details.readOnly},projectSourcePrefix+key);
+        store.add({format:'mailuo-project-cache-source',version:1,projectId:details.projectId,originalSha256:details.originalSha256,readOnly:details.readOnly,...imported},projectSourcePrefix+key);
+        if(importedProject)store.add(Uint8Array.from(importedProject.projectBytes),importedProjectBytesPrefix+key);
       }catch(error){tx.abort();reject(error);}
     });
   }finally{db.close();}
 }
 /** Restore provenance only when it still belongs to the cached workspace at this key. */
-export async function loadProjectRecoverySource(key:string):Promise<{projectId:string;originalSha256:string;readOnly:boolean}|undefined>{
+export interface ProjectRecoverySource {projectId:string;originalSha256:string;readOnly:boolean;kind:'project'|'imported-current';inputSha256?:string;sourceName?:string;projectName?:string;sourceKind?:'workspace'|'project';}
+export async function loadProjectRecoverySource(key:string):Promise<ProjectRecoverySource|undefined>{
   if(!projectCacheKey(key))return;
   const db=await openLocalWorkspaceDb();
   try{
@@ -80,32 +99,68 @@ export async function loadProjectRecoverySource(key:string):Promise<{projectId:s
       const workspace=store.get(key),source=store.get(projectSourcePrefix+key);
       tx.onabort=()=>reject(tx.error??Error('project cache read aborted'));
       tx.oncomplete=()=>{
-        const data=source.result as {format?:unknown;version?:unknown;projectId?:unknown;originalSha256?:unknown;readOnly?:unknown}|undefined;
+        const data=source.result as {format?:unknown;version?:unknown;projectId?:unknown;originalSha256?:unknown;readOnly?:unknown;kind?:unknown;inputSha256?:unknown;sourceName?:unknown;projectName?:unknown;sourceKind?:unknown}|undefined;
         if(!data){resolve(undefined);return;}
         if(data.format!=='mailuo-project-cache-source'||data.version!==1||typeof data.projectId!=='string'||
           typeof data.originalSha256!=='string'||!/^[0-9a-f]{64}$/.test(data.originalSha256)||
-          data.readOnly!==undefined&&typeof data.readOnly!=='boolean'||workspace.result?.id!==data.projectId){
+          data.readOnly!==undefined&&typeof data.readOnly!=='boolean'||workspace.result?.id!==data.projectId||
+          data.kind!==undefined&&data.kind!=='imported-current'||data.kind==='imported-current'&&
+          (data.readOnly!==false||typeof data.inputSha256!=='string'||!/^[0-9a-f]{64}$/.test(data.inputSha256)||
+           typeof data.sourceName!=='string'||!data.sourceName||typeof data.projectName!=='string'||!data.projectName||data.sourceKind!=='workspace'&&data.sourceKind!=='project')){
           reject(Error('invalid project cache source'));return;
         }
-        resolve({projectId:data.projectId,originalSha256:data.originalSha256,readOnly:data.readOnly!==false});
+        resolve({projectId:data.projectId,originalSha256:data.originalSha256,readOnly:data.readOnly!==false,kind:data.kind==='imported-current'?'imported-current':'project',
+          ...(data.kind==='imported-current'?{inputSha256:data.inputSha256 as string,sourceName:data.sourceName as string,projectName:data.projectName as string,sourceKind:data.sourceKind as 'workspace'|'project'}:{})});
       };
     });
   }finally{db.close();}
 }
 
-function sameBytes(a:Uint8Array,b:Uint8Array):boolean{return a.length===b.length&&a.every((byte,index)=>byte===b[index]);}
-function hasCompletionMarker(relations:unknown):boolean{
-  return Array.isArray(relations)&&relations.some(value=>!!value&&typeof value==='object'&&Object.hasOwn(value,'mailuoRelationCompletion'));
+/** Atomically retain the converted project and its exact imported input with the new workspace. */
+export async function createImportedProjectCache(key:string,workspace:Workspace,projectBytes:Uint8Array):Promise<void>{
+  const project=await decodeProject(projectBytes),digest=await sha256(projectBytes);
+  await prepareProjectOpenCache({currentWorkspace:null,currentWorkspaceRevision:0,nextWorkspace:captureLocalWorkspace(workspace),
+    details:{sessionId:crypto.randomUUID(),projectId:project.manifest.projectId,name:project.manifest.name,
+      readOnly:false,canSave:false,originalSha256:digest,workspaceCacheKey:key},
+    importedSource:{projectBytes,sourcePath:'original/input',sourceKind:'workspace'}});
+  try{localStorage.setItem('mailuo.recent-workspace.v1',key);}catch{/* the workspace and source are already committed */}
 }
+
+/** Missing or changed cached bytes never authorize a reconstructed, lossy export. */
+export async function loadImportedProjectBytes(key:string,expectedSha256:string):Promise<Uint8Array>{
+  const source=await loadProjectRecoverySource(key);
+  if(!source||source.kind!=='imported-current'||source.originalSha256!==expectedSha256)throw Error('导入来源信息不可用，请重选导入时的原文件');
+  const db=await openLocalWorkspaceDb();
+  try{
+    const bytes=await new Promise<unknown>((resolve,reject)=>{
+      const tx=db.transaction('workspaces','readonly'),request=tx.objectStore('workspaces').get(importedProjectBytesPrefix+key);
+      tx.oncomplete=()=>resolve(request.result);tx.onabort=()=>reject(tx.error??Error('导入来源读取中止'));
+    });
+    if(!(bytes instanceof Uint8Array)||await sha256(bytes)!==expectedSha256)throw Error('导入原文件缓存缺失或损坏，请重选导入时的原文件');
+    return bytes;
+  }finally{db.close();}
+}
+
+/** Recreate the same unbound project only from the originally imported bytes. */
+export async function recoverImportedProjectBytes(key:string,input:Uint8Array,expectedSha256:string):Promise<Uint8Array>{
+  const source=await loadProjectRecoverySource(key);
+  if(!source||source.kind!=='imported-current'||source.originalSha256!==expectedSha256||!source.inputSha256||!source.sourceName||!source.projectName||!source.sourceKind)
+    throw Error('缺少导入来源的恢复信息');
+  if(await sha256(input)!==source.inputSha256)throw Error('所选文件与导入时的原文件摘要不匹配');
+  const project=source.sourceKind==='project'?await migrateProjectToCurrent(input,{sourceName:source.sourceName}):
+    await convertWorkspaceToCurrentProject(input,{name:source.projectName,sourceName:source.sourceName});
+  if(await sha256(project)!==expectedSha256)throw Error('无法重建导入时的项目，请保留当前工作区并检查原文件');
+  return project;
+}
+
+function sameBytes(a:Uint8Array,b:Uint8Array):boolean{return a.length===b.length&&a.every((byte,index)=>byte===b[index]);}
 async function projectWorkspace(snapshot:SavedWorkspace):Promise<{workspace:Workspace;bytes:Uint8Array}>{
   const raw=snapshot.exchangeState?.raw as unknown as Record<string,unknown>|undefined;
-  if(raw&&raw.formatVersion!=='0.5.2')throw Error('当前工作区版本暂不支持生成项目副本');
-  if(hasCompletionMarker(raw?.relations)||hasCompletionMarker(snapshot.session.current.relations))
-    throw Error('当前工作区包含新版本关系状态，暂不支持生成项目副本');
+  if(raw&&raw.formatVersion!=='0.5.3')throw Error('请先将旧版工作区复制迁移到当前版本');
   await validateLocalSnapshotSession(snapshot);
   const workspace=workspaceFromLocalSession(snapshot),current=serializeWorkspace(workspace);
   const portable=workspace.exchangeState?preserveWorkspaceEdits(workspace.exchangeState.raw,workspace.exchangeState.baseline,current):
-    {...current,formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1}};
+    {...current,formatVersion:'0.5.3',exchange:{format:'mailuo-exchange',version:1}};
   return {workspace,bytes:projectWorkspaceJson(portable)};
 }
 async function unboundSession(bytes:Uint8Array):Promise<ProjectSession>{
@@ -118,13 +173,14 @@ async function verifyWorkspaceBaseline(exchange:NonNullable<SavedWorkspace['exch
 }
 
 /** Create a copy from a workspace whose complete provenance is known to the host. */
-export async function createProjectFromWorkspace(snapshot:SavedWorkspace,options:{name:string;origin:'new-v2'|'standalone-v2'}):Promise<ProjectSession>{
+export async function createProjectFromWorkspace(snapshot:SavedWorkspace,options:{name:string;origin:'new-v2'|'new-v3'|'standalone-v2'}):Promise<ProjectSession>{
   const raw=snapshot.exchangeState?.raw;
-  if(raw&&(raw as {formatVersion:unknown}).formatVersion!=='0.5.2')throw Error('当前工作区版本暂不支持生成项目副本');
   if(options.origin==='new-v2'){
     if(raw)throw Error('当前工作区已有来源，请使用保留原始材料的方式导出');
+  }else if(options.origin==='new-v3'){
+    if(!raw||raw.formatVersion!=='0.5.3'||raw.exchange?.origin||raw.exchange?.directory)throw Error('当前工作区来源不匹配，请重新打开原项目');
   }else if(options.origin==='standalone-v2'){
-    if(!raw||(!raw.exchange?.origin&&!raw.exchange?.directory))throw Error('当前工作区的原始材料未完整保留，无法生成项目副本');
+    throw Error('请先从原文件复制迁移旧版工作区');
   }else throw Error('请先确认工作区来源及版本');
   const {workspace,bytes}=await projectWorkspace(snapshot);
   if(snapshot.exchangeState)await verifyWorkspaceBaseline(snapshot.exchangeState);
@@ -138,7 +194,7 @@ export async function createProjectFromWorkspace(snapshot:SavedWorkspace,options
 export async function recoverProjectCopy(snapshot:SavedWorkspace,originalBytes:Uint8Array,expectedSha256:string):Promise<{session:ProjectSession;name:string}>{
   if(!/^[0-9a-f]{64}$/.test(expectedSha256))throw Error('缺少打开原项目时的摘要');
   const original=await decodeProject(originalBytes),source=await unboundSession(originalBytes);
-  if(original.workspace.formatVersion!=='0.5.2')throw Error('当前项目工作区版本暂不支持恢复');
+  if(original.workspace.formatVersion!=='0.5.3')throw Error('请先从原文件复制迁移旧版项目');
   if(source.read().sourceVersion!==expectedSha256)throw Error('原项目摘要不匹配，请选择打开时的原项目或备份');
   if(original.unverifiedResources.length)throw Error('项目中的命名快照尚未验证，无法导出修改');
   const exchange=snapshot.exchangeState;
@@ -162,11 +218,10 @@ export class BrowserProjectBinding {
   private constructor(private readonly original:OpenProject,private readonly session:ProjectSession,
     workspace:Workspace,private readonly handle?:ProjectPickerHandle,private readonly backupDb?:IDBDatabase,private readonly draftDb?:IDBDatabase){
     this.workspace=workspace;this.name=original.manifest.name;this.originalSha256=session.read().sourceVersion;
-    this.readOnly=original.unverifiedResources.length>0;this.canSave=!!handle&&!!backupDb&&!!draftDb&&!this.readOnly;
+    this.readOnly=original.unverifiedResources.length>0||original.workspace.formatVersion!=='0.5.3';this.canSave=!!handle&&!!backupDb&&!!draftDb&&!this.readOnly;
   }
   static async open(bytes:Uint8Array,handle?:ProjectPickerHandle):Promise<BrowserProjectBinding>{
     const original=await decodeProject(bytes);
-    if(original.workspace.formatVersion!=='0.5.2')throw Error('unsupported project workspace version');
     const parsed=await parseWorkspace(JSON.stringify(original.workspace));
     const workspace=original.manifest.defaultViewId?selectWorkspaceView(parsed,original.manifest.defaultViewId):parsed;
     let db:IDBDatabase|undefined,drafts:IDBDatabase|undefined,source:ProjectFileTarget=fallbackSource(bytes);
@@ -187,10 +242,12 @@ export class BrowserProjectBinding {
     if(this.readOnly)throw Error('项目中的命名快照尚未验证，当前项目只能查看');
     await validateLocalSnapshotSession(snapshot);
     const workspace=workspaceFromLocalSession(snapshot),exchange=workspace.exchangeState;
-    if(workspace.id!==this.original.manifest.projectId||!exchange||exchange.raw.id!==workspace.id)throw Error('当前工作区与打开的项目不一致');
-    const raw=preserveWorkspaceEdits(exchange.raw,exchange.baseline,serializeWorkspace(workspace));
-    const updated=await replaceProjectWorkspace(this.original,projectWorkspaceJson(raw));
-    const bytes=await encodeProject(updated);await this.session.setDraft(bytes,this.session.read().revision);
+    if(workspace.id!==this.original.manifest.projectId||!exchange||exchange.raw.id!==workspace.id||
+      JSON.stringify(exchange.raw)!==JSON.stringify(this.original.workspace))throw Error('当前工作区与打开的项目不一致');
+    await verifyWorkspaceBaseline(exchange);
+    const {bytes}=await projectWorkspace(snapshot);
+    const updated=await replaceProjectWorkspace(this.original,bytes);
+    const projectBytes=await encodeProject(updated);await this.session.setDraft(projectBytes,this.session.read().revision);
   }
   async save(){
     if(!this.canSave||!this.draftDb)throw Error('无法直接写回原文件，请下载项目副本');

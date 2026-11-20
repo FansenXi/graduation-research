@@ -9,7 +9,7 @@ import '../../apps/web-react/src/style.css';
 declare global {interface Window {retainedFixture:unknown;projectDirty?:boolean;exportWorkspace?:()=>unknown;prepareMode?:'fail'|'block';prepareStarted?:boolean;prepareReturned?:boolean;releasePrepare?:()=>void;nextProjectCacheKey?:string;lastPreparation?:ProjectOpenPreparation;}}
 function Harness(){
   const [workspace,setWorkspace]=useState<Workspace|null>(null),[revision,setRevision]=useState(0);
-  const [sessionId,setSessionId]=useState<string>(),[origin,setOrigin]=useState<'new-v2'|'standalone-v2'|'project-v2-recovery'|undefined>('new-v2');
+  const [sessionId,setSessionId]=useState<string>(),[origin,setOrigin]=useState<'new-v3'|'standalone-v2'|'project-v2-recovery'|undefined>('new-v3');
   const [fingerprint,setFingerprint]=useState<string>(),[canSave,setCanSave]=useState(false),[readOnly,setReadOnly]=useState(false),[cacheKey,setCacheKey]=useState(localWorkspaceKey);
   const [showControls,setShowControls]=useState(true);
   useEffect(()=>{void (async()=>{

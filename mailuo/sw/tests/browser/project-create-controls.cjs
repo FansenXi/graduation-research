@@ -21,7 +21,7 @@ async function main(){
   fixture.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'合成正文'}]}];
   fixture.citations=[{id:'citation:1',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p1'},status:'unverified'}];
   const originalFixture=structuredClone(fixture);
-  const project=await codec.decodeProject(await codec.convertWorkspaceToProject(Buffer.from(JSON.stringify(fixture)),{name:'待恢复项目',sourceName:'workspace.json'}));
+  const project=await codec.decodeProject(await codec.convertWorkspaceToCurrentProject(Buffer.from(JSON.stringify(fixture)),{name:'待恢复项目',sourceName:'workspace.json'}));
   const attachment=Buffer.from([22,0,255,5,200,13]),extension=Buffer.from('opaque\u0000扩展');
   for(const [kind,resourcePath,bytes] of [['attachment','attachments/letter.bin',attachment],['vendor-resource','extensions/vendor.bin',extension]]){
     project.manifest.resources.push({kind,path:resourcePath,size:bytes.length,sha256:hash(bytes),extra:{keep:true}});
@@ -79,7 +79,7 @@ async function main(){
     assert.equal(created.filename,'新建研究.mlproj');
     const decoded=await codec.decodeProject(created.bytes),w=decoded.workspace;
     assert.equal(decoded.manifest.name,'新建研究');assert.equal(decoded.manifest.projectId,'workspace:project-copy-test');
-    assert.equal(w.id,'workspace:project-copy-test');assert.equal(w.formatVersion,'0.5.2');
+    assert.equal(w.id,'workspace:project-copy-test');assert.equal(w.formatVersion,'0.5.3');
     assert.deepEqual(w.records.map(item=>({id:item.id,fields:item.fields,legacy:item.legacy})),[
       {id:'record:a',fields:{name:'甲'},legacy:undefined},{id:'record:b',fields:{name:'乙'},legacy:{note:'保留'}}]);
     assert.deepEqual(w.relations.map(item=>({id:item.id,roles:item.roles,fields:item.fields})),[
@@ -116,28 +116,16 @@ async function main(){
     const retained=await pageForTest(),retainedPage=retained.page;
     await retainedPage.getByRole('button',{name:'打开合成来源工作区'}).click();
     await retainedPage.getByLabel('工作区身份').filter({hasText:'fixture:authored-layers'}).waitFor();
-    const retainedCopy=await downloadCopy(retainedPage,'来源研究'),retainedProject=await codec.decodeProject(retainedCopy.bytes);
-    assert.equal(retainedProject.manifest.defaultViewId,'view:legacy');
-    for(const key of ['id','schema','records','relations','sources','views','extension','unknownRoot','sourceVersions','citations','exchange'])
-      assert.deepEqual(retainedProject.workspace[key],fixture[key],`retained ${key}`);
-    assert.deepEqual(Buffer.from(retainedProject.workspace.exchange.origin.base64,'base64'),original);
-    assert.deepEqual(fixture,originalFixture);
-    await retainedPage.getByRole('button',{name:'模拟缓存基线不符'}).click();
     await retainedPage.getByRole('button',{name:'创建项目副本',exact:true}).click();
     let unexpected=false;retainedPage.on('download',()=>{unexpected=true;});
     await retainedPage.getByRole('button',{name:'下载新项目副本',exact:true}).click();
-    await retainedPage.getByRole('alert').filter({hasText:'基线与原始工作区不匹配'}).waitFor();
-    assert.equal(unexpected,false);
-    await retainedPage.getByRole('button',{name:'打开合成来源工作区'}).click();
-    await retainedPage.getByRole('button',{name:'模拟新版本关系状态'}).click();
-    await retainedPage.getByRole('button',{name:'创建项目副本',exact:true}).click();
-    await retainedPage.getByRole('button',{name:'下载新项目副本',exact:true}).click();
-    await retainedPage.getByRole('alert').filter({hasText:'新版本关系状态'}).waitFor();
+    await retainedPage.getByRole('alert').filter({hasText:'从原文件复制迁移旧版工作区'}).waitFor();
     assert.equal(unexpected,false);
     await retainedPage.getByRole('button',{name:'模拟 V3 工作区'}).click();
     await retainedPage.getByRole('button',{name:'创建项目副本',exact:true}).click();
     await retainedPage.getByRole('button',{name:'下载新项目副本',exact:true}).click();
-    await retainedPage.getByRole('alert').filter({hasText:'工作区版本'}).waitFor();
+    await retainedPage.getByRole('alert').filter({hasText:'从原文件复制迁移旧版工作区'}).waitFor();
+    assert.deepEqual(fixture,originalFixture);
     assert.equal(unexpected,false);assert.equal(await retainedPage.evaluate(()=>window.projectDirty),true);
     await retained.context.close();
 
@@ -146,7 +134,7 @@ async function main(){
     await unknownPage.getByRole('button',{name:'创建项目副本',exact:true}).click();
     let unknownDownload=false;unknownPage.on('download',()=>{unknownDownload=true;});
     await unknownPage.getByRole('button',{name:'下载新项目副本',exact:true}).click();
-    await unknownPage.getByRole('alert').filter({hasText:'确认工作区来源及版本'}).waitFor();
+    await unknownPage.getByRole('alert').filter({hasText:'无法核验原文件及附件'}).waitFor();
     assert.equal(unknownDownload,false);assert.equal(await unknownPage.evaluate(()=>window.projectDirty),true);
     await unknown.context.close();
 
@@ -158,7 +146,7 @@ async function main(){
     await missingPage.getByLabel('节点数量').filter({hasText:'2'}).waitFor();
     await missingPage.getByRole('button',{name:'创建项目副本',exact:true}).click();
     await missingPage.getByRole('button',{name:'下载新项目副本',exact:true}).click();
-    await missingPage.getByRole('alert').filter({hasText:'确认工作区来源及版本'}).waitFor();
+    await missingPage.getByRole('alert').filter({hasText:'无法核验原文件及附件'}).waitFor();
     assert.equal((await missingPage.evaluate(()=>window.exportWorkspace())).records[0].fields.name,'甲');
     assert.equal(await missingPage.evaluate(()=>window.projectDirty),true);
     await missing.context.close();
@@ -220,7 +208,7 @@ async function main(){
       return {key,source:await adapter.loadProjectRecoverySource(key)};
     },'/@fs/'+path.join(root,'apps/web-react/src/project-file-adapter.ts').replaceAll('\\','/'));
     assert.notEqual(preparedCache.key,'workspace:project-copy-test');
-    assert.deepEqual(preparedCache.source,{projectId:fixture.id,originalSha256:hash(originalProject),readOnly:false});
+    assert.deepEqual(preparedCache.source,{projectId:fixture.id,originalSha256:hash(originalProject),readOnly:false,kind:'project'});
     const collisionRejected=await switchingPage.evaluate(async module=>{
       const adapter=await import(module);
       try{await adapter.prepareProjectOpenCache({...window.lastPreparation,currentWorkspace:null,currentWorkspaceCacheKey:undefined});return false;}catch{return true;}
@@ -264,7 +252,7 @@ async function main(){
       }finally{db.close();}
     },{workspace:'/@fs/'+path.join(root,'apps/web-react/src/workspace.ts').replaceAll('\\','/'),adapter:'/@fs/'+path.join(root,'apps/web-react/src/project-file-adapter.ts').replaceAll('\\','/')});
     assert.notEqual(cachePair.key,'workspace:project-copy-test');
-    assert.deepEqual(cachePair.source,{projectId:fixture.id,originalSha256:hash(originalProject),readOnly:false});
+    assert.deepEqual(cachePair.source,{projectId:fixture.id,originalSha256:hash(originalProject),readOnly:false,kind:'project'});
     assert.equal(cachePair.previousId,'workspace:project-copy-test');assert.equal(cachePair.projectId,fixture.id);
     await recoveryPage.getByRole('button',{name:'修改缓存对象'}).click();
     await recoveryPage.getByRole('button',{name:'缓存工作区和来源摘要'}).click();
@@ -305,7 +293,7 @@ async function main(){
     await recoveryPage.getByRole('alert').filter({hasText:'缓存工作区与原项目不匹配'}).waitFor();
     assert.equal(incorrectDownload,false);
     await recovery.context.close();
-    console.log('PASS project creation: new download/reopen, exact retained origin, V3 rejection, cache preservation and refresh recovery with opaque resources');
+    console.log('PASS project creation: current V3, origin checks, cache preservation and refresh recovery with opaque resources');
   }finally{
     await browser?.close();if(server.exitCode===null){const exited=once(server,'exit');server.kill();await exited;}
   }
