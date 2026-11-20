@@ -68,6 +68,10 @@ node tools/workspace-edit.mjs store apply --store ./demo.store --expect-revision
 
 共享目录使用支持同目录硬链接的本地文件系统，每次提交保存一个完整快照。请用工作区命令访问该目录。
 
+编辑命令也接受 0.5.2 工作区：预览、写入及共享存储读取会校验工作区和交换资源，并保留原件快照、未知字段、来源版本与引文。编辑后的结果仍为 0.5.2；原件恢复使用交换工具的 `restore-original`。共享存储沿用既有 generation 版本和追加方式，校验来源快照已有的 SHA-256，存储外层没有新增内容摘要。
+
+旧版编辑命令会拒绝对 0.5.2 工作区执行预览、应用和快照恢复。旧版 `store checkpoint` 会原样复制工作区并追加检查点，它不会识别或校验新版资源；操作新版共享目录时应使用新版命令。执行 `node tests/runtime/workspace-edit-v2.test.mjs` 可复核新版编辑与两份领域包；如需复现旧版命令的兼容边界，可设置 `MAILUO_PREV_EDIT` 指向旧版 `workspace-edit.mjs` 后运行同一测试。
+
 可在本机测试浏览器与 CLI 编辑同一关系。先构建核心包，然后用环境变量 `MAILUO_SHARED_WORKSPACE` 指定上述共享目录的绝对路径。在浏览器应用目录 `apps/web-react` 使用 `vite --host 127.0.0.1` 或 `vite preview --host 127.0.0.1`，访问对应地址并加查询参数 `?shared-workspace=1`。此入口支持探索和修订现有关系。常规本地入口支持完整编辑表单。
 
 关系保存时先读取共享工作区的已提交版本。界面显示共同基线、已提交值和当前草稿。作者确认后可同时保留各自编辑的字段，或在同一字段的冲突中选择其一。网络错误会保留当前草稿。用 `node tests/browser/shared-relation-edit.cjs` 可复现手写通信工作区、CLI 修改角色、浏览器保留说明及同字段冲突处理。

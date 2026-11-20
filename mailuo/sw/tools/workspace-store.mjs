@@ -1,8 +1,9 @@
 import {createHash} from 'node:crypto';
-import {mkdir,readFile,readdir} from 'node:fs/promises';
+import {mkdir,readFile,readdir,rmdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
-import {importWorkspaceJson} from '../dist/package-io/src/index.js';
-import {prepareContextCommit,prepareWorkspaceBatch} from '../dist/workspace-commands/src/index.js';
+import {importWorkspaceJson,parseExactJson} from '../dist/package-io/src/index.js';
+import {prepareContextCommit} from '../dist/workspace-commands/src/index.js';
+import {prepareAnyWorkspaceBatch,requireJsonValue,validateWorkspaceV2Value} from './workspace-batch.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
 const format='mailuo-local-store';
@@ -24,9 +25,11 @@ function serialize(value){
   return JSON.stringify(value,null,2)+'\n';
 }
 
-function validateWorkspace(workspace){
+async function validateWorkspace(workspace){
   if(workspace?.format!=='mailuo-workspace')throw Error('expected a mailuo-workspace input');
-  const {editor}=importWorkspaceJson(JSON.stringify(workspace),'workspace-store');
+  const {editor}=workspace.formatVersion==='0.5.2'
+    ?await validateWorkspaceV2Value(workspace)
+    :importWorkspaceJson(JSON.stringify(workspace),'workspace-store');
   const snapshot=editor.snapshot;
   const refs={
     recordIds:new Set(snapshot.records.keys()),
@@ -40,11 +43,15 @@ function validateWorkspace(workspace){
 export async function createWorkspaceStore(directory,workspace){
   const root=resolve(directory);
   const baseline=structuredClone(workspace);
-  validateWorkspace(baseline);
+  await validateWorkspace(baseline);
   await mkdir(root);
-  const warning=await publishNewFile(join(root,file(0)),serialize({
+  let warning;
+  try{warning=await publishNewFile(join(root,file(0)),serialize({
     format,version,revision:0,workspace:baseline,
-  }));
+  }));}catch(error){
+    try{await rmdir(root);}catch(cleanup){throw Error(`store creation failed: ${error.message}; cannot remove ${root}: ${cleanup.message}`,{cause:error});}
+    throw error;
+  }
   return {revision:0,...(warning?{warning}:{})};
 }
 
@@ -63,15 +70,26 @@ async function getRevision(directory){
 }
 
 async function readGeneration(directory,revision){
-  const value=JSON.parse(await readFile(join(directory,file(revision)),'utf8'));
+  const bytes=await readFile(join(directory,file(revision))),text=bytes.toString('utf8');
+  let value=JSON.parse(text);
   if(value?.format!==format||value.version!==version||value.revision!==revision||value.workspace?.format!=='mailuo-workspace')
     throw Error(`invalid workspace store generation ${revision}`);
+  if(!['0.5.1','0.5.2'].includes(value.workspace.formatVersion))throw Error(`unsupported workspace version in generation ${revision}`);
+  if(value.workspace.formatVersion==='0.5.2'||value.workspace.exchange?.format==='mailuo-exchange'){
+    let exact;try{exact=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);}catch{throw Error(`invalid UTF-8 in workspace store generation ${revision}`);}
+    value=parseExactJson(exact,`workspace store generation ${revision}`);
+    if(value.workspace.formatVersion==='0.5.2')await validateWorkspace(value.workspace);
+  }
   return value;
 }
 
 export async function readWorkspaceStore(directory){
   const revision=await getRevision(directory);
   const {workspace,checkpoints=[]}=await readGeneration(directory,revision);
+  if(revision>0){
+    const initial=await readGeneration(directory,0);
+    if(initial.workspace.formatVersion!==workspace.formatVersion)throw Error('workspace store generation version mismatch');
+  }
   return {revision,workspace,checkpoints};
 }
 
@@ -79,7 +97,7 @@ export async function previewWorkspaceStore(directory,{expectedRevision,operatio
   if(!safeRevision(expectedRevision))throw Error('expected revision must be a nonnegative safe integer');
   const {revision,workspace}=await readWorkspaceStore(directory);
   if(revision!==expectedRevision)throw new StaleWorkspaceError(expectedRevision,revision);
-  const {changes}=prepareWorkspaceBatch(workspace,operations);
+  const {changes}=await prepareAnyWorkspaceBatch(workspace,operations);
   return {revision,changes};
 }
 
@@ -87,7 +105,7 @@ export async function previewWorkspaceStore(directory,{expectedRevision,operatio
 export function commitWorkspaceStore(directory,{expectedRevision,requestId,operations}){
   const input=structuredClone(operations);
   return commitGeneration(directory,{expectedRevision,requestId,input},current=>
-    prepareWorkspaceBatch(current.workspace,input));
+    prepareAnyWorkspaceBatch(current.workspace,input));
 }
 
 function checkpointName(name){
@@ -113,7 +131,8 @@ async function checkpointWorkspace(root,current,name){
   if(!checkpoint)throw Error(`checkpoint not found: ${name}`);
   if(!safeRevision(checkpoint.revision)||checkpoint.revision>current.revision)throw Error('invalid saved checkpoint revision');
   const {workspace}=await readGeneration(root,checkpoint.revision);
-  validateWorkspace(workspace);
+  await validateWorkspace(workspace);
+  if(workspace.formatVersion!==current.workspace.formatVersion)throw Error('checkpoint workspace version differs from current workspace');
   const keys=new Set([...Object.keys(current.workspace),...Object.keys(workspace)]);
   const resources=[...keys].filter(key=>JSON.stringify(current.workspace[key])!==JSON.stringify(workspace[key]));
   return {checkpoint,workspace,resources};
@@ -139,9 +158,9 @@ export function restoreWorkspaceCheckpoint(directory,{expectedRevision,requestId
 async function commitGeneration(directory,{expectedRevision,requestId,input},prepare){
   if(!safeRevision(expectedRevision)||!safeRevision(expectedRevision+1))throw Error('expected revision must allow a new generation');
   if(typeof requestId!=='string'||!/^[a-zA-Z0-9:_-]{1,128}$/.test(requestId))throw Error('invalid request ID');
-  const fingerprint=createHash('sha256').update(serialize(input)).digest('hex');
   const root=resolve(directory);
   const nextRevision=expectedRevision+1;
+  let fingerprint;
 
   async function compareAfterLoss(){
     const actual=await getRevision(root);
@@ -156,8 +175,12 @@ async function commitGeneration(directory,{expectedRevision,requestId,input},pre
   }
 
   const current=await readWorkspaceStore(root);
+  if(current.workspace.formatVersion==='0.5.2')requireJsonValue(input,'request');
+  fingerprint=createHash('sha256').update(serialize(input)).digest('hex');
   if(expectedRevision!==current.revision)return compareAfterLoss();
   const prepared=await prepare(current,root);
+  if(prepared.workspace.formatVersion!==current.workspace.formatVersion)throw Error('workspace version changed during transaction');
+  if(prepared.workspace.formatVersion==='0.5.2')await validateWorkspace(prepared.workspace);
   const receipt={requestId,fingerprint,changes:prepared.changes};
   let warning;
   try{

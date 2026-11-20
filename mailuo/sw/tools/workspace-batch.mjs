@@ -1,0 +1,165 @@
+import {isDeepStrictEqual} from 'node:util';
+import {decodeWorkspaceV2} from '../dist/package-io/src/index.js';
+import {prepareWorkspaceBatch} from '../dist/workspace-commands/src/index.js';
+
+const own=(value,key)=>Object.hasOwn(value,key);
+const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+
+/** Reject JS values which stringify would otherwise silently change. */
+export function requireJsonValue(value,label='workspace'){
+  let text;
+  try{text=JSON.stringify(value);}catch(error){throw Error(`${label} is not a JSON value: ${error.message}`);}
+  if(typeof text!=='string'||!isDeepStrictEqual(JSON.parse(text),value))throw Error(`${label} contains values that cannot be preserved as JSON`);
+  return text;
+}
+/** V2 is JSON, so reject JS values which stringify would otherwise silently change. */
+export async function validateWorkspaceV2Value(workspace){
+  const text=requireJsonValue(workspace);
+  return decodeWorkspaceV2(text);
+}
+
+// An upsert describes the known record/relationship fields. Unknown sibling fields
+// and the provenance payload remain attached unless the caller supplies a value.
+function retainMissing(original,next){
+  if(!object(original)||!object(next))return next;
+  const result={...next};
+  for(const [key,value] of Object.entries(original)){
+    if(!own(next,key))Object.defineProperty(result,key,{value:structuredClone(value),enumerable:true,writable:true,configurable:true});
+    else if(object(value)&&object(next[key]))result[key]=retainMissing(value,next[key]);
+  }
+  return result;
+}
+function retainUnknownFields(original,next,known){
+  if(!object(original)||!object(next))return next;
+  const result={...next};
+  for(const [key,value] of Object.entries(original)){
+    if(known.has(key))continue;
+    if(!own(next,key))Object.defineProperty(result,key,{value:structuredClone(value),enumerable:true,writable:true,configurable:true});
+    else if(object(value)&&object(next[key]))result[key]=retainMissing(value,next[key]);
+  }
+  return result;
+}
+const recordKeys=new Set(['id','typeId','schemaVersion','fields','roles','revision']);
+const typeKeys=new Set(['id','version','label','fields','roles']);
+const fieldKeys=new Set(['id','label','dataType','required','defaultValue','validation','presentation']);
+const validationKeys=new Set(['min','max','minLength','maxLength','choices']);
+const presentationKeys=new Set(['editorId','rendererId','group','order']);
+function retainType(original,next){
+  if(!object(original)||!object(next))return next;
+  const result=retainUnknownFields(original,next,typeKeys);
+  if(Array.isArray(original.fields)&&Array.isArray(result.fields)){
+    const old=new Map(original.fields.filter(object).map(item=>[item.id,item]));
+    result.fields=result.fields.map(field=>{
+      const previous=old.get(field?.id),retained=retainUnknownFields(previous,field,fieldKeys);
+      for(const [name,keys] of [['validation',validationKeys],['presentation',presentationKeys]]){
+        if(object(previous?.[name])&&!object(retained?.[name])){
+          const lost=Object.keys(previous[name]).filter(key=>!keys.has(key));
+          if(lost.length)throw Error(`schema field ${field.id}.${name} contains opaque data that cannot be preserved: ${lost.join(', ')}`);
+        }
+      }
+      if(object(previous?.validation)&&object(retained?.validation))retained.validation=retainUnknownFields(previous.validation,retained.validation,validationKeys);
+      if(object(previous?.presentation)&&object(retained?.presentation))retained.presentation=retainUnknownFields(previous.presentation,retained.presentation,presentationKeys);
+      return retained;
+    });
+  }
+  if(object(original.roles)&&object(result.roles)){
+    for(const [role,value] of Object.entries(result.roles))
+      result.roles[role]=retainUnknownFields(original.roles[role],value,new Set(['min','max','allowedTypes']));
+  }
+  return result;
+}
+const contextDocumentKeys=new Set(['format','formatVersion','context','sections','memberships','claims','anchors','paths','views','episodes']);
+const contextKeys=new Set(['id','typeId','label','description','scope','focusRecordIds','activityRecordIds','claimIds','sourceIds','sectionIds','pathIds','anchorIds','viewIds','macroAnchorIds','status','author','version','createdAt','updatedAt','revisionHistory','provenance','coverageGaps']);
+const contextEntryKeys={
+  sections:new Set(['id','contextId','typeId','label','description','order','parentSectionId','membershipIds','pathIds','coverageGaps']),
+  memberships:new Set(['id','contextId','sectionId','subject','role','reason','order','status','provenance','addedBy','addedAt']),
+  claims:new Set(['id','contextId','subjectIds','activityIds','statement','evidence','interpretation','reviewStatus','author','createdAt','provenance']),
+  anchors:new Set(['id','contextId','subject','macroRecordId','basis','relationIds','reason','weight','status','provenance']),
+  paths:new Set(['id','contextId','label','steps','order','provenance']),
+  views:new Set(['id','contextId','label','level','visibleSectionIds','visibleMembershipIds','layoutHints']),
+  episodes:new Set(['id','sectionId','label','question','membershipIds','claimIds']),
+};
+function retainContext(original,next){
+  if(!object(original)||!object(next))return next;
+  const result=retainUnknownFields(original,next,contextDocumentKeys);
+  result.context=retainUnknownFields(original.context,result.context,contextKeys);
+  if(object(original.context?.scope)&&object(result.context?.scope))
+    result.context.scope=retainUnknownFields(original.context.scope,result.context.scope,new Set(['timeRange','regions','keywords']));
+  if(Array.isArray(original.context?.revisionHistory)&&Array.isArray(result.context?.revisionHistory)){
+    const old=new Map(original.context.revisionHistory.filter(object).map(item=>[item.revision,item]));
+    result.context.revisionHistory=result.context.revisionHistory.map(item=>
+      retainUnknownFields(old.get(item?.revision),item,new Set(['revision','author','at','summary','ops'])));
+  }
+  for(const [key,known] of Object.entries(contextEntryKeys)){
+    if(!Array.isArray(original[key])||!Array.isArray(result[key]))continue;
+    const old=new Map(original[key].filter(object).map(item=>[item.id,item]));
+    result[key]=result[key].map(item=>{
+      const previous=old.get(item?.id),retained=retainUnknownFields(previous,item,known);
+      if(object(previous?.subject)&&object(retained?.subject))retained.subject=retainUnknownFields(previous.subject,retained.subject,new Set(['kind','id']));
+      if(object(previous?.evidence)&&object(retained?.evidence))retained.evidence=retainUnknownFields(previous.evidence,retained.evidence,new Set(['sourceIds','relationIds','note']));
+      return retained;
+    });
+  }
+  return result;
+}
+function retainOperationData(workspace,operations){
+  if(!Array.isArray(operations))return operations;
+  const operationsCopy=structuredClone(operations);
+  const maps=Object.fromEntries(['records','relations','sources'].map(key=>[key,new Map(workspace[key].map(item=>[item.id,item]))]));
+  const types={records:new Map(workspace.schema.recordTypes.map(item=>[item.id,item])),relations:new Map(workspace.schema.relationTypes.map(item=>[item.id,item]))};
+  const contexts=new Map((workspace.contexts??[]).map(item=>[item.context?.id,item]));
+  for(const op of operationsCopy){
+    if(!object(op))continue;
+    // Future shared delete commands must not inherit the deleted object's metadata
+    // if the same ID is subsequently created in this transaction.
+    if(op.type==='record.delete'&&typeof op.id==='string'){maps.records.delete(op.id);continue;}
+    if(op.type==='relation.delete'&&typeof op.id==='string'){maps.relations.delete(op.id);continue;}
+    const key=op.type==='record.upsert'?'records':op.type==='relation.upsert'?'relations':op.type==='source.upsert'?'sources':undefined;
+    if(key&&object(op.value)){
+      const old=maps[key].get(op.value.id);
+      if(old)op.value=key==='sources'?retainMissing(old,op.value):retainUnknownFields(old,op.value,recordKeys);
+      maps[key].set(op.value.id,op.value);
+    }else if((op.type==='schema.publish'||op.type==='schema.relation.publish')&&object(op.value)){
+      const map=op.type==='schema.publish'?types.records:types.relations;
+      op.value=retainType(map.get(op.value.id),op.value);map.set(op.value.id,op.value);
+    }else if(op.type==='schema.migrate'&&object(op.value)&&object(op.value.next)){
+      op.value.next=retainType(types.records.get(op.value.next.id),op.value.next);
+      types.records.set(op.value.next.id,op.value.next);
+    }else if(op.type==='context.upsert'&&object(op.document)){
+      const id=op.document.context?.id;
+      op.document=retainContext(contexts.get(id),op.document);contexts.set(id,op.document);
+    }
+  }
+  return operationsCopy;
+}
+function retainPositionMetadata(before,prepared,operations){
+  const originals=new Map(before.views.map(view=>[view.id,view]));
+  const removed=new Set();
+  if(Array.isArray(operations))for(const batch of operations){
+    if(batch?.type!=='view.edit'||!Array.isArray(batch.operations))continue;
+    for(const op of batch.operations)if(op?.type==='position.remove')removed.add(JSON.stringify([batch.viewId,op.id]));
+  }
+  for(const view of prepared.workspace.views??[]){
+    const old=originals.get(view.id);
+    if(!old||!object(old.positions)||!object(view.positions))continue;
+    for(const [id,position] of Object.entries(view.positions)){
+      if(!removed.has(JSON.stringify([view.id,id]))&&object(position)&&object(old.positions[id]))
+        view.positions[id]=retainUnknownFields(old.positions[id],position,new Set(['x','y']));
+    }
+    const change=prepared.changes.find(item=>item.kind==='view'&&item.id===view.id);
+    if(change?.after?.present)change.after.value=structuredClone(view);
+  }
+}
+
+/** Only verified V2 input is projected into the existing synchronous command engine. */
+export async function prepareAnyWorkspaceBatch(workspace,operations){
+  if(workspace?.formatVersion!=='0.5.2')return prepareWorkspaceBatch(workspace,operations);
+  const {raw}=await validateWorkspaceV2Value(workspace);
+  requireJsonValue(operations,'operations');
+  const legacyProjection={...raw,formatVersion:'0.5.1'};
+  const prepared=prepareWorkspaceBatch(legacyProjection,retainOperationData(raw,operations));
+  prepared.workspace.formatVersion='0.5.2';
+  retainPositionMetadata(raw,prepared,operations);
+  await validateWorkspaceV2Value(prepared.workspace);
+  return prepared;
+}
