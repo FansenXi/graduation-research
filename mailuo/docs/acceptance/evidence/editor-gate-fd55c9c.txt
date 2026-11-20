@@ -1,0 +1,2068 @@
+Building the core packages (equivalent to npm run build:core)...
+Excluded from this gate: performance.test.mjs (run separately with test:performance).
+Running 66 editor runtime test files...
+TAP version 13
+# Subtest: same relation in two layers and twice in one layer has independent display and branch identities
+ok 1 - same relation in two layers and twice in one layer has independent display and branch identities
+  ---
+  duration_ms: 2.7504
+  type: 'test'
+  ...
+# Subtest: same endpoints of distinct relations remain distinct and IDs are scoped to the view
+ok 2 - same endpoints of distinct relations remain distinct and IDs are scoped to the view
+  ---
+  duration_ms: 0.443
+  type: 'test'
+  ...
+# Subtest: tuple IDs do not collide when identifiers contain separators
+ok 3 - tuple IDs do not collide when identifiers contain separators
+  ---
+  duration_ms: 0.2404
+  type: 'test'
+  ...
+# Subtest: reordering nodes, displays, branches, roles and role arrays preserves identity and bindings
+ok 4 - reordering nodes, displays, branches, roles and role arrays preserves identity and bindings
+  ---
+  duration_ms: 0.5797
+  type: 'test'
+  ...
+# Subtest: visibility filters hide nodes and displays without orphaning overrides
+ok 5 - visibility filters hide nodes and displays without orphaning overrides
+  ---
+  duration_ms: 0.2933
+  type: 'test'
+  ...
+# Subtest: a removed participant invalidates only affected branches and preserves original overrides
+ok 6 - a removed participant invalidates only affected branches and preserves original overrides
+  ---
+  duration_ms: 0.5005
+  type: 'test'
+  ...
+# Subtest: visibility cannot conceal a removed binding or turn it into a hidden target
+ok 7 - visibility cannot conceal a removed binding or turn it into a hidden target
+  ---
+  duration_ms: 0.3021
+  type: 'test'
+  ...
+# Subtest: previously invalidated bindings require explicit reattachment only when carried forward
+ok 8 - previously invalidated bindings require explicit reattachment only when carried forward
+  ---
+  duration_ms: 0.5585
+  type: 'test'
+  ...
+# Subtest: recreating a missing relation is accepted by default and remains stale only with explicit prior state
+ok 9 - recreating a missing relation is accepted by default and remains stale only with explicit prior state
+  ---
+  duration_ms: 0.4273
+  type: 'test'
+  ...
+# Subtest: missing displays, relations, branches and records report targets without removing their overrides
+ok 10 - missing displays, relations, branches and records report targets without removing their overrides
+  ---
+  duration_ms: 0.5892
+  type: 'test'
+  ...
+# Subtest: duplicate historical bindings are ambiguous rather than assigned by array position
+ok 11 - duplicate historical bindings are ambiguous rather than assigned by array position
+  ---
+  duration_ms: 0.2459
+  type: 'test'
+  ...
+# Subtest: removed roles and node displays, mismatched endpoints, and removed authored branches are distinct
+ok 12 - removed roles and node displays, mismatched endpoints, and removed authored branches are distinct
+  ---
+  duration_ms: 0.231
+  type: 'test'
+  ...
+# Subtest: duplicate authored IDs are rejected within their scope without mutating input
+ok 13 - duplicate authored IDs are rejected within their scope without mutating input
+  ---
+  duration_ms: 1.0431
+  type: 'test'
+  ...
+# Subtest: the existing adjacency and semantic projections keep their default topology
+ok 14 - the existing adjacency and semantic projections keep their default topology
+  ---
+  duration_ms: 1.631
+  type: 'test'
+  ...
+# Subtest: explicit world depths attach each display and relation hub to its own layer
+ok 15 - explicit world depths attach each display and relation hub to its own layer
+  ---
+  duration_ms: 187.3812
+  type: 'test'
+  ...
+# Subtest: unset depths retain zero, and layer order and visibility do not change supplied positions
+ok 16 - unset depths retain zero, and layer order and visibility do not change supplied positions
+  ---
+  duration_ms: 53.8853
+  type: 'test'
+  ...
+# Subtest: unknown layers and non-finite depths fail predictably
+ok 17 - unknown layers and non-finite depths fail predictably
+  ---
+  duration_ms: 26.4522
+  type: 'test'
+  ...
+# Subtest: type, field, layer and display precedence share records without changing them
+ok 18 - type, field, layer and display precedence share records without changing them
+  ---
+  duration_ms: 21.1768
+  type: 'test'
+  ...
+# Subtest: ordered label preview reports values, fallback and omission for every stage
+ok 19 - ordered label preview reports values, fallback and omission for every stage
+  ---
+  duration_ms: 3.2134
+  type: 'test'
+  ...
+# Subtest: declared date ranges, quantities and scalar lists format without changing values
+ok 20 - declared date ranges, quantities and scalar lists format without changing values
+  ---
+  duration_ms: 3.0131
+  type: 'test'
+  ...
+# Subtest: rule edits keep ordering and refuse to discard unknown rule or selector data
+ok 21 - rule edits keep ordering and refuse to discard unknown rule or selector data
+  ---
+  duration_ms: 11.6803
+  type: 'test'
+  ...
+# Subtest: label updates preserve opaque metadata or fail with an exact path
+ok 22 - label updates preserve opaque metadata or fail with an exact path
+  ---
+  duration_ms: 10.3233
+  type: 'test'
+  ...
+# Subtest: commands are discoverable and CLI preview/apply/explain preserve authored view isolation
+ok 23 - commands are discoverable and CLI preview/apply/explain preserve authored view isolation
+  ---
+  duration_ms: 2598.3912
+  type: 'test'
+  ...
+# PASS history-of-science: node view setting with V2 source recovery
+# PASS history-seed: node view setting with V2 source recovery
+# PASS V2 node rules, stage label explain, unknown extension preservation and JSON/ZIP/directory reopen
+# Subtest: tests\\runtime\\authored-node-styles-v2.test.mjs
+ok 4 - tests\\runtime\\authored-node-styles-v2.test.mjs
+  ---
+  duration_ms: 19343.7907
+  type: 'test'
+  ...
+# Subtest: two layers use separate fixed positions and retain relation and branch identity in 2D and 3D
+ok 25 - two layers use separate fixed positions and retain relation and branch identity in 2D and 3D
+  ---
+  duration_ms: 141.8975
+  type: 'test'
+  ...
+# Subtest: each layer retains its own nodes and relation branches when hidden and shown again
+ok 26 - each layer retains its own nodes and relation branches when hidden and shown again
+  ---
+  duration_ms: 30.1555
+  type: 'test'
+  ...
+# Subtest: automatic positions are deterministic and selection or filtering reuses one ELK layout
+ok 27 - automatic positions are deterministic and selection or filtering reuses one ELK layout
+  ---
+  duration_ms: 76.9633
+  type: 'test'
+  ...
+# Subtest: explicit overlaps remain exact while automatic nodes avoid them and legacy constraints still reject overlaps
+ok 28 - explicit overlaps remain exact while automatic nodes avoid them and legacy constraints still reject overlaps
+  ---
+  duration_ms: 45.2057
+  type: 'test'
+  ...
+# Subtest: hidden cross-layer participants do not move surviving nodes or change the hub centroid basis
+ok 29 - hidden cross-layer participants do not move surviving nodes or change the hub centroid basis
+  ---
+  duration_ms: 54.1969
+  type: 'test'
+  ...
+# Subtest: roles attached to the same display still have a separate visible hub
+ok 30 - roles attached to the same display still have a separate visible hub
+  ---
+  duration_ms: 31.9465
+  type: 'test'
+  ...
+# Subtest: graph and view inputs are snapshots; selection and caller edits do not mutate prepared coordinates
+ok 31 - graph and view inputs are snapshots; selection and caller edits do not mutate prepared coordinates
+  ---
+  duration_ms: 31.7284
+  type: 'test'
+  ...
+# Subtest: opaque or absent author fields retain the legacy fallback and do not invoke ELK
+ok 32 - opaque or absent author fields retain the legacy fallback and do not invoke ELK
+  ---
+  duration_ms: 1.1348
+  type: 'test'
+  ...
+# Subtest: deleted relations remain diagnosed and author displays and source records stay unchanged
+ok 33 - deleted relations remain diagnosed and author displays and source records stay unchanged
+  ---
+  duration_ms: 14.1555
+  type: 'test'
+  ...
+# Subtest: arbitrary display IDs and empty author views have safe deterministic layout keys
+ok 34 - arbitrary display IDs and empty author views have safe deterministic layout keys
+  ---
+  duration_ms: 24.9018
+  type: 'test'
+  ...
+# Subtest: style commands are discoverable through the shared workspace registry
+ok 35 - style commands are discoverable through the shared workspace registry
+  ---
+  duration_ms: 405.4849
+  type: 'test'
+  ...
+# Subtest: one property set only touches the selected scope and reports the same resolution as the GUI resolver
+ok 36 - one property set only touches the selected scope and reports the same resolution as the GUI resolver
+  ---
+  duration_ms: 12.5117
+  type: 'test'
+  ...
+# Subtest: clearing one override restores the next inheritance value and leaves other properties and views intact
+ok 37 - clearing one override restores the next inheritance value and leaves other properties and views intact
+  ---
+  duration_ms: 5.1454
+  type: 'test'
+  ...
+# Subtest: rule scope edits an existing rule style and rejects missing targets or unsupported properties
+ok 38 - rule scope edits an existing rule style and rejects missing targets or unsupported properties
+  ---
+  duration_ms: 8.2237
+  type: 'test'
+  ...
+# Subtest: CLI preview and apply write one style override and style explain reports effective value and source
+ok 39 - CLI preview and apply write one style override and style explain reports effective value and source
+  ---
+  duration_ms: 2771.0843
+  type: 'test'
+  ...
+# Subtest: node style commands share the same set/clear path and stay per display
+ok 40 - node style commands share the same set/clear path and stay per display
+  ---
+  duration_ms: 3.9543
+  type: 'test'
+  ...
+# Subtest: standalone style example applies to the two-layer fixture
+ok 41 - standalone style example applies to the two-layer fixture
+  ---
+  duration_ms: 7.2034
+  type: 'test'
+  ...
+# Subtest: each edge property follows view, layer, rule, display and branch precedence independently
+ok 42 - each edge property follows view, layer, rule, display and branch precedence independently
+  ---
+  duration_ms: 2.5698
+  type: 'test'
+  ...
+# Subtest: numeric width mapping uses zero, clamps outliers and falls back only for missing or invalid numbers
+ok 43 - numeric width mapping uses zero, clamps outliers and falls back only for missing or invalid numbers
+  ---
+  duration_ms: 3.4873
+  type: 'test'
+  ...
+# Subtest: clearing a single override restores inheritance and leaves other displays and evidence unchanged
+ok 44 - clearing a single override restores inheritance and leaves other displays and evidence unchanged
+  ---
+  duration_ms: 2.2823
+  type: 'test'
+  ...
+# Subtest: same-name node labels use stage-specific fields, preserve zero and apply missing-field fallbacks
+ok 45 - same-name node labels use stage-specific fields, preserve zero and apply missing-field fallbacks
+  ---
+  duration_ms: 1.251
+  type: 'test'
+  ...
+# Subtest: node label stages inherit independently across layer, rule and display
+ok 46 - node label stages inherit independently across layer, rule and display
+  ---
+  duration_ms: 2.0685
+  type: 'test'
+  ...
+# Subtest: explicit null matches only present null and rule ties use author order
+ok 47 - explicit null matches only present null and rule ties use author order
+  ---
+  duration_ms: 1.327
+  type: 'test'
+  ...
+# Subtest: direction requires real role bindings and remains separate from historical relations
+ok 48 - direction requires real role bindings and remains separate from historical relations
+  ---
+  duration_ms: 1.2131
+  type: 'test'
+  ...
+# Subtest: malformed styles, duplicate scopes and new dangling targets leave the view transaction unchanged
+ok 49 - malformed styles, duplicate scopes and new dangling targets leave the view transaction unchanged
+  ---
+  duration_ms: 9.69
+  type: 'test'
+  ...
+# Subtest: unknown same-name style data stays opaque in JSON and ZIP and blocks authoring
+ok 50 - unknown same-name style data stays opaque in JSON and ZIP and blocks authoring
+  ---
+  duration_ms: 13.155
+  type: 'test'
+  ...
+# Subtest: missing branch overrides remain diagnosable and require explicit reattachment when invalidations are carried
+ok 51 - missing branch overrides remain diagnosable and require explicit reattachment when invalidations are carried
+  ---
+  duration_ms: 2.977
+  type: 'test'
+  ...
+# Subtest: graph participant deletion retains style data and reports branch-specific invalidation
+ok 52 - graph participant deletion retains style data and reports branch-specific invalidation
+  ---
+  duration_ms: 1.3449
+  type: 'test'
+  ...
+# Subtest: removed layer and node-display overrides stay detached until explicitly restored
+ok 53 - removed layer and node-display overrides stay detached until explicitly restored
+  ---
+  duration_ms: 1.2118
+  type: 'test'
+  ...
+# Subtest: prepared resolvers use one immutable snapshot and do not persist temporary selection
+ok 54 - prepared resolvers use one immutable snapshot and do not persist temporary selection
+  ---
+  duration_ms: 0.6115
+  type: 'test'
+  ...
+# Subtest: CLI style edit previews and writes only the selected view; invalid mixed batches roll back
+ok 55 - CLI style edit previews and writes only the selected view; invalid mixed batches roll back
+  ---
+  duration_ms: 1494.2182
+  type: 'test'
+  ...
+# Subtest: two authored layers preserve shared relation, roles and independent coordinates
+ok 56 - two authored layers preserve shared relation, roles and independent coordinates
+  ---
+  duration_ms: 2.2994
+  type: 'test'
+  ...
+# Subtest: author visibility persists while temporary visibility and filtering stay in session input
+ok 57 - author visibility persists while temporary visibility and filtering stay in session input
+  ---
+  duration_ms: 2.1133
+  type: 'test'
+  ...
+# Subtest: reordering layers preserves node positions and display and branch identities
+ok 58 - reordering layers preserves node positions and display and branch identities
+  ---
+  duration_ms: 0.7005
+  type: 'test'
+  ...
+# Subtest: layer transitions target exact displays and are separate from shared relations
+ok 59 - layer transitions target exact displays and are separate from shared relations
+  ---
+  duration_ms: 4.5077
+  type: 'test'
+  ...
+# Subtest: layer removal reports cross-layer effects and CLI batches only change the specified view
+ok 60 - layer removal reports cross-layer effects and CLI batches only change the specified view
+  ---
+  duration_ms: 1.987
+  type: 'test'
+  ...
+# Subtest: unknown extension values are occupied, survive JSON and ZIP, and cannot be overwritten by authoring
+ok 61 - unknown extension values are occupied, survive JSON and ZIP, and cannot be overwritten by authoring
+  ---
+  duration_ms: 4.2038
+  type: 'test'
+  ...
+# Subtest: marked malformed configuration is rejected atomically
+ok 62 - marked malformed configuration is rejected atomically
+  ---
+  duration_ms: 2.636
+  type: 'test'
+  ...
+# Subtest: new local and graph reference errors are rejected without changing view history
+ok 63 - new local and graph reference errors are rejected without changing view history
+  ---
+  duration_ms: 2.9414
+  type: 'test'
+  ...
+# Subtest: removed graph participants remain diagnosable; unrelated edits do not discard them
+ok 64 - removed graph participants remain diagnosable; unrelated edits do not discard them
+  ---
+  duration_ms: 1.0843
+  type: 'test'
+  ...
+# Subtest: dangling author layers survive reopen and report targets until explicitly reattached
+ok 65 - dangling author layers survive reopen and report targets until explicitly reattached
+  ---
+  duration_ms: 1.0388
+  type: 'test'
+  ...
+# Subtest: mixed graph edits compare author references against the final graph
+ok 66 - mixed graph edits compare author references against the final graph
+  ---
+  duration_ms: 3.0994
+  type: 'test'
+  ...
+# Subtest: authoring an implicit default view creates it without changing shared graph resources
+ok 67 - authoring an implicit default view creates it without changing shared graph resources
+  ---
+  duration_ms: 0.5494
+  type: 'test'
+  ...
+# Subtest: real CLI preview and apply preserve unrelated data and roll back invalid mixed batches
+ok 68 - real CLI preview and apply preserve unrelated data and roll back invalid mixed batches
+  ---
+  duration_ms: 1570.5102
+  type: 'test'
+  ...
+# Subtest: a cached camera wins when returning to an edited layer
+ok 69 - a cached camera wins when returning to an edited layer
+  ---
+  duration_ms: 1.2285
+  type: 'test'
+  ...
+# Subtest: a unique explicit correspondence provides the initial focus without inferring from proximity
+ok 70 - a unique explicit correspondence provides the initial focus without inferring from proximity
+  ---
+  duration_ms: 0.1639
+  type: 'test'
+  ...
+# Subtest: an unambiguous second display of the same object is usable while several candidates remain explicit
+ok 71 - an unambiguous second display of the same object is usable while several candidates remain explicit
+  ---
+  duration_ms: 0.1845
+  type: 'test'
+  ...
+# Subtest: a missing source or a layer with no correspondence starts at the origin without altering the view
+ok 72 - a missing source or a layer with no correspondence starts at the origin without altering the view
+  ---
+  duration_ms: 0.4789
+  type: 'test'
+  ...
+# PASS layer list state, first expansion and duplicate names
+# Subtest: tests\\runtime\\authoring-layer-list.test.mjs
+ok 10 - tests\\runtime\\authoring-layer-list.test.mjs
+  ---
+  duration_ms: 1481.1254
+  type: 'test'
+  ...
+# Subtest: linking two visible displays creates one relation and one corresponding layer display
+ok 74 - linking two visible displays creates one relation and one corresponding layer display
+  ---
+  duration_ms: 10.5784
+  type: 'test'
+  ...
+# Subtest: linking across layers or to missing displays is rejected without partial changes
+ok 75 - linking across layers or to missing displays is rejected without partial changes
+  ---
+  duration_ms: 1.1951
+  type: 'test'
+  ...
+# Subtest: a previously created default relationship type can be reused without duplicating its schema
+ok 76 - a previously created default relationship type can be reused without duplicating its schema
+  ---
+  duration_ms: 2.1859
+  type: 'test'
+  ...
+# Subtest: 2D translation, zoom and layer offset are inverted in CSS pixels
+ok 77 - 2D translation, zoom and layer offset are inverted in CSS pixels
+  ---
+  duration_ms: 1.1255
+  type: 'test'
+  ...
+# Subtest: perspective clicks intersect the explicitly specified world depth and honor scale and layer origin
+ok 78 - perspective clicks intersect the explicitly specified world depth and honor scale and layer origin
+  ---
+  duration_ms: 1.6386
+  type: 'test'
+  ...
+# Subtest: a tilted perspective camera maps a projected known world point back to layer coordinates
+ok 79 - a tilted perspective camera maps a projected known world point back to layer coordinates
+  ---
+  duration_ms: 0.2728
+  type: 'test'
+  ...
+# Subtest: first canvas node creates layer zero and the default type in one coordinated undo
+ok 80 - first canvas node creates layer zero and the default type in one coordinated undo
+  ---
+  duration_ms: 4.3103
+  type: 'test'
+  ...
+# Subtest: repeat creation reuses a compatible default type and keeps existing layers and relations intact
+ok 81 - repeat creation reuses a compatible default type and keeps existing layers and relations intact
+  ---
+  duration_ms: 4.1981
+  type: 'test'
+  ...
+# Subtest: a developed default type with required fields is not reused
+ok 82 - a developed default type with required fields is not reused
+  ---
+  duration_ms: 1.0546
+  type: 'test'
+  ...
+# Subtest: invalid coordinates, missing or hidden layers, collisions and unsafe initial conversion leave the originals unchanged
+ok 83 - invalid coordinates, missing or hidden layers, collisions and unsafe initial conversion leave the originals unchanged
+  ---
+  duration_ms: 2.1496
+  type: 'test'
+  ...
+# Subtest: a failed staged transaction leaves both histories and the source graph intact
+ok 84 - a failed staged transaction leaves both histories and the source graph intact
+  ---
+  duration_ms: 0.5623
+  type: 'test'
+  ...
+# Subtest: the optional staging helper generates its own IDs and does not mutate its inputs
+ok 85 - the optional staging helper generates its own IDs and does not mutate its inputs
+  ---
+  duration_ms: 5.367
+  type: 'test'
+  ...
+# Subtest: click-time and planned baselines reject graph, view, current-layer and visibility changes
+ok 86 - click-time and planned baselines reject graph, view, current-layer and visibility changes
+  ---
+  duration_ms: 4.5875
+  type: 'test'
+  ...
+# Subtest: independent selected records resolve their own visible displays; unselected and other-layer displays stay untouched
+ok 87 - independent selected records resolve their own visible displays; unselected and other-layer displays stay untouched
+  ---
+  duration_ms: 1.1764
+  type: 'test'
+  ...
+# Subtest: a missing, stale, conflicting or ambiguous display identity is not replaced by a different appearance
+ok 88 - a missing, stale, conflicting or ambiguous display identity is not replaced by a different appearance
+  ---
+  duration_ms: 0.1539
+  type: 'test'
+  ...
+# Subtest: a plain click replaces the selection and a blank click clears it
+ok 89 - a plain click replaces the selection and a blank click clears it
+  ---
+  duration_ms: 1.2952
+  type: 'test'
+  ...
+# Subtest: modifier click toggles one display while keeping other layers and the original input
+ok 90 - modifier click toggles one display while keeping other layers and the original input
+  ---
+  duration_ms: 0.3292
+  type: 'test'
+  ...
+# Subtest: unlayered records use their record identity without merging distinct rendered displays
+ok 91 - unlayered records use their record identity without merging distinct rendered displays
+  ---
+  duration_ms: 0.1257
+  type: 'test'
+  ...
+# Subtest: the selected display identity remains available when its layer is hidden later
+ok 92 - the selected display identity remains available when its layer is hidden later
+  ---
+  duration_ms: 0.1333
+  type: 'test'
+  ...
+# PASS V2 citation contract, explicit confirmation, conservative lookup, Unicode, immutable versions, CLI/store and three-format exchange
+# Subtest: tests\\runtime\\citation-persistence-v2.test.mjs
+ok 16 - tests\\runtime\\citation-persistence-v2.test.mjs
+  ---
+  duration_ms: 13852.6186
+  type: 'test'
+  ...
+# PASS exact citation version comparison, old availability, conservative candidates and Unicode code-point offsets
+# Subtest: tests\\runtime\\citation-version.test.mjs
+ok 17 - tests\\runtime\\citation-version.test.mjs
+  ---
+  duration_ms: 975.0056
+  type: 'test'
+  ...
+# Subtest: cut only marks the selected instances and cancellation leaves data and history unchanged
+ok 95 - cut only marks the selected instances and cancellation leaves data and history unchanged
+  ---
+  duration_ms: 3.7229
+  type: 'test'
+  ...
+# Subtest: multi-cut previews final relationship effects and stages one undoable transaction
+ok 96 - multi-cut previews final relationship effects and stages one undoable transaction
+  ---
+  duration_ms: 6.1976
+  type: 'test'
+  ...
+# Subtest: single cut within a layer preserves position metadata and does not affect other displays
+ok 97 - single cut within a layer preserves position metadata and does not affect other displays
+  ---
+  duration_ms: 2.3198
+  type: 'test'
+  ...
+# Subtest: moving to another layer retains unknown position metadata
+ok 98 - moving to another layer retains unknown position metadata
+  ---
+  duration_ms: 1.9092
+  type: 'test'
+  ...
+# Subtest: a cross-layer cut retains the actual relation branches and projected endpoints
+ok 99 - a cross-layer cut retains the actual relation branches and projected endpoints
+  ---
+  duration_ms: 4.0463
+  type: 'test'
+  ...
+# Subtest: changing only layer visibility after cutting keeps the marked selection usable
+ok 100 - changing only layer visibility after cutting keeps the marked selection usable
+  ---
+  duration_ms: 2.1151
+  type: 'test'
+  ...
+# Subtest: duplicate targets, invalid batches and policy conflicts leave the source and mark intact
+ok 101 - duplicate targets, invalid batches and policy conflicts leave the source and mark intact
+  ---
+  duration_ms: 3.4448
+  type: 'test'
+  ...
+# Subtest: group policy checks the final arrangement rather than a transient cross-layer state
+ok 102 - group policy checks the final arrangement rather than a transient cross-layer state
+  ---
+  duration_ms: 2.3757
+  type: 'test'
+  ...
+# Subtest: changed move policy rejects a stale preview before staging
+ok 103 - changed move policy rejects a stale preview before staging
+  ---
+  duration_ms: 1.6606
+  type: 'test'
+  ...
+# Subtest: a transition that would collapse to one layer is reported without being removed
+ok 104 - a transition that would collapse to one layer is reported without being removed
+  ---
+  duration_ms: 1.9639
+  type: 'test'
+  ...
+# Subtest: selection from multiple layers preserves other displays and their relationships
+ok 105 - selection from multiple layers preserves other displays and their relationships
+  ---
+  duration_ms: 2.166
+  type: 'test'
+  ...
+# Subtest: one cut undo does not split an earlier coordinated graph and view edit
+ok 106 - one cut undo does not split an earlier coordinated graph and view edit
+  ---
+  duration_ms: 5.0709
+  type: 'test'
+  ...
+# Subtest: cut and preview are bound to their source identity and preview revision
+ok 107 - cut and preview are bound to their source identity and preview revision
+  ---
+  duration_ms: 2.2397
+  type: 'test'
+  ...
+# Subtest: unsupported 0.5.3 is rejected without changing the pending cut or view
+ok 108 - unsupported 0.5.3 is rejected without changing the pending cut or view
+  ---
+  duration_ms: 1.5029
+  type: 'test'
+  ...
+# Subtest: V2 dispatch retains the actual workspace version and exchange resources
+ok 109 - V2 dispatch retains the actual workspace version and exchange resources
+  ---
+  duration_ms: 14.0908
+  type: 'test'
+  ...
+# Subtest: generic V3 view edits preserve a real incomplete relation and its evidence
+ok 110 - generic V3 view edits preserve a real incomplete relation and its evidence
+  ---
+  duration_ms: 29.0439
+  type: 'test'
+  ...
+# Subtest: one command works through CLI and store concurrency without partial publication
+ok 111 - one command works through CLI and store concurrency without partial publication
+  ---
+  duration_ms: 3286.7644
+  type: 'test'
+  ...
+# PASS research view restricts sections, membership and focus without changing the document
+# PASS research context parses and indexes shared objects without copying
+# PASS same record can be referenced by multiple contexts
+# PASS context contract rejects missing macro anchors, reasons and anchors without relations
+# PASS historical activities are derived from record relations without duplication
+# PASS context projection levels are configuration-driven
+# PASS macro region uses anchors and history, not fixed entry or screen distance
+# PASS context editor edits context resources without touching historical records
+# PASS context editor rejects invalid reference changes
+# {"passed":9}
+# Subtest: tests\\runtime\\context.test.mjs
+ok 19 - tests\\runtime\\context.test.mjs
+  ---
+  duration_ms: 995.0631
+  type: 'test'
+  ...
+# Subtest: a cited relation survives a copy followed by cut, and each transaction can be undone in order
+ok 113 - a cited relation survives a copy followed by cut, and each transaction can be undone in order
+  ---
+  duration_ms: 56.1219
+  type: 'test'
+  ...
+# Subtest: new and existing layer copy citation evidence atomically with independent identity
+ok 114 - new and existing layer copy citation evidence atomically with independent identity
+  ---
+  duration_ms: 53.4653
+  type: 'test'
+  ...
+# Subtest: one undo and redo restore relation, layer display and citation together
+ok 115 - one undo and redo restore relation, layer display and citation together
+  ---
+  duration_ms: 47.5466
+  type: 'test'
+  ...
+# Subtest: partial selection does not copy external relation or its citation
+ok 116 - partial selection does not copy external relation or its citation
+  ---
+  duration_ms: 9.4027
+  type: 'test'
+  ...
+# Subtest: invalid citation resources and duplicate identities fail without touching input
+ok 117 - invalid citation resources and duplicate identities fail without touching input
+  ---
+  duration_ms: 3.3837
+  type: 'test'
+  ...
+# Subtest: stale or tampered preview is rejected without partial graph, view or citation edits
+ok 118 - stale or tampered preview is rejected without partial graph, view or citation edits
+  ---
+  duration_ms: 9.0253
+  type: 'test'
+  ...
+# Subtest: existing UI copy path stays blocked until it can publish citation resources
+ok 119 - existing UI copy path stays blocked until it can publish citation resources
+  ---
+  duration_ms: 1.3085
+  type: 'test'
+  ...
+# Subtest: existing target style remains a guarded conflict
+ok 120 - existing target style remains a guarded conflict
+  ---
+  duration_ms: 6.2426
+  type: 'test'
+  ...
+# Subtest: every citation of a copied relation receives its own identity and retains its evidence
+ok 121 - every citation of a copied relation receives its own identity and retains its evidence
+  ---
+  duration_ms: 9.8323
+  type: 'test'
+  ...
+# Subtest: a real named snapshot is readable in preview but cannot be changed by this generic transaction
+ok 122 - a real named snapshot is readable in preview but cannot be changed by this generic transaction
+  ---
+  duration_ms: 59.8168
+  type: 'test'
+  ...
+# Subtest: tampered serialized history is rejected before any restoration
+ok 123 - tampered serialized history is rejected before any restoration
+  ---
+  duration_ms: 16.8253
+  type: 'test'
+  ...
+# Subtest: a workspace changed while commit or undo is pending is rejected
+ok 124 - a workspace changed while commit or undo is pending is rejected
+  ---
+  duration_ms: 29.8406
+  type: 'test'
+  ...
+# Subtest: copying two displays of one relation creates two relations with separate copied citations
+ok 125 - copying two displays of one relation creates two relations with separate copied citations
+  ---
+  duration_ms: 9.9795
+  type: 'test'
+  ...
+# Subtest: the V2 transaction refuses a newer workspace without changing or converting it
+ok 126 - the V2 transaction refuses a newer workspace without changing or converting it
+  ---
+  duration_ms: 1.3164
+  type: 'test'
+  ...
+# Subtest: namesake records remain distinct when copying a cited relation into an existing layer
+ok 127 - namesake records remain distinct when copying a cited relation into an existing layer
+  ---
+  duration_ms: 16.5313
+  type: 'test'
+  ...
+# Subtest: new-layer styles and cited relation evidence are copied together
+ok 128 - new-layer styles and cited relation evidence are copied together
+  ---
+  duration_ms: 22.8485
+  type: 'test'
+  ...
+# Subtest: copying selected nodes into a new layer keeps shared node identities and creates independent internal relations
+ok 129 - copying selected nodes into a new layer keeps shared node identities and creates independent internal relations
+  ---
+  duration_ms: 9.4072
+  type: 'test'
+  ...
+# Subtest: a relation partly outside the selected set is not copied or modified
+ok 130 - a relation partly outside the selected set is not copied or modified
+  ---
+  duration_ms: 2.2569
+  type: 'test'
+  ...
+# Subtest: citations attached to a copied relation block commit until evidence can be copied safely
+ok 131 - citations attached to a copied relation block commit until evidence can be copied safely
+  ---
+  duration_ms: 0.5894
+  type: 'test'
+  ...
+# Subtest: cross-layer selection copies mappings only when both ends are selected
+ok 132 - cross-layer selection copies mappings only when both ends are selected
+  ---
+  duration_ms: 1.6712
+  type: 'test'
+  ...
+# Subtest: a mismatched branch or colliding target is rejected before a copy can be committed
+ok 133 - a mismatched branch or colliding target is rejected before a copy can be committed
+  ---
+  duration_ms: 1.0588
+  type: 'test'
+  ...
+# Subtest: customized styles follow copied node and relation displays while original styles remain unchanged
+ok 134 - customized styles follow copied node and relation displays while original styles remain unchanged
+  ---
+  duration_ms: 7.859
+  type: 'test'
+  ...
+# Subtest: an unknown style format prevents copying until its contents can be preserved
+ok 135 - an unknown style format prevents copying until its contents can be preserved
+  ---
+  duration_ms: 0.5542
+  type: 'test'
+  ...
+# Subtest: copying into an existing layer preserves its contents and places new displays automatically
+ok 136 - copying into an existing layer preserves its contents and places new displays automatically
+  ---
+  duration_ms: 1.9581
+  type: 'test'
+  ...
+# Subtest: duplicate identities and distinct records with the same name require an explicit resolution
+ok 137 - duplicate identities and distinct records with the same name require an explicit resolution
+  ---
+  duration_ms: 0.8667
+  type: 'test'
+  ...
+# Subtest: two source layers targeting the same existing layer detect collisions between the proposed copies
+ok 138 - two source layers targeting the same existing layer detect collisions between the proposed copies
+  ---
+  duration_ms: 0.5176
+  type: 'test'
+  ...
+# Subtest: the author can reuse the same target display or keep a second display for the same object
+ok 139 - the author can reuse the same target display or keep a second display for the same object
+  ---
+  duration_ms: 3.3003
+  type: 'test'
+  ...
+# Subtest: a prepared copy commits graph and view together and one undo restores both
+ok 140 - a prepared copy commits graph and view together and one undo restores both
+  ---
+  duration_ms: 2.1659
+  type: 'test'
+  ...
+# Subtest: a stale view, graph or citation index cannot commit an old copy preview
+ok 141 - a stale view, graph or citation index cannot commit an old copy preview
+  ---
+  duration_ms: 1.4272
+  type: 'test'
+  ...
+# Subtest: a selection with no internal relation has one view-only undo step
+ok 142 - a selection with no internal relation has one view-only undo step
+  ---
+  duration_ms: 0.9458
+  type: 'test'
+  ...
+# Subtest: clipboard rejects a changed selection without treating layer visibility as a content edit
+ok 143 - clipboard rejects a changed selection without treating layer visibility as a content edit # TODO
+  ---
+  duration_ms: 0.038
+  type: 'test'
+  ...
+# {
+#   "passed": 24,
+#   "base": {
+#     "records": 67,
+#     "relations": 94,
+#     "sources": 7
+#   },
+#   "runtime": {
+#     "customType": true,
+#     "transactions": true,
+#     "undoRedo": true,
+#     "multirole": true,
+#     "roundtrip": true,
+#     "lod": true,
+#     "camera": true
+#   }
+# }
+# Subtest: tests\\runtime\\core.test.mjs
+ok 23 - tests\\runtime\\core.test.mjs
+  ---
+  duration_ms: 979.2343
+  type: 'test'
+  ...
+# Subtest: moving one display exposes the same multi-role relation in both directions without rewriting evidence
+ok 145 - moving one display exposes the same multi-role relation in both directions without rewriting evidence
+  ---
+  duration_ms: 5.6916
+  type: 'test'
+  ...
+# Subtest: explicitly bound displays remain distinct and the current focus chooses the reverse candidate
+ok 146 - explicitly bound displays remain distinct and the current focus chooses the reverse candidate
+  ---
+  duration_ms: 1.2574
+  type: 'test'
+  ...
+# Subtest: visibility stays separate from identity and validity, including temporary session filters
+ok 147 - visibility stays separate from identity and validity, including temporary session filters
+  ---
+  duration_ms: 1.6199
+  type: 'test'
+  ...
+# Subtest: dangling or invalid relation, role, display and branch references cannot produce candidates
+ok 148 - dangling or invalid relation, role, display and branch references cannot produce candidates
+  ---
+  duration_ms: 13.5847
+  type: 'test'
+  ...
+# Subtest: unrelated invalid branches do not invent participants or remove independent valid branches
+ok 149 - unrelated invalid branches do not invent participants or remove independent valid branches
+  ---
+  duration_ms: 0.7062
+  type: 'test'
+  ...
+# Subtest: candidate direction and identity ignore coordinates and sidebar order
+ok 150 - candidate direction and identity ignore coordinates and sidebar order
+  ---
+  duration_ms: 0.7737
+  type: 'test'
+  ...
+# Subtest: citation locator checks distinguish missing input, invalid references, matching and unavailable text
+ok 151 - citation locator checks distinguish missing input, invalid references, matching and unavailable text
+  ---
+  duration_ms: 2.2478
+  type: 'test'
+  ...
+# Subtest: every source_ids reference must resolve on both sides without changing the historical evidence
+ok 152 - every source_ids reference must resolve on both sides without changing the historical evidence
+  ---
+  duration_ms: 1.835
+  type: 'test'
+  ...
+# Subtest: source_ids validates every array item and retains optional empty arrays
+ok 153 - source_ids validates every array item and retains optional empty arrays
+  ---
+  duration_ms: 4.6146
+  type: 'test'
+  ...
+# Subtest: an untyped node creates a default schema and one record in one reversible transaction
+ok 154 - an untyped node creates a default schema and one record in one reversible transaction
+  ---
+  duration_ms: 3.0609
+  type: 'test'
+  ...
+# Subtest: an unnamed node remains usable and IDs cannot silently collide
+ok 155 - an unnamed node remains usable and IDs cannot silently collide
+  ---
+  duration_ms: 0.9448
+  type: 'test'
+  ...
+# Subtest: an untyped edge creates its default relation type and connects existing nodes atomically
+ok 156 - an untyped edge creates its default relation type and connects existing nodes atomically
+  ---
+  duration_ms: 1.5536
+  type: 'test'
+  ...
+# Subtest: a default edge with a missing endpoint changes neither schema nor graph
+ok 157 - a default edge with a missing endpoint changes neither schema nor graph
+  ---
+  duration_ms: 0.3185
+  type: 'test'
+  ...
+# Subtest: the same default-node batch can be prepared against a portable workspace
+ok 158 - the same default-node batch can be prepared against a portable workspace
+  ---
+  duration_ms: 1.5005
+  type: 'test'
+  ...
+# Subtest: first layer materializes the currently visible nodes and relation without changing the graph
+ok 159 - first layer materializes the currently visible nodes and relation without changing the graph
+  ---
+  duration_ms: 2.3854
+  type: 'test'
+  ...
+# Subtest: creating a second empty layer keeps the original layer nodes and relation visible when selected
+ok 160 - creating a second empty layer keeps the original layer nodes and relation visible when selected
+  ---
+  duration_ms: 0.3406
+  type: 'test'
+  ...
+# Subtest: hidden relations are not invented and occupied authoring extensions are not overwritten
+ok 161 - hidden relations are not invented and occupied authoring extensions are not overwritten
+  ---
+  duration_ms: 0.4675
+  type: 'test'
+  ...
+# Subtest: editor subsystem tests are discovered while baseline files remain required
+ok 162 - editor subsystem tests are discovered while baseline files remain required
+  ---
+  duration_ms: 0.7777
+  type: 'test'
+  ...
+# Subtest: a complete passing TAP summary passes the editor gate
+ok 163 - a complete passing TAP summary passes the editor gate
+  ---
+  duration_ms: 0.3663
+  type: 'test'
+  ...
+# Subtest: TODO and skipped tests leave the editor gate incomplete
+ok 164 - TODO and skipped tests leave the editor gate incomplete
+  ---
+  duration_ms: 0.1225
+  type: 'test'
+  ...
+# Subtest: failed or cancelled tests, missing summaries and child errors fail the editor gate
+ok 165 - failed or cancelled tests, missing summaries and child errors fail the editor gate
+  ---
+  duration_ms: 0.1345
+  type: 'test'
+  ...
+# Subtest: new nodes and relations are projected in the requested layer and leave the other layer untouched
+ok 166 - new nodes and relations are projected in the requested layer and leave the other layer untouched
+  ---
+  duration_ms: 8.7195
+  type: 'test'
+  ...
+# Subtest: switching visible layers hides and restores each layer nodes and relations without modifying either
+ok 167 - switching visible layers hides and restores each layer nodes and relations without modifying either
+  ---
+  duration_ms: 2.32
+  type: 'test'
+  ...
+# Subtest: a graph and display creation each undo and redo as one operation
+ok 168 - a graph and display creation each undo and redo as one operation
+  ---
+  duration_ms: 5.3582
+  type: 'test'
+  ...
+# Subtest: invalid or incomplete relationship display rolls back both graph and view
+ok 169 - invalid or incomplete relationship display rolls back both graph and view
+  ---
+  duration_ms: 2.7477
+  type: 'test'
+  ...
+# Subtest: undo rejects intervening layer edits instead of dropping them
+ok 170 - undo rejects intervening layer edits instead of dropping them
+  ---
+  duration_ms: 1.4344
+  type: 'test'
+  ...
+# Subtest: the same complete operation is usable by the portable CLI batch
+ok 171 - the same complete operation is usable by the portable CLI batch
+  ---
+  duration_ms: 3.1801
+  type: 'test'
+  ...
+# Subtest: the first node of a blank project creates a visible layer zero in the same undoable action
+ok 172 - the first node of a blank project creates a visible layer zero in the same undoable action
+  ---
+  duration_ms: 0.615
+  type: 'test'
+  ...
+# Subtest: workspace undo locates the relevant view and guards the graph-view boundary
+ok 173 - workspace undo locates the relevant view and guards the graph-view boundary
+  ---
+  duration_ms: 2.8009
+  type: 'test'
+  ...
+# Subtest: later ordinary edits undo first and a layer-only edit must be reverted before a joint undo
+ok 174 - later ordinary edits undo first and a layer-only edit must be reverted before a joint undo
+  ---
+  duration_ms: 2.7607
+  type: 'test'
+  ...
+# Subtest: saved graph, view and joint history can be restored and undone without the original editors
+ok 175 - saved graph, view and joint history can be restored and undone without the original editors
+  ---
+  duration_ms: 2.2714
+  type: 'test'
+  ...
+# Subtest: scrolling in the editor never follows a semantic layer route
+ok 176 - scrolling in the editor never follows a semantic layer route
+  ---
+  duration_ms: 0.5955
+  type: 'test'
+  ...
+# Subtest: preview follows a route only when no editor tool or blocking dialog is active
+ok 177 - preview follows a route only when no editor tool or blocking dialog is active
+  ---
+  duration_ms: 0.1454
+  type: 'test'
+  ...
+# Subtest: a newly selected display captures the current zoom before the first wheel frame
+ok 178 - a newly selected display captures the current zoom before the first wheel frame
+  ---
+  duration_ms: 0.6288
+  type: 'test'
+  ...
+# Subtest: preview can traverse a layer after enough outward input even when the camera distance is clamped
+ok 179 - preview can traverse a layer after enough outward input even when the camera distance is clamped
+  ---
+  duration_ms: 0.3841
+  type: 'test'
+  ...
+# Subtest: a multi-node move changes only the selected display positions and is undone as one action
+ok 180 - a multi-node move changes only the selected display positions and is undone as one action
+  ---
+  duration_ms: 4.7124
+  type: 'test'
+  ...
+# Subtest: unfixing one display retains its identity, relations and the other position
+ok 181 - unfixing one display retains its identity, relations and the other position
+  ---
+  duration_ms: 0.9871
+  type: 'test'
+  ...
+# Subtest: missing, duplicate and wrong-layer targets cannot change any part of the view
+ok 182 - missing, duplicate and wrong-layer targets cannot change any part of the view
+  ---
+  duration_ms: 1.2032
+  type: 'test'
+  ...
+# Subtest: CLI workspace batch uses the same explicit displays and preserves the second view
+ok 183 - CLI workspace batch uses the same explicit displays and preserves the second view
+  ---
+  duration_ms: 2.5291
+  type: 'test'
+  ...
+# Subtest: position updates preserve opaque metadata; unfix refuses to discard it
+ok 184 - position updates preserve opaque metadata; unfix refuses to discard it
+  ---
+  duration_ms: 1.3664
+  type: 'test'
+  ...
+# Subtest: group displacement uses the current layout coordinates and requires one layer
+ok 185 - group displacement uses the current layout coordinates and requires one layer
+  ---
+  duration_ms: 0.8737
+  type: 'test'
+  ...
+# Subtest: drag preview moves only selected render instances and never changes stored positions
+ok 186 - drag preview moves only selected render instances and never changes stored positions
+  ---
+  duration_ms: 0.4027
+  type: 'test'
+  ...
+# Subtest: undoing the first canvas node restores implicit or explicit empty views exactly
+ok 187 - undoing the first canvas node restores implicit or explicit empty views exactly
+  ---
+  duration_ms: 8.2223
+  type: 'test'
+  ...
+# Subtest: web layer move and removal receive the graph snapshot and have independent undo
+ok 188 - web layer move and removal receive the graph snapshot and have independent undo
+  ---
+  duration_ms: 4.7431
+  type: 'test'
+  ...
+# Subtest: the real web workspace captures and restores a joint edit with its undo boundary
+ok 189 - the real web workspace captures and restores a joint edit with its undo boundary
+  ---
+  duration_ms: 5.9855
+  type: 'test'
+  ...
+# Subtest: a copied layer and its independent relation survive cache restore and one coordinated undo
+ok 190 - a copied layer and its independent relation survive cache restore and one coordinated undo
+  ---
+  duration_ms: 5.3924
+  type: 'test'
+  ...
+# PASS plugin resolves capability
+# PASS plugin cannot register twice
+# PASS plugin cannot advertise undeclared capability
+# PASS fixed coordinates never change
+# PASS new nodes receive stable coordinates
+# PASS layout never rewrites source view
+# PASS new nodes keep separation
+# PASS invalid layout separation rejected
+# PASS pinch scale from distance
+# PASS pinch keeps gesture midpoint anchored
+# PASS pinch never misfires as click
+# PASS stationary pointer is a click
+# PASS drag pans camera and not click
+# PASS pinch respects camera scale bounds
+# {"passed":14}
+# Subtest: tests\\runtime\\layout_gesture_plugin.test.mjs
+ok 32 - tests\\runtime\\layout_gesture_plugin.test.mjs
+  ---
+  duration_ms: 867.6013
+  type: 'test'
+  ...
+# PASS ELK feedback edges, input immutability, fixed position, order and conflict reporting
+# Subtest: tests\\runtime\\local-layout.test.mjs
+ok 33 - tests\\runtime\\local-layout.test.mjs
+  ---
+  duration_ms: 1195.8283
+  type: 'test'
+  ...
+# Subtest: move evidence lists the relation sources once and separately identifies each citation and its status
+ok 193 - move evidence lists the relation sources once and separately identifies each citation and its status
+  ---
+  duration_ms: 1.475
+  type: 'test'
+  ...
+# Subtest: an unavailable or unreadable citation index is not presented as a checked empty index
+ok 194 - an unavailable or unreadable citation index is not presented as a checked empty index
+  ---
+  duration_ms: 0.1906
+  type: 'test'
+  ...
+# PASS named snapshot CLI write guards, read/preview, original bytes and ordinary V2
+# Subtest: tests\\runtime\\named-snapshot-cli.test.mjs
+ok 35 - tests\\runtime\\named-snapshot-cli.test.mjs
+  ---
+  duration_ms: 21324.5464
+  type: 'test'
+  ...
+# Subtest: migration copies a validated V2 workspace and rejects old codecs and colliding markers
+ok 196 - migration copies a validated V2 workspace and rejects old codecs and colliding markers
+  ---
+  duration_ms: 13.2997
+  type: 'test'
+  ...
+# Subtest: delete the required participant and preserve the remaining relation and evidence as incomplete
+ok 197 - delete the required participant and preserve the remaining relation and evidence as incomplete
+  ---
+  duration_ms: 16.9733
+  type: 'test'
+  ...
+# Subtest: two people in three roles stay a multi-role relation; sufficient remaining roles stay complete
+ok 198 - two people in three roles stay a multi-role relation; sufficient remaining roles stay complete
+  ---
+  duration_ms: 19.7821
+  type: 'test'
+  ...
+# Subtest: reject fabricated completion markers and any other dangling or invalid relation references
+ok 199 - reject fabricated completion markers and any other dangling or invalid relation references
+  ---
+  duration_ms: 13.0102
+  type: 'test'
+  ...
+# Subtest: edit the remaining relation and clear completion only after its required role is repaired
+ok 200 - edit the remaining relation and clear completion only after its required role is repaired
+  ---
+  duration_ms: 17.6438
+  type: 'test'
+  ...
+# Subtest: ordinary transactions cannot forge an incomplete relation or drop a participant
+ok 201 - ordinary transactions cannot forge an incomplete relation or drop a participant
+  ---
+  duration_ms: 4.6228
+  type: 'test'
+  ...
+# Subtest: V3 graph history serializes and restores both sides of deletion
+ok 202 - V3 graph history serializes and restores both sides of deletion
+  ---
+  duration_ms: 4.6396
+  type: 'test'
+  ...
+# Subtest: source-version and citation edits preserve a pending V3 relation
+ok 203 - source-version and citation edits preserve a pending V3 relation
+  ---
+  duration_ms: 11.9243
+  type: 'test'
+  ...
+# Subtest: a mixed deletion and source edit has one complete undo and redo boundary
+ok 204 - a mixed deletion and source edit has one complete undo and redo boundary
+  ---
+  duration_ms: 10.936
+  type: 'test'
+  ...
+# Subtest: V3 position edits preserve unrelated position metadata
+ok 205 - V3 position edits preserve unrelated position metadata
+  ---
+  duration_ms: 5.653
+  type: 'test'
+  ...
+# Subtest: new archive survives a new process while old readers reject it
+ok 206 - new archive survives a new process while old readers reject it
+  ---
+  duration_ms: 203.1292
+  type: 'test'
+  ...
+# Subtest: versioned CLI migrates to a new copy, previews and repairs through the shared command
+ok 207 - versioned CLI migrates to a new copy, previews and repairs through the shared command
+  ---
+  duration_ms: 5489.3587
+  type: 'test'
+  ...
+# Subtest: V3 workspace store preserves revision conflicts and request replay
+ok 208 - V3 workspace store preserves revision conflicts and request replay
+  ---
+  duration_ms: 98.2351
+  type: 'test'
+  ...
+# Subtest: other strong or unknown references still prevent an incomplete deletion
+ok 209 - other strong or unknown references still prevent an incomplete deletion
+  ---
+  duration_ms: 14.3088
+  type: 'test'
+  ...
+# Subtest: preview and atomically remove only direct node evidence and optional references
+ok 210 - preview and atomically remove only direct node evidence and optional references
+  ---
+  duration_ms: 19.6732
+  type: 'test'
+  ...
+# Subtest: preview lists every source named by a direct citation locator history
+ok 211 - preview lists every source named by a direct citation locator history
+  ---
+  duration_ms: 8.9058
+  type: 'test'
+  ...
+# Subtest: a missing legacy citation source is not described as a preserved source
+ok 212 - a missing legacy citation source is not described as a preserved source
+  ---
+  duration_ms: 3.0606
+  type: 'test'
+  ...
+# Subtest: preview includes the declared source_ids array on both retained and deleted relations
+ok 213 - preview includes the declared source_ids array on both retained and deleted relations
+  ---
+  duration_ms: 13.2408
+  type: 'test'
+  ...
+# Subtest: binary relation deletion clears its own citations but retains other evidence and endpoints in V2
+ok 214 - binary relation deletion clears its own citations but retains other evidence and endpoints in V2
+  ---
+  duration_ms: 11.288
+  type: 'test'
+  ...
+# Subtest: required references, ambiguous citations and unknown references block without changing input
+ok 215 - required references, ambiguous citations and unknown references block without changing input
+  ---
+  duration_ms: 31.4062
+  type: 'test'
+  ...
+# Subtest: citation identities remain distinct from equally named live record or source identities
+ok 216 - citation identities remain distinct from equally named live record or source identities
+  ---
+  duration_ms: 13.3108
+  type: 'test'
+  ...
+# Subtest: a declared source_ids item is a source even when its ID matches the removed citation
+ok 217 - a declared source_ids item is a source even when its ID matches the removed citation
+  ---
+  duration_ms: 13.3611
+  type: 'test'
+  ...
+# Subtest: direct citation removal never coerces or deletes an unrelated opaque identity
+ok 218 - direct citation removal never coerces or deletes an unrelated opaque identity
+  ---
+  duration_ms: 7.5117
+  type: 'test'
+  ...
+# Subtest: mixed evidence creation and direct cleanup remain one undoable transaction
+ok 219 - mixed evidence creation and direct cleanup remain one undoable transaction
+  ---
+  duration_ms: 10.562
+  type: 'test'
+  ...
+# Subtest: ordinary labels matching removed citation IDs stay editable
+ok 220 - ordinary labels matching removed citation IDs stay editable
+  ---
+  duration_ms: 6.3984
+  type: 'test'
+  ...
+# Subtest: CLI, store and actual project file share the direct cleanup transaction
+ok 221 - CLI, store and actual project file share the direct cleanup transaction
+  ---
+  duration_ms: 2055.4942
+  type: 'test'
+  ...
+# Subtest: preview and commit delete only the selected participant, its displays, direct branches and transitions
+ok 222 - preview and commit delete only the selected participant, its displays, direct branches and transitions
+  ---
+  duration_ms: 15.9435
+  type: 'test'
+  ...
+# Subtest: required-role shortfall blocks without deleting unrelated participants or evidence
+ok 223 - required-role shortfall blocks without deleting unrelated participants or evidence
+  ---
+  duration_ms: 2.9479
+  type: 'test'
+  ...
+# Subtest: record citations and optional references are previewed and removed with one undo
+ok 224 - record citations and optional references are previewed and removed with one undo
+  ---
+  duration_ms: 6.5411
+  type: 'test'
+  ...
+# Subtest: research context references and opaque resources block without changing the workspace
+ok 225 - research context references and opaque resources block without changing the workspace
+  ---
+  duration_ms: 5.3862
+  type: 'test'
+  ...
+# Subtest: styles on removed displays are undone together, other styles stay unchanged
+ok 226 - styles on removed displays are undone together, other styles stay unchanged
+  ---
+  duration_ms: 7.9687
+  type: 'test'
+  ...
+# Subtest: removing one endpoint deletes a binary relation and its displays while preserving the other node and source
+ok 227 - removing one endpoint deletes a binary relation and its displays while preserving the other node and source
+  ---
+  duration_ms: 4.3603
+  type: 'test'
+  ...
+# Subtest: a citation of a deleted binary relation is previewed and restored by undo
+ok 228 - a citation of a deleted binary relation is previewed and restored by undo
+  ---
+  duration_ms: 3.2159
+  type: 'test'
+  ...
+# Subtest: two people in three roles are treated as a multi-role relation
+ok 229 - two people in three roles are treated as a multi-role relation
+  ---
+  duration_ms: 3.4468
+  type: 'test'
+  ...
+# Subtest: an ambiguous single-role relationship blocks rather than silently deleting it
+ok 230 - an ambiguous single-role relationship blocks rather than silently deleting it
+  ---
+  duration_ms: 0.785
+  type: 'test'
+  ...
+# Subtest: a legacy workspace blocks a missing required role until an explicit version migration
+ok 231 - a legacy workspace blocks a missing required role until an explicit version migration
+  ---
+  duration_ms: 1.2045
+  type: 'test'
+  ...
+# Subtest: V2 dispatch validates the real version and preserves opaque resources and source bytes
+ok 232 - V2 dispatch validates the real version and preserves opaque resources and source bytes
+  ---
+  duration_ms: 477.5323
+  type: 'test'
+  ...
+# Subtest: V2 deletion blocks unknown snapshot versions and unrecognized references inside known resources
+ok 233 - V2 deletion blocks unknown snapshot versions and unrecognized references inside known resources
+  ---
+  duration_ms: 56.1664
+  type: 'test'
+  ...
+# Subtest: V2 CLI refuses unknown references without changing the source or creating output
+ok 234 - V2 CLI refuses unknown references without changing the source or creating output
+  ---
+  duration_ms: 1572.6202
+  type: 'test'
+  ...
+# Subtest: deletion of a real exported named snapshot is previewable but cannot be written
+ok 235 - deletion of a real exported named snapshot is previewable but cannot be written
+  ---
+  duration_ms: 1685.1479
+  type: 'test'
+  ...
+# Subtest: organization skeleton and base relation references block deletion
+ok 236 - organization skeleton and base relation references block deletion
+  ---
+  duration_ms: 3.2496
+  type: 'test'
+  ...
+# Subtest: declared text fields and source titles are not treated as identity references
+ok 237 - declared text fields and source titles are not treated as identity references
+  ---
+  duration_ms: 107.5935
+  type: 'test'
+  ...
+# Subtest: CLI preview and atomic store share the deletion operation, concurrency and idempotency
+ok 238 - CLI preview and atomic store share the deletion operation, concurrency and idempotency
+  ---
+  duration_ms: 3629.8856
+  type: 'test'
+  ...
+# Subtest: preview reports the exact display and its relationship without changing the input
+ok 239 - preview reports the exact display and its relationship without changing the input
+  ---
+  duration_ms: 3.4647
+  type: 'test'
+  ...
+# Subtest: move preview names every affected layer and distinguishes within-layer and cross-layer relationships
+ok 240 - move preview names every affected layer and distinguishes within-layer and cross-layer relationships
+  ---
+  duration_ms: 0.6957
+  type: 'test'
+  ...
+# Subtest: move affects one display only; one undo and redo restore the whole view
+ok 241 - move affects one display only; one undo and redo restore the whole view
+  ---
+  duration_ms: 2.5454
+  type: 'test'
+  ...
+# Subtest: moving one display projects the existing relationship branch to that display in the new layer
+ok 242 - moving one display projects the existing relationship branch to that display in the new layer
+  ---
+  duration_ms: 167.8972
+  type: 'test'
+  ...
+# Subtest: a moved cross-layer relationship supports source-aware navigation and reverse focus without changing its historical meaning
+ok 243 - a moved cross-layer relationship supports source-aware navigation and reverse focus without changing its historical meaning # TODO
+  ---
+  duration_ms: 0.2277
+  type: 'test'
+  ...
+# Subtest: target-layer duplicates and same-layer transitions are reported before commit
+ok 244 - target-layer duplicates and same-layer transitions are reported before commit
+  ---
+  duration_ms: 1.8499
+  type: 'test'
+  ...
+# Subtest: a layer-pair policy can block the relationship without changing its type or evidence
+ok 245 - a layer-pair policy can block the relationship without changing its type or evidence
+  ---
+  duration_ms: 1.0535
+  type: 'test'
+  ...
+# Subtest: workspace command applies the same operation and CLI discovery exposes it
+ok 246 - workspace command applies the same operation and CLI discovery exposes it
+  ---
+  duration_ms: 211.9855
+  type: 'test'
+  ...
+# Subtest: CLI preview does not modify its input; CLI apply writes only the intended display
+ok 247 - CLI preview does not modify its input; CLI apply writes only the intended display
+  ---
+  duration_ms: 1089.294
+  type: 'test'
+  ...
+# Subtest: CLI reports an unresolved move conflict and preserves the original workspace
+ok 248 - CLI reports an unresolved move conflict and preserves the original workspace
+  ---
+  duration_ms: 904.5421
+  type: 'test'
+  ...
+# Subtest: mutating the actual move implementation to select by entity ID fails the identity-scope assertion
+ok 249 - mutating the actual move implementation to select by entity ID fails the identity-scope assertion
+  ---
+  duration_ms: 4.6719
+  type: 'test'
+  ...
+# Subtest: workspace store detects stale previews and retries the same request exactly once
+ok 250 - workspace store detects stale previews and retries the same request exactly once
+  ---
+  duration_ms: 63.7754
+  type: 'test'
+  ...
+# Subtest: a saved .mlproj survives write interruption, detects external changes and opens in a new process
+ok 251 - a saved .mlproj survives write interruption, detects external changes and opens in a new process # TODO
+  ---
+  duration_ms: 0.2466
+  type: 'test'
+  ...
+# Subtest: persisted cross-layer relationship rules are enforced identically by preview and commit
+ok 252 - persisted cross-layer relationship rules are enforced identically by preview and commit # TODO
+  ---
+  duration_ms: 0.0764
+  type: 'test'
+  ...
+# PASS any pack directory loads through manifest.json
+# PASS invalid manifests are rejected loudly
+# PASS schema declares display field roles
+# PASS view presentation parses field roles, evidence policy, tone colours and expansions
+# PASS seed pack has no presentation block and resolves to legacy defaults
+# PASS view field roles override schema field roles, schema labels keep type-label priority
+# PASS contract-doc field role aliases resolve to the implementation names
+# PASS missing view presentation falls back to legacy renderer behaviour
+# PASS presentation field roles and type labels are checked against the schema
+# PASS record label, date, type label and evidence helpers come from field roles
+# PASS legacy packs keep the pre-contract 3D type label fallback
+# PASS relation evidence status drives the dashed-line set
+# PASS every visual tone in the pack has a presentation tone colour
+# PASS invalid presentation values fail loudly
+# PASS structurally invalid connection expansions fail loudly
+# PASS valid connection expansion walks entry -> spine -> exit
+# PASS invalid connection expansion references fail loudly
+# PASS the view declares validated skeleton-edge expansions for the lens/telescope relation
+# PASS schema presentation survives SchemaRegistry serialization
+# PASS cached workspace presentation is upgraded with fresh policy fields
+# PASS spatial layout reads evidence weights and dashed statuses from the presentation contract
+# PASS spatial layout falls back to legacy evidence behaviour without presentation config
+# PASS semantic projector accepts field roles as scope fallback
+# {"passed":23}
+# Subtest: standalone style example applies to the two-layer fixture
+ok 253 - standalone style example applies to the two-layer fixture
+  ---
+  duration_ms: 7.3594
+  type: 'test'
+  ...
+# Subtest: each edge property follows view, layer, rule, display and branch precedence independently
+ok 254 - each edge property follows view, layer, rule, display and branch precedence independently
+  ---
+  duration_ms: 2.0153
+  type: 'test'
+  ...
+# Subtest: numeric width mapping uses zero, clamps outliers and falls back only for missing or invalid numbers
+ok 255 - numeric width mapping uses zero, clamps outliers and falls back only for missing or invalid numbers
+  ---
+  duration_ms: 3.42
+  type: 'test'
+  ...
+# Subtest: clearing a single override restores inheritance and leaves other displays and evidence unchanged
+ok 256 - clearing a single override restores inheritance and leaves other displays and evidence unchanged
+  ---
+  duration_ms: 3.4427
+  type: 'test'
+  ...
+# Subtest: same-name node labels use stage-specific fields, preserve zero and apply missing-field fallbacks
+ok 257 - same-name node labels use stage-specific fields, preserve zero and apply missing-field fallbacks
+  ---
+  duration_ms: 1.4068
+  type: 'test'
+  ...
+# Subtest: node label stages inherit independently across layer, rule and display
+ok 258 - node label stages inherit independently across layer, rule and display
+  ---
+  duration_ms: 2.1475
+  type: 'test'
+  ...
+# Subtest: explicit null matches only present null and rule ties use author order
+ok 259 - explicit null matches only present null and rule ties use author order
+  ---
+  duration_ms: 1.3364
+  type: 'test'
+  ...
+# Subtest: direction requires real role bindings and remains separate from historical relations
+ok 260 - direction requires real role bindings and remains separate from historical relations
+  ---
+  duration_ms: 1.4301
+  type: 'test'
+  ...
+# Subtest: malformed styles, duplicate scopes and new dangling targets leave the view transaction unchanged
+ok 261 - malformed styles, duplicate scopes and new dangling targets leave the view transaction unchanged
+  ---
+  duration_ms: 9.2098
+  type: 'test'
+  ...
+# Subtest: unknown same-name style data stays opaque in JSON and ZIP and blocks authoring
+ok 262 - unknown same-name style data stays opaque in JSON and ZIP and blocks authoring
+  ---
+  duration_ms: 9.7823
+  type: 'test'
+  ...
+# Subtest: missing branch overrides remain diagnosable and require explicit reattachment when invalidations are carried
+ok 263 - missing branch overrides remain diagnosable and require explicit reattachment when invalidations are carried
+  ---
+  duration_ms: 2.7491
+  type: 'test'
+  ...
+# Subtest: graph participant deletion retains style data and reports branch-specific invalidation
+ok 264 - graph participant deletion retains style data and reports branch-specific invalidation
+  ---
+  duration_ms: 0.9982
+  type: 'test'
+  ...
+# Subtest: removed layer and node-display overrides stay detached until explicitly restored
+ok 265 - removed layer and node-display overrides stay detached until explicitly restored
+  ---
+  duration_ms: 1.1481
+  type: 'test'
+  ...
+# Subtest: prepared resolvers use one immutable snapshot and do not persist temporary selection
+ok 266 - prepared resolvers use one immutable snapshot and do not persist temporary selection
+  ---
+  duration_ms: 0.6093
+  type: 'test'
+  ...
+# Subtest: CLI style edit previews and writes only the selected view; invalid mixed batches roll back
+ok 267 - CLI style edit previews and writes only the selected view; invalid mixed batches roll back
+  ---
+  duration_ms: 1509.9483
+  type: 'test'
+  ...
+# PASS versioned project manifest, binary resources, snapshots and explicit old input preservation
+# Subtest: tests\\runtime\\project-container.test.mjs
+ok 41 - tests\\runtime\\project-container.test.mjs
+  ---
+  duration_ms: 1095.2578
+  type: 'test'
+  ...
+# PASS .mlproj CLI import, preview, edit, original extraction and fresh process
+# Subtest: tests\\runtime\\project-file-cli.test.mjs
+ok 42 - tests\\runtime\\project-file-cli.test.mjs
+  ---
+  duration_ms: 9297.3619
+  type: 'test'
+  ...
+# PASS browser draft persistence after restart, concurrent cache revisions and checksum rejection
+# Subtest: tests\\runtime\\project-session-browser.test.mjs
+ok 43 - tests\\runtime\\project-session-browser.test.mjs
+  ---
+  duration_ms: 26790.2965
+  type: 'test'
+  ...
+# PASS independent cache, version conflict, non-overwriting Save As, recovery and fresh process
+# Subtest: tests\\runtime\\project-session.test.mjs
+ok 44 - tests\\runtime\\project-session.test.mjs
+  ---
+  duration_ms: 1508.2468
+  type: 'test'
+  ...
+# Subtest: migrate a copy of a real project, preview, save and reopen its incomplete relation
+ok 272 - migrate a copy of a real project, preview, save and reopen its incomplete relation
+  ---
+  duration_ms: 2506.1831
+  type: 'test'
+  ...
+# Subtest: convert a V3 archive into a project while retaining the complete original bytes
+ok 273 - convert a V3 archive into a project while retaining the complete original bytes
+  ---
+  duration_ms: 11.324
+  type: 'test'
+  ...
+# PASS browser download copy, OPFS writeback, backup, conflict, abort and browser restart
+# Subtest: tests\\runtime\\project-writeback-browser.test.mjs
+ok 46 - tests\\runtime\\project-writeback-browser.test.mjs
+  ---
+  duration_ms: 5429.7212
+  type: 'test'
+  ...
+# PASS .mlproj optimistic writeback, retained backup, external conflict, interruption and fresh process
+# Subtest: tests\\runtime\\project-writeback.test.mjs
+ok 47 - tests\\runtime\\project-writeback.test.mjs
+  ---
+  duration_ms: 3914.9987
+  type: 'test'
+  ...
+# PASS relation draft reapply, explicit conflicts, schema validation and stale revision protection
+# Subtest: tests\\runtime\\relation-draft.test.mjs
+ok 48 - tests\\runtime\\relation-draft.test.mjs
+  ---
+  duration_ms: 858.9351
+  type: 'test'
+  ...
+# PASS three real context resources, shared identity, four-scale projection, remapping, dangling reference rejection
+# Subtest: tests\\runtime\\research-context-pack.test.mjs
+ok 49 - tests\\runtime\\research-context-pack.test.mjs
+  ---
+  duration_ms: 847.28
+  type: 'test'
+  ...
+# PASS shared schema commands, migration diffs, rollback and CLI roundtrip
+# Subtest: tests\\runtime\\schema-commands.test.mjs
+ok 50 - tests\\runtime\\schema-commands.test.mjs
+  ---
+  duration_ms: 3442.7642
+  type: 'test'
+  ...
+# PASS Schema 导入映射、拒绝不支持约束、事务校验与撤销
+# Subtest: tests\\runtime\\schema-import.test.mjs
+ok 51 - tests\\runtime\\schema-import.test.mjs
+  ---
+  duration_ms: 1009.8307
+  type: 'test'
+  ...
+# Subtest: a quick Ctrl click is a separate additive tap even beside the previous click
+ok 280 - a quick Ctrl click is a separate additive tap even beside the previous click
+  ---
+  duration_ms: 2.2736
+  type: 'test'
+  ...
+# Subtest: node drag emits a preview and one commit while suppressing camera pan and tap
+ok 281 - node drag emits a preview and one commit while suppressing camera pan and tap
+  ---
+  duration_ms: 0.3958
+  type: 'test'
+  ...
+# Subtest: a cancelled node drag discards the preview and never commits
+ok 282 - a cancelled node drag discards the preview and never commits
+  ---
+  duration_ms: 0.2168
+  type: 'test'
+  ...
+# Subtest: a click on a movable node still selects and an explicit cancellation drops a drag
+ok 283 - a click on a movable node still selects and an explicit cancellation drops a drag
+  ---
+  duration_ms: 0.2606
+  type: 'test'
+  ...
+# Subtest: a second pointer cancels the pending node drag before a pinch can start
+ok 284 - a second pointer cancels the pending node drag before a pinch can start
+  ---
+  duration_ms: 0.2776
+  type: 'test'
+  ...
+# PASS spatial config parses three explicit stacked layers
+# PASS spatial strata categorise the research layer
+# PASS cross-scale anchors cover all 24 micro records
+# PASS multi-anchor records exist
+# PASS all anchors point at macro records
+# PASS visual rules read from the pack view
+# PASS view presentation declares field roles, evidence policy and tone colours
+# PASS connection expansions are validated against the real pack data
+# PASS invalid spatial config fails loudly
+# PASS invalid anchor weight fails loudly
+# PASS dangling anchor is reported and dropped
+# PASS overview spatial nodes stay on the macro plane
+# PASS research projection carries the micro layer below the macro plane
+# PASS macro coordinates are identical between layers
+# PASS macro node identity and coordinates are stable across recomposition
+# PASS micro nodes keep stable identity
+# PASS relation hubs use participant positions and anchors regardless of projected node order
+# PASS coordinate-free imported details and overview objects receive distinct stable positions
+# PASS a saved detail coordinate overrides automatic layout and reserves its spot
+# PASS macro anchors are emphasized while the research layer is active
+# PASS detail nodes are grouped under their primary skeleton anchor
+# PASS research categories are separated into lanes inside each anchor panel
+# PASS detail layout is deterministic across recomposition
+# PASS research categories are encoded as lateral offsets, not stacked planes
+# PASS emergence guides connect a real macro node to its detail node
+# PASS no duplicated skeleton proxies in the detail projection
+# PASS virtual portal markers are not rendered as nodes
+# PASS selected and related states propagate
+# PASS edge visual semantics come from schema/status/view policy
+# PASS relations keep multi-role endpoints
+# PASS spatial layout reads evidence weights and dashed statuses from the presentation contract
+# PASS spatial layout falls back to legacy evidence defaults when presentation is absent
+# PASS bounds and camera fit are finite
+# PASS meso group nodes sit between the macro and research planes
+# PASS vertical stems connect the three planes
+# PASS meso layer weight follows the semantic zoom band
+# PASS transition weights approach targets and reverse without jumping
+# PASS reduced motion transitions snap to targets
+# PASS zero targets release node channels
+# PASS semantic zoom and distance are inverse mappings
+# PASS invalid camera distance and zoom are rejected
+# PASS neighborhood includes focus and relation hops
+# PASS remap chooses the observation domain instead of the entry object
+# PASS remap for lens work chooses the instrument domain
+# PASS close multi-anchor scores produce a midpoint camera and dual emphasis
+# PASS remap hysteresis keeps the current target under a small score change
+# PASS explicit return targets the entry macro instead of the remapped domain
+# PASS breadcrumbs record the entry and visited focuses
+# PASS navigation context keeps a single camera snapshot contract
+# PASS spatial view policy is reproducible by the tool
+# PASS data organization declares real lineage members and placements
+# PASS organization lineage steps refine declared skeleton base relations
+# PASS presentation selects data lineages instead of hardcoded prototype fields
+# PASS view declares configuration-driven context projection levels
+# PASS edge selection resolves both authored display endpoints and legacy record IDs
+# {"passed":55}
+# Subtest: two layers use separate fixed positions and retain relation and branch identity in 2D and 3D
+ok 285 - two layers use separate fixed positions and retain relation and branch identity in 2D and 3D
+  ---
+  duration_ms: 120.6834
+  type: 'test'
+  ...
+# Subtest: each layer retains its own nodes and relation branches when hidden and shown again
+ok 286 - each layer retains its own nodes and relation branches when hidden and shown again
+  ---
+  duration_ms: 30.274
+  type: 'test'
+  ...
+# Subtest: automatic positions are deterministic and selection or filtering reuses one ELK layout
+ok 287 - automatic positions are deterministic and selection or filtering reuses one ELK layout
+  ---
+  duration_ms: 54.0683
+  type: 'test'
+  ...
+# Subtest: explicit overlaps remain exact while automatic nodes avoid them and legacy constraints still reject overlaps
+ok 288 - explicit overlaps remain exact while automatic nodes avoid them and legacy constraints still reject overlaps
+  ---
+  duration_ms: 66.7618
+  type: 'test'
+  ...
+# Subtest: hidden cross-layer participants do not move surviving nodes or change the hub centroid basis
+ok 289 - hidden cross-layer participants do not move surviving nodes or change the hub centroid basis
+  ---
+  duration_ms: 67.0576
+  type: 'test'
+  ...
+# Subtest: roles attached to the same display still have a separate visible hub
+ok 290 - roles attached to the same display still have a separate visible hub
+  ---
+  duration_ms: 25.8459
+  type: 'test'
+  ...
+# Subtest: graph and view inputs are snapshots; selection and caller edits do not mutate prepared coordinates
+ok 291 - graph and view inputs are snapshots; selection and caller edits do not mutate prepared coordinates
+  ---
+  duration_ms: 26.5803
+  type: 'test'
+  ...
+# Subtest: opaque or absent author fields retain the legacy fallback and do not invoke ELK
+ok 292 - opaque or absent author fields retain the legacy fallback and do not invoke ELK
+  ---
+  duration_ms: 0.601
+  type: 'test'
+  ...
+# Subtest: deleted relations remain diagnosed and author displays and source records stay unchanged
+ok 293 - deleted relations remain diagnosed and author displays and source records stay unchanged
+  ---
+  duration_ms: 42.2837
+  type: 'test'
+  ...
+# Subtest: arbitrary display IDs and empty author views have safe deterministic layout keys
+ok 294 - arbitrary display IDs and empty author views have safe deterministic layout keys
+  ---
+  duration_ms: 31.964
+  type: 'test'
+  ...
+# PASS unknown record fields rejected
+# PASS unknown relation fields rejected
+# PASS n-ary relation visual hub exists
+# PASS n-ary relation keeps four roles
+# PASS hub is never stored as historical record
+# PASS schema update without migration fails
+# PASS implicit deletion during migration fails
+# PASS explicit schema migration changes records
+# PASS explicit schema migration upgrades versions
+# PASS schema revision undo works
+# PASS schema revision redo works
+# PASS editing session restores timeline
+# PASS restored session supports undo
+# PASS restored session supports redo
+# PASS a restored branch never reuses a historical commit ID after undo
+# PASS export/import after migration
+# {
+#   "passed": 16
+# }
+# Subtest: tests\\runtime\\strict_extended.test.mjs
+ok 54 - tests\\runtime\\strict_extended.test.mjs
+  ---
+  duration_ms: 819.6699
+  type: 'test'
+  ...
+# PASS arbitrary granularity field projects
+# PASS multi-role relation becomes display-only hub
+# PASS detail not shown before zoom
+# PASS detail appears only at semantic zoom
+# PASS semantic hysteresis retains detail
+# PASS semantic hysteresis exits detail
+# PASS invalid zoom rejected
+# PASS invalid semantic config rejected
+# PASS invalid semantic label rejected
+# PASS invalid detail scope field rejected
+# PASS detail scope concealed at overview zoom
+# PASS label is display data only
+# PASS detail scope opens with focused record at detail zoom
+# PASS detail scope keeps overview records visible
+# PASS detail scope retreats with hysteresis
+# PASS detail scope closes below exit zoom
+# PASS view coordinates update atomically
+# PASS view undo operates independently
+# PASS view redo restores layout
+# PASS view invalid transaction rolls back
+# PASS view session retains undo
+# PASS ZIP contains valid archive signatures
+# PASS archive roundtrip records and views
+# PASS archive CRC corruption is rejected
+# PASS unsafe ZIP path refused
+# PASS archive retains organization and historical content
+# PASS archive known keys only
+# PASS conflicting view ID is rejected
+# PASS unmodified view ID can be shared
+# PASS schema migration fills only missing defaults
+# PASS bad migration unknown default rejected
+# PASS sharded pack resolver checks full index
+# PASS stale record index is rejected
+# {
+#   "passed": 33
+# }
+# Subtest: tests\\runtime\\v05_completion.test.mjs
+ok 55 - tests\\runtime\\v05_completion.test.mjs
+  ---
+  duration_ms: 781.754
+  type: 'test'
+  ...
+# Workspace command discovery and stdin parity passed
+# Subtest: tests\\runtime\\workspace-cli-discovery.test.mjs
+ok 56 - tests\\runtime\\workspace-cli-discovery.test.mjs
+  ---
+  duration_ms: 26406.5325
+  type: 'test'
+  ...
+# PASS seeded context commit, version preservation, mixed rollback and CLI
+# Subtest: tests\\runtime\\workspace-context-commands.test.mjs
+ok 57 - tests\\runtime\\workspace-context-commands.test.mjs
+  ---
+  duration_ms: 6085.2186
+  type: 'test'
+  ...
+# PASS shared deletion guards for graph, revision, authored view, navigation and citations
+# Subtest: tests\\runtime\\workspace-deletion.test.mjs
+ok 58 - tests\\runtime\\workspace-deletion.test.mjs
+  ---
+  duration_ms: 871.7824
+  type: 'test'
+  ...
+# PASS V2 preview/apply, opaque and citation retention, source integrity, CAS, replay and checkpoint
+# PASS history-of-science: V2 record/view edit and complete source restoration
+# PASS history-seed: V2 record/view edit and complete source restoration
+# Subtest: tests\\runtime\\workspace-edit-v2.test.mjs
+ok 59 - tests\\runtime\\workspace-edit-v2.test.mjs
+  ---
+  duration_ms: 39985.779
+  type: 'test'
+  ...
+# PASS shared graph batch, preview, new-file apply, equivalence and rollback
+# Subtest: tests\\runtime\\workspace-edit.test.mjs
+ok 60 - tests\\runtime\\workspace-edit.test.mjs
+  ---
+  duration_ms: 3850.8917
+  type: 'test'
+  ...
+# PASS synthetic schema, empty views, multi-view/history, binary, exact recovery, edits and rejection
+# PASS citation resources survive workspace JSON / ZIP2 / 0.6.0 directory and are refused as silent V1 loss
+# PASS history-of-science: 67 records, 94 relations, 7 sources, 1 views; 14 original files
+# PASS history-seed: 142 records, 179 relations, 17 sources, 1 views; 44 original files
+# Subtest: tests\\runtime\\workspace-exchange-cli.test.mjs
+ok 61 - tests\\runtime\\workspace-exchange-cli.test.mjs
+  ---
+  duration_ms: 55698.7184
+  type: 'test'
+  ...
+# PASS V2 workspace/ZIP raw preservation, independent editor, legacy rejection and resource validation
+# Subtest: tests\\runtime\\workspace-exchange-v2.test.mjs
+ok 62 - tests\\runtime\\workspace-exchange-v2.test.mjs
+  ---
+  duration_ms: 1223.0113
+  type: 'test'
+  ...
+# PASS workspace, archive and directory conversion; multi-view and source versions; explicit losses; safe index recovery
+# Subtest: tests\\runtime\\workspace-pack.test.mjs
+ok 63 - tests\\runtime\\workspace-pack.test.mjs
+  ---
+  duration_ms: 46385.4783
+  type: 'test'
+  ...
+# PASS preservation of opaque resources, stable array identities and archived context
+# Subtest: tests\\runtime\\workspace-preservation.test.mjs
+ok 64 - tests\\runtime\\workspace-preservation.test.mjs
+  ---
+  duration_ms: 1145.7888
+  type: 'test'
+  ...
+# PASS cross-process workspace compare-and-swap, rollback, idempotent retry and draft reapply
+# Subtest: tests\\runtime\\workspace-store.test.mjs
+ok 65 - tests\\runtime\\workspace-store.test.mjs
+  ---
+  duration_ms: 32141.8344
+  type: 'test'
+  ...
+# PASS shared view commands, multi-view isolation, mixed rollback and CLI output
+# Subtest: tests\\runtime\\workspace-view-commands.test.mjs
+ok 66 - tests\\runtime\\workspace-view-commands.test.mjs
+  ---
+  duration_ms: 2700.6336
+  type: 'test'
+  ...
+1..307
+# tests 307
+# suites 0
+# pass 303
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 4
+# duration_ms 404761.7511
+Editor gate: 303 passed, 0 failed, 0 cancelled, 0 skipped, 4 TODO.
+Editor gate incomplete: skipped and TODO tests are not passes.

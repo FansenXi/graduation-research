@@ -4,17 +4,19 @@
 
 ## 当前编辑器核查
 
-本轮以两层样例核对用户对画布内容的疑问：两层各自的节点显示与关系分支均能绘制和选取，隐藏一层后另一层保留；来源可从关系详情读取。空工作区也已用记录表单创建两个节点，在画布上连线，新增图层，并验证刷新及 ZIP 导入恢复。[双层截图](docs/acceptance/evidence/two-layer-content/authored-layer-branch.png) · [空工作区截图](docs/acceptance/evidence/layer-content-current/blank-project-two-layers.png) · [两层画布测试](sw/tests/browser/authored-layer-canvas.cjs) · [空工作区测试](sw/tests/browser/layer-content-creation.cjs)。这些检查不代表真实层深、空白处直接建点或项目文件保存已经完成。
+本轮以两层样例核对用户对画布内容的疑问：两层各自的节点显示与关系分支均能绘制和选取，隐藏一层后另一层保留；来源可从关系详情读取。空工作区也已用记录表单创建两个节点，在画布上连线，新增图层，并验证刷新及 ZIP 导入恢复。[双层截图](docs/acceptance/evidence/two-layer-content/authored-layer-branch.png) · [空工作区截图](docs/acceptance/evidence/layer-content-current/blank-project-two-layers.png) · [两层画布测试](sw/tests/browser/authored-layer-canvas.cjs) · [空工作区测试](sw/tests/browser/layer-content-creation.cjs)。这些检查覆盖示例中的行为；真实层深和项目文件保存仍待完成。
 
 图层列表候选现在区分当前编辑层和显隐，并可展开查看每层的节点及关系名称；独立验收在二维、三维检查了选层、显隐、跨层多选、各层相机恢复和显式映射。独立复验发现的排序失败已在 `16b3bf0` 修复，并核对了排序与撤销前后的显示实例、关系、来源和映射。同一对象在两层出现时，二维相机会对准实际选中的显示实例。列表中的内容暂为清单，项目索引与画布/检查器的同步选择仍待做。独立检查也发现初始画面有节点被搜索框遮挡，平移后可操作。[接线测试](sw/tests/browser/layer-list-integration.cjs) · [预览导航回归](sw/tests/browser/authored-layer-navigation.cjs) · [界面截图](docs/acceptance/evidence/layer-list-integrated/layer-list-3d.png) · [验收 PR #93](https://github.com/FansenXi/graduation-research/pull/93) · [后续范围 #98](https://github.com/FansenXi/graduation-research/issues/98)。
 
-删除节点的预览内核、画布建点构件与项目容器分别经 [#90](https://github.com/FansenXi/graduation-research/pull/90)、[#95](https://github.com/FansenXi/graduation-research/pull/95)、[#94](https://github.com/FansenXi/graduation-research/pull/94) 合入 [#80](https://github.com/FansenXi/graduation-research/pull/80) 的候选分支；版本化待补全关系的文件与命令内核经独立复核后合入 [#99](https://github.com/FansenXi/graduation-research/pull/99)。这些构件尚未组成经过独立验收的主界面操作，删除直接引文引用的可恢复处理和新版工作区与项目容器的联合往返仍待完成。
+删除节点的预览内核、画布建点构件与项目容器分别经 [#90](https://github.com/FansenXi/graduation-research/pull/90)、[#95](https://github.com/FansenXi/graduation-research/pull/95)、[#94](https://github.com/FansenXi/graduation-research/pull/94) 合入 [#80](https://github.com/FansenXi/graduation-research/pull/80) 的候选分支。版本化待补全关系、新版工作区容器及直接引文清理的内核分别合入 [#99](https://github.com/FansenXi/graduation-research/pull/99)、[#102](https://github.com/FansenXi/graduation-research/pull/102)、[#105](https://github.com/FansenXi/graduation-research/pull/105)。相应删除界面和跨重开撤销仍需接线；V3 工作区中的剪切目前会被拒绝。
 
-画布直接建点的 App 候选已在二维、三维浏览器完成开发侧检查：从空工作区点击空白处创建默认类型节点，在第二层再创建，检查点击位置、取消、撤销重做及刷新恢复；截图和测试见 [二维](docs/acceptance/evidence/canvas-create-app/canvas-create-2d.png)、[三维](docs/acceptance/evidence/canvas-create-app/canvas-create-3d.png)与[用例](sw/tests/browser/canvas-create-main.cjs)。该接线等待独立复核；当前作者图层仍处于深度 0 的平面。
+画布直接建点已通过二维、三维独立操作检查：从空工作区点击空白处创建默认类型节点，在第二层再创建，核对点击位置、取消、撤销重做及刷新恢复。独立检查发现首次建点撤销后会留下空视图；修复 `3d406a9` 后，隐式空视图和原有显式空视图均通过撤销、刷新和重做对照。当前作者图层仍处于深度 0 的平面。[二维截图](docs/acceptance/evidence/canvas-create-app/canvas-create-2d.png) · [三维截图](docs/acceptance/evidence/canvas-create-app/canvas-create-3d.png) · [用例](sw/tests/browser/canvas-create-main.cjs) · [独立验收 PR #93](https://github.com/FansenXi/graduation-research/pull/93)。
 
-项目文件的独立检查确认容器资源往返和多种失败恢复；也在 Node 文件写回的最终检查与替换之间复现了外部修改被覆盖，备份只有最初基线。浏览器写回存在类似代码窗口，尚未用外部程序复现。当前只能将其标为乐观检查，App 需要提供保留原件的安全副本路径并说明风险；不能声称完整冲突保护通过。[验收 PR #93](https://github.com/FansenXi/graduation-research/pull/93) · [项目文件 #82](https://github.com/FansenXi/graduation-research/issues/82)。
+项目文件的独立检查确认容器资源往返和多种失败恢复；在 Node 文件适配器中已实际复现最终检查与替换之间的外部修改被覆盖，备份只有最初基线；浏览器句柄替身也复现了同类窗口。两种写回都只能标为乐观检查，App 需要提供保留原件的安全副本路径并说明风险；不能声称完整冲突保护通过。[验收 PR #93](https://github.com/FansenXi/graduation-research/pull/93) · [项目文件 #82](https://github.com/FansenXi/graduation-research/issues/82)。
 
-当前主要未完成项：P1 图层深度、跨层落点及正式画布接线 [#81](https://github.com/FansenXi/graduation-research/issues/81)；P1 项目容器与保存界面 [#82](https://github.com/FansenXi/graduation-research/issues/82)；P1 节点删除的可恢复直接引用及待补全关系的界面接线 [#85](https://github.com/FansenXi/graduation-research/issues/85)。旧版读取器会保留但忽略无版本门禁的层深字段，可能以错误深度打开；层深协议需先完成明确拒绝、迁移和原件保留的设计，暂不合入 [#104](https://github.com/FansenXi/graduation-research/pull/104)。图层中节点与标签过小仍影响阅读。仓库提交钩子缺少 `tools/engineering_quality.py`，该工程检查没有运行；不能用提交成功代替构建和测试。
+当前主要未完成项：P1 图层深度、跨层落点及正式画布接线 [#81](https://github.com/FansenXi/graduation-research/issues/81)；P1 项目容器与保存界面 [#82](https://github.com/FansenXi/graduation-research/issues/82)；P1 节点删除与待补全关系的界面接线 [#85](https://github.com/FansenXi/graduation-research/issues/85)，以及 V3 工作区的剪切。旧版读取器会保留但忽略无版本门禁的层深字段，可能以错误深度打开；层深正与未冻结的 V3 协议统一，并验证真实旧项目的复制迁移。[#104](https://github.com/FansenXi/graduation-research/pull/104) 仍待调整。图层中节点与标签过小仍影响阅读。仓库提交钩子缺少 `tools/engineering_quality.py`，该工程检查没有运行；不能用提交成功代替构建和测试。
+
+`fd55c9c` 的隔离工作树在配置本机 Edge 和 Playwright 后重跑编辑器运行时门禁：303 项通过、0 项失败、4 项 TODO，退出码为 2，门禁仍未通过。浏览器驱动已登记为开发依赖；本机没有 npm，尚未执行 `npm ci`。[完整记录](docs/acceptance/evidence/editor-gate-fd55c9c.txt)；该结果不覆盖后续合入的 #107 及尚未完成的主界面功能。
 
 ## 当前里程碑
 
