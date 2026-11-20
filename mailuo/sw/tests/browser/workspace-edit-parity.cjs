@@ -90,7 +90,7 @@ async function run(){
     await page.getByRole('combobox',{name:/^现有关系/}).selectOption(relation.id);
     await page.getByLabel(/^reference ·/).fill(updatedRelation.roles.reference.join(', '));
     await page.locator('#field-description').fill(updatedRelation.fields.description);
-    await page.locator('#field-citation').fill(source.id);
+    await page.locator('#field-citation').selectOption(source.id);
     await page.getByRole('button',{name:'保存关系',exact:true}).click();
     await updated();
     await selectMode('来源');

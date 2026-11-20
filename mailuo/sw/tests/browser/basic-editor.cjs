@@ -92,14 +92,27 @@ async function run(){
     await page.getByLabel('自定义关系类型 ID',{exact:true}).fill('test.editor.relation');
     await page.getByRole('button',{name:'添加角色',exact:true}).click();
     await page.getByLabel('角色 3 ID',{exact:true}).fill('participant');
+    await page.getByRole('button',{name:'添加关系字段',exact:true}).click();
+    await page.getByLabel('字段 1 名称',{exact:true}).fill('出处');
+    await page.getByLabel('字段 1 标识',{exact:true}).fill('source_id');
+    await page.getByRole('combobox',{name:/^字段 1 类型/}).selectOption('source-reference');
+    await page.getByRole('button',{name:'添加关系字段',exact:true}).click();
+    await page.getByLabel('字段 2 名称',{exact:true}).fill('卷页');
+    await page.getByLabel('字段 2 标识',{exact:true}).fill('locator');
+    await page.getByRole('combobox',{name:/^字段 2 类型/}).selectOption('text');
     await page.getByRole('button',{name:'发布关系类型',exact:true}).click();
-    await page.getByLabel(/^source ·/).fill(recordId);
+    await page.getByRole('combobox',{name:/^选择起点记录/}).selectOption(recordId);
+    await page.getByRole('region',{name:'起点参与者',exact:true}).getByText('已修改的验证笔记',{exact:true}).waitFor();
     await page.getByLabel(/^target ·/).fill('pendulum');
     await page.getByLabel(/^participant ·/).fill('craft');
+    await page.getByRole('combobox',{name:/^出处/}).selectOption(sourceId);
+    await page.getByLabel('卷页',{exact:true}).fill('第 42 页，第三段');
     await page.getByRole('button',{name:'建立关系',exact:true}).click();
     const complete=await exportEntities(page);
     assert.deepEqual(complete.relations.find(item=>item.typeId==='test.editor.relation')?.roles,
       {source:[recordId],target:['pendulum'],participant:['craft']});
+    assert.deepEqual(complete.relations.find(item=>item.typeId==='test.editor.relation')?.fields,
+      {source_id:sourceId,locator:'第 42 页，第三段'});
 
     const bytes=await archive(page);
     const restored=await browser.newPage();

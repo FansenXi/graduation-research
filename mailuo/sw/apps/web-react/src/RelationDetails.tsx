@@ -43,6 +43,15 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,on
     if(claim.evidence.note)locators.add(claim.evidence.note);
   }
   const description=relation.fields.description;
+  const additionalFields=(type?.fields??[]).flatMap(field=>{
+    const value=relation.fields[field.id];
+    if(['description','evidence',presentation.evidencePolicy.relationStatusField].includes(field.id)||field.dataType==='source-reference')return [];
+    if(field.dataType==='record-reference'&&typeof value==='string'&&value)return [{id:field.id,label:field.label??field.id,value:title(value)}];
+    if(typeof value==='number'||typeof value==='boolean'||typeof value==='string'&&value.trim()){
+      return [{id:field.id,label:field.label??field.id,value:typeof value==='boolean'?value?'是':'否':String(value)}];
+    }
+    return [];
+  });
   return <section className="form relation-details" aria-label="选中关系">
     <h2>{label}</h2>
     <dl className="relation-participants">
@@ -51,6 +60,7 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,on
     </dl>
     {typeof description==='string'&&description&&<p>{description}</p>}
     {typeof status==='string'&&status&&<p className="help">审核状态 · {presentation.evidencePolicy.statusLabels[status]??statusLabels[status]??status}</p>}
+    {!!additionalFields.length&&<dl className="relation-field-values">{additionalFields.map(field=><div key={field.id}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
     <h3>来源与定位</h3>
     {!sourceIds.size&&<p className="help">这条关系暂无来源引用。</p>}
     {!!sourceIds.size&&<ul>{[...sourceIds].map(id=>{

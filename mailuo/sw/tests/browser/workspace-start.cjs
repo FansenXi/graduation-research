@@ -45,6 +45,14 @@ async function run(){
     await resume(page).click();
     await page.getByRole('group',{name:'当前视图图层'}).waitFor();
     assert.equal(page.url(),importUrl);
+    const selection=page.waitForEvent('filechooser');
+    await button(page,'导入到新工作区').click();
+    const tiny={...fixture,id:'independent:tiny',records:[],relations:[],sources:[],views:[]};
+    await(await selection).setFiles(file(tiny));
+    await page.getByRole('heading',{name:'空工作区'}).waitFor();
+    assert.notEqual(page.url(),importUrl);
+    await page.goto(importUrl);
+    await page.getByRole('group',{name:'当前视图图层'}).waitFor();
     await page.goto(blankUrl);
     await page.getByRole('heading',{name:'空工作区'}).waitFor();
     await page.goto(new URL('?pack=history-seed&renderer=2d',base).href);

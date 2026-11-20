@@ -7,7 +7,7 @@ import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
 import {executeGraphBatch,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,type GraphDeletion,type RelationDraftChoice,type RelationDraftPlan} from '../../../packages/workspace-commands/src/index.js';
-import {contextReferences,loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,updateView,corpusSwitch,newWorkspaceHref,selectWorkspaceView,stageWorkspaceViewEdit,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {contextReferences,loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceViewEdit,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
@@ -15,6 +15,7 @@ import {ResearchContextPanel} from './ResearchContextPanel';
 import {InstanceImportPanel} from './InstanceImportPanel';
 import {SchemaImportPanel} from './SchemaImportPanel';
 import {RelationSchemaPanel} from './RelationSchemaPanel';
+import {completeFields,FieldDefinitionEditor,fieldsFromText,type EditableField} from './FieldDefinitionEditor';
 import {RelationDetails} from './RelationDetails';
 import {RecordPositionPanel} from './RecordPositionPanel';
 import {SharedRelationReview} from './SharedRelationReview';
@@ -49,6 +50,12 @@ function getName(record:RecordEntity|undefined,presentation:PresentationConfig=l
 function parseRoleIds(value:string|undefined):string[]{
   return (value??'').split(',').map(id=>id.trim()).filter(Boolean);
 }
+function roleLabel(role:string){return role==='source'?'起点':role==='target'?'终点':role;}
+function disambiguateOptions(list:readonly {id:string;label:string}[]){
+  const counts=new Map<string,number>();
+  for(const item of list)counts.set(item.label,(counts.get(item.label)??0)+1);
+  return list.map(item=>(counts.get(item.label)??0)>1?{...item,label:`${item.label} · ${item.id}`}:item);
+}
 function parseFieldValue(field:FieldDefinition,raw:string):unknown{
   if(raw.trim()==='')return field.required?'':undefined;
   switch(field.dataType){
@@ -73,10 +80,16 @@ function applyFieldDraft(definitions:FieldDefinition[],draft:Record<string,strin
   }
   return fields;
 }
-function FieldInput({field,value,onChange}:{field:FieldDefinition;value:string;onChange:(value:string)=>void}){
+function FieldInput({field,value,onChange,references}:{field:FieldDefinition;value:string;onChange:(value:string)=>void;
+  references?:readonly {id:string;label:string}[]}){
   const id=`field-${field.id}`;
   return <label className="field" htmlFor={id}><span>{field.label??field.id}{field.required?' *':''}</span>
-    {field.dataType==='boolean'?<select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">未设置</option><option value="true">是</option><option value="false">否</option></select>
+    {references?<select id={id} value={value} onChange={e=>onChange(e.target.value)}>
+      <option value="">{references.length?'未选择':'还没有可引用的条目'}</option>
+      {value&&!references.some(item=>item.id===value)&&<option value={value}>找不到 · {value}</option>}
+      {references.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+    </select>
+    :field.dataType==='boolean'?<select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">未设置</option><option value="true">是</option><option value="false">否</option></select>
     :field.validation?.choices?<select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">未设置</option>{field.validation.choices.map(c=><option key={String(c)} value={String(c)}>{String(c)}</option>)}</select>
     :field.dataType==='text'?<textarea id={id} value={value} rows={3} onChange={e=>onChange(e.target.value)}/>
     :<input id={id} type={field.dataType==='number'?'number':'text'} value={value} onChange={e=>onChange(e.target.value)} placeholder={['array','object','quantity','date-range'].includes(field.dataType)?'JSON 格式':''}/>}
@@ -386,6 +399,8 @@ function App(){
     setMode(next);
   }
   const [newType,setNewType]=useState(''),[newLabel,setNewLabel]=useState(''),[fieldLines,setFieldLines]=useState('name | string | 名称 | required');
+  const [recordTypeFields,setRecordTypeFields]=useState<EditableField[]>([{key:0,id:'name',label:'名称',dataType:'string',required:true}]);
+  const [advancedFields,setAdvancedFields]=useState(false);
   const [migrationRename,setMigrationRename]=useState('{}'),[migrationDrop,setMigrationDrop]=useState('[]'),[migrationDefaults,setMigrationDefaults]=useState('{}');
   const [sourceId,setSourceId]=useState('source:new'),[sourceTitle,setSourceTitle]=useState(''),[sourceUri,setSourceUri]=useState('');
   const [editingSource,setEditingSource]=useState<{id:string;locator:'url'|'uri'|'archive_id'}>();
@@ -395,6 +410,7 @@ function App(){
   const pendingRevealFocus=useRef<string|undefined>(undefined);
   const sourceImport=useRef<HTMLTextAreaElement>(null);
   const fileInput=useRef<HTMLInputElement>(null),atlas=useRef<AtlasController|null>(null);
+  const importIntoNewWorkspace=useRef(false);
   const projector=useMemo(()=>{
     const raw=(ws?.view.semanticProjection as SemanticConfig|undefined)??{granularityField:legacyPresentation.fieldRoles.tier,overviewTiers:['macro'],rules:[{id:'overview',enterZoom:0,exitZoom:0,allowedTiers:['macro']}],portalLinks:{}};
     return new SemanticProjector(ws?.presentation?{...raw,fieldRoles:{tier:ws.presentation.fieldRoles.tier,scope:ws.presentation.fieldRoles.scope||undefined}}:raw);
@@ -762,6 +778,13 @@ function App(){
     catch(error){setNotice(`操作未执行：${String(error)}`);}
   };
   const selectedRecord=snapshot?.records.get(selected),selectedName=getName(selectedRecord,ws?.presentation),chosenType=types.find(x=>x.id===typeId),chosenRelation=relationTypes.find(x=>x.id===relationType);
+  const fieldReferences=useMemo(()=>({
+    'source-reference':disambiguateOptions([...snapshot?.sources.values()??[]].map(source=>({id:source.id,label:String(source.title??source.id)}))),
+    'record-reference':disambiguateOptions([...snapshot?.records.values()??[]].map(record=>({id:record.id,label:getName(record,ws?.presentation)||record.id}))),
+  }),[snapshot,ws?.presentation]);
+  function referencesFor(field:FieldDefinition){
+    if(field.dataType==='source-reference'||field.dataType==='record-reference')return fieldReferences[field.dataType];
+  }
   const relationRolePick=mode==='relation'&&activeRelationRole!==null
     ?chosenRelation?.roles[activeRelationRole]
     :undefined;
@@ -783,24 +806,29 @@ function App(){
       return;
     }
     if(!id)return;
+    addRelationParticipant(activeRelationRole,id);
+  }
+  function addRelationParticipant(role:string,id:string){
+    const rule=chosenRelation?.roles[role];
     const record=snapshot?.records.get(id);
-    if(!record){
+    if(!record||!rule){
       setNotice('请选择一个知识记录作为关系端点');
       return;
     }
     const label=getName(record,ws?.presentation)||id;
-    if(relationRolePick.allowedTypes?.length&&!relationRolePick.allowedTypes.includes(record.typeId)){
-      setNotice(`「${label}」的类型不符合「${activeRelationRole}」角色要求`);
+    if(rule.allowedTypes?.length&&!rule.allowedTypes.includes(record.typeId)){
+      setNotice(`「${label}」的类型不符合「${roleLabel(role)}」角色要求`);
       return;
     }
-    const ids=parseRoleIds(relRoles[activeRelationRole]);
+    const ids=parseRoleIds(relRoles[role]);
     if(ids.includes(id))return;
-    if(relationRolePick.max!==undefined&&ids.length>=relationRolePick.max&&relationRolePick.max!==1){
-      setNotice(`「${activeRelationRole}」角色最多可选 ${relationRolePick.max} 个记录`);
+    if(rule.max!==undefined&&ids.length>=rule.max&&rule.max!==1){
+      setNotice(`「${roleLabel(role)}」角色最多可选 ${rule.max} 个记录`);
       return;
     }
-    setRelRoles(previous=>({...previous,[activeRelationRole]:relationRolePick.max===1?id:[...ids,id].join(', ')}));
-    setNotice(`已为「${activeRelationRole}」选择「${label}」`);
+    setRelRoles(previous=>({...previous,[role]:rule.max===1?id:[...ids,id].join(', ')}));
+    setSharedReview(undefined);
+    setNotice(`已为「${role}」选择「${label}」`);
   }
   const alternatePack=corpusSwitch();
   const semanticConfig=authoredConfig?undefined:ws?.view.semanticProjection as SemanticConfig|undefined;
@@ -967,9 +995,15 @@ function App(){
     executeGraphBatch(ed,[{type:'relation.upsert',value:buildRelationDraft(original),...(editingRelation?{expectedRevision:editingRelation.revision??0}:{})}]);
     showRelation('');
   });
-  const publishSchema=()=>transact(ed=>{const fields:FieldDefinition[]=fieldLines.split('\n').filter(s=>s.trim()).map(line=>{
-    const [id,dataType,label,requirement]=line.split('|').map(x=>x.trim());if(!id||!dataType)throw Error('字段格式必须为 ID | 类型 | 名称 | required');return {id,dataType,label,required:requirement==='required'};
-  });const existing=ed.schema.getRecordType(newType);const entry:TypeDefinition={id:newType,label:newLabel,version:existing?existing.version+1:1,fields};
+  const existingDraftType=types.some(type=>type.id===newType.trim());
+  const textFieldEditor=advancedFields||existingDraftType;
+  const publishSchema=()=>transact(ed=>{
+    const fields:FieldDefinition[]=textFieldEditor?fieldsFromText(fieldLines).map(({key,...field})=>field):completeFields(recordTypeFields);
+    const label=newLabel.trim();
+    if(!newType.trim()&&!label)throw Error('请填写记录类型名称。');
+    const id=newType.trim()||`record.${crypto.randomUUID()}`;
+    const existing=ed.schema.getRecordType(id);
+    const entry:TypeDefinition={id,label:label||id,version:existing?existing.version+1:1,fields};
     if(existing){const rename=JSON.parse(migrationRename),drop=JSON.parse(migrationDrop),defaults=JSON.parse(migrationDefaults);if(!Array.isArray(drop)||typeof rename!=='object'||typeof defaults!=='object')throw Error('迁移配置必须为 JSON 对象/数组');executeGraphBatch(ed,[{type:'schema.migrate',value:{next:entry,rename,drop,defaults}}]);}
     else executeGraphBatch(ed,[{type:'schema.publish',value:entry}]);setTypeId(entry.id);setMode('record');});
   const modifySelectedRecord=()=>transact(ed=>{
@@ -1025,17 +1059,30 @@ function App(){
     });
   }
 
+  function chooseImport(newWorkspace:boolean){
+    importIntoNewWorkspace.current=newWorkspace;
+    fileInput.current?.click();
+  }
   async function importFile(event:ChangeEvent<HTMLInputElement>){
     const input=event.currentTarget;
     const file=input.files?.[0];
     input.value='';
+    const intoNew=importIntoNewWorkspace.current;
+    importIntoNewWorkspace.current=false;
     if(!file||writingWorkspace.current)return;
     writingWorkspace.current=true;
     try{
+      const entry=intoNew?newWorkspaceEntry():undefined;
       const next=await (file.name.toLowerCase().endsWith('.zip')
         ?parseWorkspaceArchive(new Uint8Array(await file.arrayBuffer()))
-        :parseWorkspace(await file.text()));
+        :parseWorkspace(await file.text(),entry?.id));
       clearTimeout(autoSaveTimer.current);
+      if(entry){
+        if(ws)await saveLocal(ws);
+        await saveLocal(next,entry.id);
+        window.location.assign(entry.href);
+        return;
+      }
       await saveLocal(next);
       importedDuringStartup.current=true;
       if(next.id!==ws?.id)setZoom(.62);
@@ -1103,7 +1150,7 @@ function App(){
       <button className={`renderer-toggle ${renderer==='3d'?'active':''}`} disabled={!!reveal} onClick={()=>switchRenderer(renderer==='3d'?'2d':'3d')} title="切换二维/三维渲染">{renderer==='3d'?'三维':'二维'}</button>
       {!shared&&<><button onClick={()=>window.open(newWorkspaceHref(),'_blank','noopener')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws}>保存工作区</button></>}
       <button onClick={()=>ws&&void downloadWorkspaceArchive(ws).catch(error=>setNotice(`导出未完成：${String(error)}`))} disabled={!ws}>导出 ZIP</button>
-      {!shared&&<><button disabled={!!reveal} onClick={()=>fileInput.current?.click()}>导入</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={importFile}/></>}
+      {!shared&&<><button disabled={!ws||!!reveal||mode!=='explore'||layerEditorOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={importFile}/></>}
     </nav></header>
     <main className="canvas-frame" data-editor-open={mode!=='explore'||layerEditorOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}>{ws&&projection&&!empty?(renderer==='3d'
       ?<SpatialWorkspace
@@ -1199,7 +1246,7 @@ function App(){
           {types.length>0
             ?<button className="primary" onClick={()=>changeMode('record')}>创建首条记录</button>
             :<button className="primary" onClick={()=>changeMode('schema')}>新建类型</button>}
-          <button className="zoom-chip" onClick={()=>fileInput.current?.click()}>导入类型或工作区</button>
+          <button className="zoom-chip" onClick={()=>chooseImport(false)}>导入类型或工作区</button>
         </div>}
       </section>:<div className="atlas-heading">{semanticConfig&&<div className="eyebrow">MATHEMATICS · PHYSICS · HISTORY</div>}<h1>{semanticConfig?'知识的形成与传递':'知识网络'}</h1></div>}
       {!empty&&<div className="floating-search"><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onChange={e=>setSearch(e.target.value)}/>{search&&<div className="search-results">{[...snapshot?.records.values()??[]].filter(r=>getName(r,ws?.presentation).includes(search)).slice(0,12).map(r=>{
@@ -1240,7 +1287,26 @@ function App(){
           const next=prepareContextCommit(proposed,ws.contexts??[],ws.contextVersions??[],contextReferences(ws.editor.snapshot));
           await saveWorkspaceState({...ws,...next});
         }} onFocus={focusContextRecord} onExplore={(id,activity)=>{setUnitScope(undefined);setUnitTrail([]);exploreContextMember(id,activity);}} onExploreSection={exploreSection} scopedSectionId={scopedSection?.id} selectedId={selected} onFollowSectionRecord={followSectionRecord} onReturnSection={unitTrail.length?returnToPreviousSection:undefined} onClearSection={()=>{setUnitScope(undefined);setUnitTrail([]);}} onViewChange={persistViewChange}/>}
-      {mode==='schema'&&<div className="form"><label className="field">类型 ID<input value={newType} onChange={e=>setNewType(e.target.value)}/></label><label className="field">类型名称<input value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label><label className="field">字段定义（每行：ID | 数据类型 | 显示名 | required）<textarea rows={9} value={fieldLines} onChange={e=>setFieldLines(e.target.value)}/></label><label className="field">字段重命名映射（已有类型升级时）<textarea rows={2} value={migrationRename} onChange={e=>setMigrationRename(e.target.value)}/></label><label className="field">明确删除字段 JSON 数组<textarea rows={2} value={migrationDrop} onChange={e=>setMigrationDrop(e.target.value)}/></label><label className="field">新增字段默认值 JSON 对象<textarea rows={2} value={migrationDefaults} onChange={e=>setMigrationDefaults(e.target.value)}/></label><button className="primary" onClick={publishSchema}>发布类型或执行迁移</button><p className="help">修改已使用的类型需走显式 Schema 迁移，不允许静默丢弃字段。</p>
+      {mode==='schema'&&<div className="form">
+        <label className="field">类型名称<input value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label>
+        <label className="field">类型 ID<input value={newType} placeholder="留空会自动生成" onChange={e=>setNewType(e.target.value)}/></label>
+        {textFieldEditor?<label className="field">字段定义（每行：ID | 数据类型 | 显示名 | required）
+          <textarea rows={7} value={fieldLines} onChange={e=>setFieldLines(e.target.value)}/>
+        </label>:<FieldDefinitionEditor title="记录字段" addLabel="添加记录字段" fields={recordTypeFields} onChange={setRecordTypeFields}/>}
+        {!existingDraftType&&<button className="zoom-chip" type="button" aria-pressed={advancedFields}
+          onClick={()=>{
+            try{
+              if(advancedFields)setRecordTypeFields(fieldsFromText(fieldLines));
+              else setFieldLines(recordTypeFields.map(field=>[field.id,field.dataType,field.label??'',field.required?'required':''].join(' | ')).join('\n'));
+              setAdvancedFields(!advancedFields);
+            }catch(error){setNotice(error instanceof Error?error.message:String(error));}
+          }}>{advancedFields?'使用字段表单':'使用文本定义'}</button>}
+        {existingDraftType&&<>
+          <label className="field">字段重命名映射（已有类型升级时）<textarea rows={2} value={migrationRename} onChange={e=>setMigrationRename(e.target.value)}/></label>
+          <label className="field">明确删除字段 JSON 数组<textarea rows={2} value={migrationDrop} onChange={e=>setMigrationDrop(e.target.value)}/></label>
+          <label className="field">新增字段默认值 JSON 对象<textarea rows={2} value={migrationDefaults} onChange={e=>setMigrationDefaults(e.target.value)}/></label>
+        </>}
+        <button className="primary" onClick={publishSchema}>{existingDraftType?'执行类型迁移':'创建记录类型'}</button>
         {ws&&<SchemaImportPanel typeId={newType} existing={types.some(type=>type.id===newType.trim())} onPublish={value=>{
           if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
           if(ws.editor.schema.getRecordType(value.id))throw Error('该类型 ID 已存在');
@@ -1257,7 +1323,7 @@ function App(){
           setNotice('已发布关系类型');
         }}/>}
       </div>}
-      {mode==='record'&&<div className="form"><label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({})}}>{types.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>{chosenType?.fields.map(f=><FieldInput key={f.id} field={f} value={values[f.id]??''} onChange={v=>setValues(old=>({...old,[f.id]:v}))}/>)}<button className="primary" onClick={createRecord}>创建新记录</button><button onClick={editSelected} disabled={!selectedRecord}>载入当前节点</button><button onClick={modifySelectedRecord} disabled={!selectedRecord||selectedRecord.typeId!==typeId}>更新当前记录</button>
+      {mode==='record'&&<div className="form"><label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({})}}>{types.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>{chosenType?.fields.map(f=><FieldInput key={f.id} field={f} references={referencesFor(f)} value={values[f.id]??''} onChange={v=>setValues(old=>({...old,[f.id]:v}))}/>)}<button className="primary" onClick={createRecord}>创建新记录</button><button onClick={editSelected} disabled={!selectedRecord}>载入当前节点</button><button onClick={modifySelectedRecord} disabled={!selectedRecord||selectedRecord.typeId!==typeId}>更新当前记录</button>
         {ws&&selectedRecord&&!semanticConfig&&<RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}
           recordId={selectedRecord.id} name={selectedName} position={ws.view.positions[selectedRecord.id]}
           canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onEdit={persistViewChange}/>}
@@ -1282,9 +1348,29 @@ function App(){
           setRelRoles({});
           setRelationValues({});
         }}>{relationTypes.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>
-        {Object.entries(chosenRelation?.roles??{}).map(([role,rule])=><div className="relation-role" key={role}>
-          <label className="field">{role} · {rule.min}–{rule.max??'不限'} 个记录 ID
-            <input value={relRoles[role]??''} placeholder="多个 ID 用逗号分隔" onChange={e=>{
+        {Object.entries(chosenRelation?.roles??{}).map(([role,rule])=>{
+          const participants=parseRoleIds(relRoles[role]);
+          const title=roleLabel(role);
+          const limit=`${rule.min}–${rule.max??'不限'}`;
+          return <section className="relation-role" key={role} aria-label={`${title}参与者`}>
+          <h3>{title} <small>{limit} 个记录</small></h3>
+          {participants.length>0&&<ul className="relation-role-participants">{participants.map((id,index)=>{
+            const record=snapshot?.records.get(id),name=getName(record,ws?.presentation)||id;
+            return <li key={JSON.stringify([id,index])}><span>{record?name:`找不到 · ${id}`}</span>
+              <button type="button" className="zoom-chip" aria-label={`移除${title}「${name}」`} onClick={()=>{
+                setRelRoles(old=>({...old,[role]:participants.filter((_,position)=>position!==index).join(', ')}));
+                setSharedReview(undefined);
+              }}>移除</button>
+            </li>;
+          })}</ul>}
+          <label className="field">选择{title}记录<select value="" onChange={e=>{if(e.target.value)addRelationParticipant(role,e.target.value);}}>
+            <option value="">选择已有记录</option>
+            {fieldReferences['record-reference'].filter(record=>!participants.includes(record.id)&&
+              (!rule.allowedTypes?.length||rule.allowedTypes.includes(snapshot?.records.get(record.id)?.typeId??''))).map(record=>
+              <option key={record.id} value={record.id}>{record.label}</option>)}
+          </select></label>
+          <label className="field">按 ID 输入{title}
+            <input aria-label={`${role} · ${limit} 个记录 ID`} value={relRoles[role]??''} placeholder="多个 ID 用逗号分隔" onChange={e=>{
               const value=e.target.value;
               setRelRoles(old=>({...old,[role]:value}));
               setSharedReview(undefined);
@@ -1293,8 +1379,9 @@ function App(){
           <button type="button" className="zoom-chip" aria-label={`在画布选择：${role}`} aria-pressed={activeRelationRole===role}
             onClick={()=>setActiveRelationRole(current=>current===role?null:role)}>在画布选择</button>
           {activeRelationRole===role&&<p className="help relation-pick-hint">在画布上点选记录，再按 Esc 退出。</p>}
-        </div>)}
-        {chosenRelation?.fields?.map(f=><FieldInput key={f.id} field={f} value={relationValues[f.id]??''} onChange={v=>{
+          </section>;
+        })}
+        {chosenRelation?.fields?.map(f=><FieldInput key={f.id} field={f} references={referencesFor(f)} value={relationValues[f.id]??''} onChange={v=>{
           setRelationValues(old=>({...old,[f.id]:v}));setSharedReview(undefined);
         }}/>)}
         </fieldset>
