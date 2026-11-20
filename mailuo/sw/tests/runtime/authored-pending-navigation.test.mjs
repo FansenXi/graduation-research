@@ -23,7 +23,7 @@ async function pendingWorkspace(){
 const query=(sample,nodeDisplayId,extra={})=>({viewId:'view:layers',config:sample.config,graph:sample.graph,schema:sample.schema,nodeDisplayId,
   allowIncompleteRelations:true,citationIndex:sample.pending.citations,sourceVersions:sample.pending.sourceVersions,...extra});
 
-test('a verified V3 incomplete relation supports both ways between its real surviving branches',async()=>{
+test('a schema-valid V3 incomplete relation supports both ways between its real surviving branches',async()=>{
   const sample=await pendingWorkspace(),before=structuredClone({pending:sample.pending,graph:sample.graph,config:sample.config});
   const strict=views.queryCrossLayerRelationCandidates(query(sample,'node:a:letters',{allowIncompleteRelations:false}));
   assert.deepEqual(strict.candidates,[]);assert.ok(strict.issues.some(issue=>issue.reason==='relation-invalid'));
