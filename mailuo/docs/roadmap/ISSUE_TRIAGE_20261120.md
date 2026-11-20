@@ -15,7 +15,7 @@
 ## 已确认范围，按依赖接入或后续验证
 
 - 复制关系与证据、剪切粘贴：[#97](https://github.com/FansenXi/graduation-research/issues/97)、[#96](https://github.com/FansenXi/graduation-research/issues/96)。先把同项目常用操作和统一历史接通，再验证跨层组合。
-- 跨项目导入：[#118](https://github.com/FansenXi/graduation-research/issues/118)。两个现有案例中确有大量重复 ID，默认批量分配目标身份并建立一次映射；相同 ID 或名称不会自动合并。现有 [#122](https://github.com/FansenXi/graduation-research/pull/122) 保留作评审候选，先按[身份契约](../architecture/PROJECT_IMPORT_IDENTITY.md)整理，不继续围绕单个碰撞叠加补丁。
+- 实例及跨项目导入：[#127](https://github.com/FansenXi/graduation-research/issues/127)、[#118](https://github.com/FansenXi/graduation-research/issues/118)。两个现有案例中确有大量重复 ID，默认批量分配目标身份并建立一次映射；相同 ID 或名称不会阻挡导入或自动合并。导入后相似对象的比较与融合另见 [#128](https://github.com/FansenXi/graduation-research/issues/128)。现有 [#122](https://github.com/FansenXi/graduation-research/pull/122) 保留作评审候选，先按[身份契约](../architecture/PROJECT_IMPORT_IDENTITY.md)整理，不继续围绕单个碰撞叠加补丁。
 - 显示创建顺序、层间导航、关系显示身份：[#114](https://github.com/FansenXi/graduation-research/issues/114)、[#69](https://github.com/FansenXi/graduation-research/issues/69)、[#46](https://github.com/FansenXi/graduation-research/issues/46)。用户已确认导航和身份语义；先保证节点、连线、切层和保存可用。旧数据缺少可靠顺序时保留未知，不推测历史顺序。
 - 可编辑属性、类型与语境：[#33](https://github.com/FansenXi/graduation-research/issues/33)、[#37](https://github.com/FansenXi/graduation-research/issues/37)、[#38](https://github.com/FansenXi/graduation-research/issues/38)、[#32](https://github.com/FansenXi/graduation-research/issues/32)。按用户实际操作和可配置属性逐项接入，避免先扩大通用架构。
 - 来源与检索：[#56](https://github.com/FansenXi/graduation-research/issues/56)、[#54](https://github.com/FansenXi/graduation-research/issues/54)、[#45](https://github.com/FansenXi/graduation-research/issues/45)。保留版本化引文、隐藏原因和草稿冲突的要求，安排在基础编辑及保存稳定后的相应切片。
