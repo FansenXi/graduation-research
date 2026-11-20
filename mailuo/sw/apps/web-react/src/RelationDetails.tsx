@@ -16,19 +16,7 @@ function describeType(relation:RelationEntity,type:RelationTypeDefinition|undefi
   return commonLabels[key]??type?.label??relation.typeId;
 }
 
-export function RelationDetails({relation,type,snapshot,contexts,presentation,recordName,sourceName,roleName,onFocus,onEdit}:{
-  relation:RelationEntity;type?:RelationTypeDefinition;snapshot:GraphSnapshot;
-  contexts:ResearchContextDocument[];presentation:PresentationConfig;
-  recordName:(id:string)=>string;sourceName:(id:string)=>string;roleName?:(role:string)=>string;onFocus:(id:string)=>void;onEdit:()=>void;
-}){
-  const label=describeType(relation,type);
-  const roles=Object.entries(relation.roles);
-  function nameOfRole(role:string){
-    if(roleName)return roleName(role);
-    const label=type?.roles[role]?.label;
-    return typeof label==='string'&&label.trim()?label:role==='source'?'起点':role==='target'?'终点':role;
-  }
-  const status=relation.fields[presentation.evidencePolicy.relationStatusField];
+export function collectRelationEvidence(relation:RelationEntity,type:RelationTypeDefinition|undefined,contexts:readonly ResearchContextDocument[]){
   const sourceIds=new Set<string>();
   const locators=new Set<string>();
   function cite(id:unknown){if(typeof id==='string'&&id)sourceIds.add(id);}
@@ -46,6 +34,23 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
     claim.evidence.sourceIds.forEach(cite);
     if(claim.evidence.note)locators.add(claim.evidence.note);
   }
+  return {sourceIds,locators};
+}
+
+export function RelationDetails({relation,type,snapshot,contexts,presentation,recordName,sourceName,roleName,onFocus,onEdit}:{
+  relation:RelationEntity;type?:RelationTypeDefinition;snapshot:GraphSnapshot;
+  contexts:ResearchContextDocument[];presentation:PresentationConfig;
+  recordName:(id:string)=>string;sourceName:(id:string)=>string;roleName?:(role:string)=>string;onFocus:(id:string)=>void;onEdit:()=>void;
+}){
+  const label=describeType(relation,type);
+  const roles=Object.entries(relation.roles);
+  function nameOfRole(role:string){
+    if(roleName)return roleName(role);
+    const label=type?.roles[role]?.label;
+    return typeof label==='string'&&label.trim()?label:role==='source'?'起点':role==='target'?'终点':role;
+  }
+  const status=relation.fields[presentation.evidencePolicy.relationStatusField];
+  const {sourceIds,locators}=collectRelationEvidence(relation,type,contexts);
   const description=relation.fields.description;
   const additionalFields=(type?.fields??[]).flatMap(field=>{
     const value=relation.fields[field.id];

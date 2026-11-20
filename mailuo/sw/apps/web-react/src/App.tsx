@@ -17,7 +17,8 @@ import {SchemaImportPanel} from './SchemaImportPanel';
 import {RelationSchemaPanel} from './RelationSchemaPanel';
 import {completeFields,FieldDefinitionEditor,type EditableField} from './FieldDefinitionEditor';
 import {disambiguateOptions,ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
-import {RelationDetails} from './RelationDetails';
+import {RelationDetails,collectRelationEvidence} from './RelationDetails';
+import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
 import {checkCitationReferencesAfterGraphEdit,createVersionedWorkspaceCopy,readWorkspaceCitations,stageWorkspaceCitationEdit,type CitationEdit} from './citation-workspace';
 import {SourceVersionEditor} from './SourceVersionEditor';
@@ -375,6 +376,7 @@ const labels:{p:Point;record:RecordEntity;name?:string;active:boolean;detail:boo
 
 function App(){
   const shared=usesSharedWorkspace();
+  const [inspectOpen,setInspectOpen]=useState(false);
   const [workspace,setWs]=useState<Workspace|null>(null),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(.62),[mode,setMode]=useState<Mode>('explore');
   const [revision,setRevision]=useState(0);
   const [savingCitation,setSavingCitation]=useState(false);
@@ -1157,6 +1159,50 @@ function App(){
       ? relation.fields.alias
       : relationTypes.find(type=>type.id===relation?.typeId)?.label??'未命名关系';
   }
+  function inspectSelection():InspectSelection|undefined{
+    if(!ws||!snapshot||!projection||!selectedRecord&&!selectedRelation)return;
+    const record=selectedRelation?undefined:selectedRecord;
+    const display=record&&selectedNodeDisplay?authoredConfig?.nodeDisplays.find(node=>node.id===selectedNodeDisplay.nodeDisplayId):undefined;
+    const renderId=activeLine?.renderId??(record?selectedNodeRenderId??`record:${record.id}`:undefined);
+    const layerId=activeLine?.layerId??display?.layerId;
+    const position=renderId?authoredCanvas.scene?.positions.get(renderId)??(record?atlasView?.positions[record.id]:undefined):undefined;
+    const related=selectedRelation?[selectedRelation]:relationsList.filter(relation=>
+      Object.values(relation.roles).some(ids=>ids.includes(record!.id)));
+    function relatedUnits(document:NonNullable<Workspace['contexts']>[number]){
+      const memberships=document.memberships.filter(member=>record?member.subject.id===record.id:
+        member.provenance.some(ref=>ref.kind==='relation'&&ref.id===selectedRelation?.id));
+      return new Set(memberships.map(member=>member.sectionId));
+    }
+    const contextUnits=context&&relatedUnits(context);
+    const contextAnchors=context?.anchors.filter(anchor=>anchor.subject.id===record?.id||
+      anchor.relationIds?.includes(selectedRelation?.id??'')||contextUnits?.has(anchor.subject.id));
+    const anchorIds=contextAnchors?.length?[...new Set(contextAnchors.map(anchor=>anchor.macroRecordId))]:
+      context?.context.macroAnchorIds??[];
+    const versionedCitations=[...workspaceCitations?.evidence?.citations.values()??[]];
+    return {
+      name:record?selectedName:relationName(selectedRelation!.id),
+      recordId:record?.id,relationId:selectedRelation?.id,nodeDisplayId:display?.id,displayId:activeLine?.displayId,branchId:activeLine?.branchId,
+      workspaceId:ws.id,viewId:ws.view.id,viewLabel:typeof ws.view.label==='string'&&ws.view.label?ws.view.label:'当前视图',
+      graphRevision:snapshot.revision,viewRevision:ws.viewEditor.history.at(-1)?.revision??0,
+      projection:{level:projection.level??'当前尺度',contractVersion:authoredConfig?.version,visibleNodes:projection.nodes.length,
+        visibleRelations:new Set(projection.edges.map(edge=>edge.relationId)).size,renderId},
+      layout:{source:display?.position?'作者位置覆盖':authoredCanvas.scene?'ELK':record&&ws.view.positions[record.id]?'视图坐标':
+        renderer==='3d'?'空间投影布局':'自动布局',layer:layerId?layerName(layerId):undefined,position,fixed:display?.fixed,
+        warnings:authoredCanvas.scene?.issues},
+      context:context?{id:context.context.id,name:context.context.label,version:context.context.version,
+        units:context.sections.filter(section=>contextUnits?.has(section.id)).map(section=>section.label),
+        anchors:anchorIds.map(id=>({id,name:referenceRecordNames.get(id)??'未命名锚点'}))}:undefined,
+      relatedContexts:ws.contexts?.filter(document=>document.context.id!==contextId&&relatedUnits(document).size>0).map(document=>document.context.label),
+      relations:related.map(relation=>{
+        const evidence=collectRelationEvidence(relation,relationTypes.find(type=>type.id===relation.typeId),ws.contexts??[]);
+        for(const citation of versionedCitations)if(citation.target.kind==='relation'&&citation.target.id===relation.id)evidence.sourceIds.add(citation.locator.sourceId);
+        const status=relation.fields[ws.presentation.evidencePolicy.relationStatusField];
+        return {id:relation.id,title:relationName(relation.id),status:typeof status==='string'?status:undefined,
+          statusLabel:typeof status==='string'?ws.presentation.evidencePolicy.statusLabels[status]??status:undefined,
+          sourceIds:[...evidence.sourceIds].filter(id=>snapshot.sources.has(id))};
+      }),renderer,zoom,
+    };
+  }
   function nameOfRole(relationId:string,role:string){
     return canvasRoleName(relationId,role);
   }
@@ -1519,6 +1565,7 @@ function App(){
   return <div className="workspace">
     <header className="bar"><div className="brand">{shared?'脉络':<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={mode!=='explore'||layerEditorOpen||stylePanelOpen} onClick={()=>void returnToWorkspaceStart()}>脉络</button>} <span>{shared?'共享工作区':'ATLAS / 0.5'}</span></div><nav className="toolbar" aria-label="工作模式">
+      {import.meta.env.DEV&&<button type="button" aria-pressed={inspectOpen} disabled={!ws} onClick={()=>setInspectOpen(value=>!value)}>诊断模式</button>}
       {(['explore','record','relation','schema','source','context'] as const).filter(x=>!shared||x==='explore'||x==='relation').map(x=><button key={x} disabled={layerEditorOpen||stylePanelOpen} className={mode===x?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
       {!shared&&<button type="button" disabled={!ws||layerEditorOpen||stylePanelOpen||!!reveal} onClick={()=>{changeMode('explore');setLayerEditorOpen(true);}}>编辑图层</button>}
       {availableViews.length>1&&<label className="view-picker">视图
@@ -1705,6 +1752,9 @@ function App(){
         if(next!==current)await saveWorkspaceState(next);
         setNotice(direction==='undo'?'已撤销视图修改':'已重做视图修改');
       }} onClose={()=>setStylePanelOpen(false)}/>}
+    {import.meta.env.DEV&&inspectOpen&&<InspectPanel selection={inspectSelection()} onClose={()=>setInspectOpen(false)}
+      camera={()=>renderer==='3d'?spatialControls.current?.snapshot().camera:atlas.current?.snapshot()}
+      canvas={()=>document.querySelector<HTMLCanvasElement>(renderer==='3d'?'.spatial-canvas-host canvas':'canvas.atlas-canvas')??undefined}/>}
     {layerEditorOpen&&ws&&snapshot&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot}
       recordOptions={fieldReferences['record-reference']} relationOptions={relationReferences} roleName={nameOfRole}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} relationName={relationName}
