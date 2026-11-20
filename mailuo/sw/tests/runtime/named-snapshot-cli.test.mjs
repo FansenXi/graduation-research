@@ -86,6 +86,21 @@ try{
     assert.equal(result.status,1,JSON.stringify(result));assert.match(result.error,forbidden);
     assert.equal(await exists(join(store,'0000000000000001.json')),false);
   }
+  // Legacy stores can contain a current snapshot but point to an earlier,
+  // ordinary checkpoint. Restoring it must not publish a new generation from
+  // the protected current snapshot, even though the target has no marker.
+  const mixed=join(temp,'legacy-mixed-store');await mkdir(mixed);
+  const gen0=join(mixed,'0000000000000000.json'),gen1=join(mixed,'0000000000000001.json');
+  const bytes0=Buffer.from(JSON.stringify({format:'mailuo-local-store',version:1,revision:0,workspace}));
+  const bytes1=Buffer.from(JSON.stringify({format:'mailuo-local-store',version:1,revision:1,workspace:snapshot,
+    checkpoints:[{name:'before snapshot',revision:0}]}));
+  await writeFile(gen0,bytes0);await writeFile(gen1,bytes1);
+  const restorePreview=run(edit,'store','preview-restore','--store',mixed,'--expect-revision','1','--name','before snapshot');
+  assert.equal(restorePreview.status,0,JSON.stringify(restorePreview));
+  const restore=run(edit,'store','restore','--store',mixed,'--expect-revision','1','--request-id','restore','--name','before snapshot');
+  assert.equal(restore.status,1,JSON.stringify(restore));assert.match(restore.error,forbidden);
+  assert.equal(await exists(join(mixed,'0000000000000002.json')),false);
+  assert.deepEqual(await readFile(gen0),bytes0);assert.deepEqual(await readFile(gen1),bytes1);
   // A reserved key belonging to a different extension is still opaque V2 data.
   const ordinary={...workspace,mailuoLocalSnapshot:{format:'unrelated-extension',version:1,data:'preserve'}};
   const ordinaryFile=join(temp,'ordinary.json'),ordinaryOut=join(temp,'ordinary-edit.json'),ordinaryZip=join(temp,'ordinary.zip');

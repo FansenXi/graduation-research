@@ -180,6 +180,7 @@ async function commitGeneration(directory,{expectedRevision,requestId,input},pre
   if(current.workspace.formatVersion==='0.5.2')requireJsonValue(input,'request');
   fingerprint=createHash('sha256').update(serialize(input)).digest('hex');
   if(expectedRevision!==current.revision)return compareAfterLoss();
+  assertGenericWritePreservesSnapshot(current.workspace);
   const prepared=await prepare(current,root);
   assertGenericWritePreservesSnapshot(prepared.workspace);
   if(prepared.workspace.formatVersion!==current.workspace.formatVersion)throw Error('workspace version changed during transaction');
