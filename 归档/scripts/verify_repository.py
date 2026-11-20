@@ -5,8 +5,9 @@ from pathlib import Path
 import re
 import tarfile
 
-ROOT = Path(__file__).resolve().parents[1]
-ARCHIVE = ROOT / '归档/2026-10-11_机器人学习策略更新验证'
+ARCHIVE_DIR = Path(__file__).resolve().parents[1]
+ROOT = ARCHIVE_DIR.parent
+ARCHIVE = ARCHIVE_DIR / '2026-10-11_机器人学习策略更新验证'
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -27,7 +28,9 @@ relocation = json.loads((ARCHIVE / '整理清单_2026-10-12.json').read_text(enc
 for item in relocation['files']:
     data = (ARCHIVE / item['archived_path']).read_bytes()
     assert digest(data.replace(b'\r\n', b'\n')) == item['normalized_sha256'], item['archived_path']
-for file in [ROOT / 'README.md', *(ROOT / '执行反馈适应').glob('*.md')]:
+documents = [ROOT / 'README.md', ARCHIVE_DIR / '原仓库说明.md']
+documents.extend((ARCHIVE_DIR / '执行反馈适应').glob('*.md'))
+for file in documents:
     for link in re.findall(r'\]\(([^)]+)\)', file.read_text(encoding='utf-8')):
         if '://' in link or link.startswith('#'):
             continue

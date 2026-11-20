@@ -11,7 +11,7 @@
 | [研究计划](研究计划.md) | 公开路径、对照、验收、时间与停止规则 |
 | [文献证据表](文献证据表.md) | 论文事实、阅读范围与资源公开状态 |
 | [参考文献 BibTeX](参考文献.bib) | 可追溯引用条目 |
-| [旧项目归档](../归档/2026-10-11_机器人学习策略更新验证/README.md) | 历史快照、证据边界与可复用基线 |
+| [旧项目归档](../2026-10-11_机器人学习策略更新验证/README.md) | 历史快照、证据边界与可复用基线 |
 
 主实验拟采用 OpenVLA-OFT／LIBERO-10，一个公开模型与操作环境组合。标准 checkpoint、训练评测代码和示范数据已有公开来源；执行条件注入、请求—响应日志、历史接口及适配训练须新增并核验。原生 OFT 输入为当前图像和本体状态，动作块队列不表示已有执行历史。公开资产存在不表示新实验已经跑通。
 
@@ -23,4 +23,4 @@
 
 ## 计算环境交接
 
-安装参考官方 OpenVLA-OFT [SETUP.md](https://github.com/moojink/openvla-oft/blob/main/SETUP.md) 与 [LIBERO.md](https://github.com/moojink/openvla-oft/blob/main/LIBERO.md)，新任务的软件版本根据兼容性核验后确定。旧 `pyproject.toml` 和验证框架已移入归档 `project/`；新反馈 adapter 尚未实现，先核上游原生 baseline 与接口。模型与数据缓存放独立的 `xfs-grad-dev` 计算环境，本地保留源码、配置、版本和必要记录。见[计算环境核验](计算环境核验_2026-10-12.md)与[归档整理说明](../归档/2026-10-11_机器人学习策略更新验证/整理说明_2026-10-12.md)。
+安装参考官方 OpenVLA-OFT [SETUP.md](https://github.com/moojink/openvla-oft/blob/main/SETUP.md) 与 [LIBERO.md](https://github.com/moojink/openvla-oft/blob/main/LIBERO.md)，新任务的软件版本根据兼容性核验后确定。旧 `pyproject.toml` 和验证框架已移入归档 `project/`；新反馈 adapter 尚未实现，先核上游原生 baseline 与接口。模型与数据缓存放独立的 `xfs-grad-dev` 计算环境，本地保留源码、配置、版本和必要记录。见[计算环境核验](计算环境核验_2026-10-12.md)与[归档整理说明](../2026-10-11_机器人学习策略更新验证/整理说明_2026-10-12.md)。
