@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {decodeWorkspaceV2} from '../../dist/package-io/src/index.js';
 import {ViewEditor} from '../../dist/view-engine/src/index.js';
-import {CutClipboardController,planCitationPreservingCopyV2,commitCitationPreservingCopyV2,
-  restoreCitationPreservingCopyV2} from '../../dist/workspace-commands/src/index.js';
+import {CutClipboardController,planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,
+  restoreWorkspaceSelectionCopy} from '../../dist/workspace-commands/src/index.js';
 
 test('a cited relation survives a copy followed by cut, and each transaction can be undone in order',async()=>{
   const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
@@ -16,10 +16,10 @@ test('a cited relation survives a copy followed by cut, and each transaction can
     originalLocator:locator,status:'verified',evidence:{note:'原始证据'}}];
   const snapshot=structuredClone(before),numbers=new Map();
   const ids=kind=>{const count=(numbers.get(kind)??0)+1;numbers.set(kind,count);return `copy:${kind}:${count}`;};
-  const plan=await planCitationPreservingCopyV2(before,{viewId:'view:layers',
+  const plan=await planWorkspaceSelectionCopy(before,{viewId:'view:layers',
     selectedNodeDisplayIds:['node:a:letters','node:b:letters'],
     targets:[{sourceLayerId:'layer:letters',newLayer:{id:'layer:copy',name:'复制层',visible:true}}]},ids);
-  const copied=await commitCitationPreservingCopyV2(before,plan);
+  const copied=await commitWorkspaceSelectionCopy(before,plan);
   assert.deepEqual(copied.workspace.citations.at(-1),{...before.citations[0],id:'copy:citation:1',
     target:{kind:'relation',id:'copy:relation:1'}});
   const decoded=await decodeWorkspaceV2(JSON.stringify(copied.workspace));
@@ -37,10 +37,10 @@ test('a cited relation survives a copy followed by cut, and each transaction can
   assert.deepEqual(afterCut.citations,copied.workspace.citations);
   assert.deepEqual(afterCut.sourceVersions,before.sourceVersions);
   for(const id of displayIds)assert.equal(afterCut.views[0].authoredDisplay.nodeDisplays.find(node=>node.id===id).layerId,'layer:cut-target');
-  await assert.rejects(restoreCitationPreservingCopyV2(afterCut,copied.history,'undo'),/stale|changed/i);
+  await assert.rejects(restoreWorkspaceSelectionCopy(afterCut,copied.history,'undo'),/stale|changed/i);
   assert.equal(moved.viewEditor.undo(),true);
   const undoCut=structuredClone(afterCut);undoCut.views[0]=moved.viewEditor.view;
   assert.deepEqual(undoCut,copied.workspace);
-  assert.deepEqual(await restoreCitationPreservingCopyV2(undoCut,copied.history,'undo'),before);
+  assert.deepEqual(await restoreWorkspaceSelectionCopy(undoCut,copied.history,'undo'),before);
   assert.deepEqual(before,snapshot);
 });

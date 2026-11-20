@@ -56,7 +56,7 @@ test('existing target inherits its rules, copies explicit display and branch ove
   const beforeNodes=['node:c:target','node:d:target'].map(nodeDisplayId=>styles.resolveNode({nodeDisplayId,stage:'overview'}));
   const beforeEdges=[undefined,'target:sender','target:recipient','target:author'].map(branchId=>
     styles.resolveEdge({displayId:'display:target',...(branchId?{branchId}:{})}));
-  const plan=await commands.planCitationPreservingCopyV2(before,request,ids());
+  const plan=await commands.planWorkspaceSelectionCopy(before,request,ids());
   assert.equal(plan.canCommit,true);assert.deepEqual(plan.conflicts,[]);
   assert.deepEqual(plan.styleEffects,{
     existingTargetStyles:'unchanged',
@@ -65,7 +65,7 @@ test('existing target inherits its rules, copies explicit display and branch ove
       {sourceDisplayId:'node:b:letters',targetDisplayId:'copy:node-display:2',explicitOverride:'none'}],
     relations:[{sourceDisplayId:'display:letter:letters',targetDisplayId:'copy:relation-display:1',
       explicitOverride:'copy-source',branchOverrides:[{sourceBranchId:'sender',targetBranchId:'copy:branch:1'}]}]});
-  const {workspace:after,history}=await commands.commitCitationPreservingCopyV2(before,plan),next=await resolved(after);
+  const {workspace:after,history}=await commands.commitWorkspaceSelectionCopy(before,plan),next=await resolved(after);
   const targetStyles=after.views[0].authoredStyles,oldStyles=before.views[0].authoredStyles;
   assert.deepEqual(targetStyles.node.defaults,oldStyles.node.defaults);assert.deepEqual(targetStyles.edge.defaults,oldStyles.edge.defaults);
   assert.deepEqual(targetStyles.node.layers,oldStyles.node.layers);assert.deepEqual(targetStyles.edge.layers,oldStyles.edge.layers);
@@ -84,7 +84,7 @@ test('existing target inherits its rules, copies explicit display and branch ove
   assert.deepEqual(after.citations.at(-1),{...before.citations[0],id:'copy:citation:1',
     target:{kind:'relation',id:'copy:relation:1'}});
   assert.deepEqual(after.citations[0],before.citations[0]);
-  assert.deepEqual(await commands.restoreCitationPreservingCopyV2(after,history,'undo'),before);
+  assert.deepEqual(await commands.restoreWorkspaceSelectionCopy(after,history,'undo'),before);
   assert.deepEqual(before,original);
 });
 
@@ -94,14 +94,14 @@ test('reusing an existing display preserves its own explicit style and copies no
   before.views[0].authoredStyles.node.displays.push({nodeDisplayId:'node:a:target',style:{shape:'diamond',fill:'#246810'}});
   const beforeStyle=(await resolved(before)).resolveNode({nodeDisplayId:'node:a:target',stage:'overview'});
   const req={...request,resolutions:{'node:a:letters':{kind:'reuse-display',displayId:'node:a:target'}}};
-  const plan=await commands.planCitationPreservingCopyV2(before,req,ids());
+  const plan=await commands.planWorkspaceSelectionCopy(before,req,ids());
   assert.equal(plan.canCommit,true);
   assert.deepEqual(plan.styleEffects.nodes[0],{sourceDisplayId:'node:a:letters',targetDisplayId:'node:a:target',explicitOverride:'keep-target'});
-  const result=await commands.commitCitationPreservingCopyV2(before,plan),styles=await resolved(result.workspace);
+  const result=await commands.commitWorkspaceSelectionCopy(before,plan),styles=await resolved(result.workspace);
   assert.deepEqual(styles.resolveNode({nodeDisplayId:'node:a:target',stage:'overview'}),beforeStyle);
   assert.equal(result.workspace.views[0].authoredStyles.node.displays.filter(item=>item.nodeDisplayId==='node:a:target').length,1);
   assert.equal(result.workspace.views[0].authoredDisplay.relationDisplays.at(-1).branches[0].nodeDisplayId,'node:a:target');
-  assert.deepEqual(await commands.restoreCitationPreservingCopyV2(result.workspace,result.history,'undo'),before);
+  assert.deepEqual(await commands.restoreWorkspaceSelectionCopy(result.workspace,result.history,'undo'),before);
 });
 
 test('unrecognized or opaque authored styles block without graph, citation or style changes',async()=>{
@@ -113,18 +113,18 @@ test('unrecognized or opaque authored styles block without graph, citation or st
     value=>{value.node.rules[0].match.futurePredicate={value:true};}];
   for(const change of variants){
     const before=sample();change(before.views[0].authoredStyles);const snapshot=structuredClone(before);
-    const plan=await commands.planCitationPreservingCopyV2(before,request,ids());
+    const plan=await commands.planWorkspaceSelectionCopy(before,request,ids());
     assert.equal(plan.canCommit,false);assert.ok(plan.conflicts.some(item=>item.kind==='style-copy-not-supported'));
-    await assert.rejects(commands.commitCitationPreservingCopyV2(before,plan),/conflict|blocked/i);
+    await assert.rejects(commands.commitWorkspaceSelectionCopy(before,plan),/conflict|blocked/i);
     assert.deepEqual(before,snapshot);
   }
 });
 
 test('a changed target style invalidates the preview without partial copying',async()=>{
-  const before=sample(),plan=await commands.planCitationPreservingCopyV2(before,request,ids());
+  const before=sample(),plan=await commands.planWorkspaceSelectionCopy(before,request,ids());
   const changed=structuredClone(before);changed.views[0].authoredStyles.node.layers[1].style.fill='#246810';
   const snapshot=structuredClone(changed);
-  await assert.rejects(commands.commitCitationPreservingCopyV2(changed,plan),/stale|changed/i);
+  await assert.rejects(commands.commitWorkspaceSelectionCopy(changed,plan),/stale|changed/i);
   assert.deepEqual(changed,snapshot);
 });
 
@@ -146,31 +146,32 @@ test('legacy graph-and-view staging preserves styles and undoes them in one coor
 test('a serialized copy history from before style previews can still be undone and redone',async()=>{
   const before=sample();
   const req={...request,targets:[{sourceLayerId:'layer:letters',newLayer:{id:'layer:new',name:'新层',visible:true}}]};
-  const committed=await commands.commitCitationPreservingCopyV2(before,
-    await commands.planCitationPreservingCopyV2(before,req,ids()));
+  const committed=await commands.commitWorkspaceSelectionCopy(before,
+    await commands.planWorkspaceSelectionCopy(before,req,ids()));
   const oldHistory=JSON.parse(JSON.stringify(committed.history));delete oldHistory.plan.styleEffects;
-  const undone=await commands.restoreCitationPreservingCopyV2(committed.workspace,oldHistory,'undo');
+  const undone=await commands.restoreWorkspaceSelectionCopy(committed.workspace,oldHistory,'undo');
   assert.deepEqual(undone,before);
-  const redone=await commands.restoreCitationPreservingCopyV2(undone,oldHistory,'redo');
+  const redone=await commands.restoreWorkspaceSelectionCopy(undone,oldHistory,'redo');
   assert.deepEqual(redone,committed.workspace);
 });
 
 test('a new copy preview cannot drop its style effects before commit',async()=>{
-  const before=sample(),plan=await commands.planCitationPreservingCopyV2(before,request,ids());
+  const before=sample(),plan=await commands.planWorkspaceSelectionCopy(before,request,ids());
   const changed=structuredClone(plan);delete changed.styleEffects;
   const snapshot=structuredClone(before);
-  await assert.rejects(commands.commitCitationPreservingCopyV2(before,changed),/preview|plan|changed/i);
+  await assert.rejects(commands.commitWorkspaceSelectionCopy(before,changed),/preview|plan|changed/i);
   assert.deepEqual(before,snapshot);
 });
 
-test('a genuinely incomplete V3 relation is blocked by preview rather than copied or downgraded',async()=>{
+test('a genuinely incomplete V3 relation uses the versioned transaction while the legacy panel remains blocked',async()=>{
   const v2=sample();v2.citations=[];v2.schema.relationTypes[0].roles.recipient.min=1;
   const v3=await migrateWorkspaceV2ToV3(v2),operation={type:'record.delete-linked',id:'person:b',expectedRevision:0};
   const deletion=await commands.previewNodeDeletionV3(v3,operation);
   assert.equal(deletion.canCommit,true,JSON.stringify(deletion.blockers));
   const pending=(await commands.stageNodeDeletionV3(v3,deletion)).workspace,snapshot=structuredClone(pending);
   assert.equal(pending.relations.find(item=>item.id==='relation:letter').mailuoRelationCompletion.status,'incomplete');
-  await assert.rejects(commands.planCitationPreservingCopyV2(pending,request,ids()),/unsupported V2/i);
+  const unified=await commands.planWorkspaceSelectionCopy(pending,{...request,selectedNodeDisplayIds:['node:a:letters']},ids());
+  assert.equal(unified.canCommit,true,JSON.stringify(unified.conflicts));
   const decoded=await decodeWorkspaceV3(JSON.stringify(pending));
   const plan=commands.planSelectedLayerCopy(decoded.views[0],decoded.editor.snapshot,{
     selectedNodeDisplayIds:['node:a:letters'],targets:request.targets,recordLabels:labels,citations:[]},ids());
@@ -193,7 +194,7 @@ test('new display, relation display and branch IDs cannot adopt stale style refe
   ];
   for(const [kind,change] of cases){
     const before=sample();change(before);const snapshot=structuredClone(before);
-    await assert.rejects(commands.planCitationPreservingCopyV2(before,request,ids()),new RegExp(`duplicate ${kind} ID`,'i'));
+    await assert.rejects(commands.planWorkspaceSelectionCopy(before,request,ids()),new RegExp(`duplicate ${kind} ID`,'i'));
     assert.deepEqual(before,snapshot,`${kind} collision must not change the workspace`);
   }
 });
@@ -207,7 +208,7 @@ test('a new layer ID cannot adopt a stale layer default or layer-specific rule',
   ]){
     const before=sample();change(before);const snapshot=structuredClone(before);
     const req={...request,targets:[{sourceLayerId:'layer:letters',newLayer:{id:'layer:copy',name:'副本',visible:true}}]};
-    await assert.rejects(commands.planCitationPreservingCopyV2(before,req,ids()),/invalid or duplicate target layer/i);
+    await assert.rejects(commands.planWorkspaceSelectionCopy(before,req,ids()),/invalid or duplicate target layer/i);
     assert.deepEqual(before,snapshot);
   }
 });
