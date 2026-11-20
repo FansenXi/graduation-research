@@ -1,0 +1,275 @@
+import {decodeWorkspaceV2,decodeWorkspaceV3} from '../../package-io/src/index.js';
+import {prepareWorkspaceBatch,prepareWorkspaceBatchV3,previewRelationReconnect,stageRelationReconnect,publicRelationReconnectPreview,
+  undoRelationReconnect,redoRelationReconnect,assertPreservableJson} from './index.js';
+import {citationOperationRegistry,prepareCitationBatchV2} from '../../citation-engine/src/index.js';
+import {sameValue} from './value-equality.js';
+
+// Values come from a JSON boundary and are validated before any operation is committed.
+type JsonObject=Record<string,any>;
+const own=(value:object,key:PropertyKey)=>Object.hasOwn(value,key);
+const object=(value:unknown):value is JsonObject=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+
+export interface VersionedWorkspaceBatchResult {
+  workspace:Record<string,unknown>;changes:unknown[];blocked?:boolean;
+  movePreviews?:unknown[];deletionPreviews?:unknown[];reconnectPreviews?:unknown[];history?:unknown;
+}
+
+/** The snapshot session extension is owned by the browser snapshot writer. */
+export function assertGenericWritePreservesSnapshot(workspace:unknown):void{
+  const marker=object(workspace)?workspace.mailuoLocalSnapshot:undefined;
+  if(object(marker)&&marker.format==='mailuo-local-snapshot-session')
+    throw Error('named snapshot cannot be written by the generic CLI; import and restore it in the browser');
+}
+
+function assertPlainData(value:unknown,path:string,seen=new Set<object>()):void{
+  if(!value||typeof value!=='object')return;
+  if(seen.has(value))throw Error(`${path} contains a cycle`);
+  if(!Array.isArray(value)&&Object.getPrototypeOf(value)!==Object.prototype)throw Error(`${path} is not a plain JSON object`);
+  seen.add(value);
+  for(const [key,descriptor] of Object.entries(Object.getOwnPropertyDescriptors(value))){
+    if(Array.isArray(value)&&key==='length')continue;
+    if(!descriptor.enumerable||!('value' in descriptor))throw Error(`${path}.${key} is not a JSON data property`);
+    assertPlainData(descriptor.value,`${path}.${key}`,seen);
+  }
+  seen.delete(value);
+}
+
+/** Reject JS values which stringify would otherwise silently change. */
+export function requireJsonValue(value:unknown,label='workspace'):string{
+  assertPlainData(value,label);assertPreservableJson(value,label);
+  let text;
+  try{text=JSON.stringify(value);}catch(error){throw Error(`${label} is not a JSON value: ${error instanceof Error?error.message:String(error)}`);}
+  if(typeof text!=='string'||!sameValue(JSON.parse(text),value))throw Error(`${label} contains values that cannot be preserved as JSON`);
+  return text;
+}
+/** V2 is JSON, so reject JS values which stringify would otherwise silently change. */
+export async function validateWorkspaceV2Value(workspace:unknown){
+  const text=requireJsonValue(workspace);
+  return decodeWorkspaceV2(text);
+}
+
+// An upsert describes the known record/relationship fields. Unknown sibling fields
+// and the provenance payload remain attached unless the caller supplies a value.
+function retainMissing(original:any,next:any):any{
+  if(!object(original)||!object(next))return next;
+  const result={...next};
+  for(const [key,value] of Object.entries(original)){
+    if(!own(next,key))Object.defineProperty(result,key,{value:structuredClone(value),enumerable:true,writable:true,configurable:true});
+    else if(object(value)&&object(next[key]))result[key]=retainMissing(value,next[key]);
+  }
+  return result;
+}
+function retainUnknownFields(original:any,next:any,known:Set<string>):any{
+  if(!object(original)||!object(next))return next;
+  const result={...next};
+  for(const [key,value] of Object.entries(original)){
+    if(known.has(key))continue;
+    if(!own(next,key))Object.defineProperty(result,key,{value:structuredClone(value),enumerable:true,writable:true,configurable:true});
+    else if(object(value)&&object(next[key]))result[key]=retainMissing(value,next[key]);
+  }
+  return result;
+}
+const recordKeys=new Set(['id','typeId','schemaVersion','fields','roles','revision']);
+const typeKeys=new Set(['id','version','label','fields','roles']);
+const fieldKeys=new Set(['id','label','dataType','required','defaultValue','validation','presentation']);
+const validationKeys=new Set(['min','max','minLength','maxLength','choices']);
+const presentationKeys=new Set(['editorId','rendererId','group','order']);
+function retainType(original:any,next:any):any{
+  if(!object(original)||!object(next))return next;
+  const result=retainUnknownFields(original,next,typeKeys);
+  if(Array.isArray(original.fields)&&Array.isArray(result.fields)){
+    const old=new Map<string,any>(original.fields.filter(object).map(item=>[item.id,item]));
+    result.fields=result.fields.map((field:any)=>{
+      const previous=old.get(field?.id),retained=retainUnknownFields(previous,field,fieldKeys);
+      for(const [name,keys] of [['validation',validationKeys],['presentation',presentationKeys]] as const){
+        if(object(previous?.[name])&&!object(retained?.[name])){
+          const lost=Object.keys(previous[name]).filter(key=>!keys.has(key));
+          if(lost.length)throw Error(`schema field ${field.id}.${name} contains opaque data that cannot be preserved: ${lost.join(', ')}`);
+        }
+      }
+      if(object(previous?.validation)&&object(retained?.validation))retained.validation=retainUnknownFields(previous.validation,retained.validation,validationKeys);
+      if(object(previous?.presentation)&&object(retained?.presentation))retained.presentation=retainUnknownFields(previous.presentation,retained.presentation,presentationKeys);
+      return retained;
+    });
+  }
+  if(object(original.roles)&&object(result.roles)){
+    for(const [role,value] of Object.entries(result.roles))
+      result.roles[role]=retainUnknownFields(original.roles[role],value,new Set(['min','max','allowedTypes','label']));
+  }
+  return result;
+}
+const contextDocumentKeys=new Set(['format','formatVersion','context','sections','memberships','claims','anchors','paths','views','episodes']);
+const contextKeys=new Set(['id','typeId','label','description','scope','focusRecordIds','activityRecordIds','claimIds','sourceIds','sectionIds','pathIds','anchorIds','viewIds','macroAnchorIds','status','author','version','createdAt','updatedAt','revisionHistory','provenance','coverageGaps']);
+const contextEntryKeys={
+  sections:new Set(['id','contextId','typeId','label','description','order','parentSectionId','membershipIds','pathIds','coverageGaps']),
+  memberships:new Set(['id','contextId','sectionId','subject','role','reason','order','status','provenance','addedBy','addedAt']),
+  claims:new Set(['id','contextId','subjectIds','activityIds','statement','evidence','interpretation','reviewStatus','author','createdAt','provenance']),
+  anchors:new Set(['id','contextId','subject','macroRecordId','basis','relationIds','reason','weight','status','provenance']),
+  paths:new Set(['id','contextId','label','steps','order','provenance']),
+  views:new Set(['id','contextId','label','level','visibleSectionIds','visibleMembershipIds','layoutHints']),
+  episodes:new Set(['id','sectionId','label','question','membershipIds','claimIds']),
+};
+function retainContext(original:any,next:any):any{
+  if(!object(original)||!object(next))return next;
+  const result=retainUnknownFields(original,next,contextDocumentKeys);
+  result.context=retainUnknownFields(original.context,result.context,contextKeys);
+  if(object(original.context?.scope)&&object(result.context?.scope))
+    result.context.scope=retainUnknownFields(original.context.scope,result.context.scope,new Set(['timeRange','regions','keywords']));
+  if(Array.isArray(original.context?.revisionHistory)&&Array.isArray(result.context?.revisionHistory)){
+    const old=new Map(original.context.revisionHistory.filter(object).map((item:any)=>[item.revision,item]));
+    result.context.revisionHistory=result.context.revisionHistory.map((item:any)=>
+      retainUnknownFields(old.get(item?.revision),item,new Set(['revision','author','at','summary','ops'])));
+  }
+  for(const [key,known] of Object.entries(contextEntryKeys)){
+    if(!Array.isArray(original[key])||!Array.isArray(result[key]))continue;
+    const old=new Map(original[key].filter(object).map(item=>[item.id,item]));
+    result[key]=result[key].map(item=>{
+      const previous=old.get(item?.id),retained=retainUnknownFields(previous,item,known);
+      if(object(previous?.subject)&&object(retained?.subject))retained.subject=retainUnknownFields(previous.subject,retained.subject,new Set(['kind','id']));
+      if(object(previous?.evidence)&&object(retained?.evidence))retained.evidence=retainUnknownFields(previous.evidence,retained.evidence,new Set(['sourceIds','relationIds','note']));
+      return retained;
+    });
+  }
+  return result;
+}
+function retainOperationData(workspace:JsonObject,operations:unknown):unknown{
+  if(!Array.isArray(operations))return operations;
+  const operationsCopy=structuredClone(operations);
+  const maps=Object.fromEntries(['records','relations','sources'].map(key=>[key,new Map(workspace[key].map((item:any)=>[item.id,item]))]));
+  const types={records:new Map(workspace.schema.recordTypes.map((item:any)=>[item.id,item])),relations:new Map(workspace.schema.relationTypes.map((item:any)=>[item.id,item]))};
+  const contexts=new Map((workspace.contexts??[]).map((item:any)=>[item.context?.id,item]));
+  for(const op of operationsCopy){
+    if(!object(op))continue;
+    // Future shared delete commands must not inherit the deleted object's metadata
+    // if the same ID is subsequently created in this transaction.
+    if(op.type==='record.delete'&&typeof op.id==='string'){maps.records.delete(op.id);continue;}
+    if(op.type==='relation.delete'&&typeof op.id==='string'){maps.relations.delete(op.id);continue;}
+    const key=op.type==='record.upsert'?'records':op.type==='relation.upsert'?'relations':op.type==='source.upsert'?'sources':undefined;
+    if(key&&object(op.value)){
+      const old=maps[key].get(op.value.id);
+      if(old)op.value=key==='sources'?retainMissing(old,op.value):retainUnknownFields(old,op.value,recordKeys);
+      maps[key].set(op.value.id,op.value);
+    }else if((op.type==='schema.publish'||op.type==='schema.relation.publish')&&object(op.value)){
+      const map=op.type==='schema.publish'?types.records:types.relations;
+      op.value=retainType(map.get(op.value.id),op.value);map.set(op.value.id,op.value);
+    }else if(op.type==='schema.migrate'&&object(op.value)&&object(op.value.next)){
+      op.value.next=retainType(types.records.get(op.value.next.id),op.value.next);
+      types.records.set(op.value.next.id,op.value.next);
+    }else if(op.type==='context.upsert'&&object(op.document)){
+      const id=op.document.context?.id;
+      op.document=retainContext(contexts.get(id),op.document);contexts.set(id,op.document);
+    }
+  }
+  return operationsCopy;
+}
+function retainPositionMetadata(before:JsonObject,prepared:any,operations:unknown):void{
+  const originals=new Map<string,any>(before.views.map((view:any)=>[view.id,view]));
+  const removed=new Set();
+  if(Array.isArray(operations))for(const batch of operations){
+    if(batch?.type!=='view.edit'||!Array.isArray(batch.operations))continue;
+    for(const op of batch.operations)if(op?.type==='position.remove')removed.add(JSON.stringify([batch.viewId,op.id]));
+  }
+  for(const view of prepared.workspace.views??[]){
+    const old=originals.get(view.id);
+    if(!old||!object(old.positions)||!object(view.positions))continue;
+    for(const [id,position] of Object.entries(view.positions)){
+      if(!removed.has(JSON.stringify([view.id,id]))&&object(position)&&object(old.positions[id]))
+        view.positions[id]=retainUnknownFields(old.positions[id],position,new Set(['x','y']));
+    }
+    const change=prepared.changes.find((item:any)=>item.kind==='view'&&item.id===view.id);
+    if(change?.after?.present)change.after.value=structuredClone(view);
+  }
+}
+function guardCitationReferences(before:JsonObject,after:JsonObject,deletionPreviews:any[]=[]):void{
+  const sets=(workspace:JsonObject,key:string)=>new Set((workspace[key]??[]).map((item:any)=>item?.id));
+  const sourcesBefore=sets(before,'sources'),sourcesAfter=sets(after,'sources');
+  const recordsBefore=sets(before,'records'),recordsAfter=sets(after,'records');
+  const relationsBefore=sets(before,'relations'),relationsAfter=sets(after,'relations');
+  const cleaned=new Map<string,any>(deletionPreviews.flatMap(preview=>(preview.citations??[]).map((item:any)=>[item.citationId,item.target])));
+  const remainingCitations=sets(after,'citations');
+  for(const [index,version] of (before.sourceVersions??[]).entries()){
+    const id=version?.sourceId;
+    if(typeof id==='string'&&sourcesBefore.has(id)&&!sourcesAfter.has(id))throw Error(`workspace.sourceVersions[${index}] refers to removed source ${id}`);
+  }
+  for(const [index,citation] of (before.citations??[]).entries()){
+    const target=citation?.target;
+    const removed=target?.kind==='record'&&recordsBefore.has(target.id)&&!recordsAfter.has(target.id)||
+      target?.kind==='relation'&&relationsBefore.has(target.id)&&!relationsAfter.has(target.id);
+    if(removed){
+      const expected=cleaned.get(citation?.id);
+      if(!expected||expected.kind!==target.kind||expected.id!==target.id||remainingCitations.has(citation.id))
+        throw Error(`workspace.citations[${index}] targets removed ${target.kind} ${target.id}`);
+    }
+    const locators=[citation?.locator,citation?.originalLocator,...(Array.isArray(citation?.history)?citation.history:[])];
+    for(const locator of locators)if(typeof locator?.sourceId==='string'&&sourcesBefore.has(locator.sourceId)&&!sourcesAfter.has(locator.sourceId))
+      throw Error(`workspace.citations[${index}] refers to removed source ${locator.sourceId}`);
+  }
+}
+
+/** Only verified V2 input is projected into the existing synchronous command engine. */
+export async function prepareVersionedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean}={}):Promise<VersionedWorkspaceBatchResult>{
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&op.type==='relation.branch.restore')){
+    if(operations.length!==1)throw Error('relation.branch.restore must be the only operation in its transaction');
+    const op=operations[0];requireJsonValue(op,'operation');
+    if(Object.keys(op).some(key=>!['type','direction','history'].includes(key))||!['undo','redo'].includes(op.direction)||!object(op.history))
+      throw Error('invalid relation.branch.restore operation');
+    if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
+    const restored=await (op.direction==='undo'?undoRelationReconnect(workspace,op.history):redoRelationReconnect(workspace,op.history));
+    if(!options.preview)assertGenericWritePreservesSnapshot(restored);
+    return {workspace:restored,changes:[{kind:'relation-reconnect-restore',direction:op.direction}],
+      reconnectPreviews:[{mode:op.direction,canCommit:true}],history:structuredClone(op.history)};
+  }
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&op.type==='relation.branch.reconnect')){
+    if(operations.length!==1)throw Error('relation.branch.reconnect must be the only operation in its transaction');
+    const plan=await previewRelationReconnect(workspace,operations[0]),summary=publicRelationReconnectPreview(plan);
+    if(!plan.canCommit){
+      if(options.preview)return {workspace:structuredClone(workspace) as JsonObject,changes:[],reconnectPreviews:[summary],blocked:true};
+      throw Error(`reconnect preview has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
+    }
+    if(!options.preview&&!operations[0].expectedPreviewSha256)throw Error('reconnect commit requires the workspace-and-operation preview digest');
+    if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
+    const result=await stageRelationReconnect(workspace,plan);return {...result,reconnectPreviews:[summary]};
+  }
+  if(!object(workspace))return prepareWorkspaceBatch(workspace,operations,options);
+  if(workspace.formatVersion==='0.5.3'){
+    const {raw}=await decodeWorkspaceV3(requireJsonValue(workspace));
+    if(!options.preview)assertGenericWritePreservesSnapshot(raw);
+    requireJsonValue(operations,'operations');
+    const resourceOps=Array.isArray(operations)?operations.filter(op=>object(op)&&Object.hasOwn(citationOperationRegistry,op.type)):[];
+    const otherOps=Array.isArray(operations)?operations.filter(op=>!object(op)||!Object.hasOwn(citationOperationRegistry,op.type)):operations;
+    const prepared:any=Array.isArray(otherOps)&&otherOps.length===0&&resourceOps.length
+      ?{workspace:structuredClone(raw),changes:[]}
+      :await prepareWorkspaceBatchV3(raw,retainOperationData(raw,otherOps),options);
+    if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
+    retainPositionMetadata(raw,prepared,operations);
+    if(resourceOps.length){
+      const result=prepareCitationBatchV2({...prepared.workspace,formatVersion:'0.5.2'},resourceOps);
+      prepared.workspace={...result.workspace,formatVersion:'0.5.3'};prepared.changes.push(...result.changes);
+    }
+    guardCitationReferences(raw,prepared.workspace,prepared.deletionPreviews);
+    await decodeWorkspaceV3(requireJsonValue(prepared.workspace));
+    if(prepared.history)prepared.history.after=structuredClone(prepared.workspace);
+    return prepared;
+  }
+  if(workspace?.formatVersion!=='0.5.2')return prepareWorkspaceBatch(workspace,operations,options);
+  const {raw}=await validateWorkspaceV2Value(workspace);
+  if(!options.preview)assertGenericWritePreservesSnapshot(raw);
+  requireJsonValue(operations,'operations');
+  const legacyProjection={...raw,formatVersion:'0.5.1'};
+  const resourceOps=Array.isArray(operations)?operations.filter(op=>object(op)&&Object.hasOwn(citationOperationRegistry,op.type)):[];
+  const otherOps=Array.isArray(operations)?operations.filter(op=>!object(op)||!Object.hasOwn(citationOperationRegistry,op.type)):operations;
+  const prepared:any=Array.isArray(otherOps)&&otherOps.length===0&&resourceOps.length
+    ?{workspace:structuredClone(legacyProjection),changes:[]}
+    :prepareWorkspaceBatch(legacyProjection,retainOperationData(raw,otherOps),options);
+  if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
+  prepared.workspace.formatVersion='0.5.2';
+  retainPositionMetadata(raw,prepared,operations);
+  guardCitationReferences(raw,prepared.workspace,prepared.deletionPreviews);
+  if(resourceOps.length){
+    const result=prepareCitationBatchV2(prepared.workspace,resourceOps);
+    prepared.workspace=result.workspace;prepared.changes.push(...result.changes);
+  }
+  await validateWorkspaceV2Value(prepared.workspace);
+  if(prepared.history){prepared.history.before=structuredClone(raw);prepared.history.after=structuredClone(prepared.workspace);}
+  return prepared;
+}
