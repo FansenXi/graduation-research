@@ -156,3 +156,24 @@ test('invalid completion markers, changed inputs and unknown versions fail atomi
   const future=structuredClone(before);future.formatVersion='0.5.4';const futureSnapshot=structuredClone(future);
   await assert.rejects(commands.planWorkspaceSelectionCopy(future,request(fresh),ids()),/unsupported/i);assert.deepEqual(future,futureSnapshot);
 });
+
+test('the graph engine can only copy an existing incomplete relation without changing its content',async()=>{
+  const before=await pendingSample(),decoded=await decodeWorkspaceV3(JSON.stringify(before));
+  const editor=decoded.editor,initial=editor.exportSession(),source=editor.snapshot.relations.get('relation:letter');
+  for(const op of [
+    {type:'relation.copy-incomplete',sourceId:'relation:missing',id:'relation:new'},
+    {type:'relation.copy-incomplete',sourceId:'relation:letter',id:'relation:letter'},
+    {type:'relation.copy-incomplete',sourceId:'relation:complete',id:'relation:new'},
+    {type:'relation.copy-incomplete',sourceId:'relation:letter',id:'relation:new',expectedRevision:999},
+    {type:'relation.copy-incomplete',sourceId:'relation:letter',id:'relation:new',fields:{forged:true}},
+  ]){
+    assert.throws(()=>editor.transact([op]),/missing|duplicate|incomplete|stale|invalid|unsupported/i);
+    assert.deepEqual(editor.exportSession(),initial);
+  }
+  editor.transact([{type:'relation.copy-incomplete',sourceId:'relation:letter',id:'relation:new',expectedRevision:source.revision??0}]);
+  const copied=editor.snapshot.relations.get('relation:new');
+  assert.deepEqual(copied,{...source,id:'relation:new',revision:1});
+  assert.deepEqual(editor.snapshot.relations.get('relation:letter'),source);
+  assert.equal(editor.undo(),true);assert.deepEqual(editor.snapshot.relations.get('relation:letter'),source);
+  assert.equal(editor.snapshot.relations.has('relation:new'),false);
+});
