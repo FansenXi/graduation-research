@@ -4,7 +4,7 @@
 
 首次打开时显示新建和导入入口，并在本地已有工作区时提供继续编辑。类型设计、导入、资料核查和图层配置均在画布上下文中打开。CLI 与图形界面共用持久编辑能力，界面另负责命中反馈、可中断预览和输入焦点。
 
-功能范围、包协议和 CLI 对照见[冻结需求与原型清单](../roadmap/EDITOR_FREEZE_REQUIREMENTS.md)。画布工具、边用边定义类型、图层书签及实施顺序见[编辑器功能设计](EDITOR_AUTHORING_DESIGN.md)。可观察的操作结果用于冻结验收。
+功能范围及验收编号见[冻结需求与原型清单](../roadmap/EDITOR_FREEZE_REQUIREMENTS.md)。画布工具、边用边定义类型、图层书签见[编辑器功能设计](EDITOR_AUTHORING_DESIGN.md)。按选中对象呈现的控件、精确输入与无头操作见[场景属性与编辑接口](EDITOR_SCENE_PROPERTIES.md)。
 
 ## 工作区与视觉层级
 
