@@ -18,7 +18,7 @@
 
 | 优先级 | 问题与处理 |
 | --- | --- |
-| P1 | 当前作者图层实际仍共处深度 0；真实层深、版本化工作区和跨层焦点正在统一实现。候选 [#110](https://github.com/FansenXi/graduation-research/pull/110) 的独立复核发现复制新图层缺少深度、待补全关系的有效跨层分支无法导航，修复与复验完成前不合入。 |
+| P1 | 当前主画布的作者图层实际仍共处深度 0。[#110](https://github.com/FansenXi/graduation-research/pull/110) 的版本化层深和跨层候选底层已合入集成候选；复制新层缺深度、待补全关系分支无法导航两项在独立测试页复验通过。主画布、创建顺序与项目控件仍需接线，不能据此标为完成。 |
 | P1 | `.mlproj` 容器已有独立测试，但主界面项目打开、独立缓存、附件恢复和保存还未完整接线。独立复核发现 [#112](https://github.com/FansenXi/graduation-research/pull/112) 的测试宿主刷新后会丢失项目只读状态，主界面分支正在修复并验证；系统原生选择器仍待实测。[验收记录](https://github.com/FansenXi/graduation-research/blob/fdb96225d07d5d9a4a7f48eb7c69f4f20ace96a2/mailuo/docs/acceptance/independent-pr112-3aca59c/README.md)。 |
 | P1 | 删除节点的直接关系、引文及多角色剩余成员已有内核事务；多选删除已合入候选 [#108](https://github.com/FansenXi/graduation-research/pull/108)，主界面影响预览、提交时并发检查和跨重开历史仍待接线。 |
 | P1 | 二维和三维中拖动节点后顶部撤销仍禁用；二维进一步证实先改名再拖动时，顶部撤销会撤掉较早的改名并保留新位置。图记录与视图历史需要按实际操作顺序统一，重做和跨重开边界仍待验证。[#115](https://github.com/FansenXi/graduation-research/issues/115) · [红灯测试 #116](https://github.com/FansenXi/graduation-research/pull/116)。 |
@@ -32,6 +32,8 @@
 隔离工作树在提交 `fd55c9c` 上配置 Edge 和 Playwright 后运行完整编辑器运行时门禁：303 项通过、0 项失败、4 项 TODO，退出码 2，门禁尚未通过。[完整记录](docs/acceptance/evidence/editor-gate-fd55c9c.txt)。该结果不覆盖此后合入的 #107、#108 或尚未接线的界面。
 
 候选 `ea39ad2` 重跑得到 328 项通过、1 项失败、4 项 TODO；失败时并行运行的测试触发 Windows `R6016` 线程资源不足。将失败的 `workspace-pack.test.mjs` 单独低负载重跑后通过；完整门禁仍保留失败结果，后续集成稳定后错峰复跑。[原始日志](docs/acceptance/evidence/editor-gate-ea39ad2.txt)。
+
+[#110](https://github.com/FansenXi/graduation-research/pull/110) 的精确头 `5fe499a` 完整门禁得到 354 项通过、1 项失败、4 项 TODO，失败同样出现 Windows `R6016`，失败项单独重跑通过；完整门禁仍未通过。[完整门禁](docs/acceptance/evidence/editor-gate-pr110-5fe499a.txt) · [单项复测](docs/acceptance/evidence/editor-gate-pr110-5fe499a-workspace-pack.txt)。
 
 浏览器驱动已登记为开发依赖；本机没有 npm，尚未执行干净安装。仓库提交钩子因当前工作树缺少 `tools/engineering_quality.py` 而未运行。系统原生文件选择器、真实触屏和断电或网络文件系统上的保存行为尚未实测。
 
