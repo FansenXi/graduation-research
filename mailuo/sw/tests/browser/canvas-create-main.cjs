@@ -27,6 +27,12 @@ async function run(){
         await page.getByRole('button',{name:'新建工作区',exact:true}).click();
         await page.getByRole('heading',{name:'空工作区'}).waitFor();
         const toolbar=page.getByRole('navigation',{name:'工作模式'});
+        const capture=async()=>{
+          const pending=page.waitForEvent('download');
+          await toolbar.getByRole('button',{name:'导出 ZIP',exact:true}).click();
+          return decodeZip(fs.readFileSync(await(await pending).path()));
+        };
+        const empty=await capture();
         await toolbar.getByRole('button',{name:'画布建点',exact:true}).click();
         assert.equal(await toolbar.getByRole('button',{name:'画布建点',exact:true}).getAttribute('aria-pressed'),'true');
         await page.getByText('点击图层空白处建点 · Esc 退出').waitFor();
@@ -38,11 +44,6 @@ async function run(){
         await page.getByRole('textbox',{name:'节点名称'}).press('Enter');
         await page.getByRole('textbox',{name:'节点名称'}).waitFor({state:'hidden'});
         await page.getByRole('status').filter({hasText:'已创建节点'}).waitFor();
-        const capture=async()=>{
-          const pending=page.waitForEvent('download');
-          await toolbar.getByRole('button',{name:'导出 ZIP',exact:true}).click();
-          return decodeZip(fs.readFileSync(await(await pending).path()));
-        };
         const first=await capture(),records=JSON.parse(first['records.json']);
         const config=JSON.parse(first['views.json'])[0].authoredDisplay;
         assert.equal(records.length,1);assert.equal(records[0].fields.name,'画布甲');
@@ -68,6 +69,22 @@ async function run(){
           fs.mkdirSync(process.env.MAILUO_BROWSER_EVIDENCE,{recursive:true});
           await page.screenshot({path:path.join(process.env.MAILUO_BROWSER_EVIDENCE,`canvas-create-${renderer}.png`)});
         }
+        await toolbar.getByRole('button',{name:'撤销',exact:true}).click();
+        await page.getByRole('status').filter({hasText:'已撤销'}).waitFor();
+        const firstUndo=await capture();
+        for(const file of ['records.json','relations.json','sources.json','schema.json','views.json'])
+          assert.deepEqual(JSON.parse(firstUndo[file]),JSON.parse(empty[file]),`first undo must restore ${file}`);
+        await page.reload();
+        await page.getByRole('heading',{name:'空工作区'}).waitFor();
+        const reloadedUndo=await capture();
+        for(const file of ['records.json','relations.json','sources.json','schema.json','views.json'])
+          assert.deepEqual(JSON.parse(reloadedUndo[file]),JSON.parse(empty[file]),`first undo after reload must restore ${file}`);
+        await toolbar.getByRole('button',{name:'重做',exact:true}).click();
+        await page.getByRole('status').filter({hasText:'已重做'}).waitFor();
+        const firstRedo=await capture();
+        for(const file of ['records.json','relations.json','sources.json','schema.json','views.json'])
+          assert.deepEqual(JSON.parse(firstRedo[file]),JSON.parse(first[file]),`redo must restore the original created ${file}`);
+        await toolbar.getByRole('button',{name:'画布建点',exact:true}).click();
         await page.mouse.click(bounds.x+bounds.width*.65,bounds.y+bounds.height*.55);
         await page.getByRole('textbox',{name:'节点名称'}).fill('取消的节点');
         assert.equal(await toolbar.getByRole('button',{name:'记录',exact:true}).isDisabled(),true);

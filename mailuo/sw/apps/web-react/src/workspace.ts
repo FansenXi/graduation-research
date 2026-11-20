@@ -50,7 +50,8 @@ export function stageWorkspaceGraphHistory(ws:Workspace,direction:'undo'|'redo')
   const activeIndex=ws.viewEditors.indexOf(ws.viewEditor);
   if(activeIndex<0)throw Error('当前视图不可用');
   const viewEditor=staged.viewEditors[activeIndex]!,view=viewEditor.view;
-  return {...ws,editor:staged.editor,view,viewEditor,viewEditors:staged.viewEditors,
+  const implicitView=(direction==='undo'?staged.entry?.beforeImplicitView:staged.entry?.afterImplicitView)??ws.implicitView;
+  return {...ws,implicitView,editor:staged.editor,view,viewEditor,viewEditors:staged.viewEditors,
     presentation:workspacePresentation(staged.editor,view)};
 }
 export function selectWorkspaceView(ws:Workspace,id:string):Workspace{
@@ -237,6 +238,8 @@ function readCoordinatedLayerHistory(value:unknown):CoordinatedLayerHistoryEntry
       !Number.isSafeInteger(entry.beforeGraphRevision)||entry.beforeGraphRevision<0||
       !Number.isSafeInteger(entry.afterGraphRevision)||entry.afterGraphRevision<=entry.beforeGraphRevision||
       revisions.has(entry.afterGraphRevision))throw Error('invalid joint layer history entry');
+    if((entry.beforeImplicitView!==undefined||entry.afterImplicitView!==undefined)&&
+      (typeof entry.beforeImplicitView!=='boolean'||typeof entry.afterImplicitView!=='boolean'))throw Error('invalid joint layer implicit view history');
     const before=new ViewEditor(entry.beforeView).view,after=new ViewEditor(entry.afterView).view;
     if(before.id!==entry.viewId||after.id!==entry.viewId)throw Error('joint layer history references a different view');
     revisions.add(entry.afterGraphRevision);

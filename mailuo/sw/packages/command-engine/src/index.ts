@@ -122,7 +122,10 @@ export class WorkspaceEditor {
           if(!deleted.size||![...deleted].some(id=>Object.values(old.roles).some(ids=>ids.includes(id))))
             throw Error('an incomplete relation requires deletion of one of its participants');
           const expected=Object.fromEntries(Object.entries(old.roles).map(([role,ids])=>[role,ids.filter(id=>!deleted.has(id))]));
-          const {roles:oldRoles,revision:oldRevision,mailuoRelationCompletion:oldCompletion,...oldRest}=old;
+          const cleared=copy(old);
+          for(const field of draft.schema.getRelationType(old.typeId)?.fields??[])
+            if(!field.required&&field.dataType==='record-reference'&&typeof cleared.fields[field.id]==='string'&&deleted.has(cleared.fields[field.id] as string))delete cleared.fields[field.id];
+          const {roles:oldRoles,revision:oldRevision,mailuoRelationCompletion:oldCompletion,...oldRest}=cleared;
           const {roles:newRoles,revision:newRevision,mailuoRelationCompletion:newCompletion,...newRest}=op.value;
           if(JSON.stringify(expected)!==JSON.stringify(newRoles)||JSON.stringify(oldRest)!==JSON.stringify(newRest))
             throw Error('creating an incomplete relation may only remove the deleted participants');
@@ -134,7 +137,10 @@ export class WorkspaceEditor {
           if(worsened){
             const deleted=new Set(operations.filter((item):item is Extract<EditOperation,{type:'record.delete'}>=>item.type==='record.delete').map(item=>item.id));
             const expected=Object.fromEntries(Object.entries(old.roles).map(([role,ids])=>[role,ids.filter(id=>!deleted.has(id))]));
-            const {roles:oldRoles,revision:oldRevision,mailuoRelationCompletion:oldCompletion,...oldRest}=old;
+            const cleared=copy(old);
+            for(const field of draft.schema.getRelationType(old.typeId)?.fields??[])
+              if(!field.required&&field.dataType==='record-reference'&&typeof cleared.fields[field.id]==='string'&&deleted.has(cleared.fields[field.id] as string))delete cleared.fields[field.id];
+            const {roles:oldRoles,revision:oldRevision,mailuoRelationCompletion:oldCompletion,...oldRest}=cleared;
             const {roles:newRoles,revision:newRevision,mailuoRelationCompletion:newCompletion,...newRest}=op.value;
             if(!deleted.size||JSON.stringify(expected)!==JSON.stringify(newRoles)||JSON.stringify(oldRest)!==JSON.stringify(newRest))
               throw Error('additional missing roles require deleting the affected participants');
