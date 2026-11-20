@@ -158,3 +158,25 @@ test('known schema validation/presentation values remain usable while unknown re
     await blocked(await propose(changed,existing,one),'opaque-reference');
   }
 });
+
+test('typed reference choices and defaults require explicit schema mapping',async()=>{
+  for(const kind of ['choices','default']){
+    const raw=legacy(),field={id:'link',dataType:'record-reference'};
+    if(kind==='choices'){field.validation={choices:['person:b']};raw.records[0].fields.link='person:b';}
+    else field.defaultValue='foreign:missing';
+    raw.schema.recordTypes[0].fields.push(field);
+    const source=await migrateWorkspaceV2ToV3(raw);
+    await blocked(await propose(source,targetFor(source),both),'opaque-reference');
+  }
+});
+
+test('relation schema field and role extensions receive the same reference checks',async()=>{
+  for(const mutate of [
+    w=>{w.schema.relationTypes[0].fields[0].presentation={editorId:'plain',filterRecordId:'person:b'};},
+    w=>{w.schema.relationTypes[0].fields[0].validation={vendor:{sourceId:'source:letter'}};},
+    w=>{w.schema.relationTypes[0].roles.sender.vendor={recordId:'person:b'};},
+  ]){
+    const raw=legacy();mutate(raw);const source=await migrateWorkspaceV2ToV3(raw);
+    await blocked(await propose(source,targetFor(source),both),'opaque-reference');
+  }
+});

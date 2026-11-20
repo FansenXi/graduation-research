@@ -131,6 +131,8 @@ function metadataHasReference(value:unknown,known:readonly string[],identities:R
   return unknownIdentity(value,known,identities);
 }
 function schemaFieldHasUnknownReference(field:FieldDefinition,identities:ReadonlySet<string>):boolean{
+  const typedReference=field.dataType==='record-reference'||field.dataType==='source-reference';
+  if(typedReference&&(text(field.defaultValue)||Array.isArray(field.validation?.choices)&&field.validation.choices.some(text)))return true;
   if(metadataHasReference(field,['id','label','dataType','required','defaultValue','validation','presentation'],identities)||
     hasIdentity(field.defaultValue,identities)||referenceLike(field.defaultValue))return true;
   const validation=field.validation as unknown,presentation=field.presentation as unknown;
