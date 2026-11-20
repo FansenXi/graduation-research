@@ -14,7 +14,7 @@
 
 首个闭环仍是“移动一个节点显示到另一图层”：先完成并验证跨层关系的呈现与导航依据、真实图层纵深和关系规则，再核对一次撤销、文件安全保存与新进程重开，最后按约定做界面操作验证。复制选区的现有代码作为后续工作保留；在移层依赖明确后继续扩展复制、删除和改接。具体未完成项见 [#81](https://github.com/FansenXi/graduation-research/issues/81) 和[操作契约](docs/architecture/EDITOR_OPERATION_CONTRACT.md)。
 
-已有两层样例的节点、关系及隐藏后恢复通过浏览器检查，但图层边界不清晰、节点与标签偏小；从空项目创建到重开的完整流程尚未验证。[检查记录与截图](docs/acceptance/LAYER_CONTENT_CHECK_20261120.md)。命名快照的 [P1 #79](https://github.com/FansenXi/graduation-research/issues/79) 仍打开，本轮未复测；快照导出恢复和冻结不能按已通过处理。另有历史集成流程状态不一致，见[集成记录核查](docs/acceptance/INTEGRATION_GOVERNANCE_AUDIT_20261120.md)。
+两层样例的节点、关系及隐藏后恢复通过浏览器检查。空项目以默认类型建点、画布连线、新增空图层、切回、刷新及 ZIP 导入新工作区的对照也已运行；`.mlproj` 保存和独立验收仍待完成。图层边界不清晰，节点与标签偏小。[检查记录与截图](docs/acceptance/LAYER_CONTENT_CHECK_20261120.md)。命名快照的 [P1 #79](https://github.com/FansenXi/graduation-research/issues/79) 仍打开，本轮未复测；快照导出恢复和冻结不能按已通过处理。另有历史集成流程状态不一致，见[集成记录核查](docs/acceptance/INTEGRATION_GOVERNANCE_AUDIT_20261120.md)。
 
 现状走查发现空项目需先定义类型才能建点和建线，Ctrl 多选没有保留原选择，直接拖动节点会带动画布；添加第一个作者图层后，原节点可搜索但当前层不显示。删除参与者的现有命令会因关系引用而阻止删除。[实测与截图](docs/acceptance/EDITOR_BASIC_BASELINE_20261120.md)。接下来先定义接口、编写内核和 CLI 的独立预期测试，再实现基础操作；图形专项验收放在功能齐备后。
 
