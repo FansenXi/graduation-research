@@ -174,18 +174,12 @@ test('an ambiguous single-role relationship blocks rather than silently deleting
   assert.equal(plan.canCommit,false);
 });
 
-test('a required role in a three-participant relationship remains as an editable incomplete relation',
-  {todo:'requires an explicitly versioned relation-completion protocol'},()=>{
+test('a legacy workspace blocks a missing required role until an explicit version migration',()=>{
   const before=sample();before.relations[0].roles.recipient=['person:b'];
   before.schema.relationTypes[0].roles.carrier={min:1,max:1};before.relations[0].roles.carrier=['person:c'];
   const plan=commands.previewNodeDeletion(before,op);
-  assert.equal(plan.canCommit,true,'deleting person:b should create a durable pending role');
-  const after=commands.stageNodeDeletion(before,plan).workspace;
-  assert.equal(after.records.some(record=>record.id==='person:b'),false);
-  const relation=after.relations.find(item=>item.id==='relation:letter');
-  assert.deepEqual(relation.roles,{sender:['person:a'],recipient:[],author:['person:a'],carrier:['person:c']});
-  assert.equal(relation.completion.status,'incomplete');
-  assert.deepEqual(after.sources,before.sources);assert.deepEqual(after.citations,before.citations);
+  assert.equal(plan.canCommit,false);
+  assert.ok(plan.blockers.some(item=>item.kind==='role-cardinality'&&item.role==='recipient'));
 });
 
 test('V2 dispatch validates the real version and preserves opaque resources and source bytes',async()=>{
