@@ -120,6 +120,11 @@ export class ProjectSession {
       baselineBase64:base64(baseline),baselineSha256:await sha256(baseline),
       draftBase64:base64(draft),draftSha256:await sha256(draft)};
   }
+  /** Prepare a checked copy without changing the source, baseline or dirty state. */
+  async exportCopy():Promise<{bytes:Uint8Array;revision:number}>{
+    const bytes=bytesCopy(this.draft),revision=this.revision;
+    await this.validate(bytesCopy(bytes));return {bytes,revision};
+  }
   async save():Promise<ProjectSaveResult>{
     if(this.saving)throw Error('a project save is already in progress');
     if(!this.source)throw Error('project has no source; save a new copy');

@@ -10,7 +10,9 @@
 
 `tools/project-file-io.mjs` 的 `projectFileTarget(path)` 为 Node 提供真实文件读写。普通保存先在同目录写入并校验临时文件，以独占新文件保存原字节并再次校验，然后再次检查源文件摘要、替换目标并核对结果。返回值含 `optimistic-check` 和原件备份路径。若替换或之后的核对失败，错误指明已保留的备份。另存通过同目录临时文件和独占链接发布新文件。当前测试覆盖进程中断，不构成突然断电或网络文件系统的持久性保证。
 
-`browserProjectFileTarget(handle, backupDb)` 使用文件句柄创建可写流，在打开流前将原件写入独立 IndexedDB 备份库，并在写入、关闭前复查源文件。失败时尝试中止流；`readProjectBackup` 可按返回的备份 ID 恢复原件。该适配器返回 `optimistic-check`；浏览器文件 API 无法保证按基线摘要条件替换，也不能保证阻止其他程序在最后核对后修改。浏览器句柄不能证明独占新建目标，另存应下载新副本或使用具有相应保证的目标。测试使用 Edge 的源私有文件系统句柄，不代表系统文件选择器、其他浏览器或用户外部程序的全部行为。
+`browserProjectFileTarget(handle, backupDb)` 使用文件句柄创建可写流，在打开流前将原件写入独立 IndexedDB 备份库，并在写入、关闭前复查源文件。失败时尝试中止流；`readProjectBackup` 可按返回的备份 ID 恢复原件。该适配器返回 `optimistic-check`；浏览器文件 API 无法保证按基线摘要条件替换，也不能保证阻止其他程序在最后核对后修改。备份能否长期保留取决于浏览器存储策略，调用方可用 `readProjectBackup` 导出原件副本。
+
+浏览器句柄不能证明目标是独占新建，因此不以它实现 `ProjectSession.saveAs`。调用 `prepareBrowserProjectDownload(session, filename)` 校验并准备当前草稿，再在用户操作中调用 `downloadPreparedProjectCopy(session, prepared)` 请求下载；结果是 `download-requested` / `unbound-download`，不代表浏览器已实际写出，也不会绑定新路径、清除未保存状态或修改源文件。草稿在准备后变化时须重新准备。若后续需要把副本作为源文件，作者可以选择并打开下载文件。测试使用 Edge 的源私有文件系统句柄和真实浏览器下载事件，不代表系统文件选择器、其他浏览器或用户外部程序的全部行为。
 
 `openProjectDraftDatabase()` 使用独立 IndexedDB 数据库。`saveProjectDraft(db, slot, session, expectedCacheRevision)` 在一个事务中核对缓存修订并写入草稿，首次使用 `null`；返回缓存修订与草稿修订，供界面判断是否还需保存后续编辑。`loadProjectDraft(db, slot, {validate, source})` 校验草稿、基线摘要与格式后恢复，结果保持未保存。调用方分配独立 `slot`，决定何时写入缓存和提示恢复，并在恢复时重新提供文件句柄；模块不自动保存，也不清除草稿或备份。草稿只保存调用方提供的字节，撤销历史必须由调用方显式编码。
 

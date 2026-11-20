@@ -40,6 +40,7 @@ try{
   }
   if(!ready)throw Error('Vite did not start');
   const module=modulePath('packages/project-files/src/index.ts'),page=await start();
+  const downloadPromise=page.waitForEvent('download',{timeout:30000});downloadPromise.catch(()=>{});
   const first=await page.evaluate(async({module,initial,changed,withSnapshot})=>{
     const p=await import(module),base=Uint8Array.from(initial),draft=Uint8Array.from(changed);
     const root=await navigator.storage.getDirectory(),handle=await root.getFileHandle('working.mlproj',{create:true});
@@ -49,7 +50,12 @@ try{
     const validate=async bytes=>{await p.decodeProject(bytes);};
     try{
       const target=p.browserProjectFileTarget(handle,backupDb),session=await p.openProjectSession(base,{validate,source:target});
-      await session.setDraft(draft,0);const saved=await session.save();
+      await session.setDraft(draft,0);
+      const prepared=await p.prepareBrowserProjectDownload(session,'研究副本.mlproj');
+      const downloaded=p.downloadPreparedProjectCopy(session,prepared);
+      const copyState={dirty:session.read().dirty,revision:session.read().revision,source:await session.checkSource()};
+      const sourceAfterCopy=new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      const saved=await session.save();
       const backup=await p.readProjectBackup(backupDb,saved.backup);
       const savedBytes=new Uint8Array(await (await handle.getFile()).arrayBuffer());
       await session.setDraft(base,1);await set(base);let conflict='';
@@ -82,18 +88,27 @@ try{
       descriptor.sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',corruptedBytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
       bad.resources.set(descriptor.path,corruptedBytes);
       let snapshotError='';try{await p.encodeProject(bad,{verifySnapshot});}catch(error){snapshotError=error.message;}
-      return {capability:saved.capability,backup:saved.backup,backupBytes:Array.from(backup),savedBytes:Array.from(savedBytes),
+      const staleSession=await p.openProjectSession(base,{validate});await staleSession.setDraft(draft,0);
+      const stalePrepared=await p.prepareBrowserProjectDownload(staleSession,'过期.mlproj');await staleSession.setDraft(base,1);
+      let staleError='';try{p.downloadPreparedProjectCopy(staleSession,stalePrepared);}catch(error){staleError=error.message;}
+      return {downloaded,copyState,sourceAfterCopy:Array.from(sourceAfterCopy),capability:saved.capability,backup:saved.backup,backupBytes:Array.from(backup),savedBytes:Array.from(savedBytes),
         conflict,externalRetained:Array.from(externalRetained),draftRetained:Array.from(session.read().bytes),
         failure,failureOutcome,failedBackup:Array.from(failedBackup),interruptedDirty:interrupted.read().dirty,afterInterrupt:Array.from(afterInterrupt),
-        snapshotBytes:Array.from(again.resources.get('snapshots/named.json')),snapshotError};
+        snapshotBytes:Array.from(again.resources.get('snapshots/named.json')),snapshotError,staleError};
     }finally{backupDb.close();}
   },{module,initial:Array.from(initial),changed:Array.from(changed),withSnapshot:Array.from(withSnapshot)});
+  const download=await downloadPromise;
+  assert.equal(download.suggestedFilename(),'研究副本.mlproj');assert.deepEqual(await readFile(await download.path()),Buffer.from(changed));
+  assert.deepEqual(first.downloaded,{status:'download-requested',binding:'unbound-download',revision:1});
+  assert.equal(first.copyState.dirty,true);assert.equal(first.copyState.revision,1);assert.equal(first.copyState.source.status,'unchanged');
+  assert.deepEqual(first.sourceAfterCopy,Array.from(initial));
   assert.equal(first.capability,'optimistic-check');assert.equal(typeof first.backup,'string');
   assert.deepEqual(first.backupBytes,Array.from(initial));assert.deepEqual(first.savedBytes,Array.from(changed));
   assert.match(first.conflict,/source file changed/);assert.deepEqual(first.externalRetained,Array.from(initial));assert.deepEqual(first.draftRetained,Array.from(initial));
   assert.match(first.failure,/simulated interruption/);assert.equal(first.failureOutcome,'not-committed');assert.deepEqual(first.failedBackup,Array.from(initial));
   assert.equal(first.interruptedDirty,true);assert.deepEqual(first.afterInterrupt,Array.from(initial));
   assert.deepEqual(first.snapshotBytes,Array.from(snapshot));assert.match(first.snapshotError,/snapshot checksum mismatch/);
+  assert.match(first.staleError,/draft changed since download/);
   await context.close();context=undefined;
   const reopened=await start();
   const second=await reopened.evaluate(async({module,backup})=>{
@@ -103,7 +118,7 @@ try{
     try{return {name:raw.records[0].fields.name,backup:Array.from(await p.readProjectBackup(db,backup))};}finally{db.close();}
   },{module,backup:first.backup});
   assert.equal(second.name,'浏览器保存');assert.deepEqual(second.backup,Array.from(initial));
-  console.log('PASS browser OPFS handle optimistic writeback, backup, conflict, abort and browser restart');
+  console.log('PASS browser download copy, OPFS writeback, backup, conflict, abort and browser restart');
 }finally{
   await context?.close();if(server.exitCode===null){const exited=once(server,'exit');server.kill();await exited;}
   await rm(actual,{recursive:true,force:true});
