@@ -9,6 +9,8 @@ const binary=bytes('nested/evidence.bin',Buffer.from([0,1,127,128,255]));
 const raw={format:'mailuo-workspace',formatVersion:'0.5.2',id:'synthetic:workspace',
   schema:{recordTypes:[],relationTypes:[],customSchema:{preserved:true}},records:[],relations:[],sources:[],views:[],
   contexts:[],contextVersions:[],extension:{nullValue:null,order:['b','a'],nested:{preserved:true}},
+  sourceVersions:[{sourceId:'source:letter',versionId:'v1',label:'誊本',pages:[{pageId:'p4',text:'甲乙来信'}]}],
+  citations:[{id:'citation:1',target:{kind:'record',id:'a'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p4',range:{start:0,end:2},excerpt:'甲乙'},originalLocator:{sourceId:'source:letter',versionId:'v1',pageId:'p4',range:{start:0,end:2}},history:[],status:'unverified'}],
   exchange:{format:'mailuo-exchange',version:1,origin:{kind:'directory',directories:['nested','empty'],files:[manifest,binary],manifestSha256:manifest.sha256}}};
 const decoded=await decodeWorkspaceV2(JSON.stringify(raw));
 assert.deepEqual(decoded.raw,raw);
@@ -20,6 +22,8 @@ const archive=await encodePackArchiveV2(raw);
 assert.throws(()=>importPackArchive(archive),/invalid archive|unsupported/,'existing ZIP1 reader fails closed');
 const restored=await decodePackArchiveV2(archive);
 assert.deepEqual(restored.raw,raw,'unknown root/schema fields, resource bytes and empty arrays survive ZIP2');
+assert.deepEqual(restored.raw.sourceVersions,raw.sourceVersions,'immutable source versions survive ZIP2');
+assert.deepEqual(restored.raw.citations,raw.citations,'citations survive ZIP2');
 assert.deepEqual(Object.keys(decodeZip(archive)).sort(),['manifest.json','workspace.json']);
 assert.equal(restored.raw.exchange.origin.files[1].base64,binary.base64);
 
@@ -37,7 +41,9 @@ for(const [mutate,expected] of [
 }
 await assert.rejects(()=>decodeWorkspaceV2(JSON.stringify(raw).replace('"id":"synthetic:workspace"','"id":"synthetic:workspace","id":"other"')),/duplicate JSON key/);
 await assert.rejects(()=>decodeWorkspaceV2(JSON.stringify(raw).replace('"id":"synthetic:workspace"','"precision":9007199254740993,"id":"synthetic:workspace"')),/number cannot be preserved/);
-const invalidValue=structuredClone(raw);invalidValue.extension.extra=undefined;
+const invalidCitations=structuredClone(raw);invalidCitations.citations={};
+await assert.rejects(()=>decodeWorkspaceV2(JSON.stringify(invalidCitations)),/workspace\.citations must be an array/);
+const invalidValue=structuredClone(raw);invalidValue.extra=undefined;
 await assert.rejects(()=>encodePackArchiveV2(invalidValue),/not a JSON value/);
 const files=decodeZip(archive);
 await assert.rejects(()=>decodePackArchiveV2(encodeZip({...files,'unknown.json':'{}'})),/unsupported archive resource: unknown\.json/);

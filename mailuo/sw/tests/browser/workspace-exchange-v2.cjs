@@ -15,6 +15,9 @@ const versioned={...structuredClone(legacy),formatVersion:'0.5.2',views:[],
     base64:archived.toString('base64'),sha256:createHash('sha256').update(archived).digest('hex')}}};
 versioned.schema.opaquePolicy={metadata:{value:'保留'}};
 versioned.schema.recordTypes[0].fields[0].label='姓名';
+// V2 已知引文资源：来源不可变文本版本与引文，浏览器往返必须逐值保留。
+versioned.sourceVersions=[{sourceId:'source:letter',versionId:'v1',label:'誊本',pages:[{pageId:'p4',text:'甲乙来信'}]}];
+versioned.citations=[{id:'citation:1',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p4',range:{start:0,end:2},excerpt:'甲乙'},originalLocator:{sourceId:'source:letter',versionId:'v1',pageId:'p4',range:{start:0,end:2}},status:'unverified'}];
 versioned.records[0].opaqueRecord={annotation:'原记录扩展'};
 
 async function main(){
@@ -48,7 +51,8 @@ async function main(){
     await page.getByRole('textbox',{name:'搜索知识对象'}).fill('甲');
     await page.getByRole('button',{name:'甲',exact:true}).click();
     await page.getByRole('button',{name:'载入当前节点',exact:true}).click();
-    await page.getByLabel('姓名',{exact:true}).fill('甲校订');
+    // 必填字段的标签文本为「姓名 *」，按非精确匹配定位字段输入框。
+    await page.getByLabel(/姓名/).fill('甲校订');
     await page.getByRole('button',{name:'更新当前记录',exact:true}).click();
     await page.getByRole('button',{name:'保存工作区',exact:true}).click();
     await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();

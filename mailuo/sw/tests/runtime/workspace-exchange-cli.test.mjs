@@ -5,7 +5,7 @@ import {mkdtemp,readFile,writeFile,mkdir,readdir,stat,rm,cp} from 'node:fs/promi
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {decodeWorkspaceV2,importPack,importPackArchive,exportPackArchive} from '../../dist/package-io/src/index.js';
+import {decodeWorkspaceV2,decodePackArchiveV2,importPack,importPackArchive,exportPackArchive} from '../../dist/package-io/src/index.js';
 import {ShardedPackReader} from '../../dist/data-engine/src/index.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
@@ -140,7 +140,34 @@ try{
     await writeFile(input,bytes);const failure=run('convert','--input',input,'--to','archive','--output',output);
     assert.match(failure.error,/dangling (reference|source)/);assert.equal(await exists(output),false);assert.deepEqual(await readFile(input),bytes);
   }
+  // 引文资源（sourceVersions / citations）属于 V2 已知资源：workspace JSON、ZIP2、分片目录 0.6.0 均须无损往返。
+  const cited=structuredClone(workspace);
+  cited.sourceVersions=[{sourceId:'source:letter',versionId:'v1',label:'誊本',pages:[{pageId:'p4',text:'来信正文'}]},
+    {sourceId:'source:letter',versionId:'v2',pages:[{pageId:'p5',text:'二次誊本'}]}];
+  cited.citations=[{id:'citation:a-letter',target:{kind:'record',id:'a'},
+    locator:{sourceId:'source:letter',versionId:'v1',pageId:'p4',range:{start:0,end:2},excerpt:'甲乙'},
+    originalLocator:{sourceId:'source:letter',versionId:'v1',pageId:'p4',range:{start:0,end:2}},
+    history:[],status:'unverified'}];
+  const citedJson=join(temp,'cited.json'),citedZip=join(temp,'cited.zip'),citedDir=join(temp,'cited-dir'),citedRound=join(temp,'cited-round.json');
+  await writeFile(citedJson,JSON.stringify(cited));
+  ok('convert','--input',citedJson,'--to','archive','--output',citedZip);
+  const citedZipRaw=(await decodePackArchiveV2(await readFile(citedZip))).raw;
+  assert.deepEqual(citedZipRaw.sourceVersions,cited.sourceVersions,'ZIP2 keeps source versions');
+  assert.deepEqual(citedZipRaw.citations,cited.citations,'ZIP2 keeps citations');
+  ok('convert','--input',citedZip,'--to','pack','--output',citedDir);
+  const citedManifest=await readJson(join(citedDir,'manifest.json'));
+  assert.equal(citedManifest.formatVersion,'0.6.0');
+  assert.equal(citedManifest.sourceVersions.length,2);assert.equal(citedManifest.citations.length,1);
+  for(const path of [...citedManifest.sourceVersions,...citedManifest.citations])assert.ok(await exists(join(citedDir,...path.split('/'))),path);
+  assert.deepEqual(JSON.parse(await readFile(join(citedDir,...citedManifest.citations[0].split('/')),'utf8')),cited.citations[0]);
+  ok('convert','--input',citedDir,'--to','workspace','--output',citedRound);
+  const citedResult=await readJson(citedRound);
+  assert.deepEqual(citedResult.sourceVersions,cited.sourceVersions);assert.deepEqual(citedResult.citations,cited.citations);
+  // 旧 V1 存档/目录尚不携带引文资源：显式转换必须报告丢失，不得静默丢弃。
+  const citedV1=run('convert','--input',citedJson,'--to','archive','--output',join(temp,'cited-v1.zip'),'--version','1');
+  assert.equal(citedV1.status,1);assert.match(JSON.stringify(citedV1.losses),/sourceVersions/);assert.match(JSON.stringify(citedV1.losses),/citations/);
   console.log('PASS synthetic schema, empty views, multi-view/history, binary, exact recovery, edits and rejection');
+  console.log('PASS citation resources survive workspace JSON / ZIP2 / 0.6.0 directory and are refused as silent V1 loss');
 
   const examples=['history-of-science','history-seed'].map(name=>({name,input:join(root,'domain-packs',name)}));
   if(process.env.MAILUO_V04_FIXTURE)examples.push({name:'v04-repository-fixture-migration',input:resolve(process.env.MAILUO_V04_FIXTURE)});

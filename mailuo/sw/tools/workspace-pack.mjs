@@ -114,7 +114,7 @@ function manifestInfo(snapshot,{missingIndex=false,allowV06=false}={}){
   const read=(path)=>{safePath(path);const content=files.get(path);if(!content)fail(`missing pack resource: ${path}`);return decode(content,path);};
   const manifest=parse(read('manifest.json'),'manifest.json');
   if(!manifest||manifest.format!=='mailuo-pack'||!(/^0\.5\./.test(String(manifest.formatVersion))||(allowV06&&manifest.formatVersion==='0.6.0'))||typeof manifest.id!=='string'||!manifest.id.trim()||typeof manifest.version!=='string'||!Array.isArray(manifest.files)||!manifest.indexes||typeof manifest.indexes!=='object'||Array.isArray(manifest.indexes)||!Array.isArray(manifest.schemas)||!Array.isArray(manifest.views))fail('unsupported or invalid pack manifest');
-  for(const key of ['organization','contexts',...(allowV06?['contextVersions']:[])])if(own(manifest,key)&&!Array.isArray(manifest[key]))fail(`manifest.${key} must be an array`);
+  for(const key of ['organization','contexts',...(allowV06?['contextVersions','sourceVersions','citations']:[])])if(own(manifest,key)&&!Array.isArray(manifest[key]))fail(`manifest.${key} must be an array`);
   const used=new Map([['manifest.json','manifest']]);
   function claim(path,kind,missing=false){
     safePath(path);
@@ -129,7 +129,7 @@ function manifestInfo(snapshot,{missingIndex=false,allowV06=false}={}){
     if(!descriptor||!['record','relation','source'].includes(descriptor.kind)||!Number.isSafeInteger(descriptor.count)||descriptor.count<0||typeof descriptor.sha256!=='string'||!/^[0-9a-f]{64}$/.test(descriptor.sha256))fail(`invalid shard descriptor: ${JSON.stringify(descriptor)}`);
     claim(descriptor.path,`${descriptor.kind} shard`);
   }
-  for(const kind of ['schemas','views','organization','contexts',...(allowV06?['contextVersions']:[])])for(const path of manifest[kind]??[])claim(path,kind);
+  for(const kind of ['schemas','views','organization','contexts',...(allowV06?['contextVersions','sourceVersions','citations']:[])])for(const path of manifest[kind]??[])claim(path,kind);
   if(manifest.formatVersion==='0.6.0'){if(typeof manifest.exchange!=='string')fail('manifest.exchange is required for 0.6.0');claim(manifest.exchange,'exchange');}
   return {manifest,read,indexPath,used};
 }
@@ -215,7 +215,7 @@ function portableFromArchive(bytes){
   const pack={format:'mailuo-workspace',formatVersion:'0.5.1',id:manifest.packId,
     schema:parse(files['schema.json'],'archive schema.json'),records:parse(files['records.json'],'archive records.json'),
     relations:parse(files['relations.json'],'archive relations.json'),sources:parse(files['sources.json'],'archive sources.json'),views:parse(files['views.json'],'archive views.json')};
-  for(const [file,key] of [['organization.json','organization'],['contexts.json','contexts'],['context-versions.json','contextVersions']])if(own(files,file))pack[key]=parse(files[file],`archive ${file}`);
+  for(const [file,key] of [['organization.json','organization'],['contexts.json','contexts'],['context-versions.json','contextVersions'],['source-versions.json','sourceVersions'],['citations.json','citations']])if(own(files,file))pack[key]=parse(files[file],`archive ${file}`);
   validatePortable(pack);
   const losses=Object.keys(manifest).filter(key=>!['format','version','packId'].includes(key)).map(key=>loss(`archive manifest.${key}`,'workspace and pack do not represent archive manifest metadata'));
   return {pack,losses};
@@ -273,7 +273,9 @@ function snapshotFromDescriptor(descriptor){
   return {dirs:[...descriptor.directories],files:new Map(descriptor.files.map(entry=>[entry.path,Buffer.from(decodeExchangeBytes(entry.base64,entry.path))]))};
 }
 function sourceDescriptor(kind,name,bytes){return {kind,name,size:bytes.length,sha256:hash(bytes),base64:bytes.toString('base64')};}
-const v2Core=new Set([...portableKeys,'exchange']);
+// V2 also treats immutable source versions and citations as first-class workspace resources,
+// so a directory exchange stores them as declared resources instead of opaque metadata.
+const v2Core=new Set([...portableKeys,'exchange','sourceVersions','citations']);
 function workspaceExtras(pack){return Object.fromEntries(Object.entries(pack).filter(([key])=>!v2Core.has(key)));}
 async function validateV2(pack){return (await decodeWorkspaceV2(JSON.stringify(pack))).raw;}
 
@@ -299,6 +301,8 @@ async function readV2Directory(snapshot){
   if(m.organization?.length)pack.organization=parse(info.read(m.organization[0]),m.organization[0]);
   if(own(m,'contexts'))pack.contexts=m.contexts.map(path=>parse(info.read(path),path));
   if(own(m,'contextVersions'))pack.contextVersions=m.contextVersions.map(path=>parse(info.read(path),path));
+  if(own(m,'sourceVersions'))pack.sourceVersions=m.sourceVersions.map(path=>parse(info.read(path),path));
+  if(own(m,'citations'))pack.citations=m.citations.map(path=>parse(info.read(path),path));
   await validateV2(pack);
   if(!pack.exchange.origin)pack.exchange.origin=directoryDescriptor(snapshot);
   // The exchange file is deliberately excluded to prevent recursive snapshots.
@@ -427,6 +431,10 @@ async function directoryFromV2(pack){
   updateListed(snapshot,manifest,'views',pack.views,item=>item.id);
   updateListed(snapshot,manifest,'contexts',pack.contexts,item=>item.context?.id);
   updateListed(snapshot,manifest,'contextVersions',pack.contextVersions,item=>`${item.context?.id}@${item.context?.version}`);
+  // sourceVersions/citations are identity-preserving resources; their structure is validated
+  // by the workspace layer, the exchange only has to keep every resource verbatim.
+  updateListed(snapshot,manifest,'sourceVersions',pack.sourceVersions,item=>item&&typeof item.sourceId==='string'&&typeof item.versionId==='string'?`${item.sourceId}@${item.versionId}`:undefined);
+  updateListed(snapshot,manifest,'citations',pack.citations,item=>item&&typeof item.id==='string'?item.id:undefined);
   if(own(pack,'organization')){
     const path=manifest.organization?.[0]??uniquePath(snapshot,'data/organization/organization.json');
     setResource(snapshot,path,pack.organization);manifest.organization=[path];
