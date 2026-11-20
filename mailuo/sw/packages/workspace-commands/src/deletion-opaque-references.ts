@@ -53,6 +53,8 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     return object(field)&&typeof field.dataType==='string'?field.dataType:undefined;
   }
   function knownTextOrScopedIdentity(path:readonly string[],isKey:boolean,id:string):boolean{
+    if(!isKey&&path.length===5&&path[0]==='relations'&&path[2]==='fields'&&path[3]==='source_ids'&&
+      /^(0|[1-9]\d*)$/.test(path[4]??'')&&declaredField(path.slice(0,4))==='array')return true;
     const field=declaredField(path);
     if(field){
       if(isKey)return true; // This is a declared field name, not an object reference.
