@@ -35,9 +35,9 @@ async function run(){
       await buttons('更新当前记录').click();
       await buttons('关闭编辑面板').click();
     }
-    async function download(){
-      const ready=page.waitForEvent('download');
-      await buttons('导出 ZIP').click();
+    async function download(workspacePage=page){
+      const ready=workspacePage.waitForEvent('download');
+      await workspacePage.getByRole('button',{name:'导出 ZIP',exact:true}).click();
       const file=await ready;
       return (await decodePackArchiveV2(fs.readFileSync(await file.path()))).raw;
     }
@@ -53,29 +53,31 @@ async function run(){
     await edit('甲 · 首次校订','甲 · 二次校订');
     await buttons('版本快照').click();
     await menu.getByRole('button',{name:'预览恢复 首次校订稿',exact:true}).click();
-    await menu.getByText(/将在新工作区打开/).waitFor();
+    await menu.getByText(/将从.*创建新工作区/).waitFor();
     await menu.getByText(/记录.*修改 1/).waitFor();
     if(evidence){
       fs.mkdirSync(evidence,{recursive:true});
       await page.screenshot({path:path.join(evidence,'local-checkpoint-preview.png')});
     }
-    await Promise.all([page.waitForURL(url=>url.href!==original),menu.getByRole('button',{name:'恢复到新工作区'}).click()]);
-    const restored=await download();
+    await menu.getByRole('button',{name:'恢复到新工作区'}).click();
+    const [restoredPage]=await Promise.all([page.context().waitForEvent('page'),
+      menu.getByRole('link',{name:'打开恢复的工作区（新标签页）'}).click()]);
+    assert.equal(page.url(),original);
+    const restored=await download(restoredPage);
     assert.equal(restored.records[0].fields.name,'甲 · 首次校订');
     assert.deepEqual(restored.relations,fixture.relations);
     assert.deepEqual(restored.views,fixture.views);
     assert.deepEqual(restored.citations,fixture.citations);
     assert.deepEqual(restored.sourceVersions,fixture.sourceVersions);
-    await buttons('撤销').click();
-    assert.equal((await download()).records[0].fields.name,'甲');
-    await buttons('重做').click();
-    assert.equal((await download()).records[0].fields.name,'甲 · 首次校订');
-    await buttons('返回工作区首页').click();
-    const workspaces=page.getByRole('region',{name:'已保存的工作区'});
+    await restoredPage.getByRole('button',{name:'撤销',exact:true}).click();
+    assert.equal((await download(restoredPage)).records[0].fields.name,'甲');
+    await restoredPage.getByRole('button',{name:'重做',exact:true}).click();
+    assert.equal((await download(restoredPage)).records[0].fields.name,'甲 · 首次校订');
+    await restoredPage.getByRole('button',{name:'返回工作区首页',exact:true}).click();
+    const workspaces=restoredPage.getByRole('region',{name:'已保存的工作区'});
     await workspaces.getByRole('link',{name:'首次校订稿（恢复）',exact:true}).waitFor();
     await workspaces.getByRole('link',{name:'独立快照测试',exact:true}).click();
-    assert.equal((await download()).records[0].fields.name,'甲 · 二次校订');
-    await buttons('版本快照').click();
+    assert.equal((await download(restoredPage)).records[0].fields.name,'甲 · 二次校订');
     await menu.getByRole('button',{name:'预览恢复 恢复前 · 首次校订稿',exact:true}).waitFor();
     await menu.getByLabel('选择快照文件',{exact:true}).setInputFiles({name:'首稿.zip',mimeType:'application/zip',buffer:exported});
     await menu.getByText('已导入「首次校订稿」').waitFor();

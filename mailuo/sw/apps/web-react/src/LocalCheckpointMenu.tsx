@@ -1,5 +1,5 @@
 import {useRef,useState,type ChangeEvent} from 'react';
-import {createLocalSnapshot,exportLocalSnapshot,importLocalSnapshot,listLocalSnapshots,previewLocalSnapshotRestore,
+import {createLocalSnapshot,exportLocalSnapshot,importLocalSnapshot,listLocalSnapshots,previewLocalSnapshotRestore,restoreLocalSnapshot,
   type LocalSnapshotInfo,type LocalSnapshotPreview} from './local-snapshots';
 import type {Workspace} from './workspace';
 
@@ -19,12 +19,13 @@ function downloadSnapshot(data:string|Uint8Array,name:string){
   window.setTimeout(()=>URL.revokeObjectURL(link.href),2000);
 }
 
-export function LocalCheckpointMenu({disabled,prepare,onRestore}:{
-  disabled:boolean;prepare:()=>Promise<Workspace>;onRestore:(preview:LocalSnapshotPreview)=>Promise<void>;
+export function LocalCheckpointMenu({disabled,getWorkspace}:{
+  disabled:boolean;getWorkspace:()=>Workspace;
 }){
   const [open,setOpen]=useState(false);
   const [list,setList]=useState<LocalSnapshotInfo[]>([]);
   const [preview,setPreview]=useState<LocalSnapshotPreview>();
+  const [restored,setRestored]=useState<{href:string;name:string}>();
   const [name,setName]=useState('');
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
@@ -33,7 +34,7 @@ export function LocalCheckpointMenu({disabled,prepare,onRestore}:{
 
   async function run(action:()=>Promise<void>){
     if(disabled||busy)return;
-    setBusy(true);setError('');setNotice('');
+    setBusy(true);setError('');setNotice('');setRestored(undefined);
     try{await action();}
     catch(problem){
       const message=problem instanceof Error?problem.message:String(problem);
@@ -61,7 +62,7 @@ export function LocalCheckpointMenu({disabled,prepare,onRestore}:{
     {open&&!disabled&&<section className="checkpoint-popup" aria-label="版本快照">
       <label className="field">快照名称<input maxLength={120} value={name} onChange={event=>setName(event.target.value)}/></label>
       <button type="button" disabled={disabled||busy||!name.trim()} onClick={()=>void run(async()=>{
-        const saved=await createLocalSnapshot(await prepare(),name);
+        const saved=await createLocalSnapshot(getWorkspace(),name);
         setName('');setPreview(undefined);await refresh();setNotice(`已保存「${saved.name}」`);
       })}>保存命名快照</button>
       <button type="button" disabled={disabled||busy} onClick={()=>upload.current?.click()}>导入快照</button>
@@ -69,13 +70,13 @@ export function LocalCheckpointMenu({disabled,prepare,onRestore}:{
       {list.map(item=><div className="checkpoint-entry" key={item.id}>
         <button type="button" disabled={disabled||busy} onClick={()=>void run(async()=>{
           setPreview(undefined);
-          setPreview(await previewLocalSnapshotRestore(await prepare(),item.id));
+          setPreview(await previewLocalSnapshotRestore(getWorkspace(),item.id));
         })}>预览恢复 {item.name}</button>
         <button type="button" disabled={disabled||busy} aria-label={`导出快照 ${item.name}`}
           onClick={()=>void run(async()=>downloadSnapshot(await exportLocalSnapshot(item.id,'archive'),item.name))}>导出 ZIP</button>
       </div>)}
       {preview&&<div className="checkpoint-restoration">
-        <p>将在新工作区打开「{preview.snapshot.name}」。原工作区和恢复前快照继续保留。</p>
+        <p>将从「{preview.snapshot.name}」创建新工作区。当前标签页可继续编辑。</p>
         {preview.changes.length?<ul>{preview.changes.map(change=><li key={change.resource}>
           {Object.hasOwn(labels,change.resource)?labels[change.resource]:'扩展数据'}
           {change.added?.length?` · 增加 ${change.added.length}`:''}
@@ -83,9 +84,13 @@ export function LocalCheckpointMenu({disabled,prepare,onRestore}:{
           {change.updated?.length?` · 修改 ${change.updated.length}`:''}
           {change.reordered?' · 顺序变化':''}
         </li>)}</ul>:<p>当前内容与快照一致。</p>}
-        <button type="button" className="primary" disabled={disabled||busy} onClick={()=>void run(()=>onRestore(preview))}>恢复到新工作区</button>{' '}
+        <button type="button" className="primary" disabled={disabled||busy} onClick={()=>void run(async()=>{
+          const result=await restoreLocalSnapshot(preview,getWorkspace);
+          setRestored({href:result.href,name:result.name});setPreview(undefined);await refresh();
+        })}>恢复到新工作区</button>{' '}
         <button type="button" disabled={busy} onClick={()=>setPreview(undefined)}>取消恢复</button>
       </div>}
+      {restored&&<p role="status">已创建「{restored.name}」。<a href={restored.href} target="_blank" rel="noopener">打开恢复的工作区（新标签页）</a></p>}
       {notice&&<p role="status">{notice}</p>}
       {error&&<p role="alert">{error}</p>}
     </section>}
