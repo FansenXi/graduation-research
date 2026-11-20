@@ -63,7 +63,17 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
     throw Error('invalid citation index');
   const selected=input.selectedNodeDisplayIds.map(id=>config.nodeDisplays.find(node=>node.id===id));
   if(selected.some(node=>!node))throw Error('selected node display is missing');
+  const styleInspection=inspectAuthoredStyles(view);
+  const styles=styleInspection.status==='authored'?styleInspection.config:undefined;
   const targets=new Map<string,{layer:AuthoredLayer;isNew:boolean}>(),layerIds=new Set(config.layers.map(layer=>layer.id));
+  // Reserve unresolved style references as well as live targets: assigning a
+  // stale reference to a new object would silently attach someone else's style.
+  for(const node of config.nodeDisplays)layerIds.add(node.layerId);
+  for(const display of config.relationDisplays)layerIds.add(display.layerId);
+  for(const scope of [styles?.node,styles?.edge]){
+    for(const layer of scope?.layers??[])layerIds.add(layer.layerId);
+    for(const rule of scope?.rules??[])if(rule.match.layerId)layerIds.add(rule.match.layerId);
+  }
   for(const target of input.targets){
     if(!config.layers.some(item=>item.id===target.sourceLayerId)||targets.has(target.sourceLayerId))throw Error('unknown or duplicate source layer');
     if(target.newLayer!==undefined&&target.existingLayerId!==undefined||target.newLayer===undefined&&target.existingLayerId===undefined)
@@ -81,12 +91,15 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
   }
   if(new Set(selected.map(node=>node!.layerId)).size!==targets.size||selected.some(node=>!targets.has(node!.layerId)))
     throw Error('each selected source layer requires exactly one target');
-  const styleInspection=inspectAuthoredStyles(view);
-  const styles=styleInspection.status==='authored'?styleInspection.config:undefined;
   const used:Record<CopyIdKind,Set<string>>={
-    'node-display':new Set(config.nodeDisplays.map(item=>item.id)),relation:new Set(graph.relations.keys()),
-    'relation-display':new Set(config.relationDisplays.map(item=>item.id)),
-    branch:new Set(config.relationDisplays.flatMap(item=>item.branches.map(branch=>branch.id))),
+    'node-display':new Set([...config.nodeDisplays.map(item=>item.id),
+      ...config.relationDisplays.flatMap(item=>item.branches.map(branch=>branch.nodeDisplayId)),
+      ...(config.transitions??[]).flatMap(item=>[item.upperNodeDisplayId,item.lowerNodeDisplayId]),
+      ...styles?.node?.displays?.map(item=>item.nodeDisplayId)??[]]),
+    relation:new Set([...graph.relations.keys(),...config.relationDisplays.map(item=>item.relationId)]),
+    'relation-display':new Set([...config.relationDisplays.map(item=>item.id),...styles?.edge?.displays?.map(item=>item.displayId)??[]]),
+    branch:new Set([...config.relationDisplays.flatMap(item=>item.branches.map(branch=>branch.id)),
+      ...styles?.edge?.displays?.flatMap(item=>(item.branches??[]).map(branch=>branch.branchId))??[]]),
     transition:new Set((config.transitions??[]).map(item=>item.id)),
     'node-style-rule':new Set(styles?.node?.rules?.map(item=>item.id)),
     'edge-style-rule':new Set(styles?.edge?.rules?.map(item=>item.id)),

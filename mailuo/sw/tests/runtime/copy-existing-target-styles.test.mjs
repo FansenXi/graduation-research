@@ -186,6 +186,10 @@ test('new display, relation display and branch IDs cannot adopt stale style refe
     ['relation-display',w=>w.views[0].authoredStyles.edge.displays.push({displayId:'copy:relation-display:1',style:{color:'#ff0000'}})],
     ['branch',w=>w.views[0].authoredStyles.edge.displays.find(item=>item.displayId==='display:target').branches.push(
       {branchId:'copy:branch:1',style:{color:'#ff0000'}})],
+    ['node-display',w=>{w.views[0].authoredDisplay.transitions=[{id:'orphan-transition',
+      upperNodeDisplayId:'copy:node-display:1',lowerNodeDisplayId:'node:a:people'}];}],
+    ['relation',w=>w.views[0].authoredDisplay.relationDisplays.push({id:'orphan-display',relationId:'copy:relation:1',
+      layerId:'layer:target',branches:[]})],
   ];
   for(const [kind,change] of cases){
     const before=sample();change(before);const snapshot=structuredClone(before);
@@ -198,6 +202,8 @@ test('a new layer ID cannot adopt a stale layer default or layer-specific rule',
   for(const change of [
     w=>w.views[0].authoredStyles.node.layers.push({layerId:'layer:copy',style:{fill:'#ff0000'}}),
     w=>w.views[0].authoredStyles.edge.rules.push({id:'orphan-rule',priority:9,match:{layerId:'layer:copy'},style:{opacity:0.9}}),
+    w=>w.views[0].authoredDisplay.nodeDisplays.push({id:'node:orphan',entityId:'person:c',layerId:'layer:copy'}),
+    w=>w.views[0].authoredDisplay.relationDisplays.push({id:'display:orphan',relationId:'relation:target',layerId:'layer:copy',branches:[]}),
   ]){
     const before=sample();change(before);const snapshot=structuredClone(before);
     const req={...request,targets:[{sourceLayerId:'layer:letters',newLayer:{id:'layer:copy',name:'副本',visible:true}}]};
