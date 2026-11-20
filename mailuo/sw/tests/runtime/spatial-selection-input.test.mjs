@@ -29,3 +29,45 @@ test('a quick Ctrl click is a separate additive tap even beside the previous cli
     {point:{x:27,y:20},type:'mouse',modifiers:{additive:false}}]);
   handle.dispose();
 });
+
+test('node drag emits a preview and one commit while suppressing camera pan and tap',()=>{
+  const host=new EventSource(),win=new EventSource(),calls=[];globalThis.window=win;
+  const handle=attachGestures(host,{getMotion:()=>({}),callbacks:{zoom:()=>{},pan:()=>calls.push('pan'),orbit:()=>{},interrupt:()=>{},
+    beginNodeDrag:(point)=>{calls.push(['begin',point]);return true;},
+    moveNodeDrag:(point)=>calls.push(['move',point]),endNodeDrag:(commit)=>calls.push(['end',commit]),tap:()=>calls.push('tap')}});
+  const event=(x,y)=>({target:host,pointerType:'mouse',pointerId:1,button:0,clientX:x,clientY:y,ctrlKey:false,metaKey:false,shiftKey:false});
+  host.fire('pointerdown',event(20,20));win.fire('pointermove',event(40,30));win.fire('pointerup',event(40,30));
+  assert.deepEqual(calls,[['begin',{x:20,y:20}],['move',{x:40,y:30}],['end',true]]);
+  handle.dispose();
+});
+
+test('a cancelled node drag discards the preview and never commits',()=>{
+  const host=new EventSource(),win=new EventSource(),calls=[];globalThis.window=win;
+  const handle=attachGestures(host,{getMotion:()=>({}),callbacks:{zoom:()=>{},pan:()=>calls.push('pan'),orbit:()=>{},interrupt:()=>{},
+    beginNodeDrag:()=>true,moveNodeDrag:()=>calls.push('move'),endNodeDrag:commit=>calls.push(['end',commit])}});
+  const event=(x)=>({target:host,pointerType:'mouse',pointerId:1,button:0,clientX:x,clientY:20,ctrlKey:false,metaKey:false,shiftKey:false});
+  host.fire('pointerdown',event(20));win.fire('pointermove',event(40));win.fire('pointercancel',event(40));
+  assert.deepEqual(calls,['move',['end',false]]);handle.dispose();
+});
+
+test('a click on a movable node still selects and an explicit cancellation drops a drag',()=>{
+  const host=new EventSource(),win=new EventSource(),calls=[];globalThis.window=win;
+  const handle=attachGestures(host,{getMotion:()=>({}),callbacks:{zoom:()=>{},pan:()=>calls.push('pan'),orbit:()=>{},interrupt:()=>{},
+    beginNodeDrag:()=>true,moveNodeDrag:()=>calls.push('move'),endNodeDrag:commit=>calls.push(['end',commit]),tap:()=>calls.push('tap')}});
+  const event=(id,x)=>({target:host,pointerType:'mouse',pointerId:id,button:0,clientX:x,clientY:20,ctrlKey:false,metaKey:false,shiftKey:false});
+  host.fire('pointerdown',event(1,20));win.fire('pointerup',event(1,20));
+  assert.deepEqual(calls,[['end',false],'tap']);
+  calls.length=0;
+  host.fire('pointerdown',event(2,20));win.fire('pointermove',event(2,40));handle.cancelInteraction();win.fire('pointerup',event(2,40));
+  assert.deepEqual(calls,['move',['end',false]]);handle.dispose();
+});
+
+test('a second pointer cancels the pending node drag before a pinch can start',()=>{
+  const host=new EventSource(),win=new EventSource(),calls=[];globalThis.window=win;
+  const handle=attachGestures(host,{getMotion:()=>({}),callbacks:{zoom:()=>calls.push('zoom'),pan:()=>{},orbit:()=>{},interrupt:()=>{},
+    beginNodeDrag:()=>true,moveNodeDrag:()=>calls.push('move'),endNodeDrag:commit=>calls.push(['end',commit]),tap:()=>calls.push('tap')}});
+  const event=(id,x)=>({target:host,pointerType:'touch',pointerId:id,button:0,clientX:x,clientY:20,ctrlKey:false,metaKey:false,shiftKey:false});
+  host.fire('pointerdown',event(1,20));win.fire('pointermove',event(1,40));host.fire('pointerdown',event(2,80));
+  win.fire('pointerup',event(2,80));win.fire('pointerup',event(1,40));
+  assert.deepEqual(calls,['move',['end',false]]);handle.dispose();
+});

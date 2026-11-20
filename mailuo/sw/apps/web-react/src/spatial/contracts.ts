@@ -240,6 +240,11 @@ export interface CanvasPlacement {
   renderId?:string;
   onPlace:(position:{x:number;y:number}|null)=>void;
 }
+export interface CanvasNodeDrag {
+  begin:(recordId:string,renderId:string,point:{x:number;y:number})=>boolean;
+  move:(point:{x:number;y:number})=>void;
+  end:(commit:boolean)=>void;
+}
 
 export interface SpatialCanvasProps {
   viewScopeId?:string;
@@ -261,6 +266,7 @@ export interface SpatialCanvasProps {
   handleRef:{current:SpatialHandle|null};
   onSelect:(recordId:string|null,renderId?:string,additive?:boolean)=>void;
   placement?:CanvasPlacement;
+  nodeDrag?:CanvasNodeDrag;
   selectedRelationId?:string|null;
   selectedRelationRenderId?:string|null;
   relationIds?:ReadonlySet<string>;
@@ -303,6 +309,7 @@ export interface SpatialWorkspaceProps {
   reducedMotion:boolean;
   onSelect:(recordId:string|null,renderId?:string,additive?:boolean)=>void;
   placement?:CanvasPlacement;
+  nodeDrag?:CanvasNodeDrag;
   selectedRelationId?:string|null;
   selectedRelationRenderId?:string|null;
   onSelectRelation?:SelectRelationLine;

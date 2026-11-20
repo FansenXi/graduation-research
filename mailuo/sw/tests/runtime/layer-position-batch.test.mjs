@@ -76,3 +76,14 @@ test('group displacement uses the current layout coordinates and requires one la
   assert.throws(()=>viewEngine.planNodeDisplayOffset(view.view,['node:a:letters','node:a:people'],current,{x:1,y:1}),/layer/i);
   assert.throws(()=>viewEngine.planNodeDisplayOffset(view.view,['node:a:letters','node:b:letters'],new Map(),{x:1,y:1}),/position/i);
 });
+
+test('drag preview moves only selected render instances and never changes stored positions',()=>{
+  assert.equal(typeof viewEngine.previewNodeDisplayOffset,'function');
+  const base=new Map([['render:a',{x:10,y:20}],['render:b',{x:110,y:20}],['render:other',{x:70,y:60}]]);
+  const before=structuredClone(base);
+  const preview=viewEngine.previewNodeDisplayOffset(base,['render:a','render:b'],{x:25,y:-5});
+  assert.deepEqual(preview,new Map([['render:a',{x:35,y:15}],['render:b',{x:135,y:15}],['render:other',{x:70,y:60}]]));
+  assert.deepEqual(base,before);
+  assert.throws(()=>viewEngine.previewNodeDisplayOffset(base,['render:a','missing'],{x:1,y:1}),/position/i);
+  assert.deepEqual(base,before);
+});

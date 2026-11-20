@@ -153,6 +153,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       contextEntryId={props.contextEntryId}
       onSelect={props.onSelect}
       placement={props.placement}
+      nodeDrag={props.nodeDrag}
       selectedRelationId={props.selectedRelationId}
       selectedRelationRenderId={props.selectedRelationRenderId}
       relationIds={relationIds}

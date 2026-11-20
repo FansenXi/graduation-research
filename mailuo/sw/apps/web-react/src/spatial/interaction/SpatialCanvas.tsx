@@ -415,7 +415,17 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       }
       return best;
     };
-    let lastTap:string|null=null;
+    let lastTap:string|null=null,dragPlane:Plane|undefined;
+    const onDragPlane=(point:{x:number;y:number})=>{
+      const rig=rigRef.current,adapter=adapterRef.current;
+      if(!rig||!adapter||!dragPlane)return null;
+      const ray=new Raycaster();
+      ray.setFromCamera(new Vector2(2*point.x/Math.max(1,container.clientWidth)-1,
+        1-2*point.y/Math.max(1,container.clientHeight)),rig.camera);
+      const intersection=ray.ray.intersectPlane(dragPlane,new Vector3());
+      if(!intersection)return null;
+      return {x:intersection.x/adapter.spatialConfig.unitScale,y:-intersection.y/adapter.spatialConfig.unitScale};
+    };
     const tap=(point:{x:number;y:number},double=false,additive=false)=>{
       const current=propsRef.current;
       if(current.placement){
@@ -457,6 +467,19 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         pan:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.panBy(dx,dy);},
         orbit:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.orbitBy(dx,dy);},
         interrupt:()=>{rigRef.current?.interrupt();},
+        beginNodeDrag:(point,_pointerType,modifiers)=>{
+          if(modifiers.additive)return false;
+          const drag=propsRef.current.nodeDrag,hit=drag&&resolveTap(point);
+          const node=hit?adapterRef.current?.projection.nodes.find(candidate=>candidate.renderId===hit):undefined;
+          const frame=hit?runtimeRef.current.frames.get(hit):undefined;
+          if(!drag||!hit||!node?.entityId||node.kind!=='record'||!frame)return false;
+          dragPlane=new Plane(new Vector3(0,0,1),-frame.position[2]);
+          const position=onDragPlane(point);
+          if(!position||!drag.begin(node.entityId,hit,position)){dragPlane=undefined;return false;}
+          return true;
+        },
+        moveNodeDrag:point=>{const position=onDragPlane(point);if(position)propsRef.current.nodeDrag?.move(position);},
+        endNodeDrag:commit=>{dragPlane=undefined;propsRef.current.nodeDrag?.end(commit);},
         tap:(point,_pointerType,modifiers)=>tap(point,false,modifiers.additive),
         doubleTap:point=>tap(point,true),
         onGestureState:kind=>{container.dataset.gesture=kind;},
@@ -468,6 +491,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       handle.dispose();
     };
   },[]);
+  useEffect(()=>{
+    if(!props.nodeDrag)return;
+    const cancel=(event:KeyboardEvent)=>{if(event.key==='Escape')gesturesRef.current?.cancelInteraction();};
+    window.addEventListener('keydown',cancel);return ()=>window.removeEventListener('keydown',cancel);
+  },[!!props.nodeDrag]);
 
   // ------------------------------------------------------------------ frame statistics
 

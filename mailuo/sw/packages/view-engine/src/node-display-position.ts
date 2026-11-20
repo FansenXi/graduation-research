@@ -4,6 +4,21 @@ import {inspectAuthoredDisplay} from './authored-display.js';
 export interface NodeDisplayPositionItem {id:string;position:{x:number;y:number}|null;}
 export interface NodeDisplayPositionOp {type:'node-displays.position';layerId:string;items:NodeDisplayPositionItem[];}
 
+/** Compute a transient drag preview without changing the prepared layout or authored data. */
+export function previewNodeDisplayOffset(base:ReadonlyMap<string,{x:number;y:number}>,renderIds:readonly string[],delta:{x:number;y:number}):Map<string,{x:number;y:number}>{
+  if(!renderIds.length||new Set(renderIds).size!==renderIds.length)throw Error('select distinct render instances');
+  if(!Number.isFinite(delta.x)||!Number.isFinite(delta.y))throw Error('offset must have finite coordinates');
+  const result=new Map([...base].map(([id,position])=>[id,{...position}]));
+  for(const id of renderIds){
+    const position=base.get(id);
+    if(!position||!Number.isFinite(position.x)||!Number.isFinite(position.y))throw Error(`current position for ${id} is unavailable`);
+    const next={x:position.x+delta.x,y:position.y+delta.y};
+    if(!Number.isFinite(next.x)||!Number.isFinite(next.y))throw Error('target positions must be finite');
+    result.set(id,next);
+  }
+  return result;
+}
+
 /** Capture current automatic or manual coordinates before applying a group displacement. */
 export function planNodeDisplayOffset(view:ViewDefinition,ids:readonly string[],current:ReadonlyMap<string,{x:number;y:number}>,delta:{x:number;y:number}):NodeDisplayPositionOp{
   const inspection=inspectAuthoredDisplay(view);

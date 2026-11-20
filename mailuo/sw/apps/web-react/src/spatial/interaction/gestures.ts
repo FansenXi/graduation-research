@@ -14,7 +14,7 @@ import type {MotionConfig} from '../contracts.js';
  */
 
 export interface GesturePoint {x:number;y:number;}
-export type GestureKind='idle'|'pan'|'orbit'|'pinch';
+export type GestureKind='idle'|'pan'|'orbit'|'pinch'|'node-drag';
 
 export interface GestureCallbacks {
   /** Geometric zoom factor (>1 zooms out) anchored on a CSS-pixel point inside the canvas. */
@@ -25,6 +25,10 @@ export interface GestureCallbacks {
   orbit:(dx:number,dy:number)=>void;
   /** Called whenever a new interaction starts; cancels cinematic camera moves. */
   interrupt:()=>void;
+  /** Return true only when the pointer starts on an editable node. */
+  beginNodeDrag?:(point:GesturePoint,pointerType:string,modifiers:{additive:boolean})=>boolean;
+  moveNodeDrag?:(point:GesturePoint)=>void;
+  endNodeDrag?:(commit:boolean)=>void;
   /** Single tap (click without drag, no double-tap). Blank taps are resolved by the caller via picking. */
   tap?:(point:GesturePoint,pointerType:string,modifiers:{additive:boolean})=>void;
   /** Second tap in a double-click or double-tap sequence. */
@@ -47,6 +51,7 @@ export interface GestureHandle {
   isEnabled:()=>boolean;
   /** True while a camera drag / pinch is active. */
   isInteracting:()=>boolean;
+  cancelInteraction:()=>void;
 }
 
 const CLICK_MOVE_THRESHOLD=4;
@@ -83,6 +88,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
   let lastTapAt=0,lastTapX=0,lastTapY=0;
   let suppressClicksUntil=0;
   let pinchDistance=0,pinchMidX=0,pinchMidY=0;
+  let dragCandidate=false,dragActive=false;
   const previousTouchAction=dom.style.touchAction;
   const previousUserSelect=dom.style.userSelect;
   // Kept for callers that need to know whether pointer input is paused (e.g. while a modal is open).
@@ -98,6 +104,8 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
   }
 
   function resetInteraction():void{
+    if(dragCandidate)callbacks.endNodeDrag?.(false);
+    dragCandidate=false;dragActive=false;
     pointers.clear();
     primaryPointer=null;
     pinchDistance=0;
@@ -125,6 +133,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     if(guard(event))return;
     // Always cancel page scroll / browser zoom while over the canvas. This listener is non-passive.
     event.preventDefault();
+    if(dragCandidate)return;
     const delta=normalizeWheel(event);
     if(Math.abs(delta)<.01)return;
     const config=motion();
@@ -148,11 +157,14 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
       startedAt=now();
       movedDistance=0;
       const orbit=event.button===2||(event.button===0&&event.shiftKey);
-      setMode(orbit?'orbit':'pan');
+      dragCandidate=!orbit&&event.button===0&&callbacks.beginNodeDrag?.(localPoint(event.clientX,event.clientY),event.pointerType,{additive:event.ctrlKey||event.metaKey})===true;
+      dragActive=false;
+      setMode(dragCandidate?'node-drag':orbit?'orbit':'pan');
       callbacks.interrupt();
       return;
     }
     if(pointers.size===2){
+      if(dragCandidate){callbacks.endNodeDrag?.(false);dragCandidate=false;dragActive=false;}
       const [first,second]=[...pointers.values()];
       pinchDistance=Math.hypot(second.x-first.x,second.y-first.y);
       pinchMidX=(first.x+second.x)/2;
@@ -195,6 +207,10 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     lastX=event.clientX;
     lastY=event.clientY;
     movedDistance=Math.max(movedDistance,Math.hypot(event.clientX-startX,event.clientY-startY));
+    if(dragCandidate){
+      if(movedDistance>CLICK_MOVE_THRESHOLD){dragActive=true;callbacks.moveNodeDrag?.(localPoint(event.clientX,event.clientY));}
+      return;
+    }
     if(dx===0&&dy===0)return;
     if(mode==='orbit')callbacks.orbit(dx,dy);
     else callbacks.pan(dx,dy);
@@ -226,6 +242,11 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     const wasGesture=mode==='pinch'||hadMultiplePointers;
     primaryPointer=null;
     setMode('idle');
+    if(dragCandidate&&wasPrimary){
+      const commit=allowTap&&dragActive;
+      callbacks.endNodeDrag?.(commit);dragCandidate=false;dragActive=false;
+      if(commit){lastTapAt=0;suppressClicks();return;}
+    }
     const isTap=allowTap&&event.button===0&&wasPrimary&&!wasGesture&&dragDistance<=CLICK_MOVE_THRESHOLD&&gestureDuration<=CLICK_MAX_MS;
     if(!isTap){
       suppressClicks();
@@ -297,7 +318,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     dispose(){
       if(disposed)return;
       disposed=true;
-      pointers.clear();
+      resetInteraction();
       dom.removeEventListener('wheel',onWheel);
       dom.removeEventListener('pointerdown',onPointerDown);
       dom.removeEventListener('click',onNativeClick,true);
@@ -313,5 +334,6 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     setEnabled,
     isEnabled:()=>enabled&&!disposed,
     isInteracting:()=>mode!=='idle',
+    cancelInteraction(){resetInteraction();suppressClicks();},
   };
 }
