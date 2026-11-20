@@ -158,6 +158,31 @@ async function main(){
     },'/@fs/'+path.join(root,'packages/project-files/src/index.ts').replaceAll('\\','/'));
     assert.deepEqual(recovered,{dirty:true,name:'再次修改'});
     await picked.context.close();
+    const changing=await pageWithPicker(true),changingPage=changing.page;
+    await changingPage.evaluate(()=>window.prepareHandle());
+    await changingPage.getByRole('button',{name:'打开项目',exact:true}).click();
+    await changingPage.getByText('合成研究',{exact:true}).waitFor();
+    await changingPage.evaluate(()=>Object.defineProperty(window,'showOpenFilePicker',{configurable:true,value:()=>new Promise(resolve=>{
+      window.finishPicker=()=>resolve([window.testProjectHandle]);
+    })}));
+    await changingPage.getByRole('button',{name:'打开项目',exact:true}).click();
+    await changingPage.waitForFunction(()=>typeof window.finishPicker==='function');
+    await changingPage.getByRole('button',{name:'修改对象名称'}).click();
+    await changingPage.evaluate(()=>window.finishPicker());
+    await changingPage.getByRole('alert').filter({hasText:'选择文件时发生变化'}).waitFor({timeout:5000});
+    assert.equal(await changingPage.getByLabel('当前对象').textContent(),'页面修改');
+    await changingPage.getByText('有未保存修改',{exact:true}).waitFor();
+    await changing.context.close();
+    const changingFallback=await pageWithPicker(false),fallbackPage=changingFallback.page;
+    await fallbackPage.getByRole('button',{name:'打开项目',exact:true}).click();
+    await fallbackPage.locator('input[type=file]').setInputFiles({name:'one.mlproj',mimeType:'application/zip',buffer:project});
+    await fallbackPage.getByText('合成研究',{exact:true}).waitFor();
+    await fallbackPage.getByRole('button',{name:'打开项目',exact:true}).click();
+    await fallbackPage.getByRole('button',{name:'修改对象名称'}).click();
+    await fallbackPage.locator('input[type=file]').setInputFiles({name:'two.mlproj',mimeType:'application/zip',buffer:project});
+    await fallbackPage.getByRole('alert').filter({hasText:'选择文件时发生变化'}).waitFor();
+    assert.equal(await fallbackPage.getByLabel('当前对象').textContent(),'页面修改');
+    await changingFallback.context.close();
     const concurrent=await pageWithPicker(true),slow=concurrent.page;
     await slow.evaluate(async()=>{
       await window.prepareHandle();const original=window.testProjectHandle;
@@ -181,7 +206,7 @@ async function main(){
     const savedEarlier=Buffer.from(await slow.evaluate(async()=>Array.from(new Uint8Array(await (await window.testProjectHandle.getFile()).arrayBuffer()))));
     assert.equal((await codec.decodeProject(savedEarlier)).workspace.records[0].fields.name,'页面修改');
     await concurrent.context.close();
-    console.log('PASS project controls: fallback, V3 rejection, snapshots, downloads, OPFS save, conflict, draft and concurrent edits');
+    console.log('PASS project controls: fallback, V3 rejection, snapshots, downloads, OPFS save, conflict, draft and selection/save races');
   }finally{
     await browser?.close();if(server.exitCode===null){const exited=once(server,'exit');server.kill();await exited;}
   }

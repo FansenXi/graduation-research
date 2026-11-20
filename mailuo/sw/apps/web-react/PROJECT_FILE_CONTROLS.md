@@ -2,7 +2,7 @@
 
 `ProjectFileControls` 和 `BrowserProjectBinding` 是独立实现，尚未接入主界面。控件使用 #94 的 `mailuo-project` 1 / V2 工作区 codec，打开时选中清单中声明的默认视图；V3、ZIP 3 和待补全关系需要统一版本分派后再接入。
 
-宿主传入当前 `workspace`、`workspaceRevision`、`activeProjectSessionId` 与 `onOpen`。每次会持久化的图或视图修改都必须让 `workspaceRevision` 单调递增且不复用旧值，包括原地修改编辑器对象的操作。`onOpen(workspace, details)` 须接纳传入的工作区对象，并保存 `details.sessionId` 作为当前项目会话标识；切换到其他工作区时清除该标识。`details.readOnly` 为 `true` 时，宿主必须禁用该工作区的编辑入口。这个状态目前用于含未验证命名快照的项目，作者仍可下载原项目字节。
+宿主传入当前 `workspace`、`workspaceRevision`、`activeProjectSessionId` 与 `onOpen`。每次会持久化的图或视图修改都必须让 `workspaceRevision` 单调递增且不复用旧值，包括原地修改编辑器对象的操作。`onOpen(workspace, details)` 须同步接纳传入的工作区对象，并保存 `details.sessionId` 作为当前项目会话标识；切换到其他工作区时清除该标识。选择文件和读取期间若工作区修订发生变化，控件会保留当前工作区并要求重新操作。`details.readOnly` 为 `true` 时，宿主必须禁用该工作区的编辑入口。这个状态目前用于含未验证命名快照的项目，作者仍可下载原项目字节。
 
 `onDirtyChange(dirty)` 供宿主拦截自己的切换、返回和关闭操作。控件管理从自身「打开项目」入口发起的切换，并在有未保存修改时注册浏览器关闭提示；宿主自己的导航仍须处理该回调。下载项目副本只请求浏览器下载，不绑定源文件，也不清除未保存状态。
 

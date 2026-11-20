@@ -10,8 +10,8 @@ export interface ProjectFileControlsProps {
   workspaceRevision:number;
   /** Set to the sessionId supplied by onOpen; clear when changing workspaces elsewhere. */
   activeProjectSessionId?:string;
-  /** The host adopts this exact workspace and disables editing if readOnly is true. */
-  onOpen:(workspace:Workspace,details:ProjectOpenDetails)=>void|Promise<void>;
+  /** The host synchronously adopts this workspace and disables editing if readOnly is true. */
+  onOpen:(workspace:Workspace,details:ProjectOpenDetails)=>void;
   onDirtyChange?:(dirty:boolean)=>void;
   disabled?:boolean;
 }
@@ -23,6 +23,7 @@ function downloadName(name:string,suffix=''):string{
 function detail(error:unknown):string{return error instanceof Error?error.message:String(error);}
 function openFailure(error:unknown):string{
   const message=detail(error);
+  if(message.includes('选择文件时发生变化'))return message;
   if(/unsupported|invalid archive|archive size invalid/i.test(message))return '无法打开项目：文件格式或版本不受支持。';
   if(/checksum|CRC|size mismatch/i.test(message))return '无法打开项目：文件内容校验未通过。';
   return '无法打开项目，请检查文件后重试。';
@@ -38,6 +39,7 @@ export function ProjectFileControls({workspace,workspaceRevision,activeProjectSe
   const busyRef=useRef(false);
   const previousRevision=useRef(workspaceRevision);
   const latest=useRef({workspace,workspaceRevision,activeProjectSessionId});
+  const pendingChoice=useRef<{binding?:BrowserProjectBinding;revision:number;sessionId?:string;workspaceId?:string}|undefined>(undefined);
   latest.current={workspace,workspaceRevision,activeProjectSessionId};
   const active=!!binding&&activeProjectSessionId===binding.sessionId;
   const dirty=active&&(cleanRevision===undefined||workspaceRevision!==cleanRevision);
@@ -59,11 +61,20 @@ export function ProjectFileControls({workspace,workspaceRevision,activeProjectSe
 
   function begin():boolean{if(disabled||busyRef.current)return false;busyRef.current=true;setBusy(true);return true;}
   function end(){busyRef.current=false;setBusy(false);}
-  async function adoptFile(file:File,handle?:ProjectPickerHandle){
+  function rememberChoice(){
+    const current=latest.current;
+    const choice={binding:bindingRef.current,revision:current.workspaceRevision,sessionId:current.activeProjectSessionId,workspaceId:current.workspace?.id};
+    pendingChoice.current=choice;return choice;
+  }
+  async function adoptFile(file:File,handle:ProjectPickerHandle|undefined,choice:NonNullable<typeof pendingChoice.current>){
     let next:BrowserProjectBinding|undefined;
     try{
       next=await BrowserProjectBinding.open(new Uint8Array(await file.arrayBuffer()),handle);
-      await onOpen(next.workspace,next.details());
+      const current=latest.current;
+      if(bindingRef.current!==choice.binding||current.workspaceRevision!==choice.revision||
+        current.activeProjectSessionId!==choice.sessionId||current.workspace?.id!==choice.workspaceId)
+        throw Error('工作区在选择文件时发生变化，当前修改仍在此处。');
+      onOpen(next.workspace,next.details());
       const previous=bindingRef.current;bindingRef.current=next;setBinding(next);setCleanRevision(undefined);
       setConfirmSwitch(false);setBackup(undefined);setPickerFailed(false);previous?.dispose();
       setNotice('已打开项目');next=undefined;
@@ -74,11 +85,13 @@ export function ProjectFileControls({workspace,workspaceRevision,activeProjectSe
   async function openFile(file:File,handle?:ProjectPickerHandle){
     if(!begin())return;
     setError('');setNotice('');
-    try{await adoptFile(file,handle);}catch(cause){setError(openFailure(cause));}finally{end();}
+    const choice=pendingChoice.current??rememberChoice();
+    try{await adoptFile(file,handle,choice);}catch(cause){setError(openFailure(cause));}finally{end();}
   }
   function pickProject(){
     if(disabled||busyRef.current)return;
     setConfirmSwitch(false);setError('');
+    const choice=rememberChoice();
     const picker=(window as unknown as {showOpenFilePicker?:Picker}).showOpenFilePicker;
     if(!picker){input.current?.click();return;}
     if(!begin())return;
@@ -87,7 +100,7 @@ export function ProjectFileControls({workspace,workspaceRevision,activeProjectSe
     try{request=picker.call(window,{types:[{description:'脉络项目',accept:{'application/zip':['.mlproj']}}],multiple:false});}
     catch(cause){end();setPickerFailed(true);setError(`无法使用系统文件选择器。${detail(cause)}`);return;}
     void request
-      .then(async handles=>{selected=true;const handle=handles[0];if(handle)await adoptFile(await handle.getFile(),handle);})
+      .then(async handles=>{selected=true;const handle=handles[0];if(handle)await adoptFile(await handle.getFile(),handle,choice);})
       .catch(cause=>{
         if(cause instanceof DOMException&&cause.name==='AbortError')return;
         if(selected)setError(openFailure(cause));
@@ -160,7 +173,7 @@ export function ProjectFileControls({workspace,workspaceRevision,activeProjectSe
       <button type="button" disabled={disabled||busy||!active||!binding?.canSave||cleanRevision===undefined} onClick={()=>void saveCurrent()}>保存项目</button>
     </div>
     <input ref={input} className="project-file-input" type="file" accept=".mlproj,application/zip" aria-hidden="true" tabIndex={-1} onChange={selectInput}/>
-    {pickerFailed&&<button type="button" disabled={disabled||busy} onClick={()=>input.current?.click()}>选择项目文件</button>}
+    {pickerFailed&&<button type="button" disabled={disabled||busy} onClick={()=>{rememberChoice();input.current?.click();}}>选择项目文件</button>}
     {binding&&active&&<div className="project-file-state">
       <strong>{binding.name}</strong>
       {binding.readOnly?<p>只读：项目中的命名快照尚未验证。</p>:dirty?<p>有未保存修改</p>:null}
