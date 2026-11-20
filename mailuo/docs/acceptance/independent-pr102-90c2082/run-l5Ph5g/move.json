@@ -1,0 +1,16 @@
+[
+  {
+    "type": "view.edit",
+    "viewId": "view:layers",
+    "operations": [
+      {
+        "type": "node-display.move",
+        "id": "node:a:letters",
+        "targetLayerId": "layer:letters",
+        "x": 41,
+        "y": 75,
+        "expectedEntityId": "qa:a"
+      }
+    ]
+  }
+]

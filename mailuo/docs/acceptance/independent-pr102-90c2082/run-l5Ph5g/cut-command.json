@@ -1,0 +1,24 @@
+[
+  {
+    "type": "view.edit",
+    "viewId": "view:layers",
+    "operations": [
+      {
+        "type": "node-display.move",
+        "id": "node:a:letters",
+        "targetLayerId": "layer:archive",
+        "x": 210,
+        "y": 30,
+        "expectedEntityId": "qa:a"
+      },
+      {
+        "type": "node-display.move",
+        "id": "node:b:letters",
+        "targetLayerId": "layer:archive",
+        "x": 310,
+        "y": 30,
+        "expectedEntityId": "qa:b"
+      }
+    ]
+  }
+]

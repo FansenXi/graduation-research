@@ -1,0 +1,23 @@
+{
+  "status": "PASS",
+  "candidate": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+  "old": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr94\\mailuo\\sw",
+  "sourceV2Sha256": "a3b8f00256d7b0aded23b7af3ab948499d6876af5ca18dbed4cde80e31e08847",
+  "pendingV3ArchiveSha256": "078cdcf7a4274ffb0d8835d230c48e63706b691f309575e8584bd75177838619",
+  "sourceProjectSha256": "12b04bafe71cd14decdc8b235efe839d6ccc6591e38ed4818b05a7e8ff3fb1d7",
+  "oldProjectReaderRejected": true,
+  "pendingDowngradeRejected": true,
+  "completedDowngradeAccepted": true,
+  "freshProcessMatches": true,
+  "originalRestoredExactly": true,
+  "staleSaveRejected": true,
+  "savedBackupMatches": true,
+  "vendorSha256": "6fb1be8038b4847748919443c65f34bd2a5ba92811ae86aa477f44d21c234dab",
+  "attachmentSha256": "683bb9a58e3fcae1823237f4fda5c6c57fa83ac030f6a0ca20d1b423c717a1bc",
+  "v2Cut": "two concrete displays, cross-layer, one undo/redo, persisted to V2 project",
+  "v3Cut": {
+    "status": "REJECTED",
+    "error": "unsupported workspace version for cut: 0.5.3"
+  },
+  "genericV3ViewEdit": "accepted; relation and evidence retained"
+}

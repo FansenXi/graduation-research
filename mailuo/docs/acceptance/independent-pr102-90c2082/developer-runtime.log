@@ -1,0 +1,35 @@
+✔ cut only marks the selected instances and cancellation leaves data and history unchanged (6.5969ms)
+✔ multi-cut previews final relationship effects and stages one undoable transaction (10.7174ms)
+✔ single cut within a layer preserves position metadata and does not affect other displays (4.1509ms)
+✔ moving to another layer retains unknown position metadata (5.0559ms)
+✔ a cross-layer cut retains the actual relation branches and projected endpoints (6.7966ms)
+✔ changing only layer visibility after cutting keeps the marked selection usable (4.1077ms)
+✔ duplicate targets, invalid batches and policy conflicts leave the source and mark intact (9.2811ms)
+✔ group policy checks the final arrangement rather than a transient cross-layer state (5.5721ms)
+✔ changed move policy rejects a stale preview before staging (3.1969ms)
+✔ a transition that would collapse to one layer is reported without being removed (2.637ms)
+✔ selection from multiple layers preserves other displays and their relationships (3.7416ms)
+✔ one cut undo does not split an earlier coordinated graph and view edit (10.8755ms)
+✔ cut and preview are bound to their source identity and preview revision (3.7988ms)
+✔ unsupported 0.5.3 is rejected without changing the pending cut or view (3.1954ms)
+✔ V2 dispatch retains the actual workspace version and exchange resources (22.764ms)
+✔ generic V3 view edits preserve a real incomplete relation and its evidence (52.6814ms)
+✔ one command works through CLI and store concurrency without partial publication (6561.1814ms)
+PASS versioned project manifest, binary resources, snapshots and explicit old input preservation
+✔ tests\runtime\project-container.test.mjs (462.3587ms)
+PASS .mlproj CLI import, preview, edit, original extraction and fresh process
+✔ tests\runtime\project-file-cli.test.mjs (12236.5697ms)
+PASS independent cache, version conflict, non-overwriting Save As, recovery and fresh process
+✔ tests\runtime\project-session.test.mjs (2718.7011ms)
+✔ migrate a copy of a real project, preview, save and reopen its incomplete relation (5640.4281ms)
+✔ convert a V3 archive into a project while retaining the complete original bytes (14.3532ms)
+PASS .mlproj optimistic writeback, retained backup, external conflict, interruption and fresh process
+✔ tests\runtime\project-writeback.test.mjs (1639.252ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12404.0935

@@ -1,0 +1,182 @@
+[
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+    "program": "tools/project-file.mjs",
+    "args": [
+      "import",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\pending-v3.zip",
+      "--name",
+      "独立验收",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\imported.mlproj"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"output\":\"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-pr102-90c2082\\\\run-ut9jxx\\\\imported.mlproj\"}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr94\\mailuo\\sw",
+    "program": "tools/project-file.mjs",
+    "args": [
+      "inspect",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\source.mlproj"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "{\"ok\":false,\"error\":\"unsupported V2 workspace\"}\n"
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\pending-v3.json",
+      "--to",
+      "workspace",
+      "--version",
+      "2",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\illegal-v2.json"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "{\n  \"ok\": false,\n  \"error\": \"unsupported package\"\n}\n"
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+    "program": "tools/project-file.mjs",
+    "args": [
+      "inspect",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\source.mlproj"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"project\":{\"format\":\"mailuo-project\",\"formatVersion\":1,\"projectId\":\"qa:project102\",\"name\":\"独立验收\",\"resources\":[{\"kind\":\"workspace\",\"path\":\"workspace.json\",\"size\":4008,\"sha256\":\"7b22b1586ce0c7ba1febee56e0035e5c818bd87b1641df4290a2afa067e6a53b\"},{\"kind\":\"original\",\"path\":\"original/input\",\"sourceName\":\"pending-v3.zip\",\"size\":4300,\"sha256\":\"078cdcf7a4274ffb0d8835d230c48e63706b691f309575e8584bd75177838619\"},{\"kind\":\"vendor-data\",\"path\":\"vendor/opaque.bin\",\"required\":false,\"custom\":{\"untouched\":true},\"size\":6,\"sha256\":\"6fb1be8038b4847748919443c65f34bd2a5ba92811ae86aa477f44d21c234dab\"},{\"kind\":\"attachment\",\"path\":\"attachments/evidence.bin\",\"required\":false,\"custom\":{\"untouched\":true},\"size\":13,\"sha256\":\"683bb9a58e3fcae1823237f4fda5c6c57fa83ac030f6a0ca20d1b423c717a1bc\"}],\"vendor\":{\"keep\":[\"manifest\",null]}},\"sourceSha256\":\"12b04bafe71cd14decdc8b235efe839d6ccc6591e38ed4818b05a7e8ff3fb1d7\",\"unverifiedResources\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+    "program": "tools/project-file.mjs",
+    "args": [
+      "preview",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\source.mlproj",
+      "--operations",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\move.json"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"sourceSha256\":\"12b04bafe71cd14decdc8b235efe839d6ccc6591e38ed4818b05a7e8ff3fb1d7\",\"unverifiedResources\":[],\"changes\":[{\"kind\":\"view\",\"id\":\"view:layers\",\"before\":{\"present\":true,\"value\":{\"id\":\"view:layers\",\"label\":\"独立两层\",\"positions\":{},\"authoredDisplay\":{\"format\":\"mailuo-authored-display\",\"version\":1,\"layers\":[{\"id\":\"layer:letters\",\"name\":\"通信\",\"visible\":true},{\"id\":\"layer:people\",\"name\":\"人物\",\"visible\":true},{\"id\":\"layer:archive\",\"name\":\"手稿\",\"visible\":true}],\"nodeDisplays\":[{\"id\":\"node:a:letters\",\"entityId\":\"qa:a\",\"layerId\":\"layer:letters\",\"position\":{\"x\":-240,\"y\":-120,\"note\":{\"retain\":[\"opaque\",null]}},\"fixed\":true},{\"id\":\"node:c:people\",\"entityId\":\"qa:c\",\"layerId\":\"layer:people\",\"position\":{\"x\":-240,\"y\":120},\"fixed\":true},{\"id\":\"node:d:people\",\"entityId\":\"qa:d\",\"layerId\":\"layer:people\",\"position\":{\"x\":0,\"y\":120},\"fixed\":true}],\"relationDisplays\":[{\"id\":\"display:letters\",\"relationId\":\"qa:relation:letters\",\"layerId\":\"layer:letters\",\"branches\":[{\"id\":\"letters:sender\",\"role\":\"sender\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"},{\"id\":\"letters:author\",\"role\":\"author\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"}]},{\"id\":\"display:people\",\"relationId\":\"qa:relation:people\",\"layerId\":\"layer:people\",\"branches\":[{\"id\":\"people:sender\",\"role\":\"sender\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"},{\"id\":\"people:recipient\",\"role\":\"recipient\",\"participantId\":\"qa:d\",\"nodeDisplayId\":\"node:d:people\"},{\"id\":\"people:author\",\"role\":\"author\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"}]}],\"transitions\":[{\"id\":\"qa:route:a-to-c\",\"upperNodeDisplayId\":\"node:a:letters\",\"lowerNodeDisplayId\":\"node:c:people\"}]}}},\"after\":{\"present\":true,\"value\":{\"id\":\"view:layers\",\"label\":\"独立两层\",\"positions\":{},\"authoredDisplay\":{\"format\":\"mailuo-authored-display\",\"version\":1,\"layers\":[{\"id\":\"layer:letters\",\"name\":\"通信\",\"visible\":true},{\"id\":\"layer:people\",\"name\":\"人物\",\"visible\":true},{\"id\":\"layer:archive\",\"name\":\"手稿\",\"visible\":true}],\"nodeDisplays\":[{\"id\":\"node:a:letters\",\"entityId\":\"qa:a\",\"layerId\":\"layer:letters\",\"position\":{\"x\":41,\"y\":75,\"note\":{\"retain\":[\"opaque\",null]}},\"fixed\":true},{\"id\":\"node:c:people\",\"entityId\":\"qa:c\",\"layerId\":\"layer:people\",\"position\":{\"x\":-240,\"y\":120},\"fixed\":true},{\"id\":\"node:d:people\",\"entityId\":\"qa:d\",\"layerId\":\"layer:people\",\"position\":{\"x\":0,\"y\":120},\"fixed\":true}],\"relationDisplays\":[{\"id\":\"display:letters\",\"relationId\":\"qa:relation:letters\",\"layerId\":\"layer:letters\",\"branches\":[{\"id\":\"letters:sender\",\"role\":\"sender\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"},{\"id\":\"letters:author\",\"role\":\"author\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"}]},{\"id\":\"display:people\",\"relationId\":\"qa:relation:people\",\"layerId\":\"layer:people\",\"branches\":[{\"id\":\"people:sender\",\"role\":\"sender\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"},{\"id\":\"people:recipient\",\"role\":\"recipient\",\"participantId\":\"qa:d\",\"nodeDisplayId\":\"node:d:people\"},{\"id\":\"people:author\",\"role\":\"author\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"}]}],\"transitions\":[{\"id\":\"qa:route:a-to-c\",\"upperNodeDisplayId\":\"node:a:letters\",\"lowerNodeDisplayId\":\"node:c:people\"}]}}}}],\"movePreviews\":[{\"operation\":{\"type\":\"node-display.move\",\"id\":\"node:a:letters\",\"targetLayerId\":\"layer:letters\",\"x\":41,\"y\":75,\"expectedEntityId\":\"qa:a\"},\"entityId\":\"qa:a\",\"entityLabel\":\"甲\",\"sourceLayerId\":\"layer:letters\",\"sourceLayerLabel\":\"通信\",\"targetLayerId\":\"layer:letters\",\"targetLayerLabel\":\"通信\",\"beforePosition\":{\"x\":-240,\"y\":-120,\"note\":{\"retain\":[\"opaque\",null]}},\"afterPosition\":{\"x\":41,\"y\":75},\"relations\":[{\"displayId\":\"display:letters\",\"relationId\":\"qa:relation:letters\",\"relationTypeId\":\"fixture.correspondence\",\"relationLabel\":\"甲乙通信\",\"branchIds\":[\"letters:sender\",\"letters:author\"],\"beforeLayerIds\":[\"layer:letters\"],\"afterLayerIds\":[\"layer:letters\"]}],\"transitions\":[{\"transitionId\":\"qa:route:a-to-c\",\"beforeLayerIds\":[\"layer:letters\",\"layer:people\"],\"afterLayerIds\":[\"layer:letters\",\"layer:people\"],\"becomesSameLayer\":false}],\"conflicts\":[],\"canCommit\":true}]}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+    "program": "tools/project-file.mjs",
+    "args": [
+      "apply",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\source.mlproj",
+      "--operations",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\move.json",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\edited.mlproj"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"output\":\"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-pr102-90c2082\\\\run-ut9jxx\\\\edited.mlproj\",\"changes\":[{\"kind\":\"view\",\"id\":\"view:layers\",\"before\":{\"present\":true,\"value\":{\"id\":\"view:layers\",\"label\":\"独立两层\",\"positions\":{},\"authoredDisplay\":{\"format\":\"mailuo-authored-display\",\"version\":1,\"layers\":[{\"id\":\"layer:letters\",\"name\":\"通信\",\"visible\":true},{\"id\":\"layer:people\",\"name\":\"人物\",\"visible\":true},{\"id\":\"layer:archive\",\"name\":\"手稿\",\"visible\":true}],\"nodeDisplays\":[{\"id\":\"node:a:letters\",\"entityId\":\"qa:a\",\"layerId\":\"layer:letters\",\"position\":{\"x\":-240,\"y\":-120,\"note\":{\"retain\":[\"opaque\",null]}},\"fixed\":true},{\"id\":\"node:c:people\",\"entityId\":\"qa:c\",\"layerId\":\"layer:people\",\"position\":{\"x\":-240,\"y\":120},\"fixed\":true},{\"id\":\"node:d:people\",\"entityId\":\"qa:d\",\"layerId\":\"layer:people\",\"position\":{\"x\":0,\"y\":120},\"fixed\":true}],\"relationDisplays\":[{\"id\":\"display:letters\",\"relationId\":\"qa:relation:letters\",\"layerId\":\"layer:letters\",\"branches\":[{\"id\":\"letters:sender\",\"role\":\"sender\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"},{\"id\":\"letters:author\",\"role\":\"author\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"}]},{\"id\":\"display:people\",\"relationId\":\"qa:relation:people\",\"layerId\":\"layer:people\",\"branches\":[{\"id\":\"people:sender\",\"role\":\"sender\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"},{\"id\":\"people:recipient\",\"role\":\"recipient\",\"participantId\":\"qa:d\",\"nodeDisplayId\":\"node:d:people\"},{\"id\":\"people:author\",\"role\":\"author\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"}]}],\"transitions\":[{\"id\":\"qa:route:a-to-c\",\"upperNodeDisplayId\":\"node:a:letters\",\"lowerNodeDisplayId\":\"node:c:people\"}]}}},\"after\":{\"present\":true,\"value\":{\"id\":\"view:layers\",\"label\":\"独立两层\",\"positions\":{},\"authoredDisplay\":{\"format\":\"mailuo-authored-display\",\"version\":1,\"layers\":[{\"id\":\"layer:letters\",\"name\":\"通信\",\"visible\":true},{\"id\":\"layer:people\",\"name\":\"人物\",\"visible\":true},{\"id\":\"layer:archive\",\"name\":\"手稿\",\"visible\":true}],\"nodeDisplays\":[{\"id\":\"node:a:letters\",\"entityId\":\"qa:a\",\"layerId\":\"layer:letters\",\"position\":{\"x\":41,\"y\":75,\"note\":{\"retain\":[\"opaque\",null]}},\"fixed\":true},{\"id\":\"node:c:people\",\"entityId\":\"qa:c\",\"layerId\":\"layer:people\",\"position\":{\"x\":-240,\"y\":120},\"fixed\":true},{\"id\":\"node:d:people\",\"entityId\":\"qa:d\",\"layerId\":\"layer:people\",\"position\":{\"x\":0,\"y\":120},\"fixed\":true}],\"relationDisplays\":[{\"id\":\"display:letters\",\"relationId\":\"qa:relation:letters\",\"layerId\":\"layer:letters\",\"branches\":[{\"id\":\"letters:sender\",\"role\":\"sender\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"},{\"id\":\"letters:author\",\"role\":\"author\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"}]},{\"id\":\"display:people\",\"relationId\":\"qa:relation:people\",\"layerId\":\"layer:people\",\"branches\":[{\"id\":\"people:sender\",\"role\":\"sender\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"},{\"id\":\"people:recipient\",\"role\":\"recipient\",\"participantId\":\"qa:d\",\"nodeDisplayId\":\"node:d:people\"},{\"id\":\"people:author\",\"role\":\"author\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"}]}],\"transitions\":[{\"id\":\"qa:route:a-to-c\",\"upperNodeDisplayId\":\"node:a:letters\",\"lowerNodeDisplayId\":\"node:c:people\"}]}}}}]}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+    "program": "--input-type=module",
+    "args": [
+      "-e",
+      "import {readFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {decodeProject} from './dist/project-files/src/index.js';const p=await decodeProject(await readFile(process.argv[1]));const hash=b=>createHash('sha256').update(b).digest('hex');process.stdout.write(JSON.stringify({workspace:p.workspace,manifest:p.manifest,resources:Object.fromEntries([...p.resources].map(([k,v])=>[k,hash(v)]))}));",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\edited.mlproj"
+    ],
+    "status": 0,
+    "stdout": "{\"workspace\":{\"format\":\"mailuo-workspace\",\"formatVersion\":\"0.5.3\",\"id\":\"qa:project102\",\"schema\":{\"recordTypes\":[{\"id\":\"fixture.person\",\"version\":1,\"label\":\"人物\",\"fields\":[{\"id\":\"name\",\"dataType\":\"string\",\"required\":true}]}],\"relationTypes\":[{\"id\":\"fixture.correspondence\",\"version\":1,\"label\":\"通信\",\"roles\":{\"sender\":{\"min\":1,\"max\":1},\"recipient\":{\"min\":1,\"max\":1},\"author\":{\"min\":1,\"max\":1}},\"fields\":[{\"id\":\"alias\",\"dataType\":\"string\"},{\"id\":\"source_id\",\"dataType\":\"source-reference\"}]}]},\"records\":[{\"id\":\"qa:a\",\"typeId\":\"fixture.person\",\"schemaVersion\":1,\"fields\":{\"name\":\"甲\"}},{\"id\":\"qa:c\",\"typeId\":\"fixture.person\",\"schemaVersion\":1,\"fields\":{\"name\":\"丙\"}},{\"id\":\"qa:d\",\"typeId\":\"fixture.person\",\"schemaVersion\":1,\"fields\":{\"name\":\"丁\"}}],\"relations\":[{\"id\":\"qa:relation:letters\",\"typeId\":\"fixture.correspondence\",\"schemaVersion\":1,\"roles\":{\"sender\":[\"qa:a\"],\"recipient\":[],\"author\":[\"qa:a\"]},\"fields\":{\"alias\":\"甲乙通信\",\"source_id\":\"qa:source:letters\"},\"mailuoRelationCompletion\":{\"format\":\"mailuo-relation-completion\",\"version\":1,\"status\":\"incomplete\",\"missing\":[{\"role\":\"recipient\",\"minimum\":1,\"actual\":0}]},\"revision\":1},{\"id\":\"qa:relation:people\",\"typeId\":\"fixture.correspondence\",\"schemaVersion\":1,\"roles\":{\"sender\":[\"qa:c\"],\"recipient\":[\"qa:d\"],\"author\":[\"qa:c\"]},\"fields\":{\"alias\":\"丙丁通信\",\"source_id\":\"qa:source:people\"}}],\"sources\":[{\"id\":\"qa:source:letters\",\"title\":\"甲乙来源\"},{\"id\":\"qa:source:people\",\"title\":\"丙丁来源\"}],\"views\":[{\"id\":\"view:layers\",\"label\":\"独立两层\",\"positions\":{},\"authoredDisplay\":{\"format\":\"mailuo-authored-display\",\"version\":1,\"layers\":[{\"id\":\"layer:letters\",\"name\":\"通信\",\"visible\":true},{\"id\":\"layer:people\",\"name\":\"人物\",\"visible\":true},{\"id\":\"layer:archive\",\"name\":\"手稿\",\"visible\":true}],\"nodeDisplays\":[{\"id\":\"node:a:letters\",\"entityId\":\"qa:a\",\"layerId\":\"layer:letters\",\"position\":{\"x\":41,\"y\":75,\"note\":{\"retain\":[\"opaque\",null]}},\"fixed\":true},{\"id\":\"node:c:people\",\"entityId\":\"qa:c\",\"layerId\":\"layer:people\",\"position\":{\"x\":-240,\"y\":120},\"fixed\":true},{\"id\":\"node:d:people\",\"entityId\":\"qa:d\",\"layerId\":\"layer:people\",\"position\":{\"x\":0,\"y\":120},\"fixed\":true}],\"relationDisplays\":[{\"id\":\"display:letters\",\"relationId\":\"qa:relation:letters\",\"layerId\":\"layer:letters\",\"branches\":[{\"id\":\"letters:sender\",\"role\":\"sender\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"},{\"id\":\"letters:author\",\"role\":\"author\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"}]},{\"id\":\"display:people\",\"relationId\":\"qa:relation:people\",\"layerId\":\"layer:people\",\"branches\":[{\"id\":\"people:sender\",\"role\":\"sender\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"},{\"id\":\"people:recipient\",\"role\":\"recipient\",\"participantId\":\"qa:d\",\"nodeDisplayId\":\"node:d:people\"},{\"id\":\"people:author\",\"role\":\"author\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"}]}],\"transitions\":[{\"id\":\"qa:route:a-to-c\",\"upperNodeDisplayId\":\"node:a:letters\",\"lowerNodeDisplayId\":\"node:c:people\"}]}}],\"extension\":{\"opaque\":[\"independent\",null]},\"sourceVersions\":[{\"sourceId\":\"qa:source:letters\",\"versionId\":\"v1\",\"label\":\"正文\",\"pages\":[{\"pageId\":\"p1\",\"text\":\"合成引文内容\"}]}],\"citations\":[{\"id\":\"qa:citation:letters\",\"target\":{\"kind\":\"relation\",\"id\":\"qa:relation:letters\"},\"locator\":{\"sourceId\":\"qa:source:letters\",\"versionId\":\"v1\",\"pageId\":\"p1\",\"range\":{\"start\":0,\"end\":2},\"excerpt\":\"合成\"},\"originalLocator\":{\"sourceId\":\"qa:source:letters\",\"versionId\":\"v1\",\"pageId\":\"p1\",\"range\":{\"start\":0,\"end\":2},\"excerpt\":\"合成\"},\"status\":\"unverified\"}],\"exchange\":{\"format\":\"mailuo-exchange\",\"version\":1,\"directory\":{\"kind\":\"directory\",\"directories\":[\"evidence\"],\"files\":[{\"path\":\"manifest.json\",\"size\":24,\"sha256\":\"755e9dc8addfecb5cd69b27c8c57182d0d9ed06242245e4c11910587a1849c2d\",\"base64\":\"eyJmaXh0dXJlIjoicHJvamVjdDEwMiJ9\"},{\"path\":\"evidence/original.bin\",\"size\":6,\"sha256\":\"a5aab518b8427b5c7ef26eb504947734e3730345fb78874f3e0d65f68b533ed9\",\"base64\":\"ABF/gO7/\"}],\"manifestSha256\":\"755e9dc8addfecb5cd69b27c8c57182d0d9ed06242245e4c11910587a1849c2d\"}}},\"manifest\":{\"format\":\"mailuo-project\",\"formatVersion\":1,\"projectId\":\"qa:project102\",\"name\":\"独立验收\",\"resources\":[{\"kind\":\"workspace\",\"path\":\"workspace.json\",\"size\":4004,\"sha256\":\"34538bcce5c45a87f68a8691df0db7a1872175b4a6d499c55be50e374b223bf8\"},{\"kind\":\"original\",\"path\":\"original/input\",\"sourceName\":\"pending-v3.zip\",\"size\":4300,\"sha256\":\"078cdcf7a4274ffb0d8835d230c48e63706b691f309575e8584bd75177838619\"},{\"kind\":\"vendor-data\",\"path\":\"vendor/opaque.bin\",\"required\":false,\"custom\":{\"untouched\":true},\"size\":6,\"sha256\":\"6fb1be8038b4847748919443c65f34bd2a5ba92811ae86aa477f44d21c234dab\"},{\"kind\":\"attachment\",\"path\":\"attachments/evidence.bin\",\"required\":false,\"custom\":{\"untouched\":true},\"size\":13,\"sha256\":\"683bb9a58e3fcae1823237f4fda5c6c57fa83ac030f6a0ca20d1b423c717a1bc\"}],\"vendor\":{\"keep\":[\"manifest\",null]}},\"resources\":{\"attachments/evidence.bin\":\"683bb9a58e3fcae1823237f4fda5c6c57fa83ac030f6a0ca20d1b423c717a1bc\",\"original/input\":\"078cdcf7a4274ffb0d8835d230c48e63706b691f309575e8584bd75177838619\",\"vendor/opaque.bin\":\"6fb1be8038b4847748919443c65f34bd2a5ba92811ae86aa477f44d21c234dab\",\"workspace.json\":\"34538bcce5c45a87f68a8691df0db7a1872175b4a6d499c55be50e374b223bf8\"}}",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+    "program": "tools/project-file.mjs",
+    "args": [
+      "restore-original",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\edited.mlproj",
+      "--resource",
+      "original/input",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\restored-v3.zip"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"output\":\"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-pr102-90c2082\\\\run-ut9jxx\\\\restored-v3.zip\"}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+    "program": "tools/project-file.mjs",
+    "args": [
+      "save",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\edited.mlproj",
+      "--operations",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\repair.json",
+      "--expect-sha256",
+      "0000000000000000000000000000000000000000000000000000000000000000"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "{\"ok\":false,\"error\":\"source file changed; keep the draft and reopen, compare or save a copy\",\"expected\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"actual\":\"ba99fcfb35149b24c6f635e4b26bebe3717020815a6dd56df41a3883d4c1abe1\"}\n"
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+    "program": "tools/project-file.mjs",
+    "args": [
+      "save",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\edited.mlproj",
+      "--operations",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\repair.json",
+      "--expect-sha256",
+      "ba99fcfb35149b24c6f635e4b26bebe3717020815a6dd56df41a3883d4c1abe1"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"source\":\"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-pr102-90c2082\\\\run-ut9jxx\\\\edited.mlproj\",\"sourceSha256\":\"e7d0ae73d2cd0ba04288d43a3b98539350be9e9ac103a3fec5ca0e91d57b6411\",\"capability\":\"optimistic-check\",\"backup\":\"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-pr102-90c2082\\\\run-ut9jxx\\\\edited.mlproj.backup-aca27007-e2b2-42a3-943c-fbce5e6ce972\",\"changes\":[{\"kind\":\"relation\",\"id\":\"qa:relation:letters\",\"before\":{\"present\":true,\"value\":{\"id\":\"qa:relation:letters\",\"typeId\":\"fixture.correspondence\",\"schemaVersion\":1,\"roles\":{\"sender\":[\"qa:a\"],\"recipient\":[],\"author\":[\"qa:a\"]},\"fields\":{\"alias\":\"甲乙通信\",\"source_id\":\"qa:source:letters\"},\"mailuoRelationCompletion\":{\"format\":\"mailuo-relation-completion\",\"version\":1,\"status\":\"incomplete\",\"missing\":[{\"role\":\"recipient\",\"minimum\":1,\"actual\":0}]},\"revision\":1}},\"after\":{\"present\":true,\"value\":{\"id\":\"qa:relation:letters\",\"typeId\":\"fixture.correspondence\",\"schemaVersion\":1,\"roles\":{\"sender\":[\"qa:a\"],\"recipient\":[\"qa:c\"],\"author\":[\"qa:a\"]},\"fields\":{\"alias\":\"甲乙通信\",\"source_id\":\"qa:source:letters\"},\"revision\":2}}}]}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+    "program": "tools/project-file.mjs",
+    "args": [
+      "import",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\source-v2.json",
+      "--name",
+      "V2 剪切",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\cut-v2.mlproj"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"output\":\"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-pr102-90c2082\\\\run-ut9jxx\\\\cut-v2.mlproj\"}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+    "program": "tools/project-file.mjs",
+    "args": [
+      "apply",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\cut-v2.mlproj",
+      "--operations",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\cut-command.json",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-pr102-90c2082\\run-ut9jxx\\cut-v2-result.mlproj"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"output\":\"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-pr102-90c2082\\\\run-ut9jxx\\\\cut-v2-result.mlproj\",\"changes\":[{\"kind\":\"view\",\"id\":\"view:layers\",\"before\":{\"present\":true,\"value\":{\"id\":\"view:layers\",\"label\":\"独立两层\",\"positions\":{},\"authoredDisplay\":{\"format\":\"mailuo-authored-display\",\"version\":1,\"layers\":[{\"id\":\"layer:letters\",\"name\":\"通信\",\"visible\":true},{\"id\":\"layer:people\",\"name\":\"人物\",\"visible\":true},{\"id\":\"layer:archive\",\"name\":\"手稿\",\"visible\":true}],\"nodeDisplays\":[{\"id\":\"node:a:letters\",\"entityId\":\"qa:a\",\"layerId\":\"layer:letters\",\"position\":{\"x\":-240,\"y\":-120,\"note\":{\"retain\":[\"opaque\",null]}},\"fixed\":true},{\"id\":\"node:b:letters\",\"entityId\":\"qa:b\",\"layerId\":\"layer:letters\",\"position\":{\"x\":0,\"y\":-120},\"fixed\":true},{\"id\":\"node:c:people\",\"entityId\":\"qa:c\",\"layerId\":\"layer:people\",\"position\":{\"x\":-240,\"y\":120},\"fixed\":true},{\"id\":\"node:d:people\",\"entityId\":\"qa:d\",\"layerId\":\"layer:people\",\"position\":{\"x\":0,\"y\":120},\"fixed\":true}],\"relationDisplays\":[{\"id\":\"display:letters\",\"relationId\":\"qa:relation:letters\",\"layerId\":\"layer:letters\",\"branches\":[{\"id\":\"letters:sender\",\"role\":\"sender\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"},{\"id\":\"letters:recipient\",\"role\":\"recipient\",\"participantId\":\"qa:b\",\"nodeDisplayId\":\"node:b:letters\"},{\"id\":\"letters:author\",\"role\":\"author\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"}]},{\"id\":\"display:people\",\"relationId\":\"qa:relation:people\",\"layerId\":\"layer:people\",\"branches\":[{\"id\":\"people:sender\",\"role\":\"sender\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"},{\"id\":\"people:recipient\",\"role\":\"recipient\",\"participantId\":\"qa:d\",\"nodeDisplayId\":\"node:d:people\"},{\"id\":\"people:author\",\"role\":\"author\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"}]}],\"transitions\":[{\"id\":\"qa:route:a-to-c\",\"upperNodeDisplayId\":\"node:a:letters\",\"lowerNodeDisplayId\":\"node:c:people\"}]}}},\"after\":{\"present\":true,\"value\":{\"id\":\"view:layers\",\"label\":\"独立两层\",\"positions\":{},\"authoredDisplay\":{\"format\":\"mailuo-authored-display\",\"version\":1,\"layers\":[{\"id\":\"layer:letters\",\"name\":\"通信\",\"visible\":true},{\"id\":\"layer:people\",\"name\":\"人物\",\"visible\":true},{\"id\":\"layer:archive\",\"name\":\"手稿\",\"visible\":true}],\"nodeDisplays\":[{\"id\":\"node:a:letters\",\"entityId\":\"qa:a\",\"layerId\":\"layer:archive\",\"position\":{\"x\":210,\"y\":30,\"note\":{\"retain\":[\"opaque\",null]}},\"fixed\":true},{\"id\":\"node:b:letters\",\"entityId\":\"qa:b\",\"layerId\":\"layer:archive\",\"position\":{\"x\":310,\"y\":30},\"fixed\":true},{\"id\":\"node:c:people\",\"entityId\":\"qa:c\",\"layerId\":\"layer:people\",\"position\":{\"x\":-240,\"y\":120},\"fixed\":true},{\"id\":\"node:d:people\",\"entityId\":\"qa:d\",\"layerId\":\"layer:people\",\"position\":{\"x\":0,\"y\":120},\"fixed\":true}],\"relationDisplays\":[{\"id\":\"display:letters\",\"relationId\":\"qa:relation:letters\",\"layerId\":\"layer:letters\",\"branches\":[{\"id\":\"letters:sender\",\"role\":\"sender\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"},{\"id\":\"letters:recipient\",\"role\":\"recipient\",\"participantId\":\"qa:b\",\"nodeDisplayId\":\"node:b:letters\"},{\"id\":\"letters:author\",\"role\":\"author\",\"participantId\":\"qa:a\",\"nodeDisplayId\":\"node:a:letters\"}]},{\"id\":\"display:people\",\"relationId\":\"qa:relation:people\",\"layerId\":\"layer:people\",\"branches\":[{\"id\":\"people:sender\",\"role\":\"sender\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"},{\"id\":\"people:recipient\",\"role\":\"recipient\",\"participantId\":\"qa:d\",\"nodeDisplayId\":\"node:d:people\"},{\"id\":\"people:author\",\"role\":\"author\",\"participantId\":\"qa:c\",\"nodeDisplayId\":\"node:c:people\"}]}],\"transitions\":[{\"id\":\"qa:route:a-to-c\",\"upperNodeDisplayId\":\"node:a:letters\",\"lowerNodeDisplayId\":\"node:c:people\"}]}}}}]}\n",
+    "stderr": ""
+  }
+]
