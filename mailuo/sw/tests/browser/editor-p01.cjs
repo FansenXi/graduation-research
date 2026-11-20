@@ -250,7 +250,12 @@ async function run(){
       await page.getByRole('combobox',{name:/^选择起点记录/}).selectOption({label:'图形样本甲'});
       await page.getByRole('combobox',{name:/^选择终点记录/}).selectOption({label:'图形样本乙'});
       await page.getByRole('combobox',{name:/^选择复核人记录/}).selectOption({label:'图形样本甲'});
-      await page.getByRole('button',{name:'建立关系',exact:true}).click();
+      const submitRelation=page.getByRole('button',{name:'建立关系',exact:true});
+      const submitBounds=await submitRelation.boundingBox();
+      const inspectorBounds=await page.getByRole('complementary',{name:'研究编辑器'}).boundingBox();
+      assert.ok(submitBounds&&inspectorBounds&&submitBounds.y+submitBounds.height<=inspectorBounds.y+inspectorBounds.height,
+        'the relation submit action stays visible above the scroll boundary');
+      await submitRelation.click();
       let complete=await exportZip(page,'02-complete');
       assert.equal(complete['relations.json'].length,1);
       const custom=complete['schema.json'].relationTypes.find(type=>type.label==='样本复核');

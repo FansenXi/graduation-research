@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useId,useState} from 'react';
 
 export interface ReferenceOption {id:string;label:string;context?:string;}
 
@@ -22,11 +22,13 @@ export function ReferenceSelect({label,id,value,options,onChange,placeholder='�
   label:string;id?:string;value:string;options:readonly ReferenceOption[];onChange:(value:string)=>void;placeholder?:string;
 }){
   const [search,setSearch]=useState('');
+  const fallbackId=useId();
+  const controlId=id??fallbackId;
   const query=search.trim().toLocaleLowerCase();
   const visible=options.filter(option=>option.id===value||!query||option.label.toLocaleLowerCase().includes(query));
   return <div className="reference-select">
     {options.length>12&&<label className="field">搜索{label}<input type="search" value={search} onChange={event=>setSearch(event.target.value)}/></label>}
-    <label className="field" htmlFor={id}>{label}<select id={id} value={value} onChange={event=>{
+    <label className="field" htmlFor={controlId}>{label}<select id={controlId} aria-label={label} value={value} onChange={event=>{
       onChange(event.target.value);
       setSearch('');
     }}>

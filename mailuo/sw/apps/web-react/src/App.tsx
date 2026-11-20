@@ -1470,7 +1470,7 @@ function App(){
         {Object.entries(chosenRelation?.roles??{}).map(([role,rule])=>{
           const participants=relRoles[role]??[];
           const title=roleLabel(role,rule.label);
-          const limit=`${rule.min}–${rule.max??'不限'}`;
+          const limit=rule.min===rule.max?String(rule.min):rule.max===undefined?`至少 ${rule.min}`:`${rule.min}–${rule.max}`;
           return <section className="relation-role" key={role} aria-label={`${title}参与者`}>
           <h3>{title} <small>{limit} 个记录</small></h3>
           {participants.length>0&&<ul className="relation-role-participants">{participants.map((id,index)=>{
@@ -1495,7 +1495,8 @@ function App(){
           setRelationValues(old=>({...old,[f.id]:v}));setSharedReview(undefined);
         }}/>)}
         </fieldset>
-        {!sharedReview&&<button className="primary" disabled={savingRelation} onClick={shared?()=>void commitSharedRelation(false):createRelation}>{editingRelation?'保存关系':'建立关系'}</button>}
+        {!sharedReview&&<footer className="relation-save-footer"><button className="primary" disabled={savingRelation}
+          onClick={shared?()=>void commitSharedRelation(false):createRelation}>{editingRelation?'保存关系':'建立关系'}</button></footer>}
         {sharedReview&&<SharedRelationReview revision={sharedReview.revision} plan={sharedReview.plan} choices={sharedChoices} saving={savingRelation}
           type={chosenRelation}
           recordName={id=>referenceRecordNames.get(id)||getName(sharedReview.external.editor.snapshot.records.get(id),sharedReview.external.presentation)||'找不到原记录'}

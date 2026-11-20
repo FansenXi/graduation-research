@@ -121,6 +121,8 @@
 .context-relation-links button:hover, .context-relation-links button:focus-visible { color: #edf3f7; border-color: #587083; }
 .relation-role .field { margin-bottom: 6px; }
 .relation-draft-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.relation-save-footer { position: sticky; bottom: 0; margin: 12px -20px -28px; padding: 12px 20px; border-top: 1px solid #394752; background: #1a2630; }
+.relation-save-footer .primary { margin: 0; }
 .shared-relation-review h2 { margin: 0 0 12px; font-size: 14px; }
 .shared-relation-review fieldset { min-width: 0; margin: 0 0 10px; }
 .shared-relation-review dl { margin: 6px 0 10px; }
