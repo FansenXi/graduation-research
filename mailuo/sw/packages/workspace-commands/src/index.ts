@@ -13,6 +13,9 @@ export {preserveWorkspaceEdits} from './preserve-workspace.js';
 export {previewRelationReconnect,stageRelationReconnect,undoRelationReconnect,redoRelationReconnect,publicRelationReconnectPreview} from './relation-reconnect.js';
 export type {RelationReconnectOperation,RelationReconnectPreview,RelationReconnectHistory,RelationReconnectEndpoint,RelationReconnectBlocker} from './relation-reconnect.js';
 export {planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy} from './copy-citation-transaction.js';
+export {planCrossProjectSelectionCopy,commitCrossProjectSelectionCopy,restoreCrossProjectSelectionCopy} from './cross-project-copy.js';
+export type {CrossProjectCopyRequest,CrossProjectCopyPlan,CrossProjectCopyHistory,CrossProjectCopyConflict,
+  CrossProjectCopyIdKind,CrossProjectCopyIdFactory} from './cross-project-copy.js';
 export type {CitationCopyIdKind,CitationCopyIdFactory,VersionedCopyWorkspace,CitationCopyMapping,CitationPreservingCopyConflict,CitationPreservingCopyRequest,
   CitationPreservingCopyPlan,CitationPreservingCopyHistory} from './copy-citation-transaction.js';
 export {CutClipboardController} from './cut-clipboard.js';

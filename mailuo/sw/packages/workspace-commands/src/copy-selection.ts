@@ -1,5 +1,5 @@
 import {WorkspaceEditor,type EditOperation} from '../../command-engine/src/index.js';
-import type {AuthoredLayer,AuthoredRelationDisplay,AuthoredStylesConfig,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
+import type {AuthoredLayer,AuthoredRelationDisplay,AuthoredStylesConfig,AuthoredViewNodeDisplay,GraphSnapshot,RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles,ViewEditor} from '../../view-engine/src/index.js';
 import {sameValue} from './value-equality.js';
 import type {CoordinatedLayerHistoryEntry} from './layer-authoring.js';
@@ -40,6 +40,14 @@ export interface SelectedLayerCopyPreview {
 
 function graphBaseline(graph:GraphSnapshot){return {revision:graph.revision,records:[...graph.records.values()],
   relations:[...graph.relations.values()],sources:[...graph.sources.values()]};}
+
+/** A copied relation requires every semantic role and every displayed endpoint. */
+export function isFullySelectedRelationDisplay(display:AuthoredRelationDisplay,relation:RelationEntity,selected:ReadonlySet<string>):boolean{
+  const expected=Object.entries(relation.roles).flatMap(([role,ids])=>ids.map(id=>JSON.stringify([role,id]))).sort();
+  const actual=display.branches.map(branch=>JSON.stringify([branch.role,branch.participantId])).sort();
+  return expected.length===actual.length&&expected.every((item,index)=>item===actual[index])&&
+    display.branches.every(branch=>selected.has(branch.nodeDisplayId));
+}
 
 /** Preview copying selected layer content within the same workspace. */
 export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
@@ -153,6 +161,7 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
   const relations:SelectedLayerCopyPreview['relations']=[],excludedRelationDisplayIds:string[]=[];
   const relationDisplays:AuthoredRelationDisplay[]=[],graphOperations:EditOperation[]=[];
   const displayMap=new Map<string,string>(),branchMap=new Map<string,string>();
+  const selectedNodeIds=new Set(nodeMap.keys());
   if(styleInspection.status==='occupied'||styles&&[...targets.values()].some(target=>!target.isNew)&&!supportsExistingLayerStyleCopy(styles))
     conflicts.push({kind:'style-copy-not-supported'});
   for(const display of config.relationDisplays){
@@ -164,10 +173,7 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
       const node=config.nodeDisplays.find(item=>item.id===branch.nodeDisplayId);
       if(!node||node.entityId!==branch.participantId)throw Error(`relation branch ${branch.id} has a mismatched participant`);
     }
-    const expected=Object.entries(relation.roles).flatMap(([role,ids])=>ids.map(id=>JSON.stringify([role,id]))).sort();
-    const actual=display.branches.map(branch=>JSON.stringify([branch.role,branch.participantId])).sort();
-    const complete=expected.length===actual.length&&expected.every((item,index)=>item===actual[index]);
-    if(!complete||display.branches.some(branch=>!nodeMap.has(branch.nodeDisplayId))){excludedRelationDisplayIds.push(display.id);continue;}
+    if(!isFullySelectedRelationDisplay(display,relation,selectedNodeIds)){excludedRelationDisplayIds.push(display.id);continue;}
     const incomplete=relation.mailuoRelationCompletion?.format==='mailuo-relation-completion'&&
       relation.mailuoRelationCompletion.version===1&&relation.mailuoRelationCompletion.status==='incomplete';
     if(incomplete&&!options.allowIncompleteRelationCopy)

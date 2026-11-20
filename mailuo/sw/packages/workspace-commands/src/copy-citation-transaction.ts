@@ -53,6 +53,9 @@ function requireJson(value:unknown,path='workspace',seen=new Set<object>()):void
   seen.delete(value);
 }
 
+// Shared by project-level transactions before capturing requests and histories.
+export {requireJson as assertPreservableCopyJson};
+
 async function validatedWorkspace(workspace:VersionedCopyWorkspace){
   requireJson(workspace);
   const decoded=await decodeWorkspaceVersioned(JSON.stringify(workspace));
