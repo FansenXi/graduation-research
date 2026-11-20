@@ -148,6 +148,22 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
       nonempty(op.key,`${location}.key`);
       if(op.key==='id'||op.key==='positions'||op.key==='__proto__')throw Error(`${location}.key is reserved`);
       if(!Object.hasOwn(op,'value'))throw Error(`${location}.value is required`);
+    }else if(op.type==='node-displays.position'){
+      nonempty(op.layerId,`${location}.layerId`);
+      if(!Array.isArray(op.items)||!op.items.length)throw Error(`${location}.items must be a nonempty array`);
+      const seen=new Set<string>();
+      op.items.forEach((value,index)=>{
+        const path=`${location}.items[${index}]`,item=object(value,path);
+        if(Object.keys(item).some(key=>key!=='id'&&key!=='position'))throw Error(`${path} has an unsupported field`);
+        nonempty(item.id,`${path}.id`);
+        if(seen.has(item.id as string))throw Error(`${path}.id is duplicated`);seen.add(item.id as string);
+        if(item.position!==null){
+          const position=object(item.position,`${path}.position`);
+          if(Object.keys(position).some(key=>key!=='x'&&key!=='y'))throw Error(`${path}.position has an unsupported field`);
+          for(const coordinate of ['x','y'])if(typeof position[coordinate]!=='number'||!Number.isFinite(position[coordinate]))
+            throw Error(`${path}.position.${coordinate} must be finite`);
+        }
+      });
     }else{
       nonempty(op.id,`${location}.id`);
       if(op.id==='__proto__')throw Error(`${location}.id is reserved`);

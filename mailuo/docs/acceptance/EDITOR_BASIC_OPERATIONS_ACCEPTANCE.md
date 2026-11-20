@@ -26,3 +26,5 @@ B01–B09 的通过以能够从用户界面完成操作为前提。缺少入口�
 本轮新增的 `layer-authoring.test.mjs` 检查图层中节点及关系的投影、切换、撤销、保存会话和冲突；`layer-workspace-session.test.mjs` 检查网页工作区会话的捕获和恢复。它们不操作真实画布，B01、B10 及相关 GUI 行为仍待实测。
 
 `canvas-selection.test.mjs` 检查显示实例的替换与增减选择，`spatial-selection-input.test.mjs` 检查 Ctrl 单击不会误判为双击。它们不能证明多选的实际画布反馈或批量移动可用，B03 仍待验收。
+
+`layer-position-batch.test.mjs` 检查同层多显示的位置修改、自动布局恢复、错误输入回滚、关系与其他图层不变以及 CLI 批处理。精确位移入口已接入，画布拖动、真实浏览器及工作区级统一撤销仍待验证或实现。

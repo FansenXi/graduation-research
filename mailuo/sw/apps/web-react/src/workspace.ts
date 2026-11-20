@@ -34,7 +34,7 @@ export function stageWorkspaceViewEdit(ws:Workspace,edit:WorkspaceViewEdit):Work
     catch{throw Error('这一步同时修改了节点或关系与图层，请使用工作区的撤销或重做。');}
     if(!editor[edit]())return ws;
   }else{
-    const graph=edit.type==='node-display.move'||edit.type==='view.setting'&&(edit.key===AUTHORED_DISPLAY_KEY||edit.key===AUTHORED_STYLES_KEY)?ws.editor.snapshot:undefined;
+    const graph=edit.type==='node-display.move'||edit.type==='node-displays.position'||edit.type==='view.setting'&&(edit.key===AUTHORED_DISPLAY_KEY||edit.key===AUTHORED_STYLES_KEY)?ws.editor.snapshot:undefined;
     executeViewBatch(editor,[edit],graph);
   }
   const view=editor.view;

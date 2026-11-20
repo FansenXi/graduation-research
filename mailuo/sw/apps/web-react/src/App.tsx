@@ -41,7 +41,7 @@ import {readSharedWorkspace,saveSharedRelation,usesSharedWorkspace} from './shar
 import {closestRelationLines,relationWeight,segmentDistanceSquared,type RelationLineHit,type SelectRelationLine} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,createInitialAuthoredLayer,inspectAuthoredDisplay,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,createInitialAuthoredLayer,inspectAuthoredDisplay,planNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {readForcedRenderer,webglSupport} from './spatial/quality';
 import type {CanvasPlacement,RendererMode,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
@@ -406,6 +406,9 @@ function App(){
   const latestNodeDisplay=useRef<string|undefined>(undefined);
   const [positionDisplayId,setPositionDisplayId]=useState<string>();
   const [placingPosition,setPlacingPosition]=useState(false);
+  const [batchPositionOpen,setBatchPositionOpen]=useState(false);
+  const [batchOffsetX,setBatchOffsetX]=useState('0'),[batchOffsetY,setBatchOffsetY]=useState('0');
+  const [batchPositionBusy,setBatchPositionBusy]=useState(false);
   const [deletePrompt,setDeletePrompt]=useState<{operation:GraphDeletion;label:string;error?:string}>();
   const [deleteBusy,setDeleteBusy]=useState(false);
   const [removingBranch,setRemovingBranch]=useState<string>();
@@ -1197,10 +1200,27 @@ function App(){
     if(!positionDisplayId||edit==='undo'||edit==='redo'){await persistViewChange(edit);return;}
     if(!authoredConfig||!positionDisplay)throw Error('当前节点显示已不可用');
     if(edit.type!=='position.set'&&edit.type!=='position.remove')throw Error('当前操作只能调整节点的显示位置');
-    const {position:oldPosition,...appearance}=positionDisplay;
-    const changed=edit.type==='position.set'?{...appearance,fixed:true,position:{x:edit.x,y:edit.y}}:{...appearance,fixed:false};
-    await persistViewChange({type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:{...authoredConfig,
-      nodeDisplays:authoredConfig.nodeDisplays.map(node=>node.id===changed.id?changed:node)}});
+    await persistViewChange({type:'node-displays.position',layerId:positionDisplay.layerId,items:[{
+      id:positionDisplay.id,position:edit.type==='position.set'?{x:edit.x,y:edit.y}:null,
+    }]});
+  }
+  async function moveSelectedDisplays(){
+    if(!ws||!authoredCanvas.scene||batchPositionBusy)return;
+    setBatchPositionBusy(true);
+    try{
+      if(!batchOffsetX.trim()||!batchOffsetY.trim())throw Error('请输入水平和垂直位移。');
+      const chosen=canvasSelection.map(item=>{
+        const node=authoredSelection.find(candidate=>candidate.renderId===renderIdForSelection(item));
+        if(!node)throw Error('部分选中节点当前不可见，请先显示其所在图层。');
+        return node;
+      });
+      const positions=new Map(chosen.map(node=>[node.nodeDisplayId,authoredCanvas.scene!.positions.get(node.renderId)] as const));
+      if([...positions.values()].some(position=>!position))throw Error('选中节点的位置尚未计算完成。');
+      const current=new Map([...positions].map(([id,position])=>[id,position!] as const));
+      const operation=planNodeDisplayOffset(ws.view,chosen.map(node=>node.nodeDisplayId),current,{x:Number(batchOffsetX),y:Number(batchOffsetY)});
+      await persistViewChange(operation);setBatchPositionOpen(false);setNotice(`已移动 ${chosen.length} 个节点显示`);
+    }catch(error){setNotice(`节点未移动：${error instanceof Error?error.message:String(error)}`);}
+    finally{setBatchPositionBusy(false);}
   }
   const semanticRules=semanticConfig?.rules??[];
   const levelRule=semanticRules.find(rule=>rule.id===projection?.level);
@@ -1809,6 +1829,18 @@ function App(){
       </div>}
       {selectedRecord&&mode==='explore'&&!shared&&!layerEditorOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal&&
         <section className="record-selection-actions" aria-label="选中节点操作">
+          {canvasSelection.length>1?<>
+          <strong>已选择 {canvasSelection.length} 个节点</strong>
+          {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip" disabled={!ws?.viewEditor.canUndo} onClick={()=>void persistViewChange('undo').catch(error=>setNotice(String(error)))}>撤销视图修改</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip" disabled={!ws?.viewEditor.canRedo} onClick={()=>void persistViewChange('redo').catch(error=>setNotice(String(error)))}>重做视图修改</button>}
+          {batchPositionOpen&&authoredConfig&&<div className="form" aria-label="批量移动节点">
+            <label className="field">水平位移<input type="number" value={batchOffsetX} onChange={event=>setBatchOffsetX(event.target.value)}/></label>
+            <label className="field">垂直位移<input type="number" value={batchOffsetY} onChange={event=>setBatchOffsetY(event.target.value)}/></label>
+            <button type="button" className="primary" disabled={batchPositionBusy} onClick={()=>void moveSelectedDisplays()}>应用位移</button>
+            <button type="button" className="zoom-chip" disabled={batchPositionBusy} onClick={()=>setBatchPositionOpen(false)}>取消</button>
+          </div>}
+          </>:<>
           <strong>{selectionTitle||'未命名记录'}</strong>
           {selectedNodeDisplay&&<span>{layerName(selectedNodeDisplay.layerId)}</span>}
           {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
@@ -1822,6 +1854,7 @@ function App(){
           <button type="button" className="zoom-chip destructive-action" onClick={()=>optionallyDelete({
             type:'record.delete',id:selectedRecord.id,expectedRevision:selectedRecord.revision??0,
           },selectedName||selectedRecord.id)}>删除共享记录</button>
+          </>}
         </section>}
       {deletePrompt&&<section className="graph-deletion-confirm" aria-label="删除确认">
         <h2>删除「{deletePrompt.label}」</h2>

@@ -67,6 +67,10 @@ const positionId={...identifier,not:{const:'__proto__'}};
 export const viewCommandRegistry={
   'position.set':operation('position.set','Fix the position of a record in this view.', ['id','x','y'],{id:positionId,x:{type:'number'},y:{type:'number'}}),
   'position.remove':operation('position.remove','Remove a fixed position from this view.', ['id'],{id:positionId}),
+  'node-displays.position':operation('node-displays.position','Fix or release positions of specific node displays in one layer.', ['layerId','items'],{
+    layerId:identifier,items:{type:'array',minItems:1,items:{type:'object',required:['id','position'],additionalProperties:false,
+      properties:{id:identifier,position:{oneOf:[{type:'null'},{type:'object',required:['x','y'],additionalProperties:false,properties:{x:{type:'number'},y:{type:'number'}}}]}}}},
+  }),
   'node-display.move':operation('node-display.move','Move one authored node display to another layer while preserving its linked relations.', ['id','targetLayerId','x','y'],{
     id:identifier,targetLayerId:identifier,x:{type:'number'},y:{type:'number'},expectedEntityId:identifier,
     duplicate:{const:'keep-both'},removeTransitions:{type:'array',items:identifier,uniqueItems:true},
