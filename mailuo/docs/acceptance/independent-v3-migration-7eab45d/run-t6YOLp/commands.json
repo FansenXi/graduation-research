@@ -1,0 +1,92 @@
+[
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-t6YOLp\\source-v2.json",
+      "--to",
+      "archive",
+      "--version",
+      "2",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-t6YOLp\\original-v2.zip"
+    ],
+    "status": 0,
+    "stdout": "{\n  \"ok\": true,\n  \"source\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-t6YOLp\\\\source-v2.json\",\n  \"output\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-t6YOLp\\\\original-v2.zip\",\n  \"from\": \"workspace\",\n  \"to\": \"archive\",\n  \"version\": 2,\n  \"mode\": \"editable\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-t6YOLp\\original-v2.zip",
+      "--to",
+      "archive",
+      "--version",
+      "3",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-t6YOLp\\migrated-v3.zip"
+    ],
+    "status": 0,
+    "stdout": "{\n  \"ok\": true,\n  \"source\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-t6YOLp\\\\original-v2.zip\",\n  \"output\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-t6YOLp\\\\migrated-v3.zip\",\n  \"from\": \"archive\",\n  \"to\": \"archive\",\n  \"version\": 3,\n  \"workspaceFormat\": \"0.5.3\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-t6YOLp\\original-v2.zip",
+      "--to",
+      "archive",
+      "--version",
+      "3",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-t6YOLp\\original-v2.zip"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "{\n  \"ok\": false,\n  \"error\": \"output must be outside the source directory\"\n}\n"
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-t6YOLp\\original-v2.zip",
+      "--to",
+      "archive",
+      "--version",
+      "3",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-t6YOLp\\occupied.zip"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "{\n  \"ok\": false,\n  \"error\": \"destination already exists: D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-t6YOLp\\\\occupied.zip\"\n}\n"
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_layers593\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-t6YOLp\\migrated-v3.zip",
+      "--to",
+      "workspace",
+      "--version",
+      "2",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-t6YOLp\\old-reader-result.json"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "{\n  \"ok\": false,\n  \"error\": \"invalid archive contents\"\n}\n"
+  }
+]

@@ -1,0 +1,240 @@
+{
+  "format": "mailuo-workspace",
+  "formatVersion": "0.5.3",
+  "id": "qa:original",
+  "schema": {
+    "recordTypes": [
+      {
+        "id": "qa.person",
+        "version": 1,
+        "label": "人物",
+        "fields": [
+          {
+            "id": "name",
+            "dataType": "string",
+            "required": true
+          }
+        ]
+      }
+    ],
+    "relationTypes": [
+      {
+        "id": "qa.letter",
+        "version": 1,
+        "label": "通信",
+        "roles": {
+          "sender": {
+            "min": 1,
+            "max": 1
+          },
+          "recipient": {
+            "min": 1,
+            "max": 1
+          },
+          "author": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        "fields": [
+          {
+            "id": "alias",
+            "dataType": "string"
+          },
+          {
+            "id": "source_id",
+            "dataType": "source-reference"
+          }
+        ]
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "qa:a",
+      "typeId": "qa.person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "甲"
+      }
+    },
+    {
+      "id": "qa:c",
+      "typeId": "qa.person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "丙"
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "qa:letter",
+      "typeId": "qa.letter",
+      "schemaVersion": 1,
+      "roles": {
+        "sender": [
+          "qa:a"
+        ],
+        "recipient": [
+          "qa:c"
+        ],
+        "author": [
+          "qa:a"
+        ]
+      },
+      "fields": {
+        "alias": "合成书信",
+        "source_id": "qa:s1"
+      },
+      "revision": 2
+    }
+  ],
+  "sources": [
+    {
+      "id": "qa:s1",
+      "title": "原始来源"
+    },
+    {
+      "id": "qa:s2",
+      "title": "补充来源"
+    }
+  ],
+  "sourceVersions": [
+    {
+      "sourceId": "qa:s1",
+      "versionId": "v1",
+      "label": "原始版本",
+      "pages": [
+        {
+          "pageId": "p1",
+          "text": "原始引文正文"
+        }
+      ]
+    },
+    {
+      "sourceId": "qa:s2",
+      "versionId": "v2",
+      "pages": [
+        {
+          "pageId": "p2",
+          "text": "新证据正文"
+        }
+      ]
+    }
+  ],
+  "citations": [
+    {
+      "id": "qa:citation:old",
+      "target": {
+        "kind": "relation",
+        "id": "qa:letter"
+      },
+      "locator": {
+        "sourceId": "qa:s1",
+        "versionId": "v1",
+        "pageId": "p1",
+        "range": {
+          "start": 0,
+          "end": 2
+        },
+        "excerpt": "原始"
+      },
+      "originalLocator": {
+        "sourceId": "qa:s1",
+        "versionId": "v1",
+        "pageId": "p1",
+        "range": {
+          "start": 0,
+          "end": 2
+        },
+        "excerpt": "原始"
+      },
+      "status": "unverified"
+    },
+    {
+      "id": "qa:citation:new",
+      "target": {
+        "kind": "relation",
+        "id": "qa:letter"
+      },
+      "locator": {
+        "sourceId": "qa:s2",
+        "versionId": "v2",
+        "pageId": "p2",
+        "range": {
+          "start": 0,
+          "end": 3
+        },
+        "excerpt": "新证据"
+      },
+      "status": "unverified",
+      "originalLocator": {
+        "sourceId": "qa:s2",
+        "versionId": "v2",
+        "pageId": "p2",
+        "range": {
+          "start": 0,
+          "end": 3
+        },
+        "excerpt": "新证据"
+      }
+    }
+  ],
+  "views": [
+    {
+      "id": "qa:view",
+      "label": "合成视图",
+      "positions": {
+        "qa:a": {
+          "x": 7,
+          "y": 8,
+          "vendor": {
+            "keep": [
+              "extra",
+              null
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "exchange": {
+    "format": "mailuo-exchange",
+    "version": 1,
+    "directory": {
+      "kind": "directory",
+      "directories": [
+        "assets"
+      ],
+      "files": [
+        {
+          "path": "manifest.json",
+          "size": 25,
+          "sha256": "e40c684663e89527ace642a7aeb1b8c86352b583612bdbdb44bde37f1c90177f",
+          "base64": "eyJmaXh0dXJlIjoiaW5kZXBlbmRlbnQifQ=="
+        },
+        {
+          "path": "assets/original.bin",
+          "size": 6,
+          "sha256": "a5aab518b8427b5c7ef26eb504947734e3730345fb78874f3e0d65f68b533ed9",
+          "base64": "ABF/gO7/"
+        }
+      ],
+      "manifestSha256": "e40c684663e89527ace642a7aeb1b8c86352b583612bdbdb44bde37f1c90177f"
+    },
+    "origin": {
+      "kind": "workspace",
+      "name": "source-v2.json",
+      "size": 3818,
+      "sha256": "642ffdc4c4b5f9c253382e62ebbbe50b5488c3c606e35323a274d0ba5d4cafa8",
+      "base64": "ewogICJmb3JtYXQiOiAibWFpbHVvLXdvcmtzcGFjZSIsCiAgImZvcm1hdFZlcnNpb24iOiAiMC41LjIiLAogICJpZCI6ICJxYTpvcmlnaW5hbCIsCiAgInNjaGVtYSI6IHsKICAgICJyZWNvcmRUeXBlcyI6IFsKICAgICAgewogICAgICAgICJpZCI6ICJxYS5wZXJzb24iLAogICAgICAgICJ2ZXJzaW9uIjogMSwKICAgICAgICAibGFiZWwiOiAi5Lq654mpIiwKICAgICAgICAiZmllbGRzIjogWwogICAgICAgICAgewogICAgICAgICAgICAiaWQiOiAibmFtZSIsCiAgICAgICAgICAgICJkYXRhVHlwZSI6ICJzdHJpbmciLAogICAgICAgICAgICAicmVxdWlyZWQiOiB0cnVlCiAgICAgICAgICB9CiAgICAgICAgXQogICAgICB9CiAgICBdLAogICAgInJlbGF0aW9uVHlwZXMiOiBbCiAgICAgIHsKICAgICAgICAiaWQiOiAicWEubGV0dGVyIiwKICAgICAgICAidmVyc2lvbiI6IDEsCiAgICAgICAgImxhYmVsIjogIumAmuS/oSIsCiAgICAgICAgInJvbGVzIjogewogICAgICAgICAgInNlbmRlciI6IHsKICAgICAgICAgICAgIm1pbiI6IDEsCiAgICAgICAgICAgICJtYXgiOiAxCiAgICAgICAgICB9LAogICAgICAgICAgInJlY2lwaWVudCI6IHsKICAgICAgICAgICAgIm1pbiI6IDEsCiAgICAgICAgICAgICJtYXgiOiAxCiAgICAgICAgICB9LAogICAgICAgICAgImF1dGhvciI6IHsKICAgICAgICAgICAgIm1pbiI6IDEsCiAgICAgICAgICAgICJtYXgiOiAxCiAgICAgICAgICB9CiAgICAgICAgfSwKICAgICAgICAiZmllbGRzIjogWwogICAgICAgICAgewogICAgICAgICAgICAiaWQiOiAiYWxpYXMiLAogICAgICAgICAgICAiZGF0YVR5cGUiOiAic3RyaW5nIgogICAgICAgICAgfSwKICAgICAgICAgIHsKICAgICAgICAgICAgImlkIjogInNvdXJjZV9pZCIsCiAgICAgICAgICAgICJkYXRhVHlwZSI6ICJzb3VyY2UtcmVmZXJlbmNlIgogICAgICAgICAgfQogICAgICAgIF0KICAgICAgfQogICAgXQogIH0sCiAgInJlY29yZHMiOiBbCiAgICB7CiAgICAgICJpZCI6ICJxYTphIiwKICAgICAgInR5cGVJZCI6ICJxYS5wZXJzb24iLAogICAgICAic2NoZW1hVmVyc2lvbiI6IDEsCiAgICAgICJmaWVsZHMiOiB7CiAgICAgICAgIm5hbWUiOiAi55SyIgogICAgICB9CiAgICB9LAogICAgewogICAgICAiaWQiOiAicWE6YiIsCiAgICAgICJ0eXBlSWQiOiAicWEucGVyc29uIiwKICAgICAgInNjaGVtYVZlcnNpb24iOiAxLAogICAgICAiZmllbGRzIjogewogICAgICAgICJuYW1lIjogIuS5mSIKICAgICAgfQogICAgfSwKICAgIHsKICAgICAgImlkIjogInFhOmMiLAogICAgICAidHlwZUlkIjogInFhLnBlcnNvbiIsCiAgICAgICJzY2hlbWFWZXJzaW9uIjogMSwKICAgICAgImZpZWxkcyI6IHsKICAgICAgICAibmFtZSI6ICLkuJkiCiAgICAgIH0KICAgIH0KICBdLAogICJyZWxhdGlvbnMiOiBbCiAgICB7CiAgICAgICJpZCI6ICJxYTpsZXR0ZXIiLAogICAgICAidHlwZUlkIjogInFhLmxldHRlciIsCiAgICAgICJzY2hlbWFWZXJzaW9uIjogMSwKICAgICAgInJvbGVzIjogewogICAgICAgICJzZW5kZXIiOiBbCiAgICAgICAgICAicWE6YSIKICAgICAgICBdLAogICAgICAgICJyZWNpcGllbnQiOiBbCiAgICAgICAgICAicWE6YiIKICAgICAgICBdLAogICAgICAgICJhdXRob3IiOiBbCiAgICAgICAgICAicWE6YSIKICAgICAgICBdCiAgICAgIH0sCiAgICAgICJmaWVsZHMiOiB7CiAgICAgICAgImFsaWFzIjogIuWQiOaIkOS5puS/oSIsCiAgICAgICAgInNvdXJjZV9pZCI6ICJxYTpzMSIKICAgICAgfQogICAgfQogIF0sCiAgInNvdXJjZXMiOiBbCiAgICB7CiAgICAgICJpZCI6ICJxYTpzMSIsCiAgICAgICJ0aXRsZSI6ICLljp/lp4vmnaXmupAiCiAgICB9LAogICAgewogICAgICAiaWQiOiAicWE6czIiLAogICAgICAidGl0bGUiOiAi6KGl5YWF5p2l5rqQIgogICAgfQogIF0sCiAgInNvdXJjZVZlcnNpb25zIjogWwogICAgewogICAgICAic291cmNlSWQiOiAicWE6czEiLAogICAgICAidmVyc2lvbklkIjogInYxIiwKICAgICAgImxhYmVsIjogIuWOn+Wni+eJiOacrCIsCiAgICAgICJwYWdlcyI6IFsKICAgICAgICB7CiAgICAgICAgICAicGFnZUlkIjogInAxIiwKICAgICAgICAgICJ0ZXh0IjogIuWOn+Wni+W8leaWh+ato+aWhyIKICAgICAgICB9CiAgICAgIF0KICAgIH0KICBdLAogICJjaXRhdGlvbnMiOiBbCiAgICB7CiAgICAgICJpZCI6ICJxYTpjaXRhdGlvbjpvbGQiLAogICAgICAidGFyZ2V0IjogewogICAgICAgICJraW5kIjogInJlbGF0aW9uIiwKICAgICAgICAiaWQiOiAicWE6bGV0dGVyIgogICAgICB9LAogICAgICAibG9jYXRvciI6IHsKICAgICAgICAic291cmNlSWQiOiAicWE6czEiLAogICAgICAgICJ2ZXJzaW9uSWQiOiAidjEiLAogICAgICAgICJwYWdlSWQiOiAicDEiLAogICAgICAgICJyYW5nZSI6IHsKICAgICAgICAgICJzdGFydCI6IDAsCiAgICAgICAgICAiZW5kIjogMgogICAgICAgIH0sCiAgICAgICAgImV4Y2VycHQiOiAi5Y6f5aeLIgogICAgICB9LAogICAgICAib3JpZ2luYWxMb2NhdG9yIjogewogICAgICAgICJzb3VyY2VJZCI6ICJxYTpzMSIsCiAgICAgICAgInZlcnNpb25JZCI6ICJ2MSIsCiAgICAgICAgInBhZ2VJZCI6ICJwMSIsCiAgICAgICAgInJhbmdlIjogewogICAgICAgICAgInN0YXJ0IjogMCwKICAgICAgICAgICJlbmQiOiAyCiAgICAgICAgfSwKICAgICAgICAiZXhjZXJwdCI6ICLljp/lp4siCiAgICAgIH0sCiAgICAgICJzdGF0dXMiOiAidW52ZXJpZmllZCIKICAgIH0KICBdLAogICJ2aWV3cyI6IFsKICAgIHsKICAgICAgImlkIjogInFhOnZpZXciLAogICAgICAibGFiZWwiOiAi5ZCI5oiQ6KeG5Zu+IiwKICAgICAgInBvc2l0aW9ucyI6IHsKICAgICAgICAicWE6YSI6IHsKICAgICAgICAgICJ4IjogNywKICAgICAgICAgICJ5IjogOCwKICAgICAgICAgICJ2ZW5kb3IiOiB7CiAgICAgICAgICAgICJrZWVwIjogWwogICAgICAgICAgICAgICJleHRyYSIsCiAgICAgICAgICAgICAgbnVsbAogICAgICAgICAgICBdCiAgICAgICAgICB9CiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXSwKICAiZXhjaGFuZ2UiOiB7CiAgICAiZm9ybWF0IjogIm1haWx1by1leGNoYW5nZSIsCiAgICAidmVyc2lvbiI6IDEsCiAgICAiZGlyZWN0b3J5IjogewogICAgICAia2luZCI6ICJkaXJlY3RvcnkiLAogICAgICAiZGlyZWN0b3JpZXMiOiBbCiAgICAgICAgImFzc2V0cyIKICAgICAgXSwKICAgICAgImZpbGVzIjogWwogICAgICAgIHsKICAgICAgICAgICJwYXRoIjogIm1hbmlmZXN0Lmpzb24iLAogICAgICAgICAgInNpemUiOiAyNSwKICAgICAgICAgICJzaGEyNTYiOiAiZTQwYzY4NDY2M2U4OTUyN2FjZTY0MmE3YWViMWI4Yzg2MzUyYjU4MzYxMmJkYmRiNDRiZGUzN2YxYzkwMTc3ZiIsCiAgICAgICAgICAiYmFzZTY0IjogImV5Sm1hWGgwZFhKbElqb2lhVzVrWlhCbGJtUmxiblFpZlE9PSIKICAgICAgICB9LAogICAgICAgIHsKICAgICAgICAgICJwYXRoIjogImFzc2V0cy9vcmlnaW5hbC5iaW4iLAogICAgICAgICAgInNpemUiOiA2LAogICAgICAgICAgInNoYTI1NiI6ICJhNWFhYjUxOGI4NDI3YjVjN2VmMjZlYjUwNDk0NzczNGUzNzMwMzQ1ZmI3ODg3NGYzZTBkNjVmNjhiNTMzZWQ5IiwKICAgICAgICAgICJiYXNlNjQiOiAiQUJGL2dPNy8iCiAgICAgICAgfQogICAgICBdLAogICAgICAibWFuaWZlc3RTaGEyNTYiOiAiZTQwYzY4NDY2M2U4OTUyN2FjZTY0MmE3YWViMWI4Yzg2MzUyYjU4MzYxMmJkYmRiNDRiZGUzN2YxYzkwMTc3ZiIKICAgIH0KICB9LAogICJleHRlbnNpb24iOiB7CiAgICAia2VlcCI6IFsKICAgICAgIm9wYXF1ZSIsCiAgICAgIG51bGwKICAgIF0KICB9Cn0="
+    }
+  },
+  "extension": {
+    "keep": [
+      "opaque",
+      null
+    ]
+  }
+}

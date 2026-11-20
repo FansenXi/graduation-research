@@ -1,0 +1,202 @@
+{
+  "format": "mailuo-workspace",
+  "formatVersion": "0.5.2",
+  "id": "qa:original",
+  "schema": {
+    "recordTypes": [
+      {
+        "id": "qa.person",
+        "version": 1,
+        "label": "人物",
+        "fields": [
+          {
+            "id": "name",
+            "dataType": "string",
+            "required": true
+          }
+        ]
+      }
+    ],
+    "relationTypes": [
+      {
+        "id": "qa.letter",
+        "version": 1,
+        "label": "通信",
+        "roles": {
+          "sender": {
+            "min": 1,
+            "max": 1
+          },
+          "recipient": {
+            "min": 1,
+            "max": 1
+          },
+          "author": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        "fields": [
+          {
+            "id": "alias",
+            "dataType": "string"
+          },
+          {
+            "id": "source_id",
+            "dataType": "source-reference"
+          }
+        ]
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "qa:a",
+      "typeId": "qa.person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "甲"
+      }
+    },
+    {
+      "id": "qa:b",
+      "typeId": "qa.person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "乙"
+      }
+    },
+    {
+      "id": "qa:c",
+      "typeId": "qa.person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "丙"
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "qa:letter",
+      "typeId": "qa.letter",
+      "schemaVersion": 1,
+      "roles": {
+        "sender": [
+          "qa:a"
+        ],
+        "recipient": [
+          "qa:b"
+        ],
+        "author": [
+          "qa:a"
+        ]
+      },
+      "fields": {
+        "alias": "合成书信",
+        "source_id": "qa:s1"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "qa:s1",
+      "title": "原始来源"
+    },
+    {
+      "id": "qa:s2",
+      "title": "补充来源"
+    }
+  ],
+  "sourceVersions": [
+    {
+      "sourceId": "qa:s1",
+      "versionId": "v1",
+      "label": "原始版本",
+      "pages": [
+        {
+          "pageId": "p1",
+          "text": "原始引文正文"
+        }
+      ]
+    }
+  ],
+  "citations": [
+    {
+      "id": "qa:citation:old",
+      "target": {
+        "kind": "relation",
+        "id": "qa:letter"
+      },
+      "locator": {
+        "sourceId": "qa:s1",
+        "versionId": "v1",
+        "pageId": "p1",
+        "range": {
+          "start": 0,
+          "end": 2
+        },
+        "excerpt": "原始"
+      },
+      "originalLocator": {
+        "sourceId": "qa:s1",
+        "versionId": "v1",
+        "pageId": "p1",
+        "range": {
+          "start": 0,
+          "end": 2
+        },
+        "excerpt": "原始"
+      },
+      "status": "unverified"
+    }
+  ],
+  "views": [
+    {
+      "id": "qa:view",
+      "label": "合成视图",
+      "positions": {
+        "qa:a": {
+          "x": 7,
+          "y": 8,
+          "vendor": {
+            "keep": [
+              "extra",
+              null
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "exchange": {
+    "format": "mailuo-exchange",
+    "version": 1,
+    "directory": {
+      "kind": "directory",
+      "directories": [
+        "assets"
+      ],
+      "files": [
+        {
+          "path": "manifest.json",
+          "size": 25,
+          "sha256": "e40c684663e89527ace642a7aeb1b8c86352b583612bdbdb44bde37f1c90177f",
+          "base64": "eyJmaXh0dXJlIjoiaW5kZXBlbmRlbnQifQ=="
+        },
+        {
+          "path": "assets/original.bin",
+          "size": 6,
+          "sha256": "a5aab518b8427b5c7ef26eb504947734e3730345fb78874f3e0d65f68b533ed9",
+          "base64": "ABF/gO7/"
+        }
+      ],
+      "manifestSha256": "e40c684663e89527ace642a7aeb1b8c86352b583612bdbdb44bde37f1c90177f"
+    }
+  },
+  "extension": {
+    "keep": [
+      "opaque",
+      null
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "type": "view.edit",
+    "viewId": "qa:view",
+    "operations": [
+      {
+        "type": "position.set",
+        "id": "qa:a",
+        "x": 80,
+        "y": 90
+      }
+    ]
+  }
+]

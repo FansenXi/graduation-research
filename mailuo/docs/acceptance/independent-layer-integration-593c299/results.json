@@ -1,0 +1,257 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19278/",
+  "results": [
+    {
+      "case": "contents-visibility",
+      "renderer": "2d",
+      "details": {
+        "hiddenLayer": "layer:people",
+        "visible": [
+          "甲",
+          "乙"
+        ]
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "cross-layer-selection",
+      "renderer": "2d",
+      "details": {
+        "modifier": "Control",
+        "first": {
+          "id": "node:a:letters",
+          "p": {
+            "x": 571.1999988555908,
+            "y": 405.5999994277954
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "atlas-canvas",
+            "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+          }
+        },
+        "second": {
+          "id": "node:c:people",
+          "p": {
+            "x": 719.9999866485596,
+            "y": 480.0000066757202
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "atlas-canvas",
+            "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+          }
+        },
+        "letters": "通信\n已选 1 个节点",
+        "people": "人物\n当前编辑层\n已选 1 个节点"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "camera-cache",
+      "renderer": "2d",
+      "details": {
+        "letters": {
+          "x": 820,
+          "y": 460,
+          "scale": 0.6200000047683716
+        },
+        "people": {
+          "x": 645,
+          "y": 480,
+          "scale": 0.6200000047683716
+        },
+        "restoredLetters": {
+          "x": 820,
+          "y": 460,
+          "scale": 0.6200000047683716
+        },
+        "restoredPeople": {
+          "x": 645,
+          "y": 480,
+          "scale": 0.6200000047683716
+        }
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "preview-route",
+      "renderer": "2d",
+      "details": {
+        "first": {
+          "id": "node:a:letters",
+          "p": {
+            "x": 571.1999988555908,
+            "y": 405.5999994277954
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "atlas-canvas",
+            "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+          }
+        },
+        "second": {
+          "id": "node:d:people",
+          "p": {
+            "x": 868.9190673828125,
+            "y": 479.99999046325684
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "atlas-canvas",
+            "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+          }
+        },
+        "route": "node:a:letters -> node:c:people",
+        "withinLayer": "node:d:people",
+        "returned": "node:a:letters"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "contents-visibility",
+      "renderer": "3d",
+      "details": {
+        "hiddenLayer": "layer:people",
+        "visible": [
+          "[\"node-display\",\"view:layers\",\"node:a:letters\"]",
+          "[\"node-display\",\"view:layers\",\"node:b:letters\"]",
+          "[\"relation-display\",\"view:layers\",\"display:letters\"]"
+        ]
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "cross-layer-selection",
+      "renderer": "3d",
+      "details": {
+        "modifier": "Meta",
+        "first": {
+          "id": "node:a:letters",
+          "p": {
+            "x": 457.62695236740024,
+            "y": 382.6214189764436
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "",
+            "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+          },
+          "obstruction": {
+            "p": {
+              "x": 147.2362470400783,
+              "y": 196.38703366953328
+            },
+            "target": {
+              "tag": "INPUT",
+              "cls": "",
+              "html": "<input aria-label=\"搜索知识对象\" placeholder=\"查找对象\" value=\"\">"
+            }
+          },
+          "workaround": "pan canvas by +300,+180"
+        },
+        "second": {
+          "id": "node:c:people",
+          "p": {
+            "x": 720,
+            "y": 480.0000000000001
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "",
+            "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+          }
+        },
+        "letters": "通信\n已选 1 个节点",
+        "people": "人物\n当前编辑层\n已选 1 个节点"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "camera-cache",
+      "renderer": "3d",
+      "details": {
+        "letters": [
+          -0.4346044795727837,
+          0.17213691092762692,
+          -0.02418549529871347
+        ],
+        "people": [
+          0.3249734234519663,
+          0.25743510579689605,
+          -0.0362782429480702
+        ],
+        "restoredLetters": [
+          -0.4346044795727837,
+          0.17213691092762692,
+          -0.02418549529871347
+        ],
+        "restoredPeople": [
+          0.3249734234519663,
+          0.25743510579689605,
+          -0.0362782429480702
+        ]
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "preview-route",
+      "renderer": "3d",
+      "details": {
+        "first": {
+          "id": "node:a:letters",
+          "p": {
+            "x": 457.62695236740024,
+            "y": 382.6214189764436
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "",
+            "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+          },
+          "obstruction": {
+            "p": {
+              "x": 147.2362470400783,
+              "y": 196.38703366953328
+            },
+            "target": {
+              "tag": "INPUT",
+              "cls": "",
+              "html": "<input aria-label=\"搜索知识对象\" placeholder=\"查找对象\" value=\"\">"
+            }
+          },
+          "workaround": "pan canvas by +300,+180"
+        },
+        "second": {
+          "id": "node:d:people",
+          "p": {
+            "x": 1273.8914477620522,
+            "y": 480.0000000000001
+          },
+          "target": {
+            "tag": "CANVAS",
+            "cls": "",
+            "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+          }
+        },
+        "route": "node:a:letters -> node:c:people",
+        "withinLayer": "node:d:people",
+        "returned": "node:a:letters"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "reorder-only",
+      "renderer": "2d",
+      "status": "FAIL",
+      "error": "AssertionError [ERR_ASSERTION]: status: [\"未能调整图层顺序：Error: authoredDisplay edits require the current graph snapshot\"]\n+ actual - expected\n\n  [\n+   'layer:letters',\n    'layer:people',\n-   'layer:letters'\n  ]\n\n    at D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-layer-integration-593c299.cjs:202:12\n    at async runCase (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-layer-integration-593c299.cjs:119:21)\n    at async main (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-layer-integration-593c299.cjs:197:3)"
+    },
+    {
+      "case": "create-rename-reorder",
+      "renderer": "2d",
+      "status": "FAIL",
+      "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    [\n+     'layer:letters',\n+     '通信',\n-     'layer:people',\n-     '人物修订',\n      true\n    ],\n    [\n+     'layer:people',\n+     '人物修订',\n-     'layer:letters',\n-     '通信',\n      true\n    ]\n  ]\n\n    at D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-layer-integration-593c299.cjs:223:12\n    at async runCase (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-layer-integration-593c299.cjs:119:21)\n    at async main (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-layer-integration-593c299.cjs:205:3)"
+    }
+  ]
+}

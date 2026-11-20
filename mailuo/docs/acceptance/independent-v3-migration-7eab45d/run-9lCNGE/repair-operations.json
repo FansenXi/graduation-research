@@ -1,0 +1,12 @@
+[
+  {
+    "type": "relation.pending.update",
+    "id": "qa:letter",
+    "expectedRevision": 1,
+    "roles": {
+      "recipient": [
+        "qa:c"
+      ]
+    }
+  }
+]

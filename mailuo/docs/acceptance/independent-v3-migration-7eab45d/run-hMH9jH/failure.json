@@ -1,0 +1,3 @@
+{
+  "error": "AssertionError [ERR_ASSERTION]: tools/workspace-edit.mjs: {\"ok\":false,\"error\":\"this operation must be the only operation in its transaction\"}\n \n\n1 !== 0\n\n    at run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-v3-migration-7eab45d.cjs:46:16)\n    at main (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-v3-migration-7eab45d.cjs:76:17)"
+}

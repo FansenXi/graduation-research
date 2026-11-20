@@ -1,0 +1,181 @@
+{
+  "ok": true,
+  "changes": [
+    {
+      "kind": "relation",
+      "id": "qa:letter",
+      "before": {
+        "present": true,
+        "value": {
+          "id": "qa:letter",
+          "typeId": "qa.letter",
+          "schemaVersion": 1,
+          "roles": {
+            "sender": [
+              "qa:a"
+            ],
+            "recipient": [
+              "qa:b"
+            ],
+            "author": [
+              "qa:a"
+            ]
+          },
+          "fields": {
+            "alias": "合成书信",
+            "source_id": "qa:s1"
+          }
+        }
+      },
+      "after": {
+        "present": true,
+        "value": {
+          "id": "qa:letter",
+          "typeId": "qa.letter",
+          "schemaVersion": 1,
+          "roles": {
+            "sender": [
+              "qa:a"
+            ],
+            "recipient": [],
+            "author": [
+              "qa:a"
+            ]
+          },
+          "fields": {
+            "alias": "合成书信",
+            "source_id": "qa:s1"
+          },
+          "mailuoRelationCompletion": {
+            "format": "mailuo-relation-completion",
+            "version": 1,
+            "status": "incomplete",
+            "missing": [
+              {
+                "role": "recipient",
+                "minimum": 1,
+                "actual": 0
+              }
+            ]
+          },
+          "revision": 1
+        }
+      }
+    },
+    {
+      "kind": "record",
+      "id": "qa:b",
+      "before": {
+        "present": true,
+        "value": {
+          "id": "qa:b",
+          "typeId": "qa.person",
+          "schemaVersion": 1,
+          "fields": {
+            "name": "乙"
+          }
+        }
+      },
+      "after": {
+        "present": false
+      }
+    },
+    {
+      "kind": "source-version",
+      "id": "[\"qa:s2\",\"v2\"]",
+      "before": {
+        "present": false
+      },
+      "after": {
+        "present": true,
+        "value": {
+          "sourceId": "qa:s2",
+          "versionId": "v2",
+          "pages": [
+            {
+              "pageId": "p2",
+              "text": "新证据正文"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "citation",
+      "id": "qa:citation:new",
+      "before": {
+        "present": false
+      },
+      "after": {
+        "present": true,
+        "value": {
+          "id": "qa:citation:new",
+          "target": {
+            "kind": "relation",
+            "id": "qa:letter"
+          },
+          "locator": {
+            "sourceId": "qa:s2",
+            "versionId": "v2",
+            "pageId": "p2",
+            "range": {
+              "start": 0,
+              "end": 3
+            },
+            "excerpt": "新证据"
+          },
+          "status": "unverified",
+          "originalLocator": {
+            "sourceId": "qa:s2",
+            "versionId": "v2",
+            "pageId": "p2",
+            "range": {
+              "start": 0,
+              "end": 3
+            },
+            "excerpt": "新证据"
+          }
+        }
+      }
+    }
+  ],
+  "deletionPreviews": [
+    {
+      "operation": {
+        "type": "record.delete-linked",
+        "id": "qa:b",
+        "expectedRevision": 0
+      },
+      "recordId": "qa:b",
+      "recordLabel": "乙",
+      "relations": [
+        {
+          "relationId": "qa:letter",
+          "label": "合成书信",
+          "action": "update",
+          "removedRoles": [
+            "recipient"
+          ],
+          "remainingParticipantIds": [
+            "qa:a"
+          ],
+          "remainingParticipants": [
+            {
+              "id": "qa:a",
+              "label": "甲"
+            }
+          ]
+        }
+      ],
+      "relatedNodes": [
+        {
+          "id": "qa:a",
+          "label": "甲"
+        }
+      ],
+      "views": [],
+      "blockers": [],
+      "canCommit": true
+    }
+  ]
+}

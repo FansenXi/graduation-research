@@ -1,0 +1,226 @@
+{
+  "records": [
+    {
+      "id": "qa:a",
+      "typeId": "fixture.person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "甲"
+      }
+    },
+    {
+      "id": "qa:b",
+      "typeId": "fixture.person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "乙"
+      }
+    },
+    {
+      "id": "qa:c",
+      "typeId": "fixture.person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "丙"
+      }
+    },
+    {
+      "id": "qa:d",
+      "typeId": "fixture.person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "丁"
+      }
+    },
+    {
+      "id": "user:1556f87f-4646-4903-914d-4e19df91da70",
+      "typeId": "fixture.person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "戊"
+      },
+      "revision": 1
+    }
+  ],
+  "relations": [
+    {
+      "id": "qa:relation:letters",
+      "typeId": "fixture.correspondence",
+      "schemaVersion": 1,
+      "roles": {
+        "sender": [
+          "qa:a"
+        ],
+        "recipient": [
+          "qa:b"
+        ],
+        "author": [
+          "qa:a"
+        ]
+      },
+      "fields": {
+        "alias": "甲乙通信",
+        "source_id": "qa:source:letters"
+      }
+    },
+    {
+      "id": "qa:relation:people",
+      "typeId": "fixture.correspondence",
+      "schemaVersion": 1,
+      "roles": {
+        "sender": [
+          "qa:c"
+        ],
+        "recipient": [
+          "qa:d"
+        ],
+        "author": [
+          "qa:c"
+        ]
+      },
+      "fields": {
+        "alias": "丙丁通信",
+        "source_id": "qa:source:people"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "qa:source:letters",
+      "title": "甲乙来源"
+    },
+    {
+      "id": "qa:source:people",
+      "title": "丙丁来源"
+    }
+  ],
+  "views": [
+    {
+      "id": "view:layers",
+      "label": "独立两层",
+      "positions": {},
+      "authoredDisplay": {
+        "format": "mailuo-authored-display",
+        "version": 1,
+        "layers": [
+          {
+            "id": "layer:letters",
+            "name": "通信",
+            "visible": true
+          },
+          {
+            "id": "layer:people",
+            "name": "人物",
+            "visible": true
+          }
+        ],
+        "nodeDisplays": [
+          {
+            "id": "node:a:letters",
+            "entityId": "qa:a",
+            "layerId": "layer:letters",
+            "position": {
+              "x": -240,
+              "y": -120
+            },
+            "fixed": true
+          },
+          {
+            "id": "node:b:letters",
+            "entityId": "qa:b",
+            "layerId": "layer:letters",
+            "position": {
+              "x": 0,
+              "y": -120
+            },
+            "fixed": true
+          },
+          {
+            "id": "node:c:people",
+            "entityId": "qa:c",
+            "layerId": "layer:people",
+            "position": {
+              "x": -240,
+              "y": 120
+            },
+            "fixed": true
+          },
+          {
+            "id": "node:d:people",
+            "entityId": "qa:d",
+            "layerId": "layer:people",
+            "position": {
+              "x": 0,
+              "y": 120
+            },
+            "fixed": true
+          },
+          {
+            "id": "node-display:b553ca3d-3625-4af4-bcb2-707f6779717c",
+            "entityId": "user:1556f87f-4646-4903-914d-4e19df91da70",
+            "layerId": "layer:people"
+          }
+        ],
+        "relationDisplays": [
+          {
+            "id": "display:letters",
+            "relationId": "qa:relation:letters",
+            "layerId": "layer:letters",
+            "branches": [
+              {
+                "id": "letters:sender",
+                "role": "sender",
+                "participantId": "qa:a",
+                "nodeDisplayId": "node:a:letters"
+              },
+              {
+                "id": "letters:recipient",
+                "role": "recipient",
+                "participantId": "qa:b",
+                "nodeDisplayId": "node:b:letters"
+              },
+              {
+                "id": "letters:author",
+                "role": "author",
+                "participantId": "qa:a",
+                "nodeDisplayId": "node:a:letters"
+              }
+            ]
+          },
+          {
+            "id": "display:people",
+            "relationId": "qa:relation:people",
+            "layerId": "layer:people",
+            "branches": [
+              {
+                "id": "people:sender",
+                "role": "sender",
+                "participantId": "qa:c",
+                "nodeDisplayId": "node:c:people"
+              },
+              {
+                "id": "people:recipient",
+                "role": "recipient",
+                "participantId": "qa:d",
+                "nodeDisplayId": "node:d:people"
+              },
+              {
+                "id": "people:author",
+                "role": "author",
+                "participantId": "qa:c",
+                "nodeDisplayId": "node:c:people"
+              }
+            ]
+          }
+        ],
+        "transitions": [
+          {
+            "id": "qa:route:a-to-c",
+            "upperNodeDisplayId": "node:a:letters",
+            "lowerNodeDisplayId": "node:c:people"
+          }
+        ]
+      }
+    }
+  ]
+}

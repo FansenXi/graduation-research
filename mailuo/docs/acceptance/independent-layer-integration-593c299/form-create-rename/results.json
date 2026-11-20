@@ -1,0 +1,32 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19278/",
+  "results": [
+    {
+      "case": "create-rename",
+      "renderer": "2d",
+      "details": {
+        "method": "record form",
+        "recordId": "user:1556f87f-4646-4903-914d-4e19df91da70",
+        "display": {
+          "id": "node-display:b553ca3d-3625-4af4-bcb2-707f6779717c",
+          "entityId": "user:1556f87f-4646-4903-914d-4e19df91da70",
+          "layerId": "layer:people"
+        },
+        "layerOrder": [
+          {
+            "id": "layer:letters",
+            "name": "通信",
+            "visible": true
+          },
+          {
+            "id": "layer:people",
+            "name": "人物修订",
+            "visible": true
+          }
+        ]
+      },
+      "status": "PASS"
+    }
+  ]
+}

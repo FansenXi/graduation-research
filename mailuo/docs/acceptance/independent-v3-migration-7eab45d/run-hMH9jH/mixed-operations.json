@@ -1,0 +1,53 @@
+[
+  {
+    "type": "record.delete-linked",
+    "id": "qa:b",
+    "expectedRevision": 0
+  },
+  {
+    "type": "source.version.upsert",
+    "value": {
+      "sourceId": "qa:s2",
+      "versionId": "v2",
+      "pages": [
+        {
+          "pageId": "p2",
+          "text": "新证据正文"
+        }
+      ]
+    }
+  },
+  {
+    "type": "citation.set",
+    "value": {
+      "id": "qa:citation:new",
+      "target": {
+        "kind": "relation",
+        "id": "qa:letter"
+      },
+      "locator": {
+        "sourceId": "qa:s2",
+        "versionId": "v2",
+        "pageId": "p2",
+        "range": {
+          "start": 0,
+          "end": 3
+        },
+        "excerpt": "新证据"
+      },
+      "status": "unverified"
+    }
+  },
+  {
+    "type": "view.edit",
+    "viewId": "qa:view",
+    "operations": [
+      {
+        "type": "position.set",
+        "id": "qa:a",
+        "x": 80,
+        "y": 90
+      }
+    ]
+  }
+]

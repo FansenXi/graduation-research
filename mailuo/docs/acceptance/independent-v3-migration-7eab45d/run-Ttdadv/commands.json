@@ -1,0 +1,208 @@
+[
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\source-v2.json",
+      "--to",
+      "archive",
+      "--version",
+      "2",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\original-v2.zip"
+    ],
+    "status": 0,
+    "stdout": "{\n  \"ok\": true,\n  \"source\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\source-v2.json\",\n  \"output\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\original-v2.zip\",\n  \"from\": \"workspace\",\n  \"to\": \"archive\",\n  \"version\": 2,\n  \"mode\": \"editable\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\original-v2.zip",
+      "--to",
+      "archive",
+      "--version",
+      "3",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\migrated-v3.zip"
+    ],
+    "status": 0,
+    "stdout": "{\n  \"ok\": true,\n  \"source\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\original-v2.zip\",\n  \"output\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\migrated-v3.zip\",\n  \"from\": \"archive\",\n  \"to\": \"archive\",\n  \"version\": 3,\n  \"workspaceFormat\": \"0.5.3\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\original-v2.zip",
+      "--to",
+      "archive",
+      "--version",
+      "3",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\original-v2.zip"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "{\n  \"ok\": false,\n  \"error\": \"output must be outside the source directory\"\n}\n"
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\original-v2.zip",
+      "--to",
+      "archive",
+      "--version",
+      "3",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\occupied.zip"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "{\n  \"ok\": false,\n  \"error\": \"destination already exists: D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\occupied.zip\"\n}\n"
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_layers593\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\migrated-v3.zip",
+      "--to",
+      "workspace",
+      "--version",
+      "2",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\old-reader-result.json"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "{\n  \"ok\": false,\n  \"error\": \"invalid archive contents\"\n}\n"
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\migrated-v3.zip",
+      "--to",
+      "workspace",
+      "--version",
+      "3",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\migrated-v3.json"
+    ],
+    "status": 0,
+    "stdout": "{\n  \"ok\": true,\n  \"source\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\migrated-v3.zip\",\n  \"output\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\migrated-v3.json\",\n  \"from\": \"archive\",\n  \"to\": \"workspace\",\n  \"version\": 3,\n  \"workspaceFormat\": \"0.5.3\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-edit.mjs",
+    "args": [
+      "preview",
+      "--workspace",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\migrated-v3.json",
+      "--operations",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\mixed-operations.json"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"changes\":[{\"kind\":\"relation\",\"id\":\"qa:letter\",\"before\":{\"present\":true,\"value\":{\"id\":\"qa:letter\",\"typeId\":\"qa.letter\",\"schemaVersion\":1,\"roles\":{\"sender\":[\"qa:a\"],\"recipient\":[\"qa:b\"],\"author\":[\"qa:a\"]},\"fields\":{\"alias\":\"合成书信\",\"source_id\":\"qa:s1\"}}},\"after\":{\"present\":true,\"value\":{\"id\":\"qa:letter\",\"typeId\":\"qa.letter\",\"schemaVersion\":1,\"roles\":{\"sender\":[\"qa:a\"],\"recipient\":[],\"author\":[\"qa:a\"]},\"fields\":{\"alias\":\"合成书信\",\"source_id\":\"qa:s1\"},\"mailuoRelationCompletion\":{\"format\":\"mailuo-relation-completion\",\"version\":1,\"status\":\"incomplete\",\"missing\":[{\"role\":\"recipient\",\"minimum\":1,\"actual\":0}]},\"revision\":1}}},{\"kind\":\"record\",\"id\":\"qa:b\",\"before\":{\"present\":true,\"value\":{\"id\":\"qa:b\",\"typeId\":\"qa.person\",\"schemaVersion\":1,\"fields\":{\"name\":\"乙\"}}},\"after\":{\"present\":false}},{\"kind\":\"source-version\",\"id\":\"[\\\"qa:s2\\\",\\\"v2\\\"]\",\"before\":{\"present\":false},\"after\":{\"present\":true,\"value\":{\"sourceId\":\"qa:s2\",\"versionId\":\"v2\",\"pages\":[{\"pageId\":\"p2\",\"text\":\"新证据正文\"}]}}},{\"kind\":\"citation\",\"id\":\"qa:citation:new\",\"before\":{\"present\":false},\"after\":{\"present\":true,\"value\":{\"id\":\"qa:citation:new\",\"target\":{\"kind\":\"relation\",\"id\":\"qa:letter\"},\"locator\":{\"sourceId\":\"qa:s2\",\"versionId\":\"v2\",\"pageId\":\"p2\",\"range\":{\"start\":0,\"end\":3},\"excerpt\":\"新证据\"},\"status\":\"unverified\",\"originalLocator\":{\"sourceId\":\"qa:s2\",\"versionId\":\"v2\",\"pageId\":\"p2\",\"range\":{\"start\":0,\"end\":3},\"excerpt\":\"新证据\"}}}}],\"deletionPreviews\":[{\"operation\":{\"type\":\"record.delete-linked\",\"id\":\"qa:b\",\"expectedRevision\":0},\"recordId\":\"qa:b\",\"recordLabel\":\"乙\",\"relations\":[{\"relationId\":\"qa:letter\",\"label\":\"合成书信\",\"action\":\"update\",\"removedRoles\":[\"recipient\"],\"remainingParticipantIds\":[\"qa:a\"],\"remainingParticipants\":[{\"id\":\"qa:a\",\"label\":\"甲\"}]}],\"relatedNodes\":[{\"id\":\"qa:a\",\"label\":\"甲\"}],\"views\":[],\"blockers\":[],\"canCommit\":true}]}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-edit.mjs",
+    "args": [
+      "apply",
+      "--workspace",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\migrated-v3.json",
+      "--operations",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\mixed-operations.json",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\pending-v3.json"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"output\":\"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\pending-v3.json\",\"changes\":[{\"kind\":\"relation\",\"id\":\"qa:letter\",\"before\":{\"present\":true,\"value\":{\"id\":\"qa:letter\",\"typeId\":\"qa.letter\",\"schemaVersion\":1,\"roles\":{\"sender\":[\"qa:a\"],\"recipient\":[\"qa:b\"],\"author\":[\"qa:a\"]},\"fields\":{\"alias\":\"合成书信\",\"source_id\":\"qa:s1\"}}},\"after\":{\"present\":true,\"value\":{\"id\":\"qa:letter\",\"typeId\":\"qa.letter\",\"schemaVersion\":1,\"roles\":{\"sender\":[\"qa:a\"],\"recipient\":[],\"author\":[\"qa:a\"]},\"fields\":{\"alias\":\"合成书信\",\"source_id\":\"qa:s1\"},\"mailuoRelationCompletion\":{\"format\":\"mailuo-relation-completion\",\"version\":1,\"status\":\"incomplete\",\"missing\":[{\"role\":\"recipient\",\"minimum\":1,\"actual\":0}]},\"revision\":1}}},{\"kind\":\"record\",\"id\":\"qa:b\",\"before\":{\"present\":true,\"value\":{\"id\":\"qa:b\",\"typeId\":\"qa.person\",\"schemaVersion\":1,\"fields\":{\"name\":\"乙\"}}},\"after\":{\"present\":false}},{\"kind\":\"source-version\",\"id\":\"[\\\"qa:s2\\\",\\\"v2\\\"]\",\"before\":{\"present\":false},\"after\":{\"present\":true,\"value\":{\"sourceId\":\"qa:s2\",\"versionId\":\"v2\",\"pages\":[{\"pageId\":\"p2\",\"text\":\"新证据正文\"}]}}},{\"kind\":\"citation\",\"id\":\"qa:citation:new\",\"before\":{\"present\":false},\"after\":{\"present\":true,\"value\":{\"id\":\"qa:citation:new\",\"target\":{\"kind\":\"relation\",\"id\":\"qa:letter\"},\"locator\":{\"sourceId\":\"qa:s2\",\"versionId\":\"v2\",\"pageId\":\"p2\",\"range\":{\"start\":0,\"end\":3},\"excerpt\":\"新证据\"},\"status\":\"unverified\",\"originalLocator\":{\"sourceId\":\"qa:s2\",\"versionId\":\"v2\",\"pageId\":\"p2\",\"range\":{\"start\":0,\"end\":3},\"excerpt\":\"新证据\"}}}}],\"deletionPreviews\":[{\"operation\":{\"type\":\"record.delete-linked\",\"id\":\"qa:b\",\"expectedRevision\":0},\"recordId\":\"qa:b\",\"recordLabel\":\"乙\",\"relations\":[{\"relationId\":\"qa:letter\",\"label\":\"合成书信\",\"action\":\"update\",\"removedRoles\":[\"recipient\"],\"remainingParticipantIds\":[\"qa:a\"],\"remainingParticipants\":[{\"id\":\"qa:a\",\"label\":\"甲\"}]}],\"relatedNodes\":[{\"id\":\"qa:a\",\"label\":\"甲\"}],\"views\":[],\"blockers\":[],\"canCommit\":true}]}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-edit.mjs",
+    "args": [
+      "apply",
+      "--workspace",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\pending-v3.json",
+      "--operations",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\position-operations.json",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\position-v3.json"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"output\":\"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\position-v3.json\",\"changes\":[{\"kind\":\"view\",\"id\":\"qa:view\",\"before\":{\"present\":true,\"value\":{\"id\":\"qa:view\",\"label\":\"合成视图\",\"positions\":{\"qa:a\":{\"x\":7,\"y\":8,\"vendor\":{\"keep\":[\"extra\",null]}}}}},\"after\":{\"present\":true,\"value\":{\"id\":\"qa:view\",\"label\":\"合成视图\",\"positions\":{\"qa:a\":{\"x\":80,\"y\":90,\"vendor\":{\"keep\":[\"extra\",null]}}}}}}]}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\pending-v3.json",
+      "--to",
+      "workspace",
+      "--version",
+      "2",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\pending-v2.json"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "{\n  \"ok\": false,\n  \"error\": \"unsupported package\"\n}\n"
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-edit.mjs",
+    "args": [
+      "apply",
+      "--workspace",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\pending-v3.json",
+      "--operations",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\repair-operations.json",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\repaired-v3.json"
+    ],
+    "status": 0,
+    "stdout": "{\"ok\":true,\"output\":\"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\repaired-v3.json\",\"changes\":[{\"kind\":\"relation\",\"id\":\"qa:letter\",\"before\":{\"present\":true,\"value\":{\"id\":\"qa:letter\",\"typeId\":\"qa.letter\",\"schemaVersion\":1,\"roles\":{\"sender\":[\"qa:a\"],\"recipient\":[],\"author\":[\"qa:a\"]},\"fields\":{\"alias\":\"合成书信\",\"source_id\":\"qa:s1\"},\"mailuoRelationCompletion\":{\"format\":\"mailuo-relation-completion\",\"version\":1,\"status\":\"incomplete\",\"missing\":[{\"role\":\"recipient\",\"minimum\":1,\"actual\":0}]},\"revision\":1}},\"after\":{\"present\":true,\"value\":{\"id\":\"qa:letter\",\"typeId\":\"qa.letter\",\"schemaVersion\":1,\"roles\":{\"sender\":[\"qa:a\"],\"recipient\":[\"qa:c\"],\"author\":[\"qa:a\"]},\"fields\":{\"alias\":\"合成书信\",\"source_id\":\"qa:s1\"},\"revision\":2}}}]}\n",
+    "stderr": ""
+  },
+  {
+    "cwd": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr99_7eab\\mailuo\\sw",
+    "program": "tools/workspace-pack.mjs",
+    "args": [
+      "convert",
+      "--input",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\pending-v3.json",
+      "--to",
+      "archive",
+      "--version",
+      "3",
+      "--output",
+      "D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\docs\\acceptance\\independent-v3-migration-7eab45d\\run-Ttdadv\\pending-v3.zip"
+    ],
+    "status": 0,
+    "stdout": "{\n  \"ok\": true,\n  \"source\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\pending-v3.json\",\n  \"output\": \"D:\\\\Grad\\\\mailuo-v1-g1-independent-qa\\\\mailuo\\\\docs\\\\acceptance\\\\independent-v3-migration-7eab45d\\\\run-Ttdadv\\\\pending-v3.zip\",\n  \"from\": \"workspace\",\n  \"to\": \"archive\",\n  \"version\": 3,\n  \"workspaceFormat\": \"0.5.3\"\n}\n",
+    "stderr": ""
+  }
+]
