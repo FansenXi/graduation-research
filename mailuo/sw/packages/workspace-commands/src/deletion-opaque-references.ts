@@ -148,9 +148,22 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
       return;
     }
     if(!object(value))return;
+    // Unknown extensions in another view may explicitly name the affected view.
+    // Apply that view's local identities only inside the referencing object; a
+    // same-named local display or branch elsewhere keeps its own scope.
+    let scoped=ids;
+    const currentView=path[0]==='views'&&path.length>=3&&Array.isArray(candidate.views)?candidate.views[Number(path[1])]:undefined;
+    const currentViewId=object(currentView)&&typeof currentView.id==='string'?currentView.id:undefined;
+    if(currentViewId){
+      for(const [key,item] of Object.entries(value))if(typeof item==='string'&&item!==currentViewId&&viewIds.has(item)&&
+        !knownTextOrScopedIdentity([...path,key],false,item))
+        scoped=new Set([...scoped,...viewIds.get(item)??[]]);
+    }
     for(const [key,item] of Object.entries(value)){
       const next=[...path,key];if(archived(next))continue;
-      check(key,next,true,ids);walk(item,next,ids);
+      const target=currentViewId&&key!==currentViewId&&!knownTextOrScopedIdentity(next,true,key)?viewIds.get(key):undefined;
+      const childScope=target?new Set([...scoped,...target]):scoped;
+      check(key,next,true,childScope);walk(item,next,childScope);
     }
   }
   walk(candidate,[],allIds);

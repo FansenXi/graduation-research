@@ -120,6 +120,69 @@ test('opaque references to a removed display or branch block with no partial cha
   }
 });
 
+test('an opaque cross-view link blocks deletion but local names in another view remain independent',async()=>{
+  const before=workspace({shared:true}),other=before.views[1];
+  other.authoredDisplay={format:'mailuo-authored-display',version:1,layers:[{id:'layer:other',name:'其他',visible:true}],
+    nodeDisplays:[{id:'node:a:other',entityId:'person:a',layerId:'layer:other'},
+      {id:'node:b:other',entityId:'person:b',layerId:'layer:other'}],
+    relationDisplays:[{id:'display:letter:letters',relationId:'relation:letter',layerId:'layer:other',branches:[
+      {id:'sender',role:'sender',participantId:'person:a',nodeDisplayId:'node:a:other'},
+      {id:'recipient',role:'recipient',participantId:'person:b',nodeDisplayId:'node:b:other'},
+      {id:'author',role:'author',participantId:'person:a',nodeDisplayId:'node:a:other'}]}]};
+  // The display and branch IDs are legal in another view; a local link stays local.
+  other.localLink={targetViewId:'view:legacy',targetDisplayId:'display:letter:letters',targetBranchId:'recipient'};
+  const safe=await commands.previewRelationLayerDeletion(before,operation);
+  assert.equal(safe.canCommit,true,JSON.stringify(safe.blockers));
+  const after=(await commands.stageRelationLayerDeletion(before,safe)).workspace;
+  assert.deepEqual(after.views[1],before.views[1]);
+  for(const link of [
+    {targetViewId:'view:layers',targetDisplayId:'display:letter:letters',targetBranchId:'recipient'},
+    {targetViewId:'view:layers',targetBranchId:'recipient'},
+    {nested:[{targetViewId:'view:layers',targetDisplayId:'display:letter:letters'}]},
+    {'view:layers':{'display:letter:letters':{custom:true}}},
+  ]){
+    const input=structuredClone(before);input.views[1].externalLink=link;const snapshot=structuredClone(input);
+    const plan=await commands.previewRelationLayerDeletion(input,operation);
+    assert.equal(plan.canCommit,false,JSON.stringify(plan));
+    assert.ok(plan.blockers.some(item=>item.kind==='opaque-resource'&&item.resource.includes('externalLink')));
+    await assert.rejects(commands.stageRelationLayerDeletion(input,plan),/unresolved/);assert.deepEqual(input,snapshot);
+  }
+});
+
+test('node deletion also blocks an explicit cross-view link while allowing the same local display ID',async()=>{
+  const before=workspace(),other=before.views[1];
+  other.authoredDisplay={format:'mailuo-authored-display',version:1,layers:[{id:'layer:other',name:'其他',visible:true}],
+    nodeDisplays:[{id:'node:b:letters',entityId:'person:a',layerId:'layer:other'}],relationDisplays:[]};
+  const op={type:'record.delete-linked',id:'person:b',expectedRevision:0};
+  const safe=await commands.previewNodeDeletionV2(before,op);assert.equal(safe.canCommit,true,JSON.stringify(safe.blockers));
+  const linked=structuredClone(before);linked.views[1].externalLink={targetViewId:'view:layers',targetNodeDisplayId:'node:b:letters'};
+  const snapshot=structuredClone(linked),plan=await commands.previewNodeDeletionV2(linked,op);
+  assert.equal(plan.canCommit,false);assert.ok(plan.blockers.some(item=>item.kind==='opaque-resource'&&item.resource.includes('externalLink')));
+  await assert.rejects(commands.stageNodeDeletionV2(linked,plan),/unresolved/);assert.deepEqual(linked,snapshot);
+});
+
+test('cross-view reference blockers prevent CLI and store publication',async()=>{
+  const temp=await mkdtemp(join(tmpdir(),'mailuo-relation-delete-'));
+  try{
+    const before=workspace({shared:true});before.views[1].externalLink={targetViewId:'view:layers',
+      targetDisplayId:'display:letter:letters',targetBranchId:'recipient'};
+    const source=join(temp,'source.json'),ops=join(temp,'ops.json'),out=join(temp,'out.json');
+    const original=Buffer.from(JSON.stringify(before));await writeFile(source,original);await writeFile(ops,JSON.stringify([operation]));
+    const run=(...args)=>spawnSync(process.execPath,['tools/workspace-edit.mjs',...args],{encoding:'utf8'});
+    const preview=run('preview','--workspace',source,'--operations',ops);assert.equal(preview.status,0,preview.stderr);
+    const summary=JSON.parse(preview.stdout);assert.equal(summary.blocked,true);
+    const proof=summary.relationDeletionPreviews[0].previewSha256;
+    const committed={...operation,expectedPreviewSha256:proof};await writeFile(ops,JSON.stringify([committed]));
+    const failed=run('apply','--workspace',source,'--operations',ops,'--output',out);
+    assert.notEqual(failed.status,0);assert.match(failed.stderr,/opaque-resource/);await assert.rejects(access(out));
+    assert.deepEqual(await readFile(source),original);
+    const store=join(temp,'store');await createWorkspaceStore(store,before);
+    const p=await previewWorkspaceStore(store,{expectedRevision:0,operations:[operation]});assert.equal(p.blocked,true);
+    await assert.rejects(commitWorkspaceStore(store,{expectedRevision:0,requestId:'blocked',operations:[committed]}),/opaque-resource/);
+    const current=await readWorkspaceStore(store);assert.equal(current.revision,0);assert.deepEqual(current.workspace,before);
+  }finally{await cleanup(temp);}
+});
+
 test('ordinary text matching a relation identity does not retain or block its deletion',async()=>{
   const before=workspace();before.records[0].fields.name='relation:letter';before.sources[0].title='relation:letter';
   before.views[0].authoredStyles.edge.defaults={name:'relation:letter'};
