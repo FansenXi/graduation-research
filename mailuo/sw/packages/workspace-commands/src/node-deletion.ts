@@ -130,7 +130,7 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
     const relation=graph.relations.get(effect.relationId);
     if(relation)collectSources(schema.getRelationType(relation.typeId)?.fields??[],relation.fields);
   }
-  const preservedSources=[...relevantSourceIds].map(id=>({id,label:label(graph.sources.get(id)?.title,id)}));
+  const preservedSources=[...relevantSourceIds].filter(id=>graph.sources.has(id)).map(id=>({id,label:label(graph.sources.get(id)?.title,id)}));
   if(input.contexts!==undefined){
     try{parseResearchContextDocuments(input.contexts,{recordIds:new Set([...graph.records.keys()].filter(id=>id!==record.id)),
       relationIds:new Set([...graph.relations.keys()].filter(id=>!deletedRelationIds.has(id))),sourceIds:new Set(graph.sources.keys())});}

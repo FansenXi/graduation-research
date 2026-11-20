@@ -69,6 +69,14 @@ test('preview lists every source named by a direct citation locator history',asy
   assert.deepEqual(after.sources,before.sources);assert.deepEqual(after.sourceVersions,before.sourceVersions);
 });
 
+test('a missing legacy citation source is not described as a preserved source',async()=>{
+  const input=workspace();input.citations[0].locator.sourceId='source:missing';
+  const before=await migrateWorkspaceV2ToV3(input),plan=await commands.previewNodeDeletionV3(before,operation);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  assert.deepEqual(plan.citations[0].sourceIds,['source:missing']);
+  assert.deepEqual(plan.preservedSources,[{id:'source:letter',label:'通信来源'}]);
+});
+
 test('binary relation deletion clears its own citations but retains other evidence and endpoints in V2',async()=>{
   const before=workspace({binary:true}),plan=await commands.previewNodeDeletionV2(before,operation);
   assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
