@@ -1,0 +1,228 @@
+{
+  "before": {
+    "records": [],
+    "relations": [],
+    "sources": [],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    },
+    "views": []
+  },
+  "created": {
+    "records": [
+      {
+        "id": "user:05311356-7753-43b2-9d63-5bb453349479",
+        "typeId": "record.default.13620dd9-1b2b-4b75-b45b-7729e934aecc",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "旧会话首点"
+        },
+        "revision": 1
+      }
+    ],
+    "relations": [],
+    "sources": [],
+    "schema": {
+      "recordTypes": [
+        {
+          "id": "record.default.13620dd9-1b2b-4b75-b45b-7729e934aecc",
+          "version": 1,
+          "label": "默认空类型",
+          "fields": [
+            {
+              "id": "name",
+              "label": "名称",
+              "dataType": "string"
+            }
+          ]
+        }
+      ],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "default",
+        "positions": {},
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:14a16206-4990-48b4-9f5a-a8a151795239",
+              "name": "图层0",
+              "visible": true
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "node-display:b730a841-42d1-423e-8698-36b83a7a58b7",
+              "entityId": "user:05311356-7753-43b2-9d63-5bb453349479",
+              "layerId": "layer:14a16206-4990-48b4-9f5a-a8a151795239",
+              "position": {
+                "x": 232.25806451612902,
+                "y": -94.83868998865927
+              },
+              "fixed": true
+            }
+          ],
+          "relationDisplays": []
+        }
+      }
+    ]
+  },
+  "restored": {
+    "records": [
+      {
+        "id": "user:05311356-7753-43b2-9d63-5bb453349479",
+        "typeId": "record.default.13620dd9-1b2b-4b75-b45b-7729e934aecc",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "旧会话首点"
+        },
+        "revision": 1
+      }
+    ],
+    "relations": [],
+    "sources": [],
+    "schema": {
+      "recordTypes": [
+        {
+          "id": "record.default.13620dd9-1b2b-4b75-b45b-7729e934aecc",
+          "version": 1,
+          "label": "默认空类型",
+          "fields": [
+            {
+              "id": "name",
+              "label": "名称",
+              "dataType": "string"
+            }
+          ]
+        }
+      ],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "default",
+        "positions": {},
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:14a16206-4990-48b4-9f5a-a8a151795239",
+              "name": "图层0",
+              "visible": true
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "node-display:b730a841-42d1-423e-8698-36b83a7a58b7",
+              "entityId": "user:05311356-7753-43b2-9d63-5bb453349479",
+              "layerId": "layer:14a16206-4990-48b4-9f5a-a8a151795239",
+              "position": {
+                "x": 232.25806451612902,
+                "y": -94.83868998865927
+              },
+              "fixed": true
+            }
+          ],
+          "relationDisplays": []
+        }
+      }
+    ]
+  },
+  "undone": {
+    "records": [],
+    "relations": [],
+    "sources": [],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "default",
+        "positions": {}
+      }
+    ]
+  },
+  "reopened": {
+    "records": [],
+    "relations": [],
+    "sources": [],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "default",
+        "positions": {}
+      }
+    ]
+  },
+  "redone": {
+    "records": [
+      {
+        "id": "user:05311356-7753-43b2-9d63-5bb453349479",
+        "typeId": "record.default.13620dd9-1b2b-4b75-b45b-7729e934aecc",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "旧会话首点"
+        },
+        "revision": 1
+      }
+    ],
+    "relations": [],
+    "sources": [],
+    "schema": {
+      "recordTypes": [
+        {
+          "id": "record.default.13620dd9-1b2b-4b75-b45b-7729e934aecc",
+          "version": 1,
+          "label": "默认空类型",
+          "fields": [
+            {
+              "id": "name",
+              "label": "名称",
+              "dataType": "string"
+            }
+          ]
+        }
+      ],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "default",
+        "positions": {},
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:14a16206-4990-48b4-9f5a-a8a151795239",
+              "name": "图层0",
+              "visible": true
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "node-display:b730a841-42d1-423e-8698-36b83a7a58b7",
+              "entityId": "user:05311356-7753-43b2-9d63-5bb453349479",
+              "layerId": "layer:14a16206-4990-48b4-9f5a-a8a151795239",
+              "position": {
+                "x": 232.25806451612902,
+                "y": -94.83868998865927
+              },
+              "fixed": true
+            }
+          ],
+          "relationDisplays": []
+        }
+      }
+    ]
+  }
+}

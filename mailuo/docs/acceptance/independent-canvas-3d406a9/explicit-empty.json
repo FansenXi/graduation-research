@@ -1,0 +1,30 @@
+{
+  "format": "mailuo-workspace",
+  "formatVersion": "0.5.1",
+  "id": "qa:explicit-empty",
+  "schema": {
+    "recordTypes": [],
+    "relationTypes": []
+  },
+  "records": [],
+  "relations": [],
+  "sources": [
+    {
+      "id": "qa:source",
+      "title": "既有来源"
+    }
+  ],
+  "views": [
+    {
+      "id": "qa:explicit-view",
+      "label": "原有空视图",
+      "positions": {},
+      "vendor": {
+        "keep": [
+          "opaque",
+          null
+        ]
+      }
+    }
+  ]
+}

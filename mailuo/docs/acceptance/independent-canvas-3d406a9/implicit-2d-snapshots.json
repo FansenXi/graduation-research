@@ -1,0 +1,156 @@
+{
+  "before": {
+    "records": [],
+    "relations": [],
+    "sources": [],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    },
+    "views": []
+  },
+  "created": {
+    "records": [
+      {
+        "id": "user:4761cf3a-35cf-4123-976c-cab97a9447a0",
+        "typeId": "record.default.48b433c7-fc48-4d24-b940-32af8aa5e3d3",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "implicit 首点"
+        },
+        "revision": 1
+      }
+    ],
+    "relations": [],
+    "sources": [],
+    "schema": {
+      "recordTypes": [
+        {
+          "id": "record.default.48b433c7-fc48-4d24-b940-32af8aa5e3d3",
+          "version": 1,
+          "label": "默认空类型",
+          "fields": [
+            {
+              "id": "name",
+              "label": "名称",
+              "dataType": "string"
+            }
+          ]
+        }
+      ],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "default",
+        "positions": {},
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:28817444-3831-42db-b32b-b57d86cf04b9",
+              "name": "图层0",
+              "visible": true
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "node-display:3ef84293-9e2c-4ea3-8f78-944ae96d37b6",
+              "entityId": "user:4761cf3a-35cf-4123-976c-cab97a9447a0",
+              "layerId": "layer:28817444-3831-42db-b32b-b57d86cf04b9",
+              "position": {
+                "x": 232.25806451612902,
+                "y": -94.83868998865927
+              },
+              "fixed": true
+            }
+          ],
+          "relationDisplays": []
+        }
+      }
+    ]
+  },
+  "undone": {
+    "records": [],
+    "relations": [],
+    "sources": [],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    },
+    "views": []
+  },
+  "reopened": {
+    "records": [],
+    "relations": [],
+    "sources": [],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    },
+    "views": []
+  },
+  "redone": {
+    "records": [
+      {
+        "id": "user:4761cf3a-35cf-4123-976c-cab97a9447a0",
+        "typeId": "record.default.48b433c7-fc48-4d24-b940-32af8aa5e3d3",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "implicit 首点"
+        },
+        "revision": 1
+      }
+    ],
+    "relations": [],
+    "sources": [],
+    "schema": {
+      "recordTypes": [
+        {
+          "id": "record.default.48b433c7-fc48-4d24-b940-32af8aa5e3d3",
+          "version": 1,
+          "label": "默认空类型",
+          "fields": [
+            {
+              "id": "name",
+              "label": "名称",
+              "dataType": "string"
+            }
+          ]
+        }
+      ],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "default",
+        "positions": {},
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:28817444-3831-42db-b32b-b57d86cf04b9",
+              "name": "图层0",
+              "visible": true
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "node-display:3ef84293-9e2c-4ea3-8f78-944ae96d37b6",
+              "entityId": "user:4761cf3a-35cf-4123-976c-cab97a9447a0",
+              "layerId": "layer:28817444-3831-42db-b32b-b57d86cf04b9",
+              "position": {
+                "x": 232.25806451612902,
+                "y": -94.83868998865927
+              },
+              "fixed": true
+            }
+          ],
+          "relationDisplays": []
+        }
+      }
+    ]
+  }
+}

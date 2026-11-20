@@ -1,0 +1,123 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19281/",
+  "old": "http://127.0.0.1:19282/",
+  "results": [
+    {
+      "case": "implicit",
+      "renderer": "2d",
+      "details": {
+        "point": {
+          "x": 864,
+          "y": 421.2
+        },
+        "recordId": "user:4761cf3a-35cf-4123-976c-cab97a9447a0",
+        "displayId": "node-display:3ef84293-9e2c-4ea3-8f78-944ae96d37b6",
+        "layerId": "layer:28817444-3831-42db-b32b-b57d86cf04b9",
+        "beforeViews": [],
+        "undoAfterReloadExact": true,
+        "redoAfterReloadExact": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "explicit",
+      "renderer": "2d",
+      "details": {
+        "point": {
+          "x": 864,
+          "y": 421.2
+        },
+        "recordId": "user:13f963b0-a432-4e5a-bdb1-1f8c3c981f16",
+        "displayId": "node-display:72e5f1f6-5afb-43c7-b2c4-e4fcbdfd61e6",
+        "layerId": "layer:4ec0b25c-2ac2-4118-bf12-459ae4826cfe",
+        "beforeViews": [
+          {
+            "id": "qa:explicit-view",
+            "label": "原有空视图",
+            "positions": {},
+            "vendor": {
+              "keep": [
+                "opaque",
+                null
+              ]
+            }
+          }
+        ],
+        "undoAfterReloadExact": true,
+        "redoAfterReloadExact": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "implicit",
+      "renderer": "3d",
+      "details": {
+        "point": {
+          "x": 864,
+          "y": 421.2
+        },
+        "recordId": "user:f168b740-01a8-4468-b59d-f3fff72a21b9",
+        "displayId": "node-display:b5f22532-20e3-471e-a5b0-38de8138e2a2",
+        "layerId": "layer:2384c989-a319-464a-a392-ba6484f3f337",
+        "beforeViews": [],
+        "undoAfterReloadExact": true,
+        "redoAfterReloadExact": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "explicit",
+      "renderer": "3d",
+      "details": {
+        "point": {
+          "x": 864,
+          "y": 421.2
+        },
+        "recordId": "user:17a47886-25c8-4169-91cf-8dda84c28447",
+        "displayId": "node-display:0faea3cc-c31b-4b8d-815e-bef12a713de6",
+        "layerId": "layer:333d8bd4-998e-4a31-a6f3-5faf7ef71147",
+        "beforeViews": [
+          {
+            "id": "qa:explicit-view",
+            "label": "原有空视图",
+            "positions": {},
+            "vendor": {
+              "keep": [
+                "opaque",
+                null
+              ]
+            }
+          }
+        ],
+        "undoAfterReloadExact": true,
+        "redoAfterReloadExact": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "legacy-session",
+      "renderer": "2d",
+      "details": {
+        "oldUrl": "http://127.0.0.1:19282/?renderer=2d",
+        "storageKey": "state",
+        "historyMetadata": "absent",
+        "beforeViews": [],
+        "undoViews": [
+          {
+            "id": "default",
+            "positions": {}
+          }
+        ],
+        "afterReloadViews": [
+          {
+            "id": "default",
+            "positions": {}
+          }
+        ],
+        "redoRestored": true
+      },
+      "status": "PASS"
+    }
+  ]
+}

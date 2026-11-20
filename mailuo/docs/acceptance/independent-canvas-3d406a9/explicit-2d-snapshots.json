@@ -1,0 +1,231 @@
+{
+  "before": {
+    "records": [],
+    "relations": [],
+    "sources": [
+      {
+        "id": "qa:source",
+        "title": "既有来源"
+      }
+    ],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "qa:explicit-view",
+        "label": "原有空视图",
+        "positions": {},
+        "vendor": {
+          "keep": [
+            "opaque",
+            null
+          ]
+        }
+      }
+    ]
+  },
+  "created": {
+    "records": [
+      {
+        "id": "user:13f963b0-a432-4e5a-bdb1-1f8c3c981f16",
+        "typeId": "record.default.55d2fa6d-a0a4-452e-91a5-e0a36a48ad07",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "explicit 首点"
+        },
+        "revision": 1
+      }
+    ],
+    "relations": [],
+    "sources": [
+      {
+        "id": "qa:source",
+        "title": "既有来源"
+      }
+    ],
+    "schema": {
+      "recordTypes": [
+        {
+          "id": "record.default.55d2fa6d-a0a4-452e-91a5-e0a36a48ad07",
+          "version": 1,
+          "label": "默认空类型",
+          "fields": [
+            {
+              "id": "name",
+              "label": "名称",
+              "dataType": "string"
+            }
+          ]
+        }
+      ],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "qa:explicit-view",
+        "label": "原有空视图",
+        "positions": {},
+        "vendor": {
+          "keep": [
+            "opaque",
+            null
+          ]
+        },
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:4ec0b25c-2ac2-4118-bf12-459ae4826cfe",
+              "name": "图层0",
+              "visible": true
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "node-display:72e5f1f6-5afb-43c7-b2c4-e4fcbdfd61e6",
+              "entityId": "user:13f963b0-a432-4e5a-bdb1-1f8c3c981f16",
+              "layerId": "layer:4ec0b25c-2ac2-4118-bf12-459ae4826cfe",
+              "position": {
+                "x": 232.25806451612902,
+                "y": -94.83868998865927
+              },
+              "fixed": true
+            }
+          ],
+          "relationDisplays": []
+        }
+      }
+    ]
+  },
+  "undone": {
+    "records": [],
+    "relations": [],
+    "sources": [
+      {
+        "id": "qa:source",
+        "title": "既有来源"
+      }
+    ],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "qa:explicit-view",
+        "label": "原有空视图",
+        "positions": {},
+        "vendor": {
+          "keep": [
+            "opaque",
+            null
+          ]
+        }
+      }
+    ]
+  },
+  "reopened": {
+    "records": [],
+    "relations": [],
+    "sources": [
+      {
+        "id": "qa:source",
+        "title": "既有来源"
+      }
+    ],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "qa:explicit-view",
+        "label": "原有空视图",
+        "positions": {},
+        "vendor": {
+          "keep": [
+            "opaque",
+            null
+          ]
+        }
+      }
+    ]
+  },
+  "redone": {
+    "records": [
+      {
+        "id": "user:13f963b0-a432-4e5a-bdb1-1f8c3c981f16",
+        "typeId": "record.default.55d2fa6d-a0a4-452e-91a5-e0a36a48ad07",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "explicit 首点"
+        },
+        "revision": 1
+      }
+    ],
+    "relations": [],
+    "sources": [
+      {
+        "id": "qa:source",
+        "title": "既有来源"
+      }
+    ],
+    "schema": {
+      "recordTypes": [
+        {
+          "id": "record.default.55d2fa6d-a0a4-452e-91a5-e0a36a48ad07",
+          "version": 1,
+          "label": "默认空类型",
+          "fields": [
+            {
+              "id": "name",
+              "label": "名称",
+              "dataType": "string"
+            }
+          ]
+        }
+      ],
+      "relationTypes": []
+    },
+    "views": [
+      {
+        "id": "qa:explicit-view",
+        "label": "原有空视图",
+        "positions": {},
+        "vendor": {
+          "keep": [
+            "opaque",
+            null
+          ]
+        },
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:4ec0b25c-2ac2-4118-bf12-459ae4826cfe",
+              "name": "图层0",
+              "visible": true
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "node-display:72e5f1f6-5afb-43c7-b2c4-e4fcbdfd61e6",
+              "entityId": "user:13f963b0-a432-4e5a-bdb1-1f8c3c981f16",
+              "layerId": "layer:4ec0b25c-2ac2-4118-bf12-459ae4826cfe",
+              "position": {
+                "x": 232.25806451612902,
+                "y": -94.83868998865927
+              },
+              "fixed": true
+            }
+          ],
+          "relationDisplays": []
+        }
+      }
+    ]
+  }
+}

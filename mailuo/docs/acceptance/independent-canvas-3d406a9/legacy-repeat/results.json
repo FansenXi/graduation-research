@@ -1,0 +1,31 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19281/",
+  "old": "http://127.0.0.1:19282/",
+  "results": [
+    {
+      "case": "legacy-session",
+      "renderer": "2d",
+      "details": {
+        "oldUrl": "http://127.0.0.1:19282/?renderer=2d",
+        "storageKey": "state",
+        "historyMetadata": "absent",
+        "beforeViews": [],
+        "undoViews": [
+          {
+            "id": "default",
+            "positions": {}
+          }
+        ],
+        "afterReloadViews": [
+          {
+            "id": "default",
+            "positions": {}
+          }
+        ],
+        "redoRestored": true
+      },
+      "status": "PASS"
+    }
+  ]
+}

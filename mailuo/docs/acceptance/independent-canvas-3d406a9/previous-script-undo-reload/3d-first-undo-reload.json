@@ -1,0 +1,32 @@
+{
+  "before": {
+    "records": [],
+    "relations": [],
+    "sources": [],
+    "views": [],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    }
+  },
+  "undone": {
+    "records": [],
+    "relations": [],
+    "sources": [],
+    "views": [],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    }
+  },
+  "reopened": {
+    "records": [],
+    "relations": [],
+    "sources": [],
+    "views": [],
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    }
+  }
+}
