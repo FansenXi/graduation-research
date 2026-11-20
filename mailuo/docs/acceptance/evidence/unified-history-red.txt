@@ -1,0 +1,66 @@
+✖ record and display edits undo and redo in the actual order (6.5961ms)
+✖ one compound graph and view edit is one reversible user action (1.8171ms)
+✖ stale previews and repeated request IDs cannot duplicate or overwrite edits (2.2493ms)
+✖ an edit after undo clears the abandoned redo branch and cache round-trip preserves the active history (1.3509ms)
+✖ a V2 project remains V2 during ordinary editing and undo (0.4352ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 233.0448
+
+✖ failing tests:
+
+test at tests\runtime\unified-workspace-history.test.mjs:43:1
+✖ record and display edits undo and redo in the actual order (6.5961ms)
+  AssertionError [ERR_ASSERTION]: ordered history service must be available
+  + actual - expected
+
+  + 'undefined'
+  - 'function'
+
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo-v1-layer-content-selection/mailuo/sw/tests/runtime/unified-workspace-history.test.mjs:45:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'function',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\runtime\unified-workspace-history.test.mjs:69:1
+✖ one compound graph and view edit is one reversible user action (1.8171ms)
+  TypeError [Error]: commands.createWorkspaceHistoryApi is not a function
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo-v1-layer-content-selection/mailuo/sw/tests/runtime/unified-workspace-history.test.mjs:70:55)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\runtime\unified-workspace-history.test.mjs:85:1
+✖ stale previews and repeated request IDs cannot duplicate or overwrite edits (2.2493ms)
+  TypeError [Error]: commands.createWorkspaceHistoryApi is not a function
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo-v1-layer-content-selection/mailuo/sw/tests/runtime/unified-workspace-history.test.mjs:86:55)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\runtime\unified-workspace-history.test.mjs:102:1
+✖ an edit after undo clears the abandoned redo branch and cache round-trip preserves the active history (1.3509ms)
+  TypeError [Error]: commands.createWorkspaceHistoryApi is not a function
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo-v1-layer-content-selection/mailuo/sw/tests/runtime/unified-workspace-history.test.mjs:103:55)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\runtime\unified-workspace-history.test.mjs:123:1
+✖ a V2 project remains V2 during ordinary editing and undo (0.4352ms)
+  TypeError [Error]: commands.createWorkspaceHistoryApi is not a function
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo-v1-layer-content-selection/mailuo/sw/tests/runtime/unified-workspace-history.test.mjs:124:76)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

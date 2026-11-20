@@ -1,0 +1,72 @@
+# 工作区统一操作历史契约
+
+状态：设计与验收先行。关联 [#115](https://github.com/FansenXi/graduation-research/issues/115) 和 [PR #116](https://github.com/FansenXi/graduation-research/pull/116)。当前主界面尚未实现本契约。
+
+## 目标和边界
+
+编辑器按作者实际提交操作的顺序提供一个撤销和重做入口。一项操作可以只改历史记录、只改某个图层的视图，也可以同时改变记录、多个图层及引文。用户无需判断内部模块。一次成功的拖动、表单提交、批量删除或复制分别构成一次历史操作；预览、选择、镜头移动、取消和失败不产生历史项。
+
+历史记录描述工作区的编辑状态。项目文件的外部版本、缓存修订、画布选择和相机状态分别维护。提交编辑只更新工作区；显式保存才写项目文件。恢复历史不得丢失无关的对象、显示、来源、引文和未知资源，也不将选中状态或镜头写入持久知识数据。界面尽量保留焦点；如果撤销使选中对象不再存在，应安全清除失效选择并告知用户。
+
+## 操作接口
+
+以下类型描述 GUI、CLI 和自动化共同使用的边界；实际数据类型应复用现有工作区与命令注册表。内部身份由系统提供，界面显示用户可辨认的名称与作用范围。
+
+```ts
+type SessionRevision = number; // 同一工作区会话内单调递增
+type HistoryAction =
+  | {kind: 'edit'; operations: readonly unknown[]} // 由现有命令注册表解析和校验
+  | {kind: 'undo'}
+  | {kind: 'redo'};
+
+interface WorkspaceSession {
+  workspaceId: string;
+  revision: SessionRevision;
+  workspace: Readonly<Record<string, unknown>>;
+  canUndo: boolean;
+  canRedo: boolean;
+  // 内部日志与重试凭据由实现管理，界面不直接改写。
+}
+
+interface HistoryRequest {
+  workspaceId: string;
+  expectedRevision: SessionRevision;
+  requestId: string;
+  action: HistoryAction;
+}
+
+interface PreparedHistoryAction {
+  workspaceId: string;
+  baseRevision: SessionRevision;
+  requestId: string;
+  action: HistoryAction;
+  changes: readonly unknown[]; // 复用各命令的具体变更类型
+  // 实现保留并校验不可变基线、候选与请求；调用方不自行拼装可提交结果。
+}
+
+interface WorkspaceHistoryApi {
+  startWorkspaceSession(workspaceId: string, workspace: unknown): Promise<WorkspaceSession>;
+  prepareHistoryAction(session: WorkspaceSession, request: HistoryRequest): Promise<PreparedHistoryAction>;
+  commitHistoryAction(session: WorkspaceSession, prepared: PreparedHistoryAction): Promise<WorkspaceSession>;
+  serializeWorkspaceSession(session: WorkspaceSession): string;
+  restoreWorkspaceSession(serialized: string): Promise<WorkspaceSession>;
+}
+createWorkspaceHistoryApi(): WorkspaceHistoryApi;
+```
+
+预览不得改变工作区、历史栈、缓存或文件。提交重新验证工作区身份、修订及请求；会话变化时保留输入并要求重新预览。对相同请求 ID 和相同内容的重试返回首次结果，不重复执行；同 ID 换内容被拒绝。提交、撤销和重做各产生新的会话修订，不能用图记录自身的版本号代替该修订。宿主在异步准备结束、发布前仍须核对当前会话身份。
+
+历史项同时表示一个用户动作的全部持久效果。新编辑发生在撤销之后时，重做分支按通常编辑器规则失效；不能从另一内部历史栈补取一个更旧的动作。若所需基线缺失、预览过期或目标已被外部修改，应拒绝操作并提供可理解的原因，不猜测历史顺序。对旧工作区，保留原文件和缓存；无法确定旧的跨栈先后顺序时，从明确的会话边界建立新历史，不自动改写或倒排原有操作。
+
+本契约允许在本地编辑缓存维护历史。若需要将新历史格式写入 `.mlproj`，须先明确版本、迁移、旧客户端处理和可恢复性，再按既有授权与格式规则实施；不能把未写入项目文件的本地历史宣称为文件内版本。
+
+## 独立验收预期
+
+1. 同一对象分别显示在 A、B 两层，先修改共享名称，再拖动 A 的显示。一次撤销只恢复 A 的位置，名称与 B 显示保持；第二次撤销恢复名称；依序重做结果相同，来源和关系逐 ID 不变。
+2. 交错执行图层排序、关系修改和同时新增记录及显示的复合操作；撤销与重做严格按提交顺序，复合操作一次恢复全部组成部分。切换当前层不会改变历史顺序。
+3. 拖动中取消、预览冲突或事务失败后，内容及历史均不变。撤销后提交新操作则原重做分支不可用。
+4. 同一修订上另一入口先提交后，旧预览不能覆盖新内容；同一请求的重试只生效一次，不同内容复用 ID 被拒绝。浏览器两标签页和 CLI 使用各自实际入口验证冲突。
+5. 缓存恢复、项目另存及新进程打开分别核对工作区内容、来源、引文和未知资源。实际支持的跨重开历史另行验证；写回前检查磁盘版本，最终检查和写回间的系统限制须如实提示。
+6. 二维、三维实际画布都能拖动、取消、撤销和重做。测试独立写明预期对象与坐标，不调用被测预览生成正确答案。真实触屏与系统文件选择器另列验证条件。
+
+测试应先固定以上预期，再接入实现。已有模块测试只能证明各自栈的行为，不能代替跨栈顺序和真实用户操作的联合验收。
