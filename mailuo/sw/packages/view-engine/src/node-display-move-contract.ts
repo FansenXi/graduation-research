@@ -16,6 +16,7 @@ export interface NodeDisplayMoveRelationEffect {
   displayId:string;
   relationId:ID;
   relationTypeId:string;
+  relationLabel:string;
   branchIds:readonly string[];
   beforeLayerIds:readonly string[];
   afterLayerIds:readonly string[];
@@ -36,8 +37,11 @@ export type NodeDisplayMoveConflict =
 export interface NodeDisplayMovePreview {
   operation:NodeDisplayMoveOp;
   entityId:ID;
+  entityLabel:string;
   sourceLayerId:string;
+  sourceLayerLabel:string;
   targetLayerId:string;
+  targetLayerLabel:string;
   beforePosition?:{x:number;y:number};
   afterPosition:{x:number;y:number};
   relations:readonly NodeDisplayMoveRelationEffect[];

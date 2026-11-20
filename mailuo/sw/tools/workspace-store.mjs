@@ -97,8 +97,8 @@ export async function previewWorkspaceStore(directory,{expectedRevision,operatio
   if(!safeRevision(expectedRevision))throw Error('expected revision must be a nonnegative safe integer');
   const {revision,workspace}=await readWorkspaceStore(directory);
   if(revision!==expectedRevision)throw new StaleWorkspaceError(expectedRevision,revision);
-  const {changes}=await prepareAnyWorkspaceBatch(workspace,operations);
-  return {revision,changes};
+  const prepared=await prepareAnyWorkspaceBatch(workspace,operations,{preview:true});
+  return {revision,changes:prepared.changes,...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),...(prepared.blocked?{blocked:true}:{})};
 }
 
 /** CAS between independent processes. Only a successful exclusive publication claims the next revision. */

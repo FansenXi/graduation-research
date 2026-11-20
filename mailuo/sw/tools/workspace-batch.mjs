@@ -171,8 +171,8 @@ function guardCitationReferences(before,after){
 }
 
 /** Only verified V2 input is projected into the existing synchronous command engine. */
-export async function prepareAnyWorkspaceBatch(workspace,operations){
-  if(workspace?.formatVersion!=='0.5.2')return prepareWorkspaceBatch(workspace,operations);
+export async function prepareAnyWorkspaceBatch(workspace,operations,options={}){
+  if(workspace?.formatVersion!=='0.5.2')return prepareWorkspaceBatch(workspace,operations,options);
   const {raw}=await validateWorkspaceV2Value(workspace);
   requireJsonValue(operations,'operations');
   const legacyProjection={...raw,formatVersion:'0.5.1'};
@@ -180,7 +180,8 @@ export async function prepareAnyWorkspaceBatch(workspace,operations){
   const otherOps=Array.isArray(operations)?operations.filter(op=>!object(op)||!Object.hasOwn(citationOperationRegistry,op.type)):operations;
   const prepared=Array.isArray(otherOps)&&otherOps.length===0&&resourceOps.length
     ?{workspace:structuredClone(legacyProjection),changes:[]}
-    :prepareWorkspaceBatch(legacyProjection,retainOperationData(raw,otherOps));
+    :prepareWorkspaceBatch(legacyProjection,retainOperationData(raw,otherOps),options);
+  if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
   prepared.workspace.formatVersion='0.5.2';
   retainPositionMetadata(raw,prepared,operations);
   guardCitationReferences(raw,prepared.workspace);

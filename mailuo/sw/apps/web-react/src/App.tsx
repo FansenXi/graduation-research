@@ -5,9 +5,9 @@ import {CameraController,GestureController} from '../../../packages/camera-engin
 import {SemanticProjector,type SemanticConfig} from '../../../packages/projection-engine/src/semantic.js';
 import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
-import {executeGraphBatch,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,type GraphDeletion,type RelationDraftChoice,type RelationDraftPlan} from '../../../packages/workspace-commands/src/index.js';
-import {contextReferences,loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceViewEdit,workspaceNameFromFile,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {WorkspaceEditor,type EditOperation} from '../../../packages/command-engine/src/index.js';
+import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,stageLayerAuthoring,type LayerCreationInput,type GraphDeletion,type RelationDraftChoice,type RelationDraftPlan} from '../../../packages/workspace-commands/src/index.js';
+import {contextReferences,loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolvePresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
@@ -41,7 +41,7 @@ import {readSharedWorkspace,saveSharedRelation,usesSharedWorkspace} from './shar
 import {closestRelationLines,relationWeight,segmentDistanceSquared,type RelationLineHit,type SelectRelationLine} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,createInitialAuthoredLayer,inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {readForcedRenderer,webglSupport} from './spatial/quality';
 import type {CanvasPlacement,RendererMode,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
@@ -426,6 +426,8 @@ function App(){
   };
   const [typeId,setTypeId]=useState(''),[values,setValues]=useState<Record<string,string>>({}),[relationType,setRelationType]=useState(''),[relRoles,setRelRoles]=useState<Record<string,string[]>>({}),[relationValues,setRelationValues]=useState<Record<string,string>>({});
   const [activeRelationRole,setActiveRelationRole]=useState<string|null>(null);
+  const [authoringLayerId,setAuthoringLayerId]=useState('');
+  const [relationDisplayChoices,setRelationDisplayChoices]=useState<Record<string,string>>({});
   const [editingRelation,setEditingRelation]=useState<RelationEntity>();
   const [sharedRevision,setSharedRevision]=useState<number>();
   const [sharedReview,setSharedReview]=useState<{revision:number;draft:RelationEntity;plan:RelationDraftPlan;external:Workspace}>();
@@ -566,6 +568,8 @@ function App(){
   const wsSnapshot=useMemo(()=>ws?.editor.snapshot,[ws,revision]);
   const authoredView=useMemo(()=>ws?inspectAuthoredDisplay(ws.view):undefined,[ws?.view]);
   const authoredConfig=authoredView?.status==='authored'?authoredView.config:undefined;
+  const authoringLayer=authoredConfig?.layers.find(layer=>layer.id===authoringLayerId)??
+    authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0];
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const viewScopeId=ws?JSON.stringify([ws.id,ws.view.id]):undefined;
   const revealedRouteLayer=routeReveal&&routeReveal.viewScope===viewScopeId?routeReveal.layerId:undefined;
@@ -906,6 +910,20 @@ function App(){
       writingWorkspace.current=false;
     }
   }
+  async function commitLayerCreation(current:Workspace,input:LayerCreationInput){
+    if(latestWorkspace.current!==current||writingWorkspace.current)throw Error('工作区已变化，请重新操作。');
+    const staged=stageLayerAuthoring(current.editor,current.viewEditor,input);
+    const next:Workspace={...current,editor:staged.editor,view:staged.viewEditor.view,viewEditor:staged.viewEditor,
+      presentation:resolvePresentation(staged.editor.schema.toJSON(),staged.viewEditor.view),
+      viewEditors:current.viewEditors.map(view=>view===current.viewEditor?staged.viewEditor:view),implicitView:false,
+      coordinatedLayerHistory:[...current.coordinatedLayerHistory??[],staged.historyEntry]};
+    await saveWorkspaceState(next);
+  }
+  function layerForCreation(){
+    if(!authoringLayer)throw Error('请先创建一个图层。');
+    if(!authoringLayer.visible)throw Error('请先显示目标图层，或选择一个可见图层。');
+    return authoringLayer.id;
+  }
   async function persistViewChange(edit:WorkspaceViewEdit){
     if(!ws)return;
     const next=stageWorkspaceViewEdit(ws,edit);
@@ -953,6 +971,9 @@ function App(){
     catch(error){setNotice(`操作未执行：${String(error)}`);}
   };
   const selectedRecord=snapshot?.records.get(selected),selectedName=getName(selectedRecord,ws?.presentation),chosenType=types.find(x=>x.id===typeId),chosenRelation=relationTypes.find(x=>x.id===relationType);
+  const defaultRelation:RelationTypeDefinition={id:'relation.default.pending',version:1,label:'待分类关系',
+    roles:{source:{min:1,max:1,label:'起点'},target:{min:1,max:1,label:'终点'}},fields:[]};
+  const relationDraftType=chosenRelation??(!relationType&&!editingRelation?defaultRelation:undefined);
   const fieldReferences=useMemo(()=>{
     const recordTypes=new Map(types.map(type=>[type.id,type]));
     const layerNames=new Map(authoredConfig?.layers.map(layer=>[layer.id,layer.name]));
@@ -990,7 +1011,7 @@ function App(){
     if(field.dataType==='source-reference'||field.dataType==='record-reference')return fieldReferences[field.dataType];
   }
   const relationRolePick=mode==='relation'&&activeRelationRole!==null
-    ?chosenRelation?.roles[activeRelationRole]
+    ?relationDraftType?.roles[activeRelationRole]
     :undefined;
   const pickingRelationRole=!!relationRolePick;
   useEffect(()=>{
@@ -1016,7 +1037,7 @@ function App(){
     addRelationParticipant(activeRelationRole,id);
   }
   function addRelationParticipant(role:string,id:string){
-    const rule=chosenRelation?.roles[role];
+    const rule=relationDraftType?.roles[role];
     const record=snapshot?.records.get(id);
     if(!record||!rule){
       setNotice('请选择一个知识记录作为关系端点');
@@ -1344,14 +1365,43 @@ function App(){
       setNotice('已移除此关系分支，可在图层编辑中撤销。');
     }catch(error){setNotice(`分支未移除。${String(error)}`);}
   }
-  const createRecord=()=>transact(ed=>{if(!chosenType)throw Error('先选择记录类型');const fields:Record<string,unknown>={};for(const field of chosenType.fields){const val=values[field.id]===undefined&&field.defaultValue!==undefined?field.defaultValue:parseFieldValue(field,values[field.id]??'');if(val!==undefined)fields[field.id]=val;}
-    const id=`user:${crypto.randomUUID()}`;if(ed.snapshot.records.has(id))throw Error('记录 ID 已存在');executeGraphBatch(ed,[{type:'record.upsert',value:{id,typeId:chosenType.id,schemaVersion:chosenType.version,fields}}]);
-    if(ws!.view.semanticProjection!==undefined&&!ws!.implicitView){
-      const projection={nodes:[{renderId:`record:${id}`,entityId:id,kind:'record' as const}],edges:[]};
-      const updated=new IncrementalLayout().compute(projection,ws!.view,{anchorId:selected});
-      updateView(ws!,[{type:'position.set',id,x:updated.positions[id]!.x,y:updated.positions[id]!.y}]);
-    }
-    setSelected(id);setValues({});});
+  const createRecord=async()=>{
+    if(!ws||writingWorkspace.current)return;
+    try{
+      const id=`user:${crypto.randomUUID()}`;
+      if(ws.editor.snapshot.records.has(id))throw Error('记录 ID 已存在');
+      let operations:EditOperation[],newTypeId:string|undefined;
+      if(!chosenType){
+        if(typeId)throw Error('所选类型已不存在，请重新选择。');
+        newTypeId=`record.default.${crypto.randomUUID()}`;
+        operations=defaultNodeOperations(ws.editor,{recordId:id,typeId:newTypeId,name:values.name??''});
+      }else{
+        const fields:Record<string,unknown>={};
+        for(const field of chosenType.fields){const val=values[field.id]===undefined&&field.defaultValue!==undefined?field.defaultValue:parseFieldValue(field,values[field.id]??'');if(val!==undefined)fields[field.id]=val;}
+        operations=[{type:'record.upsert',value:{id,typeId:chosenType.id,schemaVersion:chosenType.version,fields}}];
+      }
+      const graph=ws.editor.snapshot;
+      const initialize=authoredView?.status==='absent'&&graph.records.size===0&&graph.relations.size===0;
+      const initialConfig=initialize?createInitialAuthoredLayer(ws.view,graph,{nodes:[],edges:[]},kind=>`${kind}:${crypto.randomUUID()}`):undefined;
+      if(authoredConfig||initialConfig){
+        const layerId=initialConfig?.layers[0]?.id??layerForCreation();
+        if(!layerId)throw Error('请先创建一个图层。');
+        await commitLayerCreation(ws,{graphOperations:operations,initialConfig,
+          display:{kind:'node',id:`node-display:${crypto.randomUUID()}`,recordId:id,layerId}});
+        setAuthoringLayerId(layerId);
+      }else{
+        executeGraphBatch(ws.editor,operations);
+        if(ws.view.semanticProjection!==undefined&&!ws.implicitView){
+          const projection={nodes:[{renderId:`record:${id}`,entityId:id,kind:'record' as const}],edges:[]};
+          const updated=new IncrementalLayout().compute(projection,ws.view,{anchorId:selected});
+          updateView(ws,[{type:'position.set',id,x:updated.positions[id]!.x,y:updated.positions[id]!.y}]);
+        }
+        setRevision(x=>x+1);
+      }
+      if(newTypeId)setTypeId(newTypeId);
+      setSelected(id);setValues({});setNotice('已创建节点');
+    }catch(error){setNotice(`节点未创建：${error instanceof Error?error.message:String(error)}`);}
+  };
   function loadRelationDraft(relation:RelationEntity|undefined){
     setEditingRelation(relation);
     setSharedReview(undefined);
@@ -1405,12 +1455,37 @@ function App(){
       setSavingRelation(false);
     }
   }
-  const createRelation=()=>transact(ed=>{
-    const original=editingRelation&&snapshot?.relations.get(editingRelation.id);
-    if(editingRelation&&!original)throw Error('此关系已被撤销或移除，请重新选择');
-    executeGraphBatch(ed,[{type:'relation.upsert',value:buildRelationDraft(original),...(editingRelation?{expectedRevision:editingRelation.revision??0}:{})}]);
-    showRelation('');
-  });
+  const createRelation=async()=>{
+    if(!ws||writingWorkspace.current)return;
+    try{
+      const original=editingRelation&&snapshot?.relations.get(editingRelation.id);
+      if(editingRelation&&!original)throw Error('此关系已被撤销或移除，请重新选择');
+      let operations:EditOperation[],newTypeId:string|undefined;
+      if(!chosenRelation&&!editingRelation){
+        if(relationType)throw Error('所选关系类型已不存在，请重新选择。');
+        const sourceId=relRoles.source?.[0],targetId=relRoles.target?.[0];
+        if(!sourceId||!targetId)throw Error('请选择关系的起点和终点。');
+        newTypeId=`relation.default.${crypto.randomUUID()}`;
+        operations=defaultRelationOperations(ws.editor,{relationId:`user-relation:${crypto.randomUUID()}`,typeId:newTypeId,sourceId,targetId});
+      }else operations=[{type:'relation.upsert',value:buildRelationDraft(original),...(editingRelation?{expectedRevision:editingRelation.revision??0}:{})}];
+      if(authoredConfig&&!editingRelation){
+        const layerId=layerForCreation(),created=operations.find(op=>op.type==='relation.upsert');
+        if(!created||created.type!=='relation.upsert')throw Error('无法生成关系记录。');
+        const branches=Object.entries(created.value.roles).flatMap(([role,ids])=>ids.map((participantId,index)=>{
+          const matches=authoredConfig.nodeDisplays.filter(node=>node.layerId===layerId&&node.entityId===participantId);
+          if(!matches.length)throw Error(`「${referenceRecordNames.get(participantId)??'所选节点'}」不在目标图层，请先将其加入。`);
+          const chosen=relationDisplayChoices[JSON.stringify([role,index])];
+          const node=matches.length===1?matches[0]:matches.find(item=>item.id===chosen);
+          if(!node)throw Error(`请选择「${referenceRecordNames.get(participantId)??'所选节点'}」在该图层中的具体显示。`);
+          return {id:`branch:${crypto.randomUUID()}`,role,participantId,nodeDisplayId:node.id};
+        }));
+        await commitLayerCreation(ws,{graphOperations:operations,display:{kind:'relation',id:`relation-display:${crypto.randomUUID()}`,
+          relationId:created.value.id,layerId,branches}});
+      }else{executeGraphBatch(ws.editor,operations);setRevision(value=>value+1);}
+      if(newTypeId)setRelationType(newTypeId);
+      setRelationDisplayChoices({});showRelation('');setNotice('已建立关系');
+    }catch(error){setNotice(`关系未建立：${error instanceof Error?error.message:String(error)}`);}
+  };
   const existingDraftType=types.find(type=>type.id===schemaTargetId);
   const retainedFieldIds=new Set(recordTypeFields.map(field=>field.id));
   const originalFieldIds=new Set(existingDraftType?.fields.map(field=>field.id));
@@ -1464,19 +1539,16 @@ function App(){
     executeGraphBatch(ed,[{type:'source.upsert',value:{...(original??{reviewStatus:'unverified'}),id,title,[locator]:uri}}]);
     loadSource('');
   });
-  function updateUndo(direction:'undo'|'redo'){
+  async function updateUndo(direction:'undo'|'redo'){
     if(!ws||writingWorkspace.current)return;
     try{
-      const editor=ws.exchangeState?WorkspaceEditor.restoreSession(ws.editor.exportSession()):ws.editor;
-      if(!editor[direction]())return;
-      if(ws.exchangeState){
-        checkCitationReferencesAfterGraphEdit(ws.exchangeState,editor.snapshot);
-        setWs({...ws,editor});
-      }
-      setRevision(value=>value+1);
+      const next=stageWorkspaceGraphHistory(ws,direction);
+      if(next===ws)return;
+      if(ws.exchangeState)checkCitationReferencesAfterGraphEdit(ws.exchangeState,next.editor.snapshot);
+      await saveWorkspaceState(next);
       setNotice(direction==='undo'?'已撤销':'已重做');
     }catch(error){
-      setNotice(error instanceof Error?error.message:String(error));
+      setNotice(`无法${direction==='undo'?'撤销':'重做'}：${error instanceof Error?error.message:String(error)}`);
     }
   }
   function importSources(){
@@ -1583,6 +1655,15 @@ function App(){
     setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);
     setEntryAnchor('');setReturnPath(undefined);clearRelationSelection();setZoom(.62);
     setWs(next);
+  }
+  function authoringLayerSelector(){
+    if(!authoredConfig)return null;
+    return <label className="field">目标图层<select aria-label="新内容所属图层" value={authoringLayer?.id??''} onChange={event=>{
+      setAuthoringLayerId(event.target.value);setRelationDisplayChoices({});
+    }}>
+      {!authoredConfig.layers.length&&<option value="">请先创建图层</option>}
+      {authoredConfig.layers.map(layer=><option key={layer.id} value={layer.id}>{layer.name}{layer.visible?'':'（已隐藏）'}</option>)}
+    </select></label>;
   }
   return <div className="workspace">
     <header className="bar"><div className="brand">{shared?'脉络':<button type="button" className="workspace-home" aria-label="返回工作区首页"
@@ -1730,9 +1811,8 @@ function App(){
       {empty?<section className="empty-workspace" aria-label="空工作区">
         <h1>空工作区</h1>
         {!shared&&<div className="empty-workspace-actions">
-          {types.length>0
-            ?<button className="primary" onClick={()=>changeMode('record')}>创建首条记录</button>
-            :<button className="primary" onClick={()=>changeMode('schema')}>新建类型</button>}
+          <button className="primary" onClick={()=>changeMode('record')}>{types.length>0?'创建首条记录':'新建节点'}</button>
+          {!types.length&&<button className="zoom-chip" onClick={()=>changeMode('schema')}>新建类型</button>}
           <button className="zoom-chip" onClick={()=>chooseImport(false)}>导入类型或工作区</button>
         </div>}
       </section>:<div className="atlas-heading">{semanticConfig&&<div className="eyebrow">MATHEMATICS · PHYSICS · HISTORY</div>}<h1>{semanticConfig?'知识的形成与传递':'知识网络'}</h1></div>}
@@ -1792,9 +1872,18 @@ function App(){
         if(next!==current)await saveWorkspaceState(next);
         setNotice(direction==='undo'?'已撤销视图修改':'已重做视图修改');
       }} onClose={()=>setNodeStyleOpen(false)}/>}
-    {layerEditorOpen&&ws&&snapshot&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot}
+    {layerEditorOpen&&ws&&snapshot&&projection&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot} projection={projection}
       recordOptions={fieldReferences['record-reference']} relationOptions={relationReferences} roleName={nameOfRole}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} relationName={relationName}
+      revisionToken={JSON.stringify([ws.editor.exportSession(),ws.viewEditor.exportSession()])}
+      onMove={async (operation,expectedToken)=>{
+        const current=latestWorkspace.current;
+        if(!current||current.view.id!==ws.view.id||JSON.stringify([current.editor.exportSession(),current.viewEditor.exportSession()])!==expectedToken)
+          throw Error('工作区已变化，请重新预览移动；输入内容仍然保留。');
+        const next=stageWorkspaceViewEdit(current,operation);
+        await saveWorkspaceState(next);
+        setNotice('已移动节点显示，可撤销。');
+      }}
       canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onHistory={persistViewChange}
       onSave={saveAuthoredLayers} onClose={()=>setLayerEditorOpen(false)}/>}
     {mode!=='explore'&&<aside className="inspector" aria-label="研究编辑器"><div className="inspector-title"><span>{mode==='schema'?'定义记录类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</span><button aria-label="关闭编辑面板" onClick={()=>changeMode('explore')}>×</button></div>
@@ -1854,7 +1943,7 @@ function App(){
           setNotice('已发布关系类型');
         }}/>}
       </div>}
-      {mode==='record'&&<div className="form"><label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({})}}>{typeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>{chosenType?.fields.map(f=><FieldInput key={f.id} field={f} references={referencesFor(f)} value={values[f.id]??''} onChange={v=>setValues(old=>({...old,[f.id]:v}))}/>)}<button className="primary" onClick={createRecord}>创建新记录</button><button onClick={editSelected} disabled={!selectedRecord}>载入当前节点</button><button onClick={modifySelectedRecord} disabled={!selectedRecord||selectedRecord.typeId!==typeId}>更新当前记录</button>
+      {mode==='record'&&<div className="form">{authoringLayerSelector()}<label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({})}}><option value="">默认空类型</option>{typeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>{chosenType?chosenType.fields.map(f=><FieldInput key={f.id} field={f} references={referencesFor(f)} value={values[f.id]??''} onChange={v=>setValues(old=>({...old,[f.id]:v}))}/>):<label className="field">名称<input value={values.name??''} onChange={event=>setValues(old=>({...old,name:event.target.value}))} placeholder="未命名节点"/></label>}<button className="primary" onClick={()=>void createRecord()}>创建新记录</button><button onClick={editSelected} disabled={!selectedRecord}>载入当前节点</button><button onClick={modifySelectedRecord} disabled={!selectedRecord||selectedRecord.typeId!==typeId}>更新当前记录</button>
         {ws&&selectedRecord&&!semanticConfig&&<RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}
           recordId={selectedRecord.id} name={selectedName} position={ws.view.positions[selectedRecord.id]}
           canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onEdit={persistViewChange}/>}
@@ -1865,6 +1954,7 @@ function App(){
         }}/>}
       </div>}
       {mode==='relation'&&<div className="form">
+        {!editingRelation&&!shared&&authoringLayerSelector()}
         <fieldset className="relation-draft-fields" disabled={savingRelation}>
           <ReferenceSelect label="现有关系" value={editingRelation?.id??''} placeholder={shared?'选择关系':'新建关系'} onChange={showRelation}
             options={relationReferences}/>
@@ -1876,8 +1966,8 @@ function App(){
           setActiveRelationRole(null);
           setRelRoles({});
           setRelationValues({});
-        }}>{relationTypeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
-        {Object.entries(chosenRelation?.roles??{}).map(([role,rule])=>{
+        }}><option value="">待分类关系</option>{relationTypeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+        {Object.entries(relationDraftType?.roles??{}).map(([role,rule])=>{
           const participants=relRoles[role]??[];
           const title=roleLabel(role,rule.label);
           const limit=rule.min===rule.max?String(rule.min):rule.max===undefined?`至少 ${rule.min}`:`${rule.min}–${rule.max}`;
@@ -1885,7 +1975,13 @@ function App(){
           <h3>{title} <small>{limit} 个记录</small></h3>
           {participants.length>0&&<ul className="relation-role-participants">{participants.map((id,index)=>{
             const name=referenceRecordNames.get(id)??'找不到原记录';
+            const displays=authoredConfig?.nodeDisplays.filter(node=>node.layerId===authoringLayer?.id&&node.entityId===id)??[];
+            const displayChoiceKey=JSON.stringify([role,index]);
             return <li key={JSON.stringify([id,index])}><span>{name}</span>
+              {!editingRelation&&displays.length>1&&<label className="field">连接到哪一处显示<select aria-label={`${title}「${name}」的显示位置`}
+                value={relationDisplayChoices[displayChoiceKey]??''} onChange={event=>setRelationDisplayChoices(old=>({...old,[displayChoiceKey]:event.target.value}))}>
+                <option value="">请选择</option>{displays.map((display,position)=><option key={display.id} value={display.id}>第 {position+1} 处{display.position?`（${display.position.x}, ${display.position.y}）`:''}</option>)}
+              </select></label>}
               <button type="button" className="zoom-chip" aria-label={`移除${title}「${name}」`} onClick={()=>{
                 setRelRoles(old=>({...old,[role]:participants.filter((_,position)=>position!==index)}));
                 setSharedReview(undefined);
@@ -1906,7 +2002,7 @@ function App(){
         }}/>)}
         </fieldset>
         {!sharedReview&&<footer className="relation-save-footer"><button className="primary" disabled={savingRelation}
-          onClick={shared?()=>void commitSharedRelation(false):createRelation}>{editingRelation?'保存关系':'建立关系'}</button></footer>}
+          onClick={shared?()=>void commitSharedRelation(false):()=>void createRelation()}>{editingRelation?'保存关系':'建立关系'}</button></footer>}
         {sharedReview&&<SharedRelationReview revision={sharedReview.revision} plan={sharedReview.plan} choices={sharedChoices} saving={savingRelation}
           type={chosenRelation}
           recordName={id=>referenceRecordNames.get(id)||getName(sharedReview.external.editor.snapshot.records.get(id),sharedReview.external.presentation)||'找不到原记录'}

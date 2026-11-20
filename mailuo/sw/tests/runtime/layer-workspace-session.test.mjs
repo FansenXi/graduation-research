@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {build} from 'esbuild';
+import {importPack} from '../../dist/package-io/src/index.js';
+import {ViewEditor} from '../../dist/view-engine/src/index.js';
+import {stageLayerAuthoring} from '../../dist/workspace-commands/src/index.js';
+
+globalThis.location={search:'?workspace=test'};
+const bundle=await build({entryPoints:[new URL('../../apps/web-react/src/workspace.ts',import.meta.url).pathname.replace(/^\/(\w:)/,'$1')],
+  bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
+const workspace=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
+
+test('the real web workspace captures and restores a joint edit with its undo boundary',()=>{
+  const {editor}=importPack(fixture),viewEditor=new ViewEditor(fixture.views[0]),other=new ViewEditor(fixture.views[1]);
+  const staged=stageLayerAuthoring(editor,viewEditor,{graphOperations:[{type:'record.upsert',value:{
+    id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}}}],
+    display:{kind:'node',id:'node:c:letters',recordId:'person:c',layerId:'layer:letters'}});
+  const live={id:'workspace:test',implicitView:false,editor:staged.editor,view:staged.viewEditor.view,
+    viewEditor:staged.viewEditor,viewEditors:[staged.viewEditor,other],presentation:{},coordinatedLayerHistory:[staged.historyEntry]};
+  const saved=workspace.captureLocalWorkspace(live);
+  assert.deepEqual(saved.coordinatedLayerHistory,[staged.historyEntry]);
+  const restored=workspace.workspaceFromLocalSession(JSON.parse(JSON.stringify(saved)));
+  assert.deepEqual(workspace.captureLocalWorkspace(restored),saved);
+  assert.throws(()=>workspace.stageWorkspaceViewEdit(restored,'undo'),/工作区的撤销/);
+  const undone=workspace.stageWorkspaceGraphHistory(restored,'undo');
+  assert.equal(undone.editor.snapshot.records.has('person:c'),false);
+  assert.deepEqual(undone.view,fixture.views[0]);
+  assert.deepEqual(undone.viewEditors[1].view,fixture.views[1]);
+  const redone=workspace.stageWorkspaceGraphHistory(undone,'redo');
+  assert.equal(redone.editor.snapshot.records.get('person:c').fields.name,'丙');
+  assert.equal(redone.view.authoredDisplay.nodeDisplays.find(item=>item.id==='node:c:letters').layerId,'layer:letters');
+});

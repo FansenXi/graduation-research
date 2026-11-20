@@ -183,9 +183,10 @@ async function main(){
     }
     const base=await readJson(args.workspace,{workspace:true});
     const operations=await readJson(args.operations,{exact:base?.formatVersion==='0.5.2'});
-    const prepared=await prepareAnyWorkspaceBatch(base,operations);
+    const prepared=await prepareAnyWorkspaceBatch(base,operations,{preview:args.mode==='preview'});
     const warning=args.mode==='apply'?await publishNewFile(args.output,JSON.stringify(prepared.workspace,null,2)+'\n'):undefined;
-    process.stdout.write(JSON.stringify({ok:true,...(args.mode==='apply'?{output:resolve(args.output)}:{}),...(warning?{warning}:{}),changes:prepared.changes})+'\n');
+    process.stdout.write(JSON.stringify({ok:true,...(args.mode==='apply'?{output:resolve(args.output)}:{}),...(warning?{warning}:{}),
+      changes:prepared.changes,...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),...(prepared.blocked?{blocked:true}:{})})+'\n');
   }catch(error){
     const stale=error instanceof StaleWorkspaceError;
     console.error(JSON.stringify({ok:false,error:error instanceof Error?error.message:String(error),

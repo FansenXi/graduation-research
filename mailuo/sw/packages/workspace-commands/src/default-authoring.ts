@@ -1,0 +1,34 @@
+import type {WorkspaceEditor,EditOperation} from '../../command-engine/src/index.js';
+
+export interface DefaultNodeInput {recordId:string;typeId:string;name:string;}
+export interface DefaultRelationInput {relationId:string;typeId:string;sourceId:string;targetId:string;}
+
+function requireId(value:unknown,label:string):asserts value is string {
+  if(typeof value!=='string'||!value.trim())throw Error(`${label} must be a non-empty string`);
+}
+
+/** Prepare a new default record type and its first record as one graph transaction. */
+export function defaultNodeOperations(editor:WorkspaceEditor,input:DefaultNodeInput):EditOperation[] {
+  requireId(input.recordId,'record ID');requireId(input.typeId,'record type ID');
+  if(typeof input.name!=='string')throw Error('node name must be a string');
+  if(editor.snapshot.records.has(input.recordId))throw Error('record ID already exists');
+  if(editor.schema.getRecordType(input.typeId))throw Error('record type ID already exists');
+  return [
+    {type:'schema.publish',value:{id:input.typeId,version:1,label:'默认空类型',fields:[{id:'name',label:'名称',dataType:'string'}]}},
+    {type:'record.upsert',value:{id:input.recordId,typeId:input.typeId,schemaVersion:1,fields:{name:input.name.trim()||'未命名节点'}}},
+  ];
+}
+
+/** Prepare a new unspecified relation type and relation; graph validation checks both endpoints. */
+export function defaultRelationOperations(editor:WorkspaceEditor,input:DefaultRelationInput):EditOperation[] {
+  requireId(input.relationId,'relation ID');requireId(input.typeId,'relation type ID');
+  requireId(input.sourceId,'source ID');requireId(input.targetId,'target ID');
+  if(editor.snapshot.relations.has(input.relationId))throw Error('relation ID already exists');
+  if(editor.schema.getRelationType(input.typeId))throw Error('relation type ID already exists');
+  return [
+    {type:'schema.relation.publish',value:{id:input.typeId,version:1,label:'待分类关系',
+      roles:{source:{min:1,max:1,label:'起点'},target:{min:1,max:1,label:'终点'}},fields:[]}},
+    {type:'relation.upsert',value:{id:input.relationId,typeId:input.typeId,schemaVersion:1,
+      roles:{source:[input.sourceId],target:[input.targetId]},fields:{}}},
+  ];
+}

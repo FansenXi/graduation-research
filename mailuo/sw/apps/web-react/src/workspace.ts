@@ -7,10 +7,11 @@ import {mergePresentationPolicy,resolvePresentation,type PresentationConfig} fro
 import {decodeZip} from '../../../packages/archive-engine/src/index.js';
 import {exportPack,importPack,importWorkspaceJson,exportPackArchive,importPackArchive,decodeWorkspaceV2,decodePackArchiveV2,encodePackArchiveV2,type DecodedWorkspaceV2,type PortablePack,type PortablePackV2} from '../../../packages/package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
-import {executeViewBatch,preserveWorkspaceEdits} from '../../../packages/workspace-commands/src/index.js';
+import {assertIndependentViewHistory,executeViewBatch,preserveWorkspaceEdits,stageLayerWorkspaceHistory,
+  type CoordinatedLayerHistoryEntry} from '../../../packages/workspace-commands/src/index.js';
 
 type ExchangeState={raw:PortablePackV2;baseline:PortablePack};
-export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];exchangeState?:ExchangeState;localSnapshotSession?:1};
+export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];exchangeState?:ExchangeState;localSnapshotSession?:1;coordinatedLayerHistory?:CoordinatedLayerHistoryEntry[]};
 export type WorkspaceViewEdit=ViewOp|'undo'|'redo';
 export const contextReferences=(snapshot:GraphSnapshot)=>({
   recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys()),
@@ -29,9 +30,11 @@ export function updateView(ws:Workspace,ops:ViewOp[]):void{executeViewBatch(ws.v
 export function stageWorkspaceViewEdit(ws:Workspace,edit:WorkspaceViewEdit):Workspace{
   const editor=ViewEditor.restoreSession(ws.viewEditor.exportSession());
   if(edit==='undo'||edit==='redo'){
+    try{assertIndependentViewHistory(ws.editor,ws.viewEditor,ws.coordinatedLayerHistory??[],edit);}
+    catch{throw Error('这一步同时修改了节点或关系与图层，请使用工作区的撤销或重做。');}
     if(!editor[edit]())return ws;
   }else{
-    const graph=edit.type==='view.setting'&&(edit.key===AUTHORED_DISPLAY_KEY||edit.key===AUTHORED_STYLES_KEY)?ws.editor.snapshot:undefined;
+    const graph=edit.type==='node-display.move'||edit.type==='view.setting'&&(edit.key===AUTHORED_DISPLAY_KEY||edit.key===AUTHORED_STYLES_KEY)?ws.editor.snapshot:undefined;
     executeViewBatch(editor,[edit],graph);
   }
   const view=editor.view;
@@ -39,6 +42,15 @@ export function stageWorkspaceViewEdit(ws:Workspace,edit:WorkspaceViewEdit):Work
     viewEditors:ws.viewEditors.map(previous=>previous===ws.viewEditor?editor:previous),
     presentation:workspacePresentation(ws.editor,view),
   };
+}
+export function stageWorkspaceGraphHistory(ws:Workspace,direction:'undo'|'redo'):Workspace{
+  const staged=stageLayerWorkspaceHistory(ws.editor,ws.viewEditors,ws.coordinatedLayerHistory??[],direction);
+  if(!staged)return ws;
+  const activeIndex=ws.viewEditors.indexOf(ws.viewEditor);
+  if(activeIndex<0)throw Error('当前视图不可用');
+  const viewEditor=staged.viewEditors[activeIndex]!,view=viewEditor.view;
+  return {...ws,editor:staged.editor,view,viewEditor,viewEditors:staged.viewEditors,
+    presentation:workspacePresentation(staged.editor,view)};
 }
 export function selectWorkspaceView(ws:Workspace,id:string):Workspace{
   const viewEditor=ws.viewEditors.find(candidate=>candidate.view.id===id);
@@ -213,7 +225,23 @@ export type SavedWorkspace={
   organization?:DataOrganization|null;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];
   exchangeState?:ExchangeState;
   localSnapshotSession?:1;
+  coordinatedLayerHistory?:CoordinatedLayerHistoryEntry[];
 };
+function readCoordinatedLayerHistory(value:unknown):CoordinatedLayerHistoryEntry[]|undefined{
+  if(value===undefined)return;
+  if(!Array.isArray(value))throw Error('invalid joint layer history');
+  const revisions=new Set<number>();
+  for(const entry of value){
+    if(!entry||typeof entry!=='object'||typeof entry.viewId!=='string'||!entry.viewId.trim()||
+      !Number.isSafeInteger(entry.beforeGraphRevision)||entry.beforeGraphRevision<0||
+      !Number.isSafeInteger(entry.afterGraphRevision)||entry.afterGraphRevision<=entry.beforeGraphRevision||
+      revisions.has(entry.afterGraphRevision))throw Error('invalid joint layer history entry');
+    const before=new ViewEditor(entry.beforeView).view,after=new ViewEditor(entry.afterView).view;
+    if(before.id!==entry.viewId||after.id!==entry.viewId)throw Error('joint layer history references a different view');
+    revisions.add(entry.afterGraphRevision);
+  }
+  return structuredClone(value) as CoordinatedLayerHistoryEntry[];
+}
 let pendingSave=Promise.resolve();
 /** Wait for saves already queued in this browser instance. Other tabs are checked by the snapshot transaction. */
 export function waitForLocalWorkspaceSaves():Promise<void>{return pendingSave;}
@@ -226,6 +254,7 @@ export function saveLocal(workspace:Workspace,key=KEY,displayName?:string):Promi
     organization:workspace.organization??null,contexts:workspace.contexts??[],contextVersions:workspace.contextVersions,
   };
   if(workspace.localSnapshotSession!==1&&workspace.exchangeState)data.exchangeState=workspace.exchangeState;
+  if(workspace.localSnapshotSession!==1&&workspace.coordinatedLayerHistory!==undefined)data.coordinatedLayerHistory=structuredClone(workspace.coordinatedLayerHistory);
   if(workspace.localSnapshotSession!==1&&workspace.viewEditors.length>1){
     data.activeViewIndex=workspace.viewEditors.indexOf(workspace.viewEditor);
     data.otherViewSessions=workspace.viewEditors.filter(editor=>editor!==workspace.viewEditor).map(editor=>editor.exportSession());
@@ -301,7 +330,8 @@ export async function restoreLocal():Promise<Workspace|null>{
   if(value.contexts!==undefined)contexts=parseResearchContextDocuments(contextValidationInput(value.contexts),contextReferences(editor.snapshot));
   return {id:value.id??legacyPack??'local.workspace',implicitView:value.implicitView??false,
     editor,view,viewEditor,viewEditors,presentation:workspacePresentation(editor,view),organization,contexts,
-    contextVersions:readContextVersions(value.contextVersions===undefined?undefined:contextValidationInput(value.contextVersions)),exchangeState:value.exchangeState};
+    contextVersions:readContextVersions(value.contextVersions===undefined?undefined:contextValidationInput(value.contextVersions)),exchangeState:value.exchangeState,
+    coordinatedLayerHistory:readCoordinatedLayerHistory(value.coordinatedLayerHistory)};
 }
 export function openLocalWorkspaceDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
   const request=indexedDB.open(STORE,1);
@@ -338,6 +368,7 @@ export function captureLocalWorkspace(ws:Workspace):SavedWorkspace{
   if(ws.contexts!==undefined)data.contexts=ws.contexts;
   if(ws.contextVersions!==undefined)data.contextVersions=ws.contextVersions;
   if(ws.exchangeState!==undefined)data.exchangeState=ws.exchangeState;
+  if(ws.coordinatedLayerHistory!==undefined)data.coordinatedLayerHistory=ws.coordinatedLayerHistory;
   checkLocalSessionValue(data,'session');
   return structuredClone(data);
 }
@@ -359,7 +390,8 @@ export function workspaceFromLocalSession(value:SavedWorkspace):Workspace{
   const contexts=structuredClone(value.contexts),contextVersions=structuredClone(value.contextVersions);
   return {id:value.id,implicitView:value.implicitView,editor,view,viewEditor,viewEditors,
     presentation:workspacePresentation(editor,view),organization:value.organization??undefined,contexts,
-    contextVersions,exchangeState:value.exchangeState,localSnapshotSession:1};
+    contextVersions,exchangeState:value.exchangeState,localSnapshotSession:1,
+    coordinatedLayerHistory:readCoordinatedLayerHistory(value.coordinatedLayerHistory)};
 }
 function workspaceFromImported(imported:ReturnType<typeof importPack>):Workspace{
   let contexts:ResearchContextDocument[]|undefined;

@@ -7,6 +7,7 @@ import {basename, dirname, join} from 'node:path';
 import * as viewEngine from '../../dist/view-engine/src/index.js';
 import {importPack} from '../../dist/package-io/src/index.js';
 import {executeViewBatch, prepareWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
+import {createWorkspaceStore,previewWorkspaceStore,commitWorkspaceStore,readWorkspaceStore} from '../../tools/workspace-store.mjs';
 
 const fixture = JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json', import.meta.url), 'utf8'));
 const clone = structuredClone;
@@ -45,12 +46,15 @@ test('preview reports the exact display and its relationship without changing th
   assert.equal(typeof viewEngine.previewNodeDisplayMove,'function','a shared preview function must be exported');
   const preview=viewEngine.previewNodeDisplayMove(workspace.views[0],graph,move);
   assert.equal(preview.entityId,'person:b');
+  assert.equal(preview.entityLabel,'乙');
   assert.equal(preview.sourceLayerId,'layer:letters');
+  assert.equal(preview.sourceLayerLabel,'通信');
   assert.equal(preview.targetLayerId,'layer:manuscript');
+  assert.equal(preview.targetLayerLabel,'手稿');
   assert.deepEqual(preview.beforePosition,{x:110,y:20});
   assert.deepEqual(preview.afterPosition,{x:240,y:80});
   assert.deepEqual(preview.relations,[{displayId:'display:letter:letters',relationId:'relation:letter',
-    relationTypeId:'fixture.correspondence',branchIds:['recipient'],
+    relationTypeId:'fixture.correspondence',relationLabel:'通信别名',branchIds:['recipient'],
     beforeLayerIds:['layer:letters'],afterLayerIds:['layer:letters','layer:manuscript']}]);
   assert.deepEqual(preview.conflicts,[]);
   assert.equal(preview.canCommit,true);
@@ -83,6 +87,9 @@ test('target-layer duplicates and same-layer transitions are reported before com
   const editor=new viewEngine.ViewEditor(workspace.views[0]),before=editor.exportSession();
   assert.throws(()=>executeViewBatch(editor,[move],graph));
   assert.deepEqual(editor.exportSession(),before,'unresolved conflicts cannot add history or partially edit the view');
+  executeViewBatch(editor,[{...move,duplicate:'keep-both',removeTransitions:['transition:b']}],graph);
+  assert.deepEqual(editor.view.authoredDisplay.transitions,[]);
+  assert.equal(editor.view.authoredDisplay.nodeDisplays.find(item=>item.id==='node:b:manuscript').position.x,50);
 });
 
 test('a layer-pair policy can block the relationship without changing its type or evidence',()=>{
@@ -116,6 +123,11 @@ test('CLI preview does not modify its input; CLI apply writes only the intended 
     await writeFile(input,inputBytes);await writeFile(operations,JSON.stringify([wrapped(move)]));
     const preview=spawnSync(process.execPath,['tools/workspace-edit.mjs','preview','--workspace',input,'--operations',operations],{encoding:'utf8'});
     assert.equal(preview.status,0,preview.stderr);
+    const details=JSON.parse(preview.stdout).movePreviews;
+    assert.equal(details[0].entityLabel,'乙');
+    assert.equal(details[0].relations[0].relationId,'relation:letter');
+    assert.equal(details[0].relations[0].relationLabel,'通信别名');
+    assert.equal(details[0].canCommit,true);
     assert.equal(await readFile(input,'utf8'),inputBytes,'preview must leave the source bytes unchanged');
     const apply=spawnSync(process.execPath,['tools/workspace-edit.mjs','apply','--workspace',input,'--operations',operations,'--output',output],{encoding:'utf8'});
     assert.equal(apply.status,0,apply.stderr);
@@ -129,13 +141,72 @@ test('CLI preview does not modify its input; CLI apply writes only the intended 
   }
 });
 
-test('a faulty implementation that moves both displays fails the identity-scope assertion',()=>{
-  const before=sample(),mutant=clone(before);
-  for(const display of mutant.views[0].authoredDisplay.nodeDisplays.filter(item=>item.entityId==='person:b')) {
-    display.layerId='layer:manuscript';display.position={x:240,y:80};display.fixed=true;
+test('CLI reports an unresolved move conflict and preserves the original workspace',async()=>{
+  const tempRoot=await realpath(tmpdir());
+  const dir=await mkdtemp(join(tempRoot,'mailuo-move-contract-'));
+  try {
+    const input=join(dir,'input.json'),operations=join(dir,'operations.json');
+    const workspace=sample();
+    workspace.views[0].authoredDisplay.nodeDisplays.push({id:'node:b:manuscript',entityId:'person:b',layerId:'layer:manuscript'});
+    const inputBytes=JSON.stringify(workspace,null,2)+'\n';
+    await writeFile(input,inputBytes);await writeFile(operations,JSON.stringify([wrapped(move)]));
+    const preview=spawnSync(process.execPath,['tools/workspace-edit.mjs','preview','--workspace',input,'--operations',operations],{encoding:'utf8'});
+    assert.equal(preview.status,0,preview.stderr);
+    const result=JSON.parse(preview.stdout);
+    assert.equal(result.blocked,true);
+    assert.ok(result.movePreviews[0].conflicts.some(item=>item.kind==='duplicate-node-display'));
+    assert.deepEqual(result.changes,[]);
+    assert.equal(await readFile(input,'utf8'),inputBytes);
+  } finally {
+    const target=await realpath(dir);
+    assert.equal(dirname(target).toLowerCase(),tempRoot.toLowerCase());
+    assert.ok(basename(target).startsWith('mailuo-move-contract-'));
+    await rm(target,{recursive:true,force:true});
   }
-  assert.throws(()=>assertExactlyOneDisplayMoved(before,mutant),/node:b:people must retain/);
 });
 
-test.todo('cached workspace revision conflicts and request-id retries use the move command without duplication');
+test('mutating the actual move implementation to select by entity ID fails the identity-scope assertion',async()=>{
+  const moduleUrl=new URL('../../dist/view-engine/src/node-display-move.js',import.meta.url);
+  const source=await readFile(moduleUrl,'utf8');
+  const needle='item.id === op.id';
+  assert.equal(source.split(needle).length-1,1,'the mutation must target the real display-selection expression exactly once');
+  const mutant=source.replace(needle,'item.entityId === preview.entityId')
+    .replace("from './authored-display.js'",`from '${new URL('./authored-display.js',moduleUrl).href}'`);
+  const mutantModule=await import(`data:text/javascript;base64,${Buffer.from(mutant).toString('base64')}`);
+  const before=sample(),graph=importPack(before).editor.snapshot,after=clone(before);
+  after.views[0].authoredDisplay=mutantModule.applyNodeDisplayMove(before.views[0],graph,move);
+  assert.throws(()=>assertExactlyOneDisplayMoved(before,after),/node:b:people must retain/);
+});
+
+test('workspace store detects stale previews and retries the same request exactly once',async()=>{
+  const tempRoot=await realpath(tmpdir()),dir=await mkdtemp(join(tempRoot,'mailuo-move-contract-'));
+  try {
+    const store=join(dir,'store'),workspace=sample();
+    await createWorkspaceStore(store,workspace);
+    const first=await previewWorkspaceStore(store,{expectedRevision:0,operations:[wrapped(move)]});
+    assert.equal(first.revision,0);
+    assert.equal((await readWorkspaceStore(store)).revision,0,'preview must not create a new revision');
+    const other={type:'view.edit',viewId:'view:layers',operations:[{type:'view.setting',key:'label',value:'外部修改'}]};
+    await commitWorkspaceStore(store,{expectedRevision:0,requestId:'other',operations:[other]});
+    await assert.rejects(commitWorkspaceStore(store,{expectedRevision:0,requestId:'move',operations:[wrapped(move)]}),/expected revision 0, actual revision 1/);
+    const before=(await readWorkspaceStore(store)).workspace;
+    assert.deepEqual(before.views[0].authoredDisplay.nodeDisplays,workspace.views[0].authoredDisplay.nodeDisplays);
+    const prepared=await previewWorkspaceStore(store,{expectedRevision:1,operations:[wrapped(move)]});
+    assert.equal(prepared.revision,1);
+    const firstCommit=await commitWorkspaceStore(store,{expectedRevision:1,requestId:'move',operations:[wrapped(move)]});
+    const retry=await commitWorkspaceStore(store,{expectedRevision:1,requestId:'move',operations:[wrapped(move)]});
+    assert.equal(firstCommit.revision,2);assert.equal(firstCommit.replayed,false);
+    assert.equal(retry.revision,2);assert.equal(retry.replayed,true);
+    const final=await readWorkspaceStore(store);
+    assert.equal(final.revision,2);
+    assertExactlyOneDisplayMoved(before,final.workspace);
+    await assert.rejects(commitWorkspaceStore(store,{expectedRevision:1,requestId:'move',operations:[wrapped({...move,x:241})]}),/different operations/);
+  } finally {
+    const target=await realpath(dir);
+    assert.equal(dirname(target).toLowerCase(),tempRoot.toLowerCase());
+    assert.ok(basename(target).startsWith('mailuo-move-contract-'));
+    await rm(target,{recursive:true,force:true});
+  }
+});
 test.todo('a saved .mlproj survives write interruption, detects external changes and opens in a new process');
+test.todo('persisted cross-layer relationship rules are enforced identically by preview and commit');

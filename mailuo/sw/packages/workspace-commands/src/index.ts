@@ -1,13 +1,16 @@
 import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {importWorkspaceJson} from '../../package-io/src/index.js';
-import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,type AuthoredDisplayGraph,type AuthoredStyleEdit,type ViewOp} from '../../view-engine/src/index.js';
+import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,previewNodeDisplayMove,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMovePreview,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {assertDeletionReferences} from './deletion-references.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
+export {defaultNodeOperations,defaultRelationOperations,type DefaultNodeInput,type DefaultRelationInput} from './default-authoring.js';
+export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
+  type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';
 
 /** Graph edits reuse the command engine and do not define a new package format. */
 export type GraphOperation = Extract<EditOperation,{type:keyof typeof graphCommandRegistry}>;
@@ -26,7 +29,7 @@ export type ViewNodeRuleSetOperation = {type:'view.style.rule.set';viewId:string
 export type ViewNodeRuleRemoveOperation = {type:'view.style.rule.remove';viewId:string;kind:'node';ruleId:string};
 export type ContextUpsertOperation = {type:'context.upsert';document:ResearchContextDocument;expectedVersion?:number};
 export type WorkspaceOperation = GraphOperation|ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation|ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation|ContextUpsertOperation;
-export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];}
+export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];movePreviews?:NodeDisplayMovePreview[];blocked?:true;}
 export interface PreparedContextCommit {contexts:ResearchContextDocument[];contextVersions:ResearchContextDocument[];}
 
 export const workspaceCommandContractVersion=1;
@@ -149,8 +152,18 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
       nonempty(op.id,`${location}.id`);
       if(op.id==='__proto__')throw Error(`${location}.id is reserved`);
       if(op.type==='layer.move')integer(op.index,`${location}.index`,0);
-      if(op.type==='position.set')for(const coordinate of ['x','y'])
+      if(op.type==='position.set'||op.type==='node-display.move')for(const coordinate of ['x','y'])
         if(typeof op[coordinate]!=='number'||!Number.isFinite(op[coordinate]))throw Error(`${location}.${coordinate} must be finite`);
+      if(op.type==='node-display.move'){
+        nonempty(op.targetLayerId,`${location}.targetLayerId`);
+        if(op.expectedEntityId!==undefined)nonempty(op.expectedEntityId,`${location}.expectedEntityId`);
+        if(op.duplicate!==undefined&&op.duplicate!=='keep-both')throw Error(`${location}.duplicate must be keep-both`);
+        if(op.removeTransitions!==undefined){
+          if(!Array.isArray(op.removeTransitions))throw Error(`${location}.removeTransitions must be an array`);
+          op.removeTransitions.forEach((id,i)=>nonempty(id,`${location}.removeTransitions[${i}]`));
+          if(new Set(op.removeTransitions).size!==op.removeTransitions.length)throw Error(`${location}.removeTransitions contains duplicates`);
+        }
+      }
     }
     return structuredClone(op) as ViewOp;
   });
@@ -309,7 +322,7 @@ function updateTypes(original:unknown,definitions:(TypeDefinition|RelationTypeDe
  * Prepare one isolated graph transaction and ordered view/context edits. Only changed resources
  * are replaced; omitted properties, nulls, non-target resources and array order remain as supplied.
  */
-export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspace{
+export function prepareWorkspaceBatch(base:unknown,raw:unknown,options:{preview?:boolean}={}):PreparedWorkspace{
   const input=object(base,'workspace');
   if(input.format!=='mailuo-workspace')throw Error('workspace must be a mailuo-workspace JSON object');
   const workspace=structuredClone(input);
@@ -329,7 +342,7 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
   // A migration changes every matching record even when there is no record.upsert operation.
   if(graphOperations.some(op=>op.type==='schema.migrate'))for(const id of new Set([...before.records.keys(),...after.records.keys()]))
     if(!same(before.records.get(id),after.records.get(id)))targets.set(JSON.stringify(['record',id]),{kind:'record',id});
-  const changes:WorkspaceChange[]=[];
+  const changes:WorkspaceChange[]=[],movePreviews:NodeDisplayMovePreview[]=[];
   for(const {kind,id} of targets.values()){
     const previous=value(before,beforeSchema,kind,id),next=value(after,afterSchema,kind,id);
     if(!same(previous,next))changes.push({kind,id,before:previous,after:next});
@@ -354,7 +367,23 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
     for(const op of viewOperations){
       const target=viewEditors.get(op.viewId);
       if(!target)throw Error(`view ${op.viewId} not found`);
-      if(op.type==='view.edit')executeViewBatch(target,op.operations,after);
+      if(op.type==='view.edit'){
+        if(op.operations.some(edit=>edit.type==='node-display.move')){
+          const simulation=new ViewEditor(target.view);
+          for(const edit of op.operations){
+            if(edit.type==='node-display.move'){
+              const preview=previewNodeDisplayMove(simulation.view,after,edit);
+              movePreviews.push(preview);
+              if(!preview.canCommit){
+                if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,blocked:true};
+                throw Error(`node-display.move has unresolved conflicts: ${JSON.stringify(preview.conflicts)}`);
+              }
+            }
+            executeViewBatch(simulation,[edit],after);
+          }
+        }
+        executeViewBatch(target,op.operations,after);
+      }
       else if(op.type==='view.style.set'||op.type==='view.style.clear')applyViewStyleOperation(target,op,after);
       else applyViewNodeRuleOperation(target,op,after);
       touched.add(op.viewId);
@@ -404,5 +433,5 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
   }
   const deletes=graphOperations.filter((op):op is GraphDeletion=>op.type==='record.delete'||op.type==='relation.delete');
   if(deletes.length)assertDeletionReferences(workspace,after,deletes);
-  return {workspace,changes};
+  return {workspace,changes,...(movePreviews.length?{movePreviews}:{})};
 }

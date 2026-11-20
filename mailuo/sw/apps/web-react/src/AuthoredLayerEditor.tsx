@@ -1,18 +1,22 @@
 import {useMemo,useState} from 'react';
-import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {inspectAuthoredDisplay,moveAuthoredLayer,planAuthoredLayerRemoval} from '../../../packages/view-engine/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphProjection,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
+import {createInitialAuthoredLayer,inspectAuthoredDisplay,moveAuthoredLayer,planAuthoredLayerRemoval,previewNodeDisplayMove,
+  type NodeDisplayMoveOp,type NodeDisplayMovePreview} from '../../../packages/view-engine/src/index.js';
 import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {LayerTransitionEditor} from './LayerTransitionEditor';
 
 type Props={
   view:ViewDefinition;
   snapshot:GraphSnapshot;
+  projection:GraphProjection;
   recordName:(id:string)=>string;
   relationName:(id:string)=>string;
   recordOptions:readonly ReferenceOption[];
   relationOptions:readonly ReferenceOption[];
   roleName:(relationId:string,role:string)=>string;
   onSave:(config:AuthoredDisplayConfig)=>Promise<void>;
+  revisionToken:string;
+  onMove:(operation:NodeDisplayMoveOp,revisionToken:string)=>Promise<void>;
   onHistory:(direction:'undo'|'redo')=>Promise<void>;
   canUndo:boolean;
   canRedo:boolean;
@@ -30,9 +34,10 @@ export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays
   return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
 }
 
-export function AuthoredLayerEditor({view,snapshot,recordName,relationName,recordOptions,relationOptions,roleName,onSave,onHistory,canUndo,canRedo,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,onSave,revisionToken,onMove,onHistory,canUndo,canRedo,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
-  const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>inspection.status==='authored'?structuredClone(inspection.config):initialConfig());
+  const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>inspection.status==='authored'?structuredClone(inspection.config):
+    inspection.status==='absent'?createInitialAuthoredLayer(view,snapshot,projection,newId):initialConfig());
   const [layerId,setLayerId]=useState(draft.layers[0]?.id??'');
   const [newName,setNewName]=useState('');
   const [recordId,setRecordId]=useState('');
@@ -44,6 +49,12 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,recor
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [confirmRemoval,setConfirmRemoval]=useState(false);
+  const [moveTarget,setMoveTarget]=useState('');
+  const [moveX,setMoveX]=useState('');
+  const [moveY,setMoveY]=useState('');
+  const [moveDuplicate,setMoveDuplicate]=useState(false);
+  const [moveTransitions,setMoveTransitions]=useState<string[]>([]);
+  const [movePlan,setMovePlan]=useState<{preview:NodeDisplayMovePreview;token:string}>();
   const layerIndex=draft.layers.findIndex(item=>item.id===layerId);
   const layer=draft.layers[layerIndex];
   const removal=confirmRemoval&&layer?planAuthoredLayerRemoval(draft,layer.id):undefined;
@@ -63,6 +74,8 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,recor
     setNodeId(display?.id??'');
     setX(display?.position?String(display.position.x):'');
     setY(display?.position?String(display.position.y):'');
+    setMoveTarget('');setMoveX(display?.position?String(display.position.x):'');
+    setMoveY(display?.position?String(display.position.y):'');setMoveDuplicate(false);setMoveTransitions([]);setMovePlan(undefined);
   }
   function selectLayer(id:string){
     setLayerId(id);pickNode(undefined);setRecordId('');setRelationId('');setBindings({});setConfirmRemoval(false);
@@ -131,6 +144,23 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,recor
   }
 
   const hasChanges=inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(draft):!!draft.layers.length;
+  function previewMove(){
+    try{
+      if(hasChanges)throw Error('请先保存或取消当前图层修改，再预览移动。');
+      if(!node||!moveTarget||!moveX.trim()||!moveY.trim())throw Error('请选择目标图层并输入目标位置。');
+      const operation:NodeDisplayMoveOp={type:'node-display.move',id:node.id,targetLayerId:moveTarget,
+        x:Number(moveX),y:Number(moveY),expectedEntityId:node.entityId,
+        ...(moveDuplicate?{duplicate:'keep-both'}:{}),...(moveTransitions.length?{removeTransitions:moveTransitions}:{})};
+      setMovePlan({preview:previewNodeDisplayMove(view,snapshot,operation),token:revisionToken});setError('');
+    }catch(cause){setMovePlan(undefined);setError(String(cause));}
+  }
+  async function commitMove(){
+    if(!movePlan?.preview.canCommit||busy)return;
+    setBusy(true);setError('');
+    try{await onMove(movePlan.preview.operation,movePlan.token);onClose();}
+    catch(cause){setError(String(cause));}
+    finally{setBusy(false);}
+  }
   return <aside className="inspector authored-layer-editor" aria-label="图层编辑器">
     <div className="inspector-title"><span>图层编辑</span><button type="button" aria-label="关闭图层编辑" disabled={busy} onClick={onClose}>×</button></div>
     <div className="form">
@@ -186,6 +216,34 @@ export function AuthoredLayerEditor({view,snapshot,recordName,relationName,recor
               <button type="button" className="zoom-chip" onClick={()=>savePosition(true)}>固定此显示</button>{' '}
               <button type="button" className="zoom-chip" disabled={!node.position} onClick={()=>savePosition(false)}>解除固定</button>
               <button type="button" className="zoom-chip" onClick={removeNode}>移除节点显示</button>
+              {draft.layers.length>1&&<fieldset className="layer-editor-group">
+                <legend>移动到其他图层</legend>
+                <label className="field">目标图层<select value={moveTarget} onChange={event=>{setMoveTarget(event.target.value);setMovePlan(undefined);}}>
+                  <option value="">选择目标图层</option>
+                  {draft.layers.filter(item=>item.id!==node.layerId).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+                </select></label>
+                <div className="record-position-coordinates">
+                  <label className="field">目标横坐标<input type="number" step="any" value={moveX} onChange={event=>{setMoveX(event.target.value);setMovePlan(undefined);}}/></label>
+                  <label className="field">目标纵坐标<input type="number" step="any" value={moveY} onChange={event=>{setMoveY(event.target.value);setMovePlan(undefined);}}/></label>
+                </div>
+                <button type="button" className="zoom-chip" onClick={previewMove}>预览移动</button>
+                {movePlan&&<section aria-label="移动影响预览">
+                  <p>{movePlan.preview.entityLabel}：{movePlan.preview.sourceLayerLabel} → {movePlan.preview.targetLayerLabel}。</p>
+                  <p>关联 {movePlan.preview.relations.length} 条关系、{movePlan.preview.transitions.length} 条层间对应；节点资料和来源保留。</p>
+                  {movePlan.preview.relations.map(item=><p key={item.displayId}>{relationName(item.relationId)} · {item.branchIds.length} 个参与分支</p>)}
+                  {movePlan.preview.conflicts.map(conflict=>conflict.kind==='duplicate-node-display'?<label className="field" key="duplicate">
+                    <input type="checkbox" checked={moveDuplicate} onChange={event=>{setMoveDuplicate(event.target.checked);setMovePlan(undefined);}}/>
+                    目标图层已有同一节点，保留两次显示
+                  </label>:conflict.kind==='transition-same-layer'?<label className="field" key={conflict.transitionId}>
+                    <input type="checkbox" checked={moveTransitions.includes(conflict.transitionId)} onChange={event=>{
+                      setMoveTransitions(previous=>event.target.checked?[...previous,conflict.transitionId]:previous.filter(id=>id!==conflict.transitionId));setMovePlan(undefined);
+                    }}/>
+                    移除移动后处于同层的失效导航对应
+                  </label>:<p role="alert" key={conflict.displayId}>当前图层关系规则不允许「{relationName(conflict.relationId)}」。</p>)}
+                  {!movePlan.preview.canCommit&&<p>选择处理方式后再次预览，或取消移动。</p>}
+                  <button type="button" className="primary" disabled={!movePlan.preview.canCommit} onClick={()=>void commitMove()}>确认移动</button>
+                </section>}
+              </fieldset>}
             </>}
           </fieldset>
           <fieldset className="layer-editor-group" disabled={busy}>
