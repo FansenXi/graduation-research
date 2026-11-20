@@ -2,14 +2,17 @@
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {workspaceCommandContractVersion,workspaceCommandRegistry} from '../dist/workspace-commands/src/index.js';
-import {decodeWorkspaceV2,parseExactJson} from '../dist/package-io/src/index.js';
+import {decodeWorkspaceV2,importWorkspaceJson,parseExactJson} from '../dist/package-io/src/index.js';
 import {prepareAnyWorkspaceBatch} from './workspace-batch.mjs';
+import {prepareAuthoredStyles} from '../dist/presentation-engine/src/index.js';
 import {publishNewFile} from './publish-new-file.mjs';
 import {commitWorkspaceStore,createWorkspaceCheckpoint,createWorkspaceStore,previewWorkspaceRestore,previewWorkspaceStore,readWorkspaceStore,restoreWorkspaceCheckpoint,StaleWorkspaceError} from './workspace-store.mjs';
 
 const usage=`Usage:
   node tools/workspace-edit.mjs operations list --json
   node tools/workspace-edit.mjs operations describe TYPE --json
+  node tools/workspace-edit.mjs style explain --workspace BASE.json --view VIEW_ID --display DISPLAY_ID [--branch BRANCH_ID] --json
+  node tools/workspace-edit.mjs style explain --workspace BASE.json --view VIEW_ID --node NODE_DISPLAY_ID [--stage overview|detail|selected] --json
   node tools/workspace-edit.mjs preview --workspace BASE.json --operations EDITS.json
   node tools/workspace-edit.mjs apply --workspace BASE.json --operations EDITS.json --output NEW.json
   node tools/workspace-edit.mjs store init --store NEW_DIRECTORY --workspace BASE.json
@@ -22,7 +25,9 @@ const usage=`Usage:
 
 Build first with npm run build:core. The input is a mailuo-workspace JSON file;
 the operations input is a nonempty array. Use "-" in place of one input file to read stdin.
-Inspect a command with operations describe before preparing an edit.
+Inspect a command with operations describe before preparing an edit. Authored styles are edited
+through view.style.set and view.style.clear (scope view|layer|rule|display|branch|node-display),
+and style explain reports the effective value and inheritance source for one display, branch or node.
 Preview writes no files. Apply creates a new output file and never replaces an existing file.
 In a store, editors must specify the observed revision. Reuse the same request ID and
 operation input to retry a submission against that revision.
@@ -43,6 +48,24 @@ function namedOptions(args,keys){
 function argsOf(args){
   if(args.length===1&&(args[0]==='--help'||args[0]==='-h'))return {help:true};
   const [mode,...options]=args;
+  if(mode==='style'){
+    const [action,...rest]=options;
+    if(action!=='explain')throw Error('choose style explain');
+    const parameters=rest.filter(token=>token!=='--json');
+    const values={};
+    for(let i=0;i<parameters.length;i+=2){
+      const key=parameters[i],value=parameters[i+1];
+      if(!['--workspace','--view','--display','--branch','--node','--stage'].includes(key))throw Error(`invalid option ${key}`);
+      if(!value||value.startsWith('--')||Object.hasOwn(values,key))throw Error(`invalid option ${key}`);
+      values[key]=value;
+    }
+    if(!values['--workspace']||!values['--view'])throw Error('style explain requires --workspace and --view');
+    const edge=values['--display']!==undefined,node=values['--node']!==undefined;
+    if(edge===node)throw Error('style explain requires exactly one of --display or --node');
+    if(edge&&values['--stage']!==undefined)throw Error('--stage applies to --node only');
+    if(node&&values['--branch']!==undefined)throw Error('--branch applies to --display only');
+    return {mode,action,values};
+  }
   if(mode==='operations'){
     const [action,type,flag]=options;
     if(action==='list'&&type==='--json'&&options.length===2)return {mode,action};
@@ -93,6 +116,26 @@ function describeOperations(args){
   return {version:workspaceCommandContractVersion,operation:workspaceCommandRegistry[args.type]};
 }
 
+async function explainStyle(values){
+  const base=await readJson(values['--workspace'],{workspace:true});
+  const {editor,views}=base?.formatVersion==='0.5.2'?await decodeWorkspaceV2(JSON.stringify(base)):
+    importWorkspaceJson(JSON.stringify(base),'local.workspace');
+  const view=views.find(item=>item.id===values['--view']);
+  if(!view)throw Error(`view ${values['--view']} not found`);
+  const prepared=prepareAuthoredStyles(view,editor.snapshot);
+  if(prepared.status!=='ready')return {status:prepared.status,...(prepared.status==='occupied'?{value:prepared.value}:{})};
+  if(values['--node']!==undefined){
+    const stage=values['--stage']??'overview';
+    const resolution=prepared.resolveNode({nodeDisplayId:values['--node'],stage});
+    return {status:resolution.status,edge:false,viewId:view.id,nodeDisplayId:values['--node'],stage,resolution,
+      issues:prepared.issues,invalidatedTargets:prepared.invalidatedTargets};
+  }
+  const resolution=prepared.resolveEdge({displayId:values['--display'],...(values['--branch']!==undefined?{branchId:values['--branch']}:{})});
+  return {status:resolution.status,edge:true,viewId:view.id,displayId:values['--display'],
+    ...(values['--branch']!==undefined?{branchId:values['--branch']}:{}),resolution,
+    issues:prepared.issues,invalidatedTargets:prepared.invalidatedTargets};
+}
+
 async function updateStore({action,values}){
   const directory=values['--store'];
   if(action==='init')return createWorkspaceStore(directory,await readJson(values['--workspace'],{workspace:true}));
@@ -118,6 +161,10 @@ async function main(){
   try{
     if(args.mode==='operations'){
       process.stdout.write(JSON.stringify(describeOperations(args))+'\n');
+      return;
+    }
+    if(args.mode==='style'){
+      process.stdout.write(JSON.stringify({ok:true,...await explainStyle(args.values)})+'\n');
       return;
     }
     if(args.mode==='store'){

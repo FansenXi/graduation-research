@@ -1,4 +1,5 @@
-import type {AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredEdgeDisplayStyle,AuthoredEdgeStyle,AuthoredNodeDisplayStyle,AuthoredStyleLayer,
+  AuthoredStyleRule,AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
 import {diagnoseAuthoredDisplay,inspectAuthoredDisplay,type AuthoredDisplayGraph} from './authored-display.js';
 
 export const AUTHORED_STYLES_KEY='authoredStyles';
@@ -174,4 +175,171 @@ export function introducedAuthoredStyleIssues(view:ViewDefinition,previous:Autho
   next:AuthoredStylesConfig,graph?:AuthoredDisplayGraph):AuthoredStyleIssue[]{
   const prior=new Set(previous?diagnoseAuthoredStyleTargets(view,previous,graph).map(issueKey):[]);
   return diagnoseAuthoredStyleTargets(view,next,graph).filter(issue=>!prior.has(issueKey(issue)));
+}
+
+export type AuthoredStyleKind='edge'|'node';
+export type AuthoredStyleScope='view'|'layer'|'rule'|'display'|'branch'|'node-display';
+export interface AuthoredStyleEditTarget {
+  scope:AuthoredStyleScope;layerId?:string;ruleId?:string;displayId?:string;branchId?:string;nodeDisplayId?:string;
+}
+/** One property edit; `clear` removes the value so the next inheritance level applies. */
+export interface AuthoredStyleEdit {kind?:AuthoredStyleKind;clear?:boolean;target:AuthoredStyleEditTarget;property:string;value?:unknown;}
+export const EDGE_STYLE_PROPERTIES=['line','widthPx','color','lightness','opacity','name','direction','roleLabels'] as const;
+export const NODE_STYLE_PROPERTIES=['shape','fill','stroke','labels'] as const;
+const LABEL_STAGES=['overview','detail','selected'] as const;
+
+type MutableLayer={layerId:string;style:Record<string,unknown>};
+type MutableRule={id:string;style?:Record<string,unknown>};
+type MutableBranch={branchId:string;style:Record<string,unknown>};
+type MutableEdgeDisplay={displayId:string;style?:Record<string,unknown>;branches?:MutableBranch[]};
+type MutableNodeDisplay={nodeDisplayId:string;style:Record<string,unknown>};
+type MutableScope={defaults?:Record<string,unknown>;layers?:MutableLayer[];rules?:MutableRule[];displays?:unknown[]};
+type MutableStyles={edge?:MutableScope;node?:MutableScope};
+
+const styleTargetId=(value:unknown,label:string):string=>{
+  if(typeof value!=='string'||!value.trim())throw Error(`${label} must be a non-empty string`);
+  return value;
+};
+const styleObject=(holder:Record<string,unknown>,key:string):Record<string,unknown>=>{
+  const value=holder[key];
+  if(!value||typeof value!=='object'||Array.isArray(value))holder[key]={};
+  return holder[key] as Record<string,unknown>;
+};
+const mutableScope=(config:AuthoredStylesConfig,kind:AuthoredStyleKind):MutableScope=>{
+  const record=config as unknown as MutableStyles;
+  return record[kind]??(record[kind]={});
+};
+const dropEmpty=<T extends {style?:Record<string,unknown>}>(entries:T[]|undefined,matches:(entry:T)=>boolean):T[]|undefined=>{
+  if(!entries)return entries;
+  return entries.filter(entry=>!matches(entry)||Object.keys(entry.style??{}).length>0);
+};
+type StyleContainer={style:Record<string,unknown>;cleanup:()=>void};
+function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConfig|undefined,target:AuthoredStyleEditTarget,
+  kind:AuthoredStyleKind,create:boolean):StyleContainer|undefined{
+  const requireAuthored=()=>{
+    if(!authored)throw Error(`style target ${target.scope} requires the authored display configuration`);
+    return authored;
+  };
+  if(target.scope==='view'){
+    if(!create&&config[kind]===undefined)return;
+    const scope=mutableScope(config,kind);
+    if(!scope.defaults){if(!create)return;scope.defaults={};}
+    return {style:scope.defaults,cleanup:()=>{}};
+  }
+  if(target.scope==='node-display'){
+    if(kind!=='node')throw Error('node-display style target requires node kind');
+    const display=requireAuthored(),id=styleTargetId(target.nodeDisplayId,'target.nodeDisplayId');
+    if(!display.nodeDisplays.some(node=>node.id===id))throw Error(`node display ${id} is missing from authoredDisplay`);
+    const scope=mutableScope(config,'node'),displays=(scope.displays??[]) as MutableNodeDisplay[];
+    let entry=displays.find(item=>item.nodeDisplayId===id);
+    if(!entry){
+      if(!create)return;
+      entry={nodeDisplayId:id,style:{}};scope.displays=[...displays,entry];
+    }
+    return {style:entry.style,cleanup:()=>{const current=(config as unknown as MutableStyles).node?.displays as MutableNodeDisplay[]|undefined;
+      const remaining=dropEmpty(current,item=>item.nodeDisplayId===id);
+      if(current&&remaining&&remaining.length!==current.length)(config as unknown as MutableStyles).node!.displays=remaining;}};
+  }
+  const display=requireAuthored();
+  if(target.scope==='layer'){
+    const id=styleTargetId(target.layerId,'target.layerId');
+    if(!display.layers.some(layer=>layer.id===id))throw Error(`layer ${id} is missing from authoredDisplay`);
+    const scope=mutableScope(config,kind),layers=(scope.layers??[]) as MutableLayer[];
+    let entry=layers.find(item=>item.layerId===id);
+    if(!entry){
+      if(!create)return;
+      entry={layerId:id,style:{}};scope.layers=[...layers,entry];
+    }
+    return {style:entry.style,cleanup:()=>{const current=(config as unknown as MutableStyles)[kind]?.layers as MutableLayer[]|undefined;
+      const remaining=dropEmpty(current,item=>item.layerId===id);
+      if(current&&remaining&&remaining.length!==current.length)(config as unknown as MutableStyles)[kind]!.layers=remaining;}};
+  }
+  if(target.scope==='rule'){
+    const id=styleTargetId(target.ruleId,'target.ruleId'),rules=((config as unknown as MutableStyles)[kind]?.rules??[]) as MutableRule[];
+    const rule=rules.find(item=>item.id===id);
+    if(!rule)throw Error(`rule ${id} is missing from authoredStyles`);
+    if(!rule.style)rule.style={};
+    return {style:rule.style,cleanup:()=>{}};
+  }
+  if(target.scope==='display'){
+    if(kind!=='edge')throw Error('display style target requires edge kind');
+    const id=styleTargetId(target.displayId,'target.displayId');
+    if(!display.relationDisplays.some(item=>item.id===id))throw Error(`relation display ${id} is missing from authoredDisplay`);
+    const scope=mutableScope(config,'edge'),displays=(scope.displays??[]) as MutableEdgeDisplay[];
+    let entry=displays.find(item=>item.displayId===id);
+    if(!entry){
+      if(!create)return;
+      entry={displayId:id,style:{}};scope.displays=[...displays,entry];
+    }
+    return {style:styleObject(entry,'style'),cleanup:()=>{
+      const current=(config as unknown as MutableStyles).edge?.displays as MutableEdgeDisplay[]|undefined;
+      const remaining=current?.filter(item=>item.displayId!==id||Object.keys(item.style??{}).length>0||(item.branches?.length??0)>0);
+      if(current&&remaining&&remaining.length!==current.length)(config as unknown as MutableStyles).edge!.displays=remaining;}};
+  }
+  const displayId=styleTargetId(target.displayId,'target.displayId'),branchId=styleTargetId(target.branchId,'target.branchId');
+  const relationDisplay=display.relationDisplays.find(item=>item.id===displayId);
+  if(!relationDisplay)throw Error(`relation display ${displayId} is missing from authoredDisplay`);
+  if(!relationDisplay.branches.some(branch=>branch.id===branchId))throw Error(`branch ${branchId} is missing from display ${displayId}`);
+  const scope=mutableScope(config,'edge'),displays=(scope.displays??[]) as MutableEdgeDisplay[];
+  let entry=displays.find(item=>item.displayId===displayId);
+  if(!entry){
+    if(!create)return;
+    entry={displayId,style:{},branches:[]};scope.displays=[...displays,entry];
+  }
+  const branches=(entry.branches??[]) as MutableBranch[];
+  let branch=branches.find(item=>item.branchId===branchId);
+  if(!branch){
+    if(!create)return;
+    branch={branchId,style:{}};entry.branches=[...branches,branch];
+  }
+  return {style:branch.style,cleanup:()=>{
+    const currentEntry=((config as unknown as MutableStyles).edge?.displays as MutableEdgeDisplay[]|undefined)?.find(item=>item.displayId===displayId);
+    if(currentEntry?.branches)currentEntry.branches=currentEntry.branches.filter(item=>item.branchId!==branchId||Object.keys(item.style??{}).length>0);
+    const current=(config as unknown as MutableStyles).edge?.displays as MutableEdgeDisplay[]|undefined;
+    const remaining=current?.filter(item=>item.displayId!==displayId||Object.keys(item.style??{}).length>0||(item.branches?.length??0)>0);
+    if(current&&remaining&&remaining.length!==current.length)(config as unknown as MutableStyles).edge!.displays=remaining;}};
+}
+
+/** Apply one property override, or clear it so the next inheritance level applies. */
+export function applyAuthoredStyleEdit(view:ViewDefinition,edit:AuthoredStyleEdit):AuthoredStylesConfig{
+  if(!edit||typeof edit!=='object'||!edit.target||typeof edit.target!=='object')throw Error('style edit requires a target object');
+  const target=edit.target;
+  if(!['view','layer','rule','display','branch','node-display'].includes(target.scope))throw Error(`unsupported style scope ${String(target.scope)}`);
+  if(typeof edit.property!=='string'||!edit.property.trim())throw Error('style edit property must be a non-empty string');
+  const kind:AuthoredStyleKind=target.scope==='node-display'?'node':edit.kind??'edge';
+  if(kind!=='edge'&&kind!=='node')throw Error('style edit kind must be edge or node');
+  const property=edit.property,labelProperty=property.startsWith('labels.');
+  if(labelProperty){
+    if(kind!=='node')throw Error(`unsupported edge style property ${property}`);
+    if(!(LABEL_STAGES as readonly string[]).includes(property.slice(7)))throw Error(`unsupported node label stage ${property.slice(7)}`);
+  }else if(!((kind==='edge'?EDGE_STYLE_PROPERTIES:NODE_STYLE_PROPERTIES) as readonly string[]).includes(property)){
+    throw Error(`unsupported ${kind} style property ${property}`);
+  }
+  const displayInspection=inspectAuthoredDisplay(view);
+  if(displayInspection.status==='occupied')throw Error('authoredDisplay field is occupied by an unrecognized value');
+  const authored=displayInspection.status==='authored'?displayInspection.config:undefined;
+  const current=inspectAuthoredStyles(view);
+  if(current.status==='occupied')throw Error('authoredStyles field is occupied by an unrecognized value');
+  const clear=edit.clear===true||edit.value===undefined;
+  const base=current.status==='authored'?current.config:undefined;
+  if(clear&&!base)throw Error('authoredStyles is absent; nothing to clear');
+  const config=structuredClone(base??({format:AUTHORED_STYLES_FORMAT,version:1} as AuthoredStylesConfig));
+  const container=styleContainer(config,authored,target,kind,!clear);
+  if(!container)return structuredClone(base!);
+  const style=container.style;
+  if(clear){
+    if(labelProperty){
+      const stage=property.slice(7),labels=style.labels as Record<string,unknown>|undefined;
+      if(labels&&Object.hasOwn(labels,stage)){
+        const next={...labels};delete next[stage];
+        if(Object.keys(next).length)style.labels=next;else delete style.labels;
+      }
+    }else delete style[property];
+  }else if(labelProperty){
+    style.labels={...((style.labels as Record<string,unknown>|undefined)??{}),[property.slice(7)]:structuredClone(edit.value)};
+  }else style[property]=structuredClone(edit.value);
+  container.cleanup();
+  const parsed=parseAuthoredStyles(config);
+  if(!parsed)throw Error('style edit did not produce an authored styles configuration');
+  return parsed;
 }
