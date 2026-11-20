@@ -77,7 +77,7 @@ async function main(){
   }
   const operations=await readOperations(values['--operations']);
   const prepared=await prepareAnyWorkspaceBatch(project.workspace,operations,{preview:mode==='preview'});
-  if(mode==='preview')return {ok:true,sourceSha256,unverifiedResources:project.unverifiedResources,changes:prepared.changes,...(prepared.blocked?{blocked:true}:{}),...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{})};
+  if(mode==='preview')return {ok:true,sourceSha256,unverifiedResources:project.unverifiedResources,changes:prepared.changes,...(prepared.blocked?{blocked:true}:{}),...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),...(prepared.reconnectPreviews?{reconnectPreviews:prepared.reconnectPreviews}:{})};
   if(prepared.blocked)throw Error('project edit is blocked by unresolved conflicts');
   const workspaceBytes=new TextEncoder().encode(JSON.stringify(prepared.workspace));
   const updated=await replaceProjectWorkspace(project,workspaceBytes),bytes=await encodeProject(updated);
@@ -85,9 +85,9 @@ async function main(){
     const session=await openProjectSession(inputBytes,{validate:async value=>{await validateProjectForWrite(value);},source:projectFileTarget(input)});
     await session.setDraft(bytes,0);const saved=await session.save();
     return {ok:true,source:resolve(input),sourceSha256:saved.sourceVersion,capability:saved.capability,backup:saved.backup,
-      ...(saved.warning?{warning:saved.warning}:{}),changes:prepared.changes};
+      ...(saved.warning?{warning:saved.warning}:{}),changes:prepared.changes,...(prepared.history?.format==='mailuo-relation-reconnect-history'?{history:prepared.history}:{})};
   }
-  return {ok:true,...await publish(values['--output'],bytes),changes:prepared.changes};
+  return {ok:true,...await publish(values['--output'],bytes),changes:prepared.changes,...(prepared.history?.format==='mailuo-relation-reconnect-history'?{history:prepared.history}:{})};
 }
 try{const result=await main();if(result)process.stdout.write(JSON.stringify(result)+'\n');}
 catch(error){process.stderr.write(JSON.stringify({ok:false,error:error instanceof Error?error.message:String(error),
