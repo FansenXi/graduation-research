@@ -293,7 +293,7 @@ async function writeWorkspace(data:SavedWorkspace,key:string,displayName?:string
     db.close();
   }
 }
-export async function restoreLocal():Promise<Workspace|null>{
+export async function restoreLocalWithBaseline():Promise<{workspace:Workspace;baseline:unknown}|null>{
   const db=await openDb();const stored=await new Promise<unknown>((resolve,reject)=>{
     const tx=db.transaction('workspaces','readonly');const request=tx.objectStore('workspaces').get(KEY);
     request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
@@ -305,7 +305,7 @@ export async function restoreLocal():Promise<Workspace|null>{
     const {localSnapshotSession:_,...session}=value;
     const {validateLocalSnapshotSession}=await import('./local-snapshots.js');
     await validateLocalSnapshotSession(session);
-    return workspaceFromLocalSession(session);
+    return {workspace:workspaceFromLocalSession(session),baseline:structuredClone(stored)};
   }
   const viewEditor=ViewEditor.restoreSession(value.viewSession);
   const viewEditors=(value.otherViewSessions??[]).map(session=>ViewEditor.restoreSession(session));
@@ -328,11 +328,13 @@ export async function restoreLocal():Promise<Workspace|null>{
   }
   const view=viewEditor.view;
   if(value.contexts!==undefined)contexts=parseResearchContextDocuments(contextValidationInput(value.contexts),contextReferences(editor.snapshot));
-  return {id:value.id??legacyPack??'local.workspace',implicitView:value.implicitView??false,
+  const workspace:Workspace={id:value.id??legacyPack??'local.workspace',implicitView:value.implicitView??false,
     editor,view,viewEditor,viewEditors,presentation:workspacePresentation(editor,view),organization,contexts,
     contextVersions:readContextVersions(value.contextVersions===undefined?undefined:contextValidationInput(value.contextVersions)),exchangeState:value.exchangeState,
     coordinatedLayerHistory:readCoordinatedLayerHistory(value.coordinatedLayerHistory)};
+  return {workspace,baseline:structuredClone(stored)};
 }
+export async function restoreLocal():Promise<Workspace|null>{return (await restoreLocalWithBaseline())?.workspace??null;}
 export function openLocalWorkspaceDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
   const request=indexedDB.open(STORE,1);
   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('workspaces'))request.result.createObjectStore('workspaces');};

@@ -19,8 +19,8 @@ function downloadSnapshot(data:string|Uint8Array,name:string){
   window.setTimeout(()=>URL.revokeObjectURL(link.href),2000);
 }
 
-export function LocalCheckpointMenu({disabled,getWorkspace}:{
-  disabled:boolean;getWorkspace:()=>Workspace;
+export function LocalCheckpointMenu({disabled,getWorkspace,slot,beforeAction}:{
+  disabled:boolean;getWorkspace:()=>Workspace;slot?:string;beforeAction?:()=>Promise<void>;
 }){
   const [open,setOpen]=useState(false);
   const [list,setList]=useState<LocalSnapshotInfo[]>([]);
@@ -35,20 +35,20 @@ export function LocalCheckpointMenu({disabled,getWorkspace}:{
   async function run(action:()=>Promise<void>){
     if(disabled||busy)return;
     setBusy(true);setError('');setNotice('');setRestored(undefined);
-    try{await action();}
+    try{await beforeAction?.();await action();}
     catch(problem){
       const message=problem instanceof Error?problem.message:String(problem);
       setError(message.includes('since snapshot preview')?'工作区在预览后发生了变化，请重新预览。':message);
     }finally{setBusy(false);}
   }
-  async function refresh(){setList(await listLocalSnapshots());}
+  async function refresh(){setList(await listLocalSnapshots(slot));}
   function importFile(event:ChangeEvent<HTMLInputElement>){
     const file=event.currentTarget.files?.[0];
     event.currentTarget.value='';
     if(!file)return;
     void run(async()=>{
       const imported=await importLocalSnapshot(file.name.toLowerCase().endsWith('.zip')
-        ?new Uint8Array(await file.arrayBuffer()):await file.text());
+        ?new Uint8Array(await file.arrayBuffer()):await file.text(),slot);
       await refresh();
       setPreview(undefined);
       setNotice(`已导入「${imported.name}」`);
@@ -62,7 +62,7 @@ export function LocalCheckpointMenu({disabled,getWorkspace}:{
     {open&&!disabled&&<section className="checkpoint-popup" aria-label="版本快照">
       <label className="field">快照名称<input maxLength={120} value={name} onChange={event=>setName(event.target.value)}/></label>
       <button type="button" disabled={disabled||busy||!name.trim()} onClick={()=>void run(async()=>{
-        const saved=await createLocalSnapshot(getWorkspace(),name);
+        const saved=await createLocalSnapshot(getWorkspace(),name,slot);
         setName('');setPreview(undefined);await refresh();setNotice(`已保存「${saved.name}」`);
       })}>保存命名快照</button>
       <button type="button" disabled={disabled||busy} onClick={()=>upload.current?.click()}>导入快照</button>
@@ -70,10 +70,10 @@ export function LocalCheckpointMenu({disabled,getWorkspace}:{
       {list.map(item=><div className="checkpoint-entry" key={item.id}>
         <button type="button" disabled={disabled||busy} onClick={()=>void run(async()=>{
           setPreview(undefined);
-          setPreview(await previewLocalSnapshotRestore(getWorkspace(),item.id));
+          setPreview(await previewLocalSnapshotRestore(getWorkspace(),item.id,slot));
         })}>预览恢复 {item.name}</button>
         <button type="button" disabled={disabled||busy} aria-label={`导出快照 ${item.name}`}
-          onClick={()=>void run(async()=>downloadSnapshot(await exportLocalSnapshot(item.id,'archive'),item.name))}>导出 ZIP</button>
+          onClick={()=>void run(async()=>downloadSnapshot(await exportLocalSnapshot(item.id,'archive',slot),item.name))}>导出 ZIP</button>
       </div>)}
       {preview&&<div className="checkpoint-restoration">
         <p>将从「{preview.snapshot.name}」创建新工作区。当前标签页可继续编辑。</p>

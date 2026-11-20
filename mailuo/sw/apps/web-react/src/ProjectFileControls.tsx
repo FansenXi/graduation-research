@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type ChangeEvent} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type ChangeEvent} from 'react';
 import {downloadPreparedProjectCopy,prepareBrowserProjectDownload,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
 import {BrowserProjectBinding,captureProjectWorkspace,createProjectFromWorkspace,recoverProjectCopy,type ProjectOpenDetails,type ProjectOpenPreparation,type ProjectPickerHandle,type ProjectWorkspaceOrigin} from './project-file-adapter.js';
 import type {Workspace} from './workspace.js';
@@ -8,6 +8,9 @@ export interface ProjectFileControlsProps {
   workspace:Workspace|null;
   /** Must increase monotonically whenever the host commits a persistent graph or view edit. */
   workspaceRevision:number;
+  /** A form draft has not yet been applied to the workspace. */
+  pendingEditorDraft?:boolean;
+  editorDraftRevision?:number;
   /** The exact cache key used by every host save for the current workspace. */
   workspaceCacheKey?:string;
   /** Set to the sessionId supplied by onOpen; clear when changing workspaces elsewhere. */
@@ -21,6 +24,8 @@ export interface ProjectFileControlsProps {
   /** The host synchronously adopts this workspace and disables editing if readOnly is true. */
   onOpen:(workspace:Workspace,details:ProjectOpenDetails)=>void;
   onDirtyChange?:(dirty:boolean)=>void;
+  /** A host may suppress the browser prompt only for a confirmed, safely persisted navigation. */
+  shouldWarnBeforeUnload?:()=>boolean;
   disabled?:boolean;
 }
 type Picker=(options:{types:{description:string;accept:Record<string,string[]>}[];multiple:false})=>Promise<ProjectPickerHandle[]>;
@@ -37,7 +42,7 @@ function openFailure(error:unknown):string{
   return '无法打开项目，请检查文件后重试。';
 }
 
-export function ProjectFileControls({workspace,workspaceRevision,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256,onPrepareOpen,onOpen,onDirtyChange,disabled=false}:ProjectFileControlsProps){
+export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDraft=false,editorDraftRevision=0,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256,onPrepareOpen,onOpen,onDirtyChange,shouldWarnBeforeUnload,disabled=false}:ProjectFileControlsProps){
   const [binding,setBinding]=useState<BrowserProjectBinding>();
   const [cleanRevision,setCleanRevision]=useState<number>();
   const [busy,setBusy]=useState(false),[confirmSwitch,setConfirmSwitch]=useState(false);
@@ -47,25 +52,26 @@ export function ProjectFileControls({workspace,workspaceRevision,workspaceCacheK
   const input=useRef<HTMLInputElement>(null),cancelSwitch=useRef<HTMLButtonElement>(null),bindingRef=useRef<BrowserProjectBinding|undefined>(undefined);
   const recoveryInput=useRef<HTMLInputElement>(null);
   const busyRef=useRef(false),mounted=useRef(false);
+  const warnBeforeUnload=useRef(shouldWarnBeforeUnload);warnBeforeUnload.current=shouldWarnBeforeUnload;
   const previousRevision=useRef(workspaceRevision);
-  const latest=useRef({workspace,workspaceRevision,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256});
-  const pendingChoice=useRef<{binding?:BrowserProjectBinding;revision:number;cacheKey?:string;sessionId?:string;workspaceId?:string}|undefined>(undefined);
+  const latest=useRef({workspace,workspaceRevision,editorDraftRevision,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256});
+  const pendingChoice=useRef<{binding?:BrowserProjectBinding;revision:number;draftRevision:number;cacheKey?:string;sessionId?:string;workspaceId?:string}|undefined>(undefined);
   const recoveryChoice=useRef<{choice:NonNullable<typeof pendingChoice.current>;origin?:ProjectWorkspaceOrigin;digest?:string}|undefined>(undefined);
-  latest.current={workspace,workspaceRevision,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256};
+  latest.current={workspace,workspaceRevision,editorDraftRevision,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256};
   const active=!!binding&&activeProjectSessionId===binding.sessionId;
-  const dirty=!!workspace&&(!active||cleanRevision===undefined||workspaceRevision!==cleanRevision);
+  const dirty=!!workspace&&(pendingEditorDraft||!active||cleanRevision===undefined||workspaceRevision!==cleanRevision);
   useEffect(()=>{
     if(binding&&cleanRevision===undefined&&activeProjectSessionId===binding.sessionId&&workspace===binding.workspace)
       setCleanRevision(workspaceRevision);
   },[binding,cleanRevision,activeProjectSessionId,workspace,workspaceRevision]);
-  useEffect(()=>{onDirtyChange?.(dirty);},[dirty,onDirtyChange]);
+  useLayoutEffect(()=>{onDirtyChange?.(dirty);},[dirty,onDirtyChange]);
   useEffect(()=>{if(confirmSwitch)cancelSwitch.current?.focus();},[confirmSwitch]);
   useEffect(()=>{
     if(previousRevision.current!==workspaceRevision){previousRevision.current=workspaceRevision;setNotice('');}
   },[workspaceRevision]);
   useEffect(()=>{
     if(!dirty)return;
-    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    const warn=(event:BeforeUnloadEvent)=>{if(warnBeforeUnload.current?.()===false)return;event.preventDefault();event.returnValue='';};
     window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
   },[dirty]);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;bindingRef.current?.dispose();};},[]);
@@ -74,12 +80,12 @@ export function ProjectFileControls({workspace,workspaceRevision,workspaceCacheK
   function end(){busyRef.current=false;setBusy(false);}
   function rememberChoice(){
     const current=latest.current;
-    const choice={binding:bindingRef.current,revision:current.workspaceRevision,cacheKey:current.workspaceCacheKey,sessionId:current.activeProjectSessionId,workspaceId:current.workspace?.id};
+    const choice={binding:bindingRef.current,revision:current.workspaceRevision,draftRevision:current.editorDraftRevision,cacheKey:current.workspaceCacheKey,sessionId:current.activeProjectSessionId,workspaceId:current.workspace?.id};
     pendingChoice.current=choice;return choice;
   }
   function choiceStillCurrent(choice:NonNullable<typeof pendingChoice.current>):boolean{
     const current=latest.current;
-    return mounted.current&&bindingRef.current===choice.binding&&current.workspaceRevision===choice.revision&&
+    return mounted.current&&bindingRef.current===choice.binding&&current.workspaceRevision===choice.revision&&current.editorDraftRevision===choice.draftRevision&&
       current.workspaceCacheKey===choice.cacheKey&&current.activeProjectSessionId===choice.sessionId&&current.workspace?.id===choice.workspaceId;
   }
   async function adoptFile(file:File,handle:ProjectPickerHandle|undefined,choice:NonNullable<typeof pendingChoice.current>){
@@ -92,7 +98,7 @@ export function ProjectFileControls({workspace,workspaceRevision,workspaceCacheK
       if(current.workspace&&!current.workspaceCacheKey)throw Error('无法准备项目缓存，当前工作区仍在此处。');
       try{
         if(typeof onPrepareOpen!=='function')throw Error('missing project cache preparation');
-        await onPrepareOpen({currentWorkspace:current.workspace,currentWorkspaceRevision:choice.revision,currentWorkspaceCacheKey:choice.cacheKey,
+        await onPrepareOpen({currentWorkspace:current.workspace,currentWorkspaceRevision:choice.revision,currentEditorDraftRevision:choice.draftRevision,currentWorkspaceCacheKey:choice.cacheKey,
           nextWorkspace:captureProjectWorkspace(next.workspace),details:{...details}});
       }catch(cause){throw Error('无法准备项目缓存，当前工作区仍在此处。',{cause});}
       if(!choiceStillCurrent(choice))throw Error('工作区在选择文件时发生变化，当前修改仍在此处。');
@@ -145,7 +151,7 @@ export function ProjectFileControls({workspace,workspaceRevision,workspaceCacheK
   }
   async function saveCurrent():Promise<boolean>{
     const current=bindingRef.current;
-    if(!current||!active||!current.canSave||!begin())return false;
+    if(!current||!active||!current.canSave||pendingEditorDraft||!begin())return false;
     setError('');setNotice('');
     const revision=latest.current.workspaceRevision;
     try{
@@ -168,7 +174,7 @@ export function ProjectFileControls({workspace,workspaceRevision,workspaceCacheK
   }
   async function downloadCurrent(){
     const current=bindingRef.current;
-    if(!current||!active||!begin())return;
+    if(!current||!active||pendingEditorDraft||!begin())return;
     setError('');setNotice('');
     const revision=latest.current.workspaceRevision;
     try{
@@ -183,7 +189,7 @@ export function ProjectFileControls({workspace,workspaceRevision,workspaceCacheK
     }catch(cause){setError(`无法下载项目副本。${detail(cause)}`);}finally{end();}
   }
   async function downloadNewProject(){
-    if(!begin())return;
+    if(pendingEditorDraft||!begin())return;
     setError('');setNotice('');
     const choice=rememberChoice(),current=latest.current;
     try{
@@ -198,7 +204,7 @@ export function ProjectFileControls({workspace,workspaceRevision,workspaceCacheK
     }catch(cause){setError(`无法创建项目副本。${detail(cause)}`);}finally{end();}
   }
   function chooseRecoverySource(){
-    if(disabled||busyRef.current)return;
+    if(disabled||pendingEditorDraft||busyRef.current)return;
     recoveryChoice.current={choice:rememberChoice(),origin:latest.current.workspaceOrigin,digest:latest.current.recoverySourceSha256};recoveryInput.current?.click();
   }
   function selectRecoverySource(event:ChangeEvent<HTMLInputElement>){
@@ -232,17 +238,18 @@ export function ProjectFileControls({workspace,workspaceRevision,workspaceCacheK
     <div className="project-file-actions">
       <button type="button" disabled={disabled||busy} onClick={()=>dirty?setConfirmSwitch(true):pickProject()}>打开项目</button>
       {workspace&&!active&&workspaceOrigin!=='project-v2-recovery'&&<button type="button" disabled={disabled||busy} onClick={()=>{setError('');setCreateOpen(true);}}>创建项目副本</button>}
-      {workspace&&!active&&workspaceOrigin==='project-v2-recovery'&&<button type="button" disabled={disabled||busy} onClick={chooseRecoverySource}>使用原项目恢复副本</button>}
-      <button type="button" disabled={disabled||busy||!active||cleanRevision===undefined} onClick={()=>void downloadCurrent()}>下载项目副本</button>
-      <button type="button" disabled={disabled||busy||!active||!binding?.canSave||cleanRevision===undefined} onClick={()=>void saveCurrent()}>保存项目</button>
+      {workspace&&!active&&workspaceOrigin==='project-v2-recovery'&&<button type="button" disabled={disabled||busy||pendingEditorDraft} onClick={chooseRecoverySource}>使用原项目恢复副本</button>}
+      <button type="button" disabled={disabled||busy||pendingEditorDraft||!active||cleanRevision===undefined} onClick={()=>void downloadCurrent()}>下载项目副本</button>
+      <button type="button" disabled={disabled||busy||pendingEditorDraft||!active||!binding?.canSave||cleanRevision===undefined} onClick={()=>void saveCurrent()}>保存项目</button>
     </div>
     <input ref={input} className="project-file-input" type="file" accept=".mlproj,application/zip" aria-hidden="true" tabIndex={-1} onChange={selectInput}/>
+    {pendingEditorDraft&&<p>编辑面板中有尚未应用的内容，请先应用或放弃编辑草稿。</p>}
     {workspace&&!active&&workspaceOrigin==='project-v2-recovery'&&<input ref={recoveryInput} data-project-recovery-input className="project-file-input" type="file" accept=".mlproj,application/zip" aria-hidden="true" tabIndex={-1} onChange={selectRecoverySource}/>}
     {workspace&&!active&&<p>当前工作区尚未绑定可写项目文件，有未保存的修改。</p>}
     {workspace&&!active&&workspaceOrigin==='project-v2-recovery'&&<p className="project-file-detail">选择打开时的原项目或备份，核对摘要后下载包含缓存修改的副本。</p>}
     {createOpen&&workspace&&!active&&workspaceOrigin!=='project-v2-recovery'&&<div className="project-file-create">
       <label>项目名称<input value={projectName} onChange={event=>setProjectName(event.currentTarget.value)} disabled={disabled||busy}/></label>
-      <button type="button" disabled={disabled||busy} onClick={()=>void downloadNewProject()}>下载新项目副本</button>
+      <button type="button" disabled={disabled||busy||pendingEditorDraft} onClick={()=>void downloadNewProject()}>下载新项目副本</button>
       <button type="button" disabled={busy} onClick={()=>setCreateOpen(false)}>取消创建</button>
     </div>}
     {pickerFailed&&<button type="button" disabled={disabled||busy} onClick={()=>{rememberChoice();input.current?.click();}}>选择项目文件</button>}
@@ -255,7 +262,7 @@ export function ProjectFileControls({workspace,workspaceRevision,workspaceCacheK
     {binding&&!active&&<p>当前工作区已切换，请重新打开项目。</p>}
     {confirmSwitch&&<section className="project-file-confirm" role="dialog" aria-label="未保存的修改" onKeyDown={event=>{if(event.key==='Escape')setConfirmSwitch(false);}}>
       <p>当前{active?'项目':'工作区'}有未保存修改，打开另一个项目会替换当前工作区。</p>
-      {active&&binding?.canSave&&<button type="button" disabled={disabled||busy} onClick={()=>void saveCurrent().then(saved=>{if(saved)setConfirmSwitch(false);})}>保存修改</button>}
+      {active&&binding?.canSave&&!pendingEditorDraft&&<button type="button" disabled={disabled||busy} onClick={()=>void saveCurrent().then(saved=>{if(saved)setConfirmSwitch(false);})}>保存修改</button>}
       <button type="button" disabled={disabled||busy} onClick={pickProject}>放弃并打开</button>
       <button ref={cancelSwitch} type="button" disabled={busy} onClick={()=>setConfirmSwitch(false)}>取消</button>
     </section>}

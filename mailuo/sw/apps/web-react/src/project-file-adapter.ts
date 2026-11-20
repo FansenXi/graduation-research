@@ -9,8 +9,19 @@ export type ProjectWorkspaceOrigin='new-v2'|'standalone-v2'|'project-v2-recovery
 export interface ProjectBindingDetails {sessionId:string;projectId:string;name:string;readOnly:boolean;canSave:boolean;originalSha256:string;}
 export interface ProjectOpenDetails extends ProjectBindingDetails {workspaceCacheKey:string;}
 export interface ProjectOpenPreparation {
-  currentWorkspace:Workspace|null;currentWorkspaceRevision:number;currentWorkspaceCacheKey?:string;
+  currentWorkspace:Workspace|null;currentWorkspaceRevision:number;currentEditorDraftRevision?:number;currentWorkspaceCacheKey?:string;
   nextWorkspace:SavedWorkspace;details:ProjectOpenDetails;
+}
+export function markProjectWorkspaceCache(snapshot:SavedWorkspace,readOnly:boolean):SavedWorkspace{
+  return {...snapshot,localProjectCache:{format:'mailuo-project-cache',version:1,readOnly}} as SavedWorkspace;
+}
+export function readProjectCacheMarker(value:unknown):'absent'|'read-only'|'writable'|'invalid'{
+  if(!value||typeof value!=='object'||!Object.hasOwn(value,'localProjectCache'))return 'absent';
+  const marker=(value as {localProjectCache?:unknown}).localProjectCache;
+  if(!marker||typeof marker!=='object'||Array.isArray(marker))return 'invalid';
+  const item=marker as Record<string,unknown>;
+  if(item.format!=='mailuo-project-cache'||item.version!==1||typeof item.readOnly!=='boolean')return 'invalid';
+  return item.readOnly?'read-only':'writable';
 }
 export interface ProjectPickerHandle extends BrowserProjectHandle {
   getFile():Promise<File>;
@@ -52,15 +63,15 @@ export async function prepareProjectOpenCache(preparation:ProjectOpenPreparation
       const tx=db.transaction('workspaces','readwrite'),store=tx.objectStore('workspaces');
       tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??Error('project cache creation aborted'));
       try{
-        store.add(nextWorkspace,key);
+        store.add(markProjectWorkspaceCache(nextWorkspace,details.readOnly),key);
         store.add({name:details.name,savedAt:Date.now()},localWorkspaceMetadataPrefix+key);
-        store.add({format:'mailuo-project-cache-source',version:1,projectId:details.projectId,originalSha256:details.originalSha256},projectSourcePrefix+key);
+        store.add({format:'mailuo-project-cache-source',version:1,projectId:details.projectId,originalSha256:details.originalSha256,readOnly:details.readOnly},projectSourcePrefix+key);
       }catch(error){tx.abort();reject(error);}
     });
   }finally{db.close();}
 }
 /** Restore provenance only when it still belongs to the cached workspace at this key. */
-export async function loadProjectRecoverySource(key:string):Promise<{projectId:string;originalSha256:string}|undefined>{
+export async function loadProjectRecoverySource(key:string):Promise<{projectId:string;originalSha256:string;readOnly:boolean}|undefined>{
   if(!projectCacheKey(key))return;
   const db=await openLocalWorkspaceDb();
   try{
@@ -69,13 +80,14 @@ export async function loadProjectRecoverySource(key:string):Promise<{projectId:s
       const workspace=store.get(key),source=store.get(projectSourcePrefix+key);
       tx.onabort=()=>reject(tx.error??Error('project cache read aborted'));
       tx.oncomplete=()=>{
-        const data=source.result as {format?:unknown;version?:unknown;projectId?:unknown;originalSha256?:unknown}|undefined;
+        const data=source.result as {format?:unknown;version?:unknown;projectId?:unknown;originalSha256?:unknown;readOnly?:unknown}|undefined;
         if(!data){resolve(undefined);return;}
         if(data.format!=='mailuo-project-cache-source'||data.version!==1||typeof data.projectId!=='string'||
-          typeof data.originalSha256!=='string'||!/^[0-9a-f]{64}$/.test(data.originalSha256)||workspace.result?.id!==data.projectId){
+          typeof data.originalSha256!=='string'||!/^[0-9a-f]{64}$/.test(data.originalSha256)||
+          data.readOnly!==undefined&&typeof data.readOnly!=='boolean'||workspace.result?.id!==data.projectId){
           reject(Error('invalid project cache source'));return;
         }
-        resolve({projectId:data.projectId,originalSha256:data.originalSha256});
+        resolve({projectId:data.projectId,originalSha256:data.originalSha256,readOnly:data.readOnly!==false});
       };
     });
   }finally{db.close();}

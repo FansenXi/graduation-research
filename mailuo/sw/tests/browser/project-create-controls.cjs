@@ -220,7 +220,7 @@ async function main(){
       return {key,source:await adapter.loadProjectRecoverySource(key)};
     },'/@fs/'+path.join(root,'apps/web-react/src/project-file-adapter.ts').replaceAll('\\','/'));
     assert.notEqual(preparedCache.key,'workspace:project-copy-test');
-    assert.deepEqual(preparedCache.source,{projectId:fixture.id,originalSha256:hash(originalProject)});
+    assert.deepEqual(preparedCache.source,{projectId:fixture.id,originalSha256:hash(originalProject),readOnly:false});
     const collisionRejected=await switchingPage.evaluate(async module=>{
       const adapter=await import(module);
       try{await adapter.prepareProjectOpenCache({...window.lastPreparation,currentWorkspace:null,currentWorkspaceCacheKey:undefined});return false;}catch{return true;}
@@ -264,7 +264,7 @@ async function main(){
       }finally{db.close();}
     },{workspace:'/@fs/'+path.join(root,'apps/web-react/src/workspace.ts').replaceAll('\\','/'),adapter:'/@fs/'+path.join(root,'apps/web-react/src/project-file-adapter.ts').replaceAll('\\','/')});
     assert.notEqual(cachePair.key,'workspace:project-copy-test');
-    assert.deepEqual(cachePair.source,{projectId:fixture.id,originalSha256:hash(originalProject)});
+    assert.deepEqual(cachePair.source,{projectId:fixture.id,originalSha256:hash(originalProject),readOnly:false});
     assert.equal(cachePair.previousId,'workspace:project-copy-test');assert.equal(cachePair.projectId,fixture.id);
     await recoveryPage.getByRole('button',{name:'修改缓存对象'}).click();
     await recoveryPage.getByRole('button',{name:'缓存工作区和来源摘要'}).click();

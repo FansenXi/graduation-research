@@ -13,3 +13,10 @@
 .project-file-confirm p{flex-basis:100%;margin:0 0 .15rem}
 .project-file-controls [role=alert]{color:#ffc7b3;overflow-wrap:anywhere}
 .project-file-input{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.project-file-panel{position:fixed;z-index:21;top:64px;right:14px;width:min(36rem,calc(100vw - 28px));max-height:calc(100dvh - 80px);overflow:auto;padding:14px;color:#e4e9e8;background:#151f28;border:1px solid #465963;border-radius:6px;box-shadow:0 8px 28px #0008}
+.project-file-panel[hidden]{display:none}
+.project-readonly-state{flex:none;margin:0;padding:5px 22px;background:#3b3326;color:#f2dfbc;font-size:12px}
+.project-unsaved-state{white-space:nowrap;padding:0 7px;color:#e5c797;font-size:11px}
+.workspace>.project-file-confirm{position:fixed;z-index:30;top:50%;left:50%;transform:translate(-50%,-50%);width:min(30rem,calc(100vw - 28px));background:#151f28;box-shadow:0 8px 40px #000b}
+.workspace>.project-file-confirm button{padding:.45rem .7rem;border:1px solid #465963;border-radius:.3rem;background:#1b2a33;color:#e4e9e8}
+@media(max-width:720px){.project-file-panel{top:72px}.project-readonly-state{padding:5px 12px}}
