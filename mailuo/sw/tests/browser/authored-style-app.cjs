@@ -221,8 +221,8 @@ async function run(){
       assert.deepEqual((await exportRaw(page,decodePackArchiveV2)).raw,expected);
       await panel.getByRole('button',{name:'取消',exact:true}).click();
       await page.getByLabel('当前视图',{exact:true}).selectOption(viewId);
-      await page.getByRole('button',{name:'保存工作区',exact:true}).click();
-      await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+      await page.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+      await page.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
       await page.reload();
       exported=await exportRaw(page,decodePackArchiveV2);
       assert.deepEqual(exported.raw,expected,'reload keeps V2 edits and untouched citation resources');

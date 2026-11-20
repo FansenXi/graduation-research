@@ -266,9 +266,10 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
     </div>}
     {binding&&!active&&<p>当前工作区已切换，请重新打开项目。</p>}
     {confirmSwitch&&<section className="project-file-confirm" role="dialog" aria-label="未保存的修改" onKeyDown={event=>{if(event.key==='Escape')setConfirmSwitch(false);}}>
-      <p>当前{active?'项目':'工作区'}有未保存修改，打开另一个项目会替换当前工作区。</p>
+      <p>{active?'当前项目有未保存修改。切换后工作区会保留在本地缓存，项目文件尚未写回；恢复附件时需要原项目或备份。':workspaceOrigin==='project-v2-recovery'?'当前工作区尚未绑定可写项目文件。切换后工作区会保留在本地缓存；恢复附件时需要原项目或备份。':'当前工作区尚未保存为项目文件。切换后工作区会保留在本地缓存。'}</p>
+      {pendingEditorDraft&&<p>编辑面板中尚未应用的内容会被放弃。</p>}
       {active&&binding?.canSave&&!pendingEditorDraft&&<button type="button" disabled={disabled||busy} onClick={()=>void saveCurrent().then(saved=>{if(saved)setConfirmSwitch(false);})}>保存修改</button>}
-      <button type="button" disabled={disabled||busy} onClick={pickProject}>放弃并打开</button>
+      <button type="button" disabled={disabled||busy} onClick={pickProject}>{pendingEditorDraft?'放弃草稿并打开':'切换并打开'}</button>
       <button ref={cancelSwitch} type="button" disabled={busy} onClick={()=>setConfirmSwitch(false)}>取消</button>
     </section>}
     {backup&&active&&<button type="button" disabled={disabled||busy} onClick={()=>void downloadBackup()}>下载最近保留的备份</button>}

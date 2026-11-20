@@ -44,8 +44,8 @@ async function run(){
     const layers=page.getByRole('group',{name:'当前视图图层'});
     await button(layers,'选择「图层0」').waitFor();
     await button(layers,'选择「图层2」').waitFor();
-    await button(page,'保存工作区').click();
-    await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await button(page,'保存到本地缓存').click();
+    await page.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
     const download=page.waitForEvent('download');
     await button(page,'导出 ZIP').click();
     const originalArchive=await(await download).path();

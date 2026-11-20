@@ -72,8 +72,8 @@ async function run(){
     assert.equal(await canvas.evaluate(old=>old===document.querySelector('[data-spatial-canvas]')),true);
     const evidence=process.env.MAILUO_BROWSER_EVIDENCE;
     if(evidence)await page.screenshot({path:path.join(evidence,'workspace-second-view.png')});
-    await page.getByRole('button',{name:'保存工作区',exact:true}).click();
-    await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await page.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
     await page.reload();
     assert.equal(await choice(page).inputValue(),views[1].id);
     await visualAxis(page,'y');

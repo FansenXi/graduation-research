@@ -54,8 +54,8 @@ async function main(){
     // 必填字段的标签文本为「姓名 *」，按非精确匹配定位字段输入框。
     await page.getByLabel(/姓名/).fill('甲校订');
     await page.getByRole('button',{name:'更新当前记录',exact:true}).click();
-    await page.getByRole('button',{name:'保存工作区',exact:true}).click();
-    await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await page.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
     await page.reload();
     const exported=await exportFile(page);
     const expected=structuredClone(versioned);

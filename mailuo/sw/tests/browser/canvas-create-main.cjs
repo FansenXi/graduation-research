@@ -24,7 +24,10 @@ async function run(){
           };
         });
         await page.goto(new URL(`?renderer=${renderer}`,base).href);
+        await page.getByRole('heading',{name:'空工作区'}).waitFor();
         await page.getByRole('button',{name:'新建工作区',exact:true}).click();
+        const confirm=page.getByRole('dialog',{name:'未保存的修改'});
+        if(await confirm.isVisible())await confirm.getByRole('button',{name:'保留草稿并继续'}).click();
         await page.getByRole('heading',{name:'空工作区'}).waitFor();
         const toolbar=page.getByRole('navigation',{name:'工作模式'});
         const capture=async()=>{

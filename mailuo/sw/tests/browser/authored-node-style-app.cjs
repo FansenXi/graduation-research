@@ -314,8 +314,8 @@ async function run(){
       await panel.getByRole('button',{name:'取消',exact:true}).click();
       await page.getByLabel('当前视图',{exact:true}).selectOption(viewId);
       assert.deepEqual((await exportRaw(page,decodePackArchiveV2)).raw,expectedFinal,'view change must preserve other views and draft isolation');
-      await page.getByRole('button',{name:'保存工作区',exact:true}).click();
-      await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+      await page.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+      await page.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
       await page.reload();
       const reopened=await exportRaw(page,decodePackArchiveV2);
       assert.deepEqual(reopened.raw,expectedFinal);

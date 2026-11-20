@@ -56,8 +56,8 @@ async function run(){
     await panel.getByRole('combobox',{name:/^收件人 · 乙/}).selectOption({label:'往来 · 乙'});
     await panel.getByRole('button',{name:'添加关系显示',exact:true}).click();
 
-    await page.getByRole('button',{name:'保存工作区',exact:true}).click();
-    await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await page.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
     await page.evaluate(()=>{
       const put=IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put=function(){

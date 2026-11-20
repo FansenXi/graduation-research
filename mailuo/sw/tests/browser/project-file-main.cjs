@@ -3,8 +3,11 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
+const {spawn}=require('node:child_process');
+const {once}=require('node:events');
 const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
-const base=process.env.MAILUO_BASE_URL||'http://127.0.0.1:5173/';
+const port=process.env.MAILUO_PROJECT_MAIN_PORT||'19799';
+const base=process.env.MAILUO_BASE_URL||`http://127.0.0.1:${port}/`;
 
 async function run(){
   const codec=await import('../../dist/project-files/src/index.js');
@@ -22,6 +25,10 @@ async function run(){
   const v3Codec=await import('../../dist/package-io/src/index.js');
   const v3Workspace=await v3Codec.migrateWorkspaceV2ToV3(document.workspace);
   const v3Project=Buffer.from(await codec.convertWorkspaceToProject(Buffer.from(JSON.stringify(v3Workspace)),{name:'V3 项目',sourceName:'v3.json'}));
+  const pendingSource=structuredClone(document.workspace);pendingSource.schema.relationTypes[0].roles.recipient={min:1,max:1};
+  const v3WithRequiredRole=await v3Codec.migrateWorkspaceV2ToV3(pendingSource);
+  const {prepareAnyWorkspaceBatch}=await import('../../tools/workspace-batch.mjs');
+  const pendingV3=(await prepareAnyWorkspaceBatch(v3WithRequiredRole,[{type:'record.delete-linked',id:'person:b',expectedRevision:0}])).workspace;
   const snapshot=fs.readFileSync(path.join(__dirname,'../runtime/fixtures/named-snapshot-gui.json'));
   const readOnlyDocument=await codec.decodeProject(project);
   readOnlyDocument.manifest.resources.push({kind:'snapshot',path:'snapshots/named.json',size:snapshot.length,sha256:hash(snapshot)});
@@ -40,8 +47,8 @@ async function run(){
     await page.getByRole('button',{name:'创建新记录',exact:true}).click();
     await page.getByRole('status').filter({hasText:'已创建节点'}).waitFor();
     await page.getByRole('button',{name:'关闭编辑面板'}).click();
-    await page.getByRole('button',{name:'保存工作区',exact:true}).click();
-    await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await page.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
     await page.getByRole('button',{name:'版本快照',exact:true}).click();
     await page.getByLabel('快照名称').fill('旧工作区快照');
     await page.getByRole('button',{name:'保存命名快照'}).click();
@@ -70,12 +77,19 @@ async function run(){
       await target.getByRole('button',{name:'打开项目',exact:true}).click();
       const dialog=target.getByRole('dialog',{name:'未保存的修改'});
       const chooser=target.waitForEvent('filechooser');
-      if(await dialog.isVisible())await dialog.getByRole('button',{name:'放弃并打开'}).click();
+      if(await dialog.isVisible())await dialog.getByRole('button',{name:'切换并打开'}).click();
       await(await chooser).setFiles({name:'两层项目.mlproj',mimeType:'application/zip',buffer:bytes});
       await target.getByText('两层项目',{exact:true}).waitFor();
     }
     await open(page,project);
     assert.notEqual(page.url(),oldWorkspaceUrl,'opening a project must use a separate workspace cache');
+    if(process.env.MAILUO_PROJECT_MAIN_EVIDENCE){
+      fs.mkdirSync(process.env.MAILUO_PROJECT_MAIN_EVIDENCE,{recursive:true});
+      await page.screenshot({path:path.join(process.env.MAILUO_PROJECT_MAIN_EVIDENCE,'project-open.png')});
+    }
+    await page.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已保存到本地缓存；项目文件请在“项目文件”面板保存或下载副本。'}).waitFor();
+    if(process.env.MAILUO_PROJECT_MAIN_EVIDENCE)await page.screenshot({path:path.join(process.env.MAILUO_PROJECT_MAIN_EVIDENCE,'cache-save.png')});
     const previous=await context.newPage();previous.setDefaultTimeout(7000);
     await previous.goto(oldWorkspaceUrl);
     await previous.getByLabel('搜索知识对象').fill('原工作区节点');
@@ -96,8 +110,7 @@ async function run(){
     await page.getByRole('button',{name:'载入当前节点',exact:true}).click();
     await page.locator('#field-name').fill('尚未应用的输入');
     await page.getByRole('button',{name:'关闭编辑面板'}).click();
-    await page.getByRole('button',{name:'项目文件',exact:true}).click();
-    await page.getByText('编辑面板中有尚未应用的内容，请先应用或放弃编辑草稿。',{exact:true}).waitFor();
+    await page.getByRole('dialog',{name:'未应用的编辑'}).waitFor();
     if(process.env.MAILUO_PROJECT_MAIN_EVIDENCE){
       fs.mkdirSync(process.env.MAILUO_PROJECT_MAIN_EVIDENCE,{recursive:true});
       await page.screenshot({path:path.join(process.env.MAILUO_PROJECT_MAIN_EVIDENCE,'editor-draft.png')});
@@ -105,12 +118,17 @@ async function run(){
       await page.screenshot({path:path.join(process.env.MAILUO_PROJECT_MAIN_EVIDENCE,'editor-draft-mobile.png')});
       await page.setViewportSize({width:1440,height:900});
     }
-    assert.equal(await page.getByRole('button',{name:'下载项目副本',exact:true}).isDisabled(),true);
-    await page.getByRole('button',{name:'返回工作区首页'}).click();
-    await page.getByRole('dialog',{name:'未保存的修改'}).getByText(/继续会放弃它/).waitFor();
-    await page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'取消',exact:true}).click();
-    await page.getByRole('button',{name:'记录',exact:true}).click();
+    await page.getByRole('dialog',{name:'未应用的编辑'}).getByRole('button',{name:'继续编辑'}).click();
     assert.equal(await page.locator('#field-name').inputValue(),'尚未应用的输入');
+    const draftBeforeUnload=await page.evaluate(()=>{const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);return event.defaultPrevented;});
+    assert.equal(draftBeforeUnload,true);
+    await page.getByRole('button',{name:'新建工作区',exact:true}).click();
+    await page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'取消',exact:true}).click();
+    assert.equal(await page.locator('#field-name').inputValue(),'尚未应用的输入');
+    await page.getByRole('button',{name:'关闭编辑面板'}).click();
+    await page.getByRole('dialog',{name:'未应用的编辑'}).getByRole('button',{name:'放弃并关闭'}).click();
+    await page.getByRole('button',{name:'记录',exact:true}).click();
+    await page.getByRole('button',{name:'载入当前节点',exact:true}).click();
     await page.locator('#field-name').fill('甲修订');
     await page.getByRole('button',{name:'更新当前记录',exact:true}).click();
     await page.getByText('项目修改尚未保存',{exact:true}).waitFor();
@@ -125,6 +143,7 @@ async function run(){
     assert.equal(eventPrevented,true);
     await page.getByRole('button',{name:'打开项目',exact:true}).click();
     const warning=page.getByRole('dialog',{name:'未保存的修改'});await warning.waitFor();
+    await warning.getByText(/工作区会保留在本地缓存，项目文件尚未写回/).waitFor();
     await warning.getByRole('button',{name:'取消',exact:true}).click();
     const pending=page.waitForEvent('download');
     await page.getByRole('button',{name:'下载项目副本',exact:true}).click();
@@ -138,6 +157,11 @@ async function run(){
     assert.deepEqual(Buffer.from(decoded.resources.get('attachments/original.bin')),attachment);
     assert.deepEqual(Buffer.from(decoded.resources.get('extension/opaque.bin')),unknown);
     await page.getByText('有未保存修改',{exact:true}).waitFor();
+    if(process.env.MAILUO_PROJECT_MAIN_EVIDENCE){
+      await page.getByText('已请求下载副本；当前项目的保存状态不变。',{exact:true}).waitFor();
+      await page.screenshot({path:path.join(process.env.MAILUO_PROJECT_MAIN_EVIDENCE,'project-download.png')});
+    }
+    if(process.env.MAILUO_PROJECT_MAIN_EVIDENCE_ONLY)return;
     const fresh=await context.newPage();fresh.setDefaultTimeout(7000);
     await fresh.goto(new URL('?renderer=2d',base).href);await open(fresh,bytes);
     await fresh.getByLabel('搜索知识对象').fill('甲修订');
@@ -239,8 +263,8 @@ async function run(){
     await seed.getByRole('button',{name:'创建新记录',exact:true}).click();
     await seed.getByRole('status').filter({hasText:'已创建节点'}).waitFor();
     await seed.getByRole('button',{name:'关闭编辑面板'}).click();
-    await seed.getByRole('button',{name:'保存工作区',exact:true}).click();
-    await seed.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();await seed.close();
+    await seed.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+    await seed.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();await seed.close();
     const firstTab=await context.newPage(),secondTab=await context.newPage();
     firstTab.setDefaultTimeout(7000);secondTab.setDefaultTimeout(7000);
     await firstTab.goto(conflictUrl);await firstTab.getByLabel('搜索知识对象').waitFor();
@@ -256,10 +280,10 @@ async function run(){
       await target.getByRole('button',{name:'关闭编辑面板'}).click();
     }
     await renameNode(firstTab,'第一标签修改');
-    await firstTab.getByRole('button',{name:'保存工作区',exact:true}).click();
-    await firstTab.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await firstTab.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+    await firstTab.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
     await renameNode(secondTab,'第二标签修改');
-    await secondTab.getByRole('button',{name:'保存工作区',exact:true}).click();
+    await secondTab.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
     await secondTab.getByRole('status').filter({hasText:'本地工作区已被其他标签页修改'}).waitFor();
     await secondTab.getByRole('button',{name:'项目文件',exact:true}).click();
     await secondTab.getByRole('button',{name:'创建项目副本',exact:true}).click();
@@ -271,7 +295,7 @@ async function run(){
     assert.ok(!secondCopy.workspace.records.some(record=>record.fields.name==='第一标签修改'));
     await secondTab.getByRole('button',{name:'打开项目',exact:true}).click();
     const conflictChooser=secondTab.waitForEvent('filechooser');
-    await secondTab.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'放弃并打开'}).click();
+    await secondTab.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'切换并打开'}).click();
     await(await conflictChooser).setFiles({name:'source.mlproj',mimeType:'application/zip',buffer:project});
     await secondTab.getByRole('alert').filter({hasText:'准备项目缓存'}).waitFor();
     assert.equal(secondTab.url(),conflictUrl);
@@ -292,8 +316,8 @@ async function run(){
     await preparing.getByRole('button',{name:'创建新记录',exact:true}).click();
     await preparing.getByRole('status').filter({hasText:'已创建节点'}).waitFor();
     await preparing.getByRole('button',{name:'关闭编辑面板'}).click();
-    await preparing.getByRole('button',{name:'保存工作区',exact:true}).click();
-    await preparing.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await preparing.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+    await preparing.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
     await blocker.goto(prepareUrl);await blocker.getByLabel('搜索知识对象').waitFor();
     await blocker.evaluate(async()=>{
       const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('mailuo-v05-workspace',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
@@ -312,7 +336,7 @@ async function run(){
     await preparing.getByRole('button',{name:'项目文件',exact:true}).click();
     await preparing.getByRole('button',{name:'打开项目',exact:true}).click();
     const prepareChooser=preparing.waitForEvent('filechooser');
-    await preparing.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'放弃并打开'}).click();
+    await preparing.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'切换并打开'}).click();
     await(await prepareChooser).setFiles({name:'source.mlproj',mimeType:'application/zip',buffer:project});
     await preparing.waitForFunction(()=>document.querySelector('main.canvas-frame')?.inert===true);
     assert.equal(await preparing.getByRole('button',{name:'记录',exact:true}).isDisabled(),true);
@@ -333,12 +357,66 @@ async function run(){
     await v3Page.getByRole('button',{name:'项目文件',exact:true}).click();
     await v3Page.getByRole('button',{name:'打开项目',exact:true}).click();
     const v3Chooser=v3Page.waitForEvent('filechooser');
-    await v3Page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'放弃并打开'}).click();
+    await v3Page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'切换并打开'}).click();
     await(await v3Chooser).setFiles({name:'v3.mlproj',mimeType:'application/zip',buffer:v3Project});
     await v3Page.getByRole('alert').filter({hasText:'格式或版本不受支持'}).waitFor();
     assert.equal(v3Page.url(),v3Url);await v3Page.getByRole('heading',{name:'空工作区'}).waitFor();
     await v3Page.close();
+
+    const v3Current=await context.newPage();v3Current.setDefaultTimeout(7000);
+    await v3Current.goto(new URL('?workspace=v3-source-test&renderer=2d',base).href);
+    await v3Current.getByRole('heading',{name:'空工作区'}).waitFor();
+    const v3Start=v3Current.url();
+    await v3Current.getByRole('button',{name:'导入类型或工作区'}).click();
+    const v3Import=v3Current.waitForEvent('filechooser');
+    await v3Current.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'保留草稿并继续'}).click();
+    await(await v3Import).setFiles({name:'pending-v3.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pendingV3))});
+    await v3Current.waitForURL(url=>url.href!==v3Start);
+    await v3Current.getByLabel('搜索知识对象').waitFor();
+    const preservedV3Url=v3Current.url();
+    async function readV3Cache(){
+      return v3Current.evaluate(async()=>{
+        const key='workspace:'+new URL(location.href).searchParams.get('workspace');
+        const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('mailuo-v05-workspace',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+        try{return await new Promise((resolve,reject)=>{const req=db.transaction('workspaces').objectStore('workspaces').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}finally{db.close();}
+      });
+    }
+    const v3Before=await readV3Cache();
+    assert.equal(v3Before.exchangeState.raw.formatVersion,'0.5.3');
+    assert.deepEqual(v3Before.session.current.relations[0].mailuoRelationCompletion,pendingV3.relations[0].mailuoRelationCompletion);
+    await open(v3Current,project);
+    const preservedV3=await context.newPage();preservedV3.setDefaultTimeout(7000);
+    await preservedV3.goto(preservedV3Url);await preservedV3.getByLabel('搜索知识对象').waitFor();
+    const v3After=await preservedV3.evaluate(async()=>{
+      const key='workspace:'+new URL(location.href).searchParams.get('workspace');
+      const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('mailuo-v05-workspace',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+      try{return await new Promise((resolve,reject)=>{const req=db.transaction('workspaces').objectStore('workspaces').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}finally{db.close();}
+    });
+    assert.equal(v3After.exchangeState.raw.formatVersion,'0.5.3');
+    assert.deepEqual(v3After.session.current.relations[0].mailuoRelationCompletion,pendingV3.relations[0].mailuoRelationCompletion);
+    assert.deepEqual(v3After.exchangeState.raw.views,pendingV3.views);
+    assert.deepEqual(v3After.exchangeState.raw.unknownRoot,pendingV3.unknownRoot);
+    await v3Current.close();await preservedV3.close();
     console.log('PASS main app: isolated caches, snapshots, navigation guards, downloads, refresh, read-only and cross-tab conflict');
   }finally{await context.close();await browser.close();}
 }
-run().catch(error=>{console.error(error);process.exitCode=1;});
+async function main(){
+  const root=path.resolve(__dirname,'../..');
+  const server=process.env.MAILUO_BASE_URL?undefined:spawn(process.execPath,
+    [path.join(root,'node_modules/vite/bin/vite.js'),'--host','127.0.0.1','--port',port,'--strictPort'],
+    {cwd:path.join(root,'apps/web-react'),stdio:'ignore',windowsHide:true});
+  try{
+    if(server){
+      let ready=false;for(let i=0;i<100;i++){
+        if(server.exitCode!==null)throw Error('Vite exited');
+        if(await fetch(base).then(response=>response.ok).catch(()=>false)){ready=true;break;}
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      if(!ready)throw Error('Vite did not start');
+    }
+    await run();
+  }finally{
+    if(server&&server.exitCode===null){const exited=once(server,'exit');server.kill();await exited;}
+  }
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

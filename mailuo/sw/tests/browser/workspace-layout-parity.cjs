@@ -105,8 +105,8 @@ async function run(){
     await inspectRecord(restored,input.records[0].fields.name);
     const chosen=layout(restored);
     assert.equal(await chosen.getByLabel('横坐标',{exact:true}).inputValue(),String(points['sample:a'].x));
-    await restored.getByRole('button',{name:'保存工作区',exact:true}).click();
-    await restored.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await restored.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+    await restored.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
     // Force a durable write failure to prove the record keeps its last saved position and its draft.
     await restored.evaluate(()=>{
       const put=IDBObjectStore.prototype.put;

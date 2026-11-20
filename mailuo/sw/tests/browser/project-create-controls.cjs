@@ -104,7 +104,7 @@ async function main(){
     },'/@fs/'+path.join(root,'apps/web-react/src/workspace.ts').replaceAll('\\','/'));
     assert.equal(cachedAfter,cachedBefore);
     await page.getByRole('button',{name:'打开项目',exact:true}).click();
-    await page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'放弃并打开'}).click();
+    await page.getByRole('dialog',{name:'未保存的修改'}).getByRole('button',{name:'切换并打开'}).click();
     await page.locator('input[type=file]:not([data-project-recovery-input])').setInputFiles({name:created.filename,mimeType:'application/zip',buffer:created.bytes});
     await page.getByText('新建研究',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('项目绑定').textContent(),'未绑定可写文件');
@@ -196,7 +196,7 @@ async function main(){
     const priorCache=await readPriorCache();
     await switchingPage.evaluate(()=>{window.prepareMode='fail';});
     await switchingPage.getByRole('button',{name:'打开项目',exact:true}).click();
-    await switchingPage.getByRole('button',{name:'放弃并打开'}).click();
+    await switchingPage.getByRole('button',{name:'切换并打开'}).click();
     await switchingPage.locator('input[type=file]:not([data-project-recovery-input])').setInputFiles({name:'source.mlproj',mimeType:'application/zip',buffer:originalProject});
     await switchingPage.getByRole('alert').filter({hasText:'准备项目缓存'}).waitFor();
     assert.equal(await switchingPage.getByLabel('工作区身份').textContent(),'workspace:project-copy-test');
@@ -205,7 +205,7 @@ async function main(){
     assert.equal(await readPriorCache(),priorCache);
     await switchingPage.evaluate(()=>{window.prepareMode='block';});
     await switchingPage.getByRole('button',{name:'打开项目',exact:true}).click();
-    await switchingPage.getByRole('button',{name:'放弃并打开'}).click();
+    await switchingPage.getByRole('button',{name:'切换并打开'}).click();
     await switchingPage.locator('input[type=file]:not([data-project-recovery-input])').setInputFiles({name:'source.mlproj',mimeType:'application/zip',buffer:originalProject});
     await switchingPage.waitForFunction(()=>window.prepareStarted===true);
     await switchingPage.getByRole('button',{name:'修改缓存对象'}).click();
@@ -235,7 +235,7 @@ async function main(){
     const removed=await pageForTest(),removedPage=removed.page;
     await removedPage.evaluate(()=>{window.prepareMode='block';});
     await removedPage.getByRole('button',{name:'打开项目',exact:true}).click();
-    await removedPage.getByRole('button',{name:'放弃并打开'}).click();
+    await removedPage.getByRole('button',{name:'切换并打开'}).click();
     await removedPage.locator('input[type=file]:not([data-project-recovery-input])').setInputFiles({name:'source.mlproj',mimeType:'application/zip',buffer:originalProject});
     await removedPage.waitForFunction(()=>window.prepareStarted===true);
     await removedPage.getByRole('button',{name:'卸载项目控件'}).click();
@@ -248,7 +248,7 @@ async function main(){
 
     const recovery=await pageForTest(),recoveryPage=recovery.page;
     await recoveryPage.getByRole('button',{name:'打开项目',exact:true}).click();
-    await recoveryPage.getByRole('button',{name:'放弃并打开'}).click();
+    await recoveryPage.getByRole('button',{name:'切换并打开'}).click();
     await recoveryPage.locator('input[type=file]:not([data-project-recovery-input])').setInputFiles({name:'source.mlproj',mimeType:'application/zip',buffer:originalProject});
     await recoveryPage.getByText('待恢复项目',{exact:true}).waitFor();
     const cachePair=await recoveryPage.evaluate(async modules=>{

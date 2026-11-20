@@ -98,7 +98,7 @@ async function main(){
     assert.equal(await page.getByRole('dialog',{name:'未保存的修改'}).count(),0);
     assert.equal(await page.getByLabel('当前对象').textContent(),'页面修改');
     await page.getByRole('button',{name:'打开项目',exact:true}).click();
-    await page.getByRole('button',{name:'放弃并打开',exact:true}).click();
+    await page.getByRole('button',{name:'切换并打开',exact:true}).click();
     await page.locator('input[type=file]').setInputFiles({name:'future.mlproj',mimeType:'application/zip',buffer:v3});
     await page.getByRole('alert').filter({hasText:'无法打开项目'}).waitFor();
     assert.equal(await page.getByLabel('当前对象').textContent(),'页面修改');

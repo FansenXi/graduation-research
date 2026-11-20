@@ -475,8 +475,10 @@ function App(){
     setCanvasCreateDraftValue(value);
   }
   const [pendingNavigation,setPendingNavigation]=useState<'home'|'new'|'import'|'versioned-copy'>();
-  const cancelNavigation=useRef<HTMLButtonElement>(null);
+  const [pendingEditorMode,setPendingEditorMode]=useState<Mode>();
+  const cancelNavigation=useRef<HTMLButtonElement>(null),continueEditor=useRef<HTMLButtonElement>(null);
   useEffect(()=>{if(pendingNavigation)cancelNavigation.current?.focus();},[pendingNavigation]);
+  useEffect(()=>{if(pendingEditorMode)continueEditor.current?.focus();},[pendingEditorMode]);
   const preparedProject=useRef<{key:string;baseline:SavedWorkspace;revision:number;draftRevision:number}|undefined>(undefined);
   const allowNavigation=useRef(false),importChoiceRevision=useRef<number|undefined>(undefined),importChoiceDraft=useRef<number|undefined>(undefined);
   const [savingCitation,setSavingCitation]=useState(false);
@@ -589,9 +591,11 @@ function App(){
       openRelationLine(id,branch?.renderId);
     }
   }
-  function changeMode(next:Mode){
+  function changeMode(next:Mode,discardDraft=false){
     if(!ws||projectPreparing||projectReadOnly&&next!=='explore'||canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||savingRelation||
       layerWorkspaceMode==='preview'&&next!=='explore'||shared&&next!=='explore'&&next!=='relation')return;
+    if(editorDraftDirty&&next!==mode&&!discardDraft){setPendingEditorMode(next);return;}
+    if(discardDraft)discardEditorDraft();
     if(next!=='explore')setProjectPanelOpen(false);
     setCanvasLinkMode(false);setCanvasLinkStart(undefined);
     setCanvasMoveMode(false);canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);
@@ -2077,10 +2081,10 @@ function App(){
   }
   async function saveCurrentWorkspace(){
     if(!ws||projectReadOnly||writingWorkspace.current)return;
-    setNotice('正在保存工作区');
+    setNotice('正在保存到本地缓存');
     try{
       await saveScopedWorkspace(ws);
-      setNotice('已保存工作区');
+      setNotice(projectSessionId||projectOrigin==='project-v2-recovery'?'已保存到本地缓存；项目文件请在“项目文件”面板保存或下载副本。':'已保存到本地缓存');
     }catch(error){
       setNotice(`无法保存：${String(error)}`);
     }
@@ -2131,7 +2135,7 @@ function App(){
     try{
       if(ws&&!projectReadOnly)await saveScopedWorkspace(ws);
       allowNavigation.current=true;window.location.assign(window.location.pathname);
-    }catch(error){setNotice(`无法保存工作区。${String(error)}`);}
+    }catch(error){setNotice(`无法保存到本地缓存。${String(error)}`);}
   }
   function requestNavigation(action:'home'|'new'|'import'|'versioned-copy'){
     if(projectDirtyRef.current){setPendingNavigation(action);return;}
@@ -2219,11 +2223,12 @@ function App(){
       <button className={`renderer-toggle ${renderer==='3d'?'active':''}`} disabled={!!canvasCreateDraft||!!reveal} onClick={()=>switchRenderer(renderer==='3d'?'2d':'3d')} title="切换二维/三维渲染">{renderer==='3d'?'三维':'二维'}</button>
       {!shared&&<><button type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</button>
         {!projectPanelOpen&&projectSessionId&&projectDirty&&<span className="project-unsaved-state">项目修改尚未保存</span>}
-        <button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws||projectReadOnly||projectPreparing||editorDraftDirty||!!canvasCreateDraft}>保存工作区</button></>}
+        <button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws||projectReadOnly||projectPreparing||editorDraftDirty||!!canvasCreateDraft}>保存到本地缓存</button></>}
       <button onClick={()=>ws&&void downloadWorkspaceArchive(ws).catch(error=>setNotice(`导出未完成：${String(error)}`))} disabled={!ws||projectPreparing||projectReadOnly||!!canvasCreateDraft||!shared&&(!!projectSessionId||projectOrigin==='project-v2-recovery'||!projectOrigin&&!packName)}>导出 ZIP</button>
       {!shared&&<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={importFile}/></>}
     </nav></header>
     {!shared&&<div className="project-file-panel" hidden={!projectPanelOpen}>
+      {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
       <ProjectFileControls workspace={workspace} workspaceRevision={revision} pendingEditorDraft={editorDraftDirty||!!canvasCreateDraft} editorDraftRevision={editorDraftRevision} workspaceCacheKey={workspaceCacheKey} activeProjectSessionId={projectSessionId}
         workspaceOrigin={projectOrigin} recoverySourceSha256={projectRecoverySha} onPrepareOpen={prepareProject} onOpen={adoptProject}
         onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
@@ -2234,6 +2239,11 @@ function App(){
       <p>{pendingNavigation==='new'?'当前页面和编辑草稿会继续保留。':editorDraftDirty?'编辑面板中有尚未应用的内容，继续会放弃它。':'项目文件尚未保存。当前修改会保留在本地工作区，恢复项目附件时需要原项目或备份。'}</p>
       <button type="button" onClick={()=>continueNavigation(pendingNavigation)}>{editorDraftDirty&&pendingNavigation!=='new'?'放弃草稿并继续':'保留草稿并继续'}</button>
       <button ref={cancelNavigation} type="button" onClick={()=>setPendingNavigation(undefined)}>取消</button>
+    </section>}
+    {pendingEditorMode&&<section className="project-file-confirm" role="dialog" aria-label="未应用的编辑" onKeyDown={event=>{if(event.key==='Escape')setPendingEditorMode(undefined);}}>
+      <p>编辑面板中有尚未应用的内容，切换后会放弃这些内容。</p>
+      <button type="button" onClick={()=>{const next=pendingEditorMode;setPendingEditorMode(undefined);changeMode(next,true);}}>放弃并{pendingEditorMode==='explore'?'关闭':'切换'}</button>
+      <button ref={continueEditor} type="button" onClick={()=>setPendingEditorMode(undefined)}>继续编辑</button>
     </section>}
     <main className="canvas-frame" inert={projectPreparing?true:undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
       data-creating-node={canvasCreateMode?'true':undefined} data-placing-node={placement?'true':undefined}>{ws&&projection&&(!empty||canvasCreateMode)?(renderer==='3d'

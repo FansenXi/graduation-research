@@ -121,7 +121,7 @@ async function run(){
   const uiUrl=()=>{const url=new URL(options.base);url.searchParams.set('renderer','3d');url.searchParams.set('quality','lite');return url.href;};
   async function boot(page,url=uiUrl()){
     await page.goto(url,{waitUntil:'domcontentloaded'});
-    await page.getByRole('button',{name:'保存工作区',exact:true}).waitFor({state:'visible'});
+    await page.getByRole('button',{name:'保存到本地缓存',exact:true}).waitFor({state:'visible'});
     await page.waitForFunction(()=>!document.querySelector('.loading')&&!!document.querySelector('.canvas-frame'));
   }
   async function screenshot(page,name){await page.screenshot({path:path.join(out,name+'.png'),fullPage:true});}
@@ -160,8 +160,8 @@ async function run(){
     }
   }
   async function save(page){
-    await page.getByRole('button',{name:'保存工作区',exact:true}).click();
-    await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await page.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
   }
   async function check3d(page,ids,name){
     await page.waitForFunction(expected=>{

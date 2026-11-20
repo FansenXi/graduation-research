@@ -142,8 +142,8 @@ async function verifyContextCommandParity(browser){
     await page.goto(baseUrl+'/?pack=history-seed&renderer=2d');
     await page.getByRole('button',{name:'研究语境',exact:true}).click();
     await page.getByLabel('专题',{exact:true}).selectOption('context:timekeeping');
-    await page.getByRole('button',{name:'保存工作区',exact:true}).click();
-    await page.getByRole('status').filter({hasText:'已保存工作区'}).waitFor();
+    await page.getByRole('button',{name:'保存到本地缓存',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已保存到本地缓存'}).waitFor();
     const archive=decodeZip((await downloadWorkspace(page)).bytes);
     const base={format:'mailuo-workspace',formatVersion:'0.5.1',id:JSON.parse(archive['manifest.json']).packId};
     for(const key of ['schema','records','relations','sources','views','contexts','organization']){
