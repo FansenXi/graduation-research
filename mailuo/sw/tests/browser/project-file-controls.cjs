@@ -1,0 +1,175 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const {createHash}=require('node:crypto');
+const {spawn}=require('node:child_process');
+const {once}=require('node:events');
+const path=require('node:path');
+const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
+
+const root=path.resolve(__dirname,'../..'),port=process.env.MAILUO_PROJECT_UI_TEST_PORT||'19796',origin='http://127.0.0.1:'+port;
+const entry='/@fs/'+path.join(root,'tests/browser/project-file-controls-harness.tsx').replaceAll('\\','/');
+async function main(){
+  const codec=await import('../../dist/project-files/src/index.js');
+  const fixture=JSON.parse(await fs.readFile(path.join(root,'tests/fixtures/authored-view-two-layers.json'),'utf8'));
+  fixture.unknownRoot={metadata:'保持原样'};
+  const source=Buffer.from(JSON.stringify(fixture));
+  const project=Buffer.from(await codec.convertWorkspaceToProject(source,{name:'合成研究',sourceName:'legacy.json'}));
+  const zip=await import('../../dist/archive-engine/src/index.js'),entries=zip.decodeZipBytes(project);
+  const v3Manifest=JSON.parse(new TextDecoder().decode(entries.get('manifest.json'))),v3Workspace=JSON.parse(new TextDecoder().decode(entries.get('workspace.json')));
+  v3Workspace.formatVersion='0.5.3';
+  const v3Bytes=new TextEncoder().encode(JSON.stringify(v3Workspace)),descriptor=v3Manifest.resources.find(item=>item.kind==='workspace');
+  descriptor.size=v3Bytes.length;descriptor.sha256=createHash('sha256').update(v3Bytes).digest('hex');
+  const v3Entries=new Map(entries);v3Entries.set('workspace.json',v3Bytes);v3Entries.set('manifest.json',new TextEncoder().encode(JSON.stringify(v3Manifest)));
+  const v3=Buffer.from(zip.encodeZipBytes(v3Entries));
+  const snapshot=await fs.readFile(path.join(root,'tests/runtime/fixtures/named-snapshot-gui.json'));
+  const withSnapshot=await codec.decodeProject(project),snapshotManifest=structuredClone(withSnapshot.manifest),snapshotResources=new Map(withSnapshot.resources);
+  snapshotManifest.resources.push({kind:'snapshot',path:'snapshots/named.json',size:snapshot.length,sha256:createHash('sha256').update(snapshot).digest('hex')});
+  snapshotResources.set('snapshots/named.json',new Uint8Array(snapshot));
+  const snapshotProject=Buffer.from(await codec.encodeProject({manifest:snapshotManifest,resources:snapshotResources},{verifySnapshot:async bytes=>assert.deepEqual(Buffer.from(bytes),snapshot)}));
+  const server=spawn(process.execPath,[path.join(root,'node_modules/vite/bin/vite.js'),'--host','127.0.0.1','--port',port,'--strictPort'],
+    {cwd:path.join(root,'apps/web-react'),stdio:'ignore',windowsHide:true});
+  let browser;
+  async function pageWithPicker(enabled){
+    const context=await browser.newContext({acceptDownloads:true}),page=await context.newPage();
+    page.on('pageerror',error=>console.error('Browser error:',error.message));
+    await page.addInitScript(({enabled,bytes})=>{
+      Object.defineProperty(window,'showOpenFilePicker',{configurable:true,value:enabled?async()=>[window.testProjectHandle]:undefined});
+      window.prepareHandle=async()=>{
+        const root=await navigator.storage.getDirectory();window.testProjectHandle=await root.getFileHandle('project-controls.mlproj',{create:true});
+        const stream=await window.testProjectHandle.createWritable();await stream.write(Uint8Array.from(bytes));await stream.close();
+      };
+    },{enabled,bytes:Array.from(project)});
+    await page.route('**/__project-controls__',route=>route.fulfill({status:200,contentType:'text/html',body:`<!doctype html><div id="root"></div><script type="module" src="${entry}"></script>`}));
+    await page.goto(origin+'/__project-controls__');
+    await page.getByRole('button',{name:'打开项目',exact:true}).waitFor();
+    return {context,page};
+  }
+  try{
+    let ready=false;for(let i=0;i<100;i++){
+      if(server.exitCode!==null)throw Error('Vite exited');
+      if(await fetch(origin).then(r=>r.ok).catch(()=>false)){ready=true;break;}
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    if(!ready)throw Error('Vite did not start');
+    browser=await chromium.launch({headless:true,...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
+    const fallback=await pageWithPicker(false),page=fallback.page;
+    await page.getByRole('button',{name:'打开项目',exact:true}).click();
+    await page.locator('input[type=file]').setInputFiles({name:'合成.mlproj',mimeType:'application/zip',buffer:project});
+    await page.getByText('合成研究',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('当前对象').textContent(),'甲');
+    assert.equal(await page.getByRole('button',{name:'保存项目',exact:true}).isDisabled(),true);
+    await page.getByText(/无法直接写回原文件/).waitFor();
+    await page.getByRole('button',{name:'修改对象名称'}).click();
+    await page.getByText('有未保存修改',{exact:true}).waitFor();
+    if(process.env.MAILUO_PROJECT_UI_EVIDENCE){
+      await fs.mkdir(process.env.MAILUO_PROJECT_UI_EVIDENCE,{recursive:true});
+      await page.screenshot({path:path.join(process.env.MAILUO_PROJECT_UI_EVIDENCE,'fallback-dirty.png')});
+      await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(process.env.MAILUO_PROJECT_UI_EVIDENCE,'fallback-mobile.png')});
+      await page.setViewportSize({width:1280,height:720});
+    }
+    assert.equal(await page.evaluate(()=>{const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);return event.defaultPrevented;}),true);
+    const download=page.waitForEvent('download');
+    await page.getByRole('button',{name:'下载项目副本',exact:true}).click();
+    const file=await download,downloaded=await fs.readFile(await file.path());
+    const decoded=await codec.decodeProject(downloaded);
+    assert.equal(decoded.workspace.records[0].fields.name,'页面修改');
+    assert.deepEqual(decoded.workspace.relations,fixture.relations);assert.deepEqual(decoded.workspace.unknownRoot,fixture.unknownRoot);
+    assert.deepEqual(Buffer.from(decoded.resources.get('original/input')),source);
+    await page.getByText('有未保存修改',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'打开项目',exact:true}).click();
+    await page.getByText(/当前项目有未保存修改/).waitFor();
+    assert.equal(await page.getByRole('button',{name:'取消',exact:true}).evaluate(element=>document.activeElement===element),true);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getByRole('dialog',{name:'未保存的修改'}).count(),0);
+    assert.equal(await page.getByLabel('当前对象').textContent(),'页面修改');
+    await page.getByRole('button',{name:'打开项目',exact:true}).click();
+    await page.getByRole('button',{name:'放弃并打开',exact:true}).click();
+    await page.locator('input[type=file]').setInputFiles({name:'future.mlproj',mimeType:'application/zip',buffer:v3});
+    await page.getByRole('alert').filter({hasText:'无法打开项目'}).waitFor();
+    assert.equal(await page.getByLabel('当前对象').textContent(),'页面修改');
+    await page.getByText('有未保存修改',{exact:true}).waitFor();
+    await fallback.context.close();
+
+    const readonly=await pageWithPicker(false),view=readonly.page;
+    await view.getByRole('button',{name:'打开项目',exact:true}).click();
+    await view.locator('input[type=file]').setInputFiles({name:'snapshot.mlproj',mimeType:'application/zip',buffer:snapshotProject});
+    await view.getByText(/只读：项目中的命名快照尚未验证/).waitFor();
+    assert.equal(await view.getByRole('button',{name:'修改对象名称'}).isDisabled(),true);
+    assert.equal(await view.getByRole('button',{name:'保存项目',exact:true}).isDisabled(),true);
+    const originalDownload=view.waitForEvent('download');await view.getByRole('button',{name:'下载项目副本',exact:true}).click();
+    assert.deepEqual(await fs.readFile(await (await originalDownload).path()),snapshotProject);
+    await readonly.context.close();
+
+    const denied=await pageWithPicker(true),deniedPage=denied.page;
+    await deniedPage.evaluate(()=>Object.defineProperty(window,'showOpenFilePicker',{configurable:true,value:async()=>{throw new DOMException('denied','NotAllowedError');}}));
+    await deniedPage.getByRole('button',{name:'打开项目',exact:true}).click();
+    await deniedPage.getByRole('alert').filter({hasText:'无法使用系统文件选择器'}).waitFor();
+    await deniedPage.getByRole('button',{name:'选择项目文件',exact:true}).click();
+    await deniedPage.locator('input[type=file]').setInputFiles({name:'fallback.mlproj',mimeType:'application/zip',buffer:project});
+    await deniedPage.getByText('合成研究',{exact:true}).waitFor();
+    assert.equal(await deniedPage.getByRole('button',{name:'保存项目',exact:true}).isDisabled(),true);
+    await denied.context.close();
+
+    const picked=await pageWithPicker(true),active=picked.page;
+    await active.evaluate(()=>window.prepareHandle());
+    await active.getByRole('button',{name:'打开项目',exact:true}).click();
+    await active.getByText('合成研究',{exact:true}).waitFor();
+    await active.getByText(/最后一次检查后仍可能覆盖这些修改/).waitFor();
+    assert.equal(await active.getByRole('button',{name:'保存项目',exact:true}).isEnabled(),true);
+    await active.getByRole('button',{name:'修改对象名称'}).click();
+    await active.getByText('有未保存修改',{exact:true}).waitFor();
+    await active.getByRole('button',{name:'保存项目',exact:true}).click();
+    await active.getByText(/已保存项目/).waitFor();
+    assert.equal(await active.evaluate(()=>{const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);return event.defaultPrevented;}),false);
+    const fileBytes=Buffer.from(await active.evaluate(async()=>Array.from(new Uint8Array(await (await window.testProjectHandle.getFile()).arrayBuffer()))));
+    assert.equal((await codec.decodeProject(fileBytes)).workspace.records[0].fields.name,'页面修改');
+    const backupDownload=active.waitForEvent('download');
+    await active.getByRole('button',{name:'下载保存前备份',exact:true}).click();
+    assert.deepEqual(await fs.readFile(await (await backupDownload).path()),project);
+    await active.getByRole('button',{name:'修改对象名称'}).click();
+    await active.getByText('有未保存修改',{exact:true}).waitFor();
+    await active.evaluate(async bytes=>{const stream=await window.testProjectHandle.createWritable();await stream.write(Uint8Array.from(bytes));await stream.close();},Array.from(project));
+    await active.getByRole('button',{name:'保存项目',exact:true}).click();
+    await active.getByText(/源文件已被其他程序修改/).waitFor();
+    if(process.env.MAILUO_PROJECT_UI_EVIDENCE)await active.screenshot({path:path.join(process.env.MAILUO_PROJECT_UI_EVIDENCE,'save-conflict.png')});
+    assert.equal(await active.getByLabel('当前对象').textContent(),'再次修改');
+    assert.deepEqual(Buffer.from(await active.evaluate(async()=>Array.from(new Uint8Array(await (await window.testProjectHandle.getFile()).arrayBuffer())))),project);
+    const recovered=await active.evaluate(async module=>{
+      const p=await import(module),db=await p.openProjectDraftDatabase();
+      try{
+        const saved=await p.loadProjectDraft(db,window.projectSessionId,{validate:async bytes=>{await p.decodeProject(bytes);}});
+        return {dirty:saved.session.read().dirty,name:(await p.decodeProject(saved.session.read().bytes)).workspace.records[0].fields.name};
+      }finally{db.close();}
+    },'/@fs/'+path.join(root,'packages/project-files/src/index.ts').replaceAll('\\','/'));
+    assert.deepEqual(recovered,{dirty:true,name:'再次修改'});
+    await picked.context.close();
+    const concurrent=await pageWithPicker(true),slow=concurrent.page;
+    await slow.evaluate(async()=>{
+      await window.prepareHandle();const original=window.testProjectHandle;
+      const wrapped={getFile:()=>original.getFile(),createWritable:async options=>{
+        const writer=await original.createWritable(options);
+        return {write:async bytes=>{await writer.write(bytes);window.writeStarted=true;await new Promise(resolve=>{window.releaseWrite=resolve;});},
+          close:()=>writer.close(),abort:()=>writer.abort()};
+      }};
+      Object.defineProperty(window,'showOpenFilePicker',{configurable:true,value:async()=>[wrapped]});
+    });
+    await slow.getByRole('button',{name:'打开项目',exact:true}).click();
+    await slow.getByText('合成研究',{exact:true}).waitFor();
+    await slow.getByRole('button',{name:'修改对象名称'}).click();
+    await slow.getByRole('button',{name:'保存项目',exact:true}).click();
+    await slow.waitForFunction(()=>window.writeStarted===true);
+    await slow.getByRole('button',{name:'修改对象名称'}).click();
+    await slow.evaluate(()=>window.releaseWrite());
+    await slow.getByText('已保存先前版本，当前修改尚未保存。',{exact:true}).waitFor();
+    assert.equal(await slow.getByLabel('当前对象').textContent(),'再次修改');
+    assert.equal(await slow.evaluate(()=>window.projectDirty),true);
+    const savedEarlier=Buffer.from(await slow.evaluate(async()=>Array.from(new Uint8Array(await (await window.testProjectHandle.getFile()).arrayBuffer()))));
+    assert.equal((await codec.decodeProject(savedEarlier)).workspace.records[0].fields.name,'页面修改');
+    await concurrent.context.close();
+    console.log('PASS project controls: fallback, V3 rejection, snapshots, downloads, OPFS save, conflict, draft and concurrent edits');
+  }finally{
+    await browser?.close();if(server.exitCode===null){const exited=once(server,'exit');server.kill();await exited;}
+  }
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

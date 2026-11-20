@@ -1,0 +1,13 @@
+.project-file-controls{display:flex;flex-direction:column;gap:.55rem;max-width:34rem;color:inherit}
+.project-file-actions{display:flex;flex-wrap:wrap;gap:.45rem}
+.project-file-controls button{padding:.45rem .7rem;border:1px solid #465963;border-radius:.3rem;background:#1b2a33;color:#e4e9e8}
+.project-file-controls button:hover:not(:disabled){border-color:#b39b73;color:#fff}
+.project-file-controls button:focus-visible{outline:2px solid #d5bd90;outline-offset:2px}
+.project-file-controls button:disabled{opacity:.4}
+.project-file-state{display:flex;flex-wrap:wrap;align-items:baseline;gap:.35rem .75rem}
+.project-file-state p,.project-file-controls>p{margin:0}
+.project-file-detail{font-size:.86em;opacity:.75}
+.project-file-confirm{display:flex;flex-wrap:wrap;gap:.45rem;padding:.7rem;border:1px solid currentColor;border-radius:.5rem}
+.project-file-confirm p{flex-basis:100%;margin:0 0 .15rem}
+.project-file-controls [role=alert]{color:#ffc7b3;overflow-wrap:anywhere}
+.project-file-input{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
