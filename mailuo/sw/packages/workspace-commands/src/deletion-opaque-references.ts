@@ -71,10 +71,16 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     if(id!==deletedRecordId&&(/^relations\/\d+\/roles\/[^/]+\/\d+$/.test(s)||
       /^views\/\d+\/authoredDisplay\/nodeDisplays\/\d+\/entityId$/.test(s)||
       /^views\/\d+\/authoredDisplay\/relationDisplays\/\d+\/branches\/\d+\/participantId$/.test(s)))return true;
-    if(id!==deletedRecordId&&/^citations\/\d+\/target\/id$/.test(s)&&Array.isArray(candidate.citations)){
+    if(/^citations\/\d+\/target\/id$/.test(s)&&Array.isArray(candidate.citations)){
       const citation=candidate.citations[Number(path[1])];
-      if(object(citation)&&object(citation.target)&&citation.target.kind==='record')return true;
+      if(object(citation)&&object(citation.target)){
+        if(citation.target.kind==='record'&&id!==deletedRecordId)return true;
+        if(citation.target.kind==='relation'&&Array.isArray(candidate.relations)&&
+          candidate.relations.some(relation=>object(relation)&&relation.id===id))return true;
+      }
     }
+    if(/^views\/\d+\/authoredDisplay\/relationDisplays\/\d+\/relationId$/.test(s)&&Array.isArray(candidate.relations)&&
+      candidate.relations.some(relation=>object(relation)&&relation.id===id))return true;
     if(/^views\/\d+\/authoredDisplay\/(?:transitions\/\d+\/(?:upperNodeDisplayId|lowerNodeDisplayId)|relationDisplays\/\d+\/branches\/\d+\/nodeDisplayId)$/.test(s)&&
       Array.isArray(candidate.views)){
       const view=candidate.views[Number(path[1])];

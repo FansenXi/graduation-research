@@ -172,6 +172,19 @@ test('independent source-version, citation and node-display identities may match
   assert.deepEqual(after.views[0].authoredDisplay.transitions,before.views[0].authoredDisplay.transitions);
 });
 
+test('a relation and its selected display can have the same identity in their separate scopes',async()=>{
+  for(const shared of [false,true]){
+    const before=workspace({shared}),id='relation:letter';
+    before.views[0].authoredDisplay.relationDisplays[0].id=id;
+    before.views[0].authoredStyles.edge.displays[0].displayId=id;
+    const plan=await commands.previewRelationLayerDeletion(before,{...operation,displayId:id});
+    assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+    assert.equal(plan.mode,shared?'remove-layer-displays':'delete-relation',JSON.stringify(plan.retainedBy));
+    const after=(await commands.stageRelationLayerDeletion(before,plan)).workspace;
+    assert.deepEqual(after.relations,shared?before.relations:[]);assert.deepEqual(after.citations,shared?before.citations:[]);
+  }
+});
+
 test('invalid requests, opaque identities and stale operation proofs are rejected',async()=>{
   const before=workspace(),snapshot=structuredClone(before),plan=await commands.previewRelationLayerDeletion(before,operation);
   assert.match(plan.previewSha256,/^[0-9a-f]{64}$/);
