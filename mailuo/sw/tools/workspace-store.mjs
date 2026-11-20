@@ -104,7 +104,8 @@ export async function previewWorkspaceStore(directory,{expectedRevision,operatio
   const prepared=await prepareAnyWorkspaceBatch(workspace,operations,{preview:true});
   return {revision,changes:prepared.changes,...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),
     ...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),
-    ...(prepared.relationDeletionPreviews?{relationDeletionPreviews:prepared.relationDeletionPreviews}:{}),...(prepared.blocked?{blocked:true}:{})};
+    ...(prepared.relationDeletionPreviews?{relationDeletionPreviews:prepared.relationDeletionPreviews}:{}),
+    ...(prepared.reconnectPreviews?{reconnectPreviews:prepared.reconnectPreviews}:{}),...(prepared.blocked?{blocked:true}:{})};
 }
 
 /** CAS between independent processes. Only a successful exclusive publication claims the next revision. */
@@ -175,9 +176,10 @@ async function commitGeneration(directory,{expectedRevision,requestId,input},pre
       if(known.receipt?.requestId===requestId){
         if(known.receipt.fingerprint!==fingerprint)throw Error('request ID was already used with different operations at this revision');
         let history;
-        if(Array.isArray(input)&&input.length===1&&['relation.layer.delete','relation.layer.restore'].includes(input[0]?.type)){
+        if(Array.isArray(input)&&input.length===1&&['relation.layer.delete','relation.layer.restore',
+          'relation.branch.reconnect','relation.branch.restore'].includes(input[0]?.type)){
           const previous=await readGeneration(root,expectedRevision),replayed=await prepareAnyWorkspaceBatch(previous.workspace,input);
-          if(!isDeepStrictEqual(replayed.workspace,known.workspace))throw Error('stored relation deletion replay does not match its committed workspace');
+          if(!isDeepStrictEqual(replayed.workspace,known.workspace))throw Error('stored relation transaction replay does not match its committed workspace');
           history=replayed.history;
         }
         return {revision:nextRevision,changes:known.receipt.changes,replayed:true,...(history?{history}:{})};
@@ -206,5 +208,5 @@ async function commitGeneration(directory,{expectedRevision,requestId,input},pre
     throw error;
   }
   return {revision:nextRevision,changes:prepared.changes,replayed:false,
-    ...(prepared.history?.format==='mailuo-relation-layer-deletion-history'?{history:prepared.history}:{}),...(warning?{warning}:{})};
+    ...(['mailuo-relation-layer-deletion-history','mailuo-relation-reconnect-history'].includes(prepared.history?.format)?{history:prepared.history}:{}),...(warning?{warning}:{})};
 }

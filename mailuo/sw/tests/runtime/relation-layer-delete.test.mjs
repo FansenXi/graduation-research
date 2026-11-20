@@ -203,6 +203,23 @@ test('a pending V3 relation and evidence survive a layer-only deletion and proje
   assert.deepEqual(await commands.undoRelationLayerDeletion(reopened,result.history),before);
 });
 
+test('reconnect, delete the split relation and undo both transactions in order',async()=>{
+  const before=workspace({shared:true});before.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});
+  before.views[0].authoredDisplay.nodeDisplays.push({id:'node:c:letters',entityId:'person:c',layerId:'layer:letters'});
+  const reconnect={type:'relation.branch.reconnect',viewId:'view:layers',displayId:'display:letter:letters',branchId:'recipient',
+    targetNodeDisplayId:'node:c:letters',expectedRelationRevision:0,split:{relationId:'relation:new',citationIds:[{oldId:'citation:r',newId:'citation:new'}]}};
+  const reconnectPlan=await commands.previewRelationReconnect(before,reconnect);
+  assert.equal(reconnectPlan.canCommit,true,JSON.stringify(reconnectPlan.blockers));
+  const changed=await commands.stageRelationReconnect(before,reconnectPlan);
+  const deletePlan=await commands.previewRelationLayerDeletion(changed.workspace,{...operation,expectedRelationRevision:1});
+  assert.equal(deletePlan.canCommit,true,JSON.stringify(deletePlan.blockers));assert.equal(deletePlan.mode,'delete-relation');
+  const deleted=await commands.stageRelationLayerDeletion(changed.workspace,deletePlan);
+  assert.deepEqual(deleted.workspace.relations,before.relations);assert.deepEqual(deleted.workspace.citations,before.citations);
+  assert.deepEqual(deleted.workspace.views[0].authoredDisplay.relationDisplays,[before.views[0].authoredDisplay.relationDisplays[1]]);
+  const undoDelete=await commands.undoRelationLayerDeletion(deleted.workspace,deleted.history);
+  assert.deepEqual(undoDelete,changed.workspace);assert.deepEqual(await commands.undoRelationReconnect(undoDelete,changed.history),before);
+});
+
 test('CLI and store use the same bound preview, atomic commit, undo and idempotent replay',async()=>{
   const temp=await mkdtemp(join(tmpdir(),'mailuo-relation-delete-'));
   try{

@@ -33,6 +33,7 @@ Inspect a command with operations describe before preparing an edit. Authored st
 through view.style.set and view.style.clear (scope view|layer|rule|display|branch|node-display),
 and style explain reports the effective value and inheritance source for one display, branch or node.
 Preview writes no files. Apply creates a new output file and never replaces an existing file.
+Reconnect apply returns a serializable history; submit relation.branch.restore to undo or redo it.
 In a store, editors must specify the observed revision. Reuse the same request ID and
 operation input to retry a submission against that revision.
 `;
@@ -194,7 +195,8 @@ async function main(){
       changes:prepared.changes,...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),
       ...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),
       ...(prepared.relationDeletionPreviews?{relationDeletionPreviews:prepared.relationDeletionPreviews}:{}),
-      ...(args.mode==='apply'&&prepared.history?.format==='mailuo-relation-layer-deletion-history'?{history:prepared.history}:{}),
+      ...(prepared.reconnectPreviews?{reconnectPreviews:prepared.reconnectPreviews}:{}),
+      ...(args.mode==='apply'&&['mailuo-relation-layer-deletion-history','mailuo-relation-reconnect-history'].includes(prepared.history?.format)?{history:prepared.history}:{}),
       ...(prepared.blocked?{blocked:true}:{})})+'\n');
   }catch(error){
     const stale=error instanceof StaleWorkspaceError;
