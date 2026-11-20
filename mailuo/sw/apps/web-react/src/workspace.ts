@@ -10,7 +10,7 @@ import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,type ViewOp,type Vie
 import {executeViewBatch,preserveWorkspaceEdits} from '../../../packages/workspace-commands/src/index.js';
 
 type ExchangeState={raw:PortablePackV2;baseline:PortablePack};
-export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];exchangeState?:ExchangeState};
+export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];exchangeState?:ExchangeState;localSnapshotSession?:1};
 export type WorkspaceViewEdit=ViewOp|'undo'|'redo';
 export const contextReferences=(snapshot:GraphSnapshot)=>({
   recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys()),
@@ -72,6 +72,7 @@ function withRenderer(key:string,value:string):string{
 }
 const RECENT_WORKSPACE='mailuo.recent-workspace.v1';
 const WORKSPACE_METADATA_PREFIX='metadata:workspace:';
+export const LOCAL_SNAPSHOT_PREFIX='local-snapshot:v1:';
 export function showWorkspaceStart(){
   return !workspaceId&&!params.has('pack')&&!params.has('resume')&&
     !params.has('renderer')&&params.get('shared-workspace')!=='1';
@@ -115,7 +116,7 @@ export async function listSavedWorkspaces():Promise<SavedWorkspaceLink[]>{
       request.onerror=()=>reject(request.error);
     });
     const entries=keys.flatMap(key=>{
-      if(typeof key!=='string'||key.startsWith(WORKSPACE_METADATA_PREFIX))return [];
+      if(typeof key!=='string'||key.startsWith(WORKSPACE_METADATA_PREFIX)||key.startsWith(LOCAL_SNAPSHOT_PREFIX))return [];
       if(key==='state')return [{key,href:withRenderer('resume','1'),fallback:'原本地工作区'}];
       if(/^workspace:[A-Za-z0-9-]{1,80}$/.test(key))return [{key,href:withRenderer('workspace',key.slice('workspace:'.length)),fallback:'未命名工作区'}];
       const pack=resolvePackName(key.startsWith('pack:')?key.slice('pack:'.length):key);
@@ -195,22 +196,37 @@ function readContextVersions(raw:unknown):ResearchContextDocument[]|undefined{
   if(keys.size!==versions.length)throw Error('duplicate context version');
   return versions;
 }
-type SavedWorkspace={
+// Parsing an omitted claim provenance creates [], which the parser itself
+// rejects on re-entry. Omission is the equivalent valid input in that case.
+function contextValidationInput(items:ResearchContextDocument[]):ResearchContextDocument[]{
+  return items.map(item=>{
+    const copy=structuredClone(item);
+    if(Array.isArray(copy.claims))for(const claim of copy.claims)if(Array.isArray(claim.provenance)&&claim.provenance.length===0)
+      delete (claim as {provenance?:unknown}).provenance;
+    return copy;
+  });
+}
+export type SavedWorkspace={
   id?:string;implicitView?:boolean;
   session:ReturnType<WorkspaceEditor['exportSession']>;
   viewSession:ViewSession;otherViewSessions?:ViewSession[];activeViewIndex?:number;
   organization?:DataOrganization|null;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];
   exchangeState?:ExchangeState;
+  localSnapshotSession?:1;
 };
 let pendingSave=Promise.resolve();
+/** Wait for saves already queued in this browser instance. Other tabs are checked by the snapshot transaction. */
+export function waitForLocalWorkspaceSaves():Promise<void>{return pendingSave;}
+export const localWorkspaceKey=KEY;
+export const localWorkspaceMetadataPrefix=WORKSPACE_METADATA_PREFIX;
 export function saveLocal(workspace:Workspace,key=KEY,displayName?:string):Promise<void>{
-  const data:SavedWorkspace={
+  const data:SavedWorkspace=workspace.localSnapshotSession===1?{...captureLocalWorkspace(workspace),localSnapshotSession:1}:{
     id:workspace.id,implicitView:workspace.implicitView,
     session:workspace.editor.exportSession(),viewSession:workspace.viewEditor.exportSession(),
     organization:workspace.organization??null,contexts:workspace.contexts??[],contextVersions:workspace.contextVersions,
   };
-  if(workspace.exchangeState)data.exchangeState=workspace.exchangeState;
-  if(workspace.viewEditors.length>1){
+  if(workspace.localSnapshotSession!==1&&workspace.exchangeState)data.exchangeState=workspace.exchangeState;
+  if(workspace.localSnapshotSession!==1&&workspace.viewEditors.length>1){
     data.activeViewIndex=workspace.viewEditors.indexOf(workspace.viewEditor);
     data.otherViewSessions=workspace.viewEditors.filter(editor=>editor!==workspace.viewEditor).map(editor=>editor.exportSession());
   }
@@ -255,6 +271,13 @@ export async function restoreLocal():Promise<Workspace|null>{
   });db.close();
   if(!stored)return null;
   const value=stored as SavedWorkspace;
+  if(Object.hasOwn(value,'localSnapshotSession')){
+    if(value.localSnapshotSession!==1)throw Error('unsupported local snapshot session version');
+    const {localSnapshotSession:_,...session}=value;
+    const {validateLocalSnapshotSession}=await import('./local-snapshots.js');
+    await validateLocalSnapshotSession(session);
+    return workspaceFromLocalSession(session);
+  }
   const viewEditor=ViewEditor.restoreSession(value.viewSession);
   const viewEditors=(value.otherViewSessions??[]).map(session=>ViewEditor.restoreSession(session));
   const activeIndex=value.activeViewIndex??0;
@@ -275,19 +298,68 @@ export async function restoreLocal():Promise<Workspace|null>{
     }catch{/* offline cache keeps working without data organisation/contexts */}
   }
   const view=viewEditor.view;
-  if(value.contexts!==undefined)contexts=parseResearchContextDocuments(value.contexts,contextReferences(editor.snapshot));
+  if(value.contexts!==undefined)contexts=parseResearchContextDocuments(contextValidationInput(value.contexts),contextReferences(editor.snapshot));
   return {id:value.id??legacyPack??'local.workspace',implicitView:value.implicitView??false,
     editor,view,viewEditor,viewEditors,presentation:workspacePresentation(editor,view),organization,contexts,
-    contextVersions:readContextVersions(value.contextVersions),exchangeState:value.exchangeState};
+    contextVersions:readContextVersions(value.contextVersions===undefined?undefined:contextValidationInput(value.contextVersions)),exchangeState:value.exchangeState};
 }
-function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
+export function openLocalWorkspaceDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
   const request=indexedDB.open(STORE,1);
   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('workspaces'))request.result.createObjectStore('workspaces');};
   request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
 });}
+const openDb=openLocalWorkspaceDb;
 export function serializeWorkspace(ws:Workspace){
   const views=ws.implicitView&&!ws.viewEditor.canUndo?[]:ws.viewEditors.map(editor=>editor.view);
   return {...exportPack(ws.id,ws.editor.snapshot,ws.editor.schema,views,ws.contexts??[]),organization:ws.organization,contextVersions:ws.contextVersions};
+}
+function checkLocalSessionValue(value:unknown,path:string,ancestors=new Set<object>()):void{
+  if(value===undefined||value===null||['string','boolean','number'].includes(typeof value))return;
+  if(typeof value!=='object')throw Error(`unsupported local session value: ${path}`);
+  if(ancestors.has(value))throw Error(`cyclic local session value: ${path}`);
+  if(!Array.isArray(value)&&Object.getPrototypeOf(value)!==Object.prototype)throw Error(`unsupported local session object: ${path}`);
+  if(Object.getOwnPropertySymbols(value).length)throw Error(`unsupported local session symbol: ${path}`);
+  ancestors.add(value);
+  for(const [key,descriptor] of Object.entries(Object.getOwnPropertyDescriptors(value))){
+    if(Array.isArray(value)&&key==='length')continue;
+    if(!descriptor.enumerable||!('value' in descriptor))throw Error(`unsupported local session property: ${path}[${JSON.stringify(key)}]`);
+    checkLocalSessionValue(descriptor.value,`${path}[${JSON.stringify(key)}]`,ancestors);
+  }
+  ancestors.delete(value);
+}
+/** Capture a self-contained, independent session, including every view's undo/redo history. */
+export function captureLocalWorkspace(ws:Workspace):SavedWorkspace{
+  const activeViewIndex=ws.viewEditors.indexOf(ws.viewEditor);
+  if(activeViewIndex<0||ws.viewEditors.filter(editor=>editor===ws.viewEditor).length!==1)throw Error('invalid active view');
+  const data:SavedWorkspace={id:ws.id,implicitView:ws.implicitView,
+    session:ws.editor.exportSession(),viewSession:ws.viewEditor.exportSession(),
+    otherViewSessions:ws.viewEditors.filter(editor=>editor!==ws.viewEditor).map(editor=>editor.exportSession()),activeViewIndex};
+  if(ws.organization!==undefined)data.organization=ws.organization;
+  if(ws.contexts!==undefined)data.contexts=ws.contexts;
+  if(ws.contextVersions!==undefined)data.contextVersions=ws.contextVersions;
+  if(ws.exchangeState!==undefined)data.exchangeState=ws.exchangeState;
+  checkLocalSessionValue(data,'session');
+  return structuredClone(data);
+}
+/** Rehydrate a captured session without fetching or upgrading a built-in pack. */
+export function workspaceFromLocalSession(value:SavedWorkspace):Workspace{
+  if(typeof value.id!=='string'||!value.id.trim()||typeof value.implicitView!=='boolean')throw Error('invalid local workspace identity');
+  const viewEditor=ViewEditor.restoreSession(value.viewSession);
+  const viewEditors=(value.otherViewSessions??[]).map(session=>ViewEditor.restoreSession(session));
+  const activeIndex=value.activeViewIndex??0;
+  if(!Number.isInteger(activeIndex)||activeIndex<0||activeIndex>viewEditors.length)throw Error('invalid saved view index');
+  viewEditors.splice(activeIndex,0,viewEditor);
+  if(new Set(viewEditors.map(editor=>editor.view.id)).size!==viewEditors.length)throw Error('duplicate saved view id');
+  const editor=WorkspaceEditor.restoreSession(value.session),view=viewEditor.view;
+  // The context parser emits [] for an omitted claim provenance, but rejects
+  // that same [] as input. Validate the equivalent omitted form and retain the
+  // exact captured session, including opaque fields and optional properties.
+  if(value.contexts!==undefined)parseResearchContextDocuments(contextValidationInput(value.contexts),contextReferences(editor.snapshot));
+  if(value.contextVersions!==undefined)readContextVersions(contextValidationInput(value.contextVersions));
+  const contexts=structuredClone(value.contexts),contextVersions=structuredClone(value.contextVersions);
+  return {id:value.id,implicitView:value.implicitView,editor,view,viewEditor,viewEditors,
+    presentation:workspacePresentation(editor,view),organization:value.organization??undefined,contexts,
+    contextVersions,exchangeState:value.exchangeState,localSnapshotSession:1};
 }
 function workspaceFromImported(imported:ReturnType<typeof importPack>):Workspace{
   let contexts:ResearchContextDocument[]|undefined;

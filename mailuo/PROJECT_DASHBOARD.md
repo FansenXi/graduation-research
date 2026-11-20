@@ -10,6 +10,10 @@
 
 引文已合入集成候选。主画布可查旧版、核对新位置、按摘录登记及导出恢复。旧工作区可创建支持正文版本的副本，从首页按名称分别打开副本或原件。独立测试确认系统自动匹配与人工确认可区分。共享引文编辑和本地统一版本历史仍待验。[P05 #56](https://github.com/FansenXi/graduation-research/issues/56) · [引文 PR #68](https://github.com/FansenXi/graduation-research/pull/68) · [复现步骤](docs/acceptance/CITATION_V2_HANDOFF.md)
 
+当前候选的通用层间对应可按名称设置。沿下层探索后，滚轮缩小按当前对应返回，“总体”只调整当前图面的观察范围。真实二维、三维复验覆盖落点及历史返回。重叠关系可用名称、图层与角色分别查询，诊断模式用于查看内部身份和运行参数。[层间导航 PR #70](https://github.com/FansenXi/graduation-research/pull/70) · [缩放 PR #73](https://github.com/FansenXi/graduation-research/pull/73) · [键盘查线 PR #74](https://github.com/FansenXi/graduation-research/pull/74) · [诊断 PR #75](https://github.com/FansenXi/graduation-research/pull/75)
+
+普通浏览器工作区的命名快照通过独立操作验收。可预览差异、恢复到新工作区、撤销重做，并从首页继续原工作区；快照 ZIP 可通过菜单导入到独立工作区。Windows Edge 的桌面回归通过摆钟、望远镜与第谷入口、证据查看及跨尺度返回，含桌面视口的模拟双指。390 × 844 视口中未能在限定时间出现摆钟证据链接，手机验收保持在后续队列。[快照 PR #76](https://github.com/FansenXi/graduation-research/pull/76) · [浏览器验收](docs/acceptance/EDITOR_FREEZE_MATRIX.md)
+
 关系线样式已在生产二维和三维通过独立选取、单分支加粗及 ZIP 重开，合并引文后的生产构建复跑通过。运行证据含同一端点重叠分支、单项覆盖、错误输入、撤销和共享数据对账。后续补节点字段标签、交叠线图形辨识及三维遮挡。[关系样式 PR #71](https://github.com/FansenXi/graduation-research/pull/71)
 
 层间对应可按名称选择上下层显示，读者能从新的细节焦点回映，并通过历史返回。中心已在二维和三维跑通按钮路径，独立验收与滚轮行为逐项记录。[层间对应 #69](https://github.com/FansenXi/graduation-research/issues/69) · [导航 PR #70](https://github.com/FansenXi/graduation-research/pull/70)

@@ -699,7 +699,7 @@ async function verifySpatialNavigation(browser,hasTouch=false,mobile=false){
     await verifySpatialInterruption(browser);
     await verifySpatialNavigation(browser);
     await verifySpatialNavigation(browser,true);
-    await verifySpatialNavigation(browser,true,true);
+    if(!process.argv.includes('--desktop-only'))await verifySpatialNavigation(browser,true,true);
     await verifySharedRecordNavigation(browser);
     await verifySharedRecordNavigation(browser,'3d');
     await verifyTelescopeRegression(browser);
