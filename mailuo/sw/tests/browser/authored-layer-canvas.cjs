@@ -160,6 +160,17 @@ async function run(){
     assert.deepEqual(filtered.nodes.find(node=>node.renderId===nodeB).projectionPosition,
       initial.nodes.find(node=>node.renderId===nodeB).projectionPosition);
     assert.equal(await canvas.evaluate(element=>element.isConnected),true);
+    await layers.getByRole('button',{name:'通信',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已显示「通信」'}).waitFor();
+    await page.waitForFunction(ids=>ids.every(id=>window.__spatialDebug?.diagnose()?.nodes
+      .some(node=>node.renderId===id&&node.frame?.weight>.99&&node.screen.inFront)),[nodeA,letterHub]);
+    await clickBranch(letterHub,nodeA);
+    await choices.getByRole('button',{name:'通信别名 · 通信 · 发件人',exact:true}).click();
+    await page.getByRole('region',{name:'选中关系'}).getByText('通信来源',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'关闭关系详情'}).click();
+    await layers.getByRole('button',{name:'通信',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'已隐藏「通信」'}).waitFor();
+    await page.waitForFunction(id=>!window.__spatialDebug?.diagnose()?.nodes.some(node=>node.renderId===id),letterHub);
     const pending=page.waitForEvent('download');
     await page.getByRole('button',{name:'导出 ZIP',exact:true}).click();
     const download=await pending;

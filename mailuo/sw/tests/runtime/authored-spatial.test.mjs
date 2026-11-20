@@ -44,6 +44,28 @@ test('two layers use separate fixed positions and retain relation and branch ide
   assert.equal(graph.relations.get('relation:letter').fields.alias,'通信别名');
 });
 
+test('each layer retains its own nodes and relation branches when hidden and shown again',async()=>{
+  const view=clone(base.views[0]),before=clone(view),prepared=await prepare(view);
+  const showOnly=hidden=>composePreparedAuthoredSpatial(prepared,{sessionHiddenLayerIds:new Set([hidden])});
+  const visible=(result,kind)=>result.graph.nodes.filter(node=>node.kind===kind);
+  const letters=showOnly('layer:people');
+  assert.deepEqual(visible(letters,'record').map(node=>node.nodeDisplayId).sort(),['node:a:letters','node:b:letters']);
+  assert.deepEqual(letters.graph.edges.map(edge=>[edge.displayId,edge.branchId]).sort(),[
+    ['display:letter:letters','author'],['display:letter:letters','recipient'],['display:letter:letters','sender'],
+  ]);
+  assert.ok(letters.projection.edges.every(edge=>edge.layerId==='layer:letters'));
+  const people=showOnly('layer:letters');
+  assert.deepEqual(visible(people,'record').map(node=>node.nodeDisplayId).sort(),['node:a:people','node:b:people']);
+  assert.deepEqual(people.graph.edges.map(edge=>[edge.displayId,edge.branchId]).sort(),[
+    ['display:letter:people','author'],['display:letter:people','recipient'],['display:letter:people','sender'],
+  ]);
+  assert.ok(people.projection.edges.every(edge=>edge.layerId==='layer:people'));
+  const restored=composePreparedAuthoredSpatial(prepared);
+  assert.equal(visible(restored,'record').length,4);
+  assert.equal(restored.projection.edges.length,6);
+  assert.deepEqual(view,before,'temporary visibility must not modify the saved layer contents');
+});
+
 test('automatic positions are deterministic and selection or filtering reuses one ELK layout',async()=>{
   const original=layeredLayout.layout;let calls=0;
   layeredLayout.layout=async input=>{calls++;return original(input);};

@@ -2,14 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {importPack} from '../../dist/package-io/src/index.js';
+import {ViewEditor} from '../../dist/view-engine/src/index.js';
 import {prepareAuthoredStyles} from '../../dist/presentation-engine/src/authored-styles.js';
 import * as commands from '../../dist/workspace-commands/src/index.js';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 function ids(){const n=new Map();return kind=>{const next=(n.get(kind)??0)+1;n.set(kind,next);return `copy:${kind}:${next}`;};}
-function plan(workspace,selected,targets,citations=[]){
+function plan(workspace,selected,targets,citations=[],recordLabels,resolutions){
   assert.equal(typeof commands.planSelectedLayerCopy,'function','copy needs a shared preview contract');
-  return commands.planSelectedLayerCopy(workspace.views[0],importPack(workspace).editor.snapshot,{selectedNodeDisplayIds:selected,targets,citations},ids());
+  return commands.planSelectedLayerCopy(workspace.views[0],importPack(workspace).editor.snapshot,{selectedNodeDisplayIds:selected,targets,citations,recordLabels,resolutions},ids());
 }
 const target={sourceLayerId:'layer:letters',newLayer:{id:'layer:copy',name:'通信副本',visible:true}};
 
@@ -102,6 +103,10 @@ test('customized styles follow copied node and relation displays while original 
     {fill:'#112233',stroke:'#123456',shape:'square'});
   assert.deepEqual(resolved.resolveEdge({displayId:'copy:relation-display:1',branchId:'copy:branch:1'}).style,
     {widthPx:2,color:'#778899',line:'dashed'});
+  const staged=commands.stageSelectedLayerCopy(importPack(workspace).editor,new ViewEditor(workspace.views[0]),p,[]);
+  const undone=commands.stageCoordinatedLayerHistory(staged.editor,staged.viewEditor,staged.historyEntry,'undo');
+  assert.deepEqual(undone.viewEditor.view.authoredStyles,before);
+  assert.equal(undone.editor.snapshot.relations.has('copy:relation:1'),false);
   assert.deepEqual(workspace.views[0].authoredStyles,before);
 });
 
@@ -111,3 +116,110 @@ test('an unknown style format prevents copying until its contents can be preserv
   assert.equal(p.canCommit,false);assert.deepEqual(p.operations,[]);
   assert.deepEqual(p.conflicts,[{kind:'style-copy-not-supported'}]);
 });
+
+test('copying into an existing layer preserves its contents and places new displays automatically',()=>{
+  const workspace=structuredClone(fixture);
+  workspace.schema.recordTypes[0].fields[0].required=true;
+  workspace.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});
+  const config=workspace.views[0].authoredDisplay;
+  config.layers.push({id:'layer:target',name:'目标',visible:true});
+  config.nodeDisplays.push({id:'node:c:target',entityId:'person:c',layerId:'layer:target',position:{x:10,y:20},fixed:true});
+  const before=structuredClone(workspace);
+  const p=plan(workspace,['node:a:letters','node:b:letters'],[{sourceLayerId:'layer:letters',existingLayerId:'layer:target'}],[],
+    {'person:a':'甲','person:b':'乙','person:c':'丙'});
+  assert.equal(p.canCommit,true);assert.deepEqual(p.conflicts,[]);
+  const out=commands.prepareWorkspaceBatch(workspace,p.operations).workspace;
+  assert.deepEqual(out.views[0].authoredDisplay.layers,before.views[0].authoredDisplay.layers);
+  assert.deepEqual(out.views[0].authoredDisplay.nodeDisplays.find(item=>item.id==='node:c:target'),config.nodeDisplays.at(-1));
+  for(const node of out.views[0].authoredDisplay.nodeDisplays.filter(item=>item.id.startsWith('copy:node-display:'))){
+    assert.equal(node.layerId,'layer:target');assert.equal(Object.hasOwn(node,'position'),false);assert.equal(node.fixed,false);
+  }
+  assert.deepEqual(out.records,before.records);assert.deepEqual(workspace,before);
+});
+
+test('duplicate identities and distinct records with the same name require an explicit resolution',()=>{
+  const workspace=structuredClone(fixture),config=workspace.views[0].authoredDisplay;
+  workspace.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'甲'}});
+  config.layers.push({id:'layer:target',name:'目标',visible:true});
+  config.nodeDisplays.push({id:'node:a:target',entityId:'person:a',layerId:'layer:target'});
+  config.nodeDisplays.push({id:'node:c:target',entityId:'person:c',layerId:'layer:target'});
+  const p=plan(workspace,['node:a:letters','node:b:letters'],[{sourceLayerId:'layer:letters',existingLayerId:'layer:target'}],[],
+    {'person:a':'甲','person:b':'乙','person:c':'甲'});
+  assert.equal(p.canCommit,false);assert.deepEqual(p.operations,[]);
+  assert.deepEqual(p.conflicts,[
+    {kind:'duplicate-target',sourceDisplayId:'node:a:letters',existingDisplayIds:['node:a:target']},
+    {kind:'name-collision',sourceDisplayId:'node:a:letters',existingDisplayIds:['node:c:target']},
+  ]);
+  assert.throws(()=>plan(workspace,['node:a:letters'],[{sourceLayerId:'layer:letters',existingLayerId:'layer:target'}]),/label|name/i);
+});
+
+test('two source layers targeting the same existing layer detect collisions between the proposed copies',()=>{
+  const workspace=structuredClone(fixture);
+  workspace.views[0].authoredDisplay.layers.push({id:'layer:target',name:'目标',visible:true});
+  const p=plan(workspace,['node:a:letters','node:a:people'],[
+    {sourceLayerId:'layer:letters',existingLayerId:'layer:target'},
+    {sourceLayerId:'layer:people',existingLayerId:'layer:target'},
+  ],[],{'person:a':'甲'});
+  assert.equal(p.canCommit,false);
+  assert.deepEqual(p.conflicts,[{kind:'duplicate-target',sourceDisplayId:'node:a:people',existingDisplayIds:['copy:node-display:1']}]);
+  assert.deepEqual(p.operations,[]);
+});
+
+test('the author can reuse the same target display or keep a second display for the same object',()=>{
+  const workspace=structuredClone(fixture),config=workspace.views[0].authoredDisplay;
+  workspace.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'甲'}});
+  config.layers.push({id:'layer:target',name:'目标',visible:true});
+  config.nodeDisplays.push({id:'node:a:target',entityId:'person:a',layerId:'layer:target',position:{x:40,y:50}});
+  config.nodeDisplays.push({id:'node:c:target',entityId:'person:c',layerId:'layer:target'});
+  const targets=[{sourceLayerId:'layer:letters',existingLayerId:'layer:target'}],labels={'person:a':'甲','person:b':'乙','person:c':'甲'};
+  const reuse=plan(workspace,['node:a:letters','node:b:letters'],targets,[],labels,{'node:a:letters':{kind:'reuse-display',displayId:'node:a:target'}});
+  assert.equal(reuse.canCommit,true);assert.deepEqual(reuse.conflicts,[]);
+  const reused=commands.prepareWorkspaceBatch(workspace,reuse.operations).workspace.views[0].authoredDisplay;
+  assert.deepEqual(reused.nodeDisplays.find(item=>item.id==='node:a:target'),config.nodeDisplays.find(item=>item.id==='node:a:target'));
+  assert.equal(reused.nodeDisplays.filter(item=>item.layerId==='layer:target'&&item.entityId==='person:a').length,1);
+  assert.equal(reused.relationDisplays.at(-1).branches.find(item=>item.role==='sender').nodeDisplayId,'node:a:target');
+  const keep=plan(workspace,['node:a:letters','node:b:letters'],targets,[],labels,{'node:a:letters':{kind:'keep-both'}});
+  assert.equal(keep.canCommit,true);
+  const kept=commands.prepareWorkspaceBatch(workspace,keep.operations).workspace.views[0].authoredDisplay;
+  assert.equal(kept.nodeDisplays.filter(item=>item.layerId==='layer:target'&&item.entityId==='person:a').length,2);
+  const namesake=plan(workspace,['node:a:letters','node:b:letters'],targets,[],labels,{'node:a:letters':{kind:'reuse-display',displayId:'node:c:target'}});
+  assert.equal(namesake.canCommit,false);assert.deepEqual(namesake.conflicts,[{kind:'identity-merge-not-supported',sourceDisplayId:'node:a:letters',targetDisplayId:'node:c:target'}]);
+});
+
+test('a prepared copy commits graph and view together and one undo restores both',()=>{
+  assert.equal(typeof commands.stageSelectedLayerCopy,'function');
+  const {editor}=importPack(fixture),viewEditor=new ViewEditor(fixture.views[0]);
+  const preview=plan(fixture,['node:a:letters','node:b:letters'],[target]);
+  const staged=commands.stageSelectedLayerCopy(editor,viewEditor,preview,[]);
+  assert.ok(staged.editor.snapshot.relations.has('copy:relation:1'));
+  assert.ok(staged.viewEditor.view.authoredDisplay.layers.some(layer=>layer.id==='layer:copy'));
+  assert.equal(editor.snapshot.relations.has('copy:relation:1'),false);
+  const undone=commands.stageCoordinatedLayerHistory(staged.editor,staged.viewEditor,staged.historyEntry,'undo');
+  assert.equal(undone.editor.snapshot.relations.has('copy:relation:1'),false);
+  assert.deepEqual(undone.viewEditor.view,fixture.views[0]);
+});
+
+test('a stale view, graph or citation index cannot commit an old copy preview',()=>{
+  const {editor}=importPack(fixture),viewEditor=new ViewEditor(fixture.views[0]);
+  const preview=plan(fixture,['node:a:letters','node:b:letters'],[target]);
+  const alteredView=ViewEditor.restoreSession(viewEditor.exportSession());
+  alteredView.transact([{type:'position.set',id:'person:a',x:300,y:200}]);
+  assert.throws(()=>commands.stageSelectedLayerCopy(editor,alteredView,preview,[]),/stale|changed/i);
+  const alteredGraph=importPack(fixture).editor;
+  alteredGraph.transact([{type:'record.upsert',value:{...fixture.records[0],fields:{name:'新甲'}}}]);
+  assert.throws(()=>commands.stageSelectedLayerCopy(alteredGraph,viewEditor,preview,[]),/stale|changed/i);
+  const newCitation={id:'citation:new',target:{kind:'relation',id:'relation:letter'}};
+  assert.throws(()=>commands.stageSelectedLayerCopy(editor,viewEditor,preview,[newCitation]),/stale|changed/i);
+  assert.deepEqual(viewEditor.view,fixture.views[0]);assert.equal(editor.snapshot.relations.size,1);
+});
+
+test('a selection with no internal relation has one view-only undo step',()=>{
+  const {editor}=importPack(fixture),viewEditor=new ViewEditor(fixture.views[0]);
+  const preview=plan(fixture,['node:a:letters'],[target]);
+  const staged=commands.stageSelectedLayerCopy(editor,viewEditor,preview,[]);
+  assert.equal(staged.historyEntry,undefined);
+  assert.deepEqual(staged.editor.exportSession(),editor.exportSession());
+  assert.equal(staged.viewEditor.undo(),true);assert.deepEqual(staged.viewEditor.view,fixture.views[0]);
+});
+
+test.todo('clipboard rejects a changed selection without treating layer visibility as a content edit');

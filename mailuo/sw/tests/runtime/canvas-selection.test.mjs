@@ -27,3 +27,9 @@ test('unlayered records use their record identity without merging distinct rende
   assert.deepEqual(select([legacy],first,'toggle'),[legacy,first]);
   assert.deepEqual(select([legacy],{recordId:'person:a'},'toggle'),[]);
 });
+test('the selected display identity remains available when its layer is hidden later',()=>{
+  const appearance={recordId:'person:a',renderId:'render:a:layer-0',nodeDisplayId:'display:a:layer-0'};
+  const selection=select([],appearance,'replace');
+  assert.deepEqual(select(selection,other,'toggle'),[appearance,other]);
+  assert.equal(selection[0].nodeDisplayId,'display:a:layer-0');
+});

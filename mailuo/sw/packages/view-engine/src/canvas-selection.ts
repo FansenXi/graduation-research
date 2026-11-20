@@ -1,5 +1,5 @@
 /** An object and, when available, its concrete appearance in the active view. */
-export interface CanvasSelectionItem {recordId:string;renderId?:string;}
+export interface CanvasSelectionItem {recordId:string;renderId?:string;nodeDisplayId?:string;}
 export type CanvasSelectionMode='replace'|'toggle';
 const key=(item:CanvasSelectionItem)=>JSON.stringify(item.renderId?['display',item.renderId]:['record',item.recordId]);
 

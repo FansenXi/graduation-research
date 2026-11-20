@@ -1,25 +1,37 @@
-import type {EditOperation} from '../../command-engine/src/index.js';
+import {WorkspaceEditor,type EditOperation} from '../../command-engine/src/index.js';
 import type {AuthoredLayer,AuthoredRelationDisplay,AuthoredStylesConfig,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles,ViewEditor} from '../../view-engine/src/index.js';
+import {sameValue} from './value-equality.js';
+import type {CoordinatedLayerHistoryEntry} from './layer-authoring.js';
 
 export type CopyIdKind='node-display'|'relation'|'relation-display'|'branch'|'transition'|'node-style-rule'|'edge-style-rule';
 export type CopyIdFactory=(kind:CopyIdKind,originalId:string)=>string;
 export interface SelectedLayerCopyInput {
   selectedNodeDisplayIds:string[];
-  targets:{sourceLayerId:string;newLayer:AuthoredLayer}[];
+  targets:({sourceLayerId:string;newLayer:AuthoredLayer;existingLayerId?:never}|{sourceLayerId:string;existingLayerId:string;newLayer?:never})[];
   /** Complete citation index, including an empty array for a workspace with no citations. */
   citations:readonly {id:string;target:{kind:'record'|'relation';id:string}}[];
+  /** User-visible labels are required when an existing target can contain distinct namesakes. */
+  recordLabels?:Readonly<Record<string,string>>;
+  resolutions?:Readonly<Record<string,{kind:'keep-both'}|{kind:'reuse-display';displayId:string}>>;
 }
-export type SelectedLayerCopyConflict={kind:'citation-copy-not-supported';relationId:string;citationIds:string[]}|{kind:'style-copy-not-supported'};
+export type SelectedLayerCopyConflict={kind:'citation-copy-not-supported';relationId:string;citationIds:string[]}|{kind:'style-copy-not-supported'}|
+  {kind:'duplicate-target'|'name-collision';sourceDisplayId:string;existingDisplayIds:string[]}|
+  {kind:'position-metadata-not-supported';sourceDisplayId:string}|{kind:'transition-same-target';transitionId:string}|
+  {kind:'identity-merge-not-supported';sourceDisplayId:string;targetDisplayId:string};
 export interface SelectedLayerCopyPreview {
-  nodes:{sourceDisplayId:string;newDisplayId:string;recordId:string;targetLayerId:string}[];
+  nodes:{sourceDisplayId:string;newDisplayId:string;recordId:string;targetLayerId:string;reused?:true}[];
   relations:{sourceDisplayId:string;sourceRelationId:string;newRelationId:string;newDisplayId:string}[];
   excludedRelationDisplayIds:string[];conflicts:SelectedLayerCopyConflict[];canCommit:boolean;
   operations:(EditOperation|{type:'view.edit';viewId:string;operations:{type:'view.setting';key:string;value:unknown}[]})[];
+  baseline:{view:ViewDefinition;graph:ReturnType<typeof graphBaseline>;citations:SelectedLayerCopyInput['citations']};
 }
 
-/** Preview copying selected layer content to newly created layers in the same workspace. */
-export function planSelectedLayerCopy(view:ViewDefinition,graph:Pick<GraphSnapshot,'records'|'relations'>,
+function graphBaseline(graph:GraphSnapshot){return {revision:graph.revision,records:[...graph.records.values()],
+  relations:[...graph.relations.values()],sources:[...graph.sources.values()]};}
+
+/** Preview copying selected layer content within the same workspace. */
+export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
   input:SelectedLayerCopyInput,createId:CopyIdFactory):SelectedLayerCopyPreview {
   const inspected=inspectAuthoredDisplay(view);
   if(inspected.status!=='authored')throw Error('a supported layer configuration is required');
@@ -27,18 +39,35 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:Pick<GraphSnapsh
   if(!Array.isArray(input.selectedNodeDisplayIds)||!input.selectedNodeDisplayIds.length||
     new Set(input.selectedNodeDisplayIds).size!==input.selectedNodeDisplayIds.length)throw Error('select distinct node displays');
   if(!Array.isArray(input.targets)||!Array.isArray(input.citations))throw Error('copy requires targets and a complete citation index');
+  if(input.resolutions!==undefined){
+    if(!input.resolutions||typeof input.resolutions!=='object'||Array.isArray(input.resolutions))throw Error('invalid copy resolutions');
+    for(const [id,resolution] of Object.entries(input.resolutions)){
+      if(!input.selectedNodeDisplayIds.includes(id)||!resolution||typeof resolution!=='object'||
+        resolution.kind==='keep-both'&&Object.keys(resolution).some(key=>key!=='kind')||
+        resolution.kind==='reuse-display'&&(typeof resolution.displayId!=='string'||!resolution.displayId.trim()||Object.keys(resolution).some(key=>key!=='kind'&&key!=='displayId'))||
+        !['keep-both','reuse-display'].includes(resolution.kind))throw Error('invalid copy resolution');
+    }
+  }
   for(const citation of input.citations)if(!citation||typeof citation.id!=='string'||!citation.id.trim()||!citation.target||
     !['record','relation'].includes(citation.target.kind)||typeof citation.target.id!=='string'||!citation.target.id.trim())
     throw Error('invalid citation index');
   const selected=input.selectedNodeDisplayIds.map(id=>config.nodeDisplays.find(node=>node.id===id));
   if(selected.some(node=>!node))throw Error('selected node display is missing');
-  const targets=new Map<string,AuthoredLayer>(),layerIds=new Set(config.layers.map(layer=>layer.id));
+  const targets=new Map<string,{layer:AuthoredLayer;isNew:boolean}>(),layerIds=new Set(config.layers.map(layer=>layer.id));
   for(const target of input.targets){
-    const layer=target.newLayer;
     if(!config.layers.some(item=>item.id===target.sourceLayerId)||targets.has(target.sourceLayerId))throw Error('unknown or duplicate source layer');
-    if(!layer||typeof layer.id!=='string'||!layer.id.trim()||typeof layer.name!=='string'||!layer.name.trim()||
-      typeof layer.visible!=='boolean'||layerIds.has(layer.id))throw Error('invalid or duplicate target layer');
-    layerIds.add(layer.id);targets.set(target.sourceLayerId,structuredClone(layer));
+    if(target.newLayer!==undefined&&target.existingLayerId!==undefined||target.newLayer===undefined&&target.existingLayerId===undefined)
+      throw Error('choose exactly one target layer');
+    if(target.newLayer){
+      const layer=target.newLayer;
+      if(typeof layer.id!=='string'||!layer.id.trim()||typeof layer.name!=='string'||!layer.name.trim()||
+        typeof layer.visible!=='boolean'||layerIds.has(layer.id))throw Error('invalid or duplicate target layer');
+      layerIds.add(layer.id);targets.set(target.sourceLayerId,{layer:structuredClone(layer),isNew:true});
+    }else{
+      const layer=config.layers.find(item=>item.id===target.existingLayerId);
+      if(!layer)throw Error('unknown target layer');
+      targets.set(target.sourceLayerId,{layer:structuredClone(layer),isNew:false});
+    }
   }
   if(new Set(selected.map(node=>node!.layerId)).size!==targets.size||selected.some(node=>!targets.has(node!.layerId)))
     throw Error('each selected source layer requires exactly one target');
@@ -58,17 +87,49 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:Pick<GraphSnapsh
     used[kind].add(value);return value;
   };
   const newNodes:AuthoredViewNodeDisplay[]=[],nodes:SelectedLayerCopyPreview['nodes']=[],nodeMap=new Map<string,string>();
+  const conflicts:SelectedLayerCopyConflict[]=[];
+  const normalizedLabel=(id:string)=>{
+    const label=input.recordLabels?.[id];
+    if(typeof label!=='string'||!label.trim())throw Error(`record name index is missing ${id}`);
+    return label.trim().normalize('NFC');
+  };
   for(const item of selected){
     const node=item!,target=targets.get(node.layerId)!;
     if(!graph.records.has(node.entityId))throw Error(`record ${node.entityId} is missing`);
+    let reusedId:string|undefined;
+    if(!target.isNew){
+      const name=normalizedLabel(node.entityId),existing=[...config.nodeDisplays,...newNodes].filter(other=>other.layerId===target.layer.id);
+      const duplicates=existing.filter(other=>other.entityId===node.entityId).map(other=>other.id);
+      const namesakes=existing.filter(other=>other.entityId!==node.entityId&&normalizedLabel(other.entityId)===name).map(other=>other.id);
+      const resolution=input.resolutions?.[node.id];
+      if(resolution?.kind==='reuse-display'){
+        const candidate=existing.find(other=>other.id===resolution.displayId);
+        if(!candidate||!duplicates.includes(candidate.id)&&!namesakes.includes(candidate.id))throw Error('chosen target display is not a duplicate or namesake');
+        if(candidate.entityId!==node.entityId)conflicts.push({kind:'identity-merge-not-supported',sourceDisplayId:node.id,targetDisplayId:candidate.id});
+        else reusedId=candidate.id;
+      }else if(resolution!==undefined&&resolution.kind!=='keep-both')throw Error('unknown copy resolution');
+      if(!resolution){
+        if(duplicates.length)conflicts.push({kind:'duplicate-target',sourceDisplayId:node.id,existingDisplayIds:duplicates});
+        if(namesakes.length)conflicts.push({kind:'name-collision',sourceDisplayId:node.id,existingDisplayIds:namesakes});
+      }
+      if(!reusedId&&node.position&&Object.keys(node.position).some(key=>key!=='x'&&key!=='y'))
+        conflicts.push({kind:'position-metadata-not-supported',sourceDisplayId:node.id});
+    }else if(input.resolutions?.[node.id]!==undefined)throw Error('new target layers do not have conflicts to resolve');
+    if(reusedId){
+      nodeMap.set(node.id,reusedId);
+      nodes.push({sourceDisplayId:node.id,newDisplayId:reusedId,recordId:node.entityId,targetLayerId:target.layer.id,reused:true});
+      continue;
+    }
     const id=nextId('node-display',node.id);nodeMap.set(node.id,id);
-    newNodes.push({...structuredClone(node),id,layerId:target.id});
-    nodes.push({sourceDisplayId:node.id,newDisplayId:id,recordId:node.entityId,targetLayerId:target.id});
+    const copy=structuredClone(node);
+    if(target.isNew)newNodes.push({...copy,id,layerId:target.layer.id});
+    else{const {position:_,...rest}=copy;newNodes.push({...rest,id,layerId:target.layer.id,fixed:false});}
+    nodes.push({sourceDisplayId:node.id,newDisplayId:id,recordId:node.entityId,targetLayerId:target.layer.id});
   }
   const relations:SelectedLayerCopyPreview['relations']=[],excludedRelationDisplayIds:string[]=[];
-  const relationDisplays:AuthoredRelationDisplay[]=[],graphOperations:EditOperation[]=[],conflicts:SelectedLayerCopyConflict[]=[];
+  const relationDisplays:AuthoredRelationDisplay[]=[],graphOperations:EditOperation[]=[];
   const displayMap=new Map<string,string>(),branchMap=new Map<string,string>();
-  if(styleInspection.status==='occupied')conflicts.push({kind:'style-copy-not-supported'});
+  if(styleInspection.status==='occupied'||styles&&[...targets.values()].some(target=>!target.isNew))conflicts.push({kind:'style-copy-not-supported'});
   for(const display of config.relationDisplays){
     const target=targets.get(display.layerId);
     if(!target||!display.branches.some(branch=>nodeMap.has(branch.nodeDisplayId)))continue;
@@ -86,7 +147,7 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:Pick<GraphSnapsh
     displayMap.set(display.id,newDisplayId);
     const {revision:_,...relationCopy}=structuredClone(relation);
     graphOperations.push({type:'relation.upsert',value:{...relationCopy,id:newRelationId}});
-    relationDisplays.push({...structuredClone(display),id:newDisplayId,relationId:newRelationId,layerId:target.id,
+    relationDisplays.push({...structuredClone(display),id:newDisplayId,relationId:newRelationId,layerId:target.layer.id,
       branches:display.branches.map(branch=>{
         const id=nextId('branch',branch.id);branchMap.set(JSON.stringify([display.id,branch.id]),id);
         return {...structuredClone(branch),id,nodeDisplayId:nodeMap.get(branch.nodeDisplayId)!};
@@ -97,27 +158,31 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:Pick<GraphSnapsh
   }
   const transitions=(config.transitions??[]).flatMap(route=>{
     const upper=nodeMap.get(route.upperNodeDisplayId),lower=nodeMap.get(route.lowerNodeDisplayId);
-    return upper&&lower?[{...structuredClone(route),id:nextId('transition',route.id),upperNodeDisplayId:upper,lowerNodeDisplayId:lower}]:[];
+    if(!upper||!lower)return [];
+    const allNodes=[...config.nodeDisplays,...newNodes];
+    const upperLayer=allNodes.find(node=>node.id===upper)!.layerId,lowerLayer=allNodes.find(node=>node.id===lower)!.layerId;
+    if(upperLayer===lowerLayer){conflicts.push({kind:'transition-same-target',transitionId:route.id});return [];}
+    return [{...structuredClone(route),id:nextId('transition',route.id),upperNodeDisplayId:upper,lowerNodeDisplayId:lower}];
   });
-  const next={...config,layers:[...config.layers,...targets.values()],nodeDisplays:[...config.nodeDisplays,...newNodes],
+  const next={...config,layers:[...config.layers,...[...targets.values()].filter(target=>target.isNew).map(target=>target.layer)],nodeDisplays:[...config.nodeDisplays,...newNodes],
     relationDisplays:[...config.relationDisplays,...relationDisplays],
     ...(config.transitions!==undefined||transitions.length?{transitions:[...config.transitions??[],...transitions]}:{})};
   let nextStyles:AuthoredStylesConfig|undefined;
   if(styles){
     const node=styles.node,edge=styles.edge;
     const nodeLayers=node?.layers?.flatMap(layer=>{
-      const target=targets.get(layer.layerId);return target?[{...structuredClone(layer),layerId:target.id}]:[];
+      const target=targets.get(layer.layerId);return target?.isNew?[{...structuredClone(layer),layerId:target.layer.id}]:[];
     });
     const edgeLayers=edge?.layers?.flatMap(layer=>{
-      const target=targets.get(layer.layerId);return target?[{...structuredClone(layer),layerId:target.id}]:[];
+      const target=targets.get(layer.layerId);return target?.isNew?[{...structuredClone(layer),layerId:target.layer.id}]:[];
     });
     const nodeRules=node?.rules?.flatMap(rule=>{
       const target=rule.match.layerId?targets.get(rule.match.layerId):undefined;
-      return target?[rule,{...structuredClone(rule),id:nextId('node-style-rule',rule.id),match:{...structuredClone(rule.match),layerId:target.id}}]:[rule];
+      return target?.isNew?[rule,{...structuredClone(rule),id:nextId('node-style-rule',rule.id),match:{...structuredClone(rule.match),layerId:target.layer.id}}]:[rule];
     });
     const edgeRules=edge?.rules?.flatMap(rule=>{
       const target=rule.match.layerId?targets.get(rule.match.layerId):undefined;
-      return target?[rule,{...structuredClone(rule),id:nextId('edge-style-rule',rule.id),match:{...structuredClone(rule.match),layerId:target.id}}]:[rule];
+      return target?.isNew?[rule,{...structuredClone(rule),id:nextId('edge-style-rule',rule.id),match:{...structuredClone(rule.match),layerId:target.layer.id}}]:[rule];
     });
     const nodeDisplays=node?.displays?.flatMap(display=>{
       const id=nodeMap.get(display.nodeDisplayId);return id?[{...structuredClone(display),nodeDisplayId:id}]:[];
@@ -140,5 +205,24 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:Pick<GraphSnapsh
   const viewOperations=[{type:'view.setting' as const,key:AUTHORED_DISPLAY_KEY,value:next},
     ...(nextStyles?[{type:'view.setting' as const,key:AUTHORED_STYLES_KEY,value:nextStyles}]:[])];
   const operations=conflicts.length?[]:[...graphOperations,{type:'view.edit' as const,viewId:view.id,operations:viewOperations}];
-  return {nodes,relations,excludedRelationDisplayIds,conflicts,canCommit:!conflicts.length,operations};
+  const baseline=structuredClone({view,graph:graphBaseline(graph),citations:input.citations});
+  return {nodes,relations,excludedRelationDisplayIds,conflicts,canCommit:!conflicts.length,operations,baseline};
+}
+
+/** Stage an already-previewed copy only if graph, view and citations still match that preview. */
+export function stageSelectedLayerCopy(current:WorkspaceEditor,currentView:ViewEditor,plan:SelectedLayerCopyPreview,citations:SelectedLayerCopyInput['citations']){
+  if(!plan.canCommit||plan.conflicts.length||!plan.operations.length)throw Error('copy preview has unresolved conflicts');
+  const beforeGraph=current.snapshot,beforeView=currentView.view;
+  if(!sameValue(graphBaseline(beforeGraph),plan.baseline.graph)||!sameValue(beforeView,plan.baseline.view)||!sameValue(citations,plan.baseline.citations))
+    throw Error('copy preview is stale: graph, view or citations changed');
+  const editor=WorkspaceEditor.restoreSession(current.exportSession()),viewEditor=ViewEditor.restoreSession(currentView.exportSession());
+  const graphOperations=plan.operations.filter((op):op is EditOperation=>op.type!=='view.edit');
+  const viewOperations=plan.operations.filter((op):op is Extract<SelectedLayerCopyPreview['operations'][number],{type:'view.edit'}>=>op.type==='view.edit');
+  if(viewOperations.length!==1||viewOperations[0]!.viewId!==beforeView.id)throw Error('copy plan has an invalid view');
+  if(graphOperations.length)editor.transact(graphOperations);
+  viewEditor.transact(viewOperations[0]!.operations,editor.snapshot);
+  const historyEntry:CoordinatedLayerHistoryEntry|undefined=graphOperations.length?{
+    beforeGraphRevision:beforeGraph.revision,afterGraphRevision:editor.snapshot.revision,viewId:beforeView.id,beforeView,afterView:viewEditor.view,
+  }:undefined;
+  return {editor,viewEditor,historyEntry};
 }

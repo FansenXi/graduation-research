@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {build} from 'esbuild';
 import {importPack} from '../../dist/package-io/src/index.js';
 import {ViewEditor} from '../../dist/view-engine/src/index.js';
-import {stageLayerAuthoring} from '../../dist/workspace-commands/src/index.js';
+import {planSelectedLayerCopy,stageLayerAuthoring,stageSelectedLayerCopy} from '../../dist/workspace-commands/src/index.js';
 
 globalThis.location={search:'?workspace=test'};
 const bundle=await build({entryPoints:[new URL('../../apps/web-react/src/workspace.ts',import.meta.url).pathname.replace(/^\/(\w:)/,'$1')],
@@ -31,4 +31,23 @@ test('the real web workspace captures and restores a joint edit with its undo bo
   const redone=workspace.stageWorkspaceGraphHistory(undone,'redo');
   assert.equal(redone.editor.snapshot.records.get('person:c').fields.name,'丙');
   assert.equal(redone.view.authoredDisplay.nodeDisplays.find(item=>item.id==='node:c:letters').layerId,'layer:letters');
+});
+
+test('a copied layer and its independent relation survive cache restore and one coordinated undo',()=>{
+  const {editor}=importPack(fixture),viewEditor=new ViewEditor(fixture.views[0]),other=new ViewEditor(fixture.views[1]);
+  const counts=new Map(),createId=kind=>{const n=(counts.get(kind)??0)+1;counts.set(kind,n);return `copy:${kind}:${n}`;};
+  const preview=planSelectedLayerCopy(viewEditor.view,editor.snapshot,{selectedNodeDisplayIds:['node:a:letters','node:b:letters'],
+    targets:[{sourceLayerId:'layer:letters',newLayer:{id:'layer:copy',name:'副本',visible:true}}],citations:[]},createId);
+  const staged=stageSelectedLayerCopy(editor,viewEditor,preview,[]);
+  const live={id:'workspace:test',implicitView:false,editor:staged.editor,view:staged.viewEditor.view,
+    viewEditor:staged.viewEditor,viewEditors:[staged.viewEditor,other],presentation:{},coordinatedLayerHistory:[staged.historyEntry]};
+  const saved=JSON.parse(JSON.stringify(workspace.captureLocalWorkspace(live))),restored=workspace.workspaceFromLocalSession(saved);
+  assert.ok(restored.editor.snapshot.relations.has('copy:relation:1'));
+  assert.ok(restored.view.authoredDisplay.layers.some(layer=>layer.id==='layer:copy'));
+  const undone=workspace.stageWorkspaceGraphHistory(restored,'undo');
+  assert.equal(undone.editor.snapshot.relations.has('copy:relation:1'),false);
+  assert.deepEqual(undone.view,fixture.views[0]);assert.deepEqual(undone.viewEditors[1].view,fixture.views[1]);
+  const redone=workspace.stageWorkspaceGraphHistory(undone,'redo');
+  assert.ok(redone.editor.snapshot.relations.has('copy:relation:1'));
+  assert.ok(redone.view.authoredDisplay.layers.some(layer=>layer.id==='layer:copy'));
 });

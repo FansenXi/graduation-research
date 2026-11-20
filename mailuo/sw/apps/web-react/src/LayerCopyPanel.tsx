@@ -1,0 +1,111 @@
+import {useMemo,useRef,useState} from 'react';
+import type {GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
+import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
+import {planSelectedLayerCopy,type CopyIdKind,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from '../../../packages/workspace-commands/src/index.js';
+import {authoredNodeDisplayName} from './AuthoredLayerEditor';
+
+type Props={view:ViewDefinition;snapshot:GraphSnapshot;selectedDisplayIds:readonly string[];
+  citations:SelectedLayerCopyInput['citations'];recordName:(id:string)=>string;recordMatchName:(id:string)=>string;relationName:(id:string)=>string;
+  onApply:(plan:SelectedLayerCopyPreview)=>Promise<void>;onClose:()=>void;};
+type Destination={kind:'new';id:string;name:string}|{kind:'existing';layerId:string};
+
+/** One destination per selected source layer; all generated identities stay internal. */
+export function LayerCopyPanel({view,snapshot,selectedDisplayIds,citations,recordName,recordMatchName,relationName,onApply,onClose}:Props){
+  const inspected=inspectAuthoredDisplay(view);
+  if(inspected.status!=='authored')return <aside className="inspector"><p role="alert">当前视图没有可复制的图层。</p><button onClick={onClose}>关闭</button></aside>;
+  return <CopyDraft {...{view,snapshot,selectedDisplayIds,citations,recordName,recordMatchName,relationName,onApply,onClose}} config={inspected.config}/>;
+}
+
+function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,recordMatchName,relationName,onApply,onClose,config}:Props&{config:Extract<ReturnType<typeof inspectAuthoredDisplay>,{status:'authored'}>['config']}){
+  const sourceLayers=useMemo(()=>config.layers.filter(layer=>config.nodeDisplays.some(node=>node.layerId===layer.id&&selectedDisplayIds.includes(node.id))),[config,selectedDisplayIds]);
+  const [destinations,setDestinations]=useState<Record<string,Destination>>(()=>Object.fromEntries(sourceLayers.map(layer=>[layer.id,
+    {kind:'new' as const,id:`layer:${crypto.randomUUID()}`,name:`${layer.name} 副本`}])));
+  const [resolutions,setResolutions]=useState<NonNullable<SelectedLayerCopyInput['resolutions']>>({});
+  const [preview,setPreview]=useState<SelectedLayerCopyPreview>();
+  const [needsPreview,setNeedsPreview]=useState(false);
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const allocated=useRef(new Map<CopyIdKind,string[]>());
+  const displayName=(id:string)=>{
+    const item=config.nodeDisplays.find(node=>node.id===id);
+    return item?authoredNodeDisplayName(item,config.nodeDisplays,recordName):'本次复制中的显示';
+  };
+  function chooseTarget(sourceId:string,value:string){
+    setDestinations(previous=>({...previous,[sourceId]:value==='new'
+      ?{kind:'new',id:`layer:${crypto.randomUUID()}`,name:`${config.layers.find(layer=>layer.id===sourceId)?.name??'图层'} 副本`}
+      :{kind:'existing',layerId:value}}));
+    setResolutions({});setPreview(undefined);setNeedsPreview(false);setError('');
+  }
+  function makePreview(){
+    try{
+      const counts=new Map<CopyIdKind,number>();
+      const createId=(kind:CopyIdKind)=>{
+        const index=counts.get(kind)??0;counts.set(kind,index+1);
+        const values=allocated.current.get(kind)??[];
+        if(!values[index])values[index]=`${kind}:${crypto.randomUUID()}`;
+        allocated.current.set(kind,values);return values[index]!;
+      };
+      const targets=sourceLayers.map(layer=>{
+        const destination=destinations[layer.id];
+        if(!destination)throw Error('请选择每个来源图层的目标。');
+        return destination.kind==='new'?{sourceLayerId:layer.id,newLayer:{id:destination.id,name:destination.name.trim(),visible:true}}
+          :{sourceLayerId:layer.id,existingLayerId:destination.layerId};
+      });
+      const recordLabels=Object.fromEntries([...snapshot.records.keys()].map(id=>[id,recordMatchName(id)]));
+      setPreview(planSelectedLayerCopy(view,snapshot,{selectedNodeDisplayIds:[...selectedDisplayIds],targets,citations,recordLabels,resolutions},createId));
+      setNeedsPreview(false);
+      setError('');
+    }catch(failure){setPreview(undefined);setError(failure instanceof Error?failure.message:String(failure));}
+  }
+  async function apply(){
+    if(!preview?.canCommit||needsPreview)return;
+    setBusy(true);setError('');
+    try{await onApply(preview);onClose();}
+    catch(failure){setError(failure instanceof Error?failure.message:String(failure));}
+    finally{setBusy(false);}
+  }
+  const choices=new Map<string,string[]>();
+  for(const conflict of preview?.conflicts??[])if(conflict.kind==='duplicate-target'||conflict.kind==='name-collision')
+    choices.set(conflict.sourceDisplayId,[...new Set([...(choices.get(conflict.sourceDisplayId)??[]),...conflict.existingDisplayIds])]);
+  return <aside className="inspector" aria-label="复制节点到图层">
+    <div className="inspector-title"><span>复制节点</span><button type="button" aria-label="关闭复制面板" disabled={busy} onClick={onClose}>×</button></div>
+    <div className="form"><p>已选择 {selectedDisplayIds.length} 个节点显示。原节点资料继续共享。</p>
+      {sourceLayers.map(layer=>{
+        const destination=destinations[layer.id];
+        return <fieldset key={layer.id} disabled={busy}><legend>{layer.name}</legend>
+          <label className="field">复制到<select value={destination?.kind==='existing'?destination.layerId:'new'} onChange={event=>chooseTarget(layer.id,event.target.value)}>
+            <option value="new">新建图层</option>{config.layers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+          </select></label>
+          {destination?.kind==='new'&&<label className="field">新图层名称<input value={destination.name} onChange={event=>{
+            setDestinations(previous=>({...previous,[layer.id]:{...destination,name:event.target.value}}));setPreview(undefined);
+          }}/></label>}
+        </fieldset>;
+      })}
+      <button type="button" className="zoom-chip" disabled={busy||!sourceLayers.length} onClick={makePreview}>预览复制</button>
+      {preview&&<section aria-label="复制预览">
+        <p>将处理 {preview.nodes.length} 个节点显示和 {preview.relations.length} 条完整关系；原内容保留。</p>
+        {!!preview.excludedRelationDisplayIds.length&&<p>有 {preview.excludedRelationDisplayIds.length} 条关系的端点未全部选中，不会复制。</p>}
+        {[...choices].map(([sourceId,ids])=><label className="field" key={sourceId}>{displayName(sourceId)} 已有相同对象或同名对象
+          <select value={resolutions[sourceId]?JSON.stringify(resolutions[sourceId]):''} onChange={event=>{
+            const value=event.target.value;
+            setResolutions(previous=>{const next={...previous};if(value)next[sourceId]=JSON.parse(value) as NonNullable<SelectedLayerCopyInput['resolutions']>[string];else delete next[sourceId];return next;});
+            setNeedsPreview(true);
+          }}><option value="">请选择</option><option value={JSON.stringify({kind:'keep-both'})}>保留两次显示或两条对象</option>
+            {ids.map(id=><option key={id} value={JSON.stringify({kind:'reuse-display',displayId:id})}>使用已有：{displayName(id)}</option>)}
+          </select></label>)}
+        {preview.conflicts.map((conflict,index)=>conflict.kind==='duplicate-target'||conflict.kind==='name-collision'?null:
+          <p role="alert" key={index}>{conflict.kind==='citation-copy-not-supported'?`「${relationName(conflict.relationId)}」有关联引文，暂不能安全复制。`:
+            conflict.kind==='style-copy-not-supported'?'目标中的样式暂不能安全复制。':
+            conflict.kind==='identity-merge-not-supported'?'暂不支持把不同对象合并为同一对象，请保留两条。':
+            conflict.kind==='position-metadata-not-supported'?'原位置包含额外信息，暂不能自动安排副本位置。':
+            '某个层间对应的两端会进入同一层，暂不能复制。'}
+            {conflict.kind==='identity-merge-not-supported'&&<button type="button" onClick={()=>{
+              setResolutions(previous=>({...previous,[conflict.sourceDisplayId]:{kind:'keep-both'}}));setNeedsPreview(true);
+            }}>保留两条</button>}
+          </p>)}
+        {(!preview.canCommit||needsPreview)&&<p>调整选择后再次预览。</p>}
+        <button type="button" className="primary" disabled={busy||!preview.canCommit||needsPreview} onClick={()=>void apply()}>确认复制</button>
+      </section>}
+      {error&&<p role="alert">{error}</p>}
+    </div>
+  </aside>;
+}
