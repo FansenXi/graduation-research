@@ -7,9 +7,11 @@ import '../../apps/web-react/src/style.css';
 function Harness(){
   const [workspace,setWorkspace]=useState<Workspace|null>(null),[revision,setRevision]=useState(0);
   const [sessionId,setSessionId]=useState<string>(),[readOnly,setReadOnly]=useState(false);
+  const [cacheKey,setCacheKey]=useState('state');
   return <main style={{padding:24}}>
-    <ProjectFileControls workspace={workspace} workspaceRevision={revision} activeProjectSessionId={sessionId}
-      onOpen={(next,details)=>{(window as Window&{projectSessionId?:string}).projectSessionId=details.sessionId;setWorkspace(next);setSessionId(details.sessionId);setReadOnly(details.readOnly);setRevision(value=>value+1);}}
+    <ProjectFileControls workspace={workspace} workspaceRevision={revision} workspaceCacheKey={cacheKey} activeProjectSessionId={sessionId}
+      onPrepareOpen={async()=>{}}
+      onOpen={(next,details)=>{(window as Window&{projectSessionId?:string}).projectSessionId=details.sessionId;setWorkspace(next);setSessionId(details.sessionId);setCacheKey(details.workspaceCacheKey);setReadOnly(details.readOnly);setRevision(value=>value+1);}}
       onDirtyChange={dirty=>{(window as Window&{projectDirty?:boolean}).projectDirty=dirty;}}/>
     <p aria-label="当前对象">{String(workspace?.editor.snapshot.records.get('person:a')?.fields.name??'无项目')}</p>
     <p aria-label="当前视图">{workspace?.view.id??'无视图'}</p>

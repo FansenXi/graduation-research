@@ -1,5 +1,7 @@
 .project-file-controls{display:flex;flex-direction:column;gap:.55rem;max-width:34rem;color:inherit}
 .project-file-actions{display:flex;flex-wrap:wrap;gap:.45rem}
+.project-file-create{display:flex;flex-wrap:wrap;align-items:end;gap:.45rem}
+.project-file-create label{display:flex;flex-direction:column;gap:.25rem}
 .project-file-controls button{padding:.45rem .7rem;border:1px solid #465963;border-radius:.3rem;background:#1b2a33;color:#e4e9e8}
 .project-file-controls button:hover:not(:disabled){border-color:#b39b73;color:#fff}
 .project-file-controls button:focus-visible{outline:2px solid #d5bd90;outline-offset:2px}
