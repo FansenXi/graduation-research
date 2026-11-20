@@ -1,5 +1,5 @@
 import {parseCitations,parseSourceVersions,prepareCitationBatchV2,sourceVersionMap,validateCitationResources,type CitationEntity,type CitationLocator,type SourceVersionEntity} from '../../../packages/citation-engine/src/index.js';
-import {decodeWorkspaceV2,type PortablePackV2} from '../../../packages/package-io/src/index.js';
+import {decodeWorkspaceV2,decodeWorkspaceV3,type PortablePackV2} from '../../../packages/package-io/src/index.js';
 import {preserveWorkspaceEdits} from '../../../packages/workspace-commands/src/index.js';
 import type {GraphSnapshot} from '../../../packages/core-model/src/index.js';
 import {contextReferences,serializeWorkspace,type Workspace} from './workspace';
@@ -29,8 +29,10 @@ export async function stageWorkspaceCitationEdit(workspace:Workspace,edit:Citati
   if(!exchange)throw Error('当前工作区使用旧版格式，请先创建支持来源版本的副本。');
   const baseline=serializeWorkspace(workspace);
   const raw=preserveWorkspaceEdits(exchange.raw,exchange.baseline,baseline);
-  const prepared=prepareCitationBatchV2(raw,[edit]);
-  const decoded=await decodeWorkspaceV2(JSON.stringify(prepared.workspace));
+  const v3=raw.formatVersion==='0.5.3';
+  const prepared=prepareCitationBatchV2(v3?{...raw,formatVersion:'0.5.2'}:raw,[edit]);
+  const next=v3?{...prepared.workspace,formatVersion:'0.5.3'}:prepared.workspace;
+  const decoded=v3?await decodeWorkspaceV3(JSON.stringify(next)):await decodeWorkspaceV2(JSON.stringify(next));
   return {...workspace,exchangeState:{raw:decoded.raw,baseline}};
 }
 

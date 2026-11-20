@@ -5,6 +5,7 @@ import {AUTHORED_STYLES_KEY,inspectAuthoredStyles,introducedAuthoredStyleIssues,
 import {applyNodeDisplayMove} from './node-display-move.js';
 import type {NodeDisplayMoveOp} from './node-display-move-contract.js';
 import {setNodeDisplayPositions,type NodeDisplayPositionOp} from './node-display-position.js';
+import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,setAuthoredLayerDepth,type LayerDepthSetOp} from './authored-layer-depth.js';
 export * from './authored-display.js';
 export * from './authored-styles.js';
 export * from './node-display-move.js';
@@ -12,9 +13,11 @@ export * from './initial-authored-layer.js';
 export * from './canvas-selection.js';
 export * from './node-display-position.js';
 export * from './cross-layer-relation-candidates.js';
+export * from './authored-layer-depth.js';
+export * from './authored-layer-navigation.js';
 export type {NodeDisplayMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
-export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayPositionOp
+export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayPositionOp|LayerDepthSetOp
   |{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
 export interface ViewSession {format:'mailuo-view-session';version:1;current:ViewDefinition;past:ViewDefinition[];future:ViewDefinition[];history:ViewRevision[];revision:number;}
 const copy=<T>(value:T)=>structuredClone(value);
@@ -32,7 +35,8 @@ export class ViewEditor {
   get view(){return copy(this.current);}
   get canUndo(){return !!this.past.length;}
   get canRedo(){return !!this.future.length;}
-  transact(ops:ViewOp[],graph?:AuthoredDisplayGraph){
+  /** The caller may enable V3 depth only after validating the owning V3 workspace. */
+  transact(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3'}={}){
     if(!ops.length)throw Error('empty view transaction');
     const next=copy(this.current),ids:ID[]=[];
     for(const op of ops){
@@ -46,6 +50,12 @@ export class ViewEditor {
         const current=inspectAuthoredDisplay(next);
         if(current.status!=='authored')throw Error('the view has no editable authored layers');
         next[AUTHORED_DISPLAY_KEY]=setNodeDisplayPositions(current.config,op);ids.push(...op.items.map(item=>item.id));
+      }
+      else if(op.type==='layer.depth.set'){
+        if(options.authoredLayerDepth!=='v3')throw Error('layer depth edits require a validated V3 workspace');
+        const current=inspectAuthoredDisplay(next);
+        if(current.status!=='authored')throw Error('the view has no editable authored layers');
+        next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerDepth(current.config,op);ids.push(op.id);
       }
       else if(op.type==='layer.move'||op.type==='layer.remove'){
         const current=inspectAuthoredDisplay(next);
@@ -64,6 +74,23 @@ export class ViewEditor {
       }
     }
     this.validate(next);
+    if(ops.some(op=>op.type==='layer.depth.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
+      const before=inspectAuthoredDisplay(this.current),after=inspectAuthoredDisplay(next);
+      if(after.status==='authored'){
+        if(options.authoredLayerDepth==='v3'){
+          const issues=inspectAuthoredLayerDepths(after.config).issues;
+          if(issues.length)throw Error(`invalid authored layer depth: ${JSON.stringify(issues)}`);
+        }else{
+          const previous=new Map((before.status==='authored'?before.config.layers:[]).map(layer=>[layer.id,layer]));
+          for(const layer of after.config.layers){
+            const old=previous.get(layer.id),a=old as unknown as Record<string,unknown>|undefined,b=layer as unknown as Record<string,unknown>;
+            const had=!!a&&Object.hasOwn(a,AUTHORED_LAYER_DEPTH_KEY),has=Object.hasOwn(b,AUTHORED_LAYER_DEPTH_KEY);
+            if(had!==has||has&&JSON.stringify(a![AUTHORED_LAYER_DEPTH_KEY])!==JSON.stringify(b[AUTHORED_LAYER_DEPTH_KEY]))
+              throw Error('layer depth edits require a validated V3 workspace');
+          }
+        }
+      }
+    }
     if(ops.some(op=>op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
       const before=inspectAuthoredDisplay(this.current),after=inspectAuthoredDisplay(next);
       if(after.status==='authored'){
