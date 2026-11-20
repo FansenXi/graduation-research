@@ -8,6 +8,7 @@ export interface NodeDeletionOperation {type:'record.delete-linked';id:string;ex
 export type NodeDeletionBlocker =
   | {kind:'role-cardinality';relationId:string;role:string;minimum:number;remaining:number}
   | {kind:'citation-target';citationId:string}
+  | {kind:'citation-identity';citationId:string;message:string}
   | {kind:'field-reference';ownerKind:'record'|'relation';ownerId:string;fieldId:string}
   | {kind:'ambiguous-relation-shape';relationId:string}
   | {kind:'opaque-resource';resource:string}
@@ -22,9 +23,13 @@ export interface NodeDeletionView {
   branches:{displayId:string;branchId:string;layerId:string;layerName:string}[];
   transitionIds:string[];
 }
+export interface NodeDeletionCitation {citationId:string;target:{kind:'record'|'relation';id:string};sourceIds:string[];citation:Record<string,unknown>;}
+export interface NodeDeletionFieldReference {ownerKind:'record'|'relation';ownerId:string;fieldId:string;}
+export interface NodeDeletionSource {id:string;label:string;}
 export interface NodeDeletionPreview {
   operation:NodeDeletionOperation;recordId:string;recordLabel:string;
-  relations:NodeDeletionRelation[];relatedNodes:{id:string;label:string}[];views:NodeDeletionView[];blockers:NodeDeletionBlocker[];canCommit:boolean;
+  relations:NodeDeletionRelation[];relatedNodes:{id:string;label:string}[];views:NodeDeletionView[];
+  citations:NodeDeletionCitation[];fieldReferences:NodeDeletionFieldReference[];preservedSources:NodeDeletionSource[];blockers:NodeDeletionBlocker[];canCommit:boolean;
   /** Private baseline for a staged commit; never needed in a CLI preview. */
   baseline:Record<string,unknown>;
   operations:unknown[];
@@ -83,25 +88,62 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
       graphOps.push({type:'relation.upsert',expectedRevision:relation.revision??0,value});
     }
   }
+  const fieldReferences:NodeDeletionFieldReference[]=[];
   for(const owner of graph.records.values()){
     if(owner.id===record.id)continue;
-    for(const field of schema.getRecordType(owner.typeId)?.fields??[])if(field.dataType==='record-reference'&&owner.fields[field.id]===record.id)
-      blockers.push({kind:'field-reference',ownerKind:'record',ownerId:owner.id,fieldId:field.id});
+    const value=structuredClone(owner);let changed=false;
+    for(const field of schema.getRecordType(owner.typeId)?.fields??[])if(field.dataType==='record-reference'&&owner.fields[field.id]===record.id){
+      if(field.required)blockers.push({kind:'field-reference',ownerKind:'record',ownerId:owner.id,fieldId:field.id});
+      else{delete value.fields[field.id];changed=true;fieldReferences.push({ownerKind:'record',ownerId:owner.id,fieldId:field.id});}
+    }
+    if(changed)graphOps.push({type:'record.upsert',expectedRevision:owner.revision??0,value});
   }
-  for(const owner of graph.relations.values())if(!deletedRelationIds.has(owner.id))for(const field of schema.getRelationType(owner.typeId)?.fields??[])
-    if(field.dataType==='record-reference'&&owner.fields[field.id]===record.id)
-      blockers.push({kind:'field-reference',ownerKind:'relation',ownerId:owner.id,fieldId:field.id});
+  for(const owner of graph.relations.values())if(!deletedRelationIds.has(owner.id)){
+    const existing=graphOps.find(op=>isObject(op)&&op.type==='relation.upsert'&&isObject(op.value)&&op.value.id===owner.id);
+    const value=existing&&isObject(existing)&&isObject(existing.value)?existing.value:structuredClone(owner);let changed=false;
+    for(const field of schema.getRelationType(owner.typeId)?.fields??[])if(field.dataType==='record-reference'&&owner.fields[field.id]===record.id){
+      if(field.required)blockers.push({kind:'field-reference',ownerKind:'relation',ownerId:owner.id,fieldId:field.id});
+      else{delete (value.fields as Record<string,unknown>)[field.id];changed=true;fieldReferences.push({ownerKind:'relation',ownerId:owner.id,fieldId:field.id});}
+    }
+    if(changed&&!existing)graphOps.push({type:'relation.upsert',expectedRevision:owner.revision??0,value});
+  }
   if(input.citations!==undefined&&!Array.isArray(input.citations))throw Error('workspace.citations must be an array');
-  for(const citation of input.citations??[])if(isObject(citation)&&isObject(citation.target)&&
-    (citation.target.kind==='record'&&citation.target.id===record.id||citation.target.kind==='relation'&&typeof citation.target.id==='string'&&deletedRelationIds.has(citation.target.id)))
-      blockers.push({kind:'citation-target',citationId:label(citation.id,'unknown')});
+  const rawCitations=(input.citations??[]) as unknown[],citationCounts=new Map<string,number>();
+  for(const item of rawCitations)if(isObject(item)&&typeof item.id==='string')citationCounts.set(item.id,(citationCounts.get(item.id)??0)+1);
+  const citations:NodeDeletionCitation[]=[],removedCitationIndexes=new Set<number>();
+  for(const [index,citation] of rawCitations.entries())if(isObject(citation)&&isObject(citation.target)&&
+    (citation.target.kind==='record'&&citation.target.id===record.id||citation.target.kind==='relation'&&typeof citation.target.id==='string'&&deletedRelationIds.has(citation.target.id))){
+    const citationId=typeof citation.id==='string'&&citation.id.trim()?citation.id:undefined;
+    if(!citationId||citationCounts.get(citationId)!==1){blockers.push({kind:'citation-identity',citationId:citationId??'unknown',message:'direct citation lacks a unique identity'});continue;}
+    const locators=[citation.locator,citation.originalLocator,...(Array.isArray(citation.history)?citation.history:[])];
+    const sourceIds=[...new Set(locators.flatMap(locator=>isObject(locator)&&typeof locator.sourceId==='string'?[locator.sourceId]:[]))];
+    citations.push({citationId,target:structuredClone(citation.target) as NodeDeletionCitation['target'],sourceIds,citation:structuredClone(citation)});
+    removedCitationIndexes.add(index);
+  }
+  const relevantSourceIds=new Set(citations.flatMap(item=>item.sourceIds));
+  const collectSources=(fields:readonly {id:string;dataType:string}[],values:Record<string,unknown>,relation=false)=>{
+    for(const field of fields){
+      const value=values[field.id];
+      if(field.dataType==='source-reference'&&typeof value==='string'&&value)relevantSourceIds.add(value);
+      // The history-domain relation schema declares this established list as an array.
+      if(relation&&field.id==='source_ids'&&field.dataType==='array'&&Array.isArray(value))
+        for(const id of value)if(typeof id==='string'&&id.trim())relevantSourceIds.add(id);
+    }
+  };
+  collectSources(schema.getRecordType(record.typeId)?.fields??[],record.fields);
+  for(const effect of relations){
+    const relation=graph.relations.get(effect.relationId);
+    if(relation)collectSources(schema.getRelationType(relation.typeId)?.fields??[],relation.fields,true);
+  }
+  const preservedSources=[...relevantSourceIds].filter(id=>graph.sources.has(id)).map(id=>({id,label:label(graph.sources.get(id)?.title,id)}));
   if(input.contexts!==undefined){
     try{parseResearchContextDocuments(input.contexts,{recordIds:new Set([...graph.records.keys()].filter(id=>id!==record.id)),
       relationIds:new Set([...graph.relations.keys()].filter(id=>!deletedRelationIds.has(id))),sourceIds:new Set(graph.sources.keys())});}
     catch(error){blockers.push({kind:'resource-reference',message:`研究语境仍有引用。${error instanceof Error?error.message:String(error)}`});}
   }
   const affectedEntityIds=new Set([record.id,...deletedRelationIds]);
-  const nonBranchIds=new Set(affectedEntityIds),allBranchIds=new Set<string>();
+  const removedCitationIds=new Set(citations.map(item=>item.citationId));
+  const nonBranchIds=new Set([...affectedEntityIds,...removedCitationIds]),allBranchIds=new Set<string>();
   const removedIdsByView=new Map<string,Set<string>>();
   const plannedViews=new Map<string,ViewDefinition>();
   const viewOps:unknown[]=[],affectedViews:NodeDeletionView[]=[];
@@ -163,17 +205,20 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
   }
   // Scan the complete proposed result. The candidate never replaces the input or its history.
   const candidate=structuredClone(input);
-  candidate.records=(candidate.records as {id:string}[]).filter(item=>item.id!==record.id);
+  const recordUpdates=new Map<string,unknown>();
+  for(const raw of graphOps)if(isObject(raw)&&raw.type==='record.upsert'&&isObject(raw.value)&&typeof raw.value.id==='string')recordUpdates.set(raw.value.id,raw.value);
+  candidate.records=(candidate.records as {id:string}[]).filter(item=>item.id!==record.id).map(item=>recordUpdates.get(item.id)??item);
+  if(Array.isArray(candidate.citations))candidate.citations=candidate.citations.filter((_,index)=>!removedCitationIndexes.has(index));
   const updates=new Map<string,unknown>();
   for(const raw of graphOps)if(isObject(raw)&&raw.type==='relation.upsert'&&isObject(raw.value)&&typeof raw.value.id==='string')
     updates.set(raw.value.id,raw.value);
   candidate.relations=(candidate.relations as {id:string}[]).filter(item=>!deletedRelationIds.has(item.id)).map(item=>updates.get(item.id)??item);
   if(Array.isArray(candidate.views))candidate.views=candidate.views.map(item=>isObject(item)&&typeof item.id==='string'?plannedViews.get(item.id)??item:item);
-  for(const resource of opaqueDeletionReferences(input,candidate,affectedEntityIds,removedIdsByView,allBranchIds,nonBranchIds,record.id))
+  for(const resource of opaqueDeletionReferences(input,candidate,affectedEntityIds,removedIdsByView,allBranchIds,nonBranchIds,record.id,removedCitationIds))
     blockers.push({kind:'opaque-resource',resource});
   graphOps.push({type:'record.delete',id:record.id,...(operation.expectedRevision!==undefined?{expectedRevision:operation.expectedRevision}:{})});
   const relatedNodes=[...new Map(relations.flatMap(relation=>relation.remainingParticipants).map(item=>[item.id,item])).values()];
-  return {operation:structuredClone(operation),recordId:record.id,recordLabel:label(record.fields.name,record.id),relations,relatedNodes,views:affectedViews,
+  return {operation:structuredClone(operation),recordId:record.id,recordLabel:label(record.fields.name,record.id),relations,relatedNodes,views:affectedViews,citations,fieldReferences,preservedSources,
     blockers,canCommit:!blockers.length,baseline:structuredClone(input),operations:[...graphOps,...viewOps]};
 }
 

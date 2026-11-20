@@ -269,8 +269,8 @@ test('V3 workspace store preserves revision conflicts and request replay',async(
 test('other strong or unknown references still prevent an incomplete deletion',async()=>{
   const mutations=[
     v=>{v.extension={custom:{'person:b':true}};},
-    v=>{v.citations.push({id:'cite:person',target:{kind:'record',id:'person:b'}});},
-    v=>{v.schema.recordTypes[0].fields.push({id:'friend',label:'Friend',dataType:'record-reference'});v.records[0].fields.friend='person:b';},
+    v=>{v.schema.recordTypes[0].fields.push({id:'friend',label:'Friend',dataType:'record-reference',required:true});
+      v.records[0].fields.friend='person:b';v.records[1].fields.friend='person:a';v.records[2].fields.friend='person:a';},
   ];
   for(const mutate of mutations){
     const v2=workspace();mutate(v2);const original=structuredClone(v2);
