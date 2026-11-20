@@ -3,7 +3,7 @@ import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, Sou
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,previewNodeDisplayMove,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMovePreview,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
-import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,pendingRelationUpdateCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
+import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {assertDeletionReferences} from './deletion-references.js';
 import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,type NodeDeletionOperation,type NodeDeletionPreview} from './node-deletion.js';
@@ -40,7 +40,8 @@ export type ViewNodeRuleRemoveOperation = {type:'view.style.rule.remove';viewId:
 export type ContextUpsertOperation = {type:'context.upsert';document:ResearchContextDocument;expectedVersion?:number};
 type OrdinaryWorkspaceOperation = GraphOperation|ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation|ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation|ContextUpsertOperation;
 export interface PendingRelationUpdateOperation {type:'relation.pending.update';id:string;expectedRevision?:number;roles?:Record<string,string[]>;fields?:Record<string,unknown>;}
-export type WorkspaceOperation = OrdinaryWorkspaceOperation|NodeDeletionOperation|PendingRelationUpdateOperation;
+export interface NodeDeletionBatchOperation {type:'record.delete-linked.batch';items:{id:string;expectedRevision?:number}[];}
+export type WorkspaceOperation = OrdinaryWorkspaceOperation|NodeDeletionOperation|NodeDeletionBatchOperation|PendingRelationUpdateOperation;
 export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];movePreviews?:NodeDisplayMovePreview[];deletionPreviews?:ReturnType<typeof publicNodeDeletionPreview>[];blocked?:true;}
 export interface PreparedContextCommit {contexts:ResearchContextDocument[];contextVersions:ResearchContextDocument[];}
 
@@ -48,7 +49,8 @@ export const workspaceCommandContractVersion=1;
 export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewEditCommand,'view.style.set':viewStyleSetCommand,
   'view.style.clear':viewStyleClearCommand,'view.style.rule.set':viewNodeRuleSetCommand,'view.style.rule.remove':viewNodeRuleRemoveCommand,
   'context.upsert':contextUpsertCommand,'record.delete-linked':nodeDeletionCommand};
-export const workspaceV3CommandRegistry={...workspaceCommandRegistry,'relation.pending.update':pendingRelationUpdateCommand};
+export const workspaceV3CommandRegistry={...workspaceCommandRegistry,'relation.pending.update':pendingRelationUpdateCommand,
+  'record.delete-linked.batch':nodeDeletionBatchCommand};
 
 function validateKeys(op:Record<string,unknown>,where:string,command:typeof viewEditCommand):void{
   for(const key of Object.keys(op)){
@@ -446,6 +448,77 @@ export async function stageNodeDeletionV3(base:unknown,preview:NodeDeletionPrevi
   const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,before:structuredClone(plan.baseline),after:structuredClone(prepared.workspace)};
   return {...prepared,history};
 }
+
+export interface NodeDeletionBatchPreview {
+  operation:NodeDeletionBatchOperation;
+  /** Effects are listed in the order used to construct the complete candidate. */
+  deletions:ReturnType<typeof publicNodeDeletionPreview>[];
+  /** Remaining selections and their reasons if no safe deletion order can be found. */
+  blockedDeletions:ReturnType<typeof publicNodeDeletionPreview>[];
+  canCommit:boolean;
+  /** Private baseline for stale-preview checking; not sent by the CLI. */
+  baseline:Record<string,unknown>;
+}
+
+async function prepareNodeDeletionBatchV3(base:unknown,operation:NodeDeletionBatchOperation){
+  assertPreservableJson(base);assertPreservableJson(operation,'operation');
+  const decoded=await decodeWorkspaceV3(JSON.stringify(base));
+  if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
+  const marker=decoded.raw.mailuoLocalSnapshot;
+  if(marker&&typeof marker==='object'&&!Array.isArray(marker)&&(marker as Record<string,unknown>).format==='mailuo-local-snapshot-session')
+    throw Error('named snapshot must be restored by the browser before editing');
+  if(!operation||operation.type!=='record.delete-linked.batch'||Object.keys(operation).some(key=>!['type','items'].includes(key))||
+    !Array.isArray(operation.items)||!operation.items.length)throw Error('invalid node deletion batch');
+  const ids=new Set<string>();
+  for(const item of operation.items){
+    if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.id!=='string'||!item.id.trim()||
+      Object.keys(item).some(key=>!['id','expectedRevision'].includes(key)))throw Error('invalid node deletion batch item');
+    if(ids.has(item.id))throw Error(`duplicate node deletion ${item.id}`);ids.add(item.id);
+    if(item.expectedRevision!==undefined&&(!Number.isSafeInteger(item.expectedRevision)||item.expectedRevision<0))throw Error('invalid expected record revision');
+    const record=decoded.editor.snapshot.records.get(item.id);
+    if(!record)throw Error(`missing record ${item.id}`);
+    if(item.expectedRevision!==undefined&&(record.revision??0)!==item.expectedRevision)throw Error('stale record revision');
+  }
+  const baseline=structuredClone(decoded.raw) as unknown as Record<string,unknown>;
+  let workspace=structuredClone(baseline);
+  const remaining=operation.items.map(item=>item.id),deletions:NodeDeletionBatchPreview['deletions']=[];
+  const changes=new Map<string,WorkspaceChange>();
+  while(remaining.length){
+    const blocked:NodeDeletionBatchPreview['blockedDeletions']=[];
+    let advanced=false;
+    for(const [index,id] of remaining.entries()){
+      // Revisions were checked together against the original baseline. Earlier deletions may
+      // legitimately update another selected record's optional references and revision.
+      const plan=await previewNodeDeletionV3(workspace,{type:'record.delete-linked',id});
+      if(!plan.canCommit){blocked.push(publicNodeDeletionPreview(plan));continue;}
+      const staged=await stageNodeDeletionV3(workspace,plan);
+      workspace=staged.workspace;deletions.push(publicNodeDeletionPreview(plan));remaining.splice(index,1);
+      for(const change of staged.changes){
+        const key=JSON.stringify([change.kind,change.id]),first=changes.get(key);
+        changes.set(key,first?{...first,after:structuredClone(change.after)} as WorkspaceChange:structuredClone(change));
+      }
+      advanced=true;break;
+    }
+    if(!advanced)return {plan:{operation:structuredClone(operation),deletions,blockedDeletions:blocked,canCommit:false,baseline},workspace,changes:[...changes.values()]};
+  }
+  return {plan:{operation:structuredClone(operation),deletions,blockedDeletions:[],canCommit:true,baseline},workspace,changes:[...changes.values()]};
+}
+
+/** Preview the whole selection without exposing or publishing intermediate workspace states. */
+export async function previewNodeDeletionBatchV3(base:unknown,operation:NodeDeletionBatchOperation):Promise<NodeDeletionBatchPreview>{
+  return (await prepareNodeDeletionBatchV3(base,operation)).plan;
+}
+
+/** A batch is committed only after the complete preview still matches its original baseline. */
+export async function stageNodeDeletionBatchV3(base:unknown,preview:NodeDeletionBatchPreview){
+  if(!same(base,preview.baseline))throw Error('workspace changed since deletion preview');
+  const prepared=await prepareNodeDeletionBatchV3(base,preview.operation);
+  if(!prepared.plan.canCommit)throw Error(`deletion has unresolved conflicts: ${JSON.stringify(prepared.plan.blockedDeletions)}`);
+  const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,
+    before:structuredClone(prepared.plan.baseline),after:structuredClone(prepared.workspace)};
+  return {workspace:prepared.workspace,changes:prepared.changes,history};
+}
+
 /** Edit the preserved relation and remove its marker only when every required role is complete. */
 export async function updatePendingRelationV3(base:unknown,operation:PendingRelationUpdateOperation){
   assertPreservableJson(base);assertPreservableJson(operation,'operation');
@@ -490,7 +563,7 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
   if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
   if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
   const special=raw.some(item=>item&&typeof item==='object'&&!Array.isArray(item)&&
-    (item.type==='record.delete-linked'||item.type==='relation.pending.update'));
+    (item.type==='record.delete-linked'||item.type==='record.delete-linked.batch'||item.type==='relation.pending.update'));
   if(special){
     if(raw.length!==1)throw Error('this operation must be the only operation in its transaction');
     const op=object(raw[0],'operations[0]');
@@ -501,6 +574,15 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
         throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
       }
       const result=await stageNodeDeletionV3(decoded.raw,plan);return {...result,deletionPreviews:[summary]};
+    }
+    if(op.type==='record.delete-linked.batch'){
+      const plan=await previewNodeDeletionBatchV3(decoded.raw,op as unknown as NodeDeletionBatchOperation);
+      const summaries=[...plan.deletions,...plan.blockedDeletions];
+      if(!plan.canCommit){
+        if(options.preview)return {workspace:structuredClone(decoded.raw) as unknown as Record<string,unknown>,changes:[],deletionPreviews:summaries,blocked:true};
+        throw Error(`deletion has unresolved conflicts: ${JSON.stringify(plan.blockedDeletions)}`);
+      }
+      const result=await stageNodeDeletionBatchV3(decoded.raw,plan);return {...result,deletionPreviews:summaries};
     }
     return updatePendingRelationV3(decoded.raw,op as unknown as PendingRelationUpdateOperation);
   }
