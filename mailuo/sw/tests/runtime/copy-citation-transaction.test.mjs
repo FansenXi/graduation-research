@@ -144,13 +144,17 @@ test('existing UI copy path stays blocked until it can publish citation resource
   assert.ok(old.conflicts.some(item=>item.kind==='citation-copy-not-supported'));
 });
 
-test('existing target style remains a guarded conflict',async()=>{
+test('existing target style remains unchanged when citation copy commits',async()=>{
   const before=sample();
   before.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,node:{layers:[
     {layerId:'layer:target',style:{fill:'#123456'}}]}};
   const snapshot=structuredClone(before),plan=await makePlan(before,existingTarget);
-  assert.equal(plan.canCommit,false);assert.ok(plan.conflicts.some(item=>item.kind==='style-copy-not-supported'));
-  await assert.rejects(commands.commitCitationPreservingCopyV2(before,plan),/conflict|blocked/i);
+  assert.equal(plan.canCommit,true);assert.deepEqual(plan.conflicts,[]);
+  const result=await commands.commitCitationPreservingCopyV2(before,plan);
+  assert.deepEqual(result.workspace.views[0].authoredStyles,before.views[0].authoredStyles);
+  assert.deepEqual(result.workspace.citations.at(-1),{...before.citations[0],id:'copy:citation:1',
+    target:{...before.citations[0].target,id:'copy:relation:1'}});
+  assert.deepEqual(await commands.restoreCitationPreservingCopyV2(result.workspace,result.history,'undo'),before);
   assert.deepEqual(before,snapshot);
 });
 

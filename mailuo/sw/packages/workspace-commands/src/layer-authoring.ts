@@ -9,6 +9,7 @@ export type LayerCreationDisplay=
 export interface LayerCreationInput {graphOperations:EditOperation[];display:LayerCreationDisplay;initialConfig?:AuthoredDisplayConfig;}
 export interface CoordinatedLayerHistoryEntry {
   beforeGraphRevision:number;afterGraphRevision:number;viewId:string;beforeView:ViewDefinition;afterView:ViewDefinition;
+  beforeImplicitView?:boolean;afterImplicitView?:boolean;
 }
 
 /** Stage a newly created graph object and its explicit layer display on private editor copies. */
@@ -79,11 +80,11 @@ export function stageLayerWorkspaceHistory(current:WorkspaceEditor,views:ViewEdi
     const index=views.findIndex(view=>view.view.id===entry.viewId);
     if(index<0)throw Error('joint layer view is no longer available');
     const result=stageCoordinatedLayerHistory(current,views[index]!,entry,direction);
-    return {editor:result.editor,viewEditors:views.map((view,i)=>i===index?result.viewEditor:view)};
+    return {editor:result.editor,viewEditors:views.map((view,i)=>i===index?result.viewEditor:view),entry};
   }
   const editor=WorkspaceEditor.restoreSession(session);
   if(!editor[direction]())return;
-  return {editor,viewEditors:views};
+  return {editor,viewEditors:views,entry:undefined};
 }
 
 /** Prevent a view-only undo from splitting a joint graph and layer operation. */

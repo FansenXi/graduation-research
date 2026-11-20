@@ -6,13 +6,15 @@
 
 本轮以两层样例核对用户对画布内容的疑问：两层各自的节点显示与关系分支均能绘制和选取，隐藏一层后另一层保留；来源可从关系详情读取。空工作区也已用记录表单创建两个节点，在画布上连线，新增图层，并验证刷新及 ZIP 导入恢复。[双层截图](docs/acceptance/evidence/two-layer-content/authored-layer-branch.png) · [空工作区截图](docs/acceptance/evidence/layer-content-current/blank-project-two-layers.png) · [两层画布测试](sw/tests/browser/authored-layer-canvas.cjs) · [空工作区测试](sw/tests/browser/layer-content-creation.cjs)。这些检查不代表真实层深、空白处直接建点或项目文件保存已经完成。
 
-图层列表候选现在区分当前编辑层和显隐，并可展开查看每层的节点及关系名称；二维、三维浏览器检查了选层、新建目标、图层编辑目标、独立显隐及各层编辑相机恢复。同一对象在两层出现时，二维相机会对准实际选中的显示实例。上述 App 接线和截图仍需独立验收；列表中的内容暂为清单，项目索引与画布/检查器的同步选择仍待做。[接线测试](sw/tests/browser/layer-list-integration.cjs) · [预览导航回归](sw/tests/browser/authored-layer-navigation.cjs) · [界面截图](docs/acceptance/evidence/layer-list-integrated/layer-list-3d.png) · [后续范围 #98](https://github.com/FansenXi/graduation-research/issues/98)。
+图层列表候选现在区分当前编辑层和显隐，并可展开查看每层的节点及关系名称；独立验收在二维、三维检查了选层、显隐、跨层多选、各层相机恢复和显式映射。独立复验发现的排序失败已在 `16b3bf0` 修复，并核对了排序与撤销前后的显示实例、关系、来源和映射。同一对象在两层出现时，二维相机会对准实际选中的显示实例。列表中的内容暂为清单，项目索引与画布/检查器的同步选择仍待做。独立检查也发现初始画面有节点被搜索框遮挡，平移后可操作。[接线测试](sw/tests/browser/layer-list-integration.cjs) · [预览导航回归](sw/tests/browser/authored-layer-navigation.cjs) · [界面截图](docs/acceptance/evidence/layer-list-integrated/layer-list-3d.png) · [验收 PR #93](https://github.com/FansenXi/graduation-research/pull/93) · [后续范围 #98](https://github.com/FansenXi/graduation-research/issues/98)。
 
-删除节点的预览内核、画布建点构件与项目容器分别经 [#90](https://github.com/FansenXi/graduation-research/pull/90)、[#95](https://github.com/FansenXi/graduation-research/pull/95)、[#94](https://github.com/FansenXi/graduation-research/pull/94) 合入 [#80](https://github.com/FansenXi/graduation-research/pull/80) 的候选分支；它们还没有组成经过验收的主界面操作。多角色关系缺少必需参与者时，当前合入版本仍阻止删除；版本化待补全关系在 [#99](https://github.com/FansenXi/graduation-research/pull/99) 等待复核。删除直接引文引用的可恢复处理、画布建点接线和新版工作区与容器的联合往返仍待实现。
+删除节点的预览内核、画布建点构件与项目容器分别经 [#90](https://github.com/FansenXi/graduation-research/pull/90)、[#95](https://github.com/FansenXi/graduation-research/pull/95)、[#94](https://github.com/FansenXi/graduation-research/pull/94) 合入 [#80](https://github.com/FansenXi/graduation-research/pull/80) 的候选分支；版本化待补全关系的文件与命令内核经独立复核后合入 [#99](https://github.com/FansenXi/graduation-research/pull/99)。这些构件尚未组成经过独立验收的主界面操作，删除直接引文引用的可恢复处理和新版工作区与项目容器的联合往返仍待完成。
+
+画布直接建点的 App 候选已在二维、三维浏览器完成开发侧检查：从空工作区点击空白处创建默认类型节点，在第二层再创建，检查点击位置、取消、撤销重做及刷新恢复；截图和测试见 [二维](docs/acceptance/evidence/canvas-create-app/canvas-create-2d.png)、[三维](docs/acceptance/evidence/canvas-create-app/canvas-create-3d.png)与[用例](sw/tests/browser/canvas-create-main.cjs)。该接线等待独立复核；当前作者图层仍处于深度 0 的平面。
 
 项目文件的独立检查确认容器资源往返和多种失败恢复；也在 Node 文件写回的最终检查与替换之间复现了外部修改被覆盖，备份只有最初基线。浏览器写回存在类似代码窗口，尚未用外部程序复现。当前只能将其标为乐观检查，App 需要提供保留原件的安全副本路径并说明风险；不能声称完整冲突保护通过。[验收 PR #93](https://github.com/FansenXi/graduation-research/pull/93) · [项目文件 #82](https://github.com/FansenXi/graduation-research/issues/82)。
 
-当前主要未完成项：P1 图层深度、跨层落点及正式画布接线 [#81](https://github.com/FansenXi/graduation-research/issues/81)；P1 项目容器与保存界面 [#82](https://github.com/FansenXi/graduation-research/issues/82)；P1 节点删除的可恢复直接引用及待补全关系 [#85](https://github.com/FansenXi/graduation-research/issues/85)。图层中节点与标签过小仍影响阅读，后续需要结合实际画面调整。仓库提交钩子缺少 `tools/engineering_quality.py`，该工程检查没有运行；不能用提交成功代替构建和测试。
+当前主要未完成项：P1 图层深度、跨层落点及正式画布接线 [#81](https://github.com/FansenXi/graduation-research/issues/81)；P1 项目容器与保存界面 [#82](https://github.com/FansenXi/graduation-research/issues/82)；P1 节点删除的可恢复直接引用及待补全关系的界面接线 [#85](https://github.com/FansenXi/graduation-research/issues/85)。旧版读取器会保留但忽略无版本门禁的层深字段，可能以错误深度打开；层深协议需先完成明确拒绝、迁移和原件保留的设计，暂不合入 [#104](https://github.com/FansenXi/graduation-research/pull/104)。图层中节点与标签过小仍影响阅读。仓库提交钩子缺少 `tools/engineering_quality.py`，该工程检查没有运行；不能用提交成功代替构建和测试。
 
 ## 当前里程碑
 
@@ -36,9 +38,9 @@
 
 已接入画布节点的 Ctrl 多选、选中数量提示、同层节点批量位移和移动工具；选择状态以显示实例区分同一对象在不同图层的出现。画布增加连线工具，依次点选同层的起点和终点可创建待分类关系。选择规则、指针输入、拖动取消、连线事务和批量位置命令已有单元测试，实际画布操作与反馈仍待验证。
 
-复制选区已接入“复制到图层”面板及内核预览：同项目节点引用原对象，完整选中的关系产生独立副本，仅复制两端都选中的层间映射。新图层可复制已识别的样式；同一对象已在目标层时可选择复用显示或保留两次显示。不同对象同名并选择合并、关系带引文、已有层样式及未知样式暂时阻止提交，避免遗漏或误合并。提交前检查原图、视图和引文是否变化。面板尚未实机验证；快捷键、跨项目复制、引文复制和剪切仍未完成。
+复制选区已接入“复制到图层”面板及内核预览：同项目节点引用原对象，完整选中的关系产生独立副本，仅复制两端都选中的层间映射。新图层可复制已识别的样式；同一对象已在目标层时可选择复用显示或保留两次显示。不同对象同名并选择合并、关系带引文或样式未知时，旧面板暂时阻止提交。提交前检查原图、视图和引文是否变化；快捷键、跨项目复制和面板中的引文复制仍未完成。
 
-[关系引文复制 #97](https://github.com/FansenXi/graduation-research/issues/97) 新增独立的 0.5.2 工作区事务及一次撤销、重做：复制完整选中的关系时保留其引文来源、定位和证据，原关系与原引文不变。该事务尚未接入面板、CLI、统一历史或文件保存；0.5.3 工作区明确拒绝，需随多角色待补全状态接入统一版本分派后复测。已有目标层样式继续阻止提交。
+[关系引文复制 #97](https://github.com/FansenXi/graduation-research/issues/97) 新增独立的 0.5.2 工作区事务及一次撤销、重做：复制完整选中的关系时保留其引文来源、定位和证据，原关系与原引文不变。该事务尚未接入面板、CLI、统一历史或文件保存；0.5.3 工作区明确拒绝，需随多角色待补全状态接入统一版本分派后复测。已有目标层复制继承目标层规则，保留可安全迁移的源显示及分支显式覆盖；未知样式仍阻止提交。跨项目复制需另行设计对象与来源身份、附件和跨文件事务。
 
 当前旧格式将关系作为共享数据，局部关系编辑及其迁移仍需实现。`.mlproj` 安全保存与持久化跨层关系规则有两项待实现测试。移动工具的真实浏览器行为尚未验证，现有新建事务的撤销边界不代表所有操作已有统一历史，当前不能冻结。
 

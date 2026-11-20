@@ -37,6 +37,8 @@ npm run audit:pack
 
 `test:editor` 先编译内核，再运行 `tests/runtime` 中的全部 `*.test.mjs`；性能测试 `performance.test.mjs` 明确排除并通过 `test:performance` 单独运行。必需文件清单写在 `tools/test-editor.mjs`，缺失时不能静默通过。完整 `test:core`、依赖额外样本或环境的 CLI 专项和真实浏览器操作仍需分别运行。命令输出通过、失败、跳过和 TODO 数量：全部通过时退出码为 0，构建或测试失败为 1，有跳过或 TODO 时为 2，表示验收尚未完成。安装依赖后也可直接运行 `node tools/test-editor.mjs`。
 
+其中的浏览器测试使用开发依赖 `playwright-core` 和本机 Microsoft Edge。若需复用另一个已安装的 Playwright 模块或指定 Edge，可分别设置 `MAILUO_PLAYWRIGHT_MODULE` 和 `MAILUO_EDGE`；模块或浏览器不可用时，相关测试会失败，需要配置环境后重跑。
+
 ## 正式 React 环境
 
 依赖已安装并生成锁文件：从根目录执行 `npm ci`，再执行 `npm run build:core`、`npm run build:web` 和 `npm run dev`。2026-11-18 补充实测通过 React 类型检查、Vite 生产构建、系统 Edge 无头浏览器的冒烟回归与缩放细节断言；仍需完成真实触屏设备检查、相机动画打断专项、操作录屏与整体图谱性能确认后才能宣布 V0.5 最终通过。

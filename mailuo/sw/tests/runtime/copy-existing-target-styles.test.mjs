@@ -1,0 +1,213 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {decodeWorkspaceV2,decodeWorkspaceV3,migrateWorkspaceV2ToV3} from '../../dist/package-io/src/index.js';
+import {prepareAuthoredStyles} from '../../dist/presentation-engine/src/authored-styles.js';
+import {ViewEditor} from '../../dist/view-engine/src/index.js';
+import * as commands from '../../dist/workspace-commands/src/index.js';
+
+const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
+const labels={'person:a':'甲','person:b':'乙','person:c':'丙','person:d':'丁'};
+const selected=['node:a:letters','node:b:letters'];
+const request={viewId:'view:layers',selectedNodeDisplayIds:selected,
+  targets:[{sourceLayerId:'layer:letters',existingLayerId:'layer:target'}],recordLabels:labels};
+const locator={sourceId:'source:letter',versionId:'v1',pageId:'p1',range:{start:0,end:2},excerpt:'甲乙'};
+function ids(){const counts=new Map();return kind=>{const n=(counts.get(kind)??0)+1;counts.set(kind,n);return `copy:${kind}:${n}`;};}
+function sample(){
+  const workspace={...structuredClone(fixture),formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1}};
+  workspace.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}},
+    {id:'person:d',typeId:'fixture.person',schemaVersion:1,fields:{name:'丁'}});
+  workspace.relations.push({id:'relation:target',typeId:'fixture.correspondence',schemaVersion:1,
+    roles:{sender:['person:c'],recipient:['person:d'],author:['person:c']},fields:{alias:'目标关系',source_id:'source:letter'}});
+  const config=workspace.views[0].authoredDisplay;
+  config.layers.push({id:'layer:target',name:'目标',visible:true});
+  config.nodeDisplays.push({id:'node:c:target',entityId:'person:c',layerId:'layer:target',position:{x:20,y:30}},
+    {id:'node:d:target',entityId:'person:d',layerId:'layer:target',position:{x:70,y:30}});
+  config.relationDisplays.push({id:'display:target',relationId:'relation:target',layerId:'layer:target',branches:[
+    {id:'target:sender',role:'sender',participantId:'person:c',nodeDisplayId:'node:c:target'},
+    {id:'target:recipient',role:'recipient',participantId:'person:d',nodeDisplayId:'node:d:target'},
+    {id:'target:author',role:'author',participantId:'person:c',nodeDisplayId:'node:c:target'}]});
+  workspace.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,
+    node:{defaults:{fill:'#111111',stroke:'#222222'},layers:[
+      {layerId:'layer:letters',style:{fill:'#aa0000'}},{layerId:'layer:target',style:{fill:'#00aa00'}}],
+      rules:[{id:'source-rule',priority:2,match:{layerId:'layer:letters'},style:{shape:'diamond'}},
+        {id:'target-rule',priority:2,match:{layerId:'layer:target'},style:{shape:'triangle'}}],
+      displays:[{nodeDisplayId:'node:a:letters',style:{shape:'square',stroke:'#abcdef'}},
+        {nodeDisplayId:'node:c:target',style:{shape:'circle'}}]},
+    edge:{defaults:{color:'#111111',widthPx:1},layers:[
+      {layerId:'layer:letters',style:{widthPx:2}},{layerId:'layer:target',style:{widthPx:8}}],
+      rules:[{id:'target-edge-rule',priority:3,match:{layerId:'layer:target'},style:{opacity:0.5}}],
+      displays:[{displayId:'display:letter:letters',style:{color:'#123456'},
+        branches:[{branchId:'sender',style:{line:'dashed'}}]},
+        {displayId:'display:target',style:{color:'#654321'},branches:[{branchId:'target:sender',style:{line:'dotted'}}]}]}};
+  workspace.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'甲乙通信'}]}];
+  workspace.citations=[{id:'citation:letter',target:{kind:'relation',id:'relation:letter'},locator,
+    originalLocator:locator,status:'verified',opaqueEvidence:{text:'保留'}}];
+  return workspace;
+}
+async function resolved(workspace){
+  const graph=(await decodeWorkspaceV2(JSON.stringify(workspace))).editor.snapshot;
+  const styles=prepareAuthoredStyles(workspace.views[0],graph);
+  assert.equal(styles.status,'ready');return styles;
+}
+
+test('existing target inherits its rules, copies explicit display and branch overrides and leaves target styles unchanged',async()=>{
+  const before=sample(),original=structuredClone(before),styles=await resolved(before);
+  const beforeNodes=['node:c:target','node:d:target'].map(nodeDisplayId=>styles.resolveNode({nodeDisplayId,stage:'overview'}));
+  const beforeEdges=[undefined,'target:sender','target:recipient','target:author'].map(branchId=>
+    styles.resolveEdge({displayId:'display:target',...(branchId?{branchId}:{})}));
+  const plan=await commands.planCitationPreservingCopyV2(before,request,ids());
+  assert.equal(plan.canCommit,true);assert.deepEqual(plan.conflicts,[]);
+  assert.deepEqual(plan.styleEffects,{
+    existingTargetStyles:'unchanged',
+    targets:[{sourceLayerId:'layer:letters',targetLayerId:'layer:target',inheritance:'target-layer-and-rules'}],
+    nodes:[{sourceDisplayId:'node:a:letters',targetDisplayId:'copy:node-display:1',explicitOverride:'copy-source'},
+      {sourceDisplayId:'node:b:letters',targetDisplayId:'copy:node-display:2',explicitOverride:'none'}],
+    relations:[{sourceDisplayId:'display:letter:letters',targetDisplayId:'copy:relation-display:1',
+      explicitOverride:'copy-source',branchOverrides:[{sourceBranchId:'sender',targetBranchId:'copy:branch:1'}]}]});
+  const {workspace:after,history}=await commands.commitCitationPreservingCopyV2(before,plan),next=await resolved(after);
+  const targetStyles=after.views[0].authoredStyles,oldStyles=before.views[0].authoredStyles;
+  assert.deepEqual(targetStyles.node.defaults,oldStyles.node.defaults);assert.deepEqual(targetStyles.edge.defaults,oldStyles.edge.defaults);
+  assert.deepEqual(targetStyles.node.layers,oldStyles.node.layers);assert.deepEqual(targetStyles.edge.layers,oldStyles.edge.layers);
+  assert.deepEqual(targetStyles.node.rules,oldStyles.node.rules);assert.deepEqual(targetStyles.edge.rules,oldStyles.edge.rules);
+  for(const old of oldStyles.node.displays)assert.deepEqual(targetStyles.node.displays.find(item=>item.nodeDisplayId===old.nodeDisplayId),old);
+  for(const old of oldStyles.edge.displays)assert.deepEqual(targetStyles.edge.displays.find(item=>item.displayId===old.displayId),old);
+  assert.deepEqual(['node:c:target','node:d:target'].map(nodeDisplayId=>next.resolveNode({nodeDisplayId,stage:'overview'})),beforeNodes);
+  assert.deepEqual([undefined,'target:sender','target:recipient','target:author'].map(branchId=>
+    next.resolveEdge({displayId:'display:target',...(branchId?{branchId}:{})})),beforeEdges);
+  assert.deepEqual(next.resolveNode({nodeDisplayId:'copy:node-display:1',stage:'overview'}).style,
+    {fill:'#00aa00',stroke:'#abcdef',shape:'square'});
+  assert.deepEqual(next.resolveNode({nodeDisplayId:'copy:node-display:2',stage:'overview'}).style,
+    {fill:'#00aa00',stroke:'#222222',shape:'triangle'});
+  assert.deepEqual(next.resolveEdge({displayId:'copy:relation-display:1',branchId:'copy:branch:1'}).style,
+    {color:'#123456',widthPx:8,opacity:0.5,line:'dashed'});
+  assert.deepEqual(after.citations.at(-1),{...before.citations[0],id:'copy:citation:1',
+    target:{kind:'relation',id:'copy:relation:1'}});
+  assert.deepEqual(after.citations[0],before.citations[0]);
+  assert.deepEqual(await commands.restoreCitationPreservingCopyV2(after,history,'undo'),before);
+  assert.deepEqual(before,original);
+});
+
+test('reusing an existing display preserves its own explicit style and copies no duplicate override',async()=>{
+  const before=sample(),config=before.views[0].authoredDisplay;
+  config.nodeDisplays.push({id:'node:a:target',entityId:'person:a',layerId:'layer:target'});
+  before.views[0].authoredStyles.node.displays.push({nodeDisplayId:'node:a:target',style:{shape:'diamond',fill:'#246810'}});
+  const beforeStyle=(await resolved(before)).resolveNode({nodeDisplayId:'node:a:target',stage:'overview'});
+  const req={...request,resolutions:{'node:a:letters':{kind:'reuse-display',displayId:'node:a:target'}}};
+  const plan=await commands.planCitationPreservingCopyV2(before,req,ids());
+  assert.equal(plan.canCommit,true);
+  assert.deepEqual(plan.styleEffects.nodes[0],{sourceDisplayId:'node:a:letters',targetDisplayId:'node:a:target',explicitOverride:'keep-target'});
+  const result=await commands.commitCitationPreservingCopyV2(before,plan),styles=await resolved(result.workspace);
+  assert.deepEqual(styles.resolveNode({nodeDisplayId:'node:a:target',stage:'overview'}),beforeStyle);
+  assert.equal(result.workspace.views[0].authoredStyles.node.displays.filter(item=>item.nodeDisplayId==='node:a:target').length,1);
+  assert.equal(result.workspace.views[0].authoredDisplay.relationDisplays.at(-1).branches[0].nodeDisplayId,'node:a:target');
+  assert.deepEqual(await commands.restoreCitationPreservingCopyV2(result.workspace,result.history,'undo'),before);
+});
+
+test('unrecognized or opaque authored styles block without graph, citation or style changes',async()=>{
+  const variants=[
+    value=>{value.format='unknown-style-format';},
+    value=>{value.extension={future:'unknown'};},
+    value=>{value.node.displays[0].style.unknownEffect={target:'node:a:letters'};},
+    value=>{value.edge.displays[0].branches[0].style.futureEffect={target:'sender'};},
+    value=>{value.node.rules[0].match.futurePredicate={value:true};}];
+  for(const change of variants){
+    const before=sample();change(before.views[0].authoredStyles);const snapshot=structuredClone(before);
+    const plan=await commands.planCitationPreservingCopyV2(before,request,ids());
+    assert.equal(plan.canCommit,false);assert.ok(plan.conflicts.some(item=>item.kind==='style-copy-not-supported'));
+    await assert.rejects(commands.commitCitationPreservingCopyV2(before,plan),/conflict|blocked/i);
+    assert.deepEqual(before,snapshot);
+  }
+});
+
+test('a changed target style invalidates the preview without partial copying',async()=>{
+  const before=sample(),plan=await commands.planCitationPreservingCopyV2(before,request,ids());
+  const changed=structuredClone(before);changed.views[0].authoredStyles.node.layers[1].style.fill='#246810';
+  const snapshot=structuredClone(changed);
+  await assert.rejects(commands.commitCitationPreservingCopyV2(changed,plan),/stale|changed/i);
+  assert.deepEqual(changed,snapshot);
+});
+
+test('legacy graph-and-view staging preserves styles and undoes them in one coordinated step',async()=>{
+  const before=sample();before.citations=[];
+  const decoded=await decodeWorkspaceV2(JSON.stringify(before)),view=decoded.views[0];
+  const {viewId,...copyRequest}=request;
+  const plan=commands.planSelectedLayerCopy(view,decoded.editor.snapshot,{...copyRequest,citations:[]},ids());
+  assert.equal(plan.canCommit,true);assert.equal(plan.styleEffects.targets[0].inheritance,'target-layer-and-rules');
+  const staged=commands.stageSelectedLayerCopy(decoded.editor,new ViewEditor(view),plan,[]);
+  assert.deepEqual(staged.viewEditor.view.authoredStyles.node.layers,view.authoredStyles.node.layers);
+  assert.deepEqual(staged.viewEditor.view.authoredStyles.node.rules,view.authoredStyles.node.rules);
+  const undone=commands.stageCoordinatedLayerHistory(staged.editor,staged.viewEditor,staged.historyEntry,'undo');
+  assert.deepEqual(undone.viewEditor.view,view);
+  assert.equal(undone.editor.snapshot.relations.has('copy:relation:1'),false);
+  assert.deepEqual(before.views[0],view);
+});
+
+test('a serialized copy history from before style previews can still be undone and redone',async()=>{
+  const before=sample();
+  const req={...request,targets:[{sourceLayerId:'layer:letters',newLayer:{id:'layer:new',name:'新层',visible:true}}]};
+  const committed=await commands.commitCitationPreservingCopyV2(before,
+    await commands.planCitationPreservingCopyV2(before,req,ids()));
+  const oldHistory=JSON.parse(JSON.stringify(committed.history));delete oldHistory.plan.styleEffects;
+  const undone=await commands.restoreCitationPreservingCopyV2(committed.workspace,oldHistory,'undo');
+  assert.deepEqual(undone,before);
+  const redone=await commands.restoreCitationPreservingCopyV2(undone,oldHistory,'redo');
+  assert.deepEqual(redone,committed.workspace);
+});
+
+test('a new copy preview cannot drop its style effects before commit',async()=>{
+  const before=sample(),plan=await commands.planCitationPreservingCopyV2(before,request,ids());
+  const changed=structuredClone(plan);delete changed.styleEffects;
+  const snapshot=structuredClone(before);
+  await assert.rejects(commands.commitCitationPreservingCopyV2(before,changed),/preview|plan|changed/i);
+  assert.deepEqual(before,snapshot);
+});
+
+test('a genuinely incomplete V3 relation is blocked by preview rather than copied or downgraded',async()=>{
+  const v2=sample();v2.citations=[];v2.schema.relationTypes[0].roles.recipient.min=1;
+  const v3=await migrateWorkspaceV2ToV3(v2),operation={type:'record.delete-linked',id:'person:b',expectedRevision:0};
+  const deletion=await commands.previewNodeDeletionV3(v3,operation);
+  assert.equal(deletion.canCommit,true,JSON.stringify(deletion.blockers));
+  const pending=(await commands.stageNodeDeletionV3(v3,deletion)).workspace,snapshot=structuredClone(pending);
+  assert.equal(pending.relations.find(item=>item.id==='relation:letter').mailuoRelationCompletion.status,'incomplete');
+  await assert.rejects(commands.planCitationPreservingCopyV2(pending,request,ids()),/unsupported V2/i);
+  const decoded=await decodeWorkspaceV3(JSON.stringify(pending));
+  const plan=commands.planSelectedLayerCopy(decoded.views[0],decoded.editor.snapshot,{
+    selectedNodeDisplayIds:['node:a:letters'],targets:request.targets,recordLabels:labels,citations:[]},ids());
+  assert.equal(plan.canCommit,false);
+  assert.ok(plan.conflicts.some(item=>item.kind==='incomplete-relation-copy-not-supported'&&item.relationId==='relation:letter'));
+  assert.throws(()=>commands.stageSelectedLayerCopy(decoded.editor,new ViewEditor(decoded.views[0]),plan,[]),/conflict/i);
+  assert.deepEqual(pending,snapshot);
+});
+
+test('new display, relation display and branch IDs cannot adopt stale style references',async()=>{
+  const cases=[
+    ['node-display',w=>w.views[0].authoredStyles.node.displays.push({nodeDisplayId:'copy:node-display:1',style:{fill:'#ff0000'}})],
+    ['relation-display',w=>w.views[0].authoredStyles.edge.displays.push({displayId:'copy:relation-display:1',style:{color:'#ff0000'}})],
+    ['branch',w=>w.views[0].authoredStyles.edge.displays.find(item=>item.displayId==='display:target').branches.push(
+      {branchId:'copy:branch:1',style:{color:'#ff0000'}})],
+    ['node-display',w=>{w.views[0].authoredDisplay.transitions=[{id:'orphan-transition',
+      upperNodeDisplayId:'copy:node-display:1',lowerNodeDisplayId:'node:a:people'}];}],
+    ['relation',w=>w.views[0].authoredDisplay.relationDisplays.push({id:'orphan-display',relationId:'copy:relation:1',
+      layerId:'layer:target',branches:[]})],
+  ];
+  for(const [kind,change] of cases){
+    const before=sample();change(before);const snapshot=structuredClone(before);
+    await assert.rejects(commands.planCitationPreservingCopyV2(before,request,ids()),new RegExp(`duplicate ${kind} ID`,'i'));
+    assert.deepEqual(before,snapshot,`${kind} collision must not change the workspace`);
+  }
+});
+
+test('a new layer ID cannot adopt a stale layer default or layer-specific rule',async()=>{
+  for(const change of [
+    w=>w.views[0].authoredStyles.node.layers.push({layerId:'layer:copy',style:{fill:'#ff0000'}}),
+    w=>w.views[0].authoredStyles.edge.rules.push({id:'orphan-rule',priority:9,match:{layerId:'layer:copy'},style:{opacity:0.9}}),
+    w=>w.views[0].authoredDisplay.nodeDisplays.push({id:'node:orphan',entityId:'person:c',layerId:'layer:copy'}),
+    w=>w.views[0].authoredDisplay.relationDisplays.push({id:'display:orphan',relationId:'relation:target',layerId:'layer:copy',branches:[]}),
+  ]){
+    const before=sample();change(before);const snapshot=structuredClone(before);
+    const req={...request,targets:[{sourceLayerId:'layer:letters',newLayer:{id:'layer:copy',name:'副本',visible:true}}]};
+    await assert.rejects(commands.planCitationPreservingCopyV2(before,req,ids()),/invalid or duplicate target layer/i);
+    assert.deepEqual(before,snapshot);
+  }
+});

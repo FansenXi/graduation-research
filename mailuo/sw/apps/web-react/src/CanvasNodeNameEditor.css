@@ -1,3 +1,9 @@
+.canvas-frame[data-creating-node="true"] canvas { cursor: crosshair; }
+.canvas-frame[data-creating-node="true"] .empty-workspace { pointer-events: none; opacity: .42; }
+.toolbar button[aria-pressed="true"] { background: #263741; border-color: #817253; color: #f0e5d0; }
+.canvas-create-hint { position: absolute; top: 18px; left: 50%; z-index: 4; transform: translateX(-50%);
+  padding: 7px 11px; border: 1px solid #52625f; border-radius: 4px; background: #17232b; color: #dce5e2;
+  font-size: 12px; pointer-events: none; }
 .canvas-node-name-editor {
   position: absolute; z-index: 5; width: 252px; max-width: calc(100% - 16px);
   box-sizing: border-box; padding: 12px; color: #e6e9e7; background: #1a2932;
