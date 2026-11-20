@@ -10,8 +10,8 @@ import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,
 export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference,NodeDeletionSource} from './node-deletion.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
-export {planCitationPreservingCopyV2,commitCitationPreservingCopyV2,restoreCitationPreservingCopyV2} from './copy-citation-transaction.js';
-export type {CitationCopyIdKind,CitationCopyIdFactory,CitationCopyMapping,CitationPreservingCopyConflict,CitationPreservingCopyRequest,
+export {planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy} from './copy-citation-transaction.js';
+export type {CitationCopyIdKind,CitationCopyIdFactory,VersionedCopyWorkspace,CitationCopyMapping,CitationPreservingCopyConflict,CitationPreservingCopyRequest,
   CitationPreservingCopyPlan,CitationPreservingCopyHistory} from './copy-citation-transaction.js';
 export {CutClipboardController} from './cut-clipboard.js';
 export type {CutWorkspaceVersion,CutClipboardSelection,CutPasteTarget,CutPastePreview,CutPasteNodePreview,CutPasteConflict,CutPasteRelationEffect,CutPasteStage} from './cut-clipboard.js';

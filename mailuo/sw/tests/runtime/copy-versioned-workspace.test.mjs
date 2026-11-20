@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdtemp,readFile,realpath,rm,writeFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -23,7 +24,9 @@ function branches(prefix,recipient){return [
   {id:`${prefix}:author`,role:'author',participantId:'person:a',nodeDisplayId:'node:a:letters'},
   {id:`${prefix}:carrier`,role:'carrier',participantId:'person:c',nodeDisplayId:'node:c:letters'}];}
 async function pendingSample(){
-  const w=structuredClone(fixture);w.formatVersion='0.5.2';w.exchange={format:'mailuo-exchange',version:1};
+  const w=structuredClone(fixture),original=Buffer.from([0,1,127,254,255]);w.formatVersion='0.5.2';
+  w.exchange={format:'mailuo-exchange',version:1,origin:{kind:'archive',name:'source.zip',size:original.length,
+    sha256:createHash('sha256').update(original).digest('hex'),base64:original.toString('base64')}};
   w.schema.relationTypes[0].roles.recipient={min:1,max:1};w.schema.relationTypes[0].roles.carrier={min:1,max:1};
   w.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}},
     {id:'person:d',typeId:'fixture.person',schemaVersion:1,fields:{name:'丁'}},
@@ -80,11 +83,13 @@ test('V3 copies selected incomplete and complete relations with citations into n
     const result=await commands.commitWorkspaceSelectionCopy(before,plan),after=result.workspace;
     assert.equal(after.formatVersion,'0.5.3');assert.deepEqual(after.records,before.records);
     assert.deepEqual(after.sources,before.sources);assert.deepEqual(after.sourceVersions,before.sourceVersions);
+    assert.deepEqual(after.exchange,before.exchange);
     for(const relation of before.relations)assert.deepEqual(after.relations.find(item=>item.id===relation.id),relation);
     const pending=after.relations.find(item=>item.id==='copy:relation:1');
     assert.deepEqual(pending.roles,{sender:['person:a'],recipient:[],author:['person:a'],carrier:['person:c']});
     assert.deepEqual(pending.mailuoRelationCompletion,{format:'mailuo-relation-completion',version:1,status:'incomplete',
       missing:[{role:'recipient',minimum:1,actual:0}]});
+    assert.deepEqual(pending.fields,before.relations.find(item=>item.id==='relation:letter').fields);
     assert.deepEqual(pending.opaqueRelation,{source:'保留'});
     const complete=after.relations.find(item=>item.id==='copy:relation:2');
     assert.equal(Object.hasOwn(complete,'mailuoRelationCompletion'),false);
@@ -119,7 +124,11 @@ test('V3 copies selected incomplete and complete relations with citations into n
 test('V3 copy saves and reopens in a new process with undo and original project bytes',async()=>{
   const before=await pendingSample(),plan=await makePlan(before),committed=await commands.commitWorkspaceSelectionCopy(before,plan);
   const source=Buffer.from(JSON.stringify(before)),original=await convertWorkspaceToProject(source,{name:'待补全复制',sourceName:'input.json'});
-  const container=await decodeProject(original),updated=await replaceProjectWorkspace(container,Buffer.from(JSON.stringify(committed.workspace)));
+  const container=await decodeProject(original),attachment=Uint8Array.of(3,0,255,126);
+  container.manifest.resources.push({kind:'attachment',path:'attachments/evidence.bin',size:attachment.length,
+    sha256:createHash('sha256').update(attachment).digest('hex'),required:false});
+  container.resources.set('attachments/evidence.bin',attachment);
+  const updated=await replaceProjectWorkspace(container,Buffer.from(JSON.stringify(committed.workspace)));
   const bytes=await encodeProject(updated),temp=await mkdtemp(join(tmpdir(),'mailuo-copy-v3-'));
   const actual=await realpath(temp),root=await realpath(tmpdir());
   assert.equal(dirname(actual).toLowerCase(),root.toLowerCase());assert.ok(basename(actual).startsWith('mailuo-copy-v3-'));
@@ -127,7 +136,8 @@ test('V3 copy saves and reopens in a new process with undo and original project 
     const file=join(actual,'copied.mlproj'),historyFile=join(actual,'history.json');
     await writeFile(file,bytes,{flag:'wx'});await writeFile(historyFile,JSON.stringify(committed.history),{flag:'wx'});
     const reopened=await decodeProject(await readFile(file));
-    assert.deepEqual(reopened.workspace,committed.workspace);assert.deepEqual(reopened.resources.get('original/input'),source);
+    assert.deepEqual(reopened.workspace,committed.workspace);assert.deepEqual(Buffer.from(reopened.resources.get('original/input')),source);
+    assert.deepEqual(reopened.resources.get('attachments/evidence.bin'),attachment);
     const script="import {readFile} from 'node:fs/promises';import {decodeProject} from './dist/project-files/src/index.js';import {restoreWorkspaceSelectionCopy} from './dist/workspace-commands/src/index.js';const p=await decodeProject(await readFile(process.argv[1]));const h=JSON.parse(await readFile(process.argv[2],'utf8'));const undone=await restoreWorkspaceSelectionCopy(p.workspace,h,'undo');const redone=await restoreWorkspaceSelectionCopy(undone,h,'redo');process.stdout.write(JSON.stringify({undone,redone}));";
     const child=spawnSync(process.execPath,['--input-type=module','-e',script,file,historyFile],{encoding:'utf8'});
     assert.equal(child.status,0,child.stderr);
@@ -155,6 +165,38 @@ test('invalid completion markers, changed inputs and unknown versions fail atomi
   await assert.rejects(commands.commitWorkspaceSelectionCopy(changed,plan),/stale|changed/i);assert.deepEqual(changed,changedSnapshot);
   const future=structuredClone(before);future.formatVersion='0.5.4';const futureSnapshot=structuredClone(future);
   await assert.rejects(commands.planWorkspaceSelectionCopy(future,request(fresh),ids()),/unsupported/i);assert.deepEqual(future,futureSnapshot);
+  const corrupt=structuredClone(before);corrupt.exchange.origin.sha256='0'.repeat(64);const corruptSnapshot=structuredClone(corrupt);
+  await assert.rejects(commands.planWorkspaceSelectionCopy(corrupt,request(fresh),ids()),/checksum/i);
+  assert.deepEqual(corrupt,corruptSnapshot);
+});
+
+test('an opaque citation with no defined version locator blocks the preview without changing evidence',async()=>{
+  const before=await pendingSample();before.citations.push({id:'citation:opaque',target:{kind:'relation',id:'relation:letter'},
+    locator:{sourceId:'source:letter',page:'12'},unrecognized:{note:'保留原文'}});
+  const snapshot=structuredClone(before),plan=await makePlan(before);
+  assert.equal(plan.canCommit,false);
+  assert.ok(plan.conflicts.some(item=>item.kind==='citation-resource-not-supported'));
+  await assert.rejects(commands.commitWorkspaceSelectionCopy(before,plan),/conflict|blocked/i);
+  assert.deepEqual(before,snapshot);
+});
+
+test('new identities cannot attach to an orphan reference in another view or opaque evidence',async()=>{
+  const otherView=await pendingSample();
+  otherView.views.push({id:'view:orphan',positions:{},authoredDisplay:{format:'mailuo-authored-display',version:1,
+    layers:[{id:'layer:old',name:'旧层',visible:true}],nodeDisplays:[],relationDisplays:[
+      {id:'display:orphan',relationId:'copy:relation:1',layerId:'layer:old',branches:[]}]}});
+  const originalView=structuredClone(otherView);
+  await assert.rejects(makePlan(otherView),/duplicate|reserved/i);assert.deepEqual(otherView,originalView);
+  const opaque=await pendingSample();opaque.citations[0].evidence={note:'copy:citation:1'};
+  const originalOpaque=structuredClone(opaque);
+  await assert.rejects(makePlan(opaque),/duplicate|reserved/i);assert.deepEqual(opaque,originalOpaque);
+});
+
+test('an injected graph operation cannot be smuggled into a versioned preview',async()=>{
+  const before=await pendingSample(),plan=await makePlan(before),snapshot=structuredClone(before);
+  const altered={...structuredClone(plan),operations:[{type:'record.delete',id:'person:a'}]};
+  await assert.rejects(commands.commitWorkspaceSelectionCopy(before,altered),/preview|plan|changed/i);
+  assert.deepEqual(before,snapshot);
 });
 
 test('the graph engine can only copy an existing incomplete relation without changing its content',async()=>{

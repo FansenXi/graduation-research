@@ -1,19 +1,21 @@
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
-import {decodeWorkspaceV2,type PortablePackV2} from '../../package-io/src/index.js';
+import {decodeWorkspaceVersioned,type PortablePackV2,type PortablePackV3} from '../../package-io/src/index.js';
 import {ViewEditor} from '../../view-engine/src/index.js';
 import {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdKind,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from './copy-selection.js';
 import {sameValue} from './value-equality.js';
 
 export type CitationCopyIdKind=CopyIdKind|'citation';
 export type CitationCopyIdFactory=(kind:CitationCopyIdKind,originalId:string)=>string;
+export type VersionedCopyWorkspace=PortablePackV2|PortablePackV3;
 export type CitationPreservingCopyRequest=Omit<SelectedLayerCopyInput,'citations'>&{viewId:string};
 export interface CitationCopyMapping {sourceCitationId:string;newCitationId:string;sourceRelationId:string;newRelationId:string;}
-export type CitationPreservingCopyConflict=SelectedLayerCopyPreview['conflicts'][number]|{kind:'named-snapshot-write-not-supported'};
+export type CitationPreservingCopyConflict=SelectedLayerCopyPreview['conflicts'][number]|{kind:'named-snapshot-write-not-supported'}|
+  {kind:'citation-resource-not-supported';detail:string};
 interface Allocation {kind:CitationCopyIdKind;originalId:string;id:string;}
 export interface CitationPreservingCopyPlan {
   format:'mailuo-citation-preserving-copy';version:1;
   request:CitationPreservingCopyRequest;
-  baseline:PortablePackV2;
+  baseline:VersionedCopyWorkspace;
   allocations:Allocation[];
   nodes:SelectedLayerCopyPreview['nodes'];
   relations:SelectedLayerCopyPreview['relations'];
@@ -25,7 +27,7 @@ export interface CitationPreservingCopyPlan {
 }
 export interface CitationPreservingCopyHistory {
   format:'mailuo-citation-preserving-copy-history';version:1;
-  before:PortablePackV2;after:PortablePackV2;plan:CitationPreservingCopyPlan;
+  before:VersionedCopyWorkspace;after:VersionedCopyWorkspace;plan:CitationPreservingCopyPlan;
 }
 
 /** Reject values JSON.stringify would silently erase or alter. */
@@ -51,29 +53,46 @@ function requireJson(value:unknown,path='workspace',seen=new Set<object>()):void
   seen.delete(value);
 }
 
-async function validatedWorkspace(workspace:PortablePackV2){
+async function validatedWorkspace(workspace:VersionedCopyWorkspace){
   requireJson(workspace);
-  const decoded=await decodeWorkspaceV2(JSON.stringify(workspace));
-  const versions=parseSourceVersions(decoded.raw.sourceVersions??[],'workspace.sourceVersions');
-  const citations=parseCitations(decoded.raw.citations??[],'workspace.citations');
+  const decoded=await decodeWorkspaceVersioned(JSON.stringify(workspace));
+  let versions:ReturnType<typeof parseSourceVersions>,citations:ReturnType<typeof parseCitations>;
+  try{
+    versions=parseSourceVersions(decoded.raw.sourceVersions??[],'workspace.sourceVersions');
+    citations=parseCitations(decoded.raw.citations??[],'workspace.citations');
+  }catch(error){
+    const citationResourceConflict:CitationPreservingCopyConflict={kind:'citation-resource-not-supported',
+      detail:error instanceof Error?error.message:String(error)};
+    return {...decoded,citations:[] as ReturnType<typeof parseCitations>,citationResourceConflict};
+  }
   const graph=decoded.editor.snapshot;
   validateCitationResources({recordIds:new Set(graph.records.keys()),relationIds:new Set(graph.relations.keys()),
     sourceIds:new Set(graph.sources.keys())},versions,citations);
-  return {...decoded,citations};
+  return {...decoded,citations,citationResourceConflict:undefined};
 }
 
-function isNamedSnapshot(workspace:PortablePackV2):boolean{
+function isNamedSnapshot(workspace:VersionedCopyWorkspace):boolean{
   const marker=workspace?.mailuoLocalSnapshot;
   return !!marker&&typeof marker==='object'&&!Array.isArray(marker)&&
     (marker as {format?:unknown}).format==='mailuo-local-snapshot-session';
 }
 
+/** Unrecognized data can still contain identity references; reserve exact strings and keys. */
+function reservedWorkspaceStrings(value:unknown,result=new Set<string>()):Set<string>{
+  if(typeof value==='string')result.add(value);
+  else if(Array.isArray(value))for(const item of value)reservedWorkspaceStrings(item,result);
+  else if(value&&typeof value==='object')for(const [key,item] of Object.entries(value)){
+    result.add(key);reservedWorkspaceStrings(item,result);
+  }
+  return result;
+}
+
 /**
- * Plan a same-workspace copy with the complete V2 citation resources.
- * Legacy callers keep their existing citation guard; only this V2 transaction
+ * Plan a same-workspace copy with the complete versioned citation resources.
+ * Legacy callers keep their existing citation guard; only this transaction
  * can plan copied citations and publish them together with graph and view.
  */
-async function buildCopyPlan(workspace:PortablePackV2,request:CitationPreservingCopyRequest,
+async function buildCopyPlan(workspace:VersionedCopyWorkspace,request:CitationPreservingCopyRequest,
   createId:CitationCopyIdFactory):Promise<{plan:CitationPreservingCopyPlan;graphPlan:SelectedLayerCopyPreview}>{
   if(!request||typeof request!=='object'||Array.isArray(request)||typeof request.viewId!=='string'||!request.viewId.trim())
     throw Error('copy request requires a view ID');
@@ -85,17 +104,28 @@ async function buildCopyPlan(workspace:PortablePackV2,request:CitationPreserving
   const capturedWorkspace=structuredClone(workspace),capturedRequest=structuredClone(request);
   const decoded=await validatedWorkspace(capturedWorkspace),view=decoded.views.find(item=>item.id===capturedRequest.viewId);
   if(!view)throw Error(`view ${capturedRequest.viewId} not found`);
+  const reserved=reservedWorkspaceStrings(decoded.raw);
+  if(Array.isArray(capturedRequest.targets))for(const target of capturedRequest.targets){
+    const id=target?.newLayer?.id;
+    if(typeof id==='string'){
+      if(reserved.has(id))throw Error('invalid or duplicate target layer ID (reserved)');
+      reserved.add(id);
+    }
+  }
   const allocations:Allocation[]=[];
   const allocate=(kind:CitationCopyIdKind,originalId:string)=>{
     const id=createId(kind,originalId);
     if(typeof id!=='string'||!id.trim())throw Error(`invalid ${kind} ID`);
+    if(reserved.has(id))throw Error(`duplicate ${kind} ID (reserved) ${id}`);
+    reserved.add(id);
     allocations.push({kind,originalId,id});return id;
   };
   const {viewId:_,...copyInput}=capturedRequest;
-  // The V2 plan itself owns and validates the complete citation index. Passing
+  // The versioned plan owns and validates the complete citation index. Passing
   // an empty index here is safe only because commit below appends every mapped
   // citation and revalidates all resources before returning a new workspace.
-  const graphPlan=planSelectedLayerCopy(view,decoded.editor.snapshot,{...copyInput,citations:[]},allocate);
+  const graphPlan=planSelectedLayerCopy(view,decoded.editor.snapshot,{...copyInput,citations:[]},allocate,
+    {allowIncompleteRelationCopy:decoded.raw.formatVersion==='0.5.3'});
   const usedCitationIds=new Set(decoded.citations.map(item=>item.id));
   const citations:CitationCopyMapping[]=[];
   for(const relation of graphPlan.relations){
@@ -109,6 +139,7 @@ async function buildCopyPlan(workspace:PortablePackV2,request:CitationPreserving
     }
   }
   const conflicts:CitationPreservingCopyConflict[]=[...graphPlan.conflicts,
+    ...(decoded.citationResourceConflict?[decoded.citationResourceConflict]:[]),
     ...(isNamedSnapshot(decoded.raw)?[{kind:'named-snapshot-write-not-supported' as const}]:[])];
   requireJson(workspace);requireJson(request,'copy request');
   if(!sameValue(workspace,capturedWorkspace)||!sameValue(request,capturedRequest))throw Error('copy preview is stale: input changed');
@@ -120,13 +151,13 @@ async function buildCopyPlan(workspace:PortablePackV2,request:CitationPreserving
   return {plan,graphPlan};
 }
 
-export async function planCitationPreservingCopyV2(workspace:PortablePackV2,request:CitationPreservingCopyRequest,
+export async function planWorkspaceSelectionCopy(workspace:VersionedCopyWorkspace,request:CitationPreservingCopyRequest,
   createId:CitationCopyIdFactory):Promise<CitationPreservingCopyPlan>{
   return (await buildCopyPlan(workspace,request,createId)).plan;
 }
 
 /** Recompute an untrusted preview with the same IDs before making any change. */
-async function verifyPlan(workspace:PortablePackV2,plan:CitationPreservingCopyPlan,allowLegacyHistory=false){
+async function verifyPlan(workspace:VersionedCopyWorkspace,plan:CitationPreservingCopyPlan,allowLegacyHistory=false){
   if(!plan||plan.format!=='mailuo-citation-preserving-copy'||plan.version!==1||!Array.isArray(plan.allocations))
     throw Error('invalid copy preview');
   if(!sameValue(workspace,plan.baseline))throw Error('copy preview is stale: workspace changed');
@@ -144,8 +175,8 @@ async function verifyPlan(workspace:PortablePackV2,plan:CitationPreservingCopyPl
   return {verified:expected,graphPlan};
 }
 
-/** Stage graph, view and all copied citations on a private V2 workspace. */
-async function commitCopy(workspace:PortablePackV2,plan:CitationPreservingCopyPlan,allowLegacyHistory=false){
+/** Stage graph, view and all copied citations on a private versioned workspace. */
+async function commitCopy(workspace:VersionedCopyWorkspace,plan:CitationPreservingCopyPlan,allowLegacyHistory=false){
   requireJson(workspace);requireJson(plan,'copy preview');
   const capturedWorkspace=structuredClone(workspace),capturedPlan=structuredClone(plan);
   if(isNamedSnapshot(capturedWorkspace))throw Error('named snapshot cannot be changed by the generic transaction; restore it in the browser');
@@ -172,6 +203,7 @@ async function commitCopy(workspace:PortablePackV2,plan:CitationPreservingCopyPl
     })];
   }
   const checked=await validatedWorkspace(result);
+  if(checked.citationResourceConflict)throw Error('copied citation resources are not supported');
   requireJson(workspace);requireJson(plan,'copy preview');
   if(!sameValue(workspace,capturedWorkspace)||!sameValue(plan,capturedPlan))throw Error('copy preview is stale: input changed');
   const history:CitationPreservingCopyHistory={format:'mailuo-citation-preserving-copy-history',version:1,
@@ -179,13 +211,13 @@ async function commitCopy(workspace:PortablePackV2,plan:CitationPreservingCopyPl
   return {workspace:checked.raw,history};
 }
 
-export async function commitCitationPreservingCopyV2(workspace:PortablePackV2,plan:CitationPreservingCopyPlan){
+export async function commitWorkspaceSelectionCopy(workspace:VersionedCopyWorkspace,plan:CitationPreservingCopyPlan){
   return commitCopy(workspace,plan);
 }
 
 /** Restore all resources as one step; reject changed or altered history. */
-export async function restoreCitationPreservingCopyV2(workspace:PortablePackV2,history:CitationPreservingCopyHistory,
-  direction:'undo'|'redo'):Promise<PortablePackV2>{
+export async function restoreWorkspaceSelectionCopy(workspace:VersionedCopyWorkspace,history:CitationPreservingCopyHistory,
+  direction:'undo'|'redo'):Promise<VersionedCopyWorkspace>{
   if(!history||history.format!=='mailuo-citation-preserving-copy-history'||history.version!==1||
     !['undo','redo'].includes(direction))throw Error('invalid copy history');
   requireJson(workspace);requireJson(history,'copy history');
