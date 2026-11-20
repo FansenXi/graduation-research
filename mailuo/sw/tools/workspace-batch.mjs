@@ -183,12 +183,14 @@ export async function prepareAnyWorkspaceBatch(workspace,operations,options={}){
       ?{workspace:structuredClone(raw),changes:[]}
       :await prepareWorkspaceBatchV3(raw,retainOperationData(raw,otherOps),options);
     if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
+    retainPositionMetadata(raw,prepared,operations);
     if(resourceOps.length){
       const result=prepareCitationBatchV2({...prepared.workspace,formatVersion:'0.5.2'},resourceOps);
       prepared.workspace={...result.workspace,formatVersion:'0.5.3'};prepared.changes.push(...result.changes);
     }
     guardCitationReferences(raw,prepared.workspace);
     await decodeWorkspaceV3(requireJsonValue(prepared.workspace));
+    if(prepared.history)prepared.history.after=structuredClone(prepared.workspace);
     return prepared;
   }
   if(workspace?.formatVersion!=='0.5.2')return prepareWorkspaceBatch(workspace,operations,options);

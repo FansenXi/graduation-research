@@ -181,6 +181,26 @@ test('source-version and citation edits preserve a pending V3 relation',async()=
   assert.deepEqual(pending.citations,[]);
 });
 
+test('a mixed deletion and source edit has one complete undo and redo boundary',async()=>{
+  const original=workspace();original.citations=[];
+  const before=await io.migrateWorkspaceV2ToV3(original);
+  const operations=[deletion,{type:'source.version.upsert',value:{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p12',text:'证据'}]}}];
+  const result=await prepareAnyWorkspaceBatch(before,operations);
+  assert.equal(result.workspace.sourceVersions[0].versionId,'v1');
+  assert.deepEqual(result.history.after,result.workspace);
+  assert.deepEqual(commands.undoNodeDeletion(result.workspace,result.history),before);
+  assert.deepEqual(commands.redoNodeDeletion(before,result.history),result.workspace);
+});
+
+test('V3 position edits preserve unrelated position metadata',async()=>{
+  const original=workspace();original.views[0].positions['person:a'].vendor={keep:'opaque'};
+  const before=await io.migrateWorkspaceV2ToV3(original);
+  const result=await prepareAnyWorkspaceBatch(before,[{type:'view.edit',viewId:'view:layers',
+    operations:[{type:'position.set',id:'person:a',x:80,y:90}]}]);
+  assert.deepEqual(result.workspace.views[0].positions['person:a'],{x:80,y:90,vendor:{keep:'opaque'}});
+  assert.deepEqual(before.views[0].positions['person:a'],{x:7,y:8,vendor:{keep:'opaque'}});
+});
+
 test('new archive survives a new process while old readers reject it',async()=>{
   const temp=await mkdtemp(join(tmpdir(),'mailuo-completion-v3-'));
   try{
