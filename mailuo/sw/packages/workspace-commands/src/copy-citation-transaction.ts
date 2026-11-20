@@ -1,6 +1,6 @@
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {decodeWorkspaceVersioned,type PortablePackV2,type PortablePackV3} from '../../package-io/src/index.js';
-import {ViewEditor} from '../../view-engine/src/index.js';
+import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,ViewEditor} from '../../view-engine/src/index.js';
 import {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdKind,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from './copy-selection.js';
 import {sameValue} from './value-equality.js';
 
@@ -10,7 +10,7 @@ export type VersionedCopyWorkspace=PortablePackV2|PortablePackV3;
 export type CitationPreservingCopyRequest=Omit<SelectedLayerCopyInput,'citations'>&{viewId:string};
 export interface CitationCopyMapping {sourceCitationId:string;newCitationId:string;sourceRelationId:string;newRelationId:string;}
 export type CitationPreservingCopyConflict=SelectedLayerCopyPreview['conflicts'][number]|{kind:'named-snapshot-write-not-supported'}|
-  {kind:'citation-resource-not-supported';detail:string};
+  {kind:'citation-resource-not-supported';detail:string}|{kind:'new-layer-depth-required'|'new-layer-depth-invalid';layerId:string};
 interface Allocation {kind:CitationCopyIdKind;originalId:string;id:string;}
 export interface CitationPreservingCopyPlan {
   format:'mailuo-citation-preserving-copy';version:1;
@@ -138,7 +138,14 @@ async function buildCopyPlan(workspace:VersionedCopyWorkspace,request:CitationPr
         newRelationId:relation.newRelationId});
     }
   }
-  const conflicts:CitationPreservingCopyConflict[]=[...graphPlan.conflicts,
+  const depthConflicts:CitationPreservingCopyConflict[]=[];
+  if(decoded.raw.formatVersion==='0.5.3')for(const target of capturedRequest.targets){
+    const layer=target.newLayer;if(!layer)continue;
+    if(!Object.hasOwn(layer,AUTHORED_LAYER_DEPTH_KEY))depthConflicts.push({kind:'new-layer-depth-required',layerId:layer.id});
+    else if(inspectAuthoredLayerDepths({format:'mailuo-authored-display',version:1,layers:[layer],nodeDisplays:[],relationDisplays:[]}).issues.length)
+      depthConflicts.push({kind:'new-layer-depth-invalid',layerId:layer.id});
+  }
+  const conflicts:CitationPreservingCopyConflict[]=[...graphPlan.conflicts,...depthConflicts,
     ...(decoded.citationResourceConflict?[decoded.citationResourceConflict]:[]),
     ...(isNamedSnapshot(decoded.raw)?[{kind:'named-snapshot-write-not-supported' as const}]:[])];
   requireJson(workspace);requireJson(request,'copy request');

@@ -69,8 +69,24 @@ async function pendingSample(){
 }
 async function makePlan(workspace,target=existing){
   assert.equal(typeof commands.planWorkspaceSelectionCopy,'function','versioned copy planner must be exported');
+  if(workspace.formatVersion==='0.5.3'&&target.newLayer&&!Object.hasOwn(target.newLayer,'mailuoLayerDepth'))
+    target={...target,newLayer:createAuthoredLayerWithDepth(workspace.views[0].authoredDisplay,target.newLayer).layers.at(-1)};
   return commands.planWorkspaceSelectionCopy(workspace,request(target),ids());
 }
+
+test('V3 copy preview refuses unplanned or invalid new-layer depths without changing source data',async()=>{
+  const before=await pendingSample(),saved=structuredClone(before);
+  before.views[0].authoredDisplay.layers.find(layer=>layer.id==='layer:people').mailuoLayerDepth={format:'mailuo-authored-layer-depth',version:1,depth:-8};
+  const baseline=structuredClone(before);
+  for(const newLayer of [fresh.newLayer,{...fresh.newLayer,mailuoLayerDepth:{format:'mailuo-authored-layer-depth',version:1,depth:'bad'}}]){
+    const plan=await commands.planWorkspaceSelectionCopy(before,request({...fresh,newLayer}),ids());
+    assert.equal(plan.canCommit,false);
+    assert.ok(plan.conflicts.some(item=>item.kind==='new-layer-depth-required'||item.kind==='new-layer-depth-invalid'));
+    await assert.rejects(commands.commitWorkspaceSelectionCopy(before,plan),/conflict|unresolved/i);
+    assert.deepEqual(before,baseline);
+  }
+  assert.equal(Object.hasOwn(saved.views[0].authoredDisplay.layers[1],'mailuoLayerDepth'),false);
+});
 
 test('unified V3 copy retains layer depth, incomplete relation, citations and undo across an archive',async()=>{
   const before=await pendingSample();
@@ -171,7 +187,8 @@ test('V3 copy saves and reopens in a new process with undo and original project 
 
 test('an unselected existing participant excludes both complete and incomplete relations',async()=>{
   const before=await pendingSample(),snapshot=structuredClone(before);
-  const plan=await commands.planWorkspaceSelectionCopy(before,{...request(fresh),selectedNodeDisplayIds:['node:a:letters']},ids());
+  const plannedLayer=createAuthoredLayerWithDepth(before.views[0].authoredDisplay,fresh.newLayer).layers.at(-1);
+  const plan=await commands.planWorkspaceSelectionCopy(before,{...request({...fresh,newLayer:plannedLayer}),selectedNodeDisplayIds:['node:a:letters']},ids());
   assert.equal(plan.canCommit,true);assert.deepEqual(plan.relations,[]);assert.deepEqual(plan.citations,[]);
   assert.deepEqual(plan.excludedRelationDisplayIds,['display:letter:letters','display:complete','display:outside']);
   const after=(await commands.commitWorkspaceSelectionCopy(before,plan)).workspace;

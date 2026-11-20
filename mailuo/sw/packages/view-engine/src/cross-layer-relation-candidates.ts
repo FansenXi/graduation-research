@@ -16,6 +16,8 @@ export interface CrossLayerRelationQuery {
   graph:Pick<GraphSnapshot,'records'|'relations'|'sources'>;
   schema:Pick<SchemaRegistry,'validateRelation'|'getRelationType'>;
   nodeDisplayId:string;
+  /** Enable only when graph and schema belong to the same validated V3 workspace. */
+  allowIncompleteRelations?:boolean;
   /** Complete citation index if known. Omission means unknown, not an empty index. */
   citationIndex?:readonly unknown[];
   /** Source versions to check citation locators. Omission leaves locators unchecked. */
@@ -70,6 +72,8 @@ export function queryCrossLayerRelationCandidates(input:CrossLayerRelationQuery)
     !graph.sources||typeof graph.sources.get!=='function')throw Error('graph must contain record, relation and source maps');
   if(!input.schema||typeof input.schema.validateRelation!=='function'||typeof input.schema.getRelationType!=='function')
     throw Error('current relation schema is required');
+  if(input.allowIncompleteRelations!==undefined&&typeof input.allowIncompleteRelations!=='boolean')
+    throw Error('allowIncompleteRelations must be a boolean');
   for(const [name,set] of [['sessionRevealedLayerIds',input.sessionRevealedLayerIds],['sessionHiddenLayerIds',input.sessionHiddenLayerIds],
     ['visibleNodeDisplayIds',input.visibleNodeDisplayIds],['visibleRelationDisplayIds',input.visibleRelationDisplayIds]] as const)
     if(set!==undefined&&(!set||typeof set.has!=='function'))throw Error(`${name} must be a set`);
@@ -101,7 +105,7 @@ export function queryCrossLayerRelationCandidates(input:CrossLayerRelationQuery)
     if(invalidatedDisplays.has(display.id)){issues.push({...ref,reason:'requires-reattachment'});continue;}
     const relation=graph.relations.get(display.relationId);
     if(!relation){issues.push({...ref,reason:'relation-missing'});continue;}
-    const invalidRelation=relationIssue(relation,display.relationId,graph,input.schema);
+    const invalidRelation=relationIssue(relation,display.relationId,graph,input.schema,input.allowIncompleteRelations===true);
     if(invalidRelation){issues.push({...ref,...invalidRelation});continue;}
     const groups=new Map<string,{node:typeof source;branches:CrossLayerEndpoint['branches']}>();
     for(const branch of display.branches){
@@ -131,7 +135,7 @@ export function queryCrossLayerRelationCandidates(input:CrossLayerRelationQuery)
   return {candidates,issues};
 }
 
-function relationIssue(relation:RelationEntity,key:string,graph:CrossLayerRelationQuery['graph'],schema:CrossLayerRelationQuery['schema']):
+function relationIssue(relation:RelationEntity,key:string,graph:CrossLayerRelationQuery['graph'],schema:CrossLayerRelationQuery['schema'],allowIncomplete:boolean):
   {reason:string;detail?:string}|undefined {
   if(!object(relation)||relation.id!==key||!id(relation.typeId)||!object(relation.roles)||!object(relation.fields))
     return {reason:'relation-invalid',detail:'relation identity, roles or fields are malformed'};
@@ -147,7 +151,7 @@ function relationIssue(relation:RelationEntity,key:string,graph:CrossLayerRelati
   const type=schema.getRelationType(relation.typeId);
   if(!type)return {reason:'relation-invalid',detail:`unknown relation type ${relation.typeId}`};
   try {
-    const validation=schema.validateRelation(relation,graph.records);
+    const validation=schema.validateRelation(relation,graph.records,{allowIncomplete});
     if(!validation.ok)return {reason:'relation-invalid',detail:validation.errors.join('; ')};
   }catch(error){return {reason:'relation-invalid',detail:message(error)};}
   for(const field of type.fields??[]){

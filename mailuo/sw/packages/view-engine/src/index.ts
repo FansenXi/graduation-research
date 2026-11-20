@@ -80,6 +80,9 @@ export class ViewEditor {
         if(options.authoredLayerDepth==='v3'){
           const issues=inspectAuthoredLayerDepths(after.config).issues;
           if(issues.length)throw Error(`invalid authored layer depth: ${JSON.stringify(issues)}`);
+          const existing=new Set((before.status==='authored'?before.config.layers:[]).map(layer=>layer.id));
+          const missing=after.config.layers.find(layer=>!existing.has(layer.id)&&!Object.hasOwn(layer,AUTHORED_LAYER_DEPTH_KEY));
+          if(missing)throw Error(`new layer ${missing.id} requires an explicit depth in a validated V3 workspace`);
         }else{
           const previous=new Map((before.status==='authored'?before.config.layers:[]).map(layer=>[layer.id,layer]));
           for(const layer of after.config.layers){
