@@ -260,7 +260,7 @@ export interface SpatialCanvasProps {
   onSelectRelation?:SelectRelationLine;
   suppressDoubleSelectNavigation?:boolean;
   onHover?:(recordId:string|null)=>void;
-  onSemanticZoom:(zoom:number)=>void;
+  onSemanticZoom:(zoom:number,inputMagnification?:boolean)=>void;
   onLevelChange:(level:string)=>void;
   onQualityChange:(tier:QualityTier)=>void;
   onStats?:(stats:FrameStats)=>void;
@@ -297,7 +297,7 @@ export interface SpatialWorkspaceProps {
   selectedRelationRenderId?:string|null;
   onSelectRelation?:SelectRelationLine;
   suppressDoubleSelectNavigation?:boolean;
-  onSemanticZoom:(zoom:number)=>void;
+  onSemanticZoom:(zoom:number,inputMagnification?:boolean)=>void;
   onLevelChange:(level:string)=>void;
   onFallback:(reason:string)=>void;
   onStats?:(stats:FrameStats)=>void;

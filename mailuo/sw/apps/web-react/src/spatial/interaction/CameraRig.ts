@@ -81,6 +81,7 @@ export class CameraRig implements CameraRigLike {
   private currentExtraZoom=1;
   private goalExtraZoom=1;
   private animation:OrbitAnimation|null=null;
+  private inputMagnification=false;
   private readonly listeners=new Set<(state:CameraStateSnapshot)=>void>();
   private readonly onStateChange?:(state:CameraStateSnapshot)=>void;
   private readonly probe=new PerspectiveCamera();
@@ -279,6 +280,7 @@ export class CameraRig implements CameraRigLike {
   }
 
   restore(snapshot:CameraStateSnapshot,duration?:number):void{
+    this.inputMagnification=false;
     const next:OrbitState={
       tx:finite(snapshot.target[0],0),
       ty:finite(snapshot.target[1],0),
@@ -311,6 +313,7 @@ export class CameraRig implements CameraRigLike {
 
   isDisposed():boolean{return this.disposed;}
   isAnimating():boolean{return this.animation!==null;}
+  isInputMagnification():boolean{return this.inputMagnification;}
   getMotion():MotionConfig{return this.motion;}
   getFitDistance():number{return this.fitDistance;}
   getViewport():CameraViewport{return {...this.viewport};}
@@ -365,6 +368,7 @@ export class CameraRig implements CameraRigLike {
   zoomAt(factor:number,anchor?:{x:number;y:number}|null):void{
     if(!Number.isFinite(factor)||factor<=0)return;
     this.interrupt();
+    this.inputMagnification=true;
     const limits=this.distanceLimits();
     const oldDistance=this.goal.distance;
     let newDistance:number;
@@ -407,6 +411,7 @@ export class CameraRig implements CameraRigLike {
   setTarget(target:Vec3):void{
     if(!target.every(Number.isFinite))return;
     this.interrupt();
+    this.inputMagnification=false;
     this.current.tx=target[0];this.current.ty=target[1];this.current.tz=target[2];
     this.goal.tx=target[0];this.goal.ty=target[1];this.goal.tz=target[2];
     this.applyCamera();
@@ -482,6 +487,7 @@ export class CameraRig implements CameraRigLike {
   }
 
   private startAnimation(to:OrbitState,durationMs:number|undefined):void{
+    this.inputMagnification=false;
     this.clampState(to);
     this.currentExtraZoom=1;
     this.goalExtraZoom=1;

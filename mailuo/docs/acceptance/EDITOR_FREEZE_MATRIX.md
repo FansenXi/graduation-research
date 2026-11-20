@@ -77,6 +77,8 @@ node tests/browser/workspace-edit-parity.cjs
 
 中心通过 Edge 二维和三维验证按钮与滚轮路径，核对 ZIP 中原始显隐、记录和关系。E 另用城市概览和街区细节样本通过按钮路径，验证同一对象只有匹配的那次显示参与导航，返回逐值恢复相机。CLI 使用现有 `view.edit` 和 `view.setting authoredDisplay` 保存同一配置，核心回归检查重复及失效绑定、同层配对失败、删除影响和归档重开。运行 [authored-layer-navigation.cjs](../../sw/tests/browser/authored-layer-navigation.cjs) 和 [authored-view-commands.test.mjs](../../sw/tests/runtime/authored-view-commands.test.mjs)。未选中时的默认目标、运动语言对照和真实触屏待取证。[P04 #69](https://github.com/FansenXi/graduation-research/issues/69)
 
+E 发现「总体」取景能误触发换层。修复后，二维和三维「总体」均保持当前层。E 独立复验滚轮进入、在下层换焦点后缩回新区域、多候选留给用户选择，以及原始显隐和 ZIP 对账。[取景修复 #72](https://github.com/FansenXi/graduation-research/issues/72)
+
 ## P02 专题提交与命令目录
 
 Edge 三维与 Node 从同一份摆钟工作区出发，以固定时间修改专题范围。CLI 从标准输入接收 `context.upsert`，两端活动专题和版本档案逐项一致。其他专题未额外归档。注入一次 IndexedDB 失败后，表单保留草稿，导出保持上次保存结果。重试、刷新和独立浏览器 ZIP 恢复后均得到预期版本。过期 CLI 版本被拒，未生成输出。
