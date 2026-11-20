@@ -126,7 +126,7 @@ export async function planCitationPreservingCopyV2(workspace:PortablePackV2,requ
 }
 
 /** Recompute an untrusted preview with the same IDs before making any change. */
-async function verifyPlan(workspace:PortablePackV2,plan:CitationPreservingCopyPlan){
+async function verifyPlan(workspace:PortablePackV2,plan:CitationPreservingCopyPlan,allowLegacyHistory=false){
   if(!plan||plan.format!=='mailuo-citation-preserving-copy'||plan.version!==1||!Array.isArray(plan.allocations))
     throw Error('invalid copy preview');
   if(!sameValue(workspace,plan.baseline))throw Error('copy preview is stale: workspace changed');
@@ -137,17 +137,19 @@ async function verifyPlan(workspace:PortablePackV2,plan:CitationPreservingCopyPl
     return allocation.id;
   };
   const {plan:expected,graphPlan}=await buildCopyPlan(workspace,plan.request,replay);
-  if(index!==plan.allocations.length||!sameValue(expected,plan))throw Error('copy preview plan changed');
+  const {styleEffects:_,...legacyExpected}=expected;
+  const matches= sameValue(expected,plan)||allowLegacyHistory&&!Object.hasOwn(plan,'styleEffects')&&sameValue(legacyExpected,plan);
+  if(index!==plan.allocations.length||!matches)throw Error('copy preview plan changed');
   if(!expected.canCommit||expected.conflicts.length)throw Error('copy preview has unresolved conflicts');
   return {verified:expected,graphPlan};
 }
 
 /** Stage graph, view and all copied citations on a private V2 workspace. */
-export async function commitCitationPreservingCopyV2(workspace:PortablePackV2,plan:CitationPreservingCopyPlan){
+async function commitCopy(workspace:PortablePackV2,plan:CitationPreservingCopyPlan,allowLegacyHistory=false){
   requireJson(workspace);requireJson(plan,'copy preview');
   const capturedWorkspace=structuredClone(workspace),capturedPlan=structuredClone(plan);
   if(isNamedSnapshot(capturedWorkspace))throw Error('named snapshot cannot be changed by the generic transaction; restore it in the browser');
-  const {verified,graphPlan}=await verifyPlan(capturedWorkspace,capturedPlan),decoded=await validatedWorkspace(capturedWorkspace);
+  const {verified,graphPlan}=await verifyPlan(capturedWorkspace,capturedPlan,allowLegacyHistory),decoded=await validatedWorkspace(capturedWorkspace);
   const view=decoded.views.find(item=>item.id===verified.request.viewId);
   if(!view)throw Error('copy view is unavailable');
   const staged=stageSelectedLayerCopy(decoded.editor,new ViewEditor(view),graphPlan,[]);
@@ -177,6 +179,10 @@ export async function commitCitationPreservingCopyV2(workspace:PortablePackV2,pl
   return {workspace:checked.raw,history};
 }
 
+export async function commitCitationPreservingCopyV2(workspace:PortablePackV2,plan:CitationPreservingCopyPlan){
+  return commitCopy(workspace,plan);
+}
+
 /** Restore all resources as one step; reject changed or altered history. */
 export async function restoreCitationPreservingCopyV2(workspace:PortablePackV2,history:CitationPreservingCopyHistory,
   direction:'undo'|'redo'):Promise<PortablePackV2>{
@@ -187,7 +193,7 @@ export async function restoreCitationPreservingCopyV2(workspace:PortablePackV2,h
   const current=await validatedWorkspace(capturedWorkspace);
   const expected=direction==='undo'?capturedHistory.after:capturedHistory.before,target=direction==='undo'?capturedHistory.before:capturedHistory.after;
   if(!sameValue(current.raw,expected))throw Error('copy history is stale: workspace changed');
-  const replay=await commitCitationPreservingCopyV2(capturedHistory.before,capturedHistory.plan);
+  const replay=await commitCopy(capturedHistory.before,capturedHistory.plan,true);
   if(!sameValue(replay.workspace,capturedHistory.after))throw Error('copy history does not match its preview');
   const restored=(await validatedWorkspace(structuredClone(target))).raw;
   requireJson(workspace);requireJson(history,'copy history');

@@ -142,3 +142,23 @@ test('legacy graph-and-view staging preserves styles and undoes them in one coor
   assert.equal(undone.editor.snapshot.relations.has('copy:relation:1'),false);
   assert.deepEqual(before.views[0],view);
 });
+
+test('a serialized copy history from before style previews can still be undone and redone',async()=>{
+  const before=sample();
+  const req={...request,targets:[{sourceLayerId:'layer:letters',newLayer:{id:'layer:new',name:'新层',visible:true}}]};
+  const committed=await commands.commitCitationPreservingCopyV2(before,
+    await commands.planCitationPreservingCopyV2(before,req,ids()));
+  const oldHistory=JSON.parse(JSON.stringify(committed.history));delete oldHistory.plan.styleEffects;
+  const undone=await commands.restoreCitationPreservingCopyV2(committed.workspace,oldHistory,'undo');
+  assert.deepEqual(undone,before);
+  const redone=await commands.restoreCitationPreservingCopyV2(undone,oldHistory,'redo');
+  assert.deepEqual(redone,committed.workspace);
+});
+
+test('a new copy preview cannot drop its style effects before commit',async()=>{
+  const before=sample(),plan=await commands.planCitationPreservingCopyV2(before,request,ids());
+  const changed=structuredClone(plan);delete changed.styleEffects;
+  const snapshot=structuredClone(before);
+  await assert.rejects(commands.commitCitationPreservingCopyV2(before,changed),/preview|plan|changed/i);
+  assert.deepEqual(before,snapshot);
+});

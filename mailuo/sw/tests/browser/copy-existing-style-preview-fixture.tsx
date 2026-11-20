@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import fixture from '../fixtures/authored-view-two-layers.json';
 import {importPack} from '../../packages/package-io/src/index';
 import {LayerCopyPanel} from '../../apps/web-react/src/LayerCopyPanel';
+import '../../apps/web-react/src/style.css';
 
 const pack=structuredClone(fixture);
 pack.views[0]!.authoredDisplay.layers.push({id:'layer:target',name:'已有目标',visible:true});

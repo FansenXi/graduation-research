@@ -84,6 +84,9 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
       {preview&&<section aria-label="复制预览">
         <p>将处理 {preview.nodes.length} 个节点显示和 {preview.relations.length} 条完整关系；原内容保留。</p>
         {!!preview.excludedRelationDisplayIds.length&&<p>有 {preview.excludedRelationDisplayIds.length} 条关系的端点未全部选中，不会复制。</p>}
+        {preview.styleEffects.targets.some(target=>target.inheritance==='target-layer-and-rules')&&<p>
+          新显示继承目标图层样式和规则，并保留原显示及分支的单独样式。目标图层原有样式不变；复用已有显示时保留其样式。
+        </p>}
         {[...choices].map(([sourceId,ids])=><label className="field" key={sourceId}>{displayName(sourceId)} 已有相同对象或同名对象
           <select value={resolutions[sourceId]?JSON.stringify(resolutions[sourceId]):''} onChange={event=>{
             const value=event.target.value;
