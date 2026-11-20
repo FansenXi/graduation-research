@@ -6,6 +6,7 @@ import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchC
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
+export {preserveWorkspaceEdits} from './preserve-workspace.js';
 
 /** Graph edits reuse the command engine and do not define a new package format. */
 export type GraphOperation = Extract<EditOperation,{type:keyof typeof graphCommandRegistry}>;

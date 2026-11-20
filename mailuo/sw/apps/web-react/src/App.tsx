@@ -974,9 +974,9 @@ function App(){
     if(!file||writingWorkspace.current)return;
     writingWorkspace.current=true;
     try{
-      const next=file.name.endsWith('.zip')
+      const next=await (file.name.toLowerCase().endsWith('.zip')
         ?parseWorkspaceArchive(new Uint8Array(await file.arrayBuffer()))
-        :parseWorkspace(await file.text());
+        :parseWorkspace(await file.text()));
       clearTimeout(autoSaveTimer.current);
       await saveLocal(next);
       importedDuringStartup.current=true;
@@ -1033,7 +1033,7 @@ function App(){
         <><button onClick={()=>updateUndo('undo')} disabled={!ws?.editor.canUndo}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!ws?.editor.canRedo}>重做</button></>}
       <button className={`renderer-toggle ${renderer==='3d'?'active':''}`} disabled={!!reveal} onClick={()=>switchRenderer(renderer==='3d'?'2d':'3d')} title="切换二维/三维渲染">{renderer==='3d'?'三维':'二维'}</button>
       {!shared&&<><button onClick={()=>window.open(newWorkspaceHref(),'_blank','noopener')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws}>保存工作区</button></>}
-      <button onClick={()=>ws&&downloadWorkspaceArchive(ws)} disabled={!ws}>导出 ZIP</button>
+      <button onClick={()=>ws&&void downloadWorkspaceArchive(ws).catch(error=>setNotice(`导出未完成：${String(error)}`))} disabled={!ws}>导出 ZIP</button>
       {!shared&&<><button disabled={!!reveal} onClick={()=>fileInput.current?.click()}>导入</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={importFile}/></>}
     </nav></header>
     <main className="canvas-frame" data-editor-open={mode!=='explore'||layerEditorOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}>{ws&&projection&&!empty?(renderer==='3d'

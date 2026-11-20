@@ -22,7 +22,7 @@ export async function readSharedWorkspace():Promise<SharedWorkspaceState>{
   const {revision,workspace,checkpoints}=await request();
   if(!Number.isSafeInteger(revision)||revision<0)throw Error('共享工作区返回的版号无效');
   if(!Array.isArray(checkpoints))throw Error('共享工作区返回的快照目录无效');
-  return {revision:Number(revision),workspace:parseWorkspace(JSON.stringify(workspace)),checkpoints};
+  return {revision:Number(revision),workspace:await parseWorkspace(JSON.stringify(workspace)),checkpoints};
 }
 
 function submit(body:Record<string,unknown>){
