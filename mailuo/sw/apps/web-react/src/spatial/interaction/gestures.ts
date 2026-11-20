@@ -26,7 +26,7 @@ export interface GestureCallbacks {
   /** Called whenever a new interaction starts; cancels cinematic camera moves. */
   interrupt:()=>void;
   /** Single tap (click without drag, no double-tap). Blank taps are resolved by the caller via picking. */
-  tap?:(point:GesturePoint,pointerType:string)=>void;
+  tap?:(point:GesturePoint,pointerType:string,modifiers:{additive:boolean})=>void;
   /** Second tap in a double-click or double-tap sequence. */
   doubleTap?:(point:GesturePoint)=>void;
   /** Interaction phase changes; used for cursors / HUD hints. */
@@ -232,17 +232,18 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
       return;
     }
     const tapTime=now();
-    const isDouble=tapTime-lastTapAt<=DOUBLE_TAP_MS
+    const additive=event.ctrlKey||event.metaKey;
+    const isDouble=!additive&&lastTapAt>0&&tapTime-lastTapAt<=DOUBLE_TAP_MS
       &&Math.hypot(event.clientX-lastTapX,event.clientY-lastTapY)<=DOUBLE_TAP_DISTANCE;
     if(isDouble){
       lastTapAt=0;
       callbacks.doubleTap?.(localPoint(event.clientX,event.clientY));
       return;
     }
-    lastTapAt=tapTime;
+    lastTapAt=additive?0:tapTime;
     lastTapX=event.clientX;
     lastTapY=event.clientY;
-    callbacks.tap?.(localPoint(event.clientX,event.clientY),event.pointerType);
+    callbacks.tap?.(localPoint(event.clientX,event.clientY),event.pointerType,{additive});
   }
 
   function onPointerUpWindow(event:PointerEvent):void{finishPointer(event,true);}

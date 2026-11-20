@@ -158,6 +158,7 @@ export interface SpatialSceneProps {
   projection:SpatialProjection;
   adapter:SpatialAdapterResult;
   selectedNodeRenderId?:string|null;
+  selectedNodeRenderIds?:ReadonlySet<string>;
   camera:CameraRigLike;
   quality:QualitySettings;
   motion:MotionConfig;
@@ -247,6 +248,7 @@ export interface SpatialCanvasProps {
   contextEntryId?:string;
   adapter:SpatialAdapterResult;
   selectedNodeRenderId?:string|null;
+  selectedNodeRenderIds?:ReadonlySet<string>;
   selectedId:string|null;
   hoveredId:string|null;
   level:string;
@@ -257,7 +259,7 @@ export interface SpatialCanvasProps {
   reducedMotion:boolean;
   motion:MotionConfig;
   handleRef:{current:SpatialHandle|null};
-  onSelect:(recordId:string|null,renderId?:string)=>void;
+  onSelect:(recordId:string|null,renderId?:string,additive?:boolean)=>void;
   placement?:CanvasPlacement;
   selectedRelationId?:string|null;
   selectedRelationRenderId?:string|null;
@@ -289,6 +291,7 @@ export interface SpatialWorkspaceProps {
   authoredProjection?:SpatialProjection;
   authoredNodeStyles?:ReadonlyMap<string,AuthoredCanvasNodeStyle>;
   selectedNodeRenderId?:string|null;
+  selectedNodeRenderIds?:ReadonlySet<string>;
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
   roleName?:(relationId:string,role:string)=>string;
@@ -298,7 +301,7 @@ export interface SpatialWorkspaceProps {
   inspectorOpen:boolean;
   inspectorSide:'right'|'bottom';
   reducedMotion:boolean;
-  onSelect:(recordId:string|null,renderId?:string)=>void;
+  onSelect:(recordId:string|null,renderId?:string,additive?:boolean)=>void;
   placement?:CanvasPlacement;
   selectedRelationId?:string|null;
   selectedRelationRenderId?:string|null;

@@ -9,7 +9,7 @@ import {visualTokens} from '../visual-tokens.js';
 
 export interface AuthoredNodeFieldHandle {
   update(nodes:readonly SpatialNode[],frames:ReadonlyMap<string,RuntimeNodeFrame>,
-    view:{pxPerWorld:number;zoom:number;focusDepth:number},selectedRenderId?:string|null):void;
+    view:{pxPerWorld:number;zoom:number;focusDepth:number},selectedRenderIds?:ReadonlySet<string>):void;
   counts():number;
 }
 interface Props {adapter:SpatialAdapterResult;styles:ReadonlyMap<string,AuthoredCanvasNodeStyle>;}
@@ -77,7 +77,7 @@ export const AuthoredNodeField=forwardRef<AuthoredNodeFieldHandle,Props>(functio
   const buffers=useRef(initialBuffers),mesh=useRef<THREE.Mesh|null>(null),count=useRef(0);
   useEffect(()=>()=>{buffers.current.geometry.dispose();material.dispose();base.dispose();},[base,material]);
   useImperativeHandle(ref,()=>({
-    update(nodes,frames,view,selectedRenderId){
+    update(nodes,frames,view,selectedRenderIds){
       if(nodes.length>buffers.current.capacity){
         const old=buffers.current;buffers.current=allocate(base,Math.max(nodes.length,Math.ceil(old.capacity*1.6)));
         if(mesh.current)mesh.current.geometry=buffers.current.geometry;old.geometry.dispose();
@@ -86,7 +86,7 @@ export const AuthoredNodeField=forwardRef<AuthoredNodeFieldHandle,Props>(functio
       for(const node of nodes){
         const style=styles.get(node.renderId),frame=frames.get(node.renderId);
         if(!style||!frame)continue;
-        const selected=selectedRenderId?node.renderId===selectedRenderId:node.state==='selected';
+        const selected=selectedRenderIds?selectedRenderIds.has(node.renderId):node.state==='selected';
         const visual=adapter.visuals.nodeTypes?.[node.visualType],tone=visual?.tone??'unknown';
         const fill=color(style.fill??resolveNodeToneColor(tone,adapter.presentation));
         const stroke=color(style.stroke??(selected?'#e3cda2':style.fill??resolveNodeToneColor(tone,adapter.presentation)));

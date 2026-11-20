@@ -172,7 +172,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       if (weight <= .02) return null;
       const expanded = smooth(clamp01(weight));
       const layerWeight = layerWeights.get(node.layerId) ?? 0;
-      const selected = selectedId !== null && node.entityId === selectedId;
+      const selectedRenders=propsRef.current.selectedNodeRenderIds;
+      const selected = selectedRenders?.size?selectedRenders.has(node.renderId):selectedId !== null && node.entityId === selectedId;
       const hovered = hoveredId !== null && (node.renderId === hoveredId || node.entityId === hoveredId);
       const emphasized = node.entityId ? runtime.emphasizedIds.get(node.entityId) ?? 0 : 0;
       const emphasis = Math.max(node.emphasis, emphasized) + (hovered ? .3 : 0);
@@ -223,15 +224,19 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const pxPerWorld = (size.height || 900) / Math.max(.001, 2 * cameraState.distance * Math.tan((camera.camera.fov * Math.PI / 180) / 2));
     const allNodes=fadingNodes.length?[...projection.nodes,...fadingNodes]:projection.nodes;
     const selectedRender=propsRef.current.selectedNodeRenderId;
-    const nodes=adapter.authoredLayers&&selectedRender?allNodes.map(node=>
-      node.state==='selected'&&node.renderId!==selectedRender?{...node,state:'default' as const}:node):allNodes;
+    const selectedRenders=propsRef.current.selectedNodeRenderIds;
+    const nodes=selectedRenders?.size?allNodes.map(node=>selectedRenders.has(node.renderId)?
+      {...node,state:'selected' as const}:node.state==='selected'?{...node,state:'default' as const}:node):
+      adapter.authoredLayers&&selectedRender?allNodes.map(node=>
+        node.state==='selected'&&node.renderId!==selectedRender?{...node,state:'default' as const}:node):allNodes;
     const styled=adapter.authoredNodeStyles?nodes.filter(node=>{
       const style=adapter.authoredNodeStyles?.get(node.renderId);
       return node.kind==='record'&&!!style&&(style.shape!==undefined||style.fill!==undefined||style.stroke!==undefined);
     }):[];
     const styledIds=new Set(styled.map(node=>node.renderId));
     nodeRef.current?.update(styled.length?nodes.filter(node=>!styledIds.has(node.renderId)):nodes, frames, quality, { pxPerWorld, zoom: cameraState.zoom, focusDepth: cameraState.distance, extraZoom });
-    authoredNodeRef.current?.update(styled,frames,{pxPerWorld,zoom:cameraState.zoom,focusDepth:cameraState.distance},propsRef.current.selectedNodeRenderId);
+    const selectedStyles=selectedRenders?.size?selectedRenders:selectedRender?new Set([selectedRender]):undefined;
+    authoredNodeRef.current?.update(styled,frames,{pxPerWorld,zoom:cameraState.zoom,focusDepth:cameraState.distance},selectedStyles);
     const edges=fadingEdges.length?[...projection.edges,...fadingEdges]:projection.edges;
     if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedEndpoints?selectedBranch:null);
     else edgeRef.current?.update(edges,frames,dt,elapsedRef.current,reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);

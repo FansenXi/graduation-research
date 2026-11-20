@@ -24,3 +24,5 @@ B01–B09 的通过以能够从用户界面完成操作为前提。缺少入口�
 2026-11-20 的现状走查见[基础编辑操作基线](EDITOR_BASIC_BASELINE_20261120.md)。后续按用户指定的测试先行顺序工作：先定义命令接口及独立预期，编写内核与 CLI 测试；基础功能完成后再做图形界面专项测试。
 
 本轮新增的 `layer-authoring.test.mjs` 检查图层中节点及关系的投影、切换、撤销、保存会话和冲突；`layer-workspace-session.test.mjs` 检查网页工作区会话的捕获和恢复。它们不操作真实画布，B01、B10 及相关 GUI 行为仍待实测。
+
+`canvas-selection.test.mjs` 检查显示实例的替换与增减选择，`spatial-selection-input.test.mjs` 检查 Ctrl 单击不会误判为双击。它们不能证明多选的实际画布反馈或批量移动可用，B03 仍待验收。

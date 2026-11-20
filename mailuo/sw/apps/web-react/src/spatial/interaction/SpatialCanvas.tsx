@@ -84,6 +84,7 @@ interface SceneBridgeProps {
   rig:CameraRig;
   adapter:SpatialAdapterResult;
   selectedNodeRenderId?:string|null;
+  selectedNodeRenderIds?:ReadonlySet<string>;
   authoredEdgeRef:{current:AuthoredEdgeFieldHandle|null};
   quality:QualitySettings;
   motion:MotionConfig;
@@ -118,6 +119,7 @@ function SceneBridge(props:SceneBridgeProps){
     projection={props.adapter.projection}
     adapter={props.adapter}
     selectedNodeRenderId={props.selectedNodeRenderId}
+    selectedNodeRenderIds={props.selectedNodeRenderIds}
     authoredEdgeRef={props.authoredEdgeRef}
     camera={rig}
     quality={props.quality}
@@ -414,7 +416,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       return best;
     };
     let lastTap:string|null=null;
-    const tap=(point:{x:number;y:number},double=false)=>{
+    const tap=(point:{x:number;y:number},double=false,additive=false)=>{
       const current=propsRef.current;
       if(current.placement){
         const {placement}=current;
@@ -436,7 +438,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const aggregate=hit&&adapterRef.current?.projection.nodes.find(node=>node.renderId===hit)?.kind==='aggregate';
       if(hit&&!hit.startsWith('relation-hub:')&&!aggregate){
         const entity=entityForRenderId(hit,renderIdToEntityRef.current);
-        current.onSelect(entity??null,hit);
+        current.onSelect(entity??null,hit,additive);
         if(double&&hit===lastTap&&!current.suppressDoubleSelectNavigation)enterDetailRef.current?.(entity);
       }else if(current.onSelectRelation&&!current.suppressDoubleSelectNavigation){
         const accept=(id:string)=>current.relationIds?.has(id)===true;
@@ -444,8 +446,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         const lines=hub&&accept(hub)?undefined:runtimeRef.current.pickRelation?.(point,accept);
         const relation=hub&&accept(hub)?hub:lines?.[0]?.relationId;
         if(relation)current.onSelectRelation(relation,point.x/Math.max(1,container.clientWidth),lines);
-        else current.onSelect(null);
-      }else current.onSelect(null);
+        else current.onSelect(null,undefined,additive);
+      }else current.onSelect(null,undefined,additive);
       lastTap=hit;
     };
     const handle=attachGestures(container,{
@@ -455,7 +457,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         pan:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.panBy(dx,dy);},
         orbit:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.orbitBy(dx,dy);},
         interrupt:()=>{rigRef.current?.interrupt();},
-        tap:point=>tap(point),
+        tap:(point,_pointerType,modifiers)=>tap(point,false,modifiers.additive),
         doubleTap:point=>tap(point,true),
         onGestureState:kind=>{container.dataset.gesture=kind;},
       },
@@ -1071,6 +1073,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           rig={rig}
           adapter={adapter}
           selectedNodeRenderId={props.selectedNodeRenderId}
+          selectedNodeRenderIds={props.selectedNodeRenderIds}
           authoredEdgeRef={authoredEdgeRef}
           quality={quality}
           motion={storeMotion}

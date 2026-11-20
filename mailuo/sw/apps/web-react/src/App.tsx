@@ -41,7 +41,7 @@ import {readSharedWorkspace,saveSharedRelation,usesSharedWorkspace} from './shar
 import {closestRelationLines,relationWeight,segmentDistanceSquared,type RelationLineHit,type SelectRelationLine} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,createInitialAuthoredLayer,inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,createInitialAuthoredLayer,inspectAuthoredDisplay,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {readForcedRenderer,webglSupport} from './spatial/quality';
 import type {CanvasPlacement,RendererMode,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
@@ -145,10 +145,10 @@ function fitCamera(width:number,height:number,bounds:{minX:number;minY:number;ma
   const scale=Math.max(MIN_SCALE,Math.min((width-140)/Math.max(1,bounds.maxX-bounds.minX),(height-190)/Math.max(1,bounds.maxY-bounds.minY),MAX_FIT_SCALE));
   return {scale,x:width/2-bounds.cx*scale,y:height/2-bounds.cy*scale};
 }
-function CanvasAtlas({ws,selected,selectedNodeRenderId,onSelect,placement,positionEditorOpen,selectedRelationId,selectedRelationRenderId,onSelectRelation,zoom,onZoom,projection,view,displayPositions,displayLabels,authoredStyles,authoredNodeStyles,controls,dimContext}:{dimContext:boolean;ws:Workspace;selected:string;selectedNodeRenderId?:string;onSelect:(v:string|null,renderId?:string)=>void;placement?:CanvasPlacement;positionEditorOpen?:boolean;selectedRelationId:string;selectedRelationRenderId?:string;onSelectRelation?:SelectRelationLine;zoom:number;onZoom:(v:number,inputMagnification?:boolean)=>void;projection:GraphProjection;view:ViewDefinition;displayPositions?:ReadonlyMap<string,Point>;displayLabels?:ReadonlyMap<string,string>;authoredStyles?:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>;authoredNodeStyles?:ReadonlyMap<string,AuthoredCanvasNodeStyle>;controls:AtlasControls}){
+function CanvasAtlas({ws,selected,selectedNodeRenderId,selectedNodeRenderIds,onSelect,placement,positionEditorOpen,selectedRelationId,selectedRelationRenderId,onSelectRelation,zoom,onZoom,projection,view,displayPositions,displayLabels,authoredStyles,authoredNodeStyles,controls,dimContext}:{dimContext:boolean;ws:Workspace;selected:string;selectedNodeRenderId?:string;selectedNodeRenderIds?:ReadonlySet<string>;onSelect:(v:string|null,renderId?:string,additive?:boolean)=>void;placement?:CanvasPlacement;positionEditorOpen?:boolean;selectedRelationId:string;selectedRelationRenderId?:string;onSelectRelation?:SelectRelationLine;zoom:number;onZoom:(v:number,inputMagnification?:boolean)=>void;projection:GraphProjection;view:ViewDefinition;displayPositions?:ReadonlyMap<string,Point>;displayLabels?:ReadonlyMap<string,string>;authoredStyles?:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>;authoredNodeStyles?:ReadonlyMap<string,AuthoredCanvasNodeStyle>;controls:AtlasControls}){
   const canvas=useRef<HTMLCanvasElement>(null),camera=useRef<CameraController|null>(null),gesture=useRef<GestureController|null>(null);
-  const stateRef=useRef({projection,ws,view,displayPositions,displayLabels,authoredStyles,authoredNodeStyles,selected,selectedNodeRenderId,selectedRelationId,selectedRelationRenderId,dimContext});
-  stateRef.current={projection,ws,view,displayPositions,displayLabels,authoredStyles,authoredNodeStyles,selected,selectedNodeRenderId,selectedRelationId,selectedRelationRenderId,dimContext};
+  const stateRef=useRef({projection,ws,view,displayPositions,displayLabels,authoredStyles,authoredNodeStyles,selected,selectedNodeRenderId,selectedNodeRenderIds,selectedRelationId,selectedRelationRenderId,dimContext});
+  stateRef.current={projection,ws,view,displayPositions,displayLabels,authoredStyles,authoredNodeStyles,selected,selectedNodeRenderId,selectedNodeRenderIds,selectedRelationId,selectedRelationRenderId,dimContext};
   const drawnRelations=useRef<{relationId:string;renderId:string;from:Point;to:Point}[]>([]);
   const drawnAuthored=useRef<AuthoredCanvasEdgeDrawn[]>([]);
   const onZoomRef=useRef(onZoom);onZoomRef.current=onZoom;
@@ -160,7 +160,7 @@ function CanvasAtlas({ws,selected,selectedNodeRenderId,onSelect,placement,positi
     const draw=()=>{if(disposed)return;const bounds=el.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
       const width=Math.round(bounds.width*dpr),height=Math.round(bounds.height*dpr);
       if(el.width!==width||el.height!==height){el.width=width;el.height=height;}
-      const {projection:proj,ws:work,view:layout,displayPositions:points,displayLabels:names,authoredStyles:styles,authoredNodeStyles:nodeStyles,selected:focus,selectedNodeRenderId:focusRender,selectedRelationId:relationId,selectedRelationRenderId:branchId,dimContext:dim}=stateRef.current,cam=camera.current?.getState()??{x:0,y:0,scale:1};
+      const {projection:proj,ws:work,view:layout,displayPositions:points,displayLabels:names,authoredStyles:styles,authoredNodeStyles:nodeStyles,selected:focus,selectedNodeRenderId:focusRender,selectedNodeRenderIds:selection,selectedRelationId:relationId,selectedRelationRenderId:branchId,dimContext:dim}=stateRef.current,cam=camera.current?.getState()??{x:0,y:0,scale:1};
       const records=work.editor.snapshot.records;
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,bounds.width,bounds.height);ctx.fillStyle='#101820';ctx.fillRect(0,0,bounds.width,bounds.height);
       ctx.translate(cam.x,cam.y);ctx.scale(cam.scale,cam.scale);
@@ -225,7 +225,7 @@ const labels:{p:Point;record:RecordEntity;name?:string;active:boolean;detail:boo
       for(const node of proj.nodes){const alpha=dim&&!neighbours.has(node.renderId)?.48:1;ctx.globalAlpha=alpha;if(node.kind==='aggregate'&&(points||node.renderId.startsWith('relation-hub:'))){const p=point(node.renderId);if(!p)continue;const size=6/cam.scale;ctx.fillStyle='#a99a82';ctx.fillRect(p.x-size/2,p.y-size/2,size,size);continue;}
         const id=node.entityId;if(!id)continue;const p=points?points.get(node.renderId):layout.positions[id];if(!p)continue;
         const selectedEndpoint=branch?branch.source===node.renderId||branch.target===node.renderId:selectedParticipants.has(id);
-        const record=records.get(id),active=(points&&focusRender?node.renderId===focusRender:id===focus)||selectedEndpoint,detail=isDetail(id);
+        const record=records.get(id),active=(selection?.size?selection.has(node.renderId):(points&&focusRender?node.renderId===focusRender:id===focus))||selectedEndpoint,detail=isDetail(id);
         if(active)ctx.globalAlpha=1;
         const grow=1+Math.max(0,Math.min(1,(cam.scale-1)/2))*.22,screenR=(active?8:detail?4.6:5)*grow,r=screenR/cam.scale;
         const style=nodeStyles?.get(node.renderId),fill=active?'#d5b87e':detail?'#8aa39a':'#77929e';
@@ -344,14 +344,14 @@ const labels:{p:Point;record:RecordEntity;name?:string;active:boolean;detail:boo
     const current=stateRef.current;
     const focusChanged=previousFocus.current!==selected;
     previousFocus.current=selected;
-    if(positionEditorOpen){requestDraw.current();return;}
+    if(positionEditorOpen||(current.selectedNodeRenderIds?.size??0)>1){requestDraw.current();return;}
     if(current.displayPositions&&!focusChanged){requestDraw.current();return;}
     const display=current.displayPositions?current.projection.nodes.find(node=>node.entityId===selected):undefined;
     const p=current.displayPositions?(display?current.displayPositions.get(display.renderId):undefined):view.positions[selected];
     if(!p){requestDraw.current();return;}
     const b=el.getBoundingClientRect();c.focus(p.x,p.y,b.width/2,b.height/2,Math.max(MIN_SCALE,c.getState().scale),440);
   },[selected,view,positionEditorOpen]);
-  useEffect(()=>requestDraw.current(),[projection,ws,view,displayPositions,displayLabels,authoredStyles,authoredNodeStyles,selected,selectedNodeRenderId,selectedRelationId,selectedRelationRenderId]);
+  useEffect(()=>requestDraw.current(),[projection,ws,view,displayPositions,displayLabels,authoredStyles,authoredNodeStyles,selected,selectedNodeRenderId,selectedNodeRenderIds,selectedRelationId,selectedRelationRenderId]);
   const relative=(e:{clientX:number;clientY:number}):Point=>{const b=canvas.current!.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top};};
   const onDown=(e:ReactPointerEvent<HTMLCanvasElement>)=>{e.currentTarget.setPointerCapture(e.pointerId);const p=relative(e);gesture.current?.pointerDown(e.pointerId,p.x,p.y);};
   const onMove=(e:ReactPointerEvent<HTMLCanvasElement>)=>{
@@ -368,7 +368,7 @@ const labels:{p:Point;record:RecordEntity;name?:string;active:boolean;detail:boo
     const visible=new Set(projection.nodes.flatMap(node=>node.entityId?[displayPositions?node.renderId:node.entityId]:[]));
     const key=nearest(p.x,p.y,displayPositions??Object.entries(view.positions),visible,cam,onSelectRelation?14:25);
     const id=displayPositions?projection.nodes.find(node=>node.renderId===key)?.entityId:key;
-    if(id){onSelect(id,displayPositions?key??undefined:undefined);return;}
+    if(id){onSelect(id,displayPositions?key??undefined:undefined,e.ctrlKey||e.metaKey);return;}
     const relations=ws.editor.snapshot.relations;
     const hits=displayPositions?pickAuthoredEdgeGeometry(p,drawnAuthored.current.map(item=>item.geometry),
       new Set(projection.edges.map(edge=>edge.renderId)),id=>relations.has(id)):
@@ -376,7 +376,7 @@ const labels:{p:Point;record:RecordEntity;name?:string;active:boolean;detail:boo
         relationId:line.relationId,renderId:line.renderId,distanceSquared:segmentDistanceSquared(local,line.from,line.to)*cam.scale**2,
       })));
     if(hits.length&&onSelectRelation)onSelectRelation(hits[0]!.relationId,p.x/Math.max(1,e.currentTarget.clientWidth),hits);
-    else onSelect(null);
+    else onSelect(null,undefined,e.ctrlKey||e.metaKey);
   };
   return <canvas className="atlas-canvas" data-atlas-canvas="1" ref={canvas} aria-label="知识网络，可拖动和缩放" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}/>;
 }
@@ -385,6 +385,9 @@ function App(){
   const shared=usesSharedWorkspace();
   const [inspectOpen,setInspectOpen]=useState(false);
   const [workspace,setWs]=useState<Workspace|null>(null),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(.62),[mode,setMode]=useState<Mode>('explore');
+  const [canvasSelection,setCanvasSelection]=useState<CanvasSelectionItem[]>([]);
+  const canvasSelectionRef=useRef<CanvasSelectionItem[]>([]);
+  const canvasSelectionScope=useRef<string|undefined>(undefined);
   const [revision,setRevision]=useState(0);
   const [savingCitation,setSavingCitation]=useState(false);
   const ws=useMemo(()=>workspace&&{
@@ -572,8 +575,20 @@ function App(){
     authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0];
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const viewScopeId=ws?JSON.stringify([ws.id,ws.view.id]):undefined;
+  useEffect(()=>{
+    const current=canvasSelectionRef.current.at(-1),scopeChanged=canvasSelectionScope.current!==viewScopeId;
+    canvasSelectionScope.current=viewScopeId;
+    if(!scopeChanged&&current?.recordId===selected&&current.renderId===selectedNodeRenderId||
+      !scopeChanged&&!current&&!selected)return;
+    const next=selected?[{recordId:selected,...(selectedNodeRenderId?{renderId:selectedNodeRenderId}:{})}]:[];
+    canvasSelectionRef.current=next;setCanvasSelection(next);
+  },[selected,selectedNodeRenderId,viewScopeId]);
   const revealedRouteLayer=routeReveal&&routeReveal.viewScope===viewScopeId?routeReveal.layerId:undefined;
   const authoredCanvas=useAuthoredCanvas(authoredConfig?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,reveal?.layerId??revealedRouteLayer);
+  const renderIdForSelection=(item:CanvasSelectionItem)=>item.renderId??
+    authoredCanvas.scene?.graph.nodes.find(node=>node.entityId===item.recordId&&node.layerId===authoringLayer?.id)?.renderId??
+    authoredCanvas.scene?.graph.nodes.find(node=>node.entityId===item.recordId)?.renderId??`record:${item.recordId}`;
+  const selectedCanvasRenderIds=useMemo(()=>new Set(canvasSelection.map(renderIdForSelection)),[canvasSelection,authoredCanvas.scene,authoringLayer?.id]);
   const focusedNodeRenderId=authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===selectedNodeRenderId&&node.entityId===selected)
     ?selectedNodeRenderId:undefined;
   const authoredNodeStyles=useMemo(()=>{
@@ -1022,15 +1037,20 @@ function App(){
     window.addEventListener('keydown',cancelPick);
     return ()=>window.removeEventListener('keydown',cancelPick);
   },[pickingRelationRole]);
-  function selectCanvasRecord(id:string|null,renderId?:string){
+  function selectCanvasRecord(id:string|null,renderId?:string,additive=false){
     if(!relationRolePick||activeRelationRole===null){
-      const display=renderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===renderId):undefined;
+      const current=canvasSelectionRef.current.length?canvasSelectionRef.current:selected?[{recordId:selected,...(selectedNodeRenderId?{renderId:selectedNodeRenderId}:{})}]:[];
+      const previous=current.map(item=>item.renderId||(!authoredConfig&&renderer==='2d')?item:{...item,renderId:renderIdForSelection(item)});
+      const next=updateCanvasSelection(previous,id?{recordId:id,...(renderId?{renderId}:{})}:null,additive?'toggle':'replace');
+      canvasSelectionRef.current=next;setCanvasSelection(next);
+      const lead=next.at(-1),leadId=lead?.recordId??null,leadRenderId=lead?.renderId;
+      const display=leadRenderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===leadRenderId):undefined;
       latestNodeDisplay.current=display&&'nodeDisplayId' in display?display.nodeDisplayId:undefined;
       clearRelationSelection();
       setDeletePrompt(undefined);
-      if(mode==='position'&&id!==selected){setPlacingPosition(false);setPositionDisplayId(undefined);setMode('explore');}
-      setSelected(id??'');
-      setSelectedNodeRenderId(renderId);
+      if(mode==='position'&&leadId!==selected){setPlacingPosition(false);setPositionDisplayId(undefined);setMode('explore');}
+      setSelected(leadId??'');
+      setSelectedNodeRenderId(leadRenderId);
       return;
     }
     if(!id)return;
@@ -1706,6 +1726,7 @@ function App(){
         authoredProjection={authoredCanvas.scene?.projection}
         authoredNodeStyles={authoredNodeStyles?.value?.styles}
         selectedNodeRenderId={focusedNodeRenderId}
+        selectedNodeRenderIds={selectedCanvasRenderIds}
         records={wsSnapshot!.records}
         relations={relationsList}
         roleName={canvasRoleName}
@@ -1725,7 +1746,7 @@ function App(){
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={reason=>{setRenderer('2d');try{window.localStorage.setItem('mailuo.renderer.v1','2d');}catch{/* ignore */}setNotice(`三维渲染不可用：${reason}；已切换到二维模式`);}}
       />
-      :<CanvasAtlas key={viewScopeId} ws={ws} projection={projection} view={atlasView??ws.view} displayPositions={authoredCanvas.scene?.positions} displayLabels={authoredLabels} authoredStyles={canvasStyles?.value?.styles} authoredNodeStyles={authoredNodeStyles?.value?.styles} zoom={zoom} onZoom={onAtlasZoom} selected={selected} selectedNodeRenderId={focusedNodeRenderId} onSelect={selectCanvasRecord} placement={placement} positionEditorOpen={mode==='position'} selectedRelationId={selectedRelationId} selectedRelationRenderId={selectedRelationRenderId} onSelectRelation={pickingRelationRole?undefined:selectCanvasRelation} controls={atlas} dimContext={!!scopedSection}/>)
+      :<CanvasAtlas key={viewScopeId} ws={ws} projection={projection} view={atlasView??ws.view} displayPositions={authoredCanvas.scene?.positions} displayLabels={authoredLabels} authoredStyles={canvasStyles?.value?.styles} authoredNodeStyles={authoredNodeStyles?.value?.styles} zoom={zoom} onZoom={onAtlasZoom} selected={selected} selectedNodeRenderId={focusedNodeRenderId} selectedNodeRenderIds={selectedCanvasRenderIds} onSelect={selectCanvasRecord} placement={placement} positionEditorOpen={mode==='position'} selectedRelationId={selectedRelationId} selectedRelationRenderId={selectedRelationRenderId} onSelectRelation={pickingRelationRole?undefined:selectCanvasRelation} controls={atlas} dimContext={!!scopedSection}/>)
       :!ws?<div className="loading">正在装载知识网络…</div>:null}
       {authoredCanvas.error&&<div className="spatial-warnings" role="alert">图层布局未完成：{authoredCanvas.error}</div>}
       {authoredNodeStyles?.error&&<div className="spatial-warnings" role="alert">节点样式无法读取：{authoredNodeStyles.error}</div>}
@@ -1816,7 +1837,7 @@ function App(){
           <button className="zoom-chip" onClick={()=>chooseImport(false)}>导入类型或工作区</button>
         </div>}
       </section>:<div className="atlas-heading">{semanticConfig&&<div className="eyebrow">MATHEMATICS · PHYSICS · HISTORY</div>}<h1>{semanticConfig?'知识的形成与传递':'知识网络'}</h1></div>}
-      {!empty&&<div className="floating-search"><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onChange={e=>setSearch(e.target.value)}/>{search&&<div className="search-results">{[...snapshot?.records.values()??[]].filter(r=>(referenceRecordNames.get(r.id)??'').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).slice(0,12).map(r=>{
+      {!empty&&<div className="floating-search"><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onChange={e=>setSearch(e.target.value)}/>{canvasSelection.length>1&&<span className="zoom-chip" role="status">已选择 {canvasSelection.length} 个节点</span>}{search&&<div className="search-results">{[...snapshot?.records.values()??[]].filter(r=>(referenceRecordNames.get(r.id)??'').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).slice(0,12).map(r=>{
         const name=referenceRecordNames.get(r.id),visibility=searchVisibility(r),descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
         return <button key={r.id} aria-label={name} aria-describedby={descriptionId} disabled={visibility.locatable===false} onClick={()=>chooseSearchResult(r)}><span>{name}</span><small id={descriptionId}>{visibility.label}{!visibility.visible&&visibility.locatable!==false&&visibility.label!=='画布状态尚未就绪'?' · 临时定位':''}</small></button>;
       })}</div>}
