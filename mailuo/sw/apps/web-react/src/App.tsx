@@ -7,7 +7,7 @@ import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
 import {executeGraphBatch,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,type GraphDeletion,type RelationDraftChoice,type RelationDraftPlan} from '../../../packages/workspace-commands/src/index.js';
-import {contextReferences,loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceViewEdit,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {contextReferences,loadInitial,restoreLocal,saveLocal,parseWorkspace,parseWorkspaceArchive,downloadWorkspaceArchive,serializeWorkspace,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceViewEdit,workspaceNameFromFile,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {formatYearLabel,legacyPresentation,resolveDateNumber,resolveEvidenceStatusLabel,resolvePresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
@@ -820,7 +820,7 @@ function App(){
       const entry=newWorkspaceEntry();
       const copy=await createVersionedWorkspaceCopy(ws,entry.id);
       await saveLocal(ws);
-      await saveLocal(copy,entry.id);
+      await saveLocal(copy,entry.id,'工作区副本 · 来源正文与引文');
       window.location.assign(entry.href);
     }catch(error){
       setNotice(`未能创建工作区副本：${error instanceof Error?error.message:String(error)}`);
@@ -1230,11 +1230,11 @@ function App(){
       clearTimeout(autoSaveTimer.current);
       if(entry){
         if(ws)await saveLocal(ws);
-        await saveLocal(next,entry.id);
+        await saveLocal(next,entry.id,workspaceNameFromFile(file.name));
         window.location.assign(entry.href);
         return;
       }
-      await saveLocal(next);
+      await saveLocal(next,undefined,workspaceNameFromFile(file.name));
       importedDuringStartup.current=true;
       if(next.id!==ws?.id)setZoom(.62);
       setWs(next);

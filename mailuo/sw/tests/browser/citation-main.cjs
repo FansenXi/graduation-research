@@ -36,7 +36,6 @@ async function verifySourceVersionCopy(browser,decodePackArchiveV2){
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'});
   try{
     await page.goto(new URL('?renderer=3d',origin).href);
-    const legacyUrl=page.url();
     await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
       name:'legacy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(graph)),
     });
@@ -80,7 +79,10 @@ async function verifySourceVersionCopy(browser,decodePackArchiveV2){
     assert.equal(second.pages[0].text,'另一段\n试验记述');
     if(evidence)await page.screenshot({path:path.join(evidence,'citation-source-versions.png')});
 
-    await page.goto(legacyUrl);
+    await page.getByRole('button',{name:'返回工作区首页'}).click();
+    const workspaces=page.getByRole('region',{name:'已保存的工作区'});
+    await workspaces.getByRole('link',{name:'工作区副本 · 来源正文与引文',exact:true}).waitFor();
+    await workspaces.getByRole('link',{name:'legacy',exact:true}).click();
     await sourceTool.click();
     await page.getByText('启用来源正文与引文核对',{exact:true}).waitFor();
     assert.equal(await page.getByRole('region',{name:'来源正文版本'}).count(),0);
