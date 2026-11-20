@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp,readFile,realpath,rm} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {basename,dirname,join,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {convertWorkspaceToProject,decodeProject,encodeProject,replaceProjectWorkspace} from '../../dist/project-files/src/index.js';
+
+const require=createRequire(import.meta.url),{chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
+const old=await readFile(join(root,'tests/fixtures/authored-view-two-layers.json'));
+const initial=await convertWorkspaceToProject(old,{name:'浏览器写回',sourceName:'old.json'}),base=await decodeProject(initial);
+const modified=structuredClone(base.workspace);modified.records[0].fields.name='浏览器保存';
+const changed=await encodeProject(await replaceProjectWorkspace(base,new TextEncoder().encode(JSON.stringify(modified))));
+const snapshot=new Uint8Array(await readFile(join(root,'tests/runtime/fixtures/named-snapshot-gui.json')));
+const snapshotProject={manifest:structuredClone(base.manifest),resources:new Map(base.resources)};
+snapshotProject.manifest.resources.push({kind:'snapshot',path:'snapshots/named.json',size:snapshot.length,sha256:createHash('sha256').update(snapshot).digest('hex')});
+snapshotProject.resources.set('snapshots/named.json',snapshot);
+const withSnapshot=await encodeProject(snapshotProject,{verifySnapshot:async bytes=>assert.deepEqual(bytes,snapshot)});
+const tempBase=await realpath(tmpdir()),profile=await mkdtemp(join(tempBase,'mailuo-write-browser-'));
+const actual=await realpath(profile);assert.equal(dirname(actual),tempBase);assert.ok(basename(actual).startsWith('mailuo-write-browser-'));
+const port=process.env.MAILUO_PROJECT_WRITE_TEST_PORT||'19795',origin='http://127.0.0.1:'+port;
+const server=spawn(process.execPath,[join(root,'node_modules/vite/bin/vite.js'),'--host','127.0.0.1','--port',port,'--strictPort'],
+  {cwd:join(root,'apps/web-react'),stdio:'ignore',windowsHide:true});
+const modulePath=path=>'/@fs/'+join(root,path).replaceAll('\\','/');let context;
+async function start(){
+  context=await chromium.launchPersistentContext(actual,{headless:true,...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
+  const page=context.pages()[0]??await context.newPage();
+  await page.route('**/__project-writeback__',route=>route.fulfill({status:200,contentType:'text/html',body:'<!doctype html>'}));
+  await page.goto(origin+'/__project-writeback__');return page;
+}
+try{
+  let ready=false;for(let i=0;i<100;i++){
+    if(server.exitCode!==null)throw Error('Vite exited before the browser test');
+    if(await fetch(origin).then(r=>r.ok).catch(()=>false)){ready=true;break;}
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  if(!ready)throw Error('Vite did not start');
+  const module=modulePath('packages/project-files/src/index.ts'),page=await start();
+  const first=await page.evaluate(async({module,initial,changed,withSnapshot})=>{
+    const p=await import(module),base=Uint8Array.from(initial),draft=Uint8Array.from(changed);
+    const root=await navigator.storage.getDirectory(),handle=await root.getFileHandle('working.mlproj',{create:true});
+    const set=async bytes=>{const writer=await handle.createWritable();await writer.write(bytes);await writer.close();};
+    await set(base);
+    const backupDb=await p.openProjectBackupDatabase('browser-backup-test');
+    const validate=async bytes=>{await p.decodeProject(bytes);};
+    try{
+      const target=p.browserProjectFileTarget(handle,backupDb),session=await p.openProjectSession(base,{validate,source:target});
+      await session.setDraft(draft,0);const saved=await session.save();
+      const backup=await p.readProjectBackup(backupDb,saved.backup);
+      const savedBytes=new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      await session.setDraft(base,1);await set(base);let conflict='';
+      try{await session.save();}catch(error){conflict=error.message;}
+      const externalRetained=new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      // The underlying writer is real; a controlled failure after its write
+      // tests abort before close and retains the verified backup.
+      const interruptedHandle={getFile:()=>handle.getFile(),createWritable:async options=>{
+        const writer=await handle.createWritable(options);
+        return {write:async bytes=>{await writer.write(bytes);throw Error('simulated interruption');},
+          abort:()=>writer.abort(),close:()=>writer.close()};
+      }};
+      const interrupted=await p.openProjectSession(base,{validate,source:p.browserProjectFileTarget(interruptedHandle,backupDb)});
+      await interrupted.setDraft(draft,0);let failure='',failureBackup,failureOutcome;
+      try{await interrupted.save();}catch(error){failure=error.message;failureBackup=error.backup;failureOutcome=error.outcome;}
+      const failedBackup=await p.readProjectBackup(backupDb,failureBackup);
+      const afterInterrupt=new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      await set(draft);
+      const local=await import('/src/local-snapshots.ts');
+      const verifySnapshot=async bytes=>{await local.importLocalSnapshot(new TextDecoder().decode(bytes));};
+      const imported=await p.decodeProject(Uint8Array.from(withSnapshot),{verifySnapshot});
+      const snapshotBefore=imported.resources.get('snapshots/named.json');
+      const roundtrip=await p.encodeProject(imported,{verifySnapshot});
+      const again=await p.decodeProject(roundtrip,{verifySnapshot});
+      const corrupt=JSON.parse(new TextDecoder().decode(snapshotBefore));corrupt.mailuoLocalSnapshot.name='损坏';
+      const corruptedBytes=new TextEncoder().encode(JSON.stringify(corrupt));
+      const bad={manifest:structuredClone(imported.manifest),resources:new Map(imported.resources)};
+      const descriptor=bad.manifest.resources.find(item=>item.kind==='snapshot');
+      descriptor.size=corruptedBytes.length;
+      descriptor.sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',corruptedBytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
+      bad.resources.set(descriptor.path,corruptedBytes);
+      let snapshotError='';try{await p.encodeProject(bad,{verifySnapshot});}catch(error){snapshotError=error.message;}
+      return {capability:saved.capability,backup:saved.backup,backupBytes:Array.from(backup),savedBytes:Array.from(savedBytes),
+        conflict,externalRetained:Array.from(externalRetained),draftRetained:Array.from(session.read().bytes),
+        failure,failureOutcome,failedBackup:Array.from(failedBackup),interruptedDirty:interrupted.read().dirty,afterInterrupt:Array.from(afterInterrupt),
+        snapshotBytes:Array.from(again.resources.get('snapshots/named.json')),snapshotError};
+    }finally{backupDb.close();}
+  },{module,initial:Array.from(initial),changed:Array.from(changed),withSnapshot:Array.from(withSnapshot)});
+  assert.equal(first.capability,'optimistic-check');assert.equal(typeof first.backup,'string');
+  assert.deepEqual(first.backupBytes,Array.from(initial));assert.deepEqual(first.savedBytes,Array.from(changed));
+  assert.match(first.conflict,/source file changed/);assert.deepEqual(first.externalRetained,Array.from(initial));assert.deepEqual(first.draftRetained,Array.from(initial));
+  assert.match(first.failure,/simulated interruption/);assert.equal(first.failureOutcome,'not-committed');assert.deepEqual(first.failedBackup,Array.from(initial));
+  assert.equal(first.interruptedDirty,true);assert.deepEqual(first.afterInterrupt,Array.from(initial));
+  assert.deepEqual(first.snapshotBytes,Array.from(snapshot));assert.match(first.snapshotError,/snapshot checksum mismatch/);
+  await context.close();context=undefined;
+  const reopened=await start();
+  const second=await reopened.evaluate(async({module,backup})=>{
+    const p=await import(module),root=await navigator.storage.getDirectory(),handle=await root.getFileHandle('working.mlproj');
+    const raw=(await p.decodeProject(new Uint8Array(await (await handle.getFile()).arrayBuffer()))).workspace;
+    const db=await p.openProjectBackupDatabase('browser-backup-test');
+    try{return {name:raw.records[0].fields.name,backup:Array.from(await p.readProjectBackup(db,backup))};}finally{db.close();}
+  },{module,backup:first.backup});
+  assert.equal(second.name,'浏览器保存');assert.deepEqual(second.backup,Array.from(initial));
+  console.log('PASS browser OPFS handle optimistic writeback, backup, conflict, abort and browser restart');
+}finally{
+  await context?.close();if(server.exitCode===null){const exited=once(server,'exit');server.kill();await exited;}
+  await rm(actual,{recursive:true,force:true});
+}
