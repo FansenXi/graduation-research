@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {mkdir,readFile,readdir,rmdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
-import {importWorkspaceJson,parseExactJson} from '../dist/package-io/src/index.js';
+import {decodeWorkspaceV3,importWorkspaceJson,parseExactJson} from '../dist/package-io/src/index.js';
 import {prepareContextCommit} from '../dist/workspace-commands/src/index.js';
 import {prepareAnyWorkspaceBatch,requireJsonValue,validateWorkspaceV2Value} from './workspace-batch.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
@@ -28,8 +28,9 @@ function serialize(value){
 
 async function validateWorkspace(workspace){
   if(workspace?.format!=='mailuo-workspace')throw Error('expected a mailuo-workspace input');
-  const {editor}=workspace.formatVersion==='0.5.2'
-    ?await validateWorkspaceV2Value(workspace)
+  const {editor}=workspace.formatVersion==='0.5.3'
+    ?await decodeWorkspaceV3(requireJsonValue(workspace))
+    :workspace.formatVersion==='0.5.2'?await validateWorkspaceV2Value(workspace)
     :importWorkspaceJson(JSON.stringify(workspace),'workspace-store');
   const snapshot=editor.snapshot;
   const refs={
@@ -76,11 +77,11 @@ async function readGeneration(directory,revision){
   let value=JSON.parse(text);
   if(value?.format!==format||value.version!==version||value.revision!==revision||value.workspace?.format!=='mailuo-workspace')
     throw Error(`invalid workspace store generation ${revision}`);
-  if(!['0.5.1','0.5.2'].includes(value.workspace.formatVersion))throw Error(`unsupported workspace version in generation ${revision}`);
-  if(value.workspace.formatVersion==='0.5.2'||value.workspace.exchange?.format==='mailuo-exchange'){
+  if(!['0.5.1','0.5.2','0.5.3'].includes(value.workspace.formatVersion))throw Error(`unsupported workspace version in generation ${revision}`);
+  if(['0.5.2','0.5.3'].includes(value.workspace.formatVersion)||value.workspace.exchange?.format==='mailuo-exchange'){
     let exact;try{exact=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);}catch{throw Error(`invalid UTF-8 in workspace store generation ${revision}`);}
     value=parseExactJson(exact,`workspace store generation ${revision}`);
-    if(value.workspace.formatVersion==='0.5.2')await validateWorkspace(value.workspace);
+    if(['0.5.2','0.5.3'].includes(value.workspace.formatVersion))await validateWorkspace(value.workspace);
   }
   return value;
 }
@@ -178,14 +179,14 @@ async function commitGeneration(directory,{expectedRevision,requestId,input},pre
   }
 
   const current=await readWorkspaceStore(root);
-  if(current.workspace.formatVersion==='0.5.2')requireJsonValue(input,'request');
+  if(['0.5.2','0.5.3'].includes(current.workspace.formatVersion))requireJsonValue(input,'request');
   fingerprint=createHash('sha256').update(serialize(input)).digest('hex');
   if(expectedRevision!==current.revision)return compareAfterLoss();
   assertGenericWritePreservesSnapshot(current.workspace);
   const prepared=await prepare(current,root);
   assertGenericWritePreservesSnapshot(prepared.workspace);
   if(prepared.workspace.formatVersion!==current.workspace.formatVersion)throw Error('workspace version changed during transaction');
-  if(prepared.workspace.formatVersion==='0.5.2')await validateWorkspace(prepared.workspace);
+  if(['0.5.2','0.5.3'].includes(prepared.workspace.formatVersion))await validateWorkspace(prepared.workspace);
   const receipt={requestId,fingerprint,changes:prepared.changes};
   let warning;
   try{

@@ -18,6 +18,7 @@ function knownBranchName(path:readonly string[],keyOccurrence:boolean):boolean{
   if(keyOccurrence&&/^schema\/relationTypes\/\d+\/roles\/[^/]+$/.test(s))return true;
   if(keyOccurrence&&/^relations\/\d+\/roles\/[^/]+$/.test(s))return true;
   if(!keyOccurrence&&/^relations\/\d+\/roles\/[^/]+\/\d+$/.test(s))return true;
+  if(!keyOccurrence&&/^relations\/\d+\/mailuoRelationCompletion\/missing\/\d+\/role$/.test(s))return true;
   if(!keyOccurrence&&/^schema\/(?:recordTypes|relationTypes)\/\d+\/(?:id|label)$/.test(s))return true;
   if(!keyOccurrence&&/^schema\/(?:recordTypes|relationTypes)\/\d+\/fields\/\d+\/(?:id|label|dataType)$/.test(s))return true;
   if(!keyOccurrence&&/^schema\/relationTypes\/\d+\/roles\/[^/]+\/(?:label|allowedTypes\/\d+)$/.test(s))return true;

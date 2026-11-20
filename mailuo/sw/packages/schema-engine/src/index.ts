@@ -1,4 +1,4 @@
-import type {DomainSchema,RecordEntity,RelationEntity,ValidationResult,FieldDefinition,TypeDefinition,RelationTypeDefinition,PresentationBag} from '../../core-model/src/index.js';
+import type {DomainSchema,RecordEntity,RelationEntity,RelationCompletion,ValidationResult,FieldDefinition,TypeDefinition,RelationTypeDefinition,PresentationBag} from '../../core-model/src/index.js';
 const known=new Set(['string','text','number','boolean','date-range','enum','record-reference','source-reference','array','object','quantity']);
 const validId=(id:string)=>/^[a-zA-Z][\w.:-]*$/.test(id);
 function validField(f:FieldDefinition):string[]{const e:string[]=[];if(!validId(f.id))e.push(`invalid field id ${f.id}`);if(!known.has(f.dataType))e.push(`unknown field type ${f.dataType}`);return e;}
@@ -66,13 +66,34 @@ export class SchemaRegistry {
     for(const id of Object.keys(record.fields))if(!allowed.has(id))errors.push(`undeclared field ${id}`);
     return {ok:!errors.length,errors};
   }
-  validateRelation(rel:RelationEntity,records:ReadonlyMap<string,RecordEntity>):ValidationResult{
+  validateRelation(rel:RelationEntity,records:ReadonlyMap<string,RecordEntity>,options:{allowIncomplete?:boolean}={}):ValidationResult{
     const type=this.relations.get(rel.typeId);if(!type)return {ok:false,errors:[`unknown relation type ${rel.typeId}`]};
     const errors:string[]=[];if(rel.schemaVersion!==type.version)errors.push('schema version mismatch');
+    if(!rel.roles||typeof rel.roles!=='object'||Array.isArray(rel.roles))return {ok:false,errors:[...errors,'invalid relation roles']};
+    const missing:RelationCompletion['missing']=[];
     for(const [role,rule] of Object.entries(type.roles)){
       const ids=rel.roles[role]??[];
-      if(ids.length<rule.min||(rule.max!==undefined&&ids.length>rule.max))errors.push(`${role}: wrong cardinality`);
+      if(!Array.isArray(ids)){errors.push(`${role}: invalid participants`);continue;}
+      if(ids.length<rule.min)missing.push({role,minimum:rule.min,actual:ids.length});
+      if(rule.max!==undefined&&ids.length>rule.max)errors.push(`${role}: wrong cardinality`);
+      if(options.allowIncomplete&&new Set(ids).size!==ids.length)errors.push(`${role}: duplicate participant`);
       for(const id of ids){const item=records.get(id);if(!item)errors.push(`${role}: dangling ref ${id}`);else if(rule.allowedTypes?.length&&!rule.allowedTypes.includes(item.typeId))errors.push(`${role}: wrong endpoint type ${item.typeId}`);}
+    }
+    const completion=rel.mailuoRelationCompletion as unknown;
+    if(!options.allowIncomplete||completion===undefined){
+      for(const item of missing)errors.push(`${item.role}: wrong cardinality`);
+    }else{
+      const marker=completion&&typeof completion==='object'&&!Array.isArray(completion)?completion as Record<string,unknown>:undefined;
+      const valid=!!marker&&marker.format==='mailuo-relation-completion'&&marker.version===1&&marker.status==='incomplete'&&
+        Object.keys(marker).every(key=>['format','version','status','missing'].includes(key))&&
+        Array.isArray(marker.missing)&&missing.length>0&&marker.missing.length===missing.length&&
+        marker.missing.every((entry,index)=>{
+          if(!entry||typeof entry!=='object'||Array.isArray(entry))return false;
+          const value=entry as Record<string,unknown>,expected=missing[index]!;
+          return Object.keys(value).length===3&&Object.keys(value).every(key=>['role','minimum','actual'].includes(key))&&
+            value.role===expected.role&&value.minimum===expected.minimum&&value.actual===expected.actual;
+        });
+      if(!valid)errors.push('invalid or inconsistent relation completion marker');
     }
     for(const role of Object.keys(rel.roles))if(!type.roles[role])errors.push(`unexpected role ${role}`);
     for(const f of type.fields??[])errors.push(...fieldErrors(f,rel.fields[f.id]));
