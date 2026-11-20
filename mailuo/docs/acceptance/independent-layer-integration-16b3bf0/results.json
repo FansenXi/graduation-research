@@ -1,0 +1,62 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19279/",
+  "results": [
+    {
+      "case": "reorder-undo",
+      "renderer": "2d",
+      "details": {
+        "before": [
+          "layer:letters",
+          "layer:people"
+        ],
+        "sorted": [
+          "layer:people",
+          "layer:letters"
+        ],
+        "undone": [
+          "layer:letters",
+          "layer:people"
+        ],
+        "unchanged": [
+          "node display IDs",
+          "positions",
+          "relation displays and branches",
+          "records",
+          "relations",
+          "sources",
+          "transitions"
+        ]
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "reorder-undo",
+      "renderer": "3d",
+      "details": {
+        "before": [
+          "layer:letters",
+          "layer:people"
+        ],
+        "sorted": [
+          "layer:people",
+          "layer:letters"
+        ],
+        "undone": [
+          "layer:letters",
+          "layer:people"
+        ],
+        "unchanged": [
+          "node display IDs",
+          "positions",
+          "relation displays and branches",
+          "records",
+          "relations",
+          "sources",
+          "transitions"
+        ]
+      },
+      "status": "PASS"
+    }
+  ]
+}

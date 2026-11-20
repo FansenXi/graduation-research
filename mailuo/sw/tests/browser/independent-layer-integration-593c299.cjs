@@ -128,6 +128,25 @@ async function main(){
     console.log(`${entry.status} ${name} ${renderer}`,entry.status==='FAIL'?entry.error.split('\n')[0]:JSON.stringify(entry.details));
   }
   for(const renderer of ['2d','3d']){
+    await runCase('reorder-undo',renderer,async(page,before)=>{
+      const list=page.getByRole('complementary',{name:'图层列表'});
+      await button(list,'上移「人物」').click();
+      await page.getByRole('status').filter({hasText:'已调整「人物」的顺序'}).waitFor();
+      const sorted=await archive(page),expectedView=structuredClone(before.views[0]);
+      expectedView.authoredDisplay.layers=[expectedView.authoredDisplay.layers[1],expectedView.authoredDisplay.layers[0]];
+      assert.deepEqual(sorted.views,[expectedView],'only layer order changes');
+      assert.deepEqual(sorted.records,before.records);assert.deepEqual(sorted.relations,before.relations);assert.deepEqual(sorted.sources,before.sources);
+      fs.writeFileSync(path.join(out,`reorder-after-${renderer}.json`),JSON.stringify(sorted,null,2));
+      await page.screenshot({path:path.join(out,`reorder-after-${renderer}.png`)});
+      await button(page,'编辑图层').click();const editor=page.getByRole('complementary',{name:'图层编辑器'});
+      await button(editor,'撤销视图修改').click();await editor.waitFor({state:'hidden'});
+      const undone=await archive(page);
+      assert.deepEqual(undone,before,'one view undo restores the complete pre-sort export');
+      fs.writeFileSync(path.join(out,`undo-after-${renderer}.json`),JSON.stringify(undone,null,2));
+      return {before:before.views[0].authoredDisplay.layers.map(x=>x.id),
+        sorted:sorted.views[0].authoredDisplay.layers.map(x=>x.id),undone:undone.views[0].authoredDisplay.layers.map(x=>x.id),
+        unchanged:['node display IDs','positions','relation displays and branches','records','relations','sources','transitions']};
+    });
     await runCase('contents-visibility',renderer,async(page,before)=>{
       const list=page.getByRole('complementary',{name:'图层列表'});
       for(const [name,names] of [['通信',['甲','乙','甲乙通信']],['人物',['丙','丁','丙丁通信']]]){
