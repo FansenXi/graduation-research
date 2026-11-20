@@ -128,7 +128,7 @@ async function explainStyle(values){
     importWorkspaceJson(JSON.stringify(base),'local.workspace');
   const view=views.find(item=>item.id===values['--view']);
   if(!view)throw Error(`view ${values['--view']} not found`);
-  const prepared=prepareAuthoredStyles(view,editor.snapshot);
+  const prepared=prepareAuthoredStyles(view,editor.snapshot,{schema:editor.schema.toJSON()});
   if(prepared.status!=='ready')return {status:prepared.status,...(prepared.status==='occupied'?{value:prepared.value}:{})};
   if(values['--node']!==undefined){
     const stage=values['--stage']??'overview';

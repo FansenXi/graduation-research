@@ -1,9 +1,9 @@
 import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
-import type {GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
+import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {importWorkspaceJson} from '../../package-io/src/index.js';
-import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,inspectAuthoredStyles,type AuthoredDisplayGraph,type AuthoredStyleEdit,type ViewOp} from '../../view-engine/src/index.js';
+import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,type AuthoredDisplayGraph,type AuthoredStyleEdit,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
-import {contextUpsertCommand,graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand} from './registry.js';
+import {contextUpsertCommand,graphCommandRegistry,hasCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {assertDeletionReferences} from './deletion-references.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
@@ -22,14 +22,16 @@ export type WorkspaceChange = GraphChange|ViewChange|ContextChange;
 export type ViewEditOperation = {type:'view.edit';viewId:string;operations:ViewOp[]};
 export type ViewStyleSetOperation = {type:'view.style.set';viewId:string;kind?:'edge'|'node';target:AuthoredStyleEdit['target'];property:string;value:unknown};
 export type ViewStyleClearOperation = {type:'view.style.clear';viewId:string;kind?:'edge'|'node';target:AuthoredStyleEdit['target'];property:string};
+export type ViewNodeRuleSetOperation = {type:'view.style.rule.set';viewId:string;kind:'node';ruleId:string;priority:number;match:AuthoredStyleMatch};
+export type ViewNodeRuleRemoveOperation = {type:'view.style.rule.remove';viewId:string;kind:'node';ruleId:string};
 export type ContextUpsertOperation = {type:'context.upsert';document:ResearchContextDocument;expectedVersion?:number};
-export type WorkspaceOperation = GraphOperation|ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation|ContextUpsertOperation;
+export type WorkspaceOperation = GraphOperation|ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation|ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation|ContextUpsertOperation;
 export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];}
 export interface PreparedContextCommit {contexts:ResearchContextDocument[];contextVersions:ResearchContextDocument[];}
 
 export const workspaceCommandContractVersion=1;
 export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewEditCommand,'view.style.set':viewStyleSetCommand,
-  'view.style.clear':viewStyleClearCommand,'context.upsert':contextUpsertCommand};
+  'view.style.clear':viewStyleClearCommand,'view.style.rule.set':viewNodeRuleSetCommand,'view.style.rule.remove':viewNodeRuleRemoveCommand,'context.upsert':contextUpsertCommand};
 
 function validateKeys(op:Record<string,unknown>,where:string,command:typeof viewEditCommand):void{
   for(const key of Object.keys(op)){
@@ -189,6 +191,15 @@ export function applyViewStyleOperation(editor:ViewEditor,op:ViewStyleSetOperati
   if(before.status==='authored'&&same(before.config,next))return;
   editor.transact([{type:'view.setting',key:AUTHORED_STYLES_KEY,value:next}],graph);
 }
+/** Selector changes retain the rule's style and use the same view transaction checks. */
+export function applyViewNodeRuleOperation(editor:ViewEditor,op:ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation,graph?:AuthoredDisplayGraph):void{
+  const before=inspectAuthoredStyles(editor.view);
+  const next=applyAuthoredNodeRuleEdit(editor.view,op.type==='view.style.rule.set'
+    ?{action:'set',ruleId:op.ruleId,priority:op.priority,match:op.match}
+    :{action:'remove',ruleId:op.ruleId});
+  if(before.status==='authored'&&same(before.config,next))return;
+  editor.transact([{type:'view.setting',key:AUTHORED_STYLES_KEY,value:next}],graph);
+}
 
 function parseWorkspaceOperations(raw:unknown):WorkspaceOperation[]{
   if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
@@ -203,6 +214,17 @@ function parseWorkspaceOperations(raw:unknown):WorkspaceOperation[]{
     }
     if(op.type==='view.style.set'||op.type==='view.style.clear')
       return parseStyleOperation(op,where,op.type==='view.style.clear');
+    if(op.type==='view.style.rule.set'||op.type==='view.style.rule.remove'){
+      const set=op.type==='view.style.rule.set';
+      validateKeys(op,where,set?viewNodeRuleSetCommand:viewNodeRuleRemoveCommand);
+      nonempty(op.viewId,`${where}.viewId`);nonempty(op.ruleId,`${where}.ruleId`);
+      if(op.kind!=='node')throw Error(`${where}.kind must be node`);
+      if(set){
+        if(typeof op.priority!=='number'||!Number.isSafeInteger(op.priority))throw Error(`${where}.priority must be a safe integer`);
+        object(op.match,`${where}.match`);
+      }
+      return structuredClone(op) as ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation;
+    }
     if(op.type!=='view.edit')return parseGraphOperation(op,where);
     validateKeys(op,where,viewEditCommand);
     nonempty(op.viewId,`${where}.viewId`);
@@ -293,7 +315,7 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
   const workspace=structuredClone(input);
   const {editor,views}=importWorkspaceJson(JSON.stringify(workspace),'local.workspace');
   const operations=parseWorkspaceOperations(raw);
-  const graphOperations=operations.filter((op):op is GraphOperation=>op.type!=='view.edit'&&op.type!=='view.style.set'&&op.type!=='view.style.clear'&&op.type!=='context.upsert');
+  const graphOperations=operations.filter((op):op is GraphOperation=>op.type!=='view.edit'&&op.type!=='view.style.set'&&op.type!=='view.style.clear'&&op.type!=='view.style.rule.set'&&op.type!=='view.style.rule.remove'&&op.type!=='context.upsert');
   const before=editor.snapshot,beforeSchema=editor.schema.toJSON();
   if(graphOperations.length)executeGraphBatch(editor,graphOperations);
   const after=editor.snapshot,afterSchema=editor.schema.toJSON();
@@ -322,8 +344,8 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
     if(recordTypes.size)schema.recordTypes=updateTypes(schema.recordTypes,afterSchema.recordTypes,recordTypes);
     if(relationTypes.size)schema.relationTypes=updateTypes(schema.relationTypes,afterSchema.relationTypes,relationTypes);
   }
-  const viewOperations=operations.filter((op):op is ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation=>
-    op.type==='view.edit'||op.type==='view.style.set'||op.type==='view.style.clear');
+  const viewOperations=operations.filter((op):op is ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation|ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation=>
+    op.type==='view.edit'||op.type==='view.style.set'||op.type==='view.style.clear'||op.type==='view.style.rule.set'||op.type==='view.style.rule.remove');
   if(viewOperations.length){
     const implicit=views.length===0;
     const startingViews=implicit?[{id:'default',positions:{}}]:views;
@@ -333,7 +355,8 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown):PreparedWorkspac
       const target=viewEditors.get(op.viewId);
       if(!target)throw Error(`view ${op.viewId} not found`);
       if(op.type==='view.edit')executeViewBatch(target,op.operations,after);
-      else applyViewStyleOperation(target,op,after);
+      else if(op.type==='view.style.set'||op.type==='view.style.clear')applyViewStyleOperation(target,op,after);
+      else applyViewNodeRuleOperation(target,op,after);
       touched.add(op.viewId);
     }
     const changedViews=new Map<string,ViewDefinition>();

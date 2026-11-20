@@ -1,4 +1,4 @@
-import type {AuthoredDirection,AuthoredEdgeStyle,AuthoredLabelSpec,AuthoredLabelStage,AuthoredNodeStyle,
+import type {AuthoredDirection,AuthoredEdgeStyle,AuthoredLabelSpec,AuthoredLabelStage,AuthoredNodeStyle,DomainSchema,
   AuthoredStyleMatch,AuthoredStyleRule,AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
 import {authoredStyleTargetKey,diagnoseAuthoredDisplay,diagnoseAuthoredStyleTargets,inspectAuthoredDisplay,inspectAuthoredStyles,
   type AuthoredDisplayGraph,type AuthoredDisplayIssue,type AuthoredStyleIssue,type AuthoredStyleTarget} from '../../view-engine/src/index.js';
@@ -18,6 +18,10 @@ export type DirectionResolution=
 export interface ResolvedLabel {
   text:string;stage:AuthoredLabelStage;sourceStage:AuthoredLabelStage;
   fields:{fieldId:string;value:string;fallbackUsed:boolean}[];
+  /** One entry for every configured field, including omitted fields, in author order. */
+  attempts:{fieldId:string;status:'value'|'fallback'|'omitted';reason?:'missing'|'empty'|'unsupported';value?:string}[];
+  /** True only when no field produced text and the label-level fallback supplied it. */
+  fallbackUsed:boolean;
 }
 export type EdgeStyleResolution=
   |{status:'missing-display'|'missing-branch'|'missing-relation'}
@@ -35,7 +39,11 @@ export type PreparedAuthoredStyles=
   |{status:'ready';issues:AuthoredStyleIssue[];invalidatedTargets:AuthoredStyleTarget[];
     resolveEdge:(target:{displayId:string;branchId?:string})=>EdgeStyleResolution;
     resolveNode:(target:{nodeDisplayId:string;stage:AuthoredLabelStage})=>NodeStyleResolution};
-export interface AuthoredStylePreparationOptions {invalidatedTargets?:readonly AuthoredStyleTarget[];}
+export interface AuthoredStylePreparationOptions {
+  invalidatedTargets?:readonly AuthoredStyleTarget[];
+  /** Optional declared types enable date-range, quantity and scalar-array formatting. */
+  schema?:DomainSchema;
+}
 
 const edgeProperties:readonly EdgeStyleProperty[]=['line','widthPx','color','lightness','opacity','name','direction','roleLabels'];
 const nodeProperties:readonly ('shape'|'fill'|'stroke')[]=['shape','fill','stroke'];
@@ -72,6 +80,8 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
   const stale=(target:AuthoredStyleTarget)=>invalidated.has(authoredStyleTargetKey(target));
   const edgeLayers=new Map(styles.edge?.layers?.map(layer=>[layer.layerId,layer.style])??[]);
   const nodeLayers=new Map(styles.node?.layers?.map(layer=>[layer.layerId,layer.style])??[]);
+  const schema=options.schema===undefined?undefined:structuredClone(options.schema);
+  const fieldTypes=new Map(schema?.recordTypes.map(type=>[type.id,new Map(type.fields.map(field=>[field.id,field.dataType]))])??[]);
   const edgeDisplays=new Map(styles.edge?.displays?.map(display=>[display.displayId,display])??[]);
   const nodeDisplays=new Map(styles.node?.displays?.map(node=>[node.nodeDisplayId,node.style])??[]);
   const edgeRules=ordered(styles.edge?.rules??[]),nodeRules=ordered(styles.node?.rules??[]);
@@ -160,7 +170,7 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     const stages:AuthoredLabelStage[]=target.stage==='selected'?['selected','detail','overview']:
       target.stage==='detail'?['detail','overview']:['overview'];
     const sourceStage=stages.find(stage=>style.labels?.[stage]!==undefined);
-    const label=sourceStage?resolveLabel(style.labels![sourceStage]!,record.fields,target.stage,sourceStage):undefined;
+    const label=sourceStage?resolveLabel(style.labels![sourceStage]!,record.fields,target.stage,sourceStage,fieldTypes.get(record.typeId)):undefined;
     return {status:'resolved',viewId:viewCopy.id,nodeDisplayId:node.id,layerId:node.layerId,entityId:node.entityId,style,sources,...(label?{label}:{})};
   }
   return {status:'ready',issues,invalidatedTargets:[...invalidated.values()].map(target=>({...target})),resolveEdge,resolveNode};
@@ -194,17 +204,52 @@ function resolveDirection(direction:AuthoredDirection|undefined,roles:Record<str
   return {status:'resolved',fromRole,toRole,from:[...from],to:[...to],...(which?{branchRole:which}:{})};
 }
 
-function resolveLabel(spec:AuthoredLabelSpec,fields:Record<string,unknown>,stage:AuthoredLabelStage,sourceStage:AuthoredLabelStage):ResolvedLabel{
+function scalarLabel(value:unknown):string|undefined{
+  return typeof value==='string'?value:typeof value==='boolean'||typeof value==='number'&&Number.isFinite(value)?String(value):undefined;
+}
+function labelFieldValue(raw:unknown,dataType:string|undefined):string|undefined{
+  if(dataType==='array'){
+    if(!Array.isArray(raw))return;
+    const items=raw.map(scalarLabel);
+    if(items.some(value=>value===undefined||value===''))return;
+    return (items as string[]).join('、');
+  }
+  if(dataType==='number')return typeof raw==='number'&&Number.isFinite(raw)?String(raw):undefined;
+  if(dataType==='boolean')return typeof raw==='boolean'?String(raw):undefined;
+  if(dataType==='string'||dataType==='text'||dataType==='enum'||dataType==='record-reference'||dataType==='source-reference')
+    return typeof raw==='string'?raw:undefined;
+  if(dataType==='object')return;
+  if(dataType!=='date-range'&&dataType!=='quantity')return scalarLabel(raw);
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return;
+  const value=raw as Record<string,unknown>;
+  if(dataType==='date-range'){
+    const {start,end}=value;
+    if((typeof start!=='string'&&typeof start!=='number')||typeof start!==typeof end||
+      typeof start==='number'&&(!Number.isFinite(start)||!Number.isFinite(end))||
+      typeof start==='string'&&(!start||!end)||start>(end as typeof start))return;
+    return `${start}–${end}`;
+  }
+  if(dataType==='quantity'&&typeof value.value==='number'&&Number.isFinite(value.value)&&typeof value.unit==='string'&&value.unit)
+    return `${value.value} ${value.unit}`;
+}
+function resolveLabel(spec:AuthoredLabelSpec,fields:Record<string,unknown>,stage:AuthoredLabelStage,sourceStage:AuthoredLabelStage,
+  types?:ReadonlyMap<string,string>):ResolvedLabel{
   const values:ResolvedLabel['fields']=[];
+  const attempts:ResolvedLabel['attempts']=[];
   for(const field of spec.fields){
     const raw=Object.hasOwn(fields,field.fieldId)?fields[field.fieldId]:undefined;
-    const scalar=typeof raw==='string'?raw:typeof raw==='boolean'||typeof raw==='number'&&Number.isFinite(raw)?String(raw):undefined;
-    const fallbackUsed=scalar===undefined||scalar==='';
-    const value=fallbackUsed?field.fallback:scalar;
-    if(value!==undefined&&value!=='')values.push({fieldId:field.fieldId,value,fallbackUsed});
+    const scalar=labelFieldValue(raw,types?.get(field.fieldId));
+    const missing=scalar===undefined||scalar==='';
+    const reason: 'missing'|'empty'|'unsupported'=raw===undefined||raw===null?'missing':scalar===''?'empty':'unsupported';
+    const value=missing?field.fallback:scalar;
+    if(value!==undefined&&value!==''){
+      values.push({fieldId:field.fieldId,value,fallbackUsed:missing});
+      attempts.push({fieldId:field.fieldId,status:missing?'fallback':'value',...(missing?{reason}:{}),value});
+    }else attempts.push({fieldId:field.fieldId,status:'omitted',reason});
   }
   const text=values.map(item=>item.value).join(spec.separator??' · ');
-  return {text:text||spec.fallback||'',stage,sourceStage,fields:values};
+  const fallbackUsed=!text&&typeof spec.fallback==='string'&&spec.fallback.length>0;
+  return {text:text||spec.fallback||'',stage,sourceStage,fields:values,attempts,fallbackUsed};
 }
 
 /** Apply absolute HSL lightness to an opaque #RRGGBB colour; alpha remains a separate property. */
