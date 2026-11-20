@@ -18,3 +18,13 @@ node tests/browser/canvas-move-tool.cjs
 ```
 
 本机使用 `MAILUO_PLAYWRIGHT_MODULE` 指向本地 Playwright 安装。两次均得到 `AssertionError: the main undo action must target the latest node drag`，实际值为 `false`、预期值为 `true`。测试先于修复提交；它目前是预期失败的验收用例。
+
+## 交错编辑与撤销顺序
+
+二维浏览器先将共享对象“甲”改名为“甲修订”，再单击通信层中的具体显示、启用移动工具并拖动。点击顶部撤销后，导出的对象名称实际变回“甲”，显示坐标仍为 `(88.94736842105263, 67.36842105263158)`；正确结果应保留“甲修订”并将显示坐标恢复为 `(10, 20)`。这说明现有入口确实撤销了较早的记录修改，未撤销最近的拖动。
+
+`node tests/browser/canvas-undo-order.cjs` 固定该场景和独立预期，目前在对象名称断言处失败；关系、来源及另一显示的后续断言尚未执行。该测试先单击具体显示，以绕过下述已登记问题。
+
+## 搜索选中后直接拖动
+
+二维浏览器通过搜索选中同一对象并修改名称后，直接拖动画布上可见的显示，界面提示“部分选中节点当前不可见”，操作未提交。[实际截图](evidence/canvas-move-undo-ea39ad2/search-edit-drag-2d.png) · [#117](https://github.com/FansenXi/graduation-research/issues/117)。重新单击画布中的具体显示后可以完成拖动。`node tests/browser/canvas-search-move.cjs` 固定直接拖动的预期，当前在等待移动完成时失败；暂列 P2，待主线阻断问题解决后处理。
