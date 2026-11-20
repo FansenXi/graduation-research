@@ -58,10 +58,30 @@ async function run(){
     }
     await panel.getByRole('button',{name:'保存图层',exact:true}).click();
     await panel.waitFor({state:'hidden'});
+    const canvas=page.locator(renderer==='2d'?'canvas.atlas-canvas':'.spatial-canvas-host canvas').first();
+    await canvas.waitFor();
+    const bounds=await canvas.boundingBox();
+    await page.mouse.move(bounds.x+bounds.width*.53,bounds.y+bounds.height*.49);
+    const initialZoom=await page.waitForFunction(renderer=>renderer==='2d'
+      ?window.__layerNavigationMatrix?.scale:window.__spatialDebug?.snapshot()?.zoom,renderer).then(result=>result.jsonValue());
+    await page.mouse.wheel(0,400);
+    await page.waitForFunction(({renderer,initialZoom})=>{
+      const live=renderer==='2d'?window.__layerNavigationMatrix?.scale:window.__spatialDebug?.snapshot()?.zoom;
+      return live<initialZoom*.85;
+    },{renderer,initialZoom});
     await clickDisplay(page,'node:a:letters',renderer);
     const navigation=page.getByRole('group',{name:'图层导航'});
-    await navigation.getByRole('button',{name:'进入 人物 · 甲',exact:true}).click();
     const selection=page.getByRole('region',{name:'选中节点操作'});
+    await selection.getByText('通信',{exact:true}).waitFor();
+    const beforeFit=await page.evaluate(renderer=>renderer==='2d'?window.__layerNavigationMatrix.scale:window.__spatialDebug.snapshot().camera.distance,renderer);
+    await page.getByRole('button',{name:'总体',exact:true}).click();
+    await page.waitForFunction(({renderer,beforeFit})=>renderer==='2d'
+      ?Math.abs(window.__layerNavigationMatrix.scale-beforeFit)>.02
+      :!window.__spatialDebug.snapshot().animating&&Math.abs(window.__spatialDebug.snapshot().camera.distance-beforeFit)>.02,
+    {renderer,beforeFit});
+    assert.equal(await selection.getByText('通信',{exact:true}).isVisible(),true);
+    assert.equal(await navigation.getByRole('button',{name:'返回上一步',exact:true}).count(),0);
+    await navigation.getByRole('button',{name:'进入 人物 · 甲',exact:true}).click();
     await selection.getByText('人物',{exact:true}).waitFor();
     assert.equal(await people.getAttribute('aria-pressed'),'false');
     await clickDisplay(page,'node:b:people',renderer);
@@ -74,8 +94,6 @@ async function run(){
     await navigation.getByRole('button',{name:'返回上一步',exact:true}).click();
     await selection.getByText('通信',{exact:true}).waitFor();
     await selection.getByText('甲',{exact:true}).waitFor();
-    const canvas=page.locator(renderer==='2d'?'canvas.atlas-canvas':'.spatial-canvas-host canvas').first();
-    const bounds=await canvas.boundingBox();
     await page.mouse.move(bounds.x+bounds.width*.53,bounds.y+bounds.height*.49);
     await page.mouse.wheel(0,-260);
     await page.mouse.wheel(0,-260);

@@ -602,7 +602,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(!force&&now-last.at<SEMANTIC_PUBLISH_MS)return;
     if(!force&&Number.isFinite(last.zoom)&&Math.abs(zoom-last.zoom)/Math.max(.2,Math.abs(last.zoom))<SEMANTIC_PUBLISH_RATIO)return;
     lastSemanticPublishRef.current={zoom,at:now};
-    propsRef.current.onSemanticZoom(zoom);
+    propsRef.current.onSemanticZoom(zoom,rigInstance.isInputMagnification());
   },[]);
 
   const markReady=useCallback(()=>{
