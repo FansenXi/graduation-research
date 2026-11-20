@@ -121,14 +121,19 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
     removedCitationIndexes.add(index);
   }
   const relevantSourceIds=new Set(citations.flatMap(item=>item.sourceIds));
-  const collectSources=(fields:readonly {id:string;dataType:string}[],values:Record<string,unknown>)=>{
-    for(const field of fields)if(field.dataType==='source-reference'&&typeof values[field.id]==='string'&&values[field.id])
-      relevantSourceIds.add(values[field.id] as string);
+  const collectSources=(fields:readonly {id:string;dataType:string}[],values:Record<string,unknown>,relation=false)=>{
+    for(const field of fields){
+      const value=values[field.id];
+      if(field.dataType==='source-reference'&&typeof value==='string'&&value)relevantSourceIds.add(value);
+      // The history-domain relation schema declares this established list as an array.
+      if(relation&&field.id==='source_ids'&&field.dataType==='array'&&Array.isArray(value))
+        for(const id of value)if(typeof id==='string'&&id.trim())relevantSourceIds.add(id);
+    }
   };
   collectSources(schema.getRecordType(record.typeId)?.fields??[],record.fields);
   for(const effect of relations){
     const relation=graph.relations.get(effect.relationId);
-    if(relation)collectSources(schema.getRelationType(relation.typeId)?.fields??[],relation.fields);
+    if(relation)collectSources(schema.getRelationType(relation.typeId)?.fields??[],relation.fields,true);
   }
   const preservedSources=[...relevantSourceIds].filter(id=>graph.sources.has(id)).map(id=>({id,label:label(graph.sources.get(id)?.title,id)}));
   if(input.contexts!==undefined){

@@ -77,6 +77,22 @@ test('a missing legacy citation source is not described as a preserved source',a
   assert.deepEqual(plan.preservedSources,[{id:'source:letter',label:'通信来源'}]);
 });
 
+test('preview includes the declared source_ids array on both retained and deleted relations',async()=>{
+  for(const binary of [false,true]){
+    const input=workspace({binary});
+    input.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'array'},{id:'tags',dataType:'array'});
+    input.relations[0].fields.source_ids=['source:letter','source:extra'];
+    input.relations[0].fields.tags=['source:unrelated-tag'];
+    input.sources.push({id:'source:extra',title:'补充档案'},{id:'source:unrelated-tag',title:'不相关'});
+    const before=await migrateWorkspaceV2ToV3(input),plan=await commands.previewNodeDeletionV3(before,operation);
+    assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+    assert.deepEqual(plan.preservedSources,[{id:'source:letter',label:'通信来源'},{id:'source:extra',label:'补充档案'}]);
+    const after=(await commands.stageNodeDeletionV3(before,plan)).workspace;
+    assert.deepEqual(after.sources,before.sources);assert.deepEqual(after.sourceVersions,before.sourceVersions);
+    if(!binary)assert.deepEqual(after.relations[0].fields.source_ids,['source:letter','source:extra']);
+  }
+});
+
 test('binary relation deletion clears its own citations but retains other evidence and endpoints in V2',async()=>{
   const before=workspace({binary:true}),plan=await commands.previewNodeDeletionV2(before,operation);
   assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
