@@ -45,11 +45,14 @@ function Harness(){
   Object.assign(window,{__edgePanelHarness:{pack,selection,fail}});
   const save=async(operations:readonly EdgeStylePanelOperation[],expected:EdgeStyleSaveContext)=>{
     if(fail)throw Error('模拟写入失败');
-    if(JSON.stringify(pack.views[0])!==JSON.stringify(expected.expectedView)||imported.editor.snapshot.revision!==expected.expectedGraphRevision)
+    if(expected.expectedWorkspaceToken!==imported.editor||JSON.stringify(pack.views[0])!==JSON.stringify(expected.expectedView)||
+      imported.editor.snapshot.revision!==expected.expectedGraphRevision)
       throw Error('视图或关系数据已变化');
     const prepared=prepareWorkspaceBatch(pack,operations),next=prepared.workspace as unknown as PortablePack;
     localStorage.setItem(storage,JSON.stringify(next));setPack(next);
-    Object.assign(window,{__edgePanelLastBatch:structuredClone(operations),__edgePanelSaveContext:structuredClone(expected)});
+    Object.assign(window,{__edgePanelLastBatch:structuredClone(operations),__edgePanelSaveContext:{
+      expectedView:structuredClone(expected.expectedView),expectedGraphRevision:expected.expectedGraphRevision,
+      expectedSelection:structuredClone(expected.expectedSelection)}});
   };
   return <div className="workspace">
     <div style={{padding:24}}>
@@ -59,9 +62,13 @@ function Harness(){
       <button type="button" onClick={()=>setFail(!fail)}>{fail?'允许保存':'模拟保存失败'}</button>{' '}
       <button type="button" onClick={()=>setPack(previous=>{
         const next=structuredClone(previous);next.views[0]!.label='其他操作修改的视图';return next;
-      })}>模拟视图变化</button>
+      })}>模拟视图变化</button>{' '}
+      <button type="button" onClick={()=>setPack(previous=>{
+        const next=structuredClone(previous);next.relations[0]!.fields.alias='其他操作修改的关系';return next;
+      })}>模拟关系变化</button>
     </div>
     {opened&&<AuthoredEdgeStylePanel view={panelView} snapshot={imported.editor.snapshot} selection={selection}
+      workspaceToken={imported.editor}
       recordName={id=>id==='person:a'?'甲':id==='person:b'?'乙':'未知对象'}
       relationName={()=>'甲乙通信'} roleName={role=>({sender:'发件人',recipient:'收件人',author:'作者'}[role]??'其他角色')}
       relationTypeName={()=>'通信'} relationFieldName={(_type,id)=>id==='weight'?'权重':'别名'} onSave={save} onClose={()=>setOpened(false)}/>}

@@ -11,11 +11,15 @@ export interface EdgeStyleSaveContext {
   /** Compare these with the latest workspace immediately before committing the batch. */
   expectedView:ViewDefinition;
   expectedGraphRevision:number;
+  expectedSelection:EdgePanelTarget;
+  expectedWorkspaceToken?:object;
 }
 export interface AuthoredEdgeStylePanelProps {
   view:ViewDefinition;
   snapshot:GraphSnapshot;
   selection:EdgePanelTarget;
+  /** Stable editor instance; changing it invalidates an outstanding draft. */
+  workspaceToken?:object;
   recordName:(id:string)=>string;
   relationName:(id:string)=>string;
   roleName?:(role:string,relation:RelationEntity)=>string;
@@ -23,6 +27,9 @@ export interface AuthoredEdgeStylePanelProps {
   relationFieldName?:(typeId:string,fieldId:string)=>string;
   /** Persist the complete ordered batch atomically; reject to keep the draft open. */
   onSave:(operations:readonly EdgeStylePanelOperation[],expected:EdgeStyleSaveContext)=>Promise<void>;
+  canUndo?:boolean;
+  canRedo?:boolean;
+  onHistory?:(direction:'undo'|'redo')=>Promise<void>;
   onClose:()=>void;
 }
 
@@ -53,12 +60,14 @@ function formatValue(property:EdgeStyleProperty,value:unknown,roleLabel:(role:st
 }
 
 type EditorProps={property:EdgeStyleProperty;override:unknown;inherited:unknown;roles:string[];
-  roleLabel:(role:string)=>string;onSet:(value:unknown)=>void};
-function PropertyEditor({property,override,inherited,roles,roleLabel,onSet}:EditorProps){
+  roleLabel:(role:string)=>string;dirty:boolean;onDirty:(dirty:boolean)=>void;onSet:(value:unknown)=>boolean};
+function PropertyEditor({property,override,inherited,roles,roleLabel,dirty,onDirty,onSet}:EditorProps){
   const seed=override??inherited??FALLBACKS[property],numeric=property==='widthPx'||property==='lightness'||property==='opacity';
   const initial=typeof seed==='number'?(property==='widthPx'?seed:seed*100):property==='widthPx'?1:property==='lightness'?50:property==='opacity'?85:0;
-  const [text,setText]=useState(numeric?String(initial):typeof seed==='string'&&property!=='direction'?seed:'');
-  const [choice,setChoice]=useState(property==='line'?String(seed):property==='roleLabels'?String(seed===true):'');
+  const initialText=numeric?String(initial):typeof seed==='string'&&property!=='direction'?seed:'';
+  const initialChoice=property==='line'?String(seed):property==='roleLabels'?String(seed===true):'';
+  const [text,setText]=useState(initialText);
+  const [choice,setChoice]=useState(initialChoice);
   const initialDirection=seed&&typeof seed==='object'?seed as Exclude<AuthoredDirection,'none'>:undefined;
   const [direction,setDirection]=useState(initialDirection?'arrow':'none');
   const [from,setFrom]=useState(initialDirection?.fromRole??roles[0]??''),[to,setTo]=useState(initialDirection?.toRole??roles[1]??'');
@@ -79,78 +88,99 @@ function PropertyEditor({property,override,inherited,roles,roleLabel,onSet}:Edit
     }else if(property==='roleLabels')value=choice==='true';
     else if(property==='line')value=choice;
     else value=text;
-    setError('');onSet(value);
+    setError('');if(onSet(value))onDirty(false);
+  };
+  const reset=()=>{
+    setText(initialText);setChoice(initialChoice);setDirection(initialDirection?'arrow':'none');
+    setFrom(initialDirection?.fromRole??roles[0]??'');setTo(initialDirection?.toRole??roles[1]??'');
+    setError('');onDirty(false);
   };
   let control:ReactNode;
-  if(property==='line')control=<select aria-label="线型值" value={choice} onChange={event=>setChoice(event.target.value)}>
+  if(property==='line')control=<select aria-label="线型值" value={choice} onChange={event=>{setChoice(event.target.value);onDirty(true);}}>
     <option value="solid">实线</option><option value="dashed">虚线</option><option value="dotted">点线</option>
   </select>;
-  else if(property==='roleLabels')control=<select aria-label="角色标签值" value={choice} onChange={event=>setChoice(event.target.value)}>
+  else if(property==='roleLabels')control=<select aria-label="角色标签值" value={choice} onChange={event=>{setChoice(event.target.value);onDirty(true);}}>
     <option value="true">显示</option><option value="false">隐藏</option>
   </select>;
   else if(property==='direction')control=<>
-    <select aria-label="方向值" value={direction} onChange={event=>setDirection(event.target.value)}>
+    <select aria-label="方向值" value={direction} onChange={event=>{setDirection(event.target.value);onDirty(true);}}>
       <option value="none">无箭头</option><option value="arrow">指定起点和终点</option>
     </select>
     {direction==='arrow'&&<>
-      <label className="field">起点角色<select aria-label="起点角色" value={from} onChange={event=>setFrom(event.target.value)}>
+      <label className="field">起点角色<select aria-label="起点角色" value={from} onChange={event=>{setFrom(event.target.value);onDirty(true);}}>
         <option value="">选择起点</option>{roles.map(role=><option key={role} value={role}>{roleLabel(role)}</option>)}
       </select></label>
-      <label className="field">终点角色<select aria-label="终点角色" value={to} onChange={event=>setTo(event.target.value)}>
+      <label className="field">终点角色<select aria-label="终点角色" value={to} onChange={event=>{setTo(event.target.value);onDirty(true);}}>
         <option value="">选择终点</option>{roles.map(role=><option key={role} value={role}>{roleLabel(role)}</option>)}
       </select></label>
     </>}
   </>;
   else control=<input aria-label={`${TITLES[property]}值`} type={property==='color'?'color':numeric?'number':'text'}
     {...(numeric?{step:'any',min:property==='widthPx'?0:0,...(property==='widthPx'?{}:{max:100})}:{})}
-    value={text} onChange={event=>setText(event.target.value)}/>;
+    value={text} onChange={event=>{setText(event.target.value);onDirty(true);}}/>;
   return <>
     <div className="field"><span>{property==='lightness'||property==='opacity'?'百分比':property==='widthPx'?'像素':'设为'}</span>{control}</div>
     {property==='opacity'&&<p className="help">0% 为全透明，100% 为不透明。</p>}
     {property==='direction'&&<p className="help">没有所选角色的关系不会显示箭头。</p>}
     {property==='widthPx'&&override!==null&&typeof override==='object'&&<p className="help">此范围使用字段映射；设置固定线宽会替换该映射。</p>}
     <button type="button" className="zoom-chip" onClick={set} aria-label={`设置${TITLES[property]}`}>设置</button>
+    {dirty&&<> <button type="button" className="zoom-chip" onClick={reset} aria-label={`恢复${TITLES[property]}输入`}>恢复输入</button></>}
     {error&&<p role="alert">{error}</p>}
   </>;
 }
 
-export function AuthoredEdgeStylePanel({view,snapshot,selection,recordName,relationName,roleName,relationTypeName,relationFieldName,onSave,onClose}:AuthoredEdgeStylePanelProps){
+export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,recordName,relationName,roleName,relationTypeName,relationFieldName,onSave,onClose,canUndo,canRedo,onHistory}:AuthoredEdgeStylePanelProps){
   const signature=JSON.stringify([view,snapshot.revision,selection.displayId,selection.branchId??null]);
   const [origin,setOrigin]=useState(signature),[anchor,setAnchor]=useState(()=>structuredClone(selection));
+  const [originToken,setOriginToken]=useState(workspaceToken);
   const [draft,setDraft]=useState(()=>structuredClone(view)),[pending,setPending]=useState<EdgeStylePanelOperation[]>([]);
+  const [draftSnapshot,setDraftSnapshot]=useState(()=>structuredClone(snapshot));
+  const [dirtyInputs,setDirtyInputs]=useState<Partial<Record<EdgeStyleProperty,boolean>>>({});
   const [scope,setScope]=useState<EdgePanelScope>(()=>selection.branchId?'branch':'display'),[ruleId,setRuleId]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const stale=signature!==origin;
+  const dirty=Object.values(dirtyInputs).some(Boolean),hasDraft=pending.length>0||dirty;
+  const stale=signature!==origin||workspaceToken!==originToken;
   useEffect(()=>{
-    if(stale&&!pending.length&&!busy){
-      setOrigin(signature);setAnchor(structuredClone(selection));setDraft(structuredClone(view));
+    if(stale&&!hasDraft&&!busy){
+      setOrigin(signature);setOriginToken(workspaceToken);setAnchor(structuredClone(selection));setDraft(structuredClone(view));setDraftSnapshot(structuredClone(snapshot));
       setScope(selection.branchId?'branch':'display');setRuleId('');setError('');
     }
-  },[stale,pending.length,busy,signature,selection,view]);
-  const first=useMemo(()=>buildEdgePanelModel(draft,snapshot,anchor,scope,ruleId),[draft,snapshot,anchor,scope,ruleId]);
+  },[stale,hasDraft,busy,signature,selection,view,workspaceToken,snapshot]);
+  const first=useMemo(()=>buildEdgePanelModel(draft,draftSnapshot,anchor,scope,ruleId),[draft,draftSnapshot,anchor,scope,ruleId]);
   const chosenRule=first.status==='ready'?(first.rules.find(rule=>rule.id===ruleId)?.id??first.rules[0]?.id):undefined;
   const model=useMemo(()=>scope==='rule'&&chosenRule!==ruleId?
-    buildEdgePanelModel(draft,snapshot,anchor,scope,chosenRule):first,[scope,chosenRule,ruleId,draft,snapshot,anchor,first]);
+    buildEdgePanelModel(draft,draftSnapshot,anchor,scope,chosenRule):first,[scope,chosenRule,ruleId,draft,draftSnapshot,anchor,first]);
 
   const reload=()=>{
-    setOrigin(signature);setAnchor(structuredClone(selection));setDraft(structuredClone(view));setPending([]);
+    setOrigin(signature);setOriginToken(workspaceToken);setAnchor(structuredClone(selection));setDraft(structuredClone(view));
+    setDraftSnapshot(structuredClone(snapshot));setPending([]);setDirtyInputs({});
     setScope(selection.branchId?'branch':'display');setRuleId('');setError('');
   };
   const stage=(property:EdgeStyleProperty,value?:unknown,clear=false)=>{
-    if(model.status!=='ready'||!model.target||stale||busy)return;
+    if(model.status!=='ready'||!model.target||stale||busy)return false;
     try{
       const config=applyAuthoredStyleEdit(draft,{kind:'edge',target:model.target,property,...(clear?{clear:true}:{value})});
       const operation:EdgeStylePanelOperation=clear
         ?{type:'view.style.clear',viewId:draft.id,kind:'edge',target:model.target,property}
         :{type:'view.style.set',viewId:draft.id,kind:'edge',target:model.target,property,value};
       setDraft({...draft,authoredStyles:config});setPending(previous=>[...previous,operation]);setError('');
-    }catch(cause){setError(`无法暂存样式：${String(cause)}`);}
+      return true;
+    }catch(cause){setError(`无法暂存样式：${String(cause)}`);return false;}
   };
+  const markDirty=(property:EdgeStyleProperty,value:boolean)=>setDirtyInputs(previous=>({...previous,[property]:value}));
   const save=async()=>{
-    if(!pending.length||stale||busy)return;
+    if(!pending.length||dirty||stale||busy)return;
     setBusy(true);setError('');
-    try{await onSave(pending,{expectedView:structuredClone(view),expectedGraphRevision:snapshot.revision});onClose();}
+    try{await onSave(pending,{expectedView:structuredClone(view),expectedGraphRevision:snapshot.revision,
+      expectedSelection:structuredClone(anchor),expectedWorkspaceToken:workspaceToken});onClose();}
     catch(cause){setError(`保存失败：${String(cause)}`);}
+    finally{setBusy(false);}
+  };
+  const history=async(direction:'undo'|'redo')=>{
+    if(!onHistory||busy||stale||hasDraft)return;
+    setBusy(true);setError('');
+    try{await onHistory(direction);}
+    catch(cause){setError(`视图修改未恢复：${String(cause)}`);}
     finally{setBusy(false);}
   };
 
@@ -169,7 +199,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,recordName,relat
     };
     const roles=Object.keys(relation.roles).filter(role=>{
       const ids=relation.roles[role]??[];
-      return ids.length>0&&new Set(ids).size===ids.length&&ids.every(id=>snapshot.records.has(id));
+      return ids.length>0&&new Set(ids).size===ids.length&&ids.every(id=>draftSnapshot.records.has(id));
     });
     const ruleLabel=(rule:EdgeRule)=>{
       const named=(rule as EdgeRule&{name?:unknown}).name;
@@ -197,14 +227,20 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,recordName,relat
       <p className="help">{relationName(relation.id)} · {model.layerName}{selectedBranch?
         ` · ${roleLabel(selectedBranch.role)}：${recordName(selectedBranch.participantId)}`:''}</p>
       <fieldset disabled={busy||stale} style={{border:0,padding:0,margin:0,minWidth:0}}>
-        <label className="field">作用范围<select aria-label="作用范围" value={scope} onChange={event=>setScope(event.target.value as EdgePanelScope)}>
+        <label className="field">作用范围<select aria-label="作用范围" value={scope} onChange={event=>{
+          if(dirty){setError('请先设置或恢复正在编辑的属性');return;}
+          setError('');setScope(event.target.value as EdgePanelScope);
+        }}>
           <option value="view">整个视图</option>
           <option value="layer">当前图层 · {model.layerName}</option>
           <option value="rule" disabled={!model.rules.length}>匹配的已有规则</option>
           <option value="display">这次关系显示</option>
           <option value="branch" disabled={!selectedBranch}>选中分支</option>
         </select></label>
-        {scope==='rule'&&<label className="field">规则<select aria-label="规则" value={chosenRule??''} onChange={event=>setRuleId(event.target.value)}>
+        {scope==='rule'&&<label className="field">规则<select aria-label="规则" value={chosenRule??''} onChange={event=>{
+          if(dirty){setError('请先设置或恢复正在编辑的属性');return;}
+          setError('');setRuleId(event.target.value);
+        }}>
           {model.rules.map(rule=><option key={rule.id} value={rule.id}>{ruleLabel(rule)}</option>)}
         </select></label>}
         {!model.target&&<p className="help">当前范围没有可编辑的目标。</p>}
@@ -219,16 +255,22 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,recordName,relat
             {property==='color'&&model.effective.style.lightness!==undefined&&<p className="help">明度调整后：
               {model.effective.effectiveColor??colorAtLightness(visualTokens.color.edge.context,model.effective.style.lightness)}</p>}
             <PropertyEditor property={property} override={override} inherited={model.inherited?.style[property]}
-              roles={roles} roleLabel={roleWithPeople} onSet={value=>stage(property,value)}/>{' '}
+              roles={roles} roleLabel={roleWithPeople} dirty={!!dirtyInputs[property]}
+              onDirty={value=>markDirty(property,value)} onSet={value=>stage(property,value)}/>{' '}
             <button type="button" className="zoom-chip" aria-label={`清除${TITLES[property]}`}
-              disabled={!hasOverride} onClick={()=>stage(property,undefined,true)}>清除</button>
+              disabled={!hasOverride} onClick={()=>{if(stage(property,undefined,true))markDirty(property,false);}}>清除</button>
           </fieldset>;
         })}
       </fieldset>
       <div style={{position:'sticky',bottom:0,background:'#1a2630',borderTop:'1px solid #394752',padding:'0 0 8px'}}>
-        <button type="button" className="primary" disabled={busy||stale||!pending.length} onClick={()=>void save()}>保存样式</button>{' '}
+        <button type="button" className="primary" disabled={busy||stale||dirty||!pending.length} onClick={()=>void save()}>保存样式</button>{' '}
         <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
         {pending.length>0&&<span className="help"> {pending.length} 项待保存</span>}
+        {dirty&&<p className="help">请先设置或恢复正在编辑的属性。</p>}
+        {onHistory&&<div>
+          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canUndo} onClick={()=>void history('undo')}>撤销视图修改</button>{' '}
+          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canRedo} onClick={()=>void history('redo')}>重做视图修改</button>
+        </div>}
         {error&&<p role="alert">{error}</p>}
       </div>
     </>;
@@ -236,7 +278,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,recordName,relat
   return <aside className="inspector" aria-label="关系线样式">
     <div className="inspector-title"><span>关系线样式</span><button type="button" aria-label="关闭关系线样式" disabled={busy} onClick={onClose}>×</button></div>
     <div className="form">
-      {stale&&pending.length>0&&<div role="alert">
+      {stale&&hasDraft&&<div role="alert">
         <p>视图、数据或选中关系已变化，请重新加载后编辑。</p>
         <button type="button" className="zoom-chip" disabled={busy} onClick={reload}>放弃草稿并重新加载</button>
       </div>}

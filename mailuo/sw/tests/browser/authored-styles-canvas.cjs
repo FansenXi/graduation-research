@@ -1,7 +1,6 @@
 'use strict';
 
-// The 3D path runs the real application without changes. Until CanvasAtlas is wired by the
-// integrator, MAILUO_F08_2D_SHIM=1 injects only the proposed 2D calls into Vite's response.
+// Both renderers run the real application. Canvas2D instrumentation only observes drawn paths.
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -64,32 +63,6 @@ assert.equal(inherited.style.color,'#e85b50');assert.equal(inherited.sources.col
 assert.deepEqual(cleared.records,styled.records);assert.deepEqual(cleared.relations,styled.relations);
 assert.deepEqual(cleared.views[1],styled.views[1]);
 
-function replaceOnce(source,needle,value){
-  const first=source.indexOf(needle);assert.ok(first>=0,`2D shim target missing: ${needle}`);
-  assert.equal(source.indexOf(needle,first+needle.length),-1,`2D shim target ambiguous: ${needle}`);
-  return source.slice(0,first)+value+source.slice(first+needle.length);
-}
-function with2dShim(source){
-  source=`import {buildAuthoredCanvasEdgeStyles as __styles} from '/src/authored-edge-styles.ts';\nimport {drawAuthoredCanvasEdge as __draw,drawAuthoredCanvasLabels as __labels} from '/src/authored-canvas-edges.ts';\nimport {pickAuthoredEdgeGeometry as __pick} from '/src/authored-edge-geometry.ts';\n`+source;
-  source=replaceOnce(source,'const drawnRelations = useRef([]);','const drawnRelations = useRef([]); const __authoredDrawn = useRef([]);');
-  source=replaceOnce(source,'const drawn = [];','const drawn = []; const __drawn = []; const __styleMap = points ? __styles(layout, records, [...work.editor.snapshot.relations.values()])?.styles : undefined;');
-  const active='const active = branchId ? edge.renderId === branchId : relationId === edge.relationId;';
-  source=replaceOnce(source,active,active+`\n        if (points && __styleMap) { const value=__styleMap.get(edge.renderId); if(value){const result=__draw(ctx,edge,a,b,value,cam,1,active); if(result)__drawn.push(result);} continue; }`);
-  source=replaceOnce(source,'drawnRelations.current = drawn;','drawnRelations.current = drawn; __authoredDrawn.current=__drawn;');
-  source=replaceOnce(source,'ctx.setTransform(1, 0, 0, 1, 0, 0);','__labels(ctx,__drawn,cam); ctx.setTransform(1, 0, 0, 1, 0, 0);');
-  const old=`const hits = closestRelationLines(drawnRelations.current.map((line) => ({
-      relationId: line.relationId,
-      renderId: line.renderId,
-      distanceSquared: segmentDistanceSquared(local, line.from, line.to) * cam.scale ** 2
-    })));`;
-  source=replaceOnce(source,old,`const hits = displayPositions ? __pick(p,__authoredDrawn.current.map(item=>item.geometry),new Set(projection.edges.map(edge=>edge.renderId)),()=>true) : closestRelationLines(drawnRelations.current.map((line) => ({
-      relationId: line.relationId,
-      renderId: line.renderId,
-      distanceSquared: segmentDistanceSquared(local, line.from, line.to) * cam.scale ** 2
-    })));`);
-  return source;
-}
-
 async function sampleProfiles(page,screenshot,lines){
   return page.evaluate(async payload=>{
     const image=new Image();image.src='data:image/png;base64,'+payload.image;await image.decode();
@@ -139,11 +112,7 @@ async function run(){
   try{
     for(const renderer of ['3d','2d'])for(const variant of ['styled','cleared']){
       const context=await browser.newContext({viewport:{width:1440,height:900},deviceScaleFactor:1,locale:'zh-CN',reducedMotion:'reduce'});
-      const errors=[];let injected=false;
-      if(renderer==='2d'&&process.env.MAILUO_F08_2D_SHIM==='1')await context.route('**/src/App.tsx*',async route=>{
-        const response=await route.fetch(),body=with2dShim(await response.text());injected=true;
-        await route.fulfill({response,body});
-      });
+      const errors=[];
       if(renderer==='2d')await context.addInitScript(()=>{
         const paths=new WeakMap(),original={begin:CanvasRenderingContext2D.prototype.beginPath,move:CanvasRenderingContext2D.prototype.moveTo,
           line:CanvasRenderingContext2D.prototype.lineTo,stroke:CanvasRenderingContext2D.prototype.stroke,clear:CanvasRenderingContext2D.prototype.clearRect,
@@ -175,16 +144,15 @@ async function run(){
         await page.getByRole('button',{name:'总体',exact:true}).click();
         await page.waitForFunction(()=>!window.__spatialDebug?.snapshot()?.animating);
         await page.waitForTimeout(500);
-        await page.locator('[data-authored-edge-label]').filter({hasText:'邮件 · recipient'}).first().waitFor();
-        const sender=await page.locator('[data-authored-edge-label]').filter({hasText:'邮件 · sender'}).first().boundingBox();
-        const author=await page.locator('[data-authored-edge-label]').filter({hasText:'邮件 · author'}).first().boundingBox();
+        await page.locator('[data-authored-edge-label]').filter({hasText:'邮件 · 收件人'}).first().waitFor();
+        const sender=await page.locator('[data-authored-edge-label]').filter({hasText:'邮件 · 发件人'}).first().boundingBox();
+        const author=await page.locator('[data-authored-edge-label]').filter({hasText:'邮件 · 作者'}).first().boundingBox();
         assert.ok(sender&&author&&Math.abs(sender.y-author.y)>=15,'coincident 3D branch labels must remain separately legible');
       }else{
-        assert.ok(process.env.MAILUO_F08_2D_SHIM!=='1'||injected,'the optional test shim must actually be applied');
         await page.waitForFunction(()=>['#e85b50','#48cfe0'].every(color=>window.__qaAtlasPaths?.some(line=>line.color===color&&line.to.x-line.from.x>35)));
         const texts=await page.evaluate(()=>window.__qaAtlasTexts);
-        assert.ok(texts.some(item=>item.text==='邮件 · recipient'),'2D role text must be drawn on the canvas');
-        const sender=texts.find(item=>item.text==='邮件 · sender'),author=texts.find(item=>item.text==='邮件 · author');
+        assert.ok(texts.some(item=>item.text==='邮件 · 收件人'),'2D role text must be drawn on the canvas');
+        const sender=texts.find(item=>item.text==='邮件 · 发件人'),author=texts.find(item=>item.text==='邮件 · 作者');
         assert.ok(sender&&author&&Math.abs(sender.position.y-author.position.y)>=15,'coincident 2D branch labels must remain separately legible');
       }
       await page.waitForTimeout(600);
@@ -210,6 +178,8 @@ async function run(){
       const target=lines[0],hit={x:target.from.x+(target.to.x-target.from.x)*.5,y:target.from.y+(target.to.y-target.from.y)*.5};
       await page.mouse.click(hit.x,hit.y);
       const scope=page.getByLabel('当前关系线',{exact:true});
+      await scope.getByText('收件人',{exact:true}).waitFor();
+      await scope.getByText('技术信息',{exact:true}).click();
       await scope.getByText('display:letter:letters',{exact:true}).waitFor();
       await scope.getByText('recipient',{exact:true}).first().waitFor();
       await page.getByRole('button',{name:'关闭关系详情'}).click();
@@ -219,7 +189,7 @@ async function run(){
       assert.equal(await page.getByLabel('当前关系线',{exact:true}).count(),0,`${renderer}: hidden branch must not be selectable`);
       assert.deepEqual(errors,[]);
       const stats=renderer==='3d'?await page.evaluate(()=>window.__spatialDebug.snapshot().stats):undefined;
-      results.push({renderer,variant,temporary2dShim:renderer==='2d'&&injected,profiles,patterns,stats});
+      results.push({renderer,variant,profiles,patterns,stats});
       await context.close();
     }
     for(const renderer of ['3d','2d']){
@@ -228,7 +198,7 @@ async function run(){
       assert.ok(sum(after.profiles[0].profile)<sum(initial.profiles[0].profile)*.8,`${renderer}: cleared 4px override should visibly inherit 2px`);
     }
     fs.writeFileSync(path.join(evidence,'result.json'),JSON.stringify({browser:browser.version(),results},null,2));
-    console.log(`PASS CLI-authored styles on the real 3D page, 2D ${process.env.MAILUO_F08_2D_SHIM==='1'?'test-wired':'integrated'} page, inheritance, branch identity and hidden picking`);
+    console.log('PASS CLI-authored styles on the real 3D and 2D pages, inheritance, branch identity and hidden picking');
     console.log('EVIDENCE',evidence);
   }finally{await browser.close();}
 }

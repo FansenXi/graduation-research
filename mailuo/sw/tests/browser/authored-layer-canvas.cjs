@@ -16,6 +16,31 @@ const nodeB=identity('node-display','node:b:people');
 const letterHub=identity('relation-display','display:letter:letters');
 const peopleHub=identity('relation-display','display:letter:people');
 
+async function observeAtlas(page){
+  // Observe paths after the actual Canvas2D transform, rather than assuming the graph is centred.
+  await page.addInitScript(()=>{
+    const paths=new WeakMap(),proto=CanvasRenderingContext2D.prototype;
+    const original={begin:proto.beginPath,move:proto.moveTo,line:proto.lineTo,stroke:proto.stroke,clear:proto.clearRect};
+    const atlas=ctx=>!!ctx.canvas.dataset.atlasCanvas;
+    const point=(ctx,x,y)=>{const m=ctx.getTransform(),dpr=Math.min(2,devicePixelRatio||1);
+      return {x:(m.a*x+m.c*y+m.e)/dpr,y:(m.b*x+m.d*y+m.f)/dpr};};
+    proto.clearRect=function(...args){if(atlas(this))window.__qaAtlasSegments=[];return original.clear.apply(this,args);};
+    proto.beginPath=function(...args){if(atlas(this))paths.set(this,[]);return original.begin.apply(this,args);};
+    proto.moveTo=function(x,y){if(atlas(this))paths.get(this)?.push(point(this,x,y));return original.move.call(this,x,y);};
+    proto.lineTo=function(x,y){if(atlas(this))paths.get(this)?.push(point(this,x,y));return original.line.call(this,x,y);};
+    proto.stroke=function(...args){const points=paths.get(this);
+      if(atlas(this)&&points?.length===2)window.__qaAtlasSegments.push({from:points[0],to:points[1]});
+      return original.stroke.apply(this,args);};
+  });
+}
+async function clickRightBranch(page){
+  await page.waitForFunction(()=>window.__qaAtlasSegments?.some(line=>line.to.x-line.from.x>10));
+  const line=await page.evaluate(()=>window.__qaAtlasSegments.filter(item=>item.to.x-item.from.x>10)
+    .sort((a,b)=>(b.to.x-b.from.x)-(a.to.x-a.from.x))[0]);
+  const bounds=await page.locator('canvas.atlas-canvas').boundingBox();
+  await page.mouse.click(bounds.x+(line.from.x+line.to.x)/2,bounds.y+(line.from.y+line.to.y)/2);
+}
+
 async function verifyRepeatedRole(browser){
   const sample=structuredClone(input);
   sample.id='fixture:overlapping-participants';
@@ -33,16 +58,7 @@ async function verifyRepeatedRole(browser){
 
   for(const renderer of ['3d','2d']){
     const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'});
-    await page.addInitScript(()=>{
-      const draw=CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText=function(...args){
-        if(this.canvas.dataset.atlasCanvas&&args[0]==='丙'){
-          const m=this.getTransform(),dpr=Math.min(2,devicePixelRatio||1);
-          window.__testViewTransform={scale:m.a/dpr,x:m.e/dpr,y:m.f/dpr};
-        }
-        return draw.apply(this,args);
-      };
-    });
+    await observeAtlas(page);
     try{
       await page.goto(new URL(`?renderer=${renderer}`,base).href);
       await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({
@@ -57,15 +73,11 @@ async function verifyRepeatedRole(browser){
         const bounds=await page.locator('.spatial-canvas-host canvas').first().boundingBox();
         await page.mouse.click(bounds.x+(hub.x+endpoint.x)/2,bounds.y+(hub.y+endpoint.y)/2);
       }else{
-        await page.waitForFunction(()=>window.__testViewTransform);
-        const transform=await page.evaluate(()=>window.__testViewTransform);
-        const bounds=await page.locator('canvas.atlas-canvas').boundingBox();
-        const x=((10+110+110)/3+110)/2;
-        await page.mouse.click(bounds.x+transform.x+transform.scale*x,bounds.y+transform.y+transform.scale*20);
+        await clickRightBranch(page);
       }
       const picker=page.getByRole('region',{name:'选择关系线'});
-      await picker.getByRole('button',{name:/recipient · 乙/}).waitFor();
-      await picker.getByRole('button',{name:/recipient · 丙/}).click();
+      await picker.getByRole('button',{name:/收件人 · 乙/}).waitFor();
+      await picker.getByRole('button',{name:/收件人 · 丙/}).click();
       await page.getByText('技术信息',{exact:true}).click();
       await page.getByLabel('当前关系线',{exact:true}).getByText('recipient-c',{exact:true}).waitFor();
     }finally{await page.close();}
@@ -78,6 +90,7 @@ async function run(){
     ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
   try{
     const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
+    await observeAtlas(page);
     await page.goto(new URL('?renderer=3d',base).href);
     await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles(fixture);
     await page.getByRole('status').filter({hasText:'已导入'}).waitFor();
@@ -102,8 +115,8 @@ async function run(){
     };
     await clickBranch(letterHub,nodeA);
     const choices=page.getByRole('region',{name:'选择关系线'});
-    await choices.getByRole('button',{name:'通信别名 · 通信 · author',exact:true}).waitFor();
-    await choices.getByRole('button',{name:'通信别名 · 通信 · sender',exact:true}).click();
+    await choices.getByRole('button',{name:'通信别名 · 通信 · 作者',exact:true}).waitFor();
+    await choices.getByRole('button',{name:'通信别名 · 通信 · 发件人',exact:true}).click();
     const scope=page.getByLabel('当前关系线',{exact:true});
     assert.equal(await scope.getByText('display:letter:letters',{exact:true}).isVisible(),false);
     await scope.getByText('技术信息',{exact:true}).click();
@@ -165,11 +178,7 @@ async function run(){
     await page.getByRole('navigation',{name:'工作模式'}).getByRole('button',{name:'三维',exact:true}).click();
     const fallback=page.locator('canvas.atlas-canvas');
     await fallback.waitFor();
-    const bounds=await fallback.boundingBox();
-    const people=views[0].authoredDisplay.nodeDisplays.filter(node=>node.layerId==='layer:people');
-    const separation=people[1].position.x-people[0].position.x;
-    const scale=Number(await page.getByRole('slider',{name:'缩放比例'}).inputValue());
-    await page.mouse.click(bounds.x+bounds.width/2+separation*scale/4,bounds.y+bounds.height/2);
+    await clickRightBranch(page);
     await scope.getByText('技术信息',{exact:true}).click();
     await scope.getByText('display:letter:people',{exact:true}).waitFor();
     await scope.getByText('recipient',{exact:true}).first().waitFor();

@@ -139,6 +139,13 @@ async function run(){
     await panel.getByRole('button',{name:'放弃草稿并重新加载'}).click();
     assert.equal(await panel.getByRole('button',{name:'保存样式'}).isDisabled(),true);
     assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('authored-edge-style-panel-test'))),saved);
+    await row('线宽').getByLabel('线宽值').fill('12');
+    await page.getByRole('button',{name:'模拟关系变化'}).click();
+    await panel.getByRole('alert').filter({hasText:'视图、数据或选中关系已变化'}).waitFor();
+    assert.equal(await row('线宽').getByLabel('线宽值').inputValue(),'12');
+    assert.equal(await panel.getByRole('button',{name:'保存样式'}).isDisabled(),true);
+    await panel.getByRole('button',{name:'放弃草稿并重新加载'}).click();
+    assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('authored-edge-style-panel-test'))),saved);
     assert.deepEqual(errors,[]);
 
     const occupiedContext=await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN'});

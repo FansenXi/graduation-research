@@ -14,7 +14,7 @@ export interface AuthoredCanvasEdgeStyles {
 
 /** Resolve all valid branches, including hidden layers, without changing the authored view. */
 export function buildAuthoredCanvasEdgeStyles(view:ViewDefinition,records:ReadonlyMap<string,RecordEntity>,
-  relations:readonly RelationEntity[]):AuthoredCanvasEdgeStyles|undefined{
+  relations:readonly RelationEntity[],roleName?:(relationId:string,role:string)=>string):AuthoredCanvasEdgeStyles|undefined{
   const display=inspectAuthoredDisplay(view);
   if(display.status!=='authored')return;
   const graph={records:new Map(records),relations:new Map(relations.map(relation=>[relation.id,relation]))};
@@ -31,7 +31,7 @@ export function buildAuthoredCanvasEdgeStyles(view:ViewDefinition,records:Readon
       colorAtLightness(visualTokens.color.edge.context,style.lightness));
     const arrow=resolved?.direction.status==='resolved'&&resolved.direction.branchRole==='from'?'to-source':
       resolved?.direction.status==='resolved'&&resolved.direction.branchRole==='to'?'to-target':'none';
-    const roleLabel=[style?.name,style?.roleLabels?edge.role:undefined].filter(Boolean).join(' · ')||undefined;
+    const roleLabel=[style?.name,style?.roleLabels?(roleName?.(edge.relationId,edge.role)??edge.role):undefined].filter(Boolean).join(' · ')||undefined;
     styles.set(edge.renderId,{color,widthPx:style?.widthPx??1,opacity:style?.opacity??.85,
       pattern:style?.line??'solid',arrow,roleLabel});
   }

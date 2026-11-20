@@ -284,6 +284,7 @@ export interface SpatialWorkspaceProps {
   authoredProjection?:SpatialProjection;
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
+  roleName?:(relationId:string,role:string)=>string;
   selectedId:string|null;
   level:string;
   semanticZoom:number;

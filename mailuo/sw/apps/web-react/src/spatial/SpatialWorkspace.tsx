@@ -35,9 +35,9 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
   // Styles can change independently of the prepared geometry; never re-run layout just to render them.
   const authoredStyles=useMemo(()=>{
     if(!props.authoredProjection)return undefined;
-    try{return {value:buildAuthoredCanvasEdgeStyles(props.view,props.records,props.relations)};}
+    try{return {value:buildAuthoredCanvasEdgeStyles(props.view,props.records,props.relations,props.roleName)};}
     catch(error){return {error:String(error)};}
-  },[props.view,props.records,props.relations,!!props.authoredProjection]);
+  },[props.view,props.records,props.relations,props.roleName,!!props.authoredProjection]);
 
   const adapter=useMemo(()=>{
     try{
