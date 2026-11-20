@@ -179,3 +179,29 @@ test('a genuinely incomplete V3 relation is blocked by preview rather than copie
   assert.throws(()=>commands.stageSelectedLayerCopy(decoded.editor,new ViewEditor(decoded.views[0]),plan,[]),/conflict/i);
   assert.deepEqual(pending,snapshot);
 });
+
+test('new display, relation display and branch IDs cannot adopt stale style references',async()=>{
+  const cases=[
+    ['node-display',w=>w.views[0].authoredStyles.node.displays.push({nodeDisplayId:'copy:node-display:1',style:{fill:'#ff0000'}})],
+    ['relation-display',w=>w.views[0].authoredStyles.edge.displays.push({displayId:'copy:relation-display:1',style:{color:'#ff0000'}})],
+    ['branch',w=>w.views[0].authoredStyles.edge.displays.find(item=>item.displayId==='display:target').branches.push(
+      {branchId:'copy:branch:1',style:{color:'#ff0000'}})],
+  ];
+  for(const [kind,change] of cases){
+    const before=sample();change(before);const snapshot=structuredClone(before);
+    await assert.rejects(commands.planCitationPreservingCopyV2(before,request,ids()),new RegExp(`duplicate ${kind} ID`,'i'));
+    assert.deepEqual(before,snapshot,`${kind} collision must not change the workspace`);
+  }
+});
+
+test('a new layer ID cannot adopt a stale layer default or layer-specific rule',async()=>{
+  for(const change of [
+    w=>w.views[0].authoredStyles.node.layers.push({layerId:'layer:copy',style:{fill:'#ff0000'}}),
+    w=>w.views[0].authoredStyles.edge.rules.push({id:'orphan-rule',priority:9,match:{layerId:'layer:copy'},style:{opacity:0.9}}),
+  ]){
+    const before=sample();change(before);const snapshot=structuredClone(before);
+    const req={...request,targets:[{sourceLayerId:'layer:letters',newLayer:{id:'layer:copy',name:'副本',visible:true}}]};
+    await assert.rejects(commands.planCitationPreservingCopyV2(before,req,ids()),/invalid or duplicate target layer/i);
+    assert.deepEqual(before,snapshot);
+  }
+});
