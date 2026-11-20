@@ -136,7 +136,7 @@ async function run(){
       await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({name:'styles.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(variant==='styled'?styled:cleared))});
       await page.getByRole('status').filter({hasText:'已导入'}).waitFor();
       const layers=page.getByRole('group',{name:'当前视图图层'});
-      await layers.getByRole('button',{name:'通信',exact:true}).waitFor();
+      await layers.getByRole('button',{name:'选择「通信」',exact:true}).waitFor();
       const canvas=renderer==='3d'?page.locator('[data-spatial-canvas]'):page.locator('[data-atlas-canvas]');
       await canvas.waitFor();
       if(renderer==='3d'){
@@ -183,7 +183,7 @@ async function run(){
       await scope.getByText('display:letter:letters',{exact:true}).waitFor();
       await scope.getByText('recipient',{exact:true}).first().waitFor();
       await page.getByRole('button',{name:'关闭关系详情'}).click();
-      await layers.getByRole('button',{name:'通信',exact:true}).click();
+      await layers.getByRole('button',{name:'隐藏「通信」',exact:true}).click();
       await page.getByRole('status').filter({hasText:'已隐藏「通信」'}).waitFor();
       await page.mouse.click(hit.x,hit.y);
       assert.equal(await page.getByLabel('当前关系线',{exact:true}).count(),0,`${renderer}: hidden branch must not be selectable`);

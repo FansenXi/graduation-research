@@ -22,6 +22,7 @@ type Props={
   onHistory:(direction:'undo'|'redo')=>Promise<void>;
   canUndo:boolean;
   canRedo:boolean;
+  initialLayerId?:string;
   onClose:()=>void;
 };
 
@@ -36,11 +37,11 @@ export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays
   return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
 }
 
-export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,revisionToken,onMove,onHistory,canUndo,canRedo,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,revisionToken,onMove,onHistory,canUndo,canRedo,initialLayerId,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>inspection.status==='authored'?structuredClone(inspection.config):
     inspection.status==='absent'?createInitialAuthoredLayer(view,snapshot,projection,newId):initialConfig());
-  const [layerId,setLayerId]=useState(draft.layers[0]?.id??'');
+  const [layerId,setLayerId]=useState(draft.layers.some(layer=>layer.id===initialLayerId)?initialLayerId!:draft.layers[0]?.id??'');
   const [newName,setNewName]=useState('');
   const [recordId,setRecordId]=useState('');
   const [nodeId,setNodeId]=useState('');
