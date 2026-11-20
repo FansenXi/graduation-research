@@ -5,7 +5,8 @@ import {mkdtemp,readFile,realpath,rm,writeFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {basename,dirname,join} from 'node:path';
-import {migrateWorkspaceV2ToV3,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
+import {migrateWorkspaceV2ToV3,decodeWorkspaceV3,encodePackArchiveV3,decodePackArchiveV3} from '../../dist/package-io/src/index.js';
+import {createAuthoredLayerWithDepth} from '../../dist/view-engine/src/index.js';
 import {convertWorkspaceToProject,decodeProject,encodeProject,replaceProjectWorkspace} from '../../dist/project-files/src/index.js';
 import {prepareAuthoredStyles} from '../../dist/presentation-engine/src/authored-styles.js';
 import * as commands from '../../dist/workspace-commands/src/index.js';
@@ -70,6 +71,29 @@ async function makePlan(workspace,target=existing){
   assert.equal(typeof commands.planWorkspaceSelectionCopy,'function','versioned copy planner must be exported');
   return commands.planWorkspaceSelectionCopy(workspace,request(target),ids());
 }
+
+test('unified V3 copy retains layer depth, incomplete relation, citations and undo across an archive',async()=>{
+  const before=await pendingSample();
+  before.views[0].authoredDisplay.layers.find(layer=>layer.id==='layer:people').mailuoLayerDepth={format:'mailuo-authored-layer-depth',version:1,depth:-8};
+  const original=structuredClone(before);
+  const newLayer=createAuthoredLayerWithDepth(before.views[0].authoredDisplay,fresh.newLayer).layers.at(-1);
+  const plan=await makePlan(before,{...fresh,newLayer});
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
+  const result=await commands.commitWorkspaceSelectionCopy(before,plan),after=result.workspace;
+  assert.equal(after.views[0].authoredDisplay.layers.at(-1).mailuoLayerDepth.depth,-13.5);
+  assert.deepEqual(after.relations.find(item=>item.id==='copy:relation:1').mailuoRelationCompletion,
+    before.relations.find(item=>item.id==='relation:letter').mailuoRelationCompletion);
+  assert.deepEqual(after.relations.find(item=>item.id==='relation:letter'),before.relations.find(item=>item.id==='relation:letter'));
+  assert.deepEqual(after.citations.find(item=>item.id==='copy:citation:1'),{...before.citations[0],id:'copy:citation:1',
+    target:{...before.citations[0].target,id:'copy:relation:1'}});
+  assert.deepEqual(after.sources,before.sources);assert.deepEqual(after.sourceVersions,before.sourceVersions);
+  assert.deepEqual((await decodePackArchiveV3(await encodePackArchiveV3(after))).raw,after);
+  const undone=await commands.restoreWorkspaceSelectionCopy(after,result.history,'undo');assert.deepEqual(undone,before);
+  assert.deepEqual(await commands.restoreWorkspaceSelectionCopy(undone,result.history,'redo'),after);
+  const changed=structuredClone(before);changed.views[0].authoredDisplay.layers[0].visible=false;
+  await assert.rejects(commands.commitWorkspaceSelectionCopy(changed,plan),/stale|changed/i);
+  assert.deepEqual(before,original);
+});
 
 test('V3 copies selected incomplete and complete relations with citations into new and existing layers',async()=>{
   for(const [target,layerId] of [[existing,'layer:target'],[fresh,'layer:copy']]){

@@ -25,8 +25,9 @@ for(const command of list.operations){
 const view=list.operations.find(command=>command.type==='view.edit');
 const viewOperations=view.input.properties.operations.items.oneOf;
 assert.deepEqual(viewOperations.map(item=>item.properties.type.const),
-  ['position.set','position.remove','node-displays.position','node-display.move','layer.move','layer.remove','view.setting']);
+  ['position.set','position.remove','node-displays.position','node-display.move','layer.move','layer.depth.set','layer.remove','view.setting']);
 const byType=new Map(viewOperations.map(item=>[item.properties.type.const,item]));
+assert.deepEqual(byType.get('layer.depth.set').required,['type','id','depth']);
 const batchPositions=byType.get('node-displays.position');
 assert.deepEqual(batchPositions.required,['type','layerId','items']);
 assert.deepEqual(batchPositions.properties.items.items.required,['id','position']);

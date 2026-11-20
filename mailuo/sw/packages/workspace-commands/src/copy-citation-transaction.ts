@@ -183,7 +183,8 @@ async function commitCopy(workspace:VersionedCopyWorkspace,plan:CitationPreservi
   const {verified,graphPlan}=await verifyPlan(capturedWorkspace,capturedPlan,allowLegacyHistory),decoded=await validatedWorkspace(capturedWorkspace);
   const view=decoded.views.find(item=>item.id===verified.request.viewId);
   if(!view)throw Error('copy view is unavailable');
-  const staged=stageSelectedLayerCopy(decoded.editor,new ViewEditor(view),graphPlan,[]);
+  const staged=stageSelectedLayerCopy(decoded.editor,new ViewEditor(view),graphPlan,[],
+    decoded.raw.formatVersion==='0.5.3'?{authoredLayerDepth:'v3'}:{});
   const result=structuredClone(decoded.raw),graph=staged.editor.snapshot;
   for(const relation of verified.relations){
     const copied=graph.relations.get(relation.newRelationId);
