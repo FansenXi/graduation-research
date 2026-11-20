@@ -37,7 +37,7 @@ function knownBranchName(path:readonly string[],keyOccurrence:boolean):boolean{
  */
 export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:Record<string,unknown>,
   entityIds:ReadonlySet<string>,viewIds:ReadonlyMap<string,ReadonlySet<string>>,
-  branchIds:ReadonlySet<string>,nonBranchIds:ReadonlySet<string>,deletedRecordId:string):string[]{
+  branchIds:ReadonlySet<string>,nonBranchIds:ReadonlySet<string>,deletedRecordId:string,removedCitationIds:ReadonlySet<string>=new Set()):string[]{
   const paths=new Set<string>(),allIds=new Set([...entityIds,...nonBranchIds,...branchIds]);
   if(object(input.mailuoLocalSnapshot)&&input.mailuoLocalSnapshot.format==='mailuo-local-snapshot-session')
     paths.add('workspace.mailuoLocalSnapshot');
@@ -80,6 +80,17 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
   function check(id:string,path:string[],isKey:boolean,ids:ReadonlySet<string>){
     if(!ids.has(id))return;
     if(knownTextOrScopedIdentity(path,isKey,id))return;
+    // A citation ID and a live record/source ID may legitimately have the same spelling.
+    // These schema-defined positions refer to those other resources, not to citations.
+    if(removedCitationIds.has(id)&&!entityIds.has(id)){
+      const s=path.join('/');
+      if(isKey&&/^views\/\d+\/positions\/[^/]+$/.test(s))return;
+      if(!isKey&&(/^(?:records|relations|sources)\/\d+\/id$/.test(s)||
+        /^relations\/\d+\/roles\/[^/]+\/\d+$/.test(s)||/^sourceVersions\/\d+\/sourceId$/.test(s)||
+        /^citations\/\d+\/target\/id$/.test(s)||/^citations\/\d+\/(?:locator|originalLocator|history\/\d+)\/sourceId$/.test(s)||
+        /^views\/\d+\/authoredDisplay\/nodeDisplays\/\d+\/entityId$/.test(s)||
+        /^views\/\d+\/authoredDisplay\/relationDisplays\/\d+\/(?:relationId|branches\/\d+\/participantId)$/.test(s)))return;
+    }
     if(branchIds.has(id)&&!entityIds.has(id)&&!nonBranchIds.has(id)&&knownBranchName(path,isKey))return;
     paths.add('workspace.'+path.join('.'));
   }
@@ -90,7 +101,7 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
       for(const [index,item] of value.entries()){
         let scope=ids;
         if(path.length===1&&path[0]==='views'&&object(item)&&typeof item.id==='string')
-          scope=new Set([...entityIds,...viewIds.get(item.id)??[]]);
+          scope=new Set([...entityIds,...removedCitationIds,...viewIds.get(item.id)??[]]);
         walk(item,[...path,String(index)],scope);
       }
       return;

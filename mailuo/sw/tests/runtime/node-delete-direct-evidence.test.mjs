@@ -8,10 +8,11 @@ import {decodeProject,convertWorkspaceToProject} from '../../dist/project-files/
 import {migrateWorkspaceV2ToV3} from '../../dist/package-io/src/index.js';
 import * as commands from '../../dist/workspace-commands/src/index.js';
 import {createWorkspaceStore,commitWorkspaceStore,readWorkspaceStore} from '../../tools/workspace-store.mjs';
+import {prepareAnyWorkspaceBatch} from '../../tools/workspace-batch.mjs';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 const operation={type:'record.delete-linked',id:'person:b',expectedRevision:0};
-const cite=(id,kind,target)=>({id,target:{kind,id:target},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p12',excerpt:'证据'},status:'unverified',custom:{preserve:'payload'}});
+const cite=(id,kind,target)=>({id,target:{kind,id:target},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p12',range:{start:0,end:2},excerpt:'证据'},status:'unverified',custom:{preserve:'payload'}});
 function workspace({binary=false}={}){
   const w=structuredClone(fixture);w.formatVersion='0.5.2';w.exchange={format:'mailuo-exchange',version:1};
   w.schema.recordTypes[0].fields.push({id:'friend',dataType:'record-reference',required:false});w.records[0].fields.friend='person:b';
@@ -43,6 +44,8 @@ test('preview and atomically remove only direct node evidence and optional refer
   assert.deepEqual(plan.fieldReferences.map(item=>[item.ownerKind,item.ownerId,item.fieldId]),
     [['record','person:a','friend'],['relation','relation:letter','witness']]);
   const result=await commands.stageNodeDeletionV3(before,plan),after=result.workspace;
+  const citationChange=result.changes.find(item=>item.kind==='citation'&&item.id==='cite:b');
+  assert.deepEqual(citationChange.before,{present:true,value:before.citations[0]});assert.deepEqual(citationChange.after,{present:false});
   assert.deepEqual(after.citations.map(item=>item.id),['cite:relation','cite:a']);
   assert.equal(Object.hasOwn(after.records[0].fields,'friend'),false);
   assert.equal(Object.hasOwn(after.relations[0].fields,'witness'),false);
@@ -54,6 +57,16 @@ test('preview and atomically remove only direct node evidence and optional refer
   assert.deepEqual(commands.redoNodeDeletion(before,result.history),after);
 });
 
+test('preview lists every source named by a direct citation locator history',async()=>{
+  const input=workspace();input.sources.push({id:'source:other',title:'第二来源'});
+  input.citations[0].history=[{sourceId:'source:other',versionId:'v1',pageId:'p',range:{start:0,end:2},excerpt:'旧证'}];
+  const before=await migrateWorkspaceV2ToV3(input),plan=await commands.previewNodeDeletionV3(before,operation);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  assert.deepEqual(plan.citations[0].sourceIds,['source:letter','source:other']);
+  const after=(await commands.stageNodeDeletionV3(before,plan)).workspace;
+  assert.deepEqual(after.sources,before.sources);assert.deepEqual(after.sourceVersions,before.sourceVersions);
+});
+
 test('binary relation deletion clears its own citations but retains other evidence and endpoints in V2',async()=>{
   const before=workspace({binary:true}),plan=await commands.previewNodeDeletionV2(before,operation);
   assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
@@ -62,19 +75,54 @@ test('binary relation deletion clears its own citations but retains other eviden
   assert.deepEqual(after.records.map(item=>item.id),['person:a']);assert.deepEqual(after.relations,[]);
   assert.deepEqual(after.citations.map(item=>item.id),['cite:a']);
   assert.deepEqual(after.sources,before.sources);assert.deepEqual(after.sourceVersions,before.sourceVersions);
+  const prepared=await prepareAnyWorkspaceBatch(before,[operation]);
+  assert.deepEqual(prepared.workspace,after);
+  assert.deepEqual(commands.undoNodeDeletion(prepared.workspace,prepared.history),before);
+  assert.deepEqual(commands.redoNodeDeletion(before,prepared.history),after);
 });
 
 test('required references, ambiguous citations and unknown references block without changing input',async()=>{
   const variants=[
     w=>{w.schema.recordTypes[0].fields.find(field=>field.id==='friend').required=true;w.records[1].fields.friend='person:a';w.records[2].fields.friend='person:a';},
+    w=>{w.schema.relationTypes[0].fields.find(field=>field.id==='witness').required=true;},
     w=>{w.citations.push({...cite('cite:b','record','person:a')});},
     w=>{delete w.citations[0].id;},
     w=>{w.extension={custom:{'cite:b':true}};},
     w=>{w.sources[0].custom={direct:'cite:b'};},
+    w=>{w.views[0].custom={direct:'cite:b'};},
   ];
   for(const mutate of variants){const input=workspace();mutate(input);const before=structuredClone(input),v3=await migrateWorkspaceV2ToV3(input);
     const plan=await commands.previewNodeDeletionV3(v3,operation);assert.equal(plan.canCommit,false,JSON.stringify(plan));
     await assert.rejects(commands.stageNodeDeletionV3(v3,plan),/unresolved/);assert.deepEqual(input,before);}
+});
+
+test('citation identities remain distinct from equally named live record or source identities',async()=>{
+  for(const sameId of ['person:a','source:letter']){
+    const input=workspace();input.citations[0].id=sameId;
+    const v3=await migrateWorkspaceV2ToV3(input),plan=await commands.previewNodeDeletionV3(v3,operation);
+    assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+    const after=(await commands.stageNodeDeletionV3(v3,plan)).workspace;
+    assert.ok(after.records.some(item=>item.id==='person:a'));assert.ok(after.sources.some(item=>item.id==='source:letter'));
+  }
+});
+
+test('direct citation removal never coerces or deletes an unrelated opaque identity',async()=>{
+  const input=workspace();input.citations[0].id='1';
+  const opaque={id:1,target:{kind:'record',id:'person:a'},unrecognized:true};input.citations.push(opaque);
+  const v3=await migrateWorkspaceV2ToV3(input),plan=await commands.previewNodeDeletionV3(v3,operation);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  const after=(await commands.stageNodeDeletionV3(v3,plan)).workspace;
+  assert.deepEqual(after.citations.at(-1),opaque);
+});
+
+test('mixed evidence creation and direct cleanup remain one undoable transaction',async()=>{
+  const before=await migrateWorkspaceV2ToV3(workspace());
+  const operations=[operation,{type:'source.version.upsert',value:{sourceId:'source:letter',versionId:'v2',pages:[{pageId:'p12',text:'新版证据'}]}}];
+  const prepared=await prepareAnyWorkspaceBatch(before,operations);
+  assert.deepEqual(prepared.workspace.citations.map(item=>item.id),['cite:relation','cite:a']);
+  assert.deepEqual(prepared.workspace.sourceVersions.map(item=>item.versionId),['v1','v2']);
+  assert.deepEqual(commands.undoNodeDeletion(prepared.workspace,prepared.history),before);
+  assert.deepEqual(commands.redoNodeDeletion(before,prepared.history),prepared.workspace);
 });
 
 test('ordinary labels matching removed citation IDs stay editable',async()=>{
