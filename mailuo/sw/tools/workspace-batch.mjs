@@ -198,7 +198,7 @@ export async function prepareAnyWorkspaceBatch(workspace,operations,options={}){
       if(options.preview)return {workspace:structuredClone(workspace),changes:[],reconnectPreviews:[summary],blocked:true};
       throw Error(`reconnect preview has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
     }
-    if(!options.preview&&!operations[0].expectedWorkspaceSha256)throw Error('reconnect commit requires the preview workspace digest');
+    if(!options.preview&&!operations[0].expectedPreviewSha256)throw Error('reconnect commit requires the workspace-and-operation preview digest');
     if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
     const result=await stageRelationReconnect(workspace,plan);return {...result,reconnectPreviews:[summary]};
   }

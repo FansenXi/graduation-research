@@ -74,10 +74,10 @@ export const pendingRelationUpdateCommand=operation('relation.pending.update',
   'Edit fields or roles of an incomplete V3 relation; unspecified fields and roles are preserved.',
   ['id'],{id:identifier,expectedRevision:revision,fields,roles:{type:'object',additionalProperties:{type:'array',items:identifier,uniqueItems:true}}});
 export const relationReconnectCommand=operation('relation.branch.reconnect',
-  'Preview one relation branch; CLI/store commits require the preview workspace SHA-256 and explicitly split shared relations.',
+  'Preview one relation branch; CLI/store commits require the workspace-and-operation preview SHA-256 and explicitly split shared relations.',
   ['viewId','displayId','branchId','targetNodeDisplayId','expectedRelationRevision'],{
     viewId:identifier,displayId:identifier,branchId:identifier,targetNodeDisplayId:identifier,expectedRelationRevision:revision,
-    expectedWorkspaceSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},
+    expectedPreviewSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},
     split:{type:'object',required:['relationId','citationIds'],additionalProperties:false,properties:{relationId:identifier,
       citationIds:{type:'array',items:{type:'object',required:['oldId','newId'],additionalProperties:false,properties:{oldId:identifier,newId:identifier}}}}},
   });

@@ -1,13 +1,14 @@
 import {decodeWorkspaceVersioned,type PortablePackV2,type PortablePackV3} from '../../package-io/src/index.js';
 import {parseCitation,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,ViewEditor,diagnoseAuthoredDisplay,inspectAuthoredDisplay} from '../../view-engine/src/index.js';
-import type {AuthoredDisplayConfig,RelationEntity} from '../../core-model/src/index.js';
+import {AUTHORED_DISPLAY_KEY,EDGE_STYLE_PROPERTIES,ViewEditor,diagnoseAuthoredDisplay,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
+import type {AuthoredDisplayConfig,RelationEntity,RelationTypeDefinition} from '../../core-model/src/index.js';
 import {sameValue} from './value-equality.js';
+import {reservedWorkspaceStrings} from './copy-citation-transaction.js';
 
 type Workspace=PortablePackV2|PortablePackV3;
 export interface RelationReconnectOperation {
   type:'relation.branch.reconnect';viewId:string;displayId:string;branchId:string;targetNodeDisplayId:string;expectedRelationRevision:number;
-  expectedWorkspaceSha256?:string;
+  expectedPreviewSha256?:string;
   split?:{relationId:string;citationIds:{oldId:string;newId:string}[]};
 }
 export interface RelationReconnectBlocker {kind:string;message:string;}
@@ -15,7 +16,7 @@ export interface RelationReconnectEndpoint {nodeDisplayId:string;entityId:string
 export interface RelationReconnectCitation {oldId:string;newId?:string;sourceIds:string[];}
 export interface RelationReconnectPreview {
   format:'mailuo-relation-reconnect-preview';version:1;operation:RelationReconnectOperation;baseline:Workspace;
-  workspaceSha256:string;
+  previewSha256:string;
   mode:'display-only'|'in-place'|'split'|'unavailable';viewLabel?:string;relationId?:string;relationLabel?:string;role?:string;
   from?:RelationReconnectEndpoint;to?:RelationReconnectEndpoint;
   otherDisplays:{viewId:string;viewLabel:string;displayId:string;layerId:string;layerLabel:string}[];citations:RelationReconnectCitation[];
@@ -50,10 +51,10 @@ function requireJson(value:unknown,path='value',seen=new Set<object>()):void{
 function validOperation(input:unknown):asserts input is RelationReconnectOperation{
   requireJson(input,'operation');
   if(!object(input)||input.type!=='relation.branch.reconnect'||
-    Object.keys(input).some(key=>!['type','viewId','displayId','branchId','targetNodeDisplayId','expectedRelationRevision','expectedWorkspaceSha256','split'].includes(key))||
+    Object.keys(input).some(key=>!['type','viewId','displayId','branchId','targetNodeDisplayId','expectedRelationRevision','expectedPreviewSha256','split'].includes(key))||
     !text(input.viewId)||!text(input.displayId)||!text(input.branchId)||!text(input.targetNodeDisplayId)||
     !Number.isSafeInteger(input.expectedRelationRevision)||Number(input.expectedRelationRevision)<0||
-    input.expectedWorkspaceSha256!==undefined&&(typeof input.expectedWorkspaceSha256!=='string'||!/^[0-9a-f]{64}$/.test(input.expectedWorkspaceSha256)))throw Error('invalid reconnect operation');
+    input.expectedPreviewSha256!==undefined&&(typeof input.expectedPreviewSha256!=='string'||!/^[0-9a-f]{64}$/.test(input.expectedPreviewSha256)))throw Error('invalid reconnect operation');
   if(input.split!==undefined){
     const split=input.split;
     if(!object(split)||Object.keys(split).some(key=>!['relationId','citationIds'].includes(key))||!text(split.relationId)||!Array.isArray(split.citationIds)||
@@ -69,6 +70,46 @@ function includesIdentity(value:unknown,id:string):boolean{
 function unknownProperties(value:unknown,known:readonly string[],ids:readonly string[]):boolean{
   return object(value)&&Object.entries(value).some(([key,item])=>!known.includes(key)&&
     ids.some(id=>key===id||includesIdentity(item,id)));
+}
+/** Recognized text and style properties are not identity references; unknown extensions remain opaque. */
+function opaqueStyleReferences(view:Parameters<typeof inspectAuthoredStyles>[0],ids:string[],scope?:{displayId:string;layerId:string}):boolean{
+  const inspected=inspectAuthoredStyles(view);
+  if(inspected.status==='absent')return false;
+  if(inspected.status==='occupied')return ids.some(id=>includesIdentity(inspected.value,id));
+  const styles=inspected.config as unknown as Record<string,unknown>,edge=styles.edge;
+  if(unknownProperties(styles,['format','version','edge','node'],ids)||
+    unknownProperties(edge,['defaults','layers','rules','displays'],ids))return true;
+  function edgeStyle(value:unknown):boolean{
+    if(unknownProperties(value,EDGE_STYLE_PROPERTIES,ids))return true;
+    return object(value)&&(unknownProperties(value.widthPx,['fieldId','domain','rangePx','fallback'],ids)||
+      unknownProperties(value.direction,['fromRole','toRole'],ids));
+  }
+  function nodeStyle(value:unknown):boolean{
+    if(unknownProperties(value,['shape','fill','stroke','labels'],ids))return true;
+    if(!object(value)||!object(value.labels))return false;
+    if(unknownProperties(value.labels,['overview','detail','selected'],ids))return true;
+    return Object.values(value.labels).some(spec=>object(spec)&&(
+      unknownProperties(spec,['fields','separator','fallback'],ids)||
+      Array.isArray(spec.fields)&&spec.fields.some(field=>unknownProperties(field,['fieldId','fallback'],ids))));
+  }
+  function scanScope(value:unknown,kind:'edge'|'node'):boolean{
+    if(unknownProperties(value,['defaults','layers','rules','displays'],ids))return true;
+    if(!object(value))return false;
+    const style=kind==='edge'?edgeStyle:nodeStyle;
+    if(style(value.defaults))return true;
+    if(Array.isArray(value.layers)&&value.layers.some(item=>object(item)&&(!scope||item.layerId===scope.layerId)&&
+      (unknownProperties(item,['layerId','style'],ids)||style(item.style))))return true;
+    if(Array.isArray(value.rules)&&value.rules.some(item=>object(item)&&(
+      unknownProperties(item,['id','priority','match','style'],ids)||style(item.style)||
+      unknownProperties(item.match,['layerId','typeId','field'],ids)||
+      object(item.match)&&unknownProperties(item.match.field,['fieldId','equals'],ids))))return true;
+    return Array.isArray(value.displays)&&value.displays.some(item=>object(item)&&(!scope||item.displayId===scope.displayId)&&(
+      kind==='node'?(unknownProperties(item,['nodeDisplayId','style'],ids)||style(item.style)):
+        (unknownProperties(item,['displayId','style','branches'],ids)||style(item.style)||
+        Array.isArray(item.branches)&&item.branches.some(branch=>object(branch)&&
+          (unknownProperties(branch,['branchId','style'],ids)||style(branch.style))))));
+  }
+  return scanScope(edge,'edge')||!scope&&scanScope(styles.node,'node');
 }
 function opaqueCitation(citation:Record<string,unknown>,ids:string[]):boolean{
   if(unknownProperties(citation,['id','target','locator','originalLocator','history','status'],ids)||
@@ -113,6 +154,10 @@ function externallyReferenced(raw:Workspace,relationId:string):boolean{
   for(const view of raw.views){
     for(const [key,value] of Object.entries(view)){
       if(['id','label','positions','authoredDisplay'].includes(key))continue;
+      if(key==='authoredStyles'){
+        if(opaqueStyleReferences(view,[relationId]))return true;
+        continue;
+      }
       if(key===relationId||includesIdentity(value,relationId))return true;
     }
     const inspected=inspectAuthoredDisplay(view);
@@ -141,19 +186,38 @@ function citationSources(citation:Record<string,unknown>):string[]{
   return [...new Set([citation.locator,citation.originalLocator,...(Array.isArray(citation.history)?citation.history:[])]
     .flatMap(item=>object(item)&&text(item.sourceId)?[item.sourceId]:[]))];
 }
+function replaceParticipant(relation:RelationEntity,type:RelationTypeDefinition,role:string,oldId:string,newId:string,stillShown:boolean){
+  const next=structuredClone(relation),old=next.roles[role]!;
+  next.roles[role]=[...new Set(old.flatMap(id=>id!==oldId?[id]:stillShown?[id,newId]:[newId]))];
+  let worsened=false;
+  if(relation.mailuoRelationCompletion){
+    const previous=new Map(relation.mailuoRelationCompletion.missing.map(item=>[item.role,item.actual]));
+    const missing=Object.entries(type.roles).flatMap(([name,rule])=>{
+      const actual=next.roles[name]?.length??0;return actual<rule.min?[{role:name,minimum:rule.min,actual}]:[];
+    });
+    worsened=missing.some(item=>!previous.has(item.role)||item.actual<previous.get(item.role)!);
+    if(missing.length)next.mailuoRelationCompletion={format:'mailuo-relation-completion',version:1,status:'incomplete',missing};
+    else delete next.mailuoRelationCompletion;
+  }
+  return {next,worsened};
+}
 
 export async function previewRelationReconnect(input:unknown,operation:RelationReconnectOperation):Promise<RelationReconnectPreview>{
   requireJson(input,'workspace');validOperation(operation);
   const captured=structuredClone(input),op=structuredClone(operation);
   const decoded=await decodeWorkspaceVersioned(JSON.stringify(captured)),raw=decoded.raw;
-  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(captured)));
-  const workspaceSha256=[...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+  // Build a stable semantic operation independent of input key order and exclude its own proof.
+  const reviewed={type:op.type,viewId:op.viewId,displayId:op.displayId,branchId:op.branchId,
+    targetNodeDisplayId:op.targetNodeDisplayId,expectedRelationRevision:op.expectedRelationRevision,
+    ...(op.split?{split:{relationId:op.split.relationId,citationIds:op.split.citationIds.map(item=>({oldId:item.oldId,newId:item.newId}))}}:{})};
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['mailuo-relation-reconnect-preview',1,captured,reviewed])));
+  const previewSha256=[...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
   if(!sameValue(input,captured)||!sameValue(operation,op))throw Error('reconnect preview is stale: input changed');
-  const plan:RelationReconnectPreview={format:'mailuo-relation-reconnect-preview',version:1,operation:op,baseline:raw,workspaceSha256,
+  const plan:RelationReconnectPreview={format:'mailuo-relation-reconnect-preview',version:1,operation:op,baseline:raw,previewSha256,
     mode:'unavailable',otherDisplays:[],citations:[],preservedSources:[],blockers:[],canCommit:false};
   const block=(kind:string,message:string)=>{plan.blockers.push({kind,message});return plan;};
-  if(op.expectedWorkspaceSha256!==undefined&&op.expectedWorkspaceSha256!==workspaceSha256)
-    return block('stale-workspace','workspace changed since the previous preview');
+  if(op.expectedPreviewSha256!==undefined&&op.expectedPreviewSha256!==previewSha256)
+    return block('stale-preview','workspace or operation changed since the previous preview');
   const snapshot=decoded.editor.snapshot,view=decoded.views.find(item=>item.id===op.viewId);
   if(!view)return block('view-missing','view does not exist');
   const inspection=inspectAuthoredDisplay(view);
@@ -207,6 +271,8 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
     if(unknownProperties(branch,['id','role','participantId','nodeDisplayId'],[fromNode.id])||
       unknownProperties(display,['id','relationId','layerId','branches'],[fromNode.id]))
       plan.blockers.push({kind:'opaque-display-reference',message:'display metadata still refers to the former endpoint'});
+    if(opaqueStyleReferences(view,[fromNode.id],{displayId:display.id,layerId:display.layerId}))
+      plan.blockers.push({kind:'opaque-style-reference',message:'style metadata refers to the former endpoint display'});
     plan.mode='display-only';if(op.split)plan.blockers.push({kind:'split-not-needed',message:'same-object reconnection needs no new relation'});
     plan.canCommit=!plan.blockers.length;return plan;
   }
@@ -214,6 +280,8 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
   for(const other of decoded.views)if(other.id!==view.id&&inspectAuthoredDisplay(other).status!=='authored')
     plan.blockers.push({kind:'unscoped-view',message:`view ${other.id} can project the shared graph without explicit display scope`});
   const oldIds=[relation.id,branch.participantId,fromNode.id];
+  if(opaqueStyleReferences(view,oldIds,{displayId:display.id,layerId:display.layerId}))
+    plan.blockers.push({kind:'opaque-style-reference',message:'style metadata refers to the former relation or endpoint'});
   if(unknownProperties(branch,['id','role','participantId','nodeDisplayId'],oldIds)||
     unknownProperties(display,['id','relationId','layerId','branches'],oldIds))
     plan.blockers.push({kind:'opaque-display-reference',message:'display metadata still refers to the former endpoint'});
@@ -229,9 +297,8 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
   if(!Array.isArray(oldParticipants)||oldParticipants.filter(id=>id===branch.participantId).length!==1)
     return block('role-ambiguous','source role participant is missing or ambiguous');
   const stillShown=display.branches.some(item=>item.id!==branch.id&&item.role===branch.role&&item.participantId===branch.participantId);
-  const next=structuredClone(relation);
-  const participants=oldParticipants.flatMap(id=>id!==branch.participantId?[id]:stillShown?[id,target.entityId]:[target.entityId]);
-  next.roles[branch.role]=[...new Set(participants)];
+  const {next,worsened}=replaceParticipant(relation,type,branch.role,branch.participantId,target.entityId,stillShown);
+  if(worsened)return block('role-cardinality','reconnection cannot create or worsen a required-role shortage');
   const validation=decoded.editor.schema.validateRelation(next,snapshot.records,{allowIncomplete:raw.formatVersion==='0.5.3'});
   if(!validation.ok)return block('role-cardinality',validation.errors.join('; '));
   const needsSplit=plan.otherDisplays.length>0||externallyReferenced(raw,relation.id);
@@ -254,11 +321,12 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
     }
     if(!op.split)plan.blockers.push({kind:'split-required',message:'the relation is shared; supply a new relation and citation IDs'});
     else{
-      if(snapshot.relations.has(op.split.relationId))plan.blockers.push({kind:'relation-id-conflict',message:'new relation ID already exists'});
+      const reserved=reservedWorkspaceStrings(raw);
+      if(reserved.has(op.split.relationId))plan.blockers.push({kind:'relation-id-reserved',message:'new relation ID is already used or referenced in the workspace'});
       const oldIds=related.flatMap(item=>text(item.id)?[item.id]:[]),newIds=op.split.citationIds.map(item=>item.newId);
       if(mapping.size!==op.split.citationIds.length||mapping.size!==oldIds.length||oldIds.some(id=>!mapping.has(id))||
-        new Set(newIds).size!==newIds.length||newIds.some(id=>counts.has(id)))
-        plan.blockers.push({kind:'citation-id-conflict',message:'supply one distinct unused citation ID for each related citation'});
+        new Set(newIds).size!==newIds.length||newIds.some(id=>reserved.has(id)||id===op.split!.relationId))
+        plan.blockers.push({kind:'citation-id-reserved',message:'supply one distinct unreferenced citation ID for each related citation'});
     }
   }else if(op.split)plan.blockers.push({kind:'split-not-needed',message:'this relation has no other live display or reference'});
   plan.canCommit=!plan.blockers.length;
@@ -284,13 +352,16 @@ export async function stageRelationReconnect(input:unknown,preview:RelationRecon
   const display=config.relationDisplays.find(item=>item.id===plan.operation.displayId)!,branch=display.branches.find(item=>item.id===plan.operation.branchId)!;
   const relationBefore=structuredClone(old);let graph=snapshot,relationAfter:RelationEntity|undefined;
   if(plan.mode!=='display-only'){
-    const next=structuredClone(old),oldIds=next.roles[branch.role]!;
     const stillShown=display.branches.some(item=>item.id!==branch.id&&item.role===branch.role&&item.participantId===branch.participantId);
-    next.roles[branch.role]=[...new Set(oldIds.flatMap(id=>id!==branch.participantId?[id]:stillShown?[id,plan.to!.entityId]:[plan.to!.entityId]))];
+    const type=editor.schema.getRelationType(old.typeId);if(!type)throw Error('relation type became unavailable');
+    const {next,worsened}=replaceParticipant(old,type,branch.role,branch.participantId,plan.to.entityId,stillShown);
+    if(worsened)throw Error('reconnection cannot worsen a required-role shortage');
     if(plan.mode==='split')next.id=plan.operation.split!.relationId;
     if(plan.mode==='split'&&next.mailuoRelationCompletion){
-      next.revision=1;result.relations.push(next);
-      graph=(await decodeWorkspaceVersioned(JSON.stringify(result))).editor.snapshot;relationAfter=next;
+      editor.transact([{type:'relation.copy-incomplete',sourceId:old.id,id:next.id,expectedRevision:plan.operation.expectedRelationRevision},
+        {type:'relation.upsert',value:next,expectedRevision:1}]);
+      graph=editor.snapshot;relationAfter=graph.relations.get(next.id)!;
+      result.relations=[...result.relations,structuredClone(relationAfter)];
     }else{
       editor.transact([{type:'relation.upsert',...(plan.mode==='in-place'?{expectedRevision:plan.operation.expectedRelationRevision}:{}),value:next}]);
       graph=editor.snapshot;relationAfter=graph.relations.get(next.id)!;

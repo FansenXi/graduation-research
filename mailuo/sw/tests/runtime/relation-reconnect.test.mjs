@@ -8,6 +8,7 @@ import * as commands from '../../dist/workspace-commands/src/index.js';
 import {migrateWorkspaceV2ToV3} from '../../dist/package-io/src/index.js';
 import {convertWorkspaceToProject,decodeProject} from '../../dist/project-files/src/index.js';
 import {createWorkspaceStore,previewWorkspaceStore,commitWorkspaceStore,readWorkspaceStore} from '../../tools/workspace-store.mjs';
+import {prepareAnyWorkspaceBatch} from '../../tools/workspace-batch.mjs';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 const request={type:'relation.branch.reconnect',viewId:'view:layers',displayId:'display:letter:letters',branchId:'recipient',
@@ -33,7 +34,7 @@ const changedBranch=(w)=>w.views[0].authoredDisplay.relationDisplays[0].branches
 test('the same object at another display changes only the selected visual branch',async()=>{
   const before=workspace(),copy=structuredClone(before),plan=await commands.previewRelationReconnect(before,request);
   assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));assert.equal(plan.mode,'display-only');
-  assert.match(plan.workspaceSha256,/^[0-9a-f]{64}$/);assert.equal(plan.viewLabel,'两层观察');
+  assert.match(plan.previewSha256,/^[0-9a-f]{64}$/);assert.equal(plan.viewLabel,'两层观察');
   assert.deepEqual(plan.preservedSources,[{id:'source:letter',label:'通信来源'}]);
   assert.deepEqual([plan.role,plan.from.entityId,plan.to.entityId],['recipient','person:b','person:b']);
   assert.deepEqual([plan.from.nodeDisplayId,plan.to.nodeDisplayId],['node:b:letters','node:b:alternate']);
@@ -141,6 +142,90 @@ test('opaque direct metadata cannot silently keep the old endpoint during reconn
   }
 });
 
+test('unknown styles referencing the changed endpoint are blocked while unrelated styles are preserved',async()=>{
+  const entry=(extra)=>({format:'mailuo-authored-styles',version:1,edge:{displays:[{
+    displayId:'display:letter:letters',style:{color:'#123456',...extra},
+    branches:[{branchId:'recipient',style:{name:'person:b'}}]}]}});
+  for(const mutate of [
+    w=>{w.views[0].authoredStyles=entry({vendorEffect:{endpoint:'person:b'}});},
+    w=>{w.views[0].authoredStyles=entry({vendorEffect:{'relation:letter':{keep:true}}});},
+    w=>{w.views[0].authoredStyles=entry({widthPx:{fieldId:'weight',domain:[0,1],rangePx:[1,2],fallback:1,vendor:{endpoint:'node:b:letters'}}});},
+    w=>{w.views[0].authoredStyles=entry({});w.views[0].authoredStyles.edge.displays[0].branches[0].style.vendor={endpoint:'person:b'};},
+    w=>{w.views[0].authoredStyles={format:'future-styles',version:7,vendor:{endpoint:'person:b'}};},
+  ]){
+    const before=workspace();mutate(before);const copy=structuredClone(before);
+    const plan=await commands.previewRelationReconnect(before,{...request,targetNodeDisplayId:'node:c:letters',split});
+    assert.equal(plan.canCommit,false,JSON.stringify(plan));assert.ok(plan.blockers.some(item=>item.kind==='opaque-style-reference'));
+    await assert.rejects(commands.stageRelationReconnect(before,plan),/unresolved/);assert.deepEqual(before,copy);
+  }
+  const before=workspace();before.views[0].authoredStyles=entry({name:'person:b',vendorEffect:{endpoint:'person:unrelated'}});
+  const operation={...request,targetNodeDisplayId:'node:c:letters',split};
+  const plan=await commands.previewRelationReconnect(before,operation);assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  const after=(await commands.stageRelationReconnect(before,plan)).workspace;
+  assert.deepEqual(after.views[0].authoredStyles,before.views[0].authoredStyles);
+  const ordinary=workspace();ordinary.views[0].authoredDisplay.relationDisplays.pop();
+  ordinary.views[0].authoredStyles=entry({name:'relation:letter'});
+  const inPlace=await commands.previewRelationReconnect(ordinary,{...request,targetNodeDisplayId:'node:c:letters'});
+  assert.equal(inPlace.canCommit,true,JSON.stringify(inPlace.blockers));assert.equal(inPlace.mode,'in-place');
+});
+
+test('preview token binds the full operation as well as the workspace',async()=>{
+  const before=workspace(),copy=structuredClone(before),reviewed=await commands.previewRelationReconnect(before,request);
+  assert.match(reviewed.previewSha256,/^[0-9a-f]{64}$/);
+  const changed={...request,targetNodeDisplayId:'node:c:letters',split,expectedPreviewSha256:reviewed.previewSha256};
+  const second=await commands.previewRelationReconnect(before,changed);
+  assert.equal(second.canCommit,false);assert.ok(second.blockers.some(item=>item.kind==='stale-preview'));
+  await assert.rejects(prepareAnyWorkspaceBatch(before,[changed]),/stale-preview/i);
+  const semantic={...request,targetNodeDisplayId:'node:c:letters',split};
+  const semanticPreview=await commands.previewRelationReconnect(before,semantic);
+  for(const altered of [
+    {...semantic,split:{...split,relationId:'relation:another'}},
+    {...semantic,split:{...split,citationIds:[{oldId:'citation:r',newId:'citation:another'}]}},
+    {...semantic,branchId:'sender'},
+    {...semantic,expectedRelationRevision:1},
+  ]){
+    const rejected=await commands.previewRelationReconnect(before,{...altered,expectedPreviewSha256:semanticPreview.previewSha256});
+    assert.equal(rejected.canCommit,false);assert.ok(rejected.blockers.some(item=>item.kind==='stale-preview'));
+  }
+  assert.deepEqual(before,copy);
+});
+
+test('CLI and store reject reused operation tokens and reserved split IDs without writing',async()=>{
+  const temp=await mkdtemp(join(tmpdir(),'mailuo-reconnect-'));
+  try{
+    const before=workspace(),source=join(temp,'before.json'),ops=join(temp,'ops.json'),out=join(temp,'forbidden.json');
+    const original=Buffer.from(JSON.stringify(before));await writeFile(source,original);
+    const run=(...args)=>spawnSync(process.execPath,['tools/workspace-edit.mjs',...args],{encoding:'utf8'});
+    await writeFile(ops,JSON.stringify([request]));
+    const reviewed=run('preview','--workspace',source,'--operations',ops);assert.equal(reviewed.status,0,reviewed.stderr);
+    const token=JSON.parse(reviewed.stdout).reconnectPreviews[0].previewSha256;
+    const changed={...request,targetNodeDisplayId:'node:c:letters',split,expectedPreviewSha256:token};
+    await writeFile(ops,JSON.stringify([changed]));
+    const failed=run('apply','--workspace',source,'--operations',ops,'--output',out);
+    assert.notEqual(failed.status,0);assert.match(failed.stderr,/stale-preview/);await assert.rejects(access(out));
+    assert.deepEqual(await readFile(source),original);
+    const store=join(temp,'store');await createWorkspaceStore(store,before);
+    await assert.rejects(commitWorkspaceStore(store,{expectedRevision:0,requestId:'wrong-operation',operations:[changed]}),/stale-preview/);
+    const current=await readWorkspaceStore(store);assert.equal(current.revision,0);assert.deepEqual(current.workspace,before);
+
+    const collision=workspace();collision.extension={futureReference:'citation:new'};
+    const collisionFile=join(temp,'collision.json'),collisionOut=join(temp,'collision-out.json');
+    await writeFile(collisionFile,JSON.stringify(collision));
+    const semantic={...request,targetNodeDisplayId:'node:c:letters',split};await writeFile(ops,JSON.stringify([semantic]));
+    const preview=run('preview','--workspace',collisionFile,'--operations',ops);assert.equal(preview.status,0,preview.stderr);
+    const result=JSON.parse(preview.stdout);assert.equal(result.blocked,true);
+    assert.ok(result.reconnectPreviews[0].blockers.some(item=>item.kind==='citation-id-reserved'));
+    await writeFile(ops,JSON.stringify([{...semantic,expectedPreviewSha256:result.reconnectPreviews[0].previewSha256}]));
+    const rejected=run('apply','--workspace',collisionFile,'--operations',ops,'--output',collisionOut);
+    assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/citation-id-reserved/);await assert.rejects(access(collisionOut));
+    const collisionStore=join(temp,'collision-store');await createWorkspaceStore(collisionStore,collision);
+    const cp=await previewWorkspaceStore(collisionStore,{expectedRevision:0,operations:[semantic]});assert.equal(cp.blocked,true);
+    await assert.rejects(commitWorkspaceStore(collisionStore,{expectedRevision:0,requestId:'collision',operations:[{...semantic,
+      expectedPreviewSha256:cp.reconnectPreviews[0].previewSha256}]}),/citation-id-reserved/);
+    assert.deepEqual((await readWorkspaceStore(collisionStore)).workspace,collision);
+  }finally{await cleanup(temp);}
+});
+
 test('a role with another visual branch retains that participant and respects its maximum',async()=>{
   const before=workspace(),display=before.views[0].authoredDisplay.relationDisplays[0];
   display.branches.push({id:'recipient:other',role:'recipient',participantId:'person:b',nodeDisplayId:'node:b:alternate'});
@@ -220,6 +305,52 @@ test('reconnect a branch of a valid V3 pending relation without losing its missi
   assert.deepEqual(after.relations[1].roles.sender,['person:c']);assert.deepEqual(after.relations[1].roles.author,['person:a']);
 });
 
+test('reconnecting one repeated branch can complete a required multi-participant role',async()=>{
+  const v2=workspace();v2.schema.relationTypes[0].roles.recipient={min:2,max:3};
+  v2.relations[0].roles.recipient=['person:b','person:c'];
+  v2.records.push({id:'person:d',typeId:'fixture.person',schemaVersion:1,fields:{name:'丁'}});
+  const cfg=v2.views[0].authoredDisplay;cfg.nodeDisplays.push({id:'node:d:letters',entityId:'person:d',layerId:'layer:letters'});
+  const display=cfg.relationDisplays[0];display.branches.push(
+    {id:'recipient:also-b',role:'recipient',participantId:'person:b',nodeDisplayId:'node:b:alternate'},
+    {id:'recipient:c',role:'recipient',participantId:'person:c',nodeDisplayId:'node:c:letters'});
+  const v3=await migrateWorkspaceV2ToV3(v2),del={type:'record.delete-linked',id:'person:c',expectedRevision:0};
+  const before=(await commands.stageNodeDeletionV3(v3,await commands.previewNodeDeletionV3(v3,del))).workspace;
+  assert.deepEqual(before.relations[0].mailuoRelationCompletion.missing,[{role:'recipient',minimum:2,actual:1}]);
+  const op={...request,targetNodeDisplayId:'node:d:letters',expectedRelationRevision:1,split};
+  const plan=await commands.previewRelationReconnect(before,op);assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  const result=await commands.stageRelationReconnect(before,plan),copy=result.workspace.relations[1];
+  assert.deepEqual(copy.roles.recipient,['person:b','person:d']);assert.equal(Object.hasOwn(copy,'mailuoRelationCompletion'),false);
+  assert.deepEqual(result.workspace.relations[0],before.relations[0]);
+  assert.deepEqual(await commands.undoRelationReconnect(result.workspace,result.history),before);
+  const bytes=await convertWorkspaceToProject(new TextEncoder().encode(JSON.stringify(result.workspace)),{name:'角色修复',sourceName:'repaired.json'});
+  const reopened=(await decodeProject(bytes)).workspace;
+  assert.deepEqual(reopened.relations[0],before.relations[0]);assert.deepEqual(reopened.relations[1],copy);
+  assert.deepEqual(reopened.sources,before.sources);assert.deepEqual(reopened.citations,result.workspace.citations);
+  assert.deepEqual(await commands.undoRelationReconnect(reopened,result.history),before);
+});
+
+test('partial role repair updates the remaining shortage without changing the shared original',async()=>{
+  const v2=workspace();v2.schema.relationTypes[0].roles.recipient={min:3,max:3};
+  v2.relations[0].roles.recipient=['person:b','person:c','person:d'];
+  for(const id of ['d','e'])v2.records.push({id:`person:${id}`,typeId:'fixture.person',schemaVersion:1,fields:{name:id}});
+  const cfg=v2.views[0].authoredDisplay;
+  for(const id of ['d','e'])cfg.nodeDisplays.push({id:`node:${id}:letters`,entityId:`person:${id}`,layerId:'layer:letters'});
+  cfg.relationDisplays[0].branches.push({id:'recipient:also-b',role:'recipient',participantId:'person:b',nodeDisplayId:'node:b:alternate'},
+    {id:'recipient:c',role:'recipient',participantId:'person:c',nodeDisplayId:'node:c:letters'},
+    {id:'recipient:d',role:'recipient',participantId:'person:d',nodeDisplayId:'node:d:letters'});
+  let before=await migrateWorkspaceV2ToV3(v2);
+  for(const id of ['person:c','person:d']){
+    const op={type:'record.delete-linked',id,expectedRevision:0};before=(await commands.stageNodeDeletionV3(before,await commands.previewNodeDeletionV3(before,op))).workspace;
+  }
+  assert.deepEqual(before.relations[0].mailuoRelationCompletion.missing,[{role:'recipient',minimum:3,actual:1}]);
+  const op={...request,targetNodeDisplayId:'node:e:letters',expectedRelationRevision:2,split};
+  const plan=await commands.previewRelationReconnect(before,op);assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  const after=(await commands.stageRelationReconnect(before,plan)).workspace;
+  assert.deepEqual(after.relations[1].roles.recipient,['person:b','person:e']);
+  assert.deepEqual(after.relations[1].mailuoRelationCompletion.missing,[{role:'recipient',minimum:3,actual:2}]);
+  assert.deepEqual(after.relations[0],before.relations[0]);
+});
+
 test('CLI and store share the preview, atomic commit, stale checks and request replay',async()=>{
   const temp=await mkdtemp(join(tmpdir(),'mailuo-reconnect-'));
   try{
@@ -232,10 +363,10 @@ test('CLI and store share the preview, atomic commit, stale checks and request r
     const summary=JSON.parse(preview.stdout).reconnectPreviews[0];assert.equal(summary.mode,'split');
     const withoutDigest=run('apply','--workspace',source,'--operations',ops,'--output',out);
     assert.notEqual(withoutDigest.status,0);assert.match(withoutDigest.stderr,/digest/i);await assert.rejects(access(out));
-    const committed={...operation,expectedWorkspaceSha256:summary.workspaceSha256};await writeFile(ops,JSON.stringify([committed]));
+    const committed={...operation,expectedPreviewSha256:summary.previewSha256};await writeFile(ops,JSON.stringify([committed]));
     const changed=structuredClone(before);changed.views[0].label='期间改变';const staleFile=join(temp,'stale.json'),staleOut=join(temp,'stale-output.json');
     await writeFile(staleFile,JSON.stringify(changed));const stale=run('apply','--workspace',staleFile,'--operations',ops,'--output',staleOut);
-    assert.notEqual(stale.status,0);assert.match(stale.stderr,/stale-workspace/i);await assert.rejects(access(staleOut));
+    assert.notEqual(stale.status,0);assert.match(stale.stderr,/stale-preview/i);await assert.rejects(access(staleOut));
     const apply=run('apply','--workspace',source,'--operations',ops,'--output',out);assert.equal(apply.status,0,apply.stderr);
     const history=JSON.parse(apply.stdout).history;assert.equal(history.format,'mailuo-relation-reconnect-history');
     assert.deepEqual(await readFile(source),original);const saved=JSON.parse(await readFile(out,'utf8'));
@@ -274,8 +405,8 @@ test('a project file can preview, save a copy, reopen and undo the same reconnec
     await writeFile(source,oldBytes,{flag:'wx'});await writeFile(ops,JSON.stringify([operation]));
     const run=(...args)=>spawnSync(process.execPath,['tools/project-file.mjs',...args],{encoding:'utf8'});
     const preview=run('preview','--input',source,'--operations',ops);assert.equal(preview.status,0,preview.stderr);
-    const token=JSON.parse(preview.stdout).reconnectPreviews[0].workspaceSha256;
-    await writeFile(ops,JSON.stringify([{...operation,expectedWorkspaceSha256:token}]));
+    const token=JSON.parse(preview.stdout).reconnectPreviews[0].previewSha256;
+    await writeFile(ops,JSON.stringify([{...operation,expectedPreviewSha256:token}]));
     const applied=run('apply','--input',source,'--operations',ops,'--output',target);assert.equal(applied.status,0,applied.stderr);
     const history=JSON.parse(applied.stdout).history;assert.equal(history.format,'mailuo-relation-reconnect-history');
     const child=spawnSync(process.execPath,['--input-type=module','-e',
@@ -303,8 +434,8 @@ test('a V3 project retains its pending role across scoped reconnection and reope
     await writeFile(ops,JSON.stringify([operation]));
     const run=(...args)=>spawnSync(process.execPath,['tools/project-file.mjs',...args],{encoding:'utf8'});
     const preview=run('preview','--input',source,'--operations',ops);assert.equal(preview.status,0,preview.stderr);
-    const token=JSON.parse(preview.stdout).reconnectPreviews[0].workspaceSha256;
-    await writeFile(ops,JSON.stringify([{...operation,expectedWorkspaceSha256:token}]));
+    const token=JSON.parse(preview.stdout).reconnectPreviews[0].previewSha256;
+    await writeFile(ops,JSON.stringify([{...operation,expectedPreviewSha256:token}]));
     const result=run('apply','--input',source,'--operations',ops,'--output',target);assert.equal(result.status,0,result.stderr);
     const child=spawnSync(process.execPath,['--input-type=module','-e',
       "import {readFile} from 'node:fs/promises';import {decodeProject} from './dist/project-files/src/index.js';const p=await decodeProject(await readFile(process.argv[1]));process.stdout.write(JSON.stringify(p.workspace));",target],{encoding:'utf8'});

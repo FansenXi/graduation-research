@@ -6,6 +6,7 @@ export type EditOperation =
   | {type:'record.upsert';value:RecordEntity;expectedRevision?:number}
   | {type:'record.delete';id:ID;expectedRevision?:number}
   | {type:'relation.upsert';value:RelationEntity;expectedRevision?:number}
+  | {type:'relation.copy-incomplete';sourceId:ID;id:ID;expectedRevision?:number}
   | {type:'relation.delete';id:ID;expectedRevision?:number}
   | {type:'source.upsert';value:SourceEntity}
   | {type:'schema.publish';value:TypeDefinition}
@@ -146,6 +147,19 @@ export class WorkspaceEditor {
           }
         }
         const value=copy(op.value);value.revision=(old?.revision??0)+1;
+        draft.snapshot.relations.set(value.id,value);changed.push(value.id);
+      }else if(op.type==='relation.copy-incomplete'){
+        if(Object.keys(op).some(key=>!['type','sourceId','id','expectedRevision'].includes(key))||
+          typeof op.sourceId!=='string'||!op.sourceId.trim()||typeof op.id!=='string'||!op.id.trim())
+          throw Error('invalid incomplete relation copy');
+        const source=draft.snapshot.relations.get(op.sourceId);
+        if(!source)throw Error('missing source relation');
+        if(draft.snapshot.relations.has(op.id))throw Error('duplicate relation ID');
+        if(!this.options.allowIncompleteRelations||source.mailuoRelationCompletion?.format!=='mailuo-relation-completion'||
+          source.mailuoRelationCompletion.version!==1||source.mailuoRelationCompletion.status!=='incomplete')
+          throw Error('source relation is not a supported incomplete relation');
+        if(op.expectedRevision!==undefined&&(source.revision??0)!==op.expectedRevision)throw Error('stale source relation revision');
+        const value=copy(source);value.id=op.id;value.revision=1;
         draft.snapshot.relations.set(value.id,value);changed.push(value.id);
       }else if(op.type==='relation.delete'){
         const old=draft.snapshot.relations.get(op.id);if(!old)throw Error('missing relation');
