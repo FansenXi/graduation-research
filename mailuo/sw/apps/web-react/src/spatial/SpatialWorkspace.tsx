@@ -160,6 +160,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       onSelectRelation={props.onSelectRelation}
       suppressDoubleSelectNavigation={props.suppressDoubleSelectNavigation}
       onSemanticZoom={props.onSemanticZoom}
+      onLayerZoomInput={props.onLayerZoomInput}
       onLevelChange={props.onLevelChange}
       onQualityChange={setQualityTier}
       onStats={onStats}

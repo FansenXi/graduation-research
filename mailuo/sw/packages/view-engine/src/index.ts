@@ -11,6 +11,7 @@ export * from './node-display-move.js';
 export * from './initial-authored-layer.js';
 export * from './canvas-selection.js';
 export * from './node-display-position.js';
+export * from './cross-layer-relation-candidates.js';
 export type {NodeDisplayMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
 export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayPositionOp
