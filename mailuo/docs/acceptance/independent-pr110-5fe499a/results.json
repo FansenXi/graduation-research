@@ -1,0 +1,128 @@
+{
+  "candidate": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr110_5fe\\mailuo\\sw",
+  "old": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr94\\mailuo\\sw",
+  "oldV3": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_qa_pr102_90c\\mailuo\\sw",
+  "privateDir": "D:\\Grad\\mailuo-v1-g1-independent-qa\\_tmp_pr110_qa\\migration-CEWXo6",
+  "results": [
+    {
+      "case": "new-layer-depth",
+      "details": {
+        "missingDepth": "rejected",
+        "oldDepths": [
+          0,
+          -5.5
+        ],
+        "newLayer": {
+          "id": "layer:new",
+          "name": "新层",
+          "visible": true,
+          "mailuoLayerDepth": {
+            "format": "mailuo-authored-layer-depth",
+            "version": 1,
+            "depth": -11
+          }
+        },
+        "newNodeDepths": [
+          -11,
+          -11
+        ],
+        "undoRedo": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "pending-cross-layer-navigation-and-copy",
+      "details": {
+        "target": "node:c:people",
+        "reverseTarget": "node:a:letters",
+        "relationDisplay": "display:letter:letters",
+        "sourceBranches": [
+          "sender",
+          "author"
+        ],
+        "targetBranches": [
+          "carrier"
+        ],
+        "copiedRelation": "audit:relation:1",
+        "newDepths": [
+          -11,
+          -16.5
+        ],
+        "copiedCitation": "audit:citation:1",
+        "undoRedo": true
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "legacy-v2-opaque-marker-navigation",
+      "details": {
+        "target": "node:c:people",
+        "oldMarkerPreserved": true,
+        "forgedIncomplete": "rejected without V3 capability"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "legacy-readers-and-downgrade",
+      "details": {
+        "oldV2": "rejected V3",
+        "priorInternalV3Depths": [
+          0,
+          0
+        ],
+        "currentDepths": [
+          0,
+          -5.5
+        ],
+        "downgrade": "rejected"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "real-old-file-copy-migration",
+      "details": [
+        {
+          "kind": "project",
+          "source": "D:/Grad/mailuo/_work/integration/mlproj-design-20261120/研究笔记-甲.mlproj",
+          "sourceSha256": "1227dab2db0bc9f1edfb12919b82b150a3068b20d5e7f31d09f9dc84672d709d",
+          "copySha256": "38b104e1924bbdb88aa8719db28a42a09c7b0b12888a6babef1281149813430c",
+          "records": 2,
+          "relations": 1,
+          "sources": 1,
+          "views": 2
+        },
+        {
+          "kind": "project",
+          "source": "D:/Grad/mailuo/_work/integration/mlproj-design-20261120/研究笔记-乙.mlproj",
+          "sourceSha256": "becefab40d7c00e3ce1ca0e7ac495d3313b6cb5028cfc198ef97bfe9025e4e99",
+          "copySha256": "274bc5bfe18339521dccd29b65d191363f44d6a3fba92afcde6c5e4434863604",
+          "records": 2,
+          "relations": 1,
+          "sources": 1,
+          "views": 2
+        },
+        {
+          "kind": "workspace",
+          "source": "D:/Grad/mailuo/_work/integration/case-review-20261119/timekeeping/clock-workspace.json",
+          "sourceSha256": "3eed27b59b1d569de5acbe2dd7e3b0bd985011f2a1d1f5aae49fd54a3fe24d7f",
+          "copySha256": "eb3a9015f00be3553450636e762f6c42b8056dddf6a532f13b38520f8815905b",
+          "records": 70,
+          "relations": 93,
+          "sources": 3,
+          "views": 1
+        },
+        {
+          "kind": "workspace",
+          "source": "D:/Grad/mailuo/_work/integration/case-review-20261119/greek/quadrature-workspace.json",
+          "sourceSha256": "ab1b774dbfb4022285bb20ab95f93b673dcd862e3d6b2346dd2675a7b5977ee3",
+          "copySha256": "35aa9ae4977e1247d7f3f1bab2c9ef4b600f08829a9f632e15e28e6a2cdf354f",
+          "records": 72,
+          "relations": 91,
+          "sources": 2,
+          "views": 1
+        }
+      ],
+      "status": "PASS"
+    }
+  ]
+}

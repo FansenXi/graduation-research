@@ -1,0 +1,271 @@
+{
+  "kind": "target",
+  "target": {
+    "nodeDisplayId": "node:c:people",
+    "entityId": "person:c",
+    "layerId": "layer:people",
+    "visible": true,
+    "mappingIds": [],
+    "relations": [
+      {
+        "viewId": "view:layers",
+        "relationDisplayId": "display:letter:letters",
+        "relationDisplayLayerId": "layer:letters",
+        "relation": {
+          "id": "relation:letter",
+          "typeId": "fixture.correspondence",
+          "schemaVersion": 1,
+          "roles": {
+            "sender": [
+              "person:a"
+            ],
+            "recipient": [],
+            "author": [
+              "person:a"
+            ],
+            "carrier": [
+              "person:c"
+            ]
+          },
+          "fields": {
+            "alias": "通信别名",
+            "source_id": "source:letter"
+          },
+          "opaque": {
+            "keep": [
+              "relation",
+              null
+            ]
+          },
+          "mailuoRelationCompletion": {
+            "format": "mailuo-relation-completion",
+            "version": 1,
+            "status": "incomplete",
+            "missing": [
+              {
+                "role": "recipient",
+                "minimum": 1,
+                "actual": 0
+              }
+            ]
+          },
+          "revision": 1
+        },
+        "from": {
+          "nodeDisplayId": "node:a:letters",
+          "entityId": "person:a",
+          "layerId": "layer:letters",
+          "branches": [
+            {
+              "branchId": "sender",
+              "role": "sender",
+              "participantId": "person:a"
+            },
+            {
+              "branchId": "author",
+              "role": "author",
+              "participantId": "person:a"
+            }
+          ]
+        },
+        "to": {
+          "nodeDisplayId": "node:c:people",
+          "entityId": "person:c",
+          "layerId": "layer:people",
+          "branches": [
+            {
+              "branchId": "carrier",
+              "role": "carrier",
+              "participantId": "person:c"
+            }
+          ]
+        },
+        "visibility": {
+          "from": true,
+          "relationDisplay": true,
+          "to": true
+        },
+        "evidence": {
+          "index": {
+            "state": "provided"
+          },
+          "citations": [
+            {
+              "reference": {
+                "id": "citation:letter",
+                "target": {
+                  "kind": "relation",
+                  "id": "relation:letter"
+                },
+                "locator": {
+                  "sourceId": "source:letter",
+                  "versionId": "v1",
+                  "pageId": "p1",
+                  "range": {
+                    "start": 0,
+                    "end": 2
+                  },
+                  "excerpt": "甲乙"
+                },
+                "originalLocator": {
+                  "sourceId": "source:letter",
+                  "versionId": "v1",
+                  "pageId": "p1",
+                  "range": {
+                    "start": 0,
+                    "end": 2
+                  },
+                  "excerpt": "甲乙"
+                },
+                "status": "verified",
+                "vendor": {
+                  "keep": true
+                }
+              },
+              "locatorCheck": {
+                "state": "verified",
+                "reason": "locator-matches-source-version"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "reason": "only-candidate",
+  "candidates": [
+    {
+      "nodeDisplayId": "node:c:people",
+      "entityId": "person:c",
+      "layerId": "layer:people",
+      "visible": true,
+      "mappingIds": [],
+      "relations": [
+        {
+          "viewId": "view:layers",
+          "relationDisplayId": "display:letter:letters",
+          "relationDisplayLayerId": "layer:letters",
+          "relation": {
+            "id": "relation:letter",
+            "typeId": "fixture.correspondence",
+            "schemaVersion": 1,
+            "roles": {
+              "sender": [
+                "person:a"
+              ],
+              "recipient": [],
+              "author": [
+                "person:a"
+              ],
+              "carrier": [
+                "person:c"
+              ]
+            },
+            "fields": {
+              "alias": "通信别名",
+              "source_id": "source:letter"
+            },
+            "opaque": {
+              "keep": [
+                "relation",
+                null
+              ]
+            },
+            "mailuoRelationCompletion": {
+              "format": "mailuo-relation-completion",
+              "version": 1,
+              "status": "incomplete",
+              "missing": [
+                {
+                  "role": "recipient",
+                  "minimum": 1,
+                  "actual": 0
+                }
+              ]
+            },
+            "revision": 1
+          },
+          "from": {
+            "nodeDisplayId": "node:a:letters",
+            "entityId": "person:a",
+            "layerId": "layer:letters",
+            "branches": [
+              {
+                "branchId": "sender",
+                "role": "sender",
+                "participantId": "person:a"
+              },
+              {
+                "branchId": "author",
+                "role": "author",
+                "participantId": "person:a"
+              }
+            ]
+          },
+          "to": {
+            "nodeDisplayId": "node:c:people",
+            "entityId": "person:c",
+            "layerId": "layer:people",
+            "branches": [
+              {
+                "branchId": "carrier",
+                "role": "carrier",
+                "participantId": "person:c"
+              }
+            ]
+          },
+          "visibility": {
+            "from": true,
+            "relationDisplay": true,
+            "to": true
+          },
+          "evidence": {
+            "index": {
+              "state": "provided"
+            },
+            "citations": [
+              {
+                "reference": {
+                  "id": "citation:letter",
+                  "target": {
+                    "kind": "relation",
+                    "id": "relation:letter"
+                  },
+                  "locator": {
+                    "sourceId": "source:letter",
+                    "versionId": "v1",
+                    "pageId": "p1",
+                    "range": {
+                      "start": 0,
+                      "end": 2
+                    },
+                    "excerpt": "甲乙"
+                  },
+                  "originalLocator": {
+                    "sourceId": "source:letter",
+                    "versionId": "v1",
+                    "pageId": "p1",
+                    "range": {
+                      "start": 0,
+                      "end": 2
+                    },
+                    "excerpt": "甲乙"
+                  },
+                  "status": "verified",
+                  "vendor": {
+                    "keep": true
+                  }
+                },
+                "locatorCheck": {
+                  "state": "verified",
+                  "reason": "locator-matches-source-version"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "issues": []
+}
