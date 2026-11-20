@@ -24,6 +24,7 @@ import {SourceVersionEditor} from './SourceVersionEditor';
 import {RecordPositionPanel} from './RecordPositionPanel';
 import {SharedRelationReview} from './SharedRelationReview';
 import {SharedCheckpointMenu} from './SharedCheckpointMenu';
+import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
 import {useAuthoredCanvas} from './useAuthoredCanvas';
 import {AuthoredLayerEditor,authoredNodeDisplayName} from './AuthoredLayerEditor';
 import {AuthoredEdgeStylePanel,type EdgeStylePanelOperation,type EdgeStyleSaveContext} from './AuthoredEdgeStylePanel';
@@ -406,11 +407,30 @@ function App(){
   const [selectedRelationRenderId,setSelectedRelationRenderId]=useState<string>();
   const [relationLineChoices,setRelationLineChoices]=useState<RelationLineHit[]>([]);
   const [relationPanelSide,setRelationPanelSide]=useState<'left'|'right'>('right');
+  const relationFinderSelection=useRef<{trigger:HTMLButtonElement;focusPending:boolean}|undefined>(undefined);
+  const relationInspector=useRef<HTMLDivElement>(null);
   function clearRelationSelection(){
     latestLine.current=undefined;
     setSelectedRelationId('');setSelectedRelationRenderId(undefined);setRelationLineChoices([]);
     setRemovingBranch(undefined);
+    relationFinderSelection.current=undefined;
   }
+  function openFinderRelation(choice:VisibleRelationChoice,trigger:HTMLButtonElement){
+    relationFinderSelection.current={trigger,focusPending:true};
+    setRelationPanelSide('right');
+    openRelationLine(choice.relationId,choice.renderId);
+  }
+  function closeRelationDetails(){
+    const trigger=relationFinderSelection.current?.trigger;
+    clearRelationSelection();
+    if(trigger?.isConnected)trigger.focus();
+  }
+  useEffect(()=>{
+    const origin=relationFinderSelection.current;
+    if(!origin?.focusPending||!selectedRelationId||!relationInspector.current)return;
+    origin.focusPending=false;
+    relationInspector.current.focus();
+  },[selectedRelationId,selectedRelationRenderId]);
   function openRelationLine(id:string,renderId?:string){
     const branch=renderId?authoredBranchFor(renderId):undefined;
     latestLine.current=branch?{displayId:branch.displayId,branchId:branch.branchId}:undefined;
@@ -424,6 +444,7 @@ function App(){
     return edge&&'branchId' in edge?edge as ProjectedAuthoredBranch:undefined;
   }
   function selectCanvasRelation(id:string,screenRatio:number,lines:readonly RelationLineHit[]=[]){
+    relationFinderSelection.current=undefined;
     setRelationPanelSide(screenRatio>.5?'left':'right');
     const byChoice=new Map<string,RelationLineHit>();
     for(const line of lines){
@@ -1130,6 +1151,24 @@ function App(){
       relationReferences.find(option=>option.id===line.relationId)?.label};
   });
   const describedChoices=disambiguateOptions(relationChoices);
+  function visibleRelationChoices():VisibleRelationChoice[]{
+    const result=new Map<string,VisibleRelationChoice>();
+    const details=new Map(relationReferences.map(item=>[item.id,item.label]));
+    const authoredBranches=new Map((projection?.edges??[]).flatMap(edge=>'branchId' in edge?[[edge.renderId,edge as ProjectedAuthoredBranch]]:[]));
+    const shown=renderer==='3d'?spatialControls.current?.listVisibleRelations():projection?.edges;
+    for(const edge of shown??[]){
+      if(!snapshot?.relations.has(edge.relationId))continue;
+      const branch=authoredBranches.get(edge.renderId);
+      const id=branch?.renderId??edge.relationId;
+      if(result.has(id))continue;
+      const relation=relationName(edge.relationId);
+      const label=branch?[relation,layerName(branch.layerId),nameOfRole(edge.relationId,branch.role),
+        referenceRecordNames.get(branch.participantId)].filter(Boolean).join(' · '):details.get(edge.relationId)??relation;
+      result.set(id,{id,label,relationId:edge.relationId,renderId:branch?.renderId,
+        searchTerms:[label,details.get(edge.relationId)].filter(Boolean).join(' ')});
+    }
+    return disambiguateOptions([...result.values()]);
+  }
   async function saveAuthoredLayers(config:AuthoredDisplayConfig){
     if(!ws)return;
     const staged=stageWorkspaceViewEdit(ws,{type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:config});
@@ -1502,8 +1541,9 @@ function App(){
           </button></li>;
         })}</ul></div>
       </section>}
-      {ws&&snapshot&&selectedRelation&&<div className="canvas-relation-inspector" data-side={relationPanelSide}>
-        <button className="relation-close" type="button" aria-label="关闭关系详情" onClick={clearRelationSelection}>×</button>
+      {ws&&snapshot&&selectedRelation&&<div className="canvas-relation-inspector" data-side={relationPanelSide} ref={relationInspector}
+        tabIndex={-1} role="region" aria-label="关系详情" onKeyDown={event=>{if(event.key==='Escape'&&!stylePanelOpen)closeRelationDetails();}}>
+        <button className="relation-close" type="button" aria-label="关闭关系详情" onClick={closeRelationDetails}>×</button>
         {activeLine&&<section className="relation-line-scope" aria-label="当前关系线" key={activeLine.renderId}>
           <dl>
             <div><dt>图层</dt><dd>{layerName(activeLine.layerId)}</dd></div>
@@ -1580,6 +1620,7 @@ function App(){
         const name=referenceRecordNames.get(r.id),visibility=searchVisibility(r),descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
         return <button key={r.id} aria-label={name} aria-describedby={descriptionId} disabled={visibility.locatable===false} onClick={()=>chooseSearchResult(r)}><span>{name}</span><small id={descriptionId}>{visibility.label}{!visibility.visible&&visibility.locatable!==false&&visibility.label!=='画布状态尚未就绪'?' · 临时定位':''}</small></button>;
       })}</div>}
+        {mode==='explore'&&!layerEditorOpen&&<VisibleRelationFinder choices={visibleRelationChoices} onChoose={openFinderRelation}/>}
         {reveal&&<div className="temporary-reveal" role="status"><span>临时定位：{getName(snapshot?.records.get(reveal.recordId),ws?.presentation)}</span><button type="button" onClick={endReveal}>返回原视图</button></div>}
         {authoredConfig&&<div className="authored-layers" role="group" aria-label="当前视图图层">
           {!authoredConfig.layers.length&&<p className="help">当前视图没有图层。</p>}
