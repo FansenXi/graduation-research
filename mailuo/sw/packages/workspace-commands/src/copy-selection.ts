@@ -255,7 +255,8 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
 }
 
 /** Stage an already-previewed copy only if graph, view and citations still match that preview. */
-export function stageSelectedLayerCopy(current:WorkspaceEditor,currentView:ViewEditor,plan:SelectedLayerCopyPreview,citations:SelectedLayerCopyInput['citations']){
+export function stageSelectedLayerCopy(current:WorkspaceEditor,currentView:ViewEditor,plan:SelectedLayerCopyPreview,citations:SelectedLayerCopyInput['citations'],
+  options:{authoredLayerDepth?:'v3'}={}){
   if(!plan.canCommit||plan.conflicts.length||!plan.operations.length)throw Error('copy preview has unresolved conflicts');
   const beforeGraph=current.snapshot,beforeView=currentView.view;
   if(!sameValue(graphBaseline(beforeGraph),plan.baseline.graph)||!sameValue(beforeView,plan.baseline.view)||!sameValue(citations,plan.baseline.citations))
@@ -265,7 +266,7 @@ export function stageSelectedLayerCopy(current:WorkspaceEditor,currentView:ViewE
   const viewOperations=plan.operations.filter((op):op is Extract<SelectedLayerCopyPreview['operations'][number],{type:'view.edit'}>=>op.type==='view.edit');
   if(viewOperations.length!==1||viewOperations[0]!.viewId!==beforeView.id)throw Error('copy plan has an invalid view');
   if(graphOperations.length)editor.transact(graphOperations);
-  viewEditor.transact(viewOperations[0]!.operations,editor.snapshot);
+  viewEditor.transact(viewOperations[0]!.operations,editor.snapshot,options);
   const historyEntry:CoordinatedLayerHistoryEntry|undefined=graphOperations.length?{
     beforeGraphRevision:beforeGraph.revision,afterGraphRevision:editor.snapshot.revision,viewId:beforeView.id,beforeView,afterView:viewEditor.view,
   }:undefined;

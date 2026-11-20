@@ -188,6 +188,7 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
       nonempty(op.id,`${location}.id`);
       if(op.id==='__proto__')throw Error(`${location}.id is reserved`);
       if(op.type==='layer.move')integer(op.index,`${location}.index`,0);
+      if(op.type==='layer.depth.set'&&(typeof op.depth!=='number'||!Number.isFinite(op.depth)||Object.is(op.depth,-0)))throw Error(`${location}.depth must be a finite JSON-preserving number`);
       if(op.type==='position.set'||op.type==='node-display.move')for(const coordinate of ['x','y'])
         if(typeof op[coordinate]!=='number'||!Number.isFinite(op[coordinate]))throw Error(`${location}.${coordinate} must be finite`);
       if(op.type==='node-display.move'){
@@ -206,8 +207,8 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
 }
 
 /** Authored display edits additionally need the current graph for reference validation. */
-export function executeViewBatch(editor:ViewEditor,rawOps:unknown,graph?:AuthoredDisplayGraph):void{
-  editor.transact(parseViewOperations(rawOps,'operations'),graph);
+export function executeViewBatch(editor:ViewEditor,rawOps:unknown,graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3'}={}):void{
+  editor.transact(parseViewOperations(rawOps,'operations'),graph,options);
 }
 
 const styleScopes=['view','layer','rule','display','branch','node-display'] as const;
@@ -386,7 +387,7 @@ export function stageNodeDeletion(base:unknown,preview:NodeDeletionPreview){
   const history:NodeDeletionHistory={format:'mailuo-node-deletion-history',version:1,before:structuredClone(plan.baseline),after:structuredClone(prepared.workspace)};
   return {...prepared,history};
 }
-function assertPreservableJson(value:unknown,path='$',seen=new Set<object>()):void{
+export function assertPreservableJson(value:unknown,path='$',seen=new Set<object>()):void{
   if(value===null||typeof value==='string'||typeof value==='boolean')return;
   if(typeof value==='number'){
     if(!Number.isFinite(value)||Object.is(value,-0))throw Error(`${path} is not a preservable JSON number`);
@@ -689,10 +690,10 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
                 throw Error(`node-display.move has unresolved conflicts: ${JSON.stringify(preview.conflicts)}`);
               }
             }
-            executeViewBatch(simulation,[edit],after);
+            executeViewBatch(simulation,[edit],after,input.formatVersion==='0.5.3'?{authoredLayerDepth:'v3'}:{});
           }
         }
-        executeViewBatch(target,op.operations,after);
+        executeViewBatch(target,op.operations,after,input.formatVersion==='0.5.3'?{authoredLayerDepth:'v3'}:{});
       }
       else if(op.type==='view.style.set'||op.type==='view.style.clear')applyViewStyleOperation(target,op,after);
       else applyViewNodeRuleOperation(target,op,after);

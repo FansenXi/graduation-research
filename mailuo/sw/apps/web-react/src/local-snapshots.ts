@@ -1,4 +1,5 @@
-import {decodePackArchiveV2,decodeWorkspaceV2,encodePackArchiveV2,type PortablePack,type PortablePackV2} from '../../../packages/package-io/src/index.js';
+import {decodePackArchiveV2,decodePackArchiveV3,decodeWorkspaceVersioned,encodePackArchiveV2,encodePackArchiveV3,type PortablePack,type PortablePackV2,type PortablePackV3} from '../../../packages/package-io/src/index.js';
+import {decodeZip} from '../../../packages/archive-engine/src/index.js';
 import {preserveWorkspaceEdits} from '../../../packages/workspace-commands/src/index.js';
 import {captureLocalWorkspace,localWorkspaceKey,localWorkspaceMetadataPrefix,LOCAL_SNAPSHOT_PREFIX,
   newWorkspaceEntry,openLocalWorkspaceDb,serializeWorkspace,waitForLocalWorkspaceSaves,
@@ -13,7 +14,7 @@ type Encoded = ['u']|['n']|['b',boolean]|['s',string]|['d',number|string]|['h']|
   ['a',Encoded[]]|['o',[string,Encoded][]]|['z',[string,Encoded][]];
 interface SnapshotRecord {
   format:'mailuo-local-snapshot';version:1;id:string;slot:string;name:string;createdAt:string;
-  workspace:PortablePackV2;session:Encoded;sha256:string;
+  workspace:PortablePackV2|PortablePackV3;session:Encoded;sha256:string;
 }
 export interface LocalSnapshotInfo {id:string;name:string;createdAt:string;}
 export interface SnapshotChange {
@@ -142,23 +143,23 @@ function jsonProjection(value:PortablePack):PortablePack{
   if(copy.contextVersions!==undefined)copy.contextVersions=contextProjection(copy.contextVersions,'workspace.contextVersions') as unknown[];
   requireJson(copy,'workspace');return copy;
 }
-async function portableFromSession(session:SavedWorkspace):Promise<PortablePackV2>{
+async function portableFromSession(session:SavedWorkspace):Promise<PortablePackV2|PortablePackV3>{
   const ws=workspaceFromLocalSession(session);
   if(!equal(captureLocalWorkspace(ws),session))throw Error('snapshot session contains state that cannot be restored without loss');
   const current=jsonProjection(serializeWorkspace(ws));
-  let raw:PortablePackV2;
+  let raw:PortablePackV2|PortablePackV3;
   if(ws.exchangeState){
     requireJson(ws.exchangeState.raw,'workspace');
     raw=preserveWorkspaceEdits(ws.exchangeState.raw,jsonProjection(ws.exchangeState.baseline),current);
   }else raw={...current,formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1}};
   requireJson(raw,'workspace');
-  return (await decodeWorkspaceV2(JSON.stringify(raw))).raw;
+  return (await decodeWorkspaceVersioned(JSON.stringify(raw))).raw;
 }
 /** Recheck the full session and every V2 source checksum when reopening a restored slot. */
 export async function validateLocalSnapshotSession(session:SavedWorkspace):Promise<void>{
   await portableFromSession(session);
 }
-async function digest(name:string,createdAt:string,workspace:PortablePackV2,session:Encoded):Promise<string>{
+async function digest(name:string,createdAt:string,workspace:PortablePackV2|PortablePackV3,session:Encoded):Promise<string>{
   const bytes=new TextEncoder().encode(JSON.stringify({name,createdAt,workspace,session}));
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
 }
@@ -177,7 +178,7 @@ async function validateRecord(raw:unknown,slot:string,id:string):Promise<{record
   if(snapshotName(record.name)!==record.name)throw Error('invalid local snapshot name');
   if(Number.isNaN(Date.parse(record.createdAt))||new Date(record.createdAt).toISOString()!==record.createdAt)throw Error('invalid local snapshot timestamp');
   requireJson(record.workspace,'snapshot.workspace');requireJson(record.session,'snapshot.session');
-  const workspace=(await decodeWorkspaceV2(JSON.stringify(record.workspace))).raw;
+  const workspace=(await decodeWorkspaceVersioned(JSON.stringify(record.workspace))).raw;
   if(await digest(record.name,record.createdAt,workspace,record.session)!==record.sha256)throw Error('local snapshot checksum mismatch');
   const decoded=decode(record.session);
   if(!isObject(decoded)||!equal(encode(decoded),record.session))throw Error('invalid local snapshot session');
@@ -245,11 +246,11 @@ function collectionChange(resource:string,before:unknown,after:unknown):Partial<
   const oldOrder=[...previous.keys()].filter(key=>next.has(key)),newOrder=[...next.keys()].filter(key=>previous.has(key));
   return {added,removed,updated,reordered:!equal(oldOrder,newOrder)};
 }
-function workspaceChanges(before:PortablePackV2,after:PortablePackV2,previous:SavedWorkspace,next:SavedWorkspace):SnapshotChange[]{
+function workspaceChanges(before:PortablePackV2|PortablePackV3,after:PortablePackV2|PortablePackV3,previous:SavedWorkspace,next:SavedWorkspace):SnapshotChange[]{
   const resources=['id','schema','records','relations','sources','views','contexts','contextVersions','sourceVersions','citations','organization','exchange'];
   const collections=new Set(['records','relations','sources','views','contexts','contextVersions','sourceVersions','citations']);
   const all=new Set([...resources,...Object.keys(before),...Object.keys(after)]);
-  all.delete('format');all.delete('formatVersion');
+  all.delete('format');
   const result:SnapshotChange[]=[];
   for(const resource of all){
     const had=Object.hasOwn(before,resource),has=Object.hasOwn(after,resource);
@@ -337,15 +338,21 @@ export async function exportLocalSnapshot(id:string,format:'json'|'archive',slot
   if(Object.hasOwn(workspace,EXTENSION))throw Error(`workspace.${EXTENSION} is occupied by an existing resource`);
   workspace[EXTENSION]={format:'mailuo-local-snapshot-session',version:1,name:record.name,
     createdAt:record.createdAt,session:record.session,sha256:record.sha256};
-  if(format==='archive')return encodePackArchiveV2(workspace);
+  if(format==='archive')return workspace.formatVersion==='0.5.3'?encodePackArchiveV3(workspace):encodePackArchiveV2(workspace);
   if(format!=='json')throw Error('unsupported snapshot export format');
   requireJson(workspace,'workspace');
-  const text=JSON.stringify(workspace);await decodeWorkspaceV2(text);return text;
+  const text=JSON.stringify(workspace);await decodeWorkspaceVersioned(text);return text;
 }
 /** Import a standalone session into the current slot under a new snapshot ID. */
 export async function importLocalSnapshot(input:string|Uint8Array,slot=localWorkspaceKey):Promise<LocalSnapshotInfo>{
   checkSlot(slot);
-  const workspace=structuredClone((typeof input==='string'?await decodeWorkspaceV2(input):await decodePackArchiveV2(input)).raw);
+  let decoded;
+  if(typeof input==='string')decoded=await decodeWorkspaceVersioned(input);
+  else{
+    const manifest=decodeZip(input)['manifest.json'];
+    decoded=manifest&&JSON.parse(manifest)?.version===3?await decodePackArchiveV3(input):await decodePackArchiveV2(input);
+  }
+  const workspace=structuredClone(decoded.raw);
   const extension=workspace[EXTENSION];
   if(!isObject(extension)||extension.format!=='mailuo-local-snapshot-session'||extension.version!==1)
     throw Error(`workspace.${EXTENSION} is not a supported snapshot session`);
