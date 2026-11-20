@@ -33,6 +33,7 @@ export interface LabelLayerProps {
   motion:MotionConfig;
   quality:QualitySettings;
   selectedId:string|null;
+  selectedNodeRenderId?:string|null;
   hoveredRenderId:string|null;
   reducedMotion:boolean;
   /** Shared table filled every update; pointer picking / verification can read it without React state. */
@@ -245,7 +246,8 @@ export function LabelLayer(props:LabelLayerProps){
         const record=element.record;
         const frame=frames.get(node.renderId);
         const entityId=node.entityId;
-        const isSelected=!!entityId&&!!selectedId&&entityId===selectedId;
+        const isSelected=current.adapter?.authoredLayers&&current.selectedNodeRenderId?node.renderId===current.selectedNodeRenderId:
+          !!entityId&&!!selectedId&&entityId===selectedId;
         const isHovered=!!entityId&&!!hoveredEntity&&entityId===hoveredEntity;
         const isEmphasized=!!entityId&&emphasized.has(entityId);
         const isRelationEndpoint=!!frame?.relationEndpoint;
@@ -364,7 +366,8 @@ export function LabelLayer(props:LabelLayerProps){
         el.style.filter=foregroundBlur>.05?`blur(${foregroundBlur.toFixed(2)}px)`:'';
         el.style.maxWidth=`${truncation}px`;
         el.dataset.selected=candidate.selected?'true':'false';
-        el.dataset.state=candidate.selected?'selected':candidate.node.state;
+        el.dataset.state=candidate.selected?'selected':
+          current.adapter?.authoredLayers&&current.selectedNodeRenderId&&candidate.node.state==='selected'?'default':candidate.node.state;
         el.dataset.emphasized=candidate.emphasized?'true':'false';
         el.dataset.relationEndpoint=String(candidate.relationEndpoint);
         el.style.fontSize=candidate.selected?'':`${candidate.fontSize}px`;
