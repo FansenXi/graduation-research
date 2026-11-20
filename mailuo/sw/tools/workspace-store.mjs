@@ -98,7 +98,8 @@ export async function previewWorkspaceStore(directory,{expectedRevision,operatio
   const {revision,workspace}=await readWorkspaceStore(directory);
   if(revision!==expectedRevision)throw new StaleWorkspaceError(expectedRevision,revision);
   const prepared=await prepareAnyWorkspaceBatch(workspace,operations,{preview:true});
-  return {revision,changes:prepared.changes,...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),...(prepared.blocked?{blocked:true}:{})};
+  return {revision,changes:prepared.changes,...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),
+    ...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),...(prepared.blocked?{blocked:true}:{})};
 }
 
 /** CAS between independent processes. Only a successful exclusive publication claims the next revision. */
