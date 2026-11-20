@@ -7,13 +7,14 @@ import {createHash,randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {ShardedPackReader} from '../dist/data-engine/src/index.js';
 import {validateGraphFieldReferences} from '../dist/command-engine/src/index.js';
-import {importPack,importPackArchive,exportPackArchive,decodeWorkspaceV2,encodePackArchiveV2,decodePackArchiveV2,safeExchangePath,decodeExchangeBytes} from '../dist/package-io/src/index.js';
+import {importPack,importPackArchive,exportPackArchive,decodeWorkspaceV2,decodeWorkspaceV3,encodePackArchiveV2,decodePackArchiveV2,
+  encodePackArchiveV3,decodePackArchiveV3,migrateWorkspaceV2ToV3,safeExchangePath,decodeExchangeBytes} from '../dist/package-io/src/index.js';
 import {decodeZip} from '../dist/archive-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../dist/context-engine/src/index.js';
 import {assertGenericWritePreservesSnapshot} from './snapshot-write-guard.mjs';
 
 const usage=`Usage:
-  node tools/workspace-pack.mjs convert --input PATH --output NEW_PATH --to workspace|archive|pack [--version 1|2] [--id ID] [--allow-loss]
+  node tools/workspace-pack.mjs convert --input PATH --output NEW_PATH --to workspace|archive|pack [--version 1|2|3] [--id ID] [--allow-loss]
   node tools/workspace-pack.mjs restore-original --input PATH --output NEW_PATH
   node tools/workspace-pack.mjs validate-index --pack DIR
   node tools/workspace-pack.mjs rebuild-index --pack DIR --output NEW_DIR
@@ -79,7 +80,7 @@ function parseArgs(args){
   }
   for(const key of required)if(!result[key])fail(`missing ${key}`);
   if(mode==='convert'&&!['workspace','archive','pack'].includes(result['--to']))fail('invalid --to; choose workspace, archive or pack');
-  if(mode==='convert'&&!['1','2'].includes(result['--version']??'2'))fail('invalid --version; choose 1 or 2');
+  if(mode==='convert'&&!['1','2','3'].includes(result['--version']??'2'))fail('invalid --version; choose 1, 2 or 3');
   if(result.allowLoss&&result['--version']!=='1')fail('--allow-loss requires --version 1');
   if(result['--id']&&result['--version']==='1')fail('--id requires --version 2');
   return result;
@@ -514,6 +515,36 @@ async function main(){
       await writeNewDirectory(output,snapshot);
     }
     process.stdout.write(json({ok:true,operation:args.mode,source:snapshot.dir,...(output?{output}:{}),records:checked.records.length,relations:checked.relations.length,sources:checked.sources.length,index:info.indexPath}));return;
+  }
+  if(args.mode==='convert'&&args['--version']==='3'){
+    if(args['--to']==='pack')fail('V3 directory-pack conversion is not supported; retain the original pack');
+    const source=await realpath(resolve(args['--input'])),info=await lstat(source);
+    let raw,kind;
+    if(info.isDirectory()){
+      const converted=await readInputV2(source,args['--id']);raw=converted.pack;kind=converted.kind;
+    }else if(info.isFile()){
+      const bytes=await readFile(source);
+      if(bytes[0]===0x50&&bytes[1]===0x4b){
+        if(args['--id'])fail('--id applies only to a pure schema input');
+        const files=decodeZip(bytes),manifest=parse(files['manifest.json'],'archive manifest.json');kind='archive';
+        if(manifest.version===3)raw=(await decodePackArchiveV3(bytes)).raw;
+        else if(manifest.version===2)raw=(await decodePackArchiveV2(bytes)).raw;
+        else raw=(await readInputV2(source)).pack;
+      }else{
+        const text=decode(bytes,source),value=parse(text,source);kind='workspace';
+        if(args['--id']&&value?.format==='mailuo-workspace')fail('--id applies only to a pure schema input');
+        if(value?.format==='mailuo-workspace'&&value.formatVersion==='0.5.3')raw=(await decodeWorkspaceV3(text)).raw;
+        else if(value?.format==='mailuo-workspace'&&value.formatVersion==='0.5.2')raw=(await decodeWorkspaceV2(text)).raw;
+        else raw=(await readInputV2(source,args['--id'])).pack;
+      }
+    }else fail('input must be a regular file or a pack directory');
+    assertGenericWritePreservesSnapshot(raw);
+    const result=raw.formatVersion==='0.5.3'?raw:await migrateWorkspaceV2ToV3(raw);
+    const output=await destinationPath(args['--output'],source,info.isDirectory());
+    if(args['--to']==='workspace'){
+      const text=json(result);await decodeWorkspaceV3(text);await writeNewFile(output,text);
+    }else await writeNewFile(output,await encodePackArchiveV3(result));
+    process.stdout.write(json({ok:true,source,output,from:kind,to:args['--to'],version:3,workspaceFormat:'0.5.3'}));return;
   }
   if(args.mode==='restore-original'||args['--version']!=='1'){
     const input=await readInputV2(args['--input'],args['--id']);

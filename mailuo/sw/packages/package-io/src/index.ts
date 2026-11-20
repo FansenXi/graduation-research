@@ -10,6 +10,9 @@ export function exportPack(id:string,s:GraphSnapshot,schema:SchemaRegistry,views
 }
 export function importPack(pack:PortablePack):{id:string;editor:WorkspaceEditor;views:ViewDefinition[];contexts?:unknown[];contextVersions?:unknown[];organization?:DataOrganization}{
  if(pack.format!=='mailuo-workspace'||pack.formatVersion!=='0.5.1')throw Error('unsupported package');
+ return importPackData(pack,false);
+}
+function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:boolean):ReturnType<typeof importPack>{
  if(typeof pack.id!=='string'||!pack.id.trim())throw Error('workspace id is required');
  if(!Array.isArray(pack.views))throw Error('workspace views must be an array');
  const organization=pack.organization;
@@ -22,9 +25,9 @@ export function importPack(pack:PortablePack):{id:string;editor:WorkspaceEditor;
  const unique=<T extends {id:string}>(items:T[],label:string):Map<string,T>=>{const m=new Map<string,T>();for(const item of items){if(m.has(item.id))throw Error(`duplicate ${label} ${item.id}`);m.set(item.id,item);}return m;};
  const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
  for(const record of snapshot.records.values()){const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);}
- for(const relation of snapshot.relations.values()){const valid=schema.validateRelation(relation,snapshot.records);if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);}
+ for(const relation of snapshot.relations.values()){const valid=schema.validateRelation(relation,snapshot.records,{allowIncomplete});if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);}
  const views=[...unique(pack.views,'view').values()].map(view=>new ViewEditor(view).view);
- return {id:pack.id,editor:new WorkspaceEditor(snapshot,schema),views,contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(organization)};
+ return {id:pack.id,editor:new WorkspaceEditor(snapshot,schema,{allowIncompleteRelations:allowIncomplete}),views,contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(organization)};
 }
 
 /** Accept a domain schema or a workspace JSON file. Authored views are optional on text input. */
@@ -91,15 +94,18 @@ export type ExchangeOrigin =
   | {kind:'workspace'|'schema'|'archive';name:string;size:number;sha256:string;base64:string};
 export interface WorkspaceExchange {format:'mailuo-exchange';version:1;origin?:ExchangeOrigin;directory?:ExchangeDirectory;displacedRoot?:Record<string,unknown>;[key:string]:unknown;}
 export type PortablePackV2=Omit<PortablePack,'formatVersion'> & {formatVersion:'0.5.2';exchange:WorkspaceExchange;[key:string]:unknown};
+export type PortablePackV3=Omit<PortablePack,'formatVersion'> & {formatVersion:'0.5.3';exchange:WorkspaceExchange;[key:string]:unknown};
 export interface DecodedWorkspaceV2 {
   /** The complete JSON value, including opaque schema and root fields. Persist this, not a reconstructed editor. */
   raw:PortablePackV2;
+  id:string;
   editor:WorkspaceEditor;
   views:ViewDefinition[];
   contexts?:unknown[];
   contextVersions?:unknown[];
   organization?:DataOrganization;
 }
+export interface DecodedWorkspaceV3 extends Omit<DecodedWorkspaceV2,'raw'> {raw:PortablePackV3;}
 
 /** Parse JSON without silently discarding duplicate keys or changing its numeric values. */
 export function parseExactJson(text:string,label='JSON'):unknown {
@@ -205,6 +211,23 @@ async function validateOrigin(origin:ExchangeOrigin):Promise<void>{
 export async function decodeWorkspaceV2(text:string):Promise<DecodedWorkspaceV2>{
   const raw=parseExactJson(text,'workspace') as PortablePackV2;
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!=='0.5.2')throw Error('unsupported V2 workspace');
+  return {...await validateExtendedWorkspace(raw,false),raw};
+}
+export async function decodeWorkspaceV3(text:string):Promise<DecodedWorkspaceV3>{
+  const raw=parseExactJson(text,'workspace') as PortablePackV3;
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.format!=='mailuo-workspace'||raw.formatVersion!=='0.5.3')throw Error('unsupported V3 workspace');
+  return {...await validateExtendedWorkspace(raw,true),raw};
+}
+/** Explicit dispatcher for a project container's current workspace resource. */
+export async function decodeWorkspaceVersioned(text:string):Promise<DecodedWorkspaceV2|DecodedWorkspaceV3>{
+  const value=parseExactJson(text,'workspace');
+  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('unsupported workspace');
+  const version=(value as Record<string,unknown>).formatVersion;
+  if(version==='0.5.2')return decodeWorkspaceV2(text);
+  if(version==='0.5.3')return decodeWorkspaceV3(text);
+  throw Error('unsupported workspace version');
+}
+async function validateExtendedWorkspace(raw:PortablePackV2|PortablePackV3,allowIncomplete:boolean):Promise<ReturnType<typeof importPack>>{
   checkJsonValue(raw,'workspace',new Set());
   for(const key of ['records','relations','sources','views'] as const){
     if(!Array.isArray(raw[key]))throw Error(`workspace.${key} must be an array`);
@@ -215,7 +238,7 @@ export async function decodeWorkspaceV2(text:string):Promise<DecodedWorkspaceV2>
   for(const key of ['contexts','contextVersions','sourceVersions','citations'] as const)if(raw[key]!==undefined&&!Array.isArray(raw[key]))throw Error(`workspace.${key} must be an array`);
   await validateExchange(raw.exchange);
   // Existing graph validation is used without changing the old importer's version contract.
-  const imported=importPack({...raw,formatVersion:'0.5.1'});
+  const imported=allowIncomplete?importPackData(raw,true):importPack({...raw,formatVersion:'0.5.1'});
   validateGraphFieldReferences(imported.editor.snapshot,imported.editor.schema);
   const snapshot=imported.editor.snapshot;
   const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
@@ -224,7 +247,7 @@ export async function decodeWorkspaceV2(text:string):Promise<DecodedWorkspaceV2>
     const seen=new Set<string>();
     for(const doc of raw.contextVersions){const item=parseResearchContextVersion(doc),key=JSON.stringify([item.context.id,item.context.version]);if(seen.has(key))throw Error(`duplicate context version: ${key}`);seen.add(key);}
   }
-  return {raw,...imported};
+  return imported;
 }
 
 export async function encodePackArchiveV2(raw:PortablePackV2):Promise<Uint8Array>{
@@ -248,4 +271,61 @@ export async function decodePackArchiveV2(bytes:Uint8Array):Promise<DecodedWorks
   const result=await decodeWorkspaceV2(files['workspace.json']);
   if(result.raw.id!==manifest.packId)throw Error('archive packId does not match workspace.id');
   return result;
+}
+
+/** Explicit copy migration: the source object, exchange origin and attachments remain unchanged. */
+export async function migrateWorkspaceV2ToV3(value:unknown):Promise<PortablePackV3>{
+  checkJsonValue(value,'workspace',new Set());
+  const {raw}=await decodeWorkspaceV2(JSON.stringify(value));
+  const snapshot=raw.mailuoLocalSnapshot;
+  if(snapshot&&typeof snapshot==='object'&&!Array.isArray(snapshot)&&(snapshot as Record<string,unknown>).format==='mailuo-local-snapshot-session')
+    throw Error('named snapshot must be restored by the browser before migration');
+  for(const relation of raw.relations)if(Object.hasOwn(relation,'mailuoRelationCompletion'))
+    throw Error(`relation ${relation.id}: completion marker field is occupied by legacy data`);
+  const next={...structuredClone(raw),formatVersion:'0.5.3' as const};
+  return (await decodeWorkspaceV3(JSON.stringify(next))).raw;
+}
+/** Downgrade is allowed only when no V3 completion state would be lost. */
+export async function migrateWorkspaceV3ToV2(value:unknown):Promise<PortablePackV2>{
+  checkJsonValue(value,'workspace',new Set());
+  const {raw}=await decodeWorkspaceV3(JSON.stringify(value));
+  const snapshot=raw.mailuoLocalSnapshot;
+  if(snapshot&&typeof snapshot==='object'&&!Array.isArray(snapshot)&&(snapshot as Record<string,unknown>).format==='mailuo-local-snapshot-session')
+    throw Error('named snapshot must be restored by the browser before migration');
+  if(raw.relations.some(relation=>Object.hasOwn(relation,'mailuoRelationCompletion')))
+    throw Error('incomplete relations cannot be downgraded to V2');
+  const next={...structuredClone(raw),formatVersion:'0.5.2' as const};
+  return (await decodeWorkspaceV2(JSON.stringify(next))).raw;
+}
+
+/** V3 keeps the existing archive family and gives old archive readers an explicit version boundary. */
+export async function encodePackArchiveV3(raw:PortablePackV3):Promise<Uint8Array>{
+  checkJsonValue(raw,'workspace',new Set());
+  const text=JSON.stringify(raw),decoded=await decodeWorkspaceV3(text);
+  const bytes=encodeZip({'manifest.json':JSON.stringify({format:'mailuo-archive',version:3,packId:decoded.raw.id}),'workspace.json':text});
+  await decodePackArchiveV3(bytes);return bytes;
+}
+export async function decodePackArchiveV3(bytes:Uint8Array):Promise<DecodedWorkspaceV3>{
+  const files=decodeZip(bytes);
+  const count=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint16(bytes.byteLength-12,true);
+  if(Object.keys(files).length!==count)throw Error('archive contains an entry that cannot be represented safely');
+  for(const key of Object.keys(files))if(!['manifest.json','workspace.json'].includes(key))throw Error(`unsupported archive resource: ${key}`);
+  if(files['manifest.json']===undefined||files['workspace.json']===undefined)throw Error('missing V3 archive manifest.json or workspace.json');
+  const manifest=parseExactJson(files['manifest.json'],'archive manifest.json') as Record<string,unknown>;
+  if(!manifest||manifest.format!=='mailuo-archive'||manifest.version!==3||typeof manifest.packId!=='string')throw Error('unsupported V3 archive manifest');
+  for(const key of Object.keys(manifest))if(!['format','version','packId'].includes(key))throw Error(`unsupported archive manifest field: ${key}`);
+  const result=await decodeWorkspaceV3(files['workspace.json']);
+  if(result.raw.id!==manifest.packId)throw Error('archive packId does not match workspace.id');
+  return result;
+}
+
+/** Version dispatch suitable for a ProjectBytesValidator; older archive support stays available. */
+export async function decodePackArchiveVersioned(bytes:Uint8Array){
+  const files=decodeZip(bytes),manifest=files['manifest.json']===undefined?undefined:parseExactJson(files['manifest.json'],'archive manifest.json');
+  if(!manifest||typeof manifest!=='object'||Array.isArray(manifest))throw Error('invalid archive manifest');
+  const version=(manifest as Record<string,unknown>).version;
+  if(version===1)return {version:1 as const,...importPackArchive(bytes)};
+  if(version===2)return {version:2 as const,...await decodePackArchiveV2(bytes)};
+  if(version===3)return {version:3 as const,...await decodePackArchiveV3(bytes)};
+  throw Error('unsupported archive version');
 }

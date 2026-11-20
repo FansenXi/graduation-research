@@ -1,6 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
-import {decodeWorkspaceV2} from '../dist/package-io/src/index.js';
-import {prepareWorkspaceBatch} from '../dist/workspace-commands/src/index.js';
+import {decodeWorkspaceV2,decodeWorkspaceV3} from '../dist/package-io/src/index.js';
+import {prepareWorkspaceBatch,prepareWorkspaceBatchV3} from '../dist/workspace-commands/src/index.js';
 import {citationOperationRegistry,prepareCitationBatchV2} from '../dist/citation-engine/src/index.js';
 import {assertGenericWritePreservesSnapshot} from './snapshot-write-guard.mjs';
 
@@ -173,6 +173,24 @@ function guardCitationReferences(before,after){
 
 /** Only verified V2 input is projected into the existing synchronous command engine. */
 export async function prepareAnyWorkspaceBatch(workspace,operations,options={}){
+  if(workspace?.formatVersion==='0.5.3'){
+    const {raw}=await decodeWorkspaceV3(requireJsonValue(workspace));
+    if(!options.preview)assertGenericWritePreservesSnapshot(raw);
+    requireJsonValue(operations,'operations');
+    const resourceOps=Array.isArray(operations)?operations.filter(op=>object(op)&&Object.hasOwn(citationOperationRegistry,op.type)):[];
+    const otherOps=Array.isArray(operations)?operations.filter(op=>!object(op)||!Object.hasOwn(citationOperationRegistry,op.type)):operations;
+    const prepared=Array.isArray(otherOps)&&otherOps.length===0&&resourceOps.length
+      ?{workspace:structuredClone(raw),changes:[]}
+      :await prepareWorkspaceBatchV3(raw,retainOperationData(raw,otherOps),options);
+    if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
+    if(resourceOps.length){
+      const result=prepareCitationBatchV2({...prepared.workspace,formatVersion:'0.5.2'},resourceOps);
+      prepared.workspace={...result.workspace,formatVersion:'0.5.3'};prepared.changes.push(...result.changes);
+    }
+    guardCitationReferences(raw,prepared.workspace);
+    await decodeWorkspaceV3(requireJsonValue(prepared.workspace));
+    return prepared;
+  }
   if(workspace?.formatVersion!=='0.5.2')return prepareWorkspaceBatch(workspace,operations,options);
   const {raw}=await validateWorkspaceV2Value(workspace);
   if(!options.preview)assertGenericWritePreservesSnapshot(raw);

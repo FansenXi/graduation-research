@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {workspaceCommandContractVersion,workspaceCommandRegistry} from '../dist/workspace-commands/src/index.js';
+import {workspaceCommandContractVersion,workspaceCommandRegistry,workspaceV3CommandRegistry} from '../dist/workspace-commands/src/index.js';
 import {citationOperationRegistry} from '../dist/citation-engine/src/index.js';
-import {decodeWorkspaceV2,importWorkspaceJson,parseExactJson} from '../dist/package-io/src/index.js';
+import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson,parseExactJson} from '../dist/package-io/src/index.js';
 import {prepareAnyWorkspaceBatch} from './workspace-batch.mjs';
 import {prepareAuthoredStyles} from '../dist/presentation-engine/src/index.js';
 import {publishNewFile} from './publish-new-file.mjs';
@@ -14,6 +14,7 @@ const usage=`Usage:
   node tools/workspace-edit.mjs operations describe TYPE --json
   node tools/workspace-edit.mjs operations list --json --version 2
   node tools/workspace-edit.mjs operations describe TYPE --json --version 2
+  node tools/workspace-edit.mjs operations list --json --version 3
   node tools/workspace-edit.mjs style explain --workspace BASE.json --view VIEW_ID --display DISPLAY_ID [--branch BRANCH_ID] --json
   node tools/workspace-edit.mjs style explain --workspace BASE.json --view VIEW_ID --node NODE_DISPLAY_ID [--stage overview|detail|selected] --json
   node tools/workspace-edit.mjs preview --workspace BASE.json --operations EDITS.json
@@ -70,12 +71,13 @@ function argsOf(args){
     return {mode,action,values};
   }
   if(mode==='operations'){
-    const v2=options.at(-2)==='--version'&&options.at(-1)==='2';
-    const plain=v2?options.slice(0,-2):options;
+    const version=options.at(-2)==='--version'?options.at(-1):undefined;
+    if(version!==undefined&&!['2','3'].includes(version))throw Error('unsupported command version');
+    const plain=version?options.slice(0,-2):options;
     const [action,type,flag]=plain;
-    if(action==='list'&&type==='--json'&&plain.length===2)return {mode,action,v2};
-    if(action==='describe'&&type&&!type.startsWith('--')&&flag==='--json'&&plain.length===3)return {mode,action,type,v2};
-    throw Error('choose operations list --json or operations describe TYPE --json, optionally with --version 2');
+    if(action==='list'&&type==='--json'&&plain.length===2)return {mode,action,version};
+    if(action==='describe'&&type&&!type.startsWith('--')&&flag==='--json'&&plain.length===3)return {mode,action,type,version};
+    throw Error('choose operations list --json or operations describe TYPE --json, optionally with --version 2 or 3');
   }
   if(mode==='store'){
     const [action,...parameters]=options;
@@ -107,16 +109,18 @@ async function readJson(path,{workspace=false,exact=false}={}){
   }
   const data=bytes.toString('utf8');
   let value;try{value=JSON.parse(data);}catch(error){throw Error(`invalid JSON in ${path==='-'?'stdin':path}: ${error.message}`);}
-  if(exact||(workspace&&(value?.formatVersion==='0.5.2'||value?.exchange?.format==='mailuo-exchange'))){
+  if(exact||(workspace&&(['0.5.2','0.5.3'].includes(value?.formatVersion)||value?.exchange?.format==='mailuo-exchange'))){
     let exact;try{exact=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);}catch{throw Error(`invalid UTF-8 in ${path==='-'?'stdin':path}`);}
     if(workspace&&value?.formatVersion==='0.5.2')return (await decodeWorkspaceV2(exact)).raw;
+    if(workspace&&value?.formatVersion==='0.5.3')return (await decodeWorkspaceV3(exact)).raw;
     return parseExactJson(exact,path==='-'?'stdin':path);
   }
   return value;
 }
 
 function describeOperations(args){
-  const registry=args.v2?{...workspaceCommandRegistry,...citationOperationRegistry}:workspaceCommandRegistry;
+  const registry=args.version==='3'?{...workspaceV3CommandRegistry,...citationOperationRegistry}:
+    args.version==='2'?{...workspaceCommandRegistry,...citationOperationRegistry}:workspaceCommandRegistry;
   if(args.action==='list')return {version:workspaceCommandContractVersion,operations:Object.values(registry)};
   if(!Object.hasOwn(registry,args.type))throw Error(`unknown operation ${args.type}`);
   return {version:workspaceCommandContractVersion,operation:registry[args.type]};
@@ -124,7 +128,8 @@ function describeOperations(args){
 
 async function explainStyle(values){
   const base=await readJson(values['--workspace'],{workspace:true});
-  const {editor,views}=base?.formatVersion==='0.5.2'?await decodeWorkspaceV2(JSON.stringify(base)):
+  const {editor,views}=base?.formatVersion==='0.5.3'?await decodeWorkspaceV3(JSON.stringify(base)):
+    base?.formatVersion==='0.5.2'?await decodeWorkspaceV2(JSON.stringify(base)):
     importWorkspaceJson(JSON.stringify(base),'local.workspace');
   const view=views.find(item=>item.id===values['--view']);
   if(!view)throw Error(`view ${values['--view']} not found`);
@@ -154,7 +159,7 @@ async function updateStore({action,values}){
   if(action==='preview-restore')return previewWorkspaceRestore(directory,{...target,name});
   if(action==='restore')return restoreWorkspaceCheckpoint(directory,{...target,name});
   const {workspace}=await readWorkspaceStore(directory);
-  const request={...target,operations:await readJson(values['--operations'],{exact:workspace.formatVersion==='0.5.2'})};
+  const request={...target,operations:await readJson(values['--operations'],{exact:['0.5.2','0.5.3'].includes(workspace.formatVersion)})};
   if(action==='preview')return previewWorkspaceStore(directory,request);
   return commitWorkspaceStore(directory,request);
 }
@@ -182,7 +187,7 @@ async function main(){
       if(normalize(args.workspace)===normalize(args.output))throw Error('output must differ from workspace input');
     }
     const base=await readJson(args.workspace,{workspace:true});
-    const operations=await readJson(args.operations,{exact:base?.formatVersion==='0.5.2'});
+    const operations=await readJson(args.operations,{exact:['0.5.2','0.5.3'].includes(base?.formatVersion)});
     const prepared=await prepareAnyWorkspaceBatch(base,operations,{preview:args.mode==='preview'});
     const warning=args.mode==='apply'?await publishNewFile(args.output,JSON.stringify(prepared.workspace,null,2)+'\n'):undefined;
     process.stdout.write(JSON.stringify({ok:true,...(args.mode==='apply'?{output:resolve(args.output)}:{}),...(warning?{warning}:{}),

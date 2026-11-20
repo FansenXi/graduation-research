@@ -37,10 +37,17 @@ function label(value:unknown,fallback:string):string{return typeof value==='stri
 export function planNodeDeletion(input:unknown,operation:NodeDeletionOperation):NodeDeletionPreview{
   if(!isObject(input)||input.format!=='mailuo-workspace')throw Error('expected a mailuo-workspace');
   if(input.formatVersion!=='0.5.1')throw Error('node deletion planner requires a validated 0.5.1 workspace');
+  const imported=importWorkspaceJson(JSON.stringify(input),'node-deletion');
+  return planNodeDeletionFromImported(input,operation,imported,false);
+}
+
+/** Caller must validate the full V3 workspace before supplying its imported graph. */
+export function planNodeDeletionFromImported(input:Record<string,unknown>,operation:NodeDeletionOperation,
+  imported:ReturnType<typeof importWorkspaceJson>,allowIncomplete:boolean):NodeDeletionPreview{
   if(!operation||operation.type!=='record.delete-linked'||typeof operation.id!=='string'||!operation.id.trim())throw Error('invalid node deletion operation');
   if(Object.keys(operation).some(key=>!['type','id','expectedRevision'].includes(key)))throw Error('unsupported node deletion option');
   if(operation.expectedRevision!==undefined&&(!Number.isSafeInteger(operation.expectedRevision)||operation.expectedRevision<0))throw Error('invalid expected record revision');
-  const {editor,views}=importWorkspaceJson(JSON.stringify(input),'node-deletion');
+  const {editor,views}=imported;
   const graph=editor.snapshot,schema=editor.schema,record=graph.records.get(operation.id);
   if(!record)throw Error(`missing record ${operation.id}`);
   if(operation.expectedRevision!==undefined&&(record.revision??0)!==operation.expectedRevision)throw Error('stale record revision');
@@ -57,14 +64,24 @@ export function planNodeDeletion(input:unknown,operation:NodeDeletionOperation):
     if(action==='ambiguous')blockers.push({kind:'ambiguous-relation-shape',relationId:relation.id});
     for(const role of action==='update'?removedRoles:[]){
       const min=type.roles[role]?.min;
-      if(min!==undefined&&roles[role]!.length<min)blockers.push({kind:'role-cardinality',relationId:relation.id,role,minimum:min,remaining:roles[role]!.length});
+      if(!allowIncomplete&&min!==undefined&&roles[role]!.length<min)blockers.push({kind:'role-cardinality',relationId:relation.id,role,minimum:min,remaining:roles[role]!.length});
     }
     const remainingParticipantIds=[...new Set(Object.values(roles).flat())];
     relations.push({relationId:relation.id,label:label(relation.fields.alias,relation.typeId),action,removedRoles,remainingParticipantIds,
       remainingParticipants:remainingParticipantIds.map(id=>({id,label:label(graph.records.get(id)?.fields.name,id)}))});
     if(action==='delete'){
       deletedRelationIds.add(relation.id);graphOps.push({type:'relation.delete',id:relation.id,expectedRevision:relation.revision??0});
-    }else if(action==='update')graphOps.push({type:'relation.upsert',expectedRevision:relation.revision??0,value:{...structuredClone(relation),roles}});
+    }else if(action==='update'){
+      const value={...structuredClone(relation),roles};
+      if(allowIncomplete){
+        const missing=Object.entries(type.roles).flatMap(([role,rule])=>{
+          const actual=roles[role]?.length??0;return actual<rule.min?[{role,minimum:rule.min,actual}]:[];
+        });
+        if(missing.length)value.mailuoRelationCompletion={format:'mailuo-relation-completion',version:1,status:'incomplete',missing};
+        else delete value.mailuoRelationCompletion;
+      }
+      graphOps.push({type:'relation.upsert',expectedRevision:relation.revision??0,value});
+    }
   }
   for(const owner of graph.records.values()){
     if(owner.id===record.id)continue;
