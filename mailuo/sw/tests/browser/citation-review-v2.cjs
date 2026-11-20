@@ -17,7 +17,7 @@ async function main(){
     await status.waitFor();
     assert.equal(await status.textContent(),'需重新定位');
     assert.equal(await target.locator('mark').count(),0,'a mismatched location is never highlighted');
-    const candidate=page.getByRole('button',{name:'确认新位置（第 3–5 码点「甲段」）'});
+    const candidate=page.getByRole('button',{name:'确认新位置 · 候选 1',exact:true});
     assert.equal(await candidate.count(),1);
     await page.getByRole('button',{name:'查看旧版依据'}).click();
     assert.equal(await page.locator('[data-old-citation-highlight="c1"]').textContent(),'甲段');
@@ -43,14 +43,14 @@ async function main(){
     await page.getByLabel('导入工作区').setInputFiles({name:'repeated.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(repeated))});
     await page.waitForFunction(()=>document.querySelectorAll('[aria-label="同页候选"] button').length===2);
     assert.equal(await page.locator('.citation-target mark').count(),0,'repeated candidates are suggestions');
-    await page.getByRole('button',{name:'确认新位置（第 6–8 码点「甲段」）'}).click();
+    await page.getByRole('button',{name:'确认新位置 · 候选 2',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-citation-state]')?.textContent==='已核对');
     assert.equal(await page.locator('.citation-target [data-citation-highlight="c1"]').textContent(),'甲段');
     const misplaced=structuredClone(sample);misplaced.citations[0].locator.range={start:3,end:5};misplaced.citations[0].originalLocator.range={start:3,end:5};
     await page.getByLabel('导入工作区').setInputFiles({name:'misplaced.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(misplaced))});
     await page.waitForFunction(()=>document.querySelector('[data-citation-state]')?.textContent==='需重新定位');
     assert.equal(await page.locator('.citation-target mark').count(),0);
-    await page.getByRole('button',{name:'确认新位置（第 3–5 码点「甲段」）'}).click();
+    await page.getByRole('button',{name:'确认新位置 · 候选 1',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-citation-state]')?.textContent==='已核对');
     assert.equal(await page.locator('[data-old-citation-highlight="c1"]').count(),0,'an original mismatch remains unhighlighted');
     assert.deepEqual(errors,[]);
