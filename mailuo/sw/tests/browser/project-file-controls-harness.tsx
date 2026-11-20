@@ -12,6 +12,7 @@ function Harness(){
       onOpen={(next,details)=>{(window as Window&{projectSessionId?:string}).projectSessionId=details.sessionId;setWorkspace(next);setSessionId(details.sessionId);setReadOnly(details.readOnly);setRevision(value=>value+1);}}
       onDirtyChange={dirty=>{(window as Window&{projectDirty?:boolean}).projectDirty=dirty;}}/>
     <p aria-label="当前对象">{String(workspace?.editor.snapshot.records.get('person:a')?.fields.name??'无项目')}</p>
+    <p aria-label="当前视图">{workspace?.view.id??'无视图'}</p>
     <button disabled={!workspace||readOnly} onClick={()=>{
       if(!workspace)return;
       const record=workspace.editor.snapshot.records.get('person:a');if(!record)throw Error('missing fixture record');

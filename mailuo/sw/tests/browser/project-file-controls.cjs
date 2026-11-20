@@ -13,8 +13,19 @@ async function main(){
   const codec=await import('../../dist/project-files/src/index.js');
   const fixture=JSON.parse(await fs.readFile(path.join(root,'tests/fixtures/authored-view-two-layers.json'),'utf8'));
   fixture.unknownRoot={metadata:'保持原样'};
+  fixture.contexts=[{format:'mailuo-research-context',formatVersion:'0.1',
+    context:{id:'context:test',typeId:'research.context',label:'合成语境',focusRecordIds:['person:a'],activityRecordIds:[],claimIds:['claim:1'],
+      sourceIds:['source:letter'],sectionIds:[],pathIds:[],anchorIds:[],viewIds:[],macroAnchorIds:['person:a','person:b'],
+      status:'draft',author:'测试',version:1,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',revisionHistory:[]},
+    sections:[],memberships:[],anchors:[],paths:[],views:[],
+    claims:[{id:'claim:1',contextId:'context:test',subjectIds:['person:a'],activityIds:[],statement:'合成陈述',
+      evidence:{sourceIds:['source:letter'],relationIds:['relation:letter']},reviewStatus:'inference',author:'测试',createdAt:'2026-01-01T00:00:00Z'}]}];
+  fixture.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'合成正文'}]}];
+  fixture.citations=[{id:'citation:1',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p1'},status:'unverified'}];
   const source=Buffer.from(JSON.stringify(fixture));
-  const project=Buffer.from(await codec.convertWorkspaceToProject(source,{name:'合成研究',sourceName:'legacy.json'}));
+  const converted=await codec.decodeProject(await codec.convertWorkspaceToProject(source,{name:'合成研究',sourceName:'legacy.json'}));
+  converted.manifest.defaultViewId='view:legacy';
+  const project=Buffer.from(await codec.encodeProject(converted));
   const zip=await import('../../dist/archive-engine/src/index.js'),entries=zip.decodeZipBytes(project);
   const v3Manifest=JSON.parse(new TextDecoder().decode(entries.get('manifest.json'))),v3Workspace=JSON.parse(new TextDecoder().decode(entries.get('workspace.json')));
   v3Workspace.formatVersion='0.5.3';
@@ -58,6 +69,7 @@ async function main(){
     await page.locator('input[type=file]').setInputFiles({name:'合成.mlproj',mimeType:'application/zip',buffer:project});
     await page.getByText('合成研究',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('当前对象').textContent(),'甲');
+    assert.equal(await page.getByLabel('当前视图').textContent(),'view:legacy');
     assert.equal(await page.getByRole('button',{name:'保存项目',exact:true}).isDisabled(),true);
     await page.getByText(/无法直接写回原文件/).waitFor();
     await page.getByRole('button',{name:'修改对象名称'}).click();
@@ -75,6 +87,8 @@ async function main(){
     const decoded=await codec.decodeProject(downloaded);
     assert.equal(decoded.workspace.records[0].fields.name,'页面修改');
     assert.deepEqual(decoded.workspace.relations,fixture.relations);assert.deepEqual(decoded.workspace.unknownRoot,fixture.unknownRoot);
+    assert.deepEqual(decoded.workspace.contexts,fixture.contexts);assert.deepEqual(decoded.workspace.sourceVersions,fixture.sourceVersions);
+    assert.deepEqual(decoded.workspace.citations,fixture.citations);
     assert.deepEqual(Buffer.from(decoded.resources.get('original/input')),source);
     await page.getByText('有未保存修改',{exact:true}).waitFor();
     await page.getByRole('button',{name:'打开项目',exact:true}).click();

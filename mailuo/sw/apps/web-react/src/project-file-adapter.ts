@@ -3,7 +3,7 @@ import {browserProjectFileTarget,decodeProject,downloadPreparedProjectCopy,encod
   type BrowserProjectHandle,type OpenProject,type PreparedProjectDownload,type ProjectFileTarget,type ProjectSession} from '../../../packages/project-files/src/index.js';
 import {preserveWorkspaceEdits} from '../../../packages/workspace-commands/src/index.js';
 import {validateLocalSnapshotSession} from './local-snapshots.js';
-import {captureLocalWorkspace,parseWorkspace,serializeWorkspace,workspaceFromLocalSession,type SavedWorkspace,type Workspace} from './workspace.js';
+import {captureLocalWorkspace,parseWorkspace,selectWorkspaceView,serializeWorkspace,workspaceFromLocalSession,type SavedWorkspace,type Workspace} from './workspace.js';
 
 export interface ProjectOpenDetails {sessionId:string;name:string;readOnly:boolean;canSave:boolean;}
 export interface ProjectPickerHandle extends BrowserProjectHandle {
@@ -44,7 +44,8 @@ export class BrowserProjectBinding {
   }
   static async open(bytes:Uint8Array,handle?:ProjectPickerHandle):Promise<BrowserProjectBinding>{
     const original=await decodeProject(bytes);
-    const workspace=await parseWorkspace(JSON.stringify(original.workspace));
+    const parsed=await parseWorkspace(JSON.stringify(original.workspace));
+    const workspace=original.manifest.defaultViewId?selectWorkspaceView(parsed,original.manifest.defaultViewId):parsed;
     let db:IDBDatabase|undefined,drafts:IDBDatabase|undefined,source:ProjectFileTarget=fallbackSource(bytes);
     try{drafts=await openProjectDraftDatabase();}catch{/* Opening and download remain available. */}
     if(handle&&drafts)try{db=await openProjectBackupDatabase();source=browserProjectFileTarget(handle,db);}catch{/* Opening and download remain available. */}
