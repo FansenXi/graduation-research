@@ -1,0 +1,271 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19280/",
+  "results": [
+    {
+      "case": "blank-workspace",
+      "renderer": "2d",
+      "details": {
+        "toolHint": "点击图层空白处建点 · Esc 退出",
+        "first": {
+          "recordId": "user:760c1fc8-7115-4630-8fbe-0743e252113a",
+          "display": {
+            "id": "node-display:2584d8c6-8c63-4029-9017-5406446812ea",
+            "entityId": "user:760c1fc8-7115-4630-8fbe-0743e252113a",
+            "layerId": "layer:85ecf9c8-f83b-47c6-ba6b-8d722b51b9a0",
+            "position": {
+              "x": 232.25806451612902,
+              "y": -94.83868998865927
+            },
+            "fixed": true
+          },
+          "click": {
+            "client": {
+              "x": 864,
+              "y": 421.2
+            },
+            "relative": {
+              "x": 864,
+              "y": 361.2
+            },
+            "target": {
+              "tag": "CANVAS",
+              "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+            }
+          },
+          "screen": {
+            "x": 864.0000011074927,
+            "y": 361.20001175480513
+          }
+        },
+        "cancel": {
+          "client": {
+            "x": 979.2,
+            "y": 522
+          },
+          "relative": {
+            "x": 979.2,
+            "y": 462.00000000000006
+          },
+          "target": {
+            "tag": "CANVAS",
+            "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+          }
+        },
+        "second": {
+          "recordId": "user:2759a65c-8a46-4dff-b320-b44c9204f524",
+          "display": {
+            "id": "node-display:2a489f16-70ba-4925-ab31-d18089a6e27f",
+            "entityId": "user:2759a65c-8a46-4dff-b320-b44c9204f524",
+            "layerId": "layer:1852b481-92b7-4bd2-bcfd-71d496d3e162",
+            "position": {
+              "x": 464.51612903225805,
+              "y": 162.58062547253024
+            },
+            "fixed": true
+          },
+          "click": {
+            "client": {
+              "x": 1007.9999999999999,
+              "y": 580.8
+            },
+            "relative": {
+              "x": 1007.9999999999999,
+              "y": 520.8
+            },
+            "target": {
+              "tag": "CANVAS",
+              "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+            }
+          },
+          "screen": {
+            "x": 1008.0000022149854,
+            "y": 520.7999885682136
+          }
+        },
+        "currentHiddenLayer": "rejected with feedback",
+        "undoRedoAndReload": "same IDs and complete export"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "existing-evidence",
+      "renderer": "2d",
+      "details": {
+        "recordId": "user:fccebc5e-5008-4200-9b33-190c29e1416d",
+        "display": {
+          "id": "node-display:2e507a47-c0b1-4504-9a71-5d043fcaf6a4",
+          "entityId": "user:fccebc5e-5008-4200-9b33-190c29e1416d",
+          "layerId": "layer:people",
+          "position": {
+            "x": 255.4839103452621,
+            "y": -203.2258064516129
+          },
+          "fixed": true
+        },
+        "click": {
+          "client": {
+            "x": 878.4,
+            "y": 354
+          },
+          "relative": {
+            "x": 878.4,
+            "y": 294
+          },
+          "target": {
+            "tag": "CANVAS",
+            "html": "<canvas class=\"atlas-canvas\" data-atlas-canvas=\"1\" aria-label=\"知识网络，可拖动和缩放\" width=\"1440\" height=\"840\"></canvas>"
+          }
+        },
+        "screen": {
+          "x": 878.4000256323047,
+          "y": 293.99999903094385
+        },
+        "unchanged": [
+          "existing record IDs",
+          "relation IDs and roles",
+          "sources",
+          "source versions",
+          "citations",
+          "display IDs",
+          "transitions"
+        ]
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "blank-workspace",
+      "renderer": "3d",
+      "details": {
+        "toolHint": "点击图层空白处建点 · Esc 退出",
+        "first": {
+          "recordId": "user:0b2d00d8-6534-4659-a83f-cf83e168376f",
+          "display": {
+            "id": "node-display:09a4778e-9a9f-4616-a26b-98fe65384bb4",
+            "entityId": "user:0b2d00d8-6534-4659-a83f-cf83e168376f",
+            "layerId": "layer:8de70828-a584-4ea3-a6d0-0191a483fef3",
+            "position": {
+              "x": 623.4972468368753,
+              "y": -257.11022367272244
+            },
+            "fixed": true
+          },
+          "click": {
+            "client": {
+              "x": 864,
+              "y": 421.2
+            },
+            "relative": {
+              "x": 864,
+              "y": 361.2
+            },
+            "target": {
+              "tag": "CANVAS",
+              "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+            }
+          },
+          "screen": {
+            "x": 863.9999999999998,
+            "y": 361.20001220703193,
+            "inFront": true
+          }
+        },
+        "cancel": {
+          "client": {
+            "x": 979.2,
+            "y": 522
+          },
+          "relative": {
+            "x": 979.2,
+            "y": 462.00000000000006
+          },
+          "target": {
+            "tag": "CANVAS",
+            "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+          }
+        },
+        "second": {
+          "recordId": "user:31b4d2a7-8593-4cf0-8bc7-a7d112034b5f",
+          "display": {
+            "id": "node-display:658ea876-c6ff-48c8-8225-2cef77d70780",
+            "entityId": "user:31b4d2a7-8593-4cf0-8bc7-a7d112034b5f",
+            "layerId": "layer:0358416e-8892-4ef4-bbe8-054796f97a7e",
+            "position": {
+              "x": 1271.602233170226,
+              "y": 449.4582287241446
+            },
+            "fixed": true
+          },
+          "click": {
+            "client": {
+              "x": 1007.9999999999999,
+              "y": 580.8
+            },
+            "relative": {
+              "x": 1007.9999999999999,
+              "y": 520.8
+            },
+            "target": {
+              "tag": "CANVAS",
+              "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+            }
+          },
+          "screen": {
+            "x": 1007.9999999999994,
+            "y": 520.7999877929676,
+            "inFront": true
+          }
+        },
+        "currentHiddenLayer": "rejected with feedback",
+        "undoRedoAndReload": "same IDs and complete export"
+      },
+      "status": "PASS"
+    },
+    {
+      "case": "existing-evidence",
+      "renderer": "3d",
+      "details": {
+        "recordId": "user:7cb4bbe0-821d-4f2c-917b-efb52fa123dd",
+        "display": {
+          "id": "node-display:2cea4e75-bb26-4412-9a0c-e834f6359df9",
+          "entityId": "user:7cb4bbe0-821d-4f2c-917b-efb52fa123dd",
+          "layerId": "layer:people",
+          "position": {
+            "x": 67.59429628921227,
+            "y": -54.29944794717635
+          },
+          "fixed": true
+        },
+        "click": {
+          "client": {
+            "x": 878.4,
+            "y": 354
+          },
+          "relative": {
+            "x": 878.4,
+            "y": 294
+          },
+          "target": {
+            "tag": "CANVAS",
+            "html": "<canvas data-engine=\"three.js r187\" width=\"1440\" height=\"840\" data-spatial-canvas=\"1\" style=\"display: block; width: 1440px; height: 840px;\"></canvas>"
+          }
+        },
+        "screen": {
+          "x": 878.4000244140623,
+          "y": 293.99999999999983,
+          "inFront": true
+        },
+        "unchanged": [
+          "existing record IDs",
+          "relation IDs and roles",
+          "sources",
+          "source versions",
+          "citations",
+          "display IDs",
+          "transitions"
+        ]
+      },
+      "status": "PASS"
+    }
+  ]
+}

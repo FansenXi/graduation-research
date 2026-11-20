@@ -1,0 +1,20 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19280/",
+  "results": [
+    {
+      "case": "first-create-undo",
+      "renderer": "2d",
+      "status": "FAIL",
+      "error": "AssertionError [ERR_ASSERTION]: undo of the first point must also restore initial schema and view\n+ actual - expected\n... Skipped lines\n\n  {\n    citations: undefined,\n    records: [],\n    relations: [],\n    schema: {\n...\n    sources: [],\n+   views: [\n+     {\n+       id: 'default',\n+       positions: {}\n+     }\n+   ]\n-   views: []\n  }\n\n    at D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:152:14\n    at async run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:71:23)\n    at async main (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:143:5)",
+      "pageErrors": []
+    },
+    {
+      "case": "first-create-undo",
+      "renderer": "3d",
+      "status": "FAIL",
+      "error": "AssertionError [ERR_ASSERTION]: undo of the first point must also restore initial schema and view\n+ actual - expected\n... Skipped lines\n\n  {\n    citations: undefined,\n    records: [],\n    relations: [],\n    schema: {\n...\n    sources: [],\n+   views: [\n+     {\n+       id: 'default',\n+       positions: {}\n+     }\n+   ]\n-   views: []\n  }\n\n    at D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:152:14\n    at async run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:71:23)\n    at async main (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:143:5)",
+      "pageErrors": []
+    }
+  ]
+}

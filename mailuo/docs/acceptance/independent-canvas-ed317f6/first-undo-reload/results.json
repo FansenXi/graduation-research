@@ -1,0 +1,20 @@
+{
+  "browser": "157.0.4341.42",
+  "base": "http://127.0.0.1:19280/",
+  "results": [
+    {
+      "case": "first-undo-reload",
+      "renderer": "2d",
+      "status": "FAIL",
+      "error": "AssertionError [ERR_ASSERTION]: after undo and reload the exported workspace must equal the initial workspace\n+ actual - expected\n... Skipped lines\n\n  {\n    citations: undefined,\n    records: [],\n    relations: [],\n    schema: {\n...\n    sources: [],\n+   views: [\n+     {\n+       id: 'default',\n+       positions: {}\n+     }\n+   ]\n-   views: []\n  }\n\n    at D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:166:14\n    at async run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:71:23)\n    at async main (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:158:5)",
+      "pageErrors": []
+    },
+    {
+      "case": "first-undo-reload",
+      "renderer": "3d",
+      "status": "FAIL",
+      "error": "AssertionError [ERR_ASSERTION]: after undo and reload the exported workspace must equal the initial workspace\n+ actual - expected\n... Skipped lines\n\n  {\n    citations: undefined,\n    records: [],\n    relations: [],\n    schema: {\n...\n    sources: [],\n+   views: [\n+     {\n+       id: 'default',\n+       positions: {}\n+     }\n+   ]\n-   views: []\n  }\n\n    at D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:166:14\n    at async run (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:71:23)\n    at async main (D:\\Grad\\mailuo-v1-g1-independent-qa\\mailuo\\sw\\tests\\browser\\independent-canvas-create-ed317f6.cjs:158:5)",
+      "pageErrors": []
+    }
+  ]
+}
