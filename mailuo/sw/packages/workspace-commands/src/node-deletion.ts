@@ -25,10 +25,11 @@ export interface NodeDeletionView {
 }
 export interface NodeDeletionCitation {citationId:string;target:{kind:'record'|'relation';id:string};sourceIds:string[];citation:Record<string,unknown>;}
 export interface NodeDeletionFieldReference {ownerKind:'record'|'relation';ownerId:string;fieldId:string;}
+export interface NodeDeletionSource {id:string;label:string;}
 export interface NodeDeletionPreview {
   operation:NodeDeletionOperation;recordId:string;recordLabel:string;
   relations:NodeDeletionRelation[];relatedNodes:{id:string;label:string}[];views:NodeDeletionView[];
-  citations:NodeDeletionCitation[];fieldReferences:NodeDeletionFieldReference[];blockers:NodeDeletionBlocker[];canCommit:boolean;
+  citations:NodeDeletionCitation[];fieldReferences:NodeDeletionFieldReference[];preservedSources:NodeDeletionSource[];blockers:NodeDeletionBlocker[];canCommit:boolean;
   /** Private baseline for a staged commit; never needed in a CLI preview. */
   baseline:Record<string,unknown>;
   operations:unknown[];
@@ -119,6 +120,17 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
     citations.push({citationId,target:structuredClone(citation.target) as NodeDeletionCitation['target'],sourceIds,citation:structuredClone(citation)});
     removedCitationIndexes.add(index);
   }
+  const relevantSourceIds=new Set(citations.flatMap(item=>item.sourceIds));
+  const collectSources=(fields:readonly {id:string;dataType:string}[],values:Record<string,unknown>)=>{
+    for(const field of fields)if(field.dataType==='source-reference'&&typeof values[field.id]==='string'&&values[field.id])
+      relevantSourceIds.add(values[field.id] as string);
+  };
+  collectSources(schema.getRecordType(record.typeId)?.fields??[],record.fields);
+  for(const effect of relations){
+    const relation=graph.relations.get(effect.relationId);
+    if(relation)collectSources(schema.getRelationType(relation.typeId)?.fields??[],relation.fields);
+  }
+  const preservedSources=[...relevantSourceIds].map(id=>({id,label:label(graph.sources.get(id)?.title,id)}));
   if(input.contexts!==undefined){
     try{parseResearchContextDocuments(input.contexts,{recordIds:new Set([...graph.records.keys()].filter(id=>id!==record.id)),
       relationIds:new Set([...graph.relations.keys()].filter(id=>!deletedRelationIds.has(id))),sourceIds:new Set(graph.sources.keys())});}
@@ -201,7 +213,7 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
     blockers.push({kind:'opaque-resource',resource});
   graphOps.push({type:'record.delete',id:record.id,...(operation.expectedRevision!==undefined?{expectedRevision:operation.expectedRevision}:{})});
   const relatedNodes=[...new Map(relations.flatMap(relation=>relation.remainingParticipants).map(item=>[item.id,item])).values()];
-  return {operation:structuredClone(operation),recordId:record.id,recordLabel:label(record.fields.name,record.id),relations,relatedNodes,views:affectedViews,citations,fieldReferences,
+  return {operation:structuredClone(operation),recordId:record.id,recordLabel:label(record.fields.name,record.id),relations,relatedNodes,views:affectedViews,citations,fieldReferences,preservedSources,
     blockers,canCommit:!blockers.length,baseline:structuredClone(input),operations:[...graphOps,...viewOps]};
 }
 

@@ -41,6 +41,7 @@ test('preview and atomically remove only direct node evidence and optional refer
   const plan=await commands.previewNodeDeletionV3(before,operation);
   assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
   assert.deepEqual(plan.citations.map(item=>[item.citationId,item.target.kind,item.target.id,item.sourceIds]),[['cite:b','record','person:b',['source:letter']]]);
+  assert.deepEqual(plan.preservedSources,[{id:'source:letter',label:'通信来源'}]);
   assert.deepEqual(plan.fieldReferences.map(item=>[item.ownerKind,item.ownerId,item.fieldId]),
     [['record','person:a','friend'],['relation','relation:letter','witness']]);
   const result=await commands.stageNodeDeletionV3(before,plan),after=result.workspace;
@@ -63,6 +64,7 @@ test('preview lists every source named by a direct citation locator history',asy
   const before=await migrateWorkspaceV2ToV3(input),plan=await commands.previewNodeDeletionV3(before,operation);
   assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
   assert.deepEqual(plan.citations[0].sourceIds,['source:letter','source:other']);
+  assert.deepEqual(plan.preservedSources,[{id:'source:letter',label:'通信来源'},{id:'source:other',label:'第二来源'}]);
   const after=(await commands.stageNodeDeletionV3(before,plan)).workspace;
   assert.deepEqual(after.sources,before.sources);assert.deepEqual(after.sourceVersions,before.sourceVersions);
 });
@@ -141,6 +143,7 @@ test('CLI, store and actual project file share the direct cleanup transaction',a
     const run=(tool,...args)=>spawnSync(process.execPath,[tool,...args],{encoding:'utf8'});
     const preview=run('tools/workspace-edit.mjs','preview','--workspace',source,'--operations',ops);
     assert.equal(preview.status,0,preview.stderr);assert.equal(JSON.parse(preview.stdout).deletionPreviews[0].citations[0].citationId,'cite:b');
+    assert.deepEqual(JSON.parse(preview.stdout).deletionPreviews[0].preservedSources,[{id:'source:letter',label:'通信来源'}]);
     const out=join(temp,'out.json'),apply=run('tools/workspace-edit.mjs','apply','--workspace',source,'--operations',ops,'--output',out);
     assert.equal(apply.status,0,apply.stderr);const saved=JSON.parse(await readFile(out,'utf8'));
     assert.deepEqual(saved.citations.map(item=>item.id),['cite:relation','cite:a']);assert.deepEqual(await readFile(source),sourceBytes);
@@ -152,6 +155,7 @@ test('CLI, store and actual project file share the direct cleanup transaction',a
     await writeFile(projectFile,project,{flag:'wx'});
     const pp=run('tools/project-file.mjs','preview','--input',projectFile,'--operations',ops);
     assert.equal(pp.status,0,pp.stderr);assert.equal(JSON.parse(pp.stdout).deletionPreviews[0].citations[0].citationId,'cite:b');
+    assert.deepEqual(JSON.parse(pp.stdout).deletionPreviews[0].preservedSources,[{id:'source:letter',label:'通信来源'}]);
     const pa=run('tools/project-file.mjs','apply','--input',projectFile,'--operations',ops,'--output',projectOut);
     assert.equal(pa.status,0,pa.stderr);const reopened=await decodeProject(await readFile(projectOut));
     assert.deepEqual(reopened.workspace,saved);assert.deepEqual(await readFile(projectFile),Buffer.from(project));

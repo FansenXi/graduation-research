@@ -7,7 +7,7 @@ import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand
 import {sameValue as same} from './value-equality.js';
 import {assertDeletionReferences} from './deletion-references.js';
 import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,type NodeDeletionOperation,type NodeDeletionPreview} from './node-deletion.js';
-export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference} from './node-deletion.js';
+export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference,NodeDeletionSource} from './node-deletion.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
 export {planCitationPreservingCopyV2,commitCitationPreservingCopyV2,restoreCitationPreservingCopyV2} from './copy-citation-transaction.js';
