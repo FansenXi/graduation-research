@@ -7,6 +7,7 @@ import type {SpatialSceneProps} from '../contracts.js';
 import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import {sharedSpatialRuntime, type RuntimeNodeFrame, type SpatialRuntime} from '../runtime.js';
 import {NodeField, type NodeFieldHandle} from './NodeField.js';
+import {AuthoredNodeField,type AuthoredNodeFieldHandle} from './AuthoredNodeField.js';
 import {EdgeField, type EdgeFieldHandle} from './EdgeField.js';
 import {AuthoredEdgeField,type AuthoredEdgeFieldHandle,type ResolvedAuthoredEdgeStyle} from './AuthoredEdgeField.js';
 
@@ -28,6 +29,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const fallbackRuntime = useMemo(() => sharedSpatialRuntime(), []);
   const runtime = props.runtime ?? fallbackRuntime;
   const nodeRef = useRef<NodeFieldHandle | null>(null);
+  const authoredNodeRef=useRef<AuthoredNodeFieldHandle|null>(null);
   const edgeRef = useRef<EdgeFieldHandle | null>(null);
   const localAuthoredEdgeRef=useRef<AuthoredEdgeFieldHandle|null>(null);
   const authoredEdgeRef=props.authoredEdgeRef??localAuthoredEdgeRef;
@@ -219,7 +221,17 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
 
     const cameraState = camera.getState();
     const pxPerWorld = (size.height || 900) / Math.max(.001, 2 * cameraState.distance * Math.tan((camera.camera.fov * Math.PI / 180) / 2));
-    nodeRef.current?.update(fadingNodes.length?[...projection.nodes,...fadingNodes]:projection.nodes, frames, quality, { pxPerWorld, zoom: cameraState.zoom, focusDepth: cameraState.distance, extraZoom });
+    const allNodes=fadingNodes.length?[...projection.nodes,...fadingNodes]:projection.nodes;
+    const selectedRender=propsRef.current.selectedNodeRenderId;
+    const nodes=adapter.authoredLayers&&selectedRender?allNodes.map(node=>
+      node.state==='selected'&&node.renderId!==selectedRender?{...node,state:'default' as const}:node):allNodes;
+    const styled=adapter.authoredNodeStyles?nodes.filter(node=>{
+      const style=adapter.authoredNodeStyles?.get(node.renderId);
+      return node.kind==='record'&&!!style&&(style.shape!==undefined||style.fill!==undefined||style.stroke!==undefined);
+    }):[];
+    const styledIds=new Set(styled.map(node=>node.renderId));
+    nodeRef.current?.update(styled.length?nodes.filter(node=>!styledIds.has(node.renderId)):nodes, frames, quality, { pxPerWorld, zoom: cameraState.zoom, focusDepth: cameraState.distance, extraZoom });
+    authoredNodeRef.current?.update(styled,frames,{pxPerWorld,zoom:cameraState.zoom,focusDepth:cameraState.distance},propsRef.current.selectedNodeRenderId);
     const edges=fadingEdges.length?[...projection.edges,...fadingEdges]:projection.edges;
     if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedEndpoints?selectedBranch:null);
     else edgeRef.current?.update(edges,frames,dt,elapsedRef.current,reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);
@@ -247,7 +259,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     if (now - stats.lastMetrics > 700) {
       stats.lastMetrics = now;
       const nodeCounts = nodeRef.current?.counts() ?? { records: 0, structural: 0 };
-      runtime.metrics.nodes = nodeCounts.records;
+      runtime.metrics.nodes = nodeCounts.records+(authoredNodeRef.current?.counts()??0);
       runtime.metrics.edges = adapter.authoredLayers?authoredEdgeRef.current?.counts()??0:edgeRef.current?.counts()??0;
       runtime.metrics.drawCalls = frameCalls;
       runtime.metrics.triangles = frameTriangles;
@@ -263,6 +275,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       ?<AuthoredEdgeField ref={authoredEdgeRef} styles={adapter.authoredEdgeStyles??NO_AUTHORED_STYLES} visibleRenderIds={edgeIds}/>
       :<EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />}
     <NodeField ref={nodeRef} adapter={adapter} quality={quality} />
+    {adapter.authoredNodeStyles&&<AuthoredNodeField ref={authoredNodeRef} adapter={adapter} styles={adapter.authoredNodeStyles}/>}
     <mesh ref={catchRef} visible={false} onPointerMove={onPointerMove} onPointerOut={() => { runtime.hoveredRenderId = null; propsRef.current.onHover(null); }}>
       <planeGeometry args={[1, 1]} />
       <meshBasicMaterial transparent opacity={0} depthWrite={false} />

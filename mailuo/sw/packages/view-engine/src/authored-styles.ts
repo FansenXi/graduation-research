@@ -1,4 +1,4 @@
-import type {AuthoredDisplayConfig,AuthoredEdgeDisplayStyle,AuthoredEdgeStyle,AuthoredNodeDisplayStyle,AuthoredStyleLayer,
+import type {AuthoredDisplayConfig,AuthoredEdgeDisplayStyle,AuthoredEdgeStyle,AuthoredNodeDisplayStyle,AuthoredStyleLayer,AuthoredStyleMatch,
   AuthoredStyleRule,AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
 import {diagnoseAuthoredDisplay,inspectAuthoredDisplay,type AuthoredDisplayGraph} from './authored-display.js';
 
@@ -209,10 +209,62 @@ const mutableScope=(config:AuthoredStylesConfig,kind:AuthoredStyleKind):MutableS
   const record=config as unknown as MutableStyles;
   return record[kind]??(record[kind]={});
 };
-const dropEmpty=<T extends {style?:Record<string,unknown>}>(entries:T[]|undefined,matches:(entry:T)=>boolean):T[]|undefined=>{
+const hasUnknown=(entry:object,known:readonly string[])=>Object.keys(entry).some(key=>!known.includes(key));
+const dropEmpty=<T extends {style?:Record<string,unknown>}>(entries:T[]|undefined,matches:(entry:T)=>boolean,identity:string):T[]|undefined=>{
   if(!entries)return entries;
-  return entries.filter(entry=>!matches(entry)||Object.keys(entry.style??{}).length>0);
+  return entries.filter(entry=>!matches(entry)||Object.keys(entry.style??{}).length>0||hasUnknown(entry,[identity,'style']));
 };
+function labelOpaquePaths(value:unknown,path:string):string[]{
+  if(!object(value))return [];
+  const paths=Object.keys(value).filter(key=>!['fields','separator','fallback'].includes(key)).map(key=>`${path}.${key}`);
+  if(Array.isArray(value.fields))for(const [index,field] of value.fields.entries())
+    if(object(field))for(const key of Object.keys(field))if(!['fieldId','fallback'].includes(key))paths.push(`${path}.fields[${index}].${key}`);
+  return paths;
+}
+function assertLabelRemovable(value:unknown,path:string):void{
+  const opaque=labelOpaquePaths(value,path);
+  if(opaque.length)throw Error(`cannot clear label with unknown data: ${opaque.join(', ')}`);
+}
+function setOwn(target:Record<string,unknown>,key:string,value:unknown):void{
+  Object.defineProperty(target,key,{value,enumerable:true,writable:true,configurable:true});
+}
+function retainLabelOpaque(previous:unknown,next:unknown,path:string):unknown{
+  if(!object(previous)||!object(next))return structuredClone(next);
+  if(JSON.stringify(previous)===JSON.stringify(next))return structuredClone(previous);
+  const result:Record<string,unknown>={};
+  for(const [key,value] of Object.entries(previous))if(!['fields','separator','fallback'].includes(key))setOwn(result,key,structuredClone(value));
+  for(const [key,value] of Object.entries(next))setOwn(result,key,structuredClone(value));
+  if(!Array.isArray(previous.fields)||!Array.isArray(next.fields))return result;
+  const old=previous.fields,newFields=structuredClone(next.fields);
+  for(const [index,item] of old.entries()){
+    if(!object(item)||!hasUnknown(item,['fieldId','fallback']))continue;
+    const from=old.filter(field=>object(field)&&field.fieldId===item.fieldId);
+    const targets=newFields.map((field,i)=>({field,i})).filter(entry=>object(entry.field)&&entry.field.fieldId===item.fieldId);
+    if(from.length!==1||targets.length!==1)throw Error(`cannot preserve unknown label field data at ${path}.fields[${index}]`);
+    const target=targets[0]!,merged:Record<string,unknown>={};
+    for(const [key,value] of Object.entries(item))if(!['fieldId','fallback'].includes(key))setOwn(merged,key,structuredClone(value));
+    for(const [key,value] of Object.entries(target.field as Record<string,unknown>))setOwn(merged,key,structuredClone(value));
+    newFields[target.i]=merged;
+  }
+  result.fields=newFields;return result;
+}
+function retainLabels(previous:unknown,next:unknown):unknown{
+  if(!object(previous)||!object(next))return structuredClone(next);
+  const result:Record<string,unknown>={};
+  for(const [key,value] of Object.entries(previous))if(!(LABEL_STAGES as readonly string[]).includes(key))setOwn(result,key,structuredClone(value));
+  for(const stage of LABEL_STAGES){
+    if(Object.hasOwn(next,stage))result[stage]=retainLabelOpaque(previous[stage],next[stage],`labels.${stage}`);
+    else if(Object.hasOwn(previous,stage))assertLabelRemovable(previous[stage],`labels.${stage}`);
+  }
+  for(const [key,value] of Object.entries(next))if(!(LABEL_STAGES as readonly string[]).includes(key))setOwn(result,key,structuredClone(value));
+  return result;
+}
+function assertLabelsRemovable(value:unknown):void{
+  if(!object(value))return;
+  const unknown=Object.keys(value).filter(key=>!(LABEL_STAGES as readonly string[]).includes(key));
+  if(unknown.length)throw Error(`cannot clear labels with unknown data: ${unknown.map(key=>`labels.${key}`).join(', ')}`);
+  for(const stage of LABEL_STAGES)if(Object.hasOwn(value,stage))assertLabelRemovable(value[stage],`labels.${stage}`);
+}
 type StyleContainer={style:Record<string,unknown>;cleanup:()=>void};
 function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConfig|undefined,target:AuthoredStyleEditTarget,
   kind:AuthoredStyleKind,create:boolean):StyleContainer|undefined{
@@ -237,8 +289,15 @@ function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConf
       entry={nodeDisplayId:id,style:{}};scope.displays=[...displays,entry];
     }
     return {style:entry.style,cleanup:()=>{const current=(config as unknown as MutableStyles).node?.displays as MutableNodeDisplay[]|undefined;
-      const remaining=dropEmpty(current,item=>item.nodeDisplayId===id);
+      const remaining=dropEmpty(current,item=>item.nodeDisplayId===id,'nodeDisplayId');
       if(current&&remaining&&remaining.length!==current.length)(config as unknown as MutableStyles).node!.displays=remaining;}};
+  }
+  if(target.scope==='rule'){
+    const id=styleTargetId(target.ruleId,'target.ruleId'),rules=((config as unknown as MutableStyles)[kind]?.rules??[]) as MutableRule[];
+    const rule=rules.find(item=>item.id===id);
+    if(!rule)throw Error(`rule ${id} is missing from authoredStyles`);
+    if(!rule.style)rule.style={};
+    return {style:rule.style,cleanup:()=>{}};
   }
   const display=requireAuthored();
   if(target.scope==='layer'){
@@ -251,15 +310,8 @@ function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConf
       entry={layerId:id,style:{}};scope.layers=[...layers,entry];
     }
     return {style:entry.style,cleanup:()=>{const current=(config as unknown as MutableStyles)[kind]?.layers as MutableLayer[]|undefined;
-      const remaining=dropEmpty(current,item=>item.layerId===id);
+      const remaining=dropEmpty(current,item=>item.layerId===id,'layerId');
       if(current&&remaining&&remaining.length!==current.length)(config as unknown as MutableStyles)[kind]!.layers=remaining;}};
-  }
-  if(target.scope==='rule'){
-    const id=styleTargetId(target.ruleId,'target.ruleId'),rules=((config as unknown as MutableStyles)[kind]?.rules??[]) as MutableRule[];
-    const rule=rules.find(item=>item.id===id);
-    if(!rule)throw Error(`rule ${id} is missing from authoredStyles`);
-    if(!rule.style)rule.style={};
-    return {style:rule.style,cleanup:()=>{}};
   }
   if(target.scope==='display'){
     if(kind!=='edge')throw Error('display style target requires edge kind');
@@ -273,7 +325,7 @@ function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConf
     }
     return {style:styleObject(entry,'style'),cleanup:()=>{
       const current=(config as unknown as MutableStyles).edge?.displays as MutableEdgeDisplay[]|undefined;
-      const remaining=current?.filter(item=>item.displayId!==id||Object.keys(item.style??{}).length>0||(item.branches?.length??0)>0);
+      const remaining=current?.filter(item=>item.displayId!==id||Object.keys(item.style??{}).length>0||(item.branches?.length??0)>0||hasUnknown(item,['displayId','style','branches']));
       if(current&&remaining&&remaining.length!==current.length)(config as unknown as MutableStyles).edge!.displays=remaining;}};
   }
   const displayId=styleTargetId(target.displayId,'target.displayId'),branchId=styleTargetId(target.branchId,'target.branchId');
@@ -294,9 +346,9 @@ function styleContainer(config:AuthoredStylesConfig,authored:AuthoredDisplayConf
   }
   return {style:branch.style,cleanup:()=>{
     const currentEntry=((config as unknown as MutableStyles).edge?.displays as MutableEdgeDisplay[]|undefined)?.find(item=>item.displayId===displayId);
-    if(currentEntry?.branches)currentEntry.branches=currentEntry.branches.filter(item=>item.branchId!==branchId||Object.keys(item.style??{}).length>0);
+    if(currentEntry?.branches)currentEntry.branches=currentEntry.branches.filter(item=>item.branchId!==branchId||Object.keys(item.style??{}).length>0||hasUnknown(item,['branchId','style']));
     const current=(config as unknown as MutableStyles).edge?.displays as MutableEdgeDisplay[]|undefined;
-    const remaining=current?.filter(item=>item.displayId!==displayId||Object.keys(item.style??{}).length>0||(item.branches?.length??0)>0);
+    const remaining=current?.filter(item=>item.displayId!==displayId||Object.keys(item.style??{}).length>0||(item.branches?.length??0)>0||hasUnknown(item,['displayId','style','branches']));
     if(current&&remaining&&remaining.length!==current.length)(config as unknown as MutableStyles).edge!.displays=remaining;}};
 }
 
@@ -305,9 +357,15 @@ export function applyAuthoredStyleEdit(view:ViewDefinition,edit:AuthoredStyleEdi
   if(!edit||typeof edit!=='object'||!edit.target||typeof edit.target!=='object')throw Error('style edit requires a target object');
   const target=edit.target;
   if(!['view','layer','rule','display','branch','node-display'].includes(target.scope))throw Error(`unsupported style scope ${String(target.scope)}`);
+  const targetFields:Record<AuthoredStyleScope,readonly string[]>={view:[],layer:['layerId'],rule:['ruleId'],display:['displayId'],
+    branch:['displayId','branchId'],'node-display':['nodeDisplayId']};
+  for(const key of Object.keys(target))if(key!=='scope'&&!targetFields[target.scope].includes(key))
+    throw Error(`target.${key} is not valid for ${target.scope} scope`);
+  if(target.scope==='node-display'&&edit.kind!==undefined&&edit.kind!=='node')throw Error('node-display style target requires node kind');
   if(typeof edit.property!=='string'||!edit.property.trim())throw Error('style edit property must be a non-empty string');
   const kind:AuthoredStyleKind=target.scope==='node-display'?'node':edit.kind??'edge';
   if(kind!=='edge'&&kind!=='node')throw Error('style edit kind must be edge or node');
+  if(target.scope==='branch'&&kind!=='edge')throw Error('branch style target requires edge kind');
   const property=edit.property,labelProperty=property.startsWith('labels.');
   if(labelProperty){
     if(kind!=='node')throw Error(`unsupported edge style property ${property}`);
@@ -331,15 +389,82 @@ export function applyAuthoredStyleEdit(view:ViewDefinition,edit:AuthoredStyleEdi
     if(labelProperty){
       const stage=property.slice(7),labels=style.labels as Record<string,unknown>|undefined;
       if(labels&&Object.hasOwn(labels,stage)){
+        assertLabelRemovable(labels[stage],`labels.${stage}`);
         const next={...labels};delete next[stage];
         if(Object.keys(next).length)style.labels=next;else delete style.labels;
       }
-    }else delete style[property];
+    }else {if(kind==='node'&&property==='labels')assertLabelsRemovable(style.labels);delete style[property];}
   }else if(labelProperty){
-    style.labels={...((style.labels as Record<string,unknown>|undefined)??{}),[property.slice(7)]:structuredClone(edit.value)};
-  }else style[property]=structuredClone(edit.value);
+    const labels=(style.labels as Record<string,unknown>|undefined)??{},stage=property.slice(7);
+    style.labels={...labels,[stage]:retainLabelOpaque(labels[stage],edit.value,`labels.${stage}`)};
+  }else if(kind==='node'&&property==='labels')style.labels=retainLabels(style.labels,edit.value);
+  else style[property]=structuredClone(edit.value);
   container.cleanup();
   const parsed=parseAuthoredStyles(config);
   if(!parsed)throw Error('style edit did not produce an authored styles configuration');
+  return parsed;
+}
+
+export type AuthoredNodeRuleEdit=
+  |{action:'set';ruleId:string;priority:number;match:AuthoredStyleMatch}
+  |{action:'remove';ruleId:string};
+function retainMatch(previous:unknown,next:unknown):Record<string,unknown>{
+  const old=object(previous)?previous:{},value=obj(next,'node rule match');
+  const result:Record<string,unknown>={};
+  for(const [key,item] of Object.entries(old))if(!['layerId','typeId','field'].includes(key))setOwn(result,key,structuredClone(item));
+  for(const [key,item] of Object.entries(value))setOwn(result,key,structuredClone(item));
+  if(object(old.field)){
+    const unknown=Object.keys(old.field).filter(key=>!['fieldId','equals'].includes(key));
+    if(unknown.length){
+      if(!object(value.field)||value.field.fieldId!==old.field.fieldId)
+        throw Error(`cannot preserve unknown node rule match.field data: ${unknown.join(', ')}`);
+      const field:Record<string,unknown>={};
+      for(const key of unknown)setOwn(field,key,structuredClone(old.field[key]));
+      for(const [key,item] of Object.entries(value.field))setOwn(field,key,structuredClone(item));
+      result.field=field;
+    }
+  }
+  return result;
+}
+function assertRuleRemovable(rule:Record<string,unknown>,ruleId:string):void{
+  const unknown=Object.keys(rule).filter(key=>!['id','priority','match','style'].includes(key)).map(key=>`rule.${key}`);
+  if(object(rule.match)){
+    unknown.push(...Object.keys(rule.match).filter(key=>!['layerId','typeId','field'].includes(key)).map(key=>`rule.match.${key}`));
+    if(object(rule.match.field))unknown.push(...Object.keys(rule.match.field).filter(key=>!['fieldId','equals'].includes(key)).map(key=>`rule.match.field.${key}`));
+  }
+  if(object(rule.style)){
+    unknown.push(...Object.keys(rule.style).filter(key=>!['shape','fill','stroke','labels'].includes(key)).map(key=>`rule.style.${key}`));
+    if(object(rule.style.labels)){
+      unknown.push(...Object.keys(rule.style.labels).filter(key=>!(LABEL_STAGES as readonly string[]).includes(key)).map(key=>`rule.style.labels.${key}`));
+      for(const stage of LABEL_STAGES)unknown.push(...labelOpaquePaths(rule.style.labels[stage],`rule.style.labels.${stage}`));
+    }
+  }
+  if(unknown.length)throw Error(`cannot remove node rule ${ruleId} with unknown data: ${unknown.join(', ')}`);
+}
+/** Create/update selector and priority or explicitly remove a node rule. */
+export function applyAuthoredNodeRuleEdit(view:ViewDefinition,edit:AuthoredNodeRuleEdit):AuthoredStylesConfig{
+  if(!edit||typeof edit!=='object')throw Error('node rule edit must be an object');
+  const ruleId=styleTargetId(edit.ruleId,'ruleId');
+  if(edit.action!=='set'&&edit.action!=='remove')throw Error('node rule action must be set or remove');
+  if(inspectAuthoredDisplay(view).status==='occupied')throw Error('authoredDisplay field is occupied by an unrecognized value');
+  const current=inspectAuthoredStyles(view);
+  if(current.status==='occupied')throw Error('authoredStyles field is occupied by an unrecognized value');
+  if(edit.action==='remove'&&current.status==='absent')throw Error('authoredStyles is absent; nothing to remove');
+  const config=structuredClone(current.status==='authored'?current.config:{format:AUTHORED_STYLES_FORMAT,version:1} as AuthoredStylesConfig);
+  const scope=mutableScope(config,'node'),rules=(scope.rules??[]) as unknown as Record<string,unknown>[];
+  const index=rules.findIndex(rule=>rule.id===ruleId);
+  if(edit.action==='remove'){
+    if(index<0)throw Error(`node rule ${ruleId} is missing from authoredStyles`);
+    assertRuleRemovable(rules[index]!,ruleId);scope.rules=rules.filter((_,at)=>at!==index) as unknown as MutableRule[];
+  }else{
+    if(!Number.isSafeInteger(edit.priority))throw Error('node rule priority must be a safe integer');
+    validateMatch(edit.match,'node rule match');
+    const previous=index<0?undefined:rules[index]!,match=retainMatch(previous?.match,edit.match);
+    const next={...(previous??{}),id:ruleId,priority:edit.priority,match,style:previous?.style??{}};
+    const updated=[...rules];if(index<0)updated.push(next);else updated[index]=next;
+    scope.rules=updated as unknown as MutableRule[];
+  }
+  const parsed=parseAuthoredStyles(config);
+  if(!parsed)throw Error('node rule edit did not produce an authored styles configuration');
   return parsed;
 }

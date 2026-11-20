@@ -94,6 +94,18 @@ export const viewStyleClearCommand=operation('view.style.clear',
   'Clear one authored style property override so the next inheritance level applies.', ['viewId','target','property'],{
     viewId:identifier,kind:styleKind,target:styleTarget,property:identifier,
   });
+const styleMatch={
+  type:'object',properties:{layerId:identifier,typeId:identifier,
+    field:{type:'object',required:['fieldId','equals'],properties:{fieldId:identifier,equals:{type:['string','number','boolean','null']}}}},
+};
+export const viewNodeRuleSetCommand=operation('view.style.rule.set',
+  'Create or update a node style rule selector and priority without replacing its style overrides.', ['viewId','kind','ruleId','priority','match'],{
+    viewId:identifier,kind:{const:'node'},ruleId:identifier,priority:{type:'integer'},match:styleMatch,
+  });
+export const viewNodeRuleRemoveCommand=operation('view.style.rule.remove',
+  'Remove a node style rule, refusing to discard unknown extension data.', ['viewId','kind','ruleId'],{
+    viewId:identifier,kind:{const:'node'},ruleId:identifier,
+  });
 
 const contextLists=['sections','memberships','claims','anchors','paths','views'];
 export const contextUpsertCommand=operation(

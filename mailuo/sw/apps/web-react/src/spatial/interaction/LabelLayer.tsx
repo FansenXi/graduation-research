@@ -33,6 +33,7 @@ export interface LabelLayerProps {
   motion:MotionConfig;
   quality:QualitySettings;
   selectedId:string|null;
+  selectedNodeRenderId?:string|null;
   hoveredRenderId:string|null;
   reducedMotion:boolean;
   /** Shared table filled every update; pointer picking / verification can read it without React state. */
@@ -245,7 +246,8 @@ export function LabelLayer(props:LabelLayerProps){
         const record=element.record;
         const frame=frames.get(node.renderId);
         const entityId=node.entityId;
-        const isSelected=!!entityId&&!!selectedId&&entityId===selectedId;
+        const isSelected=current.adapter?.authoredLayers&&current.selectedNodeRenderId?node.renderId===current.selectedNodeRenderId:
+          !!entityId&&!!selectedId&&entityId===selectedId;
         const isHovered=!!entityId&&!!hoveredEntity&&entityId===hoveredEntity;
         const isEmphasized=!!entityId&&emphasized.has(entityId);
         const isRelationEndpoint=!!frame?.relationEndpoint;
@@ -320,11 +322,13 @@ export function LabelLayer(props:LabelLayerProps){
       let visibleCount=0;
       table.clear();
       const placedKeys=new Set<string>();
-    for(const candidate of candidates){
+      for(const candidate of candidates){
+        const labelWidth=Math.min(candidate.width,Math.max(1,width-2*MARGIN));
+        const above=candidate.anchorY-candidate.height-LABEL_GAP_PX;
         const rect:Rect={
-          x:clamp(candidate.anchorX-candidate.width/2,MARGIN,Math.max(MARGIN,width-MARGIN-candidate.width)),
-          y:clamp(candidate.anchorY-candidate.height-LABEL_GAP_PX,MARGIN,Math.max(MARGIN,height-MARGIN-candidate.height)),
-          width:candidate.width,
+          x:clamp(candidate.anchorX-labelWidth/2,MARGIN,Math.max(MARGIN,width-MARGIN-labelWidth)),
+          y:clamp(above<MARGIN?candidate.anchorY+LABEL_GAP_PX:above,MARGIN,Math.max(MARGIN,height-MARGIN-candidate.height)),
+          width:labelWidth,
           height:candidate.height,
         };
         let allowed=visibleCount<maxLabels;
@@ -357,14 +361,15 @@ export function LabelLayer(props:LabelLayerProps){
         placedKeys.add(candidate.key);
         if(el.style.display!=='block')el.style.display='block';
         el.dataset.visible='true';
-        el.style.transform=`translate3d(${candidate.anchorX.toFixed(1)}px, ${(candidate.anchorY-LABEL_GAP_PX).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        el.style.transform=`translate3d(${(rect.x+rect.width/2).toFixed(1)}px, ${rect.y.toFixed(1)}px, 0) translateX(-50%)`;
         const opacityScale=candidate.selected?1.15:candidate.hovered?1.08:candidate.emphasized?1.05:.95;
         el.style.opacity=clamp(candidate.weight*opacityScale,0,1).toFixed(3);
         const foregroundBlur=candidate.node.semanticLevel>0||candidate.relationEndpoint?0:Math.max(0,(.6-(layerWeights.get(candidate.node.layerId)??1))*3.2);
         el.style.filter=foregroundBlur>.05?`blur(${foregroundBlur.toFixed(2)}px)`:'';
-        el.style.maxWidth=`${truncation}px`;
+        el.style.maxWidth=`${Math.min(truncation,labelWidth)}px`;
         el.dataset.selected=candidate.selected?'true':'false';
-        el.dataset.state=candidate.selected?'selected':candidate.node.state;
+        el.dataset.state=candidate.selected?'selected':
+          current.adapter?.authoredLayers&&current.selectedNodeRenderId&&candidate.node.state==='selected'?'default':candidate.node.state;
         el.dataset.emphasized=candidate.emphasized?'true':'false';
         el.dataset.relationEndpoint=String(candidate.relationEndpoint);
         el.style.fontSize=candidate.selected?'':`${candidate.fontSize}px`;

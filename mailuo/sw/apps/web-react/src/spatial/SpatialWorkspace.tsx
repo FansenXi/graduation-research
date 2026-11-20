@@ -6,6 +6,7 @@ import {useMotionConfig,useReducedMotion} from './motion-config.js';
 import {defaultQualityTier, qualitySettings, readForcedQuality, shouldDowngrade, webglSupport} from './quality.js';
 import type {SpatialAdapterResult} from './contracts.js';
 import {buildAuthoredCanvasEdgeStyles} from '../authored-edge-styles.js';
+import {authoredNodeLabel,authoredNodeLabelStage} from '../authored-node-styles.js';
 
 /** Layer label comes from view policy (`view.spatial.layers`), not from renderer copy. */
 function layerLabel(adapter:SpatialAdapterResult,level:string):string{
@@ -57,6 +58,22 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       if(result.authoredLayers){
         if(!authoredStyles?.value)throw Error('作者图层缺少可解析的关系样式');
         result.authoredEdgeStyles=authoredStyles.value.styles;
+        result.authoredNodeStyles=props.authoredNodeStyles;
+        if(props.authoredNodeStyles){
+          const counts=new Map<string,number>();
+          for(const node of result.projection.nodes)if(node.entityId)counts.set(node.entityId,(counts.get(node.entityId)??0)+1);
+          for(const node of result.projection.nodes){
+            const style=props.authoredNodeStyles.get(node.renderId),label=result.labels.get(node.renderId);
+            if(!style||!label||!node.entityId)continue;
+            const rawName=result.recordLabel(node.entityId),title=props.records.get(node.entityId)?.fields.title;
+            const name=rawName&&rawName!==node.entityId?rawName:
+              typeof title==='string'&&title.trim()?title.trim():'未命名记录';
+            const layerName=(counts.get(node.entityId)??0)>1?result.layers.find(layer=>layer.id===node.layerId)?.label:undefined;
+            // The 3D rig's overview is 0.52; its distance limit can keep a small scene below 1.35.
+            const stage=authoredNodeLabelStage(props.semanticZoom,node.renderId,props.selectedNodeRenderId,.8);
+            result.labels.set(node.renderId,{...label,label:authoredNodeLabel(style,stage,name,layerName)});
+          }
+        }
         if(authoredStyles.value.status==='occupied')result.warnings.push('视图包含无法识别的作者样式，当前使用默认线条');
         if(authoredStyles.value.issues)result.warnings.push(`${authoredStyles.value.issues} 项作者样式目标需要检查`);
       }
@@ -66,7 +83,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       setAdapterError(String(error));
       return null;
     }
-  },[props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.records,props.relations,props.selectedId,props.level,props.semanticZoom,authoredStyles]);
+  },[props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.records,props.relations,props.selectedId,props.level,props.semanticZoom,authoredStyles]);
 
 
   useEffect(()=>{
@@ -119,6 +136,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       viewScopeId={props.viewScopeId}
       temporaryNavigation={props.temporaryNavigation}
       adapter={adapter}
+      selectedNodeRenderId={props.selectedNodeRenderId}
       selectedId={props.selectedId}
       hoveredId={null}
       level={props.level}

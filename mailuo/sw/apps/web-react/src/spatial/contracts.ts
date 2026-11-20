@@ -8,6 +8,7 @@ import type {ConnectionExpansionConfig, PresentationConfig} from '../../../../pa
 import type {GraphProjection} from '../../../../packages/core-model/src/index.js';
 import type {SelectRelationLine} from '../network-display.js';
 import type {ResolvedAuthoredEdgeStyle} from './scene/AuthoredEdgeField.js';
+import type {AuthoredCanvasNodeStyle} from '../authored-node-styles.js';
 
 export type QualityTier='lite'|'2d';
 export type RendererMode='3d'|'2d';
@@ -113,6 +114,7 @@ export interface LabelRecord {
 export interface SpatialAdapterResult {
   authoredLayers?:boolean;
   authoredEdgeStyles?:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>;
+  authoredNodeStyles?:ReadonlyMap<string,AuthoredCanvasNodeStyle>;
   recordLabel:(id:string)=>string|undefined;
   projection:SpatialProjection;
   labels:Map<string,LabelRecord>;
@@ -155,6 +157,7 @@ export interface SceneMetrics {
 export interface SpatialSceneProps {
   projection:SpatialProjection;
   adapter:SpatialAdapterResult;
+  selectedNodeRenderId?:string|null;
   camera:CameraRigLike;
   quality:QualitySettings;
   motion:MotionConfig;
@@ -243,6 +246,7 @@ export interface SpatialCanvasProps {
   resolveMacroTarget?:(recordId:string)=>string|undefined;
   contextEntryId?:string;
   adapter:SpatialAdapterResult;
+  selectedNodeRenderId?:string|null;
   selectedId:string|null;
   hoveredId:string|null;
   level:string;
@@ -283,6 +287,8 @@ export interface SpatialWorkspaceProps {
   organization?:DataOrganization;
   graph:GraphProjection;
   authoredProjection?:SpatialProjection;
+  authoredNodeStyles?:ReadonlyMap<string,AuthoredCanvasNodeStyle>;
+  selectedNodeRenderId?:string|null;
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
   roleName?:(relationId:string,role:string)=>string;
