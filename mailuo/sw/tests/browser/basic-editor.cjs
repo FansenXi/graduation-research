@@ -101,7 +101,8 @@ async function run(){
     await page.getByLabel('字段 2 标识',{exact:true}).fill('locator');
     await page.getByRole('combobox',{name:/^字段 2 类型/}).selectOption('text');
     await page.getByRole('button',{name:'发布关系类型',exact:true}).click();
-    await page.getByLabel(/^source ·/).fill(recordId);
+    await page.getByRole('combobox',{name:/^选择起点记录/}).selectOption(recordId);
+    await page.getByRole('region',{name:'起点参与者',exact:true}).getByText('已修改的验证笔记',{exact:true}).waitFor();
     await page.getByLabel(/^target ·/).fill('pendulum');
     await page.getByLabel(/^participant ·/).fill('craft');
     await page.getByRole('combobox',{name:/^出处/}).selectOption(sourceId);
