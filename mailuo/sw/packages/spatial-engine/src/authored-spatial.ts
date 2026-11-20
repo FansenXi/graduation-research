@@ -2,7 +2,7 @@ import type {AuthoredDisplayConfig,AuthoredGraphProjection,ID,ViewDefinition} fr
 import {layoutAuthoredDisplays,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
 import {isDashedRelationStatus,presentationForView,resolveReviewWeight,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
-import {inspectAuthoredDisplay,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
+import {inspectAuthoredDisplay,inspectAuthoredLayerDepths,type AuthoredDisplayGraph,type AuthoredDisplayIssue,type AuthoredLayerDepthIssue} from '../../view-engine/src/index.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
 import type {AuthoredSpatialEdge,AuthoredSpatialHub,AuthoredSpatialProjection,AuthoredSpatialRecord,SpatialConfig,SpatialVisuals,Vec3} from './types.js';
 
@@ -24,14 +24,14 @@ export interface AuthoredSpatialOptions extends AuthoredViewProjectionOptions {
   selectedNodeDisplayId?:string;
   focusIds?:readonly ID[];
   semanticZoom?:number;
-  /** Explicit author layer depths in world units; missing entries retain depth 0. */
+  /** Session overrides in world units; omitted entries use the saved depth or 0. */
   layerDepths?:ReadonlyMap<string,number>;
 }
 export type AuthoredSpatialResult=
   |{status:'absent'}
   |{status:'occupied';value:unknown}
   |{status:'authored';config:AuthoredDisplayConfig;graph:AuthoredGraphProjection;projection:AuthoredSpatialProjection;
-    positions:ReadonlyMap<string,Position>;nodePositions:ReadonlyMap<string,Position>;unitScale:number;issues:AuthoredDisplayIssue[]};
+    positions:ReadonlyMap<string,Position>;nodePositions:ReadonlyMap<string,Position>;unitScale:number;issues:AuthoredDisplayIssue[];depthIssues:AuthoredLayerDepthIssue[]};
 
 /** Prepare a frozen view/graph snapshot and run ELK once for all author layers, including hidden ones. */
 export async function prepareAuthoredSpatial(input:PrepareAuthoredSpatialInput):Promise<PreparedAuthoredSpatial>{
@@ -56,6 +56,7 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
   const authored=projectAuthoredView(prepared.view,prepared.snapshot,options);
   if(authored.status!=='authored')throw Error('prepared authored view is no longer available');
   const {config,projection:graph,issues}=authored;
+  const savedDepths=inspectAuthoredLayerDepths(config);
   const layerIds=new Set(config.layers.map(layer=>layer.id));
   if(options.layerDepths!==undefined){
     if(!options.layerDepths||typeof options.layerDepths.entries!=='function')throw Error('layer depths must be a map');
@@ -64,7 +65,7 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
       if(typeof depth!=='number'||!Number.isFinite(depth))throw Error(`layer depth for ${id} must be finite`);
     }
   }
-  const depthOf=(layerId:string)=>options.layerDepths?.get(layerId)??0;
+  const depthOf=(layerId:string)=>options.layerDepths?.get(layerId)??savedDepths.depths.get(layerId)??0;
   const positions=new Map([...prepared.layout.positionsByRenderId].map(([id,point])=>[id,{...point}]));
   const nodePositions=new Map([...prepared.layout.nodePositions].map(([id,point])=>[id,{...point}]));
   const world=(point:Position,depth=0):Vec3=>[point.x*prepared.unitScale,-point.y*prepared.unitScale,depth];
@@ -111,5 +112,5 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
     transitionMap:Object.fromEntries(nodes.map(node=>[node.renderId,node.renderId])),level:'overview',semanticZoom:options.semanticZoom,
     layers:config.layers.map(layer=>({id:layer.id,label:layer.name,depth:depthOf(layer.id),weightTarget:layerVisible(layer.id,layer.visible)?1:0,semanticLevel:'overview'})),
     stems:[],researchCenter:center,detailCenters:{}};
-  return {status:'authored',config,graph,projection,positions,nodePositions,unitScale:prepared.unitScale,issues};
+  return {status:'authored',config,graph,projection,positions,nodePositions,unitScale:prepared.unitScale,issues,depthIssues:savedDepths.issues};
 }

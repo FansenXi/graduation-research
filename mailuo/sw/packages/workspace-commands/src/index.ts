@@ -176,6 +176,8 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
       nonempty(op.id,`${location}.id`);
       if(op.id==='__proto__')throw Error(`${location}.id is reserved`);
       if(op.type==='layer.move')integer(op.index,`${location}.index`,0);
+      if(op.type==='layer.depth.set'&&(typeof op.depth!=='number'||!Number.isFinite(op.depth)||Object.is(op.depth,-0)))
+        throw Error(`${location}.depth must be a finite JSON-preserving number`);
       if(op.type==='position.set'||op.type==='node-display.move')for(const coordinate of ['x','y'])
         if(typeof op[coordinate]!=='number'||!Number.isFinite(op[coordinate]))throw Error(`${location}.${coordinate} must be finite`);
       if(op.type==='node-display.move'){

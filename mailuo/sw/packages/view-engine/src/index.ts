@@ -5,6 +5,7 @@ import {AUTHORED_STYLES_KEY,inspectAuthoredStyles,introducedAuthoredStyleIssues,
 import {applyNodeDisplayMove} from './node-display-move.js';
 import type {NodeDisplayMoveOp} from './node-display-move-contract.js';
 import {setNodeDisplayPositions,type NodeDisplayPositionOp} from './node-display-position.js';
+import {setAuthoredLayerDepth,type LayerDepthSetOp} from './authored-layer-depth.js';
 export * from './authored-display.js';
 export * from './authored-styles.js';
 export * from './node-display-move.js';
@@ -12,9 +13,11 @@ export * from './initial-authored-layer.js';
 export * from './canvas-selection.js';
 export * from './node-display-position.js';
 export * from './cross-layer-relation-candidates.js';
+export * from './authored-layer-depth.js';
+export * from './authored-layer-navigation.js';
 export type {NodeDisplayMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
-export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayPositionOp
+export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayPositionOp|LayerDepthSetOp
   |{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
 export interface ViewSession {format:'mailuo-view-session';version:1;current:ViewDefinition;past:ViewDefinition[];future:ViewDefinition[];history:ViewRevision[];revision:number;}
 const copy=<T>(value:T)=>structuredClone(value);
@@ -46,6 +49,11 @@ export class ViewEditor {
         const current=inspectAuthoredDisplay(next);
         if(current.status!=='authored')throw Error('the view has no editable authored layers');
         next[AUTHORED_DISPLAY_KEY]=setNodeDisplayPositions(current.config,op);ids.push(...op.items.map(item=>item.id));
+      }
+      else if(op.type==='layer.depth.set'){
+        const current=inspectAuthoredDisplay(next);
+        if(current.status!=='authored')throw Error('the view has no editable authored layers');
+        next[AUTHORED_DISPLAY_KEY]=setAuthoredLayerDepth(current.config,op);ids.push(op.id);
       }
       else if(op.type==='layer.move'||op.type==='layer.remove'){
         const current=inspectAuthoredDisplay(next);
