@@ -3,6 +3,7 @@ import type {GraphSnapshot,ViewDefinition} from '../../../packages/core-model/sr
 import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,type PreparedAuthoredSpatial} from '../../../packages/spatial-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import type {PresentationConfig} from './presentation';
+import {captureWorkspaceProjection,type Workspace} from './workspace.js';
 
 type LayoutState={scope:string;prepared?:PreparedAuthoredSpatial;error?:string};
 
@@ -40,4 +41,34 @@ export function useAuthoredCanvas(
     return result.status==='authored'?result:undefined;
   },[prepared,visibility,selectedId]);
   return {scene,error:layout?.scope===scope?layout?.error:undefined};
+}
+
+type VersionedProjection=Awaited<ReturnType<typeof captureWorkspaceProjection>>;
+type VersionedLayout={scope:string;workspace:Workspace;revision:number;projection?:VersionedProjection;prepared?:PreparedAuthoredSpatial;error?:string};
+/** Read all projection inputs from one validated session; pass the app's edit revision. */
+export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,selectedId:string,revealLayerId?:string){
+  const [layout,setLayout]=useState<VersionedLayout>();
+  useEffect(()=>{
+    if(!scope||!workspace)return;
+    let active=true;
+    void (async()=>{
+      const projection=await captureWorkspaceProjection(workspace);
+      const prepared=await prepareAuthoredSpatial({view:projection.view,snapshot:projection.graph,presentation:projection.presentation});
+      if(active)setLayout({scope,workspace,revision,projection,prepared});
+    })().catch(error=>{if(active)setLayout({scope,workspace,revision,error:String(error)});});
+    return ()=>{active=false;};
+  },[scope,workspace,revision]);
+  const current=layout&&layout.scope===scope&&layout.workspace===workspace&&layout.revision===revision?layout:undefined;
+  const scene=useMemo(()=>{
+    if(!current?.prepared||!current.projection)return;
+    const inspection=inspectAuthoredDisplay(current.projection.view);
+    if(inspection.status!=='authored')return;
+    const config=inspection.config;
+    const result=composePreparedAuthoredSpatial(current.prepared,{selectedId,
+      useAuthoredLayerDepth:current.projection.formatVersion==='0.5.3',
+      sessionHiddenLayerIds:new Set(config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId).map(layer=>layer.id)),
+      sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId).map(layer=>layer.id))});
+    return result.status==='authored'?result:undefined;
+  },[current,selectedId,revealLayerId]);
+  return {scene,error:current?.error};
 }

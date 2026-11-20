@@ -2,7 +2,7 @@ import {encodeZip,decodeZip} from '../../archive-engine/src/index.js';
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,DomainSchema,ViewDefinition,DataOrganization,ID} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {WorkspaceEditor,validateGraphFieldReferences} from '../../command-engine/src/index.js';
-import {ViewEditor} from '../../view-engine/src/index.js';
+import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,ViewEditor} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../../context-engine/src/index.js';
 export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];contextVersions?:unknown[];/** Immutable source-text versions and citations; structure is validated by the workspace layer, exchange only preserves them. */sourceVersions?:unknown[];citations?:unknown[];organization?:DataOrganization;}
 export function exportPack(id:string,s:GraphSnapshot,schema:SchemaRegistry,views:ViewDefinition[]=[],contexts:unknown[]=[]):PortablePack{
@@ -239,6 +239,13 @@ async function validateExtendedWorkspace(raw:PortablePackV2|PortablePackV3,allow
   await validateExchange(raw.exchange);
   // Existing graph validation is used without changing the old importer's version contract.
   const imported=allowIncomplete?importPackData(raw,true):importPack({...raw,formatVersion:'0.5.1'});
+  if(allowIncomplete)for(const view of imported.views){
+    const display=inspectAuthoredDisplay(view);
+    if(display.status==='authored'){
+      const issues=inspectAuthoredLayerDepths(display.config).issues;
+      if(issues.length)throw Error(`view ${view.id}: invalid authored layer depth: ${JSON.stringify(issues)}`);
+    }
+  }
   validateGraphFieldReferences(imported.editor.snapshot,imported.editor.schema);
   const snapshot=imported.editor.snapshot;
   const refs={recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys())};
@@ -282,6 +289,11 @@ export async function migrateWorkspaceV2ToV3(value:unknown):Promise<PortablePack
     throw Error('named snapshot must be restored by the browser before migration');
   for(const relation of raw.relations)if(Object.hasOwn(relation,'mailuoRelationCompletion'))
     throw Error(`relation ${relation.id}: completion marker field is occupied by legacy data`);
+  for(const view of raw.views){
+    const display=inspectAuthoredDisplay(view);
+    if(display.status==='authored')for(const layer of display.config.layers)
+      if(Object.hasOwn(layer,AUTHORED_LAYER_DEPTH_KEY))throw Error(`view ${view.id}, layer ${layer.id}: depth field is occupied by legacy data`);
+  }
   const next={...structuredClone(raw),formatVersion:'0.5.3' as const};
   return (await decodeWorkspaceV3(JSON.stringify(next))).raw;
 }
@@ -294,6 +306,11 @@ export async function migrateWorkspaceV3ToV2(value:unknown):Promise<PortablePack
     throw Error('named snapshot must be restored by the browser before migration');
   if(raw.relations.some(relation=>Object.hasOwn(relation,'mailuoRelationCompletion')))
     throw Error('incomplete relations cannot be downgraded to V2');
+  for(const view of raw.views){
+    const display=inspectAuthoredDisplay(view);
+    if(display.status==='authored'&&display.config.layers.some(layer=>Object.hasOwn(layer,AUTHORED_LAYER_DEPTH_KEY)))
+      throw Error(`view ${view.id}: authored layer depth cannot be downgraded to V2`);
+  }
   const next={...structuredClone(raw),formatVersion:'0.5.2' as const};
   return (await decodeWorkspaceV2(JSON.stringify(next))).raw;
 }

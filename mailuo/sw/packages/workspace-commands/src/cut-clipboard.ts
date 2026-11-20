@@ -4,7 +4,7 @@ import {inspectAuthoredDisplay,previewNodeDisplayMove,ViewEditor,type NodeDispla
   type ViewOp,type ViewSession} from '../../view-engine/src/index.js';
 import {sameValue} from './value-equality.js';
 
-export type CutWorkspaceVersion='0.5.1'|'0.5.2';
+export type CutWorkspaceVersion='0.5.1'|'0.5.2'|'0.5.3';
 export interface CutClipboardSelection {projectId:string;workspaceVersion:CutWorkspaceVersion;viewId:string;displayIds:string[];}
 export interface CutPasteTarget {id:string;targetLayerId:string;x:number;y:number;duplicate?:'keep-both';}
 export type CutPasteConflict=(Exclude<NodeDisplayMoveConflict,{kind:'transition-same-layer'}>&{nodeDisplayId:string})|
@@ -31,7 +31,7 @@ function nonempty(value:unknown,label:string):asserts value is string{
   if(typeof value!=='string'||!value.trim())throw Error(`${label} must be a non-empty string`);
 }
 function workspaceVersion(value:unknown):asserts value is CutWorkspaceVersion{
-  if(value!=='0.5.1'&&value!=='0.5.2')throw Error(`unsupported workspace version for cut: ${String(value)}`);
+  if(value!=='0.5.1'&&value!=='0.5.2'&&value!=='0.5.3')throw Error(`unsupported workspace version for cut: ${String(value)}`);
 }
 function graphBaseline(graph:GraphSnapshot){
   if(!graph||!Number.isSafeInteger(graph.revision)||graph.revision<0||!(graph.records instanceof Map)||

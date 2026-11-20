@@ -2,7 +2,7 @@ import type {AuthoredDisplayConfig,AuthoredGraphProjection,ID,ViewDefinition} fr
 import {layoutAuthoredDisplays,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
 import {isDashedRelationStatus,presentationForView,resolveReviewWeight,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
-import {inspectAuthoredDisplay,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
+import {inspectAuthoredDisplay,inspectAuthoredLayerDepths,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
 import type {AuthoredSpatialEdge,AuthoredSpatialHub,AuthoredSpatialProjection,AuthoredSpatialRecord,SpatialConfig,SpatialVisuals,Vec3} from './types.js';
 
@@ -24,7 +24,9 @@ export interface AuthoredSpatialOptions extends AuthoredViewProjectionOptions {
   selectedNodeDisplayId?:string;
   focusIds?:readonly ID[];
   semanticZoom?:number;
-  /** Explicit author layer depths in world units; missing entries retain depth 0. */
+  /** Enable only for views from the same validated V3 workspace snapshot. */
+  useAuthoredLayerDepth?:boolean;
+  /** Explicit session overrides in world units; missing entries retain saved depth or 0. */
   layerDepths?:ReadonlyMap<string,number>;
 }
 export type AuthoredSpatialResult=
@@ -56,6 +58,8 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
   const authored=projectAuthoredView(prepared.view,prepared.snapshot,options);
   if(authored.status!=='authored')throw Error('prepared authored view is no longer available');
   const {config,projection:graph,issues}=authored;
+  const savedDepths=options.useAuthoredLayerDepth?inspectAuthoredLayerDepths(config):undefined;
+  if(savedDepths?.issues.length)throw Error(`invalid authored layer depth: ${JSON.stringify(savedDepths.issues)}`);
   const layerIds=new Set(config.layers.map(layer=>layer.id));
   if(options.layerDepths!==undefined){
     if(!options.layerDepths||typeof options.layerDepths.entries!=='function')throw Error('layer depths must be a map');
@@ -64,7 +68,7 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
       if(typeof depth!=='number'||!Number.isFinite(depth))throw Error(`layer depth for ${id} must be finite`);
     }
   }
-  const depthOf=(layerId:string)=>options.layerDepths?.get(layerId)??0;
+  const depthOf=(layerId:string)=>options.layerDepths?.get(layerId)??savedDepths?.depths.get(layerId)??0;
   const positions=new Map([...prepared.layout.positionsByRenderId].map(([id,point])=>[id,{...point}]));
   const nodePositions=new Map([...prepared.layout.nodePositions].map(([id,point])=>[id,{...point}]));
   const world=(point:Position,depth=0):Vec3=>[point.x*prepared.unitScale,-point.y*prepared.unitScale,depth];
