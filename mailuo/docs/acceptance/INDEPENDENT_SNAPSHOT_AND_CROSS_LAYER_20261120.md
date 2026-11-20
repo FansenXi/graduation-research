@@ -32,6 +32,18 @@ PR 远端 head 为 `465f031a56819601a7f9a1d7a011dec67085056e`；独立工作树�
 
 本候选尚未接入界面导航或持久化层深；不能将接口结果当作真实画布的跨层导航、图层焦点或保存重开验收。缺失来源数组的诊断问题已交由开发者修复，PR 暂不合入。
 
+### 新 head 复验
+
+PR #88 更新后的远端精确 head 为 `36351bba0559905e01c4a5c6268e7a51cab0b070`，GitHub 返回的完整树为 `33c9616ddae6b6b0693efa61651da6596ac7b8a6`。独立隔离工作树检出的本地提交 `514c572b55b02036f7c461ec5d638ce468d8a3a2` 具有同一个完整 Git 树；本次执行的是该树的构建结果。此前 `465f031` 的失败记录仍保留，不能用旧 head 的结论代替本次复验。
+
+构建内核后，7 项独立契约检查全部通过：[结果](independent-pr88/36351bb-tree-33c9616/results.json)。
+
+- 上述 `source:archive` 缺失时，相关 `relation:review` 不再生成候选，诊断指出 `source_ids` 和缺失的来源身份。[实际返回](independent-pr88/36351bb-tree-33c9616/missing-array-source-result.json)。空字符串、空值、数字条目及来源对象身份不匹配也分别产生诊断。
+- 普通 `tags` 数组包含不存在的 `source:not-a-reference` 时，两条关系候选仍正常返回，标签保持原值。该对照表明普通数组不会因内容形似来源 ID 而被当作来源引用。
+- 双向候选保持显示、参与者、角色和分支 ID；同一对象其他显示不继承关系。引文定位、隐藏状态、单值缺失来源诊断、显式层深和关系分支端点均符合所列预期；查询没有修改输入，也没有自动建立导航对应。
+
+调用方仍须保证 graph、schema、完整引文索引和来源版本来自同一一致修订；本接口没有共同修订信息，无法自行证明这些输入同源或索引完整。此复验只覆盖接口，界面导航、持久化层深与真实项目仍待验。
+
 ## 复现入口
 
 脚本位于 `sw/tests/browser/independent-snapshot-pr87.cjs` 和 `sw/tests/browser/independent-cross-layer-pr88.mjs`。将 `MAILUO_CANDIDATE_SW` 指向各候选的隔离 `sw` 目录，先运行其中的 `node node_modules/typescript/bin/tsc -p tsconfig.build.json`。快照脚本还需要在候选 `apps/web-react` 启动独立端口 Vite，设置 `MAILUO_BASE_URL`、`MAILUO_PLAYWRIGHT_MODULE`、`MAILUO_EDGE` 和一个全新的 `MAILUO_BROWSER_EVIDENCE` 目录；跨层脚本只需要候选目录和新的证据目录。两者从独立 QA 工作树的 `sw` 运行。脚本以 `wx` 防止覆盖已生成的快照证据。

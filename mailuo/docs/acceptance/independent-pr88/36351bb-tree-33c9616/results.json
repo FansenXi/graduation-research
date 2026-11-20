@@ -1,0 +1,33 @@
+{
+  "candidate": "D:/Grad/mailuo-v1-g1-independent-qa/_qa_pr88/mailuo/sw",
+  "results": [
+    {
+      "name": "identities roles and reverse focus",
+      "result": "PASS"
+    },
+    {
+      "name": "visibility and coordinate independence",
+      "result": "PASS"
+    },
+    {
+      "name": "missing direct source reference has a reason",
+      "result": "PASS"
+    },
+    {
+      "name": "missing source in source_ids is surfaced",
+      "result": "PASS"
+    },
+    {
+      "name": "ordinary tags array is not a source list",
+      "result": "PASS"
+    },
+    {
+      "name": "malformed and mismatched source array entries are reported",
+      "result": "PASS"
+    },
+    {
+      "name": "explicit layer depths and edge endpoints",
+      "result": "PASS"
+    }
+  ]
+}

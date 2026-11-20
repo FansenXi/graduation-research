@@ -13,6 +13,10 @@ const [{importPack},viewEngine,spatial]=await Promise.all([
   moduleAt('package-io/src/index.js'),moduleAt('view-engine/src/index.js'),moduleAt('spatial-engine/src/index.js'),
 ]);
 const input=JSON.parse(await readFile(new URL('../../../docs/acceptance/independent-editor-g1-evidence/b0035fd-v2/fixture.json',import.meta.url),'utf8'));
+// A normal string array deliberately contains a nonexistent source-looking ID;
+// unlike source_ids, its items must not be interpreted as source references.
+input.schema.relationTypes[0].fields.push({id:'tags',dataType:'array'});
+input.relations.find(item=>item.id==='relation:review').fields.tags=['source:not-a-reference','普通标签'];
 const legacy={...structuredClone(input),formatVersion:'0.5.1'};
 const {editor}=importPack(legacy),graph=editor.snapshot,schema=editor.schema;
 const view=structuredClone(input.views[0]);
@@ -49,7 +53,8 @@ await test('identities roles and reverse focus',()=>{
   assert.deepEqual(query('node:a:letters:alternate').candidates,[],'an unbound display cannot inherit a relation');
   const review=result.candidates.find(item=>item.relation.id==='relation:review');
   assert.deepEqual(review.relation.roles,{sender:['person:a'],recipient:['person:b'],author:['person:b']});
-  assert.deepEqual(review.relation.fields,{alias:'复核通信',source_id:'source:review',source_ids:['source:review','source:archive']});
+  assert.deepEqual(review.relation.fields,{alias:'复核通信',source_id:'source:review',source_ids:['source:review','source:archive'],
+    tags:['source:not-a-reference','普通标签']});
   assert.equal(review.evidence.citations[0].reference.id,'citation:review');
   assert.equal(review.evidence.citations[0].locatorCheck.state,'verified');
   assert.deepEqual(viewEngine.authoredLayerDestinations(config,'node:a:letters','enter'),[],
@@ -77,9 +82,32 @@ await test('missing source in source_ids is surfaced',async()=>{
   const result=query('node:a:letters',{graph:damaged});
   await writeFile(join(out,'missing-array-source-result.json'),JSON.stringify(result,null,2));
   const review=result.candidates.find(item=>item.relation.id==='relation:review');
-  assert.ok(!review||result.issues.some(item=>item.relationId==='relation:review')||
-    review.evidence.index.state==='invalid'||review.evidence.citations?.some(item=>item.locatorCheck.state==='invalid'),
-    'missing source:archive must be visible in diagnostics rather than silently returned as complete evidence');
+  assert.equal(review,undefined,'the affected relation must not become a candidate');
+  assert.ok(result.issues.some(item=>item.relationId==='relation:review'&&item.reason==='relation-invalid'&&
+    item.detail?.includes('source_ids')&&item.detail?.includes('source:archive')),'the issue must identify the missing reference');
+});
+await test('ordinary tags array is not a source list',()=>{
+  const result=query('node:a:letters');
+  assert.deepEqual(result.issues,[]);
+  const review=result.candidates.find(item=>item.relation.id==='relation:review');
+  assert.ok(review);
+  assert.deepEqual(review.relation.fields.tags,['source:not-a-reference','普通标签']);
+  assert.equal(graph.sources.has('source:not-a-reference'),false);
+});
+await test('malformed and mismatched source array entries are reported',()=>{
+  for(const invalid of ['',null,7]){
+    const damaged=structuredClone(graph);
+    damaged.relations.get('relation:review').fields.source_ids=['source:review',invalid];
+    const result=query('node:a:letters',{graph:damaged});
+    assert.equal(result.candidates.some(item=>item.relation.id==='relation:review'),false);
+    assert.ok(result.issues.some(item=>item.relationId==='relation:review'&&item.reason==='relation-invalid'&&
+      item.detail?.includes('source_ids')));
+  }
+  const damaged=structuredClone(graph);damaged.sources.get('source:archive').id='source:wrong';
+  const result=query('node:a:letters',{graph:damaged});
+  assert.equal(result.candidates.some(item=>item.relation.id==='relation:review'),false);
+  assert.ok(result.issues.some(item=>item.relationId==='relation:review'&&item.reason==='relation-invalid'&&
+    item.detail?.includes('source:archive')));
 });
 await test('explicit layer depths and edge endpoints',async()=>{
   const prepared=await spatial.prepareAuthoredSpatial({view,snapshot:graph});
