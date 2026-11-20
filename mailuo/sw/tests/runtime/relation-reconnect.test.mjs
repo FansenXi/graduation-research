@@ -70,6 +70,25 @@ test('a shared relation is explicitly split for one display and copies its citat
   assert.deepEqual(await commands.redoRelationReconnect(before,result.history),after);
 });
 
+test('split identities cannot bind pre-existing dangling displays or opaque citation references',async()=>{
+  const cases=[
+    w=>{const config=w.views[1].authoredDisplay;config.layers.push({id:'layer:orphan',name:'其他',visible:true});
+      config.relationDisplays.push({id:'display:orphan',relationId:'relation:reconnected',layerId:'layer:orphan',branches:[]});},
+    w=>{w.extension={futureReference:'citation:new'};},
+    w=>{w.extension={'citation:new':{unknown:true}};},
+  ];
+  for(const mutate of cases){
+    const before=workspace();mutate(before);const snapshot=structuredClone(before);
+    const plan=await commands.previewRelationReconnect(before,{...request,targetNodeDisplayId:'node:c:letters',split});
+    assert.equal(plan.canCommit,false,JSON.stringify(plan));assert.ok(plan.blockers.some(item=>/reserved|conflict/.test(item.kind)));
+    await assert.rejects(commands.stageRelationReconnect(before,plan),/unresolved/);assert.deepEqual(before,snapshot);
+  }
+  const collision=workspace(),op={...request,targetNodeDisplayId:'node:c:letters',
+    split:{relationId:'new:shared',citationIds:[{oldId:'citation:r',newId:'new:shared'}]}};
+  const plan=await commands.previewRelationReconnect(collision,op);
+  assert.equal(plan.canCommit,false);assert.ok(plan.blockers.some(item=>/reserved|conflict/.test(item.kind)));
+});
+
 test('an unshared relation changes its role in place while its citation identity is retained',async()=>{
   const before=workspace();before.views[0].authoredDisplay.relationDisplays.pop();
   const operation={...request,targetNodeDisplayId:'node:c:letters'},plan=await commands.previewRelationReconnect(before,operation);
