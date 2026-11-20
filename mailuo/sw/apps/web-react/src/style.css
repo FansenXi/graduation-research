@@ -169,3 +169,8 @@
 .relation-field-values div { display: grid; grid-template-columns: minmax(50px,auto) 1fr; gap: 8px; margin-bottom: 5px; }
 .relation-field-values dt { color: #a6b5c0; }
 .relation-field-values dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.relation-role { margin: 12px 0; padding: 10px; border: 1px solid #40505b; border-radius: 4px; }
+.relation-role h3 { margin: 0 0 7px; font-size: 13px; }
+.relation-role h3 small { color: #a6b5c0; font-weight: 400; }
+.relation-role-participants { list-style: none; margin: 0; padding: 0; }
+.relation-role-participants li { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: #d8e3e8; font-size: 12px; overflow-wrap: anywhere; }

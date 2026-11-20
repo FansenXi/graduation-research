@@ -50,6 +50,12 @@ function getName(record:RecordEntity|undefined,presentation:PresentationConfig=l
 function parseRoleIds(value:string|undefined):string[]{
   return (value??'').split(',').map(id=>id.trim()).filter(Boolean);
 }
+function roleLabel(role:string){return role==='source'?'起点':role==='target'?'终点':role;}
+function disambiguateOptions(list:readonly {id:string;label:string}[]){
+  const counts=new Map<string,number>();
+  for(const item of list)counts.set(item.label,(counts.get(item.label)??0)+1);
+  return list.map(item=>(counts.get(item.label)??0)>1?{...item,label:`${item.label} · ${item.id}`}:item);
+}
 function parseFieldValue(field:FieldDefinition,raw:string):unknown{
   if(raw.trim()==='')return field.required?'':undefined;
   switch(field.dataType){
@@ -773,8 +779,8 @@ function App(){
   };
   const selectedRecord=snapshot?.records.get(selected),selectedName=getName(selectedRecord,ws?.presentation),chosenType=types.find(x=>x.id===typeId),chosenRelation=relationTypes.find(x=>x.id===relationType);
   const fieldReferences=useMemo(()=>({
-    'source-reference':[...snapshot?.sources.values()??[]].map(source=>({id:source.id,label:String(source.title??source.id)})),
-    'record-reference':[...snapshot?.records.values()??[]].map(record=>({id:record.id,label:getName(record,ws?.presentation)||record.id})),
+    'source-reference':disambiguateOptions([...snapshot?.sources.values()??[]].map(source=>({id:source.id,label:String(source.title??source.id)}))),
+    'record-reference':disambiguateOptions([...snapshot?.records.values()??[]].map(record=>({id:record.id,label:getName(record,ws?.presentation)||record.id}))),
   }),[snapshot,ws?.presentation]);
   function referencesFor(field:FieldDefinition){
     if(field.dataType==='source-reference'||field.dataType==='record-reference')return fieldReferences[field.dataType];
@@ -800,24 +806,29 @@ function App(){
       return;
     }
     if(!id)return;
+    addRelationParticipant(activeRelationRole,id);
+  }
+  function addRelationParticipant(role:string,id:string){
+    const rule=chosenRelation?.roles[role];
     const record=snapshot?.records.get(id);
-    if(!record){
+    if(!record||!rule){
       setNotice('请选择一个知识记录作为关系端点');
       return;
     }
     const label=getName(record,ws?.presentation)||id;
-    if(relationRolePick.allowedTypes?.length&&!relationRolePick.allowedTypes.includes(record.typeId)){
-      setNotice(`「${label}」的类型不符合「${activeRelationRole}」角色要求`);
+    if(rule.allowedTypes?.length&&!rule.allowedTypes.includes(record.typeId)){
+      setNotice(`「${label}」的类型不符合「${roleLabel(role)}」角色要求`);
       return;
     }
-    const ids=parseRoleIds(relRoles[activeRelationRole]);
+    const ids=parseRoleIds(relRoles[role]);
     if(ids.includes(id))return;
-    if(relationRolePick.max!==undefined&&ids.length>=relationRolePick.max&&relationRolePick.max!==1){
-      setNotice(`「${activeRelationRole}」角色最多可选 ${relationRolePick.max} 个记录`);
+    if(rule.max!==undefined&&ids.length>=rule.max&&rule.max!==1){
+      setNotice(`「${roleLabel(role)}」角色最多可选 ${rule.max} 个记录`);
       return;
     }
-    setRelRoles(previous=>({...previous,[activeRelationRole]:relationRolePick.max===1?id:[...ids,id].join(', ')}));
-    setNotice(`已为「${activeRelationRole}」选择「${label}」`);
+    setRelRoles(previous=>({...previous,[role]:rule.max===1?id:[...ids,id].join(', ')}));
+    setSharedReview(undefined);
+    setNotice(`已为「${role}」选择「${label}」`);
   }
   const alternatePack=corpusSwitch();
   const semanticConfig=authoredConfig?undefined:ws?.view.semanticProjection as SemanticConfig|undefined;
@@ -1337,9 +1348,29 @@ function App(){
           setRelRoles({});
           setRelationValues({});
         }}>{relationTypes.map(t=><option key={t.id} value={t.id}>{t.label??t.id}</option>)}</select></label>
-        {Object.entries(chosenRelation?.roles??{}).map(([role,rule])=><div className="relation-role" key={role}>
-          <label className="field">{role} · {rule.min}–{rule.max??'不限'} 个记录 ID
-            <input value={relRoles[role]??''} placeholder="多个 ID 用逗号分隔" onChange={e=>{
+        {Object.entries(chosenRelation?.roles??{}).map(([role,rule])=>{
+          const participants=parseRoleIds(relRoles[role]);
+          const title=roleLabel(role);
+          const limit=`${rule.min}–${rule.max??'不限'}`;
+          return <section className="relation-role" key={role} aria-label={`${title}参与者`}>
+          <h3>{title} <small>{limit} 个记录</small></h3>
+          {participants.length>0&&<ul className="relation-role-participants">{participants.map((id,index)=>{
+            const record=snapshot?.records.get(id),name=getName(record,ws?.presentation)||id;
+            return <li key={JSON.stringify([id,index])}><span>{record?name:`找不到 · ${id}`}</span>
+              <button type="button" className="zoom-chip" aria-label={`移除${title}「${name}」`} onClick={()=>{
+                setRelRoles(old=>({...old,[role]:participants.filter((_,position)=>position!==index).join(', ')}));
+                setSharedReview(undefined);
+              }}>移除</button>
+            </li>;
+          })}</ul>}
+          <label className="field">选择{title}记录<select value="" onChange={e=>{if(e.target.value)addRelationParticipant(role,e.target.value);}}>
+            <option value="">选择已有记录</option>
+            {fieldReferences['record-reference'].filter(record=>!participants.includes(record.id)&&
+              (!rule.allowedTypes?.length||rule.allowedTypes.includes(snapshot?.records.get(record.id)?.typeId??''))).map(record=>
+              <option key={record.id} value={record.id}>{record.label}</option>)}
+          </select></label>
+          <label className="field">按 ID 输入{title}
+            <input aria-label={`${role} · ${limit} 个记录 ID`} value={relRoles[role]??''} placeholder="多个 ID 用逗号分隔" onChange={e=>{
               const value=e.target.value;
               setRelRoles(old=>({...old,[role]:value}));
               setSharedReview(undefined);
@@ -1348,7 +1379,8 @@ function App(){
           <button type="button" className="zoom-chip" aria-label={`在画布选择：${role}`} aria-pressed={activeRelationRole===role}
             onClick={()=>setActiveRelationRole(current=>current===role?null:role)}>在画布选择</button>
           {activeRelationRole===role&&<p className="help relation-pick-hint">在画布上点选记录，再按 Esc 退出。</p>}
-        </div>)}
+          </section>;
+        })}
         {chosenRelation?.fields?.map(f=><FieldInput key={f.id} field={f} references={referencesFor(f)} value={relationValues[f.id]??''} onChange={v=>{
           setRelationValues(old=>({...old,[f.id]:v}));setSharedReview(undefined);
         }}/>)}
