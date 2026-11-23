@@ -33,6 +33,7 @@ async function run(){
         displays:[{nodeDisplayId:'node:a:letters',style:{shape:'square',stroke:'#abcdef'}},{nodeDisplayId:'node:c:people',style:{shape:'circle'}}]},
       edge:{defaults:{color:'#111111',widthPx:1},layers:[{layerId:'layer:people',style:{widthPx:8}}],rules:[],
         displays:[{displayId:'display:letter:letters',style:{color:'#123456'},branches:[{branchId:'sender',style:{line:'dashed'}}]}]}};
+    if(process.env.COPY_CONFLICT==='1')fixture.views[0].authoredStyles.node.displays.push({nodeDisplayId:'node:a:people',style:{shape:'diamond',fill:'#246810'}});
   }
   if(process.env.COPY_CITATION==='1'){
     fixture.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'甲乙来信'}]}];
@@ -122,9 +123,18 @@ async function run(){
       for(const item of old.authoredStyles.edge.displays)assert.deepEqual(next.authoredStyles.edge.displays.find(n=>n.displayId===item.displayId),item);
       assert.equal(copied.relations.filter(r=>!before.relations.some(old=>old.id===r.id)).length,1);
       const copiedNodes=next.authoredDisplay.nodeDisplays.filter(n=>!old.authoredDisplay.nodeDisplays.some(item=>item.id===n.id));
-      assert.deepEqual(copiedNodes.map(n=>n.entityId).sort(),['person:a','person:b']);
-      assert.deepEqual(next.authoredStyles.node.displays.find(n=>n.nodeDisplayId===copiedNodes.find(n=>n.entityId==='person:a').id).style,
-        old.authoredStyles.node.displays.find(n=>n.nodeDisplayId==='node:a:letters').style);
+      if(process.env.COPY_CONFLICT==='1'){
+        assert.deepEqual(copiedNodes.map(n=>n.entityId),['person:b']);
+        assert.deepEqual(next.authoredStyles.node.displays.find(n=>n.nodeDisplayId==='node:a:people'),
+          old.authoredStyles.node.displays.find(n=>n.nodeDisplayId==='node:a:people'));
+        const relation=copied.relations.find(r=>!before.relations.some(item=>item.id===r.id));
+        const display=next.authoredDisplay.relationDisplays.find(d=>d.relationId===relation.id);
+        for(const branch of display.branches)assert.equal(branch.nodeDisplayId,branch.participantId==='person:a'?'node:a:people':copiedNodes[0].id);
+      }else{
+        assert.deepEqual(copiedNodes.map(n=>n.entityId).sort(),['person:a','person:b']);
+        assert.deepEqual(next.authoredStyles.node.displays.find(n=>n.nodeDisplayId===copiedNodes.find(n=>n.entityId==='person:a').id).style,
+          old.authoredStyles.node.displays.find(n=>n.nodeDisplayId==='node:a:letters').style);
+      }
     }
     if(evidence){fs.writeFileSync(path.join(evidence,'before.json'),JSON.stringify(before,null,2));fs.writeFileSync(path.join(evidence,'copied.json'),JSON.stringify(copied,null,2));}
     if(process.env.COPY_FULL==='1'){
