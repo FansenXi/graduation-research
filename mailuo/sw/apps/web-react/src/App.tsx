@@ -1758,9 +1758,13 @@ function App(){
     if(pendingDragPositions.current){setNotice('请等待上一次布局更新完成。');return true;}
     try{
       const selectedItems=canvasSelectionRef.current;
-      const selectedHit=selectedItems.some(item=>renderIdForSelection(item)===renderId);
       const selectedDisplay=resolveSelectedDisplay(authoredCanvas.scene.graph.nodes,{recordId,renderId});
-      const chosenItems=selectedHit?selectedItems:[{recordId,renderId,...(selectedDisplay?{nodeDisplayId:selectedDisplay.nodeDisplayId}:{})}];
+      if(!selectedDisplay)throw Error('按下的节点显示当前不可用。');
+      const hitIndex=selectedItems.findIndex(item=>item.recordId===recordId&&renderIdForSelection(item)===renderId&&
+        (!item.nodeDisplayId||item.nodeDisplayId===selectedDisplay.nodeDisplayId));
+      const selectedHit=hitIndex!==-1;
+      const hit={recordId,renderId,nodeDisplayId:selectedDisplay.nodeDisplayId};
+      const chosenItems=selectedHit?selectedItems.map((item,index)=>index===hitIndex?hit:item):[hit];
       const chosen=chosenItems.map(item=>{
         const node=resolveSelectedDisplay(authoredCanvas.scene!.graph.nodes,item);
         if(!node)throw Error('部分选中节点当前不可见，请先显示其所在图层。');
@@ -1774,7 +1778,8 @@ function App(){
       }
       const ids=chosen.map(node=>node.nodeDisplayId);
       planNodeDisplayOffset(ws.view,ids,baseByDisplay,{x:0,y:0});
-      if(!selectedHit){canvasSelectionRef.current=chosenItems;setCanvasSelection(chosenItems);setSelected(recordId);setSelectedNodeRenderId(renderId);}
+      canvasSelectionRef.current=chosenItems;setCanvasSelection(chosenItems);
+      const lead=chosenItems.at(-1)!;setSelected(lead.recordId);setSelectedNodeRenderId(lead.renderId);
       canvasDragSession.current={start:{...point},nodeDisplayIds:ids,renderIds:chosen.map(node=>node.renderId),
         baseByDisplay,baseByRender:new Map(authoredCanvas.scene.positions),
         workspaceToken:JSON.stringify([ws.editor.exportSession(),ws.viewEditor.exportSession()]),delta:{x:0,y:0}};
