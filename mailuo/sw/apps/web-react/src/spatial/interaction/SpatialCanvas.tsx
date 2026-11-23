@@ -587,14 +587,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(!props.temporaryNavigation&&levelRef.current!==overviewLevelRef.current&&props.selectedId)navigator.noteFocus(props.selectedId);
   },[props.selectedId,props.temporaryNavigation,navigator,overviewLevel]);
 
-  useEffect(()=>{
-    if(props.qualityTier==='2d')reportFallback('quality-2d');
-    else if(fallbackRef.current==='quality-2d'){
-      fallbackRef.current=null;
-      setFallback(null);
-    }
-  },[props.qualityTier,reportFallback]);
-
   // ------------------------------------------------------------------ semantic level hysteresis + per-frame publishing
 
   const requestLevel=useCallback((nextLevel:string,enter:boolean)=>{
@@ -718,6 +710,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     canvas.dataset.spatialCanvas='1';
     const onLost=(event:Event)=>{
       event.preventDefault();
+      // A disposed canvas can report context loss after React has removed it.
+      if(!canvas.isConnected||glRef.current!==gl)return;
       errorsRef.current.push('webgl-context-lost');
       reportFallback('webgl-context-lost');
     };
@@ -969,8 +963,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
   const handleSetQuality=useCallback((tier:QualityTier)=>{
     propsRef.current.onQualityChange(tier);
-    if(tier==='2d')reportFallback('quality-2d');
-  },[reportFallback]);
+  },[]);
 
   const handleToggleReducedMotion=useCallback((value?:boolean)=>{
     setReducedOverride(previous=>value??!(previous??(propsRef.current.reducedMotion||osReducedMotion)));
@@ -1039,12 +1032,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         focus:handleFocus,
         setQuality:handleSetQuality,
         setRenderer:mode=>{
-          if(mode==='2d'){
-            api.mode='2d';
-            reportFallback('renderer-2d');
-          }else{
-            api.mode='3d';
-          }
+          propsRef.current.onRendererChange?.(mode);
         },
         setMotion:partial=>{motionStore.update(partial);},
         setViewOffset:handleSetViewOffset,
@@ -1089,7 +1077,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
   // ------------------------------------------------------------------ render
 
-  const showCanvas=props.qualityTier!=='2d'&&!fallback;
+  const showCanvas=!fallback;
 
   return <div
     className="spatial-canvas-host"
@@ -1186,10 +1174,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     />}
 
     {fallback&&<div className="spatial-fallback" role="alert" data-spatial-fallback="1">
-      <p>{fallback==='quality-2d'
-        ?'三维画布已切换到二维降级模式。'
-        :'三维渲染不可用：'+(fallback==='webgl-context-lost'?'WebGL 上下文丢失，可切换到二维模式继续浏览。':fallback)}</p>
-      <button type="button" className="primary" onClick={()=>propsRef.current.onFallback(fallback)}>切换到二维模式</button>
+      <p>三维画布暂不可用</p>
     </div>}
   </div>;
 }

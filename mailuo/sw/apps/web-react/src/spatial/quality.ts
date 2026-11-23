@@ -12,8 +12,7 @@ export function webglSupport():{webgl2:boolean;webgl:boolean}{
 }
 
 export function defaultQualityTier(input:{reducedMotion:boolean;forced?:QualityTier|null;deviceMemory?:number;hardwareConcurrency?:number;webgl?:boolean}):QualityTier{
-  if(input.forced)return input.forced;
-  if(input.webgl===false)return '2d';
+  if(input.forced&&input.forced!=='2d')return input.forced;
   // The refined 'lite' rendering (no post-processing, restrained lines) is the product default;
   // the former 'full' tier was removed because its DOF/bloom pass hurt legibility.
   return 'lite';
@@ -26,9 +25,7 @@ export function qualitySettings(tier:QualityTier,dpr:number):QualitySettings{
 }
 
 export function shouldDowngrade(tier:QualityTier,stats:FrameStats):QualityTier|null{
-  if(tier==='2d')return null;
-  if(stats.frames<30)return null;
-  if(stats.p95>34||stats.fps<28)return '2d';
+  // Frame rate never changes the author's selected rendering mode.
   return null;
 }
 

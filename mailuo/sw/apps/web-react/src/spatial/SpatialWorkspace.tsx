@@ -3,7 +3,7 @@ import type {SpatialWorkspaceProps, FrameStats, QualityTier, SpatialHandle} from
 import {buildSpatialAdapter} from './spatial-adapter.js';
 import {SpatialCanvas} from './interaction/SpatialCanvas.js';
 import {useMotionConfig,useReducedMotion} from './motion-config.js';
-import {defaultQualityTier, qualitySettings, readForcedQuality, shouldDowngrade, webglSupport} from './quality.js';
+import {defaultQualityTier, readForcedQuality, webglSupport} from './quality.js';
 import type {SpatialAdapterResult} from './contracts.js';
 import {buildAuthoredCanvasEdgeStyles} from '../authored-edge-styles.js';
 import {authoredNodeLabel,authoredNodeLabelStage} from '../authored-node-styles.js';
@@ -16,22 +16,22 @@ function layerLabel(adapter:SpatialAdapterResult,level:string):string{
 }
 
 /**
- * Three-dimensional workspace shell: owns quality tiering, adapter composition and the 2D
- * fallback. Camera / gesture / WebGL details live in `interaction/` and `scene/`.
+ * Three-dimensional workspace shell: owns adapter composition and retryable rendering faults.
+ * Camera / gesture / WebGL details live in `interaction/` and `scene/`.
  */
 export function SpatialWorkspace(props:SpatialWorkspaceProps){
   const motion=useMotionConfig();
   const reducedMotion=useReducedMotion();
-  const webgl=useMemo(()=>webglSupport(),[]);
+  const [attempt,setAttempt]=useState(0);
+  const webgl=useMemo(()=>webglSupport(),[attempt]);
   const forcedTier=useMemo(()=>readForcedQuality(),[]);
   const [qualityTier,setQualityTier]=useState<QualityTier>(()=>defaultQualityTier({reducedMotion,forced:forcedTier,...webgl}));
   const [fallback,setFallback]=useState<string|null>(null);
   const [adapterError,setAdapterError]=useState<string|null>(null);
   const [stats,setStats]=useState<FrameStats|null>(null);
   const handleRef=useRef<SpatialHandle|null>(null);
+  const previousAdapter=useRef<{scope:string|undefined;value:SpatialAdapterResult}|undefined>(undefined);
   const relationIds=useMemo(()=>new Set(props.relations.map(relation=>relation.id)),[props.relations]);
-
-  const quality=useMemo(()=>qualitySettings(qualityTier,typeof window==='undefined'?1:window.devicePixelRatio||1),[qualityTier]);
 
   // Styles can change independently of the prepared geometry; never re-run layout just to render them.
   const authoredStyles=useMemo(()=>{
@@ -41,6 +41,10 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
   },[props.view,props.records,props.relations,props.roleName,!!props.authoredProjection]);
 
   const adapter=useMemo(()=>{
+    // Keep the same WebGL canvas mounted while a new projection is prepared. The parent
+    // hides and disables it during this interval, and never reuses it for another scope.
+    const previous=previousAdapter.current;
+    if(props.projectionPending)return previous&&previous.scope===props.viewScopeId?previous.value:null;
     try{
       if(authoredStyles?.error)throw Error(`作者样式无法解析：${authoredStyles.error}`);
       const result=buildSpatialAdapter({
@@ -78,12 +82,13 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
         if(authoredStyles.value.issues)result.warnings.push(`${authoredStyles.value.issues} 项作者样式目标需要检查`);
       }
       setAdapterError(null);
+      previousAdapter.current={scope:props.viewScopeId,value:result};
       return result;
     }catch(error){
       setAdapterError(String(error));
       return null;
     }
-  },[props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.records,props.relations,props.selectedId,props.level,props.semanticZoom,authoredStyles]);
+  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.records,props.relations,props.selectedId,props.level,props.semanticZoom,authoredStyles,attempt]);
 
 
   useEffect(()=>{
@@ -95,35 +100,23 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
     props.onFallback(reason);
   },[props]);
 
-  const qualityWatchRef=useRef({startedAt:typeof performance!=='undefined'?performance.now():0,badWindows:0});
   const onStats=useCallback((next:FrameStats)=>{
     setStats(next);
     props.onStats?.(next);
-    if(forcedTier||qualityTier==='2d')return;
-    // A tier change is only justified by a *sustained* overload: the first seconds include shader
-    // compilation, dof warm-up and label layout, which would otherwise demote good hardware.
-    const watch=qualityWatchRef.current;
-    const elapsed=performance.now()-watch.startedAt;
-    if(elapsed<3000)return;
-    const overloaded=next.frames>=60&&next.p95>26&&next.fps<52;
-    watch.badWindows=overloaded?watch.badWindows+1:0;
-    if(watch.badWindows<3)return;
-    watch.badWindows=0;
-    const downgrade=shouldDowngrade(qualityTier,next);
-    if(downgrade)setQualityTier(downgrade);
-  },[forcedTier,qualityTier,props]);
+  },[props]);
+  const retry=()=>{setFallback(null);setAdapterError(null);setAttempt(value=>value+1);};
 
   if(adapterError){
     return <div className="spatial-fallback" data-spatial-fallback="adapter" role="alert">
-      <p>三维视图无法装载：{adapterError}</p>
-      <button type="button" className="primary" onClick={()=>props.onFallback(adapterError)}>切换到二维模式</button>
+      <p>三维画布暂不可用</p>
+      <button type="button" className="primary" onClick={retry}>重试</button>
     </div>;
   }
 
   if(fallback||!webgl.webgl){
     return <div className="spatial-fallback" data-spatial-fallback="webgl" role="alert">
-      <p>三维渲染不可用：{fallback??'WebGL 不可用'}。知识浏览、选择与编辑可继续在二维模式完成。</p>
-      <button type="button" className="primary" onClick={()=>props.onFallback(fallback??'WebGL 不可用')}>切换到二维模式</button>
+      <p>三维画布暂不可用</p>
+      <button type="button" className="primary" onClick={retry}>重试</button>
     </div>;
   }
 
@@ -132,7 +125,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
   }
 
   return <div className="spatial-workspace" data-quality={qualityTier}>
-    <SpatialCanvas
+    <SpatialCanvas key={attempt}
       viewScopeId={props.viewScopeId}
       temporaryNavigation={props.temporaryNavigation}
       adapter={adapter}
@@ -163,7 +156,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       onSemanticZoom={props.onSemanticZoom}
       onLayerZoomInput={props.onLayerZoomInput}
       onLevelChange={props.onLevelChange}
-      onQualityChange={setQualityTier}
+      onQualityChange={tier=>setQualityTier(tier==='2d'?'lite':tier)} onRendererChange={props.onRendererChange}
       onStats={onStats}
       onFallback={onFallback}
     />

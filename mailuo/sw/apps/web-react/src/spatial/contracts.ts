@@ -286,11 +286,13 @@ export interface SpatialCanvasProps {
   onQualityChange:(tier:QualityTier)=>void;
   onStats?:(stats:FrameStats)=>void;
   onFallback:(reason:string)=>void;
+  onRendererChange?:(mode:RendererMode)=>void;
   onReady?:()=>void;
 }
 
 export interface SpatialWorkspaceProps {
   viewScopeId?:string;
+  projectionPending?:boolean;
   temporaryNavigation?:boolean;
   onReady?:()=>void;
   resolveMacroTarget?:(recordId:string)=>string|undefined;
@@ -327,6 +329,7 @@ export interface SpatialWorkspaceProps {
   onLayerZoomInput?:(factor:number)=>void;
   onLevelChange:(level:string)=>void;
   onFallback:(reason:string)=>void;
+  onRendererChange?:(mode:RendererMode)=>void;
   onStats?:(stats:FrameStats)=>void;
 }
 

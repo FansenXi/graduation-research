@@ -58,7 +58,7 @@ import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} f
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,createAuthoredLayerWithDepth,createInitialAuthoredLayer,inspectAuthoredDisplay,inspectAuthoredStyles,planNodeDisplayOffset,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
-import {readForcedRenderer,webglSupport} from './spatial/quality';
+import {readForcedRenderer} from './spatial/quality';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,RendererMode,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
 import './style.css';
 
@@ -542,14 +542,13 @@ function App(){
     const forced=readForcedRenderer();
     if(forced)return forced;
     try{const stored=window.localStorage.getItem('mailuo.renderer.v1');if(stored==='2d'||stored==='3d')return stored;}catch{/* storage unavailable */}
-    return webglSupport().webgl?'3d':'2d';
+    return '3d';
   });
   const [narrow,setNarrow]=useState<boolean>(()=>typeof window!=='undefined'&&window.innerWidth<720);
   useEffect(()=>{const onResize=()=>setNarrow(window.innerWidth<720);window.addEventListener('resize',onResize);return()=>window.removeEventListener('resize',onResize);},[]);
   const switchRenderer=(next:RendererMode)=>{
     if(next===renderer)return;
     setSpatialReady(false);
-    if(next==='3d'&&!webglSupport().webgl){setNotice('当前浏览器不支持 WebGL，无法进入三维模式');return;}
     setRenderer(next);
     try{window.localStorage.setItem('mailuo.renderer.v1',next);}catch{/* ignore */}
     if(next==='3d')setZoom(.52);
@@ -732,13 +731,11 @@ function App(){
     autoSaveTimer.current=timer;
     return ()=>clearTimeout(timer);
   },[ws,revision,shared,projectReadOnly,workspaceCacheKey]);
-  // A browser without WebGL must not silently lose the 3D capability notice.
-  useEffect(()=>{if(webglSupport().webgl||readForcedRenderer())return;setNotice('当前浏览器缺少 WebGL，已使用二维模式；三维渲染不可用。');},[]);
   // Keep a minimal debug surface in 2D mode so acceptance scripts can observe the renderer mode.
   useEffect(()=>{
     if(renderer!=='2d')return;
     const to2d=()=>{setRenderer('2d');};
-    const to3d=()=>{if(webglSupport().webgl)setRenderer('3d');};
+    const to3d=()=>{setRenderer('3d');};
     (window as unknown as {__spatialDebug?:unknown}).__spatialDebug={
       version:1,ready:true,mode:'2d',snapshot:()=>null,errors:[],
       actions:{
@@ -802,6 +799,7 @@ function App(){
   const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal);
   const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
+  const spatialProjectionPending=renderer==='3d'&&!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
   useEffect(()=>{
     const pending=pendingDragPositions.current,scene=authoredCanvas.scene;
     if(!pending)return;
@@ -2620,7 +2618,7 @@ function App(){
     const layer=authoredConfig?.nodeDisplays.find(node=>node.id===item.nodeDisplayId)?.layerId;
     if(layer)layerSelectionCounts.set(layer,(layerSelectionCounts.get(layer)??0)+1);
   }
-  return <div className="workspace">
+  return <div className="workspace" inert={spatialProjectionPending&&!versionedCanvas.error?true:undefined}>
     <header className="bar" inert={relationChoiceBusy||!!participantReview?true:undefined}><div className="brand">{shared?'脉络':<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络</button>} <span>{shared?'共享工作区':'ATLAS / 0.5'}</span></div><nav className="toolbar" aria-label="工作模式">
       {import.meta.env.DEV&&<button type="button" aria-pressed={inspectOpen} disabled={!ws} onClick={()=>setInspectOpen(value=>!value)}>诊断模式</button>}
@@ -2741,9 +2739,9 @@ function App(){
       <button type="button" onClick={()=>void confirmParticipantEdit()}>确认修改</button>{' '}
       <button type="button" onClick={()=>setParticipantReview(undefined)}>取消</button>
     </section>}
-    <main className="canvas-frame" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
+    <main className="canvas-frame" inert={projectPreparing||relationChoiceBusy||!!participantReview||spatialProjectionPending?true:undefined} data-projection-pending={spatialProjectionPending?'true':undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
       data-creating-node={canvasCreateMode?'true':undefined} data-placing-node={placement?'true':undefined}>{ws&&projection&&(!empty||canvasCreateMode)?(renderer==='3d'
-      ?<SpatialWorkspace
+      ?<SpatialWorkspace key={workspaceCacheKey} projectionPending={spatialProjectionPending}
         viewScopeId={viewScopeId}
         temporaryNavigation={!!reveal}
         controls={spatialControls}
@@ -2778,10 +2776,11 @@ function App(){
         onSemanticZoom={onSpatialZoom}
         onLayerZoomInput={handleSpatialLayerZoomInput}
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
-        onFallback={reason=>{setRenderer('2d');try{window.localStorage.setItem('mailuo.renderer.v1','2d');}catch{/* ignore */}setNotice(`三维渲染不可用：${reason}；已切换到二维模式`);}}
+        onFallback={()=>setSpatialReady(false)} onRendererChange={switchRenderer}
       />
       :<CanvasAtlas key={viewScopeId} ws={ws} projection={projection} view={atlasView??ws.view} displayPositions={currentCanvasPositions} displayLabels={authoredLabels} authoredStyles={canvasStyles?.value?.styles} authoredNodeStyles={authoredNodeStyles?.value?.styles} zoom={zoom} onZoom={onAtlasZoom} selected={selected} selectedNodeRenderId={focusedNodeRenderId} selectedNodeRenderIds={selectedCanvasRenderIds} onSelect={selectCanvasRecord} placement={placement} blankCreation={blankCreation} nodeDrag={canvasNodeDrag} positionEditorOpen={mode==='position'||canvasLinkMode||canvasMoveMode||canvasCreateMode} selectedRelationId={selectedRelationId} selectedRelationRenderId={selectedRelationRenderId} onSelectRelation={pickingRelationRole||canvasLinkMode?undefined:selectCanvasRelation} controls={atlas} dimContext={!!scopedSection}/>)
       :!ws?<div className="loading">正在装载知识网络…</div>:null}
+      {spatialProjectionPending&&<div className="spatial-loading" role={versionedCanvas.error?'alert':'status'}>{versionedCanvas.error?'图层布局未完成：'+versionedCanvas.error:'正在更新三维画布…'}</div>}
       {authoredCanvas.error&&<div className="spatial-warnings" role="alert">图层布局未完成：{authoredCanvas.error}</div>}
       {authoredNodeStyles?.error&&<div className="spatial-warnings" role="alert">节点样式无法读取：{authoredNodeStyles.error}</div>}
       {canvasCreateMode&&!canvasCreateDraft&&<div className="canvas-create-hint" role="status">点击图层空白处建点 · Esc 退出</div>}
