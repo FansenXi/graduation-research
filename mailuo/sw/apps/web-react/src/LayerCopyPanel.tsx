@@ -91,7 +91,7 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
           新显示继承目标图层样式和规则，并保留原显示及分支的单独样式。目标图层原有样式不变；复用已有显示时保留其样式。
         </p>}
         {[...choices].map(([sourceId,ids])=><label className="field" key={sourceId}>{displayName(sourceId)} 已有相同对象或同名对象
-          <select value={resolutions[sourceId]?JSON.stringify(resolutions[sourceId]):''} onChange={event=>{
+          <select disabled={busy} value={resolutions[sourceId]?JSON.stringify(resolutions[sourceId]):''} onChange={event=>{
             const value=event.target.value;
             setResolutions(previous=>{const next={...previous};if(value)next[sourceId]=JSON.parse(value) as NonNullable<SelectedLayerCopyInput['resolutions']>[string];else delete next[sourceId];return next;});
             setNeedsPreview(true);
@@ -108,7 +108,7 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
             conflict.kind==='identity-merge-not-supported'?'暂不支持把不同对象合并为同一对象，请保留两条。':
             conflict.kind==='position-metadata-not-supported'?'原位置包含额外信息，暂不能自动安排副本位置。':
             '某个层间对应的两端会进入同一层，暂不能复制。'}
-            {conflict.kind==='identity-merge-not-supported'&&<button type="button" onClick={()=>{
+            {conflict.kind==='identity-merge-not-supported'&&<button type="button" disabled={busy} onClick={()=>{
               setResolutions(previous=>({...previous,[conflict.sourceDisplayId]:{kind:'keep-both'}}));setNeedsPreview(true);
             }}>保留两条</button>}
           </p>)}
