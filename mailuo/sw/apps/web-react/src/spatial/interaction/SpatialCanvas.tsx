@@ -70,7 +70,7 @@ interface SpatialDebugExtras {
 }
 type DebugSnapshot=SpatialRuntimeSnapshot&SpatialDebugExtras;
 
-/** Catches renderer initialisation errors (driver / context failures) and routes them to the 2D fallback. */
+/** Catches renderer initialisation errors and presents a retryable 3D fault. */
 class CanvasErrorBoundary extends Component<{onError:(reason:string)=>void;children:ReactNode},{failed:boolean}>{
   state={failed:false};
   static getDerivedStateFromError(){return {failed:true};}
@@ -1031,9 +1031,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         returnToEntry:handleReturnToEntry,
         focus:handleFocus,
         setQuality:handleSetQuality,
-        setRenderer:mode=>{
-          propsRef.current.onRendererChange?.(mode);
-        },
+        setRenderer:()=>{/* Old renderer requests cannot switch away from 3D. */},
         setMotion:partial=>{motionStore.update(partial);},
         setViewOffset:handleSetViewOffset,
         simulateContextLoss:handleSimulateContextLoss,

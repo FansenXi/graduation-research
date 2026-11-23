@@ -82,7 +82,7 @@ function withRenderer(key:string,value:string):string{
   const query=new URLSearchParams();
   query.set(key,value);
   const renderer=params.get('renderer');
-  if(renderer==='2d'||renderer==='3d')query.set('renderer',renderer);
+  if(renderer==='3d')query.set('renderer',renderer);
   return '?'+query.toString();
 }
 const RECENT_WORKSPACE='mailuo.recent-workspace.v1';

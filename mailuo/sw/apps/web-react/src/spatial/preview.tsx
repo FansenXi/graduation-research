@@ -17,7 +17,6 @@ function Preview(){
   const [selectedId,setSelectedId]=useState<string|null>('telescope');
   const [zoom,setZoom]=useState(.52);
   const [level,setLevel]=useState<string>('overview');
-  const [fallback,setFallback]=useState<string|null>(null);
 
   useEffect(()=>{let active=true;loadInitial(packName??DEFAULT_PACK).then(workspace=>{if(active)setWs(workspace);}).catch(reason=>{if(active)setError(String(reason));});return()=>{active=false};},[]);
 
@@ -38,7 +37,6 @@ function Preview(){
 
   const snapshot=ws?.editor.snapshot;
   if(error)return <div className="spatial-preview-error">三维验证场景装载失败：{error}</div>;
-  if(fallback)return <div className="spatial-preview-error">已退回二维：<a href="/?renderer=2d">返回工作台</a>（{fallback}）</div>;
   if(!ws||!graph||!snapshot)return <div className="loading">正在构建三维知识空间…</div>;
 
   return <div className="spatial-preview">
@@ -61,7 +59,7 @@ function Preview(){
       onSelect={setSelectedId}
       onSemanticZoom={setZoom}
       onLevelChange={setLevel}
-      onFallback={reason=>setFallback(reason)}
+      onFallback={()=>{}}
     />
   </div>;
 }

@@ -286,7 +286,6 @@ export interface SpatialCanvasProps {
   onQualityChange:(tier:QualityTier)=>void;
   onStats?:(stats:FrameStats)=>void;
   onFallback:(reason:string)=>void;
-  onRendererChange?:(mode:RendererMode)=>void;
   onReady?:()=>void;
 }
 
@@ -329,7 +328,6 @@ export interface SpatialWorkspaceProps {
   onLayerZoomInput?:(factor:number)=>void;
   onLevelChange:(level:string)=>void;
   onFallback:(reason:string)=>void;
-  onRendererChange?:(mode:RendererMode)=>void;
   onStats?:(stats:FrameStats)=>void;
 }
 

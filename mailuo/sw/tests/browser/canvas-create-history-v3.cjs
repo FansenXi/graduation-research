@@ -10,7 +10,7 @@ async function run(){
   const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
     ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
   try{
-    for(const renderer of process.env.MAILUO_RENDERER?[process.env.MAILUO_RENDERER]:['2d','3d']){
+    for(const renderer of process.env.MAILUO_RENDERER?[process.env.MAILUO_RENDERER]:['3d']){
       const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'});
       page.setDefaultTimeout(7000);
       try{
@@ -131,7 +131,7 @@ async function run(){
         console.log(`PASS ${renderer}: create, layer target, cancel, undo, redo and reload`);
       }finally{await page.close();}
     }
-    console.log(`PASS blank-project canvas creation in ${process.env.MAILUO_RENDERER||'2d and 3d'}`);
+    console.log(`PASS blank-project canvas creation in ${process.env.MAILUO_RENDERER||'3d'}`);
   }finally{await browser.close();}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

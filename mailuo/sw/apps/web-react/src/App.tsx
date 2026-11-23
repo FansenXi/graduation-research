@@ -58,7 +58,6 @@ import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion} f
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,createAuthoredLayerWithDepth,createInitialAuthoredLayer,inspectAuthoredDisplay,inspectAuthoredStyles,planNodeDisplayOffset,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
-import {readForcedRenderer} from './spatial/quality';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,RendererMode,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
 import './style.css';
 
@@ -538,22 +537,9 @@ function App(){
   const [deleteBusy,setDeleteBusy]=useState(false);
   const [removingBranch,setRemovingBranch]=useState<string>();
   const reducedMotion=useReducedMotion();
-  const [renderer,setRenderer]=useState<RendererMode>(()=>{
-    const forced=readForcedRenderer();
-    if(forced)return forced;
-    try{const stored=window.localStorage.getItem('mailuo.renderer.v1');if(stored==='2d'||stored==='3d')return stored;}catch{/* storage unavailable */}
-    return '3d';
-  });
+  const renderer='3d' as RendererMode;
   const [narrow,setNarrow]=useState<boolean>(()=>typeof window!=='undefined'&&window.innerWidth<720);
   useEffect(()=>{const onResize=()=>setNarrow(window.innerWidth<720);window.addEventListener('resize',onResize);return()=>window.removeEventListener('resize',onResize);},[]);
-  const switchRenderer=(next:RendererMode)=>{
-    if(next===renderer)return;
-    setSpatialReady(false);
-    setRenderer(next);
-    try{window.localStorage.setItem('mailuo.renderer.v1',next);}catch{/* ignore */}
-    if(next==='3d')setZoom(.52);
-    setNotice(next==='3d'?'已进入三维知识空间':'已切换到二维模式');
-  };
   const [typeId,setTypeId]=useState(''),[values,setValues]=useState<Record<string,string>>({}),[relationType,setRelationType]=useState(''),[relRoles,setRelRoles]=useState<Record<string,string[]>>({}),[relationValues,setRelationValues]=useState<Record<string,string>>({});
   const [activeRelationRole,setActiveRelationRole]=useState<string|null>(null);
   const [authoringLayerId,setAuthoringLayerId]=useState('');
@@ -731,20 +717,6 @@ function App(){
     autoSaveTimer.current=timer;
     return ()=>clearTimeout(timer);
   },[ws,revision,shared,projectReadOnly,workspaceCacheKey]);
-  // Keep a minimal debug surface in 2D mode so acceptance scripts can observe the renderer mode.
-  useEffect(()=>{
-    if(renderer!=='2d')return;
-    const to2d=()=>{setRenderer('2d');};
-    const to3d=()=>{setRenderer('3d');};
-    (window as unknown as {__spatialDebug?:unknown}).__spatialDebug={
-      version:1,ready:true,mode:'2d',snapshot:()=>null,errors:[],
-      actions:{
-        fitMacro:()=>{},enterDetail:()=>{},zoomTo:()=>{},returnToEntry:()=>{},focus:()=>{},setQuality:()=>{},
-        setRenderer:(mode:RendererMode)=>{if(mode==='2d')to2d();else to3d();},
-        setMotion:()=>{},setViewOffset:()=>{},simulateContextLoss:()=>{},
-      },
-    };
-  },[renderer]);
   const wsSnapshot=useMemo(()=>ws?.editor.snapshot,[ws,revision]);
   const authoredView=useMemo(()=>ws?inspectAuthoredDisplay(ws.view):undefined,[ws?.view]);
   const authoredConfig=authoredView?.status==='authored'?authoredView.config:undefined;
@@ -2653,7 +2625,6 @@ function App(){
             getWorkspace={()=>{if(cacheKeyRef.current!==workspaceCacheKey)throw Error('工作区已切换');return currentLocalCheckpointWorkspace();}}
             beforeAction={()=>{if(cacheKeyRef.current!==workspaceCacheKey)throw Error('工作区已切换');return saveScopedWorkspace(currentLocalCheckpointWorkspace(),workspaceCacheKey);}}/>
         </>}
-      <button className={`renderer-toggle ${renderer==='3d'?'active':''}`} disabled={!!canvasCreateDraft||!!reveal} onClick={()=>switchRenderer(renderer==='3d'?'2d':'3d')} title="切换二维/三维渲染">{renderer==='3d'?'三维':'二维'}</button>
       {!shared&&<><button type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</button>
         {!projectPanelOpen&&projectSessionId&&projectDirty&&<span className="project-unsaved-state">项目修改尚未保存</span>}
         <button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws||projectReadOnly||projectPreparing||editorDraftDirty||!!canvasCreateDraft}>保存到本地缓存</button></>}
@@ -2776,7 +2747,7 @@ function App(){
         onSemanticZoom={onSpatialZoom}
         onLayerZoomInput={handleSpatialLayerZoomInput}
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
-        onFallback={()=>setSpatialReady(false)} onRendererChange={switchRenderer}
+        onFallback={()=>setSpatialReady(false)}
       />
       :<CanvasAtlas key={viewScopeId} ws={ws} projection={projection} view={atlasView??ws.view} displayPositions={currentCanvasPositions} displayLabels={authoredLabels} authoredStyles={canvasStyles?.value?.styles} authoredNodeStyles={authoredNodeStyles?.value?.styles} zoom={zoom} onZoom={onAtlasZoom} selected={selected} selectedNodeRenderId={focusedNodeRenderId} selectedNodeRenderIds={selectedCanvasRenderIds} onSelect={selectCanvasRecord} placement={placement} blankCreation={blankCreation} nodeDrag={canvasNodeDrag} positionEditorOpen={mode==='position'||canvasLinkMode||canvasMoveMode||canvasCreateMode} selectedRelationId={selectedRelationId} selectedRelationRenderId={selectedRelationRenderId} onSelectRelation={pickingRelationRole||canvasLinkMode?undefined:selectCanvasRelation} controls={atlas} dimContext={!!scopedSection}/>)
       :!ws?<div className="loading">正在装载知识网络…</div>:null}

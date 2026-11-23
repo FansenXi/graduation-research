@@ -34,13 +34,13 @@ export function readForcedQuality():QualityTier|null{
   const value=new URLSearchParams(window.location.search).get('quality');
   // Backwards compatibility: old ?quality=full links now select the refined presentation.
   if(value==='full')return 'lite';
-  return value==='lite'||value==='2d'?value:null;
+  return value==='lite'?value:null;
 }
 
 export function readForcedRenderer():'3d'|'2d'|null{
   if(typeof window==='undefined')return null;
   const value=new URLSearchParams(window.location.search).get('renderer');
-  return value==='3d'||value==='2d'?value:null;
+  return value==='3d'||value==='2d'?'3d':null;
 }
 
 export function emptyStats():FrameStats{return {fps:0,p50:0,p95:0,max:0,longTasks:0,frames:0,sampleMs:0};}

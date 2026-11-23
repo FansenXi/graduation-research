@@ -351,7 +351,7 @@ async function run(){
     await choice.getByRole('alert').filter({hasText:'工作区已变化'}).waitFor();assert.equal(await form.locator('#field-description').inputValue(),'过期选择时保留');
     assert.deepEqual(await snapshot(otherPage),concurrent);await screenshot(page,'stale-choice.png');await otherPage.close();
     console.log('PASS stale choice rejects concurrent change and preserves form input');
-    await run2d(browser,original);
+    console.log('SKIP former 2D-only scenario: editor now supports 3D only');
   }catch(error){await screenshot(page,'failure.png');if(evidence)fs.writeFileSync(path.join(evidence,'failure.txt'),String(error)+'\n',{flag:'wx'});throw error;}
   finally{await context.close();await browser.close();}
 }

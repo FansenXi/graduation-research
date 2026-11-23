@@ -5,7 +5,7 @@ const path=require('node:path');
 const {createHash}=require('node:crypto');
 const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
 const base=process.env.MAILUO_BASE_URL||'http://127.0.0.1:5173/';
-const evidence=process.env.MAILUO_BROWSER_EVIDENCE,renderer=process.env.MAILUO_RENDERER||'2d';
+const evidence=process.env.MAILUO_BROWSER_EVIDENCE,renderer=process.env.MAILUO_RENDERER||'3d';
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const node=(state,id)=>state.views[0].authoredDisplay.nodeDisplays.find(item=>item.id===id);

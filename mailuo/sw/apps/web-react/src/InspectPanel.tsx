@@ -75,7 +75,7 @@ export function InspectPanel({selection,camera,canvas,onClose}:{
   function body(){
     const state=report();
     return `## 观察到的问题\n\n${state.observation||'（补充现象）'}\n\n## 复现操作\n\n${state.reproduction||'（补充操作）'}\n\n## 画布上下文\n\n`+
-      `编辑视图 ${selection?.viewLabel} · ${selection?.renderer==='3d'?'三维':'二维'} · ${selection?.zoom.toFixed(2)}×\n\n`+
+      `编辑视图 ${selection?.viewLabel} · 三维 · ${selection?.zoom.toFixed(2)}×\n\n`+
       `对象或关系标识 ${selection?.recordId??selection?.relationId}\n\n`+
       `视图版本 ${selection?.viewRevision}，图数据版本 ${selection?.graphRevision}\n\n请附上下载的画布截图和诊断 JSON。\n`;
   }

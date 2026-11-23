@@ -5,7 +5,7 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
 const base=process.env.MAILUO_BASE_URL||'http://127.0.0.1:5173/';
-const renderer=process.env.MAILUO_RENDERER||'2d';
+const renderer=process.env.MAILUO_RENDERER||'3d';
 const input=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../fixtures/authored-view-two-layers.json'),'utf8'));
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
 
@@ -25,7 +25,7 @@ async function run(){
         return original.apply(this,args);
       };
     });
-    await page.goto(new URL('?renderer=2d',base).href);
+    await page.goto(new URL('?renderer=3d',base).href);
     const id=randomUUID(),key=`workspace:${id}`;
     const initial=await page.evaluate(async({raw,key})=>{
       const work=await import('/src/workspace.ts'),cache=await import('/src/app-project-cache.ts');

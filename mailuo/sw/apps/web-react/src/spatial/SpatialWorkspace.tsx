@@ -156,7 +156,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       onSemanticZoom={props.onSemanticZoom}
       onLayerZoomInput={props.onLayerZoomInput}
       onLevelChange={props.onLevelChange}
-      onQualityChange={tier=>setQualityTier(tier==='2d'?'lite':tier)} onRendererChange={props.onRendererChange}
+      onQualityChange={tier=>setQualityTier(tier==='2d'?'lite':tier)}
       onStats={onStats}
       onFallback={onFallback}
     />
@@ -164,7 +164,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       <span>{layerLabel(adapter,props.level)}</span>
       <span>{adapter.projection.nodes.filter(node=>node.entityId).length} {adapter.authoredLayers?'个节点':'个对象'}</span>
       {stats&&<span>{stats.fps.toFixed(0)} fps</span>}
-      <span>{qualityTier==='lite'?'精简渲染':'二维'}</span>
+      <span>精简渲染</span>
     </div>
     {adapter.warnings.length>0&&<div className="spatial-warnings" role="status">{adapter.warnings.slice(0,3).join('；')}</div>}
   </div>;

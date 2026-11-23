@@ -88,7 +88,6 @@ const SLIDER_GROUPS:{title:string;items:SliderSpec[]}[]=[
 
 const QUALITY_OPTIONS:{tier:QualityTier;label:string}[]=[
   {tier:'lite',label:'精简'},
-  {tier:'2d',label:'二维降级'},
 ];
 
 const formatNumber=(value:number,digits=2)=>Number.isFinite(value)?value.toFixed(digits):'—';

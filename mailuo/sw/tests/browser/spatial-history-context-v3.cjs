@@ -19,6 +19,7 @@ async function waitWorkspace(page,expected){await page.waitForFunction(async exp
   const h=await import('/src/workspace-history-cache.ts'),w=await import('/src/workspace.ts'),x=await h.readWorkspaceHistoryCache(key);
   return JSON.stringify(await w.materializeWorkspace(w.workspaceFromLocalSession(x.workspace)))===JSON.stringify(expected);},expected,{timeout:20000});}
 async function run(){
+  if(mode==='2d')throw Error('2D rendering is no longer a supported editor scenario');
   const f=JSON.parse(fs.readFileSync(path.join(__dirname,'../fixtures/authored-view-two-layers.json'),'utf8'));
   f.formatVersion='0.5.2';f.exchange={format:'mailuo-exchange',version:1};f.views=f.views.slice(0,1);delete f.views[0].authoredDisplay.nodeDisplays.find(n=>n.id==='node:a:letters').fixed;
   const codec=await import('../../dist/project-files/src/index.js');const bytes=Buffer.from(await codec.convertWorkspaceToCurrentProject(Buffer.from(JSON.stringify(f)),{name:'三维历史测试',sourceName:'输入.json'}));
@@ -34,7 +35,7 @@ async function run(){
   },{mode});
   const page=await context.newPage();page.setDefaultTimeout(20000);page.on('pageerror',e=>console.log('PAGE_ERROR '+e));
   try{
-    const query=mode==='2d'?'?renderer=2d':mode==='no-webgl'?'?resume=1':'?renderer=3d';
+    const query=mode==='no-webgl'?'?resume=1':'?renderer=3d';
     await page.goto(new URL(query||'/',base).href);await page.getByRole('heading',{name:'空工作区'}).waitFor();await button(page,'项目文件').click();
     const choose=page.waitForEvent('filechooser');await button(page,'打开项目').click();const warning=page.getByRole('dialog',{name:'未保存的修改'});
     if(await warning.isVisible())await button(warning,'切换并打开').click();await(await choose).setFiles({name:'input.mlproj',mimeType:'application/zip',buffer:bytes});
@@ -45,12 +46,6 @@ async function run(){
       const pref=await page.evaluate(()=>localStorage.getItem('mailuo.renderer.v1'));assert.notEqual(pref,'2d');await shot(page,'no-webgl');
       await button(page,'重试').click();await page.getByText('三维画布暂不可用',{exact:true}).waitFor();assert.deepEqual(await capture(page,'unavailable-after-retry'),initial);
       console.log('PASS unavailable WebGL retains workspace/history and preference on retry');return;
-    }
-    if(mode==='2d'){
-      await page.locator('canvas.atlas-canvas').waitFor();await page.getByLabel('搜索知识对象').fill('甲');await button(page,'甲').click();
-      await button(page.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();await page.locator('#field-name').fill('甲二维');await button(page,'更新当前记录').click();
-      await page.getByRole('status').filter({hasText:'已更新工作区'}).waitFor();assert.equal((await saved(page)).workspace.records.find(r=>r.id==='person:a').fields.name,'甲二维');
-      await shot(page,'2d');console.log('PASS explicit 2D and editing');return;
     }
     await page.locator('.spatial-canvas-host canvas').first().waitFor({state:'visible'});await require3d(page,'open');
     await page.evaluate(()=>{window.__projectionGuards=[];new MutationObserver(()=>{
