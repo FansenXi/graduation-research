@@ -1,6 +1,7 @@
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import type {SourceVersionEntity,SourceVersionPage} from '../../../packages/citation-engine/src/index.js';
 import {pageName,versionName} from './CitationEvidence';
+import {isSubmitEnter} from './keyboard-submit';
 
 type PageDraft={id:string;label:string;text:string};
 
@@ -12,6 +13,7 @@ export function SourceVersionEditor({sourceId,versions,saving,onSave}:{
   const [name,setName]=useState('');
   const [pages,setPages]=useState<PageDraft[]>([]);
   const [error,setError]=useState('');
+  const composing=useRef(false),inFlight=useRef(false);
 
   function begin(){
     const previous=versions.at(-1);
@@ -22,6 +24,7 @@ export function SourceVersionEditor({sourceId,versions,saving,onSave}:{
     setPages(current=>current.map((page,position)=>position===index?{...page,...change}:page));
   }
   async function submit(){
+    if(saving||inFlight.current)return;inFlight.current=true;
     setError('');
     try{
       if(!name.trim())throw Error('请填写版本名称。');
@@ -33,14 +36,14 @@ export function SourceVersionEditor({sourceId,versions,saving,onSave}:{
       const entries:SourceVersionPage[]=nonblank.map((page,index)=>({pageId:page.id,label:labels[index],text:page.text}));
       await onSave({sourceId,versionId:`version:${crypto.randomUUID()}`,label:name.trim(),pages:entries});
       setOpen(false);setName('');setPages([]);
-    }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
+    }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}finally{inFlight.current=false;}
   }
   return <section className="source-version-editor" aria-label="来源正文版本">
     {!!versions.length&&<ul>{versions.map(version=><li key={version.versionId}>
       {versionName(versions,version.versionId)} · {version.pages?.length??0} 页
     </li>)}</ul>}
     {!open?<button type="button" className="zoom-chip" disabled={saving} onClick={begin}>添加正文版本</button>:
-      <fieldset disabled={saving}>
+      <fieldset disabled={saving} onCompositionStartCapture={()=>{composing.current=true;}} onCompositionEndCapture={()=>{composing.current=false;}} onKeyDownCapture={event=>{const target=event.target;if((target instanceof HTMLInputElement&&target.type==='text'||target instanceof HTMLTextAreaElement)&&isSubmitEnter(event,composing.current,target instanceof HTMLTextAreaElement)){event.preventDefault();event.stopPropagation();void submit();}}}>
         <legend>新正文版本</legend>
         <label className="field">版本名称<input value={name} onChange={event=>setName(event.target.value)}/></label>
         {pages.map((page,index)=><fieldset key={page.id}>

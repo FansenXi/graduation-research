@@ -103,6 +103,10 @@
 .spatial-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#c8c8c8;font-size:12px;letter-spacing:.06em}
 .canvas-frame[data-projection-pending="true"] .spatial-workspace{pointer-events:none}
 .canvas-frame[data-projection-pending="true"]>.spatial-loading{z-index:10;background:#101820}
+.workspace{position:relative}
+.workspace>.floating-search{z-index:3;top:175px}
+.workspace:has(.canvas-frame[data-projection-pending="true"])>.floating-search:focus-within{z-index:11}
+@media(max-width:720px){.workspace>.floating-search{top:158px}}
 @media(max-width:720px){
   .spatial-hud{left:12px;right:12px;bottom:52px;max-width:none}
   .spatial-meta{right:12px;bottom:16px;font-size:10px}

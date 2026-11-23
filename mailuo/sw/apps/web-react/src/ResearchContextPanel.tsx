@@ -4,6 +4,7 @@ import {contextReferences,type Workspace,type WorkspaceViewEdit} from './workspa
 import type {Position} from '../../../packages/layout-engine/src/index.js';
 import type {SourceEntity,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import type {ReferenceOption} from './ReferenceSelect';
+import {isSubmitEnter} from './keyboard-submit';
 
 type Props={
   workspace:Workspace;
@@ -54,6 +55,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   const draftOwner=useRef<{id:string;label:string}|undefined>(undefined);
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
+  const saveInFlight=useRef(false);
   const [structured,setStructured]=useState<ResearchContextDocument>();
   const liveFocus=useRef<{id:string;composing:boolean}|undefined>(undefined),liveCurrent=useRef<ResearchContextDocument|undefined>(undefined);
   const [liveInvalid,setLiveInvalid]=useState(false),[jsonInvalid,setJsonInvalid]=useState(false);
@@ -379,8 +381,8 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     replaceViews(structured.views.map(view=>view.id===viewId?{...view,...change}:view));
   }
   async function save(version?:ResearchContextDocument){
-    if(saving)return;
-    setSaving(true);
+    if(saving||saveInFlight.current)return;
+    saveInFlight.current=true;setSaving(true);
     try{
       const source=version??structured;
       const candidate=source?structuredClone(source):JSON.parse(draft??'') as ResearchContextDocument;
@@ -395,7 +397,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
       const next=previous?documents.map(item=>item===previous?candidate:item):[...documents,candidate];
       await onSave(parseResearchContextDocuments(next,contextReferences(snapshot)));
       onChoose(candidate.context.id);setDraft(undefined);setStructured(undefined);draftBaseline.current=undefined;draftOwner.current=undefined;setError('');
-    }catch(e){setError(String(e));}finally{setSaving(false);}
+    }catch(e){setError(String(e));}finally{saveInFlight.current=false;setSaving(false);}
   }
   async function restore(direction:'undo'|'redo'){
     if(saving)return;
@@ -408,6 +410,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   return <div className="form" onFocusCapture={event=>{const target=event.target as HTMLInputElement|HTMLTextAreaElement;if(target.tagName==='TEXTAREA'||target.tagName==='INPUT'&&!['checkbox','radio'].includes(target.type))liveFocus.current={id:crypto.randomUUID(),composing:false};}}
     onBlurCapture={()=>{liveFocus.current=undefined;}} onCompositionStartCapture={()=>{if(liveFocus.current)liveFocus.current.composing=true;}}
     onCompositionEndCapture={()=>{if(liveFocus.current){liveFocus.current.composing=false;if(liveCurrent.current)publishStructured(liveCurrent.current,liveFocus.current.id);}}}
+    onKeyDownCapture={event=>{const target=event.target;if(!target||!(target instanceof HTMLElement)||!target.closest('[data-context-draft]'))return;const multiline=target instanceof HTMLTextAreaElement;if(!(multiline||target instanceof HTMLInputElement&&['text','number'].includes(target.type))||!isSubmitEnter(event,!!liveFocus.current?.composing,multiline))return;if(!multiline&&(existingStructured||existingJson))return;event.preventDefault();event.stopPropagation();if(!existingStructured&&!existingJson&&(structured||draft!==undefined)&&!saving)void save();}}
     onChangeCapture={onDraftInput} onClickCapture={event=>{if((event.target as HTMLElement).closest('button'))onDraftInput();}}>
     <label className="field">专题<select aria-label="专题" value={document?.context.id??''} disabled={busy} onChange={event=>{const id=event.target.value;onReplaceDraft(hasDraft,()=>{onChoose(id);setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;},draftOwner.current?.id);}}>
       <option value="">公共骨架</option>
@@ -424,7 +427,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     <button disabled={hasDraft||saving||!canUndo} onClick={()=>void restore('undo')}>撤销上一步</button>
     <button disabled={hasDraft||saving||!canRedo} onClick={()=>void restore('redo')}>重做上一步</button>
     {(structured||draft!==undefined)&&draftOwner.current&&<p className="help">正在编辑：{draftOwner.current.label}</p>}
-    {structured&&<fieldset>
+    {structured&&<fieldset data-context-draft>
       <legend>专题组织</legend>
       <label className="field">专题名称<input value={structured.context.label} onChange={event=>
         updateStructured({...structured,context:{...structured.context,label:event.target.value}})}/></label>
@@ -544,7 +547,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
       {!existingStructured&&<button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button>}
       <button onClick={()=>{setStructured(undefined);draftOwner.current=undefined;setError('');}}>取消</button>
     </fieldset>}
-    {draft!==undefined&&<><label className="field">专题资源<textarea rows={20} spellCheck={false} value={draft} onChange={event=>updateJson(event.target.value)}/></label>
+    {draft!==undefined&&<><label className="field" data-context-draft>专题资源<textarea rows={20} spellCheck={false} value={draft} onChange={event=>updateJson(event.target.value)}/></label>
       {!existingJson&&<button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button>}<button onClick={()=>{setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;setError('');}}>取消</button></>}
     {error&&<p role="alert">{error}</p>}
     {document&&<><p className="help">版本 {document.context.version} · {document.context.author}</p>

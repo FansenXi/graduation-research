@@ -1,6 +1,7 @@
 import {useRef,useState,type ChangeEvent} from 'react';
 import type {LocalSnapshotInfo,LocalSnapshotPreview} from './local-snapshots';
 import type {ProjectService} from './project-service';
+import {isSubmitEnter} from './keyboard-submit';
 
 const labels:Record<string,string>={
   id:'工作区标识',schema:'类型',records:'记录',relations:'关系',sources:'来源',views:'视图',contexts:'研究语境',
@@ -29,18 +30,20 @@ export function LocalCheckpointMenu({disabled,service}:{
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
+  const busyRef=useRef(false),nameComposing=useRef(false);
   const upload=useRef<HTMLInputElement>(null);
 
   async function run(action:()=>Promise<void>){
-    if(disabled||busy)return;
-    setBusy(true);setError('');setNotice('');setRestored(undefined);
+    if(disabled||busyRef.current)return;
+    busyRef.current=true;setBusy(true);setError('');setNotice('');setRestored(undefined);
     try{await action();}
     catch(problem){
       const message=problem instanceof Error?problem.message:String(problem);
       setError(message.includes('since snapshot preview')?'工作区在预览后发生了变化，请重新预览。':message);
-    }finally{setBusy(false);}
+    }finally{busyRef.current=false;setBusy(false);}
   }
   async function refresh(){setList(await service.listCheckpoints());}
+  function saveName(){if(!name.trim())return;void run(async()=>{const saved=await service.createCheckpoint(name);setName('');setPreview(undefined);await refresh();setNotice(`已保存「${saved.name}」`);});}
   function importFile(event:ChangeEvent<HTMLInputElement>){
     const file=event.currentTarget.files?.[0];
     event.currentTarget.value='';
@@ -59,11 +62,8 @@ export function LocalCheckpointMenu({disabled,service}:{
       else{setOpen(true);void run(refresh);}
     }}>版本快照</button>
     {open&&!disabled&&<section className="checkpoint-popup" aria-label="版本快照">
-      <label className="field">快照名称<input maxLength={120} value={name} onChange={event=>setName(event.target.value)}/></label>
-      <button type="button" disabled={disabled||busy||!name.trim()} onClick={()=>void run(async()=>{
-        const saved=await service.createCheckpoint(name);
-        setName('');setPreview(undefined);await refresh();setNotice(`已保存「${saved.name}」`);
-      })}>保存命名快照</button>
+      <label className="field">快照名称<input maxLength={120} disabled={disabled||busy} value={name} onCompositionStart={()=>{nameComposing.current=true;}} onCompositionEnd={()=>{nameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,nameComposing.current)&&!disabled&&!busy&&name.trim()){event.preventDefault();event.stopPropagation();saveName();}}} onChange={event=>setName(event.target.value)}/></label>
+      <button type="button" disabled={disabled||busy||!name.trim()} onClick={saveName}>保存命名快照</button>
       <button type="button" disabled={disabled||busy} onClick={()=>upload.current?.click()}>导入快照</button>
       <input ref={upload} className="sr-only" aria-label="选择快照文件" type="file" accept=".json,.zip" tabIndex={-1} onChange={importFile}/>
       {list.map(item=><div className="checkpoint-entry" key={item.id}>

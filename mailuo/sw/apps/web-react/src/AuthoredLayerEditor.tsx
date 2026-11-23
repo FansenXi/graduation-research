@@ -5,6 +5,7 @@ import {createInitialAuthoredLayer,formatNodeDisplayMoveLayers,inspectAuthoredDi
 import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {LayerTransitionEditor} from './LayerTransitionEditor';
 import type {MoveRelationEvidence} from './move-evidence-preview';
+import {isSubmitEnter} from './keyboard-submit';
 
 type Props={
   view:ViewDefinition;
@@ -71,6 +72,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   const [movePlan,setMovePlan]=useState<{preview:NodeDisplayMovePreview;token:string}>();
   const [transitionDraft,setTransitionDraft]=useState(false);
   const renameFocus=useRef<{id:string;initial:string;composing:boolean}|undefined>(undefined);
+  const newNameComposing=useRef(false);
   const positionFocus=useRef<{id:string;initial:string;node:AuthoredViewNodeDisplay}|undefined>(undefined);
   const layerIndex=draft.layers.findIndex(item=>item.id===layerId);
   const layer=draft.layers[layerIndex];
@@ -238,7 +240,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
         <p className="help">修改保存到「{typeof view.label==='string'&&view.label?view.label:view.id}」。</p>
         <fieldset className="layer-editor-group" disabled={busy}>
           <legend>图层</legend>
-          <label className="field">新图层名称<input value={newName} onChange={event=>setNewName(event.target.value)}/></label>
+          <label className="field">新图层名称<input value={newName} onCompositionStart={()=>{newNameComposing.current=true;}} onCompositionEnd={()=>{newNameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,newNameComposing.current)&&newName.trim()&&!busy){event.preventDefault();event.stopPropagation();addLayer();}}} onChange={event=>setNewName(event.target.value)}/></label>
           <button type="button" className="zoom-chip" disabled={!newName.trim()} onClick={addLayer}>添加图层</button>
           {!!draft.layers.length&&<label className="field">正在编辑的图层<select value={layerId} onChange={event=>selectLayer(event.target.value)}>
             {draft.layers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}

@@ -18,12 +18,12 @@ export function CanvasNodeNameEditor({anchor,onCommit,onCancel,onCommitted}:Canv
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const inputRef=useRef<HTMLInputElement>(null);
-  const inFlight=useRef(false),completed=useRef(false);
+  const inFlight=useRef(false),completed=useRef(false),composing=useRef(false);
   useEffect(()=>{inputRef.current?.focus();},[]);
   useEffect(()=>{if(error&&!busy)inputRef.current?.focus();},[error,busy]);
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();event.stopPropagation();
-    if(inFlight.current||completed.current)return;
+    if(composing.current||inFlight.current||completed.current)return;
     inFlight.current=true;setBusy(true);setError('');
     try{await onCommit(name.trim()||'未命名节点');}
     catch(failure){
@@ -35,6 +35,7 @@ export function CanvasNodeNameEditor({anchor,onCommit,onCancel,onCommitted}:Canv
     onCommitted();
   }
   function keyDown(event:KeyboardEvent<HTMLFormElement>){
+    if(composing.current||event.nativeEvent.isComposing||event.keyCode===229){if(event.key==='Enter')event.preventDefault();event.stopPropagation();return;}
     if(event.key==='Escape'){
       event.preventDefault();event.stopPropagation();
       if(!inFlight.current&&!completed.current)onCancel();
@@ -45,6 +46,7 @@ export function CanvasNodeNameEditor({anchor,onCommit,onCancel,onCommitted}:Canv
     onSubmit={event=>void submit(event)} onKeyDown={keyDown}>
     <label className="canvas-node-name-editor__label">节点名称
       <input ref={inputRef} aria-label="节点名称" value={name} placeholder="未命名节点" disabled={busy}
+        onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}}
         onChange={event=>setName(event.target.value)}/>
     </label>
     {error&&<p className="canvas-node-name-editor__error" role="alert">节点未创建：{error}</p>}

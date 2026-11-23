@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ChangeEvent} from 'react'
 import {ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
 import type {ImportedProjectSource,ProjectPickerHandle} from './project-file-adapter.js';
 import type {ProjectChoice,ProjectService} from './project-service.js';
+import {isSubmitEnter} from './keyboard-submit';
 import './project-file-controls.css';
 
 export interface ProjectFileControlsProps {
@@ -34,7 +35,7 @@ export function ProjectFileControls({service,onDirtyChange,shouldWarnBeforeUnloa
   const [createOpen,setCreateOpen]=useState(false),[projectName,setProjectName]=useState('未命名项目');
   const input=useRef<HTMLInputElement>(null),cancelSwitch=useRef<HTMLButtonElement>(null);
   const recoveryInput=useRef<HTMLInputElement>(null);
-  const busyRef=useRef(false),mounted=useRef(false);
+  const busyRef=useRef(false),mounted=useRef(false),nameComposing=useRef(false);
   const warnBeforeUnload=useRef(shouldWarnBeforeUnload);warnBeforeUnload.current=shouldWarnBeforeUnload;
   const model=service.view(),workspace=model.hasWorkspace,workspaceRevision=model.revision,pendingEditorDraft=model.pendingDraft;
   const workspaceOrigin=model.origin,recoverySourceSha256=model.digest,binding=service.fileState();
@@ -200,7 +201,7 @@ export function ProjectFileControls({service,onDirtyChange,shouldWarnBeforeUnloa
     {workspace&&!active&&workspaceOrigin==='imported-current-recovery'&&<p className="project-file-detail">下载前会核对缓存中的原文件和工作区；原文件缓存不可用时，可选择导入时的原文件或本工作区已生成的项目版本。</p>}
     {workspace&&!active&&!workspaceOrigin&&<p className="project-file-detail">无法核验原文件及附件。请保留当前缓存，重新导入原文件以创建完整副本。</p>}
     {createOpen&&workspace&&!active&&workspaceOrigin!=='project-v2-recovery'&&workspaceOrigin!=='imported-current-recovery'&&<div className="project-file-create">
-      <label>项目名称<input value={projectName} onChange={event=>setProjectName(event.currentTarget.value)} disabled={disabled||busy}/></label>
+      <label>项目名称<input value={projectName} onCompositionStart={()=>{nameComposing.current=true;}} onCompositionEnd={()=>{nameComposing.current=false;}} onKeyDown={event=>{if(!disabled&&!busy&&!pendingEditorDraft&&isSubmitEnter(event,nameComposing.current)){event.preventDefault();event.stopPropagation();void downloadNewProject();}}} onChange={event=>setProjectName(event.currentTarget.value)} disabled={disabled||busy}/></label>
       <button type="button" disabled={disabled||busy||pendingEditorDraft} onClick={()=>void downloadNewProject()}>下载新项目副本</button>
       <button type="button" disabled={busy} onClick={()=>setCreateOpen(false)}>取消创建</button>
     </div>}
