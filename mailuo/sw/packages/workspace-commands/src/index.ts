@@ -27,6 +27,8 @@ export {defaultNodeOperations,defaultRelationOperations,type DefaultNodeInput,ty
 export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
   type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';
 export {planCanvasLink,isDefaultLinkType,type CanvasLinkInput} from './canvas-link.js';
+export {planRelationParticipantEdit,assertNoNewInvalidRelationBranches,type ParticipantImpact,type ParticipantEditPlan} from './relation-participant-edit.js';
+import {assertNoNewInvalidRelationBranches} from './relation-participant-edit.js';
 export {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdFactory,type CopyIdKind,type SelectedLayerCopyInput,
   type SelectedLayerCopyPreview,type SelectedLayerCopyStyleEffects,type SelectedLayerCopyOptions} from './copy-selection.js';
 
@@ -610,7 +612,12 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
   if(!options.preview&&marker&&typeof marker==='object'&&!Array.isArray(marker)&&(marker as Record<string,unknown>).format==='mailuo-local-snapshot-session')
     throw Error('named snapshot must be restored by the browser before editing');
   const prepared=prepareWorkspaceOperations(decoded.raw as unknown as Record<string,unknown>,raw,options,decoded);
-  if(!prepared.blocked)await decodeWorkspaceV3(JSON.stringify(prepared.workspace));
+  if(!prepared.blocked){
+    const relationIds=new Set(raw.flatMap(item=>item&&typeof item==='object'&&!Array.isArray(item)&&item.type==='relation.upsert'&&
+      item.value&&typeof item.value==='object'&&typeof item.value.id==='string'?[item.value.id as string]:[]));
+    if(relationIds.size)assertNoNewInvalidRelationBranches(decoded.raw,prepared.workspace,relationIds);
+    await decodeWorkspaceV3(JSON.stringify(prepared.workspace));
+  }
   return prepared;
 }
 /** A deletion history can be handed to a unified history owner and safely serialized. */

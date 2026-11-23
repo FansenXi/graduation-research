@@ -116,7 +116,7 @@ async function run(){
   config.nodeDisplays.push({id:'node:c:people',entityId:'person:c',layerId:'layer:people',position:{x:700,y:100},fixed:true});
   fixture.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,edge:{displays:[{displayId:'display:letter:letters',style:{color:'#aa3311'}}]},extension:{keep:true}};
   fixture.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'甲乙来信'}]}];
-  fixture.citations=[{id:'citation:letter',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p1'},status:'unverified'}];
+  fixture.citations=[{id:'citation:letter',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p1',range:{start:0,end:4},excerpt:'甲乙来信'},status:'unverified'}];
   const original=Buffer.from(await codec.convertWorkspaceToCurrentProject(Buffer.from(JSON.stringify(fixture)),{name:'关系引用测试',sourceName:'输入.json'}));
   if(evidence){fs.mkdirSync(evidence,{recursive:true});fs.writeFileSync(path.join(evidence,'input.mlproj'),original,{flag:'wx'});}
   console.log(`input sha256=${hash(original)}`);
@@ -134,7 +134,7 @@ async function run(){
     assert.equal(before.relations[0].typeId,'fixture.correspondence');assert.equal(before.relations[0].fields.alias,'通信别名');
     assert.equal(before.relations[0].fields.source_id,'source:letter');assert.equal(before.relations[0].fields.description,'第一封独立来源信');
     assert.deepEqual(before.sources,[{id:'source:letter',title:'通信来源'}]);
-    assert.deepEqual(before.citations,[{id:'citation:letter',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p1'},status:'unverified'}]);
+    assert.deepEqual(before.citations,[{id:'citation:letter',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p1',range:{start:0,end:4},excerpt:'甲乙来信'},status:'unverified'}]);
     assert.deepEqual(before.views[0].authoredDisplay.nodeDisplays.map(n=>[n.id,n.entityId,n.layerId,n.position]),[
       ['node:a:letters','person:a','layer:letters',{x:50,y:100}],['node:b:letters','person:b','layer:letters',{x:400,y:100}],
       ['node:a:people','person:a','layer:people',{x:50,y:100}],['node:b:people','person:b','layer:people',{x:400,y:100}],
@@ -217,10 +217,12 @@ async function run(){
     await button(page,'关系').click();await form.getByLabel('现有关系',{exact:true}).selectOption('relation:letter');
     await form.locator('#field-description').fill('不能提交的输入');
     await form.getByRole('button',{name:'移除收件人「乙」'}).click();await form.getByLabel('选择收件人记录').selectOption('person:c');
-    await button(form,'保存关系').click();await page.getByRole('status').filter({hasText:'已有图层的关系显示仍使用该参与者'}).waitFor();
+    await button(form,'保存关系').click();const participantReview=page.getByRole('dialog',{name:'关系参与者影响'});await participantReview.waitFor();
+    await participantReview.getByText('通信',{exact:false}).first().waitFor();await button(participantReview,'取消').click();
     assert.equal(await form.locator('#field-description').inputValue(),'不能提交的输入');
     assert.deepEqual((await snapshot(page)).relations.find(r=>r.id==='relation:letter'),edited.relations.find(r=>r.id==='relation:letter'));
-    await screenshot(page,'participant-protection.png');console.log('PASS V3 relation edit undo/redo and displayed participant protection');
+    assert.deepEqual((await snapshot(page)).views,edited.views);
+    await screenshot(page,'participant-protection.png');console.log('PASS V3 relation edit undo/redo and cancelled participant impact review');
     await form.getByRole('button',{name:'移除收件人「丙」'}).click();
     await form.getByLabel('选择收件人记录').selectOption('person:b');await form.getByLabel('选择收件人记录').selectOption('person:c');
     await form.locator('#field-description').fill('共享关系已修改');await button(form,'保存关系').click();
@@ -268,6 +270,8 @@ async function run(){
     await page.getByRole('list',{name:'可见关系与分支'}).getByRole('button').first().click();
     await page.getByRole('region',{name:'选中关系'}).getByText('共享关系已修改',{exact:true}).waitFor();
     await page.getByRole('region',{name:'选中关系'}).getByText('通信来源',{exact:true}).waitFor();
+    await page.getByRole('region',{name:'引用与版本证据'}).getByText('甲乙来信',{exact:false}).first().waitFor();
+    assert.equal(await page.getByText('无法读取当前工作区的引文资源。原始资源仍在包内。').count(),0);
     await button(page,'编辑线条样式').click();
     let stylePanel=page.getByRole('complementary',{name:'关系线样式'});await stylePanel.getByLabel('作用范围').selectOption('display');
     let colorRow=stylePanel.getByRole('group',{name:'颜色属性'});await colorRow.getByLabel('颜色值').fill('#d95015');await button(colorRow,'设置颜色').click();

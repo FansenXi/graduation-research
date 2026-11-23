@@ -6,7 +6,7 @@ import {SemanticProjector,type SemanticConfig} from '../../../packages/projectio
 import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {WorkspaceEditor,type EditOperation} from '../../../packages/command-engine/src/index.js';
-import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,isDefaultLinkType,planCanvasLink,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
+import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,isDefaultLinkType,planCanvasLink,planRelationParticipantEdit,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,type CanvasNodeBaseline,type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
 import {contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
@@ -78,6 +78,7 @@ type CanvasCreateDraft={viewScope:string;anchor:Point;position:Point;target:Canv
 type RelationChoiceState={workspace:Workspace;baseline:unknown;key:string;layerId:string;activeLayerId?:string;draftRevision:number;generation:number;candidates:RelationEntity[];
   canvas?:{sourceDisplayId:string;targetDisplayId:string;plan:LayerCreationInput};form?:{operations:EditOperation[];newTypeId?:string};
   selected:string;bindings:Record<string,string>;error?:string};
+type ParticipantReviewState={workspace:Workspace;baseline:unknown;key:string;draftRevision:number;draft:RelationEntity;plan:ParticipantEditPlan;choices:Record<string,string>;error?:string};
 type TemporaryReveal={
   recordId:string;layerId?:string;selected:string;selectedRelationId:string;selectedRelationRenderId?:string;relationPanelSide:'left'|'right';
   contextId:string;contextView?:{contextId:string;viewId:string};unitScope?:{contextId:string;sectionId:string};
@@ -562,6 +563,7 @@ function App(){
   const relationChoiceGeneration=useRef(0);
   function invalidateRelationChoice(){relationChoiceGeneration.current++;setRelationChoice(undefined);}
   const [editingRelation,setEditingRelation]=useState<RelationEntity>();
+  const [participantReview,setParticipantReview]=useState<ParticipantReviewState>();
   const [sharedRevision,setSharedRevision]=useState<number>();
   const [sharedReview,setSharedReview]=useState<{revision:number;draft:RelationEntity;plan:RelationDraftPlan;external:Workspace}>();
   const [sharedChoices,setSharedChoices]=useState<RelationDraftChoice[]>([]);
@@ -2185,6 +2187,7 @@ function App(){
   };
   function loadRelationDraft(relation:RelationEntity|undefined){
     setEditingRelation(relation);
+    setParticipantReview(undefined);
     setSharedReview(undefined);
     setSharedChoices([]);
     setActiveRelationRole(null);
@@ -2254,18 +2257,21 @@ function App(){
     if(newTypeId)setRelationType(newTypeId);
     setRelationDisplayChoices({});showRelation('');clearEditorDraft();setNotice('已建立关系');
   }
-  async function validateRelationBranches(current:Workspace,relation:RelationEntity){
-    const previous=current.editor.snapshot.relations.get(relation.id);
-    if(previous&&!Object.entries(previous.roles).some(([role,ids])=>ids.some(id=>!(relation.roles[role]??[]).includes(id))))return;
-    const raw=await materializeWorkspace(current);
-    for(const view of raw.views){
-      const inspected=inspectAuthoredDisplay(view);
-      if(inspected.status==='occupied')throw Error('有视图的显示内容无法核验，请先处理该视图。');
-      if(inspected.status!=='authored')continue;
-      for(const display of inspected.config.relationDisplays.filter(item=>item.relationId===relation.id))
-        for(const branch of display.branches)if(!(relation.roles[branch.role]??[]).includes(branch.participantId))
-          throw Error('已有图层的关系显示仍使用该参与者，请先处理对应显示；输入仍然保留。');
-    }
+  async function confirmParticipantEdit(){
+    const review=participantReview;if(!review||writingWorkspace.current)return;
+    try{
+      const current=latestWorkspace.current;
+      if(!current||current!==review.workspace||cacheKeyRef.current!==review.key||draftClock.current!==review.draftRevision||
+        !sameValue(buildRelationDraft(editingRelation),review.draft)||!sameValue(await materializeWorkspace(current),review.baseline)||
+        !await workspaceCacheMatches(review.key,cacheBaselines.current.get(review.key)))throw Error('工作区已变化，请取消后重新操作；输入仍然保留。');
+      if(latestWorkspace.current!==current||cacheKeyRef.current!==review.key||draftClock.current!==review.draftRevision||
+        !sameValue(buildRelationDraft(editingRelation),review.draft))throw Error('工作区已变化，请取消后重新操作；输入仍然保留。');
+      const plan=planRelationParticipantEdit(review.baseline,review.draft,review.choices);
+      if(!plan.ready)throw Error('请为每一处受影响的分支选择显示位置或暂不显示。');
+      await commitUnifiedHistory(current,{kind:'edit',operations:plan.operations});
+      setParticipantReview(undefined);showRelation('');clearEditorDraft();setNotice('已保存关系');
+    }catch(error){const message=error instanceof Error?error.message:String(error);
+      setParticipantReview({...review,error:/stale|baseline changed|其他标签页|缓存已变化/i.test(message)?'工作区已变化，请取消后重新操作；输入仍然保留。':message});}
   }
   const createRelation=async()=>{
     if(!ws||writingWorkspace.current)return;
@@ -2283,9 +2289,12 @@ function App(){
       if(editingRelation){
         if(usesUnifiedHistory(ws)){
           const op=operations[0];if(!op||op.type!=='relation.upsert')throw Error('关系修改不可用');
-          await validateRelationBranches(ws,op.value);
-          if(latestWorkspace.current!==ws)throw Error('工作区已变化，请重新操作；输入仍然保留。');
-          await commitUnifiedHistory(ws,{kind:'edit',operations});
+          if((op.value.revision??0)!==(editingRelation.revision??0))throw Error('关系已变化，请保留输入并重新选择。');
+          const key=cacheKeyRef.current,draftRevision=draftClock.current,baseline=await materializeWorkspace(ws);
+          if(latestWorkspace.current!==ws||cacheKeyRef.current!==key||draftClock.current!==draftRevision)throw Error('工作区已变化，请重新操作；输入仍然保留。');
+          const plan=planRelationParticipantEdit(baseline,op.value);
+          if(plan.impacts.length){setParticipantReview({workspace:ws,baseline,key,draftRevision,draft:op.value,plan,choices:{}});return;}
+          await commitUnifiedHistory(ws,{kind:'edit',operations:plan.operations});
         }else{executeGraphBatch(ws.editor,operations);setRevision(value=>value+1);}
         showRelation('');clearEditorDraft();setNotice('已保存关系');return;
       }
@@ -2578,7 +2587,7 @@ function App(){
     if(layer)layerSelectionCounts.set(layer,(layerSelectionCounts.get(layer)??0)+1);
   }
   return <div className="workspace">
-    <header className="bar" inert={relationChoiceBusy?true:undefined}><div className="brand">{shared?'脉络':<button type="button" className="workspace-home" aria-label="返回工作区首页"
+    <header className="bar" inert={relationChoiceBusy||!!participantReview?true:undefined}><div className="brand">{shared?'脉络':<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络</button>} <span>{shared?'共享工作区':'ATLAS / 0.5'}</span></div><nav className="toolbar" aria-label="工作模式">
       {import.meta.env.DEV&&<button type="button" aria-pressed={inspectOpen} disabled={!ws} onClick={()=>setInspectOpen(value=>!value)}>诊断模式</button>}
       {(['explore','record','relation','schema','source','context'] as const).filter(x=>!shared||x==='explore'||x==='relation').map(x=><button key={x} disabled={!ws||projectPreparing||!!canvasCreateDraft||projectReadOnly&&x!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||layerWorkspaceMode==='preview'&&x!=='explore'} className={mode===x?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
@@ -2680,7 +2689,25 @@ function App(){
       <button type="button" disabled={relationChoiceBusy} onClick={()=>void acceptRelationChoice('new')}>新建独立关系</button>{' '}
       <button type="button" disabled={relationChoiceBusy} onClick={()=>{invalidateRelationChoice();if(relationChoice.canvas){setCanvasLinkMode(false);setCanvasLinkStart(undefined);}}}>取消</button>
     </section>}
-    <main className="canvas-frame" inert={projectPreparing||relationChoiceBusy?true:undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
+    {participantReview&&<section role="dialog" aria-modal="true" aria-label="关系参与者影响" className="graph-deletion-confirm" style={{overflowY:'auto'}}>
+      <h2>关系参与者影响</h2><p>关系内容会在各处同步。请确认每处显示的变化。</p>
+      {participantReview.plan.impacts.map(impact=>{
+        const role=roleLabel(impact.role,relationDraftType?.roles[impact.role]?.label),person=referenceRecordNames.get(impact.participantId)??impact.participantId;
+        return <div key={impact.key}><p>{impact.viewName} · {impact.layerName} · {role} · {person}</p>
+          {impact.kind==='remove'?<p>移除该处的分支。</p>:<label className="field">选择显示位置
+            <select aria-label={`${impact.layerName} · ${role} · ${person}`} value={participantReview.choices[impact.key]??''}
+              onChange={event=>setParticipantReview({...participantReview,choices:{...participantReview.choices,[impact.key]:event.target.value},error:undefined})}>
+              <option value="">请选择</option><option value="__hide__">此处暂不显示</option>
+              {impact.targets.map((target,index)=><option key={target.nodeDisplayId} value={target.nodeDisplayId}>
+                {referenceRecordNames.get(target.participantId)??target.participantId} · 第 {index+1} 处{target.position?`（${target.position.x}, ${target.position.y}）`:''}
+              </option>)}
+            </select></label>}</div>;
+      })}
+      {participantReview.error&&<p role="alert">{participantReview.error}</p>}
+      <button type="button" onClick={()=>void confirmParticipantEdit()}>确认修改</button>{' '}
+      <button type="button" onClick={()=>setParticipantReview(undefined)}>取消</button>
+    </section>}
+    <main className="canvas-frame" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
       data-creating-node={canvasCreateMode?'true':undefined} data-placing-node={placement?'true':undefined}>{ws&&projection&&(!empty||canvasCreateMode)?(renderer==='3d'
       ?<SpatialWorkspace
         viewScopeId={viewScopeId}
@@ -2940,7 +2967,7 @@ function App(){
       }}
       canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onHistory={persistViewChange}
       onSave={saveAuthoredLayers} onClose={()=>setLayerEditorOpen(false)}/>}
-    {mode!=='explore'&&<aside className="inspector" aria-label="研究编辑器" inert={relationChoiceBusy?true:undefined} onChangeCapture={markEditorDraft}><div className="inspector-title"><span>{mode==='schema'?'定义记录类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</span><button aria-label="关闭编辑面板" onClick={()=>changeMode('explore')}>×</button></div>
+    {mode!=='explore'&&<aside className="inspector" aria-label="研究编辑器" inert={relationChoiceBusy||!!participantReview?true:undefined} onChangeCapture={markEditorDraft}><div className="inspector-title"><span>{mode==='schema'?'定义记录类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</span><button aria-label="关闭编辑面板" onClick={()=>changeMode('explore')}>×</button></div>
       {mode==='position'&&ws&&selectedRecord&&<div className="form">
         <button type="button" className="zoom-chip" aria-pressed={!!placement} onClick={()=>setPlacingPosition(value=>!value)}
           disabled={!!positionDisplayId&&!positionRenderId}>{placement?'取消画布放置':'在画布点选新位置'}</button>
@@ -3014,6 +3041,7 @@ function App(){
             options={relationReferences}/>
         </fieldset>
         {(!shared||editingRelation)&&<>
+        {editingRelation&&!shared&&<p className="help">修改关系内容会同步到引用此关系的显示。</p>}
         <fieldset className="relation-draft-fields" disabled={savingRelation}>
         <label className="field">关系类型<select value={relationType} disabled={!!editingRelation} onChange={e=>{
           setRelationType(e.target.value);
