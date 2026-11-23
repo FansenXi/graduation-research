@@ -27,6 +27,8 @@ export {defaultNodeOperations,defaultRelationOperations,type DefaultNodeInput,ty
 export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
   type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';
 export {planCanvasLink,isDefaultLinkType,type CanvasLinkInput} from './canvas-link.js';
+export {allocateIdentityMap,rewriteDeclaredInstanceFields,rewriteRelationParticipants,type ScopedIdFactory,type DeclaredReferenceMaps} from './identity-mapping.js';
+export {planInstanceImport,verifyInstanceImportPlan,type InstanceImportPlan,type InstanceIdentityKind,type InstanceIdFactory} from './instance-import.js';
 export {planRelationParticipantEdit,assertNoNewInvalidRelationBranches,type ParticipantImpact,type ParticipantEditPlan} from './relation-participant-edit.js';
 import {assertNoNewInvalidRelationBranches} from './relation-participant-edit.js';
 export {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdFactory,type CopyIdKind,type SelectedLayerCopyInput,

@@ -6,7 +6,7 @@ import {SemanticProjector,type SemanticConfig} from '../../../packages/projectio
 import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {WorkspaceEditor,type EditOperation} from '../../../packages/command-engine/src/index.js';
-import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,isDefaultLinkType,planCanvasLink,planRelationParticipantEdit,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
+import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,isDefaultLinkType,planCanvasLink,planRelationParticipantEdit,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,verifyInstanceImportPlan,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,type CanvasNodeBaseline,type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
 import {contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
@@ -3028,10 +3028,33 @@ function App(){
         {ws&&selectedRecord&&!semanticConfig&&<RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}
           recordId={selectedRecord.id} name={selectedName} position={ws.view.positions[selectedRecord.id]}
           canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onEdit={persistViewChange}/>}
-        {ws&&<InstanceImportPanel editor={ws.editor} onImport={operations=>{
-          if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
-          executeGraphBatch(ws.editor,operations);
-          setRevision(value=>value+1);clearEditorDraft();setNotice('实例已导入，可撤销本次导入');
+        {ws&&<InstanceImportPanel editor={ws.editor} onCapture={async editor=>{
+          const current=latestWorkspace.current,key=cacheKeyRef.current;
+          if(!current||current.editor!==editor||writingWorkspace.current||projectReadOnly)throw Error('工作区已变化，请重新预览实例导入');
+          const baseline=await materializeWorkspace(current);
+          if(latestWorkspace.current!==current||cacheKeyRef.current!==key||!cacheBaselines.current.has(key)||
+            !await workspaceCacheMatches(key,cacheBaselines.current.get(key))||
+            latestWorkspace.current!==current||!sameValue(await materializeWorkspace(current),baseline)||
+            latestWorkspace.current!==current||cacheKeyRef.current!==key)
+            throw Error('工作区已变化，请重新预览实例导入');
+          return {key,workspace:baseline};
+        }} onImport={async (editor,plan,content,baseline)=>{
+          const current=latestWorkspace.current;
+          if(!current||current.editor!==editor||writingWorkspace.current||projectReadOnly||cacheKeyRef.current!==baseline.key||
+            !sameValue(await materializeWorkspace(current),baseline.workspace)||
+            !await workspaceCacheMatches(baseline.key,cacheBaselines.current.get(baseline.key))||
+            latestWorkspace.current!==current||cacheKeyRef.current!==baseline.key||
+            !sameValue(await materializeWorkspace(current),baseline.workspace)||latestWorkspace.current!==current||cacheKeyRef.current!==baseline.key)
+            throw Error('工作区已变化，请重新预览实例导入');
+          const operations=verifyInstanceImportPlan(editor,plan,content);
+          try{
+            if(usesUnifiedHistory(current))await commitUnifiedHistory(current,{kind:'edit',operations});
+            else{executeGraphBatch(current.editor,operations);setRevision(value=>value+1);}
+          }catch(error){
+            if(error instanceof Error&&/stale|baseline|缓存|其他标签页|changed/i.test(error.message))throw Error('工作区已变化，请重新预览实例导入');
+            throw error;
+          }
+          clearEditorDraft();setNotice('实例已导入，可撤销本次导入');
         }}/>}
       </div>}
       {mode==='relation'&&<div className="form">
