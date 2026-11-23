@@ -1029,7 +1029,7 @@ function App(){
     if(canvas&&(wanted.length!==2||wanted[0]===wanted[1]))return [];
     return [...current.editor.snapshot.relations.values()].filter(relation=>{
       const entries=Object.values(relation.roles).flat();
-      return (!canvas||entries.length===2)&&sameValue([...entries].sort(),wanted);
+      return sameValue((canvas?[...new Set(entries)]:[...entries]).sort(),wanted);
     });
   }
   async function offerRelationChoice(current:Workspace,layerId:string,candidates:RelationEntity[],detail:Pick<RelationChoiceState,'canvas'|'form'>){
