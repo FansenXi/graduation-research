@@ -290,7 +290,7 @@ async function main(){
     await recoveryPage.getByRole('button',{name:'模拟缓存原工作区不符'}).click();
     await recoveryPage.getByRole('button',{name:'使用原项目恢复副本',exact:true}).click();
     await recoveryPage.locator('[data-project-recovery-input]').setInputFiles({name:'source.mlproj',mimeType:'application/zip',buffer:originalProject});
-    await recoveryPage.getByRole('alert').filter({hasText:'缓存工作区与原项目不匹配'}).waitFor();
+    await recoveryPage.getByRole('alert').filter({hasText:'基线与原始工作区不匹配'}).waitFor();
     assert.equal(incorrectDownload,false);
     await recovery.context.close();
     console.log('PASS project creation: current V3, origin checks, cache preservation and refresh recovery with opaque resources');

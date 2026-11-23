@@ -483,6 +483,8 @@ function App(){
   const projectCacheFlags=useRef(new Map<string,boolean>());
   const [projectSessionId,setProjectSessionId]=useState<string>(),[projectOrigin,setProjectOrigin]=useState<ProjectWorkspaceOrigin>();
   const [projectRecoverySha,setProjectRecoverySha]=useState<string>(),[projectReadOnly,setProjectReadOnly]=useState(false);
+  const projectWriteContext=useRef({sessionId:projectSessionId,digest:projectRecoverySha,readOnly:projectReadOnly});
+  projectWriteContext.current={sessionId:projectSessionId,digest:projectRecoverySha,readOnly:projectReadOnly};
   const [projectDirty,setProjectDirty]=useState(false),[projectPanelOpen,setProjectPanelOpen]=useState(false),[projectPreparing,setProjectPreparing]=useState(false);
   const projectDirtyRef=useRef(false);
   const [editorDraftDirty,setEditorDraftDirty]=useState(false),[editorDraftRevision,setEditorDraftRevision]=useState(0),draftClock=useRef(0);
@@ -2195,7 +2197,11 @@ function App(){
         await commitUnifiedHistory(ws,{kind:'edit',operations:[{type:'record.upsert',
           expectedRevision:selectedRecord.revision??0,value:{...selectedRecord,fields}}]});
         clearEditorDraft();setNotice('已更新工作区');
-      }catch(error){setNotice(`操作未执行：${String(error)}`);}})();
+      }catch(error){
+        if(error instanceof Error&&error.message==='history preview is stale: revision or baseline changed')
+          setNotice('其他标签页已修改工作区，当前输入仍保留。请先复制或妥善保存输入，再重新打开工作区。');
+        else setNotice(`操作未执行：${String(error)}`);
+      }})();
       return;
     }
     transact(ed=>{
@@ -2333,6 +2339,18 @@ function App(){
       preparedProject.current={key:preparation.details.workspaceCacheKey,baseline:markProjectWorkspaceCache(structuredClone(preparation.nextWorkspace),preparation.details.readOnly),revision:expectedRevision,draftRevision:expectedDraftRevision};
     }finally{writingWorkspace.current=false;setProjectPreparing(false);}
   }
+  async function prepareProjectWrite(preparation:{workspace:Workspace;revision:number;draftRevision:number;cacheKey:string;sessionId?:string;digest:string}){
+    const current=()=>cacheKeyRef.current===preparation.cacheKey&&revisionClock.current===preparation.revision&&
+      draftClock.current===preparation.draftRevision&&projectWriteContext.current.sessionId===preparation.sessionId&&
+      projectWriteContext.current.digest===preparation.digest&&!projectWriteContext.current.readOnly;
+    if(writingWorkspace.current||!current()||preparation.workspace!==workspace)throw Error('工作区已变化，请重新操作');
+    writingWorkspace.current=true;clearTimeout(autoSaveTimer.current);
+    try{
+      await saveScopedWorkspace(preparation.workspace,preparation.cacheKey);
+      if(!current()||!await workspaceCacheMatches(preparation.cacheKey,cacheBaselines.current.get(preparation.cacheKey))||!current())
+        throw Error('工作区或缓存发生变化，请重新操作');
+    }finally{writingWorkspace.current=false;}
+  }
   function adoptProject(next:Workspace,details:ProjectOpenDetails){
     const prepared=preparedProject.current;
     if(!prepared||prepared.key!==details.workspaceCacheKey||prepared.revision!==revisionClock.current||prepared.draftRevision!==draftClock.current)
@@ -2457,7 +2475,7 @@ function App(){
     {!shared&&<div className="project-file-panel" hidden={!projectPanelOpen}>
       {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
       <ProjectFileControls workspace={workspace} workspaceRevision={revision} pendingEditorDraft={editorDraftDirty||!!canvasCreateDraft} editorDraftRevision={editorDraftRevision} workspaceCacheKey={workspaceCacheKey} activeProjectSessionId={projectSessionId}
-        workspaceOrigin={projectOrigin} recoverySourceSha256={projectRecoverySha} onPrepareOpen={prepareProject} onOpen={adoptProject}
+        workspaceOrigin={projectOrigin} recoverySourceSha256={projectRecoverySha} onPrepareOpen={prepareProject} onPrepareWrite={prepareProjectWrite} onOpen={adoptProject}
         onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
       {editorDraftDirty&&mode==='explore'&&<button type="button" onClick={discardEditorDraft}>放弃编辑草稿</button>}
     </div>}

@@ -1,6 +1,7 @@
 import {useEffect,useLayoutEffect,useRef,useState,type ChangeEvent} from 'react';
 import {decodeProject,downloadPreparedProjectCopy,migrateProjectToCurrent,prepareBrowserProjectDownload,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
-import {BrowserProjectBinding,captureProjectWorkspace,createProjectFromWorkspace,loadImportedProjectBytes,recoverImportedProjectBytes,recoverProjectCopy,type ImportedProjectSource,type ProjectOpenDetails,type ProjectOpenPreparation,type ProjectPickerHandle,type ProjectWorkspaceOrigin} from './project-file-adapter.js';
+import {BrowserProjectBinding,captureProjectWorkspace,createProjectFromWorkspace,loadImportedProjectBytes,recoverImportedProjectBytes,recoverProjectCopy,validateProjectWorkspace,verifyProjectCache,type ImportedProjectSource,type ProjectOpenDetails,type ProjectOpenPreparation,type ProjectPickerHandle,type ProjectWorkspaceOrigin} from './project-file-adapter.js';
+import {sameWorkspaceCache} from './app-project-cache.js';
 import type {Workspace} from './workspace.js';
 import './project-file-controls.css';
 
@@ -21,6 +22,7 @@ export interface ProjectFileControlsProps {
   recoverySourceSha256?:string;
   /** Save the current workspace and create the independent new project cache before adoption. */
   onPrepareOpen:(preparation:ProjectOpenPreparation)=>Promise<void>;
+  onPrepareWrite:(preparation:{workspace:Workspace;revision:number;draftRevision:number;cacheKey:string;sessionId?:string;digest:string})=>Promise<void>;
   /** The host synchronously adopts this workspace and disables editing if readOnly is true. */
   onOpen:(workspace:Workspace,details:ProjectOpenDetails)=>void;
   onDirtyChange?:(dirty:boolean)=>void;
@@ -42,7 +44,7 @@ function openFailure(error:unknown):string{
   return '无法打开项目，请检查文件后重试。';
 }
 
-export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDraft=false,editorDraftRevision=0,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256,onPrepareOpen,onOpen,onDirtyChange,shouldWarnBeforeUnload,disabled=false}:ProjectFileControlsProps){
+export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDraft=false,editorDraftRevision=0,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256,onPrepareOpen,onPrepareWrite,onOpen,onDirtyChange,shouldWarnBeforeUnload,disabled=false}:ProjectFileControlsProps){
   const [binding,setBinding]=useState<BrowserProjectBinding>();
   const [cleanRevision,setCleanRevision]=useState<number>();
   const [busy,setBusy]=useState(false),[confirmSwitch,setConfirmSwitch]=useState(false);
@@ -55,11 +57,11 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
   const busyRef=useRef(false),mounted=useRef(false);
   const warnBeforeUnload=useRef(shouldWarnBeforeUnload);warnBeforeUnload.current=shouldWarnBeforeUnload;
   const previousRevision=useRef(workspaceRevision);
-  const latest=useRef({workspace,workspaceRevision,editorDraftRevision,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256});
-  const pendingChoice=useRef<{binding?:BrowserProjectBinding;revision:number;draftRevision:number;cacheKey?:string;sessionId?:string;workspaceId?:string}|undefined>(undefined);
+  const latest=useRef({workspace,workspaceRevision,editorDraftRevision,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256,pendingEditorDraft});
+  const pendingChoice=useRef<{binding?:BrowserProjectBinding;revision:number;draftRevision:number;cacheKey?:string;sessionId?:string;workspaceId?:string;digest?:string;origin?:ProjectWorkspaceOrigin}|undefined>(undefined);
   const [pendingMigration,setPendingMigration]=useState<{bytes:Uint8Array;sourceName:string;choice:NonNullable<typeof pendingChoice.current>}>();
   const recoveryChoice=useRef<{choice:NonNullable<typeof pendingChoice.current>;origin?:ProjectWorkspaceOrigin;digest?:string}|undefined>(undefined);
-  latest.current={workspace,workspaceRevision,editorDraftRevision,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256};
+  latest.current={workspace,workspaceRevision,editorDraftRevision,workspaceCacheKey,activeProjectSessionId,workspaceOrigin,recoverySourceSha256,pendingEditorDraft};
   const active=!!binding&&activeProjectSessionId===binding.sessionId;
   const dirty=!!workspace&&(pendingEditorDraft||!active||unboundCopy||cleanRevision===undefined||workspaceRevision!==cleanRevision);
   useEffect(()=>{
@@ -82,14 +84,16 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
   function end(){busyRef.current=false;setBusy(false);}
   function rememberChoice(){
     const current=latest.current;
-    const choice={binding:bindingRef.current,revision:current.workspaceRevision,draftRevision:current.editorDraftRevision,cacheKey:current.workspaceCacheKey,sessionId:current.activeProjectSessionId,workspaceId:current.workspace?.id};
+    const choice={binding:bindingRef.current,revision:current.workspaceRevision,draftRevision:current.editorDraftRevision,cacheKey:current.workspaceCacheKey,sessionId:current.activeProjectSessionId,workspaceId:current.workspace?.id,digest:current.recoverySourceSha256,origin:current.workspaceOrigin};
     pendingChoice.current=choice;return choice;
   }
   function choiceStillCurrent(choice:NonNullable<typeof pendingChoice.current>):boolean{
     const current=latest.current;
     return mounted.current&&bindingRef.current===choice.binding&&current.workspaceRevision===choice.revision&&current.editorDraftRevision===choice.draftRevision&&
-      current.workspaceCacheKey===choice.cacheKey&&current.activeProjectSessionId===choice.sessionId&&current.workspace?.id===choice.workspaceId;
+      current.workspaceCacheKey===choice.cacheKey&&current.activeProjectSessionId===choice.sessionId&&current.workspace?.id===choice.workspaceId&&
+      current.recoverySourceSha256===choice.digest&&current.workspaceOrigin===choice.origin;
   }
+  function writeStillCurrent(choice:NonNullable<typeof pendingChoice.current>):boolean{return choiceStillCurrent(choice)&&!latest.current.pendingEditorDraft;}
   async function adoptBytes(bytes:Uint8Array,handle:ProjectPickerHandle|undefined,choice:NonNullable<typeof pendingChoice.current>,importedSource?:ImportedProjectSource){
     let next:BrowserProjectBinding|undefined;
     try{
@@ -164,29 +168,35 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
     const file=event.currentTarget.files?.[0];event.currentTarget.value='';
     if(file)void openFile(file);
   }
-  function stillCurrent(current:BrowserProjectBinding,revision:number,draftRevision:number):boolean{
-    return bindingRef.current===current&&latest.current.activeProjectSessionId===current.sessionId&&
-      latest.current.workspaceRevision===revision&&latest.current.editorDraftRevision===draftRevision;
-  }
-  async function stageCurrent(current:BrowserProjectBinding,revision:number,draftRevision:number){
-    const currentWorkspace=latest.current.workspace;
-    if(!currentWorkspace||latest.current.activeProjectSessionId!==current.sessionId)throw Error('当前工作区已切换，请重新打开项目');
-    const snapshot=captureProjectWorkspace(currentWorkspace);
-    await current.stage(snapshot);
-    if(!stillCurrent(current,revision,draftRevision))throw Error('工作区在准备文件时发生变化，请重试');
+  async function prepareWrite(choice:NonNullable<typeof pendingChoice.current>,digest:string){
+    const current=latest.current;
+    if(!writeStillCurrent(choice)||!current.workspace||!choice.cacheKey)throw Error('工作区已变化，请重新操作');
+    const snapshot=captureProjectWorkspace(current.workspace);
+    await validateProjectWorkspace(snapshot);
+    if(!writeStillCurrent(choice)||!sameWorkspaceCache(snapshot,captureProjectWorkspace(current.workspace)))throw Error('工作区在准备文件时发生变化，请重试');
+    await onPrepareWrite({workspace:current.workspace,revision:choice.revision,draftRevision:choice.draftRevision,
+      cacheKey:choice.cacheKey,sessionId:choice.sessionId,digest});
+    if(!writeStillCurrent(choice))throw Error('工作区在准备文件时发生变化，请重试');
+    if(!sameWorkspaceCache(snapshot,captureProjectWorkspace(current.workspace)))throw Error('工作区在准备文件时发生变化，请重试');
+    await verifyProjectCache(choice.cacheKey,snapshot,digest,current.workspace.id);
+    if(!writeStillCurrent(choice))throw Error('工作区在准备文件时发生变化，请重试');
+    return snapshot;
   }
   async function saveCurrent():Promise<boolean>{
     const current=bindingRef.current;
     if(!current||!active||!current.canSave||pendingEditorDraft||!begin())return false;
     setError('');setNotice('');
-    const revision=latest.current.workspaceRevision,draftRevision=latest.current.editorDraftRevision;
+    const choice=rememberChoice(),revision=choice.revision;
     try{
       const permission=current.requestWritePermission();
       if(!await permission)throw Error('未获得文件写入权限，请下载项目副本');
       if(cleanRevision===undefined)throw Error('项目仍在打开，请稍后重试');
-      if(revision!==cleanRevision)await stageCurrent(current,revision,draftRevision);
-      const result=await current.save();if(result.backup)setBackup(result.backup);
-      if(stillCurrent(current,revision,draftRevision)){setCleanRevision(revision);setNotice('已保存项目，原文件备份已保留。');return true;}
+      const snapshot=await prepareWrite(choice,current.originalSha256);
+      if(revision!==cleanRevision)await current.stage(snapshot,choice.cacheKey!);
+      const check=async()=>{await verifyProjectCache(choice.cacheKey!,snapshot,current.originalSha256,current.workspace.id);
+        if(!writeStillCurrent(choice))throw Error('工作区在准备文件时发生变化，请重试');};
+      await check();const result=await current.save(check);if(result.backup)setBackup(result.backup);
+      if(writeStillCurrent(choice)){setCleanRevision(revision);setNotice('已保存项目，原文件备份已保留。');return true;}
       setNotice('已保存先前版本，当前修改尚未保存。');return false;
     }catch(cause){
       if(cause instanceof ProjectSourceChangedError){if(cause.backup)setBackup(cause.backup);setError('源文件已被其他程序修改。当前修改仍在此处，请重新打开或下载项目副本。');}
@@ -202,15 +212,15 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
     const current=bindingRef.current;
     if(!current||!active||pendingEditorDraft||!begin())return;
     setError('');setNotice('');
-    const revision=latest.current.workspaceRevision,draftRevision=latest.current.editorDraftRevision;
+    const choice=rememberChoice(),revision=choice.revision;
     try{
       if(cleanRevision===undefined)throw Error('项目仍在打开，请稍后重试');
-      if(revision!==cleanRevision){
-        if(current.readOnly)throw Error('项目中的命名快照尚未验证，不能写出修改');
-        await stageCurrent(current,revision,draftRevision);
-      }
+      if(current.readOnly&&revision!==cleanRevision)throw Error('项目中的命名快照尚未验证，不能写出修改');
+      const snapshot=current.readOnly?undefined:await prepareWrite(choice,current.originalSha256);
+      if(revision!==cleanRevision&&snapshot)await current.stage(snapshot,choice.cacheKey!);
       const prepared=await current.prepareDownload(downloadName(current.name,'-副本'));
-      if(!stillCurrent(current,revision,draftRevision))throw Error('工作区在准备文件时发生变化，请重试');
+      if(snapshot)await verifyProjectCache(choice.cacheKey!,snapshot,current.originalSha256,current.workspace.id);
+      if(!writeStillCurrent(choice))throw Error('工作区在准备文件时发生变化，请重试');
       current.download(prepared);setNotice('已请求下载副本；当前项目的保存状态不变。');
     }catch(cause){setError(`无法下载项目副本。${detail(cause)}`);}finally{end();}
   }
@@ -240,10 +250,12 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
     try{
       if(!current.workspace||current.workspaceOrigin!=='imported-current-recovery'||!current.workspaceCacheKey||!current.recoverySourceSha256)
         throw Error('缺少导入来源的恢复信息');
+      const snapshot=await prepareWrite(choice,current.recoverySourceSha256);
       const bytes=await loadImportedProjectBytes(current.workspaceCacheKey,current.recoverySourceSha256);
-      const restored=await recoverProjectCopy(captureProjectWorkspace(current.workspace),bytes,current.recoverySourceSha256);
+      const restored=await recoverProjectCopy(snapshot,bytes,current.recoverySourceSha256,current.workspaceCacheKey);
       const prepared=await prepareBrowserProjectDownload(restored.session,downloadName(restored.name,'-副本'));
-      if(!choiceStillCurrent(choice)||latest.current.workspaceOrigin!==current.workspaceOrigin||latest.current.recoverySourceSha256!==current.recoverySourceSha256)
+      await verifyProjectCache(current.workspaceCacheKey,snapshot,current.recoverySourceSha256,current.workspace.id);
+      if(!writeStillCurrent(choice)||latest.current.workspaceOrigin!==current.workspaceOrigin||latest.current.recoverySourceSha256!==current.recoverySourceSha256)
         throw Error('工作区在准备文件时发生变化，请重试');
       downloadPreparedProjectCopy(restored.session,prepared);
       setNotice('已请求下载项目副本；当前工作区仍未绑定可写项目文件，修改仍未保存。');
@@ -259,12 +271,14 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
         throw Error('缺少原项目的恢复信息');
       if(!choiceStillCurrent(selection.choice)||current.workspaceOrigin!==selection.origin||current.recoverySourceSha256!==selection.digest)
         throw Error('工作区在选择文件时发生变化，请重试');
-      const snapshot=captureProjectWorkspace(current.workspace),input=new Uint8Array(await file.arrayBuffer());
+      if(!current.workspaceCacheKey)throw Error('缺少项目缓存位置');
+      const snapshot=await prepareWrite(selection.choice,current.recoverySourceSha256),input=new Uint8Array(await file.arrayBuffer());
       const bytes=current.workspaceOrigin==='imported-current-recovery'&&current.workspaceCacheKey?
         await recoverImportedProjectBytes(current.workspaceCacheKey,input,current.recoverySourceSha256):input;
-      const restored=await recoverProjectCopy(snapshot,bytes,current.recoverySourceSha256);
+      const restored=await recoverProjectCopy(snapshot,bytes,current.recoverySourceSha256,current.workspaceCacheKey);
       const prepared=await prepareBrowserProjectDownload(restored.session,downloadName(restored.name,'-恢复副本'));
-      if(!choiceStillCurrent(selection.choice)||latest.current.workspaceOrigin!==current.workspaceOrigin||latest.current.recoverySourceSha256!==current.recoverySourceSha256)
+      await verifyProjectCache(current.workspaceCacheKey,snapshot,current.recoverySourceSha256,current.workspace.id);
+      if(!writeStillCurrent(selection.choice)||latest.current.workspaceOrigin!==current.workspaceOrigin||latest.current.recoverySourceSha256!==current.recoverySourceSha256)
         throw Error('工作区在准备文件时发生变化，请重试');
       downloadPreparedProjectCopy(restored.session,prepared);
       setNotice('已请求下载恢复副本；当前工作区仍未绑定可写项目文件，修改仍未保存。');
