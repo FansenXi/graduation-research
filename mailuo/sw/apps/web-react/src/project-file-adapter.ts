@@ -51,6 +51,7 @@ function fallbackSource(bytes:Uint8Array):ProjectFileTarget{
 
 const projectSourcePrefix='project-cache-source:v1:';
 const importedProjectBytesPrefix='project-import-bytes:v1:';
+const preparedProjectPrefix='project-prepared-output:v1:';
 const projectCacheKey=(key:string)=>/^workspace:[A-Za-z0-9-]{1,80}$/.test(key);
 async function sha256(bytes:Uint8Array):Promise<string>{
   const digest=await crypto.subtle.digest('SHA-256',Uint8Array.from(bytes));
@@ -119,6 +120,15 @@ export async function loadProjectRecoverySource(key:string):Promise<ProjectRecov
   }finally{db.close();}
 }
 
+function assertProjectCache(record:SavedWorkspace|undefined,source:unknown,snapshot:SavedWorkspace,expectedSha256:string,projectId:string):void{
+  const origin=parseProjectRecoverySource(source,record);
+  if(!record||!origin)throw Error('项目来源缓存缺失，请保留工作区并重新打开原项目');
+  if(origin.projectId!==projectId||origin.originalSha256!==expectedSha256||origin.readOnly||readProjectCacheMarker(record)!=='writable')
+    throw Error('项目来源或只读标记不匹配，请重新打开原项目');
+  const {localProjectCache:_,localSnapshotSession:sessionMarker,...body}=record as SavedWorkspace&{localProjectCache?:unknown;localSnapshotSession?:unknown};
+  if(sessionMarker!==undefined&&sessionMarker!==1)throw Error('项目缓存会话标记无效');
+  if(!sameWorkspaceCache(body,snapshot))throw Error('本地工作区缓存已变化，请重新操作');
+}
 /** Verify provenance and the exact prepared session together in one cache read transaction. */
 export async function verifyProjectCache(key:string,snapshot:SavedWorkspace,expectedSha256:string,projectId:string):Promise<void>{
   if(!projectCacheKey(key)||!/^[0-9a-f]{64}$/.test(expectedSha256))throw Error('项目缓存位置或来源摘要无效');
@@ -130,17 +140,56 @@ export async function verifyProjectCache(key:string,snapshot:SavedWorkspace,expe
       tx.onabort=()=>reject(tx.error??Error('项目缓存读取中止'));
       tx.oncomplete=()=>{
         try{
-          const record=cached.result as (SavedWorkspace&{localProjectCache?:unknown})|undefined;
-          const origin=parseProjectRecoverySource(source.result,record);
-          if(!record||!origin)throw Error('项目来源缓存缺失，请保留工作区并重新打开原项目');
-          if(origin.projectId!==projectId||origin.originalSha256!==expectedSha256||origin.readOnly||readProjectCacheMarker(record)!=='writable')
-            throw Error('项目来源或只读标记不匹配，请重新打开原项目');
-          const {localProjectCache:_,localSnapshotSession:sessionMarker,...body}=record;
-          if(sessionMarker!==undefined&&sessionMarker!==1)throw Error('项目缓存会话标记无效');
-          if(!sameWorkspaceCache(body,snapshot))throw Error('本地工作区缓存已变化，请重新操作');
+          assertProjectCache(cached.result,source.result,snapshot,expectedSha256,projectId);
           resolve();
         }catch(error){reject(error);}
       };
+    });
+  }finally{db.close();}
+}
+
+function preparedRecord(key:string,projectId:string,originalSha256:string,outputSha256:string){
+  return {format:'mailuo-prepared-project-output',version:1,cacheKey:key,projectId,originalSha256,outputSha256};
+}
+/** Record verified output bytes together with the exact writable cache and its original source. */
+export async function registerPreparedProjectOutput(key:string,snapshot:SavedWorkspace,originalSha256:string,projectId:string,bytes:Uint8Array):Promise<void>{
+  if(!projectCacheKey(key)||!/^[0-9a-f]{64}$/.test(originalSha256))throw Error('项目缓存位置或来源摘要无效');
+  const project=await decodeProject(bytes),digest=await sha256(bytes);
+  if(project.manifest.projectId!==projectId||project.workspace.formatVersion!=='0.5.3'||project.unverifiedResources.length)
+    throw Error('准备的项目内容或来源无效');
+  const expected=preparedRecord(key,projectId,originalSha256,digest),db=await openLocalWorkspaceDb();
+  try{
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction('workspaces','readwrite'),store=tx.objectStore('workspaces');
+      const cached=store.get(key),source=store.get(projectSourcePrefix+key),existing=store.get(preparedProjectPrefix+key+':'+digest);
+      let failure:unknown;
+      existing.onsuccess=()=>{
+        try{
+          assertProjectCache(cached.result,source.result,snapshot,originalSha256,projectId);
+          if(existing.result===undefined)store.add(expected,preparedProjectPrefix+key+':'+digest);
+          else if(!sameWorkspaceCache(existing.result,expected))throw Error('已准备项目记录损坏或来源不匹配');
+        }catch(error){failure=error;tx.abort();}
+      };
+      tx.oncomplete=()=>resolve();tx.onabort=()=>reject(failure??tx.error??Error('项目副本记录写入中止'));
+    });
+  }finally{db.close();}
+}
+
+async function verifyRecoveryOutput(key:string,snapshot:SavedWorkspace,originalSha256:string,projectId:string,digest:string):Promise<void>{
+  if(digest===originalSha256){await verifyProjectCache(key,snapshot,originalSha256,projectId);return;}
+  if(!projectCacheKey(key))throw Error('项目缓存位置无效');
+  const db=await openLocalWorkspaceDb();
+  try{
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction('workspaces','readonly'),store=tx.objectStore('workspaces');
+      const cached=store.get(key),source=store.get(projectSourcePrefix+key),prepared=store.get(preparedProjectPrefix+key+':'+digest);
+      tx.onabort=()=>reject(tx.error??Error('项目来源读取中止'));
+      tx.oncomplete=()=>{try{
+        assertProjectCache(cached.result,source.result,snapshot,originalSha256,projectId);
+        if(!sameWorkspaceCache(prepared.result,preparedRecord(key,projectId,originalSha256,digest)))
+          throw Error('原项目摘要不匹配，请选择打开时的原项目或本工作区已生成的项目版本');
+        resolve();
+      }catch(error){reject(error);}};
     });
   }finally{db.close();}
 }
@@ -180,6 +229,15 @@ export async function recoverImportedProjectBytes(key:string,input:Uint8Array,ex
     await convertWorkspaceToCurrentProject(input,{name:source.projectName,sourceName:source.sourceName});
   if(await sha256(project)!==expectedSha256)throw Error('无法重建导入时的项目，请保留当前工作区并检查原文件');
   return project;
+}
+
+/** Accept the original imported input or pass a project candidate to the full provenance check. */
+export async function recoverImportedProjectSelection(key:string,input:Uint8Array,expectedSha256:string):Promise<Uint8Array>{
+  const source=await loadProjectRecoverySource(key);
+  if(!source||source.kind!=='imported-current'||source.originalSha256!==expectedSha256||!source.inputSha256)throw Error('缺少导入来源的恢复信息');
+  if(await sha256(input)===source.inputSha256)return recoverImportedProjectBytes(key,input,expectedSha256);
+  try{await decodeProject(input);}catch{throw Error('所选文件与导入时的原文件摘要不匹配，请选择原文件或已生成的项目版本');}
+  return input;
 }
 
 function sameBytes(a:Uint8Array,b:Uint8Array):boolean{return a.length===b.length&&a.every((byte,index)=>byte===b[index]);}
@@ -227,13 +285,12 @@ export async function createProjectFromWorkspace(snapshot:SavedWorkspace,options
 /** Recover a copy from the exact opened project and the host's restored local workspace. */
 export async function recoverProjectCopy(snapshot:SavedWorkspace,originalBytes:Uint8Array,expectedSha256:string,key:string):Promise<{session:ProjectSession;name:string}>{
   if(!/^[0-9a-f]{64}$/.test(expectedSha256))throw Error('缺少打开原项目时的摘要');
-  const original=await decodeProject(originalBytes),source=await unboundSession(originalBytes);
+  const original=await decodeProject(originalBytes),digest=await sha256(originalBytes);
   if(original.workspace.formatVersion!=='0.5.3')throw Error('请先从原文件复制迁移旧版项目');
-  if(source.read().sourceVersion!==expectedSha256)throw Error('原项目摘要不匹配，请选择打开时的原项目或备份');
   if(original.unverifiedResources.length)throw Error('项目中的命名快照尚未验证，无法导出修改');
   const exchange=snapshot.exchangeState;
   if(!exchange)throw Error('缓存工作区缺少原项目来源');
-  await verifyProjectCache(key,snapshot,expectedSha256,original.manifest.projectId);
+  await verifyRecoveryOutput(key,snapshot,expectedSha256,original.manifest.projectId,digest);
   await verifyWorkspaceBaseline(exchange);
   const {workspace,bytes}=await projectWorkspace(snapshot);
   if(workspace.id!==original.manifest.projectId)throw Error('缓存工作区与原项目不匹配');
@@ -292,6 +349,8 @@ export class BrowserProjectBinding {
     return this.session.save();
   }
   async prepareDownload(filename:string):Promise<PreparedProjectDownload>{return prepareBrowserProjectDownload(this.session,filename);}
+  async prepareSaveOutput(){return this.session.exportCopy();}
+  outputRevisionIs(revision:number){return this.session.read().revision===revision;}
   download(prepared:PreparedProjectDownload){return downloadPreparedProjectCopy(this.session,prepared);}
   async prepareBackupDownload(id:string,filename:string):Promise<{session:ProjectSession;prepared:PreparedProjectDownload}>{
     if(!this.backupDb)throw Error('原文件备份不可用');

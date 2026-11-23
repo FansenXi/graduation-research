@@ -1,6 +1,6 @@
 import {useEffect,useLayoutEffect,useRef,useState,type ChangeEvent} from 'react';
 import {decodeProject,downloadPreparedProjectCopy,migrateProjectToCurrent,prepareBrowserProjectDownload,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
-import {BrowserProjectBinding,captureProjectWorkspace,createProjectFromWorkspace,loadImportedProjectBytes,recoverImportedProjectBytes,recoverProjectCopy,validateProjectWorkspace,verifyProjectCache,type ImportedProjectSource,type ProjectOpenDetails,type ProjectOpenPreparation,type ProjectPickerHandle,type ProjectWorkspaceOrigin} from './project-file-adapter.js';
+import {BrowserProjectBinding,captureProjectWorkspace,createProjectFromWorkspace,loadImportedProjectBytes,recoverImportedProjectSelection,recoverProjectCopy,registerPreparedProjectOutput,validateProjectWorkspace,verifyProjectCache,type ImportedProjectSource,type ProjectOpenDetails,type ProjectOpenPreparation,type ProjectPickerHandle,type ProjectWorkspaceOrigin} from './project-file-adapter.js';
 import {sameWorkspaceCache} from './app-project-cache.js';
 import type {Workspace} from './workspace.js';
 import './project-file-controls.css';
@@ -195,7 +195,11 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
       if(revision!==cleanRevision)await current.stage(snapshot,choice.cacheKey!);
       const check=async()=>{await verifyProjectCache(choice.cacheKey!,snapshot,current.originalSha256,current.workspace.id);
         if(!writeStillCurrent(choice))throw Error('工作区在准备文件时发生变化，请重试');};
-      await check();const result=await current.save(check);if(result.backup)setBackup(result.backup);
+      await check();
+      const output=await current.prepareSaveOutput();
+      await registerPreparedProjectOutput(choice.cacheKey!,snapshot,current.originalSha256,current.workspace.id,output.bytes);
+      const finalCheck=async()=>{await check();if(!current.outputRevisionIs(output.revision))throw Error('项目内容在准备文件时发生变化，请重试');};
+      await finalCheck();const result=await current.save(finalCheck);if(result.backup)setBackup(result.backup);
       if(writeStillCurrent(choice)){setCleanRevision(revision);setNotice('已保存项目，原文件备份已保留。');return true;}
       setNotice('已保存先前版本，当前修改尚未保存。');return false;
     }catch(cause){
@@ -219,6 +223,7 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
       const snapshot=current.readOnly?undefined:await prepareWrite(choice,current.originalSha256);
       if(revision!==cleanRevision&&snapshot)await current.stage(snapshot,choice.cacheKey!);
       const prepared=await current.prepareDownload(downloadName(current.name,'-副本'));
+      if(snapshot)await registerPreparedProjectOutput(choice.cacheKey!,snapshot,current.originalSha256,current.workspace.id,new Uint8Array(await prepared.blob.arrayBuffer()));
       if(snapshot)await verifyProjectCache(choice.cacheKey!,snapshot,current.originalSha256,current.workspace.id);
       if(!writeStillCurrent(choice))throw Error('工作区在准备文件时发生变化，请重试');
       current.download(prepared);setNotice('已请求下载副本；当前项目的保存状态不变。');
@@ -254,6 +259,7 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
       const bytes=await loadImportedProjectBytes(current.workspaceCacheKey,current.recoverySourceSha256);
       const restored=await recoverProjectCopy(snapshot,bytes,current.recoverySourceSha256,current.workspaceCacheKey);
       const prepared=await prepareBrowserProjectDownload(restored.session,downloadName(restored.name,'-副本'));
+      await registerPreparedProjectOutput(current.workspaceCacheKey,snapshot,current.recoverySourceSha256,current.workspace.id,new Uint8Array(await prepared.blob.arrayBuffer()));
       await verifyProjectCache(current.workspaceCacheKey,snapshot,current.recoverySourceSha256,current.workspace.id);
       if(!writeStillCurrent(choice)||latest.current.workspaceOrigin!==current.workspaceOrigin||latest.current.recoverySourceSha256!==current.recoverySourceSha256)
         throw Error('工作区在准备文件时发生变化，请重试');
@@ -274,9 +280,10 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
       if(!current.workspaceCacheKey)throw Error('缺少项目缓存位置');
       const snapshot=await prepareWrite(selection.choice,current.recoverySourceSha256),input=new Uint8Array(await file.arrayBuffer());
       const bytes=current.workspaceOrigin==='imported-current-recovery'&&current.workspaceCacheKey?
-        await recoverImportedProjectBytes(current.workspaceCacheKey,input,current.recoverySourceSha256):input;
+        await recoverImportedProjectSelection(current.workspaceCacheKey,input,current.recoverySourceSha256):input;
       const restored=await recoverProjectCopy(snapshot,bytes,current.recoverySourceSha256,current.workspaceCacheKey);
       const prepared=await prepareBrowserProjectDownload(restored.session,downloadName(restored.name,'-恢复副本'));
+      await registerPreparedProjectOutput(current.workspaceCacheKey,snapshot,current.recoverySourceSha256,current.workspace.id,new Uint8Array(await prepared.blob.arrayBuffer()));
       await verifyProjectCache(current.workspaceCacheKey,snapshot,current.recoverySourceSha256,current.workspace.id);
       if(!writeStillCurrent(selection.choice)||latest.current.workspaceOrigin!==current.workspaceOrigin||latest.current.recoverySourceSha256!==current.recoverySourceSha256)
         throw Error('工作区在准备文件时发生变化，请重试');
@@ -306,8 +313,8 @@ export function ProjectFileControls({workspace,workspaceRevision,pendingEditorDr
     {pendingEditorDraft&&<p>编辑面板中有尚未应用的内容，请先应用或放弃编辑草稿。</p>}
     {workspace&&!active&&(workspaceOrigin==='project-v2-recovery'||workspaceOrigin==='imported-current-recovery')&&<input ref={recoveryInput} data-project-recovery-input className="project-file-input" type="file" accept=".json,.zip,.mlproj,application/zip" aria-hidden="true" tabIndex={-1} onChange={selectRecoverySource}/>}
     {workspace&&!active&&<p>当前工作区尚未绑定可写项目文件，有未保存的修改。</p>}
-    {workspace&&!active&&workspaceOrigin==='project-v2-recovery'&&<p className="project-file-detail">选择打开时的原项目或备份，核对摘要后下载包含缓存修改的副本。</p>}
-    {workspace&&!active&&workspaceOrigin==='imported-current-recovery'&&<p className="project-file-detail">下载前会核对缓存中的原文件和工作区；原文件缓存不可用时，请重选导入时的原文件。</p>}
+    {workspace&&!active&&workspaceOrigin==='project-v2-recovery'&&<p className="project-file-detail">选择打开时的原项目或本工作区已生成的项目版本，核对摘要后下载包含缓存修改的副本。</p>}
+    {workspace&&!active&&workspaceOrigin==='imported-current-recovery'&&<p className="project-file-detail">下载前会核对缓存中的原文件和工作区；原文件缓存不可用时，可选择导入时的原文件或本工作区已生成的项目版本。</p>}
     {workspace&&!active&&!workspaceOrigin&&<p className="project-file-detail">无法核验原文件及附件。请保留当前缓存，重新导入原文件以创建完整副本。</p>}
     {createOpen&&workspace&&!active&&workspaceOrigin!=='project-v2-recovery'&&workspaceOrigin!=='imported-current-recovery'&&<div className="project-file-create">
       <label>项目名称<input value={projectName} onChange={event=>setProjectName(event.currentTarget.value)} disabled={disabled||busy}/></label>
