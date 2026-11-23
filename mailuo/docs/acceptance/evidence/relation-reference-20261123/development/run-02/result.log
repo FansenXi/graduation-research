@@ -1,0 +1,58 @@
+input sha256=f2ba75526dfa96712de8bb06c8b921a1ab49d25e8a693c0bcb3597125a369735
+ambiguous input sha256=12aa9c6955a2e6c3934fbf1964df05e39adf903e39b9a99d5d13aaafe6c31bda
+PASS deterministic two-layer reconnection
+AssertionError [ERR_ASSERTION]: one undo restores relation and both views
++ actual - expected
+... Skipped lines
+
+  {
+    citations: [
+      {
+        id: 'citation:letter',
+        locator: {
+...
+        id: 'relation:letter',
++       revision: 1,
+        roles: {
+          author: [
+            'person:a'
+          ],
+          recipient: [
++           'person:c'
+-           'person:b'
+          ],
+          sender: [
+            'person:a'
+          ]
+        },
+...
+                  id: 'recipient',
++                 nodeDisplayId: 'node:c:letters',
++                 participantId: 'person:c',
+-                 nodeDisplayId: 'node:b:letters',
+-                 participantId: 'person:b',
+                  role: 'recipient'
+                },
+                {
+                  id: 'author',
+                  nodeDisplayId: 'node:a:letters',
+...
+                  id: 'recipient',
++                 nodeDisplayId: 'node:c:people',
++                 participantId: 'person:c',
+-                 nodeDisplayId: 'node:b:people',
+-                 participantId: 'person:b',
+                  role: 'recipient'
+                },
+                {
+                  id: 'author',
+                  nodeDisplayId: 'node:a:people',
+
+    at run (D:\Grad\mailuo\_work\editor-relation-reference-20261123\mailuo\sw\tests\browser\relation-participants-v3.cjs:78:12) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: [Object],
+  expected: [Object],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}

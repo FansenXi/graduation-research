@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import {decodeProject,convertWorkspaceToCurrentProject} from '../../dist/project-files/src/index.js';
+const root=new URL('.',import.meta.url);
+const source=await decodeProject(fs.readFileSync(new URL('input.mlproj',root)));
+const workspace=structuredClone(source.workspace);
+workspace.citations[0].locator.range={start:0,end:4};
+workspace.citations[0].locator.excerpt='甲乙来信';
+fs.writeFileSync(new URL('valid-citation-workspace.json',root),JSON.stringify(workspace,null,2),{flag:'wx'});
+const bytes=await convertWorkspaceToCurrentProject(Buffer.from(JSON.stringify(workspace)),{name:'关系引用测试',sourceName:'有效引文输入.json'});
+fs.writeFileSync(new URL('valid-citation-input.mlproj',root),bytes,{flag:'wx'});
+console.log('Created fixed valid-citation sample with excerpt and code point range.');

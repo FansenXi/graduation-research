@@ -1,0 +1,6 @@
+before.json sha256=ec7b0bbedae46e7035ce07be76777cbb7f1409050e03537e20701b48909f6b02
+PASS direct incomplete batch rejected without mutating input
+after.json sha256=01c34a1651ab1546eeab73fb9662a30f5173a34ea800ee24334d0942ad2b90ca
+PASS complete transaction updates R and leaves unrelated pre-existing invalid branch unchanged
+PASS complete transaction single undo and redo
+PASS unknown affected branch extension clearly rejected and input preserved

@@ -1,0 +1,6 @@
+# Preserve original Windows line endings in archived evidence.
+* whitespace=cr-at-eol
+# These raw failure logs contain original whitespace on otherwise blank lines.
+development/baseline-reconnect.log whitespace=cr-at-eol,-blank-at-eol
+development/reference-01/failure.txt whitespace=cr-at-eol,-blank-at-eof
+participants/relation-reconnect.test/result.log whitespace=cr-at-eol,-blank-at-eol

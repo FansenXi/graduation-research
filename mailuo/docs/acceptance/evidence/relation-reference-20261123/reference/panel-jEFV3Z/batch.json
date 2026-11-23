@@ -1,0 +1,132 @@
+[
+  {
+    "type": "view.style.set",
+    "viewId": "view:layers",
+    "kind": "edge",
+    "target": {
+      "scope": "view"
+    },
+    "property": "widthPx",
+    "value": 1.5
+  },
+  {
+    "type": "view.style.set",
+    "viewId": "view:layers",
+    "kind": "edge",
+    "target": {
+      "scope": "layer",
+      "layerId": "layer:letters"
+    },
+    "property": "line",
+    "value": "dashed"
+  },
+  {
+    "type": "view.style.set",
+    "viewId": "view:layers",
+    "kind": "edge",
+    "target": {
+      "scope": "rule",
+      "ruleId": "private-rule-one"
+    },
+    "property": "opacity",
+    "value": 0.2
+  },
+  {
+    "type": "view.style.set",
+    "viewId": "view:layers",
+    "kind": "edge",
+    "target": {
+      "scope": "display",
+      "displayId": "display:letter:letters"
+    },
+    "property": "color",
+    "value": "#48cfe0"
+  },
+  {
+    "type": "view.style.set",
+    "viewId": "view:layers",
+    "kind": "edge",
+    "target": {
+      "scope": "branch",
+      "displayId": "display:letter:letters",
+      "branchId": "sender"
+    },
+    "property": "widthPx",
+    "value": 8
+  },
+  {
+    "type": "view.style.set",
+    "viewId": "view:layers",
+    "kind": "edge",
+    "target": {
+      "scope": "branch",
+      "displayId": "display:letter:letters",
+      "branchId": "sender"
+    },
+    "property": "line",
+    "value": "dotted"
+  },
+  {
+    "type": "view.style.set",
+    "viewId": "view:layers",
+    "kind": "edge",
+    "target": {
+      "scope": "branch",
+      "displayId": "display:letter:letters",
+      "branchId": "sender"
+    },
+    "property": "lightness",
+    "value": 0.35
+  },
+  {
+    "type": "view.style.set",
+    "viewId": "view:layers",
+    "kind": "edge",
+    "target": {
+      "scope": "branch",
+      "displayId": "display:letter:letters",
+      "branchId": "sender"
+    },
+    "property": "opacity",
+    "value": 0.65
+  },
+  {
+    "type": "view.style.set",
+    "viewId": "view:layers",
+    "kind": "edge",
+    "target": {
+      "scope": "branch",
+      "displayId": "display:letter:letters",
+      "branchId": "sender"
+    },
+    "property": "name",
+    "value": "私人信函"
+  },
+  {
+    "type": "view.style.set",
+    "viewId": "view:layers",
+    "kind": "edge",
+    "target": {
+      "scope": "branch",
+      "displayId": "display:letter:letters",
+      "branchId": "sender"
+    },
+    "property": "roleLabels",
+    "value": true
+  },
+  {
+    "type": "view.style.set",
+    "viewId": "view:layers",
+    "kind": "edge",
+    "target": {
+      "scope": "branch",
+      "displayId": "display:letter:letters",
+      "branchId": "sender"
+    },
+    "property": "direction",
+    "value": {
+      "fromRole": "sender",
+      "toRole": "recipient"
+    }
+  }
+]

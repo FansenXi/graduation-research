@@ -1,0 +1,11 @@
+✔ linking two visible displays creates one relation and one corresponding layer display (8.8166ms)
+✔ linking across layers or to missing displays is rejected without partial changes (1.4375ms)
+✔ a previously created default relationship type can be reused without duplicating its schema (3.0032ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18.2683

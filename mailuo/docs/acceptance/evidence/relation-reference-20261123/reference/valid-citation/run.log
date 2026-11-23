@@ -1,0 +1,29 @@
+PASS independent form reference preserves original relation, source, citation and positions; binds selected layer displays
+PASS valid citation visibly rendered on the referenced relation
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+... Skipped lines
+
+  [
+    {
+      authoredDisplay: {
+        extension: {
+          empty: [],
+...
+            name: '通信',
++           visible: false
+-           visible: true
+          },
+          {
+            id: 'layer:people',
+            name: '人物',
+            visible: true
+
+    at D:\Grad\mailuo\_work\qa-relation-reference-0ac2ec1\mailuo\sw\evidence\independent-qa\independent-form.cjs:81:66 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [Array],
+  expected: [Array],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}

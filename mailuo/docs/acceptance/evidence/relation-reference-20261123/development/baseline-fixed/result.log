@@ -1,0 +1,13 @@
+input sha256=f2ba75526dfa96712de8bb06c8b921a1ab49d25e8a693c0bcb3597125a369735
+ambiguous input sha256=12aa9c6955a2e6c3934fbf1964df05e39adf903e39b9a99d5d13aaafe6c31bda
+save status=["关系未建立：已有图层的关系显示仍使用该参与者，请先处理对应显示；输入仍然保留。"]
+locator.waitFor: Timeout 6000ms exceeded.
+Call log:
+  - waiting for getByRole('status').filter({ hasText: '已保存关系' }) to be visible
+
+    at run (D:\Grad\mailuo\_work\editor-relation-reference-20261123\mailuo\sw\tests\browser\relation-participants-v3.cjs:54:66) {
+  log: [
+    "  - waiting for getByRole('status').filter({ hasText: '已保存关系' }) to be visible"
+  ],
+  name: 'TimeoutError'
+}

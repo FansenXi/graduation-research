@@ -1,0 +1,4 @@
+TimeoutError: locator.waitFor: Timeout 12000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('region', { name: '选中关系' }).getByText('甲乙来信') to be visible[22m
+

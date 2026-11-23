@@ -1,0 +1,17 @@
+input sha256=f2ba75526dfa96712de8bb06c8b921a1ab49d25e8a693c0bcb3597125a369735
+ambiguous input sha256=12aa9c6955a2e6c3934fbf1964df05e39adf903e39b9a99d5d13aaafe6c31bda
+PASS deterministic two-layer reconnection
+output sha256=8f3254a20bc9c9448aad1c5dee6f2433cc0450977925f1f0a39500ae604a33dd
+PASS undo/redo, reopen, optional-role removal and undo
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+'' !== 'person:c'
+
+    at run (D:\Grad\mailuo\_work\qa-relation-participants-d0fe478\mailuo\sw\evidence\independent-participants\independent-browser.cjs:120:112) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: '',
+  expected: 'person:c',
+  operator: 'strictEqual',
+  diff: 'simple'
+}

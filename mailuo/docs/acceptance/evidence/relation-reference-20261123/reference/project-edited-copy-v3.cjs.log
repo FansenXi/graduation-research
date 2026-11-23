@@ -1,0 +1,6 @@
+original project sha256=d58edfd0f26225f6c21bcf506f475ced7c7e6caa0d8edf70a4d033bf7d8c9eec
+PASS opened project: edited node and original resources downloaded
+PASS deletion, undo/redo, new context, wrong same-ID source and refresh recovery
+PASS imported workspace edit and original input preserved
+PASS another tab change rejects stale download and preserves newer cache
+PASS missing source rejects download without changing workspace or input

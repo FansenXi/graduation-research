@@ -14,7 +14,11 @@
 
 [#136](https://github.com/FansenXi/graduation-research/issues/136) 的修复提交为 `32a30dbf7d7aef96dda9d5f3d21f0f17f600a96f`。[独立验收](docs/acceptance/evidence/project-copy-recovery-20261123/saved-32a30/QA_REPORT.md)通过连续保存后以原件、已保存版本和备份恢复，以及普通下载版本、导入副本恢复、错误来源拒绝、只读、外部冲突和写入结果未知等所测场景；项目附件及其他资源保留。两次验收的保存均使用浏览器 OPFS 模拟句柄和文件选择测试夹具，系统原生选择器与真实磁盘权限尚未验收。已准备摘要只证明输出经过登记，不代表保存或下载成功。
 
-用户已确定：作者可明确选择引用已有关系或新建独立关系；引用后共享关系内容，显示的线条样式和位置各自独立，系统不自动在其他图层创建显示。[#134](https://github.com/FansenXi/graduation-research/issues/134) 的完整功能仍待设计和验收。#130、#133 及其依赖的 #125、#126 候选尚未正式集成。
+[#134](https://github.com/FansenXi/graduation-research/issues/134) 的关系引用分两批完成所选场景：第一批 `0ac2ec1` 支持创建时选择引用已有关系或新建独立关系；引用后关系内容同步，各图层的显示位置与线条样式独立，系统不自动在其他图层创建关系显示。[第一批独立验收](docs/acceptance/evidence/relation-reference-20261123/reference/QA_REPORT.md)核对了二维和三维引用、候选选择、共享编辑、局部样式、历史及项目副本重开。第一批对已有显示参与者的修改采用临时阻止，第二批已按下述方式接续。
+
+第二批 `d0fe478` 支持修改共享关系参与者：各层有唯一对应显示时改接原分支；缺失或有多处显示时由作者逐项选择或暂不显示。关系和受影响的视图作为一次操作撤销重做，过期预览拒绝提交。[第二批独立验收](docs/acceptance/evidence/relation-reference-20261123/participants/QA_REPORT.md)通过了所列改接、选择、移除、并发和引用回归；浏览器操作基于开发专项扩充断言，另有独立编写的命令层检查。旧 `relation-reconnect.test.mjs` 完整运行结果为 19/20：开发报告称同一失败在基线存在，独立验收未复跑基线。系统原生文件选择器尚未验收。[设计及证据索引](docs/acceptance/evidence/relation-reference-20261123/README.md)。
+
+该关系候选依赖项目副本草稿 [#137](https://github.com/FansenXi/graduation-research/pull/137) 及其上游 #133、#130、#125 和 #126；这些候选尚未正式集成。所测场景的独立验收不代表完整编辑器已验收。
 
 ## 当前已验证的操作
 

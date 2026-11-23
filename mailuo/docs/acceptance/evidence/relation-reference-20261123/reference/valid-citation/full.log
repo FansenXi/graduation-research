@@ -1,0 +1,11 @@
+PASS independent form reference preserves original relation, source, citation and positions; binds selected layer displays
+locator.click: Timeout 12000ms exceeded.
+Call log:
+  - waiting for getByRole('complementary', { name: '研究编辑器' }).getByRole('button', { name: '移除收件人「乙」' })
+
+    at D:\Grad\mailuo\_work\qa-relation-reference-0ac2ec1\mailuo\sw\evidence\independent-qa\independent-form.cjs:61:56 {
+  log: [
+    "  - waiting for getByRole('complementary', { name: '研究编辑器' }).getByRole('button', { name: '移除收件人「乙」' })"
+  ],
+  name: 'TimeoutError'
+}

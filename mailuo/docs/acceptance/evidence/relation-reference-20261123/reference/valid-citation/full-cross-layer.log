@@ -1,0 +1,5 @@
+PASS independent form reference preserves original relation, source, citation and positions; binds selected layer displays
+PASS valid citation survives shared content edit and undo/redo; referenced participant removal blocked with draft
+PASS valid citation visibly rendered on the referenced relation
+PASS edited shared content and valid citation shown in original layer detail
+PASS independent downloaded copy reopened in a fresh browser context and retained relations, views, styles, sources and citations

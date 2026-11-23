@@ -1,0 +1,12 @@
+✔ two-layer automatic replacement and one atomic undo/redo (169.131ms)
+✔ missing and multiple positions need explicit choices; removed styles are local (5.0751ms)
+✔ optional removal is confirmed and unsafe unknown branch extensions are protected (6.6526ms)
+✔ unchanged old invalid branch is not introduced by an unrelated relation update (2.6557ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 188.1354

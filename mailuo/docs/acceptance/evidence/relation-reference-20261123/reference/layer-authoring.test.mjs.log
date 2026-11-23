@@ -1,0 +1,18 @@
+✔ new nodes and relations are projected in the requested layer and leave the other layer untouched (7.9865ms)
+✔ switching visible layers hides and restores each layer nodes and relations without modifying either (2.8286ms)
+✔ a graph and display creation each undo and redo as one operation (4.7831ms)
+✔ invalid or incomplete relationship display rolls back both graph and view (2.4276ms)
+✔ undo rejects intervening layer edits instead of dropping them (1.323ms)
+✔ the same complete operation is usable by the portable CLI batch (3.3989ms)
+✔ the first node of a blank project creates a visible layer zero in the same undoable action (0.5909ms)
+✔ workspace undo locates the relevant view and guards the graph-view boundary (2.4761ms)
+✔ later ordinary edits undo first and a layer-only edit must be reverted before a joint undo (2.7057ms)
+✔ saved graph, view and joint history can be restored and undone without the original editors (1.852ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 35.6847

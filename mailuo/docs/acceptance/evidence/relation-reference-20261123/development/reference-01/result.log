@@ -1,0 +1,34 @@
+input sha256=b0f9420e96aaa05402bc23407ace54728a8cdb004e6dbbc93cebc2e8fe1fba72
+PASS fixture: original relation and citation; second layer has no automatic display
+pick node:a:people: {"x":157.49999999999983,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:b:people: {"x":763.2692307692307,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:a:people: {"x":157.49999999999983,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:b:people: {"x":763.2692307692307,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:a:people: {"x":157.49999999999983,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:b:people: {"x":763.2692307692307,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:a:people: {"x":157.49999999999983,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:b:people: {"x":763.2692307692307,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:a:people: {"x":157.49999999999983,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:b:people: {"x":763.2692307692307,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+PASS canvas Esc, cancel, tool switch and layer switch discard candidate without changes
+PASS canvas reference reuses identity and creates only target display
+pick node:a:people: {"x":157.49999999999983,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:b:people: {"x":763.2692307692307,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:a:people: {"x":157.49999999999983,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+pick node:c:people: {"x":1282.5,"y":419.99999999999994,"inFront":true} canvas {"x":0,"y":60,"width":1440,"height":840}
+PASS explicit independent relation and direct creation without matches
+PASS V3 relation edit undo/redo and displayed participant protection
+PASS adding an undisplayed participant leaves all branches unchanged
+PASS form Esc closes only choice and keeps input
+PASS switching form target layer discards candidate and retains input
+PASS form lists distinct candidates, cancel preserves draft, independent creation preserves inputs
+locator.waitFor: Timeout 12000ms exceeded.
+Call log:
+  - waiting for getByRole('region', { name: '选中关系' }).getByText('甲乙来信') to be visible
+
+    at run (D:\Grad\mailuo\_work\editor-relation-reference-20261123\mailuo\sw\tests\browser\relation-reference-v3.cjs:273:82) {
+  log: [
+    "  - waiting for getByRole('region', { name: '选中关系' }).getByText('甲乙来信') to be visible"
+  ],
+  name: 'TimeoutError'
+}

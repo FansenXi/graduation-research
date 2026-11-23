@@ -1,0 +1,15 @@
+{
+  "browser": "157.0.4341.42",
+  "headed": false,
+  "tests": [
+    "scope and rule inheritance",
+    "all eight properties",
+    "atomic command save and reload",
+    "stale selection",
+    "write failure",
+    "opaque or malformed styles",
+    "numeric width mapping",
+    "unresolved direction",
+    "display without branch"
+  ]
+}

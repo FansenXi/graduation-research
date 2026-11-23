@@ -1,0 +1,40 @@
+PASS independent form reference preserves original relation, source, citation and positions; binds selected layer displays
+PASS valid citation survives shared content edit and undo/redo; referenced participant removal blocked with draft
+locator.click: Timeout 12000ms exceeded.
+Call log:
+  - waiting for getByRole('group', { name: '当前视图图层' }).getByRole('button', { name: '隐藏「通信」', exact: true })
+    - locator resolved to <button disabled type="button" title="隐藏此图层" aria-label="隐藏「通信」" aria-pressed="true" class="authoring-layer-list__visibility">…</button>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is not enabled
+    - retrying click action
+    - waiting 20ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is not enabled
+    - retrying click action
+      - waiting 100ms
+    23 × waiting for element to be visible, enabled and stable
+       - element is not enabled
+     - retrying click action
+       - waiting 500ms
+
+    at D:\Grad\mailuo\_work\qa-relation-reference-0ac2ec1\mailuo\sw\evidence\independent-qa\independent-form.cjs:78:37 {
+  log: [
+    "  - waiting for getByRole('group', { name: '当前视图图层' }).getByRole('button', { name: '隐藏「通信」', exact: true })",
+    '    - locator resolved to <button disabled type="button" title="隐藏此图层" aria-label="隐藏「通信」" aria-pressed="true" class="authoring-layer-list__visibility">…</button>',
+    '  - attempting click action',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not enabled',
+    '    - retrying click action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not enabled',
+    '    - retrying click action',
+    '      - waiting 100ms',
+    '    23 × waiting for element to be visible, enabled and stable',
+    '       - element is not enabled',
+    '     - retrying click action',
+    '       - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}

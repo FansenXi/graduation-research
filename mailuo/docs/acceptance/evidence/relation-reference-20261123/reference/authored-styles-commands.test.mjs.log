@@ -1,0 +1,14 @@
+✔ style commands are discoverable through the shared workspace registry (486.3896ms)
+✔ one property set only touches the selected scope and reports the same resolution as the GUI resolver (12.5944ms)
+✔ clearing one override restores the next inheritance value and leaves other properties and views intact (5.0472ms)
+✔ rule scope edits an existing rule style and rejects missing targets or unsupported properties (8.2666ms)
+✔ CLI preview and apply write one style override and style explain reports effective value and source (3337.225ms)
+✔ node style commands share the same set/clear path and stay per display (4.2217ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3857.8319

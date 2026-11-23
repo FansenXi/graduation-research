@@ -1,0 +1,3 @@
+PASS 2d: create, layer target, cancel, undo, redo and reload
+PASS 3d: create, layer target, cancel, undo, redo and reload
+PASS blank-project canvas creation in 2d and 3d

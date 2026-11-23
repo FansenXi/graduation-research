@@ -1,0 +1,3 @@
+PASS independent form reference preserves original relation, source, citation and positions; binds selected layer displays
+PASS valid citation visibly rendered on the referenced relation
+PASS independent downloaded copy reopened in a fresh browser context and retained relations, views, styles, sources and citations

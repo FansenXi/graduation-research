@@ -1,0 +1,10 @@
+locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByRole('status').filter({ hasText: '已导入 2 条对象记录' }) to be visible
+
+    at run (D:\Grad\mailuo\_work\qa-relation-reference-0ac2ec1\mailuo\sw\tests\browser\authored-style-app.cjs:137:70) {
+  log: [
+    "  - waiting for getByRole('status').filter({ hasText: '已导入 2 条对象记录' }) to be visible"
+  ],
+  name: 'TimeoutError'
+}

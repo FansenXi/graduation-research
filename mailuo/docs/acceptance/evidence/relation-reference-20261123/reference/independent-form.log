@@ -1,0 +1,10 @@
+locator.waitFor: Timeout 12000ms exceeded.
+Call log:
+  - waiting for getByRole('heading', { name: '空工作区' }) to be visible
+
+    at D:\Grad\mailuo\_work\qa-relation-reference-0ac2ec1\mailuo\sw\evidence\independent-qa\independent-form.cjs:24:74 {
+  log: [
+    "  - waiting for getByRole('heading', { name: '空工作区' }) to be visible"
+  ],
+  name: 'TimeoutError'
+}

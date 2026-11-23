@@ -1,0 +1,31 @@
+input sha256=f2ba75526dfa96712de8bb06c8b921a1ab49d25e8a693c0bcb3597125a369735
+ambiguous input sha256=12aa9c6955a2e6c3934fbf1964df05e39adf903e39b9a99d5d13aaafe6c31bda
+PASS deterministic two-layer reconnection
+output sha256=8f3254a20bc9c9448aad1c5dee6f2433cc0450977925f1f0a39500ae604a33dd
+AssertionError [ERR_ASSERTION]: only optional role and its branch styles removed
++ actual - expected
+... Skipped lines
+
+  {
+    citations: [
+      {
+        id: 'citation:letter',
+        locator: {
+...
+        id: 'relation:letter',
++       revision: 2,
+-       revision: 1,
+        roles: {
+          author: [],
+          recipient: [
+            'person:c'
+          ],
+
+    at run (D:\Grad\mailuo\_work\qa-relation-participants-d0fe478\mailuo\sw\evidence\independent-participants\independent-browser.cjs:99:424) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: [Object],
+  expected: [Object],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}

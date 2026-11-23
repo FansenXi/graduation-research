@@ -1,0 +1,4 @@
+PASS actual canvas pixel #d95015 217,80,21,255
+PASS actual canvas pixel #147acd 20,122,205,255
+PASS separate display colors in persisted workspace
+PASS both local colors and identities retained after downloaded project reopened in fresh context

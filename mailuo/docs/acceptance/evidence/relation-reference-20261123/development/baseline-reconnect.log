@@ -1,0 +1,29 @@
+✖ a project file can preview, save a copy, reopen and undo the same reconnection (472.8356ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 700.329
+
+✖ failing tests:
+
+test at tests\runtime\relation-reconnect.test.mjs:399:1
+✖ a project file can preview, save a copy, reopen and undo the same reconnection (472.8356ms)
+  AssertionError [ERR_ASSERTION]: {"ok":false,"error":"old project workspace must be copied to the current version with migrate-project before editing"}
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo/_work/editor-relation-reference-20261123/mailuo/sw/evidence/relation-participants-20261123/baseline-source/mailuo/sw/tests/runtime/relation-reconnect.test.mjs:410:93)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

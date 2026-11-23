@@ -1,0 +1,48 @@
+✔ the same object at another display changes only the selected visual branch (33.7498ms)
+✔ a shared relation is explicitly split for one display and copies its citation (21.9562ms)
+✔ split identities cannot bind pre-existing dangling displays or opaque citation references (13.8414ms)
+✔ an unshared relation changes its role in place while its citation identity is retained (6.2877ms)
+✔ illegal, stale, ambiguous and unsupported targets cannot partially change a workspace (20.7833ms)
+✔ a different object is blocked while another view has unscoped graph projection (4.6667ms)
+✔ opaque direct metadata cannot silently keep the old endpoint during reconnection (10.2077ms)
+✔ unknown styles referencing the changed endpoint are blocked while unrelated styles are preserved (29.5863ms)
+✔ preview token binds the full operation as well as the workspace (10.6061ms)
+✔ CLI and store reject reused operation tokens and reserved split IDs without writing (2163.3086ms)
+✔ a role with another visual branch retains that participant and respects its maximum (5.676ms)
+✔ unrecognized references in other objects require an explicit split without treating labels as identities (34.7613ms)
+✔ version dispatch and input validation reject unknown versions and non-data properties (0.9912ms)
+✔ invalid citation evidence, a disallowed target type and tampered history are rejected (13.0139ms)
+✔ reconnect a branch of a valid V3 pending relation without losing its missing role (15.3083ms)
+✔ reconnecting one repeated branch can complete a required multi-participant role (31.094ms)
+✔ partial role repair updates the remaining shortage without changing the shared original (19.0008ms)
+✔ CLI and store share the preview, atomic commit, stale checks and request replay (7042.9354ms)
+✖ a project file can preview, save a copy, reopen and undo the same reconnection (2070.7053ms)
+✔ a V3 project retains its pending role across scoped reconnection and reopen (3467.3071ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 19
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15022.9325
+
+✖ failing tests:
+
+test at tests\runtime\relation-reconnect.test.mjs:399:1
+✖ a project file can preview, save a copy, reopen and undo the same reconnection (2070.7053ms)
+  AssertionError [ERR_ASSERTION]: {"ok":false,"error":"old project workspace must be copied to the current version with migrate-project before editing"}
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///D:/Grad/mailuo/_work/qa-relation-participants-d0fe478/mailuo/sw/tests/runtime/relation-reconnect.test.mjs:410:93)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

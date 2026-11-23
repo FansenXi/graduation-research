@@ -1,0 +1,36 @@
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
++ [
++   "WebSocket connection to 'ws://127.0.0.1:5187/?token=GJaCtzuWip0d' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS",
++   "WebSocket connection to 'ws://127.0.0.1:5187/?token=GJaCtzuWip0d' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS",
++   '[vite] failed to connect to websocket.\n' +
++     'your current setup:\n' +
++     '  (browser) 127.0.0.1:5187/ <--[HTTP]--> 127.0.0.1:5187/ (server)\n' +
++     '  (browser) 127.0.0.1:5187/ <--[WebSocket (failing)]--> 127.0.0.1:5187/ (server)\n' +
++     'Check out your Vite / network configuration and https://vite.dev/config/server-options.html#server-hmr .',
++   "WebSocket connection to 'ws://127.0.0.1:5187/?token=GJaCtzuWip0d' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS",
++   "WebSocket connection to 'ws://127.0.0.1:5187/?token=GJaCtzuWip0d' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS",
++   '[vite] failed to connect to websocket.\n' +
++     'your current setup:\n' +
++     '  (browser) 127.0.0.1:5187/ <--[HTTP]--> 127.0.0.1:5187/ (server)\n' +
++     '  (browser) 127.0.0.1:5187/ <--[WebSocket (failing)]--> 127.0.0.1:5187/ (server)\n' +
++     'Check out your Vite / network configuration and https://vite.dev/config/server-options.html#server-hmr .',
++   "WebSocket connection to 'ws://127.0.0.1:5187/?token=GJaCtzuWip0d' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS",
++   "WebSocket connection to 'ws://127.0.0.1:5187/?token=GJaCtzuWip0d' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS",
++   '[vite] failed to connect to websocket.\n' +
++     'your current setup:\n' +
++     '  (browser) 127.0.0.1:5187/ <--[HTTP]--> 127.0.0.1:5187/ (server)\n' +
++     '  (browser) 127.0.0.1:5187/ <--[WebSocket (failing)]--> 127.0.0.1:5187/ (server)\n' +
++     'Check out your Vite / network configuration and https://vite.dev/config/server-options.html#server-hmr .'
++ ]
+- []
+
+    at run (D:\Grad\mailuo\_work\qa-relation-reference-0ac2ec1\mailuo\sw\tests\browser\authored-edge-style-panel.cjs:149:12) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [Array],
+  expected: [],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
