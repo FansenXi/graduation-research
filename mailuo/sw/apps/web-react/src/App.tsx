@@ -199,6 +199,9 @@ function App(){
   const [layerEditorOpen,setLayerEditorOpen]=useState(false);
   const [stylePanelOpen,setStylePanelOpen]=useState(false);
   const [nodeStyleOpen,setNodeStyleOpen]=useState(false);
+  const [layerHistoryDraft,setLayerHistoryDraft]=useState(false);
+  const [edgeHistoryDraft,setEdgeHistoryDraft]=useState(false);
+  const [nodeHistoryDraft,setNodeHistoryDraft]=useState(false);
   const [selectedNodeRenderId,setSelectedNodeRenderId]=useState<string>();
   const [layerVisits,setLayerVisits]=useState<LayerVisit[]>([]);
   const [routeReveal,setRouteReveal]=useState<{viewScope:string;layerId:string}>();
@@ -1615,7 +1618,11 @@ function App(){
     if(current.editor!==expected.expectedWorkspaceToken||current.editor.snapshot.revision!==expected.expectedGraphRevision||
       JSON.stringify(current.view)!==JSON.stringify(expected.expectedView)||latestNodeDisplay.current!==expected.expectedNodeDisplayId)
       throw Error('视图、数据或选中节点已变化，请重新加载草稿');
-    setNotice(await applyStyleBatch(current,operations)?'已保存节点样式':'样式没有变化');
+    if(usesUnifiedHistory(current)){
+      const prepared=prepareWorkspaceBatch(serializeWorkspace(current),operations);
+      if(!prepared.changes.some(change=>change.kind==='view'&&change.id===current.view.id)){setNotice('样式没有变化');return;}
+      await commitUnifiedHistory(current,{kind:'edit',operations:[...operations]});setNotice('已保存节点样式');
+    }else setNotice(await applyStyleBatch(current,operations)?'已保存节点样式':'样式没有变化');
   }
   async function optionallyDelete(operation:GraphDeletion,label:string){
     if(!ws||shared||writingWorkspace.current||deleteBusy)return;
@@ -1968,6 +1975,7 @@ function App(){
   },()=>loadSource(''));
   async function updateUndo(direction:'undo'|'redo'){
     if(!ws||projectReadOnly||writingWorkspace.current)return;
+    if(editorDraftDirty||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||batchPositionOpen){setNotice('请先保存或放弃编辑草稿');return;}
     try{
       if(usesUnifiedHistory(ws)){
         await commitUnifiedHistory(ws,{kind:direction});
@@ -2170,6 +2178,9 @@ function App(){
     const layer=authoredConfig?.nodeDisplays.find(node=>node.id===item.nodeDisplayId)?.layerId;
     if(layer)layerSelectionCounts.set(layer,(layerSelectionCounts.get(layer)??0)+1);
   }
+  const canPanelUndo=!!ws&&(usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canUndo:ws.viewEditor.canUndo);
+  const canPanelRedo=!!ws&&(usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canRedo:ws.viewEditor.canRedo);
+  const historyDraftBlocked=editorDraftDirty||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||batchPositionOpen;
   return <div className="workspace" inert={spatialProjectionPending&&!versionedCanvas.error?true:undefined}>
     <header className="bar" inert={relationChoiceBusy||!!participantReview?true:undefined}><div className="brand">{shared?'脉络':<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络</button>} <span>{shared?'共享工作区':'ATLAS / 0.5'}</span></div><nav className="toolbar" aria-label="工作模式">
@@ -2200,7 +2211,7 @@ function App(){
           setWs(ws?selectWorkspaceView(next.workspace,ws.view.id):next.workspace);
           setNotice(notice);
         }}/></>:
-        <><button onClick={()=>updateUndo('undo')} disabled={!!canvasCreateDraft||projectReadOnly||projectPreparing||!(ws&&usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canUndo:ws?.editor.canUndo)||copyPanelOpen}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={!!canvasCreateDraft||projectReadOnly||projectPreparing||!(ws&&usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canRedo:ws?.editor.canRedo)||copyPanelOpen}>重做</button>
+        <><button onClick={()=>updateUndo('undo')} disabled={historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!(ws&&usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canUndo:ws?.editor.canUndo)||copyPanelOpen}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!(ws&&usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canRedo:ws?.editor.canRedo)||copyPanelOpen}>重做</button>
           <LocalCheckpointMenu key={workspaceCacheKey} slot={workspaceCacheKey} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}
             getWorkspace={()=>{if(cacheKeyRef.current!==workspaceCacheKey)throw Error('工作区已切换');return currentLocalCheckpointWorkspace();}}
             beforeAction={()=>{if(cacheKeyRef.current!==workspaceCacheKey)throw Error('工作区已切换');return saveScopedWorkspace(currentLocalCheckpointWorkspace(),workspaceCacheKey);}}/>
@@ -2395,8 +2406,8 @@ function App(){
           <strong>已选择 {canvasSelection.length} 个节点</strong>
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
-          {authoredConfig&&<button type="button" className="zoom-chip" disabled={!ws?.viewEditor.canUndo} onClick={()=>void persistViewChange('undo').catch(error=>setNotice(String(error)))}>撤销视图修改</button>}
-          {authoredConfig&&<button type="button" className="zoom-chip" disabled={!ws?.viewEditor.canRedo} onClick={()=>void persistViewChange('redo').catch(error=>setNotice(String(error)))}>重做视图修改</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelUndo} onClick={()=>void persistViewChange('undo').catch(error=>setNotice(String(error)))}>撤销上一步</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelRedo} onClick={()=>void persistViewChange('redo').catch(error=>setNotice(String(error)))}>重做上一步</button>}
           {batchPositionOpen&&authoredConfig&&<div className="form" aria-label="批量移动节点">
             <label className="field">水平位移<input type="number" value={batchOffsetX} onChange={event=>setBatchOffsetX(event.target.value)}/></label>
             <label className="field">垂直位移<input type="number" value={batchOffsetY} onChange={event=>setBatchOffsetY(event.target.value)}/></label>
@@ -2504,12 +2515,12 @@ function App(){
       roleName={(role,relation)=>canvasRoleName(relation.id,role)}
       relationTypeName={id=>relationTypes.find(type=>type.id===id)?.label??'未命名关系类型'}
       relationFieldName={(typeId,fieldId)=>relationTypes.find(type=>type.id===typeId)?.fields.find(field=>field.id===fieldId)?.label??'未命名字段'}
-      onSave={saveAuthoredEdgeStyles} canUndo={usesUnifiedHistory(ws)?!!historyState?.canUndo:ws.viewEditor.canUndo} canRedo={usesUnifiedHistory(ws)?!!historyState?.canRedo:ws.viewEditor.canRedo}
+      onSave={saveAuthoredEdgeStyles} canUndo={canPanelUndo} canRedo={canPanelRedo} onDraftChange={setEdgeHistoryDraft}
       onHistory={async direction=>{
         const current=latestWorkspace.current;if(!current)throw Error('工作区不可用');
         if(usesUnifiedHistory(current))await commitUnifiedHistory(current,{kind:direction});
         else{const next=stageWorkspaceViewEdit(current,direction);if(next!==current)await saveWorkspaceState(next);}
-        setNotice(direction==='undo'?'已撤销视图修改':'已重做视图修改');
+        setNotice(direction==='undo'?'已撤销':'已重做');
       }} onClose={()=>setStylePanelOpen(false)}/>}
     {import.meta.env.DEV&&inspectOpen&&<InspectPanel selection={inspectSelection()} onClose={()=>setInspectOpen(false)}
       camera={()=>spatialControls.current?.snapshot().camera}
@@ -2517,12 +2528,12 @@ function App(){
     {nodeStyleOpen&&ws&&snapshot&&<AuthoredNodeStylePanel view={ws.view} snapshot={snapshot} schema={ws.editor.schema.toJSON()}
       nodeDisplayId={selectedStyleNode?.nodeDisplayId??''} workspaceToken={ws.editor}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} sourceName={id=>referenceSourceNames.get(id)??'找不到原来源'} onSave={saveAuthoredNodeStyles}
-      canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo}
+      canUndo={canPanelUndo} canRedo={canPanelRedo} onDraftChange={setNodeHistoryDraft}
       onHistory={async direction=>{
         const current=latestWorkspace.current;if(!current)throw Error('工作区不可用');
-        const next=stageWorkspaceViewEdit(current,direction);
-        if(next!==current)await saveWorkspaceState(next);
-        setNotice(direction==='undo'?'已撤销视图修改':'已重做视图修改');
+        if(usesUnifiedHistory(current))await commitUnifiedHistory(current,{kind:direction});
+        else{const next=stageWorkspaceViewEdit(current,direction);if(next!==current)await saveWorkspaceState(next);}
+        setNotice(direction==='undo'?'已撤销':'已重做');
       }} onClose={()=>setNodeStyleOpen(false)}/>}
     {copyDisplayIds&&ws&&snapshot&&<LayerCopyPanel key={viewScopeId} view={ws.view} snapshot={snapshot} selectedDisplayIds={copyDisplayIds}
       citations={[...workspaceCitations?.evidence?.citations.values()??[]]} recordName={id=>referenceRecordNames.get(id)??'找不到原记录'}
@@ -2540,11 +2551,16 @@ function App(){
         const current=latestWorkspace.current;
         if(!current||current.view.id!==ws.view.id||JSON.stringify([current.editor.exportSession(),current.viewEditor.exportSession(),current.exchangeState,current.contexts])!==expectedToken)
           throw Error('工作区已变化，请重新预览移动；输入内容仍然保留。');
-        const next=stageWorkspaceViewEdit(current,operation);
-        await saveWorkspaceState(next);
+        try{
+          if(usesUnifiedHistory(current))await commitUnifiedHistory(current,{kind:'edit',operations:[{type:'view.edit',viewId:current.view.id,operations:[operation]}]});
+          else await saveWorkspaceState(stageWorkspaceViewEdit(current,operation));
+        }catch(error){
+          if(/stale|baseline changed|其他标签页|缓存已变化/i.test(String(error)))throw Error('工作区已变化，请重新预览移动；输入内容仍然保留。');
+          throw error;
+        }
         setNotice('已移动节点显示，可撤销。');
       }}
-      canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onHistory={persistViewChange}
+      canUndo={canPanelUndo} canRedo={canPanelRedo} onDraftChange={setLayerHistoryDraft} onHistory={persistViewChange}
       onSave={saveAuthoredLayers} onClose={()=>setLayerEditorOpen(false)}/>}
     {mode!=='explore'&&<aside className="inspector" aria-label="研究编辑器" inert={relationChoiceBusy||!!participantReview?true:undefined} onChangeCapture={markEditorDraft}><div className="inspector-title"><span>{mode==='schema'?'定义记录类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</span><button aria-label="关闭编辑面板" onClick={()=>changeMode('explore')}>×</button></div>
       {mode==='position'&&ws&&selectedRecord&&<div className="form">
@@ -2554,7 +2570,7 @@ function App(){
         <RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id,positionDisplayId])}
           recordId={selectedRecord.id} name={positionDisplay?`${selectedName} · ${layerName(positionDisplay.layerId)}`:selectedName}
           position={positionDisplayId?positionDisplay?.position:ws.view.positions[selectedRecord.id]}
-          canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onEdit={changeNodePosition}/>
+          canUndo={canPanelUndo} canRedo={canPanelRedo} historyBlocked={editorDraftDirty} onEdit={changeNodePosition}/>
       </div>}
       {mode==='context'&&ws&&<ResearchContextPanel workspace={ws} document={context} state={contextState}
         recordName={id=>referenceRecordNames.get(id)??context?.claims.find(claim=>claim.id===id)?.statement??'找不到原记录'}
@@ -2606,7 +2622,7 @@ function App(){
       {mode==='record'&&<div className="form">{authoringLayerSelector()}<label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({})}}><option value="">默认空类型</option>{typeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>{chosenType?chosenType.fields.map(f=><FieldInput key={f.id} field={f} references={referencesFor(f)} value={values[f.id]??''} onChange={v=>setValues(old=>({...old,[f.id]:v}))}/>):<label className="field">名称<input value={values.name??''} onChange={event=>setValues(old=>({...old,name:event.target.value}))} placeholder="未命名节点"/></label>}<button className="primary" onClick={()=>void createRecord()}>创建新记录</button><button onClick={editSelected} disabled={!selectedRecord}>载入当前节点</button><button onClick={modifySelectedRecord} disabled={!selectedRecord||selectedRecord.typeId!==typeId}>更新当前记录</button>
         {ws&&selectedRecord&&!semanticConfig&&<RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}
           recordId={selectedRecord.id} name={selectedName} position={ws.view.positions[selectedRecord.id]}
-          canUndo={ws.viewEditor.canUndo} canRedo={ws.viewEditor.canRedo} onEdit={persistViewChange}/>}
+          canUndo={canPanelUndo} canRedo={canPanelRedo} historyBlocked={editorDraftDirty} onEdit={persistViewChange}/>}
         {ws&&<InstanceImportPanel editor={ws.editor} onCapture={async editor=>{
           const current=latestWorkspace.current,key=cacheKeyRef.current;
           if(!current||current.editor!==editor||writingWorkspace.current||projectReadOnly)throw Error('工作区已变化，请重新预览实例导入');

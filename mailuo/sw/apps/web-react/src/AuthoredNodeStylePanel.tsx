@@ -13,7 +13,7 @@ export interface NodeStyleSaveContext {
 export interface AuthoredNodeStylePanelProps {
   view:ViewDefinition;snapshot:GraphSnapshot;schema:DomainSchema;nodeDisplayId:string;workspaceToken:object;
   recordName:(id:string)=>string;sourceName:(id:string)=>string;onSave:(operations:readonly NodeStyleOperation[],expected:NodeStyleSaveContext)=>Promise<void>;
-  canUndo:boolean;canRedo:boolean;onHistory:(direction:'undo'|'redo')=>Promise<void>;onClose:()=>void;
+  canUndo:boolean;canRedo:boolean;onHistory:(direction:'undo'|'redo')=>Promise<void>;onDraftChange?:(dirty:boolean)=>void;onClose:()=>void;
 }
 const titles:Record<NodeStyleProperty,string>={shape:'形状',fill:'填充',stroke:'描边',
   'labels.overview':'概览标签','labels.detail':'细节标签','labels.selected':'选中标签'};
@@ -74,7 +74,7 @@ function LabelEditor({stage,value,fields,dirty,onDirty,onSet}:{stage:AuthoredLab
   </div>;
 }
 
-export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,workspaceToken,recordName,sourceName,onSave,canUndo,canRedo,onHistory,onClose}:AuthoredNodeStylePanelProps){
+export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,workspaceToken,recordName,sourceName,onSave,canUndo,canRedo,onHistory,onDraftChange,onClose}:AuthoredNodeStylePanelProps){
   const signature=JSON.stringify([view,snapshot.revision,nodeDisplayId]);
   const [origin,setOrigin]=useState(signature),[originToken,setOriginToken]=useState(workspaceToken),[anchor,setAnchor]=useState(nodeDisplayId);
   const [draft,setDraft]=useState(()=>structuredClone(view)),[graph,setGraph]=useState(()=>structuredClone(snapshot));
@@ -83,6 +83,7 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
   const [dirtyInputs,setDirtyInputs]=useState<Record<string,boolean>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [ruleMode,setRuleMode]=useState('type'),[ruleField,setRuleField]=useState('');
   const dirty=Object.values(dirtyInputs).some(Boolean),hasDraft=dirty||pending.length>0,stale=origin!==signature||originToken!==workspaceToken;
+  useEffect(()=>{onDraftChange?.(hasDraft);return ()=>onDraftChange?.(false);},[hasDraft,onDraftChange]);
   const reset=()=>{
     setOrigin(signature);setOriginToken(workspaceToken);setAnchor(nodeDisplayId);setDraft(structuredClone(view));
     setGraph(structuredClone(snapshot));setDraftSchema(structuredClone(schema));setPending([]);setDirtyInputs({});
@@ -112,7 +113,7 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
   };
   const history=async(direction:'undo'|'redo')=>{
     if(hasDraft||busy||stale)return;setBusy(true);setError('');
-    try{await onHistory(direction);}catch(cause){setError(`视图修改未恢复：${String(cause)}`);}finally{setBusy(false);}
+    try{await onHistory(direction);}catch(cause){setError(`操作未恢复：${String(cause)}`);}finally{setBusy(false);}
   };
   let content;
   if(model.status!=='ready')content=<p role="alert">{model.reason==='occupied'?'当前视图的作者样式字段由其他扩展占用。':'当前节点显示或样式无法读取，请重新选择。'}</p>;
@@ -229,8 +230,8 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
         <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
         {pending.length>0&&<span className="help"> {pending.length} 项待保存</span>}
         {dirty&&<p className="help">请先设置或恢复正在编辑的内容。</p>}
-        <div><button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canUndo} onClick={()=>void history('undo')}>撤销视图修改</button>{' '}
-          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canRedo} onClick={()=>void history('redo')}>重做视图修改</button></div>
+        <div><button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canUndo} onClick={()=>void history('undo')}>撤销上一步</button>{' '}
+          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canRedo} onClick={()=>void history('redo')}>重做上一步</button></div>
         {error&&<p role="alert">{error}</p>}
       </div>
     </>;

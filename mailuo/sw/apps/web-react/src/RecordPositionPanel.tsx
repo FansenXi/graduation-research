@@ -7,16 +7,18 @@ interface RecordPositionPanelProps {
   position?:{x:number;y:number};
   canUndo:boolean;
   canRedo:boolean;
+  historyBlocked?:boolean;
   onEdit:(edit:WorkspaceViewEdit)=>Promise<void>;
 }
 
 /** The form holds an unsaved draft for one record in one authored view. */
-export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,onEdit}:RecordPositionPanelProps){
+export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,historyBlocked,onEdit}:RecordPositionPanelProps){
   const [x,setX]=useState(position?.x.toString()??'');
   const [y,setY]=useState(position?.y.toString()??'');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const positionX=position?.x,positionY=position?.y;
+  const dirty=x!==(positionX?.toString()??'')||y!==(positionY?.toString()??'');
   useEffect(()=>{
     setX(positionX?.toString()??'');
     setY(positionY?.toString()??'');
@@ -53,8 +55,8 @@ export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,onEd
     <div className="record-position-actions">
       <button type="button" className="zoom-chip" onClick={fixPosition}>固定位置</button>
       <button type="button" className="zoom-chip" disabled={!position} onClick={()=>void submit({type:'position.remove',id:recordId})}>解除固定</button>
-      <button type="button" className="zoom-chip" disabled={!canUndo} onClick={()=>void submit('undo')}>撤销布局</button>
-      <button type="button" className="zoom-chip" disabled={!canRedo} onClick={()=>void submit('redo')}>重做布局</button>
+      <button type="button" className="zoom-chip" disabled={dirty||historyBlocked||!canUndo} onClick={()=>void submit('undo')}>撤销上一步</button>
+      <button type="button" className="zoom-chip" disabled={dirty||historyBlocked||!canRedo} onClick={()=>void submit('redo')}>重做上一步</button>
     </div>
     {busy&&<p role="status" className="help">正在保存布局</p>}
     {error&&<p className="record-position-error" role="alert">{error}</p>}

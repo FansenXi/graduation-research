@@ -30,6 +30,7 @@ export interface AuthoredEdgeStylePanelProps {
   canUndo?:boolean;
   canRedo?:boolean;
   onHistory?:(direction:'undo'|'redo')=>Promise<void>;
+  onDraftChange?:(dirty:boolean)=>void;
   onClose:()=>void;
 }
 
@@ -129,7 +130,7 @@ function PropertyEditor({property,override,inherited,roles,roleLabel,dirty,onDir
   </>;
 }
 
-export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,recordName,relationName,roleName,relationTypeName,relationFieldName,onSave,onClose,canUndo,canRedo,onHistory}:AuthoredEdgeStylePanelProps){
+export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,recordName,relationName,roleName,relationTypeName,relationFieldName,onSave,onClose,canUndo,canRedo,onHistory,onDraftChange}:AuthoredEdgeStylePanelProps){
   const signature=JSON.stringify([view,snapshot.revision,selection.displayId,selection.branchId??null]);
   const [origin,setOrigin]=useState(signature),[anchor,setAnchor]=useState(()=>structuredClone(selection));
   const [originToken,setOriginToken]=useState(workspaceToken);
@@ -139,6 +140,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,r
   const [scope,setScope]=useState<EdgePanelScope>(()=>selection.branchId?'branch':'display'),[ruleId,setRuleId]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const dirty=Object.values(dirtyInputs).some(Boolean),hasDraft=pending.length>0||dirty;
+  useEffect(()=>{onDraftChange?.(hasDraft);return ()=>onDraftChange?.(false);},[hasDraft,onDraftChange]);
   const stale=signature!==origin||workspaceToken!==originToken;
   useEffect(()=>{
     if(stale&&!hasDraft&&!busy){
@@ -180,7 +182,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,r
     if(!onHistory||busy||stale||hasDraft)return;
     setBusy(true);setError('');
     try{await onHistory(direction);}
-    catch(cause){setError(`视图修改未恢复：${String(cause)}`);}
+    catch(cause){setError(`操作未恢复：${String(cause)}`);}
     finally{setBusy(false);}
   };
 
@@ -268,8 +270,8 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,r
         {pending.length>0&&<span className="help"> {pending.length} 项待保存</span>}
         {dirty&&<p className="help">请先设置或恢复正在编辑的属性。</p>}
         {onHistory&&<div>
-          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canUndo} onClick={()=>void history('undo')}>撤销视图修改</button>{' '}
-          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canRedo} onClick={()=>void history('redo')}>重做视图修改</button>
+          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canUndo} onClick={()=>void history('undo')}>撤销上一步</button>{' '}
+          <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canRedo} onClick={()=>void history('redo')}>重做上一步</button>
         </div>}
         {error&&<p role="alert">{error}</p>}
       </div>

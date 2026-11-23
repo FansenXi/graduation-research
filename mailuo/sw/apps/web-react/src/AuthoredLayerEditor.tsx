@@ -1,4 +1,4 @@
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphProjection,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {createInitialAuthoredLayer,formatNodeDisplayMoveLayers,inspectAuthoredDisplay,moveAuthoredLayer,planAuthoredLayerRemoval,previewNodeDisplayMove,
   type NodeDisplayMoveOp,type NodeDisplayMovePreview} from '../../../packages/view-engine/src/index.js';
@@ -20,6 +20,7 @@ type Props={
   revisionToken:string;
   onMove:(operation:NodeDisplayMoveOp,revisionToken:string)=>Promise<void>;
   onHistory:(direction:'undo'|'redo')=>Promise<void>;
+  onDraftChange?:(dirty:boolean)=>void;
   canUndo:boolean;
   canRedo:boolean;
   initialLayerId?:string;
@@ -37,7 +38,7 @@ export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays
   return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
 }
 
-export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,revisionToken,onMove,onHistory,canUndo,canRedo,initialLayerId,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,revisionToken,onMove,onHistory,onDraftChange,canUndo,canRedo,initialLayerId,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>inspection.status==='authored'?structuredClone(inspection.config):
     inspection.status==='absent'?createInitialAuthoredLayer(view,snapshot,projection,newId):initialConfig());
@@ -58,6 +59,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   const [moveDuplicate,setMoveDuplicate]=useState(false);
   const [moveTransitions,setMoveTransitions]=useState<string[]>([]);
   const [movePlan,setMovePlan]=useState<{preview:NodeDisplayMovePreview;token:string}>();
+  const [transitionDraft,setTransitionDraft]=useState(false);
   const layerIndex=draft.layers.findIndex(item=>item.id===layerId);
   const layer=draft.layers[layerIndex];
   const removal=confirmRemoval&&layer?planAuthoredLayerRemoval(draft,layer.id):undefined;
@@ -154,6 +156,9 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   }
 
   const hasChanges=inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(draft):!!draft.layers.length;
+  const hasInputDraft=hasChanges||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||
+    !!node&&(x!==(node.position?.x.toString()??'')||y!==(node.position?.y.toString()??''));
+  useEffect(()=>{onDraftChange?.(hasInputDraft);return ()=>onDraftChange?.(false);},[hasInputDraft,onDraftChange]);
   function previewMove(){
     try{
       if(hasChanges)throw Error('请先保存或取消当前图层修改，再预览移动。');
@@ -205,7 +210,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
             <button type="button" className="zoom-chip" onClick={()=>setConfirmRemoval(false)}>保留图层</button>
           </section>}
         </fieldset>
-        <LayerTransitionEditor config={draft} nodeName={nodeLabel} busy={busy} onChange={transitions=>setDraft({...draft,transitions})}/>
+        <div onChangeCapture={()=>setTransitionDraft(true)}><LayerTransitionEditor config={draft} nodeName={nodeLabel} busy={busy} onChange={transitions=>setDraft({...draft,transitions})}/></div>
         {layer&&<>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend>节点显示</legend>
@@ -307,8 +312,8 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
         onClick={()=>void save()}>保存图层</button>}
       <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
       {!confirmRemoval&&inspection.status==='authored'&&!hasChanges&&<>
-        <button type="button" className="zoom-chip" disabled={busy||!canUndo} onClick={()=>void restore('undo')}>撤销视图修改</button>
-        <button type="button" className="zoom-chip" disabled={busy||!canRedo} onClick={()=>void restore('redo')}>重做视图修改</button>
+        <button type="button" className="zoom-chip" disabled={busy||hasInputDraft||!canUndo} onClick={()=>void restore('undo')}>撤销上一步</button>
+        <button type="button" className="zoom-chip" disabled={busy||hasInputDraft||!canRedo} onClick={()=>void restore('redo')}>重做上一步</button>
       </>}
     </footer>
   </aside>;
