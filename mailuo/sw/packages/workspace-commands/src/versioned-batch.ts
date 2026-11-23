@@ -5,6 +5,7 @@ import {citationOperationRegistry,prepareCitationBatchV2} from '../../citation-e
 import {previewRelationLayerDeletion,stageRelationLayerDeletion,publicRelationLayerDeletionPreview,
   undoRelationLayerDeletion,redoRelationLayerDeletion} from './relation-layer-deletion.js';
 import {sameValue} from './value-equality.js';
+import {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
 
 // Values come from a JSON boundary and are validated before any operation is committed.
 type JsonObject=Record<string,any>;
@@ -220,6 +221,17 @@ export async function prepareVersionedWorkspaceBatch(workspace:unknown,operation
 }
 
 async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean}):Promise<VersionedWorkspaceBatchResult>{
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&['relation.display.remove','relation.delete-with-displays'].includes(op.type))){
+    if(operations.length!==1)throw Error('relation deletion must be the only operation in its transaction');
+    const plan=await previewRelationDeletion(workspace,operations[0]),summary=publicRelationDeletionPreview(plan);
+    if(!plan.canCommit){
+      if(options.preview)return {workspace:structuredClone(workspace) as JsonObject,changes:[],relationDeletionPreviews:[summary],blocked:true};
+      throw Error(`relation deletion preview has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
+    }
+    if(!options.preview&&!operations[0].expectedPreviewSha256)throw Error('relation deletion commit requires the workspace-and-operation preview digest');
+    if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
+    return {workspace:plan.candidate,changes:plan.changes,relationDeletionPreviews:[summary]};
+  }
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&op.type==='relation.layer.restore')){
     if(operations.length!==1)throw Error('relation.layer.restore must be the only operation in its transaction');
     const op=operations[0];requireJsonValue(op,'operation');

@@ -5,6 +5,9 @@ import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeR
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
+import {relationDisplayRemoveCommand,relationDeleteWithDisplaysCommand} from './registry.js';
+export {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
+export type {RelationDeletionOperation,RelationDeletionPreview,RelationDeletionBlocker} from './relation-deletion.js';
 import {assertDeletionReferences} from './deletion-references.js';
 import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,type NodeDeletionOperation,type NodeDeletionPreview} from './node-deletion.js';
 export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference,NodeDeletionSource} from './node-deletion.js';
@@ -65,7 +68,8 @@ export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewE
 export const workspaceV2CommandRegistry={...workspaceCommandRegistry,'relation.layer.delete':relationLayerDeletionCommand,'relation.layer.restore':relationLayerRestoreCommand,
   'relation.branch.reconnect':relationReconnectCommand,'relation.branch.restore':relationReconnectRestoreCommand};
 export const workspaceV3CommandRegistry={...workspaceV2CommandRegistry,'relation.pending.update':pendingRelationUpdateCommand,
-  'record.delete-linked.batch':nodeDeletionBatchCommand};
+  'record.delete-linked.batch':nodeDeletionBatchCommand,'relation.display.remove':relationDisplayRemoveCommand,
+  'relation.delete-with-displays':relationDeleteWithDisplaysCommand};
 
 function validateKeys(op:Record<string,unknown>,where:string,command:typeof viewEditCommand):void{
   for(const key of Object.keys(op)){

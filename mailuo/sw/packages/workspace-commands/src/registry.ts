@@ -77,6 +77,14 @@ export const relationLayerDeletionCommand=operation('relation.layer.delete',
   'Preview and delete the selected relation in one view layer; retain shared relations and evidence.',
   ['viewId','displayId','expectedRelationRevision'],{viewId:identifier,displayId:identifier,expectedRelationRevision:revision,
     expectedPreviewSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}});
+export const relationDisplayRemoveCommand=operation('relation.display.remove',
+  'Remove exactly one relation display and its local styles, retaining the relation and evidence.',
+  ['viewId','displayId','expectedRelationRevision'],{viewId:identifier,displayId:identifier,expectedRelationRevision:revision,
+    expectedPreviewSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}});
+export const relationDeleteWithDisplaysCommand=operation('relation.delete-with-displays',
+  'Delete a relation, all its displays and direct citations after reviewing blockers.',
+  ['id','expectedRelationRevision'],{id:identifier,expectedRelationRevision:revision,
+    expectedPreviewSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}});
 export const relationLayerRestoreCommand=operation('relation.layer.restore',
   'Undo or redo a verified layer-scoped relation deletion.', ['direction','history'],{direction:{enum:['undo','redo']},history:{type:'object'}});
 export const relationReconnectCommand=operation('relation.branch.reconnect',
