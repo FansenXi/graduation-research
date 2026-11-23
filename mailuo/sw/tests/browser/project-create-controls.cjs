@@ -86,7 +86,7 @@ async function main(){
       {id:'relation:a-b',roles:{source:['record:a'],target:['record:b']},fields:{}}]);
     assert.deepEqual(w.sources,[{id:'source:letter',title:'原始记录',uri:'archive:letter',metadata:{archiveId:'A-1',tags:['原件']}}]);
     const display=w.views[0].authoredDisplay;
-    assert.deepEqual(display.layers,[{id:'layer:one',name:'研究层',visible:true}]);
+    assert.deepEqual(display.layers,[{id:'layer:one',name:'研究层',visible:true,mailuoLayerDepth:{format:'mailuo-authored-layer-depth',version:1,depth:0}}]);
     assert.deepEqual(display.nodeDisplays,[{id:'display:a',entityId:'record:a',layerId:'layer:one',position:{x:10,y:20}},
       {id:'display:b',entityId:'record:b',layerId:'layer:one',position:{x:50,y:60}}]);
     assert.deepEqual(display.relationDisplays,[{id:'display:relation',relationId:'relation:a-b',layerId:'layer:one',branches:[

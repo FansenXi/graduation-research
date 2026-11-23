@@ -192,6 +192,7 @@ async function main(){
     await changingPage.getByRole('button',{name:'修改对象名称'}).click();
     await changingPage.evaluate(()=>window.finishPicker());
     await changingPage.getByRole('alert').filter({hasText:'选择文件时发生变化'}).waitFor({timeout:5000});
+    await changingPage.waitForFunction(()=>document.querySelector('[aria-label="当前对象"]')?.textContent==='页面修改');
     assert.equal(await changingPage.getByLabel('当前对象').textContent(),'页面修改');
     await changingPage.getByText('有未保存修改',{exact:true}).waitFor();
     await changing.context.close();
@@ -203,6 +204,7 @@ async function main(){
     await fallbackPage.getByRole('button',{name:'修改对象名称'}).click();
     await fallbackPage.locator('input[type=file]').setInputFiles({name:'two.mlproj',mimeType:'application/zip',buffer:project});
     await fallbackPage.getByRole('alert').filter({hasText:'选择文件时发生变化'}).waitFor();
+    await fallbackPage.waitForFunction(()=>document.querySelector('[aria-label="当前对象"]')?.textContent==='页面修改');
     assert.equal(await fallbackPage.getByLabel('当前对象').textContent(),'页面修改');
     await changingFallback.context.close();
     const concurrent=await pageWithPicker(true),slow=concurrent.page;
@@ -223,6 +225,7 @@ async function main(){
     await slow.getByRole('button',{name:'修改对象名称'}).click();
     await slow.evaluate(()=>window.releaseWrite());
     await slow.getByText('已保存先前版本，当前修改尚未保存。',{exact:true}).waitFor();
+    await slow.waitForFunction(()=>document.querySelector('[aria-label="当前对象"]')?.textContent==='再次修改');
     assert.equal(await slow.getByLabel('当前对象').textContent(),'再次修改');
     assert.equal(await slow.evaluate(()=>window.projectDirty),true);
     const savedEarlier=Buffer.from(await slow.evaluate(async()=>Array.from(new Uint8Array(await (await window.testProjectHandle.getFile()).arrayBuffer()))));

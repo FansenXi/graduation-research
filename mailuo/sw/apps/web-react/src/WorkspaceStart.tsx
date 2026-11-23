@@ -1,8 +1,7 @@
 import {useEffect,useRef,useState,type ChangeEvent} from 'react';
 import {listSavedWorkspaces,newWorkspaceEntry,resumeWorkspaceHref,workspaceNameFromFile,type SavedWorkspaceLink} from './workspace';
 import {disambiguateOptions} from './ReferenceSelect';
-import {captureWorkspaceCache,createWorkspaceCache} from './app-project-cache';
-import {createImportedProjectCache} from './project-file-adapter';
+import {ProjectService} from './project-service';
 import {prepareWorkspaceFileImport} from './import-workspace-file';
 
 export function WorkspaceStart(){
@@ -37,9 +36,8 @@ export function WorkspaceStart(){
     try{
       const entry=newWorkspaceEntry();
       const {workspace,projectBytes}=await prepareWorkspaceFileImport(file,entry.id);
-      if(projectBytes)await createImportedProjectCache(entry.id,workspace,projectBytes);
-      else{
-        await createWorkspaceCache(captureWorkspaceCache(workspace),entry.id,{name:workspaceNameFromFile(file.name)});
+      await ProjectService.createImportedWorkspace(entry.id,workspace,projectBytes,workspaceNameFromFile(file.name));
+      if(!projectBytes){
         try{localStorage.setItem('mailuo.recent-workspace.v1',entry.id);}catch{/* cache already committed */}
       }
       window.location.assign(entry.href);

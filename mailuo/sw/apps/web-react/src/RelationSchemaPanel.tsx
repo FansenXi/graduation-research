@@ -8,16 +8,19 @@ const newRole=(key:number,id=`role.${crypto.randomUUID()}`,name=''):RoleDraft=>(
 
 export function RelationSchemaPanel({recordTypes,onPublish}:{
   recordTypes:readonly ReferenceOption[];
-  onPublish:(type:RelationTypeDefinition)=>void;
+  onPublish:(type:RelationTypeDefinition)=>void|Promise<void>;
 }){
   const [label,setLabel]=useState('');
   const [roles,setRoles]=useState(()=>[newRole(0,'source','起点'),newRole(1,'target','终点')]);
   const [fields,setFields]=useState<EditableField[]>([]);
   const [error,setError]=useState('');
+  const [publishing,setPublishing]=useState(false);
   function change(key:number,fields:Partial<RoleDraft>){
     setRoles(current=>current.map(role=>role.key===key?{...role,...fields}:role));
   }
-  function publish(){
+  async function publish(){
+    if(publishing)return;
+    setPublishing(true);
     try{
       const title=label.trim();
       if(!title)throw Error('请填写关系类型名称。');
@@ -35,9 +38,9 @@ export function RelationSchemaPanel({recordTypes,onPublish}:{
         }
         values.set(role.id,{min,...(max!==undefined?{max}:{}),allowedTypes:role.allowedTypes,label:key});
       }
-      onPublish({id:`relation.${crypto.randomUUID()}`,label:title,version:1,roles:Object.fromEntries(values),fields:completeFields(fields)});
+      await onPublish({id:`relation.${crypto.randomUUID()}`,label:title,version:1,roles:Object.fromEntries(values),fields:completeFields(fields)});
       setError('');
-    }catch(problem){setError(String(problem));}
+    }catch(problem){setError(String(problem));}finally{setPublishing(false);}
   }
   return <details>
     <summary>自定义关系类型</summary>
@@ -56,7 +59,7 @@ export function RelationSchemaPanel({recordTypes,onPublish}:{
     <p className="help">未选择记录类型时，该角色接受所有记录类型。</p>
     <button type="button" onClick={()=>setRoles(current=>[...current,newRole(Math.max(...current.map(role=>role.key))+1)])}>添加角色</button>
     <FieldDefinitionEditor title="关系字段" addLabel="添加关系字段" fields={fields} onChange={setFields}/>
-    <button type="button" className="primary" onClick={publish}>发布关系类型</button>
+    <button type="button" className="primary" disabled={publishing} onClick={()=>void publish()}>发布关系类型</button>
     {error&&<p role="alert">{error}</p>}
   </details>;
 }

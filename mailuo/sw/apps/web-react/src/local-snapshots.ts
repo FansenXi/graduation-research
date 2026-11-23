@@ -268,24 +268,60 @@ function workspaceChanges(before:PortablePackV2|PortablePackV3,after:PortablePac
 interface PreviewState {
   slot:string;key:string;record:SnapshotRecord;target:SavedWorkspace;live:SavedWorkspace;
   expectedStored:unknown;expectedMetadata:unknown;expectedRecord:unknown;
+  expectedSource:unknown;expectedBytes:unknown;expectedOutputKeys:IDBValidKey[];expectedOutputs:unknown[];
+  projectMarker?:unknown;
 }
 const previews=new WeakMap<object,PreviewState>();
 const restoring=new WeakSet<object>();
-async function readBaseline(slot:string,key:string):Promise<[unknown,unknown,unknown]>{
+const projectSourcePrefix='project-cache-source:v1:',importedBytesPrefix='project-import-bytes:v1:',preparedOutputPrefix='project-prepared-output:v1:';
+const outputRange=(slot:string)=>IDBKeyRange.bound(preparedOutputPrefix+slot+':',preparedOutputPrefix+slot+':\uffff');
+function sameBytes(a:unknown,b:unknown):boolean{
+  if(a===undefined||b===undefined)return a===b;
+  return a instanceof Uint8Array&&b instanceof Uint8Array&&a.length===b.length&&a.every((value,index)=>value===b[index]);
+}
+async function readBaseline(slot:string,key:string):Promise<[unknown,unknown,unknown,unknown,unknown,IDBValidKey[],unknown[]]>{
   const db=await openLocalWorkspaceDb();
   try{return await new Promise((resolve,reject)=>{
     const tx=db.transaction('workspaces','readonly'),store=tx.objectStore('workspaces');
-    const saved=store.get(slot),target=store.get(key),metadata=store.get(localWorkspaceMetadataPrefix+slot);
-    tx.oncomplete=()=>resolve([saved.result,target.result,metadata.result]);tx.onabort=()=>reject(tx.error??Error('snapshot preview aborted'));
+    const saved=store.get(slot),target=store.get(key),metadata=store.get(localWorkspaceMetadataPrefix+slot),source=store.get(projectSourcePrefix+slot),bytes=store.get(importedBytesPrefix+slot);
+    const outputKeys=store.getAllKeys(outputRange(slot)),outputs=store.getAll(outputRange(slot));
+    tx.oncomplete=()=>resolve([saved.result,target.result,metadata.result,source.result,bytes.result,outputKeys.result,outputs.result]);tx.onabort=()=>reject(tx.error??Error('snapshot preview aborted'));
   });}finally{db.close();}
 }
 export async function previewLocalSnapshotRestore(workspace:Workspace,id:string,slot=localWorkspaceKey):Promise<LocalSnapshotPreview>{
   const live=captureLocalWorkspace(workspace),key=snapshotKey(slot,id);
   await waitForLocalWorkspaceSaves();
-  const liveWorkspace=await portableFromSession(live),[stored,raw,metadata]=await readBaseline(slot,key);
+  const liveWorkspace=await portableFromSession(live),[stored,raw,metadata,source,bytes,outputKeys,outputs]=await readBaseline(slot,key);
   if(raw===undefined)throw Error('local snapshot not found');
   const {record,session}=await validateRecord(raw,slot,id),token={};
-  previews.set(token,{slot,key,record,target:session,live,expectedStored:stored,expectedMetadata:metadata,expectedRecord:raw});
+  let projectMarker:unknown;
+  if(isObject(stored)&&Object.hasOwn(stored,'localProjectCache')&&stored.id===session.id){
+    const marker=stored.localProjectCache;
+    if(!isObject(marker)||marker.format!=='mailuo-project-cache'||marker.version!==1||typeof marker.readOnly!=='boolean'||
+      !isObject(source)||source.format!=='mailuo-project-cache-source'||source.version!==1||source.projectId!==session.id||
+      source.readOnly!==marker.readOnly||typeof source.originalSha256!=='string'||!/^[0-9a-f]{64}$/.test(source.originalSha256)||
+      source.kind!==undefined&&source.kind!=='imported-current')throw Error('项目来源或只读标记无效，无法安全恢复快照');
+    if(source.kind==='imported-current'){
+      if(source.readOnly!==false||typeof source.inputSha256!=='string'||!/^[0-9a-f]{64}$/.test(source.inputSha256)||
+        typeof source.sourceName!=='string'||!source.sourceName||typeof source.projectName!=='string'||!source.projectName||
+        source.sourceKind!=='workspace'&&source.sourceKind!=='project')throw Error('导入项目来源无效，无法安全恢复快照');
+      if(bytes!==undefined){
+        if(!(bytes instanceof Uint8Array))throw Error('导入项目原文件缓存无效');
+        const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',Uint8Array.from(bytes)))].map(value=>value.toString(16).padStart(2,'0')).join('');
+        if(digest!==source.originalSha256)throw Error('导入项目原文件缓存摘要不匹配');
+      }
+    }else if(bytes!==undefined)throw Error('项目原文件缓存与来源不匹配');
+    for(let index=0;index<outputKeys.length;index++){
+      const output=outputs[index],outputKey=outputKeys[index];
+      if(typeof outputKey!=='string'||!isObject(output)||output.format!=='mailuo-prepared-project-output'||output.version!==1||
+        output.cacheKey!==slot||output.projectId!==session.id||output.originalSha256!==source.originalSha256||
+        typeof output.outputSha256!=='string'||!/^[0-9a-f]{64}$/.test(output.outputSha256)||
+        outputKey!==preparedOutputPrefix+slot+':'+output.outputSha256)throw Error('已准备项目记录损坏或来源不匹配');
+    }
+    projectMarker=structuredClone(marker);
+  }
+  previews.set(token,{slot,key,record,target:session,live,expectedStored:stored,expectedMetadata:metadata,expectedRecord:raw,
+    expectedSource:source,expectedBytes:bytes,expectedOutputKeys:outputKeys,expectedOutputs:outputs,...(projectMarker?{projectMarker}:{})});
   return {snapshot:info(record),changes:workspaceChanges(liveWorkspace,record.workspace,live,session),token};
 }
 
@@ -308,20 +344,30 @@ export async function restoreLocalSnapshot(preview:LocalSnapshotPreview,getCurre
       await new Promise<void>((resolve,reject)=>{
         const tx=db.transaction('workspaces','readwrite'),store=tx.objectStore('workspaces');
         let error:unknown,checked=0;
-        const saved=store.get(state.slot),target=store.get(state.key),metadata=store.get(localWorkspaceMetadataPrefix+state.slot);
+        const saved=store.get(state.slot),target=store.get(state.key),metadata=store.get(localWorkspaceMetadataPrefix+state.slot),
+          source=store.get(projectSourcePrefix+state.slot),bytes=store.get(importedBytesPrefix+state.slot),
+          outputKeys=store.getAllKeys(outputRange(state.slot)),outputs=store.getAll(outputRange(state.slot));
         const check=()=>{
-          if(++checked!==3)return;
+          if(++checked!==7)return;
           try{
             if(!equal(saved.result,state.expectedStored))throw Error('stored workspace changed since snapshot preview');
             if(!equal(metadata.result,state.expectedMetadata))throw Error('stored workspace metadata changed since snapshot preview');
             if(!equal(target.result,state.expectedRecord))throw Error('local snapshot changed since preview');
+            if(!equal(source.result,state.expectedSource)||!sameBytes(bytes.result,state.expectedBytes)||
+              !equal(outputKeys.result,state.expectedOutputKeys)||!equal(outputs.result,state.expectedOutputs))
+              throw Error('project provenance changed since snapshot preview');
             if(!equal(captureLocalWorkspace(getCurrentWorkspace()),state.live))throw Error('current workspace changed since snapshot preview');
             store.add(recovery,snapshotKey(state.slot,recovery.id));
-            store.add({...state.target,localSnapshotSession:1},entry.id);
+            store.add({...state.target,localSnapshotSession:1,...(state.projectMarker?{localProjectCache:state.projectMarker}:{})},entry.id);
             store.add({name,savedAt:Date.now()},localWorkspaceMetadataPrefix+entry.id);
+            if(state.projectMarker){
+              store.add(source.result,projectSourcePrefix+entry.id);
+              if(bytes.result!==undefined)store.add(bytes.result,importedBytesPrefix+entry.id);
+              for(const output of outputs.result as Record<string,unknown>[])store.add({...output,cacheKey:entry.id},preparedOutputPrefix+entry.id+':'+output.outputSha256);
+            }
           }catch(cause){error=cause;tx.abort();}
         };
-        saved.onsuccess=check;target.onsuccess=check;metadata.onsuccess=check;
+        saved.onsuccess=check;target.onsuccess=check;metadata.onsuccess=check;source.onsuccess=check;bytes.onsuccess=check;outputKeys.onsuccess=check;outputs.onsuccess=check;
         tx.oncomplete=()=>resolve();tx.onabort=()=>reject(error??tx.error??Error('snapshot restore aborted'));
       });
     }finally{db.close();}

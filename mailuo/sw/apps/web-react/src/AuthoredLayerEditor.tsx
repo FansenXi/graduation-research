@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useState} from 'react';
 import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphProjection,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {createInitialAuthoredLayer,formatNodeDisplayMoveLayers,inspectAuthoredDisplay,moveAuthoredLayer,planAuthoredLayerRemoval,previewNodeDisplayMove,
+import {createInitialAuthoredLayer,formatNodeDisplayMoveLayers,inspectAuthoredDisplay,moveAuthoredLayer,planAuthoredLayerRemoval,
   type NodeDisplayMoveOp,type NodeDisplayMovePreview} from '../../../packages/view-engine/src/index.js';
 import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {LayerTransitionEditor} from './LayerTransitionEditor';
@@ -19,6 +19,7 @@ type Props={
   onSave:(config:AuthoredDisplayConfig)=>Promise<void>;
   revisionToken:string;
   onMove:(operation:NodeDisplayMoveOp,revisionToken:string)=>Promise<void>;
+  onPreviewMove:(operation:NodeDisplayMoveOp,revisionToken:string)=>Promise<NodeDisplayMovePreview>;
   onHistory:(direction:'undo'|'redo')=>Promise<void>;
   onDraftChange?:(dirty:boolean)=>void;
   canUndo:boolean;
@@ -38,7 +39,7 @@ export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays
   return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
 }
 
-export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,revisionToken,onMove,onHistory,onDraftChange,canUndo,canRedo,initialLayerId,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,canUndo,canRedo,initialLayerId,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>inspection.status==='authored'?structuredClone(inspection.config):
     inspection.status==='absent'?createInitialAuthoredLayer(view,snapshot,projection,newId):initialConfig());
@@ -157,17 +158,20 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
 
   const hasChanges=inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(draft):!!draft.layers.length;
   const hasInputDraft=hasChanges||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||
-    !!node&&(x!==(node.position?.x.toString()??'')||y!==(node.position?.y.toString()??''));
+    !!node&&(x!==(node.position?.x.toString()??'')||y!==(node.position?.y.toString()??'')||
+      moveX!==(node.position?.x.toString()??'')||moveY!==(node.position?.y.toString()??''));
   useEffect(()=>{onDraftChange?.(hasInputDraft);return ()=>onDraftChange?.(false);},[hasInputDraft,onDraftChange]);
-  function previewMove(){
+  async function previewMove(){
+    if(busy)return;
+    setBusy(true);
     try{
       if(hasChanges)throw Error('请先保存或取消当前图层修改，再预览移动。');
       if(!node||!moveTarget||!moveX.trim()||!moveY.trim())throw Error('请选择目标图层并输入目标位置。');
       const operation:NodeDisplayMoveOp={type:'node-display.move',id:node.id,targetLayerId:moveTarget,
         x:Number(moveX),y:Number(moveY),expectedEntityId:node.entityId,
         ...(moveDuplicate?{duplicate:'keep-both'}:{}),...(moveTransitions.length?{removeTransitions:moveTransitions}:{})};
-      setMovePlan({preview:previewNodeDisplayMove(view,snapshot,operation),token:revisionToken});setError('');
-    }catch(cause){setMovePlan(undefined);setError(String(cause));}
+      setMovePlan({preview:await onPreviewMove(operation,revisionToken),token:revisionToken});setError('');
+    }catch(cause){setMovePlan(undefined);setError(String(cause));}finally{setBusy(false);}
   }
   async function commitMove(){
     if(!movePlan?.preview.canCommit||busy)return;
@@ -210,7 +214,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
             <button type="button" className="zoom-chip" onClick={()=>setConfirmRemoval(false)}>保留图层</button>
           </section>}
         </fieldset>
-        <div onChangeCapture={()=>setTransitionDraft(true)}><LayerTransitionEditor config={draft} nodeName={nodeLabel} busy={busy} onChange={transitions=>setDraft({...draft,transitions})}/></div>
+        <LayerTransitionEditor config={draft} nodeName={nodeLabel} busy={busy} onDraftChange={setTransitionDraft} onChange={transitions=>setDraft({...draft,transitions})}/>
         {layer&&<>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend>节点显示</legend>
@@ -241,7 +245,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
                   <label className="field">目标横坐标<input type="number" step="any" value={moveX} onChange={event=>{setMoveX(event.target.value);setMovePlan(undefined);}}/></label>
                   <label className="field">目标纵坐标<input type="number" step="any" value={moveY} onChange={event=>{setMoveY(event.target.value);setMovePlan(undefined);}}/></label>
                 </div>
-                <button type="button" className="zoom-chip" onClick={previewMove}>预览移动</button>
+                <button type="button" className="zoom-chip" onClick={()=>void previewMove()}>预览移动</button>
                 {movePlan&&<section aria-label="移动影响预览">
                   <p>{movePlan.preview.entityLabel}：{movePlan.preview.sourceLayerLabel} → {movePlan.preview.targetLayerLabel}。</p>
                   <p>关联 {movePlan.preview.relations.length} 条关系、{movePlan.preview.transitions.length} 条层间对应；节点资料和来源保留。</p>

@@ -1,10 +1,10 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
 import {disambiguateOptions,ReferenceSelect} from './ReferenceSelect';
 
-export function LayerTransitionEditor({config,nodeName,onChange,busy}:{
+export function LayerTransitionEditor({config,nodeName,onChange,onDraftChange,busy}:{
   config:AuthoredDisplayConfig;nodeName:(display:AuthoredViewNodeDisplay)=>string;
-  onChange:(routes:readonly AuthoredLayerTransition[])=>void;busy:boolean;
+  onChange:(routes:readonly AuthoredLayerTransition[])=>void;onDraftChange:(dirty:boolean)=>void;busy:boolean;
 }){
   const [selected,setSelected]=useState('');
   const [upperLayer,setUpperLayer]=useState('');
@@ -15,6 +15,14 @@ export function LayerTransitionEditor({config,nodeName,onChange,busy}:{
   const layerOptions=disambiguateOptions(config.layers.map(layer=>({id:layer.id,label:layer.name})));
   const layerByName=new Map(layerOptions.map(layer=>[layer.id,layer.label]));
   const displays=new Map(config.nodeDisplays.map(node=>[node.id,node]));
+  const selectedRoute=routes.find(route=>route.id===selected);
+  const selectedUpper=selectedRoute&&displays.get(selectedRoute.upperNodeDisplayId);
+  const selectedLower=selectedRoute&&displays.get(selectedRoute.lowerNodeDisplayId);
+  const dirty=selectedRoute?
+    upperLayer!==(selectedUpper?.layerId??'')||lowerLayer!==(selectedLower?.layerId??'')||
+      upperNode!==selectedRoute.upperNodeDisplayId||lowerNode!==selectedRoute.lowerNodeDisplayId:
+    !!(upperLayer||lowerLayer||upperNode||lowerNode);
+  useEffect(()=>{onDraftChange(dirty);return ()=>onDraftChange(false);},[dirty,onDraftChange]);
   if(config.layers.length<2)return null;
 
   function displayName(id:string){

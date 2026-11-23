@@ -14,6 +14,39 @@ import {sameValue} from '../../../packages/workspace-commands/src/value-equality
 type ExchangeState={raw:PortablePackV2|PortablePackV3;baseline:PortablePack};
 export type Workspace = {id:string;editor:WorkspaceEditor;view:ViewDefinition;viewEditor:ViewEditor;viewEditors:ViewEditor[];implicitView:boolean;presentation:PresentationConfig;organization?:DataOrganization;contexts?:ResearchContextDocument[];contextVersions?:ResearchContextDocument[];exchangeState?:ExchangeState;localSnapshotSession?:1;coordinatedLayerHistory?:CoordinatedLayerHistoryEntry[]};
 export type WorkspaceViewEdit=ViewOp|'undo'|'redo';
+/** Detached UI projection. Mutating editor methods are reserved for private planning copies. */
+export function readWorkspaceProjection(workspace:Workspace):Workspace{
+  function protect<T extends object>(value:T,allowed:readonly string[]):T{
+    return new Proxy(value,{
+      get(target,key){
+        if(typeof key==='string'&&!allowed.includes(key)){
+          if(key==='transact'||key==='undo'||key==='redo')return ()=>{throw Error('工作区投影不提供写入能力');};
+          return undefined;
+        }
+        const result=Reflect.get(target,key,target);
+        if(key==='history')return structuredClone(result);
+        return typeof result==='function'?result.bind(target):result;
+      },
+      set(){throw Error('工作区投影不提供写入能力');},
+      defineProperty(){throw Error('工作区投影不提供写入能力');},
+      deleteProperty(){throw Error('工作区投影不提供写入能力');},
+    });
+  }
+  const editor=protect(WorkspaceEditor.restoreSession(workspace.editor.exportSession()),
+    ['snapshot','schema','canUndo','canRedo','history','exportSession','checkpoint']);
+  const viewEditors=workspace.viewEditors.map(view=>protect(ViewEditor.restoreSession(view.exportSession()),
+    ['view','canUndo','canRedo','history','exportSession']));
+  const index=workspace.viewEditors.indexOf(workspace.viewEditor);
+  if(index<0)throw Error('当前视图不可用');
+  const viewEditor=viewEditors[index]!,view=viewEditor.view;
+  return {...workspace,editor,viewEditor,viewEditors,view,
+    organization:workspace.organization&&structuredClone(workspace.organization),
+    contexts:workspace.contexts&&structuredClone(workspace.contexts),
+    contextVersions:workspace.contextVersions&&structuredClone(workspace.contextVersions),
+    exchangeState:workspace.exchangeState&&structuredClone(workspace.exchangeState),
+    coordinatedLayerHistory:workspace.coordinatedLayerHistory&&structuredClone(workspace.coordinatedLayerHistory),
+    presentation:workspacePresentation(editor,view)};
+}
 export const contextReferences=(snapshot:GraphSnapshot)=>({
   recordIds:new Set(snapshot.records.keys()),relationIds:new Set(snapshot.relations.keys()),sourceIds:new Set(snapshot.sources.keys()),
 });
@@ -253,14 +286,15 @@ export function waitForLocalWorkspaceSaves():Promise<void>{return pendingSave;}
 export const localWorkspaceKey=KEY;
 export const localWorkspaceMetadataPrefix=WORKSPACE_METADATA_PREFIX;
 export function saveLocal(workspace:Workspace,key=KEY,displayName?:string):Promise<void>{
-  const data:SavedWorkspace=workspace.localSnapshotSession===1?{...captureLocalWorkspace(workspace),localSnapshotSession:1}:{
+  const data:SavedWorkspace=workspace.localSnapshotSession===1?{...captureLocalWorkspace(workspace),localSnapshotSession:1}:
+    workspace.exchangeState?.raw.formatVersion==='0.5.3'?captureLocalWorkspace(workspace):{
     id:workspace.id,implicitView:workspace.implicitView,
     session:workspace.editor.exportSession(),viewSession:workspace.viewEditor.exportSession(),
     organization:workspace.organization??null,contexts:workspace.contexts??[],contextVersions:workspace.contextVersions,
   };
-  if(workspace.localSnapshotSession!==1&&workspace.exchangeState)data.exchangeState=workspace.exchangeState;
-  if(workspace.localSnapshotSession!==1&&workspace.coordinatedLayerHistory!==undefined)data.coordinatedLayerHistory=structuredClone(workspace.coordinatedLayerHistory);
-  if(workspace.localSnapshotSession!==1&&workspace.viewEditors.length>1){
+  if(workspace.localSnapshotSession!==1&&workspace.exchangeState?.raw.formatVersion!=='0.5.3'&&workspace.exchangeState)data.exchangeState=workspace.exchangeState;
+  if(workspace.localSnapshotSession!==1&&workspace.exchangeState?.raw.formatVersion!=='0.5.3'&&workspace.coordinatedLayerHistory!==undefined)data.coordinatedLayerHistory=structuredClone(workspace.coordinatedLayerHistory);
+  if(workspace.localSnapshotSession!==1&&workspace.exchangeState?.raw.formatVersion!=='0.5.3'&&workspace.viewEditors.length>1){
     data.activeViewIndex=workspace.viewEditors.indexOf(workspace.viewEditor);
     data.otherViewSessions=workspace.viewEditors.filter(editor=>editor!==workspace.viewEditor).map(editor=>editor.exportSession());
   }
@@ -281,7 +315,17 @@ async function writeWorkspace(data:SavedWorkspace,key:string,displayName?:string
       tx.oncomplete=()=>resolve();
       tx.onabort=()=>reject(tx.error??Error('workspace save aborted'));
       const store=tx.objectStore('workspaces');
-      store.put(data,key);
+      const current=store.get(key);
+      current.onsuccess=()=>{
+        try{
+          // The project marker belongs to the cache, not to an editor-provided snapshot.
+          const candidate=current.result&&Object.hasOwn(current.result,'localProjectCache')?
+            {...data,localProjectCache:structuredClone(current.result.localProjectCache)}:data;
+          if((current.result?.exchangeState?.raw?.formatVersion==='0.5.3'||data.exchangeState?.raw?.formatVersion==='0.5.3')&&
+            !exactCacheValue(current.result,candidate))throw Error('当前工作区内容只能通过统一操作历史修改');
+          if(!exactCacheValue(current.result,candidate))store.put(candidate,key);
+        }catch(error){reject(error);tx.abort();}
+      };
       const metadataKey=WORKSPACE_METADATA_PREFIX+key;
       const metadata=store.get(metadataKey);
       metadata.onsuccess=()=>{
@@ -297,6 +341,16 @@ async function writeWorkspace(data:SavedWorkspace,key:string,displayName?:string
   }finally{
     db.close();
   }
+}
+function exactCacheValue(a:unknown,b:unknown,seen=new WeakMap<object,object>()):boolean{
+  if(Object.is(a,b))return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  if(Array.isArray(a)&&Array.isArray(b)&&a.length!==b.length)return false;
+  if(!Array.isArray(a)&&(Object.getPrototypeOf(a)!==Object.prototype||Object.getPrototypeOf(b)!==Object.prototype))return false;
+  const previous=seen.get(a);if(previous)return previous===b;seen.set(a,b);
+  const first=Object.keys(a).sort(),second=Object.keys(b).sort();
+  return first.length===second.length&&first.every((key,index)=>key===second[index]&&
+    exactCacheValue((a as Record<string,unknown>)[key],(b as Record<string,unknown>)[key],seen));
 }
 export async function restoreLocalWithBaseline():Promise<{workspace:Workspace;baseline:unknown}|null>{
   const db=await openDb();const stored=await new Promise<unknown>((resolve,reject)=>{

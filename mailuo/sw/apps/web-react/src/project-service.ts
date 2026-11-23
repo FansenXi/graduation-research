@@ -1,0 +1,281 @@
+import {decodeProject,downloadPreparedProjectCopy,migrateProjectToCurrent,prepareBrowserProjectDownload,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
+import {createWorkspaceHistoryApi,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
+import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
+import {executeGraphBatch} from '../../../packages/workspace-commands/src/index.js';
+import {WorkspaceEditor,type EditOperation} from '../../../packages/command-engine/src/index.js';
+import {ViewEditor,type ViewOp} from '../../../packages/view-engine/src/index.js';
+import {captureWorkspaceCache,createWorkspaceCache,sameWorkspaceCache,saveWorkspaceCache,workspaceCacheMatches} from './app-project-cache.js';
+import {BrowserProjectBinding,captureProjectWorkspace,createImportedProjectCache,createProjectFromWorkspace,loadImportedProjectBytes,markProjectWorkspaceCache,prepareProjectOpenCache,readProjectCacheMarker,recoverImportedProjectSelection,recoverProjectCopy,registerPreparedProjectOutput,validateProjectWorkspace,verifyProjectCache,type ImportedProjectSource,type ProjectOpenDetails,type ProjectOpenPreparation,type ProjectPickerHandle,type ProjectWorkspaceOrigin} from './project-file-adapter.js';
+import {createLocalSnapshot,exportLocalSnapshot,importLocalSnapshot,listLocalSnapshots,previewLocalSnapshotRestore,restoreLocalSnapshot,type LocalSnapshotPreview} from './local-snapshots.js';
+import {createBrowserWorkspaceHistoryStore} from './workspace-history-store.js';
+import {materializeWorkspace,selectWorkspaceView,updateView,workspaceFromLocalSession,type SavedWorkspace,type Workspace} from './workspace.js';
+
+export interface ProjectServiceHost {
+  workspace:Workspace|null; revision:number; draftRevision:number; cacheKey:string; sessionId?:string;
+  origin?:ProjectWorkspaceOrigin; digest?:string; pendingDraft:boolean; readOnly:boolean;
+  expectedWorkspace:(key:string)=>SavedWorkspace|undefined;
+  stillCurrent:(key:string)=>boolean;
+  stillRevision:(key:string,revision:number)=>boolean;
+  published:(key:string,workspace:SavedWorkspace)=>void;
+  prepareOpen:(preparation:ProjectOpenPreparation)=>Promise<void>;
+  prepareWrite:(preparation:{workspace:Workspace;revision:number;draftRevision:number;cacheKey:string;sessionId?:string;digest:string})=>Promise<void>;
+  adoptOpen:(workspace:Workspace,details:ProjectOpenDetails)=>void;
+}
+export type ProjectChoice=Readonly<{generation:number;mutation:number;revision:number;draftRevision:number;cacheKey:string;sessionId?:string;workspaceId?:string;digest?:string;origin?:ProjectWorkspaceOrigin}>;
+export interface ProjectFileState {name:string;sessionId:string;canSave:boolean;readOnly:boolean;originalSha256:string;}
+export interface ProjectHistoryState {key:string;workspaceId:string;revision:number;canUndo:boolean;canRedo:boolean;}
+export interface ProjectServiceView {hasWorkspace:boolean;revision:number;pendingDraft:boolean;origin?:ProjectWorkspaceOrigin;digest?:string;}
+
+/** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
+export class ProjectService {
+   #file?:BrowserProjectBinding;
+   #fileGeneration=0;
+   #cleanRevision?:number;
+   #backup?:string;
+   #history?:{key:string;api:WorkspaceHistoryApi;session:WorkspaceSession};
+   #pendingHistory?:{key:string;id:string;promise:Promise<ProjectHistoryState>};
+   #cacheQueue:Promise<void>=Promise.resolve();
+   #mutation=0;
+   #editing=false;
+  #host:()=>ProjectServiceHost;
+  constructor(host:()=>ProjectServiceHost){this.#host=host;}
+  static async createImportedWorkspace(key:string,workspace:Workspace,projectBytes:Uint8Array|undefined,name:string):Promise<void>{
+    if(projectBytes)await createImportedProjectCache(key,workspace,projectBytes);
+    else await createWorkspaceCache(captureWorkspaceCache(workspace),key,{name});
+  }
+  view():ProjectServiceView {const h=this.#host();return {hasWorkspace:!!h.workspace,revision:h.revision,pendingDraft:h.pendingDraft,origin:h.origin,digest:h.digest};}
+  fileState():ProjectFileState|undefined {return this.#file?this.#file.details():undefined;}
+  hasBackup():boolean{return !!this.#backup;}
+  isActive():boolean {const h=this.#host();return !!this.#file&&h.sessionId===this.#file.sessionId;}
+  isDirty():boolean {const h=this.#host();return !!h.workspace&&(h.pendingDraft||!this.isActive()||this.#cleanRevision===undefined||h.revision!==this.#cleanRevision);}
+  isReady():boolean{return this.#cleanRevision!==undefined;}
+  observeOpenedWorkspace():boolean {
+    const h=this.#host(),f=this.#file;
+    if(!f||!h.workspace||this.#cleanRevision!==undefined||h.sessionId!==f.sessionId)return false;
+    if(!sameWorkspaceCache(captureProjectWorkspace(h.workspace),captureProjectWorkspace(f.workspace)))return false;
+    this.#cleanRevision=h.revision;return true;
+  }
+  choice():ProjectChoice {const h=this.#host();return Object.freeze({generation:this.#fileGeneration,mutation:this.#mutation,revision:h.revision,draftRevision:h.draftRevision,
+    cacheKey:h.cacheKey,sessionId:h.sessionId,workspaceId:h.workspace?.id,digest:h.digest,origin:h.origin});}
+  choiceCurrent(choice:ProjectChoice,requireNoDraft=false):boolean {
+    const h=this.#host();return !this.#editing&&this.#fileGeneration===choice.generation&&this.#mutation===choice.mutation&&h.revision===choice.revision&&h.draftRevision===choice.draftRevision&&
+      h.cacheKey===choice.cacheKey&&h.sessionId===choice.sessionId&&h.workspace?.id===choice.workspaceId&&h.digest===choice.digest&&
+      h.origin===choice.origin&&(!requireNoDraft||!h.pendingDraft);
+  }
+  #check(choice:ProjectChoice,requireNoDraft=false):ProjectServiceHost {
+    if(!this.choiceCurrent(choice,requireNoDraft))throw Error('工作区在准备文件时发生变化，请重试');
+    return this.#host();
+  }
+  historyState():ProjectHistoryState|undefined {const h=this.#history;return h?{key:h.key,workspaceId:h.session.workspaceId,revision:h.session.revision,canUndo:h.session.canUndo,canRedo:h.session.canRedo}:undefined;}
+  waitForCache():Promise<void>{return this.#cacheQueue;}
+  createWorkspace(workspace:Workspace,key:string,options:{name?:string;newV2?:boolean;newV3?:boolean}={}):Promise<SavedWorkspace>{
+    const h=this.#host();
+    if(key===h.cacheKey&&h.expectedWorkspace(key)!==undefined)throw Error('不能覆盖当前工作区');
+    return createWorkspaceCache(captureWorkspaceCache(workspace),key,options);
+  }
+  async importWorkspace(key:string,workspace:Workspace,projectBytes:Uint8Array|undefined,name:string):Promise<void>{
+    if(key===this.#host().cacheKey)throw Error('不能覆盖当前工作区');
+    await ProjectService.createImportedWorkspace(key,workspace,projectBytes,name);
+  }
+  prepareOpenCache(preparation:ProjectOpenPreparation):Promise<void>{return prepareProjectOpenCache(preparation);}
+  async #checkpointWorkspace():Promise<{workspace:Workspace;choice:ProjectChoice}>{
+    const h=this.#host();if(!h.workspace||h.readOnly||h.pendingDraft)throw Error('请先保存或放弃编辑草稿');
+    const choice=this.choice();await this.syncCurrent(choice.cacheKey);this.#check(choice,true);
+    if(h.workspace.exchangeState?.raw.formatVersion==='0.5.3'&&(!this.#history||this.#history.key!==choice.cacheKey||
+      !sameValue(await materializeWorkspace(h.workspace),this.#history.session.workspace)))throw Error('工作区与操作历史不一致，请保留输入并恢复工作区');
+    this.#check(choice,true);return {workspace:h.workspace,choice};
+  }
+  async listCheckpoints(){const {choice}=await this.#checkpointWorkspace();return listLocalSnapshots(choice.cacheKey);}
+  async createCheckpoint(name:string){const {workspace,choice}=await this.#checkpointWorkspace();const result=await createLocalSnapshot(workspace,name,choice.cacheKey);this.#check(choice,true);return result;}
+  async importCheckpoint(input:string|Uint8Array){const {choice}=await this.#checkpointWorkspace();const result=await importLocalSnapshot(input,choice.cacheKey);this.#check(choice,true);return result;}
+  async exportCheckpoint(id:string){const {choice}=await this.#checkpointWorkspace();const result=await exportLocalSnapshot(id,'archive',choice.cacheKey);this.#check(choice,true);return result;}
+  async previewCheckpoint(id:string){const {workspace,choice}=await this.#checkpointWorkspace();const result=await previewLocalSnapshotRestore(workspace,id,choice.cacheKey);this.#check(choice,true);return result;}
+  async restoreCheckpoint(preview:LocalSnapshotPreview){
+    const {choice}=await this.#checkpointWorkspace();const result=await restoreLocalSnapshot(preview,()=>{
+      const h=this.#check(choice,true);if(!h.workspace)throw Error('当前工作区不可用');return h.workspace;
+    });
+    return {href:result.href,name:result.name};
+  }
+  syncCurrent(key=this.#host().cacheKey):Promise<void>{
+    const h=this.#host();if(!h.workspace||h.cacheKey!==key)return Promise.reject(Error('工作区已切换，请重新操作'));
+    return this.#sync(h.workspace,key,h.revision);
+  }
+  syncLegacy(workspace:Workspace,key:string):Promise<void>{
+    if(workspace.exchangeState?.raw.formatVersion==='0.5.3'||this.#host().expectedWorkspace(key)?.exchangeState?.raw.formatVersion==='0.5.3')
+      return Promise.reject(Error('当前工作区内容只能通过统一操作历史修改'));
+    return this.#sync(workspace,key,this.#host().revision);
+  }
+  async editLegacy(operations:EditOperation[],viewOperations:ViewOp[]=[]):Promise<Workspace>{
+    const h=this.#host(),current=h.workspace;
+    if(!current||h.readOnly||current.exchangeState?.raw.formatVersion==='0.5.3')throw Error('当前工作区不能使用旧编辑路径');
+    const editor=WorkspaceEditor.restoreSession(current.editor.exportSession());
+    const viewEditors=current.viewEditors.map(view=>ViewEditor.restoreSession(view.exportSession()));
+    const index=current.viewEditors.indexOf(current.viewEditor);if(index<0)throw Error('当前视图不可用');
+    const viewEditor=viewEditors[index]!,next:Workspace={...current,editor,viewEditor,viewEditors,view:viewEditor.view};
+    executeGraphBatch(editor,operations);if(viewOperations.length)updateView(next,viewOperations);
+    await this.syncLegacy(next,h.cacheKey);return next;
+  }
+  #sync(workspace:Workspace,key:string,revision:number):Promise<void>{
+    const baseline=this.#host().expectedWorkspace(key),marker=readProjectCacheMarker(baseline);
+    const captured=captureWorkspaceCache(workspace),candidate=marker==='writable'||marker==='read-only'?markProjectWorkspaceCache(captured,marker==='read-only'):captured;
+    const operation=this.#cacheQueue.then(async()=>{
+      const expected=this.#host().expectedWorkspace(key);if(!expected)throw Error('当前工作区缓存尚未准备好');
+      let snapshot=candidate;
+      if(workspace.exchangeState?.raw.formatVersion==='0.5.3'){
+        const raw=await materializeWorkspace(workspace),stored=await materializeWorkspace(workspaceFromLocalSession(expected));
+        if(!sameValue(raw,stored)||this.#history?.key===key&&!sameValue(stored,this.#history.session.workspace))
+          throw Error('工作区与操作历史不一致，请保留输入并恢复工作区');
+        // View selection is UI state. A synchronization never republishes a modified content snapshot.
+        snapshot=expected;
+      }
+      const saved=await saveWorkspaceCache(snapshot,key,expected,()=>this.#host().stillRevision(key,revision));
+      this.#host().published(key,saved);
+      if(key.startsWith('workspace:'))try{localStorage.setItem('mailuo.recent-workspace.v1',key);}catch{/* Cache is already committed. */}
+    });
+    this.#cacheQueue=operation.catch(()=>{});return operation;
+  }
+  async activateHistory():Promise<ProjectHistoryState>{
+    const host=this.#host(),workspace=host.workspace,key=host.cacheKey;
+    if(!workspace||host.readOnly)throw Error('当前工作区不能使用统一操作历史');
+    if(this.#history?.key===key&&this.#history.session.workspaceId===workspace.id){
+      if(!sameValue(await materializeWorkspace(workspace),this.#history.session.workspace))throw Error('工作区与操作历史不一致，请保留输入并恢复工作区');
+      return this.historyState()!;
+    }
+    if(this.#pendingHistory?.key===key&&this.#pendingHistory.id===workspace.id)return this.#pendingHistory.promise;
+    const task=(async()=>{
+      await this.waitForCache();
+      const api=createWorkspaceHistoryApi(createBrowserWorkspaceHistoryStore({key,
+        expectedWorkspace:()=>this.#host().expectedWorkspace(key),stillCurrent:()=>this.#host().stillCurrent(key),
+        onPublish:saved=>this.#host().published(key,saved)}));
+      let session:WorkspaceSession;
+      try{session=await api.loadWorkspaceSession(workspace.id);}
+      catch(error){
+        if(!(error instanceof Error)||!error.message.includes('history workspace is unavailable'))throw error;
+        const baseline=this.#host().expectedWorkspace(key);
+        if(!baseline||!sameValue(await materializeWorkspace(workspace),await materializeWorkspace(workspaceFromLocalSession(baseline))))
+          throw Error('工作区与缓存基线不一致，请保留输入并恢复工作区');
+        session=await api.startWorkspaceSession(workspace.id,await materializeWorkspace(workspace));
+      }
+      if(!this.#host().stillCurrent(key)||this.#host().workspace?.id!==workspace.id)throw Error('工作区已切换，请重新操作');
+      if(!sameValue(await materializeWorkspace(this.#host().workspace!),session.workspace))throw Error('工作区与操作历史不一致，请保留输入并恢复工作区');
+      this.#history={key,api,session};return this.historyState()!;
+    })();
+    this.#pendingHistory={key,id:workspace.id,promise:task};
+    try{return await task;}finally{if(this.#pendingHistory?.promise===task)this.#pendingHistory=undefined;}
+  }
+  async edit(action:HistoryAction):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
+    const host=this.#host(),binding=this.#history,current=host.workspace;
+    if(!current||host.readOnly||!binding||binding.key!==host.cacheKey||binding.session.workspaceId!==current.id)
+      throw Error('当前工作区操作历史尚未准备好');
+    if(this.#editing)throw Error('请等待当前工作区操作完成');
+    this.#editing=true;this.#mutation++;
+    try{
+      if(!sameValue(await materializeWorkspace(current),binding.session.workspace))throw Error('工作区包含尚未纳入统一历史的修改，请保留草稿并重新打开');
+      const request={workspaceId:current.id,expectedRevision:binding.session.revision,requestId:crypto.randomUUID(),action};
+      const plan=await binding.api.prepareHistoryAction(binding.session,request),result=await binding.api.commitHistoryAction(binding.session,plan);
+      binding.session=result.session;
+      const saved=this.#host().expectedWorkspace(binding.key);
+      if(!saved)throw Error('已提交的工作区缓存不可用，请重新打开');
+      return {state:this.historyState()!,workspace:selectWorkspaceView(workspaceFromLocalSession(saved),current.view.id)};
+    }finally{this.#editing=false;}
+  }
+  async preview<T>(prepare:(workspace:Readonly<Record<string,unknown>>)=>T|Promise<T>):Promise<T>{
+    const host=this.#host(),binding=this.#history,current=host.workspace;
+    if(!current||host.readOnly||!binding||binding.key!==host.cacheKey||binding.session.workspaceId!==current.id)
+      throw Error('当前工作区操作历史尚未准备好');
+    const session=binding.session,choice=this.choice();
+    if(!sameValue(await materializeWorkspace(current),session.workspace)||!await workspaceCacheMatches(choice.cacheKey,host.expectedWorkspace(choice.cacheKey)))
+      throw Error('工作区已变化，请重新预览');
+    const result=await prepare(structuredClone(session.workspace));
+    if(this.#history!==binding||binding.session!==session||!this.choiceCurrent(choice)||
+      !await workspaceCacheMatches(choice.cacheKey,this.#host().expectedWorkspace(choice.cacheKey)))
+      throw Error('工作区已变化，请重新预览');
+    return result;
+  }
+  async inspectFile(bytes:Uint8Array){return decodeProject(bytes);}
+  async migrateFile(bytes:Uint8Array,sourceName:string){return migrateProjectToCurrent(bytes,{sourceName});}
+  async open(bytes:Uint8Array,handle:ProjectPickerHandle|undefined,choice:ProjectChoice,importedSource?:ImportedProjectSource):Promise<void>{
+    let next:BrowserProjectBinding|undefined;
+    try{
+      next=await BrowserProjectBinding.open(bytes,handle);const h=this.#check(choice);
+      const details:ProjectOpenDetails={...next.details(),workspaceCacheKey:`workspace:${crypto.randomUUID()}`};
+      await h.prepareOpen({currentWorkspace:h.workspace,currentWorkspaceRevision:choice.revision,currentEditorDraftRevision:choice.draftRevision,currentWorkspaceCacheKey:choice.cacheKey,
+        nextWorkspace:captureProjectWorkspace(next.workspace),details:{...details},importedSource});
+      this.#check(choice);this.#host().adoptOpen(next.workspace,details);
+      const previous=this.#file;this.#file=next;next=undefined;this.#fileGeneration++;this.#cleanRevision=undefined;this.#backup=undefined;previous?.dispose();
+    }finally{next?.dispose();}
+  }
+  requestWritePermission():Promise<boolean>{return this.#file&&this.isActive()?this.#file.requestWritePermission():Promise.resolve(false);}
+  async #prepareWrite(choice:ProjectChoice,digest:string):Promise<SavedWorkspace>{
+    const h=this.#check(choice,true),current=h.workspace;
+    if(!current)throw Error('当前工作区不可用');
+    if(current.exchangeState?.raw.formatVersion==='0.5.3'&&!h.readOnly){
+      if(!this.#history||this.#history.key!==choice.cacheKey||this.#history.session.workspaceId!==current.id||
+        !sameValue(await materializeWorkspace(current),this.#history.session.workspace))throw Error('工作区与操作历史不一致，请保留输入并恢复工作区');
+    }
+    const saved=h.expectedWorkspace(choice.cacheKey);
+    const snapshot=current.exchangeState?.raw.formatVersion==='0.5.3'&&saved?
+      captureProjectWorkspace(workspaceFromLocalSession(saved)):captureProjectWorkspace(current);
+    await validateProjectWorkspace(snapshot);
+    this.#check(choice,true);
+    if(!sameValue(await materializeWorkspace(this.#host().workspace!),await materializeWorkspace(workspaceFromLocalSession(snapshot))))
+      throw Error('工作区在准备文件时发生变化，请重试');
+    await this.#host().prepareWrite({workspace:current,revision:choice.revision,draftRevision:choice.draftRevision,cacheKey:choice.cacheKey,sessionId:choice.sessionId,digest});
+    this.#check(choice,true);await verifyProjectCache(choice.cacheKey,snapshot,digest,current.id);this.#check(choice,true);return snapshot;
+  }
+  async save(choice:ProjectChoice,permission:Promise<boolean>):Promise<{saved:boolean;reason?:'changed'|'unconfirmed';backup?:string}>{
+    const file=this.#file;if(!file||!this.isActive()||!file.canSave)throw Error('无法直接写回原文件，请下载项目副本');
+    if(!await permission)throw Error('未获得文件写入权限，请下载项目副本');
+    if(this.#cleanRevision===undefined)throw Error('项目仍在打开，请稍后重试');
+    const snapshot=await this.#prepareWrite(choice,file.originalSha256);
+    if(choice.revision!==this.#cleanRevision)await file.stage(snapshot,choice.cacheKey);
+    const check=async()=>{await verifyProjectCache(choice.cacheKey,snapshot,file.originalSha256,file.workspace.id);this.#check(choice,true);};
+    await check();const output=await file.prepareSaveOutput();
+    await registerPreparedProjectOutput(choice.cacheKey,snapshot,file.originalSha256,file.workspace.id,output.bytes);
+    const finalCheck=async()=>{await check();if(!file.outputRevisionIs(output.revision))throw Error('项目内容在准备文件时发生变化，请重试');};
+    try{
+      await finalCheck();const result=await file.save(finalCheck);if(result.backup)this.#backup=result.backup;
+      let verified=true;
+      try{await verifyProjectCache(choice.cacheKey,snapshot,file.originalSha256,file.workspace.id);}catch{verified=false;}
+      if(!this.choiceCurrent(choice,true))return {saved:false,reason:'changed',backup:result.backup};
+      if(!verified)return {saved:false,reason:'unconfirmed',backup:result.backup};
+      this.#cleanRevision=choice.revision;return {saved:true,backup:result.backup};
+    }catch(error){if((error instanceof ProjectSourceChangedError||error instanceof ProjectWriteError)&&error.backup)this.#backup=error.backup;throw error;}
+  }
+  async download(choice:ProjectChoice,filename:string):Promise<void>{
+    const file=this.#file;if(!file||!this.isActive()||this.#cleanRevision===undefined)throw Error('项目仍在打开，请稍后重试');
+    if(file.readOnly&&choice.revision!==this.#cleanRevision)throw Error('项目中的命名快照尚未验证，不能写出修改');
+    const snapshot=file.readOnly?undefined:await this.#prepareWrite(choice,file.originalSha256);
+    if(choice.revision!==this.#cleanRevision&&snapshot)await file.stage(snapshot,choice.cacheKey);
+    const prepared=await file.prepareDownload(filename);
+    if(snapshot){await registerPreparedProjectOutput(choice.cacheKey,snapshot,file.originalSha256,file.workspace.id,new Uint8Array(await prepared.blob.arrayBuffer()));
+      await verifyProjectCache(choice.cacheKey,snapshot,file.originalSha256,file.workspace.id);}
+    this.#check(choice,true);file.download(prepared);
+  }
+  async downloadNew(choice:ProjectChoice,name:string,filename:string):Promise<void>{
+    const h=this.#check(choice,true);if(!h.workspace||this.isActive())throw Error('当前工作区已切换，请重试');
+    if(h.origin!=='new-v2'&&h.origin!=='new-v3'&&h.origin!=='standalone-v2')throw Error('无法核验原文件及附件，请保留当前缓存并重新导入原文件');
+    const snapshot=captureProjectWorkspace(h.workspace);
+    if(h.workspace.exchangeState?.raw.formatVersion==='0.5.3'&&(!this.#history||this.#history.key!==choice.cacheKey||!sameValue(await materializeWorkspace(h.workspace),this.#history.session.workspace)))
+      throw Error('工作区与操作历史不一致，请保留输入并恢复工作区');
+    const session=await createProjectFromWorkspace(snapshot,{name,origin:h.origin}),prepared=await prepareBrowserProjectDownload(session,filename);
+    this.#check(choice,true);downloadPreparedProjectCopy(session,prepared);
+  }
+  async downloadRecovery(choice:ProjectChoice,input:Uint8Array|undefined,filenameSuffix:string):Promise<void>{
+    const h=this.#check(choice,true);if(!h.workspace||!h.digest||!['project-v2-recovery','imported-current-recovery'].includes(h.origin??''))throw Error('缺少原项目的恢复信息');
+    const snapshot=await this.#prepareWrite(choice,h.digest);
+    const bytes=input?(h.origin==='imported-current-recovery'?await recoverImportedProjectSelection(h.cacheKey,input,h.digest):input):
+      h.origin==='imported-current-recovery'?await loadImportedProjectBytes(h.cacheKey,h.digest):undefined;
+    if(!bytes)throw Error('请选择原项目文件');
+    const restored=await recoverProjectCopy(snapshot,bytes,h.digest,h.cacheKey);
+    const filename=`${restored.name.replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g,'-').trim().slice(0,180)||'项目'}${filenameSuffix}.mlproj`;
+    const prepared=await prepareBrowserProjectDownload(restored.session,filename);
+    await registerPreparedProjectOutput(h.cacheKey,snapshot,h.digest,h.workspace.id,new Uint8Array(await prepared.blob.arrayBuffer()));
+    await verifyProjectCache(h.cacheKey,snapshot,h.digest,h.workspace.id);this.#check(choice,true);downloadPreparedProjectCopy(restored.session,prepared);
+  }
+  async downloadBackup(filename:string):Promise<void>{
+    const file=this.#file;if(!file||!this.#backup||!this.isActive())throw Error('原文件备份不可用');
+    const {session,prepared}=await file.prepareBackupDownload(this.#backup,filename);downloadPreparedProjectCopy(session,prepared);
+  }
+  dispose():void{this.#file?.dispose();this.#file=undefined;this.#history=undefined;this.#fileGeneration++;this.#cleanRevision=undefined;}
+}

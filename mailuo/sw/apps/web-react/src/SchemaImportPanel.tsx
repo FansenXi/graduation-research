@@ -4,7 +4,7 @@ import type {FieldDefinition,TypeDefinition} from '../../../packages/core-model/
 import {readSchemaImport,schemaImportType,type SchemaImportPreview} from './schema-import';
 
 interface Props {
-  onPublish:(value:TypeDefinition)=>void;
+  onPublish:(value:TypeDefinition)=>void|Promise<void>;
 }
 
 function fieldConstraints(field:FieldDefinition):string{
@@ -21,6 +21,7 @@ export function SchemaImportPanel({onPublish}:Props){
   const [input,setInput]=useState<{name:string;preview:SchemaImportPreview}>();
   const [error,setError]=useState('');
   const [reading,setReading]=useState(false);
+  const [publishing,setPublishing]=useState(false);
   const request=useRef(0);
 
   async function readFile(event:ChangeEvent<HTMLInputElement>){
@@ -46,15 +47,16 @@ export function SchemaImportPanel({onPublish}:Props){
     }
   }
 
-  function publish(){
-    if(!input)return;
+  async function publish(){
+    if(!input||publishing)return;
+    setPublishing(true);
     try{
       const value=schemaImportType(input.preview,`record.${crypto.randomUUID()}`);
       setError('');
-      onPublish(value);
+      await onPublish(value);
     }catch(cause){
       setError(cause instanceof Error?cause.message:String(cause));
-    }
+    }finally{setPublishing(false);}
   }
 
   return <fieldset>
@@ -81,7 +83,7 @@ export function SchemaImportPanel({onPublish}:Props){
       </dl>}
       {input.preview.closesUnspecifiedProperties&&<p className="help">导入后，记录只接收上面列出的字段。</p>}
       <p className="help">编辑器按未填写处理空值。</p>
-      <button type="button" className="primary" onClick={publish}>发布导入类型</button>
+      <button type="button" className="primary" disabled={publishing} onClick={()=>void publish()}>发布导入类型</button>
     </>}
     {error&&<p role="alert">{error}</p>}
   </fieldset>;

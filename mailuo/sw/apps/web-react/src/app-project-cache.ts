@@ -31,6 +31,9 @@ export async function saveWorkspaceCache(snapshot:SavedWorkspace,key:string,expe
         if(++checked!==2)return;
         if(!stillCurrent()){error=Error('工作区在保存期间发生变化，请重试');tx.abort();return;}
         if(!equal(current.result,expected)){error=Error('本地工作区已被其他标签页修改，请保留当前页面并另存副本');tx.abort();return;}
+        if((current.result?.exchangeState?.raw?.formatVersion==='0.5.3'||data.exchangeState?.raw?.formatVersion==='0.5.3')&&!equal(current.result,data)){
+          error=Error('当前工作区内容只能通过统一操作历史修改');tx.abort();return;
+        }
         if(!equal(current.result,data)){
           store.put(data,key);store.put({name:metadata.result?.name,savedAt:Date.now()},localWorkspaceMetadataPrefix+key);
         }

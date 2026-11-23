@@ -16,6 +16,10 @@ type Props={
   activeViewId?:string;
   onChooseView?:(id:string)=>void;
   onSave:(documents:ResearchContextDocument[])=>Promise<void>;
+  canUndo:boolean;
+  canRedo:boolean;
+  onHistory:(direction:'undo'|'redo')=>Promise<void>;
+  onDraftChange:(dirty:boolean)=>void;
   onFocus:(id:string)=>void;
   onExplore:(id:string,activity:boolean)=>void;
   onExploreSection:(id:string)=>void;
@@ -40,13 +44,11 @@ function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
     ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
 }
 
-export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,activeViewId,onChooseView,onSave,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,activeViewId,onChooseView,onSave,canUndo,canRedo,onHistory,onDraftChange,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onViewChange}:Props){
   const [draft,setDraft]=useState('');
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
   const [structured,setStructured]=useState<ResearchContextDocument>();
-  const [past,setPast]=useState<ResearchContextDocument[][]>([]);
-  const [future,setFuture]=useState<ResearchContextDocument[][]>([]);
   const documents=workspace.contexts??[];
   const snapshot=workspace.editor.snapshot;
   const [busy,setBusy]=useState(false);
@@ -104,6 +106,9 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     ?pinSelection.recordId:'';
   const fixedPoint=layout?.fixed?.[pinId];
   const savedX=fixedPoint?.x,savedY=fixedPoint?.y;
+  const pinDraft=!!pinId&&(pinX!==(savedX===undefined?'':String(savedX))||pinY!==(savedY===undefined?'':String(savedY)));
+  const hasDraft=!!draft||!!structured||pinDraft;
+  useEffect(()=>{onDraftChange(hasDraft);return ()=>onDraftChange(false);},[hasDraft,onDraftChange]);
   useEffect(()=>{
     setPinX(savedX===undefined?'':String(savedX));
     setPinY(savedY===undefined?'':String(savedY));
@@ -126,9 +131,6 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
       if(scope===layoutScope.current)setError(String(error));
     }
     finally{setBusy(false);}
-  }
-  function changeLayoutHistory(direction:'undo'|'redo'){
-    return onViewChange(direction);
   }
   async function arrange(fixed=layout?.fixed??{}){
     if(!document)return;
@@ -319,26 +321,19 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         revisionHistory:[...(priorRevision?.context.revisionHistory??[]),{revision,author:candidate.context.author,at:now,summary:version?'从版本 '+version.context.version+' 恢复':'编辑研究语境',ops:1}]});
       const next=previous?documents.map(item=>item===previous?candidate:item):[...documents,candidate];
       await onSave(parseResearchContextDocuments(next,contextReferences(snapshot)));
-      setPast([...past,documents]);setFuture([]);onChoose(candidate.context.id);setDraft('');setStructured(undefined);setError('');
+      onChoose(candidate.context.id);setDraft('');setStructured(undefined);setError('');
     }catch(e){setError(String(e));}finally{setSaving(false);}
   }
   async function restore(direction:'undo'|'redo'){
     if(saving)return;
-    const from=direction==='undo'?past:future;
-    const target=from.at(-1);
-    if(!target)return;
     setSaving(true);
     try{
-      await onSave(parseResearchContextDocuments(target,contextReferences(snapshot)));
-      if(direction==='undo'){setPast(from.slice(0,-1));setFuture([...future,documents]);}
-      else{setFuture(from.slice(0,-1));setPast([...past,documents]);}
-      if(!target.some(item=>item.context.id===document?.context.id))onChoose('');
-      setDraft('');setStructured(undefined);setError('');
+      await onHistory(direction);setError('');
     }catch(e){setError(String(e));}finally{setSaving(false);}
   }
 
   return <div className="form">
-    <label className="field">专题<select aria-label="专题" value={document?.context.id??''} disabled={busy} onChange={event=>{onChoose(event.target.value);setDraft('');setStructured(undefined);}}>
+    <label className="field">专题<select aria-label="专题" value={document?.context.id??''} disabled={busy||hasDraft} onChange={event=>{onChoose(event.target.value);setDraft('');setStructured(undefined);}}>
       <option value="">公共骨架</option>
       {documents.map(item=><option key={item.context.id} value={item.context.id}>{item.context.label}</option>)}
     </select></label>
@@ -350,8 +345,8 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     <button onClick={createDraft}>新建专题</button>{document&&<>
       <button onClick={()=>{setDraft('');setStructured(structuredClone(document));}}>编辑专题</button>
       <button onClick={()=>{setStructured(undefined);setDraft(JSON.stringify(document,null,2));}}>编辑专题 JSON</button></>}
-    <button disabled={!past.length} onClick={()=>restore('undo')}>撤销专题编辑</button>
-    <button disabled={!future.length} onClick={()=>restore('redo')}>重做专题编辑</button>
+    <button disabled={hasDraft||saving||!canUndo} onClick={()=>void restore('undo')}>撤销上一步</button>
+    <button disabled={hasDraft||saving||!canRedo} onClick={()=>void restore('redo')}>重做上一步</button>
     {structured&&<fieldset>
       <legend>专题组织</legend>
       <label className="field">专题名称<input value={structured.context.label} onChange={event=>
@@ -487,9 +482,9 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         <button disabled={busy||!layoutNodes.length} onClick={()=>void applyLayout(()=>arrange())}>应用 ELK 局部分层布局</button>
         <button disabled={busy||!layout} onClick={()=>void applyLayout(()=>
           saveLayout({algorithm:'existing',positions:layout?.fixed??{},fixed:layout?.fixed??{}}))}>使用原布局</button>
-        <button disabled={busy||!workspace.viewEditor.canUndo} onClick={()=>void applyLayout(()=>changeLayoutHistory('undo'))}>撤销布局</button>
-        <button disabled={busy||!workspace.viewEditor.canRedo} onClick={()=>void applyLayout(()=>changeLayoutHistory('redo'))}>重做布局</button>
-        <label className="field">固定位置记录<select value={pinId} disabled={busy} onChange={event=>{
+        <button disabled={busy||saving||hasDraft||!canUndo} onClick={()=>void restore('undo')}>撤销上一步</button>
+        <button disabled={busy||saving||hasDraft||!canRedo} onClick={()=>void restore('redo')}>重做上一步</button>
+        <label className="field">固定位置记录<select value={pinId} disabled={busy||pinDraft} onChange={event=>{
           setError('');
           setPinSelection({contextId:document.context.id,recordId:event.target.value});
         }}>
