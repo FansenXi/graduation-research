@@ -1,0 +1,10 @@
+project A sha256=d846a94f2f71c5ff16181042ae5705cea716023b64c63791d11c5e756064fbae; imported input sha256=b324026f5532456d76892417a412b34b254041a156fd9685df2415dc765098e2; wrong sha256=171f4b262dd663ee6e000b3b75c87cbfbf27e1a4b6f6297dd3ca8371a7b42ef1
+PASS saved B=16485721170b748541479f8604289b0f8abecc262d9830ffbc723cefff193887 C=dcbc360bd81ee5f88e99f6c8094972fe814265c62cee71c0342319085403be3b, backups A and B
+PASS selected C, opening A and previous backup B restore current D without changing inputs
+PASS downloaded B recovery; wrong same-ID project rejected
+PASS damaged prepared-output record rejected without changing workspace
+PASS legacy first output reselected for recovery sha256=a66670d1f90c70e2005755ff88f84a51a30d0ce3cd15bc0398929cc76889ebdf
+PASS v1 source without output records recovers from original; first output initializes metadata
+PASS mismatched existing record blocks download and preserves cache and input
+PASS mismatched existing record blocks file write and preserves project and cache
+PASS imported workspace recovers from registered B after cached original bytes are removed

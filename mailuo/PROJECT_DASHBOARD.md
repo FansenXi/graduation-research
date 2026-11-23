@@ -1,6 +1,6 @@
 # 脉络项目仪表盘
 
-更新于 2026-11-21。当前工作以可上手的多层网络编辑展示器为目标，完成基础操作、项目保存与独立验收后再冻结 v1.0。集成候选为 [PR #80](https://github.com/FansenXi/graduation-research/pull/80)，最终合入链还包括 [PR #36](https://github.com/FansenXi/graduation-research/pull/36)；当前没有正式冻结或发布。
+更新于 2026-11-23。当前工作以可上手的多层网络编辑展示器为目标，完成基础操作、项目保存与独立验收后再冻结 v1.0。集成候选为 [PR #80](https://github.com/FansenXi/graduation-research/pull/80)，最终合入链还包括 [PR #36](https://github.com/FansenXi/graduation-research/pull/36)；当前没有正式冻结或发布。
 
 本工作树从本地 `d72f90a` 继续，该提交包含 [#125](https://github.com/FansenXi/graduation-research/pull/125) 的项目迁移及 [#126](https://github.com/FansenXi/graduation-research/pull/126) 的部分统一历史候选。它们尚未完成独立整体验收；以下既有记录属于各自注明版本的证据，不代表本工作树的全部行为已通过。
 
@@ -8,7 +8,13 @@
 
 [#85](https://github.com/FansenXi/graduation-research/issues/85) 的 V3 单节点删除预览、关联清理、撤销重做和过期预览保护已在代码提交 `d5ff68f` 通过[独立操作验收](docs/acceptance/evidence/editor-node-delete-cache-20261121/QA_REPORT.md)。批量删除、单次显示移除及关系单独删除另行推进。
 
-导入工作区编辑后，统一历史缓存可能因项目外壳标记被误当成会话正文而无法重开；原始输入与缓存证据已保留。[#131](https://github.com/FansenXi/graduation-research/issues/131) 按[缓存恢复设计](docs/design/PROJECT_CACHE_REOPEN_20261121.md)在同一提交修复，普通编辑和撤销后重开、只读及来源缺失保护已通过独立复验。打开现有项目并编辑后无法下载项目副本的基线问题另列 [#132](https://github.com/FansenXi/graduation-research/issues/132)，尚待修复。
+导入工作区编辑后，统一历史缓存可能因项目外壳标记被误当成会话正文而无法重开；原始输入与缓存证据已保留。[#131](https://github.com/FansenXi/graduation-research/issues/131) 按[缓存恢复设计](docs/design/PROJECT_CACHE_REOPEN_20261121.md)在同一提交修复，普通编辑和撤销后重开、只读及来源缺失保护已通过独立复验。
+
+[#132](https://github.com/FansenXi/graduation-research/issues/132) 的打开项目编辑后下载副本、资源和来源保护修复提交为 `4020b4a79489813ecce7b110651a5528b3814154`。[独立验收](docs/acceptance/evidence/project-copy-recovery-20261123/copy-4020/QA_REPORT.md)通过了指定的改名、删除、撤销重做、导入、跨标签冲突与只读场景；该版本连续保存后，刷新选择刚保存的项目恢复仍因来源摘要不匹配而失败，缓存保留，问题列为 [#136](https://github.com/FansenXi/graduation-research/issues/136)。
+
+[#136](https://github.com/FansenXi/graduation-research/issues/136) 的修复提交为 `32a30dbf7d7aef96dda9d5f3d21f0f17f600a96f`。[独立验收](docs/acceptance/evidence/project-copy-recovery-20261123/saved-32a30/QA_REPORT.md)通过连续保存后以原件、已保存版本和备份恢复，以及普通下载版本、导入副本恢复、错误来源拒绝、只读、外部冲突和写入结果未知等所测场景；项目附件及其他资源保留。两次验收的保存均使用浏览器 OPFS 模拟句柄和文件选择测试夹具，系统原生选择器与真实磁盘权限尚未验收。已准备摘要只证明输出经过登记，不代表保存或下载成功。
+
+用户已确定：作者可明确选择引用已有关系或新建独立关系；引用后共享关系内容，显示的线条样式和位置各自独立，系统不自动在其他图层创建显示。[#134](https://github.com/FansenXi/graduation-research/issues/134) 的完整功能仍待设计和验收。#130、#133 及其依赖的 #125、#126 候选尚未正式集成。
 
 ## 当前已验证的操作
 
@@ -27,9 +33,9 @@
 | 优先级 | 问题与处理 |
 | --- | --- |
 | P1 | 本候选主画布两层实际深度与切层操作已通过 #129 独立验收；草稿 #130 的依赖尚待验收集成。显示创建顺序、项目控件及其他画布操作仍须分别验证。 |
-| P1 | `.mlproj` 容器已有独立测试，但主界面项目打开、独立缓存、附件恢复和保存还未完整接线。独立复核发现 [#112](https://github.com/FansenXi/graduation-research/pull/112) 的测试宿主刷新后会丢失项目只读状态，主界面分支正在修复并验证；系统原生选择器仍待实测。[验收记录](https://github.com/FansenXi/graduation-research/blob/fdb96225d07d5d9a4a7f48eb7c69f4f20ace96a2/mailuo/docs/acceptance/independent-pr112-3aca59c/README.md)。 |
+| P1 | 主界面项目打开、独立缓存、附件恢复和模拟句柄保存已在上述指定场景独立验收；系统原生文件选择器、真实磁盘权限和完整集成仍待验证。早期 [#112](https://github.com/FansenXi/graduation-research/pull/112) 测试宿主的只读问题见[验收记录](https://github.com/FansenXi/graduation-research/blob/fdb96225d07d5d9a4a7f48eb7c69f4f20ace96a2/mailuo/docs/acceptance/independent-pr112-3aca59c/README.md)。 |
 | P1 | 单节点删除的主界面预览和统一历史在 `d5ff68f` 的指定场景已通过独立复验；多选删除内核候选 [#108](https://github.com/FansenXi/graduation-research/pull/108) 的界面接线另行推进。 |
-| P1 | 打开项目并编辑后，下载项目副本被误判为工作区来源不一致。基线问题 [#132](https://github.com/FansenXi/graduation-research/issues/132) 待修复；需核对项目资源、修改结果和原件保护。 |
+| P1 | [#132](https://github.com/FansenXi/graduation-research/issues/132) 和 [#136](https://github.com/FansenXi/graduation-research/issues/136) 的指定项目副本与恢复场景已在各自提交独立验收；候选依赖集成与系统原生文件选择器仍待验证。 |
 | P1 | 二维和三维中拖动节点后顶部撤销仍禁用；二维进一步证实先改名再拖动时，顶部撤销会撤掉较早的改名并保留新位置。图记录与视图历史需要按实际操作顺序统一，重做和跨重开边界仍待验证。[#115](https://github.com/FansenXi/graduation-research/issues/115) · [红灯测试 #116](https://github.com/FansenXi/graduation-research/pull/116)。 |
 | P1 | 移动显示、复制、剪切、改接等操作需要统一版本化工作区事务，并完成 GUI、CLI、撤销及文件恢复的联合验证。图层深度实现不得覆盖统一复制事务或待补全关系。 |
 | P2 | 初始画面中节点与标签偏小，搜索控件可能遮挡节点，可先平移操作。搜索选中并编辑共享节点后直接拖动会误报不可见，重新单击具体显示可绕行 [#117](https://github.com/FansenXi/graduation-research/issues/117)。按批次改善这些体验；真实手机、实体双指和目标设备性能留待后续。 |
@@ -58,6 +64,6 @@
 
 ## 后续与决定
 
-当前先完成项目打开与缓存隔离，再按依赖集成统一复制事务、层深和节点删除界面，逐项开展独立浏览器验收。需要改变研究方向、历史数据语义、不可逆协议或公开未授权资料时提交用户决定；当前没有额外待批准事项。
+当前按依赖集成项目打开与缓存隔离、统一复制事务、层深和节点删除界面，继续验证系统原生文件操作与关系引用等操作。需要改变研究方向、历史数据语义、不可逆协议或公开未授权资料时提交用户决定；当前没有额外待批准事项。
 
 旧仪表盘中的阶段记录完整保存在[历史记录](docs/roadmap/PROJECT_DASHBOARD_HISTORY_20261120.md)；其中状态反映记录时点，不能代替本页的当前状态。

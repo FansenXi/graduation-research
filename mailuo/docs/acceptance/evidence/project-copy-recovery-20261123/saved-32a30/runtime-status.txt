@@ -1,0 +1,5 @@
+project-container.test.mjs exit=0
+project-session.test.mjs exit=0
+project-session-browser.test.mjs exit=0
+project-writeback.test.mjs exit=0
+project-writeback-browser.test.mjs exit=0

@@ -1,0 +1,2 @@
+PASS stale record edit: conflict notice, retained draft and latest saved value
+PASS main app: isolated caches, snapshots, navigation guards, downloads, refresh, read-only and cross-tab conflict

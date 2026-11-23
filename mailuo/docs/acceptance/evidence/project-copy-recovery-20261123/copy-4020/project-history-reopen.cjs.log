@@ -1,0 +1,10 @@
+page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:5173/
+Call log:
+  - navigating to "http://127.0.0.1:5173/", waiting until "load"
+
+    at main (D:\Grad\mailuo\_work\qa-project-copy-4020b4a\mailuo\sw\tests\browser\project-history-reopen.cjs:41:16) {
+  log: [
+    '  - navigating to "http://127.0.0.1:5173/", waiting until "load"'
+  ],
+  name: 'Error'
+}

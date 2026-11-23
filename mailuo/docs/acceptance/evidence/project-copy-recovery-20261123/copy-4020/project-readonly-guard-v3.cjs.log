@@ -1,0 +1,10 @@
+page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:5173/?renderer=2d
+Call log:
+  - navigating to "http://127.0.0.1:5173/?renderer=2d", waiting until "load"
+
+    at main (D:\Grad\mailuo\_work\qa-project-copy-4020b4a\mailuo\sw\tests\browser\project-readonly-guard-v3.cjs:56:16) {
+  log: [
+    '  - navigating to "http://127.0.0.1:5173/?renderer=2d", waiting until "load"'
+  ],
+  name: 'Error'
+}

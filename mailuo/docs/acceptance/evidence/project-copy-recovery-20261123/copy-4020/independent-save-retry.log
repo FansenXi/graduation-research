@@ -1,0 +1,7 @@
+original 7c6879a473c8f19ee360707bce6f980b30ee95891a2732b5cec18662ad71193b input 8a8015a329f0c0382d8fe55f2eaf1e5698718f41c27afab7ffcb448540c45fc6
+PASS first save and original backup b435e2d414e5ffe68828e3d7e8dc8785db3d5e7abbcdd37ac8ce9a59e5decebb
+PASS second save and first-save backup 3ea568df6b015afff534fe4375e0004f953ffabe715ae26400911624bb83b442
+PASS external conflict, modified file preserved
+PASS conflict draft downloadable
+FAIL recovery rejects last successfully saved file despite same project 3ea568df6b015afff534fe4375e0004f953ffabe715ae26400911624bb83b442
+PASS recovery with opening original retains draft

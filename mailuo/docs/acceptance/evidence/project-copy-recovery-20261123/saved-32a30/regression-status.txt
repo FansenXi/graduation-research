@@ -1,0 +1,5 @@
+project-edited-copy-v3.cjs exit=0
+project-file-main.cjs exit=0
+project-create-controls.cjs exit=0
+project-readonly-guard-v3.cjs exit=0
+project-history-reopen.cjs exit=0

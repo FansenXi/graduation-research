@@ -1,0 +1,2 @@
+PASS unknown outcome retains dirty state and reports uncertainty despite prepared record; output sha256=6c2bb53026e9d68ebfbd7ef14a5e5a6064eca4ca96a73fc681f49e161d5a5bbb
+PASS project controls: fallback, unsupported version, snapshots, downloads, OPFS save, conflict, draft and selection/save races
