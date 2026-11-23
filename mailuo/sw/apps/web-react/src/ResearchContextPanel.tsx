@@ -19,7 +19,9 @@ type Props={
   canUndo:boolean;
   canRedo:boolean;
   onHistory:(direction:'undo'|'redo')=>Promise<void>;
-  onDraftChange:(dirty:boolean)=>void;
+  onDraftChange:(dirty:boolean,target?:string)=>void;
+  onDraftInput:()=>void;
+  onReplaceDraft:(dirty:boolean,action:()=>void,target?:string)=>void;
   onFocus:(id:string)=>void;
   onExplore:(id:string,activity:boolean)=>void;
   onExploreSection:(id:string)=>void;
@@ -44,8 +46,10 @@ function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
     ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
 }
 
-export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,activeViewId,onChooseView,onSave,canUndo,canRedo,onHistory,onDraftChange,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onViewChange}:Props){
-  const [draft,setDraft]=useState('');
+export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,activeViewId,onChooseView,onSave,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onViewChange}:Props){
+  const [draft,setDraft]=useState<string>();
+  const draftBaseline=useRef<string|undefined>(undefined);
+  const draftOwner=useRef<{id:string;label:string}|undefined>(undefined);
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
   const [structured,setStructured]=useState<ResearchContextDocument>();
@@ -107,8 +111,9 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   const fixedPoint=layout?.fixed?.[pinId];
   const savedX=fixedPoint?.x,savedY=fixedPoint?.y;
   const pinDraft=!!pinId&&(pinX!==(savedX===undefined?'':String(savedX))||pinY!==(savedY===undefined?'':String(savedY)));
-  const hasDraft=!!draft||!!structured||pinDraft;
-  useEffect(()=>{onDraftChange(hasDraft);return ()=>onDraftChange(false);},[hasDraft,onDraftChange]);
+  const hasDraft=(draft!==undefined&&draft!==draftBaseline.current)||
+    (!!structured&&JSON.stringify(structured,null,2)!==draftBaseline.current)||pinDraft;
+  useLayoutEffect(()=>{onDraftChange(hasDraft,draftOwner.current?.id??contextId);return ()=>onDraftChange(false);},[hasDraft,contextId,onDraftChange]);
   useEffect(()=>{
     setPinX(savedX===undefined?'':String(savedX));
     setPinY(savedY===undefined?'':String(savedY));
@@ -192,7 +197,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         sectionIds:[],pathIds:[],anchorIds:[],viewIds:[],macroAnchorIds:[],status:'draft',author:'本地研究者',version:1,createdAt:now,updatedAt:now,revisionHistory:[]},
       sections:[],memberships:[],claims:[],anchors:[],paths:[],views:[],
     };
-    setError('');setDraft('');setStructured(empty);
+    setError('');setDraft(undefined);draftOwner.current={id:empty.context.id,label:'新专题'};draftBaseline.current=JSON.stringify(empty,null,2);setStructured(empty);
   }
   function addMember(sectionId:string,recordId:string){
     if(!structured||!recordId)return;
@@ -310,7 +315,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     setSaving(true);
     try{
       const source=version??structured;
-      const candidate=source?structuredClone(source):JSON.parse(draft) as ResearchContextDocument;
+      const candidate=source?structuredClone(source):JSON.parse(draft??'') as ResearchContextDocument;
       const previous=documents.find(item=>item.context.id===candidate.context.id);
       const now=new Date().toISOString();
       const savedVersions=(workspace.contextVersions??[]).filter(item=>item.context.id===candidate.context.id);
@@ -321,7 +326,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         revisionHistory:[...(priorRevision?.context.revisionHistory??[]),{revision,author:candidate.context.author,at:now,summary:version?'从版本 '+version.context.version+' 恢复':'编辑研究语境',ops:1}]});
       const next=previous?documents.map(item=>item===previous?candidate:item):[...documents,candidate];
       await onSave(parseResearchContextDocuments(next,contextReferences(snapshot)));
-      onChoose(candidate.context.id);setDraft('');setStructured(undefined);setError('');
+      onChoose(candidate.context.id);setDraft(undefined);setStructured(undefined);draftBaseline.current=undefined;draftOwner.current=undefined;setError('');
     }catch(e){setError(String(e));}finally{setSaving(false);}
   }
   async function restore(direction:'undo'|'redo'){
@@ -332,21 +337,22 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     }catch(e){setError(String(e));}finally{setSaving(false);}
   }
 
-  return <div className="form">
-    <label className="field">专题<select aria-label="专题" value={document?.context.id??''} disabled={busy||hasDraft} onChange={event=>{onChoose(event.target.value);setDraft('');setStructured(undefined);}}>
+  return <div className="form" onChangeCapture={onDraftInput} onClickCapture={event=>{if((event.target as HTMLElement).closest('button'))onDraftInput();}}>
+    <label className="field">专题<select aria-label="专题" value={document?.context.id??''} disabled={busy} onChange={event=>{const id=event.target.value;onReplaceDraft(hasDraft,()=>{onChoose(id);setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;},draftOwner.current?.id);}}>
       <option value="">公共骨架</option>
       {documents.map(item=><option key={item.context.id} value={item.context.id}>{item.context.label}</option>)}
     </select></label>
-    {!draft&&!structured&&document&&document.views.length>0&&onChooseView&&
+    {draft===undefined&&!structured&&document&&document.views.length>0&&onChooseView&&
       <label className="field">研究视角<select value={activeView?.id??''} onChange={event=>onChooseView(event.target.value)}>
         <option value="">全部研究单元</option>
         {document.views.map(view=><option key={view.id} value={view.id}>{view.label}</option>)}
       </select></label>}
-    <button onClick={createDraft}>新建专题</button>{document&&<>
-      <button onClick={()=>{setDraft('');setStructured(structuredClone(document));}}>编辑专题</button>
-      <button onClick={()=>{setStructured(undefined);setDraft(JSON.stringify(document,null,2));}}>编辑专题 JSON</button></>}
+    <button onClick={()=>onReplaceDraft(hasDraft,createDraft,draftOwner.current?.id)}>新建专题</button>{document&&<>
+      <button onClick={()=>onReplaceDraft(hasDraft,()=>{setDraft(undefined);draftOwner.current={id:document.context.id,label:document.context.label};draftBaseline.current=JSON.stringify(document,null,2);setStructured(structuredClone(document));},draftOwner.current?.id)}>编辑专题</button>
+      <button onClick={()=>onReplaceDraft(hasDraft,()=>{setStructured(undefined);draftOwner.current={id:document.context.id,label:document.context.label};const value=JSON.stringify(document,null,2);draftBaseline.current=value;setDraft(value);},draftOwner.current?.id)}>编辑专题 JSON</button></>}
     <button disabled={hasDraft||saving||!canUndo} onClick={()=>void restore('undo')}>撤销上一步</button>
     <button disabled={hasDraft||saving||!canRedo} onClick={()=>void restore('redo')}>重做上一步</button>
+    {(structured||draft!==undefined)&&draftOwner.current&&<p className="help">正在编辑：{draftOwner.current.label}</p>}
     {structured&&<fieldset>
       <legend>专题组织</legend>
       <label className="field">专题名称<input value={structured.context.label} onChange={event=>
@@ -465,13 +471,13 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
       }}>添加阅读路径</button>
       <button onClick={()=>{setDraft(JSON.stringify(structured,null,2));setStructured(undefined);}}>编辑高级引用</button>
       <button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button>
-      <button onClick={()=>{setStructured(undefined);setError('');}}>取消</button>
+      <button onClick={()=>{setStructured(undefined);draftOwner.current=undefined;setError('');}}>取消</button>
     </fieldset>}
-    {draft&&<><label className="field">专题资源<textarea rows={20} spellCheck={false} value={draft} onChange={event=>setDraft(event.target.value)}/></label>
-      <button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button><button onClick={()=>{setDraft('');setStructured(undefined);setError('');}}>取消</button></>}
+    {draft!==undefined&&<><label className="field">专题资源<textarea rows={20} spellCheck={false} value={draft} onChange={event=>setDraft(event.target.value)}/></label>
+      <button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button><button onClick={()=>{setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;setError('');}}>取消</button></>}
     {error&&<p role="alert">{error}</p>}
     {document&&<><p className="help">版本 {document.context.version} · {document.context.author}</p>
-      {!draft&&!structured&&<details><summary>专题版本</summary>
+      {draft===undefined&&!structured&&<details><summary>专题版本</summary>
         {(workspace.contextVersions??[]).filter(item=>item.context.id===document.context.id&&item.context.version!==document.context.version)
           .sort((a,b)=>b.context.version-a.context.version).map(item=><div key={item.context.version}>
             <span>版本 {item.context.version} · {item.context.label}</span>{' '}

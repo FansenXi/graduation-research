@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useLayoutEffect,useState} from 'react';
 import type {WorkspaceViewEdit} from './workspace';
 
 interface RecordPositionPanelProps {
@@ -8,18 +8,22 @@ interface RecordPositionPanelProps {
   canUndo:boolean;
   canRedo:boolean;
   historyBlocked?:boolean;
+  onDraftChange?:(dirty:boolean)=>void;
+  onDraftInput?:()=>void;
   onEdit:(edit:WorkspaceViewEdit)=>Promise<void>;
 }
 
 /** The form holds an unsaved draft for one record in one authored view. */
-export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,historyBlocked,onEdit}:RecordPositionPanelProps){
+export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,historyBlocked,onDraftChange,onDraftInput,onEdit}:RecordPositionPanelProps){
   const [x,setX]=useState(position?.x.toString()??'');
   const [y,setY]=useState(position?.y.toString()??'');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const positionX=position?.x,positionY=position?.y;
   const dirty=x!==(positionX?.toString()??'')||y!==(positionY?.toString()??'');
+  useLayoutEffect(()=>{onDraftChange?.(dirty);return ()=>onDraftChange?.(false);},[dirty,onDraftChange]);
   useEffect(()=>{
+    if(dirty)return;
     setX(positionX?.toString()??'');
     setY(positionY?.toString()??'');
   },[positionX,positionY]);
@@ -29,6 +33,8 @@ export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,hist
     setError('');
     try{
       await onEdit(edit);
+      if(typeof edit!=='string'&&edit.type==='position.set'){setX(String(edit.x));setY(String(edit.y));}
+      if(typeof edit!=='string'&&edit.type==='position.remove'){setX('');setY('');}
     }catch(failure){
       setError(failure instanceof Error?failure.message:String(failure));
     }finally{
@@ -49,8 +55,8 @@ export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,hist
     <legend>当前视图中的位置</legend>
     <p className="record-position-summary">{name} · {position?'已固定':'自动布局'}</p>
     <div className="record-position-coordinates">
-      <label className="field">横坐标<input type="number" step="any" value={x} onChange={event=>setX(event.target.value)}/></label>
-      <label className="field">纵坐标<input type="number" step="any" value={y} onChange={event=>setY(event.target.value)}/></label>
+      <label className="field">横坐标<input type="number" step="any" value={x} onChange={event=>{onDraftInput?.();setX(event.target.value);}}/></label>
+      <label className="field">纵坐标<input type="number" step="any" value={y} onChange={event=>{onDraftInput?.();setY(event.target.value);}}/></label>
     </div>
     <div className="record-position-actions">
       <button type="button" className="zoom-chip" onClick={fixPosition}>固定位置</button>
