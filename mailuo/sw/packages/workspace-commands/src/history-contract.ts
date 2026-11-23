@@ -1,6 +1,6 @@
 /** Validate commands with the workspace registry. One confirmed action atomically publishes the full change and history entry; undo and redo restore the whole action. Previews do not publish. */
 export type HistoryAction =
-  | {readonly kind:'edit';readonly operations:readonly unknown[]}
+  | {readonly kind:'edit';readonly operations:readonly unknown[];readonly groupId?:string;readonly cancelGroup?:true}
   | {readonly kind:'copy-selection';readonly plan:unknown}
   | {readonly kind:'undo'}
   | {readonly kind:'redo'};

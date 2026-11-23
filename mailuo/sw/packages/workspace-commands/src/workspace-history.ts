@@ -7,7 +7,8 @@ import type {HistoryAction,HistoryCommitResult,HistoryRequest,PreparedHistoryAct
   WorkspaceHistoryInspection,WorkspaceHistoryStore,WorkspaceSession} from './history-contract.js';
 
 type Workspace=Record<string,unknown>;
-interface Entry {action:Extract<HistoryAction,{kind:'edit'|'copy-selection'}>;before:Workspace;after:Workspace;copyHistory?:CitationPreservingCopyHistory;}
+interface Entry {action:Extract<HistoryAction,{kind:'edit'|'copy-selection'}>;before:Workspace;after:Workspace;copyHistory?:CitationPreservingCopyHistory;
+  displacedFuture?:Entry[];}
 interface StoredReceipt {requestId:string;requestDigest:string;committedRevision:number;}
 interface State {workspaceId:string;revision:number;workspace:Workspace;past:Entry[];future:Entry[];receipts:StoredReceipt[];}
 interface Envelope {format:'mailuo-workspace-history-session';version:1;state:State;checksum:string;}
@@ -41,9 +42,10 @@ async function validateWorkspace(workspace:unknown):Promise<void>{
 }
 function validateAction(value:unknown):asserts value is HistoryAction{
   if(!object(value)||!['edit','copy-selection','undo','redo'].includes(String(value.kind)))throw Error('invalid history request action');
-  const allowed=value.kind==='edit'?['kind','operations']:value.kind==='copy-selection'?['kind','plan']:['kind'];
+  const allowed=value.kind==='edit'?['kind','operations','groupId','cancelGroup']:value.kind==='copy-selection'?['kind','plan']:['kind'];
   if(Object.keys(value).some(key=>!allowed.includes(key))||
-    value.kind==='edit'&&!Array.isArray(value.operations)||value.kind==='copy-selection'&&!object(value.plan))
+    value.kind==='edit'&&(!Array.isArray(value.operations)||value.groupId!==undefined&&!nonempty(value.groupId)||
+      value.cancelGroup!==undefined&&(value.cancelGroup!==true||!nonempty(value.groupId)||value.operations.length!==0))||value.kind==='copy-selection'&&!object(value.plan))
     throw Error('invalid history request action');
 }
 
@@ -70,12 +72,22 @@ function validateState(value:unknown):asserts value is State{
       ids.has(item.requestId)||revisions.has(item.committedRevision))throw Error('invalid history session receipt');
     ids.add(item.requestId);revisions.add(item.committedRevision);
   }
-  for(const entry of [...state.past,...state.future]){
+  function validateEntry(entry:Entry,depth=0){
+    if(depth>100)throw Error('invalid nested history entry');
     if(!object(entry)||!object(entry.before)||!object(entry.after))throw Error('invalid history entry');
     validateAction(entry.action);
     if(entry.action.kind!=='edit'&&entry.action.kind!=='copy-selection')throw Error('invalid history entry action');
+    if(entry.action.kind==='edit'&&entry.action.cancelGroup)throw Error('invalid grouped history entry');
     if(entry.action.kind==='copy-selection'&&!object(entry.copyHistory))throw Error('invalid copy history entry');
+    if(entry.displacedFuture!==undefined){
+      if(entry.action.kind!=='edit'||!entry.action.groupId||!Array.isArray(entry.displacedFuture))throw Error('invalid grouped history future');
+      let cursor=entry.before;
+      for(const future of [...entry.displacedFuture].reverse()){
+        validateEntry(future,depth+1);if(!sameValue(cursor,future.before))throw Error('invalid grouped history future baseline');cursor=future.after;
+      }
+    }
   }
+  for(const entry of [...state.past,...state.future])validateEntry(entry);
   let cursor:Workspace|undefined;
   for(const entry of state.past){
     if(cursor&&!sameValue(cursor,entry.before))throw Error('history entries are not contiguous');
@@ -118,6 +130,7 @@ async function verifyEntry(entry:Entry):Promise<void>{
     const redone=await restoreWorkspaceSelectionCopy(entry.before as VersionedCopyWorkspace,entry.copyHistory,'redo');
     if(!sameValue(redone,entry.after))throw Error('history entry no longer matches its copy');
   }
+  for(const future of entry.displacedFuture??[])await verifyEntry(future);
 }
 async function applyAction(state:State,action:HistoryAction):Promise<{state:State;changes:unknown[]}>{
   const next=clone(state);
@@ -128,12 +141,24 @@ async function applyAction(state:State,action:HistoryAction):Promise<{state:Stat
     const expected=action.kind==='undo'?entry.after:entry.before;
     if(!sameValue(next.workspace,expected))throw Error('history baseline changed');
     await verifyEntry(entry);
-    from.pop();to.push(entry);next.workspace=clone(action.kind==='undo'?entry.before:entry.after);
+    from.pop();
+    // A reverted focus can only be cancelled while it is the active edit. Once
+    // undone, its former redo branch is no longer reachable and must not be
+    // nested inside future branches on subsequent edits.
+    if(action.kind==='undo')delete entry.displacedFuture;
+    to.push(entry);next.workspace=clone(action.kind==='undo'?entry.before:entry.after);
     return {state:next,changes:[]};
+  }
+  const previous=next.past.at(-1),sameGroup=action.kind==='edit'&&action.groupId&&previous?.action.kind==='edit'&&
+    previous.action.groupId===action.groupId&&next.future.length===0;
+  if(action.kind==='edit'&&action.cancelGroup){
+    if(!sameGroup||!previous)throw Error('history group is no longer current');
+    next.past.pop();next.workspace=clone(previous.before);next.future=clone(previous.displacedFuture??[]);
+    return {state:next,changes:[{kind:'cancel-edit-group'}]};
   }
   let after:Workspace,changes:unknown[],copyHistory:CitationPreservingCopyHistory|undefined;
   if(action.kind==='edit'){
-    const result=await prepareVersionedWorkspaceBatch(next.workspace,action.operations);
+    const result=await prepareVersionedWorkspaceBatch(sameGroup&&previous?previous.before:next.workspace,action.operations);
     if(result.blocked)throw Error('history preview has unresolved blockers');
     after=result.workspace;changes=result.changes;
   }else{
@@ -143,8 +168,14 @@ async function applyAction(state:State,action:HistoryAction):Promise<{state:Stat
   }
   if(sameValue(after,next.workspace))throw Error('history action made no change');
   await validateWorkspace(after);
-  const entry:Entry={action:clone(action),before:clone(next.workspace),after:clone(after),...(copyHistory?{copyHistory:clone(copyHistory)}:{})};
-  next.past.push(entry);next.future=[];next.workspace=clone(after);
+  if(action.kind==='edit'&&sameGroup&&previous){
+    previous.action=clone(action);previous.after=clone(after);
+  }else{
+    const entry:Entry={action:clone(action),before:clone(next.workspace),after:clone(after),...(copyHistory?{copyHistory:clone(copyHistory)}:{}),
+      ...(action.kind==='edit'&&action.groupId&&next.future.length?{displacedFuture:clone(next.future)}:{})};
+    next.past.push(entry);
+  }
+  next.future=[];next.workspace=clone(after);
   return {state:next,changes:clone(changes)};
 }
 function freeze<T>(value:T):T{

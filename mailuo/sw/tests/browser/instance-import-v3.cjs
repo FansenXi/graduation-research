@@ -13,6 +13,7 @@ async function snapshot(page){return page.evaluate(async()=>{
   const h=await import('/src/workspace-history-cache.ts'),w=await import('/src/workspace.ts');
   const saved=await h.readWorkspaceHistoryCache(key);return w.materializeWorkspace(w.workspaceFromLocalSession(saved.workspace));
 });}
+async function waitName(page,id,name){const end=Date.now()+15000;while(Date.now()<end){if((await snapshot(page)).records.find(record=>record.id===id)?.fields.name===name)return;await page.waitForTimeout(100);}throw Error(`record ${id} did not update to ${name}`);}
 async function shot(page,name){if(evidence)await page.screenshot({path:path.join(evidence,name)});}
 async function run(){
   const codec=await import('../../dist/project-files/src/index.js');
@@ -42,8 +43,7 @@ async function run(){
     await(await chooser).setFiles({name:'workspace.mlproj',mimeType:'application/zip',buffer:original});await page.getByText('实例导入测试',{exact:true}).waitFor();
     await button(page,'项目文件').click();
     await page.getByLabel('搜索知识对象').fill('甲');await button(page,'甲').click();await button(page,'记录').click();
-    await button(page,'载入当前节点').click();await page.locator('#field-name').fill('原有甲已编辑');await button(page,'更新当前记录').click();
-    await page.getByRole('status').filter({hasText:'已更新工作区'}).waitFor();const before=await snapshot(page);
+    await page.locator('#field-name').fill('原有甲已编辑');await waitName(page,'person:a','原有甲已编辑');const before=await snapshot(page);
     await page.getByText('导入实例 JSON',{exact:true}).click();const file=page.getByLabel('实例 JSON 文件',{exact:true});
     await file.setInputFiles({name:'碰撞批次.json',mimeType:'application/json',buffer:input});
     if(process.env.MAILUO_BASELINE_PROBE==='1'){
@@ -117,8 +117,7 @@ async function run(){
     await importFile.setInputFiles({name:'碰撞批次.json',mimeType:'application/json',buffer:input});await button(page,'确认导入实例').waitFor();
     const other=await context.newPage();other.setDefaultTimeout(12000);await other.goto(page.url());
     await other.getByRole('group',{name:'当前视图图层'}).waitFor();await other.getByLabel('搜索知识对象').fill('原有甲已编辑');await button(other,'原有甲已编辑').click();
-    await button(other,'记录').click();await button(other,'载入当前节点').click();await other.locator('#field-name').fill('另一页修改');
-    await button(other,'更新当前记录').click();await other.getByRole('status').filter({hasText:'已更新工作区'}).waitFor();
+    await button(other,'记录').click();await other.locator('#field-name').fill('另一页修改');await waitName(other,'person:a','另一页修改');
     const concurrent=await snapshot(other);await button(page,'确认导入实例').click();
     await page.getByRole('alert').filter({hasText:'工作区已变化'}).waitFor();assert.deepEqual(await snapshot(other),concurrent);
     await page.getByText('碰撞批次.json · 2 条记录 · 1 条关系 · 1 条来源',{exact:true}).waitFor();await shot(page,'stale-preview.png');await other.close();

@@ -14,6 +14,7 @@ async function snapshot(page){return page.evaluate(async()=>{
   const h=await import('/src/workspace-history-cache.ts'),w=await import('/src/workspace.ts'),s=await h.readWorkspaceHistoryCache(key);
   return w.materializeWorkspace(w.workspaceFromLocalSession(s.workspace));
 });}
+async function waitName(page,id,name){const end=Date.now()+15000;while(Date.now()<end){if((await snapshot(page)).records.find(record=>record.id===id)?.fields.name===name)return;await page.waitForTimeout(100);}throw Error(`record ${id} did not update to ${name}`);}
 async function record(page,name){const state=await snapshot(page);if(evidence){
   fs.writeFileSync(path.join(evidence,`${name}.json`),JSON.stringify(state,null,2),{flag:'wx'});
   const history=await page.evaluate(async()=>{const key='workspace:'+new URL(location.href).searchParams.get('workspace');
@@ -67,7 +68,7 @@ async function run(){
     const initial=await record(page,'00-initial');assert.equal(Object.hasOwn(node(initial,'node:a:letters'),'fixed'),false);
     await page.getByLabel('搜索知识对象').fill('甲');await button(page,'甲').click();
     await button(page.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();await page.locator('#field-name').fill('甲A1');
-    await button(page,'更新当前记录').click();await page.getByRole('status').filter({hasText:'已更新工作区'}).waitFor();await button(page,'关闭编辑面板').click();
+    await waitName(page,'person:a','甲A1');await button(page,'关闭编辑面板').click();
     const a1=await record(page,'01-a1');assert.equal(a1.records.find(r=>r.id==='person:a').fields.name,'甲A1');
     await requireRenderer('rename A1');
     const canvas=page.locator(renderer==='2d'?'canvas.atlas-canvas':'.spatial-canvas-host canvas').first();
@@ -113,8 +114,8 @@ async function run(){
     const addedCitations=copied.citations.filter(c=>!dragged.citations.some(old=>old.id===c.id));assert.equal(addedCitations.length,1);
     assert.equal(addedCitations[0].target.id,addedRelations[0].id);assert.deepEqual(addedCitations[0].locator,dragged.citations[0].locator);
     if(evidence)await page.screenshot({path:path.join(evidence,'copy.png')});
-    await page.getByLabel('搜索知识对象').fill('甲A1');await button(page,'甲A1').click();await button(page,'记录').click();await button(page,'载入当前节点').click();
-    await page.locator('#field-name').fill('甲A2');await button(page,'更新当前记录').click();await page.getByRole('status').filter({hasText:'已更新工作区'}).waitFor();await button(page,'关闭编辑面板').click();
+    await page.getByLabel('搜索知识对象').fill('甲A1');await button(page,'甲A1').click();await button(page,'记录').click();
+    await page.locator('#field-name').fill('甲A2');await waitName(page,'person:a','甲A2');await button(page,'关闭编辑面板').click();
     const a2=await record(page,'04-a2');assert.equal(a2.records.find(r=>r.id==='person:a').fields.name,'甲A2');
     await requireRenderer('rename A2');
     const waitState=expected=>page.waitForFunction(async expected=>{const key='workspace:'+new URL(location.href).searchParams.get('workspace');

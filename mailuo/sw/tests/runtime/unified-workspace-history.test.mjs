@@ -89,6 +89,22 @@ async function act(api,session,requestId,action){
 const edit=operations=>({kind:'edit',operations});
 const undo={kind:'undo'},redo={kind:'redo'};
 
+test('continuous field edits merge, returning to the original restores redo, and undone branches do not nest',async()=>{
+  const initial=await initialWorkspace(),api=commands.createWorkspaceHistoryApi();let session=await api.startWorkspaceSession(workspaceId,initial),n=0;
+  const original=clone(initial.records.find(record=>record.id==='person:a'));
+  const action=(groupId,value)=>({kind:'edit',groupId,operations:[{type:'record.upsert',expectedRevision:original.revision??0,value:{...clone(original),fields:{...original.fields,name:value}}}]});
+  const apply=async request=>{session=await act(api,session,`focus-${++n}`,request);};
+  await apply(action('first','甲A'));await apply(action('first','甲AB'));
+  let stored=JSON.parse(api.serializeWorkspaceSession(session));assert.equal(stored.state.past.length,1);const final=clone(session.workspace);
+  await apply(undo);assert.deepEqual(session.workspace,initial);assert.equal(session.canRedo,true);
+  await apply(action('temporary','临时'));await apply({kind:'edit',groupId:'temporary',cancelGroup:true,operations:[]});
+  assert.deepEqual(session.workspace,initial);assert.equal(session.canRedo,true);await apply(redo);assert.deepEqual(session.workspace,final);
+  await apply(undo);await apply(action('branch-one','分支一'));await apply(undo);
+  stored=JSON.parse(api.serializeWorkspaceSession(session));assert.equal(stored.state.future.length,1);assert.equal('displacedFuture' in stored.state.future[0],false);
+  await apply(action('branch-two','分支二'));await apply(undo);stored=JSON.parse(api.serializeWorkspaceSession(session));
+  assert.equal('displacedFuture' in stored.state.future[0],false);await commands.inspectWorkspaceHistorySession(api.serializeWorkspaceSession(session));
+});
+
 test('the fixture operations are valid against the existing V3 command contract',async()=>{
   const initial=await initialWorkspace(),untouched=clone(initial);
   const rename={type:'record.upsert',expectedRevision:0,value:{...clone(initial.records[0]),fields:{name:'甲修订'}}};
