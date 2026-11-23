@@ -206,10 +206,47 @@ def run_checks(root: Path, changed: list[str], base: str, *, scan_duplicates: bo
     return errors, warnings
 
 
+def staged_package(root: Path, name: str) -> bytes:
+    """Resolve the closest package.json from the index, never from the worktree."""
+    folder = Path(name).parent
+    while True:
+        candidate = (folder / "package.json").as_posix()
+        exists = subprocess.run(["git", "-C", str(root), "cat-file", "-e", ":" + candidate],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+        if exists.returncode == 0:
+            return git(root, "show", ":" + candidate)
+        if folder == Path(".") or folder.name == "node_modules":
+            return b"{}"
+        folder = folder.parent
+
+
+def check_staged_javascript(root: Path, node: str, files: list[tuple[str, bytes]]) -> list[str]:
+    errors = []
+    with tempfile.TemporaryDirectory(prefix="engineering-js-") as temporary:
+        for index, (name, data) in enumerate(files):
+            directory = Path(temporary) / str(index)
+            directory.mkdir()
+            source = directory / Path(name).name
+            source.write_bytes(data)
+            if name.endswith(".js"):
+                (directory / "package.json").write_bytes(staged_package(root, name))
+            try:
+                environment = os.environ.copy()
+                environment.pop("NODE_OPTIONS", None)
+                result = subprocess.run([node, "--check", str(source)], capture_output=True, timeout=60, env=environment)
+                if result.returncode:
+                    detail = (result.stderr or result.stdout).decode("utf-8", errors="replace").strip()
+                    errors.append(f"{name}: Node 语法检查失败：\n{detail[-4000:]}")
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                errors.append(f"{name}: Node 语法检查未完成：{exc}")
+    return errors
+
+
 def staged_check(root: Path) -> list[str]:
     names = git(root, "diff", "--cached", "--no-renames", "--name-only", "--diff-filter=ACMT", "-z")
     errors = []
     scripts = []
+    javascript = []
     checked = 0
     for raw in names.split(b"\0"):
         if not raw:
@@ -227,21 +264,30 @@ def staged_check(root: Path) -> list[str]:
                 problem = validate_content(name, data)
                 if problem:
                     errors.append(problem)
+            elif name.endswith((".js", ".cjs", ".mjs")):
+                javascript.append((name, data))
             else:
                 try:
                     scripts.append({"name": name, "text": data.decode("utf-8-sig")})
                 except UnicodeError as exc:
                     errors.append(f"{name}: {exc}")
-    if scripts:
+    if javascript or scripts:
         node = os.environ.get("ENGINEERING_NODE") or shutil.which("node")
+        if not node:
+            errors.append("编辑器语法检查未运行：需要 Node；相关提交已阻止。")
+        elif javascript:
+            errors.extend(check_staged_javascript(root, node, javascript))
+    if scripts and node:
         typescript = Path(os.environ.get("ENGINEERING_TYPESCRIPT") or root / "mailuo/sw/node_modules/typescript")
         helper = Path(__file__).with_name("check_staged_syntax.cjs")
-        if not node or not (typescript / "lib/typescript.js").is_file() or not helper.is_file():
+        if not (typescript / "lib/typescript.js").is_file() or not helper.is_file():
             errors.append("编辑器语法检查未运行：需要 Node、项目 TypeScript 和 tools/check_staged_syntax.cjs；相关提交已阻止。")
         else:
             try:
+                environment = os.environ.copy()
+                environment.pop("NODE_OPTIONS", None)
                 result = subprocess.run([node, str(helper), str(typescript.resolve())], input=json.dumps(scripts, ensure_ascii=False),
-                                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+                                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, env=environment)
                 if result.returncode:
                     errors.append(f"编辑器语法检查未完成：{result.stderr.strip() or result.stdout.strip()}")
                 else:

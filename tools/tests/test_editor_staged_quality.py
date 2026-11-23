@@ -1,4 +1,5 @@
 """Real Git hook checks using an isolated repository and staged bytes."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -39,8 +40,14 @@ class EditorStagedQualityTest(unittest.TestCase):
         path.write_text(data, encoding="utf-8")
 
     def commit(self, expected):
+        names = self.git("diff", "--cached", "--name-only", "-z").stdout.decode("utf-8").split("\0")
         result = subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "fixture"],
                                 env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if trace := os.environ.get("ENGINEERING_QUALITY_TEST_LOG"):
+            with open(trace, "a", encoding="utf-8") as stream:
+                stream.write(json.dumps({"test": self.id(), "files": [n for n in names if n],
+                                         "expected_success": expected, "exit": result.returncode,
+                                         "stdout": result.stdout, "stderr": result.stderr}, ensure_ascii=False) + "\n")
         self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
@@ -111,6 +118,73 @@ class EditorStagedQualityTest(unittest.TestCase):
         self.write("src/configs/settings.json", '{"value":1}\n')
         self.git("add", "src/configs/settings.json")
         self.commit(True)
+
+    def test_node_early_errors_are_rejected_by_real_commits(self):
+        for name, invalid, valid in (
+            ("duplicate-binding.js", "let duplicated = 1; let duplicated = 2;", "let duplicated = 1;"),
+            ("uninitialized-const.js", "const n;", "const n = 1;"),
+            ("invalid-break.cjs", "break;", "return 1;"),
+            ("duplicate-export.mjs", "export default 1; export default 2;", "export default 1;"),
+        ):
+            with self.subTest(name=name):
+                file = "mailuo/sw/反例 路径/" + name
+                self.write(file, invalid)
+                self.git("add", "--", file)
+                self.write(file, valid)
+                self.assertIn(name, self.commit(False))
+                self.git("add", "--", file)
+                self.write(file, invalid)
+                self.commit(True)
+
+    def test_js_modes_follow_staged_nearest_package(self):
+        package = "mailuo/sw/模式/package.json"
+        source = "mailuo/sw/模式/file.js"
+        self.write(package, '{"type":"module"}')
+        self.write(source, "export default 1; await Promise.resolve();")
+        self.git("add", package, source)
+        self.write(package, '{"type":"commonjs"}')
+        self.write(source, "break;")
+        self.commit(True)
+        self.write(package, '{"type":"commonjs"}')
+        self.write(source, "return 1;")
+        self.git("add", package, source)
+        self.write(package, '{"type":"module"}')
+        self.commit(True)
+        self.write(source, "export default 1;")
+        self.git("add", source)
+        self.assertIn("file.js", self.commit(False))
+        self.write(source, "throw new Error('must not execute');")
+        self.git("add", source)
+        self.commit(True)
+        nested = "mailuo/sw/模式/子/package.json"
+        child = "mailuo/sw/模式/子/nested.js"
+        self.write(nested, '{"type":"module"}')
+        self.write(child, "return 1;")
+        self.git("add", nested, child)
+        self.assertIn("nested.js", self.commit(False))
+        self.write(child, "export default 1;")
+        self.git("add", child)
+        self.commit(True)
+
+    def test_unspecified_mode_and_typescript_are_not_typechecked(self):
+        self.write("mailuo/sw/no-type.js", "export default 1; await Promise.resolve();")
+        self.write("mailuo/sw/no-type.cjs", "return 1;")
+        self.write("mailuo/sw/no-type.mjs", "await Promise.resolve(); export default 1;")
+        self.write("mailuo/sw/type-only.ts", "const n: number = 'not a number';")
+        self.write("mailuo/sw/view.jsx", "const view = <div />;")
+        self.git("add", "mailuo/sw")
+        self.commit(True)
+
+    def test_javascript_needs_node_but_not_typescript(self):
+        self.env["ENGINEERING_TYPESCRIPT"] = str(self.root / "missing")
+        marker = self.root / "executed.txt"
+        loader = self.root / "loader.cjs"
+        loader.write_text("require('fs').writeFileSync(" + json.dumps(str(marker)) + ", 'executed');", encoding="utf-8")
+        self.env["NODE_OPTIONS"] = '--require="' + str(loader) + '"'
+        self.write("mailuo/sw/standalone.cjs", "return 1;")
+        self.git("add", "mailuo/sw/standalone.cjs")
+        self.commit(True)
+        self.assertFalse(marker.exists(), "Node options must not execute a preload during syntax checks")
 
 
 if __name__ == "__main__":
