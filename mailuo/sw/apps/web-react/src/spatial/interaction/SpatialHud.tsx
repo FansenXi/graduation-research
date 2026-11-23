@@ -36,7 +36,7 @@ export interface SpatialHudProps {
 }
 
 const LEVEL_LABELS:Record<string,string>={'overview':'总体层','research':'研究层'};
-const qualityLabel=(tier:QualityTier)=>tier==='lite'?'精简':'二维';
+const qualityLabel=(_tier:QualityTier)=>'精简';
 
 function labelName(labels:Map<string,LabelRecord>|null,recordId:string|undefined,recordLabel?:(id:string)=>string|undefined):string{
   if(!recordId)return '';

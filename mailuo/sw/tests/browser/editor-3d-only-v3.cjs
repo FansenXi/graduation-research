@@ -43,7 +43,6 @@ async function run(){
   const context=await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce',acceptDownloads:true});
   await context.addInitScript(({mode})=>{
     Object.defineProperty(window,'showOpenFilePicker',{configurable:true,value:undefined});
-    if(['pref','both','nogl'].includes(mode))localStorage.setItem('mailuo.renderer.v1','2d');
     if(mode==='nogl'||mode==='preview-nogl'){const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return String(type).startsWith('webgl')?null:get.call(this,type,...args);};}
     if(mode==='slow'){const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=callback=>raf(time=>{const until=performance.now()+45;while(performance.now()<until){}callback(time);});}
   },{mode});
@@ -55,7 +54,7 @@ async function run(){
       await button(page,'重试').click();await page.getByText('三维画布暂不可用',{exact:true}).waitFor();await shot(page,'preview-fault');
       console.log('PASS standalone 3D preview fault and retry');return;
     }
-    const query=['query','both','nogl'].includes(mode)?'?renderer=2d':'?resume=1';await page.goto(new URL(query,base).href);
+    await page.goto(new URL('?resume=1',base).href);
     await page.getByRole('heading',{name:'空工作区'}).waitFor();await button(page,'项目文件').click();const chooser=page.waitForEvent('filechooser');await button(page,'打开项目').click();
     const warn=page.getByRole('dialog',{name:'未保存的修改'});if(await warn.isVisible())await button(warn,'切换并打开').click();
     await(await chooser).setFiles({name:'input.mlproj',mimeType:'application/zip',buffer:bytes});await page.getByText('三维唯一入口测试',{exact:true}).waitFor();await button(page,'项目文件').click();
@@ -63,10 +62,9 @@ async function run(){
     if(dir)assert.equal(hash(fs.readFileSync(path.join(dir,'input.mlproj'))),hash(bytes),'source project remains unchanged');
     if(mode==='nogl'){
       await page.getByText('三维画布暂不可用',{exact:true}).waitFor();assert.equal(await page.locator('canvas.atlas-canvas').count(),0);assert.equal(await page.locator('.renderer-toggle').count(),0);
-      assert.equal(await page.evaluate(()=>localStorage.getItem('mailuo.renderer.v1')),'2d','old preference is not overwritten');
       assert.ok(!(await page.getByRole('status').allTextContents()).some(s=>s.includes('已进入三维')));await shot(page,'unavailable');
       await button(page,'重试').click();await page.getByText('三维画布暂不可用',{exact:true}).waitFor();assert.deepEqual(await capture(page,'after-failed-retry'),initial);
-      assert.equal(await page.locator('canvas.atlas-canvas').count(),0);console.log('PASS legacy preference and URL cannot select 2D without WebGL');return;
+      assert.equal(await page.locator('canvas.atlas-canvas').count(),0);console.log('PASS unavailable WebGL shows fault and retry');return;
     }
     await threeD(page,'open');
     if(mode==='slow'){
@@ -93,14 +91,12 @@ async function run(){
     }
     await page.getByLabel('搜索知识对象').fill('甲');await button(page,'甲').click();
     await button(page.getByRole('region',{name:'选中节点操作'}),'编辑记录').waitFor();assert.deepEqual(await saved(page),initial,'selection does not edit project');
-    await page.evaluate(()=>{window.__spatialDebug.actions.setRenderer('2d');window.__spatialDebug.actions.setQuality('2d');});
-    await threeD(page,'legacy diagnostic request');assert.deepEqual(await saved(page),initial,'diagnostic request does not edit project');
     const debug=button(page,'调试');if(await debug.isVisible()){await debug.click();const panel=page.getByRole('complementary',{name:'三维调试面板'});await panel.waitFor();
       assert.equal(await panel.getByText('二维降级',{exact:true}).count(),0);await button(panel,'关闭').click();}
-    await shot(page,'opened');const url=new URL(page.url());url.searchParams.set('renderer','2d');await page.goto(url.href);
-    await page.getByLabel('搜索知识对象').waitFor();await threeD(page,'old link reopen');assert.deepEqual(await capture(page,'legacy-link-reopen'),initial);
+    await shot(page,'opened');await page.goto(page.url());
+    await page.getByLabel('搜索知识对象').waitFor();await threeD(page,'reopen');assert.deepEqual(await capture(page,'reopened'),initial);
     await page.reload();await page.getByLabel('搜索知识对象').waitFor();await threeD(page,'refresh');assert.deepEqual(await capture(page,'refreshed'),initial);
-    if(mode!=='active'){await shot(page,'refreshed');console.log('PASS old entry, preference, diagnostic requests and reload retain 3D');return;}
+    if(mode!=='active'){await shot(page,'refreshed');console.log('PASS current project open and reload retain 3D');return;}
     const rename=async(from,to)=>{await page.getByLabel('搜索知识对象').fill(from);await button(page,from).click();await button(page.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();
       await page.locator('#field-name').fill(to);await button(page,'更新当前记录').click();await waitName(page,to);await button(page,'关闭编辑面板').click();};
     await rename('甲','甲一');await rename('甲一','甲二');await button(page,'撤销').click();await waitName(page,'甲一');await threeD(page,'pre-fault');

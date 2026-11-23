@@ -14,7 +14,12 @@ async function snapshot(page){return page.evaluate(async()=>{
   const h=await import('/src/workspace-history-cache.ts'),w=await import('/src/workspace.ts'),s=await h.readWorkspaceHistoryCache(key);
   return w.materializeWorkspace(w.workspaceFromLocalSession(s.workspace));
 });}
-async function record(page,name){const state=await snapshot(page);if(evidence)fs.writeFileSync(path.join(evidence,`${name}.json`),JSON.stringify(state,null,2),{flag:'wx'});console.log('snapshot '+name+' sha256='+hash(JSON.stringify(state)));return state;}
+async function record(page,name){const state=await snapshot(page);if(evidence){
+  fs.writeFileSync(path.join(evidence,`${name}.json`),JSON.stringify(state,null,2),{flag:'wx'});
+  const history=await page.evaluate(async()=>{const key='workspace:'+new URL(location.href).searchParams.get('workspace');
+    const h=await import('/src/workspace-history-cache.ts');return (await h.readWorkspaceHistoryCache(key)).history;});
+  fs.writeFileSync(path.join(evidence,`${name}-history.json`),JSON.stringify(history??null,null,2),{flag:'wx'});
+}console.log('snapshot '+name+' sha256='+hash(JSON.stringify(state)));return state;}
 async function open(page,bytes,name){
   await page.goto(new URL(`?renderer=${renderer}`,base).href);await page.getByRole('heading',{name:'空工作区'}).waitFor();
   await button(page,'项目文件').click();const chooser=page.waitForEvent('filechooser');await button(page,'打开项目').click();
@@ -50,7 +55,11 @@ async function run(){
       const m=this.getTransform(),d=Math.min(2,devicePixelRatio||1);window.__integratedCamera={x:m.e/d,y:m.f/d,scale:m.a/d};}return original.apply(this,args);};
   });
   const page=await context.newPage();page.setDefaultTimeout(15000);
+  page.on('pageerror',error=>console.log('PAGE_ERROR '+error));
+  page.on('console',message=>{if(message.type()==='error')console.log('CONSOLE_ERROR '+message.text());});
   const requireRenderer=async(label)=>{const selector=renderer==='3d'?'.spatial-canvas-host canvas':'canvas.atlas-canvas';
+    await page.locator(selector).first().waitFor({state:'visible'});
+    if(renderer==='3d')await page.waitForFunction(()=>window.__spatialDebug?.ready===true);
     assert.equal(await page.locator(selector).first().isVisible(),true,`${label}: ${renderer} canvas must remain active`);};
   try{
     await open(page,bytes,'input.mlproj');await button(page,'项目文件').click();
@@ -121,6 +130,12 @@ async function run(){
       await open(p,saved,'output.mlproj');const reopened=await record(p,'05-reopened');assert.deepEqual(reopened,a2);if(evidence)await p.screenshot({path:path.join(evidence,'reopened.png')});
       console.log('PASS full project content after download and reopen via file chooser');
     }finally{await fresh.close();}
-  }catch(error){if(evidence)await page.screenshot({path:path.join(evidence,'failure.png')});throw error;}finally{await context.close();await browser.close();}
+  }catch(error){
+    if(evidence){
+      await page.screenshot({path:path.join(evidence,'failure.png')});
+      try{await record(page,'failure-state');}catch(snapshotError){console.log('FAILURE_STATE_UNAVAILABLE '+snapshotError);}
+    }
+    throw error;
+  }finally{await context.close();await browser.close();}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

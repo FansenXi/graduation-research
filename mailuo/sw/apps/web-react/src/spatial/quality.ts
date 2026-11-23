@@ -11,36 +11,9 @@ export function webglSupport():{webgl2:boolean;webgl:boolean}{
   return {webgl2,webgl:webgl2||webgl};
 }
 
-export function defaultQualityTier(input:{reducedMotion:boolean;forced?:QualityTier|null;deviceMemory?:number;hardwareConcurrency?:number;webgl?:boolean}):QualityTier{
-  if(input.forced&&input.forced!=='2d')return input.forced;
-  // The refined 'lite' rendering (no post-processing, restrained lines) is the product default;
-  // the former 'full' tier was removed because its DOF/bloom pass hurt legibility.
-  return 'lite';
-}
-
-export function qualitySettings(tier:QualityTier,dpr:number):QualitySettings{
+export function qualitySettings(_tier:QualityTier,dpr:number):QualitySettings{
   const ratio=Math.max(1,Math.min(dpr||1,2));
-  if(tier==='2d')return {tier:'2d',pixelRatio:ratio,maxLabels:60,curveSegments:1,depthOfField:false,antialias:false,shadow:false,edgeBudget:4000,labelMinWeight:.2};
   return {tier:'lite',pixelRatio:ratio,maxLabels:48,curveSegments:6,depthOfField:false,antialias:true,shadow:false,edgeBudget:6000,labelMinWeight:.25};
-}
-
-export function shouldDowngrade(tier:QualityTier,stats:FrameStats):QualityTier|null{
-  // Frame rate never changes the author's selected rendering mode.
-  return null;
-}
-
-export function readForcedQuality():QualityTier|null{
-  if(typeof window==='undefined')return null;
-  const value=new URLSearchParams(window.location.search).get('quality');
-  // Backwards compatibility: old ?quality=full links now select the refined presentation.
-  if(value==='full')return 'lite';
-  return value==='lite'?value:null;
-}
-
-export function readForcedRenderer():'3d'|'2d'|null{
-  if(typeof window==='undefined')return null;
-  const value=new URLSearchParams(window.location.search).get('renderer');
-  return value==='3d'||value==='2d'?'3d':null;
 }
 
 export function emptyStats():FrameStats{return {fps:0,p50:0,p95:0,max:0,longTasks:0,frames:0,sampleMs:0};}

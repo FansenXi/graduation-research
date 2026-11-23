@@ -10,8 +10,7 @@ import type {SelectRelationLine} from '../network-display.js';
 import type {ResolvedAuthoredEdgeStyle} from './scene/AuthoredEdgeField.js';
 import type {AuthoredCanvasNodeStyle} from '../authored-node-styles.js';
 
-export type QualityTier='lite'|'2d';
-export type RendererMode='3d'|'2d';
+export type QualityTier='lite';
 
 export interface QualitySettings {
   tier:QualityTier;
@@ -203,7 +202,6 @@ export interface SpatialHandle {
   enterDetail(recordId?:string):void;
   zoomTo(zoom:number):void;
   returnToEntry():void;
-  setQuality(tier:QualityTier):void;
   snapshot():SpatialRuntimeSnapshot;
   toggleReducedMotion?(value:boolean):void;
 }
@@ -211,7 +209,7 @@ export interface SpatialHandle {
 export interface SpatialDebugApi {
   version:1;
   ready:boolean;
-  mode:RendererMode;
+  mode:'3d';
   snapshot():SpatialRuntimeSnapshot|null;
   actions:{
     fitMacro():void;
@@ -219,8 +217,6 @@ export interface SpatialDebugApi {
     zoomTo(zoom:number):void;
     returnToEntry():void;
     focus(recordId:string):void;
-    setQuality(tier:QualityTier):void;
-    setRenderer(mode:RendererMode):void;
     setMotion(partial:Partial<MotionConfig>):void;
     setViewOffset(offset:{x:number;y:number}|null):void;
     simulateContextLoss():void;
@@ -283,7 +279,6 @@ export interface SpatialCanvasProps {
   /** User wheel or pinch factor; > 1 moves away from the current plane. */
   onLayerZoomInput?:(factor:number)=>void;
   onLevelChange:(level:string)=>void;
-  onQualityChange:(tier:QualityTier)=>void;
   onStats?:(stats:FrameStats)=>void;
   onFallback:(reason:string)=>void;
   onReady?:()=>void;

@@ -16,7 +16,6 @@ export interface DebugPanelProps {
   getErrors:()=>string[];
   onMotionChange:(partial:Partial<MotionConfig>)=>void;
   onResetMotion:()=>void;
-  onQualityChange:(tier:QualityTier)=>void;
   onClose:()=>void;
   onFitMacro:()=>void;
   onEnterDetail:()=>void;
@@ -86,15 +85,11 @@ const SLIDER_GROUPS:{title:string;items:SliderSpec[]}[]=[
   },
 ];
 
-const QUALITY_OPTIONS:{tier:QualityTier;label:string}[]=[
-  {tier:'lite',label:'精简'},
-];
-
 const formatNumber=(value:number,digits=2)=>Number.isFinite(value)?value.toFixed(digits):'—';
 
 /**
  * Development / acceptance debug panel. Every motion parameter is written through `motionStore`
- * (the only writable time/channel state); quality tier goes through the official quality callback.
+ * (the only writable time/channel state).
  */
 export function DebugPanel(props:DebugPanelProps){
   const propsRef=useRef(props);
@@ -136,16 +131,6 @@ export function DebugPanel(props:DebugPanelProps){
       <button type="button" onClick={props.onEnterDetail}>细节</button>
       <button type="button" onClick={props.onReturnToEntry}>返回入口</button>
       <button type="button" onClick={props.onClose}>关闭</button>
-    </div>
-
-    <h3>质量档位</h3>
-    <div className="spatial-debug-actions">
-      {QUALITY_OPTIONS.map(option=><button
-        key={option.tier}
-        type="button"
-        data-active={props.qualityTier===option.tier}
-        onClick={()=>props.onQualityChange(option.tier)}
-      >{option.label}</button>)}
     </div>
 
     {SLIDER_GROUPS.map(group=><section key={group.title}>

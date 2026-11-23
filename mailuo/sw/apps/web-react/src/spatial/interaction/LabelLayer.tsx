@@ -97,11 +97,7 @@ function measureLabelWidth(measure:{cache:Map<string,number>},text:string,fontSi
   return width+LABEL_GAP_PX;
 }
 
-function tierMaxWidth(tier:QualitySettings['tier']):number{
-  if(tier==='2d')return 118;
-  if(tier==='lite')return 138;
-  return 168;
-}
+const LABEL_MAX_WIDTH_PX=138;
 
 /**
  * DOM label overlay for the spatial canvas.
@@ -209,7 +205,7 @@ export function LabelLayer(props:LabelLayerProps){
       const elements=elementsRef.current;
       const table=current.screenPositions.current;
       const measure=measureRef.current!;
-      const truncation=tierMaxWidth(quality.tier);
+      const truncation=LABEL_MAX_WIDTH_PX;
       const maxLabels=Math.max(1,quality.maxLabels);
       const minWeight=quality.labelMinWeight;
       const hoveredLabel=hoveredRenderId?current.labels?.get(hoveredRenderId):undefined;

@@ -6,7 +6,7 @@ import type {WebGLRenderer} from 'three';
 import {distanceForSemanticZoom} from '../../../../../packages/spatial-engine/src/index.js';
 import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {
-  CameraStateSnapshot, FrameStats, LabelRecord, MotionConfig, QualitySettings, QualityTier,
+  CameraStateSnapshot, FrameStats, LabelRecord, MotionConfig, QualitySettings,
   SceneMetrics, SpatialAdapterResult, SpatialCanvasProps, SpatialDebugApi, SpatialHandle,
   SpatialRuntimeSnapshot,
 } from '../contracts.js';
@@ -961,10 +961,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     });
   },[navigator,suppressRemapFor]);
 
-  const handleSetQuality=useCallback((tier:QualityTier)=>{
-    propsRef.current.onQualityChange(tier);
-  },[]);
-
   const handleToggleReducedMotion=useCallback((value?:boolean)=>{
     setReducedOverride(previous=>value??!(previous??(propsRef.current.reducedMotion||osReducedMotion)));
   },[osReducedMotion]);
@@ -1006,10 +1002,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     enterDetail:handleEnterDetail,
     zoomTo:handleZoomTo,
     returnToEntry:handleReturnToEntry,
-    setQuality:handleSetQuality,
     snapshot:handleSnapshot,
     toggleReducedMotion:handleToggleReducedMotion,
-  }),[handleFocus,handleLocate,handleRestoreCamera,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSetQuality,handleSnapshot,handleToggleReducedMotion]);
+  }),[handleFocus,handleLocate,handleRestoreCamera,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSnapshot,handleToggleReducedMotion]);
 
   useEffect(()=>{
     propsRef.current.handleRef.current=handle;
@@ -1030,8 +1025,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         zoomTo:handleZoomTo,
         returnToEntry:handleReturnToEntry,
         focus:handleFocus,
-        setQuality:handleSetQuality,
-        setRenderer:()=>{/* Old renderer requests cannot switch away from 3D. */},
         setMotion:partial=>{motionStore.update(partial);},
         setViewOffset:handleSetViewOffset,
         simulateContextLoss:handleSimulateContextLoss,
@@ -1065,7 +1058,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const globalWindow=window as unknown as {__spatialDebug?:SpatialDebugApi};
       if(globalWindow.__spatialDebug===api)delete globalWindow.__spatialDebug;
     };
-  },[buildSnapshot,handleEnterDetail,handleFitMacro,handleFocus,handleReturnToEntry,handleSetQuality,handleSetViewOffset,handleSimulateContextLoss,handleZoomTo,reportFallback]);
+  },[buildSnapshot,handleEnterDetail,handleFitMacro,handleFocus,handleReturnToEntry,handleSetViewOffset,handleSimulateContextLoss,handleZoomTo,reportFallback]);
 
   useEffect(()=>()=>{
     gesturesRef.current?.dispose();
@@ -1162,7 +1155,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       getLabels={()=>labelsRef.current}
       onMotionChange={partial=>{motionStore.update(partial);}}
       onResetMotion={handleResetMotion}
-      onQualityChange={handleSetQuality}
       onClose={handleCloseDebug}
       onFitMacro={handleFitMacro}
       onEnterDetail={()=>handleEnterDetail()}

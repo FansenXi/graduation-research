@@ -3,7 +3,7 @@ import type {SpatialWorkspaceProps, FrameStats, QualityTier, SpatialHandle} from
 import {buildSpatialAdapter} from './spatial-adapter.js';
 import {SpatialCanvas} from './interaction/SpatialCanvas.js';
 import {useMotionConfig,useReducedMotion} from './motion-config.js';
-import {defaultQualityTier, readForcedQuality, webglSupport} from './quality.js';
+import {webglSupport} from './quality.js';
 import type {SpatialAdapterResult} from './contracts.js';
 import {buildAuthoredCanvasEdgeStyles} from '../authored-edge-styles.js';
 import {authoredNodeLabel,authoredNodeLabelStage} from '../authored-node-styles.js';
@@ -24,8 +24,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
   const reducedMotion=useReducedMotion();
   const [attempt,setAttempt]=useState(0);
   const webgl=useMemo(()=>webglSupport(),[attempt]);
-  const forcedTier=useMemo(()=>readForcedQuality(),[]);
-  const [qualityTier,setQualityTier]=useState<QualityTier>(()=>defaultQualityTier({reducedMotion,forced:forcedTier,...webgl}));
+  const qualityTier:QualityTier='lite';
   const [fallback,setFallback]=useState<string|null>(null);
   const [adapterError,setAdapterError]=useState<string|null>(null);
   const [stats,setStats]=useState<FrameStats|null>(null);
@@ -156,7 +155,6 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       onSemanticZoom={props.onSemanticZoom}
       onLayerZoomInput={props.onLayerZoomInput}
       onLevelChange={props.onLevelChange}
-      onQualityChange={tier=>setQualityTier(tier==='2d'?'lite':tier)}
       onStats={onStats}
       onFallback={onFallback}
     />
