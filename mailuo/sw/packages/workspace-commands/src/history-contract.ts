@@ -1,4 +1,4 @@
-/** Shared operation-history boundary; implementations must validate commands with the workspace registry. */
+/** Validate commands with the workspace registry. One confirmed action atomically publishes the full change and history entry; undo and redo restore the whole action. Previews do not publish. */
 export type HistoryAction =
   | {readonly kind:'edit';readonly operations:readonly unknown[]}
   | {readonly kind:'copy-selection';readonly plan:unknown}

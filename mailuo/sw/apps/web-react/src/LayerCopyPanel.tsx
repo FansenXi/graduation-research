@@ -1,30 +1,31 @@
 import {useMemo,useRef,useState} from 'react';
 import type {GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
-import {planSelectedLayerCopy,type CopyIdKind,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from '../../../packages/workspace-commands/src/index.js';
+import {planSelectedLayerCopy,type CitationCopyIdKind,type CitationPreservingCopyPlan,type CitationPreservingCopyRequest,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from '../../../packages/workspace-commands/src/index.js';
 import {authoredNodeDisplayName} from './AuthoredLayerEditor';
 
 type Props={view:ViewDefinition;snapshot:GraphSnapshot;selectedDisplayIds:readonly string[];
   citations:SelectedLayerCopyInput['citations'];recordName:(id:string)=>string;recordMatchName:(id:string)=>string;relationName:(id:string)=>string;
-  onApply:(plan:SelectedLayerCopyPreview)=>Promise<void>;onClose:()=>void;};
+  onPreview?:(request:CitationPreservingCopyRequest,allocate:(kind:CitationCopyIdKind,originalId:string)=>string)=>Promise<CitationPreservingCopyPlan>;
+  onApply:(plan:SelectedLayerCopyPreview|CitationPreservingCopyPlan)=>Promise<void>;onClose:()=>void;};
 type Destination={kind:'new';id:string;name:string}|{kind:'existing';layerId:string};
 
 /** One destination per selected source layer; all generated identities stay internal. */
-export function LayerCopyPanel({view,snapshot,selectedDisplayIds,citations,recordName,recordMatchName,relationName,onApply,onClose}:Props){
+export function LayerCopyPanel({view,snapshot,selectedDisplayIds,citations,recordName,recordMatchName,relationName,onPreview,onApply,onClose}:Props){
   const inspected=inspectAuthoredDisplay(view);
   if(inspected.status!=='authored')return <aside className="inspector"><p role="alert">当前视图没有可复制的图层。</p><button onClick={onClose}>关闭</button></aside>;
-  return <CopyDraft {...{view,snapshot,selectedDisplayIds,citations,recordName,recordMatchName,relationName,onApply,onClose}} config={inspected.config}/>;
+  return <CopyDraft {...{view,snapshot,selectedDisplayIds,citations,recordName,recordMatchName,relationName,onPreview,onApply,onClose}} config={inspected.config}/>;
 }
 
-function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,recordMatchName,relationName,onApply,onClose,config}:Props&{config:Extract<ReturnType<typeof inspectAuthoredDisplay>,{status:'authored'}>['config']}){
+function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,recordMatchName,relationName,onPreview,onApply,onClose,config}:Props&{config:Extract<ReturnType<typeof inspectAuthoredDisplay>,{status:'authored'}>['config']}){
   const sourceLayers=useMemo(()=>config.layers.filter(layer=>config.nodeDisplays.some(node=>node.layerId===layer.id&&selectedDisplayIds.includes(node.id))),[config,selectedDisplayIds]);
   const [destinations,setDestinations]=useState<Record<string,Destination>>(()=>Object.fromEntries(sourceLayers.map(layer=>[layer.id,
     {kind:'new' as const,id:`layer:${crypto.randomUUID()}`,name:`${layer.name} 副本`}])));
   const [resolutions,setResolutions]=useState<NonNullable<SelectedLayerCopyInput['resolutions']>>({});
-  const [preview,setPreview]=useState<SelectedLayerCopyPreview>();
+  const [preview,setPreview]=useState<SelectedLayerCopyPreview|CitationPreservingCopyPlan>();
   const [needsPreview,setNeedsPreview]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const allocated=useRef(new Map<CopyIdKind,string[]>());
+  const allocated=useRef(new Map<CitationCopyIdKind,string[]>());
   const displayName=(id:string)=>{
     const item=config.nodeDisplays.find(node=>node.id===id);
     return item?authoredNodeDisplayName(item,config.nodeDisplays,recordName):'本次复制中的显示';
@@ -35,10 +36,11 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
       :{kind:'existing',layerId:value}}));
     setResolutions({});setPreview(undefined);setNeedsPreview(false);setError('');
   }
-  function makePreview(){
+  async function makePreview(){
+    setBusy(true);
     try{
-      const counts=new Map<CopyIdKind,number>();
-      const createId=(kind:CopyIdKind)=>{
+      const counts=new Map<CitationCopyIdKind,number>();
+      const createId=(kind:CitationCopyIdKind)=>{
         const index=counts.get(kind)??0;counts.set(kind,index+1);
         const values=allocated.current.get(kind)??[];
         if(!values[index])values[index]=`${kind}:${crypto.randomUUID()}`;
@@ -51,10 +53,11 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
           :{sourceLayerId:layer.id,existingLayerId:destination.layerId};
       });
       const recordLabels=Object.fromEntries([...snapshot.records.keys()].map(id=>[id,recordMatchName(id)]));
-      setPreview(planSelectedLayerCopy(view,snapshot,{selectedNodeDisplayIds:[...selectedDisplayIds],targets,citations,recordLabels,resolutions},createId));
+      const request={viewId:view.id,selectedNodeDisplayIds:[...selectedDisplayIds],targets,recordLabels,resolutions};
+      setPreview(onPreview?await onPreview(request,createId):planSelectedLayerCopy(view,snapshot,{selectedNodeDisplayIds:[...selectedDisplayIds],targets,citations,recordLabels,resolutions},createId));
       setNeedsPreview(false);
       setError('');
-    }catch(failure){setPreview(undefined);setError(failure instanceof Error?failure.message:String(failure));}
+    }catch(failure){setPreview(undefined);setError(failure instanceof Error?failure.message:String(failure));}finally{setBusy(false);}
   }
   async function apply(){
     if(!preview?.canCommit||needsPreview)return;
@@ -80,7 +83,7 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
           }}/></label>}
         </fieldset>;
       })}
-      <button type="button" className="zoom-chip" disabled={busy||!sourceLayers.length} onClick={makePreview}>预览复制</button>
+      <button type="button" className="zoom-chip" disabled={busy||!sourceLayers.length} onClick={()=>void makePreview()}>预览复制</button>
       {preview&&<section aria-label="复制预览">
         <p>将处理 {preview.nodes.length} 个节点显示和 {preview.relations.length} 条完整关系；原内容保留。</p>
         {!!preview.excludedRelationDisplayIds.length&&<p>有 {preview.excludedRelationDisplayIds.length} 条关系的端点未全部选中，不会复制。</p>}
@@ -97,6 +100,9 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
           </select></label>)}
         {preview.conflicts.map((conflict,index)=>conflict.kind==='duplicate-target'||conflict.kind==='name-collision'?null:
           <p role="alert" key={index}>{conflict.kind==='citation-copy-not-supported'?`「${relationName(conflict.relationId)}」有关联引文，暂不能安全复制。`:
+            conflict.kind==='citation-resource-not-supported'?`无法安全读取引文资源：${conflict.detail}`:
+            conflict.kind==='named-snapshot-write-not-supported'?'请先恢复工作区快照，再复制。':
+            conflict.kind==='new-layer-depth-required'||conflict.kind==='new-layer-depth-invalid'?'新图层的深度不可用，请重新预览。':
             conflict.kind==='incomplete-relation-copy-not-supported'?`「${relationName(conflict.relationId)}」尚待补全，暂不能复制。`:
             conflict.kind==='style-copy-not-supported'?'部分样式暂不能安全复制。':
             conflict.kind==='identity-merge-not-supported'?'暂不支持把不同对象合并为同一对象，请保留两条。':

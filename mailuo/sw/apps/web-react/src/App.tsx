@@ -6,7 +6,7 @@ import {SemanticProjector,type SemanticConfig} from '../../../packages/projectio
 import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {WorkspaceEditor,type EditOperation} from '../../../packages/command-engine/src/index.js';
-import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,isDefaultLinkType,planCanvasLink,planRelationParticipantEdit,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,verifyInstanceImportPlan,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
+import {defaultNodeOperations,defaultRelationOperations,executeGraphBatch,isDefaultLinkType,planCanvasLink,planRelationParticipantEdit,planWorkspaceSelectionCopy,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,verifyInstanceImportPlan,type CitationCopyIdFactory,type CitationPreservingCopyPlan,type CitationPreservingCopyRequest,type VersionedCopyWorkspace,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,type CanvasNodeBaseline,type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
 import {contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,updateView,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
@@ -476,6 +476,7 @@ function App(){
   const pendingDragPositions=useRef<{id:string;position:Point}[]|undefined>(undefined);
   const [canvasDragPreview,setCanvasDragPreview]=useState<{positions:Map<string,Point>}|undefined>();
   const [copyDisplayIds,setCopyDisplayIds]=useState<string[]>();
+  const copyPlanRef=useRef<{key:string;plan:CitationPreservingCopyPlan;selection:CanvasSelectionItem[]}|undefined>(undefined);
   const copyPanelOpen=!!copyDisplayIds;
   const [revision,setRevisionValue]=useState(0),revisionClock=useRef(0);
   const setRevision=(advance:(value:number)=>number)=>{revisionClock.current=advance(revisionClock.current);setRevisionValue(revisionClock.current);};
@@ -1520,7 +1521,8 @@ function App(){
         const matches=authoredConfig.nodeDisplays.filter(node=>node.entityId===item.recordId);
         if(!item.nodeDisplayId&&!item.renderId&&matches.length!==1)
           throw Error('这个对象有多处显示，请先在画布中选择具体的一处。');
-        const displayId=item.nodeDisplayId??(item.renderId?authoredSelection.find(node=>node.renderId===item.renderId)?.nodeDisplayId:matches[0]?.id);
+        const projection=item.renderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===item.renderId&&node.entityId===item.recordId&&'nodeDisplayId' in node):undefined;
+        const displayId=item.nodeDisplayId??(projection&&'nodeDisplayId' in projection?projection.nodeDisplayId:!item.renderId?matches[0]?.id:undefined);
         if(!displayId||!authoredConfig.nodeDisplays.some(node=>node.id===displayId&&node.entityId===item.recordId))
           throw Error('无法确定某个节点的具体显示，请在图层中重新选择。');
         return displayId;
@@ -1530,13 +1532,40 @@ function App(){
       canvasDragSession.current=undefined;setCanvasDragPreview(undefined);setCopyDisplayIds(ids);
     }catch(error){setNotice(`无法复制：${error instanceof Error?error.message:String(error)}`);}
   }
-  async function applyLayerCopy(plan:SelectedLayerCopyPreview){
+  async function previewLayerCopy(request:CitationPreservingCopyRequest,allocate:CitationCopyIdFactory){
+    const current=latestWorkspace.current,key=cacheKeyRef.current,selection=structuredClone(canvasSelectionRef.current);
+    copyPlanRef.current=undefined;
+    if(!current||!usesUnifiedHistory(current)||writingWorkspace.current)throw Error('工作区已变化，请重新预览。');
+    const baseline=await materializeWorkspace(current);
+    if(latestWorkspace.current!==current||key!==cacheKeyRef.current||!await workspaceCacheMatches(key,cacheBaselines.current.get(key)))throw Error('工作区已变化，请重新预览。');
+    const inspected=inspectAuthoredDisplay(current.view);if(inspected.status!=='authored')throw Error('当前图层不可用。');
+    let config=inspected.config;
+    const targets=request.targets.map(target=>{
+      if(!target.newLayer)return target;
+      config=createAuthoredLayerWithDepth(config,target.newLayer);
+      return {...target,newLayer:config.layers.find(layer=>layer.id===target.newLayer!.id)!};
+    });
+    const plan=await planWorkspaceSelectionCopy(baseline as VersionedCopyWorkspace,{...request,targets},allocate);
+    if(latestWorkspace.current!==current||key!==cacheKeyRef.current||!sameValue(await materializeWorkspace(current),baseline)||
+      !await workspaceCacheMatches(key,cacheBaselines.current.get(key))||!sameValue(canvasSelectionRef.current,selection))throw Error('工作区已变化，请重新预览。');
+    copyPlanRef.current={key,plan,selection};
+    return plan;
+  }
+  async function applyLayerCopy(plan:SelectedLayerCopyPreview|CitationPreservingCopyPlan){
     const current=latestWorkspace.current;
     if(!current||writingWorkspace.current)throw Error('工作区正在更新，请稍后重试。');
+    if('format' in plan&&plan.format==='mailuo-citation-preserving-copy'){
+      const prepared=copyPlanRef.current;
+      if(!prepared||prepared.plan!==plan||prepared.key!==cacheKeyRef.current||!sameValue(prepared.selection,canvasSelectionRef.current)||
+        !sameValue(await materializeWorkspace(current),plan.baseline)||!await workspaceCacheMatches(prepared.key,cacheBaselines.current.get(prepared.key))||
+        latestWorkspace.current!==current||prepared.key!==cacheKeyRef.current||!sameValue(prepared.selection,canvasSelectionRef.current))
+        throw Error('工作区已变化，请重新预览。');
+      await commitUnifiedHistory(current,{kind:'copy-selection',plan});setNotice(`已复制 ${plan.nodes.length} 个节点显示和 ${plan.relations.length} 条关系`);return;
+    }
     const resources=readWorkspaceCitations(current.exchangeState,current.editor.snapshot);
     if(resources?.error)throw Error('无法读取当前引文，不能安全复制。');
     const citations=[...resources?.evidence?.citations.values()??[]];
-    const staged=stageSelectedLayerCopy(current.editor,current.viewEditor,plan,citations);
+    const staged=stageSelectedLayerCopy(current.editor,current.viewEditor,plan as SelectedLayerCopyPreview,citations);
     const next:Workspace={...current,editor:staged.editor,view:staged.viewEditor.view,viewEditor:staged.viewEditor,
       viewEditors:current.viewEditors.map(view=>view===current.viewEditor?staged.viewEditor:view),implicitView:false,
       presentation:resolvePresentation(staged.editor.schema.toJSON(),staged.viewEditor.view),
@@ -2948,7 +2977,7 @@ function App(){
     {copyDisplayIds&&ws&&snapshot&&<LayerCopyPanel key={viewScopeId} view={ws.view} snapshot={snapshot} selectedDisplayIds={copyDisplayIds}
       citations={[...workspaceCitations?.evidence?.citations.values()??[]]} recordName={id=>referenceRecordNames.get(id)??'找不到原记录'}
       recordMatchName={id=>getName(snapshot.records.get(id),ws.presentation)||'未命名记录'}
-      relationName={relationName} onApply={applyLayerCopy} onClose={()=>setCopyDisplayIds(undefined)}/>}
+      relationName={relationName} onPreview={usesUnifiedHistory(ws)?previewLayerCopy:undefined} onApply={applyLayerCopy} onClose={()=>{copyPlanRef.current=undefined;setCopyDisplayIds(undefined);}}/>}
     {layerEditorOpen&&ws&&snapshot&&projection&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot} projection={projection} initialLayerId={authoringLayer?.id}
       recordOptions={fieldReferences['record-reference']} relationOptions={relationReferences} roleName={nameOfRole}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} relationName={relationName}
