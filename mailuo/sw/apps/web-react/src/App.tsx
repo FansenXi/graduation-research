@@ -7,6 +7,8 @@ import type {WorkspaceEditor,EditOperation} from '../../../packages/command-engi
 import {defaultNodeOperations,defaultRelationOperations,isDefaultLinkType,planCanvasLink,planRelationParticipantEdit,planWorkspaceSelectionCopy,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,verifyInstanceImportPlan,type CitationCopyIdFactory,type CitationPreservingCopyPlan,type CitationPreservingCopyRequest,type VersionedCopyWorkspace,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {previewRelationDeletion,type RelationDeletionPreview} from '../../../packages/workspace-commands/src/relation-deletion.js';
+import {previewNodeDeletionBatchV3,type NodeDeletionBatchPreview} from '../../../packages/workspace-commands/src/index.js';
+import {previewNodeDisplayDeletion,type NodeDisplayDeletionPreview} from '../../../packages/workspace-commands/src/node-display-deletion.js';
 import {supportsExistingLayerStyleCopy} from '../../../packages/workspace-commands/src/copy-style-safety.js';
 import {opaqueDeletionReferences} from '../../../packages/workspace-commands/src/deletion-opaque-references.js';
 import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,type CanvasNodeBaseline,type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
@@ -259,6 +261,9 @@ function App(){
     preview?:NodeDeletionPreview;relationPreview?:RelationDeletionPreview;key?:string;revision?:number;blockingReasons?:string[];relationDetails?:Record<string,{label:string;removedRoles:string[];missingRoles:string[]}>;
     names?:{records:Record<string,string>;relations:Record<string,string>;sources:Record<string,string>;fields:Record<string,string>}}>();
   const [deleteBusy,setDeleteBusy]=useState(false);
+  const [selectionDelete,setSelectionDelete]=useState<{mode:'display'|'shared';key:string;session:string;viewId:string;selection:CanvasSelectionItem[];
+    displayIds:string[];recordIds:string[];pending:boolean;baseline?:Record<string,unknown>;displayPreview?:NodeDisplayDeletionPreview;sharedPreview?:NodeDeletionBatchPreview;error?:string}>();
+  const selectionDeleteBusy=useRef(false);
   const [removingBranch,setRemovingBranch]=useState<string>();
   const reducedMotion=useReducedMotion();
   const [narrow,setNarrow]=useState<boolean>(()=>typeof window!=='undefined'&&window.innerWidth<720);
@@ -1320,6 +1325,55 @@ function App(){
       await commitLayerCreation(current,planned);
       setRelationType(typeId);setCanvasLinkStart(undefined);setNotice('已建立关系，可继续选择下一条线的起点。');
     }catch(error){setNotice(`关系未建立：${error instanceof Error?error.message:String(error)}`);}
+  }
+  async function previewSelectionDelete(mode:'display'|'shared'){
+    if(selectionDeleteBusy.current||!ws||!authoredConfig||projectReadOnly||shared)return;
+    const key=cacheKeyRef.current,session=draftSession,viewId=ws.view.id,selection=structuredClone(canvasSelectionRef.current);
+    try{
+      if(!selection.length)throw Error('请先选择节点显示。');
+      const displayIds=selection.map(item=>{
+        const matches=authoredConfig.nodeDisplays.filter(node=>node.entityId===item.recordId);
+        if(!item.nodeDisplayId&&!item.renderId&&matches.length!==1)throw Error('这个对象有多处显示，请先在画布点选具体显示。');
+        const projected=item.renderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===item.renderId&&node.entityId===item.recordId&&'nodeDisplayId' in node):undefined;
+        const id=item.nodeDisplayId??(projected&&'nodeDisplayId' in projected?projected.nodeDisplayId:!item.renderId?matches[0]?.id:undefined);
+        if(!id||!authoredConfig.nodeDisplays.some(node=>node.id===id&&node.entityId===item.recordId))throw Error('无法确定选中的具体显示，请在画布重新选择。');
+        return id;
+      });
+      if(new Set(displayIds).size!==displayIds.length)throw Error('选择中存在重复显示，请重新选择。');
+      const recordIds=[...new Set(selection.map(item=>item.recordId))];
+      selectionDeleteBusy.current=true;setSelectionDelete({mode,key,session,viewId,selection,displayIds,recordIds,pending:true});
+      await liveQueue.current;
+      const current=latestWorkspace.current;
+      if(!current||!usesUnifiedHistory(current)||current.view.id!==viewId||cacheKeyRef.current!==key||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||!sameValue(canvasSelectionRef.current,selection))throw Error('项目、视图或选择已变化，请重新预览。');
+      const config=inspectAuthoredDisplay(current.view);
+      if(config.status!=='authored'||displayIds.some((id,index)=>!config.config.nodeDisplays.some(node=>node.id===id&&node.entityId===selection[index]!.recordId)))throw Error('选中的显示已变化，请重新选择。');
+      if(mode==='display'){
+        const preview=await projectService.preview(raw=>previewNodeDisplayDeletion(raw,{viewId,displayIds}));
+        if(latestWorkspace.current!==current||!sameValue(canvasSelectionRef.current,selection)||!sameValue(await materializeWorkspace(current),preview.baseline)||!await workspaceCacheMatches(key,cacheBaselines.current.get(key)))throw Error('工作区或选择已变化，请重新预览。');
+        setSelectionDelete({mode,key,session,viewId,selection,displayIds,recordIds,pending:false,baseline:preview.baseline,displayPreview:preview});
+      }else{
+        const items=recordIds.map(id=>{const record=current.editor.snapshot.records.get(id);if(!record)throw Error('选中的节点已不存在。');return {id,expectedRevision:record.revision??0};});
+        const preview=await projectService.preview(raw=>previewNodeDeletionBatchV3(raw,{type:'record.delete-linked.batch',items}));
+        if(latestWorkspace.current!==current||!sameValue(canvasSelectionRef.current,selection)||!sameValue(await materializeWorkspace(current),preview.baseline)||!await workspaceCacheMatches(key,cacheBaselines.current.get(key)))throw Error('工作区或选择已变化，请重新预览。');
+        setSelectionDelete({mode,key,session,viewId,selection,displayIds,recordIds,pending:false,baseline:preview.baseline,sharedPreview:preview});
+      }
+    }catch(error){const message=error instanceof Error?error.message:String(error);setSelectionDelete(previous=>previous?{...previous,pending:false,error:message}:undefined);setNotice(`无法准备删除：${message}`);}
+    finally{selectionDeleteBusy.current=false;}
+  }
+  async function confirmSelectionDelete(){
+    const preview=selectionDelete;if(!preview||preview.pending||selectionDeleteBusy.current||!preview.baseline)return;
+    if(preview.mode==='shared'&&!preview.sharedPreview?.canCommit||preview.mode==='display'&&!preview.displayPreview)return;
+    selectionDeleteBusy.current=true;setSelectionDelete({...preview,pending:true,error:undefined});
+    try{
+      const current=latestWorkspace.current;
+      if(!current||current.view.id!==preview.viewId||cacheKeyRef.current!==preview.key||preview.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||!sameValue(canvasSelectionRef.current,preview.selection)||
+        !sameValue(await materializeWorkspace(current),preview.baseline)||!await workspaceCacheMatches(preview.key,cacheBaselines.current.get(preview.key))||latestWorkspace.current!==current)throw Error('项目、工作区或选择已变化，请重新预览。');
+      const operations=preview.mode==='display'?preview.displayPreview!.operations:[preview.sharedPreview!.operation];
+      await commitUnifiedHistory(current,{kind:'edit',operations});
+      canvasSelectionRef.current=[];setCanvasSelection([]);setSelected('');setSelectedNodeRenderId(undefined);clearRelationSelection();setSelectionDelete(undefined);
+      setNotice(preview.mode==='display'?'已移除选中的显示，可撤销。':'已删除选中的共享节点，可撤销。');
+    }catch(error){setSelectionDelete({...preview,pending:false,error:error instanceof Error?error.message:String(error)});}
+    finally{selectionDeleteBusy.current=false;}
   }
   function openLayerCopy(){
     if(!ws||!authoredConfig||writingWorkspace.current)return;
@@ -2798,9 +2852,11 @@ function App(){
         <section className="record-selection-actions" aria-label="选中节点操作">
           {projectReadOnly||layerWorkspaceMode==='preview'?<><strong>{selectionTitle||'未命名记录'}</strong>{selectedNodeDisplay&&<span>{layerName(selectedNodeDisplay.layerId)}</span>}</>:
           canvasSelection.length>1?<>
-          <strong>已选择 {canvasSelection.length} 个节点</strong>
+          <strong>已选择 {new Set(canvasSelection.map(item=>item.recordId)).size} 个节点</strong><span>{canvasSelection.length} 处显示 · {new Set(canvasSelection.map(item=>item.recordId)).size} 个共享节点</span>
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('shared')}>删除共享节点</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelUndo} onClick={()=>void persistViewChange('undo').catch(error=>setNotice(String(error)))}>撤销上一步</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelRedo} onClick={()=>void persistViewChange('redo').catch(error=>setNotice(String(error)))}>重做上一步</button>}
           {batchPositionOpen&&authoredConfig&&<div className="form" aria-label="批量移动节点">
@@ -2812,6 +2868,7 @@ function App(){
           </>:<>
           <strong>{selectionTitle||'未命名记录'}</strong>
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
           {selectedNodeDisplay&&<span>{layerName(selectedNodeDisplay.layerId)}</span>}
           {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
             onClick={()=>setNodeStyleOpen(true)}>编辑节点样式</button>}
@@ -2826,6 +2883,33 @@ function App(){
           },selectedName||selectedRecord.id)}>删除共享记录</button>
           </>}
         </section>}
+      {selectionDelete&&<section className="graph-deletion-confirm" role="dialog" aria-label="选区删除预览">
+        <h2>{selectionDelete.mode==='display'?'移除选中显示':'删除共享节点'}</h2>
+        <div className="graph-deletion-impact">
+          <p>选择了 {selectionDelete.displayIds.length} 处显示、{selectionDelete.recordIds.length} 个不同的共享节点。</p>
+          {selectionDelete.pending?<p>正在准备或提交，请稍候…</p>:selectionDelete.displayPreview?<>
+            <p>将移除选中的显示、{selectionDelete.displayPreview.displays.length} 处无剩余分支的关系显示、{selectionDelete.displayPreview.branches.length} 条关系分支和 {selectionDelete.displayPreview.transitions.length} 组层间对应。</p>
+            <ul>{selectionDelete.displayPreview.nodes.map(node=><li key={node.id}>{referenceRecordNames.get(node.entityId)??'未命名节点'} · {layerName(node.layerId)}</li>)}</ul>
+            {!!selectionDelete.displayPreview.branches.length&&<ul>{selectionDelete.displayPreview.branches.map(branch=><li key={JSON.stringify([branch.displayId,branch.branchId])}>{relationName(branch.relationId)} · {layerName(branch.layerId)} · {nameOfRole(branch.relationId,authoredConfig?.relationDisplays.find(display=>display.id===branch.displayId)?.branches.find(item=>item.id===branch.branchId)?.role??'')}</li>)}</ul>}
+            {!!selectionDelete.displayPreview.transitions.length&&<ul aria-label="将移除的层间对应">{selectionDelete.displayPreview.transitions.map(route=>{const label=(id:string)=>{const node=authoredConfig?.nodeDisplays.find(item=>item.id===id);return node?`${referenceRecordNames.get(node.entityId)??'未命名节点'} · ${layerName(node.layerId)}`:'找不到原显示';};return <li key={route.id}>{label(route.upperNodeDisplayId)} ↔ {label(route.lowerNodeDisplayId)}</li>;})}</ul>}
+            <p>移除 {selectionDelete.displayPreview.nodeStyles} 项节点局部样式、{selectionDelete.displayPreview.edgeStyles} 项关系显示样式和 {selectionDelete.displayPreview.branchStyles} 项分支样式。共享节点、关系、引文和来源保留。</p>
+          </>:selectionDelete.sharedPreview?<>
+            <p>将删除 {selectionDelete.recordIds.length} 个共享节点及其各处显示。相关来源和未删除节点保留。</p>
+            {[...selectionDelete.sharedPreview.deletions,...selectionDelete.sharedPreview.blockedDeletions].map((item,index)=><div key={item.recordId+index}>
+              <p>{referenceRecordNames.get(item.recordId)??'未命名节点'}：{item.views.reduce((sum,view)=>sum+view.nodes.length,0)} 处显示；{item.relations.filter(relation=>relation.action==='delete').length} 条二元关系删除，{item.relations.filter(relation=>relation.action==='update').length} 条多角色关系更新并可能待补全。</p>
+              {item.views.map(view=><p key={view.viewId}>{view.label===view.viewId?'未命名视图':view.label}：{view.nodes.map(node=>node.layerName===node.layerId?'未命名图层':node.layerName).join('、')||'无节点显示'}；{view.branches.length} 条分支、{view.transitionIds.length} 组对应。</p>)}
+              {item.relations.map(relation=>{const entity=ws?.editor.snapshot.relations.get(relation.relationId),type=entity&&ws?.editor.schema.getRelationType(entity.typeId);const missing=entity&&type?Object.entries(type.roles).filter(([role,rule])=>(entity.roles[role]??[]).filter(id=>!selectionDelete.recordIds.includes(id)).length<rule.min).map(([role])=>roleLabel(role,type.roles[role]?.label)):[];return <p key={relation.relationId}>{relationName(relation.relationId)}：{relation.action==='delete'?'删除':relation.action==='update'?`更新参与者${missing.length?`，${missing.join('、')}待补全`:''}`:'无法安全判断'}。</p>;})}
+              {!!item.citations.length&&<p>移除 {item.citations.length} 条直接引文：{item.citations.map(citation=>deletionCitationLocation(citation.citation.locator,selectionDelete.sharedPreview?.baseline.sourceVersions)).join('；')}。</p>}
+              {!!item.preservedSources.length&&<p>保留来源：{item.preservedSources.map(source=>referenceSourceNames.get(source.id)??'未命名来源').join('、')}。</p>}
+              {item.blockers.map((blocker,n)=><p role="alert" key={n}>{blocker.kind==='field-reference'?'其他节点或关系的必填字段仍引用该节点。':blocker.kind==='resource-reference'?'研究语境或其他资料仍有引用。':blocker.kind==='opaque-resource'?'扩展数据中仍有无法安全处理的引用。':'关联数据存在无法安全处理的引用或角色约束。'}</p>)}
+            </div>)}
+            {!selectionDelete.sharedPreview.canCommit&&<p role="alert">关联数据阻止整批删除；没有内容被修改。</p>}
+          </>:null}
+          {selectionDelete.error&&<p role="alert">{selectionDelete.error}</p>}
+        </div>
+        <div>{!selectionDelete.pending&&!selectionDelete.error&&(selectionDelete.displayPreview||selectionDelete.sharedPreview?.canCommit)&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void confirmSelectionDelete()}>确认{selectionDelete.mode==='display'?'移除显示':'删除节点'}</button>}{' '}
+          <button type="button" className="zoom-chip" disabled={selectionDelete.pending} onClick={()=>setSelectionDelete(undefined)}>取消</button></div>
+      </section>}
       {deletePrompt&&<section className="graph-deletion-confirm" aria-label="删除确认">
         <h2>删除「{deletePrompt.label}」</h2>
         <div className="graph-deletion-impact">
