@@ -3,12 +3,14 @@ import {inspectAuthoredDisplay,previewNodeDisplayMove,ViewEditor,type NodeDispla
   type NodeDisplayMoveOp,type NodeDisplayMovePolicy,type NodeDisplayMovePreview,type NodeDisplayMoveTransitionEffect,
   type ViewOp,type ViewSession} from '../../view-engine/src/index.js';
 import {sameValue} from './value-equality.js';
+import type {CrossViewCutPlan} from './cross-view-cut.js';
 
 export type CutWorkspaceVersion='0.5.1'|'0.5.2'|'0.5.3';
 export interface CutClipboardSelection {projectId:string;workspaceVersion:CutWorkspaceVersion;viewId:string;displayIds:string[];}
-export interface CutPasteTarget {id:string;targetLayerId:string;x:number;y:number;duplicate?:'keep-both';}
+export interface CutPasteTarget {id:string;targetLayerId:string;x:number;y:number;duplicate?:'keep-both';removeTransitions?:string[];}
 export type CutPasteConflict=(Exclude<NodeDisplayMoveConflict,{kind:'transition-same-layer'}>&{nodeDisplayId:string})|
-  {kind:'transition-same-layer';transitionId:string;nodeDisplayId:string;choices:readonly ['cancel']};
+  {kind:'transition-same-layer';transitionId:string;nodeDisplayId:string;choices:readonly ['remove-transition','cancel'];
+    endpoints?:{id:string;name:string;layer:string}[]};
 export type CutPasteNodePreview=Omit<NodeDisplayMovePreview,'conflicts'>&{conflicts:CutPasteConflict[]};
 export interface CutPasteRelationEffect {
   displayId:string;relation:RelationEntity;branchIds:string[];beforeLayerIds:string[];afterLayerIds:string[];
@@ -17,6 +19,7 @@ export interface CutPastePreview {
   token:object;nodes:CutPasteNodePreview[];relations:CutPasteRelationEffect[];
   transitions:NodeDisplayMoveTransitionEffect[];conflicts:CutPasteConflict[];uninspectedDisplayIds:string[];canCommit:boolean;
   command?:{type:'view.edit';viewId:string;operations:ViewOp[]};
+  crossView?:Omit<CrossViewCutPlan,'operations'>;
 }
 export interface CutPasteStage {viewEditor:ViewEditor;command:NonNullable<CutPastePreview['command']>;receipt:object;}
 
@@ -69,6 +72,17 @@ export class CutClipboardController {
   }
   cancel():void{this.pending=undefined;}
 
+  /** Check the marked source and shared records against the authoritative snapshot. */
+  assertCurrent(input:{projectId:string;workspaceVersion:string;viewEditor:ViewEditor;graph:GraphSnapshot}):void{
+    const pending=this.pending;if(!pending)throw Error('no cut selection is pending');
+    workspaceVersion(input.workspaceVersion);
+    if(input.projectId!==pending.projectId||input.workspaceVersion!==pending.workspaceVersion||input.viewEditor.view.id!==pending.viewId)
+      throw Error('cut belongs to a different project or view');
+    graphBaseline(input.graph);
+    if(!sameValue(selectedNodes(input.viewEditor.view,pending.nodes.map(node=>node.id)),pending.nodes))throw Error('cut selection changed; cut it again');
+    if(!sameValue(pending.records.map(([id])=>[id,input.graph.records.get(id)]),pending.records))throw Error('cut record changed; cut it again');
+  }
+
   private plan(input:TargetInput):Plan{
     const pending=this.pending;
     if(!pending)throw Error('no cut selection is pending');
@@ -86,11 +100,12 @@ export class CutClipboardController {
     if(input.policy!==undefined&&(!input.policy||typeof input.policy.allowedRelationTypes!=='function'))throw Error('invalid move policy');
     const targets=new Map<string,CutPasteTarget>();
     for(const target of input.targets){
-      if(!target||typeof target!=='object'||Object.keys(target).some(key=>!['id','targetLayerId','x','y','duplicate'].includes(key)))
+      if(!target||typeof target!=='object'||Object.keys(target).some(key=>!['id','targetLayerId','x','y','duplicate','removeTransitions'].includes(key)))
         throw Error('invalid paste target');
       nonempty(target.id,'target display ID');nonempty(target.targetLayerId,'target layer ID');
       if(!Number.isFinite(target.x)||!Number.isFinite(target.y))throw Error('target position must have finite x and y');
       if(target.duplicate!==undefined&&target.duplicate!=='keep-both')throw Error('unsupported duplicate resolution');
+      if(target.removeTransitions!==undefined&&(!Array.isArray(target.removeTransitions)||target.removeTransitions.some((id:unknown)=>typeof id!=='string'||!id.trim())||new Set(target.removeTransitions).size!==target.removeTransitions.length))throw Error('invalid transition resolution');
       if(targets.has(target.id)||!selected.some(node=>node.id===target.id))throw Error('target does not match the selected displays');
       targets.set(target.id,structuredClone(target));
     }
@@ -100,11 +115,16 @@ export class CutClipboardController {
       const target=targets.get(node.id);
       if(!target)throw Error('each selected display requires one target');
       const move:NodeDisplayMoveOp={type:'node-display.move',id:node.id,targetLayerId:target.targetLayerId,
-        x:target.x,y:target.y,expectedEntityId:node.entityId,...(target.duplicate?{duplicate:target.duplicate}:{})};
+        x:target.x,y:target.y,expectedEntityId:node.entityId,...(target.duplicate?{duplicate:target.duplicate}:{}),...(target.removeTransitions?.length?{removeTransitions:target.removeTransitions}:{})};
       const sameLayer=node.layerId===target.targetLayerId;
       const step=previewNodeDisplayMove(simulation.view,input.graph,sameLayer?{...move,duplicate:'keep-both'}:move);
+      const transitionDetails=(id:string)=>{const inspection=inspectAuthoredDisplay(simulation.view);if(inspection.status!=='authored')return;
+        const route=inspection.config.transitions?.find(item=>item.id===id);if(!route)return;
+        return [route.upperNodeDisplayId,route.lowerNodeDisplayId].map(id=>{const display=inspection.config.nodeDisplays.find(item=>item.id===id);
+          const record=display&&input.graph.records.get(display.entityId),name=record?.fields.name;
+          return {id,name:typeof name==='string'?name:display?.entityId??id,layer:inspection.config.layers.find(layer=>layer.id===display?.layerId)?.name??display?.layerId??''};});};
       const stepConflicts:CutPasteConflict[]=step.conflicts.map(conflict=>conflict.kind==='transition-same-layer'
-        ?{kind:'transition-same-layer',transitionId:conflict.transitionId,nodeDisplayId:node.id,choices:['cancel']}
+        ?{kind:'transition-same-layer',transitionId:conflict.transitionId,nodeDisplayId:node.id,choices:['remove-transition','cancel'],endpoints:transitionDetails(conflict.transitionId)}
         :{...conflict,nodeDisplayId:node.id});
       nodes.push({...step,conflicts:stepConflicts});
       for(const effect of step.relations){

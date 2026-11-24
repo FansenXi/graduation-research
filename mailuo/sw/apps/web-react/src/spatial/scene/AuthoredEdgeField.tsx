@@ -227,6 +227,8 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         count++;
       };
       for(const edge of edges){
+        // Partial displays remain available in the relation finder; a line must not imply a complete relation.
+        if('partial' in edge&&edge.partial)continue;
         const style=styles.current.get(edge.renderId);
         if(!validStyle(style)){state.missingStyles.push(edge.renderId);continue;}
         const a=frames.get(edge.endpointRenderIds[0]!),b=frames.get(edge.endpointRenderIds[1]!);

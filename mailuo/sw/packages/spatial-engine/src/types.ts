@@ -100,6 +100,7 @@ export interface AuthoredSpatialHub extends SpatialNode {
 }
 export interface AuthoredSpatialEdge extends SpatialEdge {
   viewId:string;layerId:string;displayId:string;branchId:string;role:string;participantId:ID;nodeDisplayId:string;
+  partial?:{missing:{role:string;participantId:ID}[]};
 }
 export interface AuthoredSpatialProjection extends SpatialProjection {
   nodes:(AuthoredSpatialRecord|AuthoredSpatialHub)[];

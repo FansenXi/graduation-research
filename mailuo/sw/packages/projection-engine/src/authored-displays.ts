@@ -128,6 +128,14 @@ export function projectAuthoredDisplays(input:AuthoredDisplayProjectionInput):Au
         participantId:branch.participantId,nodeDisplayId:branch.nodeDisplayId});
     }
     if(visibleEdges.length){
+      const remaining=new Map<string,{role:string;participantId:string;count:number}>();
+      for(const [role,participants] of Object.entries(relation!.roles))for(const participantId of participants){
+        const key=JSON.stringify([role,participantId]),old=remaining.get(key);remaining.set(key,{role,participantId,count:(old?.count??0)+1});
+      }
+      let extra=false;
+      for(const edge of visibleEdges){const entry=remaining.get(JSON.stringify([edge.role,edge.participantId]));if(!entry||entry.count===0)extra=true;else entry.count--;}
+      const missing=[...remaining.values()].flatMap(({role,participantId,count})=>Array.from({length:count},()=>({role,participantId})));
+      if(extra||missing.length)for(const edge of visibleEdges)edge.partial={missing:structuredClone(missing)};
       nodes.push({renderId:dkey,kind:'aggregate',viewId,layerId:display.layerId,displayId:display.id,relationId:display.relationId,
         memberIds:[...new Set(visibleEdges.map(edge=>edge.participantId))],memberRenderIds:[...new Set(visibleEdges.map(edge=>edge.target))]});
       edges.push(...visibleEdges);

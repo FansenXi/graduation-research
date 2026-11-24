@@ -191,6 +191,7 @@ function App(){
   const [canvasSelection,setCanvasSelection]=useState<CanvasSelectionItem[]>([]);
   const [cutMark,setCutMark]=useState<{session:string;viewId:string;initialLayerId:string;nodes:{id:string;name:string;layerName:string;x:number;y:number}[]}>();
   const [cutPanelOpen,setCutPanelOpen]=useState(false);
+  const cutPreviewView=useRef<string|undefined>(undefined);
   const cutPreviewSelection=useRef<CanvasSelectionItem[]|undefined>(undefined);
   const canvasSelectionRef=useRef<CanvasSelectionItem[]>([]);
   const canvasSelectionScope=useRef<string|undefined>(undefined);
@@ -661,9 +662,9 @@ function App(){
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const viewScopeId=ws?JSON.stringify([workspaceCacheKey,projectSessionId,ws.id,ws.view.id]):undefined;
   useEffect(()=>{
-    if(cutPanelOpen&&cutMark&&ws?.view.id!==cutMark.viewId){
+    if(cutPanelOpen&&cutMark&&ws?.view.id!==cutPreviewView.current){
       try{projectService.cancelCutPreview();}catch{/* A pending preview will be rejected by its session checks. */}
-      cutPreviewSelection.current=undefined;setCutPanelOpen(false);setNotice('目前仅支持在同一视图内粘贴，请返回原视图。');
+      cutPreviewSelection.current=undefined;setCutPanelOpen(false);setNotice('视图已变化，请重新选择粘贴位置并预览。');
     }
   },[cutPanelOpen,cutMark,ws?.view.id,projectService]);
   useEffect(()=>{invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setLayerWorkspaceMode('edit');setAuthoringLayerId('');setEditingReveal(undefined);pendingAuthoringLayerFocus.current=undefined;canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);},[viewScopeId]);
@@ -1533,7 +1534,8 @@ function App(){
   }
   function openCutPaste(){
     if(!cutMark||cutMark.session!==draftSession||!projectService.cutSelection()){setNotice('请先剪切节点显示。');return;}
-    if(ws?.view.id!==cutMark.viewId){setNotice('目前仅支持在同一视图内粘贴，请返回原视图。');return;}
+    if(!ws?.view.id||!authoredConfig){setNotice('目标视图没有可编辑图层。');return;}
+    cutPreviewView.current=ws.view.id;
     setCutPanelOpen(true);
   }
   async function previewLayerCopy(request:CitationPreservingCopyRequest,allocate:CitationCopyIdFactory){
@@ -1805,6 +1807,8 @@ function App(){
   const levelRule=semanticRules.find(rule=>rule.id===projection?.level);
   const visibleCount=projection?.nodes.filter(node=>node.entityId).length??0;
   const activeLine=selectedRelationRenderId?authoredBranchFor(selectedRelationRenderId):undefined;
+  const selectedUnboundDisplay=selectedRelationRenderId&&!activeLine&&ws&&authoredConfig?authoredConfig.relationDisplays.find(display=>
+    JSON.stringify(['relation-display',ws.view.id,display.id])===selectedRelationRenderId):undefined;
   const latestLine=useRef<{displayId:string;branchId?:string}|undefined>(undefined);
   if(activeLine)latestLine.current={displayId:activeLine.displayId,branchId:activeLine.branchId};
   else if(!stylePanelOpen||!selectedRelationRenderId)latestLine.current=undefined;
@@ -1962,10 +1966,21 @@ function App(){
       const id=branch?.renderId??edge.relationId;
       if(result.has(id))continue;
       const relation=relationName(edge.relationId);
-      const label=branch?[relation,layerName(branch.layerId),nameOfRole(edge.relationId,branch.role),
+      const label=branch?[relation,branch.partial?'部分关系':undefined,layerName(branch.layerId),nameOfRole(edge.relationId,branch.role),
         referenceRecordNames.get(branch.participantId)].filter(Boolean).join(' · '):details.get(edge.relationId)??relation;
       result.set(id,{id,label,relationId:edge.relationId,renderId:branch?.renderId,
         searchTerms:[label,details.get(edge.relationId)].filter(Boolean).join(' ')});
+    }
+    if(ws&&authoredConfig&&authoredCanvas.scene){
+      const visibleLayers=new Set(authoredCanvas.scene.projection.layers.filter(layer=>layer.weightTarget>0).map(layer=>layer.id));
+      const represented=new Set((shown??[]).flatMap(edge=>{const branch=authoredBranches.get(edge.renderId);return branch?[branch.displayId]:[]}));
+      for(const display of authoredConfig.relationDisplays){
+        if(!visibleLayers.has(display.layerId)||represented.has(display.id)||!snapshot?.relations.has(display.relationId))continue;
+        const entity=snapshot.relations.get(display.relationId)!,hasParticipants=Object.values(entity.roles).some(ids=>ids.length>0);
+        const id=JSON.stringify(['relation-display',ws.view.id,display.id]),relation=relationName(display.relationId);
+        const label=[relation,hasParticipants?'部分关系':'无参与者',layerName(display.layerId),'无可见分支'].join(' · ');
+        result.set(id,{id,label,relationId:display.relationId,renderId:id,searchTerms:[label,details.get(display.relationId)].filter(Boolean).join(' ')});
+      }
     }
     return disambiguateOptions([...result.values()]);
   }
@@ -2966,6 +2981,7 @@ function App(){
         tabIndex={-1} role="region" aria-label="关系详情" onKeyDown={event=>{if(event.key==='Escape'&&!stylePanelOpen)closeRelationDetails();}}>
         <button className="relation-close" type="button" aria-label="关闭关系详情" onClick={closeRelationDetails}>×</button>
         {activeLine&&<section className="relation-line-scope" aria-label="当前关系线" key={activeLine.renderId}>
+          {activeLine.partial&&<p role="status">部分关系：{activeLine.partial.missing.length?`缺少 ${activeLine.partial.missing.map(item=>`${nameOfRole(selectedRelation.id,item.role)}：${referenceRecordNames.get(item.participantId)??'找不到原记录'}`).join('、')}`:'参与者显示不完整'}。可通过引用已有关系补充显示。</p>}
           <dl>
             <div><dt>图层</dt><dd>{layerName(activeLine.layerId)}</dd></div>
             <div><dt>角色</dt><dd>{nameOfRole(selectedRelation.id,activeLine.role)}</dd></div>
@@ -2979,6 +2995,10 @@ function App(){
               <div><dt>关系 ID</dt><dd>{selectedRelation.id}</dd></div>
             </dl>
           </details>
+        </section>}
+        {selectedUnboundDisplay&&<section className="relation-line-scope" aria-label="当前关系显示">
+          <p role="status">{Object.values(selectedRelation.roles).some(ids=>ids.length>0)?'部分关系：当前没有可见分支。':'当前关系没有参与者和可见分支。'}{Object.entries(selectedRelation.roles).flatMap(([role,ids])=>ids.map(id=>`${nameOfRole(selectedRelation.id,role)}：${referenceRecordNames.get(id)??'找不到原记录'}`)).join('、')}。可在图层编辑器管理此处显示，或引用已有关系。</p>
+          <dl><div><dt>图层</dt><dd>{layerName(selectedUnboundDisplay.layerId)}</dd></div><div><dt>显示 ID</dt><dd>{selectedUnboundDisplay.id}</dd></div></dl>
         </section>}
         <RelationDetails relation={selectedRelation} type={relationTypes.find(type=>type.id===selectedRelation.typeId)}
           snapshot={snapshot} contexts={ws.contexts??[]} presentation={ws.presentation}
@@ -3190,25 +3210,25 @@ function App(){
       citations={[...workspaceCitations?.evidence?.citations.values()??[]]} recordName={id=>referenceRecordNames.get(id)??'找不到原记录'}
       recordMatchName={id=>getName(snapshot.records.get(id),ws.presentation)||'未命名记录'}
       relationName={relationName} onPreview={usesUnifiedHistory(ws)?previewLayerCopy:undefined} onApply={applyLayerCopy} onClose={()=>{copyPlanRef.current=undefined;setCopyDisplayIds(undefined);}}/>}
-    {cutPanelOpen&&cutMark&&ws&&authoredConfig&&cutMark.session===draftSession&&cutMark.viewId===ws.view.id&&<CutPastePanel
-      key={JSON.stringify([cutMark.session,cutMark.viewId,cutMark.nodes.map(node=>node.id)])} nodes={cutMark.nodes}
-      layers={authoredConfig.layers.map(layer=>({id:layer.id,name:layer.name}))} initialLayerId={cutMark.initialLayerId}
+    {cutPanelOpen&&cutMark&&ws&&authoredConfig&&cutMark.session===draftSession&&<CutPastePanel
+      key={JSON.stringify([cutMark.session,ws.view.id,cutMark.nodes.map(node=>node.id)])} nodes={cutMark.nodes}
+      layers={authoredConfig.layers.map(layer=>({id:layer.id,name:layer.name}))} initialLayerId={ws.view.id===cutMark.viewId?cutMark.initialLayerId:authoringLayer?.id??authoredConfig.layers[0]?.id??''}
       onInvalidate={()=>{projectService.cancelCutPreview();cutPreviewSelection.current=undefined;}}
-      onPreview={async targets=>{
+      onPreview={async (targets,removeTransitions)=>{
         const selection=structuredClone(canvasSelectionRef.current);await liveQueue.current;
-        if(cutMark.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==cutMark.viewId||!sameValue(selection,canvasSelectionRef.current))
+        if(cutMark.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==ws.view.id||!sameValue(selection,canvasSelectionRef.current))
           throw Error('项目、视图或选择已变化，请重新预览。');
-        const result=await projectService.previewCut(cutMark.viewId,targets);
+        const result=await projectService.previewCut(ws.view.id,targets,removeTransitions);
         if(!sameValue(selection,canvasSelectionRef.current)){projectService.cancelCutPreview();throw Error('选择已变化，请重新预览。');}
         cutPreviewSelection.current=selection;return result;
       }} onConfirm={async preview=>{
         await liveQueue.current;
         if(!cutPreviewSelection.current||!sameValue(cutPreviewSelection.current,canvasSelectionRef.current)||
-          cutMark.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==cutMark.viewId)
+          cutMark.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==ws.view.id)
           throw Error('项目、视图或选择已变化，请重新预览。');
         if(writingWorkspace.current)throw Error('请等待当前操作完成。');
         writingWorkspace.current=true;clearTimeout(autoSaveTimer.current);
-        try{const result=await projectService.confirmCut(cutMark.viewId,preview,JSON.stringify(cutPreviewSelection.current));latestWorkspace.current=result.workspace;setWs(result.workspace);
+        try{const result=await projectService.confirmCut(ws.view.id,preview,JSON.stringify(cutPreviewSelection.current));latestWorkspace.current=result.workspace;setWs(result.workspace);
           setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
           setCutMark(undefined);setCutPanelOpen(false);setNotice('已粘贴，可撤销。');
         }finally{writingWorkspace.current=false;}

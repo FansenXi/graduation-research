@@ -101,6 +101,7 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
     return {renderId:edge.renderId,relationId:edge.relationId,endpointRenderIds:[edge.source,edge.target],
       viewId:edge.viewId,layerId:edge.layerId,displayId:edge.displayId,branchId:edge.branchId,role:edge.role,
       participantId:edge.participantId,nodeDisplayId:edge.nodeDisplayId,visualType:relation?.typeId??'unknown',
+      ...(edge.partial?{partial:structuredClone(edge.partial)}:{}),
       state:active?'active':'default',directed:rule?.directed??fallback.directed??false,line,
       dynamic:rule?.dynamic??fallback.dynamic??'none',priority:active?100:line==='dashed'?40:25};
   });

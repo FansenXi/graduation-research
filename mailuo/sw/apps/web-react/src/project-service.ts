@@ -88,7 +88,7 @@ export class ProjectService {
     if(this.#cutUncertain)throw Error('粘贴结果尚未确认，请重新打开项目。');
     if(!current||host.readOnly||!binding||binding.key!==host.cacheKey||binding.session.workspaceId!==current.id||this.#editing)
       throw Error('当前项目尚未准备好，请稍后重试。');
-    if(current.view.id!==viewId)throw Error('目前仅支持在同一视图内粘贴，请返回原视图。');
+    if(current.view.id!==viewId)throw Error('当前视图已变化，请重新操作。');
     const session=binding.session;
     if(!sameValue(await materializeWorkspace(current),session.workspace)||!await workspaceCacheMatches(choice.cacheKey,host.expectedWorkspace(choice.cacheKey))||
       !this.choiceCurrent(choice)||this.#history!==binding||binding.session!==session)
@@ -106,12 +106,11 @@ export class ProjectService {
       throw Error('项目或选择已变化，请重新剪切。');
     this.#cut={key:context.choice.cacheKey,sessionId:context.choice.sessionId,viewId,controller};return selection;
   }
-  async previewCut(viewId:string,targets:readonly CutPasteTarget[]):Promise<CutPastePreview>{
+  async previewCut(viewId:string,targets:readonly CutPasteTarget[],removeTransitions:readonly string[]=[]):Promise<CutPastePreview>{
     const context=await this.#cutContext(viewId),cut=this.#cut;
     if(!cut||cut.key!==context.choice.cacheKey||cut.sessionId!==context.choice.sessionId)throw Error('请先剪切节点显示。');
-    if(cut.viewId!==viewId)throw Error('目前仅支持在同一视图内粘贴，请返回原视图。');
     let result:CutPastePreview;
-    try{result=await cut.controller.preview({sessionKey:context.sessionKey,session:context.session,targets,requestId:crypto.randomUUID()});}
+    try{result=await cut.controller.preview({sessionKey:context.sessionKey,session:context.session,targetViewId:viewId,targets,removeTransitions,requestId:crypto.randomUUID()});}
     catch(error){
       if(error instanceof Error&&error.message.includes('history action made no change'))throw Error('位置没有变化，请调整位移或目标图层。');
       if(error instanceof Error&&/cut selection changed|cut record changed|selected display is missing/i.test(error.message))throw Error('剪切的节点或显示已变化，请重新剪切。');
@@ -126,14 +125,14 @@ export class ProjectService {
   }
   async confirmCut(viewId:string,preview:CutPastePreview,selectionKey:string):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
     const context=await this.#cutContext(viewId),cut=this.#cut;
-    if(!cut||cut.key!==context.choice.cacheKey||cut.sessionId!==context.choice.sessionId||cut.viewId!==viewId)
+    if(!cut||cut.key!==context.choice.cacheKey||cut.sessionId!==context.choice.sessionId)
       throw Error('剪切标记已变化，请重新剪切。');
     if(this.#host().selectionKey?.()!==selectionKey)throw Error('选择已变化，请重新预览。');
     this.#cutGuard={key:context.choice.cacheKey,sessionId:context.choice.sessionId,viewId,selectionKey};
     this.#editing=true;this.#mutation++;
     try{
       let result;
-      try{result=await cut.controller.commit({sessionKey:context.sessionKey,session:context.session,preview});}
+      try{result=await cut.controller.commit({sessionKey:context.sessionKey,session:context.session,targetViewId:viewId,preview});}
       catch(error){
         if(error instanceof Error&&error.message.includes('结果暂时无法确认')){this.#cutUncertain=true;this.#cutUncertainOwner=context.sessionKey;throw error;}
         if(error instanceof Error&&/stale|changed|变化|其他标签页/i.test(error.message))throw Error('工作区或选择已变化，请重新预览；剪切标记仍然保留。');

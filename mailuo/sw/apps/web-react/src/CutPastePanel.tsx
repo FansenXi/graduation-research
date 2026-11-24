@@ -4,13 +4,14 @@ import type {CutPastePreview,CutPasteTarget} from '../../../packages/workspace-c
 type Node={id:string;name:string;layerName:string;x:number;y:number};
 type Layer={id:string;name:string};
 type Props={nodes:readonly Node[];layers:readonly Layer[];initialLayerId:string;
-  onPreview:(targets:readonly CutPasteTarget[])=>Promise<CutPastePreview>;
+  onPreview:(targets:readonly CutPasteTarget[],removeTransitions:readonly string[])=>Promise<CutPastePreview>;
   onConfirm:(preview:CutPastePreview)=>Promise<void>;onInvalidate?:()=>void;/** Close the paste plan without discarding the cut mark. */ onCancel:()=>void;};
 
 /** Presentation only: the host owns the session, marked selection and publication. Remount when the mark changes. */
 export function CutPastePanel({nodes,layers,initialLayerId,onPreview,onConfirm,onInvalidate,onCancel}:Props){
   const [layer,setLayer]=useState(initialLayerId),[dx,setDx]=useState('0'),[dy,setDy]=useState('0');
-  const [keep,setKeep]=useState<Record<string,boolean>>({});
+  const [keep,setKeep]=useState<ReadonlySet<string>>(()=>new Set());
+  const [removeTransitions,setRemoveTransitions]=useState<ReadonlySet<string>>(()=>new Set());
   const [preview,setPreview]=useState<CutPastePreview>(),[needsPreview,setNeedsPreview]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false);
   const [blocked,setBlocked]=useState(false);
@@ -21,9 +22,11 @@ export function CutPastePanel({nodes,layers,initialLayerId,onPreview,onConfirm,o
     if(lock.current||!valid)return;lock.current=true;setBusy(true);setError('');
     try{
       const targets=nodes.map(node=>({id:node.id,targetLayerId:layer,x:node.x+Number(dx),y:node.y+Number(dy),
-        ...(keep[node.id]?{duplicate:'keep-both' as const}:{})}));
+        ...(keep.has(node.id)?{duplicate:'keep-both' as const}:{}),
+        ...(!preview?.crossView&&preview?.nodes.find(item=>item.operation.id===node.id)?.transitions.some(item=>removeTransitions.has(item.transitionId))
+          ?{removeTransitions:preview.nodes.find(item=>item.operation.id===node.id)!.transitions.filter(item=>removeTransitions.has(item.transitionId)).map(item=>item.transitionId)}:{})}));
       if(targets.some(target=>!Number.isFinite(target.x)||!Number.isFinite(target.y)))throw Error('目标位置必须是有限数值。');
-      setPreview(await onPreview(targets));setNeedsPreview(false);
+      setPreview(await onPreview(targets,[...removeTransitions]));setNeedsPreview(false);
     }catch(failure){setPreview(undefined);setError(failure instanceof Error?failure.message:String(failure));}
     finally{lock.current=false;setBusy(false);}
   }
@@ -38,7 +41,7 @@ export function CutPastePanel({nodes,layers,initialLayerId,onPreview,onConfirm,o
     <div className="form"><p>已选择 {nodes.length} 个节点显示。</p>
       <ul>{nodes.map(node=><li key={node.id}>{node.name} · {node.layerName}</li>)}</ul>
       <fieldset disabled={busy||blocked}>
-        <label className="field">目标图层<select value={layer} onChange={event=>{setLayer(event.target.value);setKeep({});invalidate();}}>
+        <label className="field">目标图层<select value={layer} onChange={event=>{setLayer(event.target.value);setKeep(new Set());setRemoveTransitions(new Set());invalidate();}}>
           {layers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
         <label className="field">水平位移<input type="number" value={dx} onChange={event=>{setDx(event.target.value);invalidate();}}/></label>
@@ -46,14 +49,25 @@ export function CutPastePanel({nodes,layers,initialLayerId,onPreview,onConfirm,o
       </fieldset>
       <button type="button" disabled={busy||blocked||!valid} onClick={()=>void runPreview()}>预览粘贴</button>
       {preview&&<section aria-label="粘贴预览">
-        <p>移动 {preview.nodes.length} 个节点显示，影响 {preview.relations.length} 条关系显示和 {preview.transitions.length} 个层间对应。</p>
+        <p>移动 {nodes.length} 个节点显示，影响 {preview.crossView?.relations.length??preview.relations.length} 条关系显示和 {preview.crossView?.transitions.length??preview.transitions.length} 个层间对应。</p>
+        {preview.crossView&&<p>目标图层的继承样式可能影响外观；共享对象和关系保持不变。</p>}
+        {preview.crossView?.relations.map(item=><div key={item.displayId}><p>{item.label}：{item.partial?'部分分支将迁入目标视图，其余分支保留原处。':'整处关系显示随所选节点迁移。'}{item.incomplete?' 此处原本就是部分关系。':''}</p><p>迁入：{item.moved.join('、')}{item.remaining.length?`；原处保留：${item.remaining.join('、')}`:''}</p></div>)}
+        {preview.crossView?.duplicates.map(item=><label className="field" key={item.nodeDisplayId}>{nodes.find(node=>node.id===item.nodeDisplayId)?.name??item.nodeDisplayId} 在目标视图已有显示
+          <select disabled={busy||blocked} value={keep.has(item.nodeDisplayId)?'keep-both':''} onChange={event=>{const selected=event.target.value==='keep-both';onInvalidate?.();setKeep(previous=>{const next=new Set(previous);if(selected)next.add(item.nodeDisplayId);else next.delete(item.nodeDisplayId);return next;});setNeedsPreview(true);}}>
+            <option value="">请选择</option><option value="keep-both">保留两次显示</option></select></label>)}
+        {preview.crossView?.transitions.map(item=><label className="field" key={item.id}>
+          <span>层间对应 {item.id}：{item.upperLayer} · {item.upperName}（{item.upperNodeDisplayId}） ↔ {item.lowerLayer} · {item.lowerName}（{item.lowerNodeDisplayId}）；{item.reason==='same-layer'?'移动后两端位于同一层。':'移动后两端不再属于同一视图。'}</span>
+          <input type="checkbox" disabled={busy||blocked} checked={removeTransitions.has(item.id)} onChange={event=>{const checked=event.target.checked;onInvalidate?.();setRemoveTransitions(previous=>{const next=new Set(previous);if(checked)next.add(item.id);else next.delete(item.id);return next;});setNeedsPreview(true);}}/>移除此对应并继续
+        </label>)}
         {preview.relations.map(item=><p key={item.displayId}>{String(item.relation.fields.alias??item.relation.typeId)}：{item.beforeLayerIds.map(id=>layers.find(layer=>layer.id===id)?.name??id).join('、')} → {item.afterLayerIds.map(id=>layers.find(layer=>layer.id===id)?.name??id).join('、')}</p>)}
         {preview.conflicts.map((conflict,index)=>conflict.kind==='duplicate-node-display'
           ?<label className="field" key={`${conflict.nodeDisplayId}:${index}`}>{nodes.find(node=>node.id===conflict.nodeDisplayId)?.name??conflict.nodeDisplayId} 在目标层已有显示
-            <select disabled={busy||blocked} value={keep[conflict.nodeDisplayId]?'keep-both':''} onChange={event=>{
-              onInvalidate?.();setKeep(previous=>({...previous,[conflict.nodeDisplayId]:event.target.value==='keep-both'}));setNeedsPreview(true);
+            <select disabled={busy||blocked} value={keep.has(conflict.nodeDisplayId)?'keep-both':''} onChange={event=>{
+              const selected=event.target.value==='keep-both';onInvalidate?.();setKeep(previous=>{const next=new Set(previous);if(selected)next.add(conflict.nodeDisplayId);else next.delete(conflict.nodeDisplayId);return next;});setNeedsPreview(true);
             }}><option value="">请选择</option><option value="keep-both">保留两次显示</option></select></label>
-          :<p role="alert" key={index}>{conflict.kind==='transition-same-layer'?'层间对应的两端会进入同一层，无法移动。':'目标图层不允许该跨层关系。'}</p>)}
+          :conflict.kind==='transition-same-layer'?<label className="field" key={index}>层间对应 {conflict.transitionId}{conflict.endpoints?.length?`：${conflict.endpoints.map(item=>`${item.layer} · ${item.name}（${item.id}）`).join(' ↔ ')}`:''} 的两端将进入同一层。
+            <input type="checkbox" disabled={busy||blocked} checked={removeTransitions.has(conflict.transitionId)} onChange={event=>{const checked=event.target.checked;onInvalidate?.();setRemoveTransitions(previous=>{const next=new Set(previous);if(checked)next.add(conflict.transitionId);else next.delete(conflict.transitionId);return next;});setNeedsPreview(true);}}/>移除此对应并继续</label>
+          :<p role="alert" key={index}>目标图层不允许该跨层关系。</p>)}
         {(!preview.canCommit||needsPreview)&&<p>调整选择后再次预览。</p>}
         <button type="button" className="primary" disabled={busy||blocked||!preview.canCommit||needsPreview} onClick={()=>void confirm()}>确认粘贴</button>
       </section>}

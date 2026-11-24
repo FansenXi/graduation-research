@@ -5,11 +5,12 @@ import {CutClipboardController,type CutPastePreview,type CutPasteTarget} from '.
 import type {PreparedHistoryAction,WorkspaceHistoryApi,WorkspaceSession,HistoryCommitResult} from './history-contract.js';
 import {sameValue} from './value-equality.js';
 import {digestHistoryRequest,inspectWorkspaceHistorySession} from './workspace-history.js';
+import {planCrossViewCut} from './cross-view-cut.js';
 
 type Context={sessionKey:string;session:WorkspaceSession};
-type PreviewInput=Context&{targets:readonly CutPasteTarget[];policy?:NodeDisplayMovePolicy;requestId:string};
+type PreviewInput=Context&{targets:readonly CutPasteTarget[];policy?:NodeDisplayMovePolicy;requestId:string;targetViewId?:string;removeTransitions?:readonly string[]};
 type Prepared={key:string;workspaceId:string;revision:number;workspace:WorkspaceSession['workspace'];generation:number;
-  history:PreparedHistoryAction;stage:ReturnType<CutClipboardController['stagePaste']>;projectId:string;graph:GraphSnapshot;sourceView:ViewEditor};
+  history:PreparedHistoryAction;stage?:ReturnType<CutClipboardController['stagePaste']>;projectId:string;graph:GraphSnapshot;sourceView:ViewEditor;crossView:boolean;targetViewId:string};
 
 /** Binds a cut mark to one opened project session and publishes a paste through unified history. */
 export class CutPasteHistoryController {
@@ -52,26 +53,42 @@ export class CutPasteHistoryController {
     try{
       const identity=this.identity!,source=await this.inputs(input,identity.viewId);
       const common={projectId:identity.projectId,workspaceVersion:'0.5.3',...source};
+      if(input.targetViewId&&input.targetViewId!==identity.viewId){
+        this.cutController.assertCurrent(common);
+        const selected=this.cutController.selection?.displayIds;
+        if(!selected||!Array.isArray(input.targets)||input.targets.length!==selected.length||input.targets.some(target=>!target||!selected.includes(target.id)))throw Error('目标与剪切标记不一致，请重新剪切。');
+        const plan=await planCrossViewCut(input.session.workspace,identity.viewId,input.targetViewId,input.targets,input.removeTransitions);
+        const {operations,...crossView}=plan,token={};
+        const result:CutPastePreview={token,nodes:[],relations:[],transitions:[],conflicts:[],uninspectedDisplayIds:[],canCommit:plan.canCommit,crossView};
+        if(plan.canCommit&&operations){
+          const history=await this.history.prepareHistoryAction(input.session,{workspaceId:input.session.workspaceId,
+            expectedRevision:input.session.revision,requestId:input.requestId,action:{kind:'edit',operations}});
+          this.prepared.set(token,{key:input.sessionKey,workspaceId:input.session.workspaceId,revision:input.session.revision,
+            workspace:structuredClone(input.session.workspace),generation,history,projectId:identity.projectId,graph:source.graph,sourceView:source.viewEditor,crossView:true,targetViewId:input.targetViewId});
+        }
+        return result;
+      }
       const result=this.cutController.previewPaste({...common,targets:input.targets,policy:input.policy});
       if(result.canCommit){
         const stage=this.cutController.stagePaste({...common,preview:result});
         const history=await this.history.prepareHistoryAction(input.session,{workspaceId:input.session.workspaceId,
           expectedRevision:input.session.revision,requestId:input.requestId,action:{kind:'edit',operations:[stage.command]}});
         this.prepared.set(result.token,{key:input.sessionKey,workspaceId:input.session.workspaceId,revision:input.session.revision,
-          workspace:structuredClone(input.session.workspace),generation,history,stage,projectId:identity.projectId,graph:source.graph,sourceView:source.viewEditor});
+          workspace:structuredClone(input.session.workspace),generation,history,stage,projectId:identity.projectId,graph:source.graph,sourceView:source.viewEditor,crossView:false,targetViewId:identity.viewId});
       }
       return result;
     }finally{this.busy=false;}
   }
-  async commit(input:Context&{preview:CutPastePreview}):Promise<HistoryCommitResult>{
+  async commit(input:Context&{preview:CutPastePreview;targetViewId?:string}):Promise<HistoryCommitResult>{
     if(this.busy)throw Error('cut operation is busy');this.check(input);
     const saved=input.preview?.token&&this.prepared.get(input.preview.token);
     if(!saved||saved.generation!==this.generation||saved.key!==input.sessionKey||saved.workspaceId!==input.session.workspaceId||
-      saved.revision!==input.session.revision||!sameValue(saved.workspace,input.session.workspace))throw Error('cut preview is stale or invalid');
+      saved.revision!==input.session.revision||saved.targetViewId!==(input.targetViewId??this.identity?.viewId)||!sameValue(saved.workspace,input.session.workspace))throw Error('cut preview is stale or invalid');
     this.busy=true;
     try{
       // Recheck dynamic move policy immediately before the authoritative publish.
-      this.cutController.stagePaste({projectId:saved.projectId,workspaceVersion:'0.5.3',viewEditor:saved.sourceView,graph:saved.graph,preview:input.preview});
+      if(saved.crossView)this.cutController.assertCurrent({projectId:saved.projectId,workspaceVersion:'0.5.3',viewEditor:saved.sourceView,graph:saved.graph});
+      else this.cutController.stagePaste({projectId:saved.projectId,workspaceVersion:'0.5.3',viewEditor:saved.sourceView,graph:saved.graph,preview:input.preview});
       let result:HistoryCommitResult;
       try{result=await this.history.commitHistoryAction(input.session,saved.history);}
       catch(error){
@@ -92,8 +109,8 @@ export class CutPasteHistoryController {
         else throw Error('粘贴结果暂时无法确认，请重新打开项目检查操作历史，暂勿重复粘贴。');
       }
       if(result.receipt.requestId!==saved.history.requestId)throw Error('粘贴结果暂时无法确认，请重新打开项目检查操作历史，暂勿重复粘贴。');
-      try{this.cutController.confirmPaste({projectId:saved.projectId,workspaceVersion:'0.5.3',viewEditor:saved.stage.viewEditor,
-        graph:saved.graph,receipt:saved.stage.receipt});}
+      try{if(saved.crossView)this.cutController.cancel();else this.cutController.confirmPaste({projectId:saved.projectId,workspaceVersion:'0.5.3',viewEditor:saved.stage!.viewEditor,
+        graph:saved.graph,receipt:saved.stage!.receipt});}
       catch(error){console.error('粘贴已提交，清除剪切标记时出现问题',error);this.cutController.cancel();}
       this.prepared.delete(input.preview.token);this.identity=undefined;this.generation++;
       return result;

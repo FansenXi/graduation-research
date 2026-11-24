@@ -167,7 +167,7 @@ async function sessionIsolation(p,input){
   await button(p.getByRole('region',{name:'选中节点操作'}),'剪切此显示').click();
   await button(p,'粘贴已剪切节点').waitFor();
   await p.getByLabel('当前视图',{exact:true}).selectOption('view:second');await button(p,'粘贴已剪切节点').click();
-  await p.getByRole('status').filter({hasText:'仅支持在同一视图'}).waitFor();assert.deepEqual(await state(p),before);
+  await p.getByRole('complementary',{name:'剪切并粘贴节点'}).waitFor();assert.deepEqual(await state(p),before);await button(p,'取消').click();
   await p.getByLabel('当前视图',{exact:true}).selectOption('view:layers');await button(p,'粘贴已剪切节点').click();
   await p.getByRole('complementary',{name:'剪切并粘贴节点'}).waitFor();await button(p,'取消').click();
   await button(p,'项目文件').click();const chosen=p.waitForEvent('filechooser');await button(p,'打开项目').click();

@@ -146,6 +146,8 @@ export interface ProjectedAuthoredHub extends ProjectedNode {
 }
 export interface ProjectedAuthoredBranch extends ProjectedEdge {
   viewId:string;layerId:string;displayId:string;branchId:string;role:string;participantId:ID;nodeDisplayId:string;
+  /** Transient projection state; omitted when all participants of this display are visible. */
+  partial?:{missing:{role:string;participantId:ID}[]};
 }
 export interface AuthoredGraphProjection extends GraphProjection {
   nodes:(ProjectedAuthoredNode|ProjectedAuthoredHub)[];
