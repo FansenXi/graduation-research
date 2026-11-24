@@ -11,7 +11,7 @@ export interface SourceEntity {id:ID;[key:string]:unknown;}
 export interface ShardDescriptor {path:string;kind:'record'|'relation'|'source';count:number;sha256:string;}
 export interface DatasetManifest {format:'mailuo-pack';formatVersion:string;id:string;version:string;files:ShardDescriptor[];indexes:{recordId:string};schemas:string[];views:string[];organization?:string[];contexts?:string[];}
 export interface PackReader {getRecords():Promise<RecordEntity[]>;getRecord(id:ID):Promise<RecordEntity|null>;getRelations(ids?:ID[]):Promise<RelationEntity[]>;getSources():Promise<SourceEntity[]>;}
-export type FieldValueType='string'|'text'|'number'|'boolean'|'date-range'|'enum'|'record-reference'|'source-reference'|'array'|'object'|'quantity';
+export type FieldValueType='string'|'text'|'number'|'boolean'|'date-range'|'enum'|'record-reference'|'source-reference'|'source-reference-list'|'array'|'object'|'quantity';
 export interface FieldDefinition {id:string;label?:string;dataType:string;required?:boolean;defaultValue?:unknown;validation?:{min?:number;max?:number;minLength?:number;maxLength?:number;choices?:unknown[]};presentation?:{editorId?:string;rendererId?:string;group?:string;order?:number};}
 export interface TypeDefinition {id:string;version:number;label?:string;fields:FieldDefinition[];}
 export interface RelationTypeDefinition {id:string;version:number;label?:string;roles:Record<string,{min:number;max?:number;allowedTypes?:string[];label?:string}>;fields:FieldDefinition[];}

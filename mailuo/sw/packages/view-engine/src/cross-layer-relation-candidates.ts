@@ -151,14 +151,9 @@ function relationIssue(relation:RelationEntity,key:string,graph:CrossLayerRelati
   }
   const type=schema.getRelationType(relation.typeId);
   if(!type)return {reason:'relation-invalid',detail:`unknown relation type ${relation.typeId}`};
-  try {
-    const validation=schema.validateRelation(relation,graph.records,{allowIncomplete});
-    if(!validation.ok)return {reason:'relation-invalid',detail:validation.errors.join('; ')};
-  }catch(error){return {reason:'relation-invalid',detail:message(error)};}
   for(const field of type.fields??[]){
-    // The history-domain schema declares this established source-ID list as a generic array.
-    // Other array fields do not acquire reference semantics from their contents.
-    if(sourceReferenceKind(field,relation.typeId)==='list'){
+    // Ordinary arrays do not acquire reference semantics from their contents.
+    if(sourceReferenceKind(field)==='list'){
       const sourceIds=relation.fields[field.id];
       if(sourceIds===undefined||sourceIds===null)continue;
       if(!Array.isArray(sourceIds))return {reason:'relation-invalid',detail:`invalid source-reference ${field.id}`};
@@ -176,6 +171,10 @@ function relationIssue(relation:RelationEntity,key:string,graph:CrossLayerRelati
     const target=field.dataType==='source-reference'?graph.sources.get(value):graph.records.get(value);
     if(!target||target.id!==value)return {reason:'relation-invalid',detail:`missing ${field.dataType} ${field.id}: ${value}`};
   }
+  try {
+    const validation=schema.validateRelation(relation,graph.records,{allowIncomplete});
+    if(!validation.ok)return {reason:'relation-invalid',detail:validation.errors.join('; ')};
+  }catch(error){return {reason:'relation-invalid',detail:message(error)};}
   return;
 }
 

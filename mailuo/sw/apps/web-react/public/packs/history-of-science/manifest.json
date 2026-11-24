@@ -46,7 +46,7 @@
       "path": "data/relations/all.jsonl",
       "kind": "relation",
       "count": 94,
-      "sha256": "b7b13407ee033ece7abbaa6896f32731d60918f62ec148f7a0272b8e8d6bd05c"
+      "sha256": "80391770a15737886797169594313885f65a875fc3872a6fc4a75aaf1e7e6758"
     },
     {
       "path": "data/sources/all.jsonl",

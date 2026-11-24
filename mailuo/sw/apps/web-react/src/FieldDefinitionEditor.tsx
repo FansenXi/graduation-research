@@ -2,7 +2,7 @@ import type {FieldDefinition} from '../../../packages/core-model/src/index.js';
 
 export type EditableField=FieldDefinition&{key:number};
 const fieldKinds=[['string','短文本'],['text','长文本'],['number','数字'],['boolean','是／否'],
-  ['source-reference','来源引用'],['record-reference','记录引用']];
+  ['source-reference','来源引用'],['source-reference-list','多个来源引用'],['record-reference','记录引用']];
 
 export function completeFields(fields:readonly EditableField[]):FieldDefinition[]{
   return fields.map(field=>{

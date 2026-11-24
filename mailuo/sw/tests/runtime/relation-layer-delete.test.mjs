@@ -21,7 +21,7 @@ function workspace({shared=false}={}){
     {displayId:'display:letter:letters',style:{color:'#123456'},branches:[{branchId:'recipient',style:{name:'收信'}}]},
     ...(shared?[{displayId:'display:letter:people',style:{color:'#654321'}}]:[])]}};
   w.sources.push({id:'source:extra',title:'补充来源'});
-  w.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'array'});
+  w.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'source-reference-list'});
   w.relations[0].fields.source_ids=['source:letter','source:extra'];
   w.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'证据'}]}];
   w.citations=[{id:'citation:r',target:{kind:'relation',id:'relation:letter'},
@@ -64,6 +64,7 @@ test('deleting an unshared relation removes its current-layer displays and direc
 
 test('a custom same-name array is not reported as a source in deletion preview',async()=>{
   const before=workspace();before.schema.relationTypes[0].id='custom.link';before.relations[0].typeId='custom.link';
+  before.schema.relationTypes[0].fields.find(field=>field.id==='source_ids').dataType='array';
   const original=structuredClone(before),plan=await commands.previewRelationLayerDeletion(before,operation);
   assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
   assert.deepEqual(plan.preservedSources.map(item=>item.id),['source:letter']);

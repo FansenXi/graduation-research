@@ -123,7 +123,7 @@ function parseFieldValue(field:FieldDefinition,raw:string):unknown{
   switch(field.dataType){
     case 'number':{const n=Number(raw);if(!Number.isFinite(n))throw Error(`${field.id} 必须为数字`);return n;}
     case 'boolean':return raw==='true';
-    case 'array':case 'object':case 'quantity':case 'date-range':return JSON.parse(raw);
+    case 'source-reference-list':case 'array':case 'object':case 'quantity':case 'date-range':return JSON.parse(raw);
     default:return raw;
   }
 }
@@ -146,6 +146,21 @@ function FieldInput({field,value,onChange,references,onFocus,onBlur,onCompositio
   references?:readonly ReferenceOption[];onFocus?:()=>void;onBlur?:()=>void;onCompositionStart?:()=>void;onCompositionEnd?:(value:string)=>void}){
   const id=`field-${field.id}`;
   const composing=useRef(false);
+  if(field.dataType==='source-reference-list'){
+    let selected:unknown;
+    try{selected=value.trim()?JSON.parse(value):[];}catch{selected=undefined;}
+    if(!Array.isArray(selected)||selected.some(item=>typeof item!=='string'||!item.trim()))
+      return <div className="field"><span>{field.label??field.id}</span><p role="alert">来源列表格式无效，请先清空后重新选择。</p>
+        <button type="button" onClick={()=>onChange('[]')}>清空无效列表</button></div>;
+    const ids=selected as string[],options=references??[];
+    return <fieldset className="field"><legend>{field.label??field.id}{field.required?' *':''}</legend>
+      <ol>{ids.map((sourceId,index)=><li key={`${index}:${sourceId}`}>
+        {options.find(option=>option.id===sourceId)?.label??`找不到来源：${sourceId}`}{' '}
+        <button type="button" aria-label={`移除${field.label??field.id}第 ${index+1} 个来源`} onClick={()=>onChange(JSON.stringify(ids.filter((_,i)=>i!==index)))}>移除</button>
+      </li>)}</ol>
+      <ReferenceSelect id={id} label={`添加${field.label??field.id}`} value="" options={options} placeholder="选择来源" onChange={sourceId=>{if(sourceId)onChange(JSON.stringify([...ids,sourceId]));}}/>
+    </fieldset>;
+  }
   if(references)return <ReferenceSelect id={id} label={`${field.label??field.id}${field.required?' *':''}`} value={value} options={references} onChange={onChange}/>;
   return <label className="field" htmlFor={id}><span>{field.label??field.id}{field.required?' *':''}</span>
     {field.dataType==='boolean'?<select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">未设置</option><option value="true">是</option><option value="false">否</option></select>
@@ -1204,7 +1219,7 @@ function App(){
         const label=name||'未命名记录';
         const type=recordTypes.get(record.typeId);
         const details=(type?.fields??[]).flatMap(field=>{
-          if(field.dataType==='record-reference'||field.dataType==='source-reference')return [];
+          if(field.dataType==='record-reference'||field.dataType==='source-reference'||field.dataType==='source-reference-list')return [];
           const value=referenceText(record.fields[field.id],48);
           return value&&value!==label?[value]:[];
         });
@@ -1216,6 +1231,7 @@ function App(){
   const referenceRecordNames=useMemo(()=>new Map(fieldReferences['record-reference'].map(option=>[option.id,option.label])),[fieldReferences]);
   const referenceSourceNames=useMemo(()=>new Map(fieldReferences['source-reference'].map(option=>[option.id,option.label])),[fieldReferences]);
   function referencesFor(field:FieldDefinition){
+    if(field.dataType==='source-reference-list')return fieldReferences['source-reference'];
     if(field.dataType==='source-reference'||field.dataType==='record-reference')return fieldReferences[field.dataType];
   }
   const relationRolePick=mode==='relation'&&activeRelationRole!==null

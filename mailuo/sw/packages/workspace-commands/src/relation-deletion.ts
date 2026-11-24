@@ -102,7 +102,7 @@ export async function previewRelationDeletion(input:unknown,operation:RelationDe
   }
   const preservedSources=new Set(citations.flatMap(c=>[c.locator,c.originalLocator,...(Array.isArray(c.history)?c.history:[])]
     .flatMap(l=>object(l)&&nonempty(l.sourceId)?[l.sourceId]:[])));
-  for(const id of declaredSourceIds(relation.fields,decoded.editor.schema.getRelationType(relation.typeId)?.fields??[],relation.typeId))preservedSources.add(id);
+  for(const id of declaredSourceIds(relation.fields,decoded.editor.schema.getRelationType(relation.typeId)?.fields??[]))preservedSources.add(id);
   const preservedSourceIds=[...preservedSources];
   if(!local){
     try{decoded.editor.transact([{type:'relation.delete',id:relationId,expectedRevision:op.expectedRelationRevision}]);}

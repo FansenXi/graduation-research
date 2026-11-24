@@ -47,7 +47,7 @@ async function makePlan(workspace,target=newTarget){
 
 test('declared history sources survive same-project copy and a missing source blocks its preview',async()=>{
   const before=sample();before.schema.relationTypes[0].id='history.rel.correspondence';
-  before.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'array'});
+  before.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'source-reference-list'});
   for(const relation of before.relations)relation.typeId='history.rel.correspondence';
   before.sources.push({id:'source:extra',title:'补充来源'});
   before.relations[0].fields.source_ids=['source:letter','source:extra'];

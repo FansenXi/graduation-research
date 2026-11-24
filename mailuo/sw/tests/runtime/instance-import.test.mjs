@@ -7,7 +7,7 @@ const base={format:'mailuo-workspace',formatVersion:'0.5.2',exchange:{format:'ma
   schema:{recordTypes:[{id:'person',version:1,fields:[{id:'name',dataType:'string'},{id:'friend',dataType:'record-reference'},
     {id:'evidence',dataType:'source-reference'},{id:'note',dataType:'string'}]}],
   relationTypes:[{id:'history.rel.test',version:1,roles:{source:{min:1,max:1,allowedTypes:['person']},target:{min:1,max:1,allowedTypes:['person']}},
-    fields:[{id:'description',dataType:'text'},{id:'source_ids',dataType:'array'},{id:'source_id',dataType:'source-reference'}]}]},
+    fields:[{id:'description',dataType:'text'},{id:'source_ids',dataType:'source-reference-list'},{id:'source_id',dataType:'source-reference'}]}]},
   records:[{id:'a',typeId:'person',schemaVersion:1,fields:{name:'旧甲'}},{id:'b',typeId:'person',schemaVersion:1,fields:{name:'旧乙'}}],
   relations:[{id:'r',typeId:'history.rel.test',schemaVersion:1,roles:{source:['a'],target:['b']},fields:{description:'旧关系',source_ids:['s'],source_id:'s'}}],
   sources:[{id:'s',title:'旧来源',uri:'https://example.test/original'}],views:[]};
@@ -68,6 +68,7 @@ test('outside references, invalid lists, missing and incompatible types reject w
 test('only declared history lists are source references, optional lists retain their values',async()=>{
   const custom=structuredClone(base),payload=structuredClone(input);
   custom.schema.relationTypes[0].id='custom.link';custom.relations[0].typeId='custom.link';
+  custom.schema.relationTypes[0].fields.find(field=>field.id==='source_ids').dataType='array';
   custom.schema.relationTypes[0].fields.push({id:'evidence',dataType:'array'});
   payload.relations[0].typeId='custom.link';payload.relations[0].fields.evidence=[{sourceId:'s',locator:'p.1'}];
   const e=await editor(custom),before=e.exportSession();

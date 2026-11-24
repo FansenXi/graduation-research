@@ -22,7 +22,7 @@ async function run(){
   fixture.schema.recordTypes[0].fields.push({id:'friend',label:'同伴',dataType:'record-reference'},
     {id:'evidence',label:'依据',dataType:'source-reference'},{id:'note',label:'说明',dataType:'string'});
   fixture.schema.relationTypes[0].id='history.rel.test';fixture.relations[0].typeId='history.rel.test';
-  fixture.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'array'});
+  fixture.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'source-reference-list'});
   const source={sources:[{id:'source:letter',title:'导入来源',uri:'https://example.test/source'}],
     records:[{id:'person:a',typeId:'fixture.person',schemaVersion:1,fields:{name:'导入甲',friend:'person:b',evidence:'source:letter',note:'person:b'}},
       {id:'person:b',typeId:'fixture.person',schemaVersion:1,fields:{name:'导入乙'}}],

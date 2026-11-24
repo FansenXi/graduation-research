@@ -17,7 +17,7 @@ async function workspace({shared=true,pending=false}={}){
     {displayId:'display:letter:letters',style:{color:'#123456'},branches:[{branchId:'recipient',style:{name:'收信'}}]},
     ...(shared?[{displayId:'display:letter:people',style:{color:'#654321'}}]:[])]}};
   value.sources.push({id:'source:extra',title:'补充来源'});
-  value.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'array'});
+  value.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'source-reference-list'});
   value.relations[0].fields.source_ids=['source:letter','source:extra'];
   value.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'证据'}]}];
   value.citations=[{id:'citation:r',target:{kind:'relation',id:'relation:letter'},

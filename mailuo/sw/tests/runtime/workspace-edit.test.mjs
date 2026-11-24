@@ -87,7 +87,7 @@ assert.throws(()=>executeGraphBatch(editor,[operations[0],badRelation]),/danglin
 assert.deepEqual(editor.exportSession(),before,'a later invalid graph operation rolls back the batch and its history');
 const missingSource={...operations[2],value:{...operations[2].value,
   fields:{...operations[2].value.fields,source_id:'src:missing'}}};
-assert.throws(()=>executeGraphBatch(editor,[operations[0],missingSource]),/relation r: dangling source source_id: src:missing/);
+assert.throws(()=>executeGraphBatch(editor,[operations[0],missingSource]),/relation r: source_id: 找不到来源 src:missing/);
 assert.deepEqual(editor.exportSession(),before,'failed relation evidence leaves earlier operations and history intact');
 assert.throws(()=>executeGraphBatch(editor,[operations[0],{type:'unrecognized',value:{id:'x'}}]),/not supported/);
 assert.deepEqual(editor.exportSession(),before,'unknown operations fail before changing state');

@@ -122,13 +122,13 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
     removedCitationIndexes.add(index);
   }
   const relevantSourceIds=new Set(citations.flatMap(item=>item.sourceIds));
-  const collectSources=(fields:readonly {id:string;dataType:string}[],values:Record<string,unknown>,relationTypeId?:string)=>{
-    for(const id of declaredSourceIds(values,fields,relationTypeId))relevantSourceIds.add(id);
+  const collectSources=(fields:readonly {id:string;dataType:string}[],values:Record<string,unknown>)=>{
+    for(const id of declaredSourceIds(values,fields))relevantSourceIds.add(id);
   };
   collectSources(schema.getRecordType(record.typeId)?.fields??[],record.fields);
   for(const effect of relations){
     const relation=graph.relations.get(effect.relationId);
-    if(relation)collectSources(schema.getRelationType(relation.typeId)?.fields??[],relation.fields,relation.typeId);
+    if(relation)collectSources(schema.getRelationType(relation.typeId)?.fields??[],relation.fields);
   }
   const preservedSources=[...relevantSourceIds].map(id=>({id,label:graph.sources.has(id)?label(graph.sources.get(id)?.title,id):`找不到来源：${id}`}));
   if(input.contexts!==undefined){

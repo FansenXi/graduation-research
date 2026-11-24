@@ -31,16 +31,16 @@ function mapped(mapping:ReadonlyMap<string,string>,value:unknown,at:string,optio
   return target;
 }
 
-/** Rewrite only references declared by the schema or by the history-domain list contract. */
+/** Rewrite only references declared by the schema. */
 export function rewriteDeclaredInstanceFields(fields:Record<string,unknown>,definitions:readonly FieldDefinition[],
-  maps:DeclaredReferenceMaps,options:{owner:string;relationTypeId?:string}):Record<string,unknown>{
+  maps:DeclaredReferenceMaps,options:{owner:string}):Record<string,unknown>{
   const result=structuredClone(fields);
   for(const field of definitions){
     if(!Object.hasOwn(result,field.id))continue;
     const at=`${options.owner}.${field.id}`;
     if(field.dataType==='record-reference')result[field.id]=mapped(maps.records,result[field.id],at,true);
-    else if(sourceReferenceKind(field,options.relationTypeId)==='single')result[field.id]=mapped(maps.sources,result[field.id],`${at} 来源`,true);
-    else if(sourceReferenceKind(field,options.relationTypeId)==='list'){
+    else if(sourceReferenceKind(field)==='single')result[field.id]=mapped(maps.sources,result[field.id],`${at} 来源`,true);
+    else if(sourceReferenceKind(field)==='list'){
       const value=result[field.id];
       if(value===null||value===undefined)continue;
       if(!Array.isArray(value))throw Error(`${at} 必须是来源 ID 字符串数组`);

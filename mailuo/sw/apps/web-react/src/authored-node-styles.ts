@@ -53,7 +53,9 @@ export function readableNodeResolution(resolution:ResolvedNodeStyle,graph:GraphS
   const fields=label.fields.map(field=>{
     if(field.fallbackUsed)return field;
     const dataType=type?.fields.find(item=>item.id===field.fieldId)?.dataType;
-    const value=dataType==='record-reference'?references.recordName(field.value):
+    const raw=record.fields[field.fieldId];
+    const value=dataType==='source-reference-list'&&Array.isArray(raw)?raw.map(id=>typeof id==='string'?references.sourceName(id):String(id)).join('、'):
+      dataType==='record-reference'?references.recordName(field.value):
       dataType==='source-reference'?references.sourceName(field.value):field.value;
     return value===field.value?field:{...field,value};
   });

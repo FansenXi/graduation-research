@@ -208,7 +208,7 @@ function scalarLabel(value:unknown):string|undefined{
   return typeof value==='string'?value:typeof value==='boolean'||typeof value==='number'&&Number.isFinite(value)?String(value):undefined;
 }
 function labelFieldValue(raw:unknown,dataType:string|undefined):string|undefined{
-  if(dataType==='array'){
+  if(dataType==='array'||dataType==='source-reference-list'){
     if(!Array.isArray(raw))return;
     const items=raw.map(scalarLabel);
     if(items.some(value=>value===undefined||value===''))return;

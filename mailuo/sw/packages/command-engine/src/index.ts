@@ -18,31 +18,31 @@ export interface WorkingState {snapshot:GraphSnapshot;schema:SchemaRegistry;}
 const copy=<T>(value:T):T=>structuredClone(value);
 export function cloneSnapshot(s:GraphSnapshot):GraphSnapshot{return {records:new Map([...s.records].map(([k,v])=>[k,copy(v)])),relations:new Map([...s.relations].map(([k,v])=>[k,copy(v)])),sources:new Map([...s.sources].map(([k,v])=>[k,copy(v)])),revision:s.revision};}
 export function blankSnapshot():GraphSnapshot {return {records:new Map(),relations:new Map(),sources:new Map(),revision:0};}
-function checkFieldReferences(snapshot:GraphSnapshot,kind:'record'|'relation',entity:RecordEntity|RelationEntity,fields:readonly FieldDefinition[]){
+function checkFieldReferences(snapshot:GraphSnapshot,kind:'record'|'relation',entity:RecordEntity|RelationEntity,fields:readonly FieldDefinition[],checkSources:boolean){
   for(const field of fields){
     const value=entity.fields[field.id];
     if(value===null||value===undefined||value==='')continue;
     if(field.dataType==='record-reference'&&!snapshot.records.has(String(value))){
       throw Error(`${kind} ${entity.id}: dangling reference ${field.id}: ${value}`);
     }
-    if(field.dataType==='source-reference'&&!snapshot.sources.has(String(value))){
-      throw Error(`${kind} ${entity.id}: dangling source ${field.id}: ${value}`);
-    }
   }
+  // An opened workspace may contain unresolved list entries; authoring validates
+  // changes to them separately and previews report unresolved references.
+  if(checkSources){const issues=sourceReferenceIssues(entity.fields,fields.filter(field=>sourceReferenceKind(field)==='single'),snapshot.sources);if(issues.length)throw Error(`${kind} ${entity.id}: ${issues.join('; ')}`);}
 }
 function checkedRevision(value:number):number{
   if(!Number.isSafeInteger(value)||value<0)throw Error('invalid workspace revision');
   return value;
 }
 /** Validate typed field references after record and relation schemas have been validated. */
-export function validateGraphFieldReferences(snapshot:GraphSnapshot,schema:SchemaRegistry):void {
+export function validateGraphFieldReferences(snapshot:GraphSnapshot,schema:SchemaRegistry,options:{skipSources?:boolean}={}):void {
   for(const record of snapshot.records.values()){
     const type=schema.getRecordType(record.typeId)!;
-    checkFieldReferences(snapshot,'record',record,type.fields);
+    checkFieldReferences(snapshot,'record',record,type.fields,!options.skipSources);
   }
   for(const relation of snapshot.relations.values()){
     const type=schema.getRelationType(relation.typeId)!;
-    checkFieldReferences(snapshot,'relation',relation,type.fields??[]);
+    checkFieldReferences(snapshot,'relation',relation,type.fields??[],!options.skipSources);
   }
 }
 export class WorkspaceEditor {
@@ -173,18 +173,21 @@ export class WorkspaceEditor {
     // Validate complete resulting graph, not intermediate operation order.
     for(const r of draft.snapshot.records.values()){const v=draft.schema.validateRecord(r);if(!v.ok)throw Error(`record ${r.id}: ${v.errors.join('; ')}`);}
     for(const r of draft.snapshot.relations.values()){const v=draft.schema.validateRelation(r,draft.snapshot.records,{allowIncomplete:this.options.allowIncompleteRelations});if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);}
-    validateGraphFieldReferences(draft.snapshot,draft.schema);
-    // Validate newly authored lists without blocking an unrelated edit of a relation
-    // whose pre-existing source list requires repair.
-    for(const op of operations)if(op.type==='relation.upsert'||op.type==='relation.copy-incomplete'){
-      const id=op.type==='relation.upsert'?op.value.id:op.id,r=draft.snapshot.relations.get(id);
-      if(!r)continue;
-      const previous=this.state.snapshot.relations.get(id);
-      const fields=(draft.schema.getRelationType(r.typeId)?.fields??[]).filter(field=>
-        sourceReferenceKind(field,r.typeId)==='list'&&(!previous||previous.typeId!==r.typeId||
+    validateGraphFieldReferences(draft.snapshot,draft.schema,{skipSources:true});
+    // Existing unresolved source references do not block unrelated edits, but
+    // every newly authored or changed source field must resolve in this batch.
+    for(const kind of ['record','relation'] as const){
+      const entries=kind==='record'?draft.snapshot.records:draft.snapshot.relations;
+      for(const [id,r] of entries){
+        const previous=kind==='record'?this.state.snapshot.records.get(id):this.state.snapshot.relations.get(id);
+        const type=kind==='record'?draft.schema.getRecordType(r.typeId):draft.schema.getRelationType(r.typeId);
+        const oldType=previous&&(kind==='record'?this.state.schema.getRecordType(previous.typeId):this.state.schema.getRelationType(previous.typeId));
+        const fields=(type?.fields??[]).filter(field=>!!sourceReferenceKind(field)&&(!previous||previous.typeId!==r.typeId||
+          oldType?.fields.find(old=>old.id===field.id)?.dataType!==field.dataType||
           JSON.stringify(previous.fields[field.id])!==JSON.stringify(r.fields[field.id])));
-      const issues=sourceReferenceIssues(r.fields,fields,draft.snapshot.sources,r.typeId);
-      if(issues.length)throw Error(`relation ${id}: ${issues.join('; ')}`);
+        const issues=sourceReferenceIssues(r.fields,fields,draft.snapshot.sources);
+        if(issues.length)throw Error(`${kind} ${id}: ${issues.join('; ')}`);
+      }
     }
     const revision=checkedRevision(this.latestRevision+1);
     this.past.push(this.state);this.future=[];draft.snapshot.revision=revision;this.state=draft;

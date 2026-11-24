@@ -1,17 +1,17 @@
 import type {FieldDefinition} from './index.js';
 
-/** A generic array does not declare references, except for the established history relation contract. */
-export function sourceReferenceKind(field:FieldDefinition, relationTypeId?:string):'single'|'list'|undefined {
+/** Only a field's declared type gives its value source-reference semantics. */
+export function sourceReferenceKind(field:FieldDefinition):'single'|'list'|undefined {
   if(field.dataType==='source-reference')return 'single';
-  if(relationTypeId?.startsWith('history.rel.')&&field.id==='source_ids'&&field.dataType==='array')return 'list';
+  if(field.dataType==='source-reference-list')return 'list';
   return undefined;
 }
 
 /** Read only declared IDs; callers that need a complete reference validate values and existence separately. */
-export function declaredSourceIds(fields:Record<string,unknown>,definitions:readonly FieldDefinition[],relationTypeId?:string):string[] {
+export function declaredSourceIds(fields:Record<string,unknown>,definitions:readonly FieldDefinition[]):string[] {
   const ids:string[]=[];
   for(const field of definitions){
-    const value=fields[field.id],kind=sourceReferenceKind(field,relationTypeId);
+    const value=fields[field.id],kind=sourceReferenceKind(field);
     if(kind==='single'&&typeof value==='string'&&value.trim())ids.push(value);
     if(kind==='list'&&Array.isArray(value))for(const id of value)if(typeof id==='string'&&id.trim())ids.push(id);
   }
@@ -19,10 +19,10 @@ export function declaredSourceIds(fields:Record<string,unknown>,definitions:read
 }
 
 /** Diagnose declared references without changing or rejecting an already opened workspace. */
-export function sourceReferenceIssues(fields:Record<string,unknown>,definitions:readonly FieldDefinition[],sources:ReadonlyMap<string,unknown>,relationTypeId?:string):string[] {
+export function sourceReferenceIssues(fields:Record<string,unknown>,definitions:readonly FieldDefinition[],sources:ReadonlyMap<string,unknown>):string[] {
   const issues:string[]=[];
   for(const field of definitions){
-    const kind=sourceReferenceKind(field,relationTypeId),value=fields[field.id];
+    const kind=sourceReferenceKind(field),value=fields[field.id];
     if(!kind||value===undefined||value===null||kind==='single'&&value==='')continue;
     if(kind==='list'&&!Array.isArray(value)){issues.push(`${field.id}: 来源列表格式无效`);continue;}
     const values=kind==='list'?value as unknown[]:[value];

@@ -21,7 +21,7 @@ export function collectRelationEvidence(relation:RelationEntity,type:RelationTyp
   const sourceIds=new Set<string>();
   const locators=new Set<string>();
   function cite(id:unknown){if(typeof id==='string'&&id)sourceIds.add(id);}
-  declaredSourceIds(relation.fields,type?.fields??[],relation.typeId).forEach(cite);
+  declaredSourceIds(relation.fields,type?.fields??[]).forEach(cite);
   for(const document of contexts)for(const claim of document.claims){
     if(!claim.evidence.relationIds.includes(relation.id))continue;
     claim.evidence.sourceIds.forEach(cite);
@@ -47,7 +47,7 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
   const description=relation.fields.description;
   const additionalFields=(type?.fields??[]).flatMap(field=>{
     const value=relation.fields[field.id];
-    if(sourceReferenceKind(field,relation.typeId))return [];
+    if(sourceReferenceKind(field))return [];
     if(Array.isArray(value)||value&&typeof value==='object')return [{id:field.id,label:field.label??field.id,value:JSON.stringify(value)}];
     if(['description',presentation.evidencePolicy.relationStatusField].includes(field.id))return [];
     if(field.dataType==='record-reference'&&typeof value==='string'&&value)return [{id:field.id,label:field.label??field.id,value:recordName(value)}];

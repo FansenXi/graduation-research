@@ -13,6 +13,12 @@ const manifest = load('manifest.json');
 const index = load(manifest.indexes.recordId);
 const schema = load(manifest.schemas[0]);
 const view = load(manifest.views[0]);
+// Research contexts are maintained separately from the generated seed corpus.
+// Preserve their manifest entries and projection when regenerating the pack.
+const seedManifest=JSON.parse(readFileSync(join(root,'domain-packs/history-seed/manifest.json'),'utf8'));
+const seedView=JSON.parse(readFileSync(join(root,'domain-packs/history-seed',manifest.views[0]),'utf8'));
+if(seedManifest.contexts!==undefined)manifest.contexts=structuredClone(seedManifest.contexts);
+if(seedView.contextProjection!==undefined)view.contextProjection=structuredClone(seedView.contextProjection);
 // The seed corpus has its own existing overview policy. Keep base-pack additions
 // such as archival lineages and expansion rules out of this generated pack.
 delete manifest.organization;
@@ -53,7 +59,7 @@ function record(id, name, date, type, domain, tier) {
     fields: {name, date_hint: date, domain, tier, review: 'candidate'}};
 }
 function relation(id, from, to, type, status, description, sourceIds, layer = 'micro') {
-  return {id, typeId: 'history.rel.' + type, schemaVersion: 1,
+  return {id, typeId: 'history.rel.' + type, schemaVersion: 2,
     roles: {source: [from], target: [to]}, fields: {description, layer, status, source_ids: sourceIds}};
 }
 schema.recordTypes.push({...schema.recordTypes.find(t => t.id === 'history.research_practice'), id: 'history.research_problem', label: '研究问题'});

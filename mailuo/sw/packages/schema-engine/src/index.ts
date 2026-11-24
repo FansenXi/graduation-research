@@ -1,5 +1,5 @@
 import type {DomainSchema,RecordEntity,RelationEntity,RelationCompletion,ValidationResult,FieldDefinition,TypeDefinition,RelationTypeDefinition,PresentationBag} from '../../core-model/src/index.js';
-const known=new Set(['string','text','number','boolean','date-range','enum','record-reference','source-reference','array','object','quantity']);
+const known=new Set(['string','text','number','boolean','date-range','enum','record-reference','source-reference','source-reference-list','array','object','quantity']);
 const validId=(id:string)=>/^[a-zA-Z][\w.:-]*$/.test(id);
 function validField(f:FieldDefinition):string[]{const e:string[]=[];if(!validId(f.id))e.push(`invalid field id ${f.id}`);if(!known.has(f.dataType))e.push(`unknown field type ${f.dataType}`);return e;}
 function fieldErrors(f:FieldDefinition,value:unknown):string[]{
@@ -15,6 +15,7 @@ function fieldErrors(f:FieldDefinition,value:unknown):string[]{
   }
   if(t==='number')return check(typeof value==='number'&&Number.isFinite(value)&&(f.validation?.min===undefined||value>=f.validation.min)&&(f.validation?.max===undefined||value<=f.validation.max),'invalid number or range');
   if(t==='boolean')return check(typeof value==='boolean','expected boolean');
+  if(t==='source-reference-list')return check(Array.isArray(value)&&value.every(id=>typeof id==='string'&&!!id.trim()&&id.trim()===id),'expected array of source IDs');
   if(t==='array')return check(Array.isArray(value),'expected array');
   if(t==='object')return check(typeof value==='object'&&!Array.isArray(value)&&value!==null,'expected object');
   if(t==='quantity')return check(typeof value==='object'&&value!==null&&Number.isFinite((value as {value?:number}).value)&&typeof (value as {unit?:unknown}).unit==='string'&&Boolean((value as {unit?:string}).unit),'expected {value:number,unit:string}');

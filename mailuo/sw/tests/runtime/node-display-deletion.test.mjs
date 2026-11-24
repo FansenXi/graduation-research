@@ -55,3 +55,15 @@ test('ordinary same-name arrays do not bypass unknown-reference protection',asyn
   assert.equal(plan.canCommit,false);assert.ok(plan.blockedDeletions.some(item=>item.blockers.some(reason=>reason.kind==='opaque-resource')));
   assert.deepEqual(before,saved);
 });
+
+test('a declared record source list is not an opaque reference to an equally named record',async()=>{
+  const before=await fixture();before.schema.recordTypes[0].fields.push({id:'archiveList',dataType:'source-reference-list'});
+  before.sources.push({id:'person:b',title:'同名来源'});before.records.find(item=>item.id==='person:a').fields.archiveList=['person:b'];
+  const plan=await previewNodeDeletionBatchV3(before,{type:'record.delete-linked.batch',items:[{id:'person:b',expectedRevision:0}]});
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockedDeletions));
+  const api=createWorkspaceHistoryApi();let session=await api.startWorkspaceSession(before.id,before);
+  session=await act(api,session,'delete-typed-source',{kind:'edit',operations:[plan.operation]});
+  assert.deepEqual(session.workspace.records.find(item=>item.id==='person:a').fields.archiveList,['person:b']);
+  assert.ok(session.workspace.sources.some(item=>item.id==='person:b'));
+  session=await act(api,session,'undo-typed-source',{kind:'undo'});assert.deepEqual(session.workspace,before);
+});

@@ -34,11 +34,17 @@ const changedBranch=(w)=>w.views[0].authoredDisplay.relationDisplays[0].branches
 test('history source lists are preserved, ordinary arrays remain subject to opaque reference checks',async()=>{
   const before=workspace();before.sources.push({id:'source:extra',title:'补充来源'});
   before.schema.relationTypes[0].id='history.rel.correspondence';before.relations[0].typeId='history.rel.correspondence';
-  before.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'array'});
+  before.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'source-reference-list'});
   before.relations[0].fields.source_ids=['source:letter','source:extra'];
   const plan=await commands.previewRelationReconnect(before,request);
   assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
   assert.deepEqual(plan.preservedSources.map(item=>item.id),['source:letter','source:extra']);
+  const staged=await commands.stageRelationReconnect(before,plan),expected=structuredClone(before);
+  changedBranch(expected).nodeDisplayId='node:b:alternate';assert.deepEqual(staged.workspace,expected);
+  assert.deepEqual(staged.workspace.relations,before.relations);assert.deepEqual(staged.workspace.citations,before.citations);
+  assert.deepEqual(staged.workspace.sourceVersions,before.sourceVersions);assert.deepEqual(staged.workspace.sources,before.sources);
+  assert.deepEqual(await commands.undoRelationReconnect(staged.workspace,staged.history),before);
+  assert.deepEqual(await commands.redoRelationReconnect(before,staged.history),expected);
   const missing=structuredClone(before);missing.relations[0].fields.source_ids.push('source:missing');
   const missingPlan=await commands.previewRelationReconnect(missing,request);
   assert.equal(missingPlan.canCommit,false);assert.ok(missingPlan.blockers.some(item=>item.message.includes('source:missing')));

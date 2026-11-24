@@ -11,7 +11,7 @@ const base={format:'mailuo-workspace',formatVersion:'0.5.2',exchange:{format:'ma
   schema:{recordTypes:[{id:'person',version:1,fields:[{id:'name',dataType:'string'},{id:'friend',dataType:'record-reference'},
     {id:'evidence',dataType:'source-reference'},{id:'note',dataType:'string'}]}],
   relationTypes:[{id:'history.rel.test',version:1,roles:{source:{min:1,max:1},target:{min:1,max:1}},
-    fields:[{id:'description',dataType:'text'},{id:'source_ids',dataType:'array'},{id:'source_id',dataType:'source-reference'}]}]},
+    fields:[{id:'description',dataType:'text'},{id:'source_ids',dataType:'source-reference-list'},{id:'source_id',dataType:'source-reference'}]}]},
   records:[{id:'a',typeId:'person',schemaVersion:1,fields:{name:'旧甲'}},{id:'b',typeId:'person',schemaVersion:1,fields:{name:'旧乙'}}],
   relations:[{id:'r',typeId:'history.rel.test',schemaVersion:1,roles:{source:['a'],target:['b']},fields:{description:'旧关系',source_ids:['s'],source_id:'s'}}],
   sources:[{id:'s',title:'旧来源',uri:'https://example.test/old'}],views:[]};

@@ -171,7 +171,7 @@ export async function previewRelationLayerDeletion(input:unknown,operation:Relat
     if(Array.isArray(candidate.citations))candidate.citations=hypothetical.citations;
   }
   const sources=new Set(plan.citations.flatMap(item=>item.sourceIds));
-  for(const id of declaredSourceIds(relation.fields,decoded.editor.schema.getRelationType(relation.typeId)?.fields??[],relation.typeId))sources.add(id);
+  for(const id of declaredSourceIds(relation.fields,decoded.editor.schema.getRelationType(relation.typeId)?.fields??[]))sources.add(id);
   plan.preservedSources=[...sources].map(id=>({id,label:snapshot.sources.has(id)?label(snapshot.sources.get(id)?.title,id):`找不到来源：${id}`}));
   plan.candidate=candidate;plan.canCommit=!plan.blockers.length;return plan;
 }

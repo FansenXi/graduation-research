@@ -2,7 +2,7 @@ import {decodeWorkspaceVersioned,type PortablePackV2,type PortablePackV3} from '
 import {parseCitation,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {AUTHORED_DISPLAY_KEY,EDGE_STYLE_PROPERTIES,ViewEditor,diagnoseAuthoredDisplay,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import type {AuthoredDisplayConfig,RelationEntity,RelationTypeDefinition} from '../../core-model/src/index.js';
-import {declaredSourceIds,sourceReferenceKind,sourceReferenceIssues} from '../../core-model/src/source-references.js';
+import {declaredSourceIds,sourceReferenceIssues} from '../../core-model/src/source-references.js';
 import {sameValue} from './value-equality.js';
 import {reservedWorkspaceStrings} from './copy-citation-transaction.js';
 
@@ -147,7 +147,7 @@ function externallyReferenced(raw:Workspace,relationId:string):boolean{
       const definitions='roles' in resource?raw.schema.relationTypes:raw.schema.recordTypes;
       const type=definitions.find(item=>item.id===resource.typeId);
       for(const field of type?.fields??[]){
-        if((field.dataType==='array'||field.dataType==='object')&&!(sourceReferenceKind(field,'roles' in resource?resource.typeId:undefined)==='list')&&
+        if((field.dataType==='array'||field.dataType==='object')&&
           includesIdentity(resource.fields[field.id],relationId))return true;
       }
     }
@@ -261,8 +261,8 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
   });
   const citationSourceIds=new Set(plan.citations.flatMap(item=>item.sourceIds));
   const sourceIds=new Set(citationSourceIds);
-  for(const id of declaredSourceIds(relation.fields,type.fields??[],relation.typeId))sourceIds.add(id);
-  for(const issue of sourceReferenceIssues(relation.fields,type.fields??[],snapshot.sources,relation.typeId))plan.blockers.push({kind:'resource-reference',message:issue});
+  for(const id of declaredSourceIds(relation.fields,type.fields??[]))sourceIds.add(id);
+  for(const issue of sourceReferenceIssues(relation.fields,type.fields??[],snapshot.sources))plan.blockers.push({kind:'resource-reference',message:issue});
   for(const id of citationSourceIds)if(!snapshot.sources.has(id))plan.blockers.push({kind:'resource-reference',message:`找不到来源：${id}`});
   plan.preservedSources=[...sourceIds].map(id=>({id,label:snapshot.sources.has(id)?label(snapshot.sources.get(id)?.title,id):`找不到来源：${id}`}));
   const marker=raw.mailuoLocalSnapshot;
@@ -288,7 +288,7 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
   if(unknownProperties(relation,['id','typeId','schemaVersion','roles','fields','revision','mailuoRelationCompletion'],oldIds))
     plan.blockers.push({kind:'opaque-relation-reference',message:'relation metadata refers to the former endpoint'});
   for(const field of type.fields??[]){
-    if((field.dataType==='array'||field.dataType==='object')&&sourceReferenceKind(field,relation.typeId)!=='list'&&
+    if((field.dataType==='array'||field.dataType==='object')&&
       oldIds.some(id=>includesIdentity(relation.fields[field.id],id)))
       plan.blockers.push({kind:'opaque-relation-reference',message:`relation field ${field.id} refers to the former endpoint`});
   }

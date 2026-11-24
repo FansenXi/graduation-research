@@ -42,7 +42,7 @@ export function buildActivityIndex(
       const activity=byRecordId.get(id);
       if(!activity)continue;
       const type=relationTypes.find(item=>item.id===relation.typeId);
-      activity.sourceIds.push(...declaredSourceIds(relation.fields,type?.fields??[],relation.typeId));
+      activity.sourceIds.push(...declaredSourceIds(relation.fields,type?.fields??[]));
     }
   }
   // Stable deduplication and deterministic ordering.

@@ -146,7 +146,8 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
     const fieldName=(id:string)=>fields.find(field=>field.id===id)?.label??'已移除字段';
     const fieldValue=(id:string,value:unknown)=>{
       const dataType=fields.find(field=>field.id===id)?.dataType;
-      return typeof value==='string'&&dataType==='record-reference'?recordName(value):
+      return Array.isArray(value)&&dataType==='source-reference-list'?value.map(id=>typeof id==='string'?sourceName(id):String(id)).join('、'):
+        typeof value==='string'&&dataType==='record-reference'?recordName(value):
         typeof value==='string'&&dataType==='source-reference'?sourceName(value):value===null?'空值':String(value);
     };
     const ruleName=(rule:NodeRule)=>{

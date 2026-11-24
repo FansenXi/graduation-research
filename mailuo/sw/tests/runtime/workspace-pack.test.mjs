@@ -78,7 +78,10 @@ try{
     const bytes=Buffer.from(JSON.stringify(fixture));await writeFile(input,bytes);
     const result=run('convert','--input',input,'--to',target,'--output',destination);
     assert.equal(result.status,1);
-    assert.match(result.error,new RegExp(`${entity} .*: dangling (reference|source) ${field}: ${missing}`));
+    const expected = refType==='source-reference'
+      ? `${entity} .*: ${field}: 找不到来源 ${missing}`
+      : `${entity} .*: dangling (reference|source) ${field}: ${missing}`;
+    assert.match(result.error,new RegExp(expected));
     assert.equal(await exists(destination),false);
     assert.deepEqual(await readFile(input),bytes);
     await writeFile(destination,'existing destination');
@@ -98,7 +101,7 @@ try{
   const invalidArchive=structuredClone(validRefs);invalidArchive.relations[0].fields.linkedSource='missing:source';
   const invalidArchivePath=join(temp,'invalid-ref.zip');await writeFile(invalidArchivePath,exportPackArchive(invalidArchive));
   const invalidArchiveOutput=join(temp,'invalid-ref-from-zip.json');
-  assert.match(run('convert','--input',invalidArchivePath,'--to','workspace','--output',invalidArchiveOutput).error,/relation r1: dangling source linkedSource: missing:source/);
+  assert.match(run('convert','--input',invalidArchivePath,'--to','workspace','--output',invalidArchiveOutput).error,/relation r1: linkedSource: 找不到来源 missing:source/);
   assert.equal(await exists(invalidArchiveOutput),false);
 
   const created=run('convert','--input',portable,'--to','pack','--output',dir);

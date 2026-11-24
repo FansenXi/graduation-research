@@ -343,7 +343,7 @@
   "relationTypes": [
     {
       "id": "history.rel.addressed_to",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -365,7 +365,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -375,7 +375,7 @@
     },
     {
       "id": "history.rel.associated_with",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -397,7 +397,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -407,7 +407,7 @@
     },
     {
       "id": "history.rel.attributed_to",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -429,7 +429,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -439,7 +439,7 @@
     },
     {
       "id": "history.rel.authored",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -461,7 +461,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -471,7 +471,7 @@
     },
     {
       "id": "history.rel.collaboration",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -493,7 +493,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -503,7 +503,7 @@
     },
     {
       "id": "history.rel.context",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -525,7 +525,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -535,7 +535,7 @@
     },
     {
       "id": "history.rel.corresponded_with",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -557,7 +557,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -567,7 +567,7 @@
     },
     {
       "id": "history.rel.data",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -589,7 +589,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -599,7 +599,7 @@
     },
     {
       "id": "history.rel.discusses",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -621,7 +621,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -631,7 +631,7 @@
     },
     {
       "id": "history.rel.documented_by",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -653,7 +653,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -663,7 +663,7 @@
     },
     {
       "id": "history.rel.drilldown",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -685,7 +685,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -695,7 +695,7 @@
     },
     {
       "id": "history.rel.economic_context",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -717,7 +717,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -727,7 +727,7 @@
     },
     {
       "id": "history.rel.enables",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -749,7 +749,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -759,7 +759,7 @@
     },
     {
       "id": "history.rel.experiment",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -781,7 +781,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -791,7 +791,7 @@
     },
     {
       "id": "history.rel.feedback",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -813,7 +813,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -823,7 +823,7 @@
     },
     {
       "id": "history.rel.foundation",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -845,7 +845,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -855,7 +855,7 @@
     },
     {
       "id": "history.rel.institutional_context",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -877,7 +877,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -887,7 +887,7 @@
     },
     {
       "id": "history.rel.instrument",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -909,7 +909,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -919,7 +919,7 @@
     },
     {
       "id": "history.rel.mediated_by",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -941,7 +941,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -951,7 +951,7 @@
     },
     {
       "id": "history.rel.mentioned_in",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -973,7 +973,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -983,7 +983,7 @@
     },
     {
       "id": "history.rel.mentions",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -1005,7 +1005,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -1015,7 +1015,7 @@
     },
     {
       "id": "history.rel.method",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -1037,7 +1037,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -1047,7 +1047,7 @@
     },
     {
       "id": "history.rel.publication",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -1069,7 +1069,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -1079,7 +1079,7 @@
     },
     {
       "id": "history.rel.revision",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -1101,7 +1101,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",
@@ -1111,7 +1111,7 @@
     },
     {
       "id": "history.rel.transmission",
-      "version": 1,
+      "version": 2,
       "roles": {
         "source": {
           "min": 1,
@@ -1133,7 +1133,7 @@
         },
         {
           "id": "source_ids",
-          "dataType": "array"
+          "dataType": "source-reference-list"
         },
         {
           "id": "status",

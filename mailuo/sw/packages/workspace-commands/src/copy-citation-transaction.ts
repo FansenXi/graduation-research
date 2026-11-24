@@ -151,7 +151,7 @@ async function buildCopyPlan(workspace:VersionedCopyWorkspace,request:CitationPr
     const relation=graph.relations.get(item.sourceRelationId);
     if(!relation)return [];
     const type=decoded.editor.schema.getRelationType(relation.typeId);
-    return sourceReferenceIssues(relation.fields,type?.fields??[],graph.sources,relation.typeId)
+    return sourceReferenceIssues(relation.fields,type?.fields??[],graph.sources)
       .map(detail=>({kind:'source-reference-invalid' as const,relationId:relation.id,detail}));
   });
   const conflicts:CitationPreservingCopyConflict[]=[...graphPlan.conflicts,...depthConflicts,...sourceConflicts,
