@@ -9,7 +9,7 @@ type LayoutState={scope:string;prepared?:PreparedAuthoredSpatial;error?:string};
 
 export function useAuthoredCanvas(
   scope:string|undefined,view:ViewDefinition|undefined,snapshot:GraphSnapshot|undefined,
-  presentation:PresentationConfig|undefined,selectedId:string,revealLayerId?:string,
+  presentation:PresentationConfig|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,
 ){
   const [layout,setLayout]=useState<LayoutState>();
   useEffect(()=>{
@@ -29,12 +29,12 @@ export function useAuthoredCanvas(
     if(live.status!=='authored')return;
     return {
       sessionHiddenLayerIds:new Set([
-        ...live.config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId).map(layer=>layer.id),
+        ...live.config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId&&!selectedLayerIds?.has(layer.id)).map(layer=>layer.id),
         ...(prepared?.status==='authored'?prepared.config.layers.filter(layer=>!live.config.layers.some(current=>current.id===layer.id)).map(layer=>layer.id):[]),
       ]),
-      sessionRevealedLayerIds:new Set(live.config.layers.filter(layer=>layer.visible||layer.id===revealLayerId).map(layer=>layer.id)),
+      sessionRevealedLayerIds:new Set(live.config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
     };
-  },[view,revealLayerId,prepared]);
+  },[view,revealLayerId,selectedLayerIds,prepared]);
   const scene=useMemo(()=>{
     if(!prepared||!visibility)return;
     const result=composePreparedAuthoredSpatial(prepared,{selectedId,...visibility});
@@ -46,7 +46,7 @@ export function useAuthoredCanvas(
 type VersionedProjection=Awaited<ReturnType<typeof captureWorkspaceProjection>>;
 type VersionedLayout={scope:string;workspace:Workspace;revision:number;projection?:VersionedProjection;prepared?:PreparedAuthoredSpatial;error?:string};
 /** Read all projection inputs from one validated session; pass the app's edit revision. */
-export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,selectedId:string,revealLayerId?:string){
+export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>){
   const [layout,setLayout]=useState<VersionedLayout>();
   useEffect(()=>{
     if(!scope||!workspace)return;
@@ -66,9 +66,9 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     const config=inspection.config;
     const result=composePreparedAuthoredSpatial(current.prepared,{selectedId,
       useAuthoredLayerDepth:current.projection.formatVersion==='0.5.3',
-      sessionHiddenLayerIds:new Set(config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId).map(layer=>layer.id)),
-      sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId).map(layer=>layer.id))});
+      sessionHiddenLayerIds:new Set(config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId&&!selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
+      sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id))});
     return result.status==='authored'?result:undefined;
-  },[current,selectedId,revealLayerId]);
+  },[current,selectedId,revealLayerId,selectedLayerIds]);
   return {scene,error:current?.error};
 }

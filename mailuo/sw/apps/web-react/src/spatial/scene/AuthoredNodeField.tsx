@@ -9,7 +9,7 @@ import {visualTokens} from '../visual-tokens.js';
 
 export interface AuthoredNodeFieldHandle {
   update(nodes:readonly SpatialNode[],frames:ReadonlyMap<string,RuntimeNodeFrame>,
-    view:{pxPerWorld:number;zoom:number;focusDepth:number},selectedRenderIds?:ReadonlySet<string>):void;
+    view:{pxPerWorld:number;zoom:number;focusDepth:number},selectedRenderIds?:ReadonlySet<string>,searchMatches?:ReadonlySet<string>):void;
   counts():number;
 }
 interface Props {adapter:SpatialAdapterResult;styles:ReadonlyMap<string,AuthoredCanvasNodeStyle>;}
@@ -77,7 +77,7 @@ export const AuthoredNodeField=forwardRef<AuthoredNodeFieldHandle,Props>(functio
   const buffers=useRef(initialBuffers),mesh=useRef<THREE.Mesh|null>(null),count=useRef(0);
   useEffect(()=>()=>{buffers.current.geometry.dispose();material.dispose();base.dispose();},[base,material]);
   useImperativeHandle(ref,()=>({
-    update(nodes,frames,view,selectedRenderIds){
+    update(nodes,frames,view,selectedRenderIds,searchMatches){
       if(nodes.length>buffers.current.capacity){
         const old=buffers.current;buffers.current=allocate(base,Math.max(nodes.length,Math.ceil(old.capacity*1.6)));
         if(mesh.current)mesh.current.geometry=buffers.current.geometry;old.geometry.dispose();
@@ -88,11 +88,12 @@ export const AuthoredNodeField=forwardRef<AuthoredNodeFieldHandle,Props>(functio
         if(!style||!frame)continue;
         const selected=selectedRenderIds?selectedRenderIds.has(node.renderId):node.state==='selected';
         const visual=adapter.visuals.nodeTypes?.[node.visualType],tone=visual?.tone??'unknown';
-        const fill=color(style.fill??resolveNodeToneColor(tone,adapter.presentation));
+        const match=!!searchMatches?.has(node.renderId);
+        const fill=color(selected?'#e7bf72':match?'#826b3f':style.fill??resolveNodeToneColor(tone,adapter.presentation));
         const stroke=color(style.stroke??(selected?'#e3cda2':style.fill??resolveNodeToneColor(tone,adapter.presentation)));
         const growth=.92+.28*Math.max(0,Math.min(1,(view.zoom-.5)/1.6));
         const radius=selected?visualTokens.size.nodeSelectedPx:visualTokens.size.nodeBasePx*(visual?.size??1)*growth;
-        const opacity=Math.max(0,Math.min(1,frame.opacity*(node.state==='dimmed'&&!frame.relationEndpoint ? .48 : 1)));
+        const opacity=selected||match?1:Math.max(0,Math.min(1,frame.opacity*(node.state==='dimmed'&&!frame.relationEndpoint ? .48 : 1)));
         data.offset.setXYZ(used,...frame.position);
         data.scale.setX(used,radius/Math.max(.5,view.pxPerWorld)*(.9+.2*(frame.weight??1))*(.55+.45*opacity));
         data.fill.setXYZ(used,...fill);data.stroke.setXYZ(used,...stroke);data.opacity.setX(used,opacity);

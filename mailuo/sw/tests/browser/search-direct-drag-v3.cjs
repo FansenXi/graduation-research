@@ -49,11 +49,10 @@ async function run(){
     },{key,name,position});
     await page.goto(new URL(`?workspace=${id}&renderer=${renderer}`,base).href);
     await page.getByRole('textbox',{name:'搜索知识对象'}).fill('甲');
-    await button(page,'甲').click();
+    await page.getByRole('region',{name:'搜索结果'}).getByRole('button',{name:/^甲 · 通信/}).click();
     await button(page.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();
     await page.locator('#field-name').fill('甲修订');
-    await button(page,'更新当前记录').click();
-    await page.getByRole('status').filter({hasText:'已更新工作区'}).waitFor();
+    await waitState('甲修订',{x:10,y:20});
     await button(page,'关闭编辑面板').click();
     const renderId=JSON.stringify(['node-display','view:layers','node:a:letters']);
     await page.waitForFunction(({renderer,renderId})=>renderer==='2d'?!!window.__searchDragCamera:

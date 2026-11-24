@@ -576,6 +576,7 @@ function App(){
     }).catch(error=>{invalidSourceValues.current.set(key,raw);setNotice(`来源输入尚未生效：${error instanceof Error?error.message:String(error)}`);}).finally(()=>setLivePending(count=>count-1));
   }
   const [notice,setNotice]=useState(''),[search,setSearch]=useState('');
+  const currentSearch=useRef(search);currentSearch.current=search;
   const [startupError,setStartupError]=useState('');
   const [pendingSearchEnter,setPendingSearchEnter]=useState<{query:string;session:string;recordId:string;requireUnique?:boolean}>();
   const [reveal,setReveal]=useState<TemporaryReveal>();
@@ -714,8 +715,12 @@ function App(){
   const revealedEditingLayer=editingReveal&&editingReveal.viewScope===viewScopeId?editingReveal.layerId:undefined;
   const versionedDepth=ws?.exchangeState?.raw.formatVersion==='0.5.3';
   const canvasReveal=reveal?.layerId??(layerWorkspaceMode==='edit'?revealedEditingLayer:revealedRouteLayer);
-  const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal);
-  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal);
+  const selectedHiddenLayers=useMemo(()=>new Set(canvasSelectionScope.current===viewScopeId?canvasSelection.flatMap(item=>{
+    const display=authoredConfig?.nodeDisplays.find(node=>node.id===item.nodeDisplayId);
+    return display&&authoredConfig?.layers.some(layer=>layer.id===display.layerId&&!layer.visible)?[display.layerId]:[];
+  }):[]),[canvasSelection,authoredConfig,viewScopeId]);
+  const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,selectedHiddenLayers);
+  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,selectedHiddenLayers);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
   useEffect(()=>{
@@ -741,7 +746,7 @@ function App(){
   const renderIdForSelection=(item:CanvasSelectionItem)=>item.renderId??
     authoredCanvas.scene?.graph.nodes.find(node=>node.entityId===item.recordId&&node.layerId===authoringLayer?.id)?.renderId??
     authoredCanvas.scene?.graph.nodes.find(node=>node.entityId===item.recordId)?.renderId??`record:${item.recordId}`;
-  const selectedCanvasRenderIds=useMemo(()=>new Set(canvasSelection.map(renderIdForSelection)),[canvasSelection,authoredCanvas.scene,authoringLayer?.id]);
+  const selectedCanvasRenderIds=useMemo(()=>new Set(canvasSelection.flatMap(item=>item.renderId?[item.renderId]:[])),[canvasSelection]);
   const focusedNodeRenderId=authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===selectedNodeRenderId&&node.entityId===selected)
     ?selectedNodeRenderId:undefined;
   const authoredNodeStyles=useMemo(()=>{
@@ -1031,6 +1036,12 @@ function App(){
     }
     const status=searchVisibility(record);
     if(status.locatable===false)return;
+    if(authoredConfig&&authoredConfig.nodeDisplays.filter(node=>node.entityId===record.id).length>1){setNotice('请选择搜索结果中的具体显示。');return;}
+    if(authoredConfig&&status.visible){
+      const choices=authoredCanvas.scene?.graph.nodes.filter(node=>node.kind==='record'&&node.entityId===record.id)??[];
+      if(choices.length!==1){setNotice('请选择搜索结果中的具体显示。');return;}
+      selectCanvasRecord(record.id,choices[0]!.renderId);spatialControls.current?.locate(record.id,choices[0]!.renderId,undefined,{visibleOnly:true});return;
+    }
     if(!reveal&&status.visible){
       // Preserve the existing search selection behavior for semantic views; topic entry owns its camera move.
       if(ws?.view.semanticProjection!==undefined)setSelected(record.id);
@@ -1044,6 +1055,25 @@ function App(){
     pendingRevealFocus.current=record.id;
     setReveal({...previous,recordId:record.id,layerId:status.layerId});
     setSelected(record.id);clearRelationSelection();setSearch('');
+  }
+  function chooseSearchDisplay(record:RecordEntity,displayId:string,additive:boolean,afterLive=false,discardPosition=false){
+    const current=latestWorkspace.current,config=authoredConfig;
+    if(!current||!config)return;
+    const session=draftSession,query=search,viewId=current.view.id;
+    if(!afterLive&&livePending){void liveQueue.current.then(()=>{
+      if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&currentSearch.current===query)
+        chooseSearchDisplay(record,displayId,additive,true,discardPosition);
+    });return;}
+    const display=config.nodeDisplays.find(item=>item.id===displayId&&item.entityId===record.id);
+    const layer=display&&config.layers.find(item=>item.id===display.layerId);
+    if(!display||!layer)return;
+    const renderId=JSON.stringify(['node-display',viewId,display.id]);
+    if(!discardPosition&&positionHistoryDraft&&(record.id!==selected||renderId!==selectedNodeRenderId)){
+      requestDraftAction(positionOwner,true,'target',()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query)return;setPositionHistoryDraft(false);chooseSearchDisplay(record,displayId,additive,true,true);});return;
+    }
+    if(layer.visible&&!authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===renderId)){setNotice('该显示当前不可见。');return;}
+    selectCanvasRecord(record.id,renderId,additive,true,true);
+    if(!additive&&layer.visible)spatialControls.current?.locate(record.id,renderId,undefined,{visibleOnly:true});
   }
   function endReveal(){
     if(!reveal)return;
@@ -1344,10 +1374,11 @@ function App(){
     }
     if(!relationRolePick||activeRelationRole===null){
       const current=canvasSelectionRef.current.length?canvasSelectionRef.current:selected?[{recordId:selected,...(selectedNodeRenderId?{renderId:selectedNodeRenderId}:{})}]:[];
-      const previous=current.map(item=>item.renderId?item:{...item,renderId:renderIdForSelection(item)});
+      const previous=authoredConfig?current.filter(item=>!!item.renderId):current;
       const selectedDisplay=renderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===renderId&&'nodeDisplayId' in node):undefined;
+      const configuredDisplay=renderId&&ws?authoredConfig?.nodeDisplays.find(node=>JSON.stringify(['node-display',ws.view.id,node.id])===renderId&&node.entityId===id):undefined;
       const next=updateCanvasSelection(previous,id?{recordId:id,...(renderId?{renderId}:{}),
-        ...(selectedDisplay&&'nodeDisplayId' in selectedDisplay?{nodeDisplayId:selectedDisplay.nodeDisplayId}:{})}:null,additive?'toggle':'replace');
+        ...(selectedDisplay&&'nodeDisplayId' in selectedDisplay?{nodeDisplayId:selectedDisplay.nodeDisplayId}:configuredDisplay?{nodeDisplayId:configuredDisplay.id}:{})}:null,additive?'toggle':'replace');
       canvasSelectionRef.current=next;setCanvasSelection(next);
       const lead=next.at(-1),leadId=lead?.recordId??null,leadRenderId=lead?.renderId;
       const display=leadRenderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===leadRenderId):undefined;
@@ -1727,6 +1758,17 @@ function App(){
       id:positionDisplay.id,position:edit.type==='position.set'?{x:edit.x,y:edit.y}:null,
     }]});
   }
+  function planDisplayOffsets(view:Workspace['view'],ids:readonly string[],positions:ReadonlyMap<string,Point>,delta:Point){
+    const inspected=inspectAuthoredDisplay(view);
+    if(inspected.status!=='authored')throw Error('当前视图没有可编辑的图层');
+    const groups=new Map<string,string[]>();
+    for(const id of ids){
+      const display=inspected.config.nodeDisplays.find(node=>node.id===id);
+      if(!display)throw Error('选中的节点显示已不存在');
+      const group=groups.get(display.layerId)??[];group.push(id);groups.set(display.layerId,group);
+    }
+    return [...groups.values()].map(group=>planNodeDisplayOffset(view,group,positions,delta));
+  }
   async function moveSelectedDisplays(){
     if(!ws||!authoredCanvas.scene||batchPositionBusy)return;
     setBatchPositionBusy(true);
@@ -1740,8 +1782,11 @@ function App(){
       const positions=new Map(chosen.map(node=>[node.nodeDisplayId,authoredCanvas.scene!.positions.get(node.renderId)] as const));
       if([...positions.values()].some(position=>!position))throw Error('选中节点的位置尚未计算完成。');
       const current=new Map([...positions].map(([id,position])=>[id,position!] as const));
-      const operation=planNodeDisplayOffset(ws.view,chosen.map(node=>node.nodeDisplayId),current,{x:Number(batchOffsetX),y:Number(batchOffsetY)});
-      await persistViewChange(operation);setBatchPositionOpen(false);setNotice(`已移动 ${chosen.length} 个节点显示`);
+      const operations=planDisplayOffsets(ws.view,chosen.map(node=>node.nodeDisplayId),current,{x:Number(batchOffsetX),y:Number(batchOffsetY)});
+      if(usesUnifiedHistory(ws))await commitUnifiedHistory(ws,{kind:'edit',operations:[{type:'view.edit',viewId:ws.view.id,operations}]});
+      else if(operations.length===1)await persistViewChange(operations[0]!);
+      else throw Error('当前工作区不能同时移动不同图层的节点显示');
+      setBatchPositionOpen(false);setNotice(`已移动 ${chosen.length} 个节点显示`);
     }catch(error){setNotice(`节点未移动：${error instanceof Error?error.message:String(error)}`);}
     finally{setBatchPositionBusy(false);}
   }
@@ -1769,7 +1814,7 @@ function App(){
         baseByDisplay.set(node.nodeDisplayId,{...position});
       }
       const ids=chosen.map(node=>node.nodeDisplayId);
-      planNodeDisplayOffset(ws.view,ids,baseByDisplay,{x:0,y:0});
+      planDisplayOffsets(ws.view,ids,baseByDisplay,{x:0,y:0});
       canvasSelectionRef.current=chosenItems;setCanvasSelection(chosenItems);
       const lead=chosenItems.at(-1)!;setSelected(lead.recordId);setSelectedNodeRenderId(lead.renderId);
       canvasDragSession.current={start:{...point},nodeDisplayIds:ids,renderIds:chosen.map(node=>node.renderId),
@@ -1795,12 +1840,13 @@ function App(){
         const current=latestWorkspace.current;
         if(!current||writingWorkspace.current||JSON.stringify([current.editor.exportSession(),current.viewEditor.exportSession()])!==session.workspaceToken)
           throw Error('工作区已变化，请重新移动。');
-        const operation=planNodeDisplayOffset(current.view,session.nodeDisplayIds,session.baseByDisplay,session.delta);
-        pendingDragPositions.current=operation.items.map(item=>({id:item.id,position:item.position!}));
+        const operations=planDisplayOffsets(current.view,session.nodeDisplayIds,session.baseByDisplay,session.delta);
+        pendingDragPositions.current=operations.flatMap(operation=>operation.items.map(item=>({id:item.id,position:item.position!})));
         if(usesUnifiedHistory(current))await commitUnifiedHistory(current,{kind:'edit',operations:[{
-          type:'view.edit',viewId:current.view.id,operations:[operation]}]});
-        else await saveWorkspaceState(stageWorkspaceViewEdit(current,operation));
-        setNotice(`已移动 ${operation.items.length} 个节点显示`);
+          type:'view.edit',viewId:current.view.id,operations}]});
+        else if(operations.length===1)await saveWorkspaceState(stageWorkspaceViewEdit(current,operations[0]!));
+        else throw Error('当前工作区不能同时移动不同图层的节点显示');
+        setNotice(`已移动 ${session.nodeDisplayIds.length} 个节点显示`);
       }catch(error){pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);
         setNotice(`节点未移动：${error instanceof Error?error.message:String(error)}`);}
     })();
@@ -2819,7 +2865,9 @@ function App(){
   const canPanelRedo=!!ws&&(usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canRedo:ws.viewEditor.canRedo);
   const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft||batchPositionOpen;
   const historyPending=!!ws&&usesUnifiedHistory(ws)&&!projectReadOnly&&historyState?.key!==workspaceCacheKey;
-  const searchMatches=search?[...snapshot?.records.values()??[]].filter(record=>(referenceRecordNames.get(record.id)??'').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())):[];
+  const searchMatches=search.trim()?[...snapshot?.records.values()??[]].filter(record=>(referenceRecordNames.get(record.id)??'').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())):[];
+  const matchedRecordIds=new Set(searchMatches.map(record=>record.id));
+  const searchMatchRenderIds=new Set((currentSpatialProjection?.nodes??projection?.nodes??[]).flatMap(node=>node.kind==='record'&&node.entityId&&matchedRecordIds.has(node.entityId)?[node.renderId]:[]));
   useEffect(()=>{
     if(!pendingSearchEnter)return;
     const record=searchMatches.find(item=>item.id===pendingSearchEnter.recordId);
@@ -2977,6 +3025,7 @@ function App(){
         authoredNodeStyles={authoredNodeStyles?.value?.styles}
         selectedNodeRenderId={focusedNodeRenderId}
         selectedNodeRenderIds={selectedCanvasRenderIds}
+        searchMatchRenderIds={searchMatchRenderIds}
         records={wsSnapshot!.records}
         relations={relationsList}
         roleName={canvasRoleName}
@@ -3066,6 +3115,7 @@ function App(){
       </div>}
       {selectedRecord&&mode==='explore'&&!shared&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal&&
         <section className="record-selection-actions" aria-label="选中节点操作">
+          {selectedHiddenLayers.size>0&&<span>已临时显示选中节点所在的隐藏图层</span>}
           {projectReadOnly||layerWorkspaceMode==='preview'?<><strong>{selectionTitle||'未命名记录'}</strong>{selectedNodeDisplay&&<span>{layerName(selectedNodeDisplay.layerId)}</span>}</>:
           canvasSelection.length>1?<>
           <strong>已选择 {new Set(canvasSelection.map(item=>item.recordId)).size} 个节点</strong><span>{canvasSelection.length} 处显示 · {new Set(canvasSelection.map(item=>item.recordId)).size} 个共享节点</span>
@@ -3196,6 +3246,14 @@ function App(){
     </main>
       {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{setPendingSearchEnter(undefined);setSearch(e.target.value);}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')setPendingSearchEnter({query:search,session:draftSession,recordId:record.id,requireUnique:true});else if(status.locatable!==false)chooseSearchResult(record);}}}/><div inert={spatialProjectionPending?true:undefined}>{canvasLinkMode&&<div className="zoom-chip" role="status">{canvasLinkStart?`起点：${canvasLinkStart.name} · 请选择终点`:'连线：请选择起点'} <button type="button" onClick={()=>{invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);}}>取消</button></div>}{canvasMoveMode&&<span className="zoom-chip" role="status">拖动节点移动，拖动画布平移</span>}{canvasSelection.length>1&&<span className="zoom-chip" role="status">已选择 {canvasSelection.length} 个节点</span>}</div>{search&&<div className="search-results" role="region" aria-label="搜索结果" tabIndex={0}><div className="search-results-summary">{searchMatches.length?`共 ${searchMatches.length} 项 · 滚动查看`:'没有匹配的对象'}</div>{searchMatches.map(r=>{
         const name=referenceRecordNames.get(r.id),visibility=searchVisibility(r),descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
+        const displays=authoredConfig?.nodeDisplays.filter(item=>item.entityId===r.id)??[];
+        if(displays.length&&authoredCanvas.scene)return <div key={r.id} className="search-result-object"><span>{name}</span>{displays.map(display=>{
+          const renderId=JSON.stringify(['node-display',ws!.view.id,display.id]);
+          const layer=authoredConfig?.layers.find(item=>item.id===display.layerId),siblings=authoredConfig!.nodeDisplays.filter(item=>item.entityId===r.id&&item.layerId===display.layerId);
+          const label=displays.length===1&&layer?.visible?name:`${name} · ${layer?.name??'图层'}${siblings.length>1?` · 第 ${siblings.findIndex(item=>item.id===display.id)+1} 处`:''}${display.position?`（${display.position.x}, ${display.position.y}）`:''}${layer?.visible?'':' · 已隐藏'}`;
+          const checked=canvasSelection.some(item=>item.renderId===renderId),available=!!layer&&(!layer.visible||authoredCanvas.scene!.graph.nodes.some(node=>node.renderId===renderId));
+          return <div className="search-result-display" key={display.id}><button type="button" aria-label={label} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>{label}</button><label><input type="checkbox" aria-label={`多选 ${label}`} disabled={!available} checked={checked} onChange={()=>chooseSearchDisplay(r,display.id,true)}/></label></div>;
+        })}</div>;
         return <button key={r.id} aria-label={name} aria-describedby={descriptionId} disabled={visibility.locatable===false&&visibility.label!=='画布状态尚未就绪'} onClick={()=>setPendingSearchEnter({query:search,session:draftSession,recordId:r.id})}><span>{name}</span><small id={descriptionId}>{visibility.label}{!visibility.visible&&visibility.locatable!==false&&visibility.label!=='画布状态尚未就绪'?' · 临时定位':''}</small></button>;
       })}</div>}
         <div inert={spatialProjectionPending?true:undefined}>{mode==='explore'&&!layerEditorOpen&&<VisibleRelationFinder choices={visibleRelationChoices} onChoose={openFinderRelation}/>}

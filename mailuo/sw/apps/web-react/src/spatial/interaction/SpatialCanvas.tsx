@@ -86,6 +86,7 @@ interface SceneBridgeProps {
   adapter:SpatialAdapterResult;
   selectedNodeRenderId?:string|null;
   selectedNodeRenderIds?:ReadonlySet<string>;
+  searchMatchRenderIds?:ReadonlySet<string>;
   authoredEdgeRef:{current:AuthoredEdgeFieldHandle|null};
   quality:QualitySettings;
   motion:MotionConfig;
@@ -121,6 +122,7 @@ function SceneBridge(props:SceneBridgeProps){
     adapter={props.adapter}
     selectedNodeRenderId={props.selectedNodeRenderId}
     selectedNodeRenderIds={props.selectedNodeRenderIds}
+    searchMatchRenderIds={props.searchMatchRenderIds}
     authoredEdgeRef={props.authoredEdgeRef}
     camera={rig}
     quality={props.quality}
@@ -1093,6 +1095,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           adapter={adapter}
           selectedNodeRenderId={props.selectedNodeRenderId}
           selectedNodeRenderIds={props.selectedNodeRenderIds}
+          searchMatchRenderIds={props.searchMatchRenderIds}
           authoredEdgeRef={authoredEdgeRef}
           quality={quality}
           motion={storeMotion}

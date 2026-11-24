@@ -131,6 +131,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       adapter={adapter}
       selectedNodeRenderId={props.selectedNodeRenderId}
       selectedNodeRenderIds={props.selectedNodeRenderIds}
+      searchMatchRenderIds={props.searchMatchRenderIds}
       selectedId={props.selectedId}
       hoveredId={null}
       level={props.level}

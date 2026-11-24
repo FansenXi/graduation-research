@@ -66,7 +66,7 @@ async function run(){
     await open(page,bytes,'input.mlproj');await button(page,'项目文件').click();
     await requireRenderer('open');
     const initial=await record(page,'00-initial');assert.equal(Object.hasOwn(node(initial,'node:a:letters'),'fixed'),false);
-    await page.getByLabel('搜索知识对象').fill('甲');await button(page,'甲').click();
+    await page.getByLabel('搜索知识对象').fill('甲');await page.getByRole('region',{name:'搜索结果'}).getByRole('button',{name:/^甲 · 通信/}).click();
     await button(page.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();await page.locator('#field-name').fill('甲A1');
     await waitName(page,'person:a','甲A1');await button(page,'关闭编辑面板').click();
     const a1=await record(page,'01-a1');assert.equal(a1.records.find(r=>r.id==='person:a').fields.name,'甲A1');
@@ -114,7 +114,7 @@ async function run(){
     const addedCitations=copied.citations.filter(c=>!dragged.citations.some(old=>old.id===c.id));assert.equal(addedCitations.length,1);
     assert.equal(addedCitations[0].target.id,addedRelations[0].id);assert.deepEqual(addedCitations[0].locator,dragged.citations[0].locator);
     if(evidence)await page.screenshot({path:path.join(evidence,'copy.png')});
-    await page.getByLabel('搜索知识对象').fill('甲A1');await button(page,'甲A1').click();await button(page,'记录').click();
+    await page.getByLabel('搜索知识对象').fill('甲A1');await page.getByRole('region',{name:'搜索结果'}).getByRole('button',{name:/^甲A1 · 通信/}).click();await button(page,'记录').click();
     await page.locator('#field-name').fill('甲A2');await waitName(page,'person:a','甲A2');await button(page,'关闭编辑面板').click();
     const a2=await record(page,'04-a2');assert.equal(a2.records.find(r=>r.id==='person:a').fields.name,'甲A2');
     await requireRenderer('rename A2');

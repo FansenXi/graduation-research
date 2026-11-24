@@ -157,6 +157,7 @@ export interface SpatialSceneProps {
   adapter:SpatialAdapterResult;
   selectedNodeRenderId?:string|null;
   selectedNodeRenderIds?:ReadonlySet<string>;
+  searchMatchRenderIds?:ReadonlySet<string>;
   camera:CameraRigLike;
   quality:QualitySettings;
   motion:MotionConfig;
@@ -255,6 +256,7 @@ export interface SpatialCanvasProps {
   adapter:SpatialAdapterResult;
   selectedNodeRenderId?:string|null;
   selectedNodeRenderIds?:ReadonlySet<string>;
+  searchMatchRenderIds?:ReadonlySet<string>;
   selectedId:string|null;
   hoveredId:string|null;
   level:string;
@@ -302,6 +304,7 @@ export interface SpatialWorkspaceProps {
   authoredNodeStyles?:ReadonlyMap<string,AuthoredCanvasNodeStyle>;
   selectedNodeRenderId?:string|null;
   selectedNodeRenderIds?:ReadonlySet<string>;
+  searchMatchRenderIds?:ReadonlySet<string>;
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
   roleName?:(relationId:string,role:string)=>string;
