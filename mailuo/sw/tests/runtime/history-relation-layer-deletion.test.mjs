@@ -10,6 +10,7 @@ const clone=value=>structuredClone(value);
 const operation={type:'relation.layer.delete',viewId:'view:layers',displayId:'display:letter:letters',expectedRelationRevision:0};
 async function workspace({shared=true,pending=false}={}){
   const value=clone(fixture);value.formatVersion='0.5.2';value.exchange={format:'mailuo-exchange',version:1};
+  value.schema.relationTypes[0].id='history.rel.correspondence';value.relations[0].typeId='history.rel.correspondence';
   value.views[1].authoredDisplay={format:'mailuo-authored-display',version:1,layers:[],nodeDisplays:[],relationDisplays:[]};
   if(!shared)value.views[0].authoredDisplay.relationDisplays.pop();
   value.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,edge:{displays:[

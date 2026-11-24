@@ -1,4 +1,5 @@
-import type {ID, RecordEntity, RelationEntity} from '../../core-model/src/index.js';
+import type {ID, RecordEntity, RelationEntity, RelationTypeDefinition} from '../../core-model/src/index.js';
+import {declaredSourceIds} from '../../core-model/src/source-references.js';
 import type {ActivityIndex, HistoricalActivity} from './types.js';
 
 /**
@@ -10,6 +11,7 @@ export function buildActivityIndex(
   relations:readonly RelationEntity[],
   activityTypeIds:Iterable<string>,
   fieldRoles:{dateField?:string;inputField?:string;outputField?:string;sourceField?:string}={},
+  relationTypes:readonly RelationTypeDefinition[]=[],
 ):ActivityIndex{
   const activityTypes=new Set(activityTypeIds);
   const byRecordId=new Map<ID,HistoricalActivity>();
@@ -34,14 +36,13 @@ export function buildActivityIndex(
         const existing=activity.participants.find(item=>item.role===role);
         if(existing)existing.recordIds.push(...others);
         else activity.participants.push({role,recordIds:[...new Set(others)]});
-        activity.sourceIds.push(...String(relation.fields.source_ids??'').split(',').map(item=>item.trim()).filter(Boolean));
       }
     }
     for(const id of Object.values(relation.roles).flat()){
       const activity=byRecordId.get(id);
       if(!activity)continue;
-      const sourceIds=relation.fields.source_ids;
-      if(Array.isArray(sourceIds))activity.sourceIds.push(...sourceIds.filter((item):item is string=>typeof item==='string'));
+      const type=relationTypes.find(item=>item.id===relation.typeId);
+      activity.sourceIds.push(...declaredSourceIds(relation.fields,type?.fields??[],relation.typeId));
     }
   }
   // Stable deduplication and deterministic ordering.

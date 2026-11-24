@@ -14,6 +14,7 @@ const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-l
 const operation={type:'relation.layer.delete',viewId:'view:layers',displayId:'display:letter:letters',expectedRelationRevision:0};
 function workspace({shared=false}={}){
   const w=structuredClone(fixture);w.formatVersion='0.5.2';w.exchange={format:'mailuo-exchange',version:1};
+  w.schema.relationTypes[0].id='history.rel.correspondence';w.relations[0].typeId='history.rel.correspondence';
   w.views[1].authoredDisplay={format:'mailuo-authored-display',version:1,layers:[],nodeDisplays:[],relationDisplays:[]};
   if(!shared)w.views[0].authoredDisplay.relationDisplays.pop();
   w.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,edge:{displays:[
@@ -59,6 +60,14 @@ test('deleting an unshared relation removes its current-layer displays and direc
   await assert.rejects(commands.stageRelationLayerDeletion(before,changedPlan),/preview changed/i);
   const stale=structuredClone(before);stale.views[0].label='其他修改';
   await assert.rejects(commands.stageRelationLayerDeletion(stale,plan),/stale|changed/i);
+});
+
+test('a custom same-name array is not reported as a source in deletion preview',async()=>{
+  const before=workspace();before.schema.relationTypes[0].id='custom.link';before.relations[0].typeId='custom.link';
+  const original=structuredClone(before),plan=await commands.previewRelationLayerDeletion(before,operation);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  assert.deepEqual(plan.preservedSources.map(item=>item.id),['source:letter']);
+  assert.deepEqual(before,original);
 });
 
 test('all same-relation displays in this layer are removed while other layers and evidence remain',async()=>{

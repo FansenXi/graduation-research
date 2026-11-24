@@ -101,13 +101,25 @@ test('context accepts zero or more existing associations and rejects missing ref
 
 test('historical activities are derived from record relations without duplication',()=>{
   const activityTypeIds=new Set(['history.event','history.practice']);
-  const activity=buildActivityIndex(records,relations,activityTypeIds);
+  const activity=buildActivityIndex(records,relations,activityTypeIds,{},[
+    {id:'history.rel.collaboration',version:1,roles:{},fields:[{id:'source_ids',dataType:'array'}]},
+  ]);
   const act1=activity.byRecordId.get('act1');
   assert.ok(act1);
   assert.equal(act1.typeId,'history.event');
   assert.deepEqual(act1.participants[0].recordIds,['a']);
   assert.equal(act1.timeHint,'1665');
   assert.deepEqual(act1.sourceIds,['s1']);
+});
+
+test('activity sources follow declarations, not ordinary same-name arrays',()=>{
+  const rows=[...relations,{id:'custom',typeId:'custom.link',schemaVersion:1,roles:{activity:['act1'],participant:['a']},
+    fields:{source_ids:['not-a-source'],evidence:[{sourceId:'also-not-a-source'}],source_id:'single'}}];
+  const types=[{id:'history.rel.collaboration',version:1,roles:{},fields:[{id:'source_ids',dataType:'array'}]},
+    {id:'custom.link',version:1,roles:{},fields:[{id:'source_ids',dataType:'array'},{id:'evidence',dataType:'array'},
+      {id:'source_id',dataType:'source-reference'}]}];
+  const index=buildActivityIndex(records,rows,new Set(['history.event']),{},types);
+  assert.deepEqual(index.byRecordId.get('act1').sourceIds,['s1','single']);
 });
 
 test('context projection levels are configuration-driven',()=>{

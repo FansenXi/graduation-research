@@ -44,3 +44,14 @@ test('citation target field is not mistaken for a target-named branch; actual un
   const plan=await previewNodeDeletionBatchV3(before,op);assert.equal(plan.canCommit,true,JSON.stringify(plan.blockedDeletions));
   const opaque=structuredClone(before);opaque.citations.find(item=>item.id==='citation:keep').target.vendor={ref:'person:a'};const blocked=await previewNodeDeletionBatchV3(opaque,op);assert.equal(blocked.canCommit,false);assert.ok(blocked.blockedDeletions.some(item=>item.blockers.some(reason=>reason.kind==='opaque-resource')));
 });
+
+test('ordinary same-name arrays do not bypass unknown-reference protection',async()=>{
+  const before=await fixture(),type=before.schema.relationTypes.find(item=>item.id==='fixture.correspondence');
+  type.fields.push({id:'source_ids',dataType:'array'},{id:'evidence',dataType:'array'});
+  const relation=before.relations.find(item=>item.id==='relation:letter');
+  relation.fields.source_ids=['person:b'];relation.fields.evidence=[{sourceId:'person:b'}];
+  const saved=structuredClone(before),op={type:'record.delete-linked.batch',items:[{id:'person:b',expectedRevision:0}]};
+  const plan=await previewNodeDeletionBatchV3(before,op);
+  assert.equal(plan.canCommit,false);assert.ok(plan.blockedDeletions.some(item=>item.blockers.some(reason=>reason.kind==='opaque-resource')));
+  assert.deepEqual(before,saved);
+});

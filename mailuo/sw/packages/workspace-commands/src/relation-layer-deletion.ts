@@ -1,6 +1,7 @@
 import {decodeWorkspaceVersioned,type PortablePackV2,type PortablePackV3} from '../../package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import type {AuthoredStylesConfig} from '../../core-model/src/index.js';
+import {declaredSourceIds} from '../../core-model/src/source-references.js';
 import {assertDeletionReferences} from './deletion-references.js';
 import {opaqueDeletionReferences} from './deletion-opaque-references.js';
 import {supportsExistingLayerStyleCopy} from './copy-style-safety.js';
@@ -170,12 +171,8 @@ export async function previewRelationLayerDeletion(input:unknown,operation:Relat
     if(Array.isArray(candidate.citations))candidate.citations=hypothetical.citations;
   }
   const sources=new Set(plan.citations.flatMap(item=>item.sourceIds));
-  for(const field of decoded.editor.schema.getRelationType(relation.typeId)?.fields??[]){
-    const value=relation.fields[field.id];
-    if(field.dataType==='source-reference'&&text(value))sources.add(value);
-    if(field.id==='source_ids'&&field.dataType==='array'&&Array.isArray(value))for(const id of value)if(text(id))sources.add(id);
-  }
-  plan.preservedSources=[...sources].filter(id=>snapshot.sources.has(id)).map(id=>({id,label:label(snapshot.sources.get(id)?.title,id)}));
+  for(const id of declaredSourceIds(relation.fields,decoded.editor.schema.getRelationType(relation.typeId)?.fields??[],relation.typeId))sources.add(id);
+  plan.preservedSources=[...sources].map(id=>({id,label:snapshot.sources.has(id)?label(snapshot.sources.get(id)?.title,id):`找不到来源：${id}`}));
   plan.candidate=candidate;plan.canCommit=!plan.blockers.length;return plan;
 }
 

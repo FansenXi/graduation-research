@@ -1,0 +1,51 @@
+{
+  "sources": [
+    {
+      "id": "s",
+      "title": "批次新来源",
+      "uri": "https://example.invalid/new"
+    }
+  ],
+  "records": [
+    {
+      "id": "incoming:a",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "导入甲",
+        "year": 1664
+      }
+    },
+    {
+      "id": "incoming:b",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "导入乙",
+        "year": 1700
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "incoming:r",
+      "typeId": "custom.link",
+      "schemaVersion": 1,
+      "roles": {
+        "source": [
+          "incoming:a"
+        ],
+        "target": [
+          "incoming:b"
+        ]
+      },
+      "fields": {
+        "alias": "导入协作",
+        "source_ids": [
+          "s"
+        ],
+        "source_id": "s"
+      }
+    }
+  ]
+}

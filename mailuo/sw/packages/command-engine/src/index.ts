@@ -1,5 +1,6 @@
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntry,ID,TypeDefinition,RelationTypeDefinition,FieldDefinition} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
+import {sourceReferenceIssues} from '../../core-model/src/source-references.js';
 export interface FieldMigration {from?:string;to:string;defaultValue?:unknown;}
 export interface SchemaMigration {next:TypeDefinition;rename?:Record<string,string>;drop?:string[];defaults?:Record<string,unknown>;}
 export type EditOperation =
@@ -173,6 +174,14 @@ export class WorkspaceEditor {
     for(const r of draft.snapshot.records.values()){const v=draft.schema.validateRecord(r);if(!v.ok)throw Error(`record ${r.id}: ${v.errors.join('; ')}`);}
     for(const r of draft.snapshot.relations.values()){const v=draft.schema.validateRelation(r,draft.snapshot.records,{allowIncomplete:this.options.allowIncompleteRelations});if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);}
     validateGraphFieldReferences(draft.snapshot,draft.schema);
+    // Existing projects may contain unresolved historical lists; only edits to those
+    // relations require repairing their references, so opening stays possible.
+    for(const op of operations)if(op.type==='relation.upsert'||op.type==='relation.copy-incomplete'){
+      const id=op.type==='relation.upsert'?op.value.id:op.id,r=draft.snapshot.relations.get(id);
+      if(!r)continue;
+      const issues=sourceReferenceIssues(r.fields,draft.schema.getRelationType(r.typeId)?.fields??[],draft.snapshot.sources,r.typeId);
+      if(issues.length)throw Error(`relation ${id}: ${issues.join('; ')}`);
+    }
     const revision=checkedRevision(this.latestRevision+1);
     this.past.push(this.state);this.future=[];draft.snapshot.revision=revision;this.state=draft;
     this.latestRevision=revision;

@@ -1,4 +1,5 @@
 import type {FieldDefinition} from '../../core-model/src/index.js';
+import {sourceReferenceKind} from '../../core-model/src/source-references.js';
 
 const nonempty=(value:unknown):value is string=>typeof value==='string'&&!!value.trim()&&value.trim()===value;
 export type ScopedIdFactory=(scope:string,sourceId:string)=>string;
@@ -32,18 +33,19 @@ function mapped(mapping:ReadonlyMap<string,string>,value:unknown,at:string,optio
 
 /** Rewrite only references declared by the schema or by the history-domain list contract. */
 export function rewriteDeclaredInstanceFields(fields:Record<string,unknown>,definitions:readonly FieldDefinition[],
-  maps:DeclaredReferenceMaps,options:{owner:string;historySourceIds?:boolean}):Record<string,unknown>{
+  maps:DeclaredReferenceMaps,options:{owner:string;relationTypeId?:string}):Record<string,unknown>{
   const result=structuredClone(fields);
   for(const field of definitions){
     if(!Object.hasOwn(result,field.id))continue;
     const at=`${options.owner}.${field.id}`;
     if(field.dataType==='record-reference')result[field.id]=mapped(maps.records,result[field.id],at,true);
-    else if(field.dataType==='source-reference')result[field.id]=mapped(maps.sources,result[field.id],`${at} 来源`,true);
-  }
-  if(options.historySourceIds&&Object.hasOwn(result,'source_ids')){
-    const value=result.source_ids,at=`${options.owner}.source_ids`;
-    if(!Array.isArray(value)||value.some(id=>!nonempty(id)))throw Error(`${at} 必须是来源 ID 字符串数组`);
-    result.source_ids=value.map(id=>mapped(maps.sources,id,at));
+    else if(sourceReferenceKind(field,options.relationTypeId)==='single')result[field.id]=mapped(maps.sources,result[field.id],`${at} 来源`,true);
+    else if(sourceReferenceKind(field,options.relationTypeId)==='list'){
+      const value=result[field.id];
+      if(value===null||value===undefined)continue;
+      if(!Array.isArray(value))throw Error(`${at} 必须是来源 ID 字符串数组`);
+      result[field.id]=value.map((id,index)=>mapped(maps.sources,id,`${at}[${index}]`));
+    }
   }
   return result;
 }

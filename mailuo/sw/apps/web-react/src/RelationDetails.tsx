@@ -1,6 +1,7 @@
 import type {GraphSnapshot,RelationEntity,RelationTypeDefinition} from '../../../packages/core-model/src/index.js';
 import type {ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import type {PresentationConfig} from './presentation';
+import {declaredSourceIds,sourceReferenceKind} from '../../../packages/core-model/src/source-references';
 
 const commonLabels:Record<string,string>={
   associated_with:'参与活动',documented_by:'文献记载',corresponded_with:'通信',
@@ -20,15 +21,7 @@ export function collectRelationEvidence(relation:RelationEntity,type:RelationTyp
   const sourceIds=new Set<string>();
   const locators=new Set<string>();
   function cite(id:unknown){if(typeof id==='string'&&id)sourceIds.add(id);}
-  const storedSources=relation.fields.source_ids;
-  if(Array.isArray(storedSources))storedSources.forEach(cite);
-  for(const field of type?.fields??[])if(field.dataType==='source-reference')cite(relation.fields[field.id]);
-  const evidence=relation.fields.evidence;
-  if(Array.isArray(evidence))for(const item of evidence){
-    if(!item||typeof item!=='object')continue;
-    cite(item.sourceId);
-    if(typeof item.locator==='string'&&item.locator)locators.add(item.locator);
-  }
+  declaredSourceIds(relation.fields,type?.fields??[],relation.typeId).forEach(cite);
   for(const document of contexts)for(const claim of document.claims){
     if(!claim.evidence.relationIds.includes(relation.id))continue;
     claim.evidence.sourceIds.forEach(cite);
@@ -54,7 +47,9 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
   const description=relation.fields.description;
   const additionalFields=(type?.fields??[]).flatMap(field=>{
     const value=relation.fields[field.id];
-    if(['description','evidence',presentation.evidencePolicy.relationStatusField].includes(field.id)||field.dataType==='source-reference')return [];
+    if(sourceReferenceKind(field,relation.typeId))return [];
+    if(Array.isArray(value)||value&&typeof value==='object')return [{id:field.id,label:field.label??field.id,value:JSON.stringify(value)}];
+    if(['description',presentation.evidencePolicy.relationStatusField].includes(field.id))return [];
     if(field.dataType==='record-reference'&&typeof value==='string'&&value)return [{id:field.id,label:field.label??field.id,value:recordName(value)}];
     if(typeof value==='number'||typeof value==='boolean'||typeof value==='string'&&value.trim()){
       return [{id:field.id,label:field.label??field.id,value:typeof value==='boolean'?value?'是':'否':String(value)}];
@@ -77,7 +72,7 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
       const url=source?.url??source?.uri;
       return <li key={id}>{typeof url==='string'&&/^https?:\/\//i.test(url)
         ?<a href={url} target="_blank" rel="noreferrer">{sourceName(id)}</a>
-        :sourceName(id)}
+        :source?sourceName(id):`找不到来源：${id}`}
         {typeof source?.archive_id==='string'&&<div className="help">{source.archive_id}</div>}
         {typeof source?.note==='string'&&<div className="help">{source.note}</div>}
       </li>;

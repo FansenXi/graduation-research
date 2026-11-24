@@ -163,6 +163,8 @@ test('citation locator checks distinguish missing input, invalid references, mat
 
 function setupSourceArray(){
   const sample=setup(),definition=sample.schema.toJSON();
+  definition.relationTypes[0].id='history.rel.correspondence';
+  sample.graph.relations.get('relation:letter').typeId='history.rel.correspondence';
   definition.relationTypes[0].fields.push({id:'source_ids',dataType:'array'},{id:'tags',dataType:'array'});
   sample.schema=new SchemaRegistry(definition);
   sample.graph.sources.set('source:review',{id:'source:review',title:'评论'});
@@ -225,4 +227,13 @@ test('source_ids validates every array item and retains optional empty arrays',(
     assert.equal(query(sample,'node:a:letters').length,1,'an empty optional array remains valid');
     assert.deepEqual(fields.tags,['source:unrelated-tag'],'unrelated arrays are not source references');
   }
+});
+
+test('ordinary same-name arrays are not checked as source references',()=>{
+  const sample=setupSourceArray(),definition=sample.schema.toJSON();
+  definition.relationTypes[0].id='custom.link';sample.schema=new SchemaRegistry(definition);
+  const relation=sample.graph.relations.get('relation:letter');relation.typeId='custom.link';
+  relation.fields.source_ids=['missing',null,{sourceId:'source:missing'}];
+  assert.equal(query(sample,'node:a:letters').length,1);
+  assert.deepEqual(relation.fields.source_ids,['missing',null,{sourceId:'source:missing'}]);
 });

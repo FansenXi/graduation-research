@@ -44,6 +44,28 @@ async function makePlan(workspace,target=newTarget){
   assert.equal(typeof commands.planWorkspaceSelectionCopy,'function','versioned copy preview must be exported');
   return commands.planWorkspaceSelectionCopy(workspace,request(target),ids());
 }
+
+test('declared history sources survive same-project copy and a missing source blocks its preview',async()=>{
+  const before=sample();before.schema.relationTypes[0].id='history.rel.correspondence';
+  before.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'array'});
+  for(const relation of before.relations)relation.typeId='history.rel.correspondence';
+  before.sources.push({id:'source:extra',title:'补充来源'});
+  before.relations[0].fields.source_ids=['source:letter','source:extra'];
+  const original=structuredClone(before),plan=await makePlan(before);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
+  const result=await commands.commitWorkspaceSelectionCopy(before,plan),after=result.workspace;
+  assert.deepEqual(after.relations.find(item=>item.id==='copy:relation:1').fields.source_ids,['source:letter','source:extra']);
+  assert.deepEqual(after.sources,before.sources);
+  const copied=after.citations.find(item=>item.id==='copy:citation:1');
+  assert.deepEqual(copied.locator,before.citations[0].locator);assert.deepEqual(copied.originalLocator,before.citations[0].originalLocator);
+  assert.deepEqual(await commands.restoreWorkspaceSelectionCopy(after,result.history,'undo'),before);
+  assert.deepEqual(await commands.restoreWorkspaceSelectionCopy(before,result.history,'redo'),after);
+  assert.deepEqual(before,original);
+  const missing=structuredClone(before);missing.relations[0].fields.source_ids.push('source:missing');
+  const missingPlan=await makePlan(missing);
+  assert.equal(missingPlan.canCommit,false);
+  assert.ok(missingPlan.conflicts.some(item=>item.kind==='source-reference-invalid'&&item.detail.includes('source:missing')));
+});
 function assertExpected(before,after,targetId){
   assert.deepEqual(after.records,before.records);assert.deepEqual(after.sources,before.sources);
   assert.deepEqual(after.sourceVersions,before.sourceVersions);assert.deepEqual(after.views[1],before.views[1]);

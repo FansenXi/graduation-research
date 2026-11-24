@@ -1,0 +1,313 @@
+{
+  "format": "mailuo-workspace",
+  "formatVersion": "0.5.3",
+  "id": "qa:domain-browser",
+  "exchange": {
+    "format": "mailuo-exchange",
+    "version": 1
+  },
+  "schema": {
+    "recordTypes": [
+      {
+        "id": "person",
+        "version": 1,
+        "label": "人物",
+        "fields": [
+          {
+            "id": "name",
+            "label": "名称",
+            "dataType": "string",
+            "required": true
+          },
+          {
+            "id": "year",
+            "label": "年份",
+            "dataType": "number"
+          }
+        ]
+      }
+    ],
+    "relationTypes": [
+      {
+        "id": "custom.link",
+        "version": 1,
+        "label": "协作",
+        "roles": {
+          "source": {
+            "min": 1,
+            "max": 1,
+            "label": "起点"
+          },
+          "target": {
+            "min": 1,
+            "max": 1,
+            "label": "终点"
+          }
+        },
+        "fields": [
+          {
+            "id": "alias",
+            "label": "关系名",
+            "dataType": "string"
+          },
+          {
+            "id": "source_ids",
+            "label": "来源列表",
+            "dataType": "array"
+          },
+          {
+            "id": "source_id",
+            "label": "单值来源",
+            "dataType": "source-reference"
+          }
+        ]
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "a",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "原甲",
+        "year": 1664
+      }
+    },
+    {
+      "id": "b",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "原乙",
+        "year": 1700
+      }
+    },
+    {
+      "id": "c",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "无关丙",
+        "year": 1664
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel:base",
+      "typeId": "custom.link",
+      "schemaVersion": 1,
+      "roles": {
+        "source": [
+          "a"
+        ],
+        "target": [
+          "b"
+        ]
+      },
+      "fields": {
+        "alias": "原有协作",
+        "source_ids": [
+          "s"
+        ],
+        "source_id": "s"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "s",
+      "title": "目标旧来源",
+      "uri": "https://example.invalid/old"
+    }
+  ],
+  "views": [
+    {
+      "id": "view:qa",
+      "label": "合成视图",
+      "positions": {},
+      "authoredDisplay": {
+        "format": "mailuo-authored-display",
+        "version": 1,
+        "layers": [
+          {
+            "id": "layer:first",
+            "name": "原始层",
+            "visible": true,
+            "mailuoLayerDepth": {
+              "format": "mailuo-authored-layer-depth",
+              "version": 1,
+              "depth": 0
+            }
+          },
+          {
+            "id": "layer:second",
+            "name": "目标层",
+            "visible": true,
+            "mailuoLayerDepth": {
+              "format": "mailuo-authored-layer-depth",
+              "version": 1,
+              "depth": -8
+            }
+          }
+        ],
+        "nodeDisplays": [
+          {
+            "id": "node:a:first",
+            "entityId": "a",
+            "layerId": "layer:first",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "fixed": true
+          },
+          {
+            "id": "node:b:first",
+            "entityId": "b",
+            "layerId": "layer:first",
+            "position": {
+              "x": 250,
+              "y": 0
+            },
+            "fixed": true
+          },
+          {
+            "id": "node:c:second",
+            "entityId": "c",
+            "layerId": "layer:second",
+            "position": {
+              "x": 120,
+              "y": 180
+            },
+            "fixed": true
+          },
+          {
+            "id": "node:a:second",
+            "entityId": "a",
+            "layerId": "layer:second",
+            "position": {
+              "x": 400,
+              "y": 180
+            },
+            "fixed": true
+          }
+        ],
+        "relationDisplays": [
+          {
+            "id": "display:base:first",
+            "relationId": "rel:base",
+            "layerId": "layer:first",
+            "branches": [
+              {
+                "id": "branch:source",
+                "role": "source",
+                "participantId": "a",
+                "nodeDisplayId": "node:a:first"
+              },
+              {
+                "id": "branch:target",
+                "role": "target",
+                "participantId": "b",
+                "nodeDisplayId": "node:b:first"
+              }
+            ]
+          }
+        ]
+      },
+      "authoredStyles": {
+        "format": "mailuo-authored-styles",
+        "version": 1,
+        "node": {
+          "defaults": {
+            "fill": "#111111",
+            "labels": {
+              "detail": {
+                "fields": [
+                  {
+                    "fieldId": "year"
+                  }
+                ],
+                "fallback": "无年份"
+              }
+            }
+          },
+          "layers": [
+            {
+              "layerId": "layer:first",
+              "style": {
+                "stroke": "#abcdef"
+              }
+            },
+            {
+              "layerId": "layer:second",
+              "style": {
+                "stroke": "#ffbb00"
+              }
+            }
+          ],
+          "rules": [
+            {
+              "id": "rule:year",
+              "priority": 1,
+              "match": {
+                "typeId": "person",
+                "field": {
+                  "fieldId": "year",
+                  "equals": 1664
+                }
+              },
+              "style": {
+                "fill": "#ff0000"
+              }
+            }
+          ],
+          "displays": [
+            {
+              "nodeDisplayId": "node:c:second",
+              "style": {
+                "shape": "diamond",
+                "stroke": "#147acd"
+              }
+            },
+            {
+              "nodeDisplayId": "node:a:first",
+              "style": {
+                "shape": "square"
+              }
+            }
+          ]
+        },
+        "edge": {
+          "defaults": {
+            "color": "#111111"
+          },
+          "layers": [
+            {
+              "layerId": "layer:first",
+              "style": {
+                "color": "#aa2211"
+              }
+            },
+            {
+              "layerId": "layer:second",
+              "style": {
+                "color": "#0055aa"
+              }
+            }
+          ],
+          "rules": [],
+          "displays": [
+            {
+              "displayId": "display:base:first",
+              "style": {
+                "widthPx": 4
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

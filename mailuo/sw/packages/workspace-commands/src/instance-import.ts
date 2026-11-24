@@ -73,7 +73,7 @@ export function planInstanceImport(editor:WorkspaceEditor,input:unknown,createId
     if(!type)throw Error(`缺少关系类型 ${item.typeId}`);
     const roles=rewriteRelationParticipants(item.roles as Record<string,string[]>,maps.records,item.id);
     const fields=rewriteDeclaredInstanceFields(item.fields as Record<string,unknown>,type.fields??[],maps,
-      {owner:item.id,historySourceIds:String(item.typeId).startsWith('history.rel.')});
+      {owner:item.id,relationTypeId:String(item.typeId)});
     operations.push({type:'relation.upsert',value:{...item,id:maps.relations.get(item.id)!,roles,
       fields} as unknown as RelationEntity});
   }

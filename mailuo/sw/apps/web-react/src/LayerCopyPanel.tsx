@@ -101,6 +101,7 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
         {preview.conflicts.map((conflict,index)=>conflict.kind==='duplicate-target'||conflict.kind==='name-collision'?null:
           <p role="alert" key={index}>{conflict.kind==='citation-copy-not-supported'?`「${relationName(conflict.relationId)}」有关联引文，暂不能安全复制。`:
             conflict.kind==='citation-resource-not-supported'?`无法安全读取引文资源：${conflict.detail}`:
+            conflict.kind==='source-reference-invalid'?`「${relationName(conflict.relationId)}」的来源不可用：${conflict.detail}`:
             conflict.kind==='named-snapshot-write-not-supported'?'请先恢复工作区快照，再复制。':
             conflict.kind==='new-layer-depth-required'||conflict.kind==='new-layer-depth-invalid'?'新图层的深度不可用，请重新预览。':
             conflict.kind==='incomplete-relation-copy-not-supported'?`「${relationName(conflict.relationId)}」尚待补全，暂不能复制。`:

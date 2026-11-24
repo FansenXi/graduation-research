@@ -1841,7 +1841,7 @@ function App(){
         const status=relation.fields[ws.presentation.evidencePolicy.relationStatusField];
         return {id:relation.id,title:relationName(relation.id),status:typeof status==='string'?status:undefined,
           statusLabel:typeof status==='string'?ws.presentation.evidencePolicy.statusLabels[status]??status:undefined,
-          sourceIds:[...evidence.sourceIds].filter(id=>snapshot.sources.has(id))};
+          sourceIds:[...evidence.sourceIds]};
       }),renderer:'3d' as const,zoom,
     };
   }

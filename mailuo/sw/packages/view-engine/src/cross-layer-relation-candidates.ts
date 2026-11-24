@@ -1,5 +1,6 @@
 import type {AuthoredDisplayConfig,AuthoredRelationBranch,DisplayTarget,GraphSnapshot,RelationEntity} from '../../core-model/src/index.js';
 import type {SchemaRegistry} from '../../schema-engine/src/index.js';
+import {sourceReferenceKind} from '../../core-model/src/source-references.js';
 import {parseCitation,parseSourceVersions,resolveCitationEvidence} from '../../citation-engine/src/index.js';
 import {parseAuthoredDisplay} from './authored-display.js';
 
@@ -157,7 +158,7 @@ function relationIssue(relation:RelationEntity,key:string,graph:CrossLayerRelati
   for(const field of type.fields??[]){
     // The history-domain schema declares this established source-ID list as a generic array.
     // Other array fields do not acquire reference semantics from their contents.
-    if(field.id==='source_ids'&&field.dataType==='array'){
+    if(sourceReferenceKind(field,relation.typeId)==='list'){
       const sourceIds=relation.fields[field.id];
       if(sourceIds===undefined||sourceIds===null)continue;
       if(!Array.isArray(sourceIds))return {reason:'relation-invalid',detail:`invalid source-reference ${field.id}`};

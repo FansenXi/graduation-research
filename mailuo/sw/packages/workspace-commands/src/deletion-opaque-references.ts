@@ -1,3 +1,5 @@
+import {sourceReferenceKind} from '../../core-model/src/source-references.js';
+
 /** Scan the planned result, including unknown keys, for identities that would be removed. */
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 
@@ -55,7 +57,11 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
   }
   function knownTextOrScopedIdentity(path:readonly string[],isKey:boolean,id:string):boolean{
     if(!isKey&&path.length===5&&path[0]==='relations'&&path[2]==='fields'&&path[3]==='source_ids'&&
-      /^(0|[1-9]\d*)$/.test(path[4]??'')&&declaredField(path.slice(0,4))==='array')return true;
+      /^(0|[1-9]\d*)$/.test(path[4]??'')&&Array.isArray(candidate.relations)){
+      const owner=candidate.relations[Number(path[1])];
+      if(object(owner)&&typeof owner.typeId==='string'&&
+        sourceReferenceKind({id:'source_ids',dataType:declaredField(path.slice(0,4))??''},owner.typeId)==='list')return true;
+    }
     const field=declaredField(path);
     if(field){
       if(isKey)return true; // This is a declared field name, not an object reference.

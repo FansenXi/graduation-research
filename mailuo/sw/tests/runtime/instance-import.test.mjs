@@ -65,6 +65,55 @@ test('outside references, invalid lists, missing and incompatible types reject w
   assert.throws(()=>planInstanceImport(e,bad,ids()),/type|类型/i);
 });
 
+test('only declared history lists are source references, optional lists retain their values',async()=>{
+  const custom=structuredClone(base),payload=structuredClone(input);
+  custom.schema.relationTypes[0].id='custom.link';custom.relations[0].typeId='custom.link';
+  custom.schema.relationTypes[0].fields.push({id:'evidence',dataType:'array'});
+  payload.relations[0].typeId='custom.link';payload.relations[0].fields.evidence=[{sourceId:'s',locator:'p.1'}];
+  const e=await editor(custom),before=e.exportSession();
+  const p=planInstanceImport(e,payload,ids());
+  const relation=p.operations.find(op=>op.type==='relation.upsert').value;
+  assert.deepEqual(relation.fields.source_ids,['s']);assert.deepEqual(relation.fields.evidence,[{sourceId:'s',locator:'p.1'}]);
+  assert.equal(relation.fields.source_id,'new:s');assert.deepEqual(e.exportSession(),before);
+  for(const value of [undefined,null,[]]){
+    const batch=structuredClone(input);
+    if(value===undefined)delete batch.relations[0].fields.source_ids;else batch.relations[0].fields.source_ids=value;
+    const op=planInstanceImport(await editor(base),batch,ids()).operations.find(item=>item.type==='relation.upsert');
+    assert.deepEqual(op.value.fields.source_ids,value);
+  }
+  for(const value of [['missing'],[null],[''],[' s ']]){
+    const batch=structuredClone(input);batch.relations[0].fields.source_ids=value;
+    const current=await editor(base),snapshot=current.exportSession();
+    assert.throws(()=>planInstanceImport(current,batch,ids()),/r\.source_ids\[0\]/);
+    assert.deepEqual(current.exportSession(),snapshot);
+  }
+  const missing=structuredClone(input);missing.sources=[];
+  // Source s exists in the target, but must never be silently reused.
+  const current=await editor(base),snapshot=current.exportSession();
+  assert.throws(()=>planInstanceImport(current,missing,ids()),/不在导入批次/);
+  assert.deepEqual(current.exportSession(),snapshot);
+});
+
+test('two history source references and a single reference map to their batch identities',async()=>{
+  const target=structuredClone(base);target.sources.push({id:'t',title:'第二个目标旧来源',uri:'https://example.test/old'});
+  const batch=structuredClone(input);batch.sources.push({id:'t',title:'第二个批次来源',uri:'https://example.test/new'});
+  batch.relations[0].fields.source_ids=['s','t'];batch.relations[0].fields.source_id='t';
+  const e=await editor(target),before=e.exportSession(),plan=planInstanceImport(e,batch,(kind,id)=>`new:${id}`);
+  const relation=plan.operations.find(op=>op.type==='relation.upsert').value;
+  assert.deepEqual(relation.fields.source_ids,['new:s','new:t']);assert.equal(relation.fields.source_id,'new:t');
+  assert.deepEqual(e.exportSession(),before);
+});
+
+test('an existing missing history source remains openable but cannot be published by editing its relation',async()=>{
+  const broken=structuredClone(base);broken.relations[0].fields.source_ids=['absent'];
+  const e=await editor(broken),before=e.exportSession();
+  const relation=structuredClone(e.snapshot.relations.get('r'));relation.fields.description='修订';
+  assert.throws(()=>e.transact([{type:'relation.upsert',value:relation}]),/source_ids\[0\].*absent/);
+  assert.deepEqual(e.exportSession(),before);
+  const record=structuredClone(e.snapshot.records.get('a'));record.fields.name='其他编辑';
+  e.transact([{type:'record.upsert',value:record}]);assert.equal(e.snapshot.records.get('a').fields.name,'其他编辑');
+});
+
 test('plan detects target, source and mapping changes while legacy editor keeps its history',async()=>{
   const e=await editor(base),plan=planInstanceImport(e,input,ids());
   const changed=structuredClone(input);changed.records[0].fields.name='不同';assert.throws(()=>verifyInstanceImportPlan(e,plan,changed),/变化/);

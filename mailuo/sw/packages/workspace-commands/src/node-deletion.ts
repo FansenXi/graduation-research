@@ -1,4 +1,5 @@
 import type {AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
+import {declaredSourceIds} from '../../core-model/src/source-references.js';
 import {importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments} from '../../context-engine/src/index.js';
@@ -121,21 +122,15 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
     removedCitationIndexes.add(index);
   }
   const relevantSourceIds=new Set(citations.flatMap(item=>item.sourceIds));
-  const collectSources=(fields:readonly {id:string;dataType:string}[],values:Record<string,unknown>,relation=false)=>{
-    for(const field of fields){
-      const value=values[field.id];
-      if(field.dataType==='source-reference'&&typeof value==='string'&&value)relevantSourceIds.add(value);
-      // The history-domain relation schema declares this established list as an array.
-      if(relation&&field.id==='source_ids'&&field.dataType==='array'&&Array.isArray(value))
-        for(const id of value)if(typeof id==='string'&&id.trim())relevantSourceIds.add(id);
-    }
+  const collectSources=(fields:readonly {id:string;dataType:string}[],values:Record<string,unknown>,relationTypeId?:string)=>{
+    for(const id of declaredSourceIds(values,fields,relationTypeId))relevantSourceIds.add(id);
   };
   collectSources(schema.getRecordType(record.typeId)?.fields??[],record.fields);
   for(const effect of relations){
     const relation=graph.relations.get(effect.relationId);
-    if(relation)collectSources(schema.getRelationType(relation.typeId)?.fields??[],relation.fields,true);
+    if(relation)collectSources(schema.getRelationType(relation.typeId)?.fields??[],relation.fields,relation.typeId);
   }
-  const preservedSources=[...relevantSourceIds].filter(id=>graph.sources.has(id)).map(id=>({id,label:label(graph.sources.get(id)?.title,id)}));
+  const preservedSources=[...relevantSourceIds].map(id=>({id,label:graph.sources.has(id)?label(graph.sources.get(id)?.title,id):`找不到来源：${id}`}));
   if(input.contexts!==undefined){
     try{parseResearchContextDocuments(input.contexts,{recordIds:new Set([...graph.records.keys()].filter(id=>id!==record.id)),
       relationIds:new Set([...graph.relations.keys()].filter(id=>!deletedRelationIds.has(id))),sourceIds:new Set(graph.sources.keys())});}
