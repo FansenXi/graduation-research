@@ -1,11 +1,20 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphProjection,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {createInitialAuthoredLayer,formatNodeDisplayMoveLayers,inspectAuthoredDisplay,moveAuthoredLayer,planAuthoredLayerRemoval,
+import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphProjection,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
+import {createInitialAuthoredLayer,formatNodeDisplayMoveLayers,inspectAuthoredDisplay,inspectAuthoredStyles,moveAuthoredLayer,planAuthoredLayerRemoval,
   type NodeDisplayMoveOp,type NodeDisplayMovePreview} from '../../../packages/view-engine/src/index.js';
 import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {LayerTransitionEditor} from './LayerTransitionEditor';
 import type {MoveRelationEvidence} from './move-evidence-preview';
 import {isSubmitEnter} from './keyboard-submit';
+
+export type LayerEditorAction=
+  |{type:'add-layer';id:string;name:string}
+  |{type:'remove-layer';id:string;expected:AuthoredDisplayConfig;revisionToken:string}
+  |{type:'add-node';display:AuthoredViewNodeDisplay}
+  |{type:'remove-node';id:string;entityId:string}
+  |{type:'add-relation';display:AuthoredDisplayConfig['relationDisplays'][number]}
+  |{type:'remove-relation';id:string;relationId:string}
+  |{type:'transitions';before:readonly AuthoredLayerTransition[];after:readonly AuthoredLayerTransition[]};
 
 type Props={
   view:ViewDefinition;
@@ -18,6 +27,7 @@ type Props={
   roleName:(relationId:string,role:string)=>string;
   relationEvidence:(id:string)=>MoveRelationEvidence|undefined;
   onSave:(config:AuthoredDisplayConfig)=>Promise<void>;
+  onAction?:(action:LayerEditorAction,initial:AuthoredDisplayConfig)=>Promise<AuthoredDisplayConfig>;
   onRenameLayer?:(layerId:string,name:string,groupId:string,cancel:boolean)=>Promise<void>;
   nameDrafts?:Map<string,string>;
   nameDraftKey?:(layerId:string)=>string;
@@ -48,7 +58,7 @@ export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays
   return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
 }
 
-export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,canUndo,canRedo,initialLayerId,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,onAction,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,canUndo,canRedo,initialLayerId,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>{const base=inspection.status==='authored'?structuredClone(inspection.config):
     inspection.status==='absent'?createInitialAuthoredLayer(view,snapshot,projection,newId):initialConfig();
@@ -62,8 +72,11 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   const [relationId,setRelationId]=useState('');
   const [bindings,setBindings]=useState<Record<string,string>>({});
   const [busy,setBusy]=useState(false);
+  const actionBusy=useRef(false);
   const [error,setError]=useState('');
   const [confirmRemoval,setConfirmRemoval]=useState(false);
+  const removalBaseline=useRef<AuthoredDisplayConfig|undefined>(undefined);
+  const removalRevision=useRef('');
   const [moveTarget,setMoveTarget]=useState('');
   const [moveX,setMoveX]=useState('');
   const [moveY,setMoveY]=useState('');
@@ -77,6 +90,8 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   const layerIndex=draft.layers.findIndex(item=>item.id===layerId);
   const layer=draft.layers[layerIndex];
   const removal=confirmRemoval&&layer?planAuthoredLayerRemoval(draft,layer.id):undefined;
+  const styleInspection=useMemo(()=>inspectAuthoredStyles(view),[view]);
+  const removedStyleRules=removal&&styleInspection.status==='authored'?['node','edge'].flatMap(kind=>styleInspection.config[kind as 'node'|'edge']?.rules?.filter(rule=>rule.match.layerId===layerId).map(rule=>rule.id)??[]):[];
   const affectedLayers=removal&&new Set([
     ...removal.removedRelationDisplays.map(display=>display.layerId),...removal.removedBranches.map(branch=>branch.layerId),
   ].filter(id=>id!==layerId));
@@ -113,20 +128,29 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
     if(onReorderLayer&&inspection.status==='authored'&&inspection.config.layers.some(item=>item.id===id))
       void onReorderLayer(id,index).catch(cause=>setError(`图层顺序尚未生效：${String(cause)}`));
   }
-  function addLayer(){
+  async function perform(action:LayerEditorAction):Promise<AuthoredDisplayConfig>{
+    if(!onAction||actionBusy.current)throw Error('请等待当前图层操作完成');
+    actionBusy.current=true;setBusy(true);setError('');
+    try{const result=await onAction(action,draft);setDraft(result);return result;}
+    catch(cause){setError(String(cause));throw cause;}
+    finally{actionBusy.current=false;setBusy(false);}
+  }
+  async function addLayer(){
     const name=newName.trim();
-    if(!name)return;
+    if(!name||actionBusy.current)return;
     const id=newId('layer');
+    if(onAction){try{await perform({type:'add-layer',id,name});setNewName('');selectLayer(id);}catch{/* Keep the input on failure. */}return;}
     setDraft({...draft,layers:[...draft.layers,{id,name,visible:true}]});
     setNewName('');selectLayer(id);
   }
-  function addObject(){
+  async function addObject(){
     if(!layer||!snapshot.records.has(recordId))return;
     const display={id:newId('node'),entityId:recordId,layerId};
+    if(onAction){try{await perform({type:'add-node',display});pickNode(display);setRecordId('');}catch{/* Preserve the selection. */}return;}
     setDraft({...draft,nodeDisplays:[...draft.nodeDisplays,display]});
     pickNode(display);setRecordId('');
   }
-  function removeNode(){
+  async function removeNode(){
     if(!node)return;
     if(draft.transitions?.some(route=>route.upperNodeDisplayId===node.id||route.lowerNodeDisplayId===node.id)){
       setError('请先移除引用此节点显示的层间对应');return;
@@ -134,6 +158,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
     if(draft.relationDisplays.some(display=>display.branches.some(branch=>branch.nodeDisplayId===node.id))){
       setError('请先移除引用此节点显示的关系显示');return;
     }
+    if(onAction){try{await perform({type:'remove-node',id:node.id,entityId:node.entityId});pickNode(undefined);}catch{/* Preserve the selection. */}return;}
     setDraft({...draft,nodeDisplays:draft.nodeDisplays.filter(display=>display.id!==node.id)});
     pickNode(undefined);setError('');
   }
@@ -164,14 +189,16 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
 
   const participants=relation?Object.entries(relation.roles).flatMap(([role,ids])=>
     [...new Set(ids)].map(id=>({role,id,key:JSON.stringify([role,id])}))):[];
-  function addRelation(){
+  async function addRelation(){
     if(!layer||!relation)return;
     const branches:AuthoredRelationBranch[]=participants.flatMap(({role,id,key})=>{
       const display=draft.nodeDisplays.find(item=>item.id===bindings[key]&&item.entityId===id);
       return display?[{id:newId('branch'),role,participantId:id,nodeDisplayId:display.id}]:[];
     });
     if(!branches.length){setError('请为要显示的角色选择已有节点');return;}
-    setDraft({...draft,relationDisplays:[...draft.relationDisplays,{id:newId('display'),relationId:relation.id,layerId,branches}]});
+    const display={id:newId('display'),relationId:relation.id,layerId,branches};
+    if(onAction){try{await perform({type:'add-relation',display});setRelationId('');setBindings({});}catch{/* Preserve the selection. */}return;}
+    setDraft({...draft,relationDisplays:[...draft.relationDisplays,display]});
     setRelationId('');setBindings({});setError('');
   }
   async function save(){
@@ -196,6 +223,11 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   useEffect(()=>{
     if(!onRenameLayer||inspection.status!=='authored')return;const config=inspection.config;
     setDraft(previous=>{
+      if(onAction){
+        const layers=config.layers.map(saved=>{const local=previous.layers.find(item=>item.id===saved.id),input=nameDraftKey?nameDrafts?.get(nameDraftKey(saved.id)):undefined;return input!==undefined?{...saved,name:input}:renameFocus.current&&local?{...saved,name:local.name}:saved;});
+        const nodeDisplays=config.nodeDisplays.map(saved=>{const local=previous.nodeDisplays.find(item=>item.id===saved.id);return positionFocus.current?.node.id===saved.id&&local?{...saved,position:local.position,fixed:local.fixed}:saved;});
+        return {...config,layers,nodeDisplays};
+      }
       const byId=new Map(previous.layers.map(item=>[item.id,item]));
       const sameLayerSet=previous.layers.length===config.layers.length&&config.layers.every(saved=>{
         const local=byId.get(saved.id);return !!local&&JSON.stringify({...local,name:saved.name})===JSON.stringify(saved);
@@ -210,7 +242,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
     })};});
     if(!positionFocus.current){const saved=config.nodeDisplays.find(item=>item.id===nodeId);if(saved){const input=positionDraftKey?positionDrafts?.get(positionDraftKey(saved)):undefined;setX(input?.x??(saved.position?String(saved.position.x):''));setY(input?.y??(saved.position?String(saved.position.y):''));if(!moveTarget){setMoveX(saved.position?String(saved.position.x):'');setMoveY(saved.position?String(saved.position.y):'');}}}
   },[inspectionSignature]);
-  const hasInputDraft=hasChanges||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||
+  const hasInputDraft=busy||hasChanges||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||
     !!node&&(x!==(node.position?.x.toString()??'')||y!==(node.position?.y.toString()??'')||
       moveX!==(node.position?.x.toString()??'')||moveY!==(node.position?.y.toString()??''));
   useEffect(()=>{onDraftChange?.(hasInputDraft);return ()=>onDraftChange?.(false);},[hasInputDraft,onDraftChange]);
@@ -257,21 +289,22 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
             <span>第 {layerIndex+1} 层，共 {draft.layers.length} 层</span>
             <button type="button" className="zoom-chip" disabled={layerIndex===0} onClick={()=>reorderLayer(layer.id,layerIndex-1)}>上移图层</button>
             <button type="button" className="zoom-chip" disabled={layerIndex===draft.layers.length-1} onClick={()=>reorderLayer(layer.id,layerIndex+1)}>下移图层</button>
-            <button type="button" className="zoom-chip destructive-action" onClick={()=>setConfirmRemoval(true)}>删除图层</button>
+            <button type="button" className="zoom-chip destructive-action" onClick={()=>{removalBaseline.current=structuredClone(draft);removalRevision.current=revisionToken;setConfirmRemoval(true);}}>删除图层</button>
           </div>}
           {removal&&layer&&<section className="layer-remove-preview" aria-label="删除图层影响">
             <p>移除「{layer.name}」后，当前视图将少 {removal.removedNodeDisplays.length} 个节点显示、{removal.removedRelationDisplays.length} 个关系显示。其余关系显示将移除 {removal.removedBranches.length} 条分支。</p>
             {!!affectedLayers?.size&&<p>受影响的其他图层：{draft.layers.filter(item=>affectedLayers.has(item.id)).map(item=>item.name).join('、')}。</p>}
             {!!removal.removedTransitions.length&&<p>涉及此图层的 {removal.removedTransitions.length} 组层间对应也会移除。</p>}
+            <p>此图层及被移除显示的局部样式会一并移除；仅匹配此层的样式规则 {removedStyleRules.length} 条也会移除。</p>
             <p>共享记录、关系和来源仍保留。</p>
             <button type="button" className="zoom-chip destructive-action" onClick={()=>{
-              setDraft(removal.config);
-              selectLayer(removal.config.layers[Math.min(layerIndex,removal.config.layers.length-1)]?.id??'');
+              if(onAction){void perform({type:'remove-layer',id:layer.id,expected:removalBaseline.current??draft,revisionToken:removalRevision.current}).then(config=>selectLayer(config.layers[Math.min(layerIndex,config.layers.length-1)]?.id??'')).catch(()=>{});return;}
+              setDraft(removal.config);selectLayer(removal.config.layers[Math.min(layerIndex,removal.config.layers.length-1)]?.id??'');
             }}>确认移除图层</button>{' '}
             <button type="button" className="zoom-chip" onClick={()=>setConfirmRemoval(false)}>保留图层</button>
           </section>}
         </fieldset>
-        <LayerTransitionEditor config={draft} nodeName={nodeLabel} busy={busy} onDraftChange={setTransitionDraft} onChange={transitions=>setDraft({...draft,transitions})}/>
+        <LayerTransitionEditor config={draft} nodeName={nodeLabel} busy={busy} onDraftChange={setTransitionDraft} onChange={async transitions=>{if(onAction){await perform({type:'transitions',before:draft.transitions??[],after:transitions});return;}setDraft({...draft,transitions});}}/>
         {layer&&<>
           <fieldset className="layer-editor-group" disabled={busy}>
             <legend>节点显示</legend>
@@ -364,6 +397,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
               {layerRelations.map(display=><li key={display.id}>
                 {relationName(display.relationId)} · {display.branches.length} 条分支{' '}
                 <button type="button" className="zoom-chip" onClick={()=>{
+                  if(onAction){void perform({type:'remove-relation',id:display.id,relationId:display.relationId}).catch(()=>{});return;}
                   setDraft({...draft,relationDisplays:draft.relationDisplays.filter(item=>item.id!==display.id)});setError('');
                 }}>移除显示</button>
               </li>)}
@@ -374,7 +408,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
     </div>
     <footer className="layer-editor-footer">
       {error&&<p role="alert">{error}</p>}
-      {inspection.status!=='occupied'&&(!onRenameLayer||hasOtherChanges)&&<button type="button" className="primary" disabled={busy||!!removal||!hasChanges||draft.layers.some(item=>!item.name.trim())}
+      {inspection.status!=='occupied'&&!onAction&&(!onRenameLayer||hasOtherChanges)&&<button type="button" className="primary" disabled={busy||!!removal||!hasChanges||draft.layers.some(item=>!item.name.trim())}
         onClick={()=>void save()}>保存图层</button>}
       <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
       {!confirmRemoval&&inspection.status==='authored'&&!hasChanges&&<>

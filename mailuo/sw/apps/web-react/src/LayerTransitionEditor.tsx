@@ -4,7 +4,7 @@ import {disambiguateOptions,ReferenceSelect} from './ReferenceSelect';
 
 export function LayerTransitionEditor({config,nodeName,onChange,onDraftChange,busy}:{
   config:AuthoredDisplayConfig;nodeName:(display:AuthoredViewNodeDisplay)=>string;
-  onChange:(routes:readonly AuthoredLayerTransition[])=>void;onDraftChange:(dirty:boolean)=>void;busy:boolean;
+  onChange:(routes:readonly AuthoredLayerTransition[])=>Promise<void>;onDraftChange:(dirty:boolean)=>void;busy:boolean;
 }){
   const [selected,setSelected]=useState('');
   const [upperLayer,setUpperLayer]=useState('');
@@ -43,12 +43,11 @@ export function LayerTransitionEditor({config,nodeName,onChange,onDraftChange,bu
   const duplicate=routes.some(route=>route.id!==selected&&route.upperNodeDisplayId===upperNode&&route.lowerNodeDisplayId===lowerNode);
   const valid=!!upperLayer&&!!lowerLayer&&upperLayer!==lowerLayer&&
     displays.get(upperNode)?.layerId===upperLayer&&displays.get(lowerNode)?.layerId===lowerLayer&&!duplicate;
-  function save(){
+  async function save(){
     if(!valid)return;
     const current=routes.find(route=>route.id===selected);
     const next={...current,id:current?.id??`transition:${crypto.randomUUID()}`,upperNodeDisplayId:upperNode,lowerNodeDisplayId:lowerNode};
-    onChange(current?routes.map(route=>route.id===current.id?next:route):[...routes,next]);
-    choose('');
+    try{await onChange(current?routes.map(route=>route.id===current.id?next:route):[...routes,next]);choose('');}catch{/* Parent displays the error and retains the input. */}
   }
   return <fieldset className="layer-editor-group" disabled={busy}>
     <legend>层间对应</legend>
@@ -65,7 +64,7 @@ export function LayerTransitionEditor({config,nodeName,onChange,onDraftChange,bu
     {duplicate&&<p className="help" role="status">已存在这组层间对应。</p>}
     <button type="button" className="zoom-chip" onClick={save} disabled={!valid}>{selected?'更新对应':'添加对应'}</button>{' '}
     {selected&&routes.some(route=>route.id===selected)&&<button type="button" className="zoom-chip" onClick={()=>{
-      onChange(routes.filter(route=>route.id!==selected));choose('');
+      void onChange(routes.filter(route=>route.id!==selected)).then(()=>choose('')).catch(()=>{});
     }}>移除此对应</button>}
   </fieldset>;
 }

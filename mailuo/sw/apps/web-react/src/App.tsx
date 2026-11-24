@@ -6,6 +6,9 @@ import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,Relat
 import type {WorkspaceEditor,EditOperation} from '../../../packages/command-engine/src/index.js';
 import {defaultNodeOperations,defaultRelationOperations,isDefaultLinkType,planCanvasLink,planRelationParticipantEdit,planWorkspaceSelectionCopy,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,verifyInstanceImportPlan,type CitationCopyIdFactory,type CitationPreservingCopyPlan,type CitationPreservingCopyRequest,type VersionedCopyWorkspace,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
+import {previewRelationDeletion,type RelationDeletionPreview} from '../../../packages/workspace-commands/src/relation-deletion.js';
+import {supportsExistingLayerStyleCopy} from '../../../packages/workspace-commands/src/copy-style-safety.js';
+import {opaqueDeletionReferences} from '../../../packages/workspace-commands/src/deletion-opaque-references.js';
 import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,type CanvasNodeBaseline,type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
 import {contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,readWorkspaceProjection,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {legacyPresentation,resolvePresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
@@ -37,7 +40,7 @@ import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas'
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
 import {advanceLayerZoomIntent,canUseLayerNavigation,captureLayerZoomAnchor,type LayerWorkspaceMode} from './layer-input-mode';
 import {moveRelationEvidence} from './move-evidence-preview';
-import {AuthoredLayerEditor,authoredNodeDisplayName} from './AuthoredLayerEditor';
+import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
 import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-layer-focus';
 import {CanvasNodeNameEditor} from './CanvasNodeNameEditor';
@@ -49,7 +52,7 @@ import {readSharedWorkspace,saveSharedRelation,usesSharedWorkspace} from './shar
 import {type RelationLineHit} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,createAuthoredLayerWithDepth,createInitialAuthoredLayer,inspectAuthoredDisplay,inspectAuthoredStyles,moveAuthoredLayer,planNodeDisplayOffset,previewNodeDisplayMove,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,createAuthoredLayerWithDepth,createInitialAuthoredLayer,inspectAuthoredDisplay,inspectAuthoredStyles,moveAuthoredLayer,planAuthoredLayerRemoval,planNodeDisplayOffset,previewNodeDisplayMove,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {isSubmitEnter} from './keyboard-submit';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
@@ -202,6 +205,8 @@ function App(){
     readWorkspaceProjection(workspace):{...workspace,presentation:resolvePresentation(workspace.editor.schema.toJSON(),workspace.view)}),[workspace,revision,shared]);
   const latestWorkspace=useRef(ws);latestWorkspace.current=ws;
   const [layerEditorOpen,setLayerEditorOpen]=useState(false);
+  const [layerActionBusy,setLayerActionBusy]=useState(false);
+  const layerActionBusyRef=useRef(false);
   const [stylePanelOpen,setStylePanelOpen]=useState(false);
   const [nodeStyleOpen,setNodeStyleOpen]=useState(false);
   const [layerHistoryDraft,setLayerHistoryDraft]=useState(false);
@@ -251,7 +256,7 @@ function App(){
   const [batchOffsetX,setBatchOffsetX]=useState('0'),[batchOffsetY,setBatchOffsetY]=useState('0');
   const [batchPositionBusy,setBatchPositionBusy]=useState(false);
   const [deletePrompt,setDeletePrompt]=useState<{operation:GraphDeletion;label:string;error?:string;detail?:string;pending?:boolean;
-    preview?:NodeDeletionPreview;key?:string;revision?:number;blockingReasons?:string[];relationDetails?:Record<string,{label:string;removedRoles:string[];missingRoles:string[]}>;
+    preview?:NodeDeletionPreview;relationPreview?:RelationDeletionPreview;key?:string;revision?:number;blockingReasons?:string[];relationDetails?:Record<string,{label:string;removedRoles:string[];missingRoles:string[]}>;
     names?:{records:Record<string,string>;relations:Record<string,string>;sources:Record<string,string>;fields:Record<string,string>}}>();
   const [deleteBusy,setDeleteBusy]=useState(false);
   const [removingBranch,setRemovingBranch]=useState<string>();
@@ -1772,6 +1777,94 @@ function App(){
     }
     return disambiguateOptions([...result.values()]);
   }
+  async function commitLayerAction(action:LayerEditorAction,initial:AuthoredDisplayConfig,viewId:string,session:string,original:Workspace):Promise<AuthoredDisplayConfig>{
+    if(layerActionBusyRef.current)throw Error('请等待当前图层操作完成。');
+    layerActionBusyRef.current=true;setLayerActionBusy(true);
+    try{
+      await liveQueue.current;
+      const current=latestWorkspace.current;
+      if(!current||!usesUnifiedHistory(current)||current.view.id!==viewId||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目或视图已变化，请重新操作。');
+      const inspected=inspectAuthoredDisplay(current.view);
+      if(inspected.status==='occupied')throw Error('图层字段包含无法识别的数据。');
+      if(inspected.status==='absent'&&(!sameValue(current.view,original.view)||!sameValue(current.editor.exportSession(),original.editor.exportSession())))throw Error('工作区已变化，请重新打开图层编辑。');
+      const before=inspected.status==='authored'?inspected.config:structuredClone(initial);
+      if(action.type==='remove-relation'){
+        const display=before.relationDisplays.find(item=>item.id===action.id&&item.relationId===action.relationId);
+        const relation=current.editor.snapshot.relations.get(action.relationId);
+        if(!display||!relation)throw Error('关系显示已变化，请重新选择。');
+        const plan=await projectService.preview(raw=>previewRelationDeletion(raw,{type:'relation.display.remove',viewId,displayId:action.id,expectedRelationRevision:relation.revision??0}));
+        if(!plan.canCommit)throw Error('关联数据中存在无法安全处理的内容，无法移除此显示。');
+        if(latestWorkspace.current!==current||!sameValue(await materializeWorkspace(current),plan.baseline))throw Error('工作区已变化，请重新操作。');
+        await commitUnifiedHistory(current,{kind:'edit',operations:[{type:'relation.display.remove',viewId,displayId:action.id,expectedRelationRevision:relation.revision??0,expectedPreviewSha256:plan.previewSha256}]});
+        const result=inspectAuthoredDisplay(latestWorkspace.current!.view);if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');return result.config;
+      }
+      let next=structuredClone(before);
+      const removedNodes=new Set<string>(),removedDisplays=new Set<string>(),removedBranches=new Set<string>(),removedTransitions=new Set<string>(),removedLayers=new Set<string>();
+      const removedBranchesByDisplay=new Map<string,Set<string>>();
+      const known=(value:object,fields:string[])=>Object.keys(value).every(key=>fields.includes(key));
+      if(action.type==='add-layer'){
+        if(!action.name.trim()||before.layers.some(layer=>layer.id===action.id))throw Error('图层名称或身份无效。');
+        next={...before,layers:[...before.layers,{id:action.id,name:action.name,visible:true}]};
+      }else if(action.type==='add-node'){
+        if(!before.layers.some(layer=>layer.id===action.display.layerId)||!current.editor.snapshot.records.has(action.display.entityId)||before.nodeDisplays.some(item=>item.id===action.display.id))throw Error('节点或图层已变化，请重新选择。');
+        next={...before,nodeDisplays:[...before.nodeDisplays,action.display]};
+      }else if(action.type==='remove-node'){
+        const node=before.nodeDisplays.find(item=>item.id===action.id&&item.entityId===action.entityId);
+        if(!node)throw Error('节点显示已变化，请重新选择。');
+        if(!known(node,['id','entityId','layerId','position','fixed'])||node.position&&!known(node.position,['x','y']))throw Error('节点显示包含未知扩展，无法安全移除。');
+        if(before.relationDisplays.some(display=>display.branches.some(branch=>branch.nodeDisplayId===node.id))||before.transitions?.some(route=>route.upperNodeDisplayId===node.id||route.lowerNodeDisplayId===node.id))throw Error('请先移除引用此显示的关系或层间对应。');
+        removedNodes.add(node.id);next={...before,nodeDisplays:before.nodeDisplays.filter(item=>item.id!==node.id)};
+      }else if(action.type==='add-relation'){
+        if(!before.layers.some(layer=>layer.id===action.display.layerId)||!current.editor.snapshot.relations.has(action.display.relationId)||before.relationDisplays.some(item=>item.id===action.display.id))throw Error('关系或图层已变化，请重新选择。');
+        next={...before,relationDisplays:[...before.relationDisplays,action.display]};
+      }else if(action.type==='transitions'){
+        if(!sameValue(before.transitions??[],action.before))throw Error('层间对应已变化，请重新选择。');
+        for(const route of before.transitions??[])if(!action.after.some(item=>item.id===route.id)){
+          if(!known(route,['id','upperNodeDisplayId','lowerNodeDisplayId']))throw Error('层间对应包含未知扩展，无法安全移除。');removedTransitions.add(route.id);
+        }
+        next={...before,transitions:action.after};
+      }else if(action.type==='remove-layer'){
+        if(!sameValue(before,action.expected)||JSON.stringify([current.editor.exportSession(),current.viewEditor.exportSession(),current.exchangeState,current.contexts])!==action.revisionToken)throw Error('图层或影响内容已变化，请重新预览。');
+        const layer=before.layers.find(item=>item.id===action.id);if(!layer)throw Error('图层已不存在。');
+        const depth=(layer as unknown as {mailuoLayerDepth?:unknown}).mailuoLayerDepth;
+        if(!known(layer,['id','name','visible','mailuoLayerDepth'])||depth!==undefined&&(!depth||typeof depth!=='object'||Array.isArray(depth)||!known(depth,['format','version','depth'])))throw Error('图层包含未知扩展，无法安全移除。');
+        const plan=planAuthoredLayerRemoval(before,action.id);removedLayers.add(layer.id);
+        for(const node of plan.removedNodeDisplays){if(!known(node,['id','entityId','layerId','position','fixed'])||node.position&&!known(node.position,['x','y']))throw Error('节点显示包含未知扩展，无法安全移除。');removedNodes.add(node.id);}
+        for(const route of plan.removedTransitions){if(!known(route,['id','upperNodeDisplayId','lowerNodeDisplayId']))throw Error('层间对应包含未知扩展，无法安全移除。');removedTransitions.add(route.id);}
+        for(const display of plan.removedRelationDisplays){if(!known(display,['id','relationId','layerId','branches'])||display.branches.some(branch=>!known(branch,['id','role','participantId','nodeDisplayId'])))throw Error('关系显示包含未知扩展，无法安全移除。');removedDisplays.add(display.id);for(const branch of display.branches)removedBranches.add(branch.id);}
+        for(const item of plan.removedBranches){const branch=before.relationDisplays.find(display=>display.id===item.displayId)?.branches.find(branch=>branch.id===item.branchId);if(branch&&!known(branch,['id','role','participantId','nodeDisplayId']))throw Error('关系分支包含未知扩展，无法安全移除。');removedBranches.add(item.branchId);const ids=removedBranchesByDisplay.get(item.displayId)??new Set<string>();ids.add(item.branchId);removedBranchesByDisplay.set(item.displayId,ids);}
+        next=plan.config;
+      }
+      next=withNewLayerDepth(current,next);
+      const viewOperations:{type:'view.setting';key:string;value:unknown}[]=[];
+      if(removedNodes.size||removedDisplays.size||removedBranches.size||removedLayers.size){
+        const styles=inspectAuthoredStyles(current.view);
+        if(styles.status==='occupied')throw Error('样式包含无法识别的数据，无法安全移除。');
+        if(styles.status==='authored'){
+          const selectedStyles={format:'mailuo-authored-styles' as const,version:1 as const,
+            ...(styles.config.node?{node:{layers:styles.config.node.layers?.filter(item=>removedLayers.has(item.layerId)),rules:styles.config.node.rules?.filter(item=>!!item.match.layerId&&removedLayers.has(item.match.layerId)),displays:styles.config.node.displays?.filter(item=>removedNodes.has(item.nodeDisplayId))}}:{}),
+            ...(styles.config.edge?{edge:{layers:styles.config.edge.layers?.filter(item=>removedLayers.has(item.layerId)),rules:styles.config.edge.rules?.filter(item=>!!item.match.layerId&&removedLayers.has(item.match.layerId)),displays:styles.config.edge.displays?.filter(item=>removedDisplays.has(item.displayId)||removedBranchesByDisplay.has(item.displayId))}}:{})};
+          if(!supportsExistingLayerStyleCopy(JSON.parse(JSON.stringify(selectedStyles))))throw Error('样式包含未知扩展，无法安全移除。');
+          const copy=structuredClone(styles.config);
+          if(copy.node){copy.node={...copy.node,layers:copy.node.layers?.filter(item=>!removedLayers.has(item.layerId)),rules:copy.node.rules?.filter(item=>!item.match.layerId||!removedLayers.has(item.match.layerId)),displays:copy.node.displays?.filter(item=>!removedNodes.has(item.nodeDisplayId))};}
+          if(copy.edge){copy.edge={...copy.edge,layers:copy.edge.layers?.filter(item=>!removedLayers.has(item.layerId)),rules:copy.edge.rules?.filter(item=>!item.match.layerId||!removedLayers.has(item.match.layerId)),displays:copy.edge.displays?.filter(item=>!removedDisplays.has(item.displayId)).map(item=>({...item,...(item.branches?{branches:item.branches.filter(branch=>!removedBranchesByDisplay.get(item.displayId)?.has(branch.branchId))}:{})}))};}
+          viewOperations.push({type:'view.setting',key:AUTHORED_STYLES_KEY,value:JSON.parse(JSON.stringify(copy))});
+        }
+      }
+      viewOperations.push({type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:next});
+      if(removedNodes.size||removedDisplays.size||removedBranches.size||removedLayers.size||removedTransitions.size){
+        const raw=await materializeWorkspace(current),candidate=structuredClone(raw),target=candidate.views.find(view=>view.id===viewId);
+        if(!target)throw Error('当前视图已不存在。');
+        for(const op of viewOperations)(target as Record<string,unknown>)[op.key]=op.value;
+        const ids=new Set([...removedNodes,...removedDisplays,...removedTransitions,...removedLayers]);
+        const refs=opaqueDeletionReferences(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,new Set(),new Map([[viewId,new Set([...ids,...removedBranches])]]),removedBranches,ids,'');
+        if(refs.length)throw Error('其他扩展数据仍引用要移除的图层或显示，无法安全处理。');
+      }
+      if(latestWorkspace.current!==current)throw Error('工作区已变化，请重新操作。');
+      await commitUnifiedHistory(current,{kind:'edit',operations:[{type:'view.edit',viewId,operations:viewOperations}]});
+      const result=inspectAuthoredDisplay(latestWorkspace.current!.view);if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');return result.config;
+    }finally{layerActionBusyRef.current=false;setLayerActionBusy(false);}
+  }
   async function saveAuthoredLayers(config:AuthoredDisplayConfig){
     if(!ws)return;
     const operation={type:'view.setting' as const,key:AUTHORED_DISPLAY_KEY,value:usesUnifiedHistory(ws)?withNewLayerDepth(ws,config):config};
@@ -1850,6 +1943,18 @@ function App(){
   async function optionallyDelete(operation:GraphDeletion,label:string){
     if(!ws||shared||writingWorkspace.current||deleteBusy)return;
     const request={operation,label:operation.type==='record.delete'&&usesUnifiedHistory(ws)&&label===operation.id?'未命名节点':label};
+    if(operation.type==='relation.delete'&&usesUnifiedHistory(ws)){
+      const current=ws,key=cacheKeyRef.current,revision=revisionClock.current;
+      setDeleteBusy(true);setDeletePrompt({...request,pending:true});
+      try{
+        const preview=await projectService.preview(baseline=>previewRelationDeletion(baseline,{type:'relation.delete-with-displays',id:operation.id,expectedRelationRevision:operation.expectedRevision??0}));
+        if(latestWorkspace.current!==current||cacheKeyRef.current!==key||revisionClock.current!==revision||!sameValue(await materializeWorkspace(current),preview.baseline))throw Error('工作区已变化，请重新预览。');
+        const reasons=preview.blockers.map(blocker=>blocker.kind==='graph-reference'||blocker.kind==='resource-reference'||blocker.kind==='archived-reference'?'其他数据仍引用此关系，请先处理相关引用。':blocker.kind==='stale-preview'||blocker.kind==='stale-revision'?'工作区已变化，请重新预览。':'关联数据中存在无法安全处理的内容。');
+        setDeletePrompt({...request,relationPreview:preview,key,revision,blockingReasons:reasons,...(!preview.canCommit?{error:'现有数据阻止删除，请先处理下列影响。',detail:JSON.stringify(preview.blockers,null,2)}:{})});
+      }catch(error){setDeletePrompt({...request,error:'无法生成删除预览，请检查工作区后重试。',detail:String(error)});}
+      finally{setDeleteBusy(false);}
+      return;
+    }
     if(operation.type==='record.delete'&&usesUnifiedHistory(ws)){
       const current=ws,key=cacheKeyRef.current,revision=revisionClock.current;
       setDeleteBusy(true);setDeletePrompt({...request,pending:true});
@@ -1923,6 +2028,13 @@ function App(){
     const {operation,label}=deletePrompt;
     setDeleteBusy(true);
     try{
+      if(operation.type==='relation.delete'&&deletePrompt.relationPreview){
+        const current=latestWorkspace.current,preview=deletePrompt.relationPreview;
+        if(!current||cacheKeyRef.current!==deletePrompt.key||revisionClock.current!==deletePrompt.revision||!sameValue(await materializeWorkspace(current),preview.baseline)||latestWorkspace.current!==current)
+          throw Error('工作区已变化，请重新预览。');
+        await commitUnifiedHistory(current,{kind:'edit',operations:[{type:'relation.delete-with-displays',id:operation.id,expectedRelationRevision:operation.expectedRevision??0,expectedPreviewSha256:preview.previewSha256}]});
+        setDeletePrompt(undefined);if(selectedRelationId===operation.id)clearRelationSelection();setNotice(`已删除「${label}」，可撤销。`);return;
+      }
       if(operation.type==='record.delete'&&deletePrompt.preview){
         const current=latestWorkspace.current;
         if(!current)throw Error('工作区已变化，请重新预览。');
@@ -1945,8 +2057,8 @@ function App(){
       if(operation.type==='record.delete'&&selected===operation.id){setSelected('');setSelectedNodeRenderId(undefined);}
       if(operation.type==='relation.delete'&&selectedRelationId===operation.id)clearRelationSelection();
       setNotice(`已删除「${label}」，可撤销。`);
-    }catch(error){setDeletePrompt({...deletePrompt,error:deletePrompt.preview?'工作区已变化或删除未能完成，请重新预览。':error instanceof Error?error.message:String(error),
-      ...(deletePrompt.preview?{detail:error instanceof Error?error.message:String(error)}:{})});}
+    }catch(error){setDeletePrompt({...deletePrompt,error:deletePrompt.preview||deletePrompt.relationPreview?'工作区已变化或删除未能完成，请重新预览。':error instanceof Error?error.message:String(error),
+      ...(deletePrompt.preview||deletePrompt.relationPreview?{detail:error instanceof Error?error.message:String(error)}:{})});}
     finally{setDeleteBusy(false);}
   }
   async function removeSelectedBranch(){
@@ -2498,7 +2610,7 @@ function App(){
         <><button onClick={()=>updateUndo('undo')} disabled={historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!(ws&&usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canUndo:ws?.editor.canUndo)||copyPanelOpen}>撤销</button><button onClick={()=>updateUndo('redo')} disabled={historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!(ws&&usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canRedo:ws?.editor.canRedo)||copyPanelOpen}>重做</button>
           <LocalCheckpointMenu key={workspaceCacheKey} service={projectService} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
         </>}
-      {!shared&&<><button type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending>0||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</button>
+      {!shared&&<><button type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending>0||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</button>
         {!projectPanelOpen&&projectSessionId&&projectDirty&&<span className="project-unsaved-state">项目修改尚未保存</span>}
         <button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws||projectReadOnly||projectPreparing||editorDraftDirty||!!canvasCreateDraft}>保存到本地缓存</button></>}
       <button onClick={()=>ws&&void downloadWorkspaceArchive(ws).catch(error=>setNotice(`导出未完成：${String(error)}`))} disabled={!ws||projectPreparing||projectReadOnly||!!canvasCreateDraft||!shared&&(!!projectSessionId||projectOrigin==='project-v2-recovery'||projectOrigin==='imported-current-recovery'||!projectOrigin&&!packName)}>导出 ZIP</button>
@@ -2507,7 +2619,7 @@ function App(){
     {!shared&&<div className="project-file-panel" hidden={!projectPanelOpen}>
       {projectPreparing&&<p role="status">正在保存当前工作区并准备项目…</p>}
       <ProjectFileControls service={projectService}
-        onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={projectPreparing||!!canvasCreateDraft||livePending>0||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
+        onDirtyChange={value=>{projectDirtyRef.current=value;setProjectDirty(value);}} shouldWarnBeforeUnload={()=>!allowNavigation.current} disabled={projectPreparing||!!canvasCreateDraft||livePending>0||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
       {editorDraftDirty&&mode==='explore'&&<button type="button" onClick={discardEditorDraft}>放弃编辑草稿</button>}
     </div>}
     {projectReadOnly&&<p className="project-readonly-state" role="status">只读项目：来源或命名快照尚未验证。</p>}
@@ -2715,7 +2827,13 @@ function App(){
       {deletePrompt&&<section className="graph-deletion-confirm" aria-label="删除确认">
         <h2>删除「{deletePrompt.label}」</h2>
         <div className="graph-deletion-impact">
-          {deletePrompt.pending?<p>正在准备删除影响预览…</p>:deletePrompt.preview?<>
+          {deletePrompt.pending?<p>正在准备删除影响预览…</p>:deletePrompt.relationPreview?<>
+            <p>删除共享关系及其全部显示；参与节点和来源保留，删除后可以撤销。</p>
+            <p>将移除 {deletePrompt.relationPreview.displays.length} 处关系显示和 {deletePrompt.relationPreview.citationIds.length} 条直接引文。</p>
+            <ul>{deletePrompt.relationPreview.displays.map(display=>{const target=ws?.viewEditors.find(editor=>editor.view.id===display.viewId)?.view,inspected=target&&inspectAuthoredDisplay(target);return <li key={JSON.stringify([display.viewId,display.displayId])}>{typeof target?.label==='string'?target.label:'未命名视图'} / {inspected?.status==='authored'?inspected.config.layers.find(layer=>layer.id===display.layerId)?.name??'未命名图层':'未命名图层'} · {display.branchIds.length} 条分支</li>;})}</ul>
+            {!!deletePrompt.relationPreview.citationIds.length&&<ul aria-label="将移除的直接引文">{deletePrompt.relationPreview.citationIds.map(id=>{const citation=workspaceCitations?.evidence?.citations.get(id);return <li key={id}>{citation?`${referenceSourceNames.get(citation.locator.sourceId)??'未命名来源'} · ${deletionCitationLocation(citation.locator,deletePrompt.relationPreview?.baseline.sourceVersions)}`:'引文信息不可用'}</li>;})}</ul>}
+            {!!deletePrompt.relationPreview.preservedSourceIds.length&&<p>保留来源：{deletePrompt.relationPreview.preservedSourceIds.map(id=>referenceSourceNames.get(id)??'未命名来源').join('、')}</p>}
+          </>:deletePrompt.preview?<>
             <p>删除共享节点及其相关显示。来源保留，删除后可以撤销。</p>
             <p>将删除 {deletePrompt.preview.relations.filter(item=>item.action==='delete').length} 条二元关系</p>
             <ul>{deletePrompt.preview.relations.filter(item=>item.action==='delete').map(item=><li key={item.relationId}>
@@ -2822,6 +2940,7 @@ function App(){
       recordMatchName={id=>getName(snapshot.records.get(id),ws.presentation)||'未命名记录'}
       relationName={relationName} onPreview={usesUnifiedHistory(ws)?previewLayerCopy:undefined} onApply={applyLayerCopy} onClose={()=>{copyPlanRef.current=undefined;setCopyDisplayIds(undefined);}}/>}
     {layerEditorOpen&&ws&&snapshot&&projection&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot} projection={projection} initialLayerId={authoringLayer?.id}
+      onAction={usesUnifiedHistory(ws)?(action,initial)=>commitLayerAction(action,initial,ws.view.id,draftSession,ws):undefined}
       nameDrafts={invalidLayerNames.current} nameDraftKey={id=>JSON.stringify([draftSession,ws.view.id,id])}
       positionDrafts={invalidPositionValues.current} positionDraftKey={display=>JSON.stringify([draftSession,ws.view.id,display.entityId,display.id])}
       onPosition={usesUnifiedHistory(ws)?(display,position,group,cancel)=>queuePosition(position,group,cancel,ws.view.id,display.entityId,display.id):undefined}
