@@ -10,7 +10,8 @@ export interface CrossViewTransitionImpact {id:string;upperNodeDisplayId:string;
 export interface CrossViewCutPlan {
   duplicates:{nodeDisplayId:string;existingDisplayIds:string[]}[];
   transitions:CrossViewTransitionImpact[];
-  relations:{displayId:string;relationId:string;label:string;branchIds:string[];partial:boolean;incomplete:boolean;moved:string[];remaining:string[]}[];
+  relations:{displayId:string;relationId:string;label:string;branchIds:string[];partial:boolean;incomplete:boolean;
+    moved:{role:string;participantId:string;nodeDisplayId:string}[];remaining:{role:string;participantId:string;nodeDisplayId:string}[]}[];
   canCommit:boolean;
   operations?:{type:'view.edit';viewId:string;operations:ViewOp[]}[];
   nodeIds:Record<string,string>;displayIds:Record<string,string>;transitionIds:Record<string,string>;
@@ -44,9 +45,9 @@ export async function planCrossViewCut(input:unknown,sourceViewId:string,targetV
   const duplicates=targets.flatMap(t=>{const node=nodes.find(n=>n.id===t.id)!,existing=dst.nodeDisplays.filter(n=>n.entityId===node.entityId).map(n=>n.id);return existing.length&&t.duplicate!=='keep-both'?[{nodeDisplayId:t.id,existingDisplayIds:existing}]:[];});
   const relations=src.relationDisplays.flatMap(display=>{const branches=display.branches.filter(b=>ids.has(b.nodeDisplayId));if(!branches.length)return [];
     const relation=decoded.editor.snapshot.relations.get(display.relationId);if(!relation)throw Error('关联的共享关系不存在。');
-    const type=decoded.editor.schema.getRelationType(relation.typeId);const label=(branch:typeof display.branches[number])=>{const role=type?.roles[branch.role]?.label??branch.role,record=decoded.editor.snapshot.records.get(branch.participantId);return `${role}：${typeof record?.fields.name==='string'?record.fields.name:branch.participantId}`;};
+    const identity=(branch:typeof display.branches[number])=>({role:branch.role,participantId:branch.participantId,nodeDisplayId:branch.nodeDisplayId});
     const expected=Object.entries(relation.roles).flatMap(([role,participants])=>participants.map(id=>JSON.stringify([role,id]))).sort(),actual=display.branches.map(b=>JSON.stringify([b.role,b.participantId])).sort();
-    return [{displayId:display.id,relationId:display.relationId,label:String(relation.fields.alias??relation.typeId),branchIds:branches.map(b=>b.id),partial:branches.length!==display.branches.length,incomplete:JSON.stringify(expected)!==JSON.stringify(actual),moved:branches.map(label),remaining:display.branches.filter(b=>!ids.has(b.nodeDisplayId)).map(label)}];});
+    return [{displayId:display.id,relationId:display.relationId,label:String(relation.fields.alias??relation.typeId),branchIds:branches.map(b=>b.id),partial:branches.length!==display.branches.length,incomplete:JSON.stringify(expected)!==JSON.stringify(actual),moved:branches.map(identity),remaining:display.branches.filter(b=>!ids.has(b.nodeDisplayId)).map(identity)}];});
   const basic={duplicates,transitions,relations,nodeIds:Object.create(null) as Record<string,string>,displayIds:Object.create(null) as Record<string,string>,transitionIds:Object.create(null) as Record<string,string>};
   if(duplicates.length||transitions.some(t=>!removeTransitions.includes(t.id)))return {...basic,canCommit:false};
   // The existing deletion planner checks removed identities, transitions and opaque references.

@@ -3213,6 +3213,7 @@ function App(){
     {cutPanelOpen&&cutMark&&ws&&authoredConfig&&cutMark.session===draftSession&&<CutPastePanel
       key={JSON.stringify([cutMark.session,ws.view.id,cutMark.nodes.map(node=>node.id)])} nodes={cutMark.nodes}
       layers={authoredConfig.layers.map(layer=>({id:layer.id,name:layer.name}))} initialLayerId={ws.view.id===cutMark.viewId?cutMark.initialLayerId:authoringLayer?.id??authoredConfig.layers[0]?.id??''}
+      roleName={nameOfRole} recordName={id=>referenceRecordNames.get(id)??'找不到原记录'}
       onInvalidate={()=>{projectService.cancelCutPreview();cutPreviewSelection.current=undefined;}}
       onPreview={async (targets,removeTransitions)=>{
         const selection=structuredClone(canvasSelectionRef.current);await liveQueue.current;

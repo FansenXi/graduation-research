@@ -4,11 +4,12 @@ import type {CutPastePreview,CutPasteTarget} from '../../../packages/workspace-c
 type Node={id:string;name:string;layerName:string;x:number;y:number};
 type Layer={id:string;name:string};
 type Props={nodes:readonly Node[];layers:readonly Layer[];initialLayerId:string;
+  roleName:(relationId:string,role:string)=>string;recordName:(id:string)=>string;
   onPreview:(targets:readonly CutPasteTarget[],removeTransitions:readonly string[])=>Promise<CutPastePreview>;
   onConfirm:(preview:CutPastePreview)=>Promise<void>;onInvalidate?:()=>void;/** Close the paste plan without discarding the cut mark. */ onCancel:()=>void;};
 
 /** Presentation only: the host owns the session, marked selection and publication. Remount when the mark changes. */
-export function CutPastePanel({nodes,layers,initialLayerId,onPreview,onConfirm,onInvalidate,onCancel}:Props){
+export function CutPastePanel({nodes,layers,initialLayerId,roleName,recordName,onPreview,onConfirm,onInvalidate,onCancel}:Props){
   const [layer,setLayer]=useState(initialLayerId),[dx,setDx]=useState('0'),[dy,setDy]=useState('0');
   const [keep,setKeep]=useState<ReadonlySet<string>>(()=>new Set());
   const [removeTransitions,setRemoveTransitions]=useState<ReadonlySet<string>>(()=>new Set());
@@ -51,7 +52,7 @@ export function CutPastePanel({nodes,layers,initialLayerId,onPreview,onConfirm,o
       {preview&&<section aria-label="粘贴预览">
         <p>移动 {nodes.length} 个节点显示，影响 {preview.crossView?.relations.length??preview.relations.length} 条关系显示和 {preview.crossView?.transitions.length??preview.transitions.length} 个层间对应。</p>
         {preview.crossView&&<p>目标图层的继承样式可能影响外观；共享对象和关系保持不变。</p>}
-        {preview.crossView?.relations.map(item=><div key={item.displayId}><p>{item.label}：{item.partial?'部分分支将迁入目标视图，其余分支保留原处。':'整处关系显示随所选节点迁移。'}{item.incomplete?' 此处原本就是部分关系。':''}</p><p>迁入：{item.moved.join('、')}{item.remaining.length?`；原处保留：${item.remaining.join('、')}`:''}</p></div>)}
+        {preview.crossView?.relations.map(item=>{const describe=(branch:typeof item.moved[number])=>`${roleName(item.relationId,branch.role)}：${recordName(branch.participantId)}（${branch.nodeDisplayId}）`;return <div key={item.displayId}><p>{item.label}：{item.partial?'部分分支将迁入目标视图，其余分支保留原处。':'整处关系显示随所选节点迁移。'}{item.incomplete?' 此处原本就是部分关系。':''}</p><p>迁入：{item.moved.map(describe).join('、')}{item.remaining.length?`；原处保留：${item.remaining.map(describe).join('、')}`:''}</p></div>;})}
         {preview.crossView?.duplicates.map(item=><label className="field" key={item.nodeDisplayId}>{nodes.find(node=>node.id===item.nodeDisplayId)?.name??item.nodeDisplayId} 在目标视图已有显示
           <select disabled={busy||blocked} value={keep.has(item.nodeDisplayId)?'keep-both':''} onChange={event=>{const selected=event.target.value==='keep-both';onInvalidate?.();setKeep(previous=>{const next=new Set(previous);if(selected)next.add(item.nodeDisplayId);else next.delete(item.nodeDisplayId);return next;});setNeedsPreview(true);}}>
             <option value="">请选择</option><option value="keep-both">保留两次显示</option></select></label>)}
