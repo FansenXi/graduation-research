@@ -113,9 +113,19 @@ function deletionCitationLocation(value:unknown,versions:unknown){
   const matchedPage=pages.find((item:unknown)=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as Record<string,unknown>).pageId===locator.pageId);
   const pageLabel=matchedPage?referenceText(matchedPage.label,80):'';
   const pageNumber=/^(?:p\s*)?(\d+)$/i.exec(page||pageId)?.[1];
-  const location=pageLabel&&pageLabel!==pageId?pageLabel:pageNumber?`第 ${pageNumber} 页`:page?`定位：${page}`:pageId?'原页':'未提供定位';
+  const location=pageLabel&&pageLabel!==pageId?pageLabel:pageNumber?`第 ${pageNumber} 页`:page?`定位：${page}`:pageId?`页 ${pageId}`:'未提供定位';
   const excerpt=referenceText(locator.excerpt,100);
-  return [version?(versionLabel&&versionLabel!==locator.versionId?versionLabel:`第 ${index+1} 版`):'',location,excerpt?`摘录「${excerpt}」`:''].filter(Boolean).join(' · ');
+  return [version?(versionLabel&&versionLabel!==locator.versionId?versionLabel:`第 ${index+1} 版`):locator.versionId?`版本 ${locator.versionId}`:'',location,excerpt?`摘录「${excerpt}」`:''].filter(Boolean).join(' · ');
+}
+function deletionCitationSummary(value:unknown,versions:unknown,names:ReadonlyMap<string,string>){
+  if(!value||typeof value!=='object'||Array.isArray(value))return '引文信息不可用';
+  const citation=value as Record<string,unknown>;
+  const locations=[{label:'当前定位',value:citation.locator},...(citation.originalLocator?[{label:'原始定位',value:citation.originalLocator}]:[]),
+    ...(Array.isArray(citation.history)?citation.history.map((item,index)=>({label:`历史定位 ${index+1}`,value:item})):[])];
+  return locations.map(item=>{const loc=item.value&&typeof item.value==='object'&&!Array.isArray(item.value)?item.value as Record<string,unknown>:{};
+    const id=typeof loc.sourceId==='string'?loc.sourceId:'';
+    return `${item.label}：${id?(names.get(id)??`找不到来源：${id}`):'未标明来源'} · ${deletionCitationLocation(item.value,versions)}`;
+  }).join('；');
 }
 const defaultRecordTypeFields=():EditableField[]=>[{key:0,id:'name',label:'名称',dataType:'string',required:true}];
 function parseFieldValue(field:FieldDefinition,raw:string):unknown{
@@ -2972,13 +2982,14 @@ function App(){
             {!!selectionDelete.displayPreview.transitions.length&&<ul aria-label="将移除的层间对应">{selectionDelete.displayPreview.transitions.map(route=>{const label=(id:string)=>{const node=authoredConfig?.nodeDisplays.find(item=>item.id===id);return node?`${referenceRecordNames.get(node.entityId)??'未命名节点'} · ${layerName(node.layerId)}`:'找不到原显示';};return <li key={route.id}>{label(route.upperNodeDisplayId)} ↔ {label(route.lowerNodeDisplayId)}</li>;})}</ul>}
             <p>移除 {selectionDelete.displayPreview.nodeStyles} 项节点局部样式、{selectionDelete.displayPreview.edgeStyles} 项关系显示样式和 {selectionDelete.displayPreview.branchStyles} 项分支样式。共享节点、关系、引文和来源保留。</p>
           </>:selectionDelete.sharedPreview?<>
-            <p>将删除 {selectionDelete.recordIds.length} 个共享节点及其各处显示。相关来源和未删除节点保留。</p>
+            <p>将删除 {selectionDelete.recordIds.length} 个共享节点及其各处显示。已有来源和未删除节点保留。</p>
             {[...selectionDelete.sharedPreview.deletions,...selectionDelete.sharedPreview.blockedDeletions].map((item,index)=><div key={item.recordId+index}>
               <p>{referenceRecordNames.get(item.recordId)??'未命名节点'}：{item.views.reduce((sum,view)=>sum+view.nodes.length,0)} 处显示；{item.relations.filter(relation=>relation.action==='delete').length} 条二元关系删除，{item.relations.filter(relation=>relation.action==='update').length} 条多角色关系更新并可能待补全。</p>
               {item.views.map(view=><p key={view.viewId}>{view.label===view.viewId?'未命名视图':view.label}：{view.nodes.map(node=>node.layerName===node.layerId?'未命名图层':node.layerName).join('、')||'无节点显示'}；{view.branches.length} 条分支、{view.transitionIds.length} 组对应。</p>)}
               {item.relations.map(relation=>{const entity=ws?.editor.snapshot.relations.get(relation.relationId),type=entity&&ws?.editor.schema.getRelationType(entity.typeId);const missing=entity&&type?Object.entries(type.roles).filter(([role,rule])=>(entity.roles[role]??[]).filter(id=>!selectionDelete.recordIds.includes(id)).length<rule.min).map(([role])=>roleLabel(role,type.roles[role]?.label)):[];return <p key={relation.relationId}>{relationName(relation.relationId)}：{relation.action==='delete'?'删除':relation.action==='update'?`更新参与者${missing.length?`，${missing.join('、')}待补全`:''}`:'无法安全判断'}。</p>;})}
-              {!!item.citations.length&&<p>移除 {item.citations.length} 条直接引文：{item.citations.map(citation=>deletionCitationLocation(citation.citation.locator,selectionDelete.sharedPreview?.baseline.sourceVersions)).join('；')}。</p>}
+              {!!item.citations.length&&<p>移除 {item.citations.length} 条直接引文：{item.citations.map(citation=>deletionCitationSummary(citation.citation,selectionDelete.sharedPreview?.baseline.sourceVersions,referenceSourceNames)).join('；')}。</p>}
               {!!item.preservedSources.length&&<p>保留来源：{item.preservedSources.map(source=>referenceSourceNames.get(source.id)??'未命名来源').join('、')}。</p>}
+              {!!item.missingSourceIds.length&&<p>找不到来源：{item.missingSourceIds.join('、')}。</p>}
               {item.blockers.map((blocker,n)=><p role="alert" key={n}>{blocker.kind==='field-reference'?'其他节点或关系的必填字段仍引用该节点。':blocker.kind==='resource-reference'?'研究语境或其他资料仍有引用。':blocker.kind==='opaque-resource'?'扩展数据中仍有无法安全处理的引用。':'关联数据存在无法安全处理的引用或角色约束。'}</p>)}
             </div>)}
             {!selectionDelete.sharedPreview.canCommit&&<p role="alert">关联数据阻止整批删除；没有内容被修改。</p>}
@@ -2992,13 +3003,14 @@ function App(){
         <h2>删除「{deletePrompt.label}」</h2>
         <div className="graph-deletion-impact">
           {deletePrompt.pending?<p>正在准备删除影响预览…</p>:deletePrompt.relationPreview?<>
-            <p>删除共享关系及其全部显示；参与节点和来源保留，删除后可以撤销。</p>
+            <p>删除共享关系及其全部显示；参与节点和已有来源保留，删除后可以撤销。</p>
             <p>将移除 {deletePrompt.relationPreview.displays.length} 处关系显示和 {deletePrompt.relationPreview.citationIds.length} 条直接引文。</p>
             <ul>{deletePrompt.relationPreview.displays.map(display=>{const target=ws?.viewEditors.find(editor=>editor.view.id===display.viewId)?.view,inspected=target&&inspectAuthoredDisplay(target);return <li key={JSON.stringify([display.viewId,display.displayId])}>{typeof target?.label==='string'?target.label:'未命名视图'} / {inspected?.status==='authored'?inspected.config.layers.find(layer=>layer.id===display.layerId)?.name??'未命名图层':'未命名图层'} · {display.branchIds.length} 条分支</li>;})}</ul>
-            {!!deletePrompt.relationPreview.citationIds.length&&<ul aria-label="将移除的直接引文">{deletePrompt.relationPreview.citationIds.map(id=>{const citation=workspaceCitations?.evidence?.citations.get(id);return <li key={id}>{citation?`${referenceSourceNames.get(citation.locator.sourceId)??'未命名来源'} · ${deletionCitationLocation(citation.locator,deletePrompt.relationPreview?.baseline.sourceVersions)}`:'引文信息不可用'}</li>;})}</ul>}
+            {!!deletePrompt.relationPreview.citationIds.length&&<ul aria-label="将移除的直接引文">{deletePrompt.relationPreview.citationIds.map(id=>{const citations=deletePrompt.relationPreview?.baseline.citations;const citation=Array.isArray(citations)?citations.find(item=>item&&typeof item==='object'&&item.id===id):undefined;return <li key={id}>{deletionCitationSummary(citation,deletePrompt.relationPreview?.baseline.sourceVersions,referenceSourceNames)}</li>;})}</ul>}
             {!!deletePrompt.relationPreview.preservedSourceIds.length&&<p>保留来源：{deletePrompt.relationPreview.preservedSourceIds.map(id=>referenceSourceNames.get(id)??'未命名来源').join('、')}</p>}
+            {!!deletePrompt.relationPreview.missingSourceIds.length&&<p>找不到来源：{deletePrompt.relationPreview.missingSourceIds.join('、')}</p>}
           </>:deletePrompt.preview?<>
-            <p>删除共享节点及其相关显示。来源保留，删除后可以撤销。</p>
+            <p>删除共享节点及其相关显示。已有来源保留，删除后可以撤销。</p>
             <p>将删除 {deletePrompt.preview.relations.filter(item=>item.action==='delete').length} 条二元关系</p>
             <ul>{deletePrompt.preview.relations.filter(item=>item.action==='delete').map(item=><li key={item.relationId}>
               {deletePrompt.relationDetails?.[item.relationId]?.label??'未命名关系'}：{item.remainingParticipants.map(node=>deletePrompt.names?.records[node.id]??'找不到原节点').join('、')||'无其他参与者'}
@@ -3013,8 +3025,9 @@ function App(){
             {!!deletePrompt.preview.relatedNodes.length&&<p>{deletePrompt.preview.relatedNodes.map(node=>deletePrompt.names?.records[node.id]??'找不到原节点').join('、')}</p>}
             <p>受影响图层：{deletePrompt.preview.views.flatMap(view=>[...view.nodes,...view.branches].map(item=>`${view.label===view.viewId?'未命名视图':view.label} / ${item.layerName===item.layerId?'未命名图层':item.layerName}`)).filter((item,index,all)=>all.indexOf(item)===index).join('、')||'无'}</p>
             {!!deletePrompt.preview.preservedSources.length&&<p>保留来源：{deletePrompt.preview.preservedSources.map(source=>deletePrompt.names?.sources[source.id]??'找不到原来源').join('、')}</p>}
-            {!!deletePrompt.preview.citations.length&&<><p>将移除 {deletePrompt.preview.citations.length} 条直接引文，来源保留：</p><ul>{deletePrompt.preview.citations.map(citation=><li key={citation.citationId}>
-              {citation.target.kind==='record'?'节点':'关系'}「{citation.target.kind==='record'?deletePrompt.names?.records[citation.target.id]??'找不到原节点':deletePrompt.names?.relations[citation.target.id]??'找不到原关系'}」 · 来源：{citation.sourceIds.map(id=>deletePrompt.names?.sources[id]??'找不到原来源').join('、')||'未标明来源'} · {deletionCitationLocation(citation.citation.locator,deletePrompt.preview?.baseline.sourceVersions)}
+            {!!deletePrompt.preview.missingSourceIds.length&&<p>找不到来源：{deletePrompt.preview.missingSourceIds.join('、')}</p>}
+            {!!deletePrompt.preview.citations.length&&<><p>将移除 {deletePrompt.preview.citations.length} 条直接引文：</p><ul>{deletePrompt.preview.citations.map(citation=><li key={citation.citationId}>
+              {citation.target.kind==='record'?'节点':'关系'}「{citation.target.kind==='record'?deletePrompt.names?.records[citation.target.id]??'找不到原节点':deletePrompt.names?.relations[citation.target.id]??'找不到原关系'}」 · {deletionCitationSummary(citation.citation,deletePrompt.preview?.baseline.sourceVersions,new Map(Object.entries(deletePrompt.names?.sources??{})))}
             </li>)}</ul></>}
             {!!deletePrompt.preview.fieldReferences.length&&<><p>将清空 {deletePrompt.preview.fieldReferences.length} 处可选引用：</p><ul>{deletePrompt.preview.fieldReferences.map(item=><li key={`${item.ownerKind}:${item.ownerId}:${item.fieldId}`}>
               {item.ownerKind==='record'?'节点':'关系'}「{item.ownerKind==='record'?deletePrompt.names?.records[item.ownerId]??'找不到原节点':deletePrompt.names?.relations[item.ownerId]??'找不到原关系'}」的「{deletePrompt.names?.fields[JSON.stringify([item.ownerKind,item.ownerId,item.fieldId])]??'未命名字段'}」

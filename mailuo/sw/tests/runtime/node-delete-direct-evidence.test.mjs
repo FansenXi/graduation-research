@@ -75,6 +75,20 @@ test('a missing legacy citation source is not described as a preserved source',a
   assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
   assert.deepEqual(plan.citations[0].sourceIds,['source:missing']);
   assert.deepEqual(plan.preservedSources,[{id:'source:letter',label:'通信来源'}]);
+  assert.deepEqual(plan.missingSourceIds,['source:missing']);
+});
+
+test('single and batch previews distinguish all current, original and historical missing sources',async()=>{
+  const input=workspace();input.citations[0].locator.sourceId='source:missing-current';
+  input.citations[0].originalLocator={...input.citations[0].locator,sourceId:'source:letter'};
+  input.citations[0].history=[{...input.citations[0].locator,sourceId:'source:missing-old'}];
+  const before=await migrateWorkspaceV2ToV3(input),saved=structuredClone(before);
+  const single=await commands.previewNodeDeletionV3(before,operation);
+  assert.deepEqual(single.preservedSources,[{id:'source:letter',label:'通信来源'}]);
+  assert.deepEqual(single.missingSourceIds,['source:missing-current','source:missing-old']);
+  const batch=await commands.previewNodeDeletionBatchV3(before,{type:'record.delete-linked.batch',items:[{id:'person:b'},{id:'person:c'}]});
+  const item=[...batch.deletions,...batch.blockedDeletions].find(value=>value.recordId==='person:b');
+  assert.ok(item);assert.deepEqual(item.missingSourceIds,single.missingSourceIds);assert.deepEqual(before,saved);
 });
 
 test('preview includes the declared source_ids array on both retained and deleted relations',async()=>{

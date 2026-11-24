@@ -15,7 +15,7 @@ export interface RelationDeletionBlocker {kind:string;message:string;resource?:s
 export interface RelationDeletionPreview {
   operation:RelationDeletionOperation;previewSha256:string;relationId:string;
   displays:{viewId:string;displayId:string;layerId:string;branchIds:string[]}[];
-  citationIds:string[];preservedSourceIds:string[];blockers:RelationDeletionBlocker[];canCommit:boolean;
+  citationIds:string[];preservedSourceIds:string[];missingSourceIds:string[];blockers:RelationDeletionBlocker[];canCommit:boolean;
   baseline:Record<string,unknown>;candidate:Record<string,unknown>;changes:unknown[];
 }
 const object=(v:unknown):v is Record<string,any>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -103,7 +103,8 @@ export async function previewRelationDeletion(input:unknown,operation:RelationDe
   const preservedSources=new Set(citations.flatMap(c=>[c.locator,c.originalLocator,...(Array.isArray(c.history)?c.history:[])]
     .flatMap(l=>object(l)&&nonempty(l.sourceId)?[l.sourceId]:[])));
   for(const id of declaredSourceIds(relation.fields,decoded.editor.schema.getRelationType(relation.typeId)?.fields??[]))preservedSources.add(id);
-  const preservedSourceIds=[...preservedSources];
+  const preservedSourceIds=[...preservedSources].filter(id=>graph.sources.has(id));
+  const missingSourceIds=[...preservedSources].filter(id=>!graph.sources.has(id));
   if(!local){
     try{decoded.editor.transact([{type:'relation.delete',id:relationId,expectedRevision:op.expectedRelationRevision}]);}
     catch(error){block('graph-reference',error instanceof Error?error.message:String(error));}
@@ -128,7 +129,7 @@ export async function previewRelationDeletion(input:unknown,operation:RelationDe
   }
   if(!blockers.length)await decodeWorkspaceV3(JSON.stringify(candidate));
   if(!sameValue(input,captured)||!sameValue(operation,op))throw Error('relation deletion input changed');
-  return {operation:op,previewSha256,relationId,displays,citationIds:local?[]:citationIds,preservedSourceIds,
+  return {operation:op,previewSha256,relationId,displays,citationIds:local?[]:citationIds,preservedSourceIds,missingSourceIds,
     blockers,canCommit:blockers.length===0,baseline:raw as unknown as Record<string,unknown>,
     candidate:candidate as unknown as Record<string,unknown>,changes};
 }

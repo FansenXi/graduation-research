@@ -32,6 +32,26 @@ async function input(){
 }
 const local={type:'relation.display.remove',viewId:'view:layers',displayId:'display:letter:letters',expectedRelationRevision:0};
 const global={type:'relation.delete-with-displays',id:'relation:letter',expectedRelationRevision:0};
+test('relation preview separates real sources from missing locator history',async()=>{
+  const before=await input();before.schema.relationTypes[0].fields.push({id:'evidence',dataType:'array'});
+  before.relations[0].fields.evidence=['source:not-a-reference'];
+  const citation=before.citations[0];citation.originalLocator={...citation.locator,sourceId:'source:missing-original'};
+  citation.history=[{...citation.locator,sourceId:'source:missing-history'}];
+  const saved=clone(before),preview=await previewRelationDeletion(before,global);
+  assert.deepEqual(preview.preservedSourceIds,['source:letter']);
+  assert.deepEqual(preview.missingSourceIds,['source:missing-original','source:missing-history']);
+  assert.deepEqual(before,saved);
+});
+test('relation preview handles only missing or only present sources',async()=>{
+  for(const missing of [true,false]){
+    const before=await input();before.citations[0].locator.sourceId=missing?'source:absent':'source:letter';
+    delete before.relations[0].fields.source_id;
+    const saved=clone(before),preview=await previewRelationDeletion(before,global);
+    assert.deepEqual(preview.preservedSourceIds,missing?[]:['source:letter']);
+    assert.deepEqual(preview.missingSourceIds,missing?['source:absent']:[]);
+    assert.deepEqual(before,saved);
+  }
+});
 async function commit(base,op){
   const preview=await previewRelationDeletion(base,op);
   assert.equal(preview.canCommit,true,JSON.stringify(preview.blockers));
