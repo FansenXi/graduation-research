@@ -15,7 +15,6 @@ export type QualityTier='lite';
 export interface QualitySettings {
   tier:QualityTier;
   pixelRatio:number;
-  maxLabels:number;
   curveSegments:number;
   depthOfField:boolean;
   antialias:boolean;

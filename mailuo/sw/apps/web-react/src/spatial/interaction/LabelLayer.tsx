@@ -5,6 +5,7 @@ import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, SpatialA
 import type {SpatialProjection, SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
+import {LabelCollisionIndex,labelOverlaps} from './label-collision.js';
 
 export interface ScreenPositionEntry {
   renderId:string;
@@ -59,9 +60,6 @@ const MAX_INTERVAL_MS=33;
 
 const clamp=(value:number,min:number,max:number)=>value<min?min:value>max?max:value;
 const finite=(value:number,fallback:number)=>Number.isFinite(value)?value:fallback;
-
-const overlaps=(a:Rect,b:Rect,padding:number):boolean=>
-  a.x<b.x+b.width+padding&&a.x+a.width+padding>b.x&&a.y<b.y+b.height+padding&&a.y+a.height+padding>b.y;
 
 const projectionScratch=new Vector3();
 function projectToCanvas(camera:PerspectiveCamera,position:Vec3,width:number,height:number):{x:number;y:number;ndcZ:number;visible:boolean}|null{
@@ -206,7 +204,6 @@ export function LabelLayer(props:LabelLayerProps){
       const table=current.screenPositions.current;
       const measure=measureRef.current!;
       const truncation=LABEL_MAX_WIDTH_PX;
-      const maxLabels=Math.max(1,quality.maxLabels);
       const minWeight=quality.labelMinWeight;
       const hoveredLabel=hoveredRenderId?current.labels?.get(hoveredRenderId):undefined;
       const hoveredEntity=hoveredLabel?.entityId;
@@ -314,7 +311,7 @@ export function LabelLayer(props:LabelLayerProps){
           blocked.push({x:rect.left-hostRect.left,y:rect.top-hostRect.top,width:rect.width,height:rect.height});
         }
       }
-      const placed:Rect[]=[];
+      const placed=new LabelCollisionIndex(OVERLAP_PADDING);
       let visibleCount=0;
       table.clear();
       const placedKeys=new Set<string>();
@@ -327,16 +324,14 @@ export function LabelLayer(props:LabelLayerProps){
           width:labelWidth,
           height:candidate.height,
         };
-        let allowed=visibleCount<maxLabels;
+        let allowed=true;
         if(allowed){
           for(const other of blocked){
-            if(overlaps(rect,other,2)){allowed=false;break;}
+            if(labelOverlaps(rect,other,2)){allowed=false;break;}
           }
         }
         if(allowed){
-          for(const other of placed){
-            if(overlaps(rect,other,OVERLAP_PADDING)){allowed=false;break;}
-          }
+          if(placed.collides(rect))allowed=false;
         }
         table.set(candidate.key,{
           renderId:candidate.key,
@@ -353,7 +348,7 @@ export function LabelLayer(props:LabelLayerProps){
           continue;
         }
         visibleCount++;
-        placed.push(rect);
+        placed.add(rect);
         placedKeys.add(candidate.key);
         if(el.style.display!=='block')el.style.display='block';
         el.dataset.visible='true';

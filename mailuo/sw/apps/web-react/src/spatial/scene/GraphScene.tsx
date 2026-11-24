@@ -218,7 +218,6 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     }
     runtime.frames = frames;
     runtime.frameSerial++;
-    runtime.metrics.labels = quality.maxLabels;
 
     const cameraState = camera.getState();
     const pxPerWorld = (size.height || 900) / Math.max(.001, 2 * cameraState.distance * Math.tan((camera.camera.fov * Math.PI / 180) / 2));

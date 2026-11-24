@@ -154,12 +154,12 @@ export function DebugPanel(props:DebugPanelProps){
     </section>)}
 
     <section>
-      <h3>图层与标签预算</h3>
+      <h3>图层与标签</h3>
       <div className="spatial-debug-stats">
         {props.layers.map(layer=><span key={layer.id}>{layer.label} · z{layer.depth}</span>)}
-        <span>标签预算 {Math.max(0,props.runtime.metrics.labels||0)} 可见 / {props.qualityTier}</span>
+        <span>可见标签 {Math.max(0,props.runtime.metrics.labels||0)} / {props.qualityTier}</span>
       </div>
-      <p className="spatial-debug-hint">层距（图层 depth）与标签预算由视图策略 / 质量档位定义，此处只读展示；运行时可调参数统一写入 motionStore。</p>
+      <p className="spatial-debug-hint">层距由视图策略定义，此处显示当前可见标签数量。</p>
     </section>
 
     <section>
