@@ -18,7 +18,7 @@ export interface ResearchContext {
   pathIds: string[];
   anchorIds: string[];
   viewIds: string[];
-  /** Macro skeleton objects this context attaches to (at least two by contract). */
+  /** Existing objects explicitly associated with this context. */
   macroAnchorIds: ID[];
   status: 'draft' | 'in_review' | 'published';
   author: string;

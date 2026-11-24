@@ -84,9 +84,13 @@ test('same record can be referenced by multiple contexts',()=>{
   assert.deepEqual([...index.byRecordId.get('a')].sort(),['ctx:telescope','ctx:timekeeping']);
 });
 
-test('context contract rejects missing macro anchors, reasons and anchors without relations',()=>{
-  const noMacro=base();noMacro.context.macroAnchorIds=['m1'];
-  assert.throws(()=>parseResearchContextDocuments([noMacro],refs),/macroAnchorIds/);
+test('context accepts zero or more existing associations and rejects missing references',()=>{
+  for(const ids of [[],['m1'],['m1','m2']]){
+    const doc=base();doc.context.macroAnchorIds=ids;
+    assert.deepEqual(parseResearchContextDocuments([doc],refs)[0].context.macroAnchorIds,ids);
+  }
+  const absent=base();absent.context.macroAnchorIds=['missing'];
+  assert.throws(()=>parseResearchContextDocuments([absent],refs),/missing record/);
   const noReason=base();delete noReason.memberships[0].reason;
   assert.throws(()=>parseResearchContextDocuments([noReason],refs),/reason/);
   const noRelation=base();noRelation.anchors[0].relationIds=[];
@@ -140,6 +144,9 @@ test('macro region uses anchors and history, not fixed entry or screen distance'
   const fallback=resolveMacroRegion(parseResearchContextDocuments([noAnchorDoc],refs)[0],{kind:'record',id:'a'},[]);
   assert.equal(fallback.basis,'context_macro_anchor');
   assert.deepEqual(fallback.macroIds,['m1','m2']);
+  noAnchorDoc.context.macroAnchorIds=[];
+  const empty=resolveMacroRegion(parseResearchContextDocuments([noAnchorDoc],refs)[0],{kind:'record',id:'a'},[]);
+  assert.deepEqual(empty.macroIds,[]);assert.equal(empty.primaryMacroId,undefined);assert.deepEqual(empty.evidence,[]);
 });
 
 test('context editor edits context resources without touching historical records',()=>{

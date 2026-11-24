@@ -164,7 +164,7 @@ export const contextUpsertCommand=operation(
           properties:{
             id:identifier,typeId:identifier,label:identifier,author:identifier,
             version:{type:'number',minimum:1,maximum:Number.MAX_SAFE_INTEGER},
-            focusRecordIds:{type:'array',items:identifier},macroAnchorIds:{type:'array',minItems:2,items:identifier},
+            focusRecordIds:{type:'array',items:identifier},macroAnchorIds:{type:'array',items:identifier},
             status:{enum:['draft','in_review','published']},createdAt:identifier,updatedAt:identifier,
           },
         },

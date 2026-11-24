@@ -111,7 +111,7 @@ export function resolveMacroRegion(
     return {macroIds,primaryMacroId:primary.macroRecordId,basis:primary.basis,evidence:[...new Set(evidence)]};
   }
   // No subject/section anchor: context-level macro anchors are the only non-fabricated fallback.
-  evidence.push('context.macroAnchorIds (no subject anchor)');
+  if(document.context.macroAnchorIds.length)evidence.push('context.macroAnchorIds (no subject anchor)');
   return {
     macroIds:[...document.context.macroAnchorIds],
     primaryMacroId:document.context.macroAnchorIds[0],

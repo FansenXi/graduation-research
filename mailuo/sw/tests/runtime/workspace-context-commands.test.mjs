@@ -135,6 +135,16 @@ const added=prepareWorkspaceBatch(base,[{type:'context.upsert',document:addedDoc
 assert.deepEqual(added.changes[0].before,{present:false});
 assert.deepEqual(added.workspace.contexts,[...contexts,addedDocument]);
 assert.deepEqual(added.workspace.contextVersions,[other,addedDocument]);
+for(const ids of [[],[records[0].id],[records[0].id,records[1].id]]){
+  const candidate=structuredClone(addedDocument);candidate.context.macroAnchorIds=ids;
+  const result=prepareWorkspaceBatch(base,[{type:'context.upsert',document:candidate,expectedVersion:0}]);
+  assert.deepEqual(result.workspace.contexts.at(-1).context.macroAnchorIds,ids);
+  assert.deepEqual(result.workspace.records,base.records);
+  assert.deepEqual(result.workspace.relations,base.relations);
+  assert.deepEqual(result.workspace.sources,base.sources);
+}
+const missingAnchor=structuredClone(addedDocument);missingAnchor.context.macroAnchorIds=['fixture:missing'];
+assert.throws(()=>prepareWorkspaceBatch(base,[{type:'context.upsert',document:missingAnchor,expectedVersion:0}]),/missing record/);
 const noContexts=structuredClone(base);
 delete noContexts.contexts;delete noContexts.contextVersions;
 const first=prepareWorkspaceBatch(noContexts,[{type:'context.upsert',document:addedDocument,expectedVersion:0}]);

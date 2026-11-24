@@ -86,7 +86,6 @@ function parseContextResource(raw:unknown,refs:ContextReferenceContext|undefined
   for(const id of context.focusRecordIds)requireRecord(refs,id,'context.focusRecordIds');
   for(const id of context.activityRecordIds)requireRecord(refs,id,'context.activityRecordIds');
   for(const id of context.macroAnchorIds)requireRecord(refs,id,'context.macroAnchorIds');
-  if(new Set(context.macroAnchorIds).size<2)fail('context.macroAnchorIds must contain at least two distinct macro skeleton objects');
   for(const id of context.sourceIds)requireSource(refs,id,'context.sourceIds');
 
   // Memberships must be attached to sections in the same context and referenced consistently.

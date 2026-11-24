@@ -192,6 +192,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   function saveLayout(next:ContextLayout){
     if(!contextId)return;
     const currentLayouts=(workspace.view.contextLayouts??{}) as Record<string,ContextLayout>;
+    if(JSON.stringify(currentLayouts[contextId])===JSON.stringify(next))return;
     return onViewChange({type:'view.setting',key:'contextLayouts',value:{...currentLayouts,[contextId]:next}});
   }
   async function applyLayout(action:()=>void|Promise<void>){
@@ -433,13 +434,9 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         updateStructured({...structured,context:{...structured.context,label:event.target.value}})}/></label>
       <label className="field">专题范围<textarea value={structured.context.description??''} onChange={event=>
         updateStructured({...structured,context:{...structured.context,description:event.target.value}})}/></label>
-      <label className="field">宏观锚点（至少两项）<select multiple value={structured.context.macroAnchorIds} onChange={event=>
+      <label className="field">关联对象（可选）<select multiple value={structured.context.macroAnchorIds} onChange={event=>
         updateStructured({...structured,context:{...structured.context,macroAnchorIds:Array.from(event.target.selectedOptions,option=>option.value)}})}>
-        {[...snapshot.records.values()].filter(record=>{
-          const policy=workspace.view.semanticProjection as {overviewTiers?:string[];granularityField?:string}|undefined;
-          return structured.context.macroAnchorIds.includes(record.id)||
-            policy?.overviewTiers?.includes(String(record.fields[policy.granularityField??'']));
-        }).map(record=><option key={record.id} value={record.id}>{recordName(record.id)}</option>)}
+        {[...snapshot.records.values()].map(record=><option key={record.id} value={record.id}>{recordName(record.id)}</option>)}
       </select></label>
       <label className="field">专题来源<select multiple value={structured.context.sourceIds} onChange={event=>
         updateStructured({...structured,context:{...structured.context,sourceIds:Array.from(event.target.selectedOptions,option=>option.value)}})}>
