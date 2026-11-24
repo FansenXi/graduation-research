@@ -2,7 +2,7 @@
 
 `createEmptyProject(name)` 创建独立项目 ID 和零节点、零关系、零视图的 V3 工作区。`decodeProject(bytes)` 校验 `mailuo-project` 1 清单、资源路径、大小、SHA-256，并按工作区版本分派 V2 或 V3 的 `workspace.json` 校验；`previewProject(bytes)` 返回清单并标明资源摘要尚未完整校验。`encodeProject(document)` 保留清单中的未知可选字段、资源描述及已登记资源字节。`replaceProjectWorkspace(document, bytes)` 只替换当前工作区及其外层资源摘要。`convertWorkspaceToProject(bytes, {name, sourceName})` 是保留原始工作区版本的底层转换接口。`convertWorkspaceToCurrentProject` 将受支持的 V1/V2 工作区显式迁移到 V3，并将整个原始输入保存在 `original/input`；`migrateProjectToCurrent` 将旧项目复制迁移到 V3，同时保留项目 ID、既有资源和完整原项目。调用方须写入新位置。目录、V0.4 和不受支持的 ZIP 子集会报错，不能自动转换；旧版本读取器会拒绝 V3 工作区。
 
-项目 ZIP 当前只接受不压缩的 UTF-8 路径，支持二进制条目；最大包体为 64 MiB、最多 2000 个条目。重名及跨平台路径碰撞、未登记条目、未知必需能力、未知必需资源、损坏摘要、重叠条目及不支持版本均会拒绝。具有未验证命名快照资源的项目可读取和原样备份，但不能作为可写项目编码；调用方须提供 `verifySnapshot(bytes, descriptor)` 并完整校验恢复会话，不得更改快照字节或重新计算其内部摘要。现有浏览器 `importLocalSnapshot` 校验成功后会写入 IndexedDB，产品需要提供无副作用的校验入口；本测试只在隔离浏览器配置中使用导入验证。`validateProjectForWrite(bytes, options)` 可作为保存前的项目校验器。现有 V2 解码器本身不会验证命名快照会话。
+项目 ZIP 当前只接受不压缩的 UTF-8 路径，支持二进制条目。普通项目读写不设置固定的条目数量或包体预算；经典 ZIP 的 16 位条目数量及 32 位目录大小、偏移和条目大小仍是格式边界，当前不支持 ZIP64。实际可处理的大小还取决于运行环境的可用内存和存储。归档解码调用方可显式指定资源预算。重名及跨平台路径碰撞、未登记条目、未知必需能力、未知必需资源、损坏摘要、重叠条目及不支持版本均会拒绝。具有未验证命名快照资源的项目可读取和原样备份，但不能作为可写项目编码；调用方须提供 `verifySnapshot(bytes, descriptor)` 并完整校验恢复会话，不得更改快照字节或重新计算其内部摘要。现有浏览器 `importLocalSnapshot` 校验成功后会写入 IndexedDB，产品需要提供无副作用的校验入口；本测试只在隔离浏览器配置中使用导入验证。`validateProjectForWrite(bytes, options)` 可作为保存前的项目校验器。现有 V2 解码器本身不会验证命名快照会话。
 
 `openProjectSession(bytes, {validate, source})` 建立独立缓存；`read()` 返回字节副本、缓存修订、未保存状态和打开时的源文件摘要。调用方完成编辑并生成完整项目后，以 `setDraft(bytes, expectedRevision)` 更新缓存。校验失败或修订过期时保留草稿；`discard(expectedRevision)` 恢复本次基线。`checkSource()` 比较当前文件与基线 SHA-256，文件已消失时返回 `changed` 且 `actual` 为 `null`。新项目与恢复的草稿处于未保存状态。
 

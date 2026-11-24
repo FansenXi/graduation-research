@@ -17,10 +17,19 @@ function downloadName(name:string,suffix=''):string{
   const safe=name.replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g,'-').trim().slice(0,180)||'项目';
   return `${safe}${suffix}.mlproj`;
 }
-function detail(error:unknown):string{return error instanceof Error?error.message:String(error);}
+function detail(error:unknown):string{
+  const message=error instanceof Error?error.message:String(error);
+  if(error instanceof DOMException&&error.name==='QuotaExceededError')return '浏览器存储空间不足，请释放空间后重试。';
+  if(/out of memory|allocation failed|invalid (array buffer|typed array) length|array buffer allocation failed/i.test(message))return '可用内存不足，无法处理该项目。';
+  if(/classic ZIP .* exceeded/i.test(message))return '项目超出当前 ZIP 格式的表示范围；当前版本不支持 ZIP64。';
+  if(/ZIP64 archive is not supported/i.test(message))return '当前版本不支持 ZIP64 项目包。';
+  if(/archive exceeds requested .* budget|archive expansion exceeds limit/i.test(message))return '项目超出本次操作指定的资源预算。';
+  return message;
+}
 function openFailure(error:unknown):string{
   const message=detail(error);
   if(message.includes('选择文件时发生变化')||message.includes('准备项目缓存'))return message;
+  if(/可用内存不足|存储空间不足|ZIP 格式的表示范围|ZIP64 项目包|资源预算/.test(message))return `无法打开项目：${message}`;
   if(/unsupported|invalid archive|archive size invalid/i.test(message))return '无法打开项目：文件格式或版本不受支持。';
   if(/checksum|CRC|size mismatch/i.test(message))return '无法打开项目：文件内容校验未通过。';
   return '无法打开项目，请检查文件后重试。';
