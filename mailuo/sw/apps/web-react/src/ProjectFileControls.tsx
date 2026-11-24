@@ -147,7 +147,13 @@ export function ProjectFileControls({service,onDirtyChange,shouldWarnBeforeUnloa
     }catch(cause){
       refresh(value=>value+1);
       if(cause instanceof ProjectSourceChangedError)setError('源文件已被其他程序修改。当前修改仍在此处，请重新打开或下载项目副本。');
-      else if(cause instanceof ProjectWriteError)setError(cause.outcome==='unknown'?(cause.backup?'保存结果尚不确定，请检查原文件或下载本次保存前备份。当前修改仍在此处。':'保存结果尚不确定，请检查原文件。当前修改仍在此处。'):'保存未完成，当前修改仍在此处。');
+      else if(cause instanceof ProjectWriteError){
+        const why=detail(cause.cause);
+        const resource=/可用内存不足|存储空间不足|ZIP 格式的表示范围|ZIP64 项目包|资源预算/.test(why)?why:'';
+        const outcome=cause.outcome==='unknown'?(cause.backup?'保存结果尚不确定，请检查原文件或下载本次保存前备份。':'保存结果尚不确定，请检查原文件。'):
+          (cause.backup?'保存未完成，原文件未写入，保存前备份已保留。':'保存未完成，原文件未写入。');
+        setError(`${resource}${outcome}当前修改仍在此处。`);
+      }
       else setError(`无法保存项目。${detail(cause)}`);
       return false;
     }finally{end();}

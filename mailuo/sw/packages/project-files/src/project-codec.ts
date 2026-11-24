@@ -1,4 +1,4 @@
-import {decodeZipBytes,encodeZipBytes} from '../../archive-engine/src/index.js';
+import {decodeWorkspaceZipBytes,decodeZipBytes,encodeZipBytes} from '../../archive-engine/src/index.js';
 import {decodePackArchiveV2,decodePackArchiveV3,decodeWorkspaceVersioned,importPackArchive,migrateWorkspaceV2ToV3,parseExactJson,safeExchangePath,type PortablePackV2,type PortablePackV3} from '../../package-io/src/index.js';
 
 export interface ProjectResourceDescriptor {
@@ -152,7 +152,7 @@ export async function convertWorkspaceToProject(input:Uint8Array,options:{name:s
   if(typeof options?.name!=='string'||!options.name.trim()||typeof options.sourceName!=='string'||!options.sourceName||/[\\/\x00-\x1f]/.test(options.sourceName))throw Error('invalid project name or source name');
   let raw:Record<string,unknown>,workspaceBytes:Uint8Array;
   if(original[0]===0x50&&original[1]===0x4b){
-    const entries=decodeZipBytes(original),manifestBytes=entries.get('manifest.json');
+    const entries=decodeWorkspaceZipBytes(original),manifestBytes=entries.get('manifest.json');
     if(!manifestBytes)throw Error('missing source archive manifest');
     const archiveManifest=json(manifestBytes,'archive manifest');
     if(object(archiveManifest)&&archiveManifest.format==='mailuo-archive'&&(archiveManifest.version===2||archiveManifest.version===3)){
@@ -181,7 +181,7 @@ export async function convertWorkspaceToProject(input:Uint8Array,options:{name:s
 /** Explicitly migrate an imported workspace copy to the current version, retaining its exact source. */
 export async function convertWorkspaceToCurrentProject(input:Uint8Array,options:{name:string;sourceName:string}):Promise<Uint8Array>{
   if(input[0]===0x50&&input[1]===0x4b){
-    const files=decodeZipBytes(input),manifestBytes=files.get('manifest.json');
+    const files=decodeWorkspaceZipBytes(input),manifestBytes=files.get('manifest.json');
     if(manifestBytes){
       const manifest=json(manifestBytes,'archive manifest');
       if(object(manifest)&&manifest.format==='mailuo-archive'&&manifest.version===1){

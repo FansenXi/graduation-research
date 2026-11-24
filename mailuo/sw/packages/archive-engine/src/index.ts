@@ -10,7 +10,7 @@ export function encodeZip(files:Record<string,string>):Uint8Array {
 }
 export function decodeZip(data:Uint8Array,options:{maxBytes?:number;maxEntries?:number}={}):Record<string,string>{
   const out:Record<string,string>={};
-  for(const [name,bytes] of decodeZipBytes(data,options))Object.defineProperty(out,name,{value:dec.decode(bytes),enumerable:true,writable:true,configurable:true});
+  for(const [name,bytes] of readZipBytes(data,options,true))Object.defineProperty(out,name,{value:dec.decode(bytes),enumerable:true,writable:true,configurable:true});
   return out;
 }
 
@@ -45,6 +45,15 @@ export function encodeZipBytes(files:ReadonlyMap<string,Uint8Array>):Uint8Array{
 
 /** Reject ambiguous, overlapping, compressed or undeclared ZIP structures. */
 export function decodeZipBytes(data:Uint8Array,options:{maxBytes?:number;maxEntries?:number}={}):Map<string,Uint8Array>{
+  return readZipBytes(data,options,false);
+}
+
+/** Text workspace archives may carry entry metadata; return the exact resource bytes. */
+export function decodeWorkspaceZipBytes(data:Uint8Array,options:{maxBytes?:number;maxEntries?:number}={}):Map<string,Uint8Array>{
+  return readZipBytes(data,options,true);
+}
+
+function readZipBytes(data:Uint8Array,options:{maxBytes?:number;maxEntries?:number},allowEntryMetadata:boolean):Map<string,Uint8Array>{
   const maxBytes=options.maxBytes??Infinity,maxEntries=options.maxEntries??Infinity;
   if(!(data instanceof Uint8Array)||data.length<22)throw Error('archive size invalid');
   if(data.length>maxBytes)throw Error('archive exceeds requested byte budget');
@@ -56,22 +65,34 @@ export function decodeZipBytes(data:Uint8Array,options:{maxBytes?:number;maxEntr
   const count=read16(eocd+10),cdSize=read32(eocd+12),cdOffset=read32(eocd+16);
   if(count>maxEntries)throw Error('archive exceeds requested entry budget');
   if(cdOffset+cdSize!==eocd)throw Error('invalid central directory');
+  function checkExtra(start:number,length:number):void{
+    const end=start+length;let at=start;
+    while(at<end){
+      if(at+4>end)throw Error('invalid zip extra field');
+      const id=read16(at),size=read16(at+2);at+=4;
+      if(at+size>end)throw Error('invalid zip extra field');
+      if(id===1)throw Error('ZIP64 archive is not supported');
+      at+=size;
+    }
+  }
   const out=new Map<string,Uint8Array>(),ranges:{start:number;end:number}[]=[];let pos=cdOffset,total=0;
   for(let i=0;i<count;i++){
     if(pos+46>eocd||read32(pos)!==0x02014b50)throw Error('invalid zip entry');
     const flags=read16(pos+8),method=read16(pos+10),crc=read32(pos+16),size=read32(pos+20),rawSize=read32(pos+24);
     const nameLen=read16(pos+28),extra=read16(pos+30),comment=read16(pos+32),disk=read16(pos+34),location=read32(pos+42);
-    if(method!==0||flags!==0x800||size!==rawSize||extra!==0||comment!==0||disk!==0||pos+46+nameLen>eocd)throw Error('unsupported zip entry');
+    if(method!==0||flags!==0x800||size!==rawSize||(!allowEntryMetadata&&(extra!==0||comment!==0))||disk!==0||pos+46+nameLen+extra+comment>eocd)throw Error('unsupported zip entry');
     const name=dec.decode(data.subarray(pos+46,pos+46+nameLen));checkPath(name);
+    checkExtra(pos+46+nameLen,extra);
     if(out.has(name))throw Error(`duplicate archive entry: ${name}`);
     if(location+30>cdOffset||read32(location)!==0x04034b50)throw Error('invalid local entry');
     const localName=read16(location+26),localExtra=read16(location+28),start=location+30+localName+localExtra;
-    if(localExtra!==0||read16(location+6)!==flags||read16(location+8)!==method||read32(location+14)!==crc||
-      read32(location+18)!==size||read32(location+22)!==rawSize||start+size>cdOffset||
+    if((!allowEntryMetadata&&localExtra!==0)||read16(location+6)!==flags||read16(location+8)!==method||read32(location+14)!==crc||
+      read32(location+18)!==size||read32(location+22)!==rawSize||start>cdOffset||start+size>cdOffset||
       dec.decode(data.subarray(location+30,location+30+localName))!==name)throw Error('invalid zip local entry');
+    checkExtra(location+30+localName,localExtra);
     const bytes=data.subarray(start,start+size);if(crc32(bytes)!==crc)throw Error('archive CRC mismatch');
     total+=size;if(total>maxBytes)throw Error('archive expansion exceeds limit');
-    out.set(name,Uint8Array.from(bytes));ranges.push({start:location,end:start+size});pos+=46+nameLen;
+    out.set(name,Uint8Array.from(bytes));ranges.push({start:location,end:start+size});pos+=46+nameLen+extra+comment;
   }
   if(pos!==eocd)throw Error('unexpected central directory bytes');
   ranges.sort((a,b)=>a.start-b.start);let end=0;
