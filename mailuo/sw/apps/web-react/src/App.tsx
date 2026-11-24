@@ -53,7 +53,7 @@ import {CutPastePanel} from './CutPastePanel';
 import {AuthoredEdgeStylePanel,type EdgeStylePanelOperation,type EdgeStyleSaveContext} from './AuthoredEdgeStylePanel';
 import {AuthoredNodeStylePanel,type NodeStyleOperation,type NodeStyleSaveContext} from './AuthoredNodeStylePanel';
 import {authoredNodeLabel,buildAuthoredCanvasNodeStyles} from './authored-node-styles';
-import {schemaStyleImpact} from './schema-style-impact';
+import {planSchemaStyleCleanup,schemaStyleImpact} from './schema-style-impact';
 import {readSharedWorkspace,saveSharedRelation,usesSharedWorkspace} from './shared-workspace';
 import {type RelationLineHit} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
@@ -546,6 +546,7 @@ function App(){
   const [recordTypeFields,setRecordTypeFields]=useState<EditableField[]>(defaultRecordTypeFields);
   const [migrationDefaults,setMigrationDefaults]=useState<Record<string,string>>({});
   const [confirmSchemaDrop,setConfirmSchemaDrop]=useState(false);
+  const [suppressSchemaReminder,setSuppressSchemaReminder]=useState(false);
   const schemaReview=useRef<{workspace:Workspace;key:string;baseline:unknown;typeId:string;draftRevision:number}|undefined>(undefined);
   const [sourceTitle,setSourceTitle]=useState(''),[sourceUri,setSourceUri]=useState('');
   const [editingSource,setEditingSource]=useState<{id:string;locator:'url'|'uri'|'archive_id'}>();
@@ -2469,6 +2470,9 @@ function App(){
   const removedSchemaFields=existingDraftType?.fields.filter(field=>!retainedFieldIds.has(field.id))??[];
   const addedSchemaFields=existingDraftType?recordTypeFields.filter(field=>!originalFieldIds.has(field.id)):[];
   const schemaImpact=ws&&snapshot&&existingDraftType?schemaStyleImpact(ws.viewEditors.map(editor=>editor.view),snapshot.records,existingDraftType.id,removedSchemaFields.map(field=>field.id)):{impacts:[],uninspectable:[]};
+  const schemaPreference=ws?.exchangeState?.raw.mailuoEditorPreferences as Record<string,unknown>|undefined;
+  const schemaReminderDisabled=!!schemaPreference&&typeof schemaPreference==='object'&&!Array.isArray(schemaPreference)&&
+    schemaPreference.format==='mailuo-editor-preferences'&&schemaPreference.version===1&&schemaPreference.schemaDropReminderDisabled===true;
   function chooseSchemaTarget(id:string){
     const existing=types.find(type=>type.id===id);
     setSchemaTargetId(existing?.id??'');
@@ -2476,19 +2480,34 @@ function App(){
     setRecordTypeFields(existing?existing.fields.map((field,key)=>({...field,key,label:field.label??field.id})):defaultRecordTypeFields());
     setMigrationDefaults({});
     setConfirmSchemaDrop(false);
+    setSuppressSchemaReminder(false);
   }
   const publishSchema=async()=>{
     if(removedSchemaFields.length){
-      if(!confirmSchemaDrop){setNotice('请确认移除字段及其值。');return;}
-      const review=schemaReview.current;
+      if(!ws||projectReadOnly){setNotice('当前项目为只读，不能迁移类型；输入仍然保留。');return;}
+      if(!schemaReminderDisabled&&!confirmSchemaDrop){setNotice('请确认移除字段及其值。');return;}
+      const review=schemaReminderDisabled?{workspace:ws,key:cacheKeyRef.current,baseline:cacheBaselines.current.get(cacheKeyRef.current),typeId:existingDraftType?.id,draftRevision:draftClock.current}:schemaReview.current;
       try{
         if(!review||!ws||review.workspace!==ws||review.key!==cacheKeyRef.current||review.typeId!==existingDraftType?.id||
           review.draftRevision!==draftClock.current||!await workspaceCacheMatches(review.key,review.baseline)||latestWorkspace.current!==ws||
-          cacheKeyRef.current!==review.key||schemaReview.current!==review||review.draftRevision!==draftClock.current){
+          cacheKeyRef.current!==review.key||!schemaReminderDisabled&&schemaReview.current!==review||review.draftRevision!==draftClock.current){
           setConfirmSchemaDrop(false);setNotice('工作区或确认状态已变化，请检查影响后重新确认；输入仍然保留。');return;
         }
-      }catch(error){setNotice(`无法核对迁移预览：${error instanceof Error?error.message:String(error)}；输入仍然保留。`);return;}
-      if(schemaImpact.uninspectable.length){setNotice('部分视图的样式无法检查，请保留输入并检查这些视图。');return;}
+        if(schemaImpact.uninspectable.length)throw Error('部分视图的样式无法检查');
+        const label=newLabel.trim();if(!label)throw Error('请填写记录类型名称。');
+        const fields=completeFields(recordTypeFields),existing=ws.editor.schema.getRecordType(schemaTargetId);
+        if(!existing)throw Error('该类型已不存在，请重新选择。');
+        const defaults=Object.fromEntries(addedSchemaFields.filter(field=>migrationDefaults[field.id]?.trim()).map(field=>[field.id,parseFieldValue(field,migrationDefaults[field.id]!) ]));
+        const baseline=await projectService.preview(value=>value);
+        if(latestWorkspace.current!==ws||cacheKeyRef.current!==review.key||draftClock.current!==review.draftRevision||!sameValue(await materializeWorkspace(ws),baseline))
+          throw Error('工作区或输入已变化，请重新操作');
+        const cleanup=planSchemaStyleCleanup(ws.viewEditors.map(editor=>editor.view),ws.editor.snapshot.records,types,existing.id,removedSchemaFields.map(field=>field.id));
+        const operations:unknown[]=[{type:'schema.migrate',value:{next:{...existing,label,version:existing.version+1,fields},drop:removedSchemaFields.map(field=>field.id),defaults}},...cleanup];
+        if(suppressSchemaReminder&&!schemaReminderDisabled)operations.push({type:'project.preference.schema-drop-reminder',disabled:true});
+        await commitUnifiedHistory(ws,{kind:'edit',operations});
+        setTypeId(existing.id);setMode('record');clearEditorDraft();setNotice('已更新工作区');return;
+      }catch(error){const message=error instanceof Error?error.message:String(error);
+        setNotice(`操作未执行：${/cannot (?:remove|clear|preserve).*unknown/i.test(message)?'受影响的样式含无法识别的数据，请检查后再操作。':message}；输入仍然保留。`);return;}
     }
     transact(ed=>{
       const label=newLabel.trim();
@@ -3345,14 +3364,14 @@ function App(){
           {addedSchemaFields.map(field=><FieldInput key={field.id} references={referencesFor(field)}
             field={{...field,label:`为旧记录填写「${field.label||'新字段'}」默认值`,required:false}}
             value={migrationDefaults[field.id]??''} onChange={value=>setMigrationDefaults(previous=>({...previous,[field.id]:value}))}/>)}
-          {!!removedSchemaFields.length&&!!schemaImpact.impacts.length&&<section aria-label="字段变更对样式和标签的影响">
-            <p>以下视图的节点样式或标签引用了将移除的字段。规则可能不再匹配，颜色等样式将按原有继承规则回退；标签可能显示备用文字或省略该字段。样式配置保留，共享规则仍供其他类型使用。</p>
+          {!!removedSchemaFields.length&&!schemaReminderDisabled&&!!schemaImpact.impacts.length&&<section aria-label="字段变更对样式和标签的影响">
+            <p>删除字段时会清理失效的专属样式规则和标签引用；其他类型仍使用的共享配置保留。相关节点的颜色或标签可能回退。</p>
             <ul>{schemaImpact.impacts.map((impact,index)=><li key={`${impact.viewId}:${impact.kind}:${impact.location}:${impact.fieldId}:${index}`}>
               {impact.viewName} · {impact.location} · {removedSchemaFields.find(field=>field.id===impact.fieldId)?.label??impact.fieldId}（{impact.scope==='type'?'仅此类型':impact.scope==='shared'?'共享配置':'此节点显示'}）
             </li>)}</ul>
           </section>}
           {!!removedSchemaFields.length&&!!schemaImpact.uninspectable.length&&<p role="alert">无法检查这些视图的样式：{schemaImpact.uninspectable.join('、')}。请先检查，当前不能执行删除。</p>}
-          {!!removedSchemaFields.length&&<label className="field">
+          {!!removedSchemaFields.length&&!schemaReminderDisabled&&<label className="field">
             <input type="checkbox" checked={confirmSchemaDrop} onChange={event=>{
               const checked=event.target.checked;
               schemaReview.current=checked&&ws?{workspace:ws,key:cacheKeyRef.current,baseline:cacheBaselines.current.get(cacheKeyRef.current),typeId:existingDraftType.id,draftRevision:draftClock.current}:undefined;
@@ -3360,6 +3379,10 @@ function App(){
             }}/>
             确认移除字段「{removedSchemaFields.map(field=>field.label??field.id).join('、')}」及其值
           </label>}
+          {!!removedSchemaFields.length&&!schemaReminderDisabled&&<label className="field"><input type="checkbox" checked={suppressSchemaReminder} onChange={event=>{
+            setSuppressSchemaReminder(event.target.checked);
+            if(schemaReview.current)schemaReview.current={...schemaReview.current,draftRevision:draftClock.current};
+          }}/>本项目不再提醒</label>}
         </>}
         <button className="primary" onClick={publishSchema}>{existingDraftType?'执行类型迁移':'创建记录类型'}</button>
         {ws&&<SchemaImportPanel onPublish={async value=>{
