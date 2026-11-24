@@ -104,14 +104,21 @@ test('two history source references and a single reference map to their batch id
   assert.deepEqual(e.exportSession(),before);
 });
 
-test('an existing missing history source remains openable but cannot be published by editing its relation',async()=>{
+test('an existing missing history source remains openable and does not block unrelated text edits',async()=>{
   const broken=structuredClone(base);broken.relations[0].fields.source_ids=['absent'];
   const e=await editor(broken),before=e.exportSession();
   const relation=structuredClone(e.snapshot.relations.get('r'));relation.fields.description='修订';
-  assert.throws(()=>e.transact([{type:'relation.upsert',value:relation}]),/source_ids\[0\].*absent/);
-  assert.deepEqual(e.exportSession(),before);
+  e.transact([{type:'relation.upsert',value:relation}]);
+  assert.deepEqual(e.snapshot.relations.get('r').fields.source_ids,['absent']);
+  assert.equal(e.snapshot.relations.get('r').fields.description,'修订');
+  assert.notDeepEqual(e.exportSession(),before);
   const record=structuredClone(e.snapshot.records.get('a'));record.fields.name='其他编辑';
   e.transact([{type:'record.upsert',value:record}]);assert.equal(e.snapshot.records.get('a').fields.name,'其他编辑');
+  const changed=structuredClone(e.snapshot.relations.get('r'));changed.fields.source_ids=['other-missing'];
+  const snapshot=e.exportSession();assert.throws(()=>e.transact([{type:'relation.upsert',value:changed}]),/source_ids\[0\].*other-missing/);
+  assert.deepEqual(e.exportSession(),snapshot);
+  changed.fields.source_ids=['s'];e.transact([{type:'relation.upsert',value:changed}]);
+  assert.deepEqual(e.snapshot.relations.get('r').fields.source_ids,['s']);
 });
 
 test('plan detects target, source and mapping changes while legacy editor keeps its history',async()=>{

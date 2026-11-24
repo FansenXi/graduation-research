@@ -28,7 +28,7 @@ export function sourceReferenceIssues(fields:Record<string,unknown>,definitions:
     const values=kind==='list'?value as unknown[]:[value];
     values.forEach((id,index)=>{
       const path=kind==='list'?`${field.id}[${index}]`:field.id;
-      if(typeof id!=='string'||!id.trim()||id.trim()!==id)issues.push(`${path}: 来源 ID 无效`);
+      if(typeof id!=='string'||!id.trim())issues.push(`${path}: 来源 ID 无效`);
       else if(!sources.has(id))issues.push(`${path}: 找不到来源 ${id}`);
     });
   }
