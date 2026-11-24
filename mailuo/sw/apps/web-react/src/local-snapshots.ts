@@ -25,8 +25,8 @@ export interface LocalSnapshotRestore {workspace:Workspace;slot:string;href:stri
 
 const isObject=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 function snapshotName(value:string):string{
-  if(typeof value!=='string'||!value.trim()||value.trim().length>120||/[\x00-\x1f\x7f]/.test(value))throw Error('快照名称须为 1–120 个可见字符');
-  return value.trim();
+  if(typeof value!=='string'||!value.trim()||/[\x00-\x1f\x7f-\x9f]/.test(value))throw Error('快照名称不能为空或包含控制字符');
+  return value;
 }
 function checkSlot(slot:string):string{
   if(typeof slot!=='string'||!slot||slot.length>1024||slot.startsWith(LOCAL_SNAPSHOT_PREFIX)||slot.startsWith(localWorkspaceMetadataPrefix))
@@ -335,8 +335,8 @@ export async function restoreLocalSnapshot(preview:LocalSnapshotPreview,getCurre
   if(restoring.has(preview.token))throw Error('snapshot restore is already in progress');
   restoring.add(preview.token);
   try{
-    const recovery=await makeRecord(state.slot,('恢复前 · '+state.record.name).slice(0,120),state.live);
-    const entry=newWorkspaceEntry(),name=(state.record.name+'（恢复）').slice(0,120);
+    const recovery=await makeRecord(state.slot,'恢复前 · '+state.record.name,state.live);
+    const entry=newWorkspaceEntry(),name=state.record.name+'（恢复）';
     const restored=workspaceFromLocalSession(state.target);
     await waitForLocalWorkspaceSaves();
     const db=await openLocalWorkspaceDb();

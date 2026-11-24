@@ -12,7 +12,7 @@ import {previewNodeDisplayDeletion,type NodeDisplayDeletionPreview} from '../../
 import {supportsExistingLayerStyleCopy} from '../../../packages/workspace-commands/src/copy-style-safety.js';
 import {opaqueDeletionReferences} from '../../../packages/workspace-commands/src/deletion-opaque-references.js';
 import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,type CanvasNodeBaseline,type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
-import {contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,readWorkspaceProjection,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {assertPackRequest,contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,readWorkspaceProjection,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {legacyPresentation,resolvePresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
@@ -568,6 +568,7 @@ function App(){
     }).catch(error=>{invalidSourceValues.current.set(key,raw);setNotice(`来源输入尚未生效：${error instanceof Error?error.message:String(error)}`);}).finally(()=>setLivePending(count=>count-1));
   }
   const [notice,setNotice]=useState(''),[search,setSearch]=useState('');
+  const [startupError,setStartupError]=useState('');
   const [pendingSearchEnter,setPendingSearchEnter]=useState<{query:string;session:string;recordId:string;requireUnique?:boolean}>();
   const [reveal,setReveal]=useState<TemporaryReveal>();
   const pendingRevealRestore=useRef<TemporaryReveal|undefined>(undefined);
@@ -593,6 +594,7 @@ function App(){
     let active=true;
     async function initialize(){
       try{
+        if(!shared)assertPackRequest();
         const initial=shared?await readSharedWorkspace():undefined;
         let restored=shared?null:await restoreLocalWithBaseline();
         let baseline:unknown=restored?.baseline;
@@ -629,7 +631,7 @@ function App(){
         setTypeId(data.editor.schema.listRecordTypes()[0]?.id??'');
         setRelationType(data.editor.schema.toJSON().relationTypes[0]?.id??'');
       }catch(error){
-        if(active)setNotice(String(error));
+        if(active)setStartupError(error instanceof Error?error.message:String(error));
       }
     }
     void initialize();
@@ -2874,7 +2876,7 @@ function App(){
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={()=>setSpatialReady(false)}
       />
-      :!ws?<div className="loading">正在装载知识网络…</div>:null}
+      :!ws?<div className="loading">{startupError?<div role="alert"><p>无法打开工作区：{startupError}</p><a href={window.location.pathname}>返回项目首页</a></div>:'正在装载知识网络…'}</div>:null}
       {spatialProjectionPending&&<div className="spatial-loading" role={versionedCanvas.error?'alert':'status'}>{versionedCanvas.error?'图层布局未完成：'+versionedCanvas.error:'正在更新三维画布…'}</div>}
       {authoredCanvas.error&&<div className="spatial-warnings" role="alert">图层布局未完成：{authoredCanvas.error}</div>}
       {authoredNodeStyles?.error&&<div className="spatial-warnings" role="alert">节点样式无法读取：{authoredNodeStyles.error}</div>}

@@ -14,7 +14,10 @@ function downloadSnapshot(data:string|Uint8Array,name:string){
   const extension=typeof data==='string'?'.json':'.zip';
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([buffer],{type:typeof data==='string'?'application/json':'application/zip'}));
-  link.download=name.replace(/[<>:"/\\|?*]/g,'-')+extension;
+  // The portable snapshot retains its full name; the OS filename is bounded
+  // separately and includes a fresh identifier for every download.
+  const stem=Array.from(name.replace(/[<>:"/\\|?*\x00-\x1f\x7f-\x9f]/g,'-').replace(/[. ]+$/g,'')).slice(0,40).join('')||'快照';
+  link.download=`${stem}-${crypto.randomUUID()}${extension}`;
   link.click();
   window.setTimeout(()=>URL.revokeObjectURL(link.href),2000);
 }
@@ -62,7 +65,7 @@ export function LocalCheckpointMenu({disabled,service}:{
       else{setOpen(true);void run(refresh);}
     }}>版本快照</button>
     {open&&!disabled&&<section className="checkpoint-popup" aria-label="版本快照">
-      <label className="field">快照名称<input maxLength={120} disabled={disabled||busy} value={name} onCompositionStart={()=>{nameComposing.current=true;}} onCompositionEnd={()=>{nameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,nameComposing.current)&&!disabled&&!busy&&name.trim()){event.preventDefault();event.stopPropagation();saveName();}}} onChange={event=>setName(event.target.value)}/></label>
+      <label className="field">快照名称<input disabled={disabled||busy} value={name} onCompositionStart={()=>{nameComposing.current=true;}} onCompositionEnd={()=>{nameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,nameComposing.current)&&!disabled&&!busy&&name.trim()){event.preventDefault();event.stopPropagation();saveName();}}} onChange={event=>setName(event.target.value)}/></label>
       <button type="button" disabled={disabled||busy||!name.trim()} onClick={saveName}>保存命名快照</button>
       <button type="button" disabled={disabled||busy} onClick={()=>upload.current?.click()}>导入快照</button>
       <input ref={upload} className="sr-only" aria-label="选择快照文件" type="file" accept=".json,.zip" tabIndex={-1} onChange={importFile}/>

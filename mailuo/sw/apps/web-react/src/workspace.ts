@@ -2,7 +2,7 @@ import {SchemaRegistry} from '../../../packages/schema-engine/src/index.js';
 import {blankSnapshot,WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
 import type {AuthoredLayer,DataOrganization,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
-import {ShardedPackReader,loadPackBundle,webAssetLoader} from '../../../packages/data-engine/src/index.js';
+import {ShardedPackReader,loadPackBundle} from '../../../packages/data-engine/src/index.js';
 import {mergePresentationPolicy,resolvePresentation,type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
 import {decodeZip} from '../../../packages/archive-engine/src/index.js';
 import {exportPack,importPack,importWorkspaceJson,exportPackArchive,importPackArchive,decodeWorkspaceV2,decodeWorkspaceV3,decodePackArchiveV2,decodePackArchiveV3,encodePackArchiveV2,encodePackArchiveV3,migrateWorkspaceV2ToV3,type DecodedWorkspaceV2,type DecodedWorkspaceV3,type PortablePack,type PortablePackV2,type PortablePackV3} from '../../../packages/package-io/src/index.js';
@@ -96,21 +96,24 @@ export function selectWorkspaceView(ws:Workspace,id:string):Workspace{
 }
 
 export const DEFAULT_PACK='history-of-science';
-const PACK_SEGMENT=/^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** `?pack=` accepts safe relative pack directories. */
 export function resolvePackName(raw:string|null|undefined):string|null{
   if(raw===null||raw===undefined)return null;
-  const value=raw.trim();
-  if(!value)return null;
-  const segments=value.split('/');
-  if(segments.length>4)return null;
-  if(segments.some(segment=>!PACK_SEGMENT.test(segment)||segment==='.'||segment==='..'))return null;
-  return value;
+  const segments=raw.split('/');
+  // URLSearchParams has already decoded the query once. Reject another escape
+  // rather than allowing a server or proxy to decode traversal a second time.
+  if(segments.some(segment=>!segment||/^[. ]+$/.test(segment)||
+    /[%\\\x00-\x1f\x7f-\x9f]/.test(segment)))return null;
+  try{segments.forEach(segment=>encodeURIComponent(segment));}catch{return null;}
+  return raw;
 }
 const params=new URLSearchParams(location.search);
 const workspaceParam=params.get('workspace');
 const workspaceId=workspaceParam&&/^[a-zA-Z0-9-]{1,80}$/.test(workspaceParam)?workspaceParam:null;
 export const packName=workspaceId?null:resolvePackName(params.get('pack'));
+export function assertPackRequest():void{
+  if(!workspaceId&&params.has('pack')&&!packName)throw Error('领域包路径无效，请检查路径后重试。');
+}
 function withRenderer(key:string,value:string):string{
   const query=new URLSearchParams();
   query.set(key,value);
@@ -167,7 +170,8 @@ export async function listSavedWorkspaces():Promise<SavedWorkspaceLink[]>{
       if(typeof key!=='string'||key.startsWith(WORKSPACE_METADATA_PREFIX)||key.startsWith(LOCAL_SNAPSHOT_PREFIX))return [];
       if(key==='state')return [{key,href:withRenderer('resume','1'),fallback:'原本地工作区'}];
       if(/^workspace:[A-Za-z0-9-]{1,80}$/.test(key))return [{key,href:withRenderer('workspace',key.slice('workspace:'.length)),fallback:'未命名工作区'}];
-      const pack=resolvePackName(key.startsWith('pack:')?key.slice('pack:'.length):key);
+      if(!key.startsWith('pack:'))return [];
+      const pack=resolvePackName(key.slice('pack:'.length));
       return pack?[{key,href:withRenderer('pack',pack),fallback:pack===DEFAULT_PACK?'数理史公共骨架':pack==='history-seed'?'摆钟等研究专题':'已保存的领域包'}]:[];
     });
     const links=await Promise.all(entries.map(({key,href,fallback})=>new Promise<SavedWorkspaceLink>((resolve,reject)=>{
@@ -189,7 +193,20 @@ export function corpusSwitch():{href:string;label:string}|null{
   if(!target)return null;
   return {href:withRenderer('pack',target),label:PACK_SWITCH_LABELS[target]??target};
 }
-const packLoader=(id:string)=>webAssetLoader(new URL('./packs/'+id+'/',window.location.href).href);
+const packLoader=(id:string)=>{
+  const safe=resolvePackName(id);
+  if(!safe)throw Error('领域包路径无效，请检查路径后重试。');
+  const base=new URL('./packs/'+safe.split('/').map(encodeURIComponent).join('/')+'/',window.location.href);
+  return {async text(path:string){
+    const resource=resolvePackName(path);
+    if(!resource)throw Error('领域包内资源路径无效。');
+    const url=new URL(resource.split('/').map(encodeURIComponent).join('/'),base);
+    if(url.origin!==base.origin||!url.pathname.startsWith(base.pathname))throw Error('领域包内资源路径无效。');
+    const response=await fetch(url,{redirect:'error'});
+    if(!response.ok)throw Error(`领域包加载失败：${response.status}`);
+    return response.text();
+  }};
+};
 const localId=workspaceId?`workspace:${workspaceId}`:'local.workspace';
 export async function loadInitial(id=packName):Promise<Workspace>{
   if(!id)return createEmptyV3Workspace(localId);
@@ -206,7 +223,7 @@ export async function loadInitial(id=packName):Promise<Workspace>{
 }
 const STORE='mailuo-v05-workspace';
 /** The default workspace can reopen the previous local state. A sample opened explicitly has its own slot. */
-const KEY=workspaceId?`workspace:${workspaceId}`:packName===DEFAULT_PACK?`pack:${packName}`:packName??'state';
+const KEY=workspaceId?`workspace:${workspaceId}`:packName?`pack:${packName}`:'state';
 type SemanticPolicy={granularityField?:string;rules?:{id?:string;label?:string;enterZoom?:number;exitZoom?:number;allowedTiers?:string[]}[];detailScopeField?:string;[key:string]:unknown};
 const semanticPolicy=(view:ViewDefinition)=>view.semanticProjection as SemanticPolicy|undefined;
 /** The current pack owns projection policy; cached workspaces may predate new policy fields. */
