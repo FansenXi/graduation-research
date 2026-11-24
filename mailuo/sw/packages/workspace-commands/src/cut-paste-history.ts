@@ -4,6 +4,7 @@ import {ViewEditor,type NodeDisplayMovePolicy} from '../../view-engine/src/index
 import {CutClipboardController,type CutPastePreview,type CutPasteTarget} from './cut-clipboard.js';
 import type {PreparedHistoryAction,WorkspaceHistoryApi,WorkspaceSession,HistoryCommitResult} from './history-contract.js';
 import {sameValue} from './value-equality.js';
+import {digestHistoryRequest,inspectWorkspaceHistorySession} from './workspace-history.js';
 
 type Context={sessionKey:string;session:WorkspaceSession};
 type PreviewInput=Context&{targets:readonly CutPasteTarget[];policy?:NodeDisplayMovePolicy;requestId:string};
@@ -71,11 +72,29 @@ export class CutPasteHistoryController {
     try{
       // Recheck dynamic move policy immediately before the authoritative publish.
       this.cutController.stagePaste({projectId:saved.projectId,workspaceVersion:'0.5.3',viewEditor:saved.sourceView,graph:saved.graph,preview:input.preview});
-      const result=await this.history.commitHistoryAction(input.session,saved.history);
-      // The history receipt proves this exact prepared action was published, including on safe request replay.
-      if(result.receipt.requestId!==saved.history.requestId)throw Error('unexpected history receipt');
-      this.cutController.confirmPaste({projectId:saved.projectId,workspaceVersion:'0.5.3',viewEditor:saved.stage.viewEditor,
-        graph:saved.graph,receipt:saved.stage.receipt});
+      let result:HistoryCommitResult;
+      try{result=await this.history.commitHistoryAction(input.session,saved.history);}
+      catch(error){
+        // Check the authoritative receipt for the same request; never issue a second edit.
+        let current:WorkspaceSession;
+        try{current=await this.history.loadWorkspaceSession(saved.workspaceId);}
+        catch{throw Error('粘贴结果暂时无法确认，请重新打开项目检查操作历史，暂勿重复粘贴。');}
+        let receipt:Awaited<ReturnType<typeof inspectWorkspaceHistorySession>>['receipts'][number]|undefined,digest:string;
+        try{
+          const inspection=await inspectWorkspaceHistorySession(this.history.serializeWorkspaceSession(current));
+          receipt=inspection.receipts.find(item=>item.requestId===saved.history.requestId);
+          digest=await digestHistoryRequest({workspaceId:saved.workspaceId,expectedRevision:saved.revision,
+            requestId:saved.history.requestId,action:saved.history.action});
+        }catch{throw Error('粘贴结果暂时无法确认，请重新打开项目检查操作历史，暂勿重复粘贴。');}
+        if(receipt&&receipt.requestDigest===digest){
+          result={session:current,receipt:{requestId:receipt.requestId,committedRevision:receipt.committedRevision,replayed:true}};
+        }else if(!receipt){throw error;}
+        else throw Error('粘贴结果暂时无法确认，请重新打开项目检查操作历史，暂勿重复粘贴。');
+      }
+      if(result.receipt.requestId!==saved.history.requestId)throw Error('粘贴结果暂时无法确认，请重新打开项目检查操作历史，暂勿重复粘贴。');
+      try{this.cutController.confirmPaste({projectId:saved.projectId,workspaceVersion:'0.5.3',viewEditor:saved.stage.viewEditor,
+        graph:saved.graph,receipt:saved.stage.receipt});}
+      catch(error){console.error('粘贴已提交，清除剪切标记时出现问题',error);this.cutController.cancel();}
       this.prepared.delete(input.preview.token);this.identity=undefined;this.generation++;
       return result;
     }finally{this.busy=false;}

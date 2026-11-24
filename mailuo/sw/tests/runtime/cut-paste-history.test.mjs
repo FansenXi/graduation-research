@@ -65,3 +65,33 @@ test('a newer plan and a changed policy invalidate earlier publication while pre
  allowed=false;await assert.rejects(ctl.commit({sessionKey:'policy-open',session,preview:current}),/conflict|changed/);
  assert.ok(ctl.selection);assert.deepEqual((await api.loadWorkspaceSession('policy')).workspace,before);
 });
+
+test('publication failure leaves the mark, while a lost acknowledgement is recovered by the same receipt',async()=>{
+ const before=await initial(),api=createWorkspaceHistoryApi();let fail='before';
+ const wrapper={...api,async commitHistoryAction(session,prepared){
+   if(fail==='before')throw Error('injected before publication');
+   const result=await api.commitHistoryAction(session,prepared);
+   if(fail==='after')throw Error('injected acknowledgement failure');
+   return result;
+ }};
+ const ctl=new CutPasteHistoryController(wrapper),session=await api.startWorkspaceSession('fault',before);
+ await cut(ctl,session,'fault-open');
+ const plan=await ctl.preview({sessionKey:'fault-open',session,targets:targets('layer:letters'),requestId:'one-request'});
+ const baseline=api.serializeWorkspaceSession(session);
+ await assert.rejects(ctl.commit({sessionKey:'fault-open',session,preview:plan}),/injected before publication/);
+ assert.equal(api.serializeWorkspaceSession(await api.loadWorkspaceSession('fault')),baseline);assert.ok(ctl.selection);
+ fail='after';const result=await ctl.commit({sessionKey:'fault-open',session,preview:plan});
+ assert.equal(result.receipt.requestId,'one-request');assert.equal(result.receipt.replayed,true);assert.equal(result.session.revision,1);
+ assert.equal(JSON.parse(api.serializeWorkspaceSession(result.session)).state.receipts.length,1);assert.equal(ctl.selection,null);
+ await assert.rejects(ctl.commit({sessionKey:'fault-open',session,preview:plan}),/session|stale|invalid/);
+});
+
+test('when publication and receipt lookup both fail the outcome is reported as uncertain',async()=>{
+ const before=await initial(),api=createWorkspaceHistoryApi();let unavailable=false;
+ const wrapper={...api,async commitHistoryAction(session,prepared){await api.commitHistoryAction(session,prepared);unavailable=true;throw Error('lost acknowledgement');},
+   async loadWorkspaceSession(id){if(unavailable)throw Error('injected read failure');return api.loadWorkspaceSession(id);}};
+ const ctl=new CutPasteHistoryController(wrapper),session=await api.startWorkspaceSession('uncertain',before);await cut(ctl,session,'uncertain-open');
+ const plan=await ctl.preview({sessionKey:'uncertain-open',session,targets:targets('layer:letters'),requestId:'uncertain-request'});
+ await assert.rejects(ctl.commit({sessionKey:'uncertain-open',session,preview:plan}),/结果暂时无法确认/);
+ assert.ok(ctl.selection);assert.equal((await api.loadWorkspaceSession('uncertain')).revision,1);
+});

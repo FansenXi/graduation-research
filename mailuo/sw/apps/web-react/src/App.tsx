@@ -47,6 +47,7 @@ import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerLis
 import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-layer-focus';
 import {CanvasNodeNameEditor} from './CanvasNodeNameEditor';
 import {LayerCopyPanel} from './LayerCopyPanel';
+import {CutPastePanel} from './CutPastePanel';
 import {AuthoredEdgeStylePanel,type EdgeStylePanelOperation,type EdgeStyleSaveContext} from './AuthoredEdgeStylePanel';
 import {AuthoredNodeStylePanel,type NodeStyleOperation,type NodeStyleSaveContext} from './AuthoredNodeStylePanel';
 import {authoredNodeLabel,buildAuthoredCanvasNodeStyles} from './authored-node-styles';
@@ -159,6 +160,9 @@ function App(){
   const [inspectOpen,setInspectOpen]=useState(false);
   const [workspace,setWorkspace]=useState<Workspace|null>(null),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(.62),[mode,setMode]=useState<Mode>('explore');
   const [canvasSelection,setCanvasSelection]=useState<CanvasSelectionItem[]>([]);
+  const [cutMark,setCutMark]=useState<{session:string;viewId:string;initialLayerId:string;nodes:{id:string;name:string;layerName:string;x:number;y:number}[]}>();
+  const [cutPanelOpen,setCutPanelOpen]=useState(false);
+  const cutPreviewSelection=useRef<CanvasSelectionItem[]|undefined>(undefined);
   const canvasSelectionRef=useRef<CanvasSelectionItem[]>([]);
   const canvasSelectionScope=useRef<string|undefined>(undefined);
   const [canvasLinkMode,setCanvasLinkMode]=useState(false);
@@ -234,9 +238,11 @@ function App(){
   });
   const projectService=serviceRef.current;
   useEffect(()=>()=>projectService.dispose(),[projectService]);
+  useEffect(()=>{projectService.cutSelection();setCutMark(undefined);setCutPanelOpen(false);},[projectService,draftSession]);
   serviceHost.current={workspace:ws??null,revision:revisionClock.current,draftRevision:draftClock.current,cacheKey:workspaceCacheKey,
     sessionId:projectSessionId,origin:projectOrigin,digest:projectRecoverySha,pendingDraft:editorDraftDirty||positionHistoryDraft||contextHistoryDraft||!!canvasCreateDraft,readOnly:projectReadOnly,
     expectedWorkspace:key=>cacheBaselines.current.get(key) as SavedWorkspace|undefined,stillCurrent:key=>cacheKeyRef.current===key,
+    selectionKey:()=>JSON.stringify(canvasSelectionRef.current),
     stillRevision:(key,value)=>cacheKeyRef.current===key&&revisionClock.current===value,
     published:(key,saved)=>{cacheBaselines.current.set(key,saved);},
     prepareOpen:preparation=>prepareProject(preparation),prepareWrite:preparation=>prepareProjectWrite(preparation),adoptOpen:(next,details)=>adoptProject(next,details)};
@@ -623,6 +629,12 @@ function App(){
     authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0];
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const viewScopeId=ws?JSON.stringify([workspaceCacheKey,projectSessionId,ws.id,ws.view.id]):undefined;
+  useEffect(()=>{
+    if(cutPanelOpen&&cutMark&&ws?.view.id!==cutMark.viewId){
+      try{projectService.cancelCutPreview();}catch{/* A pending preview will be rejected by its session checks. */}
+      cutPreviewSelection.current=undefined;setCutPanelOpen(false);setNotice('目前仅支持在同一视图内粘贴，请返回原视图。');
+    }
+  },[cutPanelOpen,cutMark,ws?.view.id,projectService]);
   useEffect(()=>{invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setLayerWorkspaceMode('edit');setAuthoringLayerId('');setEditingReveal(undefined);pendingAuthoringLayerFocus.current=undefined;canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);},[viewScopeId]);
   const authoringLayerRef=useRef<string|undefined>(undefined);authoringLayerRef.current=authoringLayer?.id;
   useEffect(()=>{
@@ -1396,6 +1408,41 @@ function App(){
       setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasMoveMode(false);
       canvasDragSession.current=undefined;setCanvasDragPreview(undefined);setCopyDisplayIds(ids);
     }catch(error){setNotice(`无法复制：${error instanceof Error?error.message:String(error)}`);}
+  }
+  async function markSelectionForCut(){
+    if(!ws||!authoredConfig||projectReadOnly||shared)return;
+    const selection=structuredClone(canvasSelectionRef.current),session=draftSession,viewId=ws.view.id;
+    try{
+      if(!selection.length)throw Error('请先在画布中选择节点显示。');
+      await liveQueue.current;
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const current=latestWorkspace.current;
+      if(!current||current.view.id!==viewId||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||!sameValue(selection,canvasSelectionRef.current))
+        throw Error('画布或选择已更新，请重新选择后剪切。');
+      const inspected=inspectAuthoredDisplay(current.view);if(inspected.status!=='authored')throw Error('当前图层不可用。');
+      const config=inspected.config,scene=current===ws?authoredCanvas.scene:undefined;
+      const nodes=selection.map(item=>{
+        const matches=config.nodeDisplays.filter(node=>node.entityId===item.recordId);
+        const projected=item.renderId?scene?.graph.nodes.find(node=>node.renderId===item.renderId&&node.entityId===item.recordId&&'nodeDisplayId' in node):undefined;
+        const id=item.nodeDisplayId??(projected&&'nodeDisplayId' in projected?projected.nodeDisplayId:!item.renderId&&matches.length===1?matches[0]?.id:undefined);
+        const node=config.nodeDisplays.find(candidate=>candidate.id===id&&candidate.entityId===item.recordId);
+        if(!node)throw Error('请在画布中选择具体的节点显示。');
+        const projectedNode=scene?.graph.nodes.find(candidate=>'nodeDisplayId' in candidate&&candidate.nodeDisplayId===node.id);
+        const position=node.position??(projectedNode?scene?.positions.get(projectedNode.renderId):undefined);
+        if(!position||!Number.isFinite(position.x)||!Number.isFinite(position.y))throw Error('节点位置尚未准备好，请稍后重试。');
+        return {id:node.id,name:getName(current.editor.snapshot.records.get(node.entityId),current.presentation)||'未命名节点',
+          layerName:config.layers.find(layer=>layer.id===node.layerId)?.name??node.layerId,x:position.x,y:position.y};
+      });
+      if(new Set(nodes.map(node=>node.id)).size!==nodes.length)throw Error('选区中存在重复显示，请重新选择。');
+      await projectService.markCut(viewId,nodes.map(node=>node.id),JSON.stringify(selection));
+      const first=config.nodeDisplays.find(node=>node.id===nodes[0]!.id)!;
+      setCutMark({session,viewId,initialLayerId:first.layerId,nodes});setCutPanelOpen(false);setNotice('已标记剪切，选择粘贴位置后再确认。');
+    }catch(error){setNotice(`无法剪切：${error instanceof Error?error.message:String(error)}`);}
+  }
+  function openCutPaste(){
+    if(!cutMark||cutMark.session!==draftSession||!projectService.cutSelection()){setNotice('请先剪切节点显示。');return;}
+    if(ws?.view.id!==cutMark.viewId){setNotice('目前仅支持在同一视图内粘贴，请返回原视图。');return;}
+    setCutPanelOpen(true);
   }
   async function previewLayerCopy(request:CitationPreservingCopyRequest,allocate:CitationCopyIdFactory){
     const current=latestWorkspace.current,key=cacheKeyRef.current,selection=structuredClone(canvasSelectionRef.current);
@@ -2633,7 +2680,18 @@ function App(){
   },[pendingSearchEnter,draftSession,search,snapshot,authoredCanvas.scene,projection,searchAdapters,livePending]);
   return <>{historyPending&&<div role={historyError?'alert':'status'}>{historyError||'正在准备工作区操作历史…'}
     {historyError&&<><button onClick={()=>setHistoryRetry(value=>value+1)}>重试</button><button onClick={()=>void returnToWorkspaceStart()}>返回工作区首页</button></>}</div>}
-  <div className="workspace" inert={historyPending?true:undefined} onPointerDownCapture={event=>{if(pendingSearchEnter&&event.target instanceof Element&&!event.target.closest('.floating-search'))setPendingSearchEnter(undefined);}} onCompositionStartCapture={()=>{composingInput.current=true;}} onCompositionEndCapture={()=>{composingInput.current=false;}}>
+  <div className="workspace" inert={historyPending?true:undefined} onPointerDownCapture={event=>{if(pendingSearchEnter&&event.target instanceof Element&&!event.target.closest('.floating-search'))setPendingSearchEnter(undefined);
+    if(event.target instanceof HTMLCanvasElement&&event.target.closest('.spatial-canvas-host')){event.target.tabIndex=0;event.target.focus({preventScroll:true});}}}
+    onKeyDownCapture={event=>{
+      const target=event.target as HTMLElement;
+      if(event.nativeEvent.isComposing||composingInput.current||event.repeat||!event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||
+        target.isContentEditable||target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]')||!target.closest('.spatial-canvas-host')||
+        [...document.querySelectorAll('[role="dialog"]')].some(dialog=>dialog.getClientRects().length>0)||
+        shared||projectReadOnly||projectPreparing||mode!=='explore'||layerWorkspaceMode==='preview'||cutPanelOpen||
+        layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!canvasCreateDraft||!!reveal)return;
+      if(event.key.toLowerCase()==='x'&&authoredConfig&&canvasSelectionRef.current.length){event.preventDefault();void markSelectionForCut();}
+      else if(event.key.toLowerCase()==='v'&&cutMark){event.preventDefault();openCutPaste();}
+    }} onCompositionStartCapture={()=>{composingInput.current=true;}} onCompositionEndCapture={()=>{composingInput.current=false;}}>
     <header className="bar" inert={relationChoiceBusy||!!participantReview?true:undefined}><div className="brand">{shared?'脉络':<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络</button>} <span>{shared?'共享工作区':'ATLAS / 0.5'}</span></div><nav className="toolbar" aria-label="工作模式">
       {import.meta.env.DEV&&<button type="button" aria-pressed={inspectOpen} disabled={!ws} onClick={()=>setInspectOpen(value=>!value)}>诊断模式</button>}
@@ -2652,6 +2710,8 @@ function App(){
           catch(error){setNotice(error instanceof Error?error.message:String(error));}
         }}>画布建点</button>}
       {!shared&&<button type="button" disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal} onClick={()=>changeMode('explore',false,()=>setLayerEditorOpen(true))}>编辑图层</button>}
+      {!shared&&cutMark&&<><button type="button" disabled={projectReadOnly||projectPreparing||cutPanelOpen} onClick={openCutPaste}>粘贴已剪切节点</button>
+        <button type="button" disabled={cutPanelOpen} onClick={()=>{try{projectService.cancelCut();setCutMark(undefined);setNotice('已取消剪切。');}catch(error){setNotice(String(error));}}}>取消剪切</button></>}
       {availableViews.length>1&&<label className="view-picker">视图
         <select aria-label="当前视图" value={ws?.view.id} disabled={projectReadOnly||projectPreparing||!!canvasCreateDraft||layerEditorOpen||copyPanelOpen||!!reveal} onChange={event=>changeWorkspaceView(event.target.value)}>
           {availableViews.map((view,index)=><option key={view.id} value={view.id}>{typeof view.label==='string'&&view.label.trim()?view.label:`视图 ${index+1}`}</option>)}
@@ -2854,6 +2914,7 @@ function App(){
           canvasSelection.length>1?<>
           <strong>已选择 {new Set(canvasSelection.map(item=>item.recordId)).size} 个节点</strong><span>{canvasSelection.length} 处显示 · {new Set(canvasSelection.map(item=>item.recordId)).size} 个共享节点</span>
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切选中显示</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('shared')}>删除共享节点</button>}
@@ -2868,6 +2929,7 @@ function App(){
           </>:<>
           <strong>{selectionTitle||'未命名记录'}</strong>
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
+          {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切此显示</button>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
           {selectedNodeDisplay&&<span>{layerName(selectedNodeDisplay.layerId)}</span>}
           {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
@@ -3025,6 +3087,29 @@ function App(){
       citations={[...workspaceCitations?.evidence?.citations.values()??[]]} recordName={id=>referenceRecordNames.get(id)??'找不到原记录'}
       recordMatchName={id=>getName(snapshot.records.get(id),ws.presentation)||'未命名记录'}
       relationName={relationName} onPreview={usesUnifiedHistory(ws)?previewLayerCopy:undefined} onApply={applyLayerCopy} onClose={()=>{copyPlanRef.current=undefined;setCopyDisplayIds(undefined);}}/>}
+    {cutPanelOpen&&cutMark&&ws&&authoredConfig&&cutMark.session===draftSession&&cutMark.viewId===ws.view.id&&<CutPastePanel
+      key={JSON.stringify([cutMark.session,cutMark.viewId,cutMark.nodes.map(node=>node.id)])} nodes={cutMark.nodes}
+      layers={authoredConfig.layers.map(layer=>({id:layer.id,name:layer.name}))} initialLayerId={cutMark.initialLayerId}
+      onInvalidate={()=>{projectService.cancelCutPreview();cutPreviewSelection.current=undefined;}}
+      onPreview={async targets=>{
+        const selection=structuredClone(canvasSelectionRef.current);await liveQueue.current;
+        if(cutMark.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==cutMark.viewId||!sameValue(selection,canvasSelectionRef.current))
+          throw Error('项目、视图或选择已变化，请重新预览。');
+        const result=await projectService.previewCut(cutMark.viewId,targets);
+        if(!sameValue(selection,canvasSelectionRef.current)){projectService.cancelCutPreview();throw Error('选择已变化，请重新预览。');}
+        cutPreviewSelection.current=selection;return result;
+      }} onConfirm={async preview=>{
+        await liveQueue.current;
+        if(!cutPreviewSelection.current||!sameValue(cutPreviewSelection.current,canvasSelectionRef.current)||
+          cutMark.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==cutMark.viewId)
+          throw Error('项目、视图或选择已变化，请重新预览。');
+        if(writingWorkspace.current)throw Error('请等待当前操作完成。');
+        writingWorkspace.current=true;clearTimeout(autoSaveTimer.current);
+        try{const result=await projectService.confirmCut(cutMark.viewId,preview,JSON.stringify(cutPreviewSelection.current));latestWorkspace.current=result.workspace;setWs(result.workspace);
+          setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
+          setCutMark(undefined);setCutPanelOpen(false);setNotice('已粘贴，可撤销。');
+        }finally{writingWorkspace.current=false;}
+      }} onCancel={()=>{projectService.cancelCutPreview();cutPreviewSelection.current=undefined;setCutPanelOpen(false);}}/>}
     {layerEditorOpen&&ws&&snapshot&&projection&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot} projection={projection} initialLayerId={authoringLayer?.id}
       onAction={usesUnifiedHistory(ws)?(action,initial)=>commitLayerAction(action,initial,ws.view.id,draftSession,ws):undefined}
       nameDrafts={invalidLayerNames.current} nameDraftKey={id=>JSON.stringify([draftSession,ws.view.id,id])}

@@ -9,11 +9,15 @@ import {BrowserProjectBinding,captureProjectWorkspace,createImportedProjectCache
 import {createLocalSnapshot,exportLocalSnapshot,importLocalSnapshot,listLocalSnapshots,previewLocalSnapshotRestore,restoreLocalSnapshot,type LocalSnapshotPreview} from './local-snapshots.js';
 import {createBrowserWorkspaceHistoryStore} from './workspace-history-store.js';
 import {materializeWorkspace,selectWorkspaceView,updateView,workspaceFromLocalSession,type SavedWorkspace,type Workspace} from './workspace.js';
+import {CutPasteHistoryController} from '../../../packages/workspace-commands/src/cut-paste-history.js';
+import type {CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
+import {readWorkspaceHistoryCache} from './workspace-history-cache.js';
 
 export interface ProjectServiceHost {
   workspace:Workspace|null; revision:number; draftRevision:number; cacheKey:string; sessionId?:string;
   origin?:ProjectWorkspaceOrigin; digest?:string; pendingDraft:boolean; readOnly:boolean;
   expectedWorkspace:(key:string)=>SavedWorkspace|undefined;
+  selectionKey?:()=>string;
   stillCurrent:(key:string)=>boolean;
   stillRevision:(key:string,revision:number)=>boolean;
   published:(key:string,workspace:SavedWorkspace)=>void;
@@ -37,6 +41,10 @@ export class ProjectService {
    #cacheQueue:Promise<void>=Promise.resolve();
    #mutation=0;
    #editing=false;
+   #cut?:{key:string;sessionId?:string;viewId:string;controller:CutPasteHistoryController};
+   #cutUncertain=false;
+   #cutUncertainOwner?:string;
+   #cutGuard?:{key:string;sessionId?:string;viewId:string;selectionKey:string};
   #host:()=>ProjectServiceHost;
   constructor(host:()=>ProjectServiceHost){this.#host=host;}
   static async createImportedWorkspace(key:string,workspace:Workspace,projectBytes:Uint8Array|undefined,name:string):Promise<void>{
@@ -67,6 +75,87 @@ export class ProjectService {
     return this.#host();
   }
   historyState():ProjectHistoryState|undefined {const h=this.#history;return h?{key:h.key,workspaceId:h.session.workspaceId,revision:h.session.revision,canUndo:h.session.canUndo,canRedo:h.session.canRedo}:undefined;}
+  cutSelection(){
+    const h=this.#host(),cut=this.#cut;
+    if(this.#cutUncertainOwner&&this.#cutUncertainOwner!==JSON.stringify([h.cacheKey,h.sessionId])){this.#cutUncertain=false;this.#cutUncertainOwner=undefined;}
+    if(cut&&(cut.key!==h.cacheKey||cut.sessionId!==h.sessionId||!h.workspace)){this.#cut=undefined;return null;}
+    return cut?.controller.selection??null;
+  }
+  cancelCutPreview(){this.#cut?.controller.cancelPaste();}
+  cancelCut(){if(this.#cutUncertain)throw Error('粘贴结果尚未确认，请重新打开项目。');this.#cut?.controller.cancel();this.#cut=undefined;}
+  async #cutContext(viewId:string){
+    const host=this.#host(),binding=this.#history,current=host.workspace,choice=this.choice();
+    if(this.#cutUncertain)throw Error('粘贴结果尚未确认，请重新打开项目。');
+    if(!current||host.readOnly||!binding||binding.key!==host.cacheKey||binding.session.workspaceId!==current.id||this.#editing)
+      throw Error('当前项目尚未准备好，请稍后重试。');
+    if(current.view.id!==viewId)throw Error('目前仅支持在同一视图内粘贴，请返回原视图。');
+    const session=binding.session;
+    if(!sameValue(await materializeWorkspace(current),session.workspace)||!await workspaceCacheMatches(choice.cacheKey,host.expectedWorkspace(choice.cacheKey))||
+      !this.choiceCurrent(choice)||this.#history!==binding||binding.session!==session)
+      throw Error('工作区已变化，请重新剪切或预览。');
+    return {host,binding,current,choice,session,sessionKey:JSON.stringify([choice.cacheKey,choice.sessionId])};
+  }
+  async markCut(viewId:string,displayIds:readonly string[],selectionKey:string){
+    const context=await this.#cutContext(viewId),controller=new CutPasteHistoryController(context.binding.api);
+    if(this.#host().selectionKey?.()!==selectionKey)throw Error('选择已变化，请重新剪切。');
+    const selection=await controller.cut({sessionKey:context.sessionKey,session:context.session,projectId:context.current.id,viewId,displayIds});
+    if(!this.choiceCurrent(context.choice)||this.#history!==context.binding||context.binding.session!==context.session||this.#host().workspace?.view.id!==viewId||this.#host().selectionKey?.()!==selectionKey||
+      !await workspaceCacheMatches(context.choice.cacheKey,this.#host().expectedWorkspace(context.choice.cacheKey)))
+      throw Error('项目或选择已变化，请重新剪切。');
+    if(!this.choiceCurrent(context.choice)||this.#host().selectionKey?.()!==selectionKey||this.#host().workspace?.view.id!==viewId)
+      throw Error('项目或选择已变化，请重新剪切。');
+    this.#cut={key:context.choice.cacheKey,sessionId:context.choice.sessionId,viewId,controller};return selection;
+  }
+  async previewCut(viewId:string,targets:readonly CutPasteTarget[]):Promise<CutPastePreview>{
+    const context=await this.#cutContext(viewId),cut=this.#cut;
+    if(!cut||cut.key!==context.choice.cacheKey||cut.sessionId!==context.choice.sessionId)throw Error('请先剪切节点显示。');
+    if(cut.viewId!==viewId)throw Error('目前仅支持在同一视图内粘贴，请返回原视图。');
+    let result:CutPastePreview;
+    try{result=await cut.controller.preview({sessionKey:context.sessionKey,session:context.session,targets,requestId:crypto.randomUUID()});}
+    catch(error){
+      if(error instanceof Error&&error.message.includes('history action made no change'))throw Error('位置没有变化，请调整位移或目标图层。');
+      if(error instanceof Error&&/cut selection changed|cut record changed|selected display is missing/i.test(error.message))throw Error('剪切的节点或显示已变化，请重新剪切。');
+      throw error;
+    }
+    if(!this.choiceCurrent(context.choice)||this.#history!==context.binding||context.binding.session!==context.session||this.#host().workspace?.view.id!==viewId||
+      !await workspaceCacheMatches(context.choice.cacheKey,this.#host().expectedWorkspace(context.choice.cacheKey)))
+      throw Error('工作区已变化，请重新预览。');
+    if(!this.choiceCurrent(context.choice)||this.#history!==context.binding||context.binding.session!==context.session||this.#host().workspace?.view.id!==viewId)
+      throw Error('工作区已变化，请重新预览。');
+    return result;
+  }
+  async confirmCut(viewId:string,preview:CutPastePreview,selectionKey:string):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
+    const context=await this.#cutContext(viewId),cut=this.#cut;
+    if(!cut||cut.key!==context.choice.cacheKey||cut.sessionId!==context.choice.sessionId||cut.viewId!==viewId)
+      throw Error('剪切标记已变化，请重新剪切。');
+    if(this.#host().selectionKey?.()!==selectionKey)throw Error('选择已变化，请重新预览。');
+    this.#cutGuard={key:context.choice.cacheKey,sessionId:context.choice.sessionId,viewId,selectionKey};
+    this.#editing=true;this.#mutation++;
+    try{
+      let result;
+      try{result=await cut.controller.commit({sessionKey:context.sessionKey,session:context.session,preview});}
+      catch(error){
+        if(error instanceof Error&&error.message.includes('结果暂时无法确认')){this.#cutUncertain=true;this.#cutUncertainOwner=context.sessionKey;throw error;}
+        if(error instanceof Error&&/stale|changed|变化|其他标签页/i.test(error.message))throw Error('工作区或选择已变化，请重新预览；剪切标记仍然保留。');
+        throw Error('粘贴未完成，原内容和剪切标记仍然保留，请检查后重试。');
+      }
+      context.binding.session=result.session;this.#cut=undefined;
+      let saved:SavedWorkspace|undefined;
+      try{
+        saved=this.#host().expectedWorkspace(context.choice.cacheKey);
+        if(!saved||!sameValue(await materializeWorkspace(workspaceFromLocalSession(saved)),result.session.workspace)){
+          const pair=await readWorkspaceHistoryCache(context.choice.cacheKey);
+          saved=pair.workspace as SavedWorkspace|undefined;
+          if(!saved||!sameValue(await materializeWorkspace(workspaceFromLocalSession(saved)),result.session.workspace))throw Error('缓存不一致');
+          this.#host().published(context.choice.cacheKey,saved);
+        }
+      }catch{
+        this.#cutUncertain=true;this.#cutUncertainOwner=context.sessionKey;
+        throw Error('粘贴已提交，但界面尚未同步，请重新打开项目检查操作历史。');
+      }
+      return {state:this.historyState()!,workspace:selectWorkspaceView(workspaceFromLocalSession(saved),viewId)};
+    }finally{this.#cutGuard=undefined;this.#editing=false;}
+  }
   waitForCache():Promise<void>{return this.#cacheQueue;}
   createWorkspace(workspace:Workspace,key:string,options:{name?:string;newV2?:boolean;newV3?:boolean}={}):Promise<SavedWorkspace>{
     const h=this.#host();
@@ -145,7 +234,10 @@ export class ProjectService {
     const task=(async()=>{
       await this.waitForCache();
       const api=createWorkspaceHistoryApi(createBrowserWorkspaceHistoryStore({key,
-        expectedWorkspace:()=>this.#host().expectedWorkspace(key),stillCurrent:()=>this.#host().stillCurrent(key),
+        expectedWorkspace:()=>this.#host().expectedWorkspace(key),stillCurrent:()=>{
+          const h=this.#host(),guard=this.#cutGuard;
+          return h.stillCurrent(key)&&(!guard||guard.key===key&&guard.sessionId===h.sessionId&&guard.viewId===h.workspace?.view.id&&guard.selectionKey===h.selectionKey?.());
+        },
         onPublish:saved=>this.#host().published(key,saved)}));
       let session:WorkspaceSession;
       try{session=await api.loadWorkspaceSession(workspace.id);}
@@ -164,6 +256,7 @@ export class ProjectService {
     try{return await task;}finally{if(this.#pendingHistory?.promise===task)this.#pendingHistory=undefined;}
   }
   async edit(action:HistoryAction):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
+    if(this.#cutUncertain)throw Error('粘贴结果尚未确认，请重新打开项目。');
     const host=this.#host(),binding=this.#history,current=host.workspace;
     if(!current||host.readOnly||!binding||binding.key!==host.cacheKey||binding.session.workspaceId!==current.id)
       throw Error('当前工作区操作历史尚未准备好');
@@ -277,5 +370,5 @@ export class ProjectService {
     const file=this.#file;if(!file||!this.#backup||!this.isActive())throw Error('原文件备份不可用');
     const {session,prepared}=await file.prepareBackupDownload(this.#backup,filename);downloadPreparedProjectCopy(session,prepared);
   }
-  dispose():void{this.#file?.dispose();this.#file=undefined;this.#history=undefined;this.#fileGeneration++;this.#cleanRevision=undefined;}
+  dispose():void{this.#file?.dispose();this.#file=undefined;this.#history=undefined;this.#cut=undefined;this.#cutUncertain=false;this.#fileGeneration++;this.#cleanRevision=undefined;}
 }
