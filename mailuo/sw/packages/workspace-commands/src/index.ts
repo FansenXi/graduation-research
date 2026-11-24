@@ -766,3 +766,4 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
   if(deletes.length)assertDeletionReferences(workspace,after,deletes);
   return {workspace,changes,...(movePreviews.length?{movePreviews}:{})};
 }
+export {CutPasteHistoryController} from './cut-paste-history.js';

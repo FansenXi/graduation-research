@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {migrateWorkspaceV2ToV3} from '../../dist/package-io/src/index.js';
+import {createWorkspaceHistoryApi,CutPasteHistoryController} from '../../dist/workspace-commands/src/index.js';
+const clone=structuredClone;
+const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
+const dir=process.env.CUT_EVIDENCE;
+async function initial(){
+  const v=clone(fixture);v.formatVersion='0.5.2';v.exchange={format:'mailuo-exchange',version:1};
+  v.views[1].authoredDisplay={format:'mailuo-authored-display',version:1,layers:[],nodeDisplays:[],relationDisplays:[]};
+  v.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,node:{layers:[{layerId:'layer:letters',style:{fill:'#111111'}},{layerId:'layer:people',style:{fill:'#00aa00'}}],displays:[{nodeDisplayId:'node:a:letters',style:{fill:'#123456'}}]}};
+  v.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'通信依据'}]}];
+  v.citations=[{id:'citation:r',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p1',range:{start:0,end:2},excerpt:'通信'},status:'unverified'}];
+  return migrateWorkspaceV2ToV3(v);
+}
+const ids=['node:a:letters','node:b:letters'];
+const cut=(controller,session,sessionKey='opened:one')=>controller.cut({sessionKey,session,projectId:'same-project',viewId:'view:layers',displayIds:ids});
+const targets=(layer,duplicate)=>ids.map((id,i)=>({id,targetLayerId:layer,x:35+i*100,y:35,...(duplicate?{duplicate:'keep-both'}:{})}));
+const history=async(api,session,action,id)=>{const request={workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:id,action};return (await api.commitHistoryAction(session,await api.prepareHistoryAction(session,request))).session;};
+async function save(name,data){if(dir){await mkdir(dir,{recursive:true});await writeFile(`${dir}/${name}.json`,JSON.stringify(data,null,2));}}
+for(const layer of ['layer:letters','layer:people'])test(`unified history: ${layer}`,async()=>{
+ const before=await initial(),api=createWorkspaceHistoryApi(),ctl=new CutPasteHistoryController(api);let s=await api.startWorkspaceSession('cache:one',before);
+ const initialHistory=api.serializeWorkspaceSession(s);await save('input',before);await cut(ctl,s);
+ assert.deepEqual(s.workspace,before);assert.equal(api.serializeWorkspaceSession(s),initialHistory);
+ if(layer==='layer:people'){
+   const blocked=await ctl.preview({sessionKey:'opened:one',session:s,targets:targets(layer),requestId:'blocked'});
+   assert.equal(blocked.canCommit,false);assert.equal(blocked.conflicts[0].kind,'duplicate-node-display');
+   await assert.rejects(ctl.commit({sessionKey:'opened:one',session:s,preview:blocked}),/stale|invalid/);
+ }
+ const p=await ctl.preview({sessionKey:'opened:one',session:s,targets:targets(layer,layer==='layer:people'),requestId:'move'});
+ assert.equal(p.canCommit,true,JSON.stringify(p.conflicts));assert.deepEqual(s.workspace,before);assert.equal(api.serializeWorkspaceSession(s),initialHistory);
+ const moved=(await ctl.commit({sessionKey:'opened:one',session:s,preview:p})).session;assert.equal(ctl.selection,null);
+ const expected=clone(before);for(const [i,id] of ids.entries()){const n=expected.views[0].authoredDisplay.nodeDisplays.find(x=>x.id===id);n.layerId=layer;n.position={x:35+i*100,y:35};n.fixed=true;}
+ assert.deepEqual(moved.workspace,expected);assert.equal(JSON.parse(api.serializeWorkspaceSession(moved)).state.past.length,1);
+ await save(`${layer.replace(':','-')}-moved`,{workspace:moved.workspace,history:JSON.parse(api.serializeWorkspaceSession(moved))});
+ const undone=await history(api,moved,{kind:'undo'},'undo');assert.deepEqual(undone.workspace,before);
+ const redone=await history(api,undone,{kind:'redo'},'redo');assert.deepEqual(redone.workspace,expected);
+ await save(`${layer.replace(':','-')}-undo`,{workspace:undone.workspace,history:JSON.parse(api.serializeWorkspaceSession(undone))});
+ await save(`${layer.replace(':','-')}-redo`,{workspace:redone.workspace,history:JSON.parse(api.serializeWorkspaceSession(redone))});
+});
+test('cancel, staleness, distinct session and failed publish preserve data and mark',async()=>{
+ const before=await initial(),api=createWorkspaceHistoryApi(),controller=new CutPasteHistoryController(api);
+ let s=await api.startWorkspaceSession('cache:one',before);const other=await api.startWorkspaceSession('cache:two',before);
+ const initialHistory=api.serializeWorkspaceSession(s);await cut(controller,s);controller.cancelPaste();assert.ok(controller.selection);controller.cancel();assert.equal(controller.selection,null);
+ assert.deepEqual(s.workspace,before);assert.equal(api.serializeWorkspaceSession(s),initialHistory);await cut(controller,s);
+ await assert.rejects(controller.preview({sessionKey:'opened:two',session:other,targets:targets('layer:letters'),requestId:'wrong'}),/session/);
+ const p=await controller.preview({sessionKey:'opened:one',session:s,targets:targets('layer:letters'),requestId:'old'});
+ await assert.rejects(controller.commit({sessionKey:'opened:two',session:other,preview:p}),/session/);
+ const newer=await history(api,s,{kind:'edit',operations:[{type:'record.upsert',expectedRevision:0,value:{...clone(before.records[0]),fields:{name:'新甲'}}}]},'other-tab');
+ await assert.rejects(controller.commit({sessionKey:'opened:one',session:s,preview:p}),/stale/);
+ assert.ok(controller.selection);assert.deepEqual((await api.loadWorkspaceSession('cache:one')).workspace,newer.workspace);
+ await assert.rejects(controller.commit({sessionKey:'opened:one',session:newer,preview:p}),/stale/);
+ assert.ok(controller.selection);await save('stale',{workspace:newer.workspace,history:JSON.parse(api.serializeWorkspaceSession(newer))});
+});
+
+test('a newer plan and a changed policy invalidate earlier publication while preserving the mark',async()=>{
+ const before=await initial(),api=createWorkspaceHistoryApi(),ctl=new CutPasteHistoryController(api),session=await api.startWorkspaceSession('policy',before);
+ await ctl.cut({sessionKey:'policy-open',session,projectId:'same-project',viewId:'view:layers',displayIds:['node:a:letters']});
+ let allowed=true;const policy={allowedRelationTypes:()=>allowed?undefined:[]};
+ const dest=[{id:'node:a:letters',targetLayerId:'layer:people',x:35,y:35,duplicate:'keep-both'}];
+ const old=await ctl.preview({sessionKey:'policy-open',session,targets:dest,requestId:'first',policy});
+ const current=await ctl.preview({sessionKey:'policy-open',session,targets:dest,requestId:'second',policy});
+ await assert.rejects(ctl.commit({sessionKey:'policy-open',session,preview:old}),/stale/);
+ allowed=false;await assert.rejects(ctl.commit({sessionKey:'policy-open',session,preview:current}),/conflict|changed/);
+ assert.ok(ctl.selection);assert.deepEqual((await api.loadWorkspaceSession('policy')).workspace,before);
+});
