@@ -601,9 +601,9 @@ function App(){
         let data=initial?.workspace??restored?.workspace;
         if(!data){
           data=await loadInitial();
-          if(!shared&&!packName){
+          if(!shared){
             try{
-              baseline=await projectService.createWorkspace(data,localWorkspaceKey,{newV3:true});
+              baseline=await projectService.createWorkspace(data,localWorkspaceKey,{newV3:true,...(packName?{name:packName}:{})});
             }catch(error){
               restored=await restoreLocalWithBaseline();
               if(!restored)throw error;

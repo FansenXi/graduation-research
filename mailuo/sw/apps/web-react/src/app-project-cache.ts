@@ -1,4 +1,4 @@
-import {captureLocalWorkspace,localWorkspaceMetadataPrefix,openLocalWorkspaceDb,type SavedWorkspace,type Workspace} from './workspace.js';
+import {captureLocalWorkspace,localWorkspaceMetadataPrefix,openLocalWorkspaceDb,WORKSPACE_HISTORY_PREFIX,type SavedWorkspace,type Workspace} from './workspace.js';
 
 const originPrefix='workspace-origin:v1:';
 type NewWorkspaceOrigin={format:'mailuo-new-workspace';version:1;workspaceId:string;kind:'new-v2'|'new-v3'};
@@ -54,14 +54,18 @@ export async function createWorkspaceCache(snapshot:SavedWorkspace,key:string,op
     await new Promise<void>((resolve,reject)=>{
       const tx=db.transaction('workspaces','readwrite'),store=tx.objectStore('workspaces');
       tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??Error('工作区缓存创建中止'));
-      try{
-        store.add(data,key);
-        store.add({name:options.name,savedAt:Date.now()},localWorkspaceMetadataPrefix+key);
-        if(options.newV2||options.newV3){
-          const origin:NewWorkspaceOrigin={format:'mailuo-new-workspace',version:1,workspaceId,kind:options.newV3?'new-v3':'new-v2'};
-          store.add(origin,originPrefix+key);
-        }
-      }catch(error){tx.abort();reject(error);}
+      const history=store.get(WORKSPACE_HISTORY_PREFIX+key);
+      history.onsuccess=()=>{
+        try{
+          if(history.result!==undefined)throw Error('工作区已有操作历史，无法新建缓存');
+          store.add(data,key);
+          store.add({name:options.name,savedAt:Date.now()},localWorkspaceMetadataPrefix+key);
+          if(options.newV2||options.newV3){
+            const origin:NewWorkspaceOrigin={format:'mailuo-new-workspace',version:1,workspaceId,kind:options.newV3?'new-v3':'new-v2'};
+            store.add(origin,originPrefix+key);
+          }
+        }catch(error){tx.abort();reject(error);}
+      };
     });
     return structuredClone(data);
   }finally{db.close();}

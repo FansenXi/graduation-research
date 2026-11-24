@@ -246,7 +246,12 @@ export class ProjectService {
         const baseline=this.#host().expectedWorkspace(key);
         if(!baseline||!sameValue(await materializeWorkspace(workspace),await materializeWorkspace(workspaceFromLocalSession(baseline))))
           throw Error('工作区与缓存基线不一致，请保留输入并恢复工作区');
-        session=await api.startWorkspaceSession(workspace.id,await materializeWorkspace(workspace));
+        try{session=await api.startWorkspaceSession(workspace.id,await materializeWorkspace(workspace));}
+        catch(createError){
+          // A concurrent tab may have established the same boundary. Loading
+          // validates its pairing; any changed content is rejected below.
+          try{session=await api.loadWorkspaceSession(workspace.id);}catch{throw createError;}
+        }
       }
       if(!this.#host().stillCurrent(key)||this.#host().workspace?.id!==workspace.id)throw Error('工作区已切换，请重新操作');
       if(!sameValue(await materializeWorkspace(this.#host().workspace!),session.workspace))throw Error('工作区与操作历史不一致，请保留输入并恢复工作区');

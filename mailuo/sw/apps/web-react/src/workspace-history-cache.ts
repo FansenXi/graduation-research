@@ -1,6 +1,6 @@
 import {sameWorkspaceCache} from './app-project-cache.js';
 import {readProjectCacheMarker} from './project-file-adapter.js';
-import {localWorkspaceMetadataPrefix,openLocalWorkspaceDb,type SavedWorkspace} from './workspace.js';
+import {localWorkspaceMetadataPrefix,openLocalWorkspaceDb,WORKSPACE_HISTORY_PREFIX,type SavedWorkspace} from './workspace.js';
 
 export interface WorkspaceHistoryCacheRecord {
   readonly format:'mailuo-workspace-history-cache';
@@ -12,10 +12,9 @@ export interface WorkspaceHistoryCacheRecord {
 }
 export interface WorkspaceHistoryCacheValue {readonly revision:number;readonly serialized:string;}
 
-const prefix='workspace-history:v1:';
 function historyKey(key:string):string{
   if(typeof key!=='string'||!key.trim())throw Error('工作区缓存位置无效');
-  return prefix+key;
+  return WORKSPACE_HISTORY_PREFIX+key;
 }
 function validateValue(value:WorkspaceHistoryCacheValue):void{
   if(!value||!Number.isSafeInteger(value.revision)||value.revision<0||typeof value.serialized!=='string'||!value.serialized)

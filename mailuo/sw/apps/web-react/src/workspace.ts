@@ -100,10 +100,18 @@ export const DEFAULT_PACK='history-of-science';
 export function resolvePackName(raw:string|null|undefined):string|null{
   if(raw===null||raw===undefined)return null;
   const segments=raw.split('/');
-  // URLSearchParams has already decoded the query once. Reject another escape
-  // rather than allowing a server or proxy to decode traversal a second time.
-  if(segments.some(segment=>!segment||/^[. ]+$/.test(segment)||
-    /[%\\\x00-\x1f\x7f-\x9f]/.test(segment)))return null;
+  // A literal percent is a valid name. Reject only escapes that could become
+  // separators, control characters or dot-only segments on further decoding.
+  const safeSegment=(segment:string)=>{
+    let value=segment;
+    for(;;){
+      if(!value||/^[. ]+$/.test(value)||/[\/\\\x00-\x1f\x7f-\x9f]/.test(value))return false;
+      const decoded=value.replace(/%([0-9a-f]{2})/gi,(_,hex:string)=>String.fromCharCode(parseInt(hex,16)));
+      if(decoded===value)return true;
+      value=decoded;
+    }
+  };
+  if(segments.some(segment=>!safeSegment(segment)))return null;
   try{segments.forEach(segment=>encodeURIComponent(segment));}catch{return null;}
   return raw;
 }
@@ -124,6 +132,7 @@ function withRenderer(key:string,value:string):string{
 const RECENT_WORKSPACE='mailuo.recent-workspace.v1';
 const WORKSPACE_METADATA_PREFIX='metadata:workspace:';
 export const LOCAL_SNAPSHOT_PREFIX='local-snapshot:v1:';
+export const WORKSPACE_HISTORY_PREFIX='workspace-history:v1:';
 export function showWorkspaceStart(){
   return !workspaceId&&!params.has('pack')&&!params.has('resume')&&
     !params.has('renderer')&&params.get('shared-workspace')!=='1';
@@ -197,14 +206,17 @@ const packLoader=(id:string)=>{
   const safe=resolvePackName(id);
   if(!safe)throw Error('领域包路径无效，请检查路径后重试。');
   const base=new URL('./packs/'+safe.split('/').map(encodeURIComponent).join('/')+'/',window.location.href);
-  return {async text(path:string){
+  const reads=new Map<string,Promise<string>>();
+  return {text(path:string){
     const resource=resolvePackName(path);
     if(!resource)throw Error('领域包内资源路径无效。');
     const url=new URL(resource.split('/').map(encodeURIComponent).join('/'),base);
     if(url.origin!==base.origin||!url.pathname.startsWith(base.pathname))throw Error('领域包内资源路径无效。');
-    const response=await fetch(url,{redirect:'error'});
-    if(!response.ok)throw Error(`领域包加载失败：${response.status}`);
-    return response.text();
+    const existing=reads.get(resource);if(existing)return existing;
+    const pending=(async()=>{const response=await fetch(url,{redirect:'error'});
+      if(!response.ok)throw Error(`领域包加载失败：${response.status}`);
+      return response.text();})();
+    reads.set(resource,pending);return pending;
   }};
 };
 const localId=workspaceId?`workspace:${workspaceId}`:'local.workspace';
@@ -215,11 +227,15 @@ export async function loadInitial(id=packName):Promise<Workspace>{
   const registry=new SchemaRegistry(schema);
   const reader=new ShardedPackReader(manifest,loader);
   const [records,relations,sources]=await Promise.all([reader.getRecords(),reader.getRelations(),reader.getSources()]);
-  const pack:PortablePack={format:'mailuo-workspace',formatVersion:'0.5.1',id:manifest.id,schema:registry.toJSON(),records,relations,sources,views:[view]};
-  const imported=importPack(pack);
   const refs={recordIds:new Set(records.map(record=>record.id)),relationIds:new Set(relations.map(relation=>relation.id)),sourceIds:new Set(sources.map(source=>source.id))};
-  const contexts=contextDocuments?.length?parseResearchContextDocuments(contextDocuments,refs):undefined;
-  return createWorkspace(imported.id,imported.editor,imported.views,organization,contexts);
+  if(contextDocuments?.length)parseResearchContextDocuments(contextDocuments,refs);
+  // Keep the source manifest and the exact index that the reader validated.
+  // These are provenance, not the live index of the editable workspace.
+  const recordIndex=JSON.parse(await loader.text(manifest.indexes.recordId));
+  const pack:PortablePackV3={format:'mailuo-workspace',formatVersion:'0.5.3',id:manifest.id,schema:registry.toJSON(),records,relations,sources,views:[view],
+    exchange:{format:'mailuo-exchange',version:1,domainPackSource:{format:'mailuo-domain-pack-source',version:1,path:id,manifest,recordIndex}},
+    ...(organization?{organization}:{}),...(contextDocuments?.length?{contexts:contextDocuments}:{})};
+  return workspaceFromExchange(await decodeWorkspaceV3(JSON.stringify(pack)));
 }
 const STORE='mailuo-v05-workspace';
 /** The default workspace can reopen the previous local state. A sample opened explicitly has its own slot. */
