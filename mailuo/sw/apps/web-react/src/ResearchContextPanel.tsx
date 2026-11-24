@@ -453,7 +453,10 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         <label className="field">研究单元 {index+1} 的返回区域<select multiple
           value={structured.anchors.filter(anchor=>anchor.subject.kind==='section'&&anchor.subject.id===section.id&&anchor.basis==='view_navigation').map(anchor=>anchor.macroRecordId)}
           onChange={event=>updateSectionAnchors(section.id,Array.from(event.target.selectedOptions,option=>option.value))}>
-          {structured.context.macroAnchorIds.map(id=><option key={id} value={id}>{recordName(id)}</option>)}
+          {[...new Set([
+            ...structured.context.macroAnchorIds,
+            ...structured.anchors.filter(anchor=>anchor.subject.kind==='section'&&anchor.subject.id===section.id&&anchor.basis==='view_navigation').map(anchor=>anchor.macroRecordId),
+          ])].map(id=><option key={id} value={id}>{snapshot.records.has(id)?recordName(id):`找不到原记录：${id}`}</option>)}
         </select></label>
         <ul>{structured.memberships.filter(item=>item.sectionId===section.id).map(item=>
           <li key={item.id}><span>{recordName(item.subject.id)} · {item.role}</span>
