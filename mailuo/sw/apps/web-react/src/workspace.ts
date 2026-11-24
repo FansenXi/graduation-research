@@ -206,17 +206,14 @@ const packLoader=(id:string)=>{
   const safe=resolvePackName(id);
   if(!safe)throw Error('领域包路径无效，请检查路径后重试。');
   const base=new URL('./packs/'+safe.split('/').map(encodeURIComponent).join('/')+'/',window.location.href);
-  const reads=new Map<string,Promise<string>>();
-  return {text(path:string){
+  return {async text(path:string){
     const resource=resolvePackName(path);
     if(!resource)throw Error('领域包内资源路径无效。');
     const url=new URL(resource.split('/').map(encodeURIComponent).join('/'),base);
     if(url.origin!==base.origin||!url.pathname.startsWith(base.pathname))throw Error('领域包内资源路径无效。');
-    const existing=reads.get(resource);if(existing)return existing;
-    const pending=(async()=>{const response=await fetch(url,{redirect:'error'});
-      if(!response.ok)throw Error(`领域包加载失败：${response.status}`);
-      return response.text();})();
-    reads.set(resource,pending);return pending;
+    const response=await fetch(url,{redirect:'error'});
+    if(!response.ok)throw Error(`领域包加载失败：${response.status}`);
+    return response.text();
   }};
 };
 const localId=workspaceId?`workspace:${workspaceId}`:'local.workspace';
@@ -229,11 +226,8 @@ export async function loadInitial(id=packName):Promise<Workspace>{
   const [records,relations,sources]=await Promise.all([reader.getRecords(),reader.getRelations(),reader.getSources()]);
   const refs={recordIds:new Set(records.map(record=>record.id)),relationIds:new Set(relations.map(relation=>relation.id)),sourceIds:new Set(sources.map(source=>source.id))};
   if(contextDocuments?.length)parseResearchContextDocuments(contextDocuments,refs);
-  // Keep the source manifest and the exact index that the reader validated.
-  // These are provenance, not the live index of the editable workspace.
-  const recordIndex=JSON.parse(await loader.text(manifest.indexes.recordId));
   const pack:PortablePackV3={format:'mailuo-workspace',formatVersion:'0.5.3',id:manifest.id,schema:registry.toJSON(),records,relations,sources,views:[view],
-    exchange:{format:'mailuo-exchange',version:1,domainPackSource:{format:'mailuo-domain-pack-source',version:1,path:id,manifest,recordIndex}},
+    exchange:{format:'mailuo-exchange',version:1},
     ...(organization?{organization}:{}),...(contextDocuments?.length?{contexts:contextDocuments}:{})};
   return workspaceFromExchange(await decodeWorkspaceV3(JSON.stringify(pack)));
 }
