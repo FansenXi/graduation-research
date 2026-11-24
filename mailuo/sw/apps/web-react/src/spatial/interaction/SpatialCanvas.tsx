@@ -605,7 +605,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       if(now>=suppressRemapUntilRef.current){
         const focus=propsRef.current.selectedId;
         const target=focus?propsRef.current.resolveMacroTarget?.(focus):undefined;
-        const decision=navigator.exitRemap(target);
+        const decision=propsRef.current.resolveMacroTarget&&!target?null:navigator.exitRemap(target);
         if(decision){
           manualCameraAtRef.current=now;
           rigInstance.animateTo({
@@ -853,12 +853,14 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(position)rigInstance.focusNode(position,{distance:rigInstance.getState().distance,duration:motionRef.current.focusMs});
   },[focusPositionFor,navigator]);
 
-  const handleLocate=useCallback((recordId:string,renderId?:string,requestedZoom?:number):boolean=>{
+  const handleLocate=useCallback((recordId:string,renderId?:string,requestedZoom?:number,options?:{visibleOnly?:boolean}):boolean=>{
     const rigInstance=rigRef.current,currentAdapter=adapterRef.current;
     const node=currentAdapter?.projection.nodes.find(item=>item.kind==='record'&&item.entityId===recordId&&(!renderId||item.renderId===renderId));
     const position=renderId?node?.position:currentAdapter?.nodePositions.get(recordId);
     if(!rigInstance||!currentAdapter||!position||!node)return false;
     const layer=currentAdapter.projection.layers.find(item=>item.id===node.layerId);
+    const frame=runtimeRef.current.frames.get(node.renderId);
+    if(options?.visibleOnly&&(!layer||layer.weightTarget<=0||!frame?.visible))return false;
     const currentZoom=rigInstance.getState().zoom;
     const zoom=requestedZoom??(node.semanticLevel>=2&&(!layer||layer.weightTarget<=0)
       ?Math.max(currentZoom,currentAdapter.semantic.enterZoom*1.16):currentZoom);

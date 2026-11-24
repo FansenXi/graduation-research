@@ -194,7 +194,7 @@ export interface SpatialRuntimeSnapshot {
 export interface SpatialHandle {
   focus(recordId:string):void;
   /** Temporary search navigation uses the real adapter and preserves the caller's camera snapshot. */
-  locate(recordId:string,renderId?:string,zoom?:number):boolean;
+  locate(recordId:string,renderId?:string,zoom?:number,options?:{visibleOnly?:boolean}):boolean;
   listVisibleRelations():readonly Pick<SpatialEdge,'renderId'|'relationId'>[];
   restoreCamera(snapshot:CameraStateSnapshot):void;
   fitMacro():void;

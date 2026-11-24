@@ -33,6 +33,9 @@ type Props={
   onFollowSectionRecord:(sectionId:string,recordId?:string)=>void;
   onReturnSection?:()=>void;
   onClearSection:()=>void;
+  onReturnEntry?:()=>void;
+  authoredLocations?:readonly {recordId:string;renderId:string;label:string}[];
+  onLocateDisplay:(recordId:string,renderId:string)=>void;
   onViewChange:(edit:WorkspaceViewEdit)=>void|Promise<void>;
 };
 
@@ -49,7 +52,7 @@ function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
     ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
 }
 
-export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,activeViewId,onChooseView,onSave,onLive,onLivePin,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,activeViewId,onChooseView,onSave,onLive,onLivePin,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onViewChange}:Props){
   const [draft,setDraft]=useState<string>();
   const draftBaseline=useRef<string|undefined>(undefined);
   const draftOwner=useRef<{id:string;label:string}|undefined>(undefined);
@@ -73,9 +76,15 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   const layout=contextId?layouts[contextId]:undefined;
   const members=document?.memberships.filter(member=>member.status!=='rejected'&&member.subject.kind!=='claim')??[];
   const activeView=document?.views.find(view=>view.id===activeViewId);
-  const visibleMembers=activeView?members.filter(member=>
+  const viewMembers=activeView?members.filter(member=>
     activeView.visibleSectionIds.includes(member.sectionId)&&
     (activeView.visibleMembershipIds?.includes(member.id)??true)):members;
+  const visibleMembers=state?viewMembers.filter(member=>state.contextVisible&&state.visibleMembershipIds.includes(member.id)):viewMembers;
+  const navigationSections=state?(state.contextVisible?state.sections:[]):(document?.sections??[])
+    .filter(section=>!activeView||activeView.visibleSectionIds.includes(section.id))
+    .sort((a,b)=>a.order-b.order).map(section=>({id:section.id,label:section.label,order:section.order,
+      membershipIds:visibleMembers.filter(member=>member.sectionId===section.id).map(member=>member.id)}));
+  const navigationVisible=!state||state.contextVisible;
   const selectedSections=new Set(visibleMembers.filter(member=>member.subject.id===selectedId).map(member=>member.sectionId));
   const sharedSections=scopedSectionId&&selectedSections.has(scopedSectionId)
     ?document?.sections.filter(section=>section.id!==scopedSectionId&&selectedSections.has(section.id))??[]:[];
@@ -346,7 +355,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     if(!step.sectionId)return;
     const section=resource.sections.find(item=>item.id===step.sectionId);
     const members=(section?.membershipIds??[]).map(id=>available.find(member=>member.id===id)).filter(member=>member!==undefined);
-    return members.find(member=>member.subject.kind==='activity'||resource.context.activityRecordIds.includes(member.subject.id))??members[0];
+    return members.length===1?members[0]:undefined;
   }
   function stepIsVisible(step:ResearchContextDocument['paths'][number]['steps'][number]){
     if(!activeView)return true;
@@ -576,7 +585,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         <button disabled={busy||!fixedPoint} onClick={unpin}>解除固定位置</button>
         <p className="help" role="status" aria-label="布局保存状态">{busy?'正在保存布局…':savedLayoutContext===contextId?'布局已保存':''}</p>
       </details>
-      {[...document.paths].sort((a,b)=>a.order-b.order).map(path=>{
+      {navigationVisible&&[...document.paths].sort((a,b)=>a.order-b.order).map(path=>{
         const steps=path.steps.filter(stepIsVisible);
         if(activeView&&!steps.length)return null;
         return <details key={path.id}><summary>{path.label}</summary>
@@ -600,24 +609,37 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
           </li>;
         })}</ul>
       </details>}
-      {scopedSectionId&&<button onClick={onClearSection}>显示整个专题</button>}
-      {onReturnSection&&<button onClick={onReturnSection}>返回上一研究单元</button>}
-      {sharedSections.length>0&&<div aria-label="当前对象的其他研究单元">
+      {navigationVisible&&scopedSectionId&&<button onClick={onClearSection}>显示整个专题</button>}
+      {navigationVisible&&onReturnSection&&<button onClick={onReturnSection}>返回上一研究单元</button>}
+      {onReturnEntry&&<button onClick={onReturnEntry}>返回进入专题前</button>}
+      {navigationVisible&&sharedSections.length>0&&<div aria-label="当前对象的其他研究单元">
         {sharedSections.map(section=><button key={section.id} onClick={()=>onFollowSectionRecord(section.id)}>也见于「{section.label}」</button>)}
       </div>}
-      {relationLinks.length>0&&<div className="context-relation-links" aria-label="沿关系查看其他研究单元">
+      {navigationVisible&&relationLinks.length>0&&<div className="context-relation-links" aria-label="沿关系查看其他研究单元">
         {relationLinks.map(link=><button key={link.key} onClick={()=>onFollowSectionRecord(link.sectionId,link.recordId)}>{link.label}</button>)}
       </div>}
-      {state?.sections.map(section=><section key={section.id}><h3>{section.label}</h3>
+      {navigationSections.map(section=><section key={section.id}><h3>{section.label}</h3>
         <button aria-pressed={section.id===scopedSectionId} onClick={()=>onExploreSection(section.id)}>查看「{section.label}」</button>
+        {section.id===scopedSectionId&&<><p>正在查看「{section.label}」。{authoredLocations?'画布保持当前显示，可选择下方成员定位。':''}</p>
+          {document.sections.find(item=>item.id===section.id)?.description&&<p>{document.sections.find(item=>item.id===section.id)?.description}</p>}</>}
         {document.episodes?.filter(episode=>episode.sectionId===section.id).map(episode=><p className="help" key={episode.id}>{episode.question}</p>)}
+        {!state&&section.id===scopedSectionId&&[...new Set(document.episodes?.filter(episode=>episode.sectionId===section.id).flatMap(episode=>episode.claimIds)??[])].map(id=>{
+          const claim=document.claims.find(item=>item.id===id);return claim&&<div key={id}><p>{claim.statement}</p>
+            {claim.evidence.note&&<p className="help">证据定位：{claim.evidence.note}</p>}
+            {claim.evidence.sourceIds.map(sourceId=><p key={sourceId}><SourceTitle id={sourceId} source={snapshot.sources.get(sourceId)}/></p>)}</div>;
+        })}
         {section.membershipIds.map(id=>{
           const member=document.memberships.find(item=>item.id===id);
           const record=member&&snapshot.records.get(member.subject.id);
-          return record&&<button key={id} title={member.reason} aria-pressed={record.id===selectedId} onClick={()=>onFocus(record.id)}>{String(record.fields.name??record.id)}</button>;
+          if(!record||!member)return null;
+          if(authoredLocations){const locations=authoredLocations.filter(item=>item.recordId===record.id);
+            return <div key={id}><span>{recordName(record.id)}</span>{locations.length?locations.map(item=><button key={item.renderId}
+              onClick={()=>onLocateDisplay(record.id,item.renderId)}>定位：{item.label}</button>):<span>当前视图没有可定位的显示</span>}</div>;
+          }
+          return <button key={id} title={member.reason} aria-pressed={record.id===selectedId} onClick={()=>onFocus(record.id)}>{recordName(record.id)}</button>;
         })}
       </section>)}
-      {state?.claims.map(claim=><section key={claim.id}><p>{claim.statement}</p><p className="help">{claim.reviewStatus}</p>
+      {navigationVisible&&state?.claims.map(claim=><section key={claim.id}><p>{claim.statement}</p><p className="help">{claim.reviewStatus}</p>
         {claim.evidence.note&&<p className="help" aria-label="证据定位">{claim.evidence.note}</p>}
         {claim.evidence.relationIds.length>0&&<details>
           <summary>关联关系</summary>

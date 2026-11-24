@@ -71,6 +71,7 @@ type LayerVisit={viewScope:string;recordId:string;renderId?:string;camera:
   {mode:'3d';state:SpatialCameraSnapshot};revealedLayerId?:string};
 const LAYER_ZOOM_STEP=1.45;
 type LayerCamera={mode:'3d';state:SpatialCameraSnapshot};
+type ContextVisit={sectionId:string;recordId:string;scope?:string;renderId?:string;selection?:CanvasSelectionItem[];camera?:SpatialCameraSnapshot};
 type PendingAuthoringLayerFocus={viewScope:string;layerId:string;plan:AuthoringLayerFocusPlan;cached?:LayerCamera};
 type CanvasCreateDraft={viewScope:string;anchor:Point;position:Point;target:CanvasNodeTarget;baseline:CanvasNodeBaseline};
 type LiveRecordGroup={id:string;session:string;recordId:string;fieldId:string;base?:RecordEntity;committed:boolean;composing:boolean};
@@ -83,7 +84,7 @@ type ParticipantReviewState={workspace:Workspace;baseline:unknown;key:string;dra
 type TemporaryReveal={
   recordId:string;layerId?:string;selected:string;selectedRelationId:string;selectedRelationRenderId?:string;relationPanelSide:'left'|'right';
   contextId:string;contextView?:{contextId:string;viewId:string};unitScope?:{contextId:string;sectionId:string};
-  unitTrail:{sectionId:string;recordId:string}[];entryAnchor:string;
+  unitTrail:ContextVisit[];entryAnchor:string;
   zoom:number;
   camera:{mode:'3d';state:SpatialCameraSnapshot};
 };
@@ -773,33 +774,75 @@ function App(){
   useEffect(()=>clearRelationSelection(),[selected]);
   const [contextId,setContextId]=useState('');
   const [unitScope,setUnitScope]=useState<{contextId:string;sectionId:string}>();
-  const [unitTrail,setUnitTrail]=useState<{sectionId:string;recordId:string}[]>([]);
+  const [unitTrail,setUnitTrail]=useState<ContextVisit[]>([]);
   const [entryAnchor,setEntryAnchor]=useState('');
+  const [contextEntry,setContextEntry]=useState<{scope:string;recordId:string;renderId?:string;selection:CanvasSelectionItem[];camera:SpatialCameraSnapshot}>();
   const context=ws?.contexts?.find(item=>item.context.id===contextId);
   const scopedSection=unitScope&&unitScope.contextId===contextId?context?.sections.find(section=>section.id===unitScope.sectionId):undefined;
   const contextPolicy=useMemo(()=>ws?.view.contextProjection?parseContextProjectionConfig(ws.view.contextProjection):null,[ws?.view]);
   const spatialControls=useRef<SpatialHandle|null>(null);
   const pendingPanelFocus=useRef<string|undefined>(undefined);
   const [spatialReady,setSpatialReady]=useState(false);
-  const overviewLevel=contextPolicy?.levels.find(level=>level.contextVisible&&level.sections==='headers');
-  const entryContexts=overviewLevel?(ws?.contexts??[]).filter(item=>
-    item.context.id!==contextId&&item.context.macroAnchorIds.includes(selected)):[];
-  function openContextFromAnchor(id:string,discardDraft=false){
-    if(!overviewLevel)return;
+  const overviewLevel=contextPolicy?.levels.find(level=>level.contextVisible&&level.sections==='headers')
+    ??contextPolicy?.levels.find(level=>level.contextVisible&&level.sections!=='none');
+  const hasContextAnchor=(item:ResearchContextDocument,recordId:string)=>item.context.macroAnchorIds.includes(recordId)||
+    item.anchors.some(anchor=>anchor.macroRecordId===recordId);
+  const entryContexts=mode==='explore'&&(!contextPolicy||overviewLevel)?(ws?.contexts??[]).filter(item=>
+    snapshot?.records.has(selected)&&hasContextAnchor(item,selected)):[];
+  const anchorDisplays=authoredConfig?(authoredCanvas.scene?.graph.nodes.filter(node=>node.entityId===selected&&
+    authoredConfig.layers.some(layer=>layer.id===node.layerId&&layer.visible))??[]):[];
+  const anchorDisplayResolved=!authoredConfig||(selectedNodeRenderId?
+    anchorDisplays.some(node=>node.renderId===selectedNodeRenderId):anchorDisplays.length===1);
+  useEffect(()=>{setContextEntry(undefined);},[viewScopeId]);
+  useEffect(()=>{if(mode!=='context')setContextEntry(undefined);},[mode]);
+  function openContextFromAnchor(id:string,discardDraft=false,afterLive=false){
+    if(contextPolicy&&!overviewLevel||!viewScopeId||!spatialControls.current||!anchorDisplayResolved)return;
+    const scope=viewScopeId,recordId=selected,renderId=selectedNodeRenderId,selection=structuredClone(canvasSelectionRef.current);
+    const stillCurrent=()=>scope===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId,latestWorkspace.current?.id,latestWorkspace.current?.view.id])&&
+      sameValue(selection,canvasSelectionRef.current)&&!!latestWorkspace.current?.contexts?.some(item=>item.context.id===id&&hasContextAnchor(item,recordId));
+    if(!afterLive&&livePending){void liveQueue.current.then(()=>{if(stillCurrent())openContextFromAnchor(id,discardDraft,true);else setNotice('项目、视图或选择已变化，请重新进入专题。');});return;}
+    if(!stillCurrent()){setNotice('项目、视图或选择已变化，请重新进入专题。');return;}
     if(!discardDraft&&id!==contextId&&contextHistoryDraft){
       requestDraftAction({kind:'context',session:draftSession,contextId:contextDraftTarget??contextId},true,'target',()=>openContextFromAnchor(id,true));return;
     }
-    const target=(overviewLevel.minScale+overviewLevel.maxScale)/2;
-    setContextId(id);
-    setUnitScope(undefined);setUnitTrail([]);
-    setEntryAnchor(selected);
-    changeMode('context');
-    spatialControls.current?.zoomTo(target);
+    changeMode('context',false,()=>{
+      const camera=spatialControls.current?.snapshot().camera;if(!camera)return;
+      setContextEntry({scope,recordId,renderId,selection,camera});setContextId(id);
+      setUnitScope(undefined);setUnitTrail([]);setEntryAnchor(recordId);
+      if(overviewLevel)spatialControls.current?.zoomTo((overviewLevel.minScale+overviewLevel.maxScale)/2);
+    },true);
+  }
+  function returnToContextEntry(afterLive=false){
+    if(!contextEntry||contextEntry.scope!==viewScopeId)return;
+    const stillCurrent=()=>contextEntry.scope===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId,latestWorkspace.current?.id,latestWorkspace.current?.view.id]);
+    if(!afterLive&&livePending){void liveQueue.current.then(()=>{if(stillCurrent())returnToContextEntry(true);else setNotice('项目或视图已变化，无法返回原入口。');});return;}
+    if(!stillCurrent()){setNotice('项目或视图已变化，无法返回原入口。');return;}
+    changeMode('explore',false,()=>{
+      spatialControls.current?.restoreCamera(contextEntry.camera);
+      canvasSelectionRef.current=structuredClone(contextEntry.selection);setCanvasSelection(structuredClone(contextEntry.selection));
+      setSelected(contextEntry.recordId);setSelectedNodeRenderId(contextEntry.renderId);
+      setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);setEntryAnchor('');setContextEntry(undefined);
+    },true);
   }
   function focusContextRecord(recordId:string){
     setSelected(recordId);
     if(recordId===selected)spatialControls.current?.focus(recordId);
     else pendingPanelFocus.current=recordId;
+  }
+  function focusContextMember(recordId:string){
+    if(!authoredConfig){
+      const choices=projection?.nodes.filter(node=>node.entityId===recordId&&node.kind==='record')??[];
+      if(choices.length!==1||!spatialControls.current?.locate(recordId,choices[0]?.renderId,undefined,{visibleOnly:true})){
+        setNotice('当前视图没有可定位的唯一显示，画布保持原位。');return;
+      }
+      setSelected(recordId);return;
+    }
+    const choices=authoredCanvas.scene?.graph.nodes.filter(node=>node.entityId===recordId&&
+      authoredConfig.layers.some(layer=>layer.id===node.layerId&&layer.visible))??[];
+    if(choices.length!==1){setNotice(choices.length?'请在研究单元中选择要定位的具体显示。':'当前视图没有可定位的显示，画布保持原位。');return;}
+    const target=choices[0]!;
+    if(!spatialControls.current?.locate(recordId,target.renderId,undefined,{visibleOnly:true})){setNotice('此显示当前无法定位，画布保持原位。');return;}
+    selectCanvasRecord(recordId,target.renderId);
   }
   function exploreContextMember(recordId:string,activity:boolean){
     setSelected(recordId);
@@ -810,34 +853,52 @@ function App(){
   }
   function exploreSection(sectionId:string){
     if(!context)return;
+    const active=contextView&&contextView.contextId===contextId?context.views.find(view=>view.id===contextView.viewId):undefined;
+    if(active&&!active.visibleSectionIds.includes(sectionId))return;
+    if(contextPolicy&&(!contextState?.contextVisible||!contextState.sections.some(section=>section.id===sectionId)))return;
     const members=context.memberships.filter(member=>member.sectionId===sectionId&&
-      member.status!=='rejected'&&member.subject.kind!=='claim');
+      member.status!=='rejected'&&member.subject.kind!=='claim'&&(!active?.visibleMembershipIds||active.visibleMembershipIds.includes(member.id)));
+    setUnitTrail([]);setUnitScope({contextId,sectionId});
+    if(authoredConfig){
+      const ids=new Set(members.map(member=>member.subject.id));
+      const visible=authoredCanvas.scene?.graph.nodes.some(node=>!!node.entityId&&ids.has(node.entityId)&&
+        authoredConfig.layers.some(layer=>layer.id===node.layerId&&layer.visible));
+      setNotice(visible?'请选择要定位的成员显示。':'此单元没有当前视图中可定位的成员，画布保持当前视角。');
+      return;
+    }
+    if(!contextPolicy){setNotice(members.length?'请选择要定位的成员。':'此单元没有可定位的成员，画布保持当前视角。');return;}
     const activity=members.find(member=>member.subject.kind==='activity'||context.context.activityRecordIds.includes(member.subject.id));
-    const target=activity??members[0];
-    if(!target)return;
-    setUnitTrail([]);
-    setUnitScope({contextId,sectionId});
-    exploreContextMember(target.subject.id,!!activity);
+    if(members.length===1)exploreContextMember(members[0]!.subject.id,!!activity);
+    else if(members.length>1){const level=contextPolicy?.levels.find(item=>item.memberships===(activity?'activities':'all'));if(level&&zoom<level.minScale)spatialControls.current?.zoomTo((level.minScale+level.maxScale)/2);setNotice('请选择要定位的成员。');}
+    else setNotice('此单元没有可定位的成员，画布保持当前视角。');
   }
   function followSectionRecord(sectionId:string,recordId=selected){
     if(!scopedSection)return;
-    setUnitTrail(trail=>[...trail,{sectionId:scopedSection.id,recordId:selected}]);
+    const active=contextView&&contextView.contextId===contextId?context?.views.find(view=>view.id===contextView.viewId):undefined;
+    if(active&&!active.visibleSectionIds.includes(sectionId))return;
+    setUnitTrail(trail=>[...trail,{sectionId:scopedSection.id,recordId:selected,scope:viewScopeId,renderId:selectedNodeRenderId,
+      selection:structuredClone(canvasSelectionRef.current),camera:spatialControls.current?.snapshot().camera}]);
     if(recordId!==selected){
-      focusContextRecord(recordId);
-      exploreContextMember(recordId,false);
+      if(authoredConfig)focusContextMember(recordId);
+      else if(!contextPolicy)focusContextMember(recordId);
+      else{focusContextRecord(recordId);exploreContextMember(recordId,false);}
     }
     setUnitScope({contextId,sectionId});
   }
   function returnToPreviousSection(){
     const previous=unitTrail.at(-1);
-    if(!previous)return;
+    if(!previous||previous.scope&&previous.scope!==viewScopeId)return;
     setUnitScope({contextId,sectionId:previous.sectionId});
-    focusContextRecord(previous.recordId);
+    if(previous.camera)spatialControls.current?.restoreCamera(previous.camera);
+    if(previous.selection){canvasSelectionRef.current=structuredClone(previous.selection);setCanvasSelection(structuredClone(previous.selection));}
+    setSelected(previous.recordId);setSelectedNodeRenderId(previous.renderId);
     setUnitTrail(trail=>trail.slice(0,-1));
   }
   function contextMacroTarget(recordId:string){
     if(!context?.memberships.some(member=>member.subject.kind!=='claim'&&member.subject.id===recordId&&member.status!=='rejected'))return;
-    return resolveMacroRegion(context,{kind:'record',id:recordId}).primaryMacroId;
+    if(contextEntry?.scope===viewScopeId&&entryAnchor)return entryAnchor;
+    const decision=resolveMacroRegion(context,{kind:'record',id:recordId});
+    return decision.macroIds.length===1?decision.macroIds[0]:undefined;
   }
   function onSpatialZoom(scale:number,fromInput=false){
     setZoom(scale);
@@ -2855,7 +2916,7 @@ function App(){
         temporaryNavigation={!!reveal}
         controls={spatialControls}
         onReady={()=>setSpatialReady(true)}
-        resolveMacroTarget={contextMacroTarget}
+        resolveMacroTarget={context?contextMacroTarget:undefined}
         contextEntryId={entryAnchor||undefined}
         view={renderView??ws.view}
         presentation={ws.presentation}
@@ -3090,8 +3151,9 @@ function App(){
           </button>)}
           {showLayerReturn&&<button type="button" className="zoom-chip" onClick={returnToPreviousLayerVisit}>返回上一步</button>}
         </div>}
-        {!authoredConfig&&entryContexts.map(item=><button className="zoom-chip" key={item.context.id} disabled={!spatialReady}
-          onClick={()=>openContextFromAnchor(item.context.id)}>进入专题：{item.context.label}</button>)}
+        {entryContexts.map(item=><button className="zoom-chip" key={item.context.id} disabled={!spatialReady||!anchorDisplayResolved}
+          onClick={()=>openContextFromAnchor(item.context.id)}>进入专题：{item.context.label}{entryContexts.filter(candidate=>candidate.context.label===item.context.label).length>1?` · ${item.context.id}`:''}</button>)}
+        {!!entryContexts.length&&!anchorDisplayResolved&&<span className="help">请先在画布中选择要进入的具体显示。</span>}
         {!!semanticConfig?.detailBundles?.length&&<select className="corpus-topics" aria-label="选择研究专题" value={selected.startsWith('group:')?selected:''} onChange={e=>{if(e.target.value)setSelected(e.target.value);}}>
           <option value="">选择研究专题</option>
           {semanticConfig.detailBundles.map(bundle=><option key={bundle.id} value={'group:'+bundle.id}>{bundle.label}</option>)}
@@ -3209,7 +3271,7 @@ function App(){
         sourceOptions={fieldReferences['source-reference']} relationOptions={relationReferences}
         activeViewId={activeContextView} onChooseView={viewId=>{
           setContextView(viewId?{contextId,viewId}:undefined);setUnitScope(undefined);setUnitTrail([]);
-        }} onChoose={id=>{setContextId(id);if(id!==contextId){setUnitScope(undefined);setUnitTrail([]);setEntryAnchor('');}}}
+        }} onChoose={id=>{setContextId(id);if(id!==contextId){setUnitScope(undefined);setUnitTrail([]);setEntryAnchor('');setContextEntry(undefined);}}}
         onSave={async proposed=>{
           const next=prepareContextCommit(proposed,ws.contexts??[],ws.contextVersions??[],contextReferences(ws.editor.snapshot));
           if(usesUnifiedHistory(ws)){
@@ -3222,7 +3284,14 @@ function App(){
           }else await saveWorkspaceState({...ws,...next});
           clearEditorDraft();
         }} onLive={usesUnifiedHistory(ws)?queueContextEdit:undefined} onLivePin={usesUnifiedHistory(ws)?(group,cancel,build)=>queueViewEdit(ws.view.id,group,cancel,async base=>[{type:'view.edit',viewId:base.id,operations:[await build(base)]}]):undefined} canUndo={canPanelUndo} canRedo={canPanelRedo} onHistory={async direction=>{await liveQueue.current;const current=latestWorkspace.current;if(!current)throw Error('工作区不可用');await commitUnifiedHistory(current,{kind:direction});}}
-        onDraftChange={reportContextDraft} onDraftInput={touchEditorDraft} onReplaceDraft={(dirty,action,target)=>{const session=draftSession;const go=()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))requestDraftAction({kind:'context',session,contextId:target??contextId},dirty,'reload',action);};if(livePending)void liveQueue.current.then(go);else go();}} onFocus={focusContextRecord} onExplore={(id,activity)=>{setUnitScope(undefined);setUnitTrail([]);exploreContextMember(id,activity);}} onExploreSection={exploreSection} scopedSectionId={scopedSection?.id} selectedId={selected} onFollowSectionRecord={followSectionRecord} onReturnSection={unitTrail.length?returnToPreviousSection:undefined} onClearSection={()=>{setUnitScope(undefined);setUnitTrail([]);}} onViewChange={persistViewChange}/>}
+        onDraftChange={reportContextDraft} onDraftInput={touchEditorDraft} onReplaceDraft={(dirty,action,target)=>{const session=draftSession;const go=()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))requestDraftAction({kind:'context',session,contextId:target??contextId},dirty,'reload',action);};if(livePending)void liveQueue.current.then(go);else go();}} onFocus={focusContextMember} onExplore={(id,activity)=>{setUnitScope(undefined);setUnitTrail([]);if(authoredConfig||!contextPolicy)focusContextMember(id);else exploreContextMember(id,activity);}} onExploreSection={exploreSection} scopedSectionId={scopedSection?.id} selectedId={selected} onFollowSectionRecord={followSectionRecord} onReturnSection={unitTrail.length?returnToPreviousSection:undefined} onClearSection={()=>{setUnitScope(undefined);setUnitTrail([]);}} onReturnEntry={contextEntry?.scope===viewScopeId?()=>returnToContextEntry():undefined}
+        authoredLocations={authoredConfig?(authoredCanvas.scene?.graph.nodes.flatMap(node=>{
+          if(!node.entityId||!('nodeDisplayId' in node))return [];
+          const display=authoredConfig.nodeDisplays.find(item=>item.id===node.nodeDisplayId);
+          const layer=display&&authoredConfig.layers.find(item=>item.id===display.layerId&&item.visible);
+          return display&&layer?[{recordId:node.entityId,renderId:node.renderId,label:`${layer.name} · ${authoredNodeDisplayName(display,authoredConfig.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名节点')}`}]:[];
+        })??[]):undefined}
+        onLocateDisplay={(recordId,renderId)=>{if(!spatialControls.current?.locate(recordId,renderId,undefined,{visibleOnly:true})){setNotice('此显示当前无法定位，画布保持原位。');return;}selectCanvasRecord(recordId,renderId);}} onViewChange={persistViewChange}/>}
       {mode==='schema'&&<div className="form">
         {!!types.length&&<label className="field">记录类型操作<select value={schemaTargetId} onChange={event=>chooseSchemaTarget(event.target.value)}>
           <option value="">新建记录类型</option>
