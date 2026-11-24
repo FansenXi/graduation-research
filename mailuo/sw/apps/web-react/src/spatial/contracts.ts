@@ -247,6 +247,7 @@ export interface CanvasNodeDrag {
 }
 
 export interface SpatialCanvasProps {
+  viewId:string;
   viewScopeId?:string;
   temporaryNavigation?:boolean;
   resolveMacroTarget?:(recordId:string)=>string|undefined;

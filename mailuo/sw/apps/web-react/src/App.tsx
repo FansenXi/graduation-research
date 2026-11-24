@@ -12,7 +12,9 @@ import {previewNodeDisplayDeletion,type NodeDisplayDeletionPreview} from '../../
 import {supportsExistingLayerStyleCopy} from '../../../packages/workspace-commands/src/copy-style-safety.js';
 import {opaqueDeletionReferences} from '../../../packages/workspace-commands/src/deletion-opaque-references.js';
 import {assertCanvasNodeBaseline,captureCanvasNodeBaseline,planCanvasNodeCreation,type CanvasNodeBaseline,type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
-import {assertPackRequest,contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,packName,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,readWorkspaceProjection,corpusSwitch,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {contextReferences,loadInitial,restoreLocalWithBaseline,localWorkspaceKey,showWorkspaceStart,downloadWorkspaceArchive,serializeWorkspace,materializeWorkspace,workspaceFromLocalSession,readWorkspaceProjection,newWorkspaceEntry,newWorkspaceHref,selectWorkspaceView,stageWorkspaceGraphHistory,stageWorkspaceViewEdit,workspaceNameFromFile,type SavedWorkspace,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {WorkspaceStart} from './WorkspaceStart';
+import type {ProjectPickerHandle} from './project-file-adapter';
 import {legacyPresentation,resolvePresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
@@ -181,6 +183,7 @@ function FieldInput({field,value,onChange,references,onFocus,onBlur,onCompositio
 }
 function App(){
   const shared=usesSharedWorkspace();
+  const [startPage,setStartPage]=useState(()=>showWorkspaceStart());
   const composingInput=useRef(false);
   const [inspectOpen,setInspectOpen]=useState(false);
   const [workspace,setWorkspace]=useState<Workspace|null>(null),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(.62),[mode,setMode]=useState<Mode>('explore');
@@ -594,7 +597,7 @@ function App(){
     let active=true;
     async function initialize(){
       try{
-        if(!shared)assertPackRequest();
+        if(startPage)return;
         const initial=shared?await readSharedWorkspace():undefined;
         let restored=shared?null:await restoreLocalWithBaseline();
         let baseline:unknown=restored?.baseline;
@@ -603,7 +606,7 @@ function App(){
           data=await loadInitial();
           if(!shared){
             try{
-              baseline=await projectService.createWorkspace(data,localWorkspaceKey,{newV3:true,...(packName?{name:packName}:{})});
+              baseline=await projectService.createWorkspace(data,localWorkspaceKey,{newV3:true});
             }catch(error){
               restored=await restoreLocalWithBaseline();
               if(!restored)throw error;
@@ -627,7 +630,7 @@ function App(){
         setProjectOrigin(origin);setProjectRecoverySha(origin==='project-v2-recovery'||origin==='imported-current-recovery'?source?.originalSha256:undefined);setProjectReadOnly(readOnly);
         setWs(data);
         setSharedRevision(initial?.revision);
-        setSelected(data.editor.snapshot.records.has('telescope')?'telescope':'');
+        setSelected('');
         setTypeId(data.editor.schema.listRecordTypes()[0]?.id??'');
         setRelationType(data.editor.schema.toJSON().relationTypes[0]?.id??'');
       }catch(error){
@@ -1534,7 +1537,6 @@ function App(){
     setSharedReview(undefined);
     setNotice(`已为「${roleLabel(role,rule.label)}」选择「${label}」`);
   }
-  const alternatePack=corpusSwitch();
   const semanticConfig=authoredConfig?undefined:ws?.view.semanticProjection as SemanticConfig|undefined;
   const authoredSelection=authoredCanvas.scene?.graph.nodes.flatMap(node=>
     'nodeDisplayId' in node&&node.entityId===selected?[node]:[])??[];
@@ -2576,19 +2578,27 @@ function App(){
   async function prepareProject(preparation:ProjectOpenPreparation){
     if(writingWorkspace.current)throw Error('工作区正在更新');
     const key=cacheKeyRef.current,expectedRevision=revisionClock.current,expectedDraftRevision=draftClock.current;
-    if(!cacheBaselines.current.has(key)||preparation.currentWorkspaceRevision!==expectedRevision||preparation.currentEditorDraftRevision!==expectedDraftRevision||preparation.currentWorkspaceCacheKey!==key)
+    const openingFromStart=startPage&&!preparation.currentWorkspace;
+    if((!openingFromStart&&!cacheBaselines.current.has(key))||preparation.currentWorkspaceRevision!==expectedRevision||preparation.currentEditorDraftRevision!==expectedDraftRevision||preparation.currentWorkspaceCacheKey!==key)
       throw Error('工作区已变化');
     writingWorkspace.current=true;setProjectPreparing(true);clearTimeout(autoSaveTimer.current);
     try{
       if(preparation.currentWorkspace&&!projectReadOnly)await saveScopedWorkspace(preparation.currentWorkspace,key);
       else await projectService.waitForCache();
       if(expectedRevision!==revisionClock.current||expectedDraftRevision!==draftClock.current||cacheKeyRef.current!==key||
-        !await workspaceCacheMatches(key,cacheBaselines.current.get(key)))throw Error('当前工作区缓存发生变化');
+        (!openingFromStart&&!await workspaceCacheMatches(key,cacheBaselines.current.get(key))))throw Error('当前工作区缓存发生变化');
       await projectService.prepareOpenCache({...preparation,currentWorkspace:null,currentWorkspaceCacheKey:key});
       if(expectedRevision!==revisionClock.current||expectedDraftRevision!==draftClock.current||cacheKeyRef.current!==key||
-        !await workspaceCacheMatches(key,cacheBaselines.current.get(key)))throw Error('当前工作区缓存发生变化');
+        (!openingFromStart&&!await workspaceCacheMatches(key,cacheBaselines.current.get(key))))throw Error('当前工作区缓存发生变化');
       preparedProject.current={key:preparation.details.workspaceCacheKey,baseline:markProjectWorkspaceCache(structuredClone(preparation.nextWorkspace),preparation.details.readOnly),revision:expectedRevision,draftRevision:expectedDraftRevision};
     }finally{writingWorkspace.current=false;setProjectPreparing(false);}
+  }
+  async function openProjectFromStart(file:File,handle?:ProjectPickerHandle){
+    const choice=projectService.choice(),bytes=new Uint8Array(await file.arrayBuffer());
+    const project=await projectService.inspectFile(bytes);
+    if(project.workspace.formatVersion!=='0.5.3')throw Error('文件格式或版本不受支持');
+    await projectService.open(bytes,handle,choice);
+    setStartPage(false);
   }
   async function prepareProjectWrite(preparation:{workspace:Workspace;revision:number;draftRevision:number;cacheKey:string;sessionId?:string;digest:string}){
     const current=()=>cacheKeyRef.current===preparation.cacheKey&&revisionClock.current===preparation.revision&&
@@ -2706,6 +2716,7 @@ function App(){
     if(livePending||status.label==='画布状态尚未就绪')return;
     setPendingSearchEnter(undefined);if(status.locatable!==false)chooseSearchResult(record);
   },[pendingSearchEnter,draftSession,search,snapshot,authoredCanvas.scene,projection,searchAdapters,livePending]);
+  if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart}/>;
   return <>{historyPending&&<div role={historyError?'alert':'status'}>{historyError||'正在准备工作区操作历史…'}
     {historyError&&<><button onClick={()=>setHistoryRetry(value=>value+1)}>重试</button><button onClick={()=>void returnToWorkspaceStart()}>返回工作区首页</button></>}</div>}
   <div className="workspace" inert={historyPending?true:undefined} onPointerDownCapture={event=>{if(pendingSearchEnter&&event.target instanceof Element&&!event.target.closest('.floating-search'))setPendingSearchEnter(undefined);
@@ -2757,7 +2768,7 @@ function App(){
       {!shared&&<><button type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending>0||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</button>
         {!projectPanelOpen&&projectSessionId&&projectDirty&&<span className="project-unsaved-state">项目修改尚未保存</span>}
         <button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button><button onClick={saveCurrentWorkspace} disabled={!ws||projectReadOnly||projectPreparing||editorDraftDirty||!!canvasCreateDraft}>保存到本地缓存</button></>}
-      <button onClick={()=>ws&&void downloadWorkspaceArchive(ws).catch(error=>setNotice(`导出未完成：${String(error)}`))} disabled={!ws||projectPreparing||projectReadOnly||!!canvasCreateDraft||!shared&&(!!projectSessionId||projectOrigin==='project-v2-recovery'||projectOrigin==='imported-current-recovery'||!projectOrigin&&!packName)}>导出 ZIP</button>
+      <button onClick={()=>ws&&void downloadWorkspaceArchive(ws).catch(error=>setNotice(`导出未完成：${String(error)}`))} disabled={!ws||projectPreparing||projectReadOnly||!!canvasCreateDraft||!shared&&(!!projectSessionId||projectOrigin==='project-v2-recovery'||projectOrigin==='imported-current-recovery'||!projectOrigin)}>导出 ZIP</button>
       {!shared&&<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}
     </nav></header>
     {!shared&&<div className="project-file-panel" hidden={!projectPanelOpen}>
@@ -3081,7 +3092,6 @@ function App(){
         </div>}
         {!authoredConfig&&entryContexts.map(item=><button className="zoom-chip" key={item.context.id} disabled={!spatialReady}
           onClick={()=>openContextFromAnchor(item.context.id)}>进入专题：{item.context.label}</button>)}
-        {alternatePack&&<a className="corpus-switch" href={alternatePack.href}>{alternatePack.label}</a>}
         {!!semanticConfig?.detailBundles?.length&&<select className="corpus-topics" aria-label="选择研究专题" value={selected.startsWith('group:')?selected:''} onChange={e=>{if(e.target.value)setSelected(e.target.value);}}>
           <option value="">选择研究专题</option>
           {semanticConfig.detailBundles.map(bundle=><option key={bundle.id} value={'group:'+bundle.id}>{bundle.label}</option>)}

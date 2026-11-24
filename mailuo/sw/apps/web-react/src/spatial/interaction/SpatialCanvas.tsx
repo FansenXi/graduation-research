@@ -57,7 +57,7 @@ function entityForRenderId(renderId:string,map:Map<string,string|undefined>):str
   return renderId;
 }
 
-interface PendingDetailFocus {recordId?:string;entryMacroId:string;distance:number;}
+interface PendingDetailFocus {recordId?:string;entryMacroId?:string;distance:number;}
 /** Extra diagnostic fields on top of the shared snapshot contract (used by acceptance / debug tooling). */
 interface SpatialDebugExtras {
   viewOffset:{x:number;y:number;width:number;height:number}|null;
@@ -244,6 +244,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     getCameraState:()=>rigRef.current?.getState()??null,
     getMotion:()=>motionRef.current,
     getSelectedId:()=>propsRef.current.selectedId,
+    getViewId:()=>propsRef.current.viewId,
     getRuntime:()=>runtimeRef.current,
   }),[]);
   const ordinaryNavigator=useMemo(()=>new SpatialNavigator(navigatorDeps),[navigatorDeps]);
@@ -574,11 +575,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         const selected=propsRef.current.selectedId;
         const detailCenter=selected?currentAdapter.projection.detailCenters?.[selected]:undefined;
         const macro=selected?currentAdapter.macroPositions.get(selected):undefined;
-        const center=detailCenter??(macro?[macro[0],macro[1],zoom]:currentAdapter.projection.researchCenter);
+        const center=detailCenter??(macro?[macro[0],macro[1],zoom]:undefined);
         if(center)rigInstance.setTarget([center[0],center[1],center[2]]);
-      }else if(props.level!=='research'&&previous==='research'){
-        const center=currentAdapter.macroBounds?.center??[0,0,0];
-        rigInstance.setTarget([center[0],center[1],0]);
       }
     }
   },[props.level,props.temporaryNavigation,overviewLevel,navigator]);
@@ -831,8 +829,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(detailCenter)return [detailCenter[0],detailCenter[1],detailCenter[2]];
     const macro=currentAdapter.macroPositions.get(entryMacroId);
     if(macro)return [macro[0],macro[1],currentAdapter.projection.focusDepth??zoom];
-    const center=currentAdapter.projection.researchCenter;
-    return center?[center[0],center[1],zoom]:null;
+    return null;
   },[]);
 
     const focusPositionFor=useCallback((recordId:string|undefined):Vec3|null=>{
@@ -844,7 +841,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const macro=currentAdapter.macroPositions.get(recordId);
       if(macro)return macro;
     }
-    if(currentAdapter.macroBounds)return currentAdapter.macroBounds.center;
     return null;
   },[]);
 
@@ -892,14 +888,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(!rigInstance||!currentAdapter)return;
     const requested=recordId??propsRef.current.selectedId??undefined;
     if(currentAdapter.semantic.detailTiers.length===0){
-      if(requested)handleFocus(requested);
+      if(requested&&(currentAdapter.nodePositions.has(requested)||currentAdapter.macroPositions.has(requested)))handleFocus(requested);
       return;
     }
     // A synthetic topic-group node is not a historical record; navigate via its primary macro anchor.
     const group=currentAdapter.groups.find(candidate=>candidate.renderId===requested);
-    if(group)propsRef.current.onSelect(group.renderId);
-    const entryMacroId=navigator.enterDetail((group?group.macroIds[0]:propsRef.current.contextEntryId??requested)??null);
-    navigator.markDetail(true);
+    const explicitEntry=group?(group.macroIds.length===1?group.macroIds[0]:null):propsRef.current.contextEntryId??requested;
+    const entryMacroId=navigator.resolveEntryMacroId(explicitEntry);
     const currentZoom=rigInstance.getState().zoom;
     const targetZoom=clamp(Math.max(currentAdapter.semantic.enterZoom*1.12,currentZoom*1.28),.2,6);
     const distance=distanceForSemanticZoom({
@@ -907,7 +902,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       zoom:targetZoom,
       overviewScale:Math.max(.01,motionRef.current.semanticOverviewScale),
     });
-    pendingDetailFocusRef.current={recordId:requested,entryMacroId,distance};
     const researchLayer=currentAdapter.spatialConfig.layers.find(layer=>layer.semanticLevel==='research');
     const groupFocus=(()=>{
       if(!group)return null;
@@ -922,7 +916,12 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       }
       if(count>0)return [x/count,y/count,z/count] as Vec3;
       return [group.position[0],group.position[1],researchDepth] as Vec3;
-    })();    const focus=groupFocus??detailFocusFor(entryMacroId,requested)??focusPositionFor(requested)??(currentAdapter.macroBounds?.center??[0,0,0]);
+    })();
+    const focus=groupFocus??(entryMacroId?detailFocusFor(entryMacroId,requested):null)??focusPositionFor(requested);
+    if(!focus)return;
+    if(group)propsRef.current.onSelect(group.renderId);
+    navigator.enterDetail(explicitEntry);navigator.markDetail(true);
+    pendingDetailFocusRef.current={recordId:requested,entryMacroId,distance};
     rigInstance.animateTo({
       target:focus as Vec3,
       distance,

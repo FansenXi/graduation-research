@@ -29,7 +29,7 @@ async function prepare(){
   fs.writeFileSync(input,bytes,{flag:'wx'});fs.writeFileSync(path.join(dir,'input.json'),raw,{flag:'wx'});
   fs.writeFileSync(path.join(dir,'instances.json'),JSON.stringify(instances,null,2),{flag:'wx'});
   console.log('INPUT',sha(bytes),'WORKSPACE',sha(raw),'INSTANCES',sha(Buffer.from(JSON.stringify(instances))));
-  for(const pack of ['history-of-science','history-seed']){
+  for(const pack of process.env.SOURCE_LIST_CASE&&!process.env.SOURCE_LIST_CASE.startsWith('builtin-')?[]:['history-of-science','history-seed']){
     const root=path.join(__dirname,`../../domain-packs/${pack}`),bundle=JSON.parse(fs.readFileSync(path.join(root,'manifest.json')));
     const rows=kind=>bundle.files.filter(item=>item.kind===kind).flatMap(item=>fs.readFileSync(path.join(root,item.path),'utf8').split('\n').filter(Boolean).map(JSON.parse));
     const graph={records:rows('record').filter(item=>['m:auzout','m:l1665'].includes(item.id)),

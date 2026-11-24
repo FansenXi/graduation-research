@@ -303,7 +303,7 @@ const lensTarget=nodePositions.get('m:lens');
 const jupiterNeighborhood=collectNeighborhood({focusIds:['m:jupiter'],relations,positionOf,cameraTarget:jupiterTarget,radius:4});
 test('neighborhood includes focus and relation hops',()=>{assert.ok(jupiterNeighborhood.has('m:jupiter'));assert.ok(jupiterNeighborhood.has('galobs'));});
 test('remap chooses the observation domain instead of the entry object',()=>{
-  const nav=new NavigationModel();nav.enterDetail('telescope');
+  const nav=new NavigationModel('view:test');nav.enterDetail('telescope');
   const evaluation=nav.evaluateRemap({focusIds:['m:jupiter'],neighborhood:jupiterNeighborhood,anchors,macroPositions,now:1000,options:{minIntervalMs:0}});
   assert.ok(evaluation.result);
   assert.equal(evaluation.best.macroRecordId,'galobs');
@@ -311,14 +311,14 @@ test('remap chooses the observation domain instead of the entry object',()=>{
   assert.notEqual(evaluation.result.reason,'explicit-return');
 });
 test('remap for lens work chooses the instrument domain',()=>{
-  const nav=new NavigationModel();nav.enterDetail('telescope');
+  const nav=new NavigationModel('view:test');nav.enterDetail('telescope');
   const neighborhood=collectNeighborhood({focusIds:['m:lens'],relations,positionOf,cameraTarget:lensTarget,radius:4});
   const evaluation=nav.evaluateRemap({focusIds:['m:lens'],neighborhood,anchors,macroPositions,now:1000,options:{minIntervalMs:0}});
   assert.ok(['lens','telescope'].includes(evaluation.best.macroRecordId));
   assert.notEqual(evaluation.result?.reason,'explicit-return');
 });
 test('close multi-anchor scores produce a midpoint camera and dual emphasis',()=>{
-  const nav=new NavigationModel();nav.enterDetail('telescope');
+  const nav=new NavigationModel('view:test');nav.enterDetail('telescope');
   const localAnchors=[{recordId:'x',macroRecordId:'a',weight:.5,mappingType:'test'},{recordId:'x',macroRecordId:'b',weight:.5,mappingType:'test'}];
   const positions=new Map([['a',[-10,0,0]],['b',[10,0,0]]]);
   const neighborhood=new Map([['x',{proximity:1,hops:0}]]);
@@ -328,7 +328,7 @@ test('close multi-anchor scores produce a midpoint camera and dual emphasis',()=
   assert.ok(Math.abs(evaluation.result.projectedFocus[0])<1e-9,'midpoint between anchors');
 });
 test('remap hysteresis keeps the current target under a small score change',()=>{
-  const nav=new NavigationModel();nav.enterDetail('telescope');
+  const nav=new NavigationModel('view:test');nav.enterDetail('telescope');
   const localAnchors=[{recordId:'x',macroRecordId:'a',weight:.52,mappingType:'test'},{recordId:'x',macroRecordId:'b',weight:.48,mappingType:'test'}];
   const positions=new Map([['a',[-10,0,0]],['b',[10,0,0]]]);
   const neighborhood=new Map([['x',{proximity:1,hops:0}]]);
@@ -339,19 +339,19 @@ test('remap hysteresis keeps the current target under a small score change',()=>
   assert.ok(second.result===null||second.result.emphasizedRecordIds[0]==='a');
 });
 test('explicit return targets the entry macro instead of the remapped domain',()=>{
-  const nav=new NavigationModel();nav.enterDetail('telescope');
+  const nav=new NavigationModel('view:test');nav.enterDetail('telescope');
   nav.evaluateRemap({focusIds:['m:jupiter'],neighborhood:jupiterNeighborhood,anchors,macroPositions,now:1000,options:{minIntervalMs:0}});
   const explicit=nav.evaluateRemap({focusIds:['m:jupiter'],neighborhood:jupiterNeighborhood,anchors,macroPositions,now:2000,options:{explicit:true,minIntervalMs:0}});
   assert.equal(explicit.result.reason,'explicit-return');
   assert.deepEqual(explicit.result.projectedFocus,macroPositions.get('telescope'));
 });
 test('breadcrumbs record the entry and visited focuses',()=>{
-  const nav=new NavigationModel();nav.enterDetail('telescope');nav.noteFocus('m:lens');nav.noteFocus('m:grinder');
+  const nav=new NavigationModel('view:test');nav.enterDetail('telescope');nav.noteFocus('m:lens');nav.noteFocus('m:grinder');
   assert.deepEqual(nav.breadcrumbs(),['telescope','m:lens','m:grinder']);
   assert.equal(nav.entry,'telescope');
 });
 test('navigation context keeps a single camera snapshot contract',()=>{
-  const nav=new NavigationModel();nav.enterDetail('telescope',{position:[1,2,3],target:[0,0,0],scale:2});
+  const nav=new NavigationModel('view:test');nav.enterDetail('telescope',{position:[1,2,3],target:[0,0,0],scale:2});
   const context=nav.context({cameraPosition:[4,5,6],cameraTarget:[0,0,-10],scale:2.2,focusIds:['m:lens']});
   assert.deepEqual(context.focusRecordIds,['m:lens']);
   assert.equal(context.scale,2.2);

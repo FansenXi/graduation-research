@@ -125,6 +125,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
 
   return <div className="spatial-workspace" data-quality={qualityTier}>
     <SpatialCanvas key={attempt}
+      viewId={props.view.id}
       viewScopeId={props.viewScopeId}
       temporaryNavigation={props.temporaryNavigation}
       adapter={adapter}

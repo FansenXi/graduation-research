@@ -1,9 +1,7 @@
-import {SchemaRegistry} from '../../../packages/schema-engine/src/index.js';
 import {blankSnapshot,WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
 import type {AuthoredLayer,DataOrganization,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
-import {ShardedPackReader,loadPackBundle} from '../../../packages/data-engine/src/index.js';
-import {mergePresentationPolicy,resolvePresentation,type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
+import {resolvePresentation,type PresentationConfig} from '../../../packages/presentation-engine/src/index.js';
 import {decodeZip} from '../../../packages/archive-engine/src/index.js';
 import {exportPack,importPack,importWorkspaceJson,exportPackArchive,importPackArchive,decodeWorkspaceV2,decodeWorkspaceV3,decodePackArchiveV2,decodePackArchiveV3,encodePackArchiveV2,encodePackArchiveV3,migrateWorkspaceV2ToV3,type DecodedWorkspaceV2,type DecodedWorkspaceV3,type PortablePack,type PortablePackV2,type PortablePackV3} from '../../../packages/package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,inspectAuthoredDisplay,createAuthoredLayerWithDepth,type ViewOp,type ViewSession} from '../../../packages/view-engine/src/index.js';
@@ -95,33 +93,9 @@ export function selectWorkspaceView(ws:Workspace,id:string):Workspace{
   return {...ws,view,viewEditor,presentation:workspacePresentation(ws.editor,view)};
 }
 
-export const DEFAULT_PACK='history-of-science';
-/** `?pack=` accepts safe relative pack directories. */
-export function resolvePackName(raw:string|null|undefined):string|null{
-  if(raw===null||raw===undefined)return null;
-  const segments=raw.split('/');
-  // A literal percent is a valid name. Reject only escapes that could become
-  // separators, control characters or dot-only segments on further decoding.
-  const safeSegment=(segment:string)=>{
-    let value=segment;
-    for(;;){
-      if(!value||/^[. ]+$/.test(value)||/[\/\\\x00-\x1f\x7f-\x9f]/.test(value))return false;
-      const decoded=value.replace(/%([0-9a-f]{2})/gi,(_,hex:string)=>String.fromCharCode(parseInt(hex,16)));
-      if(decoded===value)return true;
-      value=decoded;
-    }
-  };
-  if(segments.some(segment=>!safeSegment(segment)))return null;
-  try{segments.forEach(segment=>encodeURIComponent(segment));}catch{return null;}
-  return raw;
-}
 const params=new URLSearchParams(location.search);
 const workspaceParam=params.get('workspace');
 const workspaceId=workspaceParam&&/^[a-zA-Z0-9-]{1,80}$/.test(workspaceParam)?workspaceParam:null;
-export const packName=workspaceId?null:resolvePackName(params.get('pack'));
-export function assertPackRequest():void{
-  if(!workspaceId&&params.has('pack')&&!packName)throw Error('领域包路径无效，请检查路径后重试。');
-}
 function withRenderer(key:string,value:string):string{
   const query=new URLSearchParams();
   query.set(key,value);
@@ -134,8 +108,7 @@ const WORKSPACE_METADATA_PREFIX='metadata:workspace:';
 export const LOCAL_SNAPSHOT_PREFIX='local-snapshot:v1:';
 export const WORKSPACE_HISTORY_PREFIX='workspace-history:v1:';
 export function showWorkspaceStart(){
-  return !workspaceId&&!params.has('pack')&&!params.has('resume')&&
-    !params.has('renderer')&&params.get('shared-workspace')!=='1';
+  return !workspaceId&&!params.has('resume')&&params.get('shared-workspace')!=='1';
 }
 export function newWorkspaceEntry(){
   const id=crypto.randomUUID();
@@ -154,9 +127,7 @@ export async function resumeWorkspaceHref():Promise<string|undefined>{
       request.onerror=()=>reject(request.error);
     });
     const valid=recent&&/^workspace:[A-Za-z0-9-]{1,80}$/.test(recent)?recent:undefined;
-    const [hasRecent,hasLegacy]=await Promise.all([valid?saved(valid):false,saved('state')]);
-    if(valid&&hasRecent)return withRenderer('workspace',valid.slice('workspace:'.length));
-    if(hasLegacy)return withRenderer('resume','1');
+    if(valid&&await saved(valid))return withRenderer('workspace',valid.slice('workspace:'.length));
   }finally{db.close();}
 }
 type SavedWorkspaceMetadata={name?:string;savedAt:number};
@@ -177,11 +148,8 @@ export async function listSavedWorkspaces():Promise<SavedWorkspaceLink[]>{
     });
     const entries=keys.flatMap(key=>{
       if(typeof key!=='string'||key.startsWith(WORKSPACE_METADATA_PREFIX)||key.startsWith(LOCAL_SNAPSHOT_PREFIX))return [];
-      if(key==='state')return [{key,href:withRenderer('resume','1'),fallback:'原本地工作区'}];
       if(/^workspace:[A-Za-z0-9-]{1,80}$/.test(key))return [{key,href:withRenderer('workspace',key.slice('workspace:'.length)),fallback:'未命名工作区'}];
-      if(!key.startsWith('pack:'))return [];
-      const pack=resolvePackName(key.slice('pack:'.length));
-      return pack?[{key,href:withRenderer('pack',pack),fallback:pack===DEFAULT_PACK?'数理史公共骨架':pack==='history-seed'?'摆钟等研究专题':'已保存的领域包'}]:[];
+      return [];
     });
     const links=await Promise.all(entries.map(({key,href,fallback})=>new Promise<SavedWorkspaceLink>((resolve,reject)=>{
       const request=store.get(WORKSPACE_METADATA_PREFIX+key);
@@ -194,75 +162,10 @@ export async function listSavedWorkspaces():Promise<SavedWorkspaceLink[]>{
     return links.sort((a,b)=>(b.savedAt??0)-(a.savedAt??0));
   }finally{db.close();}
 }
-const PACK_SWITCH_LABELS:Record<string,string>={[DEFAULT_PACK]:'返回原领域包','history-seed':'打开摆钟等研究专题'};
-/** Alternate shipped pack for the corpus switch; the loader itself is not limited to these ids. */
-export function corpusSwitch():{href:string;label:string}|null{
-  if(!packName)return null;
-  const target=[DEFAULT_PACK,'history-seed'].find(id=>id!==packName);
-  if(!target)return null;
-  return {href:withRenderer('pack',target),label:PACK_SWITCH_LABELS[target]??target};
-}
-const packLoader=(id:string)=>{
-  const safe=resolvePackName(id);
-  if(!safe)throw Error('领域包路径无效，请检查路径后重试。');
-  const base=new URL('./packs/'+safe.split('/').map(encodeURIComponent).join('/')+'/',window.location.href);
-  return {async text(path:string){
-    const resource=resolvePackName(path);
-    if(!resource)throw Error('领域包内资源路径无效。');
-    const url=new URL(resource.split('/').map(encodeURIComponent).join('/'),base);
-    if(url.origin!==base.origin||!url.pathname.startsWith(base.pathname))throw Error('领域包内资源路径无效。');
-    const response=await fetch(url,{redirect:'error'});
-    if(!response.ok)throw Error(`领域包加载失败：${response.status}`);
-    return response.text();
-  }};
-};
-const localId=workspaceId?`workspace:${workspaceId}`:'local.workspace';
-export async function loadInitial(id=packName):Promise<Workspace>{
-  if(!id)return createEmptyV3Workspace(localId);
-  const loader=packLoader(id);
-  const {manifest,schema,view,organization,contextDocuments}=await loadPackBundle(loader);
-  const registry=new SchemaRegistry(schema);
-  const reader=new ShardedPackReader(manifest,loader);
-  const [records,relations,sources]=await Promise.all([reader.getRecords(),reader.getRelations(),reader.getSources()]);
-  const refs={recordIds:new Set(records.map(record=>record.id)),relationIds:new Set(relations.map(relation=>relation.id)),sourceIds:new Set(sources.map(source=>source.id))};
-  if(contextDocuments?.length)parseResearchContextDocuments(contextDocuments,refs);
-  const pack:PortablePackV3={format:'mailuo-workspace',formatVersion:'0.5.3',id:manifest.id,schema:registry.toJSON(),records,relations,sources,views:[view],
-    exchange:{format:'mailuo-exchange',version:1},
-    ...(organization?{organization}:{}),...(contextDocuments?.length?{contexts:contextDocuments}:{})};
-  return workspaceFromExchange(await decodeWorkspaceV3(JSON.stringify(pack)));
-}
+const localId=workspaceId?`workspace:${workspaceId}`:`workspace:${crypto.randomUUID()}`;
+export async function loadInitial():Promise<Workspace>{return createEmptyV3Workspace(localId);}
 const STORE='mailuo-v05-workspace';
-/** The default workspace can reopen the previous local state. A sample opened explicitly has its own slot. */
-const KEY=workspaceId?`workspace:${workspaceId}`:packName?`pack:${packName}`:'state';
-type SemanticPolicy={granularityField?:string;rules?:{id?:string;label?:string;enterZoom?:number;exitZoom?:number;allowedTiers?:string[]}[];detailScopeField?:string;[key:string]:unknown};
-const semanticPolicy=(view:ViewDefinition)=>view.semanticProjection as SemanticPolicy|undefined;
-/** The current pack owns projection policy; cached workspaces may predate new policy fields. */
-/** Fill newly added policy fields (labels, detail scope, presentation) without touching cached coordinates or field values. */
-function upgradeViewPolicy(viewEditor:ViewEditor,currentView:ViewDefinition):boolean{
-  if(viewEditor.view.id!==currentView.id)return false;
-  const ops:ViewOp[]=[];
-  if(viewEditor.view.contextProjection===undefined&&currentView.contextProjection!==undefined)
-    ops.push({type:'view.setting',key:'contextProjection',value:currentView.contextProjection});
-  const current=semanticPolicy(currentView),cached=semanticPolicy(viewEditor.view);
-  if(current){
-    if(!cached){ops.push({type:'view.setting',key:'semanticProjection',value:current});}
-    else{
-      const freshRules=current.rules??[],cachedRules=cached.rules??[];
-      const needsDetail=cached.detailScopeField===undefined&&current.detailScopeField!==undefined;
-      const needsLabel=cachedRules.some(rule=>!rule.label&&freshRules.some(fresh=>fresh.id===rule.id&&fresh.label));
-      if(needsDetail||needsLabel){
-        const merged:SemanticPolicy={...current,...cached,detailScopeField:cached.detailScopeField??current.detailScopeField};
-        merged.rules=cachedRules.map(rule=>{const fresh=freshRules.find(candidate=>candidate.id===rule.id);return fresh?{...fresh,...rule,label:rule.label??fresh.label}:rule;});
-        ops.push({type:'view.setting',key:'semanticProjection',value:merged});
-      }
-    }
-  }
-  const presentationMerge=mergePresentationPolicy(viewEditor.view.presentation,currentView.presentation);
-  if(presentationMerge.changed)ops.push({type:'view.setting',key:'presentation',value:presentationMerge.value});
-  if(!ops.length)return false;
-  viewEditor.transact(ops);
-  return true;
-}
+const KEY=localId;
 function readContextVersions(raw:unknown):ResearchContextDocument[]|undefined{
   if(raw===undefined)return;
   if(!Array.isArray(raw))throw Error('invalid context versions');
@@ -403,20 +306,9 @@ export async function restoreLocalWithBaseline():Promise<{workspace:Workspace;ba
   const editor=WorkspaceEditor.restoreSession(value.session);
   let organization=value.organization??undefined;
   let contexts:ResearchContextDocument[]|undefined;
-  const legacyPack=packName??(!workspaceId&&value.id===undefined?DEFAULT_PACK:null);
-  if(legacyPack&&!value.exchangeState){
-    try{
-      const bundle=await loadPackBundle(packLoader(legacyPack));
-      upgradeViewPolicy(viewEditor,bundle.view);
-      if(value.organization===undefined)organization=bundle.organization;
-      if(value.contexts===undefined&&bundle.contextDocuments?.length){
-        contexts=parseResearchContextDocuments(bundle.contextDocuments,contextReferences(editor.snapshot));
-      }
-    }catch{/* offline cache keeps working without data organisation/contexts */}
-  }
   const view=viewEditor.view;
   if(value.contexts!==undefined)contexts=parseResearchContextDocuments(contextValidationInput(value.contexts),contextReferences(editor.snapshot));
-  const workspace:Workspace={id:value.id??legacyPack??'local.workspace',implicitView:value.implicitView??false,
+  const workspace:Workspace={id:value.id??localId,implicitView:value.implicitView??false,
     editor,view,viewEditor,viewEditors,presentation:workspacePresentation(editor,view),organization,contexts,
     contextVersions:readContextVersions(value.contextVersions===undefined?undefined:contextValidationInput(value.contextVersions)),exchangeState:value.exchangeState,
     coordinatedLayerHistory:readCoordinatedLayerHistory(value.coordinatedLayerHistory)};

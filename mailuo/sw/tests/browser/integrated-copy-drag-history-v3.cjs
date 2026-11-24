@@ -22,7 +22,7 @@ async function record(page,name){const state=await snapshot(page);if(evidence){
   fs.writeFileSync(path.join(evidence,`${name}-history.json`),JSON.stringify(history??null,null,2),{flag:'wx'});
 }console.log('snapshot '+name+' sha256='+hash(JSON.stringify(state)));return state;}
 async function open(page,bytes,name){
-  await page.goto(new URL(`?renderer=${renderer}`,base).href);await page.getByRole('heading',{name:'空工作区'}).waitFor();
+  await page.goto(new URL(`?resume=1&renderer=${renderer}`,base).href);await page.getByRole('heading',{name:'空工作区'}).waitFor();
   await button(page,'项目文件').click();const chooser=page.waitForEvent('filechooser');await button(page,'打开项目').click();
   const warning=page.getByRole('dialog',{name:'未保存的修改'});if(await warning.isVisible())await button(warning,'切换并打开').click();
   await(await chooser).setFiles({name,mimeType:'application/zip',buffer:bytes});await page.getByText('复制拖动联合测试',{exact:true}).waitFor();

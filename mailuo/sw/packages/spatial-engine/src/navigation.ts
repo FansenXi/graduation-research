@@ -84,11 +84,13 @@ export class NavigationModel {
   private entryMacroId?:ID;
   private entryCamera?:{position:Vec3;target:Vec3;scale:number};
   private history:string[]=[];
-  private activeViewId='history.atlas-overview';
+  constructor(private readonly activeViewId:ID){
+    if(!activeViewId?.trim())throw Error('navigation requires an active view');
+  }
 
-  enterDetail(entryMacroId:ID,camera?:{position:Vec3;target:Vec3;scale:number}):void{
+  enterDetail(entryMacroId:ID|undefined,camera?:{position:Vec3;target:Vec3;scale:number}):void{
     this.entryMacroId=entryMacroId;this.entryCamera=camera;this.state={lastEvaluationAt:0,pendingCount:0};
-    this.history=[];this.noteFocus(entryMacroId);
+    this.history=[];if(entryMacroId)this.noteFocus(entryMacroId);
   }
   leaveDetail():void{this.state.pendingCandidate=undefined;this.state.pendingCount=0;}
   noteFocus(recordId:ID):void{

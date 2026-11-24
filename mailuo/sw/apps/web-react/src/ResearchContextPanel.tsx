@@ -80,7 +80,6 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   const sharedSections=scopedSectionId&&selectedSections.has(scopedSectionId)
     ?document?.sections.filter(section=>section.id!==scopedSectionId&&selectedSections.has(section.id))??[]:[];
   const relationLinks=[];
-  const legacyRelationLabels:Record<string,string>={'history.rel.associated_with':'参与活动','history.rel.documented_by':'文献记载'};
   if(document&&scopedSectionId&&selectedSections.has(scopedSectionId)){
     const seen=new Set<string>();
     for(const relation of snapshot.relations.values()){
@@ -98,7 +97,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         if(seen.has(key))continue;
         seen.add(key);
         relationLinks.push({key,recordId,sectionId:section.id,
-          label:(type?.label??legacyRelationLabels[relation.typeId]??'关联记录')+' → '+recordName(record.id)+' · '+section.label});
+          label:(type?.label??'关联记录')+' → '+recordName(record.id)+' · '+section.label});
       }
     }
   }

@@ -53,7 +53,7 @@ async function main(){
     assert.equal(await button(page,'记录').isDisabled(),true);
   };
   try{
-    await page.goto(new URL('?renderer=2d',base).href);
+    await page.goto(new URL('?resume=1',base).href);
     await page.getByRole('heading',{name:'空工作区'}).waitFor();
     await button(page,'项目文件').click();
     const chooser=page.waitForEvent('filechooser');await button(page,'打开项目').click();

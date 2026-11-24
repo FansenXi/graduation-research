@@ -30,19 +30,17 @@ export interface SpatialNavigatorDeps {
   getCameraState:()=>CameraStateSnapshot|null;
   getMotion:()=>MotionConfig;
   getSelectedId:()=>string|null;
+  getViewId:()=>string;
   getRuntime:()=>SpatialRuntime|null;
 }
 
-const FALLBACK_ENTRY='telescope';
 const NEIGHBORHOOD_RADIUS=4;
-
-const distance3=(a:Vec3,b:Vec3):number=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 
 /**
  * Cross-scale navigation glue between the shared `NavigationModel` policy and the camera rig.
  *
  * - entering the research layer records the macro entry object (selected macro, else the highest-weight
- *   cross-scale anchor of the selected micro record, else the documented fallback entry);
+ *   cross-scale anchor of the selected micro record, if one exists);
  * - leaving it re-maps the focus through relation/spatial neighborhood + multi-anchor weights and returns a
  *   dual-emphasis decision for the scene (`runtime.emphasizedIds`);
  * - explicit "return to entry" is a separate path that never re-maps.
@@ -50,14 +48,14 @@ const distance3=(a:Vec3,b:Vec3):number=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]
  * The camera itself is applied by the canvas shell; this class only decides where the camera should go.
  */
 export class SpatialNavigator {
-  private nav=new NavigationModel();
+  private nav:NavigationModel;
   private lastMacroTarget:string|undefined;
   private detail=false;
 
-  constructor(private readonly deps:SpatialNavigatorDeps){}
+  constructor(private readonly deps:SpatialNavigatorDeps){this.nav=new NavigationModel(deps.getViewId());}
 
   reset():void{
-    this.nav=new NavigationModel();
+    this.nav=new NavigationModel(this.deps.getViewId());
     this.lastMacroTarget=undefined;
     this.detail=false;
     const runtime=this.deps.getRuntime();
@@ -74,27 +72,25 @@ export class SpatialNavigator {
   }
 
   /** Resolve the macro object that owns this research-layer visit. */
-  resolveEntryMacroId(recordId?:string|null):string{
+  resolveEntryMacroId(recordId?:string|null):string|undefined{
     const adapter=this.deps.getAdapter();
-    const candidate=recordId??this.deps.getSelectedId();
-    if(!adapter)return candidate??FALLBACK_ENTRY;
+    const candidate=recordId===undefined?this.deps.getSelectedId():recordId;
+    if(!adapter)return undefined;
     if(candidate&&adapter.macroPositions.has(candidate))return candidate;
     if(candidate){
-      const anchors=adapter.anchors.filter(anchor=>anchor.recordId===candidate&&anchor.macroRecordId);
+      const anchors=adapter.anchors.filter(anchor=>anchor.recordId===candidate&&adapter.macroPositions.has(anchor.macroRecordId));
       if(anchors.length>0){
         const best=[...anchors].sort((left,right)=>right.weight-left.weight)[0]!;
         return best.macroRecordId;
       }
     }
-    const selected=this.deps.getSelectedId();
-    if(selected&&adapter.macroPositions.has(selected))return selected;
-    return FALLBACK_ENTRY;
+    return undefined;
   }
 
   /**
    * Enter the research layer. Returns the resolved entry macro id so the shell can also frame the cluster.
    */
-  enterDetail(recordId?:string|null):string{
+  enterDetail(recordId?:string|null):string|undefined{
     const adapter=this.deps.getAdapter();
     const entryMacroId=this.resolveEntryMacroId(recordId);
     const camera=this.deps.getCameraState();
@@ -126,7 +122,7 @@ export class SpatialNavigator {
       return {focus:[...contextPosition],distance:Math.max(1,camera.fitDistance*.92),
         duration:motion.detailExitMs,emphasized:[contextTarget],reason:'context-anchor'};
     }
-    const focusIds=this.pickFocusIds(adapter,selected,camera.target);
+    const focusIds=this.pickFocusIds(adapter,selected);
     if(focusIds.length===0)return null;
     const relations=relationsFromProjection(adapter);
     const neighborhood=collectNeighborhood({
@@ -174,7 +170,7 @@ export class SpatialNavigator {
     const result=this.nav.explicitReturn(adapter.macroPositions);
     if(!result)return null;
     this.nav.leaveDetail();
-    this.nav.noteFocus(result.emphasizedRecordIds[0]??FALLBACK_ENTRY);
+    if(result.emphasizedRecordIds.length===1)this.nav.noteFocus(result.emphasizedRecordIds[0]!);
     this.detail=false;
     this.lastMacroTarget=result.emphasizedRecordIds[0];
     runtime?.emphasizedIds.clear();
@@ -199,19 +195,9 @@ export class SpatialNavigator {
   /** Macro/micro entry point chosen by the re-map rules; exposed for diagnostics. */
   currentEntry():string|undefined{return this.nav.entry;}
 
-  private pickFocusIds(adapter:SpatialAdapterResult,selectedId:string|null,cameraTarget:Vec3):ID[]{
+  private pickFocusIds(adapter:SpatialAdapterResult,selectedId:string|null):ID[]{
     if(selectedId&&adapter.nodePositions.has(selectedId))return [selectedId];
-    let nearest:ID|null=null;
-    let nearestDistance=Infinity;
-    for(const [id,position] of adapter.nodePositions){
-      if(adapter.macroPositions.has(id))continue;
-      const distance=distance3(position,cameraTarget);
-      if(distance<nearestDistance){nearestDistance=distance;nearest=id;}
-    }
-    if(nearest)return [nearest];
-    if(selectedId)return [selectedId];
-    const first=adapter.nodePositions.keys().next();
-    return first.done?[]:[first.value];
+    return [];
   }
 }
 

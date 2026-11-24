@@ -26,7 +26,7 @@ function detail(error:unknown):string{
   if(/archive exceeds requested .* budget|archive expansion exceeds limit/i.test(message))return '项目超出本次操作指定的资源预算。';
   return message;
 }
-function openFailure(error:unknown):string{
+export function openFailure(error:unknown):string{
   const message=detail(error);
   if(message.includes('选择文件时发生变化')||message.includes('准备项目缓存'))return message;
   if(/可用内存不足|存储空间不足|ZIP 格式的表示范围|ZIP64 项目包|资源预算/.test(message))return `无法打开项目：${message}`;
