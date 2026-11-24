@@ -48,6 +48,7 @@ interface LabelElement {
   sub:HTMLSpanElement;
   record:LabelRecord;
   node:SpatialNode;
+  widths:Map<number,number>;
 }
 
 interface Rect {x:number;y:number;width:number;height:number;}
@@ -76,9 +77,8 @@ function projectToCanvas(camera:PerspectiveCamera,position:Vec3,width:number,hei
 
 let measureCanvas:HTMLCanvasElement|null=null;
 let measureContext:CanvasRenderingContext2D|null=null;
-function measureLabelWidth(measure:{cache:Map<string,number>},text:string,fontSize:number,maxWidth:number):number{
-  const key=`${fontSize}|${text}`;
-  const cached=measure.cache.get(key);
+function measureLabelWidth(element:LabelElement,text:string,fontSize:number,maxWidth:number):number{
+  const cached=element.widths.get(fontSize);
   if(cached!==undefined)return Math.min(cached,maxWidth)+LABEL_GAP_PX;
   let width=text.length*fontSize*.62;
   try{
@@ -90,8 +90,7 @@ function measureLabelWidth(measure:{cache:Map<string,number>},text:string,fontSi
     }
   }catch{/* text metrics are best effort */}
   width=clamp(width,12,maxWidth);
-  if(measure.cache.size>600)measure.cache.clear();
-  measure.cache.set(key,width);
+  element.widths.set(fontSize,width);
   return width+LABEL_GAP_PX;
 }
 
@@ -115,8 +114,6 @@ export function LabelLayer(props:LabelLayerProps){
   propsRef.current=props;
   const elementsRef=useRef(new Map<string,LabelElement>());
   const signatureRef=useRef<string|null>(null);
-  const measureRef=useRef<{cache:Map<string,number>}|null>(null);
-  if(!measureRef.current)measureRef.current={cache:new Map()};
 
   // (Re)build one DOM node per label when the projection node set or label content changes.
   useEffect(()=>{
@@ -150,7 +147,10 @@ export function LabelLayer(props:LabelLayerProps){
         if(existing){
           existing.node=node;
           existing.record=record;
-          if(existing.text.textContent!==record.label)existing.text.textContent=record.label;
+          if(existing.text.textContent!==record.label){
+            existing.text.textContent=record.label;
+            existing.widths.clear();
+          }
           if(existing.sub.textContent!==(record.subLabel??''))existing.sub.textContent=record.subLabel??'';
           existing.el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
           continue;
@@ -177,7 +177,7 @@ export function LabelLayer(props:LabelLayerProps){
         el.appendChild(sub);
         el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
         container.appendChild(el);
-        elements.set(node.renderId,{el,text,sub,record,node});
+        elements.set(node.renderId,{el,text,sub,record,node,widths:new Map()});
       }
     }
     for(const [renderId,element] of elements){
@@ -202,7 +202,6 @@ export function LabelLayer(props:LabelLayerProps){
       if(width<=0||height<=0)return;
       const elements=elementsRef.current;
       const table=current.screenPositions.current;
-      const measure=measureRef.current!;
       const truncation=LABEL_MAX_WIDTH_PX;
       const minWeight=quality.labelMinWeight;
       const hoveredLabel=hoveredRenderId?current.labels?.get(hoveredRenderId):undefined;
@@ -288,7 +287,7 @@ export function LabelLayer(props:LabelLayerProps){
         if(node.semanticLevel>0)priority+=10;
         priority+=weight*20;
         const fontSize=isSelected?13:isHovered?12:node.semanticLevel>=2?10.5:node.semanticLevel>0?10:11;
-        const measured=measureLabelWidth(measure,record.label,fontSize,truncation);
+        const measured=measureLabelWidth(element,record.label,fontSize,truncation);
         const labelHeight=isSelected&&record.subLabel?fontSize*1.25+12:fontSize*1.25;
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
@@ -344,28 +343,39 @@ export function LabelLayer(props:LabelLayerProps){
         const {el,sub}=candidate.element;
         if(!allowed){
           if(el.style.display!=='none')el.style.display='none';
-          el.dataset.visible='false';
+          if(el.dataset.visible!=='false')el.dataset.visible='false';
           continue;
         }
         visibleCount++;
         placed.add(rect);
         placedKeys.add(candidate.key);
         if(el.style.display!=='block')el.style.display='block';
-        el.dataset.visible='true';
-        el.style.transform=`translate3d(${(rect.x+rect.width/2).toFixed(1)}px, ${rect.y.toFixed(1)}px, 0) translateX(-50%)`;
+        if(el.dataset.visible!=='true')el.dataset.visible='true';
+        const transform=`translate3d(${(rect.x+rect.width/2).toFixed(1)}px, ${rect.y.toFixed(1)}px, 0) translateX(-50%)`;
+        if(el.style.transform!==transform)el.style.transform=transform;
         const opacityScale=candidate.selected?1.15:candidate.hovered?1.08:candidate.emphasized?1.05:.95;
-        el.style.opacity=clamp(candidate.weight*opacityScale,0,1).toFixed(3);
+        const opacity=clamp(candidate.weight*opacityScale,0,1).toFixed(3);
+        if(el.style.opacity===''||Number(el.style.opacity)!==Number(opacity))el.style.opacity=opacity;
         const foregroundBlur=candidate.node.semanticLevel>0||candidate.relationEndpoint?0:Math.max(0,(.6-(layerWeights.get(candidate.node.layerId)??1))*3.2);
-        el.style.filter=foregroundBlur>.05?`blur(${foregroundBlur.toFixed(2)}px)`:'';
-        el.style.maxWidth=`${Math.min(truncation,labelWidth)}px`;
-        el.dataset.selected=candidate.selected?'true':'false';
-        el.dataset.state=candidate.selected?'selected':
+        const filter=foregroundBlur>.05?`blur(${foregroundBlur.toFixed(2)}px)`:'';
+        if(el.style.filter!==filter)el.style.filter=filter;
+        const maxWidth=`${Math.min(truncation,labelWidth)}px`;
+        if(el.style.maxWidth!==maxWidth)el.style.maxWidth=maxWidth;
+        const selected=candidate.selected?'true':'false';
+        if(el.dataset.selected!==selected)el.dataset.selected=selected;
+        const state=candidate.selected?'selected':
           current.adapter?.authoredLayers&&current.selectedNodeRenderId&&candidate.node.state==='selected'?'default':candidate.node.state;
-        el.dataset.emphasized=candidate.emphasized?'true':'false';
-        el.dataset.relationEndpoint=String(candidate.relationEndpoint);
-        el.style.fontSize=candidate.selected?'':`${candidate.fontSize}px`;
-        sub.style.display=candidate.selected&&candidate.record.subLabel?'block':'none';
-        el.style.zIndex=String(10+Math.round(candidate.priority));
+        if(el.dataset.state!==state)el.dataset.state=state;
+        const isEmphasized=candidate.emphasized?'true':'false';
+        if(el.dataset.emphasized!==isEmphasized)el.dataset.emphasized=isEmphasized;
+        const relationEndpoint=String(candidate.relationEndpoint);
+        if(el.dataset.relationEndpoint!==relationEndpoint)el.dataset.relationEndpoint=relationEndpoint;
+        const fontSize=candidate.selected?'':`${candidate.fontSize}px`;
+        if(el.style.fontSize!==fontSize)el.style.fontSize=fontSize;
+        const subDisplay=candidate.selected&&candidate.record.subLabel?'block':'none';
+        if(sub.style.display!==subDisplay)sub.style.display=subDisplay;
+        const zIndex=String(10+Math.round(candidate.priority));
+        if(el.style.zIndex!==zIndex)el.style.zIndex=zIndex;
       }
       // Hide labels that were filtered out this frame (faded layers, context suppression, overlap).
       for(const [key,element] of elements){
