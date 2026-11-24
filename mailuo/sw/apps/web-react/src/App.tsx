@@ -1799,7 +1799,7 @@ function App(){
         const result=inspectAuthoredDisplay(latestWorkspace.current!.view);if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');return result.config;
       }
       let next=structuredClone(before);
-      const removedNodes=new Set<string>(),removedDisplays=new Set<string>(),removedBranches=new Set<string>(),removedTransitions=new Set<string>(),removedLayers=new Set<string>();
+      const removedNodes=new Set<string>(),removedDisplays=new Set<string>(),removedBranches=new Set<string>(),removedTransitions=new Set<string>(),removedLayers=new Set<string>(),removedRules=new Set<string>();
       const removedBranchesByDisplay=new Map<string,Set<string>>();
       const known=(value:object,fields:string[])=>Object.keys(value).every(key=>fields.includes(key));
       if(action.type==='add-layer'){
@@ -1841,6 +1841,7 @@ function App(){
         const styles=inspectAuthoredStyles(current.view);
         if(styles.status==='occupied')throw Error('样式包含无法识别的数据，无法安全移除。');
         if(styles.status==='authored'){
+          for(const rule of [...styles.config.node?.rules??[],...styles.config.edge?.rules??[]])if(rule.match.layerId&&removedLayers.has(rule.match.layerId))removedRules.add(rule.id);
           const selectedStyles={format:'mailuo-authored-styles' as const,version:1 as const,
             ...(styles.config.node?{node:{layers:styles.config.node.layers?.filter(item=>removedLayers.has(item.layerId)),rules:styles.config.node.rules?.filter(item=>!!item.match.layerId&&removedLayers.has(item.match.layerId)),displays:styles.config.node.displays?.filter(item=>removedNodes.has(item.nodeDisplayId))}}:{}),
             ...(styles.config.edge?{edge:{layers:styles.config.edge.layers?.filter(item=>removedLayers.has(item.layerId)),rules:styles.config.edge.rules?.filter(item=>!!item.match.layerId&&removedLayers.has(item.match.layerId)),displays:styles.config.edge.displays?.filter(item=>removedDisplays.has(item.displayId)||removedBranchesByDisplay.has(item.displayId))}}:{})};
@@ -1856,8 +1857,9 @@ function App(){
         const raw=await materializeWorkspace(current),candidate=structuredClone(raw),target=candidate.views.find(view=>view.id===viewId);
         if(!target)throw Error('当前视图已不存在。');
         for(const op of viewOperations)(target as Record<string,unknown>)[op.key]=op.value;
-        const ids=new Set([...removedNodes,...removedDisplays,...removedTransitions,...removedLayers]);
-        const refs=opaqueDeletionReferences(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,new Set(),new Map([[viewId,new Set([...ids,...removedBranches])]]),removedBranches,ids,'');
+        const ids=new Set([...removedNodes,...removedDisplays,...removedTransitions,...removedLayers,...removedRules]);
+        const refs=opaqueDeletionReferences(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,new Set(),new Map([[viewId,new Set([...ids,...removedBranches])]]),removedBranches,ids,'')
+          .filter(path=>!/^workspace\.views\.\d+\.authoredStyles\.(node|edge)\.rules\.\d+\.id$/.test(path));
         if(refs.length)throw Error('其他扩展数据仍引用要移除的图层或显示，无法安全处理。');
       }
       if(latestWorkspace.current!==current)throw Error('工作区已变化，请重新操作。');
