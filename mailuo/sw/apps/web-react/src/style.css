@@ -4,6 +4,7 @@
 .zoom-chip:hover{background:#26343f;color:#e7dcc6}
 .search-results button span,.search-results button small{display:block}
 .search-results button small{margin-top:4px;color:#aebec6;font-size:11px}
+.search-results-summary{padding:8px 9px;color:#aebec6;font-size:11px}
 .temporary-reveal{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;padding:9px 10px;background:#25343d;border:1px solid #6f6654;border-radius:4px;color:#e2d8c5;font-size:11px}
 .temporary-reveal button{flex:none;padding:4px 7px;background:transparent;border:1px solid #9b8b70;border-radius:3px;color:#f0e6d5;font-size:11px}
 .status-bar button.zoom-chip{font:inherit;font-size:11px;line-height:1.5}
