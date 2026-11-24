@@ -236,6 +236,24 @@ test('deletion and citation-preserving copy join one ordered history without los
   assert.deepEqual(session.workspace,expectedCopied);
 });
 
+test('project reminder survives undo and redo across an earlier citation-preserving copy',async()=>{
+  const initial=await pendingFixture(),api=commands.createWorkspaceHistoryApi();
+  let session=await api.startWorkspaceSession(workspaceId,initial);
+  session=await act(api,session,'delete-before-copy',edit([{type:'record.delete-linked',id:'person:b',expectedRevision:0}]));
+  const deleted=clone(session.workspace);
+  const plan=await planPendingCopy(session.workspace);
+  session=await act(api,session,'copy-before-reminder',{kind:'copy-selection',plan});
+  const copied=clone(session.workspace),record=copied.records.find(item=>item.id==='person:a');
+  session=await act(api,session,'edit-and-reminder',edit([{type:'record.upsert',value:{...record,fields:{...record.fields,name:'甲修订'}}},
+    {type:'project.preference.schema-drop-reminder',disabled:true}]));
+  const edited=clone(session.workspace),withReminder=value=>({...clone(value),mailuoEditorPreferences:{format:'mailuo-editor-preferences',version:1,schemaDropReminderDisabled:true}});
+  for(const [id,action,expected] of [['undo-edit',undo,withReminder(copied)],['undo-copy',undo,withReminder(deleted)],['undo-delete',undo,withReminder(initial)],
+    ['redo-delete',redo,withReminder(deleted)],['redo-copy',redo,withReminder(copied)],['redo-edit',redo,edited]]){
+    session=await act(api,session,id,action);assert.deepEqual(session.workspace,expected);
+  }
+  assert.deepEqual((await commands.inspectWorkspaceHistorySession(api.serializeWorkspaceSession(session))).workspace,edited);
+});
+
 test('tampered copy plans and changed baselines cannot publish or change the ordered history',async()=>{
   const initial=await pendingFixture(),api=commands.createWorkspaceHistoryApi();
   let session=await api.startWorkspaceSession(workspaceId,initial);

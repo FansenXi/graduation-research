@@ -19,6 +19,32 @@ const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof va
 const nonempty=(value:unknown):value is string=>typeof value==='string'&&!!value.trim();
 const safeRevision=(value:unknown):value is number=>Number.isSafeInteger(value)&&Number(value)>=0;
 const clone=<T>(value:T):T=>structuredClone(value);
+// This project preference is not a content edit. A history entry keeps its
+// original snapshots and receipt, while undo/redo retain the current choice.
+function withoutSchemaReminder(workspace:Workspace):Workspace{
+  const preference=workspace.mailuoEditorPreferences;
+  if(!object(preference)||preference.format!=='mailuo-editor-preferences'||preference.version!==1||
+    typeof preference.schemaDropReminderDisabled!=='boolean')return workspace;
+  const result={...workspace},rest={...preference};delete rest.schemaDropReminderDisabled;
+  if(Object.keys(rest).length===2)delete result.mailuoEditorPreferences;else result.mailuoEditorPreferences=rest;
+  return result;
+}
+function sameHistoryWorkspace(a:Workspace,b:Workspace):boolean{return sameValue(withoutSchemaReminder(a),withoutSchemaReminder(b));}
+function retainSchemaReminder(target:Workspace,current:Workspace):Workspace{
+  const existing=current.mailuoEditorPreferences,prior=target.mailuoEditorPreferences;
+  const recognized=(value:unknown)=>object(value)&&value.format==='mailuo-editor-preferences'&&value.version===1;
+  if(existing!==undefined&&!recognized(existing)){
+    if(!sameValue(existing,prior))throw Error('项目提醒设置包含无法识别的数据，无法安全撤销或重做');
+    return clone(target);
+  }
+  if(prior!==undefined&&!recognized(prior))throw Error('项目提醒设置包含无法识别的数据，无法安全撤销或重做');
+  const result=clone(target),value=object(existing)?existing.schemaDropReminderDisabled:undefined;
+  if(value!==undefined&&typeof value!=='boolean')throw Error('项目提醒设置无效，无法安全撤销或重做');
+  const restored:Record<string,unknown>=object(prior)?{...prior}:{format:'mailuo-editor-preferences',version:1};
+  if(value===undefined)delete restored.schemaDropReminderDisabled;else restored.schemaDropReminderDisabled=value;
+  if(Object.keys(restored).length===2)delete result.mailuoEditorPreferences;else result.mailuoEditorPreferences=restored;
+  return result;
+}
 function canonical(value:unknown):string{
   if(Array.isArray(value))return `[${value.map(canonical).join(',')}]`;
   if(object(value))return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
@@ -83,20 +109,20 @@ function validateState(value:unknown):asserts value is State{
       if(entry.action.kind!=='edit'||!entry.action.groupId||!Array.isArray(entry.displacedFuture))throw Error('invalid grouped history future');
       let cursor=entry.before;
       for(const future of [...entry.displacedFuture].reverse()){
-        validateEntry(future,depth+1);if(!sameValue(cursor,future.before))throw Error('invalid grouped history future baseline');cursor=future.after;
+        validateEntry(future,depth+1);if(!sameHistoryWorkspace(cursor,future.before))throw Error('invalid grouped history future baseline');cursor=future.after;
       }
     }
   }
   for(const entry of [...state.past,...state.future])validateEntry(entry);
   let cursor:Workspace|undefined;
   for(const entry of state.past){
-    if(cursor&&!sameValue(cursor,entry.before))throw Error('history entries are not contiguous');
+    if(cursor&&!sameHistoryWorkspace(cursor,entry.before))throw Error('history entries are not contiguous');
     cursor=entry.after;
   }
-  if(cursor&&!sameValue(cursor,state.workspace))throw Error('history baseline changed');
+  if(cursor&&!sameHistoryWorkspace(cursor,state.workspace))throw Error('history baseline changed');
   cursor=state.workspace;
   for(const entry of [...state.future].reverse()){
-    if(!sameValue(cursor,entry.before))throw Error('redo history baseline changed');
+    if(!sameHistoryWorkspace(cursor,entry.before))throw Error('redo history baseline changed');
     cursor=entry.after;
   }
 }
@@ -139,21 +165,21 @@ async function applyAction(state:State,action:HistoryAction):Promise<{state:Stat
     const entry=from[from.length-1];
     if(!entry)throw Error(`no ${action.kind} history`);
     const expected=action.kind==='undo'?entry.after:entry.before;
-    if(!sameValue(next.workspace,expected))throw Error('history baseline changed');
+    if(!sameHistoryWorkspace(next.workspace,expected))throw Error('history baseline changed');
     await verifyEntry(entry);
     from.pop();
     // A reverted focus can only be cancelled while it is the active edit. Once
     // undone, its former redo branch is no longer reachable and must not be
     // nested inside future branches on subsequent edits.
     if(action.kind==='undo')delete entry.displacedFuture;
-    to.push(entry);next.workspace=clone(action.kind==='undo'?entry.before:entry.after);
+    to.push(entry);next.workspace=retainSchemaReminder(action.kind==='undo'?entry.before:entry.after,next.workspace);
     return {state:next,changes:[]};
   }
   const previous=next.past.at(-1),sameGroup=action.kind==='edit'&&action.groupId&&previous?.action.kind==='edit'&&
     previous.action.groupId===action.groupId&&next.future.length===0;
   if(action.kind==='edit'&&action.cancelGroup){
     if(!sameGroup||!previous)throw Error('history group is no longer current');
-    next.past.pop();next.workspace=clone(previous.before);next.future=clone(previous.displacedFuture??[]);
+    next.past.pop();next.workspace=retainSchemaReminder(previous.before,next.workspace);next.future=clone(previous.displacedFuture??[]);
     return {state:next,changes:[{kind:'cancel-edit-group'}]};
   }
   let after:Workspace,changes:unknown[],copyHistory:CitationPreservingCopyHistory|undefined;
