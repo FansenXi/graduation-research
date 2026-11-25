@@ -2,8 +2,18 @@
 export type HistoryAction =
   | {readonly kind:'edit';readonly operations:readonly unknown[];readonly groupId?:string;readonly cancelGroup?:true}
   | {readonly kind:'copy-selection';readonly plan:unknown}
+  | {readonly kind:'restore-checkpoint';readonly checkpointId:string;readonly checkpointDigest:string}
   | {readonly kind:'undo'}
   | {readonly kind:'redo'};
+
+/** A checkpoint is resolved by the authoritative store, never supplied by a restore caller. */
+export interface WorkspaceHistoryCheckpoint {
+  readonly workspaceId:string;
+  readonly checkpointId:string;
+  readonly workspace:unknown;
+  readonly digest:string;
+}
+export type WorkspaceHistoryCheckpointReader=(workspaceId:string,checkpointId:string)=>Promise<WorkspaceHistoryCheckpoint|undefined>;
 
 export interface WorkspaceSession {
   readonly workspaceId:string;
@@ -57,6 +67,8 @@ export interface WorkspaceHistoryInspection extends WorkspaceSession {
 export interface WorkspaceHistoryStore {
   read(workspaceId:string):Promise<{readonly revision:number;readonly serialized:string}|undefined>;
   create(workspaceId:string,serialized:string):Promise<void>;
+  /** Stores without checkpoints must omit this capability and reject restore requests. */
+  readCheckpoint?:WorkspaceHistoryCheckpointReader;
   compareAndSwap(input:{readonly workspaceId:string;readonly expectedRevision:number;readonly expectedDigest:string;
     readonly requestId:string;readonly requestDigest:string;readonly request:HistoryRequest;readonly nextSerialized:string;
     /** Process-local focus owner; it scopes grouping, not request identity or receipt trust. */

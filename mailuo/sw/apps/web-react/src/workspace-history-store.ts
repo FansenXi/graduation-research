@@ -97,7 +97,7 @@ export function createBrowserWorkspaceHistoryStore(options:BrowserHistoryOptions
             {status:'request-conflict',currentSerialized:record.serialized};
           return {status:'stale',currentSerialized:record.serialized};
         }
-        const checked=await verifyWorkspaceHistoryTransition(record.serialized,saved.nextSerialized,saved.request,saved.focusOwner);
+        const checked=await verifyWorkspaceHistoryTransition(record.serialized,saved.nextSerialized,saved.request,undefined,saved.focusOwner);
         const next=await materializeNext(record.workspace,checked.next.workspace);
         try{
           await publishWorkspaceHistoryCache(key,record,next,{revision:checked.next.revision,serialized:saved.nextSerialized},stillCurrent);
