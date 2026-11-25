@@ -1,3 +1,4 @@
+import {projectEditFailureMessage} from './project-service';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthoredLabelField,AuthoredLabelSpec,AuthoredLabelStage,AuthoredStyleMatch,DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import type {NodeStyleProperty} from '../../../packages/presentation-engine/src/index.js';
@@ -123,7 +124,7 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
       const op:NodeStyleOperation=clear?{type:'view.style.clear',viewId:draft.id,kind:'node',target:model.target,property}:
         {type:'view.style.set',viewId:draft.id,kind:'node',target:model.target,property,value};
       setDraft(onLive&&cancel?structuredClone(view):{...draft,authoredStyles:config});
-      if(onLive)void onLive(op,group,cancel).catch(cause=>setError(`样式尚未生效：${String(cause)}`));
+      if(onLive)void onLive(op,group,cancel).catch(cause=>setError(projectEditFailureMessage(cause,`样式尚未生效：${String(cause)}`)));
       else setPending(previous=>[...previous,op]);setError('');return true;
     }catch(cause){setError(`无法暂存样式：${String(cause)}`);return false;}
   };
@@ -132,7 +133,7 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
     setBusy(true);setError('');
     try{await onSave(pending,{expectedView:structuredClone(view),expectedGraphRevision:snapshot.revision,
       expectedNodeDisplayId:anchor,expectedWorkspaceToken:workspaceToken});onClose();}
-    catch(cause){setError(`保存失败：${String(cause)}`);}finally{setBusy(false);}
+    catch(cause){setError(projectEditFailureMessage(cause,`保存失败：${String(cause)}`));}finally{setBusy(false);}
   };
   const history=async(direction:'undo'|'redo')=>{
     if(hasDraft||busy||stale)return;setBusy(true);setError('');
@@ -198,7 +199,7 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
       try{
         const config=applyAuthoredNodeRuleEdit(draft,{action:'set',ruleId:id,priority,match});
         const op:ViewNodeRuleSetOperation={type:'view.style.rule.set',viewId:draft.id,kind:'node',ruleId:id,priority,match};
-        setDraft({...draft,authoredStyles:config});if(onLive)void onLive(op,crypto.randomUUID(),false).catch(cause=>setError(`规则尚未生效：${String(cause)}`));else setPending(previous=>[...previous,op]);setRuleId(id);mark('rule',false);setError('');
+        setDraft({...draft,authoredStyles:config});if(onLive)void onLive(op,crypto.randomUUID(),false).catch(cause=>setError(projectEditFailureMessage(cause,`规则尚未生效：${String(cause)}`)));else setPending(previous=>[...previous,op]);setRuleId(id);mark('rule',false);setError('');
       }catch(cause){setError(`无法创建规则：${String(cause)}`);}
     };
     content=<>

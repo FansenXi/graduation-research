@@ -1,3 +1,4 @@
+import {ProjectEditOutcomeError,projectEditFailureMessage} from './project-service';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphProjection,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {createInitialAuthoredLayer,formatNodeDisplayMoveLayers,inspectAuthoredDisplay,inspectAuthoredStyles,moveAuthoredLayer,planAuthoredLayerRemoval,
@@ -42,6 +43,9 @@ type Props={
   onPreviewMove:(operation:NodeDisplayMoveOp,revisionToken:string)=>Promise<NodeDisplayMovePreview>;
   onHistory:(direction:'undo'|'redo')=>Promise<void>;
   onDraftChange?:(dirty:boolean)=>void;
+  onOtherDraftChange?:(dirty:boolean)=>void;
+  onDraftInput?:()=>void;
+  outcomePending?:boolean;
   canUndo:boolean;
   canRedo:boolean;
   initialLayerId?:string;
@@ -59,7 +63,7 @@ export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays
   return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
 }
 
-export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,onAction,onPreviewRemoval,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,canUndo,canRedo,initialLayerId,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,onAction,onPreviewRemoval,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,onOtherDraftChange,onDraftInput,outcomePending,canUndo,canRedo,initialLayerId,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>{const base=inspection.status==='authored'?structuredClone(inspection.config):
     inspection.status==='absent'?createInitialAuthoredLayer(view,snapshot,projection,newId):initialConfig();
@@ -75,6 +79,9 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   const [busy,setBusy]=useState(false);
   const actionBusy=useRef(false);
   const [error,setError]=useState('');
+  const [outcomeError,setOutcomeError]=useState(false);
+  const outcomeMessage=useRef<string|undefined>(undefined);
+  useEffect(()=>{if(!outcomePending&&outcomeError){const previous=outcomeMessage.current;outcomeMessage.current=undefined;setOutcomeError(false);setError(value=>value===previous?'':value);}},[outcomePending,outcomeError]);
   const [confirmRemoval,setConfirmRemoval]=useState(false);
   const [removalCheck,setRemovalCheck]=useState<{pending:boolean;blockers:string[]}>({pending:false,blockers:[]});
   const removalGeneration=useRef(0);
@@ -129,7 +136,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   function reorderLayer(id:string,index:number){
     setDraft(moveAuthoredLayer(draft,id,index));
     if(onReorderLayer&&inspection.status==='authored'&&inspection.config.layers.some(item=>item.id===id))
-      void onReorderLayer(id,index).catch(cause=>setError(`图层顺序尚未生效：${String(cause)}`));
+      void onReorderLayer(id,index).catch(cause=>setError(projectEditFailureMessage(cause,`图层顺序尚未生效：${String(cause)}`)));
   }
   async function perform(action:LayerEditorAction):Promise<AuthoredDisplayConfig>{
     if(!onAction||actionBusy.current)throw Error('请等待当前图层操作完成');
@@ -187,7 +194,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
     const updated=raw===focus.initial?focus.node:{...node,position:point,fixed:true};setDraft({...draft,nodeDisplays:draft.nodeDisplays.map(item=>item.id===node.id?updated:item)});
     if(!moveTarget){setMoveX(nextX);setMoveY(nextY);}setError('');
     if(key)positionDrafts?.delete(key);
-    void onPosition(node,point,focus.id,raw===focus.initial).catch(cause=>{if(key&&!positionDrafts?.has(key))positionDrafts?.set(key,{x:nextX,y:nextY});setError(`坐标尚未生效：${String(cause)}`);});
+    void onPosition(node,point,focus.id,raw===focus.initial).catch(cause=>{if(key&&!positionDrafts?.has(key))positionDrafts?.set(key,{x:nextX,y:nextY});setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`));});
   }
 
   const participants=relation?Object.entries(relation.roles).flatMap(([role,ids])=>
@@ -249,6 +256,10 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
     !!node&&(x!==(node.position?.x.toString()??'')||y!==(node.position?.y.toString()??'')||
       moveX!==(node.position?.x.toString()??'')||moveY!==(node.position?.y.toString()??''));
   useEffect(()=>{onDraftChange?.(hasInputDraft);return ()=>onDraftChange?.(false);},[hasInputDraft,onDraftChange]);
+  const hasOtherInputDraft=busy||hasOtherChanges||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||
+    !!node&&(x!==(node.position?.x.toString()??'')||y!==(node.position?.y.toString()??'')||
+      moveX!==(node.position?.x.toString()??'')||moveY!==(node.position?.y.toString()??''));
+  useEffect(()=>{onOtherDraftChange?.(hasOtherInputDraft);return ()=>onOtherDraftChange?.(false);},[hasOtherInputDraft,onOtherDraftChange]);
   async function previewMove(){
     if(busy)return;
     setBusy(true);
@@ -268,7 +279,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
     catch(cause){setError(String(cause));}
     finally{setBusy(false);}
   }
-  return <aside className="inspector authored-layer-editor" aria-label="图层编辑器">
+  return <aside className="inspector authored-layer-editor" aria-label="图层编辑器" onChangeCapture={()=>onDraftInput?.()}>
     <div className="inspector-title"><span>图层编辑</span><button type="button" aria-label="关闭图层编辑" disabled={busy} onClick={onClose}>×</button></div>
     <div className="form">
       {inspection.status==='occupied'?<p role="alert">当前视图的作者图层字段由其他扩展占用。</p>:<>
@@ -280,12 +291,12 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
           {!!draft.layers.length&&<label className="field">正在编辑的图层<select value={layerId} onChange={event=>selectLayer(event.target.value)}>
             {draft.layers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select></label>}
-          {layer&&<label className="field">图层名称<input value={layer.name} onFocus={()=>{renameFocus.current={id:crypto.randomUUID(),initial:layer.name,composing:false};}} onBlur={()=>{renameFocus.current=undefined;}} onCompositionStart={()=>{if(renameFocus.current)renameFocus.current.composing=true;}} onCompositionEnd={event=>{if(renameFocus.current)renameFocus.current.composing=false;const name=event.currentTarget.value;if(onRenameLayer&&inspection.status==='authored'&&inspection.config.layers.some(item=>item.id===layer.id)&&name.trim()){const focus=renameFocus.current??{id:crypto.randomUUID(),initial:layer.name,composing:false},key=nameDraftKey?.(layer.id);if(key)nameDrafts?.delete(key);void onRenameLayer(layer.id,name,focus.id,name===focus.initial).catch(cause=>{if(key&&!nameDrafts?.has(key))nameDrafts?.set(key,name);setError(`图层名称尚未生效：${String(cause)}`);});}}} onChange={event=>{
+          {layer&&<label className="field">图层名称<input value={layer.name} onFocus={()=>{renameFocus.current={id:crypto.randomUUID(),initial:layer.name,composing:false};}} onBlur={()=>{renameFocus.current=undefined;}} onCompositionStart={()=>{if(renameFocus.current)renameFocus.current.composing=true;}} onCompositionEnd={event=>{if(renameFocus.current)renameFocus.current.composing=false;const name=event.currentTarget.value;if(onRenameLayer&&inspection.status==='authored'&&inspection.config.layers.some(item=>item.id===layer.id)&&name.trim()){const focus=renameFocus.current??{id:crypto.randomUUID(),initial:layer.name,composing:false},key=nameDraftKey?.(layer.id);if(key)nameDrafts?.set(key,name);void onRenameLayer(layer.id,name,focus.id,name===focus.initial).then(()=>{if(key&&nameDrafts?.get(key)===name)nameDrafts.delete(key);}).catch(cause=>{outcomeMessage.current=cause instanceof ProjectEditOutcomeError?cause.message:undefined;setOutcomeError(cause instanceof ProjectEditOutcomeError);setError(projectEditFailureMessage(cause,`图层名称尚未生效：${String(cause)}`));});}}} onChange={event=>{
             const name=event.target.value;
             setDraft({...draft,layers:draft.layers.map(item=>item.id===layerId?{...item,name}:item)});
             if(onRenameLayer&&inspection.status==='authored'&&inspection.config.layers.some(item=>item.id===layer.id)&&name.trim()){
               const focus=renameFocus.current??{id:crypto.randomUUID(),initial:layer.name,composing:false};renameFocus.current=focus;
-              if(!focus.composing){const key=nameDraftKey?.(layer.id);if(key)nameDrafts?.delete(key);void onRenameLayer(layer.id,name,focus.id,name===focus.initial).catch(cause=>{if(key&&!nameDrafts?.has(key))nameDrafts?.set(key,name);setError(`图层名称尚未生效：${String(cause)}`);});}
+              if(!focus.composing){const key=nameDraftKey?.(layer.id);if(key)nameDrafts?.set(key,name);void onRenameLayer(layer.id,name,focus.id,name===focus.initial).then(()=>{if(key&&nameDrafts?.get(key)===name)nameDrafts.delete(key);}).catch(cause=>{outcomeMessage.current=cause instanceof ProjectEditOutcomeError?cause.message:undefined;setOutcomeError(cause instanceof ProjectEditOutcomeError);setError(projectEditFailureMessage(cause,`图层名称尚未生效：${String(cause)}`));});}
             }else if(onRenameLayer&&!name.trim()){const key=nameDraftKey?.(layer.id);if(key)nameDrafts?.set(key,name);setError('请输入图层名称。');}
           }}/></label>}
           {layer&&<div className="layer-order-controls" aria-label="图层顺序">
@@ -331,7 +342,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
               <button type="button" className="zoom-chip" disabled={!node.position} onClick={()=>{
                 if(onUnfix&&inspection.status==='authored'&&inspection.config.nodeDisplays.some(item=>item.id===node.id)){
                   const updated={...node,fixed:false};delete updated.position;setDraft({...draft,nodeDisplays:draft.nodeDisplays.map(item=>item.id===node.id?updated:item)});pickNode(updated);
-                  void onUnfix(node).catch(cause=>setError(`坐标尚未生效：${String(cause)}`));
+                  void onUnfix(node).catch(cause=>setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`)));
                 }else savePosition(false);
               }}>解除固定</button>
               <button type="button" className="zoom-chip" onClick={removeNode}>移除节点显示</button>

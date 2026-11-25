@@ -1,3 +1,4 @@
+import {projectEditFailureMessage} from './project-service';
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {AuthoredDirection,AuthoredEdgeStyle,GraphSnapshot,RelationEntity,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {colorAtLightness,type AuthoredStyleSource,type EdgeStyleProperty} from '../../../packages/presentation-engine/src/index.js';
@@ -178,7 +179,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
         ?{type:'view.style.clear',viewId:draft.id,kind:'edge',target:model.target,property}
         :{type:'view.style.set',viewId:draft.id,kind:'edge',target:model.target,property,value};
       const key=JSON.stringify([sessionKey,view.id,model.target,property]);if(raw!==undefined)inputDrafts?.delete(key);
-      setDraft(onLive&&cancel?structuredClone(view):{...draft,authoredStyles:config});if(onLive)void onLive(operation,group,cancel).catch(cause=>{if(raw!==undefined&&!inputDrafts?.has(key))inputDrafts?.set(key,raw);setError(`样式尚未生效：${String(cause)}`);});else setPending(previous=>[...previous,operation]);setError('');
+      setDraft(onLive&&cancel?structuredClone(view):{...draft,authoredStyles:config});if(onLive)void onLive(operation,group,cancel).catch(cause=>{if(raw!==undefined&&!inputDrafts?.has(key))inputDrafts?.set(key,raw);setError(projectEditFailureMessage(cause,`样式尚未生效：${String(cause)}`));});else setPending(previous=>[...previous,operation]);setError('');
       return true;
     }catch(cause){setError(`无法暂存样式：${String(cause)}`);return false;}
   };
@@ -188,7 +189,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
     setBusy(true);setError('');
     try{await onSave(pending,{expectedView:structuredClone(view),expectedGraphRevision:snapshot.revision,
       expectedSelection:structuredClone(anchor),expectedWorkspaceToken:workspaceToken});onClose();}
-    catch(cause){setError(`保存失败：${String(cause)}`);}
+    catch(cause){setError(projectEditFailureMessage(cause,`保存失败：${String(cause)}`));}
     finally{setBusy(false);}
   };
   const history=async(direction:'undo'|'redo')=>{

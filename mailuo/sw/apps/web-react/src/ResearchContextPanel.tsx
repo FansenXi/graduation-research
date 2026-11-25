@@ -1,3 +1,4 @@
+import {projectEditFailureMessage} from './project-service';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {parseResearchContextDocuments,type ContextProjectionState,type ContextView,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {contextReferences,type Workspace,type WorkspaceViewEdit} from './workspace';
@@ -157,8 +158,8 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     try{
       parseResearchContextDocuments(documents.map(item=>item.context.id===next.context.id?next:item),contextReferences(snapshot));
       setLiveInvalid(false);setError('');
-      void onLive(next,groupId).catch(cause=>{setLiveInvalid(true);setError(`专题输入尚未生效：${String(cause)}`);});
-    }catch(cause){setLiveInvalid(true);setError(`专题输入尚未生效：${String(cause)}`);}
+      void onLive(next,groupId).catch(cause=>{setLiveInvalid(true);setError(projectEditFailureMessage(cause,`专题输入尚未生效：${String(cause)}`));});
+    }catch(cause){setLiveInvalid(true);setError(projectEditFailureMessage(cause,`专题输入尚未生效：${String(cause)}`));}
   }
   function updateStructured(next:ResearchContextDocument){
     setStructured(next);liveCurrent.current=next;
@@ -172,7 +173,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
       parseResearchContextDocuments(documents.map(item=>item.context.id===candidate.context.id?candidate:item),contextReferences(snapshot));
       setJsonInvalid(false);setError('');liveCurrent.current=candidate;
       if(!liveFocus.current?.composing)publishStructured(candidate,liveFocus.current?.id??crypto.randomUUID());
-    }catch(cause){setJsonInvalid(true);setError(`专题输入尚未生效：${String(cause)}`);}
+    }catch(cause){setJsonInvalid(true);setError(projectEditFailureMessage(cause,`专题输入尚未生效：${String(cause)}`));}
   }
   function currentDocument(){
     if(draft!==undefined)try{const parsed=JSON.parse(draft) as ResearchContextDocument;if(parsed.context?.id===document?.context.id)return parsed;}catch{/* Keep the last valid document when JSON is incomplete. */}
@@ -208,7 +209,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         if(result.conflicts.length)throw Error(result.conflicts.join('；'));next={algorithm:layeredLayout.id,positions:result.positions,fixed};
       }else next={algorithm:current?.algorithm??'existing',positions:{...current?.positions,[targetRecord]:point},fixed};
       return {type:'view.setting',key:'contextLayouts',value:{...all,[targetContext]:next}};
-    }).catch(cause=>{onDraftChange(true,targetContext);setPinInvalid(true);setError(`坐标尚未生效：${String(cause)}`);});
+    }).catch(cause=>{onDraftChange(true,targetContext);setPinInvalid(true);setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`));});
   }
 
   function saveLayout(next:ContextLayout){

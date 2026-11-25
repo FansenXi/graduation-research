@@ -1,3 +1,4 @@
+import {projectEditFailureMessage} from './project-service';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {WorkspaceViewEdit} from './workspace';
 
@@ -64,7 +65,7 @@ export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,hist
     if(!nextX.trim()||!nextY.trim()||!Number.isFinite(Number(nextX))||!Number.isFinite(Number(nextY))){
       if(draftKey)draftCache?.set(draftKey,{x:nextX,y:nextY});setError('请输入有效的坐标，当前输入尚未生效。');return;
     }
-    if(draftKey)draftCache?.delete(draftKey);setError('');void onLivePosition({x:Number(nextX),y:Number(nextY)},group.id,raw===group.initial).catch(cause=>{if(draftKey)draftCache?.set(draftKey,{x:nextX,y:nextY});setError(`坐标尚未生效：${String(cause)}`);});
+    if(draftKey)draftCache?.delete(draftKey);setError('');void onLivePosition({x:Number(nextX),y:Number(nextY)},group.id,raw===group.initial).catch(cause=>{if(draftKey)draftCache?.set(draftKey,{x:nextX,y:nextY});setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`));});
   }
 
   return <fieldset className="record-position-panel" disabled={busy}>

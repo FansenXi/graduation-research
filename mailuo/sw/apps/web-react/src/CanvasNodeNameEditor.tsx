@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import type {FormEvent,KeyboardEvent} from 'react';
+import {ProjectEditOutcomeError} from './project-service';
 import './CanvasNodeNameEditor.css';
 
 export interface CanvasNodeNameEditorProps {
@@ -10,24 +11,30 @@ export interface CanvasNodeNameEditorProps {
   onCancel:()=>void;
   /** Remove the draft after the successful commit. */
   onCommitted:()=>void;
+  pendingOutcome?:boolean;
+  confirmed?:boolean;
+  onDraftInput?:()=>void;
 }
 
 /** A transient naming draft. It does not allocate IDs or change workspace state. */
-export function CanvasNodeNameEditor({anchor,onCommit,onCancel,onCommitted}:CanvasNodeNameEditorProps){
+export function CanvasNodeNameEditor({anchor,onCommit,onCancel,onCommitted,pendingOutcome=false,confirmed=false,onDraftInput}:CanvasNodeNameEditorProps){
   const [name,setName]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [uncertain,setUncertain]=useState(false);
   const inputRef=useRef<HTMLInputElement>(null);
   const inFlight=useRef(false),completed=useRef(false),composing=useRef(false);
   useEffect(()=>{inputRef.current?.focus();},[]);
   useEffect(()=>{if(error&&!busy)inputRef.current?.focus();},[error,busy]);
+  useEffect(()=>{if(!pendingOutcome&&!confirmed&&uncertain){setError('');setUncertain(false);}},[pendingOutcome,confirmed,uncertain]);
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();event.stopPropagation();
-    if(composing.current||inFlight.current||completed.current)return;
+    if(composing.current||inFlight.current||completed.current||pendingOutcome||confirmed)return;
     inFlight.current=true;setBusy(true);setError('');
     try{await onCommit(name.trim()||'未命名节点');}
     catch(failure){
       inFlight.current=false;setBusy(false);
+      setUncertain(failure instanceof ProjectEditOutcomeError);
       setError(failure instanceof Error?failure.message:String(failure));
       return;
     }
@@ -45,15 +52,16 @@ export function CanvasNodeNameEditor({anchor,onCommit,onCancel,onCommitted}:Canv
     style={{left:`clamp(8px, ${anchor.x}px, max(8px, calc(100% - 260px)))`,top:`clamp(8px, ${anchor.y+12}px, max(8px, calc(100% - 130px)))`}}
     onSubmit={event=>void submit(event)} onKeyDown={keyDown}>
     <label className="canvas-node-name-editor__label">节点名称
-      <input ref={inputRef} aria-label="节点名称" value={name} placeholder="未命名节点" disabled={busy}
+      <input ref={inputRef} aria-label="节点名称" value={name} placeholder="未命名节点" disabled={busy} readOnly={confirmed}
         onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}}
-        onChange={event=>setName(event.target.value)}/>
+        onChange={event=>{setName(event.target.value);onDraftInput?.();}}/>
     </label>
-    {error&&<p className="canvas-node-name-editor__error" role="alert">节点未创建：{error}</p>}
+    {error&&!confirmed&&<p className="canvas-node-name-editor__error" role="alert">{uncertain?error:`节点未创建：${error}`}</p>}
+    {confirmed&&<p role="status">节点已创建；输入保留在此，可复制后关闭。</p>}
     <div className="canvas-node-name-editor__actions">
-      <span>{busy?'正在创建…':'Enter 创建 · Esc 取消'}</span>
-      <button type="button" disabled={busy} onClick={onCancel}>取消</button>
-      <button type="submit" disabled={busy}>创建</button>
+      <span>{busy?'正在创建…':confirmed?'':'Enter 创建 · Esc 取消'}</span>
+      <button type="button" disabled={busy} onClick={onCancel}>{confirmed?'关闭':'取消'}</button>
+      {!confirmed&&<button type="submit" disabled={busy||pendingOutcome}>创建</button>}
     </div>
   </form>;
 }
