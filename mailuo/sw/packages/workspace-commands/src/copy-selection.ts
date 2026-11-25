@@ -167,8 +167,6 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
     conflicts.push({kind:'style-copy-not-supported'});
   const inspectedRelationTargets=new Set<string>();
   for(const {display,scope} of selection.relations){
-    // Reconstruct the exact already-published plan only; new previews always
-    // classify every relation touched by the selected concrete displays.
     const relation=graph.relations.get(display.relationId);
     if(!relation)throw Error(`relation ${display.relationId} is missing`);
     for(const branch of display.branches){
