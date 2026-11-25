@@ -810,9 +810,15 @@ function App(){
   useEffect(()=>{
     const current=canvasSelectionRef.current.at(-1),scopeChanged=canvasSelectionScope.current!==viewScopeId;
     canvasSelectionScope.current=viewScopeId;
-    if(!scopeChanged&&current?.recordId===selected&&current.renderId===selectedNodeRenderId||
-      !scopeChanged&&!current&&!selected)return;
-    const next=selected?[{recordId:selected,...(selectedNodeRenderId?{renderId:selectedNodeRenderId}:{})}]:[];
+    if(scopeChanged){
+      canvasSelectionRef.current=[];setCanvasSelection([]);setSelected('');setSelectedNodeRenderId(undefined);return;
+    }
+    const display=authoredConfig&&selectedNodeRenderId&&ws?authoredConfig.nodeDisplays.find(node=>node.entityId===selected&&
+      JSON.stringify(['node-display',ws.view.id,node.id])===selectedNodeRenderId):undefined;
+    const renderId=authoredConfig?(display?selectedNodeRenderId:undefined):selectedNodeRenderId;
+    if(authoredConfig&&selectedNodeRenderId&&!display)setSelectedNodeRenderId(undefined);
+    if(current?.recordId===selected&&current.renderId===renderId&&(!display||current.nodeDisplayId===display.id)||!current&&!selected)return;
+    const next=selected?[{recordId:selected,...(renderId?{renderId}:{}),...(display?{nodeDisplayId:display.id}:{})}]:[];
     canvasSelectionRef.current=next;setCanvasSelection(next);
   },[selected,selectedNodeRenderId,viewScopeId]);
   const revealedRouteLayer=routeReveal&&routeReveal.viewScope===viewScopeId?routeReveal.layerId:undefined;
@@ -3064,6 +3070,8 @@ function App(){
     }
     if(discardDraft){discardEditorDraft();setPositionHistoryDraft(false);setMode('explore');}
     invalidateRelationChoice();
+    canvasSelectionRef.current=[];setCanvasSelection([]);setSelected('');setSelectedNodeRenderId(undefined);
+    setSearchPicked([]);setActiveBatch(undefined);setBatchFieldKeys([]);searchBatchGroup.current=undefined;
     setDeletePrompt(undefined);
     if(mode==='position')setMode('explore');
     setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);
@@ -3540,8 +3548,8 @@ function App(){
           {listBatch?invalidListBatch?<p role="alert">来源列表格式无效，请先检查所选对象。</p>:<>
             <ul>{[...listSources].map(([sourceId,affected])=><li key={sourceId}>{listSourceLabel(sourceId)} · {Array.from(affected).join('、')}{' '}
               <button type="button" className="zoom-chip" aria-label={`从选中对象移除${listSourceLabel(sourceId)}`} onClick={()=>queueSearchBatch(selectedBatchOptions,sourceId,true,{kind:'remove',sourceId})}>移除</button></li>)}</ul>
-            <ReferenceSelect label={`添加${selectedBatchOptions[0]!.field.label??'来源'}`} value="" options={referencesFor(selectedBatchOptions[0]!.field)??[]} placeholder="选择来源" onChange={sourceId=>{if(sourceId)queueSearchBatch(selectedBatchOptions,sourceId,true,{kind:'add',sourceId});}}/>
-          </>:<FieldInput field={selectedBatchOptions[0]!.field} references={referencesFor(selectedBatchOptions[0]!.field)} batch live mixed={!activeBatch&&batchMixed}
+            <ReferenceSelect label={`添加${visibleFieldName(selectedBatchOptions[0]!.typeId,selectedBatchOptions[0]!.field)}`} value="" options={referencesFor(selectedBatchOptions[0]!.field)??[]} placeholder="选择来源" onChange={sourceId=>{if(sourceId)queueSearchBatch(selectedBatchOptions,sourceId,true,{kind:'add',sourceId});}}/>
+          </>:<FieldInput field={{...selectedBatchOptions[0]!.field,label:visibleFieldName(selectedBatchOptions[0]!.typeId,selectedBatchOptions[0]!.field)}} references={referencesFor(selectedBatchOptions[0]!.field)} batch live mixed={!activeBatch&&batchMixed}
             value={activeBatch?batchFieldRaw:invalidBatchValue??(batchMixed?(selectedBatchOptions[0]!.field.dataType==='source-reference-list'?'[]':''):fieldText(batchValues[0]))}
             onFocus={()=>{beginSearchBatch(selectedBatchOptions);setBatchFieldRaw(invalidBatchValue??(batchMixed?'':fieldText(batchValues[0])));}}
             onBlur={()=>{const group=searchBatchGroup.current;if(group)finishSearchBatch(group);}}
