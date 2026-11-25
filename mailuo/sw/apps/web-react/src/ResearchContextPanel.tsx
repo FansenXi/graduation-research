@@ -142,13 +142,13 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   const pinDraft=!!pinId&&(pinX!==(savedX===undefined?'':String(savedX))||pinY!==(savedY===undefined?'':String(savedY)));
   const existingStructured=!!onLive&&!!structured&&documents.some(item=>item.context.id===structured.context.id);
   const existingJson=!!onLive&&draft!==undefined&&!!draftOwner.current&&documents.some(item=>item.context.id===draftOwner.current?.id);
-  const hasDraft=(draft!==undefined&&(!existingJson||jsonInvalid)&&draft!==draftBaseline.current)||
-    (!!structured&&(!existingStructured||liveInvalid)&&JSON.stringify(structured,null,2)!==draftBaseline.current)||(onLivePin?pinInvalid:pinDraft);
+  const hasDraft=(draft!==undefined&&(liveInvalid||(!existingJson||jsonInvalid)&&draft!==draftBaseline.current))||
+    (!!structured&&(liveInvalid||!existingStructured&&JSON.stringify(structured,null,2)!==draftBaseline.current))||(onLivePin?pinInvalid:pinDraft);
   useEffect(()=>{
     if(!onLive||!document)return;
     if(editorClosed.current&&draft===undefined&&!structured)return;
-    if(draft!==undefined){if(existingJson&&!liveFocus.current&&!jsonInvalid){const value=JSON.stringify(document,null,2);draftBaseline.current=value;setDraft(value);}return;}
-    if(draftOwner.current?.id!==document.context.id||!liveFocus.current){
+    if(draft!==undefined){if(existingJson&&!liveFocus.current&&!jsonInvalid&&!liveInvalid){const value=JSON.stringify(document,null,2);draftBaseline.current=value;setDraft(value);}return;}
+    if(draftOwner.current?.id!==document.context.id||!liveFocus.current&&!liveInvalid){
       draftOwner.current={id:document.context.id,label:document.context.label};draftBaseline.current=JSON.stringify(document,null,2);
       setStructured(structuredClone(document));setLiveInvalid(false);
     }
@@ -447,7 +447,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   return <div className="form" onFocusCapture={event=>{const target=event.target as HTMLInputElement|HTMLTextAreaElement;if(target.tagName==='TEXTAREA'||target.tagName==='INPUT'&&!['checkbox','radio'].includes(target.type))liveFocus.current={id:crypto.randomUUID(),composing:false};}}
     onBlurCapture={()=>{liveFocus.current=undefined;}} onCompositionStartCapture={()=>{if(liveFocus.current)liveFocus.current.composing=true;}}
     onCompositionEndCapture={()=>{if(liveFocus.current){liveFocus.current.composing=false;if(liveCurrent.current)publishStructured(liveCurrent.current,liveFocus.current.id);}}}
-    onKeyDownCapture={event=>{const target=event.target;if(!target||!(target instanceof HTMLElement)||!target.closest('[data-context-draft]'))return;const multiline=target instanceof HTMLTextAreaElement;if(!(multiline||target instanceof HTMLInputElement&&['text','number'].includes(target.type))||!isSubmitEnter(event,!!liveFocus.current?.composing,multiline))return;if(!multiline&&(existingStructured||existingJson))return;event.preventDefault();event.stopPropagation();if(!existingStructured&&!existingJson&&(structured||draft!==undefined)&&!saving)void save();}}
+    onKeyDownCapture={event=>{const target=event.target;if(!target||!(target instanceof HTMLElement)||!target.closest('[data-context-draft]'))return;const multiline=target instanceof HTMLTextAreaElement;if(!(multiline||target instanceof HTMLInputElement&&['text','number'].includes(target.type))||!isSubmitEnter(event,!!liveFocus.current?.composing,multiline))return;if(multiline&&existingJson&&liveInvalid&&!jsonInvalid&&liveCurrent.current){event.preventDefault();event.stopPropagation();publishStructured(liveCurrent.current,liveFocus.current?.id??crypto.randomUUID());return;}if(!multiline&&existingStructured&&liveInvalid&&liveCurrent.current){event.preventDefault();event.stopPropagation();publishStructured(liveCurrent.current,liveFocus.current?.id??crypto.randomUUID());return;}if(!multiline&&(existingStructured||existingJson))return;event.preventDefault();event.stopPropagation();if(!existingStructured&&!existingJson&&(structured||draft!==undefined)&&!saving)void save();}}
     onChangeCapture={event=>{if(!(event.target as HTMLElement).matches('[data-context-navigation]'))onDraftInput();}} onClickCapture={event=>{if((event.target as HTMLElement).closest('button'))onDraftInput();}}>
     <label className="field">专题<select data-context-navigation aria-label="专题" value={pendingContextId??document?.context.id??''} disabled={busy} onChange={event=>{const id=event.target.value;onReplaceDraft(hasDraft,()=>{onChoose(id);setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;},draftOwner.current?.id);}}>
       <option value="">公共骨架</option>

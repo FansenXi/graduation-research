@@ -31,8 +31,8 @@ export interface ProjectFileState {name:string;sessionId:string;canSave:boolean;
 export interface ProjectHistoryState {key:string;workspaceId:string;revision:number;canUndo:boolean;canRedo:boolean;}
 export interface ProjectServiceView {hasWorkspace:boolean;revision:number;pendingDraft:boolean;origin?:ProjectWorkspaceOrigin;digest?:string;}
 type ProjectHistoryBinding={key:string;api:WorkspaceHistoryApi;session:WorkspaceSession};
-type EditReceiptInspection={kind:'absent'|'committed';record:WorkspaceHistoryCacheRecord};
-type RecoveryTarget={kind:'record'|'relation'|'source';id:string;field?:string;fields?:readonly string[]}|{kind:'layer-name';id:string;viewId:string};
+type EditReceiptInspection={kind:'absent'|'committed';record:WorkspaceHistoryCacheRecord;committedRevision?:number};
+type RecoveryTarget={kind:'record'|'relation'|'source';id:string;field?:string;fields?:readonly string[]}|{kind:'layer-name';id:string;viewId:string}|{kind:'batch-position';viewId:string;items:readonly {id:string;entityId:string;layerId:string}[]}|{kind:'context';id:string};
 export class ProjectEditOutcomeError extends Error {
   constructor(readonly outcome:'committed'|'unknown',readonly originating=false){
     super(outcome==='committed'?'操作已提交，但界面尚未同步。请先重新读取项目并检查操作历史，暂勿重复操作。':'操作结果尚未确认。请先重新读取项目并检查操作历史，暂勿重复操作。');
@@ -53,7 +53,7 @@ export class ProjectService {
    #mutation=0;
    #editing=false;
    #editGuard?:()=>boolean;
-   #editOutcome?:{owner:string;outcome:'committed'|'unknown';request:HistoryRequest;before:Readonly<Record<string,unknown>>;blockedSourceFields:readonly {id:string;field:string;present:boolean;value:unknown}[];blockedRecords:readonly {id:string;value:unknown}[]};
+   #editOutcome?:{owner:string;outcome:'committed'|'unknown';request:HistoryRequest;before:Readonly<Record<string,unknown>>;blockedSourceFields:readonly {id:string;field:string;present:boolean;value:unknown}[];blockedRecords:readonly {kind:'record'|'relation';id:string;value:Record<string,unknown>;fields:readonly string[];properties:readonly string[]}[]};
    #cut?:{key:string;sessionId?:string;viewId:string;controller:CutPasteHistoryController};
    #cutUncertain=false;
    #cutUncertainOwner?:string;
@@ -66,6 +66,23 @@ export class ProjectService {
     if(this.#editOutcome.owner!==this.#outcomeOwner()){this.#editOutcome=undefined;return;}
     throw new ProjectEditOutcomeError(this.#editOutcome.outcome);
   }
+  requireResolvedGroupForRevert(groupId:string):void{
+    const pending=this.#editOutcome;if(!pending||pending.owner!==this.#outcomeOwner())return;
+    if(pending.request.action.kind==='edit'&&pending.request.action.groupId===groupId)throw new ProjectEditOutcomeError(pending.outcome);
+  }
+  requireResolvedEditForRevert(targets:readonly {kind:'record'|'relation'|'source';id:string;field:string}[]):void{
+    const pending=this.#editOutcome;if(!pending||pending.owner!==this.#outcomeOwner())return;
+    const operations=pending.request.action.kind==='edit'?pending.request.action.operations:[];
+    for(const target of targets){
+      const items=pending.before[target.kind==='record'?'records':target.kind==='relation'?'relations':'sources'];
+      const original=Array.isArray(items)?items.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as {id?:unknown}).id===target.id) as Record<string,unknown>|undefined:undefined;
+      const op=operations.find(item=>item&&typeof item==='object'&&'type' in item&&item.type===`${target.kind}.upsert`&&'value' in item&&(item.value as {id?:unknown}).id===target.id) as {value:Record<string,unknown>}|undefined;
+      if(!original||!op)continue;
+      const before=target.kind!=='source'?original.fields as Record<string,unknown>:original,after=target.kind!=='source'?op.value.fields as Record<string,unknown>:op.value;
+      if(!before||!after||Object.hasOwn(before,target.field)!==Object.hasOwn(after,target.field)||!sameValue(before[target.field],after[target.field]))
+        throw new ProjectEditOutcomeError(pending.outcome);
+    }
+  }
   #recordEditOutcome(owner:string,outcome:'committed'|'unknown',request:HistoryRequest,before:Readonly<Record<string,unknown>>):never{
     this.#editOutcome={owner,outcome,request:structuredClone(request),before:structuredClone(before),blockedSourceFields:[],blockedRecords:[]};throw new ProjectEditOutcomeError(outcome,true);
   }
@@ -76,11 +93,18 @@ export class ProjectService {
     const sources=pending.before.sources;if(!Array.isArray(sources))return;
     const fields=[...pending.blockedSourceFields],records=[...pending.blockedRecords];
     for(const operation of action.operations){
-      if(operation&&typeof operation==='object'&&'type' in operation&&operation.type==='record.upsert'&&'value' in operation){
-        const value=operation.value as {id?:unknown},id=value.id,originals=pending.before.records;
-        const originalRequest=pending.request.action.kind==='edit'&&pending.request.action.operations.some(item=>item&&typeof item==='object'&&'type' in item&&item.type==='record.upsert'&&'value' in item&&(item.value as {id?:unknown}).id===id);
-        const original=Array.isArray(originals)?originals.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as {id?:unknown}).id===id):undefined;
-        if(typeof id==='string'&&original&&!originalRequest&&!records.some(item=>item.id===id))records.push({id,value:structuredClone(original)});
+      if(operation&&typeof operation==='object'&&'type' in operation&&(operation.type==='record.upsert'||operation.type==='relation.upsert')&&'value' in operation){
+        const kind=operation.type==='record.upsert'?'record' as const:'relation' as const,value=operation.value as {id?:unknown},id=value.id,originals=pending.before[kind==='record'?'records':'relations'];
+        const original=Array.isArray(originals)?originals.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as {id?:unknown}).id===id) as Record<string,unknown>|undefined:undefined;
+        const next=operation.value as Record<string,unknown>,beforeFields=original?.fields,afterFields=next.fields;
+        if(typeof id==='string'&&original&&beforeFields&&typeof beforeFields==='object'&&!Array.isArray(beforeFields)&&afterFields&&typeof afterFields==='object'&&!Array.isArray(afterFields)){
+          const before=beforeFields as Record<string,unknown>,after=afterFields as Record<string,unknown>,changed=(a:Record<string,unknown>,b:Record<string,unknown>,key:string)=>Object.hasOwn(a,key)!==Object.hasOwn(b,key)||!sameValue(a[key],b[key]);
+          const fieldIds=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(key=>changed(before,after,key));
+          const properties=[...new Set([...Object.keys(original),...Object.keys(next)])].filter(key=>!['id','revision','typeId','schemaVersion','fields'].includes(key)&&changed(original,next,key));
+          const prior=records.findIndex(item=>item.kind===kind&&item.id===id);
+          if(prior<0&&(fieldIds.length||properties.length))records.push({kind,id,value:structuredClone(original),fields:fieldIds,properties});
+          else if(prior>=0){const old=records[prior]!;records[prior]={...old,fields:[...new Set([...old.fields,...fieldIds])],properties:[...new Set([...old.properties,...properties])]};}
+        }
       }
       if(!operation||typeof operation!=='object'||!('type' in operation)||operation.type!=='source.upsert'||!('value' in operation))continue;
       const value=operation.value as Record<string,unknown>;if(typeof value.id!=='string')continue;
@@ -91,7 +115,7 @@ export class ProjectService {
         if(!fields.some(item=>item.id===value.id&&item.field===field))fields.push({id:value.id,field,present:Object.hasOwn(original,field),value:structuredClone(original[field])});
       }
     }
-    if(fields.length!==pending.blockedSourceFields.length||records.length!==pending.blockedRecords.length)this.#editOutcome={...pending,blockedSourceFields:fields,blockedRecords:records};
+    if(!sameValue(fields,pending.blockedSourceFields)||!sameValue(records,pending.blockedRecords))this.#editOutcome={...pending,blockedSourceFields:fields,blockedRecords:records};
   }
   async #inspectEditReceipt(binding:ProjectHistoryBinding,request:HistoryRequest):Promise<EditReceiptInspection>{
     const pair=await readWorkspaceHistoryCache(binding.key),saved=pair.workspace as SavedWorkspace|undefined,
@@ -106,7 +130,7 @@ export class ProjectService {
     if(!receipt)return {kind:'absent' as const,record};
     if(inspection.untrustedRequestIds.includes(request.requestId)||receipt.requestDigest!==await digestHistoryRequest(request))
       throw Error('请求回执无法认证');
-    return {kind:'committed' as const,record};
+    return {kind:'committed' as const,record,committedRevision:receipt.committedRevision};
   }
   static async createImportedWorkspace(key:string,workspace:Workspace,projectBytes:Uint8Array|undefined,name:string):Promise<void>{
     if(projectBytes)await createImportedProjectCache(key,workspace,projectBytes);
@@ -404,7 +428,7 @@ export class ProjectService {
     return {state:this.historyState()!,workspace};
   }
   /** Resolve only this host's interrupted request while preserving the caller's unchanged draft. */
-  async recoverEditOutcome(canAdopt:()=>boolean,targets:readonly RecoveryTarget[]=[],activeBlockedSourceFields:readonly {id:string;field:string}[]=[],activeBlockedRecordIds:readonly string[]=[]):Promise<{state:ProjectHistoryState;workspace:Workspace;outcome:'committed'|'not-committed'}>{
+  async recoverEditOutcome(canAdopt:()=>boolean,targets:readonly RecoveryTarget[]=[],activeBlockedSourceFields:readonly {id:string;field:string}[]=[],activeBlockedEntities:readonly {kind:'record'|'relation';id:string}[]=[]):Promise<{state:ProjectHistoryState;workspace:Workspace;outcome:'committed'|'not-committed';focusContinues:boolean}>{
     const host=this.#host(),binding=this.#history,current=host.workspace,choice=this.choice(),pending=this.#editOutcome;
     if(!pending||pending.owner!==this.#outcomeOwner()||!current||host.readOnly||!binding||binding.key!==choice.cacheKey||
       binding.session.workspaceId!==current.id||pending.request.workspaceId!==current.id||this.#editing||this.#cutUncertain)
@@ -434,11 +458,49 @@ export class ProjectService {
         throw Error('原操作目标已被修改，请保留输入并检查历史。');
     }
     for(const record of pending.blockedRecords){
-      if(!activeBlockedRecordIds.includes(record.id))continue;
-      const records=session.workspace.records,latest=Array.isArray(records)?records.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as {id?:unknown}).id===record.id):undefined;
-      if(!sameValue(latest,record.value))throw Error('原操作目标已被修改，请保留输入并检查历史。');
+      if(!activeBlockedEntities.some(item=>item.kind===record.kind&&item.id===record.id))continue;
+      const records=session.workspace[record.kind==='record'?'records':'relations'],latest=Array.isArray(records)?records.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as {id?:unknown}).id===record.id) as Record<string,unknown>|undefined:undefined;
+      if(!latest||latest.typeId!==record.value.typeId||latest.schemaVersion!==record.value.schemaVersion)throw Error('原操作目标已被修改，请保留输入并检查历史。');
+      const beforeFields=record.value.fields as Record<string,unknown>,latestFields=latest.fields as Record<string,unknown>;
+      if(!latestFields||typeof latestFields!=='object'||Array.isArray(latestFields))throw Error('原操作目标已被修改，请保留输入并检查历史。');
+      const original=outcome==='committed'&&pending.request.action.kind==='edit'?pending.request.action.operations.find(item=>item&&typeof item==='object'&&'type' in item&&item.type===`${record.kind}.upsert`&&'value' in item&&(item.value as {id?:unknown}).id===record.id) as {value:Record<string,unknown>}|undefined:undefined;
+      const submitted=original?.value,submittedFields=submitted?.fields as Record<string,unknown>|undefined;
+      if(record.kind==='relation'){const roles=submitted&&!sameValue(record.value.roles,submitted.roles)?submitted.roles:record.value.roles;if(!sameValue(roles,latest.roles))throw Error('关系参与者已变化，请保留输入并检查历史。');}
+      const changed=(a:Record<string,unknown>,b:Record<string,unknown>,key:string)=>Object.hasOwn(a,key)!==Object.hasOwn(b,key)||!sameValue(a[key],b[key]);
+      for(const id of record.fields){
+        const expected=submittedFields&&changed(beforeFields,submittedFields,id)?submittedFields:beforeFields;
+        if(changed(expected,latestFields,id))throw Error('原操作目标已被修改，请保留输入并检查历史。');
+      }
+      for(const key of record.properties){const expected=submitted&&changed(record.value,submitted,key)?submitted:record.value;
+        if(changed(expected,latest,key))throw Error('原操作目标已被修改，请保留输入并检查历史。');}
+      const definition=(raw:Readonly<Record<string,unknown>>,id:string)=>{const schema=raw.schema as Record<string,unknown>|undefined,types=schema?.[record.kind==='record'?'recordTypes':'relationTypes'];
+        if(!Array.isArray(types))return undefined;const type=types.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&item.id===record.value.typeId),items=type?.fields;
+        if(!Array.isArray(items))return undefined;const field=items.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&item.id===id);
+        if(!field)return undefined;const copy=structuredClone(field) as Record<string,unknown>;delete copy.label;return copy;};
+      if(record.fields.some(id=>!sameValue(definition(pending.before,id),definition(session.workspace,id))))throw Error('类型定义已变化，请保留输入并检查字段或角色。');
     }
     for(const target of targets){
+    if(target.kind==='context'){
+      const find=(raw:Readonly<Record<string,unknown>>)=>{const items=raw.contexts;return Array.isArray(items)?items.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&item.context?.id===target.id):undefined;};
+      const operations=pending.request.action.kind==='edit'?pending.request.action.operations:[];
+      const operation=operations.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as {type?:unknown}).type==='context.upsert'&&(item as {document?:{context?:{id?:unknown}}}).document?.context?.id===target.id) as {document?:unknown}|undefined;
+      const expected=outcome==='committed'?operation?.document:find(pending.before),latest=find(session.workspace);
+      if(!operation||!expected||!latest||!sameValue(expected,latest))throw Error('专题已被修改，请保留输入并检查历史。');
+      continue;
+    }
+    if(target.kind==='batch-position'){
+      if(!target.items.length||new Set(target.items.map(item=>item.id)).size!==target.items.length)throw Error('位移目标无法核对，请保留输入。');
+      const nodes=(raw:Readonly<Record<string,unknown>>)=>{const views=raw.views;if(!Array.isArray(views))return undefined;const view=views.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&item.id===target.viewId);return view?.authoredDisplay?.nodeDisplays;};
+      const before=nodes(pending.before),latest=nodes(session.workspace);if(!Array.isArray(before)||!Array.isArray(latest))throw Error('位移视图已变化，请保留输入。');
+      const edits=pending.request.action.kind==='edit'?pending.request.action.operations:[];const view=edits.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as {type?:unknown;viewId?:unknown}).type==='view.edit'&&(item as {viewId?:unknown}).viewId===target.viewId) as {operations?:unknown[]}|undefined;
+      const planned=new Map<string,{layerId:unknown;position:unknown}>();for(const edit of view?.operations??[]){if(!edit||typeof edit!=='object'||Array.isArray(edit)||(edit as {type?:unknown}).type!=='node-displays.position')continue;const op=edit as {layerId?:unknown;items?:unknown[]};for(const item of op.items??[]){if(!item||typeof item!=='object'||Array.isArray(item)||typeof (item as {id?:unknown}).id!=='string')throw Error('位移计划无法核对。');const entry=item as {id:string;position?:unknown};if(planned.has(entry.id))throw Error('位移计划无法核对。');planned.set(entry.id,{layerId:op.layerId,position:entry.position});}}
+      if(planned.size!==target.items.length)throw Error('位移计划无法核对，请保留输入。');
+      for(const item of target.items){const old=before.find(node=>node&&typeof node==='object'&&node.id===item.id),now=latest.find(node=>node&&typeof node==='object'&&node.id===item.id),plan=planned.get(item.id);
+        if(!old||!now||!plan||old.entityId!==item.entityId||now.entityId!==item.entityId||old.layerId!==item.layerId||now.layerId!==item.layerId||plan.layerId!==item.layerId)throw Error('位移目标已变化，请保留输入。');
+        const expected=outcome==='committed'?plan.position:old.position,expectedFixed=outcome==='committed'?true:old.fixed;
+        if(!sameValue(now.position,expected)||!sameValue(now.fixed,expectedFixed))throw Error('位移目标已被修改，请保留输入并检查历史。');}
+      continue;
+    }
     if(target.kind==='layer-name'){
       const operations=pending.request.action.kind==='edit'?pending.request.action.operations:[];
       const viewEdit=operations.find(value=>value&&typeof value==='object'&&!Array.isArray(value)&&(value as {type?:unknown;viewId?:unknown}).type==='view.edit'&&(value as {viewId?:unknown}).viewId===target.viewId) as {operations?:unknown[]}|undefined;
@@ -503,7 +565,7 @@ export class ProjectService {
     }
     if(!allowed())throw Error('项目、目标或输入已变化，草稿仍然保留。');
     this.#host().published(choice.cacheKey,saved);binding.session=session;this.#editOutcome=undefined;
-    return {state:this.historyState()!,workspace,outcome};
+    return {state:this.historyState()!,workspace,outcome,focusContinues:proof.kind==='committed'&&proof.committedRevision===session.revision};
   }
   async inspectFile(bytes:Uint8Array){return decodeProject(bytes);}
   async migrateFile(bytes:Uint8Array,sourceName:string){return migrateProjectToCurrent(bytes,{sourceName});}
