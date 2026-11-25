@@ -3030,6 +3030,7 @@ function App(){
     canvasSelectionRef.current=[];setCanvasSelection([]);canvasSelectionScope.current=undefined;setRecordDraftTarget(undefined);setPositionHistoryDraft(false);
     const url=new URL(window.location.href);url.searchParams.delete('pack');url.searchParams.delete('resume');
     url.searchParams.set('workspace',prepared.key.slice('workspace:'.length));window.history.replaceState(null,'',url);
+    setNotice('');
   }
   async function returnToWorkspaceStart(){
     if(writingWorkspace.current)return;
