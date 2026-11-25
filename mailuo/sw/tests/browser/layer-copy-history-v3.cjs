@@ -77,7 +77,7 @@ async function run(){
     else await panel.getByLabel('复制到').selectOption('layer:people');
     await button(panel,'预览复制').click();await page.waitForTimeout(300);await shot(page,'preview.png');
     console.log('preview='+JSON.stringify(await panel.innerText()));
-    if(process.env.COPY_RICH==='1')await panel.getByText('有 1 条关系的端点未全部选中，不会复制。',{exact:true}).waitFor();
+    if(process.env.COPY_RICH==='1')await panel.getByText('有 1 处关系显示尚不完整或端点未全部选中，不会复制。',{exact:true}).waitFor();
     if(process.env.COPY_CONFLICT==='1'){
       const choice=panel.getByLabel(/已有相同对象或同名对象/);await choice.waitFor();
       const option=choice.locator('option').filter({hasText:'使用已有：'}).first();await choice.selectOption(await option.getAttribute('value'));

@@ -1,9 +1,10 @@
 import type {AuthoredViewNodeDisplay,GraphSnapshot,RecordEntity,RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
-import {inspectAuthoredDisplay,previewNodeDisplayMove,ViewEditor,type NodeDisplayMoveConflict,
+import {inspectAuthoredDisplay,previewNodeDisplayBatchMove,ViewEditor,type NodeDisplayMoveConflict,
   type NodeDisplayMoveOp,type NodeDisplayMovePolicy,type NodeDisplayMovePreview,type NodeDisplayMoveTransitionEffect,
   type ViewOp,type ViewSession} from '../../view-engine/src/index.js';
 import {sameValue} from './value-equality.js';
 import type {CrossViewCutPlan} from './cross-view-cut.js';
+import {analyzeSelectedDisplays} from './selection-facts.js';
 
 export type CutWorkspaceVersion='0.5.1'|'0.5.2'|'0.5.3';
 export interface CutClipboardSelection {projectId:string;workspaceVersion:CutWorkspaceVersion;viewId:string;displayIds:string[];}
@@ -109,62 +110,30 @@ export class CutClipboardController {
       if(targets.has(target.id)||!selected.some(node=>node.id===target.id))throw Error('target does not match the selected displays');
       targets.set(target.id,structuredClone(target));
     }
-    const simulation=ViewEditor.restoreSession(input.viewEditor.exportSession()),ops:ViewOp[]=[],nodes:CutPasteNodePreview[]=[];
-    const conflicts:CutPasteConflict[]=[],relations=new Map<string,CutPasteRelationEffect>(),transitions=new Map<string,NodeDisplayMoveTransitionEffect>();
-    for(const node of selected){
-      const target=targets.get(node.id);
-      if(!target)throw Error('each selected display requires one target');
-      const move:NodeDisplayMoveOp={type:'node-display.move',id:node.id,targetLayerId:target.targetLayerId,
-        x:target.x,y:target.y,expectedEntityId:node.entityId,...(target.duplicate?{duplicate:target.duplicate}:{}),...(target.removeTransitions?.length?{removeTransitions:target.removeTransitions}:{})};
-      const sameLayer=node.layerId===target.targetLayerId;
-      const step=previewNodeDisplayMove(simulation.view,input.graph,sameLayer?{...move,duplicate:'keep-both'}:move);
-      const transitionDetails=(id:string)=>{const inspection=inspectAuthoredDisplay(simulation.view);if(inspection.status!=='authored')return;
-        const route=inspection.config.transitions?.find(item=>item.id===id);if(!route)return;
-        return [route.upperNodeDisplayId,route.lowerNodeDisplayId].map(id=>{const display=inspection.config.nodeDisplays.find(item=>item.id===id);
-          const record=display&&input.graph.records.get(display.entityId),name=record?.fields.name;
-          return {id,name:typeof name==='string'?name:display?.entityId??id,layer:inspection.config.layers.find(layer=>layer.id===display?.layerId)?.name??display?.layerId??''};});};
-      const stepConflicts:CutPasteConflict[]=step.conflicts.map(conflict=>conflict.kind==='transition-same-layer'
-        ?{kind:'transition-same-layer',transitionId:conflict.transitionId,nodeDisplayId:node.id,choices:['remove-transition','cancel'],endpoints:transitionDetails(conflict.transitionId)}
-        :{...conflict,nodeDisplayId:node.id});
-      nodes.push({...step,conflicts:stepConflicts});
-      for(const effect of step.relations){
-        const relation=input.graph.relations.get(effect.relationId);
-        if(!relation)throw Error(`missing relation ${effect.relationId}`);
-        const existing=relations.get(effect.displayId);
-        if(existing){existing.afterLayerIds=[...effect.afterLayerIds];existing.branchIds=[...new Set([...existing.branchIds,...effect.branchIds])];}
-        else relations.set(effect.displayId,{displayId:effect.displayId,relation:structuredClone(relation),branchIds:[...effect.branchIds],
-          beforeLayerIds:[...effect.beforeLayerIds],afterLayerIds:[...effect.afterLayerIds]});
-      }
-      for(const effect of step.transitions){
-        const existing=transitions.get(effect.transitionId);
-        transitions.set(effect.transitionId,existing?{...existing,afterLayerIds:effect.afterLayerIds,
-          becomesSameLayer:existing.becomesSameLayer||effect.becomesSameLayer}:structuredClone(effect));
-      }
-      conflicts.push(...stepConflicts);
-      if(!step.canCommit)break;
-      const operation:ViewOp=sameLayer?{type:'node-displays.position',layerId:node.layerId,
-        items:[{id:node.id,position:{x:target.x,y:target.y}}]}:move;
-      simulation.transact([operation],input.graph);ops.push(operation);
-    }
-    // Policy describes the committed arrangement, not a transient intermediate move.
-    if(input.policy&&ops.length===selected.length){
-      for(const node of selected){
-        const target=targets.get(node.id)!;
-        const finalMove:NodeDisplayMoveOp={type:'node-display.move',id:node.id,targetLayerId:target.targetLayerId,
-          x:target.x,y:target.y,expectedEntityId:node.entityId,duplicate:'keep-both'};
-        const final=previewNodeDisplayMove(simulation.view,input.graph,finalMove,input.policy);
-        const policyConflicts=final.conflicts.filter(conflict=>conflict.kind==='relation-type-not-permitted')
-          .map(conflict=>({...conflict,nodeDisplayId:node.id}));
-        conflicts.push(...policyConflicts);
-        const nodePreview=nodes.find(item=>item.operation.id===node.id)!;
-        nodePreview.conflicts.push(...policyConflicts);
-        if(policyConflicts.length)nodePreview.canCommit=false;
-      }
-    }
-    const canCommit=conflicts.length===0&&ops.length===selected.length;
-    return {nodes,relations:[...relations.values()],transitions:[...transitions.values()],conflicts,
-      uninspectedDisplayIds:selected.slice(nodes.length).map(node=>node.id),canCommit,
-      ...(canCommit?{command:{type:'view.edit' as const,viewId:view.id,operations:ops}}:{})};
+    const inspection=inspectAuthoredDisplay(view);if(inspection.status!=='authored')throw Error('a supported layer configuration is required');
+    const config=inspection.config,selectedFacts=analyzeSelectedDisplays(config,selected.map(node=>node.id));
+    const items:NodeDisplayMoveOp[]=selected.map(node=>{const target=targets.get(node.id);if(!target)throw Error('each selected display requires one target');
+      return {type:'node-display.move',id:node.id,targetLayerId:target.targetLayerId,x:target.x,y:target.y,expectedEntityId:node.entityId,
+        ...(target.duplicate?{duplicate:target.duplicate}:{}),...(target.removeTransitions?.length?{removeTransitions:target.removeTransitions}:{})};});
+    const operation={type:'node-displays.move' as const,items},planned=previewNodeDisplayBatchMove(view,input.graph,operation,input.policy);
+    const transitionDetails=(id:string)=>{const route=selectedFacts.transitions.find(item=>item.transition.id===id)?.transition;if(!route)return;
+      return [route.upperNodeDisplayId,route.lowerNodeDisplayId].map(id=>{const display=config.nodeDisplays.find(item=>item.id===id);
+        const record=display&&input.graph.records.get(display.entityId),name=record?.fields.name;
+        return {id,name:typeof name==='string'?name:display?.entityId??id,layer:config.layers.find(layer=>layer.id===display?.layerId)?.name??display?.layerId??''};});};
+    const seenTransitions=new Set<string>(),conflicts:CutPasteConflict[]=[];
+    const nodes:CutPasteNodePreview[]=planned.nodes.map(step=>{const stepConflicts:CutPasteConflict[]=step.conflicts.map(conflict=>conflict.kind==='transition-same-layer'
+      ?{kind:'transition-same-layer',transitionId:conflict.transitionId,nodeDisplayId:step.operation.id,choices:['remove-transition','cancel'],endpoints:transitionDetails(conflict.transitionId)}
+      :{...conflict,nodeDisplayId:step.operation.id});
+      for(const conflict of stepConflicts){if(conflict.kind==='transition-same-layer'){if(seenTransitions.has(conflict.transitionId))continue;seenTransitions.add(conflict.transitionId);}conflicts.push(conflict);}
+      return {...step,conflicts:stepConflicts};});
+    const originalNodes=new Map(config.nodeDisplays.map(node=>[node.id,node])),finalNodes=new Map(planned.config.nodeDisplays.map(node=>[node.id,node]));
+    const relations:CutPasteRelationEffect[]=selectedFacts.relations.flatMap(({display,selectedBranches:branches})=>{
+      const relation=input.graph.relations.get(display.relationId);if(!relation)throw Error(`missing relation ${display.relationId}`);
+      const layers=(values:typeof originalNodes)=>[...new Set(display.branches.map(branch=>{const node=values.get(branch.nodeDisplayId);if(!node)throw Error(`missing node display ${branch.nodeDisplayId}`);return node.layerId;}))];
+      return [{displayId:display.id,relation:structuredClone(relation),branchIds:branches.map(branch=>branch.id),beforeLayerIds:layers(originalNodes),afterLayerIds:layers(finalNodes)}];});
+    const canCommit=planned.canCommit&&conflicts.length===0;
+    return {nodes,relations,transitions:planned.transitions,conflicts,uninspectedDisplayIds:[],canCommit,
+      ...(canCommit?{command:{type:'view.edit' as const,viewId:view.id,operations:[operation]}}:{})};
   }
 
   /** Preview from the current revision. Effects and conflicts are recomputed before staging. */

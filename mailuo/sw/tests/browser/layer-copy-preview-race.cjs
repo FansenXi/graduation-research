@@ -88,7 +88,7 @@ async function run(){
     }else await button(panel,'预览复制').click();
     await page.waitForTimeout(300);await shot(page,'preview.png');
     console.log('preview='+JSON.stringify(await panel.innerText()));
-    if(process.env.COPY_RICH==='1')await panel.getByText('有 1 条关系的端点未全部选中，不会复制。',{exact:true}).waitFor();
+    if(process.env.COPY_RICH==='1')await panel.getByText('有 1 处关系显示尚不完整或端点未全部选中，不会复制。',{exact:true}).waitFor();
     if(process.env.COPY_KEEP_BUTTON==='1'){
       const choice=panel.getByLabel(/已有相同对象或同名对象/);await choice.waitFor();await choice.selectOption(JSON.stringify({kind:'reuse-display',displayId:'node:other:people'}));
       await button(panel,'预览复制').click();const keep=button(panel,'保留两条');await keep.waitFor();
