@@ -53,7 +53,7 @@ export class ProjectService {
    #mutation=0;
    #editing=false;
    #editGuard?:()=>boolean;
-   #editOutcome?:{owner:string;outcome:'committed'|'unknown';request:HistoryRequest;before:Readonly<Record<string,unknown>>;blockedSourceFields:readonly {id:string;field:string;present:boolean;value:unknown}[]};
+   #editOutcome?:{owner:string;outcome:'committed'|'unknown';request:HistoryRequest;before:Readonly<Record<string,unknown>>;blockedSourceFields:readonly {id:string;field:string;present:boolean;value:unknown}[];blockedRecords:readonly {id:string;value:unknown}[]};
    #cut?:{key:string;sessionId?:string;viewId:string;controller:CutPasteHistoryController};
    #cutUncertain=false;
    #cutUncertainOwner?:string;
@@ -67,15 +67,21 @@ export class ProjectService {
     throw new ProjectEditOutcomeError(this.#editOutcome.outcome);
   }
   #recordEditOutcome(owner:string,outcome:'committed'|'unknown',request:HistoryRequest,before:Readonly<Record<string,unknown>>):never{
-    this.#editOutcome={owner,outcome,request:structuredClone(request),before:structuredClone(before),blockedSourceFields:[]};throw new ProjectEditOutcomeError(outcome,true);
+    this.#editOutcome={owner,outcome,request:structuredClone(request),before:structuredClone(before),blockedSourceFields:[],blockedRecords:[]};throw new ProjectEditOutcomeError(outcome,true);
   }
   // Later blocked edits retain their own baselines and never acquire the original receipt.
-  #rememberBlockedSourceFields(action:HistoryAction):void{
+  #rememberBlockedDrafts(action:HistoryAction):void{
     const pending=this.#editOutcome;
     if(!pending||pending.owner!==this.#outcomeOwner()||action.kind!=='edit')return;
     const sources=pending.before.sources;if(!Array.isArray(sources))return;
-    const fields=[...pending.blockedSourceFields];
+    const fields=[...pending.blockedSourceFields],records=[...pending.blockedRecords];
     for(const operation of action.operations){
+      if(operation&&typeof operation==='object'&&'type' in operation&&operation.type==='record.upsert'&&'value' in operation){
+        const value=operation.value as {id?:unknown},id=value.id,originals=pending.before.records;
+        const originalRequest=pending.request.action.kind==='edit'&&pending.request.action.operations.some(item=>item&&typeof item==='object'&&'type' in item&&item.type==='record.upsert'&&'value' in item&&(item.value as {id?:unknown}).id===id);
+        const original=Array.isArray(originals)?originals.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as {id?:unknown}).id===id):undefined;
+        if(typeof id==='string'&&original&&!originalRequest&&!records.some(item=>item.id===id))records.push({id,value:structuredClone(original)});
+      }
       if(!operation||typeof operation!=='object'||!('type' in operation)||operation.type!=='source.upsert'||!('value' in operation))continue;
       const value=operation.value as Record<string,unknown>;if(typeof value.id!=='string')continue;
       const original=sources.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as {id?:unknown}).id===value.id) as Record<string,unknown>|undefined;
@@ -85,7 +91,7 @@ export class ProjectService {
         if(!fields.some(item=>item.id===value.id&&item.field===field))fields.push({id:value.id,field,present:Object.hasOwn(original,field),value:structuredClone(original[field])});
       }
     }
-    if(fields.length!==pending.blockedSourceFields.length)this.#editOutcome={...pending,blockedSourceFields:fields};
+    if(fields.length!==pending.blockedSourceFields.length||records.length!==pending.blockedRecords.length)this.#editOutcome={...pending,blockedSourceFields:fields,blockedRecords:records};
   }
   async #inspectEditReceipt(binding:ProjectHistoryBinding,request:HistoryRequest):Promise<EditReceiptInspection>{
     const pair=await readWorkspaceHistoryCache(binding.key),saved=pair.workspace as SavedWorkspace|undefined,
@@ -317,7 +323,7 @@ export class ProjectService {
     try{return await task;}finally{if(this.#pendingHistory?.promise===task)this.#pendingHistory=undefined;}
   }
   async edit(action:HistoryAction,canCommit?:()=>boolean):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
-    this.#rememberBlockedSourceFields(action);
+    this.#rememberBlockedDrafts(action);
     this.#assertEditOutcome();
     if(this.#cutUncertain)throw Error('粘贴结果尚未确认，请重新打开项目。');
     const host=this.#host(),binding=this.#history,current=host.workspace;
@@ -398,7 +404,7 @@ export class ProjectService {
     return {state:this.historyState()!,workspace};
   }
   /** Resolve only this host's interrupted request while preserving the caller's unchanged draft. */
-  async recoverEditOutcome(canAdopt:()=>boolean,targets:readonly RecoveryTarget[]=[],activeBlockedSourceFields:readonly {id:string;field:string}[]=[]):Promise<{state:ProjectHistoryState;workspace:Workspace;outcome:'committed'|'not-committed'}>{
+  async recoverEditOutcome(canAdopt:()=>boolean,targets:readonly RecoveryTarget[]=[],activeBlockedSourceFields:readonly {id:string;field:string}[]=[],activeBlockedRecordIds:readonly string[]=[]):Promise<{state:ProjectHistoryState;workspace:Workspace;outcome:'committed'|'not-committed'}>{
     const host=this.#host(),binding=this.#history,current=host.workspace,choice=this.choice(),pending=this.#editOutcome;
     if(!pending||pending.owner!==this.#outcomeOwner()||!current||host.readOnly||!binding||binding.key!==choice.cacheKey||
       binding.session.workspaceId!==current.id||pending.request.workspaceId!==current.id||this.#editing||this.#cutUncertain)
@@ -421,8 +427,16 @@ export class ProjectService {
       if(!activeBlockedSourceFields.some(active=>active.id===field.id&&active.field===field.field))continue;
       const sources=session.workspace.sources;
       const source=Array.isArray(sources)?sources.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as {id?:unknown}).id===field.id) as Record<string,unknown>|undefined:undefined;
-      if(!source||Object.hasOwn(source,field.field)!==field.present||!sameValue(source[field.field],field.value))
+      const operation=outcome==='committed'&&pending.request.action.kind==='edit'?pending.request.action.operations.find(item=>item&&typeof item==='object'&&'type' in item&&item.type==='source.upsert'&&'value' in item&&(item.value as {id?:unknown}).id===field.id) as {value:Record<string,unknown>}|undefined:undefined;
+      const submitted=operation?.value,changed=!!submitted&&(!sameValue(submitted[field.field],field.value)||Object.hasOwn(submitted,field.field)!==field.present);
+      const expected=changed?submitted![field.field]:field.value,present=changed?Object.hasOwn(submitted!,field.field):field.present;
+      if(!source||Object.hasOwn(source,field.field)!==present||!sameValue(source[field.field],expected))
         throw Error('原操作目标已被修改，请保留输入并检查历史。');
+    }
+    for(const record of pending.blockedRecords){
+      if(!activeBlockedRecordIds.includes(record.id))continue;
+      const records=session.workspace.records,latest=Array.isArray(records)?records.find(item=>item&&typeof item==='object'&&!Array.isArray(item)&&(item as {id?:unknown}).id===record.id):undefined;
+      if(!sameValue(latest,record.value))throw Error('原操作目标已被修改，请保留输入并检查历史。');
     }
     for(const target of targets){
     if(target.kind==='layer-name'){

@@ -1416,9 +1416,13 @@ function App(){
       const targets=tracked&&pending?[{kind:pending.kind,id:pending.id,...(sourceField?{field:sourceField}:{})},
         ...(literature&&literature.session===session&&pending.kind==='record'&&literature.recordId===pending.id?[{kind:'source' as const,id:literature.sourceId}]:[])]:trackedBatch&&batch?batch.targets:trackedView&&viewDraft?[{kind:'layer-name' as const,id:viewDraft.layerId,viewId:viewDraft.viewId}]:[];
       // Only still-present later drafts need their independently captured baseline.
-      const blockedSourceFields=tracked&&pending?.kind==='source'?['title','url','uri','archive_id'].filter(field=>
-        invalidSourceValues.current.has(JSON.stringify([session,pending.id,field]))).map(field=>({id:pending.id,field})):[];
-      const refreshed=await projectService.recoverEditOutcome(canAdopt,targets,blockedSourceFields);
+      const blockedSourceFields=[...invalidSourceValues.current.keys()].flatMap(key=>{
+        try{const [owner,id,field]=JSON.parse(key) as string[];return owner===session&&typeof id==='string'&&['title','url','uri','archive_id'].includes(field)?[{id,field}]:[];}catch{return [];}
+      });
+      const blockedRecordIds=[...new Set([...invalidRecordValues.current.keys()].flatMap(key=>{
+        try{const [owner,id]=JSON.parse(key) as string[];return owner===session&&typeof id==='string'?[id]:[];}catch{return [];}
+      }))];
+      const refreshed=await projectService.recoverEditOutcome(canAdopt,targets,blockedSourceFields,blockedRecordIds);
       if(!canAdopt())throw Error('项目或输入已变化，请重新操作。');
       if(tracked&&pending&&refreshed.outcome==='committed'){
         if(pending.draftRevision===draftRevision){const invalid=pending.kind==='record'?invalidRecordValues.current:pending.kind==='relation'?invalidRelationValues.current:invalidSourceValues.current;
@@ -1436,6 +1440,7 @@ function App(){
         if(!pending.canvasDraft&&pending.kind!=='source'&&pending.draftRevision===draftRevision)clearEditorDraft();
       }
       if(tracked&&pending){if(pending.kind==='record')liveRecordGroup.current=undefined;else if(pending.kind==='relation')liveRelationGroup.current=undefined;else liveSourceGroup.current=undefined;}
+      if(blockedRecordIds.length)liveRecordGroup.current=undefined;
       liveViewGroups.current.clear();livePositionGroups.current.clear();
       if(trackedBatch&&batch){searchBatchGroup.current=undefined;if(refreshed.outcome==='committed'&&batch.draftRevision===draftRevision){invalidSearchBatchValues.current.delete(batchDraftKey(batch.session,batch.viewId,batch.group.options));setActiveBatch(previous=>previous&&sameValue(previous.options,batch.group.options)?{...previous,invalid:false,bases:undefined,committed:false}:previous);}}
       if(trackedView&&viewDraft&&refreshed.outcome==='committed'&&viewDraft.draftRevision===draftRevision)invalidLayerNames.current.delete(JSON.stringify([session,viewDraft.viewId,viewDraft.layerId]));
