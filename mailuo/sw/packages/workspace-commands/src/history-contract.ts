@@ -39,6 +39,8 @@ export interface WorkspaceHistoryInspection extends WorkspaceSession {
   /** SHA-256 of the exact UTF-8 serialized session, for the storage comparison. */
   readonly digest:string;
   readonly receipts:readonly {readonly requestId:string;readonly requestDigest:string;readonly committedRevision:number}[];
+  /** Imported receipts are retained for audit but cannot prove a local commit. */
+  readonly untrustedRequestIds:readonly string[];
 }
 
 /**
@@ -46,7 +48,9 @@ export interface WorkspaceHistoryInspection extends WorkspaceSession {
  * baseline, publish the new serialized session, and persist its request receipt.
  * An existing matching receipt wins over a stale baseline and returns the latest
  * serialized authority; an existing different request digest is a conflict.
- * create must also restore receipts embedded in an imported serialized session.
+ * An imported receipt cannot establish a local commit: an existing imported ID
+ * returns result-unknown and must not execute again. create retains imported
+ * receipts for audit, without granting them local authority.
  * The request digest is SHA-256 over the canonical, key-sorted JSON request;
  * use digestHistoryRequest to validate and calculate it.
  */
@@ -54,9 +58,11 @@ export interface WorkspaceHistoryStore {
   read(workspaceId:string):Promise<{readonly revision:number;readonly serialized:string}|undefined>;
   create(workspaceId:string,serialized:string):Promise<void>;
   compareAndSwap(input:{readonly workspaceId:string;readonly expectedRevision:number;readonly expectedDigest:string;
-    readonly requestId:string;readonly requestDigest:string;readonly request:HistoryRequest;readonly nextSerialized:string}):Promise<
+    readonly requestId:string;readonly requestDigest:string;readonly request:HistoryRequest;readonly nextSerialized:string;
+    /** Process-local focus owner; it scopes grouping, not request identity or receipt trust. */
+    readonly focusOwner?:string}):Promise<
       {readonly status:'committed'|'replayed';readonly committedRevision:number;readonly currentSerialized:string}|
-      {readonly status:'stale'|'request-conflict';readonly currentSerialized:string}
+      {readonly status:'stale'|'request-conflict'|'result-unknown';readonly currentSerialized:string}
     >;
 }
 
