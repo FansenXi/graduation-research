@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import * as commands from '../../dist/workspace-commands/src/index.js';
 import {migrateWorkspaceV2ToV3,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
+import {encodeProject,decodeProject,replaceProjectWorkspace} from '../../dist/project-files/src/index.js';
 
 const evidence=process.env.MAILUO_FUSION_EVIDENCE;
 const copy=value=>structuredClone(value);
@@ -49,6 +51,13 @@ async function save(name,value){if(evidence){await mkdir(evidence,{recursive:tru
 
 test('fusion preview, evidence and all views are one replayable history entry',async()=>{
   const initial=await fixture(),before=copy(initial),op=copy(operation);await save('input.json',initial);
+  const data=Buffer.from(JSON.stringify(initial)),attachment=Buffer.from('附件内容'),sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const manifest={format:'mailuo-project',formatVersion:1,projectId:initial.id,name:'融合合成项目',resources:[
+    {kind:'workspace',path:'workspace.json',size:data.length,sha256:sha(data)},
+    {kind:'attachment',path:'attachments/evidence.txt',size:attachment.length,sha256:sha(attachment)}]};
+  const project=await encodeProject({manifest,resources:new Map([['workspace.json',data],['attachments/evidence.txt',attachment]])});
+  const opened=await decodeProject(project);assert.deepEqual(opened.workspace,initial);
+  if(evidence)await writeFile(`${evidence}/input.mlproj`,project);
   const preview=await commands.previewRecordFusion(initial,op);await save('preview.json',commands.publicRecordFusionPreview(preview));
   assert.deepEqual(preview.blockers,[]);assert.equal(preview.canCommit,true);assert.deepEqual(initial,before);
   assert.equal(preview.branchConflicts.length,1);assert.equal(preview.relationCounts.find(x=>x.recordId==='person:a').count,3);
@@ -71,6 +80,10 @@ test('fusion preview, evidence and all views are one replayable history entry',a
   assert.deepEqual(candidate.views[1].authoredStyles,initial.views[1].authoredStyles);
   assert.deepEqual(candidate.citations[0],{...initial.citations[0],target:{kind:'record',id:'person:a'}});
   assert.deepEqual(candidate.citations[1],initial.citations[1]);assert.deepEqual(candidate.sources,initial.sources);assert.deepEqual(candidate.sourceVersions,initial.sourceVersions);
+  const output=await encodeProject(await replaceProjectWorkspace(opened,Buffer.from(JSON.stringify(candidate))));
+  const reopened=await decodeProject(output);assert.deepEqual(reopened.workspace,candidate);
+  assert.deepEqual(Buffer.from(reopened.resources.get('attachments/evidence.txt')),attachment);
+  if(evidence)await writeFile(`${evidence}/output.mlproj`,output);
   const api=commands.createWorkspaceHistoryApi();let session=await api.startWorkspaceSession('fusion',initial);
   const committed={...op,expectedPreviewSha256:preview.previewSha256};
   session=await act(api,session,'fuse',{kind:'edit',operations:[committed]});assert.deepEqual(session.workspace,candidate);
