@@ -229,6 +229,7 @@ function App(){
   const [literatureDrafts,setLiteratureDrafts]=useState<Record<string,string>>({});
   const hasLiteratureDraft=Object.values(literatureDrafts).some(value=>!!value.trim());
   const editorDraftDirty=editorDraftDirtyBase||hasLiteratureDraft;
+  const editorDraftDirtyRef=useRef(editorDraftDirty);editorDraftDirtyRef.current=editorDraftDirty;
   const canvasCreateDraftRef=useRef<CanvasCreateDraft|undefined>(undefined);
   function touchEditorDraft(){draftClock.current++;setEditorDraftRevision(draftClock.current);}
   function markEditorDraft(){touchEditorDraft();setEditorDraftDirty(true);}
@@ -315,6 +316,8 @@ function App(){
   useEffect(()=>{const onResize=()=>setNarrow(window.innerWidth<720);window.addEventListener('resize',onResize);return()=>window.removeEventListener('resize',onResize);},[]);
   const [typeId,setTypeId]=useState(''),[values,setValues]=useState<Record<string,string>>({}),[relationType,setRelationType]=useState(''),[relRoles,setRelRoles]=useState<Record<string,string[]>>({}),[relationValues,setRelationValues]=useState<Record<string,string>>({});
   const [recordDraftTarget,setRecordDraftTarget]=useState<{session:string;record:RecordEntity;values:Record<string,string>}>();
+  const recordDraftTargetRef=useRef(recordDraftTarget);recordDraftTargetRef.current=recordDraftTarget;
+  const modeRef=useRef(mode);modeRef.current=mode;
   const liveRecordGroup=useRef<LiveRecordGroup|undefined>(undefined),liveQueue=useRef<Promise<void>>(Promise.resolve());
   const [livePending,setLivePending]=useState(0);
   const invalidRecordValues=useRef(new Map<string,string>());
@@ -1944,13 +1947,24 @@ function App(){
       setNotice(`已${visible?'显示':'隐藏'}「${layerName(id)}」`);
     }catch(error){setNotice(`图层未更新：${String(error)}`);}
   }
-  function selectAuthoringLayer(id:string,options:{additive:boolean}){
+  function selectAuthoringLayer(id:string,options:{additive:boolean},discardLiterature=false){
     if(!viewScopeId||!authoredConfig||layerWorkspaceMode!=='edit'||shared||relationChoiceBusyRef.current)return;
     const target=authoredConfig.layers.find(layer=>layer.id===id);
     if(!target)return;
     if(authoringLayer?.id===id){
       if(!target.visible)setEditingReveal({viewScope:viewScopeId,layerId:id});
       return;
+    }
+    if(!discardLiterature&&!options.additive&&mode==='record'&&hasLiteratureDraft){
+      const selection=structuredClone(canvasSelectionRef.current);
+      const next=selection.filter(item=>item.nodeDisplayId&&authoredConfig.nodeDisplays.some(node=>node.id===item.nodeDisplayId&&node.layerId===id));
+      if((next.at(-1)?.recordId??'')!==selected){
+        const session=draftSession,baseline=ws;
+        requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{
+          if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current!==baseline||!sameValue(selection,canvasSelectionRef.current))return;
+          clearLiteratureDrafts();selectAuthoringLayer(id,options,true);
+        });return;
+      }
     }
     invalidateRelationChoice();
     const camera:LayerCamera|undefined=spatialControls.current&&spatialReady
@@ -2675,6 +2689,18 @@ function App(){
       return [{type:'record.upsert',expectedRevision:target.record.revision??0,value:{...target.record,fields}}];
     });
   };
+  function startNewRecord(afterLive=false,discardDraft=false){
+    const target=recordDraftTargetRef.current,session=draftSession,viewId=ws?.view.id,recordId=target?.record.id,selectedAtStart=selectedRecordRef.current;
+    if(!target||!recordId)return;
+    const stillCurrent=()=>session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&
+      latestWorkspace.current?.view.id===viewId&&modeRef.current==='record'&&selectedRecordRef.current===selectedAtStart&&recordDraftTargetRef.current?.record.id===recordId;
+    if(!afterLive&&livePending){void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(stillCurrent())startNewRecord(true,discardDraft);else setNotice('项目、视图或选中对象已变化，请重新操作。');});return;}
+    if(!stillCurrent())return;
+    if(!discardDraft&&editorDraftDirtyRef.current){
+      requestDraftAction({kind:'record',session,recordId},true,'target',()=>{if(stillCurrent())startNewRecord(true,true);else setNotice('项目、视图或选中对象已变化，请重新操作。');});return;
+    }
+    clearLiteratureDrafts();liveRecordGroup.current=undefined;setRecordDraftTarget(undefined);setValues({});clearEditorDraft();
+  }
   const editSelected=()=>{if(!selectedRecord)return;
     const record=structuredClone(selectedRecord),loaded=Object.fromEntries(Object.entries(record.fields).map(([k,v])=>[k,fieldText(v)]));
     requestDraftAction({kind:'record',session:draftSession,recordId:recordDraftTarget?.record.id},editorDraftDirty,'reload',()=>{
@@ -3551,7 +3577,7 @@ function App(){
             {currentRecord&&(literature?<FieldLiterature key={literatureKey} fieldLabel={f.label??f.id} sourceIds={literature.fields.find(item=>item.fieldId===f.id)?.sourceIds??[]} options={fieldReferences['source-reference']} disabled={projectReadOnly||shared} title={literatureDrafts[literatureKey]??''} onTitleChange={value=>changeLiteratureDraft(literatureKey,value)} onRequestClose={close=>{requestDraftAction({kind:'record',session:draftSession,recordId:currentRecord.id},!!literatureDrafts[literatureKey]?.trim(),'close',()=>{changeLiteratureDraft(literatureKey,'');close();});}} onChange={action=>editFieldLiterature(currentRecord.id,f.id,action)}/>:<p role="alert">资料文献关联包含无法识别的数据，不能修改关联。</p>)}
           </div>;
         }):<label className="field">名称<input value={values.name??''} onKeyDown={createRecordOnEnter} onChange={event=>changeRecordValues({...values,name:event.target.value})} placeholder="未命名节点"/></label>}
-        {recordDraftTarget?<button onClick={()=>{setRecordDraftTarget(undefined);setValues({});clearEditorDraft();}}>新建记录</button>:<button className="primary" onClick={()=>void createRecord()}>创建新记录</button>}
+        {recordDraftTarget?<button onClick={()=>startNewRecord()}>新建记录</button>:<button className="primary" onClick={()=>void createRecord()}>创建新记录</button>}
         {ws&&selectedRecord&&!semanticConfig&&<RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}
           recordId={selectedRecord.id} name={selectedName} position={selectedNodeDisplay&&authoredConfig?authoredConfig.nodeDisplays.find(node=>node.id===selectedNodeDisplay.nodeDisplayId)?.position:ws.view.positions[selectedRecord.id]}
           canUndo={canPanelUndo} canRedo={canPanelRedo} historyBlocked={editorDraftDirty} onDraftChange={setPositionHistoryDraft} onDraftInput={touchEditorDraft}
