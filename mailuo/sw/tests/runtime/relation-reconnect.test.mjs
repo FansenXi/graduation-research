@@ -31,7 +31,7 @@ async function cleanup(temp){const actual=await realpath(temp),root=await realpa
   assert.equal(dirname(actual).toLowerCase(),root.toLowerCase());assert.ok(basename(actual).startsWith('mailuo-reconnect-'));await rm(actual,{recursive:true,force:true});}
 const changedBranch=(w)=>w.views[0].authoredDisplay.relationDisplays[0].branches.find(b=>b.id==='recipient');
 
-test('history source lists are preserved, ordinary arrays remain subject to opaque reference checks',async()=>{
+test('declared source lists and ordinary arrays are preserved, unknown array objects remain protected',async()=>{
   const before=workspace();before.sources.push({id:'source:extra',title:'补充来源'});
   before.schema.relationTypes[0].id='history.rel.correspondence';before.relations[0].typeId='history.rel.correspondence';
   before.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'source-reference-list'});
@@ -50,6 +50,9 @@ test('history source lists are preserved, ordinary arrays remain subject to opaq
   assert.equal(missingPlan.canCommit,false);assert.ok(missingPlan.blockers.some(item=>item.message.includes('source:missing')));
   const ordinary=workspace();ordinary.schema.relationTypes[0].fields.push({id:'source_ids',dataType:'array'});
   ordinary.relations[0].fields.source_ids=['person:b'];
+  const plain=await commands.previewRelationReconnect(ordinary,{...request,targetNodeDisplayId:'node:c:letters'});
+  assert.ok(!plain.blockers.some(item=>item.kind==='opaque-relation-reference'));
+  ordinary.relations[0].fields.source_ids=[{unknown:'person:b'}];
   const blocked=await commands.previewRelationReconnect(ordinary,{...request,targetNodeDisplayId:'node:c:letters'});
   assert.equal(blocked.canCommit,false);assert.ok(blocked.blockers.some(item=>item.kind==='opaque-relation-reference'));
 });

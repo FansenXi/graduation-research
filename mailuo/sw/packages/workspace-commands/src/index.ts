@@ -34,6 +34,8 @@ export {allocateIdentityMap,rewriteDeclaredInstanceFields,rewriteRelationPartici
 export {planInstanceImport,verifyInstanceImportPlan,type InstanceImportPlan,type InstanceIdentityKind,type InstanceIdFactory} from './instance-import.js';
 export {planRelationParticipantEdit,assertNoNewInvalidRelationBranches,type ParticipantImpact,type ParticipantEditPlan} from './relation-participant-edit.js';
 import {assertNoNewInvalidRelationBranches} from './relation-participant-edit.js';
+import {planStructuralViewChange} from './structural-view-plan.js';
+export {planStructuralViewChange} from './structural-view-plan.js';
 export {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdFactory,type CopyIdKind,type SelectedLayerCopyInput,
   type SelectedLayerCopyPreview,type SelectedLayerCopyStyleEffects,type SelectedLayerCopyOptions} from './copy-selection.js';
 
@@ -58,7 +60,7 @@ type OrdinaryWorkspaceOperation = GraphOperation|ViewEditOperation|ViewStyleSetO
 export interface PendingRelationUpdateOperation {type:'relation.pending.update';id:string;expectedRevision?:number;roles?:Record<string,string[]>;fields?:Record<string,unknown>;}
 export interface NodeDeletionBatchOperation {type:'record.delete-linked.batch';items:{id:string;expectedRevision?:number}[];}
 export type WorkspaceOperation = OrdinaryWorkspaceOperation|NodeDeletionOperation|NodeDeletionBatchOperation|PendingRelationUpdateOperation;
-export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];movePreviews?:NodeDisplayMovePreview[];deletionPreviews?:ReturnType<typeof publicNodeDeletionPreview>[];blocked?:true;}
+export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];movePreviews?:NodeDisplayMovePreview[];deletionPreviews?:ReturnType<typeof publicNodeDeletionPreview>[];structuralPreviews?:{viewId:string;removed:string[];blockers:string[]}[];blocked?:true;}
 export interface PreparedContextCommit {contexts:ResearchContextDocument[];contextVersions:ResearchContextDocument[];}
 
 export const workspaceCommandContractVersion=1;
@@ -619,6 +621,21 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
     throw Error('named snapshot must be restored by the browser before editing');
   const prepared=prepareWorkspaceOperations(decoded.raw as unknown as Record<string,unknown>,raw,options,decoded);
   if(!prepared.blocked){
+    const structuralPreviews:NonNullable<PreparedWorkspace['structuralPreviews']>=[];
+    const viewIds=new Set<string>(raw.flatMap(item=>item&&typeof item==='object'&&item.type==='view.edit'&&typeof item.viewId==='string'?[item.viewId]:[]));
+    for(const viewId of viewIds){
+      const plan=planStructuralViewChange(decoded.raw as unknown as Record<string,unknown>,prepared.workspace,viewId);
+      if(!plan.removed.length)continue;
+      structuralPreviews.push({viewId,removed:plan.removed,blockers:plan.blockers});
+      if(plan.blockers.length){
+        if(options.preview)return {workspace:structuredClone(decoded.raw) as unknown as Record<string,unknown>,changes:[],structuralPreviews,blocked:true};
+        throw Error(`视图结构变更存在无法安全处理的依赖：${plan.blockers.join('；')}`);
+      }
+      const change=prepared.changes.find(item=>item.kind==='view'&&item.id===viewId);
+      const view=(prepared.workspace.views as ViewDefinition[]).find(item=>item.id===viewId);
+      if(change?.kind==='view'&&view)change.after={present:true,value:structuredClone(view)};
+    }
+    if(structuralPreviews.length)prepared.structuralPreviews=structuralPreviews;
     const relationIds=new Set(raw.flatMap(item=>item&&typeof item==='object'&&!Array.isArray(item)&&item.type==='relation.upsert'&&
       item.value&&typeof item.value==='object'&&typeof item.value.id==='string'?[item.value.id as string]:[]));
     if(relationIds.size)assertNoNewInvalidRelationBranches(decoded.raw,prepared.workspace,relationIds);

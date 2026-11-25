@@ -5,6 +5,7 @@ import type {AuthoredDisplayConfig,RelationEntity,RelationTypeDefinition} from '
 import {declaredSourceIds,sourceReferenceIssues} from '../../core-model/src/source-references.js';
 import {sameValue} from './value-equality.js';
 import {reservedWorkspaceStrings} from './copy-citation-transaction.js';
+import {opaqueDeletionReferences,opaqueFieldContainsIdentity,opaqueCitationContainsIdentity} from './deletion-opaque-references.js';
 
 type Workspace=PortablePackV2|PortablePackV3;
 export interface RelationReconnectOperation {
@@ -112,80 +113,23 @@ function opaqueStyleReferences(view:Parameters<typeof inspectAuthoredStyles>[0],
   }
   return scanScope(edge,'edge')||!scope&&scanScope(styles.node,'node');
 }
-function opaqueCitation(citation:Record<string,unknown>,ids:string[]):boolean{
-  if(unknownProperties(citation,['id','target','locator','originalLocator','history','status'],ids)||
-    unknownProperties(citation.target,['kind','id'],ids))return true;
-  const locators=[citation.locator,citation.originalLocator,...(Array.isArray(citation.history)?citation.history:[])];
-  return locators.some(locator=>object(locator)&&(
-    unknownProperties(locator,['sourceId','versionId','pageId','range','excerpt'],ids)||
-    unknownProperties(locator.range,['start','end'],ids)));
-}
-/** Conservatively split if live contexts or opaque resources refer to the relation. */
-function externallyReferenced(raw:Workspace,relationId:string):boolean{
-  if(includesIdentity(raw.contexts,relationId)||includesIdentity(raw.contextVersions,relationId)||includesIdentity(raw.organization,relationId))return true;
-  const roots=new Set(['format','formatVersion','id','schema','records','relations','sources','views','exchange','contexts','contextVersions','citations','sourceVersions','organization']);
-  if(Object.entries(raw).some(([key,value])=>!roots.has(key)&&(key===relationId||includesIdentity(value,relationId))))return true;
-  if((raw.citations??[]).some(item=>object(item)&&opaqueCitation(item,[relationId])))return true;
-  if(includesIdentity(raw.schema.presentation,relationId))return true;
-  for(const definition of [...raw.schema.recordTypes,...raw.schema.relationTypes]){
-    if(unknownProperties(definition,['id','version','label','fields','roles'],[relationId]))return true;
-    for(const field of definition.fields??[])if(unknownProperties(field,['id','label','dataType','required','defaultValue','validation','presentation'],[relationId])||
-      includesIdentity(field.presentation,relationId))return true;
-  }
-  for(const version of raw.sourceVersions??[])if(object(version)){
-    if(unknownProperties(version,['sourceId','versionId','label','pages'],[relationId]))return true;
-    if(Array.isArray(version.pages)&&version.pages.some(page=>unknownProperties(page,['pageId','text'],[relationId])))return true;
-  }
-  for(const resource of [...raw.records,...raw.relations,...raw.sources]){
-    if(!object(resource))continue;
-    const typed=text(resource.typeId)&&object(resource.fields);
-    for(const [key,value] of Object.entries(resource)){
-      if((typed?['id','typeId','schemaVersion','fields','roles','revision']:['id','name','title','note','date','url','uri','evidence_level','archive_id']).includes(key))continue;
-      if(key===relationId||includesIdentity(value,relationId))return true;
-    }
-    if(object(resource.fields)&&text(resource.typeId)){
-      const definitions='roles' in resource?raw.schema.relationTypes:raw.schema.recordTypes;
-      const type=definitions.find(item=>item.id===resource.typeId);
-      for(const field of type?.fields??[]){
-        if((field.dataType==='array'||field.dataType==='object')&&
-          includesIdentity(resource.fields[field.id],relationId))return true;
-      }
-    }
-  }
-  for(const view of raw.views){
-    for(const [key,value] of Object.entries(view)){
-      if(['id','label','positions','authoredDisplay'].includes(key))continue;
-      if(key==='authoredStyles'){
-        if(opaqueStyleReferences(view,[relationId]))return true;
-        continue;
-      }
-      if(key===relationId||includesIdentity(value,relationId))return true;
-    }
-    const inspected=inspectAuthoredDisplay(view);
-    if(inspected.status!=='authored'){
-      if(includesIdentity(view.authoredDisplay,relationId))return true;
-      continue;
-    }
-    const config=inspected.config as unknown as Record<string,unknown>;
-    for(const [key,value] of Object.entries(config)){
-      if(['format','version','layers','nodeDisplays','relationDisplays','transitions'].includes(key))continue;
-      if(key===relationId||includesIdentity(value,relationId))return true;
-    }
-    const identity=[relationId];
-    for(const layer of inspected.config.layers)if(unknownProperties(layer,['id','name','visible'],identity))return true;
-    for(const node of inspected.config.nodeDisplays)if(unknownProperties(node,['id','entityId','layerId','position','fixed'],identity)||
-      unknownProperties(node.position,['x','y'],identity))return true;
-    for(const display of inspected.config.relationDisplays){
-      if(unknownProperties(display,['id','relationId','layerId','branches'],identity))return true;
-      if(display.branches.some(branch=>unknownProperties(branch,['id','role','participantId','nodeDisplayId'],identity)))return true;
-    }
-    for(const route of inspected.config.transitions??[])if(unknownProperties(route,['id','upperNodeDisplayId','lowerNodeDisplayId'],identity))return true;
-  }
-  return false;
-}
 function citationSources(citation:Record<string,unknown>):string[]{
   return [...new Set([citation.locator,citation.originalLocator,...(Array.isArray(citation.history)?citation.history:[])]
     .flatMap(item=>object(item)&&text(item.sourceId)?[item.sourceId]:[]))];
+}
+
+/** Use the same workspace identity analysis as deletion. Other live displays are
+ * handled separately; direct citations stay with an in-place relation change. */
+function sharedExternalReferences(raw:Workspace,relationId:string):boolean{
+  const candidate=structuredClone(raw);
+  candidate.relations=candidate.relations.filter(item=>item.id!==relationId);
+  candidate.citations=candidate.citations?.filter(item=>!object(item)||!object(item.target)||item.target.kind!=='relation'||item.target.id!==relationId);
+  candidate.views=candidate.views.map(view=>{
+    const inspected=inspectAuthoredDisplay(view);if(inspected.status!=='authored')return view;
+    return {...view,authoredDisplay:{...inspected.config,relationDisplays:inspected.config.relationDisplays.filter(display=>display.relationId!==relationId)}};
+  });
+  return opaqueDeletionReferences(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,
+    new Set([relationId]),new Map(),new Set(),new Set(),'').length>0;
 }
 function replaceParticipant(relation:RelationEntity,type:RelationTypeDefinition,role:string,oldId:string,newId:string,stillShown:boolean){
   const next=structuredClone(relation),old=next.roles[role]!;
@@ -273,6 +217,8 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
       plan.blockers.push({kind:'opaque-display-reference',message:'display metadata still refers to the former endpoint'});
     if(opaqueStyleReferences(view,[fromNode.id],{displayId:display.id,layerId:display.layerId}))
       plan.blockers.push({kind:'opaque-style-reference',message:'style metadata refers to the former endpoint display'});
+    if(related.some(item=>opaqueCitationContainsIdentity(item,[fromNode.id])))
+      plan.blockers.push({kind:'opaque-citation-reference',message:'citation metadata refers to the former endpoint display'});
     plan.mode='display-only';if(op.split)plan.blockers.push({kind:'split-not-needed',message:'same-object reconnection needs no new relation'});
     plan.canCommit=!plan.blockers.length;return plan;
   }
@@ -288,8 +234,7 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
   if(unknownProperties(relation,['id','typeId','schemaVersion','roles','fields','revision','mailuoRelationCompletion'],oldIds))
     plan.blockers.push({kind:'opaque-relation-reference',message:'relation metadata refers to the former endpoint'});
   for(const field of type.fields??[]){
-    if((field.dataType==='array'||field.dataType==='object')&&
-      oldIds.some(id=>includesIdentity(relation.fields[field.id],id)))
+    if((field.dataType==='array'||field.dataType==='object')&&opaqueFieldContainsIdentity(relation.fields[field.id],oldIds))
       plan.blockers.push({kind:'opaque-relation-reference',message:`relation field ${field.id} refers to the former endpoint`});
   }
   if(rule.allowedTypes?.length&&!rule.allowedTypes.includes(newRecord.typeId))return block('target-type','target type is not allowed for this role');
@@ -301,13 +246,13 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
   if(worsened)return block('role-cardinality','reconnection cannot create or worsen a required-role shortage');
   const validation=decoded.editor.schema.validateRelation(next,snapshot.records,{allowIncomplete:raw.formatVersion==='0.5.3'});
   if(!validation.ok)return block('role-cardinality',validation.errors.join('; '));
-  const needsSplit=plan.otherDisplays.length>0||externallyReferenced(raw,relation.id);
+  const needsSplit=plan.otherDisplays.length>0||sharedExternalReferences(raw,relation.id);
   plan.mode=needsSplit?'split':'in-place';
   const counts=new Map<string,number>();
   for(const item of allCitations)if(object(item)&&text(item.id))counts.set(item.id,(counts.get(item.id)??0)+1);
   for(const item of related){
     if(needsSplit&&(!text(item.id)||counts.get(item.id)!==1))plan.blockers.push({kind:'citation-identity',message:'a related citation lacks a unique ID'});
-    if(needsSplit&&opaqueCitation(item,[...oldIds,...(text(item.id)?[item.id]:[])]))
+    if(opaqueCitationContainsIdentity(item,[...oldIds,...(needsSplit&&text(item.id)?[item.id]:[])]))
       plan.blockers.push({kind:'opaque-citation-reference',message:'citation metadata refers to the original relation or endpoint'});
   }
   if(needsSplit){

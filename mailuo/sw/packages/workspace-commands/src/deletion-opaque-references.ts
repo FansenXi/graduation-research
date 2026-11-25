@@ -2,6 +2,26 @@ import {readFieldSources} from '../../core-model/src/field-sources.js';
 /** Scan the planned result, including unknown keys, for identities that would be removed. */
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 
+/** Arrays of declared ordinary values carry no reference semantics. Objects within
+ * them remain opaque, so only those unknown structures need conservative inspection. */
+export function opaqueFieldContainsIdentity(value:unknown,ids:readonly string[]):boolean{
+  const contains=(item:unknown):boolean=>typeof item==='string'?ids.includes(item):Array.isArray(item)?item.some(contains):
+    object(item)&&Object.entries(item).some(([key,child])=>ids.includes(key)||contains(child));
+  const inspect=(item:unknown):boolean=>Array.isArray(item)?item.some(inspect):object(item)?contains(item):false;
+  return inspect(value);
+}
+
+/** Citation targets and locators have their own identity domains; only unknown
+ * metadata can carry an unrecognised link to the changing object or display. */
+export function opaqueCitationContainsIdentity(citation:Record<string,unknown>,ids:readonly string[]):boolean{
+  const contains=(item:unknown):boolean=>typeof item==='string'?ids.includes(item):Array.isArray(item)?item.some(contains):
+    object(item)&&Object.entries(item).some(([key,child])=>ids.includes(key)||contains(child));
+  const extra=(value:unknown,known:readonly string[])=>object(value)&&Object.entries(value).some(([key,item])=>!known.includes(key)&&(ids.includes(key)||contains(item)));
+  if(extra(citation,['id','target','locator','originalLocator','history','status'])||extra(citation.target,['kind','id']))return true;
+  return [citation.locator,citation.originalLocator,...(Array.isArray(citation.history)?citation.history:[])].some(locator=>object(locator)&&
+    (extra(locator,['sourceId','versionId','pageId','range','excerpt'])||extra(locator.range,['start','end'])));
+}
+
 /** These are immutable recovery resources. References inside them describe their original state. */
 function archived(path:readonly string[]):boolean{
   if(path[0]==='contextVersions')return true;
@@ -54,14 +74,25 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     const field=type.fields.find(item=>object(item)&&item.id===path[3]);
     return object(field)&&typeof field.dataType==='string'?field.dataType:undefined;
   }
+  function isArrayElementPath(path:readonly string[]):boolean{
+    const owners=candidate[path[0]!];if(!Array.isArray(owners))return false;
+    const owner=owners[Number(path[1])];if(!object(owner)||!object(owner.fields))return false;
+    let value:unknown=owner.fields[path[3]!];
+    for(const part of path.slice(4)){
+      if(!Array.isArray(value)||!/^(0|[1-9]\d*)$/.test(part))return false;
+      value=value[Number(part)];
+    }
+    return true;
+  }
   function knownTextOrScopedIdentity(path:readonly string[],isKey:boolean,id:string):boolean{
     if(!isKey&&/^records\/\d+\/mailuoFieldSources\/fields\/\d+\/(fieldId|sourceIds\/\d+)$/.test(path.join('/'))&&Array.isArray(candidate.records)&&object(candidate.schema)&&Array.isArray(candidate.schema.recordTypes)){
       const record=candidate.records[Number(path[1])];
       const type=object(record)?candidate.schema.recordTypes.find(item=>object(item)&&item.id===record.typeId):undefined;
       if(object(record)&&object(type)&&Array.isArray(type.fields)&&readFieldSources(record.mailuoFieldSources,type.fields as any))return true;
     }
-    if(!isKey&&path.length===5&&['records','relations'].includes(path[0]??'')&&path[2]==='fields'&&
-      /^(0|[1-9]\d*)$/.test(path[4]??'')&&declaredField(path.slice(0,4))==='source-reference-list')return true;
+    if(!isKey&&path.length>=5&&['records','relations'].includes(path[0]??'')&&path[2]==='fields'&&
+      isArrayElementPath(path)&&
+      ['array','source-reference-list'].includes(declaredField(path.slice(0,4))??''))return true;
     const field=declaredField(path);
     if(field){
       if(isKey)return true; // This is a declared field name, not an object reference.

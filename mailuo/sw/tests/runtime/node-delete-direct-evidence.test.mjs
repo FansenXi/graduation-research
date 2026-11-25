@@ -155,7 +155,10 @@ test('a declared source_ids item is a source even when its ID matches the remove
   const after=(await commands.stageNodeDeletionV3(before,plan)).workspace;
   assert.deepEqual(after.relations[0].fields.source_ids,['source:letter']);assert.deepEqual(after.sources,before.sources);
   assert.deepEqual(commands.undoNodeDeletion(after,(await commands.stageNodeDeletionV3(before,plan)).history),before);
-  const opaque=structuredClone(input);opaque.relations[0].fields.tags=['source:letter'];
+  const ordinary=structuredClone(input);ordinary.relations[0].fields.tags=['source:letter'];
+  const ordinaryPlan=await commands.previewNodeDeletionV3(await migrateWorkspaceV2ToV3(ordinary),operation);
+  assert.equal(ordinaryPlan.canCommit,true,JSON.stringify(ordinaryPlan.blockers));
+  const opaque=structuredClone(input);opaque.relations[0].fields.tags=[{unknown:'source:letter'}];
   const blocked=await commands.previewNodeDeletionV3(await migrateWorkspaceV2ToV3(opaque),operation);
   assert.equal(blocked.canCommit,false);assert.ok(blocked.blockers.some(item=>item.kind==='opaque-resource'&&item.resource.includes('fields.tags')));
 });

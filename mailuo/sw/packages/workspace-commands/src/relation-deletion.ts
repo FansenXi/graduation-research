@@ -1,11 +1,10 @@
 import {decodeWorkspaceV3} from '../../package-io/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
-import type {AuthoredStylesConfig} from '../../core-model/src/index.js';
+import {AUTHORED_DISPLAY_KEY,ViewEditor,inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 import {declaredSourceIds} from '../../core-model/src/source-references.js';
 import {assertDeletionReferences} from './deletion-references.js';
 import {opaqueDeletionReferences} from './deletion-opaque-references.js';
-import {supportsExistingLayerStyleCopy} from './copy-style-safety.js';
 import {sameValue} from './value-equality.js';
+import {planStructuralViewChange} from './structural-view-plan.js';
 import {requireJsonValue} from './versioned-batch.js';
 
 export type RelationDeletionOperation =
@@ -79,17 +78,6 @@ export async function previewRelationDeletion(input:unknown,operation:RelationDe
     removedByView.set(view.id,new Set([...ids,...branches]));
     const edits:{type:'view.setting';key:string;value:unknown}[]=[{type:'view.setting',key:AUTHORED_DISPLAY_KEY,
       value:{...inspected.config,relationDisplays:inspected.config.relationDisplays.filter(d=>!ids.has(d.id))}}];
-    const styles=inspectAuthoredStyles(view);
-    if(styles.status==='authored'){
-      for(const style of styles.config.edge?.displays??[])if(ids.has(style.displayId)){
-        const selected:AuthoredStylesConfig={format:'mailuo-authored-styles',version:1,edge:{displays:[style]}};
-        if(!supportsExistingLayerStyleCopy(selected))block('opaque-style','display style contains unrecognized metadata',`${view.id}/${style.displayId}`);
-      }
-      if(styles.config.edge?.displays){
-        const next={...styles.config,edge:{...styles.config.edge,displays:styles.config.edge.displays.filter(s=>!ids.has(s.displayId))}};
-        if(!sameValue(next,styles.config))edits.push({type:'view.setting',key:AUTHORED_STYLES_KEY,value:next});
-      }
-    }else if(Object.hasOwn(view,AUTHORED_STYLES_KEY))block('unsupported-style','cannot safely inspect display styles',view.id);
     const viewEditor=new ViewEditor(view);viewEditor.transact(edits,graph);
     candidate.views=candidate.views.map(v=>v.id===view.id?viewEditor.view:v);
     changes.push({kind:'view',id:view.id,before:{present:true,value:structuredClone(view)},after:{present:true,value:structuredClone(viewEditor.view)}});
@@ -117,16 +105,16 @@ export async function previewRelationDeletion(input:unknown,operation:RelationDe
     for(const c of citations)changes.push({kind:'citation',id:c.id,before:{present:true,value:structuredClone(c)},after:{present:false}});
   }
   const removedEntities=new Set(local?[]:[relationId]),removedCitations=new Set(local?[]:citationIds);
+  for(const viewId of removedByView.keys()){
+    const plan=planStructuralViewChange(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,viewId);
+    for(const message of plan.blockers)block('opaque-reference',message);
+    const change=changes.find(item=>(item as any).kind==='view'&&(item as any).id===viewId) as any;
+    const view=candidate.views.find(item=>item.id===viewId);if(change&&view)change.after.value=structuredClone(view);
+  }
   const nonBranch=new Set([...allDisplayIds,...removedEntities,...removedCitations]);
   for(const resource of opaqueDeletionReferences(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,
     removedEntities,removedByView,allBranchIds,nonBranch,'',removedCitations))
     block('opaque-reference','remaining resource references removed identity',resource);
-  if(!local&&Array.isArray(raw.contextVersions)){
-    const archived={...candidate,contexts:raw.contextVersions};
-    for(const resource of opaqueDeletionReferences(raw as unknown as Record<string,unknown>,archived as unknown as Record<string,unknown>,
-      removedEntities,new Map(),new Set(),new Set([relationId,...removedCitations]),'',removedCitations))
-      if(resource.startsWith('workspace.contexts.'))block('archived-reference','archived context references the relation',resource.replace('workspace.contexts.','workspace.contextVersions.'));
-  }
   if(!blockers.length)await decodeWorkspaceV3(JSON.stringify(candidate));
   if(!sameValue(input,captured)||!sameValue(operation,op))throw Error('relation deletion input changed');
   return {operation:op,previewSha256,relationId,displays,citationIds:local?[]:citationIds,preservedSourceIds,missingSourceIds,
