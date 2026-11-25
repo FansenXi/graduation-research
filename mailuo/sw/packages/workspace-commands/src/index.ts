@@ -35,7 +35,7 @@ export {allocateIdentityMap,rewriteDeclaredInstanceFields,rewriteRelationPartici
 export {planInstanceImport,verifyInstanceImportPlan,type InstanceImportPlan,type InstanceIdentityKind,type InstanceIdFactory} from './instance-import.js';
 export {planRelationParticipantEdit,assertNoNewInvalidRelationBranches,type ParticipantImpact,type ParticipantEditPlan} from './relation-participant-edit.js';
 import {assertNoNewInvalidRelationBranches} from './relation-participant-edit.js';
-import {planStructuralViewChange,StructuralDependencyError} from './structural-view-plan.js';
+import {planStructuralViewChange,StructuralDependencyError,workspaceStartingViews} from './structural-view-plan.js';
 export {planStructuralViewChange,StructuralDependencyError} from './structural-view-plan.js';
 export type {StructuralDependencyImpact} from './structural-view-plan.js';
 export {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdFactory,type CopyIdKind,type SelectedLayerCopyInput,
@@ -717,7 +717,7 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
     op.type==='view.edit'||op.type==='view.style.set'||op.type==='view.style.clear'||op.type==='view.style.rule.set'||op.type==='view.style.rule.remove');
   if(viewOperations.length){
     const implicit=views.length===0;
-    const startingViews=implicit?[{id:'default',positions:{}}]:views;
+    const startingViews=workspaceStartingViews(views);
     const viewEditors=new Map(startingViews.map(view=>[view.id,new ViewEditor(view)]));
     const touched=new Set<string>();
     for(const op of viewOperations){

@@ -22,10 +22,17 @@ const lost=<T>(before:readonly T[],after:readonly T[],key:(v:T)=>string)=>{
   const retained=new Set(after.map(key));return before.filter(item=>!retained.has(key(item)));
 };
 
+/** An empty workspace has one implicit view until its first view edit. */
+export function workspaceStartingViews(views:readonly ViewDefinition[]):readonly ViewDefinition[]{
+  return views.length?views:[{id:'default',positions:{}}];
+}
+
 /** A workspace-level plan for identities removed by a view edit. The caller publishes
  * the returned candidate and history together; the view engine remains workspace agnostic. */
 export function planStructuralViewChange(before:Json,candidate:Json,viewId:string){
-  const original=(before.views as ViewDefinition[]).find(v=>v.id===viewId),target=(candidate.views as ViewDefinition[]).find(v=>v.id===viewId);
+  const beforeViews=before.views as ViewDefinition[],candidateViews=candidate.views as ViewDefinition[];
+  const original=workspaceStartingViews(beforeViews).find(v=>v.id===viewId);
+  const target=(beforeViews.length?candidateViews:workspaceStartingViews(candidateViews)).find(v=>v.id===viewId);
   if(!original||!target)throw Error('view no longer exists');
   const old=inspectAuthoredDisplay(original),next=inspectAuthoredDisplay(target);
   if(old.status==='authored'&&next.status!=='authored')return {candidate,removed:[viewId],bindings:[],blockers:['作者图层数据不能替换为无法识别的结构']};
