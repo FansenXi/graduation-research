@@ -54,6 +54,7 @@ import {CanvasNodeNameEditor} from './CanvasNodeNameEditor';
 import {LayerCopyPanel} from './LayerCopyPanel';
 import {RecordFusionPanel} from './RecordFusionPanel';
 import {previewRecordFusion,publicRecordFusionPreview} from '../../../packages/workspace-commands/src/index.js';
+import {similarRecordNames} from './record-similarity';
 import {decodeWorkspaceV3} from '../../../packages/package-io/src/index.js';
 import {readRecordSeparation} from '../../../packages/workspace-commands/src/record-separation.js';
 import {CutPastePanel} from './CutPastePanel';
@@ -3088,7 +3089,7 @@ function App(){
     let separated:string[][];try{separated=readRecordSeparation((ws.exchangeState?.raw as Record<string,unknown>|undefined)?.mailuoRecordSeparation,new Set(snapshot.records.keys()))??[];}catch{return [];}
     return authoredConfig.nodeDisplays.filter(node=>{if(node.layerId!==current.layerId||node.entityId===current.entityId)return false;
       if(separated.some(pair=>pair.includes(current.entityId)&&pair.includes(node.entityId)))return false;
-      const other=getName(snapshot.records.get(node.entityId),ws.presentation).trim().toLocaleLowerCase();return !!other&&(name.includes(other)||other.includes(name));});
+      const other=getName(snapshot.records.get(node.entityId),ws.presentation);return similarRecordNames(name,other);});
   })();
   const similarGroups=[...new Set(similarDisplays.map(node=>node.entityId))].map(id=>({id,displays:similarDisplays.filter(node=>node.entityId===id)}));
   const canPanelUndo=!!ws&&(usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canUndo:ws.viewEditor.canUndo);

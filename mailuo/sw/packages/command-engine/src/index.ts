@@ -21,7 +21,7 @@ export function cloneSnapshot(s:GraphSnapshot):GraphSnapshot{return {records:new
 export function blankSnapshot():GraphSnapshot {return {records:new Map(),relations:new Map(),sources:new Map(),revision:0};}
 function checkFieldReferences(snapshot:GraphSnapshot,kind:'record'|'relation',entity:RecordEntity|RelationEntity,fields:readonly FieldDefinition[],checkSources:boolean){
   for(const field of fields){
-    const value=entity.fields[field.id];
+    const value=Object.hasOwn(entity.fields,field.id)?entity.fields[field.id]:undefined;
     if(value===null||value===undefined||value==='')continue;
     if(field.dataType==='record-reference'&&!snapshot.records.has(String(value))){
       throw Error(`${kind} ${entity.id}: dangling reference ${field.id}: ${value}`);

@@ -11,7 +11,7 @@ export function sourceReferenceKind(field:FieldDefinition):'single'|'list'|undef
 export function declaredSourceIds(fields:Record<string,unknown>,definitions:readonly FieldDefinition[]):string[] {
   const ids:string[]=[];
   for(const field of definitions){
-    const value=fields[field.id],kind=sourceReferenceKind(field);
+    const value=Object.hasOwn(fields,field.id)?fields[field.id]:undefined,kind=sourceReferenceKind(field);
     if(kind==='single'&&typeof value==='string'&&value.trim())ids.push(value);
     if(kind==='list'&&Array.isArray(value))for(const id of value)if(typeof id==='string'&&id.trim())ids.push(id);
   }
@@ -22,7 +22,7 @@ export function declaredSourceIds(fields:Record<string,unknown>,definitions:read
 export function sourceReferenceIssues(fields:Record<string,unknown>,definitions:readonly FieldDefinition[],sources:ReadonlyMap<string,unknown>):string[] {
   const issues:string[]=[];
   for(const field of definitions){
-    const kind=sourceReferenceKind(field),value=fields[field.id];
+    const kind=sourceReferenceKind(field),value=Object.hasOwn(fields,field.id)?fields[field.id]:undefined;
     if(!kind||value===undefined||value===null||kind==='single'&&value==='')continue;
     if(kind==='list'&&!Array.isArray(value)){issues.push(`${field.id}: 来源列表格式无效`);continue;}
     const values=kind==='list'?value as unknown[]:[value];

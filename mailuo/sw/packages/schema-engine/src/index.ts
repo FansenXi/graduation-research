@@ -69,7 +69,7 @@ export class SchemaRegistry {
       const known={format:'mailuo-field-sources',version:1,fields:Array.isArray(data.fields)?data.fields.map(entry=>entry&&typeof entry==='object'&&!Array.isArray(entry)?{fieldId:(entry as any).fieldId,sourceIds:(entry as any).sourceIds}:entry):data.fields};
       if(!readFieldSources(known,t.fields))errors.push('invalid field sources');
     }
-    for(const f of t.fields)errors.push(...fieldErrors(f,record.fields[f.id]));
+    for(const f of t.fields)errors.push(...fieldErrors(f,Object.hasOwn(record.fields,f.id)?record.fields[f.id]:undefined));
     const allowed=new Set(t.fields.map(f=>f.id));
     for(const id of Object.keys(record.fields))if(!allowed.has(id))errors.push(`undeclared field ${id}`);
     return {ok:!errors.length,errors};
@@ -80,7 +80,7 @@ export class SchemaRegistry {
     if(!rel.roles||typeof rel.roles!=='object'||Array.isArray(rel.roles))return {ok:false,errors:[...errors,'invalid relation roles']};
     const missing:RelationCompletion['missing']=[];
     for(const [role,rule] of Object.entries(type.roles)){
-      const ids=rel.roles[role]??[];
+      const ids=Object.hasOwn(rel.roles,role)?rel.roles[role]:[];
       if(!Array.isArray(ids)){errors.push(`${role}: invalid participants`);continue;}
       if(ids.length<rule.min)missing.push({role,minimum:rule.min,actual:ids.length});
       if(rule.max!==undefined&&ids.length>rule.max)errors.push(`${role}: wrong cardinality`);
@@ -103,8 +103,8 @@ export class SchemaRegistry {
         });
       if(!valid)errors.push('invalid or inconsistent relation completion marker');
     }
-    for(const role of Object.keys(rel.roles))if(!type.roles[role])errors.push(`unexpected role ${role}`);
-    for(const f of type.fields??[])errors.push(...fieldErrors(f,rel.fields[f.id]));
+    for(const role of Object.keys(rel.roles))if(!Object.hasOwn(type.roles,role))errors.push(`unexpected role ${role}`);
+    for(const f of type.fields??[])errors.push(...fieldErrors(f,Object.hasOwn(rel.fields,f.id)?rel.fields[f.id]:undefined));
     const allowed=new Set((type.fields??[]).map(f=>f.id));
     for(const id of Object.keys(rel.fields))if(!allowed.has(id))errors.push(`undeclared relation field ${id}`);
     return {ok:!errors.length,errors};
