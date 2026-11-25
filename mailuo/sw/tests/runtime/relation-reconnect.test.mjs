@@ -113,7 +113,12 @@ test('split identities cannot bind pre-existing dangling displays or opaque cita
   const collision=workspace(),op={...request,targetNodeDisplayId:'node:c:letters',
     split:{relationId:'new:shared',citationIds:[{oldId:'citation:r',newId:'new:shared'}]}};
   const plan=await commands.previewRelationReconnect(collision,op);
-  assert.equal(plan.canCommit,false);assert.ok(plan.blockers.some(item=>/reserved|conflict/.test(item.kind)));
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));
+  const changed=await commands.stageRelationReconnect(collision,plan);
+  assert.ok(changed.workspace.relations.some(item=>item.id==='new:shared'));
+  assert.ok(changed.workspace.citations.some(item=>item.id==='new:shared'&&item.target.id==='new:shared'));
+  assert.deepEqual(await commands.undoRelationReconnect(changed.workspace,changed.history),collision);
+  assert.deepEqual(await commands.redoRelationReconnect(collision,changed.history),changed.workspace);
 });
 
 test('an unshared relation changes its role in place while its citation identity is retained',async()=>{

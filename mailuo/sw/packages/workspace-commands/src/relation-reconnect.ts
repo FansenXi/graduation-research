@@ -4,7 +4,7 @@ import {AUTHORED_DISPLAY_KEY,ViewEditor,diagnoseAuthoredDisplay,inspectAuthoredD
 import type {AuthoredDisplayConfig,RelationEntity,RelationTypeDefinition} from '../../core-model/src/index.js';
 import {declaredSourceIds,sourceReferenceIssues} from '../../core-model/src/source-references.js';
 import {sameValue} from './value-equality.js';
-import {reservedWorkspaceStrings} from './copy-citation-transaction.js';
+import {createIdentityReservations} from './identity-reservations.js';
 import {opaqueDeletionReferences,opaqueFieldContainsIdentity,opaqueCitationContainsIdentity} from './deletion-opaque-references.js';
 import {analyzeRetainedBindings} from './structural-binding-analysis.js';
 
@@ -232,11 +232,11 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
     }
     if(!op.split)plan.blockers.push({kind:'split-required',message:'the relation is shared; supply a new relation and citation IDs'});
     else{
-      const reserved=reservedWorkspaceStrings(raw);
-      if(reserved.has(op.split.relationId))plan.blockers.push({kind:'relation-id-reserved',message:'new relation ID is already used or referenced in the workspace'});
+      const reservations=createIdentityReservations(raw);
+      if(reservations.has('relation',op.split.relationId))plan.blockers.push({kind:'relation-id-reserved',message:'new relation ID is already used or referenced in the workspace'});
       const oldIds=related.flatMap(item=>text(item.id)?[item.id]:[]),newIds=op.split.citationIds.map(item=>item.newId);
       if(mapping.size!==op.split.citationIds.length||mapping.size!==oldIds.length||oldIds.some(id=>!mapping.has(id))||
-        new Set(newIds).size!==newIds.length||newIds.some(id=>reserved.has(id)||id===op.split!.relationId))
+        new Set(newIds).size!==newIds.length||newIds.some(id=>reservations.has('citation',id)))
         plan.blockers.push({kind:'citation-id-reserved',message:'supply one distinct unreferenced citation ID for each related citation'});
     }
   }else if(op.split)plan.blockers.push({kind:'split-not-needed',message:'this relation has no other live display or reference'});

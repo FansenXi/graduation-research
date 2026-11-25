@@ -7,7 +7,7 @@ import {supportsExistingLayerStyleCopy} from './copy-style-safety.js';
 import {analyzeSelectedDisplays} from './selection-facts.js';
 
 export type CopyIdKind='node-display'|'relation'|'relation-display'|'branch'|'transition'|'node-style-rule'|'edge-style-rule';
-export type CopyIdFactory=(kind:CopyIdKind,originalId:string)=>string;
+export type CopyIdFactory=(kind:CopyIdKind,originalId:string,scope?:{displayId:string})=>string;
 export interface SelectedLayerCopyOptions {allowIncompleteRelationCopy?:boolean;}
 export interface SelectedLayerCopyInput {
   selectedNodeDisplayIds:string[];
@@ -121,10 +121,13 @@ function planSelection(view:ViewDefinition,graph:GraphSnapshot,
     'node-style-rule':new Set(styles?.node?.rules?.map(item=>item.id)),
     'edge-style-rule':new Set(styles?.edge?.rules?.map(item=>item.id)),
   };
-  const nextId=(kind:CopyIdKind,original:string)=>{
-    const value=createId(kind,original);
-    if(typeof value!=='string'||!value.trim()||used[kind].has(value))throw Error(`invalid or duplicate ${kind} ID`);
-    used[kind].add(value);return value;
+  const branchScopes=new Map<string,Set<string>>();
+  const nextId=(kind:CopyIdKind,original:string,displayId?:string)=>{
+    let occupied=used[kind];
+    if(kind==='branch'&&!historical&&displayId){occupied=branchScopes.get(displayId)??new Set<string>();branchScopes.set(displayId,occupied);}
+    const value=createId(kind,original,displayId?{displayId}:undefined);
+    if(typeof value!=='string'||!value.trim()||occupied.has(value))throw Error(`invalid or duplicate ${kind} ID`);
+    occupied.add(value);return value;
   };
   const newNodes:AuthoredViewNodeDisplay[]=[],nodes:SelectedLayerCopyPreview['nodes']=[],nodeMap=new Map<string,string>();
   const conflicts:SelectedLayerCopyConflict[]=[];
@@ -208,7 +211,7 @@ function planSelection(view:ViewDefinition,graph:GraphSnapshot,
       :{type:'relation.upsert',value:{...relationCopy,id:newRelationId}});
     relationDisplays.push({...structuredClone(display),id:newDisplayId,relationId:newRelationId,layerId:relationTarget,
       branches:display.branches.map(branch=>{
-        const id=nextId('branch',branch.id);branchMap.set(JSON.stringify([display.id,branch.id]),id);
+        const id=nextId('branch',branch.id,newDisplayId);branchMap.set(JSON.stringify([display.id,branch.id]),id);
         return {...structuredClone(branch),id,nodeDisplayId:nodeMap.get(branch.nodeDisplayId)!};
       })});
     relations.push({sourceDisplayId:display.id,sourceRelationId:relation.id,newRelationId,newDisplayId});

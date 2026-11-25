@@ -4,9 +4,10 @@ import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,ViewEditor} from '..
 import {planSelectedLayerCopy,replayPublishedSelectionV1,stageSelectedLayerCopy,type CopyIdKind,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from './copy-selection.js';
 import {sameValue} from './value-equality.js';
 import {sourceReferenceIssues} from '../../core-model/src/source-references.js';
+import {createIdentityReservations,type AllocatedIdentityKind} from './identity-reservations.js';
 
 export type CitationCopyIdKind=CopyIdKind|'citation';
-export type CitationCopyIdFactory=(kind:CitationCopyIdKind,originalId:string)=>string;
+export type CitationCopyIdFactory=(kind:CitationCopyIdKind,originalId:string,scope?:{displayId:string})=>string;
 export type VersionedCopyWorkspace=PortablePackV2|PortablePackV3;
 export type CitationPreservingCopyRequest=Omit<SelectedLayerCopyInput,'citations'>&{viewId:string};
 export interface CitationCopyMapping {sourceCitationId:string;newCitationId:string;sourceRelationId:string;newRelationId:string;}
@@ -78,16 +79,6 @@ function isNamedSnapshot(workspace:VersionedCopyWorkspace):boolean{
     (marker as {format?:unknown}).format==='mailuo-local-snapshot-session';
 }
 
-/** Unrecognized data can still contain identity references; reserve exact strings and keys. */
-export function reservedWorkspaceStrings(value:unknown,result=new Set<string>()):Set<string>{
-  if(typeof value==='string')result.add(value);
-  else if(Array.isArray(value))for(const item of value)reservedWorkspaceStrings(item,result);
-  else if(value&&typeof value==='object')for(const [key,item] of Object.entries(value)){
-    result.add(key);reservedWorkspaceStrings(item,result);
-  }
-  return result;
-}
-
 /**
  * Plan a same-workspace copy with the complete versioned citation resources.
  * Legacy callers keep their existing citation guard; only this transaction
@@ -105,20 +96,19 @@ async function buildCopyPlan(workspace:VersionedCopyWorkspace,request:CitationPr
   const capturedWorkspace=structuredClone(workspace),capturedRequest=structuredClone(request);
   const decoded=await validatedWorkspace(capturedWorkspace),view=decoded.views.find(item=>item.id===capturedRequest.viewId);
   if(!view)throw Error(`view ${capturedRequest.viewId} not found`);
-  const reserved=reservedWorkspaceStrings(decoded.raw);
+  const reservations=createIdentityReservations(decoded.raw);
+  const reserve=(kind:AllocatedIdentityKind,id:string,displayId?:string)=>reservations.reserve(kind,id,{viewId:view.id,displayId});
   if(Array.isArray(capturedRequest.targets))for(const target of capturedRequest.targets){
     const id=target?.newLayer?.id;
     if(typeof id==='string'){
-      if(reserved.has(id))throw Error('invalid or duplicate target layer ID (reserved)');
-      reserved.add(id);
+      if(!reserve('layer',id))throw Error('invalid or duplicate target layer ID (reserved)');
     }
   }
   const allocations:Allocation[]=[];
-  const allocate=(kind:CitationCopyIdKind,originalId:string)=>{
-    const id=createId(kind,originalId);
+  const allocate=(kind:CitationCopyIdKind,originalId:string,scope?:{displayId:string})=>{
+    const id=createId(kind,originalId,scope);
     if(typeof id!=='string'||!id.trim())throw Error(`invalid ${kind} ID`);
-    if(reserved.has(id))throw Error(`duplicate ${kind} ID (reserved) ${id}`);
-    reserved.add(id);
+    if(!reserve(kind,id,scope?.displayId))throw Error(`duplicate ${kind} ID (reserved) ${id}`);
     allocations.push({kind,originalId,id});return id;
   };
   const {viewId:_,...copyInput}=capturedRequest;
