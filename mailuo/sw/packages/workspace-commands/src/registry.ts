@@ -111,6 +111,11 @@ export const viewCommandRegistry={
     id:identifier,targetLayerId:identifier,x:{type:'number'},y:{type:'number'},expectedEntityId:identifier,
     duplicate:{const:'keep-both'},removeTransitions:{type:'array',items:identifier,uniqueItems:true},
   }),
+  'node-displays.move':operation('node-displays.move','Move selected node displays together against their final arrangement.', ['items'],{
+    items:{type:'array',minItems:1,items:{type:'object',required:['type','id','targetLayerId','x','y'],additionalProperties:false,properties:{
+      type:{const:'node-display.move'},id:identifier,targetLayerId:identifier,x:{type:'number'},y:{type:'number'},expectedEntityId:identifier,
+      duplicate:{const:'keep-both'},removeTransitions:{type:'array',items:identifier,uniqueItems:true}}}},
+  }),
   'layer.move':operation('layer.move','Move a layer to a zero-based position in this view.', ['id','index'],{id:identifier,index:revision}),
   'layer.depth.set':operation('layer.depth.set','Set a layer depth in world units in a validated V3 workspace.', ['id','depth'],{id:identifier,depth:{type:'number'}}),
   'layer.remove':operation('layer.remove','Remove a layer and its displays, including branches that reference its node displays. Shared records and relations remain.', ['id'],{id:identifier}),

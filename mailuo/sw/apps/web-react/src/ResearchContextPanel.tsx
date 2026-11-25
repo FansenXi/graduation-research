@@ -406,7 +406,10 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
       const next=previous?documents.map(item=>item===previous?candidate:item):[...documents,candidate];
       await onSave(parseResearchContextDocuments(next,contextReferences(snapshot)));
       onChoose(candidate.context.id);setDraft(undefined);setStructured(undefined);draftBaseline.current=undefined;draftOwner.current=undefined;setError('');
-    }catch(e){setError(String(e));}finally{saveInFlight.current=false;setSaving(false);}
+    }catch(e){
+      const message=String(e),missing=version&&/references missing relation\s+([^\s]+)/.exec(message);
+      setError(missing?`历史版本引用的关系 ${missing[1]} 已不存在，请先处理该关系，或取消恢复。`:message);
+    }finally{saveInFlight.current=false;setSaving(false);}
   }
   async function restore(direction:'undo'|'redo'){
     if(saving)return;

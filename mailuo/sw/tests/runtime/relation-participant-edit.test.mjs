@@ -51,16 +51,22 @@ test('missing and multiple positions need explicit choices; removed styles are l
   assert.equal(view.authoredStyles.edge.displays[1].branches.find(b=>b.branchId==='recipient').style.widthPx,6);
 });
 
-test('optional removal is confirmed and unsafe unknown branch extensions are protected',async()=>{
+test('optional removal keeps deleted-unit extensions in history and protects surviving references',async()=>{
   const before=await initial(),update=structuredClone(before.relations[0]);update.roles.author=[];
   const plan=commands.planRelationParticipantEdit(before,update);assert.equal(plan.impacts.length,2);assert.ok(plan.impacts.every(i=>i.kind==='remove'));
   const after=(await commands.prepareWorkspaceBatchV3(before,plan.operations)).workspace;
   for(const display of after.views[0].authoredDisplay.relationDisplays)assert.equal(display.branches.some(b=>b.id==='author'),false);
   for(const style of after.views[0].authoredStyles.edge.displays)assert.equal(style.branches.some(b=>b.branchId==='author'),false);
   const unsafe=structuredClone(before);unsafe.views[0].authoredDisplay.relationDisplays[0].branches.find(b=>b.id==='author').extension={keep:true};
-  assert.throws(()=>commands.planRelationParticipantEdit(unsafe,update),/未知扩展/);
+  const removed=commands.planRelationParticipantEdit(unsafe,update);assert.equal(removed.ready,true);
+  const deleted=(await commands.prepareWorkspaceBatchV3(unsafe,removed.operations)).workspace;
+  assert.equal(deleted.views[0].authoredDisplay.relationDisplays[0].branches.some(b=>b.id==='author'),false);
+  unsafe.views[0].vendor={branch:'author'};assert.throws(()=>commands.planRelationParticipantEdit(unsafe,update),error=>
+    error instanceof commands.StructuralDependencyError&&error.code==='workspace-structural-dependency'&&error.impact==='removal'&&error.diagnostics.some(item=>item.includes('vendor')));
   const unsafeStyle=structuredClone(before);unsafeStyle.views[0].authoredStyles.edge.displays[0].branches.find(b=>b.branchId==='author').style.extension={keep:true};
-  assert.throws(()=>commands.planRelationParticipantEdit(unsafeStyle,update),/未知扩展/);
+  const removedStyle=commands.planRelationParticipantEdit(unsafeStyle,update);assert.equal(removedStyle.ready,true);
+  assert.equal((await commands.prepareWorkspaceBatchV3(unsafeStyle,removedStyle.operations)).workspace.views[0].authoredStyles.edge.displays[0].branches.some(b=>b.branchId==='author'),false);
+  unsafeStyle.views[0].vendor={branch:'author'};assert.throws(()=>commands.planRelationParticipantEdit(unsafeStyle,update),/扩展/);
   const lastBranch=structuredClone(before);
   lastBranch.views[0].authoredDisplay.relationDisplays[0].branches=lastBranch.views[0].authoredDisplay.relationDisplays[0].branches.filter(b=>b.id==='author');
   const lastPlan=commands.planRelationParticipantEdit(lastBranch,update);
@@ -77,4 +83,32 @@ test('unchanged old invalid branch is not introduced by an unrelated relation up
   const after=await commands.prepareWorkspaceBatchV3(before,[{type:'relation.upsert',expectedRevision:0,value:update}]);
   assert.equal(after.workspace.relations[0].fields.alias,'更新');
   assert.equal(after.workspace.views[0].authoredDisplay.relationDisplays[0].branches.find(b=>b.id==='recipient').participantId,'person:c');
+});
+
+test('retained binding uses the same unknown-reference analysis for planning and workspace commands',async()=>{
+  const initialWorkspace=await initial(),update=draft(initialWorkspace);
+  const operations=w=>{const display=structuredClone(w.views[0].authoredDisplay);for(const item of display.relationDisplays)for(const branch of item.branches)
+    if(branch.role==='recipient'&&branch.participantId==='person:b'){branch.participantId='person:c';branch.nodeDisplayId=branch.nodeDisplayId.replace('node:b:','node:c:');}
+    return [{type:'relation.upsert',expectedRevision:0,value:update},{type:'view.edit',viewId:w.views[0].id,operations:[{type:'view.setting',key:'authoredDisplay',value:display}]}];};
+  const unrelated=structuredClone(initialWorkspace);unrelated.views[0].authoredDisplay.relationDisplays[0].branches.find(b=>b.id==='recipient').vendor={note:'作者说明'};
+  const plan=commands.planRelationParticipantEdit(unrelated,update),planned=(await commands.prepareVersionedWorkspaceBatch(unrelated,plan.operations)).workspace;
+  const direct=(await commands.prepareVersionedWorkspaceBatch(unrelated,operations(unrelated))).workspace;
+  assert.deepEqual(planned,direct);assert.deepEqual(direct.views[0].authoredDisplay.relationDisplays[0].branches.find(b=>b.id==='recipient').vendor,{note:'作者说明'});
+  const altered=operations(unrelated);delete altered[1].operations[0].value.relationDisplays[0].branches.find(b=>b.id==='recipient').vendor;
+  await assert.rejects(commands.prepareVersionedWorkspaceBatch(unrelated,altered),/不能在重绑定时被静默改写/);
+  for(const modify of [
+    w=>{w.views[0].authoredDisplay.relationDisplays[0].branches.find(b=>b.id==='recipient').vendor={prior:'person:b'}},
+    w=>{w.views[0].authoredStyles.edge.displays[0].branches.find(b=>b.branchId==='recipient').style.vendor={prior:'node:b:letters'}},
+    w=>{w.views[0].vendor={relation:'relation:letter',branch:'recipient',participant:'person:b',display:'node:b:letters'}}
+  ]){
+    const w=structuredClone(initialWorkspace);modify(w);const before=structuredClone(w);
+    const structured=error=>error instanceof commands.StructuralDependencyError&&error.code==='workspace-structural-dependency'&&error.impact==='binding'&&error.diagnostics.length>0;
+    assert.throws(()=>commands.planRelationParticipantEdit(w,update),structured);
+    await assert.rejects(commands.prepareVersionedWorkspaceBatch(w,operations(w)),structured);assert.deepEqual(w,before);
+  }
+  const plain=structuredClone(initialWorkspace);plain.schema.relationTypes[0].fields.push({id:'memo',dataType:'string'},{id:'items',dataType:'array'});
+  plain.relations[0].fields.memo='person:b';plain.relations[0].fields.items=[['relation:letter','person:b','node:b:letters']];
+  const ordinaryUpdate=draft(plain);assert.equal(commands.planRelationParticipantEdit(plain,ordinaryUpdate).ready,true);
+  plain.sources.push({id:'person:b',title:'不同身份域的来源'});plain.schema.relationTypes[0].fields.push({id:'references',dataType:'source-reference-list'});
+  plain.relations[0].fields.references=['person:b'];assert.equal(commands.planRelationParticipantEdit(plain,draft(plain)).ready,true);
 });

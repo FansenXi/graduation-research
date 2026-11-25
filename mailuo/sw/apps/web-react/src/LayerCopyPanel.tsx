@@ -22,6 +22,7 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
   const [destinations,setDestinations]=useState<Record<string,Destination>>(()=>Object.fromEntries(sourceLayers.map(layer=>[layer.id,
     {kind:'new' as const,id:`layer:${crypto.randomUUID()}`,name:`${layer.name} 副本`}])));
   const [resolutions,setResolutions]=useState<NonNullable<SelectedLayerCopyInput['resolutions']>>({});
+  const [relationTargetLayers,setRelationTargetLayers]=useState<Record<string,string>>({});
   const [preview,setPreview]=useState<SelectedLayerCopyPreview|CitationPreservingCopyPlan>();
   const [needsPreview,setNeedsPreview]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -30,11 +31,17 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
     const item=config.nodeDisplays.find(node=>node.id===id);
     return item?authoredNodeDisplayName(item,config.nodeDisplays,recordName):'本次复制中的显示';
   };
+  const targetName=(id:string)=>{const destination=Object.values(destinations).find(item=>item.kind==='new'&&item.id===id);
+    return config.layers.find(layer=>layer.id===id)?.name??(destination?.kind==='new'?destination.name:'新图层');};
+  const relationDisplayName=(id:string)=>{const display=config.relationDisplays.find(item=>item.id===id);if(!display)return '未找到的关系显示';
+    const name=relationName(display.relationId),layer=config.layers.find(item=>item.id===display.layerId)?.name??'未找到的图层';
+    const same=config.relationDisplays.filter(item=>relationName(item.relationId)===name&&item.layerId===display.layerId);
+    return `${name} · ${layer}${same.length>1?`（第 ${same.findIndex(item=>item.id===id)+1} 处）`:''}`;};
   function chooseTarget(sourceId:string,value:string){
     setDestinations(previous=>({...previous,[sourceId]:value==='new'
       ?{kind:'new',id:`layer:${crypto.randomUUID()}`,name:`${config.layers.find(layer=>layer.id===sourceId)?.name??'图层'} 副本`}
       :{kind:'existing',layerId:value}}));
-    setResolutions({});setPreview(undefined);setNeedsPreview(false);setError('');
+    setResolutions({});setRelationTargetLayers({});setPreview(undefined);setNeedsPreview(false);setError('');
   }
   async function makePreview(){
     setBusy(true);
@@ -53,8 +60,8 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
           :{sourceLayerId:layer.id,existingLayerId:destination.layerId};
       });
       const recordLabels=Object.fromEntries([...snapshot.records.keys()].map(id=>[id,recordMatchName(id)]));
-      const request={viewId:view.id,selectedNodeDisplayIds:[...selectedDisplayIds],targets,recordLabels,resolutions};
-      setPreview(onPreview?await onPreview(request,createId):planSelectedLayerCopy(view,snapshot,{selectedNodeDisplayIds:[...selectedDisplayIds],targets,citations,recordLabels,resolutions},createId));
+      const request={viewId:view.id,selectedNodeDisplayIds:[...selectedDisplayIds],targets,recordLabels,resolutions,relationTargetLayers};
+      setPreview(onPreview?await onPreview(request,createId):planSelectedLayerCopy(view,snapshot,{selectedNodeDisplayIds:[...selectedDisplayIds],targets,citations,recordLabels,resolutions,relationTargetLayers},createId));
       setNeedsPreview(false);
       setError('');
     }catch(failure){setPreview(undefined);setError(failure instanceof Error?failure.message:String(failure));}finally{setBusy(false);}
@@ -85,20 +92,25 @@ function CopyDraft({view,snapshot,selectedDisplayIds,citations,recordName,record
       })}
       <button type="button" className="zoom-chip" disabled={busy||!sourceLayers.length} onClick={()=>void makePreview()}>预览复制</button>
       {preview&&<section aria-label="复制预览">
-        <p>将处理 {preview.nodes.length} 个节点显示和 {preview.relations.length} 条完整关系；原内容保留。</p>
-        {!!preview.excludedRelationDisplayIds.length&&<p>有 {preview.excludedRelationDisplayIds.length} 条关系的端点未全部选中，不会复制。</p>}
-        {preview.styleEffects.targets.some(target=>target.inheritance==='target-layer-and-rules')&&<p>
-          新显示继承目标图层样式和规则，并保留原显示及分支的单独样式。目标图层原有样式不变；复用已有显示时保留其样式。
+        <p>将处理 {preview.nodes.length} 个节点显示和 {preview.relations.length} 条关系；原内容保留。</p>
+        {!!preview.relations.length&&<ul aria-label="将复制的关系">{preview.relations.map(item=><li key={item.sourceDisplayId}>{relationDisplayName(item.sourceDisplayId)}</li>)}</ul>}
+        {!!preview.excludedRelationDisplayIds.length&&<><p>有 {preview.excludedRelationDisplayIds.length} 处关系显示尚不完整或端点未全部选中，不会复制。</p><ul aria-label="不会复制的关系">{preview.excludedRelationDisplayIds.map(id=><li key={id}>{relationDisplayName(id)}</li>)}</ul></>}
+        {(preview.relations.length>0||preview.styleEffects.targets.some(target=>target.inheritance==='target-layer-and-rules'))&&<p>
+          新显示使用所在目标图层的样式和规则；新建图层继承对应来源图层的样式和规则。原显示及分支的单独样式会复制，复用已有显示时保留其样式。
         </p>}
         {[...choices].map(([sourceId,ids])=><label className="field" key={sourceId}>{displayName(sourceId)} 已有相同对象或同名对象
           <select disabled={busy} value={resolutions[sourceId]?JSON.stringify(resolutions[sourceId]):''} onChange={event=>{
             const value=event.target.value;
-            setResolutions(previous=>{const next={...previous};if(value)next[sourceId]=JSON.parse(value) as NonNullable<SelectedLayerCopyInput['resolutions']>[string];else delete next[sourceId];return next;});
+          setResolutions(previous=>{const next={...previous};if(value)next[sourceId]=JSON.parse(value) as NonNullable<SelectedLayerCopyInput['resolutions']>[string];else delete next[sourceId];return next;});setRelationTargetLayers({});
             setNeedsPreview(true);
           }}><option value="">请选择</option><option value={JSON.stringify({kind:'keep-both'})}>保留两次显示或两条对象</option>
             {ids.map(id=><option key={id} value={JSON.stringify({kind:'reuse-display',displayId:id})}>使用已有：{displayName(id)}</option>)}
           </select></label>)}
-        {preview.conflicts.map((conflict,index)=>conflict.kind==='duplicate-target'||conflict.kind==='name-collision'?null:
+        {preview.conflicts.map(conflict=>conflict.kind!=='relation-target-ambiguous'?null:<label className="field" key={conflict.displayId}>「{relationName(conflict.relationId)}」的关系显示放在哪一层
+          <select disabled={busy} value={relationTargetLayers[conflict.displayId]??''} onChange={event=>{const value=event.target.value;setRelationTargetLayers(previous=>{const next={...previous};if(value)next[conflict.displayId]=value;else delete next[conflict.displayId];return next;});setNeedsPreview(true);}}>
+            <option value="">请选择</option>{conflict.targetLayerIds.map(id=>{const name=targetName(id),same=conflict.targetLayerIds.filter(item=>targetName(item)===name),label=same.length>1?`${name}（第 ${same.indexOf(id)+1} 个目标）`:name;return <option key={id} value={id}>{label}</option>;})}
+          </select></label>)}
+        {preview.conflicts.map((conflict,index)=>conflict.kind==='duplicate-target'||conflict.kind==='name-collision'||conflict.kind==='relation-target-ambiguous'?null:
           <p role="alert" key={index}>{conflict.kind==='citation-copy-not-supported'?`「${relationName(conflict.relationId)}」有关联引文，暂不能安全复制。`:
             conflict.kind==='citation-resource-not-supported'?`无法安全读取引文资源：${conflict.detail}`:
             conflict.kind==='source-reference-invalid'?`「${relationName(conflict.relationId)}」的来源不可用：${conflict.detail}`:

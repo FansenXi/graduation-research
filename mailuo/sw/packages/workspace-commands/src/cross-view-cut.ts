@@ -3,7 +3,7 @@ import {decodeWorkspaceV3} from '../../package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,inspectAuthoredDisplay,inspectAuthoredStyles,type ViewOp} from '../../view-engine/src/index.js';
 import {previewNodeDisplayDeletion} from './node-display-deletion.js';
 import {supportsExistingLayerStyleCopy} from './copy-style-safety.js';
-import {reservedWorkspaceStrings} from './copy-citation-transaction.js';
+import {createIdentityReservations,type AllocatedIdentityKind} from './identity-reservations.js';
 import type {CutPasteTarget} from './cut-clipboard.js';
 
 export interface CrossViewTransitionImpact {id:string;upperNodeDisplayId:string;lowerNodeDisplayId:string;upperLayer:string;lowerLayer:string;upperName:string;lowerName:string;reason:'cross-view'|'same-layer';}
@@ -58,21 +58,24 @@ export async function planCrossViewCut(input:unknown,sourceViewId:string,targetV
   const styles:AuthoredStylesConfig=targetStyles.status==='authored'?clone(targetStyles.config):{format:'mailuo-authored-styles',version:1};
   const beforeStyles=sourceStyles.status==='authored'?sourceStyles.config:undefined;
   // Opaque target metadata can itself contain a dangling identity. Never attach it to a moved display by accident.
-  const targetStrings=reservedWorkspaceStrings(target),globalStrings=reservedWorkspaceStrings(decoded.raw);
-  const usedNode=new Set(targetStrings),usedDisplay=new Set(targetStrings),usedTransition=new Set(targetStrings);
-  const unique=(desired:string,used:Set<string>,forceNew=false)=>{let result=desired;
-    if(forceNew||used.has(result)){const tried=new Set<string>();do{result=allocate();if(typeof result!=='string'||!result.trim()||tried.has(result))throw Error('无法分配显示身份。');tried.add(result);}while(used.has(result)||globalStrings.has(result));globalStrings.add(result);}
-    used.add(result);return result;};
+  const allocated=new Set<string>();
+  const reservations=createIdentityReservations(decoded.raw);
+  const unique=(desired:string,kind:AllocatedIdentityKind,forceNew=false,displayId?:string)=>{let result=desired;
+    const key=(value:string)=>JSON.stringify([kind,displayId??null,value]);
+    const occupied=(value:string)=>allocated.has(key(value))||reservations.has(kind,value,{viewId:targetViewId,displayId});
+    if(forceNew||occupied(result)){const tried=new Set<string>();do{result=allocate();if(typeof result!=='string'||!result.trim()||tried.has(result))throw Error('无法分配显示身份。');tried.add(result);}while(occupied(result));}
+    allocated.add(key(result));return result;};
   const nodeIds:Record<string,string>=Object.create(null),displayIds:Record<string,string>=Object.create(null),transitionIds:Record<string,string>=Object.create(null);
-  const movedNodes:AuthoredViewNodeDisplay[]=targets.map(t=>{const node=nodes.find(n=>n.id===t.id)!;nodeIds[t.id]=unique(t.id,usedNode);return {...clone(node),id:nodeIds[t.id]!,layerId:t.targetLayerId,position:{x:t.x,y:t.y},fixed:true};});
+  const movedNodes:AuthoredViewNodeDisplay[]=targets.map(t=>{const node=nodes.find(n=>n.id===t.id)!;nodeIds[t.id]=unique(t.id,'node-display');return {...clone(node),id:nodeIds[t.id]!,layerId:t.targetLayerId,position:{x:t.x,y:t.y},fixed:true};});
+  const movedBranchIds=new Map<string,string>();
   const movedDisplays=src.relationDisplays.flatMap(display=>{const branches=display.branches.filter(b=>ids.has(b.nodeDisplayId));if(!branches.length)return [];
-    const movedId=unique(display.id,usedDisplay,branches.length!==display.branches.length);displayIds[display.id]=movedId;
+    const movedId=unique(display.id,'relation-display',branches.length!==display.branches.length);displayIds[display.id]=movedId;
     const layers=new Set(branches.map(b=>targets.find(t=>t.id===b.nodeDisplayId)!.targetLayerId));if(layers.size!==1)throw Error('同一关系的迁入分支必须指定同一目标图层。');
-    return [{...clone(display),id:movedId,layerId:[...layers][0]!,branches:branches.map(b=>({...clone(b),nodeDisplayId:nodeIds[b.nodeDisplayId]!}))}];});
+    return [{...clone(display),id:movedId,layerId:[...layers][0]!,branches:branches.map(b=>{const id=unique(b.id,'branch',false,movedId);movedBranchIds.set(JSON.stringify([display.id,b.id]),id);return {...clone(b),id,nodeDisplayId:nodeIds[b.nodeDisplayId]!};})}];});
   const movedNodeStyles=(beforeStyles?.node?.displays??[]).filter(s=>ids.has(s.nodeDisplayId)).map(s=>({...clone(s),nodeDisplayId:nodeIds[s.nodeDisplayId]!}));
-  const movedEdgeStyles=(beforeStyles?.edge?.displays??[]).flatMap(s=>{const effect=relations.find(r=>r.displayId===s.displayId);if(!effect)return [];return [{...clone(s),displayId:displayIds[s.displayId]!,...(s.branches?{branches:s.branches.filter(b=>effect.branchIds.includes(b.branchId))}:{})}];});
+  const movedEdgeStyles=(beforeStyles?.edge?.displays??[]).flatMap(s=>{const effect=relations.find(r=>r.displayId===s.displayId);if(!effect)return [];return [{...clone(s),displayId:displayIds[s.displayId]!,...(s.branches?{branches:s.branches.filter(b=>effect.branchIds.includes(b.branchId)).map(b=>({...clone(b),branchId:movedBranchIds.get(JSON.stringify([s.displayId,b.branchId]))!}))}:{})}];});
   if(!supportsExistingLayerStyleCopy({format:'mailuo-authored-styles',version:1,node:{displays:movedNodeStyles},edge:{displays:movedEdgeStyles}}))throw Error('受影响的显示样式含未知扩展，无法安全移动。');
-  const transferred=touched.filter(t=>!invalid.includes(t)).map(t=>{const id=unique(t.id,usedTransition);transitionIds[t.id]=id;return {...clone(t),id,upperNodeDisplayId:nodeIds[t.upperNodeDisplayId]!,lowerNodeDisplayId:nodeIds[t.lowerNodeDisplayId]!};});
+  const transferred=touched.filter(t=>!invalid.includes(t)).map(t=>{const id=unique(t.id,'transition');transitionIds[t.id]=id;return {...clone(t),id,upperNodeDisplayId:nodeIds[t.upperNodeDisplayId]!,lowerNodeDisplayId:nodeIds[t.lowerNodeDisplayId]!};});
   const targetConfig={...dst,nodeDisplays:[...dst.nodeDisplays,...movedNodes],relationDisplays:[...dst.relationDisplays,...movedDisplays],...(transferred.length?{transitions:[...dst.transitions??[],...transferred]}:{})};
   const targetOps:ViewOp[]=[{type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:targetConfig}];
   if(movedNodeStyles.length||movedEdgeStyles.length){

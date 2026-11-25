@@ -1,10 +1,12 @@
-import type {AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
+import type {ViewDefinition} from '../../core-model/src/index.js';
 import {declaredSourceIds} from '../../core-model/src/source-references.js';
 import {readFieldSources} from '../../core-model/src/field-sources.js';
 import {importWorkspaceJson} from '../../package-io/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments} from '../../context-engine/src/index.js';
 import {opaqueDeletionReferences} from './deletion-opaque-references.js';
+import {planStructuralViewChange} from './structural-view-plan.js';
+import {sameValue} from './value-equality.js';
 
 export interface NodeDeletionOperation {type:'record.delete-linked';id:string;expectedRevision?:number;}
 export type NodeDeletionBlocker =
@@ -174,16 +176,6 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
       if(removedIds.size||removedDisplays.size||branches.length||transitionIds.length){
         edits.push({type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:{...config,nodeDisplays:config.nodeDisplays.filter(node=>!removedIds.has(node.id)),
           relationDisplays:nextDisplays,...(transitions?{transitions}:{})}});
-        const styles=inspectAuthoredStyles(view);
-        const removedBranchKeys=new Set(branches.map(item=>JSON.stringify([item.displayId,item.branchId])));
-        if(styles.status==='authored'){
-          const old=styles.config,next:AuthoredStylesConfig={...old,
-            ...(old.node?{node:{...old.node,...(old.node.displays?{displays:old.node.displays.filter(item=>!removedIds.has(item.nodeDisplayId))}:{})}}:{}),
-            ...(old.edge?{edge:{...old.edge,...(old.edge.displays?{displays:old.edge.displays.filter(item=>!removedDisplays.has(item.displayId)).map(item=>({...item,...(item.branches?{
-              branches:item.branches.filter(branch=>!removedBranchKeys.has(JSON.stringify([item.displayId,branch.branchId])))
-            }:{})}))}:{})}}:{})};
-          if(JSON.stringify(old)!==JSON.stringify(next))edits.push({type:'view.setting',key:AUTHORED_STYLES_KEY,value:next});
-        }
       }
     }
     const viewRemovedIds=new Set([...removedIds,...removedDisplays,...branches.map(item=>item.branchId),...transitionIds]);
@@ -215,6 +207,17 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
     updates.set(raw.value.id,raw.value);
   candidate.relations=(candidate.relations as {id:string}[]).filter(item=>!deletedRelationIds.has(item.id)).map(item=>updates.get(item.id)??item);
   if(Array.isArray(candidate.views))candidate.views=candidate.views.map(item=>isObject(item)&&typeof item.id==='string'?plannedViews.get(item.id)??item:item);
+  for(const [viewId] of plannedViews){
+    const plan=planStructuralViewChange(input,candidate,viewId);
+    for(const message of plan.blockers)blockers.push({kind:'opaque-resource',resource:message});
+    const view=(candidate.views as ViewDefinition[]).find(item=>item.id===viewId),batch=viewOps.find(item=>isObject(item)&&item.type==='view.edit'&&item.viewId===viewId);
+    if(view&&isObject(batch)&&Array.isArray(batch.operations)){
+      const style=batch.operations.find((item:unknown)=>isObject(item)&&item.type==='view.setting'&&item.key===AUTHORED_STYLES_KEY);
+      if(style&&isObject(style))style.value=structuredClone(view[AUTHORED_STYLES_KEY]);
+      else if(!sameValue(view[AUTHORED_STYLES_KEY],views.find(item=>item.id===viewId)?.[AUTHORED_STYLES_KEY]))
+        batch.operations.push({type:'view.setting',key:AUTHORED_STYLES_KEY,value:structuredClone(view[AUTHORED_STYLES_KEY])});
+    }
+  }
   for(const resource of opaqueDeletionReferences(input,candidate,affectedEntityIds,removedIdsByView,allBranchIds,nonBranchIds,record.id,removedCitationIds))
     blockers.push({kind:'opaque-resource',resource});
   graphOps.push({type:'record.delete',id:record.id,...(operation.expectedRevision!==undefined?{expectedRevision:operation.expectedRevision}:{})});

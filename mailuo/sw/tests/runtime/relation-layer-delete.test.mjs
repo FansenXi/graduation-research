@@ -96,10 +96,6 @@ test('all same-relation displays in this layer are removed while other layers an
 test('other live resources and unscoped views explicitly retain the relation and its citation',async()=>{
   const variants=[
     w=>{w.organization={version:1,lineages:[{id:'lineage',skeletonIds:['person:a'],baseRelationIds:['relation:letter'],steps:[]}]};},
-    w=>{w.contextVersions=[{format:'mailuo-research-context',formatVersion:'0.1',context:{id:'archived',typeId:'test',label:'历史',
-      focusRecordIds:['person:a'],macroAnchorIds:['person:a','person:b'],status:'draft',author:'test',version:1,
-      createdAt:'2026-01-01',updatedAt:'2026-01-01',customReferences:['relation:letter']},
-      sections:[],memberships:[],claims:[],anchors:[],paths:[],views:[]}];},
     w=>{w.contexts=[relationContext()];},
     w=>{w.extension={reference:'relation:letter'};},
     w=>{w.extension={reference:'citation:r'};},
@@ -113,6 +109,15 @@ test('other live resources and unscoped views explicitly retain the relation and
     assert.deepEqual(result.workspace.relations,before.relations);assert.deepEqual(result.workspace.citations,before.citations);
     assert.deepEqual(await commands.undoRelationLayerDeletion(result.workspace,result.history),before);
   }
+});
+
+test('an archived context is retained unchanged when its former relation is deleted',async()=>{
+  const before=workspace();before.formatVersion='0.5.3';before.contextVersions=[relationContext()];
+  const plan=await commands.previewRelationLayerDeletion(before,operation);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.blockers));assert.equal(plan.mode,'delete-relation');
+  const result=await commands.stageRelationLayerDeletion(before,plan);
+  assert.deepEqual(result.workspace.contextVersions,before.contextVersions);assert.deepEqual(result.workspace.relations,[]);
+  assert.deepEqual(await commands.undoRelationLayerDeletion(result.workspace,result.history),before);
 });
 
 test('opaque references to a removed display or branch block with no partial changes',async()=>{

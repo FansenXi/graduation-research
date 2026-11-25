@@ -4,7 +4,7 @@ import {ViewEditor,type NodeDisplayMovePolicy} from '../../view-engine/src/index
 import {CutClipboardController,type CutPastePreview,type CutPasteTarget} from './cut-clipboard.js';
 import type {PreparedHistoryAction,WorkspaceHistoryApi,WorkspaceSession,HistoryCommitResult} from './history-contract.js';
 import {sameValue} from './value-equality.js';
-import {digestHistoryRequest,inspectWorkspaceHistorySession} from './workspace-history.js';
+import {digestHistoryRequest,inspectTrustedWorkspaceHistorySession} from './workspace-history.js';
 import {planCrossViewCut} from './cross-view-cut.js';
 
 type Context={sessionKey:string;session:WorkspaceSession};
@@ -96,14 +96,15 @@ export class CutPasteHistoryController {
         let current:WorkspaceSession;
         try{current=await this.history.loadWorkspaceSession(saved.workspaceId);}
         catch{throw Error('粘贴结果暂时无法确认，请重新打开项目检查操作历史，暂勿重复粘贴。');}
-        let receipt:Awaited<ReturnType<typeof inspectWorkspaceHistorySession>>['receipts'][number]|undefined,digest:string;
+        let receipt:Awaited<ReturnType<typeof inspectTrustedWorkspaceHistorySession>>['receipts'][number]|undefined,digest:string,untrusted=false;
         try{
-          const inspection=await inspectWorkspaceHistorySession(this.history.serializeWorkspaceSession(current));
+          const inspection=await inspectTrustedWorkspaceHistorySession(this.history.serializeWorkspaceSession(current));
           receipt=inspection.receipts.find(item=>item.requestId===saved.history.requestId);
+          untrusted=inspection.untrustedRequestIds.includes(saved.history.requestId);
           digest=await digestHistoryRequest({workspaceId:saved.workspaceId,expectedRevision:saved.revision,
             requestId:saved.history.requestId,action:saved.history.action});
         }catch{throw Error('粘贴结果暂时无法确认，请重新打开项目检查操作历史，暂勿重复粘贴。');}
-        if(receipt&&receipt.requestDigest===digest){
+        if(receipt&&!untrusted&&receipt.requestDigest===digest){
           result={session:current,receipt:{requestId:receipt.requestId,committedRevision:receipt.committedRevision,replayed:true}};
         }else if(!receipt){throw error;}
         else throw Error('粘贴结果暂时无法确认，请重新打开项目检查操作历史，暂勿重复粘贴。');

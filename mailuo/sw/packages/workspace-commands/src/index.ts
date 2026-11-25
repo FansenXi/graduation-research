@@ -1,20 +1,21 @@
 import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
-import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,previewNodeDisplayMove,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMovePreview,type ViewOp} from '../../view-engine/src/index.js';
+import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,previewNodeDisplayMove,previewNodeDisplayBatchMove,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMovePreview,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {relationDisplayRemoveCommand,relationDeleteWithDisplaysCommand} from './registry.js';
 export {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
+export {analyzeSelectedDisplays} from './selection-facts.js';
 export type {RelationDeletionOperation,RelationDeletionPreview,RelationDeletionBlocker} from './relation-deletion.js';
 import {assertDeletionReferences} from './deletion-references.js';
 import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,type NodeDeletionOperation,type NodeDeletionPreview} from './node-deletion.js';
 export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference,NodeDeletionSource} from './node-deletion.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
-export type {HistoryAction,WorkspaceSession,HistoryRequest,PreparedHistoryAction,HistoryCommitResult,WorkspaceHistoryInspection,WorkspaceHistoryStore,WorkspaceHistoryApi} from './history-contract.js';
-export {createWorkspaceHistoryApi,createInMemoryWorkspaceHistoryStore,digestHistoryRequest,inspectWorkspaceHistorySession,verifyWorkspaceHistoryTransition} from './workspace-history.js';
+export type {HistoryAction,WorkspaceSession,HistoryRequest,PreparedHistoryAction,HistoryCommitResult,WorkspaceHistoryCheckpoint,WorkspaceHistoryCheckpointReader,WorkspaceHistoryInspection,WorkspaceHistoryStore,WorkspaceHistoryApi} from './history-contract.js';
+export {createWorkspaceHistoryApi,createInMemoryWorkspaceHistoryStore,digestHistoryRequest,digestHistoryCheckpoint,diagnoseCheckpointCitationResources,inspectWorkspaceHistorySession,verifyWorkspaceHistoryTransition} from './workspace-history.js';
 export {prepareVersionedWorkspaceBatch} from './versioned-batch.js';
 export type {VersionedWorkspaceBatchResult} from './versioned-batch.js';
 export {previewRelationLayerDeletion,stageRelationLayerDeletion,publicRelationLayerDeletionPreview,undoRelationLayerDeletion,redoRelationLayerDeletion} from './relation-layer-deletion.js';
@@ -34,6 +35,9 @@ export {allocateIdentityMap,rewriteDeclaredInstanceFields,rewriteRelationPartici
 export {planInstanceImport,verifyInstanceImportPlan,type InstanceImportPlan,type InstanceIdentityKind,type InstanceIdFactory} from './instance-import.js';
 export {planRelationParticipantEdit,assertNoNewInvalidRelationBranches,type ParticipantImpact,type ParticipantEditPlan} from './relation-participant-edit.js';
 import {assertNoNewInvalidRelationBranches} from './relation-participant-edit.js';
+import {planStructuralViewChange,StructuralDependencyError,workspaceStartingViews} from './structural-view-plan.js';
+export {planStructuralViewChange,StructuralDependencyError} from './structural-view-plan.js';
+export type {StructuralDependencyImpact} from './structural-view-plan.js';
 export {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdFactory,type CopyIdKind,type SelectedLayerCopyInput,
   type SelectedLayerCopyPreview,type SelectedLayerCopyStyleEffects,type SelectedLayerCopyOptions} from './copy-selection.js';
 
@@ -58,7 +62,7 @@ type OrdinaryWorkspaceOperation = GraphOperation|ViewEditOperation|ViewStyleSetO
 export interface PendingRelationUpdateOperation {type:'relation.pending.update';id:string;expectedRevision?:number;roles?:Record<string,string[]>;fields?:Record<string,unknown>;}
 export interface NodeDeletionBatchOperation {type:'record.delete-linked.batch';items:{id:string;expectedRevision?:number}[];}
 export type WorkspaceOperation = OrdinaryWorkspaceOperation|NodeDeletionOperation|NodeDeletionBatchOperation|PendingRelationUpdateOperation;
-export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];movePreviews?:NodeDisplayMovePreview[];deletionPreviews?:ReturnType<typeof publicNodeDeletionPreview>[];blocked?:true;}
+export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];movePreviews?:NodeDisplayMovePreview[];deletionPreviews?:ReturnType<typeof publicNodeDeletionPreview>[];structuralPreviews?:{viewId:string;removed:string[];bindings:unknown[];blockers:string[]}[];blocked?:true;}
 export interface PreparedContextCommit {contexts:ResearchContextDocument[];contextVersions:ResearchContextDocument[];}
 
 export const workspaceCommandContractVersion=1;
@@ -183,6 +187,12 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
       nonempty(op.key,`${location}.key`);
       if(op.key==='id'||op.key==='positions'||op.key==='__proto__')throw Error(`${location}.key is reserved`);
       if(!Object.hasOwn(op,'value'))throw Error(`${location}.value is required`);
+    }else if(op.type==='node-displays.move'){
+      if(!Array.isArray(op.items)||op.items.some(item=>!item||typeof item!=='object'||Array.isArray(item)||(item as {type?:unknown}).type!=='node-display.move'))
+        throw Error(`${location}.items must contain node-display.move operations`);
+      const items=parseViewOperations(op.items,`${location}.items`);
+      if(items.some(item=>item.type!=='node-display.move')||new Set(items.map(item=>(item as {id:string}).id)).size!==items.length)
+        throw Error(`${location}.items must contain distinct node-display.move operations`);
     }else if(op.type==='node-displays.position'){
       nonempty(op.layerId,`${location}.layerId`);
       if(!Array.isArray(op.items)||!op.items.length)throw Error(`${location}.items must be a nonempty array`);
@@ -619,6 +629,21 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
     throw Error('named snapshot must be restored by the browser before editing');
   const prepared=prepareWorkspaceOperations(decoded.raw as unknown as Record<string,unknown>,raw,options,decoded);
   if(!prepared.blocked){
+    const structuralPreviews:NonNullable<PreparedWorkspace['structuralPreviews']>=[];
+    const viewIds=new Set<string>(raw.flatMap(item=>item&&typeof item==='object'&&item.type==='view.edit'&&typeof item.viewId==='string'?[item.viewId]:[]));
+    for(const viewId of viewIds){
+      const plan=planStructuralViewChange(decoded.raw as unknown as Record<string,unknown>,prepared.workspace,viewId);
+      if(!plan.removed.length&&!plan.bindings.length)continue;
+      structuralPreviews.push({viewId,removed:plan.removed,bindings:plan.bindings,blockers:plan.blockers});
+      if(plan.blockers.length){
+        if(options.preview)return {workspace:structuredClone(decoded.raw) as unknown as Record<string,unknown>,changes:[],structuralPreviews,blocked:true};
+        throw new StructuralDependencyError(plan,'视图结构变更存在无法安全处理的依赖：');
+      }
+      const change=prepared.changes.find(item=>item.kind==='view'&&item.id===viewId);
+      const view=(prepared.workspace.views as ViewDefinition[]).find(item=>item.id===viewId);
+      if(change?.kind==='view'&&view)change.after={present:true,value:structuredClone(view)};
+    }
+    if(structuralPreviews.length)prepared.structuralPreviews=structuralPreviews;
     const relationIds=new Set(raw.flatMap(item=>item&&typeof item==='object'&&!Array.isArray(item)&&item.type==='relation.upsert'&&
       item.value&&typeof item.value==='object'&&typeof item.value.id==='string'?[item.value.id as string]:[]));
     if(relationIds.size)assertNoNewInvalidRelationBranches(decoded.raw,prepared.workspace,relationIds);
@@ -692,14 +717,14 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
     op.type==='view.edit'||op.type==='view.style.set'||op.type==='view.style.clear'||op.type==='view.style.rule.set'||op.type==='view.style.rule.remove');
   if(viewOperations.length){
     const implicit=views.length===0;
-    const startingViews=implicit?[{id:'default',positions:{}}]:views;
+    const startingViews=workspaceStartingViews(views);
     const viewEditors=new Map(startingViews.map(view=>[view.id,new ViewEditor(view)]));
     const touched=new Set<string>();
     for(const op of viewOperations){
       const target=viewEditors.get(op.viewId);
       if(!target)throw Error(`view ${op.viewId} not found`);
       if(op.type==='view.edit'){
-        if(op.operations.some(edit=>edit.type==='node-display.move')){
+        if(op.operations.some(edit=>edit.type==='node-display.move'||edit.type==='node-displays.move')){
           const simulation=new ViewEditor(target.view);
           for(const edit of op.operations){
             if(edit.type==='node-display.move'){
@@ -709,6 +734,10 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
                 if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,blocked:true};
                 throw Error(`node-display.move has unresolved conflicts: ${JSON.stringify(preview.conflicts)}`);
               }
+            }
+            if(edit.type==='node-displays.move'){
+              const preview=previewNodeDisplayBatchMove(simulation.view,after,edit);movePreviews.push(...preview.nodes);
+              if(!preview.canCommit){if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,blocked:true};throw Error('node-displays.move has unresolved conflicts');}
             }
             executeViewBatch(simulation,[edit],after,input.formatVersion==='0.5.3'?{authoredLayerDepth:'v3'}:{});
           }

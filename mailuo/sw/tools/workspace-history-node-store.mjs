@@ -1,0 +1,200 @@
+import {createHash,randomUUID} from 'node:crypto';
+import {mkdir,readFile,readdir,realpath,rmdir,stat} from 'node:fs/promises';
+import {basename,dirname,join,resolve} from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
+import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
+import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
+import {inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
+import {publishNewFile} from './publish-new-file.mjs';
+
+const FORMAT='mailuo-node-workspace-history',VERSION=1,GENERATION=/^(\d{16})\.json$/;
+const filename=number=>String(number).padStart(16,'0')+'.json';
+const safe=number=>Number.isSafeInteger(number)&&number>=0;
+const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
+const nonempty=value=>typeof value==='string'&&!!value.trim();
+const digest=value=>createHash('sha256').update(value).digest('hex');
+const clone=value=>structuredClone(value);
+async function sameFilesystemEntry(left,right){
+  const [a,b]=await Promise.all([stat(left,{bigint:true}),stat(right,{bigint:true})]);
+  if(a.ino!==0n&&b.ino!==0n)return a.dev===b.dev&&a.ino===b.ino;
+  const [resolvedLeft,resolvedRight]=await Promise.all([realpath(left),realpath(right)]);
+  if(resolvedLeft===resolvedRight)return true;
+  if(process.platform==='win32'&&resolvedLeft.toLowerCase()===resolvedRight.toLowerCase())
+    throw Error('filesystem identity is unavailable for these ambiguous paths');
+  return false;
+}
+async function reservedGenerationName(root,name){
+  if(GENERATION.test(name))return true;
+  if(process.platform!=='win32'||!/^\d{16}\.json[. ]*$/i.test(name))return false;
+  // Use an existing generation to ask this directory's filesystem whether the
+  // spelling aliases the canonical name. NTFS can enable per-directory case sensitivity.
+  try{return await sameFilesystemEntry(join(root,'0000000000000000'+name.slice(16)),join(root,filename(0)))}
+  catch(error){if(sameError(error,'ENOENT')||sameError(error,'ENOTDIR'))return false;throw error}
+}
+
+/** Resolve aliases once and publish through the resolved directory, not the caller's junction. */
+export async function resolveHistoryExportDestination(directory,output){
+  const target=resolve(output),[storeRoot,targetRoot]=await Promise.all([realpath(directory),realpath(dirname(target))]);
+  const name=basename(target),potentialGeneration=GENERATION.test(name)||process.platform==='win32'&&/^\d{16}\.json[. ]*$/i.test(name);
+  if(potentialGeneration&&await sameFilesystemEntry(storeRoot,targetRoot)&&await reservedGenerationName(storeRoot,name))
+    throw Error('output uses a reserved history generation name');
+  return join(targetRoot,name);
+}
+
+function checkpointName(name){
+  if(!nonempty(name)||/[\x00-\x1f\x7f-\x9f]/.test(name))throw Error('checkpoint name must be nonblank and contain no control characters');
+  return name;
+}
+function checkpointReader(record){
+  return async (workspaceId,checkpointId)=>{
+    if(workspaceId!==record.workspaceId)return undefined;
+    const item=record.checkpoints.find(value=>value.id===checkpointId);
+    return item?{workspaceId,checkpointId:item.id,workspace:clone(item.workspace),digest:item.digest}:undefined;
+  };
+}
+async function sequence(root){
+  const numbers=[];
+  for(const entry of await readdir(root,{withFileTypes:true})){
+    const match=GENERATION.exec(entry.name);
+    if(!match){if(await reservedGenerationName(root,entry.name))throw Error('reserved history generation name collision: '+entry.name);continue}
+    const number=Number(match[1]);if(!entry.isFile()||!safe(number))throw Error('invalid history generation '+entry.name);
+    numbers.push(number);
+  }
+  numbers.sort((a,b)=>a-b);
+  if(!numbers.length||numbers.some((value,index)=>value!==index))throw Error('missing history store generation');
+  return numbers.at(-1);
+}
+async function readLatest(root){
+  const number=await sequence(root),bytes=await readFile(join(root,filename(number)));
+  let text;try{text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)}catch{throw Error('history store is not valid UTF-8')}
+  const record=parseExactJson(text,'node history generation');
+  if(!object(record)||record.format!==FORMAT||record.version!==VERSION||record.sequence!==number||!nonempty(record.workspaceId)||!nonempty(record.documentId)||
+    typeof record.serialized!=='string'||!Array.isArray(record.checkpoints)||!Array.isArray(record.metadataReceipts))
+    throw Error('incompatible history store; existing data was not modified');
+  const ids=new Set();
+  for(const item of record.checkpoints){
+    if(!object(item)||!nonempty(item.id)||ids.has(item.id)||checkpointName(item.name)!==item.name||
+      !safe(item.revision)||!object(item.workspace)||item.workspace.formatVersion!=='0.5.3'||
+      typeof item.digest!=='string'||!/^[a-f0-9]{64}$/.test(item.digest))throw Error('invalid checkpoint record');
+    ids.add(item.id);
+    if(await digestHistoryCheckpoint(record.workspaceId,item.id,item.workspace)!==item.digest)throw Error('checkpoint digest mismatch');
+    const decoded=await decodeWorkspaceV3(JSON.stringify(item.workspace));
+    if(decoded.raw.id!==record.documentId)throw Error('checkpoint workspace identity mismatch');
+  }
+  const receiptIds=new Set();
+  for(const item of record.metadataReceipts){
+    if(!object(item)||!nonempty(item.requestId)||receiptIds.has(item.requestId)||typeof item.digest!=='string'||!/^[a-f0-9]{64}$/.test(item.digest)||
+      item.kind!=='checkpoint'||!ids.has(item.checkpointId)||!safe(item.revision))throw Error('invalid checkpoint receipt');
+    receiptIds.add(item.requestId);
+  }
+  const envelope=parseExactJson(record.serialized,'node history session');
+  if(envelope.version===1){
+    // The old public restore API could seed generation zero with foreign
+    // receipts. Preserve them, but never promote them to local commit proof.
+    const genesis=parseExactJson(await readFile(join(root,filename(0)),'utf8'),'node history generation zero');
+    if(!object(genesis)||genesis.format!==FORMAT||genesis.version!==VERSION||genesis.sequence!==0||
+      genesis.workspaceId!==record.workspaceId||genesis.documentId!==record.documentId||typeof genesis.serialized!=='string'||
+      !Array.isArray(genesis.checkpoints)||genesis.checkpoints.length||!Array.isArray(genesis.metadataReceipts)||genesis.metadataReceipts.length)
+      throw Error('invalid node history genesis');
+    const validatedGenesis=await prepareTrustedE7HistoryMigration(genesis.serialized);
+    const origin=await inspectTrustedWorkspaceHistorySession(validatedGenesis);
+    if(origin.workspaceId!==record.workspaceId||origin.workspace?.id!==record.documentId)throw Error('node history genesis identity mismatch');
+    const source=parseExactJson(record.serialized,'node history session');
+    if(!object(source)||!object(source.state)||!Array.isArray(source.state.receipts)||
+      !isDeepStrictEqual(source.state.receipts.slice(0,origin.receipts.length),origin.receipts))throw Error('node history genesis receipts changed');
+    const serialized=await prepareTrustedE7HistoryMigration(record.serialized,checkpointReader(record),origin.receipts.map(item=>item.requestId));
+    const checked=await inspectTrustedWorkspaceHistorySession(serialized,checkpointReader(record));
+    if(checked.workspaceId!==record.workspaceId||checked.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>checked.revision)||
+      checked.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
+    const next={...record,sequence:record.sequence+1,serialized};
+    if(!safe(next.sequence))throw Error('history generation limit reached');
+    try{await append(root,next);}catch(error){
+      if(!sameError(error,'EEXIST'))throw error;
+      if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});
+    }
+    return readLatest(root);
+  }
+  const inspection=await inspectTrustedWorkspaceHistorySession(record.serialized,checkpointReader(record));
+  if(inspection.workspaceId!==record.workspaceId||inspection.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>inspection.revision)||
+    inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
+  return {record,inspection};
+}
+async function append(root,record){
+  const warning=await publishNewFile(join(root,filename(record.sequence)),JSON.stringify(record)+'\n');
+  if(warning)console.error(warning);
+}
+function sameError(error,code){return error?.code===code||error?.cause?.code===code;}
+
+/** One immutable generation is the atomic publication of history and checkpoint metadata. */
+export function createNodeWorkspaceHistoryStore(directory){
+  const root=resolve(directory);
+  return {
+    async read(workspaceId){
+      let state;try{state=await readLatest(root)}catch(error){if(sameError(error,'ENOENT')){
+        try{await readdir(root)}catch(directoryError){if(sameError(directoryError,'ENOENT'))return undefined;throw directoryError}
+      }throw error}
+      const {record,inspection}=state;
+      if(record.workspaceId!==workspaceId)throw Error('history workspace identity mismatch');
+      return {revision:inspection.revision,serialized:record.serialized};
+    },
+    async create(workspaceId,serialized){
+      const inspection=await inspectCurrentHistoryForCreate(serialized);
+      if(inspection.workspaceId!==workspaceId||inspection.workspace?.formatVersion!=='0.5.3'||!nonempty(inspection.workspace?.id))
+        throw Error('current-format workspace identity mismatch');
+      await mkdir(root);
+      try{await append(root,{format:FORMAT,version:VERSION,sequence:0,workspaceId,documentId:inspection.workspace.id,serialized,checkpoints:[],metadataReceipts:[]});}
+      catch(error){try{await rmdir(root)}catch{}throw error}
+    },
+    async readCheckpoint(workspaceId,checkpointId){
+      const {record}=await readLatest(root);return checkpointReader(record)(workspaceId,checkpointId);
+    },
+    async compareAndSwap(input){
+      const saved=clone(input);
+      if(!safe(saved.expectedRevision)||typeof saved.expectedDigest!=='string'||!/^[a-f0-9]{64}$/.test(saved.expectedDigest)||
+        typeof saved.nextSerialized!=='string'||saved.request?.workspaceId!==saved.workspaceId||saved.request?.requestId!==saved.requestId||
+        saved.request?.expectedRevision!==saved.expectedRevision||await digestHistoryRequest(saved.request)!==saved.requestDigest)
+        throw Error('invalid history publication request');
+      const unchanged=()=>{if(!isDeepStrictEqual(input,saved))throw Error('history publication changed during validation')};
+      for(;;){
+        const {record,inspection}=await readLatest(root);
+        unchanged();
+        if(record.workspaceId!==saved.workspaceId)throw Error('history workspace identity mismatch');
+        if(record.metadataReceipts.some(item=>item.requestId===saved.requestId))return {status:'request-conflict',currentSerialized:record.serialized};
+        const receipt=inspection.receipts.find(item=>item.requestId===saved.requestId);
+        if(receipt&&inspection.untrustedRequestIds.includes(saved.requestId))return {status:'result-unknown',currentSerialized:record.serialized};
+        if(receipt)return receipt.requestDigest===saved.requestDigest?
+          {status:'replayed',committedRevision:receipt.committedRevision,currentSerialized:record.serialized}:
+          {status:'request-conflict',currentSerialized:record.serialized};
+        if(inspection.revision!==saved.expectedRevision||inspection.digest!==saved.expectedDigest)return {status:'stale',currentSerialized:record.serialized};
+        const checked=await verifyWorkspaceHistoryTransition(record.serialized,saved.nextSerialized,saved.request,checkpointReader(record),saved.focusOwner);
+        unchanged();
+        const next={...record,sequence:record.sequence+1,serialized:saved.nextSerialized};
+        if(!safe(next.sequence))throw Error('history generation limit reached');
+        try{await append(root,next);return {status:'committed',committedRevision:checked.next.revision,currentSerialized:saved.nextSerialized}}
+        catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
+      }
+    },
+    async inspect(){const {record,inspection}=await readLatest(root);return {record,inspection}},
+    async checkpoint({expectedRevision,requestId,name}){
+      if(!safe(expectedRevision)||!nonempty(requestId))throw Error('invalid checkpoint request');
+      checkpointName(name);
+      for(;;){
+        const {record,inspection}=await readLatest(root);
+        const requestDigest=digest(JSON.stringify(['checkpoint',record.workspaceId,expectedRevision,requestId,name]));
+        if(inspection.untrustedRequestIds.includes(requestId))throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
+        if(inspection.receipts.some(item=>item.requestId===requestId))throw Error('history request ID was reused with different content');
+        const receipt=record.metadataReceipts.find(item=>item.requestId===requestId);
+        if(receipt){if(receipt.digest!==requestDigest)throw Error('history request ID was reused with different content');
+          const saved=record.checkpoints.find(item=>item.id===receipt.checkpointId);return {checkpoint:{id:saved.id,name:saved.name,revision:saved.revision,digest:saved.digest},revision:inspection.revision,replayed:true}}
+        if(inspection.revision!==expectedRevision)throw Error(`history preview is stale: expected revision ${expectedRevision}, actual ${inspection.revision}`);
+        const id=randomUUID(),workspace=clone(inspection.workspace),checkpoint={id,name,revision:inspection.revision,workspace,
+          digest:await digestHistoryCheckpoint(record.workspaceId,id,workspace)};
+        const next={...record,sequence:record.sequence+1,checkpoints:[...record.checkpoints,checkpoint],
+          metadataReceipts:[...record.metadataReceipts,{kind:'checkpoint',requestId,digest:requestDigest,checkpointId:id,revision:inspection.revision}]};
+        if(!safe(next.sequence))throw Error('history generation limit reached');
+        try{await append(root,next);return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest},revision:inspection.revision,replayed:false}}
+        catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
+      }
+    },
+  };
+}

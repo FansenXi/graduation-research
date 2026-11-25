@@ -4,9 +4,10 @@ import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,ViewEditor} from '..
 import {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdKind,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from './copy-selection.js';
 import {sameValue} from './value-equality.js';
 import {sourceReferenceIssues} from '../../core-model/src/source-references.js';
+import {createIdentityReservations,type AllocatedIdentityKind} from './identity-reservations.js';
 
 export type CitationCopyIdKind=CopyIdKind|'citation';
-export type CitationCopyIdFactory=(kind:CitationCopyIdKind,originalId:string)=>string;
+export type CitationCopyIdFactory=(kind:CitationCopyIdKind,originalId:string,scope?:{displayId:string})=>string;
 export type VersionedCopyWorkspace=PortablePackV2|PortablePackV3;
 export type CitationPreservingCopyRequest=Omit<SelectedLayerCopyInput,'citations'>&{viewId:string};
 export interface CitationCopyMapping {sourceCitationId:string;newCitationId:string;sourceRelationId:string;newRelationId:string;}
@@ -14,7 +15,7 @@ export type CitationPreservingCopyConflict=SelectedLayerCopyPreview['conflicts']
   {kind:'citation-resource-not-supported';detail:string}|{kind:'source-reference-invalid';relationId:string;detail:string}|{kind:'new-layer-depth-required'|'new-layer-depth-invalid';layerId:string};
 interface Allocation {kind:CitationCopyIdKind;originalId:string;id:string;}
 export interface CitationPreservingCopyPlan {
-  format:'mailuo-citation-preserving-copy';version:1;
+  format:'mailuo-citation-preserving-copy';version:1|2;
   request:CitationPreservingCopyRequest;
   baseline:VersionedCopyWorkspace;
   allocations:Allocation[];
@@ -78,16 +79,6 @@ function isNamedSnapshot(workspace:VersionedCopyWorkspace):boolean{
     (marker as {format?:unknown}).format==='mailuo-local-snapshot-session';
 }
 
-/** Unrecognized data can still contain identity references; reserve exact strings and keys. */
-export function reservedWorkspaceStrings(value:unknown,result=new Set<string>()):Set<string>{
-  if(typeof value==='string')result.add(value);
-  else if(Array.isArray(value))for(const item of value)reservedWorkspaceStrings(item,result);
-  else if(value&&typeof value==='object')for(const [key,item] of Object.entries(value)){
-    result.add(key);reservedWorkspaceStrings(item,result);
-  }
-  return result;
-}
-
 /**
  * Plan a same-workspace copy with the complete versioned citation resources.
  * Legacy callers keep their existing citation guard; only this transaction
@@ -97,7 +88,7 @@ async function buildCopyPlan(workspace:VersionedCopyWorkspace,request:CitationPr
   createId:CitationCopyIdFactory):Promise<{plan:CitationPreservingCopyPlan;graphPlan:SelectedLayerCopyPreview}>{
   if(!request||typeof request!=='object'||Array.isArray(request)||typeof request.viewId!=='string'||!request.viewId.trim())
     throw Error('copy request requires a view ID');
-  for(const key of Object.keys(request))if(!['viewId','selectedNodeDisplayIds','targets','recordLabels','resolutions'].includes(key))
+  for(const key of Object.keys(request))if(!['viewId','selectedNodeDisplayIds','targets','recordLabels','resolutions','relationTargetLayers'].includes(key))
     throw Error(`unsupported copy request field: ${key}`);
   if(typeof createId!=='function')throw Error('copy ID factory is required');
   requireJson(workspace);
@@ -105,20 +96,19 @@ async function buildCopyPlan(workspace:VersionedCopyWorkspace,request:CitationPr
   const capturedWorkspace=structuredClone(workspace),capturedRequest=structuredClone(request);
   const decoded=await validatedWorkspace(capturedWorkspace),view=decoded.views.find(item=>item.id===capturedRequest.viewId);
   if(!view)throw Error(`view ${capturedRequest.viewId} not found`);
-  const reserved=reservedWorkspaceStrings(decoded.raw);
+  const reservations=createIdentityReservations(decoded.raw);
+  const reserve=(kind:AllocatedIdentityKind,id:string,displayId?:string)=>reservations.reserve(kind,id,{viewId:view.id,displayId});
   if(Array.isArray(capturedRequest.targets))for(const target of capturedRequest.targets){
     const id=target?.newLayer?.id;
     if(typeof id==='string'){
-      if(reserved.has(id))throw Error('invalid or duplicate target layer ID (reserved)');
-      reserved.add(id);
+      if(!reserve('layer',id))throw Error('invalid or duplicate target layer ID (reserved)');
     }
   }
   const allocations:Allocation[]=[];
-  const allocate=(kind:CitationCopyIdKind,originalId:string)=>{
-    const id=createId(kind,originalId);
+  const allocate=(kind:CitationCopyIdKind,originalId:string,scope?:{displayId:string})=>{
+    const id=createId(kind,originalId,scope);
     if(typeof id!=='string'||!id.trim())throw Error(`invalid ${kind} ID`);
-    if(reserved.has(id))throw Error(`duplicate ${kind} ID (reserved) ${id}`);
-    reserved.add(id);
+    if(!reserve(kind,id,scope?.displayId))throw Error(`duplicate ${kind} ID (reserved) ${id}`);
     allocations.push({kind,originalId,id});return id;
   };
   const {viewId:_,...copyInput}=capturedRequest;
@@ -159,7 +149,7 @@ async function buildCopyPlan(workspace:VersionedCopyWorkspace,request:CitationPr
     ...(isNamedSnapshot(decoded.raw)?[{kind:'named-snapshot-write-not-supported' as const}]:[])];
   requireJson(workspace);requireJson(request,'copy request');
   if(!sameValue(workspace,capturedWorkspace)||!sameValue(request,capturedRequest))throw Error('copy preview is stale: input changed');
-  const plan:CitationPreservingCopyPlan=structuredClone({format:'mailuo-citation-preserving-copy',version:1,
+  const plan:CitationPreservingCopyPlan=structuredClone({format:'mailuo-citation-preserving-copy',version:2,
     request:capturedRequest,baseline:decoded.raw,allocations,
     nodes:graphPlan.nodes,relations:graphPlan.relations,citations,excludedRelationDisplayIds:graphPlan.excludedRelationDisplayIds,
     styleEffects:graphPlan.styleEffects,
@@ -173,8 +163,8 @@ export async function planWorkspaceSelectionCopy(workspace:VersionedCopyWorkspac
 }
 
 /** Recompute an untrusted preview with the same IDs before making any change. */
-async function verifyPlan(workspace:VersionedCopyWorkspace,plan:CitationPreservingCopyPlan,allowLegacyHistory=false){
-  if(!plan||plan.format!=='mailuo-citation-preserving-copy'||plan.version!==1||!Array.isArray(plan.allocations))
+async function verifyPlan(workspace:VersionedCopyWorkspace,plan:CitationPreservingCopyPlan,allowV1Plan=false){
+  if(!plan||plan.format!=='mailuo-citation-preserving-copy'||(plan.version!==2&&!(allowV1Plan&&plan.version===1))||!Array.isArray(plan.allocations))
     throw Error('invalid copy preview');
   if(!sameValue(workspace,plan.baseline))throw Error('copy preview is stale: workspace changed');
   let index=0;
@@ -184,19 +174,22 @@ async function verifyPlan(workspace:VersionedCopyWorkspace,plan:CitationPreservi
     return allocation.id;
   };
   const {plan:expected,graphPlan}=await buildCopyPlan(workspace,plan.request,replay);
-  const {styleEffects:_,...legacyExpected}=expected;
-  const matches= sameValue(expected,plan)||allowLegacyHistory&&!Object.hasOwn(plan,'styleEffects')&&sameValue(legacyExpected,plan);
+  // V1 did not include derived style-effects metadata. Every recorded field,
+  // allocation and resulting workspace must still match the current planner.
+  const compatible={...expected,version:plan.version};
+  const {styleEffects:_,...withoutStyleEffects}=compatible;
+  const matches=sameValue(compatible,plan)||allowV1Plan&&plan.version===1&&!Object.hasOwn(plan,'styleEffects')&&sameValue(withoutStyleEffects,plan);
   if(index!==plan.allocations.length||!matches)throw Error('copy preview plan changed');
   if(!expected.canCommit||expected.conflicts.length)throw Error('copy preview has unresolved conflicts');
   return {verified:expected,graphPlan};
 }
 
 /** Stage graph, view and all copied citations on a private versioned workspace. */
-async function commitCopy(workspace:VersionedCopyWorkspace,plan:CitationPreservingCopyPlan,allowLegacyHistory=false){
+async function commitCopy(workspace:VersionedCopyWorkspace,plan:CitationPreservingCopyPlan,allowV1Plan=false){
   requireJson(workspace);requireJson(plan,'copy preview');
   const capturedWorkspace=structuredClone(workspace),capturedPlan=structuredClone(plan);
   if(isNamedSnapshot(capturedWorkspace))throw Error('named snapshot cannot be changed by the generic transaction; restore it in the browser');
-  const {verified,graphPlan}=await verifyPlan(capturedWorkspace,capturedPlan,allowLegacyHistory),decoded=await validatedWorkspace(capturedWorkspace);
+  const {verified,graphPlan}=await verifyPlan(capturedWorkspace,capturedPlan,allowV1Plan),decoded=await validatedWorkspace(capturedWorkspace);
   const view=decoded.views.find(item=>item.id===verified.request.viewId);
   if(!view)throw Error('copy view is unavailable');
   const staged=stageSelectedLayerCopy(decoded.editor,new ViewEditor(view),graphPlan,[],
