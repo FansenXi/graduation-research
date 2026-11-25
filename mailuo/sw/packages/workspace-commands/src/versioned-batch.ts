@@ -6,6 +6,7 @@ import {previewRelationLayerDeletion,stageRelationLayerDeletion,publicRelationLa
   undoRelationLayerDeletion,redoRelationLayerDeletion} from './relation-layer-deletion.js';
 import {sameValue} from './value-equality.js';
 import {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
+import {previewRecordFusion,publicRecordFusionPreview,prepareRecordSeparation} from './record-fusion.js';
 
 // Values come from a JSON boundary and are validated before any operation is committed.
 type JsonObject=Record<string,any>;
@@ -15,6 +16,7 @@ const object=(value:unknown):value is JsonObject=>value!==null&&typeof value==='
 export interface VersionedWorkspaceBatchResult {
   workspace:Record<string,unknown>;changes:unknown[];blocked?:boolean;
   movePreviews?:unknown[];deletionPreviews?:unknown[];relationDeletionPreviews?:unknown[];reconnectPreviews?:unknown[];history?:unknown;
+  fusionPreviews?:unknown[];
 }
 
 /** The snapshot session extension is owned by the browser snapshot writer. */
@@ -221,6 +223,24 @@ export async function prepareVersionedWorkspaceBatch(workspace:unknown,operation
 }
 
 async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean}):Promise<VersionedWorkspaceBatchResult>{
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&['record.fuse','record.separation.set'].includes(op.type))){
+    if(operations.length!==1)throw Error('record fusion or separation must be the only operation in its transaction');
+    const op=operations[0];
+    await decodeWorkspaceV3(requireJsonValue(workspace));
+    if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
+    if(op.type==='record.separation.set'){
+      const prepared=prepareRecordSeparation(workspace,op);
+      await decodeWorkspaceV3(requireJsonValue(prepared.workspace));
+      return prepared;
+    }
+    const plan=await previewRecordFusion(workspace,op),summary=publicRecordFusionPreview(plan);
+    if(!plan.canCommit){
+      if(options.preview)return {workspace:structuredClone(workspace) as JsonObject,changes:[],fusionPreviews:[summary],blocked:true};
+      throw Error(`record fusion preview has unresolved conflicts: ${JSON.stringify(plan.blockers)}`);
+    }
+    if(!options.preview&&!op.expectedPreviewSha256)throw Error('record fusion commit requires the workspace-and-operation preview digest');
+    return {workspace:plan.candidate,changes:plan.changes,fusionPreviews:[summary]};
+  }
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&['relation.display.remove','relation.delete-with-displays'].includes(op.type))){
     if(operations.length!==1)throw Error('relation deletion must be the only operation in its transaction');
     const plan=await previewRelationDeletion(workspace,operations[0]),summary=publicRelationDeletionPreview(plan);

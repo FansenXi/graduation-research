@@ -66,6 +66,17 @@ export const graphCommandRegistry={
 export const nodeDeletionCommand=operation('record.delete-linked',
   'Preview and delete a record together with its directly connected display branches and binary relations.',
   ['id'],{id:identifier,expectedRevision:revision});
+export const recordFusionCommand=operation('record.fuse','Preview and fuse two records in one authored layer, preserving their relations and evidence.',
+  ['viewId','displayIds','keepRecordId','keepDisplayId','positionFromDisplayId','styleFromDisplayId','fields','fieldSources','branchChoices'],{
+    viewId:identifier,displayIds:{type:'array',minItems:2,maxItems:2,items:identifier,uniqueItems:true},keepRecordId:identifier,
+    keepDisplayId:identifier,positionFromDisplayId:identifier,styleFromDisplayId:identifier,fields,
+    fieldSources:{type:'object',additionalProperties:{type:'array',items:identifier,uniqueItems:true}},
+    branchChoices:{type:'array',items:{type:'object',required:['viewId','displayId','role','keepBranchId'],additionalProperties:false,
+      properties:{viewId:identifier,displayId:identifier,role:identifier,keepBranchId:identifier}}},
+    expectedPreviewSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},
+  });
+export const recordSeparationCommand=operation('record.separation.set','Remember or restore similarity suggestions for an unordered pair of records.',
+  ['recordIds','separate'],{recordIds:{type:'array',minItems:2,maxItems:2,items:identifier,uniqueItems:true},separate:{type:'boolean'}});
 export const nodeDeletionBatchCommand=operation('record.delete-linked.batch',
   'Preview and atomically delete selected records and their directly connected display branches and binary relations.',
   ['items'],{items:{type:'array',minItems:1,items:{type:'object',required:['id'],additionalProperties:false,
