@@ -1868,12 +1868,26 @@ function App(){
   }
   async function setLayerVisibility(id:string,visible:boolean){
     if(!ws||!authoredConfig)return;
+    const session=draftSession,viewId=ws.view.id;
     try{
       const next={...authoredConfig,layers:authoredConfig.layers.map(layer=>layer.id===id?{...layer,visible}:layer)};
       const operation={type:'view.setting' as const,key:AUTHORED_DISPLAY_KEY,value:next};
       if(usesUnifiedHistory(ws))await commitUnifiedHistory(ws,{kind:'edit',operations:[{type:'view.edit',viewId:ws.view.id,operations:[operation]}]});
       else await saveWorkspaceState(stageWorkspaceViewEdit(ws,operation));
-      if(!visible&&revealedEditingLayer===id)setEditingReveal(undefined);
+      if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId)return;
+      if(!visible){
+        setEditingReveal(current=>current&&current.viewScope===viewScopeId&&current.layerId===id?undefined:current);
+        setRouteReveal(current=>current&&current.viewScope===viewScopeId&&current.layerId===id?undefined:current);
+        const removed=new Set(authoredConfig.nodeDisplays.filter(node=>node.layerId===id).map(node=>node.id));
+        const selectedOnLayer=(item:CanvasSelectionItem)=>item.nodeDisplayId?removed.has(item.nodeDisplayId):
+          !!item.renderId&&[...removed].some(displayId=>item.renderId===JSON.stringify(['node-display',viewId,displayId]));
+        const current=canvasSelectionRef.current,nextSelection=current.filter(item=>!selectedOnLayer(item));
+        if(nextSelection.length!==current.length){
+          canvasSelectionRef.current=nextSelection;setCanvasSelection(nextSelection);
+          const lead=nextSelection.at(-1);setSelected(lead?.recordId??'');setSelectedNodeRenderId(lead?.renderId);
+          latestNodeDisplay.current=lead?.nodeDisplayId;setBatchPositionOpen(false);setCanvasMoveMode(false);
+        }
+      }
       if(activeLine?.layerId===id&&!visible)clearRelationSelection();
       setNotice(`已${visible?'显示':'隐藏'}「${layerName(id)}」`);
     }catch(error){setNotice(`图层未更新：${String(error)}`);}
