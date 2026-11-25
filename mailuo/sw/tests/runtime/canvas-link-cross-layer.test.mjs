@@ -35,3 +35,14 @@ test('visible cross-layer endpoints produce a complete projected relation',()=>{
   const projection=projectAuthoredView(staged.viewEditor.view,staged.editor.snapshot);
   assert.equal(projection.projection.edges.filter(edge=>edge.relationId===input.relationId).length,2);
 });
+
+test('explicit source and target roles use schema cardinality, type and required-field validation',()=>{
+  const sample=structuredClone(fixture);
+  sample.schema.relationTypes.push({id:'relation:wide',version:1,label:'宽松关系',roles:{source:{min:0,max:3,allowedTypes:['fixture.person']},target:{min:0}},fields:[]});
+  const {editor}=importPack(sample),view=new ViewEditor(sample.views[0]);
+  const staged=stageLayerAuthoring(editor,view,planCanvasLink(editor,view.view,{...input,typeId:'relation:wide'}));
+  assert.deepEqual(staged.editor.snapshot.relations.get(input.relationId).roles,{source:['person:a'],target:['person:b']});
+  const incomplete=structuredClone(sample);incomplete.schema.relationTypes.at(-1).fields.push({id:'reason',dataType:'string',required:true});
+  const next=importPack(incomplete).editor;
+  assert.throws(()=>planCanvasLink(next,view.view,{...input,typeId:'relation:wide'}),/compatible/i);
+});

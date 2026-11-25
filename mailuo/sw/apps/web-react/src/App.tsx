@@ -5,7 +5,7 @@ import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,SourceEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,GraphSnapshot,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {emptyFieldSources,readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import type {WorkspaceEditor,EditOperation} from '../../../packages/command-engine/src/index.js';
-import {defaultNodeOperations,defaultRelationOperations,isCanvasLinkTypeCompatible,planCanvasLink,planRelationParticipantEdit,planWorkspaceSelectionCopy,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,StructuralDependencyError,verifyInstanceImportPlan,type CitationCopyIdFactory,type CitationPreservingCopyPlan,type CitationPreservingCopyRequest,type VersionedCopyWorkspace,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction} from '../../../packages/workspace-commands/src/index.js';
+import {defaultNodeOperations,defaultRelationOperations,canCompleteCanvasLink,planCanvasLink,planRelationParticipantEdit,planWorkspaceSelectionCopy,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,StructuralDependencyError,verifyInstanceImportPlan,type CitationCopyIdFactory,type CitationPreservingCopyPlan,type CitationPreservingCopyRequest,type VersionedCopyWorkspace,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {prepareVersionedWorkspaceBatch} from '../../../packages/workspace-commands/src/versioned-batch.js';
 import {previewRelationDeletion,type RelationDeletionPreview} from '../../../packages/workspace-commands/src/relation-deletion.js';
@@ -40,7 +40,7 @@ import {ProjectFileControls} from './ProjectFileControls';
 import {loadProjectRecoverySource,markProjectWorkspaceCache,readProjectCacheMarker,type ProjectOpenDetails,type ProjectOpenPreparation,type ProjectWorkspaceOrigin} from './project-file-adapter';
 import {prepareWorkspaceFileImport} from './import-workspace-file';
 import {captureWorkspaceCache,loadNewWorkspaceOrigin,workspaceCacheMatches} from './app-project-cache';
-import {ProjectService,type ProjectServiceHost} from './project-service';
+import {ProjectService,ProjectEditOutcomeError,type ProjectServiceHost} from './project-service';
 import {ContextRestoreConflict,isContextRestoreConflict} from './context-restore-conflict';
 import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
 import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas';
@@ -75,6 +75,7 @@ import './style.css';
 
 type Mode='explore'|'record'|'relation'|'schema'|'source'|'context'|'position';
 function relationFailureMessage(error:unknown,editing:boolean):string{
+  if(error instanceof ProjectEditOutcomeError)return error.message;
   const prefix=editing?'关系修改未保存':'关系未建立';
   if(error instanceof StructuralDependencyError){
     console.warn('关系变更的结构依赖诊断',error.diagnostics);
@@ -103,7 +104,7 @@ type LiveSourceGroup={id:string;session:string;sourceId:string;field:'title'|'ur
 type CanvasLinkPending={session:string;viewId:string;generation:number;sourceDisplayId:string;targetDisplayId:string;sourceRecordId:string;targetRecordId:string;layerId:string;baseline:unknown};
 type RelationChoiceState={workspace:Workspace;baseline:unknown;key:string;layerId:string;activeLayerId?:string;draftRevision:number;generation:number;candidates:RelationEntity[];
   canvas?:{sourceDisplayId:string;targetDisplayId:string};form?:{operations:EditOperation[];newTypeId?:string};
-  selected:string;bindings:Record<string,string>;error?:string};
+  selected:string;bindings:Record<string,string>;error?:string;outcome?:'committed'|'unknown'};
 type ParticipantReviewState={workspace:Workspace;baseline:unknown;key:string;draftRevision:number;draft:RelationEntity;plan:ParticipantEditPlan;choices:Record<string,string>;error?:string};
 type TemporaryReveal={
   recordId:string;layerId?:string;selected:string;selectedRelationId:string;selectedRelationRenderId?:string;relationPanelSide:'left'|'right';
@@ -229,12 +230,12 @@ function App(){
   const canvasSelectionScope=useRef<string|undefined>(undefined);
   const [canvasLinkMode,setCanvasLinkMode]=useState(false);
   const [canvasLinkStart,setCanvasLinkStart]=useState<{session:string;viewId:string;recordId:string;nodeDisplayId:string;name:string}>();
+  const canvasLinkStartRef=useRef(canvasLinkStart);canvasLinkStartRef.current=canvasLinkStart;
   const [canvasLinkRetry,setCanvasLinkRetry]=useState<{session:string;viewId:string;sourceDisplayId:string;targetDisplayId:string;sourceRecordId:string;targetRecordId:string;error:string}>();
   const [canvasLinkReveal,setCanvasLinkReveal]=useState<{viewScope:string;layerId:string}>();
-  const [canvasTypeChoice,setCanvasTypeChoice]=useState<{pending:CanvasLinkPending;selection:{kind:'type';id:string}|{kind:'new'}|null;error?:string}>();
+  const [canvasTypeChoice,setCanvasTypeChoice]=useState<{pending:CanvasLinkPending;selection:{kind:'type';id:string}|{kind:'new'}|null;error?:string;outcome?:'committed'|'unknown'}>();
   const [canvasTypeBusy,setCanvasTypeBusy]=useState(false),canvasTypeBusyRef=useRef(false);
   const [canvasLinkCompletion,setCanvasLinkCompletion]=useState<CanvasLinkPending>();
-  const explicitCanvasType=useRef<{session:string;id:string}|undefined>(undefined);
   const [canvasMoveMode,setCanvasMoveMode]=useState(false);
   const [canvasCreateMode,setCanvasCreateMode]=useState(false);
   const [canvasCreateDraft,setCanvasCreateDraftValue]=useState<CanvasCreateDraft>();
@@ -251,6 +252,7 @@ function App(){
   const [workspaceCacheKey,setWorkspaceCacheKey]=useState(localWorkspaceKey),cacheKeyRef=useRef(localWorkspaceKey);
   const cacheBaselines=useRef(new Map<string,unknown>());
   const [historyState,setHistoryState]=useState<{key:string;canUndo:boolean;canRedo:boolean}>();
+  const [historyOutcome,setHistoryOutcome]=useState<{session:string;message:string}>();
   const [historyError,setHistoryError]=useState('');
   const [historyRetry,setHistoryRetry]=useState(0);
   const [projectSessionId,setProjectSessionId]=useState<string>(),[projectOrigin,setProjectOrigin]=useState<ProjectWorkspaceOrigin>();
@@ -1309,6 +1311,7 @@ function App(){
     if(!usesUnifiedHistory(current)||projectReadOnly)throw Error('当前工作区不能使用统一操作历史');
     if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
     const comparison=(action.kind==='undo'||action.kind==='redo')&&fusionSelection&&fusionSelection.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&fusionSelection.viewId===current.view.id&&fusionSelection.revision===revisionClock.current&&sameValue(canvasSelectionRef.current,fusionSelection.items)?fusionSelection:undefined;
+    const editSession=JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]);
     writingWorkspace.current=true;clearTimeout(autoSaveTimer.current);
     try{
       if(current!==latestWorkspace.current)throw Error('工作区已变化，请保留输入并重新操作');
@@ -1327,7 +1330,24 @@ function App(){
           }
         }catch{/* History has already committed; retain the stale guard if rebasing cannot be verified. */}
       }
+    }catch(error){
+      if(error instanceof ProjectEditOutcomeError&&editSession===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))setHistoryOutcome({session:editSession,message:error.message});
+      throw error;
     }finally{writingWorkspace.current=false;}
+  }
+  async function recoverHistoryOutcome(){
+    const session=draftSession,draftRevision=draftClock.current,current=latestWorkspace.current;
+    if(!current)return;
+    const canAdopt=()=>session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&draftClock.current===draftRevision&&latestWorkspace.current===current;
+    try{
+      const refreshed=await projectService.refreshCurrent(canAdopt);
+      if(!canAdopt())throw Error('项目或输入已变化，请重新操作。');
+      latestWorkspace.current=refreshed.workspace;setWs(refreshed.workspace);
+      setHistoryState({key:refreshed.state.key,canUndo:refreshed.state.canUndo,canRedo:refreshed.state.canRedo});
+      setHistoryOutcome(undefined);invalidateRelationChoice();setCanvasTypeChoice(undefined);setCanvasLinkCompletion(undefined);
+      setCanvasLinkStart(undefined);setCanvasLinkRetry(undefined);setCanvasLinkReveal(undefined);
+      setNotice('已重新读取项目，请检查操作历史。');
+    }catch(error){setNotice(error instanceof Error?error.message:String(error));}
   }
   useEffect(()=>{
     setHistoryState(undefined);
@@ -1593,6 +1613,7 @@ function App(){
         const next=[{recordId:id,renderId,nodeDisplayId:node.id}];canvasSelectionRef.current=next;setCanvasSelection(next);
         setSearchPicked(fromSearch?[renderId]:[]);setSelected(id);setSelectedNodeRenderId(renderId);setNotice('请选择终点。');
       }else{
+        invalidateRelationChoice();setCanvasLinkRetry(undefined);
         if(viewScopeId&&fromSearch&&inspected?.status==='authored'&&inspected.config.layers.some(layer=>layer.id===node.layerId&&!layer.visible))
           setCanvasLinkReveal({viewScope:viewScopeId,layerId:node.layerId});
         void finishCanvasLink(current,canvasLinkStart.nodeDisplayId,node.id);
@@ -1688,7 +1709,8 @@ function App(){
       invalidateRelationChoice();setNotice(choice.canvas?canvasRelationNotice(current,choice.canvas.sourceDisplayId,choice.canvas.targetDisplayId,kind==='reference'):kind==='reference'?'已引用已有关系':'已建立关系');
     }catch(error){const message=error instanceof Error?error.message:String(error);
       if(cacheKeyRef.current===choice.key&&latestWorkspace.current?.view.id===choice.workspace.view.id)
-        setRelationChoice({...choice,error:/stale|baseline changed|其他标签页|缓存已变化/i.test(message)?'工作区已变化，请取消后重新选择；输入仍然保留。':message});}
+        setRelationChoice({...choice,error:/stale|baseline changed|其他标签页|缓存已变化/i.test(message)?'工作区已变化，请取消后重新选择；输入仍然保留。':message,
+          ...(error instanceof ProjectEditOutcomeError?{outcome:error.outcome}:{})});}
     finally{relationChoiceBusyRef.current=false;setRelationChoiceBusy(false);}
   }
   async function checkCanvasPending(pending:CanvasLinkPending){
@@ -1709,11 +1731,14 @@ function App(){
     if(selection.kind==='type'&&!existing)throw Error('所选关系类型已不存在，请重新选择。');
     const source=current.editor.snapshot.records.get(pending.sourceRecordId),target=current.editor.snapshot.records.get(pending.targetRecordId);
     if(!source||!target)throw Error('选中的对象已不存在，请重新选择。');
-    const accepts=(role:string,record:RecordEntity)=>!existing?.roles[role]?.allowedTypes?.length||existing.roles[role]!.allowedTypes!.includes(record.typeId);
-    if(existing&&(!isCanvasLinkTypeCompatible(existing)||!accepts('source',source)||!accepts('target',target))){
+    const accepts=(role:string,record:RecordEntity)=>{const rule=existing?.roles[role];return !!rule&&(rule.max===undefined||rule.max>=1)&&(!rule.allowedTypes?.length||rule.allowedTypes.includes(record.typeId));};
+    if(existing&&!canCompleteCanvasLink(current.editor,existing,source.id,target.id,`user-relation:${crypto.randomUUID()}`)){
       setCanvasTypeChoice(undefined);setCanvasLinkCompletion(pending);setCanvasLinkMode(false);setRelationType(existing.id);
-      setEditingRelation(undefined);setRelRoles({});setRelationValues({});setRelationDisplayChoices({});setMode('relation');
-      setNotice('请为已选起点和终点选择角色，并补充此类型需要的内容。');return;
+      const roles:Record<string,string[]>={};
+      if(accepts('source',source))roles.source=[source.id];
+      if(accepts('target',target))roles.target=[target.id];
+      setEditingRelation(undefined);setRelRoles(roles);setRelationValues({});setRelationDisplayChoices({});setMode('relation');
+      setNotice('请检查已选端点的角色，并补充此类型需要的内容。');return;
     }
     const typeId=existing?.id??`relation.default.${crypto.randomUUID()}`;
     const planned=planCanvasLink(current.editor,current.view,{sourceDisplayId:pending.sourceDisplayId,targetDisplayId:pending.targetDisplayId,typeId,
@@ -1721,7 +1746,6 @@ function App(){
       sourceBranchId:`branch:${crypto.randomUUID()}`,targetBranchId:`branch:${crypto.randomUUID()}`});
     await commitLayerCreation(current,planned,typeId,()=>pending.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&
       pending.generation===relationChoiceGeneration.current&&latestWorkspace.current===current&&latestWorkspace.current?.view.id===pending.viewId);
-    explicitCanvasType.current=undefined;
     setCanvasTypeChoice(undefined);setCanvasLinkStart(undefined);setCanvasLinkReveal(undefined);setNotice(canvasRelationNotice(current,pending.sourceDisplayId,pending.targetDisplayId,false));
   }
   async function runCanvasTyped(pending:CanvasLinkPending,selection:{kind:'type';id:string}|{kind:'new'}){
@@ -1729,7 +1753,7 @@ function App(){
     canvasTypeBusyRef.current=true;setCanvasTypeBusy(true);
     try{await commitCanvasTyped(pending,selection);}
     catch(error){if(pending.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===pending.viewId)
-      setCanvasTypeChoice({pending,selection,error:error instanceof Error?error.message:String(error)});}
+      setCanvasTypeChoice({pending,selection,error:error instanceof Error?error.message:String(error),...(error instanceof ProjectEditOutcomeError?{outcome:error.outcome}:{})});}
     finally{canvasTypeBusyRef.current=false;setCanvasTypeBusy(false);}
   }
   async function beginCanvasNew(current:Workspace,sourceDisplayId:string,targetDisplayId:string,baseline?:unknown){
@@ -1748,8 +1772,7 @@ function App(){
       setCanvasTypeChoice({pending,selection:null,error:'项目连线设置包含无法识别的数据，请先检查。'});return;
     }
     const saved=typeof preference?.defaultCanvasRelationTypeId==='string'?preference.defaultCanvasRelationTypeId:undefined;
-    const explicit=explicitCanvasType.current?.session===session?explicitCanvasType.current.id:undefined;
-    const selected=explicit??saved;
+    const selected=saved;
     if(selected&&!current.editor.schema.getRelationType(selected)){
       setCanvasTypeChoice({pending,selection:null,error:'项目原来的默认关系类型已不存在，请明确选择类型。'});return;
     }
@@ -2233,6 +2256,17 @@ function App(){
           canvasSelectionRef.current=nextSelection;setCanvasSelection(nextSelection);
           const lead=nextSelection.at(-1);setSelected(lead?.recordId??'');setSelectedNodeRenderId(lead?.renderId);
           latestNodeDisplay.current=lead?.nodeDisplayId;setBatchPositionOpen(false);setCanvasMoveMode(false);
+        }
+      }
+      if(visible){
+        const anchor=canvasLinkStartRef.current,latest=latestWorkspace.current;
+        const inspection=latest&&inspectAuthoredDisplay(latest.view);
+        const node=anchor&&canvasLinkMode&&anchor.session===session&&anchor.viewId===viewId&&inspection?.status==='authored'
+          ?inspection.config.nodeDisplays.find(item=>item.id===anchor.nodeDisplayId&&item.entityId===anchor.recordId&&item.layerId===id):undefined;
+        if(anchor&&node){
+          const renderId=JSON.stringify(['node-display',viewId,node.id]);
+          const next=[{recordId:anchor.recordId,nodeDisplayId:node.id,renderId}];
+          canvasSelectionRef.current=next;setCanvasSelection(next);setSelected(anchor.recordId);setSelectedNodeRenderId(renderId);latestNodeDisplay.current=node.id;
         }
       }
       if(activeLine?.layerId===id&&!visible)clearRelationSelection();
@@ -2767,7 +2801,7 @@ function App(){
     else{const next=await projectService.editLegacy(operations);setWs(next);}
     if(newTypeId)setRelationType(newTypeId);
     setRelationDisplayChoices({});showRelation('',true,true);clearEditorDraft();
-    if(canvasLinkCompletion){explicitCanvasType.current=undefined;setCanvasLinkCompletion(undefined);setCanvasLinkStart(undefined);setCanvasLinkReveal(undefined);setMode('explore');setCanvasLinkMode(true);}
+    if(canvasLinkCompletion){setCanvasLinkCompletion(undefined);setCanvasLinkStart(undefined);setCanvasLinkReveal(undefined);setMode('explore');setCanvasLinkMode(true);}
     setNotice(canvasNotice);
   }
   async function confirmParticipantEdit(){
@@ -3327,7 +3361,8 @@ function App(){
     const next=[...first,{recordId:node.entityId,nodeDisplayId:node.id,renderId:JSON.stringify(['node-display',viewId,node.id])}];if(!captureFusionSelection(next,session,viewId)){setNotice('请选择同一图层中两个不同对象的具体显示。');return;}canvasSelectionRef.current=next;setCanvasSelection(next);setSelected(node.entityId);setSelectedNodeRenderId(next[1]!.renderId);
   }
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart}/>;
-  return <>{historyPending&&<div role={historyError?'alert':'status'}>{historyError||'正在准备工作区操作历史…'}
+  return <>{historyOutcome?.session===draftSession&&<div role="alert">{historyOutcome.message} <button type="button" onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
+    {historyPending&&<div role={historyError?'alert':'status'}>{historyError||'正在准备工作区操作历史…'}
     {historyError&&<><button onClick={()=>setHistoryRetry(value=>value+1)}>重试</button><button onClick={()=>void returnToWorkspaceStart()}>返回工作区首页</button></>}</div>}
   <div className="workspace" inert={historyPending?true:undefined} onPointerDownCapture={event=>{if(pendingSearchEnter&&event.target instanceof Element&&!event.target.closest('.floating-search'))setPendingSearchEnter(undefined);
     if(event.target instanceof HTMLCanvasElement&&event.target.closest('.spatial-canvas-host')){event.target.tabIndex=0;event.target.focus({preventScroll:true});}}}
@@ -3412,7 +3447,7 @@ function App(){
     {canvasTypeChoice&&<section role="dialog" aria-label="选择连线关系类型" className="graph-deletion-confirm" style={{overflowY:'auto'}}>
       <h2>选择连线关系类型</h2>
       <p>请选择本项目以后连线使用的关系类型，或创建通用关系。</p>
-      <div inert={canvasTypeBusy?true:undefined}>
+      <div inert={canvasTypeBusy||!!canvasTypeChoice.outcome?true:undefined}>
         {relationTypeOptions.map(type=><label key={type.id} className="field"><input type="radio" name="canvas-link-type"
           checked={canvasTypeChoice.selection?.kind==='type'&&canvasTypeChoice.selection.id===type.id}
           onChange={()=>setCanvasTypeChoice({...canvasTypeChoice,selection:{kind:'type',id:type.id},error:undefined})}/>{type.label}</label>)}
@@ -3420,12 +3455,12 @@ function App(){
           onChange={()=>setCanvasTypeChoice({...canvasTypeChoice,selection:{kind:'new'},error:undefined})}/>创建通用关系</label>
       </div>
       {canvasTypeChoice.error&&<p role="alert">{canvasTypeChoice.error}</p>}
-      <button type="button" disabled={canvasTypeBusy||!canvasTypeChoice.selection} onClick={()=>{if(canvasTypeChoice.selection)void runCanvasTyped(canvasTypeChoice.pending,canvasTypeChoice.selection);}}>继续</button>{' '}
+      <button type="button" disabled={canvasTypeBusy||!!canvasTypeChoice.outcome||!canvasTypeChoice.selection} onClick={()=>{if(canvasTypeChoice.selection)void runCanvasTyped(canvasTypeChoice.pending,canvasTypeChoice.selection);}}>继续</button>{' '}
       <button type="button" disabled={canvasTypeBusy} onClick={()=>{setCanvasTypeChoice(undefined);setCanvasLinkReveal(undefined);}}>取消</button>
     </section>}
     {relationChoice&&<section role="dialog" aria-label="选择关系" className="graph-deletion-confirm" style={{overflowY:'auto'}}>
       <h2>选择关系</h2><p>引用时使用已有关系的内容和来源；新建会保留本次输入。</p>
-      <div inert={relationChoiceBusy?true:undefined}>
+      <div inert={relationChoiceBusy||!!relationChoice.outcome?true:undefined}>
       {relationChoice.candidates.map(candidate=>{
         const type=relationTypes.find(item=>item.id===candidate.typeId);
         const evidence=collectRelationEvidence(candidate,type,ws?.contexts??[]);
@@ -3456,8 +3491,8 @@ function App(){
       })}
       </div>
       {relationChoice.error&&<p role="alert">{relationChoice.error}</p>}
-      <button type="button" disabled={relationChoiceBusy||!relationChoice.selected} onClick={()=>void acceptRelationChoice('reference')}>引用已有关系</button>{' '}
-      <button type="button" disabled={relationChoiceBusy} onClick={()=>void acceptRelationChoice('new')}>新建独立关系</button>{' '}
+      <button type="button" disabled={relationChoiceBusy||!!relationChoice.outcome||!relationChoice.selected} onClick={()=>void acceptRelationChoice('reference')}>引用已有关系</button>{' '}
+      <button type="button" disabled={relationChoiceBusy||!!relationChoice.outcome} onClick={()=>void acceptRelationChoice('new')}>新建独立关系</button>{' '}
       <button type="button" disabled={relationChoiceBusy} onClick={()=>{invalidateRelationChoice();if(relationChoice.canvas)setCanvasLinkReveal(undefined);}}>取消</button>
     </section>}
     {participantReview&&<section role="dialog" aria-modal="true" aria-label="关系参与者影响" className="graph-deletion-confirm" style={{overflowY:'auto'}}>
@@ -4097,7 +4132,6 @@ function App(){
         <fieldset className="relation-draft-fields" disabled={savingRelation}>
         <label className="field">关系类型<select value={relationType} disabled={!!editingRelation} onChange={e=>{
           setRelationType(e.target.value);
-          explicitCanvasType.current=e.target.value?{session:draftSession,id:e.target.value}:undefined;
           setActiveRelationRole(null);
           setRelRoles({});
           setRelationValues({});
@@ -4142,7 +4176,7 @@ function App(){
             onChange={value=>{if(editingRelation&&!shared)queueRelationField(f,value,discrete);else{setRelationValues(old=>({...old,[f.id]:value}));setSharedReview(undefined);}}}/></div>;
         })}
         </fieldset>
-        {!sharedReview&&(!editingRelation||shared||editorDraftDirty)&&<footer className="relation-save-footer"><button className="primary" disabled={savingRelation}
+        {!sharedReview&&(!editingRelation||shared||editorDraftDirty)&&<footer className="relation-save-footer"><button className="primary" disabled={savingRelation||historyOutcome?.session===draftSession}
           onClick={shared?()=>void commitSharedRelation(false):()=>void createRelation()}>{editingRelation?(shared?'保存关系':'保存参与者'):'建立关系'}</button></footer>}
         {sharedReview&&<SharedRelationReview revision={sharedReview.revision} plan={sharedReview.plan} choices={sharedChoices} saving={savingRelation}
           type={chosenRelation}

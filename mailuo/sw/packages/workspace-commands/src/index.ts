@@ -37,7 +37,7 @@ export type {CutWorkspaceVersion,CutClipboardSelection,CutPasteTarget,CutPastePr
 export {defaultNodeOperations,defaultRelationOperations,type DefaultNodeInput,type DefaultRelationInput} from './default-authoring.js';
 export {stageLayerAuthoring,stageCoordinatedLayerHistory,stageLayerWorkspaceHistory,assertIndependentViewHistory,
   type LayerCreationInput,type LayerCreationDisplay,type CoordinatedLayerHistoryEntry} from './layer-authoring.js';
-export {planCanvasLink,isCanvasLinkTypeCompatible,type CanvasLinkInput} from './canvas-link.js';
+export {planCanvasLink,canCompleteCanvasLink,type CanvasLinkInput} from './canvas-link.js';
 export {allocateIdentityMap,rewriteDeclaredInstanceFields,rewriteRelationParticipants,type ScopedIdFactory,type DeclaredReferenceMaps} from './identity-mapping.js';
 export {planInstanceImport,verifyInstanceImportPlan,type InstanceImportPlan,type InstanceIdentityKind,type InstanceIdFactory} from './instance-import.js';
 export {planRelationParticipantEdit,assertNoNewInvalidRelationBranches,type ParticipantImpact,type ParticipantEditPlan} from './relation-participant-edit.js';

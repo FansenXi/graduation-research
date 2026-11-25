@@ -1,5 +1,6 @@
 import {decodeProject,downloadPreparedProjectCopy,migrateProjectToCurrent,prepareBrowserProjectDownload,ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
-import {createWorkspaceHistoryApi,type HistoryAction,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
+import {createWorkspaceHistoryApi,digestHistoryRequest,type HistoryAction,type HistoryRequest,type WorkspaceHistoryApi,type WorkspaceSession} from '../../../packages/workspace-commands/src/index.js';
+import {inspectTrustedWorkspaceHistorySession} from '../../../packages/workspace-commands/src/workspace-history.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {executeGraphBatch} from '../../../packages/workspace-commands/src/index.js';
 import {WorkspaceEditor,type EditOperation} from '../../../packages/command-engine/src/index.js';
@@ -29,6 +30,14 @@ export type ProjectChoice=Readonly<{generation:number;mutation:number;revision:n
 export interface ProjectFileState {name:string;sessionId:string;canSave:boolean;readOnly:boolean;originalSha256:string;}
 export interface ProjectHistoryState {key:string;workspaceId:string;revision:number;canUndo:boolean;canRedo:boolean;}
 export interface ProjectServiceView {hasWorkspace:boolean;revision:number;pendingDraft:boolean;origin?:ProjectWorkspaceOrigin;digest?:string;}
+type ProjectHistoryBinding={key:string;api:WorkspaceHistoryApi;session:WorkspaceSession};
+type EditReceiptInspection={kind:'absent'}|{kind:'committed';record:WorkspaceHistoryCacheRecord};
+export class ProjectEditOutcomeError extends Error {
+  constructor(readonly outcome:'committed'|'unknown'){
+    super(outcome==='committed'?'操作已提交，但界面尚未同步。请刷新页面检查操作历史，暂勿重复操作。':'操作结果尚未确认。请刷新页面检查操作历史，暂勿重复操作。');
+    this.name='ProjectEditOutcomeError';
+  }
+}
 
 /** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
 export class ProjectService {
@@ -36,18 +45,43 @@ export class ProjectService {
    #fileGeneration=0;
    #cleanRevision?:number;
    #backup?:string;
-   #history?:{key:string;api:WorkspaceHistoryApi;session:WorkspaceSession};
+   #history?:ProjectHistoryBinding;
    #pendingHistory?:{key:string;id:string;promise:Promise<ProjectHistoryState>};
    #cacheQueue:Promise<void>=Promise.resolve();
    #mutation=0;
    #editing=false;
    #editGuard?:()=>boolean;
+   #editOutcome?:{owner:string;outcome:'committed'|'unknown'};
    #cut?:{key:string;sessionId?:string;viewId:string;controller:CutPasteHistoryController};
    #cutUncertain=false;
    #cutUncertainOwner?:string;
    #cutGuard?:{key:string;sessionId?:string;viewId:string;selectionKey:string};
   #host:()=>ProjectServiceHost;
   constructor(host:()=>ProjectServiceHost){this.#host=host;}
+  #outcomeOwner(){const h=this.#host();return JSON.stringify([h.cacheKey,h.sessionId]);}
+  #assertEditOutcome(){
+    if(!this.#editOutcome)return;
+    if(this.#editOutcome.owner!==this.#outcomeOwner()){this.#editOutcome=undefined;return;}
+    throw new ProjectEditOutcomeError(this.#editOutcome.outcome);
+  }
+  #recordEditOutcome(owner:string,outcome:'committed'|'unknown'):never{
+    this.#editOutcome={owner,outcome};throw new ProjectEditOutcomeError(outcome);
+  }
+  async #inspectEditReceipt(binding:ProjectHistoryBinding,request:HistoryRequest):Promise<EditReceiptInspection>{
+    const pair=await readWorkspaceHistoryCache(binding.key),saved=pair.workspace as SavedWorkspace|undefined,
+      record=pair.history as WorkspaceHistoryCacheRecord|undefined;
+    if(!saved||!record||record.format!=='mailuo-workspace-history-cache'||record.version!==1||!sameValue(saved,record.workspace))
+      throw Error('无法确认工作区与历史配对');
+    const inspection=await inspectTrustedWorkspaceHistorySession(record.serialized);
+    if(inspection.workspaceId!==request.workspaceId||record.revision!==inspection.revision||
+      !sameValue(await materializeWorkspace(workspaceFromLocalSession(saved)),inspection.workspace)||
+      !await confirmWorkspaceHistoryCache(binding.key,record))throw Error('无法确认工作区与历史配对');
+    const receipt=inspection.receipts.find(item=>item.requestId===request.requestId);
+    if(!receipt)return {kind:'absent' as const};
+    if(inspection.untrustedRequestIds.includes(request.requestId)||receipt.requestDigest!==await digestHistoryRequest(request))
+      throw Error('请求回执无法认证');
+    return {kind:'committed' as const,record};
+  }
   static async createImportedWorkspace(key:string,workspace:Workspace,projectBytes:Uint8Array|undefined,name:string):Promise<void>{
     if(projectBytes)await createImportedProjectCache(key,workspace,projectBytes);
     else await createWorkspaceCache(captureWorkspaceCache(workspace),key,{name});
@@ -85,6 +119,7 @@ export class ProjectService {
   cancelCutPreview(){this.#cut?.controller.cancelPaste();}
   cancelCut(){if(this.#cutUncertain)throw Error('粘贴结果尚未确认，请重新打开项目。');this.#cut?.controller.cancel();this.#cut=undefined;}
   async #cutContext(viewId:string){
+    this.#assertEditOutcome();
     const host=this.#host(),binding=this.#history,current=host.workspace,choice=this.choice();
     if(this.#cutUncertain)throw Error('粘贴结果尚未确认，请重新打开项目。');
     if(!current||host.readOnly||!binding||binding.key!==host.cacheKey||binding.session.workspaceId!==current.id||this.#editing)
@@ -186,6 +221,7 @@ export class ProjectService {
     return {href:result.href,name:result.name};
   }
   syncCurrent(key=this.#host().cacheKey):Promise<void>{
+    try{this.#assertEditOutcome();}catch(error){return Promise.reject(error);}
     const h=this.#host();if(!h.workspace||h.cacheKey!==key)return Promise.reject(Error('工作区已切换，请重新操作'));
     return this.#sync(h.workspace,key,h.revision);
   }
@@ -261,6 +297,7 @@ export class ProjectService {
     try{return await task;}finally{if(this.#pendingHistory?.promise===task)this.#pendingHistory=undefined;}
   }
   async edit(action:HistoryAction,canCommit?:()=>boolean):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
+    this.#assertEditOutcome();
     if(this.#cutUncertain)throw Error('粘贴结果尚未确认，请重新打开项目。');
     const host=this.#host(),binding=this.#history,current=host.workspace;
     if(!current||host.readOnly||!binding||binding.key!==host.cacheKey||binding.session.workspaceId!==current.id)
@@ -273,22 +310,31 @@ export class ProjectService {
       const request={workspaceId:current.id,expectedRevision:binding.session.revision,requestId:crypto.randomUUID(),action};
       const plan=await binding.api.prepareHistoryAction(binding.session,request);
       if(canCommit&&!canCommit())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
-      const result=await binding.api.commitHistoryAction(binding.session,plan);
-      binding.session=result.session;
+      const owner=this.#outcomeOwner();let session:WorkspaceSession;
+      try{session=(await binding.api.commitHistoryAction(binding.session,plan)).session;}
+      catch(commitError){
+        let proof:EditReceiptInspection;
+        try{proof=await this.#inspectEditReceipt(binding,request);}catch{this.#recordEditOutcome(owner,'unknown');}
+        if(proof.kind==='absent')throw commitError;
+        try{session=await binding.api.restoreWorkspaceSession(proof.record.serialized);}catch{this.#recordEditOutcome(owner,'committed');}
+      }
+      binding.session=session;
       // The transaction may succeed even if its in-memory publication callback
       // fails. Re-read the authoritative pair and repair the local baseline;
       // never present an older snapshot as the just-committed workspace.
-      const pair=await readWorkspaceHistoryCache(binding.key),saved=pair.workspace as SavedWorkspace|undefined,
-        history=pair.history as WorkspaceHistoryCacheRecord|undefined;
-      if(!saved||!history||history.serialized!==binding.api.serializeWorkspaceSession(result.session)||
-        !sameValue(await materializeWorkspace(workspaceFromLocalSession(saved)),result.session.workspace))
-        throw Error('操作已提交，但缓存或后续修改无法确认，请重新打开项目检查历史。');
-      if(!this.#host().stillCurrent(binding.key))throw Error('操作已提交，项目已切换，请重新打开项目检查历史。');
-      try{this.#host().published(binding.key,saved);}catch{throw Error('操作已提交，但界面无法同步，请重新打开项目检查历史。');}
-      return {state:this.historyState()!,workspace:selectWorkspaceView(workspaceFromLocalSession(saved),current.view.id)};
+      try{
+        const pair=await readWorkspaceHistoryCache(binding.key),saved=pair.workspace as SavedWorkspace|undefined,
+          history=pair.history as WorkspaceHistoryCacheRecord|undefined;
+        if(!saved||!history||history.serialized!==binding.api.serializeWorkspaceSession(session)||
+          !sameValue(await materializeWorkspace(workspaceFromLocalSession(saved)),session.workspace)||!this.#host().stillCurrent(binding.key))
+          throw Error('已提交的工作区无法同步');
+        this.#host().published(binding.key,saved);
+        return {state:this.historyState()!,workspace:selectWorkspaceView(workspaceFromLocalSession(saved),current.view.id)};
+      }catch{this.#recordEditOutcome(owner,'committed');}
     }finally{this.#editGuard=undefined;this.#editing=false;}
   }
   async preview<T>(prepare:(workspace:Readonly<Record<string,unknown>>)=>T|Promise<T>):Promise<T>{
+    this.#assertEditOutcome();
     const host=this.#host(),binding=this.#history,current=host.workspace;
     if(!current||host.readOnly||!binding||binding.key!==host.cacheKey||binding.session.workspaceId!==current.id)
       throw Error('当前工作区操作历史尚未准备好');
@@ -326,7 +372,7 @@ export class ProjectService {
       throw Error('项目或输入再次发生变化，草稿仍然保留，请重新刷新。');
     const workspace=selectWorkspaceView(workspaceFromLocalSession(saved),current.view.id);
     if(!allowed())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
-    this.#host().published(choice.cacheKey,saved);binding.session=session;
+    this.#host().published(choice.cacheKey,saved);binding.session=session;this.#editOutcome=undefined;
     return {state:this.historyState()!,workspace};
   }
   async inspectFile(bytes:Uint8Array){return decodeProject(bytes);}
@@ -344,6 +390,7 @@ export class ProjectService {
   }
   requestWritePermission():Promise<boolean>{return this.#file&&this.isActive()?this.#file.requestWritePermission():Promise.resolve(false);}
   async #prepareWrite(choice:ProjectChoice,digest:string):Promise<SavedWorkspace>{
+    this.#assertEditOutcome();
     const h=this.#check(choice,true),current=h.workspace;
     if(!current)throw Error('当前工作区不可用');
     if(current.exchangeState?.raw.formatVersion==='0.5.3'&&!h.readOnly){

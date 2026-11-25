@@ -1,5 +1,5 @@
 import type {WorkspaceEditor,EditOperation} from '../../command-engine/src/index.js';
-import type {RelationTypeDefinition,ViewDefinition} from '../../core-model/src/index.js';
+import type {RelationEntity,RelationTypeDefinition,ViewDefinition} from '../../core-model/src/index.js';
 import {inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 import {defaultRelationOperations} from './default-authoring.js';
 import type {LayerCreationInput} from './layer-authoring.js';
@@ -8,11 +8,11 @@ export interface CanvasLinkInput {
   sourceDisplayId:string;targetDisplayId:string;relationId:string;typeId:string;
   displayId:string;sourceBranchId:string;targetBranchId:string;
 }
-/** Check whether an explicitly selected type can be completed with two endpoints. */
-export function isCanvasLinkTypeCompatible(type:RelationTypeDefinition|undefined):boolean{
-  if(!type||Object.keys(type.roles).sort().join(',')!=='source,target'||
-    (type.fields??[]).some(field=>field.required))return false;
-  return ['source','target'].every(role=>type.roles[role]?.min===1&&type.roles[role]?.max===1);
+/** The named endpoint roles are explicit; the actual schema validates the proposed relation. */
+export function canCompleteCanvasLink(editor:WorkspaceEditor,type:RelationTypeDefinition|undefined,sourceId:string,targetId:string,relationId:string):boolean{
+  if(!type||!Object.hasOwn(type.roles,'source')||!Object.hasOwn(type.roles,'target'))return false;
+  const relation:RelationEntity={id:relationId,typeId:type.id,schemaVersion:type.version,roles:{source:[sourceId],target:[targetId]},fields:{}};
+  return editor.schema.validateRelation(relation,editor.snapshot.records).ok;
 }
 
 /** Resolve the two concrete appearances before preparing the graph and layer transaction. */
@@ -32,7 +32,7 @@ export function planCanvasLink(editor:WorkspaceEditor,view:ViewDefinition,input:
   const existing=editor.schema.getRelationType(input.typeId);
   let graphOperations:EditOperation[];
   if(existing){
-    if(!isCanvasLinkTypeCompatible(existing))throw Error('the selected type is not compatible with a two-endpoint link');
+    if(!canCompleteCanvasLink(editor,existing,source.entityId,target.entityId,input.relationId))throw Error('the selected type is not compatible with a two-endpoint link');
     graphOperations=[{type:'relation.upsert',value:{id:input.relationId,typeId:existing.id,schemaVersion:existing.version,
       roles:{source:[source.entityId],target:[target.entityId]},fields:{}}}];
   }else graphOperations=defaultRelationOperations(editor,{relationId:input.relationId,typeId:input.typeId,
