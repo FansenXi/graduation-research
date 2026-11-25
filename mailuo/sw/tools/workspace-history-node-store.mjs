@@ -3,7 +3,8 @@ import {mkdir,readFile,readdir,realpath,rmdir,stat} from 'node:fs/promises';
 import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
-import {digestHistoryCheckpoint,digestHistoryRequest,inspectWorkspaceHistorySession,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
+import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
+import {inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {publishNewFile} from './publish-new-file.mjs';
 
 const FORMAT='mailuo-node-workspace-history',VERSION=1,GENERATION=/^(\d{16})\.json$/;
@@ -86,7 +87,34 @@ async function readLatest(root){
       item.kind!=='checkpoint'||!ids.has(item.checkpointId)||!safe(item.revision))throw Error('invalid checkpoint receipt');
     receiptIds.add(item.requestId);
   }
-  const inspection=await inspectWorkspaceHistorySession(record.serialized,checkpointReader(record));
+  const envelope=parseExactJson(record.serialized,'node history session');
+  if(envelope.version===1){
+    // The old public restore API could seed generation zero with foreign
+    // receipts. Preserve them, but never promote them to local commit proof.
+    const genesis=parseExactJson(await readFile(join(root,filename(0)),'utf8'),'node history generation zero');
+    if(!object(genesis)||genesis.format!==FORMAT||genesis.version!==VERSION||genesis.sequence!==0||
+      genesis.workspaceId!==record.workspaceId||genesis.documentId!==record.documentId||typeof genesis.serialized!=='string'||
+      !Array.isArray(genesis.checkpoints)||genesis.checkpoints.length||!Array.isArray(genesis.metadataReceipts)||genesis.metadataReceipts.length)
+      throw Error('invalid node history genesis');
+    const validatedGenesis=await prepareTrustedE7HistoryMigration(genesis.serialized);
+    const origin=await inspectTrustedWorkspaceHistorySession(validatedGenesis);
+    if(origin.workspaceId!==record.workspaceId||origin.workspace?.id!==record.documentId)throw Error('node history genesis identity mismatch');
+    const source=parseExactJson(record.serialized,'node history session');
+    if(!object(source)||!object(source.state)||!Array.isArray(source.state.receipts)||
+      !isDeepStrictEqual(source.state.receipts.slice(0,origin.receipts.length),origin.receipts))throw Error('node history genesis receipts changed');
+    const serialized=await prepareTrustedE7HistoryMigration(record.serialized,checkpointReader(record),origin.receipts.map(item=>item.requestId));
+    const checked=await inspectTrustedWorkspaceHistorySession(serialized,checkpointReader(record));
+    if(checked.workspaceId!==record.workspaceId||checked.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>checked.revision)||
+      checked.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
+    const next={...record,sequence:record.sequence+1,serialized};
+    if(!safe(next.sequence))throw Error('history generation limit reached');
+    try{await append(root,next);}catch(error){
+      if(!sameError(error,'EEXIST'))throw error;
+      if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});
+    }
+    return readLatest(root);
+  }
+  const inspection=await inspectTrustedWorkspaceHistorySession(record.serialized,checkpointReader(record));
   if(inspection.workspaceId!==record.workspaceId||inspection.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>inspection.revision)||
     inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
   return {record,inspection};
@@ -110,7 +138,7 @@ export function createNodeWorkspaceHistoryStore(directory){
       return {revision:inspection.revision,serialized:record.serialized};
     },
     async create(workspaceId,serialized){
-      const inspection=await inspectWorkspaceHistorySession(serialized);
+      const inspection=await inspectCurrentHistoryForCreate(serialized);
       if(inspection.workspaceId!==workspaceId||inspection.workspace?.formatVersion!=='0.5.3'||!nonempty(inspection.workspace?.id))
         throw Error('current-format workspace identity mismatch');
       await mkdir(root);
@@ -133,11 +161,12 @@ export function createNodeWorkspaceHistoryStore(directory){
         if(record.workspaceId!==saved.workspaceId)throw Error('history workspace identity mismatch');
         if(record.metadataReceipts.some(item=>item.requestId===saved.requestId))return {status:'request-conflict',currentSerialized:record.serialized};
         const receipt=inspection.receipts.find(item=>item.requestId===saved.requestId);
+        if(receipt&&inspection.untrustedRequestIds.includes(saved.requestId))return {status:'result-unknown',currentSerialized:record.serialized};
         if(receipt)return receipt.requestDigest===saved.requestDigest?
           {status:'replayed',committedRevision:receipt.committedRevision,currentSerialized:record.serialized}:
           {status:'request-conflict',currentSerialized:record.serialized};
         if(inspection.revision!==saved.expectedRevision||inspection.digest!==saved.expectedDigest)return {status:'stale',currentSerialized:record.serialized};
-        const checked=await verifyWorkspaceHistoryTransition(record.serialized,saved.nextSerialized,saved.request,checkpointReader(record));
+        const checked=await verifyWorkspaceHistoryTransition(record.serialized,saved.nextSerialized,saved.request,checkpointReader(record),saved.focusOwner);
         unchanged();
         const next={...record,sequence:record.sequence+1,serialized:saved.nextSerialized};
         if(!safe(next.sequence))throw Error('history generation limit reached');
@@ -152,6 +181,7 @@ export function createNodeWorkspaceHistoryStore(directory){
       for(;;){
         const {record,inspection}=await readLatest(root);
         const requestDigest=digest(JSON.stringify(['checkpoint',record.workspaceId,expectedRevision,requestId,name]));
+        if(inspection.untrustedRequestIds.includes(requestId))throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
         if(inspection.receipts.some(item=>item.requestId===requestId))throw Error('history request ID was reused with different content');
         const receipt=record.metadataReceipts.find(item=>item.requestId===requestId);
         if(receipt){if(receipt.digest!==requestDigest)throw Error('history request ID was reused with different content');

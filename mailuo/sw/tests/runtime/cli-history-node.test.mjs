@@ -92,3 +92,22 @@ test('standalone preview and one-shot export keep their current-format behavior 
     await rm(root,{recursive:true,force:true});
   }
 });
+
+test('separate CLI processes preserve adjacent history and checkpoint identity through restore and retry',{timeout:60000},async()=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-cli-history-test-'));
+  try{
+    const dir=join(root,'store'),other=join(root,'other'),input=join(root,'input.json'),aPath=join(root,'a.json'),bPath=join(root,'b.json'),loc=['--store',dir];
+    await writeFile(input,JSON.stringify(workspace));const a=structuredClone(workspace.records.find(r=>r.id==='a')),b=structuredClone(workspace.records.find(r=>r.id==='b'));a.fields.name='第一项';b.fields.name='第二项';
+    await writeFile(aPath,JSON.stringify([{type:'record.upsert',expectedRevision:0,value:a}]));await writeFile(bPath,JSON.stringify([{type:'record.upsert',expectedRevision:0,value:b}]));
+    sync(['store','init',...loc,'--workspace',input]);sync(['store','apply',...loc,'--expect-revision','0','--request-id','edit-a','--operations',aPath]);
+    const cp=sync(['store','checkpoint',...loc,'--expect-revision','1','--request-id','checkpoint-a','--name','阶段一']).checkpoint;
+    sync(['store','apply',...loc,'--expect-revision','1','--request-id','edit-b','--operations',bPath]);const afterB=sync(['store','show',...loc]);
+    sync(['store','undo',...loc,'--expect-revision','2','--request-id','undo-b']);const undone=sync(['store','show',...loc]);assert.equal(undone.future.length,1);assert.equal(undone.workspace.records.find(r=>r.id==='b').fields.name,workspace.records.find(r=>r.id==='b').fields.name);
+    sync(['store','redo',...loc,'--expect-revision','3','--request-id','redo-b']);assert.deepEqual(sync(['store','show',...loc]).workspace,afterB.workspace);
+    sync(['store','init','--store',other,'--workspace',input]);const otherBefore=sync(['store','show','--store',other]);sync(['store','preview-restore','--store',other,'--expect-revision','0','--checkpoint-id',cp.id],false);assert.deepEqual(sync(['store','show','--store',other]),otherBefore);
+    const restore=['store','restore',...loc,'--expect-revision','4','--request-id','restore-a','--checkpoint-id',cp.id];sync(restore);const restored=sync(['store','show',...loc]);assert.equal(restored.workspace.records.find(r=>r.id==='a').fields.name,'第一项');assert.equal(restored.workspace.records.find(r=>r.id==='b').fields.name,workspace.records.find(r=>r.id==='b').fields.name);
+    sync(['store','undo',...loc,'--expect-revision','5','--request-id','undo-restore']);assert.deepEqual(sync(['store','show',...loc]).workspace,afterB.workspace);
+    sync(['store','redo',...loc,'--expect-revision','6','--request-id','redo-restore']);const final=sync(['store','show',...loc]);assert.deepEqual(final.workspace,restored.workspace);
+    const replay=sync(restore);assert.equal(replay.replayed,true);assert.equal(replay.committedRevision,5);assert.deepEqual(sync(['store','show',...loc]),final);
+  }finally{if(!resolve(root).startsWith(resolve(tmpdir())+sep)||!root.split(sep).at(-1).startsWith('mailuo-cli-history-test-'))throw Error('unsafe test cleanup');await rm(root,{recursive:true,force:true});}
+});

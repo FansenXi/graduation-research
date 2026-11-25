@@ -44,7 +44,7 @@ Reconnect apply returns a serializable history; submit relation.branch.restore t
 In a store, editors must specify the observed revision. Reuse the same request ID and
 complete request to retry. A copy confirmation must reuse its original preview plan.
 Standalone apply exports workspace JSON without persistent history or project attachments;
-use a store for continued undo/redo. Existing generation stores are not migrated.
+use a store for continued undo/redo. Older workspace-store generation directories are not imported.
 `;
 
 function namedOptions(args,keys){

@@ -213,11 +213,13 @@ async function verifyEntry(entry:Entry,workspaceId:string,authority=false,readCh
 }
 
 /** Called only by a host after reading its own authoritative pre-upgrade pair. */
-export async function prepareTrustedE7HistoryMigration(serialized:string,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<string>{
+export async function prepareTrustedE7HistoryMigration(serialized:string,readCheckpoint?:WorkspaceHistoryCheckpointReader,importedRequestIds:readonly string[]=[]):Promise<string>{
   const original=parseExactJson(serialized,'history session');
   if(!object(original)||original.version!==1)throw Error('expected an unversioned published history');
   const state=await parse(serialized,true,true,readCheckpoint);
-  state.untrustedRequestIds=[];
+  if(new Set(importedRequestIds).size!==importedRequestIds.length||importedRequestIds.some(id=>!state.receipts.some(receipt=>receipt.requestId===id)))
+    throw Error('invalid imported history receipts');
+  state.untrustedRequestIds=[...importedRequestIds];
   delete state.activeGroupId;
   delete state.activeGroupOwner;
   return serialize(state);
