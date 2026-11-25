@@ -18,6 +18,7 @@ type Props={
   sourceOptions:readonly ReferenceOption[];
   relationOptions:readonly ReferenceOption[];
   onChoose:(id:string)=>void;
+  pendingContextId?:string;
   activeViewId?:string;
   onChooseView?:(id:string)=>void;
   onSave:(documents:ResearchContextDocument[])=>Promise<void>;
@@ -59,7 +60,7 @@ function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
     ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
 }
 
-export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,pendingContextId,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onViewChange}:Props){
   const [draft,setDraft]=useState<string>();
   const draftBaseline=useRef<string|undefined>(undefined);
   const draftOwner=useRef<{id:string;label:string}|undefined>(undefined);
@@ -193,7 +194,8 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     const focus=pinFocus.current??{id:crypto.randomUUID(),initial:axis==='x'?pinX:pinY};pinFocus.current=focus;
     const targetContext=contextId,targetRecord=pinId,point={x,y},members=[...layoutNodes],context=structuredClone(document),graph=snapshot;
     setPinInvalid(false);setError('');
-    void onLivePin(focus.id,raw===focus.initial,async base=>{
+    const unchanged=raw===focus.initial||focus.initial.trim()!==''&&Number.isFinite(Number(focus.initial))&&Number(raw)===Number(focus.initial);
+    void onLivePin(focus.id,unchanged,async base=>{
       const all=(base.contextLayouts??{}) as Record<string,ContextLayout>,current=all[targetContext];
       if(Object.entries(current?.fixed??{}).some(([id,value])=>id!==targetRecord&&value.x===x&&value.y===y))throw Error('此坐标已由另一条记录固定');
       const fixed={...current?.fixed,[targetRecord]:point};let next:ContextLayout;
@@ -442,13 +444,13 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     onBlurCapture={()=>{liveFocus.current=undefined;}} onCompositionStartCapture={()=>{if(liveFocus.current)liveFocus.current.composing=true;}}
     onCompositionEndCapture={()=>{if(liveFocus.current){liveFocus.current.composing=false;if(liveCurrent.current)publishStructured(liveCurrent.current,liveFocus.current.id);}}}
     onKeyDownCapture={event=>{const target=event.target;if(!target||!(target instanceof HTMLElement)||!target.closest('[data-context-draft]'))return;const multiline=target instanceof HTMLTextAreaElement;if(!(multiline||target instanceof HTMLInputElement&&['text','number'].includes(target.type))||!isSubmitEnter(event,!!liveFocus.current?.composing,multiline))return;if(!multiline&&(existingStructured||existingJson))return;event.preventDefault();event.stopPropagation();if(!existingStructured&&!existingJson&&(structured||draft!==undefined)&&!saving)void save();}}
-    onChangeCapture={onDraftInput} onClickCapture={event=>{if((event.target as HTMLElement).closest('button'))onDraftInput();}}>
-    <label className="field">专题<select aria-label="专题" value={document?.context.id??''} disabled={busy} onChange={event=>{const id=event.target.value;onReplaceDraft(hasDraft,()=>{onChoose(id);setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;},draftOwner.current?.id);}}>
+    onChangeCapture={event=>{if(!(event.target as HTMLElement).matches('[data-context-navigation]'))onDraftInput();}} onClickCapture={event=>{if((event.target as HTMLElement).closest('button'))onDraftInput();}}>
+    <label className="field">专题<select data-context-navigation aria-label="专题" value={pendingContextId??document?.context.id??''} disabled={busy} onChange={event=>{const id=event.target.value;onReplaceDraft(hasDraft,()=>{onChoose(id);setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;},draftOwner.current?.id);}}>
       <option value="">公共骨架</option>
       {documents.map(item=><option key={item.context.id} value={item.context.id}>{item.context.label}</option>)}
     </select></label>
     {draft===undefined&&!structured&&document&&document.views.length>0&&onChooseView&&
-      <label className="field">研究视角<select value={activeView?.id??''} onChange={event=>onChooseView(event.target.value)}>
+      <label className="field">研究视角<select data-context-navigation value={activeView?.id??''} onChange={event=>onChooseView(event.target.value)}>
         <option value="">全部研究单元</option>
         {document.views.map(view=><option key={view.id} value={view.id}>{view.label}</option>)}
       </select></label>}
