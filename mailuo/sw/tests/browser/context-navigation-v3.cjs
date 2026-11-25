@@ -74,10 +74,11 @@ async function makeInput(disabled=false,plain=false){
 }
 async function ordinary(p,file,otherProject){
   await open(p,file);await p.getByLabel('搜索知识对象').fill('同名人物');
-  await p.getByRole('button',{name:/档案甲/}).click();await button(p,'进入专题：专题一').waitFor();
-  assert.equal(await button(p,'进入专题：专题一').isDisabled(),true);
-  await p.getByText('请先在画布中选择要进入的具体显示。').waitFor();
-  await pick(p,'node:a:letters');assert.equal(await button(p,'进入专题：专题一').isEnabled(),true);
+  const matches=p.getByRole('region',{name:'搜索结果'}).getByRole('button',{name:/档案甲/});
+  await matches.first().waitFor();assert.equal(await matches.count(),3);
+  assert.equal(await button(p,'进入专题：专题一').count(),0);
+  await matches.filter({hasText:'通信 · 第 1 处（0, 0）'}).click();
+  await button(p,'进入专题：专题一').waitFor();assert.equal(await button(p,'进入专题：专题一').isEnabled(),true);
   const before=await snapshot(p,'ordinary-before');
   const camera=await p.evaluate(()=>window.__spatialDebug.snapshot().camera);
   await button(p,'进入专题：专题一').waitFor();await button(p,'进入专题：专题二').waitFor();await button(p,'进入专题：成员锚点专题').waitFor();

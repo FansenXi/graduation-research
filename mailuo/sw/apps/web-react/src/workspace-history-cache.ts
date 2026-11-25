@@ -60,6 +60,24 @@ export async function confirmWorkspaceHistoryCache(key:string,expected:Workspace
   }finally{db.close();}
 }
 
+/** Atomically migrate only the exact pair previously read from this host's store. */
+export async function migrateWorkspaceHistoryCache(key:string,expectedHistory:WorkspaceHistoryCacheRecord,
+  serialized:string,stillCurrent:()=>boolean=()=>true):Promise<boolean>{
+  validateRecord(expectedHistory);validateValue({revision:expectedHistory.revision,serialized});
+  const id=historyKey(key),backupId='workspace-history-migration-backup:v1:'+encodeURIComponent(key)+':'+crypto.randomUUID(),expected=structuredClone(expectedHistory),db=await openLocalWorkspaceDb();
+  try{return await new Promise((resolve,reject)=>{
+    const tx=db.transaction('workspaces','readwrite'),store=tx.objectStore('workspaces'),workspace=store.get(key),history=store.get(id);let count=0,changed=false,failure:unknown;
+    const check=()=>{if(++count!==2)return;try{
+      if(!stillCurrent())throw Error('工作区在迁移操作历史时发生变化');
+      if(!sameWorkspaceCache(workspace.result,expected.workspace)||!sameWorkspaceCache(history.result,expected))return;
+      const marker=readProjectCacheMarker(workspace.result);if(marker==='invalid')throw Error('项目缓存状态无效');
+      store.add({format:'mailuo-workspace-history-migration-backup',version:1,history:expected},backupId);
+      store.put({...expected,serialized},id);changed=true;
+    }catch(error){failure=error;tx.abort();}};
+    workspace.onsuccess=check;history.onsuccess=check;tx.oncomplete=()=>resolve(changed);tx.onabort=()=>reject(failure??tx.error??Error('操作历史迁移中止'));
+  });}finally{db.close();}
+}
+
 /** Establish a history boundary only if the exact workspace is still current. */
 export async function createWorkspaceHistoryCache(key:string,expectedWorkspace:SavedWorkspace,
   value:WorkspaceHistoryCacheValue,stillCurrent:()=>boolean=()=>true):Promise<WorkspaceHistoryCacheRecord>{

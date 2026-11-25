@@ -28,6 +28,7 @@ type Props={
   relationEvidence:(id:string)=>MoveRelationEvidence|undefined;
   onSave:(config:AuthoredDisplayConfig)=>Promise<void>;
   onAction?:(action:LayerEditorAction,initial:AuthoredDisplayConfig)=>Promise<AuthoredDisplayConfig>;
+  onPreviewRemoval?:(id:string,config:AuthoredDisplayConfig)=>Promise<string[]>;
   onRenameLayer?:(layerId:string,name:string,groupId:string,cancel:boolean)=>Promise<void>;
   nameDrafts?:Map<string,string>;
   nameDraftKey?:(layerId:string)=>string;
@@ -58,7 +59,7 @@ export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays
   return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
 }
 
-export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,onAction,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,canUndo,canRedo,initialLayerId,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onSave,onAction,onPreviewRemoval,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,canUndo,canRedo,initialLayerId,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>{const base=inspection.status==='authored'?structuredClone(inspection.config):
     inspection.status==='absent'?createInitialAuthoredLayer(view,snapshot,projection,newId):initialConfig();
@@ -75,6 +76,8 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   const actionBusy=useRef(false);
   const [error,setError]=useState('');
   const [confirmRemoval,setConfirmRemoval]=useState(false);
+  const [removalCheck,setRemovalCheck]=useState<{pending:boolean;blockers:string[]}>({pending:false,blockers:[]});
+  const removalGeneration=useRef(0);
   const removalBaseline=useRef<AuthoredDisplayConfig|undefined>(undefined);
   const removalRevision=useRef('');
   const [moveTarget,setMoveTarget]=useState('');
@@ -121,7 +124,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
     setMoveY(display?.position?String(display.position.y):'');setMoveDuplicate(false);setMoveTransitions([]);setMovePlan(undefined);
   }
   function selectLayer(id:string){
-    setLayerId(id);pickNode(undefined);setRecordId('');setRelationId('');setBindings({});setConfirmRemoval(false);
+    removalGeneration.current++;setLayerId(id);pickNode(undefined);setRecordId('');setRelationId('');setBindings({});setConfirmRemoval(false);
   }
   function reorderLayer(id:string,index:number){
     setDraft(moveAuthoredLayer(draft,id,index));
@@ -289,7 +292,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
             <span>第 {layerIndex+1} 层，共 {draft.layers.length} 层</span>
             <button type="button" className="zoom-chip" disabled={layerIndex===0} onClick={()=>reorderLayer(layer.id,layerIndex-1)}>上移图层</button>
             <button type="button" className="zoom-chip" disabled={layerIndex===draft.layers.length-1} onClick={()=>reorderLayer(layer.id,layerIndex+1)}>下移图层</button>
-            <button type="button" className="zoom-chip destructive-action" onClick={()=>{removalBaseline.current=structuredClone(draft);removalRevision.current=revisionToken;setConfirmRemoval(true);}}>删除图层</button>
+            <button type="button" className="zoom-chip destructive-action" onClick={()=>{const captured=structuredClone(draft),generation=++removalGeneration.current;removalBaseline.current=captured;removalRevision.current=revisionToken;setConfirmRemoval(true);setRemovalCheck({pending:!!onPreviewRemoval,blockers:[]});if(onPreviewRemoval)void onPreviewRemoval(layer.id,captured).then(blockers=>{if(removalGeneration.current===generation)setRemovalCheck({pending:false,blockers});}).catch(cause=>{if(removalGeneration.current===generation)setRemovalCheck({pending:false,blockers:[String(cause)]});});}}>删除图层</button>
           </div>}
           {removal&&layer&&<section className="layer-remove-preview" aria-label="删除图层影响">
             <p>移除「{layer.name}」后，当前视图将少 {removal.removedNodeDisplays.length} 个节点显示、{removal.removedRelationDisplays.length} 个关系显示。其余关系显示将移除 {removal.removedBranches.length} 条分支。</p>
@@ -297,11 +300,13 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
             {!!removal.removedTransitions.length&&<p>涉及此图层的 {removal.removedTransitions.length} 组层间对应也会移除。</p>}
             <p>此图层及被移除显示的局部样式会一并移除；仅匹配此层的样式规则 {removedStyleRules.length} 条也会移除。</p>
             <p>共享记录、关系和来源仍保留。</p>
-            <button type="button" className="zoom-chip destructive-action" onClick={()=>{
+            {removalCheck.pending&&<p role="status">正在检查关联资料…</p>}
+            {removalCheck.blockers.map((blocker,index)=><p role="alert" key={index}>{blocker}</p>)}
+            <button type="button" className="zoom-chip destructive-action" disabled={removalCheck.pending||!!removalCheck.blockers.length} onClick={()=>{
               if(onAction){void perform({type:'remove-layer',id:layer.id,expected:removalBaseline.current??draft,revisionToken:removalRevision.current}).then(config=>selectLayer(config.layers[Math.min(layerIndex,config.layers.length-1)]?.id??'')).catch(()=>{});return;}
               setDraft(removal.config);selectLayer(removal.config.layers[Math.min(layerIndex,removal.config.layers.length-1)]?.id??'');
             }}>确认移除图层</button>{' '}
-            <button type="button" className="zoom-chip" onClick={()=>setConfirmRemoval(false)}>保留图层</button>
+            <button type="button" className="zoom-chip" onClick={()=>{removalGeneration.current++;setConfirmRemoval(false);}}>保留图层</button>
           </section>}
         </fieldset>
         <LayerTransitionEditor config={draft} nodeName={nodeLabel} busy={busy} onDraftChange={setTransitionDraft} onChange={async transitions=>{if(onAction){await perform({type:'transitions',before:draft.transitions??[],after:transitions});return;}setDraft({...draft,transitions});}}/>

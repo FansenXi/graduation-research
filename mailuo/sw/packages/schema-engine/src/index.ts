@@ -1,4 +1,5 @@
 import type {DomainSchema,RecordEntity,RelationEntity,RelationCompletion,ValidationResult,FieldDefinition,TypeDefinition,RelationTypeDefinition,PresentationBag} from '../../core-model/src/index.js';
+import {readFieldSources} from '../../core-model/src/field-sources.js';
 const known=new Set(['string','text','number','boolean','date-range','enum','record-reference','source-reference','source-reference-list','array','object','quantity']);
 const validId=(id:string)=>/^[a-zA-Z][\w.:-]*$/.test(id);
 function validField(f:FieldDefinition):string[]{const e:string[]=[];if(!validId(f.id))e.push(`invalid field id ${f.id}`);if(!known.has(f.dataType))e.push(`unknown field type ${f.dataType}`);return e;}
@@ -62,6 +63,12 @@ export class SchemaRegistry {
   validateRecord(record:RecordEntity):ValidationResult{
     const t=this.records.get(record.typeId);if(!t)return {ok:false,errors:[`unknown record type ${record.typeId}`]};
     const errors:string[]=[];if(record.schemaVersion!==t.version)errors.push('schema version mismatch');
+    const metadata=record.mailuoFieldSources as unknown;
+    if(metadata&&typeof metadata==='object'&&!Array.isArray(metadata)&&(metadata as {format?:unknown}).format==='mailuo-field-sources'&&(metadata as {version?:unknown}).version===1){
+      const data=metadata as {fields?:unknown};
+      const known={format:'mailuo-field-sources',version:1,fields:Array.isArray(data.fields)?data.fields.map(entry=>entry&&typeof entry==='object'&&!Array.isArray(entry)?{fieldId:(entry as any).fieldId,sourceIds:(entry as any).sourceIds}:entry):data.fields};
+      if(!readFieldSources(known,t.fields))errors.push('invalid field sources');
+    }
     for(const f of t.fields)errors.push(...fieldErrors(f,record.fields[f.id]));
     const allowed=new Set(t.fields.map(f=>f.id));
     for(const id of Object.keys(record.fields))if(!allowed.has(id))errors.push(`undeclared field ${id}`);

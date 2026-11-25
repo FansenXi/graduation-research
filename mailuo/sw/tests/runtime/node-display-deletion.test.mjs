@@ -35,7 +35,9 @@ test('specific displays, dependencies and local styles commit as one reversible 
 test('reject invalid selection and opaque references while preserving unrelated style extensions',async()=>{
   const before=await fixture();await assert.rejects(previewNodeDisplayDeletion(before,{viewId:'view:layers',displayIds:['node:a:letters','node:a:letters']}));
   const opaque=structuredClone(before);opaque.views[0].vendor={selected:'node:a:letters'};await assert.rejects(previewNodeDisplayDeletion(opaque,{viewId:'view:layers',displayIds:['node:a:letters']}),/扩展/);
-  const selected=structuredClone(before);selected.views[0].authoredStyles.node.displays[0].style.vendor={note:'unknown'};await assert.rejects(previewNodeDisplayDeletion(selected,{viewId:'view:layers',displayIds:['node:a:letters']}),/扩展/);
+  const selected=structuredClone(before);selected.views[0].authoredDisplay.nodeDisplays.find(d=>d.id==='node:a:letters').custom='独立说明';selected.views[0].authoredStyles.node.displays[0].style.vendor={note:'unknown'};
+  const local=await previewNodeDisplayDeletion(selected,{viewId:'view:layers',displayIds:['node:a:letters']});assert.ok(local.operations.length);
+  selected.views[0].vendor={selected:'node:a:letters'};await assert.rejects(previewNodeDisplayDeletion(selected,{viewId:'view:layers',displayIds:['node:a:letters']}),/扩展/);
   const other=structuredClone(before);other.views[0].authoredStyles.node.displays[1].style.vendor={note:'unrelated'};const plan=await previewNodeDisplayDeletion(other,{viewId:'view:layers',displayIds:['node:a:letters']});assert.ok(plan.operations.length);
 });
 

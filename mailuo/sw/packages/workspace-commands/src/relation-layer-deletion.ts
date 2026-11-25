@@ -1,11 +1,10 @@
 import {decodeWorkspaceVersioned,type PortablePackV2,type PortablePackV3} from '../../package-io/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,ViewEditor,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
-import type {AuthoredStylesConfig} from '../../core-model/src/index.js';
+import {AUTHORED_DISPLAY_KEY,ViewEditor,inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 import {declaredSourceIds} from '../../core-model/src/source-references.js';
 import {assertDeletionReferences} from './deletion-references.js';
 import {opaqueDeletionReferences} from './deletion-opaque-references.js';
-import {supportsExistingLayerStyleCopy} from './copy-style-safety.js';
 import {sameValue} from './value-equality.js';
+import {planStructuralViewChange} from './structural-view-plan.js';
 
 type Workspace=PortablePackV2|PortablePackV3;
 export interface RelationLayerDeletionOperation {
@@ -55,9 +54,6 @@ function validOperation(value:unknown):asserts value is RelationLayerDeletionOpe
     value.expectedPreviewSha256!==undefined&&(typeof value.expectedPreviewSha256!=='string'||!/^[0-9a-f]{64}$/.test(value.expectedPreviewSha256)))
     throw Error('invalid relation layer deletion operation');
 }
-function unknownKeys(value:unknown,allowed:readonly string[]):boolean{
-  return object(value)&&Object.keys(value).some(key=>!allowed.includes(key));
-}
 function citationSources(citation:Record<string,unknown>):string[]{
   return [...new Set([citation.locator,citation.originalLocator,...(Array.isArray(citation.history)?citation.history:[])]
     .flatMap(locator=>object(locator)&&text(locator.sourceId)?[locator.sourceId]:[]))];
@@ -99,17 +95,6 @@ export async function previewRelationLayerDeletion(input:unknown,operation:Relat
   plan.endpoints=[...new Set(Object.values(relation.roles).flat())].map(id=>({id,label:label(snapshot.records.get(id)?.fields.name,id)}));
   const marker=raw.mailuoLocalSnapshot;
   if(object(marker)&&marker.format==='mailuo-local-snapshot-session')plan.blockers.push({kind:'named-snapshot',message:'restore named snapshot before editing'});
-  for(const display of selectedDisplays){
-    if(unknownKeys(display,['id','relationId','layerId','branches'])||
-      display.branches.some(branch=>unknownKeys(branch,['id','role','participantId','nodeDisplayId'])))
-      plan.blockers.push({kind:'opaque-resource',message:'removed display contains unrecognized metadata',resource:`view ${view.id} display ${display.id}`});
-  }
-  const styles=inspectAuthoredStyles(view);
-  if(styles.status==='authored')for(const style of styles.config.edge?.displays??[])if(displayIds.has(style.displayId)){
-    const selectedStyle:AuthoredStylesConfig={format:'mailuo-authored-styles',version:1,edge:{displays:[style]}};
-    if(!supportsExistingLayerStyleCopy(selectedStyle))
-      plan.blockers.push({kind:'opaque-resource',message:'removed display style contains unrecognized metadata',resource:`view ${view.id} style ${style.displayId}`});
-  }
   for(const other of decoded.views){
     const otherConfig=inspectAuthoredDisplay(other);
     if(otherConfig.status!=='authored'){
@@ -124,13 +109,10 @@ export async function previewRelationLayerDeletion(input:unknown,operation:Relat
   const candidate=structuredClone(raw),nextConfig={...inspected.config,
     relationDisplays:inspected.config.relationDisplays.filter(item=>!displayIds.has(item.id))};
   const edits:{type:'view.setting';key:string;value:unknown}[]=[{type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:nextConfig}];
-  if(styles.status==='authored'&&styles.config.edge?.displays){
-    const next:AuthoredStylesConfig={...styles.config,edge:{...styles.config.edge,
-      displays:styles.config.edge.displays.filter(item=>!displayIds.has(item.displayId))}};
-    if(!sameValue(next,styles.config))edits.push({type:'view.setting',key:AUTHORED_STYLES_KEY,value:next});
-  }
   const viewEditor=new ViewEditor(view);viewEditor.transact(edits,snapshot);
   candidate.views=candidate.views.map(item=>item.id===view.id?viewEditor.view:item);
+  const structural=planStructuralViewChange(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,view.id);
+  for(const message of structural.blockers)plan.blockers.push({kind:'opaque-resource',message,resource:message});
   const branchIds=new Set(plan.branches.map(item=>item.branchId));
   const scopedIds=new Map([[view.id,new Set([...displayIds,...branchIds])]]);
   for(const resource of opaqueDeletionReferences(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,
@@ -152,14 +134,6 @@ export async function previewRelationLayerDeletion(input:unknown,operation:Relat
   for(const resource of opaqueDeletionReferences(raw as unknown as Record<string,unknown>,hypothetical as unknown as Record<string,unknown>,
     new Set([relation.id]),new Map(),new Set(),new Set([relation.id,...relatedIds]),'',relatedIds))
     plan.retainedBy.push({kind:'resource',resource});
-  if(Array.isArray(raw.contextVersions)){
-    // Historical versions use the same field semantics as live contexts. Retain the relation
-    // for actual or opaque references, but do not turn ordinary archival labels into links.
-    const archived={...hypothetical,contexts:raw.contextVersions};
-    for(const resource of opaqueDeletionReferences(raw as unknown as Record<string,unknown>,archived as unknown as Record<string,unknown>,
-      new Set([relation.id]),new Map(),new Set(),new Set([relation.id]),''))
-      if(resource.startsWith('workspace.contexts.'))plan.retainedBy.push({kind:'resource',resource:resource.replace('workspace.contexts.','workspace.contextVersions.')});
-  }
   plan.mode=plan.retainedBy.length?'remove-layer-displays':'delete-relation';
   plan.citations=direct.map(item=>({citationId:text(item.id)?item.id:'unknown',action:plan.mode==='delete-relation'?'remove':'retain',sourceIds:citationSources(item)}));
   for(const item of direct)if(!text(item.id)||counts.get(item.id)!==1)

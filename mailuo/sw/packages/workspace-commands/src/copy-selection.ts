@@ -4,9 +4,10 @@ import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectA
 import {sameValue} from './value-equality.js';
 import type {CoordinatedLayerHistoryEntry} from './layer-authoring.js';
 import {supportsExistingLayerStyleCopy} from './copy-style-safety.js';
+import {analyzeSelectedDisplays} from './selection-facts.js';
 
 export type CopyIdKind='node-display'|'relation'|'relation-display'|'branch'|'transition'|'node-style-rule'|'edge-style-rule';
-export type CopyIdFactory=(kind:CopyIdKind,originalId:string)=>string;
+export type CopyIdFactory=(kind:CopyIdKind,originalId:string,scope?:{displayId:string})=>string;
 export interface SelectedLayerCopyOptions {allowIncompleteRelationCopy?:boolean;}
 export interface SelectedLayerCopyInput {
   selectedNodeDisplayIds:string[];
@@ -16,12 +17,15 @@ export interface SelectedLayerCopyInput {
   /** User-visible labels are required when an existing target can contain distinct namesakes. */
   recordLabels?:Readonly<Record<string,string>>;
   resolutions?:Readonly<Record<string,{kind:'keep-both'}|{kind:'reuse-display';displayId:string}>>;
+  /** Explicit destination when a relation display's layer cannot be determined. */
+  relationTargetLayers?:Readonly<Record<string,string>>;
 }
 export type SelectedLayerCopyConflict={kind:'citation-copy-not-supported';relationId:string;citationIds:string[]}|
   {kind:'incomplete-relation-copy-not-supported';relationId:string}|{kind:'style-copy-not-supported'}|
   {kind:'duplicate-target'|'name-collision';sourceDisplayId:string;existingDisplayIds:string[]}|
   {kind:'position-metadata-not-supported';sourceDisplayId:string}|{kind:'transition-same-target';transitionId:string}|
-  {kind:'identity-merge-not-supported';sourceDisplayId:string;targetDisplayId:string};
+  {kind:'identity-merge-not-supported';sourceDisplayId:string;targetDisplayId:string}|
+  {kind:'relation-target-ambiguous';displayId:string;relationId:string;targetLayerIds:string[]};
 export interface SelectedLayerCopyStyleEffects {
   existingTargetStyles:'unchanged';
   targets:{sourceLayerId:string;targetLayerId:string;inheritance:'copied-source-layer-and-rules'|'target-layer-and-rules'}[];
@@ -50,6 +54,8 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
   if(!Array.isArray(input.selectedNodeDisplayIds)||!input.selectedNodeDisplayIds.length||
     new Set(input.selectedNodeDisplayIds).size!==input.selectedNodeDisplayIds.length)throw Error('select distinct node displays');
   if(!Array.isArray(input.targets)||!Array.isArray(input.citations))throw Error('copy requires targets and a complete citation index');
+  if(input.relationTargetLayers!==undefined&&(!input.relationTargetLayers||typeof input.relationTargetLayers!=='object'||Array.isArray(input.relationTargetLayers)||
+    Object.values(input.relationTargetLayers).some(value=>typeof value!=='string'||!value.trim())))throw Error('invalid relation target selection');
   if(input.resolutions!==undefined){
     if(!input.resolutions||typeof input.resolutions!=='object'||Array.isArray(input.resolutions))throw Error('invalid copy resolutions');
     for(const [id,resolution] of Object.entries(input.resolutions)){
@@ -62,8 +68,7 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
   for(const citation of input.citations)if(!citation||typeof citation.id!=='string'||!citation.id.trim()||!citation.target||
     !['record','relation'].includes(citation.target.kind)||typeof citation.target.id!=='string'||!citation.target.id.trim())
     throw Error('invalid citation index');
-  const selected=input.selectedNodeDisplayIds.map(id=>config.nodeDisplays.find(node=>node.id===id));
-  if(selected.some(node=>!node))throw Error('selected node display is missing');
+  const selection=analyzeSelectedDisplays(config,input.selectedNodeDisplayIds),selected=selection.nodes;
   const styleInspection=inspectAuthoredStyles(view);
   const styles=styleInspection.status==='authored'?styleInspection.config:undefined;
   const targets=new Map<string,{layer:AuthoredLayer;isNew:boolean}>(),layerIds=new Set(config.layers.map(layer=>layer.id));
@@ -105,10 +110,13 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
     'node-style-rule':new Set(styles?.node?.rules?.map(item=>item.id)),
     'edge-style-rule':new Set(styles?.edge?.rules?.map(item=>item.id)),
   };
-  const nextId=(kind:CopyIdKind,original:string)=>{
-    const value=createId(kind,original);
-    if(typeof value!=='string'||!value.trim()||used[kind].has(value))throw Error(`invalid or duplicate ${kind} ID`);
-    used[kind].add(value);return value;
+  const branchScopes=new Map<string,Set<string>>();
+  const nextId=(kind:CopyIdKind,original:string,displayId?:string)=>{
+    let occupied=used[kind];
+    if(kind==='branch'&&displayId){occupied=branchScopes.get(displayId)??new Set<string>();branchScopes.set(displayId,occupied);}
+    const value=createId(kind,original,displayId?{displayId}:undefined);
+    if(typeof value!=='string'||!value.trim()||occupied.has(value))throw Error(`invalid or duplicate ${kind} ID`);
+    occupied.add(value);return value;
   };
   const newNodes:AuthoredViewNodeDisplay[]=[],nodes:SelectedLayerCopyPreview['nodes']=[],nodeMap=new Map<string,string>();
   const conflicts:SelectedLayerCopyConflict[]=[];
@@ -153,11 +161,12 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
   const relations:SelectedLayerCopyPreview['relations']=[],excludedRelationDisplayIds:string[]=[];
   const relationDisplays:AuthoredRelationDisplay[]=[],graphOperations:EditOperation[]=[];
   const displayMap=new Map<string,string>(),branchMap=new Map<string,string>();
-  if(styleInspection.status==='occupied'||styles&&[...targets.values()].some(target=>!target.isNew)&&!supportsExistingLayerStyleCopy(styles))
+  const usesExistingLayer=[...targets.values()].some(target=>!target.isNew)||
+    Object.values(input.relationTargetLayers??{}).some(id=>config.layers.some(layer=>layer.id===id));
+  if(styleInspection.status==='occupied'||styles&&usesExistingLayer&&!supportsExistingLayerStyleCopy(styles))
     conflicts.push({kind:'style-copy-not-supported'});
-  for(const display of config.relationDisplays){
-    const target=targets.get(display.layerId);
-    if(!target||!display.branches.some(branch=>nodeMap.has(branch.nodeDisplayId)))continue;
+  const inspectedRelationTargets=new Set<string>();
+  for(const {display,scope} of selection.relations){
     const relation=graph.relations.get(display.relationId);
     if(!relation)throw Error(`relation ${display.relationId} is missing`);
     for(const branch of display.branches){
@@ -167,7 +176,15 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
     const expected=Object.entries(relation.roles).flatMap(([role,ids])=>ids.map(id=>JSON.stringify([role,id]))).sort();
     const actual=display.branches.map(branch=>JSON.stringify([branch.role,branch.participantId])).sort();
     const complete=expected.length===actual.length&&expected.every((item,index)=>item===actual[index]);
-    if(!complete||display.branches.some(branch=>!nodeMap.has(branch.nodeDisplayId))){excludedRelationDisplayIds.push(display.id);continue;}
+    if(!complete||scope==='boundary'){excludedRelationDisplayIds.push(display.id);continue;}
+    const branchTargetLayerIds=[...new Set(display.branches.map(branch=>nodes.find(node=>node.sourceDisplayId===branch.nodeDisplayId)!.targetLayerId))];
+    // A relation display may belong to a layer different from every branch.
+    // All existing and newly planned layers are valid explicit destinations.
+    const targetLayerIds=[...new Set([...config.layers.map(layer=>layer.id),...[...targets.values()].filter(target=>target.isNew).map(target=>target.layer.id)])];
+    const explicit=input.relationTargetLayers&&Object.hasOwn(input.relationTargetLayers,display.id)?input.relationTargetLayers[display.id]:undefined,originalTarget=targets.get(display.layerId)?.layer.id;
+    if(explicit!==undefined){if(!targetLayerIds.includes(explicit))throw Error('relation target layer is unavailable');inspectedRelationTargets.add(display.id);}
+    const relationTarget=explicit??originalTarget??(branchTargetLayerIds.length===1?branchTargetLayerIds[0]:undefined);
+    if(!relationTarget){conflicts.push({kind:'relation-target-ambiguous',displayId:display.id,relationId:relation.id,targetLayerIds});continue;}
     const incomplete=relation.mailuoRelationCompletion?.format==='mailuo-relation-completion'&&
       relation.mailuoRelationCompletion.version===1&&relation.mailuoRelationCompletion.status==='incomplete';
     if(incomplete&&!options.allowIncompleteRelationCopy)
@@ -178,16 +195,18 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
     graphOperations.push(incomplete&&options.allowIncompleteRelationCopy
       ?{type:'relation.copy-incomplete',sourceId:relation.id,id:newRelationId,expectedRevision:relation.revision??0}
       :{type:'relation.upsert',value:{...relationCopy,id:newRelationId}});
-    relationDisplays.push({...structuredClone(display),id:newDisplayId,relationId:newRelationId,layerId:target.layer.id,
+    relationDisplays.push({...structuredClone(display),id:newDisplayId,relationId:newRelationId,layerId:relationTarget,
       branches:display.branches.map(branch=>{
-        const id=nextId('branch',branch.id);branchMap.set(JSON.stringify([display.id,branch.id]),id);
+        const id=nextId('branch',branch.id,newDisplayId);branchMap.set(JSON.stringify([display.id,branch.id]),id);
         return {...structuredClone(branch),id,nodeDisplayId:nodeMap.get(branch.nodeDisplayId)!};
       })});
     relations.push({sourceDisplayId:display.id,sourceRelationId:relation.id,newRelationId,newDisplayId});
     const citationIds=input.citations.filter(citation=>citation.target.kind==='relation'&&citation.target.id===relation.id).map(citation=>citation.id);
     if(citationIds.length)conflicts.push({kind:'citation-copy-not-supported',relationId:relation.id,citationIds});
   }
-  const transitions=(config.transitions??[]).flatMap(route=>{
+  if(input.relationTargetLayers&&Object.keys(input.relationTargetLayers).some(id=>!inspectedRelationTargets.has(id)))throw Error('relation target selection is not applicable');
+  const transitions=selection.transitions.flatMap(({transition:route,scope})=>{
+    if(scope==='boundary')return [];
     const upper=nodeMap.get(route.upperNodeDisplayId),lower=nodeMap.get(route.lowerNodeDisplayId);
     if(!upper||!lower)return [];
     const allNodes=[...config.nodeDisplays,...newNodes];

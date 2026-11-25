@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
 const dir=process.env.MAILUO_BROWSER_EVIDENCE,base=process.env.MAILUO_BASE_URL||'http://127.0.0.1:5173/';if(!dir)throw Error('MAILUO_BROWSER_EVIDENCE is required');fs.mkdirSync(dir,{recursive:true});
 const button=(p,name)=>p.getByRole('button',{name,exact:true}),sha=x=>crypto.createHash('sha256').update(x).digest('hex');
+async function chooseLettersDisplay(p){const result=p.getByRole('region',{name:'搜索结果'}).getByRole('button').filter({hasText:/通信（/});await result.waitFor();assert.equal(await result.count(),1);await result.click();}
 const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'../fixtures/authored-view-two-layers.json'),'utf8'));
 fixture.formatVersion='0.5.3';fixture.exchange={format:'mailuo-exchange',version:1};fixture.views.pop();
 fixture.schema.relationTypes.push({id:'fixture.binary',version:1,label:'二元关系',roles:{source:{min:1,max:1},target:{min:1,max:1}},fields:[{id:'alias',dataType:'string'}]});
@@ -19,6 +20,7 @@ fixture.sourceVersions=[{sourceId:'source:letter',versionId:'version:one',label:
 fixture.citations=[{id:'citation:binary',target:{kind:'relation',id:'relation:binary'},locator:{sourceId:'source:letter',versionId:'version:one',pageId:'page:1',range:{start:0,end:2},excerpt:'甲乙'},status:'verified'},{id:'citation:multi',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'version:one',pageId:'page:1',range:{start:0,end:2},excerpt:'甲乙'},status:'verified'},{id:'citation:record',target:{kind:'record',id:'person:a'},locator:{sourceId:'source:letter',versionId:'version:one',pageId:'page:1',range:{start:0,end:2},excerpt:'甲乙'},status:'verified'}];
 async function prepare(){const codec=await import('../../dist/project-files/src/index.js'),bytes=Buffer.from(await codec.convertWorkspaceToCurrentProject(Buffer.from(JSON.stringify(fixture)),{name:'多选删除专项',sourceName:'fixture.json'}));fs.writeFileSync(path.join(dir,'input.mlproj'),bytes,{flag:'wx'});fs.writeFileSync(path.join(dir,'expected-input.json'),JSON.stringify(fixture,null,2),{flag:'wx'});console.log('INPUT SHA256',sha(bytes));return bytes;}
 async function state(p){return p.evaluate(async()=>{const key='workspace:'+new URL(location.href).searchParams.get('workspace'),h=await import('/src/workspace-history-cache.ts'),w=await import('/src/workspace.ts'),x=await h.readWorkspaceHistoryCache(key);return {workspace:await w.materializeWorkspace(w.workspaceFromLocalSession(x.workspace)),history:JSON.parse(x.history.serialized).state};});}
+async function stateForKey(p,key){return p.evaluate(async key=>{const h=await import('/src/workspace-history-cache.ts'),w=await import('/src/workspace.ts'),x=await h.readWorkspaceHistoryCache('workspace:'+key);return {workspace:await w.materializeWorkspace(w.workspaceFromLocalSession(x.workspace)),history:JSON.parse(x.history.serialized).state};},key);}
 async function capture(p,name){const value=await state(p);fs.writeFileSync(path.join(dir,name+'.json'),JSON.stringify(value,null,2),{flag:'wx'});await p.screenshot({path:path.join(dir,name+'.png')});return value;}
 async function waitFor(p,predicate,message){const end=Date.now()+20000;while(Date.now()<end){const v=await state(p);if(predicate(v))return v;await p.waitForTimeout(100);}throw Error(message);}
 async function ready(p){await p.locator('.spatial-canvas-host canvas').first().waitFor({state:'visible'});await p.waitForFunction(()=>window.__spatialDebug?.ready&&!window.__spatialDebug.snapshot()?.animating);}
@@ -104,7 +106,7 @@ async function staleTab(p,input){
   await panel.getByLabel('水平位移').fill('15');await button(panel,'预览粘贴').click();
   await p.waitForFunction(()=>[...document.querySelectorAll('aside[aria-label="剪切并粘贴节点"] button')].some(b=>b.textContent==='确认粘贴'&&!b.disabled));
   const other=await p.context().newPage();other.setDefaultTimeout(15000);
-  try{await other.goto(p.url());await ready(other);await other.getByLabel('搜索知识对象').fill('丙');await button(other,'丙').click();
+  try{await other.goto(p.url());await ready(other);await other.getByLabel('搜索知识对象').fill('丙');await chooseLettersDisplay(other);
     await button(other.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();await other.locator('#field-name').fill('丙修订');
     const changed=await waitFor(other,s=>s.workspace.records.find(x=>x.id==='person:c').fields.name==='丙修订','other tab did not update');
     await button(panel,'确认粘贴').click();await panel.getByRole('alert').waitFor();assert.deepEqual(await capture(p,'tab-stale'),changed);
@@ -155,7 +157,7 @@ async function syncFailure(p,input){
   assert.equal(committed.history.receipts.length,before.history.receipts.length+1);await capture(p,'sync-failure');
 }
 async function textKeys(p,input){
-  await open(p,input);await p.getByLabel('搜索知识对象').fill('甲');await button(p,'甲').click();
+  await open(p,input);await p.getByLabel('搜索知识对象').fill('甲');await chooseLettersDisplay(p);
   await button(p.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();const field=p.locator('#field-name');
   await field.fill('甲乙');await waitFor(p,s=>s.workspace.records.find(x=>x.id==='person:a').fields.name==='甲乙','record did not update');
   await field.press('Control+a');await field.press('Control+x');assert.equal(await field.inputValue(),'');
@@ -163,21 +165,40 @@ async function textKeys(p,input){
   assert.equal(await button(p,'粘贴已剪切节点').count(),0);await capture(p,'text-keys');
 }
 async function sessionIsolation(p,input){
-  await open(p,input);await pick(p,'node:a:letters');const before=await state(p);
+  await open(p,input);await rename(p,'丙','丙一');await rename(p,'丙一','丙二');await button(p,'撤销').click();
+  await waitFor(p,s=>s.workspace.records.find(x=>x.id==='person:c').fields.name==='丙一'&&s.history.future.length===1,'existing history not ready');
+  await pick(p,'node:a:letters');const before=await state(p),oldKey=new URL(p.url()).searchParams.get('workspace');
+  assert.equal(before.history.past.length,1);assert.equal(before.history.future.length,1);
   await button(p.getByRole('region',{name:'选中节点操作'}),'剪切此显示').click();
-  await button(p,'粘贴已剪切节点').waitFor();
+  const cutNotice=p.locator('.toast').filter({hasText:'已标记剪切'});await cutNotice.waitFor();await button(p,'粘贴已剪切节点').waitFor();assert.deepEqual(await state(p),before);
   await p.getByLabel('当前视图',{exact:true}).selectOption('view:second');await button(p,'粘贴已剪切节点').click();
   await p.getByRole('complementary',{name:'剪切并粘贴节点'}).waitFor();assert.deepEqual(await state(p),before);await button(p,'取消').click();
   await p.getByLabel('当前视图',{exact:true}).selectOption('view:layers');await button(p,'粘贴已剪切节点').click();
   await p.getByRole('complementary',{name:'剪切并粘贴节点'}).waitFor();await button(p,'取消').click();
-  await button(p,'项目文件').click();const chosen=p.waitForEvent('filechooser');await button(p,'打开项目').click();
-  const warn=p.getByRole('dialog',{name:'未保存的修改'});if(await warn.isVisible())await button(warn,'切换并打开').click();
-  await(await chosen).setFiles({name:'same-id-copy.mlproj',mimeType:'application/zip',buffer:input});
-  await p.getByText('多选删除专项',{exact:true}).waitFor();await button(p,'项目文件').click();await ready(p);
-  assert.equal(await button(p,'粘贴已剪切节点').count(),0);assert.deepEqual((await capture(p,'other-session')).workspace,before.workspace);
+  await button(p,'项目文件').click();const filePanel=p.getByRole('region',{name:'项目文件'}),warn=p.getByRole('dialog',{name:'未保存的修改'});
+  await button(filePanel,'打开项目').click();await warn.waitFor();await button(warn,'取消').click();assert.equal(await cutNotice.isVisible(),true);assert.equal(await button(p,'粘贴已剪切节点').isVisible(),true);assert.deepEqual(await state(p),before);
+  let chosen=p.waitForEvent('filechooser');await button(filePanel,'打开项目').click();await warn.waitFor();await button(warn,'切换并打开').click();await(await chosen).setFiles({name:'bad.mlproj',mimeType:'application/zip',buffer:Buffer.from('invalid project')});
+  await filePanel.getByRole('alert').waitFor();assert.equal(new URL(p.url()).searchParams.get('workspace'),oldKey);assert.equal(await cutNotice.isVisible(),true);assert.equal(await button(p,'粘贴已剪切节点').isVisible(),true);assert.deepEqual(await capture(p,'session-open-failed'),before);
+  const other=structuredClone(fixture);other.records.find(x=>x.id==='person:a').fields.name='另一项目甲';const codec=await import('../../dist/project-files/src/index.js');
+  const otherBytes=Buffer.from(await codec.convertWorkspaceToCurrentProject(Buffer.from(JSON.stringify(other)),{name:'另一项目',sourceName:'other.json'}));fs.writeFileSync(path.join(dir,'same-id-other.mlproj'),otherBytes,{flag:'wx'});console.log('OTHER INPUT SHA256',sha(otherBytes));
+  chosen=p.waitForEvent('filechooser');await button(filePanel,'打开项目').click();await warn.waitFor();await button(warn,'切换并打开').click();await(await chosen).setFiles({name:'other.mlproj',mimeType:'application/zip',buffer:otherBytes});
+  await p.waitForFunction(key=>new URL(location.href).searchParams.get('workspace')!==key,oldKey);await filePanel.locator('strong').getByText('另一项目',{exact:true}).waitFor();
+  const otherState=await waitFor(p,s=>s.workspace.records.find(x=>x.id==='person:a')?.fields.name==='另一项目甲','other project did not open');await ready(p);await p.waitForTimeout(2100);
+  const expectedOther=structuredClone(before.workspace);expectedOther.records.find(x=>x.id==='person:a').fields.name='另一项目甲';const originalC=expectedOther.records.find(x=>x.id==='person:c');originalC.fields.name='丙';delete originalC.revision;
+  assert.deepEqual(otherState.workspace,expectedOther);assert.deepEqual(otherState.history.past,[]);assert.deepEqual(otherState.history.future,[]);
+  assert.equal(await cutNotice.count(),0);assert.equal(await button(p,'粘贴已剪切节点').count(),0);assert.deepEqual(await stateForKey(p,oldKey),before);await capture(p,'other-session');
+  await button(p,'项目文件').click();await pick(p,'node:a:letters');await button(p.getByRole('region',{name:'选中节点操作'}),'剪切此显示').click();await cutNotice.waitFor();assert.deepEqual(await state(p),otherState);
+  await button(p,'项目文件').click();const otherKey=new URL(p.url()).searchParams.get('workspace');chosen=p.waitForEvent('filechooser');await button(filePanel,'打开项目').click();if(await warn.isVisible())await button(warn,'切换并打开').click();await(await chosen).setFiles({name:'original.mlproj',mimeType:'application/zip',buffer:input});
+  await p.waitForFunction(key=>new URL(location.href).searchParams.get('workspace')!==key,otherKey);await filePanel.locator('strong').getByText('多选删除专项',{exact:true}).waitFor();await waitFor(p,s=>s.workspace.records.find(x=>x.id==='person:a')?.fields.name==='甲','original file did not reopen');await ready(p);
+  const expectedOriginal=structuredClone(expectedOther);expectedOriginal.records.find(x=>x.id==='person:a').fields.name='甲';assert.deepEqual((await state(p)).workspace,expectedOriginal);
+  assert.equal(await cutNotice.count(),0);assert.equal(await button(p,'粘贴已剪切节点').count(),0);assert.deepEqual(await stateForKey(p,oldKey),before);await capture(p,'original-reopened');
+  await button(p,'项目文件').click();await rename(p,'丙','丙修改');await button(p,'撤销').click();await p.locator('.toast').getByText('已撤销',{exact:true}).waitFor();await button(p,'项目文件').click();
+  const currentKey=new URL(p.url()).searchParams.get('workspace');chosen=p.waitForEvent('filechooser');await button(filePanel,'打开项目').click();if(await warn.isVisible())await button(warn,'切换并打开').click();await(await chosen).setFiles({name:'other.mlproj',mimeType:'application/zip',buffer:otherBytes});
+  await p.waitForFunction(key=>new URL(location.href).searchParams.get('workspace')!==key,currentKey);await filePanel.locator('strong').getByText('另一项目',{exact:true}).waitFor();await waitFor(p,s=>s.workspace.records.find(x=>x.id==='person:a')?.fields.name==='另一项目甲','other project did not reopen');await ready(p);
+  assert.equal(await p.locator('.toast').getByText('已撤销',{exact:true}).count(),0);await capture(p,'other-after-undo-notice');console.log('PASS session cut/undo notices, cancel, failed open, same-id projects and cached history');
 }
 async function rename(p,from,to){
-  const search=p.getByLabel('搜索知识对象');await search.fill(from);await button(p,from).click();
+  const search=p.getByLabel('搜索知识对象');await search.fill(from);await chooseLettersDisplay(p);
   await button(p.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();await p.locator('#field-name').fill(to);
   await waitFor(p,s=>s.workspace.records.some(r=>r.fields.name===to),'record edit did not publish');
   await p.getByRole('button',{name:'关闭编辑面板'}).click();await search.fill('');await search.press('Escape');await ready(p);

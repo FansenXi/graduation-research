@@ -135,7 +135,7 @@ test('duplicate targets, invalid batches and policy conflicts leave the source a
   assert.equal(duplicate.canCommit,false);assert.ok(duplicate.conflicts.some(c=>c.kind==='duplicate-node-display'));
   assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:duplicate}),/conflict|unresolved/i);
   const firstBlocked=preview(clipboard,s,[{id:'node:a:letters',targetLayerId:'layer:people',x:1,y:2},targets[1]]);
-  assert.deepEqual(firstBlocked.uninspectedDisplayIds,['node:b:letters']);
+  assert.deepEqual(firstBlocked.uninspectedDisplayIds,[]);assert.equal(firstBlocked.nodes.length,2);
   assert.throws(()=>preview(clipboard,s,[targets[0]]),/target|selected/i);
   assert.throws(()=>preview(clipboard,s,[targets[0],{...targets[1],x:NaN}]),/finite/i);
   assert.throws(()=>clipboard.previewPaste({projectId:'another-project',workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,targets}),/project/i);
@@ -169,7 +169,7 @@ test('a transition that would collapse to one layer is reported without being re
   const clipboard=controller();cut(clipboard,s,['node:b:letters']);
   const plan=preview(clipboard,s,[{id:'node:b:letters',targetLayerId:'layer:people',x:3,y:4,duplicate:'keep-both'}]);
   assert.equal(plan.canCommit,false);assert.ok(plan.conflicts.some(item=>item.kind==='transition-same-layer'));
-  assert.deepEqual(plan.conflicts.find(item=>item.kind==='transition-same-layer').choices,['cancel']);
+  assert.deepEqual(plan.conflicts.find(item=>item.kind==='transition-same-layer').choices,['remove-transition','cancel']);
   assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),/conflict/i);
   assert.deepEqual(s.viewEditor.view,view);assert.ok(clipboard.selection);
 });
@@ -303,7 +303,7 @@ test('one command works through CLI and store concurrency without partial public
     const pre=run('preview','--workspace',input,'--operations',ops);assert.equal(pre.status,0,pre.stderr);
     const apply=run('apply','--workspace',input,'--operations',ops,'--output',output);assert.equal(apply.status,0,apply.stderr);
     assert.deepEqual(JSON.parse(await readFile(output,'utf8')),expected);assert.equal(await readFile(input,'utf8'),source);
-    const bad=structuredClone(plan.command);bad.operations[1].targetLayerId='layer:people';
+    const bad=structuredClone(plan.command);bad.operations[0].items[1].targetLayerId='layer:people';
     const badOps=join(temp,'bad-ops.json'),badOutput=join(temp,'bad-output.json');await writeFile(badOps,JSON.stringify([bad]));
     const badPre=run('preview','--workspace',input,'--operations',badOps);assert.equal(badPre.status,0,badPre.stderr);
     assert.equal(JSON.parse(badPre.stdout).blocked,true);

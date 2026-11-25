@@ -92,8 +92,9 @@ test('unknown keys and values still protect record, relation and display identit
   const stylePlan=await C.previewRecordFusion(unknownNodeStyle,fusion);assert.equal(stylePlan.canCommit,false);
   assert.ok(stylePlan.blockers.some(b=>b.kind==='opaque-reference'&&b.resource.endsWith('.style.line')));
   const invalidField=renamed('y');invalidField.records.find(r=>r.id==='w').mailuoFieldSources={format:'mailuo-field-sources',version:1,fields:[{fieldId:'y',sourceIds:[]}]};
-  const fieldPlan=await C.previewRecordFusion(invalidField,fusion);assert.equal(fieldPlan.canCommit,false);
-  assert.ok(fieldPlan.blockers.some(b=>b.kind==='opaque-reference'&&b.resource.endsWith('.fieldId')));
+  const invalidBefore=copy(invalidField);
+  await assert.rejects(C.previewRecordFusion(invalidField,fusion),/invalid field sources/);
+  assert.deepEqual(invalidField,invalidBefore);
   const spoof=renamed('id');spoof.views[0]['authoredDisplay/nodeDisplays/0/id']='id';
   const spoofPlan=await C.previewRecordFusion(spoof,fusion);assert.equal(spoofPlan.canCommit,false);
   assert.ok(spoofPlan.blockers.some(b=>b.kind==='opaque-reference'&&b.resource.includes('authoredDisplay/nodeDisplays/0/id')));

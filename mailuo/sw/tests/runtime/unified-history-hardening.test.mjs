@@ -86,12 +86,12 @@ test('copy rejects nested plan or citation tampering and a changed baseline atom
 });
 
 test('a request retried after cache restoration returns the newest session and original receipt',async()=>{
-  const initial=await original(),api=commands.createWorkspaceHistoryApi();
+  const initial=await original(),store=commands.createInMemoryWorkspaceHistoryStore(),api=commands.createWorkspaceHistoryApi(store);
   let session=await api.startWorkspaceSession(workspaceId,initial);
   const firstRequest=req(session,'retry-after-reopen',rename(initial));
   session=(await api.commitHistoryAction(session,await api.prepareHistoryAction(session,firstRequest))).session;
   session=(await api.commitHistoryAction(session,await api.prepareHistoryAction(session,req(session,'later-move',move)))).session;
-  const cache=api.serializeWorkspaceSession(session),reopened=commands.createWorkspaceHistoryApi();
+  const cache=api.serializeWorkspaceSession(session),reopened=commands.createWorkspaceHistoryApi(store);
   const restored=await reopened.restoreWorkspaceSession(cache);
   const replay=await reopened.commitHistoryAction(restored,await reopened.prepareHistoryAction(restored,firstRequest));
   const expected=clone(initial);expected.records[0].fields.name='甲修订';expected.records[0].revision=1;

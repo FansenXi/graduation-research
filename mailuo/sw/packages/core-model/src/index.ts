@@ -1,6 +1,7 @@
 export type ID = string;
 export type JsonValue = string | number | boolean | null | JsonValue[] | {[key:string]:JsonValue};
-export interface RecordEntity {id:ID;typeId:string;schemaVersion:number;fields:Record<string,unknown>;revision?:number;legacy?:unknown;}
+export interface FieldSources {format:'mailuo-field-sources';version:1;fields:{fieldId:string;sourceIds:string[]}[];}
+export interface RecordEntity {id:ID;typeId:string;schemaVersion:number;fields:Record<string,unknown>;revision?:number;legacy?:unknown;mailuoFieldSources?:FieldSources;}
 /** Versioned authoring state used only by workspaces that explicitly support incomplete relations. */
 export interface RelationCompletion {
   format:'mailuo-relation-completion';version:1;status:'incomplete';

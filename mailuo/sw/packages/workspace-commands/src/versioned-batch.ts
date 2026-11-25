@@ -16,7 +16,7 @@ const object=(value:unknown):value is JsonObject=>value!==null&&typeof value==='
 
 export interface VersionedWorkspaceBatchResult {
   workspace:Record<string,unknown>;changes:unknown[];blocked?:boolean;
-  movePreviews?:unknown[];deletionPreviews?:unknown[];relationDeletionPreviews?:unknown[];reconnectPreviews?:unknown[];history?:unknown;
+  movePreviews?:unknown[];deletionPreviews?:unknown[];structuralPreviews?:unknown[];relationDeletionPreviews?:unknown[];reconnectPreviews?:unknown[];history?:unknown;
   fusionPreviews?:unknown[];
 }
 
@@ -76,6 +76,7 @@ function retainUnknownFields(original:any,next:any,known:Set<string>):any{
   return result;
 }
 const recordKeys=new Set(['id','typeId','schemaVersion','fields','roles','revision']);
+const recordKeysWithFieldSources=new Set([...recordKeys,'mailuoFieldSources']);
 const typeKeys=new Set(['id','version','label','fields','roles']);
 const fieldKeys=new Set(['id','label','dataType','required','defaultValue','validation','presentation']);
 const validationKeys=new Set(['min','max','minLength','maxLength','choices']);
@@ -152,8 +153,11 @@ function retainOperationData(workspace:JsonObject,operations:unknown):unknown{
     if(op.type==='relation.delete'&&typeof op.id==='string'){maps.relations.delete(op.id);continue;}
     const key=op.type==='record.upsert'?'records':op.type==='relation.upsert'?'relations':op.type==='source.upsert'?'sources':undefined;
     if(key&&object(op.value)){
-      const old=maps[key].get(op.value.id);
-      if(old)op.value=key==='sources'?retainMissing(old,op.value):retainUnknownFields(old,op.value,recordKeys);
+      const old:any=maps[key].get(op.value.id);
+      if(old){
+        if(key==='records'&&!own(op.value,'mailuoFieldSources')&&own(old,'mailuoFieldSources'))op.value.mailuoFieldSources=structuredClone(old.mailuoFieldSources);
+        op.value=key==='sources'?retainMissing(old,op.value):retainUnknownFields(old,op.value,key==='records'?recordKeysWithFieldSources:recordKeys);
+      }
       maps[key].set(op.value.id,op.value);
     }else if((op.type==='schema.publish'||op.type==='schema.relation.publish')&&object(op.value)){
       const map=op.type==='schema.publish'?types.records:types.relations;

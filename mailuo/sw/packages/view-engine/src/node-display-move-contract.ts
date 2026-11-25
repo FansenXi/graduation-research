@@ -12,6 +12,9 @@ export interface NodeDisplayMoveOp {
   removeTransitions?:readonly string[];
 }
 
+/** A set of display moves validated together against their final arrangement. */
+export interface NodeDisplayBatchMoveOp {type:'node-displays.move';items:NodeDisplayMoveOp[];}
+
 export interface NodeDisplayMoveRelationEffect {
   displayId:string;
   relationId:ID;

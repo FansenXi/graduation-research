@@ -3,21 +3,23 @@ import {AUTHORED_DISPLAY_KEY,inspectAuthoredDisplay,introducedAuthoredDisplayIss
   moveAuthoredLayer,planAuthoredLayerRemoval,type AuthoredDisplayGraph} from './authored-display.js';
 import {AUTHORED_STYLES_KEY,inspectAuthoredStyles,introducedAuthoredStyleIssues,isAuthoredStylesMarker} from './authored-styles.js';
 import {applyNodeDisplayMove} from './node-display-move.js';
-import type {NodeDisplayMoveOp} from './node-display-move-contract.js';
+import {applyNodeDisplayBatchMove} from './node-display-batch-move.js';
+import type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp} from './node-display-move-contract.js';
 import {setNodeDisplayPositions,type NodeDisplayPositionOp} from './node-display-position.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,setAuthoredLayerDepth,type LayerDepthSetOp} from './authored-layer-depth.js';
 export * from './authored-display.js';
 export * from './authored-styles.js';
 export * from './node-display-move.js';
+export * from './node-display-batch-move.js';
 export * from './initial-authored-layer.js';
 export * from './canvas-selection.js';
 export * from './node-display-position.js';
 export * from './cross-layer-relation-candidates.js';
 export * from './authored-layer-depth.js';
 export * from './authored-layer-navigation.js';
-export type {NodeDisplayMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
+export type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
-export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayPositionOp|LayerDepthSetOp
+export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayBatchMoveOp|NodeDisplayPositionOp|LayerDepthSetOp
   |{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
 export interface ViewSession {format:'mailuo-view-session';version:1;current:ViewDefinition;past:ViewDefinition[];future:ViewDefinition[];history:ViewRevision[];revision:number;}
 const copy=<T>(value:T)=>structuredClone(value);
@@ -45,6 +47,10 @@ export class ViewEditor {
       else if(op.type==='node-display.move'){
         if(!graph)throw Error('node display moves require the current graph snapshot');
         next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayMove(next,graph,op);ids.push(op.id);
+      }
+      else if(op.type==='node-displays.move'){
+        if(!graph)throw Error('node display moves require the current graph snapshot');
+        next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayBatchMove(next,graph,op);ids.push(...op.items.map(item=>item.id));
       }
       else if(op.type==='node-displays.position'){
         const current=inspectAuthoredDisplay(next);
@@ -94,7 +100,7 @@ export class ViewEditor {
         }
       }
     }
-    if(ops.some(op=>op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
+    if(ops.some(op=>op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
       const before=inspectAuthoredDisplay(this.current),after=inspectAuthoredDisplay(next);
       if(after.status==='authored'){
         if(!graph)throw Error('authoredDisplay edits require the current graph snapshot');

@@ -1,17 +1,18 @@
 import {decodeWorkspaceVersioned,importWorkspaceJson,parseExactJson} from '../../package-io/src/index.js';
+import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
 import {prepareVersionedWorkspaceBatch,requireJsonValue} from './versioned-batch.js';
 import {sameValue} from './value-equality.js';
 import type {HistoryAction,HistoryCommitResult,HistoryRequest,PreparedHistoryAction,WorkspaceHistoryApi,
-  WorkspaceHistoryInspection,WorkspaceHistoryStore,WorkspaceSession} from './history-contract.js';
+  WorkspaceHistoryCheckpointReader,WorkspaceHistoryInspection,WorkspaceHistoryStore,WorkspaceSession} from './history-contract.js';
 
 type Workspace=Record<string,unknown>;
-interface Entry {action:Extract<HistoryAction,{kind:'edit'|'copy-selection'}>;before:Workspace;after:Workspace;copyHistory?:CitationPreservingCopyHistory;
+interface Entry {action:Extract<HistoryAction,{kind:'edit'|'copy-selection'|'restore-checkpoint'}>;before:Workspace;after:Workspace;copyHistory?:CitationPreservingCopyHistory;
   displacedFuture?:Entry[];}
 interface StoredReceipt {requestId:string;requestDigest:string;committedRevision:number;}
-interface State {workspaceId:string;revision:number;workspace:Workspace;past:Entry[];future:Entry[];receipts:StoredReceipt[];}
-interface Envelope {format:'mailuo-workspace-history-session';version:1;state:State;checksum:string;}
+interface State {workspaceId:string;revision:number;workspace:Workspace;past:Entry[];future:Entry[];receipts:StoredReceipt[];untrustedRequestIds?:string[];activeGroupId?:string;activeGroupOwner?:string;}
+interface Envelope {format:'mailuo-workspace-history-session';version:2;state:State;checksum:string;}
 interface CapturedSession {state:State;serialized:string;}
 interface CapturedPlan {publicPlan:PreparedHistoryAction;base:CapturedSession;request:HistoryRequest;requestDigest:string;}
 
@@ -54,10 +55,25 @@ async function digest(value:string):Promise<string>{
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
   return [...new Uint8Array(bytes)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
 }
+/** Bind the checkpoint's exact JSON content to its owning session and opaque identity. */
+export async function digestHistoryCheckpoint(workspaceId:string,checkpointId:string,workspace:unknown):Promise<string>{
+  if(!nonempty(workspaceId)||!nonempty(checkpointId))throw Error('invalid checkpoint identity');
+  requireJsonValue(workspace,'checkpoint workspace');
+  return digest(canonical({workspaceId,checkpointId,workspace}));
+}
 async function serialize(state:State):Promise<string>{
-  requireJsonValue(state,'history session');
-  const envelope:Envelope={format:'mailuo-workspace-history-session',version:1,state,checksum:await digest(canonical(state))};
+  const saved=clone(state);
+  saved.untrustedRequestIds??=[];
+  requireJsonValue(saved,'history session');
+  const envelope:Envelope={format:'mailuo-workspace-history-session',version:2,state:saved,checksum:await digest(canonical(saved))};
   return JSON.stringify(envelope);
+}
+async function normalizeCurrentImport(state:State):Promise<string>{
+  const saved=clone(state);
+  saved.untrustedRequestIds=saved.receipts.map(item=>item.requestId);
+  delete saved.activeGroupId;
+  delete saved.activeGroupOwner;
+  return serialize(saved);
 }
 async function validateWorkspace(workspace:unknown):Promise<void>{
   const text=requireJsonValue(workspace);
@@ -66,12 +82,25 @@ async function validateWorkspace(workspace:unknown):Promise<void>{
   }
   await decodeWorkspaceVersioned(text);
 }
+/** Diagnose retained citation resources without rewriting or rejecting an accepted project. */
+export function diagnoseCheckpointCitationResources(workspace:unknown):{kind:'citation-resources';message:string}[]{
+  if(!object(workspace))return [{kind:'citation-resources',message:'workspace is not an object'}];
+  try{
+    const versions=parseSourceVersions(workspace.sourceVersions??[],'workspace.sourceVersions');
+    const citations=parseCitations(workspace.citations??[],'workspace.citations');
+    const ids=(value:unknown)=>new Set(Array.isArray(value)?value.flatMap(item=>object(item)&&typeof item.id==='string'?[item.id]:[]):[]);
+    validateCitationResources({recordIds:ids(workspace.records),relationIds:ids(workspace.relations),sourceIds:ids(workspace.sources)},versions,citations);
+    return [];
+  }catch(error){return [{kind:'citation-resources',message:error instanceof Error?error.message:String(error)}]}
+}
 function validateAction(value:unknown):asserts value is HistoryAction{
-  if(!object(value)||!['edit','copy-selection','undo','redo'].includes(String(value.kind)))throw Error('invalid history request action');
-  const allowed=value.kind==='edit'?['kind','operations','groupId','cancelGroup']:value.kind==='copy-selection'?['kind','plan']:['kind'];
+  if(!object(value)||!['edit','copy-selection','restore-checkpoint','undo','redo'].includes(String(value.kind)))throw Error('invalid history request action');
+  const allowed=value.kind==='edit'?['kind','operations','groupId','cancelGroup']:value.kind==='copy-selection'?['kind','plan']:
+    value.kind==='restore-checkpoint'?['kind','checkpointId','checkpointDigest']:['kind'];
   if(Object.keys(value).some(key=>!allowed.includes(key))||
     value.kind==='edit'&&(!Array.isArray(value.operations)||value.groupId!==undefined&&!nonempty(value.groupId)||
-      value.cancelGroup!==undefined&&(value.cancelGroup!==true||!nonempty(value.groupId)||value.operations.length!==0))||value.kind==='copy-selection'&&!object(value.plan))
+      value.cancelGroup!==undefined&&(value.cancelGroup!==true||!nonempty(value.groupId)||value.operations.length!==0))||value.kind==='copy-selection'&&!object(value.plan)||
+    value.kind==='restore-checkpoint'&&(!nonempty(value.checkpointId)||typeof value.checkpointDigest!=='string'||!/^[a-f0-9]{64}$/.test(value.checkpointDigest)))
     throw Error('invalid history request action');
 }
 
@@ -98,11 +127,19 @@ function validateState(value:unknown):asserts value is State{
       ids.has(item.requestId)||revisions.has(item.committedRevision))throw Error('invalid history session receipt');
     ids.add(item.requestId);revisions.add(item.committedRevision);
   }
+  if(state.untrustedRequestIds!==undefined&&(!Array.isArray(state.untrustedRequestIds)||
+    new Set(state.untrustedRequestIds).size!==state.untrustedRequestIds.length||state.untrustedRequestIds.some(id=>!ids.has(id))))
+    throw Error('invalid untrusted history receipts');
+  if((state.activeGroupId===undefined)!==(state.activeGroupOwner===undefined))throw Error('invalid active history group owner');
+  if(state.activeGroupId!==undefined&&(!nonempty(state.activeGroupId)||!nonempty(state.activeGroupOwner)||state.future.length!==0||
+    state.past.at(-1)?.action.kind!=='edit'||(state.past.at(-1)?.action as {groupId?:string}).groupId!==state.activeGroupId))
+    throw Error('invalid active history group');
   function validateEntry(entry:Entry,depth=0){
     if(depth>100)throw Error('invalid nested history entry');
-    if(!object(entry)||!object(entry.before)||!object(entry.after))throw Error('invalid history entry');
+    if(!object(entry)||!object(entry.before)||!object(entry.after)||entry.before.id!==state.workspace.id||entry.after.id!==state.workspace.id)
+      throw Error('invalid history entry or workspace identity');
     validateAction(entry.action);
-    if(entry.action.kind!=='edit'&&entry.action.kind!=='copy-selection')throw Error('invalid history entry action');
+    if(entry.action.kind!=='edit'&&entry.action.kind!=='copy-selection'&&entry.action.kind!=='restore-checkpoint')throw Error('invalid history entry action');
     if(entry.action.kind==='edit'&&entry.action.cancelGroup)throw Error('invalid grouped history entry');
     if(entry.action.kind==='copy-selection'&&!object(entry.copyHistory))throw Error('invalid copy history entry');
     if(entry.displacedFuture!==undefined){
@@ -126,47 +163,84 @@ function validateState(value:unknown):asserts value is State{
     cursor=entry.after;
   }
 }
-async function parse(serialized:string,verifyEntries=false):Promise<State>{
+async function parse(serialized:string,verifyEntries=false,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<State>{
   const envelope=parseExactJson(serialized,'history session');
-  if(!object(envelope)||envelope.format!=='mailuo-workspace-history-session'||envelope.version!==1||
+  if(!object(envelope)||envelope.format!=='mailuo-workspace-history-session'||![1,2].includes(envelope.version as number)||
     typeof envelope.checksum!=='string'||!/^[a-f0-9]{64}$/.test(envelope.checksum))throw Error('invalid history session envelope');
   requireJsonValue(envelope.state,'history session');
   if(envelope.checksum!==await digest(canonical(envelope.state)))throw Error('history session checksum mismatch');
   validateState(envelope.state);
+  if(envelope.version===2&&!Array.isArray(envelope.state.untrustedRequestIds))throw Error('missing history receipt provenance');
   await validateWorkspace(envelope.state.workspace);
   if(verifyEntries){
     for(const entry of [...envelope.state.past,...envelope.state.future]){
       await validateWorkspace(entry.before);
       await validateWorkspace(entry.after);
-      await verifyEntry(entry);
+      await verifyEntry(entry,envelope.state.workspaceId,authority,readCheckpoint);
     }
   }
   return envelope.state;
 }
-async function verifyEntry(entry:Entry):Promise<void>{
+async function resolveCheckpoint(workspaceId:string,current:Workspace,action:Extract<HistoryAction,{kind:'restore-checkpoint'}>,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<Workspace>{
+  if(!readCheckpoint)throw Error('checkpoint authority is unavailable');
+  const checkpoint=await readCheckpoint(workspaceId,action.checkpointId);
+  if(!checkpoint||checkpoint.workspaceId!==workspaceId||checkpoint.checkpointId!==action.checkpointId||checkpoint.digest!==action.checkpointDigest||
+    !object(checkpoint.workspace)||checkpoint.workspace.format!=='mailuo-workspace'||checkpoint.workspace.formatVersion!=='0.5.3'||
+    checkpoint.workspace.id!==current.id)throw Error('checkpoint is missing, invalid or belongs to another workspace');
+  const workspace=clone(checkpoint.workspace);
+  if(await digestHistoryCheckpoint(workspaceId,action.checkpointId,workspace)!==action.checkpointDigest)throw Error('checkpoint digest does not match its authoritative content');
+  await validateWorkspace(workspace);return workspace;
+}
+async function verifyEntry(entry:Entry,workspaceId:string,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<void>{
+  await validateWorkspace(entry.before);await validateWorkspace(entry.after);
   if(entry.action.kind==='edit'){
-    const result=await prepareVersionedWorkspaceBatch(entry.before,entry.action.operations);
-    if(result.blocked||!sameValue(result.workspace,entry.after))throw Error('history entry no longer matches its edit');
-  }else{
-    if(!entry.copyHistory)throw Error('missing copy history');
+    if(!authority){const result=await prepareVersionedWorkspaceBatch(entry.before,entry.action.operations);
+      if(result.blocked||!sameValue(result.workspace,entry.after))throw Error('history entry no longer matches its edit');}
+  }else if(entry.action.kind==='copy-selection'){
+    if(!entry.copyHistory||entry.copyHistory.format!=='mailuo-citation-preserving-copy-history'||entry.copyHistory.version!==1)throw Error('missing or invalid copy history');
     if(!sameValue(entry.copyHistory.plan,entry.action.plan)||!sameValue(entry.copyHistory.before,entry.before)||
       !sameValue(entry.copyHistory.after,entry.after))throw Error('copy history does not match its entry');
-    const restored=await restoreWorkspaceSelectionCopy(entry.after as VersionedCopyWorkspace,entry.copyHistory,'undo');
-    if(!sameValue(restored,entry.before))throw Error('history entry no longer matches its copy');
-    const redone=await restoreWorkspaceSelectionCopy(entry.before as VersionedCopyWorkspace,entry.copyHistory,'redo');
-    if(!sameValue(redone,entry.after))throw Error('history entry no longer matches its copy');
+    if(!authority){
+      const restored=await restoreWorkspaceSelectionCopy(entry.after as VersionedCopyWorkspace,entry.copyHistory,'undo');
+      if(!sameValue(restored,entry.before))throw Error('history entry no longer matches its copy');
+      const redone=await restoreWorkspaceSelectionCopy(entry.before as VersionedCopyWorkspace,entry.copyHistory,'redo');
+      if(!sameValue(redone,entry.after))throw Error('history entry no longer matches its copy');
+    }
   }
-  for(const future of entry.displacedFuture??[])await verifyEntry(future);
+  else{const checkpoint=await resolveCheckpoint(workspaceId,entry.before,entry.action,readCheckpoint);
+    if(!sameValue(checkpoint,entry.after))throw Error('history entry does not match its authoritative checkpoint');}
+  for(const future of entry.displacedFuture??[])await verifyEntry(future,workspaceId,authority,readCheckpoint);
 }
-async function applyAction(state:State,action:HistoryAction):Promise<{state:State;changes:unknown[]}>{
+
+/** Called only by a host after reading its own authoritative pre-upgrade pair. */
+export async function prepareTrustedE7HistoryMigration(serialized:string,readCheckpoint?:WorkspaceHistoryCheckpointReader,importedRequestIds:readonly string[]=[]):Promise<string>{
+  const original=parseExactJson(serialized,'history session');
+  if(!object(original)||original.version!==1)throw Error('expected an unversioned published history');
+  const state=await parse(serialized,true,true,readCheckpoint);
+  if(new Set(importedRequestIds).size!==importedRequestIds.length||importedRequestIds.some(id=>!state.receipts.some(receipt=>receipt.requestId===id)))
+    throw Error('invalid imported history receipts');
+  state.untrustedRequestIds=[...importedRequestIds];
+  delete state.activeGroupId;
+  delete state.activeGroupOwner;
+  return serialize(state);
+}
+
+/** Authority is supplied by the host's own storage, never by a HistoryAction. */
+export async function inspectTrustedWorkspaceHistorySession(serialized:string,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<WorkspaceHistoryInspection>{
+  return inspection(await parse(serialized,true,true,readCheckpoint),serialized,true);
+}
+async function applyAction(state:State,action:HistoryAction,focusOwner?:string,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<{state:State;changes:unknown[]}>{
   const next=clone(state);
+  if(action.kind==='edit'&&action.groupId&&!nonempty(focusOwner))throw Error('history focus owner is missing');
   if(action.kind==='undo'||action.kind==='redo'){
+    delete next.activeGroupId;
+    delete next.activeGroupOwner;
     const from=action.kind==='undo'?next.past:next.future,to=action.kind==='undo'?next.future:next.past;
     const entry=from[from.length-1];
     if(!entry)throw Error(`no ${action.kind} history`);
     const expected=action.kind==='undo'?entry.after:entry.before;
     if(!sameHistoryWorkspace(next.workspace,expected))throw Error('history baseline changed');
-    await verifyEntry(entry);
+    await verifyEntry(entry,state.workspaceId,true,readCheckpoint);
     from.pop();
     // A reverted focus can only be cancelled while it is the active edit. Once
     // undone, its former redo branch is no longer reachable and must not be
@@ -175,11 +249,11 @@ async function applyAction(state:State,action:HistoryAction):Promise<{state:Stat
     to.push(entry);next.workspace=retainSchemaReminder(action.kind==='undo'?entry.before:entry.after,next.workspace);
     return {state:next,changes:[]};
   }
-  const previous=next.past.at(-1),sameGroup=action.kind==='edit'&&action.groupId&&previous?.action.kind==='edit'&&
+  const previous=next.past.at(-1),sameGroup=action.kind==='edit'&&action.groupId&&next.activeGroupId===action.groupId&&next.activeGroupOwner===focusOwner&&previous?.action.kind==='edit'&&
     previous.action.groupId===action.groupId&&next.future.length===0;
   if(action.kind==='edit'&&action.cancelGroup){
     if(!sameGroup||!previous)throw Error('history group is no longer current');
-    next.past.pop();next.workspace=retainSchemaReminder(previous.before,next.workspace);next.future=clone(previous.displacedFuture??[]);
+    next.past.pop();next.workspace=retainSchemaReminder(previous.before,next.workspace);next.future=clone(previous.displacedFuture??[]);delete next.activeGroupId;delete next.activeGroupOwner;
     return {state:next,changes:[{kind:'cancel-edit-group'}]};
   }
   let after:Workspace,changes:unknown[],copyHistory:CitationPreservingCopyHistory|undefined;
@@ -187,10 +261,13 @@ async function applyAction(state:State,action:HistoryAction):Promise<{state:Stat
     const result=await prepareVersionedWorkspaceBatch(sameGroup&&previous?previous.before:next.workspace,action.operations);
     if(result.blocked)throw Error('history preview has unresolved blockers');
     after=result.workspace;changes=result.changes;
-  }else{
+  }else if(action.kind==='copy-selection'){
     const result=await commitWorkspaceSelectionCopy(next.workspace as VersionedCopyWorkspace,action.plan as CitationPreservingCopyPlan);
     after=result.workspace as Workspace;copyHistory=result.history;
     changes=[{kind:'copy-selection',plan:clone(action.plan)}];
+  }else{
+    after=await resolveCheckpoint(state.workspaceId,next.workspace,action,readCheckpoint);
+    changes=[{kind:'restore-checkpoint',checkpointId:action.checkpointId,resourceDiagnostics:diagnoseCheckpointCitationResources(after)}];
   }
   if(sameValue(after,next.workspace))throw Error('history action made no change');
   await validateWorkspace(after);
@@ -202,6 +279,8 @@ async function applyAction(state:State,action:HistoryAction):Promise<{state:Stat
     next.past.push(entry);
   }
   next.future=[];next.workspace=clone(after);
+  if(action.kind==='edit'&&action.groupId){next.activeGroupId=action.groupId;next.activeGroupOwner=focusOwner;}
+  else{delete next.activeGroupId;delete next.activeGroupOwner;}
   return {state:next,changes:clone(changes)};
 }
 function freeze<T>(value:T):T{
@@ -212,30 +291,40 @@ function freeze<T>(value:T):T{
   return value;
 }
 
-async function inspection(state:State,serialized:string):Promise<WorkspaceHistoryInspection>{
+async function inspection(state:State,serialized:string,authority=false):Promise<WorkspaceHistoryInspection>{
   return freeze({workspaceId:state.workspaceId,revision:state.revision,workspace:clone(state.workspace),
-    canUndo:state.past.length>0,canRedo:state.future.length>0,digest:await digest(serialized),receipts:clone(state.receipts)});
+    canUndo:state.past.length>0,canRedo:state.future.length>0,digest:await digest(serialized),receipts:clone(state.receipts),
+    untrustedRequestIds:authority?clone(state.untrustedRequestIds??[]):state.receipts.map(item=>item.requestId)});
 }
 
 /** Validate a cache and replay its entries; the digest is an integrity check, not authorization. */
-export async function inspectWorkspaceHistorySession(serialized:string):Promise<WorkspaceHistoryInspection>{
-  return inspection(await parse(serialized,true),serialized);
+export async function inspectWorkspaceHistorySession(serialized:string,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<WorkspaceHistoryInspection>{
+  return inspection(await parse(serialized,true,false,readCheckpoint),serialized);
+}
+
+/** A new store cannot accept imported receipts as evidence of a local commit. */
+export async function inspectCurrentHistoryForCreate(serialized:string):Promise<WorkspaceHistoryInspection>{
+  const envelope=parseExactJson(serialized,'history session');
+  if(!object(envelope)||envelope.version!==2)throw Error('new history store requires current history format');
+  const state=await parse(serialized,true);
+  if(state.receipts.some(item=>!state.untrustedRequestIds?.includes(item.requestId)))throw Error('new history store cannot claim local receipts');
+  return inspection(state,serialized);
 }
 
 /** Verify that one complete request produces exactly this successor before an atomic host publication. */
-export async function verifyWorkspaceHistoryTransition(currentSerialized:string,nextSerialized:string,request:HistoryRequest):
+export async function verifyWorkspaceHistoryTransition(currentSerialized:string,nextSerialized:string,request:HistoryRequest,readCheckpoint?:WorkspaceHistoryCheckpointReader,focusOwner?:string):
   Promise<{readonly current:WorkspaceHistoryInspection;readonly next:WorkspaceHistoryInspection}>{
   requireJsonValue(request,'history request');
-  const saved=clone(request),current=await parse(currentSerialized,true),next=await parse(nextSerialized,true);
+  const saved=clone(request),current=await parse(currentSerialized,true,true,readCheckpoint),next=await parse(nextSerialized,true,true,readCheckpoint);
   if(!object(saved)||saved.workspaceId!==current.workspaceId||!nonempty(saved.requestId)||
     !safeRevision(saved.expectedRevision)||saved.expectedRevision!==current.revision)throw Error('invalid history transition request');
   validateAction(saved.action);
   if(current.receipts.some(item=>item.requestId===saved.requestId))throw Error('history request ID already exists');
-  const requestDigest=await digestHistoryRequest(saved),applied=await applyAction(current,saved.action);
+  const requestDigest=await digestHistoryRequest(saved),applied=await applyAction(current,saved.action,focusOwner,readCheckpoint);
   applied.state.revision++;
   applied.state.receipts.push({requestId:saved.requestId,requestDigest,committedRevision:applied.state.revision});
   if(!sameValue(applied.state,next)||!sameValue(request,saved))throw Error('history transition does not match the complete request');
-  return {current:await inspection(current,currentSerialized),next:await inspection(next,nextSerialized)};
+  return {current:await inspection(current,currentSerialized,true),next:await inspection(next,nextSerialized,true)};
 }
 
 /** This store is authoritative only for callers sharing this JavaScript instance. */
@@ -244,7 +333,7 @@ export function createInMemoryWorkspaceHistoryStore():WorkspaceHistoryStore{
   return {
     async read(workspaceId){const current=records.get(workspaceId);return current?{revision:current.state.revision,serialized:current.serialized}:undefined;},
     async create(workspaceId,serialized){
-      const state=await parse(serialized,true);
+      await inspectCurrentHistoryForCreate(serialized);const state=await parse(serialized);
       if(state.workspaceId!==workspaceId)throw Error('history workspace identity mismatch');
       if(records.has(workspaceId))throw Error('history workspace already exists');
       records.set(workspaceId,{state,serialized});
@@ -263,12 +352,13 @@ export function createInMemoryWorkspaceHistoryStore():WorkspaceHistoryStore{
         if(records.get(saved.workspaceId)!==current)continue;
         unchanged();
         const receipt=current.state.receipts.find(item=>item.requestId===saved.requestId);
+        if(receipt&&current.state.untrustedRequestIds?.includes(saved.requestId))return {status:'result-unknown',currentSerialized:current.serialized};
         if(receipt)return receipt.requestDigest===saved.requestDigest?
           {status:'replayed',committedRevision:receipt.committedRevision,currentSerialized:current.serialized}:
           {status:'request-conflict',currentSerialized:current.serialized};
         if(current.state.revision!==saved.expectedRevision||actualDigest!==saved.expectedDigest)
           return {status:'stale',currentSerialized:current.serialized};
-        await verifyWorkspaceHistoryTransition(current.serialized,saved.nextSerialized,saved.request);
+        await verifyWorkspaceHistoryTransition(current.serialized,saved.nextSerialized,saved.request,undefined,saved.focusOwner);
         const next=await parse(saved.nextSerialized);
         if(records.get(saved.workspaceId)!==current)continue;
         unchanged();
@@ -282,6 +372,7 @@ export function createInMemoryWorkspaceHistoryStore():WorkspaceHistoryStore{
 /** A host must provide its own atomic store to coordinate independent browser or CLI processes. */
 export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMemoryWorkspaceHistoryStore()):WorkspaceHistoryApi{
   const sessions=new WeakMap<WorkspaceSession,CapturedSession>(),plans=new WeakMap<PreparedHistoryAction,CapturedPlan>();
+  const focusOwner=crypto.randomUUID();
   function makeSession(state:State,serialized:string):WorkspaceSession{
     const session:WorkspaceSession=freeze({workspaceId:state.workspaceId,revision:state.revision,workspace:clone(state.workspace),
       canUndo:state.past.length>0,canRedo:state.future.length>0});
@@ -312,6 +403,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const saved=clone(request),requestDigest=await digestHistoryRequest(saved);
       const receipt=base.state.receipts.find(item=>item.requestId===saved.requestId);
       if(receipt){
+        if(base.state.untrustedRequestIds?.includes(saved.requestId))throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
         if(receipt.requestDigest!==requestDigest)throw Error('history request ID was reused with different content');
         if(!sameValue(request,saved))throw Error('history request changed during preview');
         const replay:PreparedHistoryAction={workspaceId:saved.workspaceId,baseRevision:saved.expectedRevision,
@@ -319,7 +411,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
         plans.set(replay,{publicPlan:clone(replay),base:clone(base),request:saved,requestDigest});return freeze(replay);
       }
       if(saved.expectedRevision!==base.state.revision)throw Error('history request workspace or revision is invalid');
-      const result=await applyAction(base.state,saved.action);
+      const result=await applyAction(base.state,saved.action,focusOwner,store.readCheckpoint?.bind(store));
       if(!sameValue(request,saved))throw Error('history request changed during preview');
       const plan:PreparedHistoryAction={workspaceId:saved.workspaceId,baseRevision:saved.expectedRevision,requestId:saved.requestId,
         action:clone(saved.action),changes:result.changes};
@@ -336,23 +428,25 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const baseDigest=await digest(plan.base.serialized);
       if(previous){
         const replay=await store.compareAndSwap({workspaceId:capturedPreview.workspaceId,expectedRevision:capturedPreview.baseRevision,
-          expectedDigest:baseDigest,requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized:authority.serialized});
+          expectedDigest:baseDigest,requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized:authority.serialized,focusOwner});
         if(replay.status==='request-conflict')throw Error('history request ID was reused with different content');
+        if(replay.status==='result-unknown')throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
         if(replay.status!=='replayed')throw Error('history request replay is stale');
         const state=await parse(replay.currentSerialized);
         return {session:makeSession(state,replay.currentSerialized),receipt:{requestId:capturedPreview.requestId,committedRevision:replay.committedRevision,replayed:true}};
       }
       if(supplied.state.revision!==capturedPreview.baseRevision||authority.state.revision!==capturedPreview.baseRevision||
         authority.serialized!==plan.base.serialized)throw Error('history preview is stale: revision or baseline changed');
-      const applied=await applyAction(plan.base.state,plan.publicPlan.action);
+      const applied=await applyAction(plan.base.state,plan.publicPlan.action,focusOwner,store.readCheckpoint?.bind(store));
       if(!sameValue(applied.changes,plan.publicPlan.changes))throw Error('history preview changed');
       applied.state.revision++;
       applied.state.receipts.push({requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:applied.state.revision});
       const nextSerialized=await serialize(applied.state);
       const result=await store.compareAndSwap({workspaceId:capturedPreview.workspaceId,expectedRevision:capturedPreview.baseRevision,
-        expectedDigest:baseDigest,requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized});
+        expectedDigest:baseDigest,requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized,focusOwner});
       if(result.status==='stale')throw Error('history preview is stale: revision or baseline changed');
       if(result.status==='request-conflict')throw Error('history request ID was reused with different content');
+      if(result.status==='result-unknown')throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
       if(!('committedRevision' in result))throw Error('invalid history store response');
       const state=await parse(result.currentSerialized);
       return {session:makeSession(state,result.currentSerialized),receipt:{requestId:capturedPreview.requestId,
@@ -360,14 +454,16 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
     },
     serializeWorkspaceSession(session){return captured(session).serialized;},
     async restoreWorkspaceSession(serialized){
-      const state=await parse(serialized,true),existing=await store.read(state.workspaceId);
+      const parsed=await parse(serialized),existing=await store.read(parsed.workspaceId);
       if(!existing){
-        try{await store.create(state.workspaceId,serialized);}catch(error){
-          const raced=await store.read(state.workspaceId);if(!raced||raced.serialized!==serialized)throw error;
+        const parsedCurrent=await parse(serialized,true,false,store.readCheckpoint?.bind(store)),normalized=await normalizeCurrentImport(parsedCurrent),state=await parse(normalized,true,false,store.readCheckpoint?.bind(store));
+        try{await store.create(state.workspaceId,normalized);}catch(error){
+          const raced=await store.read(state.workspaceId);if(!raced||raced.serialized!==normalized)throw error;
         }
-        return makeSession(state,serialized);
+        return makeSession(state,normalized);
       }
-      if(existing.serialized!==serialized||existing.revision!==state.revision)throw Error('history cache is stale: authoritative session changed');
+      if(existing.serialized!==serialized||existing.revision!==parsed.revision)throw Error('history cache is stale: authoritative session changed');
+      const state=await parse(serialized,true,true,store.readCheckpoint?.bind(store));
       return makeSession(state,serialized);
     },
   };

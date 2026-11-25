@@ -9,16 +9,17 @@ const evidence=process.env.MAILUO_BROWSER_EVIDENCE,renderer=process.env.MAILUO_R
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const node=(state,id)=>state.views[0].authoredDisplay.nodeDisplays.find(item=>item.id===id);
-async function snapshot(page){return page.evaluate(async()=>{
+const recordedHistory=new Map();
+async function readPair(page){return page.evaluate(async()=>{
   const key='workspace:'+new URL(location.href).searchParams.get('workspace');
   const h=await import('/src/workspace-history-cache.ts'),w=await import('/src/workspace.ts'),s=await h.readWorkspaceHistoryCache(key);
-  return w.materializeWorkspace(w.workspaceFromLocalSession(s.workspace));
+  return {workspace:await w.materializeWorkspace(w.workspaceFromLocalSession(s.workspace)),history:s.history};
 });}
+async function snapshot(page){return (await readPair(page)).workspace;}
 async function waitName(page,id,name){const end=Date.now()+15000;while(Date.now()<end){if((await snapshot(page)).records.find(record=>record.id===id)?.fields.name===name)return;await page.waitForTimeout(100);}throw Error(`record ${id} did not update to ${name}`);}
-async function record(page,name){const state=await snapshot(page);if(evidence){
-  fs.writeFileSync(path.join(evidence,`${name}.json`),JSON.stringify(state,null,2),{flag:'wx'});
-  const history=await page.evaluate(async()=>{const key='workspace:'+new URL(location.href).searchParams.get('workspace');
-    const h=await import('/src/workspace-history-cache.ts');return (await h.readWorkspaceHistoryCache(key)).history;});
+async function record(page,name){const {workspace:state,history}=await readPair(page);
+  recordedHistory.set(name,history?JSON.parse(history.serialized).state:null);
+  if(evidence){fs.writeFileSync(path.join(evidence,`${name}.json`),JSON.stringify(state,null,2),{flag:'wx'});
   fs.writeFileSync(path.join(evidence,`${name}-history.json`),JSON.stringify(history??null,null,2),{flag:'wx'});
 }console.log('snapshot '+name+' sha256='+hash(JSON.stringify(state)));return state;}
 async function open(page,bytes,name){
@@ -29,7 +30,7 @@ async function open(page,bytes,name){
 }
 async function run(){
   const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'../fixtures/authored-view-two-layers.json'),'utf8'));
-  fixture.formatVersion='0.5.2';fixture.exchange={format:'mailuo-exchange',version:1};fixture.views=fixture.views.slice(0,1);
+  fixture.formatVersion='0.5.3';fixture.exchange={format:'mailuo-exchange',version:1};fixture.views=fixture.views.slice(0,1);
   fixture.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});
   const view=fixture.views[0],cfg=view.authoredDisplay;
   cfg.nodeDisplays=cfg.nodeDisplays.filter(n=>n.id!=='node:b:people');
@@ -118,11 +119,15 @@ async function run(){
     await page.locator('#field-name').fill('甲A2');await waitName(page,'person:a','甲A2');await button(page,'关闭编辑面板').click();
     const a2=await record(page,'04-a2');assert.equal(a2.records.find(r=>r.id==='person:a').fields.name,'甲A2');
     await requireRenderer('rename A2');
-    const waitState=expected=>page.waitForFunction(async expected=>{const key='workspace:'+new URL(location.href).searchParams.get('workspace');
-      const h=await import('/src/workspace-history-cache.ts'),w=await import('/src/workspace.ts'),s=await h.readWorkspaceHistoryCache(key);
-      return JSON.stringify(await w.materializeWorkspace(w.workspaceFromLocalSession(s.workspace)))===JSON.stringify(expected);},expected,{timeout:15000});
-    for(const [i,expected] of [copied,dragged,a1,initial].entries()){await button(page,'撤销').click();await waitState(expected);assert.deepEqual(await record(page,`undo-${i+1}`),expected);await requireRenderer(`undo ${i+1}`);}
-    for(const [i,expected] of [a1,dragged,copied,a2].entries()){await button(page,'重做').click();await waitState(expected);assert.deepEqual(await record(page,`redo-${i+1}`),expected);await requireRenderer(`redo ${i+1}`);}
+    const waitState=async expected=>{const end=Date.now()+15000;while(Date.now()<end){
+      if(JSON.stringify(await snapshot(page))===JSON.stringify(expected))return;
+      await page.waitForTimeout(50);
+    }throw Error('workspace did not reach expected state');};
+    const initialPast=recordedHistory.get('00-initial')?.past??[],finalPast=recordedHistory.get('04-a2').past;
+    const normalize=entry=>{const copy=structuredClone(entry);delete copy.displacedFuture;return copy;};
+    assert.equal(finalPast.length,initialPast.length+4);
+    for(const [i,expected] of [copied,dragged,a1,initial].entries()){await button(page,'撤销').click();await waitState(expected);assert.deepEqual(await record(page,`undo-${i+1}`),expected);const h=recordedHistory.get(`undo-${i+1}`),count=finalPast.length-i-1;assert.deepEqual(h.past.map(normalize),finalPast.slice(0,count).map(normalize));assert.deepEqual(h.future.map(normalize),finalPast.slice(count).reverse().map(normalize));await requireRenderer(`undo ${i+1}`);}
+    for(const [i,expected] of [a1,dragged,copied,a2].entries()){await button(page,'重做').click();await waitState(expected);assert.deepEqual(await record(page,`redo-${i+1}`),expected);const h=recordedHistory.get(`redo-${i+1}`),count=initialPast.length+i+1;assert.deepEqual(h.past.map(normalize),finalPast.slice(0,count).map(normalize));assert.deepEqual(h.future.map(normalize),finalPast.slice(count).reverse().map(normalize));await requireRenderer(`redo ${i+1}`);}
     console.log('PASS four ordered undo and redo snapshots');
     await button(page,'项目文件').click();const download=page.waitForEvent('download');await button(page,'下载项目副本').click();const saved=await fs.promises.readFile(await(await download).path());
     console.log('output sha256='+hash(saved));if(evidence)fs.writeFileSync(path.join(evidence,'output.mlproj'),saved,{flag:'wx'});

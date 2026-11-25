@@ -103,6 +103,7 @@ export async function previewWorkspaceStore(directory,{expectedRevision,operatio
   if(revision!==expectedRevision)throw new StaleWorkspaceError(expectedRevision,revision);
   const prepared=await prepareAnyWorkspaceBatch(workspace,operations,{preview:true});
   return {revision,changes:prepared.changes,...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),
+    ...(prepared.structuralPreviews?{structuralPreviews:prepared.structuralPreviews}:{}),
     ...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),
     ...(prepared.relationDeletionPreviews?{relationDeletionPreviews:prepared.relationDeletionPreviews}:{}),
     ...(prepared.reconnectPreviews?{reconnectPreviews:prepared.reconnectPreviews}:{}),...(prepared.blocked?{blocked:true}:{})};
