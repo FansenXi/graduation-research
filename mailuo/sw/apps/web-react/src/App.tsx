@@ -5,7 +5,7 @@ import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,SourceEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {emptyFieldSources,readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import type {WorkspaceEditor,EditOperation} from '../../../packages/command-engine/src/index.js';
-import {defaultNodeOperations,defaultRelationOperations,isDefaultLinkType,planCanvasLink,planRelationParticipantEdit,planWorkspaceSelectionCopy,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,verifyInstanceImportPlan,type CitationCopyIdFactory,type CitationPreservingCopyPlan,type CitationPreservingCopyRequest,type VersionedCopyWorkspace,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction} from '../../../packages/workspace-commands/src/index.js';
+import {defaultNodeOperations,defaultRelationOperations,isDefaultLinkType,planCanvasLink,planRelationParticipantEdit,planWorkspaceSelectionCopy,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,StructuralDependencyError,verifyInstanceImportPlan,type CitationCopyIdFactory,type CitationPreservingCopyPlan,type CitationPreservingCopyRequest,type VersionedCopyWorkspace,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {prepareVersionedWorkspaceBatch} from '../../../packages/workspace-commands/src/versioned-batch.js';
 import {previewRelationDeletion,type RelationDeletionPreview} from '../../../packages/workspace-commands/src/relation-deletion.js';
@@ -67,6 +67,15 @@ import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,SpatialHandle,Ca
 import './style.css';
 
 type Mode='explore'|'record'|'relation'|'schema'|'source'|'context'|'position';
+function relationFailureMessage(error:unknown,editing:boolean):string{
+  const prefix=editing?'关系修改未保存':'关系未建立';
+  if(error instanceof StructuralDependencyError){
+    console.warn('关系变更的结构依赖诊断',error.diagnostics);
+    const target=error.impact==='binding'?'原来的参与者或显示':error.impact==='removal'?'将要移除的显示或分支':'本次修改的参与者或显示';
+    return `${prefix}：项目中的附加数据可能仍关联${target}，请先检查相关数据。输入仍然保留。`;
+  }
+  return `${prefix}：${error instanceof Error?error.message:String(error)}`;
+}
 type Point={x:number;y:number};
 type CanvasDragSession={start:Point;nodeDisplayIds:string[];renderIds:string[];baseByDisplay:Map<string,Point>;baseByRender:Map<string,Point>;
   workspaceToken:string;delta:Point};
@@ -2625,10 +2634,11 @@ function App(){
       await commitUnifiedHistory(current,{kind:'edit',operations:plan.operations});
       setParticipantReview(undefined);showRelation('',true,true);clearEditorDraft();setNotice('已保存关系');
     }catch(error){const message=error instanceof Error?error.message:String(error);
-      setParticipantReview({...review,error:/stale|baseline changed|其他标签页|缓存已变化/i.test(message)?'工作区已变化，请取消后重新操作；输入仍然保留。':message});}
+      setParticipantReview({...review,error:/stale|baseline changed|其他标签页|缓存已变化/i.test(message)?'工作区已变化，请取消后重新操作；输入仍然保留。':error instanceof StructuralDependencyError?relationFailureMessage(error,true):message});}
   }
   const createRelation=async()=>{
     if(!ws||writingWorkspace.current)return;
+    const updating=!!editingRelation;
     try{
       const original=editingRelation&&snapshot?.relations.get(editingRelation.id);
       if(editingRelation&&!original)throw Error('此关系已被撤销或移除，请重新选择');
@@ -2659,7 +2669,7 @@ function App(){
         if(candidates.length){await offerRelationChoice(ws,layerForCreation(),candidates,{form:{operations,newTypeId}});return;}
       }
       await commitNewRelation(ws,operations,newTypeId);
-    }catch(error){setNotice(`关系未建立：${error instanceof Error?error.message:String(error)}`);}
+    }catch(error){setNotice(relationFailureMessage(error,updating));}
   };
   const existingDraftType=types.find(type=>type.id===schemaTargetId);
   const retainedFieldIds=new Set(recordTypeFields.map(field=>field.id));

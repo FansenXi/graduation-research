@@ -61,7 +61,8 @@ test('optional removal keeps deleted-unit extensions in history and protects sur
   const removed=commands.planRelationParticipantEdit(unsafe,update);assert.equal(removed.ready,true);
   const deleted=(await commands.prepareWorkspaceBatchV3(unsafe,removed.operations)).workspace;
   assert.equal(deleted.views[0].authoredDisplay.relationDisplays[0].branches.some(b=>b.id==='author'),false);
-  unsafe.views[0].vendor={branch:'author'};assert.throws(()=>commands.planRelationParticipantEdit(unsafe,update),/扩展/);
+  unsafe.views[0].vendor={branch:'author'};assert.throws(()=>commands.planRelationParticipantEdit(unsafe,update),error=>
+    error instanceof commands.StructuralDependencyError&&error.code==='workspace-structural-dependency'&&error.impact==='removal'&&error.diagnostics.some(item=>item.includes('vendor')));
   const unsafeStyle=structuredClone(before);unsafeStyle.views[0].authoredStyles.edge.displays[0].branches.find(b=>b.branchId==='author').style.extension={keep:true};
   const removedStyle=commands.planRelationParticipantEdit(unsafeStyle,update);assert.equal(removedStyle.ready,true);
   assert.equal((await commands.prepareWorkspaceBatchV3(unsafeStyle,removedStyle.operations)).workspace.views[0].authoredStyles.edge.displays[0].branches.some(b=>b.branchId==='author'),false);
@@ -101,8 +102,9 @@ test('retained binding uses the same unknown-reference analysis for planning and
     w=>{w.views[0].vendor={relation:'relation:letter',branch:'recipient',participant:'person:b',display:'node:b:letters'}}
   ]){
     const w=structuredClone(initialWorkspace);modify(w);const before=structuredClone(w);
-    assert.throws(()=>commands.planRelationParticipantEdit(w,update),/扩展|保留资料/);
-    await assert.rejects(commands.prepareVersionedWorkspaceBatch(w,operations(w)),/扩展|保留资料/);assert.deepEqual(w,before);
+    const structured=error=>error instanceof commands.StructuralDependencyError&&error.code==='workspace-structural-dependency'&&error.impact==='binding'&&error.diagnostics.length>0;
+    assert.throws(()=>commands.planRelationParticipantEdit(w,update),structured);
+    await assert.rejects(commands.prepareVersionedWorkspaceBatch(w,operations(w)),structured);assert.deepEqual(w,before);
   }
   const plain=structuredClone(initialWorkspace);plain.schema.relationTypes[0].fields.push({id:'memo',dataType:'string'},{id:'items',dataType:'array'});
   plain.relations[0].fields.memo='person:b';plain.relations[0].fields.items=[['relation:letter','person:b','node:b:letters']];

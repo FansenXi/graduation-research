@@ -34,8 +34,9 @@ export {allocateIdentityMap,rewriteDeclaredInstanceFields,rewriteRelationPartici
 export {planInstanceImport,verifyInstanceImportPlan,type InstanceImportPlan,type InstanceIdentityKind,type InstanceIdFactory} from './instance-import.js';
 export {planRelationParticipantEdit,assertNoNewInvalidRelationBranches,type ParticipantImpact,type ParticipantEditPlan} from './relation-participant-edit.js';
 import {assertNoNewInvalidRelationBranches} from './relation-participant-edit.js';
-import {planStructuralViewChange} from './structural-view-plan.js';
-export {planStructuralViewChange} from './structural-view-plan.js';
+import {planStructuralViewChange,StructuralDependencyError} from './structural-view-plan.js';
+export {planStructuralViewChange,StructuralDependencyError} from './structural-view-plan.js';
+export type {StructuralDependencyImpact} from './structural-view-plan.js';
 export {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdFactory,type CopyIdKind,type SelectedLayerCopyInput,
   type SelectedLayerCopyPreview,type SelectedLayerCopyStyleEffects,type SelectedLayerCopyOptions} from './copy-selection.js';
 
@@ -629,7 +630,7 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
       structuralPreviews.push({viewId,removed:plan.removed,bindings:plan.bindings,blockers:plan.blockers});
       if(plan.blockers.length){
         if(options.preview)return {workspace:structuredClone(decoded.raw) as unknown as Record<string,unknown>,changes:[],structuralPreviews,blocked:true};
-        throw Error(`视图结构变更存在无法安全处理的依赖：${plan.blockers.join('；')}`);
+        throw new StructuralDependencyError(plan,'视图结构变更存在无法安全处理的依赖：');
       }
       const change=prepared.changes.find(item=>item.kind==='view'&&item.id===viewId);
       const view=(prepared.workspace.views as ViewDefinition[]).find(item=>item.id===viewId);

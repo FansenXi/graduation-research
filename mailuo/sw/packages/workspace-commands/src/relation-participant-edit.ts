@@ -1,7 +1,7 @@
 import type {RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 import type {WorkspaceOperation} from './index.js';
-import {planStructuralViewChange} from './structural-view-plan.js';
+import {planStructuralViewChange,StructuralDependencyError} from './structural-view-plan.js';
 import {sameValue} from './value-equality.js';
 
 export interface ParticipantImpact {
@@ -77,7 +77,7 @@ export function planRelationParticipantEdit(input:unknown,draft:RelationEntity,c
     }
     for(const op of operations)if(op.type==='view.edit'){
       const plan=planStructuralViewChange(raw as Record<string,unknown>,candidate as Record<string,unknown>,op.viewId);
-      if(plan.blockers.length)throw Error(plan.blockers.join('；'));
+      if(plan.blockers.length)throw new StructuralDependencyError(plan);
       const view=candidate.views!.find(item=>item.id===op.viewId)!,oldView=raw.views!.find(item=>item.id===op.viewId)!;
       if(!sameValue(view[AUTHORED_STYLES_KEY],oldView[AUTHORED_STYLES_KEY]))
         op.operations.push({type:'view.setting',key:AUTHORED_STYLES_KEY,value:structuredClone(view[AUTHORED_STYLES_KEY])});

@@ -5,6 +5,19 @@ import {sameValue} from './value-equality.js';
 import {analyzeRetainedBindings} from './structural-binding-analysis.js';
 
 type Json=Record<string,any>;
+export type StructuralDependencyImpact='binding'|'removal'|'mixed'|'unknown';
+/** Preserve machine-readable context and detailed diagnostics without making a UI parse messages. */
+export class StructuralDependencyError extends Error{
+  readonly code='workspace-structural-dependency';
+  readonly impact:StructuralDependencyImpact;
+  readonly diagnostics:readonly string[];
+  constructor(plan:{removed:readonly string[];bindings:readonly unknown[];blockers:readonly string[]},prefix=''){
+    super(prefix+plan.blockers.join('；'));
+    this.name='StructuralDependencyError';
+    this.impact=plan.bindings.length?(plan.removed.length?'mixed':'binding'):(plan.removed.length?'removal':'unknown');
+    this.diagnostics=[...plan.blockers];
+  }
+}
 const lost=<T>(before:readonly T[],after:readonly T[],key:(v:T)=>string)=>{
   const retained=new Set(after.map(key));return before.filter(item=>!retained.has(key(item)));
 };
