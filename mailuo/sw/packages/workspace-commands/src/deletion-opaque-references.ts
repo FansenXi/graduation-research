@@ -59,10 +59,12 @@ function knownBranchName(path:readonly string[],keyOccurrence:boolean):boolean{
  */
 export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:Record<string,unknown>,
   entityIds:ReadonlySet<string>,viewIds:ReadonlyMap<string,ReadonlySet<string>>,
-  branchIds:ReadonlySet<string>,nonBranchIds:ReadonlySet<string>,deletedRecordId:string,removedCitationIds:ReadonlySet<string>=new Set()):string[]{
-  const paths=new Set<string>(),allIds=new Set([...entityIds,...nonBranchIds,...branchIds]);
+  branchIds:ReadonlySet<string>,nonBranchIds:ReadonlySet<string>,deletedRecordId:string,removedCitationIds:ReadonlySet<string>=new Set(),
+  segments?:string[][]):string[]{
+  const paths=new Set<string>(),segmentKeys=new Set<string>(),allIds=new Set([...entityIds,...nonBranchIds,...branchIds]);
+  const recordPath=(parts:string[])=>{const path='workspace.'+parts.join('.'),key=JSON.stringify(parts);if(!segmentKeys.has(key))segments?.push(['workspace',...parts]);segmentKeys.add(key);paths.add(path);};
   if(object(input.mailuoLocalSnapshot)&&input.mailuoLocalSnapshot.format==='mailuo-local-snapshot-session')
-    paths.add('workspace.mailuoLocalSnapshot');
+    recordPath(['mailuoLocalSnapshot']);
   function declaredField(path:readonly string[]):string|undefined{
     if(path.length!==4||!['records','relations'].includes(path[0]??'')||path[2]!=='fields')return;
     const owners=candidate[path[0]!];if(!Array.isArray(owners))return;
@@ -171,7 +173,7 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
         /^views\/\d+\/authoredDisplay\/relationDisplays\/\d+\/(?:relationId|branches\/\d+\/participantId)$/.test(s)))return;
     }
     if(branchIds.has(id)&&!entityIds.has(id)&&!nonBranchIds.has(id)&&knownBranchName(path,isKey))return;
-    paths.add('workspace.'+path.join('.'));
+    recordPath(path);
   }
   // These are structural boundaries, not assumptions about fields inside an extension.
   // Unknown children are scanned as whole subtrees, so references split across
@@ -230,7 +232,7 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
       for(const [target,removed] of viewIds){
         if(target===view.id||!occurrences.has(target))continue;
         if([...removed].some(id=>occurrences.has(id)&&(id!==target||(occurrences.get(id)??0)>1))){
-          paths.add('workspace.'+path.join('.'));return;
+          recordPath(path);return;
         }
       }
     }

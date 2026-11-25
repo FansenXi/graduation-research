@@ -1,11 +1,12 @@
 import {decodeWorkspaceVersioned,type PortablePackV2,type PortablePackV3} from '../../package-io/src/index.js';
 import {parseCitation,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,EDGE_STYLE_PROPERTIES,ViewEditor,diagnoseAuthoredDisplay,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,ViewEditor,diagnoseAuthoredDisplay,inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 import type {AuthoredDisplayConfig,RelationEntity,RelationTypeDefinition} from '../../core-model/src/index.js';
 import {declaredSourceIds,sourceReferenceIssues} from '../../core-model/src/source-references.js';
 import {sameValue} from './value-equality.js';
 import {reservedWorkspaceStrings} from './copy-citation-transaction.js';
 import {opaqueDeletionReferences,opaqueFieldContainsIdentity,opaqueCitationContainsIdentity} from './deletion-opaque-references.js';
+import {analyzeRetainedBindings} from './structural-binding-analysis.js';
 
 type Workspace=PortablePackV2|PortablePackV3;
 export interface RelationReconnectOperation {
@@ -73,46 +74,6 @@ function unknownProperties(value:unknown,known:readonly string[],ids:readonly st
   return object(value)&&Object.entries(value).some(([key,item])=>!known.includes(key)&&
     ids.some(id=>key===id||includesIdentity(item,id)));
 }
-/** Recognized text and style properties are not identity references; unknown extensions remain opaque. */
-function opaqueStyleReferences(view:Parameters<typeof inspectAuthoredStyles>[0],ids:string[],scope?:{displayId:string;layerId:string}):boolean{
-  const inspected=inspectAuthoredStyles(view);
-  if(inspected.status==='absent')return false;
-  if(inspected.status==='occupied')return ids.some(id=>includesIdentity(inspected.value,id));
-  const styles=inspected.config as unknown as Record<string,unknown>,edge=styles.edge;
-  if(unknownProperties(styles,['format','version','edge','node'],ids)||
-    unknownProperties(edge,['defaults','layers','rules','displays'],ids))return true;
-  function edgeStyle(value:unknown):boolean{
-    if(unknownProperties(value,EDGE_STYLE_PROPERTIES,ids))return true;
-    return object(value)&&(unknownProperties(value.widthPx,['fieldId','domain','rangePx','fallback'],ids)||
-      unknownProperties(value.direction,['fromRole','toRole'],ids));
-  }
-  function nodeStyle(value:unknown):boolean{
-    if(unknownProperties(value,['shape','fill','stroke','labels'],ids))return true;
-    if(!object(value)||!object(value.labels))return false;
-    if(unknownProperties(value.labels,['overview','detail','selected'],ids))return true;
-    return Object.values(value.labels).some(spec=>object(spec)&&(
-      unknownProperties(spec,['fields','separator','fallback'],ids)||
-      Array.isArray(spec.fields)&&spec.fields.some(field=>unknownProperties(field,['fieldId','fallback'],ids))));
-  }
-  function scanScope(value:unknown,kind:'edge'|'node'):boolean{
-    if(unknownProperties(value,['defaults','layers','rules','displays'],ids))return true;
-    if(!object(value))return false;
-    const style=kind==='edge'?edgeStyle:nodeStyle;
-    if(style(value.defaults))return true;
-    if(Array.isArray(value.layers)&&value.layers.some(item=>object(item)&&(!scope||item.layerId===scope.layerId)&&
-      (unknownProperties(item,['layerId','style'],ids)||style(item.style))))return true;
-    if(Array.isArray(value.rules)&&value.rules.some(item=>object(item)&&(
-      unknownProperties(item,['id','priority','match','style'],ids)||style(item.style)||
-      unknownProperties(item.match,['layerId','typeId','field'],ids)||
-      object(item.match)&&unknownProperties(item.match.field,['fieldId','equals'],ids))))return true;
-    return Array.isArray(value.displays)&&value.displays.some(item=>object(item)&&(!scope||item.displayId===scope.displayId)&&(
-      kind==='node'?(unknownProperties(item,['nodeDisplayId','style'],ids)||style(item.style)):
-        (unknownProperties(item,['displayId','style','branches'],ids)||style(item.style)||
-        Array.isArray(item.branches)&&item.branches.some(branch=>object(branch)&&
-          (unknownProperties(branch,['branchId','style'],ids)||style(branch.style))))));
-  }
-  return scanScope(edge,'edge')||!scope&&scanScope(styles.node,'node');
-}
 function citationSources(citation:Record<string,unknown>):string[]{
   return [...new Set([citation.locator,citation.originalLocator,...(Array.isArray(citation.history)?citation.history:[])]
     .flatMap(item=>object(item)&&text(item.sourceId)?[item.sourceId]:[]))];
@@ -130,6 +91,17 @@ function sharedExternalReferences(raw:Workspace,relationId:string):boolean{
   });
   return opaqueDeletionReferences(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,
     new Set([relationId]),new Map(),new Set(),new Set(),'').length>0;
+}
+
+function bindingBlockers(raw:Workspace,viewId:string,displayId:string,branchId:string,nodeId:string,participantId:string,relationId?:string):string[]{
+  const candidate=structuredClone(raw),view=candidate.views.find(item=>item.id===viewId);
+  if(!view)return [];
+  const inspected=inspectAuthoredDisplay(view);if(inspected.status!=='authored')return [];
+  const display=inspected.config.relationDisplays.find(item=>item.id===displayId),branch=display?.branches.find(item=>item.id===branchId);
+  if(!display||!branch)return [];
+  branch.nodeDisplayId=nodeId;branch.participantId=participantId;if(relationId)display.relationId=relationId;
+  view.authoredDisplay=inspected.config;
+  return analyzeRetainedBindings(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,viewId).blockers;
 }
 function replaceParticipant(relation:RelationEntity,type:RelationTypeDefinition,role:string,oldId:string,newId:string,stillShown:boolean){
   const next=structuredClone(relation),old=next.roles[role]!;
@@ -212,13 +184,10 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
   const marker=raw.mailuoLocalSnapshot;
   if(object(marker)&&marker.format==='mailuo-local-snapshot-session')plan.blockers.push({kind:'named-snapshot',message:'restore named snapshot before editing'});
   if(target.entityId===branch.participantId){
-    if(unknownProperties(branch,['id','role','participantId','nodeDisplayId'],[fromNode.id])||
-      unknownProperties(display,['id','relationId','layerId','branches'],[fromNode.id]))
-      plan.blockers.push({kind:'opaque-display-reference',message:'display metadata still refers to the former endpoint'});
-    if(opaqueStyleReferences(view,[fromNode.id],{displayId:display.id,layerId:display.layerId}))
-      plan.blockers.push({kind:'opaque-style-reference',message:'style metadata refers to the former endpoint display'});
     if(related.some(item=>opaqueCitationContainsIdentity(item,[fromNode.id])))
       plan.blockers.push({kind:'opaque-citation-reference',message:'citation metadata refers to the former endpoint display'});
+    for(const message of bindingBlockers(raw,view.id,display.id,branch.id,target.id,target.entityId))
+      plan.blockers.push({kind:message.includes('authoredStyles')?'opaque-style-reference':'opaque-display-reference',message});
     plan.mode='display-only';if(op.split)plan.blockers.push({kind:'split-not-needed',message:'same-object reconnection needs no new relation'});
     plan.canCommit=!plan.blockers.length;return plan;
   }
@@ -226,11 +195,6 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
   for(const other of decoded.views)if(other.id!==view.id&&inspectAuthoredDisplay(other).status!=='authored')
     plan.blockers.push({kind:'unscoped-view',message:`view ${other.id} can project the shared graph without explicit display scope`});
   const oldIds=[relation.id,branch.participantId,fromNode.id];
-  if(opaqueStyleReferences(view,oldIds,{displayId:display.id,layerId:display.layerId}))
-    plan.blockers.push({kind:'opaque-style-reference',message:'style metadata refers to the former relation or endpoint'});
-  if(unknownProperties(branch,['id','role','participantId','nodeDisplayId'],oldIds)||
-    unknownProperties(display,['id','relationId','layerId','branches'],oldIds))
-    plan.blockers.push({kind:'opaque-display-reference',message:'display metadata still refers to the former endpoint'});
   if(unknownProperties(relation,['id','typeId','schemaVersion','roles','fields','revision','mailuoRelationCompletion'],oldIds))
     plan.blockers.push({kind:'opaque-relation-reference',message:'relation metadata refers to the former endpoint'});
   for(const field of type.fields??[]){
@@ -248,6 +212,8 @@ export async function previewRelationReconnect(input:unknown,operation:RelationR
   if(!validation.ok)return block('role-cardinality',validation.errors.join('; '));
   const needsSplit=plan.otherDisplays.length>0||sharedExternalReferences(raw,relation.id);
   plan.mode=needsSplit?'split':'in-place';
+  for(const message of bindingBlockers(raw,view.id,display.id,branch.id,target.id,target.entityId,needsSplit?op.split?.relationId:undefined))
+    plan.blockers.push({kind:message.includes('authoredStyles')?'opaque-style-reference':'opaque-display-reference',message});
   const counts=new Map<string,number>();
   for(const item of allCitations)if(object(item)&&text(item.id))counts.set(item.id,(counts.get(item.id)??0)+1);
   for(const item of related){

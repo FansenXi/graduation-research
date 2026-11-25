@@ -3215,14 +3215,14 @@ function App(){
       {participantReview.plan.impacts.map(impact=>{
         const role=roleLabel(impact.role,relationDraftType?.roles[impact.role]?.label),person=referenceRecordNames.get(impact.participantId)??impact.participantId;
         return <div key={impact.key}><p>{impact.viewName} · {impact.layerName} · {role} · {person}</p>
-          {impact.kind==='remove'?<p>移除该处的分支。</p>:<label className="field">选择显示位置
+          {impact.kind==='remove'?<p>移除该处的分支及其专属样式和附加内容。</p>:<label className="field">选择显示位置
             <select aria-label={`${impact.layerName} · ${role} · ${person}`} value={participantReview.choices[impact.key]??''}
               onChange={event=>setParticipantReview({...participantReview,choices:{...participantReview.choices,[impact.key]:event.target.value},error:undefined})}>
               <option value="">请选择</option><option value="__hide__">此处暂不显示</option>
               {impact.targets.map((target,index)=><option key={target.nodeDisplayId} value={target.nodeDisplayId}>
                 {referenceRecordNames.get(target.participantId)??target.participantId} · 第 {index+1} 处{target.position?`（${target.position.x}, ${target.position.y}）`:''}
               </option>)}
-            </select></label>}</div>;
+            </select><span>选择此处暂不显示时，将移除该分支及其专属样式和附加内容。</span></label>}</div>;
       })}
       {participantReview.error&&<p role="alert">{participantReview.error}</p>}
       <button type="button" onClick={()=>void confirmParticipantEdit()}>确认修改</button>{' '}

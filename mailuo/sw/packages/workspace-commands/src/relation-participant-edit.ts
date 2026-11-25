@@ -1,21 +1,16 @@
 import type {RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay} from '../../view-engine/src/index.js';
 import type {WorkspaceOperation} from './index.js';
+import {planStructuralViewChange} from './structural-view-plan.js';
+import {sameValue} from './value-equality.js';
 
 export interface ParticipantImpact {
   key:string;viewId:string;viewName:string;layerId:string;layerName:string;displayId:string;branchId:string;
   role:string;participantId:string;kind:'choice'|'remove';targets:{nodeDisplayId:string;participantId:string;position?:{x:number;y:number}}[];
 }
 export interface ParticipantEditPlan {impacts:ParticipantImpact[];operations:WorkspaceOperation[];ready:boolean;}
-const own=(value:object,keys:string[])=>Object.keys(value).every(key=>keys.includes(key));
 const name=(value:unknown,fallback:string)=>typeof value==='string'&&value.trim()?value:fallback;
 const keyFor=(viewId:string,displayId:string,branchId:string)=>JSON.stringify([viewId,displayId,branchId]);
-function safeStyle(value:object){
-  const style=value as Record<string,unknown>;
-  return own(style,['line','widthPx','color','lightness','opacity','name','roleLabels','direction'])&&
-    (!style.direction||typeof style.direction!=='object'||own(style.direction as object,['fromRole','toRole']))&&
-    (!style.widthPx||typeof style.widthPx!=='object'||own(style.widthPx as object,['fieldId','domain','rangePx','fallback']));
-}
 
 /** Plan against one complete workspace without changing the input. */
 export function planRelationParticipantEdit(input:unknown,draft:RelationEntity,choices:Record<string,string>={}):ParticipantEditPlan{
@@ -36,14 +31,13 @@ export function planRelationParticipantEdit(input:unknown,draft:RelationEntity,c
     const inspected=inspectAuthoredDisplay(view);
     if(inspected.status==='occupied')throw Error('有视图的显示内容无法核验，请先处理该视图。');
     if(inspected.status!=='authored')continue;
-    const config=structuredClone(inspected.config),deleted=new Map<string,Set<string>>();let changed=false;
+    const config=structuredClone(inspected.config);let changed=false;
     const displays=config.relationDisplays.flatMap(display=>{
       if(display.relationId!==draft.id)return [display];
       let touched=false;
       const branches=display.branches.flatMap(branch=>{
         if(!(removed.get(branch.role)??[]).includes(branch.participantId))return [branch];
         touched=true;
-        if(!own(branch,['id','role','participantId','nodeDisplayId']))throw Error('关系分支包含未知扩展，无法安全修改。');
         const node=config.nodeDisplays.find(item=>item.id===branch.nodeDisplayId);
         if(!node)throw Error('关系分支的原节点显示不可用。');
         const candidates=added.get(branch.role)??[];
@@ -65,32 +59,29 @@ export function planRelationParticipantEdit(input:unknown,draft:RelationEntity,c
         }
         changed=true;
         if(target)return [{...branch,participantId:target.participantId,nodeDisplayId:target.nodeDisplayId}];
-        const set=deleted.get(display.id)??new Set<string>();set.add(branch.id);deleted.set(display.id,set);return [];
+        return [];
       });
       if(branches.length||!touched)return [{...display,branches}];
-      if(!own(display,['id','relationId','layerId','branches']))throw Error('关系显示包含未知扩展，无法安全移除。');
       return [];
     });
     if(!changed)continue;
     const edits:{type:'view.setting';key:string;value:unknown}[]=[{type:'view.setting',key:AUTHORED_DISPLAY_KEY,value:{...config,relationDisplays:displays}}];
-    if(deleted.size){
-      const styles=inspectAuthoredStyles(view);
-      if(styles.status==='occupied')throw Error('线条样式包含无法识别的数据，无法安全移除分支。');
-      if(styles.status==='authored'&&styles.config.edge?.displays){
-        const next=structuredClone(styles.config),remaining=new Set(displays.map(display=>display.id));
-        next.edge!.displays=next.edge!.displays!.flatMap(style=>{
-          const removedIds=deleted.get(style.displayId);if(!removedIds)return [style];
-          const removeDisplay=!remaining.has(style.displayId);
-          if(removeDisplay&&(!own(style,['displayId','style','branches'])||style.style&&!safeStyle(style.style))||
-            style.branches?.some(branch=>(removeDisplay||removedIds.has(branch.branchId))&&(!own(branch,['branchId','style'])||!safeStyle(branch.style))))
-            throw Error('要移除的线条样式包含未知扩展，无法安全删除。');
-          if(removeDisplay)return [];
-          return [{...style,...(style.branches?{branches:style.branches.filter(branch=>!removedIds.has(branch.branchId))}:{})}];
-        });
-        edits.push({type:'view.setting',key:AUTHORED_STYLES_KEY,value:next});
-      }
-    }
     operations.push({type:'view.edit',viewId:view.id,operations:edits});
+  }
+  if(ready){
+    const candidate=structuredClone(raw);
+    candidate.relations=candidate.relations!.map(item=>item.id===draft.id?structuredClone(draft):item);
+    for(const op of operations)if(op.type==='view.edit'){
+      const view=candidate.views!.find(item=>item.id===op.viewId)!;
+      for(const edit of op.operations)if(edit.type==='view.setting')(view as Record<string,unknown>)[edit.key]=structuredClone(edit.value);
+    }
+    for(const op of operations)if(op.type==='view.edit'){
+      const plan=planStructuralViewChange(raw as Record<string,unknown>,candidate as Record<string,unknown>,op.viewId);
+      if(plan.blockers.length)throw Error(plan.blockers.join('；'));
+      const view=candidate.views!.find(item=>item.id===op.viewId)!,oldView=raw.views!.find(item=>item.id===op.viewId)!;
+      if(!sameValue(view[AUTHORED_STYLES_KEY],oldView[AUTHORED_STYLES_KEY]))
+        op.operations.push({type:'view.setting',key:AUTHORED_STYLES_KEY,value:structuredClone(view[AUTHORED_STYLES_KEY])});
+    }
   }
   return {impacts,operations,ready};
 }

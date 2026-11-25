@@ -60,7 +60,7 @@ type OrdinaryWorkspaceOperation = GraphOperation|ViewEditOperation|ViewStyleSetO
 export interface PendingRelationUpdateOperation {type:'relation.pending.update';id:string;expectedRevision?:number;roles?:Record<string,string[]>;fields?:Record<string,unknown>;}
 export interface NodeDeletionBatchOperation {type:'record.delete-linked.batch';items:{id:string;expectedRevision?:number}[];}
 export type WorkspaceOperation = OrdinaryWorkspaceOperation|NodeDeletionOperation|NodeDeletionBatchOperation|PendingRelationUpdateOperation;
-export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];movePreviews?:NodeDisplayMovePreview[];deletionPreviews?:ReturnType<typeof publicNodeDeletionPreview>[];structuralPreviews?:{viewId:string;removed:string[];blockers:string[]}[];blocked?:true;}
+export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];movePreviews?:NodeDisplayMovePreview[];deletionPreviews?:ReturnType<typeof publicNodeDeletionPreview>[];structuralPreviews?:{viewId:string;removed:string[];bindings:unknown[];blockers:string[]}[];blocked?:true;}
 export interface PreparedContextCommit {contexts:ResearchContextDocument[];contextVersions:ResearchContextDocument[];}
 
 export const workspaceCommandContractVersion=1;
@@ -625,8 +625,8 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
     const viewIds=new Set<string>(raw.flatMap(item=>item&&typeof item==='object'&&item.type==='view.edit'&&typeof item.viewId==='string'?[item.viewId]:[]));
     for(const viewId of viewIds){
       const plan=planStructuralViewChange(decoded.raw as unknown as Record<string,unknown>,prepared.workspace,viewId);
-      if(!plan.removed.length)continue;
-      structuralPreviews.push({viewId,removed:plan.removed,blockers:plan.blockers});
+      if(!plan.removed.length&&!plan.bindings.length)continue;
+      structuralPreviews.push({viewId,removed:plan.removed,bindings:plan.bindings,blockers:plan.blockers});
       if(plan.blockers.length){
         if(options.preview)return {workspace:structuredClone(decoded.raw) as unknown as Record<string,unknown>,changes:[],structuralPreviews,blocked:true};
         throw Error(`视图结构变更存在无法安全处理的依赖：${plan.blockers.join('；')}`);

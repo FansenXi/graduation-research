@@ -26,14 +26,11 @@ export async function previewNodeDisplayDeletion(input:unknown,intent:NodeDispla
   const inspected=inspectAuthoredDisplay(view);if(inspected.status!=='authored')throw Error('当前视图没有可编辑的节点显示。');
   const before=inspected.config,ids=new Set(request.displayIds),nodes=before.nodeDisplays.filter(node=>ids.has(node.id));
   if(nodes.length!==ids.size)throw Error('选中的节点显示已变化，请重新选择。');
-  for(const node of nodes)if(!only(node,['id','entityId','layerId','position','fixed'])||node.position&&!only(node.position,['x','y']))throw Error('选中的节点显示含未知扩展，无法安全移除。');
   const transitions=(before.transitions??[]).filter(route=>ids.has(route.upperNodeDisplayId)||ids.has(route.lowerNodeDisplayId));
-  for(const route of transitions)if(!only(route,['id','upperNodeDisplayId','lowerNodeDisplayId']))throw Error('层间对应含未知扩展，无法安全移除。');
   const removedDisplays:NodeDisplayDeletionPreview['displays']=[],removedBranches:NodeDisplayDeletionPreview['branches']=[];
   const branchIds=new Set<string>(),displayIds=new Set<string>(),branchByDisplay=new Map<string,Set<string>>();
   const relationDisplays=before.relationDisplays.flatMap(display=>{
     const removed=display.branches.filter(branch=>ids.has(branch.nodeDisplayId));if(!removed.length)return [display];
-    if(!only(display,['id','relationId','layerId','branches'])||removed.some(branch=>!only(branch,['id','role','participantId','nodeDisplayId'])))throw Error('关联关系显示或分支含未知扩展，无法安全移除。');
     for(const branch of removed){removedBranches.push({displayId:display.id,branchId:branch.id,relationId:display.relationId,layerId:display.layerId});branchIds.add(branch.id);const set=branchByDisplay.get(display.id)??new Set<string>();set.add(branch.id);branchByDisplay.set(display.id,set);}
     const branches=display.branches.filter(branch=>!ids.has(branch.nodeDisplayId));
     if(!branches.length){removedDisplays.push({id:display.id,relationId:display.relationId,layerId:display.layerId});displayIds.add(display.id);return [];}

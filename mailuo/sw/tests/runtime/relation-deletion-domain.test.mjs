@@ -111,8 +111,6 @@ test('preview, cancellation, stale plans and strong references do not change wor
     w=>w.extension={reference:'citation:r'},
     w=>w.extension={reference:'display:letter:letters'},
     w=>w.organization={version:1,lineages:[{id:'lineage',skeletonIds:['person:a'],baseRelationIds:['relation:letter'],steps:[]}]},
-    w=>w.views[0].authoredDisplay.relationDisplays[0].vendor={note:'unknown metadata'},
-    w=>w.views[0].authoredStyles.edge.displays[0].style.vendor={note:'unknown metadata'},
   ]){
     const blocked=clone(before);mutate(blocked);const original=clone(blocked),plan=await previewRelationDeletion(blocked,global);
     assert.equal(plan.canCommit,false,JSON.stringify(plan));assert.ok(plan.blockers.length);
@@ -123,6 +121,16 @@ test('preview, cancellation, stale plans and strong references do not change wor
     await assert.rejects(isolated.prepareHistoryAction(blockedSession,{workspaceId:'blocked',expectedRevision:0,requestId:'blocked',
       action:{kind:'edit',operations:[{...global,expectedPreviewSha256:plan.previewSha256}]}}),/conflict/i);
     assert.equal(isolated.serializeWorkspaceSession(await isolated.loadWorkspaceSession('blocked')),serialized);
+  }
+  for(const mutate of [
+    w=>w.views[0].authoredDisplay.relationDisplays[0].vendor={note:'unknown metadata'},
+    w=>w.views[0].authoredStyles.edge.displays[0].style.vendor={note:'unknown metadata'},
+  ]){
+    const local=clone(before);mutate(local);const plan=await previewRelationDeletion(local,global);
+    assert.equal(plan.canCommit,true);const result=await prepareVersionedWorkspaceBatch(local,[{...global,expectedPreviewSha256:plan.previewSha256}]);
+    assert.ok(!result.workspace.relations.some(r=>r.id==='relation:letter'));
+    local.views[0].vendor={reference:'display:letter:letters'};
+    const blocked=await previewRelationDeletion(local,global);assert.equal(blocked.canCommit,false);assert.ok(blocked.blockers.length);
   }
   const old=await api.prepareHistoryAction(session,{workspaceId:session.workspaceId,expectedRevision:0,requestId:'old',action:{kind:'edit',operations:[{...global,expectedPreviewSha256:preview.previewSha256}]}});
   const edited=await act(api,session,'edit',{kind:'edit',operations:[{type:'record.upsert',expectedRevision:0,value:{...clone(before.records[0]),fields:{...before.records[0].fields,name:'new'}}}]});

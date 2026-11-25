@@ -71,9 +71,6 @@ export async function previewRelationDeletion(input:unknown,operation:RelationDe
     for(const d of removed){
       displays.push({viewId:view.id,displayId:d.id,layerId:d.layerId,branchIds:d.branches.map(b=>b.id)});
       allDisplayIds.add(d.id);for(const b of d.branches)allBranchIds.add(b.id);
-      if(extra(d as unknown as Record<string,unknown>,['id','relationId','layerId','branches'])||
-        d.branches.some(b=>extra(b as unknown as Record<string,unknown>,['id','role','participantId','nodeDisplayId'])))
-        block('opaque-display','display or branch contains unrecognized metadata',`${view.id}/${d.id}`);
     }
     removedByView.set(view.id,new Set([...ids,...branches]));
     const edits:{type:'view.setting';key:string;value:unknown}[]=[{type:'view.setting',key:AUTHORED_DISPLAY_KEY,
