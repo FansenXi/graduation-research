@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import {readFile} from 'node:fs/promises';
+import {readFile,realpath} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createWorkspaceHistoryApi,diagnoseCheckpointCitationResources,planWorkspaceSelectionCopy,workspaceCommandContractVersion,workspaceCommandRegistry,workspaceV2CommandRegistry,workspaceV3CommandRegistry} from '../dist/workspace-commands/src/index.js';
 import {randomUUID} from 'node:crypto';
@@ -10,7 +10,7 @@ import {prepareAnyWorkspaceBatch} from './workspace-batch.mjs';
 import {prepareAuthoredStyles} from '../dist/presentation-engine/src/index.js';
 import {publishNewFile} from './publish-new-file.mjs';
 import {StaleWorkspaceError} from './workspace-store.mjs';
-import {createNodeWorkspaceHistoryStore} from './workspace-history-node-store.mjs';
+import {createNodeWorkspaceHistoryStore,resolveHistoryExportDestination} from './workspace-history-node-store.mjs';
 
 const usage=`Usage:
   node tools/workspace-edit.mjs operations list --json
@@ -177,7 +177,7 @@ async function explainStyle(values){
 }
 
 async function updateStore({action,values}){
-  const directory=values['--store'];
+  const directory=action==='init'?values['--store']:await realpath(values['--store']);
   const store=createNodeWorkspaceHistoryStore(directory),api=createWorkspaceHistoryApi(store);
   if(action==='init'){
     const workspace=await readJson(values['--workspace'],{workspace:true});
@@ -192,8 +192,9 @@ async function updateStore({action,values}){
       receipts:saved.receipts,checkpoints:record.checkpoints.map(({id,name,revision,digest})=>({id,name,revision,digest}))};
   }
   if(action==='export'){
-    const warning=await publishNewFile(values['--output'],JSON.stringify(inspection.workspace,null,2)+'\n');
-    return {revision:inspection.revision,output:resolve(values['--output']),historyPersistedInOutput:false,
+    const destination=await resolveHistoryExportDestination(directory,values['--output']);
+    const warning=await publishNewFile(destination,JSON.stringify(inspection.workspace,null,2)+'\n');
+    return {revision:inspection.revision,output:destination,historyPersistedInOutput:false,
       projectAttachmentsIncluded:false,...(warning?{warning}:{})};
   }
   let session;

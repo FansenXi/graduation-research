@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {mkdir,readFile,readdir,rmdir} from 'node:fs/promises';
-import {join,resolve} from 'node:path';
+import {mkdir,readFile,readdir,realpath,rmdir,stat} from 'node:fs/promises';
+import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
 import {digestHistoryCheckpoint,digestHistoryRequest,inspectWorkspaceHistorySession,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
@@ -13,6 +13,32 @@ const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const nonempty=value=>typeof value==='string'&&!!value.trim();
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const clone=value=>structuredClone(value);
+async function sameFilesystemEntry(left,right){
+  const [a,b]=await Promise.all([stat(left,{bigint:true}),stat(right,{bigint:true})]);
+  if(a.ino!==0n&&b.ino!==0n)return a.dev===b.dev&&a.ino===b.ino;
+  const [resolvedLeft,resolvedRight]=await Promise.all([realpath(left),realpath(right)]);
+  if(resolvedLeft===resolvedRight)return true;
+  if(process.platform==='win32'&&resolvedLeft.toLowerCase()===resolvedRight.toLowerCase())
+    throw Error('filesystem identity is unavailable for these ambiguous paths');
+  return false;
+}
+async function reservedGenerationName(root,name){
+  if(GENERATION.test(name))return true;
+  if(process.platform!=='win32'||!/^\d{16}\.json[. ]*$/i.test(name))return false;
+  // Use an existing generation to ask this directory's filesystem whether the
+  // spelling aliases the canonical name. NTFS can enable per-directory case sensitivity.
+  try{return await sameFilesystemEntry(join(root,'0000000000000000'+name.slice(16)),join(root,filename(0)))}
+  catch(error){if(sameError(error,'ENOENT')||sameError(error,'ENOTDIR'))return false;throw error}
+}
+
+/** Resolve aliases once and publish through the resolved directory, not the caller's junction. */
+export async function resolveHistoryExportDestination(directory,output){
+  const target=resolve(output),[storeRoot,targetRoot]=await Promise.all([realpath(directory),realpath(dirname(target))]);
+  const name=basename(target),potentialGeneration=GENERATION.test(name)||process.platform==='win32'&&/^\d{16}\.json[. ]*$/i.test(name);
+  if(potentialGeneration&&await sameFilesystemEntry(storeRoot,targetRoot)&&await reservedGenerationName(storeRoot,name))
+    throw Error('output uses a reserved history generation name');
+  return join(targetRoot,name);
+}
 
 function checkpointName(name){
   if(!nonempty(name)||/[\x00-\x1f\x7f-\x9f]/.test(name))throw Error('checkpoint name must be nonblank and contain no control characters');
@@ -28,7 +54,8 @@ function checkpointReader(record){
 async function sequence(root){
   const numbers=[];
   for(const entry of await readdir(root,{withFileTypes:true})){
-    const match=GENERATION.exec(entry.name);if(!match)continue;
+    const match=GENERATION.exec(entry.name);
+    if(!match){if(await reservedGenerationName(root,entry.name))throw Error('reserved history generation name collision: '+entry.name);continue}
     const number=Number(match[1]);if(!entry.isFile()||!safe(number))throw Error('invalid history generation '+entry.name);
     numbers.push(number);
   }
@@ -115,7 +142,7 @@ export function createNodeWorkspaceHistoryStore(directory){
         const next={...record,sequence:record.sequence+1,serialized:saved.nextSerialized};
         if(!safe(next.sequence))throw Error('history generation limit reached');
         try{await append(root,next);return {status:'committed',committedRevision:checked.next.revision,currentSerialized:saved.nextSerialized}}
-        catch(error){if(sameError(error,'EEXIST'))continue;throw error}
+        catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },
     async inspect(){const {record,inspection}=await readLatest(root);return {record,inspection}},
@@ -136,7 +163,7 @@ export function createNodeWorkspaceHistoryStore(directory){
           metadataReceipts:[...record.metadataReceipts,{kind:'checkpoint',requestId,digest:requestDigest,checkpointId:id,revision:inspection.revision}]};
         if(!safe(next.sequence))throw Error('history generation limit reached');
         try{await append(root,next);return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest},revision:inspection.revision,replayed:false}}
-        catch(error){if(sameError(error,'EEXIST'))continue;throw error}
+        catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },
   };
