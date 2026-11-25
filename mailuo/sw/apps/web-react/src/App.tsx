@@ -55,6 +55,7 @@ import {CutPastePanel} from './CutPastePanel';
 import {AuthoredEdgeStylePanel,type EdgeStylePanelOperation,type EdgeStyleSaveContext} from './AuthoredEdgeStylePanel';
 import {AuthoredNodeStylePanel,type NodeStyleOperation,type NodeStyleSaveContext} from './AuthoredNodeStylePanel';
 import {authoredNodeLabel,buildAuthoredCanvasNodeStyles} from './authored-node-styles';
+import {searchRecordFields,type SearchFieldHit} from './search-fields';
 import {planSchemaStyleCleanup,schemaStyleImpact} from './schema-style-impact';
 import {readSharedWorkspace,saveSharedRelation,usesSharedWorkspace} from './shared-workspace';
 import {type RelationLineHit} from './network-display';
@@ -78,6 +79,9 @@ type ContextVisit={sectionId:string;recordId:string;scope?:string;renderId?:stri
 type PendingAuthoringLayerFocus={viewScope:string;layerId:string;plan:AuthoringLayerFocusPlan;cached?:LayerCamera};
 type CanvasCreateDraft={viewScope:string;anchor:Point;position:Point;target:CanvasNodeTarget;baseline:CanvasNodeBaseline};
 type LiveRecordGroup={id:string;session:string;recordId:string;fieldId:string;base?:RecordEntity;committed:boolean;composing:boolean};
+type SearchBatchOption={key:string;typeId:string;typeName:string;field:FieldDefinition;recordIds:string[]};
+type SearchBatchGroup={id:string;session:string;viewId:string;query:string;options:SearchBatchOption[];bases?:RecordEntity[];committed:boolean;composing:boolean;focused:boolean;pending:number;invalid:boolean};
+const batchDraftKey=(session:string,viewId:string,options:SearchBatchOption[])=>JSON.stringify([session,viewId,options.map(option=>[option.key,[...option.recordIds].sort()]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
 type LiveRelationGroup={id:string;session:string;relationId:string;fieldId:string;base?:RelationEntity;committed:boolean;composing:boolean};
 type LiveSourceGroup={id:string;session:string;sourceId:string;field:'title'|'url'|'uri'|'archive_id';base?:SourceEntity;committed:boolean;composing:boolean};
 type RelationChoiceState={workspace:Workspace;baseline:unknown;key:string;layerId:string;activeLayerId?:string;draftRevision:number;generation:number;candidates:RelationEntity[];
@@ -158,7 +162,7 @@ function applyFieldDraft(definitions:FieldDefinition[],draft:Record<string,strin
   }
   return fields;
 }
-function FieldInput({field,value,onChange,references,onFocus,onBlur,onCompositionStart,onCompositionEnd,live}:{field:FieldDefinition;value:string;onChange:(value:string)=>void;live?:boolean;
+function FieldInput({field,value,onChange,references,onFocus,onBlur,onCompositionStart,onCompositionEnd,live,mixed,batch}:{field:FieldDefinition;value:string;onChange:(value:string)=>void;live?:boolean;mixed?:boolean;batch?:boolean;
   references?:readonly ReferenceOption[];onFocus?:()=>void;onBlur?:()=>void;onCompositionStart?:()=>void;onCompositionEnd?:(value:string)=>void}){
   const id=`field-${field.id}`;
   const composing=useRef(false);
@@ -177,12 +181,12 @@ function FieldInput({field,value,onChange,references,onFocus,onBlur,onCompositio
       <ReferenceSelect id={id} label={`添加${field.label??field.id}`} value="" options={options} placeholder="选择来源" onChange={sourceId=>{if(sourceId)onChange(JSON.stringify([...ids,sourceId]));}}/>
     </fieldset>;
   }
-  if(references)return <ReferenceSelect id={id} label={`${field.label??field.id}${field.required?' *':''}`} value={value} options={references} onChange={onChange}/>;
+  if(references)return <ReferenceSelect id={id} label={`${field.label??field.id}${field.required?' *':''}`} value={value} options={references} placeholder={mixed?'多个值':'未选择'} onChange={onChange}/>;
   return <label className="field" htmlFor={id}><span>{field.label??field.id}{field.required?' *':''}</span>
-    {field.dataType==='boolean'?<select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">未设置</option><option value="true">是</option><option value="false">否</option></select>
-    :field.validation?.choices?<select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">未设置</option>{field.validation.choices.map(c=><option key={String(c)} value={String(c)}>{String(c)}</option>)}</select>
-    :field.dataType==='text'?<textarea id={id} value={value} rows={3} onFocus={onFocus} onBlur={onBlur} onCompositionStart={()=>{composing.current=true;onCompositionStart?.();}} onCompositionEnd={e=>{composing.current=false;onCompositionEnd?.(e.currentTarget.value);}} onKeyDown={e=>{if(live&&isSubmitEnter(e,composing.current,true)){e.preventDefault();e.stopPropagation();}}} onChange={e=>onChange(e.target.value)}/>
-    :<input id={id} type={field.dataType==='number'?'number':'text'} value={value} onFocus={onFocus} onBlur={onBlur} onCompositionStart={onCompositionStart} onCompositionEnd={e=>onCompositionEnd?.(e.currentTarget.value)} onChange={e=>onChange(e.target.value)} placeholder={['array','object','quantity','date-range'].includes(field.dataType)?'JSON 格式':''}/>}
+    {field.dataType==='boolean'?<select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">{mixed?'多个值':'未设置'}</option><option value="true">是</option><option value="false">否</option></select>
+    :field.validation?.choices?<select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">{mixed?'多个值':'未设置'}</option>{field.validation.choices.map(c=><option key={String(c)} value={String(c)}>{String(c)}</option>)}</select>
+    :field.dataType==='text'?<textarea id={id} value={value} rows={3} placeholder={mixed?'多个值':undefined} onFocus={onFocus} onBlur={onBlur} onCompositionStart={()=>{composing.current=true;onCompositionStart?.();}} onCompositionEnd={e=>{composing.current=false;onCompositionEnd?.(e.currentTarget.value);}} onKeyDown={e=>{if(live&&isSubmitEnter(e,composing.current,true)){e.preventDefault();e.stopPropagation();}}} onChange={e=>onChange(e.target.value)}/>
+    :<input id={id} type={field.dataType==='number'&&!batch?'number':'text'} inputMode={field.dataType==='number'&&batch?'decimal':undefined} value={value} onFocus={onFocus} onBlur={onBlur} onCompositionStart={onCompositionStart} onCompositionEnd={e=>onCompositionEnd?.(e.currentTarget.value)} onChange={e=>onChange(e.target.value)} placeholder={mixed?'多个值':['array','object','quantity','date-range'].includes(field.dataType)?'JSON 格式':''}/>}
   </label>;
 }
 function App(){
@@ -193,6 +197,11 @@ function App(){
   const [workspace,setWorkspace]=useState<Workspace|null>(null),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(.62),[mode,setMode]=useState<Mode>('explore');
   const selectedRecordRef=useRef(selected);selectedRecordRef.current=selected;
   const [canvasSelection,setCanvasSelection]=useState<CanvasSelectionItem[]>([]);
+  const [searchPicked,setSearchPicked]=useState<string[]>([]);
+  const [batchFieldKeys,setBatchFieldKeys]=useState<string[]>([]),[batchFieldRaw,setBatchFieldRaw]=useState('');
+  const [activeBatch,setActiveBatch]=useState<SearchBatchGroup>();
+  const searchBatchGroup=useRef<SearchBatchGroup|undefined>(undefined);
+  const invalidSearchBatchValues=useRef(new Map<string,string>());
   const [cutMark,setCutMark]=useState<{session:string;viewId:string;initialLayerId:string;nodes:{id:string;name:string;layerName:string;x:number;y:number}[]}>();
   const [cutPanelOpen,setCutPanelOpen]=useState(false);
   const cutPreviewView=useRef<string|undefined>(undefined);
@@ -327,7 +336,7 @@ function App(){
   const requestNavigationRef=useRef<((action:'home'|'new'|'import'|'versioned-copy',afterLive?:boolean)=>void)|undefined>(undefined);
   const chooseSearchResultRef=useRef<((record:RecordEntity,discardPosition?:boolean,afterLive?:boolean,discardLiterature?:boolean)=>void)|undefined>(undefined);
   const chooseSearchDisplayRef=useRef<((record:RecordEntity,displayId:string,additive:boolean,afterLive?:boolean,discardPosition?:boolean,discardLiterature?:boolean)=>void)|undefined>(undefined);
-  const selectCanvasRecordRef=useRef<((id:string|null,renderId?:string,additive?:boolean,discardPosition?:boolean,afterLive?:boolean,discardLiterature?:boolean)=>void)|undefined>(undefined);
+  const selectCanvasRecordRef=useRef<((id:string|null,renderId?:string,additive?:boolean,options?:{discardPosition?:boolean;afterLive?:boolean;discardLiterature?:boolean;fromSearch?:boolean})=>void)|undefined>(undefined);
   const selectAuthoringLayerRef=useRef<((id:string,options:{additive:boolean},discardLiterature?:boolean,afterLive?:boolean)=>void)|undefined>(undefined);
   const [livePending,setLivePending]=useState(0);
   const invalidRecordValues=useRef(new Map<string,string>());
@@ -374,6 +383,51 @@ function App(){
       invalidRecordValues.current.delete(invalidKey);setNotice('');
     }).catch(error=>{invalidRecordValues.current.set(invalidKey,raw);setNotice(`输入尚未生效：${error instanceof Error?error.message:String(error)}`);})
       .finally(()=>setLivePending(count=>count-1));
+  }
+  function beginSearchBatch(options:SearchBatchOption[],focused=true){
+    if(!ws)return;
+    const group:SearchBatchGroup={id:crypto.randomUUID(),session:draftSession,viewId:ws.view.id,query:search,
+      options:structuredClone(options),committed:false,composing:false,focused,pending:0,invalid:false};
+    searchBatchGroup.current=group;setActiveBatch(group);
+  }
+  function finishSearchBatch(group:SearchBatchGroup){
+    group.focused=false;if(searchBatchGroup.current===group)searchBatchGroup.current=undefined;
+    if(!group.pending&&!group.invalid)setActiveBatch(current=>current===group?undefined:current);
+  }
+  function queueSearchBatch(options:SearchBatchOption[],raw:string,discrete=false){
+    let group=searchBatchGroup.current;
+    if(discrete||!group||!sameValue(group.options.map(item=>item.key),options.map(item=>item.key))||group.session!==draftSession||group.viewId!==ws?.view.id){
+      beginSearchBatch(options,!discrete);group=searchBatchGroup.current;
+    }
+    if(!group)return;
+    const captured=group;setBatchFieldRaw(raw);touchEditorDraft();if(captured.composing)return;
+    captured.pending++;setLivePending(count=>count+1);
+    liveQueue.current=liveQueue.current.then(async()=>{
+      await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
+      if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||current.view.id!==captured.viewId)
+        throw Error('项目或视图已变化，请重新选择');
+      const updates=new Map<string,Map<string,unknown>>();
+      for(const option of captured.options){
+        const type=current.editor.schema.getRecordType(option.typeId),field=type?.fields.find(item=>item.id===option.field.id);
+        if(!field||!sameValue(field,option.field))throw Error('字段定义已变化，请重新选择');
+        if(field.required&&!raw.trim())throw Error('必填字段尚未填写');
+        const value=parseFieldValue(field,raw);
+        for(const id of option.recordIds){const record=current.editor.snapshot.records.get(id);
+          if(!record||record.typeId!==option.typeId)throw Error('所选对象已变化，请重新选择');
+          const fields=updates.get(id)??new Map<string,unknown>();fields.set(field.id,value);updates.set(id,fields);}
+      }
+      const records=[...updates.keys()].map(id=>current.editor.snapshot.records.get(id)!);
+      if(!captured.bases)captured.bases=records.map(record=>structuredClone(record));
+      const nextFields=(record:RecordEntity)=>{const fields={...record.fields};for(const [id,value] of updates.get(record.id)??[])if(value===undefined)delete fields[id];else fields[id]=value;return fields;};
+      const unchanged=captured.bases.every(record=>sameValue(record.fields,nextFields(record)));
+      if(unchanged){if(captured.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:captured.id,cancelGroup:true,operations:[]});captured.committed=false;}}
+      else if(records.some(record=>!sameValue(record.fields,nextFields(record)))){
+        const operations=captured.bases.map(record=>({type:'record.upsert',expectedRevision:record.revision??0,value:{...record,fields:nextFields(record)}}));
+        await commitUnifiedHistory(current,{kind:'edit',groupId:captured.id,operations});captured.committed=true;
+      }
+      captured.invalid=false;invalidSearchBatchValues.current.delete(batchDraftKey(captured.session,captured.viewId,captured.options));setNotice('');
+    }).catch(error=>{captured.invalid=true;invalidSearchBatchValues.current.set(batchDraftKey(captured.session,captured.viewId,captured.options),raw);setNotice(`输入尚未生效：${error instanceof Error?error.message:String(error)}`);})
+      .finally(()=>{captured.pending--;setLivePending(count=>count-1);if(!captured.pending&&!captured.focused&&!captured.invalid)setActiveBatch(current=>current===captured?undefined:current);});
   }
   function queuePosition(value:{x:number;y:number},groupId:string,cancel:boolean,viewId:string,recordId:string,displayId?:string){
     let group=livePositionGroups.current.get(groupId);
@@ -689,6 +743,14 @@ function App(){
     authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0];
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const viewScopeId=ws?JSON.stringify([workspaceCacheKey,projectSessionId,ws.id,ws.view.id]):undefined;
+  useEffect(()=>{setSearchPicked([]);setActiveBatch(undefined);setBatchFieldKeys([]);searchBatchGroup.current=undefined;},[viewScopeId]);
+  useEffect(()=>{setBatchFieldKeys([]);},[search]);
+  useEffect(()=>{
+    if(!activeBatch)return;
+    const ids=new Set(canvasSelection.filter(item=>item.renderId&&searchPicked.includes(item.renderId)).map(item=>item.recordId));
+    if(activeBatch.session!==draftSession||activeBatch.viewId!==ws?.view.id||activeBatch.query!==search||
+      activeBatch.options.some(option=>option.recordIds.some(id=>!ids.has(id)))){setActiveBatch(undefined);searchBatchGroup.current=undefined;setBatchFieldKeys([]);}
+  },[activeBatch,canvasSelection,searchPicked,search,draftSession,ws?.view.id]);
   useEffect(()=>{
     if(cutPanelOpen&&cutMark&&ws?.view.id!==cutPreviewView.current){
       try{projectService.cancelCutPreview();}catch{/* A pending preview will be rejected by its session checks. */}
@@ -1107,7 +1169,7 @@ function App(){
       requestDraftAction(positionOwner,true,'target',()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query)return;setPositionHistoryDraft(false);chooseSearchDisplay(record,displayId,additive,true,true);});return;
     }
     if(layer.visible&&!authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===renderId)){setNotice('该显示当前不可见。');return;}
-    selectCanvasRecord(record.id,renderId,additive,true,true,true);
+    selectCanvasRecord(record.id,renderId,additive,{discardPosition:true,afterLive:true,discardLiterature:true,fromSearch:true});
     if(!additive&&layer.visible)spatialControls.current?.locate(record.id,renderId,undefined,{visibleOnly:true});
   }
   chooseSearchDisplayRef.current=chooseSearchDisplay;
@@ -1426,15 +1488,16 @@ function App(){
     window.addEventListener('keydown',cancelPick);
     return ()=>window.removeEventListener('keydown',cancelPick);
   },[pickingRelationRole]);
-  function selectCanvasRecord(id:string|null,renderId?:string,additive=false,discardPosition=false,afterLive=false,discardLiterature=false){
+  function selectCanvasRecord(id:string|null,renderId?:string,additive=false,options:{discardPosition?:boolean;afterLive?:boolean;discardLiterature?:boolean;fromSearch?:boolean}={}){
+    const {discardPosition=false,afterLive=false,discardLiterature=false,fromSearch=false}=options;
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
-    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&sameValue(selection,canvasSelectionRef.current)&&modeRef.current===sourceMode)selectCanvasRecordRef.current?.(id,renderId,additive,discardPosition,true,discardLiterature);});return;}
+    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&sameValue(selection,canvasSelectionRef.current)&&modeRef.current===sourceMode)selectCanvasRecordRef.current?.(id,renderId,additive,{...options,afterLive:true});});return;}
     if(!discardLiterature&&mode==='record'&&Object.values(literatureDraftsRef.current).some(value=>!!value.trim())&&id!==selected){
       const session=draftSession,viewId=ws?.view.id,selection=structuredClone(canvasSelectionRef.current),revision=draftClock.current;
-      requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||!sameValue(selection,canvasSelectionRef.current)||draftClock.current!==revision||id&&!latestWorkspace.current?.editor.snapshot.records.has(id))return;clearLiteratureDrafts();selectCanvasRecordRef.current?.(id,renderId,additive,discardPosition,true,true);});return;
+      requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||!sameValue(selection,canvasSelectionRef.current)||draftClock.current!==revision||id&&!latestWorkspace.current?.editor.snapshot.records.has(id))return;clearLiteratureDrafts();selectCanvasRecordRef.current?.(id,renderId,additive,{...options,afterLive:true,discardLiterature:true});});return;
     }
     if(!discardPosition&&positionHistoryDraft&&(id!==selected||renderId!==selectedNodeRenderId)){
-      requestDraftAction(positionOwner,true,'target',()=>{setPositionHistoryDraft(false);selectCanvasRecord(id,renderId,additive,true);});return;
+      requestDraftAction(positionOwner,true,'target',()=>{setPositionHistoryDraft(false);selectCanvasRecordRef.current?.(id,renderId,additive,{...options,afterLive:true,discardPosition:true});});return;
     }
     if(canvasLinkMode){
       if(!id||!renderId||!ws||writingWorkspace.current)return;
@@ -1455,6 +1518,7 @@ function App(){
       const next=updateCanvasSelection(previous,id?{recordId:id,...(renderId?{renderId}:{}),
         ...(selectedDisplay&&'nodeDisplayId' in selectedDisplay?{nodeDisplayId:selectedDisplay.nodeDisplayId}:configuredDisplay?{nodeDisplayId:configuredDisplay.id}:{})}:null,additive?'toggle':'replace');
       canvasSelectionRef.current=next;setCanvasSelection(next);
+      setSearchPicked(prior=>fromSearch&&renderId?(additive?(next.some(item=>item.renderId===renderId)?[...new Set([...prior,renderId])]:prior.filter(item=>item!==renderId)):[renderId]):[]);
       const lead=next.at(-1),leadId=lead?.recordId??null,leadRenderId=lead?.renderId;
       const display=leadRenderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===leadRenderId):undefined;
       const actualZoom=spatialControls.current?.snapshot().zoom;
@@ -2988,7 +3052,26 @@ function App(){
   const canPanelRedo=!!ws&&(usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canRedo:ws.viewEditor.canRedo);
   const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft||batchPositionOpen;
   const historyPending=!!ws&&usesUnifiedHistory(ws)&&!projectReadOnly&&historyState?.key!==workspaceCacheKey;
-  const searchMatches=search.trim()?[...snapshot?.records.values()??[]].filter(record=>(referenceRecordNames.get(record.id)??'').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())):[];
+  const searchFieldHits=new Map<string,SearchFieldHit[]>();
+  if(search.trim())for(const record of snapshot?.records.values()??[]){
+    const hits=searchRecordFields(record,types.find(type=>type.id===record.typeId),search,{
+      record:id=>referenceRecordNames.get(id)??'找不到原引用',source:id=>referenceSourceNames.get(id)??'找不到原引用'});
+    if(hits.length)searchFieldHits.set(record.id,hits);
+  }
+  const searchMatches=search.trim()?[...snapshot?.records.values()??[]].filter(record=>searchFieldHits.has(record.id)||
+    (referenceRecordNames.get(record.id)??'').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())):[];
+  const batchOptions:SearchBatchOption[]=[];
+  const pickedIds=new Set(canvasSelection.filter(item=>item.renderId&&searchPicked.includes(item.renderId)).map(item=>item.recordId));
+  for(const id of pickedIds)for(const hit of searchFieldHits.get(id)??[]){
+    const key=JSON.stringify([hit.typeId,hit.field.id]),existing=batchOptions.find(option=>option.key===key);
+    if(existing)existing.recordIds.push(id);else batchOptions.push({key,typeId:hit.typeId,typeName:types.find(type=>type.id===hit.typeId)?.label??hit.typeId,field:hit.field,recordIds:[id]});
+  }
+  const selectedBatchOptions=activeBatch?.options??batchOptions.filter(option=>batchFieldKeys.includes(option.key));
+  const shownBatchOptions=activeBatch?[...batchOptions,...activeBatch.options.filter(option=>!batchOptions.some(item=>item.key===option.key))]:batchOptions;
+  const batchCompatible=selectedBatchOptions.length>0&&selectedBatchOptions.every(option=>option.field.dataType===selectedBatchOptions[0]!.field.dataType);
+  const batchValues=selectedBatchOptions.flatMap(option=>option.recordIds.map(id=>snapshot?.records.get(id)?.fields[option.field.id]));
+  const batchMixed=batchValues.length>1&&batchValues.some(value=>!sameValue(value,batchValues[0]));
+  const invalidBatchValue=ws&&selectedBatchOptions.length?invalidSearchBatchValues.current.get(batchDraftKey(draftSession,ws.view.id,selectedBatchOptions)):undefined;
   const matchedRecordIds=new Set(searchMatches.map(record=>record.id));
   const searchMatchRenderIds=new Set((currentSpatialProjection?.nodes??projection?.nodes??[]).flatMap(node=>node.kind==='record'&&node.entityId&&matchedRecordIds.has(node.entityId)?[node.renderId]:[]));
   function queueSearchResult(recordId:string,requireUnique=false){
@@ -3377,17 +3460,35 @@ function App(){
       <footer className="status-bar status-bar-3d"><span>{selectedName||'全局网络'}</span><span>{authoredConfig?'' : (levelRule?.label??projection?.level??'')+' · '}{visibleCount} {authoredConfig?'个可见节点':'个可见对象'}{hiddenCount>0?` · ${hiddenCount} 项细节待展开`:''}</span><span className="zoom-hint">三维知识空间 · 拖动平移 / 滚轮缩放 / {authoredConfig?'双击聚焦':'双击深入'}</span><span className="renderer-badge">三维</span></footer>
 
     </main>
+      {selectedRecord&&mode==='explore'&&!shared&&!projectReadOnly&&layerWorkspaceMode!=='preview'&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal&&canvasSelection.length>1&&!!search.trim()&&!!shownBatchOptions.length&&<section className="search-batch-editor" aria-label="批量字段编辑" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
+        <strong>选择要编辑的命中字段</strong>
+        {shownBatchOptions.map(option=><label className="search-batch-choice" key={option.key}><input type="checkbox" checked={batchFieldKeys.includes(option.key)} onChange={event=>{
+          const checked=event.target.checked,session=draftSession,query=search,viewId=ws?.view.id;
+          const apply=()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query)return;
+            setActiveBatch(undefined);searchBatchGroup.current=undefined;setBatchFieldKeys(previous=>checked?[...new Set([...previous,option.key])]:previous.filter(key=>key!==option.key));};
+          if(livePending)void liveQueue.current.then(apply);else apply();
+        }}/>{option.typeName} · {option.field.label??option.field.id}（{option.field.dataType}） · {option.typeId} / {option.field.id} · {option.recordIds.map(id=>referenceRecordNames.get(id)??id).join('、')}</label>)}
+        {!!selectedBatchOptions.length&&!batchCompatible&&<p role="status">请选择数据类型相同的字段组。</p>}
+        {batchCompatible&&<><p>{batchMixed?'多个原值；输入后替换所选对象的值。':`将编辑 ${new Set(selectedBatchOptions.flatMap(option=>option.recordIds)).size} 个对象。`}</p>{invalidBatchValue!==undefined&&<p role="status">保留了尚未生效的输入，请修改后重试。</p>}
+          <FieldInput field={selectedBatchOptions[0]!.field} references={referencesFor(selectedBatchOptions[0]!.field)} batch live mixed={!activeBatch&&batchMixed}
+            value={activeBatch?batchFieldRaw:invalidBatchValue??(batchMixed?(selectedBatchOptions[0]!.field.dataType==='source-reference-list'?'[]':''):fieldText(batchValues[0]))}
+            onFocus={()=>{beginSearchBatch(selectedBatchOptions);setBatchFieldRaw(invalidBatchValue??(batchMixed?'':fieldText(batchValues[0])));}}
+            onBlur={()=>{const group=searchBatchGroup.current;if(group)finishSearchBatch(group);}}
+            onCompositionStart={()=>{if(searchBatchGroup.current)searchBatchGroup.current.composing=true;}}
+            onCompositionEnd={value=>{if(searchBatchGroup.current)searchBatchGroup.current.composing=false;queueSearchBatch(selectedBatchOptions,value);}}
+            onChange={value=>queueSearchBatch(selectedBatchOptions,value,['boolean','enum','record-reference','source-reference','source-reference-list'].includes(selectedBatchOptions[0]!.field.dataType)||!!selectedBatchOptions[0]!.field.validation?.choices)}/></>}
+      </section>}
       {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{setPendingSearchEnter(undefined);setSearch(e.target.value);}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);else if(status.locatable!==false)chooseSearchResult(record);}}}/><div inert={spatialProjectionPending?true:undefined}>{canvasLinkMode&&<div className="zoom-chip" role="status">{canvasLinkStart?`起点：${canvasLinkStart.name} · 请选择终点`:'连线：请选择起点'} <button type="button" onClick={()=>{invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);}}>取消</button></div>}{canvasMoveMode&&<span className="zoom-chip" role="status">拖动节点移动，拖动画布平移</span>}{canvasSelection.length>1&&<span className="zoom-chip" role="status">已选择 {canvasSelection.length} 个节点</span>}</div>{search&&<div className="search-results" role="region" aria-label="搜索结果" tabIndex={0}><div className="search-results-summary">{searchMatches.length?`共 ${searchMatches.length} 项 · 滚动查看`:'没有匹配的对象'}</div>{searchMatches.map(r=>{
         const name=referenceRecordNames.get(r.id),visibility=searchVisibility(r),descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
         const displays=authoredConfig?.nodeDisplays.filter(item=>item.entityId===r.id)??[];
-        if(displays.length&&authoredCanvas.scene)return <div key={r.id} className="search-result-object"><span>{name}</span>{displays.map(display=>{
+        if(displays.length&&authoredCanvas.scene)return <div key={r.id} className="search-result-object"><span>{name}</span>{!!searchFieldHits.get(r.id)?.length&&<small>匹配字段：{searchFieldHits.get(r.id)!.map(hit=>`${hit.field.label??hit.field.id}（${hit.typeId} / ${hit.field.id}）`).join('、')}</small>}{displays.map(display=>{
           const renderId=JSON.stringify(['node-display',ws!.view.id,display.id]);
           const layer=authoredConfig?.layers.find(item=>item.id===display.layerId),siblings=authoredConfig!.nodeDisplays.filter(item=>item.entityId===r.id&&item.layerId===display.layerId);
           const label=displays.length===1&&layer?.visible?name:`${name} · ${layer?.name??'图层'}${siblings.length>1?` · 第 ${siblings.findIndex(item=>item.id===display.id)+1} 处`:''}${display.position?`（${display.position.x}, ${display.position.y}）`:''}${layer?.visible?'':' · 已隐藏'}`;
           const checked=canvasSelection.some(item=>item.renderId===renderId),available=!!layer&&(!layer.visible||authoredCanvas.scene!.graph.nodes.some(node=>node.renderId===renderId));
           return <div className="search-result-display" key={display.id}><button type="button" aria-label={label} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>{label}</button><label><input type="checkbox" aria-label={`多选 ${label}`} disabled={!available} checked={checked} onChange={()=>chooseSearchDisplay(r,display.id,true)}/></label></div>;
         })}</div>;
-        return <button key={r.id} aria-label={name} aria-describedby={descriptionId} disabled={visibility.locatable===false&&visibility.label!=='画布状态尚未就绪'} onClick={()=>queueSearchResult(r.id)}><span>{name}</span><small id={descriptionId}>{visibility.label}{!visibility.visible&&visibility.locatable!==false&&visibility.label!=='画布状态尚未就绪'?' · 临时定位':''}</small></button>;
+        return <button key={r.id} aria-label={name} aria-describedby={descriptionId} disabled={visibility.locatable===false&&visibility.label!=='画布状态尚未就绪'} onClick={()=>queueSearchResult(r.id)}><span>{name}</span><small id={descriptionId}>{visibility.label}{!visibility.visible&&visibility.locatable!==false&&visibility.label!=='画布状态尚未就绪'?' · 临时定位':''}{searchFieldHits.get(r.id)?.length?` · 匹配字段：${searchFieldHits.get(r.id)!.map(hit=>`${hit.field.label??hit.field.id}（${hit.typeId} / ${hit.field.id}）`).join('、')}`:''}</small></button>;
       })}</div>}
         <div inert={spatialProjectionPending?true:undefined}>{mode==='explore'&&!layerEditorOpen&&<VisibleRelationFinder choices={visibleRelationChoices} onChoose={openFinderRelation}/>}
         {reveal&&<div className="temporary-reveal" role="status"><span>临时定位：{getName(snapshot?.records.get(reveal.recordId),ws?.presentation)}</span><button type="button" onClick={endReveal}>返回原视图</button></div>}
