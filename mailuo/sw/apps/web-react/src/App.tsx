@@ -1289,12 +1289,25 @@ function App(){
   async function commitUnifiedHistory(current:Workspace,action:HistoryAction,canCommit?:()=>boolean){
     if(!usesUnifiedHistory(current)||projectReadOnly)throw Error('当前工作区不能使用统一操作历史');
     if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
+    const comparison=(action.kind==='undo'||action.kind==='redo')&&fusionSelection&&fusionSelection.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&fusionSelection.viewId===current.view.id&&fusionSelection.revision===revisionClock.current&&sameValue(canvasSelectionRef.current,fusionSelection.items)?fusionSelection:undefined;
     writingWorkspace.current=true;clearTimeout(autoSaveTimer.current);
     try{
       if(current!==latestWorkspace.current)throw Error('工作区已变化，请保留输入并重新操作');
+      const before=comparison?await materializeWorkspace(current):undefined;
       const result=canCommit?await projectService.edit(action,canCommit):await projectService.edit(action);
       latestWorkspace.current=result.workspace;setWs(result.workspace);
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
+      if(comparison&&before){
+        // Rebase a comparison only when the history action changed separation decisions alone.
+        // All other content changes retain the stale-preview guard and the author's inputs.
+        try{const after=await materializeWorkspace(result.workspace),oldValue=structuredClone(before) as unknown as Record<string,unknown>,newValue=structuredClone(after) as unknown as Record<string,unknown>;
+          delete oldValue.mailuoRecordSeparation;delete newValue.mailuoRecordSeparation;
+          if(latestWorkspace.current===result.workspace&&sameValue(oldValue,newValue)&&sameValue(canvasSelectionRef.current,comparison.items)&&comparison.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])){
+            const separated=(readRecordSeparation((after as unknown as Record<string,unknown>).mailuoRecordSeparation,new Set(result.workspace.editor.snapshot.records.keys()))??[]).some(pair=>pair.includes(comparison.items[0]!.recordId)&&pair.includes(comparison.items[1]!.recordId));
+            setFusionSelection(previous=>previous===comparison?{...previous,revision:revisionClock.current,separated}:previous);
+          }
+        }catch{/* History has already committed; retain the stale guard if rebasing cannot be verified. */}
+      }
     }finally{writingWorkspace.current=false;}
   }
   useEffect(()=>{
@@ -3559,14 +3572,14 @@ function App(){
     </main>
     {fusionSelection&&(()=>{
       const stillCurrent=()=>fusionSelection.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===fusionSelection.viewId&&revisionClock.current===fusionSelection.revision&&sameValue(canvasSelectionRef.current,fusionSelection.items);
-      return <RecordFusionPanel key={JSON.stringify([fusionSelection.session,fusionSelection.viewId,fusionSelection.items])} stale={!stillCurrent()} separated={fusionSelection.separated} view={fusionSelection.view} nodes={fusionSelection.nodes} records={fusionSelection.records} types={fusionSelection.types} snapshot={fusionSelection.snapshot} appearances={fusionSelection.appearances}
+      return <RecordFusionPanel key={JSON.stringify([fusionSelection.session,fusionSelection.viewId,fusionSelection.items])} stale={!stillCurrent()} separated={fusionSelection.separated} revision={fusionSelection.revision} view={fusionSelection.view} nodes={fusionSelection.nodes} records={fusionSelection.records} types={fusionSelection.types} snapshot={fusionSelection.snapshot} appearances={fusionSelection.appearances}
         recordName={id=>fusionSelection.recordNames.get(id)??'未命名对象'} sourceName={id=>fusionSelection.sourceNames.get(id)??`找不到来源（${id}）`} relationName={id=>fusionSelection.relationNames.get(id)??'找不到关系'} roleName={(id,role)=>fusionSelection.roleNames.get(JSON.stringify([id,role]))??'未命名角色'} viewName={id=>fusionSelection.viewNames.get(id)??'未命名视图'}
         renderField={(field,value,onChange)=><FieldInput field={field} value={value} onChange={onChange} references={field.dataType==='source-reference-list'?fusionSelection.references['source-reference']:field.dataType==='source-reference'||field.dataType==='record-reference'?fusionSelection.references[field.dataType]:undefined}/>} parse={parseFieldValue}
         onPreview={async operation=>{await liveQueue.current;if(!stillCurrent()||hasContextRestoreDraft(fusionSelection.session))throw Error('项目、选择或输入已变化，请重新选择。');const result=await projectService.preview(async raw=>{const plan=await previewRecordFusion(raw,operation);let appearance:{shape?:string;fill?:string;stroke?:string}|undefined;if(plan.canCommit){const decoded=await decodeWorkspaceV3(JSON.stringify(plan.candidate)),view=decoded.views.find(item=>item.id===operation.viewId);if(view){const styles=buildAuthoredCanvasNodeStyles(view,decoded.editor.snapshot,decoded.editor.schema.toJSON(),{recordName:id=>fusionSelection.recordNames.get(id)??'未命名对象',sourceName:id=>fusionSelection.sourceNames.get(id)??'找不到来源'}),style=styles?.styles.get(JSON.stringify(['node-display',operation.viewId,operation.keepDisplayId]));appearance=style?{shape:style.shape,fill:style.fill,stroke:style.stroke}:{};}}return {...publicRecordFusionPreview(plan),appearance};});if(!stillCurrent())throw Error('选择已变化，请重新选择。');return result;}}
         onCommit={async(operation,preview)=>{await liveQueue.current;const current=latestWorkspace.current;if(!current||!stillCurrent()||hasContextRestoreDraft(fusionSelection.session))throw Error('项目、选择或输入已变化，请重新预览。');
           await commitUnifiedHistory(current,{kind:'edit',operations:[{...operation,expectedPreviewSha256:preview.previewSha256}]},stillCurrent);
           const chosen=fusionSelection.items.find(item=>item.nodeDisplayId===operation.keepDisplayId)!;const next={...chosen,recordId:operation.keepRecordId};canvasSelectionRef.current=[next];setCanvasSelection([next]);setSelected(operation.keepRecordId);setSelectedNodeRenderId(chosen.renderId);setSearchPicked([]);setActiveBatch(undefined);setBatchFieldKeys([]);setFusionSelection(undefined);setFusionDraftDirty(false);setNotice('已融合对象，可撤销。');}}
-        onSeparate={async separate=>{await liveQueue.current;const current=latestWorkspace.current;if(!current||!stillCurrent())throw Error('项目或选择已变化，请重新选择。');await commitUnifiedHistory(current,{kind:'edit',operations:[{type:'record.separation.set',recordIds:fusionSelection.items.map(item=>item.recordId),separate}]},stillCurrent);setFusionSelection(undefined);setFusionDraftDirty(false);setNotice(separate?'已设为不同对象，可撤销。':'已取消保持分开，可撤销。');}} onDraftChange={()=>setFusionDraftDirty(true)} onClose={()=>{setFusionSelection(undefined);setFusionDraftDirty(false);}}/>;
+        onSeparate={async separate=>{await liveQueue.current;const current=latestWorkspace.current;if(!current||!stillCurrent())throw Error('项目或选择已变化，请重新选择。');await commitUnifiedHistory(current,{kind:'edit',operations:[{type:'record.separation.set',recordIds:fusionSelection.items.map(item=>item.recordId),separate}]},stillCurrent);setFusionSelection(previous=>previous===fusionSelection?{...previous,revision:revisionClock.current,separated:separate}:previous);setNotice(separate?'已设为不同对象，可撤销；比较输入仍保留。':'已取消保持分开，可撤销；比较输入仍保留。');}} onDraftChange={()=>setFusionDraftDirty(true)} onClose={()=>{setFusionSelection(undefined);setFusionDraftDirty(false);}}/>;
     })()}
       {batchPositionOpen&&canvasSelection.length>1&&authoredConfig&&mode==='explore'&&!projectReadOnly&&!shared&&!layerEditorOpen&&!copyPanelOpen&&<section className="batch-position-editor" aria-label="批量移动节点" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
         <strong>移动选中节点</strong><p>每次输入以当前的位置为起点。</p>
