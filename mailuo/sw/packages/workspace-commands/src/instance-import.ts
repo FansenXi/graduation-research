@@ -1,6 +1,7 @@
 import {WorkspaceEditor,type EditOperation} from '../../command-engine/src/index.js';
 import type {RecordEntity,RelationEntity,SourceEntity} from '../../core-model/src/index.js';
 import {allocateIdentityMap,rewriteDeclaredInstanceFields,rewriteRelationParticipants} from './identity-mapping.js';
+import {readFieldSources} from '../../core-model/src/field-sources.js';
 
 export type InstanceIdentityKind='record'|'relation'|'source';
 export type InstanceIdFactory=(kind:InstanceIdentityKind,sourceId:string)=>string;
@@ -37,9 +38,7 @@ export function planInstanceImport(editor:WorkspaceEditor,input:unknown,createId
       if(ids.has(value.id))throw Error(`${at}.id 在文件内重复：${value.id}`);
       ids.add(value.id);
       if(section==='sources'){
-        if(typeof value.title!=='string'||!value.title.trim()||
-          ![value.uri,value.url,value.archive_id].some(item=>typeof item==='string'&&!!item.trim()))
-          throw Error(`${at} 需要标题以及链接或档案定位`);
+        if(typeof value.title!=='string'||!value.title.trim())throw Error(`${at} 需要标题`);
       }else{
         if(!nonempty(value.typeId)||!Number.isSafeInteger(value.schemaVersion)||!object(value.fields))
           throw Error(`${at} 需要 typeId、schemaVersion 和 fields`);
@@ -66,7 +65,14 @@ export function planInstanceImport(editor:WorkspaceEditor,input:unknown,createId
     const type=schema.getRecordType(String(item.typeId));
     if(!type)throw Error(`缺少记录类型 ${item.typeId}`);
     const fields=rewriteDeclaredInstanceFields(item.fields as Record<string,unknown>,type.fields,maps,{owner:item.id});
-    operations.push({type:'record.upsert',value:{...item,id:maps.records.get(item.id)!,fields} as unknown as RecordEntity});
+    const value={...item,id:maps.records.get(item.id)!,fields} as unknown as RecordEntity;
+    if(item.mailuoFieldSources!==undefined){
+      const links=readFieldSources(item.mailuoFieldSources,type.fields);
+      if(!links)throw Error('实例的字段文献关联包含无法识别的数据');
+      for(const entry of links.fields)entry.sourceIds=entry.sourceIds.map(id=>{const mapped=maps.sources.get(id);if(!mapped)throw Error(`实例关联的来源未在本批导入：${id}`);return mapped;});
+      value.mailuoFieldSources=links;
+    }
+    operations.push({type:'record.upsert',value});
   }
   for(const item of data.relations){
     const type=schema.getRelationType(String(item.typeId));

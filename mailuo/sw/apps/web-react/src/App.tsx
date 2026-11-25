@@ -3,6 +3,7 @@ import type {ChangeEvent,KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {SemanticProjector,type SemanticConfig} from '../../../packages/projection-engine/src/semantic.js';
 import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,SourceEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
+import {emptyFieldSources,readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import type {WorkspaceEditor,EditOperation} from '../../../packages/command-engine/src/index.js';
 import {defaultNodeOperations,defaultRelationOperations,isDefaultLinkType,planCanvasLink,planRelationParticipantEdit,planWorkspaceSelectionCopy,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,verifyInstanceImportPlan,type CitationCopyIdFactory,type CitationPreservingCopyPlan,type CitationPreservingCopyRequest,type VersionedCopyWorkspace,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
@@ -24,6 +25,7 @@ import {SchemaImportPanel} from './SchemaImportPanel';
 import {RelationSchemaPanel} from './RelationSchemaPanel';
 import {completeFields,FieldDefinitionEditor,type EditableField} from './FieldDefinitionEditor';
 import {disambiguateOptions,ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
+import {FieldLiterature} from './FieldLiterature';
 import {RelationDetails,collectRelationEvidence} from './RelationDetails';
 import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
@@ -189,6 +191,7 @@ function App(){
   const composingInput=useRef(false);
   const [inspectOpen,setInspectOpen]=useState(false);
   const [workspace,setWorkspace]=useState<Workspace|null>(null),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(.62),[mode,setMode]=useState<Mode>('explore');
+  const selectedRecordRef=useRef(selected);selectedRecordRef.current=selected;
   const [canvasSelection,setCanvasSelection]=useState<CanvasSelectionItem[]>([]);
   const [cutMark,setCutMark]=useState<{session:string;viewId:string;initialLayerId:string;nodes:{id:string;name:string;layerName:string;x:number;y:number}[]}>();
   const [cutPanelOpen,setCutPanelOpen]=useState(false);
@@ -568,7 +571,7 @@ function App(){
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择来源');
       const source=current.editor.snapshot.sources.get(captured.sourceId);if(!source)throw Error('来源已不存在');
       if(!captured.base)captured.base=structuredClone(source);
-      if(!raw.trim())throw Error(field==='title'?'来源标题不能为空':'出处不能为空');
+      if(field==='title'&&!raw.trim())throw Error('来源标题不能为空');
       const initial=String(captured.base[field]??'');
       if(raw===initial){if(captured.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:captured.id,cancelGroup:true,operations:[]});captured.committed=false;}}
       else if(source[field]!==raw){await commitUnifiedHistory(current,{kind:'edit',groupId:captured.id,operations:[{type:'source.upsert',value:{...captured.base,[field]:raw}}]});captured.committed=true;}
@@ -1339,6 +1342,35 @@ function App(){
   },[snapshot,ws?.presentation,types,authoredConfig]);
   const referenceRecordNames=useMemo(()=>new Map(fieldReferences['record-reference'].map(option=>[option.id,option.label])),[fieldReferences]);
   const referenceSourceNames=useMemo(()=>new Map(fieldReferences['source-reference'].map(option=>[option.id,option.label])),[fieldReferences]);
+  async function editFieldLiterature(recordId:string,fieldId:string,action:{kind:'add'|'remove';sourceId:string}|{kind:'create';title:string}){
+    const session=draftSession;
+    await liveQueue.current;
+    const current=latestWorkspace.current;
+    if(!current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||selectedRecordRef.current!==recordId)throw Error('项目或选中对象已变化，请重新操作');
+    if(projectWriteContext.current.readOnly||!usesUnifiedHistory(current))throw Error('当前项目不可编辑');
+    const record=current.editor.snapshot.records.get(recordId),type=record&&current.editor.schema.getRecordType(record.typeId);
+    if(!record||!type?.fields.some(field=>field.id===fieldId))throw Error('资料已变化，请重新操作');
+    const links=record.mailuoFieldSources===undefined?emptyFieldSources():readFieldSources(record.mailuoFieldSources,type.fields);
+    if(!links)throw Error('资料文献关联包含无法识别的数据');
+    const entry=links.fields.find(item=>item.fieldId===fieldId),ids=entry?.sourceIds??[];
+    const sourceId=action.kind==='create'?`source:${crypto.randomUUID()}`:action.sourceId;
+    if(action.kind==='add'&&!current.editor.snapshot.sources.has(sourceId))throw Error('文献已不存在');
+    if(action.kind==='add'&&ids.includes(sourceId))throw Error('该文献已关联');
+    if(action.kind==='remove'&&!ids.includes(sourceId))throw Error('关联已变化，请重新操作');
+    const nextIds=action.kind==='remove'?ids.filter(id=>id!==sourceId):[...ids,sourceId];
+    if(entry&&nextIds.length)entry.sourceIds=nextIds;
+    else if(entry)links.fields=links.fields.filter(item=>item.fieldId!==fieldId);
+    else links.fields.push({fieldId,sourceIds:nextIds});
+    const operations:EditOperation[]=[];
+    if(action.kind==='create'){
+      const title=action.title.trim();if(!title)throw Error('请填写文献标题');
+      if(current.editor.snapshot.sources.has(sourceId))throw Error('新文献标识冲突，请重试');
+      operations.push({type:'source.upsert',value:{id:sourceId,title,reviewStatus:'unverified'}});
+    }
+    operations.push({type:'record.upsert',expectedRevision:record.revision??0,value:{...record,mailuoFieldSources:links}});
+    liveRecordGroup.current=undefined;
+    await commitUnifiedHistory(current,{kind:'edit',operations});
+  }
   function referencesFor(field:FieldDefinition){
     if(field.dataType==='source-reference-list')return fieldReferences['source-reference'];
     if(field.dataType==='source-reference'||field.dataType==='record-reference')return fieldReferences[field.dataType];
@@ -2640,7 +2672,7 @@ function App(){
   }
   const saveSource=()=>transact(ed=>{
     const id=editingSource?.id??`source:${crypto.randomUUID()}`,title=sourceTitle.trim(),uri=sourceUri.trim();
-    if(!title||!uri)throw Error('请填写来源标题和出处');
+    if(!title)throw Error('请填写来源标题');
     const original=ed.snapshot.sources.get(id);
     if(original&&editingSource?.id!==id)throw Error('来源 ID 已存在，请从来源目录载入');
     if(editingSource&&!original)throw Error('该来源已被撤销或移除');
@@ -2681,9 +2713,8 @@ function App(){
         let value;
         try{value=JSON.parse(line);}catch{throw Error(prefix+'无法解析为 JSON');}
         if(!value||typeof value.id!=='string'||!value.id.trim()||
-          typeof value.title!=='string'||!value.title.trim()||
-          ![value.uri,value.url,value.archive_id].some(locator=>typeof locator==='string'&&locator.trim())){
-          throw Error(prefix+'需要来源 ID、标题和链接或档案定位');
+          typeof value.title!=='string'||!value.title.trim()){
+          throw Error(prefix+'需要来源 ID 和标题');
         }
         const id=value.id.trim();
         if(seen.has(id))throw Error(prefix+'来源 ID 已存在：'+id);
@@ -3188,6 +3219,7 @@ function App(){
               {item.views.map(view=><p key={view.viewId}>{view.label===view.viewId?'未命名视图':view.label}：{view.nodes.map(node=>node.layerName===node.layerId?'未命名图层':node.layerName).join('、')||'无节点显示'}；{view.branches.length} 条分支、{view.transitionIds.length} 组对应。</p>)}
               {item.relations.map(relation=>{const entity=ws?.editor.snapshot.relations.get(relation.relationId),type=entity&&ws?.editor.schema.getRelationType(entity.typeId);const missing=entity&&type?Object.entries(type.roles).filter(([role,rule])=>(entity.roles[role]??[]).filter(id=>!selectionDelete.recordIds.includes(id)).length<rule.min).map(([role])=>roleLabel(role,type.roles[role]?.label)):[];return <p key={relation.relationId}>{relationName(relation.relationId)}：{relation.action==='delete'?'删除':relation.action==='update'?`更新参与者${missing.length?`，${missing.join('、')}待补全`:''}`:'无法安全判断'}。</p>;})}
               {!!item.citations.length&&<p>移除 {item.citations.length} 条直接引文：{item.citations.map(citation=>deletionCitationSummary(citation.citation,selectionDelete.sharedPreview?.baseline.sourceVersions,referenceSourceNames)).join('；')}。</p>}
+              {!!item.fieldSources.length&&<p>移除资料与文献的关联：{item.fieldSources.map(entry=>`${ws?.editor.schema.getRecordType(ws.editor.snapshot.records.get(item.recordId)?.typeId??'')?.fields.find(field=>field.id===entry.fieldId)?.label??entry.fieldId}（${entry.sourceIds.map(id=>referenceSourceNames.get(id)??`找不到来源：${id}`).join('、')}）`).join('；')}。</p>}
               {!!item.preservedSources.length&&<p>保留来源：{item.preservedSources.map(source=>referenceSourceNames.get(source.id)??'未命名来源').join('、')}。</p>}
               {!!item.missingSourceIds.length&&<p>找不到来源：{item.missingSourceIds.join('、')}。</p>}
               {item.blockers.map((blocker,n)=><p role="alert" key={n}>{blocker.kind==='field-reference'?'其他节点或关系的必填字段仍引用该节点。':blocker.kind==='resource-reference'?'研究语境或其他资料仍有引用。':blocker.kind==='opaque-resource'?'扩展数据中仍有无法安全处理的引用。':'关联数据存在无法安全处理的引用或角色约束。'}</p>)}
@@ -3225,6 +3257,7 @@ function App(){
             {!!deletePrompt.preview.relatedNodes.length&&<p>{deletePrompt.preview.relatedNodes.map(node=>deletePrompt.names?.records[node.id]??'找不到原节点').join('、')}</p>}
             <p>受影响图层：{deletePrompt.preview.views.flatMap(view=>[...view.nodes,...view.branches].map(item=>`${view.label===view.viewId?'未命名视图':view.label} / ${item.layerName===item.layerId?'未命名图层':item.layerName}`)).filter((item,index,all)=>all.indexOf(item)===index).join('、')||'无'}</p>
             {!!deletePrompt.preview.preservedSources.length&&<p>保留来源：{deletePrompt.preview.preservedSources.map(source=>deletePrompt.names?.sources[source.id]??'找不到原来源').join('、')}</p>}
+            {!!deletePrompt.preview.fieldSources.length&&<p>将移除资料与文献的关联：{deletePrompt.preview.fieldSources.map(entry=>`${ws?.editor.schema.getRecordType(ws.editor.snapshot.records.get(deletePrompt.preview!.recordId)?.typeId??'')?.fields.find(field=>field.id===entry.fieldId)?.label??entry.fieldId}（${entry.sourceIds.map(id=>referenceSourceNames.get(id)??`找不到来源：${id}`).join('、')}）`).join('；')}；文献保留。</p>}
             {!!deletePrompt.preview.missingSourceIds.length&&<p>找不到来源：{deletePrompt.preview.missingSourceIds.join('、')}</p>}
             {!!deletePrompt.preview.citations.length&&<><p>将移除 {deletePrompt.preview.citations.length} 条直接引文：</p><ul>{deletePrompt.preview.citations.map(citation=><li key={citation.citationId}>
               {citation.target.kind==='record'?'节点':'关系'}「{citation.target.kind==='record'?deletePrompt.names?.records[citation.target.id]??'找不到原节点':deletePrompt.names?.relations[citation.target.id]??'找不到原关系'}」 · {deletionCitationSummary(citation.citation,deletePrompt.preview?.baseline.sourceVersions,new Map(Object.entries(deletePrompt.names?.sources??{})))}
@@ -3448,6 +3481,7 @@ function App(){
               {impact.viewName} · {impact.location} · {removedSchemaFields.find(field=>field.id===impact.fieldId)?.label??impact.fieldId}（{impact.scope==='type'?'仅此类型':impact.scope==='shared'?'共享配置':'此节点显示'}）
             </li>)}</ul>
           </section>}
+          {!!removedSchemaFields.length&&!schemaReminderDisabled&&<p>删除字段时将同时解除该字段的文献关联，文献保留。受影响关联：{[...snapshot?.records.values()??[]].filter(record=>record.typeId===existingDraftType?.id).reduce((total,record)=>total+(readFieldSources(record.mailuoFieldSources,existingDraftType?.fields??[])?.fields.filter(entry=>removedSchemaFields.some(field=>field.id===entry.fieldId)).reduce((count,entry)=>count+entry.sourceIds.length,0)??0),0)} 条。</p>}
           {!!removedSchemaFields.length&&!!schemaImpact.uninspectable.length&&<p role="alert">无法检查这些视图的样式：{schemaImpact.uninspectable.join('、')}。请先检查，当前不能执行删除。</p>}
           {!!removedSchemaFields.length&&!schemaReminderDisabled&&<label className="field">
             <input type="checkbox" checked={confirmSchemaDrop} onChange={event=>{
@@ -3484,12 +3518,16 @@ function App(){
       {mode==='record'&&<div className="form">{authoringLayerSelector()}{recordDraftTarget&&<p className="help">正在编辑：{getName(snapshot?.records.get(recordDraftTarget.record.id),ws?.presentation)}</p>}
         {!recordDraftTarget&&<label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({});clearEditorDraft();}}><option value="">默认空类型</option>{typeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>}
         {chosenType?chosenType.fields.map(f=>{const references=referencesFor(f),discrete=!!references||f.dataType==='boolean'||!!f.validation?.choices;
+          const currentRecord=recordDraftTarget?snapshot?.records.get(recordDraftTarget.record.id):undefined;
+          const literature=currentRecord?.mailuoFieldSources===undefined?emptyFieldSources():readFieldSources(currentRecord.mailuoFieldSources,chosenType.fields);
           return <div key={f.id} data-live-property={recordDraftTarget?'true':undefined} onKeyDown={createRecordOnEnter}><FieldInput field={f} references={references} value={values[f.id]??''} live={!!recordDraftTarget}
             onFocus={()=>{if(recordDraftTarget&&!discrete)beginRecordField(f);}}
             onBlur={()=>{if(liveRecordGroup.current?.fieldId===f.id)liveRecordGroup.current=undefined;}}
             onCompositionStart={()=>{if(liveRecordGroup.current?.fieldId===f.id)liveRecordGroup.current.composing=true;}}
             onCompositionEnd={value=>{if(liveRecordGroup.current?.fieldId===f.id)liveRecordGroup.current.composing=false;queueRecordField(f,value);}}
-            onChange={value=>recordDraftTarget?queueRecordField(f,value,discrete):changeRecordValues({...values,[f.id]:value})}/></div>;
+            onChange={value=>recordDraftTarget?queueRecordField(f,value,discrete):changeRecordValues({...values,[f.id]:value})}/>
+            {currentRecord&&(literature?<FieldLiterature key={JSON.stringify([draftSession,currentRecord.id,f.id])} fieldLabel={f.label??f.id} sourceIds={literature.fields.find(item=>item.fieldId===f.id)?.sourceIds??[]} options={fieldReferences['source-reference']} disabled={projectReadOnly||shared} onChange={action=>editFieldLiterature(currentRecord.id,f.id,action)}/>:<p role="alert">资料文献关联包含无法识别的数据，不能修改关联。</p>)}
+          </div>;
         }):<label className="field">名称<input value={values.name??''} onKeyDown={createRecordOnEnter} onChange={event=>changeRecordValues({...values,name:event.target.value})} placeholder="未命名节点"/></label>}
         {recordDraftTarget?<button onClick={()=>{setRecordDraftTarget(undefined);setValues({});clearEditorDraft();}}>新建记录</button>:<button className="primary" onClick={()=>void createRecord()}>创建新记录</button>}
         {ws&&selectedRecord&&!semanticConfig&&<RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}
@@ -3598,7 +3636,7 @@ function App(){
         .map(claim=><li key={claim.id}>{document.context.label} · {claim.statement}</li>))}</ul></details>}
         {!editingSource&&<button className="primary" onClick={saveSource}>创建来源</button>}
         {editingSource&&<button onClick={()=>loadSource('')}>新建来源</button>}
-        <details><summary>批量导入来源</summary><label className="field">来源 JSONL<textarea ref={sourceImport} rows={5} placeholder="每行一条来源，填写 id、title 和 url、uri 或 archive_id"/></label><button onClick={importSources}>导入来源</button></details>
+        <details><summary>批量导入来源</summary><label className="field">来源 JSONL<textarea ref={sourceImport} rows={5} placeholder="每行一条来源，填写 id 和 title；链接或档案定位可选"/></label><button onClick={importSources}>导入来源</button></details>
         <h2>来源目录</h2>
         {!ws?.exchangeState&&!!snapshot?.sources.size&&<details>
           <summary>启用来源正文与引文核对</summary>

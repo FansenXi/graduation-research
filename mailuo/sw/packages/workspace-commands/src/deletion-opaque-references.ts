@@ -1,3 +1,4 @@
+import {readFieldSources} from '../../core-model/src/field-sources.js';
 /** Scan the planned result, including unknown keys, for identities that would be removed. */
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 
@@ -54,6 +55,11 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     return object(field)&&typeof field.dataType==='string'?field.dataType:undefined;
   }
   function knownTextOrScopedIdentity(path:readonly string[],isKey:boolean,id:string):boolean{
+    if(!isKey&&/^records\/\d+\/mailuoFieldSources\/fields\/\d+\/(fieldId|sourceIds\/\d+)$/.test(path.join('/'))&&Array.isArray(candidate.records)&&object(candidate.schema)&&Array.isArray(candidate.schema.recordTypes)){
+      const record=candidate.records[Number(path[1])];
+      const type=object(record)?candidate.schema.recordTypes.find(item=>object(item)&&item.id===record.typeId):undefined;
+      if(object(record)&&object(type)&&Array.isArray(type.fields)&&readFieldSources(record.mailuoFieldSources,type.fields as any))return true;
+    }
     if(!isKey&&path.length===5&&['records','relations'].includes(path[0]??'')&&path[2]==='fields'&&
       /^(0|[1-9]\d*)$/.test(path[4]??'')&&declaredField(path.slice(0,4))==='source-reference-list')return true;
     const field=declaredField(path);

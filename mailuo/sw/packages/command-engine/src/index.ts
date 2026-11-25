@@ -1,6 +1,7 @@
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntry,ID,TypeDefinition,RelationTypeDefinition,FieldDefinition} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {sourceReferenceIssues,sourceReferenceKind} from '../../core-model/src/source-references.js';
+import {readFieldSources} from '../../core-model/src/field-sources.js';
 export interface FieldMigration {from?:string;to:string;defaultValue?:unknown;}
 export interface SchemaMigration {next:TypeDefinition;rename?:Record<string,string>;drop?:string[];defaults?:Record<string,unknown>;}
 export type EditOperation =
@@ -91,6 +92,13 @@ export class WorkspaceEditor {
           }
           for(const [key,value] of Object.entries(defaults))if(!Object.prototype.hasOwnProperty.call(fields,key))fields[key]=value;
           const updated=copy(old);updated.schemaVersion=next.version;updated.fields=fields;updated.revision=(old.revision??0)+1;
+          if(old.mailuoFieldSources!==undefined){
+            const links=readFieldSources(old.mailuoFieldSources,current.fields);
+            if(!links)throw Error('字段文献关联包含无法识别的数据，无法安全迁移');
+            links.fields=links.fields.filter(item=>!drop.includes(item.fieldId)).map(item=>({...item,fieldId:rename[item.fieldId]??item.fieldId}));
+            if(new Set(links.fields.map(item=>item.fieldId)).size!==links.fields.length)throw Error('字段文献关联迁移目标冲突');
+            updated.mailuoFieldSources=links;
+          }
           draft.snapshot.records.set(id,updated);changed.push(id);
         }
         changed.push(`schema:${next.id}`);continue;
@@ -106,6 +114,7 @@ export class WorkspaceEditor {
         const old=draft.snapshot.records.get(op.value.id);
         if(op.expectedRevision!==undefined&&(old?.revision??0)!==op.expectedRevision)throw Error('stale record revision');
         const value=copy(op.value);value.revision=(old?.revision??0)+1;
+        if(old?.mailuoFieldSources!==undefined&&!Object.hasOwn(value,'mailuoFieldSources'))value.mailuoFieldSources=copy(old.mailuoFieldSources);
         const validation=draft.schema.validateRecord(value);if(!validation.ok)throw Error(validation.errors.join('; '));
         draft.snapshot.records.set(value.id,value);changed.push(value.id);
       }else if(op.type==='record.delete'){
@@ -174,6 +183,23 @@ export class WorkspaceEditor {
     for(const r of draft.snapshot.records.values()){const v=draft.schema.validateRecord(r);if(!v.ok)throw Error(`record ${r.id}: ${v.errors.join('; ')}`);}
     for(const r of draft.snapshot.relations.values()){const v=draft.schema.validateRelation(r,draft.snapshot.records,{allowIncomplete:this.options.allowIncompleteRelations});if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);}
     validateGraphFieldReferences(draft.snapshot,draft.schema,{skipSources:true});
+    for(const [id,record] of draft.snapshot.records){
+      const previous=this.state.snapshot.records.get(id),type=draft.schema.getRecordType(record.typeId)!;
+      if(record.mailuoFieldSources===undefined)continue;
+      const links=readFieldSources(record.mailuoFieldSources,type.fields);
+      if(!links){
+        if(JSON.stringify(record.mailuoFieldSources)!==JSON.stringify(previous?.mailuoFieldSources))throw Error('字段文献关联包含无法识别的数据');
+        continue;
+      }
+      const oldType=previous&&this.state.schema.getRecordType(previous.typeId);
+      const old=previous&&oldType?readFieldSources(previous.mailuoFieldSources,oldType.fields):undefined;
+      const migration=operations.find(op=>op.type==='schema.migrate'&&op.value.next.id===record.typeId);
+      const rename=migration?.type==='schema.migrate'?migration.value.rename??{}:{};
+      for(const item of links.fields)for(const sourceId of item.sourceIds){
+        const existed=old?.fields.some(entry=>(rename[entry.fieldId]??entry.fieldId)===item.fieldId&&entry.sourceIds.includes(sourceId));
+        if(!existed&&!draft.snapshot.sources.has(sourceId))throw Error(`找不到来源：${sourceId}`);
+      }
+    }
     // Existing unresolved source references do not block unrelated edits, but
     // every newly authored or changed source field must resolve in this batch.
     for(const kind of ['record','relation'] as const){

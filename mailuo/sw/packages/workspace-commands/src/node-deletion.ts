@@ -1,5 +1,6 @@
 import type {AuthoredStylesConfig,ViewDefinition} from '../../core-model/src/index.js';
 import {declaredSourceIds} from '../../core-model/src/source-references.js';
+import {readFieldSources} from '../../core-model/src/field-sources.js';
 import {importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments} from '../../context-engine/src/index.js';
@@ -31,6 +32,7 @@ export interface NodeDeletionPreview {
   operation:NodeDeletionOperation;recordId:string;recordLabel:string;
   relations:NodeDeletionRelation[];relatedNodes:{id:string;label:string}[];views:NodeDeletionView[];
   citations:NodeDeletionCitation[];fieldReferences:NodeDeletionFieldReference[];preservedSources:NodeDeletionSource[];missingSourceIds:string[];blockers:NodeDeletionBlocker[];canCommit:boolean;
+  fieldSources:{fieldId:string;sourceIds:string[]}[];
   /** Private baseline for a staged commit; never needed in a CLI preview. */
   baseline:Record<string,unknown>;
   operations:unknown[];
@@ -122,6 +124,9 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
     removedCitationIndexes.add(index);
   }
   const relevantSourceIds=new Set(citations.flatMap(item=>item.sourceIds));
+  const fieldSources=record.mailuoFieldSources===undefined?[]:readFieldSources(record.mailuoFieldSources,schema.getRecordType(record.typeId)?.fields??[])?.fields;
+  if(!fieldSources)blockers.push({kind:'opaque-resource',resource:'字段文献关联包含无法识别的数据'});
+  for(const entry of fieldSources??[])for(const id of entry.sourceIds)relevantSourceIds.add(id);
   const collectSources=(fields:readonly {id:string;dataType:string}[],values:Record<string,unknown>)=>{
     for(const id of declaredSourceIds(values,fields))relevantSourceIds.add(id);
   };
@@ -214,7 +219,7 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
     blockers.push({kind:'opaque-resource',resource});
   graphOps.push({type:'record.delete',id:record.id,...(operation.expectedRevision!==undefined?{expectedRevision:operation.expectedRevision}:{})});
   const relatedNodes=[...new Map(relations.flatMap(relation=>relation.remainingParticipants).map(item=>[item.id,item])).values()];
-  return {operation:structuredClone(operation),recordId:record.id,recordLabel:label(record.fields.name,record.id),relations,relatedNodes,views:affectedViews,citations,fieldReferences,preservedSources,missingSourceIds,
+  return {operation:structuredClone(operation),recordId:record.id,recordLabel:label(record.fields.name,record.id),relations,relatedNodes,views:affectedViews,citations,fieldReferences,fieldSources:fieldSources??[],preservedSources,missingSourceIds,
     blockers,canCommit:!blockers.length,baseline:structuredClone(input),operations:[...graphOps,...viewOps]};
 }
 
