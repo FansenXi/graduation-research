@@ -79,8 +79,9 @@ type ContextVisit={sectionId:string;recordId:string;scope?:string;renderId?:stri
 type PendingAuthoringLayerFocus={viewScope:string;layerId:string;plan:AuthoringLayerFocusPlan;cached?:LayerCamera};
 type CanvasCreateDraft={viewScope:string;anchor:Point;position:Point;target:CanvasNodeTarget;baseline:CanvasNodeBaseline};
 type LiveRecordGroup={id:string;session:string;recordId:string;fieldId:string;base?:RecordEntity;committed:boolean;composing:boolean};
-type SearchBatchOption={key:string;typeId:string;typeName:string;field:FieldDefinition;recordIds:string[]};
+type SearchBatchOption={key:string;typeId:string;field:FieldDefinition;recordIds:string[]};
 type SearchBatchGroup={id:string;session:string;viewId:string;query:string;options:SearchBatchOption[];bases?:RecordEntity[];committed:boolean;composing:boolean;focused:boolean;pending:number;invalid:boolean};
+type BatchPositionGroup={id:string;session:string;viewId:string;axis:'x'|'y';selection:CanvasSelectionItem[];scenePositions:Map<string,Point>;waitedForEdit:boolean;baseView?:ViewDefinition;positions?:Map<string,Point>;expected?:unknown[];signature?:string;committed:boolean;focused:boolean;composing:boolean;pending:number;invalid:boolean;raw:string};
 const batchDraftKey=(session:string,viewId:string,options:SearchBatchOption[])=>JSON.stringify([session,viewId,options.map(option=>[option.key,[...option.recordIds].sort()]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
 type LiveRelationGroup={id:string;session:string;relationId:string;fieldId:string;base?:RelationEntity;committed:boolean;composing:boolean};
 type LiveSourceGroup={id:string;session:string;sourceId:string;field:'title'|'url'|'uri'|'archive_id';base?:SourceEntity;committed:boolean;composing:boolean};
@@ -273,6 +274,9 @@ function App(){
   const [contextDraftTarget,setContextDraftTarget]=useState<string>();
   const reportContextDraft=useCallback((dirty:boolean,target?:string)=>{setContextHistoryDraft(dirty);setContextDraftTarget(target);},[]);
   const [positionHistoryDraft,setPositionHistoryDraft]=useState(false);
+  const batchPositionDrafts=useRef(new Map<string,string>());
+  const batchPositionErrors=useRef(new Set<string>());
+  const [,setBatchPositionDraftRevision]=useState(0);
   const [pendingDraftAction,setPendingDraftAction]=useState<{intent:EditorDraftIntent;action:()=>void}|undefined>();
   const continueDraft=useRef<HTMLButtonElement>(null);
   useEffect(()=>{if(pendingDraftAction)continueDraft.current?.focus();},[pendingDraftAction]);
@@ -281,6 +285,7 @@ function App(){
     action();return true;
   }
   const draftSession=JSON.stringify([workspaceCacheKey,projectSessionId]);
+  const hasBatchPositionDraft=[...batchPositionDrafts.current.keys()].some(key=>key.startsWith(`[${JSON.stringify(draftSession)},`));
   const serviceHost=useRef<ProjectServiceHost|undefined>(undefined);
   const serviceRef=useRef<ProjectService|undefined>(undefined);
   if(!serviceRef.current)serviceRef.current=new ProjectService(()=>{
@@ -291,7 +296,7 @@ function App(){
   useEffect(()=>()=>projectService.dispose(),[projectService]);
   useEffect(()=>{projectService.cutSelection();setCutMark(undefined);setCutPanelOpen(false);},[projectService,draftSession]);
   serviceHost.current={workspace:ws??null,revision:revisionClock.current,draftRevision:draftClock.current,cacheKey:workspaceCacheKey,
-    sessionId:projectSessionId,origin:projectOrigin,digest:projectRecoverySha,pendingDraft:editorDraftDirty||positionHistoryDraft||contextHistoryDraft||!!canvasCreateDraft,readOnly:projectReadOnly,
+    sessionId:projectSessionId,origin:projectOrigin,digest:projectRecoverySha,pendingDraft:editorDraftDirty||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||!!canvasCreateDraft,readOnly:projectReadOnly,
     expectedWorkspace:key=>cacheBaselines.current.get(key) as SavedWorkspace|undefined,stillCurrent:key=>cacheKeyRef.current===key,
     selectionKey:()=>JSON.stringify(canvasSelectionRef.current),
     stillRevision:(key,value)=>cacheKeyRef.current===key&&revisionClock.current===value,
@@ -312,8 +317,8 @@ function App(){
   const positionOwner:EditorDraftOwner={kind:'position',session:draftSession,viewId:ws?.view.id??'',displayId:positionDisplayId,recordId:selected};
   const [placingPosition,setPlacingPosition]=useState(false);
   const [batchPositionOpen,setBatchPositionOpen]=useState(false);
-  const [batchOffsetX,setBatchOffsetX]=useState('0'),[batchOffsetY,setBatchOffsetY]=useState('0');
-  const [batchPositionBusy,setBatchPositionBusy]=useState(false);
+  const [batchOffsetX,setBatchOffsetX]=useState(''),[batchOffsetY,setBatchOffsetY]=useState('');
+  const batchPositionGroup=useRef<BatchPositionGroup|undefined>(undefined);
   const [deletePrompt,setDeletePrompt]=useState<{operation:GraphDeletion;label:string;error?:string;detail?:string;pending?:boolean;
     preview?:NodeDeletionPreview;relationPreview?:RelationDeletionPreview;key?:string;revision?:number;blockingReasons?:string[];relationDetails?:Record<string,{label:string;removedRoles:string[];missingRoles:string[]}>;
     names?:{records:Record<string,string>;relations:Record<string,string>;sources:Record<string,string>;fields:Record<string,string>}}>();
@@ -394,13 +399,13 @@ function App(){
     group.focused=false;if(searchBatchGroup.current===group)searchBatchGroup.current=undefined;
     if(!group.pending&&!group.invalid)setActiveBatch(current=>current===group?undefined:current);
   }
-  function queueSearchBatch(options:SearchBatchOption[],raw:string,discrete=false){
+  function queueSearchBatch(options:SearchBatchOption[],raw:string,discrete=false,listAction?:{kind:'add'|'remove';sourceId:string}){
     let group=searchBatchGroup.current;
     if(discrete||!group||!sameValue(group.options.map(item=>item.key),options.map(item=>item.key))||group.session!==draftSession||group.viewId!==ws?.view.id){
       beginSearchBatch(options,!discrete);group=searchBatchGroup.current;
     }
     if(!group)return;
-    const captured=group;setBatchFieldRaw(raw);touchEditorDraft();if(captured.composing)return;
+    const captured=group;if(!listAction)setBatchFieldRaw(raw);touchEditorDraft();if(captured.composing)return;
     captured.pending++;setLivePending(count=>count+1);
     liveQueue.current=liveQueue.current.then(async()=>{
       await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
@@ -411,9 +416,15 @@ function App(){
         const type=current.editor.schema.getRecordType(option.typeId),field=type?.fields.find(item=>item.id===option.field.id);
         if(!field||!sameValue(field,option.field))throw Error('字段定义已变化，请重新选择');
         if(field.required&&!raw.trim())throw Error('必填字段尚未填写');
-        const value=parseFieldValue(field,raw);
         for(const id of option.recordIds){const record=current.editor.snapshot.records.get(id);
           if(!record||record.typeId!==option.typeId)throw Error('所选对象已变化，请重新选择');
+          let value:unknown;
+          if(listAction){
+            const original=record.fields[field.id];
+            if(field.dataType!=='source-reference-list'||original!=null&&(!Array.isArray(original)||original.some(item=>typeof item!=='string')))throw Error('来源列表格式无效，请先检查所选对象');
+            const sources=(original??[]) as string[];
+            value=listAction.kind==='add'?(sources.includes(listAction.sourceId)?original:[...sources,listAction.sourceId]):sources.includes(listAction.sourceId)?sources.filter(sourceId=>sourceId!==listAction.sourceId):original;
+          }else value=parseFieldValue(field,raw);
           const fields=updates.get(id)??new Map<string,unknown>();fields.set(field.id,value);updates.set(id,fields);}
       }
       const records=[...updates.keys()].map(id=>current.editor.snapshot.records.get(id)!);
@@ -422,11 +433,12 @@ function App(){
       const unchanged=captured.bases.every(record=>sameValue(record.fields,nextFields(record)));
       if(unchanged){if(captured.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:captured.id,cancelGroup:true,operations:[]});captured.committed=false;}}
       else if(records.some(record=>!sameValue(record.fields,nextFields(record)))){
-        const operations=captured.bases.map(record=>({type:'record.upsert',expectedRevision:record.revision??0,value:{...record,fields:nextFields(record)}}));
+        const changedBases=listAction?captured.bases.filter(record=>!sameValue(record.fields,nextFields(record))):captured.bases;
+        const operations=changedBases.map(record=>({type:'record.upsert',expectedRevision:record.revision??0,value:{...record,fields:nextFields(record)}}));
         await commitUnifiedHistory(current,{kind:'edit',groupId:captured.id,operations});captured.committed=true;
       }
-      captured.invalid=false;invalidSearchBatchValues.current.delete(batchDraftKey(captured.session,captured.viewId,captured.options));setNotice('');
-    }).catch(error=>{captured.invalid=true;invalidSearchBatchValues.current.set(batchDraftKey(captured.session,captured.viewId,captured.options),raw);setNotice(`输入尚未生效：${error instanceof Error?error.message:String(error)}`);})
+      captured.invalid=false;if(!listAction)invalidSearchBatchValues.current.delete(batchDraftKey(captured.session,captured.viewId,captured.options));setNotice('');
+    }).catch(error=>{captured.invalid=true;if(!listAction)invalidSearchBatchValues.current.set(batchDraftKey(captured.session,captured.viewId,captured.options),raw);setNotice(`输入尚未生效：${error instanceof Error?error.message:String(error)}`);})
       .finally(()=>{captured.pending--;setLivePending(count=>count-1);if(!captured.pending&&!captured.focused&&!captured.invalid)setActiveBatch(current=>current===captured?undefined:current);});
   }
   function queuePosition(value:{x:number;y:number},groupId:string,cancel:boolean,viewId:string,recordId:string,displayId?:string){
@@ -743,6 +755,12 @@ function App(){
     authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0];
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const viewScopeId=ws?JSON.stringify([workspaceCacheKey,projectSessionId,ws.id,ws.view.id]):undefined;
+  const batchPositionScope=JSON.stringify([draftSession,ws?.view.id,canvasSelection.map(item=>[item.recordId,item.nodeDisplayId,item.renderId])]);
+  useEffect(()=>{
+    batchPositionGroup.current=undefined;
+    setBatchOffsetX(ws?batchPositionDrafts.current.get(batchPositionDraftKey(draftSession,ws.view.id,canvasSelection,'x'))??'':'');
+    setBatchOffsetY(ws?batchPositionDrafts.current.get(batchPositionDraftKey(draftSession,ws.view.id,canvasSelection,'y'))??'':'');
+  },[batchPositionScope]);
   useEffect(()=>{setSearchPicked([]);setActiveBatch(undefined);setBatchFieldKeys([]);searchBatchGroup.current=undefined;},[viewScopeId]);
   useEffect(()=>{setBatchFieldKeys([]);},[search]);
   useEffect(()=>{
@@ -1909,26 +1927,53 @@ function App(){
     }
     return [...groups.values()].map(group=>planNodeDisplayOffset(view,group,positions,delta));
   }
-  async function moveSelectedDisplays(){
-    if(!ws||!authoredCanvas.scene||batchPositionBusy)return;
-    setBatchPositionBusy(true);
-    try{
-      if(!batchOffsetX.trim()||!batchOffsetY.trim())throw Error('请输入水平和垂直位移。');
-      const chosen=canvasSelection.map(item=>{
-        const node=resolveSelectedDisplay(authoredCanvas.scene!.graph.nodes,item);
-        if(!node)throw Error('部分选中节点当前不可见，请先显示其所在图层。');
-        return node;
-      });
-      const positions=new Map(chosen.map(node=>[node.nodeDisplayId,authoredCanvas.scene!.positions.get(node.renderId)] as const));
-      if([...positions.values()].some(position=>!position))throw Error('选中节点的位置尚未计算完成。');
-      const current=new Map([...positions].map(([id,position])=>[id,position!] as const));
-      const operations=planDisplayOffsets(ws.view,chosen.map(node=>node.nodeDisplayId),current,{x:Number(batchOffsetX),y:Number(batchOffsetY)});
-      if(usesUnifiedHistory(ws))await commitUnifiedHistory(ws,{kind:'edit',operations:[{type:'view.edit',viewId:ws.view.id,operations}]});
-      else if(operations.length===1)await persistViewChange(operations[0]!);
-      else throw Error('当前工作区不能同时移动不同图层的节点显示');
-      setBatchPositionOpen(false);setNotice(`已移动 ${chosen.length} 个节点显示`);
-    }catch(error){setNotice(`节点未移动：${error instanceof Error?error.message:String(error)}`);}
-    finally{setBatchPositionBusy(false);}
+  function batchPositionDraftKey(session:string,viewId:string,selection:CanvasSelectionItem[],axis:'x'|'y'){
+    return JSON.stringify([session,viewId,selection.map(item=>[item.recordId,item.nodeDisplayId,item.renderId]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),axis]);
+  }
+  function setBatchPositionText(axis:'x'|'y',value:string){if(axis==='x')setBatchOffsetX(value);else setBatchOffsetY(value);}
+  function batchPositionStillCurrent(group:BatchPositionGroup){
+    return group.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===group.viewId&&sameValue(canvasSelectionRef.current,group.selection);
+  }
+  function beginBatchPosition(axis:'x'|'y'){
+    if(!ws)return;
+    const selection=structuredClone(canvasSelectionRef.current),positions=new Map<string,Point>();
+    for(const item of selection){const node=authoredCanvas.scene&&resolveSelectedDisplay(authoredCanvas.scene.graph.nodes,item),position=node&&authoredCanvas.scene?.positions.get(node.renderId);if(node&&position)positions.set(node.nodeDisplayId,{...position});}
+    const key=batchPositionDraftKey(draftSession,ws.view.id,selection,axis),raw=batchPositionDrafts.current.get(key)??'';
+    const group:BatchPositionGroup={id:crypto.randomUUID(),session:draftSession,viewId:ws.view.id,axis,selection,scenePositions:positions,waitedForEdit:livePending>0,committed:false,focused:true,composing:false,pending:0,invalid:batchPositionDrafts.current.has(key),raw};
+    batchPositionGroup.current=group;setBatchPositionText(axis,raw);
+  }
+  function finishBatchPosition(group:BatchPositionGroup){
+    group.focused=false;if(batchPositionGroup.current===group)batchPositionGroup.current=undefined;
+    if(!group.pending&&!group.invalid&&batchPositionStillCurrent(group))setBatchPositionText(group.axis,'');
+  }
+  function queueBatchPosition(axis:'x'|'y',raw:string){
+    let group=batchPositionGroup.current;if(!group||group.axis!==axis){beginBatchPosition(axis);group=batchPositionGroup.current;}if(!group)return;
+    const captured=group,key=batchPositionDraftKey(group.session,group.viewId,group.selection,axis);captured.raw=raw;setBatchPositionText(axis,raw);batchPositionDrafts.current.set(key,raw);setBatchPositionDraftRevision(value=>value+1);
+    if(captured.composing){captured.invalid=true;return;}
+    captured.pending++;setLivePending(count=>count+1);
+    liveQueue.current=liveQueue.current.then(async()=>{
+      await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
+      if(!current||!batchPositionStillCurrent(captured))throw Error('项目、视图或选择已变化，请重新选择');
+      const amount=Number(raw);if(!raw.trim()||!Number.isFinite(amount))throw Error('请输入有效位移');
+      const inspected=inspectAuthoredDisplay(current.view);if(inspected.status!=='authored')throw Error('当前视图没有可编辑的图层');
+      const nodes=captured.selection.map(item=>inspected.config.nodeDisplays.find(node=>node.id===item.nodeDisplayId&&node.entityId===item.recordId));
+      if(nodes.length<2||nodes.some(node=>!node))throw Error('请重新选择具体节点显示');
+      if(!captured.baseView){
+        const positions=new Map<string,Point>();
+        for(const node of nodes){const position=captured.waitedForEdit?node!.position??captured.scenePositions.get(node!.id):captured.scenePositions.get(node!.id)??node!.position;
+          if(!position)throw Error('选中节点的位置尚未计算完成');positions.set(node!.id,{x:position.x,y:position.y});}
+        captured.baseView=structuredClone(current.view);captured.expected=nodes.map(node=>structuredClone(node));captured.positions=positions;
+      }else if(!sameValue(nodes,captured.expected))throw Error('选中节点的位置已变化，请重新输入');
+      if(amount===0){if(captured.committed){await commitUnifiedHistory(current,{kind:'edit',groupId:captured.id,cancelGroup:true,operations:[]});captured.committed=false;captured.signature=undefined;}}
+      else{
+        const operations=planDisplayOffsets(captured.baseView,nodes.map(node=>node!.id),captured.positions!,axis==='x'?{x:amount,y:0}:{x:0,y:amount}),signature=JSON.stringify(operations);
+        if(signature!==captured.signature){await commitUnifiedHistory(current,{kind:'edit',groupId:captured.id,operations:[{type:'view.edit',viewId:captured.viewId,operations}]});captured.committed=true;captured.signature=signature;}
+      }
+      const updated=latestWorkspace.current&&inspectAuthoredDisplay(latestWorkspace.current.view);
+      if(updated?.status==='authored')captured.expected=captured.selection.map(item=>structuredClone(updated.config.nodeDisplays.find(node=>node.id===item.nodeDisplayId)));
+      captured.invalid=false;if(captured.raw===raw){batchPositionDrafts.current.delete(key);batchPositionErrors.current.delete(key);setBatchPositionDraftRevision(value=>value+1);}setNotice('');
+    }).catch(error=>{captured.invalid=true;batchPositionDrafts.current.set(key,captured.raw);batchPositionErrors.current.add(key);setBatchPositionDraftRevision(value=>value+1);setNotice(`位移尚未生效：${error instanceof Error?error.message:String(error)}`);})
+      .finally(()=>{captured.pending--;setLivePending(count=>count-1);if(!captured.pending&&!captured.focused&&!captured.invalid&&batchPositionStillCurrent(captured)&&batchPositionGroup.current?.axis!==axis)setBatchPositionText(axis,'');});
   }
   function beginCanvasNodeDrag(recordId:string,renderId:string,point:Point):boolean{
     if(!canvasMoveMode||!ws||!authoredCanvas.scene||writingWorkspace.current)return false;
@@ -2824,7 +2869,7 @@ function App(){
     const session=draftSession;await liveQueue.current;
     const current=latestWorkspace.current;
     if(!current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||projectReadOnly||writingWorkspace.current)return;
-    if(editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft||batchPositionOpen){setNotice('请先保存或放弃编辑草稿');return;}
+    if(editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft){setNotice('请先保存或放弃编辑草稿');return;}
     try{
       if(usesUnifiedHistory(current)){
         await commitUnifiedHistory(current,{kind:direction});
@@ -2989,7 +3034,7 @@ function App(){
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)requestNavigationRef.current?.(action,true);});return;}
     if(relationChoiceBusyRef.current)return;
     invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);
-    if(projectDirtyRef.current||editorDraftDirtyRef.current||positionHistoryDraft||contextHistoryDraft){setPendingNavigation(action);return;}
+    if(projectDirtyRef.current||editorDraftDirtyRef.current||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft){setPendingNavigation(action);return;}
     continueNavigation(action);
   }
   requestNavigationRef.current=requestNavigation;
@@ -3050,8 +3095,18 @@ function App(){
   }
   const canPanelUndo=!!ws&&(usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canUndo:ws.viewEditor.canUndo);
   const canPanelRedo=!!ws&&(usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canRedo:ws.viewEditor.canRedo);
-  const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft||batchPositionOpen;
+  const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft;
   const historyPending=!!ws&&usesUnifiedHistory(ws)&&!projectReadOnly&&historyState?.key!==workspaceCacheKey;
+  function visibleTypeName(typeId:string){
+    const type=types.find(item=>item.id===typeId),label=type?.label?.trim()||'未命名类型';
+    const same=types.filter(item=>(item.label?.trim()||'未命名类型')===label);
+    return same.length>1?`${label}（同名类型第 ${same.findIndex(item=>item.id===typeId)+1} 项）`:label;
+  }
+  function visibleFieldName(typeId:string,field:FieldDefinition){
+    const label=field.label?.trim()||'未命名字段',fields=types.find(item=>item.id===typeId)?.fields??[];
+    const same=fields.filter(item=>(item.label?.trim()||'未命名字段')===label);
+    return same.length>1?`${label}（同名字段第 ${same.findIndex(item=>item.id===field.id)+1} 项）`:label;
+  }
   const searchFieldHits=new Map<string,SearchFieldHit[]>();
   if(search.trim())for(const record of snapshot?.records.values()??[]){
     const hits=searchRecordFields(record,types.find(type=>type.id===record.typeId),search,{
@@ -3064,7 +3119,7 @@ function App(){
   const pickedIds=new Set(canvasSelection.filter(item=>item.renderId&&searchPicked.includes(item.renderId)).map(item=>item.recordId));
   for(const id of pickedIds)for(const hit of searchFieldHits.get(id)??[]){
     const key=JSON.stringify([hit.typeId,hit.field.id]),existing=batchOptions.find(option=>option.key===key);
-    if(existing)existing.recordIds.push(id);else batchOptions.push({key,typeId:hit.typeId,typeName:types.find(type=>type.id===hit.typeId)?.label??hit.typeId,field:hit.field,recordIds:[id]});
+    if(existing)existing.recordIds.push(id);else batchOptions.push({key,typeId:hit.typeId,field:hit.field,recordIds:[id]});
   }
   const selectedBatchOptions=activeBatch?.options??batchOptions.filter(option=>batchFieldKeys.includes(option.key));
   const shownBatchOptions=activeBatch?[...batchOptions,...activeBatch.options.filter(option=>!batchOptions.some(item=>item.key===option.key))]:batchOptions;
@@ -3072,6 +3127,15 @@ function App(){
   const batchValues=selectedBatchOptions.flatMap(option=>option.recordIds.map(id=>snapshot?.records.get(id)?.fields[option.field.id]));
   const batchMixed=batchValues.length>1&&batchValues.some(value=>!sameValue(value,batchValues[0]));
   const invalidBatchValue=ws&&selectedBatchOptions.length?invalidSearchBatchValues.current.get(batchDraftKey(draftSession,ws.view.id,selectedBatchOptions)):undefined;
+  const listBatch=batchCompatible&&selectedBatchOptions[0]?.field.dataType==='source-reference-list';
+  const invalidListBatch=listBatch&&batchValues.some(value=>value!=null&&(!Array.isArray(value)||value.some(id=>typeof id!=='string'||!id.trim())));
+  const listSources=new Map<string,Set<string>>();
+  if(listBatch&&!invalidListBatch)for(const option of selectedBatchOptions)for(const id of option.recordIds){
+    const record=snapshot?.records.get(id),value=record?.fields[option.field.id];
+    if(Array.isArray(value))for(const sourceId of value){const affected=listSources.get(sourceId)??new Set<string>();const name=referenceRecordNames.get(id)??'未命名对象';affected.add(selectedBatchOptions.length>1?`${name}（${visibleTypeName(option.typeId)} · ${visibleFieldName(option.typeId,option.field)}）`:name);listSources.set(sourceId,affected);}
+  }
+  const missingListSources=[...listSources.keys()].filter(id=>!referenceSourceNames.has(id));
+  const listSourceLabel=(id:string)=>referenceSourceNames.get(id)??(missingListSources.length>1?`找不到原来源（第 ${missingListSources.indexOf(id)+1} 项）`:'找不到原来源');
   const matchedRecordIds=new Set(searchMatches.map(record=>record.id));
   const searchMatchRenderIds=new Set((currentSpatialProjection?.nodes??projection?.nodes??[]).flatMap(node=>node.kind==='record'&&node.entityId&&matchedRecordIds.has(node.entityId)?[node.renderId]:[]));
   function queueSearchResult(recordId:string,requireUnique=false){
@@ -3158,9 +3222,9 @@ function App(){
       <button type="button" onClick={()=>setPendingImportFile(undefined)}>取消</button>
     </section>}
     {pendingNavigation&&<section className="project-file-confirm" role="dialog" aria-label="未保存的修改" onKeyDown={event=>{if(event.key==='Escape')setPendingNavigation(undefined);}}>
-      <p>{pendingNavigation==='new'?'当前页面和编辑草稿会继续保留。':editorDraftDirty||positionHistoryDraft||contextHistoryDraft?'编辑面板中有尚未应用的内容，继续会放弃它。':'项目文件尚未保存。当前修改会保留在本地工作区，恢复项目附件时需要原项目或备份。'}</p>
+      <p>{pendingNavigation==='new'?'当前页面和编辑草稿会继续保留。':editorDraftDirty||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft?'编辑面板中有尚未应用的内容，继续会放弃它。':'项目文件尚未保存。当前修改会保留在本地工作区，恢复项目附件时需要原项目或备份。'}</p>
       {pendingNavigation==='import'&&<p>支持的旧版工作区会转换为新版副本，所选原文件会保留在新工作区的本地缓存中。</p>}
-      <button type="button" onClick={()=>continueNavigation(pendingNavigation)}>{(editorDraftDirty||positionHistoryDraft||contextHistoryDraft)&&pendingNavigation!=='new'?'放弃草稿并继续':'保留草稿并继续'}</button>
+      <button type="button" onClick={()=>continueNavigation(pendingNavigation)}>{(editorDraftDirty||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft)&&pendingNavigation!=='new'?'放弃草稿并继续':'保留草稿并继续'}</button>
       <button ref={cancelNavigation} type="button" onClick={()=>setPendingNavigation(undefined)}>取消</button>
     </section>}
     {pendingDraftAction&&<section className="project-file-confirm" role="dialog" aria-label="未应用的编辑" onKeyDown={event=>{if(event.key==='Escape')setPendingDraftAction(undefined);}}>
@@ -3340,12 +3404,6 @@ function App(){
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('shared')}>删除共享节点</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelUndo} onClick={()=>void persistViewChange('undo').catch(error=>setNotice(String(error)))}>撤销上一步</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelRedo} onClick={()=>void persistViewChange('redo').catch(error=>setNotice(String(error)))}>重做上一步</button>}
-          {batchPositionOpen&&authoredConfig&&<div className="form" aria-label="批量移动节点">
-            <label className="field">水平位移<input type="number" value={batchOffsetX} onChange={event=>setBatchOffsetX(event.target.value)}/></label>
-            <label className="field">垂直位移<input type="number" value={batchOffsetY} onChange={event=>setBatchOffsetY(event.target.value)}/></label>
-            <button type="button" className="primary" disabled={batchPositionBusy} onClick={()=>void moveSelectedDisplays()}>应用位移</button>
-            <button type="button" className="zoom-chip" disabled={batchPositionBusy} onClick={()=>setBatchPositionOpen(false)}>取消</button>
-          </div>}
           </>:<>
           <strong>{selectionTitle||'未命名记录'}</strong>
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
@@ -3460,6 +3518,15 @@ function App(){
       <footer className="status-bar status-bar-3d"><span>{selectedName||'全局网络'}</span><span>{authoredConfig?'' : (levelRule?.label??projection?.level??'')+' · '}{visibleCount} {authoredConfig?'个可见节点':'个可见对象'}{hiddenCount>0?` · ${hiddenCount} 项细节待展开`:''}</span><span className="zoom-hint">三维知识空间 · 拖动平移 / 滚轮缩放 / {authoredConfig?'双击聚焦':'双击深入'}</span><span className="renderer-badge">三维</span></footer>
 
     </main>
+      {batchPositionOpen&&canvasSelection.length>1&&authoredConfig&&mode==='explore'&&!projectReadOnly&&!shared&&!layerEditorOpen&&!copyPanelOpen&&<section className="batch-position-editor" aria-label="批量移动节点" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
+        <strong>移动选中节点</strong><p>每次输入以当前的位置为起点。</p>
+        {(['x','y'] as const).map(axis=>{const invalid=!!ws&&batchPositionErrors.current.has(batchPositionDraftKey(draftSession,ws.view.id,canvasSelection,axis));return <label className="field" key={axis}>{axis==='x'?'水平位移':'垂直位移'}<input type="text" inputMode="decimal" placeholder="0" value={axis==='x'?batchOffsetX:batchOffsetY} aria-invalid={invalid||undefined}
+          onFocus={()=>beginBatchPosition(axis)} onBlur={()=>{const group=batchPositionGroup.current;if(group?.axis===axis)finishBatchPosition(group);}}
+          onCompositionStart={()=>{if(batchPositionGroup.current?.axis===axis)batchPositionGroup.current.composing=true;}}
+          onCompositionEnd={event=>{if(batchPositionGroup.current?.axis===axis)batchPositionGroup.current.composing=false;queueBatchPosition(axis,event.currentTarget.value);}}
+          onChange={event=>queueBatchPosition(axis,event.target.value)} onKeyDown={event=>{if(isSubmitEnter(event,batchPositionGroup.current?.composing??false)){event.preventDefault();event.stopPropagation();}}}/>{invalid&&<span>输入未生效，请检查或重新选择。</span>}</label>;})}
+        <button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(false)}>关闭</button>
+      </section>}
       {selectedRecord&&mode==='explore'&&!shared&&!projectReadOnly&&layerWorkspaceMode!=='preview'&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal&&canvasSelection.length>1&&!!search.trim()&&!!shownBatchOptions.length&&<section className="search-batch-editor" aria-label="批量字段编辑" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
         <strong>选择要编辑的命中字段</strong>
         {shownBatchOptions.map(option=><label className="search-batch-choice" key={option.key}><input type="checkbox" checked={batchFieldKeys.includes(option.key)} onChange={event=>{
@@ -3467,28 +3534,32 @@ function App(){
           const apply=()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query)return;
             setActiveBatch(undefined);searchBatchGroup.current=undefined;setBatchFieldKeys(previous=>checked?[...new Set([...previous,option.key])]:previous.filter(key=>key!==option.key));};
           if(livePending)void liveQueue.current.then(apply);else apply();
-        }}/>{option.typeName} · {option.field.label??option.field.id}（{option.field.dataType}） · {option.typeId} / {option.field.id} · {option.recordIds.map(id=>referenceRecordNames.get(id)??id).join('、')}</label>)}
+        }}/>{visibleTypeName(option.typeId)} · {visibleFieldName(option.typeId,option.field)} · {option.recordIds.map(id=>referenceRecordNames.get(id)??'未命名对象').join('、')}</label>)}
         {!!selectedBatchOptions.length&&!batchCompatible&&<p role="status">请选择数据类型相同的字段组。</p>}
-        {batchCompatible&&<><p>{batchMixed?'多个原值；输入后替换所选对象的值。':`将编辑 ${new Set(selectedBatchOptions.flatMap(option=>option.recordIds)).size} 个对象。`}</p>{invalidBatchValue!==undefined&&<p role="status">保留了尚未生效的输入，请修改后重试。</p>}
-          <FieldInput field={selectedBatchOptions[0]!.field} references={referencesFor(selectedBatchOptions[0]!.field)} batch live mixed={!activeBatch&&batchMixed}
+        {batchCompatible&&<><p>{listBatch?'所选对象的来源：':batchMixed?'多个原值；输入后替换所选对象的值。':`将编辑 ${new Set(selectedBatchOptions.flatMap(option=>option.recordIds)).size} 个对象。`}</p>{invalidBatchValue!==undefined&&<p role="status">保留了尚未生效的输入，请修改后重试。</p>}
+          {listBatch?invalidListBatch?<p role="alert">来源列表格式无效，请先检查所选对象。</p>:<>
+            <ul>{[...listSources].map(([sourceId,affected])=><li key={sourceId}>{listSourceLabel(sourceId)} · {Array.from(affected).join('、')}{' '}
+              <button type="button" className="zoom-chip" aria-label={`从选中对象移除${listSourceLabel(sourceId)}`} onClick={()=>queueSearchBatch(selectedBatchOptions,sourceId,true,{kind:'remove',sourceId})}>移除</button></li>)}</ul>
+            <ReferenceSelect label={`添加${selectedBatchOptions[0]!.field.label??'来源'}`} value="" options={referencesFor(selectedBatchOptions[0]!.field)??[]} placeholder="选择来源" onChange={sourceId=>{if(sourceId)queueSearchBatch(selectedBatchOptions,sourceId,true,{kind:'add',sourceId});}}/>
+          </>:<FieldInput field={selectedBatchOptions[0]!.field} references={referencesFor(selectedBatchOptions[0]!.field)} batch live mixed={!activeBatch&&batchMixed}
             value={activeBatch?batchFieldRaw:invalidBatchValue??(batchMixed?(selectedBatchOptions[0]!.field.dataType==='source-reference-list'?'[]':''):fieldText(batchValues[0]))}
             onFocus={()=>{beginSearchBatch(selectedBatchOptions);setBatchFieldRaw(invalidBatchValue??(batchMixed?'':fieldText(batchValues[0])));}}
             onBlur={()=>{const group=searchBatchGroup.current;if(group)finishSearchBatch(group);}}
             onCompositionStart={()=>{if(searchBatchGroup.current)searchBatchGroup.current.composing=true;}}
             onCompositionEnd={value=>{if(searchBatchGroup.current)searchBatchGroup.current.composing=false;queueSearchBatch(selectedBatchOptions,value);}}
-            onChange={value=>queueSearchBatch(selectedBatchOptions,value,['boolean','enum','record-reference','source-reference','source-reference-list'].includes(selectedBatchOptions[0]!.field.dataType)||!!selectedBatchOptions[0]!.field.validation?.choices)}/></>}
+            onChange={value=>queueSearchBatch(selectedBatchOptions,value,['boolean','enum','record-reference','source-reference'].includes(selectedBatchOptions[0]!.field.dataType)||!!selectedBatchOptions[0]!.field.validation?.choices)}/>}</>}
       </section>}
       {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{setPendingSearchEnter(undefined);setSearch(e.target.value);}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);else if(status.locatable!==false)chooseSearchResult(record);}}}/><div inert={spatialProjectionPending?true:undefined}>{canvasLinkMode&&<div className="zoom-chip" role="status">{canvasLinkStart?`起点：${canvasLinkStart.name} · 请选择终点`:'连线：请选择起点'} <button type="button" onClick={()=>{invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);}}>取消</button></div>}{canvasMoveMode&&<span className="zoom-chip" role="status">拖动节点移动，拖动画布平移</span>}{canvasSelection.length>1&&<span className="zoom-chip" role="status">已选择 {canvasSelection.length} 个节点</span>}</div>{search&&<div className="search-results" role="region" aria-label="搜索结果" tabIndex={0}><div className="search-results-summary">{searchMatches.length?`共 ${searchMatches.length} 项 · 滚动查看`:'没有匹配的对象'}</div>{searchMatches.map(r=>{
         const name=referenceRecordNames.get(r.id),visibility=searchVisibility(r),descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
         const displays=authoredConfig?.nodeDisplays.filter(item=>item.entityId===r.id)??[];
-        if(displays.length&&authoredCanvas.scene)return <div key={r.id} className="search-result-object"><span>{name}</span>{!!searchFieldHits.get(r.id)?.length&&<small>匹配字段：{searchFieldHits.get(r.id)!.map(hit=>`${hit.field.label??hit.field.id}（${hit.typeId} / ${hit.field.id}）`).join('、')}</small>}{displays.map(display=>{
+        if(displays.length&&authoredCanvas.scene)return <div key={r.id} className="search-result-object"><span>{name}</span>{!!searchFieldHits.get(r.id)?.length&&<small>匹配字段：{searchFieldHits.get(r.id)!.map(hit=>`${visibleFieldName(hit.typeId,hit.field)}（${visibleTypeName(hit.typeId)}）`).join('、')}</small>}{displays.map(display=>{
           const renderId=JSON.stringify(['node-display',ws!.view.id,display.id]);
           const layer=authoredConfig?.layers.find(item=>item.id===display.layerId),siblings=authoredConfig!.nodeDisplays.filter(item=>item.entityId===r.id&&item.layerId===display.layerId);
           const label=displays.length===1&&layer?.visible?name:`${name} · ${layer?.name??'图层'}${siblings.length>1?` · 第 ${siblings.findIndex(item=>item.id===display.id)+1} 处`:''}${display.position?`（${display.position.x}, ${display.position.y}）`:''}${layer?.visible?'':' · 已隐藏'}`;
           const checked=canvasSelection.some(item=>item.renderId===renderId),available=!!layer&&(!layer.visible||authoredCanvas.scene!.graph.nodes.some(node=>node.renderId===renderId));
           return <div className="search-result-display" key={display.id}><button type="button" aria-label={label} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>{label}</button><label><input type="checkbox" aria-label={`多选 ${label}`} disabled={!available} checked={checked} onChange={()=>chooseSearchDisplay(r,display.id,true)}/></label></div>;
         })}</div>;
-        return <button key={r.id} aria-label={name} aria-describedby={descriptionId} disabled={visibility.locatable===false&&visibility.label!=='画布状态尚未就绪'} onClick={()=>queueSearchResult(r.id)}><span>{name}</span><small id={descriptionId}>{visibility.label}{!visibility.visible&&visibility.locatable!==false&&visibility.label!=='画布状态尚未就绪'?' · 临时定位':''}{searchFieldHits.get(r.id)?.length?` · 匹配字段：${searchFieldHits.get(r.id)!.map(hit=>`${hit.field.label??hit.field.id}（${hit.typeId} / ${hit.field.id}）`).join('、')}`:''}</small></button>;
+        return <button key={r.id} aria-label={name} aria-describedby={descriptionId} disabled={visibility.locatable===false&&visibility.label!=='画布状态尚未就绪'} onClick={()=>queueSearchResult(r.id)}><span>{name}</span><small id={descriptionId}>{visibility.label}{!visibility.visible&&visibility.locatable!==false&&visibility.label!=='画布状态尚未就绪'?' · 临时定位':''}{searchFieldHits.get(r.id)?.length?` · 匹配字段：${searchFieldHits.get(r.id)!.map(hit=>`${visibleFieldName(hit.typeId,hit.field)}（${visibleTypeName(hit.typeId)}）`).join('、')}`:''}</small></button>;
       })}</div>}
         <div inert={spatialProjectionPending?true:undefined}>{mode==='explore'&&!layerEditorOpen&&<VisibleRelationFinder choices={visibleRelationChoices} onChoose={openFinderRelation}/>}
         {reveal&&<div className="temporary-reveal" role="status"><span>临时定位：{getName(snapshot?.records.get(reveal.recordId),ws?.presentation)}</span><button type="button" onClick={endReveal}>返回原视图</button></div>}

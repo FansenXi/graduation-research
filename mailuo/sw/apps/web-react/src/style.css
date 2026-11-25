@@ -173,6 +173,7 @@
 .record-selection-actions { position: absolute; right: 20px; top: 20px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: min(286px,calc(100% - 40px)); padding: 12px; border: 1px solid #46565e; border-radius: 5px; background: #17232b; }
 .record-selection-actions strong { flex-basis: 100%; font-size: 14px; overflow-wrap: anywhere; }
 .search-batch-editor { position: absolute; top: 80px; right: 320px; z-index: 12; width: min(300px, calc(100vw - 40px)); max-height: calc(100dvh - 100px); overflow: auto; padding: 14px; border: 1px solid #46565e; border-radius: 5px; background: #17232b; font-size: 12px; }
+.batch-position-editor { position: absolute; top: 260px; right: 20px; z-index: 12; width: min(286px, calc(100vw - 40px)); padding: 14px; border: 1px solid #46565e; border-radius: 5px; background: #17232b; font-size: 12px; }
 .search-batch-choice { display: flex; align-items: start; gap: 7px; margin: 10px 0; overflow-wrap: anywhere; }
 @media(max-width:720px) { .search-batch-editor { top: 76px; right: 12px; } }
 .record-selection-actions span,.record-selection-actions small { flex-basis: 100%; color: #aebac0; font-size: 12px; }
