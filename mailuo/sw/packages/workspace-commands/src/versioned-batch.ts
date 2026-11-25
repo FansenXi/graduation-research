@@ -328,9 +328,12 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     const preferenceOps=Array.isArray(operations)?operations.filter(op=>object(op)&&op.type==='project.preference.schema-drop-reminder'):[];
     if(preferenceOps.length>1||preferenceOps.some(op=>Object.keys(op).some(key=>!['type','disabled'].includes(key))||typeof op.disabled!=='boolean'))
       throw Error('invalid schema removal reminder preference');
+    const linkTypeOps=Array.isArray(operations)?operations.filter(op=>object(op)&&op.type==='project.preference.canvas-link-type'):[];
+    if(linkTypeOps.length>1||linkTypeOps.some(op=>Object.keys(op).some(key=>!['type','typeId'].includes(key))||typeof op.typeId!=='string'||!op.typeId.trim()))
+      throw Error('invalid canvas link type preference');
     const resourceOps=Array.isArray(operations)?operations.filter(op=>object(op)&&Object.hasOwn(citationOperationRegistry,op.type)):[];
-    const otherOps=Array.isArray(operations)?operations.filter(op=>!object(op)||!Object.hasOwn(citationOperationRegistry,op.type)&&op.type!=='project.preference.schema-drop-reminder'):operations;
-    const prepared:any=Array.isArray(otherOps)&&otherOps.length===0&&(resourceOps.length||preferenceOps.length)
+    const otherOps=Array.isArray(operations)?operations.filter(op=>!object(op)||!Object.hasOwn(citationOperationRegistry,op.type)&&op.type!=='project.preference.schema-drop-reminder'&&op.type!=='project.preference.canvas-link-type'):operations;
+    const prepared:any=Array.isArray(otherOps)&&otherOps.length===0&&(resourceOps.length||preferenceOps.length||linkTypeOps.length)
       ?{workspace:structuredClone(raw),changes:[]}
       :await prepareWorkspaceBatchV3(raw,retainOperationData(raw,otherOps),options);
     if(prepared.blocked)return {...prepared,workspace:structuredClone(raw)};
@@ -341,6 +344,16 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
         throw Error('项目提醒设置包含无法识别的数据，不能安全修改');
       const next={...(previous??{format:'mailuo-editor-preferences',version:1}),schemaDropReminderDisabled:preferenceOps[0].disabled};
       if(!sameValue(previous,next)){prepared.workspace.mailuoEditorPreferences=next;prepared.changes.push({kind:'project-preference',key:'schemaDropReminderDisabled',before:previous??null,after:next});}
+    }
+    if(linkTypeOps.length){
+      const previous=prepared.workspace.mailuoEditorPreferences;
+      if(previous!==undefined&&(!object(previous)||previous.format!=='mailuo-editor-preferences'||previous.version!==1||
+        previous.defaultCanvasRelationTypeId!==undefined&&(typeof previous.defaultCanvasRelationTypeId!=='string'||!previous.defaultCanvasRelationTypeId.trim())))
+        throw Error('项目连线设置包含无法识别的数据，不能安全修改');
+      const typeId=linkTypeOps[0].typeId;
+      if(!prepared.workspace.schema?.relationTypes?.some((type:any)=>type.id===typeId))throw Error('默认连线关系类型不存在');
+      const next={...(previous??{format:'mailuo-editor-preferences',version:1}),defaultCanvasRelationTypeId:typeId};
+      if(!sameValue(previous,next)){prepared.workspace.mailuoEditorPreferences=next;prepared.changes.push({kind:'project-preference',key:'defaultCanvasRelationTypeId',before:previous??null,after:next});}
     }
     retainPositionMetadata(raw,prepared,operations);
     if(resourceOps.length){

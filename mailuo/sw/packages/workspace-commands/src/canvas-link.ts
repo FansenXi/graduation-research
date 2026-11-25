@@ -8,9 +8,9 @@ export interface CanvasLinkInput {
   sourceDisplayId:string;targetDisplayId:string;relationId:string;typeId:string;
   displayId:string;sourceBranchId:string;targetBranchId:string;
 }
-/** Only explicitly compatible default types can be reused for a graphical two-endpoint link. */
-export function isDefaultLinkType(type:RelationTypeDefinition|undefined):boolean{
-  if(!type||type.label!=='待分类关系'||Object.keys(type.roles).sort().join(',')!=='source,target'||
+/** Check whether an explicitly selected type can be completed with two endpoints. */
+export function isCanvasLinkTypeCompatible(type:RelationTypeDefinition|undefined):boolean{
+  if(!type||Object.keys(type.roles).sort().join(',')!=='source,target'||
     (type.fields??[]).some(field=>field.required))return false;
   return ['source','target'].every(role=>type.roles[role]?.min===1&&type.roles[role]?.max===1);
 }
@@ -24,15 +24,15 @@ export function planCanvasLink(editor:WorkspaceEditor,view:ViewDefinition,input:
   const source=config.nodeDisplays.find(node=>node.id===input.sourceDisplayId);
   const target=config.nodeDisplays.find(node=>node.id===input.targetDisplayId);
   if(!source||!target)throw Error('the selected node display is missing');
-  if(source.id===target.id)throw Error('choose two distinct node displays');
-  if(source.layerId!==target.layerId)throw Error('choose node displays in the same layer');
-  if(!config.layers.some(layer=>layer.id===source.layerId&&layer.visible))throw Error('the target layer is not visible');
+  if(source.id===target.id||source.entityId===target.entityId)throw Error('choose displays of two distinct records');
+  if(!config.layers.some(layer=>layer.id===source.layerId)||!config.layers.some(layer=>layer.id===target.layerId))
+    throw Error('a selected node layer is missing');
   if(input.sourceBranchId===input.targetBranchId)throw Error('branch IDs must be distinct');
   if(editor.snapshot.relations.has(input.relationId))throw Error('relation ID already exists');
   const existing=editor.schema.getRelationType(input.typeId);
   let graphOperations:EditOperation[];
   if(existing){
-    if(!isDefaultLinkType(existing))throw Error('the existing type is not a compatible default relation');
+    if(!isCanvasLinkTypeCompatible(existing))throw Error('the selected type is not compatible with a two-endpoint link');
     graphOperations=[{type:'relation.upsert',value:{id:input.relationId,typeId:existing.id,schemaVersion:existing.version,
       roles:{source:[source.entityId],target:[target.entityId]},fields:{}}}];
   }else graphOperations=defaultRelationOperations(editor,{relationId:input.relationId,typeId:input.typeId,

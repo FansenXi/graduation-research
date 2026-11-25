@@ -39,8 +39,8 @@ export function stageLayerAuthoring(current:WorkspaceEditor,currentView:ViewEdit
     if(!sameValue(actual,expected))throw Error('relation branches must represent each participant and role');
     for(const branch of display.branches){
       const node=config.nodeDisplays.find(item=>item.id===branch.nodeDisplayId);
-      if(!node||node.layerId!==display.layerId||node.entityId!==branch.participantId)
-        throw Error('relation branch must connect to the chosen participant in the target layer');
+      if(!node||node.entityId!==branch.participantId)
+        throw Error('relation branch must connect to the chosen participant in this view');
     }
     const relationDisplay={id:display.id,relationId:display.relationId,layerId:display.layerId,branches:structuredClone(display.branches)};
     next={...config,relationDisplays:[...config.relationDisplays,relationDisplay]};

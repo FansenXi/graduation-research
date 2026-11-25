@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {importPack} from '../../dist/package-io/src/index.js';
+import {ViewEditor} from '../../dist/view-engine/src/index.js';
+import {projectAuthoredView} from '../../dist/projection-engine/src/index.js';
+import {planCanvasLink,stageLayerAuthoring,stageCoordinatedLayerHistory} from '../../dist/workspace-commands/src/index.js';
+
+const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
+const input={sourceDisplayId:'node:a:letters',targetDisplayId:'node:b:people',relationId:'relation:cross',typeId:'relation:cross-type',displayId:'display:cross',sourceBranchId:'branch:cross:a',targetBranchId:'branch:cross:b'};
+
+test('different-layer displays link to the exact endpoints, including when the source layer is hidden',()=>{
+  const sample=structuredClone(fixture),config=sample.views[0].authoredDisplay;
+  config.layers.find(layer=>layer.id==='layer:letters').visible=false;
+  const {editor}=importPack(sample),view=new ViewEditor(sample.views[0]),beforeGraph=editor.exportSession(),beforeView=view.exportSession();
+  const plan=planCanvasLink(editor,view.view,input);
+  assert.equal(plan.display.layerId,'layer:letters');
+  assert.deepEqual(plan.display.branches.map(({nodeDisplayId,participantId})=>[nodeDisplayId,participantId]),[['node:a:letters','person:a'],['node:b:people','person:b']]);
+  const staged=stageLayerAuthoring(editor,view,plan);
+  assert.deepEqual(staged.viewEditor.view.authoredDisplay.relationDisplays.at(-1),plan.display.kind==='relation'?{id:plan.display.id,relationId:plan.display.relationId,layerId:plan.display.layerId,branches:plan.display.branches}:null);
+  assert.deepEqual(editor.exportSession(),beforeGraph);assert.deepEqual(view.exportSession(),beforeView);
+  const undone=stageCoordinatedLayerHistory(staged.editor,staged.viewEditor,staged.historyEntry,'undo');
+  assert.deepEqual(undone.viewEditor.view,sample.views[0]);assert.equal(undone.editor.snapshot.relations.has(input.relationId),false);
+});
+
+test('endpoint validation rejects missing displays and two displays of the same record',()=>{
+  const {editor}=importPack(fixture),view=new ViewEditor(fixture.views[0]);
+  assert.throws(()=>planCanvasLink(editor,view.view,{...input,targetDisplayId:'missing'}),/display/i);
+  assert.throws(()=>planCanvasLink(editor,view.view,{...input,targetDisplayId:'node:a:people'}),/distinct|different/i);
+});
+
+test('visible cross-layer endpoints produce a complete projected relation',()=>{
+  const {editor}=importPack(fixture),view=new ViewEditor(fixture.views[0]);
+  const staged=stageLayerAuthoring(editor,view,planCanvasLink(editor,view.view,input));
+  const projection=projectAuthoredView(staged.viewEditor.view,staged.editor.snapshot);
+  assert.equal(projection.projection.edges.filter(edge=>edge.relationId===input.relationId).length,2);
+});

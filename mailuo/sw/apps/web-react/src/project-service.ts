@@ -275,8 +275,16 @@ export class ProjectService {
       if(canCommit&&!canCommit())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
       const result=await binding.api.commitHistoryAction(binding.session,plan);
       binding.session=result.session;
-      const saved=this.#host().expectedWorkspace(binding.key);
-      if(!saved)throw Error('已提交的工作区缓存不可用，请重新打开');
+      // The transaction may succeed even if its in-memory publication callback
+      // fails. Re-read the authoritative pair and repair the local baseline;
+      // never present an older snapshot as the just-committed workspace.
+      const pair=await readWorkspaceHistoryCache(binding.key),saved=pair.workspace as SavedWorkspace|undefined,
+        history=pair.history as WorkspaceHistoryCacheRecord|undefined;
+      if(!saved||!history||history.serialized!==binding.api.serializeWorkspaceSession(result.session)||
+        !sameValue(await materializeWorkspace(workspaceFromLocalSession(saved)),result.session.workspace))
+        throw Error('操作已提交，但缓存或后续修改无法确认，请重新打开项目检查历史。');
+      if(!this.#host().stillCurrent(binding.key))throw Error('操作已提交，项目已切换，请重新打开项目检查历史。');
+      try{this.#host().published(binding.key,saved);}catch{throw Error('操作已提交，但界面无法同步，请重新打开项目检查历史。');}
       return {state:this.historyState()!,workspace:selectWorkspaceView(workspaceFromLocalSession(saved),current.view.id)};
     }finally{this.#editGuard=undefined;this.#editing=false;}
   }

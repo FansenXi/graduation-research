@@ -35,9 +35,8 @@ test('linking two visible displays creates one relation and one corresponding la
   assert.deepEqual(undone.viewEditor.view,fixture.views[0]);
 });
 
-test('linking across layers or to missing displays is rejected without partial changes',()=>{
+test('linking to missing or identical displays is rejected without partial changes',()=>{
   const pair=setup(),beforeGraph=pair.editor.exportSession(),beforeView=pair.viewEditor.exportSession();
-  assert.throws(()=>plan(pair,{targetDisplayId:'node:b:people'}),/layer/i);
   assert.throws(()=>plan(pair,{targetDisplayId:'missing'}),/display/i);
   assert.throws(()=>plan(pair,{targetDisplayId:'node:a:letters'}),/different|distinct/i);
   assert.throws(()=>plan(pair,{typeId:'fixture.correspondence'}),/compatible/i);

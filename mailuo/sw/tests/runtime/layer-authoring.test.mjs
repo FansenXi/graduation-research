@@ -82,7 +82,7 @@ test('invalid or incomplete relationship display rolls back both graph and view'
   const graphBefore=withNode.editor.exportSession(),viewBefore=withNode.viewEditor.exportSession();
   assert.throws(()=>stage(withNode,[relationOp],{...relation,branches:relation.branches.slice(0,2)}),/branch|participant/i);
   assert.throws(()=>stage(withNode,[relationOp],{...relation,branches:relation.branches.map(branch=>
-    branch.role==='recipient'?{...branch,nodeDisplayId:'node:a:people'}:branch)}),/layer|branch/i);
+    branch.role==='recipient'?{...branch,nodeDisplayId:'node:b:people'}:branch)}),/layer|branch/i);
   assert.deepEqual(withNode.editor.exportSession(),graphBefore);
   assert.deepEqual(withNode.viewEditor.exportSession(),viewBefore);
 });

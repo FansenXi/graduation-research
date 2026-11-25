@@ -1,7 +1,7 @@
 import {readFieldSources} from '../../core-model/src/field-sources.js';
 import {readFusionAliases} from './fusion-alias.js';
 import {readRecordSeparation} from './record-separation.js';
-export type IdentityDomain='record'|'relation'|'source'|'citation'|'view'|'layer'|'node-display'|'relation-display'|'branch'|'transition'|'node-style-rule'|'edge-style-rule'|'other';
+export type IdentityDomain='record'|'relation'|'relation-type'|'source'|'citation'|'view'|'layer'|'node-display'|'relation-display'|'branch'|'transition'|'node-style-rule'|'edge-style-rule'|'other';
 export type IdentityOccurrence={kind:'value'|'opaque'|'identity'|'reference';domain?:IdentityDomain;viewId?:string;displayId?:string};
 type Obj=Record<string,any>;
 const obj=(v:unknown):v is Obj=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -123,6 +123,9 @@ function knownPath(path:string[],isKey:boolean):boolean{
 export function classifyWorkspaceOccurrence(workspace:Obj,path:readonly string[],isKey:boolean):IdentityOccurrence{
   const p=[...path],num=(s:string|undefined)=>s!==undefined&&/^(0|[1-9]\d*)$/.test(s),one=(s:string|undefined,values:string[])=>!!s&&values.includes(s),value:IdentityOccurrence={kind:'value'},opaque:IdentityOccurrence={kind:'opaque'};
   const result=(kind:'identity'|'reference',domain:IdentityDomain,scope:Partial<IdentityOccurrence>={}):IdentityOccurrence=>({kind,domain,...scope});
+  if(!isKey&&p.length===2&&p[0]==='mailuoEditorPreferences'&&p[1]==='defaultCanvasRelationTypeId'&&
+    obj(workspace.mailuoEditorPreferences)&&workspace.mailuoEditorPreferences.format==='mailuo-editor-preferences'&&workspace.mailuoEditorPreferences.version===1&&
+    typeof workspace.mailuoEditorPreferences.defaultCanvasRelationTypeId==='string'&&workspace.mailuoEditorPreferences.defaultCanvasRelationTypeId.trim())return result('reference','relation-type');
   if(p[0]==='mailuoRecordFusionAliases'){
     try{
       if(workspace.mailuoRecordFusionAliases===undefined)return opaque;
