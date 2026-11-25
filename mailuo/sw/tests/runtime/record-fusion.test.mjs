@@ -44,7 +44,7 @@ async function fixture(){
 }
 const operation={type:'record.fuse',viewId:'view:layers',displayIds:['node:a:letters','node:b:letters'],keepRecordId:'person:a',
   keepDisplayId:'node:a:letters',positionFromDisplayId:'node:b:letters',styleFromDisplayId:'node:b:letters',
-  fields:{name:'合并姓名',note:'乙的说明'},fieldSources:{name:['person:b','person:a'],note:[],mentor:[]},
+  fields:{name:'合并姓名',note:'乙的说明'},
   branchChoices:[{viewId:'view:layers',displayId:'display:team',role:'member',keepBranchId:'team:b'}]};
 async function act(api,session,id,action){const request={workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:id,action};const plan=await api.prepareHistoryAction(session,request);return (await api.commitHistoryAction(session,plan)).session;}
 async function save(name,value){if(evidence){await mkdir(evidence,{recursive:true});await writeFile(`${evidence}/${name}`,JSON.stringify(value,null,2));}}
@@ -64,7 +64,7 @@ test('fusion preview, evidence and all views are one replayable history entry',a
   const candidate=preview.candidate;await save('candidate.json',candidate);
   assert.equal(candidate.records.some(r=>r.id==='person:b'),false);
   const a=candidate.records.find(r=>r.id==='person:a');assert.deepEqual(a.fields,{name:'合并姓名',note:'乙的说明'});
-  assert.deepEqual(a.mailuoFieldSources.fields,[{fieldId:'name',sourceIds:['source:other','source:letter']}]);
+  assert.deepEqual(a.mailuoFieldSources.fields,[{fieldId:'name',sourceIds:['source:letter','source:other']}]);
   assert.equal(candidate.records.find(r=>r.id==='person:c').fields.mentor,'person:a');
   assert.equal(candidate.relations.find(r=>r.id==='relation:letter').fields.witness,'person:a');
   assert.deepEqual(candidate.relations.find(r=>r.id==='relation:letter').roles,{sender:['person:a'],recipient:['person:a'],author:['person:a']});
@@ -107,8 +107,8 @@ test('choices, stale baseline, opaque data and unsupported references fail witho
   const opaque=copy(input);opaque.extension={externalTarget:'person:b'};const blocked=await commands.previewRecordFusion(opaque,operation);
   assert.ok(blocked.blockers.some(b=>b.kind==='opaque-reference'));assert.deepEqual(input,snapshot);
   const wrong=copy(operation);wrong.keepRecordId='person:b';assert.ok((await commands.previewRecordFusion(input,wrong)).blockers.some(b=>b.kind==='identity-priority'));
-  const missingSources=copy(operation);delete missingSources.fieldSources.name;
-  assert.ok((await commands.previewRecordFusion(input,missingSources)).blockers.some(b=>b.kind==='field-sources'));
+  const invalidSourceRemoval=copy(operation);invalidSourceRemoval.fieldSourceRemovals={name:['unknown:source']};
+  assert.ok((await commands.previewRecordFusion(input,invalidSourceRemoval)).blockers.some(b=>b.kind==='field-sources'));
   const unsupported=copy(input);unsupported.records.find(r=>r.id==='person:b').customEvidence={note:'不可丢弃'};
   assert.ok((await commands.previewRecordFusion(unsupported,operation)).blockers.some(b=>b.kind==='record-extension'));
   const legacy=copy(input);legacy.views[1].positions['person:b']={x:2,y:7};

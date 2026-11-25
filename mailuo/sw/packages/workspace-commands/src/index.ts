@@ -17,7 +17,7 @@ export type {HistoryAction,WorkspaceSession,HistoryRequest,PreparedHistoryAction
 export {createWorkspaceHistoryApi,createInMemoryWorkspaceHistoryStore,digestHistoryRequest,inspectWorkspaceHistorySession,verifyWorkspaceHistoryTransition} from './workspace-history.js';
 export {prepareVersionedWorkspaceBatch} from './versioned-batch.js';
 export {previewRecordFusion,publicRecordFusionPreview,prepareRecordSeparation} from './record-fusion.js';
-export type {RecordFusionOperation,RecordFusionPreview,FusionBlocker} from './record-fusion.js';
+export type {RecordFusionOperation,RecordFusionPreview,FusionBlocker,FusionFieldValue,FusionFieldOrigin,FusionFieldSource,FusionFieldImpact,FusionSeparationEffect,FusionSeparationImpact} from './record-fusion.js';
 export type {VersionedWorkspaceBatchResult} from './versioned-batch.js';
 export {previewRelationLayerDeletion,stageRelationLayerDeletion,publicRelationLayerDeletionPreview,undoRelationLayerDeletion,redoRelationLayerDeletion} from './relation-layer-deletion.js';
 export type {RelationLayerDeletionOperation,RelationLayerDeletionPreview,RelationLayerDeletionHistory,RelationLayerDeletionBlocker,RelationLayerDeletionRetention} from './relation-layer-deletion.js';
