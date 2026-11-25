@@ -227,15 +227,17 @@ function App(){
   const projectDirtyRef=useRef(false);
   const [editorDraftDirtyBase,setEditorDraftDirty]=useState(false),[editorDraftRevision,setEditorDraftRevision]=useState(0),draftClock=useRef(0);
   const [literatureDrafts,setLiteratureDrafts]=useState<Record<string,string>>({});
+  const literatureDraftsRef=useRef<Record<string,string>>({}),editorDraftDirtyBaseRef=useRef(false);
   const hasLiteratureDraft=Object.values(literatureDrafts).some(value=>!!value.trim());
   const editorDraftDirty=editorDraftDirtyBase||hasLiteratureDraft;
-  const editorDraftDirtyRef=useRef(editorDraftDirty);editorDraftDirtyRef.current=editorDraftDirty;
+  const editorDraftDirtyRef=useRef(false);
+  function syncEditorDraftDirty(){editorDraftDirtyRef.current=editorDraftDirtyBaseRef.current||Object.values(literatureDraftsRef.current).some(value=>!!value.trim());}
   const canvasCreateDraftRef=useRef<CanvasCreateDraft|undefined>(undefined);
   function touchEditorDraft(){draftClock.current++;setEditorDraftRevision(draftClock.current);}
-  function markEditorDraft(){touchEditorDraft();setEditorDraftDirty(true);}
-  function clearEditorDraft(){draftClock.current++;setEditorDraftRevision(draftClock.current);setEditorDraftDirty(false);}
-  function clearLiteratureDrafts(){setLiteratureDrafts({});touchEditorDraft();}
-  function changeLiteratureDraft(key:string,value:string){setLiteratureDrafts(previous=>{const next={...previous};if(value)next[key]=value;else delete next[key];return next;});touchEditorDraft();}
+  function markEditorDraft(){touchEditorDraft();editorDraftDirtyBaseRef.current=true;syncEditorDraftDirty();setEditorDraftDirty(true);}
+  function clearEditorDraft(){draftClock.current++;setEditorDraftRevision(draftClock.current);editorDraftDirtyBaseRef.current=false;syncEditorDraftDirty();setEditorDraftDirty(false);}
+  function clearLiteratureDrafts(){literatureDraftsRef.current={};syncEditorDraftDirty();setLiteratureDrafts({});touchEditorDraft();}
+  function changeLiteratureDraft(key:string,value:string){const next={...literatureDraftsRef.current};if(value)next[key]=value;else delete next[key];literatureDraftsRef.current=next;syncEditorDraftDirty();setLiteratureDrafts(next);touchEditorDraft();}
   function setCanvasCreateDraft(value:CanvasCreateDraft|undefined){
     if(canvasCreateDraftRef.current!==value){canvasCreateDraftRef.current=value;draftClock.current++;setEditorDraftRevision(draftClock.current);}
     setCanvasCreateDraftValue(value);
@@ -319,6 +321,14 @@ function App(){
   const recordDraftTargetRef=useRef(recordDraftTarget);recordDraftTargetRef.current=recordDraftTarget;
   const modeRef=useRef(mode);modeRef.current=mode;
   const liveRecordGroup=useRef<LiveRecordGroup|undefined>(undefined),liveQueue=useRef<Promise<void>>(Promise.resolve());
+  const transitionIntent=useRef(0);
+  const changeModeRef=useRef<((next:Mode,discardDraft?:boolean,after?:()=>void,afterLive?:boolean)=>void)|undefined>(undefined);
+  const changeWorkspaceViewRef=useRef<((id:string,discardDraft?:boolean,afterLive?:boolean)=>void)|undefined>(undefined);
+  const requestNavigationRef=useRef<((action:'home'|'new'|'import'|'versioned-copy',afterLive?:boolean)=>void)|undefined>(undefined);
+  const chooseSearchResultRef=useRef<((record:RecordEntity,discardPosition?:boolean,afterLive?:boolean,discardLiterature?:boolean)=>void)|undefined>(undefined);
+  const chooseSearchDisplayRef=useRef<((record:RecordEntity,displayId:string,additive:boolean,afterLive?:boolean,discardPosition?:boolean,discardLiterature?:boolean)=>void)|undefined>(undefined);
+  const selectCanvasRecordRef=useRef<((id:string|null,renderId?:string,additive?:boolean,discardPosition?:boolean,afterLive?:boolean,discardLiterature?:boolean)=>void)|undefined>(undefined);
+  const selectAuthoringLayerRef=useRef<((id:string,options:{additive:boolean},discardLiterature?:boolean,afterLive?:boolean)=>void)|undefined>(undefined);
   const [livePending,setLivePending]=useState(0);
   const invalidRecordValues=useRef(new Map<string,string>());
   const liveRelationGroup=useRef<LiveRelationGroup|undefined>(undefined);
@@ -460,7 +470,7 @@ function App(){
   function changeRecordValues(next:Record<string,string>){
     const baseline=recordDraftTarget?.values??{};
     const changed=[...new Set([...Object.keys(baseline),...Object.keys(next)])].some(key=>(baseline[key]??'')!==(next[key]??''));
-    setValues(next);draftClock.current++;setEditorDraftRevision(draftClock.current);setEditorDraftDirty(changed);
+    setValues(next);draftClock.current++;setEditorDraftRevision(draftClock.current);editorDraftDirtyBaseRef.current=changed;syncEditorDraftDirty();setEditorDraftDirty(changed);
   }
   const [activeRelationRole,setActiveRelationRole]=useState<string|null>(null);
   const [authoringLayerId,setAuthoringLayerId]=useState('');
@@ -532,14 +542,16 @@ function App(){
     }
   }
   function changeMode(next:Mode,discardDraft=false,after?:()=>void,afterLive=false){
-    if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))changeMode(next,discardDraft,after,true);});return;}
+    const intent=afterLive?transitionIntent.current:++transitionIntent.current;
+    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)changeModeRef.current?.(next,discardDraft,after,true);});return;}
     if(relationChoiceBusyRef.current)return;
     if(!ws||projectPreparing||projectReadOnly&&next!=='explore'||canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||savingRelation||
       layerWorkspaceMode==='preview'&&next!=='explore'||shared&&next!=='explore'&&next!=='relation')return;
     invalidateRelationChoice();
-    if(next!==mode&&!discardDraft&&(editorDraftDirty||positionHistoryDraft||contextHistoryDraft)){
+    if(next!==mode&&!discardDraft&&(editorDraftDirtyRef.current||positionHistoryDraft||contextHistoryDraft)){
       const owner:EditorDraftOwner=mode==='position'?positionOwner:mode==='context'?{kind:'context',session:draftSession,contextId:contextDraftTarget??contextId}:mode==='record'?{kind:'record',session:draftSession,recordId:recordDraftTarget?.record.id}:{kind:'other',session:draftSession};
-      requestDraftAction(owner,true,next==='explore'?'close':'mode',()=>changeMode(next,true,after));return;
+      const session=draftSession,viewId=ws.view.id,selection=selectedRecordRef.current,sourceMode=modeRef.current,draftRevision=draftClock.current;
+      requestDraftAction(owner,true,next==='explore'?'close':'mode',()=>{if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||selectedRecordRef.current!==selection||modeRef.current!==sourceMode||draftClock.current!==draftRevision){setNotice('项目、视图或输入已变化，请重新操作。');return;}changeModeRef.current?.(next,true,after,true);});return;
     }
     if(discardDraft){discardEditorDraft();setPositionHistoryDraft(false);}
     if(next!=='explore')setProjectPanelOpen(false);
@@ -553,6 +565,7 @@ function App(){
     setMode(next);
     after?.();
   }
+  changeModeRef.current=changeMode;
   const [schemaTargetId,setSchemaTargetId]=useState(''),[newLabel,setNewLabel]=useState('');
   const [recordTypeFields,setRecordTypeFields]=useState<EditableField[]>(defaultRecordTypeFields);
   const [migrationDefaults,setMigrationDefaults]=useState<Record<string,string>>({});
@@ -589,7 +602,7 @@ function App(){
   const [notice,setNotice]=useState(''),[search,setSearch]=useState('');
   const currentSearch=useRef(search);currentSearch.current=search;
   const [startupError,setStartupError]=useState('');
-  const [pendingSearchEnter,setPendingSearchEnter]=useState<{query:string;session:string;viewId:string;recordId:string;displayIds?:string[];requireUnique?:boolean}>();
+  const [pendingSearchEnter,setPendingSearchEnter]=useState<{query:string;session:string;viewId:string;recordId:string;intent:number;displayIds?:string[];requireUnique?:boolean}>();
   const [reveal,setReveal]=useState<TemporaryReveal>();
   const pendingRevealRestore=useRef<TemporaryReveal|undefined>(undefined);
   const pendingRevealFocus=useRef<string|undefined>(undefined);
@@ -1041,15 +1054,16 @@ function App(){
     return {visible:false,label:'当前未显示'};
   }
   function chooseSearchResult(record:RecordEntity,discardPosition=false,afterLive=false,discardLiterature=false){
+    const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     if(authoredConfig){
       const displays=authoredConfig.nodeDisplays.filter(node=>node.entityId===record.id);
       if(displays.length>1){setNotice('请选择搜索结果中的具体显示。');return;}
       if(displays.length===1){chooseSearchDisplay(record,displays[0]!.id,false,afterLive,discardPosition,discardLiterature);return;}
     }
-    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,query=search;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&currentSearch.current===query)chooseSearchResult(record,discardPosition,true,discardLiterature);});return;}
-    if(!discardLiterature&&mode==='record'&&hasLiteratureDraft&&record.id!==selected){
-      const session=draftSession,viewId=ws?.view.id,query=search;
-      requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query)return;clearLiteratureDrafts();chooseSearchResult(record,discardPosition,true,true);});return;
+    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,query=search,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current,latest=current?.editor.snapshot.records.get(record.id);if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&current?.view.id===viewId&&currentSearch.current===query&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode&&latest)chooseSearchResultRef.current?.(latest,discardPosition,true,discardLiterature);});return;}
+    if(!discardLiterature&&mode==='record'&&Object.values(literatureDraftsRef.current).some(value=>!!value.trim())&&record.id!==selected){
+      const session=draftSession,viewId=ws?.view.id,query=search,selection=selectedRecordRef.current,revision=draftClock.current;
+      requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{const latest=latestWorkspace.current?.editor.snapshot.records.get(record.id);if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query||selectedRecordRef.current!==selection||draftClock.current!==revision||!latest)return;clearLiteratureDrafts();chooseSearchResultRef.current?.(latest,discardPosition,true,true);});return;
     }
     if(!discardPosition&&record.id!==selected&&positionHistoryDraft){
       requestDraftAction(positionOwner,true,'target',()=>{setPositionHistoryDraft(false);if(mode==='position')setMode('explore');chooseSearchResult(record,true);});return;
@@ -1070,20 +1084,24 @@ function App(){
     setReveal({...previous,recordId:record.id,layerId:status.layerId});
     setSelected(record.id);clearRelationSelection();setSearch('');
   }
+  chooseSearchResultRef.current=chooseSearchResult;
   function chooseSearchDisplay(record:RecordEntity,displayId:string,additive:boolean,afterLive=false,discardPosition=false,discardLiterature=false){
+    const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     const current=latestWorkspace.current,inspected=current&&inspectAuthoredDisplay(current.view),config=inspected?.status==='authored'?inspected.config:undefined;
     if(!current||!config||!current.editor.snapshot.records.has(record.id))return;
     const session=draftSession,query=search,viewId=current.view.id;
-    if(!afterLive&&livePending){void liveQueue.current.then(()=>{
-      if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&currentSearch.current===query)
-        chooseSearchDisplay(record,displayId,additive,true,discardPosition,discardLiterature);
+    if(!afterLive&&livePending){const selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{
+      await new Promise(resolve=>setTimeout(resolve,0));const latest=latestWorkspace.current?.editor.snapshot.records.get(record.id);
+      if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&currentSearch.current===query&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode&&latest)
+        chooseSearchDisplayRef.current?.(latest,displayId,additive,true,discardPosition,discardLiterature);
     });return;}
     const display=config.nodeDisplays.find(item=>item.id===displayId&&item.entityId===record.id);
     const layer=display&&config.layers.find(item=>item.id===display.layerId);
     if(!display||!layer)return;
     const renderId=JSON.stringify(['node-display',viewId,display.id]);
-    if(!discardLiterature&&mode==='record'&&hasLiteratureDraft&&record.id!==selected){
-      requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query)return;clearLiteratureDrafts();chooseSearchDisplay(record,displayId,additive,true,discardPosition,true);});return;
+    if(!discardLiterature&&mode==='record'&&Object.values(literatureDraftsRef.current).some(value=>!!value.trim())&&record.id!==selected){
+      const selection=selectedRecordRef.current,revision=draftClock.current;
+      requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{const latest=latestWorkspace.current?.editor.snapshot.records.get(record.id);if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query||selectedRecordRef.current!==selection||draftClock.current!==revision||!latest)return;clearLiteratureDrafts();chooseSearchDisplayRef.current?.(latest,displayId,additive,true,discardPosition,true);});return;
     }
     if(!discardPosition&&positionHistoryDraft&&(record.id!==selected||renderId!==selectedNodeRenderId)){
       requestDraftAction(positionOwner,true,'target',()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query)return;setPositionHistoryDraft(false);chooseSearchDisplay(record,displayId,additive,true,true);});return;
@@ -1092,6 +1110,7 @@ function App(){
     selectCanvasRecord(record.id,renderId,additive,true,true,true);
     if(!additive&&layer.visible)spatialControls.current?.locate(record.id,renderId,undefined,{visibleOnly:true});
   }
+  chooseSearchDisplayRef.current=chooseSearchDisplay;
   function endReveal(){
     if(!reveal)return;
     pendingRevealFocus.current=undefined;
@@ -1408,10 +1427,11 @@ function App(){
     return ()=>window.removeEventListener('keydown',cancelPick);
   },[pickingRelationRole]);
   function selectCanvasRecord(id:string|null,renderId?:string,additive=false,discardPosition=false,afterLive=false,discardLiterature=false){
-    if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))selectCanvasRecord(id,renderId,additive,discardPosition,true,discardLiterature);});return;}
-    if(!discardLiterature&&mode==='record'&&hasLiteratureDraft&&id!==selected){
-      const session=draftSession,viewId=ws?.view.id;
-      requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId)return;clearLiteratureDrafts();selectCanvasRecord(id,renderId,additive,discardPosition,true,true);});return;
+    const intent=afterLive?transitionIntent.current:++transitionIntent.current;
+    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&sameValue(selection,canvasSelectionRef.current)&&modeRef.current===sourceMode)selectCanvasRecordRef.current?.(id,renderId,additive,discardPosition,true,discardLiterature);});return;}
+    if(!discardLiterature&&mode==='record'&&Object.values(literatureDraftsRef.current).some(value=>!!value.trim())&&id!==selected){
+      const session=draftSession,viewId=ws?.view.id,selection=structuredClone(canvasSelectionRef.current),revision=draftClock.current;
+      requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||!sameValue(selection,canvasSelectionRef.current)||draftClock.current!==revision||id&&!latestWorkspace.current?.editor.snapshot.records.has(id))return;clearLiteratureDrafts();selectCanvasRecordRef.current?.(id,renderId,additive,discardPosition,true,true);});return;
     }
     if(!discardPosition&&positionHistoryDraft&&(id!==selected||renderId!==selectedNodeRenderId)){
       requestDraftAction(positionOwner,true,'target',()=>{setPositionHistoryDraft(false);selectCanvasRecord(id,renderId,additive,true);});return;
@@ -1451,6 +1471,7 @@ function App(){
     if(!id)return;
     addRelationParticipant(activeRelationRole,id);
   }
+  selectCanvasRecordRef.current=selectCanvasRecord;
   function matchingRelations(current:Workspace,participants:string[],canvas:boolean){
     const wanted=[...participants].sort();
     if(canvas&&(wanted.length!==2||wanted[0]===wanted[1]))return [];
@@ -1947,7 +1968,9 @@ function App(){
       setNotice(`已${visible?'显示':'隐藏'}「${layerName(id)}」`);
     }catch(error){setNotice(`图层未更新：${String(error)}`);}
   }
-  function selectAuthoringLayer(id:string,options:{additive:boolean},discardLiterature=false){
+  function selectAuthoringLayer(id:string,options:{additive:boolean},discardLiterature=false,afterLive=false){
+    const intent=afterLive?transitionIntent.current:++transitionIntent.current;
+    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)selectAuthoringLayerRef.current?.(id,options,discardLiterature,true);});return;}
     if(!viewScopeId||!authoredConfig||layerWorkspaceMode!=='edit'||shared||relationChoiceBusyRef.current)return;
     const target=authoredConfig.layers.find(layer=>layer.id===id);
     if(!target)return;
@@ -1955,14 +1978,14 @@ function App(){
       if(!target.visible)setEditingReveal({viewScope:viewScopeId,layerId:id});
       return;
     }
-    if(!discardLiterature&&!options.additive&&mode==='record'&&hasLiteratureDraft){
+    if(!discardLiterature&&!options.additive&&mode==='record'&&Object.values(literatureDraftsRef.current).some(value=>!!value.trim())){
       const selection=structuredClone(canvasSelectionRef.current);
       const next=selection.filter(item=>item.nodeDisplayId&&authoredConfig.nodeDisplays.some(node=>node.id===item.nodeDisplayId&&node.layerId===id));
       if((next.at(-1)?.recordId??'')!==selected){
-        const session=draftSession,baseline=ws;
+        const session=draftSession,baseline=ws,revision=draftClock.current;
         requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{
-          if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current!==baseline||!sameValue(selection,canvasSelectionRef.current))return;
-          clearLiteratureDrafts();selectAuthoringLayer(id,options,true);
+          if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current!==baseline||!sameValue(selection,canvasSelectionRef.current)||draftClock.current!==revision)return;
+          clearLiteratureDrafts();selectAuthoringLayerRef.current?.(id,options,true,true);
         });return;
       }
     }
@@ -1986,6 +2009,7 @@ function App(){
     }
     setNotice(`当前编辑层：${target.name}${target.visible?'':'（临时显示；使用显示按钮可保留可见状态）'}`);
   }
+  selectAuthoringLayerRef.current=selectAuthoringLayer;
   useEffect(()=>{
     const pending=pendingAuthoringLayerFocus.current;
     if(!pending)return;
@@ -2690,14 +2714,16 @@ function App(){
     });
   };
   function startNewRecord(afterLive=false,discardDraft=false){
-    const target=recordDraftTargetRef.current,session=draftSession,viewId=ws?.view.id,recordId=target?.record.id,selectedAtStart=selectedRecordRef.current;
+    const intent=afterLive?transitionIntent.current:++transitionIntent.current;
+    const target=recordDraftTargetRef.current,session=draftSession,viewId=ws?.view.id,recordId=target?.record.id,selectedAtStart=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current);
     if(!target||!recordId)return;
     const stillCurrent=()=>session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&
-      latestWorkspace.current?.view.id===viewId&&modeRef.current==='record'&&selectedRecordRef.current===selectedAtStart&&recordDraftTargetRef.current?.record.id===recordId;
-    if(!afterLive&&livePending){void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(stillCurrent())startNewRecord(true,discardDraft);else setNotice('项目、视图或选中对象已变化，请重新操作。');});return;}
+      latestWorkspace.current?.view.id===viewId&&modeRef.current==='record'&&selectedRecordRef.current===selectedAtStart&&sameValue(canvas,canvasSelectionRef.current)&&recordDraftTargetRef.current?.record.id===recordId;
+    if(!afterLive&&livePending){void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent!==transitionIntent.current)return;if(stillCurrent())startNewRecord(true,discardDraft);else setNotice('项目、视图或选中对象已变化，请重新操作。');});return;}
     if(!stillCurrent())return;
     if(!discardDraft&&editorDraftDirtyRef.current){
-      requestDraftAction({kind:'record',session,recordId},true,'target',()=>{if(stillCurrent())startNewRecord(true,true);else setNotice('项目、视图或选中对象已变化，请重新操作。');});return;
+      const revision=draftClock.current;
+      requestDraftAction({kind:'record',session,recordId},true,'target',()=>{if(intent===transitionIntent.current&&stillCurrent()&&draftClock.current===revision)startNewRecord(true,true);else setNotice('项目、视图、对象或输入已变化，请重新操作。');});return;
     }
     clearLiteratureDrafts();liveRecordGroup.current=undefined;setRecordDraftTarget(undefined);setValues({});clearEditorDraft();
   }
@@ -2894,12 +2920,15 @@ function App(){
       allowNavigation.current=true;window.location.assign(window.location.pathname);
     }catch(error){setNotice(`无法保存到本地缓存。${String(error)}`);}
   }
-  function requestNavigation(action:'home'|'new'|'import'|'versioned-copy'){
+  function requestNavigation(action:'home'|'new'|'import'|'versioned-copy',afterLive=false){
+    const intent=afterLive?transitionIntent.current:++transitionIntent.current;
+    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)requestNavigationRef.current?.(action,true);});return;}
     if(relationChoiceBusyRef.current)return;
     invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);
-    if(projectDirtyRef.current||editorDraftDirty||positionHistoryDraft||contextHistoryDraft){setPendingNavigation(action);return;}
+    if(projectDirtyRef.current||editorDraftDirtyRef.current||positionHistoryDraft||contextHistoryDraft){setPendingNavigation(action);return;}
     continueNavigation(action);
   }
+  requestNavigationRef.current=requestNavigation;
   function continueNavigation(action:NonNullable<typeof pendingNavigation>){
     setPendingNavigation(undefined);
     if(action==='home')void returnToWorkspaceStart();
@@ -2913,14 +2942,16 @@ function App(){
     clearEditorDraft();clearLiteratureDrafts();
   }
   function changeWorkspaceView(id:string,discardDraft=false,afterLive=false){
-    if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))changeWorkspaceView(id,discardDraft,true);});return;}
+    const intent=afterLive?transitionIntent.current:++transitionIntent.current;
+    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current);void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current))changeWorkspaceViewRef.current?.(id,discardDraft,true);});return;}
     const current=latestWorkspace.current;
     if(!current||writingWorkspace.current||relationChoiceBusyRef.current)return;
     const next=selectWorkspaceView(current,id);
     if(next===current)return;
-    if(!discardDraft&&(editorDraftDirty||positionHistoryDraft||contextHistoryDraft)){
+    if(!discardDraft&&(editorDraftDirtyRef.current||positionHistoryDraft||contextHistoryDraft)){
       const owner:EditorDraftOwner=mode==='position'?positionOwner:mode==='context'?{kind:'context',session:draftSession,contextId:contextDraftTarget??contextId}:mode==='record'?{kind:'record',session:draftSession,recordId:recordDraftTarget?.record.id}:{kind:'other',session:draftSession};
-      requestDraftAction(owner,true,'view',()=>changeWorkspaceView(id,true));return;
+      const session=draftSession,viewId=current.view.id,selection=selectedRecordRef.current,target=recordDraftTargetRef.current?.record.id,sourceMode=modeRef.current,draftRevision=draftClock.current;
+      requestDraftAction(owner,true,'view',()=>{if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||selectedRecordRef.current!==selection||recordDraftTargetRef.current?.record.id!==target||modeRef.current!==sourceMode||draftClock.current!==draftRevision){setNotice('项目、视图或输入已变化，请重新操作。');return;}changeWorkspaceViewRef.current?.(id,true,true);});return;
     }
     if(discardDraft){discardEditorDraft();setPositionHistoryDraft(false);setMode('explore');}
     invalidateRelationChoice();
@@ -2930,6 +2961,7 @@ function App(){
     setEntryAnchor('');clearRelationSelection();setZoom(.62);
     setWorkspace(next);
   }
+  changeWorkspaceViewRef.current=changeWorkspaceView;
   function authoringLayerSelector(){
     if(!authoredConfig)return null;
     return <label className="field">目标图层<select aria-label="新内容所属图层" value={authoringLayer?.id??''} onChange={event=>{
@@ -2961,14 +2993,15 @@ function App(){
   const searchMatchRenderIds=new Set((currentSpatialProjection?.nodes??projection?.nodes??[]).flatMap(node=>node.kind==='record'&&node.entityId&&matchedRecordIds.has(node.entityId)?[node.renderId]:[]));
   function queueSearchResult(recordId:string,requireUnique=false){
     if(!ws)return;
-    setPendingSearchEnter({query:search,session:draftSession,viewId:ws.view.id,recordId,requireUnique,
+    const intent=++transitionIntent.current;
+    setPendingSearchEnter({query:search,session:draftSession,viewId:ws.view.id,recordId,intent,requireUnique,
       ...(authoredConfig?{displayIds:authoredConfig.nodeDisplays.filter(node=>node.entityId===recordId).map(node=>node.id)}:{})});
   }
   useEffect(()=>{
     if(!pendingSearchEnter)return;
     const record=searchMatches.find(item=>item.id===pendingSearchEnter.recordId);
     const currentDisplays=authoredConfig?.nodeDisplays.filter(node=>node.entityId===pendingSearchEnter.recordId).map(node=>node.id);
-    if(pendingSearchEnter.session!==draftSession||pendingSearchEnter.viewId!==ws?.view.id||pendingSearchEnter.query!==search||!record||
+    if(pendingSearchEnter.intent!==transitionIntent.current||pendingSearchEnter.session!==draftSession||pendingSearchEnter.viewId!==ws?.view.id||pendingSearchEnter.query!==search||!record||
       !sameValue(pendingSearchEnter.displayIds,currentDisplays)||pendingSearchEnter.requireUnique&&searchMatches.length!==1){setPendingSearchEnter(undefined);return;}
     const status=searchVisibility(record);
     if(livePending||status.label==='画布状态尚未就绪')return;
