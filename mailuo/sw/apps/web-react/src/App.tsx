@@ -578,7 +578,7 @@ function App(){
   const [notice,setNotice]=useState(''),[search,setSearch]=useState('');
   const currentSearch=useRef(search);currentSearch.current=search;
   const [startupError,setStartupError]=useState('');
-  const [pendingSearchEnter,setPendingSearchEnter]=useState<{query:string;session:string;recordId:string;requireUnique?:boolean}>();
+  const [pendingSearchEnter,setPendingSearchEnter]=useState<{query:string;session:string;viewId:string;recordId:string;displayIds?:string[];requireUnique?:boolean}>();
   const [reveal,setReveal]=useState<TemporaryReveal>();
   const pendingRevealRestore=useRef<TemporaryReveal|undefined>(undefined);
   const pendingRevealFocus=useRef<string|undefined>(undefined);
@@ -1030,18 +1030,17 @@ function App(){
     return {visible:false,label:'当前未显示'};
   }
   function chooseSearchResult(record:RecordEntity,discardPosition=false,afterLive=false){
-    if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))chooseSearchResult(record,discardPosition,true);});return;}
+    if(authoredConfig){
+      const displays=authoredConfig.nodeDisplays.filter(node=>node.entityId===record.id);
+      if(displays.length>1){setNotice('请选择搜索结果中的具体显示。');return;}
+      if(displays.length===1){chooseSearchDisplay(record,displays[0]!.id,false,afterLive,discardPosition);return;}
+    }
+    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,query=search;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&currentSearch.current===query)chooseSearchResult(record,discardPosition,true);});return;}
     if(!discardPosition&&record.id!==selected&&positionHistoryDraft){
       requestDraftAction(positionOwner,true,'target',()=>{setPositionHistoryDraft(false);if(mode==='position')setMode('explore');chooseSearchResult(record,true);});return;
     }
     const status=searchVisibility(record);
     if(status.locatable===false)return;
-    if(authoredConfig&&authoredConfig.nodeDisplays.filter(node=>node.entityId===record.id).length>1){setNotice('请选择搜索结果中的具体显示。');return;}
-    if(authoredConfig&&status.visible){
-      const choices=authoredCanvas.scene?.graph.nodes.filter(node=>node.kind==='record'&&node.entityId===record.id)??[];
-      if(choices.length!==1){setNotice('请选择搜索结果中的具体显示。');return;}
-      selectCanvasRecord(record.id,choices[0]!.renderId);spatialControls.current?.locate(record.id,choices[0]!.renderId,undefined,{visibleOnly:true});return;
-    }
     if(!reveal&&status.visible){
       // Preserve the existing search selection behavior for semantic views; topic entry owns its camera move.
       if(ws?.view.semanticProjection!==undefined)setSelected(record.id);
@@ -1057,8 +1056,8 @@ function App(){
     setSelected(record.id);clearRelationSelection();setSearch('');
   }
   function chooseSearchDisplay(record:RecordEntity,displayId:string,additive:boolean,afterLive=false,discardPosition=false){
-    const current=latestWorkspace.current,config=authoredConfig;
-    if(!current||!config)return;
+    const current=latestWorkspace.current,inspected=current&&inspectAuthoredDisplay(current.view),config=inspected?.status==='authored'?inspected.config:undefined;
+    if(!current||!config||!current.editor.snapshot.records.has(record.id))return;
     const session=draftSession,query=search,viewId=current.view.id;
     if(!afterLive&&livePending){void liveQueue.current.then(()=>{
       if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&currentSearch.current===query)
@@ -2882,14 +2881,21 @@ function App(){
   const searchMatches=search.trim()?[...snapshot?.records.values()??[]].filter(record=>(referenceRecordNames.get(record.id)??'').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())):[];
   const matchedRecordIds=new Set(searchMatches.map(record=>record.id));
   const searchMatchRenderIds=new Set((currentSpatialProjection?.nodes??projection?.nodes??[]).flatMap(node=>node.kind==='record'&&node.entityId&&matchedRecordIds.has(node.entityId)?[node.renderId]:[]));
+  function queueSearchResult(recordId:string,requireUnique=false){
+    if(!ws)return;
+    setPendingSearchEnter({query:search,session:draftSession,viewId:ws.view.id,recordId,requireUnique,
+      ...(authoredConfig?{displayIds:authoredConfig.nodeDisplays.filter(node=>node.entityId===recordId).map(node=>node.id)}:{})});
+  }
   useEffect(()=>{
     if(!pendingSearchEnter)return;
     const record=searchMatches.find(item=>item.id===pendingSearchEnter.recordId);
-    if(pendingSearchEnter.session!==draftSession||pendingSearchEnter.query!==search||!record||pendingSearchEnter.requireUnique&&searchMatches.length!==1){setPendingSearchEnter(undefined);return;}
+    const currentDisplays=authoredConfig?.nodeDisplays.filter(node=>node.entityId===pendingSearchEnter.recordId).map(node=>node.id);
+    if(pendingSearchEnter.session!==draftSession||pendingSearchEnter.viewId!==ws?.view.id||pendingSearchEnter.query!==search||!record||
+      !sameValue(pendingSearchEnter.displayIds,currentDisplays)||pendingSearchEnter.requireUnique&&searchMatches.length!==1){setPendingSearchEnter(undefined);return;}
     const status=searchVisibility(record);
     if(livePending||status.label==='画布状态尚未就绪')return;
     setPendingSearchEnter(undefined);if(status.locatable!==false)chooseSearchResult(record);
-  },[pendingSearchEnter,draftSession,search,snapshot,authoredCanvas.scene,projection,searchAdapters,livePending]);
+  },[pendingSearchEnter,draftSession,search,snapshot,authoredConfig,ws?.view.id,authoredCanvas.scene,projection,searchAdapters,livePending]);
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart}/>;
   return <>{historyPending&&<div role={historyError?'alert':'status'}>{historyError||'正在准备工作区操作历史…'}
     {historyError&&<><button onClick={()=>setHistoryRetry(value=>value+1)}>重试</button><button onClick={()=>void returnToWorkspaceStart()}>返回工作区首页</button></>}</div>}
@@ -3258,7 +3264,7 @@ function App(){
       <footer className="status-bar status-bar-3d"><span>{selectedName||'全局网络'}</span><span>{authoredConfig?'' : (levelRule?.label??projection?.level??'')+' · '}{visibleCount} {authoredConfig?'个可见节点':'个可见对象'}{hiddenCount>0?` · ${hiddenCount} 项细节待展开`:''}</span><span className="zoom-hint">三维知识空间 · 拖动平移 / 滚轮缩放 / {authoredConfig?'双击聚焦':'双击深入'}</span><span className="renderer-badge">三维</span></footer>
 
     </main>
-      {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{setPendingSearchEnter(undefined);setSearch(e.target.value);}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')setPendingSearchEnter({query:search,session:draftSession,recordId:record.id,requireUnique:true});else if(status.locatable!==false)chooseSearchResult(record);}}}/><div inert={spatialProjectionPending?true:undefined}>{canvasLinkMode&&<div className="zoom-chip" role="status">{canvasLinkStart?`起点：${canvasLinkStart.name} · 请选择终点`:'连线：请选择起点'} <button type="button" onClick={()=>{invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);}}>取消</button></div>}{canvasMoveMode&&<span className="zoom-chip" role="status">拖动节点移动，拖动画布平移</span>}{canvasSelection.length>1&&<span className="zoom-chip" role="status">已选择 {canvasSelection.length} 个节点</span>}</div>{search&&<div className="search-results" role="region" aria-label="搜索结果" tabIndex={0}><div className="search-results-summary">{searchMatches.length?`共 ${searchMatches.length} 项 · 滚动查看`:'没有匹配的对象'}</div>{searchMatches.map(r=>{
+      {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{setPendingSearchEnter(undefined);setSearch(e.target.value);}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);else if(status.locatable!==false)chooseSearchResult(record);}}}/><div inert={spatialProjectionPending?true:undefined}>{canvasLinkMode&&<div className="zoom-chip" role="status">{canvasLinkStart?`起点：${canvasLinkStart.name} · 请选择终点`:'连线：请选择起点'} <button type="button" onClick={()=>{invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);}}>取消</button></div>}{canvasMoveMode&&<span className="zoom-chip" role="status">拖动节点移动，拖动画布平移</span>}{canvasSelection.length>1&&<span className="zoom-chip" role="status">已选择 {canvasSelection.length} 个节点</span>}</div>{search&&<div className="search-results" role="region" aria-label="搜索结果" tabIndex={0}><div className="search-results-summary">{searchMatches.length?`共 ${searchMatches.length} 项 · 滚动查看`:'没有匹配的对象'}</div>{searchMatches.map(r=>{
         const name=referenceRecordNames.get(r.id),visibility=searchVisibility(r),descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
         const displays=authoredConfig?.nodeDisplays.filter(item=>item.entityId===r.id)??[];
         if(displays.length&&authoredCanvas.scene)return <div key={r.id} className="search-result-object"><span>{name}</span>{displays.map(display=>{
@@ -3268,7 +3274,7 @@ function App(){
           const checked=canvasSelection.some(item=>item.renderId===renderId),available=!!layer&&(!layer.visible||authoredCanvas.scene!.graph.nodes.some(node=>node.renderId===renderId));
           return <div className="search-result-display" key={display.id}><button type="button" aria-label={label} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>{label}</button><label><input type="checkbox" aria-label={`多选 ${label}`} disabled={!available} checked={checked} onChange={()=>chooseSearchDisplay(r,display.id,true)}/></label></div>;
         })}</div>;
-        return <button key={r.id} aria-label={name} aria-describedby={descriptionId} disabled={visibility.locatable===false&&visibility.label!=='画布状态尚未就绪'} onClick={()=>setPendingSearchEnter({query:search,session:draftSession,recordId:r.id})}><span>{name}</span><small id={descriptionId}>{visibility.label}{!visibility.visible&&visibility.locatable!==false&&visibility.label!=='画布状态尚未就绪'?' · 临时定位':''}</small></button>;
+        return <button key={r.id} aria-label={name} aria-describedby={descriptionId} disabled={visibility.locatable===false&&visibility.label!=='画布状态尚未就绪'} onClick={()=>queueSearchResult(r.id)}><span>{name}</span><small id={descriptionId}>{visibility.label}{!visibility.visible&&visibility.locatable!==false&&visibility.label!=='画布状态尚未就绪'?' · 临时定位':''}</small></button>;
       })}</div>}
         <div inert={spatialProjectionPending?true:undefined}>{mode==='explore'&&!layerEditorOpen&&<VisibleRelationFinder choices={visibleRelationChoices} onChoose={openFinderRelation}/>}
         {reveal&&<div className="temporary-reveal" role="status"><span>临时定位：{getName(snapshot?.records.get(reveal.recordId),ws?.presentation)}</span><button type="button" onClick={endReveal}>返回原视图</button></div>}
