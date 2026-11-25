@@ -3426,7 +3426,7 @@ function App(){
           const preview=await previewContextVersionRestore(baseline,operation);
           if(latestWorkspace.current!==current||cacheKeyRef.current!==key)throw Error('项目已变化，请重新预览。');
           if(!preview.canCommit)throw Error(preview.blockers.join('；'));
-          return {operation:{...operation,expectedPreviewSha256:preview.previewSha256},mappings:preview.mappings};
+          return {operation:{...operation,expectedPreviewSha256:preview.previewSha256},mappingGroups:preview.mappingGroups};
         }:undefined} onConfirmRestore={usesUnifiedHistory(ws)?async operation=>{
           await liveQueue.current;const current=latestWorkspace.current;
           if(!current||!usesUnifiedHistory(current)||draftSession!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已变化，请重新预览。');

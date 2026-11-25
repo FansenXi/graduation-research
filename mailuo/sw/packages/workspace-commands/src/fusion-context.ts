@@ -1,7 +1,7 @@
 import {prepareContextCommit} from './index.js';
 import {decodeWorkspaceV3} from '../../package-io/src/index.js';
 import {sameValue} from './value-equality.js';
-import {readFusionAliases} from './fusion-alias.js';
+import {readFusionAliases,type FusionIdentityDescription} from './fusion-alias.js';
 
 type Obj=Record<string,any>;
 const object=(x:unknown):x is Obj=>!!x&&typeof x==='object'&&!Array.isArray(x);
@@ -9,6 +9,38 @@ const clone=structuredClone;
 const validId=(x:unknown):x is string=>typeof x==='string'&&!!x.trim();
 
 export type ContextRemap={path:string;from:string;to:string};
+export interface ContextRestoreMappingGroup {from:string;to:string;source:FusionIdentityDescription;impacts:{path:string;label:string}[]}
+
+function impactLabel(document:Obj,path:string):string{
+  if(path.startsWith('context.focusRecordIds'))return '专题关联对象';
+  if(path.startsWith('context.activityRecordIds'))return '专题活动对象';
+  if(path.startsWith('context.macroAnchorIds'))return '专题返回区域';
+  const match=/^(memberships|anchors|claims)\[(\d+)\](.*)$/.exec(path);
+  if(!match)return '专题对象';
+  const index=Number(match[2]),part=match[3]??'';
+  if(match[1]==='memberships'){
+    const member=document.memberships[index],section=document.sections.find((s:Obj)=>s.id===member.sectionId);
+    return `成员 ${index+1} · ${section?.label??'未命名单元'} · ${member.role||'未填写角色'}`;
+  }
+  if(match[1]==='anchors'){
+    const anchor=document.anchors[index],basis=anchor.basis==='historical_relation'?'历史关系':anchor.basis==='view_navigation'?'视图导航':'研究者定义';
+    return `锚点 ${index+1} · ${basis}${anchor.reason?' · '+anchor.reason:''} · ${part.includes('macroRecordId')?'返回区域':'对象'}`;
+  }
+  const claim=document.claims[index],statement=typeof claim.statement==='string'?claim.statement.trim():'';
+  return `主张 ${index+1}${statement?' · '+statement:''} · ${part.includes('activityIds')?'活动对象':'对象'}`;
+}
+
+function groupContextMappings(document:Obj,workspace:Obj,mappings:ContextRemap[]):ContextRestoreMappingGroup[]{
+  const aliases=readFusionAliases(workspace.mailuoRecordFusionAliases),groups:ContextRestoreMappingGroup[]=[],byKey=new Map<string,ContextRestoreMappingGroup>();
+  for(const mapping of mappings){
+    const key=JSON.stringify([mapping.from,mapping.to]);let group=byKey.get(key);
+    if(!group){const alias=aliases.find(x=>x.from===mapping.from);if(!alias)throw Error('融合前对象资料不存在。');
+      group={from:mapping.from,to:mapping.to,source:clone(alias.source),impacts:[]};byKey.set(key,group);groups.push(group);}
+    const label=impactLabel(document,mapping.path);
+    if(!group.impacts.some(i=>i.label===label))group.impacts.push({path:mapping.path,label});
+  }
+  return groups;
+}
 /** Only declared record-reference locations are transformed. */
 export function remapContextDocument(document:Obj,resolve:(id:string,path:string)=>string):{document:Obj;changes:ContextRemap[]}{
   const d=clone(document),changes:ContextRemap[]=[];
@@ -28,10 +60,13 @@ export function resolveContextAliases(document:Obj,workspace:Obj):{document:Obj;
   const aliases=readFusionAliases(workspace.mailuoRecordFusionAliases),edges=new Map(aliases.map(x=>[x.from,x.to]));
   const records=new Set((workspace.records??[]).map((r:Obj)=>r.id));
   return remapContextDocument(document,(id)=>{
-    if(records.has(id)){if(edges.has(id))throw Error(`专题引用的对象 ${id} 同时是现存身份及融合前身份，无法确定目标。`);return id;}
+    const source=aliases.find(alias=>alias.from===id),label=source?.source.name.trim()||'未命名对象';
+    const display=source?.source.display,position=display?.position?`（${display.position.x}, ${display.position.y}）`:'';
+    const identity=`历史对象「${label}」${display?`（融合前显示：${display.viewName} · ${display.layerName}${position}）`:''}`;
+    if(records.has(id)){if(edges.has(id))throw Error(`${identity}的身份标识已被当前对象占用，无法确定恢复目标。`);return id;}
     let current=id;const seen=new Set<string>();
-    while(edges.has(current)){if(seen.has(current))throw Error(`专题对象 ${id} 的融合身份存在循环。`);seen.add(current);current=edges.get(current)!;}
-    if(current===id||!records.has(current))throw Error(`专题引用的对象 ${id} 已不存在，且没有可确认的融合目标。`);
+    while(edges.has(current)){if(seen.has(current))throw Error(`${identity}的融合身份存在循环。`);seen.add(current);current=edges.get(current)!;}
+    if(current===id||!records.has(current))throw Error(source?`${identity}已不存在，且没有可确认的融合目标。`:`历史专题引用的对象已不存在，且没有可确认的融合目标（对象标识：${id}）。`);
     return current;
   });
 }
@@ -52,13 +87,13 @@ export async function previewContextVersionRestore(input:unknown,operation:Resto
   await decodeWorkspaceV3(JSON.stringify(captured));
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['mailuo-context-restore',1,captured,intent])));
   const previewSha256=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
-  const candidate=clone(captured),blockers:string[]=[];let mappings:ContextRemap[]=[];
+  const candidate=clone(captured),blockers:string[]=[];let mappings:ContextRemap[]=[],mappingGroups:ContextRestoreMappingGroup[]=[];
   if(op.expectedPreviewSha256&&op.expectedPreviewSha256!==previewSha256)blockers.push('工作区或恢复选择已变化，请重新预览。');
   try{
     const archived=(candidate.contextVersions??[]).filter((d:Obj)=>d.context.id===op.contextId&&d.context.version===op.version);
     const current=(candidate.contexts??[]).find((d:Obj)=>d.context.id===op.contextId);
     if(archived.length!==1||!current)throw Error('专题或指定版本已不存在，无法恢复。');
-    const result=resolveContextAliases(archived[0],candidate);mappings=result.changes;
+    const result=resolveContextAliases(archived[0],candidate);mappings=result.changes;mappingGroups=groupContextMappings(archived[0],candidate,mappings);
     const versions=(candidate.contextVersions??[]).filter((d:Obj)=>d.context.id===op.contextId);
     const prior=[current,...versions].sort((a:Obj,b:Obj)=>b.context.version-a.context.version)[0];
     const revision=prior.context.version+1;
@@ -68,5 +103,5 @@ export async function previewContextVersionRestore(input:unknown,operation:Resto
     await decodeWorkspaceV3(JSON.stringify(candidate));
   }catch(error){blockers.push(error instanceof Error?error.message:String(error));}
   if(!sameValue(input,captured)||!sameValue(operation,op))throw Error('恢复预览期间输入已变化。');
-  return {operation:op,previewSha256,mappings,blockers,canCommit:!blockers.length,candidate};
+  return {operation:op,previewSha256,mappings,mappingGroups,blockers,canCommit:!blockers.length,candidate};
 }

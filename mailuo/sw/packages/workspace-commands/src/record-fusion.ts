@@ -7,7 +7,8 @@ import {sameValue} from './value-equality.js';
 import {requireJsonValue} from './versioned-batch.js';
 import {readRecordSeparation} from './record-separation.js';
 import {commitContextSet,remapContextDocument} from './fusion-context.js';
-import {addFusionAlias} from './fusion-alias.js';
+import {addFusionAlias,describeFusionRecord} from './fusion-alias.js';
+import {resolvePresentation} from '../../presentation-engine/src/index.js';
 
 type Json = Record<string,any>;
 const object=(v:unknown):v is Json=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -165,7 +166,13 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
   const afterGraph=decoded.editor.snapshot;
   candidate.records=raw.records.filter((r:Json)=>r.id!==remove.id).map((r:Json)=>copy(afterGraph.records.get(r.id)??r));
   candidate.relations=raw.relations.map((r:Json)=>copy(afterGraph.relations.get(r.id)??r));
-  try{addFusionAlias(candidate,remove.id,keep.id);}catch(error){block('fusion-alias',String(error),'workspace.mailuoRecordFusionAliases');}
+  try{
+    const presentation=resolvePresentation(decoded.editor.schema.toJSON(),view),description=describeFusionRecord(remove,type,presentation);
+    const sourceDisplay=nodes.find(n=>n!.entityId===remove.id)!;
+    const layer=config.config.layers.find(l=>l.id===sourceDisplay.layerId);
+    addFusionAlias(candidate,remove.id,keep.id,{...description,
+      display:{viewName:typeof view.label==='string'&&view.label.trim()?view.label.trim():'未命名视图',layerName:layer?.name?.trim()||'未命名图层',position:sourceDisplay.position?{x:sourceDisplay.position.x,y:sourceDisplay.position.y}:null}});
+  }catch(error){block('fusion-alias',String(error),'workspace.mailuoRecordFusionAliases');}
   const usedActivity=new Set<string>();
   try{
     const next=(raw.contexts??[]).map((original:Json)=>{
@@ -177,13 +184,29 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
       const kinds=[...new Set(original.memberships.filter((m:Json)=>['record','activity'].includes(m.subject.kind)&&[keep.id,remove.id].includes(m.subject.id)).map((m:Json)=>m.subject.kind))];
       const conflicting=mentionsKeep&&(flags[0]!==flags[1]||kinds.length>1);
       const choice=op.contextActivityChoices?.find(c=>c.contextId===contextId);
-      contextImpacts.push({contextId,changes:result.changes,activity:{keep:flags[0],remove:flags[1],kinds,choice:choice?.kind??null}});
+      const names=new Map([keep,remove].map(record=>[record.id,describeFusionRecord(record,type,resolvePresentation(decoded.editor.schema.toJSON(),view)).name||'未命名对象']));
+      const occurrences=[
+        ...original.memberships.filter((m:Json)=>['record','activity'].includes(m.subject.kind)&&[keep.id,remove.id].includes(m.subject.id)).map((m:Json)=>({
+          resource:'membership',id:m.id,recordId:m.subject.id,object:m.subject.id===keep.id?'keep':'remove',recordName:names.get(m.subject.id),beforeKind:m.subject.kind,section:original.sections.find((s:Json)=>s.id===m.sectionId)?.label??'未命名单元',role:m.role})),
+        ...original.anchors.filter((a:Json)=>['record','activity'].includes(a.subject.kind)&&[keep.id,remove.id].includes(a.subject.id)).map((a:Json)=>({
+          resource:'anchor',id:a.id,recordId:a.subject.id,object:a.subject.id===keep.id?'keep':'remove',recordName:names.get(a.subject.id),beforeKind:a.subject.kind,basis:a.basis,reason:a.reason??''})),
+      ];
+      const kindLabel=(kind:string)=>kind==='activity'?'活动对象':'普通对象';
+      const kindChanges=(kind:'record'|'activity')=>occurrences.filter(x=>x.beforeKind!==kind).map(x=>{
+        const owner=x.object==='keep'?'保留对象':'被并入对象';
+        const scope=x.resource==='membership'?`单元「${x.section}」的成员（${x.role||'未填写角色'}）`:
+          `锚点（${x.basis==='historical_relation'?'历史关系':x.basis==='view_navigation'?'视图导航':'研究者定义'}${x.reason?' · '+x.reason:''}）`;
+        return {...x,afterKind:kind,summary:`${scope}：${owner}「${x.recordName}」从${kindLabel(x.beforeKind)}改为${kindLabel(kind)}`};
+      });
+      contextImpacts.push({contextId,contextLabel:original.context.label,changes:result.changes,activity:{keep:flags[0],remove:flags[1],kinds,choice:choice?.kind??null,
+        occurrences,options:conflicting?{record:{resultIsActivity:false,kindChanges:kindChanges('record')},activity:{resultIsActivity:true,kindChanges:kindChanges('activity')}}:null}});
       if(conflicting){
         if(!choice)block('context-activity-choice','专题中两个对象的活动标记不同，请明确选择融合后的状态。',contextId);
         else{
           usedActivity.add(contextId);
-          next.context.activityRecordIds=next.context.activityRecordIds.filter((x:string)=>x!==keep.id);
-          if(choice.kind==='activity')next.context.activityRecordIds.push(keep.id);
+          const activities=next.context.activityRecordIds??[];
+          if(choice.kind==='record')next.context.activityRecordIds=activities.filter((x:string)=>x!==keep.id);
+          else if(!activities.includes(keep.id))next.context.activityRecordIds=[...activities,keep.id];
           for(const m of next.memberships)if(['record','activity'].includes(m.subject.kind)&&m.subject.id===keep.id)m.subject.kind=choice.kind;
           for(const a of next.anchors)if(['record','activity'].includes(a.subject.kind)&&a.subject.id===keep.id)a.subject.kind=choice.kind;
         }
@@ -194,7 +217,7 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
       const versions=(raw.contextVersions??[]).filter((x:Json)=>x.context.id===contextId);
       const revision=Math.max(original.context.version,...versions.map((x:Json)=>x.context.version))+1;
       const prior=[original,...versions].sort((a:Json,b:Json)=>b.context.version-a.context.version)[0];
-      Object.assign(next.context,{version:revision,updatedAt:op.contextTimestamp,revisionHistory:[...prior.context.revisionHistory,{revision,author:next.context.author,at:op.contextTimestamp,summary:`融合对象 ${remove.id} → ${keep.id}`,ops:1}]});
+      Object.assign(next.context,{version:revision,updatedAt:op.contextTimestamp,revisionHistory:[...prior.context.revisionHistory,{revision,author:next.context.author,at:op.contextTimestamp,summary:'融合对象并更新专题引用',ops:1}]});
       return next;
     });
     for(const choice of op.contextActivityChoices??[])if(!usedActivity.has(choice.contextId))block('context-activity-choice','活动状态选择未对应需要处理的专题。',choice.contextId);

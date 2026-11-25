@@ -43,7 +43,7 @@ test('known structural keys do not become references in fusion or linked node de
   for(const id of ['x','y','id','fields','roles','position','nodeDisplays','layerId','participantId','format','version','records','views','sourceId',
     'formatVersion','schema','recordTypes','relationTypes','schemaVersion','typeId','revision','name','label','node','edge','style','displays','relationId','branches',
     'nodeDisplayId','visible','layers','title','pages','pageId','locator','target','kind','status','history','originalLocator','range','start','end','excerpt',
-    'mailuoRecordSeparation','pairs','mailuoEditorPreferences','schemaDropReminderDisabled','mailuoFieldSources','fieldId','sourceIds','l:one','l:two','person','letter','sender','reader','v:one','s:one','n:y','d:letter','s:common']){
+    'mailuoRecordSeparation','pairs','mailuoEditorPreferences','schemaDropReminderDisabled','mailuoFieldSources','fieldId','sourceIds','mailuoRecordFusionAliases','aliases','from','to','source','display','typeLabel','viewName','layerName','l:one','l:two','person','letter','sender','reader','v:one','s:one','n:y','d:letter','s:common']){
     const input=renamed(id);input.views[0].authoredStyles.node.defaults={labels:{detail:{fields:[{fieldId:'name',fallback:'x'}]}}};
     input.mailuoEditorPreferences={format:'mailuo-editor-preferences',version:1,schemaDropReminderDisabled:true};
     const before=copy(input),plan=await C.previewRecordFusion(input,fusion);

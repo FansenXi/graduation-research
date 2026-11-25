@@ -5,7 +5,9 @@ import type {Position} from '../../../packages/layout-engine/src/index.js';
 import type {SourceEntity,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import type {ReferenceOption} from './ReferenceSelect';
 import {isSubmitEnter} from './keyboard-submit';
-import type {RestoreContextVersionOperation,ContextRemap} from '../../../packages/workspace-commands/src/index.js';
+import type {RestoreContextVersionOperation,ContextRestoreMappingGroup} from '../../../packages/workspace-commands/src/index.js';
+import {describeFusionRecord} from '../../../packages/workspace-commands/src/index.js';
+import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 
 type Props={
   workspace:Workspace;
@@ -18,7 +20,7 @@ type Props={
   activeViewId?:string;
   onChooseView?:(id:string)=>void;
   onSave:(documents:ResearchContextDocument[])=>Promise<void>;
-  onPreviewRestore?:(contextId:string,version:number)=>Promise<{operation:RestoreContextVersionOperation;mappings:ContextRemap[]}>;
+  onPreviewRestore?:(contextId:string,version:number)=>Promise<{operation:RestoreContextVersionOperation;mappingGroups:ContextRestoreMappingGroup[]}>;
   onConfirmRestore?:(operation:RestoreContextVersionOperation)=>Promise<void>;
   onLive?:(document:ResearchContextDocument,groupId:string)=>Promise<void>;
   onLivePin?:(groupId:string,cancel:boolean,build:(base:ViewDefinition)=>Promise<WorkspaceViewEdit>)=>Promise<void>;
@@ -45,18 +47,6 @@ type Props={
 type ContextLayout={algorithm:string;positions:Record<string,Position>;fixed?:Record<string,Position>};
 type LayoutSemanticPolicy={overviewTiers?:string[];granularityField?:string};
 
-function restoreReferenceLabel(path:string):string{
-  if(path.startsWith('context.focusRecordIds'))return '专题关联对象';
-  if(path.startsWith('context.activityRecordIds'))return '专题活动对象';
-  if(path.startsWith('context.macroAnchorIds'))return '专题返回区域';
-  const match=/^(memberships|anchors|claims)\[(\d+)\](.*)$/.exec(path);
-  if(!match)return '专题对象';
-  const n=Number(match[2])+1,part=match[3]??'';
-  if(match[1]==='memberships')return `第 ${n} 个成员`;
-  if(match[1]==='anchors')return `第 ${n} 个锚点的${part.includes('macroRecordId')?'返回区域':'对象'}`;
-  return `第 ${n} 条主张的${part.includes('activityIds')?'活动对象':'对象'}`;
-}
-
 const sourceLevelLabels=new Map([
   ['bibliography','参考书目'],['catalogue_summary','目录摘要'],['transcription','史料抄录'],
 ]);
@@ -72,7 +62,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   const draftBaseline=useRef<string|undefined>(undefined);
   const draftOwner=useRef<{id:string;label:string}|undefined>(undefined);
   const [error,setError]=useState('');
-  const [restorePreview,setRestorePreview]=useState<{operation:RestoreContextVersionOperation;mappings:ContextRemap[]}>();
+  const [restorePreview,setRestorePreview]=useState<{operation:RestoreContextVersionOperation;mappingGroups:ContextRestoreMappingGroup[]}>();
   const [saving,setSaving]=useState(false);
   const saveInFlight=useRef(false);
   const [structured,setStructured]=useState<ResearchContextDocument>();
@@ -581,12 +571,33 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
             <span>版本 {item.context.version} · {item.context.label}</span>{' '}
             <button disabled={saving} onClick={()=>{if(!onPreviewRestore){void save(item);return;}setSaving(true);setError('');void (async()=>{
               const preview=await onPreviewRestore(item.context.id,item.context.version);
-              if(preview.mappings.length){setRestorePreview(preview);return;}
+              if(preview.mappingGroups.length){setRestorePreview(preview);return;}
               if(!onConfirmRestore)throw Error('专题版本恢复不可用。');await onConfirmRestore(preview.operation);
             })().catch(e=>setError(String(e))).finally(()=>setSaving(false));}}>恢复版本 {item.context.version} 为新版本</button>
           </div>)}
         {restorePreview&&<div role="status"><p>恢复版本 {restorePreview.operation.version} 为新版本</p>
-          {restorePreview.mappings.length?<><p>历史版本中的对象会按已记录的融合身份改接：</p><ul>{restorePreview.mappings.map((m,i)=><li key={i}>{restoreReferenceLabel(m.path)}：{m.from} → {m.to}</li>)}</ul></>:<p>历史版本无需改接对象。</p>}
+          {restorePreview.mappingGroups.length?<><p>历史版本中的对象会按已记录的融合身份改接：</p><ul>{restorePreview.mappingGroups.map(group=>{
+            const name=group.source.name.trim()||'未命名对象',same=restorePreview.mappingGroups.filter(item=>(item.source.name.trim()||'未命名对象')===name),ordinal=same.findIndex(item=>item.from===group.from)+1;
+            const location=group.source.display,position=location.position?`（${location.position.x}, ${location.position.y}）`:'';
+            const target=snapshot.records.get(group.to),targetInfo=target&&describeFusionRecord(target,workspace.editor.schema.getRecordType(target.typeId),workspace.presentation);
+            const targetName=targetInfo?.name.trim()||'未命名对象';
+            const peers=[...snapshot.records.values()].filter(item=>(describeFusionRecord(item,workspace.editor.schema.getRecordType(item.typeId),workspace.presentation).name.trim()||'未命名对象')===targetName);
+            const targetOrdinal=peers.length>1?` ${peers.findIndex(item=>item.id===group.to)+1}`:'';
+            const targetLocations=workspace.viewEditors.flatMap((editor,index)=>{
+              const view=editor.view,inspected=inspectAuthoredDisplay(view);if(inspected.status!=='authored')return [];
+              const viewName=typeof view.label==='string'&&view.label.trim()?view.label.trim():`视图 ${index+1}`;
+              return inspected.config.nodeDisplays.filter(item=>item.entityId===group.to).map(item=>{
+                const layer=inspected.config.layers.find(value=>value.id===item.layerId),point=item.position?`（${item.position.x}, ${item.position.y}）`:'';
+                return `${viewName} · ${layer?.name||'未命名图层'}${point}`;
+              });
+            });
+            return <li key={JSON.stringify([group.from,group.to])}>
+              <p>「{name}」<span>（{group.source.typeLabel} · 融合前对象{same.length>1?` ${ordinal}`:''}）</span> → 「{targetName}」（{targetInfo?.typeLabel??'对象'} · 当前对象{targetOrdinal}）</p>
+              <p>融合前显示：{location.viewName} · {location.layerName}{position}</p>
+              <p>当前显示：{targetLocations.length?targetLocations.join('；'):'暂无显示'}</p>
+              <p>受影响：</p><ul>{group.impacts.map(item=><li key={item.path}>{item.label}</li>)}</ul>
+            </li>;
+          })}</ul></>:<p>历史版本无需改接对象。</p>}
           <button disabled={saving||!onConfirmRestore} onClick={()=>{if(!onConfirmRestore)return;setSaving(true);void onConfirmRestore(restorePreview.operation).then(()=>{setRestorePreview(undefined);setError('');}).catch(e=>setError(String(e))).finally(()=>setSaving(false));}}>确认恢复</button>
           <button disabled={saving} onClick={()=>setRestorePreview(undefined)}>取消恢复</button>
         </div>}

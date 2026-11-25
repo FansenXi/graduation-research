@@ -104,7 +104,7 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
       const ext=candidate.mailuoRecordSeparation;
       return object(ext)&&ext.format==='mailuo-record-separation'&&ext.version===1;
     }
-    if(/^mailuoRecordFusionAliases\/(?:format|version|aliases|aliases\/\d+\/(?:from|to))$/.test(s)){
+    if(/^mailuoRecordFusionAliases\/(?:format|version|aliases|aliases\/\d+\/(?:from|to|source)|aliases\/\d+\/source\/(?:name|typeLabel|display)|aliases\/\d+\/source\/display\/(?:viewName|layerName|position)|aliases\/\d+\/source\/display\/position\/(?:x|y))$/.test(s)){
       try{if(candidate.mailuoRecordFusionAliases===undefined)return false;readFusionAliases(candidate.mailuoRecordFusionAliases);return true;}catch{return false;}
     }
     if(/^mailuoEditorPreferences\/(?:format|version|schemaDropReminderDisabled)$/.test(s)){
@@ -183,6 +183,9 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
       try{const entries=readFusionAliases(candidate.mailuoRecordFusionAliases),entry=entries[Number(path[2])];
         if(entry&&entry[path[3] as 'from'|'to']===id)return true;
       }catch{/* malformed mapping is an opaque reference */}
+    }
+    if(!isKey&&/^mailuoRecordFusionAliases\/aliases\/\d+\/source\/(?:name|typeLabel|display\/(?:viewName|layerName))$/.test(scopedPath)){
+      try{readFusionAliases(candidate.mailuoRecordFusionAliases);return true;}catch{/* malformed mapping is an opaque reference */}
     }
     if(isKey&&path[0]==='views'&&/^(0|[1-9]\d*)$/.test(path[1]??'')&&path[2]==='positions'&&path.length===4)return id!==deletedRecordId;
     if(!isKey&&path.length===5&&['records','relations'].includes(path[0]??'')&&path[2]==='fields'&&

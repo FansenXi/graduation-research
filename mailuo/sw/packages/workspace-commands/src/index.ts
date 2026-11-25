@@ -20,7 +20,8 @@ export {createWorkspaceHistoryApi,createInMemoryWorkspaceHistoryStore,digestHist
 export {prepareVersionedWorkspaceBatch} from './versioned-batch.js';
 export {previewRecordFusion,publicRecordFusionPreview,prepareRecordSeparation} from './record-fusion.js';
 export {previewContextVersionRestore} from './fusion-context.js';
-export type {RestoreContextVersionOperation,ContextRemap} from './fusion-context.js';
+export type {RestoreContextVersionOperation,ContextRemap,ContextRestoreMappingGroup} from './fusion-context.js';
+export {describeFusionRecord} from './fusion-alias.js';
 export type {RecordFusionOperation,RecordFusionPreview,FusionBlocker,FusionFieldValue,FusionFieldOrigin,FusionFieldSource,FusionFieldImpact,FusionSeparationEffect,FusionSeparationImpact} from './record-fusion.js';
 export type {VersionedWorkspaceBatchResult} from './versioned-batch.js';
 export {previewRelationLayerDeletion,stageRelationLayerDeletion,publicRelationLayerDeletionPreview,undoRelationLayerDeletion,redoRelationLayerDeletion} from './relation-layer-deletion.js';

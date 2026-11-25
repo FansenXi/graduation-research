@@ -48,7 +48,7 @@ test('historic restore exposes mapping, leaves archives intact, and rejects stal
  const api=C.createWorkspaceHistoryApi();let s=await api.startWorkspaceSession('context-restore',w);s=await apply(api,s,'restore',{kind:'edit',operations:[{...op,expectedPreviewSha256:r.previewSha256}]});assert.deepEqual(s.workspace,r.candidate);const after=JSON.parse(api.serializeWorkspaceSession(s));s=await apply(api,s,'undo',{kind:'undo'});assert.deepEqual(s.workspace,w);assert.deepEqual(JSON.parse(api.serializeWorkspaceSession(s)).state.future,after.state.past);s=await apply(api,s,'redo',{kind:'redo'});assert.deepEqual(s.workspace,r.candidate);
  const stale=copy(w);stale.records[0].fields.name='外部变更';await assert.rejects(C.prepareVersionedWorkspaceBatch(stale,[{...op,expectedPreviewSha256:r.previewSha256}]));
  const absent=copy(w);delete absent.mailuoRecordFusionAliases;const blocked=await C.previewContextVersionRestore(absent,op);assert.equal(blocked.canCommit,false);assert.match(blocked.blockers.join(),/没有可确认的融合目标/);assert.deepEqual(absent.contextVersions,w.contextVersions);
- const reused=copy(w);reused.records.push(copy(base.records.find(x=>x.id==='b')));const ambiguous=await C.previewContextVersionRestore(reused,op);assert.equal(ambiguous.canCommit,false);assert.match(ambiguous.blockers.join(),/同时是现存身份/);
+ const reused=copy(w);reused.records.push(copy(base.records.find(x=>x.id==='b')));const ambiguous=await C.previewContextVersionRestore(reused,op);assert.equal(ambiguous.canCommit,false);assert.match(ambiguous.blockers.join(),/历史对象「乙」.*被当前对象占用/);
  await save('restore-preview.json',{...r,candidate:undefined});await save('restore-after.json',r.candidate);
 });
 
@@ -57,7 +57,7 @@ test('successive fusions, a historic restore and undo retain exact identity mapp
  s=await apply(api,s,'first',{kind:'edit',operations:[{...operation,expectedPreviewSha256:first.previewSha256}]});
  const secondOp={type:'record.fuse',viewId:'view:one',displayIds:['da','dc'],keepRecordId:'a',keepDisplayId:'da',positionFromDisplayId:'da',styleFromDisplayId:'da',fields:{name:'甲乙丙',note:'乙备注'},branchChoices:[],contextTimestamp:'2026-11-25T11:00:00.000Z',contextActivityChoices:[{contextId:'ctx:one',kind:'activity'}]};
  const second=await C.previewRecordFusion(s.workspace,secondOp);assert.equal(second.canCommit,true,JSON.stringify(second.blockers));
- s=await apply(api,s,'second',{kind:'edit',operations:[{...secondOp,expectedPreviewSha256:second.previewSha256}]});assert.deepEqual(s.workspace.mailuoRecordFusionAliases.aliases,[{from:'b',to:'a'},{from:'c',to:'a'}]);
+ s=await apply(api,s,'second',{kind:'edit',operations:[{...secondOp,expectedPreviewSha256:second.previewSha256}]});assert.deepEqual(s.workspace.mailuoRecordFusionAliases.aliases.map(({from,to})=>({from,to})),[{from:'b',to:'a'},{from:'c',to:'a'}]);assert.deepEqual(s.workspace.mailuoRecordFusionAliases.aliases.map(x=>x.source.name),['乙','丙']);
  const restore=await C.previewContextVersionRestore(s.workspace,{type:'context.version.restore',contextId:'ctx:one',version:1,timestamp:'2026-11-25T12:00:00.000Z'});assert.equal(restore.canCommit,true,JSON.stringify(restore.blockers));assert.deepEqual([...new Set(restore.mappings.map(x=>x.from))].sort(),['b','c']);
  const two=copy(s.workspace);s=await apply(api,s,'undo-second',{kind:'undo'});assert.deepEqual(s.workspace,first.candidate);s=await apply(api,s,'undo-first',{kind:'undo'});assert.deepEqual(s.workspace,base);s=await apply(api,s,'redo-first',{kind:'redo'});s=await apply(api,s,'redo-second',{kind:'redo'});assert.deepEqual(s.workspace,two);await save('successive-workspace.json',two);
 });
@@ -77,7 +77,7 @@ test('identity chains flatten through a second surviving object and reverse clea
  const api=C.createWorkspaceHistoryApi();let s=await api.startWorkspaceSession('identity-chain',w);s=await apply(api,s,'one',{kind:'edit',operations:[{...operation,expectedPreviewSha256:first.previewSha256}]});
  const op={type:'record.fuse',viewId:'view:one',displayIds:['da','dc'],keepRecordId:'c',keepDisplayId:'dc',positionFromDisplayId:'dc',styleFromDisplayId:'dc',fields:{name:'甲乙丙',note:'乙备注'},branchChoices:[],contextTimestamp:'2026-11-25T11:00:00Z',contextActivityChoices:[{contextId:'ctx:one',kind:'activity'}]};
  const second=await C.previewRecordFusion(s.workspace,op);assert.equal(second.canCommit,true,JSON.stringify(second.blockers));s=await apply(api,s,'two',{kind:'edit',operations:[{...op,expectedPreviewSha256:second.previewSha256}]});
- assert.deepEqual(s.workspace.mailuoRecordFusionAliases.aliases,[{from:'b',to:'c'},{from:'a',to:'c'}]);const result=await C.previewContextVersionRestore(s.workspace,{type:'context.version.restore',contextId:'ctx:one',version:1,timestamp:'2026-11-25T12:00:00Z'});
+ assert.deepEqual(s.workspace.mailuoRecordFusionAliases.aliases.map(({from,to})=>({from,to})),[{from:'b',to:'c'},{from:'a',to:'c'}]);assert.deepEqual(s.workspace.mailuoRecordFusionAliases.aliases.map(x=>x.source.name),['乙','甲乙']);const result=await C.previewContextVersionRestore(s.workspace,{type:'context.version.restore',contextId:'ctx:one',version:1,timestamp:'2026-11-25T12:00:00Z'});
  assert.equal(result.canCommit,true,JSON.stringify(result.blockers));assert.ok(result.mappings.some(x=>x.from==='b'&&x.to==='c'));assert.ok(result.mappings.some(x=>x.from==='a'&&x.to==='c'));
  const twice=copy(s.workspace);s=await apply(api,s,'undo-two',{kind:'undo'});assert.deepEqual(s.workspace,first.candidate);s=await apply(api,s,'undo-one',{kind:'undo'});assert.deepEqual(s.workspace,w);s=await apply(api,s,'redo-one',{kind:'redo'});s=await apply(api,s,'redo-two',{kind:'redo'});assert.deepEqual(s.workspace,twice);await save('identity-chain.json',twice);
 });
@@ -110,4 +110,51 @@ test('author may choose ordinary-object status and independently retain the othe
  const p=await C.previewRecordFusion(base,op);assert.equal(p.canCommit,true,JSON.stringify(p.blockers));assert.deepEqual(p.candidate.contexts[0].context.activityRecordIds,[]);
  assert.deepEqual(p.candidate.contexts[0].memberships.map(m=>m.subject.kind),['record','record']);assert.equal(p.candidate.contexts[0].anchors[1].subject.kind,'record');
  assert.deepEqual(p.candidate.views[0].positions.a,{x:10,y:20});assert.deepEqual(p.candidate.views[0].contextLayouts['ctx:one'].positions.a,{x:51,y:61});assert.equal(Object.hasOwn(p.candidate.views[0].contextLayouts['ctx:one'].fixed,'a'),false);
+});
+
+test('restore groups one identity pair and exposes readable source evidence and affected context items',async()=>{
+ const p=await C.previewRecordFusion(base,operation),r=await C.previewContextVersionRestore(p.candidate,{type:'context.version.restore',contextId:'ctx:one',version:1,timestamp:'2026-11-25T14:00:00Z'});
+ assert.equal(r.canCommit,true,JSON.stringify(r.blockers));assert.ok(r.mappings.length>1);assert.equal(r.mappingGroups.length,1);const group=r.mappingGroups[0];
+ assert.deepEqual([group.from,group.to,group.source.name,group.source.typeLabel],['b','a','乙','人物']);assert.deepEqual(Object.keys(group.source).sort(),['display','name','typeLabel']);
+ assert.deepEqual(group.source.display,{viewName:'主视图',layerName:'第一层',position:{x:90,y:10}});assert.ok(group.impacts.some(i=>i.label.includes('专题关联对象')));assert.ok(group.impacts.some(i=>i.label.includes('单元')&&i.label.includes('研究对象')));assert.ok(group.impacts.some(i=>i.label.includes('锚点')));assert.ok(group.impacts.some(i=>i.label.includes('主张')));
+ assert.equal(new Set(group.impacts.map(i=>i.label)).size,group.impacts.length);await save('readable-preview.json',{mappingGroups:r.mappingGroups,mappings:r.mappings});
+});
+
+test('activity choices preview exact subject kind changes, preserving all unrelated members and anchors',async()=>{
+ const w=copy(base),doc=w.contexts[0],member=copy(doc.memberships[0]);member.id='m:c';member.subject={kind:'record',id:'c'};member.role='无关角色';doc.memberships.push(member);doc.sections[0].membershipIds.push('m:c');
+ const anchor=copy(doc.anchors[0]);anchor.id='anchor:c';anchor.subject={kind:'record',id:'c'};anchor.macroRecordId='c';anchor.reason='无关锚点';doc.anchors.push(anchor);doc.context.anchorIds.push(anchor.id);
+ const p=await C.previewRecordFusion(w,operation);assert.equal(p.canCommit,true,JSON.stringify(p.blockers));const impact=p.contextImpacts[0];assert.equal(impact.contextLabel,'专题一');
+ assert.deepEqual(impact.activity.options.activity.kindChanges.map(x=>[x.resource,x.id,x.object,x.recordName,x.beforeKind,x.afterKind]),[['membership','m:a','keep','甲','record','activity'],['anchor','anchor:a','keep','甲','record','activity']]);
+ assert.deepEqual(impact.activity.options.record.kindChanges.map(x=>[x.resource,x.id,x.beforeKind,x.afterKind]),[['membership','m:b','activity','record'],['anchor','anchor:b','activity','record']]);
+ assert.equal(impact.activity.options.activity.kindChanges[0].summary,'单元「单元」的成员（作者）：保留对象「甲」从普通对象改为活动对象');
+ assert.equal(impact.activity.options.record.kindChanges[1].summary,'锚点（研究者定义 · 保留第二锚点）：被并入对象「乙」从活动对象改为普通对象');
+ assert.equal(impact.activity.options.activity.resultIsActivity,true);assert.equal(impact.activity.options.record.resultIsActivity,false);
+ assert.deepEqual(p.candidate.contexts[0].memberships.find(m=>m.id==='m:c'),member);assert.deepEqual(p.candidate.contexts[0].anchors.find(a=>a.id==='anchor:c'),anchor);
+ await save('activity-preview.json',impact);
+});
+
+test('same-name and unnamed records retain distinct identity evidence without merging sources by title',async()=>{
+ const same=copy(base);same.records.find(r=>r.id==='a').fields.name='同名';same.records.find(r=>r.id==='b').fields.name='同名';same.sources.forEach(s=>s.title='同名来源');
+ const op={...operation,fields:{name:'同名',note:'甲备注'}},p=await C.previewRecordFusion(same,op);assert.equal(p.canCommit,true,JSON.stringify(p.blockers));
+ assert.equal(p.candidate.mailuoRecordFusionAliases.aliases[0].source.name,'同名');assert.deepEqual(p.candidate.sources,same.sources);assert.deepEqual(p.candidate.sourceVersions,same.sourceVersions);assert.deepEqual(p.candidate.records.find(r=>r.id==='a').mailuoFieldSources.fields[0].sourceIds,['src:red','src:blue']);
+ const r=await C.previewContextVersionRestore(p.candidate,{type:'context.version.restore',contextId:'ctx:one',version:1,timestamp:'2026-11-25T14:00:00Z'});assert.equal(r.canCommit,true,JSON.stringify(r.blockers));assert.equal(r.mappingGroups[0].source.name,'同名');
+ const unnamed=copy(base);unnamed.schema.recordTypes[0].fields.find(f=>f.id==='name').required=false;delete unnamed.records.find(r=>r.id==='a').fields.name;delete unnamed.records.find(r=>r.id==='b').fields.name;
+ const q=await C.previewRecordFusion(unnamed,{...operation,fields:{note:'合并说明'}});assert.equal(q.canCommit,true,JSON.stringify(q.blockers));assert.equal(q.candidate.mailuoRecordFusionAliases.aliases[0].source.name,'');assert.equal(q.candidate.mailuoRecordFusionAliases.aliases[0].source.display.position.x,90);
+});
+
+test('identity evidence is minimal and malformed or earlier trial alias formats are rejected',async()=>{
+ const p=await C.previewRecordFusion(base,operation),w=p.candidate,entry=w.mailuoRecordFusionAliases.aliases[0];assert.deepEqual(Object.keys(entry.source).sort(),['display','name','typeLabel']);assert.ok(!JSON.stringify(entry.source).includes('乙备注'));
+ const old=copy(w);old.mailuoRecordFusionAliases.version=1;const op={type:'context.version.restore',contextId:'ctx:one',version:1,timestamp:'2026-11-25T14:00:00Z'},blocked=await C.previewContextVersionRestore(old,op);assert.equal(blocked.canCommit,false);assert.match(blocked.blockers.join(),/融合身份记录格式无法识别/);assert.deepEqual(old.contextVersions,w.contextVersions);
+ const malformed=copy(w);malformed.mailuoRecordFusionAliases.aliases[0].source.hidden={ref:'a'};const restore=await C.previewContextVersionRestore(malformed,op);assert.equal(restore.canCommit,false);assert.match(restore.blockers.join(),/融合身份记录有冲突/);
+});
+
+test('activity choice preserves the relative order of unaffected activity IDs',async()=>{
+ const w=copy(base),doc=w.contexts[0];doc.context.activityRecordIds=['a','c'];doc.memberships.find(m=>m.id==='m:a').subject.kind='activity';doc.memberships.find(m=>m.id==='m:b').subject.kind='record';
+ const p=await C.previewRecordFusion(w,operation);assert.equal(p.canCommit,true,JSON.stringify(p.blockers));assert.deepEqual(p.candidate.contexts[0].context.activityRecordIds,['a','c']);
+});
+
+test('the author-visible original name is preserved in full without retaining discarded fields',async()=>{
+ const w=copy(base),longName='人物'+('甲'.repeat(350));w.records.find(r=>r.id==='b').fields.name=longName;w.records.find(r=>r.id==='b').fields.note='作者明确没有选用的完整说明';
+ const p=await C.previewRecordFusion(w,operation);assert.equal(p.canCommit,true,JSON.stringify(p.blockers));const identity=p.candidate.mailuoRecordFusionAliases.aliases[0].source;
+ assert.equal(identity.name,longName);assert.ok(!JSON.stringify(identity).includes('作者明确没有选用的完整说明'));const r=await C.previewContextVersionRestore(p.candidate,{type:'context.version.restore',contextId:'ctx:one',version:1,timestamp:'2026-11-25T15:00:00Z'});assert.equal(r.mappingGroups[0].source.name,longName);
 });
