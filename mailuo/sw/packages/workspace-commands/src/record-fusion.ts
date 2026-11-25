@@ -5,6 +5,7 @@ import {opaqueDeletionReferences} from './deletion-opaque-references.js';
 import {assertNoNewInvalidRelationBranches} from './relation-participant-edit.js';
 import {sameValue} from './value-equality.js';
 import {requireJsonValue} from './versioned-batch.js';
+import {readRecordSeparation} from './record-separation.js';
 
 type Json = Record<string,any>;
 const object=(v:unknown):v is Json=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -37,21 +38,13 @@ export interface RecordFusionPreview {
   baseline:Record<string,unknown>;candidate:Record<string,unknown>;changes:unknown[];
 }
 
-function readSeparation(value:unknown,recordIds:ReadonlySet<string>):string[][]|undefined{
-  if(value===undefined)return undefined;
-  if(!object(value)||!only(value,['format','version','pairs'])||value.format!=='mailuo-record-separation'||value.version!==1||!Array.isArray(value.pairs)||
-    value.pairs.some((p:unknown)=>!Array.isArray(p)||p.length!==2||!p.every(id)||p[0]>=p[1]||!p.every(x=>recordIds.has(x)))||
-    new Set(value.pairs.map((p:string[])=>JSON.stringify(p))).size!==value.pairs.length)throw Error('项目中的保持分开记录无法识别或对象已不存在。');
-  return copy(value.pairs);
-}
-
 /** Project-owned, unordered record pairs. This is a content operation and participates in history. */
 export function prepareRecordSeparation(raw:unknown,op:unknown):{workspace:Record<string,unknown>;changes:unknown[]} {
   if(!object(raw)||!object(op)||!only(op,['type','recordIds','separate'])||op.type!=='record.separation.set'||
     !Array.isArray(op.recordIds)||op.recordIds.length!==2||!op.recordIds.every(id)||op.recordIds[0]===op.recordIds[1]||typeof op.separate!=='boolean')throw Error('invalid record separation operation');
   const workspace=copy(raw),pair=[...op.recordIds].sort(),records=workspace.records;
   if(!Array.isArray(records)||pair.some(i=>!records.some((r:Json)=>r.id===i)))throw Error('对象已不存在。');
-  const previous=workspace.mailuoRecordSeparation,existing=readSeparation(previous,new Set(records.map((r:Json)=>r.id)));
+  const previous=workspace.mailuoRecordSeparation,existing=readRecordSeparation(previous,new Set(records.map((r:Json)=>r.id)));
   const pairs:string[][]=copy(existing??[]),at=pairs.findIndex(p=>sameValue(p,pair));
   if(op.separate&&at<0)pairs.push(pair);else if(!op.separate&&at>=0)pairs.splice(at,1);
   pairs.sort((a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:JSON.stringify(a)>JSON.stringify(b)?1:0);
@@ -89,7 +82,7 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
   const keep=records.find(r=>r!.id===op.keepRecordId)!,remove=records.find(r=>r!.id!==op.keepRecordId)!;
   let separationImpact:FusionSeparationImpact={before:[],after:[],effects:[]};
   try{
-    const previous=readSeparation(raw.mailuoRecordSeparation,new Set(graph.records.keys()));
+    const previous=readRecordSeparation(raw.mailuoRecordSeparation,new Set(graph.records.keys()));
     if(previous){
       const pairs:string[][]=[],seen=new Set<string>(),effects:FusionSeparationEffect[]=[];
       for(const pair of previous){

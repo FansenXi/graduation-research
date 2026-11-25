@@ -14,6 +14,7 @@ function archived(path:readonly string[]):boolean{
 
 /** A branch ID is scoped to a display. A role name or another branch may have the same spelling. */
 function knownBranchName(path:readonly string[],keyOccurrence:boolean):boolean{
+  if(path.some(part=>part.includes('/')))return false;
   const s=path.join('/');
   if(keyOccurrence&&/^schema\/relationTypes\/\d+\/roles\/[^/]+$/.test(s))return true;
   if(keyOccurrence&&/^relations\/\d+\/roles\/[^/]+$/.test(s))return true;
@@ -53,7 +54,123 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     const field=type.fields.find(item=>object(item)&&item.id===path[3]);
     return object(field)&&typeof field.dataType==='string'?field.dataType:undefined;
   }
+  function declaredFieldSource(path:readonly string[]):boolean{
+    const record=Array.isArray(candidate.records)?candidate.records[Number(path[1])]:undefined,ext=object(record)?record.mailuoFieldSources:undefined;
+    if(!object(record)||!object(ext)||ext.format!=='mailuo-field-sources'||ext.version!==1||!Array.isArray(ext.fields))return false;
+    const entry=ext.fields[Number(path[4])],types=object(candidate.schema)?candidate.schema.recordTypes:undefined;
+    const type=Array.isArray(types)?types.find(value=>object(value)&&value.id===record.typeId):undefined;
+    return object(entry)&&typeof entry.fieldId==='string'&&Array.isArray(entry.sourceIds)&&object(type)&&Array.isArray(type.fields)&&
+      type.fields.some(field=>object(field)&&field.id===entry.fieldId);
+  }
+  // These are property names in specific, recognized structures, not arbitrary
+  // string keys. Dynamic maps (positions, roles, fields and extensions) keep
+  // their own reference rules; a name such as "y" inside an unknown extension is
+  // therefore still examined.
+  function knownStructuralKey(path:readonly string[]):boolean{
+    const s=path.join('/'),n=(v:string|undefined)=>v!==undefined&&/^(0|[1-9]\d*)$/.test(v);
+    if(path[0]==='views'&&n(path[1])&&path[2]==='positions'&&path.length===5&&['x','y'].includes(path[4]!))return true;
+    // An opaque property can itself contain '/'; it must not impersonate a
+    // known path after joining. Dynamic map keys are handled by segment below.
+    if(path.some(part=>part.includes('/')))return false;
+    if(path.length===1)return ['format','formatVersion','id','schema','records','relations','sources','views','exchange','contexts','contextVersions','sourceVersions','citations','organization','mailuoRecordSeparation','mailuoEditorPreferences'].includes(path[0]!);
+    if(/^schema\/(?:recordTypes|relationTypes|presentation)$/.test(s)||
+      /^schema\/(?:recordTypes|relationTypes)\/\d+\/(?:id|version|label|fields)$/.test(s)||
+      /^schema\/relationTypes\/\d+\/roles$/.test(s)||
+      /^schema\/(?:recordTypes|relationTypes)\/\d+\/fields\/\d+\/(?:id|label|dataType|required|defaultValue|validation|presentation)$/.test(s)||
+      /^schema\/(?:recordTypes|relationTypes)\/\d+\/fields\/\d+\/validation\/(?:min|max|minLength|maxLength|choices)$/.test(s)||
+      /^schema\/(?:recordTypes|relationTypes)\/\d+\/fields\/\d+\/presentation\/(?:editorId|rendererId|group|order)$/.test(s)||
+      /^schema\/relationTypes\/\d+\/roles\/[^/]+\/(?:min|max|allowedTypes|label)$/.test(s))return true;
+    if(/^(?:records|relations)\/\d+\/(?:id|typeId|schemaVersion|fields|revision|legacy)$/.test(s)||
+      /^records\/\d+\/mailuoFieldSources$/.test(s)||/^relations\/\d+\/(?:roles|mailuoRelationCompletion)$/.test(s)||
+      /^relations\/\d+\/mailuoRelationCompletion\/(?:format|version|status|missing)$/.test(s)||
+      /^relations\/\d+\/mailuoRelationCompletion\/missing\/\d+\/(?:role|minimum|actual)$/.test(s))return true;
+    if(/^records\/\d+\/mailuoFieldSources\//.test(s)){
+      const records=candidate.records,record=Array.isArray(records)?records[Number(path[1])]:undefined,ext=object(record)?record.mailuoFieldSources:undefined;
+      if(object(ext)&&ext.format==='mailuo-field-sources'&&ext.version===1&&
+        (/^records\/\d+\/mailuoFieldSources\/(?:format|version|fields)$/.test(s)||
+         /^records\/\d+\/mailuoFieldSources\/fields\/\d+\/(?:fieldId|sourceIds)$/.test(s)&&declaredFieldSource(path)))return true;
+    }
+    if(/^sources\/\d+\/(?:id|title|note|date|evidence_level|url|uri|archive_id)$/.test(s)||
+      /^sourceVersions\/\d+\/(?:sourceId|versionId|label|pages)$/.test(s)||
+      /^sourceVersions\/\d+\/pages\/\d+\/(?:pageId|text)$/.test(s)||
+      /^citations\/\d+\/(?:id|target|locator|originalLocator|history|status)$/.test(s)||
+      /^citations\/\d+\/target\/(?:kind|id)$/.test(s)||
+      /^citations\/\d+\/(?:locator|originalLocator|history\/\d+)\/(?:sourceId|versionId|pageId|range|excerpt)$/.test(s)||
+      /^citations\/\d+\/(?:locator|originalLocator|history\/\d+)\/range\/(?:start|end)$/.test(s)||
+      /^exchange\/(?:format|version|origin|directory|displacedRoot)$/.test(s))return true;
+    if(/^mailuoRecordSeparation\/(?:format|version|pairs)$/.test(s)){
+      const ext=candidate.mailuoRecordSeparation;
+      return object(ext)&&ext.format==='mailuo-record-separation'&&ext.version===1;
+    }
+    if(/^mailuoEditorPreferences\/(?:format|version|schemaDropReminderDisabled)$/.test(s)){
+      const ext=candidate.mailuoEditorPreferences;
+      return object(ext)&&ext.format==='mailuo-editor-preferences'&&ext.version===1;
+    }
+    if(path[0]==='organization'&&object(candidate.organization)&&Array.isArray(candidate.organization.lineages)){
+      return /^organization\/(?:version|lineages)$/.test(s)||
+        /^organization\/lineages\/\d+\/(?:id|label|skeletonIds|baseRelationIds|steps|provenance|coverageGaps)$/.test(s)||
+        /^organization\/lineages\/\d+\/steps\/\d+\/(?:recordId|role|baseRelationId|order|placement|relationIds|provenance|coverageGaps)$/.test(s)||
+        /^organization\/lineages\/\d+\/(?:provenance|steps\/\d+\/provenance)\/\d+\/(?:sourceId|claim)$/.test(s);
+    }
+    if(path[0]==='contexts'&&n(path[1])){
+      const document=Array.isArray(candidate.contexts)?candidate.contexts[Number(path[1])]:undefined;
+      if(!object(document)||document.format!=='mailuo-research-context'||document.formatVersion!=='0.1')return false;
+      return /^contexts\/\d+\/(?:format|formatVersion|context|sections|memberships|claims|anchors|paths|views|episodes)$/.test(s)||
+        /^contexts\/\d+\/context\/(?:id|typeId|label|description|scope|focusRecordIds|activityRecordIds|claimIds|sourceIds|sectionIds|pathIds|anchorIds|viewIds|macroAnchorIds|status|author|version|createdAt|updatedAt|revisionHistory|provenance|coverageGaps)$/.test(s)||
+        /^contexts\/\d+\/context\/scope\/(?:timeRange|regions|keywords)$/.test(s)||
+        /^contexts\/\d+\/context\/revisionHistory\/\d+\/(?:revision|author|at|summary|ops)$/.test(s)||
+        /^contexts\/\d+\/sections\/\d+\/(?:id|contextId|typeId|label|description|order|parentSectionId|membershipIds|pathIds|coverageGaps)$/.test(s)||
+        /^contexts\/\d+\/memberships\/\d+\/(?:id|contextId|sectionId|subject|role|reason|order|status|provenance|addedBy|addedAt)$/.test(s)||
+        /^contexts\/\d+\/claims\/\d+\/(?:id|contextId|subjectIds|activityIds|statement|evidence|interpretation|reviewStatus|author|createdAt|provenance)$/.test(s)||
+        /^contexts\/\d+\/anchors\/\d+\/(?:id|contextId|subject|macroRecordId|basis|relationIds|reason|weight|status|provenance)$/.test(s)||
+        /^contexts\/\d+\/paths\/\d+\/(?:id|contextId|label|steps|order|provenance)$/.test(s)||
+        /^contexts\/\d+\/views\/\d+\/(?:id|contextId|label|level|visibleSectionIds|visibleMembershipIds|layoutHints)$/.test(s)||
+        /^contexts\/\d+\/episodes\/\d+\/(?:id|sectionId|label|question|membershipIds|claimIds)$/.test(s)||
+        /^contexts\/\d+\/(?:memberships|anchors)\/\d+\/subject\/(?:kind|id)$/.test(s)||
+        /^contexts\/\d+\/claims\/\d+\/evidence\/(?:sourceIds|relationIds|note)$/.test(s)||
+        /^contexts\/\d+\/paths\/\d+\/steps\/\d+\/(?:sectionId|membershipId|note)$/.test(s)||
+        /^contexts\/\d+\/(?:context|(?:sections|memberships|claims|anchors|paths|views|episodes)\/\d+)\/provenance\/\d+\/(?:kind|id|note)$/.test(s);
+    }
+    if(path[0]!=='views'||!n(path[1]))return false;
+    if(path.length===3&&['id','label','positions','authoredDisplay','authoredStyles','spatial','semanticProjection','crossScaleAnchors'].includes(path[2]!))return true;
+    const view=Array.isArray(candidate.views)?candidate.views[Number(path[1])]:undefined;
+    if(!object(view))return false;
+    if(path[2]==='authoredDisplay'){
+      const config=view.authoredDisplay;if(!object(config)||config.format!=='mailuo-authored-display'||config.version!==1)return false;
+      if(/^views\/\d+\/authoredDisplay\/layers\/\d+\/mailuoLayerDepth\/(?:format|version|depth)$/.test(s)){
+        const layer=Array.isArray(config.layers)?config.layers[Number(path[4])]:undefined,depth=object(layer)?layer.mailuoLayerDepth:undefined;
+        return object(depth)&&depth.format==='mailuo-authored-layer-depth'&&depth.version===1;
+      }
+      return /^views\/\d+\/authoredDisplay\/(?:format|version|layers|nodeDisplays|relationDisplays|transitions)$/.test(s)||
+        /^views\/\d+\/authoredDisplay\/layers\/\d+\/(?:id|name|visible|mailuoLayerDepth)$/.test(s)||
+        /^views\/\d+\/authoredDisplay\/nodeDisplays\/\d+\/(?:id|entityId|layerId|position|fixed)$/.test(s)||
+        /^views\/\d+\/authoredDisplay\/nodeDisplays\/\d+\/position\/(?:x|y)$/.test(s)||
+        /^views\/\d+\/authoredDisplay\/relationDisplays\/\d+\/(?:id|relationId|layerId|branches)$/.test(s)||
+        /^views\/\d+\/authoredDisplay\/relationDisplays\/\d+\/branches\/\d+\/(?:id|role|participantId|nodeDisplayId)$/.test(s)||
+        /^views\/\d+\/authoredDisplay\/transitions\/\d+\/(?:id|upperNodeDisplayId|lowerNodeDisplayId)$/.test(s);
+    }
+    if(path[2]==='authoredStyles'){
+      const config=view.authoredStyles;if(!object(config)||config.format!=='mailuo-authored-styles'||config.version!==1)return false;
+      return /^views\/\d+\/authoredStyles\/(?:format|version|node|edge)$/.test(s)||
+        /^views\/\d+\/authoredStyles\/(?:node|edge)\/(?:defaults|layers|rules|displays)$/.test(s)||
+        /^views\/\d+\/authoredStyles\/(?:node|edge)\/layers\/\d+\/(?:layerId|style)$/.test(s)||
+        /^views\/\d+\/authoredStyles\/(?:node|edge)\/rules\/\d+\/(?:id|priority|match|style)$/.test(s)||
+        /^views\/\d+\/authoredStyles\/(?:node|edge)\/rules\/\d+\/match\/(?:layerId|typeId|field)$/.test(s)||
+        /^views\/\d+\/authoredStyles\/(?:node|edge)\/rules\/\d+\/match\/field\/(?:fieldId|equals)$/.test(s)||
+        /^views\/\d+\/authoredStyles\/node\/displays\/\d+\/(?:nodeDisplayId|style)$/.test(s)||
+        /^views\/\d+\/authoredStyles\/edge\/displays\/\d+\/(?:displayId|style|branches)$/.test(s)||
+        /^views\/\d+\/authoredStyles\/edge\/displays\/\d+\/branches\/\d+\/(?:branchId|style)$/.test(s)||
+        /^views\/\d+\/authoredStyles\/node\/(?:defaults|layers\/\d+\/style|rules\/\d+\/style|displays\/\d+\/style)\/(?:shape|fill|stroke|labels)$/.test(s)||
+        /^views\/\d+\/authoredStyles\/edge\/(?:defaults|layers\/\d+\/style|rules\/\d+\/style|displays\/\d+\/style|displays\/\d+\/branches\/\d+\/style)\/(?:line|widthPx|color|lightness|opacity|name|direction|roleLabels)$/.test(s)||
+        /^views\/\d+\/authoredStyles\/edge\/(?:defaults|layers\/\d+\/style|rules\/\d+\/style|displays\/\d+\/style|displays\/\d+\/branches\/\d+\/style)\/(?:widthPx\/(?:fieldId|domain|rangePx|fallback)|direction\/(?:fromRole|toRole))$/.test(s)||
+        /^views\/\d+\/authoredStyles\/node\/(?:defaults|layers\/\d+\/style|rules\/\d+\/style|displays\/\d+\/style)\/labels\/(?:overview|detail|selected)(?:\/(?:fields|separator|fallback)|\/fields\/\d+\/(?:fieldId|fallback))?$/.test(s);
+    }
+    return false;
+  }
   function knownTextOrScopedIdentity(path:readonly string[],isKey:boolean,id:string):boolean{
+    if(isKey&&knownStructuralKey(path))return true;
+    const scopedPath=path.join('/');
+    if(isKey&&path[0]==='views'&&/^(0|[1-9]\d*)$/.test(path[1]??'')&&path[2]==='positions'&&path.length===4)return id!==deletedRecordId;
     if(!isKey&&path.length===5&&['records','relations'].includes(path[0]??'')&&path[2]==='fields'&&
       /^(0|[1-9]\d*)$/.test(path[4]??'')&&declaredField(path.slice(0,4))==='source-reference-list')return true;
     const field=declaredField(path);
@@ -62,7 +179,48 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
       if(['string','text','enum','source-reference'].includes(field))return true;
       if(field==='record-reference')return id!==deletedRecordId;
     }
+    if(path.some(part=>part.includes('/')))return false;
+    if(!isKey&&/^records\/\d+\/mailuoFieldSources\/fields\/\d+\/(?:fieldId|sourceIds\/\d+)$/.test(scopedPath)&&declaredFieldSource(path))return true;
+    if(!isKey&&/^mailuoRecordSeparation\/pairs\/\d+\/[01]$/.test(scopedPath)&&id!==deletedRecordId){
+      const ext=candidate.mailuoRecordSeparation;
+      if(object(ext)&&ext.format==='mailuo-record-separation'&&ext.version===1&&Array.isArray(candidate.records)&&
+        candidate.records.some(record=>object(record)&&record.id===id))return true;
+    }
     const s=path.join('/');
+    if(!isKey&&/^(?:records|relations)\/\d+\/typeId$/.test(s)&&object(candidate.schema)){
+      const types=candidate.schema[path[0]==='records'?'recordTypes':'relationTypes'];
+      if(Array.isArray(types)&&types.some(type=>object(type)&&type.id===id))return true;
+    }
+    if(!isKey&&/^relations\/\d+\/mailuoRelationCompletion\/missing\/\d+\/role$/.test(s)&&object(candidate.schema)){
+      const relation=Array.isArray(candidate.relations)?candidate.relations[Number(path[1])]:undefined;
+      const marker=object(relation)?relation.mailuoRelationCompletion:undefined,types=candidate.schema.relationTypes;
+      const type=object(relation)&&Array.isArray(types)?types.find(value=>object(value)&&value.id===relation.typeId):undefined;
+      if(object(marker)&&marker.format==='mailuo-relation-completion'&&marker.version===1&&object(type)&&object(type.roles)&&Object.hasOwn(type.roles,id))return true;
+    }
+    if(!isKey&&/^schema\/relationTypes\/\d+\/roles\/[^/]+\/allowedTypes\/\d+$/.test(s))return true;
+    const styleView=path[0]==='views'&&Array.isArray(candidate.views)?candidate.views[Number(path[1])]:undefined;
+    const styleValue=object(styleView)?styleView.authoredStyles:undefined;
+    const recognizedStyle=object(styleValue)&&styleValue.format==='mailuo-authored-styles'&&styleValue.version===1;
+    const displayValue=object(styleView)?styleView.authoredDisplay:undefined;
+    if(!isKey&&object(displayValue)&&displayValue.format==='mailuo-authored-display'&&displayValue.version===1){
+      if((/^views\/\d+\/authoredDisplay\/(?:nodeDisplays|relationDisplays)\/\d+\/layerId$/.test(s)||
+        recognizedStyle&&/^views\/\d+\/authoredStyles\/(?:node|edge)\/(?:layers\/\d+\/layerId|rules\/\d+\/match\/layerId)$/.test(s))&&
+        Array.isArray(displayValue.layers)&&displayValue.layers.some(layer=>object(layer)&&layer.id===id))return true;
+      if(recognizedStyle&&/^views\/\d+\/authoredStyles\/node\/displays\/\d+\/nodeDisplayId$/.test(s)&&
+        Array.isArray(displayValue.nodeDisplays)&&displayValue.nodeDisplays.some(node=>object(node)&&node.id===id))return true;
+      if(recognizedStyle&&/^views\/\d+\/authoredStyles\/edge\/displays\/\d+\/displayId$/.test(s)&&
+        Array.isArray(displayValue.relationDisplays)&&displayValue.relationDisplays.some(display=>object(display)&&display.id===id))return true;
+      const edge=recognizedStyle&&object(styleValue.edge)?styleValue.edge:undefined;
+      if(edge&&/^views\/\d+\/authoredStyles\/edge\/displays\/\d+\/branches\/\d+\/branchId$/.test(s)&&Array.isArray(edge.displays)){
+        const entry=edge.displays[Number(path[5])],display=Array.isArray(displayValue.relationDisplays)?displayValue.relationDisplays.find(value=>object(value)&&value.id===entry?.displayId):undefined;
+        if(object(display)&&Array.isArray(display.branches)&&display.branches.some(branch=>object(branch)&&branch.id===id))return true;
+      }
+    }
+    // A label/rule's field ID and literal fallback are scoped to the schema or
+    // presentation, even when their string happens to equal a record ID.
+    if(!isKey&&recognizedStyle&&/^views\/\d+\/authoredStyles\/node\/(?:defaults|layers\/\d+\/style|rules\/\d+\/style|displays\/\d+\/style)\/labels\/(?:overview|detail|selected)\/(?:separator|fallback|fields\/\d+\/(?:fieldId|fallback))$/.test(s))return true;
+    if(!isKey&&recognizedStyle&&/^views\/\d+\/authoredStyles\/(?:node|edge)\/rules\/\d+\/match\/(?:typeId|field\/fieldId)$/.test(s))return true;
+    if(!isKey&&recognizedStyle&&/^views\/\d+\/authoredStyles\/edge\/(?:defaults|layers\/\d+\/style|rules\/\d+\/style|displays\/\d+\/style|displays\/\d+\/branches\/\d+\/style)\/(?:widthPx\/fieldId|direction\/(?:fromRole|toRole))$/.test(s))return true;
     if(isKey&&/^schema\/relationTypes\/\d+\/roles\/[^/]+$/.test(s))return true;
     if(isKey&&/^relations\/\d+\/roles\/[^/]+$/.test(s))return true;
     if(isKey&&/^contexts\/\d+\/context\/(?:label|description|author)$/.test(s))return true;

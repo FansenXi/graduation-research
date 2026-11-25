@@ -4,6 +4,7 @@ import {importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments} from '../../context-engine/src/index.js';
 import {opaqueDeletionReferences} from './deletion-opaque-references.js';
+import {planRecordSeparationRemoval} from './record-separation.js';
 
 export interface NodeDeletionOperation {type:'record.delete-linked';id:string;expectedRevision?:number;}
 export type NodeDeletionBlocker =
@@ -31,6 +32,7 @@ export interface NodeDeletionPreview {
   operation:NodeDeletionOperation;recordId:string;recordLabel:string;
   relations:NodeDeletionRelation[];relatedNodes:{id:string;label:string}[];views:NodeDeletionView[];
   citations:NodeDeletionCitation[];fieldReferences:NodeDeletionFieldReference[];preservedSources:NodeDeletionSource[];missingSourceIds:string[];blockers:NodeDeletionBlocker[];canCommit:boolean;
+  separationPairs:string[][];
   /** Private baseline for a staged commit; never needed in a CLI preview. */
   baseline:Record<string,unknown>;
   operations:unknown[];
@@ -201,6 +203,11 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
   }
   // Scan the complete proposed result. The candidate never replaces the input or its history.
   const candidate=structuredClone(input);
+  let separationPairs:string[][]=[];
+  try{
+    const planned=planRecordSeparationRemoval(input.mailuoRecordSeparation,new Set(graph.records.keys()),new Set([record.id]));
+    separationPairs=planned.removed;if(planned.changed)candidate.mailuoRecordSeparation=planned.value;
+  }catch(error){blockers.push({kind:'resource-reference',message:error instanceof Error?error.message:String(error)});}
   const recordUpdates=new Map<string,unknown>();
   for(const raw of graphOps)if(isObject(raw)&&raw.type==='record.upsert'&&isObject(raw.value)&&typeof raw.value.id==='string')recordUpdates.set(raw.value.id,raw.value);
   candidate.records=(candidate.records as {id:string}[]).filter(item=>item.id!==record.id).map(item=>recordUpdates.get(item.id)??item);
@@ -214,7 +221,7 @@ export function planNodeDeletionFromImported(input:Record<string,unknown>,operat
     blockers.push({kind:'opaque-resource',resource});
   graphOps.push({type:'record.delete',id:record.id,...(operation.expectedRevision!==undefined?{expectedRevision:operation.expectedRevision}:{})});
   const relatedNodes=[...new Map(relations.flatMap(relation=>relation.remainingParticipants).map(item=>[item.id,item])).values()];
-  return {operation:structuredClone(operation),recordId:record.id,recordLabel:label(record.fields.name,record.id),relations,relatedNodes,views:affectedViews,citations,fieldReferences,preservedSources,missingSourceIds,
+  return {operation:structuredClone(operation),recordId:record.id,recordLabel:label(record.fields.name,record.id),relations,relatedNodes,views:affectedViews,citations,fieldReferences,preservedSources,missingSourceIds,separationPairs,
     blockers,canCommit:!blockers.length,baseline:structuredClone(input),operations:[...graphOps,...viewOps]};
 }
 

@@ -9,6 +9,8 @@ import {relationDisplayRemoveCommand,relationDeleteWithDisplaysCommand,recordFus
 export {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
 export type {RelationDeletionOperation,RelationDeletionPreview,RelationDeletionBlocker} from './relation-deletion.js';
 import {assertDeletionReferences} from './deletion-references.js';
+import {opaqueDeletionReferences} from './deletion-opaque-references.js';
+import {planRecordSeparationRemoval} from './record-separation.js';
 import {planNodeDeletion,planNodeDeletionFromImported,publicNodeDeletionPreview,type NodeDeletionOperation,type NodeDeletionPreview} from './node-deletion.js';
 export type {NodeDeletionOperation,NodeDeletionPreview,NodeDeletionBlocker,NodeDeletionRelation,NodeDeletionView,NodeDeletionCitation,NodeDeletionFieldReference,NodeDeletionSource} from './node-deletion.js';
 export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type RelationDraftChoice,type RelationDraftPlan} from './relation-draft.js';
@@ -49,7 +51,8 @@ export interface GraphChange {kind:GraphKind;id:string;before:PresentValue;after
 export interface ViewChange {kind:'view';id:string;before:{present:false}|{present:true;value:ViewDefinition};after:{present:true;value:ViewDefinition};}
 export interface ContextChange {kind:'context';id:string;before:{present:false}|{present:true;value:ResearchContextDocument};after:{present:true;value:ResearchContextDocument};versionsAdded:ResearchContextDocument[];}
 export interface CitationDeletionChange {kind:'citation';id:string;before:{present:true;value:Record<string,unknown>};after:{present:false};}
-export type WorkspaceChange = GraphChange|ViewChange|ContextChange|CitationDeletionChange;
+export interface SeparationDeletionChange {kind:'record-separation';id:string;before:{present:true;value:unknown};after:{present:true;value:unknown};}
+export type WorkspaceChange = GraphChange|ViewChange|ContextChange|CitationDeletionChange|SeparationDeletionChange;
 export type ViewEditOperation = {type:'view.edit';viewId:string;operations:ViewOp[]};
 export type ViewStyleSetOperation = {type:'view.style.set';viewId:string;kind?:'edge'|'node';target:AuthoredStyleEdit['target'];property:string;value:unknown};
 export type ViewStyleClearOperation = {type:'view.style.clear';viewId:string;kind?:'edge'|'node';target:AuthoredStyleEdit['target'];property:string};
@@ -765,7 +768,21 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
     }
   }
   const deletes=graphOperations.filter((op):op is GraphDeletion=>op.type==='record.delete'||op.type==='relation.delete');
-  if(deletes.length)assertDeletionReferences(workspace,after,deletes);
+  if(deletes.length){
+    const deletedRecords=new Set(deletes.filter(op=>op.type==='record.delete'&&!after.records.has(op.id)).map(op=>op.id));
+    if(deletedRecords.size){
+      const separation=planRecordSeparationRemoval(workspace.mailuoRecordSeparation,new Set(before.records.keys()),deletedRecords);
+      if(separation.changed){
+        const old=structuredClone(workspace.mailuoRecordSeparation);workspace.mailuoRecordSeparation=separation.value;
+        changes.push({kind:'record-separation',id:'mailuoRecordSeparation',before:{present:true,value:old},after:{present:true,value:structuredClone(separation.value)}});
+      }
+    }
+    assertDeletionReferences(workspace,after,deletes);
+    for(const recordId of deletedRecords){
+      const refs=opaqueDeletionReferences(input,workspace,new Set([recordId]),new Map(),new Set(),new Set([recordId]),recordId);
+      if(refs.length)throw Error(`其他扩展仍引用被删除对象：${JSON.stringify(refs)}`);
+    }
+  }
   return {workspace,changes,...(movePreviews.length?{movePreviews}:{})};
 }
 export {CutPasteHistoryController} from './cut-paste-history.js';

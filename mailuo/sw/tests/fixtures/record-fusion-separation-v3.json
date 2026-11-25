@@ -1,0 +1,403 @@
+{
+  "format": "mailuo-workspace",
+  "formatVersion": "0.5.3",
+  "exchange": {
+    "format": "mailuo-exchange",
+    "version": 1
+  },
+  "id": "qa:fusion:independent:followup",
+  "schema": {
+    "recordTypes": [
+      {
+        "id": "person",
+        "label": "人物",
+        "version": 1,
+        "fields": [
+          {
+            "id": "name",
+            "dataType": "string",
+            "required": true
+          }
+        ]
+      }
+    ],
+    "relationTypes": [
+      {
+        "id": "letter",
+        "version": 1,
+        "roles": {
+          "sender": {
+            "min": 1,
+            "max": 1
+          },
+          "reader": {
+            "min": 1,
+            "max": 1
+          },
+          "scribe": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        "fields": []
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "person:x",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "星"
+      },
+      "mailuoFieldSources": {
+        "format": "mailuo-field-sources",
+        "version": 1,
+        "fields": [
+          {
+            "fieldId": "name",
+            "sourceIds": [
+              "s:one",
+              "s:common"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "person:y",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "月"
+      },
+      "mailuoFieldSources": {
+        "format": "mailuo-field-sources",
+        "version": 1,
+        "fields": [
+          {
+            "fieldId": "name",
+            "sourceIds": [
+              "s:common",
+              "s:two"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "person:z",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "山"
+      }
+    },
+    {
+      "id": "person:w",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "水"
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel:letter",
+      "typeId": "letter",
+      "schemaVersion": 1,
+      "roles": {
+        "sender": [
+          "person:x"
+        ],
+        "reader": [
+          "person:y"
+        ],
+        "scribe": [
+          "person:z"
+        ]
+      },
+      "fields": {}
+    }
+  ],
+  "sources": [
+    {
+      "id": "s:one",
+      "title": "甲册"
+    },
+    {
+      "id": "s:common",
+      "title": "共同册"
+    },
+    {
+      "id": "s:two",
+      "title": "乙册"
+    }
+  ],
+  "sourceVersions": [
+    {
+      "sourceId": "s:two",
+      "versionId": "v",
+      "pages": [
+        {
+          "pageId": "p",
+          "text": "星月同现"
+        }
+      ]
+    }
+  ],
+  "citations": [
+    {
+      "id": "cite:y",
+      "target": {
+        "kind": "record",
+        "id": "person:y"
+      },
+      "locator": {
+        "sourceId": "s:two",
+        "versionId": "v",
+        "pageId": "p",
+        "range": {
+          "start": 0,
+          "end": 2
+        },
+        "excerpt": "星月"
+      },
+      "originalLocator": {
+        "sourceId": "s:two",
+        "versionId": "v",
+        "pageId": "p",
+        "range": {
+          "start": 0,
+          "end": 2
+        },
+        "excerpt": "星月"
+      },
+      "history": [
+        {
+          "sourceId": "s:two",
+          "versionId": "v",
+          "pageId": "p",
+          "range": {
+            "start": 0,
+            "end": 2
+          },
+          "excerpt": "星月"
+        }
+      ],
+      "status": "verified"
+    }
+  ],
+  "views": [
+    {
+      "id": "v:one",
+      "positions": {},
+      "authoredDisplay": {
+        "format": "mailuo-authored-display",
+        "version": 1,
+        "layers": [
+          {
+            "id": "l:one",
+            "name": "第一层",
+            "visible": true
+          },
+          {
+            "id": "l:two",
+            "name": "第二层",
+            "visible": true
+          }
+        ],
+        "nodeDisplays": [
+          {
+            "id": "n:x",
+            "entityId": "person:x",
+            "layerId": "l:one",
+            "position": {
+              "x": 0,
+              "y": 20
+            },
+            "fixed": true
+          },
+          {
+            "id": "n:y",
+            "entityId": "person:y",
+            "layerId": "l:one",
+            "position": {
+              "x": 70,
+              "y": 20
+            },
+            "fixed": true
+          },
+          {
+            "id": "n:z",
+            "entityId": "person:z",
+            "layerId": "l:one",
+            "position": {
+              "x": 140,
+              "y": 20
+            },
+            "fixed": true
+          },
+          {
+            "id": "n:w",
+            "entityId": "person:w",
+            "layerId": "l:two",
+            "position": {
+              "x": 210,
+              "y": 20
+            },
+            "fixed": true
+          },
+          {
+            "id": "n:y2",
+            "entityId": "person:y",
+            "layerId": "l:two",
+            "position": {
+              "x": 280,
+              "y": 20
+            },
+            "fixed": true
+          }
+        ],
+        "relationDisplays": [
+          {
+            "id": "d:letter",
+            "relationId": "rel:letter",
+            "layerId": "l:one",
+            "branches": [
+              {
+                "id": "b:x",
+                "role": "sender",
+                "participantId": "person:x",
+                "nodeDisplayId": "n:x"
+              },
+              {
+                "id": "b:y",
+                "role": "reader",
+                "participantId": "person:y",
+                "nodeDisplayId": "n:y"
+              },
+              {
+                "id": "b:z",
+                "role": "scribe",
+                "participantId": "person:z",
+                "nodeDisplayId": "n:z"
+              }
+            ]
+          }
+        ]
+      },
+      "authoredStyles": {
+        "format": "mailuo-authored-styles",
+        "version": 1,
+        "node": {
+          "displays": [
+            {
+              "nodeDisplayId": "n:x",
+              "style": {
+                "fill": "#112233"
+              }
+            },
+            {
+              "nodeDisplayId": "n:y",
+              "style": {
+                "fill": "#445566"
+              }
+            },
+            {
+              "nodeDisplayId": "n:w",
+              "style": {
+                "vendor": {
+                  "purpose": "unrelated"
+                }
+              }
+            }
+          ],
+          "layers": [
+            {
+              "layerId": "l:two",
+              "style": {
+                "vendor": {
+                  "purpose": "layer"
+                }
+              }
+            }
+          ]
+        },
+        "edge": {
+          "displays": [
+            {
+              "displayId": "d:letter",
+              "branches": [
+                {
+                  "branchId": "b:z",
+                  "style": {
+                    "vendor": {
+                      "purpose": "unrelated branch"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "v:two",
+      "positions": {},
+      "authoredDisplay": {
+        "format": "mailuo-authored-display",
+        "version": 1,
+        "layers": [
+          {
+            "id": "l:other",
+            "name": "另一视图",
+            "visible": true
+          }
+        ],
+        "nodeDisplays": [
+          {
+            "id": "n:y3",
+            "entityId": "person:y",
+            "layerId": "l:other",
+            "position": {
+              "x": 80,
+              "y": 20
+            },
+            "fixed": true
+          }
+        ],
+        "relationDisplays": []
+      }
+    }
+  ],
+  "mailuoRecordSeparation": {
+    "format": "mailuo-record-separation",
+    "version": 1,
+    "pairs": [
+      [
+        "person:x",
+        "person:y"
+      ],
+      [
+        "person:w",
+        "person:x"
+      ],
+      [
+        "person:w",
+        "person:y"
+      ],
+      [
+        "person:y",
+        "person:z"
+      ],
+      [
+        "person:w",
+        "person:z"
+      ]
+    ]
+  }
+}
