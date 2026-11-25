@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
 const dir=process.env.MAILUO_BROWSER_EVIDENCE,base=process.env.MAILUO_BASE_URL||'http://127.0.0.1:5173/';if(!dir)throw Error('MAILUO_BROWSER_EVIDENCE is required');fs.mkdirSync(dir,{recursive:true});
 const button=(p,name)=>p.getByRole('button',{name,exact:true}),sha=x=>crypto.createHash('sha256').update(x).digest('hex');
+async function chooseLettersDisplay(p){const result=p.getByRole('region',{name:'搜索结果'}).getByRole('button').filter({hasText:/通信（/});await result.waitFor();assert.equal(await result.count(),1);await result.click();}
 const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'../fixtures/authored-view-two-layers.json'),'utf8'));
 fixture.formatVersion='0.5.3';fixture.exchange={format:'mailuo-exchange',version:1};fixture.views.pop();
 fixture.schema.relationTypes.push({id:'fixture.binary',version:1,label:'二元关系',roles:{source:{min:1,max:1},target:{min:1,max:1}},fields:[{id:'alias',dataType:'string'}]});
@@ -104,7 +105,7 @@ async function staleTab(p,input){
   await panel.getByLabel('水平位移').fill('15');await button(panel,'预览粘贴').click();
   await p.waitForFunction(()=>[...document.querySelectorAll('aside[aria-label="剪切并粘贴节点"] button')].some(b=>b.textContent==='确认粘贴'&&!b.disabled));
   const other=await p.context().newPage();other.setDefaultTimeout(15000);
-  try{await other.goto(p.url());await ready(other);await other.getByLabel('搜索知识对象').fill('丙');await button(other,'丙').click();
+  try{await other.goto(p.url());await ready(other);await other.getByLabel('搜索知识对象').fill('丙');await chooseLettersDisplay(other);
     await button(other.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();await other.locator('#field-name').fill('丙修订');
     const changed=await waitFor(other,s=>s.workspace.records.find(x=>x.id==='person:c').fields.name==='丙修订','other tab did not update');
     await button(panel,'确认粘贴').click();await panel.getByRole('alert').waitFor();assert.deepEqual(await capture(p,'tab-stale'),changed);
@@ -155,7 +156,7 @@ async function syncFailure(p,input){
   assert.equal(committed.history.receipts.length,before.history.receipts.length+1);await capture(p,'sync-failure');
 }
 async function textKeys(p,input){
-  await open(p,input);await p.getByLabel('搜索知识对象').fill('甲');await button(p,'甲').click();
+  await open(p,input);await p.getByLabel('搜索知识对象').fill('甲');await chooseLettersDisplay(p);
   await button(p.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();const field=p.locator('#field-name');
   await field.fill('甲乙');await waitFor(p,s=>s.workspace.records.find(x=>x.id==='person:a').fields.name==='甲乙','record did not update');
   await field.press('Control+a');await field.press('Control+x');assert.equal(await field.inputValue(),'');
@@ -177,7 +178,7 @@ async function sessionIsolation(p,input){
   assert.equal(await button(p,'粘贴已剪切节点').count(),0);assert.deepEqual((await capture(p,'other-session')).workspace,before.workspace);
 }
 async function rename(p,from,to){
-  const search=p.getByLabel('搜索知识对象');await search.fill(from);await button(p,from).click();
+  const search=p.getByLabel('搜索知识对象');await search.fill(from);await chooseLettersDisplay(p);
   await button(p.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();await p.locator('#field-name').fill(to);
   await waitFor(p,s=>s.workspace.records.some(r=>r.fields.name===to),'record edit did not publish');
   await p.getByRole('button',{name:'关闭编辑面板'}).click();await search.fill('');await search.press('Escape');await ready(p);
