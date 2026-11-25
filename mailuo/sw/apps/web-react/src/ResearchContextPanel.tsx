@@ -208,7 +208,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         if(result.conflicts.length)throw Error(result.conflicts.join('；'));next={algorithm:layeredLayout.id,positions:result.positions,fixed};
       }else next={algorithm:current?.algorithm??'existing',positions:{...current?.positions,[targetRecord]:point},fixed};
       return {type:'view.setting',key:'contextLayouts',value:{...all,[targetContext]:next}};
-    }).catch(cause=>{setPinInvalid(true);setError(`坐标尚未生效：${String(cause)}`);});
+    }).catch(cause=>{onDraftChange(true,targetContext);setPinInvalid(true);setError(`坐标尚未生效：${String(cause)}`);});
   }
 
   function saveLayout(next:ContextLayout){

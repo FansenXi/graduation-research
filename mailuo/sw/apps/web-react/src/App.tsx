@@ -257,7 +257,8 @@ function App(){
   const [restoreWriting,setRestoreWriting]=useState(false);
   const [queuedRestoreChoice,setQueuedRestoreChoice]=useState<{session:string;target:string;kind:'view'|'context'|'mode';id:string;ready:boolean}|undefined>();
   const [contextDraftTarget,setContextDraftTarget]=useState<string>();
-  const reportContextDraft=useCallback((dirty:boolean,target?:string)=>{setContextHistoryDraft(dirty);setContextDraftTarget(target);},[]);
+  const contextDraftDirtyRef=useRef(false);
+  const reportContextDraft=useCallback((dirty:boolean,target?:string)=>{contextDraftDirtyRef.current=dirty;setContextHistoryDraft(dirty);setContextDraftTarget(target);},[]);
   const [positionHistoryDraft,setPositionHistoryDraft]=useState(false);
   const [pendingDraftAction,setPendingDraftAction]=useState<{intent:EditorDraftIntent;action:()=>void}|undefined>();
   const continueDraft=useRef<HTMLButtonElement>(null);
@@ -537,12 +538,12 @@ function App(){
       return;
     }
     if(queuedRestoreChoice)setQueuedRestoreChoice(undefined);
-    if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))changeMode(next,discardDraft,after,true);});return;}
+    if(!afterLive&&livePendingRef.current){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))changeMode(next,discardDraft,after,true);});return;}
     if(relationChoiceBusyRef.current)return;
     if(!ws||projectPreparing||projectReadOnly&&next!=='explore'||canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||savingRelation||
       layerWorkspaceMode==='preview'&&next!=='explore'||shared&&next!=='explore'&&next!=='relation')return;
     invalidateRelationChoice();
-    if(next!==mode&&!discardDraft&&(editorDraftDirty||positionHistoryDraft||contextHistoryDraft)){
+    if(next!==mode&&!discardDraft&&(editorDraftDirty||positionHistoryDraft||contextHistoryDraft||contextDraftDirtyRef.current)){
       const owner:EditorDraftOwner=mode==='position'?positionOwner:mode==='context'?{kind:'context',session:draftSession,contextId:contextDraftTarget??contextId}:mode==='record'?{kind:'record',session:draftSession,recordId:recordDraftTarget?.record.id}:{kind:'other',session:draftSession};
       requestDraftAction(owner,true,next==='explore'?'close':'mode',()=>changeMode(next,true,after));return;
     }
@@ -829,7 +830,7 @@ function App(){
       sameValue(selection,canvasSelectionRef.current)&&!!latestWorkspace.current?.contexts?.some(item=>item.context.id===id&&hasContextAnchor(item,recordId));
     if(!afterLive&&livePending){void liveQueue.current.then(()=>{if(stillCurrent())openContextFromAnchor(id,discardDraft,true);else setNotice('项目、视图或选择已变化，请重新进入专题。');});return;}
     if(!stillCurrent()){setNotice('项目、视图或选择已变化，请重新进入专题。');return;}
-    if(!discardDraft&&id!==contextId&&contextHistoryDraft){
+    if(!discardDraft&&id!==contextId&&(contextHistoryDraft||contextDraftDirtyRef.current)){
       requestDraftAction({kind:'context',session:draftSession,contextId:contextDraftTarget??contextId},true,'target',()=>openContextFromAnchor(id,true));return;
     }
     changeMode('context',false,()=>{
@@ -2837,7 +2838,7 @@ function App(){
   function requestNavigation(action:'home'|'new'|'import'|'versioned-copy'){
     if(relationChoiceBusyRef.current)return;
     invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);
-    if(projectDirtyRef.current||editorDraftDirty||positionHistoryDraft||contextHistoryDraft){setPendingNavigation(action);return;}
+    if(projectDirtyRef.current||editorDraftDirty||positionHistoryDraft||contextHistoryDraft||contextDraftDirtyRef.current){setPendingNavigation(action);return;}
     continueNavigation(action);
   }
   function continueNavigation(action:NonNullable<typeof pendingNavigation>){
@@ -2861,12 +2862,12 @@ function App(){
       return;
     }
     if(queuedRestoreChoice)setQueuedRestoreChoice(undefined);
-    if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))changeWorkspaceView(id,discardDraft,true);});return;}
+    if(!afterLive&&livePendingRef.current){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))changeWorkspaceView(id,discardDraft,true);});return;}
     const current=latestWorkspace.current;
     if(!current||writingWorkspace.current||relationChoiceBusyRef.current)return;
     const next=selectWorkspaceView(current,id);
     if(next===current)return;
-    if(!discardDraft&&(editorDraftDirty||positionHistoryDraft||contextHistoryDraft)){
+    if(!discardDraft&&(editorDraftDirty||positionHistoryDraft||contextHistoryDraft||contextDraftDirtyRef.current)){
       const owner:EditorDraftOwner=mode==='position'?positionOwner:mode==='context'?{kind:'context',session:draftSession,contextId:contextDraftTarget??contextId}:mode==='record'?{kind:'record',session:draftSession,recordId:recordDraftTarget?.record.id}:{kind:'other',session:draftSession};
       requestDraftAction(owner,true,'view',()=>changeWorkspaceView(id,true));return;
     }
@@ -2898,7 +2899,7 @@ function App(){
     }
     if(queued.kind==='view')changeWorkspaceView(queued.id);
     else if(queued.kind==='mode')changeMode(queued.id as Mode);
-    else requestDraftAction({kind:'context',session:draftSession,contextId:contextDraftTarget??contextId},contextHistoryDraft,'target',()=>chooseContext(queued.id));
+    else requestDraftAction({kind:'context',session:draftSession,contextId:contextDraftTarget??contextId},contextHistoryDraft||contextDraftDirtyRef.current,'target',()=>chooseContext(queued.id));
   },[queuedRestoreChoice,restoreWriting]);
   function authoringLayerSelector(){
     if(!authoredConfig)return null;
@@ -3008,6 +3009,7 @@ function App(){
       {!shared&&<><button disabled={!!canvasCreateDraft||!ws||projectPreparing||!!reveal||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} onClick={()=>chooseImport(true)}>导入到新工作区</button><input className="sr-only" ref={fileInput} type="file" accept=".json,.zip" onChange={selectImportFile}/></>}
     </nav></header>
     {(restoreWriting||queuedRestoreChoice?.session===draftSession)&&<div className="toast" role="status">
+      {notice&&<span>{notice} </span>}
       {restoreWriting&&<>正在完成专题恢复，暂不能切换项目、保存或打开画布工具。 </>}
       {queuedRestoreChoice?.session===draftSession&&(restoreWriting||queuedRestoreChoice.ready?`完成后切换${queuedRestoreChoice.kind==='view'?'视图':queuedRestoreChoice.kind==='context'?'专题':'工作模式'}。`:<>专题恢复未完成，已保留{queuedRestoreChoice.kind==='view'?'视图':queuedRestoreChoice.kind==='context'?'专题':'工作模式'}选择。 <button type="button" onClick={()=>setQueuedRestoreChoice(value=>value&&({...value,ready:true}))}>继续切换{queuedRestoreChoice.kind==='view'?'视图':queuedRestoreChoice.kind==='context'?'专题':'工作模式'}</button> <button type="button" onClick={()=>setQueuedRestoreChoice(undefined)}>取消切换</button></>)}
     </div>}
@@ -3525,7 +3527,7 @@ function App(){
           }
           finally{restoringContext.current=undefined;setRestoreWriting(false);}
         }:undefined} onLive={usesUnifiedHistory(ws)?queueContextEdit:undefined} onLivePin={usesUnifiedHistory(ws)?(group,cancel,build)=>queueViewEdit(ws.view.id,group,cancel,async base=>[{type:'view.edit',viewId:base.id,operations:[await build(base)]}]):undefined} canUndo={canPanelUndo} canRedo={canPanelRedo} onHistory={async direction=>{await liveQueue.current;const current=latestWorkspace.current;if(!current)throw Error('工作区不可用');await commitUnifiedHistory(current,{kind:direction});}}
-        onDraftChange={reportContextDraft} onDraftInput={touchEditorDraft} onReplaceDraft={(dirty,action,target)=>{const session=draftSession;const go=()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))requestDraftAction({kind:'context',session,contextId:target??contextId},dirty,'reload',action);};if(livePending)void liveQueue.current.then(go);else go();}} onFocus={focusContextMember} onExplore={(id,activity)=>{setUnitScope(undefined);setUnitTrail([]);if(authoredConfig||!contextPolicy)focusContextMember(id);else exploreContextMember(id,activity);}} onExploreSection={exploreSection} scopedSectionId={scopedSection?.id} selectedId={selected} onFollowSectionRecord={followSectionRecord} onReturnSection={unitTrail.length?returnToPreviousSection:undefined} onClearSection={()=>{setUnitScope(undefined);setUnitTrail([]);}} onReturnEntry={contextEntry?.scope===viewScopeId?()=>returnToContextEntry():undefined}
+        onDraftChange={reportContextDraft} onDraftInput={touchEditorDraft} onReplaceDraft={(dirty,action,target)=>{const session=draftSession,failures=liveFailures.current;const go=()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))requestDraftAction({kind:'context',session,contextId:target??contextId},dirty||contextDraftDirtyRef.current||liveFailures.current!==failures,'reload',action);};if(restoringContext.current)go();else if(livePendingRef.current)void liveQueue.current.then(go);else go();}} onFocus={focusContextMember} onExplore={(id,activity)=>{setUnitScope(undefined);setUnitTrail([]);if(authoredConfig||!contextPolicy)focusContextMember(id);else exploreContextMember(id,activity);}} onExploreSection={exploreSection} scopedSectionId={scopedSection?.id} selectedId={selected} onFollowSectionRecord={followSectionRecord} onReturnSection={unitTrail.length?returnToPreviousSection:undefined} onClearSection={()=>{setUnitScope(undefined);setUnitTrail([]);}} onReturnEntry={contextEntry?.scope===viewScopeId?()=>returnToContextEntry():undefined}
         authoredLocations={authoredConfig?(authoredCanvas.scene?.graph.nodes.flatMap(node=>{
           if(!node.entityId||!('nodeDisplayId' in node))return [];
           const display=authoredConfig.nodeDisplays.find(item=>item.id===node.nodeDisplayId);
@@ -3725,7 +3727,7 @@ function App(){
         </details>)}
       </div>}
     </aside>}
-    {notice&&<div className="toast" role="status" onClick={()=>setNotice('')}>{notice}</div>}
+    {notice&&!restoreWriting&&queuedRestoreChoice?.session!==draftSession&&<div className="toast" role="status" onClick={()=>setNotice('')}>{notice}</div>}
   </div></>;
 }
 export {App};
