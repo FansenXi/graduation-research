@@ -1,3 +1,5 @@
+import {readFusionAliases} from './fusion-alias.js';
+
 /** Scan the planned result, including unknown keys, for identities that would be removed. */
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 
@@ -72,7 +74,7 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     // An opaque property can itself contain '/'; it must not impersonate a
     // known path after joining. Dynamic map keys are handled by segment below.
     if(path.some(part=>part.includes('/')))return false;
-    if(path.length===1)return ['format','formatVersion','id','schema','records','relations','sources','views','exchange','contexts','contextVersions','sourceVersions','citations','organization','mailuoRecordSeparation','mailuoEditorPreferences'].includes(path[0]!);
+    if(path.length===1)return ['format','formatVersion','id','schema','records','relations','sources','views','exchange','contexts','contextVersions','sourceVersions','citations','organization','mailuoRecordSeparation','mailuoEditorPreferences','mailuoRecordFusionAliases'].includes(path[0]!);
     if(/^schema\/(?:recordTypes|relationTypes|presentation)$/.test(s)||
       /^schema\/(?:recordTypes|relationTypes)\/\d+\/(?:id|version|label|fields)$/.test(s)||
       /^schema\/relationTypes\/\d+\/roles$/.test(s)||
@@ -101,6 +103,9 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
     if(/^mailuoRecordSeparation\/(?:format|version|pairs)$/.test(s)){
       const ext=candidate.mailuoRecordSeparation;
       return object(ext)&&ext.format==='mailuo-record-separation'&&ext.version===1;
+    }
+    if(/^mailuoRecordFusionAliases\/(?:format|version|aliases|aliases\/\d+\/(?:from|to))$/.test(s)){
+      try{if(candidate.mailuoRecordFusionAliases===undefined)return false;readFusionAliases(candidate.mailuoRecordFusionAliases);return true;}catch{return false;}
     }
     if(/^mailuoEditorPreferences\/(?:format|version|schemaDropReminderDisabled)$/.test(s)){
       const ext=candidate.mailuoEditorPreferences;
@@ -132,7 +137,9 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
         /^contexts\/\d+\/(?:context|(?:sections|memberships|claims|anchors|paths|views|episodes)\/\d+)\/provenance\/\d+\/(?:kind|id|note)$/.test(s);
     }
     if(path[0]!=='views'||!n(path[1]))return false;
-    if(path.length===3&&['id','label','positions','authoredDisplay','authoredStyles','spatial','semanticProjection','crossScaleAnchors'].includes(path[2]!))return true;
+    if(path.length===3&&['id','label','positions','authoredDisplay','authoredStyles','spatial','semanticProjection','crossScaleAnchors','contextLayouts'].includes(path[2]!))return true;
+    if(path[2]==='contextLayouts'&&path.length===5&&['algorithm','positions','fixed'].includes(path[4]!))return true;
+    if(path[2]==='contextLayouts'&&path.length===7&&['positions','fixed'].includes(path[4]!)&&['x','y'].includes(path[6]!))return true;
     const view=Array.isArray(candidate.views)?candidate.views[Number(path[1])]:undefined;
     if(!object(view))return false;
     if(path[2]==='authoredDisplay'){
@@ -170,6 +177,13 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
   function knownTextOrScopedIdentity(path:readonly string[],isKey:boolean,id:string):boolean{
     if(isKey&&knownStructuralKey(path))return true;
     const scopedPath=path.join('/');
+    if(path[0]==='views'&&path[2]==='contextLayouts'&&path.length===4&&isKey)return true; // context identity, not a record
+    if(path[0]==='views'&&path[2]==='contextLayouts'&&['positions','fixed'].includes(path[4]??'')&&path.length===6&&isKey)return id!==deletedRecordId;
+    if(!isKey&&/^mailuoRecordFusionAliases\/aliases\/\d+\/(?:from|to)$/.test(scopedPath)){
+      try{const entries=readFusionAliases(candidate.mailuoRecordFusionAliases),entry=entries[Number(path[2])];
+        if(entry&&entry[path[3] as 'from'|'to']===id)return true;
+      }catch{/* malformed mapping is an opaque reference */}
+    }
     if(isKey&&path[0]==='views'&&/^(0|[1-9]\d*)$/.test(path[1]??'')&&path[2]==='positions'&&path.length===4)return id!==deletedRecordId;
     if(!isKey&&path.length===5&&['records','relations'].includes(path[0]??'')&&path[2]==='fields'&&
       /^(0|[1-9]\d*)$/.test(path[4]??'')&&declaredField(path.slice(0,4))==='source-reference-list')return true;
@@ -187,6 +201,14 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
         candidate.records.some(record=>object(record)&&record.id===id))return true;
     }
     const s=path.join('/');
+    if(!isKey&&/^contexts\/\d+\/(?:context\/(?:id|typeId|claimIds\/\d+|sectionIds\/\d+|pathIds\/\d+|anchorIds\/\d+|viewIds\/\d+)|(?:sections|memberships|claims|anchors|paths|views|episodes)\/\d+\/(?:id|contextId|sectionId|parentSectionId)|(?:sections|episodes)\/\d+\/(?:membershipIds|pathIds|claimIds)\/\d+|views\/\d+\/(?:visibleSectionIds|visibleMembershipIds)\/\d+|paths\/\d+\/steps\/\d+\/(?:sectionId|membershipId))$/.test(s))return true;
+    if(!isKey&&/^contexts\/\d+\/(?:context\/(?:status|createdAt|updatedAt|coverageGaps\/\d+|scope\/(?:timeRange|regions\/\d+|keywords\/\d+)|revisionHistory\/\d+\/(?:author|at|summary))|sections\/\d+\/(?:typeId|coverageGaps\/\d+)|memberships\/\d+\/(?:role|status|addedBy|addedAt|subject\/kind)|anchors\/\d+\/(?:basis|status|subject\/kind)|claims\/\d+\/(?:reviewStatus|author|createdAt|evidence\/note)|views\/\d+\/level|(?:context|(?:sections|memberships|claims|anchors|paths|views|episodes)\/\d+)\/provenance\/\d+\/kind)$/.test(s))return true;
+    if(!isKey&&path[0]==='views'&&path[2]==='contextLayouts'&&path.length===5&&path[4]==='algorithm')return true;
+    if(!isKey&&/^contexts\/\d+\/(?:memberships|anchors)\/\d+\/subject\/id$/.test(s)){
+      const doc=Array.isArray(candidate.contexts)?candidate.contexts[Number(path[1])]:undefined;
+      const list=object(doc)?doc[path[2]!]:undefined,entry=Array.isArray(list)?list[Number(path[3])]:undefined;
+      if(object(entry)&&object(entry.subject)&&['claim','section'].includes(String(entry.subject.kind)))return true;
+    }
     if(!isKey&&/^(?:records|relations)\/\d+\/typeId$/.test(s)&&object(candidate.schema)){
       const types=candidate.schema[path[0]==='records'?'recordTypes':'relationTypes'];
       if(Array.isArray(types)&&types.some(type=>object(type)&&type.id===id))return true;
@@ -252,6 +274,9 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
         candidate.relations.some(relation=>object(relation)&&relation.id===id))return true;
       if(object(entry)&&entry.kind==='source'&&Array.isArray(candidate.sources)&&
         candidate.sources.some(source=>object(source)&&source.id===id))return true;
+      if(object(entry)&&entry.kind==='editorial')return true;
+      const doc=Array.isArray(candidate.contexts)?candidate.contexts[Number(path[1])]:undefined;
+      if(object(entry)&&entry.kind==='anchor'&&object(doc)&&Array.isArray(doc.anchors)&&doc.anchors.some(anchor=>object(anchor)&&anchor.id===id))return true;
     }
     if(/^views\/\d+\/authoredDisplay\/(?:transitions\/\d+\/(?:upperNodeDisplayId|lowerNodeDisplayId)|relationDisplays\/\d+\/branches\/\d+\/nodeDisplayId)$/.test(s)&&
       Array.isArray(candidate.views)){
@@ -308,6 +333,7 @@ export function opaqueDeletionReferences(input:Record<string,unknown>,candidate:
   function viewContainer(view:Record<string,unknown>,tail:string[]):boolean{
     if(!tail.length)return true;
     if(tail[0]==='positions')return tail.length<=2;
+    if(tail[0]==='contextLayouts')return tail.length<=2||tail.length<=4&&['positions','fixed'].includes(tail[2]??'');
     if(tail[0]==='authoredDisplay'){
       const config=view.authoredDisplay;
       if(!object(config)||config.format!=='mailuo-authored-display'||config.version!==1)return false;

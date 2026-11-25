@@ -73,8 +73,13 @@ export const recordFusionCommand=operation('record.fuse','Preview and fuse two r
     fieldSourceRemovals:{type:'object',additionalProperties:{type:'array',items:identifier,uniqueItems:true}},
     branchChoices:{type:'array',items:{type:'object',required:['viewId','displayId','role','keepBranchId'],additionalProperties:false,
       properties:{viewId:identifier,displayId:identifier,role:identifier,keepBranchId:identifier}}},
+    contextTimestamp:{type:'string'},
+    contextActivityChoices:{type:'array',items:{type:'object',required:['contextId','kind'],additionalProperties:false,properties:{contextId:identifier,kind:{enum:['record','activity']}}}},
+    layoutChoices:{type:'array',items:{type:'object',required:['viewId','from'],additionalProperties:false,properties:{viewId:identifier,contextId:identifier,from:{enum:['keep','remove']}}}},
     expectedPreviewSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},
   });
+export const contextVersionRestoreCommand=operation('context.version.restore','Restore a context version with explicit, previewed fusion identity mappings.',
+  ['contextId','version','timestamp'],{contextId:identifier,version,timestamp:{type:'string'},expectedPreviewSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}});
 export const recordSeparationCommand=operation('record.separation.set','Remember or restore similarity suggestions for an unordered pair of records.',
   ['recordIds','separate'],{recordIds:{type:'array',minItems:2,maxItems:2,items:identifier,uniqueItems:true},separate:{type:'boolean'}});
 export const nodeDeletionBatchCommand=operation('record.delete-linked.batch',

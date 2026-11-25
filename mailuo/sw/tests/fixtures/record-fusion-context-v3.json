@@ -1,0 +1,867 @@
+{
+  "format": "mailuo-workspace",
+  "formatVersion": "0.5.3",
+  "exchange": {
+    "format": "mailuo-exchange",
+    "version": 1
+  },
+  "id": "qa:independent-fusion",
+  "schema": {
+    "recordTypes": [
+      {
+        "id": "t:person",
+        "version": 1,
+        "label": "人物",
+        "fields": [
+          {
+            "id": "name",
+            "dataType": "string",
+            "required": true
+          },
+          {
+            "id": "note",
+            "dataType": "text"
+          },
+          {
+            "id": "friend",
+            "dataType": "record-reference"
+          }
+        ]
+      }
+    ],
+    "relationTypes": [
+      {
+        "id": "t:pair",
+        "version": 1,
+        "roles": {
+          "left": {
+            "min": 1,
+            "max": 1
+          },
+          "right": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        "fields": [
+          {
+            "id": "witness",
+            "dataType": "record-reference"
+          }
+        ]
+      },
+      {
+        "id": "t:group",
+        "version": 1,
+        "roles": {
+          "member": {
+            "min": 1,
+            "max": 5
+          }
+        },
+        "fields": []
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "a",
+      "typeId": "t:person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "甲",
+        "note": "甲备注"
+      },
+      "mailuoFieldSources": {
+        "format": "mailuo-field-sources",
+        "version": 1,
+        "fields": [
+          {
+            "fieldId": "name",
+            "sourceIds": [
+              "src:red"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "typeId": "t:person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "乙",
+        "note": "乙备注"
+      },
+      "mailuoFieldSources": {
+        "format": "mailuo-field-sources",
+        "version": 1,
+        "fields": [
+          {
+            "fieldId": "name",
+            "sourceIds": [
+              "src:blue"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "c",
+      "typeId": "t:person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "丙",
+        "friend": "b"
+      }
+    },
+    {
+      "id": "d",
+      "typeId": "t:person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "丁"
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "rel:pair",
+      "typeId": "t:pair",
+      "schemaVersion": 1,
+      "roles": {
+        "left": [
+          "a"
+        ],
+        "right": [
+          "b"
+        ]
+      },
+      "fields": {
+        "witness": "b"
+      }
+    },
+    {
+      "id": "rel:group",
+      "typeId": "t:group",
+      "schemaVersion": 1,
+      "roles": {
+        "member": [
+          "a",
+          "b"
+        ]
+      },
+      "fields": {}
+    },
+    {
+      "id": "rel:other",
+      "typeId": "t:pair",
+      "schemaVersion": 1,
+      "roles": {
+        "left": [
+          "a"
+        ],
+        "right": [
+          "c"
+        ]
+      },
+      "fields": {}
+    }
+  ],
+  "sources": [
+    {
+      "id": "src:red",
+      "title": "红来源"
+    },
+    {
+      "id": "src:blue",
+      "title": "蓝来源"
+    }
+  ],
+  "sourceVersions": [
+    {
+      "sourceId": "src:blue",
+      "versionId": "v1",
+      "pages": [
+        {
+          "pageId": "p1",
+          "text": "甲乙丙丁"
+        }
+      ]
+    },
+    {
+      "sourceId": "src:blue",
+      "versionId": "v2",
+      "pages": [
+        {
+          "pageId": "p2",
+          "text": "文献甲乙丙丁"
+        }
+      ]
+    }
+  ],
+  "citations": [
+    {
+      "id": "cit:node",
+      "target": {
+        "kind": "record",
+        "id": "b"
+      },
+      "locator": {
+        "sourceId": "src:blue",
+        "versionId": "v2",
+        "pageId": "p2",
+        "range": {
+          "start": 2,
+          "end": 4
+        },
+        "excerpt": "甲乙"
+      },
+      "originalLocator": {
+        "sourceId": "src:blue",
+        "versionId": "v1",
+        "pageId": "p1",
+        "range": {
+          "start": 0,
+          "end": 2
+        },
+        "excerpt": "甲乙"
+      },
+      "history": [
+        {
+          "sourceId": "src:blue",
+          "versionId": "v1",
+          "pageId": "p1",
+          "range": {
+            "start": 0,
+            "end": 2
+          },
+          "excerpt": "甲乙"
+        }
+      ],
+      "status": "verified"
+    }
+  ],
+  "views": [
+    {
+      "id": "view:one",
+      "label": "主视图",
+      "positions": {
+        "a": {
+          "x": 10,
+          "y": 20
+        },
+        "b": {
+          "x": 50,
+          "y": 60
+        }
+      },
+      "authoredDisplay": {
+        "format": "mailuo-authored-display",
+        "version": 1,
+        "layers": [
+          {
+            "id": "layer:one",
+            "name": "第一层",
+            "visible": true
+          },
+          {
+            "id": "layer:two",
+            "name": "第二层",
+            "visible": true
+          }
+        ],
+        "nodeDisplays": [
+          {
+            "id": "da",
+            "entityId": "a",
+            "layerId": "layer:one",
+            "position": {
+              "x": 10,
+              "y": 10
+            },
+            "fixed": true
+          },
+          {
+            "id": "db",
+            "entityId": "b",
+            "layerId": "layer:one",
+            "position": {
+              "x": 90,
+              "y": 10
+            },
+            "fixed": true
+          },
+          {
+            "id": "dc",
+            "entityId": "c",
+            "layerId": "layer:one",
+            "position": {
+              "x": 180,
+              "y": 10
+            },
+            "fixed": true
+          },
+          {
+            "id": "db2",
+            "entityId": "b",
+            "layerId": "layer:two",
+            "position": {
+              "x": 90,
+              "y": 80
+            },
+            "fixed": true
+          },
+          {
+            "id": "dd",
+            "entityId": "d",
+            "layerId": "layer:two",
+            "position": {
+              "x": 180,
+              "y": 80
+            },
+            "fixed": true
+          }
+        ],
+        "relationDisplays": [
+          {
+            "id": "disp:pair",
+            "relationId": "rel:pair",
+            "layerId": "layer:one",
+            "branches": [
+              {
+                "id": "pair:a",
+                "role": "left",
+                "participantId": "a",
+                "nodeDisplayId": "da"
+              },
+              {
+                "id": "pair:b",
+                "role": "right",
+                "participantId": "b",
+                "nodeDisplayId": "db"
+              }
+            ]
+          },
+          {
+            "id": "disp:group",
+            "relationId": "rel:group",
+            "layerId": "layer:one",
+            "branches": [
+              {
+                "id": "group:a",
+                "role": "member",
+                "participantId": "a",
+                "nodeDisplayId": "da"
+              },
+              {
+                "id": "group:b",
+                "role": "member",
+                "participantId": "b",
+                "nodeDisplayId": "db"
+              }
+            ]
+          }
+        ]
+      },
+      "authoredStyles": {
+        "format": "mailuo-authored-styles",
+        "version": 1,
+        "node": {
+          "displays": [
+            {
+              "nodeDisplayId": "da",
+              "style": {
+                "fill": "#112233"
+              }
+            },
+            {
+              "nodeDisplayId": "db",
+              "style": {
+                "fill": "#445566"
+              }
+            },
+            {
+              "nodeDisplayId": "db2",
+              "style": {
+                "shape": "diamond"
+              }
+            }
+          ]
+        },
+        "edge": {
+          "displays": [
+            {
+              "displayId": "disp:group",
+              "branches": [
+                {
+                  "branchId": "group:a",
+                  "style": {
+                    "color": "#222222"
+                  }
+                },
+                {
+                  "branchId": "group:b",
+                  "style": {
+                    "color": "#999999"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "contextLayouts": {
+        "ctx:one": {
+          "algorithm": "existing",
+          "positions": {
+            "a": {
+              "x": 11,
+              "y": 21
+            },
+            "b": {
+              "x": 51,
+              "y": 61
+            }
+          },
+          "fixed": {
+            "a": {
+              "x": 11,
+              "y": 21
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "view:two",
+      "positions": {},
+      "authoredDisplay": {
+        "format": "mailuo-authored-display",
+        "version": 1,
+        "layers": [
+          {
+            "id": "other",
+            "name": "另一视图",
+            "visible": true
+          }
+        ],
+        "nodeDisplays": [
+          {
+            "id": "db3",
+            "entityId": "b",
+            "layerId": "other",
+            "position": {
+              "x": 22,
+              "y": 33
+            },
+            "fixed": true
+          }
+        ],
+        "relationDisplays": []
+      },
+      "authoredStyles": {
+        "format": "mailuo-authored-styles",
+        "version": 1,
+        "node": {
+          "displays": [
+            {
+              "nodeDisplayId": "db3",
+              "style": {
+                "fill": "#abcdef"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "contexts": [
+    {
+      "format": "mailuo-research-context",
+      "formatVersion": "0.1",
+      "context": {
+        "id": "ctx:one",
+        "typeId": "research.context",
+        "label": "专题一",
+        "description": "b",
+        "focusRecordIds": [
+          "a",
+          "b",
+          "c"
+        ],
+        "activityRecordIds": [
+          "b"
+        ],
+        "macroAnchorIds": [
+          "b",
+          "a"
+        ],
+        "claimIds": [
+          "b"
+        ],
+        "sourceIds": [
+          "src:red"
+        ],
+        "sectionIds": [
+          "sec:one"
+        ],
+        "pathIds": [
+          "path:one"
+        ],
+        "anchorIds": [
+          "anchor:a",
+          "anchor:b"
+        ],
+        "viewIds": [],
+        "status": "draft",
+        "author": "作者",
+        "version": 2,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "revisionHistory": []
+      },
+      "sections": [
+        {
+          "id": "sec:one",
+          "contextId": "ctx:one",
+          "label": "单元",
+          "order": 0,
+          "membershipIds": [
+            "m:a",
+            "m:b"
+          ]
+        }
+      ],
+      "memberships": [
+        {
+          "id": "m:a",
+          "contextId": "ctx:one",
+          "sectionId": "sec:one",
+          "subject": {
+            "kind": "record",
+            "id": "a"
+          },
+          "role": "作者",
+          "reason": "b",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "src:red"
+            }
+          ],
+          "addedBy": "作者",
+          "addedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "m:b",
+          "contextId": "ctx:one",
+          "sectionId": "sec:one",
+          "subject": {
+            "kind": "activity",
+            "id": "b"
+          },
+          "role": "研究对象",
+          "reason": "另一来源",
+          "order": 1,
+          "status": "proposed",
+          "provenance": [
+            {
+              "kind": "editorial",
+              "note": "b"
+            }
+          ],
+          "addedBy": "作者",
+          "addedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "anchor:a",
+          "contextId": "ctx:one",
+          "subject": {
+            "kind": "record",
+            "id": "a"
+          },
+          "macroRecordId": "b",
+          "basis": "researcher_defined",
+          "reason": "保留",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "editorial",
+              "note": "b"
+            }
+          ]
+        },
+        {
+          "id": "anchor:b",
+          "contextId": "ctx:one",
+          "subject": {
+            "kind": "activity",
+            "id": "b"
+          },
+          "macroRecordId": "c",
+          "basis": "researcher_defined",
+          "reason": "保留第二锚点",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "editorial",
+              "note": "依据"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        {
+          "id": "path:one",
+          "contextId": "ctx:one",
+          "label": "路径",
+          "steps": [
+            {
+              "membershipId": "m:a",
+              "note": "b"
+            },
+            {
+              "membershipId": "m:b"
+            }
+          ],
+          "order": 0,
+          "provenance": [
+            {
+              "kind": "editorial",
+              "note": "依据"
+            }
+          ]
+        }
+      ],
+      "views": [],
+      "claims": [
+        {
+          "id": "b",
+          "contextId": "ctx:one",
+          "subjectIds": [
+            "a",
+            "b"
+          ],
+          "activityIds": [
+            "b"
+          ],
+          "statement": "b",
+          "evidence": {
+            "sourceIds": [
+              "src:red"
+            ],
+            "relationIds": []
+          },
+          "reviewStatus": "catalogued",
+          "author": "作者",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "provenance": [
+            {
+              "kind": "editorial",
+              "note": "b"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "contextVersions": [
+    {
+      "format": "mailuo-research-context",
+      "formatVersion": "0.1",
+      "context": {
+        "id": "ctx:one",
+        "typeId": "research.context",
+        "label": "专题一",
+        "description": "b",
+        "focusRecordIds": [
+          "a",
+          "b",
+          "c"
+        ],
+        "activityRecordIds": [
+          "b"
+        ],
+        "macroAnchorIds": [
+          "b",
+          "a"
+        ],
+        "claimIds": [
+          "b"
+        ],
+        "sourceIds": [
+          "src:red"
+        ],
+        "sectionIds": [
+          "sec:one"
+        ],
+        "pathIds": [
+          "path:one"
+        ],
+        "anchorIds": [
+          "anchor:a",
+          "anchor:b"
+        ],
+        "viewIds": [],
+        "status": "draft",
+        "author": "作者",
+        "version": 1,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "revisionHistory": []
+      },
+      "sections": [
+        {
+          "id": "sec:one",
+          "contextId": "ctx:one",
+          "label": "单元",
+          "order": 0,
+          "membershipIds": [
+            "m:a",
+            "m:b"
+          ]
+        }
+      ],
+      "memberships": [
+        {
+          "id": "m:a",
+          "contextId": "ctx:one",
+          "sectionId": "sec:one",
+          "subject": {
+            "kind": "record",
+            "id": "a"
+          },
+          "role": "作者",
+          "reason": "b",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "src:red"
+            }
+          ],
+          "addedBy": "作者",
+          "addedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "m:b",
+          "contextId": "ctx:one",
+          "sectionId": "sec:one",
+          "subject": {
+            "kind": "activity",
+            "id": "b"
+          },
+          "role": "研究对象",
+          "reason": "另一来源",
+          "order": 1,
+          "status": "proposed",
+          "provenance": [
+            {
+              "kind": "editorial",
+              "note": "b"
+            }
+          ],
+          "addedBy": "作者",
+          "addedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "anchor:a",
+          "contextId": "ctx:one",
+          "subject": {
+            "kind": "record",
+            "id": "a"
+          },
+          "macroRecordId": "b",
+          "basis": "researcher_defined",
+          "reason": "保留",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "editorial",
+              "note": "b"
+            }
+          ]
+        },
+        {
+          "id": "anchor:b",
+          "contextId": "ctx:one",
+          "subject": {
+            "kind": "activity",
+            "id": "b"
+          },
+          "macroRecordId": "c",
+          "basis": "researcher_defined",
+          "reason": "保留第二锚点",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "editorial",
+              "note": "依据"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        {
+          "id": "path:one",
+          "contextId": "ctx:one",
+          "label": "路径",
+          "steps": [
+            {
+              "membershipId": "m:a",
+              "note": "b"
+            },
+            {
+              "membershipId": "m:b"
+            }
+          ],
+          "order": 0,
+          "provenance": [
+            {
+              "kind": "editorial",
+              "note": "依据"
+            }
+          ]
+        }
+      ],
+      "views": [],
+      "claims": [
+        {
+          "id": "b",
+          "contextId": "ctx:one",
+          "subjectIds": [
+            "a",
+            "b"
+          ],
+          "activityIds": [
+            "b"
+          ],
+          "statement": "b",
+          "evidence": {
+            "sourceIds": [
+              "src:red"
+            ],
+            "relationIds": []
+          },
+          "reviewStatus": "catalogued",
+          "author": "作者",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "provenance": [
+            {
+              "kind": "editorial",
+              "note": "b"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

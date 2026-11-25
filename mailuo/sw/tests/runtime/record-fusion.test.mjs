@@ -112,7 +112,8 @@ test('choices, stale baseline, opaque data and unsupported references fail witho
   const unsupported=copy(input);unsupported.records.find(r=>r.id==='person:b').customEvidence={note:'不可丢弃'};
   assert.ok((await commands.previewRecordFusion(unsupported,operation)).blockers.some(b=>b.kind==='record-extension'));
   const legacy=copy(input);legacy.views[1].positions['person:b']={x:2,y:7};
-  assert.ok((await commands.previewRecordFusion(legacy,operation)).blockers.some(b=>b.kind==='view-position'));
+  const moved=await commands.previewRecordFusion(legacy,operation);assert.equal(moved.canCommit,true,JSON.stringify(moved.blockers));
+  assert.deepEqual(moved.candidate.views[1].positions['person:a'],{x:2,y:7});assert.equal(Object.hasOwn(moved.candidate.views[1].positions,'person:b'),false);
   const invalid=copy(operation);invalid.fields.name='';assert.ok((await commands.previewRecordFusion(input,invalid)).blockers.some(b=>b.kind==='graph-constraint'));
 });
 

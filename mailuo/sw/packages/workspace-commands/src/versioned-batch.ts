@@ -7,6 +7,7 @@ import {previewRelationLayerDeletion,stageRelationLayerDeletion,publicRelationLa
 import {sameValue} from './value-equality.js';
 import {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
 import {previewRecordFusion,publicRecordFusionPreview,prepareRecordSeparation} from './record-fusion.js';
+import {previewContextVersionRestore} from './fusion-context.js';
 
 // Values come from a JSON boundary and are validated before any operation is committed.
 type JsonObject=Record<string,any>;
@@ -223,6 +224,14 @@ export async function prepareVersionedWorkspaceBatch(workspace:unknown,operation
 }
 
 async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean}):Promise<VersionedWorkspaceBatchResult>{
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&op.type==='context.version.restore')){
+    if(operations.length!==1)throw Error('专题版本恢复必须单独提交。');
+    const op=operations[0],plan=await previewContextVersionRestore(workspace,op);
+    if(!plan.canCommit){if(options.preview)return {workspace:structuredClone(workspace) as JsonObject,changes:[],blocked:true};throw Error(plan.blockers.join('；'));}
+    if(!options.preview&&!op.expectedPreviewSha256)throw Error('恢复专题版本必须先预览。');
+    if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
+    return {workspace:plan.candidate,changes:[{kind:'context-version-restore',contextId:op.contextId,version:op.version,mappings:plan.mappings}]};
+  }
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&['record.fuse','record.separation.set'].includes(op.type))){
     if(operations.length!==1)throw Error('record fusion or separation must be the only operation in its transaction');
     const op=operations[0];

@@ -120,8 +120,10 @@ test('known context and organization keys are not references, but their actual r
   const safe=await C.previewRecordFusion(input,fusion);assert.equal(safe.canCommit,true,JSON.stringify(safe.blockers));
   assert.deepEqual(safe.candidate.contexts,input.contexts);assert.deepEqual(safe.candidate.organization,input.organization);
   const referenced=copy(input);referenced.contexts[0].context.focusRecordIds=['id'];
-  const blocked=await C.previewRecordFusion(referenced,fusion);assert.equal(blocked.canCommit,false);
-  assert.ok(blocked.blockers.some(b=>b.kind==='context-reference'));
+  const needsTime=await C.previewRecordFusion(referenced,fusion);assert.equal(needsTime.canCommit,false);
+  assert.ok(needsTime.blockers.some(b=>b.kind==='context-timestamp'));
+  const changed=await C.previewRecordFusion(referenced,{...fusion,contextTimestamp:'2026-11-25T09:00:00Z'});
+  assert.equal(changed.canCommit,true,JSON.stringify(changed.blockers));assert.deepEqual(changed.candidate.contexts[0].context.focusRecordIds,['keeper']);
   const linked=await C.previewNodeDeletionV3(referenced,{type:'record.delete-linked',id:'id',expectedRevision:0});
   assert.equal(linked.canCommit,false);assert.ok(linked.blockers.some(b=>b.kind==='resource-reference'));
   const organized=copy(input);organized.organization.lineages[0].skeletonIds=['id'];

@@ -8,6 +8,7 @@ import {defaultNodeOperations,defaultRelationOperations,isDefaultLinkType,planCa
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 import {previewRelationDeletion,type RelationDeletionPreview} from '../../../packages/workspace-commands/src/relation-deletion.js';
 import {previewNodeDeletionBatchV3,type NodeDeletionBatchPreview} from '../../../packages/workspace-commands/src/index.js';
+import {previewContextVersionRestore} from '../../../packages/workspace-commands/src/index.js';
 import {previewNodeDisplayDeletion,type NodeDisplayDeletionPreview} from '../../../packages/workspace-commands/src/node-display-deletion.js';
 import {supportsExistingLayerStyleCopy} from '../../../packages/workspace-commands/src/copy-style-safety.js';
 import {opaqueDeletionReferences} from '../../../packages/workspace-commands/src/deletion-opaque-references.js';
@@ -3418,7 +3419,19 @@ function App(){
             await commitUnifiedHistory(ws,{kind:'edit',operations:[{type:'context.upsert',document:encoded,expectedVersion:current.find(item=>item.context.id===document.context.id)?.context.version??0}]});
           }else await saveWorkspaceState({...ws,...next});
           clearEditorDraft();
-        }} onLive={usesUnifiedHistory(ws)?queueContextEdit:undefined} onLivePin={usesUnifiedHistory(ws)?(group,cancel,build)=>queueViewEdit(ws.view.id,group,cancel,async base=>[{type:'view.edit',viewId:base.id,operations:[await build(base)]}]):undefined} canUndo={canPanelUndo} canRedo={canPanelRedo} onHistory={async direction=>{await liveQueue.current;const current=latestWorkspace.current;if(!current)throw Error('工作区不可用');await commitUnifiedHistory(current,{kind:direction});}}
+        }} onPreviewRestore={usesUnifiedHistory(ws)?async (id,version)=>{
+          await liveQueue.current;const current=latestWorkspace.current,key=cacheKeyRef.current;
+          if(!current||!usesUnifiedHistory(current)||draftSession!==JSON.stringify([key,projectWriteContext.current.sessionId]))throw Error('项目已变化，请重新预览。');
+          const baseline=await materializeWorkspace(current),operation={type:'context.version.restore' as const,contextId:id,version,timestamp:new Date().toISOString()};
+          const preview=await previewContextVersionRestore(baseline,operation);
+          if(latestWorkspace.current!==current||cacheKeyRef.current!==key)throw Error('项目已变化，请重新预览。');
+          if(!preview.canCommit)throw Error(preview.blockers.join('；'));
+          return {operation:{...operation,expectedPreviewSha256:preview.previewSha256},mappings:preview.mappings};
+        }:undefined} onConfirmRestore={usesUnifiedHistory(ws)?async operation=>{
+          await liveQueue.current;const current=latestWorkspace.current;
+          if(!current||!usesUnifiedHistory(current)||draftSession!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已变化，请重新预览。');
+          await commitUnifiedHistory(current,{kind:'edit',operations:[operation]});clearEditorDraft();
+        }:undefined} onLive={usesUnifiedHistory(ws)?queueContextEdit:undefined} onLivePin={usesUnifiedHistory(ws)?(group,cancel,build)=>queueViewEdit(ws.view.id,group,cancel,async base=>[{type:'view.edit',viewId:base.id,operations:[await build(base)]}]):undefined} canUndo={canPanelUndo} canRedo={canPanelRedo} onHistory={async direction=>{await liveQueue.current;const current=latestWorkspace.current;if(!current)throw Error('工作区不可用');await commitUnifiedHistory(current,{kind:direction});}}
         onDraftChange={reportContextDraft} onDraftInput={touchEditorDraft} onReplaceDraft={(dirty,action,target)=>{const session=draftSession;const go=()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))requestDraftAction({kind:'context',session,contextId:target??contextId},dirty,'reload',action);};if(livePending)void liveQueue.current.then(go);else go();}} onFocus={focusContextMember} onExplore={(id,activity)=>{setUnitScope(undefined);setUnitTrail([]);if(authoredConfig||!contextPolicy)focusContextMember(id);else exploreContextMember(id,activity);}} onExploreSection={exploreSection} scopedSectionId={scopedSection?.id} selectedId={selected} onFollowSectionRecord={followSectionRecord} onReturnSection={unitTrail.length?returnToPreviousSection:undefined} onClearSection={()=>{setUnitScope(undefined);setUnitTrail([]);}} onReturnEntry={contextEntry?.scope===viewScopeId?()=>returnToContextEntry():undefined}
         authoredLocations={authoredConfig?(authoredCanvas.scene?.graph.nodes.flatMap(node=>{
           if(!node.entityId||!('nodeDisplayId' in node))return [];
