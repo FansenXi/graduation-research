@@ -2,7 +2,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {ChangeEvent,KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {SemanticProjector,type SemanticConfig} from '../../../packages/projection-engine/src/semantic.js';
 import {IncrementalLayout} from '../../../packages/layout-engine/src/index.js';
-import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,SourceEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,FieldDefinition,RelationEntity,RecordEntity,SourceEntity,TypeDefinition,RelationTypeDefinition,GraphProjection,GraphSnapshot,ProjectedAuthoredBranch,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {emptyFieldSources,readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import type {WorkspaceEditor,EditOperation} from '../../../packages/command-engine/src/index.js';
 import {defaultNodeOperations,defaultRelationOperations,isDefaultLinkType,planCanvasLink,planRelationParticipantEdit,planWorkspaceSelectionCopy,prepareContextCommit,prepareRelationDraft,prepareWorkspaceBatch,previewNodeDeletionV3,stageLayerAuthoring,stageSelectedLayerCopy,StructuralDependencyError,verifyInstanceImportPlan,type CitationCopyIdFactory,type CitationPreservingCopyPlan,type CitationPreservingCopyRequest,type VersionedCopyWorkspace,type LayerCreationInput,type SelectedLayerCopyPreview,type GraphDeletion,type NodeDeletionPreview,type ParticipantEditPlan,type RelationDraftChoice,type RelationDraftPlan,type HistoryAction} from '../../../packages/workspace-commands/src/index.js';
@@ -52,6 +52,10 @@ import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerLis
 import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-layer-focus';
 import {CanvasNodeNameEditor} from './CanvasNodeNameEditor';
 import {LayerCopyPanel} from './LayerCopyPanel';
+import {RecordFusionPanel} from './RecordFusionPanel';
+import {previewRecordFusion,publicRecordFusionPreview} from '../../../packages/workspace-commands/src/index.js';
+import {decodeWorkspaceV3} from '../../../packages/package-io/src/index.js';
+import {readRecordSeparation} from '../../../packages/workspace-commands/src/record-separation.js';
 import {CutPastePanel} from './CutPastePanel';
 import {AuthoredEdgeStylePanel,type EdgeStylePanelOperation,type EdgeStyleSaveContext} from './AuthoredEdgeStylePanel';
 import {AuthoredNodeStylePanel,type NodeStyleOperation,type NodeStyleSaveContext} from './AuthoredNodeStylePanel';
@@ -208,6 +212,8 @@ function App(){
   const [workspace,setWorkspace]=useState<Workspace|null>(null),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(.62),[mode,setMode]=useState<Mode>('explore');
   const selectedRecordRef=useRef(selected);selectedRecordRef.current=selected;
   const [canvasSelection,setCanvasSelection]=useState<CanvasSelectionItem[]>([]);
+  const [fusionSelection,setFusionSelection]=useState<{session:string;viewId:string;revision:number;items:CanvasSelectionItem[];view:ViewDefinition;nodes:[AuthoredViewNodeDisplay,AuthoredViewNodeDisplay];records:[RecordEntity,RecordEntity];snapshot:GraphSnapshot;types:TypeDefinition[];recordNames:Map<string,string>;sourceNames:Map<string,string>;relationNames:Map<string,string>;roleNames:Map<string,string>;viewNames:Map<string,string>;appearances:Map<string,{shape?:string;fill?:string;stroke?:string}>;separated:boolean;references:typeof fieldReferences}>();
+  const [fusionDraftDirty,setFusionDraftDirty]=useState(false);
   const [searchPicked,setSearchPicked]=useState<string[]>([]);
   const [batchFieldKeys,setBatchFieldKeys]=useState<string[]>([]),[batchFieldRaw,setBatchFieldRaw]=useState('');
   const [activeBatch,setActiveBatch]=useState<SearchBatchGroup>();
@@ -268,6 +274,7 @@ function App(){
   useEffect(()=>{if(pendingNavigation)cancelNavigation.current?.focus();},[pendingNavigation]);
   const preparedProject=useRef<{key:string;baseline:SavedWorkspace;revision:number;draftRevision:number}|undefined>(undefined);
   const allowNavigation=useRef(false),importChoiceRevision=useRef<number|undefined>(undefined),importChoiceDraft=useRef<number|undefined>(undefined);
+  useEffect(()=>{if(!fusionDraftDirty)return;const warn=(event:BeforeUnloadEvent)=>{if(allowNavigation.current)return;event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[fusionDraftDirty]);
   const [savingCitation,setSavingCitation]=useState(false);
   const ws=useMemo(()=>workspace&&(workspace.exchangeState?.raw.formatVersion==='0.5.3'&&!shared?
     readWorkspaceProjection(workspace):{...workspace,presentation:resolvePresentation(workspace.editor.schema.toJSON(),workspace.view)}),[workspace,revision,shared]);
@@ -1458,37 +1465,17 @@ function App(){
   const defaultRelation:RelationTypeDefinition={id:'relation.default.pending',version:1,label:'待分类关系',
     roles:{source:{min:1,max:1,label:'起点'},target:{min:1,max:1,label:'终点'}},fields:[]};
   const relationDraftType=chosenRelation??(!relationType&&!editingRelation?defaultRelation:undefined);
-  const fieldReferences=useMemo(()=>{
-    const recordTypes=new Map(types.map(type=>[type.id,type]));
-    const layerNames=new Map(authoredConfig?.layers.map(layer=>[layer.id,layer.name]));
-    const recordLayers=new Map<string,Set<string>>();
-    for(const display of authoredConfig?.nodeDisplays??[]){
-      const name=layerNames.get(display.layerId);
-      if(!name)continue;
-      const names=recordLayers.get(display.entityId)??new Set<string>();
-      names.add(name);
-      recordLayers.set(display.entityId,names);
-    }
+  function buildFieldReferenceOptions(project:Workspace|null|undefined){
+    const graph=project?.editor.snapshot,recordTypes=new Map((project?.editor.schema.listRecordTypes()??[]).map(type=>[type.id,type]));
+    const inspected=project&&inspectAuthoredDisplay(project.view),config=inspected?.status==='authored'?inspected.config:undefined;
+    const layerNames=new Map(config?.layers.map(layer=>[layer.id,layer.name])),recordLayers=new Map<string,Set<string>>();
+    for(const display of config?.nodeDisplays??[]){const name=layerNames.get(display.layerId);if(!name)continue;const names=recordLayers.get(display.entityId)??new Set<string>();names.add(name);recordLayers.set(display.entityId,names);}
     return {
-      'source-reference':disambiguateOptions([...snapshot?.sources.values()??[]].map(source=>{
-        const locator=[source.archive_id,source.uri,source.url].find(value=>typeof value==='string'&&value.trim());
-        return {id:source.id,label:referenceText(source.title)||'未命名来源',
-          context:[referenceText(source.date),referenceText(locator,96)].filter(Boolean).join(' · ')};
-      })),
-      'record-reference':disambiguateOptions([...snapshot?.records.values()??[]].map(record=>{
-        const name=getName(record,ws?.presentation);
-        const label=name||'未命名记录';
-        const type=recordTypes.get(record.typeId);
-        const details=(type?.fields??[]).flatMap(field=>{
-          if(field.dataType==='record-reference'||field.dataType==='source-reference'||field.dataType==='source-reference-list')return [];
-          const value=referenceText(record.fields[field.id],48);
-          return value&&value!==label?[value]:[];
-        });
-        const layers=[...recordLayers.get(record.id)??[]].slice(0,2);
-        return {id:record.id,label,context:[type?.label,...layers,...new Set(details)].filter(Boolean).slice(0,5).join(' · ')};
-      })),
+      'source-reference':disambiguateOptions([...graph?.sources.values()??[]].map(source=>{const locator=[source.archive_id,source.uri,source.url].find(value=>typeof value==='string'&&value.trim());return {id:source.id,label:referenceText(source.title)||'未命名来源',context:[referenceText(source.date),referenceText(locator,96)].filter(Boolean).join(' · ')};})),
+      'record-reference':disambiguateOptions([...graph?.records.values()??[]].map(record=>{const label=getName(record,project?.presentation)||'未命名记录',type=recordTypes.get(record.typeId);const details=(type?.fields??[]).flatMap(field=>{if(['record-reference','source-reference','source-reference-list'].includes(field.dataType))return [];const value=referenceText(record.fields[field.id],48);return value&&value!==label?[value]:[];});const layers=[...recordLayers.get(record.id)??[]].slice(0,2);return {id:record.id,label,context:[type?.label,...layers,...new Set(details)].filter(Boolean).slice(0,5).join(' · ')};})),
     };
-  },[snapshot,ws?.presentation,types,authoredConfig]);
+  }
+  const fieldReferences=useMemo(()=>buildFieldReferenceOptions(ws),[snapshot,ws?.presentation,types,authoredConfig]);
   const referenceRecordNames=useMemo(()=>new Map(fieldReferences['record-reference'].map(option=>[option.id,option.label])),[fieldReferences]);
   const referenceSourceNames=useMemo(()=>new Map(fieldReferences['source-reference'].map(option=>[option.id,option.label])),[fieldReferences]);
   async function editFieldLiterature(recordId:string,fieldId:string,action:{kind:'add'|'remove';sourceId:string}|{kind:'create';title:string}){
@@ -3002,7 +2989,7 @@ function App(){
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)requestNavigationRef.current?.(action,true);});return;}
     if(relationChoiceBusyRef.current)return;
     invalidateRelationChoice();setCanvasLinkMode(false);setCanvasLinkStart(undefined);
-    if(projectDirtyRef.current||editorDraftDirtyRef.current||positionHistoryDraft||contextHistoryDraft||contextDraftDirtyRef.current||hasBatchPositionDraft){setPendingNavigation(action);return;}
+    if(projectDirtyRef.current||editorDraftDirtyRef.current||positionHistoryDraft||contextHistoryDraft||contextDraftDirtyRef.current||hasBatchPositionDraft||fusionDraftDirty){setPendingNavigation(action);return;}
     continueNavigation(action);
   }
   requestNavigationRef.current=requestNavigation;
@@ -3093,6 +3080,17 @@ function App(){
     const layer=authoredConfig?.nodeDisplays.find(node=>node.id===item.nodeDisplayId)?.layerId;
     if(layer)layerSelectionCounts.set(layer,(layerSelectionCounts.get(layer)??0)+1);
   }
+  const similarDisplays=(()=>{
+    if(!ws||!snapshot||!authoredConfig||canvasSelection.length!==1)return [];
+    const current=authoredConfig.nodeDisplays.find(node=>node.id===canvasSelection[0]?.nodeDisplayId&&node.entityId===canvasSelection[0]?.recordId);
+    if(!current)return [];
+    const name=getName(snapshot.records.get(current.entityId),ws.presentation).trim().toLocaleLowerCase();if(!name)return [];
+    let separated:string[][];try{separated=readRecordSeparation((ws.exchangeState?.raw as Record<string,unknown>|undefined)?.mailuoRecordSeparation,new Set(snapshot.records.keys()))??[];}catch{return [];}
+    return authoredConfig.nodeDisplays.filter(node=>{if(node.layerId!==current.layerId||node.entityId===current.entityId)return false;
+      if(separated.some(pair=>pair.includes(current.entityId)&&pair.includes(node.entityId)))return false;
+      const other=getName(snapshot.records.get(node.entityId),ws.presentation).trim().toLocaleLowerCase();return !!other&&(name.includes(other)||other.includes(name));});
+  })();
+  const similarGroups=[...new Set(similarDisplays.map(node=>node.entityId))].map(id=>({id,displays:similarDisplays.filter(node=>node.entityId===id)}));
   const canPanelUndo=!!ws&&(usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canUndo:ws.viewEditor.canUndo);
   const canPanelRedo=!!ws&&(usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canRedo:ws.viewEditor.canRedo);
   const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft;
@@ -3161,6 +3159,26 @@ function App(){
     if(livePending||status.label==='画布状态尚未就绪')return;
     setPendingSearchEnter(undefined);if(status.locatable!==false)chooseSearchResult(record);
   },[pendingSearchEnter,draftSession,search,snapshot,authoredConfig,ws?.view.id,authoredCanvas.scene,projection,searchAdapters,livePending]);
+  function captureFusionSelection(items:CanvasSelectionItem[],session:string,viewId:string){
+    const current=latestWorkspace.current, inspected=current&&inspectAuthoredDisplay(current.view);
+    if(!current||current.view.id!==viewId||inspected?.status!=='authored'||items.length!==2)return false;
+    const nodes=items.map(item=>inspected.config.nodeDisplays.find(node=>node.id===item.nodeDisplayId&&node.entityId===item.recordId));
+    const records=items.map(item=>current.editor.snapshot.records.get(item.recordId));
+    if(new Set(items.map(item=>item.recordId)).size!==2||nodes.some(node=>!node)||records.some(record=>!record)||nodes[0]!.layerId!==nodes[1]!.layerId)return false;
+    const liveTypes=current.editor.schema.listRecordTypes(),graph=current.editor.snapshot;
+    const refs=buildFieldReferenceOptions(current),recordNames=new Map(refs['record-reference'].map(option=>[option.id,option.label])),sourceNames=new Map(refs['source-reference'].map(option=>[option.id,option.label]));
+    const prepared=buildAuthoredCanvasNodeStyles(current.view,graph,current.editor.schema.toJSON(),{recordName:id=>recordNames.get(id)??'未命名对象',sourceName:id=>sourceNames.get(id)??'找不到来源'});
+    const appearances=new Map(items.map(item=>{const style=item.renderId&&prepared?.styles.get(item.renderId);return [item.nodeDisplayId!,style?{shape:style.shape,fill:style.fill,stroke:style.stroke}:{}];}));
+    let separated=false;try{separated=(readRecordSeparation((current.exchangeState?.raw as Record<string,unknown>|undefined)?.mailuoRecordSeparation,new Set(current.editor.snapshot.records.keys()))??[]).some(pair=>pair.includes(items[0]!.recordId)&&pair.includes(items[1]!.recordId));}catch{setNotice('项目中的对象区分决定无法读取。');return false;}
+    setFusionSelection({session,viewId,revision:revisionClock.current,items:structuredClone(items),view:structuredClone(current.view),nodes:structuredClone(nodes) as [AuthoredViewNodeDisplay,AuthoredViewNodeDisplay],records:structuredClone(records) as [RecordEntity,RecordEntity],snapshot:structuredClone(graph),types:liveTypes.map(type=>({...type,fields:type.fields.map(field=>{const label=field.label?.trim()||'未命名字段',same=type.fields.filter(item=>(item.label?.trim()||'未命名字段')===label);return {...field,label:same.length>1?`${label}（同名字段第 ${same.findIndex(item=>item.id===field.id)+1} 项）`:label};})})),recordNames,sourceNames,relationNames:new Map([...graph.relations.values()].map(relation=>[relation.id,typeof relation.fields.alias==='string'?relation.fields.alias:current.editor.schema.getRelationType(relation.typeId)?.label??'未命名关系'])),roleNames:new Map([...graph.relations.values()].flatMap(relation=>{const roles=current.editor.schema.getRelationType(relation.typeId)?.roles??{};return Object.keys(relation.roles).map((role,index)=>[JSON.stringify([relation.id,role]),roles[role]?.label?.trim()||`未命名角色（第 ${index+1} 项）`]);})),viewNames:new Map(current.viewEditors.map(editor=>[editor.view.id,typeof editor.view.label==='string'?editor.view.label:'未命名视图'])),appearances,separated,references:refs});
+    return true;
+  }
+  async function chooseSimilarDisplay(node:AuthoredViewNodeDisplay){
+    const first=structuredClone(canvasSelectionRef.current),session=draftSession,viewId=ws?.view.id;await liveQueue.current;
+    const current=latestWorkspace.current,config=current&&inspectAuthoredDisplay(current.view);
+    if(!viewId||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||current?.view.id!==viewId||!sameValue(first,canvasSelectionRef.current)||hasContextRestoreDraft(session)||config?.status!=='authored'||!config.config.nodeDisplays.some(item=>item.id===node.id&&item.entityId===node.entityId)){setNotice('项目、选择或输入已变化，请重新选择。');return;}
+    const next=[...first,{recordId:node.entityId,nodeDisplayId:node.id,renderId:JSON.stringify(['node-display',viewId,node.id])}];if(!captureFusionSelection(next,session,viewId)){setNotice('请选择同一图层中两个不同对象的具体显示。');return;}canvasSelectionRef.current=next;setCanvasSelection(next);setSelected(node.entityId);setSelectedNodeRenderId(next[1]!.renderId);
+  }
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart}/>;
   return <>{historyPending&&<div role={historyError?'alert':'status'}>{historyError||'正在准备工作区操作历史…'}
     {historyError&&<><button onClick={()=>setHistoryRetry(value=>value+1)}>重试</button><button onClick={()=>void returnToWorkspaceStart()}>返回工作区首页</button></>}</div>}
@@ -3234,9 +3252,9 @@ function App(){
       <button type="button" onClick={()=>setPendingImportFile(undefined)}>取消</button>
     </section>}
     {pendingNavigation&&<section className="project-file-confirm" role="dialog" aria-label="未保存的修改" onKeyDown={event=>{if(event.key==='Escape')setPendingNavigation(undefined);}}>
-      <p>{pendingNavigation==='new'?'当前页面和编辑草稿会继续保留。':editorDraftDirty||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft?'编辑面板中有尚未应用的内容，继续会放弃它。':'项目文件尚未保存。当前修改会保留在本地工作区，恢复项目附件时需要原项目或备份。'}</p>
+      <p>{pendingNavigation==='new'?'当前页面和编辑草稿会继续保留。':editorDraftDirty||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty?'编辑面板中有尚未应用的内容，继续会放弃它。':'项目文件尚未保存。当前修改会保留在本地工作区，恢复项目附件时需要原项目或备份。'}</p>
       {pendingNavigation==='import'&&<p>支持的旧版工作区会转换为新版副本，所选原文件会保留在新工作区的本地缓存中。</p>}
-      <button type="button" onClick={()=>continueNavigation(pendingNavigation)}>{(editorDraftDirty||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft)&&pendingNavigation!=='new'?'放弃草稿并继续':'保留草稿并继续'}</button>
+      <button type="button" onClick={()=>continueNavigation(pendingNavigation)}>{(editorDraftDirty||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty)&&pendingNavigation!=='new'?'放弃草稿并继续':'保留草稿并继续'}</button>
       <button ref={cancelNavigation} type="button" onClick={()=>setPendingNavigation(undefined)}>取消</button>
     </section>}
     {pendingDraftAction&&<section className="project-file-confirm" role="dialog" aria-label="未应用的编辑" onKeyDown={event=>{if(event.key==='Escape')setPendingDraftAction(undefined);}}>
@@ -3409,6 +3427,13 @@ function App(){
           {projectReadOnly||layerWorkspaceMode==='preview'?<><strong>{selectionTitle||'未命名记录'}</strong>{selectedNodeDisplay&&<span>{layerName(selectedNodeDisplay.layerId)}</span>}</>:
           canvasSelection.length>1?<>
           <strong>已选择 {new Set(canvasSelection.map(item=>item.recordId)).size} 个节点</strong><span>{canvasSelection.length} 处显示 · {new Set(canvasSelection.map(item=>item.recordId)).size} 个共享节点</span>
+          {authoredConfig&&<button type="button" className="zoom-chip" disabled={!!fusionSelection} onClick={()=>void (async()=>{
+            const items=structuredClone(canvasSelectionRef.current),session=draftSession,viewId=ws?.view.id;
+            await liveQueue.current;
+            if(!viewId||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||!sameValue(items,canvasSelectionRef.current)){setNotice('项目、视图或选择已变化，请重新选择。');return;}
+            if(hasContextRestoreDraft(session)||hasBatchPositionDraft){setNotice('请先处理尚未生效的输入。');return;}
+            if(!captureFusionSelection(items,session,viewId)){setNotice('请选择同一图层中两个不同对象的具体显示。');return;}
+          })()}>比较并融合</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切选中显示</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>setBatchPositionOpen(value=>!value)}>移动选中节点</button>}
@@ -3425,6 +3450,7 @@ function App(){
           {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
             onClick={()=>setNodeStyleOpen(true)}>编辑节点样式</button>}
           <button type="button" className="zoom-chip" onClick={editSelected}>编辑记录</button>
+          {similarGroups.map(group=>group.displays.length===1?<button type="button" className="zoom-chip" disabled={!!fusionSelection} key={group.id} onClick={()=>void chooseSimilarDisplay(group.displays[0]!)}>可能相似：{authoredNodeDisplayName(group.displays[0]!,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>:<details key={group.id}><summary>可能相似：{referenceRecordNames.get(group.id)??'未命名对象'}</summary>{group.displays.map(node=><button type="button" className="zoom-chip" disabled={!!fusionSelection} key={node.id} onClick={()=>void chooseSimilarDisplay(node)}>{authoredNodeDisplayName(node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>)}</details>)}
           {authoredConfig?(selectedNodeDisplay?<button type="button" className="zoom-chip" onClick={()=>{
             setPositionDisplayId(selectedNodeDisplay.nodeDisplayId);changeMode('position');
           }}>移动此节点显示</button>:<small>点选画布中要移动的节点显示。</small>):
@@ -3530,6 +3556,17 @@ function App(){
       <footer className="status-bar status-bar-3d"><span>{selectedName||'全局网络'}</span><span>{authoredConfig?'' : (levelRule?.label??projection?.level??'')+' · '}{visibleCount} {authoredConfig?'个可见节点':'个可见对象'}{hiddenCount>0?` · ${hiddenCount} 项细节待展开`:''}</span><span className="zoom-hint">三维知识空间 · 拖动平移 / 滚轮缩放 / {authoredConfig?'双击聚焦':'双击深入'}</span><span className="renderer-badge">三维</span></footer>
 
     </main>
+    {fusionSelection&&(()=>{
+      const stillCurrent=()=>fusionSelection.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===fusionSelection.viewId&&revisionClock.current===fusionSelection.revision&&sameValue(canvasSelectionRef.current,fusionSelection.items);
+      return <RecordFusionPanel key={JSON.stringify([fusionSelection.session,fusionSelection.viewId,fusionSelection.items])} stale={!stillCurrent()} separated={fusionSelection.separated} view={fusionSelection.view} nodes={fusionSelection.nodes} records={fusionSelection.records} types={fusionSelection.types} snapshot={fusionSelection.snapshot} appearances={fusionSelection.appearances}
+        recordName={id=>fusionSelection.recordNames.get(id)??'未命名对象'} sourceName={id=>fusionSelection.sourceNames.get(id)??`找不到来源（${id}）`} relationName={id=>fusionSelection.relationNames.get(id)??'找不到关系'} roleName={(id,role)=>fusionSelection.roleNames.get(JSON.stringify([id,role]))??'未命名角色'} viewName={id=>fusionSelection.viewNames.get(id)??'未命名视图'}
+        renderField={(field,value,onChange)=><FieldInput field={field} value={value} onChange={onChange} references={field.dataType==='source-reference-list'?fusionSelection.references['source-reference']:field.dataType==='source-reference'||field.dataType==='record-reference'?fusionSelection.references[field.dataType]:undefined}/>} parse={parseFieldValue}
+        onPreview={async operation=>{await liveQueue.current;if(!stillCurrent()||hasContextRestoreDraft(fusionSelection.session))throw Error('项目、选择或输入已变化，请重新选择。');const result=await projectService.preview(async raw=>{const plan=await previewRecordFusion(raw,operation);let appearance:{shape?:string;fill?:string;stroke?:string}|undefined;if(plan.canCommit){const decoded=await decodeWorkspaceV3(JSON.stringify(plan.candidate)),view=decoded.views.find(item=>item.id===operation.viewId);if(view){const styles=buildAuthoredCanvasNodeStyles(view,decoded.editor.snapshot,decoded.editor.schema.toJSON(),{recordName:id=>fusionSelection.recordNames.get(id)??'未命名对象',sourceName:id=>fusionSelection.sourceNames.get(id)??'找不到来源'}),style=styles?.styles.get(JSON.stringify(['node-display',operation.viewId,operation.keepDisplayId]));appearance=style?{shape:style.shape,fill:style.fill,stroke:style.stroke}:{};}}return {...publicRecordFusionPreview(plan),appearance};});if(!stillCurrent())throw Error('选择已变化，请重新选择。');return result;}}
+        onCommit={async(operation,preview)=>{await liveQueue.current;const current=latestWorkspace.current;if(!current||!stillCurrent()||hasContextRestoreDraft(fusionSelection.session))throw Error('项目、选择或输入已变化，请重新预览。');
+          await commitUnifiedHistory(current,{kind:'edit',operations:[{...operation,expectedPreviewSha256:preview.previewSha256}]},stillCurrent);
+          const chosen=fusionSelection.items.find(item=>item.nodeDisplayId===operation.keepDisplayId)!;const next={...chosen,recordId:operation.keepRecordId};canvasSelectionRef.current=[next];setCanvasSelection([next]);setSelected(operation.keepRecordId);setSelectedNodeRenderId(chosen.renderId);setSearchPicked([]);setActiveBatch(undefined);setBatchFieldKeys([]);setFusionSelection(undefined);setFusionDraftDirty(false);setNotice('已融合对象，可撤销。');}}
+        onSeparate={async separate=>{await liveQueue.current;const current=latestWorkspace.current;if(!current||!stillCurrent())throw Error('项目或选择已变化，请重新选择。');await commitUnifiedHistory(current,{kind:'edit',operations:[{type:'record.separation.set',recordIds:fusionSelection.items.map(item=>item.recordId),separate}]},stillCurrent);setFusionSelection(undefined);setFusionDraftDirty(false);setNotice(separate?'已设为不同对象，可撤销。':'已取消保持分开，可撤销。');}} onDraftChange={()=>setFusionDraftDirty(true)} onClose={()=>{setFusionSelection(undefined);setFusionDraftDirty(false);}}/>;
+    })()}
       {batchPositionOpen&&canvasSelection.length>1&&authoredConfig&&mode==='explore'&&!projectReadOnly&&!shared&&!layerEditorOpen&&!copyPanelOpen&&<section className="batch-position-editor" aria-label="批量移动节点" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
         <strong>移动选中节点</strong><p>每次输入以当前的位置为起点。</p>
         {(['x','y'] as const).map(axis=>{const invalid=!!ws&&batchPositionErrors.current.has(batchPositionDraftKey(draftSession,ws.view.id,canvasSelection,axis));return <label className="field" key={axis}>{axis==='x'?'水平位移':'垂直位移'}<input type="text" inputMode="decimal" placeholder="0" value={axis==='x'?batchOffsetX:batchOffsetY} aria-invalid={invalid||undefined}

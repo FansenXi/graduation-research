@@ -9,6 +9,8 @@ import {readRecordSeparation} from './record-separation.js';
 import {commitContextSet,remapContextDocument} from './fusion-context.js';
 import {addFusionAlias,describeFusionRecord} from './fusion-alias.js';
 import {resolvePresentation} from '../../presentation-engine/src/index.js';
+import {WorkspaceEditor} from '../../command-engine/src/index.js';
+import {declaredSourceIds,sourceReferenceKind} from '../../core-model/src/source-references.js';
 
 type Json = Record<string,any>;
 const object=(v:unknown):v is Json=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -23,8 +25,10 @@ export interface RecordFusionOperation {
   keepDisplayId:string;positionFromDisplayId:string;styleFromDisplayId:string;
   /** Existing field sources are kept by default. Only explicitly listed source IDs are unlinked. */
   fields:Record<string,unknown>;fieldSourceRemovals?:Record<string,string[]>;
+  /** Cross-type fusion requires an explicit destination (or explicit omission) for each populated source field. */
+  targetTypeId?:string;fieldMappings?:{recordId:string;fieldId:string;targetFieldId:string|null}[];
   /** Resolve a newly duplicated role in a relation display, including which branch style survives. */
-  branchChoices:{viewId:string;displayId:string;role:string;keepBranchId:string}[];
+  branchChoices:{viewId:string;displayId:string;role:string;nodeDisplayId?:string;keepBranchId:string}[];
   contextTimestamp?:string;
   contextActivityChoices?:{contextId:string;kind:'record'|'activity'}[];
   layoutChoices?:{viewId:string;contextId?:string;from:'keep'|'remove'}[];
@@ -32,7 +36,7 @@ export interface RecordFusionOperation {
 }
 export interface FusionBlocker {kind:string;message:string;resource?:string}
 export type FusionFieldValue={present:false}|{present:true;value:unknown};
-export interface FusionFieldOrigin {recordId:string;value:FusionFieldValue;sourceIds:string[]}
+export interface FusionFieldOrigin {recordId:string;fieldId?:string;value:FusionFieldValue;sourceIds:string[]}
 export interface FusionFieldSource {sourceId:string;source:Record<string,unknown>|null;recordIds:string[]}
 export interface FusionFieldImpact {fieldId:string;original:FusionFieldOrigin[];finalValue:FusionFieldValue;retainedSources:FusionFieldSource[];removedSources:FusionFieldSource[]}
 export interface FusionSeparationEffect {before:string[];after:string[]|null;action:'remove-fused-pair'|'deduplicate'|'inherit'}
@@ -41,7 +45,7 @@ export interface RecordFusionPreview {
   operation:RecordFusionOperation;previewSha256:string;keepRecordId:string;removeRecordId:string;
   records:unknown[];relationCounts:{recordId:string;count:number}[];relations:unknown[];references:unknown[];displays:unknown[];
   citations:unknown[];fieldImpacts:FusionFieldImpact[];separationImpact:FusionSeparationImpact;branchConflicts:unknown[];blockers:FusionBlocker[];canCommit:boolean;
-  contextImpacts:unknown[];layoutImpacts:unknown[];
+  contextImpacts:unknown[];layoutImpacts:unknown[];unmappedFields:FusionFieldOrigin[];
   baseline:Record<string,unknown>;candidate:Record<string,unknown>;changes:unknown[];
 }
 
@@ -63,16 +67,17 @@ export function prepareRecordSeparation(raw:unknown,op:unknown):{workspace:Recor
 /** Bind the complete workspace and author choices; all effects are derived and rechecked at commit. */
 export async function previewRecordFusion(input:unknown,operation:RecordFusionOperation):Promise<RecordFusionPreview>{
   requireJsonValue(input,'workspace');requireJsonValue(operation,'operation');
-  if(!object(operation)||!only(operation,['type','viewId','displayIds','keepRecordId','keepDisplayId','positionFromDisplayId','styleFromDisplayId','fields','fieldSourceRemovals','branchChoices','contextTimestamp','contextActivityChoices','layoutChoices','expectedPreviewSha256'])||
+  if(!object(operation)||!only(operation,['type','viewId','displayIds','keepRecordId','keepDisplayId','positionFromDisplayId','styleFromDisplayId','fields','fieldSourceRemovals','targetTypeId','fieldMappings','branchChoices','contextTimestamp','contextActivityChoices','layoutChoices','expectedPreviewSha256'])||
     operation.type!=='record.fuse'||!id(operation.viewId)||!Array.isArray(operation.displayIds)||operation.displayIds.length!==2||!operation.displayIds.every(id)||operation.displayIds[0]===operation.displayIds[1]||
     !id(operation.keepRecordId)||![operation.keepDisplayId,operation.positionFromDisplayId,operation.styleFromDisplayId].every(v=>operation.displayIds.includes(v))||
-    !object(operation.fields)||operation.fieldSourceRemovals!==undefined&&!object(operation.fieldSourceRemovals)||!Array.isArray(operation.branchChoices)||
-    operation.branchChoices.some(c=>!object(c)||!only(c,['viewId','displayId','role','keepBranchId'])||![c.viewId,c.displayId,c.role,c.keepBranchId].every(id))||
+    !object(operation.fields)||operation.fieldSourceRemovals!==undefined&&!object(operation.fieldSourceRemovals)||operation.targetTypeId!==undefined&&!id(operation.targetTypeId)||
+    operation.fieldMappings!==undefined&&(!Array.isArray(operation.fieldMappings)||operation.fieldMappings.some(m=>!object(m)||!only(m,['recordId','fieldId','targetFieldId'])||!id(m.recordId)||!id(m.fieldId)||m.targetFieldId!==null&&!id(m.targetFieldId)))||!Array.isArray(operation.branchChoices)||
+    operation.branchChoices.some(c=>!object(c)||!only(c,['viewId','displayId','role','nodeDisplayId','keepBranchId'])||![c.viewId,c.displayId,c.role,c.keepBranchId].every(id)||c.nodeDisplayId!==undefined&&!id(c.nodeDisplayId))||
     operation.contextTimestamp!==undefined&&(typeof operation.contextTimestamp!=='string'||!Number.isFinite(Date.parse(operation.contextTimestamp)))||
     operation.contextActivityChoices!==undefined&&(!Array.isArray(operation.contextActivityChoices)||operation.contextActivityChoices.some(c=>!object(c)||!only(c,['contextId','kind'])||!id(c.contextId)||!['record','activity'].includes(c.kind)))||
     operation.layoutChoices!==undefined&&(!Array.isArray(operation.layoutChoices)||operation.layoutChoices.some(c=>!object(c)||!only(c,['viewId','contextId','from'])||!id(c.viewId)||c.contextId!==undefined&&!id(c.contextId)||!['keep','remove'].includes(c.from)))||
     operation.expectedPreviewSha256!==undefined&&!/^[a-f0-9]{64}$/.test(operation.expectedPreviewSha256))throw Error('invalid record fusion operation');
-  const choiceKey=(c:{viewId:string;displayId:string;role:string})=>JSON.stringify([c.viewId,c.displayId,c.role]);
+  const choiceKey=(c:{viewId:string;displayId:string;role:string;nodeDisplayId?:string})=>JSON.stringify([c.viewId,c.displayId,c.role,c.nodeDisplayId??null]);
   if(new Set(operation.branchChoices.map(choiceKey)).size!==operation.branchChoices.length)throw Error('duplicate branch choice');
   if(new Set((operation.contextActivityChoices??[]).map(c=>c.contextId)).size!==(operation.contextActivityChoices??[]).length)throw Error('duplicate context activity choice');
   if(new Set((operation.layoutChoices??[]).map(c=>JSON.stringify([c.viewId,c.contextId??null]))).size!==(operation.layoutChoices??[]).length)throw Error('duplicate layout choice');
@@ -80,7 +85,7 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
   const {expectedPreviewSha256:_,...intent}=op;
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['mailuo-record-fusion',1,captured,intent])));
   const previewSha256=[...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('');
-  const candidate=copy(raw),blockers:FusionBlocker[]=[],relations:unknown[]=[],references:unknown[]=[],displays:unknown[]=[],citations:unknown[]=[],fieldImpacts:FusionFieldImpact[]=[],branchConflicts:unknown[]=[],contextImpacts:unknown[]=[],layoutImpacts:unknown[]=[],changes:unknown[]=[];
+  const candidate=copy(raw),blockers:FusionBlocker[]=[],relations:unknown[]=[],references:unknown[]=[],displays:unknown[]=[],citations:unknown[]=[],fieldImpacts:FusionFieldImpact[]=[],unmappedFields:FusionFieldOrigin[]=[],branchConflicts:unknown[]=[],contextImpacts:unknown[]=[],layoutImpacts:unknown[]=[],changes:unknown[]=[];
   const block=(kind:string,message:string,resource?:string)=>blockers.push({kind,message,...(resource?{resource}:{})});
   if(op.expectedPreviewSha256!==undefined&&op.expectedPreviewSha256!==previewSha256)block('stale-preview','工作区或融合选择已变化。');
   const view=decoded.views.find(v=>v.id===op.viewId),config=view&&inspectAuthoredDisplay(view);
@@ -110,8 +115,10 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
   }catch(error){block('separation',error instanceof Error?error.message:String(error),'workspace.mailuoRecordSeparation');}
   const relationCounts=records.map(r=>({recordId:r!.id,count:[...graph.relations.values()].filter(rel=>Object.values(rel.roles).some(ids=>ids.includes(r!.id))).length}));
   if(relationCounts.find(c=>c.recordId===keep.id)!.count<relationCounts.find(c=>c.recordId===remove.id)!.count)block('identity-priority','请保留参与关系较多的对象身份。');
-  if(keep.typeId!==remove.typeId)block('different-types','不同类型字段映射需要进一步处理。',`${keep.id}/${remove.id}`);
-  const type=decoded.editor.schema.getRecordType(keep.typeId)!;
+  const crossType=keep.typeId!==remove.typeId||op.targetTypeId!==undefined&&op.targetTypeId!==keep.typeId;
+  const type=decoded.editor.schema.getRecordType(op.targetTypeId??keep.typeId);
+  if(!type)throw Error('选择的目标类型已不存在。');
+  if(crossType&&(!op.targetTypeId||!op.fieldMappings))block('field-mapping','请为不同类型的字段明确选择对应关系。');
   if(!only(remove as unknown as Json,['id','typeId','schemaVersion','fields','revision','mailuoFieldSources']))block('record-extension','被融合对象含无法安全处理的扩展。',remove.id);
   const fieldIds=new Set(type.fields.map(f=>f.id));
   if(Object.keys(op.fields).some(k=>!fieldIds.has(k))||Object.keys(op.fieldSourceRemovals??{}).some(k=>!fieldIds.has(k)))block('field-mapping','字段选择包含未声明字段。');
@@ -121,16 +128,28 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
     if(!object(ext)||!only(ext,['format','version','fields'])||ext.format!=='mailuo-field-sources'||ext.version!==1||!Array.isArray(ext.fields)){
       block('field-sources','字段文献扩展无法识别。',r.id);return map;
     }
+    const ownFields=new Set(decoded.editor.schema.getRecordType(r.typeId)?.fields.map(f=>f.id)??[]);
     for(const item of ext.fields){
-      if(!object(item)||!only(item,['fieldId','sourceIds'])||!fieldIds.has(item.fieldId)||map.has(item.fieldId)||!Array.isArray(item.sourceIds)||!item.sourceIds.every(id)||new Set(item.sourceIds).size!==item.sourceIds.length){block('field-sources','字段文献列表无法安全处理。',r.id);continue;}
+      if(!object(item)||!only(item,['fieldId','sourceIds'])||!ownFields.has(item.fieldId)||map.has(item.fieldId)||!Array.isArray(item.sourceIds)||!item.sourceIds.every(id)||new Set(item.sourceIds).size!==item.sourceIds.length){block('field-sources','字段文献列表无法安全处理。',r.id);continue;}
       map.set(item.fieldId,item.sourceIds);
     }return map;
   };
   const sourcesByRecord=new Map(records.map(r=>[r!.id,fieldSources(r as unknown as Json)]));
+  const mapping=new Map<string,string|null>();
+  for(const m of op.fieldMappings??[]){
+    const owner=records.find(r=>r!.id===m.recordId),key=JSON.stringify([m.recordId,m.fieldId]);
+    if(!owner||!decoded.editor.schema.getRecordType(owner.typeId)?.fields.some(f=>f.id===m.fieldId)||mapping.has(key)||m.targetFieldId!==null&&!fieldIds.has(m.targetFieldId))block('field-mapping','字段对应选择无效。',m.fieldId);
+    else mapping.set(key,m.targetFieldId);
+  }
+  if(crossType)for(const r of [keep,remove])for(const f of decoded.editor.schema.getRecordType(r.typeId)!.fields)
+    if(Object.hasOwn(r.fields,f.id)||(sourcesByRecord.get(r.id)?.get(f.id)?.length??0)>0){
+      const key=JSON.stringify([r.id,f.id]);
+      if(!mapping.has(key))block('field-mapping','请明确对应或放弃已有字段及其文献。',`${r.id}/${f.id}`);
+      else if(mapping.get(key)===null)unmappedFields.push({recordId:r.id,fieldId:f.id,value:Object.hasOwn(r.fields,f.id)?{present:true,value:copy(r.fields[f.id])}:{present:false},sourceIds:copy(sourcesByRecord.get(r.id)?.get(f.id)??[])});
+    }
   const fieldEntries:{fieldId:string;sourceIds:string[]}[]=[];
   for(const f of type.fields){
-    const original:FusionFieldOrigin[]=[keep,remove].map(r=>({recordId:r.id,value:Object.hasOwn(r.fields,f.id)?{present:true,value:copy(r.fields[f.id])}:{present:false},
-      sourceIds:copy(sourcesByRecord.get(r.id)?.get(f.id)??[])}));
+    const original:FusionFieldOrigin[]=crossType?[keep,remove].flatMap(r=>decoded.editor.schema.getRecordType(r.typeId)!.fields.filter(source=>mapping.get(JSON.stringify([r.id,source.id]))===f.id).map(source=>({recordId:r.id,fieldId:source.id,value:Object.hasOwn(r.fields,source.id)?{present:true as const,value:copy(r.fields[source.id])}:{present:false as const},sourceIds:copy(sourcesByRecord.get(r.id)?.get(source.id)??[])}))):[keep,remove].map(r=>({recordId:r.id,value:Object.hasOwn(r.fields,f.id)?{present:true,value:copy(r.fields[f.id])}:{present:false},sourceIds:copy(sourcesByRecord.get(r.id)?.get(f.id)??[])}));
     const all=[...new Set(original.flatMap(r=>r.sourceIds))],requested=Object.hasOwn(op.fieldSourceRemovals??{},f.id)?op.fieldSourceRemovals![f.id]:[];
     const valid=Array.isArray(requested)&&requested.every(id)&&new Set(requested).size===requested.length&&requested.every(x=>all.includes(x));
     if(!valid)block('field-sources','字段文献移除选择无效。',f.id);
@@ -140,7 +159,7 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
     fieldImpacts.push({fieldId:f.id,original,finalValue:{present:false},retainedSources:sourceDetails(sourceIds),removedSources:sourceDetails(all.filter(x=>selected.includes(x)))});
     if(sourceIds.length)fieldEntries.push({fieldId:f.id,sourceIds});
   }
-  const merged={...copy(keep),fields:copy(op.fields)} as Json;
+  const merged={...copy(keep),typeId:type.id,schemaVersion:type.version,fields:copy(op.fields)} as Json;
   if((keep as unknown as Json).mailuoFieldSources!==undefined||(remove as unknown as Json).mailuoFieldSources!==undefined||fieldEntries.length)merged.mailuoFieldSources={format:'mailuo-field-sources',version:1,fields:fieldEntries};
   const graphOps:Json[]=[{type:'record.upsert',value:merged,expectedRevision:keep.revision??0}];
   const owners=[...[...graph.records.values()].map(owner=>({owner,isRelation:false})),...[...graph.relations.values()].map(owner=>({owner,isRelation:true}))];
@@ -155,6 +174,9 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
         value.roles[role]=[...new Set(value.roles[role].map((x:string)=>x===remove.id?keep.id:x))];changed=true;
       }
       if(Object.values(before as Record<string,string[]>).some(ids=>ids.includes(keep.id)||ids.includes(remove.id)))relations.push({id:owner.id,relation:copy(owner),before,after:copy(value.roles)});
+      const relationType=decoded.editor.schema.getRelationType(owner.typeId);
+      if(Object.entries(value.roles as Record<string,string[]>).some(([role,ids])=>ids.includes(keep.id)&&relationType?.roles[role]?.allowedTypes?.length&&!relationType.roles[role]!.allowedTypes!.includes(type.id)))
+        block('relation-type','关系的参与角色不接受所选目标类型，请先调整关系或选择其他类型。',owner.id);
     }
     if(changed)graphOps.push({type:isRelation?'relation.upsert':'record.upsert',value,expectedRevision:owner.revision??0});
   }
@@ -162,12 +184,31 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
   for(const f of type.fields)if(f.dataType==='record-reference'&&merged.fields[f.id]===remove.id){merged.fields[f.id]=keep.id;references.push({kind:'record-field',id:keep.id,fieldId:f.id});}
   for(const impact of fieldImpacts)impact.finalValue=Object.hasOwn(merged.fields,impact.fieldId)?{present:true,value:copy(merged.fields[impact.fieldId])}:{present:false};
   graphOps.push({type:'record.delete',id:remove.id,expectedRevision:remove.revision??0});
-  try{decoded.editor.transact(graphOps as any);}catch(error){block('graph-constraint',error instanceof Error?error.message:String(error));}
-  const afterGraph=decoded.editor.snapshot;
+  // Only references already attached to a mapped source field may carry an
+  // unresolved source into the fused record. The temporary editor is detached
+  // from the workspace and is used solely to validate this fusion candidate.
+  let stagedEditor=decoded.editor;
+  const inheritedMissing=new Set<string>();
+  for(const f of type.fields.filter(sourceReferenceKind)){
+    const selected=declaredSourceIds(merged.fields,[f]);
+    const allowed=new Set([keep,remove].flatMap(r=>decoded.editor.schema.getRecordType(r.typeId)!.fields
+      .filter(source=>!!sourceReferenceKind(source)&&(crossType?mapping.get(JSON.stringify([r.id,source.id]))===f.id:source.id===f.id))
+      .flatMap(source=>declaredSourceIds(r.fields,[source]))));
+    for(const sourceId of selected)if(!graph.sources.has(sourceId)){if(!allowed.has(sourceId))block('field-sources','新选择的来源不存在。',f.id);else inheritedMissing.add(sourceId);}
+  }
+  for(const entry of fieldEntries)for(const sourceId of entry.sourceIds)if(!graph.sources.has(sourceId))inheritedMissing.add(sourceId);
+  if(inheritedMissing.size&&!blockers.some(b=>b.kind==='field-sources'||b.kind==='field-mapping')){
+    const detached=decoded.editor.snapshot,previous=detached.records.get(keep.id)!;
+    detached.records.set(keep.id,{...previous,typeId:merged.typeId,schemaVersion:merged.schemaVersion,fields:copy(merged.fields),
+      ...(merged.mailuoFieldSources!==undefined?{mailuoFieldSources:copy(merged.mailuoFieldSources)}:{})});
+    stagedEditor=new WorkspaceEditor(detached,decoded.editor.schema,{allowIncompleteRelations:true});
+  }
+  try{stagedEditor.transact(graphOps as any);}catch(error){block('graph-constraint',error instanceof Error?error.message:String(error));}
+  const afterGraph=stagedEditor.snapshot;
   candidate.records=raw.records.filter((r:Json)=>r.id!==remove.id).map((r:Json)=>copy(afterGraph.records.get(r.id)??r));
   candidate.relations=raw.relations.map((r:Json)=>copy(afterGraph.relations.get(r.id)??r));
   try{
-    const presentation=resolvePresentation(decoded.editor.schema.toJSON(),view),description=describeFusionRecord(remove,type,presentation);
+    const presentation=resolvePresentation(decoded.editor.schema.toJSON(),view),description=describeFusionRecord(remove,decoded.editor.schema.getRecordType(remove.typeId),presentation);
     const sourceDisplay=nodes.find(n=>n!.entityId===remove.id)!;
     const layer=config.config.layers.find(l=>l.id===sourceDisplay.layerId);
     addFusionAlias(candidate,remove.id,keep.id,{...description,
@@ -184,7 +225,7 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
       const kinds=[...new Set(original.memberships.filter((m:Json)=>['record','activity'].includes(m.subject.kind)&&[keep.id,remove.id].includes(m.subject.id)).map((m:Json)=>m.subject.kind))];
       const conflicting=mentionsKeep&&(flags[0]!==flags[1]||kinds.length>1);
       const choice=op.contextActivityChoices?.find(c=>c.contextId===contextId);
-      const names=new Map([keep,remove].map(record=>[record.id,describeFusionRecord(record,type,resolvePresentation(decoded.editor.schema.toJSON(),view)).name||'未命名对象']));
+      const names=new Map([keep,remove].map(record=>[record.id,describeFusionRecord(record,decoded.editor.schema.getRecordType(record.typeId)!,resolvePresentation(decoded.editor.schema.toJSON(),view)).name||'未命名对象']));
       const occurrences=[
         ...original.memberships.filter((m:Json)=>['record','activity'].includes(m.subject.kind)&&[keep.id,remove.id].includes(m.subject.id)).map((m:Json)=>({
           resource:'membership',id:m.id,recordId:m.subject.id,object:m.subject.id===keep.id?'keep':'remove',recordName:names.get(m.subject.id),beforeKind:m.subject.kind,section:original.sections.find((s:Json)=>s.id===m.sectionId)?.label??'未命名单元',role:m.role})),
@@ -271,7 +312,7 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
         block('view-style','选中的节点显示样式含无法安全处理的扩展。',`${v.id}/${entry.nodeDisplayId}`);
     }
     for(const n of affected){
-      displays.push({viewId:v.id,id:n.id,entityId:n.entityId,layerId:n.layerId,position:copy(n.position??null),style:copy(style?.node?.displays?.find((s:Json)=>s.nodeDisplayId===n.id)?.style??null)});
+      displays.push({viewId:v.id,id:n.id,entityId:n.entityId,layerId:n.layerId,layerName:cfg.layers.find((layer:Json)=>layer.id===n.layerId)?.name??'未命名图层',position:copy(n.position??null),style:copy(style?.node?.displays?.find((s:Json)=>s.nodeDisplayId===n.id)?.style??null)});
       if(!only(n,['id','entityId','layerId','position','fixed'])||n.position&&!only(n.position,['x','y']))block('display-extension','节点显示含未知扩展。',`${v.id}/${n.id}`);
       if(n.entityId===remove.id)n.entityId=keep.id;
     }
@@ -299,12 +340,11 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
       const originalParticipants=new Map<string,string>(d.branches.map((b:Json)=>[b.id,b.participantId]));
       for(const b of d.branches){if(b.participantId===remove.id)b.participantId=keep.id;if(v.id===op.viewId&&b.nodeDisplayId===removedDisplay)b.nodeDisplayId=op.keepDisplayId;}
       const groups=new Map<string,Json[]>();
-      for(const b of d.branches){const key=JSON.stringify([b.role,b.participantId]),list=groups.get(key)??[];list.push(b);groups.set(key,list);}
+      for(const b of d.branches){const key=JSON.stringify([b.role,b.participantId,b.nodeDisplayId]),list=groups.get(key)??[];list.push(b);groups.set(key,list);}
       for(const group of groups.values())if(group.length>1&&group.some(b=>originalParticipants.get(b.id)===remove.id)&&group.some(b=>originalParticipants.get(b.id)===keep.id)){
-        const choice=op.branchChoices.find(c=>c.viewId===v.id&&c.displayId===d.id&&c.role===group[0].role);
+        const choice=op.branchChoices.find(c=>c.viewId===v.id&&c.displayId===d.id&&c.role===group[0].role&&(c.nodeDisplayId===undefined||c.nodeDisplayId===group[0].nodeDisplayId)&&group.some(b=>b.id===c.keepBranchId));
         if(choice)usedChoices.add(choiceKey(choice));
-        branchConflicts.push({viewId:v.id,displayId:d.id,role:group[0].role,branchIds:group.map(b=>b.id),styles:group.map(b=>({branchId:b.id,style:style?.edge?.displays?.find((s:Json)=>s.displayId===d.id)?.branches?.find((s:Json)=>s.branchId===b.id)?.style??null}))});
-        if(group.length!==2){block('branch-multiplicity','融合前已有多处分支，无法安全决定如何归并。',`${v.id}/${d.id}/${group[0].role}`);continue;}
+        branchConflicts.push({viewId:v.id,displayId:d.id,relationId:d.relationId,role:group[0].role,nodeDisplayId:group[0].nodeDisplayId,branchIds:group.map(b=>b.id),styles:group.map(b=>({branchId:b.id,originalParticipantId:originalParticipants.get(b.id),style:style?.edge?.displays?.find((s:Json)=>s.displayId===d.id)?.branches?.find((s:Json)=>s.branchId===b.id)?.style??null}))});
         if(!choice||!group.some(b=>b.id===choice.keepBranchId)){block('branch-choice','融合后的重复角色分支需要明确选择。',`${v.id}/${d.id}/${group[0].role}`);continue;}
         const removed=group.filter(b=>b.id!==choice.keepBranchId).map(b=>b.id);for(const id of removed)removedBranches.add(id);
         const entry=style?.edge?.displays?.find((s:Json)=>s.displayId===d.id);
@@ -340,6 +380,6 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
   }
   if(!sameValue(input,captured)||!sameValue(operation,op))throw Error('工作区或融合选择在预览时变化。');
   changes.push({kind:'record-fusion',keepRecordId:keep.id,removeRecordId:remove.id});
-  return {operation:op,previewSha256,keepRecordId:keep.id,removeRecordId:remove.id,records:records.map(copy),relationCounts,relations,references,displays,citations,fieldImpacts,separationImpact,branchConflicts,contextImpacts,layoutImpacts,blockers,canCommit:!blockers.length,baseline:raw,candidate,changes};
+  return {operation:op,previewSha256,keepRecordId:keep.id,removeRecordId:remove.id,records:records.map(copy),relationCounts,relations,references,displays,citations,fieldImpacts,unmappedFields,separationImpact,branchConflicts,contextImpacts,layoutImpacts,blockers,canCommit:!blockers.length,baseline:raw,candidate,changes};
 }
 export function publicRecordFusionPreview(plan:RecordFusionPreview){const {baseline:_,candidate:__,changes:___,...result}=plan;return copy(result);}
