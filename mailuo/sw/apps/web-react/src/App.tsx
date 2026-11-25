@@ -40,6 +40,7 @@ import {loadProjectRecoverySource,markProjectWorkspaceCache,readProjectCacheMark
 import {prepareWorkspaceFileImport} from './import-workspace-file';
 import {captureWorkspaceCache,loadNewWorkspaceOrigin,workspaceCacheMatches} from './app-project-cache';
 import {ProjectService,type ProjectServiceHost} from './project-service';
+import {ContextRestoreConflict,isContextRestoreConflict} from './context-restore-conflict';
 import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
 import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas';
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
@@ -251,6 +252,7 @@ function App(){
   const [edgeHistoryDraft,setEdgeHistoryDraft]=useState(false);
   const [nodeHistoryDraft,setNodeHistoryDraft]=useState(false);
   const [contextHistoryDraft,setContextHistoryDraft]=useState(false);
+  const contextRestoreDraftGuard=useRef(false);
   const [contextDraftTarget,setContextDraftTarget]=useState<string>();
   const reportContextDraft=useCallback((dirty:boolean,target?:string)=>{setContextHistoryDraft(dirty);setContextDraftTarget(target);},[]);
   const [positionHistoryDraft,setPositionHistoryDraft]=useState(false);
@@ -783,6 +785,8 @@ function App(){
   const selectedRelation=snapshot?.relations.get(selectedRelationId);
   useEffect(()=>clearRelationSelection(),[selected]);
   const [contextId,setContextId]=useState('');
+  const contextRestoreTarget=useRef('');
+  contextRestoreTarget.current=JSON.stringify([draftSession,contextId,mode,ws?.view.id]);
   const [unitScope,setUnitScope]=useState<{contextId:string;sectionId:string}>();
   const [unitTrail,setUnitTrail]=useState<ContextVisit[]>([]);
   const [entryAnchor,setEntryAnchor]=useState('');
@@ -1127,13 +1131,13 @@ function App(){
     const byId=new Map(working.layers.map(layer=>[layer.id,layer]));
     return {...config,layers:config.layers.map(layer=>byId.get(layer.id)!)};
   }
-  async function commitUnifiedHistory(current:Workspace,action:HistoryAction){
+  async function commitUnifiedHistory(current:Workspace,action:HistoryAction,canCommit?:()=>boolean){
     if(!usesUnifiedHistory(current)||projectReadOnly)throw Error('当前工作区不能使用统一操作历史');
     if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
     writingWorkspace.current=true;clearTimeout(autoSaveTimer.current);
     try{
       if(current!==latestWorkspace.current)throw Error('工作区已变化，请保留输入并重新操作');
-      const result=await projectService.edit(action);
+      const result=canCommit?await projectService.edit(action,canCommit):await projectService.edit(action);
       latestWorkspace.current=result.workspace;setWs(result.workspace);
       setHistoryState({key:result.state.key,canUndo:result.state.canUndo,canRedo:result.state.canRedo});
     }finally{writingWorkspace.current=false;}
@@ -2878,6 +2882,14 @@ function App(){
   const canPanelUndo=!!ws&&(usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canUndo:ws.viewEditor.canUndo);
   const canPanelRedo=!!ws&&(usesUnifiedHistory(ws)?historyState?.key===workspaceCacheKey&&historyState.canRedo:ws.viewEditor.canRedo);
   const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft||batchPositionOpen;
+  const pendingBatchOffset=batchPositionOpen&&(batchOffsetX!=='0'||batchOffsetY!=='0');
+  contextRestoreDraftGuard.current=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft||
+    pendingBatchOffset||batchPositionBusy||!!canvasCreateDraft||layerActionBusy||projectPreparing||livePending>0;
+  const hasContextRestoreDraft=(session:string)=>{
+    if(contextRestoreDraftGuard.current)return true;
+    return [invalidRecordValues.current,invalidRelationValues.current,invalidSourceValues.current,invalidPositionValues.current,invalidLayerNames.current,invalidEdgeStyleValues.current].some(map=>
+      [...map.keys()].some(key=>{try{return JSON.parse(key)[0]===session;}catch{return true;}}));
+  };
   const historyPending=!!ws&&usesUnifiedHistory(ws)&&!projectReadOnly&&historyState?.key!==workspaceCacheKey;
   const searchMatches=search.trim()?[...snapshot?.records.values()??[]].filter(record=>(referenceRecordNames.get(record.id)??'').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())):[];
   const matchedRecordIds=new Set(searchMatches.map(record=>record.id));
@@ -3420,17 +3432,40 @@ function App(){
           }else await saveWorkspaceState({...ws,...next});
           clearEditorDraft();
         }} onPreviewRestore={usesUnifiedHistory(ws)?async (id,version)=>{
-          await liveQueue.current;const current=latestWorkspace.current,key=cacheKeyRef.current;
-          if(!current||!usesUnifiedHistory(current)||draftSession!==JSON.stringify([key,projectWriteContext.current.sessionId]))throw Error('项目已变化，请重新预览。');
-          const baseline=await materializeWorkspace(current),operation={type:'context.version.restore' as const,contextId:id,version,timestamp:new Date().toISOString()};
-          const preview=await previewContextVersionRestore(baseline,operation);
-          if(latestWorkspace.current!==current||cacheKeyRef.current!==key)throw Error('项目已变化，请重新预览。');
+          await liveQueue.current;const current=latestWorkspace.current,key=cacheKeyRef.current,target=JSON.stringify([draftSession,id,'context',ws.view.id]);
+          if(!current||!usesUnifiedHistory(current)||contextRestoreTarget.current!==target||draftSession!==JSON.stringify([key,projectWriteContext.current.sessionId]))throw Error('项目或专题已变化，请重新选择版本。');
+          const operation={type:'context.version.restore' as const,contextId:id,version,timestamp:new Date().toISOString()};
+          try{
+            const preview=await projectService.preview(baseline=>previewContextVersionRestore(baseline,operation));
+            if(latestWorkspace.current!==current||cacheKeyRef.current!==key||contextRestoreTarget.current!==target)throw Error('项目或专题已变化，请重新选择版本。');
+            if(!preview.canCommit)throw Error(preview.blockers.join('；'));
+            return {operation:{...operation,expectedPreviewSha256:preview.previewSha256},mappingGroups:preview.mappingGroups};
+          }catch(error){if(isContextRestoreConflict(error))throw new ContextRestoreConflict();throw error;}
+        }:undefined} onRefreshRestore={usesUnifiedHistory(ws)?async (id,version)=>{
+          await liveQueue.current;const current=latestWorkspace.current,key=cacheKeyRef.current,target=JSON.stringify([draftSession,id,'context',ws.view.id]),draftRevision=draftClock.current;
+          const canAdopt=()=>contextRestoreTarget.current===target&&draftSession===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&draftClock.current===draftRevision&&!hasContextRestoreDraft(draftSession);
+          if(!current||!usesUnifiedHistory(current)||contextRestoreTarget.current!==target)throw Error('项目或专题已变化，请重新选择版本。');
+          if(!canAdopt())throw Error('请先处理尚未生效的输入，草稿仍然保留。');
+          const refreshed=await projectService.refreshCurrent(canAdopt);
+          if(!canAdopt())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
+          latestWorkspace.current=refreshed.workspace;setWs(refreshed.workspace);
+          setHistoryState({key:refreshed.state.key,canUndo:refreshed.state.canUndo,canRedo:refreshed.state.canRedo});
+          if(refreshed.workspace.view.id!==current.view.id)throw Error('原视图已变化，请重新选择专题和版本。');
+          const refreshedRevision=revisionClock.current;
+          const operation={type:'context.version.restore' as const,contextId:id,version,timestamp:new Date().toISOString()};
+          const baseline=await materializeWorkspace(refreshed.workspace),preview=await previewContextVersionRestore(baseline,operation);
+          if(!canAdopt()||revisionClock.current!==refreshedRevision||!latestWorkspace.current||!sameValue(await materializeWorkspace(latestWorkspace.current),baseline))throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
+          if(!await workspaceCacheMatches(key,cacheBaselines.current.get(key)))throw new ContextRestoreConflict();
+          if(!canAdopt()||revisionClock.current!==refreshedRevision)throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
           if(!preview.canCommit)throw Error(preview.blockers.join('；'));
           return {operation:{...operation,expectedPreviewSha256:preview.previewSha256},mappingGroups:preview.mappingGroups};
         }:undefined} onConfirmRestore={usesUnifiedHistory(ws)?async operation=>{
-          await liveQueue.current;const current=latestWorkspace.current;
-          if(!current||!usesUnifiedHistory(current)||draftSession!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已变化，请重新预览。');
-          await commitUnifiedHistory(current,{kind:'edit',operations:[operation]});clearEditorDraft();
+          await liveQueue.current;const current=latestWorkspace.current,target=JSON.stringify([draftSession,operation.contextId,'context',ws.view.id]);
+          if(!current||!usesUnifiedHistory(current)||contextRestoreTarget.current!==target||draftSession!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目或专题已变化，请重新选择版本。');
+          if(hasContextRestoreDraft(draftSession))throw Error('请先处理尚未生效的输入，草稿仍然保留。');
+          const draftRevision=draftClock.current,canCommit=()=>contextRestoreTarget.current===target&&draftSession===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&draftClock.current===draftRevision&&!hasContextRestoreDraft(draftSession);
+          try{await commitUnifiedHistory(current,{kind:'edit',operations:[operation]},canCommit);}
+          catch(error){if(error instanceof Error&&error.message.startsWith('已提交'))throw error;if(!canCommit())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');if(isContextRestoreConflict(error))throw new ContextRestoreConflict();throw error;}
         }:undefined} onLive={usesUnifiedHistory(ws)?queueContextEdit:undefined} onLivePin={usesUnifiedHistory(ws)?(group,cancel,build)=>queueViewEdit(ws.view.id,group,cancel,async base=>[{type:'view.edit',viewId:base.id,operations:[await build(base)]}]):undefined} canUndo={canPanelUndo} canRedo={canPanelRedo} onHistory={async direction=>{await liveQueue.current;const current=latestWorkspace.current;if(!current)throw Error('工作区不可用');await commitUnifiedHistory(current,{kind:direction});}}
         onDraftChange={reportContextDraft} onDraftInput={touchEditorDraft} onReplaceDraft={(dirty,action,target)=>{const session=draftSession;const go=()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))requestDraftAction({kind:'context',session,contextId:target??contextId},dirty,'reload',action);};if(livePending)void liveQueue.current.then(go);else go();}} onFocus={focusContextMember} onExplore={(id,activity)=>{setUnitScope(undefined);setUnitTrail([]);if(authoredConfig||!contextPolicy)focusContextMember(id);else exploreContextMember(id,activity);}} onExploreSection={exploreSection} scopedSectionId={scopedSection?.id} selectedId={selected} onFollowSectionRecord={followSectionRecord} onReturnSection={unitTrail.length?returnToPreviousSection:undefined} onClearSection={()=>{setUnitScope(undefined);setUnitTrail([]);}} onReturnEntry={contextEntry?.scope===viewScopeId?()=>returnToContextEntry():undefined}
         authoredLocations={authoredConfig?(authoredCanvas.scene?.graph.nodes.flatMap(node=>{

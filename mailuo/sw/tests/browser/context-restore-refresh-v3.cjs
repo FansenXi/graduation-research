@@ -1,0 +1,98 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
+const {chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
+const dir=process.env.MAILUO_BROWSER_EVIDENCE||fs.mkdtempSync(path.join(os.tmpdir(),'mailuo-context-refresh-'));fs.mkdirSync(dir,{recursive:true});
+const base=process.env.MAILUO_BASE_URL||'http://127.0.0.1:5173/',btn=(p,n)=>p.getByRole('button',{name:n,exact:true}),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+async function makeProjects(){
+ const codec=await import('../../dist/project-files/src/index.js'),w=JSON.parse(fs.readFileSync(path.join(__dirname,'../fixtures/context-restore-refresh-v3.json'),'utf8'));
+ w.schema.recordTypes.push({id:'book',version:1,label:'著作',fields:[{id:'title',label:'书名',dataType:'string',required:true}]});w.records.push({id:'book:one',typeId:'book',schemaVersion:1,fields:{title:'原书名'}});
+ const v=w.views[0],layer=v.authoredDisplay.layers[0].id;v.authoredDisplay.nodeDisplays.push({id:'book:display',entityId:'book:one',layerId:layer,position:{x:240,y:120}});
+ const other=structuredClone(w);other.contexts[0].context.label='另一项目专题';
+ async function encode(name,raw){const data=Buffer.from(JSON.stringify(raw)),attachment=Buffer.from('专题恢复并发测试附件'),manifest={format:'mailuo-project',formatVersion:1,projectId:raw.id,name,resources:[{kind:'workspace',path:'workspace.json',size:data.length,sha256:sha(data)},{kind:'attachment',path:'attachments/original.txt',size:attachment.length,sha256:sha(attachment)}]};const bytes=await codec.encodeProject({manifest,resources:new Map([['workspace.json',data],['attachments/original.txt',attachment]])});const file=path.join(dir,name+'.mlproj');fs.writeFileSync(file,bytes,{flag:'wx'});assert.deepEqual((await codec.decodeProject(bytes)).workspace,raw);console.log('INPUT',name,sha(bytes));return {file,workspace:raw,attachment};}
+ const plain=JSON.parse(fs.readFileSync(path.join(__dirname,'../fixtures/record-fusion-context-v3.json'),'utf8'));
+ return {first:await encode('当前项目',w),other:await encode('另一项目',other),plain:await encode('普通专题',plain)};
+}
+async function state(p){return p.evaluate(async()=>{const key='workspace:'+new URL(location.href).searchParams.get('workspace'),h=await import('/src/workspace-history-cache.ts'),w=await import('/src/workspace.ts'),d=await h.readWorkspaceHistoryCache(key);return {key,workspace:await w.materializeWorkspace(w.workspaceFromLocalSession(d.workspace)),history:d.history?JSON.parse(d.history.serialized).state:null};});}
+async function waitState(p,fn){for(let i=0;i<150;i++){const s=await state(p);if(fn(s))return s;await p.waitForTimeout(100);}throw Error('state timeout')}
+async function open(c,file){const p=await c.newPage();await p.goto(new URL('?resume=1',base).href);await p.getByRole('heading',{name:'空工作区'}).waitFor();await btn(p,'项目文件').click();const chooser=p.waitForEvent('filechooser');await btn(p,'打开项目').click();const warning=p.getByRole('dialog',{name:'未保存的修改'});if(await warning.isVisible())await btn(warning,'切换并打开').click();await(await chooser).setFiles(file);await p.locator('.spatial-canvas-host canvas').first().waitFor({state:'visible',timeout:30000});await btn(p,'项目文件').click();return p;}
+async function openContext(p,id='topic1'){await btn(p,'研究语境').click();await p.getByLabel('专题',{exact:true}).selectOption(id);const cancel=btn(p,'取消');if(await cancel.isVisible())await cancel.click();await p.getByText('专题版本',{exact:true}).click();}
+async function trigger(p){await btn(p,'恢复版本 1 为新版本').click();await p.locator('[role=status]').filter({hasText:'历史版本中的对象'}).waitFor();}
+async function peer(c,p){const other=await c.newPage();await other.goto(p.url());await other.locator('.spatial-canvas-host canvas').first().waitFor({state:'visible',timeout:30000});return other;}
+async function pick(p,id,add=false){const renderId=JSON.stringify(['node-display','view1',id]);await p.waitForFunction(id=>window.__spatialDebug?.diagnose()?.nodes.some(n=>n.renderId===id&&n.screen.inFront&&n.frame?.weight>.99),renderId);const point=await p.evaluate(id=>window.__spatialDebug.diagnose().nodes.find(n=>n.renderId===id).screen,renderId),box=await p.locator('.spatial-canvas-host canvas').first().boundingBox();if(add)await p.keyboard.down('Control');await p.mouse.click(box.x+point.x,box.y+point.y);if(add)await p.keyboard.up('Control');}
+async function rename(p,name){await p.getByLabel('搜索知识对象').fill('顾明');await btn(p,'顾明').click();await btn(p.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();await p.locator('#field-name').fill(name);return waitState(p,s=>s.workspace.records.find(r=>r.id==='p4').fields.name===name);}
+async function save(p,name,data){fs.writeFileSync(path.join(dir,name+'.json'),JSON.stringify(data,null,2),{flag:'wx'});await p.screenshot({path:path.join(dir,name+'.png')});}
+(async()=>{const files=await makeProjects(),C=await import('../../dist/workspace-commands/src/index.js'),browser=await chromium.launch({headless:true,channel:'msedge',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});let failures=0;
+try{for(const scenario of (process.env.CONTEXT_REFRESH_CASE?[process.env.CONTEXT_REFRESH_CASE]:['retry','repeat-race','refresh-race','topic-external','cancel','ordinary','same-tab','draft','context-draft','draft-during-confirm','batch-clean','batch-dirty','switch','switch-pending','project'])){const c=await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN'});await c.addInitScript(()=>{delete window.showOpenFilePicker;delete window.showSaveFilePicker;});let p,other;try{
+ p=await open(c,scenario==='ordinary'?files.plain.file:files.first.file);
+ if(scenario==='ordinary'){
+  await openContext(p,'ctx:one');other=await peer(c,p);await other.getByLabel('搜索知识对象').fill('丙');await btn(other,'丙').click();await btn(other.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();await other.locator('#field-name').fill('丙外部');
+  const winner=await waitState(other,s=>s.workspace.records.find(r=>r.id==='c').fields.name==='丙外部');await btn(p,'恢复版本 1 为新版本').click();await p.getByRole('alert').filter({hasText:'项目已发生变化，请刷新项目后重新预览'}).waitFor();assert.deepEqual(await state(other),winner);
+  await btn(p,'刷新并继续恢复').click();const restored=await waitState(other,s=>s.workspace.contexts[0].context.version===3);assert.equal(await btn(p,'确认恢复').count(),0);assert.equal(restored.history.past.length,winner.history.past.length+1);assert.equal(restored.workspace.records.find(r=>r.id==='c').fields.name,'丙外部');
+  const action=restored.history.past.at(-1).action.operations[0],expected=await C.previewContextVersionRestore(winner.workspace,action);assert.equal(expected.canCommit,true,JSON.stringify(expected.blockers));assert.deepEqual(restored.workspace,expected.candidate);
+  await btn(p,'撤销').click();const undone=await waitState(other,s=>s.workspace.contexts[0].context.version===2);assert.deepEqual(undone.workspace,winner.workspace);await btn(p,'重做').click();const redone=await waitState(other,s=>s.workspace.contexts[0].context.version===3);assert.deepEqual(redone.workspace,restored.workspace);await save(p,'ordinary-complete',{winner,restored,undone,redone});console.log('PASS',scenario);continue;
+ }
+ if(scenario==='draft'){
+  await p.getByLabel('搜索知识对象').fill('原书名');await btn(p,'原书名').click();await btn(p.getByRole('region',{name:'选中节点操作'}),'编辑记录').click();await p.locator('#field-title').fill('');await p.getByText('输入尚未生效',{exact:false}).waitFor();await btn(p,'研究语境').click();
+ }else{
+  if(scenario==='batch-clean'||scenario==='batch-dirty'){await pick(p,'display1');await pick(p,'display3',true);await btn(p,'移动选中节点').click();if(scenario==='batch-dirty')await p.getByLabel('水平位移').fill('12');}
+  await btn(p,'研究语境').click();
+ }
+ await p.getByLabel('专题',{exact:true}).selectOption('topic1');const cancel=btn(p,'取消');if(await cancel.isVisible())await cancel.click();await p.getByText('专题版本',{exact:true}).click();await trigger(p);const before=await state(p);
+ if(scenario==='same-tab'){
+  await btn(p,'编辑专题').click();await p.getByLabel('专题名称').fill('专题本页修改');const changed=await waitState(p,s=>s.workspace.contexts.find(x=>x.context.id==='topic1').context.label==='专题本页修改');await btn(p,'取消').click();await p.getByText('专题版本',{exact:true}).click();await btn(p,'确认恢复').click();await p.getByRole('alert').filter({hasText:'项目已发生变化，请刷新项目后重新预览'}).waitFor();assert.deepEqual(await state(p),changed);
+  await btn(p,'刷新并继续恢复').click();await p.locator('[role=status]').filter({hasText:'历史版本中的对象'}).waitFor();assert.deepEqual(await state(p),changed);await btn(p,'确认恢复').click();const restored=await waitState(p,s=>s.history?.past.length===changed.history.past.length+1);assert.equal(restored.workspace.records.find(r=>r.id==='p4').fields.name,'顾明');
+  await btn(p,'撤销').click();const undone=await waitState(p,s=>s.workspace.contexts.find(x=>x.context.id==='topic1').context.label==='专题本页修改');assert.deepEqual(undone.workspace,changed.workspace);await btn(p,'重做').click();const redone=await waitState(p,s=>s.workspace.contexts.find(x=>x.context.id==='topic1').context.version===restored.workspace.contexts.find(x=>x.context.id==='topic1').context.version);assert.deepEqual(redone.workspace,restored.workspace);await save(p,'same-tab-complete',{before,changed,restored,undone,redone});console.log('PASS',scenario);continue;
+ }
+ other=await peer(c,p);let winner=await rename(other,'顾明外部');await other.locator('#field-name').blur();await other.locator('#field-name').fill('顾明临时');await waitState(other,s=>s.workspace.records.find(r=>r.id==='p4').fields.name==='顾明临时');await other.locator('#field-name').blur();await btn(other,'撤销').click();winner=await waitState(other,s=>s.workspace.records.find(r=>r.id==='p4').fields.name==='顾明外部'&&s.history?.future.length===1);assert.ok(winner.history.past.length>0);
+ if(scenario==='topic-external'){
+  await btn(other,'研究语境').click();await other.getByLabel('专题',{exact:true}).selectOption('topic1');if(!await other.getByLabel('专题名称').isVisible())await btn(other,'编辑专题').click();await other.getByLabel('专题名称').fill('专题另一标签修改');winner=await waitState(other,s=>s.workspace.contexts.find(x=>x.context.id==='topic1').context.label==='专题另一标签修改');
+ }
+ if(scenario==='context-draft'){
+  await btn(p,'编辑专题 JSON').click();const input=p.getByLabel('专题资源');await input.fill('{"context":');
+  await p.getByLabel('专题',{exact:true}).selectOption('topic2');const dialog=p.getByRole('dialog',{name:'未应用的编辑'});await dialog.waitFor();await btn(dialog,'继续编辑').click();assert.equal(await input.inputValue(),'{"context":');assert.equal(await p.getByLabel('专题',{exact:true}).inputValue(),'topic1');assert.deepEqual(await state(other),winner);
+  await btn(p,'项目文件').click();await btn(p,'打开项目').click();const projectDialog=p.getByRole('dialog',{name:'未保存的修改'});await projectDialog.waitFor();await btn(projectDialog,'取消').click();assert.equal(await input.inputValue(),'{"context":');assert.deepEqual(await state(other),winner);await btn(p,'项目文件').click();
+  await btn(p,'取消').click();await p.getByText('专题版本',{exact:true}).click();
+ }
+ await btn(p,'确认恢复').click();
+ if(scenario==='draft'){
+  await p.getByRole('alert').filter({hasText:'请先处理尚未生效的输入'}).waitFor();assert.deepEqual(await state(other),winner);await btn(p,'记录').click();assert.equal(await p.locator('#field-title').inputValue(),'');await p.locator('#field-title').fill('原书名');await p.waitForTimeout(250);await openContext(p);await btn(p,'恢复版本 1 为新版本').click();await p.getByRole('alert').filter({hasText:'项目已发生变化，请刷新项目后重新预览'}).waitFor();
+ }else if(scenario==='batch-dirty'){
+  await p.getByRole('alert').filter({hasText:'请先处理尚未生效的输入'}).waitFor();assert.deepEqual(await state(other),winner);await btn(p,'探索').click();assert.equal(await p.getByLabel('水平位移').inputValue(),'12');await p.getByLabel('水平位移').fill('0');await openContext(p);await btn(p,'恢复版本 1 为新版本').click();await p.getByRole('alert').filter({hasText:'项目已发生变化，请刷新项目后重新预览'}).waitFor();
+ }else await p.getByRole('alert').filter({hasText:'项目已发生变化，请刷新项目后重新预览'}).waitFor();
+ assert.deepEqual(await state(other),winner);await save(p,scenario+'-stale',{before,winner});
+ if(scenario==='cancel'){await btn(p,'取消恢复').click();assert.deepEqual(await state(other),winner);assert.equal(await btn(p,'刷新并继续恢复').count(),0);console.log('PASS',scenario);continue;}
+ if(scenario==='switch'){
+  await p.getByLabel('专题',{exact:true}).selectOption('topic2');assert.equal(await btn(p,'刷新并继续恢复').count(),0);assert.equal(await p.getByLabel('专题',{exact:true}).inputValue(),'topic2');await p.getByLabel('专题',{exact:true}).selectOption('topic1');const x=btn(p,'取消');if(await x.isVisible())await x.click();await p.getByText('专题版本',{exact:true}).click();await btn(p,'恢复版本 1 为新版本').click();await p.getByRole('alert').filter({hasText:'项目已发生变化，请刷新项目后重新预览'}).waitFor();
+ }
+ if(scenario==='switch-pending'){
+  await p.evaluate(()=>{const subtle=crypto.subtle,original=subtle.digest.bind(subtle);let release;const barrier=new Promise(resolve=>{release=resolve});window.__releaseRestoreRefresh=release;window.__restoreRefreshBlocked=false;let once=true;Object.defineProperty(subtle,'digest',{configurable:true,value:async(...args)=>{if(once){once=false;window.__restoreRefreshBlocked=true;await barrier;}return original(...args);}});});
+  await btn(p,'刷新并继续恢复').click();await p.waitForFunction(()=>window.__restoreRefreshBlocked===true);await p.getByLabel('专题',{exact:true}).selectOption('topic2');await p.evaluate(()=>window.__releaseRestoreRefresh());await p.waitForTimeout(300);
+  assert.equal(await p.getByLabel('专题',{exact:true}).inputValue(),'topic2');assert.equal(await btn(p,'确认恢复').count(),0);assert.deepEqual(await state(other),winner);
+  await p.getByLabel('专题',{exact:true}).selectOption('topic1');const x=btn(p,'取消');if(await x.isVisible())await x.click();await p.getByText('专题版本',{exact:true}).click();await btn(p,'恢复版本 1 为新版本').click();await p.getByRole('alert').filter({hasText:'项目已发生变化，请刷新项目后重新预览'}).waitFor();
+ }
+ if(scenario==='refresh-race'){
+  await p.evaluate(()=>{const subtle=crypto.subtle,original=subtle.digest.bind(subtle);let release;const barrier=new Promise(resolve=>{release=resolve});window.__releaseRestoreRead=release;window.__restoreReadBlocked=false;let once=true;Object.defineProperty(subtle,'digest',{configurable:true,value:async(...args)=>{if(once){once=false;window.__restoreReadBlocked=true;await barrier;}return original(...args);}});});
+  await btn(p,'刷新并继续恢复').click();await p.waitForFunction(()=>window.__restoreReadBlocked===true);await other.locator('#field-name').fill('顾明再次修改');winner=await waitState(other,s=>s.workspace.records.find(r=>r.id==='p4').fields.name==='顾明再次修改');await p.evaluate(()=>window.__releaseRestoreRead());
+  await p.getByRole('alert').filter({hasText:/发生变化|重新刷新/}).waitFor();assert.deepEqual(await state(other),winner);assert.equal(await btn(p,'确认恢复').count(),0);
+ }
+ await btn(p,'刷新并继续恢复').click();const newPreview=p.locator('[role=status]').filter({hasText:'历史版本中的对象'});await newPreview.waitFor();assert.ok((await newPreview.innerText()).includes('沈同'));assert.deepEqual(await state(other),winner);await save(p,scenario+'-repreview',{winner});
+ if(scenario==='repeat-race'){
+  await other.locator('#field-name').fill('顾明再次修改');winner=await waitState(other,s=>s.workspace.records.find(r=>r.id==='p4').fields.name==='顾明再次修改');
+  await btn(p,'确认恢复').click();await p.getByRole('alert').filter({hasText:'项目已发生变化，请刷新项目后重新预览'}).waitFor();assert.deepEqual(await state(other),winner);await btn(p,'刷新并继续恢复').click();await newPreview.waitFor();assert.deepEqual(await state(other),winner);
+ }
+ if(scenario==='project'){
+  const previousKey=(await state(p)).key;await btn(p,'项目文件').click();const chooser=p.waitForEvent('filechooser');await btn(p,'打开项目').click();const warning=p.getByRole('dialog',{name:'未保存的修改'});if(await warning.isVisible())await btn(warning,'切换并打开').click();await(await chooser).setFiles(files.other.file);const switched=await waitState(p,s=>s.key!==previousKey&&s.workspace.contexts[0].context.label==='另一项目专题');assert.equal(switched.workspace.id,winner.workspace.id);assert.equal(await btn(p,'确认恢复').count(),0);assert.deepEqual(await state(other),winner);console.log('PASS',scenario);continue;
+ }
+ await btn(p,'取消恢复').click();assert.deepEqual(await state(other),winner);await btn(p,'恢复版本 1 为新版本').click();await newPreview.waitFor();
+ if(scenario==='draft-during-confirm'){
+  await p.evaluate(()=>{const subtle=crypto.subtle,original=subtle.digest.bind(subtle);let release;const barrier=new Promise(resolve=>{release=resolve});window.__releaseRestoreCommit=release;window.__restoreCommitBlocked=false;let once=true;Object.defineProperty(subtle,'digest',{configurable:true,value:async(...args)=>{if(once){once=false;window.__restoreCommitBlocked=true;await barrier;}return original(...args);}});});
+  await btn(p,'确认恢复').click();await p.waitForFunction(()=>window.__restoreCommitBlocked===true);await btn(p,'编辑专题 JSON').click();const input=p.getByLabel('专题资源');await input.fill('{"context":');await p.evaluate(()=>window.__releaseRestoreCommit());
+  await p.getByRole('alert').filter({hasText:'项目或输入已变化，草稿仍然保留'}).waitFor();assert.equal(await input.inputValue(),'{"context":');assert.deepEqual(await state(other),winner);await save(p,scenario+'-blocked',{winner});
+  await btn(p,'取消').click();await p.getByText('专题版本',{exact:true}).click();await newPreview.waitFor();
+ }
+ await btn(p,'确认恢复').click();const restored=await waitState(other,s=>s.workspace.contexts.find(x=>x.context.id==='topic1').context.version===winner.workspace.contexts.find(x=>x.context.id==='topic1').context.version+1);
+ assert.equal(restored.workspace.records.find(r=>r.id==='p4').fields.name,['repeat-race','refresh-race'].includes(scenario)?'顾明再次修改':'顾明外部');assert.equal(restored.history.past.length,winner.history.past.length+1);assert.deepEqual(restored.history.past.slice(0,-1),winner.history.past);assert.deepEqual(restored.history.future,[]);const action=restored.history.past.at(-1).action.operations[0],expected=await C.previewContextVersionRestore(winner.workspace,action);assert.equal(expected.canCommit,true,JSON.stringify(expected.blockers));assert.deepEqual(restored.workspace,expected.candidate);
+ if(scenario==='batch-clean'||scenario==='batch-dirty'){await btn(p,'探索').click();const form=p.locator('[aria-label="批量移动节点"]');await btn(form,'取消').click();}
+ await btn(p,'撤销').click();const undone=await waitState(other,s=>s.workspace.contexts.find(x=>x.context.id==='topic1').context.version===winner.workspace.contexts.find(x=>x.context.id==='topic1').context.version);assert.deepEqual(undone.workspace,winner.workspace);assert.deepEqual(undone.history.future,restored.history.past.slice(-1));await btn(p,'重做').click();const redone=await waitState(other,s=>s.workspace.contexts.find(x=>x.context.id==='topic1').context.version===restored.workspace.contexts.find(x=>x.context.id==='topic1').context.version);assert.deepEqual(redone.workspace,restored.workspace);assert.deepEqual(redone.history.past,restored.history.past);await save(p,scenario+'-complete',{before,winner,restored,undone,redone});console.log('PASS',scenario);
+ }catch(e){failures++;console.error('FAIL',scenario,e);if(p){fs.writeFileSync(path.join(dir,scenario+'-failure.txt'),await p.locator('body').innerText());await p.screenshot({path:path.join(dir,scenario+'-failure.png')});}if(other){fs.writeFileSync(path.join(dir,scenario+'-peer.txt'),await other.locator('body').innerText());await other.screenshot({path:path.join(dir,scenario+'-peer.png')});}}finally{await c.close();}}
+}finally{await browser.close();}if(failures)process.exitCode=1;})().catch(e=>{console.error(e);process.exitCode=1});

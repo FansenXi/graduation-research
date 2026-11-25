@@ -1,0 +1,1836 @@
+{
+  "format": "mailuo-workspace",
+  "formatVersion": "0.5.3",
+  "exchange": {
+    "format": "mailuo-exchange",
+    "version": 1
+  },
+  "id": "qa:own:context",
+  "schema": {
+    "recordTypes": [
+      {
+        "id": "person",
+        "version": 1,
+        "label": "人物",
+        "fields": [
+          {
+            "id": "name",
+            "dataType": "string",
+            "required": true
+          },
+          {
+            "id": "note",
+            "dataType": "text"
+          }
+        ]
+      }
+    ],
+    "relationTypes": [
+      {
+        "id": "correspondence",
+        "version": 1,
+        "roles": {
+          "writer": {
+            "min": 1,
+            "max": 1
+          },
+          "recipient": {
+            "min": 1,
+            "max": 1
+          },
+          "observer": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        "fields": []
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "p1",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "沈同",
+        "note": "保留文字"
+      },
+      "mailuoFieldSources": {
+        "format": "mailuo-field-sources",
+        "version": 1,
+        "fields": [
+          {
+            "fieldId": "name",
+            "sourceIds": [
+              "s1",
+              "s2"
+            ]
+          }
+        ]
+      },
+      "revision": 1
+    },
+    {
+      "id": "p3",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "林青",
+        "note": "文字 p3"
+      },
+      "mailuoFieldSources": {
+        "format": "mailuo-field-sources",
+        "version": 1,
+        "fields": [
+          {
+            "fieldId": "name",
+            "sourceIds": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "p4",
+      "typeId": "person",
+      "schemaVersion": 1,
+      "fields": {
+        "name": "顾明",
+        "note": "文字 p4"
+      },
+      "mailuoFieldSources": {
+        "format": "mailuo-field-sources",
+        "version": 1,
+        "fields": [
+          {
+            "fieldId": "name",
+            "sourceIds": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "r1",
+      "typeId": "correspondence",
+      "schemaVersion": 1,
+      "roles": {
+        "writer": [
+          "p1"
+        ],
+        "recipient": [
+          "p1"
+        ],
+        "observer": [
+          "p3"
+        ]
+      },
+      "fields": {},
+      "revision": 1
+    }
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "title": "第一册"
+    },
+    {
+      "id": "s2",
+      "title": "第二册"
+    }
+  ],
+  "sourceVersions": [
+    {
+      "sourceId": "s2",
+      "versionId": "edition",
+      "pages": [
+        {
+          "pageId": "page",
+          "text": "晨光映照长河"
+        }
+      ]
+    }
+  ],
+  "citations": [
+    {
+      "id": "c1",
+      "target": {
+        "kind": "record",
+        "id": "p1"
+      },
+      "locator": {
+        "sourceId": "s2",
+        "versionId": "edition",
+        "pageId": "page",
+        "range": {
+          "start": 0,
+          "end": 2
+        },
+        "excerpt": "晨光"
+      },
+      "originalLocator": {
+        "sourceId": "s2",
+        "versionId": "edition",
+        "pageId": "page",
+        "range": {
+          "start": 0,
+          "end": 2
+        },
+        "excerpt": "晨光"
+      },
+      "history": [],
+      "status": "verified"
+    }
+  ],
+  "views": [
+    {
+      "id": "view1",
+      "label": "观察图",
+      "positions": {
+        "p1": {
+          "x": 81,
+          "y": 42
+        }
+      },
+      "authoredDisplay": {
+        "format": "mailuo-authored-display",
+        "version": 1,
+        "layers": [
+          {
+            "id": "layer1",
+            "name": "人物层",
+            "visible": true
+          },
+          {
+            "id": "layer2",
+            "name": "通信层",
+            "visible": true
+          }
+        ],
+        "nodeDisplays": [
+          {
+            "id": "display1",
+            "entityId": "p1",
+            "layerId": "layer1",
+            "position": {
+              "x": 150,
+              "y": 45
+            },
+            "fixed": true
+          },
+          {
+            "id": "display3",
+            "entityId": "p3",
+            "layerId": "layer1",
+            "position": {
+              "x": 270,
+              "y": 60
+            },
+            "fixed": true
+          },
+          {
+            "id": "display4",
+            "entityId": "p4",
+            "layerId": "layer2",
+            "position": {
+              "x": 370,
+              "y": 80
+            },
+            "fixed": true
+          }
+        ],
+        "relationDisplays": [
+          {
+            "id": "rd1",
+            "relationId": "r1",
+            "layerId": "layer1",
+            "branches": [
+              {
+                "id": "br1",
+                "role": "writer",
+                "participantId": "p1",
+                "nodeDisplayId": "display1"
+              },
+              {
+                "id": "br2",
+                "role": "recipient",
+                "participantId": "p1",
+                "nodeDisplayId": "display1"
+              },
+              {
+                "id": "br3",
+                "role": "observer",
+                "participantId": "p3",
+                "nodeDisplayId": "display3"
+              }
+            ]
+          }
+        ]
+      },
+      "authoredStyles": {
+        "format": "mailuo-authored-styles",
+        "version": 1,
+        "node": {
+          "displays": [
+            {
+              "nodeDisplayId": "display4",
+              "style": {
+                "vendor": {
+                  "note": "unrelated"
+                }
+              }
+            }
+          ]
+        },
+        "edge": {}
+      },
+      "contextLayouts": {
+        "topic1": {
+          "algorithm": "existing",
+          "positions": {
+            "p1": {
+              "x": 17,
+              "y": 19
+            }
+          },
+          "fixed": {
+            "p1": {
+              "x": 17,
+              "y": 19
+            }
+          }
+        },
+        "topic2": {
+          "algorithm": "existing",
+          "positions": {
+            "p1": {
+              "x": 41,
+              "y": 62
+            }
+          },
+          "fixed": {
+            "p1": {
+              "x": 41,
+              "y": 62
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "view2",
+      "label": "副图",
+      "positions": {
+        "p1": {
+          "x": -17,
+          "y": 54
+        }
+      },
+      "authoredDisplay": {
+        "format": "mailuo-authored-display",
+        "version": 1,
+        "layers": [
+          {
+            "id": "layer3",
+            "name": "第二视图",
+            "visible": true
+          }
+        ],
+        "nodeDisplays": [
+          {
+            "id": "display5",
+            "entityId": "p1",
+            "layerId": "layer3",
+            "position": {
+              "x": 75,
+              "y": 85
+            },
+            "fixed": true
+          }
+        ],
+        "relationDisplays": []
+      }
+    }
+  ],
+  "contexts": [
+    {
+      "format": "mailuo-research-context",
+      "formatVersion": "0.1",
+      "context": {
+        "id": "topic1",
+        "typeId": "research.context",
+        "label": "观测史",
+        "description": "p2",
+        "focusRecordIds": [
+          "p3",
+          "p1"
+        ],
+        "activityRecordIds": [
+          "p1"
+        ],
+        "macroAnchorIds": [
+          "p1"
+        ],
+        "claimIds": [
+          "topic1-claim"
+        ],
+        "sourceIds": [
+          "s1"
+        ],
+        "sectionIds": [
+          "topic1-unit1",
+          "topic1-unit2"
+        ],
+        "pathIds": [
+          "topic1-path"
+        ],
+        "anchorIds": [
+          "topic1-anchor1",
+          "topic1-anchor2"
+        ],
+        "viewIds": [],
+        "status": "draft",
+        "author": "记录者",
+        "version": 3,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-11-25T12:00:00Z",
+        "revisionHistory": [
+          {
+            "revision": 3,
+            "author": "记录者",
+            "at": "2026-11-25T12:00:00Z",
+            "summary": "融合对象并更新专题引用",
+            "ops": 1
+          }
+        ]
+      },
+      "sections": [
+        {
+          "id": "topic1-unit1",
+          "contextId": "topic1",
+          "label": "观测单元",
+          "order": 0,
+          "membershipIds": [
+            "topic1-m1"
+          ]
+        },
+        {
+          "id": "topic1-unit2",
+          "contextId": "topic1",
+          "label": "书写单元",
+          "order": 1,
+          "membershipIds": [
+            "topic1-m2"
+          ]
+        }
+      ],
+      "memberships": [
+        {
+          "id": "topic1-m1",
+          "contextId": "topic1",
+          "sectionId": "topic1-unit1",
+          "subject": {
+            "kind": "activity",
+            "id": "p1"
+          },
+          "role": "执笔",
+          "reason": "p2",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        },
+        {
+          "id": "topic1-m2",
+          "contextId": "topic1",
+          "sectionId": "topic1-unit2",
+          "subject": {
+            "kind": "activity",
+            "id": "p1"
+          },
+          "role": "见证",
+          "reason": "资料核对",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "topic1-anchor1",
+          "contextId": "topic1",
+          "subject": {
+            "kind": "activity",
+            "id": "p1"
+          },
+          "macroRecordId": "p1",
+          "basis": "researcher_defined",
+          "reason": "手选证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        },
+        {
+          "id": "topic1-anchor2",
+          "contextId": "topic1",
+          "subject": {
+            "kind": "activity",
+            "id": "p1"
+          },
+          "macroRecordId": "p3",
+          "basis": "researcher_defined",
+          "reason": "另一证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "id": "topic1-claim",
+          "contextId": "topic1",
+          "subjectIds": [
+            "p1",
+            "p3"
+          ],
+          "activityIds": [
+            "p1"
+          ],
+          "statement": "p2",
+          "evidence": {
+            "sourceIds": [
+              "s1"
+            ],
+            "relationIds": [
+              "r1"
+            ]
+          },
+          "reviewStatus": "catalogued",
+          "author": "记录者",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        {
+          "id": "topic1-path",
+          "contextId": "topic1",
+          "label": "调查路径",
+          "steps": [
+            {
+              "membershipId": "topic1-m1",
+              "note": "p2"
+            },
+            {
+              "membershipId": "topic1-m2"
+            }
+          ],
+          "order": 0,
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "views": []
+    },
+    {
+      "format": "mailuo-research-context",
+      "formatVersion": "0.1",
+      "context": {
+        "id": "topic2",
+        "typeId": "research.context",
+        "label": "记录史",
+        "description": "p2",
+        "focusRecordIds": [
+          "p3",
+          "p1"
+        ],
+        "activityRecordIds": [],
+        "macroAnchorIds": [
+          "p1"
+        ],
+        "claimIds": [
+          "topic2-claim"
+        ],
+        "sourceIds": [
+          "s1"
+        ],
+        "sectionIds": [
+          "topic2-unit1",
+          "topic2-unit2"
+        ],
+        "pathIds": [
+          "topic2-path"
+        ],
+        "anchorIds": [
+          "topic2-anchor1",
+          "topic2-anchor2"
+        ],
+        "viewIds": [],
+        "status": "draft",
+        "author": "记录者",
+        "version": 3,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-11-25T12:00:00Z",
+        "revisionHistory": [
+          {
+            "revision": 3,
+            "author": "记录者",
+            "at": "2026-11-25T12:00:00Z",
+            "summary": "融合对象并更新专题引用",
+            "ops": 1
+          }
+        ]
+      },
+      "sections": [
+        {
+          "id": "topic2-unit1",
+          "contextId": "topic2",
+          "label": "观测单元",
+          "order": 0,
+          "membershipIds": [
+            "topic2-m1"
+          ]
+        },
+        {
+          "id": "topic2-unit2",
+          "contextId": "topic2",
+          "label": "书写单元",
+          "order": 1,
+          "membershipIds": [
+            "topic2-m2"
+          ]
+        }
+      ],
+      "memberships": [
+        {
+          "id": "topic2-m1",
+          "contextId": "topic2",
+          "sectionId": "topic2-unit1",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "role": "执笔",
+          "reason": "p2",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        },
+        {
+          "id": "topic2-m2",
+          "contextId": "topic2",
+          "sectionId": "topic2-unit2",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "role": "见证",
+          "reason": "资料核对",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "topic2-anchor1",
+          "contextId": "topic2",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "macroRecordId": "p1",
+          "basis": "researcher_defined",
+          "reason": "手选证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        },
+        {
+          "id": "topic2-anchor2",
+          "contextId": "topic2",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "macroRecordId": "p3",
+          "basis": "researcher_defined",
+          "reason": "另一证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "id": "topic2-claim",
+          "contextId": "topic2",
+          "subjectIds": [
+            "p1",
+            "p3"
+          ],
+          "activityIds": [],
+          "statement": "p2",
+          "evidence": {
+            "sourceIds": [
+              "s1"
+            ],
+            "relationIds": [
+              "r1"
+            ]
+          },
+          "reviewStatus": "catalogued",
+          "author": "记录者",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        {
+          "id": "topic2-path",
+          "contextId": "topic2",
+          "label": "调查路径",
+          "steps": [
+            {
+              "membershipId": "topic2-m1",
+              "note": "p2"
+            },
+            {
+              "membershipId": "topic2-m2"
+            }
+          ],
+          "order": 0,
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "views": []
+    }
+  ],
+  "contextVersions": [
+    {
+      "format": "mailuo-research-context",
+      "formatVersion": "0.1",
+      "context": {
+        "id": "topic1",
+        "typeId": "research.context",
+        "label": "观测史",
+        "description": "p2",
+        "focusRecordIds": [
+          "p3",
+          "p2",
+          "p1"
+        ],
+        "activityRecordIds": [
+          "p2"
+        ],
+        "macroAnchorIds": [
+          "p2",
+          "p1"
+        ],
+        "claimIds": [
+          "topic1-claim"
+        ],
+        "sourceIds": [
+          "s1"
+        ],
+        "sectionIds": [
+          "topic1-unit1",
+          "topic1-unit2"
+        ],
+        "pathIds": [
+          "topic1-path"
+        ],
+        "anchorIds": [
+          "topic1-anchor1",
+          "topic1-anchor2"
+        ],
+        "viewIds": [],
+        "status": "draft",
+        "author": "记录者",
+        "version": 1,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "revisionHistory": []
+      },
+      "sections": [
+        {
+          "id": "topic1-unit1",
+          "contextId": "topic1",
+          "label": "观测单元",
+          "order": 0,
+          "membershipIds": [
+            "topic1-m1"
+          ]
+        },
+        {
+          "id": "topic1-unit2",
+          "contextId": "topic1",
+          "label": "书写单元",
+          "order": 1,
+          "membershipIds": [
+            "topic1-m2"
+          ]
+        }
+      ],
+      "memberships": [
+        {
+          "id": "topic1-m1",
+          "contextId": "topic1",
+          "sectionId": "topic1-unit1",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "role": "执笔",
+          "reason": "p2",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        },
+        {
+          "id": "topic1-m2",
+          "contextId": "topic1",
+          "sectionId": "topic1-unit2",
+          "subject": {
+            "kind": "activity",
+            "id": "p2"
+          },
+          "role": "见证",
+          "reason": "资料核对",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "topic1-anchor1",
+          "contextId": "topic1",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "macroRecordId": "p2",
+          "basis": "researcher_defined",
+          "reason": "手选证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        },
+        {
+          "id": "topic1-anchor2",
+          "contextId": "topic1",
+          "subject": {
+            "kind": "activity",
+            "id": "p2"
+          },
+          "macroRecordId": "p3",
+          "basis": "researcher_defined",
+          "reason": "另一证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "id": "topic1-claim",
+          "contextId": "topic1",
+          "subjectIds": [
+            "p1",
+            "p2",
+            "p3"
+          ],
+          "activityIds": [
+            "p2"
+          ],
+          "statement": "p2",
+          "evidence": {
+            "sourceIds": [
+              "s1"
+            ],
+            "relationIds": [
+              "r1"
+            ]
+          },
+          "reviewStatus": "catalogued",
+          "author": "记录者",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        {
+          "id": "topic1-path",
+          "contextId": "topic1",
+          "label": "调查路径",
+          "steps": [
+            {
+              "membershipId": "topic1-m1",
+              "note": "p2"
+            },
+            {
+              "membershipId": "topic1-m2"
+            }
+          ],
+          "order": 0,
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "views": []
+    },
+    {
+      "format": "mailuo-research-context",
+      "formatVersion": "0.1",
+      "context": {
+        "id": "topic1",
+        "typeId": "research.context",
+        "label": "观测史",
+        "description": "p2",
+        "focusRecordIds": [
+          "p3",
+          "p2",
+          "p1"
+        ],
+        "activityRecordIds": [
+          "p2"
+        ],
+        "macroAnchorIds": [
+          "p2",
+          "p1"
+        ],
+        "claimIds": [
+          "topic1-claim"
+        ],
+        "sourceIds": [
+          "s1"
+        ],
+        "sectionIds": [
+          "topic1-unit1",
+          "topic1-unit2"
+        ],
+        "pathIds": [
+          "topic1-path"
+        ],
+        "anchorIds": [
+          "topic1-anchor1",
+          "topic1-anchor2"
+        ],
+        "viewIds": [],
+        "status": "draft",
+        "author": "记录者",
+        "version": 2,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "revisionHistory": []
+      },
+      "sections": [
+        {
+          "id": "topic1-unit1",
+          "contextId": "topic1",
+          "label": "观测单元",
+          "order": 0,
+          "membershipIds": [
+            "topic1-m1"
+          ]
+        },
+        {
+          "id": "topic1-unit2",
+          "contextId": "topic1",
+          "label": "书写单元",
+          "order": 1,
+          "membershipIds": [
+            "topic1-m2"
+          ]
+        }
+      ],
+      "memberships": [
+        {
+          "id": "topic1-m1",
+          "contextId": "topic1",
+          "sectionId": "topic1-unit1",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "role": "执笔",
+          "reason": "p2",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        },
+        {
+          "id": "topic1-m2",
+          "contextId": "topic1",
+          "sectionId": "topic1-unit2",
+          "subject": {
+            "kind": "activity",
+            "id": "p2"
+          },
+          "role": "见证",
+          "reason": "资料核对",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "topic1-anchor1",
+          "contextId": "topic1",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "macroRecordId": "p2",
+          "basis": "researcher_defined",
+          "reason": "手选证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        },
+        {
+          "id": "topic1-anchor2",
+          "contextId": "topic1",
+          "subject": {
+            "kind": "activity",
+            "id": "p2"
+          },
+          "macroRecordId": "p3",
+          "basis": "researcher_defined",
+          "reason": "另一证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "id": "topic1-claim",
+          "contextId": "topic1",
+          "subjectIds": [
+            "p1",
+            "p2",
+            "p3"
+          ],
+          "activityIds": [
+            "p2"
+          ],
+          "statement": "p2",
+          "evidence": {
+            "sourceIds": [
+              "s1"
+            ],
+            "relationIds": [
+              "r1"
+            ]
+          },
+          "reviewStatus": "catalogued",
+          "author": "记录者",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        {
+          "id": "topic1-path",
+          "contextId": "topic1",
+          "label": "调查路径",
+          "steps": [
+            {
+              "membershipId": "topic1-m1",
+              "note": "p2"
+            },
+            {
+              "membershipId": "topic1-m2"
+            }
+          ],
+          "order": 0,
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "views": []
+    },
+    {
+      "format": "mailuo-research-context",
+      "formatVersion": "0.1",
+      "context": {
+        "id": "topic2",
+        "typeId": "research.context",
+        "label": "记录史",
+        "description": "p2",
+        "focusRecordIds": [
+          "p3",
+          "p2",
+          "p1"
+        ],
+        "activityRecordIds": [],
+        "macroAnchorIds": [
+          "p2",
+          "p1"
+        ],
+        "claimIds": [
+          "topic2-claim"
+        ],
+        "sourceIds": [
+          "s1"
+        ],
+        "sectionIds": [
+          "topic2-unit1",
+          "topic2-unit2"
+        ],
+        "pathIds": [
+          "topic2-path"
+        ],
+        "anchorIds": [
+          "topic2-anchor1",
+          "topic2-anchor2"
+        ],
+        "viewIds": [],
+        "status": "draft",
+        "author": "记录者",
+        "version": 2,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "revisionHistory": []
+      },
+      "sections": [
+        {
+          "id": "topic2-unit1",
+          "contextId": "topic2",
+          "label": "观测单元",
+          "order": 0,
+          "membershipIds": [
+            "topic2-m1"
+          ]
+        },
+        {
+          "id": "topic2-unit2",
+          "contextId": "topic2",
+          "label": "书写单元",
+          "order": 1,
+          "membershipIds": [
+            "topic2-m2"
+          ]
+        }
+      ],
+      "memberships": [
+        {
+          "id": "topic2-m1",
+          "contextId": "topic2",
+          "sectionId": "topic2-unit1",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "role": "执笔",
+          "reason": "p2",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        },
+        {
+          "id": "topic2-m2",
+          "contextId": "topic2",
+          "sectionId": "topic2-unit2",
+          "subject": {
+            "kind": "record",
+            "id": "p2"
+          },
+          "role": "见证",
+          "reason": "资料核对",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "topic2-anchor1",
+          "contextId": "topic2",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "macroRecordId": "p2",
+          "basis": "researcher_defined",
+          "reason": "手选证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        },
+        {
+          "id": "topic2-anchor2",
+          "contextId": "topic2",
+          "subject": {
+            "kind": "record",
+            "id": "p2"
+          },
+          "macroRecordId": "p3",
+          "basis": "researcher_defined",
+          "reason": "另一证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "id": "topic2-claim",
+          "contextId": "topic2",
+          "subjectIds": [
+            "p1",
+            "p2",
+            "p3"
+          ],
+          "activityIds": [],
+          "statement": "p2",
+          "evidence": {
+            "sourceIds": [
+              "s1"
+            ],
+            "relationIds": [
+              "r1"
+            ]
+          },
+          "reviewStatus": "catalogued",
+          "author": "记录者",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        {
+          "id": "topic2-path",
+          "contextId": "topic2",
+          "label": "调查路径",
+          "steps": [
+            {
+              "membershipId": "topic2-m1",
+              "note": "p2"
+            },
+            {
+              "membershipId": "topic2-m2"
+            }
+          ],
+          "order": 0,
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "views": []
+    },
+    {
+      "format": "mailuo-research-context",
+      "formatVersion": "0.1",
+      "context": {
+        "id": "topic1",
+        "typeId": "research.context",
+        "label": "观测史",
+        "description": "p2",
+        "focusRecordIds": [
+          "p3",
+          "p1"
+        ],
+        "activityRecordIds": [
+          "p1"
+        ],
+        "macroAnchorIds": [
+          "p1"
+        ],
+        "claimIds": [
+          "topic1-claim"
+        ],
+        "sourceIds": [
+          "s1"
+        ],
+        "sectionIds": [
+          "topic1-unit1",
+          "topic1-unit2"
+        ],
+        "pathIds": [
+          "topic1-path"
+        ],
+        "anchorIds": [
+          "topic1-anchor1",
+          "topic1-anchor2"
+        ],
+        "viewIds": [],
+        "status": "draft",
+        "author": "记录者",
+        "version": 3,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-11-25T12:00:00Z",
+        "revisionHistory": [
+          {
+            "revision": 3,
+            "author": "记录者",
+            "at": "2026-11-25T12:00:00Z",
+            "summary": "融合对象并更新专题引用",
+            "ops": 1
+          }
+        ]
+      },
+      "sections": [
+        {
+          "id": "topic1-unit1",
+          "contextId": "topic1",
+          "label": "观测单元",
+          "order": 0,
+          "membershipIds": [
+            "topic1-m1"
+          ]
+        },
+        {
+          "id": "topic1-unit2",
+          "contextId": "topic1",
+          "label": "书写单元",
+          "order": 1,
+          "membershipIds": [
+            "topic1-m2"
+          ]
+        }
+      ],
+      "memberships": [
+        {
+          "id": "topic1-m1",
+          "contextId": "topic1",
+          "sectionId": "topic1-unit1",
+          "subject": {
+            "kind": "activity",
+            "id": "p1"
+          },
+          "role": "执笔",
+          "reason": "p2",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        },
+        {
+          "id": "topic1-m2",
+          "contextId": "topic1",
+          "sectionId": "topic1-unit2",
+          "subject": {
+            "kind": "activity",
+            "id": "p1"
+          },
+          "role": "见证",
+          "reason": "资料核对",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "topic1-anchor1",
+          "contextId": "topic1",
+          "subject": {
+            "kind": "activity",
+            "id": "p1"
+          },
+          "macroRecordId": "p1",
+          "basis": "researcher_defined",
+          "reason": "手选证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        },
+        {
+          "id": "topic1-anchor2",
+          "contextId": "topic1",
+          "subject": {
+            "kind": "activity",
+            "id": "p1"
+          },
+          "macroRecordId": "p3",
+          "basis": "researcher_defined",
+          "reason": "另一证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "id": "topic1-claim",
+          "contextId": "topic1",
+          "subjectIds": [
+            "p1",
+            "p3"
+          ],
+          "activityIds": [
+            "p1"
+          ],
+          "statement": "p2",
+          "evidence": {
+            "sourceIds": [
+              "s1"
+            ],
+            "relationIds": [
+              "r1"
+            ]
+          },
+          "reviewStatus": "catalogued",
+          "author": "记录者",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        {
+          "id": "topic1-path",
+          "contextId": "topic1",
+          "label": "调查路径",
+          "steps": [
+            {
+              "membershipId": "topic1-m1",
+              "note": "p2"
+            },
+            {
+              "membershipId": "topic1-m2"
+            }
+          ],
+          "order": 0,
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "views": []
+    },
+    {
+      "format": "mailuo-research-context",
+      "formatVersion": "0.1",
+      "context": {
+        "id": "topic2",
+        "typeId": "research.context",
+        "label": "记录史",
+        "description": "p2",
+        "focusRecordIds": [
+          "p3",
+          "p1"
+        ],
+        "activityRecordIds": [],
+        "macroAnchorIds": [
+          "p1"
+        ],
+        "claimIds": [
+          "topic2-claim"
+        ],
+        "sourceIds": [
+          "s1"
+        ],
+        "sectionIds": [
+          "topic2-unit1",
+          "topic2-unit2"
+        ],
+        "pathIds": [
+          "topic2-path"
+        ],
+        "anchorIds": [
+          "topic2-anchor1",
+          "topic2-anchor2"
+        ],
+        "viewIds": [],
+        "status": "draft",
+        "author": "记录者",
+        "version": 3,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-11-25T12:00:00Z",
+        "revisionHistory": [
+          {
+            "revision": 3,
+            "author": "记录者",
+            "at": "2026-11-25T12:00:00Z",
+            "summary": "融合对象并更新专题引用",
+            "ops": 1
+          }
+        ]
+      },
+      "sections": [
+        {
+          "id": "topic2-unit1",
+          "contextId": "topic2",
+          "label": "观测单元",
+          "order": 0,
+          "membershipIds": [
+            "topic2-m1"
+          ]
+        },
+        {
+          "id": "topic2-unit2",
+          "contextId": "topic2",
+          "label": "书写单元",
+          "order": 1,
+          "membershipIds": [
+            "topic2-m2"
+          ]
+        }
+      ],
+      "memberships": [
+        {
+          "id": "topic2-m1",
+          "contextId": "topic2",
+          "sectionId": "topic2-unit1",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "role": "执笔",
+          "reason": "p2",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        },
+        {
+          "id": "topic2-m2",
+          "contextId": "topic2",
+          "sectionId": "topic2-unit2",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "role": "见证",
+          "reason": "资料核对",
+          "order": 0,
+          "status": "reviewed",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ],
+          "addedBy": "记录者",
+          "addedAt": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "topic2-anchor1",
+          "contextId": "topic2",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "macroRecordId": "p1",
+          "basis": "researcher_defined",
+          "reason": "手选证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        },
+        {
+          "id": "topic2-anchor2",
+          "contextId": "topic2",
+          "subject": {
+            "kind": "record",
+            "id": "p1"
+          },
+          "macroRecordId": "p3",
+          "basis": "researcher_defined",
+          "reason": "另一证据",
+          "status": "draft",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s2"
+            }
+          ]
+        }
+      ],
+      "claims": [
+        {
+          "id": "topic2-claim",
+          "contextId": "topic2",
+          "subjectIds": [
+            "p1",
+            "p3"
+          ],
+          "activityIds": [],
+          "statement": "p2",
+          "evidence": {
+            "sourceIds": [
+              "s1"
+            ],
+            "relationIds": [
+              "r1"
+            ]
+          },
+          "reviewStatus": "catalogued",
+          "author": "记录者",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "paths": [
+        {
+          "id": "topic2-path",
+          "contextId": "topic2",
+          "label": "调查路径",
+          "steps": [
+            {
+              "membershipId": "topic2-m1",
+              "note": "p2"
+            },
+            {
+              "membershipId": "topic2-m2"
+            }
+          ],
+          "order": 0,
+          "provenance": [
+            {
+              "kind": "source",
+              "id": "s1"
+            }
+          ]
+        }
+      ],
+      "views": []
+    }
+  ],
+  "mailuoRecordSeparation": {
+    "format": "mailuo-record-separation",
+    "version": 1,
+    "pairs": [
+      [
+        "p1",
+        "p4"
+      ],
+      [
+        "p3",
+        "p4"
+      ]
+    ]
+  },
+  "mailuoRecordFusionAliases": {
+    "format": "mailuo-record-fusion-aliases",
+    "version": 2,
+    "aliases": [
+      {
+        "from": "p2",
+        "to": "p1",
+        "source": {
+          "name": "沈同",
+          "typeLabel": "人物",
+          "display": {
+            "viewName": "观察图",
+            "layerName": "人物层",
+            "position": {
+              "x": 150,
+              "y": 45
+            }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -11,7 +11,7 @@ import {createBrowserWorkspaceHistoryStore} from './workspace-history-store.js';
 import {materializeWorkspace,selectWorkspaceView,updateView,workspaceFromLocalSession,type SavedWorkspace,type Workspace} from './workspace.js';
 import {CutPasteHistoryController} from '../../../packages/workspace-commands/src/cut-paste-history.js';
 import type {CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
-import {readWorkspaceHistoryCache} from './workspace-history-cache.js';
+import {confirmWorkspaceHistoryCache,readWorkspaceHistoryCache,type WorkspaceHistoryCacheRecord} from './workspace-history-cache.js';
 
 export interface ProjectServiceHost {
   workspace:Workspace|null; revision:number; draftRevision:number; cacheKey:string; sessionId?:string;
@@ -41,6 +41,7 @@ export class ProjectService {
    #cacheQueue:Promise<void>=Promise.resolve();
    #mutation=0;
    #editing=false;
+   #editGuard?:()=>boolean;
    #cut?:{key:string;sessionId?:string;viewId:string;controller:CutPasteHistoryController};
    #cutUncertain=false;
    #cutUncertainOwner?:string;
@@ -235,7 +236,7 @@ export class ProjectService {
       const api=createWorkspaceHistoryApi(createBrowserWorkspaceHistoryStore({key,
         expectedWorkspace:()=>this.#host().expectedWorkspace(key),stillCurrent:()=>{
           const h=this.#host(),guard=this.#cutGuard;
-          return h.stillCurrent(key)&&(!guard||guard.key===key&&guard.sessionId===h.sessionId&&guard.viewId===h.workspace?.view.id&&guard.selectionKey===h.selectionKey?.());
+          return h.stillCurrent(key)&&(!guard||guard.key===key&&guard.sessionId===h.sessionId&&guard.viewId===h.workspace?.view.id&&guard.selectionKey===h.selectionKey?.())&&(!this.#editGuard||this.#editGuard());
         },
         onPublish:saved=>this.#host().published(key,saved)}));
       let session:WorkspaceSession;
@@ -259,22 +260,25 @@ export class ProjectService {
     this.#pendingHistory={key,id:workspace.id,promise:task};
     try{return await task;}finally{if(this.#pendingHistory?.promise===task)this.#pendingHistory=undefined;}
   }
-  async edit(action:HistoryAction):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
+  async edit(action:HistoryAction,canCommit?:()=>boolean):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
     if(this.#cutUncertain)throw Error('粘贴结果尚未确认，请重新打开项目。');
     const host=this.#host(),binding=this.#history,current=host.workspace;
     if(!current||host.readOnly||!binding||binding.key!==host.cacheKey||binding.session.workspaceId!==current.id)
       throw Error('当前工作区操作历史尚未准备好');
     if(this.#editing)throw Error('请等待当前工作区操作完成');
-    this.#editing=true;this.#mutation++;
+    if(canCommit&&!canCommit())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
+    this.#editing=true;this.#editGuard=canCommit;this.#mutation++;
     try{
       if(!sameValue(await materializeWorkspace(current),binding.session.workspace))throw Error('工作区包含尚未纳入统一历史的修改，请保留草稿并重新打开');
       const request={workspaceId:current.id,expectedRevision:binding.session.revision,requestId:crypto.randomUUID(),action};
-      const plan=await binding.api.prepareHistoryAction(binding.session,request),result=await binding.api.commitHistoryAction(binding.session,plan);
+      const plan=await binding.api.prepareHistoryAction(binding.session,request);
+      if(canCommit&&!canCommit())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
+      const result=await binding.api.commitHistoryAction(binding.session,plan);
       binding.session=result.session;
       const saved=this.#host().expectedWorkspace(binding.key);
       if(!saved)throw Error('已提交的工作区缓存不可用，请重新打开');
       return {state:this.historyState()!,workspace:selectWorkspaceView(workspaceFromLocalSession(saved),current.view.id)};
-    }finally{this.#editing=false;}
+    }finally{this.#editGuard=undefined;this.#editing=false;}
   }
   async preview<T>(prepare:(workspace:Readonly<Record<string,unknown>>)=>T|Promise<T>):Promise<T>{
     const host=this.#host(),binding=this.#history,current=host.workspace;
@@ -288,6 +292,34 @@ export class ProjectService {
       !await workspaceCacheMatches(choice.cacheKey,this.#host().expectedWorkspace(choice.cacheKey)))
       throw Error('工作区已变化，请重新预览');
     return result;
+  }
+  /** Adopt a verified current history pair only while this exact client remains unchanged. */
+  async refreshCurrent(canAdopt:()=>boolean):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
+    const host=this.#host(),binding=this.#history,current=host.workspace,choice=this.choice();
+    if(this.#cutUncertain)throw Error('操作结果尚未确认，请重新打开项目检查历史。');
+    if(!current||host.readOnly||!binding||binding.key!==choice.cacheKey||binding.session.workspaceId!==current.id||this.#editing)
+      throw Error('当前项目尚未准备好，请稍后重试。');
+    const allowed=()=>this.choiceCurrent(choice,true)&&this.#history===binding&&canAdopt();
+    if(!allowed())throw Error('请先处理尚未生效的输入，草稿仍然保留。');
+    await this.waitForCache();
+    if(!allowed())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
+    let session:WorkspaceSession;
+    try{session=await binding.api.loadWorkspaceSession(current.id);}
+    catch(error){if(error instanceof Error&&error.message==='history workspace is unavailable')throw Error('项目操作历史不可用，请保留输入并重新打开项目。');throw error;}
+    const pair=await readWorkspaceHistoryCache(choice.cacheKey);
+    const record=pair.history as WorkspaceHistoryCacheRecord|undefined,saved=pair.workspace as SavedWorkspace|undefined;
+    if(!record||!saved||record.serialized!==binding.api.serializeWorkspaceSession(session)||record.revision!==session.revision||
+      !sameValue(record.workspace,saved)||!sameValue(await materializeWorkspace(workspaceFromLocalSession(saved)),session.workspace))
+      throw Error('项目或操作历史在读取时发生变化，请重新刷新。');
+    const expected=host.expectedWorkspace(choice.cacheKey),oldMarker=readProjectCacheMarker(expected),newMarker=readProjectCacheMarker(saved);
+    if(!expected||oldMarker==='invalid'||newMarker==='invalid'||newMarker==='read-only'||oldMarker!==newMarker)
+      throw Error('项目权限或来源已变化，请保留输入并重新打开项目。');
+    if(!await confirmWorkspaceHistoryCache(choice.cacheKey,record)||!allowed())
+      throw Error('项目或输入再次发生变化，草稿仍然保留，请重新刷新。');
+    const workspace=selectWorkspaceView(workspaceFromLocalSession(saved),current.view.id);
+    if(!allowed())throw Error('项目或输入已变化，草稿仍然保留，请重新操作。');
+    this.#host().published(choice.cacheKey,saved);binding.session=session;
+    return {state:this.historyState()!,workspace};
   }
   async inspectFile(bytes:Uint8Array){return decodeProject(bytes);}
   async migrateFile(bytes:Uint8Array,sourceName:string){return migrateProjectToCurrent(bytes,{sourceName});}

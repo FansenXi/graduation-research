@@ -8,6 +8,7 @@ import {isSubmitEnter} from './keyboard-submit';
 import type {RestoreContextVersionOperation,ContextRestoreMappingGroup} from '../../../packages/workspace-commands/src/index.js';
 import {describeFusionRecord} from '../../../packages/workspace-commands/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
+import {isContextRestoreConflict} from './context-restore-conflict';
 
 type Props={
   workspace:Workspace;
@@ -21,6 +22,7 @@ type Props={
   onChooseView?:(id:string)=>void;
   onSave:(documents:ResearchContextDocument[])=>Promise<void>;
   onPreviewRestore?:(contextId:string,version:number)=>Promise<{operation:RestoreContextVersionOperation;mappingGroups:ContextRestoreMappingGroup[]}>;
+  onRefreshRestore?:(contextId:string,version:number)=>Promise<{operation:RestoreContextVersionOperation;mappingGroups:ContextRestoreMappingGroup[]}>;
   onConfirmRestore?:(operation:RestoreContextVersionOperation)=>Promise<void>;
   onLive?:(document:ResearchContextDocument,groupId:string)=>Promise<void>;
   onLivePin?:(groupId:string,cancel:boolean,build:(base:ViewDefinition)=>Promise<WorkspaceViewEdit>)=>Promise<void>;
@@ -57,12 +59,15 @@ function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
     ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
 }
 
-export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,activeViewId,onChooseView,onSave,onPreviewRestore,onConfirmRestore,onLive,onLivePin,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onViewChange}:Props){
   const [draft,setDraft]=useState<string>();
   const draftBaseline=useRef<string|undefined>(undefined);
   const draftOwner=useRef<{id:string;label:string}|undefined>(undefined);
+  const editorClosed=useRef(false);
   const [error,setError]=useState('');
   const [restorePreview,setRestorePreview]=useState<{operation:RestoreContextVersionOperation;mappingGroups:ContextRestoreMappingGroup[]}>();
+  const [restorePending,setRestorePending]=useState<{contextId:string;version:number}>();
+  const [restoreConflict,setRestoreConflict]=useState(false);
   const [saving,setSaving]=useState(false);
   const saveInFlight=useRef(false);
   const [structured,setStructured]=useState<ResearchContextDocument>();
@@ -139,6 +144,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     (!!structured&&(!existingStructured||liveInvalid)&&JSON.stringify(structured,null,2)!==draftBaseline.current)||(onLivePin?pinInvalid:pinDraft);
   useEffect(()=>{
     if(!onLive||!document)return;
+    if(editorClosed.current&&draft===undefined&&!structured)return;
     if(draft!==undefined){if(existingJson&&!liveFocus.current&&!jsonInvalid){const value=JSON.stringify(document,null,2);draftBaseline.current=value;setDraft(value);}return;}
     if(draftOwner.current?.id!==document.context.id||!liveFocus.current){
       draftOwner.current={id:document.context.id,label:document.context.label};draftBaseline.current=JSON.stringify(document,null,2);
@@ -421,6 +427,16 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
       await onHistory(direction);setError('');
     }catch(e){setError(String(e));}finally{setSaving(false);}
   }
+  function restoreError(error:unknown){
+    if(isContextRestoreConflict(error))setRestoreConflict(true);
+    setError(error instanceof Error?error.message:String(error));
+  }
+  async function acceptRestorePreview(preview:{operation:RestoreContextVersionOperation;mappingGroups:ContextRestoreMappingGroup[]}){
+    setRestoreConflict(false);
+    if(preview.mappingGroups.length){setRestorePreview(preview);return;}
+    if(!onConfirmRestore)throw Error('专题版本恢复不可用。');
+    await onConfirmRestore(preview.operation);setRestorePending(undefined);setRestorePreview(undefined);
+  }
 
   return <div className="form" onFocusCapture={event=>{const target=event.target as HTMLInputElement|HTMLTextAreaElement;if(target.tagName==='TEXTAREA'||target.tagName==='INPUT'&&!['checkbox','radio'].includes(target.type))liveFocus.current={id:crypto.randomUUID(),composing:false};}}
     onBlurCapture={()=>{liveFocus.current=undefined;}} onCompositionStartCapture={()=>{if(liveFocus.current)liveFocus.current.composing=true;}}
@@ -437,8 +453,8 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         {document.views.map(view=><option key={view.id} value={view.id}>{view.label}</option>)}
       </select></label>}
     <button onClick={()=>onReplaceDraft(hasDraft,createDraft,draftOwner.current?.id)}>新建专题</button>{document&&<>
-      <button onClick={()=>onReplaceDraft(hasDraft,()=>{const current=currentDocument()??document;setDraft(undefined);draftOwner.current={id:current.context.id,label:current.context.label};draftBaseline.current=JSON.stringify(current,null,2);setStructured(structuredClone(current));},draftOwner.current?.id)}>编辑专题</button>
-      <button onClick={()=>onReplaceDraft(hasDraft,()=>{const current=currentDocument()??document;setStructured(undefined);draftOwner.current={id:current.context.id,label:current.context.label};const value=JSON.stringify(current,null,2);draftBaseline.current=value;setDraft(value);},draftOwner.current?.id)}>编辑专题 JSON</button></>}
+      <button onClick={()=>onReplaceDraft(hasDraft,()=>{editorClosed.current=false;const current=currentDocument()??document;setDraft(undefined);draftOwner.current={id:current.context.id,label:current.context.label};draftBaseline.current=JSON.stringify(current,null,2);setStructured(structuredClone(current));},draftOwner.current?.id)}>编辑专题</button>
+      <button onClick={()=>onReplaceDraft(hasDraft,()=>{editorClosed.current=false;const current=currentDocument()??document;setStructured(undefined);draftOwner.current={id:current.context.id,label:current.context.label};const value=JSON.stringify(current,null,2);draftBaseline.current=value;setDraft(value);},draftOwner.current?.id)}>编辑专题 JSON</button></>}
     <button disabled={hasDraft||saving||!canUndo} onClick={()=>void restore('undo')}>撤销上一步</button>
     <button disabled={hasDraft||saving||!canRedo} onClick={()=>void restore('redo')}>重做上一步</button>
     {(structured||draft!==undefined)&&draftOwner.current&&<p className="help">正在编辑：{draftOwner.current.label}</p>}
@@ -559,23 +575,24 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
       }}>添加阅读路径</button>
       <button onClick={()=>{setDraft(JSON.stringify(structured,null,2));setStructured(undefined);}}>编辑高级引用</button>
       {!existingStructured&&<button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button>}
-      <button onClick={()=>{setStructured(undefined);draftOwner.current=undefined;setError('');}}>取消</button>
+      <button onClick={()=>{editorClosed.current=true;setStructured(undefined);draftOwner.current=undefined;setError('');}}>取消</button>
     </fieldset>}
     {draft!==undefined&&<><label className="field" data-context-draft>专题资源<textarea rows={20} spellCheck={false} value={draft} onChange={event=>updateJson(event.target.value)}/></label>
-      {!existingJson&&<button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button>}<button onClick={()=>{setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;setError('');}}>取消</button></>}
+      {!existingJson&&<button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button>}<button onClick={()=>{editorClosed.current=true;setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;setError('');}}>取消</button></>}
     {error&&<p role="alert">{error}</p>}
     {document&&<><p className="help">版本 {document.context.version} · {document.context.author}</p>
       {draft===undefined&&!structured&&<details><summary>专题版本</summary>
         {(workspace.contextVersions??[]).filter(item=>item.context.id===document.context.id&&item.context.version!==document.context.version)
           .sort((a,b)=>b.context.version-a.context.version).map(item=><div key={item.context.version}>
             <span>版本 {item.context.version} · {item.context.label}</span>{' '}
-            <button disabled={saving} onClick={()=>{if(!onPreviewRestore){void save(item);return;}setSaving(true);setError('');void (async()=>{
-              const preview=await onPreviewRestore(item.context.id,item.context.version);
-              if(preview.mappingGroups.length){setRestorePreview(preview);return;}
-              if(!onConfirmRestore)throw Error('专题版本恢复不可用。');await onConfirmRestore(preview.operation);
-            })().catch(e=>setError(String(e))).finally(()=>setSaving(false));}}>恢复版本 {item.context.version} 为新版本</button>
+            <button disabled={saving} onClick={()=>{if(!onPreviewRestore){void save(item);return;}setRestorePending({contextId:item.context.id,version:item.context.version});setRestorePreview(undefined);setRestoreConflict(false);setSaving(true);setError('');
+              void onPreviewRestore(item.context.id,item.context.version).then(acceptRestorePreview).catch(restoreError).finally(()=>setSaving(false));}}>恢复版本 {item.context.version} 为新版本</button>
           </div>)}
-        {restorePreview&&<div role="status"><p>恢复版本 {restorePreview.operation.version} 为新版本</p>
+        {restoreConflict&&restorePending&&<div role="status"><p>刷新后会重新检查版本和改接内容。其他未生效的输入会保留，请先处理这些输入。</p>
+          <button disabled={saving||!onRefreshRestore} onClick={()=>{if(!onRefreshRestore)return;setSaving(true);setError('');void onRefreshRestore(restorePending.contextId,restorePending.version).then(acceptRestorePreview).catch(restoreError).finally(()=>setSaving(false));}}>刷新并继续恢复</button>
+          <button disabled={saving} onClick={()=>{setRestorePending(undefined);setRestorePreview(undefined);setRestoreConflict(false);setError('');}}>取消恢复</button>
+        </div>}
+        {restorePreview&&!restoreConflict&&<div role="status"><p>恢复版本 {restorePreview.operation.version} 为新版本</p>
           {restorePreview.mappingGroups.length?<><p>历史版本中的对象会按已记录的融合身份改接：</p><ul>{restorePreview.mappingGroups.map(group=>{
             const name=group.source.name.trim()||'未命名对象',same=restorePreview.mappingGroups.filter(item=>(item.source.name.trim()||'未命名对象')===name),ordinal=same.findIndex(item=>item.from===group.from)+1;
             const location=group.source.display,position=location.position?`（${location.position.x}, ${location.position.y}）`:'';
@@ -598,8 +615,8 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
               <p>受影响：</p><ul>{group.impacts.map(item=><li key={item.path}>{item.label}</li>)}</ul>
             </li>;
           })}</ul></>:<p>历史版本无需改接对象。</p>}
-          <button disabled={saving||!onConfirmRestore} onClick={()=>{if(!onConfirmRestore)return;setSaving(true);void onConfirmRestore(restorePreview.operation).then(()=>{setRestorePreview(undefined);setError('');}).catch(e=>setError(String(e))).finally(()=>setSaving(false));}}>确认恢复</button>
-          <button disabled={saving} onClick={()=>setRestorePreview(undefined)}>取消恢复</button>
+          <button disabled={saving||!onConfirmRestore} onClick={()=>{if(!onConfirmRestore)return;setSaving(true);void onConfirmRestore(restorePreview.operation).then(()=>{setRestorePreview(undefined);setRestorePending(undefined);setError('');}).catch(restoreError).finally(()=>setSaving(false));}}>确认恢复</button>
+          <button disabled={saving} onClick={()=>{setRestorePreview(undefined);setRestorePending(undefined);setError('');}}>取消恢复</button>
         </div>}
       </details>}
       <details><summary>专题布局</summary>
