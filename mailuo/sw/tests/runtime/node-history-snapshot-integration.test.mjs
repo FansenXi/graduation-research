@@ -80,3 +80,14 @@ for(const file of ['history-layer-direct-past.json','history-transition-opaque-p
  for(const [kind,id] of [['undo','legacy-undo'],['redo','legacy-redo']]){const request={workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:id,action:{kind}};session=(await api.commitHistoryAction(session,await api.prepareHistoryAction(session,request))).session;}
  assert.deepEqual(session.workspace,old.workspace);
 }));
+
+test('Node retains an actual e7 moved-endpoint copy as host history but rejects it as a foreign import',async()=>useStore(async directory=>{
+ const serialized=await readFile(new URL('../fixtures/history-e7/after-move-copy-v1.json',import.meta.url),'utf8'),old=JSON.parse(serialized).state;
+ const zero={workspaceId:old.workspaceId,revision:0,workspace:old.past[0].before,past:[],future:[],receipts:[]},envelope={format:'mailuo-workspace-history-session',version:1,state:zero,checksum:createHash('sha256').update(canonical(zero)).digest('hex')};
+ const record={format:'mailuo-node-workspace-history',version:1,sequence:0,workspaceId:old.workspaceId,documentId:old.workspace.id,serialized:JSON.stringify(envelope),checkpoints:[],metadataReceipts:[]};
+ await mkdir(directory);await writeFile(join(directory,'0000000000000000.json'),JSON.stringify(record)+'\n',{flag:'wx'});await writeFile(join(directory,'0000000000000001.json'),JSON.stringify({...record,sequence:1,serialized})+'\n',{flag:'wx'});
+ const api=createWorkspaceHistoryApi(createNodeWorkspaceHistoryStore(directory));let session=await api.loadWorkspaceSession(old.workspaceId);
+ for(const [kind,id] of [['undo','copy-undo'],['redo','copy-redo']]){const request={workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:id,action:{kind}};session=(await api.commitHistoryAction(session,await api.prepareHistoryAction(session,request))).session;}
+ assert.deepEqual(session.workspace,old.workspace);
+ const foreign=join(directory,'foreign-store'),external=createWorkspaceHistoryApi(createNodeWorkspaceHistoryStore(foreign));await assert.rejects(external.restoreWorkspaceSession(serialized),/copy preview|allocation|changed/i);await assert.rejects(readFile(join(foreign,'0000000000000000.json')),/ENOENT/);
+}));

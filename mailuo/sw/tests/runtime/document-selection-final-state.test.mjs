@@ -4,7 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
 import {ViewEditor,diagnoseAuthoredDisplay,previewNodeDisplayBatchMove} from '../../dist/view-engine/src/index.js';
 import {prepareAuthoredStyles} from '../../dist/presentation-engine/src/authored-styles.js';
-import {analyzeSelectedDisplays,planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,createWorkspaceHistoryApi,CutPasteHistoryController} from '../../dist/workspace-commands/src/index.js';
+import {analyzeSelectedDisplays,planWorkspaceSelectionCopy,commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,createWorkspaceHistoryApi,verifyWorkspaceHistoryTransition,CutPasteHistoryController} from '../../dist/workspace-commands/src/index.js';
+import {prepareTrustedE7HistoryMigration} from '../../dist/workspace-commands/src/workspace-history.js';
 
 const input=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 function sample(){const w=structuredClone(input);w.formatVersion='0.5.3';w.exchange={format:'mailuo-exchange',version:1};
@@ -22,7 +23,9 @@ test('shared display facts distinguish internal and boundary relation branches a
 });
 
 for(const filename of ['current-copy-history-v1.json','current-boundary-history-v1.json'])test(`published 0.5.3 history remains verifiable: ${filename}`,async()=>{
- const serialized=await readFile(new URL(`../fixtures/${filename}`,import.meta.url),'utf8'),saved=JSON.parse(serialized).state,api=createWorkspaceHistoryApi();let session=await api.restoreWorkspaceSession(serialized);
+ const serialized=await readFile(new URL(`../fixtures/${filename}`,import.meta.url),'utf8'),saved=JSON.parse(serialized).state,migrated=await prepareTrustedE7HistoryMigration(serialized);let authority={serialized:migrated,revision:saved.revision};
+ const store={async read(){return structuredClone(authority);},async create(){throw Error('existing authority');},async compareAndSwap(input){const {next}=await verifyWorkspaceHistoryTransition(authority.serialized,input.nextSerialized,input.request,undefined,input.focusOwner);authority={serialized:input.nextSerialized,revision:next.revision};return {status:'committed',committedRevision:next.revision,currentSerialized:input.nextSerialized};}};
+ const api=createWorkspaceHistoryApi(store);let session=await api.loadWorkspaceSession(saved.workspaceId);
  assert.deepEqual(session.workspace,saved.workspace);assert.deepEqual(JSON.parse(api.serializeWorkspaceSession(session)).state.past,saved.past);
  session=await history(api,session,'new-undo',{kind:'undo'});assert.deepEqual(session.workspace,saved.past.at(-1).before);assert.equal(JSON.parse(api.serializeWorkspaceSession(session)).state.future.length,1);
  session=await api.restoreWorkspaceSession(api.serializeWorkspaceSession(session));session=await history(api,session,'new-redo',{kind:'redo'});assert.deepEqual(session.workspace,saved.workspace);
@@ -31,6 +34,7 @@ for(const filename of ['current-copy-history-v1.json','current-boundary-history-
  const entry=saved.past.at(-1);await assert.rejects(commitWorkspaceSelectionCopy(entry.before,entry.action.plan),/invalid copy preview/);
  const forged=structuredClone(entry.action.plan);forged.version=2;await assert.rejects(commitWorkspaceSelectionCopy(entry.before,forged),/allocation|preview|changed/i);
  const altered=structuredClone(entry.copyHistory);altered.plan.nodes[0].recordId='person:tampered';await assert.rejects(restoreWorkspaceSelectionCopy(entry.after,altered,'undo'),/preview|changed|match/i);
+ await assert.rejects(createWorkspaceHistoryApi().restoreWorkspaceSession(serialized),/allocation|preview|changed/i);
 });
 
 test('copy identifies a relation by selected display branches after its endpoints moved',async()=>{

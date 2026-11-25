@@ -48,17 +48,6 @@ function graphBaseline(graph:GraphSnapshot){return {revision:graph.revision,reco
 /** Preview copying selected layer content within the same workspace. */
 export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
   input:SelectedLayerCopyInput,createId:CopyIdFactory,options:SelectedLayerCopyOptions={}):SelectedLayerCopyPreview {
-  return planSelection(view,graph,input,createId,options,false);
-}
-
-/** Replay already-published 0.5.3 v1 history with its original selection semantics. */
-export function replayPublishedSelectionV1(view:ViewDefinition,graph:GraphSnapshot,
-  input:SelectedLayerCopyInput,createId:CopyIdFactory,options:SelectedLayerCopyOptions={}):SelectedLayerCopyPreview {
-  return planSelection(view,graph,input,createId,options,true);
-}
-
-function planSelection(view:ViewDefinition,graph:GraphSnapshot,
-  input:SelectedLayerCopyInput,createId:CopyIdFactory,options:SelectedLayerCopyOptions,historical:boolean):SelectedLayerCopyPreview {
   const inspected=inspectAuthoredDisplay(view);
   if(inspected.status!=='authored')throw Error('a supported layer configuration is required');
   const config=inspected.config;
@@ -124,7 +113,7 @@ function planSelection(view:ViewDefinition,graph:GraphSnapshot,
   const branchScopes=new Map<string,Set<string>>();
   const nextId=(kind:CopyIdKind,original:string,displayId?:string)=>{
     let occupied=used[kind];
-    if(kind==='branch'&&!historical&&displayId){occupied=branchScopes.get(displayId)??new Set<string>();branchScopes.set(displayId,occupied);}
+    if(kind==='branch'&&displayId){occupied=branchScopes.get(displayId)??new Set<string>();branchScopes.set(displayId,occupied);}
     const value=createId(kind,original,displayId?{displayId}:undefined);
     if(typeof value!=='string'||!value.trim()||occupied.has(value))throw Error(`invalid or duplicate ${kind} ID`);
     occupied.add(value);return value;
@@ -180,7 +169,6 @@ function planSelection(view:ViewDefinition,graph:GraphSnapshot,
   for(const {display,scope} of selection.relations){
     // Reconstruct the exact already-published plan only; new previews always
     // classify every relation touched by the selected concrete displays.
-    if(historical&&!targets.has(display.layerId))continue;
     const relation=graph.relations.get(display.relationId);
     if(!relation)throw Error(`relation ${display.relationId} is missing`);
     for(const branch of display.branches){
