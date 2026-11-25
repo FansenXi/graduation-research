@@ -225,11 +225,16 @@ function App(){
   projectWriteContext.current={sessionId:projectSessionId,digest:projectRecoverySha,readOnly:projectReadOnly};
   const [projectDirty,setProjectDirty]=useState(false),[projectPanelOpen,setProjectPanelOpen]=useState(false),[projectPreparing,setProjectPreparing]=useState(false);
   const projectDirtyRef=useRef(false);
-  const [editorDraftDirty,setEditorDraftDirty]=useState(false),[editorDraftRevision,setEditorDraftRevision]=useState(0),draftClock=useRef(0);
+  const [editorDraftDirtyBase,setEditorDraftDirty]=useState(false),[editorDraftRevision,setEditorDraftRevision]=useState(0),draftClock=useRef(0);
+  const [literatureDrafts,setLiteratureDrafts]=useState<Record<string,string>>({});
+  const hasLiteratureDraft=Object.values(literatureDrafts).some(value=>!!value.trim());
+  const editorDraftDirty=editorDraftDirtyBase||hasLiteratureDraft;
   const canvasCreateDraftRef=useRef<CanvasCreateDraft|undefined>(undefined);
   function touchEditorDraft(){draftClock.current++;setEditorDraftRevision(draftClock.current);}
   function markEditorDraft(){touchEditorDraft();setEditorDraftDirty(true);}
   function clearEditorDraft(){draftClock.current++;setEditorDraftRevision(draftClock.current);setEditorDraftDirty(false);}
+  function clearLiteratureDrafts(){setLiteratureDrafts({});touchEditorDraft();}
+  function changeLiteratureDraft(key:string,value:string){setLiteratureDrafts(previous=>{const next={...previous};if(value)next[key]=value;else delete next[key];return next;});touchEditorDraft();}
   function setCanvasCreateDraft(value:CanvasCreateDraft|undefined){
     if(canvasCreateDraftRef.current!==value){canvasCreateDraftRef.current=value;draftClock.current++;setEditorDraftRevision(draftClock.current);}
     setCanvasCreateDraftValue(value);
@@ -1032,13 +1037,17 @@ function App(){
       return {visible:false,label:'已被当前视角筛选'};
     return {visible:false,label:'当前未显示'};
   }
-  function chooseSearchResult(record:RecordEntity,discardPosition=false,afterLive=false){
+  function chooseSearchResult(record:RecordEntity,discardPosition=false,afterLive=false,discardLiterature=false){
     if(authoredConfig){
       const displays=authoredConfig.nodeDisplays.filter(node=>node.entityId===record.id);
       if(displays.length>1){setNotice('请选择搜索结果中的具体显示。');return;}
-      if(displays.length===1){chooseSearchDisplay(record,displays[0]!.id,false,afterLive,discardPosition);return;}
+      if(displays.length===1){chooseSearchDisplay(record,displays[0]!.id,false,afterLive,discardPosition,discardLiterature);return;}
     }
-    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,query=search;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&currentSearch.current===query)chooseSearchResult(record,discardPosition,true);});return;}
+    if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,query=search;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&currentSearch.current===query)chooseSearchResult(record,discardPosition,true,discardLiterature);});return;}
+    if(!discardLiterature&&mode==='record'&&hasLiteratureDraft&&record.id!==selected){
+      const session=draftSession,viewId=ws?.view.id,query=search;
+      requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query)return;clearLiteratureDrafts();chooseSearchResult(record,discardPosition,true,true);});return;
+    }
     if(!discardPosition&&record.id!==selected&&positionHistoryDraft){
       requestDraftAction(positionOwner,true,'target',()=>{setPositionHistoryDraft(false);if(mode==='position')setMode('explore');chooseSearchResult(record,true);});return;
     }
@@ -1058,23 +1067,26 @@ function App(){
     setReveal({...previous,recordId:record.id,layerId:status.layerId});
     setSelected(record.id);clearRelationSelection();setSearch('');
   }
-  function chooseSearchDisplay(record:RecordEntity,displayId:string,additive:boolean,afterLive=false,discardPosition=false){
+  function chooseSearchDisplay(record:RecordEntity,displayId:string,additive:boolean,afterLive=false,discardPosition=false,discardLiterature=false){
     const current=latestWorkspace.current,inspected=current&&inspectAuthoredDisplay(current.view),config=inspected?.status==='authored'?inspected.config:undefined;
     if(!current||!config||!current.editor.snapshot.records.has(record.id))return;
     const session=draftSession,query=search,viewId=current.view.id;
     if(!afterLive&&livePending){void liveQueue.current.then(()=>{
       if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&currentSearch.current===query)
-        chooseSearchDisplay(record,displayId,additive,true,discardPosition);
+        chooseSearchDisplay(record,displayId,additive,true,discardPosition,discardLiterature);
     });return;}
     const display=config.nodeDisplays.find(item=>item.id===displayId&&item.entityId===record.id);
     const layer=display&&config.layers.find(item=>item.id===display.layerId);
     if(!display||!layer)return;
     const renderId=JSON.stringify(['node-display',viewId,display.id]);
+    if(!discardLiterature&&mode==='record'&&hasLiteratureDraft&&record.id!==selected){
+      requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query)return;clearLiteratureDrafts();chooseSearchDisplay(record,displayId,additive,true,discardPosition,true);});return;
+    }
     if(!discardPosition&&positionHistoryDraft&&(record.id!==selected||renderId!==selectedNodeRenderId)){
       requestDraftAction(positionOwner,true,'target',()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query)return;setPositionHistoryDraft(false);chooseSearchDisplay(record,displayId,additive,true,true);});return;
     }
     if(layer.visible&&!authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===renderId)){setNotice('该显示当前不可见。');return;}
-    selectCanvasRecord(record.id,renderId,additive,true,true);
+    selectCanvasRecord(record.id,renderId,additive,true,true,true);
     if(!additive&&layer.visible)spatialControls.current?.locate(record.id,renderId,undefined,{visibleOnly:true});
   }
   function endReveal(){
@@ -1344,7 +1356,8 @@ function App(){
   const referenceSourceNames=useMemo(()=>new Map(fieldReferences['source-reference'].map(option=>[option.id,option.label])),[fieldReferences]);
   async function editFieldLiterature(recordId:string,fieldId:string,action:{kind:'add'|'remove';sourceId:string}|{kind:'create';title:string}){
     const session=draftSession;
-    await liveQueue.current;
+    setLivePending(count=>count+1);
+    const pending=liveQueue.current.then(async()=>{
     const current=latestWorkspace.current;
     if(!current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||selectedRecordRef.current!==recordId)throw Error('项目或选中对象已变化，请重新操作');
     if(projectWriteContext.current.readOnly||!usesUnifiedHistory(current))throw Error('当前项目不可编辑');
@@ -1370,6 +1383,10 @@ function App(){
     operations.push({type:'record.upsert',expectedRevision:record.revision??0,value:{...record,mailuoFieldSources:links}});
     liveRecordGroup.current=undefined;
     await commitUnifiedHistory(current,{kind:'edit',operations});
+    if(action.kind==='create')changeLiteratureDraft(JSON.stringify([session,recordId,fieldId]),'');
+    });
+    liveQueue.current=pending.catch(()=>{});
+    try{await pending;}finally{setLivePending(count=>count-1);}
   }
   function referencesFor(field:FieldDefinition){
     if(field.dataType==='source-reference-list')return fieldReferences['source-reference'];
@@ -1387,8 +1404,12 @@ function App(){
     window.addEventListener('keydown',cancelPick);
     return ()=>window.removeEventListener('keydown',cancelPick);
   },[pickingRelationRole]);
-  function selectCanvasRecord(id:string|null,renderId?:string,additive=false,discardPosition=false,afterLive=false){
-    if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))selectCanvasRecord(id,renderId,additive,discardPosition,true);});return;}
+  function selectCanvasRecord(id:string|null,renderId?:string,additive=false,discardPosition=false,afterLive=false,discardLiterature=false){
+    if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))selectCanvasRecord(id,renderId,additive,discardPosition,true,discardLiterature);});return;}
+    if(!discardLiterature&&mode==='record'&&hasLiteratureDraft&&id!==selected){
+      const session=draftSession,viewId=ws?.view.id;
+      requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId)return;clearLiteratureDrafts();selectCanvasRecord(id,renderId,additive,discardPosition,true,true);});return;
+    }
     if(!discardPosition&&positionHistoryDraft&&(id!==selected||renderId!==selectedNodeRenderId)){
       requestDraftAction(positionOwner,true,'target',()=>{setPositionHistoryDraft(false);selectCanvasRecord(id,renderId,additive,true);});return;
     }
@@ -2825,7 +2846,7 @@ function App(){
     // The file binding keeps its own source workspace; the active session must not share its editors.
     const adopted=workspaceFromLocalSession(captureWorkspaceCache(next));
     if(next.localSnapshotSession!==1)delete adopted.localSnapshotSession;
-    importedDuringStartup.current=true;latestWorkspace.current=adopted;setWs(adopted);clearEditorDraft();
+    importedDuringStartup.current=true;latestWorkspace.current=adopted;setWs(adopted);clearEditorDraft();clearLiteratureDrafts();
     setMode('explore');setLayerEditorOpen(false);setStylePanelOpen(false);setNodeStyleOpen(false);setCopyDisplayIds(undefined);
     setCanvasLinkMode(false);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setDeletePrompt(undefined);setSelectedNodeRenderId(undefined);
     setActiveRelationRole(null);setEditingRelation(undefined);setRelRoles({});setRelationValues({});
@@ -2863,7 +2884,7 @@ function App(){
   function discardEditorDraft(){
     setValues({});setRecordDraftTarget(undefined);setRelationValues({});setRelRoles({});setEditingRelation(undefined);loadSource('');
     setNewLabel('');setRecordTypeFields(defaultRecordTypeFields());setMigrationDefaults({});setConfirmSchemaDrop(false);
-    clearEditorDraft();
+    clearEditorDraft();clearLiteratureDrafts();
   }
   function changeWorkspaceView(id:string,discardDraft=false,afterLive=false){
     if(!afterLive&&livePending){const session=draftSession;void liveQueue.current.then(()=>{if(session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))changeWorkspaceView(id,discardDraft,true);});return;}
@@ -3520,13 +3541,14 @@ function App(){
         {chosenType?chosenType.fields.map(f=>{const references=referencesFor(f),discrete=!!references||f.dataType==='boolean'||!!f.validation?.choices;
           const currentRecord=recordDraftTarget?snapshot?.records.get(recordDraftTarget.record.id):undefined;
           const literature=currentRecord?.mailuoFieldSources===undefined?emptyFieldSources():readFieldSources(currentRecord.mailuoFieldSources,chosenType.fields);
+          const literatureKey=JSON.stringify([draftSession,currentRecord?.id,f.id]);
           return <div key={f.id} data-live-property={recordDraftTarget?'true':undefined} onKeyDown={createRecordOnEnter}><FieldInput field={f} references={references} value={values[f.id]??''} live={!!recordDraftTarget}
             onFocus={()=>{if(recordDraftTarget&&!discrete)beginRecordField(f);}}
             onBlur={()=>{if(liveRecordGroup.current?.fieldId===f.id)liveRecordGroup.current=undefined;}}
             onCompositionStart={()=>{if(liveRecordGroup.current?.fieldId===f.id)liveRecordGroup.current.composing=true;}}
             onCompositionEnd={value=>{if(liveRecordGroup.current?.fieldId===f.id)liveRecordGroup.current.composing=false;queueRecordField(f,value);}}
             onChange={value=>recordDraftTarget?queueRecordField(f,value,discrete):changeRecordValues({...values,[f.id]:value})}/>
-            {currentRecord&&(literature?<FieldLiterature key={JSON.stringify([draftSession,currentRecord.id,f.id])} fieldLabel={f.label??f.id} sourceIds={literature.fields.find(item=>item.fieldId===f.id)?.sourceIds??[]} options={fieldReferences['source-reference']} disabled={projectReadOnly||shared} onChange={action=>editFieldLiterature(currentRecord.id,f.id,action)}/>:<p role="alert">资料文献关联包含无法识别的数据，不能修改关联。</p>)}
+            {currentRecord&&(literature?<FieldLiterature key={literatureKey} fieldLabel={f.label??f.id} sourceIds={literature.fields.find(item=>item.fieldId===f.id)?.sourceIds??[]} options={fieldReferences['source-reference']} disabled={projectReadOnly||shared} title={literatureDrafts[literatureKey]??''} onTitleChange={value=>changeLiteratureDraft(literatureKey,value)} onRequestClose={close=>{requestDraftAction({kind:'record',session:draftSession,recordId:currentRecord.id},!!literatureDrafts[literatureKey]?.trim(),'close',()=>{changeLiteratureDraft(literatureKey,'');close();});}} onChange={action=>editFieldLiterature(currentRecord.id,f.id,action)}/>:<p role="alert">资料文献关联包含无法识别的数据，不能修改关联。</p>)}
           </div>;
         }):<label className="field">名称<input value={values.name??''} onKeyDown={createRecordOnEnter} onChange={event=>changeRecordValues({...values,name:event.target.value})} placeholder="未命名节点"/></label>}
         {recordDraftTarget?<button onClick={()=>{setRecordDraftTarget(undefined);setValues({});clearEditorDraft();}}>新建记录</button>:<button className="primary" onClick={()=>void createRecord()}>创建新记录</button>}
