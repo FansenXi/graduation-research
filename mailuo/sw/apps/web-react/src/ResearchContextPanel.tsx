@@ -1,15 +1,18 @@
 import {projectEditFailureMessage} from './project-service';
+import type {LiveContextPin} from './live-context-pin';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {parseResearchContextDocuments,type ContextProjectionState,type ContextView,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {contextReferences,type Workspace,type WorkspaceViewEdit} from './workspace';
 import type {Position} from '../../../packages/layout-engine/src/index.js';
-import type {SourceEntity,ViewDefinition} from '../../../packages/core-model/src/index.js';
+import type {SourceEntity} from '../../../packages/core-model/src/index.js';
 import type {ReferenceOption} from './ReferenceSelect';
 import {isSubmitEnter} from './keyboard-submit';
 import type {RestoreContextVersionOperation,ContextRestoreMappingGroup} from '../../../packages/workspace-commands/src/index.js';
 import {describeFusionRecord} from '../../../packages/workspace-commands/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import {isContextRestoreConflict} from './context-restore-conflict';
+import {changedInputPaths,type EntityInputChannel,type LiveInputReceipt} from './live-input-coordinator';
+import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
 
 type Props={
   workspace:Workspace;
@@ -26,12 +29,18 @@ type Props={
   onPreviewRestore?:(contextId:string,version:number)=>Promise<{operation:RestoreContextVersionOperation;mappingGroups:ContextRestoreMappingGroup[]}>;
   onRefreshRestore?:(contextId:string,version:number)=>Promise<{operation:RestoreContextVersionOperation;mappingGroups:ContextRestoreMappingGroup[]}>;
   onConfirmRestore?:(operation:RestoreContextVersionOperation)=>Promise<void>;
-  onLive?:(document:ResearchContextDocument,groupId:string)=>Promise<void>;
-  onLivePin?:(groupId:string,cancel:boolean,build:(base:ViewDefinition)=>Promise<WorkspaceViewEdit>)=>Promise<void>;
+  onLive?:(document:ResearchContextDocument,groupId:string,input?:LiveInputReceipt<string>)=>Promise<void>;
+  inputSession?:string;
+  inputChannel?:EntityInputChannel;
+  inputRevision?:number;
+  onInputStateChange?:()=>void;
+  onLivePin?:(pin:LiveContextPin,groupId:string,cancel:boolean,composing:boolean)=>Promise<void>;
+  pinInputChannel?:EntityInputChannel;
+  requestedPin?:{contextId:string;recordId:string;axis:'x'|'y';nonce:string};
   canUndo:boolean;
   canRedo:boolean;
   onHistory:(direction:'undo'|'redo')=>Promise<void>;
-  onDraftChange:(dirty:boolean,target?:string)=>void;
+  onDraftChange:(dirty:boolean,target?:string,contentDirty?:boolean)=>void;
   onDraftInput:()=>void;
   onReplaceDraft:(dirty:boolean,action:()=>void,target?:string)=>void;
   onFocus:(id:string)=>void;
@@ -61,7 +70,7 @@ function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
     ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
 }
 
-export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,pendingContextId,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,pendingContextId,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,pinInputChannel,requestedPin,inputSession,inputChannel,inputRevision,onInputStateChange,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onViewChange}:Props){
   const [draft,setDraft]=useState<string>();
   const draftBaseline=useRef<string|undefined>(undefined);
   const draftOwner=useRef<{id:string;label:string}|undefined>(undefined);
@@ -73,13 +82,18 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   const [saving,setSaving]=useState(false);
   const saveInFlight=useRef(false);
   const [structured,setStructured]=useState<ResearchContextDocument>();
-  const liveFocus=useRef<{id:string;composing:boolean}|undefined>(undefined),liveCurrent=useRef<ResearchContextDocument|undefined>(undefined);
+  const liveFocus=useRef<{id:string;composing:boolean;path?:string}|undefined>(undefined),liveCurrent=useRef<ResearchContextDocument|undefined>(undefined);
+  const latestLiveInput=useRef<LiveInputReceipt<string>|undefined>(undefined);
   const [liveInvalid,setLiveInvalid]=useState(false),[jsonInvalid,setJsonInvalid]=useState(false);
   const documents=workspace.contexts??[];
   const snapshot=workspace.editor.snapshot;
   const [busy,setBusy]=useState(false);
   const [savedLayoutContext,setSavedLayoutContext]=useState<string>();
   const contextId=document?.context.id;
+  const contextInputKey=(id:string,path:string)=>JSON.stringify([inputSession,id,path]);
+  const contextPending=(id:string)=>inputSession&&inputChannel?[...inputChannel.keys()].filter(key=>{try{const [session,target]=JSON.parse(key);return session===inputSession&&target===id;}catch{return false;}}):[];
+  const latestContextInput=(id:string)=>contextPending(id).flatMap(key=>{const input=inputChannel?.receipt(key);return input?[input]:[];}).sort((a,b)=>b.sequence-a.sequence)[0];
+  const discardContextInputs=(id:string|undefined)=>{if(!id)return;if(inputChannel)for(const key of contextPending(id))inputChannel.delete(key);if(pinInputChannel)for(const key of pinInputChannel.keys())try{const [session,,owner]=JSON.parse(key);if(session===inputSession&&owner===id)pinInputChannel.delete(key);}catch{/* Unidentified drafts remain available. */}if(id===contextId)setPinInvalid(false);onInputStateChange?.();};
   const layoutScope=useRef<object|null>(null);
   useLayoutEffect(()=>{
     layoutScope.current={};
@@ -126,7 +140,8 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   const [pinSelection,setPinSelection]=useState<{contextId:string;recordId:string}>();
   const [pinX,setPinX]=useState('');
   const [pinY,setPinY]=useState('');
-  const pinFocus=useRef<{id:string;initial:string}|undefined>(undefined);
+  const pinFocus=useRef<{id:string;initial:string;axis:'x'|'y';composing?:boolean}|undefined>(undefined);
+  const pinLayoutRef=useRef<HTMLDetailsElement>(null);
   const [pinInvalid,setPinInvalid]=useState(false);
   const semantic=workspace.view.semanticProjection as LayoutSemanticPolicy|undefined;
   const granularityField=semantic?.granularityField??workspace.presentation.fieldRoles.tier;
@@ -137,79 +152,86 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   });
   const pinId=pinSelection&&pinSelection.contextId===contextId&&layoutNodes.includes(pinSelection.recordId)
     ?pinSelection.recordId:'';
+  useEffect(()=>{if(!requestedPin||requestedPin.contextId!==contextId||!layoutNodes.includes(requestedPin.recordId))return;setPinSelection({contextId:requestedPin.contextId,recordId:requestedPin.recordId});if(pinLayoutRef.current)pinLayoutRef.current.open=true;},[requestedPin?.nonce,contextId]);
   const fixedPoint=layout?.fixed?.[pinId];
   const savedX=fixedPoint?.x,savedY=fixedPoint?.y;
   const pinDraft=!!pinId&&(pinX!==(savedX===undefined?'':String(savedX))||pinY!==(savedY===undefined?'':String(savedY)));
   const existingStructured=!!onLive&&!!structured&&documents.some(item=>item.context.id===structured.context.id);
   const existingJson=!!onLive&&draft!==undefined&&!!draftOwner.current&&documents.some(item=>item.context.id===draftOwner.current?.id);
-  const hasDraft=(draft!==undefined&&(liveInvalid||(!existingJson||jsonInvalid)&&draft!==draftBaseline.current))||
-    (!!structured&&(liveInvalid||!existingStructured&&JSON.stringify(structured,null,2)!==draftBaseline.current))||(onLivePin?pinInvalid:pinDraft);
+  const pendingPin=!!inputSession&&!!contextId&&!!pinInputChannel&&[...pinInputChannel.keys()].some(key=>{try{const [session,,owner]=JSON.parse(key);return session===inputSession&&owner===contextId;}catch{return false;}});
+  const hasContentDraft=!!draftOwner.current&&contextPending(draftOwner.current.id).length>0||(draft!==undefined&&(liveInvalid||(!existingJson||jsonInvalid)&&draft!==draftBaseline.current))||
+    (!!structured&&(liveInvalid||!existingStructured&&JSON.stringify(structured,null,2)!==draftBaseline.current));
+  const hasDraft=hasContentDraft||(onLivePin?pinInvalid||pendingPin:pinDraft);
   useEffect(()=>{
     if(!onLive||!document)return;
     if(editorClosed.current&&draft===undefined&&!structured)return;
-    if(draft!==undefined){if(existingJson&&!liveFocus.current&&!jsonInvalid&&!liveInvalid){const value=JSON.stringify(document,null,2);draftBaseline.current=value;setDraft(value);}return;}
-    if(draftOwner.current?.id!==document.context.id||!liveFocus.current&&!liveInvalid){
+    if(draftOwner.current?.id!==document.context.id){
+      const pending=latestContextInput(document.context.id);draftOwner.current={id:document.context.id,label:document.context.label};draftBaseline.current=JSON.stringify(document,null,2);
+      if(pending?.target.path[1]==='json'){setStructured(undefined);setDraft(pending.value);try{const parsed=JSON.parse(pending.value) as ResearchContextDocument;setJsonInvalid(parsed?.context?.id!==document.context.id);if(parsed?.context?.id===document.context.id)liveCurrent.current=parsed;}catch{setJsonInvalid(true);}setLiveInvalid(true);return;}
+      if(pending){try{const parsed=JSON.parse(pending.value) as ResearchContextDocument;if(parsed?.context?.id===document.context.id){setDraft(undefined);setStructured(parsed);liveCurrent.current=parsed;setLiveInvalid(true);return;}}catch{/* Retain unparseable input in its original JSON editor. */}}
+      if(draft!==undefined){setStructured(undefined);setDraft(JSON.stringify(document,null,2));setJsonInvalid(false);}else{setDraft(undefined);setStructured(structuredClone(document));}
+      liveCurrent.current=structuredClone(document);setLiveInvalid(false);return;
+    }
+    if(draft!==undefined){if(existingJson&&!liveFocus.current&&!jsonInvalid&&!liveInvalid&&!contextPending(document.context.id).length){const value=JSON.stringify(document,null,2);draftBaseline.current=value;setDraft(value);}return;}
+    if(draftOwner.current?.id!==document.context.id||!liveFocus.current&&!liveInvalid&&!contextPending(document.context.id).length){
       draftOwner.current={id:document.context.id,label:document.context.label};draftBaseline.current=JSON.stringify(document,null,2);
       setStructured(structuredClone(document));setLiveInvalid(false);
     }
   },[document?.context.id,document?.context.version]);
-  function publishStructured(next:ResearchContextDocument,groupId:string){
+  useEffect(()=>{if(contextId&&!contextPending(contextId).length&&!jsonInvalid)setLiveInvalid(false);},[inputRevision,contextId,jsonInvalid]);
+  function publishStructured(next:ResearchContextDocument,groupId:string,input?:LiveInputReceipt<string>){
     if(!onLive||!documents.some(item=>item.context.id===next.context.id))return;
     try{
       parseResearchContextDocuments(documents.map(item=>item.context.id===next.context.id?next:item),contextReferences(snapshot));
       setLiveInvalid(false);setError('');
-      void onLive(next,groupId).catch(cause=>{setLiveInvalid(true);setError(projectEditFailureMessage(cause,`专题输入尚未生效：${String(cause)}`));});
-    }catch(cause){setLiveInvalid(true);setError(projectEditFailureMessage(cause,`专题输入尚未生效：${String(cause)}`));}
+      void onLive(next,groupId,input).then(()=>{if(input)inputChannel?.settle(input,'applied');}).catch(cause=>{if(!input||inputChannel?.settle(input,cause instanceof Error&&cause.name==='ProjectEditOutcomeError'?'unknown':'failed')){setLiveInvalid(true);setError(projectEditFailureMessage(cause,`专题输入尚未生效：${String(cause)}`));}}).finally(()=>onInputStateChange?.());
+    }catch(cause){if(input)inputChannel?.settle(input,'failed');onInputStateChange?.();setLiveInvalid(true);setError(projectEditFailureMessage(cause,`专题输入尚未生效：${String(cause)}`));}
   }
   function updateStructured(next:ResearchContextDocument){
+    const prior=liveCurrent.current??structured??document,groupId=liveFocus.current?.id??crypto.randomUUID();
+    const path=liveFocus.current?.path??JSON.stringify(changedInputPaths(prior,next,sameValue));
+    const input=existingStructured&&inputSession&&inputChannel?inputChannel.accept(contextInputKey(next.context.id,path),groupId,JSON.stringify(next),!!liveFocus.current?.composing,prior?JSON.stringify(prior):undefined):undefined;
+    latestLiveInput.current=input;onInputStateChange?.();
     setStructured(next);liveCurrent.current=next;
-    if(!liveFocus.current?.composing)publishStructured(next,liveFocus.current?.id??crypto.randomUUID());
+    if(!liveFocus.current?.composing)publishStructured(next,groupId,input);
   }
   function updateJson(value:string){
     setDraft(value);if(!existingJson)return;
+    const groupId=liveFocus.current?.id??crypto.randomUUID(),prior=liveCurrent.current??document,input=inputSession&&inputChannel&&draftOwner.current?inputChannel.accept(contextInputKey(draftOwner.current.id,'json'),groupId,value,!!liveFocus.current?.composing,prior?JSON.stringify(prior):undefined):undefined;
+    latestLiveInput.current=input;onInputStateChange?.();
     try{
       const candidate=JSON.parse(value) as ResearchContextDocument;
       if(candidate.context?.id!==draftOwner.current?.id)throw Error('专题身份不能在此更改');
       parseResearchContextDocuments(documents.map(item=>item.context.id===candidate.context.id?candidate:item),contextReferences(snapshot));
       setJsonInvalid(false);setError('');liveCurrent.current=candidate;
-      if(!liveFocus.current?.composing)publishStructured(candidate,liveFocus.current?.id??crypto.randomUUID());
-    }catch(cause){setJsonInvalid(true);setError(projectEditFailureMessage(cause,`专题输入尚未生效：${String(cause)}`));}
+      if(!liveFocus.current?.composing)publishStructured(candidate,groupId,input);
+    }catch(cause){if(input)inputChannel?.settle(input,'failed');onInputStateChange?.();setJsonInvalid(true);setError(projectEditFailureMessage(cause,`专题输入尚未生效：${String(cause)}`));}
   }
   function currentDocument(){
     if(draft!==undefined)try{const parsed=JSON.parse(draft) as ResearchContextDocument;if(parsed.context?.id===document?.context.id)return parsed;}catch{/* Keep the last valid document when JSON is incomplete. */}
     return structured?.context.id===document?.context.id?structured:document;
   }
-  useLayoutEffect(()=>{onDraftChange(hasDraft,draftOwner.current?.id??contextId);return ()=>onDraftChange(false);},[hasDraft,contextId,onDraftChange]);
+  useLayoutEffect(()=>{onDraftChange(hasDraft,draftOwner.current?.id??contextId,hasContentDraft);return ()=>onDraftChange(false);},[hasDraft,hasContentDraft,contextId,onDraftChange]);
   useEffect(()=>{
-    if(onLivePin&&pinFocus.current)return;
-    setPinX(savedX===undefined?'':String(savedX));
-    setPinY(savedY===undefined?'':String(savedY));
-  },[contextId,pinId,savedX,savedY]);
+    const key=(axis:string)=>JSON.stringify([inputSession,workspace.view.id,contextId,pinId,axis]);
+    const x=pinInputChannel?.get(key('x')),y=pinInputChannel?.get(key('y'));
+    if(!pinFocus.current||pinFocus.current.axis!=='x'||x===undefined)setPinX(x===undefined?(savedX===undefined?'':String(savedX)):(JSON.parse(x) as {pin:LiveContextPin}).pin.rawX);
+    if(!pinFocus.current||pinFocus.current.axis!=='y'||y===undefined)setPinY(y===undefined?(savedY===undefined?'':String(savedY)):(JSON.parse(y) as {pin:LiveContextPin}).pin.rawY);
+  },[contextId,pinId,savedX,savedY,inputRevision,inputSession,workspace.view.id]);
+  const hadPendingPin=useRef(false);
+  useEffect(()=>{if(hadPendingPin.current&&!pendingPin){setPinInvalid(false);setError(previous=>/^(操作结果尚未确认|操作已提交|坐标尚未生效|请输入有效的坐标)/.test(previous)?'':previous);}hadPendingPin.current=pendingPin;},[pendingPin]);
 
   function updatePin(axis:'x'|'y',raw:string){
     const nextX=axis==='x'?raw:pinX,nextY=axis==='y'?raw:pinY;
     if(axis==='x')setPinX(raw);else setPinY(raw);
     if(!onLivePin||!document||!contextId||!pinId)return;
-    const x=Number(nextX),y=Number(nextY);
-    if(!nextX.trim()||!nextY.trim()||!Number.isFinite(x)||!Number.isFinite(y)){setPinInvalid(true);setError('请输入有效的坐标，当前输入尚未生效。');return;}
-    const focus=pinFocus.current??{id:crypto.randomUUID(),initial:axis==='x'?pinX:pinY};pinFocus.current=focus;
-    const targetContext=contextId,targetRecord=pinId,point={x,y},members=[...layoutNodes],context=structuredClone(document),graph=snapshot;
-    setPinInvalid(false);setError('');
+    const focus=pinFocus.current??{id:crypto.randomUUID(),initial:axis==='x'?pinX:pinY,axis};pinFocus.current=focus;
+    const targetContext=contextId,x=Number(nextX),y=Number(nextY),valid=!!nextX.trim()&&!!nextY.trim()&&Number.isFinite(x)&&Number.isFinite(y);
+    setPinInvalid(!valid);setError(valid?'':'请输入有效的坐标，当前输入尚未生效。');
     const unchanged=raw===focus.initial||focus.initial.trim()!==''&&Number.isFinite(Number(focus.initial))&&Number(raw)===Number(focus.initial);
-    void onLivePin(focus.id,unchanged,async base=>{
-      const all=(base.contextLayouts??{}) as Record<string,ContextLayout>,current=all[targetContext];
-      if(Object.entries(current?.fixed??{}).some(([id,value])=>id!==targetRecord&&value.x===x&&value.y===y))throw Error('此坐标已由另一条记录固定');
-      const fixed={...current?.fixed,[targetRecord]:point};let next:ContextLayout;
-      if(current?.algorithm==='elk-layered'){
-        const {layeredLayout}=await import('../../../packages/layout-engine/src/local-layout.js'),ids=new Set(members);
-        const edges=[...graph.relations.values()].flatMap(relation=>{const from=relation.roles.source?.[0],to=relation.roles.target?.[0];return from&&to&&ids.has(from)&&ids.has(to)?[{source:from,target:to}]:[];});
-        const anchors=context.context.macroAnchorIds.map(id=>base.positions[id]).filter((value):value is Position=>!!value);
-        const center=anchors.reduce((value,anchor)=>({x:value.x+anchor.x/anchors.length,y:value.y+anchor.y/anchors.length}),{x:0,y:0});
-        const result=await layeredLayout.layout({nodes:members,edges,constraints:[{kind:'preference',position:center},...Object.entries(fixed).filter(([id])=>ids.has(id)).map(([id,position])=>({kind:'fixed' as const,id,position}))]});
-        if(result.conflicts.length)throw Error(result.conflicts.join('；'));next={algorithm:layeredLayout.id,positions:result.positions,fixed};
-      }else next={algorithm:current?.algorithm??'existing',positions:{...current?.positions,[targetRecord]:point},fixed};
-      return {type:'view.setting',key:'contextLayouts',value:{...all,[targetContext]:next}};
-    }).catch(cause=>{onDraftChange(true,targetContext);setPinInvalid(true);setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`));});
+    const key=JSON.stringify([inputSession,workspace.view.id,contextId,pinId,axis]);
+    void onLivePin({viewId:workspace.view.id,contextId,recordId:pinId,axis,rawX:nextX,rawY:nextY,focusInitial:focus.initial},focus.id,unchanged,!!focus.composing)
+      .catch(cause=>{if(pinInputChannel&&!pinInputChannel.has(key))return;onDraftChange(true,targetContext,false);setPinInvalid(true);setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`));});
   }
 
   function saveLayout(next:ContextLayout){
@@ -444,12 +466,15 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     await onConfirmRestore(preview.operation);setRestorePending(undefined);setRestorePreview(undefined);
   }
 
-  return <div className="form" onFocusCapture={event=>{const target=event.target as HTMLInputElement|HTMLTextAreaElement;if(target.tagName==='TEXTAREA'||target.tagName==='INPUT'&&!['checkbox','radio'].includes(target.type))liveFocus.current={id:crypto.randomUUID(),composing:false};}}
-    onBlurCapture={()=>{liveFocus.current=undefined;}} onCompositionStartCapture={()=>{if(liveFocus.current)liveFocus.current.composing=true;}}
-    onCompositionEndCapture={()=>{if(liveFocus.current){liveFocus.current.composing=false;if(liveCurrent.current)publishStructured(liveCurrent.current,liveFocus.current.id);}}}
-    onKeyDownCapture={event=>{const target=event.target;if(!target||!(target instanceof HTMLElement)||!target.closest('[data-context-draft]'))return;const multiline=target instanceof HTMLTextAreaElement;if(!(multiline||target instanceof HTMLInputElement&&['text','number'].includes(target.type))||!isSubmitEnter(event,!!liveFocus.current?.composing,multiline))return;if(multiline&&existingJson&&liveInvalid&&!jsonInvalid&&liveCurrent.current){event.preventDefault();event.stopPropagation();publishStructured(liveCurrent.current,liveFocus.current?.id??crypto.randomUUID());return;}if(!multiline&&existingStructured&&liveInvalid&&liveCurrent.current){event.preventDefault();event.stopPropagation();publishStructured(liveCurrent.current,liveFocus.current?.id??crypto.randomUUID());return;}if(!multiline&&(existingStructured||existingJson))return;event.preventDefault();event.stopPropagation();if(!existingStructured&&!existingJson&&(structured||draft!==undefined)&&!saving)void save();}}
+  return <div className="form" onFocusCapture={event=>{const target=event.target as HTMLInputElement|HTMLTextAreaElement;if(target.tagName==='TEXTAREA'||target.tagName==='INPUT'&&!['checkbox','radio'].includes(target.type))liveFocus.current={id:crypto.randomUUID(),composing:false,path:target.dataset.contextInput};}}
+    onBlurCapture={()=>{if(liveFocus.current)inputChannel?.close(liveFocus.current.id);liveFocus.current=undefined;}} onCompositionStartCapture={()=>{if(liveFocus.current)liveFocus.current.composing=true;}}
+    onCompositionEndCapture={()=>{if(liveFocus.current){liveFocus.current.composing=false;const input=latestLiveInput.current;if(input?.target.path[1]==='json')try{const parsed=JSON.parse(input.value) as ResearchContextDocument;if(parsed.context?.id!==draftOwner.current?.id)return;liveCurrent.current=parsed;}catch{return;}if(liveCurrent.current&&!jsonInvalid)publishStructured(liveCurrent.current,input?.groupId??liveFocus.current.id,input);}}}
+    onKeyDownCapture={event=>{const target=event.target;if(!target||!(target instanceof HTMLElement)||!target.closest('[data-context-draft]'))return;const multiline=target instanceof HTMLTextAreaElement;if(!(multiline||target instanceof HTMLInputElement&&['text','number'].includes(target.type))||!isSubmitEnter(event,!!liveFocus.current?.composing,multiline))return;
+      const owner=draftOwner.current?.id,path=target.dataset.contextInput,input=owner&&path&&inputChannel?.receipt(contextInputKey(owner,path));
+      if(input&&!jsonInvalid){try{const next=JSON.parse(input.value) as ResearchContextDocument;if(next.context?.id===owner){event.preventDefault();event.stopPropagation();publishStructured(next,input.groupId,input);return;}}catch{/* Invalid JSON remains editable. */}}
+      if(!multiline&&(existingStructured||existingJson))return;event.preventDefault();event.stopPropagation();if(!existingStructured&&!existingJson&&(structured||draft!==undefined)&&!saving)void save();}}
     onChangeCapture={event=>{if(!(event.target as HTMLElement).matches('[data-context-navigation]'))onDraftInput();}} onClickCapture={event=>{if((event.target as HTMLElement).closest('button'))onDraftInput();}}>
-    <label className="field">专题<select data-context-navigation aria-label="专题" value={pendingContextId??document?.context.id??''} disabled={busy} onChange={event=>{const id=event.target.value;onReplaceDraft(hasDraft,()=>{onChoose(id);setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;},draftOwner.current?.id);}}>
+    <label className="field">专题<select data-context-navigation aria-label="专题" value={pendingContextId??document?.context.id??''} disabled={busy} onChange={event=>{const id=event.target.value;onReplaceDraft(hasDraft,()=>{if(hasDraft)discardContextInputs(draftOwner.current?.id??contextId);onChoose(id);setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;},draftOwner.current?.id);}}>
       <option value="">公共骨架</option>
       {documents.map(item=><option key={item.context.id} value={item.context.id}>{item.context.label}</option>)}
     </select></label>
@@ -458,17 +483,17 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         <option value="">全部研究单元</option>
         {document.views.map(view=><option key={view.id} value={view.id}>{view.label}</option>)}
       </select></label>}
-    <button onClick={()=>onReplaceDraft(hasDraft,createDraft,draftOwner.current?.id)}>新建专题</button>{document&&<>
-      <button onClick={()=>onReplaceDraft(hasDraft,()=>{editorClosed.current=false;const current=currentDocument()??document;setDraft(undefined);draftOwner.current={id:current.context.id,label:current.context.label};draftBaseline.current=JSON.stringify(current,null,2);setStructured(structuredClone(current));},draftOwner.current?.id)}>编辑专题</button>
-      <button onClick={()=>onReplaceDraft(hasDraft,()=>{editorClosed.current=false;const current=currentDocument()??document;setStructured(undefined);draftOwner.current={id:current.context.id,label:current.context.label};const value=JSON.stringify(current,null,2);draftBaseline.current=value;setDraft(value);},draftOwner.current?.id)}>编辑专题 JSON</button></>}
+    <button onClick={()=>onReplaceDraft(hasDraft,()=>{if(hasDraft)discardContextInputs(draftOwner.current?.id??contextId);createDraft();},draftOwner.current?.id)}>新建专题</button>{document&&<>
+      <button onClick={()=>onReplaceDraft(hasDraft,()=>{editorClosed.current=false;const pending=latestContextInput(document.context.id);let current=currentDocument()??document;if(pending)try{const restored=JSON.parse(pending.value) as ResearchContextDocument;if(restored?.context?.id===document.context.id)current=restored;}catch{/* Incomplete JSON stays in the JSON editor. */}setDraft(undefined);draftOwner.current={id:current.context.id,label:current.context.label};draftBaseline.current=JSON.stringify(document,null,2);setStructured(structuredClone(current));liveCurrent.current=current;},draftOwner.current?.id)}>编辑专题</button>
+      <button onClick={()=>onReplaceDraft(hasDraft,()=>{editorClosed.current=false;const current=currentDocument()??document,pending=latestContextInput(document.context.id);setStructured(undefined);draftOwner.current={id:current.context.id,label:current.context.label};const value=pending&&pending.target.path[1]==='json'?pending.value:JSON.stringify(current,null,2);draftBaseline.current=JSON.stringify(document,null,2);setDraft(value);},draftOwner.current?.id)}>编辑专题 JSON</button></>}
     <button disabled={hasDraft||saving||!canUndo} onClick={()=>void restore('undo')}>撤销上一步</button>
     <button disabled={hasDraft||saving||!canRedo} onClick={()=>void restore('redo')}>重做上一步</button>
     {(structured||draft!==undefined)&&draftOwner.current&&<p className="help">正在编辑：{draftOwner.current.label}</p>}
     {structured&&<fieldset data-context-draft>
       <legend>专题组织</legend>
-      <label className="field">专题名称<input value={structured.context.label} onChange={event=>
+      <label className="field">专题名称<input data-context-input="context.label" value={structured.context.label} onChange={event=>
         updateStructured({...structured,context:{...structured.context,label:event.target.value}})}/></label>
-      <label className="field">专题范围<textarea value={structured.context.description??''} onChange={event=>
+      <label className="field">专题范围<textarea data-context-input="context.description" value={structured.context.description??''} onChange={event=>
         updateStructured({...structured,context:{...structured.context,description:event.target.value}})}/></label>
       <label className="field">关联对象（可选）<select multiple value={structured.context.macroAnchorIds} onChange={event=>
         updateStructured({...structured,context:{...structured.context,macroAnchorIds:Array.from(event.target.selectedOptions,option=>option.value)}})}>
@@ -479,7 +504,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         {sourceOptions.map(source=><option key={source.id} value={source.id}>{source.label}</option>)}
       </select></label>
       {structured.sections.map((section,index)=><div key={section.id}>
-        <label className="field">研究单元 {index+1}<input value={section.label} onChange={event=>
+        <label className="field">研究单元 {index+1}<input data-context-input={JSON.stringify(['section',section.id,'label'])} value={section.label} onChange={event=>
           updateStructured({...structured,sections:structured.sections.map(item=>item.id===section.id?{...item,label:event.target.value}:item)})}/></label>
         <label className="field">研究单元 {index+1} 的成员<select value="" onChange={event=>addMember(section.id,event.target.value)}>
           <option value="">引用现有记录</option>
@@ -553,7 +578,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
       </fieldset>
       {structured.paths.map(path=><fieldset key={path.id}>
         <legend>{path.label}</legend>
-        <label className="field">路径名称<input value={path.label} onChange={event=>
+        <label className="field">路径名称<input data-context-input={JSON.stringify(['path',path.id,'label'])} value={path.label} onChange={event=>
           updateStructured({...structured,paths:structured.paths.map(item=>item.id===path.id?{...item,label:event.target.value}:item)})}/></label>
         <ol>{path.steps.map((step,index)=><li key={index}>
           {describeStep(structured,step)}
@@ -581,10 +606,10 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
       }}>添加阅读路径</button>
       <button onClick={()=>{setDraft(JSON.stringify(structured,null,2));setStructured(undefined);}}>编辑高级引用</button>
       {!existingStructured&&<button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button>}
-      <button onClick={()=>{editorClosed.current=true;setStructured(undefined);draftOwner.current=undefined;setError('');}}>取消</button>
+      <button onClick={()=>onReplaceDraft(hasDraft,()=>{if(hasDraft)discardContextInputs(draftOwner.current?.id??contextId);editorClosed.current=true;setStructured(undefined);draftOwner.current=undefined;setError('');},draftOwner.current?.id)}>取消</button>
     </fieldset>}
-    {draft!==undefined&&<><label className="field" data-context-draft>专题资源<textarea rows={20} spellCheck={false} value={draft} onChange={event=>updateJson(event.target.value)}/></label>
-      {!existingJson&&<button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button>}<button onClick={()=>{editorClosed.current=true;setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;setError('');}}>取消</button></>}
+    {draft!==undefined&&<><label className="field" data-context-draft>专题资源<textarea data-context-input="json" rows={20} spellCheck={false} value={draft} onChange={event=>updateJson(event.target.value)}/></label>
+      {!existingJson&&<button className="primary" disabled={saving} onClick={()=>void save()}>保存专题</button>}<button onClick={()=>onReplaceDraft(hasDraft,()=>{if(hasDraft)discardContextInputs(draftOwner.current?.id??contextId);editorClosed.current=true;setDraft(undefined);setStructured(undefined);draftOwner.current=undefined;setError('');},draftOwner.current?.id)}>取消</button></>}
     {error&&<p role="alert">{error}</p>}
     {document&&<><p className="help">版本 {document.context.version} · {document.context.author}</p>
       {draft===undefined&&!structured&&<details><summary>专题版本</summary>
@@ -625,21 +650,21 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
           <button disabled={saving} onClick={()=>{setRestorePreview(undefined);setRestorePending(undefined);setError('');}}>取消恢复</button>
         </div>}
       </details>}
-      <details><summary>专题布局</summary>
+      <details ref={pinLayoutRef}><summary>专题布局</summary>
         <button disabled={busy||!layoutNodes.length} onClick={()=>void applyLayout(()=>arrange())}>应用 ELK 局部分层布局</button>
         <button disabled={busy||!layout} onClick={()=>void applyLayout(()=>
           saveLayout({algorithm:'existing',positions:layout?.fixed??{},fixed:layout?.fixed??{}}))}>使用原布局</button>
         <button disabled={busy||saving||hasDraft||!canUndo} onClick={()=>void restore('undo')}>撤销上一步</button>
         <button disabled={busy||saving||hasDraft||!canRedo} onClick={()=>void restore('redo')}>重做上一步</button>
-        <label className="field">固定位置记录<select value={pinId} disabled={busy||pinDraft} onChange={event=>{
+        <label className="field">固定位置记录<select value={pinId} disabled={busy||!onLivePin&&pinDraft} onChange={event=>{
           setError('');
           setPinSelection({contextId:document.context.id,recordId:event.target.value});
         }}>
           <option value="">选择细节记录</option>
           {layoutNodes.map(id=><option key={id} value={id}>{recordName(id)}{layout?.fixed?.[id]?'（已固定）':''}</option>)}
         </select></label>
-        <label className="field">固定 X 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinX} onFocus={()=>{pinFocus.current={id:crypto.randomUUID(),initial:pinX};}} onBlur={()=>{pinFocus.current=undefined;}} onChange={e=>updatePin('x',e.target.value)}/></label>
-        <label className="field">固定 Y 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinY} onFocus={()=>{pinFocus.current={id:crypto.randomUUID(),initial:pinY};}} onBlur={()=>{pinFocus.current=undefined;}} onChange={e=>updatePin('y',e.target.value)}/></label>
+        <label className="field">固定 X 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinX} onFocus={()=>{pinFocus.current={id:crypto.randomUUID(),initial:pinX,axis:'x'};}} onBlur={()=>{pinFocus.current=undefined;}} onCompositionStart={()=>{if(pinFocus.current)pinFocus.current.composing=true;}} onCompositionEnd={event=>{if(pinFocus.current)pinFocus.current.composing=false;updatePin('x',event.currentTarget.value);}} onChange={e=>updatePin('x',e.target.value)}/></label>
+        <label className="field">固定 Y 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinY} onFocus={()=>{pinFocus.current={id:crypto.randomUUID(),initial:pinY,axis:'y'};}} onBlur={()=>{pinFocus.current=undefined;}} onCompositionStart={()=>{if(pinFocus.current)pinFocus.current.composing=true;}} onCompositionEnd={event=>{if(pinFocus.current)pinFocus.current.composing=false;updatePin('y',event.currentTarget.value);}} onChange={e=>updatePin('y',e.target.value)}/></label>
         {!onLivePin&&<button disabled={busy||!pinId} onClick={pin}>保存固定位置</button>}
         <button disabled={busy||!fixedPoint} onClick={unpin}>解除固定位置</button>
         <p className="help" role="status" aria-label="布局保存状态">{busy?'正在保存布局…':savedLayoutContext===contextId?'布局已保存':''}</p>

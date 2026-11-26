@@ -63,10 +63,10 @@ export function ProjectFileControls({service,onDirtyChange,shouldWarnBeforeUnloa
     if(previousRevision.current!==workspaceRevision){previousRevision.current=workspaceRevision;setNotice('');}
   },[workspaceRevision]);
   useLayoutEffect(()=>{
-    if(!dirty)return;
+    if(!dirty&&!pendingEditorDraft)return;
     const warn=(event:BeforeUnloadEvent)=>{if(warnBeforeUnload.current?.()===false)return;event.preventDefault();event.returnValue='';};
     window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
-  },[dirty]);
+  },[dirty,pendingEditorDraft]);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
 
   function begin():boolean{if(disabled||busyRef.current)return false;busyRef.current=true;setBusy(true);return true;}
