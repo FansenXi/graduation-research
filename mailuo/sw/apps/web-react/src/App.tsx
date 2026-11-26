@@ -571,16 +571,19 @@ function App(){
       const config=inspectAuthoredDisplay(view),node=displayId&&config.status==='authored'?config.config.nodeDisplays.find(item=>item.id===displayId&&item.entityId===recordId):undefined;
       if(displayId&&!node)throw Error('原节点显示已不存在');
       const currentPosition=node?.position??view.positions[recordId];
+      const included=input?invalidPositionValues.current.includedIncomplete(input,currentPosition):undefined;
       const intent:SinglePositionIntent={session:captured.session,viewId,recordId,displayId,axis,groupId,group:captured,input};
       let historyId=liveInputs.current.group(groupId)?.historyId??groupId;
-      if(cancel){projectService.requireResolvedGroupForRevert(historyId);if(captured.committed){
+      if(cancel&&(!included||currentPosition?.[included.axis]===included.value)){projectService.requireResolvedGroupForRevert(historyId);if(captured.committed){
         if(await projectService.canCancelGroup(historyId)){await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,cancelGroup:true,operations:[]},undefined,undefined,undefined,input,intent);captured.committed=false;if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();return;}
         captured.committed=false;liveInputs.current.rebase(groupId);historyId=liveInputs.current.group(groupId)?.historyId??groupId;
-      }else if(currentPosition?.[axis]===value[axis]){if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();return;}}
-      const position=axis==='x'?{x:value.x,y:currentPosition?.y??value.y}:{x:currentPosition?.x??value.x,y:value.y};
-      if(currentPosition?.x===position.x&&currentPosition.y===position.y){projectService.requireResolvedGroupForRevert(groupId);if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();return;}
+      }else if(currentPosition?.[axis]===value[axis]){if(input&&included&&currentPosition)invalidPositionValues.current.confirmIncluded(input,currentPosition);if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();return;}}
+      const position=axis==='x'?{x:value.x,y:included?.axis==='y'?included.value:currentPosition?.y??value.y}:{x:included?.axis==='x'?included.value:currentPosition?.x??value.x,y:value.y};
+      if(currentPosition?.x===position.x&&currentPosition.y===position.y){projectService.requireResolvedGroupForRevert(groupId);if(input&&included)invalidPositionValues.current.confirmIncluded(input,currentPosition);if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();return;}
       const edit=node?{type:'node-displays.position',layerId:node.layerId,items:[{id:node.id,position}]}:{type:'position.set',id:recordId,...position};
-      await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[{type:'view.edit',viewId,operations:[edit]}]},undefined,undefined,undefined,input,intent);captured.committed=true;if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
+      await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[{type:'view.edit',viewId,operations:[edit]}]},undefined,undefined,undefined,input,intent);captured.committed=true;
+      if(input&&captured.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])){const updated=latestWorkspace.current?.viewEditors.find(item=>item.view.id===viewId)?.view,inspection=updated&&inspectAuthoredDisplay(updated),published=displayId&&inspection?.status==='authored'?inspection.config.nodeDisplays.find(item=>item.id===displayId&&item.entityId===recordId)?.position:updated?.positions[recordId];if(published)invalidPositionValues.current.confirmIncluded(input,published);}
+      if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
     const result=input?liveInputs.current.schedule(input,execute,report):execute();
     liveQueue.current=result.catch(report).finally(()=>setLivePending(count=>count-1));
@@ -1751,7 +1754,7 @@ function App(){
       if(blockedEntities.some(item=>item.kind==='record'))liveRecordGroup.current=undefined;
       if(blockedEntities.some(item=>item.kind==='relation'))liveRelationGroup.current=undefined;
       liveViewGroups.current.clear();livePositionGroups.current.clear();
-      if(trackedSingle&&singlePosition){if(refreshed.outcome==='committed'&&singlePosition.input)liveInputs.current.settle(singlePosition.input,'applied');
+      if(trackedSingle&&singlePosition){if(refreshed.outcome==='committed'&&singlePosition.input){const view=refreshed.workspace.viewEditors.find(item=>item.view.id===singlePosition.viewId)?.view,inspection=view&&inspectAuthoredDisplay(view),published=singlePosition.displayId&&inspection?.status==='authored'?inspection.config.nodeDisplays.find(item=>item.id===singlePosition.displayId&&item.entityId===singlePosition.recordId)?.position:view?.positions[singlePosition.recordId];if(published)invalidPositionValues.current.confirmIncluded(singlePosition.input,published);liveInputs.current.settle(singlePosition.input,'applied');}
         if(refreshed.outcome==='committed'&&refreshed.focusContinues){singlePosition.group.committed=true;livePositionGroups.current.set(singlePosition.groupId,singlePosition.group);}else liveInputs.current.rebase(singlePosition.groupId);}
       if(trackedView&&viewDraft){if(refreshed.outcome==='committed'&&refreshed.focusContinues){viewDraft.group.committed=true;liveViewGroups.current.set(viewDraft.groupId,viewDraft.group);liveInputs.current.markCommitted(viewDraft.groupId,true);}else liveInputs.current.rebase(viewDraft.groupId);}
       if(trackedStyle&&styleDraft){if(refreshed.outcome==='committed')liveInputs.current.settle(styleDraft.input,'applied');

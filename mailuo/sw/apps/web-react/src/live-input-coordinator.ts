@@ -178,14 +178,41 @@ export class EntityInputChannel {
 /** A coordinate editor shares a display but keeps independent X and Y focus identities. */
 export class PositionInputChannel {
   private readonly channel:EntityInputChannel;
+  private readonly incomplete=new WeakSet<LiveInputReceipt<string>>();
+  private readonly baselines=new WeakMap<LiveInputReceipt,unknown>();
   constructor(privateInputs:LiveInputCoordinator){this.channel=new EntityInputChannel(privateInputs,'position');}
   private axisKey(key:string,axis:'x'|'y'):string{return JSON.stringify([...(JSON.parse(key) as unknown[]),axis]);}
   accept(key:string,axis:'x'|'y',groupId:string,value:{x:string;y:string}){return this.channel.accept(this.axisKey(key,axis),groupId,JSON.stringify(value));}
   receipt(key:string,axis:'x'|'y'){return this.channel.receipt(this.axisKey(key,axis));}
   deleteAxis(key:string,axis:'x'|'y'):boolean{return this.channel.delete(this.axisKey(key,axis));}
   getAxis(key:string,axis:'x'|'y'):string|undefined{const item=this.receipt(key,axis);return item?(JSON.parse(item.value) as {x:string;y:string})[axis]:undefined;}
-  captureBaseline(input:LiveInputReceipt,baseline:unknown){return this.channel.captureBaseline(input,baseline);}
-  settle(input:LiveInputReceipt,result:'applied'|'failed'|'unknown'){return this.channel.settle(input,result);}
+  captureBaseline(input:LiveInputReceipt,baseline:unknown){const captured=this.channel.captureBaseline(input,baseline);this.baselines.set(input,captured);return captured;}
+  settleIncomplete(input:LiveInputReceipt<string>){
+    const axis=input.target.path.at(-1),point=JSON.parse(input.value) as {x:string;y:string};
+    if(axis==='x'||axis==='y'){const other=axis==='x'?'y':'x',own=point[axis],missing=point[other];if(typeof own==='string'&&own.trim()&&Number.isFinite(Number(own))&&typeof missing==='string'&&!missing.trim())this.incomplete.add(input);}
+    return this.channel.settle(input,'failed');
+  }
+  preparePublish(input:LiveInputReceipt<string>){this.incomplete.delete(input);}
+  includedIncomplete(input:LiveInputReceipt<string>,position:{x:number;y:number}|undefined):{axis:'x'|'y';value:number}|undefined{
+    const axis=input.target.path.at(-1);if(input.target.kind!=='position'||axis!=='x'&&axis!=='y')return;
+    const other=axis==='x'?'y':'x',key=JSON.stringify([input.target.session,...input.target.path.slice(0,-1)]),candidate=this.receipt(key,other);
+    if(!candidate||candidate.sequence>=input.sequence||!this.incomplete.has(candidate)||this.channel.state(this.axisKey(key,other))!=='failed')return;
+    const requested=JSON.parse(input.value) as {x:string;y:string},prior=JSON.parse(candidate.value) as {x:string;y:string},raw=prior[other];
+    if(typeof raw!=='string'||!raw.trim()||!Number.isFinite(Number(raw))||typeof requested[other]!=='string'||!requested[other].trim()||!Number.isFinite(Number(requested[other]))||Number(requested[other])!==Number(raw))return;
+    const baseline=this.baselines.get(candidate),actual=position?.[other],base=typeof baseline==='string'&&baseline.trim()?Number(baseline):undefined;
+    if(actual!==base&&actual!==Number(raw))throw Error('坐标目标已被修改，请检查并处理尚未生效的输入。');
+    return {axis:other,value:Number(raw)};
+  }
+  confirmIncluded(input:LiveInputReceipt<string>,position:{x:number;y:number}):boolean{
+    const axis=input.target.path.at(-1);if(input.target.kind!=='position'||axis!=='x'&&axis!=='y')return false;
+    const requested=JSON.parse(input.value) as {x:string;y:string},own=requested[axis];if(typeof own!=='string'||!own.trim()||!Number.isFinite(Number(own))||Number(own)!==position[axis])return false;
+    const other=axis==='x'?'y':'x',key=JSON.stringify([input.target.session,...input.target.path.slice(0,-1)]),candidate=this.receipt(key,other);
+    if(!candidate||candidate.sequence>=input.sequence||!this.incomplete.has(candidate)||this.channel.state(this.axisKey(key,other))!=='failed')return false;
+    const point=JSON.parse(candidate.value) as {x:string;y:string},raw=point[other];
+    if(typeof raw!=='string'||!raw.trim()||!Number.isFinite(Number(raw))||Number(raw)!==position[other])return false;
+    this.incomplete.delete(candidate);return this.channel.settle(candidate,'applied');
+  }
+  settle(input:LiveInputReceipt,result:'applied'|'failed'|'unknown'){this.incomplete.delete(input as LiveInputReceipt<string>);return this.channel.settle(input,result);}
   close(groupId:string){this.channel.close(groupId);}
   get(key:string):{x:string;y:string}|undefined{const items=(['x','y'] as const).flatMap(axis=>{const item=this.receipt(key,axis);return item?[item]:[];}).sort((a,b)=>b.sequence-a.sequence);if(!items.length)return undefined;return JSON.parse(items[0]!.value) as {x:string;y:string};}
   has(key:string):boolean{return !!this.receipt(key,'x')||!!this.receipt(key,'y');}

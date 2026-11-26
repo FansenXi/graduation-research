@@ -72,9 +72,9 @@ export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,hist
     const ticket=retry??(draftKey?draftCache?.accept(draftKey,axis,group.id,{x:nextX,y:nextY}):undefined);
     const initial=ticket?draftCache?.captureBaseline(ticket,axis==='x'?(positionX?.toString()??group.initial):(positionY?.toString()??group.initial)):group.initial;
     if(!nextX.trim()||!nextY.trim()||!Number.isFinite(Number(nextX))||!Number.isFinite(Number(nextY))){
-      if(ticket)draftCache?.settle(ticket,'failed');setError('请输入有效的坐标，当前输入尚未生效。');return;
+      if(ticket)draftCache?.settleIncomplete(ticket);setError('请输入有效的坐标，当前输入尚未生效。');return;
     }
-    setError('');void onLivePosition({x:Number(nextX),y:Number(nextY)},group.id,raw===initial,axis,ticket).then(()=>{if(ticket)draftCache?.settle(ticket,'applied');}).catch(cause=>{if(!ticket||draftCache?.settle(ticket,cause instanceof ProjectEditOutcomeError?'unknown':'failed')){setOutcomeError(cause instanceof ProjectEditOutcomeError);setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`));}});
+    if(ticket)draftCache?.preparePublish(ticket);setError('');void onLivePosition({x:Number(nextX),y:Number(nextY)},group.id,raw===initial,axis,ticket).then(()=>{if(ticket)draftCache?.settle(ticket,'applied');}).catch(cause=>{if(!ticket||draftCache?.settle(ticket,cause instanceof ProjectEditOutcomeError?'unknown':'failed')){setOutcomeError(cause instanceof ProjectEditOutcomeError);setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`));}});
   }
 
   return <fieldset className="record-position-panel" disabled={busy}>

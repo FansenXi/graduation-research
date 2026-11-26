@@ -211,10 +211,10 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
     const key=positionDraftKey?.(node),saved=inspection.config.nodeDisplays.find(item=>item.id===node.id)??node;
     const focus=retry?{id:retry.groupId,initial:axis==='x'?x:y,node:structuredClone(saved)}:positionFocus.current??{id:crypto.randomUUID(),initial:axis==='x'?x:y,node:structuredClone(saved)};if(!retry)positionFocus.current=focus;
     const input=retry??(key?positionDrafts?.accept(key,axis,focus.id,{x:nextX,y:nextY}):undefined),initial=input?positionDrafts?.captureBaseline(input,String(saved.position?.[axis]??focus.initial)):focus.initial;
-    if(!nextX.trim()||!nextY.trim()||!Number.isFinite(point.x)||!Number.isFinite(point.y)){if(input)positionDrafts?.settle(input,'failed');setError('请输入有效的坐标，当前输入尚未生效。');return;}
+    if(!nextX.trim()||!nextY.trim()||!Number.isFinite(point.x)||!Number.isFinite(point.y)){if(input)positionDrafts?.settleIncomplete(input);setError('请输入有效的坐标，当前输入尚未生效。');return;}
     const updated=raw===initial&&!retry?focus.node:{...node,position:point,fixed:true};setDraft({...draft,nodeDisplays:draft.nodeDisplays.map(item=>item.id===node.id?updated:item)});
     if(!moveTarget){setMoveX(nextX);setMoveY(nextY);}setError('');
-    void onPosition(node,point,focus.id,raw===initial,axis,input).then(()=>{if(input)positionDrafts?.settle(input,'applied');}).catch(cause=>{if(!input||positionDrafts?.settle(input,cause instanceof ProjectEditOutcomeError?'unknown':'failed')){outcomeMessage.current=cause instanceof ProjectEditOutcomeError?cause.message:undefined;setOutcomeError(cause instanceof ProjectEditOutcomeError);setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`));}});
+    if(input)positionDrafts?.preparePublish(input);void onPosition(node,point,focus.id,raw===initial,axis,input).then(()=>{if(input)positionDrafts?.settle(input,'applied');}).catch(cause=>{if(!input||positionDrafts?.settle(input,cause instanceof ProjectEditOutcomeError?'unknown':'failed')){outcomeMessage.current=cause instanceof ProjectEditOutcomeError?cause.message:undefined;setOutcomeError(cause instanceof ProjectEditOutcomeError);setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`));}});
   }
 
   const participants=relation?Object.entries(relation.roles).flatMap(([role,ids])=>
