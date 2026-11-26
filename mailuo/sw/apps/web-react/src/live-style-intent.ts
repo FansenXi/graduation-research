@@ -31,9 +31,16 @@ function mergeLabelValue(base:unknown,desired:unknown,current:unknown):unknown{
   if(sameValue(base,desired))return structuredClone(current);
   if(sameValue(base,current)||sameValue(desired,current))return structuredClone(desired);
   if(Array.isArray(base)&&Array.isArray(desired)&&Array.isArray(current)){
-    const keys=(values:unknown[])=>values.every(item=>typeof object(item)?.fieldId==='string')?values.map(item=>object(item)!.fieldId):undefined;
+    const keys=(values:unknown[])=>values.every(item=>typeof object(item)?.fieldId==='string')?values.map(item=>object(item)!.fieldId as string):undefined;
     const a=keys(base),b=keys(desired),c=keys(current);
-    if(a&&b&&c&&new Set(a).size===a.length&&sameValue(a,b)&&sameValue(a,c))return base.map((value,index)=>mergeLabelValue(value,desired[index],current[index]));
+    if(a&&b&&c&&new Set(a).size===a.length&&new Set(b).size===b.length&&new Set(c).size===c.length){
+      const maps=[base,desired,current].map((values,index)=>new Map([a,b,c][index]!.map((id,at)=>[id,values[at]])));
+      const values=new Map<string,unknown>();for(const id of new Set([...a,...b,...c])){const value=mergeLabelValue(maps[0]!.get(id),maps[1]!.get(id),maps[2]!.get(id));if(value!==undefined)values.set(id,value);}
+      const edges=new Map([...values.keys()].map(id=>[id,new Set<string>()]));
+      for(const sequence of [b,c]){const ids=sequence.filter(id=>values.has(id));for(let i=1;i<ids.length;i++)edges.get(ids[i-1]!)!.add(ids[i]!);}
+      const result:unknown[]=[];while(edges.size){const ready=[...edges.keys()].filter(id=>![...edges.values()].some(next=>next.has(id)));if(ready.length!==1)throw Error('标签字段顺序存在冲突，请保留输入并检查。');const id=ready[0]!;result.push(values.get(id));edges.delete(id);}
+      return result;
+    }
   }
   const a=object(base),b=object(desired),c=object(current);
   if(a&&b&&c){const result:ObjectValue={};for(const key of new Set([...Object.keys(a),...Object.keys(b),...Object.keys(c)])){

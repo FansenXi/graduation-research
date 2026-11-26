@@ -432,9 +432,9 @@ function App(){
     if(group?.committed&&!await projectService.canCancelGroup(group.historyId))liveInputs.current.rebase(input.groupId);
     return liveInputs.current.captureBaseline(input,current) as T;
   }
-  function rebaseFollowingFocus(input:LiveInputReceipt<string>,current:unknown,desired:unknown,parse:(raw:string)=>unknown):void{
+  function rebaseFollowingFocus(input:LiveInputReceipt<string>,current:unknown,desired:unknown,parse:(raw:string)=>unknown,valid?:(value:unknown)=>boolean):void{
     if(input.previous===undefined||liveInputs.current.group(input.groupId)?.committed)return;
-    const previous=parse(input.previous);
+    let previous:unknown;try{previous=parse(input.previous);if(valid&&!valid(previous))return;}catch{return;}
     if(!sameValue(current,previous)&&!sameValue(current,desired))throw Error('输入目标已被修改，请保留输入并检查冲突。');
     liveInputs.current.rebase(input.groupId);
   }
@@ -477,7 +477,7 @@ function App(){
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择对象');
       const record=current.editor.snapshot.records.get(captured.recordId);
       if(!record)throw Error('记录已不存在');
-      const value=parseLiveField(field,raw);rebaseFollowingFocus(input,record.fields[field.id],value,previous=>parseLiveField(field,previous));
+      const value=parseLiveField(field,raw);rebaseFollowingFocus(input,record.fields[field.id],value,previous=>parseLiveField(field,previous),previous=>{const fields={...record.fields};if(previous===undefined)delete fields[field.id];else fields[field.id]=previous;return !current.editor.schema.validateRecord({...record,fields}).errors.some(error=>error.startsWith(`${field.id}:`));});
       const base=await currentInputBaseline(input,record),group=liveInputs.current.group(input.groupId)!;
       if(!group.committed&&!sameValue(record.fields[field.id],base.fields[field.id])&&!sameValue(record.fields[field.id],value))throw Error('输入字段已被修改，请保留输入并检查冲突。');
       const candidateFields={...record.fields};if(value===undefined)delete candidateFields[field.id];else candidateFields[field.id]=value;
@@ -752,7 +752,7 @@ function App(){
       await new Promise(resolve=>setTimeout(resolve,0));const current=latestWorkspace.current;
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择关系');
       const relation=current.editor.snapshot.relations.get(captured.relationId);if(!relation)throw Error('关系已不存在');
-      const value=parseLiveField(field,raw);rebaseFollowingFocus(input,relation.fields[field.id],value,previous=>parseLiveField(field,previous));
+      const value=parseLiveField(field,raw);rebaseFollowingFocus(input,relation.fields[field.id],value,previous=>parseLiveField(field,previous),previous=>{const fields={...relation.fields};if(previous===undefined)delete fields[field.id];else fields[field.id]=previous;return !current.editor.schema.validateRelation({...relation,fields},current.editor.snapshot.records,{allowIncomplete:true}).errors.some(error=>error.startsWith(`${field.id}:`));});
       const base=await currentInputBaseline(input,relation),group=liveInputs.current.group(input.groupId)!;
       if(!group.committed&&!sameValue(relation.fields[field.id],base.fields[field.id])&&!sameValue(relation.fields[field.id],value))throw Error('输入字段已被修改，请保留输入并检查冲突。');
       const candidateFields={...relation.fields};if(value===undefined)delete candidateFields[field.id];else candidateFields[field.id]=value;
