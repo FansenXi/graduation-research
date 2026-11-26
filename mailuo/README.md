@@ -35,7 +35,7 @@ python3 -m http.server 5179 --bind 127.0.0.1 --directory runtime/ddd150bff72978a
 
 ## 启动当前编辑器
 
-当前固定运行版来自本地 `mailuo` 主线 `ddd150bff72978a5d82df395fc430876a828d928`，站点文件位于 `D:\Grad\mailuo\runtime\ddd150bff72978a5d82df395fc430876a828d928\site`，本机地址为 `http://127.0.0.1:5179/`。需要在本机自行启动当前版本时，在 PowerShell 中执行：
+当前固定运行版对应编辑器源码基线 `ddd150bff72978a5d82df395fc430876a828d928`；后续主线包含文档同步。站点文件位于 `D:\Grad\mailuo\runtime\ddd150bff72978a5d82df395fc430876a828d928\site`，本机地址为 `http://127.0.0.1:5179/`。需要在本机自行启动当前版本时，在 PowerShell 中执行：
 
 ```powershell
 & 'C:\Users\UID06604\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m http.server 5179 --bind 127.0.0.1 --directory 'D:\Grad\mailuo\runtime\ddd150bff72978a5d82df395fc430876a828d928\site'
