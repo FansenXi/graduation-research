@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {LiveInputCoordinator,mergeLiveInput} from '../../apps/web-react/src/live-input-coordinator.ts';
+import {EntityInputChannel,LiveInputCoordinator,LiveInputValidationError,mergeLiveInput} from '../../apps/web-react/src/live-input-coordinator.ts';
 
 const target=(session,kind,...path)=>({session,kind,path});
 test('late publication cannot remove a later accepted value, including the original value',()=>{
@@ -45,6 +45,21 @@ test('a later focus retains an earlier unprocessed input in acceptance order',as
   assert.equal(inputs.retry(first),true);assert.equal(inputs.settle(first,'applied'),false);
   assert.deepEqual(inputs.pending('session').map(item=>item.value),['B']);
   assert.equal(inputs.latest(field).sequence,second.sequence);
+});
+test('returning to the original value in a new focus does not discard the earlier focus',async()=>{
+  const inputs=new LiveInputCoordinator(),field=target('session','record','a','name'),events=[];
+  const source=inputs.accept(target('session','source','s','title'),'source-focus','A');let release;
+  const gate=new Promise(resolve=>{release=resolve;});const first=inputs.schedule(source,async()=>{await gate;const error=Error('unknown');error.name='ProjectEditOutcomeError';throw error;});
+  const x=inputs.accept(field,'first-focus','X');inputs.close('first-focus');const xJob=inputs.schedule(x,async()=>{events.push('X');});
+  const o=inputs.accept(field,'second-focus','O');assert.equal(inputs.canDiscardUnpublishedEarlier(o),false);inputs.discardEarlier(o);
+  const oJob=inputs.schedule(o,async()=>{events.push('O');});const results=Promise.allSettled([first,xJob,oJob]);release();await results;
+  assert.deepEqual(inputs.pending('session').filter(item=>item.target.kind==='record').map(item=>item.value),['X','O']);
+  inputs.resume('session',source,'committed');await inputs.idle();assert.deepEqual(events,['X','O']);
+});
+test('an invalid earlier input is not used as the baseline of a later focus',async()=>{
+  const inputs=new LiveInputCoordinator(),channel=new EntityInputChannel(inputs,'record'),key=JSON.stringify(['session','a','number']);
+  const invalid=channel.accept(key,'first','not a number');await assert.rejects(inputs.schedule(invalid,async()=>{throw new LiveInputValidationError('invalid');}),/invalid/);inputs.settle(invalid,'failed');inputs.close('first');
+  const valid=channel.accept(key,'second','12');assert.equal(valid.previous,undefined);await inputs.schedule(valid,async()=>{inputs.settle(valid,'applied');});
 });
 test('uncertain request pauses later intents and resumes them in reception order',async()=>{
   const inputs=new LiveInputCoordinator(),x=target('session','position','view','a','x'),y=target('session','position','view','b','x'),events=[];

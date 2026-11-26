@@ -1,7 +1,8 @@
 import {applyAuthoredNodeRuleEdit,applyAuthoredStyleEdit,inspectAuthoredDisplay,inspectAuthoredStyles} from '../../../packages/view-engine/src/index.js';
-import type {ViewDefinition} from '../../../packages/core-model/src/index.js';
+import type {AuthoredLabelStage,DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import type {ViewNodeRuleRemoveOperation,ViewNodeRuleSetOperation,ViewStyleClearOperation,ViewStyleSetOperation} from '../../../packages/workspace-commands/src/index.js';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
+import {buildNodePanelModel,nodeOverride,type NodePanelScope} from './authored-node-style-panel-model.js';
 
 /** A concrete style operation captured when the author accepts the input. */
 export type LiveStyleOperation=ViewStyleSetOperation|ViewStyleClearOperation|ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation;
@@ -45,8 +46,8 @@ function mergeLabelValue(base:unknown,desired:unknown,current:unknown):unknown{
 export function mergeLiveStyle(operation:LiveStyleOperation,before:unknown,actual:unknown,effectiveBefore?:unknown):LiveStyleOperation{
   const a=object(before),b=object(actual);if(!a||!b||!sameValue(a.identity,b.identity))throw Error('样式目标已被修改，请保留输入并检查冲突。');
   if(sameValue(before,actual)||sameValue(actual,desiredLiveStyle(before,operation)))return operation;
-  if(operation.type==='view.style.set'&&operation.kind==='node'&&operation.property.startsWith('labels.')&&b.present===true&&(a.present===true||effectiveBefore!==undefined)){
-    const current=object(b.value),base=object(effectiveBefore??a.value),desired=object(operation.value);if(!base||!current||!desired)throw Error('样式目标已被修改，请保留输入并检查冲突。');
+  if(operation.type==='view.style.set'&&operation.kind==='node'&&operation.property.startsWith('labels.')&&(a.present===true||effectiveBefore!==undefined)){
+    const current=object(b.present===true?b.value:b.inherited),base=object(effectiveBefore??a.value),desired=object(operation.value);if(!base||!current||!desired)throw Error('样式目标已被修改，请保留输入并检查冲突。');
     const normalized=(value:ObjectValue)=>({...value,fields:value.fields??[],separator:value.separator??' · '});
     const old=normalized(base),next=normalized(desired),now=normalized(current),merged=object(mergeLabelValue(old,next,now));if(!merged)throw Error('样式目标无法核对，请保留输入。');
     if(!Object.hasOwn(current,'separator')&&sameValue(old.separator,next.separator))delete merged.separator;
@@ -119,5 +120,14 @@ export function inspectLiveStyle(raw:Readonly<ObjectValue>,operation:LiveStyleOp
   const parts=operation.property.split('.');let holder=container;
   for(const part of parts.slice(0,-1))holder=object(holder?.[part]);
   const key=parts.at(-1)!,present=!!holder&&Object.hasOwn(holder,key);
-  return {identity:{...identity as ObjectValue,viewId:operation.viewId,kind,...(anchorIdentity?{anchor:anchorIdentity}:{})},present,...(present?{value:structuredClone(holder![key])}:{})};
+  let inherited:unknown;
+  if(!present&&operation.type==='view.style.set'&&kind==='node'&&operation.property.startsWith('labels.')&&anchor?.kind==='node'){
+    const graph={records:new Map(items(raw.records).map(record=>[record.id,record])),relations:new Map(items(raw.relations).map(relation=>[relation.id,relation])),sources:new Map(),revision:0} as unknown as GraphSnapshot;
+    const model=buildNodePanelModel(view,graph,raw.schema as unknown as DomainSchema,anchor.nodeDisplayId,target.scope as NodePanelScope,target.scope==='rule'?target.ruleId:undefined);
+    if(model.status!=='ready')throw Error('继承的节点样式无法核对，请保留输入。');
+    const property=operation.property as `labels.${AuthoredLabelStage}`,lower=model.inherited[property];
+    const source=lower?.label?.sourceStage,lookup=source?`labels.${source}` as const:property;
+    inherited=structuredClone(nodeOverride(lower?.style??{},lookup)??{fields:[]});
+  }
+  return {identity:{...identity as ObjectValue,viewId:operation.viewId,kind,...(anchorIdentity?{anchor:anchorIdentity}:{})},present,...(present?{value:structuredClone(holder![key])}:{}),...(inherited===undefined?{}:{inherited})};
 }
