@@ -1,0 +1,13 @@
+15:51:03 [vite] (inline) warning: 
+D:/Grad/mailuo/_work/qa-history-architecture-e7c4aff-20261125/mailuo/sw/apps/web-react/vite.config.ts
+44 |  export default defineConfig(async () => ({
+45 |    publicDir: false,
+46 |  ......store ? [(await import(new URL("../../tools/workspace-store-http.mjs", import.meta.url).href)).workspaceStorePl...
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+47 |    server: {
+48 |      fs: { allow: [path.resolve(dir, "../..")] },
+The above dynamic import cannot be analyzed by Vite.
+See https://github.com/rollup/plugins/tree/master/packages/dynamic-import-vars#limitations for supported dynamic import formats. If this is intended to be left as-is, you can use the /* @vite-ignore */ comment inside the import() call to suppress this warning.
+
+  Plugin: vite:import-analysis
+  File: D:/Grad/mailuo/_work/qa-history-architecture-e7c4aff-20261125/mailuo/sw/apps/web-react/vite.config.ts

@@ -1,0 +1,11 @@
+{
+  "id": "topic:medieval-math-example",
+  "typeId": "history.knowledge_topic",
+  "schemaVersion": 1,
+  "fields": {
+    "name": "数学史专题示例（未审核）",
+    "domain": "math",
+    "tier": "macro",
+    "review": "candidate"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "count": 4,
+  "srcStatus": 404,
+  "results": [
+    {
+      "path": "assets/index-9taiRo5X.css",
+      "size": 32406,
+      "sha256": "9792609e102af9300cc357e360d89c5d228ede52e8cc5a5deace4eb755f81994",
+      "mime": "text/css",
+      "status": 200
+    },
+    {
+      "path": "assets/index-I2PmXNTW.js",
+      "size": 2365881,
+      "sha256": "a29f13b37d734b513482f23a8a756b7d0f6e8a8ff1f10a1cfec68b704f178050",
+      "mime": "text/javascript",
+      "status": 200
+    },
+    {
+      "path": "assets/local-layout-DAii3hwE.js",
+      "size": 1475698,
+      "sha256": "fafcc6883d63ff441de6a3e2b9a1d278b0517c15c430ada6e65dd80ed60c577e",
+      "mime": "text/javascript",
+      "status": 200
+    },
+    {
+      "path": "index.html",
+      "size": 404,
+      "sha256": "0ed04074e7284009eca917cd1c181f1552763c5cc5bd9eff29f3595755eddaf3",
+      "mime": "text/html",
+      "status": 200
+    }
+  ]
+}

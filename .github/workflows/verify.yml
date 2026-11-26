@@ -31,5 +31,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify current documents
-        run: python scripts/verify_repository.py
+      - name: Verify archive and repository links
+        run: python 归档/scripts/verify_repository.py

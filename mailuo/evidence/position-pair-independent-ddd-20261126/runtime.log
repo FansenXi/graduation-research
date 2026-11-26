@@ -1,0 +1,14 @@
+✔ published pair settles only its earlier incomplete x input (2.8178ms)
+✔ published pair settles only its earlier incomplete y input (0.2785ms)
+✔ incomplete input and a failed or unconfirmed publication remain pending (0.3098ms)
+✔ acknowledgement cannot clear a newer value, another target, or a mismatched value (0.3213ms)
+✔ ordinary failed inputs and retried publications are not mistaken for an incomplete pair (0.1962ms)
+✔ a complete pair uses the earlier incomplete axis only against its actual baseline (0.7466ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 229.35

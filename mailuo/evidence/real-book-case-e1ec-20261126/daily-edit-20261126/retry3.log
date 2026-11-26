@@ -1,0 +1,11 @@
+INPUT 4e271a62cc47cea282d0932073a4afc368c0b5231363c795bfc12997e29582b4
+TARGETS {"record":"user:51087c6e-4bc6-45dc-bd3a-7874883df664","upper":{"id":"node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f","entityId":"user:51087c6e-4bc6-45dc-bd3a-7874883df664","layerId":"layer:420d3202-6232-4293-a556-bb0e42825602"},"lower":{"id":"node:24ef5fa6-fddf-44d1-9d51-369dff7909d1","entityId":"user:51087c6e-4bc6-45dc-bd3a-7874883df664","layerId":"layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"},"past":0,"future":0}
+POSITION INPUT {"startX":0,"startY":0,"sourcePosition":null}
+PASS move selected display only
+PASS copied same identity new display {"id":"node-display:e7ca3bea-e767-428a-861f-664068eb462f","entityId":"user:51087c6e-4bc6-45dc-bd3a-7874883df664","layerId":"layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d","fixed":false}
+PASS removed only new display
+PASS undo 3 snapshots and past/future
+PASS redo 3 snapshots and past/future
+OUTPUT 5191e82b943d53da6d915d68f23a8113807fe5a41d438bea67c2a7ba59f52d01
+PASS output reopened full workspace
+PASS reopen navigation and camera without history

@@ -1,0 +1,491 @@
+% !TeX program = tectonic
+% !TeX encoding = UTF-8
+% 编译示例：tectonic "可扩展科技史知识网络系统_硕士选题报告.tex"
+% 也可使用 XeLaTeX；需要编译两次以更新目录和交叉引用。
+\documentclass[UTF8,12pt,a4paper]{ctexart}
+\usepackage[left=2.7cm,right=2.7cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{array,booktabs,longtable}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{enumitem}
+\usepackage{xurl}
+\usepackage[unicode,hidelinks]{hyperref}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.25em}
+\linespread{1.28}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.16}
+\clubpenalty=10000
+\widowpenalty=10000
+\setlist{nosep,leftmargin=2em}
+\ctexset{section={format=\centering\heiti\zihao{3}},subsection={format=\heiti\zihao{4}}}
+\renewcommand{\refname}{参考文献}
+\pagestyle{plain}
+
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\centering
+\vspace*{2.2cm}
+{\zihao{2}\heiti 面向科学技术史研究与学习的\\[0.45em]
+可扩展知识网络构建与交互探索系统设计\par}
+\vspace{1.1cm}
+{\zihao{4}（清华大学硕士专业学位论文选题报告）\par}
+\vspace{2.5cm}
+{\zihao{4}\renewcommand{\arraystretch}{1.9}
+\begin{tabular}{r@{\hspace{0.4em}}l}
+培养单位： & 清华大学深圳国际研究生院 \\
+学\qquad 科： & 电子信息（互联网+创新设计） \\
+研\quad 究\quad 生： & 席凡森 \\
+学\qquad 号： & 2025214201 \\
+指\ 导\ 教\ 师： & 刘广灵 \\
+联合指导教师： & 杨余久 \\
+\end{tabular}\par}
+\vfill
+{\zihao{4}二〇二六年十一月\par}
+\vspace*{1.8cm}
+\end{titlepage}
+
+\hypersetup{pageanchor=true}
+\pagenumbering{Roman}
+\begingroup
+\small\linespread{1.05}\selectfont
+\setlength{\parskip}{0pt}
+\tableofcontents
+\endgroup
+\clearpage
+\pagenumbering{arabic}
+
+\section*{第1章　研究背景及意义}
+\addcontentsline{toc}{section}{第1章　研究背景及意义}
+
+\subsection*{1.1　科学技术史中的知识与关系}
+\addcontentsline{toc}{subsection}{1.1　科学技术史中的知识与关系}
+
+科学技术的发展涉及知识、实践与社会条件的共同变化。研究一项仪器时，研究者既关心仪器采用了什么原理，也会追踪制造者掌握的工艺、使用者提出的要求、材料和设备的来源，以及仪器在通信、出版与教学中的传播。不同研究问题会改变材料的组织方式：讨论一项理论时，研究者可能以概念和论证为主线；讨论技术转移时，贸易活动、人员流动、器物和生产体系则可能成为分析重点。
+
+这些对象之间的联系分布在不同类型的材料中。一篇论文可能概括某项工艺的演变，一封书信记录具体的讨论过程，档案目录提供通信时间、参与者和主题，后来的研究则会对这些材料提出新的解释。研究者在整理资料时，需要辨认不同名称是否指向同一对象，将分散记录放到共同的时间和专题背景下，并说明一条联系依据哪份材料。研究者形成的图表往往浓缩了这一过程：节点、分组、连线和注释共同表达其对历史关系的理解。
+
+孙烈在《德国克虏伯与晚清火炮：贸易与仿制模式下的技术转移》中，用三幅图分别组织技术转移的内容、参与者关系和技术体系对照\cite{sun2014}。第一幅图把使用技术、制造技术、书本、器物、人力资源和技术体系放在知识传播、载体扩散和体系移植等层次中，箭头表达这些内容之间的联系；第二幅图以人物和机构为中心，用图例区分利益归属、角色与联系路径；第三幅图并置克虏伯与晚清兵工厂的技术体系，用图形和箭头表示相关技术及其本土化过程。
+
+三幅图分别承担构成分析、参与者梳理与体系比较的任务，使用的分类和图形编码也不同。图中的技术、书籍、器物、人员和机构可以成为知识记录，层次、角色、路径及其图例则需要在视图配置中表达。图示浓缩了作者的研究判断；系统在整理这些关系时，应保留作者、图题、页码及相关论述，使读者能够返回材料理解其含义。
+
+望远镜和光学仪器史提供了另一类材料。van Helden整理了望远镜早期发明过程的相关历史文献\cite{vanhelden1977}；Bedini对17世纪科学仪器镜片制造的研究讨论了制造者、工艺和仪器发展的联系\cite{bedini1966}。英国皇家学会收藏的通信目录则保存了研究者围绕镜片和磨镜机器进行讨论的记录\cite{royala5,royala14}。同一专题中的仪器、人物、通信和观测活动可以从不同研究材料进入，但不同资料的记录粒度和表述目的并不相同。
+
+\subsection*{1.2　研究者的资料整理与知识探索}
+\addcontentsline{toc}{subsection}{1.2　研究者的资料整理与知识探索}
+
+科技史研究者通常结合文献管理工具、笔记、表格和图形软件开展工作。文献管理器适合保存书目和阅读记录，表格便于按字段整理对象和事件，图形工具则能展示已经选定的关系。研究者往往需要在这些表示之间反复转换：先从文献中摘录信息，在表格中统一名称，再按照当前问题绘制关系图；当发现同一对象出现在另一篇研究中时，还需要检查两处记录是否相同，并维护图中对象与资料出处的对应。
+
+这一工作具有持续变化的特点。研究初期使用的分类可能较为概括，随着专题深入，研究者会增加仪器型号、制作活动、通信角色、机构或时间范围等字段。另一方面，不同专题关注的对象和关系并不一致。如果软件只能使用预先写定的人物、事件和连线类型，研究者就需要把新材料勉强放入现有表格，或重新制作一套图。字段可以由使用者定义之后，系统还需要理解这些字段之间可能存在的联系：例如一条通信记录中的“收信人”和另一条人物记录中的姓名或稳定标识，可能指向同一个对象。
+
+研究者也需要在不同尺度之间移动。在梳理技术史的较长时段时，概览能够展示专题之间的联系；进入具体案例后，研究者则需要看到特定人物、活动、文献和不同作者的判断。如果概览、专题和来源分别保存在互不关联的文件中，使用者需要依赖自己的笔记记住转换位置。系统若能保存对象身份、关联依据和探索状态，就可以把较长时段的导航与局部资料的核查连接起来。
+
+\subsection*{1.3　学习者理解科技演化的需求}
+\addcontentsline{toc}{subsection}{1.3　学习者理解科技演化的需求}
+
+科技史学习者面对的首要任务通常是建立整体认识：一项技术在什么时期出现，与哪些已有知识、仪器和实践相关，又在什么情境下被改进或使用。教材、专著和课程能够提供经过组织的叙述，但当学习者希望沿某条线索继续追踪其他专题时，仍需要在不同章节和资料之间寻找连接。单一的时间顺序可以帮助定位事件，却不一定能直接呈现同时发生的多条研究路线，或说明仪器、工艺与观测之间的具体联系。
+
+概念图和知识网络为这些联系提供了另一种表达方式。Novak和Cañas对概念图的研究强调，连接概念的文字需要说明关系的意义\cite{novak2006}。历史可视化使用研究也表明，读者理解图形时需要结合背景知识、图例和所问的问题\cite{shreiner2019,chen2026}。因此，面向学习者的网络既需要提供可浏览的整体结构，也需要解释连线的含义、对象的背景和来源。学习者应能从一条概括性联系进入具体案例，再返回原先的探索位置。
+
+研究者与学习者都需要在整体和细节之间移动，但两类任务的重点不同。研究者需要创建、核查和修订记录，学习者需要理解已有内容、沿线索比较并提出自己的问题。本课题将两类使用者作为同等重要的设计对象，分别研究其任务和评价方法；二者共享可以追溯来源的知识结构。
+
+\subsection*{1.4　可扩展知识网络与自动关联的研究需求}
+\addcontentsline{toc}{subsection}{1.4　可扩展知识网络与自动关联的研究需求}
+
+上述场景提出了两项相互联系的需求。首先，知识网络需要适应不同专题的对象、字段、关系和展示方式。技术转移研究可能关注贸易、人员和生产体系，光学史研究可能关注仪器、观测和学术通信；同一套基础设施应允许研究者为这些材料定义不同结构，并根据任务选择适合的视图。系统还应支持专题之间共享对象，使新增专题能够接入已有网络。
+
+其次，系统需要帮助使用者发现相关记录。随着材料增加，同一人物的不同称谓、同一仪器在不同资料中的描述，或两项活动共享的参与者与时间范围，都可能成为建立联系的线索。明确的对象标识和已有引用可以直接用于构建关联；名称、时间、地点或文字含义相近的情况，则需要进一步比较。大语言模型和智能体可以参与字段解释、资料检索与候选生成，但需要与已有数据结构、来源记录和用户操作配合，才能形成可检查、可修订的网络。
+
+本研究拟设计一个可扩展的知识网络构建与探索系统：使用者根据材料配置类型和字段，系统结合结构化记录与文献内容发现可能的对象和关系，并通过多粒度交互界面支持研究整理与学习探索。研究将以科技史为首批应用领域，选择望远镜技术及技术转移材料开展设计和评价。
+
+\subsection*{1.5　研究意义}
+\addcontentsline{toc}{subsection}{1.5　研究意义}
+
+对科技史研究而言，本课题尝试把资料整理、关系组织和来源查看连接成持续的工作过程，使研究者能够在保留已有解释的基础上扩展专题。对学习者而言，系统拟提供从较长时段的知识脉络进入具体人物、仪器和材料的路径，帮助其理解不同知识与实践之间的联系。
+
+从电子信息与创新设计的角度看，本研究将知识表示、自动关联和交互设计放在同一应用问题中。领域材料决定数据模型和关系语义，数据模型影响系统能够发现与展示的联系，交互设计再通过实际任务接受评价。最终成果包括可运行的软件、可核查的案例以及有关自动关联和多尺度探索的实验分析。
+
+\section*{第2章　国内外研究动态}
+\addcontentsline{toc}{section}{第2章　国内外研究动态}
+
+\subsection*{2.1　科技史与数字人文中的网络研究}
+\addcontentsline{toc}{subsection}{2.1　科技史与数字人文中的网络研究}
+
+历史研究中的网络可以用来表达人物往来、机构联系、知识传播或文献之间的关系。Lalli与Wintergrün提出从社会关系、知识的表达载体以及知识内容等层面组织科学知识网络，并以广义相对论史讨论这些层面的联系\cite{lalli2020}。Zamani等人利用早期近代天文学教材的版本及其内容，分析知识在出版物之间的延续与变化\cite{zamani2020}。这些工作表明，网络结构需要服务于具体历史问题，节点和关系的含义由研究材料与分析方法共同决定。
+
+对历史材料的数字化处理还需要保留来源和解释过程。Beyond 2022项目面向历史档案构建知识图谱，将来自不同资料和研究者的记录及其版本组织起来\cite{debruyne2022}。Alassi针对历史日记提出多粒度表示，将手稿、页面、文本区域和注释联系起来，便于返回具体文本位置\cite{alassi2026}。Burrows讨论了计算历史研究的可核查性，指出数据选择、处理过程和软件配置都会影响他人理解研究结果\cite{burrows2023}。
+
+科技史研究成果中的关系图也应放回这些方法背景中理解。孙烈的三个图示围绕同一技术转移问题，分别采用不同的分类和连线方式\cite{sun2014}。本课题尝试用可扩展的数据结构保存这些不同视角，并为图中的对象和关系提供返回具体材料及作者解释的入口。
+
+\subsection*{2.2　历史知识的不确定性与语义表达}
+\addcontentsline{toc}{subsection}{2.2　历史知识的不确定性与语义表达}
+
+历史资料可能只保留部分事件信息，不同材料对时间、人物身份或关系的描述也可能存在差异。Conroy等人讨论了人文网络中不确定信息的来源与可视化方式\cite{conroy2024}；Chen等人结合历史学与数字人文论文中的图像分析及研究者访谈，指出来源、不确定性和论证负担会影响历史研究者使用可视化的方式\cite{chen2026}。系统需要让使用者看到一条联系的类型和依据，并允许不同解释并存。
+
+文化遗产领域已形成多种知识表示方法。CIDOC概念参考模型以对象、人物、活动等概念组织文化遗产信息\cite{cidoc}；W3C的PROV-O为记录实体、活动和参与者之间的来源关系提供了可扩展的词汇\cite{prov}。这些模型为本课题设计对象、活动与来源之间的联系提供参照。本研究将结合专题材料确定实际需要的字段和角色，并评估与已有模型建立映射的可行性。
+
+\subsection*{2.3　现有知识组织与可视化工具}
+\addcontentsline{toc}{subsection}{2.3　现有知识组织与可视化工具}
+
+现有工具已经覆盖网络数据的多个工作环节。Gephi支持网络的可视化、筛选和分析\cite{gephi2009}；斯坦福大学开发的Palladio支持以网络和地图等形式查看人文数据\cite{palladio}；nodegoat面向人文研究提供自定义数据模型、数据创建以及时空和网络探索功能\cite{nodegoat}。这些工具为专题数据建模和图形分析提供了成熟基础，也为本研究提供了对照对象。
+
+不同工具的适用方式与研究任务有关。研究者可能需要先在表格或数据库中清理材料，再导入可视化工具；学习者则可能直接阅读经过整理的网络和说明。Windhager等人对文化遗产可视化的综述表明，同类数据既可能用于专业分析，也可能用于面向公众的浏览和理解\cite{windhager2019}。本课题将在实际任务中比较现有工具及拟议工作空间的操作过程，重点考察可配置的数据结构、自动关联、多粒度视图和来源访问之间的配合。
+
+声明式可视化为视图配置提供了另一条思路。Vega-Lite允许设计者描述数据、视觉编码、组合与交互规则，再由程序生成图形\cite{vegalite2017}。本研究借鉴数据与显示规则分离的方式，为科技史材料补充对象类型、关系角色、分层和来源状态等配置，并检验同一批记录能否服务不同图式。
+
+\subsection*{2.4　多尺度交互与网络探索}
+\addcontentsline{toc}{subsection}{2.4　多尺度交互与网络探索}
+
+信息可视化研究长期关注概览、缩放、筛选和按需查看细节\cite{shneiderman1996}。Pad++探索了可缩放界面及其在信息空间中的导航方式\cite{bederson1994}；FishLense通过概览与细节视图之间的选择联动支持知识图探索\cite{fish2023}。Wang等人对可视化图谱的研究进一步讨论了数据展示、叙述与结构化导航的结合\cite{wang2025}。这些成果说明，尺度变化既涉及图形大小，也涉及使用者在不同上下文中获得哪些信息。
+
+焦点加上下文视图试图在突出当前对象的同时保留周围结构，Furnas的鱼眼视图为这类方法提供了早期模型\cite{furnas1986}。概览加细节、缩放和焦点加上下文采用不同方式安排空间与视图切换，适用效果需要结合任务判断\cite{cockburn2009}。历史知识的尺度还涉及叙述粒度：从一项技术的总体发展进入一封具体通信时，系统需要同时调整可见对象、关系和证据说明。
+
+对于连续探索，保持对象位置是一种值得检验的设计选择。Archambault等人比较动态网络的动画、小倍图和位置保持方式，发现位置保持在其部分实验任务中对时间和错误率的影响有限\cite{archambault2011}。因此，本研究不会预设位置保持在所有情况下都有优势，而是结合科技史材料中的关系追踪、返回目标和来源查找任务，比较不同布局与展开策略。
+
+\subsection*{2.5　自动关联与人机协作}
+\addcontentsline{toc}{subsection}{2.5　自动关联与人机协作}
+
+跨数据记录识别同一对象是数据整合中的基础问题。Fellegi与Sunter的记录链接理论根据多个字段的一致情况判断记录是否可能指向同一对象，同时为证据不足的情况保留判断空间\cite{fellegi1969}。这一思路提示，本课题可以联合名称、别名、时间和上下文等信息提出匹配候选。
+
+大语言模型为从文本中识别对象、关系和类型提供了新的方法。Zhang与Soh提出从文本抽取关系、定义模式并进行规范化的知识图谱构建框架\cite{edc2024}；iText2KG研究了随文本增加而逐步构建知识图谱的过程\cite{itext2024}。针对历史材料，已有研究比较了大语言模型识别和链接较少见历史实体的能力\cite{boscariol2025}；An提出的系统将实体、关系和事件与证据位置关联，并研究结构校验和陈述核查\cite{an2026}。
+
+自动关联的结果需要在使用过程中被理解和修订。Amershi等人的人机交互研究提出，当智能系统提供不确定结果或发生错误时，界面应帮助使用者判断、纠正并继续完成任务\cite{amershi2019}。本课题将比较基于字段与规则的关联方式、大语言模型辅助方式，以及由智能体组织多步检索和核对的方式，分析它们在可配置知识结构中的效果与成本。
+
+\subsection*{2.6　研究切入点}
+\addcontentsline{toc}{subsection}{2.6　研究切入点}
+
+现有研究分别提供了历史知识表示、可配置数据建模、多尺度导航和自动抽取的基础。本课题拟把这些方法用于一个持续扩展的科技史知识工作空间：研究者为不同专题定义结构和资料，系统依据字段及文本提出可追溯的联系，研究者和学习者再通过适合各自任务的视图进入同一网络。
+
+本研究围绕三个相互关联的环节展开：为不同专题配置并组织知识结构，结合字段与资料发现和核查对象及关系，以及为研究者和学习者提供多尺度探索方式。研究将分别设计系统测试、自动关联对照和使用者任务实验，分析每种方案的效果及其适用条件\cite{munzner2009}。
+
+研究采用面向实际问题的设计过程，与领域研究者和学习者共同确定任务，再经过原型、试用和评价逐步修订。Sedlmair等人对可视化设计研究的讨论强调领域合作、部署与反思\cite{sedlmair2012}；Brehmer和Munzner提出的任务类型有助于区分查找、比较和解释等操作\cite{brehmer2013}。本课题据此分别安排知识结构评价、自动关联评价与两类使用者的任务实验。
+
+\section*{第3章　研究内容与技术方案}
+\addcontentsline{toc}{section}{第3章　研究内容与技术方案}
+
+\subsection*{3.1　研究目标与使用场景}
+\addcontentsline{toc}{subsection}{3.1　研究目标与使用场景}
+
+本研究拟构建一套可扩展的知识网络系统，支持使用者根据自己的材料定义对象、字段和关系，结合自动关联方法组织分散信息，并在不同尺度和视角下探索网络。系统首先服务于科技史研究与学习，设计目标涵盖资料整理、知识连接、连续探索和来源核查四个相互衔接的环节。
+
+研究者使用系统时，可以先选择或新建专题，定义资料中涉及的对象类型及字段，再录入或导入人物、文献、仪器、活动等记录。系统检查明确的引用，并根据名称、时间、参与角色和文本内容提出可能的关联；研究者查看依据、调整关系类型并保存判断。随着新的研究加入，同一工作空间可以接纳新的字段和专题，原有记录仍保留身份、出处和修改记录。
+
+学习者可以从已有专题的概览进入网络，按照时间、研究主题或对象类型查找感兴趣的内容。例如，使用者从望远镜技术进入镜片制造专题后，可以进一步查看制造者、相关通信和观测活动，再沿共同对象进入其他专题。界面提供必要的背景解释和来源入口，帮助使用者理解图中一条线代表的具体关系。两类使用者共享同一套知识数据，但其默认入口、操作重点和评价任务分别设计。
+
+为实现上述目标，研究将围绕可配置知识表示、自动关联、多粒度投影和人机协作界面开展设计，再以历史材料和使用者任务检验系统。图\ref{fig:framework}展示系统处理资料的主要路径。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw,rounded corners=2pt,align=center,text width=2.05cm,minimum height=0.95cm,font=\small},
+  arr/.style={-{Stealth[length=2mm]},semithick}
+]
+\node[box] (a) at (0,0) {资料与\\用户配置};
+\node[box] (b) at (2.8,0) {对象、字段\\与关系模型};
+\node[box] (c) at (5.6,0) {关联发现\\与人工审核};
+\node[box] (d) at (8.4,0) {多粒度投影\\与视图生成};
+\node[box] (e) at (11.2,0) {研究整理\\与学习探索};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\end{tikzpicture}
+\caption{知识网络构建与使用的主要过程}
+\label{fig:framework}
+\end{figure}
+
+图中的各环节支持反复调整。研究者可以在探索时修改类型和记录，也可以根据自动关联结果回查资料；更新后的数据重新进入投影过程。用户操作、系统生成的候选和资料出处需要保持对应，便于后续核查。
+
+\subsection*{3.2　可配置的知识对象、关系与来源}
+\addcontentsline{toc}{subsection}{3.2　可配置的知识对象、关系与来源}
+
+系统以记录、关系和来源作为基本组成。记录可以表示人物、文献、仪器、技术、活动、概念或研究者自行定义的对象；每条记录具有稳定标识、类型和字段值。字段定义包括名称、数据类型、是否必填及必要的约束，也可以声明字段所指向的其他对象类型。研究者可以根据专题增加字段，例如通信记录中的作者、收信人和时间，或技术转移研究中的参与机构、活动地点和所依据的文献。
+
+关系表达记录之间的联系。两项对象之间的简单联系可以用起点、终点和关系类型表示；涉及多个参与者的活动则需要保存各对象的角色。例如，一项通信活动可以关联作者、收信人、讨论对象及文献来源；一个研究所用的图示也可能同时包含分类、影响和参与等不同关系。角色和关系类型由专题定义，并通过字段约束避免把不兼容的对象接到错误位置。
+
+为说明这些组成，可将知识工作空间表示为\(G=(V,R,S)\)。其中，\(V\)为对象与活动记录的集合，\(R\)为关系集合，\(S\)为来源集合。关系可记作\(r=(t,\rho,a,p)\)：\(t\)为关系类型，\(\rho\)记录参与对象及其角色，\(a\)保存时间、说明等属性，\(p\)关联一项或多项来源位置。这个表示用于组织系统的数据；具体类型、字段和角色由各专题的材料与研究任务决定。
+
+来源记录保存书目、档案目录、可访问位置以及页码、段落或其他定位信息。研究者录入一项关系时，可以说明它来自原始材料、档案目录还是某位作者的研究解释，并记录核查状态。若两位作者使用不同的解释，系统允许分别保存各自的表述和依据。用户修改记录后，系统保留操作前后的值及来源关联，使后续使用者能够理解这项修改。
+
+对象类型、关系角色和字段规则需要能够随研究推进而变化。例如，专题开始时只记录通信双方，后续又增加“转述对象”和“讨论的仪器”。系统应允许研究者新增字段并为旧记录指定处理方式；字段改名或类型调整时，研究者需要确认旧值的映射及受影响的视图。导入或迁移过程中发现不符合约束的记录时，系统显示具体问题并保留原有数据，待修正后再提交。
+
+这种模型需要适应不同专题。以技术转移研究为例，研究者可能定义“机构”“技术类别”“人员角色”和“转移活动”等类型；在望远镜专题中，研究者可能更关注“仪器”“制作活动”“通信”和“观测”。同一个人或文献可以参与多个专题，专题视图通过稳定标识引用已有记录。研究将通过新增类型、修改字段和导入另一专题的任务，检验系统在不改写核心程序的情况下能否表达这些材料。
+
+\subsection*{3.3　基于字段和资料的自动关联}
+\addcontentsline{toc}{subsection}{3.3　基于字段和资料的自动关联}
+
+自动关联的输入是用户定义的结构、已有记录和待整理材料。字段可以携带可供程序使用的说明，例如“人物标识”“名称或别名”“时间范围”“参与者引用”以及相应关系类型；对仅有名称、含义尚不明确的新字段，系统先请使用者补充说明，或由模型根据上下文提出字段含义供其确认。这样，通用程序能够依据领域配置理解字段之间的对应，而不必为每一种专题单独编写关联逻辑。
+
+关联过程首先处理有明确标识或显式引用的记录。例如，通信的收信人字段已经指向某个人物的稳定标识时，系统可以按照用户配置直接建立“收信”关系，并记录该关系由哪个字段生成。若两条记录只是名称相近，系统先结合别名、所属机构、时间和上下文生成候选，再判断它们可能指向同一对象，或只是存在其他联系。系统分别表示“同一对象”“参与同一活动”和“文献中讨论某对象”，以便使用者理解关联的含义。
+
+对于待比较的记录\(u\)和\(v\)，研究拟先使用字段一致程度和上下文信息形成候选分数：
+\[
+  s(u,v)=\sum_{j=1}^{m}w_j\,f_j(u,v).
+\]
+其中，\(f_j\)表示第\(j\)项可比较信息，例如名称相似度、时间范围是否相容或共同参与者；\(w_j\)为该项在当前配置中的权重。不同专题可使用不同字段，缺失字段的处理、权重和候选阈值需要根据开发样本与领域评议确定。这个分数用于排序和辅助选择，是否代表可靠概率需要另行校准。
+
+结构化字段之外，文献片段可能包含没有直接录入表格的关系。系统拟让模型在限定资料范围内识别对象、关系类型、参与角色和对应文本位置，再将结果与已有记录比较。若某个名称存在多个可能对象，界面同时展示候选和区别信息；若资料没有提供充分线索，结果可以保持待判断状态。用户可接受、修改或拒绝候选，也可手动补充系统遗漏的对象与关系。
+
+研究还将探索智能体组织多步关联的方案。智能体接收使用者选定的资料与目标，调用字段说明、已有记录检索和来源定位等工具，依次提出对象匹配与关系候选。系统记录检索范围、调用结果、生成的关系及其依据，用户可以查看和撤销生成结果。对于需要跨多份材料查找的任务，研究将比较智能体与单次模型抽取的候选覆盖、运行时间和错误情况。
+
+在对象和关系形成后，智能体还可以根据使用者的目标提出视图配置。例如，使用者希望观察一项技术的参与者时，系统可以选择人物、机构与活动关系生成网络视图；使用者关注不同阶段时，系统可以按已有时间字段组织时间视图。系统保留自动生成的对象选择、关系筛选和布局配置，使用者可以继续修改并保存为自己的专题界面。研究将比较自动生成视图与人工配置视图所需的操作，并检查生成的图是否准确使用了已有关系及其来源。
+
+这一过程可以从一份新通信的导入开始：系统读取使用者为“发信人”“收信人”和“讨论对象”指定的字段含义，在已有记录中查找可能对应的人物和仪器，再结合通信目录或正文片段提出带来源的联系。研究者确认角色和对象后，系统按所选视图规则将新记录加入专题网络；如果使用者需要按年代观察通信活动，系统还可以生成时间视图配置。研究将记录从导入到完成核查的操作，考察自动关联在整个整理过程中的实际作用。
+
+不同来源的关联结果采用明确的保存方式。用户配置的显式引用可以自动形成带生成记录的关系；基于相似度或文本解释提出的联系，先显示其依据与状态，再按用户设置进入审核或发布流程。自动生成的网络结构应能整体回滚，也应允许用户单独修改其中一条关系。研究者可以据此决定系统自动处理的范围。
+
+\subsection*{3.4　多粒度投影与连续探索}
+\addcontentsline{toc}{subsection}{3.4　多粒度投影与连续探索}
+
+完整知识网络与当前视图分别管理。完整网络保存对象、关系和来源；视图配置描述当前任务需要显示的类型、专题、粒度、筛选条件和布局方式。系统根据数据和配置生成投影，使用者看到的是某一观察条件下的网络，而同一对象在其他视图中仍保持相同身份。视图的空间坐标与历史字段分别保存，调整图形位置不会改变记录内容。
+
+投影可以表示为\(P(G;z,f,c)\)，其中\(G\)为知识网络，\(z\)为观察尺度，\(f\)为当前焦点，\(c\)为使用者或专题设置的显示规则。系统先根据配置选择概览中需要保留的对象和关系，再依据焦点、缩放或显式展开操作加入相关细节。不同专题可以定义不同的层级，同一对象也可以出现在多个专题中。系统通过标识将这些视图中的记录对应到同一个对象。
+
+视图规则包括四类内容：记录和关系映射为哪些图形元素；对象按专题、时期或其他字段分组；类型、角色和核查状态采用哪些形状、线型与文字说明；以及采用何种布局。以孙烈的三幅图为参照，系统分别尝试生成技术内容分层图、参与者与路径网络、技术体系对照图。研究者可以修改图形选择和编码，视图配置与知识记录分别保存，供同一专题或其他专题复用。
+
+尺度变化需要同时处理信息密度和上下文。概览可以先展示知识主题、主要活动或研究者选择的代表性对象；进入专题后，再显示相关人物、具体活动及可访问资料。系统对暂时隐藏的细节提供提示，并保留搜索和展开入口。若一条关系涉及暂未显示的参与者，界面应说明当前展示的是关系的局部视图，使用者可以继续查看完整参与角色。
+
+当细节随缩放自动展开时，系统可以为展开与收起设置不同阈值，减少视图在尺度边界附近反复切换；使用者也可以通过明确操作展开或收起。聚合后的专题节点和分组框只用于组织显示，原始记录及其来源仍可通过检索或详情进入。尺度变化保留关系的核查状态，使用者放大图形时可以看到更具体的证据信息。
+
+布局方面，研究拟比较两种策略：一种在展开细节时优先保留已显示对象的位置，为新增对象寻找空间；另一种根据当前显示的对象重新布局，以争取更清晰的连线和分组。前者可能有助于使用者返回熟悉的位置，后者可能更适合信息密集的局部图。研究将比较对象寻找、关系识别、遮挡和返回操作，再确定不同密度下的适用策略。
+
+专题可以根据任务设置网络、时间顺序或分组对照等视图，并通过同一对象标识建立联动。研究初期优先完成网络与时间信息的基本展示，再围绕技术转移案例迭代分层与对照视图。使用者从某个对象打开详情或来源后，系统保存焦点、筛选条件和画布位置，便于返回原来的探索过程。
+
+\subsection*{3.5　研究者与学习者的交互流程}
+\addcontentsline{toc}{subsection}{3.5　研究者与学习者的交互流程}
+
+研究者工作流程从资料进入和结构配置开始。使用者创建专题并定义对象类型后，系统依据字段定义提供相应的录入控件；导入已有表格时，使用者将列与字段对应。系统检查必填项、对象引用和关系角色，并显示可能的重复对象或相关材料。研究者逐项处理候选，查看其来自哪一字段或文本片段，再将需要公开浏览的内容组织为专题视图。
+
+应用界面本身也采用可配置方式。专题创建者可以选择显示哪些字段、筛选条件、对象说明和关系图例，安排概览、网络、时间信息与来源面板的组合；系统根据配置生成对应的工作空间。望远镜专题可以突出仪器、通信和观测，技术转移专题可以突出参与者、技术类别和机构关系。研究先以可组合的表单、列表、网络和来源面板验证这一思路，再根据两类使用者的试用结果完善配置方式。
+
+学习者的入口以主题和问题为中心。界面提供经过整理的概览、时间线索、对象说明和关系图例；学习者选择对象后，可以查看相关活动、参与者和来源，再决定沿哪条联系继续探索。对较复杂的图，系统按需显示细节，并允许学习者通过搜索、返回和视图切换恢复上下文。界面应使用文字或线型说明关系和状态，同时为键盘操作及不同显示设备提供可用的导航方式。
+
+两类流程相互衔接。研究者修订一条关系后，学习视图应反映更新，并使使用者能够看到关系的解释及来源。学习者在浏览时发现疑问，可以保存对象、路径和问题，供后续阅读或与研究者讨论。研究阶段将先在单用户工作空间中验证这些操作，涉及协同审阅的具体机制再根据实际使用需求设计。
+
+\subsection*{3.6　系统组成与数据流}
+\addcontentsline{toc}{subsection}{3.6　系统组成与数据流}
+
+系统的数据与类型管理模块负责保存记录、字段定义、关系角色和来源；编辑模块根据类型定义生成输入界面，并在提交前检查字段及引用。关联模块读取字段说明、已有记录和文献片段，生成显式引用关系、匹配候选或文本关系候选。来源与版本模块保存候选依据、用户处理结果和修改记录，支持导出、导入与恢复。
+
+投影模块根据当前焦点和视图配置生成可见对象与关系，布局模块为它们安排位置，交互界面负责探索、编辑、来源查看和状态反馈。模型或智能体通过明确的工具接口访问允许使用的数据，并将结果以与人工编辑相同的记录格式提交到工作空间。这样，关联方法可以独立比较和替换，具体专题的数据类型也可以由用户扩展。
+
+系统需要在两类变化中保持一致性：一类是使用者修改记录和关系；另一类是专题调整字段或类型。前者要求引用、来源与视图能够随记录变化得到更新；后者要求系统明确字段改名、默认值和旧数据迁移方式。研究将通过导入导出、异常恢复和类型扩展等测试检查这些过程，并以浏览器中的实际操作确认模块是否协同工作。
+
+\section*{第4章　实验设计与评价方法}
+\addcontentsline{toc}{section}{第4章　实验设计与评价方法}
+
+\subsection*{4.1　案例材料与评价任务}
+\addcontentsline{toc}{subsection}{4.1　案例材料与评价任务}
+
+实验拟使用两个具有不同结构的科技史案例。第一个案例围绕17世纪望远镜和光学仪器，整理仪器、制造活动、研究者通信和观测等资料；第二个案例参考技术转移研究中对技术内容、参与者及体系关系的组织方式\cite{sun2014}。前者用于构建主要演示和使用者任务，后者用于检验系统对另一组对象类型、关系语义和视图需求的适应能力。
+
+材料准备先从已发表研究及可访问的目录、原文或译本入手，建立书目和定位清单，再根据研究问题整理对象、活动和关系。对于档案目录，标注内容以目录实际描述为依据；对于研究专著中的图示，记录其作者、图题、页码以及作者使用的分类方式。实验数据可以包含研究者对资料的不同解释，并注明各自来源。涉及受版权限制的正文和图像时，系统优先保存定位信息及获准使用的片段，公开材料按相应授权范围整理。
+
+案例规模以能够支持多尺度探索和独立评价为目标。初步计划建立一组跨专题的概览记录，并对望远镜专题形成较完整的细节材料；技术转移案例重点覆盖书中三幅图所体现的对象类别、参与者关系与技术体系对照。对象、关系和来源的数量将在资料核查后确定，研究同时统计可定位来源的比例、尚待核查的记录及不同关系类型的分布。
+
+研究初期拟分别邀请具有科技史或数字人文经验的研究者，以及有相关学习需求的使用者开展访谈和原型试用。访谈关注资料来源、使用者整理资料和寻找联系的过程，以及图形与说明对完成任务的帮助。研究据此确定字段、案例范围和任务表述，再由领域人员检查代表性记录和参考答案。先导测试完成后，正式实验使用的数据、条件和评分规则应固定并记录。
+
+\subsection*{4.2　知识结构的扩展与表达评价}
+\addcontentsline{toc}{subsection}{4.2　知识结构的扩展与表达评价}
+
+本项评价检验系统对不同资料和研究视角的表达能力。研究先为望远镜案例配置对象、字段、关系角色及来源，再由使用者为技术转移案例定义另一组结构。两个案例使用同一套核心程序；评价记录新增类型、字段及视图所需的配置，检查已有编辑器、关联模块和投影模块能否读取这些配置。
+
+评价任务包括：表示一项涉及多个参与者的活动；将同一对象连接到两个专题；记录两份材料对同一关系的不同描述；根据孙烈书中的分类组织技术知识、载体、人员与体系，并从概览进入相应细节\cite{sun2014}。三幅图式的复现重点检查分层、角色与路径、两套体系之间的对照关系，记录每种图式需要的配置、人工调整及暂时无法表达的内容。使用者还需要为两个专题分别配置字段、筛选条件和面板，检查应用界面能否随专题结构调整。领域评议者检查对象类型、参与角色、关系含义和来源定位，记录需要额外说明或容易引起误解的情况。研究还将测试新增字段后，旧记录能否继续读取和修订。
+
+系统表达能力可以从任务完成情况、记录与关系的覆盖、角色或来源丢失情况，以及使用者配置和修订所需的操作来观察。对于一份研究材料，可能存在多种合理的建模方式；评价将保留不同方案及评议意见，分析哪些结构能支持后续查询和解释。对于自动生成的视图，评价还将检查对象和关系选择是否符合任务、来源是否可访问，以及使用者需要进行多少次修改。
+
+\subsection*{4.3　自动关联方法的对照}
+\addcontentsline{toc}{subsection}{4.3　自动关联方法的对照}
+
+自动关联评价分别考察对象匹配和关系发现。对象匹配判断不同记录是否指向同一人物、机构或仪器；关系发现识别不同对象之间可能存在的通信、参与、讨论或其他由专题定义的联系。两类任务使用同一批已整理的资料、字段定义和待匹配记录，但分别制定参考答案和错误类型，避免将“名称相同”直接计为“历史关系正确”。
+
+实验拟设置三种方式。第一种使用稳定标识、字段引用、名称规范化及时间等规则产生关联；第二种在相同资料范围内使用大语言模型识别对象、关系及出处；第三种由智能体在同一模型和资料范围内组织检索、比较和多步候选生成。模型方式和智能体方式使用相同的对象类型说明与可访问材料；智能体的工具调用次数、检索范围和运行时间记录在案。通过比较第二、三种方式，可以观察多步处理带来的覆盖变化及额外成本。
+
+评价材料按文献或档案来源划分为方案调整集和独立评价集，避免来自同一材料的近似片段同时用于调参和最终评价。领域人员独立检查对象、关系和来源位置；出现分歧时记录不同解释及最终处理方式。评价集包含不同名称指向同一对象、名称相近但属于不同对象、时间或角色信息缺失，以及资料只提供间接线索等情况。
+
+对象匹配分别统计正确匹配、错误合并和遗漏；关系发现统计候选关系的准确率、召回率、类型和角色错误，并检查出处能否定位以及材料是否支持该表述。对于需要排序的候选，记录前若干项中是否出现正确对象。实验还记录处理时间、模型调用次数、失败或无结果的情况，以及研究者核对和修订候选所花费的时间。
+
+评价将区分字段规则直接建立的联系、模型从跨字段信息或文本中补充的候选，并比较智能体多步检索带来的结果与成本。若某种方法召回更多候选但也增加错误，分析将同时呈现两方面结果，并结合错误发生的材料类型和审核过程解释。
+
+\subsection*{4.4　研究者资料整理的任务实验}
+\addcontentsline{toc}{subsection}{4.4　研究者资料整理的任务实验}
+
+研究者任务实验关注从材料到可核查网络的完整过程。参与者拟包括科技史、数字人文及相关领域的研究人员和研究生。实验使用两组内容和难度相近的材料，比较人工整理与自动关联辅助整理：人工条件中，参与者阅读材料并在相同编辑器中创建对象和关系；辅助条件中，系统额外提供依据字段及文本生成的候选，参与者负责检查、修改、补充或拒绝。
+
+两种条件使用相同的类型定义、资料范围、来源定位要求和最终提交方式。材料与条件的对应顺序进行平衡，参与者在正式计时前有相当的熟悉时间。实验记录从阅读资料、录入、等待候选、审核到完成修订的总时间，并分别记录各环节耗时。最终结果由领域人员依据事先制定的规则检查，统计遗漏关系、错误关系、错误合并、角色混淆及出处不符。
+
+本项实验考察自动关联对研究者工作量和最终记录质量的影响。例如，系统可能帮助使用者发现分散在两份资料中的共同人物，也可能因称谓相似而提出错误匹配。研究将结合操作记录和事后访谈，分析参与者采纳或修改候选的原因，以及来源提示对发现问题的作用。
+
+\subsection*{4.5　学习者探索与理解的任务实验}
+\addcontentsline{toc}{subsection}{4.5　学习者探索与理解的任务实验}
+
+学习者任务实验考察使用者对专题脉络的理解，以及从概括性联系进入具体案例的过程。参与者拟包括对科技史有学习需求、具备基本文献阅读能力的成年学习者。研究在实验前记录其相关背景和对网络图的使用经验，准备难度相近的专题任务，避免参与者在不同条件下重复回答同一问题。
+
+实验拟比较三种工作方式：使用相同资料和整理表格进行检索；使用能够缩放、选择对象和访问来源的普通关系网络；使用本研究的多粒度网络、上下文保持和来源联动界面。三种条件提供等量的背景说明和来源入口，普通网络与多粒度网络使用同一批对象及关系。文献与表格条件反映资料组织方式的整体差异，两个网络条件用于比较不同探索界面。
+
+任务包括：从概览找到某类仪器与相关研究活动；比较两条技术或知识发展线索；从概括性关系进入具体通信或文献，并说明材料能够支持的联系。评价记录任务完成情况、回答中的对象和关系是否正确、出处定位、完成时间及返回目标的操作。参与者还将简要说明自己的理解过程，并在任务结束后评价信息密度、迷失感和操作负担。
+
+研究计划结合任务需要采用NASA任务负荷指数（NASA-TLX）和系统可用性量表（SUS），分别收集主观负荷与整体可用性评价\cite{hart1988,brooke1996}。问卷与任务表现共同分析，访谈用于解释参与者选择线索和理解关系的过程。
+
+系统为学习者提供主题之间的联系与具体依据的入口。实验将比较这些任务中的实际表现，同时分析界面带来的阅读和操作负担。短时任务结果用于评价本次探索和理解，长期学习效果需要另行测量。
+
+\subsection*{4.6　交互机制与系统性能评价}
+\addcontentsline{toc}{subsection}{4.6　交互机制与系统性能评价}
+
+为识别多尺度界面中各项设计的作用，研究将在同一工作空间内开展两类比较。第一类比较一次显示全部相关对象与按焦点逐步展开；第二类比较展开时保留已有位置与重新布局。每次只改变所考察的展示方式，资料、任务、来源查看、操作设备及其他界面功能保持一致。研究记录关系识别、返回目标、任务完成时间、遮挡和使用者的操作过程。
+
+任务实验拟采用被试内设计，使同一参与者体验多个条件；通过平衡条件顺序和材料分配，减少学习顺序的影响。研究者和学习者分别报告结果，并在分析中说明其经验差异。正式样本量将根据先导实验的任务变异、预期效应和实际招募条件确定；可先以每类使用者约12—20人为招募目标，再评估统计分析能够支持的结论范围。样本规模有限时，研究将充分呈现个体差异、配对结果和访谈发现。
+
+工程评价覆盖字段校验、对象引用、多角色关系、自动关联记录、视图投影、撤销恢复和数据包交换。性能测试采用不同规模及连接密度的合成网络，结合真实案例分别测量数据读取、候选生成、投影、布局、画布绘制和操作响应。测试记录设备、浏览器、数据规模、可见对象数量、重复次数及耗时分布；浏览器交互表现与独立计算耗时分别报告。
+
+\section*{第5章　预期成果、关键难点与可行性}
+\addcontentsline{toc}{section}{第5章　预期成果、关键难点与可行性}
+
+\subsection*{5.1　预期成果与研究贡献}
+\addcontentsline{toc}{subsection}{5.1　预期成果与研究贡献}
+
+本研究拟形成一套可配置的知识对象与关系表示方法、一个支持自动关联和多粒度探索的知识工作空间，以及两个可追溯来源的科技史案例。系统应支持研究者定义结构、整理资料、处理关联候选和发布专题视图，也应支持学习者从概览进入具体活动和来源。
+
+论文拟重点讨论两项研究贡献。第一项是面向不同专题的可扩展知识组织与关联流程：研究对象、字段和关系由领域材料确定，系统结合明确引用、字段匹配及模型生成发现联系，并保留依据与用户修订。第二项是面向研究与学习的多尺度交互：系统围绕两类使用者的任务组织概览、专题细节和来源查看，并通过对照实验分析不同设计选择的效果。
+
+研究还将形成自动关联评价材料、使用者任务和工程测试记录。通过比较规则、模型和智能体的表现，论文将说明不同方式能够处理的联系、错误类型和人工审核成本。实验结果也将用于解释系统适合哪些任务，以及哪些工作仍需要研究者投入更多判断。
+
+\subsection*{5.2　关键难点及拟采取的措施}
+\addcontentsline{toc}{subsection}{5.2　关键难点及拟采取的措施}
+
+\textbf{不同专题的字段含义与关系角色。} 用户可以自由命名字段，但程序不能只凭字段名称确定其含义。研究将允许用户为字段指定数据类型、引用目标、角色和文字说明；当含义不清楚时，系统提供候选映射并请用户确认。两个案例分别检验类型扩展、字段映射和跨专题引用，分析通用结构能够覆盖的材料以及需要进一步调整的情况。
+
+\textbf{自动发现联系时的歧义。} 同一对象可能有多个名称，不同对象也可能使用相似称谓；文献中的共同出现还可能表示多种关系。研究将把对象匹配与关系发现分开处理，结合字段、时间和上下文生成候选，并展示依据。通过包含重名、缺失信息和跨文献线索的评价集，比较规则、模型与智能体的准确性、覆盖和审核成本。
+
+\textbf{多粒度展示中的信息密度与上下文。} 展开细节可以提供更多证据，却可能遮挡已有关系；保持位置有利于使用者识别熟悉对象，也可能限制布局调整。研究将围绕同一批资料比较展开和布局策略，测量关系识别、返回操作与阅读负担，再根据任务和规模选择视图规则。
+
+\textbf{研究与学习两类任务的协调。} 研究者需要编辑细节和核查出处，学习者则需要清晰的背景和可理解的导航。研究将共享底层对象、关系和来源，同时为两类任务设计不同入口；访谈和任务实验分别开展，避免用某一类使用者的表现替代另一类评价。
+
+\subsection*{5.3　研究可行性与工作范围}
+\addcontentsline{toc}{subsection}{5.3　研究可行性与工作范围}
+
+课题所需的对象与关系建模、图形投影、浏览器交互和模型调用均有现有技术可供实现。研究将以已有的通用软件模块为基础，逐步完成类型配置、数据编辑、自动关联、视图生成和来源查看；各模块通过明确的数据接口衔接，便于单独测试和替换。
+
+科技史材料方面，望远镜专题可以结合已发表研究与档案目录，技术转移案例可以使用已出版专著中的分析与图示作为建模依据\cite{bedini1966,royala5,sun2014}。研究初期需要与领域人员共同确定可使用材料、关系表述和评价任务。自动关联先从已有结构化字段及可定位的文本片段开展，再逐步比较模型和智能体处理跨材料联系的能力。
+
+本研究以一个主要专题和一个不同结构的验证案例组织系统设计与实验；通用能力通过新增字段、类型和视图的任务检验。更大范围的专题扩充可以依托同一结构继续开展，其资料整理和领域审核按照研究者的实际需要推进。
+
+\section*{第6章　已有工作与研究进度安排}
+\addcontentsline{toc}{section}{第6章　已有工作与研究进度安排}
+
+\subsection*{6.1　已有工作与预研进展}
+\addcontentsline{toc}{subsection}{6.1　已有工作与预研进展}
+
+（本节待第一阶段工作完成后补充。）
+
+\subsection*{6.2　研究进度安排}
+\addcontentsline{toc}{subsection}{6.2　研究进度安排}
+
+以下按照约一年的周期安排，具体起止时间根据培养计划和资料获取情况调整。
+
+\begingroup\small
+\begin{longtable}{>{\raggedright\arraybackslash}p{.17\textwidth}>{\raggedright\arraybackslash}p{.38\textwidth}>{\raggedright\arraybackslash}p{.35\textwidth}}
+\toprule
+阶段 & 主要工作 & 阶段成果 \\
+\midrule
+\endfirsthead
+\toprule
+阶段 & 主要工作 & 阶段成果 \\
+\midrule
+\endhead
+第1—2个月 & 调研科技史、知识组织和交互研究；访谈两类潜在使用者；选择案例材料 & 需求分析、文献清单、案例范围与评价初案 \\
+第2—4个月 & 整理望远镜专题及技术转移案例；配置对象、字段、关系与来源；开展领域评议 & 案例数据初版、类型与字段定义、参考答案草案 \\
+第3—6个月 & 完成编辑、类型配置、数据保存与基础视图；实现显式引用和字段匹配 & 可运行的基础工作空间、工程测试记录 \\
+第5—8个月 & 接入模型候选生成，探索智能体多步关联；实现审核、回滚和来源查看 & 自动关联原型、候选记录及独立评价材料 \\
+第7—10个月 & 完善多尺度投影与交互；进行先导测试、研究者和学习者任务实验 & 交互原型、任务数据、实验记录与访谈材料 \\
+第10—12个月 & 完成关联方法对照、工程与性能测试；整理结果并撰写论文 & 实验分析、系统演示、论文和答辩材料 \\
+\bottomrule
+\end{longtable}
+\endgroup
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{参考文献}
+\begingroup\raggedright
+\begin{thebibliography}{99}
+
+\bibitem{sun2014} 孙烈. 德国克虏伯与晚清火炮：贸易与仿制模式下的技术转移[M]. 济南：山东教育出版社，2014：306，314，317.
+
+\bibitem{vanhelden1977} van Helden A. The Invention of the Telescope[J]. Transactions of the American Philosophical Society, 1977, 67(4): 1--67.
+
+\bibitem{bedini1966} Bedini S A. Lens Making for Scientific Instrumentation in the Seventeenth Century[J]. Applied Optics, 1966, 5(5): 687--694. \href{https://doi.org/10.1364/AO.5.000687}{DOI: 10.1364/AO.5.000687}.
+
+\bibitem{royala5} The Royal Society. Letter from Adrian Auzout to Henry Oldenburg, 22 June 1665[EB/OL]. \href{https://makingscience.royalsociety.org/items/el_a_5/letter-from-adrian-auzout-to-henry-oldenburg-dated-at-paris}{Science in the Making}.
+
+\bibitem{royala14} The Royal Society. Letter from Adrian Auzout to Henry Oldenburg, 18 May 1666[EB/OL]. \href{https://makingscience.royalsociety.org/items/el_a_14/letter-from-adrian-auzout-to-henry-oldenburg-dated-at-paris}{Science in the Making}.
+
+\bibitem{novak2006} Novak J D, Cañas A J. The origins of the concept mapping tool and the continuing evolution of the tool[J]. Information Visualization, 2006, 5(3): 175--184. \href{https://doi.org/10.1057/palgrave.ivs.9500126}{DOI: 10.1057/palgrave.ivs.9500126}.
+
+\bibitem{shreiner2019} Shreiner T L. Students' use of data visualizations in historical reasoning: A think-aloud investigation with elementary, middle, and high school students[J]. The Journal of Social Studies Research, 2019, 43(4): 389--404. \href{https://doi.org/10.1016/j.jssr.2018.11.001}{DOI: 10.1016/j.jssr.2018.11.001}.
+
+\bibitem{chen2026} Chen X, Zhang Y, Zheng W, et al. How Historians Use Visualization: A Corpus-Driven Mixed-Methods Study[J]. Computer Graphics Forum, 2026, 45(3). \href{https://doi.org/10.1111/cgf.70468}{DOI: 10.1111/cgf.70468}.
+
+\bibitem{lalli2020} Lalli R, Wintergrün D. Toward a computational history of science: the dynamics of socio-epistemic networks and the renaissance of general relativity[C]. Proceedings of the 39th Annual Conference of the Italian Society for the History of Physics and Astronomy, 2020: 253--265. \href{https://doi.org/10.12871/978883339402237}{DOI: 10.12871/978883339402237}.
+
+\bibitem{zamani2020} Zamani M, Tejedor A, Vogl M, et al. Evolution and transformation of early modern cosmological knowledge: a network study[J]. Scientific Reports, 2020, 10: 19822. \href{https://doi.org/10.1038/s41598-020-76916-3}{DOI: 10.1038/s41598-020-76916-3}.
+
+\bibitem{debruyne2022} Debruyne C, Munnelly G, Kilgallon L, et al. Creating a Knowledge Graph for Ireland's Lost History: Knowledge Engineering and Curation in the Beyond 2022 Project[J]. ACM Journal on Computing and Cultural Heritage, 2022, 15(2): 25. \href{https://doi.org/10.1145/3474829}{DOI: 10.1145/3474829}.
+
+\bibitem{alassi2026} Alassi S. Mapping historical diaries into knowledge graphs: a multi-granular approach[J]. International Journal of Digital Humanities, 2026, 8: 25--49. \href{https://doi.org/10.1007/s42803-026-00119-x}{DOI: 10.1007/s42803-026-00119-x}.
+
+\bibitem{burrows2023} Burrows T. Reproducibility, verifiability, and computational historical research[J]. International Journal of Digital Humanities, 2023, 5: 283--298. \href{https://doi.org/10.1007/s42803-023-00068-9}{DOI: 10.1007/s42803-023-00068-9}.
+
+\bibitem{conroy2024} Conroy M, Gillmann C, Harvey F, et al. Uncertainty in humanities network visualization[J]. Frontiers in Communication, 2024, 8: 1305137. \href{https://doi.org/10.3389/fcomm.2023.1305137}{DOI: 10.3389/fcomm.2023.1305137}.
+
+\bibitem{cidoc} CIDOC CRM Special Interest Group. Definition of the CIDOC Conceptual Reference Model: version 7.1.3[EB/OL]. \href{https://www.cidoc-crm.org/sites/default/files/cidoc_crm_version_7.1.3.pdf}{CIDOC CRM}.
+
+\bibitem{prov} Lebo T, Sahoo S, McGuinness D, eds. PROV-O: The PROV Ontology[S/OL]. W3C Recommendation, 2013. \href{https://www.w3.org/TR/prov-o/}{https://www.w3.org/TR/prov-o/}.
+
+\bibitem{gephi2009} Bastian M, Heymann S, Jacomy M. Gephi: An Open Source Software for Exploring and Manipulating Networks[C]. Proceedings of the International AAAI Conference on Web and Social Media, 2009, 3(1): 361--362. \href{https://doi.org/10.1609/icwsm.v3i1.13937}{DOI: 10.1609/icwsm.v3i1.13937}.
+
+\bibitem{palladio} Stanford Humanities + Design. Palladio[EB/OL]. \href{https://digitalhumanities.stanford.edu/palladio/}{https://digitalhumanities.stanford.edu/palladio/}.
+
+\bibitem{nodegoat} nodegoat. A web-based research environment for the humanities[EB/OL]. \href{https://nodegoat.net/home}{https://nodegoat.net/home}.
+
+\bibitem{windhager2019} Windhager F, Federico P, Schreder G, et al. Visualization of Cultural Heritage Collection Data: State of the Art and Future Challenges[J]. IEEE Transactions on Visualization and Computer Graphics, 2019, 25(6): 2311--2330. \href{https://doi.org/10.1109/TVCG.2018.2830759}{DOI: 10.1109/TVCG.2018.2830759}.
+
+\bibitem{vegalite2017} Satyanarayan A, Moritz D, Wongsuphasawat K, et al. Vega-Lite: A Grammar of Interactive Graphics[J]. IEEE Transactions on Visualization and Computer Graphics, 2017, 23(1): 341--350. \href{https://doi.org/10.1109/TVCG.2016.2599030}{DOI: 10.1109/TVCG.2016.2599030}.
+
+\bibitem{shneiderman1996} Shneiderman B. The Eyes Have It: A Task by Data Type Taxonomy for Information Visualizations[C]. Proceedings of the 1996 IEEE Symposium on Visual Languages, 1996: 336--343. \href{https://hci.stanford.edu/courses/cs448b/papers/shneiderman96eyes.pdf}{论文原文}.
+
+\bibitem{bederson1994} Bederson B B, Hollan J D. Pad++: a zooming graphical interface for exploring alternate interface physics[C]. Proceedings of the 7th Annual ACM Symposium on User Interface Software and Technology, 1994: 17--26. \href{https://doi.org/10.1145/192426.192435}{DOI: 10.1145/192426.192435}.
+
+\bibitem{fish2023} Hönig R, Chen J, El-Assady M. FishLense: Multi-scale interactive analysis of large knowledge graphs[C]. IEEE VAST Challenge, 2023. \href{https://ieeevis.b-cdn.net/vis_2023/pdfs/a-vast-challenge-1006.pdf}{论文原文}.
+
+\bibitem{wang2025} Wang J, Shu X, Bach B, Hinrichs U. Visualization Atlases: Explaining and Exploring Complex Topics through Data, Visualization, and Narration[J]. IEEE Transactions on Visualization and Computer Graphics, 2025, 31(1): 437--447. \href{https://doi.org/10.1109/TVCG.2024.3456311}{DOI: 10.1109/TVCG.2024.3456311}.
+
+\bibitem{furnas1986} Furnas G W. Generalized Fisheye Views[C]. Proceedings of the SIGCHI Conference on Human Factors in Computing Systems, 1986: 16--23. \href{https://doi.org/10.1145/22339.22342}{DOI: 10.1145/22339.22342}.
+
+\bibitem{cockburn2009} Cockburn A, Karlson A, Bederson B B. A Review of Overview+Detail, Zooming, and Focus+Context Interfaces[J]. ACM Computing Surveys, 2009, 41(1): 1--31. \href{https://doi.org/10.1145/1456650.1456652}{DOI: 10.1145/1456650.1456652}.
+
+\bibitem{archambault2011} Archambault D, Purchase H C, Pinaud B. Animation, Small Multiples, and the Effect of Mental Map Preservation in Dynamic Graphs[J]. IEEE Transactions on Visualization and Computer Graphics, 2011, 17(4): 539--552. \href{https://doi.org/10.1109/TVCG.2010.78}{DOI: 10.1109/TVCG.2010.78}.
+
+\bibitem{fellegi1969} Fellegi I P, Sunter A B. A Theory for Record Linkage[J]. Journal of the American Statistical Association, 1969, 64(328): 1183--1210. \href{https://doi.org/10.1080/01621459.1969.10501049}{DOI: 10.1080/01621459.1969.10501049}.
+
+\bibitem{edc2024} Zhang B, Soh H. Extract, Define, Canonicalize: An LLM-based Framework for Knowledge Graph Construction[C]. Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing, 2024: 9820--9836. \href{https://doi.org/10.18653/v1/2024.emnlp-main.548}{DOI: 10.18653/v1/2024.emnlp-main.548}.
+
+\bibitem{itext2024} Lairgi Y, Moncla L, Cazabet R, et al. iText2KG: Incremental Knowledge Graphs Construction Using Large Language Models[EB/OL]. arXiv:2409.03284, 2024. \href{https://arxiv.org/abs/2409.03284}{https://arxiv.org/abs/2409.03284}.
+
+\bibitem{boscariol2025} Boscariol M, Bulla L, Draetta L, et al. Evaluation of LLMs on Long-tail Entity Linking in Historical Documents[EB/OL]. arXiv:2505.03473, 2025. \href{https://arxiv.org/abs/2505.03473}{https://arxiv.org/abs/2505.03473}.
+
+\bibitem{an2026} An B. An Evidence-Centric Knowledge Management System for Humanities Research Powered by Multimodal Large Language Models[J]. Systems, 2026, 14(5): 552. \href{https://doi.org/10.3390/systems14050552}{DOI: 10.3390/systems14050552}.
+
+\bibitem{amershi2019} Amershi S, Weld D, Vorvoreanu M, et al. Guidelines for Human-AI Interaction[C]. Proceedings of the 2019 CHI Conference on Human Factors in Computing Systems, 2019: 1--13. \href{https://doi.org/10.1145/3290605.3300233}{DOI: 10.1145/3290605.3300233}.
+
+\bibitem{munzner2009} Munzner T. A Nested Model for Visualization Design and Validation[J]. IEEE Transactions on Visualization and Computer Graphics, 2009, 15(6): 921--928. \href{https://doi.org/10.1109/TVCG.2009.111}{DOI: 10.1109/TVCG.2009.111}.
+
+\bibitem{sedlmair2012} Sedlmair M, Meyer M, Munzner T. Design Study Methodology: Reflections from the Trenches and the Stacks[J]. IEEE Transactions on Visualization and Computer Graphics, 2012, 18(12): 2431--2440. \href{https://doi.org/10.1109/TVCG.2012.213}{DOI: 10.1109/TVCG.2012.213}.
+
+\bibitem{brehmer2013} Brehmer M, Munzner T. A Multi-Level Typology of Abstract Visualization Tasks[J]. IEEE Transactions on Visualization and Computer Graphics, 2013, 19(12): 2376--2385. \href{https://www.cs.ubc.ca/labs/imager/tr/2013/MultiLevelTaskTypology/}{作者页面}.
+
+\bibitem{hart1988} Hart S G, Staveland L E. Development of NASA-TLX (Task Load Index): Results of Empirical and Theoretical Research[M]//Hancock P A, Meshkati N, eds. Human Mental Workload. Amsterdam: North-Holland, 1988: 139--183. \href{https://doi.org/10.1016/S0166-4115(08)62386-9}{DOI: 10.1016/S0166-4115(08)62386-9}.
+
+\bibitem{brooke1996} Brooke J. SUS: A "Quick and Dirty" Usability Scale[M]//Jordan P W, Thomas B, Weerdmeester B A, et al., eds. Usability Evaluation in Industry. London: Taylor \& Francis, 1996: 189--194.
+
+\end{thebibliography}
+\endgroup
+\end{document}

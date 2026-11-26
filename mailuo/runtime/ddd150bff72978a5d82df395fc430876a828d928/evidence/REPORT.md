@@ -1,0 +1,12 @@
+# ddd150b 固定产物与运行核对
+
+- 本地 mailuo 主线通过带期望旧值的 update-ref 从 e1ec1ca12467a6ad4807bb093ba8c6e7c969d611 快进到 ddd150bff72978a5d82df395fc430876a828d928。操作前确认开发树同 HEAD、父提交为 e1ec1ca、跟踪与暂存干净、主线未被任何工作树检出且祖先关系成立；操作后确认主线和开发树 HEAD 均为 ddd150b。未推送或更改其他分支。
+- mailuo/sw Git 树 9eed46cacb447946c0ee2f666f641e308be0bb08；git archive 导出到 D:/Grad/mailuo/_work/production-ddd150b-20261126，673 个文件逐一重新计算 Git blob 与提交吻合。清单 evidence/source-files.json。构建只读使用 D:/Grad/mailuo/_work/editor-combined-candidate-20261124/mailuo/sw/node_modules 的 junction；未安装或更改依赖。构建目录、TypeScript 输出及 Vite cache 隔离。
+- Node v24.22.3；清空 MAILUO_SHARED_WORKSPACE。依次运行 node node_modules/typescript/bin/tsc -p tsconfig.build.json、node node_modules/typescript/bin/tsc --noEmit -p apps/web-react/tsconfig.json、node node_modules/vite/bin/vite.js build apps/web-react --config release-vite.config.mjs --configLoader runner --outDir D:/Grad/mailuo/runtime/ddd150bff72978a5d82df395fc430876a828d928/site，全部通过。见 build-core.log、typecheck-web.log、build-web.log；Vite 保留动态导入分析、chunk 大小提示。
+- 固定产物 D:/Grad/mailuo/runtime/ddd150bff72978a5d82df395fc430876a828d928/site；manifest.json SHA-256 fd79045f946cdbf770d8ca8fa8d9ade5ec436e5527ea0ae3bbaef325717fb936，记录 4 个文件各自字节长度及 SHA-256。site 未启用共享实验中间件。
+- 核实 5179 未监听后，以隐藏窗口启动 C:/Users/UID06604/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe -m http.server 5179 --bind 127.0.0.1 --directory D:/Grad/mailuo/runtime/ddd150bff72978a5d82df395fc430876a828d928/site，PID 23000；工作目录为本 evidence 目录。启动信息和日志见 server.json、server.out.log、server.err.log。http://127.0.0.1:5179/ 保持运行。
+- http-verification.json 对全部 4 文件核对磁盘和 HTTP 状态、长度、SHA-256 和 MIME，全部通过；/src/App.tsx 返回 404。
+- production-book.log 与 production-book/ 为新生产服务的无头浏览器实际界面冒烟：书页案例副本 SHA-256 4e271a62cc47cea282d0932073a4afc368c0b5231363c795bfc12997e29582b4，先纵 0 后横 35，未补齐时工作区/历史未改，补齐 (35,0) 一次历史、旧草稿消失，一次撤销和重做，下载并在新浏览器上下文通过产品入口打开，工作区及非工作区资源逐项一致。案例为书页研究叙述，不称原始档案。使用模拟 filechooser、Edge headless/SwiftShader；没有验证原生系统选择器、真实文件句柄或真实 GPU。这是生产开发冒烟，不称为新的独立生产验收。
+- 本轮构建与冒烟首次运行通过。先前独立复验报告位于 D:/Grad/mailuo/_work/qa-history-architecture-e7c4aff-20261125/mailuo/sw/evidence/position-pair-independent-ddd-20261126/REPORT.md；原案例与独立验收树未修改。
+- 原 5178 PID 8732 指向 e1ec1ca 固定产物，5176 PID 20672 指向 fa93134 固定产物；均未停止或修改。先前 5176 停止/切换操作被自动审核拒绝，原文 rejected: blocked by policy，本轮未重试。5178 与 5179 不同 origin，浏览器缓存和未保存状态不共享；应先从 5178 的项目文件保存或下载，再到 5179 首页打开该项目文件。项目文件不迁移浏览器中的活跃撤销历史。
+- 当前环境显示文件系统不受限且审批 never；会话实际模型与推理强度未独立核实。跟踪及暂存干净，仅原 evidence 未跟踪。未创建 Git 工作树或修改用户浏览器 profile。

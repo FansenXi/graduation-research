@@ -1,5 +1,7 @@
 # 脉络项目仪表盘
 
+> 本文件保留 2026-11-23 的阶段记录；当前主线、运行版和验收状态以[项目状态](PROJECT_STATUS.md)为准。
+
 更新于 2026-11-23。当前工作以可上手的多层网络编辑展示器为目标，完成基础操作、项目保存与独立验收后再冻结 v1.0。集成候选为 [PR #80](https://github.com/FansenXi/graduation-research/pull/80)，最终合入链还包括 [PR #36](https://github.com/FansenXi/graduation-research/pull/36)；当前没有正式冻结或发布。
 
 本工作树从本地 `d72f90a` 继续，该提交包含 [#125](https://github.com/FansenXi/graduation-research/pull/125) 的项目迁移及 [#126](https://github.com/FansenXi/graduation-research/pull/126) 的部分统一历史候选。它们尚未完成独立整体验收；以下既有记录属于各自注明版本的证据，不代表本工作树的全部行为已通过。

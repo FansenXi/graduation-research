@@ -1,0 +1,5 @@
+INPUT 5191e82b943d53da6d915d68f23a8113807fe5a41d438bea67c2a7ba59f52d01
+PASS clear x has no workspace/history write
+PASS y=5 with x empty has no workspace/history write
+OBSERVED {"published":false,"inputs":{"x":"35","y":"5"},"position":{"x":35,"y":0},"pastBefore":0,"pastAfter":0,"futureBefore":0,"futureAfter":0,"pending":1,"downloadEnabled":false}
+FAIL expected (35,5) once, no pending draft, download enabled

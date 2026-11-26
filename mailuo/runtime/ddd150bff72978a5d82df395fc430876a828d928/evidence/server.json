@@ -1,0 +1,16 @@
+{
+  "python": "C:/Users/UID06604/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe",
+  "pid": 23000,
+  "site": "D:/Grad/mailuo/runtime/ddd150bff72978a5d82df395fc430876a828d928/site",
+  "port": 5179,
+  "arguments": [
+    "-m",
+    "http.server",
+    "5179",
+    "--bind",
+    "127.0.0.1",
+    "--directory",
+    "D:/Grad/mailuo/runtime/ddd150bff72978a5d82df395fc430876a828d928/site"
+  ],
+  "workingDirectory": "D:/Grad/mailuo/runtime/ddd150bff72978a5d82df395fc430876a828d928/evidence"
+}

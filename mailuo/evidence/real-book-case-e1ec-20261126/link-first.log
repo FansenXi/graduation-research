@@ -1,0 +1,8 @@
+PASS checkpoint opened from product entry, full workspace equal
+TYPE {"id":"relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612","label":"授予总代理权","version":1,"roles":{"source":{"min":1,"max":1,"allowedTypes":[],"label":"授予者"},"target":{"min":1,"max":1,"allowedTypes":[],"label":"总代理"}},"fields":[{"id":"field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e","label":"依据文献","dataType":"source-reference"},{"id":"field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a","label":"书页记载","dataType":"text"}]}
+LINK {"relation":{"id":"user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30","typeId":"relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612","schemaVersion":1,"roles":{"source":["user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"],"target":["user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"]},"fields":{},"revision":1},"display":{"id":"relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7","relationId":"user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30","layerId":"layer:420d3202-6232-4293-a556-bb0e42825602","branches":[{"id":"branch:94cb3f80-4323-47e0-afdf-69041d1c21cc","role":"source","participantId":"user:eef67133-c067-4ab0-99b2-8a1a7e0329cd","nodeDisplayId":"node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"},{"id":"branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3","role":"target","participantId":"user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28","nodeDisplayId":"node:5124978d-5318-403c-8523-8f5017a47b14"}]}}
+FAIL stage=relation-source locator.blur: Timeout 20000ms exceeded.
+Call log:
+  - waiting for getByRole('complementary', { name: '研究编辑器' }).getByLabel('书页记载', { exact: true })
+
+    at D:\Grad\mailuo\_work\qa-history-architecture-e7c4aff-20261125\mailuo\sw\evidence\real-book-case-e1ec-20261126\link-case.cjs:9:372

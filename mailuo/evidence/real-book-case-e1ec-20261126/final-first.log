@@ -1,0 +1,5 @@
+FAIL stage=search-relation locator.inputValue: Timeout 20000ms exceeded.
+Call log:
+  - waiting for getByRole('complementary', { name: '研究编辑器' }).getByLabel('书页记载', { exact: true })
+
+    at D:\Grad\mailuo\_work\qa-history-architecture-e7c4aff-20261125\mailuo\sw\evidence\real-book-case-e1ec-20261126\final-case.cjs:3:536

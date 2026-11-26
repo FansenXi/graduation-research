@@ -1,0 +1,1 @@
+import {defineConfig,mergeConfig} from 'vite';import {fileURLToPath} from 'node:url';import original from '../../apps/web-react/vite.config.ts';export default defineConfig(async env=>mergeConfig(await original(env),{cacheDir:fileURLToPath(new URL('./vite-cache',import.meta.url))}));

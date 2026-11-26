@@ -1,0 +1,35 @@
+16:07:54 [vite] (inline) warning: 
+D:/Grad/mailuo/_work/production-ddd150b-20261126/mailuo/sw/apps/web-react/vite.config.ts
+44 |  export default defineConfig(async () => ({
+45 |    publicDir: false,
+46 |  ......store ? [(await import(new URL("../../tools/workspace-store-http.mjs", import.meta.url).href)).workspaceStorePl...
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+47 |    server: {
+48 |      fs: { allow: [path.resolve(dir, "../..")] },
+The above dynamic import cannot be analyzed by Vite.
+See https://github.com/rollup/plugins/tree/master/packages/dynamic-import-vars#limitations for supported dynamic import formats. If this is intended to be left as-is, you can use the /* @vite-ignore */ comment inside the import() call to suppress this warning.
+
+  Plugin: vite:import-analysis
+  File: D:/Grad/mailuo/_work/production-ddd150b-20261126/mailuo/sw/apps/web-react/vite.config.ts
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 227 modules transformed.
+
+(!) outDir D:\Grad\mailuo\runtime\ddd150bff72978a5d82df395fc430876a828d928\site is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+rendering chunks...
+[plugin vite:reporter] 
+(!) D:/Grad/mailuo/_work/production-ddd150b-20261126/mailuo/sw/apps/web-react/src/local-snapshots.ts is dynamically imported by D:/Grad/mailuo/_work/production-ddd150b-20261126/mailuo/sw/apps/web-react/src/workspace.ts but also statically imported by D:/Grad/mailuo/_work/production-ddd150b-20261126/mailuo/sw/apps/web-react/src/project-file-adapter.ts, D:/Grad/mailuo/_work/production-ddd150b-20261126/mailuo/sw/apps/web-react/src/project-service.ts, dynamic import will not move module into another chunk.
+
+computing gzip size...
+../../../../../../runtime/ddd150bff72978a5d82df395fc430876a828d928/site/index.html                           0.40 kB │ gzip:   0.31 kB
+../../../../../../runtime/ddd150bff72978a5d82df395fc430876a828d928/site/assets/index-9taiRo5X.css           32.41 kB │ gzip:   7.29 kB
+../../../../../../runtime/ddd150bff72978a5d82df395fc430876a828d928/site/assets/local-layout-DAii3hwE.js  1,475.70 kB │ gzip: 449.97 kB
+
+../../../../../../runtime/ddd150bff72978a5d82df395fc430876a828d928/site/assets/index-I2PmXNTW.js         2,365.88 kB │ gzip: 669.64 kB
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 11.33s

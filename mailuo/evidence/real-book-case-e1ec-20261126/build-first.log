@@ -1,0 +1,11 @@
+CREATED 满德商行
+CREATED 中国兵工厂
+CREATED 李鸿章
+EVIDENCE_LINK {"record":"user:eef67133-c067-4ab0-99b2-8a1a7e0329cd","source":"source:ce63d84c-b724-4088-b68c-3c5de02e634c"}
+LAYERS layer:420d3202-6232-4293-a556-bb0e42825602 layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d
+LOWER_DISPLAY 克虏伯
+LOWER_DISPLAY 满德商行
+LOWER_DISPLAY 中国兵工厂
+LOWER_DISPLAY 李鸿章
+CHECKPOINT saved 4111
+PASS records source literature layers and mapping {"upper":"layer:420d3202-6232-4293-a556-bb0e42825602","lower":"layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d","workspace":"workspace:47269751-4fb1-41fe-9771-ab99044b5c32","past":13}

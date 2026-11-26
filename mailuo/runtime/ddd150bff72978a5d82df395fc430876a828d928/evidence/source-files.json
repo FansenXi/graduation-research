@@ -1,0 +1,4044 @@
+{
+  "commit": "ddd150bff72978a5d82df395fc430876a828d928",
+  "tree": "9eed46cacb447946c0ee2f666f641e308be0bb08",
+  "files": [
+    {
+      "path": "mailuo/sw/ACCEPTANCE_STATUS.md",
+      "size": 2918,
+      "blob": "931e863ce0f9de6dca28aa882edc381a4c2addb5",
+      "sha256": "1d273cc4dcae043a51397138eece45c22e32c70f70bba627e270dbee47fddf49"
+    },
+    {
+      "path": "mailuo/sw/README.md",
+      "size": 8226,
+      "blob": "8399272902ae7093a1b713b13673e674dca1ea32",
+      "sha256": "572152534165f594f0b53fe921b454ae2a8780bb8989f803a69ca46be34777a3"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/PROJECT_FILE_CONTROLS.md",
+      "size": 8991,
+      "blob": "7c03a14802f931adb579e4f96270cf1a0c624453",
+      "sha256": "e08d2f122c5ab02550b04ab140cfb31cd23897f9438332249023fa3417f59cd2"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/citation-review.html",
+      "size": 281,
+      "blob": "616d5d00bdecc110e5cd6d5e0939faa138297e74",
+      "sha256": "509dd9b0edc62720a3fa48ebb0b836f0042075edecad55dec066487f3440c0cc"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/index.html",
+      "size": 305,
+      "blob": "f84945cb886b9f3e1860ca0cb2c0ff46cfc377bb",
+      "sha256": "da086240f99edf627fa25b874c318a8ecf55cc962311b1cbb1ab5ba649d8338d"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/motion-lab.html",
+      "size": 4623,
+      "blob": "4940d6161c3f0a3c1ec3a11418b7cae4f361f538",
+      "sha256": "712dbe18b3973fcb4a99f90ed9e3079533f6b7bbc0d6ec9a6514af9a8e65e0de"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/package.json",
+      "size": 506,
+      "blob": "8e7d5cb767c566fb759c842366d0e0370d434baf",
+      "sha256": "3f58d70e1229c59378667e64d0ea00b6a0bbf30adc4009017a43238283261900"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/data/organization/lineages.json",
+      "size": 1919,
+      "blob": "996576a6f7baa87192e8e868ce185ec5ad64c7f7",
+      "sha256": "58697f3f85c1969335050c6585b33be3289dbc72e876cf448a6293fcf4929dfe"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/data/records/macro-astronomy.jsonl",
+      "size": 3538,
+      "blob": "8c9c1212903fd5b83341c155a225a9632d1fc03e",
+      "sha256": "4622940a529b4588b353dedae50c260374a5035608ba971a66b424549da946a9"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/data/records/macro-experiment.jsonl",
+      "size": 2015,
+      "blob": "49eaf9b62c3012dc93cd0ccd29151c5b8d551e8a",
+      "sha256": "3023d44064363c923a6f8dde0e55727d264a26c5a99def58ff4e33928896b859"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/data/records/macro-math.jsonl",
+      "size": 7071,
+      "blob": "694fefeafe53f02dc68b1cb4970a885e11fd6ab3",
+      "sha256": "9a4f165295a4c2dfd997c156e0a28ad2a873715917e872cfae239af868504392"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/data/records/macro-mechanics.jsonl",
+      "size": 2405,
+      "blob": "fcb091c67f8e5f5c33c02769d8f176a9aa88e6c9",
+      "sha256": "141f873b2e7f508c4d5a8c364bd4b4e27556e609dad398ea3081d0c7c40dc45a"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/data/records/macro-optics.jsonl",
+      "size": 1558,
+      "blob": "5903713904b2701eafbcc4325ff256fd34a4ddb5",
+      "sha256": "b8707da92b241b4d2a293410df26fe6c9e17128fffae86bbcb6d9c2aa51c7b14"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/data/records/micro-optics.jsonl",
+      "size": 9501,
+      "blob": "7856315a36c4aa8035f48514a3e483a72ee25be4",
+      "sha256": "a8b132f6b80bfa6c3273459b686e1f78d56e45bae9b30f4d590f6382c4e8b43f"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/data/relations/all.jsonl",
+      "size": 45302,
+      "blob": "503b2e232663fed48aa29d0796296c838d80a81d",
+      "sha256": "80391770a15737886797169594313885f65a875fc3872a6fc4a75aaf1e7e6758"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/data/sources/all.jsonl",
+      "size": 2606,
+      "blob": "0c828e6d455fa94394003b45a56cb043db8ff8db",
+      "sha256": "f40af7a76bbde40317bcd414865d3b0a83b287f664f37a3284e0f88add7fa9e9"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/manifest.json",
+      "size": 1936,
+      "blob": "928babaf28a751369b50b82ee4dff7e56feca70d",
+      "sha256": "9348590370656c468bf398c0ea91a7e003a36ef36a2d39bfc7ea6dc7f963cb01"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/meta/record-index.json",
+      "size": 7078,
+      "blob": "fc9781621cac52092705df22a49d637a1ae2d071",
+      "sha256": "676f56abaa1b0de5712b37aaca2ba190bbb1cf54b9c2a334b53eff51159ef55f"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/schemas/history-types.json",
+      "size": 20914,
+      "blob": "ea422d5e330d030de25d9555e336edccdf8c13fc",
+      "sha256": "f3d27becbb8231607575a25fceb93d4d551299a581d22858ff2011bc2b3c097b"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-of-science/views/atlas-overview.json",
+      "size": 25015,
+      "blob": "0c022c7018beb45ecf2135c84217e24bb4077651",
+      "sha256": "f2b37d3ef906236aba223c3f8e75b55b4900700ba084dd5920f93899014329aa"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb01/bundle.json",
+      "size": 510,
+      "blob": "9b29b22602e66a17785de22d1861e0f5250ac1f7",
+      "sha256": "75d31c810e626bb2a8273eddb86ba441f8b328d798df7f2edb9abd0c8b1a92ec"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb01/records.jsonl",
+      "size": 1590,
+      "blob": "275935869efae6d1bdf1fd3af9ff92f9ace34769",
+      "sha256": "a5b7d3896b3880f5b6b9208843bd282f0b343d00a6dc5bd192939c7e826961b7"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb01/relations.jsonl",
+      "size": 2639,
+      "blob": "681a7da34dfca092631c6744c263bccb9ce765ac",
+      "sha256": "e4458453122ef0ec8be1333274365ea324e0e0b00db724defaffa9e6e0bf3d9a"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb02/bundle.json",
+      "size": 471,
+      "blob": "6a06a32b3e14d044656ec6e95bda035f9f5b19ec",
+      "sha256": "d2490c1e9d393889b9321c452e46121c6253a8dfe6df713371760cb20bec6e85"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb02/records.jsonl",
+      "size": 1249,
+      "blob": "2e211e25ce4a7e0c50723cb3fd812f455138a68b",
+      "sha256": "7d681cad98632166e29b3f972eadcc15f016620d9b7ed3afa8edaf0ac6e2745d"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb02/relations.jsonl",
+      "size": 1801,
+      "blob": "7389bb22e14de827d2e04009da54ec6d9e7f017a",
+      "sha256": "676ebc103c866c865432c67fa4c77ab36278e1974361df7635c30c546066b012"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb03/bundle.json",
+      "size": 512,
+      "blob": "d3fbfb0b3630b6dfd166b4b835d16618d2d51154",
+      "sha256": "2c9a23173457d1b6a02541895138bc5a5689295956c2bf84b6bb668f083ec0d6"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb03/records.jsonl",
+      "size": 1221,
+      "blob": "3d0cbc04701de6bf25891c1111b193141134a122",
+      "sha256": "b5c73371a918196702cb106ded99939240ad6a75cd8b00a3707ebfdaf0f44c12"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb03/relations.jsonl",
+      "size": 2535,
+      "blob": "10b0336b0c028ef781c5bf5804b424cbf0c69a3b",
+      "sha256": "8b1e08cb463ba4bf79eb20c1aa5c3560f37008cef4fa9fed860dd6a9ac5ebe1e"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb04/bundle.json",
+      "size": 684,
+      "blob": "703eae813aba3dc267a3a1efd04dfcc6ffadb59a",
+      "sha256": "c77c3b9321300134e0cc33b43f365cf8bc32afb1fd1521b01262e44d40c11b7e"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb04/records.jsonl",
+      "size": 2479,
+      "blob": "d505e84c940a1c8ba2a18d98b7e756f07f84b914",
+      "sha256": "a2129d1079e05ba7ba0921dc979506e3d542ce550aead35622a16bc1b794e3d5"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb04/relations.jsonl",
+      "size": 4414,
+      "blob": "379fbd9fc27220339899a4d09b97f9c585748a61",
+      "sha256": "b7fdcdc68e2b77ccafdb43b8e0681a95e2ec5a3f45e7e53addcd77e37db4de0a"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb05/bundle.json",
+      "size": 388,
+      "blob": "9e310d2a37a2f4005ef8bd4ba39e94f11838e131",
+      "sha256": "a44223bcafc3618b97737b5dc376e2c683bf0a668d79f6d627d0fc00c2825e58"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb05/records.jsonl",
+      "size": 714,
+      "blob": "115f8af3e31c276c7351f35c84a37aa5c82889e4",
+      "sha256": "b7a7b506487ee981c8032246e153a9961d7fea54db96bf1a677a97a618c1e544"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb05/relations.jsonl",
+      "size": 1840,
+      "blob": "b6f82b7b402e953c15ac55dac95b6f45807c0d47",
+      "sha256": "61ddd6bc5b7e809df97e151faed9eecf8a1363fc64db46719cc59374c16a1bd3"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb06/bundle.json",
+      "size": 471,
+      "blob": "0e92905fa2bee8d5424998cc28f444aa23c7d9cf",
+      "sha256": "39546e5a7f2d03d84de0a5fdf04449345e67e279bb243645a33c1014d3cb9e5a"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb06/records.jsonl",
+      "size": 1064,
+      "blob": "7f65fcf331086da7800fb80370d3a75ce7daf11b",
+      "sha256": "a1a6be1f39c899560c965f4ef0879cddc23b5cdcf4ac081445fd0d58f4225a89"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb06/relations.jsonl",
+      "size": 2383,
+      "blob": "27ac723ccce0073b789444fff868a7544bdfdcc6",
+      "sha256": "6e26b87bb2d8bc69b68768dce99fe89f60da098c3e3061cfd632906e430e07cb"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb07/bundle.json",
+      "size": 569,
+      "blob": "7ea398596b2120c44ae91f66fa4b145d67820ba9",
+      "sha256": "a678c35fc4f16ec3e73cc41e637b5ed0b091503b24f491e65877c901bcedc9a2"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb07/records.jsonl",
+      "size": 1571,
+      "blob": "e105dffd17b0ae90c2525837bc3651afb6c43525",
+      "sha256": "7ec41ef307d5f0164ed59504aaf3056b3a7a367a864b2227deccb7ce8805635c"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/mb07/relations.jsonl",
+      "size": 2835,
+      "blob": "1fb684c43aba9c1b96065a443a9f6dd576a057c3",
+      "sha256": "7d307be1fd9f879b3ded3dd23bd692857ab69e2e03fb4cb20b9b281eb17f15e8"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/research-activity/bundle.json",
+      "size": 606,
+      "blob": "56c9c00a0ae4e691fe0d79c6f93f1e44b96e759d",
+      "sha256": "857d3dcdf772918deda3d26c2cb610c151368860e7eca674fb18e10f23068cc2"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/research-activity/records.jsonl",
+      "size": 1420,
+      "blob": "f0fdc91431506691eca3125fb8ff713ceb565cd8",
+      "sha256": "9e013ed30017ed38c27de47a87c6873773b80f7cdbb1fe2086c3fed1955debee"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/bundles/research-activity/relations.jsonl",
+      "size": 1144,
+      "blob": "139ca06ec95f1ea4776aec76992b1378d9a669f4",
+      "sha256": "1758696b87d9bc2497f40dfe5d43b099b7cf8c12c5dbc758f9f4effa176571f1"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/contexts/telescope.json",
+      "size": 25575,
+      "blob": "2f14b8f59ad062cd8a037d52a255ab71aa94e137",
+      "sha256": "4112335d00a4987fb9b5770d0e025acdbb98a5b2b7a8cb716689ba92e8a88cd9"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/contexts/timekeeping.json",
+      "size": 28089,
+      "blob": "0f2a58928f1bda1193424f71965b6eca1c2fc66b",
+      "sha256": "226d5d13fb614ed18fd5c23d2352d3c2d40745c32fe2eef33a6674b517962345"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/contexts/tycho-kepler.json",
+      "size": 15755,
+      "blob": "cf27fd841a1fa53421ac39d11061885ef88c834b",
+      "sha256": "16513b2ba5ca47adb6731dc143c6c65fb9689e95abd8e274e93635ee1df9e460"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/records/macro-astronomy.jsonl",
+      "size": 3538,
+      "blob": "8c9c1212903fd5b83341c155a225a9632d1fc03e",
+      "sha256": "4622940a529b4588b353dedae50c260374a5035608ba971a66b424549da946a9"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/records/macro-experiment.jsonl",
+      "size": 2015,
+      "blob": "49eaf9b62c3012dc93cd0ccd29151c5b8d551e8a",
+      "sha256": "3023d44064363c923a6f8dde0e55727d264a26c5a99def58ff4e33928896b859"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/records/macro-math.jsonl",
+      "size": 7071,
+      "blob": "694fefeafe53f02dc68b1cb4970a885e11fd6ab3",
+      "sha256": "9a4f165295a4c2dfd997c156e0a28ad2a873715917e872cfae239af868504392"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/records/macro-mechanics.jsonl",
+      "size": 2405,
+      "blob": "fcb091c67f8e5f5c33c02769d8f176a9aa88e6c9",
+      "sha256": "141f873b2e7f508c4d5a8c364bd4b4e27556e609dad398ea3081d0c7c40dc45a"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/records/macro-optics.jsonl",
+      "size": 1558,
+      "blob": "5903713904b2701eafbcc4325ff256fd34a4ddb5",
+      "sha256": "b8707da92b241b4d2a293410df26fe6c9e17128fffae86bbcb6d9c2aa51c7b14"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/records/micro-optics.jsonl",
+      "size": 9501,
+      "blob": "7856315a36c4aa8035f48514a3e483a72ee25be4",
+      "sha256": "a8b132f6b80bfa6c3273459b686e1f78d56e45bae9b30f4d590f6382c4e8b43f"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/records/seed-macro.jsonl",
+      "size": 2336,
+      "blob": "eff6703ddc2ea38b4c5a3305bb666b62d044a382",
+      "sha256": "e46f2b6cfd879107cc94589290b72be168fd2753a4d91855ccbbedef93f5b3c3"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/relations/all.jsonl",
+      "size": 45302,
+      "blob": "503b2e232663fed48aa29d0796296c838d80a81d",
+      "sha256": "80391770a15737886797169594313885f65a875fc3872a6fc4a75aaf1e7e6758"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/relations/seed-macro.jsonl",
+      "size": 3480,
+      "blob": "e936ddce9547006c64c07dc8566e2de41673ab5f",
+      "sha256": "623e4522c66727f07b76b9a66d70237dfda4d6dd40735db197a9dd436fdba3f4"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/sources/all.jsonl",
+      "size": 2606,
+      "blob": "0c828e6d455fa94394003b45a56cb043db8ff8db",
+      "sha256": "f40af7a76bbde40317bcd414865d3b0a83b287f664f37a3284e0f88add7fa9e9"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/data/sources/seed-bibliography.jsonl",
+      "size": 2912,
+      "blob": "4c7e2d62d4ffe935a94537ef4b73fa42feb55be1",
+      "sha256": "076320af7f90df156341c2bea24cb8e48513de365ed0b20be07b03c345188524"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/manifest.json",
+      "size": 5544,
+      "blob": "45c490e96055b179111ec31b5664f8aacafdc81d",
+      "sha256": "f524e365c839d20585e5e458c6cdaf419316927485e1cd0b5e9a2c5e3ba5fa42"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/meta/record-index.json",
+      "size": 14837,
+      "blob": "26083b96a6d775c059982d0d30e76411ac90b39a",
+      "sha256": "eee0699cd95cdbadfdf36ef689dbe4f5954781ed7a21cccaf6bddb18d00f15e2"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/schemas/history-types.json",
+      "size": 21228,
+      "blob": "bcb4c9474e1c3c97e619153beeb5c56c742d300a",
+      "sha256": "49450138e3ea920c8b15a86e24926b507870999a2f11cf076f0f3d5c58aadf9f"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/packs/history-seed/views/atlas-overview.json",
+      "size": 60398,
+      "blob": "38c000a8f4663192241609a7a1dd2223d199a84f",
+      "sha256": "ecf4f3ee4a57fa4c6f238feb12d4bf21c2c600c7c5ec7c316118abb95babbb66"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/public/samples/citation-review-v2.json",
+      "size": 1362,
+      "blob": "0e997f3273a5006d2e6c931740e2d38746e1479e",
+      "sha256": "9e310249257ea832766f925b462be08213391e2b76e3516e6eaeb02c666a2518"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/spatial-bench.html",
+      "size": 2659,
+      "blob": "8de15eb8f8a6957acff9cfbee60e08c24e91f8c7",
+      "sha256": "eec8c2a05a6b9e292cf6a85cab4fed77e4881a20495187e9e710ea3ad4dc47f3"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/spatial.html",
+      "size": 319,
+      "blob": "e71c24b5588053fa605582a6e5a7e13315fe2c77",
+      "sha256": "340bdbe48e0d5961f41ef0d550d1a91a6d240460875fcd9969ecf271ec553022"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/App.tsx",
+      "size": 485923,
+      "blob": "142952a15f6c204886163fa6094183b24074fada",
+      "sha256": "9313267f66b52d534bde71423a12916392c26f6523cfda1400369a64228f49d8"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/AuthoredEdgeStylePanel.tsx",
+      "size": 24188,
+      "blob": "441f1e41839b4082ae1eef63030dee7b33f670e1",
+      "sha256": "8ca0339a0741d0ca4cbc1d271be81bd8ac07c582c7f8b092fab22072c85e3ca0"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/AuthoredLayerEditor.tsx",
+      "size": 40509,
+      "blob": "e60d6cb5f70ea898df2b1c2092f8a3fd149a7710",
+      "sha256": "7e41779d61ffd02909a973d2548c2458475bec2c3bd1bf79d4f60920b21dc88f"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/AuthoredNodeStylePanel.tsx",
+      "size": 27246,
+      "blob": "4a8587171de5ef3b463c408f40f165c665f68308",
+      "sha256": "fac335b027248794b731f9c37cb34a72b2b80e9539bf05f862c11b36b4c44dd0"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/AuthoringLayerList.css",
+      "size": 4273,
+      "blob": "58fcf2fb228c709e3ac5131a5a730c611dc70578",
+      "sha256": "ef54c2d5708eba345b034a2323e240e853bac9d6215b2ecdec15cdb7064b2c28"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/AuthoringLayerList.tsx",
+      "size": 6844,
+      "blob": "0d2f86d296eb8ba634388b87209fd6c41735ee20",
+      "sha256": "3a991a6494a66863e30e243c7f8f7b2d3dcfbdf9e2de2b45e61a75e073c387a0"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/AuthoringLayerListState.ts",
+      "size": 1418,
+      "blob": "d7f630451a5e02c97437405e461d96d8b344ce63",
+      "sha256": "ce98b16a91a829101fa8a96f79c93ecc12a7ae6ed19e16769a4db58922c7ef60"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/CanvasNodeNameEditor.css",
+      "size": 2021,
+      "blob": "eca9ffb66cca101cba4c33f1fbb605d459dbc8c1",
+      "sha256": "2855361c4ed75d67dbc1ad17b507327ba75128b021e1f6a271b6febba8fa917a"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/CanvasNodeNameEditor.tsx",
+      "size": 4496,
+      "blob": "84f44d4602fc06a54f3e0cefd0047cb4b00a2053",
+      "sha256": "ff062855002e21089e0050b63927f54cce58f838283a4e8fcd349a1e12e7768e"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/CitationEvidence.tsx",
+      "size": 14754,
+      "blob": "3b49951ed4475d2388c0bedb77cf676064df8038",
+      "sha256": "9261730a755896dde3bd635640fd53ecb478b7e8e83b6503318e418f90bf4986"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/CutPastePanel.tsx",
+      "size": 9136,
+      "blob": "1a2ef90be68ba8262a412f22d19d6c1830973632",
+      "sha256": "5245af05b82a2509551ae8e1a7ed77bee25760a9f509a865e474f72f3585b053"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/FieldDefinitionEditor.tsx",
+      "size": 2302,
+      "blob": "2fc8b440e81f284ff37294589c21b538497b17e3",
+      "sha256": "06ade43a1df675c73439805873353f9b2607710056a719ef1944f679deed3c1d"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/FieldLiterature.tsx",
+      "size": 3974,
+      "blob": "86100d235af0506e1742b9d83053008660be7179",
+      "sha256": "9b2b52c6b1995cef1a874de60222972d5b1005b6adf81fadc8ea828063068c63"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/InspectPanel.tsx",
+      "size": 7544,
+      "blob": "8b9ec6434f02f60db35447e62ec5a4d250c059e3",
+      "sha256": "a40a21d6772ca413f739c82d86f2f56cd2622af09c12dcb74547ecb2018f2b53"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/InstanceImportPanel.tsx",
+      "size": 2753,
+      "blob": "96da9ce5085ab95436258dbf72361a8cea3fa16c",
+      "sha256": "7fd70192fb65687275a8495eec872ddaa7deac060b1d0c7adb97aca0c2ba93c7"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/LayerCopyPanel.tsx",
+      "size": 12517,
+      "blob": "cac33ba7509083503acf69550a3eeae1cff74518",
+      "sha256": "02528f34f1e68bbcd96506150390e0eefc3e5274c8b4dbd2a6f299a6c6d4e041"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/LayerTransitionEditor.tsx",
+      "size": 4755,
+      "blob": "4fc75c06e87c7a093077e823c0d40f11da9ba779",
+      "sha256": "c318f9fdba4acfff7bc4d63e541efccfc3fd2a2f2aa4669f38db805089f6181e"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/LocalCheckpointMenu.tsx",
+      "size": 6328,
+      "blob": "5621194efd64137e9ebce99d43ee915223389965",
+      "sha256": "5d5ac8009473c6e66d7c05f91daa28a23c600a8342c43442dede834d5196a47d"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/ProjectFileControls.tsx",
+      "size": 19889,
+      "blob": "50a99f0b32afcc3b8748b62f90d19b83f1855b6b",
+      "sha256": "381d9e3430d9abe513dc10c8ca654ae69c7b87a27423ee538300e034eb93e582"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/RecordFusionPanel.tsx",
+      "size": 24879,
+      "blob": "62643414535376dd4601e68de3a4bffa5d911397",
+      "sha256": "d69435e8c7a052cd473f61803b888457c72c6ecbc4a14ce27c5a159bea62d522"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/RecordPositionPanel.tsx",
+      "size": 7101,
+      "blob": "404c915e6b81f14ea1b78968f7bf63e50349523e",
+      "sha256": "3ecb2006afdf0808799601bdb39bce2e0fceba0a750685246e9a0298c6bd3361"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/ReferenceSelect.tsx",
+      "size": 2667,
+      "blob": "92fe37636c83b83982cfe54c7c0d5e72c7047c94",
+      "sha256": "0e189e7e8a55641e6549ab82fd00fa63344a38889722905a7642bf2a688f4cd5"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/RelationDetails.tsx",
+      "size": 5102,
+      "blob": "72d5a0db3cae32de39fd9b5142b906e6f1bd6ac3",
+      "sha256": "3f626d125bd07f1cb4fd3bcde358f31448d4912b3b275155a3e392ff63e60f81"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/RelationSchemaPanel.tsx",
+      "size": 4113,
+      "blob": "3d03d4243b9fee18cc406ff7225819d23cc1b6a6",
+      "sha256": "e5c226c58f00dd53dac1b0ec01065340d481c2c0ce55cf3f113aef7a589c6aed"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/ResearchContextPanel.tsx",
+      "size": 60640,
+      "blob": "2d56951a13206f1f6c9ef12f9fb5c2fa58c8569d",
+      "sha256": "113f132ff0333d78178b4cbf5ebb8cee8f8e4245fd6bd097108798d0d9183465"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/SchemaImportPanel.tsx",
+      "size": 4115,
+      "blob": "61d90f9661e4519ece8753eabe290e00b25e9583",
+      "sha256": "8e9f0aa74642231f36c991471151a54e35175c7cfbd7dd285b6ed8c99bd872db"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/SharedCheckpointMenu.tsx",
+      "size": 3228,
+      "blob": "70d088545bff2138e87ec71412438f4cd7feac7b",
+      "sha256": "ba5e8f3a1f04c251843daa7e2a85d81614595dad68189147be938e3e0bef327f"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/SharedRelationReview.tsx",
+      "size": 3082,
+      "blob": "c8e77ac09461acb77f2ecbe162cbc6aacf3428d9",
+      "sha256": "4ec1701a57595e46b412bba1fc200b332d80dcaf7e4674aacf5a6d3cadcf475c"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/SourceVersionEditor.tsx",
+      "size": 4250,
+      "blob": "17fb7ad848c4e810b686123464b1f591eb400c88",
+      "sha256": "5bfdeb03d0be4fe71d1cb516da80a5b35cf319c346be5257c282c64859699a1a"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/VisibleRelationFinder.tsx",
+      "size": 1785,
+      "blob": "3f2e966f2835454945345cdd715603b7fbaad702",
+      "sha256": "8911d46c91c4db6a64920de05af2de19648ff352c8a1936cf82d9eae9469c5db"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/WorkspaceStart.tsx",
+      "size": 6498,
+      "blob": "48849e468b0ca52c694ebb5f098e130b73f8d0d8",
+      "sha256": "3ce4bb23e2576da2cd5692b567b8c139cfcc3bc0695a238c4229b3cf4649a02b"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/app-project-cache.ts",
+      "size": 5968,
+      "blob": "09092ff7afd2d11331a6c47a2fe6225d87b23d13",
+      "sha256": "2d3a82ef1d924249934e7ffd7cfa6e112b435ab077fc1b39ab03fe68d3cbea01"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/authored-canvas-edges.ts",
+      "size": 4390,
+      "blob": "9e707be0ad9feb811fa47ce56ab4c3c14225d8aa",
+      "sha256": "b6060f7701724fe6aa690b04d900e016bbf2fd8a5610545a937e1bc7792961ee"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/authored-canvas-nodes.ts",
+      "size": 1137,
+      "blob": "375bf7be7e502dfff201b0c0697e3a3419eff365",
+      "sha256": "f830e9aa442c1b9b163c37011e009079bab341a87d831de03bca39786b8137fa"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/authored-edge-geometry.ts",
+      "size": 2904,
+      "blob": "123aed4d9dffcd18785269da26617d5e5ab2eaf2",
+      "sha256": "0685222c159a907e5f91b16003710cd17e35da2e4554505ec3ac31688fb12959"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/authored-edge-style-panel-model.ts",
+      "size": 7068,
+      "blob": "78126005cb7c57e566439c414ce0dc2e4a5855fe",
+      "sha256": "db553212787ece5184a3c8798a1f6fc13109d22ecae8396ba4893ab160c3e818"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/authored-edge-styles.ts",
+      "size": 2778,
+      "blob": "7830d744ea4cef8fb10e5610f9e4cfd137a68553",
+      "sha256": "3230fffd7e67f2a022f32279391af0efc51f476174945df4f409dd71d6c17be6"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/authored-node-style-panel-model.ts",
+      "size": 6568,
+      "blob": "b34243a11ce76febbef96deb5dcfeae2461b0af1",
+      "sha256": "d13c8b6cf1dfe91141b5601afa70ce375fac5bb8bbee124c7ad20a14ea63f361"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/authored-node-styles.ts",
+      "size": 4995,
+      "blob": "de7491c61ad73a163b7c52c32b541e1ca93cf1bc",
+      "sha256": "fbe65017f472ecabe87d97b4fbc72610679487807086ec091b56acb9a108bbf9"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/authoring-layer-focus.ts",
+      "size": 1566,
+      "blob": "e6d89246749e7fe6c181e1198dfbd13513f35777",
+      "sha256": "b9de71f7fbb3d41c9c1c249ab059251075ec0d21ecdaa004f2198dee9c409347"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/canvas-node-coordinates.ts",
+      "size": 3430,
+      "blob": "cdedcb6fa585efae8a5de8bf9433fac2dea94a44",
+      "sha256": "24488f88c7d5c7821a75eb34f138a745ad25676b174d399c9add86ea19028c9d"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/canvas-selection-resolver.ts",
+      "size": 810,
+      "blob": "72a31cbde5bed220871b819da8ce26164dba25f4",
+      "sha256": "0edd7b9ae9b379bb424e07adf7a1f8ad58b07299eb0692eb8a498ced733b261f"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/citation-evidence.css",
+      "size": 989,
+      "blob": "243d1ceea570be91af564d8ae676b30b07b3ef9d",
+      "sha256": "6dd286b09e5af4d31f5c6e5fda502a1b8c4c0d6c20ec95ea4fc8cb79aa659195"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/citation-review.css",
+      "size": 1453,
+      "blob": "37c33decc2fddcb2270b262cc8a9ae66018a0c91",
+      "sha256": "75db0f7442c7c6e2d69a692095c616a70dbf145eba501495f8ae24278af1e594"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/citation-review.tsx",
+      "size": 3347,
+      "blob": "79ecf328083b1a238ed0ad24409af258962b7c3b",
+      "sha256": "1f9f09bc104981a904d0193acc6d7b3bd9352e7999aa0122141da5f591734b40"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/citation-workspace.ts",
+      "size": 3667,
+      "blob": "f6d96d86bdebad9a210f54f86ef59c4713520315",
+      "sha256": "312e761f89ae654c3b73cdac2065c35455ec84242b14ef87e6206af07238698d"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/context-restore-conflict.ts",
+      "size": 719,
+      "blob": "9f06f25f3009cbea47e94d8913a9524aa8929626",
+      "sha256": "a9aa72d085b6a1737e9cd84112d97a825032d97158078cfdeda6b2484f75fdb7"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/editor-draft-coordinator.ts",
+      "size": 710,
+      "blob": "2eea7ea06f57abd4e5a7d07f9e55009fbfbd184a",
+      "sha256": "a6fb9ec72d0c2a6be197635ba1e7597cf79d33f9dc70df7c65ee3564452517dc"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/import-workspace-file.ts",
+      "size": 1477,
+      "blob": "056f56ad5256d71b16cb20160817d65cf3accb05",
+      "sha256": "0c5c5ec8a2e8b8a9f2f4e195e9b0df5f6f359f7f212e1e94e1608ed688c02b14"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/keyboard-submit.ts",
+      "size": 427,
+      "blob": "924276309af3e4e341b2f0b7384099cfddb62696",
+      "sha256": "72e7947a1718a58298b83f1b3c6665f790dc694b3ebb39cd4b3397c3c183c7e2"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/layer-input-mode.ts",
+      "size": 1289,
+      "blob": "f20fdc06c497ce642623cb2db3804b9f620c9a4e",
+      "sha256": "efb1bb5069f27b2c053bc6991ca336a99583700f54737097815a0e945de62330"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/live-context-pin.ts",
+      "size": 6350,
+      "blob": "94ae0b624c1b62edc020f772414e3616e240ef0a",
+      "sha256": "713e993373927797dc67743bd35c9837fa73ef7820fe4f3139f58ca898250cb1"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/live-input-coordinator.ts",
+      "size": 23435,
+      "blob": "f97f92d6523bacda660993d997fa3a3efb218d85",
+      "sha256": "c0ffc09ca4e253f0e53e3fcca196a9313f37a10ee27744535cb6bd7573593670"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/live-style-intent.ts",
+      "size": 14856,
+      "blob": "b08a6f40b4d0c461dd1c4da6e844e0838e551712",
+      "sha256": "0abfb31a63b94fbbef7aa7c99f82c9c3b79a1bf90b058259f4ff4165b6585fe7"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/local-snapshots.ts",
+      "size": 28085,
+      "blob": "eeb2a26febe30bea2535960ceecaa41630e4a180",
+      "sha256": "0c332d006cc0239d743e436884fcd871b69159d3bed8747333499f7ca0f16528"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/main.tsx",
+      "size": 219,
+      "blob": "a01b42d7a714184ed382633da575e63d7f7fc6fd",
+      "sha256": "c48e52967ca6d7d363641e5b330c141c5ce26f1458f607c4c86ed6649eaf64e6"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/move-evidence-preview.ts",
+      "size": 1578,
+      "blob": "58e600d3e0c3320a18592a6289ee992b1524a1c5",
+      "sha256": "14fb2cd5575f73e8130c57ec20177e62c46673227f2fc6ffa81f712bb5a71346"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/network-display.ts",
+      "size": 1631,
+      "blob": "cbd14a10c2bf90f29134a98363b5bdd06cb12aaa",
+      "sha256": "289365f10c20622773d60cf3ad582cee2a9e4d51d7ee1541be11880931204c76"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/presentation.ts",
+      "size": 3408,
+      "blob": "a6013eb1dbe6a85f3cae7494870bf8fbfca148bc",
+      "sha256": "87348a7ea2471f658cec6b8efe000cea05fcf12d6908234d37a3f23f95084f78"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/project-file-adapter.ts",
+      "size": 26341,
+      "blob": "5bc8d7e31158fde383dfbaba650e9c84c903befc",
+      "sha256": "bb716a89e53e5c7a6fa28b3ab67a5d1b0bdd1b53d3b567a5e26ccd7c5a3a6121"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/project-file-controls.css",
+      "size": 2340,
+      "blob": "622d2750937c2549e32a12f8412f918a1229dcd2",
+      "sha256": "d6504eecb84c0f4703de3aa024139b912a7319136c88c13c61a9bb2f54a19233"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/project-service.ts",
+      "size": 77110,
+      "blob": "d9c84d39d8c1954cc024d81e24dac65b77ab3934",
+      "sha256": "845e40377aa8a40ee5985722dcc3240b7a695d4cb47dcf30cfcf8fbf8699b194"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/record-similarity.ts",
+      "size": 685,
+      "blob": "4ca73fb7edcda5c8e1cb678e3823cb9ac6f10e69",
+      "sha256": "0c720b9b98e50d1e90f6399ffc933afbe4e47668297a11cc16a14ed902e6e734"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/schema-import.ts",
+      "size": 6989,
+      "blob": "cb9af328ad1695a10dd8663fa715303b0dc9e347",
+      "sha256": "a366d28a09cb9379af3b76c8ebbd9fc2603acec0f675c925ab935fa24ad78f73"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/schema-style-impact.ts",
+      "size": 6056,
+      "blob": "19449e40a6fa47d3723673a2e11ea6a257cc8103",
+      "sha256": "34df4f47acd8580cdadebe431d67dce9fe4de1b8c38cfc69863d844ce3a9a35d"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/search-fields.ts",
+      "size": 1435,
+      "blob": "c8dd72feab170d3ab8bce43a387da0d9c883b577",
+      "sha256": "a61380c9ccb61814f67b513e1a8f358037a7cff6f872df20227a8d20d33da8b1"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/shared-workspace.ts",
+      "size": 2485,
+      "blob": "814642aeeba87fa93d6e2c6ed17355454d5bb0a5",
+      "sha256": "318d34116b34d1a6863630d1d3c20c057ad6336412dd25883336658d7ea138e1"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/SpatialWorkspace.tsx",
+      "size": 8509,
+      "blob": "58efdec22e63553268e3ba75d910edd911b8579b",
+      "sha256": "0c05f1b24f9b80903b65333b4cdf05be02968cc542010887f546b75ebece3875"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/bench/main.tsx",
+      "size": 22775,
+      "blob": "9086d64f2fff9c132b22dd4eb37122ad938ee5e6",
+      "sha256": "c5cfd0ad10f2eac943068361b1a231f17200131b82e38142fac67d1b926db4af"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/contracts.ts",
+      "size": 11169,
+      "blob": "6cedbbc72385ea0a9fb226502b873b8cecc7a0f6",
+      "sha256": "70f0625229b2edec669391db3ad15efaf31dd5c826dd4dde83c8e9025545fba5"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/interaction/AuthoredEdgeLabels.tsx",
+      "size": 2600,
+      "blob": "8173a4f51814f3d4b8b5873d15b945efa63366dc",
+      "sha256": "29cfd438e3b096c22ba99051b809fa3396f8e7d179bc90760f1b36624cf39412"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/interaction/CameraRig.ts",
+      "size": 25972,
+      "blob": "9c421e03d9e5fca281df7f51fe582ae5d8a92f65",
+      "sha256": "2b0d803ed33182e16c9f4fcdd86f297870474d092c30687468bdd20d5cb92bfc"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/interaction/DebugPanel.tsx",
+      "size": 8488,
+      "blob": "6912b7212190413c5756a1f9d1562846bc235671",
+      "sha256": "4d2ff6545d28f5f0d8ebdbecbda7722305c67935356f863d2123bbf920aa71d1"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/interaction/LabelLayer.tsx",
+      "size": 18223,
+      "blob": "79cbb8b1e21d3572f79f0291c4aff7871aa94ee6",
+      "sha256": "531eaf06a8eb722696d01baa6e8e1c21db7c6e8701d911cef3ec0ebfc25b802d"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/interaction/SpatialCanvas.tsx",
+      "size": 54207,
+      "blob": "0f5dab14a8a97026a4e749f2589c722f71ad85e0",
+      "sha256": "bf18331ab3b1f0d12f6eb2e42c5961a937fe98fa6f0df040cfe0447f4d2eb5b1"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/interaction/SpatialHud.tsx",
+      "size": 5844,
+      "blob": "172e91560d569dd20042e1dea8386440fb4fbb4a",
+      "sha256": "de80a13c866c3b862ca25683120626c50b728ede666bd4b6cf6d5575c4e36dcf"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/interaction/frame-stats.ts",
+      "size": 2636,
+      "blob": "12b06d66daa69b4af286a92984f4cb8cd5973890",
+      "sha256": "e367c8c8b5cb8b78aac108d641270af06bed85f326e06919a59b1a18fe9b430a"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/interaction/gestures.ts",
+      "size": 13226,
+      "blob": "5b6dcc9b54e6224f6eddc5f3c3494c451caf7daf",
+      "sha256": "0a7d14ca18c882db8b29e529d0f27d0a05fad65285d5421536390d7ed9a499c5"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/interaction/label-collision.ts",
+      "size": 1316,
+      "blob": "047ffcc2716a41ec05dfc8c176dfce88ffc161da",
+      "sha256": "b3b255d89479de93211304446a6be9b99a691834a8c4980ccbce65edacc7ed1b"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/interaction/navigation.ts",
+      "size": 8376,
+      "blob": "8c38e16c08936a6cbf041af1cfb77d367e450400",
+      "sha256": "74dda192f4a3a8334bf1e0a4b1455ed0d53ae75e264904c05470049425bc500d"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/motion-config.ts",
+      "size": 2840,
+      "blob": "c5bc509ddf02ebfcf92af18dc9410385174844df",
+      "sha256": "3633b434954fe9d1ca8d98612ea3de44acf75e837bf06de0415498983a175aee"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/motion-lab.ts",
+      "size": 28685,
+      "blob": "79b946dd957f873dbe293fd1b637ed4be73f25e9",
+      "sha256": "1f76d4bd99bc1693dc9d8b788e5d6a8068fdc8e6916bcd39ee9828d6af2fe12e"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/preview.tsx",
+      "size": 3107,
+      "blob": "092c37adada12d529f344a3e48ee140a8666b38a",
+      "sha256": "730b09e9edaee3ee3faf3e16aee1edb16e2a99b09c9309917888090000d3a609"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/quality.ts",
+      "size": 875,
+      "blob": "bcbfaa1e59a5219fb14dc529b458a2b9299c53f6",
+      "sha256": "1d69564c1fe3e2c833707341eb1be264e71b8917033fc80f5c2b549613d6bffb"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/runtime.ts",
+      "size": 2781,
+      "blob": "ed20fcf4043589d5bc61b7fc9a07051194a5690c",
+      "sha256": "4e40302c9217fb2ae99c4e6a1932b7f39c497d52d323b66eb2c30f6439f9a260"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/scene/AuthoredEdgeField.tsx",
+      "size": 16244,
+      "blob": "3c53c9a3a280ed6302311f685106a8a4242d6666",
+      "sha256": "09d99a1762208c2e3a030554dd43727c097326876c88e2f94ad7d913ecf2fea9"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/scene/AuthoredNodeField.tsx",
+      "size": 6887,
+      "blob": "818449e15bb089fdae56a9f00cc7c0969ebfd4be",
+      "sha256": "b029232a7e6051343c173bcada12731d4752ba6b2ee1d5e9ed010fa9aacba4f1"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/scene/EdgeField.tsx",
+      "size": 18548,
+      "blob": "21eea9e797e5fd61e9698996837c393d4a42a4b8",
+      "sha256": "2d55a605631396abf15b180c5eafb5f345313af68e281d9c01b99067a617ebf7"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/scene/GraphScene.tsx",
+      "size": 16390,
+      "blob": "7fb9f09cfaf5820e36d399d03c5218f364769ac3",
+      "sha256": "093a131717ee92b041cacbff0005d71489dc4fcc62de6145cecb01f5bf7b1942"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/scene/NodeField.tsx",
+      "size": 11171,
+      "blob": "88d00388a960d47c019e198759a0984a5ee2ab3d",
+      "sha256": "7d3d16b8e70f052c74840ee3ba4942851d6e8fdd2e750f322e0d06f133877846"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/scene/depth.tsx",
+      "size": 2093,
+      "blob": "42ac4a35cc196707820cbdc0ed840b769bef69a4",
+      "sha256": "7ee77a22b0264d61ba359acc867b762cc0fc4798b2c0c8e492c1b272ddb895c9"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/scene/layers.tsx",
+      "size": 7235,
+      "blob": "ba12e4dd98d758aa2b64c862d8b641a8bb6f5254",
+      "sha256": "98c5b0ff9eb147a2ea4b9ecf1339d76c9be70d53c73ea2d0a7af89eea00c6afb"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/spatial-adapter.ts",
+      "size": 15720,
+      "blob": "4ec36a7ba8f869290337db8af64a53b50f8ee79b",
+      "sha256": "d5ca30da73eda244218bb701474d9f4e482dbfea8cd8f510cb9a4d78da3d8628"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/spatial/visual-tokens.ts",
+      "size": 2724,
+      "blob": "e933fc16a20e1891fb9cb08f8fd5f2c75d01dc6b",
+      "sha256": "7467c0516d96529970787b1f3d3f5dd63ce070139abd73f281d83f6f7cc2e192"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/style.css",
+      "size": 25000,
+      "blob": "a2a5c0a446c38a6905107fc95689e50a2b5be69b",
+      "sha256": "81660e37ba8b6152b504a9d42c62c88c8b569b1774a9e215b0e7483f155d35ec"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/useAuthoredCanvas.ts",
+      "size": 4460,
+      "blob": "781281973eca13af282f2fd078edf376b6756972",
+      "sha256": "2c00201242c627a0152239689cb052f3aff2ff33660c339facd0f6381805403a"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/vite-env.d.ts",
+      "size": 38,
+      "blob": "11f02fe2a0061d6e6e1f271b21da95423b448b32",
+      "sha256": "65996936fbb042915f7b74a200fcdde7e410f32a669b1ab9597cfaa4b0faddb5"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/workspace-history-cache.ts",
+      "size": 8823,
+      "blob": "9ee0b56e73b232964b6695852bd8c81fb0bcd61f",
+      "sha256": "7c7f5d02b00dc4c52186ec1cc8cd066e1ecea08668cd6c689a1908fb9a8490b1"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/workspace-history-store.ts",
+      "size": 7854,
+      "blob": "e01f7027370ed2145d0d9e7397182e6d25822b77",
+      "sha256": "1c4ac363337646d1963384ad7cad52d5ce5022c6250acb812f383a37fe338595"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/src/workspace.ts",
+      "size": 31634,
+      "blob": "514081498cd12aa98b37e3ca1fe5859006f81c44",
+      "sha256": "0b1dc85ea44cf481a4272c66c316f5a9ccf022b1a9b71e689fb2cfbbe31efd41"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/tsconfig.json",
+      "size": 332,
+      "blob": "44d7ed59b55abb68a7a36c4e8b8c843bde9394e3",
+      "sha256": "a017be7ce91c41b403ef8a29b3eb039797ced4aea3c3a6a6f5fece32d6246765"
+    },
+    {
+      "path": "mailuo/sw/apps/web-react/vite.config.ts",
+      "size": 2342,
+      "blob": "8b68031017664d19ee6010c9405314d7d80ca9eb",
+      "sha256": "8538b66ca544c1ed87a89bbda68b76f1c49307f40f26baed31fc379b06bfd3f9"
+    },
+    {
+      "path": "mailuo/sw/apps/workbench/index.html",
+      "size": 1687,
+      "blob": "276e99b284db0925b28358bfd3bb1a78ab5aaa4c",
+      "sha256": "5dd04116107d3a73d69d68723b69778d9d5c66475fe1294a960d2aa59bedc4a1"
+    },
+    {
+      "path": "mailuo/sw/apps/workbench/main.js",
+      "size": 16460,
+      "blob": "55bccbdedd16544d7e3982d5a49071f465d66062",
+      "sha256": "e89b0bd6e17b492b705d8fc8a973b0720da827455daa5ceba88f043252470913"
+    },
+    {
+      "path": "mailuo/sw/apps/workbench/style.css",
+      "size": 4645,
+      "blob": "1f88837164ed4fcaa2fe928e230405ead095040c",
+      "sha256": "b5daa1fc4764054348800742db9add0b89faff37acba7df07fb6f6677134820b"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/data/organization/lineages.json",
+      "size": 1919,
+      "blob": "996576a6f7baa87192e8e868ce185ec5ad64c7f7",
+      "sha256": "58697f3f85c1969335050c6585b33be3289dbc72e876cf448a6293fcf4929dfe"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/data/records/macro-astronomy.jsonl",
+      "size": 3538,
+      "blob": "8c9c1212903fd5b83341c155a225a9632d1fc03e",
+      "sha256": "4622940a529b4588b353dedae50c260374a5035608ba971a66b424549da946a9"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/data/records/macro-experiment.jsonl",
+      "size": 2015,
+      "blob": "49eaf9b62c3012dc93cd0ccd29151c5b8d551e8a",
+      "sha256": "3023d44064363c923a6f8dde0e55727d264a26c5a99def58ff4e33928896b859"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/data/records/macro-math.jsonl",
+      "size": 7071,
+      "blob": "694fefeafe53f02dc68b1cb4970a885e11fd6ab3",
+      "sha256": "9a4f165295a4c2dfd997c156e0a28ad2a873715917e872cfae239af868504392"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/data/records/macro-mechanics.jsonl",
+      "size": 2405,
+      "blob": "fcb091c67f8e5f5c33c02769d8f176a9aa88e6c9",
+      "sha256": "141f873b2e7f508c4d5a8c364bd4b4e27556e609dad398ea3081d0c7c40dc45a"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/data/records/macro-optics.jsonl",
+      "size": 1558,
+      "blob": "5903713904b2701eafbcc4325ff256fd34a4ddb5",
+      "sha256": "b8707da92b241b4d2a293410df26fe6c9e17128fffae86bbcb6d9c2aa51c7b14"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/data/records/micro-optics.jsonl",
+      "size": 9501,
+      "blob": "7856315a36c4aa8035f48514a3e483a72ee25be4",
+      "sha256": "a8b132f6b80bfa6c3273459b686e1f78d56e45bae9b30f4d590f6382c4e8b43f"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/data/relations/all.jsonl",
+      "size": 45302,
+      "blob": "503b2e232663fed48aa29d0796296c838d80a81d",
+      "sha256": "80391770a15737886797169594313885f65a875fc3872a6fc4a75aaf1e7e6758"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/data/sources/all.jsonl",
+      "size": 2606,
+      "blob": "0c828e6d455fa94394003b45a56cb043db8ff8db",
+      "sha256": "f40af7a76bbde40317bcd414865d3b0a83b287f664f37a3284e0f88add7fa9e9"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/manifest.json",
+      "size": 1936,
+      "blob": "928babaf28a751369b50b82ee4dff7e56feca70d",
+      "sha256": "9348590370656c468bf398c0ea91a7e003a36ef36a2d39bfc7ea6dc7f963cb01"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/meta/record-index.json",
+      "size": 7078,
+      "blob": "fc9781621cac52092705df22a49d637a1ae2d071",
+      "sha256": "676f56abaa1b0de5712b37aaca2ba190bbb1cf54b9c2a334b53eff51159ef55f"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/schemas/history-types.json",
+      "size": 20914,
+      "blob": "ea422d5e330d030de25d9555e336edccdf8c13fc",
+      "sha256": "f3d27becbb8231607575a25fceb93d4d551299a581d22858ff2011bc2b3c097b"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/schemas/research-context.schema.json",
+      "size": 8489,
+      "blob": "72e8ea1454efb8747510efb757e24f008ba204e4",
+      "sha256": "4090de635a10200ed09b598ab6a0bc59d0dd79e1a44ec41dee90fb87a7bf23e7"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-of-science/views/atlas-overview.json",
+      "size": 26051,
+      "blob": "6cfed80050882ddd04628c91a66bb912646de486",
+      "sha256": "42607c660429286623e6c58ea5696d54e2ee517a531bdc048005c01beaeff791"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb01/bundle.json",
+      "size": 510,
+      "blob": "9b29b22602e66a17785de22d1861e0f5250ac1f7",
+      "sha256": "75d31c810e626bb2a8273eddb86ba441f8b328d798df7f2edb9abd0c8b1a92ec"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb01/records.jsonl",
+      "size": 1590,
+      "blob": "275935869efae6d1bdf1fd3af9ff92f9ace34769",
+      "sha256": "a5b7d3896b3880f5b6b9208843bd282f0b343d00a6dc5bd192939c7e826961b7"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb01/relations.jsonl",
+      "size": 2639,
+      "blob": "681a7da34dfca092631c6744c263bccb9ce765ac",
+      "sha256": "e4458453122ef0ec8be1333274365ea324e0e0b00db724defaffa9e6e0bf3d9a"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb02/bundle.json",
+      "size": 471,
+      "blob": "6a06a32b3e14d044656ec6e95bda035f9f5b19ec",
+      "sha256": "d2490c1e9d393889b9321c452e46121c6253a8dfe6df713371760cb20bec6e85"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb02/records.jsonl",
+      "size": 1249,
+      "blob": "2e211e25ce4a7e0c50723cb3fd812f455138a68b",
+      "sha256": "7d681cad98632166e29b3f972eadcc15f016620d9b7ed3afa8edaf0ac6e2745d"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb02/relations.jsonl",
+      "size": 1801,
+      "blob": "7389bb22e14de827d2e04009da54ec6d9e7f017a",
+      "sha256": "676ebc103c866c865432c67fa4c77ab36278e1974361df7635c30c546066b012"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb03/bundle.json",
+      "size": 512,
+      "blob": "d3fbfb0b3630b6dfd166b4b835d16618d2d51154",
+      "sha256": "2c9a23173457d1b6a02541895138bc5a5689295956c2bf84b6bb668f083ec0d6"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb03/records.jsonl",
+      "size": 1221,
+      "blob": "3d0cbc04701de6bf25891c1111b193141134a122",
+      "sha256": "b5c73371a918196702cb106ded99939240ad6a75cd8b00a3707ebfdaf0f44c12"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb03/relations.jsonl",
+      "size": 2535,
+      "blob": "10b0336b0c028ef781c5bf5804b424cbf0c69a3b",
+      "sha256": "8b1e08cb463ba4bf79eb20c1aa5c3560f37008cef4fa9fed860dd6a9ac5ebe1e"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb04/bundle.json",
+      "size": 684,
+      "blob": "703eae813aba3dc267a3a1efd04dfcc6ffadb59a",
+      "sha256": "c77c3b9321300134e0cc33b43f365cf8bc32afb1fd1521b01262e44d40c11b7e"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb04/records.jsonl",
+      "size": 2479,
+      "blob": "d505e84c940a1c8ba2a18d98b7e756f07f84b914",
+      "sha256": "a2129d1079e05ba7ba0921dc979506e3d542ce550aead35622a16bc1b794e3d5"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb04/relations.jsonl",
+      "size": 4414,
+      "blob": "379fbd9fc27220339899a4d09b97f9c585748a61",
+      "sha256": "b7fdcdc68e2b77ccafdb43b8e0681a95e2ec5a3f45e7e53addcd77e37db4de0a"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb05/bundle.json",
+      "size": 388,
+      "blob": "9e310d2a37a2f4005ef8bd4ba39e94f11838e131",
+      "sha256": "a44223bcafc3618b97737b5dc376e2c683bf0a668d79f6d627d0fc00c2825e58"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb05/records.jsonl",
+      "size": 714,
+      "blob": "115f8af3e31c276c7351f35c84a37aa5c82889e4",
+      "sha256": "b7a7b506487ee981c8032246e153a9961d7fea54db96bf1a677a97a618c1e544"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb05/relations.jsonl",
+      "size": 1840,
+      "blob": "b6f82b7b402e953c15ac55dac95b6f45807c0d47",
+      "sha256": "61ddd6bc5b7e809df97e151faed9eecf8a1363fc64db46719cc59374c16a1bd3"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb06/bundle.json",
+      "size": 471,
+      "blob": "0e92905fa2bee8d5424998cc28f444aa23c7d9cf",
+      "sha256": "39546e5a7f2d03d84de0a5fdf04449345e67e279bb243645a33c1014d3cb9e5a"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb06/records.jsonl",
+      "size": 1064,
+      "blob": "7f65fcf331086da7800fb80370d3a75ce7daf11b",
+      "sha256": "a1a6be1f39c899560c965f4ef0879cddc23b5cdcf4ac081445fd0d58f4225a89"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb06/relations.jsonl",
+      "size": 2383,
+      "blob": "27ac723ccce0073b789444fff868a7544bdfdcc6",
+      "sha256": "6e26b87bb2d8bc69b68768dce99fe89f60da098c3e3061cfd632906e430e07cb"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb07/bundle.json",
+      "size": 569,
+      "blob": "7ea398596b2120c44ae91f66fa4b145d67820ba9",
+      "sha256": "a678c35fc4f16ec3e73cc41e637b5ed0b091503b24f491e65877c901bcedc9a2"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb07/records.jsonl",
+      "size": 1571,
+      "blob": "e105dffd17b0ae90c2525837bc3651afb6c43525",
+      "sha256": "7ec41ef307d5f0164ed59504aaf3056b3a7a367a864b2227deccb7ce8805635c"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/mb07/relations.jsonl",
+      "size": 2835,
+      "blob": "1fb684c43aba9c1b96065a443a9f6dd576a057c3",
+      "sha256": "7d307be1fd9f879b3ded3dd23bd692857ab69e2e03fb4cb20b9b281eb17f15e8"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/research-activity/bundle.json",
+      "size": 606,
+      "blob": "56c9c00a0ae4e691fe0d79c6f93f1e44b96e759d",
+      "sha256": "857d3dcdf772918deda3d26c2cb610c151368860e7eca674fb18e10f23068cc2"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/research-activity/records.jsonl",
+      "size": 1420,
+      "blob": "f0fdc91431506691eca3125fb8ff713ceb565cd8",
+      "sha256": "9e013ed30017ed38c27de47a87c6873773b80f7cdbb1fe2086c3fed1955debee"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/bundles/research-activity/relations.jsonl",
+      "size": 1144,
+      "blob": "139ca06ec95f1ea4776aec76992b1378d9a669f4",
+      "sha256": "1758696b87d9bc2497f40dfe5d43b099b7cf8c12c5dbc758f9f4effa176571f1"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/corpus.mjs",
+      "size": 12940,
+      "blob": "5490d5bfaf6aac97ea6b45939158cd1715e9fc1e",
+      "sha256": "ec1cd19a47ea477a44ddd27f2a1d9b7dd429888f19bb7aad8ceb95375a800d8d"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/contexts/telescope.json",
+      "size": 25575,
+      "blob": "2f14b8f59ad062cd8a037d52a255ab71aa94e137",
+      "sha256": "4112335d00a4987fb9b5770d0e025acdbb98a5b2b7a8cb716689ba92e8a88cd9"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/contexts/timekeeping.json",
+      "size": 28089,
+      "blob": "0f2a58928f1bda1193424f71965b6eca1c2fc66b",
+      "sha256": "226d5d13fb614ed18fd5c23d2352d3c2d40745c32fe2eef33a6674b517962345"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/contexts/tycho-kepler.json",
+      "size": 15755,
+      "blob": "cf27fd841a1fa53421ac39d11061885ef88c834b",
+      "sha256": "16513b2ba5ca47adb6731dc143c6c65fb9689e95abd8e274e93635ee1df9e460"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/records/macro-astronomy.jsonl",
+      "size": 3538,
+      "blob": "8c9c1212903fd5b83341c155a225a9632d1fc03e",
+      "sha256": "4622940a529b4588b353dedae50c260374a5035608ba971a66b424549da946a9"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/records/macro-experiment.jsonl",
+      "size": 2015,
+      "blob": "49eaf9b62c3012dc93cd0ccd29151c5b8d551e8a",
+      "sha256": "3023d44064363c923a6f8dde0e55727d264a26c5a99def58ff4e33928896b859"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/records/macro-math.jsonl",
+      "size": 7071,
+      "blob": "694fefeafe53f02dc68b1cb4970a885e11fd6ab3",
+      "sha256": "9a4f165295a4c2dfd997c156e0a28ad2a873715917e872cfae239af868504392"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/records/macro-mechanics.jsonl",
+      "size": 2405,
+      "blob": "fcb091c67f8e5f5c33c02769d8f176a9aa88e6c9",
+      "sha256": "141f873b2e7f508c4d5a8c364bd4b4e27556e609dad398ea3081d0c7c40dc45a"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/records/macro-optics.jsonl",
+      "size": 1558,
+      "blob": "5903713904b2701eafbcc4325ff256fd34a4ddb5",
+      "sha256": "b8707da92b241b4d2a293410df26fe6c9e17128fffae86bbcb6d9c2aa51c7b14"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/records/micro-optics.jsonl",
+      "size": 9501,
+      "blob": "7856315a36c4aa8035f48514a3e483a72ee25be4",
+      "sha256": "a8b132f6b80bfa6c3273459b686e1f78d56e45bae9b30f4d590f6382c4e8b43f"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/records/seed-macro.jsonl",
+      "size": 2336,
+      "blob": "eff6703ddc2ea38b4c5a3305bb666b62d044a382",
+      "sha256": "e46f2b6cfd879107cc94589290b72be168fd2753a4d91855ccbbedef93f5b3c3"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/relations/all.jsonl",
+      "size": 45302,
+      "blob": "503b2e232663fed48aa29d0796296c838d80a81d",
+      "sha256": "80391770a15737886797169594313885f65a875fc3872a6fc4a75aaf1e7e6758"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/relations/seed-macro.jsonl",
+      "size": 3480,
+      "blob": "e936ddce9547006c64c07dc8566e2de41673ab5f",
+      "sha256": "623e4522c66727f07b76b9a66d70237dfda4d6dd40735db197a9dd436fdba3f4"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/sources/all.jsonl",
+      "size": 2606,
+      "blob": "0c828e6d455fa94394003b45a56cb043db8ff8db",
+      "sha256": "f40af7a76bbde40317bcd414865d3b0a83b287f664f37a3284e0f88add7fa9e9"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/data/sources/seed-bibliography.jsonl",
+      "size": 2912,
+      "blob": "4c7e2d62d4ffe935a94537ef4b73fa42feb55be1",
+      "sha256": "076320af7f90df156341c2bea24cb8e48513de365ed0b20be07b03c345188524"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/manifest.json",
+      "size": 5544,
+      "blob": "45c490e96055b179111ec31b5664f8aacafdc81d",
+      "sha256": "f524e365c839d20585e5e458c6cdaf419316927485e1cd0b5e9a2c5e3ba5fa42"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/meta/record-index.json",
+      "size": 14837,
+      "blob": "26083b96a6d775c059982d0d30e76411ac90b39a",
+      "sha256": "eee0699cd95cdbadfdf36ef689dbe4f5954781ed7a21cccaf6bddb18d00f15e2"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/projections/skeleton-expansions.v0.1.json",
+      "size": 6757,
+      "blob": "bf5ab2773245f24f417eb9a98a88f59728e5aeb2",
+      "sha256": "588747e4b41111566c2895553b7a381466650b1aaf22dee177af6b5c53ca7a31"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/schemas/history-types.json",
+      "size": 21228,
+      "blob": "bcb4c9474e1c3c97e619153beeb5c56c742d300a",
+      "sha256": "49450138e3ea920c8b15a86e24926b507870999a2f11cf076f0f3d5c58aadf9f"
+    },
+    {
+      "path": "mailuo/sw/domain-packs/history-seed/views/atlas-overview.json",
+      "size": 60398,
+      "blob": "38c000a8f4663192241609a7a1dd2223d199a84f",
+      "sha256": "ecf4f3ee4a57fa4c6f238feb12d4bf21c2c600c7c5ec7c316118abb95babbb66"
+    },
+    {
+      "path": "mailuo/sw/package-lock.json",
+      "size": 51396,
+      "blob": "c1d608fc0fd2fb09f42ab588d45e6776890340da",
+      "sha256": "af6f31562952c519fb0eb6e7d1cd77578d13e382f02ce7d177c1e204490e2299"
+    },
+    {
+      "path": "mailuo/sw/package.json",
+      "size": 2165,
+      "blob": "09c78d7e7b54c33b3a6d792a5fe7d2a8c9e64997",
+      "sha256": "3e7140f75169df48b92cf190bffb4c22caea0a3378565b0d2843746b5b4e010b"
+    },
+    {
+      "path": "mailuo/sw/packages/archive-engine/src/index.ts",
+      "size": 7787,
+      "blob": "e36f46c3586ea7f24879a4ef44d05138112769a7",
+      "sha256": "fcea26b3ead6e48ccc31765301dcc0320ec7963a2c1eeb982ec588a009a5a615"
+    },
+    {
+      "path": "mailuo/sw/packages/camera-engine/src/index.ts",
+      "size": 3771,
+      "blob": "3e6067c713289eadcefb3fd7714f39b772b340de",
+      "sha256": "237f2e43b8cbf5cad8af59e60034adaaf2b0c910410bf5acdda7ca20a220f488"
+    },
+    {
+      "path": "mailuo/sw/packages/citation-engine/src/index.ts",
+      "size": 36257,
+      "blob": "a76176b68360fa4f1fc034adfc019824eae18752",
+      "sha256": "79ccfcba86673270844c674f162cc809c4af7fe4d6f3ce71f9ee79381b72490b"
+    },
+    {
+      "path": "mailuo/sw/packages/command-engine/src/index.ts",
+      "size": 20348,
+      "blob": "f248c130f92213ad2e1562f6dc6222f60a490a4b",
+      "sha256": "281b983bced2928c4c8b8ba27dd9b91487c4a21d3a5bb315b746f9f387534371"
+    },
+    {
+      "path": "mailuo/sw/packages/context-engine/package.json",
+      "size": 163,
+      "blob": "b6c287dbe3398b39cd56f48672bc7bde27ff95dd",
+      "sha256": "3f170a7ffb87fb5358287b16876602ff55e36e7b628adffe893993dee54d3947"
+    },
+    {
+      "path": "mailuo/sw/packages/context-engine/src/activity.ts",
+      "size": 2680,
+      "blob": "9d262894c517e9cfe3a19bc570d016ea01d1e356",
+      "sha256": "c8963c1262aadb10e52f41f581c2b80da84b678bf652d7dcc536958d7f1286c0"
+    },
+    {
+      "path": "mailuo/sw/packages/context-engine/src/editor.ts",
+      "size": 7617,
+      "blob": "dae6ec703a841dea81b4c1929fc11f1a5dc61828",
+      "sha256": "6300cf70bb6e4a04b82466568a471c8b4889de5e1c10ddb3c883a3795c7a68d6"
+    },
+    {
+      "path": "mailuo/sw/packages/context-engine/src/index.ts",
+      "size": 1825,
+      "blob": "0ebab006d30c0eb34e972a281af3d934e90312e3",
+      "sha256": "860fbbc70e5236f9d1dea1b1f7c6c05f828114b10d2747464deba5ce8ec45998"
+    },
+    {
+      "path": "mailuo/sw/packages/context-engine/src/projection.ts",
+      "size": 6771,
+      "blob": "0c9897f2a5e96190d69fa326fcc2f77d2c1ffb16",
+      "sha256": "75d99cc71b9b0b3580528ef43bc397fb21b6c68193d8cf894c75a3c04be593cb"
+    },
+    {
+      "path": "mailuo/sw/packages/context-engine/src/types.ts",
+      "size": 6416,
+      "blob": "763bbf3641287666594a72f6d9bb4053bcde19e6",
+      "sha256": "ec63efd907ceebf3441e7854b7fc194cc09faeeaa4ddd11a96581d753e0a9c35"
+    },
+    {
+      "path": "mailuo/sw/packages/context-engine/src/validation.ts",
+      "size": 21842,
+      "blob": "a2ed0f27d65638fa580c9cf1c2da047666923e27",
+      "sha256": "744d410cdb2c39a6ee255ce47943f015311d9513bd312b8b999aee92ce3af2e2"
+    },
+    {
+      "path": "mailuo/sw/packages/core-model/package.json",
+      "size": 105,
+      "blob": "33201b8a552f2548696fa9315b7046159c3ae3e6",
+      "sha256": "e3120f1c06ddb6630c9d62c4f2c9200dee931569b73d327d522441046e84eb6e"
+    },
+    {
+      "path": "mailuo/sw/packages/core-model/src/field-sources.ts",
+      "size": 1264,
+      "blob": "e57d5e44fcac522bd51ff1e98b1c6c29816aaeb5",
+      "sha256": "ce67d64556a0176be5fb96dd614f4838c87cf1a2b0110af079b7a7d9cc2e4bfa"
+    },
+    {
+      "path": "mailuo/sw/packages/core-model/src/index.ts",
+      "size": 10969,
+      "blob": "69da6570692e08a9806bae69c4f1bc2964cb44a7",
+      "sha256": "61dbae4dad678b6416b580d212a643ca40ae3a7f6f6f5323190924aa89d738fb"
+    },
+    {
+      "path": "mailuo/sw/packages/core-model/src/source-references.ts",
+      "size": 1931,
+      "blob": "5761f15fc3b0232e5b11bc46e92e94920191a3e7",
+      "sha256": "2ee66783496d9e2e1213739d6287f200d2533b9f4f4b4b2a04f12b41f63a8cdf"
+    },
+    {
+      "path": "mailuo/sw/packages/data-engine/package.json",
+      "size": 160,
+      "blob": "dc1ee7828b72f5f08c22a99d6c2cdd35cd8b1e15",
+      "sha256": "55fd2f35966832040ea922943c7d64998b5f537f38f6ef2dbad01f1be00f7bf7"
+    },
+    {
+      "path": "mailuo/sw/packages/data-engine/src/index.ts",
+      "size": 8590,
+      "blob": "2f68d81ddf89ddb723937e56dea521463c6ab6d8",
+      "sha256": "abac48aff29362690aac74801b9c584d00292398c2a8f11a144a2f431d6f1373"
+    },
+    {
+      "path": "mailuo/sw/packages/layout-engine/src/authored-layout.ts",
+      "size": 4616,
+      "blob": "ab5e81317a4730e4c5ce035c0f15ce85a31fcaf5",
+      "sha256": "954761292642580539072f62927ec92c8d3c81257dbc01123d603950e3b6ee8d"
+    },
+    {
+      "path": "mailuo/sw/packages/layout-engine/src/index.ts",
+      "size": 2052,
+      "blob": "7bdc951552298e8716a29656dba125e8d47160e7",
+      "sha256": "7ee072ab059337bef0908297e62253ddcb06d65ae2fa075c13e6d41da558f967"
+    },
+    {
+      "path": "mailuo/sw/packages/layout-engine/src/local-layout.ts",
+      "size": 4147,
+      "blob": "50cb3ee61212457e6bd4f34dc5216e73a942556e",
+      "sha256": "0f41017caa00877327e122ff18ec222ecb00dd390581de627a8530210f2ebfce"
+    },
+    {
+      "path": "mailuo/sw/packages/package-io/src/index.ts",
+      "size": 27594,
+      "blob": "7d5bf637adde795bc7975fa2928ae6aaea0111fc",
+      "sha256": "5e565b993418781b0ba0f7008e6dc74daf1210e573a7ba23d98b52035fac9c4f"
+    },
+    {
+      "path": "mailuo/sw/packages/plugin-sdk/src/index.ts",
+      "size": 1064,
+      "blob": "d903ca8c065238991a61fb517e1f31b9561681e6",
+      "sha256": "64356367503159b955cc2e6601e31d92ab89e6d8a069a10e320a90ab7e4f1cec"
+    },
+    {
+      "path": "mailuo/sw/packages/presentation-engine/package.json",
+      "size": 168,
+      "blob": "59db95a2c376cfac3e692590d7e02080dc9b63b3",
+      "sha256": "c21e43ccba24f446cd8f6d2d87a66fb199998439d6f0a6dadfec760d01ea1a4f"
+    },
+    {
+      "path": "mailuo/sw/packages/presentation-engine/src/authored-styles.ts",
+      "size": 19151,
+      "blob": "46a9ba2846f1646c35d86c1525a32182c4a2cb27",
+      "sha256": "601206d3f4c6dc42868385156e23c9d3eefcc154de4196344953f3f812c75767"
+    },
+    {
+      "path": "mailuo/sw/packages/presentation-engine/src/index.ts",
+      "size": 26828,
+      "blob": "b0e035c519a236bde597205ca9175cadaecded3e",
+      "sha256": "8af85c27e7f958d4b7bdf7c38bbf1acbfc60d7b0e4fb3995893609bc403843a9"
+    },
+    {
+      "path": "mailuo/sw/packages/presentation-engine/src/types.ts",
+      "size": 4882,
+      "blob": "b39210696b159179f76d333e76d665cb27858d67",
+      "sha256": "68cbf283dc31e0df69f22d432222c1df604c029264281078486adb45776ae4bd"
+    },
+    {
+      "path": "mailuo/sw/packages/project-files/README.md",
+      "size": 7004,
+      "blob": "88c5ba2d545f2fa269a8634805fe02749c375bf4",
+      "sha256": "dafa9ee7431ac0cb11859649fa9c0f685a7511e06de480c6697d8c59b8bbd68b"
+    },
+    {
+      "path": "mailuo/sw/packages/project-files/src/backup-indexeddb.ts",
+      "size": 3012,
+      "blob": "1f6b57ec0f73cf14674a2c069f3a8347056d125b",
+      "sha256": "1dfb765e54833bb844293e8738dd7f6fc2ae2189586e4c0929be66afa2731cf0"
+    },
+    {
+      "path": "mailuo/sw/packages/project-files/src/browser-download.ts",
+      "size": 1822,
+      "blob": "a3c3a23b3950c49c970e04c76c9e2b6610034ba3",
+      "sha256": "161d8b8562051a903ea4c8e347708b151558a395c1aa0a59f04cd9038c01f2f4"
+    },
+    {
+      "path": "mailuo/sw/packages/project-files/src/browser-file.ts",
+      "size": 2883,
+      "blob": "b787e6f55ad3c4107b7049745d0ef2f13c371368",
+      "sha256": "8f4f7e26d1e41c0b505571e9586fc05b57be0cba4420d3c9009e6aed71b3180b"
+    },
+    {
+      "path": "mailuo/sw/packages/project-files/src/draft-indexeddb.ts",
+      "size": 4094,
+      "blob": "aee727e4e8349d3a86a6315c1db805ba19263bd2",
+      "sha256": "4e58b43b4ac4c5b90b47ba353cb1b101690bfd480a17f4a188b0d6c3e83d7176"
+    },
+    {
+      "path": "mailuo/sw/packages/project-files/src/index.ts",
+      "size": 217,
+      "blob": "80865cc0c25155061f2b57bdd894094573082cb8",
+      "sha256": "7c1c2a602d193cf26fa4d76c05e81c16bcf08733bfa696c7977894184f003287"
+    },
+    {
+      "path": "mailuo/sw/packages/project-files/src/project-codec.ts",
+      "size": 17245,
+      "blob": "2d77b6bf54101448091ced951022f1a4988d0735",
+      "sha256": "4d10a0dfa6b87b02b72ca9c275962a53ca34d81c3f808838956caa9fa1ebff84"
+    },
+    {
+      "path": "mailuo/sw/packages/project-files/src/session.ts",
+      "size": 10253,
+      "blob": "2c53296dfe0e09f14d573c2889104e7c61940973",
+      "sha256": "9f531b691605e2a86e6dd337321a133182d5b2c3cbca9d8eb6c2fce1bf842da2"
+    },
+    {
+      "path": "mailuo/sw/packages/projection-engine/package.json",
+      "size": 166,
+      "blob": "ebc2f45a6ac4a533fc8b6ec9442f5a6388be5bc2",
+      "sha256": "49fe72e7e2ddf9578f8dd218f7e8294cba6a27b56e04d5eee1cd714dc95f5ccf"
+    },
+    {
+      "path": "mailuo/sw/packages/projection-engine/src/authored-displays.ts",
+      "size": 11253,
+      "blob": "d211ae66c808f89473af0aeaddfe88b936e88e3e",
+      "sha256": "96f8632fb43184f60627bcdb291b1131b44ff084c69466772a039d8a46742e72"
+    },
+    {
+      "path": "mailuo/sw/packages/projection-engine/src/authored-view.ts",
+      "size": 3290,
+      "blob": "8695af77a757c79fde35740e33b101b8e8556c4b",
+      "sha256": "f032d1ccbac1f4493342a361581e391758d4db2642e86aad12b175113dc4ba46"
+    },
+    {
+      "path": "mailuo/sw/packages/projection-engine/src/index.ts",
+      "size": 1884,
+      "blob": "9a58420fb30d51cf30a6361d374ccb29caa54ef6",
+      "sha256": "0e24819dcd75a68dbdb702ed3214aa631cb9d91ed03c682090caf77ab9ffe7c6"
+    },
+    {
+      "path": "mailuo/sw/packages/projection-engine/src/semantic.ts",
+      "size": 6733,
+      "blob": "065662b58e025747a68f6e7523e0c0785eeed38e",
+      "sha256": "a1d9c0ce5b2ff56e158dd36497e313795c4a6ed8c62a46baf0c5785c284aa96f"
+    },
+    {
+      "path": "mailuo/sw/packages/schema-engine/src/index.ts",
+      "size": 10336,
+      "blob": "851e33db64e357d1f697add412a3956175a7c648",
+      "sha256": "e26783d67b815f7984c4d28db8997392ab66651593b514f94c27bf834dfd2573"
+    },
+    {
+      "path": "mailuo/sw/packages/spatial-engine/src/authored-spatial.ts",
+      "size": 8921,
+      "blob": "d9778deefae3b33cfe1a0cba72369fe47994b29d",
+      "sha256": "e7bc1cdf4a42b9d6647e831707f677521fbff5e75c3d4400968ce4379384ff27"
+    },
+    {
+      "path": "mailuo/sw/packages/spatial-engine/src/config.ts",
+      "size": 13083,
+      "blob": "eb22875359040648ab144d44a402a02671f33f4e",
+      "sha256": "b3d38bcae435529254c961eef6cee872e959c48796485ce9acd7199d866efdf2"
+    },
+    {
+      "path": "mailuo/sw/packages/spatial-engine/src/index.ts",
+      "size": 192,
+      "blob": "428336a8b7b6765fab912b58609cea9bb6e61eb2",
+      "sha256": "c38b8b4bcd809a1eee4617b8e38f629aac9e05f927ad6223bac41c101e806f25"
+    },
+    {
+      "path": "mailuo/sw/packages/spatial-engine/src/layout.ts",
+      "size": 23711,
+      "blob": "b21d6ad5d491d6d21c3db4216ea23d720271c6d1",
+      "sha256": "d0fb5dddaed102211f8e21517ed62803c87ec87a200f3546481a16bd935fd7c9"
+    },
+    {
+      "path": "mailuo/sw/packages/spatial-engine/src/navigation.ts",
+      "size": 9317,
+      "blob": "33ecdb5b11ed84011b40ddf87772b2862047d8be",
+      "sha256": "6ec55a28e6475fb991f05d9f2cb730d87390bbf8fe9a1de308d52afd58b40b79"
+    },
+    {
+      "path": "mailuo/sw/packages/spatial-engine/src/transitions.ts",
+      "size": 2857,
+      "blob": "2986181dc48c9c48adf1c9283d3dfe0131031785",
+      "sha256": "65b5d7097e23194a2b8e10b853fef122439a48192c85fa9db300e826e8efad8b"
+    },
+    {
+      "path": "mailuo/sw/packages/spatial-engine/src/types.ts",
+      "size": 6619,
+      "blob": "c2a35c26c68eaaf7cbea808de22076770ee82485",
+      "sha256": "c5a6dca114890ebf4decb0ddfbd7a1b0778fd469b19376c0b0d4981a652eff08"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/authored-display.ts",
+      "size": 12859,
+      "blob": "6e2d88cca4e6c969e8f5083bd6151f3f3a0a0186",
+      "sha256": "d5ba6103ce0f2b27fa7ed17764aba4c66b89e6eda587c6a7a41902bca45062f4"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/authored-layer-depth.ts",
+      "size": 3837,
+      "blob": "235dd1d35adfab3f528c59ebe938ebc3cc096eda",
+      "sha256": "fe493154e600ea4378efca9e8565ba34bfaf6853f0884c5278592ad01d7db1d9"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/authored-layer-navigation.ts",
+      "size": 9785,
+      "blob": "f48aed47d7c0f93899852f56b0f223da7e9282f6",
+      "sha256": "1d594178d284b27299a879121c584cb7da1addccd67836e5c58557d01a2358e0"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/authored-styles.ts",
+      "size": 32535,
+      "blob": "df31c796460167117c7b3b174696abeecfb8380d",
+      "sha256": "e6520adf675cbb614dd2938bac55c1b388f92369ab1dcb6d42de8f992f235323"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/canvas-selection.ts",
+      "size": 923,
+      "blob": "feea1925bdcce9edcf4e6134dd852308fc2c1d44",
+      "sha256": "341671af680374c0bdcbaa2ea0d29b742704ee78d4a8719f94a2fdd23e46ac6f"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/cross-layer-relation-candidates.ts",
+      "size": 15918,
+      "blob": "ae387750e3a156e51994baa0ec48ac3661975b4c",
+      "sha256": "517e05d70e7c1ddd5716f774849ba7c5683323df7f8d11c01eea6d8c020e5d02"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/index.ts",
+      "size": 9657,
+      "blob": "b01bb5e7ab7f5300e6d7fd15104ecdc5f17b2056",
+      "sha256": "1e709b8e6b16db7b67ae12ed6988edd7698d61e3d78d58d883d908c1ec18aa4e"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/initial-authored-layer.ts",
+      "size": 3128,
+      "blob": "e0390ef7e62e5cd0cc20e30d4e8b9411d18151a8",
+      "sha256": "f48538dd45d354a984a41deb6efcc1b362aa9bbb243444dd331f8fd1b8dec890"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/node-display-batch-move.ts",
+      "size": 5950,
+      "blob": "f329f499963cd197ec8b774cd9de8408b17e924c",
+      "sha256": "e2b027d3558b6f442d048b1516ee5514dd7af512d0ceab423dcffe358e974b87"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/node-display-move-contract.ts",
+      "size": 2035,
+      "blob": "1898196d1f4173fffad46260f44542906209c41f",
+      "sha256": "db7850f59fc4fec3adb366eb2e6f88ba71f53ab442c567f2276aa4ee61ed0562"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/node-display-move.ts",
+      "size": 7675,
+      "blob": "d7867b76c99f15b975fb479a4dc24fe548831f62",
+      "sha256": "85563086b361d7a8853ca2a3aba890ef60bdc0129c0d89dd5455ce5d3ba94b9f"
+    },
+    {
+      "path": "mailuo/sw/packages/view-engine/src/node-display-position.ts",
+      "size": 4256,
+      "blob": "0aee72ff2e7db2bcf9eeee0c6a72016619f65916",
+      "sha256": "20eee610b504df55bfab6937d609f82a7c41db96c3580aa5b3fe49e8bdaf0daa"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/canvas-link.ts",
+      "size": 3386,
+      "blob": "534c64afc57d2f8aebacd4634ba75e864f29521e",
+      "sha256": "4c7798d7b2c32800e7eabf15d97ce96ff1ecd84f7eda32420fc31e696de260c1"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/canvas-node-create.ts",
+      "size": 6655,
+      "blob": "b69b2d21c7bc18d55a43a4a5587e321a05e1993b",
+      "sha256": "69630f8e9040d17543126e390cf9b34a94f8bbf3f47f9e80db868153a22d6113"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/copy-citation-transaction.ts",
+      "size": 16239,
+      "blob": "f4694c7ef19e705fcf49aec06520f5dc37301df1",
+      "sha256": "e91979edeebd31299b91ba6270134d7ca238a846f8ec6572dfd2b011370c261d"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/copy-selection.ts",
+      "size": 23506,
+      "blob": "f03e6fa5f91527d039f5ff94bebfeeb8b280023d",
+      "sha256": "aaba741e8e3d844eb6bb25b26866be045f042a67c494ec39e6b13ff24da68829"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/copy-style-safety.ts",
+      "size": 3151,
+      "blob": "94c4e11b1928ab786cf746540d4d2ac41f353882",
+      "sha256": "ed8e69542668ed494ff8b6a9e08f6a0fd22a53177e2c998edcef92feef326f6b"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/cross-view-cut.ts",
+      "size": 11186,
+      "blob": "85913e2dd62b983402babf46b3ad4725c42531b5",
+      "sha256": "c61a7a6865334bb0dbd28d4e2c5f1bda10bdea833474b84aa2f3051380ecd58b"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/cut-clipboard.ts",
+      "size": 14824,
+      "blob": "437375631662343bffaaf715d6e465366e794d02",
+      "sha256": "563fd0cd359a122fe0585d0fb62b749efa2b33e7a2228c6517d15c7e86f974ab"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/cut-paste-history.ts",
+      "size": 9450,
+      "blob": "18bb1860cb9ee56e339a7b72118eb19d3ef36461",
+      "sha256": "6b55a139a91692c0f704ec5b13184202738006696e615eae008f584f298d6d8b"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/default-authoring.ts",
+      "size": 2228,
+      "blob": "47d37b8f9dc8d2dd2ea76cc0aa82915fbc0fe958",
+      "sha256": "4599b8b9a954e31514b8cbd6458bc62910d164c21c5fa0bb33fa397376f54196"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/deletion-opaque-references.ts",
+      "size": 14635,
+      "blob": "44fb3afbdf7f5014beb55c41e954c9524d637777",
+      "sha256": "4aa5aac4d54ea4e29d2c232189685482bb7608d0dab2a24a2953dfd9d4a8b33a"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/deletion-references.ts",
+      "size": 3608,
+      "blob": "9605d6ac2c863507cfd0bd831f2b2edbdf093f4c",
+      "sha256": "c695956804499a6f7506a23bd54ca663f8dfdb661cbc52f674904694848369a5"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/fusion-alias.ts",
+      "size": 3398,
+      "blob": "056c5d9c9ecf91d08b35af58b2146c6973afe0a1",
+      "sha256": "664fd199470e155d441fc31d7167e869552a5a41f5b4e28763316b3b4ae6e34b"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/fusion-context.ts",
+      "size": 8756,
+      "blob": "282c548fb4292efaa67af756d0dc121c7ef5e80b",
+      "sha256": "c7d719570f029c9682edec18d7241f62351d58327ab508884321082dd46385f6"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/history-contract.ts",
+      "size": 4577,
+      "blob": "5a0e0cb8a240b1c738052f45c5a8250470f5deb5",
+      "sha256": "3c9a54520975aaf04660143aaecbb2e7bf43d601d6f8f913b22b0bea2bbf2ca0"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/identity-mapping.ts",
+      "size": 3168,
+      "blob": "b5c2159a0430a9bcc1a6d2982adeebcdabcdef76",
+      "sha256": "af862061ad4db729612411a0dfdd9a4c27c355ade17a2bdf81e6720aeea6fb16"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/identity-reservations.ts",
+      "size": 1779,
+      "blob": "b8e361e04b0a094f54b7a8ee9a2120068c7f7604",
+      "sha256": "89534d97d0e809eee2462635da4b4f350ff576aca9c46d3ce9275a92b7ed55cc"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/index.ts",
+      "size": 60203,
+      "blob": "ce8a4c98a26baab1c380baf4b20b7197584e6032",
+      "sha256": "5e359ef97231778645fbae346323e1b37501011f23c2ec34aaa406affed33b4b"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/instance-import.ts",
+      "size": 7571,
+      "blob": "b46bdfa7f5ec0a1b009be6f32e5b30a9028dc708",
+      "sha256": "86d70dc8c859c1eed87feeaa2ba031ddfe5a4118ecb96936d7183525d22cdfd6"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/layer-authoring.ts",
+      "size": 7374,
+      "blob": "cf079b25ec58c2a0937a28a09f7b466b06e1a853",
+      "sha256": "d329e74ad108ceaa02469ef1d7f3a9ff2caa3d598782c1113fb66944d3dbeb6b"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/node-deletion.ts",
+      "size": 18684,
+      "blob": "332ac10a267f15af233b170adbd318c3335d3a3c",
+      "sha256": "66064ea6c177d08786ef53854a6ef32b3d8c362fc01bee29fdb405dd697e0f82"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/node-display-deletion.ts",
+      "size": 5841,
+      "blob": "ee1ecf604bdad170de82bf3f33cfedbb1739dabb",
+      "sha256": "b502041d8f6939b0ba0ec03e1399ec38f1b37e401e1dc26c152bc15b3d0d8c6b"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/preserve-workspace.ts",
+      "size": 3580,
+      "blob": "27a2d6fbd99826b2122ceeea0372373521e131c2",
+      "sha256": "a3b7ab751deff44ab50644ae9d0485f7bfa12d7a3b4a93acf35cc0a9cd2e7412"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/record-fusion.ts",
+      "size": 39296,
+      "blob": "ee0173ccb68154b077643fe940d8a63d8fd289f5",
+      "sha256": "bbbcc140e9fa398fa8fd685dcd04e489b7fa5e54e4d6665f4218fd576be79cab"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/record-separation.ts",
+      "size": 1587,
+      "blob": "9db484e7696e33785177b425821d72781587e582",
+      "sha256": "e84d1854e04fc84a2cdd6258b65b6b8fc569cee487d0592dfc8edb20d28c9127"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/registry.ts",
+      "size": 14470,
+      "blob": "1755ec3f41114c030810580eeb7e8ddc052ad171",
+      "sha256": "00551ebe14f2d5d8dcc3dbdb6ab116f74289d6af3366934193b12f89ddd30e45"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/relation-deletion.ts",
+      "size": 9830,
+      "blob": "e528c9617e6f345c524242030c31af53343ac494",
+      "sha256": "ece3755aa089a2d89cd2e78a2b2929904e25cd49e3eadeab4414603b76091767"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/relation-draft.ts",
+      "size": 3897,
+      "blob": "807b80e9f918aaacc6b955fb4e0a593b3ca75f3a",
+      "sha256": "e0242b7c2de8412257d20fe37c33898c4ebb4cc6ef5d9a36c33deb8525c0da73"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/relation-layer-deletion.ts",
+      "size": 16157,
+      "blob": "33e1cc5f5f758a11a4b5ffc407238425ced2f80a",
+      "sha256": "287a749ecf2a888773592c3da59dce4a4b464c15ec396208686e76848347153c"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/relation-participant-edit.ts",
+      "size": 7113,
+      "blob": "df6e9340ad2b46895e1c468f971cebfd78de73ae",
+      "sha256": "71d3234eb60be7132d92672ac53a833f061532e6dc1233f618c9cc8df096c90e"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/relation-reconnect.ts",
+      "size": 26363,
+      "blob": "92d7dbc2aa05d2054ebc1c6480e6f245bea25863",
+      "sha256": "4a8f461282ba1fcc118200379b34cb5dca9674fd18f74d78c59617a218ffa84b"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/selection-facts.ts",
+      "size": 1506,
+      "blob": "ccebb873e81e9c1237ca761bd4ccb5efe9901e84",
+      "sha256": "bcf1faef7a295c19b6f36d63399af63166622fa9c57acadb12fdfa684301cefd"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/structural-binding-analysis.ts",
+      "size": 6963,
+      "blob": "29ba5cb05ba148eea63801419c8de60eb44d6b5b",
+      "sha256": "a13b82023a3beb79d49589f18f9572dc5c7cd1562cfc8f8ceedfcfc8c2df3637"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/structural-view-plan.ts",
+      "size": 5832,
+      "blob": "51634381d4bf24816ad1b66eac23485b9ea64cbe",
+      "sha256": "e3ec7cfa78da5aaa3fcd9eac7be8655f85dfa59cdba5afda7ff7f8b2b043fb22"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/value-equality.ts",
+      "size": 734,
+      "blob": "6929898b9ba66f54dcf428f79f7d8146ead69acf",
+      "sha256": "10af184fb0b7dbbb8b694b6e060daf40e0a77b621a2c454be24fe1e32342467b"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/versioned-batch.ts",
+      "size": 28733,
+      "blob": "ebfd7053a04b86148e0f98740a76bb90a7967e79",
+      "sha256": "86e74cb1008e5abf6c707ffad0735e7e34801b2c6a6729526f5fb0a7a2ecad3e"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/workspace-history.ts",
+      "size": 34556,
+      "blob": "b680fee96a02addf8cd9aac2f7fa43c2833fd6d3",
+      "sha256": "34c96dc4a0c3cbb77a17ab5d172279373109b9ac1cb96686f57e23cfaf9b4486"
+    },
+    {
+      "path": "mailuo/sw/packages/workspace-commands/src/workspace-identity-classification.ts",
+      "size": 26603,
+      "blob": "ea217cabeae88a7a92b9de28ef7f95b227a2d896",
+      "sha256": "340b4ebffbea9afff7393c9a726654f9460a90451e09f73980b21672615b5f65"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/archive-entry-save-failure-v3.cjs",
+      "size": 9399,
+      "blob": "2c0b53e79f9a696afc8a3a43e9db247e4b0b649e",
+      "sha256": "4d8f5af876680c76079a21e3d77fe857676a49758c16cce0d8063049ba5afa9b"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/archive-limits-v3.cjs",
+      "size": 4473,
+      "blob": "ef271c795c7f4b2ce9b38bc12eed6895ebc379f0",
+      "sha256": "f2f6f830a5425b9a403c84b3f53134f27fee5cfc7e5746f997d98c290444779a"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/archive-open-failure-v3.cjs",
+      "size": 3074,
+      "blob": "bcac38a4b2d414c8eac92413e9c4a8c92e33acac",
+      "sha256": "dc8061b10192f823f5e27bf30e7da048816ff6ef38aa147c7aa739307d417556"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/atomic-style-move-history-v3.cjs",
+      "size": 29278,
+      "blob": "2e3b7459f6d1b04ccf46a9fc5633031084695fc4",
+      "sha256": "4ce275e64bd19f7c1e91bab98ef2aec80daa8d3a2e334314061bbaa4686c696e"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/author-layers-edit.cjs",
+      "size": 8908,
+      "blob": "b1f172632078df2a63ea5b9fa22198e7a1f9709d",
+      "sha256": "935df4c1344574e30c0022696fa9893c7bb3383ec2321568845cde43d34ef8c6"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authored-edge-field.cjs",
+      "size": 19917,
+      "blob": "aa794d4566587788e95485643fca5e3d432834fe",
+      "sha256": "780e8a85a737243b71835eed683b09420b0dc84bc1dc259317b6d40531de619e"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authored-edge-style-panel.cjs",
+      "size": 15597,
+      "blob": "40b3fa63ee0f99792c42a511eaca4e9acdaaeffa",
+      "sha256": "b28083d4de0739a3334abc8e28be84a47f0392cda124fd48df2007a58b11965c"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authored-layer-canvas.cjs",
+      "size": 13178,
+      "blob": "82c0a9f57c0fa55c8c9eec39d0df39be9c1e975d",
+      "sha256": "2d37d3dc67edec3739498b1ed408708287f3c8b35b9e271b999bd5af9afcde2b"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authored-layer-navigation.cjs",
+      "size": 10577,
+      "blob": "2077c572fba7f5f54de2709ac95c29cabf474ed8",
+      "sha256": "68aba759c0d7d99483dbcbbfb621a8a9751d17fd1f8c3acafc03959f22a25c50"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authored-node-style-app.cjs",
+      "size": 26796,
+      "blob": "dc2ec4037edc5866680d05848250851de531842f",
+      "sha256": "54c55813cc282664f92f98292a88e0469cf1f2e171dbf3c3a57248f292fd073d"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authored-node-styles-performance.cjs",
+      "size": 4650,
+      "blob": "703d060403968011ae1fabc3d1c1aefb63d6dcdb",
+      "sha256": "37d7715dea5bd1b2a80a709646e7a7666c0ce2f6055f54ef0374454035b84c81"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authored-style-app.cjs",
+      "size": 17982,
+      "blob": "a7c3a04c44aa23bf75e6e7f0714ccb95495431ed",
+      "sha256": "521c38d47e8818731a13152314cec839ca0dddede8935a4d797688146f8e669d"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authored-styles-canvas.cjs",
+      "size": 16269,
+      "blob": "1091b6a3e340707ff470f68fe788f43e0ed5ab09",
+      "sha256": "d9c36226bf2f4175aff5bbfad800b8950e6b8cfbaf374ba639c74995782c78a2"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authored-styles-performance.cjs",
+      "size": 5465,
+      "blob": "acf3c8fd50d3ba038620c9de803a7dfc42c934bd",
+      "sha256": "51546675ea37f01255677b1e96e2fbf90c1239757333f6273aaea681042f6078"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authored-v3-harness.tsx",
+      "size": 856,
+      "blob": "f5ba65ec726b3a22e6e254997add426a0d90262d",
+      "sha256": "0d1117a71073edeecf0485c5692eca33c58fb5c218af21e20d35703fcfdace89"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authored-v3-session.cjs",
+      "size": 5948,
+      "blob": "deb871b850ebd8af560d178e77cf752d46ed4091",
+      "sha256": "64ac2529f9c0c782e22b2cde7396598fe4f3f9cb6ada5bd888ea0fe7bf7b7300"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authoring-layer-list-evidence/authoring-layer-list-bookmark.png",
+      "size": 9322,
+      "blob": "f355d2c3e59843d47a19d78df31d8d789882a5cf",
+      "sha256": "1815a2498e3b891e54bf2b575d7ecf721a16aeb47af0b0b31f30937cd6a9805d"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authoring-layer-list-evidence/authoring-layer-list-expanded.png",
+      "size": 23263,
+      "blob": "47a99d5f8f4d98d47cf2d38f4bc91b83aa8135b6",
+      "sha256": "db6e9a2a2de1e4c7b9f4b1eef8b6bd31c7182b647593985f7cfd10fb3de5bb2e"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authoring-layer-list-fixture.tsx",
+      "size": 1768,
+      "blob": "8c65c466ef0fd79d23890af8882d7ad7fb8f3f84",
+      "sha256": "d7fba6af755816e310d02df49b0a7beb30c44b5ef85eef2971861a71d2460398"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authoring-layer-list.cjs",
+      "size": 9041,
+      "blob": "7e6e63490e2dcc703feb396f617b5850736c0ca9",
+      "sha256": "145cf647394d17a8095856b06777518d82c00bf0db783c380363b8fdd7da3fe0"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/authoring-layer-list.html",
+      "size": 411,
+      "blob": "8be638d6cf09cf2801c44ff688fa30d2fcf4bcf3",
+      "sha256": "f351ebc50f4b54189208e7ad398a0868c287b29ed3434645ac730b20c98571b5"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/basic-editor.cjs",
+      "size": 10466,
+      "blob": "582947313bfa6d0068792b3c6ad379f442338aeb",
+      "sha256": "ec9910c4cb3dd6592cc7757f6ecc5f38bd3327964b1d96125fd7a4b7cc015fc9"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-create-history-v3.cjs",
+      "size": 10501,
+      "blob": "aa529528be4d9fd341eab4fd0d9c13857310da72",
+      "sha256": "7108b23c2aca5f6877bb232f9c52488b6092fa2a43dd8952d36f9768d6caf2a6"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-create-main.cjs",
+      "size": 10099,
+      "blob": "056a783d30fdc2bbe02abdd40f6e549a1f84a36a",
+      "sha256": "c1c800e2a85f41d61484ec8197e981e058a8733d1f14990e65fc56882442ed67"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-link-type-scope-v3.cjs",
+      "size": 5374,
+      "blob": "a5bad55f3e78ff22adf0dea96bace7df7fb27812",
+      "sha256": "27bd3e5cc482e9cbbd06c41344c0e0aa9e5f8791531e7c304b3a4380c4ac8c57"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-link-type-v3.cjs",
+      "size": 13294,
+      "blob": "e4a95b4b9f9f17c6f11dcc5106f509b98a7d6a71",
+      "sha256": "7d6cc97a97249b9f360cb23351d418a75448df7165a952ceb5272f00ea9e3d94"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-link-unified-v3.cjs",
+      "size": 28534,
+      "blob": "835daccc54d8b23645bb15b8d1db980631fd831c",
+      "sha256": "51345b8bcf1cb38d5acb40c454281421eba03d4bb739532963860a51fe46f93a"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-move-tool.cjs",
+      "size": 7915,
+      "blob": "1ab7f9f21220fccd6930de0061be23e7f3056c37",
+      "sha256": "e1f94f3fe5f76621f01b7bcab65dcd06637bf9c83eeeeb50e18e7e276767f9cd"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-node-create-evidence/canvas-node-created.png",
+      "size": 8628,
+      "blob": "c0a753bef9963ba77213fc652bdb2c5e701e48f1",
+      "sha256": "48c920a6588ece5f28e145b3a5637371e985be5120369c0131e10c945e964cfc"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-node-create-evidence/canvas-node-naming.png",
+      "size": 15640,
+      "blob": "d92609241a5ba24ea22abca1c8eede5b8ced8a8b",
+      "sha256": "7ef96a54191d0ad76a391ca55c4aeffc1203d8b607f0f035046ce5a625da47d5"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-node-create-fixture.tsx",
+      "size": 5631,
+      "blob": "d15161f6170c48e71aa0174c7100fb5dfe2f7cb9",
+      "sha256": "6ff943c580ada4c9482b4cfaf75a8194d354a84b11375b1094ff7b41915a8990"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-node-create.cjs",
+      "size": 6661,
+      "blob": "ccda4c8e1b6e8105a8d0b8e2e6202be60bb1f0d5",
+      "sha256": "7fe1feee2125a0aef6a13e5dd0ccdb4435d8409d465f372852ef531e588e26a4"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-node-create.html",
+      "size": 409,
+      "blob": "acfd5a1eda948b721a82e86a9bf52d7b613fb26b",
+      "sha256": "6185c24f99c26f8533227942a9736c30ca251d09f949ae98e47ddc524fbc9588"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-undo-order-3d-v3.cjs",
+      "size": 6696,
+      "blob": "3a8cb0873546dc88442c14670043f84a4745ad25",
+      "sha256": "014919fb1ca542a8d0c10fa93869c41bd84b4875fe5dd9879469211555f20de1"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/canvas-undo-order-v3.cjs",
+      "size": 6574,
+      "blob": "bacae5265b9165a6158eb83d11e4af6612b18c3c",
+      "sha256": "2fb327136b24bdb385e438f899bbbc3c987c541209e21edbd38ea1801e61a372"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/citation-main.cjs",
+      "size": 9488,
+      "blob": "b8ad16adcd2af1603f21577908923c46637e750c",
+      "sha256": "36647a99404f0eb1d194019069fa37f1b97da399547facc85de50917e3a976cc"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/citation-review-v2.cjs",
+      "size": 5406,
+      "blob": "b98fd2744b381d9fb572cb84a0b53080ff92bcae",
+      "sha256": "ba6853da4585110ae3b1ec9689d5199acf375b998438b53869580898729b9f1e"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/context-anchor-visibility-v3.cjs",
+      "size": 15456,
+      "blob": "de5aa92270c0a3c0c0768423686a37b7562628e3",
+      "sha256": "35688608f74cb205d4d1c238428abb1af1f7edd2f5017cb4152f8e15fd056bfd"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/context-archived-missing-relation-v3.cjs",
+      "size": 4946,
+      "blob": "e4c156257f3b06568d7170152b262d974ed085dc",
+      "sha256": "c73207bf70ff18353d07e00b6814d32637f6cd0e4618e4b68a02d43058246fdb"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/context-invalid-switch-v3.cjs",
+      "size": 13324,
+      "blob": "ce2661e935cd7e5f8b5b737ddde940119c562771",
+      "sha256": "6acf2c67c17bcb092ba20d6c1bb6760453271c3402d7f617ecf64f22c256f599"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/context-navigation-v3.cjs",
+      "size": 19850,
+      "blob": "0a6ab35bca6728d8cb5387ebf495c784a8ac9648",
+      "sha256": "89baac3983c6118ce682da1e5445711856f2c16e545e4946b896a8ffbd442b59"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/context-optional-associations-v3.cjs",
+      "size": 10564,
+      "blob": "56583369f757d0223d67ec4ae90fa93f1c0bb4e0",
+      "sha256": "3b501212204e68978ceff8dcb6cfb8bc661df55c2b667f31340a84ba687b9fa2"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/context-restore-refresh-v3.cjs",
+      "size": 43786,
+      "blob": "0e5ff556bd424c46c675b9e5c0597d4db4257097",
+      "sha256": "01da357fdfbcbb170ed818d5c17f175a97936031d0adabc0e352893c5f9269c0"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/copy-existing-style-app.cjs",
+      "size": 8506,
+      "blob": "ac8de987db53ae84ae113e0b3b420c1d671a0c11",
+      "sha256": "bea66daa6af281106cb2190ffc089fc33a275cfc40fcfcfe06dd327e9f2695ce"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/copy-existing-style-preview-fixture.tsx",
+      "size": 2268,
+      "blob": "e288dfa5304b6b8f7f4c613f1b7119c4f98a28fa",
+      "sha256": "86db3cbd920d7df0f7cc31301c42d30e2c2f3d30f6ef3cc208d58b671a9a0727"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/copy-existing-style-preview.cjs",
+      "size": 3801,
+      "blob": "b9b9b36527aea0f7bc623ce4ee580ed237437dcb",
+      "sha256": "7a01e67094a3d27e49538445b97c4e5c043aae2b9b3536c6cefa4eb21375d210"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/copy-existing-style-preview.html",
+      "size": 238,
+      "blob": "a7785993844bf17e532e9d4689ef0e14e0a2fccd",
+      "sha256": "e296b6c19a5eb54babbd4f2f9b995e1fc8098030de6bd4ca11bdeb39352ff880"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/cross-view-cut-v3.cjs",
+      "size": 28287,
+      "blob": "a8f19d30b9ff0326f3c7fedc85b2c81c33615394",
+      "sha256": "eb1f770ae9f8eea0db8544834a47929b9d0b227c115fae9e3ceeefd7e640f850"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/cut-paste-integration-v3.cjs",
+      "size": 32046,
+      "blob": "9b4633e87e546108ab429b7448908574316eb5b3",
+      "sha256": "347959c398664ee2aaca74d32427629044baf5c3d2de85106eaef2dab3ac0ac6"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/document-copy-after-move-v3.cjs",
+      "size": 21508,
+      "blob": "be739d4c66e721d16ae4f7e04adcf59151187565",
+      "sha256": "a04a68ff48a4746aa28fe467f020007ba049903f22c9ceb7674eb29cafe5cc8f"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/draft-outcome-recovery-v3.cjs",
+      "size": 159807,
+      "blob": "2fa23520922ca55ae5556212a5c935c72fd15c5a",
+      "sha256": "ac4bbe93d4287edcbe3c618c709c3f50c01bda49807fd39ac859af5c28578c25"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/editor-3d-only-v3.cjs",
+      "size": 13167,
+      "blob": "3027baf624241d1a544d49c6bca453bdb5bf615a",
+      "sha256": "b89e474ff0d33477ad983a66b64c4ed8ef20d667a9702995e45c7865123c9e77"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/editor-draft-intents-v3.cjs",
+      "size": 26953,
+      "blob": "2cc394979e6525b5bd198f1abe86195691959cb1",
+      "sha256": "1b640b8f42632e87fa88ada75064df6c595b3c39e91154d3a14ef07b80ff2543"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/editor-entry-actions.cjs",
+      "size": 6712,
+      "blob": "d2f69ee76d493f0ad00c3dc4d5e9194e2f14dc94",
+      "sha256": "33447edb8974fa2d10a951192fc246902cf5eb3c1f7ac41d1ae3e2307189f413"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/editor-layer-depth-v3.cjs",
+      "size": 8396,
+      "blob": "fe6dce9c8407da14bbcddabc6782ac07191985fc",
+      "sha256": "7bddd35c47dc9c9bbd3f4fcdad778b4a9bdaf80cb6e3d82a630435af6f95f63f"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/editor-p01.cjs",
+      "size": 26808,
+      "blob": "2c9c8452f2f300c5b33e13f0000610aa4901e9af",
+      "sha256": "7778c7d28b6fe5fca393a217984597d94c921b1e2d217e405572d6636d38e99b"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-create-controls/new-project.png",
+      "size": 38655,
+      "blob": "5ce154865bb59eb3c5b6b225851784ac37f87992",
+      "sha256": "42af2e775ebdf0c4efaa75adc8061252ddc7d7e6413e53e5f905a64f499a79aa"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-create-controls/recovery.png",
+      "size": 36318,
+      "blob": "a5963efb67a9079084412b929047741d0a1d2859",
+      "sha256": "080ba5acb140dce3dbc18202f36da1ca1887cac74bfe416a177da872a160ca1a"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-controls-final/fallback-dirty.png",
+      "size": 16330,
+      "blob": "f4744a68ecae08b7f272edb514de199ad2a63c8b",
+      "sha256": "c6081baa667049318992341ab2a5aeb2d20c8802efb24ac0d0b58637af953f17"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-controls-final/fallback-mobile.png",
+      "size": 14355,
+      "blob": "66dc0e53cb43475a73f66449bad7396ee5c74e38",
+      "sha256": "a61ee62e6e134e3de16c28cb792b5bc388019b185eaf7fdddad482d7bb2d49c1"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-controls-final/save-conflict.png",
+      "size": 29446,
+      "blob": "0e25e3c59d951e71633c9df0e4f1b461d30e5983",
+      "sha256": "d643e70c6228bbb93e8f3160f0282871e1136adc28829ded2b287a6a97715359"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-controls/fallback-dirty.png",
+      "size": 15142,
+      "blob": "e16e6baff1771450263c873ccd189d1847e9ca89",
+      "sha256": "4d05930edcc3e3b25dee5e12f7982e91879cdfa64ac541b8704bb5e72fda1005"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-controls/fallback-mobile.png",
+      "size": 13270,
+      "blob": "e74b1dc766e207a2203b76718942f1d8ad895825",
+      "sha256": "fd41b1e11855bf651645f05f046591ddb521ab6f75a8b02933f533914eff07e3"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-controls/save-conflict.png",
+      "size": 27769,
+      "blob": "27219fc6e8958987f29283956c6b4805f5d6e9af",
+      "sha256": "10002db11252884c0c8a726b51bfab305bcd56be0376d49e3b7eb1696c028577"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-main/cache-save.png",
+      "size": 60576,
+      "blob": "8ed915df38f358054010520a6eb9ecd73e7603e8",
+      "sha256": "8141b49ae2d67862b4ed455921bcf5900e9d5e3ade8e76d85c5bb71db264c01e"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-main/editor-draft-mobile.png",
+      "size": 38909,
+      "blob": "c9a1bf38c67f9d63ed06f7e64a4666cfd4bafbfc",
+      "sha256": "fa53386fd2607ed6fbb68c216f2b1dcd115c8141bc96de40a9814c2769f4b6af"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-main/editor-draft.png",
+      "size": 83113,
+      "blob": "a61e6ef0bc790e8edfe6cb88994a728d4fdc3a19",
+      "sha256": "a7aa8e81900a705770e1a9045a8faf22a8d5f054625fb58631d06edf1df25ff1"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-main/project-download.png",
+      "size": 65760,
+      "blob": "5c927795d171967649a326b2529324fb72c90165",
+      "sha256": "4e616ad348ab79889a10211f034819205f67a6088da917568e566ddeedac8cd7"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-main/project-open.png",
+      "size": 56528,
+      "blob": "4d6202768d8533c5620c7bdcd2df1132cb99c66a",
+      "sha256": "decb210b58d7677dc62920c47497e83f1142268d23014086950e9354befd70e4"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/evidence/project-file-main/readonly-after-reload.png",
+      "size": 49653,
+      "blob": "0e116d20ace2f040db063d89e03e86762ae1bbd2",
+      "sha256": "3025fdab14f80dc00da278d5448ef9919696abdb5291d42f6fe5aa520586e9f4"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/field-literature-draft-v3.cjs",
+      "size": 8547,
+      "blob": "4ec35f3a3396872bedfee2158d56660cb8c94e5b",
+      "sha256": "36d5fdabd422cac4ce3850e4965aaa7ea66e34d1e6ad6c8759b5ea81dbe2639f"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/field-literature-v3.cjs",
+      "size": 16819,
+      "blob": "f45abdbf373d0b2f3cd779639771e80453e89db0",
+      "sha256": "80417723493f4ea21af760b2d621638655da2a1086b42872d707458f426c8266"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/fixtures/authored-edge-field-harness.tsx",
+      "size": 7324,
+      "blob": "24464a2a2473a455077745071ddbe6f591b4b9bd",
+      "sha256": "86004632e3dd5170a5d68064475254a24cc1061a8202e6a12fd37c693b351467"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/fixtures/authored-edge-style-panel-harness.tsx",
+      "size": 5321,
+      "blob": "bf2b5bbffc4d37c60fc65746380d1b9cbbb16de5",
+      "sha256": "96471d5acc6defcb574ec1176325989db5bd9c263d7b5f686b67bfc6e98cf581"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/g1.cjs",
+      "size": 45296,
+      "blob": "769db347107a10b6bc92b41d84b26650af2f64fc",
+      "sha256": "b052729e44917d6059a57bc10af4e22be655a17dc3e51536506e195af6f53ebe"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/generic-project-entry-v3.cjs",
+      "size": 22009,
+      "blob": "a866dcd1a592d6a94e600375a8e41ad3dbcf4aac",
+      "sha256": "afffddd282329ba22e9fb4abf1c55e130bf293bf43118d7c92e13b1f7d2ae5d7"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/history-e7-migration-v3.cjs",
+      "size": 16805,
+      "blob": "73e79d4e1d309ee442bc85dae0ef0bd39c12d692",
+      "sha256": "5cd253612561c644def3a91711ef0fefefdba347cb41c503606696672bae0f24"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/implicit-first-node-v3.cjs",
+      "size": 5896,
+      "blob": "c29c27861bb3a1f3d37607e094edb596a23304c2",
+      "sha256": "9086d4434e2223d0b5197600c3918c93148f77bf952c684c0284d47ab0f1b76b"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/inspect-mode.cjs",
+      "size": 5586,
+      "blob": "3f986a7e956f53547939da7384fc1b5c0ffcdbf4",
+      "sha256": "cd04bf3e44984b527da5d3a68046e6c142f2fb418ada86005b56e42b99a1ba1f"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/inspector-enter-v3.cjs",
+      "size": 24294,
+      "blob": "696ab84c69eb408674549db2b528a1bb1b7d8f68",
+      "sha256": "dc5301455ffb71be953dcf60c11f0208c2ca7bc660c0a268ef7c0c8798f8c134"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/inspector-live-edit-v3.cjs",
+      "size": 40672,
+      "blob": "7682a8f3157ae4f3e1872dcfe355313b03564374",
+      "sha256": "0541d6da5a6dae6fad5bc4daf0f6c135e38addf45692cb5e4598259e4225938d"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/instance-import-v3.cjs",
+      "size": 14137,
+      "blob": "628e62394aba867af70d3674d4cbb48c3f77e4ec",
+      "sha256": "67ef3770a37aa315154087af5af128424cc6aeeccc4a0d5889b17f86e7653b82"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/integrated-copy-drag-history-v3.cjs",
+      "size": 15690,
+      "blob": "e3a4f4205b3fb5d6a76d15c416cace0db3309e5a",
+      "sha256": "83bf6899148ad7b0a6df326170620bf6c9f2c876a9659192b20895f008e47f2c"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/integrated-search-schema-v3.cjs",
+      "size": 16292,
+      "blob": "6890fdeecaaa6d128704312c6aa61da87a9d9bc6",
+      "sha256": "09bb59ff0ee6a9836e58a44742ffbf6cf29b4475833693b587152103a3060ca0"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/label-visibility-v3.cjs",
+      "size": 9700,
+      "blob": "f98ce9acf9a618b406043eac15b6d2310b837048",
+      "sha256": "f19b0c59a3b80c7bb14f1eba39c0748680c0d096481179877c0f2ec9f112af52"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/layer-content-creation.cjs",
+      "size": 6170,
+      "blob": "ac586221e3cd121e5c82cde0b2a582e991ebbd33",
+      "sha256": "c1dff01338d7a3702cfce461c23929005131cf3385f3f9a923f9b5df6a12e27d"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/layer-content-history-v3.cjs",
+      "size": 7764,
+      "blob": "d8ab8bf41fcbe453f7a2999d1f79e568b7ea2260",
+      "sha256": "b0a96f05c97133cd8973dd6e8f814e1825671bb19e4dddf7172aa96a5044edae"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/layer-copy-history-v3.cjs",
+      "size": 18052,
+      "blob": "3bca47a054e3f00b5167fac7081cf54b7488c6c1",
+      "sha256": "8a2ff1a36d984384940a2ee514c213290bfecabb7291d5711f363a224aecba64"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/layer-copy-preview-race.cjs",
+      "size": 28992,
+      "blob": "2512b33c783b94f896579d1388ebd75c2a368e8b",
+      "sha256": "50e5f3deac148fb9e01a787730e62810cdc67b4e9caa4bafb91d30584249fdbb"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/layer-list-integration.cjs",
+      "size": 8268,
+      "blob": "94316b861b5419dc18a3a31909c3d6ae6c8676ac",
+      "sha256": "ba15a8399db1bbbac8f21b7a0b732066cdb262ca8eae40ddeb9dc28438b2e543"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/layer-relations-atomic-v3.cjs",
+      "size": 33185,
+      "blob": "bb05ed6a45a633b4536f27d1d6fdc61b59b106ad",
+      "sha256": "be00363d631cc27065ae4e4f681c58d77b05487aea40171f9a8173a2b157f16a"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/literature-pending-view-v3.cjs",
+      "size": 24399,
+      "blob": "08370fa73a39273f560f1aa38cfb30d92d64617c",
+      "sha256": "1a9678a0bf7dcd34fcd1cb34a8a156e743e3e77d5d4b508adf51e4afcff21912"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/local-checkpoint-menu.cjs",
+      "size": 5457,
+      "blob": "b284638f3cd3f511a1adaf31841e851ea30e63f4",
+      "sha256": "47eb8c331a1dc572fbb7a071acb62fea1075ac57cdb4360953a3d61d80258454"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/local-snapshots.cjs",
+      "size": 22717,
+      "blob": "c11a43a7fb40c0cb5cfc88a7f8d8c71667873e6b",
+      "sha256": "fc5921722d239120454690017cebbf306156becb613326f0088a1bf4b2d9075b"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/missing-source-deletion-v3.cjs",
+      "size": 15726,
+      "blob": "affa4fb8439766464ffe5a99a783dabf0717b7cf",
+      "sha256": "c8a8d2ad8cc95d26b18359272d4e936ebfb1aa65ed9c772cadc5cd66f3a4884d"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/motion-lab.cjs",
+      "size": 7359,
+      "blob": "fcc336c37e54a8c1b7c9440eb5b3cc7264947ae7",
+      "sha256": "88094636eb8fbaf20b830e4cd2b68c45f85eba86bad06d666435605cbd048d5e"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/multirole-relation-reference-v3.cjs",
+      "size": 19355,
+      "blob": "eda634fa75213b7eefe09fb6e2ddf046fb0e43d2",
+      "sha256": "462d07563f949511d189b78eb831e52246412b8089b6e67b297f331fa51b0fcb"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/multiselect-delete-v3.cjs",
+      "size": 18144,
+      "blob": "f7163debf6f288a59cb0ac1b33d10223f51b4759",
+      "sha256": "e453479b6c1d6a273f38a50ad905aeb74ce7ac82fd3850c3613490c0e225f410"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/new-record-literature-draft-v3.cjs",
+      "size": 9921,
+      "blob": "ebc38a626645e0a3b0b0f9f6bcda68ccc3fff4d1",
+      "sha256": "2da616766f3b3e9f4d10429b5b463b22f749901aafb28a29d04e991c4d40720d"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/node-delete-history-v3.cjs",
+      "size": 15221,
+      "blob": "07bb40724863ca2f575bb95ad8c94f815ca26cf2",
+      "sha256": "b989091c4f39b8c16f83beb74814d7fcb07ac10f32d376fc054c41eb09d98fbd"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/node-placement.cjs",
+      "size": 5539,
+      "blob": "af0f5cfe4f27007dab5c3eee0c0ee718ce1d0169",
+      "sha256": "8305de1ec87df80ae98f449996a5704b87fa7fd979418baed22c69e2e11819f6"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/pack-first-edit-v3.cjs",
+      "size": 8948,
+      "blob": "15513a11d165927eba01cc08865f4ab159c3a774",
+      "sha256": "4f5736001a83db4c86a93f4e820a285612ae803c60c28eeb969f3ae788ca85c6"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/pack-initialization-safety-v3.cjs",
+      "size": 11207,
+      "blob": "a42ab349d746992c6ddf8c1f38de0f5226a08592",
+      "sha256": "e1207336f468e1a31d487ffcac1e6e7b7b3e000afac8db7e34f359262a34a1a5"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/pack-shared-deletion-v3.cjs",
+      "size": 4828,
+      "blob": "13bdf3ca1468a988643ba0da8d716ed7e8abe67a",
+      "sha256": "fdee3a08dad179c27049ed241154d6aab4c38f1a99cd869bf4aab19effef17c5"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/path-snapshot-v3.cjs",
+      "size": 10668,
+      "blob": "07dc622cdb86ed0db80511402b3dbf05697f5457",
+      "sha256": "03de2e91be522993e9ff894154fe8157eb730a6c94c7a10713d6390bc6fde172"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/position-pair-recovery-v3.cjs",
+      "size": 11323,
+      "blob": "1e700fa6fc76e1da14ed99190d2f274e475471b8",
+      "sha256": "c29ddee69d450b3b81821d3b59486f0db407fb3d3b6d03fddf641cdf90f14a24"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/project-create-controls.cjs",
+      "size": 24765,
+      "blob": "3897c42b21982c98640db0bc64321a1803ea8e79",
+      "sha256": "b006607d9ca376a1b4a834c379bd9573e1aefcf18ce553e6897bad1bbeaec31e"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/project-create-harness.tsx",
+      "size": 11350,
+      "blob": "26b7db0ab35ebd010a9e3ae36e0ff883804bafa7",
+      "sha256": "73ac6ac548ed4dd33dc233704bb55c4f35787bc6de011110a6f274023133dd0c"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/project-edit-outcome-v3.cjs",
+      "size": 10379,
+      "blob": "a73fd884e3295cc251e98ca91744ba23720a2430",
+      "sha256": "cede0e7b7780f89674a51178129d7a6f4f311af23591b5ab893dda786ae0920b"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/project-edited-copy-v3.cjs",
+      "size": 16403,
+      "blob": "3b9c426bd67222510806583027e6800f39f9c358",
+      "sha256": "1652f8b89d8413d9a9f5536091a86aa60ba5af0abb30047f8993c34cd639deec"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/project-file-controls-harness.tsx",
+      "size": 4312,
+      "blob": "50bb3825e6efd94d101728f88f9f472c3c6a34e4",
+      "sha256": "3d10e2c43c2f7d8b73696c9cc04e888a8b550223f5de54acd2c69b64e065a3d4"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/project-file-controls.cjs",
+      "size": 19772,
+      "blob": "52d5fd17a6d1043b8479d4c0fdde92912ccdbba8",
+      "sha256": "4734a8b2d95ce697c322d02b1a1099310f35ba89d5e80397389e75cda15cf022"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/project-file-main.cjs",
+      "size": 33748,
+      "blob": "a5203a5f7da8e571f69aeaa2d64327c9b477db5e",
+      "sha256": "a5898a005e4899c6b35ab2e75a8a172094fd8b34b8bd094403dbd19a96de92c4"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/project-history-reopen.cjs",
+      "size": 5186,
+      "blob": "4945db55ad181ac421dc97b9b187a4c6ab58d31c",
+      "sha256": "122b597081f95d6859b65de83319734ff366e833af7cf8fb377887d27aeb2df9"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/project-import-preservation.cjs",
+      "size": 17156,
+      "blob": "2cbcfb68a71f219fd0c0c9a3ca53b9fef6ce03f3",
+      "sha256": "4cd67ceaf443c3bf7ac3a5957da8a63cef71e6ab5588e03762f84c32050f6c65"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/project-readonly-guard-v3.cjs",
+      "size": 7214,
+      "blob": "e2057a72cb266f3e4468883cd07a94bef1b31c25",
+      "sha256": "b09024f3be94d2bdb2cb56fe84a9e0b39ef5441a8ddd3df931d3850cfe835c7c"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/project-saved-recovery.cjs",
+      "size": 21025,
+      "blob": "f45b611dfbe94de8aec3ffe5d41d438ac23a5d31",
+      "sha256": "7682f7398a73c7f22e08e5cce963d1e18b8771b5d5d8422df5abd83e2fe00979"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/readable-layers.cjs",
+      "size": 6338,
+      "blob": "de4d3c8ce43fa04023aa5cc363f0bf3cf733f681",
+      "sha256": "23d3d7fc056496b55481f8cda9678fdc5682cc3c67c3a679b0bd6005be8c00a2"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/record-fusion-context-restore-v3.cjs",
+      "size": 11136,
+      "blob": "573870599962974458c400b09abee0d1a35b942f",
+      "sha256": "c9790bc68ebf7e2dddc9a1537eb51777a9a3b13edfc1aa3bf4e02f6ee393fccd"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/record-fusion-continuation-v3.cjs",
+      "size": 20683,
+      "blob": "d39401d88267d3bf39cdac672e4136a1f09a417b",
+      "sha256": "73c273056c7020775c41bb31a30a1bab97acc77a1aa68b617419063071358753"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/record-fusion-field-identity-v3.cjs",
+      "size": 12752,
+      "blob": "a1d64f7c757e3b5d4643167ca68ef1ef19024353",
+      "sha256": "10b440790abc9f9f1c0b13fc40ea56d57cc735ce23016921e2853b22155c5c3a"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/record-fusion-readable-v3.cjs",
+      "size": 9489,
+      "blob": "084364a44d79085c4417a7ed044a0a0053e8b06f",
+      "sha256": "6896da4657e19d77c50c463aff71b6b7bd1faa6454056c7811b798ce44ad2ce3"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/record-fusion-ui-v3.cjs",
+      "size": 14842,
+      "blob": "671d7fd2ee82270db9f3903b722ccb845a155762",
+      "sha256": "c0c854fd0626c924f49a3c01006b34719412a449a706e0ed99a33b1864a9da72"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/relation-keyboard.cjs",
+      "size": 4881,
+      "blob": "3fe6a5fb103dedcf3faa5dc0acd0d891f037333d",
+      "sha256": "3c5221297b0672b57e5298fb20ee61ef6bc569c3d79a465ce9aeefe3d5f6e9c1"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/relation-participants-v3.cjs",
+      "size": 17115,
+      "blob": "159a1413c87624697dfdb51ff78b104ed5359903",
+      "sha256": "92de52806235bb272f158aac39b171f484a7cfbb9d43f77871df780057d23e1d"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/relation-reference-v3.cjs",
+      "size": 39733,
+      "blob": "8eb1443c78f5dfc1182eadf366cab54e8d659264",
+      "sha256": "33eca04432def28d7136a155339966dc202b2c2467e54fb92a7dab4e7745a2ee"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/schema-commands-parity.cjs",
+      "size": 6106,
+      "blob": "acd0768bf164b3bde38ce7363eb38c86f29556e1",
+      "sha256": "7cc24179f79b3df0fc5ab4d0f94e3385345dc4a428a87f4a3e895f50a7192c52"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/schema-style-impact-v3.cjs",
+      "size": 25689,
+      "blob": "dbbed3b5e531c22a59952d887b0a3777c744b517",
+      "sha256": "415040a2c6389052e6782090d7a1a483252164d6922cd1a80f8b55fc68a3c85a"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/search-direct-drag-v3.cjs",
+      "size": 10414,
+      "blob": "a7bab6fcbbd8c0ac464a986505e938b9bee9f001",
+      "sha256": "0f404908523ee02a8b31f3955e94103010df72d4d6ac3bb8a8a6498aa6ad145b"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/search-fields-batch-v3.cjs",
+      "size": 33901,
+      "blob": "c8eedc70732267a33ac2f926162fe1526d6f85eb",
+      "sha256": "113b6888f6c73b670313ae5724ea39fd3bb4842f53af5319f5d5aa12df144461"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/search-hide-selection-v3.cjs",
+      "size": 12366,
+      "blob": "559f181c36f90cace1a6760aca32a6292e79b1c7",
+      "sha256": "72fb8cea7c00ef12d6218d00672a7760d771ee72355dc885e2e7f34a2dd89dd9"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/search-literature-integration-v3.cjs",
+      "size": 14473,
+      "blob": "caeb09fab821be4134bf612c27302bf1d95c1a0c",
+      "sha256": "455ad666225ec5cb84ac075419facc3622ed55639ccf476b7b6496bcbe9dbec5"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/search-results-all-v3.cjs",
+      "size": 9157,
+      "blob": "4e0fbf4bcbd6c96c4eb28c0e8d80a34379371348",
+      "sha256": "46f35631accf5028ad402a981b307dcce59f82b5a86297d4b98cabe3a961ad86"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/search-selection-v3.cjs",
+      "size": 15952,
+      "blob": "c5f59317bc14e63430adbc272e4df04a771d80cc",
+      "sha256": "1e36168c69c95ed7a22cb241c91d939ac3161f2c2df92aac91b54a3f025ed8ca"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/search-unique-enter-v3.cjs",
+      "size": 12304,
+      "blob": "34c3434bcc1abfc5976b1d2b86ce0e23455be6ec",
+      "sha256": "82ff645cde26829cd739008f727fd7ce35ab50e53c05a337d3a0aad5d8378cfd"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/search-view-selection-v3.cjs",
+      "size": 16877,
+      "blob": "f859f1d474084487d3e9136b1dd37ae654786205",
+      "sha256": "0255604099d10f09ad9bfc5df572f5f899a853821e9a7b1b316787b58d1d4b44"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/search-visibility.cjs",
+      "size": 17929,
+      "blob": "122e1b9e68551a3b5d854a11e10dc6320a196811",
+      "sha256": "cd4d0a75f691979eaa5cb5aee18fcf1ba25b31ed8c6698f7d5257f974ff513e3"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/session-scoped-navigation-v3.cjs",
+      "size": 15418,
+      "blob": "72a2915719ae3de25fc0908e99706591dfa382fa",
+      "sha256": "bf92132a1f19710ba7d9cd0092924cac9633e83be668576115ddaf56f235dfc2"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/shared-relation-edit.cjs",
+      "size": 8604,
+      "blob": "a7162423edb2c62a43135bafd6f930940ace76b1",
+      "sha256": "9ca52e5c4f3d3aad1b3e99a7713cbe6cc1dee26a50f01670ccd6c29f0cd44b99"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/source-list-schema-v3.cjs",
+      "size": 23605,
+      "blob": "b41d0a9ad1bf0982a030c9191200d306d8d43100",
+      "sha256": "a9c7cedec6ce1cddbb52ff3caf5ce7f4b5650c0115268e9cae4e01d914474e5d"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/source-reference-history-v3.cjs",
+      "size": 14563,
+      "blob": "1df25154285a79ac820efc64abd2a5cf0a644a30",
+      "sha256": "0a4ebfe85ed04590ee3b312274d024dcbf7c95d1bf40d7aa6b3995f435cc8719"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/source-reference-missing-v3.cjs",
+      "size": 3755,
+      "blob": "1386e71944b778d4d00cf599af09427c167d451a",
+      "sha256": "b2c659fd32d7a30bd535815f34cf8d8793aee2d032ffa7d403b82ca6ffae64a9"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/source-reference-v3.cjs",
+      "size": 9905,
+      "blob": "9e13826f585ab04e85a2303f90526add2ce91d36",
+      "sha256": "0ad08a13cd95cb9895f53a6899e38c7e2d22285ac265a663819b8bb083ca25ff"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/spatial-history-context-v3.cjs",
+      "size": 14017,
+      "blob": "56f24ae12f5dd736c67b2683761f24507052a35a",
+      "sha256": "4ff1fb61cff564ed21bd53fc90730111c52bb360efe73e0f962f70f6f026a2af"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/visible-relation-finder-v3.cjs",
+      "size": 8608,
+      "blob": "4c38bf2bed64cc1fadf783a5e420fa219b8b9e76",
+      "sha256": "016cce3bd9ef4162fa873ab749e76dd72df510fa300cce9e84ff6eb00ccc3cc5"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/workspace-edit-parity.cjs",
+      "size": 8634,
+      "blob": "fabbca0958ea073be7c8e2e00672a9e4f7045eb2",
+      "sha256": "95ab9a62d3148f2e5dda698779bb4e3caeab94b0813dfc072a3b4c8cb23361fd"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/workspace-exchange-v2.cjs",
+      "size": 5129,
+      "blob": "8a2287239488426cc7220a083225342a1cd2d0ca",
+      "sha256": "af7e9f8426a62167cf2e3541043b184ce652c8961806d458e7e40d01e785b12e"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/workspace-history-cache.cjs",
+      "size": 9886,
+      "blob": "8e6ff5307290cc6437b5cfa0c5d2e773d6dbef5c",
+      "sha256": "339a410015441cc4e69561c51161be2c17a49dbbe8b1891fd26e255721ffe6e3"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/workspace-layout-parity.cjs",
+      "size": 8328,
+      "blob": "13620a6149b2c6c411a4f57170860456d59e256f",
+      "sha256": "5a3561529e736d3c8c49fecaffcac27a8e0a7f0e6405ed4fe6cd7f7a2e3f941e"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/workspace-start.cjs",
+      "size": 4358,
+      "blob": "e6239dbfc3f1956b7d0e3d71bb930416a23504b0",
+      "sha256": "231f55dc9491b10ae95aaad08692d0f5bed117ffbc296edebfab9b308f86048a"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/workspace-view-roundtrip.cjs",
+      "size": 4861,
+      "blob": "ff2fb1f410d8d56c6b6fd158750972887d3e334a",
+      "sha256": "271619001c376e2e2fc1bf249f35ce0a808325d790c51dbc3046a794d0894515"
+    },
+    {
+      "path": "mailuo/sw/tests/browser/workspace-write-gate-v3.cjs",
+      "size": 54526,
+      "blob": "e23b9ce9957ed6239b1dd3a25884c7899983b044",
+      "sha256": "5688382fd6dea275e6e879159d404ca8bac360cae84ca64afb70a5d31ebdd548"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/authored-styles-example.json",
+      "size": 1452,
+      "blob": "29f940408edd15f4e97b1da20db66ac1e431a0e9",
+      "sha256": "c1b88d335d0154ef8d2c8566bb9fa5a0eeeeecf9dc3ff7efafdd0e86ed101699"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/authored-view-two-layers.json",
+      "size": 3428,
+      "blob": "854538d02123d4bdc1fead9222b1ecf1f0096263",
+      "sha256": "ff03005f462cbdf46d6aaadc209aeb4b81bd8a84359a71aee6563396f44faf8b"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/context-restore-refresh-v3.json",
+      "size": 40941,
+      "blob": "3995aea25292fa50ad499bbb227f7ab106d860ff",
+      "sha256": "6b59dfae76d20b704f8af78a86a0817cd30ae4d3d1cf569353843b015d259d55"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/current-boundary-history-v1.json",
+      "size": 25017,
+      "blob": "c6e84ddda8e3c4d7b9bc830c0fc96a5aca0a7272",
+      "sha256": "e1beb7d507aa3244511fa65063189651e971a6ea9b8a30eb0c306d9a97010c9e"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/current-copy-history-v1.json",
+      "size": 26028,
+      "blob": "e9a4065cdc8e5db699544b5f720cfb95320271f2",
+      "sha256": "d74329e473315b87998ad766ed4fa438e2ee0acfa3f8b9d0e6e1405cc5ecd7c1"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/current-past-future-history-v1.json",
+      "size": 33150,
+      "blob": "8f6695fa0831926a06e36743a86a89e7a2bb4376",
+      "sha256": "ed0609ebd558916d78eb309714f13f39eca0b19c4385230102b23d52ec9e2b9e"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/after-move-copy-future-v1.json",
+      "size": 40436,
+      "blob": "e1bffe14efe1e3af967e09a352a00a51e6920848",
+      "sha256": "9b44d08eb79e7c692cb7ce3b409a4e6ca41ee32db2cb94592084cee7cfcbc56e"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/after-move-copy-v1.json",
+      "size": 40486,
+      "blob": "8d15d6402feadc3e93057be5c4b15ff548f56611",
+      "sha256": "8e03ce7c958701ad22b27bd8bdcf9c8eeca7ca8bd401b693b2ded3de46a5c877"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/browser-citation-past-future.json",
+      "size": 15985,
+      "blob": "e834794dbca431369785f783924bdefd090fc517",
+      "sha256": "f02a21400d807660588e7bf2ad161fdcdd989ef3492a6f76c6123517bd8fb81d"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/browser-layer-past-future.json",
+      "size": 11801,
+      "blob": "ee472c02d2ba895cd5643450081871f5f913fbbe",
+      "sha256": "60ffcefaa2081fdb6dd212ae60a721a2d26ac89682f159f4b7e0d422c23368b9"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/browser-transition-past-future.json",
+      "size": 13783,
+      "blob": "a65f92a9bf36dd96ffe080fcc01fc05411444cd0",
+      "sha256": "a01cb7d88e2f75560efadb9cbbec4b81e16b54acf4e68a620d1e8a077654bae3"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/browser-transition-race.json",
+      "size": 14039,
+      "blob": "e48625ab89b934dec538a381ce4972cd83df8d01",
+      "sha256": "d6a9144f0705f30ed6caafa183501164afcf4cbcf5aeb75057511688a471727a"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/current-boundary-history-v1.json",
+      "size": 25017,
+      "blob": "c6e84ddda8e3c4d7b9bc830c0fc96a5aca0a7272",
+      "sha256": "e1beb7d507aa3244511fa65063189651e971a6ea9b8a30eb0c306d9a97010c9e"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/current-copy-history-v1.json",
+      "size": 26028,
+      "blob": "e9a4065cdc8e5db699544b5f720cfb95320271f2",
+      "sha256": "d74329e473315b87998ad766ed4fa438e2ee0acfa3f8b9d0e6e1405cc5ecd7c1"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/current-past-future-history-v1.json",
+      "size": 33150,
+      "blob": "8f6695fa0831926a06e36743a86a89e7a2bb4376",
+      "sha256": "ed0609ebd558916d78eb309714f13f39eca0b19c4385230102b23d52ec9e2b9e"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/equivalent-copy-v1.json",
+      "size": 25632,
+      "blob": "becbb2ca6aa00f84ccea5c1b1783d6c167cabe60",
+      "sha256": "c21844fc07e4ab7e40b7dff74d6ba293b29c51512b7a2ff5414f0cdc2e6d7c70"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-citation-future-02.json",
+      "size": 9671,
+      "blob": "ababb2911bef710c8d9becfd256ea50cc13e0dcb",
+      "sha256": "41321ad1422e57404ec6032ea9cc97168319cf4973376a4252cc900af279b832"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-citation-past-02.json",
+      "size": 9554,
+      "blob": "2680c2fe82300cc51c394a2f1fbcd6017db661f8",
+      "sha256": "3a2045a3ffab0d90d890f3159224cae0899a89572837c51a3135fafcad4b76ec"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-layer-direct-future.json",
+      "size": 8013,
+      "blob": "1945c4c885b9d666e7c714eb83c5478a67774f4f",
+      "sha256": "6c1d25f6b20b7994975b77da5517ea5e2a4891abcc5345fee439f2f97bac4edb"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-layer-direct-past.json",
+      "size": 7239,
+      "blob": "53ddf210368ede856afea0d174efe7b127c88962",
+      "sha256": "5c5792b686153c41bc3b8111158371b42802a8f28afa3549c984fa39ff0a5d58"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-layer-ui-past.json",
+      "size": 7193,
+      "blob": "9ebf7dbb3bd64fe1593aa2e44390ed32a0b25d38",
+      "sha256": "1ee3eb8c1db0e00e7da88b68b159d35e17ca1c194eff5e6b9481482f78d20035"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-node-delete-past.json",
+      "size": 6824,
+      "blob": "ae6245b1a8331f49cba3592fcb15e3255fad946c",
+      "sha256": "2bcb538581d9782fdf66c75d1cdf3f5caec0516383ebba9c433086b0abfe72ee"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-ordinary-future.json",
+      "size": 7605,
+      "blob": "5b9cb154abe8cbb43c944f36861e413c7e043b73",
+      "sha256": "0b135202736c273778a5441c1e3f572d7bb6a70bb1d9b5a10a945fe3b9637fb8"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-ordinary-past.json",
+      "size": 7498,
+      "blob": "66176afa5ccfc6d553c241a7498982f2366e4223",
+      "sha256": "8045bd81593927349c852baad04d9c98c22be7313049066ce31f09c104c86b99"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-reconnect-past.json",
+      "size": 8094,
+      "blob": "8db3b3e4e734cc7e858bbe77bef261026a6d8e7c",
+      "sha256": "b17117aa11cebc1e1f8f59c0f1a50c8c79496540afc386c51181d5567ac82304"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-relation-delete-past.json",
+      "size": 6305,
+      "blob": "f871ad4d999e6512dd623774e91f4ef1f3c3dbb2",
+      "sha256": "87de82a411f4d20e9310ee19ea2fc564adefc70970c2127b436a108e7f36ad6c"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-transition-opaque-future.json",
+      "size": 8800,
+      "blob": "0f4733fa3b58f2b11808275156dfcbe95252b551",
+      "sha256": "03986dcf4579ac587c81fcc3a869772517fc2dd6003c9141247b6ef6743b9a1e"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/history-e7/history-transition-opaque-past.json",
+      "size": 8580,
+      "blob": "845f6a875b09a2d606708b2ca16a78b006f5e356",
+      "sha256": "f622edb80aba8e3ee891c171e3e6af53ad77bb7ab7dedfd82cd5be74916b46dc"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/quadrature-authoring.json",
+      "size": 3349,
+      "blob": "c4360cff1d7ca44f877fb9c6966b04a0c25f4842",
+      "sha256": "e7f42e7cd532d07fd73eb526b103a5ebd8227e218a7856546e48e45ed01b5f33"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/record-fusion-context-v3.json",
+      "size": 18332,
+      "blob": "3fbcf0e922125804712758da424c988c38821089",
+      "sha256": "dc76d7322a7abf7b79236abf5f28da50b28bda16f7b971e81b01793d084736bc"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/record-fusion-independent-v3.json",
+      "size": 9110,
+      "blob": "f7cba62988b4aea53c12ce7390295f212c86cd68",
+      "sha256": "45a95b6d976e36d8aaa3d4615495474707201c0453a437f2ad72db1a7899780f"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/record-fusion-separation-v3.json",
+      "size": 8110,
+      "blob": "6d191162ed08f9be46aebf0eacfe7d57b5f57863",
+      "sha256": "a5f5af511b97da98f9fdb1c2dd5221778455e6bdb6a45748e736a8e38142abd7"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/record-fusion-short-id-v3.json",
+      "size": 7921,
+      "blob": "f1fa1b4e61360da9e8e1aeb799b9edaf6e58ef11",
+      "sha256": "7ec6587a9d4cfd5ad50bc1610ee4c8392913a763ca9062653b10fa9a5c176e5f"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/source-reference-instances.json",
+      "size": 864,
+      "blob": "0ab5847ae53f1abd5196d4bf66deeaa622bd8535",
+      "sha256": "5404dd015782ccb78ab7ef6a565eaad6cc021eb16fd24dda976209b5401c16a6"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/source-reference-workspace.json",
+      "size": 6898,
+      "blob": "8b2b14c3b02956c16ac094fb075c51d7dd6ee949",
+      "sha256": "9c78e8fd1d0700037abe8f636f1c012db54542ca706642f3530719d17065fa2d"
+    },
+    {
+      "path": "mailuo/sw/tests/fixtures/v04_atlas_data.json",
+      "size": 44857,
+      "blob": "e182bd0572c19b56d6c949114b0538724ef01c86",
+      "sha256": "095c69515830e560c842e3d59e40f4077309bf03df47c7608f3b9d9cabba8f62"
+    },
+    {
+      "path": "mailuo/sw/tests/run_offline_checks.sh",
+      "size": 1160,
+      "blob": "2d5b3c0584edf4cf5cc42e1302828538f504e36f",
+      "sha256": "d2a0e9ee9c242279de5df4d63e90f663d010d90a272057de0f76a9ca24526456"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/archive-entry-metadata.test.mjs",
+      "size": 4847,
+      "blob": "1500997d448b8f6b48d492c38b4d6fe6c543dc2e",
+      "sha256": "289e07e7f4a3c55b06062b9e29e248a838c16b72c17fd951a94765655f0a461e"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/archive-limits.test.mjs",
+      "size": 4781,
+      "blob": "e14d7e0517f0009b97fd54841539d08788156911",
+      "sha256": "d14a28729f028fe2e95176785b3a74a464e17ba0fa660ee7972af2aa508bd5c0"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-display-projection.test.mjs",
+      "size": 15407,
+      "blob": "3494059027013c5066f4440517658d67a97f488e",
+      "sha256": "257e072b28db10a56ba5afe38534b511d5665a36ef240e223832b916091c5bf0"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-layer-depths.test.mjs",
+      "size": 4857,
+      "blob": "5bd6df0faa06e4997707b7623d3e2290cbce5f26",
+      "sha256": "21bfa833c748ebe147e03ae4ea43be0b9343b5398c9a499be46c113be9b9f2a4"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-layer-navigation.test.mjs",
+      "size": 9834,
+      "blob": "c6ec03751147f04ebd3662c1bcff6df600a60432",
+      "sha256": "990eee988cf1dcf740ad091ca703ef1feb74ffbc7bd33b58dfa0b6e398ef5a1d"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-node-styles-f09.test.mjs",
+      "size": 18508,
+      "blob": "e98ad0d6951dad56c3169315dca8e75f66ab32d6",
+      "sha256": "865e0a2244e943138d13dc371f0352f933a29e73d9f2a3ad661469ec44be55fb"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-node-styles-v2.test.mjs",
+      "size": 9907,
+      "blob": "cab5eae73dca027a3010a7d8911486126cd71c16",
+      "sha256": "cc48e8181fdf5793d7975488179591c2bbf29d92c81135a61c31a8421a5afb78"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-pending-navigation.test.mjs",
+      "size": 6800,
+      "blob": "8dc21fe5d1a90045d2ac8a3ac85d3aac4301ac72",
+      "sha256": "b368578e5cacc86d499605061c6c283b9d36c16593b09b1ecbea86bdc061d016"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-spatial.test.mjs",
+      "size": 13805,
+      "blob": "a4b1fb8ffd77b6f154f9ccb3cf89ecfdf8a1ac0f",
+      "sha256": "39b328a989dd0c1806ab72e01cc46813cc75aa9cdbdb479d51e10e157ab71588"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-styles-commands.test.mjs",
+      "size": 11830,
+      "blob": "3883afd0367e032f688789bcd88bbf8394c7222f",
+      "sha256": "6fe2c51c07dfbe9e8801bcb8a3fcb76285a38943b48ba44f290aee0bb67fd4df"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-styles.test.mjs",
+      "size": 23768,
+      "blob": "786d4790cdf8d54a46f8689eda5694fbc35cef29",
+      "sha256": "cec6a5ae07635b3eb9be5f528a26e053011b906233ae3f7a8ba90cbe9e015a99"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-v3-camera-spacing.test.mjs",
+      "size": 1454,
+      "blob": "5ea62fc5a046e77847534cfdd577049d797a3e4b",
+      "sha256": "332f7625b061b6062571d578a925cbc1ce32ed7da0824b518102a5511cf5ee2f"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-v3-layer-depth.test.mjs",
+      "size": 10521,
+      "blob": "40d20ef1d147be904546c1de8601da6f4757a944",
+      "sha256": "8b767828c6fca00f86fdf7a95b7e6d920199ec0b0f4808428a3b4eed130e2b93"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-v3-real-compat.mjs",
+      "size": 5729,
+      "blob": "2ca857ef66dd83b96fbcbc1a8f6d2bc93c4bc22f",
+      "sha256": "5690b363e77d5558fac10df39faf420373c44aabaa8ef623cb11caf129ee7c8d"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-v3-web-workspace.test.mjs",
+      "size": 11814,
+      "blob": "2a950116992e4a2830b09d4d50c6dc2505db6816",
+      "sha256": "51f2f1de76de743e930807bb4051033e5115d871a7531358c32f998cfb2a36e2"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authored-view-commands.test.mjs",
+      "size": 19920,
+      "blob": "35d8aefecf4137bd2a3bd6bc099d49ecaef2aaff",
+      "sha256": "231d7c64474ad4b000b5ee3cb52667297ae31f2ef0f9e5d6d86d2429094b93cd"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authoring-layer-focus.test.mjs",
+      "size": 2826,
+      "blob": "8ca6237c1bdd1caf23c04196d3806ba22f1aa655",
+      "sha256": "0bc9b69ab9ee7f4d2417f6d1d18a82be5869536d4bcde1b6b59a9426cad16084"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/authoring-layer-list.test.mjs",
+      "size": 1928,
+      "blob": "2c30b8b8712c19a72812ea85b9b1a4380468484f",
+      "sha256": "b4542d4028e3344dea7e904d3c7eecf46950d58bc24529f159104d0642d43b24"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/browser_check.py",
+      "size": 2558,
+      "blob": "7ed39fec7ae9b82e3f76e45cd9fdd10189eb8609",
+      "sha256": "3d40ed4c1058f0720c6ca403b177e6abc4816899cfcaa4771dd661654a93d89a"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/canvas-link-cross-layer.test.mjs",
+      "size": 3877,
+      "blob": "04aabe0216660df8fbe632d9f5d26a7b49175b18",
+      "sha256": "6f65e2d54546224e60df9b9d335fa42d4f2dfc82cb97fa5f8c33199c9ae78066"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/canvas-link-preference-v3.test.mjs",
+      "size": 3597,
+      "blob": "666c292bdb08fc0145ba88a2cdc504951befb2b1",
+      "sha256": "188a293aa7cf839b71dd84f7eacd6f2c02632b158d8d234bfff19e584e262a8d"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/canvas-link.test.mjs",
+      "size": 4268,
+      "blob": "a52575621b159f8bce9147b0e988516e72d94864",
+      "sha256": "7a5bbf7435488383d483c3ce45ddb81cca42f48c1809491a38390b71bbf8c64d"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/canvas-node-coordinates.test.mjs",
+      "size": 3255,
+      "blob": "1288495be1438694e45c73eff290acf88817eb7e",
+      "sha256": "dc043a72a3ccd1a22f4965d9aa4a6001b05e7a20caf447da8064d90475cf445f"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/canvas-node-create.test.mjs",
+      "size": 10084,
+      "blob": "790e7559665413b92ff92fd0e0e649dd2285d669",
+      "sha256": "f9ef3fe98841bf424cfd08c3a59a3a484b71bf3f6aa85b499fb38bfcc8939814"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/canvas-selection-resolution.test.mjs",
+      "size": 2356,
+      "blob": "a736ab2f873e7d812c43628385abc8aa4c1bdec3",
+      "sha256": "ed646787b791516cf2e99cde052006fadd4aacbe6f9662b46257802f4aafac71"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/canvas-selection.test.mjs",
+      "size": 1951,
+      "blob": "53be015a999a28f336c99c250d62d1d5b5090945",
+      "sha256": "c81d2a2490b70426417d0910cfa3ec8022e71d8cb1d4656daf28e22b534223fc"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/citation-persistence-v2.test.mjs",
+      "size": 16441,
+      "blob": "b010be7a769789c1f5ff8b7ba5c4dae9034d2a83",
+      "sha256": "2e285ca664eaf4e61ae38954ba91afe435f3cc14c59679f0785af5a744dde262"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/citation-version.test.mjs",
+      "size": 10023,
+      "blob": "773abd9c777ced393069543c1b1657153e4d74dc",
+      "sha256": "df662d51833b12699aaedd5967815aa5331ff252634fb36fbd868f218c572825"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/cli-history-export-boundary.test.mjs",
+      "size": 8232,
+      "blob": "7b607f6b0e8faaec2a1f330959715fa0d17c1d96",
+      "sha256": "a6dc12d95c2aa89702b9d43edc20d3e762c0710c128d8fde40040b7be1a36e54"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/cli-history-node.test.mjs",
+      "size": 12220,
+      "blob": "38e46fbc72980db1bb4c890edef4ceb8ffa8db41",
+      "sha256": "1a5ce2a62ff782cda0a07a20f23be8130e477c78589e71ce985ac6b62e6e943c"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/clipboard-cut.test.mjs",
+      "size": 25844,
+      "blob": "5a07769096d063047a1baba81ec28b8098d0cbf4",
+      "sha256": "abba2fb70febf3f0d507b3a4a4132ca17c3cc4e6b2f4de36da2de14f2dc4da76"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/context.test.mjs",
+      "size": 12457,
+      "blob": "34f3866b6058417e59fce679ab811c3f8d72311c",
+      "sha256": "a09a683c7ed80d7824814b6c2bc512f2a4115221fbb247c2a9cbe413c5e22420"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/copy-citation-cut-integration.test.mjs",
+      "size": 3607,
+      "blob": "33f4deacb7b74d024e5104a1640fb9b9f17d13a9",
+      "sha256": "66cd4738459773252faa381fa4c1b9e0aa36bf06619bba4f056972c2cc778b39"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/copy-citation-transaction.test.mjs",
+      "size": 21690,
+      "blob": "709e1a7e6b441b7b84730b2308b97aea3bc73e15",
+      "sha256": "5e5838e71152dd7a78b40763f948ac3ba623b087dbb7247abb4c97e298700ec4"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/copy-existing-target-styles.test.mjs",
+      "size": 16309,
+      "blob": "8913d9d475c1b76882bc1db142a5276c3acbaef8",
+      "sha256": "d9b8d79ef96ca1d1f429bf037daf02df722c33cc7d5483e9ca5332a2808faccc"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/copy-selection.test.mjs",
+      "size": 16932,
+      "blob": "8c12ec556978008318a395ea40f7533f704f050a",
+      "sha256": "d77e8be1c1ee05eeadd90f5f33c7c1bb41e76d8527c3ed51404545a2f76a9761"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/copy-versioned-workspace.test.mjs",
+      "size": 21742,
+      "blob": "1a3b7d25f337f9d2a49148b36e655aa6711904ca",
+      "sha256": "cf00420d45d04b48db520d6e0af5823354540dfc08d2177db44611389cf5e116"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/core-result.json",
+      "size": 267,
+      "blob": "5f95822d4404fdf8a3644722fb3444220d009da3",
+      "sha256": "98f475ca90529bf15ab83521c1e8baddd714bb6c56626a71fd6c290dbd38ce56"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/core.test.mjs",
+      "size": 7123,
+      "blob": "004da6f5f4dc6d516b1b41e9fe29a47f10946a2b",
+      "sha256": "b8615d72d006a7c8c96c15ea2760cc140a30465a6590c9429220dacf56179eb2"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/cross-layer-relation-candidates.test.mjs",
+      "size": 17041,
+      "blob": "8bb2a6b45568c7ca48175dbeeb7ad2f7f4d7dd17",
+      "sha256": "3e56c269b7b7a5aaddd85969543a36ee887e34f59e19f29b821caef7ca193af3"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/cross-view-cut.test.mjs",
+      "size": 20110,
+      "blob": "64760af28a346761a7c7ca291d6f7f18ddc95961",
+      "sha256": "f10f33dd0cd7b324388a20502d20dafa24cacc1f830596595012b68233e21540"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/cut-paste-history.test.mjs",
+      "size": 9522,
+      "blob": "c9e72de7d3f9c9e3c7659c287df7831c8064d255",
+      "sha256": "cd8027db5f50993ad464aaef395df8e505f36a5dc7e1d2967e827c92ba3769a5"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/default-authoring.test.mjs",
+      "size": 4673,
+      "blob": "cc8b27d2b761271d198292652a524de997d3149d",
+      "sha256": "60813937cd63c801f4ddb2813c0b4ccb14def7a287eb4d7ae424db88d8c281e5"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/default-layer-projection.test.mjs",
+      "size": 4028,
+      "blob": "7c67ad246296c96270de4f3c1d2065507b5815b5",
+      "sha256": "03d3a3ec98d70fa5e81809a727cb8c0ae33922014fc5d3d7a38a301f4665dc1e"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/document-selection-final-state.test.mjs",
+      "size": 22359,
+      "blob": "a30ef9f77972e55d46c7b81f83c2620407044f7b",
+      "sha256": "c71cb6692c66ec93326bc0533becdf220aa049c46ab113ebfe287545711561d3"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/editor-test-gate.test.mjs",
+      "size": 2964,
+      "blob": "001a3e8ab20df3b153fb5cae8c288407c29a3a04",
+      "sha256": "fde43b294f0609eb49db3dfb679d15d925e4e7a829f1bd5409e3968418aaf655"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/field-literature.test.mjs",
+      "size": 6834,
+      "blob": "b8b28ce9c2d535fc12c2892ecec4e125f31bda60",
+      "sha256": "38828535d3990670cceb23a0753728385a7b58880ad64123acb57ab010414a9d"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/fixtures/named-snapshot-README.md",
+      "size": 2118,
+      "blob": "95c14468432d51d483b7f0b36e8167c270aa4b56",
+      "sha256": "905dea8aa051f5f17e4e8d8a29be4bf1d27cd515b904065ead63abcdadbd5fcd"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/fixtures/named-snapshot-gui-origin.json",
+      "size": 20475,
+      "blob": "90621b05a09fb0f9f361f0b44e12a795b195aeea",
+      "sha256": "d53660ca7cad40d53838845fae4571fe0a6ec7e5da8843a26270a4c5708b68ea"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/fixtures/named-snapshot-gui.json",
+      "size": 20057,
+      "blob": "28c7e38d2e665c8fbe3ad1ddb8847610cff5b0ce",
+      "sha256": "939fc1b0f3b4965006853f91ab9b73d06a18a8ae3dc2d83fe72924f42a141df0"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/fusion-deletion-structural-keys.test.mjs",
+      "size": 19709,
+      "blob": "01a5f9487c74aa0d2c01242bcfe0e9ffb11c2dbf",
+      "sha256": "0ddefcfce5a73d074e6fddbe9e85ea07198fe57186c1bf5d161f981d9ae1233a"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/fusion-field-identities.test.mjs",
+      "size": 1580,
+      "blob": "85293e7e5b0ad308e44d84b630102a644b41224a",
+      "sha256": "cb2ea2dfcb931151b71aa5cff04fb7945eaa1be9b21bba0a47b94de99bd4533f"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/generate-named-snapshot-fixture.mjs",
+      "size": 3608,
+      "blob": "f9eb61ac5a450c99b511d65b378c4b93570f17a7",
+      "sha256": "728e853e306ec7cead3aae038fbc61e2f507326e7bc5434038cef593be5c7cb1"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/generic-navigation.test.mjs",
+      "size": 1025,
+      "blob": "0cf8bd6b1b7c4095a59dc4ee89cc8a41d714467c",
+      "sha256": "ebf8de34814141e274a943fd638ad0516731522975dd2e899765e5c6c39407b2"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/history-async-capture.test.mjs",
+      "size": 2924,
+      "blob": "30f64fd04943075bff215a183069f84595990b8a",
+      "sha256": "ca37d4b3419441548c0c45e6cc9a232bb20194353f49a6aa71f43ae88715de8a"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/history-relation-layer-deletion.test.mjs",
+      "size": 8461,
+      "blob": "3b3e34ece668717ab7435693e199ebb2f729369f",
+      "sha256": "770a81543d2fbfb59cccf37ac7ae84e2925841da770337e988fd6e05da52ea55"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/history-request-digest.test.mjs",
+      "size": 2881,
+      "blob": "9be3cb2d01d0a4baec4f2629e87c2bf2938fbb37",
+      "sha256": "afcf7402def6440ad5d83492a95a657b6a7f122faae005b04793bd2d8360f34e"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/history-snapshot-authority.test.mjs",
+      "size": 11872,
+      "blob": "c1e7adff05b62e7353a601be85867400339f7534",
+      "sha256": "6ab89561617aeba2c1fa1e2fa05155caf7e9d10b0be8c2cac4256a18ecdeb5e0"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/identity-reservations.test.mjs",
+      "size": 15562,
+      "blob": "6abe181d841e1d764966a2987898e3abf98f5bd5",
+      "sha256": "314f46e9c4a63cd29616f3267b5b9a07a75a5d1e3c97c6f93e71a565c9121078"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/implicit-view-structural.test.mjs",
+      "size": 2257,
+      "blob": "f7786df7c4563fbaa700f7b73452d85dc13380f9",
+      "sha256": "269de8bba32e05503fbbf14b75da5ea06422d4de503f9315c9cc3495d8a6335d"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/instance-import-cli.test.mjs",
+      "size": 6588,
+      "blob": "68bf0bbed76d1e76457a1d1cefab6f7d724b9433",
+      "sha256": "07146e2d59ddf6e749569809683a507386c04bb39168aa47f9125bfeb0f5b042"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/instance-import.test.mjs",
+      "size": 11022,
+      "blob": "e313a939d2c393f32ceb0f193f48b99f568b3cfe",
+      "sha256": "ea7c2264f02b6396f0447eb1c3d81154eee66b4de1ea7056a3bd86f14b4038e4"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/label-collision.test.mjs",
+      "size": 1068,
+      "blob": "9871b4586c8f2897c7ac4ffad114eba8803831ab",
+      "sha256": "d2c1d5078ec111e64b8acaedd4ea3daddc2aa840b81758f17456193960dc261c"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/layer-authoring.test.mjs",
+      "size": 12369,
+      "blob": "1c431e263a277e777dcec54a97ae2e5434b0c1c0",
+      "sha256": "8b1e96015c01873c7db031ea398dd8f84a70f9feec649046f1586afb0178933f"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/layer-input-mode.test.mjs",
+      "size": 2323,
+      "blob": "033d9b4c92303f0e2620c9c20c3c672e42ea17cf",
+      "sha256": "cd52444f79a8115739e933ab0f7460d5922879f9817aa078ee2dca69b1d60620"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/layer-position-batch.test.mjs",
+      "size": 5899,
+      "blob": "ed811423f9b14636dc7dbee016388f35d572eb40",
+      "sha256": "0b46ebae9b0a87ea5697c9549b776eb736b163dfa30bfee91922d42b25ca28ba"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/layer-workspace-session.test.mjs",
+      "size": 7138,
+      "blob": "c5f3b466473a4f522309e8f9219ae5a3576fd0be",
+      "sha256": "9fd80fd4c5cc4d065db00f1f3843ac88e6d43d6b82397d9d68bafa02c5add120"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/layout_gesture_plugin.test.mjs",
+      "size": 3084,
+      "blob": "521759f6bd3d4aecd061b0b2b62fa5e1969a7756",
+      "sha256": "d308a83b759d3a510c4213ea59a7f30d358a26d5908c7a75ac5ffa6d33590899"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/live-input-coordinator.test.mjs",
+      "size": 8339,
+      "blob": "077419207ee8ce0d3fbd0e8e8e141a6a83db59c7",
+      "sha256": "c0aa05f131402e8098fcd09f341e3278495ffb7773930dadca9ad52935ff2df7"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/local-layout.test.mjs",
+      "size": 1764,
+      "blob": "e89a5ef29426a675b1a39ae45a23a8b21854a24f",
+      "sha256": "65864c8ecf5605c10715b74153cae38ee62b9657b0af42d14668e1d661e6eb59"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/move-evidence-preview.test.mjs",
+      "size": 2252,
+      "blob": "d6d00d906e86e99438c1399ea1997a8f69162e4f",
+      "sha256": "47b47fce1798c45e9d053826dfdb5d868ed346c30386dd7f899df0441f030a91"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/named-snapshot-cli.test.mjs",
+      "size": 11424,
+      "blob": "624c1db86526d86bc9d7ad512a81fe1a35fb233d",
+      "sha256": "e23b828ce39f8defa914b36f05e24ee9f7674e6f296f40280012dbaefef58d00"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/node-delete-batch-v3.test.mjs",
+      "size": 12786,
+      "blob": "34592776aba0baa01547ec943038f52c13c5680d",
+      "sha256": "a03113cab373fc088fab7b278bbf2bbfc764d7586d04fd8aea744583685484c4"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/node-delete-completion-v3.test.mjs",
+      "size": 21062,
+      "blob": "3e856921fc2f267c50eb82a1adecf852c2e7740a",
+      "sha256": "79aed3fdd6edd7d1e8ee73c2c6eb7bd85ee9c18c9226e9b355acc4ad1ef084ef"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/node-delete-direct-evidence.test.mjs",
+      "size": 17249,
+      "blob": "1337a7e69747fe93020560c20606fc3239698afe",
+      "sha256": "9782af4abc61e2d044bf3bae4d815dbfd228ce1dbfab0f9a26631ba2b4edfa75"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/node-delete-linked.test.mjs",
+      "size": 29586,
+      "blob": "ebc0ef88ea5ce05a9f079c0ec2f09178bb88d360",
+      "sha256": "e45403004257c7f8794daa19d0f9be1bb7f4835df466a38bf52a2af7382882f5"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/node-display-deletion.test.mjs",
+      "size": 7698,
+      "blob": "bb3036462449cef85a7fca4ea79933aef6b4caba",
+      "sha256": "8d98a8e94e1a2cff5754755e06183877175eacda1e3f657190cb3f6cf16b8c8d"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/node-display-move.test.mjs",
+      "size": 17610,
+      "blob": "55bae674387b6f90ed67c243ff0658abf0459294",
+      "sha256": "f60f50652570c1e5ec2e4e7e041fbe543fabfd350dc5495cab5aa8da8df922a6"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/node-history-snapshot-integration.test.mjs",
+      "size": 13984,
+      "blob": "ecddbe12efa361c9708991b8e74a0b179b90e276",
+      "sha256": "b216f88a4150d5a6020652e89b0cc2b9c5b85fb07f6bcc6045d57361679c7001"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/node-workspace-history-store.test.mjs",
+      "size": 5338,
+      "blob": "b0acddba87f61cdd61a4b48b49fea647b422c1d7",
+      "sha256": "27674ee6c42f342fa4f1871100e2089984749d475302096cd31051431ea2c0f5"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/performance-result.json",
+      "size": 472,
+      "blob": "e77ec6fead3d888b962fd9480dfb15f82a10dc5c",
+      "sha256": "d3b8f5b35b19a4deb34edb53d10f60916c8210a47838651a507cb71ba96c602b"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/performance.test.mjs",
+      "size": 1450,
+      "blob": "0c68d6127f5406a8723c341d99a4561cf1c9ce8f",
+      "sha256": "02f725873ececc0c8ae754fe1805bab4c7469360d62b369f129a4901228ad581"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/position-pair-recovery.test.mjs",
+      "size": 4783,
+      "blob": "c06c597269689947ea3b446bb04bf9d47b305223",
+      "sha256": "690e3ce62186b440b092cc870c60c8efdb83915fcb1891d77e9cf4323c08d2f5"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/presentation.test.mjs",
+      "size": 22469,
+      "blob": "dc95f0c7a70c4e383fb7383f4871ff12b467aa1f",
+      "sha256": "5933f2eab7986965b09fcf0ed84c99e6cda23a76684fc502108778e02bdfd6cf"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/project-browser-types.ts",
+      "size": 206,
+      "blob": "4b45ab9a730c52cbf4e007c7588a691a67100c80",
+      "sha256": "d7ae260d07572381889975d6a868d5a0179833ed4dbd2971c1ac361a87c2ec5c"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/project-cli-current.test.mjs",
+      "size": 8340,
+      "blob": "be43c19fcb78592fe5963cc43c431eafda389199",
+      "sha256": "449b2d87232d2bfd2dbba076effdaac0990ab1efd7bce75fc0cb53d8165d95d9"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/project-container.test.mjs",
+      "size": 10732,
+      "blob": "3baaaba025783830b53ca8f7a30ce29d6ff26cdf",
+      "sha256": "bc55af3fe380c0f6fa6ce275e9bc9fd35fd9b6f2ccda1f120b9e85416c3b7481"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/project-current-migration.test.mjs",
+      "size": 4853,
+      "blob": "98df7ef4562458091d4b92aa5cef2da214942cd6",
+      "sha256": "58ba16208148b75acfe31972a1c1de1d88130a41f9b23149b574a69794ddc9f6"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/project-file-cli.test.mjs",
+      "size": 5394,
+      "blob": "b92d55298b08ccc58000003bd9d017f7c7fd1171",
+      "sha256": "e75d42ddc3321ed571474b2825863edb4aee95cd9f7d87e8cce99ec3bb80f6aa"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/project-session-browser.test.mjs",
+      "size": 5994,
+      "blob": "0070a20c7e8607cdeef02ae71e7bd6ef15f0c406",
+      "sha256": "405453b0736c42071df30b4a59716690e07ea2c88d9eaafcd6f91f43c83f30b4"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/project-session.test.mjs",
+      "size": 10617,
+      "blob": "67100bdf63173b89d9bcde60e2c2ffa8d0c14d6e",
+      "sha256": "94f1205e74bcf543f6b0ef78fff01bc3a9514a67c857220549744767def883fc"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/project-v3-completion.test.mjs",
+      "size": 7464,
+      "blob": "c4643eaff0916fe19d4eee23ad38b23fb0e6776e",
+      "sha256": "481eb926d9abc5a0b0734dfc7854f35883cf3b09d866caf10949add9b84ddf31"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/project-writeback-browser.test.mjs",
+      "size": 10459,
+      "blob": "de7be97aab87f2428b4e906d3a70b49da7d62064",
+      "sha256": "fb9f310d15196539b73774b7bdd671690ab2d90a0f7849341417d2b1d4c4fb3f"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/project-writeback.test.mjs",
+      "size": 6065,
+      "blob": "d5cd18f2d600633f19484b134255ddccb988f8fa",
+      "sha256": "5bc99c03d7c910227ee459d14a4b0884a4f5fa2f6e4676892b3a6c88c9a91ff6"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/record-fusion-context.test.mjs",
+      "size": 25629,
+      "blob": "5bff5f683ea6e20b592315d95f1225f488eb39c1",
+      "sha256": "22364302321d0a802f8b417d88b2fc3f63cc25a5707d6d617dcda26ad4e85e5b"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/record-fusion-cross-type.test.mjs",
+      "size": 7491,
+      "blob": "a527097d16c3867a054b5633fb96afeeca7746c1",
+      "sha256": "765c9a3a4d98480c9863387d8e45fa78e85517488649a5def6248545c486bf87"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/record-fusion-followup.test.mjs",
+      "size": 13568,
+      "blob": "d74fafe26dd0dc48ef7fd7efa7dbc89ccd54925f",
+      "sha256": "6242475e4f5e80376421520ccd96480355fa30747a1659ad6d3684e7e6da2a9a"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/record-fusion.test.mjs",
+      "size": 16611,
+      "blob": "2a1482ba5ae6bb6e7e2c17a2a31c238fbe7444c0",
+      "sha256": "8c45cc5454bc285ffd5878f41a9d1944f6141869982105b4dba3684d140e0034"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/relation-deletion-domain.test.mjs",
+      "size": 10857,
+      "blob": "2fc746411a56b4cbc0c2c1083f17d478c5511b09",
+      "sha256": "07eb97db92ae95bc2f6289e77c55329ead8878e890c8b62270bfd653b7858363"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/relation-draft.test.mjs",
+      "size": 4815,
+      "blob": "b45119ec2eb34c8460f612e13c20ff4ee26cd683",
+      "sha256": "e295f86c60af65be4daea45b0db6c27890df02da2f0bc2e6741913b675cb3f0f"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/relation-layer-delete.test.mjs",
+      "size": 35215,
+      "blob": "cd957d349d99930760ed4b5af7b938a7191c5d72",
+      "sha256": "f9af59b6177d1e50274f5f8e8f8664666fa6c0589f9029fd7184ce1102ab8c36"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/relation-participant-edit.test.mjs",
+      "size": 11384,
+      "blob": "74feecd7539201f2b1e0e0beb731dfcb3bfa8dcd",
+      "sha256": "73f2c39e71a253a6efa248af01559161610b448e1512eeec29bae2f4960c7619"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/relation-reconnect.test.mjs",
+      "size": 40210,
+      "blob": "089ee028d09e84333223a8c49df16b7ef592a7a8",
+      "sha256": "71195f26e7710b80fb49b5f876a6e0a5dca401aff0b3408f7d6bb3265243f91a"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/research-context-pack.test.mjs",
+      "size": 4084,
+      "blob": "051a8759e01bad73d6a304fdfefd59a30816bf6c",
+      "sha256": "e09e4180c6bc0cef83f3592e6cb6a7957a28f60d6f0a048e991b551ac5f3b693"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/schema-commands.test.mjs",
+      "size": 9069,
+      "blob": "5a7e8c77a97fa56cae2234229ea8b221c9e76089",
+      "sha256": "0ed6c385d386a80094cf05b7ed7e1e811acf66d2e816eb6fc4cccab35a263e1b"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/schema-import.test.mjs",
+      "size": 3548,
+      "blob": "4ced7f6ba2169551310e84e056f7edfde94a4691",
+      "sha256": "df25dc696bef76e644ed87cd27fe2edf0e2e4536842adb6d8fd2ff94c0bc19a0"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/schema-reminder-history.test.mjs",
+      "size": 2261,
+      "blob": "b2217b8839e5af7244feee78252ba477d1fee4ae",
+      "sha256": "6527dbd387435dd128394acd9cfad62c7f51daf549937eb2e5ce13a9d7ca04d9"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/schema-reminder-preference.test.mjs",
+      "size": 1445,
+      "blob": "10fb8b8fcd4008ed676f5fa002892b155281ae09",
+      "sha256": "5e1262b47426764cb2cab5f8e30df66655375426e75731355f68473cb626aa65"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/selection-history-boundary.test.mjs",
+      "size": 6192,
+      "blob": "9b8ff74a8a5599fa74064415d21e387139b627bc",
+      "sha256": "d0f022e2d79d05d3cffe78691ac6af18ad158da5598062e1c9d78ce78ff7e4a1"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/source-reference-list.test.mjs",
+      "size": 7435,
+      "blob": "ae63bfd9ecf9a2f8fa4bd8cbc3dbe23ef9d0b688",
+      "sha256": "1eae850e4fd5056a5a5897f2cc2f9f6963d9a421b7741325e898e7c91e053b33"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/spatial-selection-input.test.mjs",
+      "size": 5335,
+      "blob": "e28ce817bfd8f359dd6b04f52c05a2f7996b0177",
+      "sha256": "deb3c093e5095ccd697451924e6f5a49acbbf275d34b545f20ac2a69c608b6bc"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/spatial.test.mjs",
+      "size": 33209,
+      "blob": "70ded1a3aac61cfde98bcbecea641670f7bd3931",
+      "sha256": "d44ed3ff43db1329c9fc6aaf3d6288111ba3ca2400dbf911658b9f055d5cba3b"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/strict_extended.test.mjs",
+      "size": 5151,
+      "blob": "6c7fade27cf308800957782a662ba7de61aa89b8",
+      "sha256": "dd3f4c276cdda3c26850ef3e2477c1a078b68e87b10d950db0c0b48cb3f6995b"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/structural-reference-convergence.test.mjs",
+      "size": 14944,
+      "blob": "6b829562c6691fe2ef35b5c7b0356e9b998aec1b",
+      "sha256": "be36dbf888a37e8c9d587cc3bc098683fc464d9d0855f5f6f0ad643846268b5a"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/unified-history-hardening.test.mjs",
+      "size": 7737,
+      "blob": "f652951423ef779868a6cbdbcbf3831cd032c709",
+      "sha256": "1d87bb07707fa8fe503d7a9e20456827db099975fe3e7cdca63c015b201bc145"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/unified-history-storage.test.mjs",
+      "size": 5341,
+      "blob": "3a256bb4ea16a5fdca45ea68eea7c4c4f0278e16",
+      "sha256": "2deed7d057d0cf5d3a94f84063fdb26d792bffcbd9b9f51429aef8241a993d0f"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/unified-history-v1.test.mjs",
+      "size": 3818,
+      "blob": "54caf91d61d4555ecf851690c750be787780f4d3",
+      "sha256": "6bb530d73b29d585b9f29ff7825e9cc51033e7efc4a79acf7b48494591347292"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/unified-workspace-history.test.mjs",
+      "size": 28536,
+      "blob": "36c8347651f1072af1b59e5537aff170b7d6c98c",
+      "sha256": "390c3853067d8fffe28de82fb416e1fc51123a734279449e7ef23a08ea8e3d70"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/v05_completion.test.mjs",
+      "size": 9794,
+      "blob": "293cc8480e53017b782fd0f16e3785693db57830",
+      "sha256": "4bfe138218c2d1adc5b53fabed670735296b381dcf7bad33cb153cf99330a989"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/versioned-batch-race.test.mjs",
+      "size": 1511,
+      "blob": "2e4dd007d1b8db0a323b0cad843b056526ee88cb",
+      "sha256": "a65c59eda585a524b7a7c32519de111f59d2597bf860ac6dc273c8d582572589"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/versioned-batch-shared.test.mjs",
+      "size": 5346,
+      "blob": "c08ed2ceaac9a0410c0b85cdaabcedf472ef2705",
+      "sha256": "61377ba3ea62092d49f6b41d661c37481322a8817f45c2d185171b3e4e029b00"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-cli-discovery.test.mjs",
+      "size": 5469,
+      "blob": "87442591f747cb36b66e133f7a5e3e6e600edeec",
+      "sha256": "f594fe12d580bb34ff9cd59fdd2763ac524f60b676485a9b0fabc9406676f625"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-context-commands.test.mjs",
+      "size": 15152,
+      "blob": "1686722ae9053d1b3e7e829415daf6f03b0e21d7",
+      "sha256": "87e18fd805ffa01d8540389772260927cde8e39461696941623f6605dbb47f5c"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-deletion.test.mjs",
+      "size": 1746,
+      "blob": "71c4c8690534b53fc0f4035b6dd61fafdf818c68",
+      "sha256": "aef8a84b4830d38fd57532d17df60cbc43cb7daac4df0545c86d57d3921d19f8"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-edit-v2.test.mjs",
+      "size": 18438,
+      "blob": "3e417aa1267726ef106697fe84b2da780f73db25",
+      "sha256": "24f1c3571c56d4eb7a062c545d8aa63048aa6982c2c14b5b7ca8953ec0e6f587"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-edit.test.mjs",
+      "size": 10445,
+      "blob": "64c6061b7f0a7e11653f64691bd6850a02509e3b",
+      "sha256": "3b5cec9efb1ac96ba208156cb6dc5859dcf405957d9855d3952645f29a695014"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-exchange-cli.test.mjs",
+      "size": 18116,
+      "blob": "d6658348dd283574f74a357d3e54de22af181b38",
+      "sha256": "4fd12bc2794aaa2a19de5369a5476cfad9e3d88355f9f49ef32f812011033b05"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-exchange-v2.test.mjs",
+      "size": 4665,
+      "blob": "ad471739bceff05fc45372ab21a870bc4252543f",
+      "sha256": "3164e38118ca3c42188fd3ffd81b6241a87b05c9a4789b5162a13a456f9eb36b"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-pack.test.mjs",
+      "size": 16448,
+      "blob": "10c8ee05e0fbbc76c21a31c1036137c8cf6a964f",
+      "sha256": "23dbd5d4e26031e60c25fdd624f67d688ccbf12c44dde6df420f811e34a42949"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-preservation.test.mjs",
+      "size": 1898,
+      "blob": "2c4c7742573242b35041af5a81c515e04710d9a9",
+      "sha256": "38e19b085e5457ea17c1892ba303d3be08a9b109b3d0ba5216561e13518df681"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-store.test.mjs",
+      "size": 6806,
+      "blob": "678fc37c42aeed3fef337aff826f3cf874e04fe0",
+      "sha256": "7ef2980a5fa42ccf432a56bc289b86b34493be984c2303450683f870c726eba9"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-view-commands.test.mjs",
+      "size": 10286,
+      "blob": "476b7fedddf8c4cc188ff6a11f2cbc45caf1ced8",
+      "sha256": "19d69efb87baae44069c7891167390ce50caa474634c4d2c3b7d858165127f35"
+    },
+    {
+      "path": "mailuo/sw/tests/runtime/workspace-write-gate.test.mjs",
+      "size": 3043,
+      "blob": "bdbf64e4f60f6e8ddf1946c8aec31f06363710ae",
+      "sha256": "c54e78aacc031636cbdf90c1508a9f1642c0c3944a4fae511d5c73d0bd8a5def"
+    },
+    {
+      "path": "mailuo/sw/tests/test_migration.py",
+      "size": 2352,
+      "blob": "e6a50f93e7f93e4f833c4758437c47200037c4ef",
+      "sha256": "a3e711d8020120bc8cd4b1efb38a34bb13634e8a03a60af16d6bae6ea01f6cf8"
+    },
+    {
+      "path": "mailuo/sw/tests/test_migration_cli.py",
+      "size": 11274,
+      "blob": "b0e244225a5e6bef100390ce64c5166648c23b0a",
+      "sha256": "47ff71c394b6bdcfa6f625cd7b9e752b1b5160901f533483797ca915d0316eeb"
+    },
+    {
+      "path": "mailuo/sw/tests/test_pack_editor.py",
+      "size": 2082,
+      "blob": "15cde18c81661c7999abd96b1d8c862f87964eaf",
+      "sha256": "eef4b00440895ac15e3bcdc5ce2792be103798880d44a7ba0baaece694d4c2b3"
+    },
+    {
+      "path": "mailuo/sw/tools/build_history_seed.mjs",
+      "size": 9355,
+      "blob": "e78fdb621cc01c7e78d253b6f072d2dee72e0de6",
+      "sha256": "6c3e3e2812b0fc0119ba8d8bfdfa5fb3748fcbc3bbd41d4f67aab3dad96bd4a8"
+    },
+    {
+      "path": "mailuo/sw/tools/build_spatial_policy.mjs",
+      "size": 23864,
+      "blob": "b9c07630b07c69ba60735f6d5d5a672f48093805",
+      "sha256": "f6bc7a7aa37d8c2c4fc683b6c17b1abd2ef9408d3e24644225a454545a30caf8"
+    },
+    {
+      "path": "mailuo/sw/tools/instance-import.mjs",
+      "size": 4371,
+      "blob": "2b66b579c0660ca86240f2d3fdf742fcc0dcd0a8",
+      "sha256": "72f1915e98931b5f2735dafab7817437ed0a3706139611ac3551c6d22c22a2dc"
+    },
+    {
+      "path": "mailuo/sw/tools/migrate_builtin_source_lists.mjs",
+      "size": 3970,
+      "blob": "266137ce9b32fc6a55f69a26c35d1dd5f799425e",
+      "sha256": "b9bcb010af71befe65dac1169bd5cf38980adf5282ae1883220917d90a5fef0f"
+    },
+    {
+      "path": "mailuo/sw/tools/migrate_research_contexts.mjs",
+      "size": 10379,
+      "blob": "0d53b424461667deb45838e06732c07e1416f53f",
+      "sha256": "a6d520b870e3198058a1d347ff3a8abd9a3b8e4d42c5b8dadb4b713880c4420a"
+    },
+    {
+      "path": "mailuo/sw/tools/migrate_v04.py",
+      "size": 14080,
+      "blob": "bd53333bae507c663832ff5975d5e17429a5c1c8",
+      "sha256": "79aeaebd2b2d6c070b306e37b4a6e75ae66460612b01066407b59f5f073cfbaa"
+    },
+    {
+      "path": "mailuo/sw/tools/normalize_domain_schema.py",
+      "size": 1088,
+      "blob": "311274077bf7cba885eced0a3ea319b38c45867a",
+      "sha256": "29ec7343e6f7a37ba14efb0d3f7cf6c3c8e1c4c013bf43363da025132f1fdb11"
+    },
+    {
+      "path": "mailuo/sw/tools/pack_editor.py",
+      "size": 6363,
+      "blob": "dcbc93c50987f4c4c070f776004e8dba11c109b2",
+      "sha256": "e9f70e60e89f648c739cb06b75159c54e0f806b1439633de27aaf574c4ed6941"
+    },
+    {
+      "path": "mailuo/sw/tools/project-file-io.mjs",
+      "size": 3215,
+      "blob": "20a2f67c51aa51e9c56fcb2b023c1ab08d298112",
+      "sha256": "9af1097166a30d2e02414f3d3d9fe5ceefbcc98c01ac3b8a053971bfacd3f414"
+    },
+    {
+      "path": "mailuo/sw/tools/project-file.mjs",
+      "size": 7582,
+      "blob": "7892f5a62a0738c36a3a13aef9e0a9b2a571d948",
+      "sha256": "a3746c97806e6034761666267062ae0c7cc8f69f5c0201dbce04533eb790a8a3"
+    },
+    {
+      "path": "mailuo/sw/tools/publish-new-file.mjs",
+      "size": 1119,
+      "blob": "5ef96b8ea20b0f0ec91c47be696a71b9f4ef2084",
+      "sha256": "a9a200dcfad0bc05312287f6ba297faced192c381ba33956f8ae77a319498ce1"
+    },
+    {
+      "path": "mailuo/sw/tools/snapshot-write-guard.mjs",
+      "size": 168,
+      "blob": "395889953e2c070f4c44b691da10d14d2846e7ec",
+      "sha256": "487599b12b420eba83054a444e98f61b0b3b1a8fe586f32715124be5b8746ed1"
+    },
+    {
+      "path": "mailuo/sw/tools/sync_web_pack.py",
+      "size": 598,
+      "blob": "049b40b36275d021c65e20d1a0b947b7e4d1192b",
+      "sha256": "b71196248ee10648e21e8b27386fd47d75c5c090469a965a98510e8ca764febc"
+    },
+    {
+      "path": "mailuo/sw/tools/test-editor.mjs",
+      "size": 4325,
+      "blob": "4733cc7b9e22e93841951dd5d86a42446357c75b",
+      "sha256": "30364307458a7bb00f3ee290c5fa9f26deabc3dc00cba61f347eaa25aca214aa"
+    },
+    {
+      "path": "mailuo/sw/tools/workspace-batch.mjs",
+      "size": 250,
+      "blob": "df8fec38f93b0f03931f973345ae9c63874d2bcb",
+      "sha256": "698d99ffc5bfac8f9b7db3db03e6c1664c842e83e112ce39b1fbff892acf071b"
+    },
+    {
+      "path": "mailuo/sw/tools/workspace-edit.mjs",
+      "size": 21407,
+      "blob": "2da4cacb3abfe5fab13a3e5011be031537871b56",
+      "sha256": "826035c36d3a31cfc1197ad6a9e1a97332051f2faa3892962bf49c05756464d5"
+    },
+    {
+      "path": "mailuo/sw/tools/workspace-history-node-store.mjs",
+      "size": 14858,
+      "blob": "db34fdc553c3be52379e3a5770e099b66c01e661",
+      "sha256": "e8bbaa2fc6c2b2a660343309f5a9d20d6f0c0d520ddb2c9b163f76b2ce14e131"
+    },
+    {
+      "path": "mailuo/sw/tools/workspace-pack.mjs",
+      "size": 41429,
+      "blob": "1dedc4a1a01bec4c89cfb1c7991d9fba00d91611",
+      "sha256": "fbce87d427f580b28a7901a785c2331aa8589a405e187ab8471e58621c0c08c9"
+    },
+    {
+      "path": "mailuo/sw/tools/workspace-store-http.mjs",
+      "size": 3148,
+      "blob": "fce9e2253624acaa05d44919cca56489f6dc2a33",
+      "sha256": "5f023de21b1187f7bab8028af30888aa1ca6f5e7ef49a8af22b82fd3ca6584a7"
+    },
+    {
+      "path": "mailuo/sw/tools/workspace-store.mjs",
+      "size": 11462,
+      "blob": "42eebde70bac30ed8650e8f45823838f30f9f46b",
+      "sha256": "23f2954b0d1f70f75552417db39d1a65c9914c1e55935d030b29dfa8a8c9872c"
+    },
+    {
+      "path": "mailuo/sw/tsconfig.build.json",
+      "size": 249,
+      "blob": "bfd477e99942a72c59a707b964a2ac5e3ec765a2",
+      "sha256": "ac9dae4cb70e041536b4601571dd852fcc1097a6f426ad8820e02a4cf4710cd6"
+    },
+    {
+      "path": "mailuo/sw/tsconfig.json",
+      "size": 294,
+      "blob": "5d231bf3f2d821367fe874f5a41fde867b37f284",
+      "sha256": "ac1d53b7666d71e76355a6909a5e95def73203808673dc2c91d3e92d148f8c5e"
+    }
+  ]
+}

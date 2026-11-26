@@ -1,0 +1,79 @@
+{
+  "mode": "3d",
+  "quality": "lite",
+  "camera": {
+    "position": [
+      0.24,
+      0.3977155732211825,
+      4.951079981063185
+    ],
+    "target": [
+      0.24,
+      -0.3,
+      0
+    ],
+    "distance": 5,
+    "yaw": 0,
+    "pitch": 0.14,
+    "zoom": 0.3584293101962434,
+    "extraZoom": 1,
+    "fitDistance": 3.4464356749638787
+  },
+  "level": "overview",
+  "zoom": 0.3584293101962434,
+  "visibleNodes": 9,
+  "visibleEdges": 2,
+  "labels": 6,
+  "selectedId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+  "activeEdgeCount": 1,
+  "edgeStates": {
+    "active": 1,
+    "context": 0,
+    "default": 1
+  },
+  "layers": [
+    {
+      "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+      "weight": 0.9290989891568482
+    },
+    {
+      "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+      "weight": 0.9290989891568482
+    }
+  ],
+  "navigation": {
+    "breadcrumbs": [],
+    "emphasized": []
+  },
+  "stats": {
+    "fps": 47.01273261508326,
+    "p50": 17.199999999254942,
+    "p95": 51.29999999701977,
+    "max": 104.5,
+    "longTasks": 0,
+    "frames": 25,
+    "sampleMs": 510.5
+  },
+  "metrics": {
+    "nodes": 8,
+    "edges": 2,
+    "labels": 6,
+    "drawCalls": 5,
+    "triangles": 184
+  },
+  "errors": [],
+  "viewOffset": {
+    "x": 0,
+    "y": 0,
+    "width": 1440,
+    "height": 840
+  },
+  "viewOffsetPixels": null,
+  "animating": false,
+  "projectionLevel": "overview",
+  "viewport": {
+    "width": 1440,
+    "height": 840
+  },
+  "sceneFrameCount": 9
+}

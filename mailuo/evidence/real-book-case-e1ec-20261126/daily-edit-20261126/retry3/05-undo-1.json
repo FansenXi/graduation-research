@@ -1,0 +1,3064 @@
+{
+  "workspaceId": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+  "revision": 4,
+  "workspace": {
+    "format": "mailuo-workspace",
+    "formatVersion": "0.5.3",
+    "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+    "schema": {
+      "recordTypes": [
+        {
+          "id": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+          "version": 1,
+          "label": "默认空类型",
+          "fields": [
+            {
+              "id": "name",
+              "label": "名称",
+              "dataType": "string"
+            }
+          ]
+        }
+      ],
+      "relationTypes": [
+        {
+          "id": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+          "label": "授予总代理权",
+          "version": 1,
+          "roles": {
+            "source": {
+              "min": 1,
+              "max": 1,
+              "allowedTypes": [],
+              "label": "授予者"
+            },
+            "target": {
+              "min": 1,
+              "max": 1,
+              "allowedTypes": [],
+              "label": "总代理"
+            }
+          },
+          "fields": [
+            {
+              "id": "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e",
+              "label": "依据文献",
+              "dataType": "source-reference"
+            },
+            {
+              "id": "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a",
+              "label": "书页记载",
+              "dataType": "text"
+            }
+          ]
+        }
+      ]
+    },
+    "records": [
+      {
+        "id": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+        "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "克虏伯公司"
+        },
+        "revision": 3,
+        "mailuoFieldSources": {
+          "format": "mailuo-field-sources",
+          "version": 1,
+          "fields": [
+            {
+              "fieldId": "name",
+              "sourceIds": [
+                "source:ce63d84c-b724-4088-b68c-3c5de02e634c"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+        "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "满德商行"
+        },
+        "revision": 1
+      },
+      {
+        "id": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+        "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "中国兵工厂"
+        },
+        "revision": 1
+      },
+      {
+        "id": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+        "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+        "schemaVersion": 1,
+        "fields": {
+          "name": "李鸿章"
+        },
+        "revision": 1
+      }
+    ],
+    "relations": [
+      {
+        "id": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+        "typeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+        "schemaVersion": 1,
+        "roles": {
+          "source": [
+            "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"
+          ],
+          "target": [
+            "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"
+          ]
+        },
+        "fields": {
+          "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+          "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a": "孙烈第304页记载：克虏伯将总代理权授予满德商行。"
+        },
+        "revision": 3
+      }
+    ],
+    "sources": [
+      {
+        "reviewStatus": "unverified",
+        "id": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+        "title": "孙烈：《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社，第304、306页",
+        "uri": "印刷第304、306页"
+      }
+    ],
+    "views": [
+      {
+        "id": "default",
+        "positions": {},
+        "authoredDisplay": {
+          "format": "mailuo-authored-display",
+          "version": 1,
+          "layers": [
+            {
+              "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+              "name": "对华贸易",
+              "visible": true,
+              "mailuoLayerDepth": {
+                "format": "mailuo-authored-layer-depth",
+                "version": 1,
+                "depth": 0
+              }
+            },
+            {
+              "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+              "name": "仿制与交流",
+              "visible": true,
+              "mailuoLayerDepth": {
+                "format": "mailuo-authored-layer-depth",
+                "version": 1,
+                "depth": -5.5
+              }
+            }
+          ],
+          "nodeDisplays": [
+            {
+              "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+              "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+              "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+            },
+            {
+              "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+              "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+              "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+            },
+            {
+              "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+              "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+              "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+            },
+            {
+              "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+              "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+              "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+              "fixed": true,
+              "position": {
+                "x": 35,
+                "y": 0
+              }
+            },
+            {
+              "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+              "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+              "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+            },
+            {
+              "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+              "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+              "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+            },
+            {
+              "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+              "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+              "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+            },
+            {
+              "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+              "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+              "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+            },
+            {
+              "id": "node-display:e7ca3bea-e767-428a-861f-664068eb462f",
+              "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+              "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+              "fixed": false
+            }
+          ],
+          "relationDisplays": [
+            {
+              "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+              "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+              "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+              "branches": [
+                {
+                  "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                  "role": "source",
+                  "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                },
+                {
+                  "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                  "role": "target",
+                  "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                }
+              ]
+            }
+          ],
+          "transitions": [
+            {
+              "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+              "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+              "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+            }
+          ]
+        }
+      }
+    ],
+    "exchange": {
+      "format": "mailuo-exchange",
+      "version": 1
+    },
+    "mailuoEditorPreferences": {
+      "format": "mailuo-editor-preferences",
+      "version": 1,
+      "defaultCanvasRelationTypeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612"
+    }
+  },
+  "past": [
+    {
+      "action": {
+        "kind": "edit",
+        "groupId": "e3a6f656-7b6d-4f35-9c21-0d934c851886",
+        "operations": [
+          {
+            "type": "view.edit",
+            "viewId": "default",
+            "operations": [
+              {
+                "type": "node-displays.position",
+                "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                "items": [
+                  {
+                    "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                    "position": {
+                      "x": 35,
+                      "y": 0
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "format": "mailuo-workspace",
+        "formatVersion": "0.5.3",
+        "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+        "schema": {
+          "recordTypes": [
+            {
+              "id": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "version": 1,
+              "label": "默认空类型",
+              "fields": [
+                {
+                  "id": "name",
+                  "label": "名称",
+                  "dataType": "string"
+                }
+              ]
+            }
+          ],
+          "relationTypes": [
+            {
+              "id": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+              "label": "授予总代理权",
+              "version": 1,
+              "roles": {
+                "source": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "授予者"
+                },
+                "target": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "总代理"
+                }
+              },
+              "fields": [
+                {
+                  "id": "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e",
+                  "label": "依据文献",
+                  "dataType": "source-reference"
+                },
+                {
+                  "id": "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a",
+                  "label": "书页记载",
+                  "dataType": "text"
+                }
+              ]
+            }
+          ]
+        },
+        "records": [
+          {
+            "id": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "克虏伯公司"
+            },
+            "revision": 3,
+            "mailuoFieldSources": {
+              "format": "mailuo-field-sources",
+              "version": 1,
+              "fields": [
+                {
+                  "fieldId": "name",
+                  "sourceIds": [
+                    "source:ce63d84c-b724-4088-b68c-3c5de02e634c"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "满德商行"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "中国兵工厂"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "李鸿章"
+            },
+            "revision": 1
+          }
+        ],
+        "relations": [
+          {
+            "id": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+            "typeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+            "schemaVersion": 1,
+            "roles": {
+              "source": [
+                "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"
+              ],
+              "target": [
+                "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"
+              ]
+            },
+            "fields": {
+              "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+              "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a": "孙烈第304页记载：克虏伯将总代理权授予满德商行。"
+            },
+            "revision": 3
+          }
+        ],
+        "sources": [
+          {
+            "reviewStatus": "unverified",
+            "id": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+            "title": "孙烈：《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社，第304、306页",
+            "uri": "印刷第304、306页"
+          }
+        ],
+        "views": [
+          {
+            "id": "default",
+            "positions": {},
+            "authoredDisplay": {
+              "format": "mailuo-authored-display",
+              "version": 1,
+              "layers": [
+                {
+                  "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "name": "对华贸易",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": 0
+                  }
+                },
+                {
+                  "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                  "name": "仿制与交流",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": -5.5
+                  }
+                }
+              ],
+              "nodeDisplays": [
+                {
+                  "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                }
+              ],
+              "relationDisplays": [
+                {
+                  "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+                  "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "branches": [
+                    {
+                      "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                      "role": "source",
+                      "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                    },
+                    {
+                      "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                      "role": "target",
+                      "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                    }
+                  ]
+                }
+              ],
+              "transitions": [
+                {
+                  "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+                  "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+                }
+              ]
+            }
+          }
+        ],
+        "exchange": {
+          "format": "mailuo-exchange",
+          "version": 1
+        },
+        "mailuoEditorPreferences": {
+          "format": "mailuo-editor-preferences",
+          "version": 1,
+          "defaultCanvasRelationTypeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612"
+        }
+      },
+      "after": {
+        "format": "mailuo-workspace",
+        "formatVersion": "0.5.3",
+        "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+        "schema": {
+          "recordTypes": [
+            {
+              "id": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "version": 1,
+              "label": "默认空类型",
+              "fields": [
+                {
+                  "id": "name",
+                  "label": "名称",
+                  "dataType": "string"
+                }
+              ]
+            }
+          ],
+          "relationTypes": [
+            {
+              "id": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+              "label": "授予总代理权",
+              "version": 1,
+              "roles": {
+                "source": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "授予者"
+                },
+                "target": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "总代理"
+                }
+              },
+              "fields": [
+                {
+                  "id": "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e",
+                  "label": "依据文献",
+                  "dataType": "source-reference"
+                },
+                {
+                  "id": "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a",
+                  "label": "书页记载",
+                  "dataType": "text"
+                }
+              ]
+            }
+          ]
+        },
+        "records": [
+          {
+            "id": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "克虏伯公司"
+            },
+            "revision": 3,
+            "mailuoFieldSources": {
+              "format": "mailuo-field-sources",
+              "version": 1,
+              "fields": [
+                {
+                  "fieldId": "name",
+                  "sourceIds": [
+                    "source:ce63d84c-b724-4088-b68c-3c5de02e634c"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "满德商行"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "中国兵工厂"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "李鸿章"
+            },
+            "revision": 1
+          }
+        ],
+        "relations": [
+          {
+            "id": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+            "typeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+            "schemaVersion": 1,
+            "roles": {
+              "source": [
+                "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"
+              ],
+              "target": [
+                "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"
+              ]
+            },
+            "fields": {
+              "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+              "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a": "孙烈第304页记载：克虏伯将总代理权授予满德商行。"
+            },
+            "revision": 3
+          }
+        ],
+        "sources": [
+          {
+            "reviewStatus": "unverified",
+            "id": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+            "title": "孙烈：《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社，第304、306页",
+            "uri": "印刷第304、306页"
+          }
+        ],
+        "views": [
+          {
+            "id": "default",
+            "positions": {},
+            "authoredDisplay": {
+              "format": "mailuo-authored-display",
+              "version": 1,
+              "layers": [
+                {
+                  "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "name": "对华贸易",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": 0
+                  }
+                },
+                {
+                  "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                  "name": "仿制与交流",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": -5.5
+                  }
+                }
+              ],
+              "nodeDisplays": [
+                {
+                  "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "fixed": true,
+                  "position": {
+                    "x": 35,
+                    "y": 0
+                  }
+                },
+                {
+                  "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                }
+              ],
+              "relationDisplays": [
+                {
+                  "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+                  "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "branches": [
+                    {
+                      "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                      "role": "source",
+                      "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                    },
+                    {
+                      "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                      "role": "target",
+                      "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                    }
+                  ]
+                }
+              ],
+              "transitions": [
+                {
+                  "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+                  "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+                }
+              ]
+            }
+          }
+        ],
+        "exchange": {
+          "format": "mailuo-exchange",
+          "version": 1
+        },
+        "mailuoEditorPreferences": {
+          "format": "mailuo-editor-preferences",
+          "version": 1,
+          "defaultCanvasRelationTypeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612"
+        }
+      }
+    },
+    {
+      "action": {
+        "kind": "copy-selection",
+        "plan": {
+          "format": "mailuo-citation-preserving-copy",
+          "version": 2,
+          "request": {
+            "viewId": "default",
+            "selectedNodeDisplayIds": [
+              "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f"
+            ],
+            "targets": [
+              {
+                "sourceLayerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                "existingLayerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+              }
+            ],
+            "recordLabels": {
+              "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd": "克虏伯公司",
+              "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28": "满德商行",
+              "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848": "中国兵工厂",
+              "user:51087c6e-4bc6-45dc-bd3a-7874883df664": "李鸿章"
+            },
+            "resolutions": {
+              "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f": {
+                "kind": "keep-both"
+              }
+            },
+            "relationTargetLayers": {}
+          },
+          "baseline": {
+            "format": "mailuo-workspace",
+            "formatVersion": "0.5.3",
+            "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+            "schema": {
+              "recordTypes": [
+                {
+                  "id": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                  "version": 1,
+                  "label": "默认空类型",
+                  "fields": [
+                    {
+                      "id": "name",
+                      "label": "名称",
+                      "dataType": "string"
+                    }
+                  ]
+                }
+              ],
+              "relationTypes": [
+                {
+                  "id": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+                  "label": "授予总代理权",
+                  "version": 1,
+                  "roles": {
+                    "source": {
+                      "min": 1,
+                      "max": 1,
+                      "allowedTypes": [],
+                      "label": "授予者"
+                    },
+                    "target": {
+                      "min": 1,
+                      "max": 1,
+                      "allowedTypes": [],
+                      "label": "总代理"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "id": "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e",
+                      "label": "依据文献",
+                      "dataType": "source-reference"
+                    },
+                    {
+                      "id": "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a",
+                      "label": "书页记载",
+                      "dataType": "text"
+                    }
+                  ]
+                }
+              ]
+            },
+            "records": [
+              {
+                "id": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                "schemaVersion": 1,
+                "fields": {
+                  "name": "克虏伯公司"
+                },
+                "revision": 3,
+                "mailuoFieldSources": {
+                  "format": "mailuo-field-sources",
+                  "version": 1,
+                  "fields": [
+                    {
+                      "fieldId": "name",
+                      "sourceIds": [
+                        "source:ce63d84c-b724-4088-b68c-3c5de02e634c"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                "schemaVersion": 1,
+                "fields": {
+                  "name": "满德商行"
+                },
+                "revision": 1
+              },
+              {
+                "id": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                "schemaVersion": 1,
+                "fields": {
+                  "name": "中国兵工厂"
+                },
+                "revision": 1
+              },
+              {
+                "id": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                "schemaVersion": 1,
+                "fields": {
+                  "name": "李鸿章"
+                },
+                "revision": 1
+              }
+            ],
+            "relations": [
+              {
+                "id": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                "typeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+                "schemaVersion": 1,
+                "roles": {
+                  "source": [
+                    "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"
+                  ],
+                  "target": [
+                    "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"
+                  ]
+                },
+                "fields": {
+                  "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+                  "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a": "孙烈第304页记载：克虏伯将总代理权授予满德商行。"
+                },
+                "revision": 3
+              }
+            ],
+            "sources": [
+              {
+                "reviewStatus": "unverified",
+                "id": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+                "title": "孙烈：《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社，第304、306页",
+                "uri": "印刷第304、306页"
+              }
+            ],
+            "views": [
+              {
+                "id": "default",
+                "positions": {},
+                "authoredDisplay": {
+                  "format": "mailuo-authored-display",
+                  "version": 1,
+                  "layers": [
+                    {
+                      "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                      "name": "对华贸易",
+                      "visible": true,
+                      "mailuoLayerDepth": {
+                        "format": "mailuo-authored-layer-depth",
+                        "version": 1,
+                        "depth": 0
+                      }
+                    },
+                    {
+                      "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                      "name": "仿制与交流",
+                      "visible": true,
+                      "mailuoLayerDepth": {
+                        "format": "mailuo-authored-layer-depth",
+                        "version": 1,
+                        "depth": -5.5
+                      }
+                    }
+                  ],
+                  "nodeDisplays": [
+                    {
+                      "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                      "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                    },
+                    {
+                      "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+                      "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                    },
+                    {
+                      "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+                      "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                    },
+                    {
+                      "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                      "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                      "fixed": true,
+                      "position": {
+                        "x": 35,
+                        "y": 0
+                      }
+                    },
+                    {
+                      "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+                      "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    },
+                    {
+                      "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+                      "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    },
+                    {
+                      "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+                      "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    },
+                    {
+                      "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+                      "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    }
+                  ],
+                  "relationDisplays": [
+                    {
+                      "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+                      "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                      "branches": [
+                        {
+                          "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                          "role": "source",
+                          "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                          "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                        },
+                        {
+                          "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                          "role": "target",
+                          "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                          "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                        }
+                      ]
+                    }
+                  ],
+                  "transitions": [
+                    {
+                      "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+                      "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                      "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+                    }
+                  ]
+                }
+              }
+            ],
+            "exchange": {
+              "format": "mailuo-exchange",
+              "version": 1
+            },
+            "mailuoEditorPreferences": {
+              "format": "mailuo-editor-preferences",
+              "version": 1,
+              "defaultCanvasRelationTypeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612"
+            }
+          },
+          "allocations": [
+            {
+              "kind": "node-display",
+              "originalId": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+              "id": "node-display:e7ca3bea-e767-428a-861f-664068eb462f"
+            }
+          ],
+          "nodes": [
+            {
+              "sourceDisplayId": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+              "newDisplayId": "node-display:e7ca3bea-e767-428a-861f-664068eb462f",
+              "recordId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+              "targetLayerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+            }
+          ],
+          "relations": [],
+          "citations": [],
+          "excludedRelationDisplayIds": [],
+          "styleEffects": {
+            "existingTargetStyles": "unchanged",
+            "targets": [
+              {
+                "sourceLayerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                "targetLayerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                "inheritance": "target-layer-and-rules"
+              }
+            ],
+            "nodes": [
+              {
+                "sourceDisplayId": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                "targetDisplayId": "node-display:e7ca3bea-e767-428a-861f-664068eb462f",
+                "explicitOverride": "none"
+              }
+            ],
+            "relations": []
+          },
+          "conflicts": [],
+          "canCommit": true
+        }
+      },
+      "before": {
+        "format": "mailuo-workspace",
+        "formatVersion": "0.5.3",
+        "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+        "schema": {
+          "recordTypes": [
+            {
+              "id": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "version": 1,
+              "label": "默认空类型",
+              "fields": [
+                {
+                  "id": "name",
+                  "label": "名称",
+                  "dataType": "string"
+                }
+              ]
+            }
+          ],
+          "relationTypes": [
+            {
+              "id": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+              "label": "授予总代理权",
+              "version": 1,
+              "roles": {
+                "source": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "授予者"
+                },
+                "target": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "总代理"
+                }
+              },
+              "fields": [
+                {
+                  "id": "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e",
+                  "label": "依据文献",
+                  "dataType": "source-reference"
+                },
+                {
+                  "id": "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a",
+                  "label": "书页记载",
+                  "dataType": "text"
+                }
+              ]
+            }
+          ]
+        },
+        "records": [
+          {
+            "id": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "克虏伯公司"
+            },
+            "revision": 3,
+            "mailuoFieldSources": {
+              "format": "mailuo-field-sources",
+              "version": 1,
+              "fields": [
+                {
+                  "fieldId": "name",
+                  "sourceIds": [
+                    "source:ce63d84c-b724-4088-b68c-3c5de02e634c"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "满德商行"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "中国兵工厂"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "李鸿章"
+            },
+            "revision": 1
+          }
+        ],
+        "relations": [
+          {
+            "id": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+            "typeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+            "schemaVersion": 1,
+            "roles": {
+              "source": [
+                "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"
+              ],
+              "target": [
+                "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"
+              ]
+            },
+            "fields": {
+              "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+              "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a": "孙烈第304页记载：克虏伯将总代理权授予满德商行。"
+            },
+            "revision": 3
+          }
+        ],
+        "sources": [
+          {
+            "reviewStatus": "unverified",
+            "id": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+            "title": "孙烈：《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社，第304、306页",
+            "uri": "印刷第304、306页"
+          }
+        ],
+        "views": [
+          {
+            "id": "default",
+            "positions": {},
+            "authoredDisplay": {
+              "format": "mailuo-authored-display",
+              "version": 1,
+              "layers": [
+                {
+                  "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "name": "对华贸易",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": 0
+                  }
+                },
+                {
+                  "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                  "name": "仿制与交流",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": -5.5
+                  }
+                }
+              ],
+              "nodeDisplays": [
+                {
+                  "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "fixed": true,
+                  "position": {
+                    "x": 35,
+                    "y": 0
+                  }
+                },
+                {
+                  "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                }
+              ],
+              "relationDisplays": [
+                {
+                  "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+                  "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "branches": [
+                    {
+                      "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                      "role": "source",
+                      "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                    },
+                    {
+                      "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                      "role": "target",
+                      "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                    }
+                  ]
+                }
+              ],
+              "transitions": [
+                {
+                  "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+                  "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+                }
+              ]
+            }
+          }
+        ],
+        "exchange": {
+          "format": "mailuo-exchange",
+          "version": 1
+        },
+        "mailuoEditorPreferences": {
+          "format": "mailuo-editor-preferences",
+          "version": 1,
+          "defaultCanvasRelationTypeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612"
+        }
+      },
+      "after": {
+        "format": "mailuo-workspace",
+        "formatVersion": "0.5.3",
+        "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+        "schema": {
+          "recordTypes": [
+            {
+              "id": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "version": 1,
+              "label": "默认空类型",
+              "fields": [
+                {
+                  "id": "name",
+                  "label": "名称",
+                  "dataType": "string"
+                }
+              ]
+            }
+          ],
+          "relationTypes": [
+            {
+              "id": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+              "label": "授予总代理权",
+              "version": 1,
+              "roles": {
+                "source": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "授予者"
+                },
+                "target": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "总代理"
+                }
+              },
+              "fields": [
+                {
+                  "id": "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e",
+                  "label": "依据文献",
+                  "dataType": "source-reference"
+                },
+                {
+                  "id": "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a",
+                  "label": "书页记载",
+                  "dataType": "text"
+                }
+              ]
+            }
+          ]
+        },
+        "records": [
+          {
+            "id": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "克虏伯公司"
+            },
+            "revision": 3,
+            "mailuoFieldSources": {
+              "format": "mailuo-field-sources",
+              "version": 1,
+              "fields": [
+                {
+                  "fieldId": "name",
+                  "sourceIds": [
+                    "source:ce63d84c-b724-4088-b68c-3c5de02e634c"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "满德商行"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "中国兵工厂"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "李鸿章"
+            },
+            "revision": 1
+          }
+        ],
+        "relations": [
+          {
+            "id": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+            "typeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+            "schemaVersion": 1,
+            "roles": {
+              "source": [
+                "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"
+              ],
+              "target": [
+                "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"
+              ]
+            },
+            "fields": {
+              "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+              "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a": "孙烈第304页记载：克虏伯将总代理权授予满德商行。"
+            },
+            "revision": 3
+          }
+        ],
+        "sources": [
+          {
+            "reviewStatus": "unverified",
+            "id": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+            "title": "孙烈：《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社，第304、306页",
+            "uri": "印刷第304、306页"
+          }
+        ],
+        "views": [
+          {
+            "id": "default",
+            "positions": {},
+            "authoredDisplay": {
+              "format": "mailuo-authored-display",
+              "version": 1,
+              "layers": [
+                {
+                  "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "name": "对华贸易",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": 0
+                  }
+                },
+                {
+                  "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                  "name": "仿制与交流",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": -5.5
+                  }
+                }
+              ],
+              "nodeDisplays": [
+                {
+                  "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "fixed": true,
+                  "position": {
+                    "x": 35,
+                    "y": 0
+                  }
+                },
+                {
+                  "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node-display:e7ca3bea-e767-428a-861f-664068eb462f",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                  "fixed": false
+                }
+              ],
+              "relationDisplays": [
+                {
+                  "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+                  "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "branches": [
+                    {
+                      "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                      "role": "source",
+                      "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                    },
+                    {
+                      "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                      "role": "target",
+                      "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                    }
+                  ]
+                }
+              ],
+              "transitions": [
+                {
+                  "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+                  "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+                }
+              ]
+            }
+          }
+        ],
+        "exchange": {
+          "format": "mailuo-exchange",
+          "version": 1
+        },
+        "mailuoEditorPreferences": {
+          "format": "mailuo-editor-preferences",
+          "version": 1,
+          "defaultCanvasRelationTypeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612"
+        }
+      },
+      "copyHistory": {
+        "format": "mailuo-citation-preserving-copy-history",
+        "version": 1,
+        "before": {
+          "format": "mailuo-workspace",
+          "formatVersion": "0.5.3",
+          "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+          "schema": {
+            "recordTypes": [
+              {
+                "id": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                "version": 1,
+                "label": "默认空类型",
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": "名称",
+                    "dataType": "string"
+                  }
+                ]
+              }
+            ],
+            "relationTypes": [
+              {
+                "id": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+                "label": "授予总代理权",
+                "version": 1,
+                "roles": {
+                  "source": {
+                    "min": 1,
+                    "max": 1,
+                    "allowedTypes": [],
+                    "label": "授予者"
+                  },
+                  "target": {
+                    "min": 1,
+                    "max": 1,
+                    "allowedTypes": [],
+                    "label": "总代理"
+                  }
+                },
+                "fields": [
+                  {
+                    "id": "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e",
+                    "label": "依据文献",
+                    "dataType": "source-reference"
+                  },
+                  {
+                    "id": "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a",
+                    "label": "书页记载",
+                    "dataType": "text"
+                  }
+                ]
+              }
+            ]
+          },
+          "records": [
+            {
+              "id": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+              "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "克虏伯公司"
+              },
+              "revision": 3,
+              "mailuoFieldSources": {
+                "format": "mailuo-field-sources",
+                "version": 1,
+                "fields": [
+                  {
+                    "fieldId": "name",
+                    "sourceIds": [
+                      "source:ce63d84c-b724-4088-b68c-3c5de02e634c"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "id": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+              "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "满德商行"
+              },
+              "revision": 1
+            },
+            {
+              "id": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+              "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "中国兵工厂"
+              },
+              "revision": 1
+            },
+            {
+              "id": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+              "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "李鸿章"
+              },
+              "revision": 1
+            }
+          ],
+          "relations": [
+            {
+              "id": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+              "typeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+              "schemaVersion": 1,
+              "roles": {
+                "source": [
+                  "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"
+                ],
+                "target": [
+                  "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"
+                ]
+              },
+              "fields": {
+                "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+                "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a": "孙烈第304页记载：克虏伯将总代理权授予满德商行。"
+              },
+              "revision": 3
+            }
+          ],
+          "sources": [
+            {
+              "reviewStatus": "unverified",
+              "id": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+              "title": "孙烈：《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社，第304、306页",
+              "uri": "印刷第304、306页"
+            }
+          ],
+          "views": [
+            {
+              "id": "default",
+              "positions": {},
+              "authoredDisplay": {
+                "format": "mailuo-authored-display",
+                "version": 1,
+                "layers": [
+                  {
+                    "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                    "name": "对华贸易",
+                    "visible": true,
+                    "mailuoLayerDepth": {
+                      "format": "mailuo-authored-layer-depth",
+                      "version": 1,
+                      "depth": 0
+                    }
+                  },
+                  {
+                    "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                    "name": "仿制与交流",
+                    "visible": true,
+                    "mailuoLayerDepth": {
+                      "format": "mailuo-authored-layer-depth",
+                      "version": 1,
+                      "depth": -5.5
+                    }
+                  }
+                ],
+                "nodeDisplays": [
+                  {
+                    "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                    "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                    "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                  },
+                  {
+                    "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+                    "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                    "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                  },
+                  {
+                    "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+                    "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                    "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                  },
+                  {
+                    "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                    "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                    "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                    "fixed": true,
+                    "position": {
+                      "x": 35,
+                      "y": 0
+                    }
+                  },
+                  {
+                    "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+                    "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                    "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                  },
+                  {
+                    "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+                    "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                    "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                  },
+                  {
+                    "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+                    "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                    "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                  },
+                  {
+                    "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+                    "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                    "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                  }
+                ],
+                "relationDisplays": [
+                  {
+                    "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+                    "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                    "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                    "branches": [
+                      {
+                        "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                        "role": "source",
+                        "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                        "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                      },
+                      {
+                        "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                        "role": "target",
+                        "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                        "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                      }
+                    ]
+                  }
+                ],
+                "transitions": [
+                  {
+                    "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+                    "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                    "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+                  }
+                ]
+              }
+            }
+          ],
+          "exchange": {
+            "format": "mailuo-exchange",
+            "version": 1
+          },
+          "mailuoEditorPreferences": {
+            "format": "mailuo-editor-preferences",
+            "version": 1,
+            "defaultCanvasRelationTypeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612"
+          }
+        },
+        "after": {
+          "format": "mailuo-workspace",
+          "formatVersion": "0.5.3",
+          "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+          "schema": {
+            "recordTypes": [
+              {
+                "id": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                "version": 1,
+                "label": "默认空类型",
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": "名称",
+                    "dataType": "string"
+                  }
+                ]
+              }
+            ],
+            "relationTypes": [
+              {
+                "id": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+                "label": "授予总代理权",
+                "version": 1,
+                "roles": {
+                  "source": {
+                    "min": 1,
+                    "max": 1,
+                    "allowedTypes": [],
+                    "label": "授予者"
+                  },
+                  "target": {
+                    "min": 1,
+                    "max": 1,
+                    "allowedTypes": [],
+                    "label": "总代理"
+                  }
+                },
+                "fields": [
+                  {
+                    "id": "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e",
+                    "label": "依据文献",
+                    "dataType": "source-reference"
+                  },
+                  {
+                    "id": "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a",
+                    "label": "书页记载",
+                    "dataType": "text"
+                  }
+                ]
+              }
+            ]
+          },
+          "records": [
+            {
+              "id": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+              "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "克虏伯公司"
+              },
+              "revision": 3,
+              "mailuoFieldSources": {
+                "format": "mailuo-field-sources",
+                "version": 1,
+                "fields": [
+                  {
+                    "fieldId": "name",
+                    "sourceIds": [
+                      "source:ce63d84c-b724-4088-b68c-3c5de02e634c"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "id": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+              "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "满德商行"
+              },
+              "revision": 1
+            },
+            {
+              "id": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+              "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "中国兵工厂"
+              },
+              "revision": 1
+            },
+            {
+              "id": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+              "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "schemaVersion": 1,
+              "fields": {
+                "name": "李鸿章"
+              },
+              "revision": 1
+            }
+          ],
+          "relations": [
+            {
+              "id": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+              "typeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+              "schemaVersion": 1,
+              "roles": {
+                "source": [
+                  "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"
+                ],
+                "target": [
+                  "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"
+                ]
+              },
+              "fields": {
+                "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+                "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a": "孙烈第304页记载：克虏伯将总代理权授予满德商行。"
+              },
+              "revision": 3
+            }
+          ],
+          "sources": [
+            {
+              "reviewStatus": "unverified",
+              "id": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+              "title": "孙烈：《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社，第304、306页",
+              "uri": "印刷第304、306页"
+            }
+          ],
+          "views": [
+            {
+              "id": "default",
+              "positions": {},
+              "authoredDisplay": {
+                "format": "mailuo-authored-display",
+                "version": 1,
+                "layers": [
+                  {
+                    "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                    "name": "对华贸易",
+                    "visible": true,
+                    "mailuoLayerDepth": {
+                      "format": "mailuo-authored-layer-depth",
+                      "version": 1,
+                      "depth": 0
+                    }
+                  },
+                  {
+                    "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                    "name": "仿制与交流",
+                    "visible": true,
+                    "mailuoLayerDepth": {
+                      "format": "mailuo-authored-layer-depth",
+                      "version": 1,
+                      "depth": -5.5
+                    }
+                  }
+                ],
+                "nodeDisplays": [
+                  {
+                    "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                    "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                    "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                  },
+                  {
+                    "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+                    "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                    "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                  },
+                  {
+                    "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+                    "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                    "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                  },
+                  {
+                    "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                    "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                    "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                    "fixed": true,
+                    "position": {
+                      "x": 35,
+                      "y": 0
+                    }
+                  },
+                  {
+                    "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+                    "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                    "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                  },
+                  {
+                    "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+                    "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                    "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                  },
+                  {
+                    "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+                    "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                    "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                  },
+                  {
+                    "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+                    "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                    "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                  },
+                  {
+                    "id": "node-display:e7ca3bea-e767-428a-861f-664068eb462f",
+                    "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                    "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                    "fixed": false
+                  }
+                ],
+                "relationDisplays": [
+                  {
+                    "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+                    "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                    "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                    "branches": [
+                      {
+                        "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                        "role": "source",
+                        "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                        "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                      },
+                      {
+                        "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                        "role": "target",
+                        "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                        "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                      }
+                    ]
+                  }
+                ],
+                "transitions": [
+                  {
+                    "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+                    "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                    "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+                  }
+                ]
+              }
+            }
+          ],
+          "exchange": {
+            "format": "mailuo-exchange",
+            "version": 1
+          },
+          "mailuoEditorPreferences": {
+            "format": "mailuo-editor-preferences",
+            "version": 1,
+            "defaultCanvasRelationTypeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612"
+          }
+        },
+        "plan": {
+          "format": "mailuo-citation-preserving-copy",
+          "version": 2,
+          "request": {
+            "viewId": "default",
+            "selectedNodeDisplayIds": [
+              "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f"
+            ],
+            "targets": [
+              {
+                "sourceLayerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                "existingLayerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+              }
+            ],
+            "recordLabels": {
+              "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd": "克虏伯公司",
+              "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28": "满德商行",
+              "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848": "中国兵工厂",
+              "user:51087c6e-4bc6-45dc-bd3a-7874883df664": "李鸿章"
+            },
+            "resolutions": {
+              "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f": {
+                "kind": "keep-both"
+              }
+            },
+            "relationTargetLayers": {}
+          },
+          "baseline": {
+            "format": "mailuo-workspace",
+            "formatVersion": "0.5.3",
+            "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+            "schema": {
+              "recordTypes": [
+                {
+                  "id": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                  "version": 1,
+                  "label": "默认空类型",
+                  "fields": [
+                    {
+                      "id": "name",
+                      "label": "名称",
+                      "dataType": "string"
+                    }
+                  ]
+                }
+              ],
+              "relationTypes": [
+                {
+                  "id": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+                  "label": "授予总代理权",
+                  "version": 1,
+                  "roles": {
+                    "source": {
+                      "min": 1,
+                      "max": 1,
+                      "allowedTypes": [],
+                      "label": "授予者"
+                    },
+                    "target": {
+                      "min": 1,
+                      "max": 1,
+                      "allowedTypes": [],
+                      "label": "总代理"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "id": "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e",
+                      "label": "依据文献",
+                      "dataType": "source-reference"
+                    },
+                    {
+                      "id": "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a",
+                      "label": "书页记载",
+                      "dataType": "text"
+                    }
+                  ]
+                }
+              ]
+            },
+            "records": [
+              {
+                "id": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                "schemaVersion": 1,
+                "fields": {
+                  "name": "克虏伯公司"
+                },
+                "revision": 3,
+                "mailuoFieldSources": {
+                  "format": "mailuo-field-sources",
+                  "version": 1,
+                  "fields": [
+                    {
+                      "fieldId": "name",
+                      "sourceIds": [
+                        "source:ce63d84c-b724-4088-b68c-3c5de02e634c"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                "schemaVersion": 1,
+                "fields": {
+                  "name": "满德商行"
+                },
+                "revision": 1
+              },
+              {
+                "id": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                "schemaVersion": 1,
+                "fields": {
+                  "name": "中国兵工厂"
+                },
+                "revision": 1
+              },
+              {
+                "id": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+                "schemaVersion": 1,
+                "fields": {
+                  "name": "李鸿章"
+                },
+                "revision": 1
+              }
+            ],
+            "relations": [
+              {
+                "id": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                "typeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+                "schemaVersion": 1,
+                "roles": {
+                  "source": [
+                    "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"
+                  ],
+                  "target": [
+                    "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"
+                  ]
+                },
+                "fields": {
+                  "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+                  "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a": "孙烈第304页记载：克虏伯将总代理权授予满德商行。"
+                },
+                "revision": 3
+              }
+            ],
+            "sources": [
+              {
+                "reviewStatus": "unverified",
+                "id": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+                "title": "孙烈：《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社，第304、306页",
+                "uri": "印刷第304、306页"
+              }
+            ],
+            "views": [
+              {
+                "id": "default",
+                "positions": {},
+                "authoredDisplay": {
+                  "format": "mailuo-authored-display",
+                  "version": 1,
+                  "layers": [
+                    {
+                      "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                      "name": "对华贸易",
+                      "visible": true,
+                      "mailuoLayerDepth": {
+                        "format": "mailuo-authored-layer-depth",
+                        "version": 1,
+                        "depth": 0
+                      }
+                    },
+                    {
+                      "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                      "name": "仿制与交流",
+                      "visible": true,
+                      "mailuoLayerDepth": {
+                        "format": "mailuo-authored-layer-depth",
+                        "version": 1,
+                        "depth": -5.5
+                      }
+                    }
+                  ],
+                  "nodeDisplays": [
+                    {
+                      "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                      "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                    },
+                    {
+                      "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+                      "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                    },
+                    {
+                      "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+                      "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                    },
+                    {
+                      "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                      "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                      "fixed": true,
+                      "position": {
+                        "x": 35,
+                        "y": 0
+                      }
+                    },
+                    {
+                      "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+                      "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    },
+                    {
+                      "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+                      "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    },
+                    {
+                      "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+                      "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    },
+                    {
+                      "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+                      "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    }
+                  ],
+                  "relationDisplays": [
+                    {
+                      "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+                      "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                      "branches": [
+                        {
+                          "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                          "role": "source",
+                          "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                          "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                        },
+                        {
+                          "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                          "role": "target",
+                          "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                          "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                        }
+                      ]
+                    }
+                  ],
+                  "transitions": [
+                    {
+                      "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+                      "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                      "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+                    }
+                  ]
+                }
+              }
+            ],
+            "exchange": {
+              "format": "mailuo-exchange",
+              "version": 1
+            },
+            "mailuoEditorPreferences": {
+              "format": "mailuo-editor-preferences",
+              "version": 1,
+              "defaultCanvasRelationTypeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612"
+            }
+          },
+          "allocations": [
+            {
+              "kind": "node-display",
+              "originalId": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+              "id": "node-display:e7ca3bea-e767-428a-861f-664068eb462f"
+            }
+          ],
+          "nodes": [
+            {
+              "sourceDisplayId": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+              "newDisplayId": "node-display:e7ca3bea-e767-428a-861f-664068eb462f",
+              "recordId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+              "targetLayerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+            }
+          ],
+          "relations": [],
+          "citations": [],
+          "excludedRelationDisplayIds": [],
+          "styleEffects": {
+            "existingTargetStyles": "unchanged",
+            "targets": [
+              {
+                "sourceLayerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                "targetLayerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                "inheritance": "target-layer-and-rules"
+              }
+            ],
+            "nodes": [
+              {
+                "sourceDisplayId": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                "targetDisplayId": "node-display:e7ca3bea-e767-428a-861f-664068eb462f",
+                "explicitOverride": "none"
+              }
+            ],
+            "relations": []
+          },
+          "conflicts": [],
+          "canCommit": true
+        }
+      }
+    }
+  ],
+  "future": [
+    {
+      "action": {
+        "kind": "edit",
+        "operations": [
+          {
+            "type": "view.edit",
+            "viewId": "default",
+            "operations": [
+              {
+                "type": "view.setting",
+                "key": "authoredDisplay",
+                "value": {
+                  "format": "mailuo-authored-display",
+                  "version": 1,
+                  "layers": [
+                    {
+                      "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                      "name": "对华贸易",
+                      "visible": true,
+                      "mailuoLayerDepth": {
+                        "format": "mailuo-authored-layer-depth",
+                        "version": 1,
+                        "depth": 0
+                      }
+                    },
+                    {
+                      "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                      "name": "仿制与交流",
+                      "visible": true,
+                      "mailuoLayerDepth": {
+                        "format": "mailuo-authored-layer-depth",
+                        "version": 1,
+                        "depth": -5.5
+                      }
+                    }
+                  ],
+                  "nodeDisplays": [
+                    {
+                      "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                      "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                    },
+                    {
+                      "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+                      "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                    },
+                    {
+                      "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+                      "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                    },
+                    {
+                      "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                      "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                      "fixed": true,
+                      "position": {
+                        "x": 35,
+                        "y": 0
+                      }
+                    },
+                    {
+                      "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+                      "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    },
+                    {
+                      "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+                      "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    },
+                    {
+                      "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+                      "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    },
+                    {
+                      "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+                      "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                      "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                    }
+                  ],
+                  "relationDisplays": [
+                    {
+                      "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+                      "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                      "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                      "branches": [
+                        {
+                          "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                          "role": "source",
+                          "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                          "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                        },
+                        {
+                          "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                          "role": "target",
+                          "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                          "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                        }
+                      ]
+                    }
+                  ],
+                  "transitions": [
+                    {
+                      "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+                      "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                      "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "format": "mailuo-workspace",
+        "formatVersion": "0.5.3",
+        "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+        "schema": {
+          "recordTypes": [
+            {
+              "id": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "version": 1,
+              "label": "默认空类型",
+              "fields": [
+                {
+                  "id": "name",
+                  "label": "名称",
+                  "dataType": "string"
+                }
+              ]
+            }
+          ],
+          "relationTypes": [
+            {
+              "id": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+              "label": "授予总代理权",
+              "version": 1,
+              "roles": {
+                "source": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "授予者"
+                },
+                "target": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "总代理"
+                }
+              },
+              "fields": [
+                {
+                  "id": "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e",
+                  "label": "依据文献",
+                  "dataType": "source-reference"
+                },
+                {
+                  "id": "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a",
+                  "label": "书页记载",
+                  "dataType": "text"
+                }
+              ]
+            }
+          ]
+        },
+        "records": [
+          {
+            "id": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "克虏伯公司"
+            },
+            "revision": 3,
+            "mailuoFieldSources": {
+              "format": "mailuo-field-sources",
+              "version": 1,
+              "fields": [
+                {
+                  "fieldId": "name",
+                  "sourceIds": [
+                    "source:ce63d84c-b724-4088-b68c-3c5de02e634c"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "满德商行"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "中国兵工厂"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "李鸿章"
+            },
+            "revision": 1
+          }
+        ],
+        "relations": [
+          {
+            "id": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+            "typeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+            "schemaVersion": 1,
+            "roles": {
+              "source": [
+                "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"
+              ],
+              "target": [
+                "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"
+              ]
+            },
+            "fields": {
+              "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+              "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a": "孙烈第304页记载：克虏伯将总代理权授予满德商行。"
+            },
+            "revision": 3
+          }
+        ],
+        "sources": [
+          {
+            "reviewStatus": "unverified",
+            "id": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+            "title": "孙烈：《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社，第304、306页",
+            "uri": "印刷第304、306页"
+          }
+        ],
+        "views": [
+          {
+            "id": "default",
+            "positions": {},
+            "authoredDisplay": {
+              "format": "mailuo-authored-display",
+              "version": 1,
+              "layers": [
+                {
+                  "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "name": "对华贸易",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": 0
+                  }
+                },
+                {
+                  "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                  "name": "仿制与交流",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": -5.5
+                  }
+                }
+              ],
+              "nodeDisplays": [
+                {
+                  "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "fixed": true,
+                  "position": {
+                    "x": 35,
+                    "y": 0
+                  }
+                },
+                {
+                  "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node-display:e7ca3bea-e767-428a-861f-664068eb462f",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                  "fixed": false
+                }
+              ],
+              "relationDisplays": [
+                {
+                  "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+                  "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "branches": [
+                    {
+                      "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                      "role": "source",
+                      "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                    },
+                    {
+                      "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                      "role": "target",
+                      "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                    }
+                  ]
+                }
+              ],
+              "transitions": [
+                {
+                  "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+                  "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+                }
+              ]
+            }
+          }
+        ],
+        "exchange": {
+          "format": "mailuo-exchange",
+          "version": 1
+        },
+        "mailuoEditorPreferences": {
+          "format": "mailuo-editor-preferences",
+          "version": 1,
+          "defaultCanvasRelationTypeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612"
+        }
+      },
+      "after": {
+        "format": "mailuo-workspace",
+        "formatVersion": "0.5.3",
+        "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+        "schema": {
+          "recordTypes": [
+            {
+              "id": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+              "version": 1,
+              "label": "默认空类型",
+              "fields": [
+                {
+                  "id": "name",
+                  "label": "名称",
+                  "dataType": "string"
+                }
+              ]
+            }
+          ],
+          "relationTypes": [
+            {
+              "id": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+              "label": "授予总代理权",
+              "version": 1,
+              "roles": {
+                "source": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "授予者"
+                },
+                "target": {
+                  "min": 1,
+                  "max": 1,
+                  "allowedTypes": [],
+                  "label": "总代理"
+                }
+              },
+              "fields": [
+                {
+                  "id": "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e",
+                  "label": "依据文献",
+                  "dataType": "source-reference"
+                },
+                {
+                  "id": "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a",
+                  "label": "书页记载",
+                  "dataType": "text"
+                }
+              ]
+            }
+          ]
+        },
+        "records": [
+          {
+            "id": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "克虏伯公司"
+            },
+            "revision": 3,
+            "mailuoFieldSources": {
+              "format": "mailuo-field-sources",
+              "version": 1,
+              "fields": [
+                {
+                  "fieldId": "name",
+                  "sourceIds": [
+                    "source:ce63d84c-b724-4088-b68c-3c5de02e634c"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "满德商行"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "中国兵工厂"
+            },
+            "revision": 1
+          },
+          {
+            "id": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+            "typeId": "record.default.8cb068d2-3724-4304-a7c5-37653f2704f7",
+            "schemaVersion": 1,
+            "fields": {
+              "name": "李鸿章"
+            },
+            "revision": 1
+          }
+        ],
+        "relations": [
+          {
+            "id": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+            "typeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612",
+            "schemaVersion": 1,
+            "roles": {
+              "source": [
+                "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd"
+              ],
+              "target": [
+                "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28"
+              ]
+            },
+            "fields": {
+              "field.158e9b91-6d56-4f66-ad14-dd23ad4fc24e": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+              "field.eb4d3fc8-48bd-41f7-8d78-829fc4842e1a": "孙烈第304页记载：克虏伯将总代理权授予满德商行。"
+            },
+            "revision": 3
+          }
+        ],
+        "sources": [
+          {
+            "reviewStatus": "unverified",
+            "id": "source:ce63d84c-b724-4088-b68c-3c5de02e634c",
+            "title": "孙烈：《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社，第304、306页",
+            "uri": "印刷第304、306页"
+          }
+        ],
+        "views": [
+          {
+            "id": "default",
+            "positions": {},
+            "authoredDisplay": {
+              "format": "mailuo-authored-display",
+              "version": 1,
+              "layers": [
+                {
+                  "id": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "name": "对华贸易",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": 0
+                  }
+                },
+                {
+                  "id": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d",
+                  "name": "仿制与交流",
+                  "visible": true,
+                  "mailuoLayerDepth": {
+                    "format": "mailuo-authored-layer-depth",
+                    "version": 1,
+                    "depth": -5.5
+                  }
+                }
+              ],
+              "nodeDisplays": [
+                {
+                  "id": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:8b9f0142-8997-49a2-a2da-063da2fc78f1",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:356902b6-5af8-48e3-bef5-f5582f9245c2",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602"
+                },
+                {
+                  "id": "node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "fixed": true,
+                  "position": {
+                    "x": 35,
+                    "y": 0
+                  }
+                },
+                {
+                  "id": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d",
+                  "entityId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:5124978d-5318-403c-8523-8f5017a47b14",
+                  "entityId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:bfa51155-715d-4ba8-a257-264c5fce3211",
+                  "entityId": "user:14fd0b8f-e2de-438d-baea-7c0b94e1f848",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                },
+                {
+                  "id": "node:24ef5fa6-fddf-44d1-9d51-369dff7909d1",
+                  "entityId": "user:51087c6e-4bc6-45dc-bd3a-7874883df664",
+                  "layerId": "layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"
+                }
+              ],
+              "relationDisplays": [
+                {
+                  "id": "relation-display:641b24cc-b14b-4b18-a7f8-4063936cc0b7",
+                  "relationId": "user-relation:72403382-10c9-475c-8e5a-07d8ce6e2d30",
+                  "layerId": "layer:420d3202-6232-4293-a556-bb0e42825602",
+                  "branches": [
+                    {
+                      "id": "branch:94cb3f80-4323-47e0-afdf-69041d1c21cc",
+                      "role": "source",
+                      "participantId": "user:eef67133-c067-4ab0-99b2-8a1a7e0329cd",
+                      "nodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167"
+                    },
+                    {
+                      "id": "branch:3622536b-2e1c-495b-a2f2-f7f1720d79b3",
+                      "role": "target",
+                      "participantId": "user:5a3488c7-7bd2-418a-89d9-5f2cb99d3c28",
+                      "nodeDisplayId": "node:5124978d-5318-403c-8523-8f5017a47b14"
+                    }
+                  ]
+                }
+              ],
+              "transitions": [
+                {
+                  "id": "transition:f99408d0-8223-4502-a23b-d54f31d311a6",
+                  "upperNodeDisplayId": "node-display:4e4d77d8-0bef-491b-9980-4798c4b04167",
+                  "lowerNodeDisplayId": "node:f6e9cd69-2559-4c95-9d94-487c16edde4d"
+                }
+              ]
+            }
+          }
+        ],
+        "exchange": {
+          "format": "mailuo-exchange",
+          "version": 1
+        },
+        "mailuoEditorPreferences": {
+          "format": "mailuo-editor-preferences",
+          "version": 1,
+          "defaultCanvasRelationTypeId": "relation.fe6f7ae6-b522-46b4-b0d2-da8231b05612"
+        }
+      }
+    }
+  ],
+  "receipts": [
+    {
+      "requestId": "1ddb64c9-f221-43d3-abae-affcfaf90091",
+      "requestDigest": "32bf3cb45167f1641ccd60657aae84912b46c484b9493f248b448990e7f6fe74",
+      "committedRevision": 1
+    },
+    {
+      "requestId": "61c74dd6-873d-423e-82fd-b508cfdceff4",
+      "requestDigest": "65dd3352e6059c6254e64c6deba840ca93c16c2b48027fd18102bbdb0ce27419",
+      "committedRevision": 2
+    },
+    {
+      "requestId": "bf25a247-66a0-4b18-a3c8-4f50c6ca3dc0",
+      "requestDigest": "38ca0dfbcf6760b75a055e2a62f31c7da0661ce89e8d9862c01961b42d4340de",
+      "committedRevision": 3
+    },
+    {
+      "requestId": "fb51e5e6-d770-4586-9c78-9c3dd138fd03",
+      "requestDigest": "d4dc7c7bafc7ece56f0c27a5523b1e31dec2060815a8cc694219086a4a648e12",
+      "committedRevision": 4
+    }
+  ],
+  "untrustedRequestIds": []
+}

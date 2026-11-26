@@ -1,0 +1,25 @@
+{
+  "workspaceId": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+  "revision": 0,
+  "workspace": {
+    "format": "mailuo-workspace",
+    "formatVersion": "0.5.3",
+    "id": "workspace:47269751-4fb1-41fe-9771-ab99044b5c32",
+    "schema": {
+      "recordTypes": [],
+      "relationTypes": []
+    },
+    "records": [],
+    "relations": [],
+    "sources": [],
+    "views": [],
+    "exchange": {
+      "format": "mailuo-exchange",
+      "version": 1
+    }
+  },
+  "past": [],
+  "future": [],
+  "receipts": [],
+  "untrustedRequestIds": []
+}

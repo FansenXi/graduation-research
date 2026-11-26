@@ -1,0 +1,6 @@
+INPUT 4e271a62cc47cea282d0932073a4afc368c0b5231363c795bfc12997e29582b4
+PASS completed position published once without pending draft
+PASS one undo and redo full workspace history
+OUTPUT 5191e82b943d53da6d915d68f23a8113807fe5a41d438bea67c2a7ba59f52d01
+PASS product download and fresh-context reopen full workspace
+PASS auto-x

@@ -1,0 +1,266 @@
+<div id="mailuo-workspace-prototype" class="mailuo-prototype" aria-label="脉络编辑器主窗口布局原型">
+  <style>
+    #mailuo-workspace-prototype{color-scheme:light dark;--ink:light-dark(#25313d,#e3e9ee);--muted:light-dark(#63717e,#9eacb8);--surface:light-dark(#f7f9fa,#202c35);--surface-raised:light-dark(#fff,#273640);--header:light-dark(#edf2f4,#19252d);--line:light-dark(#d7e0e4,#40505b);--soft:light-dark(#e9eff1,#30434d);--active:light-dark(#d2ece7,#315951);--active-ink:light-dark(#13675d,#9ce3d0);--canvas:light-dark(#f3f6f4,#18252b);--plane:light-dark(#c8ddd7,#31504b);--node:light-dark(#217b6d,#73c8b2);--edge:light-dark(#798d88,#92a8a0);--accent:light-dark(#a36836,#e1ac70);font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif;font-size:13px;line-height:1.4;color:var(--ink);width:100%;}
+    #mailuo-workspace-prototype *{box-sizing:border-box}
+    #mailuo-workspace-prototype button,#mailuo-workspace-prototype input{font:inherit}
+    #mailuo-workspace-prototype button{color:inherit}
+    #mailuo-workspace-prototype button:focus-visible,#mailuo-workspace-prototype input:focus-visible{outline:2px solid var(--node);outline-offset:2px}
+    #mailuo-workspace-prototype .window{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:visible}
+    #mailuo-workspace-prototype .topbar{display:flex;align-items:center;gap:13px;min-height:45px;padding:6px 12px;background:var(--header);border-radius:8px 8px 0 0;border-bottom:1px solid var(--line);position:relative;z-index:5}
+    #mailuo-workspace-prototype .brand{display:flex;gap:7px;align-items:center;white-space:nowrap;font-weight:600;letter-spacing:.04em}
+    #mailuo-workspace-prototype .brand-mark{display:grid;place-items:center;width:22px;height:22px;border-radius:5px;background:var(--node);color:var(--surface-raised);font-weight:700}
+    #mailuo-workspace-prototype .menus,#mailuo-workspace-prototype .quick,#mailuo-workspace-prototype .tools,#mailuo-workspace-prototype .tabs,#mailuo-workspace-prototype .tiny-actions{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+    #mailuo-workspace-prototype .menus{padding-right:8px;border-right:1px solid var(--line)}
+    #mailuo-workspace-prototype .menu-button,#mailuo-workspace-prototype .icon-button,#mailuo-workspace-prototype .tab-button,#mailuo-workspace-prototype .tool-button{border:0;background:transparent;border-radius:5px;white-space:nowrap}
+    #mailuo-workspace-prototype .menu-button{padding:5px 7px}
+    #mailuo-workspace-prototype .icon-button,#mailuo-workspace-prototype .tool-button{display:inline-flex;align-items:center;gap:6px;padding:6px 8px}
+    #mailuo-workspace-prototype .menu-button:hover,#mailuo-workspace-prototype .icon-button:hover,#mailuo-workspace-prototype .tool-button:hover,#mailuo-workspace-prototype .tab-button:hover{background:var(--soft)}
+    #mailuo-workspace-prototype .icon-button:disabled{opacity:.42;cursor:default}
+    #mailuo-workspace-prototype .tool-button[aria-pressed="true"]{background:var(--active);color:var(--active-ink)}
+    #mailuo-workspace-prototype i[data-lucide],#mailuo-workspace-prototype svg.lucide{width:15px;height:15px;display:inline-flex;align-items:center;justify-content:center;flex:none;font-style:normal;font-size:13px}
+    #mailuo-workspace-prototype .project-title{margin-left:auto;display:flex;gap:8px;align-items:center;min-width:0;white-space:nowrap}
+    #mailuo-workspace-prototype .project-title strong{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+    #mailuo-workspace-prototype .dim{color:var(--muted)}
+    #mailuo-workspace-prototype .draft-label{font-size:11px;color:var(--muted);padding:2px 6px;border:1px solid var(--line);border-radius:4px;white-space:nowrap}
+    #mailuo-workspace-prototype .menu-popover,#mailuo-workspace-prototype .search-results{position:absolute;top:37px;z-index:20;min-width:150px;padding:5px;background:var(--surface-raised);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px #0002}
+    #mailuo-workspace-prototype .menu-popover[hidden],#mailuo-workspace-prototype .search-results[hidden]{display:none}
+    #mailuo-workspace-prototype .menu-popover button,#mailuo-workspace-prototype .search-results button{display:block;width:100%;border:0;background:transparent;text-align:left;padding:7px 9px;border-radius:4px}
+    #mailuo-workspace-prototype .menu-popover button:hover,#mailuo-workspace-prototype .search-results button:hover{background:var(--soft)}
+    #mailuo-workspace-prototype .toolstrip{display:flex;align-items:center;gap:10px;padding:7px 12px;background:var(--surface-raised);border-bottom:1px solid var(--line);min-height:48px;position:relative;z-index:4}
+    #mailuo-workspace-prototype .tool-group{display:flex;gap:3px;align-items:center;flex-wrap:wrap;padding-right:10px;border-right:1px solid var(--line)}
+    #mailuo-workspace-prototype .search{position:relative;margin-left:auto;min-width:130px;max-width:220px;flex:1}
+    #mailuo-workspace-prototype .search input{width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink)}
+    #mailuo-workspace-prototype .search-results{left:0;right:0;top:35px}
+    #mailuo-workspace-prototype .workarea{display:grid;grid-template-columns:minmax(150px,190px) minmax(260px,1fr) minmax(195px,235px);align-items:stretch}
+    #mailuo-workspace-prototype .sidebar{min-width:0;background:var(--surface-raised)}
+    #mailuo-workspace-prototype .sidebar.left{border-right:1px solid var(--line)}
+    #mailuo-workspace-prototype .sidebar.right{border-left:1px solid var(--line)}
+    #mailuo-workspace-prototype .panel-head,#mailuo-workspace-prototype .scene-head,#mailuo-workspace-prototype .resource-head{display:flex;align-items:center;justify-content:space-between;min-height:37px;padding:0 10px;border-bottom:1px solid var(--line);font-weight:600}
+    #mailuo-workspace-prototype .panel-head span:last-child{color:var(--muted);font-weight:400}
+    #mailuo-workspace-prototype .tree{padding:8px 7px 12px}
+    #mailuo-workspace-prototype .tree-heading{font-size:11px;color:var(--muted);padding:8px 7px 4px}
+    #mailuo-workspace-prototype .tree-row{display:flex;align-items:center;gap:5px;width:100%;padding:7px;border:0;border-radius:4px;background:transparent;text-align:left;min-width:0}
+    #mailuo-workspace-prototype .tree-row:hover{background:var(--soft)}
+    #mailuo-workspace-prototype .tree-row[aria-pressed="true"]{background:var(--active);color:var(--active-ink)}
+    #mailuo-workspace-prototype .tree-row.child{padding-left:24px}
+    #mailuo-workspace-prototype .tree-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #mailuo-workspace-prototype .tree-row .count{margin-left:auto;color:var(--muted);font-size:11px}
+    #mailuo-workspace-prototype .scene{min-width:0;background:var(--canvas)}
+    #mailuo-workspace-prototype .scene-head{background:var(--surface);font-weight:400}
+    #mailuo-workspace-prototype .scene-head strong{font-weight:600}
+    #mailuo-workspace-prototype .scene-context{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:11px}
+    #mailuo-workspace-prototype .canvas{height:clamp(275px,35vw,365px);position:relative;overflow:hidden;background-image:radial-gradient(var(--line) .65px,transparent .65px);background-size:18px 18px}
+    #mailuo-workspace-prototype .canvas svg.diagram{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+    #mailuo-workspace-prototype .canvas .plane{fill:var(--plane);fill-opacity:.3;stroke:var(--edge);stroke-opacity:.4;stroke-width:1}
+    #mailuo-workspace-prototype .canvas .edge{fill:none;stroke:var(--edge);stroke-width:1.4}
+    #mailuo-workspace-prototype .canvas .edge-new{stroke:var(--node);stroke-width:2}
+    #mailuo-workspace-prototype .canvas .edge-new[hidden]{display:none}
+    #mailuo-workspace-prototype .canvas .plane-label{font:12px Inter,"Segoe UI",sans-serif;fill:var(--muted)}
+    #mailuo-workspace-prototype .node{position:absolute;display:flex;align-items:center;gap:7px;transform:translate(-50%,-50%);border:0;background:transparent;padding:5px;color:var(--ink);white-space:nowrap;text-align:left;border-radius:5px}
+    #mailuo-workspace-prototype .node:hover{background:var(--surface-raised)}
+    #mailuo-workspace-prototype .node .dot{width:12px;height:12px;flex:none;border-radius:50%;background:var(--node);border:2px solid var(--surface-raised);box-shadow:0 0 0 1px var(--node)}
+    #mailuo-workspace-prototype .node .square{border-radius:3px;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+    #mailuo-workspace-prototype .node .node-label{font-size:12px;font-weight:600;text-shadow:0 1px var(--canvas)}
+    #mailuo-workspace-prototype .node[aria-pressed="true"] .dot{box-shadow:0 0 0 3px var(--active),0 0 0 4px var(--node)}
+    #mailuo-workspace-prototype .canvas-hint{position:absolute;bottom:10px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px;pointer-events:none}
+    #mailuo-workspace-prototype .inspector{padding:10px 11px;display:grid;gap:11px}
+    #mailuo-workspace-prototype .inspector-title{display:flex;gap:9px;align-items:center}
+    #mailuo-workspace-prototype .avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:7px;background:var(--active);color:var(--active-ink);font-weight:600}
+    #mailuo-workspace-prototype .inspector-title strong{display:block;font-size:13px}
+    #mailuo-workspace-prototype .inspector-title small{display:block;color:var(--muted)}
+    #mailuo-workspace-prototype .field{display:grid;gap:4px}
+    #mailuo-workspace-prototype .field label,#mailuo-workspace-prototype .field-title{color:var(--muted);font-size:11px}
+    #mailuo-workspace-prototype .field input{width:100%;min-width:0;padding:6px 7px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink)}
+    #mailuo-workspace-prototype .field-value{padding:6px 7px;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+    #mailuo-workspace-prototype .xy{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    #mailuo-workspace-prototype .divider{border:0;border-top:1px solid var(--line);margin:0}
+    #mailuo-workspace-prototype .source-chip{display:flex;gap:6px;align-items:center;padding:7px;background:var(--soft);border-radius:4px}
+    #mailuo-workspace-prototype .resource{border-top:1px solid var(--line);background:var(--surface-raised)}
+    #mailuo-workspace-prototype .resource-head{justify-content:flex-start;gap:16px}
+    #mailuo-workspace-prototype .tab-button{align-self:stretch;padding:8px 3px;border-radius:0;color:var(--muted);font-weight:500}
+    #mailuo-workspace-prototype .tab-button[aria-selected="true"]{color:var(--active-ink);box-shadow:inset 0 -2px var(--node)}
+    #mailuo-workspace-prototype .resource-items{display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;min-height:55px;padding:10px 14px}
+    #mailuo-workspace-prototype .resource-item{display:flex;align-items:center;gap:7px;min-width:0}
+    #mailuo-workspace-prototype .resource-item .resource-icon{color:var(--active-ink)}
+    #mailuo-workspace-prototype .resource-item small{color:var(--muted)}
+    #mailuo-workspace-prototype .footer{display:flex;gap:14px;align-items:center;padding:7px 12px;border-top:1px solid var(--line);background:var(--header);border-radius:0 0 8px 8px;color:var(--muted);font-size:11px;min-height:32px;flex-wrap:wrap}
+    #mailuo-workspace-prototype .footer .right-status{margin-left:auto}
+    @media(max-width:760px){#mailuo-workspace-prototype .topbar{flex-wrap:wrap;gap:6px 10px}#mailuo-workspace-prototype .project-title{order:2;width:100%;margin-left:0}#mailuo-workspace-prototype .toolstrip{flex-wrap:wrap}#mailuo-workspace-prototype .search{max-width:none;min-width:150px}#mailuo-workspace-prototype .workarea{grid-template-columns:155px minmax(0,1fr)}#mailuo-workspace-prototype .sidebar.right{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}#mailuo-workspace-prototype .inspector{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}#mailuo-workspace-prototype .inspector-title,#mailuo-workspace-prototype .inspector .divider{grid-column:1/-1}}
+    @media(max-width:480px){#mailuo-workspace-prototype .menus{order:3;border:0}#mailuo-workspace-prototype .quick{margin-left:auto}#mailuo-workspace-prototype .project-title{order:4}#mailuo-workspace-prototype .tool-group{border:0;padding:0}#mailuo-workspace-prototype .search{min-width:100%}#mailuo-workspace-prototype .workarea{display:flex;flex-direction:column}#mailuo-workspace-prototype .scene{order:-1}#mailuo-workspace-prototype .sidebar.left{border:0;border-top:1px solid var(--line)}#mailuo-workspace-prototype .canvas{height:265px}#mailuo-workspace-prototype .inspector{grid-template-columns:repeat(2,minmax(0,1fr))}#mailuo-workspace-prototype .footer .right-status{margin-left:0}}
+  </style>
+
+  <div class="window">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">脉</span><span>脉络</span></div>
+      <div class="menus" aria-label="主菜单">
+        <button type="button" class="menu-button" data-menu="file" aria-expanded="false">文件</button>
+        <button type="button" class="menu-button" data-menu="edit" aria-expanded="false">编辑</button>
+        <button type="button" class="menu-button" data-menu="view" aria-expanded="false">视图</button>
+        <button type="button" class="menu-button" data-menu="tools" aria-expanded="false">工具</button>
+      </div>
+      <div class="quick" aria-label="全局操作">
+        <button type="button" class="icon-button" data-action="save" data-tooltip="保存项目"><i data-lucide="save" aria-hidden="true">▣</i>保存</button>
+        <button type="button" class="icon-button" data-action="undo" data-tooltip="撤销上一步"><i data-lucide="undo-2" aria-hidden="true">↶</i>撤销</button>
+        <button type="button" class="icon-button" data-action="redo" data-tooltip="恢复上一步"><i data-lucide="redo-2" aria-hidden="true">↷</i>恢复</button>
+      </div>
+      <div class="project-title"><strong>科学交流示例</strong><span class="dim" data-save-state>已保存</span><span class="draft-label">界面草图</span></div>
+      <div class="menu-popover" data-menu-panel hidden></div>
+    </header>
+
+    <nav class="toolstrip" aria-label="画布工具">
+      <div class="tool-group" aria-label="画布操作">
+        <button type="button" class="tool-button" data-tool="select" aria-pressed="true"><i data-lucide="mouse-pointer-2" aria-hidden="true">↖</i>选择</button>
+        <button type="button" class="tool-button" data-tool="move" aria-pressed="false"><i data-lucide="move" aria-hidden="true">✥</i>移动</button>
+        <button type="button" class="tool-button" data-tool="link" aria-pressed="false"><i data-lucide="share-2" aria-hidden="true">⌁</i>连线</button>
+      </div>
+      <div class="tool-group" aria-label="对象操作">
+        <button type="button" class="tool-button" data-placeholder="新建节点"><i data-lucide="circle-plus" aria-hidden="true">⊕</i>新建节点</button>
+        <button type="button" class="tool-button" data-placeholder="复制"><i data-lucide="copy" aria-hidden="true">▢</i>复制</button>
+        <button type="button" class="tool-button" data-placeholder="删除"><i data-lucide="trash-2" aria-hidden="true">×</i>删除</button>
+      </div>
+      <div class="search"><input id="prototype-search" type="search" aria-label="搜索节点" placeholder="搜索节点、关系…" autocomplete="off"><div class="search-results" data-search-results hidden></div></div>
+    </nav>
+
+    <div class="workarea">
+      <aside class="sidebar left" aria-label="图层和对象">
+        <div class="panel-head"><span>图层</span><span>2</span></div>
+        <div class="tree">
+          <div class="tree-heading">主视图</div>
+          <button type="button" class="tree-row" data-layer="交流网络" aria-pressed="true"><i data-lucide="layers-2" aria-hidden="true">▱</i><span>交流网络</span><span class="count">2</span></button>
+          <button type="button" class="tree-row child" data-display="g1"><i data-lucide="circle" aria-hidden="true">●</i><span data-label="g">伽利略</span></button>
+          <button type="button" class="tree-row child" data-display="k1"><i data-lucide="circle" aria-hidden="true">●</i><span data-label="k">开普勒</span></button>
+          <button type="button" class="tree-row" data-layer="观测成果" aria-pressed="false"><i data-lucide="layers-2" aria-hidden="true">▱</i><span>观测成果</span><span class="count">2</span></button>
+          <button type="button" class="tree-row child" data-display="g2"><i data-lucide="circle" aria-hidden="true">●</i><span data-label="g">伽利略</span></button>
+          <button type="button" class="tree-row child" data-display="s2"><i data-lucide="square" aria-hidden="true">■</i><span data-label="s">观测记录</span></button>
+          <div class="tree-heading">研究专题</div>
+          <button type="button" class="tree-row" data-placeholder="研究专题"><i data-lucide="folder" aria-hidden="true">▱</i><span>望远镜与交流</span></button>
+        </div>
+      </aside>
+
+      <main class="scene" aria-label="三维工作区">
+        <div class="scene-head"><strong>主视图</strong><div class="scene-context"><span>三维</span><span>·</span><span data-current-layer>交流网络</span><button type="button" class="icon-button" data-placeholder="适应视图" data-tooltip="适应视图"><i data-lucide="maximize-2" aria-hidden="true">□</i></button></div></div>
+        <div class="canvas">
+          <svg class="diagram" viewBox="0 0 600 340" preserveAspectRatio="none" aria-hidden="true">
+            <path class="plane" d="M72 99 L352 52 L541 115 L260 166 Z"></path>
+            <path class="plane" d="M67 224 L347 177 L536 240 L255 291 Z"></path>
+            <text class="plane-label" x="91" y="92">交流网络</text><text class="plane-label" x="86" y="217">观测成果</text>
+            <path class="edge" d="M177 112 L374 101"></path><path class="edge" d="M198 229 L390 232"></path>
+            <path class="edge edge-new" data-new-edge d="M177 112 L390 232" hidden></path>
+          </svg>
+          <button type="button" class="node" data-display="g1" style="left:30%;top:33%" aria-pressed="true"><span class="dot"></span><span class="node-label" data-label="g">伽利略</span></button>
+          <button type="button" class="node" data-display="k1" style="left:64%;top:30%" aria-pressed="false"><span class="dot"></span><span class="node-label" data-label="k">开普勒</span></button>
+          <button type="button" class="node" data-display="g2" style="left:33%;top:68%" aria-pressed="false"><span class="dot"></span><span class="node-label" data-label="g">伽利略</span></button>
+          <button type="button" class="node" data-display="s2" style="left:67%;top:68%" aria-pressed="false"><span class="dot square"></span><span class="node-label" data-label="s">观测记录</span></button>
+          <div class="canvas-hint"><span data-canvas-hint>选择节点查看属性</span><span>旋转 · 平移 · 缩放</span></div>
+        </div>
+      </main>
+
+      <aside class="sidebar right" aria-label="对象属性">
+        <div class="panel-head"><span>属性</span><span>检查器</span></div>
+        <div class="inspector">
+          <div class="inspector-title"><span class="avatar" data-avatar>人</span><div><strong data-inspector-name>伽利略</strong><small data-inspector-subtitle>人物 · 交流网络</small></div></div>
+          <div class="field"><label for="prototype-name">名称</label><input id="prototype-name" value="伽利略" maxlength="30"></div>
+          <div class="field"><span class="field-title">类型</span><div class="field-value" data-type>人物</div></div>
+          <hr class="divider">
+          <div class="field"><span class="field-title">当前显示位置</span><div class="xy"><div class="field-value" data-x>X　35</div><div class="field-value" data-y>Y　12</div></div></div>
+          <div class="field"><span class="field-title">关联资料</span><div class="source-chip"><i data-lucide="book-open" aria-hidden="true">▤</i><span data-source>观测与通信资料</span></div></div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="resource" aria-label="项目资料">
+      <div class="resource-head" role="tablist" aria-label="项目内容">
+        <button id="prototype-documents-tab" type="button" class="tab-button" role="tab" data-resource="资料" aria-controls="prototype-resource-panel" aria-selected="true">资料</button>
+        <button id="prototype-relations-tab" type="button" class="tab-button" role="tab" data-resource="关系" aria-controls="prototype-resource-panel" aria-selected="false">关系</button>
+        <button id="prototype-topics-tab" type="button" class="tab-button" role="tab" data-resource="专题" aria-controls="prototype-resource-panel" aria-selected="false">专题</button>
+      </div>
+      <div id="prototype-resource-panel" class="resource-items" role="tabpanel" aria-labelledby="prototype-documents-tab" data-resource-content aria-live="polite"></div>
+    </section>
+    <footer class="footer"><span data-footer-status aria-live="polite">已保存</span><span data-selection-status>选中：伽利略 · 交流网络</span><span class="right-status">主视图　·　三维</span></footer>
+  </div>
+
+  <script>
+    (()=>{
+      const root=document.getElementById('mailuo-workspace-prototype');
+      if(!root)return;
+      const find=s=>root.querySelector(s),all=s=>Array.from(root.querySelectorAll(s));
+      const objects={g:{name:'伽利略',type:'人物',source:'观测与通信资料'},k:{name:'开普勒',type:'人物',source:'通信资料'},s:{name:'观测记录',type:'资料',source:'观测与通信资料'}};
+      const displays={g1:{object:'g',layer:'交流网络',x:35,y:12},k1:{object:'k',layer:'交流网络',x:95,y:12},g2:{object:'g',layer:'观测成果',x:35,y:5},s2:{object:'s',layer:'观测成果',x:95,y:5}};
+      const state={selected:'g1',layer:'交流网络',tool:'select',start:null,linked:null,dirty:false,resource:'资料',undo:[],redo:[]};
+      const points={g1:[180,112],k1:[384,102],g2:[198,231],s2:[402,231]};
+      function restore(saved){if(saved&&displays[saved.selected]&&['交流网络','观测成果'].includes(saved.layer)&&['select','move','link'].includes(saved.tool)&&['资料','关系','专题'].includes(saved.resource))Object.assign(state,{selected:saved.selected,layer:saved.layer,tool:saved.tool,resource:saved.resource,start:displays[saved.start]?saved.start:null});}
+      restore(window.openai?.widgetState?.privateContent);
+      function persist(){const value={selected:state.selected,layer:state.layer,tool:state.tool,resource:state.resource,start:state.start};window.openai?.setWidgetState?.({privateContent:value})?.catch?.(()=>{});}
+      const name=find('#prototype-name'),hint=find('[data-canvas-hint]'),footer=find('[data-footer-status]'),search=find('#prototype-search'),results=find('[data-search-results]'),menu=find('[data-menu-panel]');
+      const snapshot=()=>({names:Object.fromEntries(Object.entries(objects).map(([id,o])=>[id,o.name])),linked:state.linked&&[...state.linked]});
+      const applySnapshot=value=>{Object.entries(value.names).forEach(([id,v])=>{objects[id].name=v});state.linked=value.linked;};
+      function remember(){state.undo.push(snapshot());state.redo=[];state.dirty=true;}
+      function note(message){footer.textContent=message;}
+      function update(){
+        const display=displays[state.selected],object=objects[display.object];
+        all('[data-label]').forEach(el=>{el.textContent=objects[el.dataset.label].name;});
+        all('.node[data-display]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.display===state.selected)));
+        all('[data-layer]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.layer===state.layer)));
+        all('[data-tool]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.tool===state.tool)));
+        find('[data-current-layer]').textContent=state.layer;
+        find('[data-inspector-name]').textContent=object.name;
+        find('[data-inspector-subtitle]').textContent=object.type+' · '+display.layer;
+        find('[data-avatar]').textContent=object.type==='人物'?'人':'资';
+        find('[data-type]').textContent=object.type;find('[data-source]').textContent=object.source;
+        find('[data-x]').textContent='X　'+display.x;find('[data-y]').textContent='Y　'+display.y;
+        if(document.activeElement!==name)name.value=object.name;
+        find('[data-selection-status]').textContent='选中：'+object.name+' · '+display.layer;
+        find('[data-save-state]').textContent=state.dirty?'未保存':'已保存';
+        const edge=find('[data-new-edge]');edge.toggleAttribute('hidden',!state.linked);
+        if(state.linked){const a=points[state.linked[0]],b=points[state.linked[1]];edge.setAttribute('d','M'+a[0]+' '+a[1]+' L'+b[0]+' '+b[1]);}
+        all('[data-action="undo"]').forEach(b=>b.disabled=!state.undo.length);
+        all('[data-action="redo"]').forEach(b=>b.disabled=!state.redo.length);
+        if(state.tool==='link')hint.textContent=state.start?'起点：'+objects[displays[state.start].object].name+' · '+displays[state.start].layer+'　请选择终点':'连线模式 · 请选择起点';
+        else hint.textContent=state.tool==='move'?'移动模式 · 选择节点':'选择节点查看属性';
+      }
+      function choose(id){
+        if(!displays[id])return;
+        if(state.tool==='link'){
+          if(!state.start)state.start=id;
+          else if(state.start===id)state.start=null;
+          else if(displays[state.start].object===displays[id].object)state.start=id;
+          else{remember();state.linked=[state.start,id];state.start=null;note('示意关系已建立 · 未保存');}
+        }
+        state.selected=id;update();persist();
+      }
+      root.addEventListener('click',event=>{
+        const display=event.target.closest('[data-display]');if(display&&root.contains(display)){choose(display.dataset.display);results.hidden=true;return;}
+        const layer=event.target.closest('[data-layer]');if(layer){state.layer=layer.dataset.layer;update();persist();return;}
+        const tool=event.target.closest('[data-tool]');if(tool){state.tool=tool.dataset.tool;if(state.tool!=='link')state.start=null;update();persist();return;}
+        const action=event.target.closest('[data-action]');if(action){
+          if(action.dataset.action==='save'){state.dirty=false;note('已保存 · 界面示意');}
+          if(action.dataset.action==='undo'&&state.undo.length){state.redo.push(snapshot());applySnapshot(state.undo.pop());state.dirty=true;note('已撤销 · 界面示意');}
+          if(action.dataset.action==='redo'&&state.redo.length){state.undo.push(snapshot());applySnapshot(state.redo.pop());state.dirty=true;note('已恢复 · 界面示意');}
+          menu.hidden=true;update();return;
+        }
+        const resource=event.target.closest('[data-resource]');if(resource){state.resource=resource.dataset.resource;renderResources();persist();return;}
+        const menuButton=event.target.closest('[data-menu]');if(menuButton){
+          const key=menuButton.dataset.menu,opening=menu.hidden||menu.dataset.open!==key;
+          all('[data-menu]').forEach(el=>el.setAttribute('aria-expanded','false'));
+          if(!opening){menu.hidden=true;return;}
+          const contents={file:[['新建项目',''],['打开项目…',''],['保存项目','save'],['另存为…','']],edit:[['撤销','undo'],['恢复','redo'],['复制',''],['删除','']],view:[['主视图',''],['图层',''],['属性','']],tools:[['选择',''],['移动',''],['连线','']]};
+          menu.replaceChildren();contents[key].forEach(([label,kind])=>{const item=document.createElement('button');item.type='button';item.textContent=label;if(kind)item.dataset.action=kind;else item.dataset.placeholder=label;menu.appendChild(item);});
+          menu.dataset.open=key;menu.style.left=menuButton.offsetLeft+'px';menu.hidden=false;menuButton.setAttribute('aria-expanded','true');update();return;
+        }
+        const placeholder=event.target.closest('[data-placeholder]');if(placeholder){note(placeholder.dataset.placeholder+' · 位置示意');menu.hidden=true;return;}
+        if(!event.target.closest('.menu-popover')){menu.hidden=true;all('[data-menu]').forEach(el=>el.setAttribute('aria-expanded','false'));}
+      });
+      name.addEventListener('change',()=>{const obj=objects[displays[state.selected].object],next=name.value.trim();if(next&&next!==obj.name){remember();obj.name=next;note('名称已修改 · 未保存');}update();});
+      function renderResources(){
+        all('[data-resource]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.resource===state.resource)));
+        const data={'资料':[['观测与通信资料','来源'],['研究笔记','资料']], '关系':[['伽利略 — 开普勒','交流'],['伽利略 — 观测记录','关联']], '专题':[['望远镜与交流','专题']]};
+        const box=find('[data-resource-content]');box.setAttribute('aria-labelledby',find('[data-resource="'+state.resource+'"]').id);box.replaceChildren();
+        data[state.resource].forEach(([label,kind])=>{const item=document.createElement('div');item.className='resource-item';const icon=document.createElement('span');icon.className='resource-icon';icon.textContent=state.resource==='关系'?'◇':'▤';const text=document.createElement('span');text.textContent=label;const small=document.createElement('small');small.textContent=kind;item.append(icon,text,small);box.appendChild(item);});
+      }
+      search.addEventListener('input',()=>{const q=search.value.trim().toLowerCase();results.replaceChildren();if(!q){results.hidden=true;return;}Object.entries(displays).filter(([,d])=>objects[d.object].name.toLowerCase().includes(q)).forEach(([id,d])=>{const b=document.createElement('button');b.type='button';b.dataset.display=id;b.textContent=objects[d.object].name+' · '+d.layer;results.appendChild(b);});results.hidden=!results.children.length;});
+      window.addEventListener('openai:set_globals',event=>{const saved=event.detail?.globals?.widgetState?.privateContent;if(saved){restore(saved);renderResources();update();}});
+      renderResources();update();
+      if(globalThis.Tweak){const options={resources:true};const tweak=new Tweak({container:root,onChange:()=>{find('.resource').hidden=!options.resources;}});tweak.addToggle(options,'resources',{label:'显示底部资料区'});}
+    })();
+  </script>
+</div>

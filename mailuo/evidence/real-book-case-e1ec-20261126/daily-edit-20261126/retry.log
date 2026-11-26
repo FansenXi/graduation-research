@@ -1,0 +1,6 @@
+INPUT 4e271a62cc47cea282d0932073a4afc368c0b5231363c795bfc12997e29582b4
+TARGETS {"record":"user:51087c6e-4bc6-45dc-bd3a-7874883df664","upper":{"id":"node-display:38ee6c9c-9b43-48ee-8e01-d46300d5534f","entityId":"user:51087c6e-4bc6-45dc-bd3a-7874883df664","layerId":"layer:420d3202-6232-4293-a556-bb0e42825602"},"lower":{"id":"node:24ef5fa6-fddf-44d1-9d51-369dff7909d1","entityId":"user:51087c6e-4bc6-45dc-bd3a-7874883df664","layerId":"layer:effd55f6-f9d6-4091-b6cb-644a4ec8c56d"},"past":0,"future":0}
+POSITION INPUT {"startX":0,"startY":0,"sourcePosition":null}
+FAIL stage=move Error: timed out waiting for the independent persisted state
+    at Object.until (D:\Grad\mailuo\_work\qa-history-architecture-e7c4aff-20261125\mailuo\sw\evidence\real-book-case-e1ec-20261126\recovery-harness.cjs:7:202)
+    at async D:\Grad\mailuo\_work\qa-history-architecture-e7c4aff-20261125\mailuo\sw\evidence\real-book-case-e1ec-20261126\daily-edit-20261126\daily-retry.cjs:5:473
