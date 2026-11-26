@@ -36,8 +36,11 @@ function mergeLabelValue(base:unknown,desired:unknown,current:unknown):unknown{
     if(a&&b&&c&&new Set(a).size===a.length&&new Set(b).size===b.length&&new Set(c).size===c.length){
       const maps=[base,desired,current].map((values,index)=>new Map([a,b,c][index]!.map((id,at)=>[id,values[at]])));
       const values=new Map<string,unknown>();for(const id of new Set([...a,...b,...c])){const value=mergeLabelValue(maps[0]!.get(id),maps[1]!.get(id),maps[2]!.get(id));if(value!==undefined)values.set(id,value);}
+      const original=a.filter(id=>values.has(id)),originalIds=new Set(original),left=b.filter(id=>originalIds.has(id)),right=c.filter(id=>originalIds.has(id));
+      const leftChanged=!sameValue(original,left),rightChanged=!sameValue(original,right);
+      if(leftChanged&&rightChanged&&!sameValue(left,right))throw Error('标签字段顺序存在冲突，请保留输入并检查。');
       const edges=new Map([...values.keys()].map(id=>[id,new Set<string>()]));
-      for(const sequence of [b,c]){const ids=sequence.filter(id=>values.has(id));for(let i=1;i<ids.length;i++)edges.get(ids[i-1]!)!.add(ids[i]!);}
+      for(const [sequence,ignoreUnchanged] of [[b,!leftChanged&&rightChanged],[c,!rightChanged&&leftChanged]] as const){const ids=sequence.filter(id=>values.has(id));for(let i=1;i<ids.length;i++){const previous=ids[i-1]!,next=ids[i]!;if(!(ignoreUnchanged&&originalIds.has(previous)&&originalIds.has(next)))edges.get(previous)!.add(next);}}
       const result:unknown[]=[];while(edges.size){const ready=[...edges.keys()].filter(id=>![...edges.values()].some(next=>next.has(id)));if(ready.length!==1)throw Error('标签字段顺序存在冲突，请保留输入并检查。');const id=ready[0]!;result.push(values.get(id));edges.delete(id);}
       return result;
     }

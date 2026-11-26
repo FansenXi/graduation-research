@@ -929,7 +929,7 @@ function App(){
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择来源');
       const source=current.editor.snapshot.sources.get(captured.sourceId);if(!source)throw Error('来源已不存在');
       if(field==='title'&&!raw.trim())throw new LiveInputValidationError('来源标题不能为空');
-      rebaseFollowingFocus(input,String(source[field]??''),raw,previous=>previous);
+      rebaseFollowingFocus(input,String(source[field]??''),raw,previous=>previous,previous=>field!=='title'||typeof previous==='string'&&!!previous.trim());
       const base=await currentInputBaseline(input,source),group=liveInputs.current.group(input.groupId)!;
       const initial=String(base[field]??'');
       if(!group.committed&&!sameValue(String(source[field]??''),initial)&&!sameValue(String(source[field]??''),raw))throw Error('输入字段已被修改，请保留输入并检查冲突。');
