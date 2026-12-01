@@ -8,7 +8,11 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace @mailuo/web-react",
+    "build:project": "tsc -p tsconfig.build.json && tsc -p apps/web-react/tsconfig.json --noEmit && vite build apps/web-react",
+    "start": "node tools/start-editor.mjs",
+    "project": "node tools/project-client/cli.mjs",
+    "mcp": "node tools/project-client/mcp.mjs",
+    "dev": "node tools/start-editor.mjs",
     "build:core": "tsc -p tsconfig.build.json",
     "typecheck:core": "tsc -p tsconfig.build.json --noEmit",
     "build:web": "npm run build --workspace @mailuo/web-react",
@@ -27,6 +31,8 @@
     "vite": "^7.1.0"
   },
   "dependencies": {
-    "elkjs": "^0.12.1"
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "elkjs": "^0.12.1",
+    "zod": "3.25.76"
   }
 }
