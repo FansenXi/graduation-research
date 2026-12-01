@@ -33,17 +33,9 @@ python3 -m http.server 5179 --bind 127.0.0.1 --directory runtime/ddd150bff72978a
 
 历史文档中部分 `_work/` 路径指向本机工作树和旧实验现场，不属于仓库快照。原始浏览器配置、依赖目录、构建缓存和仍在写入的服务日志留在本机，研究记录中的书页与本轮主要验收材料已按上述入口保存。
 
-`sw/README.md` 和早期工程交接文件保留各自阶段的记录，其中旧二维入口等描述已经过时；当前产品范围以[功能与交互规范](docs/编辑器功能与交互规范.md)为准。仓库内早期的 `TEAM_RULES.md` 和 `PROJECT_DASHBOARD.md` 也作为历史记录保留，现行协作和状态以本目录的 `AGENTS.md` 与 `PROJECT_STATUS.md` 为准。
+旧站点使用各自地址下的浏览器存储。如需带走其中的项目内容和附件，可在原站点的“项目文件”面板保存项目，再用当前编辑器打开。11 月的部署与验收经过见[验收记录](TEST_REPORT.md)。
 
-## 历史固定站点的启动方式
-
-当前固定运行版对应编辑器源码基线 `ddd150bff72978a5d82df395fc430876a828d928`；后续主线包含文档同步。站点文件位于 `D:\Grad\mailuo\runtime\ddd150bff72978a5d82df395fc430876a828d928\site`，本机地址为 `http://127.0.0.1:5179/`。需要在本机自行启动当前版本时，在 PowerShell 中执行：
-
-```powershell
-& 'C:\Users\UID06604\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' -m http.server 5179 --bind 127.0.0.1 --directory 'D:\Grad\mailuo\runtime\ddd150bff72978a5d82df395fc430876a828d928\site'
-```
-
-在终端自行启动的服务可按 `Ctrl+C` 停止。5176 和 5178 仍运行旧版；各地址的浏览器本地存储相互隔离。如果旧地址有需要保留的工作，先从“项目文件”保存或下载项目，再在 5179 首页打开。项目内容和附件随文件保存，浏览器中的活跃撤销历史不随文件跨端口迁移。5176 的直接切换被自动审批拒绝，旧服务和浏览器数据均保留。当前版本、后续开发和验收状态以[项目状态](PROJECT_STATUS.md)为准。
+早期工程交接文件保留了当时的二维入口和协作方式。当前产品范围见[功能与交互规范](docs/编辑器功能与交互规范.md)，协作规则见[AGENTS.md](AGENTS.md)。
 
 ## 编辑器设计与历史方案
 
