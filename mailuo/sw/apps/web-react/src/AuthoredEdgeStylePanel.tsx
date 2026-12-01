@@ -1,5 +1,5 @@
 import {projectEditFailureMessage} from './project-service';
-import type {LiveStyleAnchor} from './live-style-intent';
+import type {LiveStyleAnchor} from '../../../packages/workspace-commands/src/live-style-intent.js';
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {AuthoredDirection,AuthoredEdgeStyle,GraphSnapshot,RelationEntity,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {colorAtLightness,type AuthoredStyleSource,type EdgeStyleProperty} from '../../../packages/presentation-engine/src/index.js';

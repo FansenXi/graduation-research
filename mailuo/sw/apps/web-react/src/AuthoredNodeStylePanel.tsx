@@ -1,11 +1,12 @@
 import {projectEditFailureMessage} from './project-service';
-import type {LiveStyleAnchor} from './live-style-intent';
+import type {LiveStyleAnchor} from '../../../packages/workspace-commands/src/live-style-intent.js';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthoredLabelField,AuthoredLabelSpec,AuthoredLabelStage,AuthoredStyleMatch,DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import type {NodeStyleProperty} from '../../../packages/presentation-engine/src/index.js';
 import {applyAuthoredNodeRuleEdit,applyAuthoredStyleEdit,inspectAuthoredStyles} from '../../../packages/view-engine/src/index.js';
 import type {ViewNodeRuleRemoveOperation,ViewNodeRuleSetOperation,ViewStyleClearOperation,ViewStyleSetOperation} from '../../../packages/workspace-commands/src/index.js';
-import {buildNodePanelModel,NODE_PANEL_PROPERTIES,nodeOverride,type NodePanelScope,type NodeRule,type ResolvedNode} from './authored-node-style-panel-model.js';
+import {nodeOverride} from '../../../packages/presentation-engine/src/node-style-inheritance.js';
+import {buildNodePanelModel,NODE_PANEL_PROPERTIES,type NodePanelScope,type NodeRule,type ResolvedNode} from './authored-node-style-panel-model.js';
 import {readableNodeResolution} from './authored-node-styles.js';
 
 export type NodeStyleOperation=ViewStyleSetOperation|ViewStyleClearOperation|ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation;

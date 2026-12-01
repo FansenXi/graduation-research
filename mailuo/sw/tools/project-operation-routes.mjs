@@ -6,6 +6,7 @@ const plans = {
   participants: 'Participants',
   'layer-creation': 'LayerCreation',
   'instance-import': 'InstanceImport',
+  'live-style': 'LiveStyle',
   'canvas-link': 'CanvasLink',
   'relation-reference': 'RelationReference',
   fusion: 'Fusion',

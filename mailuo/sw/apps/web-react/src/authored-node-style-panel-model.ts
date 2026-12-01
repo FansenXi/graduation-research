@@ -1,4 +1,5 @@
 import type {AuthoredLabelStage,AuthoredNodeStyle,AuthoredStyleRule,AuthoredStylesConfig,DomainSchema,GraphSnapshot,RecordEntity,ViewDefinition} from '../../../packages/core-model/src/index.js';
+import {inheritedNodeProperty} from '../../../packages/presentation-engine/src/node-style-inheritance.js';
 import {prepareAuthoredStyles,type NodeStyleProperty,type NodeStyleResolution} from '../../../packages/presentation-engine/src/index.js';
 import {inspectAuthoredDisplay,inspectAuthoredStyles,type AuthoredStyleEditTarget} from '../../../packages/view-engine/src/index.js';
 
@@ -26,31 +27,7 @@ function styleAt(config:AuthoredStylesConfig,target:AuthoredStyleEditTarget):Aut
   if(target.scope==='rule')return node?.rules?.find(item=>item.id===target.ruleId)?.style;
   return target.scope==='node-display'?node?.displays?.find(item=>item.nodeDisplayId===target.nodeDisplayId)?.style:undefined;
 }
-export function nodeOverride(style:AuthoredNodeStyle,property:NodeStyleProperty):unknown{
-  return property.startsWith('labels.')?style.labels?.[property.slice(7) as AuthoredLabelStage]:
-    style[property as 'shape'|'fill'|'stroke'];
-}
-function lowerView(view:ViewDefinition,target:AuthoredStyleEditTarget,property:NodeStyleProperty):ViewDefinition{
-  const copy=structuredClone(view),inspection=inspectAuthoredStyles(copy);
-  if(inspection.status!=='authored')return copy;
-  const config=inspection.config,node=config.node;
-  const drop=(style:AuthoredNodeStyle|undefined)=>{
-    if(!style)return;
-    if(property.startsWith('labels.')){if(style.labels)delete style.labels[property.slice(7) as AuthoredLabelStage];}
-    else delete style[property as 'shape'|'fill'|'stroke'];
-  };
-  const scope=target.scope;
-  if(scope==='view')drop(node?.defaults);
-  if(scope==='view'||scope==='layer')for(const layer of node?.layers??[])if(scope==='view'||layer.layerId===target.layerId)drop(layer.style);
-  if(scope==='view'||scope==='layer'||scope==='rule'){
-    const ordered=(node?.rules??[]).map((rule,index)=>({rule,index})).sort((a,b)=>a.rule.priority-b.rule.priority||a.index-b.index);
-    const index=scope==='rule'?ordered.findIndex(item=>item.rule.id===target.ruleId):-1;
-    for(let i=0;i<ordered.length;i++)if(scope!=='rule'||i>=index)drop(ordered[i]!.rule.style);
-  }
-  if(scope==='view'||scope==='layer'||scope==='rule'||scope==='node-display')
-    for(const item of node?.displays??[])if(scope!=='node-display'||item.nodeDisplayId===target.nodeDisplayId)drop(item.style);
-  copy.authoredStyles=config;return copy;
-}
+
 
 export type NodePanelModel=
   |{status:'unavailable';reason:'occupied'|'invalid'}
@@ -73,10 +50,8 @@ function buildChecked(view:ViewDefinition,graph:GraphSnapshot,schema:DomainSchem
   if(overview.status!=='resolved'||detail.status!=='resolved'||selected.status!=='resolved')return {status:'unavailable',reason:'invalid'};
   const target=targetFor(scope,nodeDisplayId,node.layerId,ruleId),inherited:Partial<Record<NodeStyleProperty,ResolvedNode>>={};
   if(target)for(const property of NODE_PANEL_PROPERTIES){
-    const lower=prepareAuthoredStyles(lowerView(preparedView,target,property),graph,{schema});
-    const stage=property.startsWith('labels.')?property.slice(7) as AuthoredLabelStage:'overview';
-    const result=lower.status==='ready'?lower.resolveNode({nodeDisplayId,stage}):undefined;
-    if(result?.status==='resolved')inherited[property]=result;
+    const result=inheritedNodeProperty(preparedView,graph,schema,nodeDisplayId,target,property);
+    if(result)inherited[property]=result;
   }
   return {status:'ready',record,layerId:node.layerId,layerName:display.config.layers.find(layer=>layer.id===node.layerId)?.name??'未命名图层',
     rules:matchingRules(config.node?.rules??[],node.layerId,record),target,override:target?styleAt(config,target)??{}:{},
