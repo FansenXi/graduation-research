@@ -3,7 +3,9 @@
 脉络是一套面向科技史研究与学习的知识网络工作空间。本分支包含选题报告、设计文档和软件源码。
 
 - [选题报告](mailuo/选题报告_脉络.docx)
-- [项目仪表盘](mailuo/PROJECT_DASHBOARD.md)
+- [编辑器启动与源码](mailuo/sw/README.md)
+- [项目服务、工作台架构与故障定位](mailuo/docs/项目服务与编辑器工作台.md)
+- [项目状态和验收入口](mailuo/README.md)
 - [设计文档](mailuo/docs/)
 - [软件源码](mailuo/sw/)
 
