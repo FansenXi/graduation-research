@@ -7,6 +7,7 @@ const plans = {
   'layer-creation': 'LayerCreation',
   'instance-import': 'InstanceImport',
   'live-style': 'LiveStyle',
+  context: 'Context',
   'canvas-link': 'CanvasLink',
   'relation-reference': 'RelationReference',
   fusion: 'Fusion',
