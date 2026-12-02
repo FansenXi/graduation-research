@@ -15,7 +15,7 @@
 <body>
 <div class="app" id="app">
   <aside class="sidebar" id="sidebar" aria-label="审图目录">
-    <div class="brand"><span class="mark" aria-hidden="true"></span><div><strong>工作台审图</strong><small>设计稿 · 24 张</small></div></div>
+    <div class="brand"><span class="mark" aria-hidden="true"></span><div><strong>工作台审图</strong><small>设计稿 · 26 张</small></div></div>
     <nav class="index" id="index" aria-label="设计稿分组"></nav>
   </aside>
   <button class="scrim" id="scrim" type="button" tabindex="-1" aria-label="关闭目录"></button>
@@ -32,7 +32,7 @@
 <script>
 (()=>{
 'use strict';
-const groups=[{name:'阅读与基础操作',items:[['01-home.svg','首页'],['02-overview.svg','总览'],['03-navigate.svg','跨层'],['04-evidence.svg','依据'],['05-link.svg','连线'],['06-create.svg','创建'],['07-save.svg','保存'],['08-compact.svg','紧凑窗口']]},{name:'结构与编辑',items:[['09-search.svg','搜索与多选'],['10-layer.svg','图层属性'],['11-relation.svg','关系属性'],['12-transfer.svg','复制与粘贴'],['13-compare.svg','比较与融合'],['14-resources.svg','资料资源'],['15-context.svg','专题'],['16-import.svg','导入'],['17-start-empty.svg','空项目']]},{name:'细节与状态',items:[['18-menus.svg','菜单'],['19-icons.svg','图标'],['20-phone.svg','手机窄窗'],['21-outcomes.svg','草稿与确认'],['22-edges.svg','关系线'],['23-checkpoints.svg','快照与恢复'],['24-schema-style.svg','类型与样式']]}];
+const groups=[{name:'阅读与基础操作',items:[['01-home.svg','首页'],['02-overview.svg','总览'],['03-navigate.svg','跨层'],['04-evidence.svg','依据'],['05-link.svg','连线'],['06-create.svg','创建'],['07-save.svg','保存'],['08-compact.svg','紧凑窗口']]},{name:'结构与编辑',items:[['09-search.svg','搜索与多选'],['10-layer.svg','图层属性'],['11-relation.svg','关系属性'],['12-transfer.svg','复制与粘贴'],['13-compare.svg','比较与融合'],['14-resources.svg','资料资源'],['15-context.svg','专题'],['16-import.svg','导入'],['17-start-empty.svg','空项目']]},{name:'细节与状态',items:[['18-menus.svg','菜单'],['19-icons.svg','图标'],['20-phone.svg','手机窄窗'],['21-outcomes.svg','草稿与确认'],['22-edges.svg','关系线'],['23-checkpoints.svg','快照与恢复'],['24-schema-style.svg','类型与样式']]},{name:'转角备选',items:[['25-angular-workbench.svg','角形工作台'],['26-angular-home.svg','角形首页']]}];
 const items=groups.flatMap(g=>g.items),$=id=>document.getElementById(id),app=$('app'),index=$('index'),art=$('art'),stage=$('stage'),original=$('original'),error=$('error');let current=0;
 for(const group of groups){const heading=document.createElement('p');heading.className='group-label';heading.textContent=group.name;index.appendChild(heading);for(const item of group.items){const n=items.indexOf(item),button=document.createElement('button');button.type='button';button.className='nav-item';button.dataset.index=String(n);const number=document.createElement('span');number.className='nav-number';number.textContent=String(n+1).padStart(2,'0');const name=document.createElement('span');name.textContent=item[1];button.append(number,name);index.appendChild(button);}}
 const smallScreen=matchMedia('(max-width:760px)');function syncNav(){$('sidebar').inert=smallScreen.matches&&!app.classList.contains('nav-open');}smallScreen.addEventListener('change',syncNav);function closeMenu(){const restore=smallScreen.matches&&$('sidebar').contains(document.activeElement);app.classList.remove('nav-open');$('menu').setAttribute('aria-expanded','false');$('menu').setAttribute('aria-label','打开目录');syncNav();if(restore)$('menu').focus();}
