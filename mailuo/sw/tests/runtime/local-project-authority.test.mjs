@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
-import {mkdtemp, readFile, readdir} from 'node:fs/promises';
+import {mkdtemp, readFile, readdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {LocalProjectAuthority} from '../../tools/local-project-authority.mjs';
@@ -213,6 +213,47 @@ test('separate openings of the same bytes remain separate sessions', async () =>
   ]}});
   assert.deepEqual((await authority.snapshot(b.sessionId, b.clientId)).workspace, sample.workspace);
   assert.equal((await authority.snapshot(b.sessionId, b.clientId)).revision, 0);
+});
+
+test('session lineage records only the selected checkpoint and survives restart',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-session-lineage-')),authority=new LocalProjectAuthority(root),sample=await fixture();
+  const first=await authority.open(sample.bytes),second=await authority.open(sample.bytes);
+  const sameNameA=await authority.create('同名项目'),sameNameB=await authority.create('同名项目');
+  assert.notEqual(sameNameA.projectId,sameNameB.projectId);
+  const checkpoint=await authority.createCheckpoint(first.sessionId,first.clientId,{expectedRevision:0,requestId:randomUUID(),name:'阶段一'});
+  const record=sample.workspace.records[0];
+  const changed=await authority.commit(first.sessionId,first.clientId,{expectedRevision:0,requestId:randomUUID(),action:{kind:'edit',operations:[
+    {type:'record.upsert',expectedRevision:record.revision??0,value:{...record,fields:{...record.fields,name:'后续版本'}}}]}});
+  const fork=await authority.restoreCheckpoint(first.sessionId,first.clientId,{id:checkpoint.id,expectedRevision:changed.revision});
+  const restarted=new LocalProjectAuthority(root),list=await restarted.list(),byId=new Map(list.map(item=>[item.sessionId,item]));
+  for(const item of [first,second,sameNameA,sameNameB,fork]){
+    const info=byId.get(item.sessionId);assert.ok(info);assert.equal(new Date(info.createdAt).toISOString(),info.createdAt);
+    assert.equal((await restarted.connect(item.sessionId)).projectId,item.projectId);
+  }
+  assert.equal(byId.get(first.sessionId).source.kind,'file');assert.equal(byId.get(second.sessionId).source.kind,'file');
+  assert.equal(byId.get(sameNameA.sessionId).source.kind,'new');
+  assert.deepEqual(byId.get(fork.sessionId).source,{kind:'checkpoint',parentSessionId:first.sessionId,checkpointId:checkpoint.id,sourceRevision:0});
+  assert.equal(byId.get(first.sessionId).checkpoints[0].revision,0);
+  assert.equal(byId.get(first.sessionId).checkpoints[0].createdAt,checkpoint.createdAt);
+  assert.deepEqual((await restarted.connect(fork.sessionId)).workspace,sample.workspace);
+});
+
+test('legacy metadata remains unknown and is retained when a new checkpoint upgrades history',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-session-v1-')),authority=new LocalProjectAuthority(root),sample=await fixture(),opened=await authority.open(sample.bytes);
+  const old=await authority.createCheckpoint(opened.sessionId,opened.clientId,{expectedRevision:0,requestId:randomUUID(),name:'旧快照'});
+  const dir=join(root,opened.sessionId),sessionFile=join(dir,'session.json'),metadata=JSON.parse(await readFile(sessionFile,'utf8'));
+  await writeFile(sessionFile,JSON.stringify({version:1,projectId:metadata.projectId,sha256:metadata.sha256}));
+  const history=join(dir,'history');for(const name of await readdir(history)){const file=join(history,name),record=JSON.parse(await readFile(file,'utf8'));record.version=1;for(const item of record.checkpoints)delete item.createdAt;await writeFile(file,JSON.stringify(record));}
+  const sessionBytes=await readFile(sessionFile),oldGeneration=await readFile(join(history,'0000000000000001.json'));
+  const restarted=new LocalProjectAuthority(root),listing=(await restarted.list()).find(item=>item.sessionId===opened.sessionId);
+  assert.equal(listing.createdAt,null);assert.deepEqual(listing.source,{kind:'unknown'});assert.equal(listing.checkpoints[0].createdAt,null);
+  const connected=await restarted.connect(opened.sessionId),preview=await restarted.previewCheckpoint(opened.sessionId,connected.clientId,{id:old.id,expectedRevision:0});
+  assert.equal(preview.snapshot.createdAt,null);assert.deepEqual((await decodeProject(await restarted.exportCheckpoint(opened.sessionId,connected.clientId,{id:old.id}))).workspace,sample.workspace);
+  assert.deepEqual((await restarted.restoreCheckpoint(opened.sessionId,connected.clientId,{id:old.id,expectedRevision:0})).workspace,sample.workspace);
+  assert.deepEqual((await restarted.restoreCheckpoint(opened.sessionId,connected.clientId,{id:old.id})).workspace,sample.workspace);
+  await restarted.createCheckpoint(opened.sessionId,connected.clientId,{expectedRevision:0,requestId:randomUUID(),name:'新快照'});
+  assert.deepEqual(await readFile(sessionFile),sessionBytes);assert.deepEqual(await readFile(join(history,'0000000000000001.json')),oldGeneration);
+  const latest=JSON.parse(await readFile(join(history,'0000000000000002.json'),'utf8'));assert.equal(latest.version,2);assert.equal(latest.checkpoints[0].createdAt,null);assert.ok(latest.checkpoints[1].createdAt);
 });
 
 test('importing a workspace or schema keeps the exact source as a project resource',async()=>{

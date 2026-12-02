@@ -4058,6 +4058,12 @@ function App(){
             <small>{ws?.editor.schema.getRecordType(selectedRecord.typeId)?.label??'记录'} · 各层共享</small>
             {selectedNodeDisplay&&<small>显示所在图层：{layerName(selectedNodeDisplay.layerId)}</small>}
           </div>
+          {layerWorkspaceMode==='edit'&&canTravelLayer()&&(showLayerReturn||!!routeOptions.length)&&
+            <div className="authored-route-actions" aria-label="层间导航" role="group">
+              {routeOptions.map(({id,node,direction,label})=><button type="button" key={id} className="zoom-chip"
+                onClick={()=>followLayerRoute(node,direction)}>{label.replace(/^(进入|缩回到) /,'前往 ')}</button>)}
+              {showLayerReturn&&<button type="button" className="zoom-chip" onClick={returnToPreviousLayerVisit}>返回上一视点</button>}
+            </div>}
           <button type="button" className="zoom-chip edit-target" onClick={editSelected}>编辑记录</button>
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切此显示</button>}
@@ -4075,14 +4081,6 @@ function App(){
             type:'record.delete',id:selectedRecord.id,expectedRevision:selectedRecord.revision??0,
           },selectedName||selectedRecord.id)}>删除共享记录</button>
           </>}
-          {layerWorkspaceMode==='edit'&&canTravelLayer()&&(showLayerReturn||!!routeOptions.length)&&
-            <div className="authored-route-actions" aria-label="层间导航" role="group">
-              {routeOptions.map(({id,node,direction,label})=><button type="button" key={id} className="zoom-chip"
-                onClick={()=>followLayerRoute(node,direction)}>
-                {label.replace(/^(进入|缩回到) /,'前往 ')}
-              </button>)}
-              {showLayerReturn&&<button type="button" className="zoom-chip" onClick={returnToPreviousLayerVisit}>返回上一视点</button>}
-            </div>}
         </section>}
       {batchPositionOpen&&canvasSelection.length>1&&authoredConfig&&mode==='explore'&&!projectReadOnly&&!layerEditorOpen&&!copyPanelOpen&&<section className="batch-position-editor" aria-label="批量移动节点" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}>
         <strong>移动选中节点</strong><p>每次输入以当前的位置为起点。</p>

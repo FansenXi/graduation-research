@@ -10,7 +10,8 @@ export interface RemoteProjectSnapshot {
   readOnly:boolean;
 }
 export interface RemoteProjectConnection extends RemoteProjectSnapshot {sessionId:string;clientId:string;}
-export interface RemoteProjectListing {sessionId:string;projectId?:string;name?:string;revision?:number;canUndo?:boolean;canRedo?:boolean;error?:string;}
+export type ProjectSessionSource={kind:'new'|'file'|'unknown'}|{kind:'checkpoint';parentSessionId:string;checkpointId:string;sourceRevision:number};
+export interface RemoteProjectListing {sessionId:string;projectId?:string;name?:string;revision?:number;canUndo?:boolean;canRedo?:boolean;createdAt?:string|null;source?:ProjectSessionSource;checkpoints?:{id:string;name:string;revision:number;createdAt:string|null}[];error?:string;}
 export interface RemoteHistoryRequest {expectedRevision:number;requestId:string;action:HistoryAction;}
 export interface RemoteCommitResult extends RemoteProjectSnapshot {
   status:'committed'|'unchanged';

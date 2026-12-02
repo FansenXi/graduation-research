@@ -44,7 +44,7 @@ function describeChanges(current, target) {
   return result;
 }
 
-function info({id, name, revision}) { return {id, name, revision}; }
+function info({id, name, revision, createdAt}) { return {id, name, revision, createdAt:createdAt??null}; }
 
 export function createProjectCheckpoints({store, project}) {
   // The session chooses its own store and immutable original project resource bundle.
@@ -61,10 +61,16 @@ export function createProjectCheckpoints({store, project}) {
     if (!checkpoint) throw Error('当前项目会话中找不到此快照。');
     return checkpoint;
   }
+  async function exportWithInfo({id,expectedRevision}){
+    const {record}=await inspect(expectedRevision),checkpoint=find(record,id);
+    const document=await replaceProjectWorkspace(project,encoder.encode(JSON.stringify(checkpoint.workspace)));
+    document.manifest.name=checkpoint.name;
+    return {bytes:await encodeProject(document),snapshot:info(record.version===1?{...checkpoint,createdAt:null}:checkpoint)};
+  }
   return {
     async list() {
       const {record} = await inspect();
-      return record.checkpoints.map(info).reverse();
+      return record.checkpoints.map(item=>info(record.version===1?{...item,createdAt:null}:item)).reverse();
     },
     async create({expectedRevision, requestId, name}) {
       if (project.unverifiedResources.length) throw Error('只读项目无法创建命名快照。');
@@ -76,14 +82,11 @@ export function createProjectCheckpoints({store, project}) {
       if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw Error('快照预览需要有效的项目修订。');
       const {record, inspection} = await inspect(expectedRevision);
       const checkpoint = find(record, id);
-      return {id, revision:inspection.revision, snapshot:info(checkpoint), changes:describeChanges(inspection.workspace,checkpoint.workspace)};
+      return {id, revision:inspection.revision, snapshot:info(record.version===1?{...checkpoint,createdAt:null}:checkpoint), changes:describeChanges(inspection.workspace,checkpoint.workspace)};
     },
     async export({id, expectedRevision}) {
-      const {record} = await inspect(expectedRevision);
-      const checkpoint = find(record, id);
-      const document = await replaceProjectWorkspace(project, encoder.encode(JSON.stringify(checkpoint.workspace)));
-      document.manifest.name = checkpoint.name;
-      return encodeProject(document);
+      return (await exportWithInfo({id,expectedRevision})).bytes;
     },
+    exportWithInfo,
   };
 }

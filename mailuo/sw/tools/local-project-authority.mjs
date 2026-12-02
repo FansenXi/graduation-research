@@ -34,6 +34,16 @@ const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
+const utcTime=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
+function sessionMetadata(metadata,bytes){
+  if(!metadata||![1,2].includes(metadata.version)||metadata.sha256!==hash(bytes))throw Error('项目来源校验失败');
+  if(metadata.version===1)return {createdAt:null,source:{kind:'unknown'}};
+  const source=metadata.source;
+  if(!utcTime(metadata.createdAt)||!source||!['new','file','checkpoint','unknown'].includes(source.kind)||
+    source.kind==='checkpoint'&&(!uuid.test(source.parentSessionId)||typeof source.checkpointId!=='string'||!source.checkpointId||!Number.isSafeInteger(source.sourceRevision)||source.sourceRevision<0))
+    throw Error('项目会话元数据无效');
+  return {createdAt:metadata.createdAt,source:clone(source)};
+}
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
@@ -60,7 +70,7 @@ export class LocalProjectAuthority {
 
   constructor(root) { this.#root = resolve(root); }
 
-  async create(name) { return this.open(await createEmptyProject(name)); }
+  async create(name) { return this.#open(await createEmptyProject(name),{kind:'new'}); }
 
   async importWorkspace(bytes,sourceName){
     if(typeof sourceName!=='string'||!sourceName.trim()||/[\\/\x00-\x1f]/.test(sourceName))throw Error('导入文件名称无效');
@@ -78,7 +88,9 @@ export class LocalProjectAuthority {
     return this.open(await encodeProject(updated));
   }
 
-  async open(bytes) {
+  async open(bytes) {return this.#open(bytes,{kind:'file'});}
+
+  async #open(bytes,source) {
     const input = Uint8Array.from(bytes);
     const project = await decodeProject(input);
     if (project.workspace.formatVersion !== '0.5.3') throw Error('需要当前格式的项目');
@@ -87,12 +99,12 @@ export class LocalProjectAuthority {
     await mkdir(this.#root, {recursive:true});
     await mkdir(directory);
     await writeFile(join(directory, 'source.mlproj'), input, {flag:'wx'});
-    const metadata = {version:1, projectId:project.manifest.projectId, sha256:hash(input)};
+    const metadata = {version:2, projectId:project.manifest.projectId, sha256:hash(input),createdAt:new Date().toISOString(),source};
     await writeFile(join(directory, 'session.json'), JSON.stringify(metadata), {flag:'wx'});
     const store = createNodeWorkspaceHistoryStore(join(directory, 'history'));
     const api = createWorkspaceHistoryApi(store);
     await api.startWorkspaceSession(metadata.projectId, project.workspace);
-    this.#sessions.set(sessionId, {project, store, currentRevision:0, clients:new Map(), cuts:new Map(), unchanged:new Map(), previews:new Map(), queue:Promise.resolve()});
+    this.#sessions.set(sessionId, {project,store,metadata,currentRevision:0,clients:new Map(),cuts:new Map(),unchanged:new Map(),previews:new Map(),queue:Promise.resolve()});
     return this.connect(sessionId);
   }
 
@@ -105,13 +117,13 @@ export class LocalProjectAuthority {
       readFile(join(directory, 'source.mlproj')), readFile(join(directory, 'session.json'), 'utf8'),
     ]);
     const metadata = JSON.parse(metadataText);
-    if (metadata.version !== 1 || metadata.sha256 !== hash(bytes)) throw Error('项目来源校验失败');
+    const sessionInfo=sessionMetadata(metadata,bytes);
     const project = await decodeProject(bytes);
     if (metadata.projectId !== project.manifest.projectId || project.workspace.formatVersion !== '0.5.3')
       throw Error('项目身份不一致');
     const store = createNodeWorkspaceHistoryStore(join(directory, 'history'));
     const current=await createWorkspaceHistoryApi(store).loadWorkspaceSession(metadata.projectId);
-    const session = {project, store, currentRevision:current.revision, clients:new Map(), cuts:new Map(), unchanged:new Map(), previews:new Map(), queue:Promise.resolve()};
+    const session = {project,store,metadata:sessionInfo,currentRevision:current.revision,clients:new Map(),cuts:new Map(),unchanged:new Map(),previews:new Map(),queue:Promise.resolve()};
     // Concurrent resumes must share one queue and client registry.
     if (this.#sessions.has(sessionId)) return this.#sessions.get(sessionId);
     this.#sessions.set(sessionId, session);
@@ -138,7 +150,9 @@ export class LocalProjectAuthority {
       if(!entry.isDirectory()||!uuid.test(entry.name))continue;
       try{const session=await this.#session(entry.name),current=await session.store.inspect();
         result.push({sessionId:entry.name,projectId:session.project.manifest.projectId,name:session.project.manifest.name,
-          revision:current.inspection.revision,canUndo:current.inspection.canUndo,canRedo:current.inspection.canRedo});}
+          revision:current.inspection.revision,canUndo:current.inspection.canUndo,canRedo:current.inspection.canRedo,
+          createdAt:session.metadata.createdAt??null,source:session.metadata.source??{kind:'unknown'},
+          checkpoints:current.record.checkpoints.map(({id,name,revision,createdAt})=>({id,name,revision,createdAt:current.record.version===1?null:createdAt??null}))});}
       catch{result.push({sessionId:entry.name,error:'项目会话暂时无法读取，原数据仍保留'});}
     }
     return result;
@@ -183,8 +197,8 @@ export class LocalProjectAuthority {
   async restoreCheckpoint(sessionId,clientId,input){
     const {session}=await this.#client(sessionId,clientId);
     return this.#enqueue(session,async()=>{
-      const bytes=await createProjectCheckpoints(session).export(input);
-      return this.open(bytes);
+      const {bytes,snapshot}=await createProjectCheckpoints(session).exportWithInfo(input);
+      return this.#open(bytes,{kind:'checkpoint',parentSessionId:sessionId,checkpointId:snapshot.id,sourceRevision:snapshot.revision});
     });
   }
 

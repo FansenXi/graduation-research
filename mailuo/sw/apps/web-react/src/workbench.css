@@ -57,6 +57,9 @@
 .workbench .authoring-layer-list__item {padding:1px 2px}
 .workbench .authoring-layer-list__item.is-current {border-color:#41645a;background:#243b37}
 .workbench .authoring-layer-list__order button {width:22px}
+.workbench .authoring-layer-list__create-record {background:#273b44;border:1px solid #55717b;color:#e2eeee;border-radius:4px;min-height:28px;padding:4px 8px;font-size:12px}
+.workbench .authoring-layer-list__create-record:hover:not(:disabled) {background:#35515a;border-color:#83a6a8;color:#fff}
+.workbench .authored-route-actions {display:flex;flex-basis:100%;flex-wrap:wrap;gap:5px;margin:2px 0 6px}
 .workbench .authoring-layer-list__visibility span {display:none}
 .workbench .authoring-layer-list__contents ul {list-style:none;padding-left:3px}
 .workbench .authoring-layer-list__contents button {width:100%;border:0;border-radius:3px;background:transparent;color:#c1d0d3;text-align:left;padding:4px 6px}
@@ -116,6 +119,32 @@
 .workspace-start-content h1::before {width:24px;height:24px}
 .workspace-start-actions button {border:1px solid #49606a;background:#23353e;color:#e6ecec;border-radius:5px;padding:9px 14px;font-size:13px}
 .workspace-start-actions button.primary {background:#94cdbb;color:#112922;border-color:#94cdbb}
+.workspace-start {place-items:start center}
+.workspace-start .workspace-start-content {width:min(100%,760px);margin:auto}
+.workspace-start .saved-workspaces h2 {margin:0 0 12px;color:#e2ece9;font-size:15px}
+.workspace-start .project-groups {max-height:48dvh;overflow:auto;scrollbar-width:thin}
+.workspace-start .project-groups-hint {margin:7px 0 0;color:#91a9a8;font-size:11px}
+.workspace-start .project-group {margin:0 0 7px;border:1px solid #3b5057;border-radius:6px;background:#1b2e35}
+.workspace-start .project-group>summary {display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:11px 13px;list-style:none}
+.workspace-start .project-group>summary::before {content:'▸';color:#9fd9c9}
+.workspace-start .project-group[open]>summary::before {content:'▾'}
+.workspace-start .project-name {flex:1;color:#e4efeb;font-size:14px;font-weight:600}
+.workspace-start .project-group-meta,.workspace-start .session-meta {color:#a9bec0;font-size:12px;line-height:1.5}
+.workspace-start .session-roots {padding:0 14px 10px;margin:0;list-style:none}
+.workspace-start .session-root,.workspace-start .session-node {position:relative}
+.workspace-start .session-node-content,.workspace-start .checkpoint-content {display:flex;align-items:flex-start;gap:9px;padding:7px 0}
+.workspace-start .session-node-content>div,.workspace-start .checkpoint-content>div {min-width:0;display:flex;flex-wrap:wrap;column-gap:9px;align-items:baseline}
+.workspace-start .session-node strong,.workspace-start .checkpoint-node strong {font-size:13px;color:#e0eae7;font-weight:600}
+.workspace-start .session-meta {flex-basis:100%}
+.workspace-start .session-dot,.workspace-start .checkpoint-dot {flex:none;width:10px;height:10px;border-radius:50%;margin-top:4px;background:#91d3c0;box-shadow:0 0 0 3px #1b2e35}
+.workspace-start .checkpoint-dot {background:#1b2e35;border:2px solid #d5b97c}
+.workspace-start .checkpoint-list,.workspace-start .session-branches {margin:0 0 0 4px;padding:0 0 0 21px;border-left:1px solid #617878;list-style:none}
+.workspace-start .checkpoint-node,.workspace-start .session-branches>.session-node {position:relative}
+.workspace-start .checkpoint-node::before,.workspace-start .session-branches>.session-node::before {content:'';position:absolute;top:16px;left:-21px;width:17px;border-top:1px solid #617878}
+.workspace-start .session-technical {flex-basis:100%;margin-top:3px}
+.workspace-start .session-technical summary {cursor:pointer;font-size:11px;color:#829b9b}
+.workspace-start .session-technical span {display:block;font-size:11px;overflow-wrap:anywhere}
+@media (max-width:799px) {.workspace-start .project-group>summary {flex-wrap:wrap}.workspace-start .project-group-meta {flex-basis:100%;padding-left:17px}}
 @media (max-width:799px) {
   .workbench {--properties:clamp(210px,32vw,260px);--rail:0px}
   .workbench .structure-dock:not([hidden]){position:absolute;z-index:6;left:0;top:84px;bottom:35px;width:min(245px,75vw);box-shadow:8px 0 20px #0005}

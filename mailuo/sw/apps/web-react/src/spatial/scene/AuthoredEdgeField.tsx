@@ -203,7 +203,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
   useEffect(()=>()=>{state.geometry.dispose();state.material.dispose();},[state]);
   useImperativeHandle(ref,()=>({
     update(edges,frames,selectedRenderIds,selectedRenderId){
-      const maxSegments=Math.max(1,edges.length*6);
+      const maxSegments=Math.max(1,edges.length*10);
       if(maxSegments>state.data.capacity){
         const old=state.geometry;
         state.data=allocate(Math.max(maxSegments,state.data.capacity*2));
@@ -216,6 +216,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
       (state.material.uniforms.uViewportOrigin!.value as THREE.Vector2).set(viewport.x,viewport.y);
       state.picking=[];state.labels=[];state.missingStyles=[];let count=0,branches=0;
       const selectedLabelBoxes:{x:number;y:number;width:number}[]=[];
+      const selectedOrder=[...(selectedRenderIds??[])].sort();
       const write=(a:Vec3,b:Vec3,style:ResolvedAuthoredEdgeStyle,opacity:number,kind:number)=>{
         const color=state.colors.get(style.color)??new THREE.Color(style.color);
         if(state.colors.size>256)state.colors.clear();
@@ -239,14 +240,28 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         const opacity=style.opacity*clamp01(Math.min(a.opacity,b.opacity));
         if(opacity<=0)continue;
         if(Math.hypot(a.position[0]-b.position[0],a.position[1]-b.position[1],a.position[2]-b.position[2])<1e-8)continue;
-        // Selection is a transient halo; the author's colour, opacity and width remain the base stroke.
+        // The authored stroke remains untouched. Selection adds a transient path that
+        // separates branches in screen space and returns to their actual endpoints.
         const relationSelected=!!selectedRenderIds?.has(edge.renderId);
         const branchSelected=edge.renderId===selectedRenderId;
-        if(relationSelected)write(a.position,b.position,{...style,color:branchSelected?'#ffe2a4':'#d4e9ec',widthPx:style.widthPx+(branchSelected?5:4)},opacity*(branchSelected?.68:.46),0);
         write(a.position,b.position,style,opacity,0);branches++;
         const screen=screenSegment(a.position,b.position,viewProjection,camera.projectionMatrix,width,height);
         const arrows:Segment[]=[];
         if(screen){
+          let selectedLabelPosition:Vec3|undefined;
+          if(relationSelected&&!screen.clipped&&selectedOrder.length>1){
+            const dx=screen.to.x-screen.from.x,dy=screen.to.y-screen.from.y,length=Math.hypot(dx,dy);
+            if(length>2){
+              let nx=-dy/length,ny=dx/length;if(nx<0||nx===0&&ny<0){nx=-nx;ny=-ny;}
+              const offset=(selectedOrder.indexOf(edge.renderId)-(selectedOrder.length-1)/2)*24;
+              const za=new THREE.Vector3(...a.position).project(camera).z,zb=new THREE.Vector3(...b.position).project(camera).z;
+              const at=(t:number):Vec3=>{const x=screen.from.x+dx*t+nx*offset,y=screen.from.y+dy*t+ny*offset;
+                const p=new THREE.Vector3(x/width*2-1,1-y/height*2,za+(zb-za)*t).unproject(camera);return [p.x,p.y,p.z];};
+              const first=at(.22),last=at(.78),guide={...style,color:branchSelected?'#ffe2a4':'#9cdae1',widthPx:3,pattern:'solid' as const};
+              write(a.position,first,guide,opacity*.9,0);write(first,last,guide,opacity*.9,0);write(last,b.position,guide,opacity*.9,0);
+              selectedLabelPosition=at(.6);
+            }
+          }else if(relationSelected)write(a.position,b.position,{...style,color:'#ffe2a4',widthPx:style.widthPx+4},opacity*.55,0);
           for(const end of ['source','target'] as const){
             if(screen.clipped)continue;
             if(style.arrow!=='both'&&style.arrow!==`to-${end}`)continue;
@@ -258,7 +273,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
           const label=relationSelected?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
           if(label){
             const t=.7;
-            let position:Vec3=[a.position[0]+(b.position[0]-a.position[0])*t,a.position[1]+(b.position[1]-a.position[1])*t,a.position[2]+(b.position[2]-a.position[2])*t];
+            let position:Vec3=selectedLabelPosition??[a.position[0]+(b.position[0]-a.position[0])*t,a.position[1]+(b.position[1]-a.position[1])*t,a.position[2]+(b.position[2]-a.position[2])*t];
             if(relationSelected){
               const point=new THREE.Vector3(...position).project(camera),x=(point.x*.5+.5)*width;
               let y=(-point.y*.5+.5)*height;
