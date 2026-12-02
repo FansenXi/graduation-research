@@ -356,7 +356,8 @@ export class LocalProjectAuthority {
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新预览');
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('专题请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'context intent');
-      if(!intent||!['save','restore','pin'].includes(intent.kind))throw Error('专题操作无效');
+      if(!intent||!['save','restore','pin','layout'].includes(intent.kind))throw Error('专题操作无效');
+      if(intent.kind==='layout'&&input.groupId!==undefined)throw Error('专题布局不能合并输入焦点');
       let focusWorkspace;
       if(input.groupId&&intent.kind==='save'){
         if(typeof input.groupId!=='string')throw Error('专题焦点身份无效');
@@ -376,6 +377,7 @@ export class LocalProjectAuthority {
       }
       const plan=await planContextIntent(current.workspace,intent,{focusWorkspace,pinBaseline}),{operations,...summary}=plan;
       if(intent.kind==='save'&&!plan.changed)return {unchanged:true,revision:current.revision,summary};
+      if(intent.kind==='layout'&&!plan.changed)return {unchanged:true,revision:current.revision,summary};
       if(intent.kind==='pin'){
         const pin=intent.pin,other=inspectLiveContextPin(current.workspace,{...pin,axis:pin.axis==='x'?'y':'x'});
         const matches=(actual,value)=>actual?.present===true&&sameValue(actual.value,Number(value));

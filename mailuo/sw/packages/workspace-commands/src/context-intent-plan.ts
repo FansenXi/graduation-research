@@ -5,16 +5,19 @@ import {prepareContextCommit} from './index.js';
 import {previewContextVersionRestore,type RestoreContextVersionOperation} from './fusion-context.js';
 import {inspectLiveContextPin,planLiveContextPin,type LiveContextPin} from './live-context-pin.js';
 import {sameValue} from './value-equality.js';
+import {planContextLayout,type ContextLayoutIntent} from './context-layout-plan.js';
 
 /** The baseline is captured by the service, never accepted as client authority. */
 export type ContextIntent =
   | {kind:'save'; proposed:unknown}
   | {kind:'restore'; contextId:string;version:number;timestamp:string}
-  | {kind:'pin'; pin:LiveContextPin};
+  | {kind:'pin'; pin:LiveContextPin}
+  | {kind:'layout'; layout:ContextLayoutIntent};
 export type ContextPlan =
   | {kind:'save';operations:unknown[];changed:boolean}
   | {kind:'restore';operations:unknown[];canCommit:boolean;blockers:string[];mappingGroups:Awaited<ReturnType<typeof previewContextVersionRestore>>['mappingGroups'];previewSha256:string}
-  | {kind:'pin';operations:unknown[];before:unknown};
+  | {kind:'pin';operations:unknown[];before:unknown}
+  | {kind:'layout';operations:unknown[];changed:boolean};
 
 /** Plan from the service's current workspace; do not reuse after a revision change. */
 export async function planContextIntent(workspace:unknown,intent:ContextIntent,options:{pinBaseline?:unknown;focusWorkspace?:unknown}={}):Promise<ContextPlan>{
@@ -49,6 +52,13 @@ export async function planContextIntent(workspace:unknown,intent:ContextIntent,o
     const tierField=resolvePresentation(decoded.editor.schema.toJSON(),view).fieldRoles.tier;
     const edit=await planLiveContextPin({views:decoded.views,contexts:decoded.contexts as ResearchContextDocument[]|undefined,graph:snapshot,tierField},intent.pin);
     return {kind:'pin',operations:[{type:'view.edit',viewId:view.id,operations:[edit]}],before};
+  }
+  if(intent.kind==='layout'){
+    const view=decoded.views.find(item=>item.id===intent.layout.viewId);
+    if(!view)throw Error('专题或视图已不存在，请重新选择。');
+    const tierField=resolvePresentation(decoded.editor.schema.toJSON(),view).fieldRoles.tier;
+    const result=await planContextLayout({views:decoded.views,contexts:decoded.contexts as ResearchContextDocument[]|undefined,graph:snapshot,tierField},intent.layout);
+    return {kind:'layout',operations:result.changed?[{type:'view.edit',viewId:view.id,operations:[result.edit]}]:[],changed:result.changed};
   }
   throw Error('专题操作无效');
 }

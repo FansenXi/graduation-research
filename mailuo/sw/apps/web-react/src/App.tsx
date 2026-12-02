@@ -4201,7 +4201,16 @@ function App(){
           const layer=display&&authoredConfig.layers.find(item=>item.id===display.layerId&&item.visible);
           return display&&layer?[{recordId:node.entityId,renderId:node.renderId,label:`${layer.name} · ${authoredNodeDisplayName(display,authoredConfig.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名节点')}`}]:[];
         })??[]):undefined}
-        onLocateDisplay={(recordId,renderId)=>{if(!spatialControls.current?.locate(recordId,renderId,undefined,{visibleOnly:true})){setNotice('此显示当前无法定位，画布保持原位。');return;}selectCanvasRecord(recordId,renderId);}} onViewChange={persistViewChange}/>}
+        onLocateDisplay={(recordId,renderId)=>{if(!spatialControls.current?.locate(recordId,renderId,undefined,{visibleOnly:true})){setNotice('此显示当前无法定位，画布保持原位。');return;}selectCanvasRecord(recordId,renderId);}} onLayout={async intent=>{
+          const session=draftSession,target=JSON.stringify([session,intent.contextId,'context',intent.viewId]);
+          await liveQueue.current;
+          const current=latestWorkspace.current,revision=draftClock.current;
+          const valid=()=>session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&contextRestoreTarget.current===target&&latestWorkspace.current===current&&draftClock.current===revision&&!hasContextRestoreDraft(session);
+          if(!current||!valid())throw Error('项目、专题或输入已变化，请重新操作。');
+          const plan=await projectService.previewContext({kind:'layout',layout:intent});
+          if(!valid())throw Error('项目、专题或输入已变化，请重新操作。');
+          if(!plan.unchanged)await commitUnifiedHistory(current,{kind:'edit',operations:[]},valid,undefined,undefined,undefined,undefined,()=>projectService.commitContext(plan));
+        }}/>}
       {mode==='schema'&&<div className="form">
         {!!types.length&&<label className="field">记录类型操作<select value={schemaTargetId} onChange={event=>chooseSchemaTarget(event.target.value)}>
           <option value="">新建记录类型</option>

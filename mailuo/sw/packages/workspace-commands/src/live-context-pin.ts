@@ -2,6 +2,7 @@ import type {Position} from '../../layout-engine/src/index.js';
 import type {GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
 import type {ResearchContextDocument} from '../../context-engine/src/index.js';
 import type {ViewOp} from '../../view-engine/src/index.js';
+import {planContextLayout} from './context-layout-plan.js';
 
 
 export interface LiveContextPin {viewId:string;contextId:string;recordId:string;axis:'x'|'y';rawX:string;rawY:string;focusInitial:string;}
@@ -51,14 +52,8 @@ export async function planLiveContextPin(workspace:{views:ViewDefinition[];conte
   if(Object.entries(current?.fixed??{}).some(([id,value])=>id!==pin.recordId&&value.x===point.x&&value.y===point.y))throw Error('此坐标已由另一条记录固定');
   const fixed={...current?.fixed,[pin.recordId]:point};let next:Layout;
   if(current?.algorithm==='elk-layered'){
-    const {layeredLayout}=await import('../../layout-engine/src/local-layout.js'),ids=new Set(members);
-    const edges=[...graph.relations.values()].flatMap(relation=>{const from=relation.roles.source?.[0],to=relation.roles.target?.[0];return from&&to&&ids.has(from)&&ids.has(to)?[{source:from,target:to}]:[];});
-    const anchors=context.context.macroAnchorIds.map(id=>base.positions[id]).filter((value):value is Position=>!!value);
-    const center=anchors.reduce((value,anchor)=>({x:value.x+anchor.x/anchors.length,y:value.y+anchor.y/anchors.length}),{x:0,y:0});
-    const result=await layeredLayout.layout({nodes:members,edges,constraints:[{kind:'preference',position:center},...Object.entries(fixed).filter(([id])=>ids.has(id)).map(([id,position])=>({kind:'fixed' as const,id,position}))]});
-    if(result.conflicts.length)throw Error(result.conflicts.join('；'));
-    const positions={...current?.positions};for(const [id,position] of Object.entries(result.positions))positions[id]={...current?.positions?.[id],x:position.x,y:position.y};
-    next={...current,algorithm:layeredLayout.id,positions,fixed};
+    const view={...base,contextLayouts:{...all,[pin.contextId]:{...current,fixed}}};
+    return (await planContextLayout({...workspace,views:workspace.views.map(item=>item.id===base.id?view:item)},{viewId:pin.viewId,contextId:pin.contextId,action:'arrange'})).edit;
   }else next={...current,algorithm:current?.algorithm??'existing',positions:{...current?.positions,[pin.recordId]:{...current?.positions?.[pin.recordId],x:point.x,y:point.y}},fixed};
   return {type:'view.setting',key:'contextLayouts',value:{...all,[pin.contextId]:next}};
 }

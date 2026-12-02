@@ -2,7 +2,7 @@ import {projectEditFailureMessage} from './project-service';
 import type {LiveContextPin} from './live-context-pin';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {parseResearchContextDocuments,type ContextProjectionState,type ContextView,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
-import {contextReferences,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {contextReferences,type Workspace} from './workspace';
 import type {Position} from '../../../packages/layout-engine/src/index.js';
 import type {SourceEntity} from '../../../packages/core-model/src/index.js';
 import type {ReferenceOption} from './ReferenceSelect';
@@ -13,6 +13,7 @@ import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js
 import {isContextRestoreConflict} from './context-restore-conflict';
 import {changedInputPaths,type EntityInputChannel,type LiveInputReceipt} from './live-input-coordinator';
 import {sameValue} from '../../../packages/workspace-commands/src/value-equality.js';
+import type {ContextLayoutIntent} from '../../../packages/workspace-commands/src/context-layout-plan.js';
 
 type Props={
   workspace:Workspace;
@@ -34,7 +35,7 @@ type Props={
   inputChannel?:EntityInputChannel;
   inputRevision?:number;
   onInputStateChange?:()=>void;
-  onLivePin?:(pin:LiveContextPin,groupId:string,cancel:boolean,composing:boolean)=>Promise<void>;
+  onLivePin:(pin:LiveContextPin,groupId:string,cancel:boolean,composing:boolean)=>Promise<void>;
   pinInputChannel?:EntityInputChannel;
   requestedPin?:{contextId:string;recordId:string;axis:'x'|'y';nonce:string};
   canUndo:boolean;
@@ -54,7 +55,7 @@ type Props={
   onReturnEntry?:()=>void;
   authoredLocations?:readonly {recordId:string;renderId:string;label:string}[];
   onLocateDisplay:(recordId:string,renderId:string)=>void;
-  onViewChange:(edit:WorkspaceViewEdit)=>void|Promise<void>;
+  onLayout:(intent:ContextLayoutIntent)=>Promise<void>;
 };
 
 type ContextLayout={algorithm:string;positions:Record<string,Position>;fixed?:Record<string,Position>};
@@ -70,7 +71,7 @@ function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
     ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
 }
 
-export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,pendingContextId,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,pinInputChannel,requestedPin,inputSession,inputChannel,inputRevision,onInputStateChange,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onViewChange}:Props){
+export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,pendingContextId,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,pinInputChannel,requestedPin,inputSession,inputChannel,inputRevision,onInputStateChange,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onLayout}:Props){
   const [draft,setDraft]=useState<string>();
   const draftBaseline=useRef<string|undefined>(undefined);
   const draftOwner=useRef<{id:string;label:string}|undefined>(undefined);
@@ -155,13 +156,12 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   useEffect(()=>{if(!requestedPin||requestedPin.contextId!==contextId||!layoutNodes.includes(requestedPin.recordId))return;setPinSelection({contextId:requestedPin.contextId,recordId:requestedPin.recordId});if(pinLayoutRef.current)pinLayoutRef.current.open=true;},[requestedPin?.nonce,contextId]);
   const fixedPoint=layout?.fixed?.[pinId];
   const savedX=fixedPoint?.x,savedY=fixedPoint?.y;
-  const pinDraft=!!pinId&&(pinX!==(savedX===undefined?'':String(savedX))||pinY!==(savedY===undefined?'':String(savedY)));
   const existingStructured=!!onLive&&!!structured&&documents.some(item=>item.context.id===structured.context.id);
   const existingJson=!!onLive&&draft!==undefined&&!!draftOwner.current&&documents.some(item=>item.context.id===draftOwner.current?.id);
   const pendingPin=!!inputSession&&!!contextId&&!!pinInputChannel&&[...pinInputChannel.keys()].some(key=>{try{const [session,,owner]=JSON.parse(key);return session===inputSession&&owner===contextId;}catch{return false;}});
   const hasContentDraft=!!draftOwner.current&&contextPending(draftOwner.current.id).length>0||(draft!==undefined&&(liveInvalid||(!existingJson||jsonInvalid)&&draft!==draftBaseline.current))||
     (!!structured&&(liveInvalid||!existingStructured&&JSON.stringify(structured,null,2)!==draftBaseline.current));
-  const hasDraft=hasContentDraft||(onLivePin?pinInvalid||pendingPin:pinDraft);
+  const hasDraft=hasContentDraft||pinInvalid||pendingPin;
   useEffect(()=>{
     if(!onLive||!document)return;
     if(editorClosed.current&&draft===undefined&&!structured)return;
@@ -234,12 +234,6 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
       .catch(cause=>{if(pinInputChannel&&!pinInputChannel.has(key))return;onDraftChange(true,targetContext,false);setPinInvalid(true);setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`));});
   }
 
-  function saveLayout(next:ContextLayout){
-    if(!contextId)return;
-    const currentLayouts=(workspace.view.contextLayouts??{}) as Record<string,ContextLayout>;
-    if(JSON.stringify(currentLayouts[contextId])===JSON.stringify(next))return;
-    return onViewChange({type:'view.setting',key:'contextLayouts',value:{...currentLayouts,[contextId]:next}});
-  }
   async function applyLayout(action:()=>void|Promise<void>){
     const scope=layoutScope.current;
     setBusy(true);
@@ -253,56 +247,10 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
     }
     finally{setBusy(false);}
   }
-  async function arrange(fixed=layout?.fixed??{}){
-    if(!document)return;
-    const scope=layoutScope.current;
-    const originalView=workspace.view;
-    const {layeredLayout}=await import('../../../packages/layout-engine/src/local-layout.js');
-    const nodes=layoutNodes;
-    const ids=new Set(nodes);
-    const edges=[...snapshot.relations.values()].flatMap(relation=>{
-      const from=relation.roles.source?.[0],to=relation.roles.target?.[0];
-      return from&&to&&ids.has(from)&&ids.has(to)?[{source:from,target:to}]:[];
-    });
-    const anchors=document.context.macroAnchorIds.map(id=>originalView.positions[id]).filter((point):point is Position=>!!point);
-    const center=anchors.reduce((point,next)=>({x:point.x+next.x/anchors.length,y:point.y+next.y/anchors.length}),{x:0,y:0});
-    const result=await layeredLayout.layout({nodes,edges,constraints:[
-      {kind:'preference',position:center},
-      ...Object.entries(fixed).filter(([id])=>ids.has(id)).map(([id,position])=>({kind:'fixed' as const,id,position})),
-    ]});
-    if(scope!==layoutScope.current)return;
-    if(result.conflicts.length)throw Error(result.conflicts.join('；'));
-    if(workspace.view!==originalView)throw Error('布局已变更，请重新生成');
-    await saveLayout({algorithm:layeredLayout.id,positions:result.positions,fixed});
-  }
-  function pin(){
-    const x=Number(pinX),y=Number(pinY);
-    if(!pinId||!pinX.trim()||!pinY.trim()||!Number.isFinite(x)||!Number.isFinite(y)){setError('请选择记录并填写有效坐标');return;}
-    const overlap=Object.entries(layout?.fixed??{}).find(([id,point])=>id!==pinId&&point.x===x&&point.y===y);
-    if(overlap){
-      setSavedLayoutContext(undefined);
-      setError('此坐标已由另一条记录固定');
-      return;
-    }
-    const point={x,y};
-    const fixed={...layout?.fixed,[pinId]:point};
-    if(layout?.algorithm==='elk-layered'){
-      void applyLayout(()=>arrange(fixed));
-      return;
-    }
-    void applyLayout(()=>saveLayout({algorithm:layout?.algorithm??'existing',positions:{...layout?.positions,[pinId]:point},fixed}));
-  }
-  function unpin(){
-    if(!layout||!fixedPoint)return;
-    const fixed={...layout.fixed};
-    delete fixed[pinId];
-    if(layout.algorithm==='elk-layered'){
-      void applyLayout(()=>arrange(fixed));
-      return;
-    }
-    const positions={...layout.positions};
-    delete positions[pinId];
-    void applyLayout(()=>saveLayout({algorithm:layout.algorithm,positions,fixed}));
+  function layoutAction(action:'arrange'|'reset'|'unpin'){
+    if(!contextId)return;
+    const target={viewId:workspace.view.id,contextId};
+    return onLayout(action==='unpin'?{...target,action,recordId:pinId}:{...target,action});
   }
 
   function createDraft(){
@@ -651,12 +599,12 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         </div>}
       </details>}
       <details ref={pinLayoutRef}><summary>专题布局</summary>
-        <button disabled={busy||!layoutNodes.length} onClick={()=>void applyLayout(()=>arrange())}>应用 ELK 局部分层布局</button>
+        <button disabled={busy||!layoutNodes.length} onClick={()=>void applyLayout(()=>layoutAction('arrange'))}>应用 ELK 局部分层布局</button>
         <button disabled={busy||!layout} onClick={()=>void applyLayout(()=>
-          saveLayout({algorithm:'existing',positions:layout?.fixed??{},fixed:layout?.fixed??{}}))}>使用原布局</button>
+          layoutAction('reset'))}>使用原布局</button>
         <button disabled={busy||saving||hasDraft||!canUndo} onClick={()=>void restore('undo')}>撤销上一步</button>
         <button disabled={busy||saving||hasDraft||!canRedo} onClick={()=>void restore('redo')}>重做上一步</button>
-        <label className="field">固定位置记录<select value={pinId} disabled={busy||!onLivePin&&pinDraft} onChange={event=>{
+        <label className="field">固定位置记录<select value={pinId} disabled={busy} onChange={event=>{
           setError('');
           setPinSelection({contextId:document.context.id,recordId:event.target.value});
         }}>
@@ -665,8 +613,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         </select></label>
         <label className="field">固定 X 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinX} onFocus={()=>{pinFocus.current={id:crypto.randomUUID(),initial:pinX,axis:'x'};}} onBlur={()=>{pinFocus.current=undefined;}} onCompositionStart={()=>{if(pinFocus.current)pinFocus.current.composing=true;}} onCompositionEnd={event=>{if(pinFocus.current)pinFocus.current.composing=false;updatePin('x',event.currentTarget.value);}} onChange={e=>updatePin('x',e.target.value)}/></label>
         <label className="field">固定 Y 坐标<input type="number" step="any" disabled={busy||!pinId} value={pinY} onFocus={()=>{pinFocus.current={id:crypto.randomUUID(),initial:pinY,axis:'y'};}} onBlur={()=>{pinFocus.current=undefined;}} onCompositionStart={()=>{if(pinFocus.current)pinFocus.current.composing=true;}} onCompositionEnd={event=>{if(pinFocus.current)pinFocus.current.composing=false;updatePin('y',event.currentTarget.value);}} onChange={e=>updatePin('y',e.target.value)}/></label>
-        {!onLivePin&&<button disabled={busy||!pinId} onClick={pin}>保存固定位置</button>}
-        <button disabled={busy||!fixedPoint} onClick={unpin}>解除固定位置</button>
+        <button disabled={busy||!fixedPoint} onClick={()=>void applyLayout(()=>layoutAction('unpin'))}>解除固定位置</button>
         <p className="help" role="status" aria-label="布局保存状态">{busy?'正在保存布局…':savedLayoutContext===contextId?'布局已保存':''}</p>
       </details>
       {navigationVisible&&[...document.paths].sort((a,b)=>a.order-b.order).map(path=>{
