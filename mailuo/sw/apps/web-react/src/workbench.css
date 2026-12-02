@@ -114,6 +114,9 @@
 .workbench .shelf-entries button {background:#24353e;border-color:#3b4d57}
 .workbench .shelf-entries p {margin:0}
 .workbench .project-file-panel {top:44px;left:8px;right:auto}
+.workbench .checkpoint-readonly-notice {position:fixed;z-index:30;top:92px;left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 24px));padding:14px;background:#252d38;border:1px solid #8aa6d1;color:#e6edf9;box-shadow:0 8px 24px #0009}
+.workbench .checkpoint-readonly-notice p {margin:0 0 10px;font-size:13px;line-height:1.5}
+.workbench .checkpoint-readonly-notice button {border:1px solid #7e98be;border-radius:2px;padding:6px 10px;background:#32425c;color:#edf4ff}
 .workbench .more-files {padding:12px 0 2px;font-size:12px}
 .workbench .more-files summary{cursor:pointer}
 .workspace-start {color:#e1eae9;background:radial-gradient(ellipse at 25% 15%,#253e40,transparent 60%),#101b22}

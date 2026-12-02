@@ -282,6 +282,7 @@ function App(){
   const [externalRevision,setExternalRevision]=useState(false),[serviceUnavailable,setServiceUnavailable]=useState(false);
   const [historyRetry,setHistoryRetry]=useState(0);
   const [projectSessionId,setProjectSessionId]=useState<string>(),[projectReadOnly,setProjectReadOnly]=useState(false);
+  const [readonlyCheckpointNotice,setReadonlyCheckpointNotice]=useState<string>();
   const projectWriteContext=useRef({sessionId:projectSessionId,readOnly:projectReadOnly});
   projectWriteContext.current={sessionId:projectSessionId,readOnly:projectReadOnly};
   const [projectDirty,setProjectDirty]=useState(false),[projectPanelOpen,setProjectPanelOpen]=useState(false),[projectPreparing,setProjectPreparing]=useState(false);
@@ -989,6 +990,9 @@ function App(){
   }
   async function adoptRemoteProject(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string){
     const data=await projectService.bindRemote(client,snapshot,name),key=`remote:${client.sessionId}`;
+    const blockedCheckpoint=snapshot.readOnly&&checkpointTarget.current?.sessionId===client.sessionId;
+    setReadonlyCheckpointNotice(blockedCheckpoint?client.sessionId:undefined);
+    if(blockedCheckpoint)checkpointTarget.current=undefined;
     cacheKeyRef.current=key;setWorkspaceCacheKey(key);setProjectSessionId(client.sessionId);
     setProjectReadOnly(snapshot.readOnly);
     importedDuringStartup.current=true;latestWorkspace.current=data;setWs(data);
@@ -3689,6 +3693,10 @@ function App(){
       {editorDraftDirty&&mode==='explore'&&<button type="button" onClick={discardEditorDraft}>放弃编辑草稿</button>}
     </div>}
     {projectReadOnly&&<p className="project-readonly-state" role="status">只读项目：来源或命名快照尚未验证。</p>}
+    {projectReadOnly&&readonlyCheckpointNotice===projectSessionId&&<section className="checkpoint-readonly-notice" role="alert">
+      <p>当前项目包含尚未验证的资源，无法核对或预览所请求的快照。</p>
+      <button type="button" onClick={()=>setReadonlyCheckpointNotice(undefined)}>返回会话</button>
+    </section>}
     {pendingImportFile&&<section className="project-file-confirm" role="dialog" aria-label="导入工作区副本">
       <p>导入「{pendingImportFile.name}」会创建独立项目，原文件不会修改。</p>
       <button type="button" onClick={()=>void importFile()}>导入副本</button>

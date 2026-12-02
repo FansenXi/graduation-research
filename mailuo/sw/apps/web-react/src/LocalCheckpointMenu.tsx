@@ -29,6 +29,7 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
   const [list,setList]=useState<ProjectCheckpointInfo[]>([]);
   const [preview,setPreview]=useState<ProjectCheckpointPreview>();
   const [previewContent,setPreviewContent]=useState<Awaited<ReturnType<typeof decodeProject>>['workspace']>();
+  const [showTechnical,setShowTechnical]=useState(false);
   const [restored,setRestored]=useState<{href:string;name:string}>();
   const [name,setName]=useState('');
   const [error,setError]=useState('');
@@ -49,11 +50,11 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
     }
   },[disabled,initialCheckpoint]);
 
-  function cancelPreview(){generation.current++;if(previewLoadingRef.current){previewLoadingRef.current=false;busyRef.current=false;setBusy(false);setPreviewLoading(false);}setPreview(undefined);setPreviewContent(undefined);setError('');}
+  function cancelPreview(){generation.current++;if(previewLoadingRef.current){previewLoadingRef.current=false;busyRef.current=false;setBusy(false);setPreviewLoading(false);}setPreview(undefined);setPreviewContent(undefined);setShowTechnical(false);setError('');}
   async function loadPreview(id:string){
     if(disabledRef.current||busyRef.current)return;
     const ticket=++generation.current,choice=service.choice();
-    busyRef.current=true;previewLoadingRef.current=true;setBusy(true);setPreviewLoading(true);setOpen(true);setError('');setNotice('');setRestored(undefined);setPreview(undefined);setPreviewContent(undefined);
+    busyRef.current=true;previewLoadingRef.current=true;setBusy(true);setPreviewLoading(true);setOpen(true);setError('');setNotice('');setRestored(undefined);setPreview(undefined);setPreviewContent(undefined);setShowTechnical(false);
     const check=()=>{if(ticket!==generation.current)throw Error('预览已取消。');if(disabledRef.current||!service.choiceCurrent(choice,true))throw Error('项目或输入已变化，请重新预览。');};
     try{
       const items=await service.listCheckpoints();check();setList(items);
@@ -114,7 +115,7 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
             <strong>{typeof record.fields.name==='string'&&record.fields.name.trim()?record.fields.name:'未命名记录'}</strong>
             {Object.entries(record.fields).filter(([key])=>key!=='name').map(([key,value])=><div key={key}>{key}：{typeof value==='string'?value:JSON.stringify(value)}</div>)}
           </li>)}</ul>:<p>没有记录</p>}
-          <details><summary>查看完整快照内容</summary><pre>{JSON.stringify(previewContent,null,2)}</pre></details>
+          <details open={showTechnical} onToggle={event=>setShowTechnical(event.currentTarget.open)}><summary>技术信息（JSON）</summary>{showTechnical&&<pre>{JSON.stringify(previewContent,null,2)}</pre>}</details>
         </section>}
         <p>恢复会从此快照创建新工作区，当前会话保持原样。</p>
         {preview.changes.length?<ul>{preview.changes.map(change=><li key={change.resource}>
