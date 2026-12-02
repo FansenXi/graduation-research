@@ -176,8 +176,11 @@
 .workbench .scene-tools button.active,.workbench .scene-tools button[aria-pressed="true"],.workbench .project-shelf button[aria-expanded="true"] {background:#32425c;border-color:#506a91;color:#d8e5ff}
 .workbench .global-actions>span:first-child>button,.workbench .primary {background:#91b4f8;border-color:#91b4f8;color:#172334}
 .workbench .properties-dock .edit-target {background:#32425c;border-color:#506a91;color:#e0eaff}
-.workbench .authoring-layer-list__item {border-radius:0;border:0;border-left:3px solid transparent;padding:1px 2px}
-.workbench .authoring-layer-list__item.is-current {border-left-color:#91b4f8;background:#32405a}
+.workbench .authoring-layer-list__item {border-radius:0;border:0;padding:1px 2px}
+.workbench .authoring-layer-list__item.is-current {border:0;background:transparent}
+.workbench .authoring-layer-list__heading {border-left:3px solid transparent;padding-left:2px}
+.workbench .authoring-layer-list__item.is-current>.authoring-layer-list__heading {border-left-color:#91b4f8;background:#32405a}
+.workbench .authoring-layer-list__contents {margin-left:5px}
 .workbench .authoring-layer-list__current {color:#bed2ff}
 .workbench .authoring-layer-list__create-record,.workbench .zoom-chip,
 .workbench .inspector .form > button:not(.primary):not(.zoom-chip) {border-radius:2px;background:#292e35;border-color:#48515d}

@@ -47,6 +47,7 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
           const name=names[index]!;
           const isCurrent=layer.id===currentLayerId;
           return <li key={layer.id} className={`authoring-layer-list__item${isCurrent?' is-current':''}`}>
+            <div className="authoring-layer-list__heading">
             <div className="authoring-layer-list__row">
               <button type="button" className="authoring-layer-list__select" aria-label={`选择「${name}」`}
                 aria-pressed={isCurrent} disabled={disabled} title={name} onClick={event=>{if(event.detail<2)onSelect(layer.id,{additive:event.ctrlKey||event.metaKey});}} onDoubleClick={()=>onEditLayer(layer.id)}>
@@ -77,7 +78,7 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
             {onCreateRecord&&<button type="button" className="authoring-layer-list__create-record" aria-label={`在「${name}」新建对象`}
               disabled={disabled||createRecordDisabled||!layer.visible} title={layer.visible?undefined:'请先显示此图层'}
               onClick={()=>onCreateRecord(layer.id)}>在此层新建对象</button>}
-            {contents&&<>
+            {contents&&
               <button type="button" className="authoring-layer-list__contents-toggle"
                 aria-label={`${expandedContents.has(layer.id)?'收起':'查看'}「${name}」的节点和关系`}
                 aria-expanded={expandedContents.has(layer.id)} onClick={()=>setExpandedContents(previous=>{
@@ -85,6 +86,9 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                 })}>
                 {expandedContents.has(layer.id)?'收起内容':'查看内容'} · {contents.get(layer.id)?.nodes.length??0} 个节点 · {contents.get(layer.id)?.relations.length??0} 条关系
               </button>
+            }
+            </div>
+            {contents&&<>
               {expandedContents.has(layer.id)&&<section className="authoring-layer-list__contents" role="region" aria-label={`「${name}」的节点和关系`}>
                 <strong>节点</strong>
                 {contents.get(layer.id)?.nodes.length?<ul>{contents.get(layer.id)!.nodes.map(node=><li key={node.id}>{onNode?<button type="button" disabled={disabled} onClick={event=>onNode(node.id,event.ctrlKey||event.metaKey)}>{node.label}</button>:node.label}</li>)}</ul>:<p>没有节点</p>}
