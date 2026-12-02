@@ -3641,13 +3641,19 @@ function App(){
     <nav className="toolbar scene-tools" aria-label="工作模式" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       <button className="hierarchy-switch" aria-pressed={hierarchyOpen} onClick={()=>setHierarchyOpen(value=>!value)}>层级</button>
       {import.meta.env.DEV&&<button type="button" aria-pressed={inspectOpen} disabled={!ws} onClick={()=>setInspectOpen(value=>!value)}>诊断模式</button>}
-      {(['explore','record','relation','schema','source','context'] as const).map(x=><button key={x} disabled={!ws||projectPreparing||!!canvasCreateDraft||projectReadOnly&&x!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||layerWorkspaceMode==='preview'&&x!=='explore'} aria-pressed={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)} className={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
+      {authoredConfig&&<div className="canvas-mode-tools" role="group" aria-label="画布工具">
+        <button type="button" aria-pressed={mode==='explore'&&!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode}
+          disabled={!ws||canvasCommitPending||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
+          onClick={()=>changeMode('explore')}>选择</button>
+        <button type="button" aria-pressed={canvasMoveMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
+          onClick={()=>{if(!canvasMoveMode)changeMode('explore',false,()=>setCanvasMoveMode(true));}}>移动</button>
+        <button type="button" aria-pressed={canvasLinkMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
+          onClick={()=>{if(!canvasLinkMode)changeMode('explore',false,()=>setCanvasLinkMode(true));}}>连线</button>
+      </div>}
+      {authoredConfig&&<button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>}
+      {(['explore','record','relation','schema','source','context'] as const).filter(x=>!authoredConfig||x!=='explore').map(x=><button key={x} disabled={!ws||projectPreparing||!!canvasCreateDraft||projectReadOnly&&x!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||layerWorkspaceMode==='preview'&&x!=='explore'} aria-pressed={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)} className={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
       {authoredConfig&&<button type="button" className="tool-group-start" aria-pressed={layerWorkspaceMode==='preview'} disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
         onClick={()=>changeMode('explore',false,()=>{layerZoomAnchor.current=undefined;layerZoomIntent.current=undefined;setLayerWorkspaceMode(layerWorkspaceMode==='edit'?'preview':'edit');})}>{layerWorkspaceMode==='preview'?'返回编辑':'预览'}</button>}
-      {authoredConfig&&<button type="button" aria-pressed={canvasMoveMode} disabled={restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
-        onClick={()=>{if(canvasMoveMode){setCanvasMoveMode(false);canvasDragSession.current=undefined;setCanvasDragPreview(undefined);return;}changeMode('explore',false,()=>setCanvasMoveMode(true));}}>移动</button>}
-      {authoredConfig&&<button type="button" aria-pressed={canvasLinkMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
-        onClick={()=>{if(canvasLinkMode){resetCanvasLink(true);return;}changeMode('explore',false,()=>setCanvasLinkMode(true));}}>连线</button>}
       {<button type="button" aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
         onClick={()=>{
           if(canvasCreateMode){setCanvasCreateMode(false);setNotice('已退出画布建点');return;}

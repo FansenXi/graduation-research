@@ -149,12 +149,15 @@ export function WorkspaceStart({onOpenProject,onNewProject,onImportWorkspace}:{o
   }
 
   return <main className="workspace-start">
+    <header className="workspace-start-header"><strong>脉络</strong><span>本机项目服务</span></header>
+    <aside className="workspace-start-rail" aria-label="工作区"><strong>工作区</strong><span>项目</span></aside>
     <div className="workspace-start-content">
-      <h1>脉络</h1>
+      <h1>打开一个项目</h1>
+      <p>继续已有会话，或打开文件创建独立会话。</p>
       <div className="workspace-start-actions">
-        <button className="primary" type="button" disabled={busy}
+        <button className="primary" type="button" disabled={busy} onClick={pickProject}>打开项目</button>
+        <button type="button" disabled={busy}
           onClick={()=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);void onNewProject().catch(cause=>setError({message:'无法新建项目。',detail:String(cause)})).finally(()=>{busyRef.current=false;setBusy(false);});}}>新建工作区</button>
-        <button type="button" disabled={busy} onClick={pickProject}>打开项目</button>
         {pickerFailed&&<button type="button" disabled={busy} onClick={()=>projectInput.current?.click()}>选择项目文件</button>}
         <input className="sr-only" ref={projectInput} tabIndex={-1} type="file" accept=".mlproj" onChange={selectProjectFile}/>
         <button className="workspace-start-import" type="button" disabled={busy}
