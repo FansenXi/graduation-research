@@ -64,6 +64,9 @@
 .workbench .authoring-layer-list__contents ul {list-style:none;padding-left:3px}
 .workbench .authoring-layer-list__contents button {width:100%;border:0;border-radius:3px;background:transparent;color:#c1d0d3;text-align:left;padding:4px 6px}
 .workbench .authoring-layer-list__contents button:hover {background:#32454e}
+.workbench .authoring-layer-list__contents button[aria-pressed="true"] {background:#30363d;color:#f0f4fb;box-shadow:inset 2px 0 #adc5f4;font-weight:600}
+.workbench .authored-route-actions {min-width:0;max-width:100%}
+.workbench .authored-route-actions button {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .workbench .canvas-frame {grid-area:scene;min-width:0;isolation:isolate}
 .workbench .atlas-heading {top:10px;left:12px}
 .workbench .atlas-heading h1 {margin:0;font-size:12px;color:#d6e1df;background:#16232bd9;border:1px solid #34464c;border-radius:4px;padding:4px 8px}

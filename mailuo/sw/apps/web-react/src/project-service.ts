@@ -420,7 +420,7 @@ export class ProjectService {
     this.#checkpointClient();const {client,snapshot}=await ProjectClient.open(input);
     return {href:`?project-session=${encodeURIComponent(client.sessionId)}`,name:snapshot.name};
   }
-  async exportCheckpoint(id:string){return this.#checkpointClient().client.postBytes('checkpoint-export',{id});}
+  async exportCheckpoint(id:string,expectedRevision?:number){return this.#checkpointClient().client.postBytes('checkpoint-export',{id,...(expectedRevision===undefined?{}:{expectedRevision})});}
   async previewCheckpoint(id:string){const remote=this.#checkpointClient();return remote.client.post<ProjectCheckpointPreview>('checkpoint-preview',{id,expectedRevision:remote.snapshot.revision});}
   async restoreCheckpoint(preview:ProjectCheckpointPreview){
     const remote=this.#checkpointClient(),result=await remote.client.post<{sessionId:string;name:string}>('checkpoint-restore',{id:preview.id,expectedRevision:preview.revision});

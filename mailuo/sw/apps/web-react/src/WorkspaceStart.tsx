@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type ChangeEvent,type ReactNode} from 'react';
 import {openFailure} from './ProjectFileControls';
 import type {ProjectPickerHandle} from './project-file-adapter';
 import {ProjectClient,type RemoteProjectListing} from './project-client';
+import {checkpointLabel} from './checkpoint-label';
 
 type Picker=(options:{types:{description:string;accept:Record<string,string[]>}[];multiple:false})=>Promise<ProjectPickerHandle[]>;
 type Checkpoint=NonNullable<RemoteProjectListing['checkpoints']>[number];
@@ -56,8 +57,8 @@ function SessionGroup({items,timePeers,name,groupTime,groupPrecision,groupTag}:{
       </div>
       {!!item.checkpoints?.length&&<ul className="checkpoint-list">{item.checkpoints.map((cp:Checkpoint)=><li key={cp.id} className="checkpoint-node">
         <div className="checkpoint-content"><span className="checkpoint-dot" aria-hidden="true"/><div><strong>{cp.name}</strong>
-          <a aria-label={`打开会话查看快照 ${cp.name}`} title="打开会话后，在版本快照中预览、导出或恢复" href={`?project-session=${encodeURIComponent(item.sessionId)}`}>打开会话查看快照</a>
-          <span className="session-meta">命名快照 · {when(cp.createdAt,item.checkpoints?.some(other=>other!==cp&&sameSecond(other.createdAt,cp.createdAt)))} · 修订 {cp.revision}</span></div></div>
+          <a aria-label={`预览快照 ${checkpointLabel(cp,item.checkpoints??[])}`} href={`?project-session=${encodeURIComponent(item.sessionId)}&checkpoint=${encodeURIComponent(cp.id)}`}>预览快照</a>
+          <span className="session-meta">命名快照 · {checkpointLabel(cp,item.checkpoints??[]).slice(cp.name.length+3)}</span></div></div>
         {!!children.get(JSON.stringify([item.sessionId,cp.id]))?.length&&<ul className="session-branches">{children.get(JSON.stringify([item.sessionId,cp.id]))!.map(renderSession)}</ul>}
       </li>)}</ul>}
     </li>;

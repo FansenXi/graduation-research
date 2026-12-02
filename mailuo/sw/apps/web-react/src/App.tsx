@@ -208,6 +208,8 @@ function FieldInput({field,value,onChange,references,onFocus,onBlur,onCompositio
   </label>;
 }
 function App(){
+  const checkpointTarget=useRef((()=>{const query=new URLSearchParams(location.search),sessionId=query.get('project-session');
+    return sessionId&&query.has('checkpoint')?{sessionId,id:query.get('checkpoint')??''}:undefined;})());
   const [saveHost,setSaveHost]=useState<HTMLSpanElement|null>(null);
   const [hierarchyOpen,setHierarchyOpen]=useState(()=>window.innerWidth>=800);
   const liveInputs=useRef(new LiveInputCoordinator());
@@ -3632,7 +3634,8 @@ function App(){
     <header className="bar" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}><div className="brand">{<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络</button>} </div><nav className="global-actions" aria-label="项目操作"><span ref={setSaveHost}/>
         <><button ref={shortcuts.undo} title="撤销（Ctrl / ⌘ + Z）" aria-keyshortcuts="Control+Z Meta+Z" onClick={()=>updateUndo('undo')} disabled={restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelUndo||copyPanelOpen}><span aria-hidden="true">↶ </span>撤销</button><button ref={shortcuts.redo} title="重做（Ctrl + Y / ⌘ + Shift + Z）" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" onClick={()=>updateUndo('redo')} disabled={restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelRedo||copyPanelOpen}><span aria-hidden="true">↷ </span>重做</button>
-          <LocalCheckpointMenu key={workspaceCacheKey} service={projectService} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
+          <LocalCheckpointMenu key={workspaceCacheKey} service={projectService} initialCheckpoint={checkpointTarget.current?.sessionId===projectSessionId?checkpointTarget.current?.id:undefined}
+            onInitialCheckpointConsumed={()=>{checkpointTarget.current=undefined;}} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
         </>
       {<><button type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending>0||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</button>
         {!projectPanelOpen&&projectSessionId&&projectDirty&&<span className="project-unsaved-state">项目修改尚未保存</span>}
@@ -3829,7 +3832,8 @@ function App(){
       </div>}
       {authoredConfig&&<div className="authoring-layer-dock" role="group" aria-label="当前视图图层">
         <AuthoringLayerList key={viewScopeId} layers={authoredConfig.layers} currentLayerId={authoringLayer?.id??null}
-          docked contents={layerContents}
+          docked contents={layerContents} selectedNodeDisplayIds={new Set(canvasSelection.flatMap(item=>item.nodeDisplayId?[item.nodeDisplayId]:[]))}
+          selectedRelationDisplayId={activeLine?.displayId??selectedUnboundDisplay?.id}
           onNode={(id,additive)=>{
             const node=authoredConfig.nodeDisplays.find(item=>item.id===id);
             if(node&&ws)selectCanvasRecord(node.entityId,JSON.stringify(['node-display',ws.view.id,node.id]),additive);

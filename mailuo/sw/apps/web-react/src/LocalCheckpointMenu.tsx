@@ -1,6 +1,8 @@
-import {useRef,useState,type ChangeEvent} from 'react';
+import {useEffect,useRef,useState,type ChangeEvent} from 'react';
+import {decodeProject} from '../../../packages/project-files/src/index.js';
 import type {ProjectService,ProjectCheckpointInfo,ProjectCheckpointPreview} from './project-service';
 import {isSubmitEnter} from './keyboard-submit';
+import {checkpointLabel} from './checkpoint-label';
 
 const labels:Record<string,string>={
   id:'工作区标识',schema:'类型',records:'记录',relations:'关系',sources:'来源',views:'视图',contexts:'研究语境',
@@ -20,20 +22,56 @@ function downloadSnapshot(data:Uint8Array,name:string){
   window.setTimeout(()=>URL.revokeObjectURL(link.href),2000);
 }
 
-export function LocalCheckpointMenu({disabled,service}:{
-  disabled:boolean;service:ProjectService;
+export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitialCheckpointConsumed}:{
+  disabled:boolean;service:ProjectService;initialCheckpoint?:string;onInitialCheckpointConsumed?:()=>void;
 }){
   const [open,setOpen]=useState(false);
   const [list,setList]=useState<ProjectCheckpointInfo[]>([]);
   const [preview,setPreview]=useState<ProjectCheckpointPreview>();
+  const [previewContent,setPreviewContent]=useState<Awaited<ReturnType<typeof decodeProject>>['workspace']>();
   const [restored,setRestored]=useState<{href:string;name:string}>();
   const [name,setName]=useState('');
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
-  const busyRef=useRef(false),nameComposing=useRef(false);
+  const [previewLoading,setPreviewLoading]=useState(false);
+  const busyRef=useRef(false),nameComposing=useRef(false),generation=useRef(0),disabledRef=useRef(disabled);
+  const previewLoadingRef=useRef(false);
+  disabledRef.current=disabled;
+  const initialConsumed=useRef(false);
   const upload=useRef<HTMLInputElement>(null);
 
+  useEffect(()=>()=>{generation.current++;},[]);
+  useEffect(()=>{
+    if(disabled)cancelPreview();
+    else if(initialCheckpoint!==undefined&&!initialConsumed.current){
+      initialConsumed.current=true;onInitialCheckpointConsumed?.();void loadPreview(initialCheckpoint);
+    }
+  },[disabled,initialCheckpoint]);
+
+  function cancelPreview(){generation.current++;if(previewLoadingRef.current){previewLoadingRef.current=false;busyRef.current=false;setBusy(false);setPreviewLoading(false);}setPreview(undefined);setPreviewContent(undefined);setError('');}
+  async function loadPreview(id:string){
+    if(disabledRef.current||busyRef.current)return;
+    const ticket=++generation.current,choice=service.choice();
+    busyRef.current=true;previewLoadingRef.current=true;setBusy(true);setPreviewLoading(true);setOpen(true);setError('');setNotice('');setRestored(undefined);setPreview(undefined);setPreviewContent(undefined);
+    const check=()=>{if(ticket!==generation.current)throw Error('预览已取消。');if(disabledRef.current||!service.choiceCurrent(choice,true))throw Error('项目或输入已变化，请重新预览。');};
+    try{
+      const items=await service.listCheckpoints();check();setList(items);
+      if(!items.some(item=>item.id===id))throw Error('当前会话中找不到此快照，可能已失效或属于其他会话。');
+      const result=await service.previewCheckpoint(id);check();
+      if(result.id!==id||result.snapshot.id!==id)throw Error('快照身份不匹配，请返回会话重新选择。');
+      const bytes=await service.exportCheckpoint(id,result.revision);check();
+      const content=await decodeProject(bytes);check();
+      const verified=await service.previewCheckpoint(id);check();
+      if(verified.id!==id||verified.snapshot.id!==id||verified.revision!==result.revision)throw Error('项目或快照已变化，请重新预览。');
+      const latest=await service.listCheckpoints();check();
+      const target=latest.find(item=>item.id===id);
+      if(!target||target.revision!==result.snapshot.revision||target.name!==result.snapshot.name||target.createdAt!==result.snapshot.createdAt)
+        throw Error('快照已变化或失效，请返回会话重新选择。');
+      setList(latest);setPreview(result);setPreviewContent(content.workspace);
+    }catch(problem){if(ticket===generation.current)setError(problem instanceof Error?problem.message:String(problem));}
+    finally{if(ticket===generation.current){previewLoadingRef.current=false;busyRef.current=false;setBusy(false);setPreviewLoading(false);}}
+  }
   async function run(action:()=>Promise<void>){
     if(disabled||busyRef.current)return;
     busyRef.current=true;setBusy(true);setError('');setNotice('');setRestored(undefined);
@@ -57,7 +95,7 @@ export function LocalCheckpointMenu({disabled,service}:{
   }
   return <div className="checkpoint-menu">
     <button type="button" disabled={disabled} aria-expanded={open&&!disabled} onClick={()=>{
-      if(open){setOpen(false);setPreview(undefined);}
+      if(open){cancelPreview();setOpen(false);}
       else{setOpen(true);void run(refresh);}
     }}>版本快照</button>
     {open&&!disabled&&<section className="checkpoint-popup" aria-label="版本快照">
@@ -65,16 +103,20 @@ export function LocalCheckpointMenu({disabled,service}:{
       <button type="button" disabled={disabled||busy||!name.trim()} onClick={saveName}>保存命名快照</button>
       <button type="button" disabled={disabled||busy} onClick={()=>upload.current?.click()}>导入快照</button>
       <input ref={upload} className="sr-only" aria-label="选择快照文件" type="file" accept=".mlproj,application/zip" tabIndex={-1} onChange={importFile}/>
-      {list.map(item=><div className="checkpoint-entry" key={item.id}>
-        <button type="button" disabled={disabled||busy} onClick={()=>void run(async()=>{
-          setPreview(undefined);
-          setPreview(await service.previewCheckpoint(item.id));
-        })}>预览恢复 {item.name}</button>
-        <button type="button" disabled={disabled||busy} aria-label={`导出快照 ${item.name}`}
-          onClick={()=>void run(async()=>downloadSnapshot(await service.exportCheckpoint(item.id),item.name))}>导出项目文件</button>
-      </div>)}
+      {previewLoading&&<p role="status">正在读取快照… <button type="button" onClick={cancelPreview}>取消预览</button></p>}
+      {error&&<p role="alert">{error} <button type="button" onClick={cancelPreview}>返回会话</button></p>}
       {preview&&<div className="checkpoint-restoration">
-        <p>将从「{preview.snapshot.name}」创建新工作区。当前标签页可继续编辑。</p>
+        <h2>快照预览（只读）</h2>
+        <p>{checkpointLabel(preview.snapshot,list)}</p>
+        {previewContent&&<section className="checkpoint-content-preview" aria-label="快照内容">
+          <strong>记录 · {previewContent.records.length}</strong>
+          {previewContent.records.length?<ul>{previewContent.records.map(record=><li key={record.id}>
+            <strong>{typeof record.fields.name==='string'&&record.fields.name.trim()?record.fields.name:'未命名记录'}</strong>
+            {Object.entries(record.fields).filter(([key])=>key!=='name').map(([key,value])=><div key={key}>{key}：{typeof value==='string'?value:JSON.stringify(value)}</div>)}
+          </li>)}</ul>:<p>没有记录</p>}
+          <details><summary>查看完整快照内容</summary><pre>{JSON.stringify(previewContent,null,2)}</pre></details>
+        </section>}
+        <p>恢复会从此快照创建新工作区，当前会话保持原样。</p>
         {preview.changes.length?<ul>{preview.changes.map(change=><li key={change.resource}>
           {Object.hasOwn(labels,change.resource)?labels[change.resource]:'扩展数据'}
           {change.added?.length?` · 增加 ${change.added.length}`:''}
@@ -84,13 +126,18 @@ export function LocalCheckpointMenu({disabled,service}:{
         </li>)}</ul>:<p>当前内容与快照一致。</p>}
         <button type="button" className="primary" disabled={disabled||busy} onClick={()=>void run(async()=>{
           const result=await service.restoreCheckpoint(preview);
-          setRestored({href:result.href,name:result.name});setPreview(undefined);await refresh();
+          setRestored({href:result.href,name:result.name});setPreview(undefined);setPreviewContent(undefined);await refresh();
         })}>恢复到新工作区</button>{' '}
-        <button type="button" disabled={busy} onClick={()=>setPreview(undefined)}>取消恢复</button>
+        <button type="button" disabled={busy} onClick={cancelPreview}>关闭预览</button>
       </div>}
+      {list.map(item=><div className="checkpoint-entry" key={item.id}>
+        <strong>{item.name}</strong><span>{checkpointLabel(item,list).slice(item.name.length+3)}</span>
+        <button type="button" disabled={disabled||busy} aria-label={`预览快照 ${checkpointLabel(item,list)}`} onClick={()=>void loadPreview(item.id)}>预览</button>
+        <button type="button" disabled={disabled||busy} aria-label={`导出快照 ${checkpointLabel(item,list)}`}
+          onClick={()=>void run(async()=>downloadSnapshot(await service.exportCheckpoint(item.id),item.name))}>导出项目文件</button>
+      </div>)}
       {restored&&<p role="status">已创建「{restored.name}」。<a href={restored.href} target="_blank" rel="noopener">打开恢复的工作区（新标签页）</a></p>}
       {notice&&<p role="status">{notice}</p>}
-      {error&&<p role="alert">{error}</p>}
     </section>}
   </div>;
 }

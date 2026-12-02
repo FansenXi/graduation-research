@@ -53,7 +53,7 @@ async function main(){
     assert.ok(await scroll.evaluate(element=>element.scrollTop)>0);await page.locator(`a[href*="${legacy.sessionId}"]`).scrollIntoViewIfNeeded();
     await scroll.evaluate(element=>{element.scrollTop=0});
     for(const session of [first,second,other,legacy,legacy2,orphan,equalProject,fork,uniqueFirst,uniqueSecond])assert.equal(await page.locator(`.session-node-content a[href*="${session.sessionId}"]`).count(),1);
-    assert.equal(await page.getByRole('link',{name:'打开会话查看快照 初稿快照'}).getAttribute('href'),`?project-session=${encodeURIComponent(first.sessionId)}`);
+    assert.equal(await page.getByRole('link',{name:/^预览快照 初稿快照/}).getAttribute('href'),`?project-session=${encodeURIComponent(first.sessionId)}&checkpoint=${encodeURIComponent(snapshot.id)}`);
     const ancestry=async session=>page.locator(`.session-node-content a[href*="${session.sessionId}"]`).evaluate(a=>({container:a.closest('.session-node').parentElement.className,checkpoint:a.closest('.checkpoint-node')?.querySelector('strong')?.textContent}));
     assert.equal((await ancestry(first)).container,'session-roots');assert.equal((await ancestry(second)).container,'session-roots');
     assert.equal((await ancestry(orphan)).container,'session-roots');
@@ -74,7 +74,8 @@ async function main(){
     await page.reload();await page.getByRole('heading',{name:'项目会话'}).waitFor();
     assert.ok((await groupA.locator(':scope > summary').innerText()).includes(`${localSecond}.111`));
     await groupA.locator(':scope > summary').click();
-    await page.getByRole('link',{name:'打开会话查看快照 初稿快照'}).click();await page.locator('.workbench').waitFor();
+    await page.getByRole('link',{name:/^预览快照 初稿快照/}).click();await page.locator('.workbench').waitFor();
+    await page.getByRole('heading',{name:'快照预览（只读）'}).waitFor();assert.match(await page.locator('.checkpoint-restoration').innerText(),/初稿快照/);
     assert.equal(new URL(page.url()).searchParams.get('project-session'),first.sessionId);
     for(const session of [first,second,other,legacy,legacy2,orphan,equalProject,fork,later,laterDistinct,sameProjectLater,uniqueFirst,uniqueSecond]){
       await page.goto(address);const group=page.locator('.project-group').filter({has:page.locator(`a[href*="${session.sessionId}"]`)});await group.locator(':scope > summary').click();
