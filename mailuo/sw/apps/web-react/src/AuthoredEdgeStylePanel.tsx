@@ -30,8 +30,7 @@ export interface AuthoredEdgeStylePanelProps {
   relationTypeName?:(typeId:string)=>string;
   relationFieldName?:(typeId:string,fieldId:string)=>string;
   /** Persist the complete ordered batch atomically; reject to keep the draft open. */
-  onSave:(operations:readonly EdgeStylePanelOperation[],expected:EdgeStyleSaveContext)=>Promise<void>;
-  onLive?:(operation:EdgeStylePanelOperation,groupId:string,cancel:boolean,baseline:ViewDefinition,anchor:LiveStyleAnchor)=>Promise<void>;
+  onLive:(operation:EdgeStylePanelOperation,groupId:string,cancel:boolean,baseline:ViewDefinition,anchor:LiveStyleAnchor)=>Promise<void>;
   onRaw?:(operation:ViewStyleSetOperation,groupId:string,baseline:ViewDefinition,anchor:LiveStyleAnchor,raw:string,composing:boolean)=>void;
   requestedScope?:{scope:EdgePanelScope;ruleId?:string;nonce:string};
   outcomePending?:boolean;
@@ -145,36 +144,35 @@ function PropertyEditor({property,override,inherited,roles,roleLabel,dirty,onDir
   </>;
 }
 
-export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,sessionKey,inputDrafts,recordName,relationName,roleName,relationTypeName,relationFieldName,onSave,onLive,onRaw,requestedScope,outcomePending,onClose,canUndo,canRedo,onHistory,onDraftChange}:AuthoredEdgeStylePanelProps){
+export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,sessionKey,inputDrafts,recordName,relationName,roleName,relationTypeName,relationFieldName,onLive,onRaw,requestedScope,outcomePending,onClose,canUndo,canRedo,onHistory,onDraftChange}:AuthoredEdgeStylePanelProps){
   const signature=JSON.stringify([view,snapshot.revision,selection.displayId,selection.branchId??null]);
-  const [origin,setOrigin]=useState(signature),[anchor,setAnchor]=useState(()=>structuredClone(selection));
-  const [originToken,setOriginToken]=useState(workspaceToken);
+  const [anchor,setAnchor]=useState(()=>structuredClone(selection));
   const [anchorScope,setAnchorScope]=useState(()=>JSON.stringify([sessionKey,view.id]));
-  const [draft,setDraft]=useState(()=>structuredClone(view)),[pending,setPending]=useState<EdgeStylePanelOperation[]>([]);
+  const [draft,setDraft]=useState(()=>structuredClone(view));
   const [draftSnapshot,setDraftSnapshot]=useState(()=>structuredClone(snapshot));
   const [dirtyInputs,setDirtyInputs]=useState<Partial<Record<EdgeStyleProperty,boolean>>>({});
   const [scope,setScope]=useState<EdgePanelScope>(()=>selection.branchId?'branch':'display'),[ruleId,setRuleId]=useState('');
   useEffect(()=>{if(requestedScope){setScope(requestedScope.scope);setRuleId(requestedScope.ruleId??'');}},[requestedScope?.nonce]);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   useEffect(()=>{if(!outcomePending)setError(previous=>/^操作(?:结果尚未确认|已提交)/.test(previous)?'':previous);},[outcomePending]);
-  const dirty=Object.values(dirtyInputs).some(Boolean),hasDraft=pending.length>0||dirty;
+  const dirty=Object.values(dirtyInputs).some(Boolean),hasDraft=dirty;
   useEffect(()=>{onDraftChange?.(hasDraft);return ()=>onDraftChange?.(false);},[hasDraft,onDraftChange]);
-  const stale=onLive?(anchor.displayId!==selection.displayId||anchor.branchId!==selection.branchId||anchorScope!==JSON.stringify([sessionKey,view.id])):(signature!==origin||workspaceToken!==originToken);
+  const stale=anchor.displayId!==selection.displayId||anchor.branchId!==selection.branchId||anchorScope!==JSON.stringify([sessionKey,view.id]);
   useEffect(()=>{
     if(stale&&!hasDraft&&!busy){
-      setOrigin(signature);setOriginToken(workspaceToken);setAnchorScope(JSON.stringify([sessionKey,view.id]));setAnchor(structuredClone(selection));setDraft(structuredClone(view));setDraftSnapshot(structuredClone(snapshot));
+      setAnchorScope(JSON.stringify([sessionKey,view.id]));setAnchor(structuredClone(selection));setDraft(structuredClone(view));setDraftSnapshot(structuredClone(snapshot));
       setScope(selection.branchId?'branch':'display');setRuleId('');setError('');
     }
   },[stale,hasDraft,busy,signature,selection,view,workspaceToken,snapshot]);
-  useEffect(()=>{if(onLive&&!stale){setOrigin(signature);setDraft(structuredClone(view));setDraftSnapshot(structuredClone(snapshot));}},[signature,workspaceToken]);
+  useEffect(()=>{if(!stale){setDraft(structuredClone(view));setDraftSnapshot(structuredClone(snapshot));}},[signature,workspaceToken]);
   const first=useMemo(()=>buildEdgePanelModel(draft,draftSnapshot,anchor,scope,ruleId),[draft,draftSnapshot,anchor,scope,ruleId]);
   const chosenRule=first.status==='ready'?(first.rules.find(rule=>rule.id===ruleId)?.id??first.rules[0]?.id):undefined;
   const model=useMemo(()=>scope==='rule'&&chosenRule!==ruleId?
     buildEdgePanelModel(draft,draftSnapshot,anchor,scope,chosenRule):first,[scope,chosenRule,ruleId,draft,draftSnapshot,anchor,first]);
 
   const reload=()=>{
-    setOrigin(signature);setOriginToken(workspaceToken);setAnchorScope(JSON.stringify([sessionKey,view.id]));setAnchor(structuredClone(selection));setDraft(structuredClone(view));
-    setDraftSnapshot(structuredClone(snapshot));setPending([]);setDirtyInputs({});
+    setAnchorScope(JSON.stringify([sessionKey,view.id]));setAnchor(structuredClone(selection));setDraft(structuredClone(view));
+    setDraftSnapshot(structuredClone(snapshot));setDirtyInputs({});
     setScope(selection.branchId?'branch':'display');setRuleId('');setError('');
   };
   const stage=(property:EdgeStyleProperty,value?:unknown,clear=false,group:string=crypto.randomUUID(),cancel=false,raw?:string)=>{
@@ -185,19 +183,11 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
         ?{type:'view.style.clear',viewId:draft.id,kind:'edge',target:model.target,property}
         :{type:'view.style.set',viewId:draft.id,kind:'edge',target:model.target,property,value};
       const key=JSON.stringify([sessionKey,view.id,model.target,property]);if(raw!==undefined)inputDrafts?.delete(key);
-      setDraft(onLive&&cancel?structuredClone(view):{...draft,authoredStyles:config});if(onLive)void onLive(operation,group,cancel,draft,{kind:'edge',...anchor}).catch(cause=>{if(raw!==undefined&&!inputDrafts?.has(key))inputDrafts?.set(key,raw);setError(projectEditFailureMessage(cause,`样式尚未生效：${String(cause)}`));});else setPending(previous=>[...previous,operation]);setError('');
+      setDraft(cancel?structuredClone(view):{...draft,authoredStyles:config});void onLive(operation,group,cancel,draft,{kind:'edge',...anchor}).catch(cause=>{if(raw!==undefined&&!inputDrafts?.has(key))inputDrafts?.set(key,raw);setError(projectEditFailureMessage(cause,`样式尚未生效：${String(cause)}`));});setError('');
       return true;
     }catch(cause){setError(`无法暂存样式：${String(cause)}`);return false;}
   };
   const markDirty=(property:EdgeStyleProperty,value:boolean)=>setDirtyInputs(previous=>({...previous,[property]:value}));
-  const save=async()=>{
-    if(!pending.length||dirty||stale||busy)return;
-    setBusy(true);setError('');
-    try{await onSave(pending,{expectedView:structuredClone(view),expectedGraphRevision:snapshot.revision,
-      expectedSelection:structuredClone(anchor),expectedWorkspaceToken:workspaceToken});onClose();}
-    catch(cause){setError(projectEditFailureMessage(cause,`保存失败：${String(cause)}`));}
-    finally{setBusy(false);}
-  };
   const history=async(direction:'undo'|'redo')=>{
     if(!onHistory||busy||stale||hasDraft)return;
     setBusy(true);setError('');
@@ -268,7 +258,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
         {!model.target&&<p className="help">当前范围没有可编辑的目标。</p>}
         {model.target&&EDGE_PANEL_PROPERTIES.map(property=>{
           const override=model.override[property],hasOverride=Object.hasOwn(model.override,property);
-          const key=onLive?JSON.stringify([model.target,property]):JSON.stringify([model.target,property,override??null,model.inherited?.style[property]??null]);
+          const key=JSON.stringify([model.target,property]);
           return <fieldset className="layer-editor-group" key={key} aria-label={`${TITLES[property]}属性`}>
             <legend>{TITLES[property]}</legend>
             <p className="help">本范围：{hasOverride?formatValue(property,override,roleLabel,fieldLabel):'未设置'}</p>
@@ -277,7 +267,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
             {property==='color'&&model.effective.style.lightness!==undefined&&<p className="help">明度调整后：
               {model.effective.effectiveColor??colorAtLightness(visualTokens.color.edge.context,model.effective.style.lightness)}</p>}
             <PropertyEditor property={property} override={override} inherited={model.inherited?.style[property]}
-              roles={roles} roleLabel={roleWithPeople} dirty={!!dirtyInputs[property]} live={!!onLive} inputDrafts={inputDrafts} draftKey={JSON.stringify([sessionKey,view.id,model.target,property])}
+              roles={roles} roleLabel={roleWithPeople} dirty={!!dirtyInputs[property]} live inputDrafts={inputDrafts} draftKey={JSON.stringify([sessionKey,view.id,model.target,property])}
               onDirty={value=>markDirty(property,value)} onRaw={(raw,group,composing)=>onRaw?.({type:'view.style.set',viewId:draft.id,kind:'edge',target:model.target!,property,value:undefined},group,draft,{kind:'edge',...anchor},raw,composing)} onSet={(value,group,cancel,raw)=>stage(property,value,false,group,cancel,raw)}/>{' '}
             <button type="button" className="zoom-chip" aria-label={`清除${TITLES[property]}`}
               disabled={!hasOverride} onClick={()=>{if(stage(property,undefined,true))markDirty(property,false);}}>清除</button>
@@ -285,9 +275,7 @@ export function AuthoredEdgeStylePanel({view,snapshot,selection,workspaceToken,s
         })}
       </fieldset>
       <div style={{position:'sticky',bottom:0,background:'#1a2630',borderTop:'1px solid #394752',padding:'0 0 8px'}}>
-        {(!onLive||pending.length>0)&&<button type="button" className="primary" disabled={busy||stale||dirty||!pending.length} onClick={()=>void save()}>保存样式</button>}{' '}
         <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
-        {pending.length>0&&<span className="help"> {pending.length} 项待保存</span>}
         {dirty&&<p className="help">请先设置或恢复正在编辑的属性。</p>}
         {onHistory&&<div>
           <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canUndo} onClick={()=>void history('undo')}>撤销上一步</button>{' '}

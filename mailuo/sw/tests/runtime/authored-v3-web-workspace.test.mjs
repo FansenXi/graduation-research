@@ -11,11 +11,11 @@ import {prepareAnyWorkspaceBatch} from '../../tools/workspace-batch.mjs';
 import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
 
 globalThis.location={search:'?workspace=test'};
-const entry=fileURLToPath(new URL('../../apps/web-react/src/workspace.ts',import.meta.url));
+const entry=fileURLToPath(new URL('../fixtures/retired-browser-workspace/workspace.ts',import.meta.url));
 const bundle=await build({entryPoints:[entry],bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
 const moduleDir=await mkdtemp(join(tmpdir(),'mailuo-v3-web-')),moduleFile=join(moduleDir,'workspace.mjs');
 await writeFile(moduleFile,bundle.outputFiles[0].contents,{flag:'wx'});
-const citationBundle=await build({entryPoints:[fileURLToPath(new URL('../../apps/web-react/src/citation-workspace.ts',import.meta.url))],
+const citationBundle=await build({entryPoints:[fileURLToPath(new URL('../fixtures/retired-browser-workspace/citation-workspace.ts',import.meta.url))],
   bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
 const citationFile=join(moduleDir,'citation-workspace.mjs');await writeFile(citationFile,citationBundle.outputFiles[0].contents,{flag:'wx'});
 test.after(async()=>cleanup(moduleDir));

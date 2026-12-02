@@ -1,5 +1,5 @@
-import type {AuthoredLabelStage,AuthoredNodeStyle,RecordEntity,TypeDefinition,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {applyAuthoredNodeRuleEdit,applyAuthoredStyleEdit,inspectAuthoredDisplay,inspectAuthoredStyles,type AuthoredStyleEdit} from '../../../packages/view-engine/src/index.js';
+import type {AuthoredLabelStage,AuthoredNodeStyle,RecordEntity,TypeDefinition,ViewDefinition} from '../../core-model/src/index.js';
+import {applyAuthoredNodeRuleEdit,applyAuthoredStyleEdit,inspectAuthoredDisplay,inspectAuthoredStyles,type AuthoredStyleEdit} from '../../view-engine/src/index.js';
 
 export interface SchemaStyleImpact {viewId:string;viewName:string;fieldId:string;kind:'rule'|'label';location:string;scope:'type'|'shared'|'display';}
 

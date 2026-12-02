@@ -1,12 +1,10 @@
 import {useState,type ChangeEvent} from 'react';
-import {WorkspaceEditor} from '../../../packages/command-engine/src/index.js';
-import {planInstanceImport,type InstanceImportPlan} from '../../../packages/workspace-commands/src/index.js';
+import type {ProjectInstanceImportPreview} from './project-service.js';
 
-export interface InstanceImportBaseline {key:string;workspace:unknown;}
-export function InstanceImportPanel({editor,onCapture,onImport}:{editor:WorkspaceEditor;
-  onCapture:(editor:WorkspaceEditor)=>Promise<InstanceImportBaseline>;
-  onImport:(editor:WorkspaceEditor,plan:InstanceImportPlan,content:unknown,baseline:InstanceImportBaseline)=>Promise<void>}){
-  const [pending,setDraft]=useState<{editor:WorkspaceEditor;name:string;file:File;text:string;content:unknown;plan:InstanceImportPlan;baseline:InstanceImportBaseline}>();
+export function InstanceImportPanel({onPreview,onImport}:{
+  onPreview:(content:unknown)=>Promise<ProjectInstanceImportPreview>;
+  onImport:(plan:ProjectInstanceImportPreview)=>Promise<void>}){
+  const [pending,setDraft]=useState<{name:string;file:File;text:string;plan:ProjectInstanceImportPreview}>();
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   async function choose(event:ChangeEvent<HTMLInputElement>){
@@ -15,9 +13,9 @@ export function InstanceImportPanel({editor,onCapture,onImport}:{editor:Workspac
     setDraft(undefined);setError('');setBusy(true);
     try{
       const text=await file.text(),content:unknown=JSON.parse(text);
-      const baseline=await onCapture(editor),plan=planInstanceImport(editor,content);
+      const plan=await onPreview(content);
       if(await file.text()!==text)throw Error('源文件已变化，请重新预览实例导入');
-      setDraft({editor,name:file.name,file,text,content,plan,baseline});
+      setDraft({name:file.name,file,text,plan});
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
     finally{setBusy(false);}
   }
@@ -26,7 +24,7 @@ export function InstanceImportPanel({editor,onCapture,onImport}:{editor:Workspac
     setBusy(true);setError('');
     try{
       if(await pending.file.text()!==pending.text)throw Error('源文件已变化，请重新预览实例导入');
-      await onImport(pending.editor,pending.plan,pending.content,pending.baseline);
+      await onImport(pending.plan);
       setDraft(undefined);
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
     finally{setBusy(false);}

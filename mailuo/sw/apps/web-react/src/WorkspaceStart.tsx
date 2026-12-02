@@ -1,15 +1,11 @@
 import {useEffect,useRef,useState,type ChangeEvent} from 'react';
-import {listSavedWorkspaces,newWorkspaceEntry,resumeWorkspaceHref,workspaceNameFromFile,type SavedWorkspaceLink} from './workspace';
-import {disambiguateOptions} from './ReferenceSelect';
-import {ProjectService} from './project-service';
-import {prepareWorkspaceFileImport} from './import-workspace-file';
 import {openFailure} from './ProjectFileControls';
 import type {ProjectPickerHandle} from './project-file-adapter';
+import {ProjectClient,type RemoteProjectListing} from './project-client';
 
 type Picker=(options:{types:{description:string;accept:Record<string,string[]>}[];multiple:false})=>Promise<ProjectPickerHandle[]>;
-export function WorkspaceStart({onOpenProject}:{onOpenProject:(file:File,handle?:ProjectPickerHandle)=>Promise<void>}){
-  const [resume,setResume]=useState<string>();
-  const [saved,setSaved]=useState<SavedWorkspaceLink[]>([]);
+export function WorkspaceStart({onOpenProject,onNewProject,onImportWorkspace}:{onOpenProject:(file:File,handle?:ProjectPickerHandle)=>Promise<void>;onNewProject:()=>Promise<void>;onImportWorkspace:(file:File)=>Promise<void>}){
+  const [sessions,setSessions]=useState<RemoteProjectListing[]>([]);
   const [busy,setBusy]=useState(false);
   const [pickerFailed,setPickerFailed]=useState(false);
   const [pendingFile,setPendingFile]=useState<File>();
@@ -18,10 +14,8 @@ export function WorkspaceStart({onOpenProject}:{onOpenProject:(file:File,handle?
   const projectInput=useRef<HTMLInputElement>(null),busyRef=useRef(false);
   useEffect(()=>{
     let active=true;
-    void Promise.all([resumeWorkspaceHref(),listSavedWorkspaces()]).then(([href,links])=>{
-      if(active){setResume(href);setSaved(links);}
-    }).catch(cause=>{
-      if(active)setError({message:'暂时无法读取本地工作区。',detail:String(cause)});
+    void ProjectClient.list().then(items=>{if(active)setSessions(items);}).catch(cause=>{
+      if(active)setError({message:'本机项目服务暂时不可用。',detail:String(cause)});
     });
     return ()=>{active=false;};
   },[]);
@@ -61,13 +55,7 @@ export function WorkspaceStart({onOpenProject}:{onOpenProject:(file:File,handle?
     setBusy(true);
     setError(undefined);
     try{
-      const entry=newWorkspaceEntry();
-      const {workspace,projectBytes}=await prepareWorkspaceFileImport(file,entry.id);
-      await ProjectService.createImportedWorkspace(entry.id,workspace,projectBytes,workspaceNameFromFile(file.name));
-      if(!projectBytes){
-        try{localStorage.setItem('mailuo.recent-workspace.v1',entry.id);}catch{/* cache already committed */}
-      }
-      window.location.assign(entry.href);
+      await onImportWorkspace(file);
     }catch(cause){
       const detail=cause instanceof Error?cause.message:String(cause);
       const message=cause instanceof SyntaxError?'文件内的 JSON 无法解析。':
@@ -83,7 +71,7 @@ export function WorkspaceStart({onOpenProject}:{onOpenProject:(file:File,handle?
       <h1>脉络</h1>
       <div className="workspace-start-actions">
         <button className="primary" type="button" disabled={busy}
-          onClick={()=>window.location.assign(newWorkspaceEntry().href)}>新建工作区</button>
+          onClick={()=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);void onNewProject().catch(cause=>setError({message:'无法新建项目。',detail:String(cause)})).finally(()=>{busyRef.current=false;setBusy(false);});}}>新建工作区</button>
         <button type="button" disabled={busy} onClick={pickProject}>打开项目</button>
         {pickerFailed&&<button type="button" disabled={busy} onClick={()=>projectInput.current?.click()}>选择项目文件</button>}
         <input className="sr-only" ref={projectInput} tabIndex={-1} type="file" accept=".mlproj" onChange={selectProjectFile}/>
@@ -92,17 +80,14 @@ export function WorkspaceStart({onOpenProject}:{onOpenProject:(file:File,handle?
         <input className="sr-only" ref={fileInput} tabIndex={-1} type="file" accept=".json,.zip" onChange={selectImportFile}/>
       </div>
       <p>打开项目文件，或导入工作区 JSON、ZIP 和类型 Schema。</p>
+      {!!sessions.length&&!busy&&<section className="saved-workspaces" aria-label="项目会话">
+        <h2>项目会话</h2><ul>{sessions.map(item=><li key={item.sessionId}>{item.error?<span>{item.error}</span>:
+          <a href={`?project-session=${encodeURIComponent(item.sessionId)}`}>{item.name||'未命名项目'}</a>}</li>)}</ul>
+      </section>}
       {pendingFile&&<section role="dialog" aria-label="导入工作区副本">
         <p>导入「{pendingFile.name}」时会创建独立副本，原文件不会修改。</p>
         <button type="button" onClick={()=>void importFile()}>导入副本</button>
         <button type="button" onClick={()=>setPendingFile(undefined)}>取消</button>
-      </section>}
-      {resume&&!busy&&<a href={resume}>继续上次的工作区</a>}
-      {!!saved.length&&!busy&&<section className="saved-workspaces" aria-label="已保存的工作区">
-        <h2>已保存的工作区</h2>
-        <ul>{disambiguateOptions(saved.map(item=>({id:item.href,label:item.name,
-          context:item.savedAt?new Date(item.savedAt).toLocaleString('zh-CN',{hour12:false}):undefined}))).map(item=>
-          <li key={item.id}><a href={item.id}>{item.label}</a></li>)}</ul>
       </section>}
       {busy&&<p role="status">正在准备项目</p>}
       {error&&<><p role="alert">{error.message}</p><details><summary>错误详情</summary><p>{error.detail}</p></details></>}

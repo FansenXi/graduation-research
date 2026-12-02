@@ -9,7 +9,7 @@ import {planSelectedLayerCopy,stageLayerAuthoring,stageSelectedLayerCopy} from '
 import {planCanvasNodeCreation} from '../../dist/workspace-commands/src/canvas-node-create.js';
 
 globalThis.location={search:'?workspace=test'};
-const bundle=await build({entryPoints:[fileURLToPath(new URL('../../apps/web-react/src/workspace.ts',import.meta.url))],
+const bundle=await build({entryPoints:[fileURLToPath(new URL('../fixtures/retired-browser-workspace/workspace.ts',import.meta.url))],
   bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
 const workspace=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));

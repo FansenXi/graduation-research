@@ -2,7 +2,6 @@ import {defineConfig} from 'vite';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const dir=path.dirname(fileURLToPath(import.meta.url));
-const store=process.env.MAILUO_SHARED_WORKSPACE;
 // Research files remain on disk but are not product routes or public assets.
 function productRoutes(){
   const guard=(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:()=>void)=>{
@@ -28,9 +27,9 @@ function productRoutes(){
   return {name:'product-routes',configureServer(server:import('vite').ViteDevServer){server.middlewares.use(guard);},
     configurePreviewServer(server:import('vite').PreviewServer){server.middlewares.use(guard);}};
 }
-export default defineConfig(async()=>({
+export default defineConfig({
   publicDir:false,
-  plugins:[productRoutes(),...(store?[(await import(new URL('../../tools/workspace-store-http.mjs',import.meta.url).href)).workspaceStorePlugin(path.resolve(store))]:[])],
+  plugins:[productRoutes()],
   server:{
     fs:{allow:[path.resolve(dir,'../..')]},
     port:5173,
@@ -54,4 +53,4 @@ export default defineConfig(async()=>({
       input:path.resolve(dir,'index.html'),
     },
   },
-}));
+});

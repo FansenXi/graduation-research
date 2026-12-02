@@ -4,20 +4,36 @@ const plans = {
   cut: 'Cut',
   deletion: 'Deletion',
   participants: 'Participants',
-  'layer-creation': 'LayerCreation',
+  'canvas-node': 'CanvasNode',
+  'layer-action': 'LayerAction',
+  'record-creation': 'RecordCreation',
+  'relation-creation': 'RelationCreation',
+  'position-offset': 'PositionOffset',
+  'schema-migration': 'SchemaMigration',
   'instance-import': 'InstanceImport',
   'live-style': 'LiveStyle',
   context: 'Context',
+  'field-intent': 'FieldIntent',
+  'source-authoring': 'SourceAuthoring',
   'canvas-link': 'CanvasLink',
   'relation-reference': 'RelationReference',
   fusion: 'Fusion',
 };
 
 export const planKinds = Object.freeze(Object.keys(plans));
+const receiptAliases = {copy:'copy-selection-intent',cut:'cut-paste-intent',participants:'relation-participants-intent','field-intent':'field-intent'};
+export const plannedReceiptKinds = Object.freeze({
+  ...Object.fromEntries(planKinds.map(kind=>[kind,receiptAliases[kind]??`${kind}-intent`])),
+  canvas:'canvas-link-intent',
+});
 export const projectPostOperations = Object.freeze({
   preview: 'preview',
   commit: 'commit',
   'mark-cut': 'markCut',
+  'preview-view-action': 'previewViewAction',
+  'preview-initial-layer': 'previewInitialLayer',
+  'schema-impact': 'schemaImpact',
+  'relation-candidates': 'relationCandidates',
   ...Object.fromEntries(Object.entries(plans).flatMap(([kind, method]) => [
     ['preview-' + kind, 'preview' + method], ['commit-' + kind, 'commit' + method],
   ])),

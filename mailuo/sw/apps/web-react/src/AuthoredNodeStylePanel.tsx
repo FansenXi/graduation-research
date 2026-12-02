@@ -15,8 +15,8 @@ export interface NodeStyleSaveContext {
 }
 export interface AuthoredNodeStylePanelProps {
   view:ViewDefinition;snapshot:GraphSnapshot;schema:DomainSchema;nodeDisplayId:string;workspaceToken:object;sessionKey?:string;
-  recordName:(id:string)=>string;sourceName:(id:string)=>string;onSave:(operations:readonly NodeStyleOperation[],expected:NodeStyleSaveContext)=>Promise<void>;
-  onLive?:(operation:NodeStyleOperation,groupId:string,cancel:boolean,baseline:ViewDefinition,anchor:LiveStyleAnchor,effectiveBefore?:unknown)=>Promise<void>;
+  recordName:(id:string)=>string;sourceName:(id:string)=>string;
+  onLive:(operation:NodeStyleOperation,groupId:string,cancel:boolean,baseline:ViewDefinition,anchor:LiveStyleAnchor,effectiveBefore?:unknown)=>Promise<void>;
   onRaw?:(operation:ViewStyleSetOperation,groupId:string,baseline:ViewDefinition,anchor:LiveStyleAnchor,raw:string,composing:boolean,effectiveBefore?:unknown)=>void;
   requestedScope?:{scope:NodePanelScope;ruleId?:string;nonce:string};
   outcomePending?:boolean;
@@ -104,26 +104,26 @@ function LabelEditor({stage,value,fields,dirty,onDirty,onSet,onRaw,live}:{stage:
   </div>;
 }
 
-export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,workspaceToken,sessionKey,recordName,sourceName,onSave,onLive,onRaw,requestedScope,outcomePending,canUndo,canRedo,onHistory,onDraftChange,onClose}:AuthoredNodeStylePanelProps){
+export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,workspaceToken,sessionKey,recordName,sourceName,onLive,onRaw,requestedScope,outcomePending,canUndo,canRedo,onHistory,onDraftChange,onClose}:AuthoredNodeStylePanelProps){
   const signature=JSON.stringify([view,snapshot.revision,nodeDisplayId]);
-  const [origin,setOrigin]=useState(signature),[originToken,setOriginToken]=useState(workspaceToken),[anchor,setAnchor]=useState(nodeDisplayId);
+  const [anchor,setAnchor]=useState(nodeDisplayId);
   const [anchorScope,setAnchorScope]=useState(()=>JSON.stringify([sessionKey,view.id]));
   const [draft,setDraft]=useState(()=>structuredClone(view)),[graph,setGraph]=useState(()=>structuredClone(snapshot));
-  const [draftSchema,setDraftSchema]=useState(()=>structuredClone(schema)),[pending,setPending]=useState<NodeStyleOperation[]>([]);
+  const [draftSchema,setDraftSchema]=useState(()=>structuredClone(schema));
   const [scope,setScope]=useState<NodePanelScope>('node-display'),[ruleId,setRuleId]=useState('');
   useEffect(()=>{if(requestedScope){setScope(requestedScope.scope);setRuleId(requestedScope.ruleId??'');}},[requestedScope?.nonce]);
   const [dirtyInputs,setDirtyInputs]=useState<Record<string,boolean>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('');
   useEffect(()=>{if(!outcomePending)setError(previous=>/^操作(?:结果尚未确认|已提交)/.test(previous)?'':previous);},[outcomePending]);
   const [ruleMode,setRuleMode]=useState('type'),[ruleField,setRuleField]=useState('');
-  const dirty=Object.values(dirtyInputs).some(Boolean),hasDraft=dirty||pending.length>0,stale=onLive?anchor!==nodeDisplayId||anchorScope!==JSON.stringify([sessionKey,view.id]):origin!==signature||originToken!==workspaceToken;
+  const dirty=Object.values(dirtyInputs).some(Boolean),hasDraft=dirty,stale=anchor!==nodeDisplayId||anchorScope!==JSON.stringify([sessionKey,view.id]);
   useEffect(()=>{onDraftChange?.(hasDraft);return ()=>onDraftChange?.(false);},[hasDraft,onDraftChange]);
   const reset=()=>{
-    setOrigin(signature);setOriginToken(workspaceToken);setAnchorScope(JSON.stringify([sessionKey,view.id]));setAnchor(nodeDisplayId);setDraft(structuredClone(view));
-    setGraph(structuredClone(snapshot));setDraftSchema(structuredClone(schema));setPending([]);setDirtyInputs({});
+    setAnchorScope(JSON.stringify([sessionKey,view.id]));setAnchor(nodeDisplayId);setDraft(structuredClone(view));
+    setGraph(structuredClone(snapshot));setDraftSchema(structuredClone(schema));setDirtyInputs({});
     setScope('node-display');setRuleId('');setRuleMode('type');setRuleField('');setError('');
   };
   useEffect(()=>{if(stale&&!hasDraft&&!busy)reset();},[stale,hasDraft,busy,signature,workspaceToken]);
-  useEffect(()=>{if(onLive&&!stale){setOrigin(signature);setOriginToken(workspaceToken);setDraft(structuredClone(view));setGraph(structuredClone(snapshot));setDraftSchema(structuredClone(schema));}},[signature,workspaceToken,nodeDisplayId,sessionKey]);
+  useEffect(()=>{if(!stale){setDraft(structuredClone(view));setGraph(structuredClone(snapshot));setDraftSchema(structuredClone(schema));}},[signature,workspaceToken,nodeDisplayId,sessionKey]);
   const first=useMemo(()=>buildNodePanelModel(draft,graph,draftSchema,anchor,scope,ruleId),[draft,graph,draftSchema,anchor,scope,ruleId]);
   const selectedRule=first.status==='ready'?(first.rules.find(rule=>rule.id===ruleId)?.id??first.rules[0]?.id):undefined;
   const model=useMemo(()=>scope==='rule'&&selectedRule!==ruleId?buildNodePanelModel(draft,graph,draftSchema,anchor,scope,selectedRule):first,
@@ -135,17 +135,9 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
       const config=applyAuthoredStyleEdit(draft,{kind:'node',target:model.target,property,...(clear?{clear:true}:{value})});
       const op:NodeStyleOperation=clear?{type:'view.style.clear',viewId:draft.id,kind:'node',target:model.target,property}:
         {type:'view.style.set',viewId:draft.id,kind:'node',target:model.target,property,value};
-      setDraft(onLive&&cancel?structuredClone(view):{...draft,authoredStyles:config});
-      if(onLive)void onLive(op,group,cancel,draft,{kind:'node',nodeDisplayId:anchor},effectiveBefore).catch(cause=>setError(projectEditFailureMessage(cause,`样式尚未生效：${String(cause)}`)));
-      else setPending(previous=>[...previous,op]);setError('');return true;
+      setDraft(cancel?structuredClone(view):{...draft,authoredStyles:config});
+      void onLive(op,group,cancel,draft,{kind:'node',nodeDisplayId:anchor},effectiveBefore).catch(cause=>setError(projectEditFailureMessage(cause,`样式尚未生效：${String(cause)}`)));setError('');return true;
     }catch(cause){setError(`无法暂存样式：${String(cause)}`);return false;}
-  };
-  const save=async()=>{
-    if(!pending.length||dirty||busy||stale)return;
-    setBusy(true);setError('');
-    try{await onSave(pending,{expectedView:structuredClone(view),expectedGraphRevision:snapshot.revision,
-      expectedNodeDisplayId:anchor,expectedWorkspaceToken:workspaceToken});onClose();}
-    catch(cause){setError(projectEditFailureMessage(cause,`保存失败：${String(cause)}`));}finally{setBusy(false);}
   };
   const history=async(direction:'undo'|'redo')=>{
     if(hasDraft||busy||stale)return;setBusy(true);setError('');
@@ -211,7 +203,7 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
       try{
         const config=applyAuthoredNodeRuleEdit(draft,{action:'set',ruleId:id,priority,match});
         const op:ViewNodeRuleSetOperation={type:'view.style.rule.set',viewId:draft.id,kind:'node',ruleId:id,priority,match};
-        setDraft({...draft,authoredStyles:config});if(onLive)void onLive(op,crypto.randomUUID(),false,draft,{kind:'node',nodeDisplayId:anchor}).catch(cause=>setError(projectEditFailureMessage(cause,`规则尚未生效：${String(cause)}`)));else setPending(previous=>[...previous,op]);setRuleId(id);mark('rule',false);setError('');
+        setDraft({...draft,authoredStyles:config});void onLive(op,crypto.randomUUID(),false,draft,{kind:'node',nodeDisplayId:anchor}).catch(cause=>setError(projectEditFailureMessage(cause,`规则尚未生效：${String(cause)}`)));setRuleId(id);mark('rule',false);setError('');
       }catch(cause){setError(`无法创建规则：${String(cause)}`);}
     };
     content=<>
@@ -231,7 +223,7 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
             if(dirty){setError('请先设置或恢复正在编辑的内容');return;}
             try{const op:ViewNodeRuleRemoveOperation={type:'view.style.rule.remove',viewId:draft.id,kind:'node',ruleId:selectedRule};
               const config=applyAuthoredNodeRuleEdit(draft,{action:'remove',ruleId:selectedRule});setDraft({...draft,authoredStyles:config});setRuleId('');
-              if(onLive)void onLive(op,crypto.randomUUID(),false,draft,{kind:'node',nodeDisplayId:anchor}).catch(cause=>setError(projectEditFailureMessage(cause,`规则尚未生效：${String(cause)}`)));else setPending(previous=>[...previous,op]);
+              void onLive(op,crypto.randomUUID(),false,draft,{kind:'node',nodeDisplayId:anchor}).catch(cause=>setError(projectEditFailureMessage(cause,`规则尚未生效：${String(cause)}`)));
             }catch(cause){setError(`无法删除规则：${String(cause)}`);}
           }}>删除规则</button>}
           <details><summary>创建规则</summary>
@@ -254,25 +246,23 @@ export function AuthoredNodeStylePanel({view,snapshot,schema,nodeDisplayId,works
           const inheritedProperty=property.startsWith('labels.')&&inherited?.label?.sourceStage
             ?`labels.${inherited.label.sourceStage}` as NodeStyleProperty:property;
           const inheritedValue=nodeOverride(inherited?.style??{},inheritedProperty);
-          const key=onLive?JSON.stringify([model.target,property]):JSON.stringify([model.target,property,current??null,inheritedValue??null]);
+          const key=JSON.stringify([model.target,property]);
           return <fieldset className="layer-editor-group" aria-label={`${titles[property]}属性`} key={key}>
             <legend>{titles[property]}</legend>
             <p className="help">本范围：{has?(property.startsWith('labels.')?'已设置':property==='shape'?shapes[String(current)]:String(current)):'未设置'}</p>
             <p className="help">继承：{shown(inherited,property)}</p>
             <p className="help">当前显示：{shown(effective,property)}</p>
             {property.startsWith('labels.')?<LabelEditor stage={stageName} value={current??inheritedValue}
-              fields={fields} live={!!onLive} dirty={!!dirtyInputs[property]} onDirty={value=>mark(property,value)} onRaw={(value,raw,group,effectiveBefore)=>onRaw?.({type:'view.style.set',viewId:draft.id,kind:'node',target:model.target!,property,value},group,draft,{kind:'node',nodeDisplayId:anchor},raw,true,effectiveBefore)} onSet={(value,group,cancel,effectiveBefore)=>stage(property,value,false,group,cancel,effectiveBefore)}/>:
+              fields={fields} live dirty={!!dirtyInputs[property]} onDirty={value=>mark(property,value)} onRaw={(value,raw,group,effectiveBefore)=>onRaw?.({type:'view.style.set',viewId:draft.id,kind:'node',target:model.target!,property,value},group,draft,{kind:'node',nodeDisplayId:anchor},raw,true,effectiveBefore)} onSet={(value,group,cancel,effectiveBefore)=>stage(property,value,false,group,cancel,effectiveBefore)}/>:
               <SimpleEditor property={property as SimpleProperty} value={current??nodeOverride(inherited?.style??{},property)}
-                live={!!onLive} dirty={!!dirtyInputs[property]} onDirty={value=>mark(property,value)} onSet={value=>stage(property,value)}/>}
+                live dirty={!!dirtyInputs[property]} onDirty={value=>mark(property,value)} onSet={value=>stage(property,value)}/>}
             {' '}<button type="button" className="zoom-chip" disabled={!has} aria-label={`清除${titles[property]}`}
               onClick={()=>{if(stage(property,undefined,true))mark(property,false);}}>清除</button>
           </fieldset>;
         })}
       </fieldset>
       <div style={{position:'sticky',bottom:0,background:'#1a2630',borderTop:'1px solid #394752',padding:'0 0 8px'}}>
-        {(!onLive||pending.length>0)&&<button type="button" className="primary" disabled={busy||stale||dirty||!pending.length} onClick={()=>void save()}>保存节点样式</button>}{' '}
         <button type="button" className="zoom-chip" disabled={busy} onClick={onClose}>取消</button>
-        {pending.length>0&&<span className="help"> {pending.length} 项待保存</span>}
         {dirty&&<p className="help">请先设置或恢复正在编辑的内容。</p>}
         <div><button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canUndo} onClick={()=>void history('undo')}>撤销上一步</button>{' '}
           <button type="button" className="zoom-chip" disabled={busy||stale||hasDraft||!canRedo} onClick={()=>void history('redo')}>重做上一步</button></div>

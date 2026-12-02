@@ -115,6 +115,15 @@ async function readLatest(root){
     return readLatest(root);
   }
   const inspection=await inspectTrustedWorkspaceHistorySession(record.serialized,checkpointReader(record));
+  const externalIds=new Set();
+  if(record.externalReceipts!==undefined&&!Array.isArray(record.externalReceipts))throw Error('invalid external request receipts');
+  for(const item of record.externalReceipts??[]){
+    if(!object(item)||!nonempty(item.requestId)||externalIds.has(item.requestId)||typeof item.digest!=='string'||
+      !/^[a-f0-9]{64}$/.test(item.digest)||!safe(item.committedRevision)||
+      !inspection.receipts.some(receipt=>receipt.requestId===item.requestId&&receipt.committedRevision===item.committedRevision)||
+      inspection.untrustedRequestIds.includes(item.requestId))throw Error('invalid external request receipt');
+    externalIds.add(item.requestId);
+  }
   if(inspection.workspaceId!==record.workspaceId||inspection.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>inspection.revision)||
     inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
   return {record,inspection};
@@ -154,6 +163,9 @@ export function createNodeWorkspaceHistoryStore(directory){
         typeof saved.nextSerialized!=='string'||saved.request?.workspaceId!==saved.workspaceId||saved.request?.requestId!==saved.requestId||
         saved.request?.expectedRevision!==saved.expectedRevision||await digestHistoryRequest(saved.request)!==saved.requestDigest)
         throw Error('invalid history publication request');
+      if(saved.external!==undefined&&(!object(saved.external)||saved.external.requestId!==saved.requestId||
+        typeof saved.external.digest!=='string'||!/^[a-f0-9]{64}$/.test(saved.external.digest)))
+        throw Error('invalid external publication request');
       const unchanged=()=>{if(!isDeepStrictEqual(input,saved))throw Error('history publication changed during validation')};
       for(;;){
         const {record,inspection}=await readLatest(root);
@@ -161,6 +173,8 @@ export function createNodeWorkspaceHistoryStore(directory){
         if(record.workspaceId!==saved.workspaceId)throw Error('history workspace identity mismatch');
         if(record.metadataReceipts.some(item=>item.requestId===saved.requestId))return {status:'request-conflict',currentSerialized:record.serialized};
         const receipt=inspection.receipts.find(item=>item.requestId===saved.requestId);
+        const external=(record.externalReceipts??[]).find(item=>item.requestId===saved.requestId);
+        if(saved.external&&external&&saved.external.digest!==external.digest)return {status:'request-conflict',currentSerialized:record.serialized};
         if(receipt&&inspection.untrustedRequestIds.includes(saved.requestId))return {status:'result-unknown',currentSerialized:record.serialized};
         if(receipt)return receipt.requestDigest===saved.requestDigest?
           {status:'replayed',committedRevision:receipt.committedRevision,currentSerialized:record.serialized}:
@@ -168,7 +182,8 @@ export function createNodeWorkspaceHistoryStore(directory){
         if(inspection.revision!==saved.expectedRevision||inspection.digest!==saved.expectedDigest)return {status:'stale',currentSerialized:record.serialized};
         const checked=await verifyWorkspaceHistoryTransition(record.serialized,saved.nextSerialized,saved.request,checkpointReader(record),saved.focusOwner);
         unchanged();
-        const next={...record,sequence:record.sequence+1,serialized:saved.nextSerialized};
+        const next={...record,sequence:record.sequence+1,serialized:saved.nextSerialized,
+          ...(saved.external?{externalReceipts:[...(record.externalReceipts??[]),{...saved.external,committedRevision:checked.next.revision}]}:{})};
         if(!safe(next.sequence))throw Error('history generation limit reached');
         try{await append(root,next);return {status:'committed',committedRevision:checked.next.revision,currentSerialized:saved.nextSerialized}}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}

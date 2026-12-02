@@ -15,11 +15,14 @@ export type AuthoringLayerListProps={
   selectionCounts?:ReadonlyMap<string,number>;
   contents?:ReadonlyMap<string,AuthoringLayerContent>;
   disabled?:boolean;
+  docked?:boolean;
+  onNode?:(displayId:string,additive:boolean)=>void;
+  onRelation?:(displayId:string)=>void;
 };
 
 /** A controlled layer list. Remount it when switching to another view. */
-export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onReorderLayer,selectionCounts,contents,disabled}:AuthoringLayerListProps){
-  const [listState,setListState]=useState(()=>initialLayerListState(layers.length));
+export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onReorderLayer,selectionCounts,contents,disabled,docked=false,onNode,onRelation}:AuthoringLayerListProps){
+  const [listState,setListState]=useState(()=>initialLayerListState(docked?Math.max(2,layers.length):layers.length));
   const [expandedContents,setExpandedContents]=useState(()=>new Set<string>());
   const panelId=useId();
   useEffect(()=>setListState(previous=>observeLayerCount(previous,layers.length)),[layers.length]);
@@ -79,9 +82,9 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
               </button>
               {expandedContents.has(layer.id)&&<section className="authoring-layer-list__contents" role="region" aria-label={`「${name}」的节点和关系`}>
                 <strong>节点</strong>
-                {contents.get(layer.id)?.nodes.length?<ul>{contents.get(layer.id)!.nodes.map(node=><li key={node.id}>{node.label}</li>)}</ul>:<p>没有节点</p>}
+                {contents.get(layer.id)?.nodes.length?<ul>{contents.get(layer.id)!.nodes.map(node=><li key={node.id}>{onNode?<button type="button" disabled={disabled} onClick={event=>onNode(node.id,event.ctrlKey||event.metaKey)}>{node.label}</button>:node.label}</li>)}</ul>:<p>没有节点</p>}
                 <strong>关系</strong>
-                {contents.get(layer.id)?.relations.length?<ul>{contents.get(layer.id)!.relations.map(relation=><li key={relation.id}>{relation.label}</li>)}</ul>:<p>没有关系</p>}
+                {contents.get(layer.id)?.relations.length?<ul>{contents.get(layer.id)!.relations.map(relation=><li key={relation.id}>{onRelation?<button type="button" disabled={disabled} onClick={()=>onRelation(relation.id)}>{relation.label}</button>:relation.label}</li>)}</ul>:<p>没有关系</p>}
               </section>}
             </>}
           </li>;

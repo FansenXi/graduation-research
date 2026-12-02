@@ -1,11 +1,12 @@
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {AuthoredViewNodeDisplay,FieldDefinition,GraphSnapshot,RecordEntity,TypeDefinition,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import type {RecordFusionOperation,RecordFusionPreview} from '../../../packages/workspace-commands/src/index.js';
+import type {RecordFusionOperation} from '../../../packages/workspace-commands/src/index.js';
+import type {ProjectFusionPreview} from './project-service';
 import {readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import {inspectAuthoredStyles} from '../../../packages/view-engine/src/index.js';
 
 type Appearance={shape?:string;fill?:string;stroke?:string};
-type Preview=Omit<RecordFusionPreview,'baseline'|'candidate'|'changes'>&{appearance?:Appearance};
+type Preview=ProjectFusionPreview;
 type Props={stale:boolean;separated:boolean;revision:number;view:ViewDefinition;nodes:[AuthoredViewNodeDisplay,AuthoredViewNodeDisplay];records:[RecordEntity,RecordEntity];types:TypeDefinition[];snapshot:GraphSnapshot;appearances:Map<string,Appearance>;
  recordName:(id:string)=>string;sourceName:(id:string)=>string;relationName:(id:string)=>string;roleName:(id:string,role:string)=>string;viewName:(id:string)=>string;
  renderField:(field:FieldDefinition,value:string,onChange:(value:string)=>void)=>ReactNode;parse:(field:FieldDefinition,value:string)=>unknown;
