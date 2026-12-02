@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img">
+<title>草稿与确认状态</title>
+<desc>三组分开显示的属性与项目状态详图。</desc>
+<style>text{font-family:"Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif}</style>
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#191B1F" stroke="none"/>
+<text x="42" y="62" font-size="30" fill="#E9EBEE" font-weight="650" text-anchor="start">同一位置处理草稿、影响与恢复</text>
+<text x="42" y="98" font-size="16" fill="#AAB0B9" font-weight="400" text-anchor="start">以下是三个独立时刻。状态放在能处理它的面板内，已输入的内容就在原处。</text>
+<path d="M42 126 L1398 126" fill="none" stroke="#3A4049" stroke-width="1" />
+<rect x="44" y="175" width="426" height="565" rx="8" fill="#23262B" stroke="#3A4049"/>
+<text x="66" y="224" font-size="20" fill="#E9EBEE" font-weight="650" text-anchor="start">输入尚未完成</text>
+<text x="66" y="256" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">图层属性  /  此处显示  /  坐标</text>
+<path d="M66 276 L448 276" fill="none" stroke="#3A4049" stroke-width="1" />
+<text x="66" y="317" font-size="16" fill="#E9EBEE" font-weight="650" text-anchor="start">约瑟夫·克罗斯思韦特</text>
+<text x="66" y="360" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">横坐标</text>
+<rect x="66" y="376" width="176" height="40" rx="5" fill="#191B1F" stroke="#8FB5FF"/>
+<text x="78" y="402" font-size="15" fill="#E9EBEE" font-weight="400" text-anchor="start">35</text>
+<text x="262" y="360" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">纵坐标</text>
+<rect x="262" y="376" width="184" height="40" rx="5" fill="#191B1F" stroke="#E6B978"/>
+<text x="274" y="402" font-size="14" fill="#9098A4" font-weight="400" text-anchor="start">输入纵坐标</text>
+<g transform="translate(66 450) scale(1.125)" fill="none" stroke="#E6B978" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 2l7 12H1z M8 6v4 M8 12h.1"/>
+</g>
+<text x="93" y="465" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">还需要纵坐标，位置尚未生效。</text>
+<text x="66" y="510" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">补齐后，两项坐标一起生效。</text>
+<path d="M66 597 L448 597" fill="none" stroke="#3A4049" stroke-width="1" />
+<rect x="66" y="631" width="118" height="36" rx="5" fill="#30353C" stroke="#3A4049"/>
+<text x="78" y="654" font-size="13" fill="#E9EBEE" font-weight="500" text-anchor="start">放弃本次输入</text>
+<text x="66" y="708" font-size="12" fill="#AAB0B9" font-weight="400" text-anchor="start">从“保存”进入时，焦点落在缺失的纵坐标。</text>
+<rect x="505" y="175" width="426" height="565" rx="8" fill="#23262B" stroke="#3A4049"/>
+<text x="527" y="224" font-size="20" fill="#E9EBEE" font-weight="650" text-anchor="start">从当前图层移除</text>
+<text x="527" y="256" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">开卷导览  /  当前只选中一处显示</text>
+<path d="M527 276 L909 276" fill="none" stroke="#3A4049" stroke-width="1" />
+<text x="527" y="317" font-size="16" fill="#E9EBEE" font-weight="650" text-anchor="start">艾萨克·牛顿</text>
+<text x="527" y="359" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">项目范围</text>
+<text x="527" y="387" font-size="15" fill="#E9EBEE" font-weight="400" text-anchor="start">共享记录和其他图层的显示保留</text>
+<text x="527" y="444" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">当前图层</text>
+<text x="527" y="472" font-size="15" fill="#E9EBEE" font-weight="400" text-anchor="start">需先查看关系分支与层间对应</text>
+<rect x="527" y="500" width="154" height="36" rx="5" fill="#30353C" stroke="#3A4049"/>
+<g transform="translate(537 510) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 4h8 M6 8h8 M6 12h8 M2 4h.2 M2 8h.2 M2 12h.2"/>
+</g>
+<text x="560" y="523" font-size="13" fill="#E9EBEE" font-weight="500" text-anchor="start">展开受影响项目</text>
+<path d="M527 597 L909 597" fill="none" stroke="#3A4049" stroke-width="1" />
+<rect x="527" y="631" width="80" height="36" rx="5" fill="#30353C" stroke="#3A4049"/>
+<text x="539" y="654" font-size="13" fill="#E9EBEE" font-weight="500" text-anchor="start">取消</text>
+<rect x="730" y="631" width="177" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<text x="742" y="654" font-size="13" fill="#9098A4" font-weight="500" text-anchor="start">确认移除此显示</text>
+<text x="527" y="708" font-size="12" fill="#AAB0B9" font-weight="400" text-anchor="start">有未解决依赖时，说明并指向首项。</text>
+<rect x="966" y="175" width="426" height="565" rx="8" fill="#23262B" stroke="#3A4049"/>
+<text x="988" y="224" font-size="20" fill="#E9EBEE" font-weight="650" text-anchor="start">需要核对原操作</text>
+<text x="988" y="256" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">项目文件  /  服务连接已恢复</text>
+<path d="M988 276 L1370 276" fill="none" stroke="#3A4049" stroke-width="1" />
+<g transform="translate(988 312) scale(1.125)" fill="none" stroke="#E6B978" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 2l7 12H1z M8 6v4 M8 12h.1"/>
+</g>
+<text x="1015" y="327" font-size="15" fill="#E9EBEE" font-weight="400" text-anchor="start">上一次提交的结果待确认</text>
+<text x="988" y="378" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">原操作</text>
+<text x="988" y="409" font-size="15" fill="#E9EBEE" font-weight="400" text-anchor="start">修改亨利·亨特的说明</text>
+<text x="988" y="463" font-size="14" fill="#AAB0B9" font-weight="400" text-anchor="start">草稿仍可查看和复制。</text>
+<text x="988" y="491" font-size="14" fill="#AAB0B9" font-weight="400" text-anchor="start">核对后显示是否已生效，再继续。</text>
+<path d="M988 597 L1370 597" fill="none" stroke="#3A4049" stroke-width="1" />
+<rect x="988" y="631" width="128" height="36" rx="5" fill="#30353C" stroke="#3A4049"/>
+<g transform="translate(998 641) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 5h9v9H5z M2 11V2h9"/>
+</g>
+<text x="1021" y="654" font-size="13" fill="#E9EBEE" font-weight="500" text-anchor="start">复制草稿</text>
+<rect x="1206" y="631" width="162" height="36" rx="5" fill="#8FB5FF" stroke="#8FB5FF"/>
+<g transform="translate(1216 641) scale(1)" fill="none" stroke="#191B1F" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M11 7A4.5 4.5 0 1 1 2 7a4.5 4.5 0 1 1 9 0z M10 10l4 4"/>
+</g>
+<text x="1239" y="654" font-size="13" fill="#191B1F" font-weight="500" text-anchor="start">核对原操作</text>
+<text x="988" y="708" font-size="12" fill="#AAB0B9" font-weight="400" text-anchor="start">按钮按原请求身份读取结果。</text>
+<text x="44" y="818" font-size="15" fill="#8FB5FF" font-weight="600" text-anchor="start">交互检查</text>
+<text x="150" y="818" font-size="14" fill="#AAB0B9" font-weight="400" text-anchor="start">同一焦点中的输入能继续；按 Esc 先处理当前弹层；确认移除显示和删除共享记录须给出不同的影响范围。</text>
+</svg>

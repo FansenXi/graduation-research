@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img">
+<title>图标与按钮规格</title>
+<desc>24 个图标的形状、含义、触发区以及五种状态。</desc>
+<style>text{font-family:"Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif}</style>
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#191B1F" stroke="none"/>
+<text x="42" y="62" font-size="30" fill="#E9EBEE" font-weight="650" text-anchor="start">图标、按钮与状态</text>
+<text x="42" y="98" font-size="16" fill="#AAB0B9" font-weight="400" text-anchor="start">阅读或修改内容的高频动作保留文字。紧凑位置的纯图标支持悬停说明、键盘焦点和可读名称。</text>
+<path d="M42 126 L1398 126" fill="none" stroke="#3A4049" stroke-width="1" />
+<text x="44" y="206" font-size="16" fill="#E9EBEE" font-weight="650" text-anchor="start">文件与历史</text>
+<rect x="284" y="176" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(294 185) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1.5 4h5l1.2 1.5h6.8v7.3h-13z"/>
+</g>
+<text x="332" y="200" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">打开项目</text>
+<rect x="467" y="176" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(477 185) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 2h10l2 2v10H2z M5 2v4h6V2 M5 14V9h6v5"/>
+</g>
+<text x="515" y="200" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">保存</text>
+<rect x="650" y="176" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(660 185) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1.5 5h4l1-2h3l1 2h4v8h-13z M10.5 9A2.5 2.5 0 1 1 5.5 9a2.5 2.5 0 1 1 5 0z"/>
+</g>
+<text x="698" y="200" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">快照</text>
+<rect x="833" y="176" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(843 185) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 4L2 8l4 4 M2 8h7a4 4 0 0 1 4 4"/>
+</g>
+<text x="881" y="200" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">撤销编辑</text>
+<rect x="1016" y="176" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(1026 185) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M10 4l4 4-4 4 M14 8H7a4 4 0 0 0-4 4"/>
+</g>
+<text x="1064" y="200" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">重做</text>
+<rect x="1199" y="176" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(1209 185) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M7 3L2 8l5 5 M2 8h12"/>
+</g>
+<text x="1247" y="200" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">返回视点</text>
+<path d="M44 254 L1396 254" fill="none" stroke="#3A4049" stroke-width="1" />
+<text x="44" y="322" font-size="16" fill="#E9EBEE" font-weight="650" text-anchor="start">查找与视图</text>
+<rect x="284" y="292" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(294 301) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M11 7A4.5 4.5 0 1 1 2 7a4.5 4.5 0 1 1 9 0z M10 10l4 4"/>
+</g>
+<text x="332" y="316" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">查找对象</text>
+<rect x="467" y="292" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(477 301) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 1v3 M8 12v3 M1 8h3 M12 8h3 M12 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"/>
+</g>
+<text x="515" y="316" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">定位选区</text>
+<rect x="650" y="292" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(660 301) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 6V2h4 M10 2h4v4 M14 10v4h-4 M6 14H2v-4"/>
+</g>
+<text x="698" y="316" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">适配视图</text>
+<rect x="833" y="292" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(843 301) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1 6l7-4 7 4-7 4z M1 10l7 4 7-4"/>
+</g>
+<text x="881" y="316" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">图层</text>
+<rect x="1016" y="292" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(1026 301) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1 8s2.4-4.3 7-4.3S15 8 15 8s-2.4 4.3-7 4.3S1 8 1 8z M10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/>
+</g>
+<text x="1064" y="316" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">显示中</text>
+<rect x="1199" y="292" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(1209 301) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1 8s2.4-4.3 7-4.3S15 8 15 8s-2.4 4.3-7 4.3S1 8 1 8z M2 2l12 12"/>
+</g>
+<text x="1247" y="316" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">已隐藏</text>
+<path d="M44 370 L1396 370" fill="none" stroke="#3A4049" stroke-width="1" />
+<text x="44" y="438" font-size="16" fill="#E9EBEE" font-weight="650" text-anchor="start">编辑与资料</text>
+<rect x="284" y="408" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(294 417) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 2l10 7-4.8.9L6 14z"/>
+</g>
+<text x="332" y="432" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">选择</text>
+<rect x="467" y="408" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(477 417) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 1v14 M1 8h14 M5 4l3-3 3 3 M5 12l3 3 3-3 M4 5L1 8l3 3 M12 5l3 3-3 3"/>
+</g>
+<text x="515" y="432" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">移动</text>
+<rect x="650" y="408" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(660 417) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 10l4-4 M5 11l-1 .8a2 2 0 0 1-2.8-2.8l3-3a2 2 0 0 1 2.8 0 M11 5l1-.8a2 2 0 0 1 2.8 2.8l-3 3a2 2 0 0 1-2.8 0"/>
+</g>
+<text x="698" y="432" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">连线</text>
+<rect x="833" y="408" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(843 417) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 3q3.5-1 6 1 2.5-2 6-1v10q-4-1-6 1-2-2-6-1z M8 4v10"/>
+</g>
+<text x="881" y="432" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">查看依据</text>
+<rect x="1016" y="408" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(1026 417) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 5h9v9H5z M2 11V2h9"/>
+</g>
+<text x="1064" y="432" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">复制</text>
+<rect x="1199" y="408" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(1209 417) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M7 9l6-7 M6 7l7 7 M4.5 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0z M4.5 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0z M4 7l3 2 M4 12l3-3"/>
+</g>
+<text x="1247" y="432" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">剪切</text>
+<path d="M44 486 L1396 486" fill="none" stroke="#3A4049" stroke-width="1" />
+<text x="44" y="554" font-size="16" fill="#E9EBEE" font-weight="650" text-anchor="start">上下文与反馈</text>
+<rect x="284" y="524" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(294 533) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 4H3v10h10V4h-2 M6 2h4v3H6z"/>
+</g>
+<text x="332" y="548" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">粘贴</text>
+<rect x="467" y="524" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(477 533) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 2v12 M2 8h12"/>
+</g>
+<text x="515" y="548" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">新建</text>
+<rect x="650" y="524" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(660 533) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 8h.2 M8 8h.2 M13 8h.2"/>
+</g>
+<text x="698" y="548" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">更多</text>
+<rect x="833" y="524" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(843 533) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 3l10 10 M13 3L3 13"/>
+</g>
+<text x="881" y="548" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">关闭</text>
+<rect x="1016" y="524" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(1026 533) scale(1.125)" fill="none" stroke="#E6B978" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 2l7 12H1z M8 6v4 M8 12h.1"/>
+</g>
+<text x="1064" y="548" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">待处理</text>
+<rect x="1199" y="524" width="38" height="36" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(1209 533) scale(1.125)" fill="none" stroke="#E9EBEE" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9 2h5v5 M14 2L7 9 M7 3H3v10h10V9"/>
+</g>
+<text x="1247" y="548" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">外部来源</text>
+<path d="M44 602 L1396 602" fill="none" stroke="#3A4049" stroke-width="1" />
+<text x="44" y="680" font-size="19" fill="#E9EBEE" font-weight="600" text-anchor="start">同一个工具的五种状态</text>
+<text x="44" y="727" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">默认</text>
+<rect x="44" y="745" width="121" height="40" rx="5" fill="#30353C" stroke="#3A4049"/>
+<g transform="translate(54 757) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 10l4-4 M5 11l-1 .8a2 2 0 0 1-2.8-2.8l3-3a2 2 0 0 1 2.8 0 M11 5l1-.8a2 2 0 0 1 2.8 2.8l-3 3a2 2 0 0 1-2.8 0"/>
+</g>
+<text x="77" y="770" font-size="13" fill="#E9EBEE" font-weight="500" text-anchor="start">连线</text>
+<text x="311" y="727" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">悬停</text>
+<rect x="311" y="745" width="121" height="40" rx="5" fill="#30353C" stroke="#3A4049"/>
+<g transform="translate(321 757) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 10l4-4 M5 11l-1 .8a2 2 0 0 1-2.8-2.8l3-3a2 2 0 0 1 2.8 0 M11 5l1-.8a2 2 0 0 1 2.8 2.8l-3 3a2 2 0 0 1-2.8 0"/>
+</g>
+<text x="344" y="770" font-size="13" fill="#E9EBEE" font-weight="500" text-anchor="start">连线</text>
+<path d="M319 783 L424 783" fill="none" stroke="#646D79" stroke-width="2" />
+<text x="578" y="727" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">键盘焦点</text>
+<rect x="578" y="745" width="121" height="40" rx="5" fill="#30353C" stroke="#3A4049"/>
+<g transform="translate(588 757) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 10l4-4 M5 11l-1 .8a2 2 0 0 1-2.8-2.8l3-3a2 2 0 0 1 2.8 0 M11 5l1-.8a2 2 0 0 1 2.8 2.8l-3 3a2 2 0 0 1-2.8 0"/>
+</g>
+<text x="611" y="770" font-size="13" fill="#E9EBEE" font-weight="500" text-anchor="start">连线</text>
+<rect x="575" y="742" width="127" height="46" rx="7" fill="none" stroke="#8FB5FF"/>
+<text x="845" y="727" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">已选中</text>
+<rect x="845" y="745" width="121" height="40" rx="5" fill="#303D54" stroke="#3A4049"/>
+<g transform="translate(855 757) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 10l4-4 M5 11l-1 .8a2 2 0 0 1-2.8-2.8l3-3a2 2 0 0 1 2.8 0 M11 5l1-.8a2 2 0 0 1 2.8 2.8l-3 3a2 2 0 0 1-2.8 0"/>
+</g>
+<text x="878" y="770" font-size="13" fill="#E9EBEE" font-weight="500" text-anchor="start">连线</text>
+<path d="M853 783 L958 783" fill="none" stroke="#8FB5FF" stroke-width="2" />
+<text x="1112" y="727" font-size="13" fill="#AAB0B9" font-weight="400" text-anchor="start">暂不可用</text>
+<rect x="1112" y="745" width="121" height="40" rx="5" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(1122 757) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 10l4-4 M5 11l-1 .8a2 2 0 0 1-2.8-2.8l3-3a2 2 0 0 1 2.8 0 M11 5l1-.8a2 2 0 0 1 2.8 2.8l-3 3a2 2 0 0 1-2.8 0"/>
+</g>
+<text x="1145" y="770" font-size="13" fill="#9098A4" font-weight="500" text-anchor="start">连线</text>
+<text x="1112" y="811" font-size="12" fill="#AAB0B9" font-weight="400" text-anchor="start">切回可编辑视图后可用</text>
+<text x="44" y="854" font-size="14" fill="#AAB0B9" font-weight="400" text-anchor="start">图标 16–18 px；一般触发区至少 32 × 32 px。在触屏布局中，常用目标至少 44 × 44 px。</text>
+</svg>

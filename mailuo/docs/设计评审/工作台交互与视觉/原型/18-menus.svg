@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img">
+<title>全局菜单、图层菜单与操作范围</title>
+<desc>四份菜单的按钮名称、图标、位置与作用对象。</desc>
+<style>text{font-family:"Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif}</style>
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#191B1F" stroke="none"/>
+<text x="42" y="62" font-size="30" fill="#E9EBEE" font-weight="650" text-anchor="start">菜单与就近操作</text>
+<text x="42" y="98" font-size="16" fill="#AAB0B9" font-weight="400" text-anchor="start">各菜单分别展开时的布局。常用动作留在工具栏，菜单提供同一个命令的完整入口。</text>
+<path d="M42 126 L1398 126" fill="none" stroke="#3A4049" stroke-width="1" />
+<text x="44" y="177" font-size="17" fill="#E9EBEE" font-weight="650" text-anchor="start">全局  /  文件</text>
+<rect x="44" y="191" width="290" height="332" rx="6" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(57 206) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 2v12 M2 8h12"/>
+</g>
+<text x="83" y="220" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">新建项目</text>
+<text x="321" y="220" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(57 238) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1.5 4h5l1.2 1.5h6.8v7.3h-13z"/>
+</g>
+<text x="83" y="252" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">打开项目…</text>
+<text x="321" y="252" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(57 270) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 4h8 M6 8h8 M6 12h8 M2 4h.2 M2 8h.2 M2 12h.2"/>
+</g>
+<text x="83" y="284" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">最近的项目</text>
+<text x="321" y="284" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<path d="M56 310 L322 310" fill="none" stroke="#3A4049" stroke-width="1" />
+<g transform="translate(57 334) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 2h10l2 2v10H2z M5 2v4h6V2 M5 14V9h6v5"/>
+</g>
+<text x="83" y="348" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">保存</text>
+<text x="321" y="348" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">Ctrl S</text>
+<g transform="translate(57 366) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 2h6l4 4v8H3z M9 2v4h4"/>
+</g>
+<text x="83" y="380" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">下载项目副本…</text>
+<text x="321" y="380" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(57 398) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1.5 5h4l1-2h3l1 2h4v8h-13z M10.5 9A2.5 2.5 0 1 1 5.5 9a2.5 2.5 0 1 1 5 0z"/>
+</g>
+<text x="83" y="412" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">版本快照…</text>
+<text x="321" y="412" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<path d="M56 438 L322 438" fill="none" stroke="#3A4049" stroke-width="1" />
+<g transform="translate(57 462) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 4h8 M6 8h8 M6 12h8 M2 4h.2 M2 8h.2 M2 12h.2"/>
+</g>
+<text x="83" y="476" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">导入到当前项目…</text>
+<text x="321" y="476" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(57 494) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 8h.2 M8 8h.2 M13 8h.2"/>
+</g>
+<text x="83" y="508" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">会话详情…</text>
+<text x="321" y="508" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<text x="357" y="177" font-size="17" fill="#E9EBEE" font-weight="650" text-anchor="start">全局  /  编辑</text>
+<rect x="357" y="191" width="287" height="300" rx="6" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(370 206) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 4L2 8l4 4 M2 8h7a4 4 0 0 1 4 4"/>
+</g>
+<text x="396" y="220" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">撤销上一次编辑</text>
+<text x="631" y="220" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">Ctrl Z</text>
+<g transform="translate(370 238) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M10 4l4 4-4 4 M14 8H7a4 4 0 0 0-4 4"/>
+</g>
+<text x="396" y="252" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">重做</text>
+<text x="631" y="252" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">Ctrl Shift Z</text>
+<path d="M369 278 L632 278" fill="none" stroke="#3A4049" stroke-width="1" />
+<g transform="translate(370 302) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 5h9v9H5z M2 11V2h9"/>
+</g>
+<text x="396" y="316" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">复制选区…</text>
+<text x="631" y="316" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(370 334) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M7 9l6-7 M6 7l7 7 M4.5 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0z M4.5 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0z M4 7l3 2 M4 12l3-3"/>
+</g>
+<text x="396" y="348" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">剪切选区</text>
+<text x="631" y="348" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(370 366) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 4H3v10h10V4h-2 M6 2h4v3H6z"/>
+</g>
+<text x="396" y="380" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">粘贴到图层…</text>
+<text x="631" y="380" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<path d="M369 406 L632 406" fill="none" stroke="#3A4049" stroke-width="1" />
+<g transform="translate(370 430) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 13V3 M3 9q8 0 8-5 M8 5l3-3 3 3"/>
+</g>
+<text x="396" y="444" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">比较两个对象…</text>
+<text x="631" y="444" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(370 462) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 4h12 M5 4V2h6v2 M4 4l1 10h6l1-10 M7 7v4 M9 7v4"/>
+</g>
+<text x="396" y="476" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">删除选区…</text>
+<text x="631" y="476" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<text x="667" y="177" font-size="17" fill="#E9EBEE" font-weight="650" text-anchor="start">全局  /  视图</text>
+<rect x="667" y="191" width="283" height="300" rx="6" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(680 206) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M7 3L2 8l5 5 M2 8h12"/>
+</g>
+<text x="706" y="220" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">返回上一视点</text>
+<text x="937" y="220" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(680 238) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 1v3 M8 12v3 M1 8h3 M12 8h3 M12 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"/>
+</g>
+<text x="706" y="252" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">定位到选区</text>
+<text x="937" y="252" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(680 270) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 6V2h4 M10 2h4v4 M14 10v4h-4 M6 14H2v-4"/>
+</g>
+<text x="706" y="284" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">适配视图</text>
+<text x="937" y="284" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<path d="M679 310 L938 310" fill="none" stroke="#3A4049" stroke-width="1" />
+<g transform="translate(680 334) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 4h8 M6 8h8 M6 12h8 M2 4h.2 M2 8h.2 M2 12h.2"/>
+</g>
+<text x="706" y="348" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">层级</text>
+<text x="937" y="348" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(680 366) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 4h8 M6 8h8 M6 12h8 M2 4h.2 M2 8h.2 M2 12h.2"/>
+</g>
+<text x="706" y="380" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">属性</text>
+<text x="937" y="380" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(680 398) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1.5 4h5l1.2 1.5h6.8v7.3h-13z"/>
+</g>
+<text x="706" y="412" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">项目资源</text>
+<text x="937" y="412" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<path d="M679 438 L938 438" fill="none" stroke="#3A4049" stroke-width="1" />
+<g transform="translate(680 462) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 6V2h4 M10 2h4v4 M14 10v4h-4 M6 14H2v-4"/>
+</g>
+<text x="706" y="476" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">恢复工作台面板布局</text>
+<text x="937" y="476" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<text x="974" y="177" font-size="17" fill="#E9EBEE" font-weight="650" text-anchor="start">左栏  /  当前图层的更多操作</text>
+<rect x="974" y="191" width="415" height="300" rx="6" fill="#23262B" stroke="#3A4049"/>
+<g transform="translate(987 206) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 2v12 M2 8h12"/>
+</g>
+<text x="1013" y="220" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">在此层新建对象…</text>
+<text x="1376" y="220" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(987 238) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 10l4-4 M5 11l-1 .8a2 2 0 0 1-2.8-2.8l3-3a2 2 0 0 1 2.8 0 M11 5l1-.8a2 2 0 0 1 2.8 2.8l-3 3a2 2 0 0 1-2.8 0"/>
+</g>
+<text x="1013" y="252" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">添加已有对象的显示…</text>
+<text x="1376" y="252" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(987 270) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 4H3v10h10V4h-2 M6 2h4v3H6z"/>
+</g>
+<text x="1013" y="284" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">粘贴到此层…</text>
+<text x="1376" y="284" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(987 302) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1 8s2.4-4.3 7-4.3S15 8 15 8s-2.4 4.3-7 4.3S1 8 1 8z M10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/>
+</g>
+<text x="1013" y="316" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">隐藏此层</text>
+<text x="1376" y="316" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<path d="M986 342 L1377 342" fill="none" stroke="#3A4049" stroke-width="1" />
+<g transform="translate(987 366) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1 6l7-4 7 4-7 4z M1 10l7 4 7-4"/>
+</g>
+<text x="1013" y="380" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">图层属性…</text>
+<text x="1376" y="380" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(987 398) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 10l4-4 M5 11l-1 .8a2 2 0 0 1-2.8-2.8l3-3a2 2 0 0 1 2.8 0 M11 5l1-.8a2 2 0 0 1 2.8 2.8l-3 3a2 2 0 0 1-2.8 0"/>
+</g>
+<text x="1013" y="412" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">层间对应…</text>
+<text x="1376" y="412" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(987 430) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 1v14 M1 8h14 M5 4l3-3 3 3 M5 12l3 3 3-3 M4 5L1 8l3 3 M12 5l3 3-3 3"/>
+</g>
+<text x="1013" y="444" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">调整图层顺序…</text>
+<text x="1376" y="444" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<g transform="translate(987 462) scale(1)" fill="none" stroke="#AAB0B9" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 4h12 M5 4V2h6v2 M4 4l1 10h6l1-10 M7 7v4 M9 7v4"/>
+</g>
+<text x="1013" y="476" font-size="14" fill="#E9EBEE" font-weight="400" text-anchor="start">删除图层…</text>
+<text x="1376" y="476" font-size="12" fill="#9098A4" font-weight="400" text-anchor="end">
+</text>
+<path d="M42 571 L1398 571" fill="none" stroke="#3A4049" stroke-width="1" />
+<text x="44" y="617" font-size="21" fill="#E9EBEE" font-weight="600" text-anchor="start">所在位置决定作用对象</text>
+<text x="44" y="666" font-size="16" fill="#8FB5FF" font-weight="600" text-anchor="start">文件</text>
+<text x="44" y="699" font-size="15" fill="#AAB0B9" font-weight="400" text-anchor="start">面向整个项目，打开另一个文件前先处</text>
+<text x="44" y="725" font-size="15" fill="#AAB0B9" font-weight="400" text-anchor="start">理未生效输入。</text>
+<text x="500" y="666" font-size="16" fill="#8FB5FF" font-weight="600" text-anchor="start">编辑</text>
+<text x="500" y="699" font-size="15" fill="#AAB0B9" font-weight="400" text-anchor="start">画布有焦点时作用于选区；</text>
+<text x="500" y="725" font-size="15" fill="#AAB0B9" font-weight="400" text-anchor="start">文本框内沿用文字编辑。</text>
+<text x="965" y="666" font-size="16" fill="#8FB5FF" font-weight="600" text-anchor="start">视图</text>
+<text x="965" y="699" font-size="15" fill="#AAB0B9" font-weight="400" text-anchor="start">返回与适配只移动镜头；</text>
+<text x="965" y="725" font-size="15" fill="#AAB0B9" font-weight="400" text-anchor="start">图层显隐保存为项目设置。</text>
+<text x="44" y="827" font-size="15" fill="#AAB0B9" font-weight="400" text-anchor="start">菜单中带省略号的项目会打开表单或预览。右键选区与面板的“更多”使用同一套动作。</text>
+</svg>
