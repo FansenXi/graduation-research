@@ -40,11 +40,13 @@ test('named checkpoint forks the selected revision with its attachments and pres
   assert(session.canUndo&&session.canRedo);
   const before=(await store.inspect()).record.serialized,request={expectedRevision:3,requestId:'checkpoint',name:'第一稿'};
   const saved=await snapshots.create(request);
+  assert.equal(new Date(saved.createdAt).toISOString(),saved.createdAt);
   assert.deepEqual(await snapshots.create(request),saved);
   await assert.rejects(snapshots.create({...request,name:'另一个名称'}),/reused/);
   assert.deepEqual(await snapshots.list(),[saved]);assert.equal((await store.inspect()).record.serialized,before);
   await commit({kind:'redo'});
   const reloaded=createProjectCheckpoints({store:createNodeWorkspaceHistoryStore(historyDir),project:original});
+  assert.deepEqual(await reloaded.create(request),saved);
   const preview=await reloaded.preview({expectedRevision:4,id:saved.id});
   assert.deepEqual(preview.changes.find(item=>item.resource==='records').updated,['a']);
   await assert.rejects(reloaded.preview({expectedRevision:3,id:saved.id}),/重新预览/);

@@ -46,7 +46,7 @@ export type ProjectFieldIntentPreview={previewId:string;revision:number;requestI
 export type SourceAuthoringIntent={kind:'field-literature';value:FieldLiteratureIntent}|{kind:'source-import';value:{jsonl:string}}|{kind:'source-save';value:{id?:string;title:string;locator:'url'|'uri'|'archive_id';location:string}};
 export type ProjectSourceAuthoringPreview={previewId:string;revision:number;requestId:string;intent:SourceAuthoringIntent;summary:{sourceId?:string;created?:boolean;sourceIds:string[];count?:number}};
 export type ProjectLiveStylePreview={unchanged:true;revision:number}|{unchanged:false;previewId:string;revision:number;requestId:string;intent:{style:LiveStyleIntent;groupId:string}};
-export type ProjectCheckpointInfo={id:string;name:string;revision:number};
+export type ProjectCheckpointInfo={id:string;name:string;revision:number;createdAt:string|null};
 export type ProjectCheckpointPreview={id:string;revision:number;snapshot:ProjectCheckpointInfo;changes:{resource:string;change:'added'|'removed'|'changed';added?:string[];removed?:string[];updated?:string[];reordered?:boolean}[]};
 export type ProjectContextPreview={unchanged:boolean;revision:number;requestId:string;previewId?:string;intent?:{context:ContextIntent;groupId?:string;before?:unknown};summary:{kind:'save';changed:boolean}|{kind:'restore';canCommit:boolean;blockers:string[];mappingGroups:ContextRestoreMappingGroup[];previewSha256:string}|{kind:'pin';before:unknown}|{kind:'layout';changed:boolean}};
 type CanvasLinkIntent={viewId:string;sourceDisplayId:string;targetDisplayId:string;selection:{kind:'type';id:string}|{kind:'new'}};
@@ -63,7 +63,7 @@ export interface ProjectServiceHost {
   outcome:(outcome:'committed'|'unknown')=>void;
 }
 export type ProjectChoice=Readonly<{generation:number;mutation:number;revision:number;draftRevision:number;cacheKey:string;sessionId?:string;workspaceId?:string}>;
-export interface ProjectFileState {name:string;sessionId:string;canSave:boolean;readOnly:boolean;originalSha256:string;}
+export interface ProjectFileState {name:string;fileName?:string;sessionId:string;canSave:boolean;readOnly:boolean;originalSha256:string;}
 export interface ProjectHistoryState {key:string;workspaceId:string;revision:number;canUndo:boolean;canRedo:boolean;}
 export interface ProjectServiceView {hasWorkspace:boolean;revision:number;pendingDraft:boolean;}
 type DesiredField={field:string;present:boolean;value:unknown};
@@ -78,7 +78,7 @@ export function projectEditFailureMessage(error:unknown,fallback:string):string{
 
 /** One owner of the live history session and the project file binding. UI supplies intents, never file snapshots. */
 export class ProjectService {
-   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;name:string;cleanRevision?:number;file?:{handle:ProjectPickerHandle;sha256:string};pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
+   #remote?:{client:ProjectClient;snapshot:RemoteProjectSnapshot;name:string;fileName?:string;cleanRevision?:number;file?:{handle:ProjectPickerHandle;sha256:string};pending?:{expectedRevision:number;requestId:string;action:HistoryAction};pendingPlan?:{path:string;request:unknown};cut?:{selection:CutClipboardSelection;preview?:object};invalidation?:Promise<void>;invalidationError?:unknown};
    #fileGeneration=0;
    #backup?:string;
    #mutation=0;
@@ -97,7 +97,7 @@ export class ProjectService {
     void targets;this.#assertEditOutcome();
   }
   view():ProjectServiceView {const h=this.#host();return {hasWorkspace:!!h.workspace,revision:h.revision,pendingDraft:h.pendingDraft};}
-  fileState():ProjectFileState|undefined {return this.#remote?{name:this.#remote.name,sessionId:this.#remote.client.sessionId,canSave:!!this.#remote.file&&!this.#remote.snapshot.readOnly,readOnly:this.#remote.snapshot.readOnly,originalSha256:this.#remote.file?.sha256??''}:undefined;}
+  fileState():ProjectFileState|undefined {return this.#remote?{name:this.#remote.name,fileName:this.#remote.fileName,sessionId:this.#remote.client.sessionId,canSave:!!this.#remote.file&&!this.#remote.snapshot.readOnly,readOnly:this.#remote.snapshot.readOnly,originalSha256:this.#remote.file?.sha256??''}:undefined;}
   hasBackup():boolean{return !!this.#backup;}
   isActive():boolean {return !!this.#remote&&this.#host().sessionId===this.#remote.client.sessionId;}
   isDirty():boolean {const h=this.#host(),remote=this.#remote;return !!h.workspace&&(!remote||h.pendingDraft||!!remote.pending||!!remote.pendingPlan||remote.snapshot.revision!==remote.cleanRevision);}
@@ -131,13 +131,13 @@ export class ProjectService {
     this.#backup=undefined;this.#cutUncertain=false;this.#fileGeneration++;
     return workspace;
   }
-  async bindRemoteFile(sessionId:string,handle:ProjectPickerHandle|undefined,bytes:Uint8Array):Promise<void>{
+  async bindRemoteFile(sessionId:string,handle:ProjectPickerHandle|undefined,bytes:Uint8Array,fileName?:string):Promise<void>{
     const remote=this.#remote;if(!remote||remote.client.sessionId!==sessionId)throw Error('项目已切换，无法绑定文件');
     remote.cleanRevision=remote.snapshot.revision;
-    if(!handle)return;
+    if(!handle){remote.fileName=fileName;return;}
     const sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',Uint8Array.from(bytes)))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
     if(this.#remote!==remote)throw Error('项目已切换，无法绑定文件');
-    remote.file={handle,sha256};
+    remote.file={handle,sha256};remote.fileName=fileName;
   }
   async #commitRemotePlan(path:string,input:unknown,revision:number):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
     const remote=this.#remote,host=this.#host(),current=host.workspace;
@@ -420,7 +420,7 @@ export class ProjectService {
     this.#checkpointClient();const {client,snapshot}=await ProjectClient.open(input);
     return {href:`?project-session=${encodeURIComponent(client.sessionId)}`,name:snapshot.name};
   }
-  async exportCheckpoint(id:string){return this.#checkpointClient().client.postBytes('checkpoint-export',{id});}
+  async exportCheckpoint(id:string,expectedRevision?:number){return this.#checkpointClient().client.postBytes('checkpoint-export',{id,...(expectedRevision===undefined?{}:{expectedRevision})});}
   async previewCheckpoint(id:string){const remote=this.#checkpointClient();return remote.client.post<ProjectCheckpointPreview>('checkpoint-preview',{id,expectedRevision:remote.snapshot.revision});}
   async restoreCheckpoint(preview:ProjectCheckpointPreview){
     const remote=this.#checkpointClient(),result=await remote.client.post<{sessionId:string;name:string}>('checkpoint-restore',{id:preview.id,expectedRevision:preview.revision});
@@ -534,13 +534,13 @@ export class ProjectService {
     }
     throw Error('项目服务尚未连接');
   }
-  async open(bytes:Uint8Array,handle:ProjectPickerHandle|undefined,choice:ProjectChoice):Promise<void>{
+  async open(bytes:Uint8Array,handle:ProjectPickerHandle|undefined,choice:ProjectChoice,fileName?:string):Promise<void>{
     if(this.#remote){
       this.#check(choice,true);
       const {client,snapshot}=await ProjectClient.open(bytes);
       this.#check(choice,true);
       await this.#host().adoptRemote(client,snapshot,snapshot.name);
-      await this.bindRemoteFile(client.sessionId,handle,bytes);
+      await this.bindRemoteFile(client.sessionId,handle,bytes,fileName);
       return;
     }
     throw Error('请先连接本机项目服务');

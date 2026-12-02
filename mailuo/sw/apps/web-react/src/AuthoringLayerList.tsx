@@ -10,9 +10,13 @@ export type AuthoringLayerListProps={
   onSelect:(id:string,options:{additive:boolean})=>void;
   onToggleVisibility:(id:string,visible:boolean)=>void;
   onEditLayer:(id:string)=>void;
+  onCreateRecord?:(id:string)=>void;
+  createRecordDisabled?:boolean;
   /** index is the requested zero-based final position in layers. */
   onReorderLayer:(id:string,index:number)=>void;
   selectionCounts?:ReadonlyMap<string,number>;
+  selectedNodeDisplayIds?:ReadonlySet<string>;
+  selectedRelationDisplayId?:string;
   contents?:ReadonlyMap<string,AuthoringLayerContent>;
   disabled?:boolean;
   docked?:boolean;
@@ -21,7 +25,7 @@ export type AuthoringLayerListProps={
 };
 
 /** A controlled layer list. Remount it when switching to another view. */
-export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onReorderLayer,selectionCounts,contents,disabled,docked=false,onNode,onRelation}:AuthoringLayerListProps){
+export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onCreateRecord,createRecordDisabled,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,docked=false,onNode,onRelation}:AuthoringLayerListProps){
   const [listState,setListState]=useState(()=>initialLayerListState(docked?Math.max(2,layers.length):layers.length));
   const [expandedContents,setExpandedContents]=useState(()=>new Set<string>());
   const panelId=useId();
@@ -45,6 +49,7 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
           const name=names[index]!;
           const isCurrent=layer.id===currentLayerId;
           return <li key={layer.id} className={`authoring-layer-list__item${isCurrent?' is-current':''}`}>
+            <div className="authoring-layer-list__heading">
             <div className="authoring-layer-list__row">
               <button type="button" className="authoring-layer-list__select" aria-label={`选择「${name}」`}
                 aria-pressed={isCurrent} disabled={disabled} title={name} onClick={event=>{if(event.detail<2)onSelect(layer.id,{additive:event.ctrlKey||event.metaKey});}} onDoubleClick={()=>onEditLayer(layer.id)}>
@@ -72,7 +77,10 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                   onClick={()=>onReorderLayer(layer.id,index+1)}>↓</button>
               </div>
             </div>
-            {contents&&<>
+            {onCreateRecord&&<button type="button" className="authoring-layer-list__create-record" aria-label={`在「${name}」新建对象`}
+              disabled={disabled||createRecordDisabled||!layer.visible} title={layer.visible?undefined:'请先显示此图层'}
+              onClick={()=>onCreateRecord(layer.id)}>在此层新建对象</button>}
+            {contents&&
               <button type="button" className="authoring-layer-list__contents-toggle"
                 aria-label={`${expandedContents.has(layer.id)?'收起':'查看'}「${name}」的节点和关系`}
                 aria-expanded={expandedContents.has(layer.id)} onClick={()=>setExpandedContents(previous=>{
@@ -80,11 +88,14 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                 })}>
                 {expandedContents.has(layer.id)?'收起内容':'查看内容'} · {contents.get(layer.id)?.nodes.length??0} 个节点 · {contents.get(layer.id)?.relations.length??0} 条关系
               </button>
+            }
+            </div>
+            {contents&&<>
               {expandedContents.has(layer.id)&&<section className="authoring-layer-list__contents" role="region" aria-label={`「${name}」的节点和关系`}>
                 <strong>节点</strong>
-                {contents.get(layer.id)?.nodes.length?<ul>{contents.get(layer.id)!.nodes.map(node=><li key={node.id}>{onNode?<button type="button" disabled={disabled} onClick={event=>onNode(node.id,event.ctrlKey||event.metaKey)}>{node.label}</button>:node.label}</li>)}</ul>:<p>没有节点</p>}
+                {contents.get(layer.id)?.nodes.length?<ul>{contents.get(layer.id)!.nodes.map(node=><li key={node.id}>{onNode?<button type="button" aria-pressed={!!selectedNodeDisplayIds?.has(node.id)} disabled={disabled} onClick={event=>onNode(node.id,event.ctrlKey||event.metaKey)}>{node.label}</button>:node.label}</li>)}</ul>:<p>没有节点</p>}
                 <strong>关系</strong>
-                {contents.get(layer.id)?.relations.length?<ul>{contents.get(layer.id)!.relations.map(relation=><li key={relation.id}>{onRelation?<button type="button" disabled={disabled} onClick={()=>onRelation(relation.id)}>{relation.label}</button>:relation.label}</li>)}</ul>:<p>没有关系</p>}
+                {contents.get(layer.id)?.relations.length?<ul>{contents.get(layer.id)!.relations.map(relation=><li key={relation.id}>{onRelation?<button type="button" aria-pressed={selectedRelationDisplayId===relation.id} disabled={disabled} onClick={()=>onRelation(relation.id)}>{relation.label}</button>:relation.label}</li>)}</ul>:<p>没有关系</p>}
               </section>}
             </>}
           </li>;

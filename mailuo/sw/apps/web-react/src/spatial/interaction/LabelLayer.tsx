@@ -44,6 +44,7 @@ export interface LabelLayerProps {
 
 interface LabelElement {
   el:HTMLDivElement;
+  leader:HTMLDivElement;
   text:HTMLSpanElement;
   sub:HTMLSpanElement;
   record:LabelRecord;
@@ -94,7 +95,7 @@ function measureLabelWidth(element:LabelElement,text:string,fontSize:number,maxW
   return width+LABEL_GAP_PX;
 }
 
-const LABEL_MAX_WIDTH_PX=138;
+const LABEL_MAX_WIDTH_PX=180;
 
 /**
  * DOM label overlay for the spatial canvas.
@@ -156,6 +157,8 @@ export function LabelLayer(props:LabelLayerProps){
           continue;
         }
         const el=document.createElement('div');
+        const leader=document.createElement('div');
+        Object.assign(leader.style,{position:'absolute',height:'1px',background:'repeating-linear-gradient(90deg, rgba(221,204,158,.85) 0 3px, transparent 3px 6px)',transformOrigin:'0 50%',pointerEvents:'none',display:'none'});
         el.className='spatial-label';
         el.dataset.renderId=node.renderId;
         el.dataset.kind=record.kind;
@@ -176,13 +179,14 @@ export function LabelLayer(props:LabelLayerProps){
         el.appendChild(text);
         el.appendChild(sub);
         el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
-        container.appendChild(el);
-        elements.set(node.renderId,{el,text,sub,record,node,widths:new Map()});
+        container.appendChild(leader);container.appendChild(el);
+        elements.set(node.renderId,{el,leader,text,sub,record,node,widths:new Map()});
       }
     }
     for(const [renderId,element] of elements){
       if(renderIds.has(renderId))continue;
       element.el.remove();
+      element.leader.remove();
       elements.delete(renderId);
     }
   },[props.projection,props.labels]);
@@ -286,7 +290,7 @@ export function LabelLayer(props:LabelLayerProps){
         if(node.state==='related')priority+=120;
         if(node.semanticLevel>0)priority+=10;
         priority+=weight*20;
-        const fontSize=isSelected?13:isHovered?12:node.semanticLevel>=2?10.5:node.semanticLevel>0?10:11;
+        const fontSize=isSelected?13:isRelationEndpoint?12:isHovered?12:11.5;
         const measured=measureLabelWidth(element,record.label,fontSize,truncation);
         const labelHeight=isSelected&&record.subLabel?fontSize*1.25+12:fontSize*1.25;
         candidates.push({
@@ -305,7 +309,7 @@ export function LabelLayer(props:LabelLayerProps){
       const hostRect=host?host.getBoundingClientRect():container.getBoundingClientRect();
       const blocked:Rect[]=[];
       if(host){
-        for(const ui of host.querySelectorAll<HTMLElement>('[data-spatial-ui]')){
+        for(const ui of host.querySelectorAll<HTMLElement>('[data-spatial-ui],[data-authored-edge-label]')){
           const rect=ui.getBoundingClientRect();
           blocked.push({x:rect.left-hostRect.left,y:rect.top-hostRect.top,width:rect.width,height:rect.height});
         }
@@ -317,21 +321,18 @@ export function LabelLayer(props:LabelLayerProps){
       for(const candidate of candidates){
         const labelWidth=Math.min(candidate.width,Math.max(1,width-2*MARGIN));
         const above=candidate.anchorY-candidate.height-LABEL_GAP_PX;
-        const rect:Rect={
-          x:clamp(candidate.anchorX-labelWidth/2,MARGIN,Math.max(MARGIN,width-MARGIN-labelWidth)),
-          y:clamp(above<MARGIN?candidate.anchorY+LABEL_GAP_PX:above,MARGIN,Math.max(MARGIN,height-MARGIN-candidate.height)),
-          width:labelWidth,
-          height:candidate.height,
-        };
-        let allowed=true;
-        if(allowed){
-          for(const other of blocked){
-            if(labelOverlaps(rect,other,2)){allowed=false;break;}
-          }
-        }
-        if(allowed){
-          if(placed.collides(rect))allowed=false;
-        }
+        const left=clamp(candidate.anchorX-labelWidth/2,MARGIN,Math.max(MARGIN,width-MARGIN-labelWidth));
+        const top=clamp(above<MARGIN?candidate.anchorY+LABEL_GAP_PX:above,MARGIN,Math.max(MARGIN,height-MARGIN-candidate.height));
+        // Important labels may move around their own anchor to avoid controls and neighbouring labels.
+        const offsets=candidate.selected||candidate.relationEndpoint?[[0,0],[0,candidate.height+2*LABEL_GAP_PX],
+          [-labelWidth/2-LABEL_GAP_PX,candidate.height/2],[labelWidth/2+LABEL_GAP_PX,candidate.height/2],
+          [-labelWidth-LABEL_GAP_PX,0],[labelWidth+LABEL_GAP_PX,0],
+          [0,-candidate.height-LABEL_GAP_PX],[0,2*candidate.height+3*LABEL_GAP_PX]]:[[0,0]];
+        const choices=offsets.map(([dx,dy])=>({x:clamp(left+dx!,MARGIN,Math.max(MARGIN,width-MARGIN-labelWidth)),
+          y:clamp(top+dy!,MARGIN,Math.max(MARGIN,height-MARGIN-candidate.height)),width:labelWidth,height:candidate.height}));
+        const available=choices.find(choice=>!blocked.some(other=>labelOverlaps(choice,other,2))&&!placed.collides(choice));
+        const rect=available??choices[0]!;
+        const allowed=!!available;
         table.set(candidate.key,{
           renderId:candidate.key,
           entityId:candidate.node.entityId,
@@ -343,6 +344,7 @@ export function LabelLayer(props:LabelLayerProps){
         const {el,sub}=candidate.element;
         if(!allowed){
           if(el.style.display!=='none')el.style.display='none';
+          candidate.element.leader.style.display='none';
           if(el.dataset.visible!=='false')el.dataset.visible='false';
           continue;
         }
@@ -353,6 +355,13 @@ export function LabelLayer(props:LabelLayerProps){
         if(el.dataset.visible!=='true')el.dataset.visible='true';
         const transform=`translate3d(${(rect.x+rect.width/2).toFixed(1)}px, ${rect.y.toFixed(1)}px, 0) translateX(-50%)`;
         if(el.style.transform!==transform)el.style.transform=transform;
+        const leader=candidate.element.leader;
+        const fromX=clamp(candidate.anchorX,rect.x,rect.x+rect.width),fromY=clamp(candidate.anchorY,rect.y,rect.y+rect.height);
+        const dx=candidate.anchorX-fromX,dy=candidate.anchorY-fromY,length=Math.hypot(dx,dy);
+        if(candidate.relationEndpoint&&length>16){
+          leader.style.display='block';leader.style.width=`${length.toFixed(1)}px`;
+          leader.style.transform=`translate3d(${fromX.toFixed(1)}px,${fromY.toFixed(1)}px,0) rotate(${Math.atan2(dy,dx)}rad)`;
+        }else leader.style.display='none';
         const opacityScale=candidate.selected?1.15:candidate.hovered?1.08:candidate.emphasized?1.05:.95;
         const opacity=clamp(candidate.weight*opacityScale,0,1).toFixed(3);
         if(el.style.opacity===''||Number(el.style.opacity)!==Number(opacity))el.style.opacity=opacity;
@@ -382,6 +391,7 @@ export function LabelLayer(props:LabelLayerProps){
         if(placedKeys.has(key))continue;
         if(element.el.style.display!=='none'){
           element.el.style.display='none';
+          element.leader.style.display='none';
           element.el.dataset.visible='false';
           element.el.style.opacity='0';
         }

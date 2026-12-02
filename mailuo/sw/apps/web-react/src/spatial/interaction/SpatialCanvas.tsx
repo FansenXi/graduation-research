@@ -4,7 +4,7 @@ import {Canvas, useFrame} from '@react-three/fiber';
 import {PerspectiveCamera,Plane,Raycaster,Vector2,Vector3} from 'three';
 import type {WebGLRenderer} from 'three';
 import {distanceForSemanticZoom} from '../../../../../packages/spatial-engine/src/index.js';
-import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
+import type {Bounds3,Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {
   CameraStateSnapshot, FrameStats, LabelRecord, MotionConfig, QualitySettings,
   SceneMetrics, SpatialAdapterResult, SpatialCanvasProps, SpatialDebugApi, SpatialHandle,
@@ -39,6 +39,14 @@ const DEFAULT_INSPECTOR_WIDTH=360;
 const DEFAULT_BOTTOM_PANEL_RATIO=.42;
 
 const clamp=(value:number,min:number,max:number)=>value<min?min:value>max?max:value;
+
+// Reserve room for perspective across the layer depth as well as the planar
+// extent; otherwise the nearest layer can fall outside the fitted viewport.
+function authoredFitBounds(bounds:Bounds3):Bounds3{
+  const reserve=(bounds.max[2]-bounds.min[2])*.225;
+  return {...bounds,min:[bounds.min[0]-reserve,bounds.min[1]-reserve,bounds.min[2]],
+    max:[bounds.max[0]+reserve,bounds.max[1]+reserve,bounds.max[2]]};
+}
 
 function emptyFrameStats():FrameStats{
   return {fps:0,p50:0,p95:0,max:0,longTasks:0,frames:0,sampleMs:0};
@@ -337,9 +345,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         :{x:0,y:Math.round(height*DEFAULT_BOTTOM_PANEL_RATIO)};
     }
     const hasCover=!!covered&&(covered.x>0||covered.y>0);
-    const region=hasCover
-      ?{x:0,y:0,width:Math.max(120,width-covered!.x),height:Math.max(120,height-covered!.y)}
-      :null;
+    // Reserve the bottom controls during fitting and focus operations.
+    const bottomInset=Math.min(88,Math.max(0,height-120));
+    const region={x:0,y:0,width:Math.max(120,width-(hasCover?covered!.x:0)),
+      height:Math.max(120,height-bottomInset-(hasCover?covered!.y:0))};
     instance.setViewOffset(region,{width,height});
     const shift=region
       ?{x:region.x+region.width/2-width/2,y:region.y+region.height/2-height/2}
@@ -375,9 +384,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         const rigNow=rigRef.current;
         const currentAdapter=adapterRef.current;
         if(!rigNow||!currentAdapter?.macroBounds||userInteractedRef.current)return;
-        rigNow.fitBounds(currentAdapter.macroBounds,{duration:0});
+        rigNow.fitBounds(currentAdapter.authoredLayers?authoredFitBounds(currentAdapter.macroBounds):currentAdapter.macroBounds,{duration:0,padding:currentAdapter.authoredLayers?1.3:undefined});
         const requestedZoom=propsRef.current.semanticZoom;
-        if(Number.isFinite(requestedZoom)&&requestedZoom>.02)rigNow.zoomToSemantic(requestedZoom,0);
+        if(!currentAdapter.authoredLayers&&Number.isFinite(requestedZoom)&&requestedZoom>.02)rigNow.zoomToSemantic(requestedZoom,0);
       },140);
     });
     observer.observe(container);
@@ -540,9 +549,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         const width=Math.max(1,container?.clientWidth??0);
         const height=Math.max(1,container?.clientHeight??0);
         if(width>2&&height>2)rigInstance.resize(width,height);
-        if(adapter.macroBounds)rigInstance.fitBounds(adapter.macroBounds,{duration:0});
+        if(adapter.macroBounds)rigInstance.fitBounds(adapter.authoredLayers?authoredFitBounds(adapter.macroBounds):adapter.macroBounds,{duration:0,padding:adapter.authoredLayers?1.3:undefined});
         const requestedZoom=propsRef.current.semanticZoom;
-        if(Number.isFinite(requestedZoom)&&requestedZoom>.02)rigInstance.zoomToSemantic(requestedZoom,0);
+        if(!adapter.authoredLayers&&Number.isFinite(requestedZoom)&&requestedZoom>.02)rigInstance.zoomToSemantic(requestedZoom,0);
       };
       applyFrame();
       requestAnimationFrame(()=>{
@@ -816,7 +825,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     suppressRemapFor(motionRef.current.detailExitMs);
     navigator.markDetail(false);
     runtimeRef.current.emphasizedIds.clear();
-    rigInstance.fitBounds(currentAdapter.macroBounds,{duration:motionRef.current.detailExitMs});
+    rigInstance.fitBounds(currentAdapter.authoredLayers?authoredFitBounds(currentAdapter.macroBounds):currentAdapter.macroBounds,
+      {duration:motionRef.current.detailExitMs,padding:currentAdapter.authoredLayers?1.3:undefined});
   },[navigator,suppressRemapFor]);
 
   /** Research-layer target precomputed from the bundle anchors so entering needs only one animation. */
