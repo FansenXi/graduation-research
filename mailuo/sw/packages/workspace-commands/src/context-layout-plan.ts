@@ -46,7 +46,14 @@ export async function planContextLayout(workspace:LayoutWorkspace,intent:Context
     next={...current,algorithm:layeredLayout.id,positions,fixed};
   }else if(intent.action==='reset'){
     if(!current)throw Error('专题布局不存在');
-    next={...current,algorithm:'existing',positions:{...fixed},fixed};
+    const positions:Record<string,Position>={};
+    for(const [id,point] of Object.entries(fixed)){
+      if(!object(point)||!Number.isFinite(point.x)||!Number.isFinite(point.y))throw Error('专题固定坐标无效');
+      const original=current.positions&&Object.hasOwn(current.positions,id)?current.positions[id]:undefined;
+      if(original!==undefined&&!object(original))throw Error('专题布局位置包含无法安全处理的数据');
+      Object.defineProperty(positions,id,{value:{...original,x:point.x,y:point.y},enumerable:true,writable:true,configurable:true});
+    }
+    next={...current,algorithm:'existing',positions,fixed};
   }else{
     if(intent.action!=='unpin')throw Error('专题布局操作无效');
     const positions={...current?.positions};delete positions[intent.recordId];

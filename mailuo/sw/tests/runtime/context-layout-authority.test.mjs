@@ -5,7 +5,7 @@ import {readFile,mkdtemp} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {LocalProjectAuthority} from '../../tools/local-project-authority.mjs';
-import {encodeProject,decodeProject} from '../../dist/project-files/src/project-codec.js';
+import {encodeProject,decodeProject,replaceProjectWorkspace} from '../../dist/project-files/src/project-codec.js';
 
 async function sample(){
   const workspace=JSON.parse(await readFile(new URL('../fixtures/record-fusion-context-v3.json',import.meta.url),'utf8'));
@@ -51,4 +51,21 @@ test('reset and unpin operate on one selected topic and retain unrelated layout 
   assert.equal(Object.hasOwn(unpinned.workspace.views[0].contextLayouts['ctx:one'].fixed,'a'),false);
   assert.deepEqual(unpinned.workspace.views[0].contextLayouts['ctx:other'],item.workspace.views[0].contextLayouts['ctx:other']);
   const reset=await act(1,{viewId:'view:one',contextId:'ctx:other',action:'reset'});assert.equal(reset.workspace.views[0].contextLayouts['ctx:other'].algorithm,'existing');
+});
+test('reset keeps position extensions separate from fixed-point extensions through undo and redo',async()=>{
+  const item=await sample(),layout=item.workspace.views[0].contextLayouts['ctx:one'];
+  layout.positions.a={x:100,y:200,note:'位置值',positionOnly:{keep:true}};
+  layout.fixed.a={x:11,y:21,note:'固定值',fixedOnly:{keep:true}};
+  item.bytes=await encodeProject(await replaceProjectWorkspace(await decodeProject(item.bytes),new TextEncoder().encode(JSON.stringify(item.workspace))));
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'context-layout-reset-ext-'))),opened=await authority.open(item.bytes),requestId=randomUUID();
+  const intent={kind:'layout',layout:{viewId:'view:one',contextId:'ctx:one',action:'reset'}};
+  const preview=await authority.previewContext(opened.sessionId,opened.clientId,{expectedRevision:0,requestId,intent});
+  const result=await authority.commitContext(opened.sessionId,opened.clientId,{expectedRevision:0,requestId,previewId:preview.previewId,intent:preview.intent});
+  const after=result.workspace.views[0].contextLayouts;
+  assert.deepEqual(after['ctx:one'].positions.a,{x:11,y:21,note:'位置值',positionOnly:{keep:true}});
+  assert.deepEqual(after['ctx:one'].fixed.a,layout.fixed.a);
+  assert.equal(Object.hasOwn(after['ctx:one'].positions,'b'),false);
+  assert.deepEqual(after['ctx:other'],item.workspace.views[0].contextLayouts['ctx:other']);
+  const undone=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});assert.deepEqual(undone.workspace,item.workspace);
+  const redone=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:2,requestId:randomUUID(),action:{kind:'redo'}});assert.deepEqual(redone.workspace,result.workspace);
 });
