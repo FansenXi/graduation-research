@@ -5,14 +5,24 @@ import {ProjectClient,type RemoteProjectListing} from './project-client';
 
 type Picker=(options:{types:{description:string;accept:Record<string,string[]>}[];multiple:false})=>Promise<ProjectPickerHandle[]>;
 type Checkpoint=NonNullable<RemoteProjectListing['checkpoints']>[number];
-const when=(value?:string|null)=>{
+const when=(value?:string|null,precise=false)=>{
   if(!value||!Number.isFinite(Date.parse(value)))return '时间未知';
-  return new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(value));
+  const date=new Date(value),formatted=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(date);
+  return precise?`${formatted}.${String(date.getMilliseconds()).padStart(3,'0')}`:formatted;
 };
+const instant=(value?:string|null)=>value&&Number.isFinite(Date.parse(value))?Date.parse(value):null;
+const sameSecond=(a?:string|null,b?:string|null)=>{const x=instant(a),y=instant(b);return x!==null&&y!==null&&Math.floor(x/1000)===Math.floor(y/1000);};
+// Only used when real times are identical or unknown; the short suffix stays
+// tied to the service identity rather than to a changing sort position.
+function identitySuffix(id:string,others:readonly string[]){
+  let size=Math.min(8,id.length);
+  while(size<id.length&&others.some(other=>other.slice(-size)===id.slice(-size)))size++;
+  return id.slice(-size);
+}
 const sourceName=(item:RemoteProjectListing,linked:boolean)=>item.source?.kind==='new'?'新建项目':item.source?.kind==='file'?'来自文件':
   item.source?.kind==='checkpoint'?(linked?'从命名快照恢复':'来源快照不可用'):'来源未知';
 
-function SessionGroup({items,name,ordinal}:{items:RemoteProjectListing[];name:string;ordinal?:number}){
+function SessionGroup({items,timePeers,name,groupTime,groupPrecision,groupTag}:{items:RemoteProjectListing[];timePeers:RemoteProjectListing[];name:string;groupTime:string|null;groupPrecision:boolean;groupTag?:string}){
   const byId=new Map(items.map(item=>[item.sessionId,item]));
   function parentOf(item:RemoteProjectListing){
     const source=item.source;if(source?.kind!=='checkpoint')return;
@@ -30,12 +40,16 @@ function SessionGroup({items,name,ordinal}:{items:RemoteProjectListing[];name:st
   for(const item of items){const parent=linked(item)?parentOf(item):undefined;if(!parent)continue;
     const key=JSON.stringify([parent.parent.sessionId,parent.checkpointId]);children.set(key,[...(children.get(key)??[]),item]);}
   const roots=items.filter(item=>!linked(item));
-  const latest=items.map(item=>item.createdAt).filter((value):value is string=>!!value&&Number.isFinite(Date.parse(value))).sort().at(-1);
+  const hasUnknown=items.some(item=>instant(item.createdAt)===null);
   function renderSession(item:RemoteProjectListing):ReactNode{
+    const sameTime=items.filter(other=>instant(other.createdAt)===instant(item.createdAt));
+    const tag=sameTime.length>1?identitySuffix(item.sessionId,sameTime.filter(other=>other!==item).map(other=>other.sessionId)):undefined;
+    const precise=timePeers.some(other=>other!==item&&sameSecond(other.createdAt,item.createdAt));
+    const title=`会话${tag?` · 尾号 ${tag}`:''}${item.name&&item.name!==name?` · ${item.name}`:''}`;
     return <li key={item.sessionId} className="session-node">
       <div className="session-node-content"><span className="session-dot" aria-hidden="true"/>
-        <div><strong>会话 {items.length-items.indexOf(item)}{item.name&&item.name!==name?` · ${item.name}`:''}</strong> <a aria-label={`打开${name}的会话 ${items.length-items.indexOf(item)}`} href={`?project-session=${encodeURIComponent(item.sessionId)}`}>打开</a>
-          <span className="session-meta">{when(item.createdAt)} · {sourceName(item,linked(item))}{item.revision!==undefined?` · 修订 ${item.revision}`:''}</span>
+        <div><strong>{title}</strong> <a aria-label={`打开${name}的${title}，${when(item.createdAt,precise)}`} href={`?project-session=${encodeURIComponent(item.sessionId)}`}>打开</a>
+          <span className="session-meta">{when(item.createdAt,precise)} · {sourceName(item,linked(item))}{item.revision!==undefined?` · 修订 ${item.revision}`:''}</span>
           {item.error&&<p role="status">{item.error}</p>}
           <details className="session-technical"><summary>技术信息</summary><span>会话 ID：{item.sessionId}</span>{item.projectId&&<span>项目 ID：{item.projectId}</span>}</details>
         </div>
@@ -43,13 +57,13 @@ function SessionGroup({items,name,ordinal}:{items:RemoteProjectListing[];name:st
       {!!item.checkpoints?.length&&<ul className="checkpoint-list">{item.checkpoints.map((cp:Checkpoint)=><li key={cp.id} className="checkpoint-node">
         <div className="checkpoint-content"><span className="checkpoint-dot" aria-hidden="true"/><div><strong>{cp.name}</strong>
           <a aria-label={`打开会话查看快照 ${cp.name}`} title="打开会话后，在版本快照中预览、导出或恢复" href={`?project-session=${encodeURIComponent(item.sessionId)}`}>打开会话查看快照</a>
-          <span className="session-meta">命名快照 · {when(cp.createdAt)} · 修订 {cp.revision}</span></div></div>
+          <span className="session-meta">命名快照 · {when(cp.createdAt,item.checkpoints?.some(other=>other!==cp&&sameSecond(other.createdAt,cp.createdAt)))} · 修订 {cp.revision}</span></div></div>
         {!!children.get(JSON.stringify([item.sessionId,cp.id]))?.length&&<ul className="session-branches">{children.get(JSON.stringify([item.sessionId,cp.id]))!.map(renderSession)}</ul>}
       </li>)}</ul>}
     </li>;
   }
-  return <details className="project-group"><summary><span className="project-name">{name}{ordinal?` · 同名项目 ${ordinal}`:''}</span>
-    <span className="project-group-meta">{latest?`最近创建 ${when(latest)}`:'创建时间未知'} · {items.length} 个会话</span></summary>
+  return <details className="project-group"><summary><span className="project-name">{name}{groupTag?` · 项目尾号 ${groupTag}`:''}</span>
+    <span className="project-group-meta">{groupTime?`${hasUnknown?'最早已知会话':'最早会话'} ${when(groupTime,groupPrecision)}`:'会话时间未知'} · {items.length} 个会话</span></summary>
     <ul className="session-roots">{roots.map(renderSession)}</ul>
   </details>;
 }
@@ -62,12 +76,14 @@ function ProjectSessions({sessions}:{sessions:RemoteProjectListing[]}){
   const groups=new Map<string,RemoteProjectListing[]>();
   for(const item of sessions){const key=item.projectId?`project:${item.projectId}`:`unknown:${item.sessionId}`;groups.set(key,[...(groups.get(key)??[]),item]);}
   const projects=[...groups.entries()].map(([key,items])=>({key,items:items.sort((a,b)=>(b.createdAt??'').localeCompare(a.createdAt??'')),
+    groupTime:items.map(item=>item.createdAt).filter((value):value is string=>instant(value)!==null).sort()[0]??null,
     name:items.find(item=>item.source?.kind!=='checkpoint'&&item.name)?.name??items.find(item=>item.name)?.name??'未命名项目'}));
   projects.sort((a,b)=>(b.items[0]?.createdAt??'').localeCompare(a.items[0]?.createdAt??''));
-  const counts=new Map<string,number>(),index=new Map<string,number>();for(const group of projects)counts.set(group.name,(counts.get(group.name)??0)+1);
   return <section className="saved-workspaces" aria-label="项目会话"><h2>项目会话</h2><div className="project-groups" ref={list}>
-    {projects.map(group=>{const ordinal=(index.get(group.name)??0)+1;index.set(group.name,ordinal);
-      return <SessionGroup key={group.key} items={group.items} name={group.name} ordinal={(counts.get(group.name)??0)>1?ordinal:undefined}/>;})}
+    {projects.map(group=>{const peers=projects.filter(other=>other!==group&&other.name===group.name),sameTime=peers.filter(other=>instant(other.groupTime)===instant(group.groupTime));
+      return <SessionGroup key={group.key} items={group.items} timePeers={[...group.items,...peers.flatMap(other=>other.items)]} name={group.name} groupTime={group.groupTime}
+        groupPrecision={peers.some(other=>sameSecond(other.groupTime,group.groupTime))||group.items.filter(item=>sameSecond(item.createdAt,group.groupTime)).length>1}
+        groupTag={sameTime.length?identitySuffix(group.key,sameTime.map(other=>other.key)):undefined}/>;})}
   </div>{overflow&&<p className="project-groups-hint">滚动查看更多项目和会话</p>}</section>;
 }
 export function WorkspaceStart({onOpenProject,onNewProject,onImportWorkspace}:{onOpenProject:(file:File,handle?:ProjectPickerHandle)=>Promise<void>;onNewProject:()=>Promise<void>;onImportWorkspace:(file:File)=>Promise<void>}){
