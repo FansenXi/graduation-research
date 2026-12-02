@@ -22,6 +22,19 @@ $client | ConvertTo-Json | node tools/project-client/cli.mjs snapshot --input -
 
 需要处理复制、粘贴、删除、融合等操作时，使用 `plan` 请求预览，再以同一客户端、请求 ID、修订和服务给出的 `previewId` 调用 `confirm`。确认复制时传原 `parameters.request`；其他计划的 `parameters.intent` 取自服务返回的预览。用户决定、目标或项目修订改变后重新预览。剪切之前用 `mark_cut` 绑定选中的具体显示。
 
+例如，给书页案例中的“满德商行”改名，先用 `snapshot` 查到该记录的 ID 和项目修订。调用 `plan` 时选 `kind: "field-intent"`，在 `parameters.intent` 中传以下字段，另按上述约定提供会话、客户端、预期修订和请求 ID。
+
+```json
+{
+  "groupId": "给满德商行改名-1",
+  "edits": [
+    {"kind": "record", "id": "<快照中的记录 ID>", "field": "name", "op": "set", "value": "满德商行（修订）"}
+  ]
+}
+```
+
+一次独立编辑使用一个新的 `groupId`。核对预览后再确认。服务读取记录、校验字段并提交，下一次 `snapshot` 就能看到新名称。MCP 的 `project_plan` 和 `project_confirm` 接受同样的输入。
+
 ## MCP
 
 MCP 服务器通过标准输入输出与宿主通信，通过本机 HTTP 访问已经启动的项目服务。将下列片段加入宿主配置，并将 `args` 替换为实际绝对路径。使用自定义数据目录或端口时，在宿主的 `env` 中传入前述配置。
