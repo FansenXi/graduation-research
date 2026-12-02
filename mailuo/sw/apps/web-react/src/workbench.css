@@ -69,6 +69,9 @@
 .workbench .empty-workspace-actions {gap:7px}
 .workbench .empty-workspace h1 {font-size:23px;font-weight:500}
 .workbench .status-bar {bottom:0;height:25px;padding:0 10px;gap:10px;background:#111e25}
+.workbench .status-bar > span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workbench .status-bar > span:first-child {max-width:35%}
+.workbench .status-bar > span:nth-child(2),.workbench .status-bar .renderer-badge {flex:none}
 .workbench .status-bar .zoom-hint {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .workbench .spatial-hud {bottom:35px;left:10px;max-width:calc(100% - 20px)}
 .workbench .inspector {position:relative;inset:auto;grid-area:properties;box-shadow:none;border:none;border-left:1px solid var(--dock-edge);border-radius:0;width:auto;height:auto;min-height:0;max-height:none;z-index:3;background:var(--dock-surface)}
@@ -78,6 +81,25 @@
 .workbench .properties-dock .record-selection-actions {gap:5px}
 .workbench .properties-dock .record-selection-actions strong {font-size:15px;margin-bottom:5px}
 .workbench .inspector .form {padding:10px 12px 20px}
+.workbench .inspector .form > button:not(.primary):not(.zoom-chip),
+.workbench .zoom-chip {background:#273b44;border:1px solid #55717b;color:#e2eeee;border-radius:4px;min-height:30px;padding:5px 10px}
+.workbench .inspector .form > button:not(.primary):not(.zoom-chip):hover:not(:disabled),
+.workbench .zoom-chip:hover:not(:disabled) {background:#35515a;border-color:#83a6a8;color:#fff}
+.workbench .primary {background:#9bd8c6;border:1px solid #9bd8c6;color:#102a25;font-weight:600}
+.workbench button:disabled {opacity:.38;cursor:not-allowed}
+.workbench .canvas-link-status {display:flex;flex-direction:column;align-items:stretch;gap:7px;white-space:normal;min-width:0;width:100%;margin-top:8px}
+.workbench .canvas-link-status__text {display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:1.5}
+.workbench .canvas-link-status__text,.workbench .canvas-link-status__origin,.workbench .canvas-link-status__retry {min-width:0;overflow-wrap:anywhere;white-space:normal}
+.workbench .canvas-link-status__actions {display:flex;flex-wrap:wrap;gap:5px}
+.workbench .canvas-link-status__actions button {white-space:normal;min-width:0}
+.workbench .inspector.copy-panel {display:flex;flex-direction:column;height:100%;overflow:hidden}
+.workbench .copy-panel .form {flex:1;min-height:0;overflow:auto}
+.workbench .copy-panel-actions {flex:none;z-index:2;padding:9px 12px 12px;background:#1e2d35;border-top:1px solid var(--dock-edge)}
+.workbench .copy-panel-actions p {min-height:36px;margin:0 0 7px;color:#c5d5d3;font-size:12px;line-height:1.5}
+.workbench .copy-panel-actions div {display:flex;gap:7px;flex-wrap:wrap}
+.workbench .copy-panel-actions .primary {margin:0;padding:5px 10px;min-height:30px}
+.workbench .copy-panel details {margin:8px 0;color:#c7d9d8;font-size:12px}
+.workbench .copy-panel summary {cursor:pointer;color:#afe2d3}
 .workbench .project-shelf {grid-area:shelf;min-width:0;background:#1a2932;border-top:1px solid var(--dock-edge);z-index:4}
 .workbench .project-shelf nav {display:flex;align-items:center;gap:4px;padding:3px 10px}
 .workbench .project-shelf nav strong {font-size:12px;font-weight:600;margin-right:12px}

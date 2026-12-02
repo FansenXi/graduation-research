@@ -69,9 +69,9 @@ function CopyDraft({view,snapshot,selectedDisplayIds,recordName,recordMatchName,
   const choices=new Map<string,string[]>();
   for(const conflict of preview?.conflicts??[])if(conflict.kind==='duplicate-target'||conflict.kind==='name-collision')
     choices.set(conflict.sourceDisplayId,[...new Set([...(choices.get(conflict.sourceDisplayId)??[]),...conflict.existingDisplayIds])]);
-  return <aside className="inspector" aria-label="复制节点到图层">
+  return <aside className="inspector copy-panel" aria-label="复制节点到图层">
     <div className="inspector-title"><span>复制节点</span><button type="button" aria-label="关闭复制面板" disabled={busy} onClick={onClose}>×</button></div>
-    <div className="form"><p>已选择 {selectedDisplayIds.length} 个节点显示。原节点资料继续共享。</p>
+    <div className="form"><p>已选择 {selectedDisplayIds.length} 个节点显示。复制后两处显示共享同一对象记录，修改记录会影响两处。</p>
       {sourceLayers.map(layer=>{
         const destination=destinations[layer.id];
         return <fieldset key={layer.id} disabled={busy}><legend>{layer.name}</legend>
@@ -83,11 +83,10 @@ function CopyDraft({view,snapshot,selectedDisplayIds,recordName,recordMatchName,
           }}/></label>}
         </fieldset>;
       })}
-      <button type="button" className="zoom-chip" disabled={busy||!sourceLayers.length} onClick={()=>void makePreview()}>预览复制</button>
       {preview&&<section aria-label="复制预览">
         <p>将处理 {preview.nodes.length} 个节点显示和 {preview.relations.length} 条关系；原内容保留。</p>
-        {!!preview.relations.length&&<ul aria-label="将复制的关系">{preview.relations.map(item=><li key={item.sourceDisplayId}>{relationDisplayName(item.sourceDisplayId)}</li>)}</ul>}
-        {!!preview.excludedRelationDisplayIds.length&&<><p>有 {preview.excludedRelationDisplayIds.length} 处关系显示尚不完整或端点未全部选中，不会复制。</p><ul aria-label="不会复制的关系">{preview.excludedRelationDisplayIds.map(id=><li key={id}>{relationDisplayName(id)}</li>)}</ul></>}
+        {!!preview.relations.length&&<details><summary>查看将复制的关系</summary><ul aria-label="将复制的关系">{preview.relations.map(item=><li key={item.sourceDisplayId}>{relationDisplayName(item.sourceDisplayId)}</li>)}</ul></details>}
+        {!!preview.excludedRelationDisplayIds.length&&<><p>有 {preview.excludedRelationDisplayIds.length} 处关系显示尚不完整或端点未全部选中，不会复制。</p><details><summary>查看不会复制的关系</summary><ul aria-label="不会复制的关系">{preview.excludedRelationDisplayIds.map(id=><li key={id}>{relationDisplayName(id)}</li>)}</ul></details></>}
         {(preview.relations.length>0||preview.styleEffects.targets.some(target=>target.inheritance==='target-layer-and-rules'))&&<p>
           新显示使用所在目标图层的样式和规则；新建图层继承对应来源图层的样式和规则。原显示及分支的单独样式会复制，复用已有显示时保留其样式。
         </p>}
@@ -118,10 +117,13 @@ function CopyDraft({view,snapshot,selectedDisplayIds,recordName,recordMatchName,
               setResolutions(previous=>({...previous,[conflict.sourceDisplayId]:{kind:'keep-both'}}));setNeedsPreview(true);
             }}>保留两条</button>}
           </p>)}
-        {(!preview.canCommit||needsPreview)&&<p>调整选择后再次预览。</p>}
-        <button type="button" className="primary" disabled={busy||!preview.canCommit||needsPreview} onClick={()=>void apply()}>确认复制</button>
       </section>}
       {error&&<p role="alert">{error}</p>}
+    </div>
+    <div className="copy-panel-actions">
+      <p role="status">{busy?'正在处理…':!preview?'选择目标后预览复制。':needsPreview?'选择已改变，请重新预览。':!preview.canCommit?'请处理预览中的冲突后重新预览。':'预览已就绪，可以确认复制。'}</p>
+      <div><button type="button" className="zoom-chip" disabled={busy||!sourceLayers.length} onClick={()=>void makePreview()}>预览复制</button>
+        <button type="button" className="primary" disabled={busy||!preview?.canCommit||needsPreview} onClick={()=>void apply()}>确认复制</button></div>
     </div>
   </aside>;
 }

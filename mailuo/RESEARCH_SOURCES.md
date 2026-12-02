@@ -1,5 +1,7 @@
 # 研究资料
 
+**2026-12-02 界面走查依据。** 本轮界面候选依据书页案例的首次视觉走查和用户对纯视觉及操作便利性的要求。走查使用隔离副本和软件渲染，记录了操作路径与未覆盖范围；它是视觉代理观察，不是人类用户研究。本机原始报告位于 `D:/Grad/mailuo/acceptance/editor-service-20261201/visual-walkthrough-20261202/run-visual-01/REPORT.md`。
+
 **2026-12-01 界面设计参考。** 工作台参考 Unity 官方手册中层级、场景、属性检查器和项目资源窗口的分工，应用于脉络的图层、对象与关系编辑。[Unity Editor 窗口说明](https://docs.unity3d.com/cn/2022.3/Manual/UsingTheEditor.html)
 
 - 真实案例流程验收材料：孙烈《德国克虏伯与晚清火炮——贸易与仿制模式下的技术转移》，山东教育出版社；[书名页](research/evidence/book/front003.jpg)和[版权页](research/evidence/book/front004.jpg)记载作者、出版社和 ISBN。版权页的 CIP 年份与下方版次年份不一致，暂不据此确定出版年份。[第 304 页](research/evidence/book/page318.jpg)涉及克虏伯、满德商行及火炮仿制，[第 306 页](research/evidence/book/page320.jpg)涉及人物交往和技术转移。验收项目引用的是该书的研究叙述，不冒称已核实原始档案；原始本机副本仍保留在 `_work/book/img/`。

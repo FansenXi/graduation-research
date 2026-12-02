@@ -46,7 +46,16 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const edgeCache = useRef(new Map<string, SpatialEdge>());
   const previousLevel = useRef('');
   const edgeIds=useMemo(()=>new Set(projection.edges.map(edge=>edge.renderId)),[projection.edges]);
-  const branchEndpoints=useMemo(()=>new Map(projection.edges.map(edge=>[edge.renderId,new Set(edge.endpointRenderIds)])),[projection.edges]);
+  const relationBranches=useMemo(()=>{
+    // A projected relation display has a shared hub; distinct displays of the same relation stay separate.
+    const groups=new Map<string,SpatialEdge[]>(),byBranch=new Map<string,SpatialEdge[]>();
+    for(const edge of projection.edges){
+      const key=JSON.stringify([edge.relationId,edge.endpointRenderIds[0]]);
+      const group=groups.get(key)??[];group.push(edge);groups.set(key,group);
+    }
+    for(const group of groups.values())for(const edge of group)byBranch.set(edge.renderId,group);
+    return byBranch;
+  },[projection.edges]);
   const relationEndpoints=useMemo(()=>{
     const participants=new Map<string,Set<string>>();
     for(const edge of projection.edges){
@@ -162,8 +171,11 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const researchLayerId = projection.layers.find(layer => layer.semanticLevel === 'research')?.id;
     const detailWeight=researchLayerId?(layerWeights.get(researchLayerId)??0):0;
     const selectedBranch=runtime.selectedRelationRenderId;
-    const selectedEndpoints=selectedBranch?branchEndpoints.get(selectedBranch)
-      :runtime.selectedRelationId?relationEndpoints.get(runtime.selectedRelationId):undefined;
+    const selectedEdges=selectedBranch?relationBranches.get(selectedBranch)
+      :runtime.selectedRelationId?projection.edges.filter(edge=>edge.relationId===runtime.selectedRelationId):undefined;
+    const selectedEndpoints=selectedEdges?.length?new Set(selectedEdges.flatMap(edge=>edge.endpointRenderIds)):
+      runtime.selectedRelationId&&!selectedBranch?relationEndpoints.get(runtime.selectedRelationId):undefined;
+    const selectedBranches=selectedEdges?new Set(selectedEdges.map(edge=>edge.renderId)):undefined;
     const researchCenter = projection.researchCenter ?? [0, 0, 0];
     const extraZoom = camera.getExtraZoom?.() ?? 1;
     const layerGain = 1 + (Math.min(1.8, Math.max(1, extraZoom)) - 1) * .65;
@@ -237,7 +249,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const selectedStyles=selectedRenders?.size?selectedRenders:selectedRender?new Set([selectedRender]):undefined;
     authoredNodeRef.current?.update(styled,frames,{pxPerWorld,zoom:cameraState.zoom,focusDepth:cameraState.distance},selectedStyles,propsRef.current.searchMatchRenderIds);
     const edges=fadingEdges.length?[...projection.edges,...fadingEdges]:projection.edges;
-    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedEndpoints?selectedBranch:null);
+    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch);
     else edgeRef.current?.update(edges,frames,dt,elapsedRef.current,reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);
 
     const stats = statsRef.current;

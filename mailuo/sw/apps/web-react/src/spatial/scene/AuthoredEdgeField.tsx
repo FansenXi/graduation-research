@@ -21,6 +21,8 @@ export interface ResolvedAuthoredEdgeStyle {
   pattern:AuthoredLinePattern;
   arrow:AuthoredArrow;
   roleLabel?:string;
+  /** Role shown transiently when the relation is selected. */
+  selectionRoleLabel?:string;
 }
 export interface AuthoredEdgeLabel {
   renderId:string;
@@ -30,7 +32,7 @@ export interface AuthoredEdgeLabel {
 }
 export interface AuthoredEdgeFieldHandle {
   /** Include fading edges here when desired; visibleRenderIds controls interaction independently. */
-  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderId?:string|null):void;
+  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderIds?:ReadonlySet<string>,selectedRenderId?:string|null):void;
   /** CSS-pixel geometry with a minimum 9px tolerance; scene-depth occlusion is owned by the host. */
   pick(point:{x:number;y:number},accept:(relationId:string)=>boolean):RelationLineHit[];
   pickGeometry():readonly AuthoredEdgePickGeometry[];
@@ -200,7 +202,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
   },[]);
   useEffect(()=>()=>{state.geometry.dispose();state.material.dispose();},[state]);
   useImperativeHandle(ref,()=>({
-    update(edges,frames,selectedRenderId){
+    update(edges,frames,selectedRenderIds,selectedRenderId){
       const maxSegments=Math.max(1,edges.length*6);
       if(maxSegments>state.data.capacity){
         const old=state.geometry;
@@ -213,6 +215,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
       state.material.uniforms.uPixelRatio!.value=gl.getPixelRatio();
       (state.material.uniforms.uViewportOrigin!.value as THREE.Vector2).set(viewport.x,viewport.y);
       state.picking=[];state.labels=[];state.missingStyles=[];let count=0,branches=0;
+      const selectedLabelBoxes:{x:number;y:number;width:number}[]=[];
       const write=(a:Vec3,b:Vec3,style:ResolvedAuthoredEdgeStyle,opacity:number,kind:number)=>{
         const color=state.colors.get(style.color)??new THREE.Color(style.color);
         if(state.colors.size>256)state.colors.clear();
@@ -237,7 +240,9 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         if(opacity<=0)continue;
         if(Math.hypot(a.position[0]-b.position[0],a.position[1]-b.position[1],a.position[2]-b.position[2])<1e-8)continue;
         // Selection is a transient halo; the author's colour, opacity and width remain the base stroke.
-        if(edge.renderId===selectedRenderId)write(a.position,b.position,{...style,color:'#ffffff',widthPx:style.widthPx+4},opacity*.28,0);
+        const relationSelected=!!selectedRenderIds?.has(edge.renderId);
+        const branchSelected=edge.renderId===selectedRenderId;
+        if(relationSelected)write(a.position,b.position,{...style,color:branchSelected?'#ffe2a4':'#d4e9ec',widthPx:style.widthPx+(branchSelected?5:4)},opacity*(branchSelected?.68:.46),0);
         write(a.position,b.position,style,opacity,0);branches++;
         const screen=screenSegment(a.position,b.position,viewProjection,camera.projectionMatrix,width,height);
         const arrows:Segment[]=[];
@@ -250,10 +255,22 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
             arrows.push(...arrow.screen);
           }
           state.picking.push({renderId:edge.renderId,relationId:edge.relationId,from:screen.from,to:screen.to,widthPx:style.widthPx,pattern:style.pattern,patternOffsetPx:screen.patternOffsetPx,opacity,arrows});
-          if(style.roleLabel){
+          const label=relationSelected?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
+          if(label){
             const t=.7;
-            state.labels.push({renderId:edge.renderId,text:style.roleLabel,opacity,
-              position:[a.position[0]+(b.position[0]-a.position[0])*t,a.position[1]+(b.position[1]-a.position[1])*t,a.position[2]+(b.position[2]-a.position[2])*t]});
+            let position:Vec3=[a.position[0]+(b.position[0]-a.position[0])*t,a.position[1]+(b.position[1]-a.position[1])*t,a.position[2]+(b.position[2]-a.position[2])*t];
+            if(relationSelected){
+              const point=new THREE.Vector3(...position).project(camera),x=(point.x*.5+.5)*width;
+              let y=(-point.y*.5+.5)*height;
+              const labelWidth=label.length*12+6;
+              for(const box of selectedLabelBoxes){
+                if(Math.abs(x-box.x)<(labelWidth+box.width)/2+2&&Math.abs(y-box.y)<18)y=box.y+18;
+              }
+              selectedLabelBoxes.push({x,y,width:labelWidth});
+              point.y=1-2*y/height;const world=point.unproject(camera);position=[world.x,world.y,world.z];
+            }
+            state.labels.push({renderId:edge.renderId,text:label,opacity,
+              position});
           }
         }
       }

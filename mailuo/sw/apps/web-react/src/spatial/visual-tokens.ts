@@ -60,8 +60,8 @@ export const visualTokens={
   },
   size:{
     nodeBase:0.24,
-    nodeBasePx:5,
-    nodeSelectedPx:8.5,
+    nodeBasePx:7,
+    nodeSelectedPx:9.5,
     nodeHoverPx:7,
     nodeAggregatePx:3.6,
     nodePortalPx:6.5,

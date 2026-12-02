@@ -235,7 +235,8 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
     if(!input.authoredProjection||!nodePositions.has(node.entityId))nodePositions.set(node.entityId,node.position);
     if(node.semanticLevel===0&&(!input.authoredProjection||!macroPositions.has(node.entityId)))macroPositions.set(node.entityId,node.position);
   }
-  const macroBounds:Bounds3|null=lineageMacroBounds??boundsOf(projection.nodes.filter(node=>node.semanticLevel===0));
+  const macroBounds:Bounds3|null=input.authoredProjection?boundsOf(projection.nodes):
+    lineageMacroBounds??boundsOf(projection.nodes.filter(node=>node.semanticLevel===0));
   const researchBounds:Bounds3|null=input.authoredProjection?null:boundsOf(projection.nodes.filter(node=>node.layerId===parsed.researchLayerId));
   const authoredLayers=input.authoredProjection?.layers.map(layer=>({
     id:layer.id,label:layer.label,depth:layer.depth,semanticLevel:layer.semanticLevel,localScale:1,

@@ -10,6 +10,8 @@ export type AuthoringLayerListProps={
   onSelect:(id:string,options:{additive:boolean})=>void;
   onToggleVisibility:(id:string,visible:boolean)=>void;
   onEditLayer:(id:string)=>void;
+  onCreateRecord?:(id:string)=>void;
+  createRecordDisabled?:boolean;
   /** index is the requested zero-based final position in layers. */
   onReorderLayer:(id:string,index:number)=>void;
   selectionCounts?:ReadonlyMap<string,number>;
@@ -21,7 +23,7 @@ export type AuthoringLayerListProps={
 };
 
 /** A controlled layer list. Remount it when switching to another view. */
-export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onReorderLayer,selectionCounts,contents,disabled,docked=false,onNode,onRelation}:AuthoringLayerListProps){
+export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onCreateRecord,createRecordDisabled,onReorderLayer,selectionCounts,contents,disabled,docked=false,onNode,onRelation}:AuthoringLayerListProps){
   const [listState,setListState]=useState(()=>initialLayerListState(docked?Math.max(2,layers.length):layers.length));
   const [expandedContents,setExpandedContents]=useState(()=>new Set<string>());
   const panelId=useId();
@@ -72,6 +74,9 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                   onClick={()=>onReorderLayer(layer.id,index+1)}>↓</button>
               </div>
             </div>
+            {onCreateRecord&&<button type="button" className="authoring-layer-list__create-record" aria-label={`在「${name}」新建对象`}
+              disabled={disabled||createRecordDisabled||!layer.visible} title={layer.visible?undefined:'请先显示此图层'}
+              onClick={()=>onCreateRecord(layer.id)}>在此层新建对象</button>}
             {contents&&<>
               <button type="button" className="authoring-layer-list__contents-toggle"
                 aria-label={`${expandedContents.has(layer.id)?'收起':'查看'}「${name}」的节点和关系`}
