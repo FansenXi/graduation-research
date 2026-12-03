@@ -34,7 +34,8 @@ export async function createProjectServer({root, site, token}) {
       const host = `127.0.0.1:${address.port}`;
       if (request.headers.host !== host || request.headers.origin && request.headers.origin !== `http://${host}`)
         return json(response, 403, {error:'不允许的来源'});
-      const path = new URL(request.url, `http://${host}`).pathname;
+      const url = new URL(request.url, `http://${host}`);
+      const path = url.pathname;
       if (path.startsWith('/api/')) {
         if (!authorized(request, token)) return json(response, 401, {error:'需要本机服务授权'});
         const segments = path.split('/').filter(Boolean);
@@ -59,7 +60,7 @@ export async function createProjectServer({root, site, token}) {
         if (request.method === 'GET' && segments.length === 4 && segments[3] === 'snapshot')
           return json(response, 200, await authority.snapshot(sessionId, clientId));
         if (request.method === 'GET' && segments.length === 4 && segments[3] === 'layer-targets')
-          return json(response, 200, await authority.layerTargets(sessionId, clientId));
+          return json(response, 200, await authority.layerTargets(sessionId, clientId, url.searchParams.get('viewId') ?? undefined));
         if (request.method === 'GET' && segments.length === 4 && segments[3] === 'revision')
           return json(response, 200, await authority.revision(sessionId, clientId));
         if(request.method==='GET'&&segments.length===4&&segments[3]==='checkpoints')

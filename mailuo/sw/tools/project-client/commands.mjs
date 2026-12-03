@@ -91,8 +91,12 @@ export const commands = {
     (http, input) => http(sessionPath(input, 'clients'), {method: 'POST'})),
   snapshot: descriptor('读取项目内容、修订和撤销/重做状态。', connection,
     (http, input) => http(sessionPath(input, 'snapshot'), {clientId: input.clientId})),
-  layer_targets: descriptor('为 project_layer_edit 查找视图、图层、对象、实体关系及具体显示。返回 revision；relations[].roles 的每个键对应参与对象 ID 列表，views[].nodeDisplays 用 recordId 和 layerId 查找具体显示。', connection,
-    (http, input) => http(sessionPath(input, 'layer-targets'), {clientId: input.clientId})),
+  layer_targets: descriptor('为 project_layer_edit 查找修订和身份。对象名称按视图的呈现设置解析。关系名称来自别名或关系类型，另有不同的名称字段时返回 storedName。relations[].roles 的每个键对应参与对象 ID 列表，views[].nodeDisplays 用 recordId 和 layerId 查找具体显示。', {
+    ...connection, viewId: identity.optional().describe('用于解析对象名称的视图 ID。省略时使用项目的首个视图。'),
+  }, (http, input) => {
+    const suffix = input.viewId===undefined ? 'layer-targets' : 'layer-targets?' + new URLSearchParams({viewId:input.viewId});
+    return http(sessionPath(input, suffix), {clientId:input.clientId});
+  }),
   revision: descriptor('仅读取会话的当前修订，用于核对显示内容是否过期。', connection,
     (http, input) => http(sessionPath(input, 'revision'), {clientId: input.clientId})),
   preview: actionCommand('preview'),

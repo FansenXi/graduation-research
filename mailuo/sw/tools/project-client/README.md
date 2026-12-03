@@ -6,9 +6,11 @@
 
 ## CLI
 
-下例使用 PowerShell。先在界面建立或打开一个项目，在另一个终端列出会话，按名称选取其 `sessionId`，再连接并读取。每次连接得到独立的 `clientId`。
+下例使用 PowerShell，并设置 UTF-8 以正确读取中文项目。先在界面建立或打开一个项目，在另一个终端列出会话，按名称选取其 `sessionId`，再连接并读取。每次连接得到独立的 `clientId`。
 
 ```powershell
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Console]::OutputEncoding
 node tools/project-client/cli.mjs list
 $session = Read-Host '项目会话 ID'
 $connected = @{sessionId=$session} | ConvertTo-Json | node tools/project-client/cli.mjs connect --input - | ConvertFrom-Json
@@ -52,6 +54,52 @@ MCP 服务器通过标准输入输出与宿主通信，通过本机 HTTP 访问�
 
 客户端从 `project_list` 和 `project_connect` 开始，所得会话可与界面同时使用。MCP 工具与 CLI 使用同一套命令输入。文件工具 `project_open` 接受 Base64 编码的项目字节，`project_export` 返回当前修订的项目字节，文件选择与写入由调用方控制。
 
+## 图层显示的增量编辑
+
+MCP 客户端通过 `tools/list` 发现 `project_layer_targets` 和 `project_layer_edit`。工具清单提供字段类型和操作数组示例。CLI 对应命令为 `layer_targets` 和 `layer_edit`，可执行 `node tools/project-client/cli.mjs layer_edit --help` 查看结构和示例。
+
+先读取 `layer_targets`。用返回的 `revision` 作为预期修订，从 `views` 找视图和图层，用 `records[].id` 找共享对象，用 `views[].nodeDisplays` 的 `recordId` 和 `layerId` 找具体显示。对象名称按首个视图的呈现设置解析，也可传 `viewId` 采用另一视图的设置。关系的 `name` 是界面使用的别名或关系类型名称。关系自身的名称字段与之不同时，可用 `storedName` 进一步识别。
+
+- `node-display.add` 将已有对象放到已有图层。调用者给出新的显示 ID。同批后续操作可直接引用这个 ID。
+- `relation-display.add` 为已有实体关系添加显示。每条分支使用 `relations[].roles` 中的键作为 `role`，并用 `nodeDisplayId` 选定该角色参与对象的具体显示。需要只显示部分角色时，列出所需分支即可，实体关系的参与者保持原样。
+- `layer-transition.add` 连接同一对象在不同图层中的两处具体显示。`upperNodeDisplayId` 是向下导航的起点，`lowerNodeDisplayId` 是目标。
+
+下例接着使用前文的 `$client`，会话应打开仓库中的“牛顿时代的科学协作_沿着材料读”案例副本。它在概览和《原理》图层各放一处书信显示，在概览层用两条分支显示已有通信，并建立从概览到详情的对应。用于其他项目时，从查询结果替换旧对象、视图、图层、关系及端点 ID。MCP 的 `project_layer_edit` 可直接使用 `$edit` 序列化后的 JSON 作为参数。
+
+```powershell
+$targetsJson = $client | ConvertTo-Json | node tools/project-client/cli.mjs layer_targets --input -
+if ($LASTEXITCODE -ne 0) { throw '无法读取图层身份' }
+$targets = $targetsJson | ConvertFrom-Json -ErrorAction Stop
+$suffix = [guid]::NewGuid().ToString('N')
+$overview = "display:letter-overview:$suffix"
+$detail = "display:letter-detail:$suffix"
+$edit = @{
+  sessionId = $client.sessionId
+  clientId = $client.clientId
+  viewId = 'view:network'
+  expectedRevision = $targets.revision
+  requestId = [guid]::NewGuid().ToString()
+  mode = 'preview'
+  operations = @(
+    @{type='node-display.add'; id=$overview; layerId='layer:overview'; recordId='r:letter1686'}
+    @{type='node-display.add'; id=$detail; layerId='layer:principia'; recordId='r:letter1686'}
+    @{
+      type='relation-display.add'; id="display:correspondence:$suffix"
+      layerId='layer:overview'; relationId='rel:letter1686'
+      branches=@(
+        @{id='letter'; role='letter'; nodeDisplayId=$overview}
+        @{id='writer'; role='writer'; nodeDisplayId='display:overview:isaac'}
+      )
+    }
+    @{type='layer-transition.add'; id="transition:letter:$suffix"; upperNodeDisplayId=$overview; lowerNodeDisplayId=$detail}
+  )
+}
+$edit | ConvertTo-Json -Depth 8 | node tools/project-client/cli.mjs layer_edit --input -
+if ($LASTEXITCODE -ne 0) { throw '图层预览失败' }
+```
+
+核对预览后，将同一请求的 `mode` 改成 `commit` 并再执行一次 `$edit | ConvertTo-Json -Depth 8 | node tools/project-client/cli.mjs layer_edit --input -`。整个批次形成一项可撤销历史。修订变化时重新查询和预览。若提交后连接中断，以原请求 ID、原修订和原操作重试，服务会核对已发布的结果。
+
 ## 入口与验证
 
 三个入口可在一个新会话中直接对照。浏览器新建工作区，创建名为“验收节点”的记录。从页面 URL 的 `project-session` 取会话 ID，在 CLI 执行 `connect` 和 `snapshot`，应能读到这条记录。用 MCP 的 `project_connect` 加入同一会话，以返回的修订和一个新请求 ID 执行 `project_undo`。刷新原标签后，记录应消失，重做按钮可用。在界面重做后，CLI 再读快照，原记录 ID 和字段值应恢复。这样可以分别定位界面是否连对会话、外部客户端是否写入统一历史、界面是否显示服务返回的修订。
@@ -64,4 +112,4 @@ MCP 服务器通过标准输入输出与宿主通信，通过本机 HTTP 访问�
 | `tools/project-client/mcp.mjs` | 使用官方 MCP SDK 注册工具并启动 stdio 传输 |
 | `tools/local-project-server.mjs` | 服务端 HTTP 路由，进入项目会话和领域事务 |
 
-运行 `npm run build:core` 后执行 `node --test tests/runtime/project-clients.test.mjs`。该测试启动隔离的 Node 服务、CLI 子进程和官方 SDK 的 stdio 客户端，以带附件的书页案例副本检查编辑、跨入口撤销、重启后按原请求重试、重做和导出重开。
+运行 `npm run build:core` 后执行 `node --test tests/runtime/project-clients.test.mjs`。该测试启动隔离的 Node 服务、CLI 子进程和官方 SDK 的 stdio 客户端，以带附件的书页和牛顿案例副本检查工具发现、增量图层编辑、跨入口撤销、重启后按原请求重试、重做和导出重开。

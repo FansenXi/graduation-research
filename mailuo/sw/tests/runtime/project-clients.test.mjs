@@ -137,6 +137,19 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   const input = new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的科学协作_沿着材料读.mlproj', import.meta.url);
   const inputBytes = await readFile(input);
   const document = await decodeProject(inputBytes);
+  const {workspace}=document;
+  const correspondence=workspace.records.find(record=>record.id==='r:letter1686');
+  workspace.schema.recordTypes.find(type=>type.id===correspondence.typeId).fields.push(
+    {id:'catalogue_title',dataType:'string'},{id:'reading_title',dataType:'string'},
+  );
+  workspace.schema.presentation={fieldRoles:{label:'catalogue_title'}};
+  correspondence.fields.catalogue_title='编目视图的书信标题';
+  correspondence.fields.reading_title='阅读视图的书信标题';
+  workspace.views.push({id:'view:reading',positions:{},presentation:{fieldRoles:{label:'reading_title'}}});
+  const correspondenceRelation=workspace.relations.find(relation=>relation.id==='rel:letter1686');
+  workspace.schema.relationTypes.find(type=>type.id===correspondenceRelation.typeId).fields.push({id:'alias',dataType:'string'});
+  correspondenceRelation.fields.alias='画布上的通信别名';
+  workspace.relations.find(relation=>relation.id==='rel:principia').fields.name='资料字段的印刷标题';
   const preservedDisplay = document.workspace.views[0].authoredDisplay;
   preservedDisplay['test:annotation'] = {text:'现有扩展',values:[0,null]};
   preservedDisplay.nodeDisplays[0].position['test:adjustment'] = {source:'原位置'};
@@ -158,6 +171,15 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   assert.equal(targets.revision,original.revision);
   assert.deepEqual(await cli(env,'layer_targets',cliIdentity),targets);
   assert.ok(!Object.hasOwn(targets,'workspace'));
+  assert.equal(targets.records.find(record=>record.id===correspondence.id).name,'编目视图的书信标题');
+  const readingTargets=await invoke('layer_targets',{...mcpIdentity,viewId:'view:reading'});
+  assert.equal(readingTargets.records.find(record=>record.id===correspondence.id).name,'阅读视图的书信标题');
+  assert.equal(readingTargets.revision,targets.revision);
+  assert.deepEqual(readingTargets.views,targets.views);
+  assert.equal(targets.relations.find(relation=>relation.id===correspondenceRelation.id).name,'画布上的通信别名');
+  const printing=targets.relations.find(relation=>relation.id==='rel:principia');
+  assert.equal(printing.name,'《原理》的写作与付印');
+  assert.equal(printing.storedName,'资料字段的印刷标题');
   const store = createNodeWorkspaceHistoryStore(join(storeRoot,sessionId,'history'));
   const state = async () => JSON.parse((await store.inspect()).record.serialized).state;
   const initial = await state();

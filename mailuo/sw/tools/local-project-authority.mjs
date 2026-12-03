@@ -23,7 +23,7 @@ import {canCompleteCanvasLink,planCanvasLink} from '../dist/workspace-commands/s
 import {stageLayerAuthoring} from '../dist/workspace-commands/src/layer-authoring.js';
 import {planCanvasNodeCreation} from '../dist/workspace-commands/src/canvas-node-create.js';
 import {previewRecordFusion,publicRecordFusionPreview} from '../dist/workspace-commands/src/record-fusion.js';
-import {prepareAuthoredStyles} from '../dist/presentation-engine/src/index.js';
+import {prepareAuthoredStyles,resolvePresentation,resolveRecordLabel} from '../dist/presentation-engine/src/index.js';
 import {createNodeWorkspaceHistoryStore} from './workspace-history-node-store.mjs';
 import {createProjectCheckpoints} from './project-checkpoints.mjs';
 import {planFieldIntent,planSourceSave} from './field-intent-plan.mjs';
@@ -173,13 +173,26 @@ export class LocalProjectAuthority {
       canUndo:current.canUndo, canRedo:current.canRedo, readOnly:session.project.unverifiedResources.length > 0};
   }
 
-  async layerTargets(sessionId,clientId){
+  async layerTargets(sessionId,clientId,viewId){
     const {revision,readOnly,workspace}=await this.snapshot(sessionId,clientId);
-    const identity=({id,typeId,fields})=>({id,typeId,...(typeof fields?.name==='string'?{name:fields.name}:{})});
+    const views=workspaceStartingViews(workspace.views);
+    const nameView=viewId===undefined?views[0]:views.find(view=>view.id===viewId);
+    if(!nameView)throw Error('视图已不存在');
+    const presentation=resolvePresentation(workspace.schema,nameView);
+    const relationTypeLabels=new Map(workspace.schema.relationTypes.map(type=>[type.id,type.label]));
     return {revision,readOnly,
-      records:workspace.records.map(identity),
-      relations:workspace.relations.map(relation=>({...identity(relation),roles:relation.roles})),
-      views:workspaceStartingViews(workspace.views).map(view=>{
+      records:workspace.records.map(record=>{
+        const {id,typeId,fields}=record;
+        const label=resolveRecordLabel(record,presentation);
+        const title=typeof fields.title==='string'?fields.title.trim():'';
+        return {id,typeId,name:label&&label!==id?label:title||'未命名记录'};
+      }),
+      relations:workspace.relations.map(({id,typeId,fields,roles})=>{
+        const name=typeof fields.alias==='string'?fields.alias:relationTypeLabels.get(typeId)??'未命名关系';
+        const storedName=typeof fields.name==='string'&&fields.name!==name?fields.name:undefined;
+        return {id,typeId,name,roles,...(storedName!==undefined?{storedName}:{})};
+      }),
+      views:views.map(view=>{
         const inspected=inspectAuthoredDisplay(view);
         const viewIdentity={id:view.id,label:view.label,layerStatus:inspected.status};
         if(inspected.status!=='authored')return viewIdentity;
