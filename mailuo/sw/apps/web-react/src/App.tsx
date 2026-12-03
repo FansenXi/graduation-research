@@ -2325,6 +2325,25 @@ function App(){
     temporaryReveal:!!reveal});
   useEffect(()=>{setLayerChoices(undefined);},[viewScopeId,selectedNodeDisplay?.renderId,layerWorkspaceMode,mode,canvasLinkMode,canvasMoveMode,canvasCreateMode]);
   useEffect(()=>{if(layerChoices)layerChoiceDialog.current?.focus();},[layerChoices]);
+  useLayoutEffect(()=>{
+    const dialog=layerChoiceDialog.current,frame=dialog?.parentElement;
+    if(!layerChoices||!dialog||!frame)return;
+    const status=frame.querySelector<HTMLElement>('.status-bar-3d');
+    const position=()=>{
+      const bounds=frame.getBoundingClientRect();
+      const left=Math.max(bounds.left,0)-bounds.left+8,top=Math.max(bounds.top,0)-bounds.top+8;
+      const right=Math.min(bounds.right,window.innerWidth)-bounds.left-8;
+      const bottom=Math.min(bounds.bottom,status?.getBoundingClientRect().top??bounds.bottom,window.innerHeight)-bounds.top-8;
+      const maxHeight=Math.max(0,bottom-top),maxWidth=Math.max(0,right-left);
+      dialog.style.maxHeight=`${maxHeight}px`;dialog.style.maxWidth=`${maxWidth}px`;
+      const width=dialog.offsetWidth,height=dialog.offsetHeight;
+      dialog.style.left=`${Math.max(left,Math.min(layerChoices.x+12,right-width))}px`;
+      dialog.style.top=`${Math.max(top,Math.min(layerChoices.y+12,bottom-height))}px`;
+    };
+    position();const observer=new ResizeObserver(position);observer.observe(frame);observer.observe(dialog);if(status)observer.observe(status);
+    window.addEventListener('resize',position);
+    return ()=>{observer.disconnect();window.removeEventListener('resize',position);};
+  },[layerChoices]);
 
   function canTravelLayer(){
     return mode==='explore'&&!canvasLinkMode&&!canvasMoveMode&&!canvasCreateMode&&!canvasCreateDraft&&!reveal&&
@@ -3911,7 +3930,7 @@ function App(){
       :!ws?<div className="loading">{startupError?<div role="alert"><p>无法打开工作区：{startupError}</p><a href={window.location.pathname}>返回项目首页</a></div>:'正在装载知识网络…'}</div>:null}
       {layerChoices&&layerChoices.viewScope===viewScopeId&&layerChoices.renderId===selectedNodeDisplay?.renderId&&layerNavigationAllowed&&canTravelLayer()&&
         <div ref={layerChoiceDialog} className="layer-route-choice" role="dialog" aria-label="选择前往图层" tabIndex={-1} data-spatial-ui="1"
-          style={{left:`clamp(8px, ${layerChoices.x+12}px, calc(100% - 280px))`,top:`clamp(8px, ${layerChoices.y+12}px, calc(100% - 200px))`}}
+          style={{left:8,top:8}}
           onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();dismissLayerChoices();}}}>
           <strong>选择前往的图层</strong>
           {routeOptions.filter(route=>route.direction===layerChoices.direction).map(({id,node,direction,label})=><button type="button" key={id}
