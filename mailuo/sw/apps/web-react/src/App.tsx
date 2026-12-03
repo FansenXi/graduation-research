@@ -23,6 +23,7 @@ import {completeFields,FieldDefinitionEditor,type EditableField} from './FieldDe
 import {disambiguateOptions,ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {FieldLiterature} from './FieldLiterature';
 import {RelationDetails,collectRelationEvidence} from './RelationDetails';
+import {RecordReading} from './RecordReading';
 import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
@@ -380,6 +381,8 @@ function App(){
   const pendingLayerReturn=useRef<LayerVisit|undefined>(undefined);
   const layerZoomAnchor=useRef<{viewScope:string;renderId:string;scale:number}|undefined>(undefined);
   const layerZoomIntent=useRef<{viewScope:string;renderId:string;ratio:number}|undefined>(undefined);
+  const [layerChoices,setLayerChoices]=useState<{viewScope:string;renderId:string;direction:'enter'|'exit';x:number;y:number}>();
+  const layerChoiceDialog=useRef<HTMLDivElement>(null);
   const latestNodeDisplay=useRef<string|undefined>(undefined);
   const [positionDisplayId,setPositionDisplayId]=useState<string>();
   const positionOwner:EditorDraftOwner={kind:'position',session:draftSession,viewId:ws?.view.id??'',displayId:positionDisplayId,recordId:selected};
@@ -2320,12 +2323,18 @@ function App(){
     tool:canvasLinkMode?'link':canvasMoveMode?'move':'select',
     dialogOpen:mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!selectedRelation,
     temporaryReveal:!!reveal});
+  useEffect(()=>{setLayerChoices(undefined);},[viewScopeId,selectedNodeDisplay?.renderId,layerWorkspaceMode,mode,canvasLinkMode,canvasMoveMode,canvasCreateMode]);
+  useEffect(()=>{if(layerChoices)layerChoiceDialog.current?.focus();},[layerChoices]);
 
   function canTravelLayer(){
     return mode==='explore'&&!canvasLinkMode&&!canvasMoveMode&&!canvasCreateMode&&!canvasCreateDraft&&!reveal&&
       !layerEditorOpen&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection&&!batchPositionOpen&&
       !selectedRelation&&!relationLineChoices.length&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&!projectPreparing&&!historyOutcome&&
       !historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!writingWorkspace.current&&!livePendingRef.current;
+  }
+  function dismissLayerChoices(){
+    setLayerChoices(undefined);
+    document.querySelector<HTMLCanvasElement>('.spatial-canvas-host canvas')?.focus({preventScroll:true});
   }
 
   function handleLayerZoom(scale:number){
@@ -2343,9 +2352,9 @@ function App(){
     const candidates=routes.filter(route=>route.direction===direction);
     if(candidates.length===1)followLayerRoute(candidates[0]!.node,direction,scale);
   }
-  function handleSpatialLayerZoomInput(factor:number){
+  function handleSpatialLayerZoomInput(factor:number,anchor:{x:number;y:number}){
     if(!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||!routes.length||
-      pendingLayerFocus.current||pendingLayerReturn.current)return;
+      pendingLayerFocus.current||pendingLayerReturn.current||!canTravelLayer()||layerChoices)return;
     const renderId=selectedNodeDisplay.renderId;
     const previous=layerZoomIntent.current;
     const ratio=previous?.viewScope===viewScopeId&&previous.renderId===renderId?previous.ratio:1;
@@ -2354,6 +2363,7 @@ function App(){
     if(!next.direction)return;
     const candidates=routes.filter(route=>route.direction===next.direction);
     if(candidates.length===1)followLayerRoute(candidates[0]!.node,next.direction,spatialControls.current?.snapshot().zoom);
+    else if(candidates.length>1)setLayerChoices({viewScope:viewScopeId,renderId,direction:next.direction,x:anchor.x,y:anchor.y});
   }
   function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number){
     if(!canTravelLayer()||!viewScopeId||!snapshot?.records.has(node.entityId)||pendingLayerFocus.current||pendingLayerReturn.current)return;
@@ -2363,6 +2373,7 @@ function App(){
     const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:selectedNodeDisplay?.renderId,camera,
       selection:canvasSelectionRef.current,searchPicked,revealedLayerId:revealedRouteLayer};
     layerZoomIntent.current=undefined;
+    setLayerChoices(undefined);
     setLayerVisits(previous=>[...previous.filter(visit=>visit.viewScope===viewScopeId),current]);
     pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,nodeDisplayId:node.id,direction,zoom:requestedZoom};
     setRouteReveal({viewScope:viewScopeId,layerId:node.layerId});
@@ -2371,6 +2382,7 @@ function App(){
   function returnToPreviousLayerVisit(){
     if(!canTravelLayer()||!previousLayerVisit||previousLayerVisit.viewScope!==viewScopeId)return;
     pendingLayerFocus.current=undefined;
+    setLayerChoices(undefined);
     pendingLayerReturn.current=previousLayerVisit;
     setLayerVisits(previous=>previous.slice(0,-1));
     setRouteReveal(previousLayerVisit.revealedLayerId?{viewScope:viewScopeId,layerId:previousLayerVisit.revealedLayerId}:undefined);
@@ -3421,6 +3433,8 @@ function App(){
   const canPanelUndo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canUndo;
   const canPanelRedo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canRedo;
   const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft;
+  const layerChoiceAvailable=layerNavigationAllowed&&canTravelLayer();
+  useEffect(()=>{if(!layerChoiceAvailable)setLayerChoices(undefined);},[layerChoiceAvailable]);
   const layerToolsDisabled=restoreWriting||!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||
     layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection||!!reveal||!!historyOutcome||canvasLinkMode;
   const recordLayerId=recordCreationLayer?.scope===viewScopeId?recordCreationLayer?.id:undefined;
@@ -3823,7 +3837,7 @@ function App(){
       })}</div>}
         <div inert={spatialProjectionPending?true:undefined}>{mode==='explore'&&!layerEditorOpen&&<VisibleRelationFinder choices={visibleRelationChoices} onChoose={openFinderRelation}/>}
         {reveal&&<div className="temporary-reveal" role="status"><span>临时定位：{getName(snapshot?.records.get(reveal.recordId),ws?.presentation)}</span><button type="button" onClick={endReveal}>返回原视图</button></div>}
-        {layerNavigationAllowed&&canTravelLayer()&&!!(routes.length||showLayerReturn)&&<div className="authored-route-actions" aria-label="图层导航" role="group">
+        {layerNavigationAllowed&&canTravelLayer()&&!(selectedRecord&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal)&&!!(routes.length||showLayerReturn)&&<div className="authored-route-actions" aria-label="图层导航" role="group">
           {routeOptions.map(({id,node,direction,label})=><button type="button" key={id} className="zoom-chip"
             onClick={()=>followLayerRoute(node,direction)}>
             {label}
@@ -3895,6 +3909,15 @@ function App(){
         onFallback={()=>setSpatialReady(false)}
       />
       :!ws?<div className="loading">{startupError?<div role="alert"><p>无法打开工作区：{startupError}</p><a href={window.location.pathname}>返回项目首页</a></div>:'正在装载知识网络…'}</div>:null}
+      {layerChoices&&layerChoices.viewScope===viewScopeId&&layerChoices.renderId===selectedNodeDisplay?.renderId&&layerNavigationAllowed&&canTravelLayer()&&
+        <div ref={layerChoiceDialog} className="layer-route-choice" role="dialog" aria-label="选择前往图层" tabIndex={-1} data-spatial-ui="1"
+          style={{left:`clamp(8px, ${layerChoices.x+12}px, calc(100% - 280px))`,top:`clamp(8px, ${layerChoices.y+12}px, calc(100% - 200px))`}}
+          onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();dismissLayerChoices();}}}>
+          <strong>选择前往的图层</strong>
+          {routeOptions.filter(route=>route.direction===layerChoices.direction).map(({id,node,direction,label})=><button type="button" key={id}
+            onClick={()=>followLayerRoute(node,direction)}>{label.replace(/^(进入|缩回到) /,'前往 ')}</button>)}
+          <button type="button" onClick={dismissLayerChoices}>取消</button>
+        </div>}
       {spatialProjectionPending&&<div className="spatial-loading" role={versionedCanvas.error?'alert':'status'}>{versionedCanvas.error?'图层布局未完成：'+versionedCanvas.error:'正在更新三维画布…'}</div>}
       {authoredCanvas.error&&<div className="spatial-warnings" role="alert">图层布局未完成：{authoredCanvas.error}</div>}
       {authoredNodeStyles?.error&&<div className="spatial-warnings" role="alert">节点样式无法读取：{authoredNodeStyles.error}</div>}
@@ -4053,7 +4076,23 @@ function App(){
       {selectedRecord&&mode==='explore'&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal&&
         <section className="record-selection-actions" aria-label="选中节点操作">
           {selectedHiddenLayers.size>0&&<span>已临时显示选中节点所在的隐藏图层</span>}
-          {projectReadOnly||layerWorkspaceMode==='preview'?<><strong>{selectionTitle||'未命名记录'}</strong>{selectedNodeDisplay&&<span>{layerName(selectedNodeDisplay.layerId)}</span>}</>:
+          {(canvasSelection.length<=1||projectReadOnly||layerWorkspaceMode==='preview')&&ws&&snapshot&&<>
+            <div className="object-summary">
+              <h2>{selectionTitle||'未命名记录'}</h2>
+              <small>{ws.editor.schema.getRecordType(selectedRecord.typeId)?.label??'记录'} · 各层共享</small>
+              {selectedNodeDisplay&&<small>显示所在图层：{layerName(selectedNodeDisplay.layerId)}</small>}
+            </div>
+            {canTravelLayer()&&(showLayerReturn||!!routeOptions.length)&&
+              <div className="authored-route-actions" aria-label="层间导航" role="group">
+                {routeOptions.map(({id,node,direction,label})=><button type="button" key={id} className="zoom-chip"
+                  onClick={()=>followLayerRoute(node,direction)}>{label.replace(/^(进入|缩回到) /,'前往 ')}</button>)}
+                {showLayerReturn&&<button type="button" className="zoom-chip" onClick={returnToPreviousLayerVisit}>返回上一视点</button>}
+              </div>}
+            {!projectReadOnly&&layerWorkspaceMode!=='preview'&&<button type="button" className="zoom-chip edit-target" onClick={editSelected}>编辑记录</button>}
+            <RecordReading record={selectedRecord} type={ws.editor.schema.getRecordType(selectedRecord.typeId)} snapshot={snapshot}
+              labelField={ws.presentation.fieldRoles.label} recordName={id=>referenceRecordNames.get(id)??'找不到记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}/>
+          </>}
+          {projectReadOnly||layerWorkspaceMode==='preview'?null:
           canvasSelection.length>1?<>
           <strong>已选择 {new Set(canvasSelection.map(item=>item.recordId)).size} 个节点</strong><span>{canvasSelection.length} 处显示 · {new Set(canvasSelection.map(item=>item.recordId)).size} 个共享节点</span>
           {authoredConfig&&<button type="button" className="zoom-chip" disabled={!!fusionSelection} onClick={()=>void (async()=>{
@@ -4071,18 +4110,6 @@ function App(){
           {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelUndo} onClick={()=>void persistViewChange('undo').catch(error=>setNotice(String(error)))}>撤销上一步</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" disabled={historyDraftBlocked||!canPanelRedo} onClick={()=>void persistViewChange('redo').catch(error=>setNotice(String(error)))}>重做上一步</button>}
           </>:<>
-          <div className="object-summary">
-            <h2>{selectionTitle||'未命名记录'}</h2>
-            <small>{ws?.editor.schema.getRecordType(selectedRecord.typeId)?.label??'记录'} · 各层共享</small>
-            {selectedNodeDisplay&&<small>显示所在图层：{layerName(selectedNodeDisplay.layerId)}</small>}
-          </div>
-          {layerWorkspaceMode==='edit'&&canTravelLayer()&&(showLayerReturn||!!routeOptions.length)&&
-            <div className="authored-route-actions" aria-label="层间导航" role="group">
-              {routeOptions.map(({id,node,direction,label})=><button type="button" key={id} className="zoom-chip"
-                onClick={()=>followLayerRoute(node,direction)}>{label.replace(/^(进入|缩回到) /,'前往 ')}</button>)}
-              {showLayerReturn&&<button type="button" className="zoom-chip" onClick={returnToPreviousLayerVisit}>返回上一视点</button>}
-            </div>}
-          <button type="button" className="zoom-chip edit-target" onClick={editSelected}>编辑记录</button>
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={openLayerCopy}>复制到图层</button>}
           {authoredConfig&&<button type="button" className="zoom-chip" onClick={()=>void markSelectionForCut()}>剪切此显示</button>}
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
