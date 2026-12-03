@@ -279,7 +279,7 @@ export interface SpatialCanvasProps {
   onHover?:(recordId:string|null)=>void;
   onSemanticZoom:(zoom:number,inputMagnification?:boolean)=>void;
   /** User wheel or pinch factor; > 1 moves away from the current plane. */
-  onLayerZoomInput?:(factor:number)=>void;
+  onLayerZoomInput?:(factor:number,anchor:{x:number;y:number})=>void;
   onLevelChange:(level:string)=>void;
   onStats?:(stats:FrameStats)=>void;
   onFallback:(reason:string)=>void;
@@ -323,7 +323,7 @@ export interface SpatialWorkspaceProps {
   onSelectRelation?:SelectRelationLine;
   suppressDoubleSelectNavigation?:boolean;
   onSemanticZoom:(zoom:number,inputMagnification?:boolean)=>void;
-  onLayerZoomInput?:(factor:number)=>void;
+  onLayerZoomInput?:(factor:number,anchor:{x:number;y:number})=>void;
   onLevelChange:(level:string)=>void;
   onFallback:(reason:string)=>void;
   onStats?:(stats:FrameStats)=>void;
