@@ -28,6 +28,7 @@ import {SpatialHud} from './SpatialHud.js';
 import {DebugPanel} from './DebugPanel.js';
 import {SpatialNavigator} from './navigation.js';
 import {screenToLayer3D} from '../../canvas-node-coordinates.js';
+import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
 
 const CAMERA_FOV=40;
 const CAMERA_NEAR=.1;
@@ -1008,7 +1009,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       if(!scene)return [];
       const layers=new Set(scene.layers.filter(layer=>layer.weightTarget>0).map(layer=>layer.id));
       const nodes=new Set(scene.nodes.filter(node=>layers.has(node.layerId)).map(node=>node.renderId));
-      return scene.edges.filter(edge=>edge.endpointRenderIds.every(renderId=>nodes.has(renderId)));
+      const edges=scene.edges.filter(edge=>edge.endpointRenderIds.every(renderId=>nodes.has(renderId)));
+      return adapterRef.current?.authoredLayers?visibleAuthoredBranches(edges):edges;
     },
     restoreCamera:handleRestoreCamera,
     fitMacro:handleFitMacro,

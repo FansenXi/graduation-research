@@ -4026,7 +4026,7 @@ function App(){
         tabIndex={-1} role="region" aria-label="关系详情" onKeyDown={event=>{if(event.key==='Escape'&&!stylePanelOpen)closeRelationDetails();}}>
         <button className="relation-close" type="button" aria-label="关闭关系详情" onClick={closeRelationDetails}>×</button>
         {activeLine&&<section className="relation-line-scope" aria-label="当前关系线" key={activeLine.renderId}>
-          {activeLine.partial&&<p role="status">部分关系：{activeLine.partial.missing.length?`缺少 ${activeLine.partial.missing.map(item=>`${nameOfRole(selectedRelation.id,item.role)}：${referenceRecordNames.get(item.participantId)??'找不到原记录'}`).join('、')}`:'参与者显示不完整'}。可通过引用已有关系补充显示。</p>}
+          {activeLine.partial&&<p role="status">本层显示部分角色：{activeLine.partial.missing.length?`未显示 ${activeLine.partial.missing.map(item=>`${nameOfRole(selectedRelation.id,item.role)}：${referenceRecordNames.get(item.participantId)??'找不到原记录'}`).join('、')}`:'参与者显示不完整'}。可通过引用已有关系补充显示。</p>}
           <dl>
             <div><dt>图层</dt><dd>{layerName(activeLine.layerId)}</dd></div>
             <div><dt>角色</dt><dd>{nameOfRole(selectedRelation.id,activeLine.role)}</dd></div>

@@ -7,6 +7,7 @@ import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import type {SpatialEdge,Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
 import type {RelationLineHit} from '../../network-display.js';
+import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
 import {AUTHORED_DASH_GAP,AUTHORED_DASH_ON,pickAuthoredEdgeGeometry,type AuthoredEdgePickGeometry,type AuthoredLinePattern} from '../../authored-edge-geometry.js';
 export type {AuthoredEdgePickGeometry,AuthoredLinePattern} from '../../authored-edge-geometry.js';
 
@@ -230,9 +231,9 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         data.patterns[count]=style.pattern==='solid'?0:style.pattern==='dashed'?1:2;data.kinds[count]=kind;
         count++;
       };
+      const visiblePartialIds=new Set(visibleAuthoredBranches(edges.filter(edge=>visible.current.has(edge.renderId))).map(edge=>edge.renderId));
       for(const edge of edges){
-        // Partial displays remain available in the relation finder; a line must not imply a complete relation.
-        if('partial' in edge&&edge.partial)continue;
+        if('partial' in edge&&edge.partial&&!visiblePartialIds.has(edge.renderId))continue;
         const style=styles.current.get(edge.renderId);
         if(!validStyle(style)){state.missingStyles.push(edge.renderId);continue;}
         const a=frames.get(edge.endpointRenderIds[0]!),b=frames.get(edge.endpointRenderIds[1]!);
