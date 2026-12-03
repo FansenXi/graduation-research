@@ -221,6 +221,31 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
     }else{
       nonempty(op.id,`${location}.id`);
       if(op.id==='__proto__')throw Error(`${location}.id is reserved`);
+      if(op.type==='node-display.add'){
+        nonempty(op.layerId,`${location}.layerId`);
+        nonempty(op.recordId,`${location}.recordId`);
+        if(op.position!==undefined){
+          const path=`${location}.position`,position=object(op.position,path);
+          if(Object.keys(position).some(key=>key!=='x'&&key!=='y'))throw Error(`${path} has an unsupported field`);
+          for(const axis of ['x','y'])if(typeof position[axis]!=='number'||!Number.isFinite(position[axis]))
+            throw Error(`${path}.${axis} must be finite`);
+        }
+      }
+      if(op.type==='relation-display.add'){
+        nonempty(op.layerId,`${location}.layerId`);
+        nonempty(op.relationId,`${location}.relationId`);
+        if(!Array.isArray(op.branches)||!op.branches.length)throw Error(`${location}.branches must be a nonempty array`);
+        const keys=['id','role','nodeDisplayId'];
+        op.branches.forEach((value,index)=>{
+          const path=`${location}.branches[${index}]`,branch=object(value,path);
+          if(Object.keys(branch).some(key=>!keys.includes(key)))throw Error(`${path} has an unsupported field`);
+          for(const key of keys)nonempty(branch[key],`${path}.${key}`);
+        });
+      }
+      if(op.type==='layer-transition.add'){
+        nonempty(op.upperNodeDisplayId,`${location}.upperNodeDisplayId`);
+        nonempty(op.lowerNodeDisplayId,`${location}.lowerNodeDisplayId`);
+      }
       if(op.type==='layer.move')integer(op.index,`${location}.index`,0);
       if(op.type==='layer.depth.set'&&(typeof op.depth!=='number'||!Number.isFinite(op.depth)||Object.is(op.depth,-0)))throw Error(`${location}.depth must be a finite JSON-preserving number`);
       if(op.type==='position.set'||op.type==='node-display.move')for(const coordinate of ['x','y'])

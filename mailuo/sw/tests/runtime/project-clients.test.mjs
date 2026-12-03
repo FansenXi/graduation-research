@@ -11,7 +11,8 @@ import {createInterface} from 'node:readline';
 import {text} from 'node:stream/consumers';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
-import {decodeProject, encodeProject} from '../../dist/project-files/src/project-codec.js';
+import {decodeProject, encodeProject, replaceProjectWorkspace} from '../../dist/project-files/src/project-codec.js';
+import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
 
 const cwd = fileURLToPath(new URL('../../', import.meta.url));
 async function startService(env) {
@@ -97,4 +98,201 @@ test('CLI and MCP share one editable session, idempotent writes, undo history an
   const reopened = await cli(env,'open',undefined,['--file',outputFile]);
   assert.notEqual(reopened.sessionId,sessionId);
   assert.deepEqual(reopened.workspace,saved.workspace);
+});
+
+test('official MCP tools publish discoverable, atomic increments to a real layered project', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'mailuo-layer-edit-'));
+  t.diagnostic(`Isolated project and history: ${root}`);
+  const site = join(root, 'site'), storeRoot = join(root, 'sessions');
+  await mkdir(site);
+  await writeFile(join(site, 'index.html'), '<html><head></head></html>');
+  const env = {...process.env, MAILUO_SERVICE_ROOT:storeRoot, MAILUO_SERVICE_SITE:site, MAILUO_SERVICE_PORT:'0'};
+  delete env.MAILUO_SERVICE_TOKEN;
+  let service = await startService(env);
+  t.after(async () => service.close());
+  env.MAILUO_SERVICE_URL = service.url;
+  const client = new Client({name:'layer-edit-acceptance',version:'1.0.0'});
+  await client.connect(new StdioClientTransport({command:process.execPath,args:['tools/project-client/mcp.mjs'],cwd,env}));
+  t.after(() => client.close());
+  const call = (name, args) => client.callTool({name:'project_' + name,arguments:args});
+  async function invoke(name, args) {
+    const result = await call(name, args);
+    assert.ok(!result.isError, result.content[0].text);
+    return JSON.parse(result.content[0].text);
+  }
+
+  const {tools} = await client.listTools();
+  const layerTool = tools.find(tool=>tool.name==='project_layer_edit');
+  assert.match(layerTool.description,/project_layer_targets/);
+  assert.match(layerTool.description,/requestId/);
+  const operationsSchema = layerTool.inputSchema.properties.operations;
+  assert.deepEqual(operationsSchema.items.anyOf.map(item=>item.properties.type.const),
+    ['node-display.add','relation-display.add','layer-transition.add']);
+  assert.match(operationsSchema.items.anyOf[1].properties.branches.items.properties.role.description,/roles/);
+  const [example] = operationsSchema.examples;
+  assert.equal(example[2].branches[0].nodeDisplayId,example[0].id);
+  assert.equal(example[3].lowerNodeDisplayId,example[1].id);
+  assert.deepEqual((await cli(env,'layer_edit',undefined,['--help'])).properties.operations,operationsSchema);
+
+  const input = new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的科学协作_沿着材料读.mlproj', import.meta.url);
+  const inputBytes = await readFile(input);
+  const document = await decodeProject(inputBytes);
+  const preservedDisplay = document.workspace.views[0].authoredDisplay;
+  preservedDisplay['test:annotation'] = {text:'现有扩展',values:[0,null]};
+  preservedDisplay.nodeDisplays[0].position['test:adjustment'] = {source:'原位置'};
+  const attachment = Uint8Array.from([18,0,255,34,5]), attachmentPath = 'attachments/acceptance.bin';
+  const attachmentDescriptor={kind:'attachment',path:attachmentPath,size:attachment.length,
+    sha256:createHash('sha256').update(attachment).digest('hex')};
+  document.resources.set(attachmentPath,attachment);
+  document.manifest.resources.push(attachmentDescriptor);
+  const fixture = await replaceProjectWorkspace(document,Buffer.from(JSON.stringify(document.workspace)));
+  const inputFile = join(root,'input.mlproj');
+  await writeFile(inputFile,await encodeProject(fixture));
+  const opened = await cli(env,'open',undefined,['--file',inputFile]);
+  const {sessionId} = opened;
+  const connected = await invoke('connect',{sessionId});
+  const mcpIdentity = {sessionId,clientId:connected.clientId}, cliIdentity = {sessionId,clientId:opened.clientId};
+  const targets = await invoke('layer_targets',mcpIdentity);
+  const original = await invoke('snapshot',mcpIdentity);
+  assert.deepEqual(original.workspace,document.workspace);
+  assert.equal(targets.revision,original.revision);
+  assert.deepEqual(await cli(env,'layer_targets',cliIdentity),targets);
+  assert.ok(!Object.hasOwn(targets,'workspace'));
+  const store = createNodeWorkspaceHistoryStore(join(storeRoot,sessionId,'history'));
+  const state = async () => JSON.parse((await store.inspect()).record.serialized).state;
+  const initial = await state();
+  const [view] = targets.views;
+  const overview='layer:overview', detail='layer:principia', recordId='r:letter1686', relationId='rel:letter1686';
+  const shared = targets.relations.find(relation=>relation.id===relationId);
+  assert.ok(view.layers.some(layer=>layer.id===overview));
+  assert.ok(view.layers.some(layer=>layer.id===detail));
+  assert.ok(targets.records.some(record=>record.id===recordId));
+  assert.ok(!Object.hasOwn(view,'authoredDisplay'));
+  assert.ok(!Object.hasOwn(view.nodeDisplays[0],'position'));
+  assert.deepEqual(Object.keys(shared.roles),['writer','recipient','mentioned','subject','letter']);
+  const overviewDisplay='test:letter:overview', detailDisplay='test:letter:detail';
+  const additions = [
+    {type:'node-display.add',id:overviewDisplay,layerId:overview,recordId,position:{x:60,y:0}},
+    {type:'node-display.add',id:detailDisplay,layerId:detail,recordId},
+  ];
+  const displayRelation = (layerId, letterDisplay, roles) => ({
+    type:'relation-display.add',id:'test:relation:' + layerId,layerId,relationId,
+    branches:roles.map(role=>({
+      id:'branch:' + role,role,nodeDisplayId:role==='letter'?letterDisplay:
+        view.nodeDisplays.find(node=>node.layerId===layerId&&node.recordId===shared.roles[role][0]).id,
+    })),
+  });
+  const overviewRelation = displayRelation(overview,overviewDisplay,['writer','recipient','subject','letter']);
+  const detailRelation = displayRelation(detail,detailDisplay,Object.keys(shared.roles));
+  const transition = {type:'layer-transition.add',id:'test:route',upperNodeDisplayId:overviewDisplay,lowerNodeDisplayId:detailDisplay};
+  const earlierDetail = view.nodeDisplays.find(node=>node.layerId===detail&&node.recordId===recordId);
+  const routeToExisting = {...transition,id:'test:route:existing',lowerNodeDisplayId:earlierDetail.id};
+  const operations = [...additions,overviewRelation,detailRelation,transition,routeToExisting];
+  let change = {viewId:view.id,expectedRevision:original.revision,requestId:randomUUID(),operations};
+  const preview = await invoke('layer_edit',{...mcpIdentity,...change,mode:'preview'});
+  assert.equal(preview.revision,original.revision);
+  assert.deepEqual(preview.changes,[{kind:'view',id:view.id}]);
+  assert.deepEqual(await state(),initial);
+
+  async function rejectOperations(operations, message) {
+    const result = await call('layer_edit',{...mcpIdentity,...change,requestId:randomUUID(),operations,mode:'commit'});
+    assert.ok(result.isError, JSON.stringify(result.content));
+    assert.match(result.content[0].text,message);
+    assert.deepEqual(await state(),initial);
+  }
+  await rejectOperations([{...additions[0],layerId:'layer:missing'}],/layer-missing/);
+  await rejectOperations([{...additions[0],recordId:'record:missing'}],/record-missing/);
+  await rejectOperations([additions[0],{...overviewRelation,relationId:'relation:missing'}],/relation-missing/);
+  await rejectOperations([additions[0],{...overviewRelation,branches:[
+    {...overviewRelation.branches[0],nodeDisplayId:overviewRelation.branches[1].nodeDisplayId},
+  ]}],/participant-removed/);
+  await rejectOperations([additions[0],{...overviewRelation,branches:[
+    {...overviewRelation.branches[0],role:'role:missing'},
+  ]}],/role-missing/);
+  await rejectOperations([overviewRelation,...additions],/node display .*not found/);
+  await rejectOperations([...additions,{...transition,lowerNodeDisplayId:overviewRelation.branches[0].nodeDisplayId}],/same record/);
+  await rejectOperations([additions[0],{...transition,lowerNodeDisplayId:overviewDisplay}],/transition-same-layer/);
+  await rejectOperations([...additions,transition,{...transition,id:'test:duplicate-route'}],/transition-duplicate/);
+  const rawInvalid = await call('commit',{...mcpIdentity,expectedRevision:original.revision,requestId:randomUUID(),operations:[
+    {type:'view.edit',viewId:view.id,operations:[additions[0],{...overviewRelation,branches:[
+      {...overviewRelation.branches[0],participantId:recordId},
+    ]}]},
+  ]});
+  assert.ok(rawInvalid.isError);
+  assert.match(rawInvalid.content[0].text,/unsupported field/);
+  assert.deepEqual(await state(),initial);
+
+  const earlier = await cli(env,'layer_edit',{...cliIdentity,...change,requestId:randomUUID(),mode:'commit',
+    operations:[{type:'node-display.add',id:'test:unrelated',layerId:'layer:optics',recordId}]});
+  const intervening = await state();
+  const stale = await call('layer_edit',{...mcpIdentity,...change,mode:'commit'});
+  assert.ok(stale.isError);
+  assert.match(stale.content[0].text,/stale|变化|revision/);
+  assert.deepEqual(await state(),intervening);
+  change = {...change,expectedRevision:earlier.revision,requestId:randomUUID()};
+  await invoke('layer_edit',{...mcpIdentity,...change,mode:'preview'});
+  const committed = await invoke('layer_edit',{...mcpIdentity,...change,mode:'commit'});
+  const expected = structuredClone(intervening.workspace);
+  const expectedConfig = expected.views[0].authoredDisplay;
+  expectedConfig.nodeDisplays.push(
+    {id:overviewDisplay,entityId:recordId,layerId:overview,position:{x:60,y:0},fixed:true},
+    {id:detailDisplay,entityId:recordId,layerId:detail},
+  );
+  for(const display of [overviewRelation,detailRelation])expectedConfig.relationDisplays.push({
+    id:display.id,layerId:display.layerId,relationId,
+    branches:display.branches.map(branch=>({...branch,participantId:shared.roles[branch.role][0]})),
+  });
+  (expectedConfig.transitions??=[]).push(
+    {id:transition.id,upperNodeDisplayId:overviewDisplay,lowerNodeDisplayId:detailDisplay},
+    {id:routeToExisting.id,upperNodeDisplayId:overviewDisplay,lowerNodeDisplayId:earlierDetail.id},
+  );
+  assert.ok(!Object.hasOwn(committed,'workspace'));
+  assert.deepEqual((await invoke('snapshot',mcpIdentity)).workspace,expected);
+  const updatedTargets = await invoke('layer_targets',mcpIdentity);
+  assert.deepEqual(updatedTargets.views[0].nodeDisplays.slice(-2),[
+    {id:overviewDisplay,recordId,layerId:overview},{id:detailDisplay,recordId,layerId:detail},
+  ]);
+  assert.equal(committed.revision,earlier.revision + 1);
+  assert.equal(committed.receipt.replayed,false);
+  const published = await state();
+  assert.equal(published.past.length,2);
+  assert.equal(published.future.length,0);
+  assert.deepEqual(published.past[1].before,intervening.workspace);
+  assert.deepEqual(published.past[1].after,expected);
+  assert.equal(published.receipts.length,2);
+  const repeated = await invoke('layer_edit',{...mcpIdentity,...change,mode:'commit'});
+  assert.equal(repeated.receipt.replayed,true);
+  assert.deepEqual(await state(),published);
+  const mismatch = await call('layer_edit',{...mcpIdentity,...change,mode:'commit',operations:[additions[0]]});
+  assert.ok(mismatch.isError);
+  assert.match(mismatch.content[0].text,/different|reused|相同|冲突/);
+  assert.deepEqual(await state(),published);
+
+  const undone = await cli(env,'undo',{...cliIdentity,expectedRevision:committed.revision,requestId:randomUUID()});
+  assert.deepEqual(undone.workspace,intervening.workspace);
+  const afterUndo = await state();
+  assert.equal(afterUndo.past.length,1);
+  assert.deepEqual(afterUndo.future,[published.past[1]]);
+  await service.close();
+  service = await startService(env);
+  env.MAILUO_SERVICE_URL = service.url;
+  const resumed = await cli(env,'connect',{sessionId});
+  assert.equal(resumed.revision,undone.revision);
+  const resumedIdentity = {sessionId,clientId:resumed.clientId};
+  const replay = await cli(env,'layer_edit',{...resumedIdentity,...change,mode:'commit'});
+  assert.equal(replay.receipt.replayed,true);
+  assert.equal(replay.receipt.committedRevision,committed.revision);
+  assert.deepEqual(await state(),afterUndo);
+  const redone = await cli(env,'redo',{...resumedIdentity,expectedRevision:undone.revision,requestId:randomUUID()});
+  assert.deepEqual(redone.workspace,expected);
+  const output = join(root,'saved.mlproj');
+  await cli(env,'export',{...resumedIdentity,expectedRevision:redone.revision},['--output',output]);
+  const saved = await decodeProject(await readFile(output));
+  assert.deepEqual(saved.workspace,expected);
+  assert.deepEqual(saved.manifest.resources.find(resource=>resource.path===attachmentPath),attachmentDescriptor);
+  assert.deepEqual(saved.resources.get(attachmentPath),attachment);
+  const reopened = await cli(env,'open',undefined,['--file',output]);
+  assert.notEqual(reopened.sessionId,sessionId);
+  assert.deepEqual(reopened.workspace,expected);
+  assert.deepEqual(await readFile(input),inputBytes);
 });

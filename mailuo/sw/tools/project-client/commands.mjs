@@ -11,6 +11,51 @@ const operations = z.array(value).describe('Ordered domain operations, for examp
 const descriptor = (description, shape, run) => ({description, schema: z.strictObject(shape), run});
 const post = (http, input, route, body) => http(sessionPath(input, route), {method: 'POST', clientId: input.clientId, body});
 
+const identity = z.string().regex(/\S/);
+const newId = z.string().regex(/^(?!__proto__$)[\s\S]*\S[\s\S]*$/);
+const layerId = identity.describe('已有图层 ID，见 project_layer_targets 的 views[].layers[].id。');
+const displayId = identity.describe('同一视图中的具体节点显示 ID，见 project_layer_targets 的 views[].nodeDisplays[].id，也可引用本批较早创建的显示。');
+const layerEditExample = [
+  {type:'node-display.add', id:'letter-overview', layerId:'overview', recordId:'letter'},
+  {type:'node-display.add', id:'letter-detail', layerId:'detail', recordId:'letter'},
+  {type:'relation-display.add', id:'correspondence-overview', layerId:'overview', relationId:'correspondence', branches:[
+    {id:'letter-branch', role:'document', nodeDisplayId:'letter-overview'},
+    {id:'sender-branch', role:'sender', nodeDisplayId:'sender-overview'},
+  ]},
+  {type:'layer-transition.add', id:'letter-route', upperNodeDisplayId:'letter-overview', lowerNodeDisplayId:'letter-detail'},
+];
+const layerOperations = z.array(z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('node-display.add'),
+    id: newId.describe('本次新建的节点显示 ID，由调用者给出，在此视图内的节点显示中唯一。'),
+    layerId,
+    recordId: identity.describe('已有共享对象的 ID，见 project_layer_targets 的 records[].id；可用 nodeDisplays[].recordId 核对已有显示的对象。'),
+    position: z.strictObject({x:z.number(), y:z.number()}).optional().describe('可选固定位置，有限数字 x/y。省略则自动布局。'),
+  }),
+  z.strictObject({
+    type: z.literal('relation-display.add'),
+    id: newId.describe('本次新建的关系显示 ID，由调用者给出，在此视图内的关系显示中唯一。'),
+    layerId,
+    relationId: identity.describe('已有实体关系的 ID，见 project_layer_targets 的 relations[].id。'),
+    branches: z.array(z.strictObject({
+      id: identity.describe('关系分支 ID，由调用者给出，在这一处关系显示内唯一。'),
+      role: identity.describe('对应实体关系 roles 对象的键。所选节点显示的 recordId 必须在这一角色的参与者列表中。'),
+      nodeDisplayId: displayId,
+    })).min(1).describe('要呈现的角色及端点。仅展示部分角色时只列对应的分支，实体关系的完整参与者保持原样。'),
+  }),
+  z.strictObject({
+    type: z.literal('layer-transition.add'),
+    id: newId.describe('本次新建的层间对应 ID，由调用者给出，在此视图内的层间对应中唯一。'),
+    upperNodeDisplayId: displayId.describe('向下导航的起始显示 ID，通常为概览层。'),
+    lowerNodeDisplayId: displayId.describe('向下导航的目标显示 ID，通常为详情层，须与起始显示属于同一共享对象、不同图层。'),
+  }),
+])).min(1).meta({
+  description: '按数组顺序应用。后续操作可引用本批先创建的显示。示例中 sender-overview 已在概览层，correspondence.roles.sender 包含其 recordId。请替换为项目实际 ID 和角色。',
+  examples: [layerEditExample],
+});
+
+const layerEditDescription = '增量编辑已有视图的图层显示。先调用 project_layer_targets 获取修订、视图、图层、共享对象、实体关系的 roles 和已有显示 ID。mode=preview 只检查。确认时用 mode=commit，保留相同修订、requestId 和操作数组。批次产生一次历史，已提交请求可按原样重试。见 operations 示例。';
+
 function actionCommand(route) {
   return descriptor(route === 'preview' ? '预览一次编辑事务的影响。' : '提交一次编辑事务。', {
     ...connection, ...version, operations,
@@ -46,10 +91,27 @@ export const commands = {
     (http, input) => http(sessionPath(input, 'clients'), {method: 'POST'})),
   snapshot: descriptor('读取项目内容、修订和撤销/重做状态。', connection,
     (http, input) => http(sessionPath(input, 'snapshot'), {clientId: input.clientId})),
+  layer_targets: descriptor('为 project_layer_edit 查找视图、图层、对象、实体关系及具体显示。返回 revision；relations[].roles 的每个键对应参与对象 ID 列表，views[].nodeDisplays 用 recordId 和 layerId 查找具体显示。', connection,
+    (http, input) => http(sessionPath(input, 'layer-targets'), {clientId: input.clientId})),
   revision: descriptor('仅读取会话的当前修订，用于核对显示内容是否过期。', connection,
     (http, input) => http(sessionPath(input, 'revision'), {clientId: input.clientId})),
   preview: actionCommand('preview'),
   commit: actionCommand('commit'),
+  layer_edit: descriptor(layerEditDescription, {
+    ...connection, ...version,
+    expectedRevision: revision.describe('project_layer_targets 返回的当前 revision。'),
+    mode: z.enum(['preview','commit']).describe('预览或提交同一组操作。'),
+    viewId: identity.describe('已有视图 ID，见 project_layer_targets 的 views[].id。'),
+    operations: layerOperations,
+  }, async (http, input) => {
+    const result = await post(http, input, input.mode, {
+      expectedRevision: input.expectedRevision, requestId: input.requestId,
+      action: {kind:'edit', operations:[{type:'view.edit', viewId:input.viewId, operations:input.operations}]},
+    });
+    if (input.mode==='preview') return {revision:result.revision,changes:result.changes.map(({kind,id})=>({kind,id}))};
+    const {workspace:_,...outcome}=result;
+    return outcome;
+  }),
   undo: historyCommand('undo'),
   redo: historyCommand('redo'),
   plan: planCommand(false),

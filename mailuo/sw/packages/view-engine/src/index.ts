@@ -7,6 +7,7 @@ import {applyNodeDisplayBatchMove} from './node-display-batch-move.js';
 import type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp} from './node-display-move-contract.js';
 import {setNodeDisplayPositions,type NodeDisplayPositionOp} from './node-display-position.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,setAuthoredLayerDepth,type LayerDepthSetOp} from './authored-layer-depth.js';
+import {appendAuthoredDisplay,isAuthoredDisplayAddition,type AuthoredDisplayAddition} from './authored-display-additions.js';
 export * from './authored-display.js';
 export * from './authored-styles.js';
 export * from './node-display-move.js';
@@ -20,7 +21,7 @@ export * from './authored-layer-navigation.js';
 export type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
 export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayBatchMoveOp|NodeDisplayPositionOp|LayerDepthSetOp
-  |{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
+  |AuthoredDisplayAddition|{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
 export interface ViewSession {format:'mailuo-view-session';version:1;current:ViewDefinition;past:ViewDefinition[];future:ViewDefinition[];history:ViewRevision[];revision:number;}
 const copy=<T>(value:T)=>structuredClone(value);
 /** View edits are not historical record edits; own undo stack and revision clock. */
@@ -56,6 +57,11 @@ export class ViewEditor {
         const current=inspectAuthoredDisplay(next);
         if(current.status!=='authored')throw Error('the view has no editable authored layers');
         next[AUTHORED_DISPLAY_KEY]=setNodeDisplayPositions(current.config,op);ids.push(...op.items.map(item=>item.id));
+      }
+      else if(isAuthoredDisplayAddition(op)){
+        const current=inspectAuthoredDisplay(next);
+        if(current.status!=='authored')throw Error('the view has no editable authored layers');
+        next[AUTHORED_DISPLAY_KEY]=appendAuthoredDisplay(current.config,op);ids.push(op.id);
       }
       else if(op.type==='layer.depth.set'){
         if(options.authoredLayerDepth!=='v3')throw Error('layer depth edits require a validated V3 workspace');
@@ -100,7 +106,7 @@ export class ViewEditor {
         }
       }
     }
-    if(ops.some(op=>op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
+    if(ops.some(op=>isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
       const before=inspectAuthoredDisplay(this.current),after=inspectAuthoredDisplay(next);
       if(after.status==='authored'){
         if(!graph)throw Error('authoredDisplay edits require the current graph snapshot');

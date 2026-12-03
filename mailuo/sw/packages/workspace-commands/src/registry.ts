@@ -116,10 +116,22 @@ export const relationReconnectRestoreCommand=operation('relation.branch.restore'
   'Undo or redo a verified relation reconnection using the returned transaction history.',
   ['direction','history'],{direction:{enum:['undo','redo']},history:{type:'object'}});
 
-const positionId={...identifier,not:{const:'__proto__'}};
+const viewOperationId={...identifier,not:{const:'__proto__'}};
 export const viewCommandRegistry={
-  'position.set':operation('position.set','Fix the position of a record in this view.', ['id','x','y'],{id:positionId,x:{type:'number'},y:{type:'number'}}),
-  'position.remove':operation('position.remove','Remove a fixed position from this view.', ['id'],{id:positionId}),
+  'position.set':operation('position.set','Fix the position of a record in this view.', ['id','x','y'],{id:viewOperationId,x:{type:'number'},y:{type:'number'}}),
+  'position.remove':operation('position.remove','Remove a fixed position from this view.', ['id'],{id:viewOperationId}),
+  'node-display.add':operation('node-display.add','Place an existing record in an existing layer.', ['id','layerId','recordId'],{
+    id:viewOperationId,layerId:identifier,recordId:identifier,
+    position:{type:'object',required:['x','y'],additionalProperties:false,properties:{x:{type:'number'},y:{type:'number'}}},
+  }),
+  'relation-display.add':operation('relation-display.add','Display an existing relation using roles bound to concrete node displays.', ['id','layerId','relationId','branches'],{
+    id:viewOperationId,layerId:identifier,relationId:identifier,
+    branches:{type:'array',minItems:1,items:{type:'object',required:['id','role','nodeDisplayId'],additionalProperties:false,
+      properties:{id:identifier,role:identifier,nodeDisplayId:identifier}}},
+  }),
+  'layer-transition.add':operation('layer-transition.add','Connect two displays of the same record on different layers.', ['id','upperNodeDisplayId','lowerNodeDisplayId'],{
+    id:viewOperationId,upperNodeDisplayId:identifier,lowerNodeDisplayId:identifier,
+  }),
   'node-displays.position':operation('node-displays.position','Fix or release positions of specific node displays in one layer.', ['layerId','items'],{
     layerId:identifier,items:{type:'array',minItems:1,items:{type:'object',required:['id','position'],additionalProperties:false,
       properties:{id:identifier,position:{oneOf:[{type:'null'},{type:'object',required:['x','y'],additionalProperties:false,properties:{x:{type:'number'},y:{type:'number'}}}]}}}},

@@ -58,6 +58,8 @@ export async function createProjectServer({root, site, token}) {
         if (typeof clientId !== 'string') return json(response, 400, {error:'缺少项目客户端'});
         if (request.method === 'GET' && segments.length === 4 && segments[3] === 'snapshot')
           return json(response, 200, await authority.snapshot(sessionId, clientId));
+        if (request.method === 'GET' && segments.length === 4 && segments[3] === 'layer-targets')
+          return json(response, 200, await authority.layerTargets(sessionId, clientId));
         if (request.method === 'GET' && segments.length === 4 && segments[3] === 'revision')
           return json(response, 200, await authority.revision(sessionId, clientId));
         if(request.method==='GET'&&segments.length===4&&segments[3]==='checkpoints')

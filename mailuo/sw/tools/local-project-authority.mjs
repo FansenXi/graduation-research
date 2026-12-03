@@ -173,6 +173,27 @@ export class LocalProjectAuthority {
       canUndo:current.canUndo, canRedo:current.canRedo, readOnly:session.project.unverifiedResources.length > 0};
   }
 
+  async layerTargets(sessionId,clientId){
+    const {revision,readOnly,workspace}=await this.snapshot(sessionId,clientId);
+    const identity=({id,typeId,fields})=>({id,typeId,...(typeof fields?.name==='string'?{name:fields.name}:{})});
+    return {revision,readOnly,
+      records:workspace.records.map(identity),
+      relations:workspace.relations.map(relation=>({...identity(relation),roles:relation.roles})),
+      views:workspaceStartingViews(workspace.views).map(view=>{
+        const inspected=inspectAuthoredDisplay(view);
+        const viewIdentity={id:view.id,label:view.label,layerStatus:inspected.status};
+        if(inspected.status!=='authored')return viewIdentity;
+        const {config}=inspected;
+        return {...viewIdentity,
+          layers:config.layers.map(({id,name,visible})=>({id,name,visible})),
+          nodeDisplays:config.nodeDisplays.map(({id,entityId,layerId})=>({id,recordId:entityId,layerId})),
+          relationDisplays:config.relationDisplays.map(({id,relationId,layerId})=>({id,relationId,layerId})),
+          transitions:(config.transitions??[]).map(({id,upperNodeDisplayId,lowerNodeDisplayId})=>({id,upperNodeDisplayId,lowerNodeDisplayId})),
+        };
+      }),
+    };
+  }
+
   async revision(sessionId,clientId){
     const {session}=await this.#client(sessionId,clientId);
     return {revision:session.currentRevision};
