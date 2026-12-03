@@ -141,11 +141,19 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   const correspondence=workspace.records.find(record=>record.id==='r:letter1686');
   workspace.schema.recordTypes.find(type=>type.id===correspondence.typeId).fields.push(
     {id:'catalogue_title',dataType:'string'},{id:'reading_title',dataType:'string'},
+    {id:'constructor',dataType:'string'},{id:'toString',dataType:'string'},{id:'title',dataType:'string'},
   );
   workspace.schema.presentation={fieldRoles:{label:'catalogue_title'}};
   correspondence.fields.catalogue_title='编目视图的书信标题';
   correspondence.fields.reading_title='阅读视图的书信标题';
+  correspondence.fields.constructor='记录自身的编目标签';
+  correspondence.fields.toString='记录自身的检索标签';
+  const titledRecord=workspace.records.find(record=>record.id==='r:ms69');
+  titledRecord.fields.title='手稿的封面题名';
   workspace.views.push({id:'view:reading',positions:{},presentation:{fieldRoles:{label:'reading_title'}}});
+  for(const label of ['constructor','toString']){
+    workspace.views.push({id:`view:${label}`,positions:{},presentation:{fieldRoles:{label}}});
+  }
   const correspondenceRelation=workspace.relations.find(relation=>relation.id==='rel:letter1686');
   workspace.schema.relationTypes.find(type=>type.id===correspondenceRelation.typeId).fields.push({id:'alias',dataType:'string'});
   correspondenceRelation.fields.alias='画布上的通信别名';
@@ -176,6 +184,14 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   assert.equal(readingTargets.records.find(record=>record.id===correspondence.id).name,'阅读视图的书信标题');
   assert.equal(readingTargets.revision,targets.revision);
   assert.deepEqual(readingTargets.views,targets.views);
+  const namedRecords=[correspondence.id,titledRecord.id,'r:opticalletter'];
+  const ownFieldTargets=await Promise.all(['constructor','toString'].map(label=>
+    invoke('layer_targets',{...mcpIdentity,viewId:`view:${label}`}),
+  ));
+  assert.deepEqual(ownFieldTargets.map(result=>namedRecords.map(id=>result.records.find(record=>record.id===id).name)),[
+    ['记录自身的编目标签','手稿的封面题名','未命名记录'],
+    ['记录自身的检索标签','手稿的封面题名','未命名记录'],
+  ]);
   assert.equal(targets.relations.find(relation=>relation.id===correspondenceRelation.id).name,'画布上的通信别名');
   const printing=targets.relations.find(relation=>relation.id==='rel:principia');
   assert.equal(printing.name,'《原理》的写作与付印');

@@ -323,7 +323,8 @@ export function validateConnectionExpansions(expansions:readonly ConnectionExpan
 
 export function resolveRecordLabel(record:RecordEntity|undefined,presentation:PresentationConfig):string {
   if(!record)return '';
-  const raw=record.fields[presentation.fieldRoles.label];
+  const field=presentation.fieldRoles.label;
+  const raw=Object.hasOwn(record.fields,field)?record.fields[field]:undefined;
   if(raw===undefined||raw===null||raw==='')return record.id;
   return String(raw);
 }
