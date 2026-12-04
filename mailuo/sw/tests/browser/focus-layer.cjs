@@ -5,10 +5,24 @@ const root=process.cwd(),evidence=process.env.MAILUO_BROWSER_EVIDENCE,baseProjec
 const letterPath=path.join(baseProject,'evidence/agentic-newton-letter-20261203/牛顿项目_盲编验收副本.mlproj');
 const button=(p,n)=>p.getByRole('button',{name:n,exact:true});
 async function pick(page,id){
-  await page.waitForFunction(id=>window.__spatialDebug?.diagnose()?.nodes.some(n=>n.entityId===id&&n.screen.inFront&&n.frame?.visible),id);
-  const node=await page.evaluate(id=>window.__spatialDebug.diagnose().nodes.find(n=>n.entityId===id&&n.screen.inFront&&n.frame?.visible),id);
   const box=await page.locator('.spatial-canvas-host canvas').boundingBox();
-  await page.mouse.click(box.x+node.screen.x,box.y+node.screen.y);
+  // Fitting the graph keeps the intended target inside the canvas, rather than
+  // sending an offscreen mouse click into the adjacent inspector.
+  await page.evaluate(()=>window.__spatialDebug.actions.fitMacro());
+  const point=await page.waitForFunction(({id,width,height})=>{
+    const debug=window.__spatialDebug,d=debug?.diagnose();if(!d)return null;
+    const focus=[...d.layerWeights].sort((a,b)=>b[1]-a[1])[0]?.[0];
+    for(const node of d.nodes.filter(n=>n.entityId===id&&n.layerId===focus&&n.screen.inFront&&n.frame?.visible)){
+      for(const [dx,dy] of [[0,0],[-4,0],[4,0],[0,-4],[0,4]]){
+        const x=node.screen.x+dx,y=node.screen.y+dy;
+        const canvas=document.querySelector('.spatial-canvas-host canvas'),rect=canvas.getBoundingClientRect();
+        if(x>0&&x<width&&y>0&&y<height&&document.elementFromPoint(rect.left+x,rect.top+y)===canvas&&debug.hitAt(x,y)?.renderId===node.renderId)return {x,y,renderId:node.renderId};
+      }
+    }
+    return null;
+  },{id,width:box.width,height:box.height});
+  const hit=await point.jsonValue();
+  await page.mouse.click(box.x+hit.x,box.y+hit.y);
 }
 function focusOf(diagnose){
   const weights=Object.fromEntries(diagnose.layerWeights);
@@ -32,17 +46,28 @@ async function main(){
       await page.goto(address+`?project-session=${letter.sessionId}`);
       await page.locator('.spatial-canvas-host canvas').waitFor();
       const showPrincipia=page.getByRole('button',{name:'显示「《原理》：写作与付印」'});
-      if(await showPrincipia.count())await showPrincipia.click();
+      await showPrincipia.waitFor();
+      await showPrincipia.click();
+      await page.getByRole('button',{name:'隐藏「《原理》：写作与付印」'}).waitFor();
+      await page.evaluate(()=>window.__spatialDebug.actions.fitMacro());
       await page.waitForTimeout(5000);
-      const mixed=await page.evaluate(()=>{const d=window.__spatialDebug.diagnose();const weights=Object.fromEntries(d.layerWeights);const focus=Object.entries(weights).sort((a,b)=>b[1]-a[1])[0]?.[0];return {focus,nodes:d.nodes.filter(n=>n.layerId!==focus&&n.frame?.visible&&n.screen.inFront&&n.screen.x>0&&n.screen.y>0).map(n=>({entityId:n.entityId,layerId:n.layerId,opacity:n.frame?.opacity,screen:n.screen,relationEndpoint:n.frame?.relationEndpoint}))};});
+      const mixed=await page.evaluate(()=>{const d=window.__spatialDebug.diagnose();const weights=Object.fromEntries(d.layerWeights);const focus=Object.entries(weights).sort((a,b)=>b[1]-a[1])[0]?.[0];return {focus,nodes:d.nodes.filter(n=>n.layerId!==focus&&n.frame?.visible&&n.screen.inFront&&n.screen.x>0&&n.screen.y>0).map(n=>({entityId:n.entityId,renderId:n.renderId,layerId:n.layerId,opacity:n.frame?.opacity,screen:n.screen,relationEndpoint:n.frame?.relationEndpoint}))};});
+      console.log('MIXED',JSON.stringify(mixed));
       assert.ok(mixed.nodes.some(node=>!node.relationEndpoint),'a non-focus ordinary object is visible before the route');
       await button(page,'画布建点').click();
       await page.locator('.canvas-create-hint').waitFor({timeout:20000});
-      const faint=mixed.nodes.find(node=>!node.relationEndpoint);
       const box=await page.locator('.spatial-canvas-host canvas').boundingBox();
+      const faint=await page.evaluate(({nodes,width,height})=>nodes.find(node=>{
+        const {x,y}=node.screen,canvas=document.querySelector('.spatial-canvas-host canvas'),rect=canvas.getBoundingClientRect();
+        if(node.relationEndpoint||!node.entityId||x<=0||y<=0||x>=width||y>=height||document.elementFromPoint(rect.left+x,rect.top+y)!==canvas)return false;
+        const hit=window.__spatialDebug.hitAt(x,y);
+        return hit?.blocked&&!hit.renderId;
+      }),{nodes:mixed.nodes,width:box.width,height:box.height});
+      assert.ok(faint,'a dimmed node is under an unobstructed canvas point and blocks hit-through');
       await page.mouse.click(box.x+faint.screen.x,box.y+faint.screen.y);
       await page.waitForTimeout(500);
       assert.equal(await page.locator('.canvas-create-hint').count(),1,'clicking a dimmed non-focus object does not fall through to blank creation');
+      assert.equal(await page.locator('.canvas-node-name-editor').count(),0,'the dimmed object does not open the naming editor');
       await page.keyboard.press('Escape');
       await page.locator('.canvas-create-hint').waitFor({state:'hidden'});
       const hidePrincipia=page.getByRole('button',{name:'隐藏「《原理》：写作与付印」'});

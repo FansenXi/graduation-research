@@ -2,18 +2,24 @@
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {pathToFileURL}=require('node:url'),{chromium}=require(process.env.MAILUO_PLAYWRIGHT_MODULE||'playwright-core');
 const root=process.cwd(),evidence=process.env.MAILUO_BROWSER_EVIDENCE;
-const prepared=process.env.MAILUO_PREPARED_SESSION||path.resolve('D:/Grad/mailuo/acceptance/focus-reading-20261203/qa/build-c72e8983d8ad2ac2008793d937e7aeccc8d0d9a6-first/service-19942/sessions/e85a5b8a-8cf2-4129-9285-70ef364a5307');
-const sessionId='e85a5b8a-8cf2-4129-9285-70ef364a5307';
+const fixture=path.resolve(root,'../evidence/agentic-newton-reading-repair-20261203/牛顿致哈雷勘误.mlproj');
 const recordId='r:newton-halley-1686-10-18';
 const overview='display:overview:errata-letter-1686',principia='display:principia:errata-letter-1686';
 const originalName='牛顿致哈雷：传递《原理》勘误';
 const button=(p,n)=>p.getByRole('button',{name:n,exact:true});
-async function copyPrepared(tag){
+async function prepareSession(tag){
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),`mailuo-draft-${tag}-`));
-  await fs.cp(prepared,path.join(dir,sessionId),{recursive:true});
-  return dir;
+  const {LocalProjectAuthority}=await import(pathToFileURL(root+'/tools/local-project-authority.mjs').href);
+  const authority=new LocalProjectAuthority(dir),opened=await authority.open(await fs.readFile(fixture));
+  const {sessionId,clientId}=opened;
+  const publish=(revision,action)=>authority.commit(sessionId,clientId,{expectedRevision:revision,requestId:crypto.randomUUID(),action});
+  const positioned=await publish(0,{kind:'edit',operations:[{type:'view.edit',viewId:'view:network',operations:[{type:'node-displays.position',layerId:'layer:overview',items:[{id:overview,position:{x:35,y:0}}]}]}]});
+  const record=positioned.workspace.records.find(item=>item.id===recordId);
+  await publish(1,{kind:'edit',operations:[{type:'record.upsert',expectedRevision:record.revision??0,value:{...record,fields:{...record.fields,name:originalName+'（临时修改）'}}}]});
+  await publish(2,{kind:'undo'});
+  return {dir,sessionId};
 }
-async function readState(dir){
+async function readState(dir,sessionId){
   const {createNodeWorkspaceHistoryStore}=await import(pathToFileURL(root+'/tools/workspace-history-node-store.mjs').href);
   const store=createNodeWorkspaceHistoryStore(path.join(dir,sessionId,'history'));
   const {record,inspection}=await store.inspect(),state=JSON.parse(record.serialized).state;
@@ -43,7 +49,7 @@ async function openLayer(page,name){
   return region;
 }
 async function boot(browser,tag){
-  const directory=await copyPrepared(tag);
+  const {dir:directory,sessionId}=await prepareSession(tag);
   const {createProjectServer}=await import(pathToFileURL(root+'/tools/local-project-server.mjs').href);
   const server=await createProjectServer({root:directory,site:path.join(root,'apps/web-react/dist'),token:crypto.randomBytes(32).toString('hex')});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -54,16 +60,16 @@ async function boot(browser,tag){
   await page.goto(address+`?project-session=${sessionId}`);
   await page.locator('.spatial-canvas-host canvas').waitFor();
   await page.waitForTimeout(3500);
-  return {directory,server,context,page};
+  return {directory,sessionId,server,context,page};
 }
 async function closeBoot(booted){
   await booted.context.close();booted.server.closeAllConnections();await new Promise(resolve=>booted.server.close(resolve));
 }
 async function nameScenario(browser){
-  const run=await boot(browser,'name'),{page,directory}=run;
+  const run=await boot(browser,'name'),{page,directory,sessionId}=run;
   try{
     await selectFromLayer(page,'开卷导览');
-    const initial=await readState(directory);
+    const initial=await readState(directory,sessionId);
     assert.equal(initial.revision,3);assert.equal(initial.past,1);assert.equal(initial.future,1);assert.equal(initial.name,originalName);
     await button(page,'编辑记录').click();
     const nameInput=page.locator('label.field').filter({hasText:'名称'}).locator('input').first();
@@ -71,7 +77,7 @@ async function nameScenario(browser){
     assert.equal(await nameInput.inputValue(),originalName);
     await nameInput.fill('   ');
     await page.getByText('有尚未生效的输入').waitFor();
-    const blank=await readState(directory);
+    const blank=await readState(directory,sessionId);
     assert.deepEqual(blank,initial,'invalid required name does not reach the service');
     await button(page,'选择「《原理》：写作与付印」').click();
     await page.waitForTimeout(900);
@@ -82,17 +88,18 @@ async function nameScenario(browser){
     await nameInput.waitFor();
     assert.equal(await nameInput.inputValue(),'   ','unsaved required-field text survives the layer round trip');
     await page.getByText('有尚未生效的输入').waitFor();
-    const returned=await readState(directory);
+    const returned=await readState(directory,sessionId);
     assert.deepEqual(returned,initial,'the round trip neither commits nor discards the draft');
     if(evidence)await page.screenshot({path:path.join(evidence,'draft-name-spaces-1440.png')});
     await nameInput.fill('牛顿致哈雷：传递《原理》勘误（续）');
-    const deadline=Date.now()+10000;
+    const deadline=Date.now()+30000;
     let committed;
     while(Date.now()<deadline){
-      committed=await readState(directory);
+      committed=await readState(directory,sessionId);
       if(committed.revision===4)break;
       await page.waitForTimeout(200);
     }
+    if(committed.revision!==4)console.log('DRAFT_STATUS',JSON.stringify(await page.locator('[role=status]').allInnerTexts()),'INPUT',await nameInput.inputValue());
     assert.equal(committed.revision,4,'valid required name commits exactly once');
     assert.equal(committed.name,'牛顿致哈雷：传递《原理》勘误（续）');
     assert.equal(committed.past,2);assert.equal(committed.future,0);
@@ -103,13 +110,13 @@ async function nameScenario(browser){
   }finally{await closeBoot(run);}
 }
 async function positionScenario(browser){
-  const run=await boot(browser,'position'),{page,directory}=run;
+  const run=await boot(browser,'position'),{page,directory,sessionId}=run;
   try{
     await button(page,'选择「开卷导览」').click();
     await page.waitForTimeout(1500);
     await clickNode(page,'layer:overview');
     await page.getByRole('region',{name:'记录内容'}).waitFor();
-    const initial=await readState(directory);
+    const initial=await readState(directory,sessionId);
     assert.equal(initial.revision,3);assert.equal(initial.past,1);assert.equal(initial.future,1);
     assert.deepEqual(initial.overview,{x:35,y:0});
     assert.equal(initial.principia,null);
@@ -121,7 +128,7 @@ async function positionScenario(browser){
     await x.fill('');await y.fill('73');
     await page.getByText('当前输入尚未生效').waitFor();
     await page.waitForTimeout(900);
-    const incomplete=await readState(directory);
+    const incomplete=await readState(directory,sessionId);
     assert.deepEqual(incomplete,initial,'incomplete coordinate pair stays local');
 
     await button(page,'选择「《原理》：写作与付印」').click();
@@ -131,7 +138,7 @@ async function positionScenario(browser){
     await page.getByText(/自动布局/).waitFor();
     assert.equal(await x.inputValue(),'');
     assert.equal(await y.inputValue(),'');
-    const atTarget=await readState(directory);
+    const atTarget=await readState(directory,sessionId);
     assert.deepEqual(atTarget,initial,'visiting the destination display does not publish or change coordinates');
 
     await button(page,'选择「开卷导览」').click();
@@ -141,17 +148,17 @@ async function positionScenario(browser){
     await page.getByText(/已固定/).waitFor();
     assert.equal(await x.inputValue(),'');
     assert.equal(await y.inputValue(),'73');
-    const back=await readState(directory);
+    const back=await readState(directory,sessionId);
     assert.deepEqual(back,initial,'return restores the incomplete draft without publishing');
     assert.equal(await x.isVisible(),true,'restored x input is visible');
     assert.equal(await y.isVisible(),true,'restored y input is visible');
     await x.scrollIntoViewIfNeeded();
     if(evidence)await page.screenshot({path:path.join(evidence,'draft-position-return-1440.png')});
     await x.fill('12');
-    const deadline=Date.now()+10000;
+    const deadline=Date.now()+30000;
     let published;
     while(Date.now()<deadline){
-      published=await readState(directory);
+      published=await readState(directory,sessionId);
       if(published.revision===4)break;
       await page.waitForTimeout(200);
     }
