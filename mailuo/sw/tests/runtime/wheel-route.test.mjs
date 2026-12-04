@@ -50,7 +50,7 @@ test('editor author order alone decides priority regardless of id, name, depth o
 
 test('selecting never mutates the layers or candidates arrays or their objects',()=>{
   const layers=[layer('layer:a'),layer('layer:b')];
-  const candidates=[cand('layer:b','node:b','r:b','t:b'),cand('layer:b','node:b','r:b','t:b2'),cand('layer:a','node:a','r:a','t:a')];
+  const candidates=[cand('layer:b','node:b','r:b','t:b'),cand('layer:b','node:b2','r:b2','t:b2'),cand('layer:a','node:a','r:a','t:a')];
   const layersBefore=clone(layers),candidatesBefore=clone(candidates);
   const result=run(layers,'enter',candidates);
   assert.equal(result.kind,'direct');
@@ -74,37 +74,50 @@ test('outward scroll with no exit mapping is ordinary zoom',()=>{
   assert.deepEqual(run([layer('layer:a')],'exit',[cand('layer:absent','node:x','r:x','t:x')]),{kind:'none'});
 });
 
-test('several distinct displays in the chosen layer stay separate options, even for the same object or name',()=>{
-  const layers=[layer('layer:works'),layer('layer:people')];
-  // Two displays of the same object (person:b) and two displays sharing a name, all in layer:works.
-  const candidates=[
-    cand('layer:works','node:b:letters','person:b','t:b:letters'),
-    cand('layer:works','node:b:second','person:b','t:b:second'),
-    cand('layer:works','node:other','person:c','t:other'),
-    cand('layer:people','node:a','person:a','t:a'),
-  ];
+test('multiple same-layer enter targets land on the first transitions entry, not sorted',()=>{
+  const layers=[layer('layer:works')];
+  // Ids are deliberately not in sorted order; the first caller entry must win.
+  const candidates=[cand('layer:works','node:second','person:b','t:second'),cand('layer:works','node:first','person:a','t:first'),cand('layer:works','node:third','person:c','t:third')];
   const result=run(layers,'enter',candidates);
-  assert.equal(result.kind,'choices');
+  assert.equal(result.kind,'direct');
   assert.equal(result.layerId,'layer:works');
-  assert.deepEqual(result.options.map(o=>o.node.id).sort(),['node:b:letters','node:b:second','node:other']);
-  assert.equal(result.options.length,3,'same object or name must not be merged');
-  // Same-object displays keep their own identities.
-  const b=result.options.filter(o=>o.node.entityId==='person:b');
-  assert.equal(b.length,2);
-  assert.ok(new Set(b.map(o=>o.node.id)).size===2);
+  assert.equal(result.option.node.id,'node:second','first transitions entry wins, not sorted id/name/coordinate');
 });
 
-test('same-layer ambiguity also applies on exit',()=>{
-  const layers=[layer('layer:detail'),layer('layer:overview')];
-  // Two exit candidates in the same (last) layer must open a menu, not collapse or return.
-  const candidates=[cand('layer:overview','node:a','r:a','t:a'),cand('layer:overview','node:b','r:b','t:b'),cand('layer:detail','node:c','r:c','t:c')];
+test('reversing the transitions order changes which same-layer target is chosen',()=>{
+  const layers=[layer('layer:a')];
+  const first=cand('layer:a','node:one','r:one','t:one');
+  const second=cand('layer:a','node:two','r:two','t:two');
+  const forward=run(layers,'enter',[first,second]);
+  assert.equal(forward.kind,'direct');
+  assert.equal(forward.option.node.id,'node:one');
+  assert.equal(forward.option,first);
+  const reversed=run(layers,'enter',[second,first]);
+  assert.equal(reversed.option.node.id,'node:two');
+  assert.equal(reversed.option,second);
+});
+
+test('same-layer exit targets also land on the first transitions entry',()=>{
+  const layers=[layer('layer:overview')];
+  const candidates=[cand('layer:overview','node:a','r:a','t:a'),cand('layer:overview','node:b','r:b','t:b')];
   const result=run(layers,'exit',candidates);
-  assert.equal(result.kind,'choices');
+  assert.equal(result.kind,'direct');
   assert.equal(result.layerId,'layer:overview');
-  assert.deepEqual(result.options.map(o=>o.node.id).sort(),['node:a','node:b']);
+  assert.equal(result.option.node.id,'node:a');
 });
 
-test('repeated mappings of one display collapse to a single entry, keeping the first occurrence',()=>{
+test('a nearer author layer always excludes farther layers regardless of candidate order',()=>{
+  const layers=[layer('layer:near'),layer('layer:far')];
+  const candidates=[cand('layer:far','node:far','r:far','t:far'),cand('layer:near','node:near','r:near','t:near')];
+  const inward=run(layers,'enter',candidates);
+  assert.equal(inward.layerId,'layer:near');
+  assert.equal(inward.option.node.id,'node:near');
+  const outward=run(layers,'exit',candidates);
+  assert.equal(outward.layerId,'layer:far');
+  assert.equal(outward.option.node.id,'node:far');
+});
+
+test('repeated mappings of one display keep the first occurrence as the destination',()=>{
   const layers=[layer('layer:a'),layer('layer:b')];
   const first=cand('layer:b','node:b','person:b','route:first');
   const second=cand('layer:b','node:b','person:b','route:second');
@@ -129,13 +142,14 @@ test('a single valid target goes straight there and no candidate falls back to o
   assert.deepEqual(run(layers,'enter',[cand('layer:missing','node:x','r:x','t:x')]),{kind:'none'});
 });
 
-test('route array order never changes which layer or which distinct displays are chosen',()=>{
+test('layer choice follows author order alone, while the within-layer target follows caller order',()=>{
   const layers=[layer('layer:a'),layer('layer:b'),layer('layer:c')];
   const base=[cand('layer:c','node:c','r:c','t:c'),cand('layer:b','node:b','r:b','t:b'),cand('layer:a','node:a','r:a','t:a')];
   const reversed=[...base].reverse();
-  assert.deepEqual(run(layers,'enter',base),run(layers,'enter',reversed));
+  // One candidate per layer: reversing caller order does not change the layer.
+  assert.equal(run(layers,'enter',base).layerId,'layer:a');
   assert.equal(run(layers,'enter',reversed).layerId,'layer:a');
-  assert.deepEqual(run(layers,'exit',base),run(layers,'exit',reversed));
+  assert.equal(run(layers,'exit',base).layerId,'layer:c');
   assert.equal(run(layers,'exit',reversed).layerId,'layer:c');
 });
 

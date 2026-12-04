@@ -1,7 +1,7 @@
 /**
  * Pure wheel-reading destination selector. Layer priority follows the
- * author-saved `layers` array order alone; within the chosen layer, distinct
- * node displays stay separate and repeated mappings of one display collapse.
+ * author-saved `layers` array order alone; within the winning layer the first
+ * candidate in caller order (the authored `transitions` array order) wins.
  */
 import type {AuthoredLayer, AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
 
@@ -20,13 +20,12 @@ export interface WheelRouteInput<Candidate extends WheelRouteCandidate> {
 
 export type WheelRouteSelection<Candidate extends WheelRouteCandidate> =
   | { readonly kind: 'none' }
-  | { readonly kind: 'direct'; readonly direction: WheelRouteDirection; readonly layerId: string; readonly option: Candidate }
-  | { readonly kind: 'choices'; readonly direction: WheelRouteDirection; readonly layerId: string; readonly options: readonly Candidate[] };
+  | { readonly kind: 'direct'; readonly direction: WheelRouteDirection; readonly layerId: string; readonly option: Candidate };
 
 /**
  * `enter` takes the first layer (author order) with a valid candidate; `exit`
- * takes the last such layer. Candidates are deduplicated by `node.id` (first
- * occurrence kept); 1 → `direct`, several → `choices`, none → `none`.
+ * takes the last such layer. Within that layer the first candidate in caller
+ * order is the destination (targets are never re-sorted); none → `none`.
  */
 export function selectWheelRoute<Candidate extends WheelRouteCandidate>(
   input: WheelRouteInput<Candidate>,
@@ -34,26 +33,10 @@ export function selectWheelRoute<Candidate extends WheelRouteCandidate>(
   const { layers, direction, candidates } = input;
   const ordered = direction === 'enter' ? layers : [...layers].reverse();
   for (const layer of ordered) {
-    const options = dedupeByDisplay(candidates, layer.id);
-    if (options.length === 0) continue;
-    if (options.length === 1) return { kind: 'direct', direction, layerId: layer.id, option: options[0] };
-    return { kind: 'choices', direction, layerId: layer.id, options };
+    const option = candidates.find(candidate => candidate.layer.id === layer.id);
+    if (option) return { kind: 'direct', direction, layerId: layer.id, option };
   }
   return { kind: 'none' };
-}
-
-function dedupeByDisplay<Candidate extends WheelRouteCandidate>(
-  candidates: readonly Candidate[],
-  layerId: string,
-): Candidate[] {
-  const seen = new Set<string>();
-  const options: Candidate[] = [];
-  for (const candidate of candidates) {
-    if (candidate.layer.id !== layerId || seen.has(candidate.node.id)) continue;
-    seen.add(candidate.node.id);
-    options.push(candidate);
-  }
-  return options;
 }
 
 /** Minimal visit identity for the reciprocal-return camera optimization. */

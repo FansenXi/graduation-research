@@ -36,6 +36,24 @@ test('inward scroll picks the first layer by author order',()=>{
   assert.equal(result.layerId,'layer:a');
 });
 
+test('multiple same-layer targets land on the first transitions entry, never a menu',()=>{
+  const layers=[layer('layer:overview')];
+  const candidates=[cand('layer:overview','node:a'),cand('layer:overview','node:b')];
+  const result=run(layers,'exit',candidates);
+  assert.equal(result.kind,'direct');
+  assert.equal(result.option.node.id,'node:a');
+  // Reversing the transitions order changes which target wins (no re-sorting).
+  const reversed=run(layers,'exit',[...candidates].reverse());
+  assert.equal(reversed.option.node.id,'node:b');
+});
+
+test('a nearer author layer excludes farther layers in both directions',()=>{
+  const layers=[layer('layer:near'),layer('layer:far')];
+  const candidates=[cand('layer:far','node:far'),cand('layer:near','node:near')];
+  assert.equal(run(layers,'enter',candidates).layerId,'layer:near');
+  assert.equal(run(layers,'exit',candidates).layerId,'layer:far');
+});
+
 test('no explicit destination falls back to ordinary zoom',()=>{
   assert.deepEqual(run([layer('layer:a')],'enter',[]),{kind:'none'});
   assert.deepEqual(run([layer('layer:a')],'exit',[]),{kind:'none'});

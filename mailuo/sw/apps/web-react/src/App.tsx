@@ -384,8 +384,6 @@ function App(){
   const pendingLayerFocus=useRef<{viewScope:string;layerId:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number;anchor?:{x:number;y:number};restoreCamera?:LayerCamera}|undefined>(undefined);
   const pendingLayerReturn=useRef<LayerVisit|undefined>(undefined);
   const layerZoomIntent=useRef<{viewScope:string;renderId:string;ratio:number}|undefined>(undefined);
-  const [layerChoices,setLayerChoices]=useState<{viewScope:string;renderId:string;direction:'enter'|'exit';layerId:string;optionIds:string[];x:number;y:number}>();
-  const layerChoiceDialog=useRef<HTMLDivElement>(null);
   const latestNodeDisplay=useRef<string|undefined>(undefined);
   const [positionDisplayId,setPositionDisplayId]=useState<string>();
   const positionOwner:EditorDraftOwner={kind:'position',session:draftSession,viewId:ws?.view.id??'',displayId:positionDisplayId,recordId:selected};
@@ -2335,34 +2333,12 @@ function App(){
     const name=authoredNodeDisplayName(item.node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名记录');
     return {...item,id:JSON.stringify([item.route.id,item.direction]),label:`${item.direction==='enter'?'进入':'缩回到'} ${item.layer.name} · ${name}`};
   }));
-  const routeOptionById=new Map(routeOptions.map(option=>[option.id,option]));
   const previousLayerVisit=layerVisits.at(-1);
   const showLayerReturn=!!previousLayerVisit&&previousLayerVisit.viewScope===viewScopeId&&!reveal;
   const layerNavigationAllowed=canUseLayerNavigation({mode:layerWorkspaceMode,
     tool:canvasLinkMode?'link':canvasMoveMode?'move':'select',
     dialogOpen:mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!selectedRelation,
     temporaryReveal:!!reveal});
-  useEffect(()=>{setLayerChoices(undefined);},[viewScopeId,selectedNodeDisplay?.renderId,layerWorkspaceMode,mode,canvasLinkMode,canvasMoveMode,canvasCreateMode]);
-  useEffect(()=>{if(layerChoices)layerChoiceDialog.current?.focus();},[layerChoices]);
-  useLayoutEffect(()=>{
-    const dialog=layerChoiceDialog.current,frame=dialog?.parentElement;
-    if(!layerChoices||!dialog||!frame)return;
-    const status=frame.querySelector<HTMLElement>('.status-bar-3d');
-    const position=()=>{
-      const bounds=frame.getBoundingClientRect();
-      const left=Math.max(bounds.left,0)-bounds.left+8,top=Math.max(bounds.top,0)-bounds.top+8;
-      const right=Math.min(bounds.right,window.innerWidth)-bounds.left-8;
-      const bottom=Math.min(bounds.bottom,status?.getBoundingClientRect().top??bounds.bottom,window.innerHeight)-bounds.top-8;
-      const maxHeight=Math.max(0,bottom-top),maxWidth=Math.max(0,right-left);
-      dialog.style.maxHeight=`${maxHeight}px`;dialog.style.maxWidth=`${maxWidth}px`;
-      const width=dialog.offsetWidth,height=dialog.offsetHeight;
-      dialog.style.left=`${Math.max(left,Math.min(layerChoices.x+12,right-width))}px`;
-      dialog.style.top=`${Math.max(top,Math.min(layerChoices.y+12,bottom-height))}px`;
-    };
-    position();const observer=new ResizeObserver(position);observer.observe(frame);observer.observe(dialog);if(status)observer.observe(status);
-    window.addEventListener('resize',position);
-    return ()=>{observer.disconnect();window.removeEventListener('resize',position);};
-  },[layerChoices]);
 
   function canTravelLayer(){
     return mode==='explore'&&!canvasLinkMode&&!canvasMoveMode&&!canvasCreateMode&&!canvasCreateDraft&&!reveal&&
@@ -2370,19 +2346,14 @@ function App(){
       !selectedRelation&&!relationLineChoices.length&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&!projectPreparing&&!historyOutcome&&
       !historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!writingWorkspace.current&&!livePendingRef.current;
   }
-  function dismissLayerChoices(){
-    setLayerChoices(undefined);
-    document.querySelector<HTMLCanvasElement>('.spatial-canvas-host canvas')?.focus({preventScroll:true});
-  }
-
   function resolveWheelRoute(direction:'enter'|'exit'){
     if(!authoredConfig)return {kind:'none'} as const;
     const candidates=routes.filter(route=>route.direction===direction);
     return selectWheelRoute({layers:authoredConfig.layers,direction,candidates});
   }
-  function handleSpatialLayerZoomInput(factor:number,anchor:{x:number;y:number}){
+  function handleSpatialLayerZoomInput(factor:number){
     if(!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||
-      pendingLayerFocus.current||pendingLayerReturn.current||!canTravelLayer()||layerChoices)return;
+      pendingLayerFocus.current||pendingLayerReturn.current||!canTravelLayer())return;
     const renderId=selectedNodeDisplay.renderId;
     const previous=layerZoomIntent.current;
     const ratio=previous?.viewScope===viewScopeId&&previous.renderId===renderId?previous.ratio:1;
@@ -2391,7 +2362,6 @@ function App(){
     if(!next.direction)return;
     const selection=resolveWheelRoute(next.direction);
     if(selection.kind==='direct')followWheelRoute(selection.option.node,next.direction,spatialControls.current?.snapshot().zoom);
-    else if(selection.kind==='choices')setLayerChoices({viewScope:viewScopeId,renderId,direction:next.direction,layerId:selection.layerId,optionIds:selection.options.map(option=>JSON.stringify([option.route.id,option.direction])),x:anchor.x,y:anchor.y});
   }
   function routeContextIds(sourceRenderId:string|undefined){
     const ids=new Set<string>();
@@ -2436,7 +2406,6 @@ function App(){
       selection:canvasSelectionRef.current,searchPicked,revealedLayerId:revealedRouteLayer,
       sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,landingDisplayId:node.id};
     layerZoomIntent.current=undefined;
-    setLayerChoices(undefined);
     setLayerVisits(previous=>[...previous.filter(visit=>visit.viewScope===viewScopeId),current]);
     pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,nodeDisplayId:node.id,direction,zoom:requestedZoom,
       anchor:sourceRenderId?spatial?.screenAnchorForDisplay(sourceRenderId):undefined,restoreCamera};
@@ -2454,7 +2423,6 @@ function App(){
     pendingLayerFocus.current=undefined;
     pendingAuthoringLayerFocus.current=undefined;
     skipAuthoringFocus.current=true;
-    setLayerChoices(undefined);
     pendingLayerReturn.current=previousLayerVisit;
     setLayerVisits(previous=>previous.slice(0,-1));
     setFocusContextRenderIds(undefined);
@@ -3538,8 +3506,6 @@ function App(){
   const canPanelUndo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canUndo;
   const canPanelRedo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canRedo;
   const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft;
-  const layerChoiceAvailable=layerNavigationAllowed&&canTravelLayer();
-  useEffect(()=>{if(!layerChoiceAvailable)setLayerChoices(undefined);},[layerChoiceAvailable]);
   const layerToolsDisabled=restoreWriting||!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||
     layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection||!!reveal||!!historyOutcome||canvasLinkMode;
   const recordLayerId=recordCreationLayer?.scope===viewScopeId?recordCreationLayer?.id:undefined;
@@ -4023,15 +3989,6 @@ function App(){
         onFallback={()=>setSpatialReady(false)}
       />
       :!ws?<div className="loading">{startupError?<div role="alert"><p>无法打开工作区：{startupError}</p><a href={window.location.pathname}>返回项目首页</a></div>:'正在装载知识网络…'}</div>:null}
-      {layerChoices&&layerChoices.viewScope===viewScopeId&&layerChoices.renderId===selectedNodeDisplay?.renderId&&layerNavigationAllowed&&canTravelLayer()&&
-        <div ref={layerChoiceDialog} className="layer-route-choice" role="dialog" aria-label="选择目标节点" tabIndex={-1} data-spatial-ui="1"
-          style={{left:8,top:8}}
-          onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();dismissLayerChoices();}}}>
-          <strong>在「{layerName(layerChoices.layerId)}」中选择落点</strong>
-          {layerChoices.optionIds.map(id=>{const option=routeOptionById.get(id);return option?<button type="button" key={option.id}
-            onClick={()=>followWheelRoute(option.node,option.direction)}>{option.label.replace(/^(进入|缩回到) /,'前往 ')}</button>:null;})}
-          <button type="button" onClick={dismissLayerChoices}>取消</button>
-        </div>}
       {spatialProjectionPending&&<div className="spatial-loading" role={versionedCanvas.error?'alert':'status'}>{versionedCanvas.error?'图层布局未完成：'+versionedCanvas.error:'正在更新三维画布…'}</div>}
       {authoredCanvas.error&&<div className="spatial-warnings" role="alert">图层布局未完成：{authoredCanvas.error}</div>}
       {authoredNodeStyles?.error&&<div className="spatial-warnings" role="alert">节点样式无法读取：{authoredNodeStyles.error}</div>}
