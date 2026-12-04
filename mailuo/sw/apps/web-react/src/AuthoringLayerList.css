@@ -28,6 +28,7 @@
 .authoring-layer-list__panel { border-top: 1px solid #364751; max-height: min(60vh, 540px); overflow-y: auto; }
 .authoring-layer-list__panel[hidden] { display: none; }
 .authoring-layer-list__empty { margin: 0; padding: 16px; color: #a6b5b9; }
+.authoring-layer-list__draft-note { margin: 0; padding: 9px 12px; color: #e6c78f; background: #2b332e; border-bottom: 1px solid #3d4a43; font-size: 12px; }
 .authoring-layer-list__items { list-style: none; margin: 0; padding: 7px; }
 .authoring-layer-list__item { border: 1px solid transparent; border-radius: 5px; padding: 3px 5px; }
 .authoring-layer-list__item + .authoring-layer-list__item { margin-top: 4px; }

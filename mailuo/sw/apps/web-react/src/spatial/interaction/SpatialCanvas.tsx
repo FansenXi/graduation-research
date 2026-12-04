@@ -29,6 +29,7 @@ import {DebugPanel} from './DebugPanel.js';
 import {SpatialNavigator} from './navigation.js';
 import {screenToLayer3D} from '../../canvas-node-coordinates.js';
 import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
+import {isHitFocusEligible} from '../focus-layer.js';
 
 const CAMERA_FOV=40;
 const CAMERA_NEAR=.1;
@@ -96,6 +97,8 @@ interface SceneBridgeProps {
   selectedNodeRenderId?:string|null;
   selectedNodeRenderIds?:ReadonlySet<string>;
   searchMatchRenderIds?:ReadonlySet<string>;
+  focusLayerId?:string|null;
+  focusContextRenderIds?:ReadonlySet<string>;
   authoredEdgeRef:{current:AuthoredEdgeFieldHandle|null};
   quality:QualitySettings;
   motion:MotionConfig;
@@ -132,6 +135,8 @@ function SceneBridge(props:SceneBridgeProps){
     selectedNodeRenderId={props.selectedNodeRenderId}
     selectedNodeRenderIds={props.selectedNodeRenderIds}
     searchMatchRenderIds={props.searchMatchRenderIds}
+    focusLayerId={props.focusLayerId}
+    focusContextRenderIds={props.focusContextRenderIds}
     authoredEdgeRef={props.authoredEdgeRef}
     camera={rig}
     quality={props.quality}
@@ -187,6 +192,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const detachContextEvents=useRef<(()=>void)|undefined>(undefined);
   const gesturesRef=useRef<GestureHandle|null>(null);
   const debugApiRef=useRef<SpatialDebugApi|null>(null);
+  const probeRef=useRef<((x:number,y:number)=>{renderId:string|null;blocked:boolean;lines:string[];focusedLines:string[]})|null>(null);
   const enterDetailRef=useRef<((recordId?:string)=>void)|null>(null);
   const adapterRef=useRef<SpatialAdapterResult|null>(null);
   const authoredEdgeRef=useRef<AuthoredEdgeFieldHandle|null>(null);
@@ -402,32 +408,71 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   useEffect(()=>{
     const container=containerRef.current;
     if(!container)return;
-    const resolveTap=(point:{x:number;y:number})=>{
+    const resolveTap=(point:{x:number;y:number}):{renderId:string|null;blocked:boolean}=>{
       const rig=rigRef.current,adapter=adapterRef.current;
-      if(!rig||!adapter)return null;
+      if(!rig||!adapter)return {renderId:null,blocked:false};
       const camera=rig.camera;
+      const focusLayerId=propsRef.current.focusLayerId??null;
       const width=container.clientWidth||1,height=container.clientHeight||1;
-      let labelHit:string|null=null,labelPriority=-Infinity;
+      let labelHit:string|null=null,labelPriority=-Infinity,labelBlocked=false;
       for(const label of screenPositionsRef.current.values()){
         if(label.visible&&label.priority>labelPriority&&point.x>=label.x&&point.x<=label.x+label.width&&point.y>=label.y&&point.y<=label.y+label.height){
-          labelHit=label.renderId;labelPriority=label.priority;
+          if(isHitFocusEligible(label.layerId,focusLayerId)){
+            labelHit=label.renderId;labelPriority=label.priority;
+          }else labelBlocked=true;
         }
       }
-      if(labelHit)return labelHit;
-      let best:string|null=null,bestDistance=16*16;
+      if(labelHit)return {renderId:labelHit,blocked:false};
+      let best:string|null=null,bestDistance=16*16,backgroundHit=false;
       const projected=new Vector3();
-      for(const {renderId} of adapter.projection.nodes){
+      for(const {renderId,layerId} of adapter.projection.nodes){
         const frame=runtimeRef.current.frames.get(renderId);
         if(!frame||!frame.visible||frame.opacity<.18)continue;
+        // Measure the screen distance before deciding whether a background node blocks. Otherwise
+        // any node anywhere on a non-focus layer would swallow every blank-area gesture.
         projected.set(frame.position[0],frame.position[1],frame.position[2]).project(camera);
         if(projected.z>1||projected.z<-1)continue;
         const screenX=(projected.x*.5+.5)*width;
         const screenY=(-projected.y*.5+.5)*height;
         const dx=screenX-point.x,dy=screenY-point.y;
         const distance=dx*dx+dy*dy;
+        if(!isHitFocusEligible(layerId,focusLayerId)){
+          if(distance<16*16)backgroundHit=true;
+          continue;
+        }
         if(distance<bestDistance){bestDistance=distance;best=renderId;}
       }
-      return best;
+      return {renderId:best,blocked:!best&&(labelBlocked||backgroundHit)};
+    };
+    const focusEdgesAt=(point:{x:number;y:number},relationIds:ReadonlySet<string>|undefined)=>{
+      const runtime=runtimeRef.current,adapter=adapterRef.current;
+      if(!runtime||!adapter||!relationIds?.size)return {raw:[],focused:[]};
+      const focusLayerId=propsRef.current.focusLayerId??null;
+      const raw=runtime.pickRelation?.(point,id=>relationIds.has(id))??[];
+      const focused=raw.filter(line=>{
+        const edge=adapter.projection.edges.find(candidate=>candidate.renderId===line.renderId);
+        if(!edge)return false;
+        return edge.endpointRenderIds.some(renderId=>{
+          const node=adapter.projection.nodes.find(candidate=>candidate.renderId===renderId);
+          return !!node&&isHitFocusEligible(node.layerId,focusLayerId);
+        });
+      });
+      return {raw,focused};
+    };
+    const relationHasFocusBranch=(relationId:string)=>{
+      const adapter=adapterRef.current;
+      if(!adapter)return false;
+      const focusLayerId=propsRef.current.focusLayerId??null;
+      return adapter.projection.edges.some(edge=>edge.relationId===relationId&&edge.endpointRenderIds.some(renderId=>{
+        const node=adapter.projection.nodes.find(candidate=>candidate.renderId===renderId);
+        return !!node&&isHitFocusEligible(node.layerId,focusLayerId);
+      }));
+    };
+    probeRef.current=(x,y)=>{
+      const hit=resolveTap({x,y});
+      const raw=runtimeRef.current.pickRelation?.({x,y},()=>true)??[];
+      const focused=focusEdgesAt({x,y},new Set(raw.map(line=>line.relationId))).focused;
+      return {renderId:hit.renderId,blocked:hit.blocked,lines:raw.map(line=>line.renderId),focusedLines:focused.map(line=>line.renderId)};
     };
     let lastTap:string|null=null,dragPlane:Plane|undefined;
     const onDragPlane=(point:{x:number;y:number})=>{
@@ -459,30 +504,34 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         return;
       }
       const hit=resolveTap(point);
-      if(current.blankCreation&&!hit){
-        const accept=(id:string)=>current.relationIds?.has(id)===true;
-        const lines=runtimeRef.current.pickRelation?.(point,accept);
-        if(!lines?.length){
+      const hitId=hit.renderId;
+      const relationHits=focusEdgesAt(point,current.relationIds);
+      if(current.blankCreation&&!hitId&&!hit.blocked){
+        // A relation line is a real primitive: if one is under the pointer it must decide the
+        // gesture. A background-only line swallows the click instead of creating a node through it.
+        if(!relationHits.raw.length){
           const rig=rigRef.current,adapter=adapterRef.current,rect=container.getBoundingClientRect();
           const position=rig&&adapter?screenToLayer3D({client:{x:rect.left+point.x,y:rect.top+point.y},rect,camera:rig.camera,
             layer:{depth:current.blankCreation.depth,origin:{x:0,y:0},unitScale:adapter.spatialConfig.unitScale}}):null;
           current.blankCreation.onPlace(position,point);lastTap=null;return;
         }
+        if(!relationHits.focused.length){lastTap=null;return;}
       }
-      const aggregate=hit&&adapterRef.current?.projection.nodes.find(node=>node.renderId===hit)?.kind==='aggregate';
-      if(hit&&!hit.startsWith('relation-hub:')&&!aggregate){
-        const entity=entityForRenderId(hit,renderIdToEntityRef.current);
-        current.onSelect(entity??null,hit,additive);
-        if(double&&hit===lastTap&&!current.suppressDoubleSelectNavigation)enterDetailRef.current?.(entity);
+      if(!hitId&&hit.blocked){lastTap=null;return;}
+      const aggregate=hitId&&adapterRef.current?.projection.nodes.find(node=>node.renderId===hitId)?.kind==='aggregate';
+      if(hitId&&!hitId.startsWith('relation-hub:')&&!aggregate){
+        const entity=entityForRenderId(hitId,renderIdToEntityRef.current);
+        current.onSelect(entity??null,hitId,additive);
+        if(double&&hitId===lastTap&&!current.suppressDoubleSelectNavigation)enterDetailRef.current?.(entity);
       }else if(current.onSelectRelation&&!current.suppressDoubleSelectNavigation){
-        const accept=(id:string)=>current.relationIds?.has(id)===true;
-        const hub=hit?.startsWith('relation-hub:')?hit.slice('relation-hub:'.length):undefined;
-        const lines=hub&&accept(hub)?undefined:runtimeRef.current.pickRelation?.(point,accept);
-        const relation=hub&&accept(hub)?hub:lines?.[0]?.relationId;
+        const hub=hitId?.startsWith('relation-hub:')?hitId.slice('relation-hub:'.length):undefined;
+        const hubAllowed=!!hub&&current.relationIds?.has(hub)===true&&relationHasFocusBranch(hub);
+        const lines=hubAllowed?undefined:relationHits.focused;
+        const relation=hubAllowed?hub:lines?.[0]?.relationId;
         if(relation)current.onSelectRelation(relation,point.x/Math.max(1,container.clientWidth),lines);
-        else current.onSelect(null,undefined,additive);
-      }else current.onSelect(null,undefined,additive);
-      lastTap=hit;
+        else if(!hit.blocked)current.onSelect(null,undefined,additive);
+      }else if(!hit.blocked)current.onSelect(null,undefined,additive);
+      lastTap=hitId;
     };
     const handle=attachGestures(container,{
       getMotion:()=>motionRef.current,
@@ -494,12 +543,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         beginNodeDrag:(point,_pointerType,modifiers)=>{
           if(modifiers.additive)return false;
           const drag=propsRef.current.nodeDrag,hit=drag&&resolveTap(point);
-          const node=hit?adapterRef.current?.projection.nodes.find(candidate=>candidate.renderId===hit):undefined;
-          const frame=hit?runtimeRef.current.frames.get(hit):undefined;
-          if(!drag||!hit||!node?.entityId||node.kind!=='record'||!frame)return false;
+          const renderId=hit?hit.renderId:null;
+          const node=renderId?adapterRef.current?.projection.nodes.find(candidate=>candidate.renderId===renderId):undefined;
+          const frame=renderId?runtimeRef.current.frames.get(renderId):undefined;
+          if(!drag||!renderId||!node?.entityId||node.kind!=='record'||!frame)return false;
           dragPlane=new Plane(new Vector3(0,0,1),-frame.position[2]);
           const position=onDragPlane(point);
-          if(!position||!drag.begin(node.entityId,hit,position)){dragPlane=undefined;return false;}
+          if(!position||!drag.begin(node.entityId,renderId,position)){dragPlane=undefined;return false;}
           return true;
         },
         moveNodeDrag:point=>{const position=onDragPlane(point);if(position)propsRef.current.nodeDrag?.move(position);},
@@ -511,6 +561,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     });
     gesturesRef.current=handle;
     return ()=>{
+      probeRef.current=null;
       gesturesRef.current=null;
       handle.dispose();
     };
@@ -1064,6 +1115,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         });
         return {level:adapterNow.projection.level,zoom:rigNow.getState().zoom,extraZoom:rigNow.getExtraZoom?.(),cameraTarget:rigNow.getState().target,layerWeights:[...runtimeRef.current.layerWeights],guides:runtimeRef.current.showGuides,nodes};
       },
+      hitAt:(x,y)=>probeRef.current?.(x,y)??null,
       errors:errorsRef.current,
     };
     debugApiRef.current=api;
@@ -1134,13 +1186,15 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       quality={quality}
       selectedId={props.selectedId}
       selectedNodeRenderId={props.selectedNodeRenderId}
+      focusContextRenderIds={props.focusContextRenderIds}
       hoveredRenderId={hoveredRenderId}
       reducedMotion={reducedMotion}
       screenPositions={screenPositionsRef}
       onVisibleCount={count=>{visibleLabelsRef.current=count;}}
     />
 
-    {adapter.authoredLayers&&<AuthoredEdgeLabels fieldRef={authoredEdgeRef} camera={cameraInstance}/>}
+    {adapter.authoredLayers&&<AuthoredEdgeLabels fieldRef={authoredEdgeRef} camera={cameraInstance}
+      selectedNodeRenderIds={props.selectedNodeRenderIds} semanticZoom={props.semanticZoom}/>}
 
     {showCanvas&&<SpatialHud
       runtime={runtime}

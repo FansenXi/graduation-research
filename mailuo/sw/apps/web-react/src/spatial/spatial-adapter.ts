@@ -8,6 +8,7 @@ import {
   type ConnectionExpansionConfig, type PresentationConfig,
 } from '../../../../packages/presentation-engine/src/index.js';
 import type {LabelRecord, SpatialAdapterResult} from './contracts.js';
+import {focusedLayerWeight} from './focus-layer.js';
 import {formatYearLabel} from '../presentation.js';
 
 interface ParsedView {
@@ -73,6 +74,8 @@ export interface AdapterInput {
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
   selectedId?:string|null;
+  /** Restricts the visual main layer; authored layers otherwise all keep weight 1. */
+  focusLayerId?:string|null;
   level:string;
   semanticZoom:number;
   /** Resolved presentation contract; absent means resolve from the view presentation / legacy defaults. */
@@ -178,6 +181,15 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
     const eventPositions=[...stepCenters.values()];
     const center:Vec3=eventPositions.length?[eventPositions.reduce((sum,position)=>sum+position[0],0)/eventPositions.length,eventPositions.reduce((sum,position)=>sum+position[1],0)/eventPositions.length,planeDepth]:[0,0,planeDepth];
     projection={...projection,nodes:keptNodes,edges,stems,researchCenter:center,detailCenters:centers,lineageId:lineage.id,focusDepth:planeDepth,layers:projection.layers.map(layer=>layer.semanticLevel==='overview'?{...layer,weightTarget:input.level==='research'?(organizationView?.skeletonLayerWeight??.55):1}:layer)};
+  }
+
+  // Authored display layers are independent by design: all visible layers used to carry weight 1.
+  // The focus layer keeps full weight while the remaining context layers recede. Hidden layers stay 0.
+  if(input.authoredProjection&&input.focusLayerId){
+    projection={...projection,layers:projection.layers.map(layer=>({
+      ...layer,
+      weightTarget:focusedLayerWeight(layer.id,input.focusLayerId,layer.weightTarget),
+    }))};
   }
 
   const connectionExpansions=input.authoredProjection?[]:validateConnectionExpansions(presentation.connectionExpansions,{

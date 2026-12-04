@@ -1,4 +1,4 @@
-﻿import {useEffect,useMemo,useRef} from 'react';
+import {useEffect,useMemo,useRef} from 'react';
 import type {PointerEvent as ReactPointerEvent} from 'react';
 import {useFrame,useThree} from '@react-three/fiber';
 import * as THREE from 'three';
@@ -6,6 +6,7 @@ import {TransitionCoordinator, type SpatialEdge, type SpatialNode} from '../../.
 import type {SpatialSceneProps} from '../contracts.js';
 import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import {sharedSpatialRuntime, type RuntimeNodeFrame, type SpatialRuntime} from '../runtime.js';
+import {isHitFocusEligible} from '../focus-layer.js';
 import {NodeField, type NodeFieldHandle} from './NodeField.js';
 import {AuthoredNodeField,type AuthoredNodeFieldHandle} from './AuthoredNodeField.js';
 import {EdgeField, type EdgeFieldHandle} from './EdgeField.js';
@@ -46,6 +47,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const edgeCache = useRef(new Map<string, SpatialEdge>());
   const previousLevel = useRef('');
   const edgeIds=useMemo(()=>new Set(projection.edges.map(edge=>edge.renderId)),[projection.edges]);
+  const nodesById=useMemo(()=>new Map(projection.nodes.map(node=>[node.renderId,node])),[projection.nodes]);
   const relationBranches=useMemo(()=>{
     // A projected relation display has a shared hub; distinct displays of the same relation stay separate.
     const groups=new Map<string,SpatialEdge[]>(),byBranch=new Map<string,SpatialEdge[]>();
@@ -121,6 +123,10 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const point = new THREE.Vector3();
     for (const [renderId, frame] of runtime.frames) {
       if (!frame || frame.weight < .25 || frame.opacity < .18) continue;
+      const node=nodesById.get(renderId);
+      // Hover/click follows the same hit policy as SpatialCanvas: context and relation endpoints may
+      // stay bright, but they do not become interactive while another layer is focused.
+      if(!isHitFocusEligible(node?.layerId??'',propsRef.current.focusLayerId)) continue;
       point.set(frame.position[0], frame.position[1], frame.position[2]).project(cam);
       if (point.z > 1 || point.z < -1) continue;
       const screenX = (point.x * .5 + .5) * width;
@@ -193,6 +199,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       if (emphasized > 0) opacity = Math.max(opacity, emphasized * .85);
       const relationEndpoint=selectedEndpoints?.has(node.renderId);
       if (selected||relationEndpoint) opacity = Math.max(opacity, .92);
+      // The route's source and direct participants stay readable on top of the receding layer.
+      if (propsRef.current.focusContextRenderIds?.has(node.renderId)) opacity = Math.max(opacity, .85);
       let position = lerp3(node.anchorPosition, node.position, expanded);
       let anchorPosition = node.anchorPosition;
       if(layerGain>1.001&&researchLayerId&&node.layerId===researchLayerId){

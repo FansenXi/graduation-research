@@ -30,6 +30,9 @@ export interface AuthoredEdgeLabel {
   text:string;
   position:Vec3;
   opacity:number;
+  /** Endpoints let the host keep the selected node's branch labels while dropping the rest at far zoom. */
+  endpointRenderIds:readonly string[];
+  relationSelected:boolean;
 }
 export interface AuthoredEdgeFieldHandle {
   /** Include fading edges here when desired; visibleRenderIds controls interaction independently. */
@@ -286,7 +289,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
               point.y=1-2*y/height;const world=point.unproject(camera);position=[world.x,world.y,world.z];
             }
             state.labels.push({renderId:edge.renderId,text:label,opacity,
-              position});
+              position,endpointRenderIds:edge.endpointRenderIds,relationSelected});
           }
         }
       }

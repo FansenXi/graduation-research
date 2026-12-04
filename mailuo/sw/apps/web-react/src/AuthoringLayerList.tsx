@@ -12,6 +12,8 @@ export type AuthoringLayerListProps={
   onEditLayer:(id:string)=>void;
   onCreateRecord?:(id:string)=>void;
   createRecordDisabled?:boolean;
+  /** Focus layer currently revealed by navigation even though its persisted `visible` is false. */
+  revealedLayerId?:string|null;
   /** index is the requested zero-based final position in layers. */
   onReorderLayer:(id:string,index:number)=>void;
   selectionCounts?:ReadonlyMap<string,number>;
@@ -19,13 +21,14 @@ export type AuthoringLayerListProps={
   selectedRelationDisplayId?:string;
   contents?:ReadonlyMap<string,AuthoringLayerContent>;
   disabled?:boolean;
+  draftPending?:boolean;
   docked?:boolean;
   onNode?:(displayId:string,additive:boolean)=>void;
   onRelation?:(displayId:string)=>void;
 };
 
 /** A controlled layer list. Remount it when switching to another view. */
-export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onCreateRecord,createRecordDisabled,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,docked=false,onNode,onRelation}:AuthoringLayerListProps){
+export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onCreateRecord,createRecordDisabled,revealedLayerId,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
   const [listState,setListState]=useState(()=>initialLayerListState(docked?Math.max(2,layers.length):layers.length));
   const [expandedContents,setExpandedContents]=useState(()=>new Set<string>());
   const panelId=useId();
@@ -44,10 +47,12 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
       <span className="authoring-layer-list__chevron" aria-hidden="true">{listState.expanded?'‹':'›'}</span>
     </button>
     <div id={panelId} className="authoring-layer-list__panel" hidden={!listState.expanded}>
+      {draftPending&&<p className="authoring-layer-list__draft-note" role="status">未生效输入会随图层切换保留，回到原层后可继续。</p>}
       {layers.length===0?<p className="authoring-layer-list__empty">还没有图层</p>:
         <ol className="authoring-layer-list__items">{layers.map((layer,index)=>{
           const name=names[index]!;
           const isCurrent=layer.id===currentLayerId;
+          const creationVisible=layer.visible||layer.id===revealedLayerId;
           return <li key={layer.id} className={`authoring-layer-list__item${isCurrent?' is-current':''}`}>
             <div className="authoring-layer-list__heading">
             <div className="authoring-layer-list__row">
@@ -78,7 +83,7 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
               </div>
             </div>
             {onCreateRecord&&<button type="button" className="authoring-layer-list__create-record" aria-label={`在「${name}」新建对象`}
-              disabled={disabled||createRecordDisabled||!layer.visible} title={layer.visible?undefined:'请先显示此图层'}
+              disabled={disabled||createRecordDisabled||!creationVisible} title={creationVisible?undefined:'请先显示此图层'}
               onClick={()=>onCreateRecord(layer.id)}>在此层新建对象</button>}
             {contents&&
               <button type="button" className="authoring-layer-list__contents-toggle"

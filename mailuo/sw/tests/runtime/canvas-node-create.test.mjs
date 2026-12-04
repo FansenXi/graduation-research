@@ -87,6 +87,25 @@ test('invalid coordinates, missing or hidden layers, collisions and unsafe initi
   assert.deepEqual(start.viewEditor.exportSession(),beforeView);
 });
 
+test('a temporarily revealed hidden layer accepts creation without persisting visibility',()=>{
+  const hidden=structuredClone(fixture.views[0]);
+  const people=hidden.authoredDisplay.layers.find(layer=>layer.id==='layer:people');
+  people.visible=false;
+  const pair={editor:existing().editor,viewEditor:new ViewEditor(hidden)};
+  const before=pair.viewEditor.exportSession();
+  assert.throws(()=>plan(pair,{kind:'existing',layerId:'layer:people',visible:true},{x:1,y:2},'未显示',ids()),/隐藏/);
+  const planned=plan(pair,{kind:'existing',layerId:'layer:people',visible:true,revealed:true},{x:1,y:2},'临时显示',ids());
+  assert.equal(planned.layerId,'layer:people');
+  const staged=stageLayerAuthoring(pair.editor,pair.viewEditor,planned.input);
+  const layer=staged.viewEditor.view.authoredDisplay.layers.find(item=>item.id==='layer:people');
+  const display=staged.viewEditor.view.authoredDisplay.nodeDisplays.find(item=>item.id===planned.displayId);
+  assert.equal(layer.visible,false,'creation keeps the persisted layer hidden');
+  assert.equal(display.layerId,'layer:people');
+  assert.equal(staged.viewEditor.exportSession().past.length,before.past.length+1);
+  const undone=stageCoordinatedLayerHistory(staged.editor,staged.viewEditor,staged.historyEntry,'undo');
+  assert.deepEqual(undone.viewEditor.view,pair.viewEditor.view);
+});
+
 test('a failed staged transaction leaves both histories and the source graph intact',()=>{
   const start=empty(),beforeGraph=start.editor.exportSession(),beforeView=start.viewEditor.exportSession();
   const planned=plan(start,{kind:'initial'},{x:2,y:3},'甲',ids());

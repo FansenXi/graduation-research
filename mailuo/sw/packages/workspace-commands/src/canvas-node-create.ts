@@ -7,7 +7,7 @@ import {sameValue} from './value-equality.js';
 
 export type CanvasNodeIdKind='record'|'type'|'node-display'|'layer';
 export type CanvasNodeIdFactory=(kind:CanvasNodeIdKind)=>string;
-export type CanvasNodeTarget={kind:'initial'}|{kind:'existing';layerId:string;visible:boolean};
+export type CanvasNodeTarget={kind:'initial'}|{kind:'existing';layerId:string;visible:boolean;/** The layer is shown by navigation even though its persisted visibility is false. */revealed?:boolean};
 export interface CanvasNodeCreationInput {target:CanvasNodeTarget;position:{x:number;y:number};name:string;}
 export interface CanvasNodeBaseline {
   graphRevision:number;graph:ReturnType<WorkspaceEditor['exportSession']>;view:ReturnType<ViewEditor['exportSession']>;target:CanvasNodeTarget;
@@ -67,7 +67,7 @@ export function planCanvasNodeCreation(editor:WorkspaceEditor,viewEditor:ViewEdi
     const targetId=input.target.layerId;
     const layer=inspection.config.layers.find(item=>item.id===targetId);
     if(!layer)throw Error('所选图层已不存在，请重新选择。');
-    if(!layer.visible||input.target.visible!==true)throw Error('目标图层已隐藏，请先显示或切换图层。');
+    if((!layer.visible&&input.target.revealed!==true)||input.target.visible!==true)throw Error('目标图层已隐藏，请先显示或切换图层。');
     layerId=layer.id;
   }else throw Error('请选择当前编辑层。');
 

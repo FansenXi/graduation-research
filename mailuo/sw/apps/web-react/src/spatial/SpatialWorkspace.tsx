@@ -54,6 +54,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
         records:props.records,
         relations:props.relations,
         selectedId:props.selectedId,
+        focusLayerId:props.focusLayerId,
         level:props.level,
         semanticZoom:props.semanticZoom,
         presentation:props.presentation,
@@ -87,7 +88,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       setAdapterError(String(error));
       return null;
     }
-  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.records,props.relations,props.selectedId,props.level,props.semanticZoom,authoredStyles,attempt]);
+  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,props.semanticZoom,authoredStyles,attempt]);
 
 
   useEffect(()=>{
@@ -132,6 +133,9 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       selectedNodeRenderId={props.selectedNodeRenderId}
       selectedNodeRenderIds={props.selectedNodeRenderIds}
       searchMatchRenderIds={props.searchMatchRenderIds}
+      focusLayerId={props.focusLayerId}
+      focusContextRenderIds={props.focusContextRenderIds}
+      allowBackgroundHit={props.allowBackgroundHit}
       selectedId={props.selectedId}
       hoveredId={null}
       level={props.level}

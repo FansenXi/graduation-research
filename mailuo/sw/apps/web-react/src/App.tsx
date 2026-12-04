@@ -85,7 +85,7 @@ function editFailureMessage(error:unknown,fallback:string):string{return error i
 type Point={x:number;y:number};
 type CanvasDragSession={start:Point;nodeDisplayIds:string[];renderIds:string[];baseByDisplay:Map<string,Point>;baseByRender:Map<string,Point>;
   workspaceToken:string;delta:Point};
-type LayerVisit={viewScope:string;recordId:string;renderId?:string;selection:CanvasSelectionItem[];searchPicked:string[];camera:
+type LayerVisit={viewScope:string;recordId:string;renderId?:string;layerId:string;selection:CanvasSelectionItem[];searchPicked:string[];camera:
   {mode:'3d';state:SpatialCameraSnapshot};revealedLayerId?:string};
 const LAYER_ZOOM_STEP=1.45;
 type LayerCamera={mode:'3d';state:SpatialCameraSnapshot};
@@ -375,7 +375,10 @@ function App(){
   const [layerVisits,setLayerVisits]=useState<LayerVisit[]>([]);
   const [routeReveal,setRouteReveal]=useState<{viewScope:string;layerId:string}>();
   const [editingReveal,setEditingReveal]=useState<{viewScope:string;layerId:string}>();
+  const [focusContextRenderIds,setFocusContextRenderIds]=useState<ReadonlySet<string>>();
   const layerCameraCache=useRef(new Map<string,LayerCamera>());
+  const layerSelectionCache=useRef(new Map<string,{recordId:string;renderId?:string;selection:CanvasSelectionItem[];searchPicked:string[]}>());
+  const skipAuthoringFocus=useRef(false);
   const pendingAuthoringLayerFocus=useRef<PendingAuthoringLayerFocus|undefined>(undefined);
   const pendingLayerFocus=useRef<{viewScope:string;layerId:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number}|undefined>(undefined);
   const pendingLayerReturn=useRef<LayerVisit|undefined>(undefined);
@@ -409,6 +412,9 @@ function App(){
   const [livePending,setLivePendingValue]=useState(0),livePendingRef=useRef(0);
   const setLivePending=(update:(count:number)=>number)=>{livePendingRef.current=update(livePendingRef.current);setLivePendingValue(livePendingRef.current);};
   const recordDraftTargetRef=useRef(recordDraftTarget);recordDraftTargetRef.current=recordDraftTarget;
+  /** Unsaved shared-record text survives temporary layer navigation until it is saved or discarded. */
+  const focusDraftCache=useRef(new Map<string,{session:string;record:RecordEntity;values:Record<string,string>;dirtyBase:boolean}>());
+  const focusDraftKey=(session:string,recordId:string)=>JSON.stringify([session,recordId]);
   const preserveRecoveredRecordDraft=useRef<{session:string;id:string}|undefined>(undefined);
   const modeRef=useRef(mode);modeRef.current=mode;
   const transitionIntent=useRef(0);
@@ -493,6 +499,8 @@ function App(){
         liveInputs.current.markCommitted(input.groupId,true);
       }
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
+      const settledRecord=latestWorkspace.current?.editor.snapshot.records.get(captured.recordId),draft=recordDraftTargetRef.current;
+      if(settledRecord&&draft?.record.id===captured.recordId&&sameValue(draft.values,Object.fromEntries(Object.entries(settledRecord.fields).map(([key,value])=>[key,fieldText(value)]))))clearEditorDraft();
     }catch(error){report(error);throw error;}};
     liveQueue.current=liveInputs.current.schedule(input,execute,report).catch(report)
       .finally(()=>setLivePending(count=>count-1));
@@ -1060,7 +1068,7 @@ function App(){
       cutPreviewSelection.current=undefined;setCutPanelOpen(false);setNotice('视图已变化，请重新选择粘贴位置并预览。');
     }
   },[cutPanelOpen,cutMark,ws?.view.id,projectService]);
-  useEffect(()=>{cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasLinkCompletion(undefined);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setLayerWorkspaceMode('edit');setAuthoringLayerId('');setEditingReveal(undefined);pendingAuthoringLayerFocus.current=undefined;canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);},[viewScopeId]);
+  useEffect(()=>{cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasLinkCompletion(undefined);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setLayerWorkspaceMode('edit');setAuthoringLayerId('');setEditingReveal(undefined);setFocusContextRenderIds(undefined);skipAuthoringFocus.current=false;layerSelectionCache.current.clear();pendingAuthoringLayerFocus.current=undefined;canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);},[viewScopeId]);
   const authoringLayerRef=useRef<string|undefined>(undefined);authoringLayerRef.current=authoringLayer?.id;
   useEffect(()=>{
     if(!canvasCreateMode||canvasCreateDraft)return;
@@ -1497,11 +1505,15 @@ function App(){
       const selection=selectedRecordRef.current,revision=draftClock.current;
       requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{const latest=latestWorkspace.current?.editor.snapshot.records.get(record.id);if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query||selectedRecordRef.current!==selection||draftClock.current!==revision||!latest)return;clearLiteratureDrafts();chooseSearchDisplayRef.current?.(latest,displayId,additive,true,discardPosition,true);});return;
     }
-    if(!discardPosition&&positionHistoryDraft&&!hasActiveCoordinateInput()&&(record.id!==selected||renderId!==selectedNodeRenderId)){
+    if(!discardPosition&&positionHistoryDraft&&!hasActiveCoordinateInput()&&record.id!==selected){
       const selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),revision=draftClock.current;
       requestDraftAction(positionOwner,true,'target',()=>{const latest=latestWorkspace.current?.editor.snapshot.records.get(record.id);if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query||selectedRecordRef.current!==selection||!sameValue(canvas,canvasSelectionRef.current)||draftClock.current!==revision||!latest)return;setPositionHistoryDraft(false);chooseSearchDisplayRef.current?.(latest,displayId,additive,true,true,discardLiterature);});return;
     }
     if(layer.visible&&!authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===renderId)){setNotice('该显示当前不可见。');return;}
+    if(canvasCreateDraftRef.current&&layer.id!==authoringLayerRef.current){
+      setNotice('请先完成当前的画布建点命名，或按 Esc 取消后再切换目标图层。');return;
+    }
+    focusLayerForTarget(layer.id);
     selectCanvasRecord(record.id,renderId,additive,{discardPosition:true,afterLive:true,discardLiterature:true,fromSearch:true});
     if(!additive&&layer.visible)spatialControls.current?.locate(record.id,renderId,undefined,{visibleOnly:true});
   }
@@ -1806,8 +1818,8 @@ function App(){
     if(inspected.status!=='authored')throw Error('请先在当前视图创建图层。');
     const layer=inspected.config.layers.find(item=>item.id===authoringLayerRef.current);
     if(!layer)throw Error('请先选择当前编辑层。');
-    if(!layer.visible)throw Error('目标图层已隐藏，请先显示图层。');
-    return {kind:'existing',layerId:layer.id,visible:true};
+    if(!layer.visible&&layer.id!==revealedEditingLayer)throw Error('目标图层已隐藏，请先显示图层。');
+    return {kind:'existing',layerId:layer.id,visible:true,revealed:!layer.visible};
   }
   const blankCreation:CanvasBlankCreation|undefined=canvasCreateMode&&!canvasCreateDraft&&!projectReadOnly?{
     depth:versionedDepth&&authoringLayer?authoredCanvas.scene?.projection.layers.find(layer=>layer.id===authoringLayer.id)?.depth??0:0,
@@ -1833,14 +1845,16 @@ function App(){
       if(!sameValue(target,draft.target))throw Error('当前图层已变化，请重新选择位置。');
       const plan=await projectService.previewCanvasNode(current.view.id,{target,position:draft.position,name},draft.revision);
       await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitCanvasNode(plan),{kind:'record',id:plan.record.id,typeId:plan.record.typeId,fieldIds:Object.keys(plan.record.fields),wasNew:true});
-      if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();setCanvasCreateConfirmed(true);setAuthoringLayerId(plan.layerId);setTypeId(plan.typeId);
+      if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();setCanvasCreateConfirmed(true);setFocusContextRenderIds(undefined);setAuthoringLayerId(plan.layerId);setTypeId(plan.typeId);
       setSelected(plan.recordId);setSelectedNodeRenderId(JSON.stringify(['node-display',current.view.id,plan.displayId]));setNotice('已创建节点');};
     return input?liveInputs.current.schedule(input,execute):execute();
   }
   function layerForCreation(layerId?:string){
     const layer=layerId?authoredConfig?.layers.find(item=>item.id===layerId):authoringLayer;
     if(!layer)throw Error(layerId?'原目标图层已不存在，请重新选择图层。':'请先创建一个图层。');
-    if(!layer.visible)throw Error('请先显示目标图层，或选择一个可见图层。');
+    // A focus layer revealed by navigation is the effective target even though its persisted
+    // visibility is still false. Pure navigation must not write that flag.
+    if(!layer.visible&&layer.id!==revealedEditingLayer)throw Error('请先显示目标图层，或选择一个可见图层。');
     return layer.id;
   }
   async function persistViewChange(edit:WorkspaceViewEdit){
@@ -1863,12 +1877,32 @@ function App(){
   useEffect(()=>{
     if(mode!=='record'||!selectedRecord)return;
     if(recordDraftTarget?.session===draftSession&&recordDraftTarget.record.id===selectedRecord.id)return;
+    const cached=focusDraftCache.current.get(focusDraftKey(draftSession,selectedRecord.id));
+    if(cached&&cached.session===draftSession){
+      liveRecordGroup.current=undefined;
+      setRecordDraftTarget({session:draftSession,record:cached.record,values:cached.values});
+      setTypeId(cached.record.typeId);setValues(cached.values);
+      if(cached.dirtyBase)markEditorDraft();else clearEditorDraft();
+      return;
+    }
     const record=structuredClone(selectedRecord),loaded=Object.fromEntries(Object.entries(record.fields).map(([key,value])=>[key,fieldText(value)]));
     for(const field of types.find(type=>type.id===record.typeId)?.fields??[]){
       const pending=invalidRecordValues.current.get(JSON.stringify([draftSession,record.id,field.id]));if(pending!==undefined)loaded[field.id]=pending;
     }
     liveRecordGroup.current=undefined;setRecordDraftTarget({session:draftSession,record,values:loaded});setTypeId(record.typeId);setValues(loaded);clearEditorDraft();
   },[mode,selected,draftSession]);
+  useEffect(()=>{
+    const target=recordDraftTargetRef.current;
+    if(mode!=='record'||!target||target.session!==draftSession||!editorDraftDirtyBaseRef.current)return;
+    focusDraftCache.current.set(focusDraftKey(draftSession,target.record.id),{session:draftSession,record:target.record,values,dirtyBase:true});
+  },[values,recordDraftTarget,draftSession,editorDraftRevision,mode]);
+  useEffect(()=>{
+    if(livePending!==0||!editorDraftDirty)return;
+    const target=recordDraftTargetRef.current,record=target?snapshot?.records.get(target.record.id):undefined;
+    if(!target||!record)return;
+    const expected=Object.fromEntries(Object.entries(record.fields).map(([key,value])=>[key,fieldText(value)]));
+    if(sameValue(target.values,expected))clearEditorDraft();
+  },[livePending,editorDraftDirty,values,recordDraftTarget,snapshot]);
   useEffect(()=>{
     if(mode!=='record'||!selectedRecord||!recordDraftTarget||recordDraftTarget.session!==draftSession||recordDraftTarget.record.id!==selectedRecord.id||liveRecordGroup.current||livePending)return;
     if(preserveRecoveredRecordDraft.current?.session===draftSession&&preserveRecoveredRecordDraft.current.id===selectedRecord.id){preserveRecoveredRecordDraft.current=undefined;return;}
@@ -1942,7 +1976,7 @@ function App(){
       const session=draftSession,viewId=ws?.view.id,selection=structuredClone(canvasSelectionRef.current),revision=draftClock.current;
       requestDraftAction({kind:'record',session,recordId:selected},true,'target',()=>{if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||!sameValue(selection,canvasSelectionRef.current)||draftClock.current!==revision||id&&!latestWorkspace.current?.editor.snapshot.records.has(id))return;clearLiteratureDrafts();selectCanvasRecordRef.current?.(id,renderId,additive,{...options,afterLive:true,discardLiterature:true});});return;
     }
-    if(!discardPosition&&positionHistoryDraft&&!hasActiveCoordinateInput()&&(id!==selected||renderId!==selectedNodeRenderId)){
+    if(!discardPosition&&positionHistoryDraft&&!hasActiveCoordinateInput()&&id!==selected){
       const session=draftSession,viewId=ws?.view.id,selection=structuredClone(canvasSelectionRef.current),revision=draftClock.current;
       requestDraftAction(positionOwner,true,'target',()=>{if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||!sameValue(selection,canvasSelectionRef.current)||draftClock.current!==revision||id&&!latestWorkspace.current?.editor.snapshot.records.has(id))return;setPositionHistoryDraft(false);selectCanvasRecordRef.current?.(id,renderId,additive,{...options,afterLive:true,discardPosition:true});});return;
     }
@@ -2384,26 +2418,61 @@ function App(){
     if(candidates.length===1)followLayerRoute(candidates[0]!.node,next.direction,spatialControls.current?.snapshot().zoom);
     else if(candidates.length>1)setLayerChoices({viewScope:viewScopeId,renderId,direction:next.direction,x:anchor.x,y:anchor.y});
   }
+  function routeContextIds(sourceRenderId:string|undefined){
+    const ids=new Set<string>();
+    for(const item of canvasSelectionRef.current)if(item.renderId)ids.add(item.renderId);
+    if(sourceRenderId)ids.add(sourceRenderId);
+    if(sourceRenderId){
+      for(const edge of authoredCanvas.scene?.graph.edges??[])if(edge.source===sourceRenderId||edge.target===sourceRenderId){
+        if(edge.source)ids.add(edge.source);
+        if(edge.target)ids.add(edge.target);
+      }
+    }
+    return ids;
+  }
+  function focusLayerForTarget(layerId:string){
+    if(!viewScopeId||!authoredConfig?.layers.some(layer=>layer.id===layerId))return;
+    if(authoringLayer?.id===layerId){setFocusContextRenderIds(undefined);return;}
+    skipAuthoringFocus.current=true;
+    pendingAuthoringLayerFocus.current=undefined;
+    setAuthoringLayerId(layerId);
+    setEditingReveal({viewScope:viewScopeId,layerId});
+    setFocusContextRenderIds(undefined);
+    setRouteReveal(undefined);
+    layerZoomIntent.current=undefined;
+  }
   function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number){
     if(!canTravelLayer()||!viewScopeId||!snapshot?.records.has(node.entityId)||pendingLayerFocus.current||pendingLayerReturn.current)return;
     const spatial=spatialControls.current;
     const camera=spatial?{mode:'3d' as const,state:spatial.snapshot().camera}:undefined;
     if(!camera){setNotice('画布正在准备，请稍后继续。');return;}
-    const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:selectedNodeDisplay?.renderId,camera,
+    const sourceRenderId=selectedNodeDisplay?.renderId;
+    const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:sourceRenderId,layerId:authoringLayer?.id??'',camera,
       selection:canvasSelectionRef.current,searchPicked,revealedLayerId:revealedRouteLayer};
     layerZoomIntent.current=undefined;
     setLayerChoices(undefined);
     setLayerVisits(previous=>[...previous.filter(visit=>visit.viewScope===viewScopeId),current]);
     pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,nodeDisplayId:node.id,direction,zoom:requestedZoom};
+    pendingAuthoringLayerFocus.current=undefined;
+    skipAuthoringFocus.current=true;
+    setFocusContextRenderIds(routeContextIds(sourceRenderId));
+    setAuthoringLayerId(node.layerId);
+    setEditingReveal({viewScope:viewScopeId,layerId:node.layerId});
     setRouteReveal({viewScope:viewScopeId,layerId:node.layerId});
     clearRelationSelection();setDeletePrompt(undefined);
   }
   function returnToPreviousLayerVisit(){
     if(!canTravelLayer()||!previousLayerVisit||previousLayerVisit.viewScope!==viewScopeId)return;
+    if(!previousLayerVisit.layerId)return;
     pendingLayerFocus.current=undefined;
+    pendingAuthoringLayerFocus.current=undefined;
+    skipAuthoringFocus.current=true;
     setLayerChoices(undefined);
     pendingLayerReturn.current=previousLayerVisit;
     setLayerVisits(previous=>previous.slice(0,-1));
+    setFocusContextRenderIds(undefined);
+    setAuthoringLayerId(previousLayerVisit.layerId);
+    setEditingReveal({viewScope:viewScopeId,layerId:previousLayerVisit.layerId});
     setRouteReveal(previousLayerVisit.revealedLayerId?{viewScope:viewScopeId,layerId:previousLayerVisit.revealedLayerId}:undefined);
     setSelected(previousLayerVisit.recordId);setSelectedNodeRenderId(previousLayerVisit.renderId);
     canvasSelectionRef.current=previousLayerVisit.selection;setCanvasSelection(previousLayerVisit.selection);
@@ -2433,6 +2502,7 @@ function App(){
     setSelected(target.entityId);setSelectedNodeRenderId(target.renderId);
     const selection=[{recordId:target.entityId,renderId:target.renderId,nodeDisplayId:pending.nodeDisplayId}];
     canvasSelectionRef.current=selection;setCanvasSelection(selection);setSearchPicked([]);
+    setRouteReveal(undefined);
   },[authoredCanvas.scene,routeReveal,spatialReady,viewScopeId,zoom,selected]);
   const selectedStyleNode=authoredSelection.find(node=>node.renderId===selectedNodeRenderId);
   if(selectedStyleNode)latestNodeDisplay.current=selectedStyleNode.nodeDisplayId;
@@ -2646,10 +2716,14 @@ function App(){
   }
   function selectAuthoringLayer(id:string,options:{additive:boolean},discardLiterature=false,afterLive=false){
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
+    skipAuthoringFocus.current=false;
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)selectAuthoringLayerRef.current?.(id,options,discardLiterature,true);});return;}
     if(!viewScopeId||!authoredConfig||layerWorkspaceMode!=='edit'||relationChoiceBusyRef.current)return;
     const target=authoredConfig.layers.find(layer=>layer.id===id);
     if(!target)return;
+    if(canvasCreateDraftRef.current&&id!==authoringLayerRef.current){
+      setNotice('请先完成当前的画布建点命名，或按 Esc 取消后再切换目标图层。');return;
+    }
     if(authoringLayer?.id===id){
       if(!target.visible)setEditingReveal({viewScope:viewScopeId,layerId:id});
       return;
@@ -2666,6 +2740,9 @@ function App(){
       }
     }
     if(!canvasLinkMode)invalidateRelationChoice();
+    if(authoringLayer)layerSelectionCache.current.set(JSON.stringify([viewScopeId,authoringLayer.id]),{
+      recordId:selected,renderId:selectedNodeRenderId,selection:structuredClone(canvasSelectionRef.current),searchPicked:[...searchPicked],
+    });
     const camera:LayerCamera|undefined=spatialControls.current&&spatialReady
       ?{mode:'3d',state:spatialControls.current.snapshot().camera}:undefined;
     const cacheKey=(layerId:string)=>JSON.stringify([viewScopeId,layerId]);
@@ -2674,19 +2751,31 @@ function App(){
     const plan=planAuthoringLayerFocus(authoredConfig,id,latestNodeDisplay.current,!!cached);
     pendingAuthoringLayerFocus.current={viewScope:viewScopeId,layerId:id,plan,cached};
     setAuthoringLayerId(id);setEditingReveal({viewScope:viewScopeId,layerId:id});setRouteReveal(undefined);
+    setFocusContextRenderIds(undefined);
     setCanvasMoveMode(false);layerZoomIntent.current=undefined;
     setCanvasCreateMode(false);setCanvasCreateDraft(undefined);
     if(!options.additive&&!canvasLinkMode){
-      const next=canvasSelectionRef.current.filter(item=>item.nodeDisplayId&&
-        authoredConfig.nodeDisplays.some(node=>node.id===item.nodeDisplayId&&node.layerId===id));
-      canvasSelectionRef.current=next;setCanvasSelection(next);
-      const lead=next.at(-1);setSelected(lead?.recordId??'');setSelectedNodeRenderId(lead?.renderId);
+      const restored=layerSelectionCache.current.get(JSON.stringify([viewScopeId,id]));
+      if(restored){
+        canvasSelectionRef.current=restored.selection;setCanvasSelection(restored.selection);
+        setSelected(restored.recordId);setSelectedNodeRenderId(restored.renderId);setSearchPicked(restored.searchPicked);
+      }else{
+        const next=canvasSelectionRef.current.filter(item=>item.nodeDisplayId&&
+          authoredConfig.nodeDisplays.some(node=>node.id===item.nodeDisplayId&&node.layerId===id));
+        canvasSelectionRef.current=next;setCanvasSelection(next);
+        const lead=next.at(-1);setSelected(lead?.recordId??'');setSelectedNodeRenderId(lead?.renderId);
+      }
       clearRelationSelection();setDeletePrompt(undefined);
     }
     setNotice(`当前编辑层：${target.name}${target.visible?'':'（临时显示；使用显示按钮可保留可见状态）'}`);
   }
   selectAuthoringLayerRef.current=selectAuthoringLayer;
   useEffect(()=>{
+    if(skipAuthoringFocus.current){
+      skipAuthoringFocus.current=false;
+      pendingAuthoringLayerFocus.current=undefined;
+      return;
+    }
     const pending=pendingAuthoringLayerFocus.current;
     if(!pending)return;
     if(pending.viewScope!==viewScopeId){pendingAuthoringLayerFocus.current=undefined;return;}
@@ -2847,7 +2936,7 @@ function App(){
       const result=inspectAuthoredDisplay(latestWorkspace.current!.view);
       if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');
       if(action.type==='add-layer'&&result.config.layers.some(layer=>layer.id===action.id)){
-        setAuthoringLayerId(action.id);setEditingReveal(undefined);setRouteReveal(undefined);
+        setAuthoringLayerId(action.id);setEditingReveal(undefined);setFocusContextRenderIds(undefined);setRouteReveal(undefined);
         setNotice(`已新建「${action.name}」，并设为当前编辑层。`);
       }
       return result.config;
@@ -2976,7 +3065,7 @@ function App(){
       const plan=await projectService.previewRecordCreation(intent);
       if(latestWorkspace.current!==ws)throw Error('工作区已变化，请重新操作。');
       await commitUnifiedHistory(ws,{kind:'edit',operations:[]},canCommit,undefined,undefined,undefined,undefined,()=>projectService.commitRecordCreation(plan),{kind:'record',id:plan.record.id,typeId:typeIdRef.current,fieldIds:Object.keys(plan.record.fields),wasNew:true});
-      if(plan.layerId)setAuthoringLayerId(plan.layerId);
+      if(plan.layerId){setFocusContextRenderIds(undefined);setAuthoringLayerId(plan.layerId);}
       if(!chosenType)setTypeId(plan.typeId);
       setSelected(id);setValues({});setRecordDraftTarget(undefined);clearEditorDraft();setNotice('已创建节点');
     }catch(error){setNotice(error instanceof ProjectEditOutcomeError?error.message:`节点未创建：${error instanceof Error?error.message:String(error)}`);}
@@ -3176,6 +3265,7 @@ function App(){
         if(changed.length){const groupId=crypto.randomUUID(),plan=await projectService.previewFieldIntent({groupId,edits:changed.map(field=>({kind:'record',id:target.record.id,typeId:target.record.typeId,field,...(Object.hasOwn(fields,field)?{op:'set' as const,value:fields[field]}:{op:'remove' as const})}))});
           await commitUnifiedHistory(ws,{kind:'edit',groupId,operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitFieldIntent(plan),{kind:'record',id:target.record.id,typeId:target.record.typeId,fieldIds:changed});}
         const updated=latestWorkspace.current?.editor.snapshot.records.get(target.record.id);
+        focusDraftCache.current.delete(focusDraftKey(draftSession,target.record.id));
         if(updated)setRecordDraftTarget({session:draftSession,record:structuredClone(updated),values:{...values}});
         clearEditorDraft();setNotice('已更新工作区');
       }catch(error){
@@ -3337,6 +3427,7 @@ function App(){
     else if(action==='import')pickImportedWorkspace();
   }
   function discardEditorDraft(){
+    focusDraftCache.current.clear();
     if(!historyOutcome){outcomeContext.current=undefined;resumedContext.current=undefined;}
     setValues({});setRecordDraftTarget(undefined);setRelationValues({});setRelRoles({});setEditingRelation(undefined);loadSource('');
     setNewLabel('');setRecordTypeFields(defaultRecordTypeFields());setMigrationDefaults({});setConfirmSchemaDrop(false);
@@ -3416,11 +3507,13 @@ function App(){
     const scope=viewScopeId,viewId=ws?.view.id,session=draftSession;
     changeMode('record',false,()=>{
       const current=latestWorkspace.current,inspection=current&&inspectAuthoredDisplay(current.view);
+      const targetLayer=inspection?.status==='authored'?inspection.config.layers.find(layer=>layer.id===id):undefined;
       if(current?.view.id!==viewId||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||
-        inspection?.status!=='authored'||!inspection.config.layers.some(layer=>layer.id===id&&layer.visible)){
+        inspection?.status!=='authored'||!targetLayer||(!targetLayer.visible&&targetLayer.id!==revealedEditingLayer)){
         setMode('explore');setNotice('目标图层已变化，请选择可见图层后重试。');return;
       }
-      setRecordCreationLayer({scope,id});setAuthoringLayerId(id);setEditingReveal(undefined);setRouteReveal(undefined);
+      setRecordCreationLayer({scope,id});setFocusContextRenderIds(undefined);setAuthoringLayerId(id);
+      setEditingReveal(targetLayer.visible?undefined:{viewScope:viewScopeId,layerId:id});setRouteReveal(undefined);
       canvasSelectionRef.current=[];setCanvasSelection([]);setSearchPicked([]);
       setSelected('');setSelectedNodeRenderId(undefined);setRecordDraftTarget(undefined);setValues({});clearEditorDraft();
     });
@@ -3595,7 +3688,7 @@ function App(){
     if(['position','layer','batch-position','batch-field'].includes(input.target.kind)){
       const viewId=input.target.path[0];if(typeof viewId!=='string')return;
       if(viewId!==ws.view.id){changeWorkspaceView(viewId);setNotice('已请求切换到原视图，请再次选择待处理输入。');return;}
-      if(input.target.kind==='layer'){const layerId=input.target.path[1],config=inspectAuthoredDisplay(ws.view);if(typeof layerId!=='string'||config.status!=='authored'||!config.config.layers.some(item=>item.id===layerId)){setNotice('原图层已不存在，请保留输入。');return;}setAuthoringLayerId(layerId);setMode('explore');setLayerEditorOpen(true);return;}
+      if(input.target.kind==='layer'){const layerId=input.target.path[1],config=inspectAuthoredDisplay(ws.view);if(typeof layerId!=='string'||config.status!=='authored'||!config.config.layers.some(item=>item.id===layerId)){setNotice('原图层已不存在，请保留输入。');return;}setFocusContextRenderIds(undefined);setAuthoringLayerId(layerId);setMode('explore');setLayerEditorOpen(true);return;}
       if(input.target.kind==='position'){const recordId=input.target.path[1],displayId=input.target.path[2],record=typeof recordId==='string'?ws.editor.snapshot.records.get(recordId):undefined,config=inspectAuthoredDisplay(ws.view);
         if(!record||typeof displayId==='string'&&(config.status!=='authored'||!config.config.nodeDisplays.some(item=>item.id===displayId&&item.entityId===recordId))){setNotice('原节点显示已不存在，请保留输入。');return;}
         const renderId=typeof displayId==='string'?JSON.stringify(['node-display',viewId,displayId]):undefined,selection=[{recordId:record.id,...(typeof displayId==='string'?{nodeDisplayId:displayId,renderId}:{})}];
@@ -3877,11 +3970,18 @@ function App(){
           selectedRelationDisplayId={activeLine?.displayId??selectedUnboundDisplay?.id}
           onNode={(id,additive)=>{
             const node=authoredConfig.nodeDisplays.find(item=>item.id===id);
-            if(node&&ws)selectCanvasRecord(node.entityId,JSON.stringify(['node-display',ws.view.id,node.id]),additive);
+            if(node&&ws){
+              const renderId=JSON.stringify(['node-display',ws.view.id,node.id]);
+              focusLayerForTarget(node.layerId);
+              selectCanvasRecord(node.entityId,renderId,additive);
+              spatialControls.current?.locate(node.entityId,renderId,undefined,{visibleOnly:true});
+            }
           }}
           onRelation={id=>{const display=authoredConfig.relationDisplays.find(item=>item.id===id);if(display&&ws)openRelationLine(display.relationId,JSON.stringify(['relation-display',ws.view.id,display.id]));}} selectionCounts={layerSelectionCounts}
-          disabled={projectReadOnly||projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
+          disabled={projectReadOnly||projectPreparing||!!canvasCreateDraft||(mode!=='explore'&&mode!=='record'&&mode!=='position')||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
+          draftPending={editorDraftDirty||positionHistoryDraft}
           onSelect={selectAuthoringLayer} onToggleVisibility={(id,visible)=>void setLayerVisibility(id,visible)}
+          revealedLayerId={revealedEditingLayer??null}
           onEditLayer={id=>{if(!layerToolsDisabled)openLayerEditor(false,id);}}
           onCreateRecord={createRecordOnLayer} createRecordDisabled={layerToolsDisabled||!!pendingDraftAction}
           onReorderLayer={(id,index)=>void reorderAuthoringLayer(id,index)}/>
@@ -3905,6 +4005,9 @@ function App(){
         selectedNodeRenderId={focusedNodeRenderId}
         selectedNodeRenderIds={selectedCanvasRenderIds}
         searchMatchRenderIds={searchMatchRenderIds}
+        focusLayerId={layerWorkspaceMode==='edit'?authoringLayer?.id??null:null}
+        focusContextRenderIds={focusContextRenderIds}
+        allowBackgroundHit={canvasLinkMode||!!pickingRelationRole}
         records={wsSnapshot!.records}
         relations={relationsList}
         roleName={canvasRoleName}
@@ -4437,7 +4540,7 @@ function App(){
       </div>}
       {mode==='record'&&<div className="form">
         {recordDraftTarget?<p className="help">正在编辑：{getName(snapshot?.records.get(recordDraftTarget.record.id),ws?.presentation)}。名称和资料各层共享。</p>:
-          recordLayerId?<p className="help" role="status">目标图层：{explicitRecordLayer?.name??'原图层已不存在'}{explicitRecordLayer&&!explicitRecordLayer.visible?'（已隐藏）':''}</p>:authoringLayerSelector()}
+          recordLayerId?<p className="help" role="status">目标图层：{explicitRecordLayer?.name??'原图层已不存在'}{explicitRecordLayer&&!explicitRecordLayer.visible?'（临时显示，保存后仍隐藏）':''}</p>:authoringLayerSelector()}
         {!recordDraftTarget&&<label className="field">记录类型<select value={typeId} onChange={e=>{setTypeId(e.target.value);setValues({});clearEditorDraft();}}><option value="">默认空类型</option>{typeOptions.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>}
         {chosenType?chosenType.fields.map(f=>{const references=referencesFor(f),discrete=!!references||f.dataType==='boolean'||!!f.validation?.choices;
           const currentRecord=recordDraftTarget?snapshot?.records.get(recordDraftTarget.record.id):undefined;
@@ -4452,7 +4555,7 @@ function App(){
             {currentRecord&&(literature?<FieldLiterature key={literatureKey} fieldLabel={f.label??f.id} sourceIds={literature.fields.find(item=>item.fieldId===f.id)?.sourceIds??[]} options={fieldReferences['source-reference']} disabled={projectReadOnly} title={literatureDrafts[literatureKey]??''} confirmedTitle={confirmedLiterature[literatureKey]} outcomePending={historyOutcome?.session===draftSession} onTitleChange={value=>{if(confirmedLiterature[literatureKey]!==undefined&&value!==confirmedLiterature[literatureKey])setConfirmedLiterature(previous=>{const next={...previous};delete next[literatureKey];return next;});changeLiteratureDraft(literatureKey,value);}} onRequestClose={close=>{requestDraftAction({kind:'record',session:draftSession,recordId:currentRecord.id},!!literatureDrafts[literatureKey]?.trim(),'close',()=>{changeLiteratureDraft(literatureKey,'');close();});}} onChange={action=>editFieldLiterature(currentRecord.id,f.id,action)}/>:<p role="alert">资料文献关联包含无法识别的数据，不能修改关联。</p>)}
           </div>;
         }):<label className="field">名称<input value={values.name??''} onKeyDown={createRecordOnEnter} onChange={event=>changeRecordValues({...values,name:event.target.value})} placeholder="未命名节点"/></label>}
-        {!recordDraftTarget&&<button className="primary" disabled={historyOutcome?.session===draftSession||!!recordLayerId&&!explicitRecordLayer?.visible} onClick={()=>void createRecord()}>创建新记录</button>}
+        {!recordDraftTarget&&<button className="primary" disabled={historyOutcome?.session===draftSession||!!recordLayerId&&!(explicitRecordLayer?.visible||recordLayerId===revealedEditingLayer)} onClick={()=>void createRecord()}>创建新记录</button>}
         {recordDraftTarget&&selectedRecord&&!semanticConfig&&selectedNodeDisplay&&<p className="help">下方坐标仅影响「{layerName(selectedNodeDisplay.layerId)}」中的此处显示。</p>}
         {ws&&selectedRecord&&!semanticConfig&&<RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id])}
           recordId={selectedRecord.id} name={selectedName} position={selectedNodeDisplay&&authoredConfig?authoredConfig.nodeDisplays.find(node=>node.id===selectedNodeDisplay.nodeDisplayId)?.position:ws.view.positions[selectedRecord.id]}

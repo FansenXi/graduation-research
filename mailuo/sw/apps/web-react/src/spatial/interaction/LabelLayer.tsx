@@ -22,6 +22,8 @@ export interface ScreenPositionEntry {
   priority:number;
   layerId:string;
   kind:LabelRecord['kind'];
+  /** Kept legible even outside the focus layer so cross-layer links can be completed. */
+  relationEndpoint:boolean;
 }
 export type ScreenPositionTable=Map<string,ScreenPositionEntry>;
 
@@ -35,6 +37,7 @@ export interface LabelLayerProps {
   quality:QualitySettings;
   selectedId:string|null;
   selectedNodeRenderId?:string|null;
+  focusContextRenderIds?:ReadonlySet<string>;
   hoveredRenderId:string|null;
   reducedMotion:boolean;
   /** Shared table filled every update; pointer picking / verification can read it without React state. */
@@ -247,6 +250,7 @@ export function LabelLayer(props:LabelLayerProps){
         const isHovered=!!entityId&&!!hoveredEntity&&entityId===hoveredEntity;
         const isEmphasized=!!entityId&&emphasized.has(entityId);
         const isRelationEndpoint=!!frame?.relationEndpoint;
+        const isFocusContext=!!current.focusContextRenderIds?.has(node.renderId);
         const layerWeight=finite(layerWeights.get(node.layerId)??fallbackLayerWeights.get(node.layerId)??1,1);
         let opacity=1;
         let visible=true;
@@ -262,13 +266,14 @@ export function LabelLayer(props:LabelLayerProps){
         // visually back (the base layer weight is ~0.3 there). Everything else is suppressed entirely.
         const contextNode=detailActive&&node.semanticLevel===0;
         const anchorKeep=node.emphasis>=.4;
-        if(contextNode){
-          const keep=isSelected||isHovered||isEmphasized||anchorKeep||isRelationEndpoint;
+        if(contextNode||isFocusContext){
+          const keep=isSelected||isHovered||isEmphasized||anchorKeep||isRelationEndpoint||isFocusContext;
           if(!keep)continue;
-          // Fade with the node/layer instead of pinning text at a minimum brightness.
-          opacity*=clamp(.25+.75*layerWeight,.18,1);
+          // Fade with the node/layer instead of pinning text at a minimum brightness; route context
+          // nodes are the exception because they carry the reading thread into the focus layer.
+          if(!isFocusContext)opacity*=clamp(.25+.75*layerWeight,.18,1);
         }
-        const weight=isRelationEndpoint?1:clamp(opacity*(.55+.45*clamp(layerWeight,0,1)),0,1);
+        const weight=isRelationEndpoint||isFocusContext?1:clamp(opacity*(.55+.45*clamp(layerWeight,0,1)),0,1);
         if(!isSelected&&!isHovered&&!isEmphasized&&!anchorKeep&&!isRelationEndpoint){
           if(!visible)continue;
           if(frame&&frame.weight===0)continue;
@@ -339,7 +344,7 @@ export function LabelLayer(props:LabelLayerProps){
           x:rect.x,y:rect.y,width:rect.width,height:rect.height,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,
           visible:allowed,priority:candidate.priority,
-          layerId:candidate.record.layerId,kind:candidate.record.kind,
+          layerId:candidate.record.layerId,kind:candidate.record.kind,relationEndpoint:candidate.relationEndpoint,
         });
         const {el,sub}=candidate.element;
         if(!allowed){
@@ -365,7 +370,7 @@ export function LabelLayer(props:LabelLayerProps){
         const opacityScale=candidate.selected?1.15:candidate.hovered?1.08:candidate.emphasized?1.05:.95;
         const opacity=clamp(candidate.weight*opacityScale,0,1).toFixed(3);
         if(el.style.opacity===''||Number(el.style.opacity)!==Number(opacity))el.style.opacity=opacity;
-        const foregroundBlur=candidate.node.semanticLevel>0||candidate.relationEndpoint?0:Math.max(0,(.6-(layerWeights.get(candidate.node.layerId)??1))*3.2);
+        const foregroundBlur=candidate.node.semanticLevel>0||candidate.relationEndpoint||current.focusContextRenderIds?.has(candidate.key)?0:Math.max(0,(.6-(layerWeights.get(candidate.node.layerId)??1))*3.2);
         const filter=foregroundBlur>.05?`blur(${foregroundBlur.toFixed(2)}px)`:'';
         if(el.style.filter!==filter)el.style.filter=filter;
         const maxWidth=`${Math.min(truncation,labelWidth)}px`;

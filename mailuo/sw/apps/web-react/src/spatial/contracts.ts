@@ -158,6 +158,10 @@ export interface SpatialSceneProps {
   selectedNodeRenderId?:string|null;
   selectedNodeRenderIds?:ReadonlySet<string>;
   searchMatchRenderIds?:ReadonlySet<string>;
+  /** The one layer the user is reading/editing; canvas picking is scoped to it. */
+  focusLayerId?:string|null;
+  /** Nodes that must stay legible even outside the focus layer (route source + direct participants). */
+  focusContextRenderIds?:ReadonlySet<string>;
   camera:CameraRigLike;
   quality:QualitySettings;
   motion:MotionConfig;
@@ -225,6 +229,8 @@ export interface SpatialDebugApi {
   errors:string[];
   /** Per-node pipeline diagnostics (projection/frame/screen/label) for acceptance. */
   diagnose?():unknown;
+  /** Hit-test probe: distinguishes a blank gesture from a background primitive under the pointer. */
+  hitAt?(x:number,y:number):{renderId:string|null;blocked:boolean;lines:string[];focusedLines:string[]}|null;
 }
 
 export interface PreviewProps {
@@ -257,6 +263,10 @@ export interface SpatialCanvasProps {
   selectedNodeRenderId?:string|null;
   selectedNodeRenderIds?:ReadonlySet<string>;
   searchMatchRenderIds?:ReadonlySet<string>;
+  focusLayerId?:string|null;
+  focusContextRenderIds?:ReadonlySet<string>;
+  /** While linking/assigning roles, background nodes must stay targetable across layers. */
+  allowBackgroundHit?:boolean;
   selectedId:string|null;
   hoveredId:string|null;
   level:string;
@@ -305,6 +315,9 @@ export interface SpatialWorkspaceProps {
   selectedNodeRenderId?:string|null;
   selectedNodeRenderIds?:ReadonlySet<string>;
   searchMatchRenderIds?:ReadonlySet<string>;
+  focusLayerId?:string|null;
+  focusContextRenderIds?:ReadonlySet<string>;
+  allowBackgroundHit?:boolean;
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
   roleName?:(relationId:string,role:string)=>string;
