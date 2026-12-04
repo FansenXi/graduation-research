@@ -23,6 +23,9 @@ export interface SpatialHudProps {
   camera:CameraRigLike|null;
   qualityTier:QualityTier;
   level:string;
+  /** Reading preview only: the single layer the reading focus lives in (its label, never the bare id). */
+  readingLayerId?:string|null|undefined;
+  readingLayerLabel?:string|undefined;
   hasDetail:boolean;
   debugOpen:boolean;
   reducedMotion:boolean;
@@ -91,9 +94,14 @@ export function SpatialHud(props:SpatialHudProps){
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[props.throttleMs]);
 
-  const currentLayer=props.runtime.adapter?.authoredLayers
-    ? readout.layers.filter(layer=>layer.weight>.5).map(layer=>layer.label).join('、')||'图层已隐藏'
-    : readout.layers.find(layer=>layer.semanticLevel===props.level)?.label??LEVEL_LABELS[props.level]??props.level;
+  // Reading preview: exactly one layer — the one the reading focus lives in — shown by its label, so the
+  // temporarily revealed neighbouring layers are never listed (and a bare id never leaks into the HUD).
+  // Editing keeps the authored multi-layer readout unchanged.
+  const currentLayer=props.readingLayerId
+    ? props.readingLayerLabel??readout.layers.find(layer=>layer.id===props.readingLayerId)?.label??'阅读图层'
+    : props.runtime.adapter?.authoredLayers
+      ? readout.layers.filter(layer=>layer.weight>.5).map(layer=>layer.label).join('、')||'图层已隐藏'
+      : readout.layers.find(layer=>layer.semanticLevel===props.level)?.label??LEVEL_LABELS[props.level]??props.level;
   const hasGroups=props.runtime.projection?.nodes.some(node=>node.kind==='group')??false;
   return <div className="spatial-hud" data-spatial-ui="1" aria-label="三维视图控制">
     <div className="spatial-breadcrumb">

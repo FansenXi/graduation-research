@@ -36,6 +36,11 @@ export const visualTokens={
       pending:'#c2c2c2',
       drilldown:'#d8d8d8',
     },
+    /** Cross-layer reading thread: cool, clearly apart from the pale relation lines. */
+    reading:{
+      near:'#bcdcf5',
+      far:'#6f9dc9',
+    },
     layer:{
       overview:'#e0e0e0',
       research:'#ffffff',
@@ -57,6 +62,7 @@ export const visualTokens={
     label:0.92,
     labelMuted:0.5,
     nodeFadeMin:0.08,
+    readingLink:0.85,
   },
   size:{
     nodeBase:0.24,

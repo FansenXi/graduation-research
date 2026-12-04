@@ -14,6 +14,18 @@ export interface RuntimeNodeFrame {
 }
 
 /**
+ * One reading link exactly as uploaded to the GPU this frame. Diagnostics read this list instead
+ * of re-deriving endpoints, so a screenshot can be checked against the drawn world coordinates.
+ */
+export interface ReadingLinkDiagnostic {
+  layerId:string;
+  fromRenderId:string;
+  toRenderId:string;
+  from:Vec3;
+  to:Vec3;
+}
+
+/**
  * Shared mutable frame state. Written by WebGL scene components inside `useFrame`,
  * read by the DOM label layer and pointer picking via their own rAF loops.
  * Nothing in this object is React state, so camera motion does not re-render the component tree.
@@ -37,6 +49,11 @@ export class SpatialRuntime {
   showGuides=true;
   errors:string[]=[];
   frameSerial=0;
+  /**
+   * Reading links uploaded to the GPU this frame. Rewritten in place by ReadingLinkField and
+   * copied by diagnostics, so screenshots can be checked against the actual drawn endpoints.
+   */
+  readingLinks:ReadingLinkDiagnostic[]=[];
   /** Last time diagnostics were published to the HUD (ms). */
   lastPublish=0;
   constructor(public reducedMotion=false){}
@@ -48,7 +65,7 @@ export class SpatialRuntime {
     for(const layer of projection.layers)if(!this.layerWeights.has(layer.id))this.layerWeights.set(layer.id,layer.weightTarget);
     for(const known of [...this.layerWeights.keys()])if(!projection.layers.some(layer=>layer.id===known))this.layerWeights.delete(known);
   }
-  reset():void{this.frames.clear();this.errors=[];this.projection=null;this.adapter=null;this.frameSerial=0;}
+  reset():void{this.frames.clear();this.readingLinks=[];this.errors=[];this.projection=null;this.adapter=null;this.frameSerial=0;}
 }
 
 let singleton:SpatialRuntime|null=null;

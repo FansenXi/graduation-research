@@ -4,9 +4,21 @@ import type {Bounds3, Vec3} from '../../../../../packages/spatial-engine/src/ind
 import {distanceForSemanticZoom, semanticZoomForDistance} from '../../../../../packages/spatial-engine/src/index.js';
 
 const WORLD_UP=new Vector3(0,1,0);
-/** Viewers may flatten the layer stack completely but never look from underneath it. */
+/** Editing may flatten the layer stack completely but never look from underneath it. */
 const PITCH_MIN=0;
 const EPSILON=1e-6;
+/**
+ * Reading preview looks from slightly *below* the stack (negative pitch), so higher world Z — the
+ * author's "discovery" layers — reads towards the top of the screen and the real layer spacing becomes
+ * visible thickness instead of a flat pile. Kept shallow: the planar content must stay readable.
+ */
+const READING_PITCH_DEFAULT=.44;
+const READING_PITCH_MIN=.40;
+const READING_PITCH_MAX=.5;
+/** A preview may keep a hand-picked tilt, but never rotate under the stack. */
+const READING_PITCH_FLOOR=-.85;
+/** Share of the visible height the real authored layer stack should span in the reading preview. */
+const READING_STACK_FRACTION=.17;
 
 interface OrbitState {
   tx:number;
@@ -81,6 +93,9 @@ export class CameraRig implements CameraRigLike {
   private currentExtraZoom=1;
   private goalExtraZoom=1;
   private animation:OrbitAnimation|null=null;
+  /** Reading preview owns its own (negative) default tilt and wider pitch range; editing never uses it. */
+  private readingView=false;
+  private readingPitch=READING_PITCH_DEFAULT;
   private inputMagnification=false;
   private readonly listeners=new Set<(state:CameraStateSnapshot)=>void>();
   private readonly onStateChange?:(state:CameraStateSnapshot)=>void;
@@ -215,11 +230,13 @@ export class CameraRig implements CameraRigLike {
     const byHeight=halfHeight/Math.max(EPSILON,Math.tan(verticalFov/2)*visibleHeightFactor);
     const byWidth=halfWidth/Math.max(EPSILON,Math.tan(horizontalFov/2)*visibleWidthFactor);
     this.fitDistance=Math.max(1,finite(Math.max(byHeight,byWidth)*padding,60));
+    // A fit never overrides the reading preview's own tilt/orientation: it may re-frame the distance, but the
+    // user's shooting angle must survive layer changes and late initial fits.
     this.animateTo({
       target:[bounds.center[0],bounds.center[1],bounds.center[2]] as Vec3,
       distance:this.fitDistance,
-      yaw:0,
-      pitch:clamp(this.motion.pitchInitial,PITCH_MIN,this.pitchMaximum()),
+      yaw:this.readingView?this.goal.yaw:0,
+      pitch:clamp(this.readingView?this.goal.pitch:this.motion.pitchInitial,this.pitchFloor(),this.pitchMaximum()),
       duration:options?.duration??this.motion.detailExitMs,
     });
   }
@@ -243,8 +260,9 @@ export class CameraRig implements CameraRigLike {
     this.startAnimation(next,target.duration??this.motion.focusMs);
   }
 
-  focusNode(position:Vec3,options?:{distance?:number;duration?:number;offset?:{x:number;y:number}}):void{
-    const desired=this.desiredFocusDistance(options?.distance);
+  focusNode(position:Vec3,options?:{distance?:number;duration?:number;offset?:{x:number;y:number};frame?:readonly Vec3[];margin?:number}):void{
+    let desired=this.desiredFocusDistance(options?.distance);
+    if(options?.frame&&options.frame.length>0)desired=this.framedDistance(position,options.frame,desired,options.offset,options.margin);
     let tx=position[0],ty=position[1],tz=position[2];
     if(options?.offset){
       const scale=this.worldPerPixelFor(desired,this.viewport.height);
@@ -287,7 +305,7 @@ export class CameraRig implements CameraRigLike {
       tz:finite(snapshot.target[2],0),
       distance:finite(snapshot.distance,this.fitDistance),
       yaw:finite(snapshot.yaw,0),
-      pitch:finite(snapshot.pitch,this.motion.pitchInitial),
+      pitch:finite(snapshot.pitch,this.defaultPitch()),
     };
     if(Number.isFinite(snapshot.fitDistance)&&snapshot.fitDistance>0)this.fitDistance=snapshot.fitDistance;
     const extra=clamp(finite(snapshot.extraZoom??1,1),1,1.8);
@@ -301,6 +319,63 @@ export class CameraRig implements CameraRigLike {
     this.applyCamera();
     this.publish();
   }
+
+  /**
+   * Switch the camera into the reading preview: the default tilt moves to the opposite side of the stack so
+   * higher author layers read upwards, and the pitch range widens to accept it. Called once per preview entry
+   * (mode boolean), never per layer change, so a hand-picked preview tilt survives same-layer re-selection
+   * and cross-layer travel.
+   *
+   * The tilt is established immediately, without an entry tween. A pointer-down, the first wheel step or a
+   * locate in the following frames interrupts any cinematic move, and an entry animation that had only run for
+   * one frame used to freeze the old editing pitch. Distance, pan and the current yaw are kept, and an in-flight
+   * cinematic move keeps running with its tilt pinned so a locate issued in the same pass is not lost.
+   * `durationMs` is accepted for API compatibility only; the preview pose is never tweened.
+   */
+  enterReadingView(depths?:readonly number[],_durationMs?:number):void{
+    if(this.readingView)return;
+    this.readingView=true;
+    this.readingPitch=this.readingPitchFor(depths);
+    const pitch=clamp(-this.readingPitch,this.pitchFloor(),this.pitchMaximum());
+    this.clampState(this.current);
+    this.clampState(this.goal);
+    const animation=this.animation;
+    if(animation){
+      // Preserve the in-flight pan/distance/yaw target but pin the tilt for every remaining frame; the goal is
+      // updated as well so a locate/focus issued right after entry measures the frame at the preview angle.
+      animation.from.pitch=pitch;
+      animation.to.pitch=pitch;
+      this.current.pitch=pitch;
+      this.goal=cloneOrbit(animation.to);
+    }else{
+      this.current.pitch=pitch;
+      this.goal.pitch=pitch;
+    }
+    this.applyCamera();
+    this.publish();
+  }
+
+  /**
+   * Leave the reading preview: the ordinary pitch range applies again and any negative preview tilt is
+   * clamped back into it. The saved editing camera itself is restored by the caller's snapshot, exactly as
+   * before; this never invents a new overview.
+   */
+  exitReadingView():void{
+    if(!this.readingView)return;
+    this.readingView=false;
+    this.readingPitch=READING_PITCH_DEFAULT;
+    this.clampState(this.current);
+    this.clampState(this.goal);
+    if(this.animation){
+      this.clampState(this.animation.to);
+      this.clampState(this.animation.from);
+    }
+    this.applyCamera();
+    this.publish();
+  }
+
+  isReadingView():boolean{return this.readingView;}
+  getReadingPitch():number{return this.readingView?-this.readingPitch:0;}
 
   dispose():void{
     if(this.disposed)return;
@@ -430,12 +505,13 @@ export class CameraRig implements CameraRigLike {
     this.goal.tz+=(-basis.right.z*dx+basis.up.z*dy)*scale;
   }
 
-  /** Limited orbit by a pointer delta in CSS px. Yaw is clamped to ±motion.yawLimit, pitch to [0, motion.pitchMax]. */
+  /** Limited orbit by a pointer delta in CSS px. Yaw is clamped to ±motion.yawLimit, pitch to the current
+   *  range: [0, motion.pitchMax] while editing, the wider preview range while reading. */
   orbitBy(dx:number,dy:number):void{
     if(!Number.isFinite(dx)||!Number.isFinite(dy))return;
     this.interrupt();
     this.goal.yaw=clamp(this.goal.yaw-dx*.0042,-this.yawLimit(),this.yawLimit());
-    this.goal.pitch=clamp(this.goal.pitch-dy*.0042,PITCH_MIN,this.pitchMaximum());
+    this.goal.pitch=clamp(this.goal.pitch-dy*.0042,this.pitchFloor(),this.pitchMaximum());
   }
 
   /** Project a world position into canvas CSS pixels. */
@@ -465,6 +541,24 @@ export class CameraRig implements CameraRigLike {
 
   private yawLimit():number{return clamp(finite(this.motion.yawLimit,.55),0,Math.PI/2-.05);}
   private pitchMaximum():number{return clamp(finite(this.motion.pitchMax,.5),.02,Math.PI/2-.08);}
+  /** Editing never looks from underneath; the reading preview deliberately does (negative pitch). */
+  private pitchFloor():number{return this.readingView?READING_PITCH_FLOOR:PITCH_MIN;}
+  private defaultPitch():number{return this.readingView?-this.readingPitch:this.motion.pitchInitial;}
+  /**
+   * Default preview tilt, chosen from the real authored layer depths: tilt just enough for the actual stack
+   * to span roughly a sixth of the visible height at the current distance, inside the confirmed [-.5,-.4]
+   * band. Depends only on real depths and the live camera distance — never on screen proxies.
+   */
+  private readingPitchFor(depths?:readonly number[]):number{
+    const values=(depths??[]).filter(value=>Number.isFinite(value));
+    if(values.length<2)return READING_PITCH_DEFAULT;
+    const span=Math.max(...values)-Math.min(...values);
+    if(!(span>EPSILON))return READING_PITCH_DEFAULT;
+    const distance=Math.max(1,finite(this.goal.distance,this.fitDistance));
+    const tanV=Math.tan(this.camera.fov*Math.PI/360);
+    const sine=clamp(READING_STACK_FRACTION*2*tanV*distance/span,-1,1);
+    return clamp(Math.asin(sine),READING_PITCH_MIN,READING_PITCH_MAX);
+  }
   private distanceLimits():{min:number;max:number}{
     const fit=Math.max(1,this.fitDistance);
     return {min:Math.max(5,fit*.2),max:Math.max(6,fit*3.5)};
@@ -476,11 +570,106 @@ export class CameraRig implements CameraRigLike {
     return clamp(Math.min(this.goal.distance,this.fitDistance*.5),limits.min,limits.max);
   }
 
+  /**
+   * Shallowest distance that keeps the focus target on its screen anchor (`offset`) while the real world
+   * positions in `frame` (directly connected displays of the neighbouring author layer) stay inside the
+   * visible region. Positions are never moved: only the camera distance is chosen, at the goal orientation —
+   * i.e. the final reading angle established on preview entry, not the outgoing editing tilt. Never closer
+   * than the requested distance, never beyond the rig limits; the requested distance is kept whenever it
+   * already fits, and an empty/already-fitting frame never changes it. The safety margin is relaxed per side
+   * by the anchor's real room, so an edge anchor is framed at a middle distance instead of the fallback limit.
+   */
+  private framedDistance(
+    primary:Vec3,
+    frame:readonly Vec3[],
+    requested:number,
+    offset?:{x:number;y:number},
+    margin?:number,
+  ):number{
+    const limits=this.distanceLimits();
+    const base=clamp(finite(requested,this.fitDistance),limits.min,limits.max);
+    const cosPitch=Math.cos(this.goal.pitch);
+    const eyeX=Math.sin(this.goal.yaw)*cosPitch,eyeY=Math.sin(this.goal.pitch),eyeZ=Math.cos(this.goal.yaw)*cosPitch;
+    // right = normalize(worldUp × eye), up = eye × right, forward = -eye: the basis focusNode() offsets against.
+    let rightX=eyeZ,rightZ=-eyeX;
+    const rightLength=Math.hypot(rightX,rightZ);
+    if(rightLength<EPSILON){rightX=1;rightZ=0;}else{rightX/=rightLength;rightZ/=rightLength;}
+    const upX=eyeY*rightZ,upY=eyeZ*rightX-eyeX*rightZ,upZ=-eyeY*rightX;
+    const forwardX=-eyeX,forwardY=-eyeY,forwardZ=-eyeZ;
+    const tanV=Math.tan(this.camera.fov*Math.PI/360);
+    const width=Math.max(1,this.viewport.width),height=Math.max(1,this.viewport.height);
+    const aspect=Math.max(.05,finite(this.camera.aspect,width/height));
+    const visible=this.getVisibleViewport();
+    const centreX=visible.x+visible.width/2,centreY=visible.y+visible.height/2;
+    const offsetXPx=offset?.x??0,offsetYPx=offset?.y??0;
+    // Same mapping as focusNode's offset: one CSS pixel spans 2·tan(fov/2)/canvasHeight world units per distance.
+    const offsetScale=2*tanV/height;
+    const shiftX=offsetXPx*offsetScale,shiftY=offsetYPx*offsetScale;
+    const cx=width/(2*Math.max(EPSILON,tanV*aspect)),cy=height/(2*Math.max(EPSILON,tanV));
+    const autoInset=clamp(Math.min(visible.width,visible.height)*.05,12,36);
+    const requestedInset=margin===undefined||!Number.isFinite(margin)?autoInset:Math.max(0,margin);
+    // The safety inset is the anchor's own free space, so it has to be measured per side. An anchored node
+    // sitting near an edge only has a few pixels to spare on that side; insisting on the full inset there
+    // pushed the whole scene to the fallback limit although a directly connected end could legitimately use
+    // part of that edge. Sides with room keep the full inset, near-edge sides shrink smoothly (a quarter of
+    // the real room), and an anchor that is already outside keeps the real canvas edge on that side.
+    const anchorX=centreX+offsetXPx,anchorY=centreY+offsetYPx;
+    const edgeInset=(room:number)=>Math.max(0,Math.min(requestedInset,room*.25));
+    const minX=anchorX<visible.x?visible.x:visible.x+edgeInset(anchorX-visible.x);
+    const maxX=anchorX>visible.x+visible.width?visible.x+visible.width:visible.x+visible.width-edgeInset(visible.x+visible.width-anchorX);
+    const minY=anchorY<visible.y?visible.y:visible.y+edgeInset(anchorY-visible.y);
+    const maxY=anchorY>visible.y+visible.height?visible.y+visible.height:visible.y+visible.height-edgeInset(visible.y+visible.height-anchorY);
+    const nearestDepth=Math.max(.5,this.camera.near*2);
+    // The subject sits on the anchor by construction (or at the visible centre without one); it is only
+    // checked against the box while that anchor is really inside the visible region, so an edge anchor
+    // can never make the whole frame unsatisfiable.
+    const anchorInside=anchorX>=visible.x-1&&anchorX<=visible.x+visible.width+1&&anchorY>=visible.y-1&&anchorY<=visible.y+visible.height+1;
+    const points:{a:number;b:number;w:number}[]=anchorInside?[{a:0,b:0,w:0}]:[];
+    for(const point of frame){
+      const px=point[0]-primary[0],py=point[1]-primary[1],pz=point[2]-primary[2];
+      const a=px*rightX+pz*rightZ,b=px*upX+py*upY+pz*upZ,w=px*forwardX+py*forwardY+pz*forwardZ;
+      if(Math.abs(a)<1e-9&&Math.abs(b)<1e-9&&Math.abs(w)<1e-9)continue; // the subject itself
+      points.push({a,b,w});
+    }
+    const fitsWithin=(distance:number,left:number,right:number,bottom:number,top:number):boolean=>{
+      for(const point of points){
+        const depth=distance+point.w;
+        if(depth<nearestDepth)return false;
+        const x=centreX+cx*(point.a+shiftX*distance)/depth;
+        const y=centreY-cy*(point.b-shiftY*distance)/depth;
+        if(x<left||x>right||y<bottom||y>top)return false;
+      }
+      return true;
+    };
+    const fits=(distance:number):boolean=>fitsWithin(distance,minX,maxX,minY,maxY);
+    if(fits(base))return base;
+    // Search the whole allowed range. The previous 2x/base+8 legibility budget stopped just short of the
+    // shallowest containing distance for real adjacent layers (e.g. ~28.9 needed against a 27.2 cap) and left a
+    // directly connected point off screen. `frame` only ever holds the directly connected displays of the
+    // immediate neighbour layers, and the rig-wide distance limits bound the fallback when the points genuinely
+    // cannot be contained, so the whole scene can never be shrunk without bound.
+    const farthest=limits.max;
+    const search=(test:(distance:number)=>boolean):number|undefined=>{
+      if(!test(farthest))return undefined;
+      let low=base,high=farthest;
+      for(let step=0;step<32;step+=1){
+        const middle=(low+high)/2;
+        if(test(middle))high=middle;else low=middle;
+      }
+      return high;
+    };
+    // Before giving up on the safety inset, allow the real canvas bounds: a neighbour converging on an edge
+    // anchor may only clear the inset at an unreasonable distance, but it must still stay inside the viewport.
+    return search(fits)
+      ??search(distance=>fitsWithin(distance,visible.x,visible.x+visible.width,visible.y,visible.y+visible.height))
+      ??farthest;
+  }
+
   private clampState(state:OrbitState):void{
     const limits=this.distanceLimits();
     state.distance=clamp(finite(state.distance,this.fitDistance),limits.min,limits.max);
     state.yaw=clamp(finite(state.yaw,0),-this.yawLimit(),this.yawLimit());
-    state.pitch=clamp(finite(state.pitch,this.motion.pitchInitial),PITCH_MIN,this.pitchMaximum());
+    state.pitch=clamp(finite(state.pitch,this.defaultPitch()),this.pitchFloor(),this.pitchMaximum());
     state.tx=finite(state.tx,0);
     state.ty=finite(state.ty,0);
     state.tz=finite(state.tz,0);

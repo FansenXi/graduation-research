@@ -90,7 +90,7 @@ export interface CameraRigLike {
   resize(width:number,height:number):void;
   fitBounds(bounds:Bounds3,options?:{duration?:number;padding?:number}):void;
   animateTo(target:{position?:Vec3;target?:Vec3;distance?:number;yaw?:number;pitch?:number;duration?:number}):void;
-  focusNode(position:Vec3,options?:{distance?:number;duration?:number;offset?:{x:number;y:number}}):void;
+  focusNode(position:Vec3,options?:{distance?:number;duration?:number;offset?:{x:number;y:number};frame?:readonly Vec3[];margin?:number}):void;
   zoomToSemantic(zoom:number,duration?:number):void;
   getExtraZoom?():number;
   setViewOffset(offset:{x:number;y:number;width:number;height:number}|null,viewport:{width:number;height:number}):void;
@@ -152,6 +152,17 @@ export interface SceneMetrics {
   triangles:number;
 }
 
+/**
+ * Cross-layer reading preview owned by the parent app: the layer being read, the display the
+ * reading thread starts from, and the concrete displays it links to. Purely a rendering hint —
+ * it never changes projection, picking or the ordinary relation graph.
+ */
+export interface ReadingContext {
+  layerId:string;
+  subjectRenderId?:string|undefined;
+  targetRenderIds:ReadonlySet<string>;
+}
+
 export interface SpatialSceneProps {
   projection:SpatialProjection;
   adapter:SpatialAdapterResult;
@@ -162,6 +173,8 @@ export interface SpatialSceneProps {
   focusLayerId?:string|null;
   /** Nodes that must stay legible even outside the focus layer (route source + direct participants). */
   focusContextRenderIds?:ReadonlySet<string>;
+  /** Set only while the preview shows a cross-layer reading thread; absent in ordinary browsing. */
+  readingContext?:ReadingContext;
   camera:CameraRigLike;
   quality:QualitySettings;
   motion:MotionConfig;
@@ -198,8 +211,10 @@ export interface SpatialRuntimeSnapshot {
 
 export interface SpatialHandle {
   focus(recordId:string):void;
-  /** Temporary search navigation uses the real adapter and preserves the caller's camera snapshot. */
-  locate(recordId:string,renderId?:string,zoom?:number,options?:{visibleOnly?:boolean;instant?:boolean;anchor?:{x:number;y:number}}):boolean;
+  /** Temporary search navigation and cross-layer route landings use the real adapter and preserve the caller's
+   *  camera snapshot. `framingRenderIds` are real connected displays of a neighbouring author layer that must
+   *  stay recognizable inside the visible region of this move; their world positions are never moved. */
+  locate(recordId:string,renderId?:string,zoom?:number,options?:{visibleOnly?:boolean;instant?:boolean;anchor?:{x:number;y:number};framingRenderIds?:readonly string[]}):boolean;
   listVisibleRelations():readonly Pick<SpatialEdge,'renderId'|'relationId'>[];
   restoreCamera(snapshot:CameraStateSnapshot):void;
   fitMacro():void;
@@ -267,6 +282,8 @@ export interface SpatialCanvasProps {
   searchMatchRenderIds?:ReadonlySet<string>;
   focusLayerId?:string|null;
   focusContextRenderIds?:ReadonlySet<string>;
+  /** Cross-layer reading preview thread; the parent only supplies it while reading across layers. */
+  readingContext?:ReadingContext;
   selectedId:string|null;
   hoveredId:string|null;
   level:string;
@@ -317,6 +334,8 @@ export interface SpatialWorkspaceProps {
   searchMatchRenderIds?:ReadonlySet<string>;
   focusLayerId?:string|null;
   focusContextRenderIds?:ReadonlySet<string>;
+  /** Cross-layer reading preview thread; absent outside a reading preview. */
+  readingContext?:ReadingContext;
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
   roleName?:(relationId:string,role:string)=>string;

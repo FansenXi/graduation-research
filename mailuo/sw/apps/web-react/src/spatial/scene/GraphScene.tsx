@@ -13,6 +13,8 @@ import {EdgeField, type EdgeFieldHandle} from './EdgeField.js';
 import {AuthoredEdgeField,type AuthoredEdgeFieldHandle,type ResolvedAuthoredEdgeStyle} from './AuthoredEdgeField.js';
 
 import {LayerPlanes,StemField} from './layers.js';
+import {ReadingLinkField} from './ReadingLinkField.js';
+import {readingOpacity} from './reading-links.js';
 import {visualTokens} from '../visual-tokens.js';
 
 const lerp3 = (from: Vec3, to: Vec3, t: number): Vec3 => [
@@ -185,6 +187,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const researchCenter = projection.researchCenter ?? [0, 0, 0];
     const extraZoom = camera.getExtraZoom?.() ?? 1;
     const layerGain = 1 + (Math.min(1.8, Math.max(1, extraZoom)) - 1) * .65;
+    const reading = propsRef.current.readingContext;
     const buildFrame = (node: SpatialNode): RuntimeNodeFrame | null => {
       const weight = nodeTransitions.nodeWeight(node.renderId);
       if (weight <= .02) return null;
@@ -201,6 +204,10 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       if (selected||relationEndpoint) opacity = Math.max(opacity, .92);
       // The route's source and direct participants stay readable on top of the receding layer.
       if (propsRef.current.focusContextRenderIds?.has(node.renderId)) opacity = Math.max(opacity, .85);
+      // Reading preview: current layer untouched, direct targets legible, other layers recede.
+      // Selection, relation endpoints and the route context stay exempt so reading never dims them.
+      const readingExempt=selected||relationEndpoint||!!propsRef.current.focusContextRenderIds?.has(node.renderId);
+      opacity = readingOpacity(opacity, node, readingExempt?undefined:reading);
       let position = lerp3(node.anchorPosition, node.position, expanded);
       let anchorPosition = node.anchorPosition;
       if(layerGain>1.001&&researchLayerId&&node.layerId===researchLayerId){
@@ -298,6 +305,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     {adapter.authoredLayers
       ?<AuthoredEdgeField ref={authoredEdgeRef} styles={adapter.authoredEdgeStyles??NO_AUTHORED_STYLES} visibleRenderIds={edgeIds}/>
       :<EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />}
+    <ReadingLinkField readingContext={props.readingContext} runtime={runtime} />
     <NodeField ref={nodeRef} adapter={adapter} quality={quality} />
     {adapter.authoredNodeStyles&&<AuthoredNodeField ref={authoredNodeRef} adapter={adapter} styles={adapter.authoredNodeStyles}/>}
     <mesh ref={catchRef} visible={false} onPointerMove={onPointerMove} onPointerOut={() => { runtime.hoveredRenderId = null; propsRef.current.onHover(null); }}>

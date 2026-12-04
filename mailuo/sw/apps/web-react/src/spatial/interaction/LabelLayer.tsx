@@ -1,10 +1,11 @@
 import {useEffect, useRef} from 'react';
 import {Vector3} from 'three';
 import type {PerspectiveCamera} from 'three';
-import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, SpatialAdapterResult} from '../contracts.js';
+import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, ReadingContext, SpatialAdapterResult} from '../contracts.js';
 import type {SpatialProjection, SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
+import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_CONTEXT_LABEL_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../scene/reading-links.js';
 import {LabelCollisionIndex,labelOverlaps} from './label-collision.js';
 
 export interface ScreenPositionEntry {
@@ -38,6 +39,8 @@ export interface LabelLayerProps {
   selectedId:string|null;
   selectedNodeRenderId?:string|null;
   focusContextRenderIds?:ReadonlySet<string>;
+  /** Cross-layer reading preview: dim unrelated text, keep subject/target names readable. */
+  readingContext?:ReadingContext;
   hoveredRenderId:string|null;
   reducedMotion:boolean;
   /** Shared table filled every update; pointer picking / verification can read it without React state. */
@@ -219,6 +222,7 @@ export function LabelLayer(props:LabelLayerProps){
       const frames=runtime.frames;
       const perspective=camera?.camera??null;
       const detailActive=!!projection&&projection.level!=='overview';
+      const reading=current.readingContext;
 
       interface Candidate {
         key:string;
@@ -234,6 +238,8 @@ export function LabelLayer(props:LabelLayerProps){
         hovered:boolean;
         emphasized:boolean;
         relationEndpoint:boolean;
+        /** Direct reading subject/target on another layer; gets collision-priority label positions. */
+        readingTarget:boolean;
         fontSize:number;
         width:number;
         height:number;
@@ -251,6 +257,13 @@ export function LabelLayer(props:LabelLayerProps){
         const isEmphasized=!!entityId&&emphasized.has(entityId);
         const isRelationEndpoint=!!frame?.relationEndpoint;
         const isFocusContext=!!current.focusContextRenderIds?.has(node.renderId);
+        // Reading preview roles: only the other layers are re-dimmed, the current layer keeps its look.
+        let readingTarget=false;
+        let readingContextNode=false;
+        if(reading&&node.layerId!==reading.layerId){
+          readingTarget=node.renderId===reading.subjectRenderId||reading.targetRenderIds.has(node.renderId);
+          readingContextNode=!readingTarget&&!isSelected&&!isHovered&&!isEmphasized;
+        }
         const layerWeight=finite(layerWeights.get(node.layerId)??fallbackLayerWeights.get(node.layerId)??1,1);
         let opacity=1;
         let visible=true;
@@ -266,18 +279,24 @@ export function LabelLayer(props:LabelLayerProps){
         // visually back (the base layer weight is ~0.3 there). Everything else is suppressed entirely.
         const contextNode=detailActive&&node.semanticLevel===0;
         const anchorKeep=node.emphasis>=.4;
-        if(contextNode||isFocusContext){
+        if((contextNode||isFocusContext)&&!readingTarget&&!readingContextNode){
           const keep=isSelected||isHovered||isEmphasized||anchorKeep||isRelationEndpoint||isFocusContext;
           if(!keep)continue;
           // Fade with the node/layer instead of pinning text at a minimum brightness; route context
           // nodes are the exception because they carry the reading thread into the focus layer.
           if(!isFocusContext)opacity*=clamp(.25+.75*layerWeight,.18,1);
         }
-        const weight=isRelationEndpoint||isFocusContext?1:clamp(opacity*(.55+.45*clamp(layerWeight,0,1)),0,1);
+        let weight=isRelationEndpoint||isFocusContext?1:clamp(opacity*(.55+.45*clamp(layerWeight,0,1)),0,1);
+        if(readingTarget&&!isSelected&&!isHovered)weight=Math.min(Math.max(weight,READING_TARGET_LABEL_WEIGHT),.8);
+        else if(readingContextNode){
+          // Unrelated text stays as faint context (the 0.18–0.28 band), never as a competing label.
+          weight=opacity>.04?clamp(weight,.2,READING_CONTEXT_LABEL_WEIGHT):Math.min(weight,READING_CONTEXT_LABEL_WEIGHT);
+        }
+        const candidateMinWeight=readingContextNode?Math.min(minWeight,READING_CONTEXT_LABEL_MIN_WEIGHT):minWeight;
         if(!isSelected&&!isHovered&&!isEmphasized&&!anchorKeep&&!isRelationEndpoint){
           if(!visible)continue;
           if(frame&&frame.weight===0)continue;
-          if(weight<minWeight)continue;
+          if(weight<candidateMinWeight)continue;
         }
         if(!perspective)continue;
         const projected=projectToCanvas(perspective,position,width,height);
@@ -294,14 +313,17 @@ export function LabelLayer(props:LabelLayerProps){
         if(isEmphasized)priority+=300;
         if(node.state==='related')priority+=120;
         if(node.semanticLevel>0)priority+=10;
+        // Reading targets win label collisions; unrelated text yields to the current layer.
+        if(readingTarget)priority+=460;
+        else if(readingContextNode&&!isSelected&&!isHovered)priority-=120;
         priority+=weight*20;
         const fontSize=isSelected?13:isRelationEndpoint?12:isHovered?12:11.5;
         const measured=measureLabelWidth(element,record.label,fontSize,truncation);
         const labelHeight=isSelected&&record.subLabel?fontSize*1.25+12:fontSize*1.25;
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
-          selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,fontSize,
-          width:measured,height:labelHeight,
+          selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
+          readingTarget,fontSize,width:measured,height:labelHeight,
         });
       }
       candidates.sort((left,right)=>{
@@ -329,10 +351,18 @@ export function LabelLayer(props:LabelLayerProps){
         const left=clamp(candidate.anchorX-labelWidth/2,MARGIN,Math.max(MARGIN,width-MARGIN-labelWidth));
         const top=clamp(above<MARGIN?candidate.anchorY+LABEL_GAP_PX:above,MARGIN,Math.max(MARGIN,height-MARGIN-candidate.height));
         // Important labels may move around their own anchor to avoid controls and neighbouring labels.
-        const offsets=candidate.selected||candidate.relationEndpoint?[[0,0],[0,candidate.height+2*LABEL_GAP_PX],
-          [-labelWidth/2-LABEL_GAP_PX,candidate.height/2],[labelWidth/2+LABEL_GAP_PX,candidate.height/2],
-          [-labelWidth-LABEL_GAP_PX,0],[labelWidth+LABEL_GAP_PX,0],
-          [0,-candidate.height-LABEL_GAP_PX],[0,2*candidate.height+3*LABEL_GAP_PX]]:[[0,0]];
+        // Direct reading targets reuse the relation-endpoint candidate positions, but try the horizontal
+        // sides before dropping to another row so two targets on the same screen line can both stay
+        // readable instead of one default box colliding with the other.
+        const movable=candidate.selected||candidate.relationEndpoint||candidate.readingTarget;
+        const sideOffsets:number[][]=[[-labelWidth/2-LABEL_GAP_PX,candidate.height/2],[labelWidth/2+LABEL_GAP_PX,candidate.height/2]];
+        const offsets:number[][]=movable
+          ?[[0,0],
+            ...(candidate.readingTarget?sideOffsets:[[0,candidate.height+2*LABEL_GAP_PX]]),
+            ...(candidate.readingTarget?[[0,candidate.height+2*LABEL_GAP_PX]]:sideOffsets),
+            [-labelWidth-LABEL_GAP_PX,0],[labelWidth+LABEL_GAP_PX,0],
+            [0,-candidate.height-LABEL_GAP_PX],[0,2*candidate.height+3*LABEL_GAP_PX]]
+          :[[0,0]];
         const choices=offsets.map(([dx,dy])=>({x:clamp(left+dx!,MARGIN,Math.max(MARGIN,width-MARGIN-labelWidth)),
           y:clamp(top+dy!,MARGIN,Math.max(MARGIN,height-MARGIN-candidate.height)),width:labelWidth,height:candidate.height}));
         const available=choices.find(choice=>!blocked.some(other=>labelOverlaps(choice,other,2))&&!placed.collides(choice));
@@ -363,7 +393,7 @@ export function LabelLayer(props:LabelLayerProps){
         const leader=candidate.element.leader;
         const fromX=clamp(candidate.anchorX,rect.x,rect.x+rect.width),fromY=clamp(candidate.anchorY,rect.y,rect.y+rect.height);
         const dx=candidate.anchorX-fromX,dy=candidate.anchorY-fromY,length=Math.hypot(dx,dy);
-        if(candidate.relationEndpoint&&length>16){
+        if((candidate.relationEndpoint||candidate.readingTarget)&&length>16){
           leader.style.display='block';leader.style.width=`${length.toFixed(1)}px`;
           leader.style.transform=`translate3d(${fromX.toFixed(1)}px,${fromY.toFixed(1)}px,0) rotate(${Math.atan2(dy,dx)}rad)`;
         }else leader.style.display='none';
