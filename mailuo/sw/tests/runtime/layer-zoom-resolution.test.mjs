@@ -1,35 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-const bundle=await build({entryPoints:[new URL('../../apps/web-react/src/layer-input-mode.ts',import.meta.url).pathname.replace(/^\/(\w:)/,'$1')],
-  bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
-const {resolveLayerZoomAction,advanceLayerZoomIntent}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const bundle=async entry=>{
+  const result=await build({entryPoints:[new URL(entry,import.meta.url).pathname.replace(/^\/(\w:)/,'$1')],
+    bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
+  return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
+};
+// The wheel destination resolution now lives in selectWheelRoute (pure, author-order
+// driven); the old count-based resolveLayerZoomAction has been removed.
+const {selectWheelRoute}=await bundle('../../apps/web-react/src/wheel-route.ts');
+const {advanceLayerZoomIntent}=await bundle('../../apps/web-react/src/layer-input-mode.ts');
 
-test('a single explicit outward candidate keeps the route instead of falling back to the stack',()=>{
-  assert.equal(resolveLayerZoomAction('exit',1,'enter'),'route');
-  assert.equal(resolveLayerZoomAction('exit',1,'exit'),'route');
-  assert.equal(resolveLayerZoomAction('enter',1,'enter'),'route');
+const layer=(id)=>({id});
+const cand=(layerId,nodeId)=>({layer:{id:layerId},node:{id:nodeId}});
+const run=(layers,direction,candidates,hasUsableReturn)=>selectWheelRoute({layers,direction,candidates,hasUsableReturn});
+
+test('outward scroll returns first, before any explicit exit destination',()=>{
+  const layers=[layer('layer:a'),layer('layer:b')];
+  const candidates=[cand('layer:a','node:a'),cand('layer:b','node:b')];
+  // A usable return path wins over every outward candidate.
+  assert.deepEqual(run(layers,'exit',candidates,true),{kind:'return'});
+  // Without a return path, the explicit exit destination is used.
+  assert.equal(run(layers,'exit',candidates,false).kind,'direct');
 });
 
-test('multiple outward candidates keep the disambiguation dialog instead of falling back',()=>{
-  assert.equal(resolveLayerZoomAction('exit',2,'enter'),'choices');
-  assert.equal(resolveLayerZoomAction('exit',3,undefined),'choices');
+test('inward scroll never returns, even when a return path exists',()=>{
+  const layers=[layer('layer:a')];
+  const result=run(layers,'enter',[cand('layer:a','node:a')],true);
+  assert.equal(result.kind,'direct');
+  assert.equal(result.layerId,'layer:a');
 });
 
-test('exit with no outward candidate reuses the stack only when the layer was entered from a shallower one',()=>{
-  assert.equal(resolveLayerZoomAction('exit',0,'enter'),'return');
-  assert.equal(resolveLayerZoomAction('exit',0,'exit'),'none');
-  assert.equal(resolveLayerZoomAction('exit',0,undefined),'none');
+test('outward without a return path picks the last eligible layer by author order',()=>{
+  const layers=[layer('layer:a'),layer('layer:b'),layer('layer:c')];
+  const result=run(layers,'exit',[cand('layer:a','node:a'),cand('layer:c','node:c')],false);
+  assert.equal(result.kind,'direct');
+  assert.equal(result.layerId,'layer:c');
+  assert.equal(result.option.node.id,'node:c');
 });
 
-test('entering never falls back to the stack',()=>{
-  assert.equal(resolveLayerZoomAction('enter',0,'enter'),'none');
-  assert.equal(resolveLayerZoomAction('enter',0,'exit'),'none');
-});
-
-test('invalid candidate counts are rejected',()=>{
-  assert.throws(()=>resolveLayerZoomAction('exit',-1,'enter'),/non-negative/);
-  assert.throws(()=>resolveLayerZoomAction('exit',1.5,'enter'),/non-negative/);
+test('no valid destination falls back to ordinary zoom',()=>{
+  assert.deepEqual(run([layer('layer:a')],'enter',[],undefined),{kind:'none'});
+  assert.deepEqual(run([layer('layer:a')],'exit',[],false),{kind:'none'});
+  assert.deepEqual(run([layer('layer:a')],'exit',[cand('layer:absent','node:x')],false),{kind:'none'});
 });
 
 test('the fallback only engages after enough outward input',()=>{

@@ -48,16 +48,15 @@ async function main(){
         const titleReading=page.getByRole('region',{name:'记录内容'});assert.match(await titleReading.innerText(),/依据字段：名称/);assert.doesNotMatch(await titleReading.innerText(),/未填写的可选字段|记录来源/);
         await page.goto(address+`?project-session=${original.sessionId}`);await page.locator('.spatial-canvas-host canvas').waitFor();await button(page,'预览').click();
         const layerTop=(await page.getByRole('complementary',{name:'图层列表'}).boundingBox()).y;
-        const point=await pick(page,'r:isaac'),dialog=page.getByRole('dialog',{name:'选择前往图层'});await zoomUntil(page,point,()=>dialog.isVisible());
-        assert.equal(await dialog.getByRole('button',{name:/^前往 /}).count(),4);assert.equal(await dialog.evaluate(el=>el===document.activeElement),true);
+        const point=await pick(page,'r:isaac');
+        // Cross-layer direct: the earliest author layer with a single concrete display wins, so the
+        // wheel navigates straight there instead of opening a mixed-layer dialog.
+        await zoomUntil(page,point,()=>page.evaluate(()=>!document.body.innerText.includes('显示所在图层：开卷导览')));
         assert.equal(await page.getByRole('group',{name:'图层导航'}).count(),0);assert.equal((await page.getByRole('complementary',{name:'图层列表'}).boundingBox()).y,layerTop);
-        if(evidence)await page.screenshot({path:path.join(evidence,`choices-${width}.png`)});
-        await button(dialog,'取消').click();await dialog.waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>document.activeElement?.tagName),'CANVAS');
-        await zoomUntil(page,point,()=>dialog.isVisible());
-        await page.keyboard.press('Tab');assert.match(await page.evaluate(()=>document.activeElement.textContent),/光学通信/);await page.keyboard.press('Enter');
-        await page.waitForFunction(()=>document.body.innerText.includes('显示所在图层：光学通信'));await button(page,'返回上一视点').click();
+        if(evidence)await page.screenshot({path:path.join(evidence,`direct-${width}.png`)});
+        await button(page,'返回上一视点').click();
         await page.waitForFunction(()=>document.body.innerText.includes('显示所在图层：开卷导览'));
-        console.log('PASS',width,'reading, exact sources, title-only provenance, absent field and wheel choices');
+        console.log('PASS',width,'reading, exact sources, title-only provenance, absent field and wheel cross-layer direct/return');
       }finally{await context.close();}
     }
     const after=await Promise.all(stores.map(store=>store.inspect()));for(let i=0;i<stores.length;i++)assert.equal(after[i].record.serialized,before[i].record.serialized);

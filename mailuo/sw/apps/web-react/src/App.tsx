@@ -41,7 +41,8 @@ import {ContextRestoreConflict,isContextRestoreConflict} from './context-restore
 import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
 import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas';
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
-import {advanceLayerZoomIntent,canUseLayerNavigation,captureLayerZoomAnchor,resolveLayerZoomAction,type LayerWorkspaceMode} from './layer-input-mode';
+import {advanceLayerZoomIntent,canUseLayerNavigation,type LayerWorkspaceMode} from './layer-input-mode';
+import {selectWheelRoute} from './wheel-route';
 import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
@@ -382,9 +383,8 @@ function App(){
   const pendingAuthoringLayerFocus=useRef<PendingAuthoringLayerFocus|undefined>(undefined);
   const pendingLayerFocus=useRef<{viewScope:string;layerId:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number;anchor?:{x:number;y:number}}|undefined>(undefined);
   const pendingLayerReturn=useRef<LayerVisit|undefined>(undefined);
-  const layerZoomAnchor=useRef<{viewScope:string;renderId:string;scale:number}|undefined>(undefined);
   const layerZoomIntent=useRef<{viewScope:string;renderId:string;ratio:number}|undefined>(undefined);
-  const [layerChoices,setLayerChoices]=useState<{viewScope:string;renderId:string;direction:'enter'|'exit';x:number;y:number}>();
+  const [layerChoices,setLayerChoices]=useState<{viewScope:string;renderId:string;direction:'enter'|'exit';layerId:string;optionIds:string[];x:number;y:number}>();
   const layerChoiceDialog=useRef<HTMLDivElement>(null);
   const latestNodeDisplay=useRef<string|undefined>(undefined);
   const [positionDisplayId,setPositionDisplayId]=useState<string>();
@@ -1010,7 +1010,7 @@ function App(){
     setActiveRelationRole(null);setEditingRelation(undefined);setRelRoles({});setRelationValues({});loadSource('');
     setSelected('');clearRelationSelection();setSearch('');setContextId('');setContextView(undefined);setUnitScope(undefined);setUnitTrail([]);setEntryAnchor('');
     setLayerVisits([]);setRouteReveal(undefined);setEditingReveal(undefined);setReveal(undefined);setZoom(.62);layerCameraCache.current.clear();
-    pendingAuthoringLayerFocus.current=undefined;pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;layerZoomAnchor.current=undefined;layerZoomIntent.current=undefined;
+    pendingAuthoringLayerFocus.current=undefined;pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;layerZoomIntent.current=undefined;
     canvasSelectionRef.current=[];setCanvasSelection([]);canvasSelectionScope.current=undefined;setRecordDraftTarget(undefined);setPositionHistoryDraft(false);
     if(client.pending())setHistoryOutcome({session:JSON.stringify([key,client.sessionId]),message:new ProjectEditOutcomeError('unknown').message});else setHistoryOutcome(undefined);
     setTypeId(data.editor.schema.listRecordTypes()[0]?.id??'');
@@ -1066,7 +1066,7 @@ function App(){
       cutPreviewSelection.current=undefined;setCutPanelOpen(false);setNotice('视图已变化，请重新选择粘贴位置并预览。');
     }
   },[cutPanelOpen,cutMark,ws?.view.id,projectService]);
-  useEffect(()=>{cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasLinkCompletion(undefined);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setLayerWorkspaceMode('edit');setAuthoringLayerId('');setEditingReveal(undefined);setFocusContextRenderIds(undefined);skipAuthoringFocus.current=false;layerSelectionCache.current.clear();pendingAuthoringLayerFocus.current=undefined;setLayerVisits([]);setRouteReveal(undefined);pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;layerZoomAnchor.current=undefined;layerZoomIntent.current=undefined;canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);},[viewScopeId]);
+  useEffect(()=>{cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasLinkCompletion(undefined);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setLayerWorkspaceMode('edit');setAuthoringLayerId('');setEditingReveal(undefined);setFocusContextRenderIds(undefined);skipAuthoringFocus.current=false;layerSelectionCache.current.clear();pendingAuthoringLayerFocus.current=undefined;setLayerVisits([]);setRouteReveal(undefined);pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;layerZoomIntent.current=undefined;canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);},[viewScopeId]);
   const authoringLayerRef=useRef<string|undefined>(undefined);authoringLayerRef.current=authoringLayer?.id;
   useEffect(()=>{
     if(!canvasCreateMode||canvasCreateDraft)return;
@@ -1323,13 +1323,8 @@ function App(){
     const decision=resolveMacroRegion(context,{kind:'record',id:recordId});
     return decision.macroIds.length===1?decision.macroIds[0]:undefined;
   }
-  function onSpatialZoom(scale:number,fromInput=false){
+  function onSpatialZoom(scale:number){
     setZoom(scale);
-    if(!authoredConfig||!fromInput)onLayerScaleChange(scale,fromInput);
-  }
-  function onLayerScaleChange(scale:number,fromInput:boolean){
-    if(fromInput)handleLayerZoom(scale);
-    else layerZoomAnchor.current=captureLayerZoomAnchor(viewScopeId,canvasSelectionRef.current.at(-1)?.renderId??selectedNodeRenderId,scale);
   }
   const [contextView,setContextView]=useState<{contextId:string;viewId:string}>();
   const activeContextView=contextView&&contextView.contextId===contextId&&context?.views.some(view=>view.id===contextView.viewId)
@@ -2008,8 +2003,6 @@ function App(){
       setSearchPicked(prior=>fromSearch&&renderId?(additive?(next.some(item=>item.renderId===renderId)?[...new Set([...prior,renderId])]:prior.filter(item=>item!==renderId)):[renderId]):[]);
       const lead=next.at(-1),leadId=lead?.recordId??null,leadRenderId=lead?.renderId;
       const display=leadRenderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===leadRenderId):undefined;
-      const actualZoom=spatialControls.current?.snapshot().zoom;
-      layerZoomAnchor.current=captureLayerZoomAnchor(viewScopeId,leadRenderId,actualZoom??zoom);
       layerZoomIntent.current=undefined;
       latestNodeDisplay.current=display&&'nodeDisplayId' in display?display.nodeDisplayId:undefined;
       clearRelationSelection();
@@ -2342,6 +2335,7 @@ function App(){
     const name=authoredNodeDisplayName(item.node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名记录');
     return {...item,id:JSON.stringify([item.route.id,item.direction]),label:`${item.direction==='enter'?'进入':'缩回到'} ${item.layer.name} · ${name}`};
   }));
+  const routeOptionById=new Map(routeOptions.map(option=>[option.id,option]));
   const previousLayerVisit=layerVisits.at(-1);
   const showLayerReturn=!!previousLayerVisit&&previousLayerVisit.viewScope===viewScopeId&&!reveal;
   const layerNavigationAllowed=canUseLayerNavigation({mode:layerWorkspaceMode,
@@ -2381,20 +2375,12 @@ function App(){
     document.querySelector<HTMLCanvasElement>('.spatial-canvas-host canvas')?.focus({preventScroll:true});
   }
 
-  function handleLayerZoom(scale:number){
-    if(!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||!routes.length||
-        pendingLayerFocus.current||pendingLayerReturn.current)return;
-    const renderId=selectedNodeDisplay.renderId;
-    let anchor=layerZoomAnchor.current;
-    if(!anchor||anchor.viewScope!==viewScopeId||anchor.renderId!==renderId){
-      anchor={viewScope:viewScopeId,renderId,scale:zoom};
-      layerZoomAnchor.current=anchor;
-    }
-    const ratio=scale/anchor.scale;
-    const direction=ratio>=LAYER_ZOOM_STEP?'enter':ratio<=1/LAYER_ZOOM_STEP?'exit':undefined;
-    if(!direction)return;
+  function resolveWheelRoute(direction:'enter'|'exit'){
+    if(!authoredConfig)return {kind:'none'} as const;
     const candidates=routes.filter(route=>route.direction===direction);
-    if(candidates.length===1)followLayerRoute(candidates[0]!.node,direction,scale);
+    const visit=previousLayerVisit;
+    const hasUsableReturn=direction==='exit'&&!!visit&&visit.viewScope===viewScopeId&&visit.direction==='enter'&&!!visit.layerId;
+    return selectWheelRoute({layers:authoredConfig.layers,direction,candidates,hasUsableReturn});
   }
   function handleSpatialLayerZoomInput(factor:number,anchor:{x:number;y:number}){
     if(!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||
@@ -2405,12 +2391,10 @@ function App(){
     const next=advanceLayerZoomIntent(ratio,factor,LAYER_ZOOM_STEP);
     layerZoomIntent.current={viewScope:viewScopeId,renderId,ratio:next.direction?1:next.ratio};
     if(!next.direction)return;
-    const candidates=routes.filter(route=>route.direction===next.direction);
-    const previousDirection=previousLayerVisit&&previousLayerVisit.viewScope===viewScopeId?previousLayerVisit.direction:undefined;
-    const action=resolveLayerZoomAction(next.direction,candidates.length,previousDirection);
-    if(action==='route')followLayerRoute(candidates[0]!.node,next.direction,spatialControls.current?.snapshot().zoom);
-    else if(action==='choices')setLayerChoices({viewScope:viewScopeId,renderId,direction:next.direction,x:anchor.x,y:anchor.y});
-    else if(action==='return')returnToPreviousLayerVisit();
+    const selection=resolveWheelRoute(next.direction);
+    if(selection.kind==='direct')followLayerRoute(selection.option.node,next.direction,spatialControls.current?.snapshot().zoom);
+    else if(selection.kind==='choices')setLayerChoices({viewScope:viewScopeId,renderId,direction:next.direction,layerId:selection.layerId,optionIds:selection.options.map(option=>JSON.stringify([option.route.id,option.direction])),x:anchor.x,y:anchor.y});
+    else if(selection.kind==='return')returnToPreviousLayerVisit();
   }
   function routeContextIds(sourceRenderId:string|undefined){
     const ids=new Set<string>();
@@ -2485,8 +2469,6 @@ function App(){
       if(!spatialReady||!spatialControls.current)return;
       spatialControls.current.restoreCamera(previous.camera.state);
       pendingLayerReturn.current=undefined;
-      layerZoomAnchor.current=previous.renderId?{viewScope:previous.viewScope,renderId:previous.renderId,
-        scale:previous.camera.state.zoom}:undefined;
       return;
     }
     if(!pending||routeReveal?.layerId!==pending.layerId)return;
@@ -2496,7 +2478,6 @@ function App(){
     const nextZoom=Math.max(.02,Math.min(40,requested));
     if(!spatialReady||!spatialControls.current?.locate(target.entityId,target.renderId,nextZoom,{instant:true,anchor:pending.anchor}))return;
     pendingLayerFocus.current=undefined;
-    layerZoomAnchor.current={viewScope:pending.viewScope,renderId:target.renderId,scale:nextZoom};
     setSelected(target.entityId);setSelectedNodeRenderId(target.renderId);
     const selection=[{recordId:target.entityId,renderId:target.renderId,nodeDisplayId:pending.nodeDisplayId}];
     canvasSelectionRef.current=selection;setCanvasSelection(selection);setSearchPicked([]);
@@ -3788,7 +3769,7 @@ function App(){
       {authoredConfig&&<button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>}
       {(['explore','record','relation','schema','source','context'] as const).filter(x=>!authoredConfig||x!=='explore').map(x=><button key={x} disabled={!ws||projectPreparing||!!canvasCreateDraft||projectReadOnly&&x!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||layerWorkspaceMode==='preview'&&x!=='explore'} aria-pressed={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)} className={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
       {authoredConfig&&<button type="button" className="tool-group-start" aria-pressed={layerWorkspaceMode==='preview'} disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
-        onClick={()=>changeMode('explore',false,()=>{layerZoomAnchor.current=undefined;layerZoomIntent.current=undefined;setLayerWorkspaceMode(layerWorkspaceMode==='edit'?'preview':'edit');})}>{layerWorkspaceMode==='preview'?'返回编辑':'预览'}</button>}
+        onClick={()=>changeMode('explore',false,()=>{layerZoomIntent.current=undefined;setLayerWorkspaceMode(layerWorkspaceMode==='edit'?'preview':'edit');})}>{layerWorkspaceMode==='preview'?'返回编辑':'预览'}</button>}
       {<button type="button" aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
         onClick={()=>{
           if(canvasCreateMode){setCanvasCreateMode(false);setNotice('已退出画布建点');return;}
@@ -4033,12 +4014,12 @@ function App(){
       />
       :!ws?<div className="loading">{startupError?<div role="alert"><p>无法打开工作区：{startupError}</p><a href={window.location.pathname}>返回项目首页</a></div>:'正在装载知识网络…'}</div>:null}
       {layerChoices&&layerChoices.viewScope===viewScopeId&&layerChoices.renderId===selectedNodeDisplay?.renderId&&layerNavigationAllowed&&canTravelLayer()&&
-        <div ref={layerChoiceDialog} className="layer-route-choice" role="dialog" aria-label="选择前往图层" tabIndex={-1} data-spatial-ui="1"
+        <div ref={layerChoiceDialog} className="layer-route-choice" role="dialog" aria-label="选择目标节点" tabIndex={-1} data-spatial-ui="1"
           style={{left:8,top:8}}
           onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();dismissLayerChoices();}}}>
-          <strong>选择前往的图层</strong>
-          {routeOptions.filter(route=>route.direction===layerChoices.direction).map(({id,node,direction,label})=><button type="button" key={id}
-            onClick={()=>followLayerRoute(node,direction)}>{label.replace(/^(进入|缩回到) /,'前往 ')}</button>)}
+          <strong>在「{layerName(layerChoices.layerId)}」中选择落点</strong>
+          {layerChoices.optionIds.map(id=>{const option=routeOptionById.get(id);return option?<button type="button" key={option.id}
+            onClick={()=>followLayerRoute(option.node,option.direction)}>{option.label.replace(/^(进入|缩回到) /,'前往 ')}</button>:null;})}
           <button type="button" onClick={dismissLayerChoices}>取消</button>
         </div>}
       {spatialProjectionPending&&<div className="spatial-loading" role={versionedCanvas.error?'alert':'status'}>{versionedCanvas.error?'图层布局未完成：'+versionedCanvas.error:'正在更新三维画布…'}</div>}
