@@ -265,8 +265,6 @@ export interface SpatialCanvasProps {
   searchMatchRenderIds?:ReadonlySet<string>;
   focusLayerId?:string|null;
   focusContextRenderIds?:ReadonlySet<string>;
-  /** While linking/assigning roles, background nodes must stay targetable across layers. */
-  allowBackgroundHit?:boolean;
   selectedId:string|null;
   hoveredId:string|null;
   level:string;
@@ -317,7 +315,6 @@ export interface SpatialWorkspaceProps {
   searchMatchRenderIds?:ReadonlySet<string>;
   focusLayerId?:string|null;
   focusContextRenderIds?:ReadonlySet<string>;
-  allowBackgroundHit?:boolean;
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
   roleName?:(relationId:string,role:string)=>string;

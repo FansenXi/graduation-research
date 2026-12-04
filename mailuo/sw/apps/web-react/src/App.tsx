@@ -499,8 +499,6 @@ function App(){
         liveInputs.current.markCommitted(input.groupId,true);
       }
       liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
-      const settledRecord=latestWorkspace.current?.editor.snapshot.records.get(captured.recordId),draft=recordDraftTargetRef.current;
-      if(settledRecord&&draft?.record.id===captured.recordId&&sameValue(draft.values,Object.fromEntries(Object.entries(settledRecord.fields).map(([key,value])=>[key,fieldText(value)]))))clearEditorDraft();
     }catch(error){report(error);throw error;}};
     liveQueue.current=liveInputs.current.schedule(input,execute,report).catch(report)
       .finally(()=>setLivePending(count=>count-1));
@@ -1896,13 +1894,6 @@ function App(){
     if(mode!=='record'||!target||target.session!==draftSession||!editorDraftDirtyBaseRef.current)return;
     focusDraftCache.current.set(focusDraftKey(draftSession,target.record.id),{session:draftSession,record:target.record,values,dirtyBase:true});
   },[values,recordDraftTarget,draftSession,editorDraftRevision,mode]);
-  useEffect(()=>{
-    if(livePending!==0||!editorDraftDirty)return;
-    const target=recordDraftTargetRef.current,record=target?snapshot?.records.get(target.record.id):undefined;
-    if(!target||!record)return;
-    const expected=Object.fromEntries(Object.entries(record.fields).map(([key,value])=>[key,fieldText(value)]));
-    if(sameValue(target.values,expected))clearEditorDraft();
-  },[livePending,editorDraftDirty,values,recordDraftTarget,snapshot]);
   useEffect(()=>{
     if(mode!=='record'||!selectedRecord||!recordDraftTarget||recordDraftTarget.session!==draftSession||recordDraftTarget.record.id!==selectedRecord.id||liveRecordGroup.current||livePending)return;
     if(preserveRecoveredRecordDraft.current?.session===draftSession&&preserveRecoveredRecordDraft.current.id===selectedRecord.id){preserveRecoveredRecordDraft.current=undefined;return;}
@@ -4007,7 +3998,6 @@ function App(){
         searchMatchRenderIds={searchMatchRenderIds}
         focusLayerId={layerWorkspaceMode==='edit'?authoringLayer?.id??null:null}
         focusContextRenderIds={focusContextRenderIds}
-        allowBackgroundHit={canvasLinkMode||!!pickingRelationRole}
         records={wsSnapshot!.records}
         relations={relationsList}
         roleName={canvasRoleName}

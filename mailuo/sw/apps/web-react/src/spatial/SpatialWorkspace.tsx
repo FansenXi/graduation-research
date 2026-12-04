@@ -135,7 +135,6 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       searchMatchRenderIds={props.searchMatchRenderIds}
       focusLayerId={props.focusLayerId}
       focusContextRenderIds={props.focusContextRenderIds}
-      allowBackgroundHit={props.allowBackgroundHit}
       selectedId={props.selectedId}
       hoveredId={null}
       level={props.level}
