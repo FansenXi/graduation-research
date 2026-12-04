@@ -1,5 +1,9 @@
 # 研究资料
 
+牛顿案例总览画出两种关联。牛顿在 1672 年的光学论文中报告不同色光的折射程度；1687 年《原理》卷一第十四节、命题 96 后的附注，把折射光线与受力物体的轨迹作数学类比，并说明讨论仅限轨迹。项目据此连起两项研究，保留白光成分由实验论证这一层区别。[1672 年光学论文，第 3081 页](https://www.newtonproject.ox.ac.uk/view/texts/diplomatic/NATP00006) · [1687 年《原理》初版，卷一第十四节附注](https://www.e-rara.ch/download/pdf/208092.pdf#page=7)
+
+引力与彗星之间还可以追到算法的实际使用。哈雷在 1687 年 4 月 5 日致牛顿的信里建议，用他的轨道算法检验历次彗星是否曾经回归。1705 年《彗星概要》比较 1531、1607 和 1682 年的记录，第 22 页预言回归，第 23 页将计算方法指向《原理》卷三末。本次核对的材料没有给出白光分色在这项回归计算中起直接作用的证据。[1687 年书信刊本，附录 B.16](https://pages.jh.edu/rrynasi1/dnl/Ball1893AnEssayOnNewtonsPrincipia.pdf#page=185) · [1705 年《彗星概要》英译本，第 22–23 页](https://archive.org/details/synopsisofastron00hall/page/22/mode/2up)
+
 《原理》的两项勘误可以在同一页原信上交叉核对。1686 年 10 月 18 日，牛顿在致哈雷信的首段给出 GK 的改法，感谢收信人提醒，又说明随信寄去修订的附注开头和第 63 图。同页后段另列 Paget 留意到的四处勘误，逐项指向印张第 6、8、14、18 页。两件事的横向联系是牛顿在同一封付印通信中分别处理了它们。原件藏于伦敦皇家学会，档号 EL/N1/58，位置 f. 58r。[原信转录](https://www.newtonproject.ox.ac.uk/view/texts/normalized/NATP00328)
 
 光学争论可核对牛顿 1672 年 4 月 13 日致出版者的答复。文首复述帕尔迪斯对太阳光入射角的异议，再说明实验如何布置棱镜。星表工作可核对弗拉姆斯蒂德未刊序言 f. 90，他在这里说明请赖利、克罗斯思韦特分别计算新观测恒星的位置。两份材料均依据有署名的当事人叙述。[牛顿的光学答复](https://www.newtonproject.ox.ac.uk/view/texts/diplomatic/NATP00013) · [弗拉姆斯蒂德的序言](https://www.newtonproject.ox.ac.uk/view/texts/normalized/OTHE00033)
