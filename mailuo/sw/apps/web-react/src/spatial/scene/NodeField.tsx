@@ -5,6 +5,7 @@ import type {SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src
 import type {RuntimeNodeFrame} from '../runtime.js';
 import {resolveNodeToneColor} from '../../presentation.js';
 import {visualTokens} from '../visual-tokens.js';
+import {shouldPaintStructuralMarker} from './node-markers.js';
 
 export interface NodeFieldHandle {
   update: (nodes: SpatialNode[], frames: Map<string, RuntimeNodeFrame>, quality: QualitySettings, view: {pxPerWorld: number; zoom: number; focusDepth: number; extraZoom?: number}, searchMatches?:ReadonlySet<string>) => void;
@@ -182,8 +183,10 @@ function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<strin
 }
 
 /**
- * GPU-instanced node fields. Two instanced meshes (records and aggregate/portal markers) cover the
+ * GPU-instanced node fields. Two instanced meshes (records and group/portal markers) cover the
  * whole graph; fading-out nodes stay in the buffers until their expansion weight reaches zero.
+ * Relation hubs are intentionally absent: their frames still drive branch endpoints, picking and
+ * relation selection, but they are routing points rather than object nodes.
  */
 export const NodeField = forwardRef<NodeFieldHandle, NodeFieldProps>(function NodeField({adapter, quality}, ref) {
   const recordBase = useMemo(() => new THREE.IcosahedronGeometry(1, 0), []);
@@ -203,7 +206,9 @@ export const NodeField = forwardRef<NodeFieldHandle, NodeFieldProps>(function No
   useImperativeHandle(ref, () => ({
     update(nodes, frames, _quality, view,searchMatches) {
       const recordNodes = nodes.filter(node => node.kind === 'record');
-      const structuralNodes = nodes.filter(node => node.kind !== 'record');
+      // Hubs keep their frames for branch endpoints, picking and relation selection, but no longer
+      // paint the small box that read as an object node at every branch junction.
+      const structuralNodes = nodes.filter(shouldPaintStructuralMarker);
       records.current.material.uniforms.uFocusDepth!.value = view.focusDepth;
       structural.current.material.uniforms.uFocusDepth!.value = view.focusDepth;
       const grownRecords = grow(records.current, recordNodes.length, recordBase);
