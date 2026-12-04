@@ -199,7 +199,7 @@ export interface SpatialRuntimeSnapshot {
 export interface SpatialHandle {
   focus(recordId:string):void;
   /** Temporary search navigation uses the real adapter and preserves the caller's camera snapshot. */
-  locate(recordId:string,renderId?:string,zoom?:number,options?:{visibleOnly?:boolean}):boolean;
+  locate(recordId:string,renderId?:string,zoom?:number,options?:{visibleOnly?:boolean;instant?:boolean;anchor?:{x:number;y:number}}):boolean;
   listVisibleRelations():readonly Pick<SpatialEdge,'renderId'|'relationId'>[];
   restoreCamera(snapshot:CameraStateSnapshot):void;
   fitMacro():void;
@@ -207,6 +207,8 @@ export interface SpatialHandle {
   zoomTo(zoom:number):void;
   returnToEntry():void;
   snapshot():SpatialRuntimeSnapshot;
+  /** Resolve a display's current on-screen anchor (canvas CSS px) from its live runtime frame position. */
+  screenAnchorForDisplay(renderId:string):{x:number;y:number}|undefined;
   toggleReducedMotion?(value:boolean):void;
 }
 

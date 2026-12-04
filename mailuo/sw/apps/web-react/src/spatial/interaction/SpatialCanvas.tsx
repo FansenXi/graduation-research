@@ -30,6 +30,7 @@ import {SpatialNavigator} from './navigation.js';
 import {screenToLayer3D} from '../../canvas-node-coordinates.js';
 import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
 import {isHitFocusEligible} from '../focus-layer.js';
+import {resolveScreenAnchor} from '../anchor.js';
 
 const CAMERA_FOV=40;
 const CAMERA_NEAR=.1;
@@ -917,7 +918,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(position)rigInstance.focusNode(position,{distance:rigInstance.getState().distance,duration:motionRef.current.focusMs});
   },[focusPositionFor,navigator]);
 
-  const handleLocate=useCallback((recordId:string,renderId?:string,requestedZoom?:number,options?:{visibleOnly?:boolean}):boolean=>{
+  const handleLocate=useCallback((recordId:string,renderId?:string,requestedZoom?:number,options?:{visibleOnly?:boolean;instant?:boolean;anchor?:{x:number;y:number}}):boolean=>{
     const rigInstance=rigRef.current,currentAdapter=adapterRef.current;
     const node=currentAdapter?.projection.nodes.find(item=>item.kind==='record'&&item.entityId===recordId&&(!renderId||item.renderId===renderId));
     const position=renderId?node?.position:currentAdapter?.nodePositions.get(recordId);
@@ -930,10 +931,31 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       ?Math.max(currentZoom,currentAdapter.semantic.enterZoom*1.16):currentZoom);
     const distance=distanceForSemanticZoom({fitDistance:Math.max(1,rigInstance.getFitDistance()),zoom,
       overviewScale:Math.max(.01,motionRef.current.semanticOverviewScale)});
+    const duration=options?.instant?0:motionRef.current.focusMs;
     userInteractedRef.current=true;
     manualCameraAtRef.current=performance.now();
-    rigInstance.animateTo({target:position,distance,duration:motionRef.current.focusMs});
+    if(options?.anchor){
+      // focusNode's offset is measured from the camera's optical-axis projection — the visible-region
+      // centre under a view offset — not the full canvas centre.
+      const visible=rigInstance.getVisibleViewport();
+      rigInstance.focusNode(position,{distance,duration,
+        offset:{x:options.anchor.x-(visible.x+visible.width/2),y:options.anchor.y-(visible.y+visible.height/2)}});
+    }else{
+      rigInstance.animateTo({target:position,distance,duration});
+    }
     return true;
+  },[]);
+
+  const handleScreenAnchorForDisplay=useCallback((renderId:string)=>{
+    const rigInstance=rigRef.current,currentAdapter=adapterRef.current;
+    if(!rigInstance||!currentAdapter)return undefined;
+    const node=currentAdapter.projection.nodes.find(item=>item.renderId===renderId);
+    const frame=runtimeRef.current.frames.get(renderId);
+    const position=frame?.position??node?.position;
+    if(!position)return undefined;
+    const projected=rigInstance.projectToScreen(position);
+    const inFront=Number.isFinite(projected.ndcZ)&&projected.ndcZ>-1&&projected.ndcZ<1;
+    return resolveScreenAnchor({x:projected.x,y:projected.y,inFront},rigInstance.getVisibleViewport());
   },[]);
 
   const handleRestoreCamera=useCallback((snapshot:CameraStateSnapshot)=>{
@@ -1069,8 +1091,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     zoomTo:handleZoomTo,
     returnToEntry:handleReturnToEntry,
     snapshot:handleSnapshot,
+    screenAnchorForDisplay:handleScreenAnchorForDisplay,
     toggleReducedMotion:handleToggleReducedMotion,
-  }),[handleFocus,handleLocate,handleRestoreCamera,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSnapshot,handleToggleReducedMotion]);
+  }),[handleFocus,handleLocate,handleRestoreCamera,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSnapshot,handleScreenAnchorForDisplay,handleToggleReducedMotion]);
 
   useEffect(()=>{
     propsRef.current.handleRef.current=handle;

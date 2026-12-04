@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+
+// Bundle the camera rig (and its `three` / spatial-engine imports) the same way the
+// other runtime tests bundle a single web-react module, so this test runs against the
+// real production rig rather than a reimplementation.
+const bundle=await build({entryPoints:[fileURLToPath(new URL('../../apps/web-react/src/spatial/interaction/CameraRig.ts',import.meta.url))],
+  bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
+const {CameraRig}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+
+const MOTION={hoverMs:200,focusMs:460,detailEnterMs:640,detailExitMs:720,layerFadeMs:300,panelMs:200,dampingMs:90,
+  wheelZoomSpeed:1,ctrlZoomSpeed:2.6,pinchZoomSpeed:1,panSpeed:1,pitchInitial:0.14,pitchMax:0.5,yawLimit:0.55,
+  semanticOverviewScale:0.52,labelThrottleMs:100,hudThrottleMs:100,remapSwitchMargin:1.25,remapMidpointRatio:0.5,
+  remapMinIntervalMs:150,dofFocusRange:40,dofBokehScale:1};
+
+// 550x800 matches the first reported reproduction (968x856 window, ~550px canvas).
+function makeRig(){return new CameraRig({dom:{},width:550,height:800,fov:40,near:.1,far:600,motion:MOTION,reducedMotion:false});}
+
+test('instant locate (duration 0) settles exactly on the route target with no in-flight animation',()=>{
+  const rig=makeRig();
+  rig.animateTo({target:[-4900,0,0],distance:200,duration:0});
+  assert.equal(rig.isAnimating(),false,'duration 0 must not start a tween');
+  const state=rig.getState();
+  assert.deepEqual(state.target,[-4900,0,0]);
+  assert.equal(state.distance,200);
+  rig.update(.1);
+  assert.deepEqual(rig.getState().target,[-4900,0,0],'a settled camera stays put when stepped');
+});
+
+test('a 460ms cross-layer locate interrupted by a tail wheel is left mid-flight (the bug this fix removes)',()=>{
+  const rig=makeRig();
+  // Reading the detail layer (z = -66).
+  rig.animateTo({target:[0,0,-66],distance:120,duration:0});
+  // Formal cross-layer navigation back to an overview node far away in x.
+  rig.animateTo({target:[-4900,0,0],distance:200,duration:460});
+  rig.update(.08); // tail wheel arrives 80ms into the 460ms tween
+  let state=rig.getState();
+  assert.ok(Math.abs(state.target[0]-(-4900))>4000,'camera is still far from the overview node');
+  assert.ok(state.target[2]<-50,'camera is still at the detail layer depth');
+  // The tail wheel: gestures interrupt() then zoomAt(), exactly like onWheel.
+  rig.interrupt();
+  rig.zoomAt(1.04,{x:540,y:400});
+  for(let i=0;i<8;i++)rig.update(.05);
+  state=rig.getState();
+  assert.ok(Math.abs(state.target[0]-(-4900))>4000,'camera never reaches the overview node after the tail wheel');
+  assert.ok(state.target[2]<-50,'camera settles between the two layers instead of on the overview plane');
+});
+
+test('instant cross-layer locate followed by a tail wheel stays on the route target',()=>{
+  const rig=makeRig();
+  rig.animateTo({target:[0,0,-66],distance:120,duration:0});
+  // The fix: the formal navigation uses duration 0, so the tail wheel operates on a settled camera.
+  rig.animateTo({target:[-4900,0,0],distance:200,duration:0});
+  assert.deepEqual(rig.getState().target,[-4900,0,0]);
+  rig.zoomAt(1.04,{x:540,y:400});
+  for(let i=0;i<8;i++)rig.update(.05);
+  const state=rig.getState();
+  assert.ok(Math.abs(state.target[0]-(-4900))<100,'target stays near the overview node');
+  assert.ok(Math.abs(state.target[2])<1,'target stays on the overview plane');
+});

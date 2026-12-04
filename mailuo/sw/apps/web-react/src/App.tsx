@@ -41,7 +41,7 @@ import {ContextRestoreConflict,isContextRestoreConflict} from './context-restore
 import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
 import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas';
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
-import {advanceLayerZoomIntent,canUseLayerNavigation,captureLayerZoomAnchor,type LayerWorkspaceMode} from './layer-input-mode';
+import {advanceLayerZoomIntent,canUseLayerNavigation,captureLayerZoomAnchor,resolveLayerZoomAction,type LayerWorkspaceMode} from './layer-input-mode';
 import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
@@ -85,7 +85,7 @@ function editFailureMessage(error:unknown,fallback:string):string{return error i
 type Point={x:number;y:number};
 type CanvasDragSession={start:Point;nodeDisplayIds:string[];renderIds:string[];baseByDisplay:Map<string,Point>;baseByRender:Map<string,Point>;
   workspaceToken:string;delta:Point};
-type LayerVisit={viewScope:string;recordId:string;renderId?:string;layerId:string;selection:CanvasSelectionItem[];searchPicked:string[];camera:
+type LayerVisit={viewScope:string;recordId:string;renderId?:string;layerId:string;direction:'enter'|'exit';selection:CanvasSelectionItem[];searchPicked:string[];camera:
   {mode:'3d';state:SpatialCameraSnapshot};revealedLayerId?:string};
 const LAYER_ZOOM_STEP=1.45;
 type LayerCamera={mode:'3d';state:SpatialCameraSnapshot};
@@ -380,7 +380,7 @@ function App(){
   const layerSelectionCache=useRef(new Map<string,{recordId:string;renderId?:string;selection:CanvasSelectionItem[];searchPicked:string[]}>());
   const skipAuthoringFocus=useRef(false);
   const pendingAuthoringLayerFocus=useRef<PendingAuthoringLayerFocus|undefined>(undefined);
-  const pendingLayerFocus=useRef<{viewScope:string;layerId:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number}|undefined>(undefined);
+  const pendingLayerFocus=useRef<{viewScope:string;layerId:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number;anchor?:{x:number;y:number}}|undefined>(undefined);
   const pendingLayerReturn=useRef<LayerVisit|undefined>(undefined);
   const layerZoomAnchor=useRef<{viewScope:string;renderId:string;scale:number}|undefined>(undefined);
   const layerZoomIntent=useRef<{viewScope:string;renderId:string;ratio:number}|undefined>(undefined);
@@ -1066,7 +1066,7 @@ function App(){
       cutPreviewSelection.current=undefined;setCutPanelOpen(false);setNotice('视图已变化，请重新选择粘贴位置并预览。');
     }
   },[cutPanelOpen,cutMark,ws?.view.id,projectService]);
-  useEffect(()=>{cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasLinkCompletion(undefined);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setLayerWorkspaceMode('edit');setAuthoringLayerId('');setEditingReveal(undefined);setFocusContextRenderIds(undefined);skipAuthoringFocus.current=false;layerSelectionCache.current.clear();pendingAuthoringLayerFocus.current=undefined;canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);},[viewScopeId]);
+  useEffect(()=>{cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasLinkCompletion(undefined);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setLayerWorkspaceMode('edit');setAuthoringLayerId('');setEditingReveal(undefined);setFocusContextRenderIds(undefined);skipAuthoringFocus.current=false;layerSelectionCache.current.clear();pendingAuthoringLayerFocus.current=undefined;setLayerVisits([]);setRouteReveal(undefined);pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;layerZoomAnchor.current=undefined;layerZoomIntent.current=undefined;canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);},[viewScopeId]);
   const authoringLayerRef=useRef<string|undefined>(undefined);authoringLayerRef.current=authoringLayer?.id;
   useEffect(()=>{
     if(!canvasCreateMode||canvasCreateDraft)return;
@@ -2397,7 +2397,7 @@ function App(){
     if(candidates.length===1)followLayerRoute(candidates[0]!.node,direction,scale);
   }
   function handleSpatialLayerZoomInput(factor:number,anchor:{x:number;y:number}){
-    if(!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||!routes.length||
+    if(!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||
       pendingLayerFocus.current||pendingLayerReturn.current||!canTravelLayer()||layerChoices)return;
     const renderId=selectedNodeDisplay.renderId;
     const previous=layerZoomIntent.current;
@@ -2406,8 +2406,11 @@ function App(){
     layerZoomIntent.current={viewScope:viewScopeId,renderId,ratio:next.direction?1:next.ratio};
     if(!next.direction)return;
     const candidates=routes.filter(route=>route.direction===next.direction);
-    if(candidates.length===1)followLayerRoute(candidates[0]!.node,next.direction,spatialControls.current?.snapshot().zoom);
-    else if(candidates.length>1)setLayerChoices({viewScope:viewScopeId,renderId,direction:next.direction,x:anchor.x,y:anchor.y});
+    const previousDirection=previousLayerVisit&&previousLayerVisit.viewScope===viewScopeId?previousLayerVisit.direction:undefined;
+    const action=resolveLayerZoomAction(next.direction,candidates.length,previousDirection);
+    if(action==='route')followLayerRoute(candidates[0]!.node,next.direction,spatialControls.current?.snapshot().zoom);
+    else if(action==='choices')setLayerChoices({viewScope:viewScopeId,renderId,direction:next.direction,x:anchor.x,y:anchor.y});
+    else if(action==='return')returnToPreviousLayerVisit();
   }
   function routeContextIds(sourceRenderId:string|undefined){
     const ids=new Set<string>();
@@ -2431,6 +2434,9 @@ function App(){
     setFocusContextRenderIds(undefined);
     setRouteReveal(undefined);
     layerZoomIntent.current=undefined;
+    // A non-route layer switch (search / layer dock) ends the current route, so an earlier
+    // enter-visit can never be replayed from an unrelated layer.
+    setLayerVisits(previous=>previous.filter(visit=>visit.viewScope!==viewScopeId));
   }
   function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number){
     if(!canTravelLayer()||!viewScopeId||!snapshot?.records.has(node.entityId)||pendingLayerFocus.current||pendingLayerReturn.current)return;
@@ -2438,12 +2444,13 @@ function App(){
     const camera=spatial?{mode:'3d' as const,state:spatial.snapshot().camera}:undefined;
     if(!camera){setNotice('画布正在准备，请稍后继续。');return;}
     const sourceRenderId=selectedNodeDisplay?.renderId;
-    const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:sourceRenderId,layerId:authoringLayer?.id??'',camera,
+    const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:sourceRenderId,layerId:authoringLayer?.id??'',direction,camera,
       selection:canvasSelectionRef.current,searchPicked,revealedLayerId:revealedRouteLayer};
     layerZoomIntent.current=undefined;
     setLayerChoices(undefined);
     setLayerVisits(previous=>[...previous.filter(visit=>visit.viewScope===viewScopeId),current]);
-    pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,nodeDisplayId:node.id,direction,zoom:requestedZoom};
+    pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,nodeDisplayId:node.id,direction,zoom:requestedZoom,
+      anchor:sourceRenderId?spatial?.screenAnchorForDisplay(sourceRenderId):undefined};
     pendingAuthoringLayerFocus.current=undefined;
     skipAuthoringFocus.current=true;
     setFocusContextRenderIds(routeContextIds(sourceRenderId));
@@ -2487,7 +2494,7 @@ function App(){
     if(!target?.entityId)return;
     const requested=pending.zoom??zoom*(pending.direction==='enter'?LAYER_ZOOM_STEP:1/LAYER_ZOOM_STEP);
     const nextZoom=Math.max(.02,Math.min(40,requested));
-    if(!spatialReady||!spatialControls.current?.locate(target.entityId,target.renderId,nextZoom))return;
+    if(!spatialReady||!spatialControls.current?.locate(target.entityId,target.renderId,nextZoom,{instant:true,anchor:pending.anchor}))return;
     pendingLayerFocus.current=undefined;
     layerZoomAnchor.current={viewScope:pending.viewScope,renderId:target.renderId,scale:nextZoom};
     setSelected(target.entityId);setSelectedNodeRenderId(target.renderId);
@@ -2730,6 +2737,10 @@ function App(){
         });return;
       }
     }
+    // A manual layer switch ends the current route so an earlier enter-visit cannot be replayed from
+    // the new layer; same-layer re-selection above keeps the return-path intact, and a cancelled or
+    // blocked literature-draft prompt above returns before this line invalidates it.
+    setLayerVisits(previous=>previous.filter(visit=>visit.viewScope!==viewScopeId));
     if(!canvasLinkMode)invalidateRelationChoice();
     if(authoringLayer)layerSelectionCache.current.set(JSON.stringify([viewScopeId,authoringLayer.id]),{
       recordId:selected,renderId:selectedNodeRenderId,selection:structuredClone(canvasSelectionRef.current),searchPicked:[...searchPicked],
