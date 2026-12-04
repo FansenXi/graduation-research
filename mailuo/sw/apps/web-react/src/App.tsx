@@ -42,7 +42,7 @@ import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelatio
 import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas';
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
 import {advanceLayerZoomIntent,canUseLayerNavigation,type LayerWorkspaceMode} from './layer-input-mode';
-import {selectWheelRoute} from './wheel-route';
+import {selectWheelRoute,isReciprocalReturn} from './wheel-route';
 import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
@@ -87,7 +87,7 @@ type Point={x:number;y:number};
 type CanvasDragSession={start:Point;nodeDisplayIds:string[];renderIds:string[];baseByDisplay:Map<string,Point>;baseByRender:Map<string,Point>;
   workspaceToken:string;delta:Point};
 type LayerVisit={viewScope:string;recordId:string;renderId?:string;layerId:string;direction:'enter'|'exit';selection:CanvasSelectionItem[];searchPicked:string[];camera:
-  {mode:'3d';state:SpatialCameraSnapshot};revealedLayerId?:string};
+  {mode:'3d';state:SpatialCameraSnapshot};revealedLayerId?:string;sourceDisplayId?:string;landingDisplayId?:string};
 const LAYER_ZOOM_STEP=1.45;
 type LayerCamera={mode:'3d';state:SpatialCameraSnapshot};
 type ContextVisit={sectionId:string;recordId:string;scope?:string;renderId?:string;selection?:CanvasSelectionItem[];camera?:SpatialCameraSnapshot};
@@ -381,7 +381,7 @@ function App(){
   const layerSelectionCache=useRef(new Map<string,{recordId:string;renderId?:string;selection:CanvasSelectionItem[];searchPicked:string[]}>());
   const skipAuthoringFocus=useRef(false);
   const pendingAuthoringLayerFocus=useRef<PendingAuthoringLayerFocus|undefined>(undefined);
-  const pendingLayerFocus=useRef<{viewScope:string;layerId:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number;anchor?:{x:number;y:number}}|undefined>(undefined);
+  const pendingLayerFocus=useRef<{viewScope:string;layerId:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number;anchor?:{x:number;y:number};restoreCamera?:LayerCamera}|undefined>(undefined);
   const pendingLayerReturn=useRef<LayerVisit|undefined>(undefined);
   const layerZoomIntent=useRef<{viewScope:string;renderId:string;ratio:number}|undefined>(undefined);
   const [layerChoices,setLayerChoices]=useState<{viewScope:string;renderId:string;direction:'enter'|'exit';layerId:string;optionIds:string[];x:number;y:number}>();
@@ -2378,9 +2378,7 @@ function App(){
   function resolveWheelRoute(direction:'enter'|'exit'){
     if(!authoredConfig)return {kind:'none'} as const;
     const candidates=routes.filter(route=>route.direction===direction);
-    const visit=previousLayerVisit;
-    const hasUsableReturn=direction==='exit'&&!!visit&&visit.viewScope===viewScopeId&&visit.direction==='enter'&&!!visit.layerId;
-    return selectWheelRoute({layers:authoredConfig.layers,direction,candidates,hasUsableReturn});
+    return selectWheelRoute({layers:authoredConfig.layers,direction,candidates});
   }
   function handleSpatialLayerZoomInput(factor:number,anchor:{x:number;y:number}){
     if(!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||
@@ -2392,9 +2390,8 @@ function App(){
     layerZoomIntent.current={viewScope:viewScopeId,renderId,ratio:next.direction?1:next.ratio};
     if(!next.direction)return;
     const selection=resolveWheelRoute(next.direction);
-    if(selection.kind==='direct')followLayerRoute(selection.option.node,next.direction,spatialControls.current?.snapshot().zoom);
+    if(selection.kind==='direct')followWheelRoute(selection.option.node,next.direction,spatialControls.current?.snapshot().zoom);
     else if(selection.kind==='choices')setLayerChoices({viewScope:viewScopeId,renderId,direction:next.direction,layerId:selection.layerId,optionIds:selection.options.map(option=>JSON.stringify([option.route.id,option.direction])),x:anchor.x,y:anchor.y});
-    else if(selection.kind==='return')returnToPreviousLayerVisit();
   }
   function routeContextIds(sourceRenderId:string|undefined){
     const ids=new Set<string>();
@@ -2422,19 +2419,27 @@ function App(){
     // enter-visit can never be replayed from an unrelated layer.
     setLayerVisits(previous=>previous.filter(visit=>visit.viewScope!==viewScopeId));
   }
-  function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number){
+  function followWheelRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number){
+    // Every wheel destination pushes its departure via followLayerRoute; a reciprocal
+    // return additionally restores the saved camera. Only Back may pop via returnToPreviousLayerVisit.
+    const reciprocal=isReciprocalReturn({viewScope:viewScopeId??'',direction,sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,
+      destinationDisplayId:node.id,visit:previousLayerVisit});
+    followLayerRoute(node,direction,requestedZoom,reciprocal?previousLayerVisit?.camera:undefined);
+  }
+  function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number,restoreCamera?:LayerCamera){
     if(!canTravelLayer()||!viewScopeId||!snapshot?.records.has(node.entityId)||pendingLayerFocus.current||pendingLayerReturn.current)return;
     const spatial=spatialControls.current;
     const camera=spatial?{mode:'3d' as const,state:spatial.snapshot().camera}:undefined;
     if(!camera){setNotice('画布正在准备，请稍后继续。');return;}
     const sourceRenderId=selectedNodeDisplay?.renderId;
     const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:sourceRenderId,layerId:authoringLayer?.id??'',direction,camera,
-      selection:canvasSelectionRef.current,searchPicked,revealedLayerId:revealedRouteLayer};
+      selection:canvasSelectionRef.current,searchPicked,revealedLayerId:revealedRouteLayer,
+      sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,landingDisplayId:node.id};
     layerZoomIntent.current=undefined;
     setLayerChoices(undefined);
     setLayerVisits(previous=>[...previous.filter(visit=>visit.viewScope===viewScopeId),current]);
     pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,nodeDisplayId:node.id,direction,zoom:requestedZoom,
-      anchor:sourceRenderId?spatial?.screenAnchorForDisplay(sourceRenderId):undefined};
+      anchor:sourceRenderId?spatial?.screenAnchorForDisplay(sourceRenderId):undefined,restoreCamera};
     pendingAuthoringLayerFocus.current=undefined;
     skipAuthoringFocus.current=true;
     setFocusContextRenderIds(routeContextIds(sourceRenderId));
@@ -2474,9 +2479,14 @@ function App(){
     if(!pending||routeReveal?.layerId!==pending.layerId)return;
     const target=authoredCanvas.scene?.graph.nodes.find(node=>'nodeDisplayId' in node&&node.nodeDisplayId===pending.nodeDisplayId);
     if(!target?.entityId)return;
-    const requested=pending.zoom??zoom*(pending.direction==='enter'?LAYER_ZOOM_STEP:1/LAYER_ZOOM_STEP);
-    const nextZoom=Math.max(.02,Math.min(40,requested));
-    if(!spatialReady||!spatialControls.current?.locate(target.entityId,target.renderId,nextZoom,{instant:true,anchor:pending.anchor}))return;
+    if(!spatialReady||!spatialControls.current)return;
+    if(pending.restoreCamera){
+      spatialControls.current.restoreCamera(pending.restoreCamera.state);
+    }else{
+      const requested=pending.zoom??zoom*(pending.direction==='enter'?LAYER_ZOOM_STEP:1/LAYER_ZOOM_STEP);
+      const nextZoom=Math.max(.02,Math.min(40,requested));
+      if(!spatialControls.current.locate(target.entityId,target.renderId,nextZoom,{instant:true,anchor:pending.anchor}))return;
+    }
     pendingLayerFocus.current=undefined;
     setSelected(target.entityId);setSelectedNodeRenderId(target.renderId);
     const selection=[{recordId:target.entityId,renderId:target.renderId,nodeDisplayId:pending.nodeDisplayId}];
@@ -4019,7 +4029,7 @@ function App(){
           onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();dismissLayerChoices();}}}>
           <strong>在「{layerName(layerChoices.layerId)}」中选择落点</strong>
           {layerChoices.optionIds.map(id=>{const option=routeOptionById.get(id);return option?<button type="button" key={option.id}
-            onClick={()=>followLayerRoute(option.node,option.direction)}>{option.label.replace(/^(进入|缩回到) /,'前往 ')}</button>:null;})}
+            onClick={()=>followWheelRoute(option.node,option.direction)}>{option.label.replace(/^(进入|缩回到) /,'前往 ')}</button>:null;})}
           <button type="button" onClick={dismissLayerChoices}>取消</button>
         </div>}
       {spatialProjectionPending&&<div className="spatial-loading" role={versionedCanvas.error?'alert':'status'}>{versionedCanvas.error?'图层布局未完成：'+versionedCanvas.error:'正在更新三维画布…'}</div>}
