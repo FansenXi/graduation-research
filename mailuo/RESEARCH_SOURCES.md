@@ -1,5 +1,9 @@
 # 研究资料
 
+《原理》的两项勘误可以在同一页原信上交叉核对。1686 年 10 月 18 日，牛顿在致哈雷信的首段给出 GK 的改法，感谢收信人提醒，又说明随信寄去修订的附注开头和第 63 图。同页后段另列 Paget 留意到的四处勘误，逐项指向印张第 6、8、14、18 页。两件事的横向联系是牛顿在同一封付印通信中分别处理了它们。原件藏于伦敦皇家学会，档号 EL/N1/58，位置 f. 58r。[原信转录](https://www.newtonproject.ox.ac.uk/view/texts/normalized/NATP00328)
+
+光学争论可核对牛顿 1672 年 4 月 13 日致出版者的答复。文首复述帕尔迪斯对太阳光入射角的异议，再说明实验如何布置棱镜。星表工作可核对弗拉姆斯蒂德未刊序言 f. 90，他在这里说明请赖利、克罗斯思韦特分别计算新观测恒星的位置。两份材料均依据有署名的当事人叙述。[牛顿的光学答复](https://www.newtonproject.ox.ac.uk/view/texts/diplomatic/NATP00013) · [弗拉姆斯蒂德的序言](https://www.newtonproject.ox.ac.uk/view/texts/normalized/OTHE00033)
+
 牛顿案例把哈雷在《彗星概要》中提出的回归预言与后来看到彗星的事件分开登记。1705 年著作的馆藏说明用于核对哈雷比较的历次出现及其预言；NASA 年表用于核对帕利奇在 1758 年 12 月 25 日的观测。两份资料对预计回归年份的表述有差异，项目分别说明了各自支持的内容。[俄克拉何马大学《彗星概要》展品说明](https://galileo.ou.edu/exhibits/synopsis-cometary-astronomy-philosophical-transactions-royal-society-london.html) · [NASA 天文年表](https://heasarc.gsfc.nasa.gov/docs/heasarc/headates/1700.html)
 
 牛顿案例的材料路线可以交叉核对书信和当事人的回忆。哈雷在 1686 年 5 月 22 日的信中向牛顿交代第一卷的呈交流程。弗拉姆斯蒂德在未刊序言 ff. 74–75 回忆自己提供的彗星视路径和初版《原理》中的轨道图。f. 87r 处的 1710 年巡视令由转录版编者据 Baily 1835 年刊本补入。[哈雷信件刊本](https://rcin.org.pl/Content/235304/6087.pdf#page=168) · [弗拉姆斯蒂德未刊序言及编者说明](https://www.newtonproject.ox.ac.uk/view/texts/normalized/OTHE00033)
