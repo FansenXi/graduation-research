@@ -1,5 +1,7 @@
 # 研究资料
 
+牛顿案例把哈雷在《彗星概要》中提出的回归预言与后来看到彗星的事件分开登记。1705 年著作的馆藏说明用于核对哈雷比较的历次出现及其预言；NASA 年表用于核对帕利奇在 1758 年 12 月 25 日的观测。两份资料对预计回归年份的表述有差异，项目分别说明了各自支持的内容。[俄克拉何马大学《彗星概要》展品说明](https://galileo.ou.edu/exhibits/synopsis-cometary-astronomy-philosophical-transactions-royal-society-london.html) · [NASA 天文年表](https://heasarc.gsfc.nasa.gov/docs/heasarc/headates/1700.html)
+
 牛顿案例的材料路线可以交叉核对书信和当事人的回忆。哈雷在 1686 年 5 月 22 日的信中向牛顿交代第一卷的呈交流程。弗拉姆斯蒂德在未刊序言 ff. 74–75 回忆自己提供的彗星视路径和初版《原理》中的轨道图。f. 87r 处的 1710 年巡视令由转录版编者据 Baily 1835 年刊本补入。[哈雷信件刊本](https://rcin.org.pl/Content/235304/6087.pdf#page=168) · [弗拉姆斯蒂德未刊序言及编者说明](https://www.newtonproject.ox.ac.uk/view/texts/normalized/OTHE00033)
 
 牛顿时代的科学协作案例采用皇家学会档案、牛顿项目的书信和手稿转录，以及图书馆与博物馆的馆藏说明。每项材料在项目内按具体人物、关系或作品登记，包括《原理》付印手稿 MS/69、弗拉姆斯蒂德的未刊序言和亨特编制的矿物清单 RB/2/31/1。[案例与原始资料入口](案例项目/牛顿时代的科学协作/README.md)
