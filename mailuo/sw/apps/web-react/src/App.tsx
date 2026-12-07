@@ -42,7 +42,7 @@ import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelatio
 import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas';
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
 import {advanceLayerZoomIntent,canUseLayerNavigation,type LayerWorkspaceMode} from './layer-input-mode';
-import {selectWheelRoute,isReciprocalReturn} from './wheel-route';
+import {isReciprocalReturn} from './wheel-route';
 import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
@@ -62,7 +62,7 @@ import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/s
 import {type RelationLineHit} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerDestinations,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {planPreviewReading,readingContextOf} from './preview-reading';
 import {isSubmitEnter} from './keyboard-submit';
@@ -1145,10 +1145,17 @@ function App(){
   // planning from it makes the target's direct correspondences and neighbouring complete layers
   // enter the projection before the camera frames them.
   const pendingReadingFocus=pendingLayerFocus.current&&pendingLayerFocus.current.viewScope===viewScopeId?pendingLayerFocus.current:undefined;
+  const readingRoutes=useMemo(()=>{
+    const nodeDisplayId=pendingReadingFocus?.nodeDisplayId??readingSelectedDisplay?.id;
+    if(!authoredConfig||!ws||!wsSnapshot||!nodeDisplayId)return [];
+    return authoredReadingRoutes({config:authoredConfig,viewId:ws.view.id,nodeDisplayId,graph:wsSnapshot,
+      schema:ws.editor.schema,allowIncompleteRelations:true});
+  },[authoredConfig,ws,wsSnapshot,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId]);
   const previewReadingPlan=useMemo(()=>authoredConfig?planPreviewReading({config:authoredConfig,viewId:ws?.view.id??'',
+    routes:readingRoutes,
     selectedDisplayId:previewReading&&previewReading.viewScope===viewScopeId?(pendingReadingFocus?.nodeDisplayId??readingSelectedDisplay?.id):undefined,
     enteredLayerId:previewReading&&previewReading.viewScope===viewScopeId?(pendingReadingFocus?.layerId??(previewReading.entered?previewReading.layerId:undefined)):undefined}):undefined,
-    [authoredConfig,ws?.view.id,previewReading,viewScopeId,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId,pendingReadingFocus?.layerId]);
+    [authoredConfig,ws?.view.id,previewReading,viewScopeId,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId,pendingReadingFocus?.layerId,readingRoutes]);
   // In the preview the plan's complete layers (reading layer, author-order neighbours and every
   // correspondence layer) replace the selection-driven temporary reveal; outside it the author's
   // saved visibility and explicit temporary reveals stay untouched.
@@ -2351,12 +2358,12 @@ function App(){
     'nodeDisplayId' in node&&node.entityId===selected?[node]:[])??[];
   const selectedNodeDisplay=authoredSelection.find(node=>node.renderId===selectedNodeRenderId)??
     (authoredSelection.length===1?authoredSelection[0]:undefined);
-  const routes=authoredConfig&&selectedNodeDisplay&&!reveal?(['enter','exit'] as const).flatMap(direction=>
-    authoredLayerDestinations(authoredConfig,selectedNodeDisplay.nodeDisplayId,direction)
-      .flatMap(destination=>snapshot?.records.has(destination.node.entityId)?[{...destination,direction}]:[])):[];
+  const routes=authoredConfig&&ws&&snapshot&&selectedNodeDisplay&&!reveal
+    ?authoredReadingRoutes({config:authoredConfig,viewId:ws.view.id,nodeDisplayId:selectedNodeDisplay.nodeDisplayId,
+      graph:snapshot,schema:ws.editor.schema,allowIncompleteRelations:true}):[];
   const routeOptions=disambiguateOptions(routes.map(item=>{
     const name=authoredNodeDisplayName(item.node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名记录');
-    return {...item,id:JSON.stringify([item.route.id,item.direction]),label:`${item.direction==='enter'?'进入':'缩回到'} ${item.layer.name} · ${name}`};
+    return {...item,id:JSON.stringify([item.node.id,item.direction]),label:`${item.direction==='enter'?'进入':'缩回到'} ${item.layer.name} · ${name}`};
   }));
   const previousLayerVisit=layerVisits.at(-1);
   const showLayerReturn=!!previousLayerVisit&&previousLayerVisit.viewScope===viewScopeId&&!reveal;
@@ -2372,9 +2379,11 @@ function App(){
       !historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!writingWorkspace.current&&!livePendingRef.current;
   }
   function resolveWheelRoute(direction:'enter'|'exit'){
-    if(!authoredConfig)return {kind:'none'} as const;
-    const candidates=routes.filter(route=>route.direction===direction);
-    return selectWheelRoute({layers:authoredConfig.layers,direction,candidates});
+    if(!authoredConfig||!selectedNodeDisplay)return {kind:'none'} as const;
+    const index=authoredConfig.layers.findIndex(layer=>layer.id===selectedNodeDisplay.layerId);
+    const neighbour=index<0?undefined:authoredConfig.layers[index+(direction==='enter'?1:-1)];
+    const option=neighbour&&routes.find(route=>route.direction===direction&&route.layer.id===neighbour.id);
+    return option?{kind:'direct',direction,layerId:option.layer.id,option} as const:{kind:'none'} as const;
   }
   function handleSpatialLayerZoomInput(factor:number){
     if(!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||
@@ -2534,8 +2543,10 @@ function App(){
         const base=authoredConfig.layers.findIndex(layer=>layer.id===pending.layerId);
         if(base<0)return undefined;
         const ids=new Set<string>([target.renderId]);
-        for(const direction of ['enter','exit'] as const){
-          for(const destination of authoredLayerDestinations(authoredConfig,pending.nodeDisplayId,direction)){
+        if(ws&&snapshot){
+          const destinations=authoredReadingRoutes({config:authoredConfig,viewId:ws.view.id,
+            nodeDisplayId:pending.nodeDisplayId,graph:snapshot,schema:ws.editor.schema,allowIncompleteRelations:true});
+          for(const destination of destinations){
             const index=authoredConfig.layers.findIndex(layer=>layer.id===destination.layer.id);
             if(Math.abs(index-base)!==1)continue;
             const display=authoredCanvas.scene?.graph.nodes.find(node=>'nodeDisplayId' in node&&node.nodeDisplayId===destination.node.id);
@@ -4252,8 +4263,23 @@ function App(){
                   if(!options.length)return null;
                   return <div key={direction} role="group" aria-label={direction==='enter'?'深入':'上溯'}>
                     <span aria-hidden="true">{direction==='enter'?'深入':'上溯'}</span>
-                    {options.map(({id,node,label})=><button type="button" key={id} className="zoom-chip"
-                      onClick={()=>followLayerRoute(node,direction)}>{label.replace(/^(进入|缩回到) /,'前往 ')}</button>)}
+                    {options.map(({id,node,label,relations})=><div key={id}>
+                      <button type="button" className="zoom-chip"
+                        onClick={()=>followLayerRoute(node,direction)}>{label.replace(/^(进入|缩回到) /,'前往 ')}</button>
+                      {relations.map(relation=>{
+                        const summary=referenceText(relation.relation.fields.name)||referenceText(relation.relation.fields.description);
+                        const roles=[...relation.from.branches,...relation.to.branches]
+                          .map(branch=>nameOfRole(relation.relation.id,branch.role)).join('、');
+                        const name=relationName(relation.relation.id);
+                        const branch=relation.from.branches[0];
+                        const renderId=branch?JSON.stringify(['relation-branch',ws!.view.id,relation.relationDisplayId,branch.branchId]):undefined;
+                        return <button type="button" className="zoom-chip"
+                          key={JSON.stringify([relation.relationDisplayId,relation.relation.id])}
+                          onClick={()=>openRelationLine(relation.relation.id,renderId)}>
+                          查看关系：{[name,summary&&summary!==name?summary:undefined,roles].filter(Boolean).join(' · ')}
+                        </button>;
+                      })}
+                    </div>)}
                   </div>;
                 })}
                 {showLayerReturn&&<button type="button" className="zoom-chip" onClick={returnToPreviousLayerVisit}>返回上一视点</button>}

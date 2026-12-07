@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
+import {authoredLayerDestinations} from '../../dist/view-engine/src/index.js';
 const bundle=await build({entryPoints:[new URL('../../apps/web-react/src/preview-reading.ts',import.meta.url).pathname.replace(/^\/(\w:)/,'$1')],
   bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
 const {planPreviewReading,readingContextOf,nodeDisplayRenderId}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
@@ -10,7 +11,12 @@ const layer=(id,visible=true)=>({id,name:id,visible});
 const display=(id,layerId,entityId=id)=>({id,entityId,layerId});
 const transition=(id,upper,lower)=>({id,upperNodeDisplayId:upper,lowerNodeDisplayId:lower});
 const renderId=displayId=>nodeDisplayRenderId(viewId,displayId);
-const plan=(config,selectedDisplayId,enteredLayerId)=>planPreviewReading({config,viewId,selectedDisplayId,enteredLayerId});
+const plan=(config,selectedDisplayId,enteredLayerId)=>{
+  const routes=selectedDisplayId?(['enter','exit'].flatMap(direction=>
+    authoredLayerDestinations(config,selectedDisplayId,direction).map(({node,layer,route})=>
+      ({node,layer,direction,mappingIds:[route.id],relations:[]})))):[];
+  return planPreviewReading({config,viewId,selectedDisplayId,enteredLayerId,routes});
+};
 
 // layer:closed is author-hidden, node:start and node:newton-optics are two concrete displays of
 // the same record in different layers, node:principia / node:principia-2 share a record and layer.

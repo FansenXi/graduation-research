@@ -161,6 +161,7 @@ export interface ReadingContext {
   layerId:string;
   subjectRenderId?:string|undefined;
   targetRenderIds:ReadonlySet<string>;
+  mappingRenderIds?:ReadonlySet<string>;
 }
 
 export interface SpatialSceneProps {

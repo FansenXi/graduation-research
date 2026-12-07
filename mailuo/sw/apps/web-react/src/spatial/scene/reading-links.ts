@@ -33,7 +33,7 @@ function clamp01(value:number):number{return value<0?0:value>1?1:value;}
 
 /** Buffer room for one link per direct target; there is no fixed link cap. */
 export function readingLinkCapacity(context:ReadingContext|undefined):number{
-  return Math.max(1,context?.targetRenderIds.size??0);
+  return Math.max(1,(context?.mappingRenderIds??context?.targetRenderIds)?.size??0);
 }
 
 /**
@@ -51,7 +51,7 @@ export function readingLinkSegments(
   const subject=frames.get(subjectId);
   if(!subject||!subject.visible)return[];
   const segments:ReadingLinkSegment[]=[];
-  for(const targetId of context.targetRenderIds){
+  for(const targetId of context.mappingRenderIds??context.targetRenderIds){
     if(targetId===subjectId)continue;
     const target=frames.get(targetId);
     if(!target||!target.visible)continue;
