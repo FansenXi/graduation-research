@@ -3,6 +3,7 @@ import {decodeProject} from '../../../packages/project-files/src/index.js';
 import type {ProjectService,ProjectCheckpointInfo,ProjectCheckpointPreview} from './project-service';
 import {isSubmitEnter} from './keyboard-submit';
 import {checkpointLabel} from './checkpoint-label';
+import {useDismissiblePopup} from './use-dismissible-popup';
 
 const labels:Record<string,string>={
   id:'工作区标识',schema:'类型',records:'记录',relations:'关系',sources:'来源',views:'视图',contexts:'研究语境',
@@ -41,10 +42,12 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
   disabledRef.current=disabled;
   const initialConsumed=useRef(false);
   const upload=useRef<HTMLInputElement>(null);
+  const anchor=useRef<HTMLButtonElement>(null);
 
+  const popup=useDismissiblePopup<HTMLElement>(open&&!disabled,()=>{cancelPreview();setOpen(false);},anchor);
   useEffect(()=>()=>{generation.current++;},[]);
   useEffect(()=>{
-    if(disabled)cancelPreview();
+    if(disabled){cancelPreview();setOpen(false);}
     else if(initialCheckpoint!==undefined&&!initialConsumed.current){
       initialConsumed.current=true;onInitialCheckpointConsumed?.();void loadPreview(initialCheckpoint);
     }
@@ -95,11 +98,12 @@ export function LocalCheckpointMenu({disabled,service,initialCheckpoint,onInitia
     });
   }
   return <div className="checkpoint-menu">
-    <button type="button" disabled={disabled} aria-expanded={open&&!disabled} onClick={()=>{
+    <button ref={anchor} type="button" disabled={disabled} aria-expanded={open&&!disabled} onClick={()=>{
       if(open){cancelPreview();setOpen(false);}
       else{setOpen(true);void run(refresh);}
     }}>版本快照</button>
-    {open&&!disabled&&<section className="checkpoint-popup" aria-label="版本快照">
+    {open&&!disabled&&<section className="checkpoint-popup" aria-label="版本快照" ref={popup}>
+      <header className="popup-head"><strong>版本快照</strong><button type="button" className="popup-close" aria-label="关闭版本快照" onClick={()=>{cancelPreview();setOpen(false);}}>×</button></header>
       <label className="field">快照名称<input disabled={disabled||busy} value={name} onCompositionStart={()=>{nameComposing.current=true;}} onCompositionEnd={()=>{nameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,nameComposing.current)&&!disabled&&!busy&&name.trim()){event.preventDefault();event.stopPropagation();saveName();}}} onChange={event=>setName(event.target.value)}/></label>
       <button type="button" disabled={disabled||busy||!name.trim()} onClick={saveName}>保存命名快照</button>
       <button type="button" disabled={disabled||busy} onClick={()=>upload.current?.click()}>导入快照</button>

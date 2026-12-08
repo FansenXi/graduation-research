@@ -88,7 +88,7 @@ test('legacy V2 unknown depth stays opaque and new layers require an explicit co
   const before=structuredClone(legacy),ws=await workspace.parseWorkspace(JSON.stringify(legacy));
   const snapshot=await workspace.captureWorkspaceProjection(ws);assert.equal(snapshot.formatVersion,'0.5.2');
   const prepared=await prepareAuthoredSpatial({view:snapshot.view,snapshot:snapshot.graph});
-  assert.deepEqual(composePreparedAuthoredSpatial(prepared,{useAuthoredLayerDepth:snapshot.formatVersion==='0.5.3'}).projection.layers.map(item=>item.depth),[0,0]);
+  assert.deepEqual(composePreparedAuthoredSpatial(prepared,{useAuthoredLayerDepth:snapshot.formatVersion==='0.5.3'}).projection.layers.map(item=>item.depth),[0,-5.5]);
   assert.throws(()=>workspace.planNewWorkspaceLayer(ws,{id:'layer:new',name:'新层',visible:true}),/V3|0\.5\.3/);
   await assert.rejects(workspace.createV3WorkspaceCopy(ws,'workspace:copy'),/depth.*occupied|occupied.*depth/i);
   assert.deepEqual(legacy,before);

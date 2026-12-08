@@ -53,7 +53,8 @@ test('unset depths retain zero, and layer order and visibility do not change sup
   assert.deepEqual(record(after,'node:a:letters').position,record(full,'node:a:letters').position);
   assert.deepEqual(record(after,'node:b:letters').position,record(full,'node:b:letters').position);
   assert.equal(after.projection.layers.find(layer=>layer.id==='layer:people').depth,0);
-  assert.ok(composePreparedAuthoredSpatial(sample.prepared).projection.layers.every(layer=>layer.depth===0));
+  // With no explicit depth signal at all, depth derives deterministically from author order.
+  assert.deepEqual(composePreparedAuthoredSpatial(sample.prepared).projection.layers.map(layer=>layer.depth),[0,-5.5,-11]);
 });
 
 test('unknown layers and non-finite depths fail predictably',async()=>{

@@ -1,11 +1,20 @@
 import {useEffect,useMemo,useState} from 'react';
 import type {GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,type PreparedAuthoredSpatial} from '../../../packages/spatial-engine/src/index.js';
+import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,type AuthoredSpatialResult,type PreparedAuthoredSpatial} from '../../../packages/spatial-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import type {PresentationConfig} from './presentation';
 import {captureWorkspaceProjection,type Workspace} from './workspace.js';
 
 type LayoutState={scope:string;prepared?:PreparedAuthoredSpatial;error?:string};
+/** The `authored` variant of a composed scene (the only variant these hooks surface). */
+export type AuthoredScene=Extract<AuthoredSpatialResult,{status:'authored'}>;
+
+// The per-layer world transform is stable by construction: a layer's scale/origin come from its
+// persisted `mailuoLayerSpace` when present, otherwise from an adaptive normalization of its content
+// extent, and only the layer *depth* varies separately (explicit authored depth, or the fixed
+// author-order spacing). Once the space is persisted (on the first layout edit) it never depends on
+// node positions, selection, the wheel or the window, so moving one display never rescales or
+// recentres its layer, and reopening the same view reproduces the same world positions.
 
 export function useAuthoredCanvas(
   scope:string|undefined,view:ViewDefinition|undefined,snapshot:GraphSnapshot|undefined,
@@ -64,10 +73,12 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     const inspection=inspectAuthoredDisplay(current.projection.view);
     if(inspection.status!=='authored')return;
     const config=inspection.config;
+    const isV3=current.projection.formatVersion==='0.5.3';
     const result=composePreparedAuthoredSpatial(current.prepared,{selectedId,
-      useAuthoredLayerDepth:current.projection.formatVersion==='0.5.3',
+      useAuthoredLayerDepth:isV3,useAuthoredLayerSpace:isV3,
       sessionHiddenLayerIds:new Set(config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId&&!selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
-      sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id))});
+      sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
+    });
     return result.status==='authored'?result:undefined;
   },[current,selectedId,revealLayerId,selectedLayerIds]);
   return {scene,error:current?.error};

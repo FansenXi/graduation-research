@@ -18,7 +18,7 @@ export interface CrossScaleAnchor {
 }
 
 export interface SpatialStrata {id:string;label?:string;types:string[];offsetY:number;/** Depth offset of this category sub-layer inside the detail layer. */offsetZ?:number;}
-export interface SpatialLayer {id:string;label?:string;semanticLevel:string;depth:number;localScale:number;strata?:SpatialStrata[];}
+export interface SpatialLayer {id:string;label?:string;semanticLevel:string;depth:number;localScale:number;strata?:SpatialStrata[];/** World XY offset of the layer's local origin. */origin?:{x:number;y:number};}
 export interface SpatialConfig {version:number;unitScale:number;layers:SpatialLayer[];groups?:MesoGroupConfig[];anchorEmphasis?:number;contextOpacity?:number;layerBands?:{mesoStart:number;mesoFull:number};}
 
 export interface NodeVisualRule {shape?:'record'|'aggregate';tone?:string;size?:number;}
@@ -59,7 +59,7 @@ export interface SpatialEdge {
   priority:number;
 }
 
-export interface SpatialLayerState {id:string;label?:string;depth:number;weightTarget:number;semanticLevel:string;}
+export interface SpatialLayerState {id:string;label?:string;depth:number;weightTarget:number;semanticLevel:string;/** Author-derived world scale for this layer's local→world mapping. */localScale?:number;/** Author-derived world XY origin for this layer's local→world mapping. */origin?:{x:number;y:number};/** Author-derived world-space diagonal of this layer's content (0 for an empty layer). */worldExtent?:number;}
 /** Visible vertical connector between stacked semantic layers (view-only guide). */
 /** Vertical mapping guide. `requiresLayer` binds its visibility to the layer it is explaining, so a
  *  guide can never float in empty space while its target layer is hidden. */

@@ -21,7 +21,7 @@ test('legacy depths stay opaque and cannot be authored by either command or gene
   const old=v2(),before=clone(old);layer(old).mailuoLayerDepth=marker(-8,{vendor:{keep:true}});
   const oldWithField=clone(old),decoded=await io.decodeWorkspaceV2(JSON.stringify(old));
   const prepared=await prepareAuthoredSpatial({view:old.views[0],snapshot:decoded.editor.snapshot});
-  assert.deepEqual(composePreparedAuthoredSpatial(prepared).projection.layers.map(item=>item.depth),[0,0]);
+  assert.deepEqual(composePreparedAuthoredSpatial(prepared).projection.layers.map(item=>item.depth),[0,-5.5],'opaque V2 field is ignored and depth derives from author order');
   assert.deepEqual(composePreparedAuthoredSpatial(prepared,{layerDepths:new Map([['layer:people',-3]])}).projection.layers.map(item=>item.depth),[0,-3]);
   await assert.rejects(prepareAnyWorkspaceBatch(old,depthOp(-4)),/V3|0\.5\.3/i);
   await assert.rejects(io.migrateWorkspaceV2ToV3(old),/depth.*occupied|occupied.*depth/i);
@@ -39,7 +39,7 @@ test('validated V3 depth round trips, follows IDs across reorder and visibility,
   layer(changed).mailuoLayerDepth.vendor={future:['keep']};
   const decoded=await io.decodeWorkspaceV3(JSON.stringify(changed));
   const prepared=await prepareAuthoredSpatial({view:changed.views[0],snapshot:decoded.editor.snapshot});
-  assert.deepEqual(composePreparedAuthoredSpatial(prepared).projection.layers.map(item=>item.depth),[0,0],'unselected policy treats fields as opaque');
+  assert.deepEqual(composePreparedAuthoredSpatial(prepared).projection.layers.map(item=>item.depth),[0,-5.5],'unselected policy treats fields as opaque and derives depth from author order');
   const project=composePreparedAuthoredSpatial(prepared,{useAuthoredLayerDepth:true});
   assert.deepEqual(project.projection.layers.map(item=>[item.id,item.depth]),[['layer:letters',0],['layer:people',-8]]);
   assert.equal(project.projection.nodes.find(item=>item.kind==='aggregate'&&item.displayId==='display:letter:people').position[2],-8);

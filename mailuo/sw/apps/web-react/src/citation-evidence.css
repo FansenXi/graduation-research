@@ -1,15 +1,15 @@
-.citation-evidence { padding: 0 18px 16px; }
-.citation-evidence h3 { margin: 8px 0; font-size: 13px; }
-.citation-evidence .citation { border-top: 1px solid #40505b; padding: 12px 0; font-size: 12px; }
-.citation-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
-.citation-status { color: #e8c98e; }
-.citation-meta { margin: 8px 0; display: grid; gap: 6px; }
-.citation-meta dt { color: #aebac0; }
-.citation-meta dd { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.citation-page { padding: 10px; background: #101a22; white-space: pre-wrap; overflow-wrap: anywhere; }
-.citation-page mark { background: #e8c98e; color: #101a22; }
-.citation-warning { border-inline-start: 2px solid #b39b73; padding-inline-start: 10px; }
-.citation-evidence details { margin-top: 8px; }
-.citation-evidence summary { cursor: pointer; }
-.citation-evidence ul { padding-inline-start: 15px; }
-.citation-snippet { white-space: pre-wrap; overflow-wrap: anywhere; }
+.citation-evidence{padding:0 12px 12px}
+.citation-evidence h3{margin:6px 0;font-size:12px;font-weight:600}
+.citation-evidence .citation{border-top:1px solid var(--ml-line);padding:10px 0;font-size:11px}
+.citation-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.citation-status{color:var(--ml-text-muted)}
+.citation-meta{margin:6px 0;display:grid;gap:5px}
+.citation-meta dt{color:var(--ml-text-muted);font-size:11px}
+.citation-meta dd{margin:2px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.citation-page{padding:8px;background:var(--ml-bg);border:1px solid var(--ml-line);border-radius:var(--ml-radius);white-space:pre-wrap;overflow-wrap:anywhere}
+.citation-page mark{background:var(--ml-accent);color:var(--ml-bg)}
+.citation-warning{border-inline-start:1px solid var(--ml-danger);padding-inline-start:8px}
+.citation-evidence details{margin-top:6px}
+.citation-evidence summary{cursor:pointer}
+.citation-evidence ul{padding-inline-start:14px}
+.citation-snippet{white-space:pre-wrap;overflow-wrap:anywhere}

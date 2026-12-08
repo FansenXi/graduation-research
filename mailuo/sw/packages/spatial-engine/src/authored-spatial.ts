@@ -2,7 +2,8 @@ import type {AuthoredDisplayConfig,AuthoredGraphProjection,ID,ViewDefinition} fr
 import {layoutAuthoredDisplays,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
 import {isDashedRelationStatus,presentationForView,resolveReviewWeight,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
-import {inspectAuthoredDisplay,inspectAuthoredLayerDepths,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
+import {inspectAuthoredDisplay,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
+import {deriveAuthoredLayerPlan,type AuthoredLayerSpace} from './authored-scale.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
 import type {AuthoredSpatialEdge,AuthoredSpatialHub,AuthoredSpatialProjection,AuthoredSpatialRecord,SpatialConfig,SpatialVisuals,Vec3} from './types.js';
 
@@ -24,10 +25,14 @@ export interface AuthoredSpatialOptions extends AuthoredViewProjectionOptions {
   selectedNodeDisplayId?:string;
   focusIds?:readonly ID[];
   semanticZoom?:number;
-  /** Enable only for views from the same validated V3 workspace snapshot. */
+  /** Honor the authored V3 layer depth field; layers without it fall back to depth 0. */
   useAuthoredLayerDepth?:boolean;
-  /** Explicit session overrides in world units; missing entries retain saved depth or 0. */
+  /** Explicit per-layer world depth override; layers not listed fall back to 0. */
   layerDepths?:ReadonlyMap<string,number>;
+  /** Honor the persisted per-layer scale/origin (mailuoLayerSpace); layers without it derive adaptively. */
+  useAuthoredLayerSpace?:boolean;
+  /** Explicit per-layer scale/origin override; layers not listed derive adaptively. */
+  layerSpaces?:ReadonlyMap<string,AuthoredLayerSpace>;
 }
 export type AuthoredSpatialResult=
   |{status:'absent'}
@@ -58,6 +63,9 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
   const authored=projectAuthoredView(prepared.view,prepared.snapshot,options);
   if(authored.status!=='authored')throw Error('prepared authored view is no longer available');
   const {config,projection:graph,issues}=authored;
+  // Explicit depth signals are honored first; only when neither is present does the plan fall back
+  // to the deterministic author-order depth. This keeps the authored V3 layer depth field and the
+  // runtime `layerDepths` override working while an un-configured view still derives layer distance.
   const savedDepths=options.useAuthoredLayerDepth?inspectAuthoredLayerDepths(config):undefined;
   if(savedDepths?.issues.length)throw Error(`invalid authored layer depth: ${JSON.stringify(savedDepths.issues)}`);
   const layerIds=new Set(config.layers.map(layer=>layer.id));
@@ -68,14 +76,46 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
       if(typeof depth!=='number'||!Number.isFinite(depth))throw Error(`layer depth for ${id} must be finite`);
     }
   }
-  const depthOf=(layerId:string)=>options.layerDepths?.get(layerId)??savedDepths?.depths.get(layerId)??0;
+  const savedSpaces=options.useAuthoredLayerSpace?inspectAuthoredLayerSpaces(config):undefined;
+  if(savedSpaces?.issues.length)throw Error(`invalid authored layer space: ${JSON.stringify(savedSpaces.issues)}`);
+  if(options.layerSpaces!==undefined){
+    if(!options.layerSpaces||typeof options.layerSpaces.entries!=='function')throw Error('layer spaces must be a map');
+    for(const [id,space] of options.layerSpaces){
+      if(!layerIds.has(id))throw Error(`layer space references unknown layer ${id}`);
+      if(typeof space.scale!=='number'||!Number.isFinite(space.scale)||space.scale<=0)throw Error(`layer scale for ${id} must be positive`);
+      if(typeof space.originX!=='number'||!Number.isFinite(space.originX))throw Error(`layer origin x for ${id} must be finite`);
+      if(typeof space.originY!=='number'||!Number.isFinite(space.originY))throw Error(`layer origin y for ${id} must be finite`);
+    }
+  }
+  const depthOf=(layerId:string):number|undefined=>{
+    if(options.layerDepths!==undefined)return options.layerDepths.get(layerId)??0;
+    if(savedDepths!==undefined)return savedDepths.depths.get(layerId)??0;
+    return undefined;
+  };
+  const spaceOf=(layerId:string):AuthoredLayerSpace|undefined=>{
+    if(options.layerSpaces!==undefined)return options.layerSpaces.get(layerId);
+    if(savedSpaces!==undefined)return savedSpaces.spaces.get(layerId);
+    return undefined;
+  };
   const positions=new Map([...prepared.layout.positionsByRenderId].map(([id,point])=>[id,{...point}]));
   const nodePositions=new Map([...prepared.layout.nodePositions].map(([id,point])=>[id,{...point}]));
-  const world=(point:Position,depth=0):Vec3=>[point.x*prepared.unitScale,-point.y*prepared.unitScale,depth];
+  // Stable per-layer mapping: a layer's scale/origin come from its persisted space when present,
+  // otherwise from an adaptive, deterministic normalization of its content extent. Once persisted
+  // (on the first layout edit) they never change, so moving one display never rescales or recentres
+  // its layer; an un-configured view still reproduces the same world on every read and reopen.
+  const plan=deriveAuthoredLayerPlan(prepared.config,prepared.layout,prepared.unitScale,depthOf,spaceOf);
+  const transformOf=(layerId:string)=>{
+    const transform=plan.transforms.get(layerId);
+    return transform??{scale:prepared.unitScale,originX:0,originY:0,depth:0,worldExtent:0};
+  };
+  const world=(point:Position,layerId:string):Vec3=>{
+    const t=transformOf(layerId);
+    return [t.originX+point.x*t.scale,t.originY-point.y*t.scale,t.depth];
+  };
   const positionOf=(id:string,layerId:string):Vec3=>{
     const point=positions.get(id);
     if(!point)throw Error(`missing prepared position ${id}`);
-    return world(point,depthOf(layerId));
+    return world(point,layerId);
   };
   const selected=(nodeDisplayId:string,entityId:string)=>options.selectedNodeDisplayId!==undefined
     ?options.selectedNodeDisplayId===nodeDisplayId:!!options.selectedId&&options.selectedId===entityId;
@@ -107,14 +147,13 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
   });
   const layerVisible=(id:string,visible:boolean)=>(visible||(options.sessionRevealedLayerIds?.has(id)??false))&&
     !(options.sessionHiddenLayerIds?.has(id)??false);
-  const nodeLayers=new Map(config.nodeDisplays.map(node=>[node.id,node.layerId]));
-  const allPoints=[...nodePositions];
-  const center:Vec3=allPoints.length?world({x:allPoints.reduce((sum,[,p])=>sum+p.x,0)/allPoints.length,
-    y:allPoints.reduce((sum,[,p])=>sum+p.y,0)/allPoints.length},
-    allPoints.reduce((sum,[id])=>sum+depthOf(nodeLayers.get(id)??''),0)/allPoints.length):[0,0,0];
   const projection:AuthoredSpatialProjection={nodes,edges,focusIds:[...(options.focusIds??[])],
     transitionMap:Object.fromEntries(nodes.map(node=>[node.renderId,node.renderId])),level:'overview',semanticZoom:options.semanticZoom,
-    layers:config.layers.map(layer=>({id:layer.id,label:layer.name,depth:depthOf(layer.id),weightTarget:layerVisible(layer.id,layer.visible)?1:0,semanticLevel:'overview'})),
-    stems:[],researchCenter:center,detailCenters:{}};
+    layers:config.layers.map(layer=>{
+      const transform=transformOf(layer.id);
+      return {id:layer.id,label:layer.name,depth:transform.depth,weightTarget:layerVisible(layer.id,layer.visible)?1:0,
+        semanticLevel:'overview',localScale:transform.scale,origin:{x:transform.originX,y:transform.originY},worldExtent:transform.worldExtent};
+    }),
+    stems:[],researchCenter:plan.center,detailCenters:{}};
   return {status:'authored',config,graph,projection,positions,nodePositions,unitScale:prepared.unitScale,issues};
 }

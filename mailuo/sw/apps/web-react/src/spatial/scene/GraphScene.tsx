@@ -264,7 +264,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const selectedStyles=selectedRenders?.size?selectedRenders:selectedRender?new Set([selectedRender]):undefined;
     authoredNodeRef.current?.update(styled,frames,{pxPerWorld,zoom:cameraState.zoom,focusDepth:cameraState.distance},selectedStyles,propsRef.current.searchMatchRenderIds);
     const edges=fadingEdges.length?[...projection.edges,...fadingEdges]:projection.edges;
-    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch);
+    const recordRenderIds=new Set(allNodes.filter(node=>node.kind==='record').map(node=>node.renderId));
+    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch,recordRenderIds);
     else edgeRef.current?.update(edges,frames,dt,elapsedRef.current,reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);
 
     const stats = statsRef.current;

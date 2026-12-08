@@ -6,6 +6,7 @@ import {visualTokens} from '../visual-tokens.js';
 
 export interface SpatialHudReadout {
   zoom:number;
+  distance:number;
   fps:number;
   level:string;
   quality:QualityTier;
@@ -36,6 +37,8 @@ export interface SpatialHudProps {
   onFitMacro:()=>void;
   onEnterDetail:()=>void;
   onReturnToEntry:()=>void;
+  /** Author-facing camera distance: parent applies it to the live rig (session only, never persisted here). */
+  onSetDistance?:(distance:number)=>void;
 }
 
 const LEVEL_LABELS:Record<string,string>={'overview':'总体层','research':'研究层'};
@@ -56,6 +59,8 @@ export function SpatialHud(props:SpatialHudProps){
   const propsRef=useRef(props);
   propsRef.current=props;
   const [readout,setReadout]=useState<SpatialHudReadout>(()=>read());
+  const [distanceDraft,setDistanceDraft]=useState<string>('');
+  const distanceEditing=useRef(false);
 
   function read():SpatialHudReadout{
     const current=propsRef.current;
@@ -73,6 +78,7 @@ export function SpatialHud(props:SpatialHudProps){
     }));
     return {
       zoom:state?.zoom??0,
+      distance:state?.distance??0,
       fps:current.runtime.stats.fps,
       level:current.level,
       quality:current.qualityTier,
@@ -88,11 +94,22 @@ export function SpatialHud(props:SpatialHudProps){
 
   useEffect(()=>{
     const interval=Math.max(60,props.throttleMs);
-    const timer=window.setInterval(()=>setReadout(read()),interval);
+    const timer=window.setInterval(()=>{
+      const next=read();
+      setReadout(next);
+      if(!distanceEditing.current)setDistanceDraft(next.distance.toFixed(2));
+    },interval);
     return ()=>window.clearInterval(timer);
     // `read` closes over propsRef only, so a single timer per throttle setting is enough.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[props.throttleMs]);
+
+  function commitDistance(){
+    const value=Number.parseFloat(distanceDraft);
+    if(Number.isFinite(value)&&value>0)props.onSetDistance?.(value);
+    else if(!distanceEditing.current)setDistanceDraft(readout.distance.toFixed(2));
+    distanceEditing.current=false;
+  }
 
   // Reading preview: exactly one layer — the one the reading focus lives in — shown by its label, so the
   // temporarily revealed neighbouring layers are never listed (and a bare id never leaks into the HUD).
@@ -113,6 +130,21 @@ export function SpatialHud(props:SpatialHudProps){
     <div className="spatial-controls">
       <button type="button" data-active={readout.level==='overview'} onClick={props.onFitMacro} disabled={!readout.interactive}>总体</button>
       {props.hasDetail&&<button type="button" data-active={readout.level!=='overview'} onClick={props.onEnterDetail} disabled={!readout.interactive}>细节</button>}
+      {props.onSetDistance&&<label className="spatial-distance">
+        <span>相机距离</span>
+        <input
+          type="number"
+          step="any"
+          min="0.01"
+          inputMode="decimal"
+          aria-label="相机距离"
+          value={distanceDraft}
+          onChange={event=>{distanceEditing.current=true;setDistanceDraft(event.target.value);}}
+          onBlur={commitDistance}
+          onKeyDown={event=>{if(event.key==='Enter'){(event.target as HTMLInputElement).blur();}}}
+          disabled={!readout.interactive}
+        />
+      </label>}
       <button type="button" data-active={props.debugOpen} onClick={props.onToggleDebug}>调试</button>
       {props.reducedMotion&&<span className="spatial-readout">减弱动效</span>}
     </div>

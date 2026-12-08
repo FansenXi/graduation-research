@@ -511,7 +511,18 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const focused=focusEdgesAt({x,y},new Set(raw.map(line=>line.relationId))).focused;
       return {renderId:hit.renderId,blocked:hit.blocked,lines:raw.map(line=>line.renderId),focusedLines:focused.map(line=>line.renderId)};
     };
-    let lastTap:string|null=null,dragPlane:Plane|undefined;
+    let lastTap:string|null=null,dragPlane:Plane|undefined,
+      dragLayer:{scale:number;originX:number;originY:number}|undefined;
+    // Per-layer local↔world transform: each author layer carries its own scale and world XY origin
+    // (see authored-scale.ts). A node on layer L maps local p to world (originX + p.x·scale, originY − p.y·scale, depth),
+    // so the inverse is p.x=(world.x−originX)/scale, p.y=(originY−world.y)/scale. Layers without an
+    // authored transform fall back to the global unit scale around the world origin.
+    const layerTransformOf=(layerId:string|undefined)=>{
+      const adapter=adapterRef.current;
+      const layer=adapter?.projection.layers.find(candidate=>candidate.id===layerId);
+      return {scale:layer?.localScale??adapter?.spatialConfig.unitScale??1,
+        originX:layer?.origin?.x??0,originY:layer?.origin?.y??0};
+    };
     const onDragPlane=(point:{x:number;y:number})=>{
       const rig=rigRef.current,adapter=adapterRef.current;
       if(!rig||!adapter||!dragPlane)return null;
@@ -520,7 +531,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         1-2*point.y/Math.max(1,container.clientHeight)),rig.camera);
       const intersection=ray.ray.intersectPlane(dragPlane,new Vector3());
       if(!intersection)return null;
-      return {x:intersection.x/adapter.spatialConfig.unitScale,y:-intersection.y/adapter.spatialConfig.unitScale};
+      const transform=dragLayer??{scale:adapter.spatialConfig.unitScale,originX:0,originY:0};
+      return {x:(intersection.x-transform.originX)/transform.scale,y:(transform.originY-intersection.y)/transform.scale};
     };
     const tap=(point:{x:number;y:number},double=false,additive=false)=>{
       const current=propsRef.current;
@@ -534,9 +546,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         ray.setFromCamera(new Vector2(2*point.x/Math.max(1,container.clientWidth)-1,
           1-2*point.y/Math.max(1,container.clientHeight)),rig.camera);
         const intersection=ray.ray.intersectPlane(new Plane(new Vector3(0,0,1),-node.position[2]),new Vector3());
-        const origin=adapter.projection.overviewOrigin??{x:0,y:0};
-        const unitScale=adapter.spatialConfig.unitScale;
-        placement.onPlace(intersection?{x:origin.x+intersection.x/unitScale,y:origin.y-intersection.y/unitScale}:null);
+        const transform=layerTransformOf(node.layerId);
+        placement.onPlace(intersection?{x:(intersection.x-transform.originX)/transform.scale,y:(transform.originY-intersection.y)/transform.scale}:null);
         lastTap=null;
         return;
       }
@@ -548,8 +559,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         // gesture. A background-only line swallows the click instead of creating a node through it.
         if(!relationHits.raw.length){
           const rig=rigRef.current,adapter=adapterRef.current,rect=container.getBoundingClientRect();
+          const transform=layerTransformOf(current.blankCreation.layerId);
           const position=rig&&adapter?screenToLayer3D({client:{x:rect.left+point.x,y:rect.top+point.y},rect,camera:rig.camera,
-            layer:{depth:current.blankCreation.depth,origin:{x:0,y:0},unitScale:adapter.spatialConfig.unitScale}}):null;
+            layer:{depth:current.blankCreation.depth,origin:{x:transform.originX,y:transform.originY},unitScale:transform.scale}}):null;
           current.blankCreation.onPlace(position,point);lastTap=null;return;
         }
         if(!relationHits.focused.length){lastTap=null;return;}
@@ -585,12 +597,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           const frame=renderId?runtimeRef.current.frames.get(renderId):undefined;
           if(!drag||!renderId||!node?.entityId||node.kind!=='record'||!frame)return false;
           dragPlane=new Plane(new Vector3(0,0,1),-frame.position[2]);
+          dragLayer=layerTransformOf(node.layerId);
           const position=onDragPlane(point);
-          if(!position||!drag.begin(node.entityId,renderId,position)){dragPlane=undefined;return false;}
+          if(!position||!drag.begin(node.entityId,renderId,position)){dragPlane=undefined;dragLayer=undefined;return false;}
           return true;
         },
         moveNodeDrag:point=>{const position=onDragPlane(point);if(position)propsRef.current.nodeDrag?.move(position);},
-        endNodeDrag:commit=>{dragPlane=undefined;propsRef.current.nodeDrag?.end(commit);},
+        endNodeDrag:commit=>{dragPlane=undefined;dragLayer=undefined;propsRef.current.nodeDrag?.end(commit);},
         tap:(point,_pointerType,modifiers)=>tap(point,false,modifiers.additive),
         doubleTap:point=>tap(point,true),
         onGestureState:kind=>{container.dataset.gesture=kind;},
@@ -1039,7 +1052,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(position)rigInstance.focusNode(position,{distance:rigInstance.getState().distance,duration:motionRef.current.focusMs});
   },[focusPositionFor,navigator]);
 
-  const handleLocate=useCallback((recordId:string,renderId?:string,requestedZoom?:number,options?:{visibleOnly?:boolean;instant?:boolean;anchor?:{x:number;y:number};framingRenderIds?:readonly string[]}):boolean=>{
+  const handleLocate=useCallback((recordId:string,renderId?:string,requestedZoom?:number,options?:{visibleOnly?:boolean;instant?:boolean;anchor?:{x:number;y:number};framingRenderIds?:readonly string[];distance?:number}):boolean=>{
     const rigInstance=rigRef.current,currentAdapter=adapterRef.current;
     const node=currentAdapter?.projection.nodes.find(item=>item.kind==='record'&&item.entityId===recordId&&(!renderId||item.renderId===renderId));
     const position=renderId?node?.position:currentAdapter?.nodePositions.get(recordId);
@@ -1050,7 +1063,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const currentZoom=rigInstance.getState().zoom;
     const zoom=requestedZoom??(node.semanticLevel>=2&&(!layer||layer.weightTarget<=0)
       ?Math.max(currentZoom,currentAdapter.semantic.enterZoom*1.16):currentZoom);
-    const distance=distanceForSemanticZoom({fitDistance:Math.max(1,rigInstance.getFitDistance()),zoom,
+    const distance=options?.distance
+      ??distanceForSemanticZoom({fitDistance:Math.max(1,rigInstance.getFitDistance()),zoom,
       overviewScale:Math.max(.01,motionRef.current.semanticOverviewScale)});
     const duration=options?.instant?0:motionRef.current.focusMs;
     // Real connected displays (adjacent author layer) that must remain recognizable after the move.
@@ -1379,6 +1393,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       onFitMacro={handleFitMacro}
       onEnterDetail={()=>handleEnterDetail()}
       onReturnToEntry={handleReturnToEntry}
+      onSetDistance={distance=>rig?.animateTo({distance})}
     />}
 
     {debugOpen&&showCanvas&&<DebugPanel

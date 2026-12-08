@@ -164,7 +164,7 @@ export function LabelLayer(props:LabelLayerProps){
         }
         const el=document.createElement('div');
         const leader=document.createElement('div');
-        Object.assign(leader.style,{position:'absolute',height:'1px',background:'repeating-linear-gradient(90deg, rgba(221,204,158,.85) 0 3px, transparent 3px 6px)',transformOrigin:'0 50%',pointerEvents:'none',display:'none'});
+        Object.assign(leader.style,{position:'absolute',height:'1px',background:'rgba(227,231,235,.45)',transformOrigin:'0 50%',pointerEvents:'none',display:'none'});
         el.className='spatial-label';
         el.dataset.renderId=node.renderId;
         el.dataset.kind=record.kind;

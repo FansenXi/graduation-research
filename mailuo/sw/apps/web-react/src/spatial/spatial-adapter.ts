@@ -251,7 +251,8 @@ export function buildSpatialAdapter(input:AdapterInput):SpatialAdapterResult{
     lineageMacroBounds??boundsOf(projection.nodes.filter(node=>node.semanticLevel===0));
   const researchBounds:Bounds3|null=input.authoredProjection?null:boundsOf(projection.nodes.filter(node=>node.layerId===parsed.researchLayerId));
   const authoredLayers=input.authoredProjection?.layers.map(layer=>({
-    id:layer.id,label:layer.label,depth:layer.depth,semanticLevel:layer.semanticLevel,localScale:1,
+    id:layer.id,label:layer.label,depth:layer.depth,semanticLevel:layer.semanticLevel,
+    localScale:layer.localScale??1,origin:layer.origin?{x:layer.origin.x,y:layer.origin.y}:undefined,
   }));
   return {
     authoredLayers:!!input.authoredProjection,

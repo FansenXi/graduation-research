@@ -12,6 +12,17 @@ const when=(value?:string|null,precise=false)=>{
   return precise?`${formatted}.${String(date.getMilliseconds()).padStart(3,'0')}`:formatted;
 };
 const instant=(value?:string|null)=>value&&Number.isFinite(Date.parse(value))?Date.parse(value):null;
+/** Relative time keeps the project row calm; exact time remains in the title/technical details. */
+const relativeWhen=(value?:string|null)=>{
+  const time=instant(value);
+  if(time===null)return '时间未知';
+  const delta=Date.now()-time;
+  if(delta<60_000)return '刚刚';
+  if(delta<3_600_000)return `${Math.floor(delta/60_000)} 分钟前`;
+  if(delta<86_400_000)return `${Math.floor(delta/3_600_000)} 小时前`;
+  if(delta<7*86_400_000)return `${Math.floor(delta/86_400_000)} 天前`;
+  return new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(time));
+};
 const sameSecond=(a?:string|null,b?:string|null)=>{const x=instant(a),y=instant(b);return x!==null&&y!==null&&Math.floor(x/1000)===Math.floor(y/1000);};
 // Only used when real times are identical or unknown; the short suffix stays
 // tied to the service identity rather than to a changing sort position.
@@ -42,6 +53,8 @@ function SessionGroup({items,timePeers,name,groupTime,groupPrecision,groupTag}:{
     const key=JSON.stringify([parent.parent.sessionId,parent.checkpointId]);children.set(key,[...(children.get(key)??[]),item]);}
   const roots=items.filter(item=>!linked(item));
   const hasUnknown=items.some(item=>instant(item.createdAt)===null);
+  const latest=[...items].sort((a,b)=>(b.createdAt??'').localeCompare(a.createdAt??''))[0]!;
+  const checkpoints=items.reduce((sum,item)=>sum+(item.checkpoints?.length??0),0);
   function renderSession(item:RemoteProjectListing):ReactNode{
     const sameTime=items.filter(other=>instant(other.createdAt)===instant(item.createdAt));
     const tag=sameTime.length>1?identitySuffix(item.sessionId,sameTime.filter(other=>other!==item).map(other=>other.sessionId)):undefined;
@@ -63,9 +76,20 @@ function SessionGroup({items,timePeers,name,groupTime,groupPrecision,groupTag}:{
       </li>)}</ul>}
     </li>;
   }
-  return <details className="project-group"><summary><span className="project-name">{name}{groupTag?` · 项目尾号 ${groupTag}`:''}</span>
-    <span className="project-group-meta">{groupTime?`${hasUnknown?'最早已知会话':'最早会话'} ${when(groupTime,groupPrecision)}`:'会话时间未知'} · {items.length} 个会话</span></summary>
-    <ul className="session-roots">{roots.map(renderSession)}</ul>
+  return <details className="project-row" title={`${name} · 最早会话 ${when(groupTime,groupPrecision)}`}>
+    <summary className="project-row__summary">
+      <span className="project-row__name">{name}{groupTag?` · 项目尾号 ${groupTag}`:''}</span>
+      <span className="project-row__meta">{relativeWhen(latest.createdAt)} · {items.length} 个会话{checkpoints?` · ${checkpoints} 个快照`:''}
+        <span className="project-row__exact">{groupTime?`最早会话 ${when(groupTime,groupPrecision)}`:'会话时间未知'}{hasUnknown?' · 含未知时间':''}</span>
+      </span>
+      <a className="project-row__open" href={`?project-session=${encodeURIComponent(latest.sessionId)}`} aria-label={`打开项目${name}`}>打开</a>
+    </summary>
+    <div className="project-row__history">
+      <details className="history-branches">
+        <summary>历史分支 · {items.length} 个会话{checkpoints?` · ${checkpoints} 个命名快照`:''}</summary>
+        <ul className="session-roots">{roots.map(renderSession)}</ul>
+      </details>
+    </div>
   </details>;
 }
 
@@ -80,12 +104,12 @@ function ProjectSessions({sessions}:{sessions:RemoteProjectListing[]}){
     groupTime:items.map(item=>item.createdAt).filter((value):value is string=>instant(value)!==null).sort()[0]??null,
     name:items.find(item=>item.source?.kind!=='checkpoint'&&item.name)?.name??items.find(item=>item.name)?.name??'未命名项目'}));
   projects.sort((a,b)=>(b.items[0]?.createdAt??'').localeCompare(a.items[0]?.createdAt??''));
-  return <section className="saved-workspaces" aria-label="项目会话"><h2>项目会话</h2><div className="project-groups" ref={list}>
+  return <section className="saved-workspaces" aria-label="项目"><h2>最近项目</h2><div className="project-groups" ref={list}>
     {projects.map(group=>{const peers=projects.filter(other=>other!==group&&other.name===group.name),sameTime=peers.filter(other=>instant(other.groupTime)===instant(group.groupTime));
       return <SessionGroup key={group.key} items={group.items} timePeers={[...group.items,...peers.flatMap(other=>other.items)]} name={group.name} groupTime={group.groupTime}
         groupPrecision={peers.some(other=>sameSecond(other.groupTime,group.groupTime))||group.items.filter(item=>sameSecond(item.createdAt,group.groupTime)).length>1}
         groupTag={sameTime.length?identitySuffix(group.key,sameTime.map(other=>other.key)):undefined}/>;})}
-  </div>{overflow&&<p className="project-groups-hint">滚动查看更多项目和会话</p>}</section>;
+  </div>{overflow&&<p className="project-groups-hint">滚动查看更多项目</p>}</section>;
 }
 export function WorkspaceStart({onOpenProject,onNewProject,onImportWorkspace}:{onOpenProject:(file:File,handle?:ProjectPickerHandle)=>Promise<void>;onNewProject:()=>Promise<void>;onImportWorkspace:(file:File)=>Promise<void>}){
   const [sessions,setSessions]=useState<RemoteProjectListing[]>([]);
@@ -150,27 +174,26 @@ export function WorkspaceStart({onOpenProject,onNewProject,onImportWorkspace}:{o
   }
 
   return <main className="workspace-start">
-    <header className="workspace-start-header"><strong>脉络</strong><span>本机项目服务</span></header>
+    <header className="workspace-start-header"><strong>脉络</strong><span>本机项目</span></header>
     <aside className="workspace-start-rail" aria-label="工作区"><strong>工作区</strong><span>项目</span></aside>
     <div className="workspace-start-content">
-      <h1>打开一个项目</h1>
-      <p>继续已有会话，或打开文件创建独立会话。</p>
+      <h1>打开项目</h1>
+      <p>继续已有项目会话，或打开文件创建独立会话。</p>
       <div className="workspace-start-actions">
         <button className="primary" type="button" disabled={busy} onClick={pickProject}>打开项目</button>
         <button type="button" disabled={busy}
-          onClick={()=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);void onNewProject().catch(cause=>setError({message:'无法新建项目。',detail:String(cause)})).finally(()=>{busyRef.current=false;setBusy(false);});}}>新建工作区</button>
+          onClick={()=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);void onNewProject().catch(cause=>setError({message:'无法新建项目。',detail:String(cause)})).finally(()=>{busyRef.current=false;setBusy(false);});}}>新建项目</button>
         {pickerFailed&&<button type="button" disabled={busy} onClick={()=>projectInput.current?.click()}>选择项目文件</button>}
         <input className="sr-only" ref={projectInput} tabIndex={-1} type="file" accept=".mlproj" onChange={selectProjectFile}/>
         <button className="workspace-start-import" type="button" disabled={busy}
           onClick={()=>fileInput.current?.click()}>导入工作区</button>
         <input className="sr-only" ref={fileInput} tabIndex={-1} type="file" accept=".json,.zip" onChange={selectImportFile}/>
       </div>
-      <p>打开项目文件，或导入工作区 JSON、ZIP 和类型 Schema。</p>
       {!!sessions.length&&!busy&&<ProjectSessions sessions={sessions}/>}
-      {pendingFile&&<section role="dialog" aria-label="导入工作区副本">
+      {pendingFile&&<section role="dialog" aria-label="导入工作区副本" className="workspace-start-dialog">
         <p>导入「{pendingFile.name}」时会创建独立副本，原文件不会修改。</p>
-        <button type="button" onClick={()=>void importFile()}>导入副本</button>
-        <button type="button" onClick={()=>setPendingFile(undefined)}>取消</button>
+        <div><button type="button" className="primary" onClick={()=>void importFile()}>导入副本</button>
+        <button type="button" onClick={()=>setPendingFile(undefined)}>取消</button></div>
       </section>}
       {busy&&<p role="status">正在准备项目</p>}
       {error&&<><p role="alert">{error.message}</p><details><summary>错误详情</summary><p>{error.detail}</p></details></>}

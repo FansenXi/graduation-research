@@ -36,10 +36,10 @@ export const visualTokens={
       pending:'#c2c2c2',
       drilldown:'#d8d8d8',
     },
-    /** Cross-layer reading thread: cool, clearly apart from the pale relation lines. */
+    /** Cross-layer reading thread: vivid cyan-to-azure, clearly apart from the pale relation lines. */
     reading:{
-      near:'#bcdcf5',
-      far:'#6f9dc9',
+      near:'#8ae8ff',
+      far:'#3a7bff',
     },
     layer:{
       overview:'#e0e0e0',
@@ -62,7 +62,7 @@ export const visualTokens={
     label:0.92,
     labelMuted:0.5,
     nodeFadeMin:0.08,
-    readingLink:0.85,
+    readingLink:1,
   },
   size:{
     nodeBase:0.24,

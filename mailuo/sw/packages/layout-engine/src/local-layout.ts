@@ -70,15 +70,91 @@ export const layeredLayout:LocalLayoutAdapter={
       node.id,fixed.get(node.id)??{x:center.x+(node.x??0)+36-(result.width??0)/2,y:center.y+(node.y??0)+22-(result.height??0)/2},
     ]));
     const overlaps=(first:Position,second:Position)=>Math.abs(first.x-second.x)<72&&Math.abs(first.y-second.y)<44;
+
+/** Proper segment crossing; shared endpoints and collinear touching do not count as a crossing. */
+function segmentsCross(a:Position,b:Position,c:Position,d:Position):boolean{
+  const side=(p:Position,q:Position,r:Position)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+  const ab1=side(a,b,c),ab2=side(a,b,d),cd1=side(c,d,a),cd2=side(c,d,b);
+  if(((ab1>0&&ab2<0)||(ab1<0&&ab2>0))&&((cd1>0&&cd2<0)||(cd1<0&&cd2>0)))return true;
+  return false;
+}
+
+/**
+ * Displace one automatic node to the nearest free slot. Fixed nodes never move. Candidates are
+ * searched along the adjacency centroid first, then orthogonally, preferring the smallest move
+ * and the fewest new edge crossings instead of blindly pushing the node down by one grid step.
+ */
+function resolveOverlap(id:string,start:Position,occupied:readonly Position[],
+  links:readonly {source:string;target:string}[],placed:ReadonlyMap<string,Position>):Position{
+  if(!occupied.some(other=>overlaps(start,other)))return start;
+  let sx=0,sy=0,neighbors=0;
+  for(const link of links){
+    const other=link.source===id?link.target:link.target===id?link.source:null;
+    const position=other?placed.get(other):undefined;
+    if(!position)continue;
+    sx+=position.x;sy+=position.y;neighbors++;
+  }
+  let direction={x:0,y:-1};
+  if(neighbors){
+    const centroid={x:sx/neighbors,y:sy/neighbors};
+    const dx=start.x-centroid.x,dy=start.y-centroid.y,length=Math.hypot(dx,dy);
+    if(length>1e-6)direction={x:dx/length,y:dy/length};
+  }
+  const perpendicular={x:-direction.y,y:direction.x};
+  const candidates:Position[]=[];
+  for(let step=1;step<=12;step++){
+    const along=step*52,across=step*76,down=step*48;
+    candidates.push({x:start.x+direction.x*along,y:start.y+direction.y*along},
+      {x:start.x-direction.x*along,y:start.y-direction.y*along},
+      {x:start.x+perpendicular.x*across,y:start.y+perpendicular.y*across},
+      {x:start.x-perpendicular.x*across,y:start.y-perpendicular.y*across},
+      {x:start.x+across,y:start.y},{x:start.x-across,y:start.y},
+      {x:start.x,y:start.y+down},{x:start.x,y:start.y-down});
+  }
+  const incident=links.filter(link=>link.source===id||link.target===id);
+  const candidateCrossings=(point:Position)=>{
+    let crossings=0;
+    for(const link of incident){
+      const other=link.source===id?link.target:link.source;
+      const end=placed.get(other);if(!end)continue;
+      for(const edge of links){
+        if(edge.source===id||edge.target===id)continue;
+        const from=placed.get(edge.source),to=placed.get(edge.target);
+        if(!from||!to)continue;
+        if(segmentsCross(point,end,from,to))crossings++;
+      }
+    }
+    return crossings;
+  };
+  let best:{point:Position;score:number}|null=null;
+  for(const candidate of candidates){
+    if(occupied.some(other=>overlaps(candidate,other)))continue;
+    const move=Math.hypot(candidate.x-start.x,candidate.y-start.y);
+    const alignment=direction.x*(candidate.x-start.x)+direction.y*(candidate.y-start.y);
+    const score=move*.2-alignment*.08+candidateCrossings(candidate)*10;
+    if(!best||score<best.score-1e-9||(Math.abs(score-best.score)<1e-9&&move<Math.hypot(best.point.x-start.x,best.point.y-start.y)))
+      best={point:candidate,score};
+  }
+  if(best)return best.point;
+  // Dense fixed neighbourhoods can exhaust the ring search; keep a bounded deterministic fallback.
+  for(let step=1;step<=256;step++){
+    const point={x:start.x,y:start.y+step*48};
+    if(!occupied.some(other=>overlaps(point,other)))return point;
+  }
+  return start;
+}
+
     if(!allowOverlappingFixed)for(const [id,point] of fixed)for(const [other,candidate] of fixed){
       if(id<other&&overlaps(point,candidate))conflicts.push('固定位置发生重叠 '+id+' / '+other);
     }
     const occupied=[...fixed.values()];
+    const placed=new Map<string,Position>(fixed);
     for(const id of nodes){
       if(fixed.has(id))continue;
       const point=positions[id]!;
-      while(occupied.some(other=>overlaps(point,other)))point.y+=64;
-      occupied.push(point);
+      const resolved=resolveOverlap(id,point,occupied,links,placed);
+      positions[id]=resolved;
+      occupied.push(resolved);placed.set(id,resolved);
     }
     for(const order of orders){
       if(order.slice(1).some((id,index)=>positions[id]!.x<=positions[order[index]!]!.x))

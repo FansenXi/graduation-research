@@ -19,13 +19,16 @@ test('two layers use separate fixed positions and retain relation and branch ide
   assert.deepEqual(result.nodePositions.get('node:a:letters'),{x:10,y:20});
   assert.deepEqual(result.nodePositions.get('node:a:people'),{x:15,y:120});
   assert.deepEqual(result.projection.layers.map(layer=>[layer.id,layer.label,layer.weightTarget,layer.depth]),[
-    ['layer:letters','通信',1,0],['layer:people','人物',1,0],
+    ['layer:letters','通信',1,0],['layer:people','人物',1,-5.5],
   ]);
   assert.equal(result.projection.edges.length,6);
   for(const node of result.projection.nodes){
     const point=result.positions.get(node.renderId);
-    assert.ok(point);assert.equal(node.position[0],point.x*result.unitScale);
-    assert.equal(node.position[1],-point.y*result.unitScale);assert.equal(node.position[2],0);
+    const layer=result.projection.layers.find(candidate=>candidate.id===node.layerId);
+    assert.ok(point);assert.ok(layer);
+    assert.equal(node.position[0],(layer.origin?.x??0)+point.x*(layer.localScale??result.unitScale));
+    assert.equal(node.position[1],(layer.origin?.y??0)-point.y*(layer.localScale??result.unitScale));
+    assert.equal(node.position[2],layer.depth);
     assert.deepEqual(node.anchorPosition,node.position);
   }
   for(const edge of result.projection.edges){

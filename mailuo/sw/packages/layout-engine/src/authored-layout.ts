@@ -66,7 +66,32 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
     // A relation can have several roles on one displayed node. Use ELK's separated hub
     // when the centroid leaves too little room for a branch to be picked.
     const overlapsEndpoint=points.some(point=>Math.hypot(centroid.x-point.x,centroid.y-point.y)<24);
-    const position=overlapsEndpoint?result.positions[hubKey(node.displayId)]!:centroid;
+    let position=overlapsEndpoint?result.positions[hubKey(node.displayId)]!:centroid;
+    if(!overlapsEndpoint&&points.length>2){
+      // Near-collinear participants would make every branch share one axis: the centre vertex then
+      // reads as a sharp fold. Nudge the hub along the normal so each branch keeps a visible angle.
+      let widest={distance:-1,first:points[0]!,second:points[1]!};
+      for(let i=0;i<points.length;i++)for(let j=i+1;j<points.length;j++){
+        const distance=Math.hypot(points[i]!.x-points[j]!.x,points[i]!.y-points[j]!.y);
+        if(distance>widest.distance)widest={distance,first:points[i]!,second:points[j]!};
+      }
+      const axisX=widest.second.x-widest.first.x,axisY=widest.second.y-widest.first.y;
+      const axisLength=Math.hypot(axisX,axisY);
+      if(axisLength>1e-6){
+        const normal={x:-axisY/axisLength,y:axisX/axisLength};
+        const spread=Math.max(...points.map(point=>Math.abs((point.x-widest.first.x)*normal.x+(point.y-widest.first.y)*normal.y)));
+        if(spread<12){
+          const clearance=(candidate:Position)=>Math.min(...points.map(point=>Math.hypot(candidate.x-point.x,candidate.y-point.y)));
+          let chosen:Position|null=null,chosenClearance=-Infinity;
+          for(const distance of [32,44,60])for(const sign of [1,-1]){
+            const candidate={x:centroid.x+normal.x*distance*sign,y:centroid.y+normal.y*distance*sign};
+            const clear=clearance(candidate);
+            if(clear>chosenClearance+1e-9){chosen=candidate;chosenClearance=clear;}
+          }
+          if(chosen&&chosenClearance>=20)position=chosen;
+        }
+      }
+    }
     positionsByRenderId.set(node.renderId,{...position});
     hubMembers.set(node.renderId,memberIds);
   }

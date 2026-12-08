@@ -18,6 +18,8 @@ export function nextAuthoredLabelOffset(counts:Map<string,number>,x:number,y:num
   return index*16;
 }
 
+export {AUTHORED_COINCIDENT_OFFSET_PX,authoredCoincidentBranchGroups,authoredCurveControl,authoredCurvePoint,authoredEndpointPairKey} from './authored-edge-selection.js';
+
 function patternedDistance(point:AuthoredEdgePoint,line:AuthoredEdgePickGeometry):number{
   const dx=line.to.x-line.from.x,dy=line.to.y-line.from.y,length=Math.hypot(dx,dy);
   if(length<.001)return Infinity;

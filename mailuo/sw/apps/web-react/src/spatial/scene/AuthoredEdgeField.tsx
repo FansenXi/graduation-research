@@ -8,7 +8,7 @@ import type {SpatialEdge,Vec3} from '../../../../../packages/spatial-engine/src/
 import type {RuntimeNodeFrame} from '../runtime.js';
 import type {RelationLineHit} from '../../network-display.js';
 import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
-import {AUTHORED_DASH_GAP,AUTHORED_DASH_ON,pickAuthoredEdgeGeometry,type AuthoredEdgePickGeometry,type AuthoredLinePattern} from '../../authored-edge-geometry.js';
+import {AUTHORED_COINCIDENT_OFFSET_PX,AUTHORED_DASH_GAP,AUTHORED_DASH_ON,authoredCoincidentBranchGroups,authoredCurveControl,authoredCurvePoint,authoredEndpointPairKey,pickAuthoredEdgeGeometry,type AuthoredEdgePickGeometry,type AuthoredLinePattern} from '../../authored-edge-geometry.js';
 export type {AuthoredEdgePickGeometry,AuthoredLinePattern} from '../../authored-edge-geometry.js';
 
 /** Endpoints refer to the projected branch, not inferred historical direction. */
@@ -36,7 +36,7 @@ export interface AuthoredEdgeLabel {
 }
 export interface AuthoredEdgeFieldHandle {
   /** Include fading edges here when desired; visibleRenderIds controls interaction independently. */
-  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderIds?:ReadonlySet<string>,selectedRenderId?:string|null):void;
+  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderIds?:ReadonlySet<string>,selectedRenderId?:string|null,recordRenderIds?:ReadonlySet<string>):void;
   /** CSS-pixel geometry with a minimum 9px tolerance; scene-depth occlusion is owned by the host. */
   pick(point:{x:number;y:number},accept:(relationId:string)=>boolean):RelationLineHit[];
   pickGeometry():readonly AuthoredEdgePickGeometry[];
@@ -206,8 +206,8 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
   },[]);
   useEffect(()=>()=>{state.geometry.dispose();state.material.dispose();},[state]);
   useImperativeHandle(ref,()=>({
-    update(edges,frames,selectedRenderIds,selectedRenderId){
-      const maxSegments=Math.max(1,edges.length*10);
+    update(edges,frames,selectedRenderIds,selectedRenderId,recordRenderIds){
+      const maxSegments=Math.max(1,edges.length*24+16);
       if(maxSegments>state.data.capacity){
         const old=state.geometry;
         state.data=allocate(Math.max(maxSegments,state.data.capacity*2));
@@ -221,6 +221,14 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
       state.picking=[];state.labels=[];state.missingStyles=[];let count=0,branches=0;
       const selectedLabelBoxes:{x:number;y:number;width:number}[]=[];
       const selectedOrder=[...(selectedRenderIds??[])].sort();
+      const coincidentGroups=authoredCoincidentBranchGroups(selectedOrder,edges);
+      const coincident=new Map<string,{key:string;index:number;count:number}>();
+      for(const [key,ids] of coincidentGroups){
+        if(ids.length<2)continue;
+        ids.forEach((renderId,index)=>coincident.set(renderId,{key,index,count:ids.length}));
+      }
+      /** Line ends sit 5px outside a record's nominal 7–9px radius; hub ends are not drawn at all. */
+      const AUTHORED_ENDPOINT_INSET_PX=13;
       const write=(a:Vec3,b:Vec3,style:ResolvedAuthoredEdgeStyle,opacity:number,kind:number)=>{
         const color=state.colors.get(style.color)??new THREE.Color(style.color);
         if(state.colors.size>256)state.colors.clear();
@@ -244,32 +252,73 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         const opacity=style.opacity*clamp01(Math.min(a.opacity,b.opacity));
         if(opacity<=0)continue;
         if(Math.hypot(a.position[0]-b.position[0],a.position[1]-b.position[1],a.position[2]-b.position[2])<1e-8)continue;
-        // The authored stroke remains untouched. Selection adds a transient path that
-        // separates branches in screen space and returns to their actual endpoints.
+        // Selection must never invent a second path: only branches that share the very same display
+        // pair get a soft symmetric curve, every other branch is highlighted along its own line.
         const relationSelected=!!selectedRenderIds?.has(edge.renderId);
         const branchSelected=edge.renderId===selectedRenderId;
-        write(a.position,b.position,style,opacity,0);branches++;
         const screen=screenSegment(a.position,b.position,viewProjection,camera.projectionMatrix,width,height);
+        const group=coincident.get(edge.renderId);
+        let startWorld:Vec3=a.position,endWorld:Vec3=b.position;
+        let trimmedScreen=screen?{from:screen.from,to:screen.to}:null;
+        if(screen&&!screen.clipped){
+          const sx=screen.to.x-screen.from.x,sy=screen.to.y-screen.from.y,screenLength=Math.hypot(sx,sy);
+          const wx=b.position[0]-a.position[0],wy=b.position[1]-a.position[1],wz=b.position[2]-a.position[2];
+          const worldLength=Math.hypot(wx,wy,wz);
+          if(screenLength>1&&worldLength>1e-6){
+            const perPixel=worldLength/screenLength;
+            const insetA=recordRenderIds?.has(edge.endpointRenderIds[0]!)?Math.min(AUTHORED_ENDPOINT_INSET_PX,screenLength*.35):0;
+            const insetB=recordRenderIds?.has(edge.endpointRenderIds[1]!)?Math.min(AUTHORED_ENDPOINT_INSET_PX,screenLength*.35):0;
+            const ux=wx/worldLength,uy=wy/worldLength,uz=wz/worldLength;
+            startWorld=[a.position[0]+ux*insetA*perPixel,a.position[1]+uy*insetA*perPixel,a.position[2]+uz*insetA*perPixel];
+            endWorld=[b.position[0]-ux*insetB*perPixel,b.position[1]-uy*insetB*perPixel,b.position[2]-uz*insetB*perPixel];
+            const uxScreen=sx/screenLength,uyScreen=sy/screenLength;
+            trimmedScreen={from:{x:screen.from.x+uxScreen*insetA,y:screen.from.y+uyScreen*insetA},
+              to:{x:screen.to.x-uxScreen*insetB,y:screen.to.y-uyScreen*insetB}};
+          }
+        }
+        // Coincident branches are replaced by their curve; a straight baseline underneath would
+        // read as a duplicate relation.
+        if(!group)write(startWorld,endWorld,style,opacity,0);
+        branches++;
         const arrows:Segment[]=[];
         if(screen){
-          let selectedLabelPosition:Vec3|undefined;
-          if(relationSelected&&!screen.clipped&&selectedOrder.length>1){
-            const dx=screen.to.x-screen.from.x,dy=screen.to.y-screen.from.y,length=Math.hypot(dx,dy);
-            if(length>2){
-              let nx=-dy/length,ny=dx/length;if(nx<0||nx===0&&ny<0){nx=-nx;ny=-ny;}
-              const offset=(selectedOrder.indexOf(edge.renderId)-(selectedOrder.length-1)/2)*24;
-              const za=new THREE.Vector3(...a.position).project(camera).z,zb=new THREE.Vector3(...b.position).project(camera).z;
-              const at=(t:number):Vec3=>{const x=screen.from.x+dx*t+nx*offset,y=screen.from.y+dy*t+ny*offset;
-                const p=new THREE.Vector3(x/width*2-1,1-y/height*2,za+(zb-za)*t).unproject(camera);return [p.x,p.y,p.z];};
-              const first=at(.22),last=at(.78),guide={...style,color:branchSelected?'#ffe2a4':'#9cdae1',widthPx:3,pattern:'solid' as const};
-              write(a.position,first,guide,opacity*.9,0);write(first,last,guide,opacity*.9,0);write(last,b.position,guide,opacity*.9,0);
-              selectedLabelPosition=at(.6);
+          let selectedLabelPosition:Vec3|undefined,curveDrawn=false;
+          if(group&&relationSelected&&!screen.clipped){
+            const ids=group.key.split('\u0000'),first=frames.get(ids[0]!),second=frames.get(ids[1]!);
+            if(first&&second){
+              const cdx=second.position[0]-first.position[0],cdy=second.position[1]-first.position[1],clen=Math.hypot(cdx,cdy);
+              if(clen>1e-6){
+                let nx=-cdy/clen,ny=cdx/clen;
+                if(edge.endpointRenderIds[0]!==ids[0]){nx=-nx;ny=-ny;}
+                const wx=b.position[0]-a.position[0],wy=b.position[1]-a.position[1],wz=b.position[2]-a.position[2];
+                const worldLength=Math.hypot(wx,wy,wz);
+                const screenLength=Math.hypot(screen.to.x-screen.from.x,screen.to.y-screen.from.y);
+                const perPixel=screenLength>1?worldLength/screenLength:0;
+                const offsetPx=(group.index-(group.count-1)/2)*AUTHORED_COINCIDENT_OFFSET_PX;
+                const control=authoredCurveControl({x:a.position[0],y:a.position[1]},{x:b.position[0],y:b.position[1]},
+                  {x:nx,y:ny},offsetPx*perPixel);
+                const guide={...style,color:branchSelected?'#dbe4f2':'#8fa4c4',widthPx:branchSelected?2.6:2.2,pattern:'solid' as const};
+                const startPoint={x:startWorld[0],y:startWorld[1]},endPoint={x:endWorld[0],y:endWorld[1]};
+                let previous=startWorld;
+                const SEGMENTS=16;
+                for(let step=1;step<=SEGMENTS;step++){
+                  const t=step/SEGMENTS,p=authoredCurvePoint(startPoint,control,endPoint,t);
+                  const point:Vec3=[p.x,p.y,a.position[2]+(b.position[2]-a.position[2])*t];
+                  write(previous,point,guide,opacity*.92,0);previous=point;
+                }
+                const labelT=.7,labelPoint=authoredCurvePoint(startPoint,control,endPoint,labelT);
+                selectedLabelPosition=[labelPoint.x,labelPoint.y,a.position[2]+(b.position[2]-a.position[2])*labelT];
+                curveDrawn=true;
+              }
             }
-          }else if(relationSelected)write(a.position,b.position,{...style,color:'#ffe2a4',widthPx:style.widthPx+4},opacity*.55,0);
+          }else if(relationSelected){
+            write(startWorld,endWorld,{...style,color:branchSelected?'#e7edf7':'#a9b8cf',widthPx:style.widthPx+3},opacity*.7,0);
+          }
+          if(group&&!curveDrawn)write(startWorld,endWorld,style,opacity,0);
           for(const end of ['source','target'] as const){
             if(screen.clipped)continue;
             if(style.arrow!=='both'&&style.arrow!==`to-${end}`)continue;
-            const arrow=arrowSegments(a.position,b.position,screen,end,camera,width,height);
+            const arrow=arrowSegments(startWorld,endWorld,trimmedScreen??screen,end,camera,width,height);
             for(const [from,to] of arrow.world)write(from,to,style,opacity,1);
             arrows.push(...arrow.screen);
           }

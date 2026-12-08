@@ -73,8 +73,8 @@ export function ReadingLinkField({readingContext,runtime}:ReadingLinkFieldProps)
     vertexColors:true,
     transparent:true,
     opacity:visualTokens.opacity.readingLink,
-    dashSize:.07,
-    gapSize:.1,
+    dashSize:.5,
+    gapSize:.3,
     depthWrite:false,
   }),[]);
 

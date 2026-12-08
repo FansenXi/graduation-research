@@ -215,7 +215,7 @@ export interface SpatialHandle {
   /** Temporary search navigation and cross-layer route landings use the real adapter and preserve the caller's
    *  camera snapshot. `framingRenderIds` are real connected displays of a neighbouring author layer that must
    *  stay recognizable inside the visible region of this move; their world positions are never moved. */
-  locate(recordId:string,renderId?:string,zoom?:number,options?:{visibleOnly?:boolean;instant?:boolean;anchor?:{x:number;y:number};framingRenderIds?:readonly string[]}):boolean;
+  locate(recordId:string,renderId?:string,zoom?:number,options?:{visibleOnly?:boolean;instant?:boolean;anchor?:{x:number;y:number};framingRenderIds?:readonly string[];distance?:number}):boolean;
   listVisibleRelations():readonly Pick<SpatialEdge,'renderId'|'relationId'>[];
   restoreCamera(snapshot:CameraStateSnapshot):void;
   fitMacro():void;
@@ -263,6 +263,8 @@ export interface CanvasPlacement {
 export interface CanvasBlankCreation {
   /** Current authoring plane in world units; the XY layer offset is in layout units. */
   depth:number;
+  /** Author layer whose local→world transform maps the returned layout XY back into the world. */
+  layerId?:string;
   onPlace:(position:{x:number;y:number}|null,screen:{x:number;y:number})=>void;
 }
 export interface CanvasNodeDrag {

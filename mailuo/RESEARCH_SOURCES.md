@@ -1,5 +1,7 @@
 # 研究资料
 
+**2026-12-07 分层空间与镜头参考。** Three.js 的 [Object3D 局部／世界坐标转换](https://threejs.org/docs/pages/Object3D.html)、[Raycaster](https://threejs.org/docs/pages/Raycaster.html) 和[射线与平面求交](https://threejs.org/docs/pages/Ray.html)可用于稳定图层映射及鼠标定位。van Wijk 与 Nuij 的 [Smooth and Efficient Zooming and Panning](https://vanwijk.win.tue.nl/zoompan.pdf)及其 [D3 二维实现](https://d3js.org/d3-interpolate/zoom)提供连续平移与缩放的参考；它们本身不能替代三维跨层关系和真实界面验收。[实施方案](docs/分层空间阅读_实现与验收方案.md)
+
 牛顿案例总览画出两种关联。牛顿在 1672 年的光学论文中报告不同色光的折射程度；1687 年《原理》卷一第十四节、命题 96 后的附注，把折射光线与受力物体的轨迹作数学类比，并说明讨论仅限轨迹。项目据此连起两项研究，保留白光成分由实验论证这一层区别。[1672 年光学论文，第 3081 页](https://www.newtonproject.ox.ac.uk/view/texts/diplomatic/NATP00006) · [1687 年《原理》初版，卷一第十四节附注](https://www.e-rara.ch/download/pdf/208092.pdf#page=7)
 
 引力与彗星之间还可以追到算法的实际使用。哈雷在 1687 年 4 月 5 日致牛顿的信里建议，用他的轨道算法检验历次彗星是否曾经回归。1705 年《彗星概要》比较 1531、1607 和 1682 年的记录，第 22 页预言回归，第 23 页将计算方法指向《原理》卷三末。本次核对的材料没有给出白光分色在这项回归计算中起直接作用的证据。[1687 年书信刊本，附录 B.16](https://pages.jh.edu/rrynasi1/dnl/Ball1893AnEssayOnNewtonsPrincipia.pdf#page=185) · [1705 年《彗星概要》英译本，第 22–23 页](https://archive.org/details/synopsisofastron00hall/page/22/mode/2up)
