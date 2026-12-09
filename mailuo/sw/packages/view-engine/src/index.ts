@@ -2,8 +2,7 @@ import type {ViewDefinition,ID} from '../../core-model/src/index.js';
 import {AUTHORED_DISPLAY_KEY,inspectAuthoredDisplay,introducedAuthoredDisplayIssues,isAuthoredDisplayMarker,
   moveAuthoredLayer,planAuthoredLayerRemoval,type AuthoredDisplayGraph} from './authored-display.js';
 import {AUTHORED_STYLES_KEY,inspectAuthoredStyles,introducedAuthoredStyleIssues,isAuthoredStylesMarker} from './authored-styles.js';
-import {applyNodeDisplayMove} from './node-display-move.js';
-import {applyNodeDisplayBatchMove} from './node-display-batch-move.js';
+import {applyNodeDisplayMoves} from './node-display-move.js';
 import type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp} from './node-display-move-contract.js';
 import {setNodeDisplayPositions,type NodeDisplayPositionOp} from './node-display-position.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,setAuthoredLayerDepth,type LayerDepthSetOp} from './authored-layer-depth.js';
@@ -13,6 +12,7 @@ export * from './authored-display.js';
 export * from './authored-styles.js';
 export * from './node-display-move.js';
 export * from './node-display-batch-move.js';
+export * from './node-display-move-plan.js';
 export * from './initial-authored-layer.js';
 export * from './canvas-selection.js';
 export * from './node-display-position.js';
@@ -21,7 +21,7 @@ export * from './authored-layer-depth.js';
 export * from './authored-layer-space.js';
 export * from './authored-layer-navigation.js';
 export * from './authored-reading-routes.js';
-export type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
+export type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveRelationSummary,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
 export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayBatchMoveOp|NodeDisplayPositionOp|LayerDepthSetOp|LayerSpaceSetOp
   |AuthoredDisplayAddition|{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
@@ -46,16 +46,19 @@ export class ViewEditor {
     if(!ops.length)throw Error('empty view transaction');
     const next=copy(this.current),ids:ID[]=[];
     const moveOptions={...(options.deferRelationLayerMismatch?{deferRelationLayerMismatch:true}:{})};
+    // Every move in this transaction is planned against the complete final arrangement once.
+    // Applying them one at a time would let a temporary duplicate or relation-layer state veto a
+    // legal final state, and would make preview and commit disagree.
+    const moveOps:NodeDisplayMoveOp[]=ops.flatMap(op=>op.type==='node-display.move'?[op]:
+      op.type==='node-displays.move'?op.items:[]);
+    let movesApplied=false;
     for(const op of ops){
       if(op.type==='position.set'){next.positions[op.id]={x:op.x,y:op.y};ids.push(op.id);}
       else if(op.type==='position.remove'){delete next.positions[op.id];ids.push(op.id);}
-      else if(op.type==='node-display.move'){
+      else if(op.type==='node-display.move'||op.type==='node-displays.move'){
         if(!graph)throw Error('node display moves require the current graph snapshot');
-        next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayMove(next,graph,op,undefined,moveOptions);ids.push(op.id);
-      }
-      else if(op.type==='node-displays.move'){
-        if(!graph)throw Error('node display moves require the current graph snapshot');
-        next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayBatchMove(next,graph,op,moveOptions);ids.push(...op.items.map(item=>item.id));
+        if(!movesApplied){next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayMoves(next,graph,moveOps,undefined,moveOptions);movesApplied=true;}
+        ids.push(...(op.type==='node-display.move'?[op.id]:op.items.map(item=>item.id)));
       }
       else if(op.type==='node-displays.position'){
         const current=inspectAuthoredDisplay(next);

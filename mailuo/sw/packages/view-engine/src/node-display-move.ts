@@ -29,12 +29,21 @@ export function isDeferrableNodeDisplayMoveConflict(conflicts:readonly {kind:str
   return conflicts.length>0&&conflicts.every(conflict=>conflict.kind==='relation-display-layer-mismatch');
 }
 
+/** Apply one complete move batch from one final-state plan; never publish an intermediate layer state. */
+export function applyNodeDisplayMoves(view:ViewDefinition,graph:AuthoredDisplayGraph,ops:readonly NodeDisplayMoveOp[],
+  policy?:NodeDisplayMovePolicy,options:NodeDisplayMoveApplyOptions={}):AuthoredDisplayConfig {
+  const plan=planNodeDisplayMoves(view,graph,ops,policy);
+  if(!plan.canCommit&&!(options.deferRelationLayerMismatch&&isDeferrableNodeDisplayMoveConflict(plan.conflicts)))
+    throw Error(`node display moves have unresolved conflicts: ${JSON.stringify(plan.conflicts)}`);
+  return plan.config;
+}
+
 /** Return an edited configuration; callers commit it as one ViewEditor transaction. */
 export function applyNodeDisplayMove(view:ViewDefinition,graph:AuthoredDisplayGraph,op:NodeDisplayMoveOp,policy?:NodeDisplayMovePolicy,
   options:NodeDisplayMoveApplyOptions={}):AuthoredDisplayConfig {
   const plan=planNodeDisplayMoves(view,graph,[op],policy);
   if(!plan.canCommit&&!(options.deferRelationLayerMismatch&&isDeferrableNodeDisplayMoveConflict(plan.conflicts)))
-    throw Error(`node-display.move has unresolved conflicts: ${JSON.stringify(plan.conflicts)}`);
+    throw Error(`node display moves have unresolved conflicts: ${JSON.stringify(plan.conflicts)}`);
   const config=plan.config;
   const nodeDisplays=config.nodeDisplays.map((item):AuthoredViewNodeDisplay=>item.id === op.id
     ?{...item,layerId:op.targetLayerId,position:{...item.position,x:op.x,y:op.y},fixed:true}:item);

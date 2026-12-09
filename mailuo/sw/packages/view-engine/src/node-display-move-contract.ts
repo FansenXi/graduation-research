@@ -25,6 +25,18 @@ export interface NodeDisplayMoveRelationEffect {
   afterLayerIds:readonly string[];
 }
 
+/** One relation display, reported once for the whole move batch. */
+export interface NodeDisplayMoveRelationSummary {
+  displayId:string;
+  relationId:ID;
+  relationTypeId:string;
+  relationLabel:string;
+  affectedNodeDisplayIds:readonly string[];
+  affectedBranchIds:readonly string[];
+  beforeLayerIds:readonly string[];
+  afterLayerIds:readonly string[];
+}
+
 export interface NodeDisplayMoveTransitionEffect {
   transitionId:string;
   beforeLayerIds:readonly string[];
@@ -48,6 +60,10 @@ export type NodeDisplayMoveConflict =
     affectedNodeDisplayIds:readonly string[];affectedBranchIds:readonly string[];
     beforeLayerIds:readonly string[];afterLayerIds:readonly string[];choices:readonly ['cancel']};
 
+/**
+ * Per-operation/per-node move information. Informational only: a single preview's canCommit is
+ * not the transaction verdict for a view.edit batch; use WorkspaceViewEditPreview.canCommit.
+ */
 export interface NodeDisplayMovePreview {
   operation:NodeDisplayMoveOp;
   entityId:ID;

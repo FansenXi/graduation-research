@@ -1,7 +1,7 @@
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,ViewDefinition} from '../../core-model/src/index.js';
 import {inspectAuthoredDisplay,type AuthoredDisplayGraph} from './authored-display.js';
 import type {NodeDisplayMoveConflict,NodeDisplayMoveOp,NodeDisplayMovePolicy,NodeDisplayMovePreview,
-  NodeDisplayMoveRelationEffect,NodeDisplayMoveTransitionEffect} from './node-display-move-contract.js';
+  NodeDisplayMoveRelationEffect,NodeDisplayMoveRelationSummary,NodeDisplayMoveTransitionEffect} from './node-display-move-contract.js';
 
 function nonempty(value:unknown,name:string):asserts value is string {
   if(typeof value!=='string'||!value.trim())throw Error(`${name} must be a non-empty string`);
@@ -42,6 +42,8 @@ function affectsNode(conflict:NodeDisplayMoveConflict,nodeDisplayId:string):bool
 export interface NodeDisplayMovePlan {
   config:AuthoredDisplayConfig;
   previews:NodeDisplayMovePreview[];
+  /** One summary per affected relation display, not one copy per moved node. */
+  relations:NodeDisplayMoveRelationSummary[];
   transitions:NodeDisplayMoveTransitionEffect[];
   /** One shared conflict per relation display, transition or duplicate target. */
   conflicts:NodeDisplayMoveConflict[];
@@ -192,6 +194,10 @@ export function planNodeDisplayMoves(view:ViewDefinition,graph:AuthoredDisplayGr
   const transitions=config.transitions?.filter(route=>!removed.has(route.id));
   const finalConfig:AuthoredDisplayConfig={...config,nodeDisplays:config.nodeDisplays.map(node=>finalNodes.get(node.id)!),
     ...(transitions?{transitions}:{})};
-  return {config:finalConfig,previews,transitions:[...transitionEffects.values()],
+  const relations:NodeDisplayMoveRelationSummary[]=relationEffects.map(effect=>({
+    displayId:effect.display.id,relationId:effect.display.relationId,relationTypeId:effect.relationTypeId,
+    relationLabel:effect.relationLabel,affectedNodeDisplayIds:effect.affectedNodeDisplayIds,
+    affectedBranchIds:effect.movedBranchIds,beforeLayerIds:effect.beforeLayerIds,afterLayerIds:effect.afterLayerIds}));
+  return {config:finalConfig,previews,relations,transitions:[...transitionEffects.values()],
     conflicts,canCommit:conflicts.length===0};
 }
