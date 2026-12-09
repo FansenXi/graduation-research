@@ -113,7 +113,7 @@ export function queryCrossLayerRelationCandidates(input:CrossLayerRelationQuery)
       const branchRef={kind:'branch' as const,displayId:display.id,branchId:branch.id,relationId:display.relationId,nodeDisplayId:branch.nodeDisplayId};
       const node=nodes.get(branch.nodeDisplayId);
       const reason=invalidatedBranches.has(JSON.stringify([display.id,branch.id]))?'requires-reattachment':
-        branchIssue(branch,node,relation,graph,layers);
+        branchIssue(branch,node,relation,graph,layers,display.layerId);
       if(reason){issues.push({...branchRef,reason});continue;}
       const validNode=node!;
       let group=groups.get(validNode.id);
@@ -179,7 +179,7 @@ function relationIssue(relation:RelationEntity,key:string,graph:CrossLayerRelati
 }
 
 function branchIssue(branch:AuthoredRelationBranch,node:{entityId:string;layerId:string}|undefined,relation:RelationEntity,
-  graph:CrossLayerRelationQuery['graph'],layers:ReadonlyMap<string,unknown>):string|undefined {
+  graph:CrossLayerRelationQuery['graph'],layers:ReadonlyMap<string,unknown>,displayLayerId:string):string|undefined {
   if(!Object.hasOwn(relation.roles,branch.role))return 'role-missing';
   const participants=relation.roles[branch.role];
   if(!Array.isArray(participants))return 'role-invalid';
@@ -188,6 +188,9 @@ function branchIssue(branch:AuthoredRelationBranch,node:{entityId:string;layerId
   if(count>1)return 'ambiguous-participant';
   if(!node)return 'node-display-missing';
   if(node.entityId!==branch.participantId)return 'node-display-mismatch';
+  // An ordinary relation display presents only nodes of its own layer. A display moved to
+  // another layer is no longer a valid cross-layer history candidate.
+  if(node.layerId!==displayLayerId)return 'relation-display-layer-mismatch';
   if(!layers.has(node.layerId))return 'node-layer-missing';
   const record=graph.records.get(branch.participantId);
   if(!record||record.id!==branch.participantId)return 'record-missing';

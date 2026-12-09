@@ -42,19 +42,19 @@ const layerOperations = z.array(z.discriminatedUnion('type', [
       role: identity.describe('对应实体关系 roles 对象的键。所选节点显示的 recordId 必须在这一角色的参与者列表中。'),
       nodeDisplayId: displayId,
     })).min(1).describe('要呈现的角色及端点。仅展示部分角色时只列对应的分支，实体关系的完整参与者保持原样。'),
-  }),
+  }).describe('层内历史关系显示：每个分支节点显示必须与 layerId 属于同一图层，参与者身份由实体关系角色决定。'),
   z.strictObject({
     type: z.literal('layer-transition.add'),
-    id: newId.describe('本次新建的层间对应 ID，由调用者给出，在此视图内的层间对应中唯一。'),
-    upperNodeDisplayId: displayId.describe('向下导航的起始显示 ID，通常为概览层。'),
-    lowerNodeDisplayId: displayId.describe('向下导航的目标显示 ID，通常为详情层，须与起始显示属于同一共享对象、不同图层。'),
-  }),
+    id: newId.describe('本次新建的跨层导航映射 ID，由调用者给出，在此视图内的层间对应中唯一。'),
+    upperNodeDisplayId: displayId.describe('导航映射的上端显示 ID，通常为概览层；只要与下端属于不同图层即可。'),
+    lowerNodeDisplayId: displayId.describe('导航映射的下端显示 ID，通常为详情层。起始与目标必须属于不同图层；可以是不同共享对象。此操作只建立导航映射，不建立历史关系。'),
+  }).describe('跨层导航映射：两端必须属于不同图层，允许不同共享对象；它不构成历史事实、因果关系或普通关系。'),
 ])).min(1).meta({
   description: '按数组顺序应用。后续操作可引用本批先创建的显示。示例中 sender-overview 已在概览层，correspondence.roles.sender 包含其 recordId。请替换为项目实际 ID 和角色。',
   examples: [layerEditExample],
 });
 
-const layerEditDescription = '增量编辑已有视图的图层显示。先调用 project_layer_targets 获取修订、视图、图层、共享对象、实体关系的 roles 和已有显示 ID。mode=preview 只检查。确认时用 mode=commit，保留相同修订、requestId 和操作数组。批次产生一次历史，已提交请求可按原样重试。见 operations 示例。';
+const layerEditDescription = '增量编辑已有视图的图层显示。先调用 project_layer_targets 获取修订、视图、图层、共享对象、实体关系的 roles 和已有显示 ID。mode=preview 只检查。确认时用 mode=commit，保留相同修订、requestId 和操作数组。批次产生一次历史，已提交请求可按原样重试。见 operations 示例。relation-display.add 只在同一图层内显示历史关系，所有分支节点必须属于该图层；layer-transition.add 只表达跨层导航，两端必须属于不同图层，允许连接不同共享对象，不要求存在普通关系，也不能替代关系显示。';
 
 function actionCommand(route) {
   return descriptor(route === 'preview' ? '预览一次编辑事务的影响。' : '提交一次编辑事务。', {

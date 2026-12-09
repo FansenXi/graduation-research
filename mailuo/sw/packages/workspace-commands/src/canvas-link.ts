@@ -27,6 +27,8 @@ export function planCanvasLink(editor:WorkspaceEditor,view:ViewDefinition,input:
   if(source.id===target.id||source.entityId===target.entityId)throw Error('choose displays of two distinct records');
   if(!config.layers.some(layer=>layer.id===source.layerId)||!config.layers.some(layer=>layer.id===target.layerId))
     throw Error('a selected node layer is missing');
+  if(source.layerId!==target.layerId)
+    throw Error('canvas links create ordinary relations and must connect displays in the same layer; use a layer transition for cross-layer navigation');
   if(input.sourceBranchId===input.targetBranchId)throw Error('branch IDs must be distinct');
   if(editor.snapshot.relations.has(input.relationId))throw Error('relation ID already exists');
   const existing=editor.schema.getRelationType(input.typeId);

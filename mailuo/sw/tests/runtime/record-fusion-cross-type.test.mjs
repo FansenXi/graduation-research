@@ -16,12 +16,12 @@ test('fusion retains already missing mapped source identities without admitting 
  const forged=await C.previewRecordFusion(altered,{...mapped,fields:{...mapped.fields,refs:['missing:not-in-input']}});assert.equal(forged.canCommit,false);assert.ok(forged.blockers.some(b=>b.kind==='field-sources'));await assert.rejects(C.prepareVersionedWorkspaceBatch(altered,[{...mapped,fields:{...mapped.fields,refs:['missing:not-in-input']},expectedPreviewSha256:forged.previewSha256}]),/unresolved conflicts/);
 });
 test('fusion preserves branches on other displays and resolves all duplicate branches on the merged display',async()=>{
- const w=sample(),cfg=w.views[0].authoredDisplay,group=cfg.relationDisplays.find(d=>d.id==='disp:group');
- group.branches.push({id:'group:b-other',role:'member',participantId:'b',nodeDisplayId:'db2'},{id:'group:b-extra',role:'member',participantId:'b',nodeDisplayId:'db'});
+ const w=sample(),cfg=w.views[0].authoredDisplay,group=cfg.relationDisplays.find(d=>d.id==='disp:group');cfg.nodeDisplays.push({id:'db3',entityId:'b',layerId:'layer:one',position:{x:30,y:40}});
+ group.branches.push({id:'group:b-other',role:'member',participantId:'b',nodeDisplayId:'db3'},{id:'group:b-extra',role:'member',participantId:'b',nodeDisplayId:'db'});
  const before=structuredClone(w),p=await C.previewRecordFusion(w,op);
  assert.equal(p.canCommit,true,JSON.stringify(p.blockers));assert.deepEqual(w,before);
  const next=p.candidate.views[0].authoredDisplay.relationDisplays.find(d=>d.id==='disp:group');
- assert.deepEqual(next.branches.map(b=>[b.id,b.participantId,b.nodeDisplayId]),[['group:b','a','da'],['group:b-other','a','db2']]);
+ assert.deepEqual(next.branches.map(b=>[b.id,b.participantId,b.nodeDisplayId]),[['group:b','a','da'],['group:b-other','a','db3']]);
  assert.equal(p.branchConflicts[0].branchIds.length,3);
  const api=C.createWorkspaceHistoryApi();let s=await api.startWorkspaceSession('multi-display-fusion',w);
  const call=async(id,action)=>{s=(await api.commitHistoryAction(s,await api.prepareHistoryAction(s,{workspaceId:s.workspaceId,expectedRevision:s.revision,requestId:id,action}))).session;};

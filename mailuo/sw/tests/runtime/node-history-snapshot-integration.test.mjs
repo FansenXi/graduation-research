@@ -89,5 +89,5 @@ test('Node retains an actual e7 moved-endpoint copy as host history but rejects 
  const api=createWorkspaceHistoryApi(createNodeWorkspaceHistoryStore(directory));let session=await api.loadWorkspaceSession(old.workspaceId);
  for(const [kind,id] of [['undo','copy-undo'],['redo','copy-redo']]){const request={workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:id,action:{kind}};session=(await api.commitHistoryAction(session,await api.prepareHistoryAction(session,request))).session;}
  assert.deepEqual(session.workspace,old.workspace);
- const foreign=join(directory,'foreign-store'),external=createWorkspaceHistoryApi(createNodeWorkspaceHistoryStore(foreign));await assert.rejects(external.restoreWorkspaceSession(serialized),/copy preview|allocation|changed/i);await assert.rejects(readFile(join(foreign,'0000000000000000.json')),/ENOENT/);
+ const foreign=join(directory,'foreign-store'),external=createWorkspaceHistoryApi(createNodeWorkspaceHistoryStore(foreign));await assert.rejects(external.restoreWorkspaceSession(serialized),/copy preview|allocation|changed|relation-display-layer-mismatch|invalid references/i);await assert.rejects(readFile(join(foreign,'0000000000000000.json')),/ENOENT/);
 }));

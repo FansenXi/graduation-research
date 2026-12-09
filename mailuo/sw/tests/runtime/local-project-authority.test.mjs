@@ -55,7 +55,7 @@ async function fixture() {
 
 test('view impact previews use the current authoritative revision',async()=>{
   const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-view-preview-'))),sample=await fixture();
-  const opened=await authority.open(sample.bytes),view=sample.workspace.views.find(item=>item.id==='view:layers');
+ sample.workspace.views[0].authoredDisplay.relationDisplays=[];sample.bytes=await encodeProject(await replaceProjectWorkspace(await decodeProject(sample.bytes),encoder.encode(JSON.stringify(sample.workspace))));const opened=await authority.open(sample.bytes),view=opened.workspace.views.find(item=>item.id==='view:layers');
   const operation={type:'node-display.move',id:'node:b:letters',targetLayerId:'layer:people',x:240,y:80,expectedEntityId:'person:b',duplicate:'keep-both'};
   const move=await authority.previewViewAction(opened.sessionId,opened.clientId,{expectedRevision:0,kind:'move-display',viewId:view.id,operation});
   assert.ok(move.move);
@@ -134,14 +134,14 @@ test('relation creation resolves participant displays in the authority and is re
   assert.deepEqual(undone.workspace,sample.workspace);
 });
 
-test('relation creation with a new default type binds the selected cross-layer displays',async()=>{
+test('relation creation with a new default type binds the selected displays in one layer',async()=>{
   const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-relation-default-'))),sample=await fixture(),opened=await authority.open(sample.bytes),requestId=randomUUID();
   const draft={id:`relation:${randomUUID()}`,typeId:'',schemaVersion:1,roles:{source:['person:a'],target:['person:b']},fields:{}};
-  const intent={viewId:'view:layers',draft,defaultType:true,bindings:{},canvas:{layerId:'layer:letters',sourceRecordId:'person:a',targetRecordId:'person:b',sourceDisplayId:'node:a:letters',targetDisplayId:'node:b:people'}};
+  const intent={viewId:'view:layers',draft,defaultType:true,bindings:{},canvas:{layerId:'layer:letters',sourceRecordId:'person:a',targetRecordId:'person:b',sourceDisplayId:'node:a:letters',targetDisplayId:'node:b:letters'}};
   const plan=await authority.previewRelationCreation(opened.sessionId,opened.clientId,{expectedRevision:0,requestId,intent});
   const result=await authority.commitRelationCreation(opened.sessionId,opened.clientId,{expectedRevision:0,requestId,previewId:plan.previewId,intent:plan.intent});
   const display=result.workspace.views.find(view=>view.id==='view:layers').authoredDisplay.relationDisplays.find(item=>item.relationId===draft.id);
-  assert.deepEqual(display.branches.map(branch=>branch.nodeDisplayId),['node:a:letters','node:b:people']);
+  assert.deepEqual(display.branches.map(branch=>branch.nodeDisplayId),['node:a:letters','node:b:letters']);
   assert.equal(result.workspace.mailuoEditorPreferences.defaultCanvasRelationTypeId,plan.typeId);
   const undone=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});
   assert.deepEqual(undone.workspace,sample.workspace);
@@ -486,17 +486,17 @@ test('topic fixed-position intent uses service-observed focus baselines',async()
   await assert.rejects(()=>authority.previewContext(opened.sessionId,opened.clientId,{expectedRevision:3,requestId:randomUUID(),groupId:randomUUID(),intent:{kind:'pin',pin:stale},before:inspectLiveContextPin(first.workspace,pin)}),/固定位置已变化/);
 });
 
-test('canvas link binds the chosen displays across layers and creates one reversible transaction',async()=>{
+test('canvas link binds the chosen displays in one layer and creates one reversible transaction',async()=>{
   const root=await mkdtemp(join(tmpdir(),'mailuo-authority-link-')),sample=await fixture();
   const authority=new LocalProjectAuthority(root),opened=await authority.open(sample.bytes);
-  const intent={viewId:'view:layers',sourceDisplayId:'node:a:letters',targetDisplayId:'node:b:people',selection:{kind:'new'}};
+  const intent={viewId:'view:layers',sourceDisplayId:'node:a:letters',targetDisplayId:'node:b:letters',selection:{kind:'new'}};
   const requestId=randomUUID(),preview=await authority.previewCanvasLink(opened.sessionId,opened.clientId,{expectedRevision:0,requestId,intent});
   assert.equal(preview.requiresDetails,false);
   const request={previewId:preview.previewId,expectedRevision:preview.revision,requestId,intent:preview.intent};
   const linked=await authority.commitCanvasLink(opened.sessionId,opened.clientId,request);
   assert.equal(linked.revision,1);
   const added=linked.workspace.views[0].authoredDisplay.relationDisplays.find(item=>!sample.workspace.views[0].authoredDisplay.relationDisplays.some(old=>old.id===item.id));
-  assert.deepEqual(added.branches.map(item=>item.nodeDisplayId),['node:a:letters','node:b:people']);
+  assert.deepEqual(added.branches.map(item=>item.nodeDisplayId),['node:a:letters','node:b:letters']);
   const reopened=new LocalProjectAuthority(root),client=await reopened.connect(opened.sessionId);
   assert.equal((await reopened.commitCanvasLink(opened.sessionId,client.clientId,request)).receipt.replayed,true);
   const undone=await reopened.commit(opened.sessionId,client.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});
@@ -506,17 +506,17 @@ test('canvas link binds the chosen displays across layers and creates one revers
   assert.equal(needs.requiresDetails,true);
 });
 
-test('referencing an existing multi-role relation binds all branches to the chosen appearances',async()=>{
+test('referencing an existing multi-role relation binds all branches to the chosen appearances in its layer',async()=>{
   const root=await mkdtemp(join(tmpdir(),'mailuo-authority-reference-')),sample=await fixture();
   const authority=new LocalProjectAuthority(root),opened=await authority.open(sample.bytes),requestId=randomUUID();
   const intent={viewId:'view:layers',relationId:'relation:letter',layerId:'layer:letters',bindings:{},
-    canvas:{sourceDisplayId:'node:a:letters',targetDisplayId:'node:b:people'}};
+    canvas:{sourceDisplayId:'node:a:letters',targetDisplayId:'node:b:letters'}};
   const preview=await authority.previewRelationReference(opened.sessionId,opened.clientId,{expectedRevision:0,requestId,intent});
   const request={previewId:preview.previewId,expectedRevision:preview.revision,requestId,intent:preview.intent};
   const added=await authority.commitRelationReference(opened.sessionId,opened.clientId,request);
   assert.deepEqual(added.workspace.relations,sample.workspace.relations);
   const display=added.workspace.views[0].authoredDisplay.relationDisplays.find(item=>!sample.workspace.views[0].authoredDisplay.relationDisplays.some(old=>old.id===item.id));
-  assert.deepEqual(display.branches.map(item=>[item.role,item.nodeDisplayId]),[['sender','node:a:letters'],['recipient','node:b:people'],['author','node:a:letters']]);
+  assert.deepEqual(display.branches.map(item=>[item.role,item.nodeDisplayId]),[['sender','node:a:letters'],['recipient','node:b:letters'],['author','node:a:letters']]);
   const restarted=new LocalProjectAuthority(root),client=await restarted.connect(opened.sessionId);
   assert.equal((await restarted.commitRelationReference(opened.sessionId,client.clientId,request)).receipt.replayed,true);
   const undone=await restarted.commit(opened.sessionId,client.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});

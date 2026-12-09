@@ -27,8 +27,8 @@ test('a cited relation survives a copy followed by cut, and each transaction can
   const projectId=before.id,workspaceVersion='0.5.2',displayIds=['copy:node-display:1','copy:node-display:2'];
   cut.cut({projectId,workspaceVersion,viewEditor,graph,displayIds});
   const preview=cut.previewPaste({projectId,workspaceVersion,viewEditor,graph,targets:[
-    {id:displayIds[0],targetLayerId:'layer:cut-target',x:100,y:50},
-    {id:displayIds[1],targetLayerId:'layer:cut-target',x:200,y:50}]});
+    {id:displayIds[0],targetLayerId:'layer:copy',x:100,y:50},
+    {id:displayIds[1],targetLayerId:'layer:copy',x:200,y:50}]});
   assert.equal(preview.canCommit,true,JSON.stringify(preview.conflicts));
   const moved=cut.stagePaste({projectId,workspaceVersion,viewEditor,graph,preview});
   cut.confirmPaste({projectId,workspaceVersion,viewEditor:moved.viewEditor,graph,receipt:moved.receipt});
@@ -36,7 +36,7 @@ test('a cited relation survives a copy followed by cut, and each transaction can
   assert.deepEqual(afterCut.relations,copied.workspace.relations);
   assert.deepEqual(afterCut.citations,copied.workspace.citations);
   assert.deepEqual(afterCut.sourceVersions,before.sourceVersions);
-  for(const id of displayIds)assert.equal(afterCut.views[0].authoredDisplay.nodeDisplays.find(node=>node.id===id).layerId,'layer:cut-target');
+  for(const id of displayIds)assert.equal(afterCut.views[0].authoredDisplay.nodeDisplays.find(node=>node.id===id).layerId,'layer:copy');
   await assert.rejects(restoreWorkspaceSelectionCopy(afterCut,copied.history,'undo'),/stale|changed/i);
   assert.equal(moved.viewEditor.undo(),true);
   const undoCut=structuredClone(afterCut);undoCut.views[0]=moved.viewEditor.view;

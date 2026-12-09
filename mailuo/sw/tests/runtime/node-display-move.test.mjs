@@ -21,6 +21,14 @@ function sample() {
   return workspace;
 }
 
+// P0: an ordinary relation display may only reference displays in its own layer.
+// Mechanical move tests isolate the move itself; cross-layer relation handling is
+// asserted explicitly by the navigation and authored-display diagnostics tests.
+function withoutRelations(workspace) {
+  workspace.views[0].authoredDisplay.relationDisplays = [];
+  return workspace;
+}
+
 const move = {type:'node-display.move',id:'node:b:letters',targetLayerId:'layer:manuscript',x:240,y:80,expectedEntityId:'person:b'};
 const wrapped = op => ({type:'view.edit',viewId:'view:layers',operations:[op]});
 
@@ -76,7 +84,7 @@ test('move preview names every affected layer and distinguishes within-layer and
 });
 
 test('move affects one display only; one undo and redo restore the whole view',()=>{
-  const workspace=sample(),before=clone(workspace),graph=importPack(workspace).editor.snapshot;
+  const workspace=withoutRelations(sample()),before=clone(workspace),graph=importPack(workspace).editor.snapshot;
   const editor=new viewEngine.ViewEditor(workspace.views[0]);
   executeViewBatch(editor,[move],graph);
   const updated={...workspace,views:[editor.view,workspace.views[1]]};
@@ -88,35 +96,47 @@ test('move affects one display only; one undo and redo restore the whole view',(
   assert.deepEqual(workspace,before);
 });
 
-test('moving one display projects the existing relationship branch to that display in the new layer',async()=>{
-  const workspace=sample(),graph=importPack(workspace).editor.snapshot,editor=new viewEngine.ViewEditor(workspace.views[0]);
-  executeViewBatch(editor,[move],graph);
-  const projected=projectAuthoredView(editor.view,graph);
+test('a historical cross-layer relationship stays readable and projected while being diagnosed',async()=>{
+  const workspace=sample(),graph=importPack(workspace).editor.snapshot;
+  // The old project stored the recipient branch next to a display that was later moved.
+  // P0 keeps that shape readable, reports it, and never uses it as navigation.
+  const legacy=clone(workspace);
+  const movedDisplay=legacy.views[0].authoredDisplay.nodeDisplays.find(display=>display.id==='node:b:letters');
+  movedDisplay.layerId='layer:manuscript';
+  const issues=viewEngine.diagnoseAuthoredDisplay(legacy.views[0].authoredDisplay);
+  assert.ok(issues.some(issue=>issue.kind==='branch'&&issue.reason==='relation-display-layer-mismatch'
+    &&issue.displayId==='display:letter:letters'&&issue.branchId==='recipient'&&issue.layerId==='layer:manuscript'));
+  const projected=projectAuthoredView(legacy.views[0],graph);
   assert.equal(projected.status,'authored');
   const a=projected.projection.nodes.find(node=>node.kind==='record'&&node.nodeDisplayId==='node:a:letters');
   const b=projected.projection.nodes.find(node=>node.kind==='record'&&node.nodeDisplayId==='node:b:letters');
   assert.equal(a.layerId,'layer:letters');assert.equal(b.layerId,'layer:manuscript');
   const branch=projected.projection.edges.find(edge=>edge.displayId==='display:letter:letters'&&edge.branchId==='recipient');
   assert.equal(branch.relationId,'relation:letter');assert.equal(branch.role,'recipient');assert.equal(branch.participantId,'person:b');
-  assert.ok([branch.source,branch.target].includes(b.renderId),'the moved appearance remains the endpoint of the recipient branch');
-  const prepared=await prepareAuthoredSpatial({view:editor.view,snapshot:graph});
+  assert.ok([branch.source,branch.target].includes(b.renderId),'the historical appearance remains the endpoint of the recipient branch');
+  const prepared=await prepareAuthoredSpatial({view:legacy.views[0],snapshot:graph});
   const spatial=composePreparedAuthoredSpatial(prepared);
   assert.equal(spatial.status,'authored');
   const spatialBranch=spatial.projection.edges.find(edge=>edge.displayId==='display:letter:letters'&&edge.branchId==='recipient');
   assert.equal(spatialBranch.relationId,'relation:letter');assert.ok(spatialBranch.endpointRenderIds.includes(b.renderId));
   assert.equal(graph.relations.get('relation:letter').fields.source_id,'source:letter');
-  assert.deepEqual(viewEngine.authoredLayerDestinations(editor.view.authoredDisplay,'node:b:letters','exit'),[],
-    'current implementation does not turn a relationship branch into a navigation mapping');
-  assert.equal(editor.undo(),true);
-  const restored=projectAuthoredView(editor.view,graph);
-  assert.equal(restored.projection.nodes.find(node=>node.kind==='record'&&node.nodeDisplayId==='node:b:letters').layerId,'layer:letters');
-  assert.equal(restored.projection.edges.find(edge=>edge.displayId==='display:letter:letters'&&edge.branchId==='recipient').participantId,'person:b');
+  assert.deepEqual(viewEngine.authoredLayerDestinations(legacy.views[0].authoredDisplay,'node:b:letters','exit'),[],
+    'a historical relationship branch is never turned into a navigation mapping');
+  assert.deepEqual(workspace.views[0].authoredDisplay.nodeDisplays.find(display=>display.id==='node:b:letters').layerId,'layer:letters',
+    'diagnosing and projecting historical data never mutates the source');
+});
+
+test('a new transaction may not introduce a cross-layer relation branch',()=>{
+  const workspace=sample(),before=clone(workspace),graph=importPack(workspace).editor.snapshot;
+  const editor=new viewEngine.ViewEditor(workspace.views[0]);
+  assert.throws(()=>executeViewBatch(editor,[move],graph),/relation-display-layer-mismatch/);
+  assert.deepEqual(editor.view,before.views[0],'a rejected move cannot leave a partial relation display');
 });
 
 test.todo('a moved cross-layer relationship supports source-aware navigation and reverse focus without changing its historical meaning');
 
 test('target-layer duplicates and same-layer transitions are reported before commit',()=>{
-  const workspace=sample(),config=workspace.views[0].authoredDisplay;
+  const workspace=withoutRelations(sample()),config=workspace.views[0].authoredDisplay;
   config.nodeDisplays.push({id:'node:b:manuscript',entityId:'person:b',layerId:'layer:manuscript',position:{x:50,y:60}});
   config.transitions=[{id:'transition:b',upperNodeDisplayId:'node:b:letters',lowerNodeDisplayId:'node:b:manuscript'}];
   const graph=importPack(workspace).editor.snapshot;
@@ -144,7 +164,7 @@ test('a layer-pair policy can block the relationship without changing its type o
 });
 
 test('workspace command applies the same operation and CLI discovery exposes it',async()=>{
-  const workspace=sample(),before=clone(workspace);
+  const workspace=withoutRelations(sample()),before=clone(workspace);
   const prepared=prepareWorkspaceBatch(workspace,[wrapped(move)]);
   assertExactlyOneDisplayMoved(before,prepared.workspace);
   assert.deepEqual(workspace,before);
@@ -160,14 +180,13 @@ test('CLI preview does not modify its input; CLI apply writes only the intended 
   const dir=await mkdtemp(join(tempRoot,'mailuo-move-contract-'));
   try {
     const input=join(dir,'input.json'),operations=join(dir,'operations.json'),output=join(dir,'output.json');
-    const workspace=sample(),inputBytes=JSON.stringify(workspace,null,2)+'\n';
+    const workspace=withoutRelations(sample()),inputBytes=JSON.stringify(workspace,null,2)+'\n';
     await writeFile(input,inputBytes);await writeFile(operations,JSON.stringify([wrapped(move)]));
     const preview=spawnSync(process.execPath,['tools/workspace-edit.mjs','preview','--workspace',input,'--operations',operations],{encoding:'utf8'});
     assert.equal(preview.status,0,preview.stderr);
     const details=JSON.parse(preview.stdout).movePreviews;
     assert.equal(details[0].entityLabel,'乙');
-    assert.equal(details[0].relations[0].relationId,'relation:letter');
-    assert.equal(details[0].relations[0].relationLabel,'通信别名');
+    assert.deepEqual(details[0].relations,[],'an isolated move has no relation display to preview');
     assert.equal(details[0].canCommit,true);
     assert.equal(await readFile(input,'utf8'),inputBytes,'preview must leave the source bytes unchanged');
     const apply=spawnSync(process.execPath,['tools/workspace-edit.mjs','apply','--workspace',input,'--operations',operations,'--output',output],{encoding:'utf8'});
@@ -222,7 +241,7 @@ test('mutating the actual move implementation to select by entity ID fails the i
 test('workspace store detects stale previews and retries the same request exactly once',async()=>{
   const tempRoot=await realpath(tmpdir()),dir=await mkdtemp(join(tempRoot,'mailuo-move-contract-'));
   try {
-    const store=join(dir,'store'),workspace=sample();
+    const store=join(dir,'store'),workspace=withoutRelations(sample());
     await createWorkspaceStore(store,workspace);
     const first=await previewWorkspaceStore(store,{expectedRevision:0,operations:[wrapped(move)]});
     assert.equal(first.revision,0);

@@ -8,7 +8,8 @@ export type AuthoredDisplayInspection=
   |{status:'authored';config:AuthoredDisplayConfig};
 export type AuthoredDisplayIssueReason=
   |'layer-missing'|'record-missing'|'relation-missing'|'node-display-missing'|'node-display-mismatch'
-  |'node-layer-missing'|'display-layer-missing'|'role-missing'|'role-invalid'|'participant-removed'|'ambiguous-participant'
+  |'node-layer-missing'|'display-layer-missing'|'relation-display-layer-mismatch'
+  |'role-missing'|'role-invalid'|'participant-removed'|'ambiguous-participant'
   |'transition-same-layer'|'transition-duplicate';
 export interface AuthoredDisplayIssue {
   kind:'node-display'|'relation-display'|'branch'|'transition';
@@ -171,6 +172,10 @@ export function diagnoseAuthoredDisplay(config:AuthoredDisplayConfig,graph?:Auth
       else {
         if(node.entityId!==branch.participantId)issues.push({...reference,reason:'node-display-mismatch',entityId:node.entityId});
         if(!layers.has(node.layerId))issues.push({...reference,reason:'node-layer-missing',layerId:node.layerId});
+        // A branch may only display a node in the layer that owns the relation display. The
+        // actual node layer is reported so the offending endpoint can be located.
+        if(node.layerId!==display.layerId)
+          issues.push({...reference,reason:'relation-display-layer-mismatch',layerId:node.layerId});
       }
       if(graph&&!graph.records.has(branch.participantId))issues.push({...reference,reason:'record-missing'});
       if(graph&&!relation)issues.push({...reference,reason:'relation-missing'});
@@ -185,8 +190,16 @@ export function diagnoseAuthoredDisplay(config:AuthoredDisplayConfig,graph?:Auth
     const reference={kind:'transition' as const,transitionId:route.id};
     if(!upper)issues.push({...reference,reason:'node-display-missing',transitionSide:'upper',nodeDisplayId:route.upperNodeDisplayId});
     if(!lower)issues.push({...reference,reason:'node-display-missing',transitionSide:'lower',nodeDisplayId:route.lowerNodeDisplayId});
-    if(upper&&lower&&upper.layerId===lower.layerId)issues.push({...reference,reason:'transition-same-layer',layerId:upper.layerId});
-    const pair=JSON.stringify([route.upperNodeDisplayId,route.lowerNodeDisplayId]);
+    // Both existing endpoints must still reference a real layer. Showing different records is
+    // allowed; only unresolved layers and a shared layer invalidate an explicit navigation mapping.
+    if(upper&&!layers.has(upper.layerId))
+      issues.push({...reference,reason:'node-layer-missing',transitionSide:'upper',nodeDisplayId:upper.id,layerId:upper.layerId});
+    if(lower&&!layers.has(lower.layerId))
+      issues.push({...reference,reason:'node-layer-missing',transitionSide:'lower',nodeDisplayId:lower.id,layerId:lower.layerId});
+    if(upper&&lower&&layers.has(upper.layerId)&&layers.has(lower.layerId)&&upper.layerId===lower.layerId)
+      issues.push({...reference,reason:'transition-same-layer',layerId:upper.layerId});
+    // Endpoint pairs are unordered: a navigation mapping exists in at most one direction.
+    const pair=JSON.stringify([route.upperNodeDisplayId,route.lowerNodeDisplayId].sort());
     if(seenTransitions.has(pair))issues.push({...reference,reason:'transition-duplicate'});
     seenTransitions.add(pair);
   }

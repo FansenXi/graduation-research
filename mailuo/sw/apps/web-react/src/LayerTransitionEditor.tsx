@@ -11,6 +11,7 @@ export function LayerTransitionEditor({config,nodeName,onChange,onDraftChange,bu
   const [lowerLayer,setLowerLayer]=useState('');
   const [upperNode,setUpperNode]=useState('');
   const [lowerNode,setLowerNode]=useState('');
+  const [error,setError]=useState('');
   const routes=config.transitions??[];
   const layerOptions=disambiguateOptions(config.layers.map(layer=>({id:layer.id,label:layer.name})));
   const layerByName=new Map(layerOptions.map(layer=>[layer.id,layer.label]));
@@ -36,18 +37,39 @@ export function LayerTransitionEditor({config,nodeName,onChange,onDraftChange,bu
     setSelected(route?.id??'');
     setUpperLayer(upper?.layerId??'');setLowerLayer(lower?.layerId??'');
     setUpperNode(upper?.id??'');setLowerNode(lower?.id??'');
+    setError('');
   }
   function nodeOptions(layerId:string){
     return config.nodeDisplays.filter(node=>node.layerId===layerId).map(node=>({id:node.id,label:nodeName(node)}));
   }
-  const duplicate=routes.some(route=>route.id!==selected&&route.upperNodeDisplayId===upperNode&&route.lowerNodeDisplayId===lowerNode);
-  const valid=!!upperLayer&&!!lowerLayer&&upperLayer!==lowerLayer&&
-    displays.get(upperNode)?.layerId===upperLayer&&displays.get(lowerNode)?.layerId===lowerLayer&&!duplicate;
+  const pair=(a:string,b:string)=>JSON.stringify([a,b].sort());
+  // Mirrors appendAuthoredDisplay()/diagnoseAuthoredDisplay(): different real layers, both
+  // endpoints still present in their selected layers, and no duplicate transition ID or
+  // endpoint pair. Showing different records is explicitly allowed.
+  function validationError(){
+    if(!upperLayer||!lowerLayer)return '请选择上下两个图层。';
+    if(!config.layers.some(layer=>layer.id===upperLayer)||!config.layers.some(layer=>layer.id===lowerLayer))return '选定图层已不存在。';
+    if(upperLayer===lowerLayer)return '层间对应必须连接不同图层。';
+    const upper=displays.get(upperNode),lower=displays.get(lowerNode);
+    if(!upper||!lower)return '选定节点显示已不存在。';
+    if(upper.layerId!==upperLayer||lower.layerId!==lowerLayer)return '节点显示已不在选定图层。';
+    if(routes.some(route=>route.id!==selected&&pair(route.upperNodeDisplayId,route.lowerNodeDisplayId)===pair(upperNode,lowerNode)))
+      return '已存在这组层间对应。';
+    return '';
+  }
+  const duplicate=routes.some(route=>route.id!==selected&&route.upperNodeDisplayId===upperNode&&route.lowerNodeDisplayId===lowerNode)||
+    routes.some(route=>route.id!==selected&&route.lowerNodeDisplayId===upperNode&&route.upperNodeDisplayId===lowerNode);
+  const valid=!validationError();
   async function save(){
-    if(!valid)return;
     const current=routes.find(route=>route.id===selected);
-    const next={...current,id:current?.id??`transition:${crypto.randomUUID()}`,upperNodeDisplayId:upperNode,lowerNodeDisplayId:lowerNode};
-    try{await onChange(current?routes.map(route=>route.id===current.id?next:route):[...routes,next]);choose('');}catch{/* Parent displays the error and retains the input. */}
+    const id=current?.id??`transition:${crypto.randomUUID()}`;
+    const failure=validationError()||(routes.some(route=>route.id===id&&route!==current)?'层间对应 ID 重复。':'');
+    if(failure){setError(failure);return;}
+    const next={...current,id,upperNodeDisplayId:upperNode,lowerNodeDisplayId:lowerNode};
+    try{
+      await onChange(current?routes.map(route=>route.id===current.id?next:route):[...routes,next]);
+      setError('');choose('');
+    }catch{/* Parent displays the error and retains the input. */}
   }
   return <fieldset className="layer-editor-group" disabled={busy}>
     <legend>层间对应</legend>
@@ -61,7 +83,9 @@ export function LayerTransitionEditor({config,nodeName,onChange,onDraftChange,bu
     <ReferenceSelect label="下层" options={layerOptions.filter(layer=>layer.id!==upperLayer)} value={lowerLayer} onChange={id=>{setLowerLayer(id);setLowerNode('');}}/>
     <ReferenceSelect label="下层目标" options={nodeOptions(lowerLayer)} value={lowerNode} onChange={setLowerNode}/>
     {valid&&<p className="help">{displayName(upperNode)} → {displayName(lowerNode)}</p>}
+    <p className="help">层间对应仅用于跨层导航，可以连接不同对象；历史关系请在所属图层内单独建立。</p>
     {duplicate&&<p className="help" role="status">已存在这组层间对应。</p>}
+    {error&&<p className="help" role="status">{error}</p>}
     <button type="button" className="zoom-chip" onClick={save} disabled={!valid}>{selected?'更新对应':'添加对应'}</button>{' '}
     {selected&&routes.some(route=>route.id===selected)&&<button type="button" className="zoom-chip" onClick={()=>{
       void onChange(routes.filter(route=>route.id!==selected)).then(()=>choose('')).catch(()=>{});
