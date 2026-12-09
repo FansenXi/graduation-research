@@ -8,7 +8,7 @@ import * as viewEngine from '../../dist/view-engine/src/index.js';
 import {projectAuthoredView} from '../../dist/projection-engine/src/index.js';
 import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
 import {importPack} from '../../dist/package-io/src/index.js';
-import {executeViewBatch, prepareWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
+import {executeViewBatch, prepareWorkspaceBatch, createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
 import {createWorkspaceStore,previewWorkspaceStore,commitWorkspaceStore,readWorkspaceStore} from '../../tools/workspace-store.mjs';
 
 const fixture = JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json', import.meta.url), 'utf8'));
@@ -371,40 +371,42 @@ test('T-MOVE-07 a policy conflict is additive and never replaces the structural 
   assert.ok(preview.conflicts.some(item=>item.kind==='relation-type-not-permitted'));
 });
 
-test('T-MOVE-08 a relation display moves with all of its branch displays in one transaction',()=>{
-  const workspace=sample(),before=clone(workspace),graph=importPack(workspace).editor.snapshot;
+test('T-MOVE-08 a relation display moves with all of its branch displays in one workspace transaction', async () => {
+  const workspace=sample(),before=clone(workspace);
   const config=structuredClone(workspace.views[0].authoredDisplay);
   const relationDisplay=config.relationDisplays.find(display=>display.id==='display:letter:letters');
   relationDisplay.layerId='layer:manuscript';
   const batch={type:'node-displays.move',items:[
     {...move,id:'node:a:letters',expectedEntityId:'person:a',x:240,y:80},move]};
   const operations=[{type:'view.setting',key:'authoredDisplay',value:config},batch];
-  // The view.setting must run before the move so the move is judged against the relation display
-  // layer that the same transaction installs. There is no separate relation-display.update.
-  // prepareWorkspaceBatch previews every operation inside view.edit separately, so the intermediate
-  // state (new relation layer, old node layers) is rejected before the move can repair it. That is a
-  // preview capability gap, not a silent repair: preview refuses and no state is written.
-  assert.throws(()=>prepareWorkspaceBatch(workspace,[{type:'view.edit',viewId:workspace.views[0].id,operations}],{preview:true}),
-    /relation-display-layer-mismatch/,'the per-operation workspace preview cannot express an atomic relation migration');
-  assert.deepEqual(workspace,before,'a refused preview writes nothing');
-  const editor=new viewEngine.ViewEditor(workspace.views[0]);
-  editor.transact(operations,graph);
-  const committed=structuredClone(editor.view),after=committed.authoredDisplay;
-  assert.equal(after.relationDisplays[0].id,'display:letter:letters');
-  assert.equal(after.relationDisplays[0].relationId,'relation:letter');
-  assert.deepEqual(after.relationDisplays[0].branches.map(branch=>branch.id),
-    before.views[0].authoredDisplay.relationDisplays[0].branches.map(branch=>branch.id));
-  assert.equal(after.relationDisplays[0].layerId,'layer:manuscript');
-  for(const branch of after.relationDisplays[0].branches){
+  // Workspace preview must accept the complete final state even though the first operation alone
+  // (new relation layer, old node layers) is not yet legal. Commit consumes that same preview.
+  const api=createWorkspaceHistoryApi();
+  let session=await api.startWorkspaceSession('move-eight',workspace);
+  const request={workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:'move-eight-request',
+    action:{kind:'edit',operations:[{type:'view.edit',viewId:'view:layers',operations}]}};
+  const preview=await api.prepareHistoryAction(session,request);
+  assert.deepEqual(workspace,before,'a workspace preview writes nothing');
+  session=(await api.commitHistoryAction(session,preview)).session;
+  const committed=structuredClone(session.workspace),after=committed.views[0].authoredDisplay;
+  const committedRelation=after.relationDisplays.find(display=>display.id==='display:letter:letters');
+  assert.equal(committedRelation.id,'display:letter:letters');
+  assert.equal(committedRelation.relationId,'relation:letter');
+  assert.deepEqual(committedRelation.branches.map(branch=>branch.id),
+    before.views[0].authoredDisplay.relationDisplays.find(display=>display.id==='display:letter:letters').branches.map(branch=>branch.id));
+  assert.equal(committedRelation.layerId,'layer:manuscript');
+  for(const branch of committedRelation.branches){
     const node=after.nodeDisplays.find(display=>display.id===branch.nodeDisplayId);
     assert.equal(node.layerId,'layer:manuscript',`${branch.nodeDisplayId} must move into the relation layer`);
   }
-  assert.deepEqual(after.relationDisplays[0].branches.map(branch=>branch.participantId),
-    before.views[0].authoredDisplay.relationDisplays[0].branches.map(branch=>branch.participantId));
-  assert.equal(editor.undo(),true);
-  assert.deepEqual(editor.view,before.views[0]);
-  assert.equal(editor.redo(),true);
-  assert.deepEqual(editor.view,committed);
+  assert.deepEqual(committedRelation.branches.map(branch=>branch.participantId),
+    before.views[0].authoredDisplay.relationDisplays.find(display=>display.id==='display:letter:letters').branches.map(branch=>branch.participantId));
+  const undoRequest={workspaceId:session.workspaceId,expectedRevision:session.revision,requestId:'move-eight-undo',action:{kind:'undo'}};
+  const undone=(await api.commitHistoryAction(session,await api.prepareHistoryAction(session,undoRequest))).session;
+  assert.deepEqual(undone.workspace,before);
+  const redoRequest={workspaceId:undone.workspaceId,expectedRevision:undone.revision,requestId:'move-eight-redo',action:{kind:'redo'}};
+  const redone=(await api.commitHistoryAction(undone,await api.prepareHistoryAction(undone,redoRequest))).session;
+  assert.deepEqual(redone.workspace,committed);
   assert.deepEqual(workspace,before,'relation identity, sources and citations are not rewritten');
 });
 

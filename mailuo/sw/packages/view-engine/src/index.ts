@@ -42,19 +42,20 @@ export class ViewEditor {
   get canUndo(){return !!this.past.length;}
   get canRedo(){return !!this.future.length;}
   /** The caller may enable V3 depth only after validating the owning V3 workspace. */
-  transact(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3'}={}){
+  transact(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}){
     if(!ops.length)throw Error('empty view transaction');
     const next=copy(this.current),ids:ID[]=[];
+    const moveOptions={...(options.deferRelationLayerMismatch?{deferRelationLayerMismatch:true}:{})};
     for(const op of ops){
       if(op.type==='position.set'){next.positions[op.id]={x:op.x,y:op.y};ids.push(op.id);}
       else if(op.type==='position.remove'){delete next.positions[op.id];ids.push(op.id);}
       else if(op.type==='node-display.move'){
         if(!graph)throw Error('node display moves require the current graph snapshot');
-        next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayMove(next,graph,op);ids.push(op.id);
+        next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayMove(next,graph,op,undefined,moveOptions);ids.push(op.id);
       }
       else if(op.type==='node-displays.move'){
         if(!graph)throw Error('node display moves require the current graph snapshot');
-        next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayBatchMove(next,graph,op);ids.push(...op.items.map(item=>item.id));
+        next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayBatchMove(next,graph,op,moveOptions);ids.push(...op.items.map(item=>item.id));
       }
       else if(op.type==='node-displays.position'){
         const current=inspectAuthoredDisplay(next);

@@ -1,6 +1,7 @@
 import type {AuthoredDisplayConfig,ViewDefinition} from '../../core-model/src/index.js';
 import type {AuthoredDisplayGraph} from './authored-display.js';
 import {planNodeDisplayMoves} from './node-display-move-plan.js';
+import {isDeferrableNodeDisplayMoveConflict,type NodeDisplayMoveApplyOptions} from './node-display-move.js';
 import type {NodeDisplayBatchMoveOp,NodeDisplayMoveConflict,NodeDisplayMovePolicy,NodeDisplayMovePreview,
   NodeDisplayMoveTransitionEffect} from './node-display-move-contract.js';
 
@@ -17,8 +18,10 @@ export function previewNodeDisplayBatchMove(view:ViewDefinition,graph:AuthoredDi
   return {nodes:plan.previews,transitions:plan.transitions,conflicts:plan.conflicts,config:plan.config,canCommit:plan.canCommit};
 }
 
-export function applyNodeDisplayBatchMove(view:ViewDefinition,graph:AuthoredDisplayGraph,op:NodeDisplayBatchMoveOp):AuthoredDisplayConfig{
+export function applyNodeDisplayBatchMove(view:ViewDefinition,graph:AuthoredDisplayGraph,op:NodeDisplayBatchMoveOp,
+  options:NodeDisplayMoveApplyOptions={}):AuthoredDisplayConfig{
   const plan=previewNodeDisplayBatchMove(view,graph,op);
-  if(!plan.canCommit)throw Error(`node-displays.move has unresolved conflicts: ${JSON.stringify(plan.conflicts)}`);
+  if(!plan.canCommit&&!(options.deferRelationLayerMismatch&&isDeferrableNodeDisplayMoveConflict(plan.conflicts)))
+    throw Error(`node-displays.move has unresolved conflicts: ${JSON.stringify(plan.conflicts)}`);
   return plan.config;
 }

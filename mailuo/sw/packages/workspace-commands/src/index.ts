@@ -266,7 +266,8 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
 }
 
 /** Authored display edits additionally need the current graph for reference validation. */
-export function executeViewBatch(editor:ViewEditor,rawOps:unknown,graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3'}={}):void{
+export function executeViewBatch(editor:ViewEditor,rawOps:unknown,graph?:AuthoredDisplayGraph,
+  options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}):void{
   editor.transact(parseViewOperations(rawOps,'operations'),graph,options);
 }
 
@@ -758,25 +759,41 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
       const target=viewEditors.get(op.viewId);
       if(!target)throw Error(`view ${op.viewId} not found`);
       if(op.type==='view.edit'){
-        if(op.operations.some(edit=>edit.type==='node-display.move'||edit.type==='node-displays.move')){
-          const simulation=new ViewEditor(target.view);
+        const hasMoves=op.operations.some(edit=>edit.type==='node-display.move'||edit.type==='node-displays.move');
+        const viewOptions:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={
+          ...(input.formatVersion==='0.5.3'?{authoredLayerDepth:'v3' as const}:{}),
+          ...(hasMoves?{deferRelationLayerMismatch:true}:{})
+        };
+        if(hasMoves){
+          // Previews describe each move against the pre-batch view. A final-state relation-layer
+          // mismatch may be repaired by a later operation in the same batch, so only that conflict
+          // is deferred; duplicate targets and policy conflicts still veto the batch.
+          let unresolved:{preview:NodeDisplayMovePreview;batch:boolean}|undefined;
           for(const edit of op.operations){
             if(edit.type==='node-display.move'){
-              const preview=previewNodeDisplayMove(simulation.view,after,edit);
-              movePreviews.push(preview);
-              if(!preview.canCommit){
-                if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,blocked:true};
-                throw Error(`node-display.move has unresolved conflicts: ${JSON.stringify(preview.conflicts)}`);
-              }
+              const preview=previewNodeDisplayMove(target.view,after,edit);movePreviews.push(preview);
+              if(!unresolved&&preview.conflicts.some(item=>item.kind!=='relation-display-layer-mismatch'))unresolved={preview,batch:false};
             }
-            if(edit.type==='node-displays.move'){
-              const preview=previewNodeDisplayBatchMove(simulation.view,after,edit);movePreviews.push(...preview.nodes);
-              if(!preview.canCommit){if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,blocked:true};throw Error('node-displays.move has unresolved conflicts');}
+            else if(edit.type==='node-displays.move'){
+              const preview=previewNodeDisplayBatchMove(target.view,after,edit);movePreviews.push(...preview.nodes);
+              if(!unresolved&&preview.nodes.some(node=>node.conflicts.some(item=>item.kind!=='relation-display-layer-mismatch')))unresolved={preview:preview.nodes.find(node=>node.conflicts.some(item=>item.kind!=='relation-display-layer-mismatch'))!,batch:true};
             }
-            executeViewBatch(simulation,[edit],after,input.formatVersion==='0.5.3'?{authoredLayerDepth:'v3'}:{});
+          }
+          if(unresolved){
+            if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,blocked:true};
+            throw Error(unresolved.batch?'node-displays.move has unresolved conflicts':
+              `node-display.move has unresolved conflicts: ${JSON.stringify(unresolved.preview.conflicts)}`);
           }
         }
-        executeViewBatch(target,op.operations,after,input.formatVersion==='0.5.3'?{authoredLayerDepth:'v3'}:{});
+        try{executeViewBatch(target,op.operations,after,viewOptions);}
+        catch(error){
+          if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,blocked:true};
+          throw error;
+        }
+        if(hasMoves)for(let index=0;index<movePreviews.length;index++){
+          const preview=movePreviews[index];
+          if(!preview.canCommit)movePreviews[index]={...preview,canCommit:true,conflicts:[],conflictIds:[]};
+        }
       }
       else if(op.type==='view.style.set'||op.type==='view.style.clear')applyViewStyleOperation(target,op,after);
       else applyViewNodeRuleOperation(target,op,after);
