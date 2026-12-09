@@ -1,6 +1,10 @@
 # 脉络项目文档入口
 
-在 `sw/` 目录执行 `npm ci` 和 `npm start` 可启动当前源码的编辑器和本机项目服务。终端会输出访问地址。[源码启动说明](sw/README.md) · [会话、架构与排错](docs/项目服务与编辑器工作台.md) · [CLI 和 MCP](sw/tools/project-client/README.md)。
+## 启动当前编辑器
+
+当前开发主线为 `83c5158`（2026-12-08）。在 `sw/` 目录执行 `npm ci` 和 `npm start` 可启动当前源码的编辑器和本机项目服务；上方的 5180 仍是此前的正式运行版，尚未切换到该提交。
+
+终端会输出访问地址。[源码启动说明](sw/README.md) · [会话、架构与排错](docs/项目服务与编辑器工作台.md) · [CLI 和 MCP](sw/tools/project-client/README.md)。
 
 在已启动的服务上，可从首页新建或打开项目。牛顿时代案例从白光、引力和彗星回归三项大发现开卷。点线可读史料，沿节点可深入小事件、人物与著作。克虏伯与满德商行的书页案例适合练习跨层导航和保存重开。[本机编辑器](http://127.0.0.1:5180/) · [牛顿时代案例与读图指南](案例项目/牛顿时代的科学协作/README.md#三项大发现总览) · [书页案例](案例项目/克虏伯与满德商行_书页案例.mlproj) · [独立验收](TEST_REPORT.md)
 
@@ -72,7 +76,7 @@ python3 -m http.server 5179 --bind 127.0.0.1 --directory runtime/ddd150bff72978a
 | 交互与三维 | [04 交互设计与语义缩放规范](docs/04_交互设计与语义缩放规范.md)；[三维设计与验证目录](docs/3d/README.md) |
 | 环境、交付和验收 | [05 开发交接与环境配置](docs/05_开发交接与环境配置.md)；[06 验证方案与验收追踪](docs/06_验证方案与验收追踪.md)；[09 版本冻结与后续交接单](docs/09_版本冻结与后续交接单.md) |
 | V0.5 实施资料 | [工程架构与实施记录](docs/V05_工程架构与实施记录.md)；[框架接入与交接](docs/V05_框架接入与交接操作.md)；[验收矩阵](docs/V05_验收矩阵与执行结果.md)；[已执行检查清单](docs/V05_已执行检查清单.txt) |
-| 源码副本与其说明 | [sw/README](sw/README.md)；[V0.5 实现说明](sw/README_V05_IMPLEMENTATION.md)；[Schema 变更说明](sw/STRICT_SCHEMA_CHANGE.md)；[源码副本验收状态](sw/ACCEPTANCE_STATUS.md)；[三维验收状态](sw/ACCEPTANCE_STATUS_3D.md) |
+| 当前源码与验收入口 | [sw/README](sw/README.md)；[源码验收状态](sw/ACCEPTANCE_STATUS.md)；[项目服务与编辑器工作台](docs/项目服务与编辑器工作台.md) |
 
 ## 研究、报告和案例
 
@@ -82,7 +86,7 @@ python3 -m http.server 5179 --bind 127.0.0.1 --directory runtime/ddd150bff72978a
 
 ## 工作树与证据
 
-从 v0.1.0 起，后续开发集中在 `mailuo` 分支的一个工作树；可用标签 `mailuo-v0.1.0` 取回该版本。[开发与独立验收约定](docs/新会话_思考层与执行层协作规范.md#工作树与主线)。[_work](_work/) 和 [agent-work](agent-work/) 保存历史候选、证据及清理记录。
+从 v0.1.0 起，后续开发集中在 `mailuo` 分支的一个工作树；可用标签 `mailuo-v0.1.0` 取回该版本。[开发与独立验收约定](docs/新会话_思考层与执行层协作规范.md#工作树与主线)。[_work](../../../_work/) 和 [agent-work](../../../agent-work/) 保存历史候选、证据及清理记录。
 
 ## 文档维护规则
 
