@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {prepareWorkspaceBatch} from '../../dist/workspace-commands/src/index.js';
+import {prepareWorkspaceBatch,createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
+import {importWorkspaceJson} from '../../dist/package-io/src/index.js';
+import {ViewEditor} from '../../dist/view-engine/src/index.js';
 
 const fixture = JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json', import.meta.url), 'utf8'));
 const clone = structuredClone;
@@ -27,6 +29,20 @@ function preview(workspace, operations) {
 }
 function layers(workspace) {
   return new Map(workspace.views[0].authoredDisplay.nodeDisplays.map(node => [node.id, node.layerId]));
+}
+function normalizedAuthoredDisplay(view) {
+  const display = clone(view.authoredDisplay);
+  const byId = (left, right) => left.id.localeCompare(right.id);
+  for (const key of ['layers', 'nodeDisplays', 'relationDisplays', 'transitions']) {
+    if (Array.isArray(display[key])) display[key].sort(byId);
+  }
+  for (const relation of display.relationDisplays ?? []) {
+    if (Array.isArray(relation.branches)) relation.branches.sort(byId);
+  }
+  return display;
+}
+function visibleSession(session) {
+  return clone({revision:session.revision, workspace:session.workspace, canUndo:session.canUndo, canRedo:session.canRedo});
 }
 
 test('T-R4-01 one joint plan accepts two moves whose first intermediate state is a duplicate', () => {
@@ -136,6 +152,24 @@ test('T-R4-05 a legal final state reports the final layer changes instead of cle
   assert.deepEqual(view.nodeDisplayIds, ['node:a:letters', 'node:b:letters']);
   assert.ok(view.operations[0].nodes.every(node => node.afterLayerId === 'layer:people'));
   assert.equal(result.movePreviews.some(preview => preview.conflicts.length > 0), false);
+
+  const committed = prepareWorkspaceBatch(workspace, edit([
+    {type:'view.setting', key:'authoredDisplay', value:config},
+    {type:'node-displays.move', items:[
+      move('node:a:letters', 'layer:people', 'person:a'),
+      move('node:b:letters', 'layer:people', 'person:b')
+    ]}
+  ])).workspace;
+  const display = committed.views[0].authoredDisplay;
+  assert.deepEqual(display.nodeDisplays.map(node => [node.id, node.layerId]).sort(),
+    [['node:a:letters', 'layer:people'], ['node:b:letters', 'layer:people']]);
+  assert.equal(display.relationDisplays.length, 1);
+  assert.equal(display.relationDisplays[0].layerId, 'layer:people');
+  for (const branch of display.relationDisplays[0].branches) {
+    assert.equal(display.nodeDisplays.find(node => node.id === branch.nodeDisplayId).layerId, 'layer:people');
+  }
+  assert.deepEqual(display.nodeDisplays.map(node => [node.id, node.layerId]).sort(),
+    view.operations[0].nodes.map(node => [node.nodeDisplayId, node.afterLayerId]).sort());
 });
 
 test('T-R4-06 a later view.edit does not rewrite the earlier preview', () => {
@@ -162,9 +196,10 @@ test('T-R4-07 reversing the operation order keeps legality and the final arrange
     const other = reverse.views[0].authoredDisplay.nodeDisplays.find(item => item.id === node.id);
     assert.deepEqual(other.position, node.position);
   }
+  assert.deepEqual(normalizedAuthoredDisplay(forward.views[0]), normalizedAuthoredDisplay(reverse.views[0]));
 });
 
-test('T-R4-08 an illegal final state is rejected by both preview and commit', () => {
+test('T-R4-08 an illegal final state is rejected by both preview and commit', async () => {
   const workspace = sample();
   const before = clone(workspace);
   const operations = [move('node:a:letters', 'layer:people', 'person:a')];
@@ -173,5 +208,134 @@ test('T-R4-08 an illegal final state is rejected by both preview and commit', ()
   assert.equal(result.viewEditPreviews[0].canCommit, false);
   assert.ok(result.viewEditPreviews[0].conflicts.some(conflict => conflict.kind === 'relation-display-layer-mismatch'));
   assert.throws(() => prepareWorkspaceBatch(workspace, edit(operations)), /unresolved conflicts/);
+  assert.deepEqual(workspace, before);
+
+  const historyWorkspace = isolated();
+  const api = createWorkspaceHistoryApi();
+  let session = await api.startWorkspaceSession(historyWorkspace.id, historyWorkspace);
+  const request = (requestId, action) => ({workspaceId:historyWorkspace.id, expectedRevision:session.revision, requestId, action});
+  const commit = async (requestId, action) => {
+    const plan = await api.prepareHistoryAction(session, request(requestId, action));
+    session = (await api.commitHistoryAction(session, plan)).session;
+  };
+  await commit('r4-valid', {kind:'edit', operations:edit([move('node:a:letters', 'layer:third', 'person:a')])});
+  const afterValid = visibleSession(session);
+  assert.equal(afterValid.revision, 1);
+  assert.equal(session.canUndo, true);
+  await assert.rejects(
+    api.prepareHistoryAction(session, request('r4-invalid', {kind:'edit', operations:edit([
+      move('node:a:letters', 'layer:people', 'person:a')
+    ])})),
+    /unresolved conflicts/
+  );
+  assert.deepEqual(visibleSession(session), afterValid, 'failed history preview leaves revision, workspace, undo and redo untouched');
+  await commit('r4-undo', {kind:'undo'});
+  assert.deepEqual(session.workspace, historyWorkspace);
+  assert.equal(session.canRedo, true);
+  await commit('r4-redo', {kind:'redo'});
+  assert.deepEqual(session.workspace, afterValid.workspace);
+  assert.equal(session.canUndo, true);
+  assert.equal(session.canRedo, false);
+});
+
+test('T-R4-09 a view.setting that changes authoredDisplay after a move is rejected by preview and commit', () => {
+  const workspace = isolated();
+  const before = clone(workspace);
+  const setting = {type:'view.setting', key:'authoredDisplay', value:clone(workspace.views[0].authoredDisplay)};
+  const operations = [move('node:a:letters', 'layer:third', 'person:a'), setting];
+  const result = preview(workspace, operations);
+  assert.equal(result.blocked, true);
+  assert.deepEqual(result.viewEditPreviews, []);
+  const {editor} = importWorkspaceJson(JSON.stringify(workspace), 'local.workspace');
+  assert.throws(() => new ViewEditor(workspace.views[0]).transact(operations, editor.snapshot), /cannot follow the first move/);
+  assert.throws(() => prepareWorkspaceBatch(workspace, edit(operations)), /cannot follow the first move/);
+  assert.deepEqual(workspace, before);
+});
+
+test('T-R4-10 node-displays.position between two moves is rejected even for the same node', () => {
+  const workspace = isolated();
+  const before = clone(workspace);
+  const operations = [
+    move('node:a:letters', 'layer:third', 'person:a'),
+    {type:'node-displays.position', layerId:'layer:letters', items:[{id:'node:a:letters', position:{x:11, y:21}}]},
+    move('node:b:letters', 'layer:third', 'person:b')
+  ];
+  const result = preview(workspace, operations);
+  assert.equal(result.blocked, true);
+  assert.deepEqual(result.viewEditPreviews, []);
+  assert.throws(() => prepareWorkspaceBatch(workspace, edit(operations)), /cannot follow the first move/);
+  assert.deepEqual(workspace, before);
+});
+
+test('T-R4-11 layer.move between two moves is rejected by preview and commit', () => {
+  const workspace = isolated();
+  const before = clone(workspace);
+  const operations = [
+    move('node:a:letters', 'layer:third', 'person:a'),
+    {type:'layer.move', id:'layer:people', index:0},
+    move('node:b:letters', 'layer:third', 'person:b')
+  ];
+  const result = preview(workspace, operations);
+  assert.equal(result.blocked, true);
+  assert.deepEqual(result.viewEditPreviews, []);
+  assert.throws(() => prepareWorkspaceBatch(workspace, edit(operations)), /cannot follow the first move/);
+  assert.deepEqual(workspace, before);
+});
+
+test('T-R4-12 a view.setting before every move is applied in order by preview and commit', () => {
+  const workspace = isolated();
+  const config = clone(workspace.views[0].authoredDisplay);
+  config.layers.push({id:'layer:four', name:'第四层', visible:true});
+  const operations = [
+    {type:'view.setting', key:'authoredDisplay', value:config},
+    move('node:a:letters', 'layer:third', 'person:a'),
+    move('node:b:letters', 'layer:third', 'person:b')
+  ];
+  const result = preview(workspace, operations);
+  assert.equal(result.blocked, undefined);
+  assert.equal(result.viewEditPreviews[0].canCommit, true);
+  const committed = prepareWorkspaceBatch(workspace, edit(operations)).workspace;
+  const expected = clone(config);
+  for (const item of operations.slice(1)) {
+    const node = expected.nodeDisplays.find(candidate => candidate.id === item.id);
+    node.layerId = item.targetLayerId;
+    node.position = {x:item.x, y:item.y};
+    node.fixed = true;
+  }
+  assert.deepEqual(normalizedAuthoredDisplay({authoredDisplay:result.workspace.views[0].authoredDisplay}), normalizedAuthoredDisplay({authoredDisplay:expected}));
+  assert.deepEqual(normalizedAuthoredDisplay(committed.views[0]), normalizedAuthoredDisplay({authoredDisplay:expected}));
+  assert.deepEqual(layers(committed), new Map([...layers(workspace), ['node:a:letters', 'layer:third'], ['node:b:letters', 'layer:third']]));
+});
+
+test('T-R4-13 a plain position.set after all moves is allowed', () => {
+  const workspace = isolated();
+  const operations = [
+    move('node:a:letters', 'layer:third', 'person:a'),
+    move('node:b:letters', 'layer:third', 'person:b'),
+    {type:'position.set', id:'node:a:people', x:9, y:8}
+  ];
+  const result = preview(workspace, operations);
+  assert.equal(result.blocked, undefined);
+  assert.equal(result.viewEditPreviews[0].canCommit, true);
+  const committed = prepareWorkspaceBatch(workspace, edit(operations)).workspace;
+  assert.deepEqual(committed.views[0].positions['node:a:people'], {x:9, y:8});
+  assert.deepEqual(layers(committed), new Map([...layers(workspace), ['node:a:letters', 'layer:third'], ['node:b:letters', 'layer:third']]));
+});
+
+test('T-R4-14 a post-move view.setting cannot repair a relation mismatch and bypass the order rule', () => {
+  const workspace = sample();
+  const before = clone(workspace);
+  const fixed = clone(workspace.views[0].authoredDisplay);
+  fixed.relationDisplays = fixed.relationDisplays.filter(display => display.id === 'display:letter:letters');
+  fixed.relationDisplays[0].layerId = 'layer:people';
+  fixed.nodeDisplays = fixed.nodeDisplays.filter(node => node.id === 'node:a:letters' || node.id === 'node:b:letters');
+  const operations = [
+    move('node:a:letters', 'layer:people', 'person:a'),
+    {type:'view.setting', key:'authoredDisplay', value:fixed}
+  ];
+  const result = preview(workspace, operations);
+  assert.equal(result.blocked, true);
+  assert.deepEqual(result.viewEditPreviews, []);
+  assert.throws(() => prepareWorkspaceBatch(workspace, edit(operations)), /cannot follow the first move/);
   assert.deepEqual(workspace, before);
 });

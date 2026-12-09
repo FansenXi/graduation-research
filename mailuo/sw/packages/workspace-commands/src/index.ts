@@ -1,7 +1,7 @@
 import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
-import {AUTHORED_STYLES_KEY,AUTHORED_DISPLAY_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,planNodeDisplayMoves,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMoveConflict,type NodeDisplayMoveOp,type NodeDisplayMovePreview,type NodeDisplayMoveRelationSummary,type NodeDisplayMoveTransitionEffect,type ViewOp} from '../../view-engine/src/index.js';
+import {AUTHORED_STYLES_KEY,AUTHORED_DISPLAY_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,assertViewEditOperationOrder,inspectAuthoredStyles,planNodeDisplayMoves,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMoveConflict,type NodeDisplayMoveOp,type NodeDisplayMovePreview,type NodeDisplayMoveRelationSummary,type NodeDisplayMoveTransitionEffect,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
@@ -828,6 +828,11 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
       const target=viewEditors.get(op.viewId);
       if(!target)throw Error(`view ${op.viewId} not found`);
       if(op.type==='view.edit'){
+        try{assertViewEditOperationOrder(op.operations);}
+        catch(error){
+          if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,viewEditPreviews,blocked:true};
+          throw error;
+        }
         const moveSources=viewEditMoveSources(op.operations);
         const viewOptions:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={
           ...(input.formatVersion==='0.5.3'?{authoredLayerDepth:'v3' as const}:{}),

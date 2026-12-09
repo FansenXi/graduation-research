@@ -25,6 +25,29 @@ export type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp,NodeDisplayMovePreview,Nod
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
 export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayBatchMoveOp|NodeDisplayPositionOp|LayerDepthSetOp|LayerSpaceSetOp
   |AuthoredDisplayAddition|{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
+/** Moves are the only operations planned jointly; all authoredDisplay mutations must precede them. */
+export function isViewMoveOperation(op:ViewOp):op is NodeDisplayMoveOp|NodeDisplayBatchMoveOp{
+  return op.type==='node-display.move'||op.type==='node-displays.move';
+}
+/** Whether an operation changes the authoredDisplay payload, including layer-level edits. */
+export function modifiesAuthoredDisplay(op:ViewOp):boolean{
+  if(op.type==='view.setting')return op.key===AUTHORED_DISPLAY_KEY;
+  return op.type==='node-displays.position'||op.type==='layer.depth.set'||op.type==='layer.space.set'
+    ||op.type==='layer.move'||op.type==='layer.remove'||isAuthoredDisplayAddition(op);
+}
+/**
+ * A view.edit has one joint move plan based on the state before the first move. Allowing an
+ * authoredDisplay mutation after that point would make the plan describe a state the transaction
+ * never actually passes through, so preview and commit reject the order before doing any work.
+ */
+export function assertViewEditOperationOrder(operations:readonly ViewOp[]):void{
+  let firstMove=-1;
+  operations.forEach((op,index)=>{
+    if(isViewMoveOperation(op)){if(firstMove<0)firstMove=index;return;}
+    if(firstMove>=0&&modifiesAuthoredDisplay(op))
+      throw Error(`view.edit operation ${op.type} at index ${index} modifies authoredDisplay and cannot follow the first move at index ${firstMove}`);
+  });
+}
 export interface ViewSession {format:'mailuo-view-session';version:1;current:ViewDefinition;past:ViewDefinition[];future:ViewDefinition[];history:ViewRevision[];revision:number;}
 const copy=<T>(value:T)=>structuredClone(value);
 /** View edits are not historical record edits; own undo stack and revision clock. */
@@ -44,6 +67,7 @@ export class ViewEditor {
   /** The caller may enable V3 depth only after validating the owning V3 workspace. */
   transact(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}){
     if(!ops.length)throw Error('empty view transaction');
+    assertViewEditOperationOrder(ops);
     const next=copy(this.current),ids:ID[]=[];
     const moveOptions={...(options.deferRelationLayerMismatch?{deferRelationLayerMismatch:true}:{})};
     // Every move in this transaction is planned against the complete final arrangement once.

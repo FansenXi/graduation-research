@@ -111,7 +111,8 @@ test('T-ATOMIC-05 an illegal final state is refused in either operation order', 
     const before = clone(workspace);
     const {api, session} = await open(workspace, settingFirst?'atomic-five-a':'atomic-five-b');
     const serialized = api.serializeWorkspaceSession(session);
-    await assert.rejects(preview(api, session, edit(ops), 'atomic-five-request'), /relation-display-layer-mismatch/);
+    await assert.rejects(preview(api, session, edit(ops), 'atomic-five-request'),
+      /relation-display-layer-mismatch|cannot follow the first move/);
     assert.equal(api.serializeWorkspaceSession(await api.loadWorkspaceSession(settingFirst?'atomic-five-a':'atomic-five-b')), serialized);
     assert.deepEqual(session.workspace, before);
   }
