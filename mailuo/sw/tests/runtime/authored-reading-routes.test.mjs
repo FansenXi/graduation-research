@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {build} from 'esbuild';
 import {importPack,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
 import {decodeProject} from '../../dist/project-files/src/project-codec.js';
-import {authoredReadingRoutes} from '../../dist/view-engine/src/index.js';
+import {authoredLayerDestinations,authoredReadingRoutes} from '../../dist/view-engine/src/index.js';
 
 const bundle=await build({entryPoints:[new URL('../../apps/web-react/src/preview-reading.ts',import.meta.url).pathname.replace(/^\/(\w:)/,'$1')],
   bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
@@ -49,7 +49,7 @@ test('duplicate targets merge mapping ids while missing, same-layer and invalid 
   const s=sample();
   s.config.transitions=[
     {id:'first',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'},
-    {id:'second',upperNodeDisplayId:'node:a:people',lowerNodeDisplayId:'node:a:letters'},
+    {id:'second',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'},
     {id:'same-layer',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:letters'},
     {id:'missing-display',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:missing'},
     {id:'missing-layer',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:people'},
@@ -59,7 +59,88 @@ test('duplicate targets merge mapping ids while missing, same-layer and invalid 
   assert.equal(result.length,1);assert.equal(result[0].node.id,'node:a:people');
   assert.deepEqual(result[0].mappingIds,['first','second']);
   s.config.layers.reverse();
-  assert.equal(routes(s)[0].direction,'exit','layer order defines direction, not relation semantics');
+  for(const layer of s.config.layers) layer.name=`renamed:${layer.name}`;
+  assert.equal(routes(s)[0].direction,'enter','layer order and labels never define direction');
+  const back=routes(s,'node:a:people');
+  assert.equal(back.length,1);assert.equal(back[0].direction,'exit');
+  assert.deepEqual(back[0].mappingIds,['first','second']);
+});
+
+test('T-DIR-01 direction is the transition endpoint role and destinations agree',()=>{
+  const s=sample();
+  s.config.layers.push({id:'layer:detail',name:'细节',visible:true});
+  s.config.nodeDisplays.push({id:'node:b:detail',entityId:'person:b',layerId:'layer:detail',position:{x:0,y:0}});
+  s.config.transitions=[
+    {id:'ab',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'},
+    {id:'ac',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:detail'},
+    {id:'da',upperNodeDisplayId:'node:b:people',lowerNodeDisplayId:'node:a:letters'},
+  ];
+  const fromA=routes(s);
+  assert.deepEqual(fromA.map(route=>[route.node.id,route.direction]),
+    [['node:a:people','enter'],['node:b:detail','enter'],['node:b:people','exit']]);
+  const enter=authoredLayerDestinations(s.config,'node:a:letters','enter');
+  assert.deepEqual(enter.map(item=>item.node.id),['node:a:people','node:b:detail']);
+  assert.deepEqual(enter.map(item=>item.route.id),['ab','ac']);
+  const exit=authoredLayerDestinations(s.config,'node:a:letters','exit');
+  assert.deepEqual(exit.map(item=>item.node.id),['node:b:people']);
+  assert.deepEqual(exit.map(item=>item.route.id),['da']);
+  const fromPeople=routes(s,'node:a:people');
+  assert.deepEqual(fromPeople.map(route=>[route.node.id,route.direction]),[['node:a:letters','exit']]);
+  assert.deepEqual(fromPeople[0].mappingIds,['ab']);
+  assert.deepEqual(authoredLayerDestinations(s.config,'node:a:people','enter'),[]);
+});
+
+test('T-DIR-02 array order, identifier order and screen position never flip direction',()=>{
+  const s=sample();
+  s.config.transitions=[{id:'route',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'}];
+  const direct=routes(s)[0];
+  s.config.layers.reverse();
+  s.config.nodeDisplays.find(node=>node.id==='node:a:letters').position={x:999,y:999};
+  s.config.nodeDisplays.find(node=>node.id==='node:a:people').position={x:-999,y:-999};
+  s.config.transitions[0]={id:'route',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'};
+  const after=routes(s)[0];
+  assert.equal(after.direction,'enter');
+  assert.deepEqual(after.mappingIds,direct.mappingIds);
+  assert.equal(routes(s,'node:a:people')[0].direction,'exit');
+  assert.deepEqual(authoredLayerDestinations(s.config,'node:a:letters','enter').map(item=>item.node.id),['node:a:people']);
+});
+
+test('T-DIR-03 multiple candidates keep independent directions and reachable returns',()=>{
+  const s=sample();
+  s.config.transitions=[
+    {id:'to-people',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'},
+    {id:'to-b-people',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:people'},
+  ];
+  assert.deepEqual(routes(s).map(route=>[route.node.id,route.direction]),
+    [['node:a:people','enter'],['node:b:people','enter']]);
+  const backA=routes(s,'node:a:people');
+  assert.deepEqual(backA.map(route=>[route.node.id,route.direction]),[['node:a:letters','exit']]);
+  assert.deepEqual(backA[0].mappingIds,['to-people']);
+  const backB=routes(s,'node:b:people');
+  assert.deepEqual(backB.map(route=>[route.node.id,route.direction]),[['node:a:letters','exit']]);
+  assert.deepEqual(backB[0].mappingIds,['to-b-people']);
+});
+
+test('T-DIR-04 destinations and reading routes agree on every mapping ID and direction',()=>{
+  const s=sample();
+  s.config.transitions=[
+    {id:'enter-one',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'},
+    {id:'exit-one',upperNodeDisplayId:'node:b:people',lowerNodeDisplayId:'node:a:letters'},
+  ];
+  const ns=routes(s);
+  const buckets={enter:authoredLayerDestinations(s.config,'node:a:letters','enter'),
+    exit:authoredLayerDestinations(s.config,'node:a:letters','exit')};
+  for(const route of ns){
+    const own=new Set(buckets[route.direction].map(item=>item.route.id));
+    const opposite=new Set(buckets[route.direction==='enter'?'exit':'enter'].map(item=>item.route.id));
+    for(const id of route.mappingIds){
+      assert.ok(own.has(id),`${id} must be in the ${route.direction} destination bucket`);
+      assert.equal(opposite.has(id),false,`${id} must not appear in both directions`);
+    }
+    assert.ok(buckets[route.direction].some(item=>item.node.id===route.node.id));
+  }
+  assert.deepEqual(ns.map(route=>[route.node.id,route.direction]),
+    [['node:a:people','enter'],['node:b:people','exit']]);
 });
 
 test('Newton example reaches the shared target through explicit transitions only',async()=>{

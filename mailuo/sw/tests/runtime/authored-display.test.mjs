@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {diagnoseAuthoredDisplay,introducedAuthoredDisplayIssues} from '../../dist/view-engine/src/index.js';
+import {diagnoseAuthoredDisplay,introducedAuthoredDisplayIssues,parseAuthoredDisplay} from '../../dist/view-engine/src/index.js';
 
 const record=id=>({id,typeId:'example.person',schemaVersion:1,fields:{name:id}});
 const graph=(ids=['entity:1','entity:2'])=>({
@@ -52,4 +52,14 @@ test('introduced issues ignore an old mismatch but still report every new mismat
   changed.nodeDisplays.find(node=>node.id==='node:u').layerId='layer:b';
   assert.deepEqual(introducedAuthoredDisplayIssues(previous,changed,graph()).map(issue=>issue.reason),
     ['relation-display-layer-mismatch'],'a changed offending endpoint is a new issue, not the old one');
+});
+
+test('duplicate transition IDs are rejected by the parser with the offending ID',()=>{
+  const value=config();
+  value.relationDisplays=[];
+  value.transitions=[
+    {id:'route:dup',upperNodeDisplayId:'node:u',lowerNodeDisplayId:'node:l'},
+    {id:'route:dup',upperNodeDisplayId:'node:l',lowerNodeDisplayId:'node:u'},
+  ];
+  assert.throws(()=>parseAuthoredDisplay(value),/duplicate transition route:dup/);
 });

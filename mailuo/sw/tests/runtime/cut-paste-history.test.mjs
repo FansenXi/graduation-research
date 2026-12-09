@@ -61,7 +61,10 @@ test('a newer plan is stale and a cross-layer move cannot rewrite an existing re
  const live=await api.startWorkspaceSession('policy-live',before);
  await ctl.cut({sessionKey:'policy-open',session:live,projectId:'same-project',viewId:'view:layers',displayIds:['node:a:letters']});
  const cross=[{id:'node:a:letters',targetLayerId:'layer:people',x:35,y:35,duplicate:'keep-both'}];
- await assert.rejects(ctl.preview({sessionKey:'policy-open',session:live,targets:cross,requestId:'cross'}),/relation-display-layer-mismatch|invalid references/);
+ const blocked=await ctl.preview({sessionKey:'policy-open',session:live,targets:cross,requestId:'cross'});
+ assert.equal(blocked.canCommit,false);
+ assert.ok(blocked.conflicts.some(item=>item.kind==='relation-display-layer-mismatch'));
+ await assert.rejects(ctl.commit({sessionKey:'policy-open',session:live,preview:blocked}),/conflict|unresolved|invalid/i);
  const same=[{id:'node:a:letters',targetLayerId:'layer:letters',x:35,y:35}];
  const old=await ctl.preview({sessionKey:'policy-open',session:live,targets:same,requestId:'first'});
  await history(api,live,{kind:'edit',operations:[{type:'record.upsert',expectedRevision:0,value:{...clone(before.records[0]),fields:{name:'并发改名'}}}]},'concurrent');

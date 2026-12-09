@@ -35,7 +35,9 @@ export interface NodeDisplayMoveTransitionEffect {
 export type NodeDisplayMoveConflict =
   |{kind:'duplicate-node-display';existingDisplayIds:readonly string[];choices:readonly ['keep-both','cancel']}
   |{kind:'transition-same-layer';transitionId:string;choices:readonly ['remove-transition','cancel']}
-  |{kind:'relation-type-not-permitted';displayId:string;relationId:ID;relationTypeId:string;choices:readonly ['cancel']};
+  |{kind:'relation-type-not-permitted';displayId:string;relationId:ID;relationTypeId:string;choices:readonly ['cancel']}
+  |{kind:'relation-display-layer-mismatch';displayId:string;relationId:ID;affectedBranchIds:readonly string[];
+    beforeLayerIds:readonly string[];afterLayerIds:readonly string[];choices:readonly ['cancel']};
 
 export interface NodeDisplayMovePreview {
   operation:NodeDisplayMoveOp;

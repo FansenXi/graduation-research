@@ -1,4 +1,4 @@
-import type {AuthoredDisplayConfig,AuthoredRelationBranch,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
 
 export const AUTHORED_DISPLAY_KEY='authoredDisplay';
 export const AUTHORED_DISPLAY_FORMAT='mailuo-authored-display';
@@ -133,16 +133,29 @@ export function planAuthoredLayerRemoval(config:AuthoredDisplayConfig,layerId:st
     removedNodeDisplays,removedRelationDisplays,removedBranches,removedTransitions};
 }
 
+/**
+ * One direction rule shared by reading routes and authoredLayerDestinations. The transition endpoint
+ * is semantic: starting at the upper display enters the lower layer, starting at the lower display
+ * exits to the upper layer. Layer array order, sort order, screen distance and relation direction
+ * must never decide navigation direction.
+ */
+export function resolveAuthoredTransitionDirection(transition:AuthoredLayerTransition,nodeDisplayId:string):
+  {targetNodeDisplayId:string;direction:'enter'|'exit'}|undefined {
+  if(transition.upperNodeDisplayId===nodeDisplayId)return {targetNodeDisplayId:transition.lowerNodeDisplayId,direction:'enter'};
+  if(transition.lowerNodeDisplayId===nodeDisplayId)return {targetNodeDisplayId:transition.upperNodeDisplayId,direction:'exit'};
+  return undefined;
+}
+
 export function authoredLayerDestinations(config:AuthoredDisplayConfig,nodeDisplayId:string,direction:'enter'|'exit'){
   const nodes=new Map(config.nodeDisplays.map(node=>[node.id,node]));
   const layers=new Map(config.layers.map(layer=>[layer.id,layer]));
   const source=nodes.get(nodeDisplayId);
   if(!source||!layers.has(source.layerId))return [];
-  const [from,to]=direction==='enter'?['upperNodeDisplayId','lowerNodeDisplayId'] as const:['lowerNodeDisplayId','upperNodeDisplayId'] as const;
   const seen=new Set<string>();
   return (config.transitions??[]).flatMap(route=>{
-    if(route[from]!==nodeDisplayId)return [];
-    const node=nodes.get(route[to]);
+    const resolved=resolveAuthoredTransitionDirection(route,nodeDisplayId);
+    if(!resolved||resolved.direction!==direction)return [];
+    const node=nodes.get(resolved.targetNodeDisplayId);
     const layer=node&&layers.get(node.layerId);
     if(!node||!layer||node.layerId===source.layerId||seen.has(node.id))return [];
     seen.add(node.id);

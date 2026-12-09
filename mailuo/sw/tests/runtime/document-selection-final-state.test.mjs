@@ -101,8 +101,12 @@ async function cutAndCommit(workspace,ids,targets){const api=createWorkspaceHist
 
 test('each batch node preview reports relation layers from complete original and final states',async()=>{
  const w=sample(),decoded=await decodeWorkspaceV3(JSON.stringify(w)),items=['node:a:letters','node:b:letters'].map((id,i)=>({type:'node-display.move',id,targetLayerId:'layer:people',x:10+i,y:20,duplicate:'keep-both'}));
- for(const order of [items,[...items].reverse()]){const plan=previewNodeDisplayBatchMove(w.views[0],decoded.editor.snapshot,{type:'node-displays.move',items:order});assert.equal(plan.canCommit,true);
-   for(const node of plan.nodes){const effect=node.relations.find(r=>r.displayId==='display:letter:letters');assert.deepEqual(effect.beforeLayerIds,['layer:letters']);assert.deepEqual(effect.afterLayerIds,['layer:people']);}}
+ for(const order of [items,[...items].reverse()]){const plan=previewNodeDisplayBatchMove(w.views[0],decoded.editor.snapshot,{type:'node-displays.move',items:order});
+   // R1: the relation display itself owns the layer, so moving every branch out of it is a
+   // structural conflict even though the final branch arrangement is internally consistent.
+   assert.equal(plan.canCommit,false);
+   for(const node of plan.nodes){const effect=node.relations.find(r=>r.displayId==='display:letter:letters');assert.deepEqual(effect.beforeLayerIds,['layer:letters']);assert.deepEqual(effect.afterLayerIds,['layer:people']);
+     assert.ok(node.conflicts.some(conflict=>conflict.kind==='relation-display-layer-mismatch'&&conflict.displayId==='display:letter:letters'),JSON.stringify(node.conflicts));}}
 });
 
 test('two-display swap preserves a valid transition and is independent of selection order',async()=>{

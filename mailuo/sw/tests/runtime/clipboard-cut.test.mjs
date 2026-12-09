@@ -101,8 +101,13 @@ test('a cross-layer cut is refused instead of rewriting relation branches',()=>{
   const plan=preview(clipboard,s,[targets[0]]);
   assert.deepEqual(plan.relations[0].beforeLayerIds,['layer:letters']);
   assert.deepEqual(plan.relations[0].afterLayerIds,['layer:manuscript','layer:letters']);
+  assert.equal(plan.canCommit,false,'the preview itself must surface the structural conflict');
+  assert.ok(plan.conflicts.some(item=>item.kind==='relation-display-layer-mismatch'
+    && item.displayId==='display:letter:letters'&&item.relationId==='relation:letter'
+    && item.affectedBranchIds.includes('recipient')
+    && item.afterLayerIds.includes('layer:manuscript')));
   assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),
-    /relation-display-layer-mismatch|invalid references/);
+    /unresolved conflicts/i);
   assert.deepEqual(s.viewEditor.exportSession(),before,'a refused cut leaves the live view untouched');
   assert.deepEqual(s.viewEditor.view.authoredDisplay.relationDisplays,s.workspace.views[0].authoredDisplay.relationDisplays);
   // Historical data with the same shape remains readable and diagnosed, and is never repaired automatically.
@@ -151,12 +156,15 @@ test('group policy checks the final arrangement rather than a transient cross-la
   assert.deepEqual(staged.viewEditor.view,expectedView(s.viewEditor.view));
 });
 
-test('changed move policy rejects a stale preview before staging',()=>{
-  const s=setup(),clipboard=controller();cut(clipboard,s,['node:a:letters']);
-  let allowed=true;const policy={allowedRelationTypes:()=>allowed?undefined:[]};
-  const plan=preview(clipboard,s,[targets[0]],{policy});assert.equal(plan.canCommit,true);
-  const before=s.viewEditor.exportSession();allowed=false;
-  assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),/conflict|changed/i);
+test('a move policy adds its own conflict but never overrides the structural relation rule',()=>{
+  const s=setup(),clipboard=controller(),before=s.viewEditor.exportSession();cut(clipboard,s,['node:a:letters']);
+  const plan=preview(clipboard,s,[targets[0]],{policy:{allowedRelationTypes:()=>[]}});
+  assert.equal(plan.canCommit,false);
+  assert.ok(plan.conflicts.some(item=>item.kind==='relation-display-layer-mismatch'));
+  assert.ok(plan.conflicts.some(item=>item.kind==='relation-type-not-permitted'),
+    'an explicit policy conflict is reported in addition to the structural conflict');
+  assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),
+    /unresolved conflicts/i);
   assert.deepEqual(s.viewEditor.exportSession(),before);assert.ok(clipboard.selection);
 });
 
@@ -245,6 +253,36 @@ test('a V3 cut moves the same appearances, retaining their saved layer depths an
   assert.equal(result.views[0].authoredDisplay.layers.find(item=>item.id==='layer:people').mailuoLayerDepth.depth,-8);
   assert.deepEqual(result.relations,before.relations);assert.deepEqual(result.sources,before.sources);assert.deepEqual(result.citations,before.citations);
   assert.deepEqual(w,before);
+});
+
+test('T-CUT-01 a partial cross-layer cut is refused by preview before staging',()=>{
+  const s=setup(),clipboard=controller(),before=s.viewEditor.exportSession();
+  cut(clipboard,s,['node:a:letters']);
+  const plan=preview(clipboard,s,[targets[0]]);
+  assert.equal(plan.canCommit,false);
+  const conflict=plan.conflicts.find(item=>item.kind==='relation-display-layer-mismatch');
+  assert.ok(conflict);
+  assert.equal(conflict.displayId,'display:letter:letters');
+  assert.equal(conflict.relationId,'relation:letter');
+  assert.ok(conflict.affectedBranchIds.includes('sender'));
+  assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),
+    /unresolved conflicts/i);
+  assert.deepEqual(s.viewEditor.exportSession(),before);
+  assert.ok(clipboard.selection);
+});
+
+test('T-CUT-02 moving every branch is still refused when the relation display stays in the old layer',()=>{
+  const s=setup(),clipboard=controller(),before=s.viewEditor.exportSession();
+  cut(clipboard,s,['node:a:letters','node:b:letters']);
+  const plan=preview(clipboard,s,[targets[0],targets[1]]);
+  assert.equal(plan.canCommit,false);
+  assert.ok(plan.conflicts.some(item=>item.kind==='relation-display-layer-mismatch'
+    && item.displayId==='display:letter:letters'
+    && item.afterLayerIds.includes('layer:manuscript')));
+  assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),
+    /unresolved conflicts/i);
+  assert.deepEqual(s.viewEditor.exportSession(),before,'no branch is rewritten and no relation is silently repaired');
+  assert.deepEqual(s.viewEditor.view.authoredDisplay.relationDisplays,s.workspace.views[0].authoredDisplay.relationDisplays);
 });
 
 test('V2 dispatch retains the actual workspace version and exchange resources',async()=>{
