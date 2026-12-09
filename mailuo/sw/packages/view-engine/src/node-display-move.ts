@@ -22,7 +22,7 @@ export function formatNodeDisplayMoveLayers(effect:{beforeLayerIds:readonly stri
 /** Return an edited configuration; callers commit it as one ViewEditor transaction. */
 export function applyNodeDisplayMove(view:ViewDefinition,graph:AuthoredDisplayGraph,op:NodeDisplayMoveOp,policy?:NodeDisplayMovePolicy):AuthoredDisplayConfig {
   const plan=planNodeDisplayMoves(view,graph,[op],policy);
-  if(!plan.canCommit)throw Error(`node-display.move has unresolved conflicts: ${JSON.stringify(plan.previews[0]!.conflicts)}`);
+  if(!plan.canCommit)throw Error(`node-display.move has unresolved conflicts: ${JSON.stringify(plan.conflicts)}`);
   const config=plan.config;
   const nodeDisplays=config.nodeDisplays.map((item):AuthoredViewNodeDisplay=>item.id === op.id
     ?{...item,layerId:op.targetLayerId,position:{...item.position,x:op.x,y:op.y},fixed:true}:item);

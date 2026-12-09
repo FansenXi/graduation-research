@@ -45,7 +45,7 @@ test('an explicit transition supplies a route without any ordinary relation and 
   assert.deepEqual(routes(s).map(route=>route.node.id),['node:a:people','node:b:people'],'relations cannot cancel explicit navigation');
 });
 
-test('duplicate targets merge mapping ids while missing, same-layer and invalid endpoints are ignored',()=>{
+test('duplicate endpoint pairs never merge; same-layer, missing and invalid endpoints are ignored',()=>{
   const s=sample();
   s.config.transitions=[
     {id:'first',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'},
@@ -55,15 +55,17 @@ test('duplicate targets merge mapping ids while missing, same-layer and invalid 
     {id:'missing-layer',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:people'},
   ];
   s.config.nodeDisplays.find(node=>node.id==='node:b:people').layerId='layer:missing';
+  assert.equal(routes(s).length,0,'an unordered endpoint pair may appear only once and never yields a direction');
+  s.config.transitions=s.config.transitions.filter(route=>route.id!=='second');
   const result=routes(s);
   assert.equal(result.length,1);assert.equal(result[0].node.id,'node:a:people');
-  assert.deepEqual(result[0].mappingIds,['first','second']);
+  assert.deepEqual(result[0].mappingIds,['first']);
   s.config.layers.reverse();
   for(const layer of s.config.layers) layer.name=`renamed:${layer.name}`;
   assert.equal(routes(s)[0].direction,'enter','layer order and labels never define direction');
   const back=routes(s,'node:a:people');
   assert.equal(back.length,1);assert.equal(back[0].direction,'exit');
-  assert.deepEqual(back[0].mappingIds,['first','second']);
+  assert.deepEqual(back[0].mappingIds,['first']);
 });
 
 test('T-DIR-01 direction is the transition endpoint role and destinations agree',()=>{

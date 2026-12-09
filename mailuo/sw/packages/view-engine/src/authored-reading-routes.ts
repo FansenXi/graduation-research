@@ -1,5 +1,5 @@
 import type {AuthoredLayer,AuthoredViewNodeDisplay} from '../../core-model/src/index.js';
-import {resolveAuthoredTransitionDirection} from './authored-display.js';
+import {authoredTransitionDuplicateIds,resolveAuthoredTransitionDirection} from './authored-display.js';
 import type {CrossLayerRelationQuery} from './cross-layer-relation-candidates.js';
 
 export interface AuthoredReadingRoute {
@@ -33,7 +33,9 @@ export function authoredReadingRoutes(input:CrossLayerRelationQuery):AuthoredRea
     routes.set(node.id,route);
     return route;
   };
+  const duplicates=authoredTransitionDuplicateIds(config);
   for(const mapping of config.transitions??[]){
+    if(duplicates.has(mapping.id))continue;
     const resolved=resolveAuthoredTransitionDirection(mapping,nodeDisplayId);
     if(!resolved)continue;
     const node=nodes.get(resolved.targetNodeDisplayId);

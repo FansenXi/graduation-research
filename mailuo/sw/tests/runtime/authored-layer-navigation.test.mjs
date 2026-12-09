@@ -190,6 +190,78 @@ test('T12 historical cross-layer relation displays are readable, diagnosed and p
   assert.equal(s.workspace.citations[0].id,'cite:ax');
 });
 
+test('T-DUP-01 A->B and B->A are both diagnosed and neither determines navigation',()=>{
+  const s=setup();
+  const config=clone(s.editor.view.authoredDisplay);
+  config.transitions=[{id:'transition:ab',upperNodeDisplayId:'node:a',lowerNodeDisplayId:'node:x'},
+    {id:'transition:ba',upperNodeDisplayId:'node:x',lowerNodeDisplayId:'node:a'}];
+  const duplicates=views.diagnoseAuthoredDisplay(config,s.graph).filter(issue=>issue.reason==='transition-duplicate');
+  assert.deepEqual(duplicates.map(issue=>issue.transitionId).sort(),['transition:ab','transition:ba']);
+  const result=views.resolveAuthoredLayerNavigation({...input(s,'node:a','layer:works'),config});
+  assert.equal(result.kind,'unmapped');
+  assert.deepEqual(result.issues.filter(issue=>issue.reason==='transition-duplicate').map(issue=>issue.transitionId).sort(),
+    ['transition:ab','transition:ba']);
+  assert.deepEqual(result.candidates,[]);
+  assert.deepEqual(views.authoredReadingRoutes({...input(s,'node:a','layer:works'),config}),[]);
+  const reverse=views.resolveAuthoredLayerNavigation({...input(s,'node:x','layer:works'),config});
+  assert.equal(reverse.kind,'unmapped');
+  assert.deepEqual(reverse.candidates,[]);
+  assert.deepEqual(reverse.issues.filter(issue=>issue.reason==='transition-duplicate').map(issue=>issue.transitionId).sort(),
+    ['transition:ab','transition:ba']);
+  assert.deepEqual(views.authoredReadingRoutes({...input(s,'node:x','layer:works'),config}),[]);
+});
+
+test('T-DUP-02 reversing the transition array does not change duplicate diagnosis or navigation',()=>{
+  const s=setup();
+  const forward=clone(s.editor.view.authoredDisplay),reverse=clone(forward);
+  forward.transitions=[{id:'transition:ab',upperNodeDisplayId:'node:a',lowerNodeDisplayId:'node:x'},
+    {id:'transition:ba',upperNodeDisplayId:'node:x',lowerNodeDisplayId:'node:a'}];
+  reverse.transitions=[...forward.transitions].reverse();
+  const signature=(config)=>{
+    const issues=views.diagnoseAuthoredDisplay(config,s.graph).filter(issue=>issue.reason==='transition-duplicate');
+    const result=views.resolveAuthoredLayerNavigation({...input(s,'node:a','layer:works'),config});
+    return {diagnosis:issues.map(issue=>`${issue.transitionId}:${issue.reason}`).sort(),
+      kind:result.kind,issues:result.issues.map(issue=>`${issue.transitionId}:${issue.reason}`).sort(),
+      routes:views.authoredReadingRoutes({...input(s,'node:a','layer:works'),config}).map(route=>route.node.id)};
+  };
+  assert.deepEqual(signature(forward),signature(reverse));
+  assert.deepEqual(signature(forward),{diagnosis:['transition:ab:transition-duplicate','transition:ba:transition-duplicate'],
+    kind:'unmapped',issues:['transition:ab:transition-duplicate','transition:ba:transition-duplicate'],routes:[]});
+});
+
+test('T-DUP-03 two valid mappings to different targets still produce two candidates',()=>{
+  const s=setup();
+  addTransition(s,'transition:a-x','node:a','node:x');
+  addTransition(s,'transition:a-y','node:a','node:y');
+  const config=s.editor.view.authoredDisplay;
+  assert.deepEqual(views.diagnoseAuthoredDisplay(config,s.graph),[]);
+  const result=views.resolveAuthoredLayerNavigation(input(s,'node:a','layer:works'));
+  assert.equal(result.kind,'choice-required');assert.equal(result.reason,'creation-order-unavailable');
+  assert.deepEqual(result.candidates.map(candidate=>candidate.nodeDisplayId).sort(),['node:x','node:y']);
+  assert.deepEqual(result.candidates.map(candidate=>candidate.mappingIds).sort(),[['transition:a-x'],['transition:a-y']]);
+});
+
+test('T-DUP-04 deleting one half of a duplicate pair restores the remaining mapping',()=>{
+  const s=setup();
+  const config=clone(s.editor.view.authoredDisplay);
+  config.transitions=[{id:'transition:ab',upperNodeDisplayId:'node:a',lowerNodeDisplayId:'node:x'},
+    {id:'transition:ba',upperNodeDisplayId:'node:x',lowerNodeDisplayId:'node:a'}];
+  config.transitions=config.transitions.filter(route=>route.id!=='transition:ba');
+  assert.equal(views.diagnoseAuthoredDisplay(config,s.graph).some(issue=>issue.reason==='transition-duplicate'),false);
+  const result=views.resolveAuthoredLayerNavigation({...input(s,'node:a','layer:works'),config});
+  assert.equal(result.kind,'target');assert.equal(result.target.nodeDisplayId,'node:x');
+  assert.deepEqual(result.target.mappingIds,['transition:ab']);
+  assert.deepEqual(views.authoredReadingRoutes({...input(s,'node:a','layer:works'),config}).map(route=>route.node.id),['node:x']);
+});
+
+test('T-DUP-05 an ordinary relation without a transition still cannot become navigation',()=>{
+  const s=setup();
+  const result=views.resolveAuthoredLayerNavigation(input(s,'node:a','layer:works'));
+  assert.equal(result.kind,'unmapped');
+  assert.deepEqual(result.candidates,[]);
+  assert.deepEqual(views.authoredReadingRoutes({...input(s,'node:a','layer:works')}),[]);
+});
+
 test('invalidated, missing and same-layer explicit mappings are reported without silent repair',()=>{
   const s=setup();
   addTransition(s,'transition:a-x','node:a','node:x');

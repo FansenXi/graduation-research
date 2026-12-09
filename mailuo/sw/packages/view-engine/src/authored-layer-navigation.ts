@@ -1,5 +1,5 @@
 import type {AuthoredDisplayConfig} from '../../core-model/src/index.js';
-import {parseAuthoredDisplay} from './authored-display.js';
+import {authoredTransitionDuplicateIds,parseAuthoredDisplay} from './authored-display.js';
 import type {CrossLayerRelationQuery} from './cross-layer-relation-candidates.js';
 
 /** The input graph must come from the same caller-owned workspace snapshot as config. */
@@ -60,11 +60,13 @@ export function resolveAuthoredLayerNavigation(input:AuthoredLayerNavigationInpu
   };
   // The only navigation source is the author's explicit transition list. A relation display that
   // happens to span two layers is a diagnosis item, never a navigation candidate.
+  const duplicateTransitions=authoredTransitionDuplicateIds(config);
   for(const route of config.transitions??[]){
     const otherId=route.upperNodeDisplayId===input.nodeDisplayId?route.lowerNodeDisplayId:
       route.lowerNodeDisplayId===input.nodeDisplayId?route.upperNodeDisplayId:undefined;
     if(!otherId)continue;
     const bad=(reason:string)=>issues.push({kind:'transition',transitionId:route.id,reason});
+    if(duplicateTransitions.has(route.id)){bad('transition-duplicate');continue;}
     if(input.invalidatedTransitionIds?.has(route.id)){bad('requires-reattachment');continue;}
     const other=nodes.get(otherId);
     if(!source||!other){bad('node-display-missing');continue;}

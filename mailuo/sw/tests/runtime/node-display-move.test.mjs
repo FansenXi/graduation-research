@@ -67,8 +67,9 @@ test('preview reports the exact display and its relationship without changing th
     relationTypeId:'fixture.correspondence',relationLabel:'通信别名',branchIds:['recipient'],
     beforeLayerIds:['layer:letters'],afterLayerIds:['layer:letters','layer:manuscript']}]);
   assert.deepEqual(preview.conflicts,[{kind:'relation-display-layer-mismatch',
+    id:'relation-display-layer-mismatch:display:letter:letters',
     displayId:'display:letter:letters',relationId:'relation:letter',
-    affectedBranchIds:['sender','recipient','author'],
+    affectedNodeDisplayIds:['node:b:letters'],affectedBranchIds:['recipient'],
     beforeLayerIds:['layer:letters'],afterLayerIds:['layer:letters','layer:manuscript'],choices:['cancel']}],
   'the preview must report the structural conflict that commit would reject');
   assert.equal(preview.canCommit,false);
@@ -286,10 +287,16 @@ test('T-MOVE-01 preview and commit agree on rejecting a cross-layer relation dis
   assert.equal(conflict.kind,'relation-display-layer-mismatch');
   assert.equal(conflict.displayId,'display:letter:letters');
   assert.equal(conflict.relationId,'relation:letter');
-  assert.deepEqual(conflict.affectedBranchIds,['sender','recipient','author']);
+  assert.deepEqual(conflict.affectedNodeDisplayIds,['node:b:letters']);
+  assert.deepEqual(conflict.affectedBranchIds,['recipient']);
   assert.deepEqual(conflict.beforeLayerIds,['layer:letters']);
   assert.deepEqual(conflict.afterLayerIds,['layer:letters','layer:manuscript']);
   assert.deepEqual(conflict.choices,['cancel']);
+  const batch=viewEngine.previewNodeDisplayBatchMove(workspace.views[0],graph,{type:'node-displays.move',items:[
+    {...move,id:'node:a:letters',expectedEntityId:'person:a',x:240,y:80},move]});
+  assert.equal(batch.conflicts.length,1,'one relation display owns one conflict, not one per moved node');
+  assert.deepEqual(batch.nodes.map(node=>node.conflictIds),[[conflict.id],[conflict.id]]);
+  assert.equal(batch.nodes[0].conflicts[0],batch.conflicts[0],'previews reference the shared conflict object');
   const editor=new viewEngine.ViewEditor(workspace.views[0]);
   assert.throws(()=>executeViewBatch(editor,[move],graph),/relation-display-layer-mismatch/);
   assert.deepEqual(editor.view,before.views[0]);
@@ -313,7 +320,8 @@ test('T-MOVE-03 moving every branch into the relation display layer is allowed',
   const graph=importPack(workspace).editor.snapshot;
   const items=[move,{...move,id:'node:a:letters',expectedEntityId:'person:a',x:240,y:80}];
   const plan=viewEngine.previewNodeDisplayBatchMove(workspace.views[0],graph,{type:'node-displays.move',items});
-  assert.equal(plan.canCommit,true,JSON.stringify(plan.nodes.flatMap(node=>node.conflicts)));
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
+  assert.deepEqual(plan.conflicts,[]);
   assert.deepEqual(plan.nodes.flatMap(node=>node.conflicts),[]);
 });
 
@@ -335,21 +343,24 @@ test('T-MOVE-05 a batch is judged by its final state, not by intermediate steps'
   const graph=importPack(workspace).editor.snapshot;
   const final=viewEngine.previewNodeDisplayBatchMove(workspace.views[0],graph,{type:'node-displays.move',items:[
     {...move,id:'node:a:letters',expectedEntityId:'person:a',x:240,y:80},move]});
-  assert.equal(final.canCommit,true,JSON.stringify(final.nodes.flatMap(node=>node.conflicts)));
+  assert.equal(final.canCommit,true,JSON.stringify(final.conflicts));
   const partial=viewEngine.previewNodeDisplayBatchMove(workspace.views[0],graph,{type:'node-displays.move',items:[
     {...move,id:'node:a:letters',expectedEntityId:'person:a',x:240,y:80}]});
   assert.equal(partial.canCommit,false,'a final state that leaves one branch behind must be rejected');
   assert.ok(partial.nodes[0].conflicts.some(item=>item.kind==='relation-display-layer-mismatch'));
 });
 
-test('T-MOVE-06 the conflict names every affected branch, not only the moved one',()=>{
+test('T-MOVE-06 the conflict owns only the moved display branches, not every branch',()=>{
   const workspace=sample(),graph=importPack(workspace).editor.snapshot;
   const preview=viewEngine.previewNodeDisplayMove(workspace.views[0],graph,
     {...move,id:'node:a:letters',expectedEntityId:'person:a'});
   const conflict=preview.conflicts.find(item=>item.kind==='relation-display-layer-mismatch');
-  assert.ok(conflict.affectedBranchIds.includes('sender'));
-  assert.ok(conflict.affectedBranchIds.includes('author'),'both branches that use the moved display are named');
-  assert.ok(conflict.affectedBranchIds.includes('recipient'));
+  assert.deepEqual(conflict.affectedNodeDisplayIds,['node:a:letters']);
+  assert.deepEqual(conflict.affectedBranchIds,['sender','author']);
+  assert.ok(!conflict.affectedBranchIds.includes('recipient'),'recipient is on another display and is not moved');
+  assert.deepEqual([...conflict.beforeLayerIds].sort(),['layer:letters']);
+  assert.deepEqual([...conflict.afterLayerIds].sort(),['layer:letters','layer:manuscript'],
+    'unmoved branches remain queryable through the complete layer lists');
 });
 
 test('T-MOVE-07 a policy conflict is additive and never replaces the structural rule',()=>{
@@ -358,6 +369,43 @@ test('T-MOVE-07 a policy conflict is additive and never replaces the structural 
   assert.equal(preview.canCommit,false);
   assert.ok(preview.conflicts.some(item=>item.kind==='relation-display-layer-mismatch'));
   assert.ok(preview.conflicts.some(item=>item.kind==='relation-type-not-permitted'));
+});
+
+test('T-MOVE-08 a relation display moves with all of its branch displays in one transaction',()=>{
+  const workspace=sample(),before=clone(workspace),graph=importPack(workspace).editor.snapshot;
+  const config=structuredClone(workspace.views[0].authoredDisplay);
+  const relationDisplay=config.relationDisplays.find(display=>display.id==='display:letter:letters');
+  relationDisplay.layerId='layer:manuscript';
+  const batch={type:'node-displays.move',items:[
+    {...move,id:'node:a:letters',expectedEntityId:'person:a',x:240,y:80},move]};
+  const operations=[{type:'view.setting',key:'authoredDisplay',value:config},batch];
+  // The view.setting must run before the move so the move is judged against the relation display
+  // layer that the same transaction installs. There is no separate relation-display.update.
+  // prepareWorkspaceBatch previews every operation inside view.edit separately, so the intermediate
+  // state (new relation layer, old node layers) is rejected before the move can repair it. That is a
+  // preview capability gap, not a silent repair: preview refuses and no state is written.
+  assert.throws(()=>prepareWorkspaceBatch(workspace,[{type:'view.edit',viewId:workspace.views[0].id,operations}],{preview:true}),
+    /relation-display-layer-mismatch/,'the per-operation workspace preview cannot express an atomic relation migration');
+  assert.deepEqual(workspace,before,'a refused preview writes nothing');
+  const editor=new viewEngine.ViewEditor(workspace.views[0]);
+  editor.transact(operations,graph);
+  const committed=structuredClone(editor.view),after=committed.authoredDisplay;
+  assert.equal(after.relationDisplays[0].id,'display:letter:letters');
+  assert.equal(after.relationDisplays[0].relationId,'relation:letter');
+  assert.deepEqual(after.relationDisplays[0].branches.map(branch=>branch.id),
+    before.views[0].authoredDisplay.relationDisplays[0].branches.map(branch=>branch.id));
+  assert.equal(after.relationDisplays[0].layerId,'layer:manuscript');
+  for(const branch of after.relationDisplays[0].branches){
+    const node=after.nodeDisplays.find(display=>display.id===branch.nodeDisplayId);
+    assert.equal(node.layerId,'layer:manuscript',`${branch.nodeDisplayId} must move into the relation layer`);
+  }
+  assert.deepEqual(after.relationDisplays[0].branches.map(branch=>branch.participantId),
+    before.views[0].authoredDisplay.relationDisplays[0].branches.map(branch=>branch.participantId));
+  assert.equal(editor.undo(),true);
+  assert.deepEqual(editor.view,before.views[0]);
+  assert.equal(editor.redo(),true);
+  assert.deepEqual(editor.view,committed);
+  assert.deepEqual(workspace,before,'relation identity, sources and citations are not rewritten');
 });
 
 test.todo('a saved .mlproj survives write interruption, detects external changes and opens in a new process');

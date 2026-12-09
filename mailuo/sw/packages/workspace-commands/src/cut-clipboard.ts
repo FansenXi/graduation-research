@@ -10,7 +10,8 @@ export type CutWorkspaceVersion='0.5.1'|'0.5.2'|'0.5.3';
 export interface CutClipboardSelection {projectId:string;workspaceVersion:CutWorkspaceVersion;viewId:string;displayIds:string[];}
 export interface CutPasteTarget {id:string;targetLayerId:string;x:number;y:number;duplicate?:'keep-both';removeTransitions?:string[];}
 export type CutPasteConflict=(Exclude<NodeDisplayMoveConflict,{kind:'transition-same-layer'}>&{nodeDisplayId:string})|
-  {kind:'transition-same-layer';transitionId:string;nodeDisplayId:string;choices:readonly ['remove-transition','cancel'];
+  {kind:'transition-same-layer';id:string;transitionId:string;nodeDisplayId:string;
+    affectedNodeDisplayIds:readonly string[];choices:readonly ['remove-transition','cancel'];
     endpoints?:{id:string;name:string;layer:string}[]};
 export type CutPasteNodePreview=Omit<NodeDisplayMovePreview,'conflicts'>&{conflicts:CutPasteConflict[]};
 export interface CutPasteRelationEffect {
@@ -120,12 +121,19 @@ export class CutClipboardController {
       return [route.upperNodeDisplayId,route.lowerNodeDisplayId].map(id=>{const display=config.nodeDisplays.find(item=>item.id===id);
         const record=display&&input.graph.records.get(display.entityId),name=record?.fields.name;
         return {id,name:typeof name==='string'?name:display?.entityId??id,layer:config.layers.find(layer=>layer.id===display?.layerId)?.name??display?.layerId??''};});};
-    const seenTransitions=new Set<string>(),conflicts:CutPasteConflict[]=[];
-    const nodes:CutPasteNodePreview[]=planned.nodes.map(step=>{const stepConflicts:CutPasteConflict[]=step.conflicts.map(conflict=>conflict.kind==='transition-same-layer'
-      ?{kind:'transition-same-layer',transitionId:conflict.transitionId,nodeDisplayId:step.operation.id,choices:['remove-transition','cancel'],endpoints:transitionDetails(conflict.transitionId)}
-      :{...conflict,nodeDisplayId:step.operation.id});
-      for(const conflict of stepConflicts){if(conflict.kind==='transition-same-layer'){if(seenTransitions.has(conflict.transitionId))continue;seenTransitions.add(conflict.transitionId);}conflicts.push(conflict);}
-      return {...step,conflicts:stepConflicts};});
+    const cutConflicts=new Map<string,CutPasteConflict>();
+    for(const conflict of planned.conflicts){
+      const cut:CutPasteConflict=conflict.kind==='transition-same-layer'
+        ?{kind:'transition-same-layer',id:conflict.id,transitionId:conflict.transitionId,
+          nodeDisplayId:conflict.affectedNodeDisplayIds[0]??'',affectedNodeDisplayIds:conflict.affectedNodeDisplayIds,
+          choices:['remove-transition','cancel'],endpoints:transitionDetails(conflict.transitionId)}
+        :{...conflict,nodeDisplayId:conflict.kind==='duplicate-node-display'
+          ?conflict.nodeDisplayId:conflict.affectedNodeDisplayIds[0]??''} as CutPasteConflict;
+      cutConflicts.set(conflict.id,cut);
+    }
+    const conflicts=[...cutConflicts.values()];
+    const nodes:CutPasteNodePreview[]=planned.nodes.map(step=>({...step,
+      conflictIds:step.conflictIds,conflicts:step.conflictIds.map(id=>cutConflicts.get(id)!).filter(Boolean)}));
     const originalNodes=new Map(config.nodeDisplays.map(node=>[node.id,node])),finalNodes=new Map(planned.config.nodeDisplays.map(node=>[node.id,node]));
     const relations:CutPasteRelationEffect[]=selectedFacts.relations.flatMap(({display,selectedBranches:branches})=>{
       const relation=input.graph.relations.get(display.relationId);if(!relation)throw Error(`missing relation ${display.relationId}`);

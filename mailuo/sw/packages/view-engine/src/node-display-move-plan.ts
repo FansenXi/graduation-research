@@ -22,10 +22,29 @@ function validateMove(op:NodeDisplayMoveOp):void {
     throw Error('removeTransitions must contain unique transition IDs');
 }
 
+type RelationDisplay=AuthoredDisplayConfig['relationDisplays'][number];
+type PlannedRelationEffect={
+  display:RelationDisplay;
+  relationTypeId:string;
+  relationLabel:string;
+  beforeLayerIds:string[];
+  afterLayerIds:string[];
+  branchIdsByNode:Map<string,string[]>;
+  affectedNodeDisplayIds:string[];
+  movedBranchIds:string[];
+};
+
+function affectsNode(conflict:NodeDisplayMoveConflict,nodeDisplayId:string):boolean {
+  return conflict.kind==='duplicate-node-display'?conflict.nodeDisplayId===nodeDisplayId:
+    conflict.affectedNodeDisplayIds.includes(nodeDisplayId);
+}
+
 export interface NodeDisplayMovePlan {
   config:AuthoredDisplayConfig;
   previews:NodeDisplayMovePreview[];
   transitions:NodeDisplayMoveTransitionEffect[];
+  /** One shared conflict per relation display, transition or duplicate target. */
+  conflicts:NodeDisplayMoveConflict[];
   canCommit:boolean;
 }
 
@@ -33,6 +52,7 @@ export interface NodeDisplayMovePlan {
  * One structural planner for preview, apply and batch apply. It evaluates the complete final
  * arrangement before creating any preview, so an intermediate arrangement never decides whether
  * a complete batch is legal. Ordinary relations must keep all branches in their own layer (R1).
+ * Relation conflicts are owned by the relation display and computed once for the whole batch.
  */
 export function planNodeDisplayMoves(view:ViewDefinition,graph:AuthoredDisplayGraph,ops:readonly NodeDisplayMoveOp[],
   policy?:NodeDisplayMovePolicy):NodeDisplayMovePlan {
@@ -80,68 +100,98 @@ export function planNodeDisplayMoves(view:ViewDefinition,graph:AuthoredDisplayGr
     removed.add(id);
   }
 
-  const previews:NodeDisplayMovePreview[]=[],transitionEffects=new Map<string,NodeDisplayMoveTransitionEffect>();
+  // Compute relation ownership once per display, from the complete final arrangement.
+  const relationEffects:PlannedRelationEffect[]=[];
+  const conflicts:NodeDisplayMoveConflict[]=[];
+  for(const display of config.relationDisplays){
+    const movedBranches=display.branches.filter(branch=>byId.has(branch.nodeDisplayId));
+    if(!movedBranches.length)continue;
+    const relation=graph.relations.get(display.relationId);
+    if(!relation)throw Error(`unknown relation ${display.relationId}`);
+    const beforeLayerIds=[...new Set(display.branches.map(branch=>layerOf(nodes,branch.nodeDisplayId)))];
+    const afterLayerIds=[...new Set(display.branches.map(branch=>layerOf(finalNodes,branch.nodeDisplayId)))];
+    const branchIdsByNode=new Map<string,string[]>();
+    for(const branch of movedBranches){
+      const ids=branchIdsByNode.get(branch.nodeDisplayId);
+      if(ids)ids.push(branch.id);else branchIdsByNode.set(branch.nodeDisplayId,[branch.id]);
+    }
+    const effect:PlannedRelationEffect={display,relationTypeId:relation.typeId,
+      relationLabel:displayLabel(relation.fields.alias,relation.typeId),beforeLayerIds,afterLayerIds,
+      branchIdsByNode,affectedNodeDisplayIds:[...branchIdsByNode.keys()],movedBranchIds:movedBranches.map(branch=>branch.id)};
+    relationEffects.push(effect);
+    // The relation display itself is the layer owner. All of its branches, including branches
+    // moved by another item in this batch, must end in that same layer.
+    const sameBranchLayer=afterLayerIds.length===1;
+    const displayLayerKnown=layers.has(display.layerId);
+    if(!sameBranchLayer||(displayLayerKnown&&afterLayerIds[0]!==display.layerId))
+      conflicts.push({kind:'relation-display-layer-mismatch',id:`relation-display-layer-mismatch:${display.id}`,
+        displayId:display.id,relationId:display.relationId,affectedNodeDisplayIds:effect.affectedNodeDisplayIds,
+        affectedBranchIds:effect.movedBranchIds,beforeLayerIds,afterLayerIds,choices:['cancel']});
+    if(policy&&!sameBranchLayer){
+      const targets=[...new Set(movedBranches.map(branch=>layerOf(finalNodes,branch.nodeDisplayId)))];
+      let denied=false;
+      for(const target of targets){
+        for(const otherLayerId of afterLayerIds.filter(id=>id!==target)){
+          const allowed=policy.allowedRelationTypes(otherLayerId,target);
+          if(allowed!==undefined&&!allowed.includes(relation.typeId)){denied=true;break;}
+        }
+        if(denied)break;
+      }
+      if(denied)conflicts.push({kind:'relation-type-not-permitted',
+        id:`relation-type-not-permitted:${display.id}`,displayId:display.id,relationId:display.relationId,
+        relationTypeId:relation.typeId,affectedNodeDisplayIds:effect.affectedNodeDisplayIds,choices:['cancel']});
+    }
+  }
+
+  const transitionEffects=new Map<string,NodeDisplayMoveTransitionEffect>();
+  for(const route of config.transitions??[]){
+    const ids=[route.upperNodeDisplayId,route.lowerNodeDisplayId];
+    const affectedNodeDisplayIds=[...new Set(ids.filter(id=>byId.has(id)))];
+    if(!affectedNodeDisplayIds.length)continue;
+    const beforeLayerIds=ids.map(id=>layerOf(nodes,id)),afterLayerIds=ids.map(id=>layerOf(finalNodes,id));
+    const becomesSameLayer=beforeLayerIds[0]!==beforeLayerIds[1]&&afterLayerIds[0]===afterLayerIds[1];
+    transitionEffects.set(route.id,{transitionId:route.id,beforeLayerIds,afterLayerIds,becomesSameLayer});
+    if(becomesSameLayer&&!removed.has(route.id))
+      conflicts.push({kind:'transition-same-layer',id:`transition-same-layer:${route.id}`,transitionId:route.id,
+        affectedNodeDisplayIds,choices:['remove-transition','cancel']});
+  }
+
+  for(const op of byId.values()){
+    const node=nodes.get(op.id)!;
+    const duplicates=config.nodeDisplays.filter(other=>other.id!==node.id&&
+      layerOf(finalNodes,other.id)===op.targetLayerId&&other.entityId===node.entityId).map(other=>other.id);
+    if(duplicates.length&&op.duplicate!=='keep-both')
+      conflicts.push({kind:'duplicate-node-display',id:`duplicate-node-display:${node.id}`,
+        nodeDisplayId:node.id,existingDisplayIds:duplicates,choices:['keep-both','cancel']});
+  }
+
+  const previews:NodeDisplayMovePreview[]=[];
   for(const op of byId.values()){
     const node=nodes.get(op.id)!,source=layers.get(node.layerId)!,target=layers.get(op.targetLayerId)!;
-    const conflicts:NodeDisplayMoveConflict[]=[];
-    const duplicates=config.nodeDisplays.filter(other=>other.id!==node.id&&
-      layerOf(finalNodes,other.id)===target.id&&other.entityId===node.entityId).map(other=>other.id);
-    if(duplicates.length&&op.duplicate!=='keep-both')
-      conflicts.push({kind:'duplicate-node-display',existingDisplayIds:duplicates,choices:['keep-both','cancel']});
-
+    const nodeConflicts=conflicts.filter(conflict=>affectsNode(conflict,node.id));
     const relations:NodeDisplayMoveRelationEffect[]=[];
-    for(const display of config.relationDisplays){
-      const branches=display.branches.filter(branch=>branch.nodeDisplayId===node.id);
-      if(!branches.length)continue;
-      const relation=graph.relations.get(display.relationId);
-      if(!relation)throw Error(`unknown relation ${display.relationId}`);
-      const beforeLayerIds=[...new Set(display.branches.map(branch=>layerOf(nodes,branch.nodeDisplayId)))];
-      const afterLayerIds=[...new Set(display.branches.map(branch=>layerOf(finalNodes,branch.nodeDisplayId)))];
-      relations.push({displayId:display.id,relationId:display.relationId,relationTypeId:relation.typeId,
-        relationLabel:displayLabel(relation.fields.alias,relation.typeId),branchIds:branches.map(branch=>branch.id),
-        beforeLayerIds,afterLayerIds});
-      // The relation display itself is the layer owner. All of its branches, including branches
-      // moved by another item in this batch, must end in that same layer.
-      const sameBranchLayer=afterLayerIds.length===1;
-      const displayLayerKnown=layers.has(display.layerId);
-      if(!sameBranchLayer||(displayLayerKnown&&afterLayerIds[0]!==display.layerId))
-        conflicts.push({kind:'relation-display-layer-mismatch',displayId:display.id,relationId:display.relationId,
-          affectedBranchIds:display.branches.map(branch=>branch.id),beforeLayerIds,afterLayerIds,choices:['cancel']});
-      if(policy&&!sameBranchLayer){
-        for(const otherLayerId of afterLayerIds.filter(id=>id!==target.id)){
-          const allowed=policy.allowedRelationTypes(otherLayerId,target.id);
-          if(allowed!==undefined&&!allowed.includes(relation.typeId)){
-            conflicts.push({kind:'relation-type-not-permitted',displayId:display.id,relationId:display.relationId,
-              relationTypeId:relation.typeId,choices:['cancel']});
-            break;
-          }
-        }
-      }
+    for(const effect of relationEffects){
+      const branchIds=effect.branchIdsByNode.get(node.id);
+      if(!branchIds)continue;
+      relations.push({displayId:effect.display.id,relationId:effect.display.relationId,
+        relationTypeId:effect.relationTypeId,relationLabel:effect.relationLabel,branchIds,
+        beforeLayerIds:effect.beforeLayerIds,afterLayerIds:effect.afterLayerIds});
     }
-
-    const transitions:NodeDisplayMoveTransitionEffect[]=[];
-    for(const route of config.transitions??[]){
-      const ids=[route.upperNodeDisplayId,route.lowerNodeDisplayId];
-      if(!ids.includes(node.id))continue;
-      const beforeLayerIds=ids.map(id=>layerOf(nodes,id)),afterLayerIds=ids.map(id=>layerOf(finalNodes,id));
-      const becomesSameLayer=beforeLayerIds[0]!==beforeLayerIds[1]&&afterLayerIds[0]===afterLayerIds[1];
-      const effect={transitionId:route.id,beforeLayerIds,afterLayerIds,becomesSameLayer};
-      transitions.push(effect);
-      if(!transitionEffects.has(route.id))transitionEffects.set(route.id,effect);
-      if(becomesSameLayer&&!removed.has(route.id))
-        conflicts.push({kind:'transition-same-layer',transitionId:route.id,choices:['remove-transition','cancel']});
-    }
-
+    const transitions=[...transitionEffects.values()].filter(effect=>{
+      const route=config.transitions?.find(value=>value.id===effect.transitionId);
+      return route!==undefined&&[route.upperNodeDisplayId,route.lowerNodeDisplayId].includes(node.id);
+    });
     previews.push({operation:structuredClone(op),entityId:node.entityId,
       entityLabel:displayLabel(graph.records.get(node.entityId)?.fields.name,node.entityId),sourceLayerId:source.id,
       sourceLayerLabel:source.name,targetLayerId:target.id,targetLayerLabel:target.name,
       ...(node.position?{beforePosition:structuredClone(node.position)}:{}),afterPosition:{x:op.x,y:op.y},
-      relations,transitions,conflicts,canCommit:conflicts.length===0});
+      relations,transitions,conflictIds:nodeConflicts.map(conflict=>conflict.id),conflicts:nodeConflicts,
+      canCommit:nodeConflicts.length===0});
   }
 
   const transitions=config.transitions?.filter(route=>!removed.has(route.id));
   const finalConfig:AuthoredDisplayConfig={...config,nodeDisplays:config.nodeDisplays.map(node=>finalNodes.get(node.id)!),
     ...(transitions?{transitions}:{})};
   return {config:finalConfig,previews,transitions:[...transitionEffects.values()],
-    canCommit:previews.every(preview=>preview.canCommit)};
+    conflicts,canCommit:conflicts.length===0};
 }

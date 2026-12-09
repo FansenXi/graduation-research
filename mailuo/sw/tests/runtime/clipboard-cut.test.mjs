@@ -104,7 +104,8 @@ test('a cross-layer cut is refused instead of rewriting relation branches',()=>{
   assert.equal(plan.canCommit,false,'the preview itself must surface the structural conflict');
   assert.ok(plan.conflicts.some(item=>item.kind==='relation-display-layer-mismatch'
     && item.displayId==='display:letter:letters'&&item.relationId==='relation:letter'
-    && item.affectedBranchIds.includes('recipient')
+    && item.affectedBranchIds.slice().sort().join(',')==='author,sender'
+    && !item.affectedBranchIds.includes('recipient')
     && item.afterLayerIds.includes('layer:manuscript')));
   assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),
     /unresolved conflicts/i);

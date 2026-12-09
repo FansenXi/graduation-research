@@ -146,13 +146,27 @@ export function resolveAuthoredTransitionDirection(transition:AuthoredLayerTrans
   return undefined;
 }
 
+/** Transition IDs whose unordered endpoint pair also appears on another transition. */
+export function authoredTransitionDuplicateIds(config:AuthoredDisplayConfig):ReadonlySet<string>{
+  const groups=new Map<string,string[]>();
+  for(const route of config.transitions??[]){
+    const pair=JSON.stringify([route.upperNodeDisplayId,route.lowerNodeDisplayId].sort());
+    const ids=groups.get(pair);
+    if(ids)ids.push(route.id);else groups.set(pair,[route.id]);
+  }
+  const duplicates=new Set<string>();
+  for(const ids of groups.values())if(ids.length>1)for(const id of ids)duplicates.add(id);
+  return duplicates;
+}
+
 export function authoredLayerDestinations(config:AuthoredDisplayConfig,nodeDisplayId:string,direction:'enter'|'exit'){
   const nodes=new Map(config.nodeDisplays.map(node=>[node.id,node]));
   const layers=new Map(config.layers.map(layer=>[layer.id,layer]));
   const source=nodes.get(nodeDisplayId);
   if(!source||!layers.has(source.layerId))return [];
-  const seen=new Set<string>();
+  const seen=new Set<string>(),duplicates=authoredTransitionDuplicateIds(config);
   return (config.transitions??[]).flatMap(route=>{
+    if(duplicates.has(route.id))return [];
     const resolved=resolveAuthoredTransitionDirection(route,nodeDisplayId);
     if(!resolved||resolved.direction!==direction)return [];
     const node=nodes.get(resolved.targetNodeDisplayId);
@@ -197,7 +211,7 @@ export function diagnoseAuthoredDisplay(config:AuthoredDisplayConfig,graph?:Auth
       if(roleIssue)issues.push({...reference,reason:roleIssue});
     }
   }
-  const seenTransitions=new Set<string>();
+  const duplicateTransitions=authoredTransitionDuplicateIds(config);
   for(const route of config.transitions??[]){
     const upper=nodes.get(route.upperNodeDisplayId),lower=nodes.get(route.lowerNodeDisplayId);
     const reference={kind:'transition' as const,transitionId:route.id};
@@ -212,9 +226,7 @@ export function diagnoseAuthoredDisplay(config:AuthoredDisplayConfig,graph?:Auth
     if(upper&&lower&&layers.has(upper.layerId)&&layers.has(lower.layerId)&&upper.layerId===lower.layerId)
       issues.push({...reference,reason:'transition-same-layer',layerId:upper.layerId});
     // Endpoint pairs are unordered: a navigation mapping exists in at most one direction.
-    const pair=JSON.stringify([route.upperNodeDisplayId,route.lowerNodeDisplayId].sort());
-    if(seenTransitions.has(pair))issues.push({...reference,reason:'transition-duplicate'});
-    seenTransitions.add(pair);
+    if(duplicateTransitions.has(route.id))issues.push({...reference,reason:'transition-duplicate'});
   }
   return issues;
 }
