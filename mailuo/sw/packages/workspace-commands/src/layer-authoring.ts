@@ -6,7 +6,7 @@ import {sameValue} from './value-equality.js';
 export type LayerCreationDisplay=
   |{kind:'node';id:string;recordId:string;layerId:string;position?:{x:number;y:number};fixed?:boolean}
   |{kind:'relation';id:string;relationId:string;layerId:string;branches:AuthoredRelationBranch[]};
-export interface LayerCreationInput {graphOperations:EditOperation[];display:LayerCreationDisplay;initialConfig?:AuthoredDisplayConfig;}
+export interface LayerCreationInput {graphOperations:EditOperation[];display:LayerCreationDisplay;initialConfig?:AuthoredDisplayConfig;/** The view belongs to a validated 0.5.3 workspace, so layer depth/space ops are legal. */v3?:boolean;}
 export interface CoordinatedLayerHistoryEntry {
   beforeGraphRevision:number;afterGraphRevision:number;viewId:string;beforeView:ViewDefinition;afterView:ViewDefinition;
   beforeImplicitView?:boolean;afterImplicitView?:boolean;
@@ -46,7 +46,7 @@ export function stageLayerAuthoring(current:WorkspaceEditor,currentView:ViewEdit
     next={...config,relationDisplays:[...config.relationDisplays,relationDisplay]};
   }
   const viewOperation={type:'view.setting' as const,key:AUTHORED_DISPLAY_KEY,value:next};
-  viewEditor.transact([viewOperation],editor.snapshot);
+  viewEditor.transact([viewOperation],editor.snapshot,input.v3?{authoredLayerDepth:'v3'}:{});
   const historyEntry:CoordinatedLayerHistoryEntry={beforeGraphRevision:beforeGraph.revision,afterGraphRevision:editor.snapshot.revision,
     viewId:beforeView.id,beforeView,afterView:viewEditor.view};
   const operations=[...structuredClone(input.graphOperations),{type:'view.edit' as const,viewId:beforeView.id,operations:[viewOperation]}];

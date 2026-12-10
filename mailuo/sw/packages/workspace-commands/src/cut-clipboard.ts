@@ -22,6 +22,7 @@ export interface CutPastePreview {
   transitions:NodeDisplayMoveTransitionEffect[];conflicts:CutPasteConflict[];uninspectedDisplayIds:string[];canCommit:boolean;
   command?:{type:'view.edit';viewId:string;operations:ViewOp[]};
   crossView?:Omit<CrossViewCutPlan,'operations'>;
+  requiresConfirmation?:{id:string;name:string}[];
 }
 export interface CutPasteStage {viewEditor:ViewEditor;command:NonNullable<CutPastePreview['command']>;receipt:object;}
 

@@ -4,6 +4,7 @@ export type AuthoredLinePattern='solid'|'dashed'|'dotted';
 export type AuthoredEdgePoint={x:number;y:number};
 export interface AuthoredEdgePickGeometry {
   renderId:string;relationId:string;from:AuthoredEdgePoint;to:AuthoredEdgePoint;widthPx:number;
+  displayId?:string;
   pattern:AuthoredLinePattern;patternOffsetPx:number;opacity:number;
   arrows:readonly {from:AuthoredEdgePoint;to:AuthoredEdgePoint}[];
 }

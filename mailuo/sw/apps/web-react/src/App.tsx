@@ -13,6 +13,7 @@ import {showWorkspaceStart,materializeWorkspace,selectWorkspaceView,type Workspa
 import {WorkspaceStart} from './WorkspaceStart';
 import type {ProjectPickerHandle} from './project-file-adapter';
 import {legacyPresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
+import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
 import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
 import {ResearchContextPanel} from './ResearchContextPanel';
@@ -62,7 +63,7 @@ import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/s
 import {type RelationLineHit} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
 import {planPreviewReading,readingContextOf} from './preview-reading';
 import {isSubmitEnter} from './keyboard-submit';
@@ -121,15 +122,6 @@ function getName(record:RecordEntity|undefined,presentation:PresentationConfig=l
   if(!record)return '';
   const name=resolveRecordLabel(record,presentation);
   return name===record.id?referenceText(record.fields.title)||'未命名记录':name;
-}
-function roleLabel(role:string,label?:string){
-  if(typeof label==='string'&&label.trim())return label;
-  if(role==='source')return '起点';
-  if(role==='target')return '终点';
-  if(role==='sender')return '发件人';
-  if(role==='recipient')return '收件人';
-  if(role==='author')return '作者';
-  return role.startsWith('role.')?'未命名角色':role;
 }
 function referenceText(value:unknown,maxLength=60){
   const text=typeof value==='string'?value.trim().replace(/\s+/g,' '):typeof value==='number'?String(value):'';
@@ -212,6 +204,15 @@ function FieldInput({field,value,onChange,references,onFocus,onBlur,onCompositio
   </label>;
 }
 function App(){
+  const [manualLayoutPrompt,setManualLayoutPrompt]=useState<{layers:string[];resolve:(confirmed:boolean)=>void}>();
+  const manualLayoutPromptRef=useRef<{resolve:(confirmed:boolean)=>void}|undefined>(undefined);
+  function confirmManualLayout(layers:{id:string;name:string}[]):Promise<boolean>{
+    if(!layers.length)return Promise.resolve(true);
+    if(manualLayoutPromptRef.current)return Promise.reject(Error('请先处理当前图层排布确认'));
+    return new Promise(resolve=>{manualLayoutPromptRef.current={resolve};setManualLayoutPrompt({layers:layers.map(layer=>layer.name),resolve});});
+  }
+  function finishManualLayoutPrompt(confirmed:boolean){const pending=manualLayoutPromptRef.current;manualLayoutPromptRef.current=undefined;setManualLayoutPrompt(undefined);pending?.resolve(confirmed);}
+  useEffect(()=>()=>{manualLayoutPromptRef.current?.resolve(false);manualLayoutPromptRef.current=undefined;},[]);
   const checkpointTarget=useRef((()=>{const query=new URLSearchParams(location.search),sessionId=query.get('project-session');
     return sessionId&&query.has('checkpoint')?{sessionId,id:query.get('checkpoint')??''}:undefined;})());
   const [saveHost,setSaveHost]=useState<HTMLSpanElement|null>(null);
@@ -590,7 +591,10 @@ function App(){
       const view=current.viewEditors.find(item=>item.view.id===viewId)?.view;if(!view)throw Error('原视图已不存在');
       const config=inspectAuthoredDisplay(view),node=displayId&&config.status==='authored'?config.config.nodeDisplays.find(item=>item.id===displayId&&item.entityId===recordId):undefined;
       if(displayId&&!node)throw Error('原节点显示已不存在');
-      const currentPosition=node?.position??view.positions[recordId];
+      const layer=node&&config.status==='authored'?config.config.layers.find(item=>item.id===node.layerId):undefined;
+      const automatic=!!layer&&config.status==='authored'&&authoredLayerLayoutMode(layer,config.config.nodeDisplays.filter(node=>node.layerId===layer.id))==='auto';
+      const scenePosition=node&&authoredCanvas.scene?.positions.get(JSON.stringify(['node-display',viewId,node.id]));
+      const currentPosition=automatic?(scenePosition??node?.position):(node?.position??scenePosition??view.positions[recordId]);
       const included=input?invalidPositionValues.current.includedIncomplete(input,currentPosition):undefined;
       const intent:SinglePositionIntent={session:captured.session,viewId,recordId,displayId,axis,groupId,group:captured,input};
       let historyId=liveInputs.current.group(groupId)?.historyId??groupId;
@@ -600,8 +604,19 @@ function App(){
       }else if(currentPosition?.[axis]===value[axis]){if(input&&included&&currentPosition)invalidPositionValues.current.confirmIncluded(input,currentPosition);if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();return;}}
       const position=axis==='x'?{x:value.x,y:included?.axis==='y'?included.value:currentPosition?.y??value.y}:{x:included?.axis==='x'?included.value:currentPosition?.x??value.x,y:value.y};
       if(currentPosition?.x===position.x&&currentPosition.y===position.y){projectService.requireResolvedGroupForRevert(groupId);if(input&&included)invalidPositionValues.current.confirmIncluded(input,currentPosition);if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();return;}
-      const edit=node?{type:'node-displays.position',layerId:node.layerId,items:[{id:node.id,position}]}:{type:'position.set',id:recordId,...position};
-      await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[{type:'view.edit',viewId,operations:[edit]}]},undefined,undefined,undefined,input,intent);captured.committed=true;
+      if(node){
+        const renderId=JSON.stringify(['node-display',viewId,node.id]);
+        const base=node.position??authoredCanvas.scene?.positions.get(renderId);
+        if(!base)throw Error('节点的当前排布尚未计算完成');
+        const delta={x:position.x-base.x,y:position.y-base.y};
+        if(delta.x||delta.y){
+          const plan=await projectService.previewPositionOffset({viewId,items:[{node,position:base}],delta,groupId:historyId});
+          const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted)throw Error('已取消移动');
+          await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,undefined,undefined,input,intent,()=>projectService.commitPositionOffset(plan,accepted));captured.committed=true;
+        }
+      }else{
+        await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[{type:'view.edit',viewId,operations:[{type:'position.set',id:recordId,...position}]}]},undefined,undefined,undefined,input,intent);captured.committed=true;
+      }
       if(input&&captured.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])){const updated=latestWorkspace.current?.viewEditors.find(item=>item.view.id===viewId)?.view,inspection=updated&&inspectAuthoredDisplay(updated),published=displayId&&inspection?.status==='authored'?inspection.config.nodeDisplays.find(item=>item.id===displayId&&item.entityId===recordId)?.position:updated?.positions[recordId];if(published)invalidPositionValues.current.confirmIncluded(input,published);}
       if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();setNotice('');
     }catch(error){report(error);throw error;}};
@@ -1078,7 +1093,6 @@ function App(){
       cutPreviewSelection.current=undefined;setCutPanelOpen(false);setNotice('视图已变化，请重新选择粘贴位置并预览。');
     }
   },[cutPanelOpen,cutMark,ws?.view.id,projectService]);
-  useEffect(()=>{cancelPendingCanvasLink();setCanvasLinkMode(false);setCanvasLinkStart(undefined);setCanvasLinkCompletion(undefined);setCanvasMoveMode(false);setCanvasCreateMode(false);setCanvasCreateDraft(undefined);setLayerWorkspaceMode('edit');setAuthoringLayerId('');setEditingReveal(undefined);setFocusContextRenderIds(undefined);skipAuthoringFocus.current=false;layerSelectionCache.current.clear();pendingAuthoringLayerFocus.current=undefined;setLayerVisits([]);setRouteReveal(undefined);pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;canvasDragSession.current=undefined;pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);setPreviewReading(undefined);previewEditSnapshot.current=undefined;},[viewScopeId]);
   const authoringLayerRef=useRef<string|undefined>(undefined);authoringLayerRef.current=authoringLayer?.id;
   useEffect(()=>{
     if(!canvasCreateMode||canvasCreateDraft)return;
@@ -1165,7 +1179,8 @@ function App(){
   // saved visibility and explicit temporary reveals stay untouched.
   const authoredSessionLayers=layerWorkspaceMode==='preview'&&previewReadingPlan?previewReadingPlan.revealLayerIds:selectedHiddenLayers;
   const readingContext:ReadingContext|undefined=layerWorkspaceMode==='preview'?readingContextOf(previewReadingPlan):undefined;
-  const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers);
+  const canvasSchema=useMemo(()=>ws?.editor.schema.toJSON(),[ws]);
+  const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema);
   const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,authoredSessionLayers);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
@@ -2569,6 +2584,9 @@ function App(){
   const selectionTitle=selectionStyle?authoredNodeLabel(selectionStyle,'selected',selectedName):selectedName;
   const positionDisplay=positionDisplayId?authoredConfig?.nodeDisplays.find(node=>node.id===positionDisplayId&&node.entityId===selected):undefined;
   const positionRenderId=positionDisplay?authoredSelection.find(node=>node.nodeDisplayId===positionDisplay.id)?.renderId:undefined;
+  const positionLayer=positionDisplay&&authoredConfig?.layers.find(layer=>layer.id===positionDisplay.layerId);
+  const positionAuto=!!positionLayer&&authoredLayerLayoutMode(positionLayer,authoredConfig?.nodeDisplays.filter(node=>node.layerId===positionLayer.id))==='auto';
+  const effectivePosition=positionAuto&&positionRenderId?authoredCanvas.scene?.positions.get(positionRenderId):positionDisplay?.position;
   const placement:CanvasPlacement|undefined=mode==='position'&&placingPosition&&selectedRecord&&(!positionDisplayId||positionRenderId)
     ?{recordId:selectedRecord.id,renderId:positionRenderId,onPlace:point=>{
       if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y)){
@@ -2592,9 +2610,13 @@ function App(){
     if(!positionDisplayId||edit==='undo'||edit==='redo'){await persistViewChange(edit);return;}
     if(!authoredConfig||!positionDisplay)throw Error('当前节点显示已不可用');
     if(edit.type!=='position.set'&&edit.type!=='position.remove')throw Error('当前操作只能调整节点的显示位置');
-    await persistViewChange({type:'node-displays.position',layerId:positionDisplay.layerId,items:[{
-      id:positionDisplay.id,position:edit.type==='position.set'?{x:edit.x,y:edit.y}:null,
-    }]});
+    if(edit.type==='position.remove')throw Error('请在图层设置中启用自动排布');
+    if(!ws||!positionRenderId)throw Error('节点的当前排布尚未计算完成');
+    const base=authoredCanvas.scene?.positions.get(positionRenderId);if(!base)throw Error('节点的当前排布尚未计算完成');
+    const delta={x:edit.x-base.x,y:edit.y-base.y};if(!delta.x&&!delta.y)return;
+    const plan=await projectService.previewPositionOffset({viewId:ws.view.id,items:[{node:positionDisplay,position:base}],delta});
+    const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted)return;
+    await commitUnifiedHistory(ws,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitPositionOffset(plan,accepted));
   }
   function batchPositionDraftKey(session:string,viewId:string,selection:CanvasSelectionItem[],axis:'x'|'y'){
     return JSON.stringify([session,viewId,selection.map(item=>[item.recordId,item.nodeDisplayId,item.renderId]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),axis]);
@@ -2654,7 +2676,8 @@ function App(){
       else{
         const items=nodes.map(node=>({node:node!,position:captured.positions!.get(node!.id)!})),delta=axis==='x'?{x:amount,y:0}:{x:0,y:amount},signature=JSON.stringify([items.map(item=>[item.node.id,item.position]),delta]);
         if(signature!==captured.signature){const plan=await projectService.previewPositionOffset({viewId:captured.viewId,items,delta,groupId:historyId});
-          await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,captured,undefined,input,undefined,()=>projectService.commitPositionOffset(plan));captured.committed=true;captured.signature=signature;}
+          const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted)throw Error('已取消移动');
+          await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[]},undefined,captured,undefined,input,undefined,()=>projectService.commitPositionOffset(plan,accepted));captured.committed=true;captured.signature=signature;}
         else projectService.requireResolvedGroupForRevert(historyId);
       }
       const updatedView=latestWorkspace.current?.viewEditors.find(item=>item.view.id===captured.viewId)?.view,updated=updatedView&&inspectAuthoredDisplay(updatedView);
@@ -2716,8 +2739,9 @@ function App(){
         const inspection=inspectAuthoredDisplay(current.view);if(inspection.status!=='authored')throw Error('当前视图没有可编辑的图层');
         const items=session.nodeDisplayIds.map(id=>{const node=inspection.config.nodeDisplays.find(item=>item.id===id),position=session.baseByDisplay.get(id);if(!node||!position)throw Error('选中的节点显示已不存在');return {node,position};});
         const plan=await projectService.previewPositionOffset({viewId:current.view.id,items,delta:session.delta});
+        const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted){setCanvasDragPreview(undefined);return;}
         pendingDragPositions.current=plan.positions;
-        await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitPositionOffset(plan));
+        await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitPositionOffset(plan,accepted));
         setNotice(`已移动 ${session.nodeDisplayIds.length} 个节点显示`);
       }catch(error){pendingDragPositions.current=undefined;setCanvasDragPreview(undefined);
         setNotice(editFailureMessage(error,`节点未移动：${error instanceof Error?error.message:String(error)}`));}
@@ -3821,6 +3845,11 @@ function App(){
       if(event.key.toLowerCase()==='x'&&authoredConfig&&canvasSelectionRef.current.length){event.preventDefault();void markSelectionForCut();}
       else if(event.key.toLowerCase()==='v'&&cutMark){event.preventDefault();openCutPaste();}
     }} onCompositionStartCapture={()=>{composingInput.current=true;}} onCompositionEndCapture={()=>{composingInput.current=false;}}>
+    {manualLayoutPrompt&&<section className="project-file-confirm" role="dialog" aria-modal="true" aria-label="切换为手动排布" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();finishManualLayoutPrompt(false);}}}>
+      <p>移动节点后，本图层将转为手动排布。</p><p>{manualLayoutPrompt.layers.join('、')}</p>
+      <button type="button" onClick={()=>finishManualLayoutPrompt(false)}>取消</button>
+      <button type="button" onClick={()=>finishManualLayoutPrompt(true)}>移动并转为手动排布</button>
+    </section>}
     <header className="bar" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}><div className="brand">{<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络</button>} </div><nav className="global-actions" aria-label="项目操作"><span ref={setSaveHost}/>
         <><button ref={shortcuts.undo} title="撤销（Ctrl / ⌘ + Z）" aria-keyshortcuts="Control+Z Meta+Z" onClick={()=>updateUndo('undo')} disabled={restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelUndo||copyPanelOpen}><span aria-hidden="true">↶ </span>撤销</button><button ref={shortcuts.redo} title="重做（Ctrl + Y / ⌘ + Shift + Z）" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" onClick={()=>updateUndo('redo')} disabled={restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelRedo||copyPanelOpen}><span aria-hidden="true">↷ </span>重做</button>
@@ -4369,7 +4398,7 @@ function App(){
           </>}
         </section>}
       </>}
-    {layerEditorOpen&&ws&&snapshot&&projection&&(authoredView?.status!=='absent'||initialLayerPreview?.scope===viewScopeId)&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot} projection={projection} initialDisplay={initialLayerPreview?.config} initialLayerId={authoringLayer?.id}
+      {layerEditorOpen&&ws&&snapshot&&projection&&(authoredView?.status!=='absent'||initialLayerPreview?.scope===viewScopeId)&&<AuthoredLayerEditor key={viewScopeId} view={ws.view} snapshot={snapshot} projection={projection} initialDisplay={initialLayerPreview?.config} initialLayerId={authoringLayer?.id}
       focusNewLayerName={focusNewLayerName} onAction={(action,initial)=>commitLayerAction(action,initial,ws.view.id,draftSession,ws)}
       onPreviewRemoval={async (id,config)=>{const result=await projectService.previewViewAction({kind:'remove-layer',viewId:ws.view.id,layerId:id,config});if(!result.removal)throw Error('无法预览图层删除');return {blockers:result.blockers??[],removal:result.removal};}}
       nameDrafts={invalidLayerNames.current} nameDraftKey={id=>JSON.stringify([draftSession,ws.view.id,id])}
@@ -4390,7 +4419,10 @@ function App(){
         if(!current||current.view.id!==ws.view.id||JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId,projectService.historyState()?.revision])!==expectedToken)
           throw Error('工作区已变化，请重新预览移动；输入内容仍然保留。');
         try{
-          await commitUnifiedHistory(current,{kind:'edit',operations:[{type:'view.edit',viewId:current.view.id,operations:[operation]}]});
+          const plan=await projectService.previewDisplayMove(current.view.id,operation);
+          if(plan.unchanged)return;
+          const accepted=await confirmManualLayout(plan.requiresConfirmation);if(!accepted)throw Error('已取消移动');
+          await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitDisplayMove(plan,accepted));
         }catch(error){
           if(/stale|baseline changed|其他标签页|缓存已变化/i.test(String(error)))throw Error('工作区已变化，请重新预览移动；输入内容仍然保留。');
           throw error;
@@ -4412,8 +4444,9 @@ function App(){
           disabled={!!positionDisplayId&&!positionRenderId}>{placement?'取消画布放置':'在画布点选新位置'}</button>
         {placement&&<p className="help">在画布上点一下以固定新位置，或按 Esc 取消。</p>}
         <RecordPositionPanel key={JSON.stringify([viewScopeId,selectedRecord.id,positionDisplayId])}
+          allowUnfix={!positionDisplayId}
           recordId={selectedRecord.id} name={positionDisplay?`${selectedName} · ${layerName(positionDisplay.layerId)}`:selectedName}
-          position={positionDisplayId?positionDisplay?.position:ws.view.positions[selectedRecord.id]}
+          position={positionDisplayId?effectivePosition:ws.view.positions[selectedRecord.id]}
           canUndo={canPanelUndo} canRedo={canPanelRedo} historyBlocked={editorDraftDirty} onDraftChange={setPositionHistoryDraft} onDraftInput={touchEditorDraft}
           draftCache={invalidPositionValues.current} draftKey={JSON.stringify([draftSession,ws.view.id,selectedRecord.id,positionDisplayId])} outcomePending={historyOutcome?.session===draftSession} inputRevision={liveInputRevision}
           onLivePosition={(value,group,cancel,axis,input)=>queuePosition(value,group,cancel,ws.view.id,selectedRecord.id,positionDisplayId,axis,input)} onEdit={changeNodePosition}/>

@@ -1,10 +1,12 @@
-import type {AuthoredDisplayConfig,AuthoredGraphProjection,ID,ViewDefinition} from '../../core-model/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredGraphProjection,DomainSchema,GraphSnapshot,ID,ViewDefinition} from '../../core-model/src/index.js';
 import {layoutAuthoredDisplays,type AuthoredDisplayLayout,type Position} from '../../layout-engine/src/index.js';
-import {isDashedRelationStatus,presentationForView,resolveReviewWeight,type PresentationConfig} from '../../presentation-engine/src/index.js';
+import {isDashedRelationStatus,resolvePresentation,resolveReviewWeight,type PresentationConfig} from '../../presentation-engine/src/index.js';
 import {projectAuthoredView,type AuthoredViewProjectionOptions} from '../../projection-engine/src/authored-view.js';
 import {inspectAuthoredDisplay,inspectAuthoredLayerDepths,inspectAuthoredLayerSpaces,type AuthoredDisplayGraph,type AuthoredDisplayIssue} from '../../view-engine/src/index.js';
 import {deriveAuthoredLayerPlan,type AuthoredLayerSpace} from './authored-scale.js';
 import {parseSpatialConfig,parseVisuals} from './config.js';
+import {refineAuthoredLayout} from './authored-layout-refinement.js';
+import {authoredLayoutLabels,type LayoutLabels} from './authored-layout-labels.js';
 import type {AuthoredSpatialEdge,AuthoredSpatialHub,AuthoredSpatialProjection,AuthoredSpatialRecord,SpatialConfig,SpatialVisuals,Vec3} from './types.js';
 
 export interface PrepareAuthoredSpatialInput {
@@ -13,12 +15,27 @@ export interface PrepareAuthoredSpatialInput {
   spatial?:SpatialConfig;
   visuals?:SpatialVisuals;
   presentation?:PresentationConfig;
+  schema?:DomainSchema;
+  /**
+   * Renderer-measured label footprints for the same view/graph. The browser passes real canvas text
+   * metrics; headless callers may omit them and get the deterministic reference estimate. The layout
+   * key includes the footprints, so swapping estimates for measurements invalidates cached layout.
+   */
+  labelMetrics?:LayoutLabels;
+  /**
+   * Renderer hook: receives the content-resolved footprints and returns measured ones. Browser
+   * callers measure actual fonts; the callback must remain independent of camera, selection and
+   * window size so the layout key stays stable.
+   */
+  measureLabels?:(labels:LayoutLabels)=>LayoutLabels;
+  /** Reuse only derived layout when the current geometry and topology match. */
+  reuseLayoutFrom?:PreparedAuthoredSpatial;
 }
 export type PreparedAuthoredSpatial=
   |{status:'absent'}
   |{status:'occupied';value:unknown}
   |{status:'authored';view:ViewDefinition;snapshot:AuthoredDisplayGraph;config:AuthoredDisplayConfig;
-    layout:AuthoredDisplayLayout;unitScale:number;visuals:SpatialVisuals;presentation:PresentationConfig};
+    layout:AuthoredDisplayLayout;layoutKey:string;unitScale:number;visuals:SpatialVisuals;presentation:PresentationConfig};
 export interface AuthoredSpatialOptions extends AuthoredViewProjectionOptions {
   selectedId?:ID;
   /** When supplied, select only this appearance of a shared record. */
@@ -44,16 +61,33 @@ export type AuthoredSpatialResult=
 export async function prepareAuthoredSpatial(input:PrepareAuthoredSpatialInput):Promise<PreparedAuthoredSpatial>{
   const view=structuredClone(input.view),inspection=inspectAuthoredDisplay(view);
   if(inspection.status!=='authored')return inspection;
-  const snapshot:AuthoredDisplayGraph={records:structuredClone(input.snapshot.records),relations:structuredClone(input.snapshot.relations)};
+  const sourceMap=(input.snapshot as Partial<GraphSnapshot>).sources;
+  const snapshot:AuthoredDisplayGraph&{sources?:GraphSnapshot['sources']}={records:structuredClone(input.snapshot.records),relations:structuredClone(input.snapshot.relations),
+    ...(sourceMap?{sources:structuredClone(sourceMap)}:{})};
   const allLayers=new Set(inspection.config.layers.map(layer=>layer.id));
   const full=projectAuthoredView(view,snapshot,{sessionRevealedLayerIds:allLayers});
   if(full.status!=='authored')throw Error('authored view changed during preparation');
   const spatial=structuredClone(input.spatial??parseSpatialConfig(view));
   if(!Number.isFinite(spatial.unitScale)||spatial.unitScale<=0)throw Error('spatial unitScale must be positive');
   const visuals=structuredClone(input.visuals??parseVisuals(view));
-  const presentation=structuredClone(input.presentation??presentationForView(view));
-  const layout=await layoutAuthoredDisplays(view.id,full.config,full.projection);
-  return {status:'authored',view,snapshot,config:full.config,layout,unitScale:spatial.unitScale,visuals,presentation};
+  const presentation=structuredClone(input.presentation??resolvePresentation(input.schema,view));
+  const resolvedLabels=authoredLayoutLabels(view,full.projection,snapshot,presentation,input.schema);
+  const labelMetrics=input.labelMetrics??(input.measureLabels?input.measureLabels(resolvedLabels):resolvedLabels);
+  // Recompute for topology, position or a changed label footprint; selection,
+  // visibility and the reader's camera do not change the layout.
+  const layoutKey=JSON.stringify([view.id,spatial.unitScale,
+    full.config.layers.map(layer=>{const raw=layer as unknown as Record<string,unknown>;return [layer.id,raw.mailuoLayoutMode,raw.mailuoLayerDepth];}),
+    full.config.nodeDisplays.map(node=>[node.id,node.layerId,node.position]),
+    full.projection.nodes.map(node=>node.kind==='record'
+      ?[node.kind,node.renderId,node.nodeDisplayId,node.layerId]
+      :[node.kind,node.renderId,node.displayId,node.layerId,node.memberRenderIds]),
+    full.projection.edges.map(edge=>[edge.renderId,edge.relationId,edge.source,edge.target]),
+    [...labelMetrics.nodes].map(([id,label])=>[id,label.width,label.height]),
+    [...labelMetrics.edges].map(([id,label])=>[id,label.width,label.height,label.scope])]);
+  const previous=input.reuseLayoutFrom;
+  const layout=previous?.status==='authored'&&previous.layoutKey===layoutKey?previous.layout:
+    refineAuthoredLayout(full.config,full.projection,await layoutAuthoredDisplays(view.id,full.config,full.projection),spatial.unitScale,labelMetrics);
+  return {status:'authored',view,snapshot,config:full.config,layout,layoutKey,unitScale:spatial.unitScale,visuals,presentation};
 }
 
 /** Apply session filters and selection to an existing prepared layout without running ELK again. */
@@ -126,7 +160,8 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
       return {renderId:node.renderId,entityId:node.entityId,kind:'record',viewId:node.viewId,nodeDisplayId:node.nodeDisplayId,
         position,anchorPosition:[...position],layerId:node.layerId,semanticLevel:0,visualType:record?.typeId??'unknown',
         state:active?'selected':'default',priority:active?100:10,anchorIds:[],emphasis:0,
-        reviewWeight:resolveReviewWeight(record,prepared.presentation)};
+        reviewWeight:resolveReviewWeight(record,prepared.presentation),
+    ...(prepared.layout.labelPlacements?.get(node.renderId)?{labelPlacement:prepared.layout.labelPlacements.get(node.renderId)!.side}:{})};
     }
     const members=prepared.layout.hubMembers.get(node.renderId);
     if(!members)throw Error(`missing prepared hub members ${node.renderId}`);

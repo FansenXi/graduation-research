@@ -1,7 +1,8 @@
-import {useEffect,useMemo,useState} from 'react';
-import type {GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import type {DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {composePreparedAuthoredSpatial,prepareAuthoredSpatial,type AuthoredSpatialResult,type PreparedAuthoredSpatial} from '../../../packages/spatial-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
+import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
 import type {PresentationConfig} from './presentation';
 import {captureWorkspaceProjection,type Workspace} from './workspace.js';
 
@@ -18,19 +19,21 @@ export type AuthoredScene=Extract<AuthoredSpatialResult,{status:'authored'}>;
 
 export function useAuthoredCanvas(
   scope:string|undefined,view:ViewDefinition|undefined,snapshot:GraphSnapshot|undefined,
-  presentation:PresentationConfig|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,
+  presentation:PresentationConfig|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,schema?:DomainSchema,
 ){
   const [layout,setLayout]=useState<LayoutState>();
+  const previous=useRef<{scope:string;prepared:PreparedAuthoredSpatial}|undefined>(undefined);
   useEffect(()=>{
     if(!scope||!view||!snapshot)return;
     let active=true;
-    void prepareAuthoredSpatial({view,snapshot,presentation}).then(prepared=>{
-      if(active)setLayout({scope,prepared});
+    void prepareAuthoredSpatial({view,snapshot,presentation,schema,measureLabels:measureAuthoredLayoutLabels,
+      reuseLayoutFrom:previous.current?.scope===scope?previous.current.prepared:undefined}).then(prepared=>{
+      if(active){previous.current={scope,prepared};setLayout({scope,prepared});}
     },error=>{
       if(active)setLayout({scope,error:String(error)});
     });
     return ()=>{active=false;};
-  },[scope,view,snapshot,presentation]);
+  },[scope,view,snapshot,presentation,schema]);
   const prepared=layout?.scope===scope?layout?.prepared:undefined;
   const visibility=useMemo(()=>{
     if(!view)return;
@@ -57,13 +60,15 @@ type VersionedLayout={scope:string;workspace:Workspace;revision:number;projectio
 /** Read all projection inputs from one validated session; pass the app's edit revision. */
 export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>){
   const [layout,setLayout]=useState<VersionedLayout>();
+  const previous=useRef<{scope:string;prepared:PreparedAuthoredSpatial}|undefined>(undefined);
   useEffect(()=>{
     if(!scope||!workspace)return;
     let active=true;
     void (async()=>{
       const projection=await captureWorkspaceProjection(workspace);
-      const prepared=await prepareAuthoredSpatial({view:projection.view,snapshot:projection.graph,presentation:projection.presentation});
-      if(active)setLayout({scope,workspace,revision,projection,prepared});
+      const prepared=await prepareAuthoredSpatial({view:projection.view,snapshot:projection.graph,presentation:projection.presentation,schema:projection.schema,
+        measureLabels:measureAuthoredLayoutLabels,reuseLayoutFrom:previous.current?.scope===scope?previous.current.prepared:undefined});
+      if(active){previous.current={scope,prepared};setLayout({scope,workspace,revision,projection,prepared});}
     })().catch(error=>{if(active)setLayout({scope,workspace,revision,error:String(error)});});
     return ()=>{active=false;};
   },[scope,workspace,revision]);

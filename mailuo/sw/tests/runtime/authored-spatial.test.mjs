@@ -76,13 +76,12 @@ test('automatic positions are deterministic and selection or filtering reuses on
     const view=clone(base.views[0]);
     for(const node of view.authoredDisplay.nodeDisplays){delete node.position;delete node.fixed;}
     const prepared=await prepare(view),initial=composePreparedAuthoredSpatial(prepared);
-    assert.equal(calls,1);
-    const positions=[...initial.nodePositions.values()];
-    for(let i=0;i<positions.length;i++)for(let j=i+1;j<positions.length;j++)assert.ok(notOverlapping(positions[i],positions[j]));
-    assert.notDeepEqual(initial.nodePositions.get('node:a:letters'),initial.nodePositions.get('node:a:people'));
+    assert.equal(calls,2);
+    for(const layer of view.authoredDisplay.layers){const positions=view.authoredDisplay.nodeDisplays.filter(node=>node.layerId===layer.id).map(node=>initial.nodePositions.get(node.id));
+      for(let i=0;i<positions.length;i++)for(let j=i+1;j<positions.length;j++)assert.ok(notOverlapping(positions[i],positions[j]));}
     const selected=composePreparedAuthoredSpatial(prepared,{selectedNodeDisplayId:'node:a:letters'});
     const hidden=composePreparedAuthoredSpatial(prepared,{sessionHiddenLayerIds:new Set(['layer:people'])});
-    assert.equal(calls,1);
+    assert.equal(calls,2);
     assert.equal(selected.projection.nodes.filter(node=>node.state==='selected').length,1);
     assert.ok(selected.projection.edges.filter(edge=>edge.state==='active').every(edge=>edge.nodeDisplayId==='node:a:letters'));
     assert.equal(selected.projection.edges.filter(edge=>edge.state==='active').length,2);
@@ -99,11 +98,32 @@ test('automatic positions are deterministic and selection or filtering reuses on
     const again=composePreparedAuthoredSpatial(await prepare(reordered));
     assert.deepEqual(asEntries(again.nodePositions),asEntries(initial.nodePositions));
     assert.deepEqual(asEntries(again.positions),asEntries(initial.positions));
-    assert.equal(calls,3);
+    assert.equal(calls,6);
   }finally{layeredLayout.layout=original;}
 });
 
-test('explicit overlaps remain exact while automatic nodes avoid them and legacy constraints still reject overlaps',async()=>{
+test('unchanged text footprint reuses layout; text footprint, topology and positions invalidate it',async()=>{
+  const original=layeredLayout.layout;let calls=0;
+  layeredLayout.layout=async input=>{calls++;return original(input);};
+  try{
+    const view=clone(base.views[0]);for(const node of view.authoredDisplay.nodeDisplays){delete node.position;delete node.fixed;}
+    const graph=snapshot(),first=await prepareAuthoredSpatial({view,snapshot:graph});assert.equal(calls,2);
+    const renamed=clone(graph),record=renamed.records.values().next().value;record.fields.name='丙';
+    const second=await prepareAuthoredSpatial({view,snapshot:renamed,reuseLayoutFrom:first});
+    assert.equal(calls,2,'text with the same footprint does not run layout');assert.equal(second.snapshot.records.get(record.id).fields.name,'丙');
+    const hidden=clone(view);hidden.authoredDisplay.layers[0].visible=false;
+    const third=await prepareAuthoredSpatial({view:hidden,snapshot:renamed,reuseLayoutFrom:second});assert.equal(calls,2,'visibility does not run layout');
+    const longer=clone(renamed);longer.records.get(record.id).fields.name='更长的名称';
+    const fourth=await prepareAuthoredSpatial({view:hidden,snapshot:longer,reuseLayoutFrom:third});assert.equal(calls,4,'a changed title footprint triggers a bounded new layout');
+    const moved=clone(hidden);moved.authoredDisplay.nodeDisplays[0].position={x:233,y:117};
+    const fifth=await prepareAuthoredSpatial({view:moved,snapshot:longer,reuseLayoutFrom:fourth});assert.equal(calls,6,'position changes invalidate layout');
+    assert.deepEqual(fifth.layout.nodePositions.get(moved.authoredDisplay.nodeDisplays[0].id),{x:233,y:117});
+    const relinked=clone(moved);relinked.authoredDisplay.relationDisplays[0].branches.pop();
+    await prepareAuthoredSpatial({view:relinked,snapshot:longer,reuseLayoutFrom:fifth});assert.equal(calls,8,'branch changes invalidate layout');
+  }finally{layeredLayout.layout=original;}
+});
+
+test('explicit overlaps remain exact while automatic nodes avoid the fixed nodes on their own layer',async()=>{
   const problem={nodes:['a','b'],edges:[],constraints:[{kind:'fixed',id:'a',position:{x:10,y:20}},
     {kind:'fixed',id:'b',position:{x:10,y:20}}]};
   assert.ok((await layeredLayout.layout(problem)).conflicts.some(issue=>issue.includes('重叠')));
@@ -115,7 +135,7 @@ test('explicit overlaps remain exact while automatic nodes avoid them and legacy
   assert.deepEqual(result.nodePositions.get('node:a:letters'),{x:10,y:20});
   assert.deepEqual(result.nodePositions.get('node:a:people'),{x:10,y:20});
   for(const id of ['node:b:letters','node:b:people'])assert.ok(notOverlapping(result.nodePositions.get(id),{x:10,y:20}));
-  assert.ok(notOverlapping(result.nodePositions.get('node:b:letters'),result.nodePositions.get('node:b:people')));
+  // Separate layers may share local XY; authored depth separates their planes.
 });
 
 test('hidden cross-layer participants do not move surviving nodes or change the hub centroid basis',async()=>{

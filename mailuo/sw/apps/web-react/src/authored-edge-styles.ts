@@ -33,7 +33,7 @@ export function buildAuthoredCanvasEdgeStyles(view:ViewDefinition,records:Readon
       resolved?.direction.status==='resolved'&&resolved.direction.branchRole==='to'?'to-target':'none';
     const roleLabel=[style?.name,style?.roleLabels?(roleName?.(edge.relationId,edge.role)??edge.role):undefined].filter(Boolean).join(' · ')||undefined;
     styles.set(edge.renderId,{color,widthPx:style?.widthPx??2,opacity:style?.opacity??.85,
-      pattern:style?.line??'solid',arrow,roleLabel,selectionRoleLabel:roleName?.(edge.relationId,edge.role)??edge.role});
+      pattern:style?.line??'solid',arrow,roleLabel,captionScope:style?.name&&!style?.roleLabels?'relation':'branch',selectionRoleLabel:roleName?.(edge.relationId,edge.role)??edge.role});
   }
   return {styles,resolutions,status:prepared.status,issues:prepared.status==='ready'?prepared.issues.length:0};
 }

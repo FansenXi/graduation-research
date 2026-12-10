@@ -16,7 +16,7 @@ import type {RecordFusionOperation,RecordFusionPreview} from '../../../packages/
 import type {ContextIntent} from '../../../packages/workspace-commands/src/context-intent-plan.js';
 import type {ContextRestoreMappingGroup} from '../../../packages/workspace-commands/src/index.js';
 import type {CanvasNodeCreationInput} from '../../../packages/workspace-commands/src/canvas-node-create.js';
-import type {previewNodeDisplayMove} from '../../../packages/view-engine/src/index.js';
+import type {previewNodeDisplayMove,NodeDisplayMoveOp} from '../../../packages/view-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
 import type {LayerEditorAction} from './AuthoredLayerEditor.js';
 import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/schema-style-impact.js';
@@ -36,7 +36,8 @@ export type ProjectRecordCreationPreview={previewId:string;revision:number;reque
 export type ProjectRelationCreationIntent={viewId:string;draft:RelationEntity;defaultType:boolean;layerId?:string;bindings:Record<string,string>;canvas?:{layerId:string;sourceRecordId:string;targetRecordId:string;sourceDisplayId:string;targetDisplayId:string}};
 export type ProjectRelationCreationPreview={previewId:string;revision:number;requestId:string;intent:ProjectRelationCreationIntent;typeId:string;relation:RelationEntity};
 export type ProjectPositionOffsetIntent={viewId:string;items:{node:AuthoredViewNodeDisplay;position:{x:number;y:number}}[];delta:{x:number;y:number};groupId?:string};
-export type ProjectPositionOffsetPreview={previewId:string;revision:number;requestId:string;intent:ProjectPositionOffsetIntent;positions:{id:string;position:{x:number;y:number}}[]};
+export type ProjectPositionOffsetPreview={previewId:string;revision:number;requestId:string;intent:ProjectPositionOffsetIntent;positions:{id:string;position:{x:number;y:number}}[];requiresConfirmation:{id:string;name:string}[];unchanged?:boolean};
+export type ProjectDisplayMovePreview={previewId:string;revision:number;requestId:string;intent:{viewId:string;operation:NodeDisplayMoveOp};move:ReturnType<typeof previewNodeDisplayMove>;requiresConfirmation:{id:string;name:string}[];unchanged?:boolean};
 export type ProjectLayerRemovalSummary={nodes:number;relations:number;branches:number;transitions:number;affectedLayers:string[];removedStyleRules:number};
 export type SchemaAuthoringIntent={next:TypeDefinition;drop:string[];defaults:Record<string,unknown>;disableReminder:boolean}|{mode:'publish';target:'record'|'relation';value:TypeDefinition|RelationTypeDefinition|Omit<TypeDefinition,'id'>};
 export type ProjectSchemaMigrationPreview={previewId:string;revision:number;requestId:string;intent:SchemaAuthoringIntent;typeId?:string};
@@ -251,8 +252,18 @@ export class ProjectService {
     if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新移动。');
     return {...preview,requestId};
   }
-  async commitPositionOffset(preview:ProjectPositionOffsetPreview){
-    return this.#commitRemotePlan('commit-position-offset',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent},preview.revision);
+  async commitPositionOffset(preview:ProjectPositionOffsetPreview,confirmManualLayout=false){
+    return this.#commitRemotePlan('commit-position-offset',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent,confirmManualLayout},preview.revision);
+  }
+  async previewDisplayMove(viewId:string,operation:NodeDisplayMoveOp):Promise<ProjectDisplayMovePreview>{
+    const remote=this.#remote,choice=this.choice();if(!remote)throw Error('项目服务尚未连接');
+    const requestId=crypto.randomUUID(),intent={viewId,operation};
+    const preview=await remote.client.post<Omit<ProjectDisplayMovePreview,'requestId'>>('preview-display-move',{expectedRevision:remote.snapshot.revision,requestId,intent});
+    if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新预览移动。');
+    return {...preview,requestId};
+  }
+  async commitDisplayMove(preview:ProjectDisplayMovePreview,confirmManualLayout=false){
+    return this.#commitRemotePlan('commit-display-move',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent,confirmManualLayout},preview.revision);
   }
   async schemaImpact(typeId:string,removed:string[]):Promise<{impacts:SchemaStyleImpact[];uninspectable:string[]}>{
     const remote=this.#remote,choice=this.choice();if(!remote)throw Error('项目服务尚未连接');
@@ -396,14 +407,14 @@ export class ProjectService {
     }
     throw Error('项目服务尚未连接');
   }
-  async confirmCut(viewId:string,preview:CutPastePreview,selectionKey:string):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
+  async confirmCut(viewId:string,preview:CutPastePreview,selectionKey:string,confirmManualLayout=false):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
     if(this.#remote){
       const remote=this.#remote,host=this.#host(),current=host.workspace,cut=remote.cut;
       await this.#waitRemoteInvalidation();
       if(!cut||!current||current.view.id!==viewId||cut.preview!==preview.token||host.selectionKey?.()!==selectionKey)throw Error('工作区或选择已变化，请重新预览；剪切标记仍然保留。');
       if(remote.pending||remote.pendingPlan)throw new ProjectEditOutcomeError('unknown');
       try{
-        const result=await this.#commitRemotePlan('commit-cut',preview.token,remote.snapshot.revision);remote.cut=undefined;return result;
+        const result=await this.#commitRemotePlan('commit-cut',{...preview.token,confirmManualLayout},remote.snapshot.revision);remote.cut=undefined;return result;
       }catch(error){if(error instanceof ProjectEditOutcomeError)this.#cutUncertain=true;throw error;}
     }
     throw Error('项目服务尚未连接');

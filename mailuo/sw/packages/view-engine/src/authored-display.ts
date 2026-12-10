@@ -51,6 +51,8 @@ export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefi
     const label=`authoredDisplay.layers[${index}]`,layer=fieldObject(raw,label);
     id(layer.id,`${label}.id`);id(layer.name,`${label}.name`);
     if(typeof layer.visible!=='boolean')throw Error(`${label}.visible must be a boolean`);
+    if(layer.mailuoLayoutMode!==undefined&&layer.mailuoLayoutMode!=='auto'&&layer.mailuoLayoutMode!=='manual')
+      throw Error(`${label}.mailuoLayoutMode must be auto or manual`);
     unique(layerIds,layer.id,'layer');
   });
   nodeDisplays.forEach((raw,index)=>{

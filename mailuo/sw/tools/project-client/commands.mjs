@@ -116,6 +116,24 @@ export const commands = {
     const {workspace:_,...outcome}=result;
     return outcome;
   }),
+  layer_layout: descriptor('创建图层或设置图层排布。先 preview，再用同一 requestId、修订、意图和返回的 previewId 提交；启用自动排布会替换该层全部手动位置。', {
+    ...connection,...version,mode:z.enum(['preview','commit']),previewId:id.optional(),viewId:identity,
+    action:z.discriminatedUnion('type',[
+      z.strictObject({type:z.literal('add-layer'),id:newId,name:z.string().min(1),autoLayout:z.boolean().optional()}),
+      z.strictObject({type:z.literal('set-layout'),id:identity,mode:z.enum(['auto','manual'])}),
+    ]),
+  },(http,input)=>post(http,input,input.mode==='preview'?'preview-layer-action':'commit-layer-action',{
+    expectedRevision:input.expectedRevision,requestId:input.requestId,intent:{viewId:input.viewId,action:input.action},
+    ...(input.mode==='commit'?{previewId:input.previewId}:{}),
+  })),
+  layer_move: descriptor('移动具体节点显示。先 preview；若 requiresConfirmation 非空，确认本次移动后提交 confirmManualLayout=true。节点未变化不会产生历史。', {
+    ...connection,...version,mode:z.enum(['preview','commit']),previewId:id.optional(),viewId:identity,
+    nodeDisplayIds:z.array(identity).min(1),delta:z.strictObject({x:z.number(),y:z.number()}),confirmManualLayout:z.boolean().optional(),
+  },(http,input)=>post(http,input,input.mode==='preview'?'preview-position-offset':'commit-position-offset',{
+    expectedRevision:input.expectedRevision,requestId:input.requestId,
+    intent:{viewId:input.viewId,items:input.nodeDisplayIds.map(nodeDisplayId=>({nodeDisplayId})),delta:input.delta},
+    ...(input.mode==='commit'?{previewId:input.previewId,confirmManualLayout:input.confirmManualLayout===true}:{}),
+  })),
   undo: historyCommand('undo'),
   redo: historyCommand('redo'),
   plan: planCommand(false),

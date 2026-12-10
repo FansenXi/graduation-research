@@ -62,7 +62,9 @@ export interface AuthoredNodeDisplay {id:string;entityId:ID;layerId:string;}
 export interface AuthoredRelationBranch {id:string;role:string;participantId:ID;nodeDisplayId:string;}
 export interface AuthoredRelationDisplay {id:string;relationId:ID;layerId:string;branches:readonly AuthoredRelationBranch[];}
 /** Optional, explicitly marked author-view extension; unrelated view fields remain opaque. */
-export interface AuthoredLayer {id:string;name:string;visible:boolean;}
+export interface AuthoredLayer {id:string;name:string;visible:boolean;
+  /** Explicit author choice; absent means a legacy layer interpreted from saved positions. */
+  mailuoLayoutMode?:'auto'|'manual';}
 export interface AuthoredViewNodeDisplay extends AuthoredNodeDisplay {position?:{x:number;y:number};fixed?:boolean;}
 /** A transition between concrete displays in one view. */
 export interface AuthoredLayerTransition {

@@ -1,7 +1,7 @@
 import {ProjectEditOutcomeError,projectEditFailureMessage,type ProjectLayerRemovalSummary} from './project-service';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,AuthoredViewNodeDisplay,GraphProjection,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
-import {formatNodeDisplayMoveLayers,inspectAuthoredDisplay,moveAuthoredLayer,
+import {authoredLayerLayoutMode,formatNodeDisplayMoveLayers,inspectAuthoredDisplay,moveAuthoredLayer,
   type NodeDisplayMoveOp,type NodeDisplayMovePreview} from '../../../packages/view-engine/src/index.js';
 import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {LayerTransitionEditor} from './LayerTransitionEditor';
@@ -10,7 +10,8 @@ import {isSubmitEnter} from './keyboard-submit';
 import type {EntityInputChannel,LiveInputReceipt,PositionInputChannel} from './live-input-coordinator';
 
 export type LayerEditorAction=
-  |{type:'add-layer';id:string;name:string}
+  |{type:'add-layer';id:string;name:string;autoLayout:boolean}
+  |{type:'set-layout';id:string;mode:'auto'|'manual'}
   |{type:'visibility';id:string;visible:boolean}
   |{type:'rename-layer';id:string;name:string}
   |{type:'remove-layer';id:string;expected:AuthoredDisplayConfig;revisionToken:string}
@@ -25,6 +26,7 @@ type Props={
   view:ViewDefinition;
   snapshot:GraphSnapshot;
   projection:GraphProjection;
+  positions?:ReadonlyMap<string,{x:number;y:number}>;
   recordName:(id:string)=>string;
   relationName:(id:string)=>string;
   recordOptions:readonly ReferenceOption[];
@@ -71,13 +73,15 @@ export function authoredNodeDisplayName(display:AuthoredViewNodeDisplay,displays
   return matching.length>1?`${name} · 同名第 ${matching.findIndex(item=>item.id===display.id)+1} 个`:name;
 }
 
-export function AuthoredLayerEditor({view,snapshot,projection,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onAction,onPreviewRemoval,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,onOtherDraftChange,onPositionOtherDraftChange,onUntrackedDraftChange,onDraftInput,outcomePending,inputRevision,canUndo,canRedo,initialLayerId,initialDisplay,focusNewLayerName,onClose}:Props){
+export function AuthoredLayerEditor({view,snapshot,projection,positions,recordName,relationName,recordOptions,relationOptions,roleName,relationEvidence,onAction,onPreviewRemoval,onRenameLayer,nameDrafts,nameDraftKey,onReorderLayer,onPosition,onUnfix,positionDrafts,positionDraftKey,revisionToken,onMove,onPreviewMove,onHistory,onDraftChange,onOtherDraftChange,onPositionOtherDraftChange,onUntrackedDraftChange,onDraftInput,outcomePending,inputRevision,canUndo,canRedo,initialLayerId,initialDisplay,focusNewLayerName,onClose}:Props){
   const inspection=useMemo(()=>inspectAuthoredDisplay(view),[view]);
   const [draft,setDraft]=useState<AuthoredDisplayConfig>(()=>{const base=inspection.status==='authored'?structuredClone(inspection.config):
     inspection.status==='absent'?(initialDisplay?structuredClone(initialDisplay):initialConfig()):initialConfig();
     return {...base,layers:base.layers.map(layer=>{const value=nameDraftKey?nameDrafts?.get(nameDraftKey(layer.id)):undefined;return value===undefined?layer:{...layer,name:value};})};});
   const [layerId,setLayerId]=useState(draft.layers.some(layer=>layer.id===initialLayerId)?initialLayerId!:draft.layers[0]?.id??'');
   const [newName,setNewName]=useState('');
+  const [newLayerAutoLayout,setNewLayerAutoLayout]=useState(true);
+  const [confirmAutomaticLayout,setConfirmAutomaticLayout]=useState<{id:string;revisionToken:string}>();
   const [recordId,setRecordId]=useState('');
   const [nodeId,setNodeId]=useState('');
   const [x,setX]=useState('');
@@ -107,6 +111,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   const positionFocus=useRef<{id:string;initial:string;node:AuthoredViewNodeDisplay}|undefined>(undefined);
   const layerIndex=draft.layers.findIndex(item=>item.id===layerId);
   const layer=draft.layers[layerIndex];
+  const layerLayoutMode=(()=>{try{return layer?authoredLayerLayoutMode(layer,draft.nodeDisplays.filter(node=>node.layerId===layer.id)):undefined;}catch{return 'unknown' as const;}})();
   function renameLayer(name:string,force=false){
     if(!layer||!onRenameLayer||inspection.status!=='authored')return;
     const saved=inspection.config.layers.find(item=>item.id===layer.id);if(!saved)return;
@@ -129,6 +134,13 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   const relation=snapshot.relations.get(relationId);
   const layerNodes=draft.nodeDisplays.filter(item=>item.layerId===layerId);
   const layerRelations=draft.relationDisplays.filter(item=>item.layerId===layerId);
+  function nodePoint(display:AuthoredViewNodeDisplay|undefined){
+    if(!display)return undefined;
+    const owner=draft.layers.find(item=>item.id===display.layerId);
+    try{if(owner&&authoredLayerLayoutMode(owner,draft.nodeDisplays.filter(node=>node.layerId===owner.id))==='auto')return positions?.get(display.id)??display.position;}
+    catch{/* An unknown marker remains unavailable for edits. */}
+    return display.position;
+  }
 
   function nodeLabel(display:AuthoredViewNodeDisplay){
     return authoredNodeDisplayName(display,draft.nodeDisplays,recordName);
@@ -144,14 +156,15 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   function pickNode(display:AuthoredViewNodeDisplay|undefined){
     setNodeId(display?.id??'');
     const key=display&&positionDraftKey?positionDraftKey(display):undefined,storedX=key?positionDrafts?.getAxis(key,'x'):undefined,storedY=key?positionDrafts?.getAxis(key,'y'):undefined;
-    setX(storedX??(display?.position?String(display.position.x):''));
-    setY(storedY??(display?.position?String(display.position.y):''));
+    const point=nodePoint(display);
+    setX(storedX??(point?String(point.x):''));
+    setY(storedY??(point?String(point.y):''));
     setError(storedX!==undefined||storedY!==undefined?'坐标输入尚未生效，请按回车或继续修改以应用。':'');
-    setMoveTarget('');setMoveX(display?.position?String(display.position.x):'');
-    setMoveY(display?.position?String(display.position.y):'');setMoveDuplicate(false);setMoveTransitions([]);setMovePlan(undefined);
+    setMoveTarget('');setMoveX(point?String(point.x):'');
+    setMoveY(point?String(point.y):'');setMoveDuplicate(false);setMoveTransitions([]);setMovePlan(undefined);
   }
   function selectLayer(id:string){
-    removalGeneration.current++;setLayerId(id);pickNode(undefined);setRecordId('');setRelationId('');setBindings({});setConfirmRemoval(false);
+    removalGeneration.current++;setLayerId(id);pickNode(undefined);setRecordId('');setRelationId('');setBindings({});setConfirmRemoval(false);setConfirmAutomaticLayout(undefined);
   }
   function reorderLayer(id:string,index:number){
     setDraft(moveAuthoredLayer(draft,id,index));
@@ -169,12 +182,12 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
     const name=newName.trim();
     if(!name||actionBusy.current)return;
     const id=newId('layer');
-    try{await perform({type:'add-layer',id,name});setNewName('');selectLayer(id);}catch{/* Keep the input on failure. */}
+    try{await perform({type:'add-layer',id,name,autoLayout:newLayerAutoLayout});setNewName('');setNewLayerAutoLayout(true);selectLayer(id);}catch{/* Keep the input on failure. */}
   }
   async function addObject(){
     if(!layer||!snapshot.records.has(recordId))return;
     const display={id:newId('node'),entityId:recordId,layerId};
-    try{await perform({type:'add-node',display});pickNode(display);setRecordId('');}catch{/* Preserve the selection. */}
+    try{const result=await perform({type:'add-node',display});pickNode(result.nodeDisplays.find(item=>item.id===display.id));setRecordId('');}catch{/* Preserve the selection. */}
   }
   async function removeNode(){
     if(!node)return;
@@ -204,7 +217,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
     const nextX=axis==='x'?raw:x,nextY=axis==='y'?raw:y,point={x:Number(nextX),y:Number(nextY)};
     const key=positionDraftKey?.(node),saved=inspection.config.nodeDisplays.find(item=>item.id===node.id)??node;
     const focus=retry?{id:retry.groupId,initial:axis==='x'?x:y,node:structuredClone(saved)}:positionFocus.current??{id:crypto.randomUUID(),initial:axis==='x'?x:y,node:structuredClone(saved)};if(!retry)positionFocus.current=focus;
-    const input=retry??(key?positionDrafts?.accept(key,axis,focus.id,{x:nextX,y:nextY}):undefined),initial=input?positionDrafts?.captureBaseline(input,String(saved.position?.[axis]??focus.initial)):focus.initial;
+    const input=retry??(key?positionDrafts?.accept(key,axis,focus.id,{x:nextX,y:nextY}):undefined),initial=input?positionDrafts?.captureBaseline(input,String(nodePoint(saved)?.[axis]??focus.initial)):focus.initial;
     if(!nextX.trim()||!nextY.trim()||!Number.isFinite(point.x)||!Number.isFinite(point.y)){if(input)positionDrafts?.settleIncomplete(input);setError('请输入有效的坐标，当前输入尚未生效。');return;}
     const updated=raw===initial&&!retry?focus.node:{...node,position:point,fixed:true};setDraft({...draft,nodeDisplays:draft.nodeDisplays.map(item=>item.id===node.id?updated:item)});
     if(!moveTarget){setMoveX(nextX);setMoveY(nextY);}setError('');
@@ -242,15 +255,16 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
         const nodeDisplays=config.nodeDisplays.map(saved=>{const local=previous.nodeDisplays.find(item=>item.id===saved.id);return positionFocus.current?.node.id===saved.id&&local?{...saved,position:local.position,fixed:local.fixed}:saved;});
         return {...config,layers,nodeDisplays};
     });
-    if(!positionFocus.current){const saved=config.nodeDisplays.find(item=>item.id===nodeId);if(saved){const key=positionDraftKey?.(saved);setX((key&&positionDrafts?.getAxis(key,'x'))??(saved.position?String(saved.position.x):''));setY((key&&positionDrafts?.getAxis(key,'y'))??(saved.position?String(saved.position.y):''));if(!moveTarget){setMoveX(saved.position?String(saved.position.x):'');setMoveY(saved.position?String(saved.position.y):'');}}}
-  },[inspectionSignature,inputRevision]);
+    if(!positionFocus.current){const saved=config.nodeDisplays.find(item=>item.id===nodeId);if(saved){const key=positionDraftKey?.(saved),point=nodePoint(saved);setX((key&&positionDrafts?.getAxis(key,'x'))??(point?String(point.x):''));setY((key&&positionDrafts?.getAxis(key,'y'))??(point?String(point.y):''));if(!moveTarget){setMoveX(point?String(point.x):'');setMoveY(point?String(point.y):'');}}}
+  },[inspectionSignature,inputRevision,positions]);
+  const nodePosition=nodePoint(node);
   const hasInputDraft=busy||hasChanges||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||
-    !!node&&(x!==(node.position?.x.toString()??'')||y!==(node.position?.y.toString()??'')||
-      moveX!==(node.position?.x.toString()??'')||moveY!==(node.position?.y.toString()??''));
+    !!node&&(x!==(nodePosition?.x.toString()??'')||y!==(nodePosition?.y.toString()??'')||
+      moveX!==(nodePosition?.x.toString()??'')||moveY!==(nodePosition?.y.toString()??''));
   useEffect(()=>{onDraftChange?.(hasInputDraft);return ()=>onDraftChange?.(false);},[hasInputDraft,onDraftChange]);
   const hasOtherInputDraft=busy||hasOtherChanges||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||
-    !!node&&(x!==(node.position?.x.toString()??'')||y!==(node.position?.y.toString()??'')||
-      moveX!==(node.position?.x.toString()??'')||moveY!==(node.position?.y.toString()??''));
+    !!node&&(x!==(nodePosition?.x.toString()??'')||y!==(nodePosition?.y.toString()??'')||
+      moveX!==(nodePosition?.x.toString()??'')||moveY!==(nodePosition?.y.toString()??''));
   useEffect(()=>{onOtherDraftChange?.(hasOtherInputDraft);return ()=>onOtherDraftChange?.(false);},[hasOtherInputDraft,onOtherDraftChange]);
   const positionOnly=inspection.status==='authored'?{...draft,nodeDisplays:draft.nodeDisplays.map(item=>{
     const saved=inspection.config.nodeDisplays.find(value=>value.id===item.id),key=positionDraftKey?.(item);if(!saved||!key||!positionDrafts?.has(key))return item;
@@ -258,10 +272,10 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
   })}:draft;
   const selectedPositionPending=!!node&&!!positionDraftKey&&!!positionDrafts?.has(positionDraftKey(node));
   const hasPositionOtherDraft=busy||(inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(positionOnly):hasChanges)||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||
-    !!node&&!selectedPositionPending&&(x!==(node.position?.x.toString()??'')||y!==(node.position?.y.toString()??'')||moveX!==(node.position?.x.toString()??'')||moveY!==(node.position?.y.toString()??''));
+    !!node&&!selectedPositionPending&&(x!==(nodePosition?.x.toString()??'')||y!==(nodePosition?.y.toString()??'')||moveX!==(nodePosition?.x.toString()??'')||moveY!==(nodePosition?.y.toString()??''));
   useEffect(()=>{onPositionOtherDraftChange?.(hasPositionOtherDraft);return ()=>onPositionOtherDraftChange?.(false);},[hasPositionOtherDraft,onPositionOtherDraftChange]);
   const trackedOnly=inspection.status==='authored'?{...positionOnly,layers:positionOnly.layers.map(item=>{const saved=inspection.config.layers.find(value=>value.id===item.id),key=nameDraftKey?.(item.id);return saved&&key&&nameDrafts?.has(key)?{...item,name:saved.name}:item;})}:positionOnly;
-  const untracked=busy||(inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(trackedOnly):hasChanges)||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||!!node&&((!selectedPositionPending&&(x!==(node.position?.x.toString()??'')||y!==(node.position?.y.toString()??'')))||moveX!==(node.position?.x.toString()??'')||moveY!==(node.position?.y.toString()??''));
+  const untracked=busy||(inspection.status==='authored'?JSON.stringify(inspection.config)!==JSON.stringify(trackedOnly):hasChanges)||!!newName||!!recordId||!!relationId||!!moveTarget||transitionDraft||!!node&&((!selectedPositionPending&&(x!==(nodePosition?.x.toString()??'')||y!==(nodePosition?.y.toString()??'')))||moveX!==(nodePosition?.x.toString()??'')||moveY!==(nodePosition?.y.toString()??''));
   useEffect(()=>{onUntrackedDraftChange?.(untracked);return ()=>onUntrackedDraftChange?.(false);},[untracked,onUntrackedDraftChange]);
   async function previewMove(){
     if(busy)return;
@@ -290,6 +304,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
         <fieldset className="layer-editor-group" disabled={busy}>
           <legend>图层</legend>
           <label className="field">新图层名称<input autoFocus={focusNewLayerName} value={newName} onCompositionStart={()=>{newNameComposing.current=true;}} onCompositionEnd={()=>{newNameComposing.current=false;}} onKeyDown={event=>{if(isSubmitEnter(event,newNameComposing.current)&&newName.trim()&&!busy){event.preventDefault();event.stopPropagation();addLayer();}}} onChange={event=>setNewName(event.target.value)}/></label>
+          <label><input type="checkbox" checked={newLayerAutoLayout} onChange={event=>setNewLayerAutoLayout(event.target.checked)}/>默认为节点自动选择最优位置</label>
           <button type="button" className="zoom-chip" disabled={!newName.trim()} onClick={addLayer}>添加图层</button>
           {!!draft.layers.length&&<label className="field">正在编辑的图层<select value={layerId} onChange={event=>selectLayer(event.target.value)}>
             {draft.layers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
@@ -299,6 +314,16 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
             setDraft({...draft,layers:draft.layers.map(item=>item.id===layerId?{...item,name}:item)});
             renameLayer(name);
           }}/></label>}
+          {layer&&<label><input type="checkbox" disabled={layerLayoutMode==='unknown'} checked={layerLayoutMode==='auto'} onChange={event=>{
+            if(event.target.checked)setConfirmAutomaticLayout({id:layer.id,revisionToken});
+            else void perform({type:'set-layout',id:layer.id,mode:'manual'}).catch(()=>{});
+          }}/>自动排布</label>}
+          {layerLayoutMode==='unknown'&&<p role="alert">图层排布设置包含无法识别的数据。</p>}
+          {layer&&confirmAutomaticLayout?.id===layer.id&&<section role="dialog" aria-modal="true" aria-label="启用自动排布">
+            <p>启用后，本图层所有自定义节点位置都将由自动排布替换。</p>
+            <button type="button" onClick={()=>setConfirmAutomaticLayout(undefined)}>取消</button>
+            <button type="button" onClick={()=>{if(confirmAutomaticLayout.revisionToken!==revisionToken){setConfirmAutomaticLayout(undefined);setError('图层已变化，请重新确认。');return;}void perform({type:'set-layout',id:layer.id,mode:'auto'}).then(()=>setConfirmAutomaticLayout(undefined)).catch(()=>{});}}>启用自动排布</button>
+          </section>}
           {layer&&nameDraftKey&&nameDrafts?.has(nameDraftKey(layer.id))&&!outcomePending&&<p role="status">图层名称尚未生效，按回车或继续修改以应用。</p>}
           {layer&&<div className="layer-order-controls" aria-label="图层顺序">
             <span>第 {layerIndex+1} 层，共 {draft.layers.length} 层</span>
@@ -337,16 +362,16 @@ export function AuthoredLayerEditor({view,snapshot,projection,recordName,relatio
             </select></label>
             {node&&<>
               <div className="record-position-coordinates">
-                <label className="field">横坐标<input type="number" step="any" value={x} onFocus={()=>{const saved=inspection.status==='authored'?inspection.config.nodeDisplays.find(item=>item.id===node.id):undefined;positionFocus.current={id:crypto.randomUUID(),initial:String(saved?.position?.x??x),node:structuredClone(saved??node)};}} onBlur={()=>{if(positionFocus.current)positionDrafts?.close(positionFocus.current.id);positionFocus.current=undefined;}} onKeyDown={event=>{const key=positionDraftKey?.(node),input=key&&positionDrafts?.receipt(key,'x');if(input&&isSubmitEnter(event)){event.preventDefault();event.stopPropagation();changePosition('x',event.currentTarget.value,input);}}} onChange={event=>changePosition('x',event.target.value)}/></label>
-                <label className="field">纵坐标<input type="number" step="any" value={y} onFocus={()=>{const saved=inspection.status==='authored'?inspection.config.nodeDisplays.find(item=>item.id===node.id):undefined;positionFocus.current={id:crypto.randomUUID(),initial:String(saved?.position?.y??y),node:structuredClone(saved??node)};}} onBlur={()=>{if(positionFocus.current)positionDrafts?.close(positionFocus.current.id);positionFocus.current=undefined;}} onKeyDown={event=>{const key=positionDraftKey?.(node),input=key&&positionDrafts?.receipt(key,'y');if(input&&isSubmitEnter(event)){event.preventDefault();event.stopPropagation();changePosition('y',event.currentTarget.value,input);}}} onChange={event=>changePosition('y',event.target.value)}/></label>
+                <label className="field">横坐标<input type="number" step="any" value={x} onFocus={()=>{const saved=inspection.status==='authored'?inspection.config.nodeDisplays.find(item=>item.id===node.id):undefined;positionFocus.current={id:crypto.randomUUID(),initial:String(nodePoint(saved)?.x??x),node:structuredClone(saved??node)};}} onBlur={()=>{if(positionFocus.current)positionDrafts?.close(positionFocus.current.id);positionFocus.current=undefined;}} onKeyDown={event=>{const key=positionDraftKey?.(node),input=key&&positionDrafts?.receipt(key,'x');if(input&&isSubmitEnter(event)){event.preventDefault();event.stopPropagation();changePosition('x',event.currentTarget.value,input);}}} onChange={event=>changePosition('x',event.target.value)}/></label>
+                <label className="field">纵坐标<input type="number" step="any" value={y} onFocus={()=>{const saved=inspection.status==='authored'?inspection.config.nodeDisplays.find(item=>item.id===node.id):undefined;positionFocus.current={id:crypto.randomUUID(),initial:String(nodePoint(saved)?.y??y),node:structuredClone(saved??node)};}} onBlur={()=>{if(positionFocus.current)positionDrafts?.close(positionFocus.current.id);positionFocus.current=undefined;}} onKeyDown={event=>{const key=positionDraftKey?.(node),input=key&&positionDrafts?.receipt(key,'y');if(input&&isSubmitEnter(event)){event.preventDefault();event.stopPropagation();changePosition('y',event.currentTarget.value,input);}}} onChange={event=>changePosition('y',event.target.value)}/></label>
               </div>
               {(!onPosition||inspection.status!=='authored'||!inspection.config.nodeDisplays.some(item=>item.id===node.id))&&<button type="button" className="zoom-chip" onClick={()=>savePosition(true)}>固定此显示</button>}{' '}
-              <button type="button" className="zoom-chip" disabled={!node.position} onClick={()=>{
+              {!onPosition&&<button type="button" className="zoom-chip" disabled={!node.position} onClick={()=>{
                 if(onUnfix&&inspection.status==='authored'&&inspection.config.nodeDisplays.some(item=>item.id===node.id)){
                   const updated={...node,fixed:false};delete updated.position;setDraft({...draft,nodeDisplays:draft.nodeDisplays.map(item=>item.id===node.id?updated:item)});pickNode(updated);
                   void onUnfix(node).catch(cause=>setError(projectEditFailureMessage(cause,`坐标尚未生效：${String(cause)}`)));
                 }else savePosition(false);
-              }}>解除固定</button>
+              }}>解除固定</button>}
               <button type="button" className="zoom-chip" onClick={removeNode}>移除节点显示</button>
               {draft.layers.length>1&&<fieldset className="layer-editor-group">
                 <legend>移动到其他图层</legend>

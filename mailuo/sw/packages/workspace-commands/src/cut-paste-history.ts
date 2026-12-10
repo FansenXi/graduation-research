@@ -1,4 +1,4 @@
-import type {GraphSnapshot} from '../../core-model/src/index.js';
+import type {AuthoredDisplayConfig,GraphSnapshot} from '../../core-model/src/index.js';
 import {decodeWorkspaceV3} from '../../package-io/src/index.js';
 import {ViewEditor,type NodeDisplayMovePolicy} from '../../view-engine/src/index.js';
 import {CutClipboardController,type CutPastePreview,type CutPasteTarget} from './cut-clipboard.js';
@@ -8,7 +8,7 @@ import {digestHistoryRequest,inspectTrustedWorkspaceHistorySession} from './work
 import {planCrossViewCut} from './cross-view-cut.js';
 
 type Context={sessionKey:string;session:WorkspaceSession};
-type PreviewInput=Context&{targets:readonly CutPasteTarget[];policy?:NodeDisplayMovePolicy;requestId:string;targetViewId?:string;removeTransitions?:readonly string[]};
+type PreviewInput=Context&{targets:readonly CutPasteTarget[];policy?:NodeDisplayMovePolicy;requestId:string;targetViewId?:string;removeTransitions?:readonly string[];preludeOperations?:readonly unknown[]};
 type Prepared={key:string;workspaceId:string;revision:number;workspace:WorkspaceSession['workspace'];generation:number;
   history:PreparedHistoryAction;stage?:ReturnType<CutClipboardController['stagePaste']>;projectId:string;graph:GraphSnapshot;sourceView:ViewEditor;crossView:boolean;targetViewId:string};
 
@@ -61,6 +61,16 @@ export class CutPasteHistoryController {
         const {operations,...crossView}=plan,token={};
         const result:CutPastePreview={token,nodes:[],relations:[],transitions:[],conflicts:[],uninspectedDisplayIds:[],canCommit:plan.canCommit,crossView};
         if(plan.canCommit&&operations){
+          // A cross-view cut builds a complete target config from the original view.
+          // Merge the server's frozen target layers into that config so its view.setting
+          // cannot overwrite the just-confirmed manual-layout transition.
+          const prelude=input.preludeOperations?.[0] as {viewId?:string;operations?:{key?:string;value?:unknown}[]}|undefined;
+          const frozen=prelude?.operations?.find(edit=>edit.key==='authoredDisplay')?.value as AuthoredDisplayConfig|undefined;
+          const targetEdit=operations.find(op=>op.viewId===prelude?.viewId)?.operations.find(edit=>edit.type==='view.setting'&&edit.key==='authoredDisplay');
+          if(frozen&&targetEdit&&targetEdit.type==='view.setting'){
+            const target=targetEdit.value as AuthoredDisplayConfig,byLayer=new Map(frozen.layers.map(layer=>[layer.id,layer])),byNode=new Map(frozen.nodeDisplays.map(node=>[node.id,node]));
+            targetEdit.value={...target,layers:target.layers.map(layer=>byLayer.get(layer.id)??layer),nodeDisplays:target.nodeDisplays.map(node=>byNode.get(node.id)??node)};
+          }
           const history=await this.history.prepareHistoryAction(input.session,{workspaceId:input.session.workspaceId,
             expectedRevision:input.session.revision,requestId:input.requestId,action:{kind:'edit',operations}});
           this.prepared.set(token,{key:input.sessionKey,workspaceId:input.session.workspaceId,revision:input.session.revision,
@@ -72,7 +82,7 @@ export class CutPasteHistoryController {
       if(result.canCommit){
         const stage=this.cutController.stagePaste({...common,preview:result});
         const history=await this.history.prepareHistoryAction(input.session,{workspaceId:input.session.workspaceId,
-          expectedRevision:input.session.revision,requestId:input.requestId,action:{kind:'edit',operations:[stage.command]}});
+          expectedRevision:input.session.revision,requestId:input.requestId,action:{kind:'edit',operations:[...input.preludeOperations??[],stage.command]}});
         this.prepared.set(result.token,{key:input.sessionKey,workspaceId:input.session.workspaceId,revision:input.session.revision,
           workspace:structuredClone(input.session.workspace),generation,history,stage,projectId:identity.projectId,graph:source.graph,sourceView:source.viewEditor,crossView:false,targetViewId:identity.viewId});
       }

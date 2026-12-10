@@ -1,4 +1,5 @@
 import type {AuthoredDisplayConfig,AuthoredLayerTransition} from '../../core-model/src/index.js';
+import {assignNewManualLayerPositions} from './authored-layer-layout.js';
 
 export type AuthoredDisplayAddition=
   |{type:'node-display.add';id:string;layerId:string;recordId:string;position?:{x:number;y:number}}
@@ -42,7 +43,7 @@ export function appendAuthoredDisplay(config:AuthoredDisplayConfig,op:AuthoredDi
   if(op.type==='node-display.add'){
     const {id,recordId,layerId,position}=op;
     const display={id,entityId:recordId,layerId,...(position?{position,fixed:true}:{})};
-    return {...config,nodeDisplays:[...config.nodeDisplays,display]};
+    return assignNewManualLayerPositions(config,{...config,nodeDisplays:[...config.nodeDisplays,display]});
   }
   const {id,layerId,relationId}=op;
   // A relation display is an in-layer history display: every branch must show a node display

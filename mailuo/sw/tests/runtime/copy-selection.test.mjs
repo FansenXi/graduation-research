@@ -132,7 +132,7 @@ test('copying into an existing layer preserves its contents and places new displ
   assert.deepEqual(out.views[0].authoredDisplay.layers,before.views[0].authoredDisplay.layers);
   assert.deepEqual(out.views[0].authoredDisplay.nodeDisplays.find(item=>item.id==='node:c:target'),config.nodeDisplays.at(-1));
   for(const node of out.views[0].authoredDisplay.nodeDisplays.filter(item=>item.id.startsWith('copy:node-display:'))){
-    assert.equal(node.layerId,'layer:target');assert.equal(Object.hasOwn(node,'position'),false);assert.equal(node.fixed,false);
+    assert.equal(node.layerId,'layer:target');assert.equal(typeof node.position?.x,'number');assert.equal(typeof node.position?.y,'number');assert.equal(node.fixed,true);
   }
   assert.deepEqual(out.records,before.records);assert.deepEqual(workspace,before);
 });
@@ -170,7 +170,7 @@ test('the author can reuse the same target display or keep a second display for 
   workspace.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'甲'}});
   config.layers.push({id:'layer:target',name:'目标',visible:true});
   config.nodeDisplays.push({id:'node:a:target',entityId:'person:a',layerId:'layer:target',position:{x:40,y:50}});
-  config.nodeDisplays.push({id:'node:c:target',entityId:'person:c',layerId:'layer:target'});
+  config.nodeDisplays.push({id:'node:c:target',entityId:'person:c',layerId:'layer:target',position:{x:60,y:70}});
   const targets=[{sourceLayerId:'layer:letters',existingLayerId:'layer:target'}],labels={'person:a':'甲','person:b':'乙','person:c':'甲'};
   const reuse=plan(workspace,['node:a:letters','node:b:letters'],targets,[],labels,{'node:a:letters':{kind:'reuse-display',displayId:'node:a:target'}});
   assert.equal(reuse.canCommit,true);assert.deepEqual(reuse.conflicts,[]);

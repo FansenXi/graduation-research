@@ -38,6 +38,21 @@ export function setAuthoredLayerSpace(config:AuthoredDisplayConfig,op:LayerSpace
   return {...config,layers:config.layers.map(item=>item.id===op.id?{...item,[KEY]:value}:item)};
 }
 
+/** Persist the pre-edit transform of layers that do not yet declare a space; existing spaces win. */
+export function ensureAuthoredLayerSpaces(config:AuthoredDisplayConfig,
+  transforms:ReadonlyMap<string,{scale:number;originX:number;originY:number}>,
+  layerIds?:readonly string[]):AuthoredDisplayConfig {
+  const allowed=layerIds?new Set(layerIds):undefined;
+  let next=config;
+  for(const layer of config.layers){
+    if(allowed&&!allowed.has(layer.id))continue;
+    if(Object.hasOwn(data(layer),KEY))continue;
+    const transform=transforms.get(layer.id);if(!transform)continue;
+    next=setAuthoredLayerSpace(next,{type:'layer.space.set',id:layer.id,...transform});
+  }
+  return next;
+}
+
 /** Plan a new layer with a default space. The caller supplies the initial adaptive scale/origin. */
 export function createAuthoredLayerWithSpace(config:AuthoredDisplayConfig,layer:AuthoredLayer,
   options:{scale?:number;originX?:number;originY?:number}={}):AuthoredDisplayConfig {

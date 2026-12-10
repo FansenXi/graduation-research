@@ -45,6 +45,8 @@ export interface SpatialNode {
   emphasis:number;
   /** 0..1 coverage-like confidence hint derived from review status; not evidence strength. */
   reviewWeight:number;
+  /** Layout-owned label side; the DOM label renderer must prefer it over its own heuristic. */
+  labelPlacement?:'above'|'below'|'left'|'right';
 }
 
 export interface SpatialEdge {

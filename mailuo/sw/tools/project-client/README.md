@@ -100,6 +100,10 @@ if ($LASTEXITCODE -ne 0) { throw '图层预览失败' }
 
 核对预览后，将同一请求的 `mode` 改成 `commit` 并再执行一次 `$edit | ConvertTo-Json -Depth 8 | node tools/project-client/cli.mjs layer_edit --input -`。整个批次形成一项可撤销历史。修订变化时重新查询和预览。若提交后连接中断，以原请求 ID、原修订和原操作重试，服务会核对已发布的结果。
 
+图层排布使用 `layer_layout` 和 `layer_move`，MCP 工具分别为 `project_layer_layout` 和 `project_layer_move`。`layer_targets` 的 `views[].layers[].layoutMode` 显示当前模式。创建图层时 `action` 可用 `{type:'add-layer',id:'layer:new',name:'新图层',autoLayout:false}`；省略 `autoLayout` 时默认自动排布。切换现有图层可用 `{type:'set-layout',id:'layer:new',mode:'auto'}`。开启自动排布会替换该层所有自定义节点位置，应先预览并由作者确认。
+
+移动显示时提供 `viewId`、`nodeDisplayIds` 和 `delta:{x,y}`，先设置 `mode:'preview'`。结果的 `requiresConfirmation` 非空时，作者确认后使用同一修订、请求 ID、意图及返回的 `previewId`，设置 `mode:'commit'` 和 `confirmManualLayout:true`。取消时无需提交；零位移返回 `unchanged`，无需确认或提交。切换和移动各形成一次可撤销操作。
+
 ## 入口与验证
 
 三个入口可在一个新会话中直接对照。浏览器新建工作区，创建名为“验收节点”的记录。从页面 URL 的 `project-session` 取会话 ID，在 CLI 执行 `connect` 和 `snapshot`，应能读到这条记录。用 MCP 的 `project_connect` 加入同一会话，以返回的修订和一个新请求 ID 执行 `project_undo`。刷新原标签后，记录应消失，重做按钮可用。在界面重做后，CLI 再读快照，原记录 ID 和字段值应恢复。这样可以分别定位界面是否连对会话、外部客户端是否写入统一历史、界面是否显示服务返回的修订。

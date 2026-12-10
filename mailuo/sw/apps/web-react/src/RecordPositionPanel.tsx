@@ -19,10 +19,11 @@ interface RecordPositionPanelProps {
   outcomePending?:boolean;
   inputRevision?:number;
   onEdit:(edit:WorkspaceViewEdit)=>Promise<void>;
+  allowUnfix?:boolean;
 }
 
 /** The form holds an unsaved draft for one record in one authored view. */
-export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,historyBlocked,onDraftChange,onDraftInput,onLivePosition,draftCache,draftKey,outcomePending,inputRevision,onEdit}:RecordPositionPanelProps){
+export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,historyBlocked,onDraftChange,onDraftInput,onLivePosition,draftCache,draftKey,outcomePending,inputRevision,onEdit,allowUnfix=true}:RecordPositionPanelProps){
   const storedX=draftKey?draftCache?.getAxis(draftKey,'x'):undefined,storedY=draftKey?draftCache?.getAxis(draftKey,'y'):undefined;
   const [x,setX]=useState(storedX??position?.x.toString()??'');
   const [y,setY]=useState(storedY??position?.y.toString()??'');
@@ -86,7 +87,7 @@ export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,hist
     </div>
     <div className="record-position-actions">
       {!onLivePosition&&<button type="button" className="zoom-chip" onClick={fixPosition}>固定位置</button>}
-      <button type="button" className="zoom-chip" disabled={!position} onClick={()=>void submit({type:'position.remove',id:recordId})}>解除固定</button>
+      {allowUnfix&&<button type="button" className="zoom-chip" disabled={!position} onClick={()=>void submit({type:'position.remove',id:recordId})}>解除固定</button>}
       <button type="button" className="zoom-chip" disabled={dirty||historyBlocked||!canUndo} onClick={()=>void submit('undo')}>撤销上一步</button>
       <button type="button" className="zoom-chip" disabled={dirty||historyBlocked||!canRedo} onClick={()=>void submit('redo')}>重做上一步</button>
     </div>

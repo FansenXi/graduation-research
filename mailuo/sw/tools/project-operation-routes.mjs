@@ -9,6 +9,7 @@ const plans = {
   'record-creation': 'RecordCreation',
   'relation-creation': 'RelationCreation',
   'position-offset': 'PositionOffset',
+  'display-move': 'DisplayMove',
   'schema-migration': 'SchemaMigration',
   'instance-import': 'InstanceImport',
   'live-style': 'LiveStyle',

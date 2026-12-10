@@ -22,6 +22,8 @@ export interface ResolvedAuthoredEdgeStyle {
   pattern:AuthoredLinePattern;
   arrow:AuthoredArrow;
   roleLabel?:string;
+  /** A relation name may use either branch of its own binary display. */
+  captionScope?:'relation'|'branch';
   /** Role shown transiently when the relation is selected. */
   selectionRoleLabel?:string;
 }
@@ -33,6 +35,8 @@ export interface AuthoredEdgeLabel {
   /** Endpoints let the host keep the selected node's branch labels while dropping the rest at far zoom. */
   endpointRenderIds:readonly string[];
   relationSelected:boolean;
+  displayId?:string;
+  captionScope:'relation'|'branch';
 }
 export interface AuthoredEdgeFieldHandle {
   /** Include fading edges here when desired; visibleRenderIds controls interaction independently. */
@@ -322,7 +326,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
             for(const [from,to] of arrow.world)write(from,to,style,opacity,1);
             arrows.push(...arrow.screen);
           }
-          state.picking.push({renderId:edge.renderId,relationId:edge.relationId,from:screen.from,to:screen.to,widthPx:style.widthPx,pattern:style.pattern,patternOffsetPx:screen.patternOffsetPx,opacity,arrows});
+          state.picking.push({renderId:edge.renderId,relationId:edge.relationId,...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),from:screen.from,to:screen.to,widthPx:style.widthPx,pattern:style.pattern,patternOffsetPx:screen.patternOffsetPx,opacity,arrows});
           const label=relationSelected?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
           if(label){
             const t=.7;
@@ -338,7 +342,9 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
               point.y=1-2*y/height;const world=point.unproject(camera);position=[world.x,world.y,world.z];
             }
             state.labels.push({renderId:edge.renderId,text:label,opacity,
-              position,endpointRenderIds:edge.endpointRenderIds,relationSelected});
+              position,endpointRenderIds:edge.endpointRenderIds,relationSelected,
+              ...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),
+              captionScope:relationSelected?'branch':style.captionScope??'branch'});
           }
         }
       }

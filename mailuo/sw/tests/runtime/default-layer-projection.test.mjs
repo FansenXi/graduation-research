@@ -17,10 +17,10 @@ test('first layer materializes the currently visible nodes and relation without 
   assert.equal(typeof viewEngine.createInitialAuthoredLayer,'function','default layer creation must have a shared contract');
   const original=structuredClone(input),beforeRecords=structuredClone([...graph.records]),beforeRelations=structuredClone([...graph.relations]);
   const config=viewEngine.createInitialAuthoredLayer(input,graph,projection,ids());
-  assert.deepEqual(config.layers,[{id:'layer:1',name:'图层0',visible:true}]);
+  assert.deepEqual(config.layers,[{id:'layer:1',name:'图层0',visible:true,mailuoLayoutMode:'manual'}]);
   assert.deepEqual(config.nodeDisplays,[
     {id:'node:1',entityId:'person:a',layerId:'layer:1',position:{x:7,y:8},fixed:true},
-    {id:'node:2',entityId:'person:b',layerId:'layer:1'},
+    {id:'node:2',entityId:'person:b',layerId:'layer:1',position:{x:208,y:0},fixed:true},
   ]);
   assert.deepEqual(config.relationDisplays,[{id:'relation-display:1',relationId:'relation:letter',layerId:'layer:1',branches:[
     {id:'branch:1',role:'sender',participantId:'person:a',nodeDisplayId:'node:1'},

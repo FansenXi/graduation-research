@@ -1,0 +1,55 @@
+import type {AuthoredGraphProjection,DomainSchema,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
+import {prepareAuthoredStyles,resolveDateNumber,resolveRecordLabel,resolveTypeLabelWithLegacy,type PresentationConfig} from '../../presentation-engine/src/index.js';
+import {roleLabel} from '../../presentation-engine/src/role-label.js';
+import type {AuthoredDisplayGraph} from '../../view-engine/src/index.js';
+import {inspectAuthoredDisplay} from '../../view-engine/src/index.js';
+
+export interface LayoutLabel {text:string;width:number;height:number;scope?:'relation'|'branch';}
+export interface LayoutLabels {nodes:Map<string,LayoutLabel>;edges:Map<string,LayoutLabel>;}
+
+/** Deterministic reference widths. The renderer separately measures actual fonts. */
+function width(text:string,font:number,max:number,padding:number):number{
+  const value=[...text].reduce((sum,char)=>sum+(/\s/u.test(char)?.33:/[\u2e80-\u9fff\uf900-\ufaff\uff01-\uff60]/u.test(char)?1:.62)*font,0);
+  return Math.min(max,Math.max(12,value))+padding;
+}
+
+export function authoredLayoutLabels(view:ViewDefinition,graph:AuthoredGraphProjection,snapshot:AuthoredDisplayGraph,
+  presentation:PresentationConfig,schema?:DomainSchema):LayoutLabels{
+  const styles=prepareAuthoredStyles(view,snapshot,{schema}),nodes=new Map<string,LayoutLabel>(),edges=new Map<string,LayoutLabel>();
+  const inspection=inspectAuthoredDisplay(view),layers=inspection.status==='authored'?inspection.config.layers:[];
+  const counts=new Map<string,number>();for(const node of graph.nodes)if(node.kind==='record')counts.set(node.entityId,(counts.get(node.entityId)??0)+1);
+  const sources=(snapshot as Partial<GraphSnapshot>).sources;
+  for(const node of graph.nodes){
+    if(node.kind!=='record')continue;
+    const record=snapshot.records.get(node.entityId),resolved=styles.status==='ready'?styles.resolveNode({nodeDisplayId:node.nodeDisplayId,stage:'overview'}):undefined;
+    const raw=resolveRecordLabel(record,presentation),title=typeof record?.fields.title==='string'?record.fields.title.trim():'';
+    const name=raw&&raw!==node.entityId?raw:title||'未命名记录';
+    const custom=resolved?.status==='resolved'?resolved.label:undefined;
+    const type=schema?.recordTypes.find(item=>item.id===record?.typeId);
+    const values=custom?.fields.map(field=>{
+      if(field.fallbackUsed||!record)return field.value;
+      const dataType=type?.fields.find(item=>item.id===field.fieldId)?.dataType,raw=Object.hasOwn(record.fields,field.fieldId)?record.fields[field.fieldId]:undefined;
+      if(dataType==='record-reference'&&typeof raw==='string')return resolveRecordLabel(snapshot.records.get(raw),presentation)||'找不到原记录';
+      if(dataType==='source-reference'&&typeof raw==='string')return sources?.get(raw)?.title??'找不到原来源';
+      if(dataType==='source-reference-list'&&Array.isArray(raw))return raw.map(id=>typeof id==='string'?sources?.get(id)?.title??'找不到原来源':String(id)).join('、');
+      return field.value;
+    })??[];
+    const customText=custom&&resolved?.status==='resolved'?values.join(resolved.style.labels?.[custom.sourceStage]?.separator??' · '):'';
+    const content=customText?(customText===name||values.includes(name)?customText:`${name} · ${customText}`):name;
+    const layerName=(counts.get(node.entityId)??0)>1?layers.find(layer=>layer.id===node.layerId)?.name:undefined;
+    const text=[content,layerName].filter(Boolean).join(' · ');
+    // Reserve the selected title and its secondary line using deterministic
+    // reference metrics; actual fonts are measured again by the renderer.
+    const date=resolveDateNumber(record,presentation),typeLabel=resolveTypeLabelWithLegacy(record,presentation);
+    const secondary=[counts.get(node.entityId)!>1?undefined:layers.find(layer=>layer.id===node.layerId)?.name,date===undefined?undefined:String(date),typeLabel].filter(Boolean).join(' · ');
+    nodes.set(node.renderId,{text,width:Math.max(width(text,13,180,7),secondary?width(secondary,11,180,7):0),height:13*1.25+(secondary?12:0)});
+  }
+  for(const edge of graph.edges){
+    const resolved=styles.status==='ready'?styles.resolveEdge({displayId:edge.displayId,branchId:edge.branchId}):undefined;
+    const style=resolved?.status==='resolved'?resolved.style:undefined;if(!style)continue;
+    const relation=snapshot.relations.get(edge.relationId),type=schema?.relationTypes.find(item=>item.id===relation?.typeId);
+    const text=[style.name,style.roleLabels?roleLabel(edge.role,type?.roles[edge.role]?.label):undefined].filter(Boolean).join(' · ');
+    if(text)edges.set(edge.renderId,{text,width:width(text,11,180,6),height:16,scope:style.name&&!style.roleLabels?'relation':'branch'});
+  }
+  return {nodes,edges};
+}

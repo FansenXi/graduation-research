@@ -336,7 +336,9 @@ export function LabelLayer(props:LabelLayerProps){
       const hostRect=host?host.getBoundingClientRect():container.getBoundingClientRect();
       const blocked:Rect[]=[];
       if(host){
-        for(const ui of host.querySelectorAll<HTMLElement>('[data-spatial-ui],[data-authored-edge-label]')){
+        // Node labels are placed first; relation labels use this table to avoid
+        // them. Mutual avoidance would make the two frame loops oscillate.
+        for(const ui of host.querySelectorAll<HTMLElement>('[data-spatial-ui]')){
           const rect=ui.getBoundingClientRect();
           blocked.push({x:rect.left-hostRect.left,y:rect.top-hostRect.top,width:rect.width,height:rect.height});
         }
@@ -356,13 +358,19 @@ export function LabelLayer(props:LabelLayerProps){
         // readable instead of one default box colliding with the other.
         const movable=candidate.selected||candidate.relationEndpoint||candidate.readingTarget;
         const sideOffsets:number[][]=[[-labelWidth/2-LABEL_GAP_PX,candidate.height/2],[labelWidth/2+LABEL_GAP_PX,candidate.height/2]];
+        // The layout owns the preferred side. Renderer offsets only refine the exact pixel
+        // position for the measured glyph box; the first candidate must be the layout decision.
+        const preferred=candidate.node.labelPlacement;
+        const preferredOffset=preferred==='below'?[0,candidate.height+2*LABEL_GAP_PX]:
+          preferred==='right'?[labelWidth/2+LABEL_GAP_PX,candidate.height/2]:
+          preferred==='left'?[-labelWidth/2-LABEL_GAP_PX,candidate.height/2]:[0,0];
         const offsets:number[][]=movable
-          ?[[0,0],
+          ?[preferredOffset,[0,0],
             ...(candidate.readingTarget?sideOffsets:[[0,candidate.height+2*LABEL_GAP_PX]]),
             ...(candidate.readingTarget?[[0,candidate.height+2*LABEL_GAP_PX]]:sideOffsets),
             [-labelWidth-LABEL_GAP_PX,0],[labelWidth+LABEL_GAP_PX,0],
             [0,-candidate.height-LABEL_GAP_PX],[0,2*candidate.height+3*LABEL_GAP_PX]]
-          :[[0,0]];
+          :[preferredOffset,[0,candidate.height+2*LABEL_GAP_PX],...sideOffsets];
         const choices=offsets.map(([dx,dy])=>({x:clamp(left+dx!,MARGIN,Math.max(MARGIN,width-MARGIN-labelWidth)),
           y:clamp(top+dy!,MARGIN,Math.max(MARGIN,height-MARGIN-candidate.height)),width:labelWidth,height:candidate.height}));
         const available=choices.find(choice=>!blocked.some(other=>labelOverlaps(choice,other,2))&&!placed.collides(choice));
@@ -377,6 +385,7 @@ export function LabelLayer(props:LabelLayerProps){
           layerId:candidate.record.layerId,kind:candidate.record.kind,relationEndpoint:candidate.relationEndpoint,
         });
         const {el,sub}=candidate.element;
+        el.dataset.collision=available?'false':'true';
         if(!allowed){
           if(el.style.display!=='none')el.style.display='none';
           candidate.element.leader.style.display='none';
@@ -393,7 +402,7 @@ export function LabelLayer(props:LabelLayerProps){
         const leader=candidate.element.leader;
         const fromX=clamp(candidate.anchorX,rect.x,rect.x+rect.width),fromY=clamp(candidate.anchorY,rect.y,rect.y+rect.height);
         const dx=candidate.anchorX-fromX,dy=candidate.anchorY-fromY,length=Math.hypot(dx,dy);
-        if((candidate.relationEndpoint||candidate.readingTarget)&&length>16){
+        if(length>16){
           leader.style.display='block';leader.style.width=`${length.toFixed(1)}px`;
           leader.style.transform=`translate3d(${fromX.toFixed(1)}px,${fromY.toFixed(1)}px,0) rotate(${Math.atan2(dy,dx)}rad)`;
         }else leader.style.display='none';

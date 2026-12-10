@@ -90,7 +90,7 @@ test('existing target inherits its rules, copies explicit display and branch ove
 
 test('reusing an existing display preserves its own explicit style and copies no duplicate override',async()=>{
   const before=sample(),config=before.views[0].authoredDisplay;
-  config.nodeDisplays.push({id:'node:a:target',entityId:'person:a',layerId:'layer:target'});
+  config.nodeDisplays.push({id:'node:a:target',entityId:'person:a',layerId:'layer:target',position:{x:45,y:80}});
   before.views[0].authoredStyles.node.displays.push({nodeDisplayId:'node:a:target',style:{shape:'diamond',fill:'#246810'}});
   const beforeStyle=(await resolved(before)).resolveNode({nodeDisplayId:'node:a:target',stage:'overview'});
   const req={...request,resolutions:{'node:a:letters':{kind:'reuse-display',displayId:'node:a:target'}}};

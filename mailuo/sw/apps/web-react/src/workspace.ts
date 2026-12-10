@@ -94,6 +94,7 @@ export function captureWorkspaceProjection(workspace: Workspace) {
     formatVersion: workspace.exchangeState.raw.formatVersion,
     view: structuredClone(workspace.view),
     graph: workspace.editor.snapshot,
+    schema: workspace.editor.schema.toJSON(),
     presentation: structuredClone(workspace.presentation),
   };
 }

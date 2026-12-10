@@ -1,6 +1,6 @@
 import {WorkspaceEditor,type EditOperation} from '../../command-engine/src/index.js';
 import type {AuthoredLayer,AuthoredRelationDisplay,AuthoredStylesConfig,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
-import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,inspectAuthoredDisplay,inspectAuthoredStyles,ViewEditor} from '../../view-engine/src/index.js';
+import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,assignNewManualLayerPositions,inspectAuthoredDisplay,inspectAuthoredStyles,ViewEditor} from '../../view-engine/src/index.js';
 import {sameValue} from './value-equality.js';
 import type {CoordinatedLayerHistoryEntry} from './layer-authoring.js';
 import {supportsExistingLayerStyleCopy} from './copy-style-safety.js';
@@ -34,7 +34,7 @@ export interface SelectedLayerCopyStyleEffects {
     branchOverrides:{sourceBranchId:string;targetBranchId:string}[]}[];
 }
 export interface SelectedLayerCopyPreview {
-  nodes:{sourceDisplayId:string;newDisplayId:string;recordId:string;targetLayerId:string;reused?:true}[];
+  nodes:{sourceDisplayId:string;newDisplayId:string;recordId:string;targetLayerId:string;reused?:true;position?:{x:number;y:number}}[];
   relations:{sourceDisplayId:string;sourceRelationId:string;newRelationId:string;newDisplayId:string}[];
   excludedRelationDisplayIds:string[];conflicts:SelectedLayerCopyConflict[];canCommit:boolean;
   styleEffects:SelectedLayerCopyStyleEffects;
@@ -242,9 +242,13 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
     if(upperLayer===lowerLayer){conflicts.push({kind:'transition-same-target',transitionId:route.id});return [];}
     return [{...structuredClone(route),id:nextId('transition',route.id),upperNodeDisplayId:upper,lowerNodeDisplayId:lower}];
   });
-  const next={...config,layers:[...config.layers,...[...targets.values()].filter(target=>target.isNew).map(target=>target.layer)],nodeDisplays:[...config.nodeDisplays,...newNodes],
+  const next=assignNewManualLayerPositions(config,{...config,layers:[...config.layers,...[...targets.values()].filter(target=>target.isNew).map(target=>target.layer)],nodeDisplays:[...config.nodeDisplays,...newNodes],
     relationDisplays:[...config.relationDisplays,...relationDisplays],
-    ...(config.transitions!==undefined||transitions.length?{transitions:[...config.transitions??[],...transitions]}:{})};
+    ...(config.transitions!==undefined||transitions.length?{transitions:[...config.transitions??[],...transitions]}:{})});
+  for(const node of nodes)if(!node.reused){
+    const placed=next.nodeDisplays.find(item=>item.id===node.newDisplayId);
+    if(placed?.position&&newNodes.find(item=>item.id===node.newDisplayId)?.position===undefined)node.position=structuredClone(placed.position);
+  }
   let nextStyles:AuthoredStylesConfig|undefined;
   if(styles){
     const node=styles.node,edge=styles.edge;

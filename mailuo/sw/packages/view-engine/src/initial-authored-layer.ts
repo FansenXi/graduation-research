@@ -1,12 +1,14 @@
 import type {AuthoredDisplayConfig,AuthoredRelationBranch,AuthoredRelationDisplay,AuthoredViewNodeDisplay,GraphProjection,ViewDefinition} from '../../core-model/src/index.js';
 import {inspectAuthoredDisplay,type AuthoredDisplayGraph} from './authored-display.js';
+import {assignNewManualLayerPositions} from './authored-layer-layout.js';
+import {setAuthoredLayerSpace} from './authored-layer-space.js';
 
 export type AuthoredLayerIdKind='layer'|'node'|'relation-display'|'branch';
 export type AuthoredLayerIdFactory=(kind:AuthoredLayerIdKind)=>string;
 
 /** Build a draft from the visible projection. The caller decides whether to save it. */
 export function createInitialAuthoredLayer(view:ViewDefinition,graph:AuthoredDisplayGraph,projection:GraphProjection,
-  createId:AuthoredLayerIdFactory):AuthoredDisplayConfig {
+  createId:AuthoredLayerIdFactory,options:{v3?:boolean}={}):AuthoredDisplayConfig {
   if(inspectAuthoredDisplay(view).status!=='absent')throw Error('authoredDisplay is already present or occupied');
   const used=new Map<AuthoredLayerIdKind,Set<string>>();
   const nextId=(kind:AuthoredLayerIdKind)=>{
@@ -48,5 +50,9 @@ export function createInitialAuthoredLayer(view:ViewDefinition,graph:AuthoredDis
     }
     if(branches.length)relationDisplays.push({id:nextId('relation-display'),relationId,layerId,branches});
   }
-  return {format:'mailuo-authored-display',version:1,layers:[{id:layerId,name:'图层0',visible:true}],nodeDisplays,relationDisplays};
+  const mode=nodeDisplays.some(display=>!!display.position)?'manual':'auto';
+  const draft:AuthoredDisplayConfig={format:'mailuo-authored-display',version:1,
+    layers:[{id:layerId,name:'图层0',visible:true,mailuoLayoutMode:mode}],nodeDisplays,relationDisplays};
+  const config=mode==='manual'?assignNewManualLayerPositions({...draft,nodeDisplays:[]},draft):draft;
+  return options.v3?setAuthoredLayerSpace(config,{type:'layer.space.set',id:layerId,scale:1,originX:0,originY:0}):config;
 }

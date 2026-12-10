@@ -25,7 +25,7 @@ test('first canvas node creates layer zero and the default type in one coordinat
   assert.deepEqual(start.editor.exportSession(),beforeGraph);
   assert.deepEqual(start.viewEditor.exportSession(),beforeView);
   assert.deepEqual(planned.input.initialConfig,{format:'mailuo-authored-display',version:1,
-    layers:[{id:planned.layerId,name:'图层0',visible:true}],nodeDisplays:[],relationDisplays:[]});
+    layers:[{id:planned.layerId,name:'图层0',visible:true,mailuoLayoutMode:'auto'}],nodeDisplays:[],relationDisplays:[]});
   assert.deepEqual(planned.input.display,{kind:'node',id:planned.displayId,recordId:planned.recordId,
     layerId:planned.layerId,position:{x:17.5,y:-42},fixed:true});
   const staged=stageLayerAuthoring(start.editor,start.viewEditor,planned.input);

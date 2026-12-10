@@ -122,6 +122,8 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   }
 
   const {tools} = await client.listTools();
+  assert.ok(tools.some(tool=>tool.name==='project_layer_layout'));
+  assert.ok(tools.some(tool=>tool.name==='project_layer_move'));
   const layerTool = tools.find(tool=>tool.name==='project_layer_edit');
   assert.match(layerTool.description,/project_layer_targets/);
   assert.match(layerTool.description,/requestId/);
@@ -289,7 +291,7 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   const expectedConfig = expected.views[0].authoredDisplay;
   expectedConfig.nodeDisplays.push(
     {id:overviewDisplay,entityId:recordId,layerId:overview,position:{x:60,y:0},fixed:true},
-    {id:detailDisplay,entityId:recordId,layerId:detail},
+    {id:detailDisplay,entityId:recordId,layerId:detail,position:{x:0,y:0},fixed:true},
   );
   for(const display of [overviewRelation,detailRelation])expectedConfig.relationDisplays.push({
     id:display.id,layerId:display.layerId,relationId,
@@ -349,4 +351,14 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   assert.notEqual(reopened.sessionId,sessionId);
   assert.deepEqual(reopened.workspace,expected);
   assert.deepEqual(await readFile(input),inputBytes);
+
+  const positionRequest={...resumedIdentity,expectedRevision:redone.revision,requestId:randomUUID(),viewId:view.id,
+    nodeDisplayIds:[overviewDisplay],delta:{x:5,y:0}};
+  const positionPreview=await cli(env,'layer_move',{...positionRequest,mode:'preview'});
+  assert.deepEqual(positionPreview.requiresConfirmation.map(layer=>layer.id),[overview]);
+  await assert.rejects(()=>cli(env,'layer_move',{...positionRequest,mode:'commit',previewId:positionPreview.previewId}),/确认/);
+  const positioned=await cli(env,'layer_move',{...positionRequest,mode:'commit',previewId:positionPreview.previewId,confirmManualLayout:true});
+  assert.equal(positioned.workspace.views[0].authoredDisplay.layers.find(layer=>layer.id===overview).mailuoLayoutMode,'manual');
+  const reversed=await cli(env,'undo',{...resumedIdentity,expectedRevision:positioned.revision,requestId:randomUUID()});
+  assert.deepEqual(reversed.workspace,expected);
 });

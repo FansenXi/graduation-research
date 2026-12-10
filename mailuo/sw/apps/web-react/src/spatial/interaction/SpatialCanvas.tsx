@@ -1373,7 +1373,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       onVisibleCount={count=>{visibleLabelsRef.current=count;}}
     />
 
-    {adapter.authoredLayers&&<AuthoredEdgeLabels fieldRef={authoredEdgeRef} camera={cameraInstance}
+    {adapter.authoredLayers&&<AuthoredEdgeLabels fieldRef={authoredEdgeRef} camera={cameraInstance} screenPositions={screenPositionsRef} runtime={runtime}
       selectedNodeRenderIds={props.selectedNodeRenderIds} semanticZoom={props.semanticZoom}/>}
 
     {showCanvas&&<SpatialHud

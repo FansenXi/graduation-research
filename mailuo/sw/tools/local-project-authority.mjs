@@ -8,7 +8,7 @@ import {planWorkspaceSelectionCopy} from '../dist/workspace-commands/src/copy-ci
 import {requireJsonValue} from '../dist/workspace-commands/src/versioned-batch.js';
 import {CutPasteHistoryController} from '../dist/workspace-commands/src/cut-paste-history.js';
 import {decodeWorkspaceV3} from '../dist/package-io/src/index.js';
-import {inspectAuthoredDisplay,inspectAuthoredStyles,createAuthoredLayerWithDepth,createInitialAuthoredLayer,planAuthoredLayerRemoval,planNodeDisplayOffset,previewNodeDisplayMove,ViewEditor} from '../dist/view-engine/src/index.js';
+import {inspectAuthoredDisplay,inspectAuthoredStyles,inspectAuthoredLayerSpaces,createAuthoredLayerWithDepth,createInitialAuthoredLayer,ensureAuthoredLayerSpaces,planAuthoredLayerRemoval,planNodeDisplayOffset,previewNodeDisplayMove,setAuthoredLayerSpace,ViewEditor} from '../dist/view-engine/src/index.js';
 import {IncrementalLayout} from '../dist/layout-engine/src/index.js';
 import {prepareVersionedWorkspaceBatch} from '../dist/workspace-commands/src/versioned-batch.js';
 import {previewNodeDeletionBatchV3,previewNodeDeletionV3,planRelationParticipantEdit,planInstanceImport,defaultNodeOperations,defaultRelationOperations} from '../dist/workspace-commands/src/index.js';
@@ -29,11 +29,18 @@ import {createProjectCheckpoints} from './project-checkpoints.mjs';
 import {planFieldIntent,planSourceSave} from './field-intent-plan.mjs';
 import {planFieldLiterature,planSourceImport} from '../dist/workspace-commands/src/source-authoring.js';
 import {plannedReceiptKinds} from './project-operation-routes.mjs';
+import {assignNewManualLayerPositions,authoredLayerLayoutMode,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
+import {prepareAuthoredSpatial,deriveAuthoredLayerPlan} from '../dist/spatial-engine/src/index.js';
 
 const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
+function lockMissingLayerSpaces(config,prepared,layerIds){
+  const spaces=inspectAuthoredLayerSpaces(config).spaces;
+  const plan=deriveAuthoredLayerPlan(config,prepared.layout,prepared.unitScale,undefined,id=>spaces.get(id));
+  return ensureAuthoredLayerSpaces(config,new Map([...plan.transforms].map(([id,transform])=>[id,{scale:transform.scale,originX:transform.originX,originY:transform.originY}])),layerIds);
+}
 const utcTime=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
 function sessionMetadata(metadata,bytes){
   if(!metadata||![1,2].includes(metadata.version)||metadata.sha256!==hash(bytes))throw Error('项目来源校验失败');
@@ -51,6 +58,12 @@ function canonical(value) {
 }
 function requireAction(action) {
   if (!action || !['edit','undo','redo'].includes(action.kind)) throw Error('不支持的项目操作');
+  if(action.kind==='edit')for(const operation of action.operations??[])if(operation?.type==='view.edit'){
+    for(const edit of operation.operations??[]){
+      if(['node-displays.position','node-display.move','node-displays.move'].includes(edit?.type))throw Error('请使用节点移动预览及确认入口');
+      if(edit?.type==='view.setting'&&edit.key==='authoredDisplay')throw Error('请使用图层操作预览及确认入口');
+    }
+  }
 }
 function clearCancelledPinFocus(session,clientId,action){
   if(action.kind!=='edit'||!action.cancelGroup||!session.pinBaselines)return;
@@ -198,7 +211,7 @@ export class LocalProjectAuthority {
         if(inspected.status!=='authored')return viewIdentity;
         const {config}=inspected;
         return {...viewIdentity,
-          layers:config.layers.map(({id,name,visible})=>({id,name,visible})),
+          layers:config.layers.map(layer=>({id:layer.id,name:layer.name,visible:layer.visible,layoutMode:authoredLayerLayoutMode(layer)})),
           nodeDisplays:config.nodeDisplays.map(({id,entityId,layerId})=>({id,recordId:entityId,layerId})),
           relationDisplays:config.relationDisplays.map(({id,relationId,layerId})=>({id,relationId,layerId})),
           transitions:(config.transitions??[]).map(({id,upperNodeDisplayId,lowerNodeDisplayId})=>({id,upperNodeDisplayId,lowerNodeDisplayId})),
@@ -525,21 +538,76 @@ export class LocalProjectAuthority {
     return this.#enqueue(session,async()=>{
       const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新移动。');
+      if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'position offset');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace)),view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
+      const isV3=decoded.formatVersion==='0.5.3';
       const inspection=view&&inspectAuthoredDisplay(view);
       if(!view||inspection?.status!=='authored'||!Array.isArray(intent.items)||!intent.items.length)throw Error('节点显示不可用');
+      const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.editor.snapshot,schema:decoded.editor.schema.toJSON()});
+      if(prepared.status!=='authored')throw Error('图层排布不可用');
       const positions=new Map(),groups=new Map();
       for(const item of intent.items){
-        const node=inspection.config.nodeDisplays.find(entry=>entry.id===item.node.id);
-        if(!node||!sameValue(node,item.node))throw Error('选中节点的位置已变化，请重新输入');
-        positions.set(node.id,item.position);const ids=groups.get(node.layerId)??[];ids.push(node.id);groups.set(node.layerId,ids);
+        const id=item?.nodeDisplayId??item?.node?.id,node=inspection.config.nodeDisplays.find(entry=>entry.id===id);
+        if(!node||item.node&&!sameValue(node,item.node))throw Error('选中节点的位置已变化，请重新输入');
+        const point=item.position??prepared.layout.nodePositions.get(node.id);if(!point)throw Error('节点的当前排布不可用');
+        positions.set(node.id,point);const ids=groups.get(node.layerId)??[];ids.push(node.id);groups.set(node.layerId,ids);
       }
-      const viewOperations=[...groups.values()].map(ids=>planNodeDisplayOffset(view,ids,positions,intent.delta));
-      const action={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:viewOperations}]};
+      if(!intent.delta||!Number.isFinite(intent.delta.x)||!Number.isFinite(intent.delta.y))throw Error('位移无效');
+      if(intent.delta.x===0&&intent.delta.y===0)return {revision:current.revision,intent,positions:[],unchanged:true,requiresConfirmation:[]};
+      let next=isV3?lockMissingLayerSpaces(clone(inspection.config),prepared,[...groups.keys()]):clone(inspection.config);const requiresConfirmation=[];
+      for(const [layerId,ids] of groups){
+        const layer=next.layers.find(item=>item.id===layerId);
+        if(!layer)throw Error('图层已不存在');
+        if(authoredLayerLayoutMode(layer)==='auto'){
+          for(const id of ids)if(!sameValue(positions.get(id),prepared.layout.nodePositions.get(id)))throw Error('节点的当前排布已变化，请重新移动');
+          requiresConfirmation.push({id:layer.id,name:layer.name});
+          next=planAuthoredLayerLayout(next,layerId,'manual',prepared.layout.nodePositions);
+        }
+      }
+      const targetPositions=[];
+      for(const [layerId,ids] of groups){
+        const op=planNodeDisplayOffset(view,ids,positions,intent.delta);
+        const changed=new Map(op.items.map(item=>[item.id,item.position]));
+        next={...next,nodeDisplays:next.nodeDisplays.map(node=>changed.has(node.id)?{...node,fixed:true,position:{...node.position,...changed.get(node.id)}}:node)};
+        targetPositions.push(...op.items);
+      }
+      const action={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:next}]}]};
       await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
-      const previewId=randomUUID();session.previews.set(previewId,{kind:'position-offset',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
-      return {previewId,revision:current.revision,intent,positions:viewOperations.flatMap(op=>op.items)};
+      const previewId=randomUUID();session.previews.set(previewId,{kind:'position-offset',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true,requiresConfirmation});
+      return {previewId,revision:current.revision,intent,positions:targetPositions,requiresConfirmation};
+    });
+  }
+
+  async previewDisplayMove(sessionId,clientId,input){
+    const {session,api}=await this.#client(sessionId,clientId);
+    return this.#enqueue(session,async()=>{
+      const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
+      if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新预览移动');
+      if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
+      const intent=clone(input.intent);requireJsonValue(intent,'display move');
+      const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace)),view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
+      if(!view||!intent.operation||intent.operation.type!=='node-display.move')throw Error('移动输入无效');
+      const isV3=decoded.formatVersion==='0.5.3';
+      const inspected=inspectAuthoredDisplay(view);if(inspected.status!=='authored')throw Error('图层不可用');
+      const op=intent.operation,move=previewNodeDisplayMove(view,decoded.editor.snapshot,op);
+      const layer=inspected.config.layers.find(item=>item.id===op.targetLayerId);if(!layer)throw Error('目标图层不存在');
+      const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.editor.snapshot,schema:decoded.editor.schema.toJSON()});
+      if(prepared.status!=='authored')throw Error('图层排布不可用');
+      const source=inspected.config.nodeDisplays.find(item=>item.id===op.id),point=source&&prepared.layout.nodePositions.get(source.id);
+      if(move.canCommit&&source?.layerId===op.targetLayerId&&point&&point.x===op.x&&point.y===op.y)
+        return {revision:current.revision,intent,move,requiresConfirmation:[],unchanged:true};
+      const required=authoredLayerLayoutMode(layer)==='auto'?[{id:layer.id,name:layer.name}]:[];
+      const edits=[];
+      const spaced=isV3?lockMissingLayerSpaces(inspected.config,prepared,[source?.layerId,op.targetLayerId].filter((id,index,list)=>!!id&&list.indexOf(id)===index)):inspected.config;
+      const setting=required.length?planAuthoredLayerLayout(spaced,layer.id,'manual',prepared.layout.nodePositions):spaced;
+      if(required.length||!sameValue(setting,inspected.config))
+        edits.push({type:'view.setting',key:'authoredDisplay',value:setting});
+      edits.push(op);
+      const action={kind:'edit',operations:[{type:'view.edit',viewId:view.id,operations:edits}]};
+      if(move.canCommit)await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
+      const previewId=randomUUID();session.previews.set(previewId,{kind:'display-move',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:move.canCommit,requiresConfirmation:required});
+      return {previewId,revision:current.revision,intent,move,requiresConfirmation:required};
     });
   }
 
@@ -613,19 +681,22 @@ export class LocalProjectAuthority {
       const inspected=inspectAuthoredDisplay(view);
       if(inspected.status==='occupied')throw Error('图层字段包含无法识别的数据。');
       const initialize=inspected.status==='absent'&&graph.records.size===0&&graph.relations.size===0;
-      const initialConfig=initialize?createInitialAuthoredLayer(view,graph,{nodes:[],edges:[]},kind=>`${kind}:${randomUUID()}`):undefined;
+      const isV3=decoded.formatVersion==='0.5.3';
+      const initialConfig=initialize?createInitialAuthoredLayer(view,graph,{nodes:[],edges:[]},kind=>`${kind}:${randomUUID()}`,{v3:isV3}):undefined;
       let operations=[...graphOperations],layerId;
       if(inspected.status==='authored'||initialConfig){
         layerId=initialConfig?.layers[0]?.id??intent.layerId;
         if(!layerId)throw Error('请先创建一个图层。');
-        const staged=stageLayerAuthoring(decoded.editor,new ViewEditor(view),{graphOperations,initialConfig,
+        const staged=stageLayerAuthoring(decoded.editor,new ViewEditor(view),{graphOperations,initialConfig,v3:isV3,
           display:{kind:'node',id:`node-display:${randomUUID()}`,recordId:intent.recordId,layerId}});
         const result=inspectAuthoredDisplay(staged.viewEditor.view);if(result.status!=='authored')throw Error('图层显示不可用');
         const oldIds=new Set(inspected.status==='authored'?inspected.config.layers.map(layer=>layer.id):[]);
         let working={...result.config,layers:result.config.layers.filter(layer=>oldIds.has(layer.id))};
         for(const layer of result.config.layers)if(!oldIds.has(layer.id))working=Object.hasOwn(layer,'mailuoLayerDepth')?{...working,layers:[...working.layers,layer]}:createAuthoredLayerWithDepth(working,layer);
         const byId=new Map(working.layers.map(layer=>[layer.id,layer]));
-        const config={...result.config,layers:result.config.layers.map(layer=>byId.get(layer.id))};
+        const rawConfig={...result.config,layers:result.config.layers.map(layer=>byId.get(layer.id))};
+        const baseline=inspected.status==='authored'?inspected.config:initialConfig??rawConfig;
+        const config=assignNewManualLayerPositions(baseline,rawConfig);
         operations.push({type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]});
       }else if(view.semanticProjection!==undefined&&decoded.views.length){
         const projection={nodes:[{renderId:`record:${intent.recordId}`,entityId:intent.recordId,kind:'record'}],edges:[]};
@@ -696,7 +767,7 @@ export class LocalProjectAuthority {
         const participants=new Set(Object.values(relation.roles).flat());
         for(const renderId of [edge.source,edge.target]){const id=recordsByRender.get(renderId);if(id&&!participants.has(id))throw Error('投影端点与关系参与者不一致');}
       }
-      const config=createInitialAuthoredLayer(view,decoded.editor.snapshot,projection,kind=>`${kind}:${randomUUID()}`);
+      const config=createInitialAuthoredLayer(view,decoded.editor.snapshot,projection,kind=>`${kind}:${randomUUID()}`,{v3:decoded.formatVersion==='0.5.3'});
       const previewId=randomUUID();session.previews.set(previewId,{kind:'initial-layer',clientId,revision:current.revision,viewId:view.id,config});
       return {previewId,revision:current.revision,config};
     });
@@ -711,6 +782,7 @@ export class LocalProjectAuthority {
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace));
       const view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
       if(!view)throw Error('视图已不存在');
+      const isV3=decoded.formatVersion==='0.5.3';
       const inspected=inspectAuthoredDisplay(view);
       if(inspected.status==='occupied')throw Error('图层字段包含无法识别的数据。');
       const initial=inspected.status==='absent'?session.previews.get(intent.initialPreviewId):undefined;
@@ -720,7 +792,13 @@ export class LocalProjectAuthority {
       let next=clone(before);
       if(action.type==='add-layer'){
         if(!action.name.trim()||before.layers.some(layer=>layer.id===action.id))throw Error('图层名称或身份无效。');
-        next={...before,layers:[...before.layers,{id:action.id,name:action.name,visible:true}]};
+        if(action.autoLayout!==undefined&&typeof action.autoLayout!=='boolean')throw Error('图层排布选择无效。');
+        next={...before,layers:[...before.layers,{id:action.id,name:action.name,visible:true,mailuoLayoutMode:action.autoLayout===false?'manual':'auto'}]};
+      }else if(action.type==='set-layout'){
+        if(action.mode!=='auto'&&action.mode!=='manual')throw Error('图层排布选择无效。');
+        const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.editor.snapshot,schema:decoded.editor.schema.toJSON()});
+        if(prepared.status!=='authored')throw Error('图层排布不可用。');
+        next=planAuthoredLayerLayout(isV3?lockMissingLayerSpaces(before,prepared):before,action.id,action.mode,prepared.layout.nodePositions);
       }else if(action.type==='visibility'){
         if(typeof action.visible!=='boolean'||!before.layers.some(layer=>layer.id===action.id))throw Error('图层已不存在。');
         next={...before,layers:before.layers.map(layer=>layer.id===action.id?{...layer,visible:action.visible}:layer)};
@@ -752,9 +830,14 @@ export class LocalProjectAuthority {
       }else throw Error('不支持的图层操作');
       const oldIds=new Set(inspected.status==='authored'?inspected.config.layers.map(layer=>layer.id):[]);
       let working={...next,layers:next.layers.filter(layer=>oldIds.has(layer.id))};
-      for(const layer of next.layers)if(!oldIds.has(layer.id))working=Object.hasOwn(layer,'mailuoLayerDepth')?{...working,layers:[...working.layers,layer]}:createAuthoredLayerWithDepth(working,layer);
+      for(const layer of next.layers)if(!oldIds.has(layer.id)){
+        working=Object.hasOwn(layer,'mailuoLayerDepth')?{...working,layers:[...working.layers,layer]}:createAuthoredLayerWithDepth(working,layer);
+        if(isV3&&!Object.hasOwn(working.layers.find(item=>item.id===layer.id),'mailuoLayerSpace'))
+          working=setAuthoredLayerSpace(working,{type:'layer.space.set',id:layer.id,scale:1,originX:0,originY:0});
+      }
       const byId=new Map(working.layers.map(layer=>[layer.id,layer]));
       next={...next,layers:next.layers.map(layer=>byId.get(layer.id))};
+      next=assignNewManualLayerPositions(before,next);
       const historyAction={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:next}]}]};
       await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action:historyAction});
       const previewId=randomUUID();session.previews.set(previewId,{kind:'layer-action',clientId,revision:current.revision,requestId:input.requestId,intent,action:historyAction,canCommit:true});
@@ -955,6 +1038,8 @@ export class LocalProjectAuthority {
         !matches||current.revision!==preview.revision||kind==='cut'&&session.cuts.get(clientId)!==preview.controller)
         throw Error('操作预览已失效，请重新预览');
       if(!preview.canCommit)throw Error('请先处理预览中的问题');
+      if((kind==='position-offset'||kind==='display-move'||kind==='cut')&&preview.requiresConfirmation?.length&&input.confirmManualLayout!==true)
+        throw Error('移动节点后，本图层将转为手动排布。请先确认。');
       let history;
       if(kind!=='cut'){
         const action=kind==='copy'?{kind:'copy-selection',plan:preview.plan}:preview.action;
@@ -995,6 +1080,7 @@ export class LocalProjectAuthority {
   async commitRecordCreation(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'record-creation');}
   async commitRelationCreation(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'relation-creation');}
   async commitPositionOffset(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'position-offset');}
+  async commitDisplayMove(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'display-move');}
   async commitSchemaMigration(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'schema-migration');}
 
   async commitInstanceImport(sessionId,clientId,input){return this.#commitPlanned(sessionId,clientId,input,'instance-import');}
@@ -1035,13 +1121,30 @@ export class LocalProjectAuthority {
       const intent = {selection:controller.selection,targets:clone(input.targets),
         ...(input.targetViewId===undefined?{}:{targetViewId:input.targetViewId}),
         ...(input.removeTransitions===undefined?{}:{removeTransitions:clone(input.removeTransitions)})};
+      if(!Array.isArray(intent.targets)||intent.targets.some(target=>!target||typeof target.targetLayerId!=='string'))throw Error('目标位置无效');
+      const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace));
+      const targetViewId=intent.targetViewId??intent.selection.viewId,targetView=decoded.views.find(view=>view.id===targetViewId);
+      const inspected=targetView&&inspectAuthoredDisplay(targetView);if(!targetView||inspected?.status!=='authored')throw Error('目标图层不可用');
+      const prepared=await prepareAuthoredSpatial({view:targetView,snapshot:decoded.editor.snapshot,schema:decoded.editor.schema.toJSON()});if(prepared.status!=='authored')throw Error('目标图层排布不可用');
+      const required=[];let config=inspected.config;
+      for(const layerId of new Set(intent.targets.map(target=>target.targetLayerId))){
+        const layer=config.layers.find(item=>item.id===layerId);if(!layer)throw Error('目标图层已不存在');
+        if(authoredLayerLayoutMode(layer)!=='auto')continue;
+        const changed=intent.targets.some(target=>{
+          if(target.targetLayerId!==layerId)return false;
+          const node=config.nodeDisplays.find(item=>item.id===target.id),point=node&&prepared.layout.nodePositions.get(node.id);
+          return intent.selection.viewId!==targetViewId||!node||node.layerId!==layerId||!point||point.x!==target.x||point.y!==target.y;
+        });
+        if(changed){required.push({id:layer.id,name:layer.name});config=planAuthoredLayerLayout(config,layerId,'manual',prepared.layout.nodePositions);}
+      }
+      const preludeOperations=required.length?[{type:'view.edit',viewId:targetView.id,operations:[{type:'view.setting',key:'authoredDisplay',value:config}]}]:[];
       const preview = await controller.preview({sessionKey:sessionId,session:current,requestId:input.requestId,
-        targets:intent.targets,targetViewId:intent.targetViewId,removeTransitions:intent.removeTransitions});
+        targets:intent.targets,targetViewId:intent.targetViewId,removeTransitions:intent.removeTransitions,preludeOperations});
       const previewId = randomUUID();
       for(const [id,item] of session.previews)if(item.revision!==current.revision||item.clientId===clientId&&item.kind==='cut')session.previews.delete(id);
-      session.previews.set(previewId,{kind:'cut',clientId,revision:current.revision,requestId:input.requestId,intent,preview,controller,canCommit:preview.canCommit});
+      session.previews.set(previewId,{kind:'cut',clientId,revision:current.revision,requestId:input.requestId,intent,preview,controller,canCommit:preview.canCommit,requiresConfirmation:required});
       const {token,command,...summary} = preview;
-      return {previewId,revision:current.revision,intent:clone(intent),...clone(summary)};
+      return {previewId,revision:current.revision,intent:clone(intent),...clone(summary),requiresConfirmation:required};
     });
   }
 
