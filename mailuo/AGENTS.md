@@ -25,3 +25,13 @@
 ## 研发会话分工
 
 思考层会话 `01a1f97c-ee54-7d43-be36-7dfcc9b75f05` 负责分析、拆解任务、下发、审查和组织验收；不编写产品代码、测试或诊断脚本。用户指定的独立开发会话 `01a1f98a-99d5-7431-be57-85b7766c0c91` 继续承担已下发任务；用户授权思考层根据依赖关系增设并行执行会话。执行会话使用 `gpt-6.1-terra`、`xhigh` 推理强度，执行会话及子代理使用完整权限；并行任务明确基线、文件边界和集成顺序。任务成批下发，完成或实际受阻后由执行会话主动回报；思考层可结束本轮，无需持续等待。具体步骤与权限核验见 [思考层与执行层协作规范](docs/新会话_思考层与执行层协作规范.md)。
+
+## 跨层导航与规划边界
+
+- 导航资格只来自显式 authored transition；普通历史关系不得自动生成导航候选。显式 transition 的候选与阅读路由携带 `relationEvidence` 时，只用于来源、citation 和证据展示，不改变导航资格。
+- `RelationEntity` 的身份、参与者、角色、来源和 citation 在移动、复制、删除与迁移中必须稳定；未知扩展数据不得被静默丢弃。
+- 同一 `view.edit` 的 `node-display.move` 与 `node-displays.move` 统一规划一次，按完整最终状态计算 duplicate、transition、relation layer 和 policy 冲突。关系层级冲突以 relationDisplay 为唯一归属。
+- 移动操作之前的 authoredDisplay 修改必须按原始顺序进入隔离规划基座；第一个 move 之后不允许再修改 authoredDisplay。`replayPrefixForPlanning` 是 `view-engine/src/planning.ts` 的内部规划入口，只供 workspace 规划使用，普通 `ViewEditor` 实例 API 不得提供跳过最终诊断的能力。
+- 最终 `ViewEditor.transact()` 必须执行完整领域诊断；`deferRelationLayerMismatch` 只允许同一 `view.edit` 内的 relation-display-layer-mismatch，其他冲突不得暂缓。
+- Windows 工作树中的 domain-pack JSONL 由 `.gitattributes` 固定为 LF；门禁必须自动提供隔离的 archive evidence 目录，不得依赖开发者环境变量。
+- P0 门禁以 failed=0、skipped=0、新增 TODO=0 为完成标准；不得用专项测试通过代替完整 `node tools/test-editor.mjs`。

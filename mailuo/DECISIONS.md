@@ -196,3 +196,5 @@
 2026-11-23 写入边界核查完成：当前本地项目仍存在活动 editor 直接修改和普通缓存绕过历史的路径，历史基线按需建立。思考层决定优先复用现有统一历史及 IndexedDB 原子发布，在同一连续候选中建立本地会话所有权、受控生命周期与唯一发布边界，并接通当前可达的本地编辑。需显式配置的共享工作区采用另一套服务器发布，作为后续范围保留，不计入本地封口已完成。实施及独立验收计划见 `_work/WORKSPACE_WRITE_GATE_IMPLEMENTATION_20261123.md`、`_work/WORKSPACE_WRITE_GATE_QA_PLAN_20261123.md`。
 
 2026-11-23 用户认可项目服务作为统一对外接口，协调工作区会话和项目文件适配器，并要求继续开发。思考层中断了尚未完成的原执行过程以补充文件所有权要求，未提交代码和证据保留；同一候选按 `_work/PROJECT_SERVICE_CONTINUATION_20261123.md` 继续，开发完成后审查并独立验收。
+
+2026-12-10 P0-FINAL 收敛决定：完整门禁的 20 个既有失败全部按根因处理，不以基线相同结案。跨层导航仍只由显式 authored transition 提供资格；普通历史关系不自动生成导航，但显式 transition 的候选与阅读路由会携带可追溯的 `relationEvidence`，用于呈现来源、citation 与证据状态。关系移动冲突以 relationDisplay 为唯一归属；同一 `view.edit` 的移动统一规划一次，前缀操作按原始顺序在隔离规划基座上回放，最终 `ViewEditor.transact()` 仍执行完整领域诊断。`replayPrefixForPlanning` 仅由 `view-engine/src/planning.ts` 内部入口向 workspace 规划提供，不进入普通 ViewEditor 实例 API。`.mlproj` 写入中断、外部修改与重开、跨层复制可见性、persisted 规则等四个 TODO 均以真实测试完成或按现有结构诊断改成可验证的永久要求，不新增虚构持久化 Schema。Windows 下 domain-pack JSONL 以 `.gitattributes` 固定 LF 字节；门禁自动提供独立 archive evidence 目录。P0 最终 CI 目标为 failed=0、skipped=0、新增 TODO=0。
