@@ -3,7 +3,7 @@
 - 分支：`p0/cross-layer-navigation`
 - 基准提交：`12cc1550744e2423f163e5f1dc948c821028a8f2`
 - 工作树：`D:\Grad\mailuo\_work\p0-cross-layer-nav-20261209\branch-p0\mailuo`
-- 状态：实现与验证完成，提交见 §9（报告随实现提交，SHA 由最终答复给出）
+- 状态：实现与验证完成；实现提交 `320ea0b2ea04de78a55d79321da218cc9d96e6d1`，本报告 SHA 就地更新见后续文档提交
 - 范围：只改 `view-engine` 的操作顺序校验、`workspace-commands` 的 `view.edit` 预览入口及对应测试；未改 planner、关系模型、R3 原子事务设计、UI、MCP、案例数据。
 
 ## 1. 结论
@@ -229,7 +229,7 @@ tests\runtime\workspace-write-gate.test.mjs
 2. 本轮没有新增 UI 或 MCP 测试，因为 UI/MCP 未修改。
 3. `view.setting` 仍是一次性完整 authoredDisplay 替换；因此“先移动、再用 setting 修复关系层”的批次现在被顺序规则明确拒绝，而不是自动重排。这是 R4.1 设计约束，不是遗漏。
 4. 没有创建新分支、没有合并、没有改写关系身份/参与者/来源。
-5. 报告随实现提交；实现提交 SHA 在最终答复和 `git log -1` 中给出（本文件不写死自身提交 SHA，避免 amend 造成自引用）。
+5. 实现提交 `320ea0b2ea04de78a55d79321da218cc9d96e6d1`；本节 SHA 与该提交一致。
 
 ## 9. 修改文件与提交
 
@@ -242,4 +242,4 @@ mailuo/sw/tests/runtime/workspace-view-edit-joint-preview.test.mjs  +167 -1
 
 `git diff --check`：通过（exit 0）。
 
-提交：`__R41_IMPL_SHA__`（`P0-R4.1: enforce authoredDisplay operation order around joint moves`）
+实现提交：`320ea0b2ea04de78a55d79321da218cc9d96e6d1`（`P0-R4.1: enforce authoredDisplay operation order around joint moves`）
