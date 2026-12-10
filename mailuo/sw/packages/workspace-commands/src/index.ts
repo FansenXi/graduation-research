@@ -762,11 +762,9 @@ function authoredViewBeforeFirstMove(target:ViewEditor,operations:readonly ViewO
   options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}):ViewDefinition{
   const firstMove=operations.findIndex(isViewMoveOperation);
   if(firstMove<=0)return target.view;
-  const planningEditor=new ViewEditor(target.view);
   // The enclosing transaction diagnoses the complete final state; replaying domain diagnosis at
   // this intermediate point would reject a setting that the following moves can still repair.
-  planningEditor.replayPrefix(operations.slice(0,firstMove),graph,options);
-  return planningEditor.view;
+  return ViewEditor.replayPrefixForPlanning(target.view,operations.slice(0,firstMove),graph,options);
 }
 
 function workspaceViewEditPreview(viewId:string,sources:readonly ViewEditMoveSource[],plan:ReturnType<typeof planNodeDisplayMoves>):WorkspaceViewEditPreview{

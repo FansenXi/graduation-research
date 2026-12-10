@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {prepareWorkspaceBatch,createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
+import {prepareWorkspaceBatch,prepareWorkspaceBatchV3,createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
 import {importWorkspaceJson,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
-import {ViewEditor} from '../../dist/view-engine/src/index.js';
+import {ViewEditor,assertViewEditOperationOrder,isViewMoveOperation,modifiesAuthoredDisplay} from '../../dist/view-engine/src/index.js';
 import {planNodeDisplayMoves} from '../../dist/view-engine/src/node-display-move-plan.js';
 
 const fixture = JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json', import.meta.url), 'utf8'));
@@ -412,11 +412,10 @@ test('T-R4.2-04 a layer.depth.set before the first move is replayed before plann
   const space = value => value.authoredDisplay.layers.find(layer => layer.id === 'layer:first').mailuoLayerSpace;
 
   // The planning base is the isolated prefix replay, not a manually simulated layer table.
-  const planning = new ViewEditor(view);
-  planning.replayPrefix(prefix, graph, {authoredLayerDepth:'v3'});
-  assert.equal(depth(planning.view), -4);
-  assert.deepEqual({scale:space(planning.view).scale, originX:space(planning.view).originX, originY:space(planning.view).originY}, {scale:2, originX:10, originY:20});
-  const plan = planNodeDisplayMoves(planning.view, graph, [moveOp]);
+  const replayed = ViewEditor.replayPrefixForPlanning(view, prefix, graph, {authoredLayerDepth:'v3'});
+  assert.equal(depth(replayed), -4);
+  assert.deepEqual({scale:space(replayed).scale, originX:space(replayed).originX, originY:space(replayed).originY}, {scale:2, originX:10, originY:20});
+  const plan = planNodeDisplayMoves(replayed, graph, [moveOp]);
   assert.equal(plan.canCommit, true, JSON.stringify(plan.conflicts));
   assert.equal(plan.previews[0].targetLayerId, 'layer:second');
 
@@ -426,6 +425,7 @@ test('T-R4.2-04 a layer.depth.set before the first move is replayed before plann
   assert.deepEqual({scale:space({authoredDisplay:editor.view.authoredDisplay}).scale, originX:space({authoredDisplay:editor.view.authoredDisplay}).originX, originY:space({authoredDisplay:editor.view.authoredDisplay}).originY}, {scale:2, originX:10, originY:20});
   assert.deepEqual(editor.view.authoredDisplay.nodeDisplays.find(node => node.id === 'node:b:first').position, {x:7, y:8});
   assert.equal(editor.view.authoredDisplay.nodeDisplays.find(node => node.id === 'node:b:first').layerId, 'layer:second');
+  const planning = new ViewEditor(replayed);
   planning.transact([moveOp], graph, {authoredLayerDepth:'v3'});
   assert.deepEqual(normalizedAuthoredDisplay(planning.view), normalizedAuthoredDisplay(editor.view));
 });
@@ -572,4 +572,159 @@ test('T-R4.2-08 the operation order rule still rejects authoredDisplay edits aft
   ]);
   assert.equal(between.blocked, true);
   assert.deepEqual(between.viewEditPreviews, []);
+});
+
+test('T-R4.2.1-01 planning replay defers the final authoredStyles diagnosis until the whole transaction ends', () => {
+  const workspace = isolated(), view = workspace.views[0];
+  const graph = importWorkspaceJson(JSON.stringify(workspace), 'local.workspace').editor.snapshot;
+  const invalid = {format:'mailuo-authored-styles', version:1, node:{displays:[{nodeDisplayId:'node:missing', style:{shape:'square'}}]}};
+  const valid = {format:'mailuo-authored-styles', version:1, node:{displays:[{nodeDisplayId:'node:a:letters', style:{shape:'square'}}]}};
+  const operations = [
+    {type:'view.setting', key:'authoredStyles', value:invalid},
+    move('node:a:people', 'layer:third', 'person:a'),
+    {type:'view.setting', key:'authoredStyles', value:valid}
+  ];
+
+  const prepared = preview(workspace, operations);
+  assert.equal(prepared.blocked, undefined, JSON.stringify(prepared.viewEditPreviews));
+  assert.deepEqual(prepared.workspace.views[0].authoredStyles, valid);
+  const committed = prepareWorkspaceBatch(workspace, edit(operations)).workspace;
+  assert.deepEqual(committed.views[0].authoredStyles, valid);
+  assert.deepEqual(committed.views[0].authoredDisplay, prepared.workspace.views[0].authoredDisplay);
+
+  const editor = new ViewEditor(view);
+  editor.transact(operations, graph);
+  assert.deepEqual(editor.view.authoredStyles, valid);
+  assert.deepEqual(prepared.workspace.views[0], committed.views[0]);
+  assert.deepEqual(committed.views[0], editor.view);
+
+  const stillInvalid = [
+    {type:'view.setting', key:'authoredStyles', value:invalid},
+    move('node:a:people', 'layer:third', 'person:a'),
+    {type:'view.setting', key:'authoredStyles', value:invalid}
+  ];
+  assert.throws(() => new ViewEditor(view).transact(stillInvalid, graph), /authoredStyles introduces invalid references/);
+  assert.equal(preview(workspace, stillInvalid).blocked, true);
+  assert.throws(() => prepareWorkspaceBatch(workspace, edit(stillInvalid)), /authoredStyles introduces invalid references/);
+});
+
+test('T-R4.2.1-02A real V3 workspace entry previews and commits depth/space before a move', async () => {
+  const base = clone(v3Fixture), viewId = 'view:qa';
+  const config = clone(base.views.find(view => view.id === viewId).authoredDisplay);
+  const authoredLayer = config.layers.find(item => item.id === 'layer:first');
+  authoredLayer.mailuoLayerSpace = {format:'mailuo-authored-layer-space', version:1, scale:2, originX:10, originY:20};
+  const operations = [
+    {type:'view.setting', key:'authoredDisplay', value:config},
+    {type:'layer.depth.set', id:'layer:first', depth:-4},
+    move('node:c:second', 'layer:first', 'c')
+  ];
+  const prepared = await prepareWorkspaceBatchV3(base, edit(operations, viewId), {preview:true});
+  assert.equal(prepared.blocked, undefined, JSON.stringify(prepared.viewEditPreviews));
+  assert.equal(prepared.viewEditPreviews?.[0]?.canCommit, true);
+  const after = prepared.workspace;
+  const layer = after.views[0].authoredDisplay.layers.find(item => item.id === 'layer:first');
+  assert.equal(layer.mailuoLayerDepth.depth, -4);
+  assert.deepEqual({scale:layer.mailuoLayerSpace.scale, originX:layer.mailuoLayerSpace.originX, originY:layer.mailuoLayerSpace.originY}, {scale:2, originX:10, originY:20});
+  assert.equal(after.views[0].authoredDisplay.nodeDisplays.find(item => item.id === 'node:c:second').layerId, 'layer:first');
+
+  const committed = await prepareWorkspaceBatchV3(base, edit(operations, viewId));
+  assert.deepEqual(committed.workspace, after);
+  assert.deepEqual(base, clone(v3Fixture));
+
+  const api = createWorkspaceHistoryApi();
+  let session = await api.startWorkspaceSession(base.id, base);
+  const request = (requestId, action) => ({workspaceId:base.id, expectedRevision:session.revision, requestId, action});
+  let plan = await api.prepareHistoryAction(session, request('r421-v3-edit', {kind:'edit', operations:edit(operations, viewId)}));
+  session = (await api.commitHistoryAction(session, plan)).session;
+  assert.deepEqual(session.workspace, after);
+  plan = await api.prepareHistoryAction(session, request('r421-v3-undo', {kind:'undo'}));
+  session = (await api.commitHistoryAction(session, plan)).session;
+  assert.deepEqual(session.workspace, base);
+  plan = await api.prepareHistoryAction(session, request('r421-v3-redo', {kind:'redo'}));
+  session = (await api.commitHistoryAction(session, plan)).session;
+  assert.deepEqual(session.workspace, after);
+});
+
+test('T-R4.2.1-02B ViewEditor replays layer.space.set into the planning base and commits it atomically', async () => {
+  const decoded = await decodeWorkspaceV3(JSON.stringify(v3Fixture));
+  const original = clone(decoded.raw.views.find(view => view.id === 'view:qa'));
+  const graph = decoded.editor.snapshot, options = {authoredLayerDepth:'v3'};
+  const prefix = [{type:'layer.space.set', id:'layer:first', scale:2, originX:10, originY:20}];
+
+  const planning = ViewEditor.replayPrefixForPlanning(original, prefix, graph, options);
+  const planningLayer = planning.authoredDisplay.layers.find(item => item.id === 'layer:first');
+  assert.deepEqual({scale:planningLayer.mailuoLayerSpace.scale, originX:planningLayer.mailuoLayerSpace.originX, originY:planningLayer.mailuoLayerSpace.originY}, {scale:2, originX:10, originY:20});
+  assert.equal(planning.authoredDisplay.nodeDisplays.find(item => item.id === 'node:c:second').layerId, 'layer:second');
+
+  const operations = [...prefix, move('node:c:second', 'layer:first', 'c')];
+  const planned = planNodeDisplayMoves(planning, graph, [operations[1]]);
+  assert.equal(planned.canCommit, true, JSON.stringify(planned.conflicts));
+  assert.deepEqual(planned.conflicts, []);
+  const expected = ViewEditor.replayPrefixForPlanning(original, operations, graph, options);
+  const editor = new ViewEditor(original);
+  editor.transact(operations, graph, options);
+  assert.deepEqual(editor.view, expected);
+  const layer = editor.view.authoredDisplay.layers.find(item => item.id === 'layer:first');
+  assert.equal(layer.mailuoLayerDepth.depth, decoded.raw.views.find(view => view.id === 'view:qa').authoredDisplay.layers.find(item => item.id === 'layer:first').mailuoLayerDepth.depth);
+  assert.deepEqual({scale:layer.mailuoLayerSpace.scale, originX:layer.mailuoLayerSpace.originX, originY:layer.mailuoLayerSpace.originY}, {scale:2, originX:10, originY:20});
+  assert.equal(editor.view.authoredDisplay.nodeDisplays.find(item => item.id === 'node:c:second').layerId, 'layer:first');
+  assert.equal(editor.canUndo, true);
+  editor.undo();
+  assert.deepEqual(editor.view, original);
+  editor.redo();
+  assert.deepEqual(editor.view, expected);
+});
+
+test('T-R4.2.1-03 a prefix that fails while replaying blocks preview and commit without mutating the editor', async () => {
+  const workspace = isolated(), view = workspace.views[0], before = clone(workspace);
+  const graph = importWorkspaceJson(JSON.stringify(workspace), 'local.workspace').editor.snapshot;
+  const prefix = [{type:'layer.depth.set', id:'layer:letters', depth:-2}];
+  assert.throws(() => ViewEditor.replayPrefixForPlanning(view, prefix, graph), /V3|validated/i);
+
+  const operations = [...prefix, move('node:a:people', 'layer:third', 'person:a')];
+  const prepared = preview(workspace, operations);
+  assert.equal(prepared.blocked, true);
+  assert.deepEqual(prepared.viewEditPreviews, []);
+  assert.deepEqual(workspace, before);
+  assert.throws(() => prepareWorkspaceBatch(workspace, edit(operations)), /V3|validated/i);
+
+  const editor = new ViewEditor(view), session = editor.exportSession();
+  assert.throws(() => editor.transact(operations, graph), /V3|validated/i);
+  assert.deepEqual(editor.exportSession(), session);
+  assert.equal(editor.canUndo, false);
+  assert.equal(editor.canRedo, false);
+
+  const api = createWorkspaceHistoryApi();
+  let history = await api.startWorkspaceSession(workspace.id, workspace);
+  const snapshot = visibleSession(history);
+  await assert.rejects(api.prepareHistoryAction(history, {workspaceId:workspace.id, expectedRevision:history.revision,
+    requestId:'r421-prefix-failure', action:{kind:'edit', operations:edit(operations)}}));
+  assert.deepEqual(visibleSession(history), snapshot);
+});
+
+test('T-R4.2.1-04 every ViewOp type has one order and authoredDisplay classification', () => {
+  const cases = [
+    {op:{type:'position.set', id:'node:a:people', x:1, y:2}, move:false, modifies:false},
+    {op:{type:'position.remove', id:'node:a:people'}, move:false, modifies:false},
+    {op:{type:'view.setting', key:'authoredDisplay', value:{}}, move:false, modifies:true},
+    {op:{type:'view.setting', key:'authoredStyles', value:{}}, move:false, modifies:false},
+    {op:{type:'node-display.move', id:'node:a:people', targetLayerId:'layer:third', x:1, y:2}, move:true, modifies:false},
+    {op:{type:'node-displays.move', items:[]}, move:true, modifies:false},
+    {op:{type:'node-displays.position', layerId:'layer:letters', items:[]}, move:false, modifies:true},
+    {op:{type:'layer.depth.set', id:'layer:letters', depth:-1}, move:false, modifies:true},
+    {op:{type:'layer.space.set', id:'layer:letters', scale:2, originX:0, originY:0}, move:false, modifies:true},
+    {op:{type:'node-display.add', id:'node:new', layerId:'layer:letters', recordId:'person:new'}, move:false, modifies:true},
+    {op:{type:'relation-display.add', id:'relation-display:new', layerId:'layer:letters', relationId:'relation:new',
+      branches:[{id:'branch:new', role:'person', nodeDisplayId:'node:a:people'}]}, move:false, modifies:true},
+    {op:{type:'layer-transition.add', id:'transition:new', upperNodeDisplayId:'node:a:people', lowerNodeDisplayId:'node:a:letters'}, move:false, modifies:true},
+    {op:{type:'layer.move', id:'layer:letters', index:1}, move:false, modifies:true},
+    {op:{type:'layer.remove', id:'layer:letters'}, move:false, modifies:true}
+  ];
+  const prefix = [move('node:a:people', 'layer:third', 'person:a')];
+  for (const item of cases) {
+    assert.equal(isViewMoveOperation(item.op), item.move, item.op.type);
+    assert.equal(modifiesAuthoredDisplay(item.op), item.modifies, item.op.type);
+    if (item.move || !item.modifies) assert.doesNotThrow(() => assertViewEditOperationOrder([...prefix, item.op]), item.op.type);
+    else assert.throws(() => assertViewEditOperationOrder([...prefix, item.op]), /cannot follow the first move/, item.op.type);
+  }
 });

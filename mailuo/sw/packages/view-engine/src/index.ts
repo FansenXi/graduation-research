@@ -55,6 +55,17 @@ export class ViewEditor {
   private current:ViewDefinition;private past:ViewDefinition[]=[];private future:ViewDefinition[]=[];
   readonly history:ViewRevision[]=[];private revision=0;
   constructor(view:ViewDefinition){this.current=copy(view);this.validate(this.current);}
+  /**
+   * Planning-only replay: create an isolated editor, apply the operations before the first move,
+   * and return the resulting ViewDefinition. The caller's live editor and history are never
+   * touched, and the enclosing transact() remains authoritative for final domain diagnosis.
+   */
+  static replayPrefixForPlanning(view:ViewDefinition,ops:ViewOp[],graph?:AuthoredDisplayGraph,
+    options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}):ViewDefinition{
+    const planning=new ViewEditor(view);
+    if(ops.length)planning.apply(ops,graph,options,false);
+    return planning.view;
+  }
   private validate(view:ViewDefinition){
     if(typeof view?.id!=='string'||!view.id.trim()||!view.positions||typeof view.positions!=='object'||Array.isArray(view.positions))throw Error('invalid view');
     for(const [id,p] of Object.entries(view.positions))if(!id||!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))throw Error(`invalid position ${id}`);
@@ -67,14 +78,6 @@ export class ViewEditor {
   /** The caller may enable V3 depth only after validating the owning V3 workspace. */
   transact(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}){
     this.apply(ops,graph,options,true);
-  }
-  /**
-   * Internal to workspace joint-move preview. Replay the operations that precede the first move
-   * inside a larger transaction; the caller's final transact() remains authoritative for domain
-   * diagnosis. Never use this method to commit a transaction.
-   */
-  replayPrefix(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}){
-    this.apply(ops,graph,options,false);
   }
   private apply(ops:ViewOp[],graph:AuthoredDisplayGraph|undefined,
     options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean},diagnose:boolean){
@@ -168,7 +171,7 @@ export class ViewEditor {
         if(introduced.length)throw Error(`authoredDisplay introduces invalid references: ${JSON.stringify(introduced)}`);
       }
     }
-    if(ops.some(op=>op.type==='view.setting'&&op.key===AUTHORED_STYLES_KEY)){
+    if(diagnose&&ops.some(op=>op.type==='view.setting'&&op.key===AUTHORED_STYLES_KEY)){
       const before=inspectAuthoredStyles(this.current),after=inspectAuthoredStyles(next);
       if(after.status==='authored'){
         if(!graph)throw Error('authoredStyles edits require the current graph snapshot');
@@ -189,3 +192,4 @@ export class ViewEditor {
     editor.past=copy(session.past);editor.future=copy(session.future);editor.revision=session.revision;editor.history.push(...copy(session.history));return editor;
   }
 }
+
