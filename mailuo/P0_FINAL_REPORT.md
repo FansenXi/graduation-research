@@ -3,6 +3,8 @@
 - 仓库：`FansenXi/graduation-research`
 - 分支：`p0/cross-layer-navigation`
 - 基线：`d9d2475bb56fbfe4bddce99400882682ec4366f1`
+- 增量基线（P0-FINAL.1）：`dbc03192a638a0c4e2f5688985ba709319502e1d`
+- 增量实现提交：`daae4a9`（`P0-FINAL.1: preserve display-scoped branch identity`）
 - 审计依据：`P0_FINAL_AUDIT_REPORT.md`（2026-12-10，872 tests / 848 pass / 20 fail / 4 TODO）
 - 实施日期：2026-12-10
 
@@ -12,7 +14,8 @@
 
 最终结果：
 
-- `node tools/test-editor.mjs`：**887 passed / 0 failed / 0 cancelled / 0 skipped / 0 TODO**，exit **0**。
+- `node tools/test-editor.mjs`：**891 passed / 0 failed / 0 cancelled / 0 skipped / 0 TODO**，exit **0**。
+- 增量 P0-FINAL.1（基线 `dbc0319`）：修正 Copy branch identity 为 display-scoped；新增/更新 F06 永久测试，完整门禁仍为 0 失败、0 skip、0 TODO。
 - 构建：core TypeScript、web TypeScript、Vite production 全部成功；命令与日志见 §11。
 - 未新增 skip、TODO、兼容性豁免；未删除或降低既有断言。
 - 未扩大 CLI/MCP 共享 Schema。
@@ -96,18 +99,29 @@
 
 ## 5. F06：Copy branch ID 作用域
 
-修改 `copy-selection.ts`：
+### 5.1 P0-FINAL 初版
 
-- `used[kind]` 仍负责 node/relation display/transition/relation 的全局唯一性。
-- branch 使用 display-scoped `branchScopes`；预置该 display 的 style-only branch ID。
-- `styleOnlyBranches` 只包含“当前没有 live branch 占用”的 style 引用；live branch 在别的 display 可复用，不把 branch 变成全局唯一。
-- 每个新 branch 同时写入当前 display scope 与全局 `used.branch`，防止同一新建 display 内重复分配。
+修改 `copy-selection.ts`：branch 使用 display-scoped `branchScopes`，并在分配时同时写入全局 `used.branch`。初版另外维护了跨 display 的 `styleOnlyBranches` 全局集合，用于阻止新 branch 复用任一 display 的 style-only branch ID。
+
+### 5.2 P0-FINAL.1 修正：branch identity 是 `(displayId, branchId)`
+
+设计层确认上述全局检查违反现有数据契约（`parseAuthoredDisplay()` 在每个 relationDisplay 内检查 branch ID 唯一性；`parseAuthoredStyles()` 在每个 edge display 内检查 branch style ID 唯一性）。因此：
+
+- 删除跨 display 的 `styleOnlyBranches` 全局冲突判断；不再用 branchId 单独判定冲突。
+- 保留 `branchScopes`，按新 relationDisplayId 管理；分配时以该 display 的 style-only branch ID 作为种子。
+- 同一 display 内重复 branch ID、或与同 display 的 style-only branch ID 冲突，仍拒绝。
+- 不同 display 允许相同 branchId；live branch 在其他 display 复用不再被误拒绝。
+- `used.branch` 只记录已分配值，不参与跨 display 冲突判断；node/relation/transition/relation-display 的身份约束不变。
 
 测试：
 
-- 原 F06 五种身份域用例通过。
-- 新增 `style-only branch IDs are reserved in every display scope without making live branches global`：多个 style-only 预留拒绝、失败不改输入；live branch 跨 display 复用可提交。
-- `identity-reservations.test.mjs` 11/11 通过；`copy-existing-target-styles.test.mjs` 12/12 通过；`copy-selection.test.mjs` 15/15 通过；`relation-layer-delete.test.mjs` 21/21 通过；`node-display-move.test.mjs` 23/23 通过。
+- 原 F06 五种身份域用例通过（branch 用例可能先在 relation-display 身份预留处拒绝，因为 typed style entry 的 displayId 本身也是保留身份）。
+- 更新原 `style-only branch IDs...` 测试为 display-scoped 语义：其他 display 的 style-only branch 不再阻塞新 display 分配，同一新 display 内重复仍拒绝，live branch 跨 display 复用仍通过。
+- 新增 `F06-01`：不同 display 复用 style-only branch ID，preview/commit 通过，目标 display 原 style 不变。
+- 新增 `F06-02`：同一新 display 内重复 branch ID 仍拒绝，输入不变。
+- 新增 `F06-03`：两个 display 使用相同 live branchId、不同 style，解析与 undo/redo 各自独立。
+- 新增 `F06-04`：typed style reference 精确绑定新 display 身份时仍拒绝，输入不变。
+- `copy-existing-target-styles.test.mjs` 16/16；`copy-selection` 15/15；`identity-reservations` 11/11；`relation-layer-delete` 21/21；copy-versioned 10/10；copy-citation 16/16；copy-citation-cut 1/1；clipboard-cut 20/20。
 
 ## 6. F11：删除关系层不丢未知数据
 
@@ -192,22 +206,22 @@
 - `T-SOURCE-01`（显式 transition 的来源证据与反向焦点）。
 - `T-MOVE-08`（原子关系迁移：同一 `view.edit` 中 `view.setting` 先改关系层，再移动全部端点；preview 通过、commit 通过、undo/redo 恢复）。
 - 多 viewId 独立规划与普通 `view.setting` 回归。
-- `style-only branch IDs...`、F11 四种未知数据扩展。
-- F06 原测试、identity 37 项、T-DUP 五组、T-DIR 六组、T-ATOMIC 十组均保留。
+- `F06-01`…`F06-04`（display-scoped branch identity：跨 display 复用、同 display 拒绝、style 独立、typed stale reference 拒绝）、F11 四种未知数据扩展。
+- 原 `style-only branch IDs...` 测试已按新契约更新并保留；F06 原测试、identity 37 项、T-DUP 五组、T-DIR 六组、T-ATOMIC 十组均保留。
 
 ## 11. 构建与完整门禁
 
 构建（均使用本轮源码与重新生成的 `dist`）：
 
-- `node pnpm run build:project` → exit 0；日志 `sw/build-project.log`。
+- `node pnpm run build:project` → exit 0；日志 `sw/build-final1.log`。
 - core TypeScript、web TypeScript、Vite production build 全部通过。
 - 门禁前已重新构建；未使用旧 dist 结果。
 
 完整门禁：
 
 - 命令：`node tools/test-editor.mjs`
-- 原始日志：`sw/gate-final3.log`
-- 计数：**887 tests / 887 pass / 0 fail / 0 skipped / 0 TODO**
+- 原始日志：`sw/gate-final5.log`
+- 计数：**891 tests / 891 pass / 0 fail / 0 skipped / 0 TODO**
 - exit：**0**
 - 失败集：空
 - TODO：0
@@ -216,7 +230,8 @@
 对照：
 
 - 审计基线 `gate-p0-final-audit-20261210.log`：872 / 848 / 20 / 4，exit 1。
-- 本轮最终：见上；20 个失败逐一转绿。
+- P0-FINAL 基线 `gate-final3.log`：887 / 887 / 0 / 0 / 0，exit 0。
+- 本轮 P0-FINAL.1：891 / 891 / 0 / 0 / 0；新增/更新 F06 测试后仍无失败、skip、TODO。
 
 ## 12. 未处理与边界
 
