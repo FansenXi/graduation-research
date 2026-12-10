@@ -10,6 +10,8 @@ import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/
 import {importPack} from '../../dist/package-io/src/index.js';
 import {executeViewBatch, prepareWorkspaceBatch, createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
 import {createWorkspaceStore,previewWorkspaceStore,commitWorkspaceStore,readWorkspaceStore} from '../../tools/workspace-store.mjs';
+import {convertWorkspaceToProject,decodeProject,encodeProject,openProjectSession,replaceProjectWorkspace} from '../../dist/project-files/src/index.js';
+import {projectFileTarget} from '../../tools/project-file-io.mjs';
 
 const fixture = JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json', import.meta.url), 'utf8'));
 const clone = structuredClone;
@@ -138,7 +140,33 @@ test('a new transaction may not introduce a cross-layer relation branch',()=>{
   assert.deepEqual(editor.view,before.views[0],'a rejected move cannot leave a partial relation display');
 });
 
-test.todo('a moved cross-layer relationship supports source-aware navigation and reverse focus without changing its historical meaning');
+test('a moved cross-layer relationship supports source-aware navigation and reverse focus without changing its historical meaning',()=>{
+  const workspace=withoutRelations(sample()),config=workspace.views[0].authoredDisplay;
+  const imported=importPack(workspace),editor=new viewEngine.ViewEditor(workspace.views[0]);
+  const relationBefore=clone([...imported.editor.snapshot.relations.values()]);
+  const citationsBefore=clone(workspace.citations);
+  executeViewBatch(editor,[move],imported.editor.snapshot);
+  editor.transact([{type:'layer-transition.add',id:'transition:moved-a-b',
+    upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:letters'}],imported.editor.snapshot);
+  const current=editor.view.authoredDisplay,graph=imported.editor.snapshot,schema=imported.editor.schema;
+  assert.equal(current.nodeDisplays.find(node=>node.id==='node:b:letters').layerId,'layer:manuscript');
+  assert.deepEqual(current.relationDisplays,[],'the test removes the invalid cross-layer display, not the historical relation');
+  const query=nodeDisplayId=>({viewId:'view:layers',config:current,graph,schema,nodeDisplayId,
+    targetLayerId:nodeDisplayId==='node:a:letters'?'layer:manuscript':'layer:letters',citationIndex:workspace.citations});
+  const forward=viewEngine.resolveAuthoredLayerNavigation(query('node:a:letters'));
+  assert.equal(forward.kind,'target');assert.equal(forward.target.nodeDisplayId,'node:b:letters');
+  assert.deepEqual(forward.target.mappingIds,['transition:moved-a-b']);
+  const expectedEvidence=[{relationId:'relation:letter',relationTypeId:'fixture.correspondence',sourceIds:['source:letter'],
+    citationState:'available',citations:[{id:'citation:letter',status:'unknown',sourceId:'source:letter'}]}];
+  assert.deepEqual(forward.target.evidence,expectedEvidence);
+  const reverse=viewEngine.resolveAuthoredLayerNavigation(query('node:b:letters'));
+  assert.equal(reverse.kind,'target');assert.equal(reverse.target.nodeDisplayId,'node:a:letters');
+  assert.deepEqual(reverse.target.evidence,expectedEvidence,'reverse focus uses the same explicit mapping and evidence');
+  assert.deepEqual([...imported.editor.snapshot.relations.values()],relationBefore,'the move and navigation never rewrite history');
+  assert.deepEqual(workspace.citations,citationsBefore);
+  const rolesAfter=imported.editor.snapshot.relations.get('relation:letter').roles;
+  assert.deepEqual(rolesAfter,{sender:['person:a'],recipient:['person:b'],author:['person:a']});
+});
 
 test('target-layer duplicates and same-layer transitions are reported before commit',()=>{
   const workspace=withoutRelations(sample()),config=workspace.views[0].authoredDisplay;
@@ -410,5 +438,71 @@ test('T-MOVE-08 a relation display moves with all of its branch displays in one 
   assert.deepEqual(workspace,before,'relation identity, sources and citations are not rewritten');
 });
 
-test.todo('a saved .mlproj survives write interruption, detects external changes and opens in a new process');
-test.todo('persisted cross-layer relationship rules are enforced identically by preview and commit');
+test('a saved .mlproj survives write interruption, detects external changes and opens in a new process',async()=>{
+  const temp=await realpath(await mkdtemp(join(await realpath(tmpdir()),'mailuo-mlproj-')));
+  try{
+    const workspace=sample(),path=join(temp,'todo.mlproj');
+    const original=await convertWorkspaceToProject(new TextEncoder().encode(JSON.stringify(workspace)),{name:'todo',sourceName:'fixture.json'});
+    await writeFile(path,original);
+    const opened=await decodeProject(original),updated=structuredClone(opened.workspace);
+    updated.records[0].fields.name='todo-name';
+    const draft=await encodeProject(await replaceProjectWorkspace(opened,new TextEncoder().encode(JSON.stringify(updated))));
+    const validate=async bytes=>{await decodeProject(bytes);};
+    const session=await openProjectSession(original,{validate,source:projectFileTarget(path)});
+    await session.setDraft(draft,0);
+    const saved=await session.save();
+    assert.equal(saved.dirty,false);assert.equal(typeof saved.backup,'string');
+    assert.deepEqual(await readFile(saved.backup),Buffer.from(original));
+    assert.deepEqual(await readFile(path),Buffer.from(draft));
+    const fresh=spawnSync(process.execPath,['--input-type=module','-e',
+      `import {readFile} from 'node:fs/promises';import {decodeProject} from './dist/project-files/src/index.js';const p=await decodeProject(await readFile(process.argv[1]));process.stdout.write(p.workspace.records[0].fields.name);`,path],
+      {cwd:process.cwd(),encoding:'utf8'});
+    assert.equal(fresh.status,0,fresh.stderr);assert.equal(fresh.stdout,'todo-name');
+
+    const interruptedPath=join(temp,'interrupted.mlproj');await writeFile(interruptedPath,original);
+    const interrupted=await openProjectSession(original,{validate,source:{...projectFileTarget(interruptedPath),
+      replaceWithChecks:async()=>{throw Error('simulated write interruption');}}});
+    await interrupted.setDraft(draft,0);
+    await assert.rejects(()=>interrupted.save(),/simulated write interruption/);
+    assert.deepEqual(await readFile(interruptedPath),Buffer.from(original),'a failed writer never leaves a partial source file');
+
+    await session.setDraft(original,session.read().revision);
+    const external=structuredClone(updated);external.records[1].fields.name='external-name';
+    const externalBytes=await encodeProject(await replaceProjectWorkspace(opened,new TextEncoder().encode(JSON.stringify(external))));
+    await writeFile(path,externalBytes);
+    await assert.rejects(()=>session.save(),/source file changed/);
+    assert.deepEqual(await readFile(path),Buffer.from(externalBytes),'external content is never overwritten');
+    assert.deepEqual(await readFile(saved.backup),Buffer.from(original));
+  }finally{await rm(temp,{recursive:true,force:true});}
+});
+test('cross-layer structural invariants are enforced identically by preview and commit',()=>{
+  const invalidWorkspace=sample(),invalidGraph=importPack(invalidWorkspace).editor.snapshot;
+  const invalidPreview=viewEngine.previewNodeDisplayMove(invalidWorkspace.views[0],invalidGraph,move);
+  assert.equal(invalidPreview.canCommit,false);
+  assert.ok(invalidPreview.conflicts.some(conflict=>conflict.kind==='relation-display-layer-mismatch'));
+  const invalidEditor=new viewEngine.ViewEditor(invalidWorkspace.views[0]),invalidBefore=invalidEditor.exportSession();
+  assert.throws(()=>executeViewBatch(invalidEditor,[move],invalidGraph),error=>{
+    assert.ok(String(error.message).includes('relation-display-layer-mismatch'));
+    return true;
+  });
+  assert.deepEqual(invalidEditor.exportSession(),invalidBefore,'commit rejects the same final state preview rejected');
+
+  const workspace=withoutRelations(sample()),graph=importPack(workspace).editor.snapshot;
+  const preview=viewEngine.previewNodeDisplayMove(workspace.views[0],graph,move);
+  assert.equal(preview.canCommit,true);assert.deepEqual(preview.conflicts,[]);
+  const editor=new viewEngine.ViewEditor(workspace.views[0]);
+  executeViewBatch(editor,[move],graph);
+  assert.equal(editor.view.authoredDisplay.nodeDisplays.find(node=>node.id==='node:b:letters').layerId,'layer:manuscript');
+  assert.equal(editor.undo(),true);assert.equal(editor.redo(),true);
+  assert.equal(editor.view.authoredDisplay.nodeDisplays.find(node=>node.id==='node:b:letters').layerId,'layer:manuscript');
+
+  const duplicateWorkspace=sample(),duplicateConfig=duplicateWorkspace.views[0].authoredDisplay;
+  duplicateConfig.nodeDisplays.push({id:'node:b:manuscript',entityId:'person:b',layerId:'layer:manuscript',position:{x:0,y:0}});
+  duplicateConfig.relationDisplays=[];
+  const duplicateGraph=importPack(duplicateWorkspace).editor.snapshot;
+  const duplicatePreview=viewEngine.previewNodeDisplayMove(duplicateWorkspace.views[0],duplicateGraph,move);
+  assert.equal(duplicatePreview.canCommit,false);
+  assert.ok(duplicatePreview.conflicts.some(conflict=>conflict.kind==='duplicate-node-display'));
+  assert.throws(()=>executeViewBatch(new viewEngine.ViewEditor(duplicateWorkspace.views[0]),[move],duplicateGraph),
+    /duplicate-node-display/);
+});

@@ -431,23 +431,31 @@ test('a project file can preview, save a copy, reopen and undo the same reconnec
   const temp=await mkdtemp(join(tmpdir(),'mailuo-reconnect-'));
   try{
     const before=workspace(),oldBytes=await convertWorkspaceToProject(new TextEncoder().encode(JSON.stringify(before)),{name:'测试',sourceName:'input.json'});
-    const source=join(temp,'source.mlproj'),target=join(temp,'target.mlproj'),restored=join(temp,'restored.mlproj'),ops=join(temp,'ops.json');
+    const source=join(temp,'source.mlproj'),migrated=join(temp,'migrated.mlproj'),target=join(temp,'target.mlproj'),restored=join(temp,'restored.mlproj'),ops=join(temp,'ops.json');
     const operation={...request,targetNodeDisplayId:'node:c:letters',split};
     await writeFile(source,oldBytes,{flag:'wx'});await writeFile(ops,JSON.stringify([operation]));
     const run=(...args)=>spawnSync(process.execPath,['tools/project-file.mjs',...args],{encoding:'utf8'});
-    const preview=run('preview','--input',source,'--operations',ops);assert.equal(preview.status,0,preview.stderr);
+    const previewOld=run('preview','--input',source,'--operations',ops);
+    assert.equal(previewOld.status,0,previewOld.stderr);
+    const refusedApply=run('apply','--input',source,'--operations',ops,'--output',target);
+    assert.notEqual(refusedApply.status,0);assert.match(refusedApply.stderr,/migrate-project/i);
+    await assert.rejects(access(target));assert.deepEqual(await readFile(source),Buffer.from(oldBytes));
+    const migration=run('migrate-project','--input',source,'--output',migrated);assert.equal(migration.status,0,migration.stderr);
+    assert.deepEqual(await readFile(source),Buffer.from(oldBytes));
+    const migratedBytes=await readFile(migrated),baseline=(await decodeProject(migratedBytes)).workspace;
+    const preview=run('preview','--input',migrated,'--operations',ops);assert.equal(preview.status,0,preview.stderr);
     const token=JSON.parse(preview.stdout).reconnectPreviews[0].previewSha256;
     await writeFile(ops,JSON.stringify([{...operation,expectedPreviewSha256:token}]));
-    const applied=run('apply','--input',source,'--operations',ops,'--output',target);assert.equal(applied.status,0,applied.stderr);
+    const applied=run('apply','--input',migrated,'--operations',ops,'--output',target);assert.equal(applied.status,0,applied.stderr);
     const history=JSON.parse(applied.stdout).history;assert.equal(history.format,'mailuo-relation-reconnect-history');
     const child=spawnSync(process.execPath,['--input-type=module','-e',
       "import {readFile} from 'node:fs/promises';import {decodeProject} from './dist/project-files/src/index.js';const p=await decodeProject(await readFile(process.argv[1]));process.stdout.write(JSON.stringify(p.workspace));",target],{encoding:'utf8'});
     assert.equal(child.status,0,child.stderr);const reopened=JSON.parse(child.stdout);
-    assert.equal(reopened.relations[1].roles.recipient[0],'person:c');assert.deepEqual(reopened.sources,before.sources);
+    assert.equal(reopened.relations[1].roles.recipient[0],'person:c');assert.deepEqual(reopened.sources,baseline.sources);
     const undo=join(temp,'undo.json');await writeFile(undo,JSON.stringify([{type:'relation.branch.restore',direction:'undo',history}]));
     const restore=run('apply','--input',target,'--operations',undo,'--output',restored);assert.equal(restore.status,0,restore.stderr);
-    assert.deepEqual((await decodeProject(await readFile(restored))).workspace,before);
-    assert.deepEqual(await readFile(source),Buffer.from(oldBytes));
+    assert.deepEqual((await decodeProject(await readFile(restored))).workspace,baseline);
+    assert.deepEqual(await readFile(source),Buffer.from(oldBytes));assert.deepEqual(await readFile(migrated),migratedBytes);
   }finally{await cleanup(temp);}
 });
 

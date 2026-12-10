@@ -106,7 +106,7 @@ test('unified V3 copy retains layer depth, incomplete relation, citations and un
   assert.deepEqual((await decodePackArchiveV3(await encodePackArchiveV3(after))).raw,after);
   const undone=await commands.restoreWorkspaceSelectionCopy(after,result.history,'undo');assert.deepEqual(undone,before);
   assert.deepEqual(await commands.restoreWorkspaceSelectionCopy(undone,result.history,'redo'),after);
-  const changed=structuredClone(before);changed.views[0].authoredDisplay.layers[0].visible=false;
+  const changed=structuredClone(before);changed.views[0].authoredDisplay.layers[0].name='changed layer';
   await assert.rejects(commands.commitWorkspaceSelectionCopy(changed,plan),/stale|changed/i);
   assert.deepEqual(before,original);
 });

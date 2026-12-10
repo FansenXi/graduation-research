@@ -1,5 +1,5 @@
 import type {AuthoredDisplayConfig} from '../../core-model/src/index.js';
-import {authoredTransitionDuplicateIds,parseAuthoredDisplay} from './authored-display.js';
+import {authoredNavigationEvidence,authoredTransitionDuplicateIds,parseAuthoredDisplay,type AuthoredNavigationEvidence} from './authored-display.js';
 import type {CrossLayerRelationQuery} from './cross-layer-relation-candidates.js';
 
 /** The input graph must come from the same caller-owned workspace snapshot as config. */
@@ -16,6 +16,8 @@ export interface AuthoredLayerNavigationCandidate {
   nodeDisplayId:string;entityId:string;layerId:string;visible:boolean;
   /** Explicit transition IDs that connect the current focus to this display. */
   mappingIds:string[];
+  /** Historical relations between the two endpoint records, for context only; never navigation qualification. */
+  evidence?:AuthoredNavigationEvidence[];
 }
 export interface AuthoredLayerMappingIssue {kind:'transition';transitionId:string;reason:string;}
 export type AuthoredLayerNavigationIssue=AuthoredLayerMappingIssue;
@@ -74,7 +76,13 @@ export function resolveAuthoredLayerNavigation(input:AuthoredLayerNavigationInpu
     if(source.layerId===other.layerId){bad('transition-same-layer');continue;}
     const sourceRecord=input.graph.records.get(source.entityId),otherRecord=input.graph.records.get(other.entityId);
     if(!sourceRecord||sourceRecord.id!==source.entityId||!otherRecord||otherRecord.id!==other.entityId){bad('record-missing');continue;}
-    if(other.layerId===input.targetLayerId)group(other).mappingIds.push(route.id);
+    if(other.layerId!==input.targetLayerId)continue;
+    const target=group(other);
+    target.mappingIds.push(route.id);
+    if(!target.evidence){
+      const evidence=authoredNavigationEvidence(input,source.entityId,other.entityId);
+      if(evidence.length)target.evidence=evidence;
+    }
   }
   const candidates=[...groups.values()];
   if(!candidates.length)return {kind:'unmapped',reason:'no-valid-candidates',candidates,issues};

@@ -45,6 +45,24 @@ export interface SelectedLayerCopyPreview {
 function graphBaseline(graph:GraphSnapshot){return {revision:graph.revision,records:[...graph.records.values()],
   relations:[...graph.relations.values()],sources:[...graph.sources.values()]};}
 
+// Layer visibility is view presentation state, not copy content: hiding or showing a
+// layer after preview must not invalidate a copy whose selected identities are unchanged.
+function copyBaselineView(view:ViewDefinition):ViewDefinition{
+  const display=(view as unknown as {authoredDisplay?:Record<string,unknown>}).authoredDisplay;
+  const layers=display?.layers;
+  if(!display||!Array.isArray(layers))return view;
+  return {...view,authoredDisplay:{...display,layers:layers.map(layer=>({...(layer as Record<string,unknown>),visible:true}))}};
+}
+
+/** Normalize presentation-only layer visibility so a stale check cannot reject a copy for it. */
+export function copyBaselineWorkspace<T>(workspace:T):T{
+  const copy=structuredClone(workspace) as unknown as {views?:unknown};
+  if(!Array.isArray(copy.views))return copy as T;
+  copy.views=copy.views.map(view=>view&&typeof view==='object'
+    ? copyBaselineView(view as ViewDefinition):view);
+  return copy as T;
+}
+
 /** Preview copying selected layer content within the same workspace. */
 export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
   input:SelectedLayerCopyInput,createId:CopyIdFactory,options:SelectedLayerCopyOptions={}):SelectedLayerCopyPreview {
@@ -111,12 +129,24 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
     'edge-style-rule':new Set(styles?.edge?.rules?.map(item=>item.id)),
   };
   const branchScopes=new Map<string,Set<string>>();
+  const styleBranchScopes=new Map<string,Set<string>>((styles?.edge?.displays??[]).map(entry=>[entry.displayId,
+    new Set((entry.branches??[]).map(branch=>branch.branchId))]));
+  const liveBranches=new Set(config.relationDisplays.flatMap(item=>item.branches.map(branch=>branch.id)));
+  const styleOnlyBranches=new Set([...styleBranchScopes.values()].flatMap(ids=>[...ids]).filter(id=>!liveBranches.has(id)));
   const nextId=(kind:CopyIdKind,original:string,displayId?:string)=>{
-    let occupied=used[kind];
-    if(kind==='branch'&&displayId){occupied=branchScopes.get(displayId)??new Set<string>();branchScopes.set(displayId,occupied);}
+    let scoped:Set<string>|undefined;
+    if(kind==='branch'&&displayId){
+      scoped=branchScopes.get(displayId);
+      if(!scoped){scoped=new Set(styleBranchScopes.get(displayId));branchScopes.set(displayId,scoped);}
+    }
     const value=createId(kind,original,displayId?{displayId}:undefined);
-    if(typeof value!=='string'||!value.trim()||occupied.has(value))throw Error(`invalid or duplicate ${kind} ID`);
-    occupied.add(value);return value;
+    // Branch identity is display-scoped. A style entry may name a branch before the
+    // copied display exists, so seed the display's scope with those style-only IDs;
+    // branch IDs in other displays are a different identity scope.
+    const occupied=kind==='branch'?scoped:used[kind];
+    if(typeof value!=='string'||!value.trim()||occupied?.has(value)||(kind==='branch'&&styleOnlyBranches.has(value)))
+      throw Error(`invalid or duplicate ${kind} ID`);
+    used[kind].add(value);scoped?.add(value);return value;
   };
   const newNodes:AuthoredViewNodeDisplay[]=[],nodes:SelectedLayerCopyPreview['nodes']=[],nodeMap=new Map<string,string>();
   const conflicts:SelectedLayerCopyConflict[]=[];
@@ -269,8 +299,21 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
         })};
     })};
   const operations=conflicts.length?[]:[...graphOperations,{type:'view.edit' as const,viewId:view.id,operations:viewOperations}];
-  const baseline=structuredClone({view,graph:graphBaseline(graph),citations:input.citations});
+  const baseline=structuredClone({view:copyBaselineView(view),graph:graphBaseline(graph),citations:input.citations});
   return {nodes,relations,excludedRelationDisplayIds,conflicts,canCommit:!conflicts.length,styleEffects,operations,baseline};
+}
+
+function preserveLayerVisibility<T extends {type:string;key?:string;value?:unknown}>(operations:T[],view:ViewDefinition):T[]{
+  const current=(view as unknown as {authoredDisplay?:{layers?:Array<Record<string,unknown>>}}).authoredDisplay?.layers??[];
+  return operations.map(operation=>{
+    if(operation.type!=='view.setting'||operation.key!==AUTHORED_DISPLAY_KEY)return operation;
+    const value=operation.value as {layers?:Array<Record<string,unknown>>}|undefined;
+    if(!value||!Array.isArray(value.layers))return operation;
+    return {...operation,value:{...value,layers:value.layers.map(layer=>{
+      const existing=current.find(item=>item.id===layer.id);
+      return existing?{...layer,visible:existing.visible}:layer;
+    })}};
+  });
 }
 
 /** Stage an already-previewed copy only if graph, view and citations still match that preview. */
@@ -278,14 +321,14 @@ export function stageSelectedLayerCopy(current:WorkspaceEditor,currentView:ViewE
   options:{authoredLayerDepth?:'v3'}={}){
   if(!plan.canCommit||plan.conflicts.length||!plan.operations.length)throw Error('copy preview has unresolved conflicts');
   const beforeGraph=current.snapshot,beforeView=currentView.view;
-  if(!sameValue(graphBaseline(beforeGraph),plan.baseline.graph)||!sameValue(beforeView,plan.baseline.view)||!sameValue(citations,plan.baseline.citations))
+  if(!sameValue(graphBaseline(beforeGraph),plan.baseline.graph)||!sameValue(copyBaselineView(beforeView),plan.baseline.view)||!sameValue(citations,plan.baseline.citations))
     throw Error('copy preview is stale: graph, view or citations changed');
   const editor=WorkspaceEditor.restoreSession(current.exportSession()),viewEditor=ViewEditor.restoreSession(currentView.exportSession());
   const graphOperations=plan.operations.filter((op):op is EditOperation=>op.type!=='view.edit');
   const viewOperations=plan.operations.filter((op):op is Extract<SelectedLayerCopyPreview['operations'][number],{type:'view.edit'}>=>op.type==='view.edit');
   if(viewOperations.length!==1||viewOperations[0]!.viewId!==beforeView.id)throw Error('copy plan has an invalid view');
   if(graphOperations.length)editor.transact(graphOperations);
-  viewEditor.transact(viewOperations[0]!.operations,editor.snapshot,options);
+  viewEditor.transact(preserveLayerVisibility(viewOperations[0]!.operations,beforeView),editor.snapshot,options);
   const historyEntry:CoordinatedLayerHistoryEntry|undefined=graphOperations.length?{
     beforeGraphRevision:beforeGraph.revision,afterGraphRevision:editor.snapshot.revision,viewId:beforeView.id,beforeView,afterView:viewEditor.view,
   }:undefined;

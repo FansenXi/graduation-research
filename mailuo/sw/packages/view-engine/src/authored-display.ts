@@ -1,4 +1,5 @@
-import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
+import {declaredSourceIds} from '../../core-model/src/source-references.js';
+import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,FieldDefinition,GraphSnapshot,RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
 
 export const AUTHORED_DISPLAY_KEY='authoredDisplay';
 export const AUTHORED_DISPLAY_FORMAT='mailuo-authored-display';
@@ -239,6 +240,42 @@ function relationRoleIssue(roles:Record<string,string[]>,branch:AuthoredRelation
   return count===0?'participant-removed':count>1?'ambiguous-participant':undefined;
 }
 
+/** Historical evidence carried beside a navigation result; it never grants navigation eligibility. */
+export interface AuthoredNavigationEvidence {
+  relationId:string;relationTypeId:string;
+  sourceIds:string[];
+  citationState:'available'|'unavailable';
+  citations:{id:string;status:string;sourceId?:string}[];
+}
+export interface AuthoredNavigationEvidenceInput {
+  graph:{relations:ReadonlyMap<string,RelationEntity>;sources:ReadonlyMap<string,unknown>};
+  schema:{getRelationType(id:string):{fields?:readonly FieldDefinition[]}|undefined};
+  citationIndex?:readonly unknown[];
+}
+const evidenceSourceIds=(fields:Record<string,unknown>|undefined,type:{fields?:readonly FieldDefinition[]}|undefined)=>
+  declaredSourceIds(fields??{},type?.fields??[]);
+/** Relations whose explicit participants contain both entities, read from the supplied graph revision. */
+export function authoredNavigationEvidence(input:AuthoredNavigationEvidenceInput,fromEntityId:string,toEntityId:string):AuthoredNavigationEvidence[]{
+  const evidence:AuthoredNavigationEvidence[]=[];
+  for(const relation of input.graph.relations.values()){
+    const participants=new Set(Object.values(relation.roles??{}).flat().filter((id):id is string=>typeof id==='string'));
+    if(!participants.has(fromEntityId)||!participants.has(toEntityId))continue;
+    const citations=(input.citationIndex??[]).map(item=>item&&typeof item==='object'&&!Array.isArray(item)
+      ? item as Record<string,unknown>:undefined).filter((citation):citation is Record<string,unknown>=>{
+        const target=citation?.target;
+        return !!target&&typeof target==='object'&&!Array.isArray(target)&&
+          (target as Record<string,unknown>).kind==='relation'&&(target as Record<string,unknown>).id===relation.id;
+      }).map(citation=>{
+        const locator=citation.locator&&typeof citation.locator==='object'&&!Array.isArray(citation.locator)
+          ? citation.locator as Record<string,unknown>:undefined;
+        return {id:typeof citation.id==='string'?citation.id:'',status:typeof citation.status==='string'?citation.status:'unknown',
+          ...(typeof locator?.sourceId==='string'?{sourceId:locator.sourceId}:{})};
+      }).sort((a,b)=>a.id.localeCompare(b.id));
+    evidence.push({relationId:relation.id,relationTypeId:relation.typeId,
+      sourceIds:evidenceSourceIds(relation.fields,input.schema.getRelationType(relation.typeId)),citationState:input.citationIndex===undefined?'unavailable':'available',citations});
+  }
+  return evidence.sort((a,b)=>a.relationId.localeCompare(b.relationId));
+}
 const issueKey=(issue:AuthoredDisplayIssue)=>JSON.stringify([issue.kind,issue.reason,issue.nodeDisplayId??null,
   issue.displayId??null,issue.branchId??null,issue.layerId??null,issue.entityId??null,issue.relationId??null,
   issue.role??null,issue.participantId??null,issue.transitionId??null,issue.transitionSide??null]);

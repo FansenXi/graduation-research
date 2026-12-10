@@ -58,6 +58,51 @@ function citationSources(citation:Record<string,unknown>):string[]{
   return [...new Set([citation.locator,citation.originalLocator,...(Array.isArray(citation.history)?citation.history:[])]
     .flatMap(locator=>object(locator)&&text(locator.sourceId)?[locator.sourceId]:[]))];
 }
+const relationDisplayKeys=new Set(['id','relationId','layerId','branches']);
+const relationBranchKeys=new Set(['id','role','nodeDisplayId','participantId']);
+const edgeDisplayKeys=new Set(['displayId','style','branches']);
+const edgeBranchKeys=new Set(['branchId','style']);
+const edgeStyleKeys=new Set(['line','widthPx','color','lightness','opacity','name','direction','roleLabels']);
+const widthMappingKeys=new Set(['fieldId','domain','rangePx','fallback']);
+/**
+ * Deleting a relation display also drops its authored edge style block. Unknown
+ * extension data inside either object would be destroyed by that removal, so it
+ * must be surfaced as a blocker instead of silently discarded.
+ */
+function opaqueRemovedRelationData(styles:unknown,selected:readonly object[]):string[]{
+  const paths:string[]=[],unknown=(value:Record<string,unknown>,allowed:ReadonlySet<string>,path:string)=>{
+    for(const key of Object.keys(value))if(!allowed.has(key))paths.push(`${path}.${key}`);
+  };
+  for(const display of selected.map(item=>item as Record<string,unknown>)){
+    unknown(display,relationDisplayKeys,`relationDisplay ${display.id}`);
+    for(const [index,branch] of (Array.isArray(display.branches)?display.branches:[]).entries()){
+      if(!object(branch))continue;
+      unknown(branch,relationBranchKeys,`relationDisplay ${display.id}.branches[${index}]`);
+    }
+  }
+  const edge=object(styles)&&object(styles.edge)?styles.edge:undefined;
+  const displays=Array.isArray(edge?.displays)?edge.displays:[];
+  const ids=new Set(selected.map(item=>(item as Record<string,unknown>).id));
+  for(const [index,display] of displays.entries()){
+    if(!object(display)||!ids.has(display.displayId))continue;
+    const path=`authoredStyles.edge.displays[${index}]`;
+    unknown(display,edgeDisplayKeys,path);
+    if(object(display.style)){
+      unknown(display.style,edgeStyleKeys,`${path}.style`);
+      if(object(display.style.widthPx))unknown(display.style.widthPx,widthMappingKeys,`${path}.style.widthPx`);
+    }
+    for(const [branchIndex,branch] of (Array.isArray(display.branches)?display.branches:[]).entries()){
+      if(!object(branch))continue;
+      const branchPath=`${path}.branches[${branchIndex}]`;
+      unknown(branch,edgeBranchKeys,branchPath);
+      if(object(branch.style)){
+        unknown(branch.style,edgeStyleKeys,`${branchPath}.style`);
+        if(object(branch.style.widthPx))unknown(branch.style.widthPx,widthMappingKeys,`${branchPath}.style.widthPx`);
+      }
+    }
+  }
+  return paths;
+}
 
 /** Preview removes only authored displays of the selected relation in this one view and layer. */
 export async function previewRelationLayerDeletion(input:unknown,operation:RelationLayerDeletionOperation):Promise<RelationLayerDeletionPreview>{
@@ -113,6 +158,9 @@ export async function previewRelationLayerDeletion(input:unknown,operation:Relat
   candidate.views=candidate.views.map(item=>item.id===view.id?viewEditor.view:item);
   const structural=planStructuralViewChange(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,view.id);
   for(const message of structural.blockers)plan.blockers.push({kind:'opaque-resource',message,resource:message});
+  const removedOpaque=opaqueRemovedRelationData((view as unknown as Record<string,unknown>).authoredStyles,selectedDisplays);
+  for(const path of removedOpaque)plan.blockers.push({kind:'opaque-resource',
+    message:`removing this relation would discard unknown data at ${path}`,resource:path});
   const branchIds=new Set(plan.branches.map(item=>item.branchId));
   const scopedIds=new Map([[view.id,new Set([...displayIds,...branchIds])]]);
   for(const resource of opaqueDeletionReferences(raw as unknown as Record<string,unknown>,candidate as unknown as Record<string,unknown>,

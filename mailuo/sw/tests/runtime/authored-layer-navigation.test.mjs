@@ -262,6 +262,24 @@ test('T-DUP-05 an ordinary relation without a transition still cannot become nav
   assert.deepEqual(views.authoredReadingRoutes({...input(s,'node:a','layer:works')}),[]);
 });
 
+test('T-SOURCE-01 explicit transitions carry source-aware historical context in both directions',()=>{
+  const s=setup(),relationsBefore=clone([...s.graph.relations.values()]),citationsBefore=clone(s.workspace.citations);
+  addTransition(s,'transition:a-x','node:a','node:x');
+  const forward=views.resolveAuthoredLayerNavigation({...input(s,'node:a','layer:works'),citationIndex:citationsBefore});
+  assert.equal(forward.kind,'target');
+  assert.deepEqual(forward.target.mappingIds,['transition:a-x']);
+  assert.deepEqual(forward.target.evidence,[{relationId:'relation:ax',relationTypeId:'authorship',sourceIds:['source:records'],
+    citationState:'available',citations:[{id:'cite:ax',status:'verified',sourceId:'source:records'}]}]);
+  const reverse=views.resolveAuthoredLayerNavigation({...input(s,'node:x','layer:people'),citationIndex:citationsBefore});
+  assert.equal(reverse.kind,'target');assert.equal(reverse.target.nodeDisplayId,'node:a');
+  assert.deepEqual(reverse.target.mappingIds,['transition:a-x']);
+  assert.deepEqual(reverse.target.evidence,forward.target.evidence,'reverse focus reads the same explicit endpoint pair');
+  assert.deepEqual([...s.graph.relations.values()],relationsBefore,'navigation never edits historical relations');
+  assert.deepEqual(s.workspace.citations,citationsBefore,'navigation never edits citations');
+  const unknown=views.resolveAuthoredLayerNavigation(input(s,'node:a','layer:works'));
+  assert.equal(unknown.target.evidence[0].citationState,'unavailable');
+});
+
 test('invalidated, missing and same-layer explicit mappings are reported without silent repair',()=>{
   const s=setup();
   addTransition(s,'transition:a-x','node:a','node:x');

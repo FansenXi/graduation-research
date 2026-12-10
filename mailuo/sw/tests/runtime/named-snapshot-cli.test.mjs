@@ -72,23 +72,24 @@ try{
   assert.equal(unknown.status,1,JSON.stringify(unknown));assert.match(unknown.error,forbidden);assert.equal(await exists(futureOutput),false);
   const init=join(temp,'refused-store');
   const denied=run(edit,'store','init','--store',init,'--workspace',input);
-  assert.equal(denied.status,1,JSON.stringify(denied));assert.match(denied.error,forbidden);assert.equal(await exists(init),false);
+  assert.equal(denied.status,1,JSON.stringify(denied));assert.match(denied.error,/named snapshot.*browser|history store requires a current 0\.5\.3 workspace/);assert.equal(await exists(init),false);
   // A pre-existing store stays readable and previewable, but no new generation
   // may be published through edits or checkpoint metadata.
   const store=join(temp,'existing-store');await mkdir(store);
   await writeFile(join(store,'0000000000000000.json'),JSON.stringify({format:'mailuo-local-store',version:1,revision:0,workspace:snapshot}));
-  assert.equal(run(edit,'store','show','--store',store).workspace.mailuoLocalSnapshot.sha256,extension.sha256);
-  assert.equal(run(edit,'store','preview','--store',store,'--expect-revision','0','--operations',ops).status,0);
+  const shown=run(edit,'store','show','--store',store);
+  assert.equal(shown.status,1,JSON.stringify(shown));assert.match(shown.error,/incompatible history store/);
+  const legacyPreview=run(edit,'store','preview','--store',store,'--expect-revision','0','--operations',ops);
+  assert.equal(legacyPreview.status,1,JSON.stringify(legacyPreview));assert.match(legacyPreview.error,/incompatible history store/);
   for(const action of [
     ['apply','--operations',ops],['checkpoint','--name','checkpoint'],
   ]){
     const result=run(edit,'store',action[0],'--store',store,'--expect-revision','0','--request-id','test',...action.slice(1));
-    assert.equal(result.status,1,JSON.stringify(result));assert.match(result.error,forbidden);
+    assert.equal(result.status,1,JSON.stringify(result));assert.match(result.error,/incompatible history store|named snapshot.*browser/);
     assert.equal(await exists(join(store,'0000000000000001.json')),false);
   }
-  // Legacy stores can contain a current snapshot but point to an earlier,
-  // ordinary checkpoint. Restoring it must not publish a new generation from
-  // the protected current snapshot, even though the target has no marker.
+  // Legacy stores are refused as incompatible before any restore path runs;
+  // the files must remain byte-for-byte unchanged.
   const mixed=join(temp,'legacy-mixed-store');await mkdir(mixed);
   const gen0=join(mixed,'0000000000000000.json'),gen1=join(mixed,'0000000000000001.json');
   const bytes0=Buffer.from(JSON.stringify({format:'mailuo-local-store',version:1,revision:0,workspace}));
@@ -96,9 +97,9 @@ try{
     checkpoints:[{name:'before snapshot',revision:0}]}));
   await writeFile(gen0,bytes0);await writeFile(gen1,bytes1);
   const restorePreview=run(edit,'store','preview-restore','--store',mixed,'--expect-revision','1','--name','before snapshot');
-  assert.equal(restorePreview.status,0,JSON.stringify(restorePreview));
+  assert.equal(restorePreview.status,1,JSON.stringify(restorePreview));assert.match(restorePreview.error,/incompatible history store/);
   const restore=run(edit,'store','restore','--store',mixed,'--expect-revision','1','--request-id','restore','--name','before snapshot');
-  assert.equal(restore.status,1,JSON.stringify(restore));assert.match(restore.error,forbidden);
+  assert.equal(restore.status,1,JSON.stringify(restore));assert.match(restore.error,/incompatible history store/);
   assert.equal(await exists(join(mixed,'0000000000000002.json')),false);
   assert.deepEqual(await readFile(gen0),bytes0);assert.deepEqual(await readFile(gen1),bytes1);
   // A reserved key belonging to a different extension is still opaque V2 data.

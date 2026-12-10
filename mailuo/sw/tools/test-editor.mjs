@@ -1,7 +1,8 @@
 import {spawn, spawnSync} from 'node:child_process';
-import {readdirSync} from 'node:fs';
+import {mkdtempSync, readdirSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 // These baseline files are required even if one is accidentally removed.
@@ -72,8 +73,16 @@ async function main() {
   const testFiles = editorFiles(readdirSync(new URL('../tests/runtime/', import.meta.url)));
   console.log(`Excluded from this gate: ${excludedRuntimeTests.join(', ')} (run separately with test:performance).`);
   console.log(`Running ${testFiles.length} editor runtime test files...`);
+  // Archive tests require fresh evidence directories and use exclusive file creation,
+  // so the gate owns isolated temp directories instead of developer environment state.
+  const evidenceRoot = mkdtempSync(join(tmpdir(), 'mailuo-editor-evidence-'));
   const child = spawn(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=1', ...testFiles], {
     cwd: root,
+    env: {
+      ...process.env,
+      MAILUO_ARCHIVE_FIX_EVIDENCE: join(evidenceRoot, 'archive-entry-metadata'),
+      MAILUO_ARCHIVE_EVIDENCE: join(evidenceRoot, 'archive-limits'),
+    },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   child.stdout.setEncoding('utf8');
@@ -92,6 +101,8 @@ async function main() {
   else console.log(`Editor gate: ${summary.pass} passed, ${summary.fail} failed, ${summary.cancelled} cancelled, ${summary.skipped} skipped, ${summary.todo} TODO.`);
   if (result === 2) console.error('Editor gate incomplete: skipped and TODO tests are not passes.');
   else if (result === 1) console.error('Editor gate failed.');
+  if (result === 0) rmSync(evidenceRoot, {recursive: true, force: true});
+  else console.error(`Archive evidence retained at ${evidenceRoot}`);
   return result;
 }
 

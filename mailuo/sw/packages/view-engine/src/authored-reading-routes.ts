@@ -1,5 +1,5 @@
 import type {AuthoredLayer,AuthoredViewNodeDisplay} from '../../core-model/src/index.js';
-import {authoredTransitionDuplicateIds,resolveAuthoredTransitionDirection} from './authored-display.js';
+import {authoredNavigationEvidence,authoredTransitionDuplicateIds,resolveAuthoredTransitionDirection,type AuthoredNavigationEvidence} from './authored-display.js';
 import type {CrossLayerRelationQuery} from './cross-layer-relation-candidates.js';
 
 export interface AuthoredReadingRoute {
@@ -9,6 +9,8 @@ export interface AuthoredReadingRoute {
   direction:'enter'|'exit';
   /** Explicit layer transition IDs that produced this reading destination. */
   mappingIds:string[];
+  /** Historical relations between the two records, shown as context; they never create the route. */
+  evidence?:AuthoredNavigationEvidence[];
 }
 
 /**
@@ -29,7 +31,8 @@ export function authoredReadingRoutes(input:CrossLayerRelationQuery):AuthoredRea
     if(existing)return existing;
     const layer=layers.get(node.layerId);
     if(!layer||node.layerId===source.layerId)return;
-    const route={node,layer,direction,mappingIds:[]};
+    const evidence=authoredNavigationEvidence(input,source.entityId,node.entityId);
+    const route={node,layer,direction,mappingIds:[],...(evidence.length?{evidence}:{})};
     routes.set(node.id,route);
     return route;
   };

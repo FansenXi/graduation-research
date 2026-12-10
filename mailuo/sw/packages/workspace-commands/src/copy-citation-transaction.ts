@@ -1,7 +1,7 @@
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {decodeWorkspaceVersioned,type PortablePackV2,type PortablePackV3} from '../../package-io/src/index.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,ViewEditor} from '../../view-engine/src/index.js';
-import {planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdKind,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from './copy-selection.js';
+import {copyBaselineWorkspace,planSelectedLayerCopy,stageSelectedLayerCopy,type CopyIdKind,type SelectedLayerCopyInput,type SelectedLayerCopyPreview} from './copy-selection.js';
 import {sameValue} from './value-equality.js';
 import {sourceReferenceIssues} from '../../core-model/src/source-references.js';
 import {createIdentityReservations,type AllocatedIdentityKind} from './identity-reservations.js';
@@ -150,7 +150,7 @@ async function buildCopyPlan(workspace:VersionedCopyWorkspace,request:CitationPr
   requireJson(workspace);requireJson(request,'copy request');
   if(!sameValue(workspace,capturedWorkspace)||!sameValue(request,capturedRequest))throw Error('copy preview is stale: input changed');
   const plan:CitationPreservingCopyPlan=structuredClone({format:'mailuo-citation-preserving-copy',version:2,
-    request:capturedRequest,baseline:decoded.raw,allocations,
+    request:capturedRequest,baseline:copyBaselineWorkspace(decoded.raw),allocations,
     nodes:graphPlan.nodes,relations:graphPlan.relations,citations,excludedRelationDisplayIds:graphPlan.excludedRelationDisplayIds,
     styleEffects:graphPlan.styleEffects,
     conflicts,canCommit:!conflicts.length&&graphPlan.canCommit});
@@ -166,7 +166,7 @@ export async function planWorkspaceSelectionCopy(workspace:VersionedCopyWorkspac
 async function verifyPlan(workspace:VersionedCopyWorkspace,plan:CitationPreservingCopyPlan,allowV1Plan=false){
   if(!plan||plan.format!=='mailuo-citation-preserving-copy'||(plan.version!==2&&!(allowV1Plan&&plan.version===1))||!Array.isArray(plan.allocations))
     throw Error('invalid copy preview');
-  if(!sameValue(workspace,plan.baseline))throw Error('copy preview is stale: workspace changed');
+  if(!sameValue(copyBaselineWorkspace(workspace),plan.baseline))throw Error('copy preview is stale: workspace changed');
   let index=0;
   const replay:CitationCopyIdFactory=(kind,originalId)=>{
     const allocation=plan.allocations[index++];

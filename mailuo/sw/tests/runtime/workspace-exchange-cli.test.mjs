@@ -138,7 +138,7 @@ try{
     fixture[entity==='record'?'records':'relations'][0].fields[field]=missing;
     const input=join(temp,`${entity}-${refType}.json`),output=join(temp,`${entity}-${refType}.out`),bytes=Buffer.from(JSON.stringify(fixture));
     await writeFile(input,bytes);const failure=run('convert','--input',input,'--to','archive','--output',output);
-    assert.match(failure.error,/dangling (reference|source)/);assert.equal(await exists(output),false);assert.deepEqual(await readFile(input),bytes);
+    assert.match(failure.error,/找不到来源|dangling (reference|source)/);assert.equal(await exists(output),false);assert.deepEqual(await readFile(input),bytes);
   }
   // 引文资源（sourceVersions / citations）属于 V2 已知资源：workspace JSON、ZIP2、分片目录 0.6.0 均须无损往返。
   const cited=structuredClone(workspace);

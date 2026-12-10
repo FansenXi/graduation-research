@@ -55,17 +55,6 @@ export class ViewEditor {
   private current:ViewDefinition;private past:ViewDefinition[]=[];private future:ViewDefinition[]=[];
   readonly history:ViewRevision[]=[];private revision=0;
   constructor(view:ViewDefinition){this.current=copy(view);this.validate(this.current);}
-  /**
-   * Planning-only replay: create an isolated editor, apply the operations before the first move,
-   * and return the resulting ViewDefinition. The caller's live editor and history are never
-   * touched, and the enclosing transact() remains authoritative for final domain diagnosis.
-   */
-  static replayPrefixForPlanning(view:ViewDefinition,ops:ViewOp[],graph?:AuthoredDisplayGraph,
-    options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}):ViewDefinition{
-    const planning=new ViewEditor(view);
-    if(ops.length)planning.apply(ops,graph,options,false);
-    return planning.view;
-  }
   private validate(view:ViewDefinition){
     if(typeof view?.id!=='string'||!view.id.trim()||!view.positions||typeof view.positions!=='object'||Array.isArray(view.positions))throw Error('invalid view');
     for(const [id,p] of Object.entries(view.positions))if(!id||!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))throw Error(`invalid position ${id}`);
@@ -79,7 +68,7 @@ export class ViewEditor {
   transact(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}){
     this.apply(ops,graph,options,true);
   }
-  private apply(ops:ViewOp[],graph:AuthoredDisplayGraph|undefined,
+  protected apply(ops:ViewOp[],graph:AuthoredDisplayGraph|undefined,
     options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean},diagnose:boolean){
     if(!ops.length)throw Error('empty view transaction');
     assertViewEditOperationOrder(ops);

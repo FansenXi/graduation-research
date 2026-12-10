@@ -128,6 +128,27 @@ test('a changed target style invalidates the preview without partial copying',as
   assert.deepEqual(changed,snapshot);
 });
 
+test('layer visibility changes do not invalidate a copy while real content changes still do',async()=>{
+  const before=sample(),plan=await commands.planWorkspaceSelectionCopy(before,request,ids());
+  const toggled=structuredClone(before);
+  toggled.views[0].authoredDisplay.layers.forEach(layer=>{layer.visible=!layer.visible;});
+  const committed=await commands.commitWorkspaceSelectionCopy(toggled,plan);
+  const copied=committed.workspace.views[0].authoredDisplay.nodeDisplays
+    .filter(node=>node.id.startsWith('copy:node-display:'));
+  assert.deepEqual(copied.map(node=>node.layerId).sort(),['layer:target','layer:target']);
+  const undone=await commands.restoreWorkspaceSelectionCopy(committed.workspace,committed.history,'undo');
+  assert.deepEqual(undone.views[0].authoredDisplay.layers.map(layer=>layer.visible),
+    toggled.views[0].authoredDisplay.layers.map(layer=>layer.visible));
+  assert.equal(undone.views[0].authoredDisplay.nodeDisplays.some(node=>node.id.startsWith('copy:node-display:')),false);
+  const redone=await commands.restoreWorkspaceSelectionCopy(undone,committed.history,'redo');
+  assert.equal(redone.views[0].authoredDisplay.nodeDisplays.filter(node=>node.id.startsWith('copy:node-display:')).length,2);
+  const changed=structuredClone(toggled);
+  changed.views[0].authoredDisplay.nodeDisplays.find(node=>node.id==='node:a:letters').entityId='person:c';
+  const snapshot=structuredClone(changed);
+  await assert.rejects(commands.commitWorkspaceSelectionCopy(changed,plan),/stale|changed/i);
+  assert.deepEqual(changed,snapshot);
+});
+
 test('legacy graph-and-view staging preserves styles and undoes them in one coordinated step',async()=>{
   const before=sample();before.citations=[];
   const decoded=await decodeWorkspaceV2(JSON.stringify(before)),view=decoded.views[0];
@@ -148,7 +169,7 @@ test('a serialized copy history from before style previews can still be undone a
   const req={...request,targets:[{sourceLayerId:'layer:letters',newLayer:{id:'layer:new',name:'新层',visible:true}}]};
   const committed=await commands.commitWorkspaceSelectionCopy(before,
     await commands.planWorkspaceSelectionCopy(before,req,ids()));
-  const oldHistory=JSON.parse(JSON.stringify(committed.history));delete oldHistory.plan.styleEffects;
+  const oldHistory=JSON.parse(JSON.stringify(committed.history));oldHistory.plan.version=1;delete oldHistory.plan.styleEffects;
   const undone=await commands.restoreWorkspaceSelectionCopy(committed.workspace,oldHistory,'undo');
   assert.deepEqual(undone,before);
   const redone=await commands.restoreWorkspaceSelectionCopy(undone,oldHistory,'redo');
@@ -199,7 +220,24 @@ test('new display, relation display and branch IDs cannot adopt stale style refe
   }
 });
 
-test('a new layer ID cannot adopt a stale layer default or layer-specific rule',async()=>{
+test('style-only branch IDs are reserved in every display scope without making live branches global',async()=>{
+  const reserved=sample();
+  reserved.views[0].authoredStyles.edge.displays[0].branches.push(
+    {branchId:'copy:branch:1',style:{color:'#ff0000'}},{branchId:'copy:branch:2',style:{color:'#00ff00'}});
+  const snapshot=structuredClone(reserved);
+  await assert.rejects(commands.planWorkspaceSelectionCopy(reserved,request,ids()),/duplicate branch ID/i);
+  assert.deepEqual(reserved,snapshot);
+
+  const clean=sample();
+  let calls=0;
+  const live=(kind,old)=>{calls+=1;return kind==='branch'?old:`copy:${kind}:${calls}`;};
+  const plan=await commands.planWorkspaceSelectionCopy(clean,request,live);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
+  const copied=plan.relations[0].newRelationId;
+  assert.ok(copied);
+});
+
+test('new layer ID cannot adopt a stale layer default or layer-specific rule',async()=>{
   for(const change of [
     w=>w.views[0].authoredStyles.node.layers.push({layerId:'layer:copy',style:{fill:'#ff0000'}}),
     w=>w.views[0].authoredStyles.edge.rules.push({id:'orphan-rule',priority:9,match:{layerId:'layer:copy'},style:{opacity:0.9}}),

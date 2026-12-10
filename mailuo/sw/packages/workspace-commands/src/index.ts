@@ -2,6 +2,7 @@ import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../..
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_STYLES_KEY,AUTHORED_DISPLAY_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,assertViewEditOperationOrder,inspectAuthoredStyles,isViewMoveOperation,planNodeDisplayMoves,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMoveConflict,type NodeDisplayMoveOp,type NodeDisplayMovePreview,type NodeDisplayMoveRelationSummary,type NodeDisplayMoveTransitionEffect,type ViewOp} from '../../view-engine/src/index.js';
+import {replayPrefixForPlanning} from '../../view-engine/src/planning.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
@@ -764,7 +765,7 @@ function authoredViewBeforeFirstMove(target:ViewEditor,operations:readonly ViewO
   if(firstMove<=0)return target.view;
   // The enclosing transaction diagnoses the complete final state; replaying domain diagnosis at
   // this intermediate point would reject a setting that the following moves can still repair.
-  return ViewEditor.replayPrefixForPlanning(target.view,operations.slice(0,firstMove),graph,options);
+  return replayPrefixForPlanning(target.view,operations.slice(0,firstMove),graph,options);
 }
 
 function workspaceViewEditPreview(viewId:string,sources:readonly ViewEditMoveSource[],plan:ReturnType<typeof planNodeDisplayMoves>):WorkspaceViewEditPreview{
