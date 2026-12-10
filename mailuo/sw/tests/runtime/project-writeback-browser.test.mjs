@@ -114,6 +114,7 @@ try{
 }
 
 async function verifyNamedSnapshot(page,sourceFile){
+  const pageErrors=[];page.on('pageerror',error=>pageErrors.push(error.message));
   await page.goto(origin);
   await page.locator('input[type=file][accept=".mlproj"]').setInputFiles({name:'已保存.mlproj',mimeType:'application/zip',buffer:sourceFile});
   await page.waitForURL(/project-session=/);
@@ -127,9 +128,17 @@ async function verifyNamedSnapshot(page,sourceFile){
   assert.equal(response.status(),200);
   const checkpoint=await response.json();
   assert.equal(checkpoint.name,name);assert.ok(checkpoint.id);assert.equal(checkpoint.revision,0);
+  // The accessible name includes revision/time metadata; locate the snapshot by its semantic prefix.
+  const exportButton=menu.getByRole('button',{name:new RegExp('^导出快照 '+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+' ·')});
+  try{await exportButton.waitFor({timeout:10000});}
+  catch(error){console.error(JSON.stringify({menu:await menu.innerText(),pageErrors,url:page.url()}));throw error;}
+  assert.equal(await exportButton.count(),1,'one named snapshot export button');
+  const exportLabel=await exportButton.getAttribute('aria-label');
   const downloadEvent=page.waitForEvent('download');
-  await menu.getByRole('button',{name:'导出快照 '+name,exact:true}).click();
-  const download=await downloadEvent;
+  await exportButton.click();
+  let download;
+  try{download=await downloadEvent;}
+  catch(error){console.error(JSON.stringify({exportLabel,pageErrors,url:page.url()}));throw error;}
   const bytes=await readFile(await download.path()),saved=await decodeProject(bytes);
   assert.equal(saved.manifest.name,name);assert.deepEqual(saved.workspace,modified);
   for(const resource of base.manifest.resources.filter(item=>item.kind!=='workspace'))
@@ -153,7 +162,7 @@ async function verifyNamedSnapshot(page,sourceFile){
   assert.match(await error.innerText(),/project resource checksum mismatch/);
   assert.equal(await link.count(),0);assert.equal(page.url(),sourceUrl);
   const previewEvent=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/checkpoint-preview'));
-  await menu.getByRole('button',{name:'预览恢复 '+name,exact:true}).click();
+  await menu.getByRole('button',{name:new RegExp('^预览快照 '+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+' ·')}).click();
   const previewResponse=await previewEvent,preview=await previewResponse.json();
   assert.equal(previewResponse.status(),200);assert.deepEqual(preview.snapshot,checkpoint);
   assert.deepEqual(preview.changes,[]);

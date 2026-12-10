@@ -4291,22 +4291,9 @@ function App(){
                   if(!options.length)return null;
                   return <div key={direction} role="group" aria-label={direction==='enter'?'深入':'上溯'}>
                     <span aria-hidden="true">{direction==='enter'?'深入':'上溯'}</span>
-                    {options.map(({id,node,label,relations})=><div key={id}>
+                    {options.map(({id,node,label})=><div key={id}>
                       <button type="button" className="zoom-chip"
                         onClick={()=>followLayerRoute(node,direction)}>{label.replace(/^(进入|缩回到) /,'前往 ')}</button>
-                      {relations.map(relation=>{
-                        const summary=referenceText(relation.relation.fields.name)||referenceText(relation.relation.fields.description);
-                        const roles=[...relation.from.branches,...relation.to.branches]
-                          .map(branch=>nameOfRole(relation.relation.id,branch.role)).join('、');
-                        const name=relationName(relation.relation.id);
-                        const branch=relation.from.branches[0];
-                        const renderId=branch?JSON.stringify(['relation-branch',ws!.view.id,relation.relationDisplayId,branch.branchId]):undefined;
-                        return <button type="button" className="zoom-chip"
-                          key={JSON.stringify([relation.relationDisplayId,relation.relation.id])}
-                          onClick={()=>openRelationLine(relation.relation.id,renderId)}>
-                          查看关系：{[name,summary&&summary!==name?summary:undefined,roles].filter(Boolean).join(' · ')}
-                        </button>;
-                      })}
                     </div>)}
                   </div>;
                 })}

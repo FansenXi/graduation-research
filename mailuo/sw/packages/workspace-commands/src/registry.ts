@@ -124,12 +124,12 @@ export const viewCommandRegistry={
     id:viewOperationId,layerId:identifier,recordId:identifier,
     position:{type:'object',required:['x','y'],additionalProperties:false,properties:{x:{type:'number'},y:{type:'number'}}},
   }),
-  'relation-display.add':operation('relation-display.add','Display an existing relation using roles bound to concrete node displays.', ['id','layerId','relationId','branches'],{
+  'relation-display.add':operation('relation-display.add','Display an existing relation inside one layer using roles bound to concrete node displays.', ['id','layerId','relationId','branches'],{
     id:viewOperationId,layerId:identifier,relationId:identifier,
     branches:{type:'array',minItems:1,items:{type:'object',required:['id','role','nodeDisplayId'],additionalProperties:false,
       properties:{id:identifier,role:identifier,nodeDisplayId:identifier}}},
   }),
-  'layer-transition.add':operation('layer-transition.add','Connect two displays of the same record on different layers.', ['id','upperNodeDisplayId','lowerNodeDisplayId'],{
+  'layer-transition.add':operation('layer-transition.add','Connect displays on two different layers as a navigation mapping. The displays may show different records; this does not create a historical relation.', ['id','upperNodeDisplayId','lowerNodeDisplayId'],{
     id:viewOperationId,upperNodeDisplayId:identifier,lowerNodeDisplayId:identifier,
   }),
   'node-displays.position':operation('node-displays.position','Fix or release positions of specific node displays in one layer.', ['layerId','items'],{

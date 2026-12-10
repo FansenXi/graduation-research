@@ -126,7 +126,9 @@ test('opaque references to a removed display or branch block with no partial cha
     w=>{w.views[0].custom={'display:letter:letters':true};},
     w=>{w.views[0].authoredStyles.vendor={branch:'recipient'};},
     w=>{w.views[0].authoredDisplay.relationDisplays[0].vendor={note:'data that would be removed'};},
+    w=>{w.views[0].authoredDisplay.relationDisplays[0].branches[0].vendor={note:'branch data that would be removed'};},
     w=>{w.views[0].authoredStyles.edge.displays[0].style.vendor={note:'data that would be removed'};},
+    w=>{w.views[0].authoredStyles.edge.displays[0].branches[0].style.vendor={note:'branch style data that would be removed'};},
   ]){
     const before=workspace();mutate(before);const snapshot=structuredClone(before);
     const plan=await commands.previewRelationLayerDeletion(before,operation);

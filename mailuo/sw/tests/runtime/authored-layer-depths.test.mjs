@@ -10,8 +10,15 @@ async function setup(){
   const workspace=structuredClone(fixture);
   workspace.views[0].authoredDisplay.layers.push({id:'layer:manuscript',name:'手稿',visible:true});
   const graph=importPack(workspace).editor.snapshot,editor=new ViewEditor(workspace.views[0]);
-  editor.transact([{type:'node-display.move',id:'node:b:letters',targetLayerId:'layer:manuscript',x:240,y:80}],graph);
-  return {graph,view:editor.view,prepared:await prepareAuthoredSpatial({view:editor.view,snapshot:graph})};
+  // P0: a node move may no longer leave an ordinary relation branch in a different layer.
+  // Construct the historical cross-layer shape directly so spatial layout of readable legacy
+  // data stays covered without asking a transaction to introduce the invalid reference.
+  const view=editor.view;
+  const moved=view.authoredDisplay.nodeDisplays.find(display=>display.id==='node:b:letters');
+  moved.layerId='layer:manuscript';
+  moved.position={x:240,y:80};
+  moved.fixed=true;
+  return {graph,view,prepared:await prepareAuthoredSpatial({view,snapshot:graph})};
 }
 const record=(result,id)=>result.projection.nodes.find(node=>node.kind==='record'&&node.nodeDisplayId===id);
 const hub=(result,id)=>result.projection.nodes.find(node=>node.kind==='aggregate'&&node.displayId===id);

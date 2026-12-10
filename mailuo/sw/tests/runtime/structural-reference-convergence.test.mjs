@@ -33,7 +33,7 @@ test('layer removal cleans precisely its style targets and keeps unrelated inval
 });
 
 test('removed transitions are checked across view.setting and node move; unrelated extensions survive',async()=>{
-  const w=fixture(),c=w.views[0].authoredDisplay;c.transitions=[{id:'route:one',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'}];
+  const w=fixture(),c=w.views[0].authoredDisplay;c.relationDisplays=[];c.transitions=[{id:'route:one',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:a:people'}];
   w.views[0].extension={reference:'route:one',other:'unrelated'};
   const expected=structuredClone(w),next={...c,transitions:[]};
   const alternatives=[edit([{type:'view.setting',key:'authoredDisplay',value:next}]),edit([{type:'node-display.move',id:'node:a:letters',targetLayerId:'layer:people',x:1,y:2,expectedEntityId:'person:a',duplicate:'keep-both',removeTransitions:['route:one']}])];

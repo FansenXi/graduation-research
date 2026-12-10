@@ -71,7 +71,7 @@ export function planPreviewReading(input:{
     subjectRenderId:nodeDisplayRenderId(viewId,selected.id),
     targetDisplayIds:targets.map(target=>target.node.id),
     targetRenderIds:new Set(targets.map(target=>nodeDisplayRenderId(viewId,target.node.id))),
-    mappingRenderIds:new Set(targets.filter(target=>target.mappingIds.length&&!target.relations.length)
+    mappingRenderIds:new Set(targets.filter(target=>target.mappingIds.length)
       .map(target=>nodeDisplayRenderId(viewId,target.node.id))),
     revealLayerIds:revealAround(config,layerId,new Set(targets.map(target=>target.layer.id))),
   };

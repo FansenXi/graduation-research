@@ -222,4 +222,16 @@ test('a selection with no internal relation has one view-only undo step',()=>{
   assert.equal(staged.viewEditor.undo(),true);assert.deepEqual(staged.viewEditor.view,fixture.views[0]);
 });
 
-test.todo('clipboard rejects a changed selection without treating layer visibility as a content edit');
+test('clipboard rejects a changed selection without treating layer visibility as a content edit',()=>{
+  const preview=plan(fixture,['node:a:letters','node:b:letters'],[target]);
+  const {editor}=importPack(fixture);
+  const hiddenView=structuredClone(fixture.views[0]);
+  hiddenView.authoredDisplay.layers.find(layer=>layer.id==='layer:letters').visible=false;
+  const staged=commands.stageSelectedLayerCopy(editor,new ViewEditor(hiddenView),preview,[]);
+  assert.equal(staged.viewEditor.view.authoredDisplay.layers.find(layer=>layer.id==='layer:letters').visible,false);
+  assert.equal(staged.editor.snapshot.relations.has('copy:relation:1'),true);
+  const moved=new ViewEditor(structuredClone(hiddenView));
+  moved.transact([{type:'position.set',id:'person:a',x:301,y:202}]);
+  assert.throws(()=>commands.stageSelectedLayerCopy(editor,moved,preview,[]),/stale|changed/i);
+  assert.equal(editor.snapshot.relations.has('copy:relation:1'),false);
+});

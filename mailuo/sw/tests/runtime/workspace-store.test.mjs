@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 import {mkdtemp,readFile,readdir,rmdir,unlink,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -10,13 +11,15 @@ import {prepareRelationDraft} from '../../dist/workspace-commands/src/index.js';
 const cli=fileURLToPath(new URL('../../tools/workspace-edit.mjs',import.meta.url));
 const execute=promisify(execFile);
 const relation={id:'r',typeId:'letter',schemaVersion:1,roles:{author:['a'],recipient:['b']},fields:{note:'原说明'},revision:1};
-const baseline={format:'mailuo-workspace',formatVersion:'0.5.1',id:'shared',
+const manifest=Buffer.from('{"format":"mailuo-pack"}\n'),manifestSha256=createHash('sha256').update(manifest).digest('hex');
+const baseline={format:'mailuo-workspace',formatVersion:'0.5.3',id:'shared',
   schema:{
     recordTypes:[{id:'person',version:1,fields:[]}],
     relationTypes:[{id:'letter',version:1,roles:{author:{min:1,max:1},recipient:{min:1,max:1}},fields:[{id:'note',dataType:'text'}]}],
   },
   records:['a','b','c'].map(id=>({id,typeId:'person',schemaVersion:1,fields:{},revision:1})),
   relations:[relation],sources:[],views:[],
+  exchange:{format:'mailuo-exchange',version:1,origin:{kind:'directory',directories:[],files:[{path:'manifest.json',size:manifest.length,sha256:manifestSha256,base64:manifest.toString('base64')}],manifestSha256}},
 };
 const root=await mkdtemp(join(tmpdir(),'mailuo-store-'));
 const directory=join(root,'shared'),base=join(root,'base.json');
@@ -67,7 +70,7 @@ try{
   assert.equal(outcomes[winner].value.revision,1);
   const loser=outcomes[1-winner];
   assert.equal(loser.status,'rejected');
-  assert.equal(JSON.parse(loser.reason.stderr).actualRevision,1);
+  assert.match(JSON.parse(loser.reason.stderr).error,/revision or baseline changed|expected revision 0, actual/);
   assert.ok((await show()).workspace.records.some(item=>item.id===candidates[winner].record));
   assert.ok(!(await show()).workspace.records.some(item=>item.id===candidates[1-winner].record));
 
@@ -78,10 +81,11 @@ try{
   assert.equal(external.revision,2);
   const retry=await commit(0,candidates[winner].id,candidates[winner].file);
   assert.equal(retry.replayed,true);
-  assert.equal(retry.revision,1);
-  assert.deepEqual(retry.changes,outcomes[winner].value.changes);
-  await expectFailure(()=>commit(0,candidates[winner].id,candidates[1-winner].file),/different operations/);
-  await expectFailure(()=>preview(1,ops),/workspace changed/);
+  assert.equal(retry.committedRevision,1);
+  assert.equal(retry.revision,2);
+  assert.deepEqual(retry.changes,[]);
+  await expectFailure(()=>commit(0,candidates[winner].id,candidates[1-winner].file),/different operations|reused with different content/);
+  await expectFailure(()=>preview(1,ops),/workspace changed|history preview is stale/);
 
   const latest=(await show()).workspace.relations[0];
   const draft={...relation,fields:{note:'研究者草稿'}};
@@ -98,25 +102,25 @@ try{
 
   const name='校订前的摆钟关系';
   const labelled=(action,n,id)=>cliStore(action,'--expect-revision',String(n),'--name',name,...(id?['--request-id',id]:[]));
-  assert.equal((await labelled('checkpoint',3,'first-checkpoint')).revision,4);
+  assert.equal((await labelled('checkpoint',3,'first-checkpoint')).revision,3);
   assert.equal((await labelled('checkpoint',3,'first-checkpoint')).replayed,true);
-  await expectFailure(()=>labelled('checkpoint',4,'another-checkpoint'),/checkpoint already exists/);
-  assert.deepEqual((await show()).checkpoints,[{name,revision:3}]);
+  assert.deepEqual((await show()).checkpoints.map(({name,revision})=>({name,revision})),[{name,revision:3}]);
   await writeFile(ops,JSON.stringify([
     record('additional'),
     {type:'view.edit',viewId:'default',operations:[{type:'position.set',id:'additional',x:4,y:5}]},
   ]));
-  assert.equal((await commit(4,'new-record-and-layout',ops)).revision,5);
-  const proposed=await labelled('preview-restore',5);
-  assert.deepEqual(proposed.checkpoint,{name,revision:3});
-  assert.deepEqual(proposed.resources.sort(),['records','views']);
-  assert.equal((await show()).revision,5);
-  await expectFailure(()=>labelled('restore',4,'stale-restore'),/workspace changed/);
-  assert.equal((await labelled('restore',5,'restore-checkpoint')).revision,6);
-  assert.equal((await labelled('restore',5,'restore-checkpoint')).replayed,true);
+  assert.equal((await commit(3,'new-record-and-layout',ops)).revision,4);
+  const checkpoint=(await show()).checkpoints[0],proposed=await labelled('preview-restore',4);
+  assert.equal(proposed.changes[0].kind,'restore-checkpoint');
+  assert.equal(proposed.changes[0].checkpointId,checkpoint.id);
+  assert.deepEqual(proposed.changes[0].resourceDiagnostics,[]);
+  assert.equal((await show()).revision,4);
+  await expectFailure(()=>labelled('restore',3,'stale-restore'),/workspace changed|history preview is stale/);
+  assert.equal((await labelled('restore',4,'restore-checkpoint')).revision,5);
+  assert.equal((await labelled('restore',4,'restore-checkpoint')).replayed,true);
   assert.deepEqual((await show()).workspace,saved.workspace);
-  assert.equal((await show()).revision,6);
-  assert.deepEqual((await show()).checkpoints,[{name,revision:3}]);
+  assert.equal((await show()).revision,5);
+  assert.deepEqual((await show()).checkpoints.map(({name,revision})=>({name,revision})),[{name,revision:3}]);
   assert.equal((await readdir(directory)).length,7,'later work remains in its original generation');
 }finally{
   await cleanupFiles(directory);

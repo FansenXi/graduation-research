@@ -1,8 +1,8 @@
 import type {AuthoredDisplayConfig} from '../../core-model/src/index.js';
-import {parseAuthoredDisplay} from './authored-display.js';
-import {queryCrossLayerRelationCandidates,type CrossLayerRelationCandidate,type CrossLayerRelationIssue,type CrossLayerRelationQuery} from './cross-layer-relation-candidates.js';
+import {authoredNavigationEvidence,authoredTransitionDuplicateIds,parseAuthoredDisplay,type AuthoredNavigationEvidence} from './authored-display.js';
+import type {CrossLayerRelationQuery} from './cross-layer-relation-candidates.js';
 
-/** The input graph, schema and evidence must come from the same caller-owned workspace snapshot. */
+/** The input graph must come from the same caller-owned workspace snapshot as config. */
 export interface AuthoredLayerNavigationInput extends CrossLayerRelationQuery {
   targetLayerId:string;
   /** Recorded creation ordinals for node displays, not IDs, layer order or array positions. */
@@ -14,10 +14,13 @@ export interface AuthoredLayerNavigationInput extends CrossLayerRelationQuery {
 }
 export interface AuthoredLayerNavigationCandidate {
   nodeDisplayId:string;entityId:string;layerId:string;visible:boolean;
-  mappingIds:string[];relations:CrossLayerRelationCandidate[];
+  /** Explicit transition IDs that connect the current focus to this display. */
+  mappingIds:string[];
+  /** Historical relations between the two endpoint records, for context only; never navigation qualification. */
+  evidence?:AuthoredNavigationEvidence[];
 }
 export interface AuthoredLayerMappingIssue {kind:'transition';transitionId:string;reason:string;}
-export type AuthoredLayerNavigationIssue=CrossLayerRelationIssue|AuthoredLayerMappingIssue;
+export type AuthoredLayerNavigationIssue=AuthoredLayerMappingIssue;
 interface CandidateSet {candidates:AuthoredLayerNavigationCandidate[];issues:AuthoredLayerNavigationIssue[];}
 export type AuthoredLayerNavigationResult=
   |(CandidateSet&{kind:'target';target:AuthoredLayerNavigationCandidate;reason:'preferred'|'only-candidate'|'creation-order'})
@@ -28,11 +31,11 @@ export type AuthoredEditingLayerSwitchPlan=AuthoredLayerNavigationResult|{kind:'
   {kind:'current-layer';nodeDisplayId:string}|{kind:'origin';reason:'no-linked-display'};
 
 /**
- * Resolve another layer from the current display, using only explicit mappings
- * or valid branches of an existing relation. No camera position, layer order,
- * semantic direction or entry history is used. Multiple old candidates without
- * recorded creation order remain explicit instead of receiving fabricated order.
- * Hidden destinations stay annotated; this function never reveals a layer.
+ * Resolve another layer from the current display, using only explicit layer transitions.
+ * Ordinary relation displays, camera position, layer order, record identity and entry history
+ * never create a navigation candidate. Multiple old candidates without recorded creation order
+ * remain explicit instead of receiving fabricated order. Hidden destinations stay annotated;
+ * this function never reveals a layer.
  */
 export function resolveAuthoredLayerNavigation(input:AuthoredLayerNavigationInput):AuthoredLayerNavigationResult {
   const config=parseAuthoredDisplay(input.config);
@@ -44,8 +47,7 @@ export function resolveAuthoredLayerNavigation(input:AuthoredLayerNavigationInpu
     throw Error('invalidatedTransitionIds must be a set');
   if(input.preferredTargetId!==undefined&&(typeof input.preferredTargetId!=='string'||!input.preferredTargetId.trim()))
     throw Error('preferredTargetId must be a non-empty ID');
-  const relationResult=queryCrossLayerRelationCandidates({...input,config});
-  const issues:AuthoredLayerNavigationIssue[]=[...relationResult.issues],groups=new Map<string,AuthoredLayerNavigationCandidate>();
+  const issues:AuthoredLayerNavigationIssue[]=[],groups=new Map<string,AuthoredLayerNavigationCandidate>();
   const nodes=new Map(config.nodeDisplays.map(node=>[node.id,node])),layers=new Map(config.layers.map(layer=>[layer.id,layer]));
   const source=nodes.get(input.nodeDisplayId);
   const visible=(node:{id:string;layerId:string})=>{
@@ -55,27 +57,32 @@ export function resolveAuthoredLayerNavigation(input:AuthoredLayerNavigationInpu
   };
   const group=(node:{id:string;entityId:string;layerId:string})=>{
     let value=groups.get(node.id);
-    if(!value){value={nodeDisplayId:node.id,entityId:node.entityId,layerId:node.layerId,visible:visible(node),mappingIds:[],relations:[]};groups.set(node.id,value);}
+    if(!value){value={nodeDisplayId:node.id,entityId:node.entityId,layerId:node.layerId,visible:visible(node),mappingIds:[]};groups.set(node.id,value);}
     return value;
   };
+  // The only navigation source is the author's explicit transition list. A relation display that
+  // happens to span two layers is a diagnosis item, never a navigation candidate.
+  const duplicateTransitions=authoredTransitionDuplicateIds(config);
   for(const route of config.transitions??[]){
     const otherId=route.upperNodeDisplayId===input.nodeDisplayId?route.lowerNodeDisplayId:
       route.lowerNodeDisplayId===input.nodeDisplayId?route.upperNodeDisplayId:undefined;
     if(!otherId)continue;
     const bad=(reason:string)=>issues.push({kind:'transition',transitionId:route.id,reason});
+    if(duplicateTransitions.has(route.id)){bad('transition-duplicate');continue;}
     if(input.invalidatedTransitionIds?.has(route.id)){bad('requires-reattachment');continue;}
     const other=nodes.get(otherId);
     if(!source||!other){bad('node-display-missing');continue;}
     if(!layers.has(source.layerId)||!layers.has(other.layerId)){bad('layer-missing');continue;}
+    if(source.layerId===other.layerId){bad('transition-same-layer');continue;}
     const sourceRecord=input.graph.records.get(source.entityId),otherRecord=input.graph.records.get(other.entityId);
     if(!sourceRecord||sourceRecord.id!==source.entityId||!otherRecord||otherRecord.id!==other.entityId){bad('record-missing');continue;}
-    if(source.layerId===other.layerId){bad('transition-same-layer');continue;}
-    if(other.layerId===input.targetLayerId)group(other).mappingIds.push(route.id);
-  }
-  for(const relation of relationResult.candidates){
-    if(relation.to.layerId!==input.targetLayerId)continue;
-    const node=nodes.get(relation.to.nodeDisplayId);
-    if(node)group(node).relations.push(relation);
+    if(other.layerId!==input.targetLayerId)continue;
+    const target=group(other);
+    target.mappingIds.push(route.id);
+    if(!target.evidence){
+      const evidence=authoredNavigationEvidence(input,source.entityId,other.entityId);
+      if(evidence.length)target.evidence=evidence;
+    }
   }
   const candidates=[...groups.values()];
   if(!candidates.length)return {kind:'unmapped',reason:'no-valid-candidates',candidates,issues};

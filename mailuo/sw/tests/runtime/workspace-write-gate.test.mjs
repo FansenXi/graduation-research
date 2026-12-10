@@ -30,11 +30,17 @@ const controls=fs.readFileSync(path.join(ui,'ProjectFileControls.tsx'),'utf8'),a
 const component=ts.createSourceFile('controls.tsx',controls,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),calls=new Set();
 function collect(node){if(ts.isCallExpression(node)&&ts.isPropertyAccessExpression(node.expression)&&node.expression.expression.getText(component)==='service')calls.add(node.expression.name.text);ts.forEachChild(node,collect);}
 collect(component);
-for(const method of ['open','save','download','downloadNew','downloadRecovery','downloadBackup'])assert.ok(calls.has(method),`file controls must call service.${method}`);
+for(const method of ['open','save','download','downloadBackup'])assert.ok(calls.has(method),`file controls must call service.${method}`);
 assert.match(app,/<ProjectFileControls\s+service=\{projectService\}/);
 assert.match(app,/projectService\.edit\(action\)/);
 assert.match(app,/projectService\.activateHistory\(\)/);
 const source=fs.readFileSync(path.join(ui,'project-service.ts'),'utf8');
-for(const field of ['file','history','cleanRevision','host'])assert.match(source,new RegExp(`#${field}\\b`));
+for(const field of ['remote','fileGeneration','backup','mutation'])assert.match(source,new RegExp(`#${field}\\b`));
 assert.ok(!/\b(stage|replaceWorkspace)\s*\(/.test(source.replace(/file\.stage\(/g,'')),'service must not expose snapshot staging');
+assert.match(source,/async download\(choice:ProjectChoice,filename:string\)/);
+assert.match(source,/async downloadBackup\(filename:string\)/);
+assert.match(source,/async restoreCheckpoint\(preview:ProjectCheckpointPreview\)/);
+assert.match(source,/checkpoint-restore/);
+assert.match(source,/readProjectBackup\(/);
+assert.ok(!/\bdownloadNew\b|\bdownloadRecovery\b/.test(source),'service must not keep retired recovery download paths');
 console.log(`PASS UI write boundary: ${files.length} UI modules, project file and history calls, private service ownership`);

@@ -16,7 +16,7 @@ const object=(value:unknown):value is JsonObject=>value!==null&&typeof value==='
 
 export interface VersionedWorkspaceBatchResult {
   workspace:Record<string,unknown>;changes:unknown[];blocked?:boolean;
-  movePreviews?:unknown[];deletionPreviews?:unknown[];structuralPreviews?:unknown[];relationDeletionPreviews?:unknown[];reconnectPreviews?:unknown[];history?:unknown;
+  movePreviews?:unknown[];viewEditPreviews?:unknown[];deletionPreviews?:unknown[];structuralPreviews?:unknown[];relationDeletionPreviews?:unknown[];reconnectPreviews?:unknown[];history?:unknown;
   fusionPreviews?:unknown[];
 }
 

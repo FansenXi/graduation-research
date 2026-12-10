@@ -1,4 +1,5 @@
-import type {AuthoredDisplayConfig,AuthoredRelationBranch,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
+import {declaredSourceIds} from '../../core-model/src/source-references.js';
+import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranch,FieldDefinition,GraphSnapshot,RelationEntity,ViewDefinition} from '../../core-model/src/index.js';
 
 export const AUTHORED_DISPLAY_KEY='authoredDisplay';
 export const AUTHORED_DISPLAY_FORMAT='mailuo-authored-display';
@@ -8,7 +9,8 @@ export type AuthoredDisplayInspection=
   |{status:'authored';config:AuthoredDisplayConfig};
 export type AuthoredDisplayIssueReason=
   |'layer-missing'|'record-missing'|'relation-missing'|'node-display-missing'|'node-display-mismatch'
-  |'node-layer-missing'|'display-layer-missing'|'role-missing'|'role-invalid'|'participant-removed'|'ambiguous-participant'
+  |'node-layer-missing'|'display-layer-missing'|'relation-display-layer-mismatch'
+  |'role-missing'|'role-invalid'|'participant-removed'|'ambiguous-participant'
   |'transition-same-layer'|'transition-duplicate';
 export interface AuthoredDisplayIssue {
   kind:'node-display'|'relation-display'|'branch'|'transition';
@@ -132,16 +134,43 @@ export function planAuthoredLayerRemoval(config:AuthoredDisplayConfig,layerId:st
     removedNodeDisplays,removedRelationDisplays,removedBranches,removedTransitions};
 }
 
+/**
+ * One direction rule shared by reading routes and authoredLayerDestinations. The transition endpoint
+ * is semantic: starting at the upper display enters the lower layer, starting at the lower display
+ * exits to the upper layer. Layer array order, sort order, screen distance and relation direction
+ * must never decide navigation direction.
+ */
+export function resolveAuthoredTransitionDirection(transition:AuthoredLayerTransition,nodeDisplayId:string):
+  {targetNodeDisplayId:string;direction:'enter'|'exit'}|undefined {
+  if(transition.upperNodeDisplayId===nodeDisplayId)return {targetNodeDisplayId:transition.lowerNodeDisplayId,direction:'enter'};
+  if(transition.lowerNodeDisplayId===nodeDisplayId)return {targetNodeDisplayId:transition.upperNodeDisplayId,direction:'exit'};
+  return undefined;
+}
+
+/** Transition IDs whose unordered endpoint pair also appears on another transition. */
+export function authoredTransitionDuplicateIds(config:AuthoredDisplayConfig):ReadonlySet<string>{
+  const groups=new Map<string,string[]>();
+  for(const route of config.transitions??[]){
+    const pair=JSON.stringify([route.upperNodeDisplayId,route.lowerNodeDisplayId].sort());
+    const ids=groups.get(pair);
+    if(ids)ids.push(route.id);else groups.set(pair,[route.id]);
+  }
+  const duplicates=new Set<string>();
+  for(const ids of groups.values())if(ids.length>1)for(const id of ids)duplicates.add(id);
+  return duplicates;
+}
+
 export function authoredLayerDestinations(config:AuthoredDisplayConfig,nodeDisplayId:string,direction:'enter'|'exit'){
   const nodes=new Map(config.nodeDisplays.map(node=>[node.id,node]));
   const layers=new Map(config.layers.map(layer=>[layer.id,layer]));
   const source=nodes.get(nodeDisplayId);
   if(!source||!layers.has(source.layerId))return [];
-  const [from,to]=direction==='enter'?['upperNodeDisplayId','lowerNodeDisplayId'] as const:['lowerNodeDisplayId','upperNodeDisplayId'] as const;
-  const seen=new Set<string>();
+  const seen=new Set<string>(),duplicates=authoredTransitionDuplicateIds(config);
   return (config.transitions??[]).flatMap(route=>{
-    if(route[from]!==nodeDisplayId)return [];
-    const node=nodes.get(route[to]);
+    if(duplicates.has(route.id))return [];
+    const resolved=resolveAuthoredTransitionDirection(route,nodeDisplayId);
+    if(!resolved||resolved.direction!==direction)return [];
+    const node=nodes.get(resolved.targetNodeDisplayId);
     const layer=node&&layers.get(node.layerId);
     if(!node||!layer||node.layerId===source.layerId||seen.has(node.id))return [];
     seen.add(node.id);
@@ -171,6 +200,10 @@ export function diagnoseAuthoredDisplay(config:AuthoredDisplayConfig,graph?:Auth
       else {
         if(node.entityId!==branch.participantId)issues.push({...reference,reason:'node-display-mismatch',entityId:node.entityId});
         if(!layers.has(node.layerId))issues.push({...reference,reason:'node-layer-missing',layerId:node.layerId});
+        // A branch may only display a node in the layer that owns the relation display. The
+        // actual node layer is reported so the offending endpoint can be located.
+        if(node.layerId!==display.layerId)
+          issues.push({...reference,reason:'relation-display-layer-mismatch',layerId:node.layerId});
       }
       if(graph&&!graph.records.has(branch.participantId))issues.push({...reference,reason:'record-missing'});
       if(graph&&!relation)issues.push({...reference,reason:'relation-missing'});
@@ -179,16 +212,22 @@ export function diagnoseAuthoredDisplay(config:AuthoredDisplayConfig,graph?:Auth
       if(roleIssue)issues.push({...reference,reason:roleIssue});
     }
   }
-  const seenTransitions=new Set<string>();
+  const duplicateTransitions=authoredTransitionDuplicateIds(config);
   for(const route of config.transitions??[]){
     const upper=nodes.get(route.upperNodeDisplayId),lower=nodes.get(route.lowerNodeDisplayId);
     const reference={kind:'transition' as const,transitionId:route.id};
     if(!upper)issues.push({...reference,reason:'node-display-missing',transitionSide:'upper',nodeDisplayId:route.upperNodeDisplayId});
     if(!lower)issues.push({...reference,reason:'node-display-missing',transitionSide:'lower',nodeDisplayId:route.lowerNodeDisplayId});
-    if(upper&&lower&&upper.layerId===lower.layerId)issues.push({...reference,reason:'transition-same-layer',layerId:upper.layerId});
-    const pair=JSON.stringify([route.upperNodeDisplayId,route.lowerNodeDisplayId]);
-    if(seenTransitions.has(pair))issues.push({...reference,reason:'transition-duplicate'});
-    seenTransitions.add(pair);
+    // Both existing endpoints must still reference a real layer. Showing different records is
+    // allowed; only unresolved layers and a shared layer invalidate an explicit navigation mapping.
+    if(upper&&!layers.has(upper.layerId))
+      issues.push({...reference,reason:'node-layer-missing',transitionSide:'upper',nodeDisplayId:upper.id,layerId:upper.layerId});
+    if(lower&&!layers.has(lower.layerId))
+      issues.push({...reference,reason:'node-layer-missing',transitionSide:'lower',nodeDisplayId:lower.id,layerId:lower.layerId});
+    if(upper&&lower&&layers.has(upper.layerId)&&layers.has(lower.layerId)&&upper.layerId===lower.layerId)
+      issues.push({...reference,reason:'transition-same-layer',layerId:upper.layerId});
+    // Endpoint pairs are unordered: a navigation mapping exists in at most one direction.
+    if(duplicateTransitions.has(route.id))issues.push({...reference,reason:'transition-duplicate'});
   }
   return issues;
 }
@@ -201,6 +240,42 @@ function relationRoleIssue(roles:Record<string,string[]>,branch:AuthoredRelation
   return count===0?'participant-removed':count>1?'ambiguous-participant':undefined;
 }
 
+/** Historical evidence carried beside a navigation result; it never grants navigation eligibility. */
+export interface AuthoredNavigationEvidence {
+  relationId:string;relationTypeId:string;
+  sourceIds:string[];
+  citationState:'available'|'unavailable';
+  citations:{id:string;status:string;sourceId?:string}[];
+}
+export interface AuthoredNavigationEvidenceInput {
+  graph:{relations:ReadonlyMap<string,RelationEntity>;sources:ReadonlyMap<string,unknown>};
+  schema:{getRelationType(id:string):{fields?:readonly FieldDefinition[]}|undefined};
+  citationIndex?:readonly unknown[];
+}
+const evidenceSourceIds=(fields:Record<string,unknown>|undefined,type:{fields?:readonly FieldDefinition[]}|undefined)=>
+  declaredSourceIds(fields??{},type?.fields??[]);
+/** Relations whose explicit participants contain both entities, read from the supplied graph revision. */
+export function authoredNavigationEvidence(input:AuthoredNavigationEvidenceInput,fromEntityId:string,toEntityId:string):AuthoredNavigationEvidence[]{
+  const evidence:AuthoredNavigationEvidence[]=[];
+  for(const relation of input.graph.relations.values()){
+    const participants=new Set(Object.values(relation.roles??{}).flat().filter((id):id is string=>typeof id==='string'));
+    if(!participants.has(fromEntityId)||!participants.has(toEntityId))continue;
+    const citations=(input.citationIndex??[]).map(item=>item&&typeof item==='object'&&!Array.isArray(item)
+      ? item as Record<string,unknown>:undefined).filter((citation):citation is Record<string,unknown>=>{
+        const target=citation?.target;
+        return !!target&&typeof target==='object'&&!Array.isArray(target)&&
+          (target as Record<string,unknown>).kind==='relation'&&(target as Record<string,unknown>).id===relation.id;
+      }).map(citation=>{
+        const locator=citation.locator&&typeof citation.locator==='object'&&!Array.isArray(citation.locator)
+          ? citation.locator as Record<string,unknown>:undefined;
+        return {id:typeof citation.id==='string'?citation.id:'',status:typeof citation.status==='string'?citation.status:'unknown',
+          ...(typeof locator?.sourceId==='string'?{sourceId:locator.sourceId}:{})};
+      }).sort((a,b)=>a.id.localeCompare(b.id));
+    evidence.push({relationId:relation.id,relationTypeId:relation.typeId,
+      sourceIds:evidenceSourceIds(relation.fields,input.schema.getRelationType(relation.typeId)),citationState:input.citationIndex===undefined?'unavailable':'available',citations});
+  }
+  return evidence.sort((a,b)=>a.relationId.localeCompare(b.relationId));
+}
 const issueKey=(issue:AuthoredDisplayIssue)=>JSON.stringify([issue.kind,issue.reason,issue.nodeDisplayId??null,
   issue.displayId??null,issue.branchId??null,issue.layerId??null,issue.entityId??null,issue.relationId??null,
   issue.role??null,issue.participantId??null,issue.transitionId??null,issue.transitionSide??null]);

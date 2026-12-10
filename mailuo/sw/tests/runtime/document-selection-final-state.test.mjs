@@ -50,46 +50,41 @@ test('copy identifies a relation by selected display branches after its endpoint
 });
 
 test('a relation copied from a different layer inherits the actual target layer and keeps explicit styles',async()=>{
- const w=sample(),config=w.views[0].authoredDisplay;for(const id of ['node:a:letters','node:b:letters'])config.nodeDisplays.find(n=>n.id===id).layerId='layer:people';
+ const w=sample(),config=w.views[0].authoredDisplay;
  w.views[0].authoredStyles.edge.layers=[{layerId:'layer:letters',style:{widthPx:2}},{layerId:'layer:people',style:{widthPx:4}},{layerId:'layer:third',style:{widthPx:8}}];
  const before=(await decodeWorkspaceV3(JSON.stringify(w))).editor.snapshot,styles=prepareAuthoredStyles(w.views[0],before);assert.equal(styles.status,'ready');assert.deepEqual(styles.resolveEdge({displayId:'display:letter:letters',branchId:'author'}).style,{widthPx:2,color:'#abcdef',line:'dashed'});
  const base={viewId:'view:layers',selectedNodeDisplayIds:['node:a:letters','node:b:letters'],recordLabels:{'person:a':'甲','person:b':'乙'}};
- for(const [target,width] of [[{sourceLayerId:'layer:people',existingLayerId:'layer:third'},8],[{sourceLayerId:'layer:people',newLayer:{id:'layer:new',name:'新 C',visible:true,mailuoLayerDepth:{format:'mailuo-authored-layer-depth',version:1,depth:-8}}},4]]){
+ for(const [target,width] of [[{sourceLayerId:'layer:letters',existingLayerId:'layer:third'},8],[{sourceLayerId:'layer:letters',newLayer:{id:'layer:new',name:'新 C',visible:true,mailuoLayerDepth:{format:'mailuo-authored-layer-depth',version:1,depth:-8}}},2]]){
    const plan=await planWorkspaceSelectionCopy(w,{...base,targets:[target]},allocate());assert.equal(plan.canCommit,true);const after=(await commitWorkspaceSelectionCopy(w,plan)).workspace,decoded=await decodeWorkspaceV3(JSON.stringify(after)),resolved=prepareAuthoredStyles(after.views[0],decoded.editor.snapshot),display=after.views[0].authoredDisplay.relationDisplays.find(d=>d.id===plan.relations[0].newDisplayId);assert.equal(resolved.status,'ready');
    assert.deepEqual(resolved.resolveEdge({displayId:display.id,branchId:display.branches[2].id}).style,{widthPx:width,color:'#abcdef',line:'dashed'});assert.deepEqual(resolved.resolveEdge({displayId:'display:letter:letters',branchId:'author'}).style,{widthPx:2,color:'#abcdef',line:'dashed'});assert.deepEqual(after.citations.find(c=>c.target.id===plan.relations[0].newRelationId).locator,w.citations[0].locator);
  }
 });
 
-test('copied relation spanning target layers requires an explicit eligible destination',async()=>{
- const w=sample(),nodes=w.views[0].authoredDisplay.nodeDisplays;nodes.find(n=>n.id==='node:a:letters').layerId='layer:people';nodes.find(n=>n.id==='node:b:letters').layerId='layer:third';await decodeWorkspaceV3(JSON.stringify(w));
+test('a copied relation whose branches land in different layers is refused instead of rewritten',async()=>{
+ const w=sample(),nodes=w.views[0].authoredDisplay.nodeDisplays;nodes.find(n=>n.id==='node:a:letters').layerId='layer:people';nodes.find(n=>n.id==='node:b:letters').layerId='layer:third';await decodeWorkspaceV3(JSON.stringify(w));const before=structuredClone(w);
  const request={viewId:'view:layers',selectedNodeDisplayIds:['node:a:letters','node:b:letters'],targets:[{sourceLayerId:'layer:people',existingLayerId:'layer:people'},{sourceLayerId:'layer:third',existingLayerId:'layer:third'}],recordLabels:{'person:a':'甲','person:b':'乙'},resolutions:{'node:a:letters':{kind:'keep-both'},'node:b:letters':{kind:'keep-both'}}};
  const blocked=await planWorkspaceSelectionCopy(w,request,allocate()),conflict=blocked.conflicts.find(c=>c.kind==='relation-target-ambiguous');assert.equal(blocked.canCommit,false);assert.deepEqual(new Set(conflict.targetLayerIds),new Set(['layer:letters','layer:people','layer:third']));
- const chosen=await planWorkspaceSelectionCopy(w,{...request,relationTargetLayers:{[conflict.displayId]:'layer:third'}},allocate());assert.equal(chosen.canCommit,true,JSON.stringify(chosen.conflicts));const copied=await commitWorkspaceSelectionCopy(w,chosen);assert.equal(copied.workspace.views[0].authoredDisplay.relationDisplays.find(d=>d.id===chosen.relations[0].newDisplayId).layerId,'layer:third');
- const independent=await planWorkspaceSelectionCopy(w,{...request,relationTargetLayers:{[conflict.displayId]:'layer:letters'}},allocate());assert.equal(independent.canCommit,true);assert.equal((await commitWorkspaceSelectionCopy(w,independent)).workspace.views[0].authoredDisplay.relationDisplays.find(d=>d.id===independent.relations[0].newDisplayId).layerId,'layer:letters');
+ const chosen=await planWorkspaceSelectionCopy(w,{...request,relationTargetLayers:{[conflict.displayId]:'layer:third'}},allocate());assert.equal(chosen.canCommit,true,JSON.stringify(chosen.conflicts));await assert.rejects(commitWorkspaceSelectionCopy(w,chosen),/relation-display-layer-mismatch|invalid references/);assert.deepEqual(w,before);
+ const independent=await planWorkspaceSelectionCopy(w,{...request,relationTargetLayers:{[conflict.displayId]:'layer:letters'}},allocate());assert.equal(independent.canCommit,true);await assert.rejects(commitWorkspaceSelectionCopy(w,independent),/relation-display-layer-mismatch|invalid references/);assert.deepEqual(w,before);
  await assert.rejects(planWorkspaceSelectionCopy(w,{...request,relationTargetLayers:{[conflict.displayId]:'layer:missing'}},allocate()),/target/i);
 });
 
-test('relation layer mapping is independent of branch layers and preserves inherited and local styles',async()=>{
- const w=sample(),config=w.views[0].authoredDisplay;w.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});
+test('a copied relation keeps all branches and its display in one target layer while preserving styles',async()=>{
+ const w=sample(),config=w.views[0].authoredDisplay;w.records.push({id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}});config.layers.push({id:'layer:g',name:'既有 G',visible:true});
  config.nodeDisplays.push({id:'node:c:letters',entityId:'person:c',layerId:'layer:letters',position:{x:40,y:180}});
  config.nodeDisplays.find(n=>n.id==='node:a:letters').layerId='layer:people';config.nodeDisplays.find(n=>n.id==='node:b:letters').layerId='layer:third';
- w.views[0].authoredStyles.edge.layers=[{layerId:'layer:letters',style:{widthPx:2}},{layerId:'layer:people',style:{widthPx:4}},{layerId:'layer:third',style:{widthPx:6}}];
- w.views[0].authoredStyles.edge.rules=[{id:'rule:original',priority:2,match:{layerId:'layer:letters'},style:{opacity:0.4}}];
+ w.views[0].authoredStyles.edge.layers=[{layerId:'layer:letters',style:{widthPx:2}},{layerId:'layer:people',style:{widthPx:4}},{layerId:'layer:third',style:{widthPx:6}},{layerId:'layer:g',style:{widthPx:8}}];
+ w.views[0].authoredStyles.edge.rules=[{id:'rule:original',priority:2,match:{layerId:'layer:letters'},style:{opacity:0.4}},{id:'rule:g',priority:2,match:{layerId:'layer:g'},style:{opacity:0.8}}];
  const base=structuredClone(w);await decodeWorkspaceV3(JSON.stringify(w));
  const depth=n=>({format:'mailuo-authored-layer-depth',version:1,depth:n});
- const request={viewId:'view:layers',selectedNodeDisplayIds:['node:c:letters','node:a:letters','node:b:letters'],targets:[{sourceLayerId:'layer:letters',newLayer:{id:'layer:f',name:'F',visible:true,mailuoLayerDepth:depth(-5)}},{sourceLayerId:'layer:people',newLayer:{id:'layer:d',name:'D',visible:true,mailuoLayerDepth:depth(-10)}},{sourceLayerId:'layer:third',newLayer:{id:'layer:e',name:'E',visible:true,mailuoLayerDepth:depth(-15)}}],recordLabels:{'person:a':'甲','person:b':'乙','person:c':'丙'}};
+ const request={viewId:'view:layers',selectedNodeDisplayIds:['node:c:letters','node:a:letters','node:b:letters'],targets:[{sourceLayerId:'layer:letters',existingLayerId:'layer:g'},{sourceLayerId:'layer:people',existingLayerId:'layer:g'},{sourceLayerId:'layer:third',existingLayerId:'layer:g'}],recordLabels:{'person:a':'甲','person:b':'乙','person:c':'丙'}};
  const plan=await planWorkspaceSelectionCopy(w,request,allocate());assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));assert.equal(plan.relations.length,1);
  const api=createWorkspaceHistoryApi(),initial=await api.startWorkspaceSession('mapped-layer',w),copied=await history(api,initial,'copy',{kind:'copy-selection',plan}),after=copied.workspace,display=after.views[0].authoredDisplay.relationDisplays.find(d=>d.id===plan.relations[0].newDisplayId);
- assert.equal(display.layerId,'layer:f');const nodes=after.views[0].authoredDisplay.nodeDisplays;assert.deepEqual(display.branches.map(b=>nodes.find(n=>n.id===b.nodeDisplayId).layerId),['layer:d','layer:e','layer:d']);
+ assert.equal(display.layerId,'layer:g');const nodes=after.views[0].authoredDisplay.nodeDisplays;assert.deepEqual(display.branches.map(b=>nodes.find(n=>n.id===b.nodeDisplayId).layerId),['layer:g','layer:g','layer:g']);
  const decoded=await decodeWorkspaceV3(JSON.stringify(after)),styles=prepareAuthoredStyles(after.views[0],decoded.editor.snapshot);assert.equal(styles.status,'ready');const branch=display.branches[2];
- assert.deepEqual(styles.resolveEdge({displayId:display.id,branchId:branch.id}).style,{widthPx:2,opacity:0.4,color:'#abcdef',line:'dashed'});
- assert.deepEqual(after.citations.find(c=>c.target.id===plan.relations[0].newRelationId).locator,w.citations[0].locator);assert.deepEqual(after.views[0].authoredStyles.edge.layers.filter(x=>!['layer:f','layer:d','layer:e'].includes(x.layerId)),w.views[0].authoredStyles.edge.layers);
+ assert.deepEqual(styles.resolveEdge({displayId:display.id,branchId:branch.id}).style,{widthPx:8,opacity:0.8,color:'#abcdef',line:'dashed'});
+ assert.deepEqual(after.citations.find(c=>c.target.id===plan.relations[0].newRelationId).locator,w.citations[0].locator);assert.deepEqual(after.views[0].authoredStyles.edge.layers.filter(x=>x.layerId!=='layer:g'),w.views[0].authoredStyles.edge.layers.filter(x=>x.layerId!=='layer:g'));
  const undone=await history(api,copied,'undo',{kind:'undo'});assert.deepEqual(undone.workspace,base);const redone=await history(api,undone,'redo',{kind:'redo'});assert.deepEqual(redone.workspace,after);
- const existing=structuredClone(base);existing.views[0].authoredDisplay.layers.push({id:'layer:g',name:'既有 G',visible:true});existing.views[0].authoredStyles.edge.layers.push({layerId:'layer:g',style:{widthPx:8}});existing.views[0].authoredStyles.edge.rules.push({id:'rule:g',priority:2,match:{layerId:'layer:g'},style:{opacity:0.8}});
- const existingRequest={...request,targets:[{sourceLayerId:'layer:letters',existingLayerId:'layer:g'},...request.targets.slice(1)]},existingPlan=await planWorkspaceSelectionCopy(existing,existingRequest,allocate());assert.equal(existingPlan.canCommit,true,JSON.stringify(existingPlan.conflicts));
- const existingResult=(await commitWorkspaceSelectionCopy(existing,existingPlan)).workspace,existingDisplay=existingResult.views[0].authoredDisplay.relationDisplays.find(d=>d.id===existingPlan.relations[0].newDisplayId);assert.equal(existingDisplay.layerId,'layer:g');
- const existingDecoded=await decodeWorkspaceV3(JSON.stringify(existingResult)),existingStyles=prepareAuthoredStyles(existingResult.views[0],existingDecoded.editor.snapshot);assert.equal(existingStyles.status,'ready');assert.deepEqual(existingStyles.resolveEdge({displayId:existingDisplay.id,branchId:existingDisplay.branches[2].id}).style,{widthPx:8,opacity:0.8,color:'#abcdef',line:'dashed'});
- assert.deepEqual(existingResult.views[0].authoredStyles.edge.layers,existing.views[0].authoredStyles.edge.layers.concat(existingResult.views[0].authoredStyles.edge.layers.filter(l=>['layer:d','layer:e'].includes(l.layerId))));
 });
 
 test('an explicitly selected existing relation layer keeps the existing-style safety check',async()=>{
@@ -106,25 +101,29 @@ async function cutAndCommit(workspace,ids,targets){const api=createWorkspaceHist
 
 test('each batch node preview reports relation layers from complete original and final states',async()=>{
  const w=sample(),decoded=await decodeWorkspaceV3(JSON.stringify(w)),items=['node:a:letters','node:b:letters'].map((id,i)=>({type:'node-display.move',id,targetLayerId:'layer:people',x:10+i,y:20,duplicate:'keep-both'}));
- for(const order of [items,[...items].reverse()]){const plan=previewNodeDisplayBatchMove(w.views[0],decoded.editor.snapshot,{type:'node-displays.move',items:order});assert.equal(plan.canCommit,true);
-   for(const node of plan.nodes){const effect=node.relations.find(r=>r.displayId==='display:letter:letters');assert.deepEqual(effect.beforeLayerIds,['layer:letters']);assert.deepEqual(effect.afterLayerIds,['layer:people']);}}
+ for(const order of [items,[...items].reverse()]){const plan=previewNodeDisplayBatchMove(w.views[0],decoded.editor.snapshot,{type:'node-displays.move',items:order});
+   // R1: the relation display itself owns the layer, so moving every branch out of it is a
+   // structural conflict even though the final branch arrangement is internally consistent.
+   assert.equal(plan.canCommit,false);
+   for(const node of plan.nodes){const effect=node.relations.find(r=>r.displayId==='display:letter:letters');assert.deepEqual(effect.beforeLayerIds,['layer:letters']);assert.deepEqual(effect.afterLayerIds,['layer:people']);
+     assert.ok(node.conflicts.some(conflict=>conflict.kind==='relation-display-layer-mismatch'&&conflict.displayId==='display:letter:letters'),JSON.stringify(node.conflicts));}}
 });
 
 test('two-display swap preserves a valid transition and is independent of selection order',async()=>{
- const w=sample(),config=w.views[0].authoredDisplay;config.transitions=[{id:'route:swap',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:people'}];const decoded=await decodeWorkspaceV3(JSON.stringify(w));assert.deepEqual(diagnoseAuthoredDisplay(config,decoded.editor.snapshot),[]);
+ const w=sample(),config=w.views[0].authoredDisplay;config.relationDisplays=[];config.transitions=[{id:'route:swap',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:people'}];const decoded=await decodeWorkspaceV3(JSON.stringify(w));assert.deepEqual(diagnoseAuthoredDisplay(config,decoded.editor.snapshot),[]);
  const ids=['node:a:letters','node:b:people'],targets=[{id:ids[0],targetLayerId:'layer:people',x:11,y:12,duplicate:'keep-both'},{id:ids[1],targetLayerId:'layer:letters',x:111,y:112,duplicate:'keep-both'}];
  const forward=await cutAndCommit(w,ids,targets),reverse=await cutAndCommit(w,[...ids].reverse(),[...targets].reverse());assert.deepEqual(forward,reverse);assert.deepEqual(forward.views[0].authoredDisplay.transitions,config.transitions);assert.deepEqual(forward.relations,w.relations);assert.deepEqual(forward.citations,w.citations);assert.deepEqual(forward.views[0].authoredStyles,w.views[0].authoredStyles);
 });
 
 test('three-layer rotation checks the final arrangement independent of order',async()=>{
- const w=sample(),config=w.views[0].authoredDisplay;config.nodeDisplays.push({id:'node:a:third',entityId:'person:a',layerId:'layer:third',position:{x:250,y:50}});config.transitions=[{id:'route:rotate',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:people'}];
+ const w=sample(),config=w.views[0].authoredDisplay;config.nodeDisplays.push({id:'node:a:third',entityId:'person:a',layerId:'layer:third',position:{x:250,y:50}});config.relationDisplays=[];config.transitions=[{id:'route:rotate',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:people'}];
  const decoded=await decodeWorkspaceV3(JSON.stringify(w));assert.deepEqual(diagnoseAuthoredDisplay(config,decoded.editor.snapshot),[]);
  const ids=['node:a:letters','node:b:people','node:a:third'],targets=[{id:ids[0],targetLayerId:'layer:people',x:3,y:4,duplicate:'keep-both'},{id:ids[1],targetLayerId:'layer:third',x:5,y:6},{id:ids[2],targetLayerId:'layer:letters',x:7,y:8}];
  const a=await cutAndCommit(w,ids,targets),b=await cutAndCommit(w,[...ids].reverse(),[...targets].reverse());assert.deepEqual(a,b);const final=await decodeWorkspaceV3(JSON.stringify(a));assert.deepEqual(diagnoseAuthoredDisplay(a.views[0].authoredDisplay,final.editor.snapshot),[]);assert.deepEqual(a.views[0].authoredDisplay.transitions,config.transitions);
 });
 
 test('a transition actually collapsed by the final state needs explicit removal',async()=>{
- const w=sample(),config=w.views[0].authoredDisplay;config.transitions=[{id:'route:collapse',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:people'}];const api=createWorkspaceHistoryApi(),controller=new CutPasteHistoryController(api),session=await api.startWorkspaceSession('collapse',w),ids=['node:a:letters'];
+ const w=sample(),config=w.views[0].authoredDisplay;config.relationDisplays=[];config.transitions=[{id:'route:collapse',upperNodeDisplayId:'node:a:letters',lowerNodeDisplayId:'node:b:people'}];const api=createWorkspaceHistoryApi(),controller=new CutPasteHistoryController(api),session=await api.startWorkspaceSession('collapse',w),ids=['node:a:letters'];
  await controller.cut({sessionKey:'opened',session,projectId:w.id,viewId:'view:layers',displayIds:ids});const base={id:ids[0],targetLayerId:'layer:people',x:1,y:2,duplicate:'keep-both'};
  const blocked=await controller.preview({sessionKey:'opened',session,targets:[base],requestId:'blocked'});assert.equal(blocked.canCommit,false);assert.ok(blocked.conflicts.some(c=>c.kind==='transition-same-layer'));assert.deepEqual(session.workspace,w);
  const accepted=await controller.preview({sessionKey:'opened',session,targets:[{...base,removeTransitions:['route:collapse']}],requestId:'accepted'});assert.equal(accepted.canCommit,true);const moved=(await controller.commit({sessionKey:'opened',session,preview:accepted})).session;assert.deepEqual(moved.workspace.views[0].authoredDisplay.transitions,[]);const undone=await history(api,moved,'undo',{kind:'undo'});assert.deepEqual(undone.workspace,w);

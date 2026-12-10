@@ -1,44 +1,49 @@
 import type {AuthoredLayer,AuthoredViewNodeDisplay} from '../../core-model/src/index.js';
-import {queryCrossLayerRelationCandidates,type CrossLayerRelationCandidate,type CrossLayerRelationQuery} from './cross-layer-relation-candidates.js';
+import {authoredNavigationEvidence,authoredTransitionDuplicateIds,resolveAuthoredTransitionDirection,type AuthoredNavigationEvidence} from './authored-display.js';
+import type {CrossLayerRelationQuery} from './cross-layer-relation-candidates.js';
 
 export interface AuthoredReadingRoute {
   node:AuthoredViewNodeDisplay;
   layer:AuthoredLayer;
+  /** Entering a lower endpoint or exiting to an upper endpoint; never a relation's causal direction. */
   direction:'enter'|'exit';
+  /** Explicit layer transition IDs that produced this reading destination. */
   mappingIds:string[];
-  relations:CrossLayerRelationCandidate[];
+  /** Historical relations between the two records, shown as context; they never create the route. */
+  evidence?:AuthoredNavigationEvidence[];
 }
 
-/** Explicit saved mappings order targets when valid. Otherwise relation-display order is retained. */
+/**
+ * Reading destinations come only from explicit saved layer transitions. A transition's endpoint
+ * decides direction; layer order, ID order, spatial distance and ordinary relations never do. An
+ * ordinary relation display is in-layer history and never supplies a route, so a missing relation
+ * cannot cancel a valid navigation mapping and a present relation cannot invent one.
+ */
 export function authoredReadingRoutes(input:CrossLayerRelationQuery):AuthoredReadingRoute[]{
   const {config,nodeDisplayId}=input;
   const source=config.nodeDisplays.find(node=>node.id===nodeDisplayId);
   if(!source||!input.graph.records.has(source.entityId))return [];
-  const sourceIndex=config.layers.findIndex(layer=>layer.id===source.layerId);
-  if(sourceIndex<0)return [];
-  const relations=queryCrossLayerRelationCandidates(input).candidates;
   const nodes=new Map(config.nodeDisplays.map(node=>[node.id,node]));
+  const layers=new Map(config.layers.map(layer=>[layer.id,layer]));
   const routes=new Map<string,AuthoredReadingRoute>();
-  const group=(node:AuthoredViewNodeDisplay)=>{
-    let route=routes.get(node.id);
-    if(route)return route;
-    const index=config.layers.findIndex(layer=>layer.id===node.layerId);
-    if(index<0||index===sourceIndex)return;
-    route={node,layer:config.layers[index]!,direction:index>sourceIndex?'enter':'exit',mappingIds:[],relations:[]};
+  const group=(node:AuthoredViewNodeDisplay,direction:'enter'|'exit')=>{
+    const existing=routes.get(node.id);
+    if(existing)return existing;
+    const layer=layers.get(node.layerId);
+    if(!layer||node.layerId===source.layerId)return;
+    const evidence=authoredNavigationEvidence(input,source.entityId,node.entityId);
+    const route={node,layer,direction,mappingIds:[],...(evidence.length?{evidence}:{})};
     routes.set(node.id,route);
     return route;
   };
+  const duplicates=authoredTransitionDuplicateIds(config);
   for(const mapping of config.transitions??[]){
-    const otherId=mapping.upperNodeDisplayId===nodeDisplayId?mapping.lowerNodeDisplayId:
-      mapping.lowerNodeDisplayId===nodeDisplayId?mapping.upperNodeDisplayId:undefined;
-    const node=otherId?nodes.get(otherId):undefined;
-    if(!node||!input.graph.records.has(node.entityId))continue;
-    if(node.entityId!==source.entityId&&!relations.some(relation=>relation.to.nodeDisplayId===node.id))continue;
-    group(node)?.mappingIds.push(mapping.id);
-  }
-  for(const relation of relations){
-    const node=nodes.get(relation.to.nodeDisplayId);
-    if(node)group(node)?.relations.push(relation);
+    if(duplicates.has(mapping.id))continue;
+    const resolved=resolveAuthoredTransitionDirection(mapping,nodeDisplayId);
+    if(!resolved)continue;
+    const node=nodes.get(resolved.targetNodeDisplayId);
+    if(!node||node.layerId===source.layerId||!layers.has(node.layerId)||!input.graph.records.has(node.entityId))continue;
+    group(node,resolved.direction)?.mappingIds.push(mapping.id);
   }
   return [...routes.values()];
 }

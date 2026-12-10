@@ -7,16 +7,17 @@ import {tmpdir} from 'node:os';
 import {basename,dirname,join} from 'node:path';
 import {importPack,migrateWorkspaceV2ToV3,decodeWorkspaceV3} from '../../dist/package-io/src/index.js';
 import {projectAuthoredView} from '../../dist/projection-engine/src/index.js';
-import {ViewEditor} from '../../dist/view-engine/src/index.js';
+import {ViewEditor,diagnoseAuthoredDisplay} from '../../dist/view-engine/src/index.js';
 import * as commands from '../../dist/workspace-commands/src/index.js';
 import {createWorkspaceStore,commitWorkspaceStore,readWorkspaceStore} from '../../tools/workspace-store.mjs';
 import {prepareAnyWorkspaceBatch} from '../../tools/workspace-batch.mjs';
 
 const fixture=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 const projectId='project:one',workspaceVersion='0.5.1';
-function setup(){
+function setup({withRelations=true}={}){
   const workspace=structuredClone(fixture);
   workspace.views[0].authoredDisplay.layers.push({id:'layer:manuscript',name:'手稿',visible:true});
+  if(!withRelations) workspace.views[0].authoredDisplay.relationDisplays=[];
   const {editor}=importPack(workspace);
   return {workspace,graph:editor.snapshot,viewEditor:new ViewEditor(workspace.views[0])};
 }
@@ -52,15 +53,10 @@ test('cut only marks the selected instances and cancellation leaves data and his
 });
 
 test('multi-cut previews final relationship effects and stages one undoable transaction',()=>{
-  const s=setup(),clipboard=controller(),before=s.viewEditor.exportSession(),graph=structuredClone(s.graph);
+  const s=setup({withRelations:false}),clipboard=controller(),before=s.viewEditor.exportSession(),graph=structuredClone(s.graph);
   cut(clipboard,s);const plan=preview(clipboard,s);
   assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
-  assert.deepEqual(plan.relations.map(r=>({id:r.relation.id,displayId:r.displayId,
-    before:r.beforeLayerIds,after:r.afterLayerIds,branches:[...r.branchIds].sort()})),[
-    {id:'relation:letter',displayId:'display:letter:letters',before:['layer:letters'],after:['layer:manuscript'],
-      branches:['author','recipient','sender']}]);
-  assert.deepEqual(plan.relations[0].relation.roles,{sender:['person:a'],recipient:['person:b'],author:['person:a']});
-  assert.equal(plan.relations[0].relation.fields.source_id,'source:letter');
+  assert.deepEqual(plan.relations,[],'an isolated cut has no relation display to preview');
   assert.equal(plan.command.type,'view.edit');assert.equal(plan.command.viewId,'view:layers');
   const staged=clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan});
   assert.deepEqual(s.viewEditor.exportSession(),before,'staging must not mutate the live view');
@@ -89,7 +85,7 @@ test('single cut within a layer preserves position metadata and does not affect 
 });
 
 test('moving to another layer retains unknown position metadata',()=>{
-  const s=setup(),original=s.viewEditor.view;
+  const s=setup({withRelations:false}),original=s.viewEditor.view;
   original.authoredDisplay.nodeDisplays.find(n=>n.id==='node:a:letters').position.note={retain:true};
   s.viewEditor=new ViewEditor(original);
   const clipboard=controller();cut(clipboard,s,['node:a:letters']);
@@ -100,27 +96,35 @@ test('moving to another layer retains unknown position metadata',()=>{
   assert.deepEqual(staged.viewEditor.view,expected);
 });
 
-test('a cross-layer cut retains the actual relation branches and projected endpoints',()=>{
-  const s=setup(),clipboard=controller();cut(clipboard,s,['node:a:letters']);
+test('a cross-layer cut is refused instead of rewriting relation branches',()=>{
+  const s=setup(),clipboard=controller(),before=s.viewEditor.exportSession();cut(clipboard,s,['node:a:letters']);
   const plan=preview(clipboard,s,[targets[0]]);
   assert.deepEqual(plan.relations[0].beforeLayerIds,['layer:letters']);
   assert.deepEqual(plan.relations[0].afterLayerIds,['layer:manuscript','layer:letters']);
-  const staged=clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan});
-  const result=projectAuthoredView(staged.viewEditor.view,s.graph);
-  assert.equal(result.status,'authored');
-  const nodes=result.projection.nodes.filter(node=>node.kind==='record');
-  assert.equal(nodes.find(node=>node.nodeDisplayId==='node:a:letters').layerId,'layer:manuscript');
-  assert.equal(nodes.find(node=>node.nodeDisplayId==='node:b:letters').layerId,'layer:letters');
-  const branches=result.projection.edges.filter(edge=>edge.displayId==='display:letter:letters');
-  assert.deepEqual(branches.map(edge=>[edge.branchId,edge.role,edge.participantId,edge.nodeDisplayId]),[
-    ['sender','sender','person:a','node:a:letters'],['recipient','recipient','person:b','node:b:letters'],
-    ['author','author','person:a','node:a:letters']]);
-  assert.equal(s.graph.relations.get('relation:letter').fields.source_id,'source:letter');
-  assert.deepEqual(staged.viewEditor.view.authoredDisplay.relationDisplays,s.viewEditor.view.authoredDisplay.relationDisplays);
+  assert.equal(plan.canCommit,false,'the preview itself must surface the structural conflict');
+  assert.ok(plan.conflicts.some(item=>item.kind==='relation-display-layer-mismatch'
+    && item.displayId==='display:letter:letters'&&item.relationId==='relation:letter'
+    && item.affectedBranchIds.slice().sort().join(',')==='author,sender'
+    && !item.affectedBranchIds.includes('recipient')
+    && item.afterLayerIds.includes('layer:manuscript')));
+  assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),
+    /unresolved conflicts/i);
+  assert.deepEqual(s.viewEditor.exportSession(),before,'a refused cut leaves the live view untouched');
+  assert.deepEqual(s.viewEditor.view.authoredDisplay.relationDisplays,s.workspace.views[0].authoredDisplay.relationDisplays);
+  // Historical data with the same shape remains readable and diagnosed, and is never repaired automatically.
+  const legacy=structuredClone(s.workspace.views[0]);
+  legacy.authoredDisplay.nodeDisplays.find(n=>n.id==='node:a:letters').layerId='layer:manuscript';
+  const issues=diagnoseAuthoredDisplay(legacy.authoredDisplay);
+  assert.ok(issues.some(issue=>issue.reason==='relation-display-layer-mismatch'&&issue.nodeDisplayId==='node:a:letters'));
+  const projected=projectAuthoredView(legacy,s.graph);
+  assert.equal(projected.status,'authored');
+  const branch=projected.projection.edges.find(edge=>edge.displayId==='display:letter:letters'&&edge.branchId==='sender');
+  assert.equal(branch.participantId,'person:a');
+  assert.equal(legacy.authoredDisplay.relationDisplays[0].branches.length,s.workspace.views[0].authoredDisplay.relationDisplays[0].branches.length);
 });
 
 test('changing only layer visibility after cutting keeps the marked selection usable',()=>{
-  const s=setup(),clipboard=controller();cut(clipboard,s,['node:a:letters']);
+  const s=setup({withRelations:false}),clipboard=controller();cut(clipboard,s,['node:a:letters']);
   const config=s.viewEditor.view.authoredDisplay;config.layers.find(layer=>layer.id==='layer:people').visible=false;
   s.viewEditor.transact([{type:'view.setting',key:'authoredDisplay',value:config}],s.graph);
   const plan=preview(clipboard,s,[targets[0]]);
@@ -146,19 +150,22 @@ test('duplicate targets, invalid batches and policy conflicts leave the source a
 });
 
 test('group policy checks the final arrangement rather than a transient cross-layer state',()=>{
-  const s=setup(),clipboard=controller();cut(clipboard,s);
+  const s=setup({withRelations:false}),clipboard=controller();cut(clipboard,s);
   const plan=preview(clipboard,s,targets,{policy:{allowedRelationTypes:()=>[]}});
   assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
   const staged=clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan});
   assert.deepEqual(staged.viewEditor.view,expectedView(s.viewEditor.view));
 });
 
-test('changed move policy rejects a stale preview before staging',()=>{
-  const s=setup(),clipboard=controller();cut(clipboard,s,['node:a:letters']);
-  let allowed=true;const policy={allowedRelationTypes:()=>allowed?undefined:[]};
-  const plan=preview(clipboard,s,[targets[0]],{policy});assert.equal(plan.canCommit,true);
-  const before=s.viewEditor.exportSession();allowed=false;
-  assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),/conflict|changed/i);
+test('a move policy adds its own conflict but never overrides the structural relation rule',()=>{
+  const s=setup(),clipboard=controller(),before=s.viewEditor.exportSession();cut(clipboard,s,['node:a:letters']);
+  const plan=preview(clipboard,s,[targets[0]],{policy:{allowedRelationTypes:()=>[]}});
+  assert.equal(plan.canCommit,false);
+  assert.ok(plan.conflicts.some(item=>item.kind==='relation-display-layer-mismatch'));
+  assert.ok(plan.conflicts.some(item=>item.kind==='relation-type-not-permitted'),
+    'an explicit policy conflict is reported in addition to the structural conflict');
+  assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),
+    /unresolved conflicts/i);
   assert.deepEqual(s.viewEditor.exportSession(),before);assert.ok(clipboard.selection);
 });
 
@@ -175,7 +182,7 @@ test('a transition that would collapse to one layer is reported without being re
 });
 
 test('selection from multiple layers preserves other displays and their relationships',()=>{
-  const s=setup(),clipboard=controller(),before=s.viewEditor.view;
+  const s=setup({withRelations:false}),clipboard=controller(),before=s.viewEditor.view;
   cut(clipboard,s,['node:a:letters','node:b:people']);
   const plan=preview(clipboard,s,[targets[0],{id:'node:b:people',targetLayerId:'layer:letters',x:5,y:6,duplicate:'keep-both'}]);
   assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
@@ -184,12 +191,12 @@ test('selection from multiple layers preserves other displays and their relation
   const b=expected.authoredDisplay.nodeDisplays.find(n=>n.id==='node:b:people');
   a.layerId='layer:manuscript';a.position={x:210,y:30};a.fixed=true;
   b.layerId='layer:letters';b.position={x:5,y:6};b.fixed=true;
-  assert.deepEqual(staged.viewEditor.view,expected);assert.equal(plan.relations.length,2);
+  assert.deepEqual(staged.viewEditor.view,expected);assert.equal(plan.relations.length,0);
   assert.equal(staged.viewEditor.undo(),true);assert.deepEqual(staged.viewEditor.view,before);
 });
 
 test('one cut undo does not split an earlier coordinated graph and view edit',()=>{
-  const s=setup(),graphEditor=importPack(s.workspace).editor;
+  const s=setup({withRelations:false}),graphEditor=importPack(s.workspace).editor;
   const joint=commands.stageLayerAuthoring(graphEditor,s.viewEditor,{graphOperations:[{type:'record.upsert',value:{
     id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}}}],
     display:{kind:'node',id:'node:c:letters',recordId:'person:c',layerId:'layer:letters'}});
@@ -232,7 +239,7 @@ test('unsupported 0.5.4 is rejected without changing the pending cut or view',()
 });
 
 test('a V3 cut moves the same appearances, retaining their saved layer depths and evidence',async()=>{
-  const s=setup(),legacy={...s.workspace,formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1},
+  const s=setup({withRelations:false}),legacy={...s.workspace,formatVersion:'0.5.2',exchange:{format:'mailuo-exchange',version:1},
     citations:[{id:'citation:1',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',page:'12'}}]};
   const w=await migrateWorkspaceV2ToV3(legacy);
   w.views[0].authoredDisplay.layers.find(item=>item.id==='layer:people').mailuoLayerDepth={format:'mailuo-authored-layer-depth',version:1,depth:-8};
@@ -249,8 +256,38 @@ test('a V3 cut moves the same appearances, retaining their saved layer depths an
   assert.deepEqual(w,before);
 });
 
+test('T-CUT-01 a partial cross-layer cut is refused by preview before staging',()=>{
+  const s=setup(),clipboard=controller(),before=s.viewEditor.exportSession();
+  cut(clipboard,s,['node:a:letters']);
+  const plan=preview(clipboard,s,[targets[0]]);
+  assert.equal(plan.canCommit,false);
+  const conflict=plan.conflicts.find(item=>item.kind==='relation-display-layer-mismatch');
+  assert.ok(conflict);
+  assert.equal(conflict.displayId,'display:letter:letters');
+  assert.equal(conflict.relationId,'relation:letter');
+  assert.ok(conflict.affectedBranchIds.includes('sender'));
+  assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),
+    /unresolved conflicts/i);
+  assert.deepEqual(s.viewEditor.exportSession(),before);
+  assert.ok(clipboard.selection);
+});
+
+test('T-CUT-02 moving every branch is still refused when the relation display stays in the old layer',()=>{
+  const s=setup(),clipboard=controller(),before=s.viewEditor.exportSession();
+  cut(clipboard,s,['node:a:letters','node:b:letters']);
+  const plan=preview(clipboard,s,[targets[0],targets[1]]);
+  assert.equal(plan.canCommit,false);
+  assert.ok(plan.conflicts.some(item=>item.kind==='relation-display-layer-mismatch'
+    && item.displayId==='display:letter:letters'
+    && item.afterLayerIds.includes('layer:manuscript')));
+  assert.throws(()=>clipboard.stagePaste({projectId,workspaceVersion,viewEditor:s.viewEditor,graph:s.graph,preview:plan}),
+    /unresolved conflicts/i);
+  assert.deepEqual(s.viewEditor.exportSession(),before,'no branch is rewritten and no relation is silently repaired');
+  assert.deepEqual(s.viewEditor.view.authoredDisplay.relationDisplays,s.workspace.views[0].authoredDisplay.relationDisplays);
+});
+
 test('V2 dispatch retains the actual workspace version and exchange resources',async()=>{
-  const s=setup(),clipboard=controller(),v2='0.5.2';
+  const s=setup({withRelations:false}),clipboard=controller(),v2='0.5.2';
   clipboard.cut({projectId,workspaceVersion:v2,viewEditor:s.viewEditor,graph:s.graph,displayIds:['node:a:letters','node:b:letters']});
   const plan=clipboard.previewPaste({projectId,workspaceVersion:v2,viewEditor:s.viewEditor,graph:s.graph,targets});
   const input={...s.workspace,formatVersion:v2,exchange:{format:'mailuo-exchange',version:1},extra:{untouched:true}};
@@ -291,7 +328,7 @@ test('generic V3 view edits preserve a real incomplete relation and its evidence
 });
 
 test('one command works through CLI and store concurrency without partial publication',async()=>{
-  const s=setup(),clipboard=controller();cut(clipboard,s);const plan=preview(clipboard,s);
+  const s=setup({withRelations:false}),clipboard=controller();cut(clipboard,s);const plan=preview(clipboard,s);
   const expected=structuredClone(s.workspace);expected.views[0]=expectedView(s.viewEditor.view);
   const direct=commands.prepareWorkspaceBatch(s.workspace,[plan.command]);
   assert.deepEqual(direct.workspace,expected);

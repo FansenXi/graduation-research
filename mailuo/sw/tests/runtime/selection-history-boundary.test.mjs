@@ -13,15 +13,15 @@ async function step(api,s,id,kind){return (await api.commitHistoryAction(s,await
 test('host e7 move-and-copy history remains exact while its unequal external history is rejected',async()=>{
  const original=await read('after-move-copy-v1.json'),old=JSON.parse(original).state,entry=old.past.at(-1);assert.equal(entry.action.plan.version,1);assert.equal(entry.action.plan.relations.length,0);
  const migrated=await prepareTrustedE7HistoryMigration(original),api=createWorkspaceHistoryApi(authority(migrated));let session=await api.loadWorkspaceSession(old.workspaceId);session=await step(api,session,'host-undo','undo');assert.deepEqual(session.workspace,entry.before);session=await step(api,session,'host-redo','redo');assert.deepEqual(session.workspace,old.workspace);
- const store=createInMemoryWorkspaceHistoryStore(),external=createWorkspaceHistoryApi(store);await assert.rejects(external.restoreWorkspaceSession(original),/copy preview|allocation|changed/i);assert.equal(await store.read(old.workspaceId),undefined);assert.equal(await read('after-move-copy-v1.json'),original);
- await assert.rejects(restoreWorkspaceSelectionCopy(entry.after,entry.copyHistory,'undo'),/copy preview|allocation|changed/i);
- const tampered=JSON.parse(original),copy=tampered.state.past.at(-1);copy.action.plan.version=2;copy.copyHistory.plan.version=2;await assert.rejects(external.restoreWorkspaceSession(encode(tampered)),/copy preview|allocation|changed/i);assert.equal(await store.read(old.workspaceId),undefined);
+ const store=createInMemoryWorkspaceHistoryStore(),external=createWorkspaceHistoryApi(store);await assert.rejects(external.restoreWorkspaceSession(original),/copy preview|allocation|changed|relation-display-layer-mismatch|invalid references/i);assert.equal(await store.read(old.workspaceId),undefined);assert.equal(await read('after-move-copy-v1.json'),original);
+ await assert.rejects(restoreWorkspaceSelectionCopy(entry.after,entry.copyHistory,'undo'),/copy preview|allocation|changed|relation-display-layer-mismatch|invalid references/i);
+ const tampered=JSON.parse(original),copy=tampered.state.past.at(-1);copy.action.plan.version=2;copy.copyHistory.plan.version=2;await assert.rejects(external.restoreWorkspaceSession(encode(tampered)),/copy preview|allocation|changed|relation-display-layer-mismatch|invalid references/i);assert.equal(await store.read(old.workspaceId),undefined);
 });
 
 test('host e7 redo branch preserves an already-undone unequal v1 copy',async()=>{
  const serialized=await read('after-move-copy-future-v1.json'),old=JSON.parse(serialized).state,entry=old.future.at(-1),migrated=await prepareTrustedE7HistoryMigration(serialized);
  const api=createWorkspaceHistoryApi(authority(migrated));let session=await api.loadWorkspaceSession(old.workspaceId);session=await step(api,session,'host-redo-copy','redo');assert.deepEqual(session.workspace,entry.after);session=await step(api,session,'host-undo-copy','undo');assert.deepEqual(session.workspace,old.workspace);
- const store=createInMemoryWorkspaceHistoryStore();await assert.rejects(createWorkspaceHistoryApi(store).restoreWorkspaceSession(serialized),/copy preview|allocation|changed/i);assert.equal(await store.read(old.workspaceId),undefined);
+ const store=createInMemoryWorkspaceHistoryStore();await assert.rejects(createWorkspaceHistoryApi(store).restoreWorkspaceSession(serialized),/copy preview|allocation|changed|relation-display-layer-mismatch|invalid references/i);assert.equal(await store.read(old.workspaceId),undefined);
 });
 
 test('an equivalent e7 v1 copy can import under current rules but its receipt remains untrusted',async()=>{

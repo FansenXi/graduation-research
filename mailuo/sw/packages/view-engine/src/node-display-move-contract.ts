@@ -25,6 +25,18 @@ export interface NodeDisplayMoveRelationEffect {
   afterLayerIds:readonly string[];
 }
 
+/** One relation display, reported once for the whole move batch. */
+export interface NodeDisplayMoveRelationSummary {
+  displayId:string;
+  relationId:ID;
+  relationTypeId:string;
+  relationLabel:string;
+  affectedNodeDisplayIds:readonly string[];
+  affectedBranchIds:readonly string[];
+  beforeLayerIds:readonly string[];
+  afterLayerIds:readonly string[];
+}
+
 export interface NodeDisplayMoveTransitionEffect {
   transitionId:string;
   beforeLayerIds:readonly string[];
@@ -32,11 +44,26 @@ export interface NodeDisplayMoveTransitionEffect {
   becomesSameLayer:boolean;
 }
 
+/**
+ * Conflicts are owned by the affected relation display or transition, never copied per moved node.
+ * `id` is stable for the same conflict and lets node previews reference one shared object through
+ * `conflictIds`.
+ */
 export type NodeDisplayMoveConflict =
-  |{kind:'duplicate-node-display';existingDisplayIds:readonly string[];choices:readonly ['keep-both','cancel']}
-  |{kind:'transition-same-layer';transitionId:string;choices:readonly ['remove-transition','cancel']}
-  |{kind:'relation-type-not-permitted';displayId:string;relationId:ID;relationTypeId:string;choices:readonly ['cancel']};
+  |{kind:'duplicate-node-display';id:string;nodeDisplayId:string;existingDisplayIds:readonly string[];
+    choices:readonly ['keep-both','cancel']}
+  |{kind:'transition-same-layer';id:string;transitionId:string;affectedNodeDisplayIds:readonly string[];
+    choices:readonly ['remove-transition','cancel']}
+  |{kind:'relation-type-not-permitted';id:string;displayId:string;relationId:ID;relationTypeId:string;
+    affectedNodeDisplayIds:readonly string[];choices:readonly ['cancel']}
+  |{kind:'relation-display-layer-mismatch';id:string;displayId:string;relationId:ID;
+    affectedNodeDisplayIds:readonly string[];affectedBranchIds:readonly string[];
+    beforeLayerIds:readonly string[];afterLayerIds:readonly string[];choices:readonly ['cancel']};
 
+/**
+ * Per-operation/per-node move information. Informational only: a single preview's canCommit is
+ * not the transaction verdict for a view.edit batch; use WorkspaceViewEditPreview.canCommit.
+ */
 export interface NodeDisplayMovePreview {
   operation:NodeDisplayMoveOp;
   entityId:ID;
@@ -49,6 +76,8 @@ export interface NodeDisplayMovePreview {
   afterPosition:{x:number;y:number};
   relations:readonly NodeDisplayMoveRelationEffect[];
   transitions:readonly NodeDisplayMoveTransitionEffect[];
+  /** References to the planner's shared conflict objects; never duplicated per node. */
+  conflictIds:readonly string[];
   conflicts:readonly NodeDisplayMoveConflict[];
   canCommit:boolean;
 }

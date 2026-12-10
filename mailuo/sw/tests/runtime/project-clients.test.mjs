@@ -125,10 +125,18 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   const layerTool = tools.find(tool=>tool.name==='project_layer_edit');
   assert.match(layerTool.description,/project_layer_targets/);
   assert.match(layerTool.description,/requestId/);
+  assert.match(layerTool.description,/不同共享对象/);
+  assert.match(layerTool.description,/不要求存在普通关系/);
+  assert.match(layerTool.description,/不能替代/);
   const operationsSchema = layerTool.inputSchema.properties.operations;
   assert.deepEqual(operationsSchema.items.anyOf.map(item=>item.properties.type.const),
     ['node-display.add','relation-display.add','layer-transition.add']);
   assert.match(operationsSchema.items.anyOf[1].properties.branches.items.properties.role.description,/roles/);
+  const transitionSchema = operationsSchema.items.anyOf[2].properties;
+  assert.match(transitionSchema.upperNodeDisplayId.description,/不同图层/);
+  assert.match(transitionSchema.lowerNodeDisplayId.description,/可以是不同共享对象/);
+  assert.match(transitionSchema.lowerNodeDisplayId.description,/只建立导航映射/);
+  assert.doesNotMatch(JSON.stringify(layerTool),/同一共享对象|same record/);
   const [example] = operationsSchema.examples;
   assert.equal(example[2].branches[0].nodeDisplayId,example[0].id);
   assert.equal(example[3].lowerNodeDisplayId,example[1].id);
@@ -225,7 +233,11 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   const transition = {type:'layer-transition.add',id:'test:route',upperNodeDisplayId:overviewDisplay,lowerNodeDisplayId:detailDisplay};
   const earlierDetail = view.nodeDisplays.find(node=>node.layerId===detail&&node.recordId===recordId);
   const routeToExisting = {...transition,id:'test:route:existing',lowerNodeDisplayId:earlierDetail.id};
-  const operations = [...additions,overviewRelation,detailRelation,transition,routeToExisting];
+  const otherRecordDetail = view.nodeDisplays.find(node=>node.layerId===detail&&node.recordId!==recordId);
+  assert.ok(otherRecordDetail,'the project has another record displayed on the detail layer');
+  const routeToOtherRecord = {type:'layer-transition.add',id:'test:route:other-record',
+    upperNodeDisplayId:overviewDisplay,lowerNodeDisplayId:otherRecordDetail.id};
+  const operations = [...additions,overviewRelation,detailRelation,transition,routeToExisting,routeToOtherRecord];
   let change = {viewId:view.id,expectedRevision:original.revision,requestId:randomUUID(),operations};
   const preview = await invoke('layer_edit',{...mcpIdentity,...change,mode:'preview'});
   assert.equal(preview.revision,original.revision);
@@ -248,9 +260,12 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
     {...overviewRelation.branches[0],role:'role:missing'},
   ]}],/role-missing/);
   await rejectOperations([overviewRelation,...additions],/node display .*not found/);
-  await rejectOperations([...additions,{...transition,lowerNodeDisplayId:overviewRelation.branches[0].nodeDisplayId}],/same record/);
-  await rejectOperations([additions[0],{...transition,lowerNodeDisplayId:overviewDisplay}],/transition-same-layer/);
-  await rejectOperations([...additions,transition,{...transition,id:'test:duplicate-route'}],/transition-duplicate/);
+  const otherRecordOverview = view.nodeDisplays.find(node=>node.layerId===overview&&node.recordId!==recordId);
+  assert.ok(otherRecordOverview,'the project has another record displayed on the overview layer');
+  await rejectOperations([...additions,{...transition,lowerNodeDisplayId:otherRecordOverview.id}],/different layers|transition-same-layer/);
+  await rejectOperations([additions[0],{...transition,lowerNodeDisplayId:overviewDisplay}],/different layers|transition-same-layer/);
+  await rejectOperations([...additions,transition,{...transition,id:'test:duplicate-route'}],/already exists|transition-duplicate/);
+  await rejectOperations([...additions,transition,{...transition,id:'test:route',lowerNodeDisplayId:routeToExisting.lowerNodeDisplayId}],/already exists|duplicate/);
   const rawInvalid = await call('commit',{...mcpIdentity,expectedRevision:original.revision,requestId:randomUUID(),operations:[
     {type:'view.edit',viewId:view.id,operations:[additions[0],{...overviewRelation,branches:[
       {...overviewRelation.branches[0],participantId:recordId},
@@ -283,6 +298,7 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   (expectedConfig.transitions??=[]).push(
     {id:transition.id,upperNodeDisplayId:overviewDisplay,lowerNodeDisplayId:detailDisplay},
     {id:routeToExisting.id,upperNodeDisplayId:overviewDisplay,lowerNodeDisplayId:earlierDetail.id},
+    {id:routeToOtherRecord.id,upperNodeDisplayId:overviewDisplay,lowerNodeDisplayId:otherRecordDetail.id},
   );
   assert.ok(!Object.hasOwn(committed,'workspace'));
   assert.deepEqual((await invoke('snapshot',mcpIdentity)).workspace,expected);

@@ -1,7 +1,8 @@
 import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
-import {AUTHORED_STYLES_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,inspectAuthoredStyles,previewNodeDisplayMove,previewNodeDisplayBatchMove,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMovePreview,type ViewOp} from '../../view-engine/src/index.js';
+import {AUTHORED_STYLES_KEY,AUTHORED_DISPLAY_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,assertViewEditOperationOrder,inspectAuthoredStyles,isViewMoveOperation,planNodeDisplayMoves,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMoveConflict,type NodeDisplayMoveOp,type NodeDisplayMovePreview,type NodeDisplayMoveRelationSummary,type NodeDisplayMoveTransitionEffect,type ViewOp} from '../../view-engine/src/index.js';
+import {replayPrefixForPlanning} from '../../view-engine/src/planning.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
@@ -70,7 +71,33 @@ type OrdinaryWorkspaceOperation = GraphOperation|ViewEditOperation|ViewStyleSetO
 export interface PendingRelationUpdateOperation {type:'relation.pending.update';id:string;expectedRevision?:number;roles?:Record<string,string[]>;fields?:Record<string,unknown>;}
 export interface NodeDeletionBatchOperation {type:'record.delete-linked.batch';items:{id:string;expectedRevision?:number}[];}
 export type WorkspaceOperation = OrdinaryWorkspaceOperation|NodeDeletionOperation|NodeDeletionBatchOperation|PendingRelationUpdateOperation;
-export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];movePreviews?:NodeDisplayMovePreview[];deletionPreviews?:ReturnType<typeof publicNodeDeletionPreview>[];structuralPreviews?:{viewId:string;removed:string[];bindings:unknown[];blockers:string[]}[];blocked?:true;}
+export interface WorkspaceViewEditMoveNode {
+  operationIndex:number;
+  nodeDisplayId:string;
+  beforeLayerId:string;
+  afterLayerId:string;
+}
+export interface WorkspaceViewEditMoveOperation {
+  /** Index in the original view.edit.operations array. */
+  operationIndex:number;
+  type:'node-display.move'|'node-displays.move';
+  nodeDisplayIds:string[];
+  nodes:WorkspaceViewEditMoveNode[];
+}
+/**
+ * Authoritative preview of one view.edit. It is produced by one plan over every move in the
+ * operation, so its conflicts and canCommit describe the complete transaction, not one node.
+ */
+export interface WorkspaceViewEditPreview {
+  viewId:string;
+  operations:WorkspaceViewEditMoveOperation[];
+  nodeDisplayIds:string[];
+  relations:NodeDisplayMoveRelationSummary[];
+  transitions:NodeDisplayMoveTransitionEffect[];
+  conflicts:NodeDisplayMoveConflict[];
+  canCommit:boolean;
+}
+export interface PreparedWorkspace {workspace:Record<string,unknown>;changes:WorkspaceChange[];/** Informational per-node previews; use viewEditPreviews.canCommit for a view.edit verdict. */movePreviews?:NodeDisplayMovePreview[];viewEditPreviews?:WorkspaceViewEditPreview[];deletionPreviews?:ReturnType<typeof publicNodeDeletionPreview>[];structuralPreviews?:{viewId:string;removed:string[];bindings:unknown[];blockers:string[]}[];blocked?:true;}
 export interface PreparedContextCommit {contexts:ResearchContextDocument[];contextVersions:ResearchContextDocument[];}
 
 export const workspaceCommandContractVersion=1;
@@ -266,7 +293,8 @@ function parseViewOperations(raw:unknown,where:string):ViewOp[]{
 }
 
 /** Authored display edits additionally need the current graph for reference validation. */
-export function executeViewBatch(editor:ViewEditor,rawOps:unknown,graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3'}={}):void{
+export function executeViewBatch(editor:ViewEditor,rawOps:unknown,graph?:AuthoredDisplayGraph,
+  options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}):void{
   editor.transact(parseViewOperations(rawOps,'operations'),graph,options);
 }
 
@@ -713,6 +741,49 @@ export function prepareWorkspaceBatch(base:unknown,raw:unknown,options:{preview?
   }
   return prepareWorkspaceOperations(input,raw,options);
 }
+type ViewEditMoveSource={operationIndex:number;type:'node-display.move'|'node-displays.move';op:NodeDisplayMoveOp};
+
+/** Flatten both move command shapes while retaining the source operation index for the preview. */
+function viewEditMoveSources(operations:readonly ViewOp[]):ViewEditMoveSource[]{
+  const sources:ViewEditMoveSource[]=[];
+  operations.forEach((operation,operationIndex)=>{
+    if(operation.type==='node-display.move')sources.push({operationIndex,type:operation.type,op:operation});
+    else if(operation.type==='node-displays.move')for(const op of operation.items)
+      sources.push({operationIndex,type:operation.type,op});
+  });
+  return sources;
+}
+
+/**
+ * Plan against the exact ViewDefinition that ViewEditor.transact() reaches before its first move.
+ * The prefix is replayed through an isolated ViewEditor with the same graph and options, so every
+ * allowed authoredDisplay edit (not only view.setting) is reflected in the planning base.
+ */
+function authoredViewBeforeFirstMove(target:ViewEditor,operations:readonly ViewOp[],graph?:AuthoredDisplayGraph,
+  options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}):ViewDefinition{
+  const firstMove=operations.findIndex(isViewMoveOperation);
+  if(firstMove<=0)return target.view;
+  // The enclosing transaction diagnoses the complete final state; replaying domain diagnosis at
+  // this intermediate point would reject a setting that the following moves can still repair.
+  return replayPrefixForPlanning(target.view,operations.slice(0,firstMove),graph,options);
+}
+
+function workspaceViewEditPreview(viewId:string,sources:readonly ViewEditMoveSource[],plan:ReturnType<typeof planNodeDisplayMoves>):WorkspaceViewEditPreview{
+  const previews=new Map(plan.previews.map(preview=>[preview.operation.id,preview]));
+  const operations:WorkspaceViewEditMoveOperation[]=[];
+  let cursor=0;
+  while(cursor<sources.length){
+    const first=sources[cursor],group:ViewEditMoveSource[]=[];
+    while(cursor<sources.length&&sources[cursor].operationIndex===first.operationIndex)group.push(sources[cursor++]);
+    operations.push({operationIndex:first.operationIndex,type:first.type,nodeDisplayIds:group.map(source=>source.op.id),
+      nodes:group.map(source=>{const preview=previews.get(source.op.id);
+        if(!preview)throw Error(`node display ${source.op.id} was not present in the move plan`);
+        return {operationIndex:source.operationIndex,nodeDisplayId:source.op.id,beforeLayerId:preview.sourceLayerId,afterLayerId:preview.targetLayerId};})});
+  }
+  return {viewId,operations,nodeDisplayIds:sources.map(source=>source.op.id),relations:plan.relations,
+    transitions:plan.transitions,conflicts:plan.conflicts,canCommit:plan.canCommit};
+}
+
 function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,options:{preview?:boolean}={},
   imported?:ReturnType<typeof importWorkspaceJson>):PreparedWorkspace{
   const workspace=structuredClone(input);
@@ -732,7 +803,7 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
   // A migration changes every matching record even when there is no record.upsert operation.
   if(graphOperations.some(op=>op.type==='schema.migrate'))for(const id of new Set([...before.records.keys(),...after.records.keys()]))
     if(!same(before.records.get(id),after.records.get(id)))targets.set(JSON.stringify(['record',id]),{kind:'record',id});
-  const changes:WorkspaceChange[]=[],movePreviews:NodeDisplayMovePreview[]=[];
+  const changes:WorkspaceChange[]=[],movePreviews:NodeDisplayMovePreview[]=[],viewEditPreviews:WorkspaceViewEditPreview[]=[];
   for(const {kind,id} of targets.values()){
     const previous=value(before,beforeSchema,kind,id),next=value(after,afterSchema,kind,id);
     if(!same(previous,next))changes.push({kind,id,before:previous,after:next});
@@ -758,25 +829,39 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
       const target=viewEditors.get(op.viewId);
       if(!target)throw Error(`view ${op.viewId} not found`);
       if(op.type==='view.edit'){
-        if(op.operations.some(edit=>edit.type==='node-display.move'||edit.type==='node-displays.move')){
-          const simulation=new ViewEditor(target.view);
-          for(const edit of op.operations){
-            if(edit.type==='node-display.move'){
-              const preview=previewNodeDisplayMove(simulation.view,after,edit);
-              movePreviews.push(preview);
-              if(!preview.canCommit){
-                if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,blocked:true};
-                throw Error(`node-display.move has unresolved conflicts: ${JSON.stringify(preview.conflicts)}`);
-              }
-            }
-            if(edit.type==='node-displays.move'){
-              const preview=previewNodeDisplayBatchMove(simulation.view,after,edit);movePreviews.push(...preview.nodes);
-              if(!preview.canCommit){if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,blocked:true};throw Error('node-displays.move has unresolved conflicts');}
-            }
-            executeViewBatch(simulation,[edit],after,input.formatVersion==='0.5.3'?{authoredLayerDepth:'v3'}:{});
+        try{assertViewEditOperationOrder(op.operations);}
+        catch(error){
+          if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,viewEditPreviews,blocked:true};
+          throw error;
+        }
+        const moveSources=viewEditMoveSources(op.operations);
+        const viewOptions:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={
+          ...(input.formatVersion==='0.5.3'?{authoredLayerDepth:'v3' as const}:{}),
+          ...(moveSources.length?{deferRelationLayerMismatch:true}:{})
+        };
+        if(moveSources.length){
+          // One plan, one final arrangement. Per-operation previews cannot decide whether the
+          // batch is committable; only the complete conflict set and canCommit do.
+          let plan:ReturnType<typeof planNodeDisplayMoves>;
+          try{
+            plan=planNodeDisplayMoves(authoredViewBeforeFirstMove(target,op.operations,after,viewOptions),after,
+              moveSources.map(source=>source.op));
+          }catch(error){
+            if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,viewEditPreviews,blocked:true};
+            throw error;
+          }
+          movePreviews.push(...plan.previews);
+          viewEditPreviews.push(workspaceViewEditPreview(op.viewId,moveSources,plan));
+          if(!plan.canCommit){
+            if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,viewEditPreviews,blocked:true};
+            throw Error(`view.edit has unresolved conflicts: ${JSON.stringify(plan.conflicts)}`);
           }
         }
-        executeViewBatch(target,op.operations,after,input.formatVersion==='0.5.3'?{authoredLayerDepth:'v3'}:{});
+        try{executeViewBatch(target,op.operations,after,viewOptions);}
+        catch(error){
+          if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,viewEditPreviews,blocked:true};
+          throw error;
+        }
       }
       else if(op.type==='view.style.set'||op.type==='view.style.clear')applyViewStyleOperation(target,op,after);
       else applyViewNodeRuleOperation(target,op,after);
@@ -841,6 +926,6 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
       if(refs.length)throw Error(`其他扩展仍引用被删除对象：${JSON.stringify(refs)}`);
     }
   }
-  return {workspace,changes,...(movePreviews.length?{movePreviews}:{})};
+  return {workspace,changes,...(movePreviews.length?{movePreviews}:{}),...(viewEditPreviews.length?{viewEditPreviews}:{})};
 }
 export {CutPasteHistoryController} from './cut-paste-history.js';

@@ -9,6 +9,7 @@ const dir=process.env.CUT_EVIDENCE;
 async function initial(){
   const v=clone(fixture);v.formatVersion='0.5.2';v.exchange={format:'mailuo-exchange',version:1};
   v.views[1].authoredDisplay={format:'mailuo-authored-display',version:1,layers:[],nodeDisplays:[],relationDisplays:[]};
+  v.views[0].authoredDisplay.relationDisplays=[];
   v.views[0].authoredStyles={format:'mailuo-authored-styles',version:1,node:{layers:[{layerId:'layer:letters',style:{fill:'#111111'}},{layerId:'layer:people',style:{fill:'#00aa00'}}],displays:[{nodeDisplayId:'node:a:letters',style:{fill:'#123456'}}]}};
   v.sourceVersions=[{sourceId:'source:letter',versionId:'v1',pages:[{pageId:'p1',text:'通信依据'}]}];
   v.citations=[{id:'citation:r',target:{kind:'relation',id:'relation:letter'},locator:{sourceId:'source:letter',versionId:'v1',pageId:'p1',range:{start:0,end:2},excerpt:'通信'},status:'unverified'}];
@@ -54,16 +55,21 @@ test('cancel, staleness, distinct session and failed publish preserve data and m
  assert.ok(controller.selection);await save('stale',{workspace:newer.workspace,history:JSON.parse(api.serializeWorkspaceSession(newer))});
 });
 
-test('a newer plan and a changed policy invalidate earlier publication while preserving the mark',async()=>{
+test('a newer plan is stale and a cross-layer move cannot rewrite an existing relationship',async()=>{
  const before=await initial(),api=createWorkspaceHistoryApi(),ctl=new CutPasteHistoryController(api),session=await api.startWorkspaceSession('policy',before);
- await ctl.cut({sessionKey:'policy-open',session,projectId:'same-project',viewId:'view:layers',displayIds:['node:a:letters']});
- let allowed=true;const policy={allowedRelationTypes:()=>allowed?undefined:[]};
- const dest=[{id:'node:a:letters',targetLayerId:'layer:people',x:35,y:35,duplicate:'keep-both'}];
- const old=await ctl.preview({sessionKey:'policy-open',session,targets:dest,requestId:'first',policy});
- const current=await ctl.preview({sessionKey:'policy-open',session,targets:dest,requestId:'second',policy});
- await assert.rejects(ctl.commit({sessionKey:'policy-open',session,preview:old}),/stale/);
- allowed=false;await assert.rejects(ctl.commit({sessionKey:'policy-open',session,preview:current}),/conflict|changed/);
- assert.ok(ctl.selection);assert.deepEqual((await api.loadWorkspaceSession('policy')).workspace,before);
+ before.views[0].authoredDisplay.relationDisplays=clone(fixture.views[0].authoredDisplay.relationDisplays);
+ const live=await api.startWorkspaceSession('policy-live',before);
+ await ctl.cut({sessionKey:'policy-open',session:live,projectId:'same-project',viewId:'view:layers',displayIds:['node:a:letters']});
+ const cross=[{id:'node:a:letters',targetLayerId:'layer:people',x:35,y:35,duplicate:'keep-both'}];
+ const blocked=await ctl.preview({sessionKey:'policy-open',session:live,targets:cross,requestId:'cross'});
+ assert.equal(blocked.canCommit,false);
+ assert.ok(blocked.conflicts.some(item=>item.kind==='relation-display-layer-mismatch'));
+ await assert.rejects(ctl.commit({sessionKey:'policy-open',session:live,preview:blocked}),/conflict|unresolved|invalid/i);
+ const same=[{id:'node:a:letters',targetLayerId:'layer:letters',x:35,y:35}];
+ const old=await ctl.preview({sessionKey:'policy-open',session:live,targets:same,requestId:'first'});
+ await history(api,live,{kind:'edit',operations:[{type:'record.upsert',expectedRevision:0,value:{...clone(before.records[0]),fields:{name:'并发改名'}}}]},'concurrent');
+ await assert.rejects(ctl.commit({sessionKey:'policy-open',session:live,preview:old}),/stale/);
+ assert.ok(ctl.selection);assert.deepEqual(before.views[0].authoredDisplay.relationDisplays,fixture.views[0].authoredDisplay.relationDisplays);
 });
 
 test('publication failure leaves the mark, while a lost acknowledgement is recovered by the same receipt',async()=>{

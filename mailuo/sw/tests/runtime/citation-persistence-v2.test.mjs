@@ -5,7 +5,7 @@ import {mkdtemp,readFile,readdir,realpath,rm,stat,writeFile} from 'node:fs/promi
 import {tmpdir} from 'node:os';
 import {basename,dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {decodeWorkspaceV2,decodePackArchiveV2,importPack,importPackArchive} from '../../dist/package-io/src/index.js';
+import {decodeWorkspaceV2,decodePackArchiveV2,importPack,importPackArchive,migrateWorkspaceV2ToV3} from '../../dist/package-io/src/index.js';
 import {parseCitation,parseSourceVersions,prepareCitationBatchV2,resolveCitationEvidence,sourceVersionKey} from '../../dist/citation-engine/src/index.js';
 import {prepareAnyWorkspaceBatch} from '../../tools/workspace-batch.mjs';
 
@@ -143,8 +143,10 @@ try{
   assert.equal(result.records[0].fields.name,'甲改');assert.deepEqual(result.exchange.origin,base.exchange.origin);
   ok(pack,'restore-original','--input',round,'--output',restored);assert.deepEqual(await readFile(restored),original);
 
+  const current=await migrateWorkspaceV2ToV3(base),currentFile=join(temp,'current.json');
+  await writeFile(currentFile,JSON.stringify(current));
   const store=join(temp,'store');
-  assert.equal(ok(edit,'store','init','--store',store,'--workspace',source).revision,0);
+  assert.equal(ok(edit,'store','init','--store',store,'--workspace',currentFile).revision,0);
   assert.equal(ok(edit,'store','apply','--store',store,'--expect-revision','0','--request-id','create','--operations',ops).revision,1);
   const badOps=join(temp,'bad-ops.json');await writeFile(badOps,JSON.stringify([{type:'citation.reverify',id:'c1',expectedVersionId:'v1',locator:locator({versionId:'v2',range:{start:0,end:2}})}]));
   assert.match(run(edit,'store','apply','--store',store,'--expect-revision','1','--request-id','bad','--operations',badOps).error,/does not match/);

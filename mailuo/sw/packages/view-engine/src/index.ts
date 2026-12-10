@@ -2,8 +2,7 @@ import type {ViewDefinition,ID} from '../../core-model/src/index.js';
 import {AUTHORED_DISPLAY_KEY,inspectAuthoredDisplay,introducedAuthoredDisplayIssues,isAuthoredDisplayMarker,
   moveAuthoredLayer,planAuthoredLayerRemoval,type AuthoredDisplayGraph} from './authored-display.js';
 import {AUTHORED_STYLES_KEY,inspectAuthoredStyles,introducedAuthoredStyleIssues,isAuthoredStylesMarker} from './authored-styles.js';
-import {applyNodeDisplayMove} from './node-display-move.js';
-import {applyNodeDisplayBatchMove} from './node-display-batch-move.js';
+import {applyNodeDisplayMoves} from './node-display-move.js';
 import type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp} from './node-display-move-contract.js';
 import {setNodeDisplayPositions,type NodeDisplayPositionOp} from './node-display-position.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredLayerDepths,setAuthoredLayerDepth,type LayerDepthSetOp} from './authored-layer-depth.js';
@@ -13,6 +12,7 @@ export * from './authored-display.js';
 export * from './authored-styles.js';
 export * from './node-display-move.js';
 export * from './node-display-batch-move.js';
+export * from './node-display-move-plan.js';
 export * from './initial-authored-layer.js';
 export * from './canvas-selection.js';
 export * from './node-display-position.js';
@@ -21,10 +21,33 @@ export * from './authored-layer-depth.js';
 export * from './authored-layer-space.js';
 export * from './authored-layer-navigation.js';
 export * from './authored-reading-routes.js';
-export type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
+export type {NodeDisplayMoveOp,NodeDisplayBatchMoveOp,NodeDisplayMovePreview,NodeDisplayMoveRelationEffect,NodeDisplayMoveRelationSummary,NodeDisplayMoveTransitionEffect,NodeDisplayMoveConflict,NodeDisplayMovePolicy} from './node-display-move-contract.js';
 export interface ViewRevision {revision:number;op:string;ids:ID[];}
 export type ViewOp=|{type:'position.set';id:ID;x:number;y:number}|{type:'position.remove';id:ID}|{type:'view.setting';key:string;value:unknown}|NodeDisplayMoveOp|NodeDisplayBatchMoveOp|NodeDisplayPositionOp|LayerDepthSetOp|LayerSpaceSetOp
   |AuthoredDisplayAddition|{type:'layer.move';id:ID;index:number}|{type:'layer.remove';id:ID};
+/** Moves are the only operations planned jointly; all authoredDisplay mutations must precede them. */
+export function isViewMoveOperation(op:ViewOp):op is NodeDisplayMoveOp|NodeDisplayBatchMoveOp{
+  return op.type==='node-display.move'||op.type==='node-displays.move';
+}
+/** Whether an operation changes the authoredDisplay payload, including layer-level edits. */
+export function modifiesAuthoredDisplay(op:ViewOp):boolean{
+  if(op.type==='view.setting')return op.key===AUTHORED_DISPLAY_KEY;
+  return op.type==='node-displays.position'||op.type==='layer.depth.set'||op.type==='layer.space.set'
+    ||op.type==='layer.move'||op.type==='layer.remove'||isAuthoredDisplayAddition(op);
+}
+/**
+ * A view.edit has one joint move plan based on the state before the first move. Allowing an
+ * authoredDisplay mutation after that point would make the plan describe a state the transaction
+ * never actually passes through, so preview and commit reject the order before doing any work.
+ */
+export function assertViewEditOperationOrder(operations:readonly ViewOp[]):void{
+  let firstMove=-1;
+  operations.forEach((op,index)=>{
+    if(isViewMoveOperation(op)){if(firstMove<0)firstMove=index;return;}
+    if(firstMove>=0&&modifiesAuthoredDisplay(op))
+      throw Error(`view.edit operation ${op.type} at index ${index} modifies authoredDisplay and cannot follow the first move at index ${firstMove}`);
+  });
+}
 export interface ViewSession {format:'mailuo-view-session';version:1;current:ViewDefinition;past:ViewDefinition[];future:ViewDefinition[];history:ViewRevision[];revision:number;}
 const copy=<T>(value:T)=>structuredClone(value);
 /** View edits are not historical record edits; own undo stack and revision clock. */
@@ -42,19 +65,28 @@ export class ViewEditor {
   get canUndo(){return !!this.past.length;}
   get canRedo(){return !!this.future.length;}
   /** The caller may enable V3 depth only after validating the owning V3 workspace. */
-  transact(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3'}={}){
+  transact(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}){
+    this.apply(ops,graph,options,true);
+  }
+  protected apply(ops:ViewOp[],graph:AuthoredDisplayGraph|undefined,
+    options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean},diagnose:boolean){
     if(!ops.length)throw Error('empty view transaction');
+    assertViewEditOperationOrder(ops);
     const next=copy(this.current),ids:ID[]=[];
+    const moveOptions={...(options.deferRelationLayerMismatch?{deferRelationLayerMismatch:true}:{})};
+    // Every move in this transaction is planned against the complete final arrangement once.
+    // Applying them one at a time would let a temporary duplicate or relation-layer state veto a
+    // legal final state, and would make preview and commit disagree.
+    const moveOps:NodeDisplayMoveOp[]=ops.flatMap(op=>op.type==='node-display.move'?[op]:
+      op.type==='node-displays.move'?op.items:[]);
+    let movesApplied=false;
     for(const op of ops){
       if(op.type==='position.set'){next.positions[op.id]={x:op.x,y:op.y};ids.push(op.id);}
       else if(op.type==='position.remove'){delete next.positions[op.id];ids.push(op.id);}
-      else if(op.type==='node-display.move'){
+      else if(op.type==='node-display.move'||op.type==='node-displays.move'){
         if(!graph)throw Error('node display moves require the current graph snapshot');
-        next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayMove(next,graph,op);ids.push(op.id);
-      }
-      else if(op.type==='node-displays.move'){
-        if(!graph)throw Error('node display moves require the current graph snapshot');
-        next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayBatchMove(next,graph,op);ids.push(...op.items.map(item=>item.id));
+        if(!movesApplied){next[AUTHORED_DISPLAY_KEY]=applyNodeDisplayMoves(next,graph,moveOps,undefined,moveOptions);movesApplied=true;}
+        ids.push(...(op.type==='node-display.move'?[op.id]:op.items.map(item=>item.id)));
       }
       else if(op.type==='node-displays.position'){
         const current=inspectAuthoredDisplay(next);
@@ -95,7 +127,7 @@ export class ViewEditor {
       }
     }
     this.validate(next);
-    if(ops.some(op=>op.type==='layer.depth.set'||op.type==='layer.space.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
+    if(diagnose&&ops.some(op=>op.type==='layer.depth.set'||op.type==='layer.space.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
       const before=inspectAuthoredDisplay(this.current),after=inspectAuthoredDisplay(next);
       if(after.status==='authored'){
         if(options.authoredLayerDepth==='v3'){
@@ -120,7 +152,7 @@ export class ViewEditor {
         }
       }
     }
-    if(ops.some(op=>isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
+    if(diagnose&&ops.some(op=>isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
       const before=inspectAuthoredDisplay(this.current),after=inspectAuthoredDisplay(next);
       if(after.status==='authored'){
         if(!graph)throw Error('authoredDisplay edits require the current graph snapshot');
@@ -128,7 +160,7 @@ export class ViewEditor {
         if(introduced.length)throw Error(`authoredDisplay introduces invalid references: ${JSON.stringify(introduced)}`);
       }
     }
-    if(ops.some(op=>op.type==='view.setting'&&op.key===AUTHORED_STYLES_KEY)){
+    if(diagnose&&ops.some(op=>op.type==='view.setting'&&op.key===AUTHORED_STYLES_KEY)){
       const before=inspectAuthoredStyles(this.current),after=inspectAuthoredStyles(next);
       if(after.status==='authored'){
         if(!graph)throw Error('authoredStyles edits require the current graph snapshot');
@@ -149,3 +181,4 @@ export class ViewEditor {
     editor.past=copy(session.past);editor.future=copy(session.future);editor.revision=session.revision;editor.history.push(...copy(session.history));return editor;
   }
 }
+

@@ -6,7 +6,8 @@ const bundle=await build({entryPoints:[new URL('../../apps/web-react/src/move-ev
 const {moveRelationEvidence}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 const relation={id:'relation:review',typeId:'letter',schemaVersion:1,roles:{recipient:['person:b']},
   fields:{source_id:'source:review',source_ids:['source:review','source:archive']}};
-const type={id:'letter',version:1,roles:{recipient:{min:1}},fields:[{id:'source_id',dataType:'source-reference'}]};
+const type={id:'letter',version:1,roles:{recipient:{min:1}},fields:[{id:'source_id',dataType:'source-reference'},
+  {id:'source_ids',dataType:'source-reference-list'}]};
 const labels={'source:review':'复核来源','source:archive':'档案来源','source:quotation':'引文来源'};
 const citation={id:'citation:review',target:{kind:'relation',id:'relation:review'},status:'unverified',
   locator:{sourceId:'source:quotation',versionId:'version:1',pageId:'page:1'},

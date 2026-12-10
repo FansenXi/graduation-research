@@ -113,7 +113,9 @@ test('partial and hidden participants are reported without joining another displ
  assert.equal(partialEdges.length,2);assert.deepEqual(partialEdges[0].partial.missing,[{role:'recipient',participantId:'person:b'}]);
 });
 test('same-view move requires explicit removal of a transition that becomes same-layer',async()=>{
- const before=sample(),api=createWorkspaceHistoryApi(),ctl=new CutPasteHistoryController(api),session=await api.startWorkspaceSession('same:transition',before);
+ const before=sample(),api=createWorkspaceHistoryApi(),ctl=new CutPasteHistoryController(api);
+ before.views[0].authoredDisplay.relationDisplays=[];
+ const session=await api.startWorkspaceSession('same:transition',before);
  await ctl.cut({sessionKey:'same:open',session,projectId:'p',viewId:'view:layers',displayIds:['node:a:letters']});
  const t={id:'node:a:letters',targetLayerId:'layer:people',x:20,y:30,duplicate:'keep-both'};
  const blocked=await ctl.preview({sessionKey:'same:open',session,targets:[t],requestId:'blocked'});assert.equal(blocked.canCommit,false);assert.ok(blocked.conflicts.some(c=>c.kind==='transition-same-layer'));
