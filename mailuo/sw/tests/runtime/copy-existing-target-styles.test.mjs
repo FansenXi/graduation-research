@@ -206,8 +206,8 @@ test('new display, relation display and branch IDs cannot adopt stale style refe
   const cases=[
     ['node-display',w=>w.views[0].authoredStyles.node.displays.push({nodeDisplayId:'copy:node-display:1',style:{fill:'#ff0000'}})],
     ['relation-display',w=>w.views[0].authoredStyles.edge.displays.push({displayId:'copy:relation-display:1',style:{color:'#ff0000'}})],
-    ['branch',w=>w.views[0].authoredStyles.edge.displays.find(item=>item.displayId==='display:target').branches.push(
-      {branchId:'copy:branch:1',style:{color:'#ff0000'}})],
+    ['branch',w=>w.views[0].authoredStyles.edge.displays.push({displayId:'copy:relation-display:1',
+      branches:[{branchId:'copy:branch:1',style:{line:'dashed'}}]})],
     ['node-display',w=>{w.views[0].authoredDisplay.transitions=[{id:'orphan-transition',
       upperNodeDisplayId:'copy:node-display:1',lowerNodeDisplayId:'node:a:people'}];}],
     ['relation',w=>w.views[0].authoredDisplay.relationDisplays.push({id:'orphan-display',relationId:'copy:relation:1',
@@ -215,26 +215,104 @@ test('new display, relation display and branch IDs cannot adopt stale style refe
   ];
   for(const [kind,change] of cases){
     const before=sample();change(before);const snapshot=structuredClone(before);
-    await assert.rejects(commands.planWorkspaceSelectionCopy(before,request,ids()),new RegExp(`duplicate ${kind} ID`,'i'));
+    // A typed style entry for a prospective copy display reserves that display
+    // identity before branch allocation, so the branch case can reject at either
+    // level while still preserving the full (displayId, branchId) identity.
+    const expected=kind==='branch'?/duplicate (relation-display|branch) ID/i:new RegExp(`duplicate ${kind} ID`,'i');
+    await assert.rejects(commands.planWorkspaceSelectionCopy(before,request,ids()),expected);
     assert.deepEqual(before,snapshot,`${kind} collision must not change the workspace`);
   }
 });
 
-test('style-only branch IDs are reserved in every display scope without making live branches global',async()=>{
+test('style-only branch IDs are reserved in their own display scope without making live branches global',async()=>{
   const reserved=sample();
-  reserved.views[0].authoredStyles.edge.displays[0].branches.push(
+  reserved.views[0].authoredStyles.edge.displays.find(item=>item.displayId==='display:target').branches.push(
     {branchId:'copy:branch:1',style:{color:'#ff0000'}},{branchId:'copy:branch:2',style:{color:'#00ff00'}});
-  const snapshot=structuredClone(reserved);
-  await assert.rejects(commands.planWorkspaceSelectionCopy(reserved,request,ids()),/duplicate branch ID/i);
-  assert.deepEqual(reserved,snapshot);
+  const plan=await commands.planWorkspaceSelectionCopy(reserved,request,ids());
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
+  const committed=await commands.commitWorkspaceSelectionCopy(reserved,plan);
+  assert.ok(committed.workspace.views[0].authoredDisplay.relationDisplays
+    .find(display=>display.id==='copy:relation-display:1').branches.some(branch=>branch.id==='copy:branch:1'));
+
+  const duplicate=sample();
+  let duplicateCalls=0;
+  const sameId=(kind,old)=>{duplicateCalls+=1;return kind==='branch'?'copy:branch:1':`dup:${kind}:${duplicateCalls}`;};
+  await assert.rejects(commands.planWorkspaceSelectionCopy(duplicate,request,sameId),/duplicate branch ID/i);
 
   const clean=sample();
   let calls=0;
   const live=(kind,old)=>{calls+=1;return kind==='branch'?old:`copy:${kind}:${calls}`;};
-  const plan=await commands.planWorkspaceSelectionCopy(clean,request,live);
-  assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
-  const copied=plan.relations[0].newRelationId;
+  const livePlan=await commands.planWorkspaceSelectionCopy(clean,request,live);
+  assert.equal(livePlan.canCommit,true,JSON.stringify(livePlan.conflicts));
+  const copied=livePlan.relations[0].newRelationId;
   assert.ok(copied);
+});
+
+test('F06-01: a style-only branch ID can be reused by a copy in another display',async()=>{
+  const before=sample();
+  const targetStyle=before.views[0].authoredStyles.edge.displays.find(item=>item.displayId==='display:target');
+  targetStyle.branches.push({branchId:'copy:branch:1',style:{line:'dotted',opacity:0.25}});
+  const targetStyleBefore=structuredClone(targetStyle);
+  const plan=await commands.planWorkspaceSelectionCopy(before,request,ids());
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
+  const committed=await commands.commitWorkspaceSelectionCopy(before,plan),after=committed.workspace;
+  const copied=after.views[0].authoredDisplay.relationDisplays.find(display=>display.id==='copy:relation-display:1');
+  assert.ok(copied.branches.some(branch=>branch.id==='copy:branch:1'));
+  assert.deepEqual(after.views[0].authoredStyles.edge.displays.find(item=>item.displayId==='display:target'),targetStyleBefore);
+  const styles=await resolved(after);
+  assert.deepEqual(styles.resolveEdge({displayId:'copy:relation-display:1',branchId:'copy:branch:1'}).style,
+    {color:'#123456',widthPx:8,opacity:0.5,line:'dashed'});
+  const undone=await commands.restoreWorkspaceSelectionCopy(after,committed.history,'undo');
+  assert.deepEqual(undone,before);
+  const redone=await commands.restoreWorkspaceSelectionCopy(undone,committed.history,'redo');
+  assert.deepEqual(redone,after);
+});
+
+test('F06-02: a duplicate branch ID inside the same new display is still rejected',async()=>{
+  const before=sample(),snapshot=structuredClone(before);
+  let calls=0;
+  const duplicateBranches=(kind,old)=>{calls+=1;return kind==='branch'?'same:branch':`f06:${kind}:${calls}`;};
+  await assert.rejects(commands.planWorkspaceSelectionCopy(before,request,duplicateBranches),/duplicate branch ID/i);
+  assert.deepEqual(before,snapshot,'failed branch allocation must not partially copy the workspace');
+});
+
+test('F06-03: equal branch IDs in two displays keep independent style references',async()=>{
+  const before=sample();
+  const displays=before.views[0].authoredStyles.edge.displays;
+  const letters=displays.find(item=>item.displayId==='display:letter:letters');
+  letters.branches.find(branch=>branch.branchId==='sender').style={line:'dotted',color:'#111111'};
+  const people=displays.find(item=>item.displayId==='display:letter:people')??(()=>{
+    const entry={displayId:'display:letter:people',branches:[]};displays.push(entry);return entry;
+  })();
+  people.branches.push({branchId:'sender',style:{line:'dashed',color:'#222222'}});
+  const stylesBefore=await resolved(before);
+  assert.deepEqual(stylesBefore.resolveEdge({displayId:'display:letter:letters',branchId:'sender'}).style,
+    {color:'#111111',widthPx:2,line:'dotted'});
+  assert.deepEqual(stylesBefore.resolveEdge({displayId:'display:letter:people',branchId:'sender'}).style,
+    {color:'#222222',widthPx:1,line:'dashed'});
+  const committed=await commands.commitWorkspaceSelectionCopy(before,
+    await commands.planWorkspaceSelectionCopy(before,request,ids()));
+  const stylesAfter=await resolved(committed.workspace);
+  assert.deepEqual(stylesAfter.resolveEdge({displayId:'display:letter:letters',branchId:'sender'}).style,
+    {color:'#111111',widthPx:2,line:'dotted'});
+  assert.deepEqual(stylesAfter.resolveEdge({displayId:'display:letter:people',branchId:'sender'}).style,
+    {color:'#222222',widthPx:1,line:'dashed'});
+  const undone=await commands.restoreWorkspaceSelectionCopy(committed.workspace,committed.history,'undo');
+  const stylesUndone=await resolved(undone);
+  assert.deepEqual(stylesUndone.resolveEdge({displayId:'display:letter:letters',branchId:'sender'}).style,
+    {color:'#111111',widthPx:2,line:'dotted'});
+  assert.deepEqual(stylesUndone.resolveEdge({displayId:'display:letter:people',branchId:'sender'}).style,
+    {color:'#222222',widthPx:1,line:'dashed'});
+  assert.deepEqual(await commands.restoreWorkspaceSelectionCopy(undone,committed.history,'redo'),committed.workspace);
+});
+
+test('F06-04: a style-only branch reference for the exact new display identity still blocks',async()=>{
+  const before=sample();
+  before.views[0].authoredStyles.edge.displays.push({displayId:'copy:relation-display:1',
+    branches:[{branchId:'copy:branch:1',style:{line:'dashed'}}]});
+  const snapshot=structuredClone(before);
+  await assert.rejects(commands.planWorkspaceSelectionCopy(before,request,ids()),/duplicate (relation-display|branch) ID/i);
+  assert.deepEqual(before,snapshot);
 });
 
 test('new layer ID cannot adopt a stale layer default or layer-specific rule',async()=>{

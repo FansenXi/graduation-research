@@ -131,8 +131,6 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
   const branchScopes=new Map<string,Set<string>>();
   const styleBranchScopes=new Map<string,Set<string>>((styles?.edge?.displays??[]).map(entry=>[entry.displayId,
     new Set((entry.branches??[]).map(branch=>branch.branchId))]));
-  const liveBranches=new Set(config.relationDisplays.flatMap(item=>item.branches.map(branch=>branch.id)));
-  const styleOnlyBranches=new Set([...styleBranchScopes.values()].flatMap(ids=>[...ids]).filter(id=>!liveBranches.has(id)));
   const nextId=(kind:CopyIdKind,original:string,displayId?:string)=>{
     let scoped:Set<string>|undefined;
     if(kind==='branch'&&displayId){
@@ -144,7 +142,7 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
     // copied display exists, so seed the display's scope with those style-only IDs;
     // branch IDs in other displays are a different identity scope.
     const occupied=kind==='branch'?scoped:used[kind];
-    if(typeof value!=='string'||!value.trim()||occupied?.has(value)||(kind==='branch'&&styleOnlyBranches.has(value)))
+    if(typeof value!=='string'||!value.trim()||occupied?.has(value))
       throw Error(`invalid or duplicate ${kind} ID`);
     used[kind].add(value);scoped?.add(value);return value;
   };
