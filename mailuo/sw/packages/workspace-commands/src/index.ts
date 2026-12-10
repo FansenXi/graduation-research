@@ -1,7 +1,7 @@
 import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../../command-engine/src/index.js';
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
-import {AUTHORED_STYLES_KEY,AUTHORED_DISPLAY_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,assertViewEditOperationOrder,inspectAuthoredStyles,planNodeDisplayMoves,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMoveConflict,type NodeDisplayMoveOp,type NodeDisplayMovePreview,type NodeDisplayMoveRelationSummary,type NodeDisplayMoveTransitionEffect,type ViewOp} from '../../view-engine/src/index.js';
+import {AUTHORED_STYLES_KEY,AUTHORED_DISPLAY_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,assertViewEditOperationOrder,inspectAuthoredStyles,isViewMoveOperation,planNodeDisplayMoves,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMoveConflict,type NodeDisplayMoveOp,type NodeDisplayMovePreview,type NodeDisplayMoveRelationSummary,type NodeDisplayMoveTransitionEffect,type ViewOp} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {sameValue as same} from './value-equality.js';
@@ -754,17 +754,19 @@ function viewEditMoveSources(operations:readonly ViewOp[]):ViewEditMoveSource[]{
 }
 
 /**
- * Plan against the state at the first move, matching ViewEditor.transact(). Later non-move
- * operations still run in their original order and the final domain diagnosis remains authoritative.
+ * Plan against the exact ViewDefinition that ViewEditor.transact() reaches before its first move.
+ * The prefix is replayed through an isolated ViewEditor with the same graph and options, so every
+ * allowed authoredDisplay edit (not only view.setting) is reflected in the planning base.
  */
-function authoredViewBeforeFirstMove(view:ViewDefinition,operations:readonly ViewOp[]):ViewDefinition{
-  let current=view;
-  for(const operation of operations){
-    if(operation.type==='node-display.move'||operation.type==='node-displays.move')break;
-    if(operation.type==='view.setting'&&operation.key===AUTHORED_DISPLAY_KEY)
-      current={...current,authoredDisplay:structuredClone(operation.value) as ViewDefinition['authoredDisplay']};
-  }
-  return current;
+function authoredViewBeforeFirstMove(target:ViewEditor,operations:readonly ViewOp[],graph?:AuthoredDisplayGraph,
+  options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}):ViewDefinition{
+  const firstMove=operations.findIndex(isViewMoveOperation);
+  if(firstMove<=0)return target.view;
+  const planningEditor=new ViewEditor(target.view);
+  // The enclosing transaction diagnoses the complete final state; replaying domain diagnosis at
+  // this intermediate point would reject a setting that the following moves can still repair.
+  planningEditor.replayPrefix(operations.slice(0,firstMove),graph,options);
+  return planningEditor.view;
 }
 
 function workspaceViewEditPreview(viewId:string,sources:readonly ViewEditMoveSource[],plan:ReturnType<typeof planNodeDisplayMoves>):WorkspaceViewEditPreview{
@@ -841,8 +843,14 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
         if(moveSources.length){
           // One plan, one final arrangement. Per-operation previews cannot decide whether the
           // batch is committable; only the complete conflict set and canCommit do.
-          const plan=planNodeDisplayMoves(authoredViewBeforeFirstMove(target.view,op.operations),after,
-            moveSources.map(source=>source.op));
+          let plan:ReturnType<typeof planNodeDisplayMoves>;
+          try{
+            plan=planNodeDisplayMoves(authoredViewBeforeFirstMove(target,op.operations,after,viewOptions),after,
+              moveSources.map(source=>source.op));
+          }catch(error){
+            if(options.preview)return {workspace:structuredClone(input),changes:[],movePreviews,viewEditPreviews,blocked:true};
+            throw error;
+          }
           movePreviews.push(...plan.previews);
           viewEditPreviews.push(workspaceViewEditPreview(op.viewId,moveSources,plan));
           if(!plan.canCommit){

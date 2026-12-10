@@ -66,6 +66,18 @@ export class ViewEditor {
   get canRedo(){return !!this.future.length;}
   /** The caller may enable V3 depth only after validating the owning V3 workspace. */
   transact(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}){
+    this.apply(ops,graph,options,true);
+  }
+  /**
+   * Internal to workspace joint-move preview. Replay the operations that precede the first move
+   * inside a larger transaction; the caller's final transact() remains authoritative for domain
+   * diagnosis. Never use this method to commit a transaction.
+   */
+  replayPrefix(ops:ViewOp[],graph?:AuthoredDisplayGraph,options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean}={}){
+    this.apply(ops,graph,options,false);
+  }
+  private apply(ops:ViewOp[],graph:AuthoredDisplayGraph|undefined,
+    options:{authoredLayerDepth?:'v3';deferRelationLayerMismatch?:boolean},diagnose:boolean){
     if(!ops.length)throw Error('empty view transaction');
     assertViewEditOperationOrder(ops);
     const next=copy(this.current),ids:ID[]=[];
@@ -123,7 +135,7 @@ export class ViewEditor {
       }
     }
     this.validate(next);
-    if(ops.some(op=>op.type==='layer.depth.set'||op.type==='layer.space.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
+    if(diagnose&&ops.some(op=>op.type==='layer.depth.set'||op.type==='layer.space.set'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
       const before=inspectAuthoredDisplay(this.current),after=inspectAuthoredDisplay(next);
       if(after.status==='authored'){
         if(options.authoredLayerDepth==='v3'){
@@ -148,7 +160,7 @@ export class ViewEditor {
         }
       }
     }
-    if(ops.some(op=>isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
+    if(diagnose&&ops.some(op=>isAuthoredDisplayAddition(op)||op.type==='layer.move'||op.type==='layer.remove'||op.type==='node-display.move'||op.type==='node-displays.move'||op.type==='node-displays.position'||op.type==='view.setting'&&op.key===AUTHORED_DISPLAY_KEY)){
       const before=inspectAuthoredDisplay(this.current),after=inspectAuthoredDisplay(next);
       if(after.status==='authored'){
         if(!graph)throw Error('authoredDisplay edits require the current graph snapshot');
