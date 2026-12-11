@@ -122,7 +122,12 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   }
 
   const {tools} = await client.listTools();
-  assert.ok(tools.some(tool=>tool.name==='project_layer_layout'));
+  const layoutTool = tools.find(tool=>tool.name==='project_layer_layout');
+  assert.ok(layoutTool);
+  assert.match(layoutTool.description,/requiresConfirmation/);
+  assert.match(layoutTool.description,/confirmManualLayout/);
+  assert.equal(layoutTool.inputSchema.properties.confirmManualLayout.type,'boolean');
+  assert.equal(layoutTool.inputSchema.required?.includes('confirmManualLayout')??false,false);
   assert.ok(tools.some(tool=>tool.name==='project_layer_move'));
   const layerTool = tools.find(tool=>tool.name==='project_layer_edit');
   assert.match(layerTool.description,/project_layer_targets/);
@@ -143,6 +148,9 @@ test('official MCP tools publish discoverable, atomic increments to a real layer
   assert.equal(example[2].branches[0].nodeDisplayId,example[0].id);
   assert.equal(example[3].lowerNodeDisplayId,example[1].id);
   assert.deepEqual((await cli(env,'layer_edit',undefined,['--help'])).properties.operations,operationsSchema);
+  const layoutCli = await cli(env,'layer_layout',undefined,['--help']);
+  assert.equal(layoutCli.properties.confirmManualLayout.type,'boolean');
+  assert.equal(layoutCli.required?.includes('confirmManualLayout')??false,false);
 
   const input = new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的科学协作_沿着材料读.mlproj', import.meta.url);
   const inputBytes = await readFile(input);
