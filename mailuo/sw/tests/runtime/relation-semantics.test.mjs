@@ -35,4 +35,8 @@ const hyperB={id:'h2',typeId:'direct-b',schemaVersion:1,roles:{author:['B','A'],
 const hyperDifferent={id:'h3',typeId:'direct-b',schemaVersion:1,roles:{author:['A','C'],editor:['B']},fields:{}};
 assert.equal(fuseDuplicateRelations([hyperA,hyperB,hyperDifferent],7).relations.length,2,
  'identical role-labelled hyperedges fuse; different role assignments remain distinct');
+const single=fuseDuplicateRelations([first],99);
+assert.equal(single.relations[0].mailuoSemantics.items.length,1,'rebuild materializes the legacy relation as its first semantic assertion');
+assert.equal(single.relations[0].mailuoSemantics.fusionSeed,99);
+assert.deepEqual(single.relations[0].mailuoSemantics.sourceRelationIds,['r1']);
 console.log('PASS binary endpoint uniqueness on writes; legacy duplicates remain importable until explicit rebuild; fused pack imports cleanly');

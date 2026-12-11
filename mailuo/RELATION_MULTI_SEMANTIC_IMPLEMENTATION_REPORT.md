@@ -6,9 +6,9 @@ Implementation status: code committed; local build/runtime/browser verification 
 
 ## Decisions implemented
 
-### 1. Direct binary relation uniqueness
+### 1. Direct relation uniqueness
 
-- An unordered pair of distinct record IDs has one canonical direct relation identity.
+- An unordered pair of distinct record IDs has one canonical direct binary relation identity.
 - Legacy relation types and role names do not create separate direct links for the same pair.
 - Relation type, role assignment, fields, source references and legacy payload are retained as independent semantic assertions.
 - Hyperedges are not decomposed into pairwise links. Duplicate hyperedges are equivalent only when their complete role-labelled participant assignment is identical.
@@ -20,10 +20,11 @@ RelationEntity.mailuoSemantics is a versioned extension containing:
 - stable semantic IDs;
 - original relation type and schema version;
 - original role assignments;
-- fields and legacy payload;
-- source IDs;
+- fields, legacy payload and declared source IDs;
 - original relation IDs absorbed into the canonical identity;
 - persisted fusion seed.
+
+The rebuild materializes a first semantic assertion for every legacy relation, including relations that had no duplicate. A relation may subsequently contain zero or more semantic assertions.
 
 Added workspace commands:
 - relation.semantic.upsert
@@ -33,7 +34,7 @@ Semantic upsert validates the semantic schema, exact direct endpoint pair, typed
 
 ### 3. Historical rebuild
 
-rebuildPortablePackRelations(pack, seed) is now asynchronous and supports workspace formats 0.5.1, 0.5.2 and 0.5.3. It:
+rebuildPortablePackRelations(pack, seed) is asynchronous and supports workspace formats 0.5.1, 0.5.2 and 0.5.3. It:
 - groups duplicate binary links by unordered endpoint pair;
 - groups duplicate hyperedges only by exact role-labelled participant structure;
 - chooses a stable canonical relation ID (lexicographically smallest source ID);
@@ -42,7 +43,7 @@ rebuildPortablePackRelations(pack, seed) is now asynchronous and supports worksp
 - remaps relation references throughout views, contexts, citations, organization and opaque structured root resources;
 - validates the rebuilt pack using the matching workspace decoder before returning it.
 
-The seed randomizes semantic assertion processing order, not semantic content or canonical identity. Repeating a rebuild with the same seed is reproducible. Existing fused relations retain their source-ID aliases during subsequent rebuilds.
+The seed randomizes semantic assertion processing order, not semantic content or canonical identity. Repeating a rebuild with the same seed is reproducible. Existing fused relations retain their source-ID aliases and conflict records during subsequent rebuilds.
 
 ### 4. Authored display consolidation
 
@@ -50,7 +51,7 @@ During rebuild, duplicate displays of the same canonical relation in the same la
 
 Each branch receives a semanticId, so role names from different historical relation types are validated against the correct semantic assertion rather than against only the canonical relation's compatibility roles.
 
-Display and branch styles are remapped to the surviving display/branch IDs. Non-conflicting style properties are combined. Conflicting display metadata or style properties are preserved in rebuild report metadata (displayConflicts / branchConflicts) rather than silently overwritten.
+Display and branch styles are remapped to the surviving display/branch IDs. Non-conflicting style properties are combined. Conflicting display metadata or style properties are preserved in rebuild report metadata (displayConflicts / branchConflicts) rather than silently overwritten. If different branches reuse the same branch ID, the rebuild assigns a deterministic collision-safe ID and remaps its style targets.
 
 New relation-display.add writes reject a second direct binary display for the same participant pair in one layer, even if the caller supplies a different legacy relation ID. One display in another layer remains valid.
 
@@ -67,10 +68,10 @@ New relation-display.add writes reject a second direct binary display for the sa
 - relation uniqueness and legacy duplicate loading;
 - binary relations with reversed endpoint order and different role names;
 - hyperedge equivalence versus different role assignments;
-- seeded semantic order, canonical ID stability and idempotency;
+- seeded semantic order, canonical ID stability, singleton materialization and idempotency;
 - semantic add/remove commands, endpoint mismatch rejection and source preservation;
 - historical 0.5.1 rebuild with relation reference remapping;
-- duplicate authored-display consolidation, branch semantic binding, style remapping and projection;
+- duplicate authored-display consolidation, branch semantic binding, branch-ID collision handling, style remapping and projection;
 - 0.5.3 rebuild and V3 decoder validation;
 - CLI command discovery;
 - authored display creation uniqueness within a layer and independent display across layers.

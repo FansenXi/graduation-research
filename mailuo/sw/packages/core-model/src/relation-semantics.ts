@@ -59,8 +59,13 @@ export function fuseDuplicateRelations(relations:readonly RelationEntity[],seed:
   for(const group of [...groupsByKey.values()].sort((a,b)=>JSON.stringify(a[0]!.id).localeCompare(JSON.stringify(b[0]!.id)))){
     const ordered=[...group].sort((a,b)=>a.id.localeCompare(b.id)),canonical=ordered[0]!;
     if(ordered.length===1){
-      const only=clone(canonical);output.push(only);
-      const aliases=only.mailuoSemantics?.sourceRelationIds??[only.id];
+      const only=clone(canonical);
+      if(!only.mailuoSemantics){
+        only.mailuoSemantics={format:'mailuo-relation-semantics',version:1,
+          items:[semanticOf(only)],sourceRelationIds:[only.id],fusionSeed:seed};
+      }
+      output.push(only);
+      const aliases=only.mailuoSemantics.sourceRelationIds;
       for(const sourceId of aliases)relationIdMap.set(sourceId,only.id);
       continue;
     }

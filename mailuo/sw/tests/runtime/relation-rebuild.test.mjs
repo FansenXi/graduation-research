@@ -21,12 +21,12 @@ const pack={
     {id:'teacher-branch',role:'teacher',participantId:'A',nodeDisplayId:'a'},
     {id:'student-branch',role:'student',participantId:'B',nodeDisplayId:'b'}]},
    {id:'d2',relationId:'r-letters',layerId:'L',branches:[
-    {id:'sender-branch',role:'sender',participantId:'B',nodeDisplayId:'b'},
+    {id:'teacher-branch',role:'sender',participantId:'B',nodeDisplayId:'b'},
     {id:'recipient-branch',role:'recipient',participantId:'A',nodeDisplayId:'a'}]},
   ]},
   authoredStyles:{format:'mailuo-authored-styles',version:1,edge:{displays:[
    {displayId:'d1',style:{widthPx:2},branches:[{branchId:'teacher-branch',style:{color:'#112233'}}]},
-   {displayId:'d2',style:{color:'#445566'},branches:[{branchId:'sender-branch',style:{widthPx:3}}]},
+   {displayId:'d2',style:{color:'#445566'},branches:[{branchId:'teacher-branch',style:{widthPx:3}}]},
   ]}}}],
  citations:[{id:'c1',target:{kind:'relation',id:'r-letters'}},{id:'c2',target:{kind:'record',id:'A'}}],
  contexts:[{context:{id:'ctx'},claims:[{relationId:'r-teacher'}],relationIds:['r-letters','r-teacher']}],
@@ -48,6 +48,8 @@ assert.equal(edgeStyles[0].displayId,'d1');
 assert.equal(edgeStyles[0].style.widthPx,2);
 assert.equal(edgeStyles[0].style.color,'#445566');
 assert.equal(edgeStyles[0].branches.length,2);
+assert.deepEqual(edgeStyles[0].branches.map(branch=>branch.branchId).sort(),['teacher-branch','teacher-branch~2']);
+assert.ok(rebuilt.mailuoRelationFusion.branchConflicts.some(conflict=>conflict.kind==='branch-id-collision'));
 const projection=projectAuthoredDisplays({viewId:'v',records:new Map(rebuilt.records.map(record=>[record.id,record])),
  relations:new Map(rebuilt.relations.map(relation=>[relation.id,relation])),
  nodeDisplays:rebuilt.views[0].authoredDisplay.nodeDisplays,relationDisplays:rebuilt.views[0].authoredDisplay.relationDisplays});
@@ -65,4 +67,5 @@ assert.equal(imported.editor.snapshot.relations.size,1);
 const again=await rebuildPortablePackRelations(rebuilt,12345);
 assert.deepEqual(again.relations,rebuilt.relations);
 assert.deepEqual(again.views,rebuilt.views);
+assert.deepEqual(again.mailuoRelationFusion,rebuilt.mailuoRelationFusion);
 console.log('PASS historical relation rebuild, semantic branch remapping, display/style merge, projection, citations/context remapping, seed persistence and idempotency');
