@@ -4,6 +4,7 @@ import {lineIntersectsRect,placeEdgeLabels,type LabelLine,type LabelRect} from '
 import {classifyBranchIntersection} from '../../layout-engine/src/branch-intersections.js';
 import {authoredLayerLayoutMode,inspectAuthoredLayerDepths} from '../../view-engine/src/index.js';
 import type {LayoutLabels} from './authored-layout-labels.js';
+import {layoutRelationHubs} from '../../layout-engine/src/relation-hub-layout.js';
 
 type Point={x:number;y:number};
 type Segment=LabelLine&{fromId?:string;toId?:string};
@@ -57,15 +58,27 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
   let attempts=0,changed=false;
   function calculateRenderPositions():Map<string,Position>|undefined{
     const next=new Map(render);
-    for(const record of records){const point=nodes.get(record.nodeDisplayId);if(point)next.set(record.renderId,point);}
-    // Hub positions are independent layout variables produced by ELK. Keep them stable while
-    // node-only refinement candidates are evaluated; recomputing a centroid here would discard
-    // the hub geometry and reintroduce the sharp-fold problem.
-    for(const hub of hubs){
-      const position=original.positionsByRenderId.get(hub.renderId);
-      if(!position||!Number.isFinite(position.x)||!Number.isFinite(position.y))return;
-      next.set(hub.renderId,{...position});
+    for(const record of records){
+      const point=nodes.get(record.nodeDisplayId);
+      if(point)next.set(record.renderId,{...point});
     }
+    // Recompute each derived hub against the current candidate node arrangement. Keeping the
+    // baseline hub fixed while swapping/refining participants makes the branch geometry stale and
+    // can recreate the very spikes this refinement pass is meant to remove.
+    const hubInputs=hubs.map(hub=>{
+      const memberIds=original.hubMembers.get(hub.renderId);
+      const initial=original.positionsByRenderId.get(hub.renderId);
+      if(!memberIds?.length||!initial||!Number.isFinite(initial.x)||!Number.isFinite(initial.y))return null;
+      const participants=memberIds.map(id=>next.get(id));
+      if(participants.some(point=>!point))return null;
+      const obstacles=records.filter(record=>record.layerId===hub.layerId)
+        .map(record=>next.get(record.renderId)).filter((point):point is Position=>!!point);
+      return {renderId:hub.renderId,layerId:hub.layerId,initial,
+        participants:participants as Position[],obstacles};
+    });
+    if(hubInputs.some(input=>!input))return;
+    const refined=layoutRelationHubs(hubInputs as NonNullable<typeof hubInputs[number]>[]);
+    for(const [renderId,position] of refined)next.set(renderId,{...position});
     return next;
   }
   for(const layer of layers){
