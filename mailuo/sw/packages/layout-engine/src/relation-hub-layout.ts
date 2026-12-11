@@ -33,14 +33,20 @@ function angularPenalty(hub:Position,participants:readonly Position[]):number{
   }
   return penalty;
 }
+function overlapPenalty(candidate:Position,point:Position,o:RelationHubLayoutOptions):number{
+  const dx=Math.max(0,o.nodeWidth/2+o.hubClearance-Math.abs(candidate.x-point.x));
+  const dy=Math.max(0,o.nodeHeight/2+o.hubClearance-Math.abs(candidate.y-point.y));
+  return dx*dy;
+}
 function score(candidate:Position,input:RelationHubInput,otherHubs:readonly Position[],o:RelationHubLayoutOptions):number{
-  if(input.participants.some(p=>overlaps(candidate,p,o))||input.obstacles.some(p=>overlaps(candidate,p,o)))return Infinity;
-  if(otherHubs.some(p=>distance(candidate,p)<o.nodeWidth+o.hubClearance))return Infinity;
+  const participantPenalty=input.participants.reduce((sum,p)=>sum+overlapPenalty(candidate,p,o)*1000,0);
+  const obstaclePenalty=input.obstacles.reduce((sum,p)=>sum+overlapPenalty(candidate,p,o)*1000,0);
+  const hubPenalty=otherHubs.reduce((sum,p)=>sum+overlapPenalty(candidate,p,o)*1000,0);
   const lengths=input.participants.map(p=>distance(candidate,p));
-  if(lengths.some(d=>d<o.hubClearance))return Infinity;
   const mean=lengths.reduce((a,b)=>a+b,0)/lengths.length;
   const variance=lengths.reduce((a,d)=>a+(d-mean)**2,0)/lengths.length;
-  return variance+angularPenalty(candidate,input.participants)*mean*mean+
+  return participantPenalty+obstaclePenalty+hubPenalty+variance+
+    angularPenalty(candidate,input.participants)*mean*mean+
     mean*.08+distance(candidate,input.initial)*.015;
 }
 
@@ -72,7 +78,10 @@ export function layoutRelationHubs(inputs:readonly RelationHubInput[],
       const value=score(candidate,input,placedByLayer.get(input.layerId)??[],o);
       if(value<bestScore-1e-9){best=candidate;bestScore=value;}
     }
-    if(!best||!Number.isFinite(bestScore))throw Error('unable to place relation hub: '+input.renderId);
+    // Dense authored neighbourhoods may have no collision-free candidate. Keep the least-conflicting
+    // deterministic candidate instead of failing the entire editor layout; the remaining overlap is
+    // measurable and can be surfaced by the layout diagnostics.
+    if(!best||!Number.isFinite(bestScore))best={...input.initial};
     result.set(input.renderId,best);
     const layerHubs=placedByLayer.get(input.layerId)??[];
     layerHubs.push(best);placedByLayer.set(input.layerId,layerHubs);

@@ -47,9 +47,6 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
   for(const node of config.nodeDisplays)add(node.layerId,nodeKeys.get(node.id)!);
   for(const node of fullGraph.nodes)if(node.kind==='aggregate')add(node.layerId,hubKey(node.displayId));
   if(!groups.size)return {nodePositions:new Map(),positionsByRenderId:new Map(),hubMembers:new Map()};
-  // A fully authored arrangement keeps the previous ELK hub geometry exactly.
-  // Independent layer layouts are needed only when automatic nodes exist.
-  if(allFixed){const combined=[...groups.values()].flat();groups.clear();groups.set('',combined);}
   const {layeredLayout}=await import('./local-layout.js');
   const positions=new Map<string,Position>();
   for(const [layerId,group] of groups){
@@ -60,7 +57,7 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
       if(ids.has(source)&&ids.has(target))edgeKeys.set(JSON.stringify([source,target]),{source,target});
     }
     const edges=[...edgeKeys.entries()].sort(([left],[right])=>left<right?-1:left>right?1:0).map(([,edge])=>edge);
-    const constraints:LayoutConstraint[]=config.nodeDisplays.flatMap(node=>(allFixed||node.layerId===layerId)&&constrained(node)&&node.position
+    const constraints:LayoutConstraint[]=config.nodeDisplays.flatMap(node=>node.layerId===layerId&&constrained(node)&&node.position
       ?[{kind:'fixed' as const,id:nodeKeys.get(node.id)!,position:{...node.position}}]:[]);
     constraints.sort((left,right)=>left.kind==='fixed'&&right.kind==='fixed'?left.id<right.id?-1:left.id>right.id?1:0:0);
     // Authored relation edges are synthetic hub-to-participant spokes, not semantic flow

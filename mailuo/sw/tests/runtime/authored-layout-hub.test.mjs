@@ -35,3 +35,46 @@ test('a two-role hub stays exactly at the participants midpoint',async()=>{
   const layout=await layoutAuthoredDisplays('view:hub',cfg,projection(['na','nb']));
   assert.deepEqual(layout.positionsByRenderId.get('relation-hub:rel'),{x:50,y:20});
 });
+
+
+test('fully manual layers are laid out independently even when local coordinates are identical',async()=>{
+  const cfg={
+    format:'mailuo-authored-display',version:1,
+    layers:[
+      {id:'layer:upper',name:'上层',visible:true},
+      {id:'layer:lower',name:'下层',visible:true},
+    ],
+    nodeDisplays:[
+      {id:'upper:a',entityId:'entity:a',layerId:'layer:upper',position:{x:0,y:0}},
+      {id:'upper:b',entityId:'entity:b',layerId:'layer:upper',position:{x:200,y:0}},
+      {id:'lower:a',entityId:'entity:a',layerId:'layer:lower',position:{x:0,y:0}},
+      {id:'lower:b',entityId:'entity:b',layerId:'layer:lower',position:{x:200,y:0}},
+    ],
+    relationDisplays:[],transitions:[],
+  };
+  const graph={
+    nodes:[
+      {renderId:'upper:record:a',kind:'record',nodeDisplayId:'upper:a',entityId:'entity:a',layerId:'layer:upper',label:'A'},
+      {renderId:'upper:record:b',kind:'record',nodeDisplayId:'upper:b',entityId:'entity:b',layerId:'layer:upper',label:'B'},
+      {renderId:'lower:record:a',kind:'record',nodeDisplayId:'lower:a',entityId:'entity:a',layerId:'layer:lower',label:'A'},
+      {renderId:'lower:record:b',kind:'record',nodeDisplayId:'lower:b',entityId:'entity:b',layerId:'layer:lower',label:'B'},
+      {renderId:'upper:hub',kind:'aggregate',displayId:'upper:display',relationId:'upper:rel',layerId:'layer:upper',
+        memberRenderIds:['upper:record:a','upper:record:b'],visibleMemberRenderIds:['upper:record:a','upper:record:b']},
+      {renderId:'lower:hub',kind:'aggregate',displayId:'lower:display',relationId:'lower:rel',layerId:'layer:lower',
+        memberRenderIds:['lower:record:a','lower:record:b'],visibleMemberRenderIds:['lower:record:a','lower:record:b']},
+    ],
+    edges:[
+      {renderId:'upper:branch:a',displayId:'upper:display',branchId:'a',relationId:'upper:rel',source:'upper:hub',target:'upper:record:a'},
+      {renderId:'upper:branch:b',displayId:'upper:display',branchId:'b',relationId:'upper:rel',source:'upper:hub',target:'upper:record:b'},
+      {renderId:'lower:branch:a',displayId:'lower:display',branchId:'a',relationId:'lower:rel',source:'lower:hub',target:'lower:record:a'},
+      {renderId:'lower:branch:b',displayId:'lower:display',branchId:'b',relationId:'lower:rel',source:'lower:hub',target:'lower:record:b'},
+    ],
+    hubs:[],layers:[],warnings:[],
+  };
+  const result=await layoutAuthoredDisplays('view:multi-layer',cfg,graph);
+  assert.deepEqual(result.nodePositions.get('upper:a'),{x:0,y:0});
+  assert.deepEqual(result.nodePositions.get('lower:a'),{x:0,y:0});
+  assert.deepEqual(result.nodePositions.get('upper:b'),{x:200,y:0});
+  assert.deepEqual(result.nodePositions.get('lower:b'),{x:200,y:0});
+  assert.deepEqual(result.positionsByRenderId.get('upper:hub'),result.positionsByRenderId.get('lower:hub'));
+});
