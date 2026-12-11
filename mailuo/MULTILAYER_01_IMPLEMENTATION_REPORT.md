@@ -1,25 +1,29 @@
-# MULTILAYER-01 implementation checkpoint 4
+# MULTILAYER-01 checkpoint: layer-local relation hub coordinates
 
 Branch: work/multilayer-01
-Parent: 4d175ce544c37b2367a84ae446f8e5e5d40fee5a
+Parent: fd771c461ea70c0bb196167403484afded31bce9
 
-## Relation hub refinement
+## Coordinate-system decision implemented
 
-Added `relation-hub-layout.ts` and integrated it into `layoutAuthoredDisplays()` after record positions have been finalized.
+Each authored layer retains its own local coordinate plane. Relation hub candidate placement, node obstacles and hub-to-hub separation are evaluated only among geometries belonging to the same layer. Numerically equal local coordinates in two different layers are not treated as collisions or repulsion.
 
-The hub is still a derived geometry object, not a historical record. The new deterministic candidate search:
-- starts from ELK's hub position and participant centroid;
-- searches rings around the participant centroid;
-- rejects candidates overlapping participant/record footprints;
-- avoids placing hubs too close to already placed hubs;
-- scores branch-length balance and angular separation;
-- uses stable hub renderId ordering;
-- never changes authored record coordinates or relation/branch identities.
+`layoutRelationHubs` now receives explicit `layerId`, participant positions and same-layer record obstacles. It keeps per-layer placed-hub sets and deterministic layer/render identity ordering. `layoutAuthoredDisplays` supplies obstacles from record nodes in the aggregate's own layer and writes the refined hub position back by renderId.
 
-Added runtime tests for collinear participants, unobstructed two-participant midpoint, deterministic output/input immutability, and nearby hub separation.
+The angular objective now penalizes deviation from equal angular gaps around the full circle, rather than only penalizing gaps below a threshold. This is a geometric heuristic, not a complete hypergraph optimizer.
 
-## Important limitations
+## Per-layer scale configurability
 
-This is a first bounded geometric refinement, not a complete hypergraph optimizer. It does not yet route branches around unrelated nodes, jointly optimize multiple hubs against all branch crossings, or use actual measured label rectangles. The candidate search is deterministic but requires calibration against Newton data.
+The repository already supports a persisted per-layer `mailuoLayerSpace` extension containing `scale`, `originX`, `originY`, written through `layer.space.set`. `inspectAuthoredLayerSpaces`, `setAuthoredLayerSpace`, and `ensureAuthoredLayerSpaces` validate and persist it. `deriveAuthoredLayerPlan` uses persisted scale/origin when supplied; otherwise it derives adaptive scale from layer content bounds. Depth is independently configurable through the authored layer depth mechanism.
 
-No local build, runtime tests or browser rendering were run in the GitHub API environment. Do not treat this checkpoint as validated until the local ELK stress build and all layout tests run.
+This checkpoint does not change that persistence contract or add a new scale UI. It preserves independent scales and local coordinate systems.
+
+## Tests added/updated
+
+- Same local coordinates in different layers do not cause cross-layer hub repulsion.
+- Hubs in the same layer repel/avoid each other.
+- Collinear participants move hub off-axis and away from same-layer record footprints.
+- Two participants retain a balanced midpoint when unobstructed.
+
+## Not validated here
+
+No local TypeScript build, runtime tests, full editor CI or browser run was available in the GitHub API editing environment. The commit must be locally compiled and tested before acceptance. Full route planning, multi-hub/global branch crossing optimization, screen-space collision refinement and Newton project browser validation remain outstanding.

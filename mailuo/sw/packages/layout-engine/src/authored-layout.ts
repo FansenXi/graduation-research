@@ -93,10 +93,12 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
     const initial=positions.get(hubKey(node.displayId));
     if(!initial||!Number.isFinite(initial.x)||!Number.isFinite(initial.y))
       throw Error(`missing ELK relation hub position ${node.displayId}`);
+    const obstacles=fullGraph.nodes.filter(record=>record.kind==='record'&&record.layerId===node.layerId)
+      .map(record=>positionsByRenderId.get(record.renderId)).filter((point):point is Position=>!!point);
     hubMembers.set(node.renderId,memberIds);
-    return {renderId:node.renderId,initial,participants:members as Position[]};
+    return {renderId:node.renderId,layerId:node.layerId,initial,participants:members as Position[],obstacles};
   });
-  const hubs=layoutRelationHubs(hubInputs,[...positionsByRenderId.values()]);
+  const hubs=layoutRelationHubs(hubInputs);
   for(const [renderId,position] of hubs)positionsByRenderId.set(renderId,{...position});
   return {nodePositions,positionsByRenderId,hubMembers};
 }
