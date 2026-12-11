@@ -194,7 +194,27 @@ export class WorkspaceEditor {
     }
     // Validate complete resulting graph, not intermediate operation order.
     for(const r of draft.snapshot.records.values()){const v=draft.schema.validateRecord(r);if(!v.ok)throw Error(`record ${r.id}: ${v.errors.join('; ')}`);}
-    for(const r of draft.snapshot.relations.values()){const v=draft.schema.validateRelation(r,draft.snapshot.records,{allowIncomplete:this.options.allowIncompleteRelations});if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);}
+    for(const r of draft.snapshot.relations.values()){
+      const v=draft.schema.validateRelation(r,draft.snapshot.records,{allowIncomplete:this.options.allowIncompleteRelations});
+      if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);
+      const semantics=r.mailuoSemantics;
+      if(semantics!==undefined){
+        if(semantics.format!=='mailuo-relation-semantics'||semantics.version!==1||!Array.isArray(semantics.items)||
+          !Array.isArray(semantics.sourceRelationIds)||!Number.isSafeInteger(semantics.fusionSeed)||semantics.fusionSeed<0||semantics.fusionSeed>0xffffffff||
+          !semantics.sourceRelationIds.includes(r.id)||new Set(semantics.sourceRelationIds).size!==semantics.sourceRelationIds.length)
+          throw Error(`relation ${r.id}: invalid multi-semantic extension`);
+        const semanticIds=new Set<string>();
+        for(const item of semantics.items){
+          if(!item||typeof item.id!=='string'||!item.id.trim()||semanticIds.has(item.id))throw Error(`relation ${r.id}: duplicate or invalid semantic ID`);
+          semanticIds.add(item.id);
+          const type=draft.schema.getRelationType(item.relationTypeId);
+          if(!type||type.version!==item.schemaVersion)throw Error(`relation ${r.id}: missing semantic relation schema ${item.relationTypeId}@${item.schemaVersion}`);
+          const semantic={id:r.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields};
+          const semanticValidation=draft.schema.validateRelation(semantic,draft.snapshot.records,{allowIncomplete:this.options.allowIncompleteRelations});
+          if(!semanticValidation.ok)throw Error(`relation ${r.id} semantic ${item.id}: ${semanticValidation.errors.join('; ')}`);
+        }
+      }
+    }
     validateGraphFieldReferences(draft.snapshot,draft.schema,{skipSources:true});
     for(const [id,record] of draft.snapshot.records){
       const previous=this.state.snapshot.records.get(id),type=draft.schema.getRecordType(record.typeId)!;

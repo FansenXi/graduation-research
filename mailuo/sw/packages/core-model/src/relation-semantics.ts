@@ -13,7 +13,7 @@ export function relationEndpointUniquenessKey(relation:RelationEntity):string|un
   const all=sorted(roles.flatMap(([,ids])=>ids));
   // The current uniqueness rule concerns direct binary links only. Hyperedges retain their
   // role-labelled participant structure and are never flattened into pairwise relations.
-  if(all.length===2&&new Set(all).size===2)return JSON.stringify(['binary',all]);
+  if(new Set(all).size===2&&all.length>=2)return JSON.stringify(['binary',all]);
   return undefined;
 }
 function semanticOf(relation:RelationEntity):RelationSemantic{

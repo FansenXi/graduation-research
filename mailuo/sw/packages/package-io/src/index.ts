@@ -25,7 +25,27 @@ function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:
  const unique=<T extends {id:string}>(items:T[],label:string):Map<string,T>=>{const m=new Map<string,T>();for(const item of items){if(m.has(item.id))throw Error(`duplicate ${label} ${item.id}`);m.set(item.id,item);}return m;};
  const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
  for(const record of snapshot.records.values()){const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);}
- for(const relation of snapshot.relations.values()){const valid=schema.validateRelation(relation,snapshot.records,{allowIncomplete});if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);}
+ for(const relation of snapshot.relations.values()){
+   const valid=schema.validateRelation(relation,snapshot.records,{allowIncomplete});
+   if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);
+   const semantics=relation.mailuoSemantics;
+   if(semantics!==undefined){
+     if(semantics.format!=='mailuo-relation-semantics'||semantics.version!==1||!Array.isArray(semantics.items)||
+       !Array.isArray(semantics.sourceRelationIds)||!Number.isSafeInteger(semantics.fusionSeed)||semantics.fusionSeed<0||semantics.fusionSeed>0xffffffff||
+       !semantics.sourceRelationIds.includes(relation.id)||new Set(semantics.sourceRelationIds).size!==semantics.sourceRelationIds.length)
+       throw Error(`relation ${relation.id}: invalid multi-semantic extension`);
+     const semanticIds=new Set<string>();
+     for(const item of semantics.items){
+       if(!item||typeof item.id!=='string'||!item.id.trim()||semanticIds.has(item.id))throw Error(`relation ${relation.id}: duplicate or invalid semantic ID`);
+       semanticIds.add(item.id);
+       const type=schema.getRelationType(item.relationTypeId);
+       if(!type||type.version!==item.schemaVersion)throw Error(`relation ${relation.id}: missing semantic relation schema ${item.relationTypeId}@${item.schemaVersion}`);
+       const semantic={id:relation.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields};
+       const semanticValidation=schema.validateRelation(semantic,snapshot.records,{allowIncomplete});
+       if(!semanticValidation.ok)throw Error(`relation ${relation.id} semantic ${item.id}: ${semanticValidation.errors}`);
+     }
+   }
+ }
  const views=[...unique(pack.views,'view').values()].map(view=>new ViewEditor(view).view);
  return {id:pack.id,editor:new WorkspaceEditor(snapshot,schema,{allowIncompleteRelations:allowIncomplete}),views,contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(organization)};
 }

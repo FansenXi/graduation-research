@@ -22,6 +22,7 @@ export interface RelationSemantics {
   version:1;
   items:RelationSemantic[];
   sourceRelationIds:ID[];
+  fusionSeed:number;
 }
 export interface RelationEntity {id:ID;typeId:string;schemaVersion:number;roles:Record<string,ID[]>;fields:Record<string,unknown>;revision?:number;legacy?:unknown;mailuoRelationCompletion?:RelationCompletion;mailuoSemantics?:RelationSemantics;}
 export interface SourceEntity {id:ID;[key:string]:unknown;}
