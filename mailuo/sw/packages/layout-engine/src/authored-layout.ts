@@ -49,7 +49,6 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
   if(!groups.size)return {nodePositions:new Map(),positionsByRenderId:new Map(),hubMembers:new Map()};
   // A fully authored arrangement keeps the previous ELK hub geometry exactly.
   // Independent layer layouts are needed only when automatic nodes exist.
-  const allFixed=config.nodeDisplays.every(constrained);
   if(allFixed){const combined=[...groups.values()].flat();groups.clear();groups.set('',combined);}
   const {layeredLayout}=await import('./local-layout.js');
   const positions=new Map<string,Position>();

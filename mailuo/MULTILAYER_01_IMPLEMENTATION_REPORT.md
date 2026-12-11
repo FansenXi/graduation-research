@@ -1,29 +1,24 @@
-# MULTILAYER-01 checkpoint: layer-local relation hub coordinates
+# MULTILAYER-01 implementation checkpoint: strict layer-local layout isolation
 
+Parent: 21ba614502628387e4bab630dd30ca80b0856492
 Branch: work/multilayer-01
-Parent: fd771c461ea70c0bb196167403484afded31bce9
 
-## Coordinate-system decision implemented
+## Problem corrected
 
-Each authored layer retains its own local coordinate plane. Relation hub candidate placement, node obstacles and hub-to-hub separation are evaluated only among geometries belonging to the same layer. Numerically equal local coordinates in two different layers are not treated as collisions or repulsion.
+The authored layout path contained an all-fixed shortcut that merged every layer's node and aggregate-hub keys into one ELK graph. That contradicted the product's coordinate model: each layer has its own local coordinate plane, scale and origin. Numerically equal local positions in separate layers are not spatial collisions and must not influence each other's layout.
 
-`layoutRelationHubs` now receives explicit `layerId`, participant positions and same-layer record obstacles. It keeps per-layer placed-hub sets and deterministic layer/render identity ordering. `layoutAuthoredDisplays` supplies obstacles from record nodes in the aggregate's own layer and writes the refined hub position back by renderId.
+## Changes
 
-The angular objective now penalizes deviation from equal angular gaps around the full circle, rather than only penalizing gaps below a threshold. This is a geometric heuristic, not a complete hypergraph optimizer.
+- Removed the all-fixed cross-layer graph merge. Every layer is now laid out independently even when all record displays have authored fixed positions.
+- Fixed constraints are now scoped strictly to the current layer's node IDs.
+- Relation hub placement uses explicit layerId grouping. Same-layer record obstacles and already placed same-layer hubs are considered; hubs in other layers are not.
+- Replaced the relation hub layout helper with a deterministic per-layer implementation and full-circle angular balance objective.
+- Added tests for independent layer planes, same-layer hub separation, collinear participants and input-order determinism.
 
-## Per-layer scale configurability
+## Scope
 
-The repository already supports a persisted per-layer `mailuoLayerSpace` extension containing `scale`, `originX`, `originY`, written through `layer.space.set`. `inspectAuthoredLayerSpaces`, `setAuthoredLayerSpace`, and `ensureAuthoredLayerSpaces` validate and persist it. `deriveAuthoredLayerPlan` uses persisted scale/origin when supplied; otherwise it derives adaptive scale from layer content bounds. Depth is independently configurable through the authored layer depth mechanism.
+No new scale configuration UI or persistence behavior was added. Existing per-layer scale/origin/depth semantics remain unchanged.
 
-This checkpoint does not change that persistence contract or add a new scale UI. It preserves independent scales and local coordinate systems.
+## Validation status
 
-## Tests added/updated
-
-- Same local coordinates in different layers do not cause cross-layer hub repulsion.
-- Hubs in the same layer repel/avoid each other.
-- Collinear participants move hub off-axis and away from same-layer record footprints.
-- Two participants retain a balanced midpoint when unobstructed.
-
-## Not validated here
-
-No local TypeScript build, runtime tests, full editor CI or browser run was available in the GitHub API editing environment. The commit must be locally compiled and tested before acceptance. Full route planning, multi-hub/global branch crossing optimization, screen-space collision refinement and Newton project browser validation remain outstanding.
+Not compiled or executed in the GitHub API environment. Local TypeScript build, layout-engine runtime tests, authored-layout-hub tests and full editor CI are still required. This checkpoint fixes a concrete coordinate-space mixing defect; it does not claim to solve all node placement, route crossing or visual readability problems.
