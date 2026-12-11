@@ -162,3 +162,5 @@ export interface AuthoredGraphProjection extends GraphProjection {
 }
 export interface ViewDefinition {id:string;positions:Record<string,{x:number;y:number}>;[key:string]:unknown;}
 export interface RevisionEntry {id:string;revision:number;commandType:string;changedIds:string[];at:string;}
+
+export * from './relation-semantics.js';
