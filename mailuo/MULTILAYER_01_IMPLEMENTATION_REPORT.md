@@ -1,26 +1,23 @@
-# MULTILAYER-01: perceptual relation tracing
+# MULTILAYER-01: connect node hover to relation-level attention
 
 Branch: work/multilayer-01
-Parent: df8243b5c7983e9754ce99e49f3c1fb0791ed6ea
-
-## Design decision
-
-Keep authored relation branches straight by default. Do not use curvature or edge bundling as the primary response to visual clutter. When a relation neighbourhood is active, use focus+context opacity to guide attention while preserving every branch's identity, endpoints and geometry.
+Parent: 0f32c362405fcc2f203d0d04292490f7ee49861b
 
 ## Implementation
 
-- Added pure `authored-edge-attention.ts`.
-- Neutral state returns full opacity for every branch.
-- When the caller supplies a focused relation neighbourhood, its branches retain full visual weight and unrelated branches receive a nonzero context weight (0.24).
-- AuthoredEdgeField applies this factor to the branch opacity. The same effective opacity is used by the edge label state, while picking still uses the original visible IDs and branch identity.
-- No branch is removed, rerouted, bundled or geometrically modified by the attention policy.
+- Added a pure resolver that maps a hovered render ID to complete authored relation displays incident to it.
+- The attention unit is `(relationId, displayId)`, not an individual branch and not relationId alone. This preserves separate authored displays of the same historical relation.
+- GraphScene derives hover focus from its existing hovered node state, unions it with explicit selected relation branches, and passes the combined set to AuthoredEdgeField.
+- All role branches in the matched display are emphasized together. Unrelated branches remain visible at context weight; topology, IDs, endpoints and geometry are not filtered.
+- Added tests for participant hover, relation hub hover, multiple displays, neutral state and union with explicit selection.
 
-## Tests
+## Known remaining work
 
-Added `authored-edge-attention.test.mjs` for neutral state, focused/context weighting, nonzero context visibility and geometry/identity immutability.
+- Verify role-label attenuation and zoom behavior in browser.
+- Replace coincident-branch curves with parallel straight offsets where feasible, preserving straight-line-first design.
+- Improve multi-layer projection and label collision.
+- Real Newton browser evidence is still required.
 
-## Limitations
+## Verification
 
-This implements the renderer-side focus/context mechanism for a supplied focused branch set. It does not itself compute the complete graph neighbourhood from a hovered node; that interaction source must be verified and connected at the canvas/controller boundary. It also does not solve node layout, all edge crossings or screen-space label collision.
-
-No local build/runtime/browser verification was available here. Do not claim tests passed.
+No local build, runtime tests or browser run available in this environment. The committed tests are not claimed as passing.

@@ -184,6 +184,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const selectedEndpoints=selectedEdges?.length?new Set(selectedEdges.flatMap(edge=>edge.endpointRenderIds)):
       runtime.selectedRelationId&&!selectedBranch?relationEndpoints.get(runtime.selectedRelationId):undefined;
     const selectedBranches=selectedEdges?new Set(selectedEdges.map(edge=>edge.renderId)):undefined;
+    const hoveredBranches=adapter.authoredLayers?authoredRelationFocusForNode(hoveredId,projection.edges):new Set<string>();
+    const relationAttention=mergeAuthoredRelationFocus(selectedBranches,hoveredBranches);
     const researchCenter = projection.researchCenter ?? [0, 0, 0];
     const extraZoom = camera.getExtraZoom?.() ?? 1;
     const layerGain = 1 + (Math.min(1.8, Math.max(1, extraZoom)) - 1) * .65;
@@ -265,7 +267,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     authoredNodeRef.current?.update(styled,frames,{pxPerWorld,zoom:cameraState.zoom,focusDepth:cameraState.distance},selectedStyles,propsRef.current.searchMatchRenderIds);
     const edges=fadingEdges.length?[...projection.edges,...fadingEdges]:projection.edges;
     const recordRenderIds=new Set(allNodes.filter(node=>node.kind==='record').map(node=>node.renderId));
-    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch,recordRenderIds);
+    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,relationAttention,selectedBranch,recordRenderIds);
     else edgeRef.current?.update(edges,frames,dt,elapsedRef.current,reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);
 
     const stats = statsRef.current;
