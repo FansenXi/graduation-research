@@ -51,7 +51,7 @@ During rebuild, duplicate displays of the same canonical relation in the same la
 
 Each branch receives a semanticId, so role names from different historical relation types are validated against the correct semantic assertion rather than against only the canonical relation's compatibility roles.
 
-Display and branch styles are remapped to the surviving display/branch IDs. Non-conflicting style properties are combined. Conflicting display metadata or style properties are preserved in rebuild report metadata (displayConflicts / branchConflicts) rather than silently overwritten. If different branches reuse the same branch ID, the rebuild assigns a deterministic collision-safe ID and remaps its style targets.
+Display and branch styles are remapped to the surviving display/branch IDs. Non-conflicting style properties are combined. Conflicting display metadata or style properties are preserved in rebuild report metadata (displayConflicts / branchConflicts) rather than silently overwritten. If different branches reuse the same branch ID, the rebuild assigns a deterministic collision-safe ID and remaps its style targets. Unknown branch extension properties are merged when compatible and conflicting values are recorded.
 
 New relation-display.add writes reject a second direct binary display for the same participant pair in one layer, even if the caller supplies a different legacy relation ID. One display in another layer remains valid.
 

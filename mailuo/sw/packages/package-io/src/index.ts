@@ -152,6 +152,13 @@ export async function rebuildPortablePackRelations<T extends RebuildablePortable
           const previous=branchByKey.get(branchKey);
           if(previous){
             branchIdMap.set(`${display.id}\\u0000${branch.id}`,previous.id);
+            for(const [property,value] of Object.entries(branch)){
+              if(['id','role','participantId','nodeDisplayId','semanticId'].includes(property))continue;
+              if(!Object.hasOwn(previous,property))previous[property]=structuredClone(value);
+              else if(JSON.stringify(previous[property])!==JSON.stringify(value))
+                branchConflicts.push({viewId:view.id,displayId:canonical.id,keptBranchId:previous.id,
+                  mergedBranchId:branch.id,property,kept:structuredClone(previous[property]),preserved:structuredClone(value)});
+            }
             if(previous.id!==branch.id)branchConflicts.push({viewId:view.id,displayId:canonical.id,
               keptBranchId:previous.id,mergedBranchId:branch.id,semanticId:branch.semanticId,role:branch.role,
               participantId:branch.participantId,nodeDisplayId:branch.nodeDisplayId});
