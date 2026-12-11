@@ -16,6 +16,8 @@ export interface LocalLayoutProblem {
   constraints:LayoutConstraint[];
   /** Preserve intentionally coincident authored positions; automatic nodes still avoid them. */
   allowOverlappingFixed?:boolean;
+  /** Stress layout is for undirected relation networks; layered is for ordered flows. */
+  algorithm?:'layered'|'stress';
 }
 export interface LocalLayoutResult {
   positions:Record<string,Position>;
@@ -28,7 +30,7 @@ export interface LocalLayoutAdapter {
 
 export const layeredLayout:LocalLayoutAdapter={
   id:'elk-layered',
-  async layout({nodes,edges,constraints,allowOverlappingFixed=false}){
+  async layout({nodes,edges,constraints,allowOverlappingFixed=false,algorithm='layered'}){
     const ids=new Set(nodes),conflicts:string[]=[];
     const fixed=new Map<string,Position>();
     const links=edges.map(edge=>({...edge}));
@@ -63,8 +65,8 @@ export const layeredLayout:LocalLayoutAdapter={
     const Elk=bundledElk as unknown as new()=>ELK;
     const elk=new Elk();
     const result=await elk.layout<ElkNode & {children:ElkNode[]}>({id:'local',layoutOptions:{
-      'elk.algorithm':'layered','elk.direction':'RIGHT','elk.layered.feedbackEdges':'true',
-      'elk.spacing.nodeNode':'24','elk.layered.spacing.nodeNodeBetweenLayers':'44',
+      'elk.algorithm':algorithm,...(algorithm==='layered'?{'elk.direction':'RIGHT','elk.layered.feedbackEdges':'true'}:{}),
+      'elk.spacing.nodeNode':'24',...(algorithm==='layered'?{'elk.layered.spacing.nodeNodeBetweenLayers':'44'}:{}),
     },children:nodes.map(id=>({id,width:72,height:44})),edges:links.map((edge,index)=>({id:'edge-'+index,sources:[edge.source],targets:[edge.target]}))});
     const positions=Object.fromEntries((result.children??[]).map(node=>[
       node.id,fixed.get(node.id)??{x:center.x+(node.x??0)+36-(result.width??0)/2,y:center.y+(node.y??0)+22-(result.height??0)/2},

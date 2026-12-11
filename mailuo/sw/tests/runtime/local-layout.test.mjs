@@ -24,4 +24,22 @@ const samePoint=await layeredLayout.layout({...problem,constraints:[
 assert.ok(samePoint.conflicts.some(message=>message.includes('固定位置发生重叠')));
 const ordered=await layeredLayout.layout({nodes:['a','b','c'],edges:[],constraints:[{kind:'order',ids:['a','b','c']}]});
 assert.ok(ordered.positions.a.x<ordered.positions.b.x&&ordered.positions.b.x<ordered.positions.c.x);
-console.log('PASS ELK feedback edges, input immutability, fixed position, order and conflict reporting');
+const network=await layeredLayout.layout({
+  nodes:['hub','a','b','c','d'],
+  edges:[{source:'hub',target:'a'},{source:'hub',target:'b'},{source:'hub',target:'c'},
+    {source:'hub',target:'d'},{source:'a',target:'b'},{source:'b',target:'c'},{source:'c',target:'a'}],
+  constraints:[],algorithm:'stress',
+});
+assert.deepEqual(network.conflicts,[]);
+assert.equal(Object.keys(network.positions).length,5);
+for(const point of Object.values(network.positions)){
+  assert.ok(Number.isFinite(point.x)&&Number.isFinite(point.y));
+}
+const networkAgain=await layeredLayout.layout({
+  nodes:['hub','a','b','c','d'],
+  edges:[{source:'hub',target:'a'},{source:'hub',target:'b'},{source:'hub',target:'c'},
+    {source:'hub',target:'d'},{source:'a',target:'b'},{source:'b',target:'c'},{source:'c',target:'a'}],
+  constraints:[],algorithm:'stress',
+});
+assert.deepEqual(networkAgain.positions,network.positions,'stress layout must be deterministic');
+console.log('PASS ELK layered/stress, input immutability, fixed position, order and conflict reporting');

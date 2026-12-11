@@ -63,7 +63,11 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
     const constraints:LayoutConstraint[]=config.nodeDisplays.flatMap(node=>(allFixed||node.layerId===layerId)&&constrained(node)&&node.position
       ?[{kind:'fixed' as const,id:nodeKeys.get(node.id)!,position:{...node.position}}]:[]);
     constraints.sort((left,right)=>left.kind==='fixed'&&right.kind==='fixed'?left.id<right.id?-1:left.id>right.id?1:0:0);
-    const result=await layeredLayout.layout({nodes,edges,constraints,allowOverlappingFixed:true});
+    // Authored relation edges are synthetic hub-to-participant spokes, not semantic flow
+    // directions. Feeding them to ELK layered creates artificial ranks (hub on one side,
+    // participants on another) and amplifies crossings in dense people/event networks. Use
+    // stress layout for authored knowledge networks; explicit author coordinates remain fixed.
+    const result=await layeredLayout.layout({nodes,edges,constraints,allowOverlappingFixed:true,algorithm:'stress'});
     if(result.conflicts.length)throw Error(`authored layout failed: ${result.conflicts.join('; ')}`);
     for(const [id,point] of Object.entries(result.positions))positions.set(id,point);
   }
