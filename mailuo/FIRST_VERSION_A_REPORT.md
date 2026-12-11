@@ -39,9 +39,9 @@
 | `node node_modules/typescript/bin/tsc -p apps/web-react/tsconfig.json --noEmit` | exit 0 |
 | `node node_modules/vite/bin/vite.js build`（在 `apps/web-react`） | exit 0；产物 `apps/web-react/dist` |
 | `node --test tests/runtime/authored-layout-text.test.mjs` | 1 passed, 0 failed |
-| `node tools/test-editor.mjs` | 920 passed, 0 failed, 0 cancelled, 0 skipped, 0 TODO；exit 0（`sw/firstA-r1-ci2.log`） |
+| `node tools/test-editor.mjs` | 920 passed, 0 failed, 0 cancelled, 0 skipped, 0 TODO；exit 0（`sw/firstA-r1-ci3.log`；前一树 `sw/firstA-r1-ci2.log` 同为 920/0） |
 
-完整门禁日志：`sw/firstA-r1-ci2.log`；本轮 R1 前的同树门禁 `sw/firstA-ci6.log` 为 911/0。专项测试不能替代完整门禁。
+完整门禁日志：`sw/firstA-r1-ci3.log`（重建 dist 后 920/0；`firstA-r1-ci2.log` 同为 920/0）；本轮 R1 前的同树门禁 `sw/firstA-ci6.log` 为 911/0。专项测试不能替代完整门禁。
 
 ## 3. 真实浏览器
 

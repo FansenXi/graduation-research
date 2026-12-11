@@ -38,8 +38,8 @@
 - `tests/runtime/authored-spatial.test.mjs`：按 renderId 传递、反转 edges 顺序、同一 relation 不同 branch 各自 placement、缺 placement 不抛错、非法 t 拒绝。
 - `tests/runtime/authored-edge-selection.test.mjs`：`authoredEdgeLabelT` 合法/缺失/越界/NaN。
 - `tests/runtime/edge-label-placement.test.mjs`：preferred 可用优先、被遮挡按固定 fallback、去重、无 preferred 兼容、输入反转稳定。
-- `tests/runtime/local-project-authority.test.mjs`：manual→auto preview 确认、缺省/false 失败且 workspace/revision/history/receipt 不变、preview 仍可用、`true` 成功、auto→auto/manual→manual 不需要确认、legacy 有坐标需要确认、undo/redo、CLI/MCP 与 UI 同服务端结果。
-- `tests/runtime/project-clients.test.mjs` / CLI schema 测试：`confirmManualLayout` 只出现在 commit 路径，不同对象端点的 transition 不被 Schema 拒绝。
+- `tests/runtime/local-project-authority.test.mjs`：manual→auto preview 确认、缺省/false 失败且 workspace/revision/history/receipt 不变、preview 仍可用、`true` 成功、auto→auto/manual→manual 不需要确认、legacy 有坐标需要确认、undo/redo；确认与拒绝均走真实 authority 路径。
+- `tests/runtime/project-clients.test.mjs` / CLI schema 测试：`project_layer_layout` 的 MCP 与 CLI Schema 都声明可选 `confirmManualLayout`，MCP 描述明确 preview 返回 `requiresConfirmation`、commit 必须传确认；不同对象端点的 transition 仍不被 Schema 拒绝。UI、CLI/MCP 最终都调用同一 `local-project-authority` 的 preview/commit 校验。
 - `tests/browser/firstA-r1-layer-mode.cjs`：真实构建产物的导入、取消、确认、撤销、重做、下载、重开。
 - 既有 `tests/browser/authored-edge-field.cjs` 增加布局 preferred/font/DOM 断言。
 
@@ -53,11 +53,12 @@
 | `node --test tests/runtime/authored-spatial.test.mjs` | pass | 并入完整门禁 |
 | `node --test tests/runtime/edge-label-placement.test.mjs` | pass | 并入完整门禁 |
 | `node --test tests/runtime/local-project-authority.test.mjs` | pass | 并入完整门禁 |
+| `node --test tests/runtime/project-clients.test.mjs` | 2 pass / 0 fail | `sw/firstA-r1-project-clients.log` |
 | 浏览器 `firstA-r1-layer-mode.cjs` | PASS，`{"errors":[]}` | `sw/firstA-r1-ui.log` / 终端输出 |
 | 浏览器 `authored-edge-field.cjs` | exit 0；placement `t=.42`、`layout-preferred`、11px font | `sw/firstA-r1-edge-browser.log` |
-| 完整 `node tools/test-editor.mjs` | **920 passed, 0 failed, 0 cancelled, 0 skipped, 0 TODO, exit 0**（276114 ms） | `sw/firstA-r1-ci2.log` |
+| 完整 `node tools/test-editor.mjs` | **920 passed, 0 failed, 0 cancelled, 0 skipped, 0 TODO, exit 0**（252897 ms） | `sw/firstA-r1-ci3.log` |
 
-完整门禁是本轮最终树上的结果；R1 之前的同树门禁为 911/0（`sw/firstA-ci6.log`）。专项通过不替代完整门禁。
+完整门禁在重新构建的 dist 上连续两次得到 920/0（`firstA-r1-ci2.log`、`firstA-r1-ci3.log`）；R1 之前的同树门禁为 911/0（`sw/firstA-ci6.log`）。专项通过不替代完整门禁。
 
 ## 5. 浏览器证据说明
 
@@ -94,4 +95,4 @@
 
 三个目标均已落地：布局 placement 按 renderId 进入 renderer 并由 DOM 证据证明；manual→auto 的确认由服务端 preview 决定、commit 强制且失败无部分写入；测量字体与 DOM 字体共用唯一 token。完整门禁 920/0，浏览器专项通过。第一版 A 整体仍未完成独立验收，缺口见第 7 节。
 
-提交见本分支 `mailuo` 上 `FIRST_VERSION_A_R1_REPORT.md` 同批提交。
+提交见 `mailuo` 分支：实现与报告 `8ffa1c7`，MCP 参数断言 `696bf10`；未新建分支，未合并。
