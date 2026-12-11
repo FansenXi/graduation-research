@@ -95,4 +95,4 @@
 
 三个目标均已落地：布局 placement 按 renderId 进入 renderer 并由 DOM 证据证明；manual→auto 的确认由服务端 preview 决定、commit 强制且失败无部分写入；测量字体与 DOM 字体共用唯一 token。完整门禁 920/0，浏览器专项通过。第一版 A 整体仍未完成独立验收，缺口见第 7 节。
 
-提交见 `mailuo` 分支：实现与报告 `8ffa1c7`，MCP 参数断言 `696bf10`；未新建分支，未合并。
+提交见 `mailuo` 分支：实现 `5a3c509`，MCP 参数断言 `7a75539`，验证记录 `eb7a8f3`/`a91322b`/`3fa55b8`。为在远端文档提交之后保持线性历史，上述 R1 提交经 rebase 重建；`git diff r1-backup..HEAD -- sw` 为空，代码与 920/0 门禁时的树一致。未新建分支，未合并。
