@@ -1,6 +1,7 @@
 # 任务
 
 ## 当前任务（2026-12-10）：First Version A 收口，不得宣称通过
+执行规格：[FIRST_VERSION_A_R1_IMPLEMENTATION_TASK.md](FIRST_VERSION_A_R1_IMPLEMENTATION_TASK.md)。
 
 提交 `9ff2d2e` 已完成核心实现和现有回归门禁，但独立审计决定不接受第一版 A 验收。下一批按以下固定顺序推进：
 
