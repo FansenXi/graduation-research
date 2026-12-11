@@ -1,21 +1,30 @@
-# MULTILAYER-01 corrective batch: layer-local layout and candidate-consistent relation hubs
+# MULTILAYER-01: joint per-layer relation-hub optimization
 
 Branch: work/multilayer-01
-Parent: 0c09c5bf04dd370d8e38db20cae58cb5173192db
+Parent: 110770c3796d4202d637042e05568189094a7a84
 
-## Changes
+## Design change
 
-1. Removed the stale allFixed cross-layer merge path and scoped fixed-position constraints to each layer's own group. Fully manual layers now remain independent.
-2. Kept relation hub obstacle and hub-to-hub comparisons within the owning layer-local coordinate plane. Dense cases use deterministic soft overlap penalties rather than aborting the full layout when no collision-free candidate exists.
-3. Fixed authored-layout refinement so candidate node arrangements recompute derived relation hubs from the candidate participant positions. Previously the refinement moved/swapped nodes while retaining baseline hub positions, leaving stale branch geometry and potentially reintroducing sharp spikes.
-4. Preserved author record positions for fixed/manual layers and did not change per-layer scale/origin/depth configuration or add new product features.
+The previous relation-hub algorithm placed hubs greedily one at a time. Its objective considered node clearance, hub proximity, branch-length balance and angular distribution, but not crossings between different relations. A locally good hub could therefore create a globally poor layer graph.
 
-## Remaining known limitations
+The new implementation performs deterministic coordinate descent over all hubs in each layer-local plane:
+- generate a stable candidate set for each hub from its ELK seed and participant centroid;
+- initialize all hubs from their ELK seeds;
+- optimize each hub against all other current hubs and their participant branches;
+- include strict branch-crossing penalties while exempting genuinely shared participant endpoints;
+- repeat bounded sweeps until stable or the configured sweep count is reached;
+- process layers independently; no cross-layer local-coordinate comparisons occur.
 
-- This does not yet implement global multi-relation route optimization or crossing minimization; the renderer still draws most relation branches as straight spokes, with special curves for coincident endpoint pairs.
-- Screen-space refinement still uses simplified reference-camera assumptions and requires review against actual per-layer world transforms and Newton data.
-- The current stress strategy needs real-data comparison against layered layout; this commit does not claim it is universally superior.
+The objective still preserves participant positions and penalizes hub/node overlap, hub/hub overlap, branch-length variance, angular imbalance and displacement from the ELK seed.
 
-## Verification
+## Tests
 
-No local TypeScript build, runtime tests, full editor CI, or browser capture was available in the GitHub API editing environment. The branch must be compiled and tested locally before acceptance. Required: layout-engine build; spatial-engine build; local-layout, relation-hub-layout, authored-layout-hub tests; full editor CI; then same-camera Newton screenshots/recording.
+Expanded relation-hub-layout runtime tests for same-layer multi-relation interaction, deterministic input-order behavior and cross-layer isolation. Existing collinear and two-participant cases remain.
+
+## Important limitations
+
+This is joint hub-position optimization, not yet a complete route planner. Branches are still predominantly straight spokes (except coincident-pair curves); no obstacle-avoiding polyline or spline routing has been added. The crossing objective evaluates hub-to-participant segments, not final screen-projected curves. Label footprints are not yet part of the hub objective.
+
+## Validation
+
+No local compiler, runtime test runner or browser was available in the GitHub API editing environment. No tests are claimed as passing. Local validation must run layout-engine and spatial-engine builds, relation-hub-layout/authored-layout-hub/local-layout runtime tests, full editor CI, and Newton-project browser comparison before acceptance.
