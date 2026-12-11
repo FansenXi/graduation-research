@@ -4,7 +4,8 @@ import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {WorkspaceEditor,validateGraphFieldReferences} from '../../command-engine/src/index.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,ViewEditor} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../../context-engine/src/index.js';
-export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];contextVersions?:unknown[];/** Immutable source-text versions and citations; structure is validated by the workspace layer, exchange only preserves them. */sourceVersions?:unknown[];citations?:unknown[];organization?:DataOrganization;}
+import {fuseDuplicateRelations} from '../../core-model/src/relation-semantics.js';
+export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];contextVersions?:unknown[];/** Immutable source-text versions and citations; structure is validated by the workspace layer, exchange only preserves them. */sourceVersions?:unknown[];citations?:unknown[];organization?:DataOrganization;mailuoRelationFusion?:{format:'mailuo-relation-fusion';version:1;seed:number;groups:{canonicalId:string;sourceIds:string[]}[]};}
 export function exportPack(id:string,s:GraphSnapshot,schema:SchemaRegistry,views:ViewDefinition[]=[],contexts:unknown[]=[]):PortablePack{
  return {format:'mailuo-workspace',formatVersion:'0.5.1',id,schema:schema.toJSON(),records:[...s.records.values()],relations:[...s.relations.values()],sources:[...s.sources.values()],views:structuredClone(views),contexts:structuredClone(contexts)};
 }
@@ -77,6 +78,35 @@ export function joinPack(base:PortablePack,extension:PortablePack):PortablePack{
  const joinedContexts=[...(base.contexts??[]),...(extension.contexts??[]).filter(item=>{const id=typeof item==='object'&&item&&'context' in item?String((item as {context?:{id?:string}}).context?.id??''):'';if(contextIds.has(id))return false;contextIds.add(id);return true;})];
  const joined:PortablePack={...base,records:[...records.values()],relations:[...relations.values()],sources:[...sources.values()],schema:{...base.schema,recordTypes:[...recordTypes.values()],relationTypes:[...relationTypes.values()]},views:[...base.views,...extension.views.filter(v=>!base.views.some(x=>x.id===v.id))],contexts:joinedContexts};
  importPack(joined);return joined;
+}
+
+
+/** Rebuild legacy packs into canonical multi-semantic relations before validation/export. */
+export function rebuildPortablePackRelations(pack:PortablePack,seed:number):PortablePack{
+  const fusion=fuseDuplicateRelations(pack.relations,seed),map=fusion.relationIdMap;
+  const remap=(value:unknown,key=''):unknown=>{
+    if(Array.isArray(value)){
+      if(key==='relationIds')return [...new Set(value.map(item=>typeof item==='string'?(map.get(item)??item):remap(item)))];
+      return value.map(item=>remap(item));
+    }
+    if(!value||typeof value!=='object')return key==='relationId'&&typeof value==='string'?(map.get(value)??value):value;
+    const source=value as Record<string,unknown>;
+    if(source.kind==='relation'&&typeof source.id==='string')return {...source,id:map.get(source.id)??source.id};
+    const result:Record<string,unknown>={};
+    for(const [childKey,child] of Object.entries(source))
+      result[childKey]=childKey==='relationId'&&typeof child==='string'?(map.get(child)??child):remap(child,childKey);
+    return result;
+  };
+  const rebuilt=structuredClone(pack);
+  rebuilt.relations=fusion.relations;
+  rebuilt.views=remap(rebuilt.views) as ViewDefinition[];
+  if(rebuilt.contexts!==undefined)rebuilt.contexts=remap(rebuilt.contexts) as unknown[];
+  if(rebuilt.contextVersions!==undefined)rebuilt.contextVersions=remap(rebuilt.contextVersions) as unknown[];
+  if(rebuilt.citations!==undefined)rebuilt.citations=remap(rebuilt.citations) as unknown[];
+  if(rebuilt.organization!==undefined)rebuilt.organization=remap(rebuilt.organization) as DataOrganization;
+  rebuilt.mailuoRelationFusion={format:'mailuo-relation-fusion',version:1,seed,
+    groups:fusion.groups.map(group=>({canonicalId:group.canonicalId,sourceIds:group.sourceIds}))};
+  return rebuilt;
 }
 
 /** Archive is an external transport only; imported content is always schema-validated. */
