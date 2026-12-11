@@ -791,10 +791,11 @@ export class LocalProjectAuthority {
       if(!before||!action)throw Error('图层操作无效');
       const targetLayer=action.type==='set-layout'?before.layers.find(layer=>layer.id===action.id):undefined;
       const targetNodes=targetLayer?before.nodeDisplays.filter(node=>node.layerId===targetLayer.id):[];
-      const beforeMode=targetLayer?authoredLayerLayoutMode(targetLayer,targetNodes):undefined;
-      const removesAuthorPositions=action.type==='set-layout'&&action.mode==='auto'&&beforeMode==='manual'&&
+      // Confirmation is about the state this action actually deletes, not the legacy mode label:
+      // a fixed-only node and a stale position on an explicit auto layer are authored state too.
+      const removesAuthorLayoutState=action.type==='set-layout'&&action.mode==='auto'&&
         targetNodes.some(node=>node.position!==undefined||node.fixed===true);
-      const requiresConfirmation=removesAuthorPositions&&targetLayer?[{id:targetLayer.id,name:targetLayer.name}]:[];
+      const requiresConfirmation=removesAuthorLayoutState&&targetLayer?[{id:targetLayer.id,name:targetLayer.name}]:[];
       let next=clone(before);
       if(action.type==='add-layer'){
         if(!action.name.trim()||before.layers.some(layer=>layer.id===action.id))throw Error('图层名称或身份无效。');

@@ -226,7 +226,6 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
       state.material.uniforms.uPixelRatio!.value=gl.getPixelRatio();
       (state.material.uniforms.uViewportOrigin!.value as THREE.Vector2).set(viewport.x,viewport.y);
       state.picking=[];state.labels=[];state.missingStyles=[];let count=0,branches=0;
-      const selectedLabelBoxes:{x:number;y:number;width:number}[]=[];
       const selectedOrder=[...(selectedRenderIds??[])].sort();
       const coincidentGroups=authoredCoincidentBranchGroups(selectedOrder,edges);
       const coincident=new Map<string,{key:string;index:number;count:number}>();
@@ -335,17 +334,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
           state.picking.push({renderId:edge.renderId,relationId:edge.relationId,...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),from:screen.from,to:screen.to,widthPx:style.widthPx,pattern:style.pattern,patternOffsetPx:screen.patternOffsetPx,opacity,arrows});
           const label=relationSelected?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
           if(label){
-            let position:Vec3=selectedLabelPosition??[a.position[0]+(b.position[0]-a.position[0])*labelT,a.position[1]+(b.position[1]-a.position[1])*labelT,a.position[2]+(b.position[2]-a.position[2])*labelT];
-            if(relationSelected){
-              const point=new THREE.Vector3(...position).project(camera),x=(point.x*.5+.5)*width;
-              let y=(-point.y*.5+.5)*height;
-              const labelWidth=label.length*12+6;
-              for(const box of selectedLabelBoxes){
-                if(Math.abs(x-box.x)<(labelWidth+box.width)/2+2&&Math.abs(y-box.y)<18)y=box.y+18;
-              }
-              selectedLabelBoxes.push({x,y,width:labelWidth});
-              point.y=1-2*y/height;const world=point.unproject(camera);position=[world.x,world.y,world.z];
-            }
+            const position:Vec3=selectedLabelPosition??[a.position[0]+(b.position[0]-a.position[0])*labelT,a.position[1]+(b.position[1]-a.position[1])*labelT,a.position[2]+(b.position[2]-a.position[2])*labelT];
             state.labels.push({renderId:edge.renderId,text:label,opacity,
               position,endpointRenderIds:edge.endpointRenderIds,relationSelected,
               ...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),

@@ -6,6 +6,7 @@ import type {SpatialEdge} from '../../../packages/spatial-engine/src/index.js';
 import type {RuntimeNodeFrame} from '../../../apps/web-react/src/spatial/runtime.js';
 import {AuthoredEdgeField,type AuthoredEdgeFieldHandle,type ResolvedAuthoredEdgeStyle} from '../../../apps/web-react/src/spatial/scene/AuthoredEdgeField.js';
 import {AuthoredEdgeLabels} from '../../../apps/web-react/src/spatial/interaction/AuthoredEdgeLabels.js';
+import {authoredRelationLabelFont} from '../../../apps/web-react/src/spatial/visual-tokens.js';
 import type {RelationLineHit} from '../../../apps/web-react/src/network-display.js';
 
 type Fixture={edges:SpatialEdge[];frames:Map<string,RuntimeNodeFrame>;styles:Map<string,ResolvedAuthoredEdgeStyle>};
@@ -48,16 +49,18 @@ interface HarnessApi {
   deleteStyle:(id:string)=>void;duplicate:(id:string)=>void;setCamera:(z:number,x?:number)=>void;
   setEndpoints:(id:string,from:[number,number,number],to:[number,number,number])=>void;lastHit:RelationLineHit[];
   setPlacement:(id:string,placement?:{t:number;side:'above'|'below'})=>void;
+  setSelected:(ids:string[])=>void;
+  framePosition:(id:string)=>[number,number,number]|undefined;
   setFrameOpacity:(id:string,opacity:number,endpoint?:'source'|'target')=>void;setCount:(count:number)=>void;resetSamples:()=>void;
   samples:number[];updateSamples:number[];drawCalls:number[];
 }
-declare global{interface Window{__authoredEdgeHarness?:HarnessApi;}}
+declare global{interface Window{__authoredEdgeHarness?:HarnessApi;__authoredRelationLabelFont?:string;}}
 
-function Scene({fixture,visible,field,api}:{fixture:Fixture;visible:ReadonlySet<string>;field:React.RefObject<AuthoredEdgeFieldHandle|null>;api:HarnessApi}){
+function Scene({fixture,visible,selected,field,api}:{fixture:Fixture;visible:ReadonlySet<string>;selected:ReadonlySet<string>;field:React.RefObject<AuthoredEdgeFieldHandle|null>;api:HarnessApi}){
   const gl=useThree(state=>state.gl);
   useFrame((_state,delta)=>{
     const started=performance.now();
-    field.current?.update(fixture.edges,fixture.frames);
+    field.current?.update(fixture.edges,fixture.frames,selected);
     api.ready=!!field.current;
     api.field=field.current;
     api.updateSamples.push(performance.now()-started);api.samples.push(delta*1000);api.drawCalls.push(gl.info.render.calls);
@@ -66,7 +69,8 @@ function Scene({fixture,visible,field,api}:{fixture:Fixture;visible:ReadonlySet<
   return <AuthoredEdgeField ref={field} styles={fixture.styles} visibleRenderIds={visible}/>;
 }
 function App(){
-  const [fixture,setFixture]=useState<Fixture>(samples),[visible,setVisible]=useState<ReadonlySet<string>>(()=>new Set(samples().edges.map(edge=>edge.renderId)));
+  const [fixture,setFixture]=useState<Fixture>(samples),[visible,setVisible]=useState<ReadonlySet<string>>(()=>new Set(samples().edges.map(edge=>edge.renderId))),
+    [selected,setSelectedState]=useState<ReadonlySet<string>>(()=>new Set());
   const field=useRef<AuthoredEdgeFieldHandle|null>(null),camera=useMemo(()=>{
     const value=new PerspectiveCamera(45,1440/900,.1,100);value.position.set(0,0,10);value.lookAt(0,0,0);value.updateMatrixWorld();return value;
   },[]);
@@ -86,15 +90,18 @@ function App(){
     setPlacement:(id,placement)=>setFixture(previous=>({...previous,edges:previous.edges.map(edge=>{
       if(edge.renderId!==id)return edge;const next={...edge};
       if(placement)next.edgeLabelPlacement=placement;else delete next.edgeLabelPlacement;return next;})})),
+    setSelected:ids=>setSelectedState(new Set(ids)),
+    framePosition:id=>{const frame=fixture.frames.get(id);return frame?[...frame.position] as [number,number,number]:undefined;},
     setCount:count=>{const next=count?many(count):samples();setFixture(next);setVisible(new Set(next.edges.map(edge=>edge.renderId)));},
     resetSamples(){api.samples=[];api.updateSamples=[];api.drawCalls=[];},samples:[],updateSamples:[],drawCalls:[],lastHit:[]}),[camera]);
-  useEffect(()=>{window.__authoredEdgeHarness=api;return ()=>{delete window.__authoredEdgeHarness;};},[api]);
+  useEffect(()=>{window.__authoredEdgeHarness=api;window.__authoredRelationLabelFont=authoredRelationLabelFont;
+    return ()=>{delete window.__authoredEdgeHarness;delete window.__authoredRelationLabelFont;};},[api]);
   return <div style={{position:'fixed',inset:0,background:'#101820'}} onPointerDown={event=>{
     const bounds=event.currentTarget.getBoundingClientRect();
     api.lastHit=field.current?.pick({x:event.clientX-bounds.left,y:event.clientY-bounds.top},()=>true)??[];
   }}>
     <Canvas camera={camera} dpr={Math.min(2,window.devicePixelRatio||1)} gl={{antialias:true,alpha:false}}><color attach="background" args={['#101820']}/>
-      <Scene fixture={fixture} visible={visible} field={field} api={api}/></Canvas>
+      <Scene fixture={fixture} visible={visible} selected={selected} field={field} api={api}/></Canvas>
     <AuthoredEdgeLabels fieldRef={field} camera={camera} screenPositions={{current:new Map()}} runtime={{projection:{nodes:[]},frames:new Map()} as never}/>
   </div>;
 }

@@ -700,11 +700,20 @@ test('manual to auto preview requires confirmation and rejected commits change n
   assert.deepEqual((await authority.snapshot(opened.sessionId,opened.clientId)).workspace,before.workspace);
   const request={previewId:plan.previewId,expectedRevision:0,requestId,intent:plan.intent};
   await assert.rejects(()=>authority.commitLayerAction(opened.sessionId,opened.clientId,request),/请先确认/);
+  const afterMissing=await authority.snapshot(opened.sessionId,opened.clientId);
   await assert.rejects(()=>authority.commitLayerAction(opened.sessionId,opened.clientId,{...request,confirmManualLayout:false}),/请先确认/);
-  const rejected=await authority.snapshot(opened.sessionId,opened.clientId);
-  assert.deepEqual(rejected.workspace,before.workspace);assert.equal(rejected.revision,0);
+  const afterFalse=await authority.snapshot(opened.sessionId,opened.clientId);
+  for(const rejected of [afterMissing,afterFalse]){
+    assert.deepEqual(rejected.workspace,before.workspace);
+    assert.equal(rejected.revision,before.revision);
+    assert.equal(rejected.canUndo,before.canUndo);
+    assert.equal(rejected.canRedo,before.canRedo);
+  }
+  // The rejected attempts must not consume the preview or write a replay receipt: the same
+  // previewId plus the same requestId still commits once, as a fresh (non-replayed) result.
   const committed=await authority.commitLayerAction(opened.sessionId,opened.clientId,{...request,confirmManualLayout:true});
-  assert.equal(committed.revision,1);
+  assert.equal(committed.revision,before.revision+1);
+  assert.notEqual(committed.receipt?.replayed,true);
   const config=committed.workspace.views[0].authoredDisplay;
   assert.equal(config.layers.find(item=>item.id==='layer:letters').mailuoLayoutMode,'auto');
   assert.equal(config.nodeDisplays.filter(node=>node.layerId==='layer:letters').some(node=>node.position!==undefined),false);
@@ -729,6 +738,20 @@ test('layout confirmation is required only when author positions would be remove
   const emptyAuthority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layout-empty-'))),emptyOpened=await emptyAuthority.open(sample.bytes);
   const empty=await emptyAuthority.previewLayerAction(emptyOpened.sessionId,emptyOpened.clientId,{expectedRevision:0,requestId:randomUUID(),intent:{viewId:'view:layers',action:{type:'set-layout',id:'layer:people',mode:'auto'}}});
   assert.deepEqual(empty.requiresConfirmation,[],'manual layer without positions loses nothing');
+});
+
+test('legacy fixed-only and explicit auto stale state still require confirmation',async()=>{
+  async function previewFixedOnly({legacy}){
+    const sample=await fixture(),config=sample.workspace.views[0].authoredDisplay,layer=config.layers.find(item=>item.id==='layer:letters');
+    if(legacy)delete layer.mailuoLayoutMode;else layer.mailuoLayoutMode='auto';
+    for(const node of config.nodeDisplays.filter(item=>item.layerId==='layer:letters')){delete node.position;node.fixed=true;}
+    sample.bytes=await encodeProject(await replaceProjectWorkspace(await decodeProject(sample.bytes),encoder.encode(JSON.stringify(sample.workspace))));
+    const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layout-fixed-'))),opened=await authority.open(sample.bytes);
+    return authority.previewLayerAction(opened.sessionId,opened.clientId,{expectedRevision:0,requestId:randomUUID(),
+      intent:{viewId:'view:layers',action:{type:'set-layout',id:'layer:letters',mode:'auto'}}});
+  }
+  assert.equal((await previewFixedOnly({legacy:true})).requiresConfirmation.length,1,'legacy fixed-only state is authored layout state');
+  assert.equal((await previewFixedOnly({legacy:false})).requiresConfirmation.length,1,'explicit auto with stale fixed state is still destructive');
 });
 
 test('schema migration without dropping fields is planned by the authority',async()=>{

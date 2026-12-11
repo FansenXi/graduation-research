@@ -139,7 +139,7 @@ test('marked malformed configuration is rejected atomically',()=>{
     value=>{value.layers[0].visible=null;},
     value=>{value.layers[0].name=' ';},
     value=>{value.nodeDisplays[0].position.x=Infinity;},
-    value=>{delete value.nodeDisplays[0].position;},
+    value=>{value.nodeDisplays[0].position=null;},
     value=>value.nodeDisplays.push(clone(value.nodeDisplays[0])),
     value=>value.relationDisplays.push(clone(value.relationDisplays[0])),
     value=>value.relationDisplays[0].branches.push(clone(value.relationDisplays[0].branches[0])),

@@ -64,7 +64,8 @@ export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefi
       if(!Number.isFinite(position.x)||!Number.isFinite(position.y))throw Error(`${label}.position must have finite x and y`);
     }
     if(node.fixed!==undefined&&typeof node.fixed!=='boolean')throw Error(`${label}.fixed must be a boolean`);
-    if(node.fixed===true&&node.position===undefined)throw Error(`${label}.fixed requires a position`);
+    // Legacy projects may contain a fixed flag before positions were materialized. Keep that state
+    // readable so manual -> auto can ask for confirmation instead of silently deleting it.
   });
   relationDisplays.forEach((raw,index)=>{
     const label=`authoredDisplay.relationDisplays[${index}]`,display=fieldObject(raw,label);

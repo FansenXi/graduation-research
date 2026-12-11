@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {importPack} from '../../dist/package-io/src/index.js';
 import {layeredLayout} from '../../dist/layout-engine/src/local-layout.js';
+import {layoutAuthoredDisplays} from '../../dist/layout-engine/src/index.js';
 import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
+import {refineAuthoredLayout} from '../../dist/spatial-engine/src/authored-layout-refinement.js';
 import {projectAuthoredView} from '../../dist/projection-engine/src/authored-view.js';
 
 const base=JSON.parse(await fs.readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
@@ -34,6 +36,39 @@ test('layout edge-label placement follows renderId through composition and edge 
   assert.equal('edgeLabelPlacement' in missing.projection.edges.find(edge=>edge.renderId===renderId),false);
   const invalid={...withPlacement,layout:{...withPlacement.layout,edgeLabelPlacements:new Map([[renderId,{t:1.2,side:'above'}]])}};
   assert.throws(()=>composePreparedAuthoredSpatial(invalid),/invalid edge label placement/);
+});
+
+test('refinement edge placement is independent of graph.edges input order',async()=>{
+  const prepared=await prepare();
+  assert.equal(prepared.status,'authored');
+  const authored=projectAuthoredView(prepared.view,prepared.snapshot,{sessionRevealedLayerIds:new Set(prepared.config.layers.map(layer=>layer.id))});
+  assert.equal(authored.status,'authored');
+  const graph=authored.projection;
+  // The fixture has relation lines but no authored captions; give every edge a deterministic
+  // footprint so the edge placement pass itself is exercised.
+  const labels={nodes:new Map(),edges:new Map(graph.edges.map((edge,index)=>[edge.renderId,{text:`关系${index}`,width:72,height:16}]))};
+  const original=await layoutAuthoredDisplays(prepared.view.id,prepared.config,graph);
+  const deterministicShuffle=edges=>{
+    const copy=[...edges];
+    for(let i=1;i<copy.length;i++){
+      const j=(i*7+3)%(i+1);
+      [copy[i],copy[j]]=[copy[j],copy[i]];
+    }
+    return copy;
+  };
+  const normalize=layout=>[...(layout.edgeLabelPlacements??new Map())]
+    .sort(([a],[b])=>a<b?-1:a>b?1:0)
+    .map(([renderId,placement])=>[renderId,placement.t,placement.side]);
+  const variants=[
+    graph.edges.slice().sort((a,b)=>a.renderId.localeCompare(b.renderId)),
+    [...graph.edges].reverse(),
+    deterministicShuffle(graph.edges),
+  ];
+  const placements=variants.map(edges=>refineAuthoredLayout(prepared.config,{...graph,edges},original,prepared.unitScale,labels));
+  const expected=normalize(placements[0]);
+  assert.ok(expected.length>0,'fixture must produce edge labels');
+  assert.deepEqual(normalize(placements[1]),expected);
+  assert.deepEqual(normalize(placements[2]),expected);
 });
 
 test('two layers use separate fixed positions and retain relation and branch identity in 2D and 3D',async()=>{

@@ -253,7 +253,9 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
   }
   const edgeLabelPlacements=new Map<string,EdgeLabelPlacement>();
   const edgeRects:LabelRect[]=[];
-  for(const edge of graph.edges){
+  // Publish in the same stable order used to score earlier labels: the accumulated edgeRects
+  // must not depend on the caller's graph.edges array order.
+  for(const edge of orderedEdges){
     const label=labels.edges.get(edge.renderId);const from=render.get(edge.source),to=render.get(edge.target);if(!label||!from||!to)continue;
     let best:{t:number;side:'above'|'below';score:number}|undefined;
     for(const t of [.5,.35,.65,.25,.75])for(const side of ['above','below'] as const){

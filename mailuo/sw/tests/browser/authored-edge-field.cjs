@@ -77,15 +77,69 @@ async function run(){
     await page.waitForFunction(()=>window.__authoredEdgeHarness?.ready&&window.__authoredEdgeHarness.field?.stats().branches===9,null,{timeout:20000});
     await page.locator('[data-authored-edge-label="arrow"]').filter({hasText:'收件人'}).waitFor();
     await page.waitForTimeout(500);
+    const call=(name,...args)=>page.evaluate(({name,args})=>window.__authoredEdgeHarness[name](...args),{name,args});
     const geometry=await page.evaluate(()=>window.__authoredEdgeHarness.field.pickGeometry());
     const allIds=geometry.map(line=>line.renderId);
     await page.evaluate(()=>window.__authoredEdgeHarness.setPlacement('arrow',{t:.42,side:'above'}));
     await page.evaluate(()=>window.__authoredEdgeHarness.setVisible(['arrow']));
     await page.waitForFunction(()=>document.querySelector('[data-authored-edge-label="arrow"]')?.dataset.placementSource==='layout-preferred',null,{timeout:10000});
     const placementEvidence=await page.locator('[data-authored-edge-label="arrow"]').evaluate(element=>({
-      source:element.dataset.placementSource,placement:element.dataset.layoutPlacement,font:getComputedStyle(element).font}));
+      source:element.dataset.placementSource,placement:element.dataset.layoutPlacement,
+      inlineFont:element.style.font,computedFont:getComputedStyle(element).font,
+      computedSize:getComputedStyle(element).fontSize,computedFamily:getComputedStyle(element).fontFamily}));
     assert.equal(JSON.parse(placementEvidence.placement).t,.42);
-    assert.match(placementEvidence.font,/^11px /);
+    const expectedFont=await page.evaluate(()=>window.__authoredRelationLabelFont);
+    assert.equal(placementEvidence.inlineFont,expectedFont,'DOM inline font must be the exported token');
+    assert.equal(placementEvidence.computedSize,'11px');
+    assert.ok(placementEvidence.computedFamily.includes('Inter'));
+
+    // Two selected branches sharing the same endpoints must keep their own curve anchors at
+    // their own layout t. The old selected-label collision shift rewrote one anchor in screen
+    // space; identical t values therefore produced different world positions.
+    await call('duplicate','thick');
+    await page.waitForFunction(()=>window.__authoredEdgeHarness.field.pickGeometry().some(item=>item.renderId==='thick:copy'));
+    await call('setVisible',[...allIds,'thick:copy']);
+    await call('setStyle','thick',{roleLabel:'甲'});
+    await call('setStyle','thick:copy',{roleLabel:'乙'});
+    await call('setPlacement','thick',{t:.4,side:'above'});
+    await call('setPlacement','thick:copy',{t:.4,side:'above'});
+    await call('setSelected',['thick','thick:copy']);
+    await page.waitForFunction(()=>['thick','thick:copy'].every(id=>document.querySelector(`[data-authored-edge-label="${id}"]`)?.dataset.placementSource==='layout-preferred'),null,{timeout:10000});
+    const sameT=await page.evaluate(()=>{
+      const labels=window.__authoredEdgeHarness.field.labels().filter(label=>['thick','thick:copy'].includes(label.renderId));
+      const frames=labels[0]?.endpointRenderIds.map(id=>window.__authoredEdgeHarness.framePosition(id));
+      const average=[0,1,2].map(axis=>(labels[0].position[axis]+labels[1].position[axis])/2);
+      const linear=frames?[0,1,2].map(axis=>frames[0][axis]+(frames[1][axis]-frames[0][axis])*labels[0].layoutPlacement.t):undefined;
+      return {labels:labels.map(label=>({renderId:label.renderId,position:label.position,t:label.layoutPlacement?.t})),average,linear};
+    });
+    assert.equal(sameT.labels.length,2);
+    assert.equal(sameT.labels[0].t,.4);assert.equal(sameT.labels[1].t,.4);
+    assert.ok(sameT.linear,'layout t must be materialized from the frame pair');
+    for(let axis=0;axis<3;axis+=1){
+      assert.ok(Math.abs(sameT.average[axis]-sameT.linear[axis])<1e-6,'symmetric curve anchors must average back to the straight layout point');
+    }
+    const selectedDom=await page.locator('[data-authored-edge-label="thick"], [data-authored-edge-label="thick:copy"]').evaluateAll(elements=>elements.map(element=>{const rect=element.getBoundingClientRect();return {id:element.dataset.authoredEdgeLabel,source:element.dataset.placementSource,font:element.style.font,width:rect.width,height:rect.height,top:rect.top,left:rect.left};}));
+    assert.equal(selectedDom.length,2);
+    for(const evidence of selectedDom){assert.equal(evidence.source,'layout-preferred');assert.ok(evidence.width>0&&evidence.height>0);assert.equal(evidence.font,expectedFont,'selected labels must use the same exported font token');}
+    assert.ok(Math.abs(selectedDom[0].top-selectedDom[1].top)>=15,'selected labels sharing an anchor must be separated in DOM space');
+    await call('setPlacement','thick',{t:.3,side:'above'});
+    await call('setPlacement','thick:copy',{t:.62,side:'below'});
+    await page.waitForFunction(()=>{
+      const labels=window.__authoredEdgeHarness.field.labels().filter(label=>['thick','thick:copy'].includes(label.renderId));
+      return labels.length===2&&labels[0].layoutPlacement?.t===.3&&labels[1].layoutPlacement?.t===.62;
+    });
+    const selectedEvidence=await page.evaluate(()=>window.__authoredEdgeHarness.field.labels().filter(label=>['thick','thick:copy'].includes(label.renderId)).map(label=>({renderId:label.renderId,position:label.position,t:label.layoutPlacement?.t})));
+    assert.notDeepEqual(selectedEvidence[0].position,selectedEvidence[1].position,'different layout t must produce different curve anchors');
+    for(const id of ['thick','thick:copy']){
+      const dom=await page.locator(`[data-authored-edge-label="${id}"]`).evaluate(element=>({source:element.dataset.placementSource,placement:element.dataset.layoutPlacement}));
+      assert.equal(dom.source,'layout-preferred');
+      assert.ok(dom.placement&&dom.placement!=='fallback');
+    }
+    await call('setSelected',[]);
+    await call('setPlacement','thick',undefined);
+    await call('setPlacement','thick:copy',undefined);
+    await call('setStyle','thick',{roleLabel:undefined});
+    await call('setStyle','thick:copy',{roleLabel:undefined});
     await page.evaluate(ids=>window.__authoredEdgeHarness.setVisible(ids),allIds);
     await page.waitForFunction(()=>window.__authoredEdgeHarness.field.pickGeometry().length>=9);
     const stats=await page.evaluate(()=>window.__authoredEdgeHarness.field.stats());
@@ -106,7 +160,6 @@ async function run(){
     assert.ok(data.arrow.arrows.some(item=>Math.max(...item.midpoint.map((value,i)=>Math.abs(value-item.background[i])))>50),'arrow geometry must be visible in the screenshot');
 
     const g=id=>page.evaluate(id=>window.__authoredEdgeHarness.field.pickGeometry().find(item=>item.renderId===id),id);
-    const call=(name,...args)=>page.evaluate(({name,args})=>window.__authoredEdgeHarness[name](...args),{name,args});
     const pick=(x,y)=>page.evaluate(point=>window.__authoredEdgeHarness.field.pick(point,()=>true),{x,y});
     let thick=await g('thick');
     let midpoint={x:(thick.from.x+thick.to.x)/2,y:(thick.from.y+thick.to.y)/2};

@@ -75,13 +75,29 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const placed=placeEdgeLabels(pending.filter(item=>!item.label.relationSelected&&item.width>0&&item.height>0).map(item=>({renderId:item.label.renderId,
         relationId:lines.find(line=>line.renderId===item.label.renderId)?.relationId??'',displayId:item.label.displayId,
         scope:item.label.captionScope,preferred:item.label.layoutPlacement,width:item.width,height:item.height})),lines,obstacles,width,height);
+      const fallbackBoxes:{x:number;centerY:number;width:number;height:number}[]=[];
       for(const {label,element,x,y} of pending){
         const placement=placed.get(label.renderId);
+        // Selected curves are anchored by AuthoredEdgeField at the layout curve parameter t.
+        // Their DOM box may be offset for readability, but that offset must never rewrite the
+        // WebGL field's world anchor, so they do not enter the straight-line placement pass.
+        const fieldPlacement=label.relationSelected&&label.layoutPlacement?'layout-preferred':undefined;
         element.dataset.layoutPlacement=label.layoutPlacement?JSON.stringify(label.layoutPlacement):'fallback';
-        element.dataset.placementSource=placement?(placement.source==='layout'?'layout-preferred':'runtime-fallback'):'unresolved';
+        element.dataset.placementSource=placement
+          ?placement.source==='layout'?'layout-preferred':'runtime-fallback'
+          :fieldPlacement??'unresolved';
         if(placement){element.dataset.placement='clear';element.style.transform=`translate3d(${placement.rect.x.toFixed(1)}px,${placement.rect.y.toFixed(1)}px,0)`;}
         else{element.dataset.placement='fallback';const offset=nextAuthoredLabelOffset(labelCounts,x,y);
-          element.style.transform=`translate3d(${x.toFixed(1)}px,${(y-7-offset).toFixed(1)}px,0) translate(-50%,-100%)`;}
+          const width=measurements.get(label.renderId)?.width??0,height=measurements.get(label.renderId)?.height??0;
+          let top=y-7-offset;
+          for(let attempts=0;attempts<=fallbackBoxes.length;attempts+=1){
+            const centerY=top-height/2;
+            const collides=fallbackBoxes.some(box=>Math.abs(x-box.x)<(width+box.width)/2+2&&Math.abs(centerY-box.centerY)<(height+box.height)/2+2);
+            if(!collides)break;
+            top-=height+2;
+          }
+          fallbackBoxes.push({x,centerY:top-height/2,width,height});
+          element.style.transform=`translate3d(${x.toFixed(1)}px,${top.toFixed(1)}px,0) translate(-50%,-100%)`;}
       }
       for(const [id,element] of elements)if(!keep.has(id)){element.remove();elements.delete(id);measurements.delete(id);}
       raf=requestAnimationFrame(frame);
