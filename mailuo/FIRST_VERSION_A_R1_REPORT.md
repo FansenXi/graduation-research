@@ -56,9 +56,9 @@
 | `node --test tests/runtime/project-clients.test.mjs` | 2 pass / 0 fail | `sw/firstA-r1-project-clients.log` |
 | 浏览器 `firstA-r1-layer-mode.cjs` | PASS，`{"errors":[]}` | `sw/firstA-r1-ui.log` / 终端输出 |
 | 浏览器 `authored-edge-field.cjs` | exit 0；placement `t=.42`、`layout-preferred`、11px font | `sw/firstA-r1-edge-browser.log` |
-| 完整 `node tools/test-editor.mjs` | **920 passed, 0 failed, 0 cancelled, 0 skipped, 0 TODO, exit 0**（252897 ms） | `sw/firstA-r1-ci3.log` |
+| 完整 `node tools/test-editor.mjs` | **920 passed, 0 failed, 0 cancelled, 0 skipped, 0 TODO, exit 0**（279011 ms） | `sw/firstA-r1-ci4.log` |
 
-完整门禁在重新构建的 dist 上连续两次得到 920/0（`firstA-r1-ci2.log`、`firstA-r1-ci3.log`）；R1 之前的同树门禁为 911/0（`sw/firstA-ci6.log`）。专项通过不替代完整门禁。
+完整门禁在重新构建的 dist 上连续三次得到 920/0（`firstA-r1-ci2.log`、`firstA-r1-ci3.log`、`firstA-r1-ci4.log`）；R1 之前的同树门禁为 911/0（`sw/firstA-ci6.log`）。专项通过不替代完整门禁。
 
 ## 5. 浏览器证据说明
 
