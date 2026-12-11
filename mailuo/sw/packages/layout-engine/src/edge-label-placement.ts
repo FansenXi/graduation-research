@@ -4,8 +4,25 @@ const labelOverlaps=(a:LabelRect,b:LabelRect,padding:number)=>
 
 type Point={x:number;y:number};
 export interface LabelLine {renderId:string;relationId:string;displayId?:string;from:Point;to:Point;}
-export interface EdgeLabelRequest {renderId:string;relationId:string;displayId?:string;scope?:'relation'|'branch';width:number;height:number;}
-export interface EdgeLabelPlacement {rect:LabelRect;anchor:Point;anchorLineId:string;resolved:boolean;}
+export interface EdgeLabelRequest {renderId:string;relationId:string;displayId?:string;scope?:'relation'|'branch';width:number;height:number;
+  /** Layout-owned caption position for this exact branch. Runtime placement may still reject it. */
+  preferred?:{t:number;side:'above'|'below'};}
+export interface EdgeLabelPlacement {rect:LabelRect;anchor:Point;anchorLineId:string;resolved:boolean;
+  /** Whether this caption used the layout-owned preferred anchor or a runtime fallback. */
+  source:'layout'|'fallback';}
+
+/** Fallback anchors are fixed so rendering order cannot silently choose a caption position. */
+const fallbackOrder=[
+  {t:.5,side:'above' as const},
+  {t:.5,side:'below' as const},
+  {t:1/3,side:'above' as const},
+  {t:1/3,side:'below' as const},
+  {t:2/3,side:'above' as const},
+  {t:2/3,side:'below' as const},
+];
+
+/** The only conversion from layout side semantics to canvas normal direction. */
+const sideDirection=(side:'above'|'below')=>side==='above'?-1:1;
 
 function pointDistanceSquared(p:Point,a:Point,b:Point){
   const x=b.x-a.x,y=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y||1)));
@@ -28,23 +45,28 @@ export function placeEdgeLabels(requests:readonly EdgeLabelRequest[],lines:reado
     const line=byId.get(request.renderId);if(!line)return [];
     const sameDisplay=request.displayId?lines.filter(item=>item.displayId===request.displayId):[];
     const sources=request.scope==='relation'&&sameDisplay.length===2?[line,...sameDisplay.filter(item=>item.renderId!==line.renderId)]:[line];
-    const options:{rect:LabelRect;anchor:Point;anchorLineId:string}[]=[];
-    for(const source of sources){
-      const dx=source.to.x-source.from.x,dy=source.to.y-source.from.y,length=Math.hypot(dx,dy);if(length<1)continue;
-      const nx=-dy/length,ny=dx/length;
-      for(const t of [.5,1/3,2/3])for(const side of [-1,1]){
+    const options:{rect:LabelRect;anchor:Point;anchorLineId:string;source:'layout'|'fallback'}[]=[];
+    const seen=new Set<string>();
+    const pushCandidate=(source:LabelLine,t:number,side:'above'|'below',origin:'layout'|'fallback')=>{
+      if(!Number.isFinite(t)||t<0||t>1)return;
+      const key=`${source.renderId}:${t}:${side}`;if(seen.has(key))return;
+      const dx=source.to.x-source.from.x,dy=source.to.y-source.from.y,length=Math.hypot(dx,dy);if(length<1)return;
+      const nx=-dy/length,ny=dx/length,direction=sideDirection(side);
       const anchor={x:source.from.x+dx*t,y:source.from.y+dy*t};
       // The nearest edge of the label remains within a short visual distance of its branch.
       const normalExtent=Math.abs(nx)*request.width/2+Math.abs(ny)*request.height/2+7;
-      const center={x:anchor.x+nx*side*normalExtent,y:anchor.y+ny*side*normalExtent};
+      const center={x:anchor.x+nx*direction*normalExtent,y:anchor.y+ny*direction*normalExtent};
       const rect={x:center.x-request.width/2,y:center.y-request.height/2,width:request.width,height:request.height};
-      if(rect.x<4||rect.y<4||rect.x+rect.width>width-4||rect.y+rect.height>height-4)continue;
-      if(obstacles.some(box=>labelOverlaps(rect,box,2)))continue;
+      if(rect.x<4||rect.y<4||rect.x+rect.width>width-4||rect.y+rect.height>height-4)return;
+      if(obstacles.some(box=>labelOverlaps(rect,box,2)))return;
       const own=pointDistanceSquared(center,source.from,source.to);
       if(lines.some(other=>other.renderId!==source.renderId&&(!source.displayId||other.displayId!==source.displayId)&&
-        (lineIntersectsRect(other,rect)||pointDistanceSquared(center,other.from,other.to)+1<own)))continue;
-      options.push({rect,anchor,anchorLineId:source.renderId});
-    }}
+        (lineIntersectsRect(other,rect)||pointDistanceSquared(center,other.from,other.to)+1<own)))return;
+      seen.add(key);options.push({rect,anchor,anchorLineId:source.renderId,source:origin});
+    };
+    // Preferred is a priority, not a validity bypass: fallback remains available when it is occupied.
+    if(request.preferred)pushCandidate(line,request.preferred.t,request.preferred.side,'layout');
+    for(const source of sources)for(const fallback of fallbackOrder)pushCandidate(source,fallback.t,fallback.side,'fallback');
     return [{request,line,options}];
   });
   // The fewest available positions gets first choice, then stable IDs break ties.

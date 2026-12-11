@@ -59,6 +59,8 @@ export interface SpatialEdge {
   line:EdgeLine;
   dynamic:EdgeDynamic;
   priority:number;
+  /** Layout-owned caption position on this exact branch; absent on legacy edges. */
+  edgeLabelPlacement?:{t:number;side:'above'|'below'};
 }
 
 export interface SpatialLayerState {id:string;label?:string;depth:number;weightTarget:number;semanticLevel:string;/** Author-derived world scale for this layer's local→world mapping. */localScale?:number;/** Author-derived world XY origin for this layer's local→world mapping. */origin?:{x:number;y:number};/** Author-derived world-space diagonal of this layer's content (0 for an empty layer). */worldExtent?:number;}

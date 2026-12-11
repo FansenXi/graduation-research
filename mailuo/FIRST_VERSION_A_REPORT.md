@@ -4,7 +4,8 @@
 - 分支：`mailuo`
 - 工作树：`D:\Grad\mailuo\_work\restored-source-20261126\mailuo\sw`
 - 日期：2026-12-10
-- 状态：核心布局模式、空间事务、文字测量、节点标题布局归属已实现并通过完整门禁；第一版 A 的验收矩阵仍有未完成项，详见第 7 节，不得把本报告读作独立验收通过。
+- 状态：核心布局模式、空间事务、文字测量、节点标题与关系标签布局归属、服务端布局切换确认已实现并通过完整门禁；第一版 A 的 A/B/C/D 验收矩阵仍有未完成项，详见第 7 节，不得把本报告读作独立验收通过。
+- R1 修复报告：`FIRST_VERSION_A_R1_REPORT.md`（关系标签渲染、服务端确认、字体 token）。
 
 ## 1. 本轮实现
 
@@ -28,7 +29,7 @@
 - `packages/layout-engine/src/authored-layout.ts` 接收标签尺寸；稳定 ID 排序；按图层独立求布局域。
 - `packages/spatial-engine/src/authored-layout-refinement.ts` 对几何候选做文字遮挡评估，确定性选择节点标题方位和关系标签参数；相同输入与数组顺序无关。
 - 布局结果新增 `labelPlacements`（每个节点标题 `side`）与 `edgeLabelPlacements`（每条边 `t`、`side`）。
-- 节点标签渲染 `LabelLayer.tsx` 已优先消费布局侧；关系标签仍由 `AuthoredEdgeLabels.tsx` 的运行时避让选择位置，布局侧尚未成为其唯一输入（见第 7 节）。
+- 节点标签渲染 `LabelLayer.tsx` 已优先消费布局侧；关系标签由 `AuthoredEdgeField` 按 `renderId` 接收 `edgeLabelPlacement`，`AuthoredEdgeLabels` 将其作为 `preferred` 首选候选，只有被遮挡/越界时才按固定顺序运行时 fallback。DOM 通过 `data-placement-source`/`data-layout-placement` 公开实际来源，布局侧不再与渲染无关。
 
 ## 2. 自动化验证
 
@@ -38,9 +39,9 @@
 | `node node_modules/typescript/bin/tsc -p apps/web-react/tsconfig.json --noEmit` | exit 0 |
 | `node node_modules/vite/bin/vite.js build`（在 `apps/web-react`） | exit 0；产物 `apps/web-react/dist` |
 | `node --test tests/runtime/authored-layout-text.test.mjs` | 1 passed, 0 failed |
-| `node tools/test-editor.mjs` | 911 passed, 0 failed, 0 cancelled, 0 skipped, 0 TODO；exit 0（`sw/firstA-ci6.log`） |
+| `node tools/test-editor.mjs` | 920 passed, 0 failed, 0 cancelled, 0 skipped, 0 TODO；exit 0（`sw/firstA-r1-ci2.log`） |
 
-完整门禁日志：`sw/firstA-ci6.log`；此前同树门禁 `sw/firstA-ci5.log` 亦为 911/0。专项测试不能替代完整门禁。
+完整门禁日志：`sw/firstA-r1-ci2.log`；本轮 R1 前的同树门禁 `sw/firstA-ci6.log` 为 911/0。专项测试不能替代完整门禁。
 
 ## 3. 真实浏览器
 
@@ -50,7 +51,14 @@
 - 3D：同一工作区，标签 3 个，canvas 可见，无 pageerror。
 - 导入的牛顿分类项目初视图只显示 3 个总览节点，符合该视图的初始可见层。
 
-证据：`sw/firstA-browser.log`（原始输出：`{"workspaceId":"project:principia-from-manuscript-to-print","two":3,"three":3,"errors":[]}`）。本轮只覆盖打开、2D/3D 渲染和初始标签；未覆盖 A-03..A-06 的真实 UI 取消/确认、拖动 ±5px、保存重开和密集层关系点选。
+证据：`sw/firstA-browser.log`（原始输出：`{"workspaceId":"project:principia-from-manuscript-to-print","two":3,"three":3,"errors":[]}`）。
+
+R1 追加真实 UI 证据（构建产物 + `tools/run-project-server.mjs`，非 mock）：
+
+- `tests/browser/firstA-r1-layer-mode.cjs`：导入真实 `.json` 工作区，手动→自动时 UI 取消不改变模式；确认后进入自动；全局撤销恢复手动、重做恢复自动；下载 `.mlproj` 后用 `decodeProject` 断言 `mailuoLayoutMode:'auto'` 且节点坐标已移除；重新导入保存文件后 checkbox 仍为自动。输出 `PASS firstA R1 layer mode cancel/confirm/undo/redo/save-reopen {"errors":[]}`，日志 `sw/firstA-r1-ui.log`。
+- `tests/browser/authored-edge-field.cjs`：真实 DOM 关系标签收到布局 `preferred` 后输出 `data-placement-source="layout-preferred"`、`data-layout-placement` 的 `t=.42`，computed font 为统一 11px token；像素、线型、箭头与性能断言通过，日志 `sw/firstA-r1-edge-browser.log`。
+
+仍未覆盖拖动 ±5px、密集层关系点选和 1024×768 实渲染；这些限制保留在第 7 节。
 
 ## 4. 牛顿案例读取与诊断
 
@@ -92,24 +100,29 @@
 - `packages/view-engine/src/authored-display.ts`、`index.ts`（图层创建/模式/布局校验）
 - `packages/layout-engine/src/authored-layout.ts`、`local-layout.ts`、`edge-label-placement.ts`（标签尺寸/布局结果）
 - `packages/spatial-engine/src/authored-layout-refinement.ts`、`authored-spatial.ts`、`types.ts`
-- `apps/web-react/src/App.tsx`、`AuthoredLayerEditor.tsx`、`authored-layout-measurement.ts`、`useAuthoredCanvas.ts`、`LabelLayer.tsx`、`AuthoredEdgeLabels.tsx`、`project-service.ts`、`workspace.ts`
-- `tools/local-project-authority.mjs`
-- `tests/runtime/authored-layout-text.test.mjs`、`authored-layer-layout.test.mjs`、`canvas-node-create.test.mjs`、`copy-existing-target-styles.test.mjs`、`copy-selection.test.mjs`、`default-layer-projection.test.mjs`、`local-project-authority.test.mjs`、`project-clients.test.mjs`
+- `packages/spatial-engine/src/types.ts`、`authored-spatial.ts`（`edgeLabelPlacement` 按 `renderId` 传递）
+- `apps/web-react/src/App.tsx`、`AuthoredLayerEditor.tsx`、`authored-layout-measurement.ts`、`authored-edge-selection.ts`、`useAuthoredCanvas.ts`、`LabelLayer.tsx`、`spatial/scene/AuthoredEdgeField.tsx`、`spatial/interaction/AuthoredEdgeLabels.tsx`、`spatial/visual-tokens.ts`、`project-service.ts`、`workspace.ts`
+- `packages/layout-engine/src/edge-label-placement.ts`（`preferred` 候选 + 固定 fallback 顺序）
+- `tools/local-project-authority.mjs`（manual→auto 服务端确认、幂等摘要含确认状态）
+- `tools/project-client/commands.mjs`、`apps/web-react/src/project-service.ts`（CLI/MCP 与 UI 传递 `confirmManualLayout`）
+- `tests/runtime/authored-layout-text.test.mjs`、`authored-layer-layout.test.mjs`、`authored-edge-selection.test.mjs`、`authored-spatial.test.mjs`、`edge-label-placement.test.mjs`、`authored-layout-font.test.mjs`、`local-project-authority.test.mjs`、`canvas-node-create.test.mjs`、`copy-existing-target-styles.test.mjs`、`copy-selection.test.mjs`、`default-layer-projection.test.mjs`、`project-clients.test.mjs`
+- `tests/browser/firstA-r1-layer-mode.cjs`、`tests/browser/authored-edge-field.cjs`
+- `FIRST_VERSION_A_R1_REPORT.md`
 - 其他 P0 已提交文件未在本轮重写。
 
 ## 7. 未完成事项与真实限制
 
-1. **关系标签仍未完全由布局结果驱动**：`edgeLabelPlacements` 已计算并测试，但 `AuthoredEdgeLabels.tsx` 仍以运行时 `placeEdgeLabels` 选择位置；布局侧 `side` 未传入该组件。因此“布局一套、渲染另一套”在关系标签上尚未完全消除。
-2. **A 组 UI 交互未全部自动化**：A-03/A-04/A-05/A-06 的取消/确认路径目前只有领域事务测试和手工代码审查，没有真实浏览器点击证据；A-08/A-09 拓扑变化只覆盖部分 authority 测试。
+1. **关系标签已由布局结果驱动，但运行时仍保留合法 fallback**：`preferred` 被遮挡/越界时，`placeEdgeLabels` 按固定顺序选择运行时候选并在 DOM 标记 `runtime-fallback`。这是任务允许的可见性回退，不是第二套布局；若要求任何情况下都不得偏离 preferred，需要另行定义遮挡时隐藏或移动障碍物的策略，本轮未做。
+2. **A 组 UI 交互部分自动化**：A-03/A-04 的取消/确认与保存重开已有真实浏览器证据；拖动误差 ≤5 CSS px、密集层关系点选、1024×768 实渲染仍未覆盖；A-08/A-09 拓扑变化只覆盖部分 authority 测试。
 3. **B 组指标不完整**：已有 B-04（穿字拒绝）与 B-06（确定性）证据；B-01/B-02/B-03 的独立长/短标题、关系名、多角色标签矩阵未分别建永久测试；B-05 的共享端点与中途交叉未形成独立统计测试；B-07 的 1440×900/1024×768 对照未在真实渲染测量中执行；B-08 选择/镜头独立性未专项测试。
 4. **C 组**：C-01 首次空间初始化、C-02 稳定变换已有部分 authority 测试；C-03 保存重开、C-04 模式与移动 undo/redo、C-05 失败无部分写入尚无完整专项测试。
 5. **D 牛顿真实质量对照未完成**：两个原件均为 legacy manual、无显式 auto 图层；未构造同内容的前后对照副本，也未在 1440×900/1024×768 记录标题重叠、无关线穿字、角色标签重叠、共享端点、中途交叉、折点等表格。不得用临时截图替代这些指标。
-6. **真实浏览器覆盖不足**：只验证了 2D/3D 打开与标签存在；未覆盖密集层、多角色、自动/手动切换、拖动误差 ≤5 CSS px、保存重开和关系点选。
+6. **真实浏览器覆盖仍不完整**：已验证 2D/3D 打开、布局标签 preferred/font、自动/手动取消/确认、撤销/重做、保存重开；未覆盖密集层、多角色标签、拖动误差 ≤5 CSS px、1024×768 和关系点选。
 7. 因为以上项，本轮没有完成第一版 A 的独立验收；完整门禁通过只证明现有回归集通过，不证明 A/B/C/D 验收矩阵完成。
 
 ## 8. 结论
 
-代码和门禁已达到可继续审查的状态：布局模式、空间事务、真实字体测量、节点标题布局归属和确定性已落地，911 项回归为 0 失败。第一版 A 仍未达到任务书要求的完整验收，主要缺口是关系标签渲染归属、A/B/C 专项测试矩阵、牛顿前后质量数据和真实浏览器交互。后续应在本分支继续补齐，不应把本报告当作验收通过。
+代码和门禁已达到可继续审查的状态：布局模式、空间事务、真实字体测量、节点标题与关系标签布局归属、确定性以及服务端 manual→auto 确认已落地，920 项回归为 0 失败。第一版 A 仍未达到任务书要求的完整验收，主要缺口是 A/B/C 专项指标、牛顿前后质量数据和更完整的真实浏览器交互。后续应在本分支继续补齐，不应把本报告当作验收通过。
 
 提交：本分支 First Version A 提交（见 `git log -1`）。
 

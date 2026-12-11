@@ -25,6 +25,30 @@ test('unplaceable labels are reported to the caller rather than silently hidden'
   assert.equal(placed.size,0);
 });
 
+test('a layout-preferred anchor wins when it is free and is marked as layout-sourced',()=>{
+  const lines=[{renderId:'a',relationId:'r',from:{x:30,y:100},to:{x:270,y:100}}];
+  const request={renderId:'a',relationId:'r',width:60,height:16,preferred:{t:.3,side:'above'}};
+  const placed=placeEdgeLabels([request],lines,[],300,200);
+  assert.equal(placed.get('a').source,'layout');
+  assert.equal(placed.get('a').anchor.x,102);
+});
+
+test('an occupied preferred anchor falls back in fixed order and reports runtime fallback',()=>{
+  const lines=[{renderId:'a',relationId:'r',from:{x:30,y:100},to:{x:270,y:100}}];
+  const request={renderId:'a',relationId:'r',width:60,height:16,preferred:{t:.5,side:'above'}};
+  const placed=placeEdgeLabels([request],lines,[{x:115,y:70,width:80,height:30}],300,200);
+  assert.equal(placed.get('a').source,'fallback');
+  assert.ok(placed.get('a').rect.y>100);
+});
+
+test('a missing preferred anchor preserves the legacy fallback and duplicate preferred is harmless',()=>{
+  const lines=[{renderId:'a',relationId:'r',from:{x:30,y:100},to:{x:270,y:100}}];
+  const legacy=placeEdgeLabels([{renderId:'a',relationId:'r',width:60,height:16}],lines,[],300,200);
+  assert.equal(legacy.get('a').source,'fallback');
+  const duplicate=placeEdgeLabels([{renderId:'a',relationId:'r',width:60,height:16,preferred:{t:.5,side:'above'}}],lines,[],300,200);
+  assert.equal(duplicate.get('a').source,'layout');
+});
+
 test('a binary relation name may follow its other branch, while a role stays on its own branch',()=>{
   const lines=[{renderId:'left',relationId:'r',displayId:'d',from:{x:50,y:100},to:{x:150,y:100}},
     {renderId:'right',relationId:'r',displayId:'d',from:{x:150,y:100},to:{x:250,y:100}}];

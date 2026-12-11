@@ -688,6 +688,49 @@ test('type publishing and source creation are planned by the service and undo in
   const undoSchema=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:3,requestId:randomUUID(),action:{kind:'undo'}});assert.deepEqual(undoSchema.workspace,opened.workspace);
 });
 
+test('manual to auto preview requires confirmation and rejected commits change nothing',async()=>{
+  const sample=await fixture(),layer=sample.workspace.views[0].authoredDisplay.layers.find(item=>item.id==='layer:letters');
+  layer.mailuoLayoutMode='manual';
+  sample.bytes=await encodeProject(await replaceProjectWorkspace(await decodeProject(sample.bytes),encoder.encode(JSON.stringify(sample.workspace))));
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layout-confirm-'))),opened=await authority.open(sample.bytes);
+  const before=await authority.snapshot(opened.sessionId,opened.clientId),requestId=randomUUID();
+  const intent={viewId:'view:layers',action:{type:'set-layout',id:'layer:letters',mode:'auto'}};
+  const plan=await authority.previewLayerAction(opened.sessionId,opened.clientId,{expectedRevision:0,requestId,intent});
+  assert.deepEqual(plan.requiresConfirmation,[{id:'layer:letters',name:'通信'}]);
+  assert.deepEqual((await authority.snapshot(opened.sessionId,opened.clientId)).workspace,before.workspace);
+  const request={previewId:plan.previewId,expectedRevision:0,requestId,intent:plan.intent};
+  await assert.rejects(()=>authority.commitLayerAction(opened.sessionId,opened.clientId,request),/请先确认/);
+  await assert.rejects(()=>authority.commitLayerAction(opened.sessionId,opened.clientId,{...request,confirmManualLayout:false}),/请先确认/);
+  const rejected=await authority.snapshot(opened.sessionId,opened.clientId);
+  assert.deepEqual(rejected.workspace,before.workspace);assert.equal(rejected.revision,0);
+  const committed=await authority.commitLayerAction(opened.sessionId,opened.clientId,{...request,confirmManualLayout:true});
+  assert.equal(committed.revision,1);
+  const config=committed.workspace.views[0].authoredDisplay;
+  assert.equal(config.layers.find(item=>item.id==='layer:letters').mailuoLayoutMode,'auto');
+  assert.equal(config.nodeDisplays.filter(node=>node.layerId==='layer:letters').some(node=>node.position!==undefined),false);
+  const undone=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});
+  assert.deepEqual(undone.workspace,before.workspace);
+  const redone=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:2,requestId:randomUUID(),action:{kind:'redo'}});
+  assert.equal(redone.workspace.views[0].authoredDisplay.layers.find(item=>item.id==='layer:letters').mailuoLayoutMode,'auto');
+});
+
+test('layout confirmation is required only when author positions would be removed',async()=>{
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layout-modes-'))),opened=await authority.open((await fixture()).bytes);
+  async function preview(revision,layerId,mode){const requestId=randomUUID(),intent={viewId:'view:layers',action:{type:'set-layout',id:layerId,mode}};
+    return {plan:await authority.previewLayerAction(opened.sessionId,opened.clientId,{expectedRevision:revision,requestId,intent}),requestId,intent};}
+  const legacy=await preview(0,'layer:letters','auto');
+  assert.equal(legacy.plan.requiresConfirmation.length,1,'legacy positions without a mode still need confirmation');
+  const manual=await authority.previewLayerAction(opened.sessionId,opened.clientId,{expectedRevision:0,requestId:randomUUID(),intent:{viewId:'view:layers',action:{type:'set-layout',id:'layer:letters',mode:'manual'}}});
+  assert.deepEqual(manual.requiresConfirmation,[],'manual to manual is not destructive');
+  const workspace=structuredClone(opened.workspace),config=workspace.views[0].authoredDisplay;
+  config.layers.find(item=>item.id==='layer:people').mailuoLayoutMode='manual';
+  for(const node of config.nodeDisplays.filter(item=>item.layerId==='layer:people')){delete node.position;delete node.fixed;}
+  const sample=await fixture();sample.workspace=workspace;sample.bytes=await encodeProject(await replaceProjectWorkspace(await decodeProject(sample.bytes),encoder.encode(JSON.stringify(workspace))));
+  const emptyAuthority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-layout-empty-'))),emptyOpened=await emptyAuthority.open(sample.bytes);
+  const empty=await emptyAuthority.previewLayerAction(emptyOpened.sessionId,emptyOpened.clientId,{expectedRevision:0,requestId:randomUUID(),intent:{viewId:'view:layers',action:{type:'set-layout',id:'layer:people',mode:'auto'}}});
+  assert.deepEqual(empty.requiresConfirmation,[],'manual layer without positions loses nothing');
+});
+
 test('schema migration without dropping fields is planned by the authority',async()=>{
   const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-schema-nondrop-'))),sample=await fixture(),opened=await authority.open(sample.bytes),old=sample.workspace.schema.recordTypes.find(item=>item.id==='fixture.person');
   const requestId=randomUUID(),intent={next:{...old,label:'更新的人物',version:old.version+1,fields:[...old.fields,{id:'note',dataType:'string'}]},drop:[],defaults:{},disableReminder:false};

@@ -9,6 +9,7 @@ import type {RuntimeNodeFrame} from '../runtime.js';
 import type {RelationLineHit} from '../../network-display.js';
 import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
 import {AUTHORED_COINCIDENT_OFFSET_PX,AUTHORED_DASH_GAP,AUTHORED_DASH_ON,authoredCoincidentBranchGroups,authoredCurveControl,authoredCurvePoint,authoredEndpointPairKey,pickAuthoredEdgeGeometry,type AuthoredEdgePickGeometry,type AuthoredLinePattern} from '../../authored-edge-geometry.js';
+import {authoredEdgeLabelT} from '../../authored-edge-selection.js';
 export type {AuthoredEdgePickGeometry,AuthoredLinePattern} from '../../authored-edge-geometry.js';
 
 /** Endpoints refer to the projected branch, not inferred historical direction. */
@@ -37,6 +38,8 @@ export interface AuthoredEdgeLabel {
   relationSelected:boolean;
   displayId?:string;
   captionScope:'relation'|'branch';
+  /** Present only when the layout produced this caption position. */
+  layoutPlacement?:{t:number;side:'above'|'below'};
 }
 export interface AuthoredEdgeFieldHandle {
   /** Include fading edges here when desired; visibleRenderIds controls interaction independently. */
@@ -256,6 +259,9 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         const opacity=style.opacity*clamp01(Math.min(a.opacity,b.opacity));
         if(opacity<=0)continue;
         if(Math.hypot(a.position[0]-b.position[0],a.position[1]-b.position[1],a.position[2]-b.position[2])<1e-8)continue;
+        const layoutPlacement=edge.edgeLabelPlacement;
+        // One caption parameter per branch: selected curves and straight labels cannot disagree.
+        const labelT=authoredEdgeLabelT(edge);
         // Selection must never invent a second path: only branches that share the very same display
         // pair get a soft symmetric curve, every other branch is highlighted along its own line.
         const relationSelected=!!selectedRenderIds?.has(edge.renderId);
@@ -310,7 +316,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
                   const point:Vec3=[p.x,p.y,a.position[2]+(b.position[2]-a.position[2])*t];
                   write(previous,point,guide,opacity*.92,0);previous=point;
                 }
-                const labelT=.7,labelPoint=authoredCurvePoint(startPoint,control,endPoint,labelT);
+                const labelPoint=authoredCurvePoint(startPoint,control,endPoint,labelT);
                 selectedLabelPosition=[labelPoint.x,labelPoint.y,a.position[2]+(b.position[2]-a.position[2])*labelT];
                 curveDrawn=true;
               }
@@ -329,8 +335,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
           state.picking.push({renderId:edge.renderId,relationId:edge.relationId,...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),from:screen.from,to:screen.to,widthPx:style.widthPx,pattern:style.pattern,patternOffsetPx:screen.patternOffsetPx,opacity,arrows});
           const label=relationSelected?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
           if(label){
-            const t=.7;
-            let position:Vec3=selectedLabelPosition??[a.position[0]+(b.position[0]-a.position[0])*t,a.position[1]+(b.position[1]-a.position[1])*t,a.position[2]+(b.position[2]-a.position[2])*t];
+            let position:Vec3=selectedLabelPosition??[a.position[0]+(b.position[0]-a.position[0])*labelT,a.position[1]+(b.position[1]-a.position[1])*labelT,a.position[2]+(b.position[2]-a.position[2])*labelT];
             if(relationSelected){
               const point=new THREE.Vector3(...position).project(camera),x=(point.x*.5+.5)*width;
               let y=(-point.y*.5+.5)*height;
@@ -344,7 +349,8 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
             state.labels.push({renderId:edge.renderId,text:label,opacity,
               position,endpointRenderIds:edge.endpointRenderIds,relationSelected,
               ...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),
-              captionScope:relationSelected?'branch':style.captionScope??'branch'});
+              captionScope:relationSelected?'branch':style.captionScope??'branch',
+              ...(layoutPlacement?{layoutPlacement:{t:labelT,side:layoutPlacement.side}}:{})});
           }
         }
       }

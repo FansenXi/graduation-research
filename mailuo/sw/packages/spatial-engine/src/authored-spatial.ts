@@ -173,10 +173,14 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
     const relation=prepared.snapshot.relations.get(edge.relationId),rule=relation?prepared.visuals.relationTypes?.[relation.typeId]:undefined;
     const fallback=prepared.visuals.defaultEdge??{},active=selected(edge.nodeDisplayId,edge.participantId);
     const line=rule?.line??fallback.line??(isDashedRelationStatus(relation,prepared.presentation)?'dashed':'solid');
+    const edgeLabelPlacement=prepared.layout.edgeLabelPlacements?.get(edge.renderId);
+    if(edgeLabelPlacement&&(!Number.isFinite(edgeLabelPlacement.t)||edgeLabelPlacement.t<0||edgeLabelPlacement.t>1||
+      (edgeLabelPlacement.side!=='above'&&edgeLabelPlacement.side!=='below')))throw Error(`invalid edge label placement for ${edge.renderId}`);
     return {renderId:edge.renderId,relationId:edge.relationId,endpointRenderIds:[edge.source,edge.target],
       viewId:edge.viewId,layerId:edge.layerId,displayId:edge.displayId,branchId:edge.branchId,role:edge.role,
       participantId:edge.participantId,nodeDisplayId:edge.nodeDisplayId,visualType:relation?.typeId??'unknown',
       ...(edge.partial?{partial:structuredClone(edge.partial)}:{}),
+      ...(edgeLabelPlacement?{edgeLabelPlacement:structuredClone(edgeLabelPlacement)}:{}),
       state:active?'active':'default',directed:rule?.directed??fallback.directed??false,line,
       dynamic:rule?.dynamic??fallback.dynamic??'none',priority:active?100:line==='dashed'?40:25};
   });

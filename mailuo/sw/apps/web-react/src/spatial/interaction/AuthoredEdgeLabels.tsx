@@ -4,7 +4,7 @@ import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
 import {nextAuthoredLabelOffset} from '../../authored-edge-geometry.js';
 import {placeEdgeLabels} from './edge-label-placement.js';
 import type {ScreenPositionTable} from './LabelLayer.js';
-import {visualTokens} from '../visual-tokens.js';
+import {authoredRelationLabelFont,visualTokens} from '../visual-tokens.js';
 import type {SpatialRuntime} from '../runtime.js';
 
 export interface AuthoredEdgeLabelsProps {
@@ -49,7 +49,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         if(!element){
           element=document.createElement('span');element.dataset.authoredEdgeLabel=label.renderId;
           Object.assign(element.style,{position:'absolute',whiteSpace:'nowrap',pointerEvents:'none',color:'#dbe1dc',
-            background:'rgba(16,24,32,.88)',padding:'1px 3px',borderRadius:'2px',font:'11px system-ui'});
+            background:'rgba(16,24,32,.88)',padding:'1px 3px',borderRadius:'2px',font:authoredRelationLabelFont});
           root.appendChild(element);elements.set(label.renderId,element);
         }
         if(element.textContent!==label.text)element.textContent=label.text;
@@ -74,9 +74,11 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const lines=(fieldRef.current?.pickGeometry()??[]).map(line=>({renderId:line.renderId,relationId:line.relationId,displayId:line.displayId,from:line.from,to:line.to}));
       const placed=placeEdgeLabels(pending.filter(item=>!item.label.relationSelected&&item.width>0&&item.height>0).map(item=>({renderId:item.label.renderId,
         relationId:lines.find(line=>line.renderId===item.label.renderId)?.relationId??'',displayId:item.label.displayId,
-        scope:item.label.captionScope,width:item.width,height:item.height})),lines,obstacles,width,height);
+        scope:item.label.captionScope,preferred:item.label.layoutPlacement,width:item.width,height:item.height})),lines,obstacles,width,height);
       for(const {label,element,x,y} of pending){
         const placement=placed.get(label.renderId);
+        element.dataset.layoutPlacement=label.layoutPlacement?JSON.stringify(label.layoutPlacement):'fallback';
+        element.dataset.placementSource=placement?(placement.source==='layout'?'layout-preferred':'runtime-fallback'):'unresolved';
         if(placement){element.dataset.placement='clear';element.style.transform=`translate3d(${placement.rect.x.toFixed(1)}px,${placement.rect.y.toFixed(1)}px,0)`;}
         else{element.dataset.placement='fallback';const offset=nextAuthoredLabelOffset(labelCounts,x,y);
           element.style.transform=`translate3d(${x.toFixed(1)}px,${(y-7-offset).toFixed(1)}px,0) translate(-50%,-100%)`;}

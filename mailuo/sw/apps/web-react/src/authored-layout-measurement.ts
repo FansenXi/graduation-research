@@ -1,5 +1,5 @@
 import type {LayoutLabels} from '../../../packages/spatial-engine/src/index.js';
-import {visualTokens} from './spatial/visual-tokens';
+import {authoredRelationLabelFont,visualTokens} from './spatial/visual-tokens';
 
 const MAX_LABEL_WIDTH=180;
 let canvas:HTMLCanvasElement|null=null;
@@ -27,7 +27,7 @@ export function measureAuthoredLayoutLabels(labels:LayoutLabels):LayoutLabels{
     label.height=Math.max(label.height,13*1.25);
   }
   for(const label of labels.edges.values()){
-    ctx.font=`11px ${visualTokens.typography.family}`;
+    ctx.font=authoredRelationLabelFont;
     label.width=Math.max(12,Math.min(ctx.measureText(label.text).width+6,MAX_LABEL_WIDTH));
   }
   return labels;

@@ -204,12 +204,12 @@ function FieldInput({field,value,onChange,references,onFocus,onBlur,onCompositio
   </label>;
 }
 function App(){
-  const [manualLayoutPrompt,setManualLayoutPrompt]=useState<{layers:string[];resolve:(confirmed:boolean)=>void}>();
+  const [manualLayoutPrompt,setManualLayoutPrompt]=useState<{layers:string[];auto:boolean;resolve:(confirmed:boolean)=>void}>();
   const manualLayoutPromptRef=useRef<{resolve:(confirmed:boolean)=>void}|undefined>(undefined);
-  function confirmManualLayout(layers:{id:string;name:string}[]):Promise<boolean>{
+  function confirmManualLayout(layers:{id:string;name:string}[],auto=false):Promise<boolean>{
     if(!layers.length)return Promise.resolve(true);
     if(manualLayoutPromptRef.current)return Promise.reject(Error('请先处理当前图层排布确认'));
-    return new Promise(resolve=>{manualLayoutPromptRef.current={resolve};setManualLayoutPrompt({layers:layers.map(layer=>layer.name),resolve});});
+    return new Promise(resolve=>{manualLayoutPromptRef.current={resolve};setManualLayoutPrompt({layers:layers.map(layer=>layer.name),auto,resolve});});
   }
   function finishManualLayoutPrompt(confirmed:boolean){const pending=manualLayoutPromptRef.current;manualLayoutPromptRef.current=undefined;setManualLayoutPrompt(undefined);pending?.resolve(confirmed);}
   useEffect(()=>()=>{manualLayoutPromptRef.current?.resolve(false);manualLayoutPromptRef.current=undefined;},[]);
@@ -3018,7 +3018,9 @@ function App(){
       if(action.type==='remove-layer'&&JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId,projectService.historyState()?.revision])!==action.revisionToken)throw Error('图层或影响内容已变化，请重新预览。');
       const plan=await projectService.previewLayerAction(viewId,inspected.status==='absent'?initialLayerPreview?.previewId:undefined,action);
       if(latestWorkspace.current!==current)throw Error('工作区已变化，请重新操作。');
-      await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitLayerAction(plan));
+      const confirmed=plan.requiresConfirmation.length?await confirmManualLayout(plan.requiresConfirmation,true):false;
+      if(plan.requiresConfirmation.length&&!confirmed)throw Error('已取消启用自动排布。');
+      await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitLayerAction(plan,confirmed));
       const result=inspectAuthoredDisplay(latestWorkspace.current!.view);
       if(result.status!=='authored')throw Error('操作已完成，但无法读取图层。');
       if(action.type==='add-layer'&&result.config.layers.some(layer=>layer.id===action.id)){
@@ -3845,10 +3847,10 @@ function App(){
       if(event.key.toLowerCase()==='x'&&authoredConfig&&canvasSelectionRef.current.length){event.preventDefault();void markSelectionForCut();}
       else if(event.key.toLowerCase()==='v'&&cutMark){event.preventDefault();openCutPaste();}
     }} onCompositionStartCapture={()=>{composingInput.current=true;}} onCompositionEndCapture={()=>{composingInput.current=false;}}>
-    {manualLayoutPrompt&&<section className="project-file-confirm" role="dialog" aria-modal="true" aria-label="切换为手动排布" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();finishManualLayoutPrompt(false);}}}>
-      <p>移动节点后，本图层将转为手动排布。</p><p>{manualLayoutPrompt.layers.join('、')}</p>
+    {manualLayoutPrompt&&<section className="project-file-confirm" role="dialog" aria-modal="true" aria-label={manualLayoutPrompt.auto?'启用自动排布':'切换为手动排布'} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();finishManualLayoutPrompt(false);}}}>
+      <p>{manualLayoutPrompt.auto?'启用自动排布会删除本图层的作者坐标。':'移动节点后，本图层将转为手动排布。'}</p><p>{manualLayoutPrompt.layers.join('、')}</p>
       <button type="button" onClick={()=>finishManualLayoutPrompt(false)}>取消</button>
-      <button type="button" onClick={()=>finishManualLayoutPrompt(true)}>移动并转为手动排布</button>
+      <button type="button" onClick={()=>finishManualLayoutPrompt(true)}>{manualLayoutPrompt.auto?'启用自动排布':'移动并转为手动排布'}</button>
     </section>}
     <header className="bar" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}><div className="brand">{<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络</button>} </div><nav className="global-actions" aria-label="项目操作"><span ref={setSaveHost}/>

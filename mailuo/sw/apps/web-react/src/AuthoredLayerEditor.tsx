@@ -81,7 +81,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   const [layerId,setLayerId]=useState(draft.layers.some(layer=>layer.id===initialLayerId)?initialLayerId!:draft.layers[0]?.id??'');
   const [newName,setNewName]=useState('');
   const [newLayerAutoLayout,setNewLayerAutoLayout]=useState(true);
-  const [confirmAutomaticLayout,setConfirmAutomaticLayout]=useState<{id:string;revisionToken:string}>();
+
   const [recordId,setRecordId]=useState('');
   const [nodeId,setNodeId]=useState('');
   const [x,setX]=useState('');
@@ -164,7 +164,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
     setMoveY(point?String(point.y):'');setMoveDuplicate(false);setMoveTransitions([]);setMovePlan(undefined);
   }
   function selectLayer(id:string){
-    removalGeneration.current++;setLayerId(id);pickNode(undefined);setRecordId('');setRelationId('');setBindings({});setConfirmRemoval(false);setConfirmAutomaticLayout(undefined);
+    removalGeneration.current++;setLayerId(id);pickNode(undefined);setRecordId('');setRelationId('');setBindings({});setConfirmRemoval(false);
   }
   function reorderLayer(id:string,index:number){
     setDraft(moveAuthoredLayer(draft,id,index));
@@ -315,15 +315,9 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
             renameLayer(name);
           }}/></label>}
           {layer&&<label><input type="checkbox" disabled={layerLayoutMode==='unknown'} checked={layerLayoutMode==='auto'} onChange={event=>{
-            if(event.target.checked)setConfirmAutomaticLayout({id:layer.id,revisionToken});
-            else void perform({type:'set-layout',id:layer.id,mode:'manual'}).catch(()=>{});
+            void perform({type:'set-layout',id:layer.id,mode:event.target.checked?'auto':'manual'}).catch(()=>{});
           }}/>自动排布</label>}
           {layerLayoutMode==='unknown'&&<p role="alert">图层排布设置包含无法识别的数据。</p>}
-          {layer&&confirmAutomaticLayout?.id===layer.id&&<section role="dialog" aria-modal="true" aria-label="启用自动排布">
-            <p>启用后，本图层所有自定义节点位置都将由自动排布替换。</p>
-            <button type="button" onClick={()=>setConfirmAutomaticLayout(undefined)}>取消</button>
-            <button type="button" onClick={()=>{if(confirmAutomaticLayout.revisionToken!==revisionToken){setConfirmAutomaticLayout(undefined);setError('图层已变化，请重新确认。');return;}void perform({type:'set-layout',id:layer.id,mode:'auto'}).then(()=>setConfirmAutomaticLayout(undefined)).catch(()=>{});}}>启用自动排布</button>
-          </section>}
           {layer&&nameDraftKey&&nameDrafts?.has(nameDraftKey(layer.id))&&!outcomePending&&<p role="status">图层名称尚未生效，按回车或继续修改以应用。</p>}
           {layer&&<div className="layer-order-controls" aria-label="图层顺序">
             <span>第 {layerIndex+1} 层，共 {draft.layers.length} 层</span>

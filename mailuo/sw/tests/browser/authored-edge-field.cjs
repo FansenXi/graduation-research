@@ -78,6 +78,16 @@ async function run(){
     await page.locator('[data-authored-edge-label="arrow"]').filter({hasText:'收件人'}).waitFor();
     await page.waitForTimeout(500);
     const geometry=await page.evaluate(()=>window.__authoredEdgeHarness.field.pickGeometry());
+    const allIds=geometry.map(line=>line.renderId);
+    await page.evaluate(()=>window.__authoredEdgeHarness.setPlacement('arrow',{t:.42,side:'above'}));
+    await page.evaluate(()=>window.__authoredEdgeHarness.setVisible(['arrow']));
+    await page.waitForFunction(()=>document.querySelector('[data-authored-edge-label="arrow"]')?.dataset.placementSource==='layout-preferred',null,{timeout:10000});
+    const placementEvidence=await page.locator('[data-authored-edge-label="arrow"]').evaluate(element=>({
+      source:element.dataset.placementSource,placement:element.dataset.layoutPlacement,font:getComputedStyle(element).font}));
+    assert.equal(JSON.parse(placementEvidence.placement).t,.42);
+    assert.match(placementEvidence.font,/^11px /);
+    await page.evaluate(ids=>window.__authoredEdgeHarness.setVisible(ids),allIds);
+    await page.waitForFunction(()=>window.__authoredEdgeHarness.field.pickGeometry().length>=9);
     const stats=await page.evaluate(()=>window.__authoredEdgeHarness.field.stats());
     assert.equal(geometry.length,9);assert.deepEqual(stats.missingStyles,[]);
     const screenshot=await page.screenshot({path:path.join(evidence,'authored-edge-styles.png')});

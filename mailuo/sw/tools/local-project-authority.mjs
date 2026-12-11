@@ -789,6 +789,12 @@ export class LocalProjectAuthority {
       if(inspected.status==='absent'&&(!initial||initial.kind!=='initial-layer'||initial.clientId!==clientId||initial.revision!==current.revision||initial.viewId!==view.id))throw Error('图层初始预览已失效，请重新打开。');
       const before=inspected.status==='authored'?inspected.config:initial.config,action=intent.action;
       if(!before||!action)throw Error('图层操作无效');
+      const targetLayer=action.type==='set-layout'?before.layers.find(layer=>layer.id===action.id):undefined;
+      const targetNodes=targetLayer?before.nodeDisplays.filter(node=>node.layerId===targetLayer.id):[];
+      const beforeMode=targetLayer?authoredLayerLayoutMode(targetLayer,targetNodes):undefined;
+      const removesAuthorPositions=action.type==='set-layout'&&action.mode==='auto'&&beforeMode==='manual'&&
+        targetNodes.some(node=>node.position!==undefined||node.fixed===true);
+      const requiresConfirmation=removesAuthorPositions&&targetLayer?[{id:targetLayer.id,name:targetLayer.name}]:[];
       let next=clone(before);
       if(action.type==='add-layer'){
         if(!action.name.trim()||before.layers.some(layer=>layer.id===action.id))throw Error('图层名称或身份无效。');
@@ -840,8 +846,8 @@ export class LocalProjectAuthority {
       next=assignNewManualLayerPositions(before,next);
       const historyAction={kind:'edit',...(intent.groupId?{groupId:intent.groupId}:{}),operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:next}]}]};
       await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action:historyAction});
-      const previewId=randomUUID();session.previews.set(previewId,{kind:'layer-action',clientId,revision:current.revision,requestId:input.requestId,intent,action:historyAction,canCommit:true});
-      return {previewId,revision:current.revision,intent};
+      const previewId=randomUUID();session.previews.set(previewId,{kind:'layer-action',clientId,revision:current.revision,requestId:input.requestId,intent,action:historyAction,canCommit:true,requiresConfirmation});
+      return {previewId,revision:current.revision,intent,requiresConfirmation};
     });
   }
 
@@ -1017,7 +1023,9 @@ export class LocalProjectAuthority {
       if(session.project.unverifiedResources.length)throw Error('项目包含尚未验证的资源，当前为只读');
       const current=await api.loadWorkspaceSession(session.project.manifest.projectId);
       const receiptKind=plannedReceiptKinds[kind];if(!receiptKind)throw Error('不支持的计划操作');
-      const externalAction=kind==='copy'?{kind:receiptKind,request:clone(input.request)}:{kind:receiptKind,intent:clone(input.intent)};
+      const confirmationKinds=new Set(['position-offset','display-move','cut','layer-action']);
+      const externalAction=kind==='copy'?{kind:receiptKind,request:clone(input.request)}:
+        {kind:receiptKind,intent:clone(input.intent),...(confirmationKinds.has(kind)?{confirmManualLayout:input.confirmManualLayout===true}:{})};
       const externalRequest={workspaceId:current.workspaceId,expectedRevision:input.expectedRevision,requestId:input.requestId,action:externalAction};
       requireJsonValue(externalRequest,'planned request');
       if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0||typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份或修订无效');
@@ -1038,8 +1046,8 @@ export class LocalProjectAuthority {
         !matches||current.revision!==preview.revision||kind==='cut'&&session.cuts.get(clientId)!==preview.controller)
         throw Error('操作预览已失效，请重新预览');
       if(!preview.canCommit)throw Error('请先处理预览中的问题');
-      if((kind==='position-offset'||kind==='display-move'||kind==='cut')&&preview.requiresConfirmation?.length&&input.confirmManualLayout!==true)
-        throw Error('移动节点后，本图层将转为手动排布。请先确认。');
+      if(confirmationKinds.has(kind)&&preview.requiresConfirmation?.length&&input.confirmManualLayout!==true)
+        throw Error(kind==='layer-action'?'启用自动排布会删除作者坐标，请先确认。':'移动节点后，本图层将转为手动排布。请先确认。');
       let history;
       if(kind!=='cut'){
         const action=kind==='copy'?{kind:'copy-selection',plan:preview.plan}:preview.action;

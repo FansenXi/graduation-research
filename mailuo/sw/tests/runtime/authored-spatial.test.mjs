@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import {importPack} from '../../dist/package-io/src/index.js';
 import {layeredLayout} from '../../dist/layout-engine/src/local-layout.js';
 import {prepareAuthoredSpatial,composePreparedAuthoredSpatial} from '../../dist/spatial-engine/src/index.js';
+import {projectAuthoredView} from '../../dist/projection-engine/src/authored-view.js';
 
 const base=JSON.parse(await fs.readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
 const clone=structuredClone;
@@ -11,6 +12,29 @@ const snapshot=()=>importPack(base).editor.snapshot;
 const prepare=(view=base.views[0],graph=snapshot())=>prepareAuthoredSpatial({view,snapshot:graph});
 const asEntries=map=>[...map].sort(([a],[b])=>a<b?-1:a>b?1:0);
 const notOverlapping=(a,b)=>Math.abs(a.x-b.x)>=72||Math.abs(a.y-b.y)>=44;
+
+test('layout edge-label placement follows renderId through composition and edge order',async()=>{
+  const prepared=await prepare(),graph=projectAuthoredView(prepared.view,prepared.snapshot,{sessionRevealedLayerIds:new Set(prepared.config.layers.map(layer=>layer.id))}),renderId=graph.projection.edges[0].renderId;
+  const placement={t:.25,side:'below'};
+  const withPlacement={...prepared,layout:{...prepared.layout,edgeLabelPlacements:new Map([[renderId,placement]])}};
+  const composed=composePreparedAuthoredSpatial(withPlacement);
+  assert.deepEqual(composed.projection.edges.find(edge=>edge.renderId===renderId).edgeLabelPlacement,placement);
+  const [first,second]=prepared.layout.edgeLabelPlacements?.keys?.()??[];
+  const firstId=first??renderId,secondId=second??graph.projection.edges[1].renderId;
+  const placements=new Map([[secondId,{t:.8,side:'above'}],[firstId,{t:.2,side:'below'}]]);
+  const composedBranches=composePreparedAuthoredSpatial({...prepared,layout:{...prepared.layout,edgeLabelPlacements:placements}});
+  assert.deepEqual(composedBranches.projection.edges.find(edge=>edge.renderId===firstId).edgeLabelPlacement,{t:.2,side:'below'});
+  assert.deepEqual(composedBranches.projection.edges.find(edge=>edge.renderId===secondId).edgeLabelPlacement,{t:.8,side:'above'});
+  const reversed=new Map([...placements].reverse());
+  assert.deepEqual(
+    composePreparedAuthoredSpatial({...prepared,layout:{...prepared.layout,edgeLabelPlacements:reversed}}).projection.edges.map(edge=>edge.edgeLabelPlacement),
+    composedBranches.projection.edges.map(edge=>edge.edgeLabelPlacement),
+  );
+  const missing=composePreparedAuthoredSpatial({...prepared,layout:{...prepared.layout,edgeLabelPlacements:new Map()}});
+  assert.equal('edgeLabelPlacement' in missing.projection.edges.find(edge=>edge.renderId===renderId),false);
+  const invalid={...withPlacement,layout:{...withPlacement.layout,edgeLabelPlacements:new Map([[renderId,{t:1.2,side:'above'}]])}};
+  assert.throws(()=>composePreparedAuthoredSpatial(invalid),/invalid edge label placement/);
+});
 
 test('two layers use separate fixed positions and retain relation and branch identity in 2D and 3D',async()=>{
   const input=clone(base),graph=importPack(input).editor.snapshot,before=clone(input);

@@ -101,6 +101,9 @@ export const visualTokens={
 
 export type VisualTokens=typeof visualTokens;
 
+/** Single font contract shared by authored relation measurement and rendered DOM labels. */
+export const authoredRelationLabelFont=`${visualTokens.typography.labelPx}px ${visualTokens.typography.family}`;
+
 export function cssVariables():Record<string,string>{
   return {
     '--spatial-bg':visualTokens.color.background,

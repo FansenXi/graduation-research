@@ -29,6 +29,14 @@ export function authoredCoincidentBranchGroups(selected:readonly string[],
 /** Peak deviation per branch, in screen pixels, for coincident multi-role branches. */
 export const AUTHORED_COINCIDENT_OFFSET_PX=7;
 
+/** Legacy caption parameter used only when the layout has no placement for this branch. */
+export const AUTHORED_EDGE_LABEL_T_DEFAULT=.7;
+/** One clamped parameter feeds straight and selected-curve captions alike. */
+export function authoredEdgeLabelT(edge:{edgeLabelPlacement?:{t:number}}):number{
+  const t=edge.edgeLabelPlacement?.t;
+  return typeof t==='number'&&Number.isFinite(t)?Math.min(1,Math.max(0,t)):AUTHORED_EDGE_LABEL_T_DEFAULT;
+}
+
 /**
  * A symmetric quadratic bulge keeps coincident branches visually apart with a soft tangent at both
  * endpoints, instead of the former three-segment trapezoid that read as a second, offset relation.

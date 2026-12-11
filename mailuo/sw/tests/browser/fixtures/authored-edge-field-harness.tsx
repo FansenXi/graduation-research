@@ -47,6 +47,7 @@ interface HarnessApi {
   setVisible:(ids:string[])=>void;setStyle:(id:string,change:Partial<ResolvedAuthoredEdgeStyle>)=>void;
   deleteStyle:(id:string)=>void;duplicate:(id:string)=>void;setCamera:(z:number,x?:number)=>void;
   setEndpoints:(id:string,from:[number,number,number],to:[number,number,number])=>void;lastHit:RelationLineHit[];
+  setPlacement:(id:string,placement?:{t:number;side:'above'|'below'})=>void;
   setFrameOpacity:(id:string,opacity:number,endpoint?:'source'|'target')=>void;setCount:(count:number)=>void;resetSamples:()=>void;
   samples:number[];updateSamples:number[];drawCalls:number[];
 }
@@ -82,6 +83,9 @@ function App(){
       return {...previous,frames};}),
     setFrameOpacity:(id,opacity,endpoint)=>setFixture(previous=>{const frames=new Map(previous.frames);
       for(const suffix of endpoint?[':'+endpoint]:[':source',':target']){const old=frames.get(id+suffix);if(old)frames.set(id+suffix,{...old,opacity});}return {...previous,frames};}),
+    setPlacement:(id,placement)=>setFixture(previous=>({...previous,edges:previous.edges.map(edge=>{
+      if(edge.renderId!==id)return edge;const next={...edge};
+      if(placement)next.edgeLabelPlacement=placement;else delete next.edgeLabelPlacement;return next;})})),
     setCount:count=>{const next=count?many(count):samples();setFixture(next);setVisible(new Set(next.edges.map(edge=>edge.renderId)));},
     resetSamples(){api.samples=[];api.updateSamples=[];api.drawCalls=[];},samples:[],updateSamples:[],drawCalls:[],lastHit:[]}),[camera]);
   useEffect(()=>{window.__authoredEdgeHarness=api;return ()=>{delete window.__authoredEdgeHarness;};},[api]);
@@ -91,7 +95,7 @@ function App(){
   }}>
     <Canvas camera={camera} dpr={Math.min(2,window.devicePixelRatio||1)} gl={{antialias:true,alpha:false}}><color attach="background" args={['#101820']}/>
       <Scene fixture={fixture} visible={visible} field={field} api={api}/></Canvas>
-    <AuthoredEdgeLabels fieldRef={field} camera={camera}/>
+    <AuthoredEdgeLabels fieldRef={field} camera={camera} screenPositions={{current:new Map()}} runtime={{projection:{nodes:[]},frames:new Map()} as never}/>
   </div>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

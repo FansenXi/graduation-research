@@ -2,6 +2,8 @@
 
 **2026-12-10，First Version A 提交 `9ff2d2e` 独立审计决定拒收验收。** 该提交的 911 项编辑器回归全部通过，但第一版 A 验收矩阵未完成；审计另发现关系标签布局结果尚未被渲染消费、服务端/MCP 的 `manual → auto` 切换缺少强制确认，以及规划字体与关系标签实际渲染字体不一致。当前只保留为实现检查点。下一批固定先闭合关系标签布局契约和服务端确认闸门，再补 A/B/C/D 证据。[审计决定](FIRST_VERSION_A_REPORT.md#9-独立审计决定2026-12-10) · [任务顺序](TASKS.md#当前任务2026-12-10first-version-a-收口不得宣称通过)
 
+**2026-12-11，First Version A R1 完成开发自测并提交，等待独立 Review。** 在 `mailuo` 的 First Version A 提交 `9ff2d2e` 上修复三项必要缺陷：布局关系标签按 `renderId` 进入真实 renderer，并在 DOM 标记 `layout-preferred`/`runtime-fallback`；manual→auto 由服务端 preview 计算 `requiresConfirmation`、commit 强制确认，失败不写 workspace/revision/history/receipt；布局测量与关系标签 DOM 共用 `authoredRelationLabelFont` token。完整门禁在重建 dist 后为 920 passed / 0 failed / 0 skipped / 0 TODO（`sw/firstA-r1-ci4.log`），真实构建产物的 UI 取消/确认/撤销/重做/保存重开与标签 DOM 证据通过。第一版 A 的 A/B/C/D 验收矩阵仍有未完成项，见 [R1 报告](FIRST_VERSION_A_R1_REPORT.md)，不得读作独立验收通过。
+
 **2026-12-09，当前开发主线为 `83c5158`。** 该提交已把图层自适应尺度、跨层锚点对齐、局部重叠消解和工作台 UI 整合到 `mailuo` 主线。核心构建、Web 类型检查和新增定向运行测试已复核通过；分层阅读的独立验收尚未在该提交上完成，固定运行版仍保持此前已验收的构建。
 
 **2026-12-07，本地基线与在做功能。** 统一关系导航已提交到 `88b0350`。开发会话在牛顿副本中验证了通过真实关系跨层、同一落点查看不同角色和来源，以及换选后上溯。图层排布的隔离服务原型已验证自动与手动图层分别保存，作者重新启用自动排布后可撤销并恢复原位置。目前正在接入编辑器和 CLI/MCP，并准备自动排布的前后对照。相机与空间尺度的旧实验另行保留。[当前任务](TASKS.md) · [排布规则](docs/分层空间阅读_实现与验收方案.md#图层自动重排与手动排布)

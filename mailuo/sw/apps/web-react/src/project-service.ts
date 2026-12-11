@@ -31,7 +31,7 @@ export type ProjectRelationDeletionPreview=Omit<RelationDeletionPreview,'baselin
 export type ProjectParticipantPreview={previewId:string;revision:number;requestId:string;intent:{draft:RelationEntity;choices:Record<string,string>};impacts:ParticipantImpact[];ready:boolean};
 export type ProjectCanvasNodePreview={previewId:string;revision:number;requestId:string;intent:{viewId:string;input:CanvasNodeCreationInput};record:RecordEntity;recordId:string;displayId:string;layerId:string;typeId:string};
 export type ProjectInitialLayer={previewId:string;revision:number;config:AuthoredDisplayConfig};
-export type ProjectLayerActionPreview={previewId:string;revision:number;requestId:string;intent:{viewId:string;initialPreviewId?:string;groupId?:string;action:LayerEditorAction}};
+export type ProjectLayerActionPreview={previewId:string;revision:number;requestId:string;intent:{viewId:string;initialPreviewId?:string;groupId?:string;action:LayerEditorAction};requiresConfirmation:{id:string;name:string}[]};
 export type ProjectRecordCreationPreview={previewId:string;revision:number;requestId:string;intent:{viewId:string;recordId:string;typeId?:string;fields:Record<string,unknown>;name:string;layerId?:string;anchorId?:string};record:RecordEntity;typeId:string;layerId?:string};
 export type ProjectRelationCreationIntent={viewId:string;draft:RelationEntity;defaultType:boolean;layerId?:string;bindings:Record<string,string>;canvas?:{layerId:string;sourceRecordId:string;targetRecordId:string;sourceDisplayId:string;targetDisplayId:string}};
 export type ProjectRelationCreationPreview={previewId:string;revision:number;requestId:string;intent:ProjectRelationCreationIntent;typeId:string;relation:RelationEntity};
@@ -274,8 +274,8 @@ export class ProjectService {
   async commitSchemaMigration(preview:ProjectSchemaMigrationPreview){
     return this.#commitRemotePlan('commit-schema-migration',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent},preview.revision);
   }
-  async commitLayerAction(preview:ProjectLayerActionPreview){
-    return this.#commitRemotePlan('commit-layer-action',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent},preview.revision);
+  async commitLayerAction(preview:ProjectLayerActionPreview,confirmManualLayout=false){
+    return this.#commitRemotePlan('commit-layer-action',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent,confirmManualLayout},preview.revision);
   }
   async previewViewAction(input:{kind:'remove-layer';viewId:string;layerId:string;config:unknown}|{kind:'move-display';viewId:string;operation:unknown}):Promise<{blockers?:string[];removal?:ProjectLayerRemovalSummary;move?:ReturnType<typeof previewNodeDisplayMove>}>{
     const remote=this.#remote,choice=this.choice();if(!remote)throw Error('项目服务尚未连接');

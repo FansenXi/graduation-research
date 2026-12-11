@@ -5,7 +5,9 @@ import {
   authoredCoincidentBranchGroups,
   authoredCurveControl,
   authoredCurvePoint,
+  authoredEdgeLabelT,
   authoredEndpointPairKey,
+  AUTHORED_EDGE_LABEL_T_DEFAULT,
 } from '../../apps/web-react/src/authored-edge-selection.ts';
 
 const branch=(renderId,a,b)=>({renderId,endpointRenderIds:[a,b]});
@@ -30,6 +32,15 @@ test('branches with coincident endpoints but opposite direction still group toge
   const edges=[branch('forward','hub','a'),branch('reverse','a','hub')];
   const groups=authoredCoincidentBranchGroups(['forward','reverse'],edges);
   assert.deepEqual([...groups.values()],[['forward','reverse']]);
+});
+
+test('one caption parameter is clamped and falls back only when layout placement is absent',()=>{
+  assert.equal(AUTHORED_EDGE_LABEL_T_DEFAULT,.7);
+  assert.equal(authoredEdgeLabelT({}),.7);
+  assert.equal(authoredEdgeLabelT({edgeLabelPlacement:{t:.42}}),.42);
+  assert.equal(authoredEdgeLabelT({edgeLabelPlacement:{t:-.2}}),0);
+  assert.equal(authoredEdgeLabelT({edgeLabelPlacement:{t:1.8}}),1);
+  assert.equal(authoredEdgeLabelT({edgeLabelPlacement:{t:Number.NaN}}),.7);
 });
 
 test('symmetric quadratic keeps endpoints and bulges by the requested offset',()=>{
