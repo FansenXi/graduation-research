@@ -8,12 +8,13 @@ export interface RelationFusionResult {
 }
 const clone=<T>(value:T):T=>structuredClone(value);
 const sorted=(values:readonly string[])=>[...values].sort((a,b)=>a.localeCompare(b));
-function canonicalParticipants(relation:RelationEntity):string{
-  const roles=Object.entries(relation.roles??{}).filter(([,ids])=>Array.isArray(ids)&&ids.length)
-    .map(([role,ids])=>({role,ids:sorted(ids)}));
-  const all=sorted(roles.flatMap(item=>item.ids));
+export function relationEndpointUniquenessKey(relation:RelationEntity):string|undefined{
+  const roles=Object.entries(relation.roles??{}).filter(([,ids])=>Array.isArray(ids)&&ids.length);
+  const all=sorted(roles.flatMap(([,ids])=>ids));
+  // The current uniqueness rule concerns direct binary links only. Hyperedges retain their
+  // role-labelled participant structure and are never flattened into pairwise relations.
   if(all.length===2&&new Set(all).size===2)return JSON.stringify(['binary',all]);
-  return JSON.stringify(['hyper',roles.sort((a,b)=>a.role.localeCompare(b.role))]);
+  return undefined;
 }
 function semanticOf(relation:RelationEntity):RelationSemantic{
   return {
@@ -48,11 +49,11 @@ export function fuseDuplicateRelations(relations:readonly RelationEntity[],seed:
   const groupsByKey=new Map<string,RelationEntity[]>();
   for(const relation of relations){
     if(!relation||typeof relation.id!=='string'||!relation.id.trim())throw Error('relation fusion requires valid relation IDs');
-    const key=canonicalParticipants(relation),group=groupsByKey.get(key)??[];
-    group.push(clone(relation));groupsByKey.set(key,group);
+    const key=relationEndpointUniquenessKey(relation)??JSON.stringify(['unique',relation.id]);
+    const group=groupsByKey.get(key)??[];group.push(clone(relation));groupsByKey.set(key,group);
   }
   const output:RelationEntity[]=[],relationIdMap=new Map<ID,ID>(),groups:RelationFusionResult['groups']=[];
-  for(const group of [...groupsByKey.values()].sort((a,b)=>canonicalParticipants(a[0]!).localeCompare(canonicalParticipants(b[0]!)))){
+  for(const group of [...groupsByKey.values()].sort((a,b)=>JSON.stringify(a[0]!.id).localeCompare(JSON.stringify(b[0]!.id)))){
     const ordered=[...group].sort((a,b)=>a.id.localeCompare(b.id)),canonical=ordered[0]!;
     if(ordered.length===1){output.push(clone(canonical));relationIdMap.set(canonical.id,canonical.id);continue;}
     const byId=new Map<string,RelationSemantic>();

@@ -2,6 +2,7 @@ import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntr
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {sourceReferenceIssues,sourceReferenceKind} from '../../core-model/src/source-references.js';
 import {readFieldSources} from '../../core-model/src/field-sources.js';
+import {relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 export interface FieldMigration {from?:string;to:string;defaultValue?:unknown;}
 export interface SchemaMigration {next:TypeDefinition;rename?:Record<string,string>;drop?:string[];defaults?:Record<string,unknown>;}
 export type EditOperation =
@@ -178,6 +179,18 @@ export class WorkspaceEditor {
       }else if(op.type==='source.upsert'){
         draft.snapshot.sources.set(op.value.id,copy(op.value));changed.push(op.value.id);
       }
+    }
+    // Enforce one direct binary relation per unordered endpoint pair on writes. Legacy
+    // duplicates remain importable so the explicit rebuild can migrate them without data loss.
+    const touchedRelations=new Set(changed.filter(id=>draft.snapshot.relations.has(id)));
+    const endpointOwners=new Map<string,string>();
+    for(const relation of draft.snapshot.relations.values()){
+      const key=relationEndpointUniquenessKey(relation);
+      if(!key)continue;
+      const owner=endpointOwners.get(key);
+      if(owner&&(touchedRelations.has(owner)||touchedRelations.has(relation.id)))
+        throw Error(`duplicate direct relation for endpoint pair: ${owner} and ${relation.id}; fuse semantic claims before editing`);
+      if(!owner)endpointOwners.set(key,relation.id);
     }
     // Validate complete resulting graph, not intermediate operation order.
     for(const r of draft.snapshot.records.values()){const v=draft.schema.validateRecord(r);if(!v.ok)throw Error(`record ${r.id}: ${v.errors.join('; ')}`);}
