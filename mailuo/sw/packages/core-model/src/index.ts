@@ -7,7 +7,23 @@ export interface RelationCompletion {
   format:'mailuo-relation-completion';version:1;status:'incomplete';
   missing:{role:string;minimum:number;actual:number}[];
 }
-export interface RelationEntity {id:ID;typeId:string;schemaVersion:number;roles:Record<string,ID[]>;fields:Record<string,unknown>;revision?:number;legacy?:unknown;mailuoRelationCompletion?:RelationCompletion;}
+export interface RelationSemantic {
+  id:ID;
+  relationTypeId:string;
+  schemaVersion:number;
+  roles:Record<string,ID[]>;
+  fields:Record<string,unknown>;
+  sourceIds?:ID[];
+  legacy?:unknown;
+  completion?:RelationCompletion;
+}
+export interface RelationSemantics {
+  format:'mailuo-relation-semantics';
+  version:1;
+  items:RelationSemantic[];
+  sourceRelationIds:ID[];
+}
+export interface RelationEntity {id:ID;typeId:string;schemaVersion:number;roles:Record<string,ID[]>;fields:Record<string,unknown>;revision?:number;legacy?:unknown;mailuoRelationCompletion?:RelationCompletion;mailuoSemantics?:RelationSemantics;}
 export interface SourceEntity {id:ID;[key:string]:unknown;}
 export interface ShardDescriptor {path:string;kind:'record'|'relation'|'source';count:number;sha256:string;}
 export interface DatasetManifest {format:'mailuo-pack';formatVersion:string;id:string;version:string;files:ShardDescriptor[];indexes:{recordId:string};schemas:string[];views:string[];organization?:string[];contexts?:string[];}
