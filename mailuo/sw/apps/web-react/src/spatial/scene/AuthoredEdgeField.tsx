@@ -318,7 +318,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
                   const point:Vec3=[p.x,p.y,a.position[2]+(b.position[2]-a.position[2])*t];
                   write(previous,point,guide,relationSelected?opacity*.92:opacity,0);
                   const projectedSegment=screenSegment(previous,point,viewProjection,camera.projectionMatrix,width,height);
-                  if(projectedSegment)curvePickSegments.push({from:projectedSegment.from,to:projectedSegment.to});
+                  if(projectedSegment&&!projectedSegment.clipped)curvePickSegments.push({from:projectedSegment.from,to:projectedSegment.to});
                   previous=point;
                 }
                 const labelPoint=authoredCurvePoint(startPoint,control,endPoint,labelT);

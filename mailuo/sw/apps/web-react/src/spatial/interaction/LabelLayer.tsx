@@ -296,7 +296,11 @@ export function LabelLayer(props:LabelLayerProps){
         if(!isSelected&&!isHovered&&!isEmphasized&&!anchorKeep&&!isRelationEndpoint){
           if(!visible)continue;
           if(frame&&frame.weight===0)continue;
-          if(weight<candidateMinWeight)continue;
+          // Authored multilayer visibility is governed by layer visibility and actual collision
+          // placement, not by the focus-layer opacity threshold. A visible context-layer label must
+          // enter the shared priority/collision pass; otherwise a dim but visible layer silently
+          // loses all ordinary labels before collision avoidance can even consider them.
+          if(weight<candidateMinWeight&&!current.adapter?.authoredLayers)continue;
         }
         if(!perspective)continue;
         const projected=projectToCanvas(perspective,position,width,height);

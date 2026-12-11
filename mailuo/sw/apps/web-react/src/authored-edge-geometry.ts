@@ -26,7 +26,7 @@ export {AUTHORED_COINCIDENT_OFFSET_PX,authoredCoincidentBranchGroups,authoredCur
 function patternedDistance(point:AuthoredEdgePoint,line:AuthoredEdgePickGeometry):number{
   if(line.pickSegments?.length){
     return Math.min(...line.pickSegments.map(segment=>patternedDistance(point,{
-      ...line,from:segment.from,to:segment.to,patternOffsetPx:0,pickSegments:undefined
+      ...line,from:segment.from,to:segment.to,pickSegments:undefined
     })));
   }
   const dx=line.to.x-line.from.x,dy=line.to.y-line.from.y,length=Math.hypot(dx,dy);
