@@ -1,31 +1,25 @@
-# MULTILAYER-01 implementation checkpoint 3
+# MULTILAYER-01 implementation checkpoint 4
 
-Baseline: d3c1c966d27d95366c94da20384ecea2a1167c1f
 Branch: work/multilayer-01
+Parent: 4d175ce544c37b2367a84ae446f8e5e5d40fee5a
 
-## Layout strategy change
+## Relation hub refinement
 
-Authored relation projections encode relation participation as synthetic hub-to-participant spokes. These edges express membership, not a semantic left-to-right flow. Running ELK layered on them imposes artificial ranks and can create unnecessary crossings in people/event/relation networks.
+Added `relation-hub-layout.ts` and integrated it into `layoutAuthoredDisplays()` after record positions have been finalized.
 
-Changes:
-- LocalLayoutProblem now accepts an explicit algorithm ('layered' | 'stress').
-- The generic local-layout adapter retains layered as its default for existing ordered-flow callers.
-- layoutAuthoredDisplays selects ELK stress for authored knowledge-network layers, where relation spokes are undirected membership geometry rather than semantic flow direction.
-- Explicit author positions remain fixed and are still applied after ELK positions are computed.
-- Added runtime coverage for stress output completeness, finite coordinates and repeatability on a cyclic multi-hub-like graph.
+The hub is still a derived geometry object, not a historical record. The new deterministic candidate search:
+- starts from ELK's hub position and participant centroid;
+- searches rings around the participant centroid;
+- rejects candidates overlapping participant/record footprints;
+- avoids placing hubs too close to already placed hubs;
+- scores branch-length balance and angular separation;
+- uses stable hub renderId ordering;
+- never changes authored record coordinates or relation/branch identities.
 
-This is a topology/semantics-driven change, not an assertion that stress layout solves every graph. It should improve relational network structure compared with imposing a false hierarchy. Real Newton-case comparison is still required.
+Added runtime tests for collinear participants, unobstructed two-participant midpoint, deterministic output/input immutability, and nearby hub separation.
 
-## Added validation
+## Important limitations
 
-- tests/runtime/local-layout.test.mjs: stress layout smoke and deterministic repeat check.
+This is a first bounded geometric refinement, not a complete hypergraph optimizer. It does not yet route branches around unrelated nodes, jointly optimize multiple hubs against all branch crossings, or use actual measured label rectangles. The candidate search is deterministic but requires calibration against Newton data.
 
-## Remaining work
-
-- Hub/participant joint optimization after node positions are established.
-- Relation-aware routing and crossing minimization across shared participants.
-- Layer-space arrangement and depth-aware visual attenuation.
-- Browser validation against Newton data.
-- Full build and editor CI.
-
-No local build or browser run was possible in the GitHub API editing environment. Do not accept this checkpoint until local ELK stress availability, build, runtime tests and actual browser geometry are verified.
+No local build, runtime tests or browser rendering were run in the GitHub API environment. Do not treat this checkpoint as validated until the local ELK stress build and all layout tests run.

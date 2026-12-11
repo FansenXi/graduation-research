@@ -2,6 +2,7 @@ import type {AuthoredDisplayConfig,AuthoredGraphProjection} from '../../core-mod
 import type {Position} from './index.js';
 import type {LayoutConstraint} from './local-layout.js';
 import {authoredLayerLayoutMode} from '../../view-engine/src/authored-layer-layout.js';
+import {layoutRelationHubs} from './relation-hub-layout.js';
 
 export type LabelSide='above'|'below'|'left'|'right';
 /** A deterministic label-side decision made by layout; the renderer measures the glyph box. */
@@ -85,19 +86,17 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
     positionsByRenderId.set(node.renderId,{...position});
   }
   const hubMembers=new Map<string,readonly string[]>();
-  for(const node of fullGraph.nodes){
-    if(node.kind!=='aggregate')continue;
+  const hubInputs=fullGraph.nodes.filter(node=>node.kind==='aggregate').map(node=>{
     const memberIds=[...node.memberRenderIds].sort();
     const members=memberIds.map(id=>positionsByRenderId.get(id));
     if(!members.length||members.some(position=>!position))throw Error(`missing hub members ${node.displayId}`);
-    const position=positions.get(hubKey(node.displayId));
-    if(!position||!Number.isFinite(position.x)||!Number.isFinite(position.y))
+    const initial=positions.get(hubKey(node.displayId));
+    if(!initial||!Number.isFinite(initial.x)||!Number.isFinite(initial.y))
       throw Error(`missing ELK relation hub position ${node.displayId}`);
-    // The relation hub is an independent ELK layout node. Do not replace it with a participant
-    // centroid or apply post-hoc normal offsets: those operations create sharp folds and can
-    // detach the hub from the geometry that ELK optimized.
-    positionsByRenderId.set(node.renderId,{...position});
     hubMembers.set(node.renderId,memberIds);
-  }
+    return {renderId:node.renderId,initial,participants:members as Position[]};
+  });
+  const hubs=layoutRelationHubs(hubInputs,[...positionsByRenderId.values()]);
+  for(const [renderId,position] of hubs)positionsByRenderId.set(renderId,{...position});
   return {nodePositions,positionsByRenderId,hubMembers};
 }
