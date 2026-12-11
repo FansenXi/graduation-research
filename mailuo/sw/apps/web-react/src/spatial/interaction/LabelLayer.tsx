@@ -277,7 +277,7 @@ export function LabelLayer(props:LabelLayerProps){
         opacity*=layerFactor;
         // Macro context labels in the research layer: keep only the anchor/selected labels and push them
         // visually back (the base layer weight is ~0.3 there). Everything else is suppressed entirely.
-        const contextNode=detailActive&&node.semanticLevel===0;
+        const contextNode=detailActive&&!current.adapter?.authoredLayers&&node.semanticLevel===0;
         const anchorKeep=node.emphasis>=.4;
         if((contextNode||isFocusContext)&&!readingTarget&&!readingContextNode){
           const keep=isSelected||isHovered||isEmphasized||anchorKeep||isRelationEndpoint||isFocusContext;

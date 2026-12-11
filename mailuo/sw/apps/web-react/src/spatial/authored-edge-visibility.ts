@@ -1,12 +1,14 @@
 import type {SpatialEdge} from '../../../../packages/spatial-engine/src/index.js';
 
-/** Partial displays need at least two distinct concrete node displays in this projection. */
+/**
+ * Keep every structurally drawable authored branch, including a partial relation with only one
+ * surviving participant. Domain projection has already removed invalid bindings; this helper only
+ * rejects malformed render geometry and must never impose a minimum participant count.
+ */
 export function visibleAuthoredBranches<T extends SpatialEdge>(edges:readonly T[]):T[]{
-  const endpoints=new Map<string,Set<string>>();
-  for(const edge of edges){
-    if(!('partial' in edge&&edge.partial))continue;
-    const [display,target]=edge.endpointRenderIds;
-    const members=endpoints.get(display)??new Set<string>();members.add(target);endpoints.set(display,members);
-  }
-  return edges.filter(edge=>!('partial' in edge&&edge.partial)||(endpoints.get(edge.endpointRenderIds[0])?.size??0)>=2);
+  return edges.filter(edge=>
+    edge.endpointRenderIds.length===2 &&
+    edge.endpointRenderIds.every(id=>typeof id==='string'&&id.length>0) &&
+    edge.endpointRenderIds[0]!==edge.endpointRenderIds[1]
+  );
 }

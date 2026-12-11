@@ -55,26 +55,16 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       distance:referenceDistance,...viewport,visibleLayers:new Set(visibleLayers)})));
   });
   let attempts=0,changed=false;
-  const overlapByHub=new Map<string,boolean>();
-  for(const hub of hubs){
-    const points=(original.hubMembers.get(hub.renderId)??[]).map(id=>original.positionsByRenderId.get(id));
-    if(!points.length||points.some(point=>!point))return original;
-    const valid=points as Position[],center={x:valid.reduce((sum,p)=>sum+p.x,0)/valid.length,y:valid.reduce((sum,p)=>sum+p.y,0)/valid.length};
-    overlapByHub.set(hub.renderId,valid.some(point=>Math.hypot(center.x-point.x,center.y-point.y)<24));
-  }
   function calculateRenderPositions():Map<string,Position>|undefined{
     const next=new Map(render);
     for(const record of records){const point=nodes.get(record.nodeDisplayId);if(point)next.set(record.renderId,point);}
+    // Hub positions are independent layout variables produced by ELK. Keep them stable while
+    // node-only refinement candidates are evaluated; recomputing a centroid here would discard
+    // the hub geometry and reintroduce the sharp-fold problem.
     for(const hub of hubs){
-      const points=(original.hubMembers.get(hub.renderId)??[]).map(id=>next.get(id));
-      if(!points.length||points.some(point=>!point))continue;
-      const valid=points as Position[],center={x:valid.reduce((sum,p)=>sum+p.x,0)/valid.length,y:valid.reduce((sum,p)=>sum+p.y,0)/valid.length};
-      const overlap=valid.some(point=>Math.hypot(center.x-point.x,center.y-point.y)<24);
-      // The ELK fallback hub is not exposed when the original used a centroid.
-      // Do not invent a fallback if a swap changes that condition.
-      if(overlap!==overlapByHub.get(hub.renderId))return;
-      if(!overlap)next.set(hub.renderId,center);
-      else next.set(hub.renderId,original.positionsByRenderId.get(hub.renderId)!);
+      const position=original.positionsByRenderId.get(hub.renderId);
+      if(!position||!Number.isFinite(position.x)||!Number.isFinite(position.y))return;
+      next.set(hub.renderId,{...position});
     }
     return next;
   }

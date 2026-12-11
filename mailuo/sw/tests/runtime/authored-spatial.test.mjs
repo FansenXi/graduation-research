@@ -97,10 +97,9 @@ test('two layers use separate fixed positions and retain relation and branch ide
     assert.ok(edge.endpointRenderIds.every(id=>result.positions.has(id)));
   }
   for(const hub of result.projection.nodes.filter(node=>node.kind==='aggregate')){
-    const points=hub.memberRenderIds.map(id=>result.positions.get(id));
-    const avg={x:points.reduce((sum,point)=>sum+point.x,0)/points.length,
-      y:points.reduce((sum,point)=>sum+point.y,0)/points.length};
-    assert.deepEqual(result.positions.get(hub.renderId),avg);
+    const elkHub=prepared.layout.positionsByRenderId.get(hub.renderId);
+    assert.ok(elkHub,'relation hub must retain its independent ELK position');
+    assert.deepEqual(result.positions.get(hub.renderId),elkHub);
     assert.equal(hub.relationId,'relation:letter');assert.equal(hub.memberRenderIds.length,2);
   }
   assert.equal(graph.relations.get('relation:letter').fields.alias,'通信别名');
@@ -209,10 +208,8 @@ test('hidden cross-layer participants do not move surviving nodes or change the 
   assert.deepEqual(hiddenHub.memberRenderIds,shownHub.memberRenderIds);
   assert.equal(hiddenHub.memberRenderIds.length,2);assert.equal(hiddenHub.visibleMemberRenderIds.length,1);
   assert.ok(hiddenHub.memberRenderIds.every(id=>hidden.positions.has(id)));
-  const points=hiddenHub.memberRenderIds.map(id=>hidden.positions.get(id));
-  assert.deepEqual(hidden.positions.get(hiddenHub.renderId),{
-    x:points.reduce((sum,p)=>sum+p.x,0)/points.length,y:points.reduce((sum,p)=>sum+p.y,0)/points.length,
-  });
+  assert.deepEqual(hidden.positions.get(hiddenHub.renderId),shown.positions.get(shownHub.renderId),
+    'visibility filtering must not recalculate the independent relation hub');
   assert.deepEqual(hidden.projection.layers.map(layer=>layer.weightTarget),[1,0]);
   const savedHidden=clone(view);savedHidden.authoredDisplay.layers[1].visible=false;
   const afterReload=composePreparedAuthoredSpatial(await prepare(savedHidden));

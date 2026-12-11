@@ -9,9 +9,9 @@
  * Keep this file pure: no React, no three.js, no runtime imports.
  */
 
-/** Layer weight used for visible, non-focused layers. Below ~0.35 the label layer's own weight
- *  threshold hides ordinary labels, while relation endpoints/context nodes override it. */
-export const FOCUS_LAYER_DIM_WEIGHT = 0.3;
+/** Layer weight used for visible, non-focused layers. The context weight remains above the ordinary label suppression threshold so visible
+ *  non-focused layers retain readable labels; collision priority still favours the focus layer. */
+export const FOCUS_LAYER_DIM_WEIGHT = 0.55;
 
 /**
  * Weight target for one layer. Hidden layers stay hidden; without a focus layer every visible layer
