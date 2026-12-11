@@ -1,4 +1,4 @@
-import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntry,ID,TypeDefinition,RelationTypeDefinition,FieldDefinition} from '../../core-model/src/index.js';
+import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntry,ID,TypeDefinition,RelationTypeDefinition,FieldDefinition,RelationSemantic} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {sourceReferenceIssues,sourceReferenceKind} from '../../core-model/src/source-references.js';
 import {readFieldSources} from '../../core-model/src/field-sources.js';
@@ -9,6 +9,8 @@ export type EditOperation =
   | {type:'record.upsert';value:RecordEntity;expectedRevision?:number}
   | {type:'record.delete';id:ID;expectedRevision?:number}
   | {type:'relation.upsert';value:RelationEntity;expectedRevision?:number}
+  | {type:'relation.semantic.upsert';relationId:ID;value:RelationSemantic;expectedRevision?:number}
+  | {type:'relation.semantic.remove';relationId:ID;semanticId:ID;expectedRevision?:number}
   | {type:'relation.copy-incomplete';sourceId:ID;id:ID;expectedRevision?:number}
   | {type:'relation.delete';id:ID;expectedRevision?:number}
   | {type:'source.upsert';value:SourceEntity}
@@ -45,6 +47,14 @@ export function validateGraphFieldReferences(snapshot:GraphSnapshot,schema:Schem
   for(const relation of snapshot.relations.values()){
     const type=schema.getRelationType(relation.typeId)!;
     checkFieldReferences(snapshot,'relation',relation,type.fields??[],!options.skipSources);
+    for(const semantic of relation.mailuoSemantics?.items??[]){
+      const semanticType=schema.getRelationType(semantic.relationTypeId);
+      if(!semanticType)throw Error(`relation ${relation.id}: missing semantic relation type ${semantic.relationTypeId}`);
+      if(!options.skipSources){
+        const issues=sourceReferenceIssues(semantic.fields,semanticType.fields??[],snapshot.sources);
+        if(issues.length)throw Error(`relation ${relation.id} semantic ${semantic.id}: ${issues.join('; ')}`);
+      }
+    }
   }
 }
 export class WorkspaceEditor {
@@ -159,6 +169,52 @@ export class WorkspaceEditor {
         }
         const value=copy(op.value);value.revision=(old?.revision??0)+1;
         draft.snapshot.relations.set(value.id,value);changed.push(value.id);
+      }else if(op.type==='relation.semantic.upsert'){
+        const relation=draft.snapshot.relations.get(op.relationId);
+        if(!relation)throw Error('missing relation');
+        if(op.expectedRevision!==undefined&&(relation.revision??0)!==op.expectedRevision)throw Error('stale relation revision');
+        const semantic=copy(op.value);
+        const type=draft.schema.getRelationType(semantic.relationTypeId);
+        if(!type||type.version!==semantic.schemaVersion)throw Error('semantic relation type/version is unavailable');
+        const key=relationEndpointUniquenessKey(relation);
+        const semanticKey=relationEndpointUniquenessKey({id:relation.id,typeId:semantic.relationTypeId,
+          schemaVersion:semantic.schemaVersion,roles:semantic.roles,fields:semantic.fields});
+        if(!key||semanticKey!==key||!key.startsWith('["binary"'))
+          throw Error('semantic assertion must describe the same direct endpoint pair');
+        const validation=draft.schema.validateRelation({id:relation.id,typeId:semantic.relationTypeId,
+          schemaVersion:semantic.schemaVersion,roles:semantic.roles,fields:semantic.fields},draft.snapshot.records,
+          {allowIncomplete:this.options.allowIncompleteRelations});
+        if(!validation.ok)throw Error(`semantic ${semantic.id}: ${validation.errors.join('; ')}`);
+        const sourceIssues=sourceReferenceIssues(semantic.fields,type.fields??[],draft.snapshot.sources);
+        if(sourceIssues.length)throw Error(`semantic ${semantic.id}: ${sourceIssues.join('; ')}`);
+        const sourceIds=declaredSourceIds(semantic.fields,type.fields);
+        semantic.sourceIds=[...new Set([...(semantic.sourceIds??[]),...sourceIds])].sort();
+        const value=copy(relation);
+        const existing=value.mailuoSemantics;
+        const base:RelationSemantic={id:`legacy-relation:${relation.id}`,relationTypeId:relation.typeId,
+          schemaVersion:relation.schemaVersion,roles:copy(relation.roles),fields:copy(relation.fields),
+          sourceIds:declaredSourceIds(relation.fields,draft.schema.getRelationType(relation.typeId)?.fields??[]),
+          ...(relation.legacy!==undefined?{legacy:copy(relation.legacy)}:{}),
+          ...(relation.mailuoRelationCompletion!==undefined?{completion:copy(relation.mailuoRelationCompletion)}:{})};
+        const items=existing?copy(existing.items):[base];
+        const at=items.findIndex(item=>item.id===semantic.id);
+        if(at>=0)items[at]=semantic;else items.push(semantic);
+        value.mailuoSemantics={format:'mailuo-relation-semantics',version:1,items,
+          sourceRelationIds:[...new Set([...(existing?.sourceRelationIds??[]),relation.id])].sort(),
+          fusionSeed:existing?.fusionSeed??0};
+        value.revision=(relation.revision??0)+1;
+        draft.snapshot.relations.set(value.id,value);changed.push(value.id);
+      }else if(op.type==='relation.semantic.remove'){
+        const relation=draft.snapshot.relations.get(op.relationId);
+        if(!relation)throw Error('missing relation');
+        if(op.expectedRevision!==undefined&&(relation.revision??0)!==op.expectedRevision)throw Error('stale relation revision');
+        if(!relation.mailuoSemantics)throw Error('relation has no semantic collection');
+        const items=relation.mailuoSemantics.items.filter(item=>item.id!==op.semanticId);
+        if(items.length===relation.mailuoSemantics.items.length)throw Error('semantic assertion not found');
+        const value=copy(relation);
+        value.mailuoSemantics={...copy(relation.mailuoSemantics),items};
+        value.revision=(relation.revision??0)+1;
+        draft.snapshot.relations.set(value.id,value);changed.push(value.id);
       }else if(op.type==='relation.copy-incomplete'){
         if(Object.keys(op).some(key=>!['type','sourceId','id','expectedRevision'].includes(key))||
           typeof op.sourceId!=='string'||!op.sourceId.trim()||typeof op.id!=='string'||!op.id.trim())
@@ -207,6 +263,9 @@ export class WorkspaceEditor {
         for(const item of semantics.items){
           if(!item||typeof item.id!=='string'||!item.id.trim()||semanticIds.has(item.id))throw Error(`relation ${r.id}: duplicate or invalid semantic ID`);
           semanticIds.add(item.id);
+          if(item.sourceIds!==undefined&&(!Array.isArray(item.sourceIds)||item.sourceIds.some(id=>typeof id!=='string'||!id.trim())||
+            new Set(item.sourceIds).size!==item.sourceIds.length||item.sourceIds.some(id=>!draft.snapshot.sources.has(id))))
+            throw Error(`relation ${r.id} semantic ${item.id}: invalid or missing source IDs`);
           const type=draft.schema.getRelationType(item.relationTypeId);
           if(!type||type.version!==item.schemaVersion)throw Error(`relation ${r.id}: missing semantic relation schema ${item.relationTypeId}@${item.schemaVersion}`);
           const semantic={id:r.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields};

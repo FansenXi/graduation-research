@@ -57,5 +57,13 @@ export function appendAuthoredDisplay(config:AuthoredDisplayConfig,op:AuthoredDi
         `but relation display ${id} requires layer ${layerId}`);
     return {id:branchId,role,nodeDisplayId,participantId:display.entityId};
   });
+  const participants=[...new Set(branches.map(branch=>branch.participantId))].sort();
+  if(participants.length===2){
+    const duplicate=config.relationDisplays.find(display=>display.layerId===layerId&&
+      [...new Set(display.branches.map(branch=>branch.participantId))].sort().join('\\u0000')===participants.join('\\u0000'));
+    if(duplicate)throw Error(`direct relation between ${participants.join(' and ')} already has a display in layer ${layerId} (${duplicate.id}); add another semantic to the existing relation`);
+  }else if(config.relationDisplays.some(display=>display.layerId===layerId&&display.relationId===relationId)){
+    throw Error(`relation ${relationId} already has a display in layer ${layerId}`);
+  }
   return {...config,relationDisplays:[...config.relationDisplays,{id,layerId,relationId,branches}]};
 }

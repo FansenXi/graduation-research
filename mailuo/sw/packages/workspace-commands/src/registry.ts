@@ -44,6 +44,16 @@ export const graphCommandRegistry={
   'record.upsert':operation('record.upsert','Create or update a record.', ['value'],{value:record,expectedRevision:revision}),
   'record.delete':operation('record.delete','Delete a record when its live references have been removed.', ['id'],{id:identifier,expectedRevision:revision}),
   'relation.upsert':operation('relation.upsert','Create or update a relation and its role participants.', ['value'],{value:relation,expectedRevision:revision}),
+  'relation.semantic.upsert':operation('relation.semantic.upsert','Add or update one semantic assertion on an existing direct relation without creating another edge.', ['relationId','value'],{
+    relationId:identifier,value:{type:'object',required:['id','relationTypeId','schemaVersion','roles','fields'],additionalProperties:false,
+      properties:{id:identifier,relationTypeId:identifier,schemaVersion:version,
+        roles:{type:'object',additionalProperties:{type:'array',items:identifier,uniqueItems:true}},fields,
+        sourceIds:{type:'array',items:identifier,uniqueItems:true}}},
+    expectedRevision:revision,
+  }),
+  'relation.semantic.remove':operation('relation.semantic.remove','Remove one semantic assertion while retaining the shared relation identity and other assertions.', ['relationId','semanticId'],{
+    relationId:identifier,semanticId:identifier,expectedRevision:revision,
+  }),
   'relation.delete':operation('relation.delete','Delete a relation when its live references have been removed.', ['id'],{id:identifier,expectedRevision:revision}),
   'source.upsert':operation('source.upsert','Create or update a source.', ['value'],{
     value:{type:'object',required:['id'],properties:{id:identifier}},

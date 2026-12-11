@@ -165,7 +165,7 @@ export interface ProjectedAuthoredHub extends ProjectedNode {
   kind:'aggregate';viewId:string;layerId:string;displayId:string;relationId:ID;memberRenderIds:string[];
 }
 export interface ProjectedAuthoredBranch extends ProjectedEdge {
-  viewId:string;layerId:string;displayId:string;branchId:string;role:string;participantId:ID;nodeDisplayId:string;
+  viewId:string;layerId:string;displayId:string;branchId:string;role:string;participantId:ID;nodeDisplayId:string;semanticId?:ID;
   /** Transient projection state; omitted when all participants of this display are visible. */
   partial?:{missing:{role:string;participantId:ID}[]};
 }

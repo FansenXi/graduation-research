@@ -169,14 +169,32 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
     const value=copy(owner) as Json;let changed=false;
     for(const f of definition?.fields??[])if(f.dataType==='record-reference'&&value.fields[f.id]===remove.id){value.fields[f.id]=keep.id;changed=true;references.push({kind:isRelation?'relation-field':'record-field',id:owner.id,fieldId:f.id});}
     if(isRelation){
-      const before=copy(value.roles);
+      const before=copy(value.roles),semanticsBefore=copy(value.mailuoSemantics);
       for(const role of Object.keys(value.roles))if(value.roles[role].includes(remove.id)){
         value.roles[role]=[...new Set(value.roles[role].map((x:string)=>x===remove.id?keep.id:x))];changed=true;
       }
-      if(Object.values(before as Record<string,string[]>).some(ids=>ids.includes(keep.id)||ids.includes(remove.id)))relations.push({id:owner.id,relation:copy(owner),before,after:copy(value.roles)});
+      const baseRoleChanged=Object.values(before as Record<string,string[]>).some(ids=>ids.includes(keep.id)||ids.includes(remove.id));
       const relationType=decoded.editor.schema.getRelationType(owner.typeId);
       if(Object.entries(value.roles as Record<string,string[]>).some(([role,ids])=>ids.includes(keep.id)&&relationType?.roles[role]?.allowedTypes?.length&&!relationType.roles[role]!.allowedTypes!.includes(type.id)))
         block('relation-type','关系的参与角色不接受所选目标类型，请先调整关系或选择其他类型。',owner.id);
+      // Semantic assertions carry their own role assignments and typed record references.
+      // Record fusion must remap them alongside the compatibility/base relation fields.
+      if(value.mailuoSemantics){
+        for(const semantic of value.mailuoSemantics.items){
+          for(const role of Object.keys(semantic.roles)){
+            if(semantic.roles[role].includes(remove.id)){
+              semantic.roles[role]=[...new Set(semantic.roles[role].map(id=>id===remove.id?keep.id:id))];
+              changed=true;
+            }
+          }
+          const semanticType=decoded.editor.schema.getRelationType(semantic.relationTypeId);
+          for(const field of semanticType?.fields??[])if(field.dataType==='record-reference'&&semantic.fields[field.id]===remove.id){
+            semantic.fields[field.id]=keep.id;changed=true;
+          }
+        }
+      }
+      if(baseRoleChanged||JSON.stringify(semanticsBefore)!==JSON.stringify(value.mailuoSemantics))
+        relations.push({id:owner.id,relation:copy(owner),before,after:copy(value.roles),semanticsBefore,semanticsAfter:copy(value.mailuoSemantics)});
     }
     if(changed)graphOps.push({type:isRelation?'relation.upsert':'record.upsert',value,expectedRevision:owner.revision??0});
   }

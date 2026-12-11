@@ -30,4 +30,9 @@ assert.throws(()=>executeGraphBatch(imported.editor,[{type:'relation.upsert',val
 const fused=fuseDuplicateRelations([first,legacy],42);
 const rebuilt=importWorkspaceJson(JSON.stringify(pack(fused.relations)),'rebuilt');
 assert.equal(rebuilt.editor.snapshot.relations.size,1);
+const hyperA={id:'h1',typeId:'direct-a',schemaVersion:1,roles:{author:['A','B'],editor:['C']},fields:{}};
+const hyperB={id:'h2',typeId:'direct-b',schemaVersion:1,roles:{author:['B','A'],editor:['C']},fields:{}};
+const hyperDifferent={id:'h3',typeId:'direct-b',schemaVersion:1,roles:{author:['A','C'],editor:['B']},fields:{}};
+assert.equal(fuseDuplicateRelations([hyperA,hyperB,hyperDifferent],7).relations.length,2,
+ 'identical role-labelled hyperedges fuse; different role assignments remain distinct');
 console.log('PASS binary endpoint uniqueness on writes; legacy duplicates remain importable until explicit rebuild; fused pack imports cleanly');
