@@ -10,6 +10,7 @@ import type {RelationLineHit} from '../../network-display.js';
 import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
 import {AUTHORED_COINCIDENT_OFFSET_PX,AUTHORED_DASH_GAP,AUTHORED_DASH_ON,authoredCoincidentBranchGroups,authoredCurveControl,authoredCurvePoint,authoredEndpointPairKey,pickAuthoredEdgeGeometry,type AuthoredEdgePickGeometry,type AuthoredLinePattern} from '../../authored-edge-geometry.js';
 import {authoredEdgeLabelT} from '../../authored-edge-selection.js';
+import {authoredEdgeAttentionWeight} from '../../authored-edge-attention.js';
 export type {AuthoredEdgePickGeometry,AuthoredLinePattern} from '../../authored-edge-geometry.js';
 
 /** Endpoints refer to the projected branch, not inferred historical direction. */
