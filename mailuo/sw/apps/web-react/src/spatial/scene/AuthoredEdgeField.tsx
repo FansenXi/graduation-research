@@ -201,6 +201,11 @@ function arrowSegments(from:Vec3,to:Vec3,screen:{from:Point;to:Point},towards:'s
   return {world:tails.map(tail=>[unproject(tail),worldPoint]),screen:tails.map(tail=>({from:tail,to:tip}))};
 }
 
+function unprojectScreenPoint(point:Point,depth:number,camera:THREE.Camera,width:number,height:number):Vec3{
+  const world=new THREE.Vector3(point.x/width*2-1,1-point.y/height*2,depth).unproject(camera);
+  return [world.x,world.y,world.z];
+}
+
 /** Author styles are resolved outside this component; no view or shared relation is mutated here. */
 export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFieldProps>(function AuthoredEdgeField(props,ref){
   const {size,gl,camera}=useThree();
@@ -292,45 +297,47 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         branches++;
         const arrows:Segment[]=[];
         if(screen){
-          let selectedLabelPosition:Vec3|undefined,curveDrawn=false;
+          let selectedLabelPosition:Vec3|undefined,offsetLineDrawn=false;
           const curvePickSegments:Segment[]=[];
-          if(group&&!screen.clipped){
-            const ids=group.key.split('\u0000'),first=frames.get(ids[0]!),second=frames.get(ids[1]!);
+          if(group&&!screen.clipped&&trimmedScreen){
+            // Coincident role branches remain straight. Separate them by a small parallel
+            // screen-space offset instead of bending the historical relation into a curve.
+            const ids=group.key.split('\\u0000'),first=frames.get(ids[0]!),second=frames.get(ids[1]!);
             if(first&&second){
-              const cdx=second.position[0]-first.position[0],cdy=second.position[1]-first.position[1],clen=Math.hypot(cdx,cdy);
-              if(clen>1e-6){
-                let nx=-cdy/clen,ny=cdx/clen;
+              const firstScreen=new THREE.Vector3(...first.position).project(camera);
+              const secondScreen=new THREE.Vector3(...second.position).project(camera);
+              const dx=(secondScreen.x-firstScreen.x)*width*.5;
+              const dy=-(secondScreen.y-firstScreen.y)*height*.5;
+              const length=Math.hypot(dx,dy);
+              if(length>1){
+                let nx=-dy/length,ny=dx/length;
                 if(edge.endpointRenderIds[0]!==ids[0]){nx=-nx;ny=-ny;}
-                const wx=b.position[0]-a.position[0],wy=b.position[1]-a.position[1],wz=b.position[2]-a.position[2];
-                const worldLength=Math.hypot(wx,wy,wz);
-                const screenLength=Math.hypot(screen.to.x-screen.from.x,screen.to.y-screen.from.y);
-                const perPixel=screenLength>1?worldLength/screenLength:0;
                 const offsetPx=(group.index-(group.count-1)/2)*AUTHORED_COINCIDENT_OFFSET_PX;
-                const control=authoredCurveControl({x:a.position[0],y:a.position[1]},{x:b.position[0],y:b.position[1]},
-                  {x:nx,y:ny},offsetPx*perPixel);
+                const offset={x:nx*offsetPx,y:ny*offsetPx};
+                const from={x:trimmedScreen.from.x+offset.x,y:trimmedScreen.from.y+offset.y};
+                const to={x:trimmedScreen.to.x+offset.x,y:trimmedScreen.to.y+offset.y};
+                const zFrom=new THREE.Vector3(...startWorld).project(camera).z;
+                const zTo=new THREE.Vector3(...endWorld).project(camera).z;
+                const shiftedStart=unprojectScreenPoint(from,zFrom,camera,width,height);
+                const shiftedEnd=unprojectScreenPoint(to,zTo,camera,width,height);
                 const guide=relationSelected
                   ?{...style,color:branchSelected?'#dbe4f2':'#8fa4c4',widthPx:branchSelected?2.6:2.2,pattern:'solid' as const}
                   :style;
-                const startPoint={x:startWorld[0],y:startWorld[1]},endPoint={x:endWorld[0],y:endWorld[1]};
-                let previous=startWorld;
-                const SEGMENTS=16;
-                for(let step=1;step<=SEGMENTS;step++){
-                  const t=step/SEGMENTS,p=authoredCurvePoint(startPoint,control,endPoint,t);
-                  const point:Vec3=[p.x,p.y,a.position[2]+(b.position[2]-a.position[2])*t];
-                  write(previous,point,guide,relationSelected?opacity*.92:opacity,0);
-                  const projectedSegment=screenSegment(previous,point,viewProjection,camera.projectionMatrix,width,height);
-                  if(projectedSegment&&!projectedSegment.clipped)curvePickSegments.push({from:projectedSegment.from,to:projectedSegment.to});
-                  previous=point;
-                }
-                const labelPoint=authoredCurvePoint(startPoint,control,endPoint,labelT);
-                selectedLabelPosition=[labelPoint.x,labelPoint.y,a.position[2]+(b.position[2]-a.position[2])*labelT];
-                curveDrawn=true;
+                write(shiftedStart,shiftedEnd,guide,relationSelected?opacity*.92:opacity,0);
+                curvePickSegments.push({from,to});
+                const t=labelT;
+                selectedLabelPosition=[
+                  shiftedStart[0]+(shiftedEnd[0]-shiftedStart[0])*t,
+                  shiftedStart[1]+(shiftedEnd[1]-shiftedStart[1])*t,
+                  shiftedStart[2]+(shiftedEnd[2]-shiftedStart[2])*t,
+                ];
+                offsetLineDrawn=true;
               }
             }
           }else if(relationSelected){
             write(startWorld,endWorld,{...style,color:branchSelected?'#e7edf7':'#a9b8cf',widthPx:style.widthPx+3},opacity*.7,0);
           }
-          if(group&&!curveDrawn)write(startWorld,endWorld,style,opacity,0);
+          if(group&&!offsetLineDrawn)write(startWorld,endWorld,style,opacity,0);
           for(const end of ['source','target'] as const){
             if(screen.clipped)continue;
             if(style.arrow!=='both'&&style.arrow!==`to-${end}`)continue;
