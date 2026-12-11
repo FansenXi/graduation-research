@@ -7,6 +7,8 @@ export interface AuthoredEdgePickGeometry {
   displayId?:string;
   pattern:AuthoredLinePattern;patternOffsetPx:number;opacity:number;
   arrows:readonly {from:AuthoredEdgePoint;to:AuthoredEdgePoint}[];
+  /** Actual rendered curve segments; picking follows these instead of the straight chord. */
+  pickSegments?:readonly {from:AuthoredEdgePoint;to:AuthoredEdgePoint}[];
 }
 /** The same screen-space pattern and phase is used by both canvases and picking. */
 export const AUTHORED_DASH_ON=10,AUTHORED_DASH_GAP=7;
@@ -22,6 +24,11 @@ export function nextAuthoredLabelOffset(counts:Map<string,number>,x:number,y:num
 export {AUTHORED_COINCIDENT_OFFSET_PX,authoredCoincidentBranchGroups,authoredCurveControl,authoredCurvePoint,authoredEndpointPairKey} from './authored-edge-selection.js';
 
 function patternedDistance(point:AuthoredEdgePoint,line:AuthoredEdgePickGeometry):number{
+  if(line.pickSegments?.length){
+    return Math.min(...line.pickSegments.map(segment=>patternedDistance(point,{
+      ...line,from:segment.from,to:segment.to,pickSegments:undefined
+    })));
+  }
   const dx=line.to.x-line.from.x,dy=line.to.y-line.from.y,length=Math.hypot(dx,dy);
   if(length<.001)return Infinity;
   if(line.pattern==='solid')return segmentDistanceSquared(point,line.from,line.to);

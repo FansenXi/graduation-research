@@ -1,42 +1,36 @@
-# MULTILAYER-01 implementation checkpoint
+# MULTILAYER-01 implementation checkpoint 2
 
 Baseline: d3c1c966d27d95366c94da20384ecea2a1167c1f
+Parent implementation: ec19e03b2af0e56bb88a296ba6a915f4667377d0
 Branch: work/multilayer-01
 
-## Implemented in this checkpoint
+## Additional fix: coincident multi-role branches
 
-1. Authored context layers retain ordinary labels during detail focus. The legacy semantic-zoom context-label suppression remains for non-authored projections; authored multilayer labels are no longer removed by that branch.
-2. Visible authored partial branches are no longer suppressed merely because fewer than two distinct participant displays survive. The helper now rejects only malformed render endpoints; projection remains responsible for invalid authored bindings.
-3. Relation hubs retain the independent ELK hub position. The post-layout participant-centroid replacement, fixed-distance normal nudges, and refinement-time centroid recomputation were removed. Node-only refinement treats the ELK hub position as stable geometry.
+The previous renderer grouped coincident endpoint pairs only among selectedRenderIds. In the default unselected state, multiple role branches with identical endpoints were rendered on the exact same straight segment and visually collapsed into one line. This made valid role branches appear missing.
 
-## Changed files
+Changes:
+- authoredCoincidentBranchGroups now computes coincident endpoint groups across all projected branches; the selection argument remains for API compatibility but no longer scopes geometry visibility.
+- AuthoredEdgeField draws the separated quadratic curve for coincident branches even when they are not selected. Selection only changes emphasis styling.
+- The actual curve is sampled into the same screen-space segments used by picking. AuthoredEdgePickGeometry.pickSegments makes hit testing follow the rendered curve rather than the invisible straight chord.
+- Existing relationId, displayId, branchId, role, participantId and endpoint identities remain unchanged.
 
-- mailuo/sw/apps/web-react/src/spatial/focus-layer.ts
-- mailuo/sw/apps/web-react/src/spatial/authored-edge-visibility.ts
-- mailuo/sw/apps/web-react/src/spatial/interaction/LabelLayer.tsx
-- mailuo/sw/packages/layout-engine/src/authored-layout.ts
-- mailuo/sw/packages/spatial-engine/src/authored-layout-refinement.ts
-- mailuo/sw/tests/runtime/authored-edge-visibility.test.mjs
-- mailuo/sw/tests/runtime/authored-spatial.test.mjs
+## Files changed in this checkpoint
 
-## Important limitations
+- mailuo/sw/apps/web-react/src/authored-edge-selection.ts
+- mailuo/sw/apps/web-react/src/authored-edge-geometry.ts
+- mailuo/sw/apps/web-react/src/spatial/scene/AuthoredEdgeField.tsx
+- mailuo/sw/tests/runtime/authored-edge-selection.test.mjs
 
-This is an implementation checkpoint, not an accepted product release.
+## Verification status
 
-The GitHub API environment used to create this commit cannot run the repository's local TypeScript build, runtime suite, Edge browser, Playwright, or capture local UI recordings. Those checks must be run locally against this branch before judging the result.
+Not locally compiled or browser-tested in this environment. The GitHub API editing environment cannot run the local TypeScript build, runtime tests, WebGL renderer or Edge browser.
 
-This checkpoint deliberately does not yet change background hit-testing into cross-layer navigation. The current focus-only edit-hit policy is retained to avoid allowing context nodes to steal editing gestures. A separate explicit transition-target navigation policy needs browser evidence and must be implemented without conflating read selection with edit dragging.
+Required local checks:
+1. Build web TypeScript and Vite.
+2. Run authored-edge-selection runtime tests.
+3. Run AuthoredEdgeField runtime/browser tests.
+4. In the Newton project, inspect unselected multi-role branches that share the same endpoint pair.
+5. Verify each branch is separately visible and its curve can be picked at the visible curve location, not at the straight chord.
+6. Compare default, hover and selected states.
 
-The current ELK hub position is now preserved rather than overwritten by a centroid heuristic. It is not yet a full joint optimization of participant positions, hub positions, and routed branch paths. That larger step requires real Newton-case baseline geometry and measured constraints. No polyline route or route-based picking change is included.
-
-## Required local verification
-
-1. Rebuild core, layout-engine, spatial-engine, and web.
-2. Run authored-edge-visibility runtime tests.
-3. Run authored-spatial runtime tests.
-4. Run full editor CI.
-5. Open a copy of the Newton project in Edge at 1440x900 and 1024x768.
-6. Capture layer visibility, label counts, partial branch pipeline, hub local/world positions, branch lengths and angles.
-7. Compare before/after with the same project snapshot and camera.
-
-Do not mark MULTILAYER-01 complete until local build, full CI, and real-browser evidence are reviewed.
+This is still not a complete MULTILAYER-01 release. Layer depth/spacing, full hub-participant joint optimization, route planning for non-coincident edges, complete cross-layer hit/navigation policy and real Newton browser evidence remain unverified or incomplete.

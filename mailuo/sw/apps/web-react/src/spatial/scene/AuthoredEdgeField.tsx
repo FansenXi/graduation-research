@@ -292,7 +292,8 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
         const arrows:Segment[]=[];
         if(screen){
           let selectedLabelPosition:Vec3|undefined,curveDrawn=false;
-          if(group&&relationSelected&&!screen.clipped){
+          const curvePickSegments:Segment[]=[];
+          if(group&&!screen.clipped){
             const ids=group.key.split('\u0000'),first=frames.get(ids[0]!),second=frames.get(ids[1]!);
             if(first&&second){
               const cdx=second.position[0]-first.position[0],cdy=second.position[1]-first.position[1],clen=Math.hypot(cdx,cdy);
@@ -306,14 +307,19 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
                 const offsetPx=(group.index-(group.count-1)/2)*AUTHORED_COINCIDENT_OFFSET_PX;
                 const control=authoredCurveControl({x:a.position[0],y:a.position[1]},{x:b.position[0],y:b.position[1]},
                   {x:nx,y:ny},offsetPx*perPixel);
-                const guide={...style,color:branchSelected?'#dbe4f2':'#8fa4c4',widthPx:branchSelected?2.6:2.2,pattern:'solid' as const};
+                const guide=relationSelected
+                  ?{...style,color:branchSelected?'#dbe4f2':'#8fa4c4',widthPx:branchSelected?2.6:2.2,pattern:'solid' as const}
+                  :style;
                 const startPoint={x:startWorld[0],y:startWorld[1]},endPoint={x:endWorld[0],y:endWorld[1]};
                 let previous=startWorld;
                 const SEGMENTS=16;
                 for(let step=1;step<=SEGMENTS;step++){
                   const t=step/SEGMENTS,p=authoredCurvePoint(startPoint,control,endPoint,t);
                   const point:Vec3=[p.x,p.y,a.position[2]+(b.position[2]-a.position[2])*t];
-                  write(previous,point,guide,opacity*.92,0);previous=point;
+                  write(previous,point,guide,relationSelected?opacity*.92:opacity,0);
+                  const projectedSegment=screenSegment(previous,point,viewProjection,camera.projectionMatrix,width,height);
+                  if(projectedSegment&&!projectedSegment.clipped)curvePickSegments.push({from:projectedSegment.from,to:projectedSegment.to});
+                  previous=point;
                 }
                 const labelPoint=authoredCurvePoint(startPoint,control,endPoint,labelT);
                 selectedLabelPosition=[labelPoint.x,labelPoint.y,a.position[2]+(b.position[2]-a.position[2])*labelT];
@@ -331,7 +337,8 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
             for(const [from,to] of arrow.world)write(from,to,style,opacity,1);
             arrows.push(...arrow.screen);
           }
-          state.picking.push({renderId:edge.renderId,relationId:edge.relationId,...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),from:screen.from,to:screen.to,widthPx:style.widthPx,pattern:style.pattern,patternOffsetPx:screen.patternOffsetPx,opacity,arrows});
+          state.picking.push({renderId:edge.renderId,relationId:edge.relationId,...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),from:screen.from,to:screen.to,widthPx:style.widthPx,pattern:style.pattern,patternOffsetPx:screen.patternOffsetPx,opacity,arrows,
+            ...(curvePickSegments.length?{pickSegments:curvePickSegments}:{})});
           const label=relationSelected?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
           if(label){
             const position:Vec3=selectedLabelPosition??[a.position[0]+(b.position[0]-a.position[0])*labelT,a.position[1]+(b.position[1]-a.position[1])*labelT,a.position[2]+(b.position[2]-a.position[2])*labelT];

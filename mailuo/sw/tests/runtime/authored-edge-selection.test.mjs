@@ -17,20 +17,20 @@ test('endpoint pairs ignore branch direction',()=>{
   assert.notEqual(authoredEndpointPairKey(['hub','a']),authoredEndpointPairKey(['hub','b']));
 });
 
-test('only branches sharing the exact display pair are separated',()=>{
+test('all coincident branches are separated in the default view, independent of selection',()=>{
   const edges=[branch('writer','hub','a'),branch('subject','hub','a'),branch('object','hub','b')];
-  const groups=authoredCoincidentBranchGroups(['writer','subject','object'],edges);
+  const groups=authoredCoincidentBranchGroups([],edges);
   assert.deepEqual([...groups.values()].map(ids=>ids.length).sort(),[1,2]);
   const pair=authoredEndpointPairKey(['hub','a']);
   assert.deepEqual(groups.get(pair),['subject','writer']);
   // Every member of a multi-role hub still gets its own straight line when the targets differ.
-  const distinct=authoredCoincidentBranchGroups(['writer','object'],edges);
+  const distinct=authoredCoincidentBranchGroups([],edges);
   assert.equal([...distinct.values()].every(ids=>ids.length===1),true);
 });
 
 test('branches with coincident endpoints but opposite direction still group together',()=>{
   const edges=[branch('forward','hub','a'),branch('reverse','a','hub')];
-  const groups=authoredCoincidentBranchGroups(['forward','reverse'],edges);
+  const groups=authoredCoincidentBranchGroups([],edges);
   assert.deepEqual([...groups.values()],[['forward','reverse']]);
 });
 

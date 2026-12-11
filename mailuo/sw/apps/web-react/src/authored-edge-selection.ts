@@ -14,11 +14,10 @@ export function authoredEndpointPairKey(endpointRenderIds:readonly string[]):str
  * Only branches that share the very same endpoint pair need screen-space separation. Branches of
  * one relation hub that end at different displays are already distinguishable and keep their own line.
  */
-export function authoredCoincidentBranchGroups(selected:readonly string[],
+export function authoredCoincidentBranchGroups(_selected:readonly string[],
   edges:readonly AuthoredBranchEndpoints[]):Map<string,string[]>{
-  const wanted=new Set(selected),groups=new Map<string,string[]>();
+  const groups=new Map<string,string[]>();
   for(const edge of edges){
-    if(!wanted.has(edge.renderId))continue;
     const key=authoredEndpointPairKey(edge.endpointRenderIds);
     const group=groups.get(key);if(group)group.push(edge.renderId);else groups.set(key,[edge.renderId]);
   }
