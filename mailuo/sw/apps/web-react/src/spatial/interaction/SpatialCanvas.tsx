@@ -1396,6 +1396,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       level={props.level}
       readingLayerId={readingLayerId}
       readingLayerLabel={readingLayerLabel}
+      focusLayerId={props.focusLayerId}
+      visibleCount={props.visibleCount}
+      hiddenCount={props.hiddenCount}
+      warnings={adapter.warnings}
+      warningCount={props.warningCount}
       hasDetail={adapter.semantic.detailTiers.length>0}
       debugOpen={debugOpen}
       reducedMotion={reducedMotion}

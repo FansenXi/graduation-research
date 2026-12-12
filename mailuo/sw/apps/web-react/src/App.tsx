@@ -2855,16 +2855,12 @@ function App(){
     })();
   }
   const canvasNodeDrag:CanvasNodeDrag|undefined=canvasMoveMode?{begin:beginCanvasNodeDrag,move:previewCanvasNodeDrag,end:endCanvasNodeDrag}:undefined;
-  const semanticRules=semanticConfig?.rules??[];
-  const levelRule=semanticRules.find(rule=>rule.id===projection?.level);
-  const visibleCount=projection?.nodes.filter(node=>node.entityId).length??0;
   const activeLine=selectedRelationRenderId?authoredBranchFor(selectedRelationRenderId):undefined;
   const selectedUnboundDisplay=selectedRelationRenderId&&!activeLine&&ws&&authoredConfig?authoredConfig.relationDisplays.find(display=>
     JSON.stringify(['relation-display',ws.view.id,display.id])===selectedRelationRenderId):undefined;
   const latestLine=useRef<{displayId:string;branchId?:string}|undefined>(undefined);
   if(activeLine)latestLine.current={displayId:activeLine.displayId,branchId:activeLine.branchId};
   else if(!stylePanelOpen||!selectedRelationRenderId)latestLine.current=undefined;
-  const hiddenCount=projection?.hiddenCount??0;
   const empty=!!snapshot&&!snapshot.records.size;
   function layerName(id:string){
     return authoredConfig?.layers.find(layer=>layer.id===id)?.name??id;
@@ -4250,14 +4246,14 @@ function App(){
     <main className="canvas-frame" inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice||spatialProjectionPending?true:undefined} data-projection-pending={spatialProjectionPending?'true':undefined} data-editor-open={mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen} data-picking-relation-role={pickingRelationRole?activeRelationRole:undefined}
       data-creating-node={canvasCreateMode?'true':undefined} data-placing-node={placement?'true':undefined}>
       <div className="canvas-toolbar">
-        {authoredConfig&&<div className="canvas-tool-capsule" role="group" aria-label="画布工具">
-{authoredConfig&&<div className="canvas-mode-tools" role="group" aria-label="画布模式">
+        {authoredConfig&&<div className="canvas-tool-capsule" data-preview={layerWorkspaceMode==='preview'} role="group" aria-label="画布工具">
+{layerWorkspaceMode!=='preview'&&<div className="canvas-mode-tools" role="group" aria-label="画布模式">
         <button type="button" aria-pressed={mode==='explore'&&!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode}
           disabled={!ws||canvasCommitPending||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
           onClick={()=>changeMode('explore')}>选择</button>
-        <button type="button" aria-pressed={canvasMoveMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
+        <button type="button" aria-pressed={canvasMoveMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
           onClick={()=>{if(!canvasMoveMode)changeMode('explore',false,()=>setCanvasMoveMode(true));}}>移动</button>
-        <button type="button" aria-pressed={canvasLinkMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
+        <button type="button" aria-pressed={canvasLinkMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
           onClick={()=>{if(!canvasLinkMode)changeMode('explore',false,()=>setCanvasLinkMode(true));}}>连线</button>
       </div>}
 {previewReadingPlan&&<div className="canvas-mode-tools" role="group" aria-label="阅读范围">
@@ -4265,7 +4261,7 @@ function App(){
           <button type="button" aria-pressed={previewReadingPlan.scope==='all'} onClick={()=>chooseReadingScope('all')}>全图</button>
         </div>}
 <button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
-{<button type="button" aria-label="画布建点" aria-description={autoCanvasCreation?'自动排布':undefined} aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
+{layerWorkspaceMode!=='preview'&&<button type="button" aria-label="画布建点" aria-description={autoCanvasCreation?'自动排布':undefined} aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
         onClick={()=>{
           if(canvasCreateMode){exitCanvasCreation();return;}
           const current=latestWorkspace.current;
@@ -4428,12 +4424,10 @@ function App(){
           {!types.length&&<button className="zoom-chip" disabled={projectReadOnly} onClick={()=>changeMode('schema')}>新建类型</button>}
           <button className="zoom-chip" onClick={()=>chooseImport(false)}>导入类型或工作区</button>
         </div>}
-      </section>:<div className="atlas-heading">{semanticConfig&&<div className="eyebrow">MATHEMATICS · PHYSICS · HISTORY</div>}<h1>{semanticConfig?'知识的形成与传递':'知识网络'}</h1></div>}
+      </section>:semanticConfig&&<div className="atlas-heading"><h1>知识的形成与传递</h1></div>}
       {canvasCreateDraft&&<CanvasNodeNameEditor anchor={canvasCreateDraft.anchor} onCommit={commitCanvasNode} onDraftInput={touchEditorDraft} inputChannel={canvasInputs.current} inputKey={JSON.stringify([draftSession,ws?.view.id,canvasCreateDraft.target,canvasCreateDraft.position])}
         pendingOutcome={historyOutcome?.session===draftSession} confirmed={canvasCreateConfirmed}
         onCancel={()=>setCanvasCreateDraft(undefined)} onCommitted={()=>setCanvasCreateDraft(undefined)}/>}
-      <footer className="status-bar status-bar-3d"><span>{selectedName||'全局网络'}</span><span>{authoredConfig?'' : (levelRule?.label??projection?.level??'')+' · '}{visibleCount} {authoredConfig?'个可见节点':'个可见对象'}{hiddenCount>0?` · ${hiddenCount} 项细节待展开`:''}</span>{!empty&&<span className="zoom-hint">三维知识空间 · 拖动平移 / 滚轮缩放 / {authoredConfig?'双击聚焦':'双击深入'}</span>}<span className="renderer-badge">三维</span></footer>
-
     </main>
     <aside className="properties-dock" aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       <header className="properties-head">

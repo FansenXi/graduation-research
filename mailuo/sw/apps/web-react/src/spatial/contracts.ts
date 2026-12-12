@@ -279,6 +279,9 @@ export interface CanvasNodeDrag {
 }
 
 export interface SpatialCanvasProps {
+  visibleCount:number;
+  hiddenCount:number;
+  warningCount:number;
   viewId:string;
   viewScopeId?:string;
   temporaryNavigation?:boolean;

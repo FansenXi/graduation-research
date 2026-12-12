@@ -1,0 +1,76 @@
+.canvas-frame .canvas-status.status-bar {
+  height:30px;
+  gap:12px;
+  padding:0 8px 0 12px;
+  pointer-events:auto;
+  font-variant-numeric:tabular-nums;
+}
+.canvas-frame .canvas-status > .canvas-status-layer:first-child {
+  max-width:50%;
+  flex:0 1 auto;
+  white-space:nowrap;
+}
+.canvas-status-layer strong { margin-left:3px; color:var(--ml-text); font-weight:500; }
+.canvas-frame .canvas-status > .canvas-status-count:nth-child(2) { display:block; flex:none; }
+.canvas-status button {
+  min-height:24px;
+  padding:2px 6px;
+  font-size:11px;
+  color:var(--ml-text-muted);
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:var(--ml-radius);
+  white-space:nowrap;
+}
+.canvas-status button:hover:not(:disabled), .canvas-status button[aria-expanded=true] {
+  background:var(--ml-panel-hover);
+  color:var(--ml-text);
+}
+.canvas-status button:focus-visible, .canvas-status summary:focus-visible {
+  outline:2px solid var(--ml-accent);
+  outline-offset:0;
+}
+.canvas-diagnostics { margin-left:auto; flex:none; }
+.canvas-diagnostics-trigger { display:flex; align-items:center; gap:5px; }
+.canvas-issue-count {
+  padding:0 5px;
+  line-height:16px;
+  color:var(--ml-accent);
+  background:var(--ml-accent-bg);
+  border-radius:var(--ml-radius);
+  font-weight:600;
+}
+.canvas-diagnostics-panel {
+  position:absolute;
+  bottom:calc(100% + 6px);
+  right:8px;
+  display:grid;
+  gap:10px;
+  overflow:auto;
+  width:min(294px,calc(100% - 16px));
+  max-height:min(420px,60vh);
+  padding:10px 12px 12px;
+  background:var(--ml-panel-raised);
+  color:var(--ml-text-muted);
+  border:1px solid var(--ml-line-strong);
+  border-radius:var(--ml-radius);
+  overflow-wrap:anywhere;
+  user-select:text;
+  touch-action:pan-y;
+}
+.canvas-diagnostics-panel header, .canvas-diagnostics-panel .spatial-distance {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+.canvas-diagnostics-panel header h2 { font-size:12px; color:var(--ml-text); }
+.canvas-diagnostics-panel header button { font-size:16px; line-height:1; }
+.canvas-diagnostics-panel ul { list-style:none; color:var(--ml-accent); }
+.canvas-diagnostics-panel .spatial-distance { padding:0; border:0; background:none; }
+.canvas-diagnostics-panel .spatial-distance input { width:90px; font-size:12px; }
+.canvas-diagnostics-panel .spatial-layer-legend,
+.canvas-render-metrics { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:11px; color:var(--ml-text-muted); }
+.canvas-diagnostics-panel .canvas-key { padding-top:10px; border-top:1px solid var(--ml-line-strong); }
+.canvas-diagnostics-panel summary { cursor:pointer; }
+.canvas-diagnostics-panel details .spatial-layer-legend { margin-top:6px; }
+.canvas-diagnostics-panel .canvas-debug-toggle { border-color:var(--ml-line-strong); }
