@@ -1,3 +1,7 @@
+import type {SemanticDraft} from './SemanticEditor';
+import {directPair} from './relation-semantic-form';
+import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
+
 import type {GraphSnapshot,RelationEntity,RelationTypeDefinition} from '../../../packages/core-model/src/index.js';
 import type {ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import type {PresentationConfig} from './presentation';
@@ -30,8 +34,8 @@ export function collectRelationEvidence(relation:RelationEntity,type:RelationTyp
   return {sourceIds,locators};
 }
 
-export function RelationDetails({relation,type,snapshot,contexts,presentation,recordName,sourceName,roleName,onFocus,onEdit}:{
-  relation:RelationEntity;type?:RelationTypeDefinition;snapshot:GraphSnapshot;
+export function RelationDetails({relation,type,snapshot,contexts,presentation,recordName,sourceName,roleName,onFocus,onEdit,extraSources,compact}:{
+  extraSources?:string[];compact?:boolean;relation:RelationEntity;type?:RelationTypeDefinition;snapshot:GraphSnapshot;
   contexts:ResearchContextDocument[];presentation:PresentationConfig;
   recordName:(id:string)=>string;sourceName:(id:string)=>string;roleName?:(role:string)=>string;onFocus:(id:string)=>void;onEdit?:()=>void;
 }){
@@ -44,10 +48,11 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
   }
   const status=relation.fields[presentation.evidencePolicy.relationStatusField];
   const {sourceIds,locators}=collectRelationEvidence(relation,type,contexts);
+  for(const id of extraSources??[])sourceIds.add(id);
   const description=relation.fields.description;
   const additionalFields=(type?.fields??[]).flatMap(field=>{
     const value=relation.fields[field.id];
-    if(sourceReferenceKind(field))return [];
+    if(sourceReferenceKind(field)||compact&&field.id==='alias')return [];
     if(Array.isArray(value)||value&&typeof value==='object')return [{id:field.id,label:field.label??field.id,value:JSON.stringify(value)}];
     if(['description',presentation.evidencePolicy.relationStatusField].includes(field.id))return [];
     if(field.dataType==='record-reference'&&typeof value==='string'&&value)return [{id:field.id,label:field.label??field.id,value:recordName(value)}];
@@ -57,7 +62,7 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
     return [];
   });
   return <section className="form relation-details" aria-label="选中关系">
-    <h2>{label}</h2>
+    {!compact&&<h2>{label}</h2>}
     <dl className="relation-participants">
       {roles.map(([role,ids])=><div key={role}><dt>{nameOfRole(role)}</dt>
         <dd>{ids.map(id=><button key={id} onClick={()=>onFocus(id)}>{recordName(id)}</button>)}</dd></div>)}
@@ -66,7 +71,7 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
     {typeof status==='string'&&status&&<p className="help">审核状态 · {presentation.evidencePolicy.statusLabels[status]??statusLabels[status]??status}</p>}
     {!!additionalFields.length&&<dl className="relation-field-values">{additionalFields.map(field=><div key={field.id}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
     <h3>来源与定位</h3>
-    {!sourceIds.size&&<p className="help">这条关系暂无来源引用。</p>}
+    {!sourceIds.size&&<p className="help">{compact?'这条语义暂无来源引用。':'这条关系暂无来源引用。'}</p>}
     {!!sourceIds.size&&<ul>{[...sourceIds].map(id=>{
       const source=snapshot.sources.get(id);
       const url=source?.url??source?.uri;
@@ -79,5 +84,52 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
     })}</ul>}
     {[...locators].map(locator=><p key={locator} className="help" aria-label="关系证据定位">{locator}</p>)}
     {onEdit&&<button className="zoom-chip" onClick={onEdit}>编辑该关系</button>}
+  </section>;
+}
+
+type DetailsProps=Parameters<typeof RelationDetails>[0];
+
+export function SemanticDetails({types,edit,citations,...props}:DetailsProps & {
+  types:RelationTypeDefinition[];
+  edit?:(draft:SemanticDraft)=>void;
+  citations:{sourceId:string;semanticId?:string}[];
+}){
+  const {relation,recordName,sourceName,contexts}=props;
+  const items=relation.mailuoSemantics?.items;
+  const writable=edit&&directPair(relation);
+  const add=writable&&<button type="button" className="primary" onClick={()=>edit!({relation})}>添加语义</button>;
+  if(!items?.length)return <>
+    <RelationDetails {...props} extraSources={citations.map(c=>c.sourceId)}/>
+    {add&&<div className="semantic-add">{add}<span>在同一条连线上记录另一种关系。</span></div>}
+  </>;
+  // Context evidence with no assertion identity is shared. Never attribute it to every item.
+  const shared=collectRelationEvidence({...relation,fields:{}},undefined,contexts);
+  for(const citation of citations)if(!citation.semanticId||!items.some(item=>item.id===citation.semanticId))shared.sourceIds.add(citation.sourceId);
+  return <section className="semantic-list" aria-label="关系语义">
+    <h2>{[...new Set(items.flatMap(item=>Object.values(item.roles).flat()))].map(recordName).join(' · ')}</h2>
+    <header><strong>{items.length} 条语义</strong>{add}</header>
+    <p className="help">展开查看角色、内容和来源。{writable?'修改会同步到引用这条关系的所有图层。':''}</p>
+    {items.map(item=>{
+      const type=types.find(t=>t.id===item.relationTypeId);
+      const entity={id:relation.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields};
+      const sources=new Set(item.sourceIds);
+      for(const citation of citations)if(citation.semanticId===item.id)sources.add(citation.sourceId);
+      const label=describeType(entity,type);
+      const alias=item.fields.alias;
+      return <details key={item.id} open={items.length===1?true:undefined}>
+        <summary><span>{label}{typeof alias==='string'&&alias&&alias!==label?' · '+alias:''}</span>
+          <small>{Object.entries(item.roles).filter(([,ids])=>ids.length).map(([key,ids])=>
+            roleLabel(key,type?.roles[key]?.label)+' '+ids.map(recordName).join('、')).join('　')}</small></summary>
+        <RelationDetails {...props} relation={entity} contexts={[]} type={type} roleName={undefined} onEdit={undefined}
+          extraSources={[...sources]} compact/>
+        {writable&&<div className="semantic-actions">
+          <button onClick={()=>edit!({relation,item})}>编辑语义</button>
+          {items.length>1&&<button className="destructive-action" onClick={()=>edit!({relation,item,remove:true})}>移除语义</button>}
+        </div>}
+      </details>;
+    })}
+    {(shared.sourceIds.size>0||shared.locators.size>0)&&<section><h3>关系共用证据</h3>
+      {[...shared.sourceIds].map(id=><p key={id}>{sourceName(id)}</p>)}
+      {[...shared.locators].map(note=><p key={note}>{note}</p>)}</section>}
   </section>;
 }
