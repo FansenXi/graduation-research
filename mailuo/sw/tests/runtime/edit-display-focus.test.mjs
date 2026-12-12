@@ -4,7 +4,7 @@ import {transformWithEsbuild} from 'vite';
 
 const source=await readFile(new URL('../../apps/web-react/src/edit-display-focus.ts',import.meta.url),'utf8');
 const compiled=await transformWithEsbuild(source,'edit-display-focus.ts',{loader:'ts',format:'esm'});
-const {planEditDisplayFocus}=await import('data:text/javascript;base64,'+Buffer.from(compiled.code).toString('base64'));
+const {liveDisplaySelection,planEditDisplayFocus}=await import('data:text/javascript;base64,'+Buffer.from(compiled.code).toString('base64'));
 const config={
   layers:[{id:'base',visible:true},{id:'people',visible:false},{id:'events',visible:false}],
   nodeDisplays:[
@@ -21,6 +21,12 @@ const a={recordId:'a',nodeDisplayId:'a1'};
 const b={recordId:'b',nodeDisplayId:'b'};
 const e={recordId:'e',nodeDisplayId:'event1'};
 const chosen=[a,b,e];
+const undone={recordId:'removed',nodeDisplayId:'removed-display'};
+assert.deepEqual(liveDisplaySelection(config,[undone]),[]);
+assert.deepEqual(liveDisplaySelection(config,[a,undone,b]),[a,b]);
+assert.deepEqual(liveDisplaySelection(config,[a,b,undone]),[a,b]);
+assert.deepEqual(liveDisplaySelection(config,[{...a,nodeDisplayId:'b'},e]),[e]);
+assert.deepEqual(liveDisplaySelection(undefined,[a,{recordId:'plain'}]),[{recordId:'plain'}]);
 const visit={layerId:'events',nodeDisplayId:'event2'};
 const focus=(...args)=>planEditDisplayFocus(config,...args);
 assert.deepEqual(focus([]).selectedHiddenLayers,new Set());

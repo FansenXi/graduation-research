@@ -3,6 +3,13 @@ import type {CanvasSelectionItem} from '../../../packages/view-engine/src/index.
 
 type DisplayTarget={layerId:string;nodeDisplayId:string};
 
+/** A history change may remove one concrete display while other selections remain live.
+ * Validate against the authored registry, not its temporarily visible projection. */
+export function liveDisplaySelection(config:Pick<AuthoredDisplayConfig,'nodeDisplays'>|undefined,selection:readonly CanvasSelectionItem[]){
+  const owners=new Map(config?.nodeDisplays.map(node=>[node.id,node.entityId]));
+  return selection.filter(item=>!item.nodeDisplayId||owners.get(item.nodeDisplayId)===item.recordId);
+}
+
 /** A layer opened for editing is complete. Incidental selection only brings the specific
  * displays into the session, including a route landing or a pending link endpoint. */
 export function planEditDisplayFocus(

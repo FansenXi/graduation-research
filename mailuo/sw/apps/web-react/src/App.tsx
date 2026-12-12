@@ -52,7 +52,7 @@ import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
 import {layerAfterTemporaryExit,temporaryLayerIds} from './AuthoringLayerListState';
-import {planEditDisplayFocus} from './edit-display-focus';
+import {liveDisplaySelection,planEditDisplayFocus} from './edit-display-focus';
 import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-layer-focus';
 import {CanvasNodeNameEditor} from './CanvasNodeNameEditor';
 import {LayerCopyPanel} from './LayerCopyPanel';
@@ -1194,6 +1194,17 @@ function App(){
     if(scopeChanged){
       canvasSelectionRef.current=[];setCanvasSelection([]);setSelected('');setSelectedNodeRenderId(undefined);return;
     }
+    const retained=liveDisplaySelection(authoredConfig,canvasSelectionRef.current);
+    if(retained.length!==canvasSelectionRef.current.length){
+      canvasSelectionRef.current=retained;setCanvasSelection(retained);
+      setSearchPicked(previous=>previous.filter(id=>retained.some(item=>item.renderId===id)));
+      if(current?.recordId===selected&&current.renderId===selectedNodeRenderId){
+        const lead=retained.at(-1);
+        setSelected(lead?.recordId??'');setSelectedNodeRenderId(lead?.renderId);
+        latestNodeDisplay.current=lead?.nodeDisplayId;
+        return;
+      }
+    }
     const display=authoredConfig&&selectedNodeRenderId&&ws?authoredConfig.nodeDisplays.find(node=>node.entityId===selected&&
       JSON.stringify(['node-display',ws.view.id,node.id])===selectedNodeRenderId):undefined;
     const renderId=authoredConfig?(display?selectedNodeRenderId:undefined):selectedNodeRenderId;
@@ -1201,7 +1212,7 @@ function App(){
     if(current?.recordId===selected&&current.renderId===renderId&&(!display||current.nodeDisplayId===display.id)||!current&&!selected)return;
     const next=selected?[{recordId:selected,...(renderId?{renderId}:{}),...(display?{nodeDisplayId:display.id}:{})}]:[];
     canvasSelectionRef.current=next;setCanvasSelection(next);
-  },[selected,selectedNodeRenderId,viewScopeId]);
+  },[selected,selectedNodeRenderId,viewScopeId,authoredConfig,canvasSelection]);
   const revealedRouteLayer=routeReveal&&routeReveal.viewScope===viewScopeId?routeReveal.layerId:undefined;
   const wholeEditingLayerId=editingReveal&&editingReveal.viewScope===viewScopeId?editingReveal.layerId:undefined;
   const pendingReadingFocus=pendingLayerFocus.current&&pendingLayerFocus.current.viewScope===viewScopeId?pendingLayerFocus.current:undefined;

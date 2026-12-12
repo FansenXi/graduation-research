@@ -91,9 +91,11 @@ export async function run({page,step,button,openProject}){
   await step('在搜索结果中勾选哈雷',async()=>{
     await search.click();await search.fill('哈雷');
     await halley.click();await count(4);
+    await person.waitFor();
   });
   await step('再勾选彗星预言，保留两个临时层',async()=>{
     await search.fill('1705');await event.click();await count(5);
+    await page.getByRole('region',{name:'选中节点操作'}).getByText('已选择 2 个节点',{exact:true}).waitFor();
   });
   await step('取消勾选彗星预言，当前层回到人物',async()=>{
     await event.click();await count(4);
