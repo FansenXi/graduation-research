@@ -107,6 +107,7 @@
   border-bottom:1px solid var(--ml-line);
 }
 .authoring-layer-list__row {
+  container-type:inline-size;
   display:flex;
   align-items:center;
   gap:2px;
@@ -189,6 +190,10 @@
   border-radius:2px;
 }
 .authoring-layer-list__current { color:var(--ml-text-muted); }
+@container (max-width:220px) {
+  .authoring-layer-list__select { gap:3px; padding-inline:2px; }
+  .authoring-layer-list__current:has(+ .authoring-layer-list__selected) { display:none; }
+}
 .authoring-layer-list__selected {
   flex:none;
   padding:0 3px;
