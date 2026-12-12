@@ -17,3 +17,12 @@
   color: #9deedf;
   background: #0b2324;
 }
+
+.spatial-labels .spatial-label-text {
+  overflow-wrap: anywhere;
+}
+.spatial-labels .spatial-label[data-hovered="true"]:not([data-selected="true"]) {
+  color: #cbecff;
+  background: #102e42;
+  box-shadow: inset 0 0 0 1px #78c6f5;
+}

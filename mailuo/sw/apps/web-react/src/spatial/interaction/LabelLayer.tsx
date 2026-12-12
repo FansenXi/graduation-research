@@ -105,7 +105,7 @@ function measureLabelWidth(element:LabelElement,text:string,fontSize:number,maxW
 }
 
 const LABEL_MAX_WIDTH_PX=190;
-const READING_MAX_WIDTH_PX=238;
+const READING_MAX_WIDTH_PX=300;
 
 /**
  * DOM label overlay for the spatial canvas.
@@ -113,8 +113,8 @@ const READING_MAX_WIDTH_PX=238;
  * Labels are plain DOM elements (constant screen size) positioned imperatively from the camera projection.
  * The layout pass is throttled to roughly 30 Hz and never touches React state, so the WebGL scene and the
  * camera can run at 60 fps without re-rendering the React tree. Priority ordering, greedy overlap
- * suppression, edge avoidance and layer-weight dimming keep the picture readable; long names are truncated
- * by CSS while `title` keeps the full text.
+ * suppression, edge avoidance and layer-weight dimming keep the picture readable. Reading titles can wrap
+ * to fit, while context-only labels outside reading mode use an ellipsis.
  *
  * The component also fills a shared screen-position table, so pointer tooling and verification scripts can
  * address labels without going through React.
@@ -222,7 +222,8 @@ export function LabelLayer(props:LabelLayerProps){
       const elements=elementsRef.current;
       const table=current.screenPositions.current;
       const reading=current.readingContext??current.adapter?.editAttention;
-      const truncation=Math.min(reading?.scope==='focus'?READING_MAX_WIDTH_PX:LABEL_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
+      const truncation=Math.min(LABEL_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
+      const readingWidth=Math.min(READING_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
       const minWeight=quality.labelMinWeight;
       const emphasized=runtime.emphasizedIds;
       const layerWeights=runtime.layerWeights;
@@ -249,6 +250,7 @@ export function LabelLayer(props:LabelLayerProps){
         readingTarget:boolean;
         fontSize:number;
         radius:number;
+        wrapped:boolean;
         showSub:boolean;
         width:number;
         height:number;
@@ -266,7 +268,7 @@ export function LabelLayer(props:LabelLayerProps){
         const body=node.renderId===current.selectedNodeRenderId?size.nodeSelectedPx:
           size.nodeBasePx*(current.adapter?.visuals.nodeTypes?.[node.visualType]?.size??1);
         return Math.max(body,node.renderId===reading?.subjectRenderId?size.subjectRingPx:
-          node.renderId===reading?.previousRenderId?size.previousRingPx:0);
+          node.renderId===reading?.previousRenderId||node.renderId===hoveredRenderId?size.previousRingPx:0);
       };
       if(perspective)for(const node of projection?.nodes??[]){
         const frame=frames.get(node.renderId);
@@ -274,7 +276,10 @@ export function LabelLayer(props:LabelLayerProps){
         if(!point||Math.abs(point.ndcZ)>1)continue;
         points.set(node.renderId,point);
         if(!point.visible||frame&&!frame.visible||node.kind!=='record')continue;
-        const radius=radiusFor(node);
+        // Reserve the future highlight on every available destination. Adding
+        // it on hover would displace neighbouring titles under the next click.
+        const destination=reading?.targetRenderIds.has(node.renderId)||reading?.localRenderIds?.has(node.renderId);
+        const radius=Math.max(radiusFor(node),destination?visualTokens.size.previousRingPx:0);
         bodies.add({x:point.x-radius,y:point.y-radius,width:2*radius,height:2*radius});
       }
       const addSegment=(a:string,b:string)=>{
@@ -343,7 +348,7 @@ export function LabelLayer(props:LabelLayerProps){
         let priority=record.priority;
         if(isSelected)priority+=4000;
         if(isRelationEndpoint)priority+=440;
-        if(isHovered)priority+=1000;
+        if(isHovered)priority+=1500;
         if(isEmphasized)priority+=300;
         if(node.state==='related')priority+=120;
         if(node.semanticLevel>0)priority+=10;
@@ -352,16 +357,22 @@ export function LabelLayer(props:LabelLayerProps){
         if(readingTarget)priority+=attention==='route'?460:350;
         else if(readingContextNode&&!isSelected&&!isHovered)priority-=120;
         priority+=weight*20;
-        const fontSize=isSelected?15:overview?14:isHovered||isRelationEndpoint||readingTarget?13:12;
-        const titleWidth=measureLabelWidth(element,record.label,fontSize,truncation,isSelected?600:400);
+        // Keep the same type metrics under the pointer. Colour and a keyline
+        // carry hover, so hovering a title cannot move it out from under a click.
+        const fontSize=isSelected?15:overview?14:isRelationEndpoint||readingTarget?13:12;
+        const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected?600:400);
+        const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
+        const titleWidth=Math.min(fullWidth,allowWrapping?readingWidth:truncation);
+        const wrapped=allowWrapping&&fullWidth>titleWidth;
+        const rows=wrapped?Math.min(3,Math.ceil(fullWidth/Math.max(1,titleWidth-2*TITLE_PADDING_X-fontSize*2))):1;
         // Authored details, dates and types are already in the inspector.
         const showSub=!authored&&isSelected&&!!record.subLabel;
         const measured=showSub?Math.max(titleWidth,measureLabelWidth(element,record.subLabel!,10,truncation)):titleWidth;
-        const labelHeight=Math.ceil(fontSize*1.3)+2*TITLE_PADDING_Y+(showSub?14:0);
+        const labelHeight=Math.ceil(fontSize*1.3*rows)+2*TITLE_PADDING_Y+(showSub?14:0);
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
           selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
-          readingTarget,fontSize,width:measured,height:labelHeight,radius:radiusFor(node),showSub,
+          readingTarget,fontSize,wrapped,width:measured,height:labelHeight,radius:radiusFor(node),showSub,
         });
       }
       candidates.sort((left,right)=>{
@@ -375,15 +386,22 @@ export function LabelLayer(props:LabelLayerProps){
       const space={width,height,occupied,bodies,lines};
       const markers=new LabelCollisionIndex(0);
       let visibleCount=0;
+      const lastHover=hoveredRenderId?table.get(hoveredRenderId):undefined;
+      const focusingRoute=hoveredRenderId&&reading?.targetRenderIds.has(hoveredRenderId);
       table.clear();
       const placedKeys=new Set<string>();
       for(const candidate of candidates){
         const anchor={x:candidate.anchorX-2,y:candidate.anchorY-2,width:4,height:4};
         const active=candidate.selected||candidate.hovered;
         const important=active||candidate.relationEndpoint||candidate.readingTarget||overview;
+        const pinned=candidate.hovered&&!candidate.selected&&lastHover?.visible&&
+          Math.abs(lastHover.anchorX-candidate.anchorX)<.5&&Math.abs(lastHover.anchorY-candidate.anchorY)<.5?lastHover:undefined;
         const available=markers.collides(anchor)?undefined:placeNodeTitle({
+          pinned,searchRows:active||candidate.readingTarget,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,width:candidate.width,height:candidate.height,
-          preferred:candidate.node.labelPlacement,important,active:active||!!overview,gap:Math.ceil(candidate.radius)+4,
+          preferred:candidate.node.labelPlacement,important,active:active||!!overview,
+          // Leave room for the hover ring before the pointer arrives.
+          gap:Math.max(visualTokens.size.previousRingPx+2,Math.ceil(candidate.radius)+4),
         },space);
         const rect=available??{x:candidate.anchorX,y:candidate.anchorY,width:candidate.width,height:candidate.height};
         const allowed=!!available;
@@ -421,7 +439,8 @@ export function LabelLayer(props:LabelLayerProps){
           leader.style.transform=`translate3d(${fromX.toFixed(1)}px,${fromY.toFixed(1)}px,0) rotate(${Math.atan2(dy,dx)}rad)`;
         }else leader.style.display='none';
         const opacityScale=candidate.selected?1.15:candidate.hovered?1.08:candidate.readingTarget?1.23:candidate.emphasized?1.05:.95;
-        const opacity=clamp(candidate.weight*opacityScale,0,1).toFixed(3);
+        const fade=focusingRoute&&candidate.readingTarget&&!active&&candidate.key!==reading?.previousRenderId ? .63 : 1;
+        const opacity=clamp(candidate.weight*opacityScale*fade,0,1).toFixed(3);
         if(el.style.opacity===''||Number(el.style.opacity)!==Number(opacity))el.style.opacity=opacity;
         const foregroundBlur=authored||candidate.node.semanticLevel>0||candidate.relationEndpoint||current.focusContextRenderIds?.has(candidate.key)?0:Math.max(0,(.6-(layerWeights.get(candidate.node.layerId)??1))*3.2);
         const filter=foregroundBlur>.05?`blur(${foregroundBlur.toFixed(2)}px)`:'';
@@ -429,6 +448,10 @@ export function LabelLayer(props:LabelLayerProps){
         const boxWidth=`${rect.width}px`,boxHeight=`${rect.height}px`;
         if(el.style.width!==boxWidth)el.style.width=boxWidth;
         if(el.style.height!==boxHeight)el.style.height=boxHeight;
+        const wrap=candidate.wrapped?'normal':'nowrap';
+        if(el.style.whiteSpace!==wrap)el.style.whiteSpace=wrap;
+        const hover=String(candidate.hovered&&!candidate.selected);
+        if(el.dataset.hovered!==hover)el.dataset.hovered=hover;
         const previous=String(candidate.key===reading?.previousRenderId);
         if(el.dataset.readingPrevious!==previous)el.dataset.readingPrevious=previous;
         const target=String(candidate.readingTarget);

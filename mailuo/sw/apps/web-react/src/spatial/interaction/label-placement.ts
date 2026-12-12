@@ -52,6 +52,10 @@ interface LabelPlacement {
   important:boolean;
   active:boolean;
   gap:number;
+  /** A foreground caption can use free channels between rows on a dense map. */
+  searchRows?:boolean;
+  /** A visible title under the pointer keeps its original hit area. */
+  pinned?:LabelRect;
 }
 
 export interface LabelSpace {
@@ -64,8 +68,8 @@ export interface LabelSpace {
 
 /**
  * All offsets start at the marker, not at a previously viewport-clamped title.
- * Never shift a caption a whole title width to escape a collision. Only primary
- * titles get a second ring of candidates (one row away, with a leader).
+ * Never shift a caption a whole title width to escape a collision. Primary and
+ * route titles can use nearby free rows with a leader back to the marker.
  */
 export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|undefined{
   const {anchorX:x,anchorY:y,width:w,height:h,preferred='above',gap}=label;
@@ -99,6 +103,9 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|
       case 'right':return tryBox(x+d,centeredY);
     }
   };
+  const pinned=label.pinned;
+  if(pinned&&pinned.width===w&&pinned.height===h&&pinned.x>=margin&&pinned.y>=margin&&
+    pinned.x<=limitX&&pinned.y<=limitY&&!space.occupied.collides(pinned)&&!space.bodies.collides(pinned))return pinned;
   const first=cardinal(preferred,gap);
   if(first)return first;
   for(const side of sides)if(side!==preferred){
@@ -116,6 +123,26 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|
     if(!overLine)for(const side of sides){
       const box=cardinal(side,gap+h+4);
       if(box)return box;
+    }
+  }
+  // A row of nodes staggered by a few pixels can leave a channel just tall
+  // enough for a title. Probe the gaps, staying close to the marker and
+  // keeping the short leader meaningful. Never shift background captions.
+  if(label.searchRows&&!overLine){
+    const directions=preferred==='above'?[-1,1]:[1,-1];
+    const step=Math.max(8,Math.round(w/12));
+    for(let dy=0;dy<=3*h;dy++){
+      for(const sign of directions){
+        const top=sign>0?y+gap+dy:y-gap-h-dy;
+        if(top<margin||top>limitY)continue;
+        for(let dx=0;dx<w/2;dx+=step){
+          for(const left of dx?[centeredX-dx,centeredX+dx]:[centeredX]){
+            const box=tryBox(left,top);
+            if(box)return box;
+          }
+        }
+        if(overLine)return overLine;
+      }
     }
   }
   return overLine??overBody;

@@ -99,3 +99,41 @@ test('long, outward-facing reading titles fit the narrow view without truncation
     space.occupied.add(box);
   }
 });
+
+test('a narrow free row carries a long destination title without covering a marker or a control',()=>{
+  const space=room();
+  space.occupied.add({x:0,y:0,width:530,height:92});
+  space.bodies.add({x:0,y:120,width:530,height:250});
+  const destination={...subject,width:218,active:false};
+  // Neither the standard nor the adjacent lane fits the 24 px channel.
+  assert.equal(placeNodeTitle(destination,space),undefined);
+  const box=placeNodeTitle({...destination,searchRows:true},space);
+  assert.deepEqual(box,{x:131,y:95,width:218,height:24});
+  assert.equal(space.occupied.collides(box)||space.bodies.collides(box),false);
+  space.occupied.add(box);
+  assert.equal(placeNodeTitle({...destination,searchRows:true},space),undefined);
+});
+
+test('hover keeps the existing hit area as priorities change, but yields to a marker or control',()=>{
+  const space=room();
+  const pinned={x:159,y:164,width:162,height:24};
+  const hover={...subject,pinned};
+  assert.deepEqual(placeNodeTitle(hover,space),pinned);
+  assert.notDeepEqual(placeNodeTitle({...hover,width:180},space),pinned);
+  space.bodies.add(pinned);
+  assert.deepEqual(placeNodeTitle(hover,space),placeNodeTitle(subject,space));
+  const other=room();
+  other.occupied.add(pinned);
+  assert.deepEqual(placeNodeTitle(hover,other),placeNodeTitle(subject,other));
+});
+
+test('a dense cluster of destination rings can use a free lane just beyond the last node row',()=>{
+  const space=room();
+  space.bodies.add({x:0,y:0,width:530,height:222});
+  const letter={...subject,width:206,height:21,active:false,searchRows:true};
+  const box=placeNodeTitle(letter,space);
+  assert.ok(box&&box.y===223&&box.x<=letter.anchorX&&box.x+box.width>=letter.anchorX);
+  assert.equal(space.bodies.collides(box),false);
+  space.occupied.add({x:0,y:218,width:530,height:130});
+  assert.equal(placeNodeTitle(letter,space),undefined);
+});
