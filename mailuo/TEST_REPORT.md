@@ -1,5 +1,9 @@
 # V0.5 本地验收记录
 
+## 2026-12-12 多语义关系候选
+
+[复现命令、结果和限制](SEMANTIC_EDITOR_REPORT.md) · [三语义示例重开截图](evidence/semantic-editor/05-three-meanings.png)。产品代码与编辑器回归冻结于 `ed5d998`。新增浏览器与牛顿项目集成检查分别运行。
+
 ## 2026-12-09 当前主线复核
 
 当前主线为 `83c5158fcd707f2a69ffdf1017e2a83234afd462`。在隔离之外的主线工作树中使用项目现有 Node 依赖直接复核：`tsc -p tsconfig.build.json`、Web `tsc -p apps/web-react/tsconfig.json --noEmit` 和 Vite 生产构建均通过；本轮新增的图层尺度、跨层对齐、布局、关系分支和属性栏定向测试共 40 项，40 项通过。`git diff --check 88b0350..83c5158` 通过。

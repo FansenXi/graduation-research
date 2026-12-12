@@ -1,5 +1,7 @@
 # Multi-semantic relations and historical relation rebuild
 
+> Historical checkpoint through `28e43e0`. See the [current editor report](SEMANTIC_EDITOR_REPORT.md) for updated behavior, validation and known limits.
+
 Branch: feature/multi-semantic-relations
 Base: mailuo
 Implementation status: code committed; local build/runtime/browser verification not yet executed.

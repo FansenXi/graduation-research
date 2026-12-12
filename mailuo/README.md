@@ -1,5 +1,9 @@
 # 脉络项目文档入口
 
+## 2026-12-12 多语义关系候选分支
+
+在 `feature/semantic-editor` 上，可通过 [使用与验证报告](SEMANTIC_EDITOR_REPORT.md) 查看示例、画布交互、迁移步骤及回退方法。[直接下载示例项目](evidence/semantic-editor/semantic-demo.mlproj)。本次开发没有切换正式运行版。
+
 ## 启动当前编辑器
 
 当前开发主线为 `83c5158`（2026-12-08）。在 `sw/` 目录执行 `npm ci` 和 `npm start` 可启动当前源码的编辑器和本机项目服务；上方的 5180 仍是此前的正式运行版，尚未切换到该提交。

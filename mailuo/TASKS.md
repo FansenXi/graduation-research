@@ -1,5 +1,9 @@
 # 任务
 
+## 2026-12-12 多语义关系候选
+
+端到端编辑、画布聚合、重建和同项目复制已在独立分支验证。待复核密集视图的标记避让、历史项目跨层显示和迁移冲突交互。见[验证范围](SEMANTIC_EDITOR_REPORT.md)。
+
 ## 当前任务（2026-12-10）：First Version A 收口，不得宣称通过
 执行规格：[FIRST_VERSION_A_R1_IMPLEMENTATION_TASK.md](FIRST_VERSION_A_R1_IMPLEMENTATION_TASK.md)。
 
