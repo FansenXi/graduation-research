@@ -155,10 +155,14 @@ export interface SceneMetrics {
 
 /**
  * Cross-layer reading preview owned by the parent app: the layer being read, the display the
- * reading thread starts from, and the concrete displays it links to. Purely a rendering hint —
- * it never changes projection, picking or the ordinary relation graph.
+ * reading thread starts from, and the concrete displays it links to. The same concrete identities drive
+ * projection, labels, reading links and hit testing without modifying stored data.
  */
 export interface ReadingContext {
+  scope?:'focus'|'all';
+  inwardRenderIds?:ReadonlySet<string>;
+  previousRenderId?:string;
+  localRenderIds?:ReadonlySet<string>;
   layerId:string;
   subjectRenderId?:string|undefined;
   targetRenderIds:ReadonlySet<string>;

@@ -33,6 +33,7 @@ import {SpatialNavigator} from './navigation.js';
 import {screenToLayer3D} from '../../canvas-node-coordinates.js';
 import {visibleAuthoredBranches} from '../authored-edge-visibility.js';
 import {isHitFocusEligible} from '../focus-layer.js';
+import {focusReadingAdapter,READING_DISTANCE,READING_PITCH} from '../reading-layout.js';
 import {resolveScreenAnchor} from '../anchor.js';
 
 const CAMERA_FOV=40;
@@ -235,10 +236,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const userInteractedRef=useRef(false);
   const refitTimerRef=useRef<number|null>(null);
   const pendingDetailFocusRef=useRef<PendingDetailFocus|null>(null);
-  /** One-shot framing of the opened reading subject, re-applied as soon as its live world frame exists. */
-  const pendingReadingEntryRef=useRef<{subjectRenderId:string;startedAt:number}|null>(null);
-  /** True while the preview is open but its opening subject has not been resolved yet. */
-  const readingEntryAwaitingRef=useRef(false);
   const suppressRemapUntilRef=useRef(0);
   const readyRef=useRef(false);
   const fallbackRef=useRef<string|null>(null);
@@ -261,7 +258,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
   const quality=useMemo(()=>qualitySettings(props.qualityTier,typeof window==='undefined'?1:window.devicePixelRatio||1),[props.qualityTier]);
 
-  const adapter=props.adapter;
+  const [aspect,setAspect]=useState(1);
+  const adapter=useMemo(()=>focusReadingAdapter(props.adapter,props.readingContext,aspect,CAMERA_FOV),
+    [props.adapter,props.readingContext,aspect]);
   adapterRef.current=adapter;
   labelsRef.current=adapter.labels;
   const detailLevel=useMemo(()=>adapter.projection.layers.find(layer=>layer.semanticLevel==='research')?.semanticLevel??'research',[adapter]);
@@ -392,6 +391,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const height=Math.max(1,Math.round(entry.contentRect.height));
       const instance=rigRef.current;
       if(!instance)return;
+      setAspect(width/height);
       instance.resize(width,height);
       applyViewOffset();
       // The canvas is usually measured before the surrounding layout settles (mobile first paint, browser
@@ -443,7 +443,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         const projectedCentre=new Vector3();
         let centreHit:string|null=null,centreDistance=READING_TAP_CENTER_RADIUS_PX*READING_TAP_CENTER_RADIUS_PX;
         for(const {renderId,layerId} of adapter.projection.nodes){
-          if(layerId!==reading.layerId)continue;
+          if(layerId!==reading.layerId&&!(reading.scope==='focus'&&reading.targetRenderIds.has(renderId)))continue;
           const frame=runtimeRef.current.frames.get(renderId);
           if(!frame||!frame.visible)continue;
           projectedCentre.set(frame.position[0],frame.position[1],frame.position[2]).project(camera);
@@ -458,7 +458,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       let labelHit:string|null=null,labelPriority=-Infinity,labelBlocked=false;
       for(const label of screenPositionsRef.current.values()){
         if(label.visible&&label.priority>labelPriority&&point.x>=label.x&&point.x<=label.x+label.width&&point.y>=label.y&&point.y<=label.y+label.height){
-          if(isHitFocusEligible(label.layerId,focusLayerId)){
+          if(isHitFocusEligible(label.layerId,focusLayerId)||reading?.scope==='focus'&&reading.targetRenderIds.has(label.renderId)){
             labelHit=label.renderId;labelPriority=label.priority;
           }else labelBlocked=true;
         }
@@ -477,7 +477,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         const screenY=(-projected.y*.5+.5)*height;
         const dx=screenX-point.x,dy=screenY-point.y;
         const distance=dx*dx+dy*dy;
-        if(!isHitFocusEligible(layerId,focusLayerId)){
+        if(!isHitFocusEligible(layerId,focusLayerId)&&!(reading?.scope==='focus'&&reading.targetRenderIds.has(renderId))){
           if(distance<16*16)backgroundHit=true;
           continue;
         }
@@ -747,33 +747,26 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const readingActive=!!props.readingContext;
   const readingSubjectId=props.readingContext?.subjectRenderId;
 
-  /**
-   * Only the reading *mode* boolean drives the camera: entering picks the preview tilt once (a hand-picked
-   * tilt survives same-layer re-selection and cross-layer travel), leaving only relaxes the clamp — the edit
-   * camera itself is restored by the app's own snapshot. No whole-graph refit is started here.
-   */
+  const readingScope=props.readingContext?.scope;
+  const readingLayer=props.readingContext?.layerId;
+  const frameFocus=useCallback((instance:CameraRig,duration:number)=>{
+    instance.restore({...instance.snapshot(),target:[0,0,0],yaw:0,pitch:READING_PITCH,
+      distance:READING_DISTANCE,fitDistance:READING_DISTANCE,extraZoom:1},duration);
+  },[]);
+  // Frame once per subject. A saved return camera is applied by the owner after
+  // this effect, so a user pan or zoom survives a visit and Back exactly.
   useEffect(()=>{
-    const rigInstance=rigRef.current;
-    if(!rigInstance)return;
-    if(!readingActive){
-      pendingReadingEntryRef.current=null;
-      readingEntryAwaitingRef.current=false;
-      rigInstance.exitReadingView();
-      return;
-    }
-    const depths=(adapterRef.current?.spatialConfig.layers??[]).map(layer=>layer.depth);
-    rigInstance.enterReadingView(depths);
-    const subject=propsRef.current.readingContext?.subjectRenderId;
-    pendingReadingEntryRef.current=subject?{subjectRenderId:subject,startedAt:performance.now()}:null;
-    // The opening subject can be resolved one pass after the mode flips; only that first resolution frames.
-    readingEntryAwaitingRef.current=!subject;
+    const instance=rigRef.current;
+    if(!instance)return;
+    if(!readingActive){instance.exitReadingView();return;}
+    instance.enterReadingView(adapterRef.current?.spatialConfig.layers.map(layer=>layer.depth));
   },[readingActive,rig]);
-
   useEffect(()=>{
-    if(!readingActive||!readingSubjectId||!readingEntryAwaitingRef.current)return;
-    readingEntryAwaitingRef.current=false;
-    if(rigRef.current?.isReadingView())pendingReadingEntryRef.current={subjectRenderId:readingSubjectId,startedAt:performance.now()};
-  },[readingActive,readingSubjectId]);
+    const instance=rigRef.current,current=adapterRef.current;
+    if(!instance||!current||!readingScope)return;
+    if(readingScope==='focus'&&readingSubjectId)frameFocus(instance,motionRef.current.focusMs);
+    else if(current.macroBounds)instance.fitBounds(authoredFitBounds(current.macroBounds),{duration:motionRef.current.focusMs,padding:1.3});
+  },[readingScope,readingSubjectId,readingLayer,rig,frameFocus]);
 
   // ------------------------------------------------------------------ semantic level hysteresis + per-frame publishing
 
@@ -866,39 +859,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       markReady();
       return;
     }
-    // Reading preview opening: once the tilt has settled and the selected concrete display has a live world
-    // frame, frame it with its real direct targets using the distance already in use — this guarantees the
-    // reading plane is on screen without shrinking the whole authored graph first. Waiting for the entry
-    // animation matters: a focusNode mid-tween would adopt the in-flight pitch and never finish the tilt.
-    const pendingReading=pendingReadingEntryRef.current;
-    if(pendingReading){
-      const subjectFrame=instance.frames.get(pendingReading.subjectRenderId);
-      if(!rigInstance.isReadingView()){
-        pendingReadingEntryRef.current=null;
-      }else if(performance.now()-pendingReading.startedAt>2000){
-        // The display never produced a frame (e.g. it is no longer in the view); keep the tilt-only entry.
-        pendingReadingEntryRef.current=null;
-      }else if(!rigInstance.isAnimating()&&subjectFrame?.visible&&subjectFrame.opacity>=.18){
-        pendingReadingEntryRef.current=null;
-        const projected=rigInstance.projectToScreen(subjectFrame.position);
-        const viewport=rigInstance.getVisibleViewport();
-        const margin=12;
-        const inFront=Number.isFinite(projected.ndcZ)&&projected.ndcZ>-1&&projected.ndcZ<1;
-        const alreadyVisible=inFront
-          &&projected.x>=viewport.x+margin&&projected.x<=viewport.x+viewport.width-margin
-          &&projected.y>=viewport.y+margin&&projected.y<=viewport.y+viewport.height-margin;
-        // Keep the existing framing (and any anchor pan) whenever the opened plane is already on screen;
-        // expand only when the reading subject would otherwise be outside the visible region.
-        if(!alreadyVisible){
-          const targets=framingPositions([...(propsRef.current.readingContext?.targetRenderIds??[])]);
-          rigInstance.focusNode(subjectFrame.position,{
-            distance:rigInstance.getState().distance,
-            duration:motionRef.current.detailEnterMs,
-            ...(targets.length>0?{frame:targets}:{}),
-          });
-        }
-      }
-    }
     const cameraState=rigInstance.getState();
     const now=performance.now();
     if(fittedRigRef.current===rigInstance&&currentAdapter.semantic.detailTiers.length>0){
@@ -918,7 +878,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       propsRef.current.onStats?.(stats);
     }
     markReady();
-  },[markReady,publishSemanticZoom,requestLevel,framingPositions]);
+  },[markReady,publishSemanticZoom,requestLevel]);
 
   // ------------------------------------------------------------------ scene callbacks
 
@@ -1053,9 +1013,14 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     suppressRemapFor(motionRef.current.detailExitMs);
     navigator.markDetail(false);
     runtimeRef.current.emphasizedIds.clear();
+    const reading=propsRef.current.readingContext;
+    if(reading?.scope==='focus'&&reading.subjectRenderId){
+      frameFocus(rigInstance,motionRef.current.detailExitMs);
+      return;
+    }
     rigInstance.fitBounds(currentAdapter.authoredLayers?authoredFitBounds(currentAdapter.macroBounds):currentAdapter.macroBounds,
       {duration:motionRef.current.detailExitMs,padding:currentAdapter.authoredLayers?1.3:undefined});
-  },[navigator,suppressRemapFor]);
+  },[navigator,suppressRemapFor,frameFocus]);
 
   /** Research-layer target precomputed from the bundle anchors so entering needs only one animation. */
   const detailFocusFor=useCallback((entryMacroId:string,_recordId?:string):Vec3|null=>{

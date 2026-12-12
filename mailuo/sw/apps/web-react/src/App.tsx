@@ -69,7 +69,7 @@ import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,ty
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
-import {planPreviewReading,readingContextOf} from './preview-reading';
+import {nodeDisplayRenderId,planPreviewReading,readingContextOf,type ReadingScope} from './preview-reading';
 import {isSubmitEnter} from './keyboard-submit';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,ReadingContext,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
 import './style.css';
@@ -94,7 +94,7 @@ type Point={x:number;y:number};
 type CanvasDragSession={start:Point;nodeDisplayIds:string[];renderIds:string[];baseByDisplay:Map<string,Point>;baseByRender:Map<string,Point>;
   workspaceToken:string;delta:Point};
 type LayerVisit={viewScope:string;recordId:string;renderId?:string;layerId:string;direction:'enter'|'exit';selection:CanvasSelectionItem[];searchPicked:string[];camera:
-  {mode:'3d';state:SpatialCameraSnapshot};revealedLayerId?:string;sourceDisplayId?:string;landingDisplayId?:string};
+  {mode:'3d';state:SpatialCameraSnapshot};readingScope?:ReadingScope;revealedLayerId?:string;sourceDisplayId?:string;landingDisplayId?:string};
 const LAYER_ZOOM_STEP=1.45;
 type LayerCamera={mode:'3d';state:SpatialCameraSnapshot};
 type ContextVisit={sectionId:string;recordId:string;scope?:string;renderId?:string;selection?:CanvasSelectionItem[];camera?:SpatialCameraSnapshot};
@@ -402,7 +402,7 @@ function App(){
   // Preview reading session: `entered` becomes true only once a correspondence really lands in
   // another layer; the opening already keeps the reading layer and its author-order neighbours
   // complete, with no edge until a concrete display is selected.
-  const [previewReading,setPreviewReading]=useState<{viewScope:string;entered:boolean;layerId?:string}>();
+  const [previewReading,setPreviewReading]=useState<{viewScope:string;layerId?:string;scope:ReadingScope}>();
   // One edit viewpoint recorded when the preview opens; leaving the preview restores exactly it.
   const previewEditSnapshot=useRef<{authoringLayerId:string;selected:string;selectedNodeRenderId?:string;
     canvasSelection:CanvasSelectionItem[];searchPicked:string[];editingReveal?:{viewScope:string;layerId:string};
@@ -1201,7 +1201,7 @@ function App(){
   const readingSelectedDisplay=useMemo(()=>authoredConfig&&selectedNodeRenderId&&ws?authoredConfig.nodeDisplays.find(node=>
     JSON.stringify(['node-display',ws.view.id,node.id])===selectedNodeRenderId):undefined,[authoredConfig,selectedNodeRenderId,ws]);
   // While a route is still landing, the pending target is already the concrete display to read:
-  // planning from it makes the target's direct correspondences and neighbouring complete layers
+  // planning from it makes the target's direct correspondences
   // enter the projection before the camera frames them.
   const pendingReadingFocus=pendingLayerFocus.current&&pendingLayerFocus.current.viewScope===viewScopeId?pendingLayerFocus.current:undefined;
   const readingRoutes=useMemo(()=>{
@@ -1210,15 +1210,13 @@ function App(){
     return authoredReadingRoutes({config:authoredConfig,viewId:ws.view.id,nodeDisplayId,graph:wsSnapshot,
       schema:ws.editor.schema,allowIncompleteRelations:true});
   },[authoredConfig,ws,wsSnapshot,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId]);
-  const previewReadingPlan=useMemo(()=>authoredConfig?planPreviewReading({config:authoredConfig,viewId:ws?.view.id??'',
-    routes:readingRoutes,
+  const previewReadingPlan=useMemo(()=>authoredConfig&&layerWorkspaceMode==='preview'?planPreviewReading({config:authoredConfig,viewId:ws?.view.id??'',
+    routes:readingRoutes,scope:previewReading?.scope,
     selectedDisplayId:previewReading&&previewReading.viewScope===viewScopeId?(pendingReadingFocus?.nodeDisplayId??readingSelectedDisplay?.id):undefined,
-    enteredLayerId:previewReading&&previewReading.viewScope===viewScopeId?(pendingReadingFocus?.layerId??(previewReading.entered?previewReading.layerId:undefined)):undefined}):undefined,
-    [authoredConfig,ws?.view.id,previewReading,viewScopeId,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId,pendingReadingFocus?.layerId,readingRoutes]);
-  // In the preview the plan's complete layers (reading layer, author-order neighbours and every
-  // correspondence layer) replace the selection-driven temporary reveal; outside it the author's
-  // saved visibility and explicit temporary reveals stay untouched.
-  const authoredSessionLayers=layerWorkspaceMode==='preview'&&previewReadingPlan?previewReadingPlan.revealLayerIds:selectedHiddenLayers;
+    enteredLayerId:previewReading&&previewReading.viewScope===viewScopeId?(pendingReadingFocus?.layerId??previewReading.layerId):undefined}):undefined,
+    [authoredConfig,ws?.view.id,previewReading,layerWorkspaceMode,viewScopeId,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId,pendingReadingFocus?.layerId,readingRoutes]);
+  const authoredSessionLayers=previewReadingPlan?.revealLayerIds??selectedHiddenLayers;
+  const scopedDisplays=previewReadingPlan?.displaysByLayer;
   const temporaryLayers=useMemo(()=>temporaryLayerIds(authoredConfig?.layers??[],canvasReveal,authoredSessionLayers),
     [authoredConfig,canvasReveal,authoredSessionLayers]);
   const temporaryLabel=layerWorkspaceMode==='preview'?'预览显示':'临时显示';
@@ -1227,10 +1225,16 @@ function App(){
     if(viewScopeId&&layerWorkspaceMode==='edit'&&authoringLayer?.visible)
       lastVisibleLayer.current={scope:viewScopeId,id:authoringLayer.id};
   },[viewScopeId,layerWorkspaceMode,authoringLayer]);
-  const readingContext:ReadingContext|undefined=layerWorkspaceMode==='preview'?readingContextOf(previewReadingPlan):undefined;
+  const readingContext:ReadingContext|undefined=useMemo(()=>{
+    const context=readingContextOf(previewReadingPlan);
+    const visit=layerVisits.at(-1);
+    if(context&&visit?.viewScope===viewScopeId&&visit?.landingDisplayId===previewReadingPlan?.subjectDisplayId)
+      return {...context,previousRenderId:visit?.renderId};
+    return context;
+  },[previewReadingPlan,layerVisits,viewScopeId]);
   const canvasSchema=useMemo(()=>ws?.editor.schema.toJSON(),[ws]);
-  const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema);
-  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,authoredSessionLayers);
+  const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,previewReadingPlan?.relationDisplayIds);
+  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,authoredSessionLayers,scopedDisplays,previewReadingPlan?.relationDisplayIds);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
   useEffect(()=>{
@@ -2514,7 +2518,9 @@ function App(){
     const camera=spatialControls.current?.snapshot().camera;
     if(!camera)return;
     const layer=authoredCanvas.scene?.projection.layers.find(item=>item.id===selectedNodeDisplay.layerId);
-    const band=layerReadingBand(layer?.worldExtent??0,{fitDistance:camera.fitDistance});
+    const band=readingContext?.scope==='focus'
+      ?{nearDistance:camera.fitDistance*.4,farDistance:camera.fitDistance*1.4}
+      :layerReadingBand(layer?.worldExtent??0,{fitDistance:camera.fitDistance});
     const enter=resolveWheelRoute('enter');
     const exit=resolveWheelRoute('exit');
     const advance=advanceLayerReading({distance:camera.distance,factor,band,
@@ -2539,7 +2545,7 @@ function App(){
   }
   function enterPreviewReadingLayer(layerId:string){
     if(layerWorkspaceMode!=='preview'||!viewScopeId)return;
-    setPreviewReading(previous=>previous?.viewScope===viewScopeId?{...previous,entered:true,layerId}:previous);
+    setPreviewReading(previous=>previous?.viewScope===viewScopeId?{...previous,layerId}:previous);
   }
   function focusLayerForTarget(layerId:string){
     if(!viewScopeId||!authoredConfig?.layers.some(layer=>layer.id===layerId))return;
@@ -2560,7 +2566,7 @@ function App(){
     // return additionally restores the saved camera. Only Back may pop via returnToPreviousLayerVisit.
     const reciprocal=isReciprocalReturn({viewScope:viewScopeId??'',direction,sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,
       destinationDisplayId:node.id,visit:previousLayerVisit});
-    followLayerRoute(node,direction,requestedZoom,reciprocal?previousLayerVisit?.camera:undefined,departure);
+    followLayerRoute(node,direction,requestedZoom,reciprocal&&previousLayerVisit?.readingScope===previewReading?.scope?previousLayerVisit?.camera:undefined,departure);
   }
   function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number,restoreCamera?:LayerCamera,departure?:SpatialCameraSnapshot){
     if(!canTravelLayer()||!viewScopeId||!snapshot?.records.has(node.entityId)||pendingLayerFocus.current||pendingLayerReturn.current)return;
@@ -2571,7 +2577,7 @@ function App(){
     if(!camera){setNotice('画布正在准备，请稍后继续。');return;}
     const sourceRenderId=selectedNodeDisplay?.renderId;
     const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:sourceRenderId,layerId:authoringLayer?.id??'',direction,camera,
-      selection:canvasSelectionRef.current,searchPicked,revealedLayerId:revealedRouteLayer,
+      selection:canvasSelectionRef.current,searchPicked,readingScope:previewReading?.scope,revealedLayerId:revealedRouteLayer,
       sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,landingDisplayId:node.id};
     setLayerVisits(previous=>[...previous.filter(visit=>visit.viewScope===viewScopeId),current]);
     pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,sourceLayerId:selectedNodeDisplay?.layerId??current.layerId,nodeDisplayId:node.id,direction,zoom:requestedZoom,
@@ -2600,12 +2606,13 @@ function App(){
     setSelected(previousLayerVisit.recordId);setSelectedNodeRenderId(previousLayerVisit.renderId);
     canvasSelectionRef.current=previousLayerVisit.selection;setCanvasSelection(previousLayerVisit.selection);
     setSearchPicked(previousLayerVisit.searchPicked);
-    // Back to the very first departure returns to the opening, where the plan again keeps the
-    // reading layer and its author-order neighbours complete; deeper steps follow the visit.
-    const openingLayer=authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0];
-    const backToOpening=layerVisits.length<=1&&openingLayer?.id===previousLayerVisit.layerId;
-    setPreviewReading(previous=>previous?.viewScope===viewScopeId?{...previous,entered:!backToOpening,layerId:previousLayerVisit.layerId}:previous);
+    setPreviewReading(previous=>previous?.viewScope===viewScopeId?{...previous,scope:previousLayerVisit.readingScope??previous.scope,layerId:previousLayerVisit.layerId}:previous);
     clearRelationSelection();setDeletePrompt(undefined);
+  }
+  function chooseReadingScope(scope:ReadingScope){
+    if(!previewReading||previewReading.scope===scope||pendingLayerFocus.current||pendingLayerReturn.current)return;
+    clearRelationSelection();
+    setPreviewReading({...previewReading,scope});
   }
   function setPreviewMode(enter:boolean){
     if(!viewScopeId)return;
@@ -2617,10 +2624,10 @@ function App(){
         editingReveal,routeReveal,layerVisits:[...layerVisits],focusContextRenderIds,camera,zoom};
       // Keep the author's real selection (or an empty one): only a concrete selected display draws
       // reading edges. Without one the current authoring layer (else the first author-visible one)
-      // stays the reading layer, with its author-order neighbours complete.
+      // stays the reading layer.
       const readingLayerId=readingSelectedDisplay?.layerId??authoringLayer?.id??(authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0])?.id;
       setLayerVisits([]);setRouteReveal(undefined);setEditingReveal(undefined);setFocusContextRenderIds(undefined);setSearchPicked([]);
-      setPreviewReading({viewScope:viewScopeId,entered:false,layerId:readingLayerId});
+      setPreviewReading({viewScope:viewScopeId,scope:'focus',layerId:readingLayerId});
       setAuthoringLayerId(readingLayerId??'');
       setLayerWorkspaceMode('preview');
       return;
@@ -2659,7 +2666,7 @@ function App(){
     if(!spatialReady||!spatialControls.current)return;
     if(pending.restoreCamera){
       spatialControls.current.restoreCamera(pending.restoreCamera.state);
-    }else{
+    }else if(readingContext?.scope!=='focus'){
       // Land at the far/near edge of the target layer's reading band so every layer keeps a
       // continuous near-reading region: entering (deeper) starts at the far edge, exiting
       // (shallower) at the near edge. Never use `instant` — it caused the cross-layer target
@@ -4253,6 +4260,10 @@ function App(){
         <button type="button" aria-pressed={canvasLinkMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
           onClick={()=>{if(!canvasLinkMode)changeMode('explore',false,()=>setCanvasLinkMode(true));}}>连线</button>
       </div>}
+{previewReadingPlan&&<div className="canvas-mode-tools" role="group" aria-label="阅读范围">
+          <button type="button" aria-pressed={previewReadingPlan.scope==='focus'} onClick={()=>chooseReadingScope('focus')}>聚焦</button>
+          <button type="button" aria-pressed={previewReadingPlan.scope==='all'} onClick={()=>chooseReadingScope('all')}>全图</button>
+        </div>}
 <button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
 {<button type="button" aria-label="画布建点" aria-description={autoCanvasCreation?'自动排布':undefined} aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
         onClick={()=>{
@@ -4312,7 +4323,14 @@ function App(){
         inspectorOpen={false}
         inspectorSide={narrow?'bottom':'right'}
         reducedMotion={reducedMotion}
-        onSelect={selectCanvasRecord}
+        onSelect={(id,renderId,additive)=>{
+          if(renderId&&ws&&readingContext?.scope==='focus'&&readingContext.targetRenderIds.has(renderId)){
+            const route=routes.find(item=>nodeDisplayRenderId(ws.view.id,item.node.id)===renderId);
+            if(route)followLayerRoute(route.node,route.direction);
+            return;
+          }
+          selectCanvasRecord(id,renderId,additive);
+        }}
         placement={placement}
         blankCreation={blankCreation}
         nodeDrag={canvasNodeDrag}

@@ -11,6 +11,7 @@ export interface RuntimeNodeFrame {
   emphasis:number;
   visible:boolean;
   relationEndpoint?:boolean;
+  attention?:'subject'|'route'|'local'|'context';
 }
 
 /**

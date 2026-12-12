@@ -3,84 +3,78 @@ import type {AuthoredReadingRoute} from '../../../packages/view-engine/src/autho
 import type {ReadingContext} from './spatial/contracts';
 
 export type {ReadingContext};
-
-/** Reused whenever the preview must not temporarily reveal any extra layer. */
+export type ReadingScope='focus'|'all';
 export const EMPTY_READING_LAYERS:ReadonlySet<string>=new Set();
 
-/** Render id of one concrete node display in one view, matching the spatial scene. */
 export function nodeDisplayRenderId(viewId:string,displayId:string):string{
   return JSON.stringify(['node-display',viewId,displayId]);
 }
 
 export interface PreviewReadingPlan {
+  readonly scope:ReadingScope;
   readonly layerId?:string;
   readonly subjectDisplayId?:string;
   readonly subjectRenderId?:string;
-  /** Concrete displays this subject directly corresponds to, in authored transition order. */
   readonly targetDisplayIds:readonly string[];
   readonly targetRenderIds:ReadonlySet<string>;
   readonly mappingRenderIds:ReadonlySet<string>;
-  /** Layers the preview temporarily keeps complete in addition to the author's visible layers. */
+  readonly inwardRenderIds:ReadonlySet<string>;
   readonly revealLayerIds:ReadonlySet<string>;
-}
-
-/** Author-saved layer order decides every layer choice here; transition order never does. */
-function revealAround(config:AuthoredDisplayConfig,layerId:string,extra:ReadonlySet<string>):Set<string>{
-  const index=config.layers.findIndex(layer=>layer.id===layerId);
-  const wanted=new Set<string>(extra);
-  wanted.add(layerId);
-  if(index>=0){
-    const previous=config.layers[index-1],next=config.layers[index+1];
-    if(previous)wanted.add(previous.id);
-    if(next)wanted.add(next.id);
-  }
-  return new Set(config.layers.filter(layer=>wanted.has(layer.id)).map(layer=>layer.id));
+  readonly displaysByLayer?:ReadonlyMap<string,ReadonlySet<string>>;
+  readonly relationDisplayIds?:ReadonlySet<string>;
 }
 
 /**
- * Preview reading context. The selected concrete display drives the reading layer; before any
- * layer is entered the author's first visible layer is the fallback. That layer and its
- * author-order neighbours always stay complete, every layer holding a direct correspondence of
- * the selected display stays complete too, and edges only ever come from the actually selected
- * display.
+ * A reading neighbourhood is one hop from an actual display, never the transitive
+ * closure of a layer. Local relations stay whole (including multi-role hubs).
+ * Only authored routes can cross a layer. Full view keeps the original geometry
+ * and visibility of every display, including inspection of partial relations.
  */
 export function planPreviewReading(input:{
   readonly config:AuthoredDisplayConfig;
   readonly viewId:string;
-  /** Currently selected concrete display in this view, if the selection is one. */
   readonly selectedDisplayId?:string|undefined;
-  /** Layer really entered through a correspondence route; undefined for the opening. */
   readonly enteredLayerId?:string|undefined;
   readonly routes?:readonly AuthoredReadingRoute[];
+  readonly scope?:ReadingScope;
 }):PreviewReadingPlan{
-  const {config,viewId}=input;
-  const selected=input.selectedDisplayId?config.nodeDisplays.find(node=>node.id===input.selectedDisplayId):undefined;
-  const fallbackLayer=input.enteredLayerId?undefined:(config.layers.find(layer=>layer.visible)??config.layers[0]);
-  const layerId=selected?.layerId??input.enteredLayerId??fallbackLayer?.id;
-  if(!layerId||!config.layers.some(layer=>layer.id===layerId))
-    return {targetDisplayIds:[],targetRenderIds:new Set(),mappingRenderIds:new Set(),revealLayerIds:EMPTY_READING_LAYERS};
-  if(!selected)
-    // No concrete selection: the current layer and its author-order neighbours stay complete as a
-    // faded background and no edge is drawn until a concrete display is actually selected.
-    return {layerId,targetDisplayIds:[],targetRenderIds:new Set(),mappingRenderIds:new Set(),
-      revealLayerIds:revealAround(config,layerId,EMPTY_READING_LAYERS)};
-  const targets=input.routes??[];
-  return {
-    layerId,
-    subjectDisplayId:selected.id,
-    subjectRenderId:nodeDisplayRenderId(viewId,selected.id),
-    targetDisplayIds:targets.map(target=>target.node.id),
-    targetRenderIds:new Set(targets.map(target=>nodeDisplayRenderId(viewId,target.node.id))),
-    mappingRenderIds:new Set(targets.filter(target=>target.mappingIds.length)
-      .map(target=>nodeDisplayRenderId(viewId,target.node.id))),
-    revealLayerIds:revealAround(config,layerId,new Set(targets.map(target=>target.layer.id))),
+  const {config,viewId,scope='focus'}=input;
+  const byId=new Map(config.nodeDisplays.map(node=>[node.id,node]));
+  const selected=input.selectedDisplayId?byId.get(input.selectedDisplayId):undefined;
+  const layerId=selected?.layerId??input.enteredLayerId??(config.layers.find(layer=>layer.visible)??config.layers[0])?.id;
+  const layers=new Map(config.layers.map(layer=>[layer.id,new Set<string>()]));
+  const targets=selected?(input.routes??[]).filter(route=>route.mappingIds.length&&route.node.layerId!==layerId&&
+    layers.has(route.layer.id)&&byId.get(route.node.id)?.layerId===route.layer.id):[];
+  const toRender=(target:AuthoredReadingRoute)=>nodeDisplayRenderId(viewId,target.node.id);
+  const targetRenderIds=new Set(targets.map(toRender));
+  const identity={
+    scope,...(layerId&&layers.has(layerId)?{layerId}:{}),
+    ...(selected?{subjectDisplayId:selected.id,subjectRenderId:nodeDisplayRenderId(viewId,selected.id)}:{}),
+    targetDisplayIds:targets.map(route=>route.node.id),targetRenderIds,mappingRenderIds:targetRenderIds,
+    inwardRenderIds:new Set(targets.filter(route=>route.direction==='enter').map(toRender)),
   };
+  if(scope==='all')return {...identity,revealLayerIds:new Set(layers.keys())};
+
+  const relationDisplayIds=new Set<string>();
+  const local=layerId?layers.get(layerId):undefined;
+  if(local){
+    if(selected)local.add(selected.id);
+    else for(const node of config.nodeDisplays)if(node.layerId===layerId)local.add(node.id);
+    for(const relation of config.relationDisplays){
+      if(relation.layerId!==layerId||!relation.branches.length||
+        selected&&!relation.branches.some(branch=>branch.nodeDisplayId===selected.id))continue;
+      if(!relation.branches.every(branch=>byId.get(branch.nodeDisplayId)?.layerId===layerId))continue;
+      relationDisplayIds.add(relation.id);
+      for(const branch of relation.branches)local.add(branch.nodeDisplayId);
+    }
+    for(const target of targets)layers.get(target.layer.id)?.add(target.node.id);
+  }
+  const revealLayerIds=new Set([...layers].filter(([id,ids])=>id===layerId||ids.size).map(([id])=>id));
+  return {...identity,revealLayerIds,displaysByLayer:layers,relationDisplayIds};
 }
 
-/** The prop shape consumed by the preview overlay; undefined outside the reading preview. */
 export function readingContextOf(plan:PreviewReadingPlan|undefined):ReadingContext|undefined{
-  const layerId=plan?.layerId;
-  if(!layerId)return undefined;
-  return {layerId,subjectRenderId:plan?.subjectRenderId,targetRenderIds:plan?.targetRenderIds??EMPTY_READING_LAYERS,
-    mappingRenderIds:plan?.mappingRenderIds??EMPTY_READING_LAYERS};
+  if(!plan?.layerId)return undefined;
+  return {layerId:plan.layerId,subjectRenderId:plan.subjectRenderId,targetRenderIds:plan.targetRenderIds,
+    mappingRenderIds:plan.mappingRenderIds,inwardRenderIds:plan.inwardRenderIds,scope:plan.scope};
 }

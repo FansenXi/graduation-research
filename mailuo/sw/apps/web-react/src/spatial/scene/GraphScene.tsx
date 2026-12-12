@@ -128,7 +128,9 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       const node=nodesById.get(renderId);
       // Hover/click follows the same hit policy as SpatialCanvas: context and relation endpoints may
       // stay bright, but they do not become interactive while another layer is focused.
-      if(!isHitFocusEligible(node?.layerId??'',propsRef.current.focusLayerId)) continue;
+      const reading=propsRef.current.readingContext;
+      if(!isHitFocusEligible(node?.layerId??'',reading?.layerId??propsRef.current.focusLayerId)&&
+        !(reading?.scope==='focus'&&reading.targetRenderIds.has(renderId)))continue;
       point.set(frame.position[0], frame.position[1], frame.position[2]).project(cam);
       if (point.z > 1 || point.z < -1) continue;
       const screenX = (point.x * .5 + .5) * width;
@@ -302,7 +304,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
 
   return <>
     <color attach="background" args={[visualTokens.color.background]} />
-    <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} />
+    {!(props.readingContext?.scope==='focus'&&props.readingContext.subjectRenderId)&&
+      <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} />}
     <StemField adapter={adapter} runtime={runtime} />
     {adapter.authoredLayers
       ?<AuthoredEdgeField ref={authoredEdgeRef} styles={adapter.authoredEdgeStyles??NO_AUTHORED_STYLES} visibleRenderIds={edgeIds}/>
