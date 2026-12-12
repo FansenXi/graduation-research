@@ -4085,23 +4085,45 @@ function App(){
       <div className="dock-tabs" role="tablist" aria-label="层级面板视图">
         {([['layers','图层'],['search','搜索'],['topics','专题']] as const).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={dockTab===id} onClick={()=>setDockTab(id)}>{label}</button>)}
       </div>
-      {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{setPendingSearchEnter(undefined);setSearch(e.target.value);}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);else if(status.locatable!==false)chooseSearchResult(record);}}}/>
+      {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onClick={()=>{if(search.trim())setDockTab('search');}} onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{setPendingSearchEnter(undefined);setSearch(e.target.value);if(e.target.value.trim())setDockTab('search');}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);else if(status.locatable!==false)chooseSearchResult(record);}}}/>
 
         <div inert={spatialProjectionPending?true:undefined}>
           {canvasMoveMode&&<span className="zoom-chip" role="status">拖动节点移动，拖动画布平移</span>}
           {canvasSelection.length>1&&<span className="zoom-chip" role="status">已选择 {canvasSelection.length} 个节点</span>}
-        </div>{search&&<div className="search-results" role="region" aria-label="搜索结果" tabIndex={0}><div className="search-results-summary">{searchMatches.length?`共 ${searchMatches.length} 项 · 滚动查看`:'没有匹配的对象'}</div>{searchMatches.map(r=>{
-        const name=referenceRecordNames.get(r.id),visibility=searchVisibility(r),descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
-        const displays=authoredConfig?.nodeDisplays.filter(item=>item.entityId===r.id)??[];
-        if(displays.length&&authoredCanvas.scene)return <div key={r.id} className="search-result-object"><span>{name}</span>{!!searchFieldHits.get(r.id)?.length&&<small>匹配字段：{searchFieldHits.get(r.id)!.map(hit=>`${visibleFieldName(hit.typeId,hit.field)}（${visibleTypeName(hit.typeId)}）`).join('、')}</small>}{displays.map(display=>{
-          const renderId=JSON.stringify(['node-display',ws!.view.id,display.id]);
-          const layer=authoredConfig?.layers.find(item=>item.id===display.layerId),siblings=authoredConfig!.nodeDisplays.filter(item=>item.entityId===r.id&&item.layerId===display.layerId);
-          const label=displays.length===1&&layer?.visible?name:`${name} · ${layer?.name??'图层'}${siblings.length>1?` · 第 ${siblings.findIndex(item=>item.id===display.id)+1} 处`:''}${display.position?`（${display.position.x}, ${display.position.y}）`:''}${layer?.visible?'':' · 已隐藏'}`;
-          const checked=canvasSelection.some(item=>item.renderId===renderId),available=!!layer&&!canvasTargetChecking&&(!layer.visible||authoredCanvas.scene!.graph.nodes.some(node=>node.renderId===renderId));
-          return <div className="search-result-display" key={display.id}><button type="button" aria-label={label} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>{label}</button><label><input type="checkbox" aria-label={`多选 ${label}`} disabled={!available} checked={checked} onChange={()=>chooseSearchDisplay(r,display.id,true)}/></label></div>;
-        })}</div>;
-        return <button key={r.id} aria-label={name} aria-describedby={descriptionId} disabled={visibility.locatable===false&&visibility.label!=='画布状态尚未就绪'} onClick={()=>queueSearchResult(r.id)}><span>{name}</span><small id={descriptionId}>{visibility.label}{!visibility.visible&&visibility.locatable!==false&&visibility.label!=='画布状态尚未就绪'?' · 临时定位':''}{searchFieldHits.get(r.id)?.length?` · 匹配字段：${searchFieldHits.get(r.id)!.map(hit=>`${visibleFieldName(hit.typeId,hit.field)}（${visibleTypeName(hit.typeId)}）`).join('、')}`:''}</small></button>;
-      })}</div>}
+        </div>{search.trim()&&dockTab==='search'&&<div key={search} className="search-results" role="region" aria-label="搜索结果" tabIndex={0}>
+        <div className="search-results-summary" role="status">{searchMatches.length?`共 ${searchMatches.length} 项`:'没有匹配的对象'}</div>
+        {searchMatches.map(r=>{
+          const name=referenceRecordNames.get(r.id)??'未命名记录',descriptionId=`search-visibility-${encodeURIComponent(r.id)}`;
+          const fieldNames=searchFieldHits.get(r.id)?.map(hit=>visibleFieldName(hit.typeId,hit.field)).join('、');
+          const match=name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())?undefined:fieldNames;
+          const displays=authoredConfig?.nodeDisplays.filter(item=>item.entityId===r.id)??[];
+          if(!displays.length||!authoredCanvas.scene){
+            const visibility=searchVisibility(r);
+            return <button key={r.id} aria-label={name} aria-describedby={descriptionId}
+              disabled={visibility.locatable===false&&visibility.label!=='画布状态尚未就绪'} onClick={()=>queueSearchResult(r.id)}>
+              <span>{name}</span><small id={descriptionId}>{[visibility.label,match].filter(Boolean).join(' · ')}</small>
+            </button>;
+          }
+          return <div key={r.id} className="search-result-object">{displays.map(display=>{
+            const renderId=JSON.stringify(['node-display',ws!.view.id,display.id]);
+            const layer=authoredConfig?.layers.find(item=>item.id===display.layerId);
+            const siblings=displays.filter(item=>item.layerId===display.layerId);
+            const location=layer?.name??'图层';
+            const ordinal=siblings.length>1?`第 ${siblings.findIndex(item=>item.id===display.id)+1} 处`:undefined;
+            const state=layer?.visible?undefined:selectedHiddenLayers.has(display.layerId)?'临时显示':'已隐藏';
+            const position=display.position?`（${display.position.x}, ${display.position.y}）`:'';
+            const label=displays.length===1&&layer?.visible?name:`${name} · ${location}${ordinal?' · '+ordinal:''}${position}${state?' · '+state:''}`;
+            const checked=canvasSelection.some(item=>item.renderId===renderId);
+            const available=!!layer&&!canvasTargetChecking&&(!layer.visible||authoredCanvas.scene!.graph.nodes.some(node=>node.renderId===renderId));
+            return <div className="search-result-display" key={display.id}>
+              <button type="button" aria-label={label} title={label} aria-pressed={checked} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>
+                <span>{name}</span><small>{[location,ordinal,state,match].filter(Boolean).join(' · ')}</small>
+              </button>
+              <label><input type="checkbox" aria-label={`多选 ${label}`} disabled={!available} checked={checked} onChange={()=>chooseSearchDisplay(r,display.id,true)}/></label>
+            </div>;
+          })}</div>;
+        })}
+      </div>}
         <div inert={spatialProjectionPending?true:undefined}>{mode==='explore'&&!layerEditorOpen&&<VisibleRelationFinder choices={visibleRelationChoices} onChoose={openFinderRelation}/>}
 
         {layerNavigationAllowed&&canTravelLayer()&&!(selectedRecord&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal)&&!!(routes.length||showLayerReturn)&&<div className="authored-route-actions" aria-label="图层导航" role="group">
@@ -4396,12 +4418,11 @@ function App(){
       </div>}
       {selectedRecord&&mode==='explore'&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal&&
         <section className="record-selection-actions" aria-label="选中节点操作">
-          {selectedHiddenLayers.size>0&&<span>已临时显示选中节点所在的隐藏图层</span>}
           {(canvasSelection.length<=1||projectReadOnly||layerWorkspaceMode==='preview')&&ws&&snapshot&&<>
             <div className="object-summary">
               <h2>{selectionTitle||'未命名记录'}</h2>
               <small>{ws.editor.schema.getRecordType(selectedRecord.typeId)?.label??'记录'} · 各层共享</small>
-              {selectedNodeDisplay&&<small>显示所在图层：{layerName(selectedNodeDisplay.layerId)}</small>}
+              {selectedNodeDisplay&&<small>{layerName(selectedNodeDisplay.layerId)}{selectedHiddenLayers.has(selectedNodeDisplay.layerId)?' · 临时显示':''}</small>}
             </div>
             {canTravelLayer()&&(showLayerReturn||!!routeOptions.length)&&
               <div className="authored-route-actions" aria-label="层间导航" role="group">
@@ -4409,11 +4430,12 @@ function App(){
                   const options=routeOptions.filter(option=>option.direction===direction);
                   if(!options.length)return null;
                   return <div key={direction} role="group" aria-label={direction==='enter'?'深入':'上溯'}>
-                    <span aria-hidden="true">{direction==='enter'?'深入':'上溯'}</span>
-                    {options.map(({id,node,label})=><div key={id}>
-                      <button type="button" className="zoom-chip"
-                        onClick={()=>followLayerRoute(node,direction)}>{label.replace(/^(进入|缩回到) /,'前往 ')}</button>
-                    </div>)}
+                    {options.map(({id,node,label})=>
+                      <button type="button" key={id} className="zoom-chip" aria-label={label.replace(/^(进入|缩回到) /,'前往 ')}
+                        onClick={()=>followLayerRoute(node,direction)}>
+                        <span aria-hidden="true">{direction==='enter'?'↓':'↑'}</span>
+                        {label.replace(/^(进入|缩回到) /,'')}
+                      </button>)}
                   </div>;
                 })}
                 {showLayerReturn&&<button type="button" className="zoom-chip" onClick={returnToPreviousLayerVisit}>返回上一视点</button>}

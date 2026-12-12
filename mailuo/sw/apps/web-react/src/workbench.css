@@ -399,21 +399,23 @@
   overflow-wrap:anywhere;
 }
 
-.workbench .floating-search .search-results { border:1px solid var(--ml-line); }
+.workbench .structure-dock[data-tab="layers"] .floating-search { flex:0 1 auto; }
+.workbench .structure-dock[data-tab="search"] .floating-search > :not(.search-results) { flex:none; }
+.workbench .floating-search > div:empty { display:none; }
 .workbench .floating-search .visible-relation-finder { margin:0; }
 
 /* 左栏 Tab 联动 */
 .workbench .structure-dock[data-tab="layers"] .dock-topics,
-.workbench .structure-dock[data-tab="layers"] .search-results,
 .workbench .structure-dock[data-tab="layers"] .visible-relation-finder { display:none; }
 
+.workbench .structure-dock[data-tab="topics"] .authoring-layer-dock,
 .workbench .structure-dock[data-tab="search"] .authoring-layer-dock,
 .workbench .structure-dock[data-tab="search"] .dock-topics,
 .workbench .structure-dock[data-tab="search"] .authored-route-actions,
 .workbench .structure-dock[data-tab="search"] .temporary-reveal { display:none; }
 
-.workbench .structure-dock[data-tab="topics"] .floating-search > * { display:none; }
-.workbench .structure-dock[data-tab="topics"] .floating-search > .dock-topics { display:flex; }
+.workbench .structure-dock[data-tab="topics"] .floating-search { display:none; }
+.workbench .structure-dock[data-tab="topics"] .dock-topics { padding:6px; overflow-y:auto; }
 
 /* ── 属性停靠区 ────────────────────────── */
 .workbench .properties-dock {

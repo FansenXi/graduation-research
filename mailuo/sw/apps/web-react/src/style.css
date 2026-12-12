@@ -492,11 +492,10 @@ button.primary:only-child,
 
 /* ── 画布：滚动定位条 / 提示横幅 ────────── */
 .search-results {
-  display:flex;
-  flex-direction:column;
-  gap:1px;
+  min-height:0;
   min-width:0;
-  overflow:hidden;
+  overflow:auto;
+  overscroll-behavior:contain;
   background:var(--ml-panel);
   border:1px solid var(--ml-line);
   border-radius:var(--ml-radius);
@@ -505,45 +504,30 @@ button.primary:only-child,
   padding:6px 8px;
   font-size:11px;
   color:var(--ml-text-muted);
-  border-bottom:1px solid var(--ml-line);
 }
+.search-results > :not(:first-child) { border-top:1px solid var(--ml-line); }
 .search-results button {
   display:block;
   width:100%;
-  min-height:0;
-  padding:5px 7px;
+  padding:7px 8px;
   text-align:left;
   color:var(--ml-text);
   background:transparent;
   border:0;
   border-radius:0;
   white-space:normal;
+  overflow-wrap:anywhere;
 }
 .search-results button:hover:not(:disabled) { background:var(--ml-panel-hover); }
+.search-results button:focus-visible { outline-offset:-2px; }
 .search-results button span,
 .search-results button small { display:block; }
-.search-results button small {
-  margin-top:2px;
-  font-size:11px;
-  color:var(--ml-text-muted);
-}
-.search-result-object > span {
-  display:block;
-  padding:5px 7px 1px;
-  font-size:11px;
-  color:var(--ml-text-muted);
-}
-.search-result-display {
-  display:flex;
-  align-items:center;
-  gap:6px;
-  padding:1px 4px;
-}
+.search-results button small { margin-top:3px; font-size:11px; color:var(--ml-text-muted); }
+.search-result-display { display:flex; align-items:stretch; }
+.search-result-display:has(button[aria-pressed="true"]) { background:var(--ml-accent-bg); }
 .search-result-display button { flex:1; min-width:0; }
-.search-result-display input[type="checkbox"] { margin-right:4px; }
-.search-results .search-result-display span,
-.search-results .search-result-display small { display:inline; }
-.floating-search .search-result-display input { width:auto; margin:0 6px; }
+.search-result-display label { display:grid; place-items:center; width:30px; cursor:pointer; }
+.search-result-display input[type="checkbox"] { width:auto; margin:0; }
 .search-results[hidden] { display:none !important; }
 
 /* ── 画布：搜索 / 定位结果 ─────────────── */
@@ -757,12 +741,17 @@ button.primary:only-child,
   max-width:100%;
   margin:0;
 }
-.authored-route-actions > span {
-  flex-basis:100%;
-  font-size:11px;
-  color:var(--ml-text-muted);
+.authored-route-actions > div { display:grid; gap:4px; width:100%; min-width:0; }
+.authored-route-actions .zoom-chip {
+  justify-content:flex-start;
+  text-align:left;
+  max-width:100%;
+  padding:5px 7px;
+  white-space:normal;
+  overflow-wrap:anywhere;
 }
-.authored-route-actions > div { display:flex; flex-wrap:wrap; gap:4px; min-width:0; }
+.authored-route-actions button span { color:var(--ml-accent); font-size:14px; }
+.authored-route-actions > div + div { margin-top:3px; }
 
 .object-summary {
   display:flex;
