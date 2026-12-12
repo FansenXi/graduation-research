@@ -4044,14 +4044,28 @@ function App(){
       <div inert={relationChoiceBusy||!!relationChoice.outcome?true:undefined}>
       {relationChoice.candidates.map(candidate=>{
         const type=relationTypes.find(item=>item.id===candidate.typeId);
+        const meanings=candidate.mailuoSemantics?.items;
+        const rows=meanings?.length?meanings.map(item=>({
+          relation:{id:candidate.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,fields:item.fields,roles:item.roles},
+          type:relationTypes.find(def=>def.id===item.relationTypeId),sources:item.sourceIds
+        })):[{relation:candidate,type,sources:[]}];
         const evidence=collectRelationEvidence(candidate,type,ws?.contexts??[]);
+        for(const row of rows){
+          for(const id of row.sources)evidence.sourceIds.add(id);
+          for(const id of collectRelationEvidence(row.relation,row.type,[]).sourceIds)evidence.sourceIds.add(id);
+        }
+        const name=relationName(candidate.id);
         for(const citation of workspaceCitations?.evidence?.citations.values()??[])if(citation.target.kind==='relation'&&citation.target.id===candidate.id)evidence.sourceIds.add(citation.locator.sourceId);
         const layers=relationLayers(candidate.id);
         return <div className="semantic-candidate" key={candidate.id}>
           <label><input type="radio" name="relation-reference" checked={relationChoice.selected===candidate.id} onChange={()=>setRelationChoice({...relationChoice,selected:candidate.id,bindings:{},error:undefined})}/>
-            {relationName(candidate.id)} · {type?.label??'未命名关系类型'}</label>
-          <p>{Object.entries(candidate.roles).map(([role,ids])=>`${roleLabel(role,type?.roles[role]?.label)}：${ids.map(id=>referenceRecordNames.get(id)??'找不到原记录').join('、')}`).join('；')}</p>
-          {typeof candidate.fields.description==='string'&&candidate.fields.description&&<p>{candidate.fields.description}</p>}
+            {rows.length>1?`${rows.length} 条语义`:[...new Set([name,type?.label].filter(Boolean))].join(' · ')}</label>
+          {rows.map(({relation,type:rowType},index)=><div className="candidate-meaning" key={index}>
+            {rows.length>1&&<strong>{rowType?.label??'未命名关系类型'}</strong>}
+            <p>{Object.entries(relation.roles).filter(([,ids])=>ids.length).map(([role,ids])=>
+              `${roleLabel(role,rowType?.roles[role]?.label)} ${ids.map(id=>referenceRecordNames.get(id)??'找不到原记录').join('、')}`).join('　')}</p>
+            {typeof relation.fields.description==='string'&&relation.fields.description&&<p>{relation.fields.description}</p>}
+          </div>)}
           {!!evidence.sourceIds.size&&<p>来源：{[...evidence.sourceIds].map(id=>referenceSourceNames.get(id)??'找不到原来源').join('、')}</p>}
           {!!layers.length&&<p>已有图层：{layers.join('、')}</p>}
           {relationChoice.selected===candidate.id&&!relationChoice.canvas&&Object.entries(candidate.roles).flatMap(([role,ids])=>ids.map((id,index)=>{
@@ -4364,7 +4378,7 @@ function App(){
         <div className="properties-head__identity">
           <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?'定义记录类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
           {mode==='explore'&&selectedRelation&&<span>{relationName(selectedRelation.id)} · 关系</span>}
-          {selectedRecord&&(mode==='explore'||mode!=='relation')&&<span>{selectionTitle||'未命名记录'} · {ws?.editor.schema.getRecordType(selectedRecord.typeId)?.label??'记录'}</span>}
+          {selectedRecord&&mode!=='relation'&&!(mode==='explore'&&selectedRelation)&&<span>{selectionTitle||'未命名记录'} · {ws?.editor.schema.getRecordType(selectedRecord.typeId)?.label??'记录'}</span>}
           {mode==='explore'&&!selectedRelation&&!selectedRecord&&authoringLayer&&<span>{authoringLayer.name} · 图层</span>}
         </div>
         <div className="properties-tabs" role="tablist" aria-label="属性视图">
