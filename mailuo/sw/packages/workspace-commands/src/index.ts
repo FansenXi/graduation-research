@@ -2,6 +2,7 @@ import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../..
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_STYLES_KEY,AUTHORED_DISPLAY_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,assertViewEditOperationOrder,inspectAuthoredStyles,isViewMoveOperation,planNodeDisplayMoves,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMoveConflict,type NodeDisplayMoveOp,type NodeDisplayMovePreview,type NodeDisplayMoveRelationSummary,type NodeDisplayMoveTransitionEffect,type ViewOp} from '../../view-engine/src/index.js';
+import {synchronizeSemanticViews} from './semantic-display-edits.js';
 import {replayPrefixForPlanning} from '../../view-engine/src/planning.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
@@ -841,6 +842,12 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
   }
   const viewOperations=operations.filter((op):op is ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation|ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation=>
     op.type==='view.edit'||op.type==='view.style.set'||op.type==='view.style.clear'||op.type==='view.style.rule.set'||op.type==='view.style.rule.remove');
+  const semanticIds=new Set(graphOperations.flatMap(op=>
+    op.type==='relation.semantic.upsert'||op.type==='relation.semantic.remove'?[op.relationId]:[]));
+  if(semanticIds.size){
+    if(viewOperations.length)throw Error('关系语义与图层显示将同步更新，请单独提交其他视图修改。');
+    synchronizeSemanticViews(input,workspace,before,after,semanticIds,changes);
+  }
   if(viewOperations.length){
     const implicit=views.length===0;
     const startingViews=workspaceStartingViews(views);

@@ -9,6 +9,8 @@ import {requireJsonValue} from '../dist/workspace-commands/src/versioned-batch.j
 import {CutPasteHistoryController} from '../dist/workspace-commands/src/cut-paste-history.js';
 import {decodeWorkspaceV3} from '../dist/package-io/src/index.js';
 import {inspectAuthoredDisplay,inspectAuthoredStyles,inspectAuthoredLayerSpaces,createAuthoredLayerWithDepth,createInitialAuthoredLayer,ensureAuthoredLayerSpaces,planAuthoredLayerRemoval,planNodeDisplayOffset,previewNodeDisplayMove,setAuthoredLayerSpace,ViewEditor} from '../dist/view-engine/src/index.js';
+import {synchronizeSemanticDisplay} from '../dist/view-engine/src/semantic-display.js';
+import {relationEndpointUniquenessKey} from '../dist/core-model/src/relation-semantics.js';
 import {IncrementalLayout} from '../dist/layout-engine/src/index.js';
 import {prepareVersionedWorkspaceBatch} from '../dist/workspace-commands/src/versioned-batch.js';
 import {previewNodeDeletionBatchV3,previewNodeDeletionV3,planRelationParticipantEdit,planInstanceImport,defaultNodeOperations,defaultRelationOperations} from '../dist/workspace-commands/src/index.js';
@@ -984,7 +986,10 @@ export class LocalProjectAuthority {
         if(!chosen||!matches.some(node=>node.id===chosen))throw Error('请选择每个参与者的具体显示');
         return {id:`branch:${randomUUID()}`,role,participantId,nodeDisplayId:chosen};
       }));
-      const display={id:`relation-display:${randomUUID()}`,relationId:relation.id,layerId:intent.layerId,branches};
+      if(relationEndpointUniquenessKey(relation)?.startsWith('["binary"')&&
+        config.relationDisplays.some(item=>item.layerId===intent.layerId&&item.relationId===relation.id))
+        throw Error('这条关系已显示在当前图层，请直接选择关系查看或添加语义。');
+      const display=synchronizeSemanticDisplay({id:`relation-display:${randomUUID()}`,relationId:relation.id,layerId:intent.layerId,branches},relation,relation);
       const action={kind:'edit',operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:{...config,relationDisplays:[...config.relationDisplays,display]}}]}]};
       await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
       const previewId=randomUUID();

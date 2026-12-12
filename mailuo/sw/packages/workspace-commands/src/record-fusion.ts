@@ -354,11 +354,11 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
       }
     }
     for(const d of affectedRelations){
-      if(!only(d,['id','relationId','layerId','branches'])||d.branches.some((b:Json)=>!only(b,['id','role','participantId','nodeDisplayId'])))block('branch-extension','关系显示或分支含未知扩展。',`${v.id}/${d.id}`);
+      if(!only(d,['id','relationId','layerId','branches'])||d.branches.some((b:Json)=>!only(b,['id','role','participantId','nodeDisplayId','semanticId'])))block('branch-extension','关系显示或分支含未知扩展。',`${v.id}/${d.id}`);
       const originalParticipants=new Map<string,string>(d.branches.map((b:Json)=>[b.id,b.participantId]));
       for(const b of d.branches){if(b.participantId===remove.id)b.participantId=keep.id;if(v.id===op.viewId&&b.nodeDisplayId===removedDisplay)b.nodeDisplayId=op.keepDisplayId;}
       const groups=new Map<string,Json[]>();
-      for(const b of d.branches){const key=JSON.stringify([b.role,b.participantId,b.nodeDisplayId]),list=groups.get(key)??[];list.push(b);groups.set(key,list);}
+      for(const b of d.branches){const key=JSON.stringify([b.semanticId,b.role,b.participantId,b.nodeDisplayId]),list=groups.get(key)??[];list.push(b);groups.set(key,list);}
       for(const group of groups.values())if(group.length>1&&group.some(b=>originalParticipants.get(b.id)===remove.id)&&group.some(b=>originalParticipants.get(b.id)===keep.id)){
         const choice=op.branchChoices.find(c=>c.viewId===v.id&&c.displayId===d.id&&c.role===group[0].role&&(c.nodeDisplayId===undefined||c.nodeDisplayId===group[0].nodeDisplayId)&&group.some(b=>b.id===c.keepBranchId));
         if(choice)usedChoices.add(choiceKey(choice));
