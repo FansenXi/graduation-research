@@ -217,6 +217,7 @@ function App(){
   useEffect(()=>()=>{manualLayoutPromptRef.current?.resolve(false);manualLayoutPromptRef.current=undefined;},[]);
   const checkpointTarget=useRef((()=>{const query=new URLSearchParams(location.search),sessionId=query.get('project-session');
     return sessionId&&query.has('checkpoint')?{sessionId,id:query.get('checkpoint')??''}:undefined;})());
+  const [semanticEditHost,setSemanticEditHost]=useState<HTMLSpanElement|null>(null);
   const [saveHost,setSaveHost]=useState<HTMLSpanElement|null>(null);
   const [hierarchyOpen,setHierarchyOpen]=useState(()=>window.innerWidth>=800);
   const [dockTab,setDockTab]=useState<'layers'|'search'|'topics'>('layers');
@@ -3033,13 +3034,14 @@ function App(){
       }),renderer:'3d' as const,zoom,
     };
   }
-  function relationDetails(relation:RelationEntity){
+  const semanticInspector=mode==='explore'&&!layerEditorOpen&&selectedRelation?.mailuoSemantics?.items.length&&directPair(selectedRelation);
+  function relationDetails(relation:RelationEntity,editHost?:HTMLSpanElement|null){
     if(!ws||!snapshot)return null;
     const canEdit=!projectReadOnly&&!reveal&&layerWorkspaceMode==='edit'&&!stylePanelOpen&&!nodeStyleOpen&&!savingRelation;
     const citations=[...(workspaceCitations?.evidence?.citations.values()??[])].flatMap(c=>
       c.target.kind==='relation'&&c.target.id===relation.id?[{sourceId:c.locator.sourceId,
         semanticId:'semanticId' in c.target&&typeof c.target.semanticId==='string'?c.target.semanticId:undefined}]:[]);
-    return <SemanticDetails key={'semantics:'+relation.id} relation={relation} type={relationTypes.find(type=>type.id===relation.typeId)}
+    return <SemanticDetails editHost={editHost} key={'semantics:'+relation.id} relation={relation} type={relationTypes.find(type=>type.id===relation.typeId)}
       types={relationTypes} snapshot={snapshot} contexts={ws.contexts??[]} presentation={ws.presentation} citations={citations}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} sourceName={id=>referenceSourceNames.get(id)??'找不到原来源'}
       roleName={role=>canvasRoleName(relation.id,role)} onFocus={focusContextRecord}
@@ -4381,10 +4383,10 @@ function App(){
           {selectedRecord&&mode!=='relation'&&!(mode==='explore'&&selectedRelation)&&<span>{selectionTitle||'未命名记录'} · {ws?.editor.schema.getRecordType(selectedRecord.typeId)?.label??'记录'}</span>}
           {mode==='explore'&&!selectedRelation&&!selectedRecord&&authoringLayer&&<span>{authoringLayer.name} · 图层</span>}
         </div>
-        <div className="properties-tabs" role="tablist" aria-label="属性视图">
+        {semanticInspector?<span ref={setSemanticEditHost}/>:<div className="properties-tabs" role="tablist" aria-label="属性视图">
           <button type="button" role="tab" aria-selected={mode==='explore'&&!layerEditorOpen} onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>查看</button>
           <button type="button" role="tab" aria-selected={mode!=='explore'||layerEditorOpen} disabled={!layerEditorOpen&&!selectedRecord&&!selectedRelation} onClick={()=>{if(layerEditorOpen)return;if(selectedRelation){showRelation(selectedRelation.id);changeMode('relation');}else editSelected();}}>编辑</button>
-        </div>
+        </div>}
         {((mode!=='explore')||layerEditorOpen)&&<button type="button" className="popup-close" aria-label="关闭编辑面板" onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>×</button>}
       </header>
       {mode==='explore'&&!layerEditorOpen&&<>
@@ -4421,7 +4423,7 @@ function App(){
           <p role="status">{Object.values(selectedRelation.roles).some(ids=>ids.length>0)?'部分关系：当前没有可见分支。':'当前关系没有参与者和可见分支。'}{Object.entries(selectedRelation.roles).flatMap(([role,ids])=>ids.map(id=>`${nameOfRole(selectedRelation.id,role)}：${referenceRecordNames.get(id)??'找不到原记录'}`)).join('、')}。可在图层编辑器管理此处显示，或引用已有关系。</p>
           <dl><div><dt>图层</dt><dd>{layerName(selectedUnboundDisplay.layerId)}</dd></div><div><dt>显示 ID</dt><dd>{selectedUnboundDisplay.id}</dd></div></dl>
         </section>}
-        {relationDetails(selectedRelation)}
+        {relationDetails(selectedRelation,semanticEditHost)}
         {!projectReadOnly&&!reveal&&layerWorkspaceMode!=='preview'&&<div className="relation-edit-actions">
           {activeLine&&!isGrouped(selectedRelation.id)&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen||mode!=='explore'||layerEditorOpen}
             onClick={()=>setStylePanelOpen(true)}>编辑线条样式</button>}

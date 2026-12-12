@@ -57,3 +57,6 @@
 .semantic-candidate:has(input:checked) { border-color:var(--ml-accent); }
 .semantic-candidate label { font-weight:600; color:var(--ml-text); }
 .semantic-candidate p { color:var(--ml-text-muted); }
+
+.properties-head .semantic-header-action { min-height:27px; padding:2px 9px; font-size:12px; }
+.properties-head select.semantic-header-action { cursor:pointer; width:80px; color:var(--ml-text); }

@@ -1,3 +1,5 @@
+import {useState} from 'react';
+import {createPortal} from 'react-dom';
 import type {SemanticDraft} from './SemanticEditor';
 import {directPair} from './relation-semantic-form';
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
@@ -89,36 +91,60 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
 
 type DetailsProps=Parameters<typeof RelationDetails>[0];
 
-export function SemanticDetails({types,edit,citations,...props}:DetailsProps & {
+export function SemanticDetails({types,edit,editHost,citations,...props}:DetailsProps & {
+  editHost?:HTMLElement|null;
   types:RelationTypeDefinition[];
   edit?:(draft:SemanticDraft)=>void;
   citations:{sourceId:string;semanticId?:string}[];
 }){
   const {relation,recordName,sourceName,contexts}=props;
   const items=relation.mailuoSemantics?.items;
+  // Expansion belongs to this relation inspector. Opening a modal must not switch editor modes.
+  const [expanded,setExpanded]=useState<Set<string>>(()=>new Set());
   const writable=edit&&directPair(relation);
   const add=writable&&<button type="button" className="primary" onClick={()=>edit!({relation})}>添加语义</button>;
   if(!items?.length)return <>
     <RelationDetails {...props} extraSources={citations.map(c=>c.sourceId)}/>
     {add&&<div className="semantic-add">{add}</div>}
   </>;
+  const opened=items.filter(item=>items.length===1||expanded.has(item.id));
+  const labels=items.map(item=>{
+    const type=types.find(t=>t.id===item.relationTypeId);
+    const entity={id:relation.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields};
+    const label=describeType(entity,type),alias=item.fields.alias;
+    const title=typeof alias==='string'&&alias&&alias!==label?label+' · '+alias:label;
+    const roles=Object.entries(item.roles).filter(([,ids])=>ids.length).map(([key,ids])=>
+      roleLabel(key,type?.roles[key]?.label)+' '+ids.map(recordName).join('、')).join('　');
+    return {item,type,entity,title,roles};
+  });
   // Context evidence with no assertion identity is shared. Never attribute it to every item.
   const shared=collectRelationEvidence({...relation,fields:{}},undefined,contexts);
   for(const citation of citations)if(!citation.semanticId||!items.some(item=>item.id===citation.semanticId))shared.sourceIds.add(citation.sourceId);
   return <section className="semantic-list" aria-label="关系语义">
+    {editHost&&writable&&createPortal(opened.length===1?
+      <button type="button" className="semantic-header-action" onClick={()=>edit!({relation,item:opened[0]})}>编辑</button>:
+      <select className="semantic-header-action" aria-label="选择要编辑的语义" value="" onChange={event=>{
+        const item=items.find(option=>option.id===event.target.value);
+        if(item)edit!({relation,item});
+      }}>
+        <option value="" disabled>编辑…</option>
+        {labels.map(({item,title,roles},i)=><option key={item.id} value={item.id}>{i+1}. {title} · {roles}</option>)}
+      </select>,editHost)}
     <h2>{[...new Set(items.flatMap(item=>Object.values(item.roles).flat()))].map(recordName).join(' · ')}</h2>
     <header><strong>{items.length} 条语义</strong>{add}</header>
-    {items.map(item=>{
-      const type=types.find(t=>t.id===item.relationTypeId);
-      const entity={id:relation.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields};
+    {labels.map(({item,type,entity,title,roles})=>{
       const sources=new Set(item.sourceIds);
       for(const citation of citations)if(citation.semanticId===item.id)sources.add(citation.sourceId);
-      const label=describeType(entity,type);
-      const alias=item.fields.alias;
-      return <details key={item.id} open={items.length===1?true:undefined}>
-        <summary><span>{label}{typeof alias==='string'&&alias&&alias!==label?' · '+alias:''}</span>
-          <small>{Object.entries(item.roles).filter(([,ids])=>ids.length).map(([key,ids])=>
-            roleLabel(key,type?.roles[key]?.label)+' '+ids.map(recordName).join('、')).join('　')}</small></summary>
+      return <details key={item.id} open={items.length===1?true:undefined} onToggle={event=>{
+        const open=event.currentTarget.open;
+        setExpanded(previous=>{
+          if(previous.has(item.id)===open)return previous;
+          const next=new Set(previous);
+          if(open)next.add(item.id);else next.delete(item.id);
+          return next;
+        });
+      }}>
+        <summary><span>{title}</span><small>{roles}</small></summary>
         <RelationDetails {...props} relation={entity} contexts={[]} type={type} roleName={undefined} onEdit={undefined}
           extraSources={[...sources]} compact/>
         {writable&&<div className="semantic-actions">
