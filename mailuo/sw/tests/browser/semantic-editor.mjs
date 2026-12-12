@@ -1,7 +1,8 @@
 // Run after npm run build:project. Set MAILUO_EDGE to a Chromium executable if Edge is unavailable.
-// MAILUO_BROWSER_EVIDENCE optionally saves screenshots outside the disposable server session.
+// Pass --compact to test 1024x768 instead of 1440x900.
+// MAILUO_BROWSER_EVIDENCE optionally saves screenshots and a demo project outside the disposable server session.
 import assert from 'node:assert/strict';
-import {readFile,mkdtemp,rm,mkdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdtemp,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -36,7 +37,7 @@ async function seed() {
 }
 
 async function importFixture(page) {
-  await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({name:'双重关系.json',mimeType:'application/json',buffer:await seed()});
+  await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({name:'多语义示例.json',mimeType:'application/json',buffer:await seed()});
   const confirm=page.getByRole('dialog',{name:'导入工作区副本'});
   await button(confirm,'导入副本').click();
   await button(page,'下载副本').waitFor();
@@ -53,12 +54,22 @@ async function inspect(page) {
   return panel;
 }
 
+async function reopen(page,url,bytes){
+  await page.goto(url);
+  await page.locator('input[type=file][accept*=".mlproj"]').setInputFiles({name:'示例.mlproj',mimeType:'application/zip',buffer:bytes});
+  await button(page,'下载副本').waitFor();
+}
 
-async function snapshot(page,alias) {
+async function download(page) {
   const downloading=page.waitForEvent('download');
   await button(page,'下载副本').click();
   const bytes=await readFile(await (await downloading).path());
   if(await button(page,'关闭项目文件').isVisible())await button(page,'关闭项目文件').click();
+  return bytes;
+}
+
+async function snapshot(page,alias){
+  const bytes=await download(page);
   const {workspace}=await decodeProject(bytes);
   const [relation]=workspace.relations;
   assert.equal(workspace.relations.length,1);
@@ -136,7 +147,8 @@ try{
   browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
     ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
   const errors=[];
-  page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'});
+  const viewport=process.argv.includes('--compact')?{width:1024,height:768}:{width:1440,height:900};
+  page=await browser.newPage({viewport,locale:'zh-CN',reducedMotion:'reduce'});
   page.on('pageerror',error=>errors.push(error.message));
   page.setDefaultTimeout(12000);
 
@@ -153,7 +165,7 @@ try{
   await capture(page,'01-add');
   await save(add);
   const teaching=await teachingDetails(panel);
-  await teaching.getByText('初次授课',{exact:true}).waitFor();
+  await teaching.locator('summary',{hasText:'初次授课'}).waitFor();
   const badge=page.locator('button[data-semantic-count="2"]:visible').first();
   await badge.hover();
   const tooltip=page.getByRole('tooltip').filter({hasText:'通信'}).filter({hasText:'师生'});
@@ -173,12 +185,10 @@ try{
   await page.locator('.toast',{hasText:'已重做'}).waitFor();
   const bytes=await snapshot(page,'再次授课');
 
-  await page.goto(url);
-  await page.locator('input[type=file][accept*=".mlproj"]').setInputFiles({name:'保存.mlproj',mimeType:'application/zip',buffer:bytes});
-  await button(page,'下载副本').waitFor();
+  await reopen(page,url,bytes);
   await badge.click();
   const reopened=await teachingDetails(panel);
-  await reopened.getByText('再次授课',{exact:true}).waitFor();
+  await reopened.locator('summary',{hasText:'再次授课'}).waitFor();
   await button(reopened,'移除语义').click();
   await button(page,'确认移除').click();
   await reopened.waitFor({state:'hidden'});
@@ -190,12 +200,55 @@ try{
   await page.locator('.toast',{hasText:'已重做'}).waitFor();
   await snapshot(page);
   await connectPair(page);
-  await fillTeaching(add,'连线补充');
+  await fillTeaching(add,'讲授天文学');
   await save(add);
   await badge.waitFor();
-  await snapshot(page,'连线补充');
+  await snapshot(page,'讲授天文学');
+  await button(panel,'添加语义').click();
+  await add.getByLabel('语义类型').selectOption({label:'＋ 新建关系类型'});
+  await button(add,'保存语义').click();
+  await add.getByRole('alert').filter({hasText:'类型名称'}).waitFor();
+  await add.getByLabel('类型名称').fill('共同研究');
+  await add.getByLabel('起点角色').fill('提议人');
+  await add.getByLabel('终点角色').fill('协作者');
+  await add.getByLabel('说明').fill('共同整理笔记');
+  await add.getByLabel('来源',{exact:true}).selectOption('source:letter');
+  await capture(page,'04-new-type');
+  await save(add);
+  await panel.locator('summary',{hasText:'共同研究'}).waitFor();
+  await page.locator('button[data-semantic-count="3"]:visible').first().waitFor();
+  const demo=await download(page);
+  const {workspace:extended}=await decodeProject(demo);
+  const created=extended.schema.relationTypes.find(type=>type.label==='共同研究');
+  assert.ok(created);
+  assert.equal(extended.relations.length,1);
+  const added=extended.relations[0].mailuoSemantics.items;
+  assert.equal(added.length,3);
+  const quick=added.find(item=>item.relationTypeId===created.id);
+  assert.equal(quick.fields.description,'共同整理笔记');
+  assert.equal(quick.fields.source_id,'source:letter');
+  assert.equal(created.roles.source.label,'提议人');
+  assert.equal(created.roles.target.label,'协作者');
+  for(const display of extended.views[0].authoredDisplay.relationDisplays){
+    assert.equal(display.branches.filter(branch=>branch.semanticId===quick.id).length,2);
+  }
+  await button(page,'撤销').click();
+  await page.locator('.toast',{hasText:'已撤销'}).waitFor();
+  await badge.waitFor();
+  const restored=await decodeProject(await snapshot(page,'讲授天文学'));
+  assert.equal(restored.workspace.schema.relationTypes.some(type=>type.id===created.id),false);
+  await reopen(page,url,demo);
+  const triple=page.locator('button[data-semantic-count="3"]:visible').first();
+  await triple.click();
+  await panel.locator('summary',{hasText:'共同研究'}).click();
+  await panel.getByText('共同整理笔记',{exact:true}).waitFor();
+  await triple.hover();
+  await page.getByRole('tooltip').filter({hasText:'共同研究'}).waitFor();
+  await capture(page,'05-three-meanings');
   assert.deepEqual(errors,[]);
-  console.log('PASS semantic editor: add, edit, undo, redo, export, reopen, remove, undo and link existing pair across two layers');
+  if(process.env.MAILUO_BROWSER_EVIDENCE)
+    await writeFile(join(process.env.MAILUO_BROWSER_EVIDENCE,'semantic-demo.mlproj'),demo);
+  console.log('PASS semantic editor: add, edit, undo, redo, export, reopen, remove, undo, link existing pair and create type atomically across two layers');
 } catch(error) {
   if(page)await capture(page,'failure');
   console.error(await page?.locator('body').innerText());
