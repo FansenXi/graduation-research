@@ -102,8 +102,8 @@ type VisitFrame={
   revealedLayerId?:string;sourceDisplayId?:string;dock?:ReadingDock;focusContextRenderIds?:ReadonlySet<string>;
 };
 // Only an authored route may draw a predecessor or trigger a reciprocal wheel return.
-type LayerVisit=VisitFrame&{landingDisplayId:string}&(
-  {kind:'route';direction:'enter'|'exit'}|{kind:'lookup'|'inspect'}
+type LayerVisit=VisitFrame&(
+  {kind:'route';direction:'enter'|'exit';landingDisplayId:string}|{kind:'lookup'|'inspect'}
 );
 const LAYER_ZOOM_STEP=1.45;
 type LayerCamera={mode:'3d';state:SpatialCameraSnapshot};
@@ -2186,7 +2186,8 @@ function App(){
       if(layerWorkspaceMode==='preview'&&authoredConfig){
         if(pendingLayerFocus.current||pendingLayerReturn.current)return;
         const target=lead&&authoredConfig.nodeDisplays.find(node=>node.id===lead.nodeDisplayId&&node.entityId===lead.recordId);
-        if(lead&&(!target||!inspectReadingDisplay(target,fromSearch)))return;
+        if(lead&&!target)return;
+        if(!inspectReadingDisplay(target,fromSearch))return;
       }
       canvasSelectionRef.current=next;setCanvasSelection(next);
       setSearchPicked(prior=>fromSearch&&renderId?(additive?(next.some(item=>item.renderId===renderId)?[...new Set([...prior,renderId])]:prior.filter(item=>item!==renderId)):[renderId]):[]);
@@ -2660,14 +2661,16 @@ function App(){
     setPendingSearchEnter(undefined);
     setLayerVisits(previous=>[...previous.filter(item=>item.viewScope===visit.viewScope),visit]);
   }
-  function inspectReadingDisplay(node:AuthoredViewNodeDisplay,fromSearch:boolean){
+  function inspectReadingDisplay(node:AuthoredViewNodeDisplay|undefined,fromSearch:boolean){
     const spatial=spatialControls.current;
     if(!viewScopeId||previewReading?.viewScope!==viewScopeId||!canTravelLayer('reading-selection')||
       !spatialReady||!spatial||spatialProjectionPending)return false;
-    if(readingSelectedDisplay&&readingSelectedDisplay.id!==node.id){
+    // Deselecting also leaves a subject. Save that view once, never an empty canvas.
+    if(readingSelectedDisplay&&readingSelectedDisplay.id!==node?.id){
       const frame=visitFrame(viewScopeId,{mode:'3d',state:spatial.snapshot().camera},fromSearch);
-      rememberVisit({...frame,kind:fromSearch?'lookup':'inspect',landingDisplayId:node.id});
+      rememberVisit({...frame,kind:fromSearch?'lookup':'inspect'});
     }else lookupOrigin.current=undefined;
+    if(!node){setFocusContextRenderIds(undefined);return true;}
     focusLayerForTarget(node.layerId);
     if(fromSearch&&previewReading.scope==='all')spatial.fitMacro();
     return true;
