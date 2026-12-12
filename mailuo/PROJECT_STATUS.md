@@ -1,5 +1,7 @@
 # 脉络本地状态
 
+**2026-12-12 第二轮交互候选**　[五项复验](INTERACTION_ACCEPTANCE.md)的产品提交为 `aa45a9c`，本地分支 `feature/interaction-followup`。角色方向、语义编辑和滚轮返回已用双尺寸点击验证。临时图层和副本下载分开显示会话状态与项目状态。独立发布验收仍待进行。
+
 **2026-12-12 桌面交互候选**　[交互复验](INTERACTION_ACCEPTANCE.md)已在 `feature/interaction-acceptance` 完成。两种窗口下共十条流程通过。保留历史跨层分支样式诊断，未修改案例、正式运行版和独立验收结论。
 
 **2026-12-12**　[多语义关系候选](SEMANTIC_EDITOR_REPORT.md)已在独立分支 `feature/semantic-editor` 完成构建和双层示例的浏览器验证。未合入开发主线，未切换运行版。第一版 A 的独立验收状态不变。

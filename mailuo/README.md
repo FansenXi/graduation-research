@@ -1,5 +1,9 @@
 # 脉络项目文档入口
 
+## 2026-12-12 第二轮交互复验
+
+[逐项复现、修改和回退](INTERACTION_ACCEPTANCE.md)现已包括默认角色、就地编辑、返回视点、临时图层和副本状态。当前候选为本地 `feature/interaction-followup`。下一节对应第一轮基线，正式运行版未切换。
+
 ## 2026-12-12 桌面交互复验
 
 [五条路线、复验结果和回退](INTERACTION_ACCEPTANCE.md)记录了本地分支 `feature/interaction-acceptance` 的实际点击证据、已知限制和下一轮优先项。[验收脚本](sw/tests/browser/journeys/)从首页进入，覆盖探索、跨层阅读和编辑后重开。未切换正式运行版。
