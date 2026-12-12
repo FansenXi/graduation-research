@@ -78,6 +78,7 @@ export async function run({page,step,button,openProject,dir,width}) {
   });
   await step('一次撤销移除，核对交换后的角色',async()=>{
     await button('撤销').click();
+    await page.getByRole('status').filter({hasText:'已撤销'}).waitFor();
     await badge(3).waitFor();
     await checkTeaching(revised,'叶宁','陈冬');
   });
@@ -100,6 +101,7 @@ export async function run({page,step,button,openProject,dir,width}) {
     if(await button('关闭项目文件').isVisible())await button('关闭项目文件').click();
   });
   await step('重开后重新选择关系，核对角色、简述和来源',async()=>{
+    assert.equal(await page.getByRole('status').filter({hasText:'已撤销'}).isVisible(),false,'上一个项目的成功提示仍在显示');
     assert.equal(await panel.isVisible(),false,'重开后仍显示上个项目的选中关系');
     await badge(3).click();
     await checkTeaching(revised,'叶宁','陈冬');
