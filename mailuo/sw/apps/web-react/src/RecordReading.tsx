@@ -35,11 +35,11 @@ function Excerpt({as:Tag,value,label,lines}:{as:'h2'|'p';value:string;label:stri
   </div>;
 }
 
-export function RecordReading({record,type,snapshot,labelField,dateField,title,displayId,layer,visibility,recordName,sourceName,navigation,onBack,onEdit}:{
-  record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
+export function RecordReading({hidden,record,type,snapshot,labelField,dateField,title,displayId,layer,visibility,recordName,sourceName,navigation,tools,history,onBack,onEdit}:{
+  hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
-  navigation?:ReactNode;onBack?:()=>void;onEdit?:()=>void;
+  navigation?:ReactNode;tools?:ReactNode;history?:ReactNode;onBack?:()=>void;onEdit?:()=>void;
 }){
   const reader=useRef<HTMLElement>(null);
   const identity=JSON.stringify([record.id,displayId]);
@@ -78,9 +78,9 @@ export function RecordReading({record,type,snapshot,labelField,dateField,title,d
   const category=[...new Set([type?.label||'记录',layer,visibility].filter(Boolean))].join(' · ');
   const summaryLabel=summary?.field.label?.trim()||summary?.field.id;
   const showLabel=summaryLabel&&!(summary?.field.id==='description'&&['说明','简介','描述','description'].includes(summaryLabel));
-  return <section className="record-reading" aria-label="记录内容" ref={reader}>
-    {onBack&&<button type="button" className="record-return" onClick={onBack}>
-      <span aria-hidden="true">←</span>返回上一视点</button>}
+  return <section className="record-reading" hidden={hidden} aria-label="记录内容" ref={reader}>
+    {onBack&&<div className="record-history"><button type="button" className="record-return" onClick={onBack}>
+      <span aria-hidden="true">←</span>返回上一视点</button>{history}</div>}
     <div key={identity} className="record-identity">
       <div className="record-heading">
         <Excerpt as="h2" lines={2} label="名称" value={title}/>
@@ -95,6 +95,7 @@ export function RecordReading({record,type,snapshot,labelField,dateField,title,d
         <Excerpt as="p" lines={4} label="全文" value={summary.value}/>
       </div>}
     </div>
+    {tools}
     {navigation}
     {fields.filter(entry=>entry!==date&&entry!==summary).map(({field,value})=><div className="record-reading__field" key={field.id}>
       <h3>{field.label?.trim()||field.id}</h3><p>{value}</p>
