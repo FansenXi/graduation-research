@@ -95,8 +95,16 @@ function editFailureMessage(error:unknown,fallback:string):string{return error i
 type Point={x:number;y:number};
 type CanvasDragSession={start:Point;nodeDisplayIds:string[];renderIds:string[];baseByDisplay:Map<string,Point>;baseByRender:Map<string,Point>;
   workspaceToken:string;delta:Point};
-type LayerVisit={viewScope:string;recordId:string;renderId?:string;layerId:string;direction:'enter'|'exit';selection:CanvasSelectionItem[];searchPicked:string[];camera:
-  {mode:'3d';state:SpatialCameraSnapshot};readingScope?:ReadingScope;wholeEditingLayerId?:string;revealedLayerId?:string;sourceDisplayId?:string;landingDisplayId?:string};
+type ReadingDock={search:string;dockTab:'layers'|'search'|'topics'};
+type VisitFrame={
+  viewScope:string;recordId:string;renderId?:string;layerId:string;selection:CanvasSelectionItem[];
+  searchPicked:string[];camera:LayerCamera;readingScope?:ReadingScope;wholeEditingLayerId?:string;
+  revealedLayerId?:string;sourceDisplayId?:string;dock?:ReadingDock;focusContextRenderIds?:ReadonlySet<string>;
+};
+// Only an authored route may draw a predecessor or trigger a reciprocal wheel return.
+type LayerVisit=VisitFrame&{landingDisplayId:string}&(
+  {kind:'route';direction:'enter'|'exit'}|{kind:'lookup'|'inspect'}
+);
 const LAYER_ZOOM_STEP=1.45;
 type LayerCamera={mode:'3d';state:SpatialCameraSnapshot};
 type ContextVisit={sectionId:string;recordId:string;scope?:string;renderId?:string;selection?:CanvasSelectionItem[];camera?:SpatialCameraSnapshot};
@@ -224,7 +232,7 @@ function App(){
   const [semanticEditHost,setSemanticEditHost]=useState<HTMLSpanElement|null>(null);
   const [saveHost,setSaveHost]=useState<HTMLSpanElement|null>(null);
   const [hierarchyOpen,setHierarchyOpen]=useState(()=>window.innerWidth>=800);
-  const [dockTab,setDockTab]=useState<'layers'|'search'|'topics'>('layers');
+  const [dockTab,setDockTab]=useState<ReadingDock['dockTab']>('layers');
   const liveInputs=useRef(new LiveInputCoordinator());
   const [liveInputRevision,setLiveInputRevision]=useState(0);
   const [startPage,setStartPage]=useState(()=>showWorkspaceStart());
@@ -406,7 +414,7 @@ function App(){
   // complete, with no edge until a concrete display is selected.
   const [previewReading,setPreviewReading]=useState<{viewScope:string;layerId?:string;scope:ReadingScope}>();
   // One edit viewpoint recorded when the preview opens; leaving the preview restores exactly it.
-  const previewEditSnapshot=useRef<{authoringLayerId:string;selected:string;selectedNodeRenderId?:string;
+  const previewEditSnapshot=useRef<{dock:ReadingDock;authoringLayerId:string;selected:string;selectedNodeRenderId?:string;
     canvasSelection:CanvasSelectionItem[];searchPicked:string[];editingReveal?:{viewScope:string;layerId:string};
     routeReveal?:{viewScope:string;layerId:string};layerVisits:LayerVisit[];focusContextRenderIds?:ReadonlySet<string>;
     camera?:LayerCamera;zoom:number}|undefined>(undefined);
@@ -1021,6 +1029,7 @@ function App(){
     liveQueue.current=liveInputs.current.schedule(input,execute,report).catch(report).finally(()=>setLivePending(count=>count-1));
   }
   const [search,setSearch]=useState('');
+  const lookupOrigin=useRef<{viewScope:string;renderId?:string;dock:ReadingDock}|undefined>(undefined);
   const [message,publishMessage]=useState<{workspace:string;text:string;transient:boolean}>();
   const setNotice=useCallback((text:string,kind:'confirmation'|'persistent'='persistent')=>{
     publishMessage(text?{workspace:cacheKeyRef.current,text,transient:kind==='confirmation'}:undefined);
@@ -1112,6 +1121,8 @@ function App(){
   const viewScopeId=ws?JSON.stringify([workspaceCacheKey,projectSessionId,ws.id,ws.view.id]):undefined;
   useEffect(()=>{
     if(!previewReading||previewReading.viewScope===viewScopeId)return;
+    lookupOrigin.current=undefined;
+    setPendingSearchEnter(undefined);
     previewEditSnapshot.current=undefined;
     pendingLayerFocus.current=undefined;
     pendingLayerReturn.current=undefined;
@@ -1245,7 +1256,7 @@ function App(){
     const context=readingContextOf(planPreviewReading({config:authoredConfig,viewId:ws.view.id,scope:'all',
       selectedDisplayId:readingSelectedDisplay.id,routes:readingRoutes}));
     const visit=layerVisits.at(-1);
-    return context&&visit?.viewScope===viewScopeId&&visit?.landingDisplayId===readingSelectedDisplay.id?{...context,previousRenderId:visit.renderId}:context;
+    return context&&visit?.kind==='route'&&visit.viewScope===viewScopeId&&visit.landingDisplayId===readingSelectedDisplay.id?{...context,previousRenderId:visit.renderId}:context;
   },[layerWorkspaceMode,authoredConfig,ws,readingSelectedDisplay,selectedRelationId,canvasSelection,canvasLinkMode,canvasMoveMode,canvasCreateMode,readingRoutes,layerVisits,viewScopeId]);
   const authoredSessionLayers=previewReadingPlan?.revealLayerIds??selectedHiddenLayers;
   const scopedDisplays=layerWorkspaceMode==='edit'?editNodeDisplayIdsByLayer:previewReadingPlan?.displaysByLayer;
@@ -1260,7 +1271,7 @@ function App(){
   const readingContext:ReadingContext|undefined=useMemo(()=>{
     const context=readingContextOf(previewReadingPlan);
     const visit=layerVisits.at(-1);
-    if(context&&visit?.viewScope===viewScopeId&&visit?.landingDisplayId===previewReadingPlan?.subjectDisplayId)
+    if(context&&visit?.kind==='route'&&visit.viewScope===viewScopeId&&visit.landingDisplayId===previewReadingPlan?.subjectDisplayId)
       return {...context,previousRenderId:visit?.renderId};
     return context;
   },[previewReadingPlan,layerVisits,viewScopeId]);
@@ -1666,7 +1677,7 @@ function App(){
     }
     const unchecking=additive&&layerWorkspaceMode==='edit'&&!canvasLinkMode&&!pickingRelationRole&&
       canvasSelectionRef.current.some(item=>item.renderId===renderId);
-    if(!unchecking)focusLayerForTarget(layer.id);
+    if(!unchecking&&layerWorkspaceMode!=='preview')focusLayerForTarget(layer.id);
     selectCanvasRecord(record.id,renderId,additive,{discardPosition:true,afterLive:true,discardLiterature:true,fromSearch:true});
     if(unchecking&&viewScopeId){
       const lead=canvasSelectionRef.current.at(-1);
@@ -2171,9 +2182,14 @@ function App(){
       const configuredDisplay=renderId&&ws?authoredConfig?.nodeDisplays.find(node=>JSON.stringify(['node-display',ws.view.id,node.id])===renderId&&node.entityId===id):undefined;
       const next=updateCanvasSelection(previous,id?{recordId:id,...(renderId?{renderId}:{}),
         ...(selectedDisplay&&'nodeDisplayId' in selectedDisplay?{nodeDisplayId:selectedDisplay.nodeDisplayId}:configuredDisplay?{nodeDisplayId:configuredDisplay.id}:{})}:null,additive?'toggle':'replace');
+      const lead=next.at(-1),leadId=lead?.recordId??null,leadRenderId=lead?.renderId;
+      if(layerWorkspaceMode==='preview'&&authoredConfig){
+        if(pendingLayerFocus.current||pendingLayerReturn.current)return;
+        const target=lead&&authoredConfig.nodeDisplays.find(node=>node.id===lead.nodeDisplayId&&node.entityId===lead.recordId);
+        if(lead&&(!target||!inspectReadingDisplay(target,fromSearch)))return;
+      }
       canvasSelectionRef.current=next;setCanvasSelection(next);
       setSearchPicked(prior=>fromSearch&&renderId?(additive?(next.some(item=>item.renderId===renderId)?[...new Set([...prior,renderId])]:prior.filter(item=>item!==renderId)):[renderId]):[]);
-      const lead=next.at(-1),leadId=lead?.recordId??null,leadRenderId=lead?.renderId;
       const display=leadRenderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===leadRenderId):undefined;
       latestNodeDisplay.current=display&&'nodeDisplayId' in display?display.nodeDisplayId:undefined;
       clearRelationSelection();
@@ -2623,15 +2639,44 @@ function App(){
     setFocusContextRenderIds(undefined);
     setRouteReveal(undefined);
     enterPreviewReadingLayer(layerId);
-    // A non-route layer switch (search / layer dock) ends the current route, so an earlier
-    // enter-visit can never be replayed from an unrelated layer.
-    setLayerVisits(previous=>previous.filter(visit=>visit.viewScope!==viewScopeId));
+    if(layerWorkspaceMode!=='preview')setLayerVisits(previous=>previous.filter(visit=>visit.viewScope!==viewScopeId));
+  }
+  // Save the dock before typing changes its tab or query. Typing alone never adds history.
+  function rememberLookupOrigin(){
+    if(layerWorkspaceMode!=='preview'||!viewScopeId)return;
+    const origin=lookupOrigin.current;
+    if(origin?.viewScope===viewScopeId&&origin.renderId===selectedNodeRenderId)return;
+    lookupOrigin.current={viewScope:viewScopeId,renderId:selectedNodeRenderId,dock:{search,dockTab}};
+  }
+  function visitFrame(viewScope:string,camera:LayerCamera,fromSearch=false):VisitFrame{
+    const origin=lookupOrigin.current;
+    const dock=fromSearch&&origin?.viewScope===viewScope&&origin.renderId===selectedNodeRenderId?origin.dock:{search,dockTab};
+    return {viewScope,recordId:selected,renderId:selectedNodeRenderId,layerId:authoringLayer?.id??'',camera,
+      selection:canvasSelectionRef.current,searchPicked,wholeEditingLayerId,readingScope:previewReading?.scope,revealedLayerId:revealedRouteLayer,
+      sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,...(layerWorkspaceMode==='preview'?{dock,focusContextRenderIds}:{})};
+  }
+  function rememberVisit(visit:LayerVisit){
+    lookupOrigin.current=undefined;
+    setPendingSearchEnter(undefined);
+    setLayerVisits(previous=>[...previous.filter(item=>item.viewScope===visit.viewScope),visit]);
+  }
+  function inspectReadingDisplay(node:AuthoredViewNodeDisplay,fromSearch:boolean){
+    const spatial=spatialControls.current;
+    if(!viewScopeId||previewReading?.viewScope!==viewScopeId||!canTravelLayer('reading-selection')||
+      !spatialReady||!spatial||spatialProjectionPending)return false;
+    if(readingSelectedDisplay&&readingSelectedDisplay.id!==node.id){
+      const frame=visitFrame(viewScopeId,{mode:'3d',state:spatial.snapshot().camera},fromSearch);
+      rememberVisit({...frame,kind:fromSearch?'lookup':'inspect',landingDisplayId:node.id});
+    }else lookupOrigin.current=undefined;
+    focusLayerForTarget(node.layerId);
+    if(fromSearch&&previewReading.scope==='all')spatial.fitMacro();
+    return true;
   }
   function followWheelRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom:number,departure?:SpatialCameraSnapshot){
     // Every wheel destination pushes its departure via followLayerRoute; a reciprocal
     // return additionally restores the saved camera. Only Back may pop via returnToPreviousLayerVisit.
     const reciprocal=isReciprocalReturn({viewScope:viewScopeId??'',direction,sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,
-      destinationDisplayId:node.id,visit:previousLayerVisit});
+      destinationDisplayId:node.id,visit:previousLayerVisit?.kind==='route'?previousLayerVisit:undefined});
     followLayerRoute(node,direction,requestedZoom,reciprocal&&previousLayerVisit?.readingScope===previewReading?.scope?previousLayerVisit?.camera:undefined,departure);
   }
   function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number,restoreCamera?:LayerCamera,departure?:SpatialCameraSnapshot){
@@ -2645,10 +2690,8 @@ function App(){
     const camera=spatial?{mode:'3d' as const,state:departure??spatial.snapshot().camera}:undefined;
     if(!camera){setNotice('画布正在准备，请稍后继续。');return;}
     const sourceRenderId=selectedNodeDisplay?.renderId;
-    const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:sourceRenderId,layerId:authoringLayer?.id??'',direction,camera,
-      selection:canvasSelectionRef.current,searchPicked,wholeEditingLayerId,readingScope:previewReading?.scope,revealedLayerId:revealedRouteLayer,
-      sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,landingDisplayId:node.id};
-    setLayerVisits(previous=>[...previous.filter(visit=>visit.viewScope===viewScopeId),current]);
+    const current=visitFrame(viewScopeId,camera);
+    rememberVisit({...current,kind:'route',direction,landingDisplayId:node.id});
     pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,sourceLayerId:selectedNodeDisplay?.layerId??current.layerId,nodeDisplayId:node.id,direction,zoom:requestedZoom,
       anchor:sourceRenderId?spatial?.screenAnchorForDisplay(sourceRenderId):undefined,restoreCamera};
     pendingAuthoringLayerFocus.current=undefined;
@@ -2662,13 +2705,18 @@ function App(){
   }
   function returnToPreviousLayerVisit(){
     if(!canTravelLayer()||!previousLayerVisit||previousLayerVisit.viewScope!==viewScopeId)return;
-    if(!previousLayerVisit.layerId)return;
-    pendingLayerFocus.current=undefined;
+    if(!previousLayerVisit.layerId||pendingLayerFocus.current||pendingLayerReturn.current)return;
+    lookupOrigin.current=undefined;
+    setPendingSearchEnter(undefined);
+    if(previousLayerVisit.dock){
+      setSearch(previousLayerVisit.dock.search);
+      setDockTab(previousLayerVisit.dock.dockTab);
+    }
     pendingAuthoringLayerFocus.current=undefined;
     skipAuthoringFocus.current=true;
     pendingLayerReturn.current=previousLayerVisit;
     setLayerVisits(previous=>previous.slice(0,-1));
-    setFocusContextRenderIds(undefined);
+    setFocusContextRenderIds(previousLayerVisit.focusContextRenderIds);
     setAuthoringLayerId(previousLayerVisit.layerId);
     setEditingReveal(previousLayerVisit.wholeEditingLayerId?{viewScope:viewScopeId,layerId:previousLayerVisit.wholeEditingLayerId}:undefined);
     setRouteReveal(previousLayerVisit.revealedLayerId?{viewScope:viewScopeId,layerId:previousLayerVisit.revealedLayerId}:undefined);
@@ -2685,10 +2733,12 @@ function App(){
   }
   function setPreviewMode(enter:boolean,requestedScope?:ReadingScope){
     if(!viewScopeId||cutPanelOpen)return;
+    lookupOrigin.current=undefined;
+    setPendingSearchEnter(undefined);
     pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;pendingAuthoringLayerFocus.current=undefined;
     if(enter){
       const camera=spatialControls.current&&spatialReady?{mode:'3d' as const,state:spatialControls.current.snapshot().camera}:undefined;
-      previewEditSnapshot.current={authoringLayerId:authoringLayer?.id??'',selected,selectedNodeRenderId,
+      previewEditSnapshot.current={dock:{search,dockTab},authoringLayerId:authoringLayer?.id??'',selected,selectedNodeRenderId,
         canvasSelection:structuredClone(canvasSelectionRef.current),searchPicked:[...searchPicked],
         editingReveal,routeReveal,layerVisits:[...layerVisits],focusContextRenderIds,camera,zoom};
       // Keep the author's real selection (or an empty one): only a concrete selected display draws
@@ -2711,6 +2761,7 @@ function App(){
       setSelected(snapshot.selected);setSelectedNodeRenderId(snapshot.selectedNodeRenderId);
       canvasSelectionRef.current=snapshot.canvasSelection;setCanvasSelection(snapshot.canvasSelection);
       setSearchPicked(snapshot.searchPicked);
+      setSearch(snapshot.dock.search);setDockTab(snapshot.dock.dockTab);
       setEditingReveal(snapshot.editingReveal);
       setRouteReveal(snapshot.routeReveal);
       setLayerVisits(snapshot.layerVisits);
@@ -2724,7 +2775,7 @@ function App(){
     if(previous&&previous.viewScope!==viewScopeId)pendingLayerReturn.current=undefined;
     if(pending&&pending.viewScope!==viewScopeId){pendingLayerFocus.current=undefined;return;}
     if(previous&&previous.viewScope===viewScopeId&&!pending){
-      if(!spatialReady||!spatialControls.current)return;
+      if(!spatialReady||!spatialControls.current||spatialProjectionPending)return;
       spatialControls.current.restoreCamera(previous.camera.state);
       pendingLayerReturn.current=undefined;
       return;
@@ -2760,7 +2811,7 @@ function App(){
     const selection=[{recordId:target.entityId,renderId:target.renderId,nodeDisplayId:pending.nodeDisplayId}];
     canvasSelectionRef.current=selection;setCanvasSelection(selection);setSearchPicked([]);
     setRouteReveal(undefined);
-  },[authoredCanvas.scene,routeReveal,spatialReady,viewScopeId,selected,layerWorkspaceMode]);
+  },[authoredCanvas.scene,routeReveal,spatialReady,viewScopeId,selected,selectedNodeRenderId,layerWorkspaceMode,spatialProjectionPending,previewReading?.scope]);
   const selectedStyleNode=authoredSelection.find(node=>node.renderId===selectedNodeRenderId);
   if(selectedStyleNode)latestNodeDisplay.current=selectedStyleNode.nodeDisplayId;
   else if(!nodeStyleOpen)latestNodeDisplay.current=undefined;
@@ -2960,7 +3011,7 @@ function App(){
   }
   function exitTemporaryLayer(id:string){
     if(!canExitTemporary||!viewScopeId||!authoredConfig||!temporaryLayers.has(id))return;
-    if(authoringLayer?.id===id&&showLayerReturn&&previousLayerVisit.layerId!==id&&canTravelLayer()&&
+    if(authoringLayer?.id===id&&showLayerReturn&&previousLayerVisit.kind==='route'&&previousLayerVisit.layerId!==id&&canTravelLayer()&&
       canvasSelectionRef.current.length===1&&previousLayerVisit.landingDisplayId===selectedNodeDisplay?.nodeDisplayId&&
       !previousLayerVisit.selection.some(item=>authoredConfig.nodeDisplays.some(node=>node.id===item.nodeDisplayId&&node.layerId===id))){
       returnToPreviousLayerVisit();setNotice('');return;
@@ -4238,7 +4289,7 @@ function App(){
       <div className="dock-tabs" role="tablist" aria-label="层级面板视图">
         {([['layers','图层'],['search','搜索'],['topics','专题']] as const).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={dockTab===id} onClick={()=>setDockTab(id)}>{label}</button>)}
       </div>
-      {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onClick={()=>{if(search.trim())setDockTab('search');}} onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{setPendingSearchEnter(undefined);setSearch(e.target.value);if(e.target.value.trim())setDockTab('search');}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);else if(status.locatable!==false)chooseSearchResult(record);}}}/>
+      {!empty&&<div className="floating-search" inert={projectPreparing||relationChoiceBusy||!!participantReview?true:undefined}><input aria-label="搜索知识对象" value={search} placeholder="查找对象" onClick={()=>{rememberLookupOrigin();if(search.trim())setDockTab('search');}} onBlur={()=>setPendingSearchEnter(undefined)} onChange={e=>{rememberLookupOrigin();setPendingSearchEnter(undefined);setSearch(e.target.value);if(e.target.value.trim())setDockTab('search');}} onKeyDown={event=>{if(!isSubmitEnter(event,composingInput.current))return;event.preventDefault();if(search.trim()&&searchMatches.length===1){const record=searchMatches[0]!,status=searchVisibility(record);if(livePending||status.label==='画布状态尚未就绪')queueSearchResult(record.id,true);else if(status.locatable!==false)chooseSearchResult(record);}}}/>
 
         <div inert={spatialProjectionPending?true:undefined}>
           {canvasMoveMode&&<span className="zoom-chip" role="status">拖动节点移动，拖动画布平移</span>}
@@ -4408,10 +4459,6 @@ function App(){
             const route=routes.find(item=>nodeDisplayRenderId(ws.view.id,item.node.id)===renderId);
             if(route)followLayerRoute(route.node,route.direction);
             return;
-          }
-          if(readingContext?.scope==='all'&&renderId&&ws){
-            const display=authoredConfig?.nodeDisplays.find(node=>nodeDisplayRenderId(ws.view.id,node.id)===renderId);
-            if(display&&display.layerId!==readingContext.layerId)focusLayerForTarget(display.layerId);
           }
           selectCanvasRecord(id,renderId,additive);
         }}
