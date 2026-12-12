@@ -21,14 +21,9 @@ export async function run({page,step,button,openProject}) {
     }
     throw Error('画布工具栏下方找不到完整的标题「'+text+'」');
   };
-  const selected=async title=>{
-    const bounds=await canvas();
-    for(const item of await label(title).all()){
-      const rect=await item.boundingBox();
-      if(rect&&rect.x>bounds.x+bounds.width&&rect.y<240)return true;
-    }
-    return false;
-  };
+  // A destination button may carry the same text as the next subject.
+  const right=page.getByRole('region',{name:'选中节点操作'});
+  const selected=title=>right.getByRole('heading',{name:title,exact:true}).isVisible();
   await openProject('newton');
   await step('进入预览，查看三项发现的总览',async()=>{
     await button('预览').click();
