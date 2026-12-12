@@ -35,6 +35,12 @@ export function matchesRoles(assignment:Roles,roles:Roles){
   return Object.entries(assignment).every(([role,[id]])=>roles[role]?.length===1&&roles[role][0]===id);
 }
 
+/** Blank drafts have no implied direction. Only reuse an existing assignment or a unique legal one. */
+export function initialRoleIndex(choices:Roles[],original?:Roles):number {
+  if(original)return choices.findIndex(assignment=>matchesRoles(assignment,original));
+  return choices.length===1?0:-1;
+}
+
 /** The command derives declared sources from the edited fields. Carry only independent references. */
 export function semanticValue(type:RelationTypeDefinition,roles:Roles,fields:RelationEntity['fields'],original?:RelationSemantic):RelationSemantic {
   const fromFields=new Set(declaredSourceIds(original?.fields??{},type.fields));

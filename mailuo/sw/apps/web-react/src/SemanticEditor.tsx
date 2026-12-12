@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {FieldDefinition,GraphSnapshot,RelationEntity,RelationSemantic,RelationTypeDefinition} from '../../../packages/core-model/src/index.js';
 import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
-import {directPair,matchesRoles,roleAssignments,semanticValue} from './relation-semantic-form';
+import {directPair,initialRoleIndex,roleAssignments,semanticValue} from './relation-semantic-form';
 import {disambiguateOptions} from './ReferenceSelect';
 import './semantics.css';
 
@@ -41,7 +41,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const choices=types.map(type=>({type,assignments:roleAssignments(type,pair,snapshot)})).filter(entry=>entry.assignments.length);
   const options=disambiguateOptions(choices.map(({type})=>({id:type.id,label:type.label||type.id,
     context:Object.entries(type.roles).map(([key,rule])=>roleLabel(key,rule.label)).join('、')})));
-  const initial=item?.relationTypeId||seed?.typeId||choices.find(({type})=>type.id!==relation.typeId)?.type.id||(choices[0]?.type.fields.length?choices[0].type.id:newId);
+  const initial=item?.relationTypeId??seed?.typeId??'';
   const [typeId,setTypeId]=useState(initial);
   const [inputs,setInputs]=useState<Record<string,Record<string,string>>>({});
   const [directions,setDirections]=useState<Record<string,number>>({});
@@ -51,7 +51,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
   const choice=publish?{type:quickType,assignments:roleAssignments(quickType,pair,snapshot)}:choices.find(entry=>entry.type.id===typeId);
   const type=choice?.type;
   const original=item??(seed?.typeId===typeId?seed:undefined);
-  const index=directions[typeId]??(original?choice?.assignments.findIndex(roles=>matchesRoles(roles,original.roles)):0)??0;
+  const index=directions[typeId]??initialRoleIndex(choice?.assignments??[],original?.roles);
   const roles=choice?.assignments[index];
   const title=remove?'移除语义':item?'编辑语义':'添加语义';
   const roleText=(assignment:RelationEntity['roles'])=>Object.entries(assignment).filter(([,ids])=>ids.length)
@@ -102,6 +102,7 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     {remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他语义与来源记录保留，可撤销。</p>:
       <fieldset disabled={busy||discard}>
         <label className="field">语义类型<select aria-label="语义类型" disabled={!!item} value={typeId} onChange={e=>{setTypeId(e.target.value);setCheckType(false);setError('');}}>
+          {!item&&<option value="" disabled>选择语义类型</option>}
           {options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
           {!item&&<option value={newId}>＋ 新建关系类型</option>}
         </select></label>
@@ -112,9 +113,10 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
             <label className="field">终点角色<input aria-invalid={checkType&&!!roleError} value={end} onChange={e=>setEnd(e.target.value)}/></label>
           </div>
         </section>}
-        {!type&&<p role="alert">没有适用的关系类型。请先在类型管理中定义能连接这两个节点的角色。</p>}
-        {choice&&<label className="field">角色分配<select aria-label="角色分配" value={index} disabled={choice.assignments.length===1}
+        {typeId&&!type&&<p role="alert">当前类型不适用于这两个节点。</p>}
+        {choice&&<label className="field">角色分配<select aria-label="角色分配" value={index} disabled={choice.assignments.length===1&&index===0}
           onChange={e=>{setDirections({...directions,[typeId]:Number(e.target.value)});setError('');}}>
+          {index===-1&&<option value={-1} disabled>选择角色分配</option>}
           {choice.assignments.map((assignment,i)=><option key={i} value={i}>{roleText(assignment)}</option>)}
         </select></label>}
         {type?.fields.map(field=>{

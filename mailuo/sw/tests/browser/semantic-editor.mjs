@@ -206,6 +206,7 @@ try{
   await snapshot(page,'讲授天文学');
   await button(panel,'添加语义').click();
   await add.getByLabel('语义类型').selectOption({label:'＋ 新建关系类型'});
+  await add.getByLabel('角色分配').selectOption({label:'起点 · 叶宁　/　终点 · 陈冬'});
   await button(add,'保存语义').click();
   await add.getByRole('alert').filter({hasText:'类型名称'}).waitFor();
   await add.getByLabel('类型名称').fill('共同研究');

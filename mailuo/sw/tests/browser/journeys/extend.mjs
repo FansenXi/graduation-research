@@ -67,6 +67,7 @@ export async function run({page,step,button,openProject}) {
   }else issues.push('无法展开同步范围查看受影响的图层');
   await step('选择新建关系类型，保留空名称并尝试保存',async()=>{
     await add.getByLabel('语义类型').selectOption({label:'＋ 新建关系类型'});
+    await add.getByLabel('角色分配').selectOption({label:'起点 · 叶宁　/　终点 · 陈冬'});
     await button('保存语义',add).click();
     await add.getByRole('alert').filter({hasText:'类型名称'}).waitFor();
     const dialog=await add.boundingBox();

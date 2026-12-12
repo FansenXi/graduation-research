@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {directPair,roleAssignments,matchesRoles,samePair,semanticValue} from '../../apps/web-react/src/relation-semantic-form.ts';
+import {directPair,roleAssignments,initialRoleIndex,matchesRoles,samePair,semanticValue} from '../../apps/web-react/src/relation-semantic-form.ts';
 
 const pair={roles:{from:['a'],to:['b']}};
 const records=new Map([['a',{typeId:'person'}],['b',{typeId:'letter'}]]);
@@ -32,4 +32,15 @@ test('editing a declared source retains unrelated evidence without keeping the o
   assert.equal(next.id,original.id);
   assert.deepEqual(next.sourceIds,['other']);
   assert.deepEqual(next.fields.refs,['new']);
+});
+
+test('no default assertion from endpoint order, without losing explicit roles or the only valid assignment',()=>{
+  const rule={min:1,max:1};
+  const choices=roleAssignments({roles:{teacher:rule,student:rule}},['a','b'],{records});
+  assert.equal(initialRoleIndex(choices),-1);
+  assert.equal(initialRoleIndex([...choices].reverse()),-1);
+  assert.equal(initialRoleIndex([]),-1);
+  assert.equal(initialRoleIndex([choices[0]]),0);
+  assert.equal(initialRoleIndex(choices,{teacher:['b'],student:['a']}),1);
+  assert.equal(initialRoleIndex([choices[0]],choices[1]),-1);
 });
