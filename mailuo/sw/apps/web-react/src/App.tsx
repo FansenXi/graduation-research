@@ -1556,6 +1556,12 @@ function App(){
         unrestricted:organization?buildSpatialAdapter({...input,organization:undefined}):undefined};
     }catch{return undefined;}
   },[search,ws,snapshot,projection,renderView,relationsList,selected,zoom,reveal,authoredConfig]);
+  // In focused reading the projection is only a window on the authored view.
+  // A search target outside it becomes the subject of the next projection.
+  function canLocateDisplay(layerVisible:boolean,renderId:string){
+    return !layerVisible||previewReadingPlan?.scope==='focus'||
+      !!authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===renderId);
+  }
   function searchVisibility(record:RecordEntity):{visible:boolean;label:string;layerId?:string;locatable?:boolean}{
     const graphVisible=!!projection?.nodes.some(node=>node.entityId===record.id&&node.kind==='record');
     if(authoredConfig){
@@ -1566,6 +1572,7 @@ function App(){
         return {visible:true,label:'已在画布',layerId:savedVisible?undefined:reveal?.layerId};
       }
       const display=authoredConfig.nodeDisplays.find(node=>node.entityId===record.id);
+      if(display&&previewReadingPlan?.scope==='focus')return {visible:false,label:'聚焦范围外',layerId:display.layerId};
       const layer=display&&authoredConfig.layers.find(item=>item.id===display.layerId&&!item.visible);
       return layer?{visible:false,label:`已隐藏在「${layer.name}」图层`,layerId:layer.id}
         : {visible:false,label:'当前视图没有此对象的显示',locatable:false};
@@ -1653,7 +1660,7 @@ function App(){
       const selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),revision=draftClock.current;
       requestDraftAction(positionOwner,true,'target',()=>{const latest=latestWorkspace.current?.editor.snapshot.records.get(record.id);if(intent!==transitionIntent.current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId||currentSearch.current!==query||selectedRecordRef.current!==selection||!sameValue(canvas,canvasSelectionRef.current)||draftClock.current!==revision||!latest)return;setPositionHistoryDraft(false);chooseSearchDisplayRef.current?.(latest,displayId,additive,true,true,discardLiterature);});return;
     }
-    if(layer.visible&&!authoredCanvas.scene?.graph.nodes.some(node=>node.renderId===renderId)){setNotice('该显示当前不可见。');return;}
+    if(!canLocateDisplay(layer.visible,renderId)){setNotice('该显示当前不可见。');return;}
     if(canvasCreateDraftRef.current&&layer.id!==authoringLayerRef.current){
       setNotice('请先完成当前的画布建点命名，或按 Esc 取消后再切换目标图层。');return;
     }
@@ -2484,6 +2491,7 @@ function App(){
     }catch(error){setNotice(`无法剪切：${error instanceof Error?error.message:String(error)}`);}
   }
   function openCutPaste(){
+    if(layerWorkspaceMode==='preview'||projectReadOnly||projectPreparing)return;
     if(!cutMark||cutMark.session!==draftSession||!projectService.cutSelection()){setNotice('请先剪切节点显示。');return;}
     if(!ws?.view.id||!authoredConfig){setNotice('目标视图没有可编辑图层。');return;}
     cutPreviewView.current=ws.view.id;
@@ -2554,10 +2562,10 @@ function App(){
     dialogOpen:mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!selectedRelation,
     temporaryReveal:!!reveal});
 
-  function canTravelLayer(allowRelation=false){
+  function canTravelLayer(replace?:'relation'|'reading-selection'){
     return mode==='explore'&&!canvasLinkMode&&!canvasMoveMode&&!canvasCreateMode&&!canvasCreateDraft&&!reveal&&
       !layerEditorOpen&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection&&!batchPositionOpen&&
-      (allowRelation||!selectedRelation)&&!relationLineChoices.length&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&!projectPreparing&&!historyOutcome&&
+      (!!replace||!selectedRelation)&&(replace==='reading-selection'||!relationLineChoices.length)&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&!projectPreparing&&!historyOutcome&&
       !historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!writingWorkspace.current&&!livePendingRef.current;
   }
   function resolveWheelRoute(direction:'enter'|'exit'){
@@ -2627,7 +2635,10 @@ function App(){
     followLayerRoute(node,direction,requestedZoom,reciprocal&&previousLayerVisit?.readingScope===previewReading?.scope?previousLayerVisit?.camera:undefined,departure);
   }
   function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number,restoreCamera?:LayerCamera,departure?:SpatialCameraSnapshot){
-    if(!canTravelLayer()||!viewScopeId||!snapshot?.records.has(node.entityId)||pendingLayerFocus.current||pendingLayerReturn.current)return;
+    // An explicit reading click replaces a relation inspector as any node click does.
+    // Wheel navigation still requires an unobstructed canvas.
+    const replace=layerWorkspaceMode==='preview'&&requestedZoom===undefined?'reading-selection':undefined;
+    if(!canTravelLayer(replace)||!viewScopeId||!snapshot?.records.has(node.entityId)||pendingLayerFocus.current||pendingLayerReturn.current)return;
     const spatial=spatialControls.current;
     // The current camera still supplies the landing anchor. History remembers the frame
     // the reader left, before continuous wheel input zoomed it to the edge of the layer.
@@ -2673,7 +2684,7 @@ function App(){
     setPreviewReading({...previewReading,scope});
   }
   function setPreviewMode(enter:boolean,requestedScope?:ReadingScope){
-    if(!viewScopeId)return;
+    if(!viewScopeId||cutPanelOpen)return;
     pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;pendingAuthoringLayerFocus.current=undefined;
     if(enter){
       const camera=spatialControls.current&&spatialReady?{mode:'3d' as const,state:spatialControls.current.snapshot().camera}:undefined;
@@ -3849,7 +3860,7 @@ function App(){
   const canPanelUndo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canUndo;
   const canPanelRedo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canRedo;
   const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft;
-  const canExitTemporary=layerWorkspaceMode==='edit'&&!layerActionBusy&&!restoreWriting&&!savingRelation&&canTravelLayer(true);
+  const canExitTemporary=layerWorkspaceMode==='edit'&&!layerActionBusy&&!restoreWriting&&!savingRelation&&canTravelLayer('relation');
   const layerToolsDisabled=restoreWriting||!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||
     layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection||!!reveal||!!historyOutcome||canvasLinkMode;
   const recordLayerId=recordCreationLayer?.scope===viewScopeId?recordCreationLayer?.id:undefined;
@@ -4087,10 +4098,10 @@ function App(){
 
 
       {(['explore','record','relation','schema','source','context'] as const).filter(x=>layerWorkspaceMode!=='preview'&&(!authoredConfig||x!=='explore')).map(x=><button key={x} disabled={!ws||projectPreparing||!!canvasCreateDraft||projectReadOnly&&x!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||layerWorkspaceMode==='preview'&&x!=='explore'} aria-pressed={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)} className={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
-      {authoredConfig&&<button type="button" className="tool-group-start" aria-pressed={layerWorkspaceMode==='preview'} disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
+      {authoredConfig&&<button type="button" className="tool-group-start" aria-pressed={layerWorkspaceMode==='preview'} disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}
         onClick={()=>changeMode('explore',false,()=>setPreviewMode(layerWorkspaceMode!=='preview'))}>{layerWorkspaceMode==='preview'?'返回编辑':'预览'}</button>}
 
-      {cutMark&&<><button type="button" disabled={projectReadOnly||projectPreparing||cutPanelOpen} onClick={openCutPaste}>粘贴已剪切节点</button>
+      {cutMark&&layerWorkspaceMode==='edit'&&<><button type="button" disabled={projectReadOnly||projectPreparing||cutPanelOpen} onClick={openCutPaste}>粘贴已剪切节点</button>
         <button type="button" disabled={cutPanelOpen} onClick={()=>{try{projectService.cancelCut();setCutMark(undefined);setNotice('已取消剪切。');}catch(error){setNotice(String(error));}}}>取消剪切</button></>}
       {availableViews.length>1&&<label className="view-picker">视图
         <select aria-label="当前视图" value={queuedRestoreChoice?.session===draftSession&&queuedRestoreChoice.kind==='view'?queuedRestoreChoice.id:ws?.view.id} disabled={projectReadOnly||projectPreparing||!!canvasCreateDraft||layerEditorOpen||copyPanelOpen||!!reveal} onChange={event=>{setProjectPanelOpen(false);changeWorkspaceView(event.target.value);}}>
@@ -4256,7 +4267,7 @@ function App(){
             const position=display.position?`（${display.position.x}, ${display.position.y}）`:'';
             const label=displays.length===1&&layer?.visible?name:`${name} · ${location}${ordinal?' · '+ordinal:''}${position}${state?' · '+state:''}`;
             const checked=canvasSelection.some(item=>item.renderId===renderId);
-            const available=!!layer&&!canvasTargetChecking&&(!layer.visible||authoredCanvas.scene!.graph.nodes.some(node=>node.renderId===renderId));
+            const available=!!layer&&!canvasTargetChecking&&canLocateDisplay(layer.visible,renderId);
             return <div className="search-result-display" key={display.id}>
               <button type="button" aria-label={label} title={label} aria-pressed={checked} disabled={!available} onClick={()=>chooseSearchDisplay(r,display.id,false)}>
                 <span>{name}</span><small>{[location,ordinal,state,match].filter(Boolean).join(' · ')}</small>
@@ -4327,7 +4338,7 @@ function App(){
           onClick={()=>{if(!canvasLinkMode)changeMode('explore',false,()=>setCanvasLinkMode(true));}}>连线</button>
       </div>}
 {!previewReadingPlan&&authoredConfig.layers.length>1&&<button type="button" title="全图预览"
-          disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
+          disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}
           onClick={()=>changeMode('explore',false,()=>setPreviewMode(true,'all'))}>全图</button>}
         {previewReadingPlan&&<div className="canvas-mode-tools" role="group" aria-label="阅读范围">
           <button type="button" aria-pressed={previewReadingPlan.scope==='focus'} onClick={()=>chooseReadingScope('focus')}>聚焦</button>
@@ -5019,7 +5030,7 @@ function App(){
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'}
       recordMatchName={id=>getName(snapshot.records.get(id),ws.presentation)||'未命名记录'}
       relationName={relationName} onPreview={previewLayerCopy} onApply={applyLayerCopy} onClose={()=>{copyPlanRef.current=undefined;setCopyDisplayIds(undefined);}}/>}
-    {cutPanelOpen&&cutMark&&ws&&authoredConfig&&cutMark.session===draftSession&&<CutPastePanel
+    {layerWorkspaceMode==='edit'&&cutPanelOpen&&cutMark&&ws&&authoredConfig&&cutMark.session===draftSession&&<CutPastePanel
       key={JSON.stringify([cutMark.session,ws.view.id,cutMark.nodes.map(node=>node.id)])} nodes={cutMark.nodes}
       layers={authoredConfig.layers.map(layer=>({id:layer.id,name:layer.name}))} initialLayerId={ws.view.id===cutMark.viewId?cutMark.initialLayerId:authoringLayer?.id??authoredConfig.layers[0]?.id??''}
       roleName={nameOfRole} recordName={id=>referenceRecordNames.get(id)??'找不到原记录'}
