@@ -13,7 +13,7 @@ import {LayerPlanes,StemField} from './layers.js';
 import {SelectionRing} from './SelectionRing.js';
 import {ReadingLinkField} from './ReadingLinkField.js';
 import {attentionFor} from '../attention.js';
-import {readingOpacity} from './reading-links.js';
+import {readingOpacity,spaceOpacity} from './reading-links.js';
 import {visualTokens} from '../visual-tokens.js';
 
 const lerp3 = (from: Vec3, to: Vec3, t: number): Vec3 => [
@@ -56,6 +56,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     for(const group of groups.values())for(const edge of group)byBranch.set(edge.renderId,group);
     return byBranch;
   },[projection.edges]);
+  const layerOrder=useMemo(()=>new Map(projection.layers.map((layer,index)=>[layer.id,index])),[projection.layers]);
   const activeHubs=useMemo(()=>{
     const subject=(props.readingContext??adapter.editAttention)?.subjectRenderId;
     return new Set(projection.edges.filter(edge=>subject&&edge.endpointRenderIds[1]===subject).map(edge=>edge.endpointRenderIds[0]));
@@ -143,6 +144,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const layerGain = 1 + (Math.min(1.8, Math.max(1, extraZoom)) - 1) * .65;
     const reading = propsRef.current.readingContext;
     const context=reading??adapter.editAttention;
+    const spaceLayer=reading?.scope==='space'?layerOrder.get(reading.layerId):undefined;
     const buildFrame = (node: SpatialNode): RuntimeNodeFrame | null => {
       const weight = nodeTransitions.nodeWeight(node.renderId);
       if (weight <= .02) return null;
@@ -164,7 +166,11 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       const readingExempt=selected||relationEndpoint||!!propsRef.current.focusContextRenderIds?.has(node.renderId);
       opacity = readingOpacity(opacity, node, readingExempt?undefined:reading);
       const attention=attentionFor(node.renderId,context);
-      if(attention&&!selected&&!relationEndpoint){
+      if(spaceLayer!==undefined&&!selected&&!relationEndpoint){
+        const distance=Math.abs((layerOrder.get(node.layerId)??Infinity)-spaceLayer);
+        opacity=expanded*spaceOpacity(distance,node.kind==='aggregate'?'aggregate':'record',
+          !!reading?.subjectRenderId,attention,activeHubs.has(node.renderId),hovered);
+      }else if(attention&&!selected&&!relationEndpoint){
         // Dim background branches at their shared hub, not at the selected
         // endpoint. Every original branch remains present and pickable.
         if(node.kind==='aggregate'){
@@ -273,7 +279,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     {adapter.authoredLayers&&hoveredId&&hoveredId!==accent?.subjectRenderId&&hoveredId!==accent?.previousRenderId&&
       <SelectionRing runtime={runtime} id={hoveredId} highlighted/>}
     <color attach="background" args={[visualTokens.color.background]} />
-    {!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&
+    {!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&props.readingContext?.scope!=='space'&&
       <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} />}
     <StemField adapter={adapter} runtime={runtime} />
     {adapter.authoredLayers

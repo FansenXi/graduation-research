@@ -54,6 +54,8 @@ interface LabelPlacement {
   gap:number;
   /** A foreground caption can use free channels between rows on a dense map. */
   searchRows?:boolean;
+  /** Dense authored stacks use leader lines around a cluster instead of covering markers. */
+  stacked?:boolean;
   /** A visible title under the pointer keeps its original hit area. */
   pinned?:LabelRect;
 }
@@ -84,7 +86,7 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|
     if(space.bodies.collides(box)){
       // At extreme zoom-out an entire grid can be tighter than a single glyph.
       // Hover or selection must still expose its name, even over a dim marker.
-      if(label.active)overBody??=box;
+      if(label.active&&!label.stacked)overBody??=box;
       return;
     }
     if(space.lines.crosses(box)){overLine??=box;return;}
@@ -111,6 +113,20 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|
   for(const side of sides)if(side!==preferred){
     const box=cardinal(side,gap);
     if(box)return box;
+  }
+  if(label.stacked&&label.important&&!overLine){
+    // In perspective, a cluster can be several markers wide. Search the
+    // perimeter in short steps so nearby siblings keep separate hit areas.
+    const reach=label.active?Math.max(space.width,space.height):label.searchRows?6*h:3*h;
+    for(let d=gap;d<=reach;d+=4){
+      for(const offset of [0,-d/2,d/2,-d,d]){
+        const box=tryBox(x-w-d,centeredY+offset)??tryBox(x+d,centeredY+offset)
+          ??tryBox(centeredX+offset,y-h-d)??tryBox(centeredX+offset,y+d);
+        if(box)return box;
+      }
+      if(overLine)return overLine;
+    }
+    return;
   }
   if(label.important){
     for(const top of [y-h-gap,y+gap]){

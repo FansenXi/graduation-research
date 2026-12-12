@@ -80,3 +80,19 @@ export function readingOpacity(
     return Math.min(base,READING_TARGET_OPACITY);
   return Math.min(base,READING_CONTEXT_OPACITY);
 }
+
+/** Spatial reading keeps the entire authored scene. Layer order, not the
+ * magnitude of a world-Z gap, decides which silhouettes are neighbours. */
+export function spaceOpacity(layerDistance:number,kind:'record'|'aggregate',hasSubject:boolean,
+  attention:'subject'|'route'|'local'|'context'|undefined,incident:boolean,hovered:boolean):number{
+  if(kind==='aggregate'){
+    if(incident)return .83;
+    if(!layerDistance)return hasSubject ? .23 : .68;
+    return layerDistance===1 ? .14 : .08;
+  }
+  if(hovered||attention==='subject')return 1;
+  if(attention==='route')return .93;
+  if(attention==='local')return .8;
+  if(!layerDistance)return hasSubject ? .56 : 1;
+  return layerDistance===1 ? .32 : .2;
+}

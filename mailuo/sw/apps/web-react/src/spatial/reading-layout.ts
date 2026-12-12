@@ -83,7 +83,7 @@ export function overviewSlots(nodes:readonly SpatialNode[],layers:readonly {id:s
 }
 
 export function focusReadingAdapter(adapter:SpatialAdapterResult,reading:ReadingContext|undefined,aspect:number,fov:number):SpatialAdapterResult{
-  if(!reading?.scope||reading.scope==='focus'&&!reading.subjectRenderId||!adapter.authoredLayers)return adapter;
+  if(!reading?.scope||reading.scope==='space'||reading.scope==='focus'&&!reading.subjectRenderId||!adapter.authoredLayers)return adapter;
   const projection=adapter.projection;
   const slots=reading.scope==='all'?overviewSlots(projection.nodes,projection.layers,aspect):readingSlots(projection.nodes,reading);
   const scale=2*READING_DISTANCE*Math.tan(fov*Math.PI/360);

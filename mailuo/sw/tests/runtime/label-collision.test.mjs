@@ -137,3 +137,19 @@ test('a dense cluster of destination rings can use a free lane just beyond the l
   space.occupied.add({x:0,y:218,width:530,height:130});
   assert.equal(placeNodeTitle(letter,space),undefined);
 });
+
+test('stacked labels find room beside a dense cluster and leave the adjacent book clickable',()=>{
+  const space=room();
+  const cluster={x:191,y:109,width:99,height:82};
+  space.bodies.add(cluster);
+  const edition={...subject,stacked:true,searchRows:true};
+  const comets={...edition,anchorX:259,width:114,height:20,active:false,searchRows:false};
+  const selected=placeNodeTitle(edition,space);
+  assert.ok(selected&&!space.bodies.collides(selected));
+  space.occupied.add(selected);
+  const neighbour=placeNodeTitle(comets,space);
+  assert.ok(neighbour&&!space.bodies.collides(neighbour)&&!space.occupied.collides(neighbour));
+  assert.deepEqual(placeNodeTitle({...comets,active:true,pinned:neighbour},space),neighbour);
+  space.bodies.add({x:0,y:0,width:530,height:370});
+  assert.equal(placeNodeTitle(edition,space),undefined);
+});

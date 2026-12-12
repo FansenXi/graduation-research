@@ -154,3 +154,15 @@ test('full scope does not filter any displays, also when every layer was hidden'
   assert.equal(all.relationDisplayIds,undefined);
   assert.equal(all.subjectRenderId,renderId('node:start'));
 });
+
+test('spatial reading reveals the full stack without changing saved visibility or promoting ordinary records to routes',()=>{
+  const original=structuredClone(config);
+  const result=planPreviewReading({config,viewId,scope:'space',selectedDisplayId:'node:start',routes:[]});
+  assert.equal(readingContextOf(result).scope,'space');
+  assert.deepEqual([...result.revealLayerIds],config.layers.map(l=>l.id));
+  assert.equal(result.displaysByLayer,undefined);
+  assert.equal(result.relationDisplayIds,undefined);
+  assert.equal(result.subjectRenderId,renderId('node:start'));
+  assert.equal(result.targetRenderIds.size,0);
+  assert.deepEqual(config,original);
+});

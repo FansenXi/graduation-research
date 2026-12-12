@@ -16,17 +16,19 @@ export interface AuthoredEdgeLabelsProps {
   selectedNodeRenderIds?:ReadonlySet<string>;
   /** Semantic zoom; below the detail threshold only the selected branch keeps role labels. */
   semanticZoom?:number;
+  /** Keep unrelated roles in the background when zooming along a spatial reading route. */
+  spaceSubject?:string;
   screenPositions:{current:ScreenPositionTable};
   runtime:SpatialRuntime;
 }
 
 /** A pointer-transparent label layer, positioned from the field's current visible branch geometry. */
-export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,screenPositions,runtime}:AuthoredEdgeLabelsProps){
+export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,spaceSubject,screenPositions,runtime}:AuthoredEdgeLabelsProps){
   const container=useRef<HTMLDivElement|null>(null);
   const selectedRef=useRef(selectedNodeRenderIds);
   selectedRef.current=selectedNodeRenderIds;
-  const zoomRef=useRef(semanticZoom??1);
-  zoomRef.current=semanticZoom??1;
+  const detailRef=useRef(false);
+  detailRef.current=!spaceSubject&&(semanticZoom??1)>=.95;
   useEffect(()=>{
     const root=container.current;
     if(!root)return;
@@ -35,7 +37,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
     const frame=()=>{
       if(disposed)return;
       const width=root.clientWidth,height=root.clientHeight,keep=new Set<string>();
-      const detail=(zoomRef.current??1)>=0.95;
+      const detail=detailRef.current;
       const selected=selectedRef.current;
       const pending:{label:ReturnType<NonNullable<typeof fieldRef.current>['labels']>[number];element:HTMLSpanElement;x:number;y:number;width:number;height:number}[]=[];
       for(const label of fieldRef.current?.labels()??[]){

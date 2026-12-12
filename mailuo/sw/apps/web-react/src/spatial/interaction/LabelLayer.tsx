@@ -171,7 +171,7 @@ export function LabelLayer(props:LabelLayerProps){
         }
         const el=document.createElement('div');
         const leader=document.createElement('div');
-        Object.assign(leader.style,{position:'absolute',height:'1px',background:'rgba(227,231,235,.45)',transformOrigin:'0 50%',pointerEvents:'none',display:'none'});
+        Object.assign(leader.style,{position:'absolute',height:'1px',transformOrigin:'0 50%',pointerEvents:'none',display:'none'});
         el.className='spatial-label';
         el.style.fontFamily=visualTokens.typography.family;
         el.dataset.renderId=node.renderId;
@@ -222,6 +222,7 @@ export function LabelLayer(props:LabelLayerProps){
       const elements=elementsRef.current;
       const table=current.screenPositions.current;
       const reading=current.readingContext??current.adapter?.editAttention;
+      const stacked=reading?.scope==='space';
       const truncation=Math.min(LABEL_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
       const readingWidth=Math.min(READING_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
       const minWeight=quality.labelMinWeight;
@@ -248,6 +249,7 @@ export function LabelLayer(props:LabelLayerProps){
         relationEndpoint:boolean;
         /** Direct reading subject/target on another layer; gets collision-priority label positions. */
         readingTarget:boolean;
+        peer:boolean;
         fontSize:number;
         radius:number;
         wrapped:boolean;
@@ -292,6 +294,7 @@ export function LabelLayer(props:LabelLayerProps){
       for(const link of runtime.readingLinks)addSegment(link.fromRenderId,link.toRenderId);
       const authored=!!current.adapter?.authoredLayers;
       const currentLayer=current.adapter?.layers.find(layer=>layer.weightTarget===1);
+      const subject=reading?.subjectRenderId?points.get(reading.subjectRenderId):undefined;
       const overview=authored&&!reading?.subjectRenderId&&
         (elements.size<=5||!!projection&&projection.nodes.filter(node=>node.kind==='record'&&node.layerId===currentLayer?.id).length<=5);
       const candidates:Candidate[]=[];
@@ -309,6 +312,7 @@ export function LabelLayer(props:LabelLayerProps){
         const isRelationEndpoint=!!frame?.relationEndpoint;
         const isFocusContext=!!current.focusContextRenderIds?.has(node.renderId);
         const readingTarget=attention==='route'||attention==='local';
+        const peer=stacked&&node.layerId===reading.layerId;
         const readingContextNode=attention==='context'&&!isSelected&&!isHovered&&!isEmphasized&&!isRelationEndpoint;
         const layerWeight=finite(layerWeights.get(node.layerId)??fallbackLayerWeights.get(node.layerId)??1,1);
         let opacity=clamp(frame?.opacity??1,0,1);
@@ -329,6 +333,8 @@ export function LabelLayer(props:LabelLayerProps){
         let weight=isRelationEndpoint||isFocusContext?1:clamp(opacity*(.55+.45*clamp(layerWeight,0,1)),0,1);
         if(isSelected||isHovered)weight=1;
         else if(readingTarget)weight=Math.min(Math.max(weight,READING_TARGET_LABEL_WEIGHT),.8);
+        else if(peer)weight=subject?.visible ? .68 : 1;
+        else if(stacked&&readingContextNode)weight=.37;
         else if(readingContextNode){
           // Colour contrast is independent from line opacity. Faint lines can
           // recede further than text while names remain readable on hover.
@@ -355,11 +361,16 @@ export function LabelLayer(props:LabelLayerProps){
         // Reading targets win label collisions; unrelated text yields to the current layer.
         if(key===reading?.previousRenderId)priority+=650;
         if(readingTarget)priority+=attention==='route'?460:350;
-        else if(readingContextNode&&!isSelected&&!isHovered)priority-=120;
+        else if(peer){
+          // Nearby siblings remain discoverable when the subject changes.
+          // Projected distance is independent of node insertion order.
+          const distance=subject?Math.hypot(anchorX-subject.x,anchorY-subject.y):0;
+          priority+=110+150/(1+distance/32);
+        }else if(readingContextNode&&!isSelected&&!isHovered)priority-=120;
         priority+=weight*20;
         // Keep the same type metrics under the pointer. Colour and a keyline
         // carry hover, so hovering a title cannot move it out from under a click.
-        const fontSize=isSelected?15:overview?14:isRelationEndpoint||readingTarget?13:12;
+        const fontSize=isSelected?15:overview&&(!stacked||peer)?14:isRelationEndpoint||readingTarget?13:12;
         const fullWidth=measureLabelWidth(element,record.label,fontSize,Infinity,isSelected?600:400);
         const allowWrapping=!!reading||isSelected||readingTarget||isHovered;
         const titleWidth=Math.min(fullWidth,allowWrapping?readingWidth:truncation);
@@ -372,7 +383,7 @@ export function LabelLayer(props:LabelLayerProps){
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
           selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
-          readingTarget,fontSize,wrapped,width:measured,height:labelHeight,radius:radiusFor(node),showSub,
+          readingTarget,peer,fontSize,wrapped,width:measured,height:labelHeight,radius:radiusFor(node),showSub,
         });
       }
       candidates.sort((left,right)=>{
@@ -393,13 +404,13 @@ export function LabelLayer(props:LabelLayerProps){
       for(const candidate of candidates){
         const anchor={x:candidate.anchorX-2,y:candidate.anchorY-2,width:4,height:4};
         const active=candidate.selected||candidate.hovered;
-        const important=active||candidate.relationEndpoint||candidate.readingTarget||overview;
+        const important=active||candidate.relationEndpoint||candidate.readingTarget||candidate.peer||!stacked&&overview;
         const pinned=candidate.hovered&&!candidate.selected&&lastHover?.visible&&
           Math.abs(lastHover.anchorX-candidate.anchorX)<.5&&Math.abs(lastHover.anchorY-candidate.anchorY)<.5?lastHover:undefined;
         const available=markers.collides(anchor)?undefined:placeNodeTitle({
-          pinned,searchRows:active||candidate.readingTarget,
+          pinned,stacked,searchRows:active||candidate.readingTarget,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,width:candidate.width,height:candidate.height,
-          preferred:candidate.node.labelPlacement,important,active:active||!!overview,
+          preferred:candidate.node.labelPlacement,important,active:active||!stacked&&!!overview,
           // Leave room for the hover ring before the pointer arrives.
           gap:Math.max(visualTokens.size.previousRingPx+2,Math.ceil(candidate.radius)+4),
         },space);
@@ -435,6 +446,8 @@ export function LabelLayer(props:LabelLayerProps){
         const dx=candidate.anchorX-fromX,dy=candidate.anchorY-fromY,length=Math.hypot(dx,dy);
         const freeLength=length-candidate.radius;
         if(freeLength>8){
+          const role=stacked?(candidate.selected?'subject':candidate.hovered?'hover':candidate.readingTarget?'route':'peer'):'';
+          if(leader.dataset.titleLeader!==role)leader.dataset.titleLeader=role;
           leader.style.display='block';leader.style.width=`${freeLength.toFixed(1)}px`;
           leader.style.transform=`translate3d(${fromX.toFixed(1)}px,${fromY.toFixed(1)}px,0) rotate(${Math.atan2(dy,dx)}rad)`;
         }else leader.style.display='none';

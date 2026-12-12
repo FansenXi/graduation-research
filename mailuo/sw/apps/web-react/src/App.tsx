@@ -1,3 +1,4 @@
+import {evidenceStatusLabel} from './evidence-status';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {ChangeEvent,KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {SemanticProjector,type SemanticConfig} from '../../../packages/projection-engine/src/semantic.js';
@@ -49,6 +50,7 @@ import {ContextRestoreConflict,isContextRestoreConflict} from './context-restore
 import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelationFinder';
 import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas';
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
+import {SPACE_ZOOM_THRESHOLD} from './spatial/interaction/space-zoom';
 import {advanceLayerReading,layerReadingBand,canUseLayerNavigation,type LayerWorkspaceMode} from './layer-input-mode';
 import {isReciprocalReturn} from './wheel-route';
 import {moveRelationEvidence} from './move-evidence-preview';
@@ -2595,9 +2597,18 @@ function App(){
     const option=neighbour&&routes.find(route=>route.direction===direction&&route.layer.id===neighbour.id);
     return option?{kind:'direct',direction,layerId:option.layer.id,option} as const:{kind:'none'} as const;
   }
-  function handleSpatialLayerZoomInput(factor:number,_anchor:{x:number;y:number},departure?:SpatialCameraSnapshot){
+  function handleSpatialLayerZoomInput(factor:number,_anchor:{x:number;y:number},departure?:SpatialCameraSnapshot,ratio?:number){
     if(inspection.panel||!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||
       pendingLayerFocus.current||pendingLayerReturn.current||!canTravelLayer())return;
+    if(readingContext?.scope==='space'){
+      // The camera can already be close to a book when its neighbour is selected.
+      // Measure new input since that selection, never re-use the previous landing depth.
+      const direction=ratio&&ratio>=SPACE_ZOOM_THRESHOLD?'enter':ratio&&ratio<=1/SPACE_ZOOM_THRESHOLD?'exit':undefined;
+      if(!direction)return;
+      const route=resolveWheelRoute(direction);
+      if(route.kind==='direct')followLayerRoute(route.option.node,direction,departure?.zoom,undefined,departure);
+      return;
+    }
     // The wheel zoom is applied to the camera first, so the post-zoom distance is the reading
     // position. It drives traversal statelessly: crossing below the current layer's near edge
     // enters along the selected display, crossing above its far edge returns — no timing guess.
@@ -2669,7 +2680,10 @@ function App(){
     if(!viewScopeId||previewReading?.viewScope!==viewScopeId||!canTravelLayer('reading-selection')||
       !spatialReady||!spatial||spatialProjectionPending)return false;
     // Deselecting also leaves a subject. Save that view once, never an empty canvas.
-    if(readingSelectedDisplay&&readingSelectedDisplay.id!==node?.id){
+    // Changing books in one spatial layer keeps the entry point for Back.
+    // Search is an excursion even if the result happens to share that layer.
+    const peer=previewReading.scope==='space'&&!fromSearch&&node&&node.layerId===readingSelectedDisplay?.layerId;
+    if(!peer&&readingSelectedDisplay&&readingSelectedDisplay.id!==node?.id){
       const frame=visitFrame(viewScopeId,{mode:'3d',state:spatial.snapshot().camera},fromSearch);
       rememberVisit({...frame,kind:fromSearch?'lookup':'inspect'});
     }else lookupOrigin.current=undefined;
@@ -2754,7 +2768,7 @@ function App(){
       // stays the reading layer.
       const readingLayerId=readingSelectedDisplay?.layerId??authoringLayer?.id??(authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0])?.id;
       setLayerVisits([]);setRouteReveal(undefined);setEditingReveal(undefined);setFocusContextRenderIds(undefined);setSearchPicked([]);
-      setPreviewReading({viewScope:viewScopeId,scope:requestedScope??(authoredConfig?.layers.every(layer=>layer.visible)?'all':'focus'),layerId:readingLayerId});
+      setPreviewReading({viewScope:viewScopeId,scope:requestedScope??'space',layerId:readingLayerId});
       setAuthoringLayerId(readingLayerId??'');
       setLayerWorkspaceMode('preview');
       return;
@@ -4444,8 +4458,9 @@ function App(){
           disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}
           onClick={()=>changeMode('explore',false,()=>setPreviewMode(true,'all'))}>全图</button>}
         {previewReadingPlan&&<div className="canvas-mode-tools" role="group" aria-label="阅读范围">
-          <button type="button" aria-pressed={previewReadingPlan.scope==='focus'} onClick={()=>chooseReadingScope('focus')}>聚焦</button>
-          <button type="button" aria-pressed={previewReadingPlan.scope==='all'} onClick={()=>chooseReadingScope('all')}>全图</button>
+          <button type="button" aria-pressed={previewReadingPlan.scope==='space'} title="按作者位置阅读" onClick={()=>chooseReadingScope('space')}>空间</button>
+          <button type="button" aria-pressed={previewReadingPlan.scope==='focus'} title="只看当前对象与直接关联" onClick={()=>chooseReadingScope('focus')}>聚焦</button>
+          <button type="button" aria-pressed={previewReadingPlan.scope==='all'} title="分层总览" onClick={()=>chooseReadingScope('all')}>全图</button>
         </div>}
 <button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
 {layerWorkspaceMode!=='preview'&&<button type="button" aria-label="画布建点" aria-description={autoCanvasCreation?'自动排布':undefined} aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
@@ -4711,6 +4726,7 @@ function App(){
             onClose={inspection.close} onHighlight={id=>inspection.highlight(id&&nodeDisplayRenderId(ws.view.id,id))}
             onLocate={locateObservation}/>}
           {singleReader&&<RecordReading hidden={!!activeRoute||!!observation} record={selectedRecord} type={ws.editor.schema.getRecordType(selectedRecord.typeId)} snapshot={snapshot}
+            review={{field:ws.presentation.fieldRoles.evidenceStatus,label:evidenceStatusLabel(selectedRecord.fields[ws.presentation.fieldRoles.evidenceStatus],ws.presentation)}}
             title={selectionTitle||'未命名记录'} displayId={selectedNodeDisplay?.nodeDisplayId}
             layer={selectedNodeDisplay&&layerName(selectedNodeDisplay.layerId)}
             visibility={layerWorkspaceMode==='edit'&&selectedNodeDisplay&&temporaryLayers.has(selectedNodeDisplay.layerId)?temporaryLabel:undefined}

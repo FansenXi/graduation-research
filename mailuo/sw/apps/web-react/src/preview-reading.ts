@@ -3,7 +3,7 @@ import type {AuthoredReadingRoute} from '../../../packages/view-engine/src/autho
 import type {ReadingContext} from './spatial/contracts';
 
 export type {ReadingContext};
-export type ReadingScope='focus'|'all';
+export type ReadingScope='space'|'focus'|'all';
 export const EMPTY_READING_LAYERS:ReadonlySet<string>=new Set();
 
 export function nodeDisplayRenderId(viewId:string,displayId:string):string{
@@ -29,7 +29,8 @@ export interface PreviewReadingPlan {
  * A reading neighbourhood is one hop from an actual display, never the transitive
  * closure of a layer. Local relations stay whole (including multi-role hubs).
  * Only authored routes can cross a layer. Full view projects every display, including
- * partial relations. The reading layout is transient in both modes.
+ * partial relations. Spatial reading uses exactly the same records as the overview
+ * but retains each display's authored three-dimensional coordinates.
  */
 export function planPreviewReading(input:{
   readonly config:AuthoredDisplayConfig;
@@ -71,7 +72,7 @@ export function planPreviewReading(input:{
     for(const target of targets)layers.get(target.layer.id)?.add(target.node.id);
   }
   const localRenderIds=new Set([...(local??[])].map(id=>nodeDisplayRenderId(viewId,id)));
-  if(scope==='all')return {...identity,localRenderIds,revealLayerIds:new Set(layers.keys())};
+  if(scope!=='focus')return {...identity,localRenderIds,revealLayerIds:new Set(layers.keys())};
   const revealLayerIds=new Set([...layers].filter(([id,ids])=>id===layerId||ids.size).map(([id])=>id));
   return {...identity,localRenderIds,revealLayerIds,displaysByLayer:layers,relationDisplayIds};
 }

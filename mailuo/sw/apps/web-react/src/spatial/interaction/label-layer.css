@@ -26,3 +26,9 @@
   background: #102e42;
   box-shadow: inset 0 0 0 1px #78c6f5;
 }
+
+.spatial-labels [data-title-leader] { background: rgba(227,231,235,.45); }
+.spatial-labels [data-title-leader="peer"] { background: rgba(191,205,214,.3); }
+.spatial-labels [data-title-leader="route"] { background: rgba(178,201,225,.62); }
+.spatial-labels [data-title-leader="subject"] { background: #ffce77; }
+.spatial-labels [data-title-leader="hover"] { background: #97d9ff; }

@@ -289,6 +289,34 @@ export class CameraRig implements CameraRigLike {
     return {x:minX<=maxX?clamp(offset.x,minX,maxX):0,y:minY<=maxY?clamp(offset.y,minY,maxY):0};
   }
 
+  /** Check where a requested zoom will settle, not the previous painted frame.
+   * Leave an on-screen target and the camera untouched. Otherwise pan the
+   * minimum distance needed to leave room for the destination's title. */
+  revealOutside(position:Vec3,controls:readonly {x:number;y:number;width:number;height:number}[]=[]):void{
+    const goal=this.goal;
+    const basis=this.basisFor(goal.yaw,goal.pitch);
+    const eye=this.scratchVecB.crossVectors(basis.right,basis.up);
+    const delta=this.scratchVec.set(position[0]-goal.tx,position[1]-goal.ty,position[2]-goal.tz);
+    const depth=goal.distance-delta.dot(eye);
+    if(depth<=this.camera.near||depth>=this.camera.far){
+      this.interrupt();
+      this.goal.tx=position[0];this.goal.ty=position[1];this.goal.tz=position[2];
+      return;
+    }
+    const viewport=this.getVisibleViewport(),{width,height}=viewport;
+    const scale=this.worldPerPixelFor(depth,this.viewport.height);
+    const x=delta.dot(basis.right)/scale,y=delta.dot(basis.up)/scale;
+    const sx=viewport.x+width/2+x,sy=viewport.y+height/2-y;
+    const occluded=controls.some(box=>sx>=box.x&&sx<=box.x+box.width&&sy>=box.y&&sy<=box.y+box.height);
+    if(!occluded&&Math.abs(x)<=width/2&&Math.abs(y)<=height/2)return;
+    const limitX=Math.max(0,width/2-112),limitY=Math.max(0,height/2-90);
+    const dx=(x-clamp(x,-limitX,limitX))*scale,dy=(y-clamp(y,-limitY,limitY))*scale;
+    this.interrupt();
+    this.goal.tx+=basis.right.x*dx+basis.up.x*dy;
+    this.goal.ty+=basis.right.y*dx+basis.up.y*dy;
+    this.goal.tz+=basis.right.z*dx+basis.up.z*dy;
+  }
+
   focusNode(position:Vec3,options?:{distance?:number;duration?:number;offset?:{x:number;y:number};frame?:readonly Vec3[];margin?:number}):void{
     let desired=this.desiredFocusDistance(options?.distance);
     if(options?.frame&&options.frame.length>0)desired=this.framedDistance(position,options.frame,desired,options.offset,options.margin);

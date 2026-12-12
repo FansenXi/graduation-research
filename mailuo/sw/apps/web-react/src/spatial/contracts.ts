@@ -160,7 +160,7 @@ export interface SceneMetrics {
  * projection, labels, reading links and hit testing without modifying stored data.
  */
 export interface ReadingContext {
-  scope?:'focus'|'all';
+  scope?:'focus'|'all'|'space';
   inwardRenderIds?:ReadonlySet<string>;
   previousRenderId?:string;
   localRenderIds?:ReadonlySet<string>;
@@ -285,6 +285,7 @@ interface ReadingInteraction {
 }
 
 export interface SpatialCanvasProps extends ReadingInteraction {
+  projectionPending?:boolean;
   visibleCount:number;
   hiddenCount:number;
   warningCount:number;
@@ -322,8 +323,9 @@ export interface SpatialCanvasProps extends ReadingInteraction {
   suppressDoubleSelectNavigation?:boolean;
   onHover?:(recordId:string|null)=>void;
   onSemanticZoom:(zoom:number,inputMagnification?:boolean)=>void;
-  /** User wheel or pinch factor; > 1 moves away from the current plane. */
-  onLayerZoomInput?:(factor:number,anchor:{x:number;y:number},departure?:CameraStateSnapshot)=>void;
+  /** Factor > 1 moves away. Space reports the requested magnification for
+   * this subject and direction independently of the damped camera distance. */
+  onLayerZoomInput?:(factor:number,anchor:{x:number;y:number},departure?:CameraStateSnapshot,requestedRatio?:number)=>void;
   onLevelChange:(level:string)=>void;
   onStats?:(stats:FrameStats)=>void;
   onFallback:(reason:string)=>void;
