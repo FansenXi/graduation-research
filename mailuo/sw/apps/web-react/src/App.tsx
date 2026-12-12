@@ -1616,8 +1616,18 @@ function App(){
     if(canvasCreateDraftRef.current&&layer.id!==authoringLayerRef.current){
       setNotice('请先完成当前的画布建点命名，或按 Esc 取消后再切换目标图层。');return;
     }
-    focusLayerForTarget(layer.id);
+    const unchecking=additive&&layerWorkspaceMode==='edit'&&!canvasLinkMode&&!pickingRelationRole&&
+      canvasSelectionRef.current.some(item=>item.renderId===renderId);
+    if(!unchecking)focusLayerForTarget(layer.id);
     selectCanvasRecord(record.id,renderId,additive,{discardPosition:true,afterLive:true,discardLiterature:true,fromSearch:true});
+    if(unchecking&&viewScopeId){
+      const lead=canvasSelectionRef.current.at(-1);
+      const remaining=config.nodeDisplays.find(node=>node.id===lead?.nodeDisplayId)?.layerId;
+      const target=layerAfterTemporaryExit(config.layers,remaining??wholeEditingLayerId,
+        lastVisibleLayer.current?.scope===viewScopeId?lastVisibleLayer.current.id:undefined);
+      if(target)focusLayerForTarget(target);
+      else setAuthoringLayerId('');
+    }
     if(!additive&&layer.visible)spatialControls.current?.locate(record.id,renderId,undefined,{visibleOnly:true});
   }
   chooseSearchDisplayRef.current=chooseSearchDisplay;

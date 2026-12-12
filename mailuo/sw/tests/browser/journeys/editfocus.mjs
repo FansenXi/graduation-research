@@ -86,4 +86,25 @@ export async function run({page,step,button,openProject}){
     await button('退出临时显示「人物」',layers).click();
     await button('显示「人物」',layers).waitFor();await count(3);
   });
+  const halley=page.getByRole('checkbox',{name:/^多选 埃德蒙·哈雷/}).first();
+  const event=page.getByRole('checkbox',{name:/^多选 1705 年预言彗星回归 · 小事件/}).first();
+  await step('在搜索结果中勾选哈雷',async()=>{
+    await search.click();await search.fill('哈雷');
+    await halley.click();await count(4);
+  });
+  await step('再勾选彗星预言，保留两个临时层',async()=>{
+    await search.fill('1705');await event.click();await count(5);
+  });
+  await step('取消勾选彗星预言，当前层回到人物',async()=>{
+    await event.click();await count(4);
+    await showLayers();await person.waitFor();
+    await layers.getByRole('button',{name:'选择「人物」',pressed:true}).waitFor();
+    await button('显示「小事件」',layers).waitFor();
+  });
+  await step('取消勾选最后一个临时对象，当前层回到科学发现',async()=>{
+    await search.click();await search.fill('哈雷');await halley.click();
+    await count(3);await showLayers();
+    await layers.getByRole('button',{name:'选择「科学发现」',pressed:true}).waitFor();
+    await button('显示「人物」',layers).waitFor();
+  });
 }
