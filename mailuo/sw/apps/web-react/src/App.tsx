@@ -38,6 +38,7 @@ import {applyLiveStyle,desiredLiveStyle,inspectLiveStyle,mergeLiveStyle,type Liv
 import {inspectLiveContextPin,type LiveContextPin} from './live-context-pin';
 import {LocalCheckpointMenu} from './LocalCheckpointMenu';
 import {ProjectFileControls} from './ProjectFileControls';
+import {projectTransferLabel} from './project-copy-state';
 import {ProjectService,ProjectEditOutcomeError,type ProjectServiceHost,type ProjectCopyPreview,type ProjectDisplayDeletionPreview,type ProjectRecordsDeletionPreview,type ProjectRecordDeletionPreview,type ProjectRelationDeletionPreview,type ProjectParticipantPreview,type ProjectContextPreview,type ProjectInitialLayer} from './project-service';
 import {ProjectClient,type RemoteProjectSnapshot} from './project-client';
 import {ContextRestoreConflict,isContextRestoreConflict} from './context-restore-conflict';
@@ -3962,6 +3963,8 @@ function App(){
     refreshLiveInputs();
   }
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart} onNewProject={newProjectFromStart} onImportWorkspace={importWorkspaceFromStart}/>;
+  const projectFile=projectService.fileState(),requestedCopy=projectService.requestedCopy();
+  const transferLabel=projectTransferLabel(requestedCopy,!!projectFile?.fileName);
   return <>{historyOutcome?.session===draftSession&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending>0} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
     {serviceUnavailable&&<div role="status">项目服务暂时不可用，当前输入仍然保留。</div>}
     {externalRevision&&<div role="status">项目有新的修改。{historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty?'请先处理当前输入，再读取最新修改。':'正在读取最新修改。'}</div>}
@@ -4003,9 +4006,9 @@ function App(){
             onInitialCheckpointConsumed={()=>{checkpointTarget.current=undefined;}} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
         </>
       {<><button type="button" disabled={projectPreparing||!!canvasCreateDraft||!ws||livePending>0||layerActionBusy||layerHistoryDraft||stylePanelOpen||nodeStyleOpen||copyPanelOpen} ref={projectPanelAnchor} aria-expanded={projectPanelOpen} onClick={()=>setProjectPanelOpen(value=>!value)}>项目文件</button>
-        {!projectPanelOpen&&projectSessionId&&projectDirty&&<span className="project-unsaved-state">项目修改尚未保存</span>}
+        {!projectPanelOpen&&projectSessionId&&projectDirty&&<span className="project-unsaved-state">{transferLabel}</span>}
         <button disabled={projectPreparing||!!canvasCreateDraft} onClick={()=>requestNavigation('new')}>新建工作区</button></>}
-    </nav><strong className="project-title">{projectService.fileState()?.name??"未命名项目"}</strong>
+    </nav><strong className="project-title">{projectFile?.name??"未命名项目"}</strong>
     <nav className="bar-tools" aria-label="工作模式" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
       <button className="hierarchy-switch" aria-pressed={hierarchyOpen} onClick={()=>setHierarchyOpen(value=>!value)}>层级</button>
       {import.meta.env.DEV&&<button type="button" aria-pressed={inspectOpen} disabled={!ws} onClick={()=>setInspectOpen(value=>!value)}>诊断模式</button>}
@@ -4050,7 +4053,7 @@ function App(){
       <button type="button" onClick={()=>setPendingImportFile(undefined)}>取消</button>
     </section>}
     {pendingNavigation&&<section className="project-file-confirm" role="dialog" aria-label="未保存的修改" onKeyDown={event=>{if(event.key==='Escape')setPendingNavigation(undefined);}}>
-      <p>{historyOutcome?'请先核对上次操作结果，再切换项目。':editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty?'编辑面板中有尚未生效的内容，继续会放弃它。':'项目文件尚未保存，当前内容保留在项目服务中。'}</p>
+      <p>{historyOutcome?'请先核对上次操作结果，再切换项目。':editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty?'编辑面板中有尚未生效的内容，继续会放弃它。':requestedCopy?transferLabel:'项目文件尚未保存，当前内容保留在项目服务中。'}</p>
       {pendingNavigation==='import'&&<p>导入会创建独立项目，原文件不会修改。</p>}
       <button type="button" disabled={!!historyOutcome} onClick={()=>continueNavigation(pendingNavigation)}>{editorDraftDirty||recoveredLiveDraft||positionHistoryDraft||contextHistoryDraft||hasBatchPositionDraft||fusionDraftDirty?'放弃草稿并继续':'继续'}</button>
       <button ref={cancelNavigation} type="button" onClick={()=>setPendingNavigation(undefined)}>取消</button>
