@@ -16,6 +16,7 @@ export type AuthoringLayerListProps={
   /** Focus layer currently revealed by navigation even though its persisted `visible` is false. */
   revealedLayerId?:string|null;
   temporaryLayers?:ReadonlySet<string>;
+  focusedDisplayIdsByLayer?:ReadonlyMap<string,ReadonlySet<string>>;
   preview?:boolean;
   onExitTemporary?:(id:string)=>void;
   /** index is the requested zero-based final position in layers. */
@@ -33,7 +34,7 @@ export type AuthoringLayerListProps={
 
 /** A controlled layer list. Remount it when switching to another view. */
 export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onCreateRecord,createRecordDisabled,revealedLayerId,
-  temporaryLayers,preview,onExitTemporary,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
+  temporaryLayers,focusedDisplayIdsByLayer,preview,onExitTemporary,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
   const [listState,setListState]=useState(()=>initialLayerListState(docked?Math.max(2,layers.length):layers.length));
   const [expandedContents,setExpandedContents]=useState(()=>new Set<string>());
   const [openMenu,setOpenMenu]=useState<string>();
@@ -70,6 +71,8 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
           const creationVisible=layer.visible||layer.id===revealedLayerId;
           const content=contents?.get(layer.id);
           const nodes=content?.nodes.length??0,relations=content?.relations.length??0;
+          const focused=focusedDisplayIdsByLayer?.get(layer.id)?.size;
+          const counts=`${nodes} 个节点 · ${relations} 条关系${focused===undefined?'':` · 当前显示 ${focused} 个节点`}`;
           const selected=selectionCounts?.get(layer.id)??0;
           const open=expandedContents.has(layer.id);
           const menuOpen=openMenu===layer.id;
@@ -82,13 +85,17 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
                   const next=new Set(previous);if(next.has(layer.id))next.delete(layer.id);else next.add(layer.id);return next;
                 })}>{contents?(open?'▾':'▸'):'·'}</button>
               <button type="button" className="authoring-layer-list__select" aria-label={`选择「${name}」`}
-                aria-pressed={isCurrent} disabled={disabled} title={name}
+                aria-pressed={isCurrent} disabled={disabled} title={name} aria-description={contents?counts:undefined}
                 onClick={event=>{if(event.detail<2)onSelect(layer.id,{additive:event.ctrlKey||event.metaKey});}} onDoubleClick={()=>onEditLayer(layer.id)}>
                 <span className="authoring-layer-list__name-row"><span className="authoring-layer-list__name">{parts[index]!.name}</span>
                   {parts[index]!.ordinal&&<span className="authoring-layer-list__ordinal">{parts[index]!.ordinal}</span>}</span>
                 {isCurrent&&<span className="authoring-layer-list__current" aria-hidden="true">●</span>}
                 {selected>0&&<span className="authoring-layer-list__selected">已选 {selected}</span>}
-                {contents&&<span className="authoring-layer-list__size" title={`${nodes} 个节点 · ${relations} 条关系`}>{nodes+relations}</span>}
+                {contents&&<span className="authoring-layer-list__size" title={counts}>
+                  <svg aria-hidden="true" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4">
+                    <path d="M6 1 10.5 3.5v5L6 11 1.5 8.5v-5Z"/>
+                  </svg>{nodes}
+                </span>}
               </button>
               {temporary?<span aria-hidden="true" className="authoring-layer-list__visibility is-temporary">{eye}</span>:
               <button type="button" className="authoring-layer-list__visibility"

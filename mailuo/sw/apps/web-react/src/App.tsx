@@ -52,6 +52,7 @@ import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
 import {layerAfterTemporaryExit,temporaryLayerIds} from './AuthoringLayerListState';
+import {planEditDisplayFocus} from './edit-display-focus';
 import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-layer-focus';
 import {CanvasNodeNameEditor} from './CanvasNodeNameEditor';
 import {LayerCopyPanel} from './LayerCopyPanel';
@@ -95,7 +96,7 @@ type Point={x:number;y:number};
 type CanvasDragSession={start:Point;nodeDisplayIds:string[];renderIds:string[];baseByDisplay:Map<string,Point>;baseByRender:Map<string,Point>;
   workspaceToken:string;delta:Point};
 type LayerVisit={viewScope:string;recordId:string;renderId?:string;layerId:string;direction:'enter'|'exit';selection:CanvasSelectionItem[];searchPicked:string[];camera:
-  {mode:'3d';state:SpatialCameraSnapshot};readingScope?:ReadingScope;revealedLayerId?:string;sourceDisplayId?:string;landingDisplayId?:string};
+  {mode:'3d';state:SpatialCameraSnapshot};readingScope?:ReadingScope;wholeEditingLayerId?:string;revealedLayerId?:string;sourceDisplayId?:string;landingDisplayId?:string};
 const LAYER_ZOOM_STEP=1.45;
 type LayerCamera={mode:'3d';state:SpatialCameraSnapshot};
 type ContextVisit={sectionId:string;recordId:string;scope?:string;renderId?:string;selection?:CanvasSelectionItem[];camera?:SpatialCameraSnapshot};
@@ -251,7 +252,7 @@ function App(){
   const [canvasLinkStart,setCanvasLinkStart]=useState<{session:string;viewId:string;recordId:string;nodeDisplayId:string;name:string}>();
   const canvasLinkStartRef=useRef(canvasLinkStart);canvasLinkStartRef.current=canvasLinkStart;
   const [canvasLinkRetry,setCanvasLinkRetry]=useState<{session:string;viewId:string;sourceDisplayId:string;targetDisplayId:string;sourceRecordId:string;targetRecordId:string;error:string}>();
-  const [canvasLinkReveal,setCanvasLinkReveal]=useState<{viewScope:string;layerId:string}>();
+  const [canvasLinkReveal,setCanvasLinkReveal]=useState<{viewScope:string;layerId:string;nodeDisplayId:string}>();
   const [canvasTypeChoice,setCanvasTypeChoice]=useState<{pending:CanvasLinkPending;selection:{kind:'type';id:string}|{kind:'new'}|null;error?:string;outcome?:'committed'|'unknown'}>();
   const [canvasTypeBusy,setCanvasTypeBusy]=useState(false),canvasTypeBusyRef=useRef(false);
   const canvasTypeRun=useRef<symbol|undefined>(undefined);
@@ -446,7 +447,7 @@ function App(){
   const chooseSearchResultRef=useRef<((record:RecordEntity,discardPosition?:boolean,afterLive?:boolean,discardLiterature?:boolean)=>void)|undefined>(undefined);
   const chooseSearchDisplayRef=useRef<((record:RecordEntity,displayId:string,additive:boolean,afterLive?:boolean,discardPosition?:boolean,discardLiterature?:boolean)=>void)|undefined>(undefined);
   const selectCanvasRecordRef=useRef<((id:string|null,renderId?:string,additive?:boolean,options?:{discardPosition?:boolean;afterLive?:boolean;discardLiterature?:boolean;fromSearch?:boolean})=>void)|undefined>(undefined);
-  const selectAuthoringLayerRef=useRef<((id:string,options:{additive:boolean},discardLiterature?:boolean,afterLive?:boolean)=>void)|undefined>(undefined);
+  const selectAuthoringLayerRef=useRef<((id:string,options:{additive:boolean;selectionOnly?:boolean},discardLiterature?:boolean,afterLive?:boolean)=>void)|undefined>(undefined);
   const invalidRecordValues=useRef(new EntityInputChannel(liveInputs.current,'record'));
   const liveRelationGroup=useRef<LiveRelationGroup|undefined>(undefined);
   const invalidRelationValues=useRef(new EntityInputChannel(liveInputs.current,'relation'));
@@ -1192,19 +1193,20 @@ function App(){
     canvasSelectionRef.current=next;setCanvasSelection(next);
   },[selected,selectedNodeRenderId,viewScopeId]);
   const revealedRouteLayer=routeReveal&&routeReveal.viewScope===viewScopeId?routeReveal.layerId:undefined;
-  const revealedEditingLayer=editingReveal&&editingReveal.viewScope===viewScopeId?editingReveal.layerId:undefined;
+  const wholeEditingLayerId=editingReveal&&editingReveal.viewScope===viewScopeId?editingReveal.layerId:undefined;
+  const pendingReadingFocus=pendingLayerFocus.current&&pendingLayerFocus.current.viewScope===viewScopeId?pendingLayerFocus.current:undefined;
+  const {selectedHiddenLayers,editNodeDisplayIdsByLayer}=useMemo(()=>planEditDisplayFocus(authoredConfig,
+    canvasSelectionScope.current===viewScopeId?canvasSelection:[],wholeEditingLayerId,pendingReadingFocus,
+    canvasLinkReveal?.viewScope===viewScopeId?canvasLinkReveal:undefined),
+    [authoredConfig,canvasSelection,wholeEditingLayerId,pendingReadingFocus,canvasLinkReveal,viewScopeId]);
+  const revealedEditingLayer=wholeEditingLayerId??(authoringLayer&&selectedHiddenLayers.has(authoringLayer.id)?authoringLayer.id:undefined);
   const versionedDepth=ws?.exchangeState?.raw.formatVersion==='0.5.3';
   const canvasReveal=reveal?.layerId??revealedRouteLayer??(layerWorkspaceMode==='edit'?revealedEditingLayer:undefined);
-  const selectedHiddenLayers=useMemo(()=>new Set([...(canvasSelectionScope.current===viewScopeId?canvasSelection.flatMap(item=>{
-    const display=authoredConfig?.nodeDisplays.find(node=>node.id===item.nodeDisplayId);
-    return display&&authoredConfig?.layers.some(layer=>layer.id===display.layerId&&!layer.visible)?[display.layerId]:[];
-  }):[]),...(canvasLinkReveal&&canvasLinkReveal.viewScope===viewScopeId?[canvasLinkReveal.layerId]:[])]),[canvasSelection,authoredConfig,viewScopeId,canvasLinkReveal]);
   const readingSelectedDisplay=useMemo(()=>authoredConfig&&selectedNodeRenderId&&ws?authoredConfig.nodeDisplays.find(node=>
     JSON.stringify(['node-display',ws.view.id,node.id])===selectedNodeRenderId):undefined,[authoredConfig,selectedNodeRenderId,ws]);
   // While a route is still landing, the pending target is already the concrete display to read:
   // planning from it makes the target's direct correspondences
   // enter the projection before the camera frames them.
-  const pendingReadingFocus=pendingLayerFocus.current&&pendingLayerFocus.current.viewScope===viewScopeId?pendingLayerFocus.current:undefined;
   const readingRoutes=useMemo(()=>{
     const nodeDisplayId=pendingReadingFocus?.nodeDisplayId??readingSelectedDisplay?.id;
     if(!authoredConfig||!ws||!wsSnapshot||!nodeDisplayId)return [];
@@ -1217,7 +1219,7 @@ function App(){
     enteredLayerId:previewReading&&previewReading.viewScope===viewScopeId?(pendingReadingFocus?.layerId??previewReading.layerId):undefined}):undefined,
     [authoredConfig,ws?.view.id,previewReading,layerWorkspaceMode,viewScopeId,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId,pendingReadingFocus?.layerId,readingRoutes]);
   const authoredSessionLayers=previewReadingPlan?.revealLayerIds??selectedHiddenLayers;
-  const scopedDisplays=previewReadingPlan?.displaysByLayer;
+  const scopedDisplays=layerWorkspaceMode==='edit'?editNodeDisplayIdsByLayer:previewReadingPlan?.displaysByLayer;
   const temporaryLayers=useMemo(()=>temporaryLayerIds(authoredConfig?.layers??[],canvasReveal,authoredSessionLayers),
     [authoredConfig,canvasReveal,authoredSessionLayers]);
   const temporaryLabel=layerWorkspaceMode==='preview'?'预览显示':'临时显示';
@@ -2096,7 +2098,7 @@ function App(){
       }else{
         invalidateRelationChoice();setCanvasLinkRetry(undefined);
         if(viewScopeId&&fromSearch&&inspected?.status==='authored'&&inspected.config.layers.some(layer=>layer.id===node.layerId&&!layer.visible))
-          setCanvasLinkReveal({viewScope:viewScopeId,layerId:node.layerId});
+          setCanvasLinkReveal({viewScope:viewScopeId,layerId:node.layerId,nodeDisplayId:node.id});
         void finishCanvasLink(current,canvasLinkStart.nodeDisplayId,node.id);
       }
       return;
@@ -2555,7 +2557,7 @@ function App(){
     skipAuthoringFocus.current=true;
     pendingAuthoringLayerFocus.current=undefined;
     setAuthoringLayerId(layerId);
-    setEditingReveal({viewScope:viewScopeId,layerId});
+    setEditingReveal(undefined);
     setFocusContextRenderIds(undefined);
     setRouteReveal(undefined);
     enterPreviewReadingLayer(layerId);
@@ -2579,7 +2581,7 @@ function App(){
     if(!camera){setNotice('画布正在准备，请稍后继续。');return;}
     const sourceRenderId=selectedNodeDisplay?.renderId;
     const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:sourceRenderId,layerId:authoringLayer?.id??'',direction,camera,
-      selection:canvasSelectionRef.current,searchPicked,readingScope:previewReading?.scope,revealedLayerId:revealedRouteLayer,
+      selection:canvasSelectionRef.current,searchPicked,wholeEditingLayerId,readingScope:previewReading?.scope,revealedLayerId:revealedRouteLayer,
       sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,landingDisplayId:node.id};
     setLayerVisits(previous=>[...previous.filter(visit=>visit.viewScope===viewScopeId),current]);
     pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,sourceLayerId:selectedNodeDisplay?.layerId??current.layerId,nodeDisplayId:node.id,direction,zoom:requestedZoom,
@@ -2588,7 +2590,7 @@ function App(){
     skipAuthoringFocus.current=true;
     setFocusContextRenderIds(routeContextIds(sourceRenderId));
     setAuthoringLayerId(node.layerId);
-    setEditingReveal({viewScope:viewScopeId,layerId:node.layerId});
+    setEditingReveal(undefined);
     setRouteReveal({viewScope:viewScopeId,layerId:node.layerId});
     enterPreviewReadingLayer(node.layerId);
     clearRelationSelection();setDeletePrompt(undefined);
@@ -2603,7 +2605,7 @@ function App(){
     setLayerVisits(previous=>previous.slice(0,-1));
     setFocusContextRenderIds(undefined);
     setAuthoringLayerId(previousLayerVisit.layerId);
-    setEditingReveal({viewScope:viewScopeId,layerId:previousLayerVisit.layerId});
+    setEditingReveal(previousLayerVisit.wholeEditingLayerId?{viewScope:viewScopeId,layerId:previousLayerVisit.wholeEditingLayerId}:undefined);
     setRouteReveal(previousLayerVisit.revealedLayerId?{viewScope:viewScopeId,layerId:previousLayerVisit.revealedLayerId}:undefined);
     setSelected(previousLayerVisit.recordId);setSelectedNodeRenderId(previousLayerVisit.renderId);
     canvasSelectionRef.current=previousLayerVisit.selection;setCanvasSelection(previousLayerVisit.selection);
@@ -2896,7 +2898,7 @@ function App(){
       const remaining=authoredConfig.nodeDisplays.find(node=>node.id===lead?.nodeDisplayId)?.layerId;
       const target=layerAfterTemporaryExit(authoredConfig.layers,remaining,
         lastVisibleLayer.current?.scope===viewScopeId?lastVisibleLayer.current.id:undefined);
-      if(target)selectAuthoringLayer(target,{additive:true});
+      if(target)selectAuthoringLayer(target,{additive:true,selectionOnly:true});
       else{
         setAuthoringLayerId('');
         setFocusContextRenderIds(undefined);
@@ -2927,7 +2929,7 @@ function App(){
       setNotice(`已${visible?'显示':'隐藏'}「${layerName(id)}」`);
     }catch(error){setNotice(editFailureMessage(error,`图层未更新：${String(error)}`));}
   }
-  function selectAuthoringLayer(id:string,options:{additive:boolean},discardLiterature=false,afterLive=false){
+  function selectAuthoringLayer(id:string,options:{additive:boolean;selectionOnly?:boolean},discardLiterature=false,afterLive=false){
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     skipAuthoringFocus.current=false;
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=selectedRecordRef.current,canvas=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&selectedRecordRef.current===selection&&sameValue(canvas,canvasSelectionRef.current)&&modeRef.current===sourceMode)selectAuthoringLayerRef.current?.(id,options,discardLiterature,true);});return;}
@@ -2967,7 +2969,7 @@ function App(){
     const cached=layerCameraCache.current.get(cacheKey(id));
     const plan=planAuthoringLayerFocus(authoredConfig,id,latestNodeDisplay.current,!!cached);
     pendingAuthoringLayerFocus.current={viewScope:viewScopeId,layerId:id,plan,cached};
-    setAuthoringLayerId(id);setEditingReveal({viewScope:viewScopeId,layerId:id});setRouteReveal(undefined);
+    setAuthoringLayerId(id);setEditingReveal(options.selectionOnly?undefined:{viewScope:viewScopeId,layerId:id});setRouteReveal(undefined);
     setFocusContextRenderIds(undefined);
     setCanvasMoveMode(false);
     setCanvasCreateMode(false);setCanvasCreateDraft(undefined);
@@ -4240,6 +4242,7 @@ function App(){
           draftPending={editorDraftDirty||positionHistoryDraft}
           onSelect={selectAuthoringLayer} onToggleVisibility={(id,visible)=>void setLayerVisibility(id,visible)}
           revealedLayerId={revealedEditingLayer??null}
+          focusedDisplayIdsByLayer={scopedDisplays}
           temporaryLayers={temporaryLayers} preview={layerWorkspaceMode==='preview'} onExitTemporary={canExitTemporary?exitTemporaryLayer:undefined}
           onEditLayer={id=>{if(!layerToolsDisabled)openLayerEditor(false,id);}}
           onCreateRecord={createRecordOnLayer} createRecordDisabled={layerToolsDisabled||!!pendingDraftAction}
