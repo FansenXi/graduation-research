@@ -61,17 +61,24 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     if(!discard&&(titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length)){setDiscard(true);return;}
     onCancel();
   };
+  const [checkType,setCheckType]=useState(false);
+  const titleField=useRef<HTMLInputElement>(null);
+  const startField=useRef<HTMLInputElement>(null);
+  const titleError=!quickType.label?'请填写类型名称。':types.some(t=>t.label?.trim()===quickType.label)?'项目已有同名类型。':'';
+  const roleError=!start.trim()||!end.trim()||start.trim()===end.trim()?'请填写两个不同的角色名称。':'';
+  const typeError=checkType&&publish&&(titleError||roleError);
   async function submit(){
     if(busy)return;
-    setBusy(true);setError('');
+    setError('');
+    if(publish&&(titleError||roleError)){
+      setCheckType(true);
+      (titleError?titleField:startField).current?.focus();
+      return;
+    }
+    setBusy(true);
     try{
       if(remove&&item){await onSave(item);return;}
       if(!type||!roles)throw Error('请选择符合这两个节点类型的角色组合。');
-      if(publish){
-        if(!quickType.label)throw Error('请填写类型名称，例如“学术合作”。');
-        if(types.some(t=>t.label?.trim()===quickType.label))throw Error('项目已有同名类型，请从上方选择或换个名称。');
-        if(!start.trim()||!end.trim()||start.trim()===end.trim())throw Error('请填写两个不同的角色名称。');
-      }
       const defaults=Object.fromEntries(type.fields.filter(field=>field.defaultValue!==undefined).map(field=>[field.id,field.defaultValue]));
       const fields=parseFields(type.fields,inputs[typeId]??{},original?.fields??defaults);
       const missing=type.fields.filter(f=>f.required&&(fields[f.id]===undefined||fields[f.id]===''||fields[f.id]===null));
@@ -81,9 +88,10 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
       setError(e instanceof SyntaxError?'请检查结构化字段的 JSON 格式。':e instanceof Error?e.message:String(e));
     }finally{setBusy(false);}
   }
-  return <dialog className="semantic-dialog" ref={dialog} role="dialog" aria-label={title}
+  return <dialog className="semantic-dialog semantic-editor" ref={dialog} role="dialog" aria-label={title}
     onKeyDown={event=>event.stopPropagation()} onCancel={event=>{event.preventDefault();cancel();}}>
     <header><h2>{title}</h2><button type="button" aria-label="关闭" disabled={busy} onClick={cancel}>×</button></header>
+    <div className="semantic-body">
     <p className="semantic-pair">{name(pair[0])}　◇　{name(pair[1])}</p>
     {layers.length>0&&<details className="semantic-scope">
       <summary>同步到 {layers.length} 个图层</summary>
@@ -91,15 +99,15 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     </details>}
     {remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他语义与来源记录保留，可撤销。</p>:
       <fieldset disabled={busy||discard}>
-        <label className="field">语义类型<select aria-label="语义类型" disabled={!!item} value={typeId} onChange={e=>{setTypeId(e.target.value);setError('');}}>
+        <label className="field">语义类型<select aria-label="语义类型" disabled={!!item} value={typeId} onChange={e=>{setTypeId(e.target.value);setCheckType(false);setError('');}}>
           {options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
           {!item&&<option value={newId}>＋ 新建关系类型</option>}
         </select></label>
         {publish&&<section className="semantic-type">
-          <label className="field">类型名称<input value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
+          <label className="field">类型名称<input ref={titleField} aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
           <div>
-            <label className="field">起点角色<input value={start} onChange={e=>setStart(e.target.value)}/></label>
-            <label className="field">终点角色<input value={end} onChange={e=>setEnd(e.target.value)}/></label>
+            <label className="field">起点角色<input ref={startField} aria-invalid={checkType&&!!roleError} value={start} onChange={e=>setStart(e.target.value)}/></label>
+            <label className="field">终点角色<input aria-invalid={checkType&&!!roleError} value={end} onChange={e=>setEnd(e.target.value)}/></label>
           </div>
         </section>}
         {!type&&<p role="alert">没有适用的关系类型。请先在类型管理中定义能连接这两个节点的角色。</p>}
@@ -114,7 +122,8 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
             raw=>{setInputs(prev=>({...prev,[typeId]:{...prev[typeId],[field.id]:raw}}));setError('');})}</div>;
         })}
       </fieldset>}
-    {error&&<p role="alert">{error}</p>}
+    </div>
+    {(typeError||error)&&<p role="alert">{typeError||error}</p>}
     {discard?<footer><span>放弃未保存的更改？</span><button onClick={()=>setDiscard(false)}>继续编辑</button><button onClick={onCancel}>放弃更改</button></footer>:
       <footer><button type="button" disabled={busy} onClick={cancel}>取消</button>
         <button type="button" className={remove?'destructive-action':'primary'} disabled={busy||(!remove&&!roles)} onClick={()=>void submit()}>
