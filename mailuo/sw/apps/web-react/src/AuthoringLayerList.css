@@ -266,6 +266,58 @@ button.authoring-layer-list__visibility:hover:not(:disabled),
 }
 .authoring-layer-list__more { letter-spacing:1px; }
 
+/* 阅读时整行只负责展开目录，右侧眼睛与数量反映本次投影。 */
+.authoring-layer-list__preview {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  width:100%;
+  min-height:var(--ml-row);
+  padding:5px 7px;
+  color:var(--ml-text-muted);
+  background:transparent;
+  border:0;
+  border-radius:0;
+  font-size:12px;
+  line-height:1.45;
+  text-align:left;
+}
+.authoring-layer-list__preview:hover:not(:disabled) {
+  background:var(--ml-panel-hover);
+}
+.authoring-layer-list__preview .authoring-layer-list__name-row {
+  flex-wrap:wrap;
+  gap:2px;
+  color:var(--ml-text);
+}
+.authoring-layer-list__preview .authoring-layer-list__name {
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.authoring-layer-list__preview[aria-current="true"] {
+  background:var(--ml-accent-bg);
+  font-weight:600;
+}
+.authoring-layer-list__shown {
+  display:inline-flex;
+  flex:none;
+  align-items:center;
+  gap:3px;
+  font-size:11px;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.authoring-layer-list__shown[data-visible="false"] { color:var(--ml-text-dim); }
+.authoring-layer-list__preview[aria-current="true"] .authoring-layer-list__shown {
+  color:var(--ml-accent);
+}
+.authoring-layer-list__preview-row + .authoring-layer-list__contents li {
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.5;
+  padding:4px 0;
+}
+
 /* ── 更多操作菜单 ──────────────────────── */
 .authoring-layer-list__menu {
   position:absolute;

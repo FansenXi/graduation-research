@@ -13,6 +13,25 @@ export async function run({page,step,button,openProject}){
   const undo=button('撤销');
   const originalUndo=await undo.isEnabled();
   const discoveryHud=page.getByLabel('当前图层',{exact:true}).getByText('科学发现',{exact:true});
+  const names=['科学发现','小事件','人物','著作、书信与手稿'];
+  const totals=[3,11,18,20];
+  async function checkPreview(scope,shown){
+    await page.getByRole('button',{name:scope,exact:true,pressed:true}).waitFor();
+    const count=shown.reduce((a,b)=>a+b,0);
+    await page.getByRole('main').getByText(count+' 个可见节点',{exact:true}).waitFor({timeout:25000});
+    for(const [index,name] of names.entries()){
+      const layer=button('展开「'+name+'」的内容',layers);
+      const expected=shown[index]===totals[index]?String(totals[index]):shown[index]+'/'+totals[index];
+      await layer.getByText(expected,{exact:true}).waitFor();
+      await layer.locator('svg').waitFor();
+      const clipped=await layer.getByText(name,{exact:true}).evaluate(el=>el.scrollWidth>el.clientWidth+1);
+      assert.ok(!clipped,'预览截断了图层名「'+name+'」');
+    }
+    assert.equal(await layers.getByRole('button',{name:/^(保留显示|退出临时显示|隐藏「|显示「|选择「)|更多操作/}).count(),0);
+    assert.equal(await page.getByRole('button',{name:/^(新建图层|编辑图层)$/}).count(),0);
+    assert.equal(await layers.getByText('预览显示',{exact:true}).count(),0);
+    await page.waitForTimeout(1000);
+  }
   async function checkTemporary(){
     await people.getByText('临时显示',{exact:true}).waitFor();
     assert.ok(await keep.isEnabled()&&await exit.isEnabled());
@@ -48,12 +67,13 @@ export async function run({page,step,button,openProject}){
     await button('显示「小事件」',layers).waitFor();
     await checkTemporary();
   });
-  await step('预览中只展示可见状态',async()=>{
+  await step('进入空间预览，核对四层总数和只读操作',async()=>{
     await button('预览').click();
-    await people.getByText('预览显示',{exact:true}).waitFor();
-    assert.ok(await layers.getByText('预览显示',{exact:true}).count()>1);
-    assert.equal(await layers.getByRole('button',{name:/^(保留显示|退出临时显示)/}).count(),0);
-    assert.ok(await button('隐藏「科学发现」',layers).isDisabled());
+    await checkPreview('空间',totals);
+  });
+  await step('聚焦哈雷，核对 1 项发现、4 个事件、1 个人物和 4 份著作或书信',async()=>{
+    await button('聚焦').click();
+    await checkPreview('聚焦',[1,4,1,4]);
   });
   await step('返回编辑并恢复原来的临时查看',async()=>{
     await button('返回编辑').click();
@@ -65,6 +85,16 @@ export async function run({page,step,button,openProject}){
     await layers.getByRole('button',{name:'选择「科学发现」',pressed:true}).waitFor();
     await discoveryHud.waitFor();
     assert.equal(await person.count(),0);
+    assert.equal(await undo.isEnabled(),originalUndo);
+  });
+  await step('未选对象时进入聚焦，核对其余三层显示零个节点',async()=>{
+    await button('预览').click();
+    await button('聚焦').click();
+    await checkPreview('聚焦',[3,0,0,0]);
+  });
+  await step('返回编辑，核对人物层仍隐藏',async()=>{
+    await button('返回编辑').click();
+    await hidden.waitFor();
     assert.equal(await undo.isEnabled(),originalUndo);
   });
   await locate();
@@ -98,10 +128,10 @@ export async function run({page,step,button,openProject}){
     await page.getByRole('tab',{name:'图层',exact:true}).click();
     await checkMultiple();
   });
-  await step('多选状态进入预览',async()=>{
+  await step('多选时进入预览，聚焦最后选中的彗星预言',async()=>{
     await button('预览').click();
-    await events.getByText('预览显示',{exact:true}).waitFor();
-    assert.equal(await layers.getByRole('button',{name:/^(保留显示|退出临时显示)/}).count(),0);
+    await button('聚焦').click();
+    await checkPreview('聚焦',[1,2,1,1]);
   });
   await step('返回编辑并核对两个选择',async()=>{
     await button('返回编辑').click();
