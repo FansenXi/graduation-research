@@ -4047,7 +4047,7 @@ function App(){
         const meanings=candidate.mailuoSemantics?.items;
         const rows=meanings?.length?meanings.map(item=>({
           relation:{id:candidate.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,fields:item.fields,roles:item.roles},
-          type:relationTypes.find(def=>def.id===item.relationTypeId),sources:item.sourceIds
+          type:relationTypes.find(def=>def.id===item.relationTypeId),sources:item.sourceIds??[]
         })):[{relation:candidate,type,sources:[]}];
         const evidence=collectRelationEvidence(candidate,type,ws?.contexts??[]);
         for(const row of rows){
