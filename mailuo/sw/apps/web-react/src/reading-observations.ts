@@ -1,0 +1,96 @@
+import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,GraphSnapshot,RecordEntity,RelationSemantic} from '../../../packages/core-model/src/index.js';
+
+export type Observation = {record:RecordEntity; displays:AuthoredViewNodeDisplay[]};
+export type Link = {relationId:string; assertion:RelationSemantic};
+export type Neighbors = Map<string,Link[]>;
+
+/** A row represents a record. Its display choices remain separate navigation targets. */
+export function observedRecords(snapshot:GraphSnapshot,config:AuthoredDisplayConfig,layerId?:string){
+  const records=new Map<string,Observation>();
+  for(const display of config.nodeDisplays){
+    if(layerId && display.layerId!==layerId)continue;
+    const record=snapshot.records.get(display.entityId);
+    if(!record)continue;
+    const row=records.get(record.id)??{record,displays:[]};
+    row.displays.push(display);
+    records.set(record.id,row);
+  }
+  return records;
+}
+
+/** Shared membership is evaluated per assertion, never by combining the roles of a fused relation. */
+export function neighbors(snapshot:GraphSnapshot,records:ReadonlyMap<string,Observation>,anchor:string){
+  const result:Neighbors=new Map();
+  for(const relation of snapshot.relations.values()){
+    const items=relation.mailuoSemantics?.items;
+    const assertions=items?.length?items:[{...relation,relationTypeId:relation.typeId,completion:relation.mailuoRelationCompletion}];
+    for(const assertion of assertions){
+      const members=new Set(Object.values(assertion.roles).flat());
+      if(!members.delete(anchor))continue;
+      for(const id of members){
+        if(!records.has(id))continue;
+        const links=result.get(id)??[];
+        links.push({relationId:relation.id,assertion});
+        result.set(id,links);
+      }
+    }
+  }
+  return result;
+}
+
+export function compareNeighbors(left:Neighbors,right:Neighbors,leftId:string,rightId:string){
+  const direct=left.get(rightId)??[];
+  const common:string[]=[],onlyLeft:string[]=[],onlyRight:string[]=[];
+  for(const id of left.keys())if(id!==rightId)(right.has(id)?common:onlyLeft).push(id);
+  for(const id of right.keys())if(id!==leftId&&!left.has(id))onlyRight.push(id);
+  return {direct,common,onlyLeft,onlyRight};
+}
+
+const literal=(value:unknown)=>typeof value==='string'?value.trim():typeof value==='number'&&Number.isFinite(value)?String(value):'';
+
+/** Order by recorded leading year and optional month/day. Keep uncertain dates verbatim. */
+export function recordedDate(value:unknown){
+  let label=literal(value),start=label;
+  if(value&&typeof value==='object'){
+    const range=value as Record<string,unknown>;
+    start=literal(range.start);
+    const end=literal(range.end);
+    label=start&&end?start+' – '+end:start?start+' 起':end?'截至 '+end:'';
+  }
+  // A double year (1686/7) needs calendar context. Ordering it as early 1686 would invert the letters.
+  if(/^\d{3,4}\s*\/\s*\d/.test(start))return {label,order:undefined};
+  const parts=/^(?:约|约于|公元|ca\.?|c\.)?\s*(\d{3,4})(?!\d)(?:[-年](\d{1,2})(?!\d)(?:[-月](\d{1,2})(?!\d))?)?/i.exec(start);
+  if(!parts)return {label,order:undefined};
+  const month=Number(parts[2]??0),day=Number(parts[3]??0);
+  const order=month>12||day>31?undefined:Number(parts[1])*10000+month*100+day;
+  return {label,order};
+}
+
+export function timeline(rows:Iterable<Observation>,dateField:string){
+  const all=Array.from(rows,row=>({...row,date:recordedDate(row.record.fields[dateField])}));
+  const dated=all.filter(row=>row.date.order!==undefined).sort((a,b)=>a.date.order!-b.date.order!);
+  const unsorted=all.filter(row=>row.date.order===undefined&&row.date.label);
+  const unknown=all.filter(row=>!row.date.label);
+  return {dated,unsorted,unknown};
+}
+
+type Citation={target:{kind:'record'|'relation';id:string;semanticId?:unknown};locator:{sourceId:string}};
+type Context={claims:readonly {evidence:{relationIds:readonly string[];sourceIds:readonly string[]}}[]};
+
+/** A citation that names no assertion belongs to the whole relation, never each individual meaning. */
+export function observationSources(contexts:readonly Context[],citations:Iterable<Citation>){
+  const index=new Map<string,Set<string>>();
+  function add(key:string,ids:readonly string[]){
+    const sources=index.get(key)??new Set<string>();
+    ids.forEach(id=>sources.add(id));
+    index.set(key,sources);
+  }
+  for(const context of contexts)for(const {evidence} of context.claims){
+    for(const id of evidence.relationIds)add(JSON.stringify(['relation',id,null]),evidence.sourceIds);
+  }
+  for(const {target,locator} of citations){
+    add(JSON.stringify([target.kind,target.id,typeof target.semanticId==='string'?target.semanticId:null]),[locator.sourceId]);
+  }
+  return (kind:'record'|'relation',id:string,semanticId?:string)=>
+    Array.from(index.get(JSON.stringify([kind,id,semanticId]))??[]);
+}
