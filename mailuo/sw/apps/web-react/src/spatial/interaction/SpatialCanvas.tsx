@@ -1098,15 +1098,17 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     const framingOption=framing.length>0?{frame:framing}:undefined;
     userInteractedRef.current=true;
     manualCameraAtRef.current=performance.now();
-    if(options?.anchor){
-      // focusNode's offset is measured from the camera's optical-axis projection — the visible-region
-      // centre under a view offset — not the full canvas centre.
-      const visible=rigInstance.getVisibleViewport();
-      rigInstance.focusNode(position,{distance,duration,...framingOption,
-        offset:{x:options.anchor.x-(visible.x+visible.width/2),y:options.anchor.y-(visible.y+visible.height/2)}});
-    }else{
-      rigInstance.focusNode(position,{distance,duration,...framingOption});
+    const visible=rigInstance.getVisibleViewport();
+    let offset=options?.anchor?{x:options.anchor.x-(visible.x+visible.width/2),y:options.anchor.y-(visible.y+visible.height/2)}:undefined;
+    const reading=propsRef.current.readingContext;
+    if(reading&&reading.subjectRenderId===node.renderId&&options?.distance!==undefined&&!framingOption){
+      const layers=currentAdapter.projection.layers;
+      const index=layers.findIndex(item=>item.id===node.layerId);
+      const adjacent=currentAdapter.projection.nodes.filter(other=>reading.targetRenderIds.has(other.renderId)&&
+        (other.layerId===layers[index-1]?.id||other.layerId===layers[index+1]?.id));
+      offset=rigInstance.readingOffset(position,adjacent.map(other=>other.position),distance,offset);
     }
+    rigInstance.focusNode(position,{distance,duration,...framingOption,offset});
     return true;
   },[framingPositions]);
 

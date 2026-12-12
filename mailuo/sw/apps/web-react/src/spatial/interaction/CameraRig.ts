@@ -260,6 +260,34 @@ export class CameraRig implements CameraRigLike {
     this.startAnimation(next,target.duration??this.motion.focusMs);
   }
 
+  /**
+   * Keep the wheel landing distance and orientation. Translate the camera just enough to
+   * keep the subject clear of the toolbar/HUD, and its direct neighbours on screen where
+   * possible. An offset of one pixel at the subject translates a neighbour by distance/depth.
+   */
+  readingOffset(primary:Vec3,neighbours:readonly Vec3[],requested:number,offset={x:0,y:0}):{x:number;y:number}{
+    const {width,height}=this.getVisibleViewport();
+    const distance=this.desiredFocusDistance(requested);
+    const basis=this.basisFor(this.goal.yaw,this.goal.pitch);
+    const eye=new Vector3().crossVectors(basis.right,basis.up);
+    const scale=this.worldPerPixelFor(distance,this.viewport.height);
+    const allowedX=Math.max(0,width/2-Math.min(112,width*.28));
+    const allowedY=Math.max(0,height/2-Math.min(104,height*.30));
+    let minX=-allowedX,maxX=allowedX,minY=-allowedY,maxY=allowedY;
+    for(const point of neighbours){
+      const delta=this.scratchVec.set(point[0]-primary[0],point[1]-primary[1],point[2]-primary[2]);
+      const depth=distance-delta.dot(eye);
+      if(depth<=this.camera.near)continue;
+      const dx=delta.dot(basis.right)/scale,dy=-delta.dot(basis.up)/scale;
+      const spanX=allowedX*depth/distance,spanY=allowedY*depth/distance;
+      minX=Math.max(minX,-spanX-dx); maxX=Math.min(maxX,spanX-dx);
+      minY=Math.max(minY,-spanY-dy); maxY=Math.min(maxY,spanY-dy);
+    }
+    // Widely separated neighbours can be impossible to frame at this reading scale.
+    // Keep the subject in view instead of pulling back and crossing another zoom threshold.
+    return {x:minX<=maxX?clamp(offset.x,minX,maxX):0,y:minY<=maxY?clamp(offset.y,minY,maxY):0};
+  }
+
   focusNode(position:Vec3,options?:{distance?:number;duration?:number;offset?:{x:number;y:number};frame?:readonly Vec3[];margin?:number}):void{
     let desired=this.desiredFocusDistance(options?.distance);
     if(options?.frame&&options.frame.length>0)desired=this.framedDistance(position,options.frame,desired,options.offset,options.margin);
