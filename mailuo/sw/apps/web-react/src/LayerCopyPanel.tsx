@@ -85,7 +85,8 @@ function CopyDraft({view,snapshot,selectedDisplayIds,recordName,recordMatchName,
       })}
       {preview&&<section aria-label="复制预览">
         <p>将处理 {preview.nodes.length} 个节点显示和 {preview.relations.length} 条关系；原内容保留。</p>
-        {!!preview.relations.length&&<details><summary>查看将复制的关系</summary><ul aria-label="将复制的关系">{preview.relations.map(item=><li key={item.sourceDisplayId}>{relationDisplayName(item.sourceDisplayId)}</li>)}</ul></details>}
+        {preview.relations.some(item=>item.shared)&&<p>其中 {preview.relations.filter(item=>item.shared).length} 条将引用已有关系。各图层共享关系内容和引文，修改语义会同步到所有图层。显示样式可分别调整。</p>}
+        {!!preview.relations.length&&<details><summary>查看将复制的关系</summary><ul aria-label="将复制的关系">{preview.relations.map(item=><li key={item.sourceDisplayId}>{relationDisplayName(item.sourceDisplayId)}（{item.shared?'引用已有关系':'独立副本'}）</li>)}</ul></details>}
         {!!preview.excludedRelationDisplayIds.length&&<><p>有 {preview.excludedRelationDisplayIds.length} 处关系显示尚不完整或端点未全部选中，不会复制。</p><details><summary>查看不会复制的关系</summary><ul aria-label="不会复制的关系">{preview.excludedRelationDisplayIds.map(id=><li key={id}>{relationDisplayName(id)}</li>)}</ul></details></>}
         {(preview.relations.length>0||preview.styleEffects.targets.some(target=>target.inheritance==='target-layer-and-rules'))&&<p>
           新显示使用所在目标图层的样式和规则；新建图层继承对应来源图层的样式和规则。原显示及分支的单独样式会复制，复用已有显示时保留其样式。
@@ -106,6 +107,7 @@ function CopyDraft({view,snapshot,selectedDisplayIds,recordName,recordMatchName,
           <p role="alert" key={index}>{conflict.kind==='citation-copy-not-supported'?`「${relationName(conflict.relationId)}」有关联引文，暂不能安全复制。`:
             conflict.kind==='citation-resource-not-supported'?`无法安全读取引文资源：${conflict.detail}`:
             conflict.kind==='source-reference-invalid'?`「${relationName(conflict.relationId)}」的来源不可用：${conflict.detail}`:
+            conflict.kind==='relation-already-displayed'?`「${targetName(conflict.layerId)}」已显示「${relationName(conflict.relationId)}」或同一对节点间的关系。请选择其他图层或新建图层。`:
             conflict.kind==='named-snapshot-write-not-supported'?'请先恢复工作区快照，再复制。':
             conflict.kind==='new-layer-depth-required'||conflict.kind==='new-layer-depth-invalid'?'新图层的深度不可用，请重新预览。':
             conflict.kind==='incomplete-relation-copy-not-supported'?`「${relationName(conflict.relationId)}」尚待补全，暂不能复制。`:

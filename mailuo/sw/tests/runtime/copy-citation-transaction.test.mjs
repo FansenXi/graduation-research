@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {decodeWorkspaceV2,encodePackArchiveV2,decodePackArchiveV2} from '../../dist/package-io/src/index.js';
+import {decodeWorkspaceV2,encodePackArchiveV2,decodePackArchiveV2,rebuildPortablePackRelations} from '../../dist/package-io/src/index.js';
 import * as commands from '../../dist/workspace-commands/src/index.js';
 
 const source=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
@@ -44,6 +44,73 @@ async function makePlan(workspace,target=newTarget){
   assert.equal(typeof commands.planWorkspaceSelectionCopy,'function','versioned copy preview must be exported');
   return commands.planWorkspaceSelectionCopy(workspace,request(target),ids());
 }
+
+function directPair(){
+  const workspace=sample();
+  delete workspace.schema.relationTypes[0].roles.author;
+  for(const relation of workspace.relations)delete relation.roles.author;
+  for(const display of workspace.views[0].authoredDisplay.relationDisplays)
+    display.branches=display.branches.filter(branch=>branch.role!=='author');
+  return workspace;
+}
+
+test('same-project binary copy shares the relation, citations and semantic assertions but owns its styles and branch IDs',async()=>{
+  const before=directPair(),relation=before.relations[0],view=before.views[0];
+  const semantic={id:'legacy-relation:'+relation.id,relationTypeId:relation.typeId,schemaVersion:1,roles:relation.roles,fields:relation.fields};
+  relation.mailuoSemantics={format:'mailuo-relation-semantics',version:1,sourceRelationIds:[relation.id],fusionSeed:2,
+    items:[semantic,{...semantic,id:'reply',roles:{sender:['person:b'],recipient:['person:a']},fields:{alias:'回信'}}]};
+  for(const display of view.authoredDisplay.relationDisplays.filter(d=>d.relationId===relation.id)){
+    display.branches=display.branches.flatMap(branch=>[
+      {...branch,semanticId:semantic.id},
+      {...branch,id:'reply-'+branch.id,semanticId:'reply',role:branch.role==='sender'?'recipient':'sender',metadata:{keep:true}}]);
+  }
+  view.authoredStyles={format:'mailuo-authored-styles',version:1,edge:{displays:[
+    {displayId:'display:letter:letters',style:{color:'#778899'},branches:[{branchId:'reply-sender',style:{line:'dashed'}}]}]}};
+  const plan=await makePlan(before);
+  assert.equal(plan.canCommit,true,JSON.stringify(plan.conflicts));
+  assert.equal(plan.relations.length,1);
+  assert.equal(plan.relations[0].shared,true);
+  assert.equal(plan.relations[0].newRelationId,relation.id);
+  assert.deepEqual(plan.citations,[]);
+  const {workspace,history}=await commands.commitWorkspaceSelectionCopy(before,plan);
+  assert.deepEqual(workspace.relations,before.relations);
+  assert.deepEqual(workspace.citations,before.citations);
+  const display=workspace.views[0].authoredDisplay.relationDisplays.at(-1);
+  assert.equal(display.relationId,relation.id);
+  assert.equal(display.layerId,'layer:copy');
+  assert.deepEqual(display.branches.map(b=>b.semanticId),[semantic.id,'reply',semantic.id,'reply']);
+  assert.deepEqual(display.branches.map(b=>b.nodeDisplayId),plan.nodes.flatMap(n=>[n.newDisplayId,n.newDisplayId]));
+  assert.deepEqual(display.branches[1].metadata,{keep:true});
+  assert.notEqual(display.branches[1].id,'reply-sender');
+  assert.deepEqual(workspace.views[0].authoredStyles.edge.displays.at(-1),{
+    displayId:display.id,style:{color:'#778899'},branches:[{branchId:display.branches[1].id,style:{line:'dashed'}}]});
+  const undone=await commands.restoreWorkspaceSelectionCopy(workspace,history,'undo');
+  assert.deepEqual(undone,before);
+  assert.deepEqual(await commands.restoreWorkspaceSelectionCopy(undone,history,'redo'),workspace);
+});
+
+test('a legacy binary pair is referenced on an empty layer and blocked before commit if the target already shows it',async()=>{
+  const before=directPair(),plan=await makePlan(before,existingTarget);
+  assert.equal(plan.canCommit,true);
+  assert.equal(plan.relations[0].shared,true);
+  const {workspace}=await commands.commitWorkspaceSelectionCopy(before,plan);
+  assert.deepEqual(workspace.relations,before.relations);
+  assert.deepEqual(workspace.citations,before.citations);
+  const retry={...request(existingTarget),resolutions:Object.fromEntries(selected.map(id=>[id,{kind:'keep-both'}]))};
+  const conflict=await commands.planWorkspaceSelectionCopy(workspace,retry,(kind,id)=>'second:'+kind+':'+id);
+  assert.equal(conflict.canCommit,false);
+  assert.deepEqual(conflict.conflicts,[{kind:'relation-already-displayed',relationId:'relation:letter',layerId:'layer:target'}]);
+});
+
+test('copy after migration preserves multi-role assertion provenance without duplicating original IDs',async()=>{
+  const before=await rebuildPortablePackRelations(sample(),42),plan=await makePlan(before);
+  assert.equal(plan.canCommit,true);
+  assert.equal(plan.relations[0].shared,true);
+  const {workspace}=await commands.commitWorkspaceSelectionCopy(before,plan);
+  assert.deepEqual(workspace.relations,before.relations);
+  assert.deepEqual(workspace.citations,before.citations);
+  assert.equal(workspace.views[0].authoredDisplay.relationDisplays.at(-1).branches.length,3);
+});
 
 test('declared history sources survive same-project copy and a missing source blocks its preview',async()=>{
   const before=sample();before.schema.relationTypes[0].id='history.rel.correspondence';
