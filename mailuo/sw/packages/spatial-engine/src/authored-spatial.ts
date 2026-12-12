@@ -170,7 +170,11 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
       visualType:'aggregate',state:'aggregate',priority:20,anchorIds:[],emphasis:0,reviewWeight:1};
   });
   const edges:AuthoredSpatialEdge[]=graph.edges.map(edge=>{
-    const relation=prepared.snapshot.relations.get(edge.relationId),rule=relation?prepared.visuals.relationTypes?.[relation.typeId]:undefined;
+    const entity=prepared.snapshot.relations.get(edge.relationId);
+    const semantic=edge.semanticId?entity?.mailuoSemantics?.items.find(item=>item.id===edge.semanticId):undefined;
+    const relation=semantic?{id:edge.relationId,typeId:semantic.relationTypeId,schemaVersion:semantic.schemaVersion,
+      fields:semantic.fields,roles:semantic.roles}:entity;
+    const rule=relation?prepared.visuals.relationTypes?.[relation.typeId]:undefined;
     const fallback=prepared.visuals.defaultEdge??{},active=selected(edge.nodeDisplayId,edge.participantId);
     const line=rule?.line??fallback.line??(isDashedRelationStatus(relation,prepared.presentation)?'dashed':'solid');
     const edgeLabelPlacement=prepared.layout.edgeLabelPlacements?.get(edge.renderId);
@@ -179,6 +183,7 @@ export function composePreparedAuthoredSpatial(prepared:PreparedAuthoredSpatial,
     return {renderId:edge.renderId,relationId:edge.relationId,endpointRenderIds:[edge.source,edge.target],
       viewId:edge.viewId,layerId:edge.layerId,displayId:edge.displayId,branchId:edge.branchId,role:edge.role,
       participantId:edge.participantId,nodeDisplayId:edge.nodeDisplayId,visualType:relation?.typeId??'unknown',
+      ...(edge.semanticId?{semanticId:edge.semanticId}:{}),
       ...(edge.partial?{partial:structuredClone(edge.partial)}:{}),
       ...(edgeLabelPlacement?{edgeLabelPlacement:structuredClone(edgeLabelPlacement)}:{}),
       state:active?'active':'default',directed:rule?.directed??fallback.directed??false,line,

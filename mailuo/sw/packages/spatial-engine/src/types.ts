@@ -103,6 +103,7 @@ export interface AuthoredSpatialHub extends SpatialNode {
   visibleMemberRenderIds:string[];
 }
 export interface AuthoredSpatialEdge extends SpatialEdge {
+  semanticId?:ID;
   viewId:string;layerId:string;displayId:string;branchId:string;role:string;participantId:ID;nodeDisplayId:string;
   partial?:{missing:{role:string;participantId:ID}[]};
 }
