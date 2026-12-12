@@ -40,3 +40,26 @@ assert.equal(single.relations[0].mailuoSemantics.items.length,1,'rebuild materia
 assert.equal(single.relations[0].mailuoSemantics.fusionSeed,99);
 assert.deepEqual(single.relations[0].mailuoSemantics.sourceRelationIds,['r1']);
 console.log('PASS binary endpoint uniqueness on writes; legacy duplicates remain importable until explicit rebuild; fused pack imports cleanly');
+
+// A group with two members and a directed pair involving the same people remain distinct.
+const members={...first,id:'members',roles:{member:['A','B']}};
+const manyRoles={...first,id:'multi',roles:{teacher:['A'],student:['B'],witness:['A']}};
+const draft={...first,id:'draft',mailuoRelationCompletion:{
+ format:'mailuo-relation-completion',version:1,status:'incomplete',missing:[{role:'witness',minimum:1,actual:0}]}};
+const shuffled=[members,legacy,draft,manyRoles,first];
+const stable=fuseDuplicateRelations(shuffled,77);
+assert.equal(stable.relations.length,4);
+assert.deepEqual(stable.relations,fuseDuplicateRelations([...shuffled].reverse(),77).relations);
+assert.deepEqual(stable.relations,fuseDuplicateRelations(stable.relations,77).relations);
+assert.throws(()=>fuseDuplicateRelations([first,first],42),/duplicate relation ID/);
+assert.throws(()=>fuseDuplicateRelations([...fused.relations,first],42),/conflicting relation source/);
+assert.throws(()=>fuseDuplicateRelations([first],-1),/seed/);
+
+const extended={...single.relations[0],research:{tags:['original']}};
+extended.mailuoSemantics.extra={detail:'source collection'};
+const merged=fuseDuplicateRelations([extended,{...legacy,research:{tags:['canonical']}}],42).relations[0];
+assert.deepEqual(merged.research,{tags:['canonical']});
+assert.deepEqual(merged.mailuoSemantics.sourceExtensions,[
+ {sourceRelationId:'r1',properties:{research:{tags:['original']}},collection:{extra:{detail:'source collection'}}},
+]);
+assert.deepEqual(fuseDuplicateRelations([merged],42).relations,[merged]);

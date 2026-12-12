@@ -7,16 +7,19 @@ export interface RelationFusionResult {
   seed:number;
 }
 const clone=<T>(value:T):T=>structuredClone(value);
-const sorted=(values:readonly string[])=>[...values].sort((a,b)=>a.localeCompare(b));
+const compare=(a:string,b:string)=>a<b?-1:a>b?1:0;
+const sorted=(values:readonly string[])=>[...values].sort(compare);
 export function relationEndpointUniquenessKey(relation:RelationEntity):string|undefined{
+  // Incomplete authoring drafts cannot identify an endpoint pair conclusively.
+  if(relation.mailuoRelationCompletion)return undefined;
   const roles=Object.entries(relation.roles??{}).filter(([,ids])=>Array.isArray(ids)&&ids.length)
-    .map(([role,ids])=>({role,ids:sorted(ids)})).sort((a,b)=>a.role.localeCompare(b.role));
+    .map(([role,ids])=>({role,ids:sorted(ids)})).sort((a,b)=>compare(a.role,b.role));
   const all=sorted(roles.flatMap(item=>item.ids)),unique=[...new Set(all)];
   // A binary direct link is identified by its unordered endpoint pair, independent of legacy
   // relation type or role names. A true hyperedge is only equivalent to another hyperedge when
   // its complete role-labelled participant assignment is identical; never flatten it pairwise.
-  if(unique.length===2&&all.length>=2)return JSON.stringify(['binary',unique]);
-  if(unique.length>2)return JSON.stringify(['hyper',roles]);
+  if(unique.length===2&&roles.length===2&&all.length===2)return JSON.stringify(['binary',unique]);
+  if(unique.length>=2)return JSON.stringify(['hyper',roles]);
   return undefined;
 }
 function semanticOf(relation:RelationEntity):RelationSemantic{
@@ -46,18 +49,39 @@ function existingSemantics(relation:RelationEntity):RelationSemantic[]{
     throw Error(`unsupported relation semantics extension: ${relation.id}`);
   return clone(existing.items);
 }
+/** Extensions on the winner remain in place. Names on unrelated sources may collide, so
+ * keep the original owner and its payload together rather than shallow-merging them. */
+function absorbedExtensions(relation:RelationEntity){
+  const {id,typeId,schemaVersion,roles,fields,legacy,mailuoRelationCompletion,mailuoSemantics,...properties}=relation;
+  const {format,version,items,sourceRelationIds,fusionSeed,sourceExtensions=[],...collection}=mailuoSemantics??{};
+  const result=clone(sourceExtensions);
+  if(Object.keys(properties).length||Object.keys(collection).length)
+    result.push({sourceRelationId:id,properties:clone(properties),...(Object.keys(collection).length?{collection:clone(collection)}:{})});
+  return result;
+}
 /** Pure, repeatable migration. Canonical ID is stable; seed randomizes semantic processing order. */
 export function fuseDuplicateRelations(relations:readonly RelationEntity[],seed:number):RelationFusionResult{
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw Error('relation fusion seed must be an unsigned 32-bit integer');
   const groupsByKey=new Map<string,RelationEntity[]>();
+  const ids=new Set<ID>(),aliasOwners=new Map<ID,ID>();
   for(const relation of relations){
     if(!relation||typeof relation.id!=='string'||!relation.id.trim())throw Error('relation fusion requires valid relation IDs');
+    if(ids.has(relation.id))throw Error(`duplicate relation ID: ${relation.id}`);
+    ids.add(relation.id);
+    for(const id of [relation.id,...(relation.mailuoSemantics?.sourceRelationIds??[])]){
+      const owner=aliasOwners.get(id);
+      if(typeof id!=='string'||!id.trim()||(owner!==undefined&&owner!==relation.id))
+        throw Error(`conflicting relation source identity: ${id}`);
+      aliasOwners.set(id,relation.id);
+    }
     const key=relationEndpointUniquenessKey(relation)??JSON.stringify(['unique',relation.id]);
     const group=groupsByKey.get(key)??[];group.push(clone(relation));groupsByKey.set(key,group);
   }
   const output:RelationEntity[]=[],relationIdMap=new Map<ID,ID>(),groups:RelationFusionResult['groups']=[];
-  for(const group of [...groupsByKey.values()].sort((a,b)=>JSON.stringify(a[0]!.id).localeCompare(JSON.stringify(b[0]!.id)))){
-    const ordered=[...group].sort((a,b)=>a.id.localeCompare(b.id)),canonical=ordered[0]!;
+  const groupsInOrder=[...groupsByKey.values()].map(group=>group.sort((a,b)=>compare(a.id,b.id)))
+    .sort((a,b)=>compare(a[0]!.id,b[0]!.id));
+  for(const ordered of groupsInOrder){
+    const canonical=ordered[0]!;
     if(ordered.length===1){
       const only=clone(canonical);
       if(!only.mailuoSemantics){
@@ -78,7 +102,8 @@ export function fuseDuplicateRelations(relations:readonly RelationEntity[],seed:
     const semanticItems=seededShuffle([...byId.values()],seed);
     const sourceIds=sorted([...new Set(ordered.flatMap(item=>[item.id,...(item.mailuoSemantics?.sourceRelationIds??[])]))]);
     const merged=clone(canonical);
-    merged.mailuoSemantics={format:'mailuo-relation-semantics',version:1,items:semanticItems,sourceRelationIds:sourceIds,fusionSeed:seed};
+    const sourceExtensions=[...(merged.mailuoSemantics?.sourceExtensions??[]),...ordered.slice(1).flatMap(absorbedExtensions)];
+    merged.mailuoSemantics={...merged.mailuoSemantics,...(sourceExtensions.length?{sourceExtensions}:{}),format:'mailuo-relation-semantics',version:1,items:semanticItems,sourceRelationIds:sourceIds,fusionSeed:seed};
     output.push(merged);
     for(const sourceId of sourceIds)relationIdMap.set(sourceId,canonical.id);
     groups.push({canonicalId:canonical.id,sourceIds,semanticIds:semanticItems.map(item=>item.id)});

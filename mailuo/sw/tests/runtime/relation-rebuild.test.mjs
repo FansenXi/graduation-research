@@ -69,3 +69,25 @@ assert.deepEqual(again.relations,rebuilt.relations);
 assert.deepEqual(again.views,rebuilt.views);
 assert.deepEqual(again.mailuoRelationFusion,rebuilt.mailuoRelationFusion);
 console.log('PASS historical relation rebuild, semantic branch remapping, display/style merge, projection, citations/context remapping, seed persistence and idempotency');
+
+// Preserve the original assertion for evidence, even when the citation was on the winning relation.
+assert.equal(rebuilt.citations[0].target.semanticId,'legacy-relation:r-letters');
+assert.deepEqual(rebuilt.citations[1],pack.citations[1]);
+const extra=structuredClone(pack);
+extra.citations.push({id:'c3',target:{kind:'relation',id:'r-teacher',extra:true}});
+extra.contexts[0].claims[0].provenance=[{kind:'relation',id:'r-teacher'}];
+extra.contextVersions=structuredClone(extra.contexts);
+extra.extraResource={baseRelationIds:['r-teacher','r-letters'],baseRelationId:'r-teacher'};
+extra.views[0].authoredStyles.edge.displays[1].comment='preserve';
+extra.views[0].authoredDisplay.relationDisplays[1].extra={detail:1};
+const extended=await rebuildPortablePackRelations(extra,42);
+assert.deepEqual(extended.citations[2].target,{kind:'relation',id:canonical,semanticId:'legacy-relation:r-teacher',extra:true});
+assert.equal(extended.contexts[0].claims[0].provenance[0].id,canonical);
+assert.deepEqual(extended.contextVersions,extra.contextVersions,'archived context versions remain unchanged');
+assert.deepEqual(extended.extraResource,{baseRelationIds:[canonical],baseRelationId:canonical});
+assert.equal(extended.views[0].authoredStyles.edge.displays[0].comment,'preserve');
+assert.deepEqual(extended.views[0].authoredDisplay.relationDisplays[0].extra,{detail:1});
+assert.deepEqual(await rebuildPortablePackRelations(extended,42),extended);
+const invalid=structuredClone(extended);
+invalid.relations[0].mailuoSemantics.items[0].sourceIds=['missing'];
+assert.throws(()=>importPack(invalid),/missing source IDs/);

@@ -22,6 +22,8 @@ export interface RelationSemantics {
   version:1;
   items:RelationSemantic[];
   sourceRelationIds:ID[];
+  /** Opaque data belonging to absorbed relations, keyed by original identity. */
+  sourceExtensions?:{sourceRelationId:ID;properties:Record<string,unknown>;collection?:Record<string,unknown>}[];
   fusionSeed:number;
 }
 export interface RelationEntity {id:ID;typeId:string;schemaVersion:number;roles:Record<string,ID[]>;fields:Record<string,unknown>;revision?:number;legacy?:unknown;mailuoRelationCompletion?:RelationCompletion;mailuoSemantics?:RelationSemantics;}
@@ -76,7 +78,7 @@ export interface ProjectionPlugin {id:string;project(records:ReadonlyMap<ID,Reco
 
 /** Transient author input for an identified projection; this is not a stored view format. */
 export interface AuthoredNodeDisplay {id:string;entityId:ID;layerId:string;}
-export interface AuthoredRelationBranch {id:string;role:string;participantId:ID;nodeDisplayId:string;}
+export interface AuthoredRelationBranch {id:string;role:string;participantId:ID;nodeDisplayId:string;semanticId?:ID;}
 export interface AuthoredRelationDisplay {id:string;relationId:ID;layerId:string;branches:readonly AuthoredRelationBranch[];}
 /** Optional, explicitly marked author-view extension; unrelated view fields remain opaque. */
 export interface AuthoredLayer {id:string;name:string;visible:boolean;
