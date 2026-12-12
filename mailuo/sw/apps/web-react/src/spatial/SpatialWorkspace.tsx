@@ -81,7 +81,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
           }
         }
         if(authoredStyles.value.status==='occupied')result.warnings.push('视图包含无法识别的作者样式，当前使用默认线条');
-        if(authoredStyles.value.issues)result.warnings.push(`${authoredStyles.value.issues} 项作者样式目标需要检查`);
+        if(authoredStyles.value.warning)result.warnings.push(authoredStyles.value.warning);
       }
       setAdapterError(null);
       previousAdapter.current={scope:props.viewScopeId,value:result};

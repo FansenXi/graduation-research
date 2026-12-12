@@ -3,13 +3,14 @@ import {projectAuthoredView} from '../../../packages/projection-engine/src/index
 import {colorAtLightness,prepareAuthoredStyles,type EdgeStyleResolution} from '../../../packages/presentation-engine/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/index.js';
 import type {ResolvedAuthoredEdgeStyle} from './spatial/scene/AuthoredEdgeField.js';
+import {authoredStyleWarning} from './authored-style-warning.js';
 import {visualTokens} from './spatial/visual-tokens.js';
 
 export interface AuthoredCanvasEdgeStyles {
   styles:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>;
   resolutions:ReadonlyMap<string,EdgeStyleResolution>;
   status:'absent'|'occupied'|'ready';
-  issues:number;
+  warning:string;
 }
 
 /** Resolve all valid branches, including hidden layers, without changing the authored view. */
@@ -35,5 +36,5 @@ export function buildAuthoredCanvasEdgeStyles(view:ViewDefinition,records:Readon
     styles.set(edge.renderId,{color,widthPx:style?.widthPx??2,opacity:style?.opacity??.85,
       pattern:style?.line??'solid',arrow,roleLabel,captionScope:style?.name&&!style?.roleLabels?'relation':'branch',selectionRoleLabel:roleName?.(edge.relationId,edge.role,edge.semanticId)??edge.role});
   }
-  return {styles,resolutions,status:prepared.status,issues:prepared.status==='ready'?prepared.issues.length:0};
+  return {styles,resolutions,status:prepared.status,warning:prepared.status==='ready'?authoredStyleWarning(prepared.issues):''};
 }
