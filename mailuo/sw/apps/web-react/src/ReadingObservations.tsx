@@ -1,3 +1,4 @@
+import {evidenceStatusLabel} from './evidence-status';
 import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {AuthoredDisplayConfig,GraphSnapshot,RecordEntity} from '../../../packages/core-model/src/index.js';
 import {declaredSourceIds} from '../../../packages/core-model/src/source-references.js';
@@ -29,11 +30,6 @@ export interface ReadingObservationsProps {
 }
 type Props=ReadingObservationsProps & {references:ReturnType<typeof observationSources>};
 
-const statusLabels:Record<string,string>={candidate:'待核验',inference:'研究推断',contested:'存在争议',source_claim:'据来源提出',verified:'已核验'};
-function statusLabel(p:Props,status:unknown){
-  if(typeof status==='string'&&status)return p.presentation?.evidencePolicy.statusLabels[status]??statusLabels[status]??status;
-}
-
 function Sources({ids,p}:{ids:string[];p:Props}){
   return <>{Array.from(new Set(ids),id=>{
     const source=p.snapshot.sources.get(id);
@@ -53,7 +49,7 @@ function Assertions({links,p}:{links:Link[];p:Props}){
     const ids=[...declaredSourceIds(a.fields,type?.fields??[]),...a.sourceIds??[],...p.references('relation',relationId,fused?a.id:undefined)];
     const shared=fused&&!seen.has(relationId)?p.references('relation',relationId):[];
     seen.add(relationId);
-    const status=statusLabel(p,a.fields[p.presentation?.evidencePolicy.relationStatusField??'status']);
+    const status=evidenceStatusLabel(a.fields[p.presentation?.evidencePolicy.relationStatusField??'status'],p.presentation);
     const date=recordedDate(a.fields[p.dateField]).label;
     return <div className="ob-link" key={JSON.stringify([relationId,a.id])}>
       <b>{name}{a.completion&&' · 未补全'}</b>
@@ -73,7 +69,7 @@ function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date
   const definitions=p.schema.getRecordType(record.typeId)?.fields??[];
   const fields=readFieldSources(record.mailuoFieldSources,definitions)?.fields??[];
   const sources=[...declaredSourceIds(record.fields,definitions),...p.references('record',record.id)];
-  const status=statusLabel(p,record.fields[p.presentation?.fieldRoles.evidenceStatus??'review']);
+  const status=evidenceStatusLabel(record.fields[p.presentation?.fieldRoles.evidenceStatus??'review'],p.presentation);
   const target=(id:string,title:string)=><button type="button" key={id} aria-label={'定位 '+title}
     onPointerEnter={()=>p.onHighlight(id)} onPointerLeave={()=>p.onHighlight()}
     onFocus={()=>p.onHighlight(id)} onBlur={()=>p.onHighlight()} onClick={()=>{p.onHighlight();p.onLocate(id);}}>

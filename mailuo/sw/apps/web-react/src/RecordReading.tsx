@@ -35,9 +35,9 @@ function Excerpt({as:Tag,value,label,lines}:{as:'h2'|'p';value:string;label:stri
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,labelField,dateField,title,displayId,layer,visibility,recordName,sourceName,navigation,tools,history,onBack,onEdit}:{
+export function RecordReading({hidden,record,type,snapshot,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,onBack,onEdit}:{
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
-  title:string;displayId?:string;layer?:string;visibility?:string;
+  title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
   navigation?:ReactNode;tools?:ReactNode;history?:ReactNode;onBack?:()=>void;onEdit?:()=>void;
 }){
@@ -49,7 +49,7 @@ export function RecordReading({hidden,record,type,snapshot,labelField,dateField,
     if(dock)dock.scrollTop=0;
   },[identity]);
   const definitions=type?.fields??[],fieldSources=record.mailuoFieldSources===undefined?undefined:readFieldSources(record.mailuoFieldSources,definitions);
-  const fields=definitions.filter(field=>field.id!==labelField&&!sourceReferenceKind(field)).flatMap(field=>{
+  const fields=definitions.filter(field=>field.id!==labelField&&(!review?.label||field.id!==review.field)&&!sourceReferenceKind(field)).flatMap(field=>{
     if(!Object.hasOwn(record.fields,field.id))return [];
     const value=record.fields[field.id];if(value===undefined||value===null||typeof value==='string'&&!value.trim())return [];
     return [{field,value:fieldValue(field,value,recordName)}];
@@ -89,6 +89,7 @@ export function RecordReading({hidden,record,type,snapshot,labelField,dateField,
       <div className="record-meta">
         {date&&<span className="record-date" title={date.field.label||date.field.id}>{date.value}</span>}
         <span>{category}</span>
+        {review?.label&&<strong>{review.label}</strong>}
       </div>
       {summary&&<div className="record-lead">
         {showLabel&&<h3>{summaryLabel}</h3>}

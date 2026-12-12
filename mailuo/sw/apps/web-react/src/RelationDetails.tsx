@@ -1,3 +1,4 @@
+import {evidenceStatusLabel} from './evidence-status';
 import {useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {SemanticDraft} from './SemanticEditor';
@@ -13,10 +14,6 @@ const commonLabels:Record<string,string>={
   associated_with:'参与活动',documented_by:'文献记载',corresponded_with:'通信',
   proof_uses:'援引',derives:'推出',supports:'支持',addresses:'致信对象',
 };
-const statusLabels:Record<string,string>={
-  source_claim:'据来源提出',candidate:'待核验',inference:'研究推断',contested:'存在争议',verified:'已核验',
-};
-
 function describeType(relation:RelationEntity,type:RelationTypeDefinition|undefined){
   const key=relation.typeId.split('.').at(-1)?.replaceAll('-','_')??relation.typeId;
   if(type?.label&&type.label!==key&&type.label.replaceAll('-','_')!==key)return type.label;
@@ -70,7 +67,7 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
         <dd>{ids.map(id=><button key={id} onClick={()=>onFocus(id)}>{recordName(id)}</button>)}</dd></div>)}
     </dl>
     {typeof description==='string'&&description&&<p>{description}</p>}
-    {typeof status==='string'&&status&&<p className="help">审核状态 · {presentation.evidencePolicy.statusLabels[status]??statusLabels[status]??status}</p>}
+    {typeof status==='string'&&status&&<p className="help">审核状态 · {evidenceStatusLabel(status,presentation)}</p>}
     {!!additionalFields.length&&<dl className="relation-field-values">{additionalFields.map(field=><div key={field.id}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
     <h3>来源与定位</h3>
     {!sourceIds.size&&<p className="help">{compact?'这条语义暂无来源引用。':'这条关系暂无来源引用。'}</p>}
@@ -115,7 +112,8 @@ export function SemanticDetails({types,edit,editHost,citations,...props}:Details
     const title=typeof alias==='string'&&alias&&alias!==label?label+' · '+alias:label;
     const roles=Object.entries(item.roles).filter(([,ids])=>ids.length).map(([key,ids])=>
       roleLabel(key,type?.roles[key]?.label)+' '+ids.map(recordName).join('、')).join('　');
-    return {item,type,entity,title,roles};
+    const review=evidenceStatusLabel(item.fields[props.presentation.evidencePolicy.relationStatusField],props.presentation);
+    return {item,type,entity,title,roles,review};
   });
   // Context evidence with no assertion identity is shared. Never attribute it to every item.
   const shared=collectRelationEvidence({...relation,fields:{}},undefined,contexts);
@@ -132,7 +130,7 @@ export function SemanticDetails({types,edit,editHost,citations,...props}:Details
       </select>,editHost)}
     <h2>{[...new Set(items.flatMap(item=>Object.values(item.roles).flat()))].map(recordName).join(' · ')}</h2>
     <header><strong>{items.length} 条语义</strong>{add}</header>
-    {labels.map(({item,type,entity,title,roles})=>{
+    {labels.map(({item,type,entity,title,roles,review})=>{
       const sources=new Set(item.sourceIds);
       for(const citation of citations)if(citation.semanticId===item.id)sources.add(citation.sourceId);
       return <details key={item.id} open={items.length===1?true:undefined} onToggle={event=>{
@@ -144,7 +142,7 @@ export function SemanticDetails({types,edit,editHost,citations,...props}:Details
           return next;
         });
       }}>
-        <summary><span>{title}</span><small>{roles}</small></summary>
+        <summary><span>{title}{review&&` · ${review}`}</span><small>{roles}</small></summary>
         <RelationDetails {...props} relation={entity} contexts={[]} type={type} roleName={undefined} onEdit={undefined}
           extraSources={[...sources]} compact/>
         {writable&&<div className="semantic-actions">

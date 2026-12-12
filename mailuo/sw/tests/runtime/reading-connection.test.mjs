@@ -91,3 +91,14 @@ test('only citations targeting this relation are shown, with the verified passag
   assert.match(html,/<mark data-citation-highlight="quoted">同意<\/mark>印刷/);
   assert.doesNotMatch(html,/data-citation-id="other"|确认当前定位|设置引文/);
 });
+
+test('following an authored route never upgrades review status and respects the project vocabulary',()=>{
+  const props=sample(),record=props.snapshot.relations.get('r');
+  record.fields.status='candidate';
+  assert.match(render(props),/待核验/);
+  props.presentation.evidencePolicy.statusLabels.candidate='仅为假说';
+  assert.match(render(props),/仅为假说/);
+  assert.doesNotMatch(render(props),/已核验/);
+  delete record.fields.status;
+  assert.doesNotMatch(render(props),/已核验|仅为假说/);
+});
