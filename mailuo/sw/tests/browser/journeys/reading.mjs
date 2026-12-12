@@ -25,9 +25,10 @@ export async function run({page,step,button,openProject}) {
   const right=page.getByRole('region',{name:'选中节点操作'});
   const selected=title=>right.getByRole('heading',{name:title,exact:true}).isVisible();
   await openProject('newton');
-  await step('进入预览，查看三项发现的总览',async()=>{
+  await step('进入预览，点聚焦查看三项发现的总览',async()=>{
     await button('预览').click();
     await button('返回编辑').waitFor();
+    await button('聚焦').click();
     await page.waitForTimeout(900);
   });
   await step('点画布中的「用引力解释天体运动」',async()=>{

@@ -41,11 +41,15 @@ export async function run({page,step,button,openProject,width}){
         return parseFloat(style.fontSize)>=15&&Number(style.opacity)>.95;
       }).map(el=>{
         const {left,top,right,bottom}=el.getBoundingClientRect();
-        return {text:el.innerText.trim(),left,top,right,bottom};
+        const range=document.createRange();
+        range.selectNodeContents(el.querySelector('.spatial-label-text'));
+        const fragments=[...range.getClientRects()];
+        const fits=fragments.length>0&&fragments.every(r=>r.left>=left-1&&r.right<=right+1&&r.top>=top-1&&r.bottom<=bottom+1);
+        return {text:el.innerText.trim(),left,top,right,bottom,fits};
       }));
       const name=(await inspector.getByRole('heading').first().innerText({timeout:3000}).catch(()=>'' )).trim();
       const s=selected[0];
-      const valid=await total.isVisible()&&name&&!seen.has(name)&&selected.length===1&&s.text===name&&
+      const valid=await total.isVisible()&&name&&!seen.has(name)&&selected.length===1&&s.text===name&&s.fits&&
         s.top>=toolbar.y+toolbar.height&&s.bottom<=area.y+area.height&&s.left>=area.x&&s.right<=area.x+area.width&&
         Math.hypot(Math.max(s.left-x,0,x-s.right),Math.max(s.top-y,0,y-s.bottom))<64;
       const result={x,y,name,selected,valid:!!valid};

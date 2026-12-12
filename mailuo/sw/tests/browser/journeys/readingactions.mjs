@@ -29,7 +29,8 @@ export async function run({page,step,button,openProject}){
     await button('显示「人物」').click();await count(21);
   });
   await step('进入聚焦，确认引力的直接去向',async()=>{
-    await button('预览').click();await count(10);await heading(gravity).waitFor();
+    await button('预览').click();
+    await button('聚焦').click();await count(10);await heading(gravity).waitFor();
     await page.waitForTimeout(1450);
   });
   await step('点引力与彗星预言之间的实线，打开关系',async()=>{

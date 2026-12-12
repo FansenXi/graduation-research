@@ -20,7 +20,7 @@ export async function run({page,step,button,openProject}){
     assert.ok(status,'画布节点计数不可见');
     const bottom=Math.min(view.y+view.height,status.y);
     const controls=[];
-    for(const name of ['适配视图','聚焦','全图']){
+    for(const name of ['适配视图','空间','聚焦','全图']){
       const control=button(name);
       if(await control.isVisible())controls.push(await control.boundingBox());
     }
@@ -44,6 +44,7 @@ export async function run({page,step,button,openProject}){
   }
   async function inspect(count,names,mode){
     if(mode){
+      await modeButton('空间',false).waitFor();
       await modeButton('聚焦',mode==='聚焦').waitFor();
       await modeButton('全图',mode==='全图').waitFor();
     }
@@ -83,9 +84,10 @@ export async function run({page,step,button,openProject}){
     await inspect(3,discoveries);
     assert.equal(await undo.isEnabled(),initialUndo);
   });
-  await step('进入预览，默认聚焦三项发现',async()=>{
+  await step('进入预览，点聚焦查看三项发现',async()=>{
     await button('预览').click();
     await button('返回编辑').waitFor();
+    await button('聚焦').click();
     await inspect(3,discoveries,'聚焦');
   });
   await step('点击引力，查看同层同伴和七个直接去向',async()=>{

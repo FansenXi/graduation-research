@@ -17,9 +17,10 @@ export async function run({page,step,button,openProject}){
     const links=await fromTop(first);
     console.log('日期、正文与首个去向离标题的距离',date,intro,links);
     if(!(date>0&&date<intro&&intro<links&&links<240))issues.push('日期、正文、去向的阅读顺序或可见范围异常');
-    assert.equal(await routes.getByRole('button').count(),9+(await button('返回上一视点',routes).count()));
-    assert.equal(await routes.getByRole('group',{name:'深入'}).getByRole('button').count(),4);
-    assert.equal(await routes.getByRole('group',{name:'上溯'}).getByRole('button').count(),5);
+    assert.equal(await routes.getByRole('button',{name:/^前往 /}).count(),9);
+    assert.equal(await button('查看关联',routes).count(),9);
+    assert.equal(await routes.getByRole('group',{name:'深入'}).getByRole('button',{name:/^前往 /}).count(),4);
+    assert.equal(await routes.getByRole('group',{name:'上溯'}).getByRole('button',{name:/^前往 /}).count(),5);
     for(const layer of ['著作、书信与手稿','科学发现','小事件']){
       if((await routes.innerText()).split(layer).length!==2)issues.push('图层重复出现或缺少 '+layer);
     }
