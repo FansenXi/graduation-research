@@ -368,20 +368,6 @@ button.primary:only-child,
 .empty-workspace-actions .primary,
 .empty-workspace-actions .zoom-chip { margin:0; }
 
-.canvas-create-hint {
-  position:absolute;
-  left:10px;
-  bottom:32px;
-  z-index:5;
-  padding:2px 8px;
-  font-size:11px;
-  color:var(--ml-text-muted);
-  background:var(--ml-panel);
-  border:1px solid var(--ml-line);
-  border-radius:var(--ml-radius);
-  pointer-events:none;
-}
-
 .graph-deletion-confirm {
   position:relative;
   z-index:2;

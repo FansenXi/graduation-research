@@ -4191,6 +4191,7 @@ function App(){
           catch(error){setNotice(error instanceof Error?error.message:String(error));}
         }}>{autoCanvasCreation?'建点 · 自动排布':'画布建点'}</button>}
         </div>}
+        {canvasCreateMode&&!canvasCreateDraft&&<div className="canvas-create-hint" role="status">点击图层空白处建点 · Esc 退出</div>}
         {canvasLinkMode&&<div className="canvas-link-status" role="group" aria-label="连线工具">
           <div className="canvas-link-status__text" role="status">            {canvasLinkStart&&<strong className="canvas-link-status__origin">起点：{canvasLinkStart.name}</strong>}
             <span>{canvasCommitPending||relationChoiceBusy?'正在处理连线…':canvasTargetChecking||canvasTypeBusy?'正在核对端点…':
@@ -4255,7 +4256,6 @@ function App(){
       {spatialProjectionPending&&<div className="spatial-loading" role={versionedCanvas.error?'alert':'status'}>{versionedCanvas.error?'图层布局未完成：'+versionedCanvas.error:'正在更新三维画布…'}</div>}
       {authoredCanvas.error&&<div className="spatial-warnings" role="alert">图层布局未完成：{authoredCanvas.error}</div>}
       {authoredNodeStyles?.error&&<div className="spatial-warnings" role="alert">节点样式无法读取：{authoredNodeStyles.error}</div>}
-      {canvasCreateMode&&!canvasCreateDraft&&<div className="canvas-create-hint" role="status">点击图层空白处建点 · Esc 退出</div>}
       {selectionDelete&&<section className="graph-deletion-confirm" role="dialog" aria-label="选区删除预览">
         <h2>{selectionDelete.mode==='display'?'移除选中显示':'删除共享节点'}</h2>
         <div className="graph-deletion-impact">

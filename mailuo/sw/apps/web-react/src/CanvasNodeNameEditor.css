@@ -1,6 +1,20 @@
 .canvas-frame[data-creating-node="true"] canvas{cursor:crosshair}
 .canvas-frame[data-creating-node="true"] .empty-workspace{pointer-events:none;opacity:.42}
-.canvas-create-hint{position:absolute;top:18px;left:50%;z-index:4;transform:translateX(-50%);padding:5px 9px;border:1px solid var(--ml-line-strong);border-radius:var(--ml-radius);background:var(--ml-panel);color:var(--ml-text);font-size:11px;pointer-events:none}
+.canvas-toolbar > .canvas-create-hint{
+  position:absolute;
+  top:calc(100% + 6px);
+  left:50%;
+  transform:translateX(-50%);
+  width:max-content;
+  max-width:100%;
+  padding:5px 9px;
+  border:1px solid var(--ml-line-strong);
+  border-radius:var(--ml-radius);
+  background:var(--ml-panel);
+  color:var(--ml-text);
+  font-size:11px;
+  pointer-events:none;
+}
 .canvas-node-name-editor{position:absolute;z-index:6;width:252px;max-width:calc(100% - 16px);box-sizing:border-box;padding:10px;color:var(--ml-text);background:var(--ml-panel);border:1px solid var(--ml-line-strong);border-radius:var(--ml-radius);font:12px/1.4 system-ui,-apple-system,"Microsoft YaHei",sans-serif}
 .canvas-node-name-editor *{box-sizing:border-box}
 .canvas-node-name-editor__label{display:block;color:var(--ml-text-muted);font-size:11px}
