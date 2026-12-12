@@ -1007,7 +1007,25 @@ function App(){
     }catch(error){report(error);throw error;}};
     liveQueue.current=liveInputs.current.schedule(input,execute,report).catch(report).finally(()=>setLivePending(count=>count-1));
   }
-  const [notice,setNotice]=useState(''),[search,setSearch]=useState('');
+  const [search,setSearch]=useState('');
+  const [message,publishMessage]=useState<{workspace:string;text:string;transient:boolean}>();
+  const setNotice=useCallback((text:string,kind:'confirmation'|'persistent'='persistent')=>{
+    publishMessage(text?{workspace:cacheKeyRef.current,text,transient:kind==='confirmation'}:undefined);
+  },[]);
+  const notice=message?.workspace===workspaceCacheKey?message.text:'';
+  useEffect(()=>{
+    // Keep instructions and failures readable. Only short confirmations expire on their own.
+    if(!message?.transient||message.workspace!==workspaceCacheKey)return;
+    const dismiss=()=>publishMessage(current=>current===message?undefined:current);
+    const timeout=window.setTimeout(dismiss,4000);
+    window.addEventListener('pointerdown',dismiss,true);
+    window.addEventListener('keydown',dismiss,true);
+    return ()=>{
+      window.clearTimeout(timeout);
+      window.removeEventListener('pointerdown',dismiss,true);
+      window.removeEventListener('keydown',dismiss,true);
+    };
+  },[message,workspaceCacheKey]);
   const currentSearch=useRef(search);currentSearch.current=search;
   const [startupError,setStartupError]=useState('');
   const [pendingSearchEnter,setPendingSearchEnter]=useState<{query:string;session:string;viewId:string;recordId:string;intent:number;displayIds?:string[];requireUnique?:boolean}>();
@@ -1914,7 +1932,7 @@ function App(){
     await commitUnifiedHistory(ws,edit==='undo'||edit==='redo'?{kind:edit}:
       {kind:'edit',operations:[{type:'view.edit',viewId:ws.view.id,operations:[edit]}]});
     if(mode==='position')clearEditorDraft();
-    setNotice(edit==='undo'?'已撤销':edit==='redo'?'已重做':'已保存布局');
+    setNotice(edit==='undo'?'已撤销':edit==='redo'?'已重做':'已保存布局','confirmation');
   }
   async function commitCitation(edit:CitationEdit){
     const session=draftSession;await liveQueue.current;const current=latestWorkspace.current;
@@ -2112,7 +2130,7 @@ function App(){
       if(choice.form){setRelationDisplayChoices({});showRelation('',true,true);clearEditorDraft();setMode('explore');}
       openRelationLine(relation.id);
     }
-    setNotice((remove?'已移除这条语义':item?'已更新这条语义':'已在原关系上添加语义')+'，可撤销。');
+    setNotice((remove?'已移除这条语义':item?'已更新这条语义':'已在原关系上添加语义')+'，可撤销。','confirmation');
   }
   async function checkRelationChoice(choice:RelationChoiceState){
     const current=latestWorkspace.current;
@@ -3478,7 +3496,7 @@ function App(){
     if(editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft){setNotice('请先保存或放弃编辑草稿');return;}
     try{
       await commitUnifiedHistory(current,{kind:direction});
-      setNotice(direction==='undo'?'已撤销':'已重做');
+      setNotice(direction==='undo'?'已撤销':'已重做','confirmation');
     }catch(error){
       setNotice(`无法${direction==='undo'?'撤销':'重做'}：${error instanceof Error?error.message:String(error)}`);
     }
@@ -3545,7 +3563,7 @@ function App(){
     const bytes=new Uint8Array(await file.arrayBuffer()),{client,snapshot}=await ProjectClient.open(bytes);
     await adoptRemoteProject(client,snapshot,snapshot.name);
     await projectService.bindRemoteFile(client.sessionId,handle,bytes,file.name);
-    setNotice('已打开项目');
+    setNotice('已打开项目','confirmation');
   }
   async function newProjectFromStart(){const {client,snapshot}=await ProjectClient.create('未命名项目');await adoptRemoteProject(client,snapshot,'未命名项目');}
   async function importWorkspaceFromStart(file:File){const {client,snapshot}=await ProjectClient.importWorkspace(new Uint8Array(await file.arrayBuffer()),file.name);await adoptRemoteProject(client,snapshot,snapshot.name);}
@@ -4805,7 +4823,7 @@ function App(){
       onHistory={async direction=>{
         await liveQueue.current;const current=latestWorkspace.current;if(!current)throw Error('工作区不可用');
         await commitUnifiedHistory(current,{kind:direction});
-        setNotice(direction==='undo'?'已撤销':'已重做');
+        setNotice(direction==='undo'?'已撤销':'已重做','confirmation');
       }} onClose={()=>{setRequestedStyle(undefined);setStylePanelOpen(false);}}/>}
     {import.meta.env.DEV&&inspectOpen&&<InspectPanel selection={inspectSelection()} onClose={()=>setInspectOpen(false)}
       camera={()=>spatialControls.current?.snapshot().camera}
@@ -4818,7 +4836,7 @@ function App(){
       onHistory={async direction=>{
         await liveQueue.current;const current=latestWorkspace.current;if(!current)throw Error('工作区不可用');
         await commitUnifiedHistory(current,{kind:direction});
-        setNotice(direction==='undo'?'已撤销':'已重做');
+        setNotice(direction==='undo'?'已撤销':'已重做','confirmation');
       }} onClose={()=>{setRequestedStyle(undefined);setNodeStyleOpen(false);}}/>}
     {copyDisplayIds&&ws&&snapshot&&<LayerCopyPanel key={viewScopeId} view={ws.view} snapshot={snapshot} selectedDisplayIds={copyDisplayIds}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'}
