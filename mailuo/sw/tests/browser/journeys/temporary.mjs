@@ -12,7 +12,7 @@ export async function run({page,step,button,openProject}){
   const exit=button('退出临时显示「人物」',layers);
   const undo=button('撤销');
   const originalUndo=await undo.isEnabled();
-  const discoveryHud=page.getByRole('main').getByText('科学发现',{exact:true});
+  const discoveryHud=page.getByLabel('当前图层',{exact:true}).getByText('科学发现',{exact:true});
   async function checkTemporary(){
     await people.getByText('临时显示',{exact:true}).waitFor();
     assert.ok(await keep.isEnabled()&&await exit.isEnabled());
