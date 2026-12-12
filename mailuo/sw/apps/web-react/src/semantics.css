@@ -23,7 +23,11 @@
 .semantic-dialog fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:14px; }
 .semantic-dialog .field { display:grid; min-width:0; gap:5px; }
 .semantic-dialog .field :is(input,select,textarea) { width:100%; min-height:34px; }
-.semantic-dialog .help { margin:0; color:var(--ml-text-muted); }
+.semantic-scope { margin-block:0 14px; }
+.semantic-scope summary, .semantic-choice .semantic-target { color:var(--ml-accent); }
+.semantic-scope summary { cursor:pointer; width:fit-content; padding-block:4px; }
+.semantic-scope summary:hover { text-decoration:underline; }
+.semantic-scope ul { margin:4px 0; padding-inline-start:20px; color:var(--ml-text-muted); }
 .semantic-dialog [role=alert] { color:var(--ml-danger); }
 .semantic-dialog footer { margin-top:18px; border-top:1px solid var(--ml-line); padding-top:14px; justify-content:flex-end; }
 .semantic-dialog footer button { min-height:32px; padding-inline:14px; }

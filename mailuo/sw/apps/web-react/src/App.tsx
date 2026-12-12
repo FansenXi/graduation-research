@@ -2113,6 +2113,19 @@ function App(){
   const choiceTarget=directChoices.find(candidate=>candidate.id===relationChoice?.selected);
   const alreadyShown=!!choiceTarget&&authoredConfig?.relationDisplays.some(display=>
     display.relationId===choiceTarget.id&&display.layerId===relationChoice?.layerId);
+  function relationLayers(relationId:string){
+    // Deduplicate actual view/layer identities, even when two layers share a label.
+    return (ws?.viewEditors??[]).flatMap(editor=>{
+      const inspected=inspectAuthoredDisplay(editor.view);
+      if(inspected.status!=='authored')return [];
+      const {layers,relationDisplays}=inspected.config;
+      const layerIds=new Set(relationDisplays.filter(item=>item.relationId===relationId).map(item=>item.layerId));
+      return [...layerIds].map(id=>{
+        const layer=layers.find(item=>item.id===id);
+        return `${editor.view.label||'未命名视图'} / ${layer?.name??'未命名图层'}`;
+      });
+    });
+  }
   function addFromChoice(){
     if(!relationChoice||!choiceTarget)return;
     const canvas=relationChoice.canvas;
@@ -4016,24 +4029,18 @@ function App(){
       <button type="button" disabled={canvasTypeBusy} onClick={()=>{setCanvasTypeChoice(undefined);setCanvasLinkReveal(undefined);}}>取消</button>{' '}
       <button type="button" disabled={canvasTypeBusy||!!canvasTypeChoice.outcome} onClick={()=>resetCanvasLink(true)}>退出连线</button></footer>
     </RelationChoiceDialog>}
-    {semanticDraft&&snapshot&&<SemanticEditor draft={semanticDraft} types={relationTypes} snapshot={snapshot}
+    {semanticDraft&&snapshot&&<SemanticEditor layers={relationLayers(semanticDraft.relation.id)} draft={semanticDraft} types={relationTypes} snapshot={snapshot}
       name={id=>referenceRecordNames.get(id)??'未命名节点'} parseFields={applyFieldDraft}
       fieldInput={(field,value,onChange)=><FieldInput idPrefix="semantic-" field={field} references={referencesFor(field)} value={value} onChange={onChange}/>}
       onCancel={()=>setSemanticDraft(undefined)} onSave={saveSemantic}/>}
     {relationChoice&&!semanticDraft&&<RelationChoiceDialog title="选择关系">
-      <h2>选择关系</h2>{directChoices.length?<p>这两个节点已有连线。添加语义会同步更新已有关系，引用则只在目标图层显示它。</p>:<p>引用时使用已有关系的内容和来源，新建会保留本次输入。</p>}
+      <h2>选择关系</h2>
       <div inert={relationChoiceBusy||!!relationChoice.outcome?true:undefined}>
       {relationChoice.candidates.map(candidate=>{
         const type=relationTypes.find(item=>item.id===candidate.typeId);
         const evidence=collectRelationEvidence(candidate,type,ws?.contexts??[]);
         for(const citation of workspaceCitations?.evidence?.citations.values()??[])if(citation.target.kind==='relation'&&citation.target.id===candidate.id)evidence.sourceIds.add(citation.locator.sourceId);
-        const layers=[...new Set((ws?.viewEditors??[]).flatMap(editor=>{
-          const inspected=inspectAuthoredDisplay(editor.view);if(inspected.status!=='authored')return [];
-          return inspected.config.relationDisplays.filter(item=>item.relationId===candidate.id).map(item=>{
-            const name=inspected.config.layers.find(layer=>layer.id===item.layerId)?.name??'未命名图层';
-            return `${typeof editor.view.label==='string'&&editor.view.label?editor.view.label:'未命名视图'} / ${name}`;
-          });
-        }))];
+        const layers=relationLayers(candidate.id);
         return <div className="semantic-candidate" key={candidate.id}>
           <label><input type="radio" name="relation-reference" checked={relationChoice.selected===candidate.id} onChange={()=>setRelationChoice({...relationChoice,selected:candidate.id,bindings:{},error:undefined})}/>
             {relationName(candidate.id)} · {type?.label??'未命名关系类型'}</label>
@@ -4052,7 +4059,7 @@ function App(){
         </div>;
       })}
       </div>
-      {choiceTarget&&<p>{alreadyShown?'当前图层已显示这条关系。':'添加语义只更新已有关系。如需在当前图层显示，请另选“引用已有关系”。'}</p>}
+      {choiceTarget&&<p className="semantic-target">{layerName(relationChoice.layerId)} · {alreadyShown?'已引用':'未引用'}</p>}
       {relationChoice.error&&<p role="alert">{relationChoice.error}</p>}
       <footer><button type="button" disabled={relationChoiceBusy||!!relationChoice.outcome||!relationChoice.selected||alreadyShown} onClick={()=>void acceptRelationChoice('reference')}>引用已有关系</button>{' '}
       {directChoices.length?<button type="button" className="primary" disabled={relationChoiceBusy||!!relationChoice.outcome||!choiceTarget}

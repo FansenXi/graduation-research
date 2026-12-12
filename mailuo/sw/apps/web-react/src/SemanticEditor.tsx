@@ -20,8 +20,8 @@ export function RelationChoiceDialog({title,children}:{title:string;children:Rea
     onCancel={e=>e.preventDefault()}>{children}</dialog>;
 }
 
-export function SemanticEditor({draft,types,snapshot,name,fieldInput,parseFields,onSave,onCancel}:{
-  draft:SemanticDraft;types:RelationTypeDefinition[];snapshot:GraphSnapshot;name:(id:string)=>string;
+export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,parseFields,onSave,onCancel}:{
+  draft:SemanticDraft;layers:string[];types:RelationTypeDefinition[];snapshot:GraphSnapshot;name:(id:string)=>string;
   fieldInput:(field:FieldDefinition,value:string,change:(value:string)=>void)=>ReactNode;
   parseFields:(fields:FieldDefinition[],values:Record<string,string>,original?:RelationEntity['fields'])=>RelationEntity['fields'];
   onSave:(value:RelationSemantic,publish?:RelationTypeDefinition)=>Promise<void>;onCancel:()=>void;
@@ -85,9 +85,12 @@ export function SemanticEditor({draft,types,snapshot,name,fieldInput,parseFields
     onKeyDown={event=>event.stopPropagation()} onCancel={event=>{event.preventDefault();cancel();}}>
     <header><h2>{title}</h2><button type="button" aria-label="关闭" disabled={busy} onClick={cancel}>×</button></header>
     <p className="semantic-pair">{name(pair[0])}　◇　{name(pair[1])}</p>
+    {layers.length>0&&<details className="semantic-scope">
+      <summary>同步到 {layers.length} 个图层</summary>
+      <ul>{layers.map((layer,i)=><li key={i}>{layer}</li>)}</ul>
+    </details>}
     {remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他语义与来源记录保留，可撤销。</p>:
       <fieldset disabled={busy||discard}>
-        <p className="help">{item?'更改将同步到所有引用这条关系的图层。':'在已有连线上补充一种含义，所有引用它的图层都会同步。'}</p>
         <label className="field">语义类型<select aria-label="语义类型" disabled={!!item} value={typeId} onChange={e=>{setTypeId(e.target.value);setError('');}}>
           {options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
           {!item&&<option value={newId}>＋ 新建关系类型</option>}
@@ -98,7 +101,6 @@ export function SemanticEditor({draft,types,snapshot,name,fieldInput,parseFields
             <label className="field">起点角色<input value={start} onChange={e=>setStart(e.target.value)}/></label>
             <label className="field">终点角色<input value={end} onChange={e=>setEnd(e.target.value)}/></label>
           </div>
-          <p className="help">保存时一起创建项目可复用的类型。可一次撤销。</p>
         </section>}
         {!type&&<p role="alert">没有适用的关系类型。请先在类型管理中定义能连接这两个节点的角色。</p>}
         {choice&&<label className="field">角色分配<select aria-label="角色分配" value={index} disabled={choice.assignments.length===1}

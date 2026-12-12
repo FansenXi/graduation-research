@@ -100,7 +100,7 @@ export function SemanticDetails({types,edit,citations,...props}:DetailsProps & {
   const add=writable&&<button type="button" className="primary" onClick={()=>edit!({relation})}>添加语义</button>;
   if(!items?.length)return <>
     <RelationDetails {...props} extraSources={citations.map(c=>c.sourceId)}/>
-    {add&&<div className="semantic-add">{add}<span>在同一条连线上记录另一种关系。</span></div>}
+    {add&&<div className="semantic-add">{add}</div>}
   </>;
   // Context evidence with no assertion identity is shared. Never attribute it to every item.
   const shared=collectRelationEvidence({...relation,fields:{}},undefined,contexts);
@@ -108,7 +108,6 @@ export function SemanticDetails({types,edit,citations,...props}:DetailsProps & {
   return <section className="semantic-list" aria-label="关系语义">
     <h2>{[...new Set(items.flatMap(item=>Object.values(item.roles).flat()))].map(recordName).join(' · ')}</h2>
     <header><strong>{items.length} 条语义</strong>{add}</header>
-    <p className="help">展开查看角色、内容和来源。{writable?'修改会同步到引用这条关系的所有图层。':''}</p>
     {items.map(item=>{
       const type=types.find(t=>t.id===item.relationTypeId);
       const entity={id:relation.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields};

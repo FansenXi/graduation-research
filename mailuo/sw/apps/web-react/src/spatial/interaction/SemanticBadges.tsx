@@ -79,7 +79,7 @@ export function SemanticBadges({geometry,fieldRef,runtime,camera,screenPositions
             onSelect?.(display.relationId,(rect.left+rect.width/2-host.left)/Math.max(1,host.width),
               [{relationId:display.relationId,renderId,distanceSquared:0}]);
           }}>{count} 条语义</button>
-        <span role="tooltip">{summary}{onSelect&&<small>点击查看各条语义和来源</small>}</span>
+        <span role="tooltip">{summary}</span>
       </div>;
     })}
   </div>;

@@ -19,4 +19,3 @@
 }
 .semantic-badge[data-below=true] > [role=tooltip] { bottom:auto; top:calc(100% + 5px); }
 .semantic-badge:is(:hover,:focus-within,[data-highlight=true]) > [role=tooltip] { display:block; }
-.semantic-badge small { display:block; color:var(--ml-accent); font-size:11px; }
