@@ -49,6 +49,7 @@ import {isReciprocalReturn} from './wheel-route';
 import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
+import {layerAfterTemporaryExit,temporaryLayerIds} from './AuthoringLayerListState';
 import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-layer-focus';
 import {CanvasNodeNameEditor} from './CanvasNodeNameEditor';
 import {LayerCopyPanel} from './LayerCopyPanel';
@@ -1217,6 +1218,14 @@ function App(){
   // correspondence layer) replace the selection-driven temporary reveal; outside it the author's
   // saved visibility and explicit temporary reveals stay untouched.
   const authoredSessionLayers=layerWorkspaceMode==='preview'&&previewReadingPlan?previewReadingPlan.revealLayerIds:selectedHiddenLayers;
+  const temporaryLayers=useMemo(()=>temporaryLayerIds(authoredConfig?.layers??[],canvasReveal,authoredSessionLayers),
+    [authoredConfig,canvasReveal,authoredSessionLayers]);
+  const temporaryLabel=layerWorkspaceMode==='preview'?'预览显示':'临时显示';
+  const lastVisibleLayer=useRef<{scope:string;id:string}|undefined>(undefined);
+  useEffect(()=>{
+    if(viewScopeId&&layerWorkspaceMode==='edit'&&authoringLayer?.visible)
+      lastVisibleLayer.current={scope:viewScopeId,id:authoringLayer.id};
+  },[viewScopeId,layerWorkspaceMode,authoringLayer]);
   const readingContext:ReadingContext|undefined=layerWorkspaceMode==='preview'?readingContextOf(previewReadingPlan):undefined;
   const canvasSchema=useMemo(()=>ws?.editor.schema.toJSON(),[ws]);
   const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema);
@@ -2482,10 +2491,10 @@ function App(){
     dialogOpen:mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!selectedRelation,
     temporaryReveal:!!reveal});
 
-  function canTravelLayer(){
+  function canTravelLayer(allowRelation=false){
     return mode==='explore'&&!canvasLinkMode&&!canvasMoveMode&&!canvasCreateMode&&!canvasCreateDraft&&!reveal&&
       !layerEditorOpen&&!stylePanelOpen&&!nodeStyleOpen&&!copyPanelOpen&&!cutPanelOpen&&!fusionSelection&&!batchPositionOpen&&
-      !selectedRelation&&!relationLineChoices.length&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&!projectPreparing&&!historyOutcome&&
+      (allowRelation||!selectedRelation)&&!relationLineChoices.length&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&!projectPreparing&&!historyOutcome&&
       !historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!writingWorkspace.current&&!livePendingRef.current;
   }
   function resolveWheelRoute(direction:'enter'|'exit'){
@@ -2852,25 +2861,52 @@ function App(){
   function layerName(id:string){
     return authoredConfig?.layers.find(layer=>layer.id===id)?.name??id;
   }
-  async function setLayerVisibility(id:string,visible:boolean){
+  function clearLayerReveal(id:string){
     if(!ws||!authoredConfig)return;
+    setEditingReveal(current=>current&&current.viewScope===viewScopeId&&current.layerId===id?undefined:current);
+    setRouteReveal(current=>current&&current.viewScope===viewScopeId&&current.layerId===id?undefined:current);
+    const removed=new Set(authoredConfig.nodeDisplays.filter(node=>node.layerId===id).map(node=>node.id));
+    const renderIds=new Set([...removed].map(displayId=>JSON.stringify(['node-display',ws.view.id,displayId])));
+    const current=canvasSelectionRef.current;
+    const next=current.filter(item=>item.nodeDisplayId?!removed.has(item.nodeDisplayId):!item.renderId||!renderIds.has(item.renderId));
+    if(next.length!==current.length){
+      canvasSelectionRef.current=next;setCanvasSelection(next);
+      const lead=next.at(-1);setSelected(lead?.recordId??'');setSelectedNodeRenderId(lead?.renderId);
+      latestNodeDisplay.current=lead?.nodeDisplayId;setBatchPositionOpen(false);setCanvasMoveMode(false);
+    }
+    setSearchPicked(previous=>previous.filter(renderId=>!renderIds.has(renderId)));
+    if(activeLine?.layerId===id||selectedUnboundDisplay?.layerId===id)clearRelationSelection();
+  }
+  function exitTemporaryLayer(id:string){
+    if(!canExitTemporary||!viewScopeId||!authoredConfig||!temporaryLayers.has(id))return;
+    if(authoringLayer?.id===id&&showLayerReturn&&previousLayerVisit.layerId!==id&&canTravelLayer()&&
+      canvasSelectionRef.current.length===1&&previousLayerVisit.landingDisplayId===selectedNodeDisplay?.nodeDisplayId&&
+      !previousLayerVisit.selection.some(item=>authoredConfig.nodeDisplays.some(node=>node.id===item.nodeDisplayId&&node.layerId===id))){
+      returnToPreviousLayerVisit();setNotice('');return;
+    }
+    clearLayerReveal(id);
+    if(authoringLayer?.id===id){
+      const lead=canvasSelectionRef.current.at(-1);
+      const remaining=authoredConfig.nodeDisplays.find(node=>node.id===lead?.nodeDisplayId)?.layerId;
+      const target=layerAfterTemporaryExit(authoredConfig.layers,remaining,
+        lastVisibleLayer.current?.scope===viewScopeId?lastVisibleLayer.current.id:undefined);
+      if(target)selectAuthoringLayer(target,{additive:true});
+      else{
+        setAuthoringLayerId('');
+        setFocusContextRenderIds(undefined);
+        setLayerVisits(previous=>previous.filter(visit=>visit.viewScope!==viewScopeId));
+      }
+    }
+    layerSelectionCache.current.delete(JSON.stringify([viewScopeId,id]));
+    setNotice('');
+  }
+  async function setLayerVisibility(id:string,visible:boolean){
+    if(!ws||!authoredConfig||projectReadOnly||layerWorkspaceMode==='preview'||restoreWriting||layerActionBusyRef.current)return;
     const session=draftSession,viewId=ws.view.id;
     try{
       await commitLayerAction({type:'visibility',id,visible},authoredConfig,viewId,session,ws);
       if(session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||latestWorkspace.current?.view.id!==viewId)return;
-      if(!visible){
-        setEditingReveal(current=>current&&current.viewScope===viewScopeId&&current.layerId===id?undefined:current);
-        setRouteReveal(current=>current&&current.viewScope===viewScopeId&&current.layerId===id?undefined:current);
-        const removed=new Set(authoredConfig.nodeDisplays.filter(node=>node.layerId===id).map(node=>node.id));
-        const selectedOnLayer=(item:CanvasSelectionItem)=>item.nodeDisplayId?removed.has(item.nodeDisplayId):
-          !!item.renderId&&[...removed].some(displayId=>item.renderId===JSON.stringify(['node-display',viewId,displayId]));
-        const current=canvasSelectionRef.current,nextSelection=current.filter(item=>!selectedOnLayer(item));
-        if(nextSelection.length!==current.length){
-          canvasSelectionRef.current=nextSelection;setCanvasSelection(nextSelection);
-          const lead=nextSelection.at(-1);setSelected(lead?.recordId??'');setSelectedNodeRenderId(lead?.renderId);
-          latestNodeDisplay.current=lead?.nodeDisplayId;setBatchPositionOpen(false);setCanvasMoveMode(false);
-        }
-      }
+      if(!visible)clearLayerReveal(id);
       if(visible){
         const anchor=canvasLinkStartRef.current,latest=latestWorkspace.current;
         const inspection=latest&&inspectAuthoredDisplay(latest.view);
@@ -2882,7 +2918,6 @@ function App(){
           canvasSelectionRef.current=next;setCanvasSelection(next);setSelected(anchor.recordId);setSelectedNodeRenderId(renderId);latestNodeDisplay.current=node.id;
         }
       }
-      if(activeLine?.layerId===id&&!visible)clearRelationSelection();
       setNotice(`已${visible?'显示':'隐藏'}「${layerName(id)}」`);
     }catch(error){setNotice(editFailureMessage(error,`图层未更新：${String(error)}`));}
   }
@@ -2943,7 +2978,7 @@ function App(){
       }
       clearRelationSelection();setDeletePrompt(undefined);
     }
-    setNotice(`当前编辑层：${target.name}${target.visible?'':'（临时显示；使用显示按钮可保留可见状态）'}`);
+    setNotice(`当前编辑层：${target.name}`,'confirmation');
   }
   selectAuthoringLayerRef.current=selectAuthoringLayer;
   useEffect(()=>{
@@ -3741,6 +3776,7 @@ function App(){
   const canPanelUndo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canUndo;
   const canPanelRedo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canRedo;
   const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft;
+  const canExitTemporary=layerWorkspaceMode==='edit'&&!layerActionBusy&&!restoreWriting&&!savingRelation&&canTravelLayer(true);
   const layerToolsDisabled=restoreWriting||!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||
     layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection||!!reveal||!!historyOutcome||canvasLinkMode;
   const recordLayerId=recordCreationLayer?.scope===viewScopeId?recordCreationLayer?.id:undefined;
@@ -4141,7 +4177,7 @@ function App(){
             const siblings=displays.filter(item=>item.layerId===display.layerId);
             const location=layer?.name??'图层';
             const ordinal=siblings.length>1?`第 ${siblings.findIndex(item=>item.id===display.id)+1} 处`:undefined;
-            const state=layer?.visible?undefined:selectedHiddenLayers.has(display.layerId)?'临时显示':'已隐藏';
+            const state=layer?.visible?undefined:temporaryLayers.has(display.layerId)?temporaryLabel:'已隐藏';
             const position=display.position?`（${display.position.x}, ${display.position.y}）`:'';
             const label=displays.length===1&&layer?.visible?name:`${name} · ${location}${ordinal?' · '+ordinal:''}${position}${state?' · '+state:''}`;
             const checked=canvasSelection.some(item=>item.renderId===renderId);
@@ -4194,6 +4230,7 @@ function App(){
           draftPending={editorDraftDirty||positionHistoryDraft}
           onSelect={selectAuthoringLayer} onToggleVisibility={(id,visible)=>void setLayerVisibility(id,visible)}
           revealedLayerId={revealedEditingLayer??null}
+          temporaryLayers={temporaryLayers} preview={layerWorkspaceMode==='preview'} onExitTemporary={canExitTemporary?exitTemporaryLayer:undefined}
           onEditLayer={id=>{if(!layerToolsDisabled)openLayerEditor(false,id);}}
           onCreateRecord={createRecordOnLayer} createRecordDisabled={layerToolsDisabled||!!pendingDraftAction}
           onReorderLayer={(id,index)=>void reorderAuthoringLayer(id,index)}/>
@@ -4392,7 +4429,7 @@ function App(){
         {((mode!=='explore')||layerEditorOpen)&&<button type="button" className="popup-close" aria-label="关闭编辑面板" onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>×</button>}
       </header>
       {mode==='explore'&&!layerEditorOpen&&<>
-      {!selectedRelation&&!selectedRecord&&!relationLineChoices.length&&(authoringLayer?<section className="layer-properties"><h2>{authoringLayer.name}</h2><dl><div><dt>可见性</dt><dd>{authoringLayer.visible?"显示":"隐藏"}</dd></div><div><dt>节点</dt><dd>{layerContents.get(authoringLayer.id)?.nodes.length??0}</dd></div><div><dt>关系</dt><dd>{layerContents.get(authoringLayer.id)?.relations.length??0}</dd></div></dl><button type="button" className="zoom-chip" disabled={projectReadOnly||projectPreparing||restoreWriting||!!canvasCreateDraft||layerWorkspaceMode==='preview'||!!reveal} onClick={()=>changeMode('explore',false,()=>setLayerEditorOpen(true))}>编辑图层属性</button></section>:<div className="empty-properties"><span aria-hidden="true">◇</span><p>选择节点或关系以查看属性。</p></div>)}
+      {!selectedRelation&&!selectedRecord&&!relationLineChoices.length&&(authoringLayer?<section className="layer-properties"><h2>{authoringLayer.name}</h2><dl><div><dt>可见性</dt><dd>{authoringLayer.visible?"显示":temporaryLayers.has(authoringLayer.id)?temporaryLabel:"隐藏"}</dd></div><div><dt>节点</dt><dd>{layerContents.get(authoringLayer.id)?.nodes.length??0}</dd></div><div><dt>关系</dt><dd>{layerContents.get(authoringLayer.id)?.relations.length??0}</dd></div></dl><button type="button" className="zoom-chip" disabled={projectReadOnly||projectPreparing||restoreWriting||!!canvasCreateDraft||layerWorkspaceMode==='preview'||!!reveal} onClick={()=>changeMode('explore',false,()=>setLayerEditorOpen(true))}>编辑图层属性</button></section>:<div className="empty-properties"><span aria-hidden="true">◇</span><p>选择节点或关系以查看属性。</p></div>)}
       {relationLineChoices.length>0&&<section className="canvas-relation-inspector" data-side={relationPanelSide} aria-label="选择关系线">
         <button className="relation-close" type="button" aria-label="关闭关系线选择" onClick={clearRelationSelection}>×</button>
         <div className="form"><h2>选择关系线</h2><ul>{describedChoices.map(choice=>{
@@ -4455,7 +4492,7 @@ function App(){
             <div className="object-summary">
               <h2>{selectionTitle||'未命名记录'}</h2>
               <small>{ws.editor.schema.getRecordType(selectedRecord.typeId)?.label??'记录'} · 各层共享</small>
-              {selectedNodeDisplay&&<small>{layerName(selectedNodeDisplay.layerId)}{selectedHiddenLayers.has(selectedNodeDisplay.layerId)?' · 临时显示':''}</small>}
+              {selectedNodeDisplay&&<small>{layerName(selectedNodeDisplay.layerId)}{temporaryLayers.has(selectedNodeDisplay.layerId)?' · '+temporaryLabel:''}</small>}
             </div>
             {canTravelLayer()&&(showLayerReturn||!!routeOptions.length)&&
               <div className="authored-route-actions" aria-label="层间导航" role="group">

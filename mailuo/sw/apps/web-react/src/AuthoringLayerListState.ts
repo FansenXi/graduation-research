@@ -1,5 +1,16 @@
 export type LayerListState={expanded:boolean;autoExpanded:boolean};
 
+type LayerVisibility={id:string;visible:boolean};
+
+export function temporaryLayerIds(layers:readonly LayerVisibility[],revealed:string|undefined,session:ReadonlySet<string>){
+  return new Set(layers.filter(layer=>!layer.visible&&(layer.id===revealed||session.has(layer.id))).map(layer=>layer.id));
+}
+
+export function layerAfterTemporaryExit(layers:readonly LayerVisibility[],remainingSelection:string|undefined,lastVisible:string|undefined){
+  return layers.find(layer=>layer.id===remainingSelection)?.id??
+    layers.find(layer=>layer.visible&&layer.id===lastVisible)?.id??layers.find(layer=>layer.visible)?.id;
+}
+
 /** The component's mounted lifetime represents one view. */
 export function initialLayerListState(layerCount:number):LayerListState{
   const hasMultiple=layerCount>=2;
