@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 export async function run({page,step,button,openProject}) {
+  const issues=[];
   const badge=count=>page.getByRole('button',{name:new RegExp('查看 '+count+' 条语义')});
   const choice=page.getByRole('dialog',{name:'选择关系',exact:true});
   const add=page.getByRole('dialog',{name:'添加语义',exact:true});
@@ -40,6 +41,10 @@ export async function run({page,step,button,openProject}) {
   await step('点击陈冬作为终点，检查是否识别已有关系',async()=>{
     await clickNode('陈冬');
     await choice.waitFor();
+    const candidate=await choice.innerText();
+    const missing=['通信','师生','共同研究','发信人','收信人','老师','学生','提议人','协作者'].filter(label=>!candidate.includes(label));
+    if(missing.length)issues.push('候选未列全原有语义和角色，缺少'+missing.join('、'));
+    if(/共同研究\s*·\s*通信/.test(candidate))issues.push('关系候选标题重复附加“通信”');
     assert.equal(await choice.getByRole('radio').count(),1);
     assert.equal(await button('新建独立关系',choice).count(),0);
   });
@@ -55,9 +60,18 @@ export async function run({page,step,button,openProject}) {
     await add.getByLabel('语义类型').selectOption({label:'＋ 新建关系类型'});
     await button('保存语义',add).click();
     await add.getByRole('alert').filter({hasText:'类型名称'}).waitFor();
+    const dialog=await add.boundingBox();
+    for(const label of ['取消','保存语义']){
+      const box=await button(label,add).boundingBox();
+      if(!dialog||!box||box.x<dialog.x||box.y<dialog.y||
+        box.x+box.width>dialog.x+dialog.width||box.y+box.height>dialog.y+dialog.height)
+        issues.push('类型名称校验后，“'+label+'”按钮未完整显示在对话框内');
+    }
   });
   await step('输入书稿校订、分配两个角色并选择来源',async()=>{
     await add.getByLabel('类型名称').fill(type);
+    if(await add.getByRole('alert').filter({hasText:'类型名称'}).isVisible())
+      issues.push('已补填名称，仍提示填写类型名称');
     await add.getByLabel('起点角色').fill('撰稿人');
     await add.getByLabel('终点角色').fill('校订人');
     await add.getByLabel('说明').fill(description);
@@ -95,4 +109,5 @@ export async function run({page,step,button,openProject}) {
     await badge(4).waitFor();
     await inspectFourth();
   });
+  assert.deepEqual(issues,[],issues.join('；'));
 }
