@@ -259,8 +259,9 @@ export interface AuthoredNavigationEvidenceInput {
 }
 const evidenceSourceIds=(fields:Record<string,unknown>|undefined,type:{fields?:readonly FieldDefinition[]}|undefined)=>
   declaredSourceIds(fields??{},type?.fields??[]);
-/** Relations whose explicit participants contain both entities, read from the supplied graph revision. */
+/** A route can join two displays of one record. Only distinct records can share historical context here. */
 export function authoredNavigationEvidence(input:AuthoredNavigationEvidenceInput,fromEntityId:string,toEntityId:string):AuthoredNavigationEvidence[]{
+  if(fromEntityId===toEntityId)return [];
   const evidence:AuthoredNavigationEvidence[]=[];
   for(const relation of input.graph.relations.values()){
     const participants=new Set(Object.values(relation.roles??{}).flat().filter((id):id is string=>typeof id==='string'));

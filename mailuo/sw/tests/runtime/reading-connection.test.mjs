@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+
+const src=new URL('../../apps/web-react/src/ReadingConnection.tsx',import.meta.url);
+const require=createRequire(src);
+const {createElement}=require('react');
+const {renderToStaticMarkup}=require('react-dom/server');
+const bundle=await build({entryPoints:[fileURLToPath(src)],bundle:true,platform:'node',jsx:'automatic',
+  format:'cjs',packages:'external',write:false,loader:{'.css':'empty'},logLevel:'silent'});
+const component={exports:{}};
+new Function('module','exports','require',bundle.outputFiles[0].text)(component,component.exports,require);
+const render=props=>renderToStaticMarkup(createElement(component.exports.ReadingConnection,props));
+
+function sample(){
+  const roles={author:['a'],participant:['b','c']};
+  const relation={id:'r',typeId:'letter',schemaVersion:1,roles,
+    fields:{description:'告知印刷决定',source_ids:['s']}};
+  const sources=new Map([['s',{id:'s',url:'https://example.org/letter'}],['t',{id:'t'}]]);
+  return {
+    route:{node:{id:'display2',entityId:'b'},layer:{name:'人物'},direction:'enter',
+      mappingIds:['route'],evidence:[{relationId:'r'}]},
+    originId:'a',origin:'甲',destination:'乙',
+    snapshot:{relations:new Map([['r',relation]]),sources},
+    types:[{id:'letter',label:'书信往来',roles:{author:{label:'写信人'},participant:{label:'收信人'}},
+      fields:[{id:'source_ids',dataType:'source-reference-list'}]}],
+    contexts:[],presentation:{evidencePolicy:{relationStatusField:'status',statusLabels:{}}},
+    roleName:(_,role)=>role==='author'?'写信人':'收信人',recordName:id=>({a:'甲',b:'乙',c:'丙'})[id],
+    sourceName:id=>id==='s'?'书信原件':'学会纪要',
+  };
+}
+
+test('a route shows the actual roles, third participant and source once without editing actions',()=>{
+  const props=sample();
+  props.route.evidence.push({relationId:'r'});
+  const html=render(props);
+  assert.match(html,/aria-label="返回记录"/);
+  assert.match(html,/aria-label="前往 人物 · 乙"/);
+  assert.match(html,/书信往来.*写信人.*甲.*收信人.*乙.*丙.*告知印刷决定/);
+  assert.match(html,/href="https:\/\/example.org\/letter".*书信原件/);
+  assert.equal(html.match(/告知印刷决定/g).length,1);
+  assert.doesNotMatch(html,/编辑|添加语义/);
+});
+
+test('navigation survives absent or stale evidence without inferring history from a shared endpoint',()=>{
+  const props=sample();
+  delete props.route.evidence;
+  assert.doesNotMatch(render(props),/书信往来/);
+  props.route.evidence=[{relationId:'missing'},{relationId:'r'}];
+  props.snapshot.relations.get('r').roles.participant=['c'];
+  const html=render(props);
+  assert.match(html,/前往 人物 · 乙/);
+  assert.match(html,/未收录两者的共同关系/);
+  assert.doesNotMatch(html,/书信往来/);
+  props.route.node.entityId='a';
+  props.destination=props.origin;
+  assert.match(render(props),/同一记录的另一处显示/);
+  assert.doesNotMatch(render(props),/书信往来/);
+});
+
+test('opposite semantic roles retain their own sources and show context evidence separately',()=>{
+  const props=sample(),relation=props.snapshot.relations.get('r');
+  relation.roles={author:['a'],participant:['b']};
+  const item={relationTypeId:'letter',schemaVersion:1};
+  relation.mailuoSemantics={items:[
+    {...item,id:'first',roles:relation.roles,fields:{alias:'来信'},sourceIds:['s']},
+    {...item,id:'second',roles:{author:['b'],participant:['a']},fields:{alias:'回函'},sourceIds:['t']},
+  ]};
+  props.contexts=[{claims:[{evidence:{relationIds:['r'],sourceIds:[],note:'两封信的共同出处'}}]}];
+  const html=render(props);
+  const details=html.match(/<details.*?<\/details>/gs);
+  assert.equal(details.length,2);
+  assert.match(details[0],/来信.*写信人 甲.*收信人 乙.*书信原件/);
+  assert.doesNotMatch(details[0],/学会纪要|共同出处/);
+  assert.match(details[1],/回函.*写信人 乙.*收信人 甲.*学会纪要/);
+  assert.doesNotMatch(details[1],/书信原件|共同出处/);
+  assert.match(html,/关系共用证据.*两封信的共同出处/);
+});
+
+test('only citations targeting this relation are shown, with the verified passage highlighted',()=>{
+  const props=sample();
+  const locator={sourceId:'t',versionId:'v1',pageId:'p1',range:{start:0,end:2},excerpt:'同意'};
+  const version={sourceId:'t',versionId:'v1',pages:[{pageId:'p1',text:'同意印刷'}]};
+  const citation={id:'quoted',target:{kind:'relation',id:'r'},locator,originalLocator:locator,status:'verified'};
+  props.citations={sources:props.snapshot.sources,sourceVersions:new Map([['v1',version]]),
+    citations:new Map([['quoted',citation],['other',{...citation,id:'other',target:{kind:'relation',id:'other'}}]])};
+  const html=render(props);
+  assert.match(html,/学会纪要/);
+  assert.match(html,/<mark data-citation-highlight="quoted">同意<\/mark>印刷/);
+  assert.doesNotMatch(html,/data-citation-id="other"|确认当前定位|设置引文/);
+});
