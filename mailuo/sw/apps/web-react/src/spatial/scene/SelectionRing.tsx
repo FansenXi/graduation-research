@@ -1,4 +1,5 @@
 import {useRef} from 'react';
+import {visualTokens} from '../visual-tokens.js';
 import {useFrame} from '@react-three/fiber';
 import type {Mesh,PerspectiveCamera} from 'three';
 import type {SpatialRuntime} from '../runtime.js';
@@ -17,7 +18,7 @@ export function SelectionRing({runtime,id,previous=false}:{runtime:SpatialRuntim
     const e=camera.matrixWorldInverse.elements;
     const depth=-(e[2]*mesh.position.x+e[6]*mesh.position.y+e[10]*mesh.position.z+e[14]);
     const pixel=2*depth*Math.tan((camera as PerspectiveCamera).fov*Math.PI/360)/Math.max(size.height,1);
-    mesh.scale.setScalar(Math.max(0,pixel)*(previous?12:15));
+    mesh.scale.setScalar(Math.max(0,pixel)*(previous?visualTokens.size.previousRingPx:visualTokens.size.subjectRingPx));
   },-900);
   return <mesh ref={ref} renderOrder={5}>
     <ringGeometry args={[.88,1,48]}/>

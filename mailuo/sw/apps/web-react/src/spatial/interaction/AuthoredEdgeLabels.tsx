@@ -67,7 +67,8 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         if(node.kind!=='record')continue;const frame=runtime.frames.get(node.renderId);
         if(!frame?.visible||frame.opacity<=0)continue;
         projected.fromArray(frame.position).project(camera);if(projected.z< -1||projected.z>1)continue;
-        const x=(projected.x*.5+.5)*width,y=(-projected.y*.5+.5)*height,r=visualTokens.size.nodeSelectedPx;
+        const x=(projected.x*.5+.5)*width,y=(-projected.y*.5+.5)*height;
+        const r=Math.max(visualTokens.size.nodeSelectedPx,screenPositions.current.get(node.renderId)?.markerRadius??0);
         obstacles.push({x:x-r,y:y-r,width:2*r,height:2*r});
       }
       obstacles.push(...controlRects(root,true));

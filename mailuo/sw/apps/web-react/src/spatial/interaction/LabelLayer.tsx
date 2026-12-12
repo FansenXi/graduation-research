@@ -21,6 +21,7 @@ export interface ScreenPositionEntry {
   /** Anchor (node centre) in canvas CSS pixels. */
   anchorX:number;
   anchorY:number;
+  markerRadius:number;
   visible:boolean;
   priority:number;
   layerId:string;
@@ -258,8 +259,15 @@ export function LabelLayer(props:LabelLayerProps){
       const bodies=new LabelCollisionIndex(1);
       const points=new Map<string,NonNullable<ReturnType<typeof projectToCanvas>>>();
       const lines=new LabelLineIndex(height);
-      const radiusFor=(node:SpatialNode)=>node.renderId===current.selectedNodeRenderId
-        ?visualTokens.size.nodeSelectedPx:visualTokens.size.nodeBasePx*(current.adapter?.visuals.nodeTypes?.[node.visualType]?.size??1);
+      // A WebGL ring occupies screen space even when its node is very small.
+      // Reserve its outer boundary for every title, including neighbouring labels.
+      const radiusFor=(node:SpatialNode)=>{
+        const size=visualTokens.size;
+        const body=node.renderId===current.selectedNodeRenderId?size.nodeSelectedPx:
+          size.nodeBasePx*(current.adapter?.visuals.nodeTypes?.[node.visualType]?.size??1);
+        return Math.max(body,node.renderId===reading?.subjectRenderId?size.subjectRingPx:
+          node.renderId===reading?.previousRenderId?size.previousRingPx:0);
+      };
       if(perspective)for(const node of projection?.nodes??[]){
         const frame=frames.get(node.renderId);
         const point=projectToCanvas(perspective,frame?.position??node.position,width,height);
@@ -383,7 +391,7 @@ export function LabelLayer(props:LabelLayerProps){
           renderId:candidate.key,
           entityId:candidate.node.entityId,
           x:rect.x,y:rect.y,width:rect.width,height:rect.height,
-          anchorX:candidate.anchorX,anchorY:candidate.anchorY,
+          anchorX:candidate.anchorX,anchorY:candidate.anchorY,markerRadius:candidate.radius,
           visible:allowed,priority:candidate.priority,
           layerId:candidate.record.layerId,kind:candidate.record.kind,relationEndpoint:candidate.relationEndpoint,
         });
@@ -407,8 +415,9 @@ export function LabelLayer(props:LabelLayerProps){
         const leader=candidate.element.leader;
         const fromX=clamp(candidate.anchorX,rect.x,rect.x+rect.width),fromY=clamp(candidate.anchorY,rect.y,rect.y+rect.height);
         const dx=candidate.anchorX-fromX,dy=candidate.anchorY-fromY,length=Math.hypot(dx,dy);
-        if(length>16){
-          leader.style.display='block';leader.style.width=`${length.toFixed(1)}px`;
+        const freeLength=length-candidate.radius;
+        if(freeLength>8){
+          leader.style.display='block';leader.style.width=`${freeLength.toFixed(1)}px`;
           leader.style.transform=`translate3d(${fromX.toFixed(1)}px,${fromY.toFixed(1)}px,0) rotate(${Math.atan2(dy,dx)}rad)`;
         }else leader.style.display='none';
         const opacityScale=candidate.selected?1.15:candidate.hovered?1.08:candidate.readingTarget?1.23:candidate.emphasized?1.05:.95;
