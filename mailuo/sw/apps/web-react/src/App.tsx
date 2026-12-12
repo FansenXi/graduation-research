@@ -27,6 +27,7 @@ import {directPair,samePair} from './relation-semantic-form';
 import {SemanticEditor,RelationChoiceDialog,type SemanticDraft} from './SemanticEditor';
 import {SemanticDetails,collectRelationEvidence} from './RelationDetails';
 import {RecordReading} from './RecordReading';
+import {ReadingDestinations} from './ReadingDestinations';
 import {InspectPanel,type InspectSelection} from './InspectPanel';
 import {CitationEvidence} from './CitationEvidence';
 import {readWorkspaceCitations,type CitationEdit} from './citation-workspace';
@@ -2487,7 +2488,8 @@ function App(){
       graph:snapshot,schema:ws.editor.schema,allowIncompleteRelations:true}):[];
   const routeOptions=disambiguateOptions(routes.map(item=>{
     const name=authoredNodeDisplayName(item.node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名记录');
-    return {...item,id:JSON.stringify([item.node.id,item.direction]),label:`${item.direction==='enter'?'进入':'缩回到'} ${item.layer.name} · ${name}`};
+    const prefix=`${item.direction==='enter'?'进入':'缩回到'} ${item.layer.name} · `;
+    return {...item,id:JSON.stringify([item.node.id,item.direction]),prefix,label:prefix+name};
   }));
   const previousLayerVisit=layerVisits.at(-1);
   const showLayerReturn=!!previousLayerVisit&&previousLayerVisit.viewScope===viewScopeId&&!reveal;
@@ -3075,6 +3077,8 @@ function App(){
       }),renderer:'3d' as const,zoom,
     };
   }
+  const readingRecord=!!selectedRecord&&mode==='explore'&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal;
+  const singleReader=readingRecord&&(canvasSelection.length<=1||projectReadOnly||layerWorkspaceMode==='preview')&&!!ws&&!!snapshot;
   const semanticInspector=mode==='explore'&&!layerEditorOpen&&selectedRelation?.mailuoSemantics?.items.length&&directPair(selectedRelation);
   function relationDetails(relation:RelationEntity,editHost?:HTMLSpanElement|null){
     if(!ws||!snapshot)return null;
@@ -4430,7 +4434,7 @@ function App(){
         onCancel={()=>setCanvasCreateDraft(undefined)} onCommitted={()=>setCanvasCreateDraft(undefined)}/>}
     </main>
     <aside className="properties-dock" aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>
-      <header className="properties-head">
+      {!singleReader&&<header className="properties-head">
         <div className="properties-head__identity">
           <strong>{layerEditorOpen?'图层编辑':mode==='explore'?'属性':mode==='schema'?'定义记录类型':mode==='record'?'编辑记录':mode==='relation'?'建立关系':mode==='context'?'研究语境':mode==='position'?'移动节点':'资料来源'}</strong>
           {mode==='explore'&&selectedRelation&&<span>{relationName(selectedRelation.id)} · 关系</span>}
@@ -4442,7 +4446,7 @@ function App(){
           <button type="button" role="tab" aria-selected={mode!=='explore'||layerEditorOpen} disabled={!layerEditorOpen&&!selectedRecord&&!selectedRelation} onClick={()=>{if(layerEditorOpen)return;if(selectedRelation){showRelation(selectedRelation.id);changeMode('relation');}else editSelected();}}>编辑</button>
         </div>}
         {((mode!=='explore')||layerEditorOpen)&&<button type="button" className="popup-close" aria-label="关闭编辑面板" onClick={()=>{if(layerEditorOpen)setLayerEditorOpen(false);else changeMode('explore');}}>×</button>}
-      </header>
+      </header>}
       {mode==='explore'&&!layerEditorOpen&&<>
       {!selectedRelation&&!selectedRecord&&!relationLineChoices.length&&(authoringLayer?<section className="layer-properties"><h2>{authoringLayer.name}</h2><dl><div><dt>可见性</dt><dd>{authoringLayer.visible?"显示":temporaryLayers.has(authoringLayer.id)?temporaryLabel:"隐藏"}</dd></div><div><dt>节点</dt><dd>{layerContents.get(authoringLayer.id)?.nodes.length??0}</dd></div><div><dt>关系</dt><dd>{layerContents.get(authoringLayer.id)?.relations.length??0}</dd></div></dl><button type="button" className="zoom-chip" disabled={projectReadOnly||projectPreparing||restoreWriting||!!canvasCreateDraft||layerWorkspaceMode==='preview'||!!reveal} onClick={()=>changeMode('explore',false,()=>setLayerEditorOpen(true))}>编辑图层属性</button></section>:<div className="empty-properties"><span aria-hidden="true">◇</span><p>选择节点或关系以查看属性。</p></div>)}
       {relationLineChoices.length>0&&<section className="canvas-relation-inspector" data-side={relationPanelSide} aria-label="选择关系线">
@@ -4501,34 +4505,17 @@ function App(){
             expectedVersionId:expectedLocator.versionId,locator})}
           onSetCitation={projectReadOnly||layerWorkspaceMode==='preview'?undefined:value=>commitCitation({type:'citation.set',value})}/>}
       </div>}
-      {selectedRecord&&mode==='explore'&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal&&
+      {readingRecord&&
         <section className="record-selection-actions" aria-label="选中节点操作">
-          {(canvasSelection.length<=1||projectReadOnly||layerWorkspaceMode==='preview')&&ws&&snapshot&&<>
-            <div className="object-summary">
-              <h2>{selectionTitle||'未命名记录'}</h2>
-              <small>{ws.editor.schema.getRecordType(selectedRecord.typeId)?.label??'记录'} · 各层共享</small>
-              {selectedNodeDisplay&&<small>{layerName(selectedNodeDisplay.layerId)}{temporaryLayers.has(selectedNodeDisplay.layerId)?' · '+temporaryLabel:''}</small>}
-            </div>
-            {canTravelLayer()&&(showLayerReturn||!!routeOptions.length)&&
-              <div className="authored-route-actions" aria-label="层间导航" role="group">
-                {(['enter','exit'] as const).map(direction=>{
-                  const options=routeOptions.filter(option=>option.direction===direction);
-                  if(!options.length)return null;
-                  return <div key={direction} role="group" aria-label={direction==='enter'?'深入':'上溯'}>
-                    {options.map(({id,node,label})=>
-                      <button type="button" key={id} className="zoom-chip" aria-label={label.replace(/^(进入|缩回到) /,'前往 ')}
-                        onClick={()=>followLayerRoute(node,direction)}>
-                        <span aria-hidden="true">{direction==='enter'?'↓':'↑'}</span>
-                        {label.replace(/^(进入|缩回到) /,'')}
-                      </button>)}
-                  </div>;
-                })}
-                {showLayerReturn&&<button type="button" className="zoom-chip" onClick={returnToPreviousLayerVisit}>返回上一视点</button>}
-              </div>}
-            {!projectReadOnly&&layerWorkspaceMode!=='preview'&&<button type="button" className="zoom-chip edit-target" onClick={editSelected}>编辑记录</button>}
-            <RecordReading record={selectedRecord} type={ws.editor.schema.getRecordType(selectedRecord.typeId)} snapshot={snapshot}
-              labelField={ws.presentation.fieldRoles.label} recordName={id=>referenceRecordNames.get(id)??'找不到记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}/>
-          </>}
+          {singleReader&&<RecordReading record={selectedRecord} type={ws.editor.schema.getRecordType(selectedRecord.typeId)} snapshot={snapshot}
+            title={selectionTitle||'未命名记录'} displayId={selectedNodeDisplay?.nodeDisplayId}
+            layer={selectedNodeDisplay&&layerName(selectedNodeDisplay.layerId)}
+            visibility={selectedNodeDisplay&&temporaryLayers.has(selectedNodeDisplay.layerId)?temporaryLabel:undefined}
+            labelField={ws.presentation.fieldRoles.label} dateField={ws.presentation.fieldRoles.date}
+            recordName={id=>referenceRecordNames.get(id)??'找不到记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}
+            onBack={canTravelLayer()&&showLayerReturn?returnToPreviousLayerVisit:undefined}
+            onEdit={!projectReadOnly&&layerWorkspaceMode!=='preview'?editSelected:undefined}
+            navigation={canTravelLayer()&&routeOptions.length>0&&<ReadingDestinations options={routeOptions} onTravel={followLayerRoute}/>}/>}
           {projectReadOnly||layerWorkspaceMode==='preview'?null:
           canvasSelection.length>1?<>
           <strong>已选择 {new Set(canvasSelection.map(item=>item.recordId)).size} 个节点</strong><span>{canvasSelection.length} 处显示 · {new Set(canvasSelection.map(item=>item.recordId)).size} 个共享节点</span>
@@ -4582,7 +4569,6 @@ function App(){
           {authoredConfig&&<button type="button" className="zoom-chip destructive-action" onClick={()=>void previewSelectionDelete('display')}>移除选中显示</button>}
           {selectedStyleNode&&<button type="button" className="zoom-chip" disabled={stylePanelOpen||nodeStyleOpen}
             onClick={()=>setNodeStyleOpen(true)}>编辑节点样式</button>}
-          {selectedNodeDisplay&&<small>位置仅此显示。选择样式作用范围可调整此显示的外观。</small>}
           {similarGroups.map(group=>group.displays.length===1?<button type="button" className="zoom-chip" disabled={!!fusionSelection} key={group.id} onClick={()=>void chooseSimilarDisplay(group.displays[0]!)}>可能相似：{authoredNodeDisplayName(group.displays[0]!,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>:<details key={group.id}><summary>可能相似：{referenceRecordNames.get(group.id)??'未命名对象'}</summary>{group.displays.map(node=><button type="button" className="zoom-chip" disabled={!!fusionSelection} key={node.id} onClick={()=>void chooseSimilarDisplay(node)}>{authoredNodeDisplayName(node,authoredConfig!.nodeDisplays,id=>referenceRecordNames.get(id)??'未命名对象')}</button>)}</details>)}
           {authoredConfig?(selectedNodeDisplay?<button type="button" className="zoom-chip" onClick={()=>{
             setPositionDisplayId(selectedNodeDisplay.nodeDisplayId);changeMode('position');
