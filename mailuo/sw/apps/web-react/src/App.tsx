@@ -24,7 +24,7 @@ import {completeFields,FieldDefinitionEditor,type EditableField} from './FieldDe
 import {disambiguateOptions,ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
 import {FieldLiterature} from './FieldLiterature';
 import {directPair,samePair} from './relation-semantic-form';
-import {SemanticEditor,type SemanticDraft} from './SemanticEditor';
+import {SemanticEditor,RelationChoiceDialog,type SemanticDraft} from './SemanticEditor';
 import {SemanticDetails,collectRelationEvidence} from './RelationDetails';
 import {RecordReading} from './RecordReading';
 import {InspectPanel,type InspectSelection} from './InspectPanel';
@@ -2094,7 +2094,7 @@ function App(){
     setSemanticDraft({workspace:relationChoice.workspace,relation:choiceTarget,choice:relationChoice,
       seed,pair:source&&target?[source,target]:seed&&directPair(seed)});
   }
-  async function saveSemantic(value:RelationSemantic){
+  async function saveSemantic(value:RelationSemantic,publish?:RelationTypeDefinition){
     if(!semanticDraft||projectReadOnly||layerWorkspaceMode!=='edit')throw Error('请切换到编辑模式。');
     const {workspace:current,relation,choice,remove,item}=semanticDraft;
     if(choice)await checkRelationChoice(choice);
@@ -2103,7 +2103,8 @@ function App(){
     const target={relationId:relation.id,expectedRevision:relation.revision??0};
     const operation=remove?{type:'relation.semantic.remove',...target,semanticId:value.id}:
       {type:'relation.semantic.upsert',...target,value};
-    await commitUnifiedHistory(current,{kind:'edit',operations:[operation]},guard);
+    const operations=publish?[{type:'schema.relation.publish',value:publish},operation]:[operation];
+    await commitUnifiedHistory(current,{kind:'edit',operations},guard);
     setSemanticDraft(undefined);
     if(choice){
       invalidateRelationChoice();
@@ -3972,7 +3973,7 @@ function App(){
       <button type="button" onClick={()=>{const {action}=pendingDraftAction;setPendingDraftAction(undefined);action();}}>{pendingDraftAction.intent==='close'?'放弃并关闭':'放弃并切换'}</button>
       <button ref={continueDraft} type="button" onClick={()=>setPendingDraftAction(undefined)}>继续编辑</button>
     </section>}
-    {canvasTypeChoice&&<section role="dialog" aria-label="选择连线关系类型" className="graph-deletion-confirm" style={{overflowY:'auto'}}>
+    {canvasTypeChoice&&<RelationChoiceDialog title="选择连线关系类型">
       <h2>选择连线关系类型</h2>
       <p>请选择本项目以后连线使用的关系类型，或创建通用关系。</p>
       <div inert={canvasTypeBusy||!!canvasTypeChoice.outcome?true:undefined}>
@@ -3983,15 +3984,15 @@ function App(){
           onChange={()=>setCanvasTypeChoice({...canvasTypeChoice,selection:{kind:'new'},error:undefined})}/>创建通用关系</label>
       </div>
       {canvasTypeChoice.error&&<p role="alert">{canvasTypeChoice.error}</p>}
-      <button type="button" disabled={canvasTypeBusy||!!canvasTypeChoice.outcome||!canvasTypeChoice.selection} onClick={()=>{if(canvasTypeChoice.selection)void runCanvasTyped(canvasTypeChoice.pending,canvasTypeChoice.selection);}}>继续</button>{' '}
+      <footer><button type="button" disabled={canvasTypeBusy||!!canvasTypeChoice.outcome||!canvasTypeChoice.selection} onClick={()=>{if(canvasTypeChoice.selection)void runCanvasTyped(canvasTypeChoice.pending,canvasTypeChoice.selection);}}>继续</button>{' '}
       <button type="button" disabled={canvasTypeBusy} onClick={()=>{setCanvasTypeChoice(undefined);setCanvasLinkReveal(undefined);}}>取消</button>{' '}
-      <button type="button" disabled={canvasTypeBusy||!!canvasTypeChoice.outcome} onClick={()=>resetCanvasLink(true)}>退出连线</button>
-    </section>}
+      <button type="button" disabled={canvasTypeBusy||!!canvasTypeChoice.outcome} onClick={()=>resetCanvasLink(true)}>退出连线</button></footer>
+    </RelationChoiceDialog>}
     {semanticDraft&&snapshot&&<SemanticEditor draft={semanticDraft} types={relationTypes} snapshot={snapshot}
       name={id=>referenceRecordNames.get(id)??'未命名节点'} parseFields={applyFieldDraft}
       fieldInput={(field,value,onChange)=><FieldInput idPrefix="semantic-" field={field} references={referencesFor(field)} value={value} onChange={onChange}/>}
       onCancel={()=>setSemanticDraft(undefined)} onSave={saveSemantic}/>}
-    {relationChoice&&!semanticDraft&&<section role="dialog" aria-label="选择关系" className="graph-deletion-confirm" style={{overflowY:'auto'}}>
+    {relationChoice&&!semanticDraft&&<RelationChoiceDialog title="选择关系">
       <h2>选择关系</h2>{directChoices.length?<p>这两个节点已有连线。添加语义会同步更新已有关系，引用则只在目标图层显示它。</p>:<p>引用时使用已有关系的内容和来源，新建会保留本次输入。</p>}
       <div inert={relationChoiceBusy||!!relationChoice.outcome?true:undefined}>
       {relationChoice.candidates.map(candidate=>{
@@ -4005,7 +4006,7 @@ function App(){
             return `${typeof editor.view.label==='string'&&editor.view.label?editor.view.label:'未命名视图'} / ${name}`;
           });
         }))];
-        return <div key={candidate.id}>
+        return <div className="semantic-candidate" key={candidate.id}>
           <label><input type="radio" name="relation-reference" checked={relationChoice.selected===candidate.id} onChange={()=>setRelationChoice({...relationChoice,selected:candidate.id,bindings:{},error:undefined})}/>
             {relationName(candidate.id)} · {type?.label??'未命名关系类型'}</label>
           <p>{Object.entries(candidate.roles).map(([role,ids])=>`${roleLabel(role,type?.roles[role]?.label)}：${ids.map(id=>referenceRecordNames.get(id)??'找不到原记录').join('、')}`).join('；')}</p>
@@ -4025,11 +4026,11 @@ function App(){
       </div>
       {choiceTarget&&<p>{alreadyShown?'当前图层已显示这条关系。':'添加语义只更新已有关系。如需在当前图层显示，请另选“引用已有关系”。'}</p>}
       {relationChoice.error&&<p role="alert">{relationChoice.error}</p>}
-      <button type="button" disabled={relationChoiceBusy||!!relationChoice.outcome||!relationChoice.selected||alreadyShown} onClick={()=>void acceptRelationChoice('reference')}>引用已有关系</button>{' '}
+      <footer><button type="button" disabled={relationChoiceBusy||!!relationChoice.outcome||!relationChoice.selected||alreadyShown} onClick={()=>void acceptRelationChoice('reference')}>引用已有关系</button>{' '}
       {directChoices.length?<button type="button" className="primary" disabled={relationChoiceBusy||!!relationChoice.outcome||!choiceTarget}
         onClick={addFromChoice}>添加语义</button>:<button type="button" disabled={relationChoiceBusy||!!relationChoice.outcome} onClick={()=>void acceptRelationChoice('new')}>新建独立关系</button>}{' '}
-      <button type="button" disabled={relationChoiceBusy} onClick={()=>{invalidateRelationChoice();if(relationChoice.canvas)setCanvasLinkReveal(undefined);}}>取消</button>
-    </section>}
+      <button type="button" disabled={relationChoiceBusy} onClick={()=>{invalidateRelationChoice();if(relationChoice.canvas)setCanvasLinkReveal(undefined);}}>取消</button></footer>
+    </RelationChoiceDialog>}
     {participantReview&&<section role="dialog" aria-modal="true" aria-label="关系参与者影响" className="graph-deletion-confirm" style={{overflowY:'auto'}}>
       <h2>关系参与者影响</h2><p>关系内容会在各处同步。请确认每处显示的变化。</p>
       {participantReview.plan.impacts.map(impact=>{

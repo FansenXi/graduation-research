@@ -34,3 +34,14 @@
 .semantic-list > details[open] > summary small { display:none; }
 .semantic-dialog .semantic-pair { margin:12px 0 8px; }
 .semantic-list .help { margin-bottom:8px; }
+.semantic-type, .semantic-candidate {
+  display:grid; gap:8px; padding:12px; background:var(--ml-panel-raised);
+  border-radius:var(--ml-radius); border:1px solid var(--ml-line);
+}
+.semantic-type > div { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.semantic-choice > p { margin:12px 0; line-height:1.65; }
+.semantic-choice > div { display:grid; gap:8px; }
+.semantic-choice input[type=radio] { min-height:auto; width:auto; vertical-align:middle; margin-right:6px; }
+.semantic-candidate:has(input:checked) { border-color:var(--ml-accent); }
+.semantic-candidate label { font-weight:600; color:var(--ml-text); }
+.semantic-candidate p { color:var(--ml-text-muted); }
