@@ -10,13 +10,16 @@ export async function run({page,step,button,openProject}) {
   };
   const onCanvas=async text=>{
     const bounds=await canvas();
+    const toolbar=await button('适配视图').boundingBox();
+    assert.ok(toolbar,'未找到画布工具栏');
     for(const item of await label(text).all()){
       const rect=await item.boundingBox();
       if(!rect)continue;
       const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
-      if(bounds.x<x&&x<bounds.x+bounds.width&&bounds.y<y&&y<bounds.y+bounds.height)return {x,y};
+      if(rect.x>=bounds.x&&rect.x+rect.width<=bounds.x+bounds.width&&rect.y>=toolbar.y+toolbar.height&&
+        rect.y+rect.height<=bounds.y+bounds.height)return {x,y};
     }
-    throw Error('画布上找不到可见标题「'+text+'」');
+    throw Error('画布工具栏下方找不到完整的标题「'+text+'」');
   };
   const selected=async title=>{
     const bounds=await canvas();
@@ -51,6 +54,9 @@ export async function run({page,step,button,openProject}) {
       await onCanvas(title);
     });
   }
+  await step('核对《原理》与两位人物的标题都在画布内、工具栏下方',async()=>{
+    for(const title of ['《原理》1687 初版','艾萨克·牛顿','埃德蒙·哈雷'])await onCanvas(title);
+  });
   await step('返回上一视点，回到哈雷',async()=>{
     await button('返回上一视点').click();
     await page.waitForTimeout(1400);
