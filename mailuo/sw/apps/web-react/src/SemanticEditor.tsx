@@ -92,11 +92,13 @@ export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,pars
     onKeyDown={event=>event.stopPropagation()} onCancel={event=>{event.preventDefault();cancel();}}>
     <header><h2>{title}</h2><button type="button" aria-label="关闭" disabled={busy} onClick={cancel}>×</button></header>
     <div className="semantic-body">
-    <p className="semantic-pair">{name(pair[0])}　◇　{name(pair[1])}</p>
-    {layers.length>0&&<details className="semantic-scope">
-      <summary>同步到 {layers.length} 个图层</summary>
-      <ul>{layers.map((layer,i)=><li key={i}>{layer}</li>)}</ul>
-    </details>}
+    <div className="semantic-pair">
+      <span>{name(pair[0])}　◇　{name(pair[1])}</span>
+      {layers.length>0&&<details className="semantic-scope">
+        <summary>同步到 {layers.length} 个图层</summary>
+        <ul>{layers.map((layer,i)=><li key={i}>{layer}</li>)}</ul>
+      </details>}
+    </div>
     {remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他语义与来源记录保留，可撤销。</p>:
       <fieldset disabled={busy||discard}>
         <label className="field">语义类型<select aria-label="语义类型" disabled={!!item} value={typeId} onChange={e=>{setTypeId(e.target.value);setCheckType(false);setError('');}}>

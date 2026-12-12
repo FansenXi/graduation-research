@@ -56,6 +56,15 @@ export async function run({page,step,button,openProject}) {
     await button('添加语义',choice).click();
     await add.waitFor();
   });
+  const scope=add.getByText('同步到 2 个图层',{exact:true});
+  if(await scope.isVisible()){
+    await step('展开同步范围，核对通信和人物两个图层',async()=>{
+      await scope.click();
+      await add.getByText('两层观察 / 通信',{exact:true}).waitFor();
+      await add.getByText('两层观察 / 人物',{exact:true}).waitFor();
+    });
+    await scope.click();
+  }else issues.push('无法展开同步范围查看受影响的图层');
   await step('选择新建关系类型，保留空名称并尝试保存',async()=>{
     await add.getByLabel('语义类型').selectOption({label:'＋ 新建关系类型'});
     await button('保存语义',add).click();

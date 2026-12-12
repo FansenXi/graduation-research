@@ -24,11 +24,13 @@
 .semantic-dialog::backdrop { background:#080b10a8; }
 .semantic-dialog h2 { font-size:16px; }
 .semantic-dialog header button { font-size:16px; }
-.semantic-pair { padding:10px 12px; border-radius:var(--ml-radius); background:var(--ml-accent-bg); color:var(--ml-accent); }
-.semantic-dialog fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:14px; }
+.semantic-pair { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; padding:6px 12px; border-radius:var(--ml-radius); background:var(--ml-accent-bg); color:var(--ml-accent); }
+.semantic-dialog fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:10px; }
 .semantic-dialog .field { display:grid; min-width:0; gap:5px; }
 .semantic-dialog .field :is(input,select,textarea) { width:100%; min-height:34px; }
-.semantic-scope { margin-block:0 14px; }
+.semantic-scope[open] { flex-basis:100%; }
+.semantic-scope summary::after { content:'›'; display:inline-block; font-size:16px; margin-left:6px; line-height:1; vertical-align:middle; }
+.semantic-scope[open] summary::after { transform:rotate(90deg); }
 .semantic-scope summary, .semantic-choice .semantic-target { color:var(--ml-accent); }
 .semantic-scope summary { cursor:pointer; width:fit-content; padding-block:4px; }
 .semantic-scope summary:hover { text-decoration:underline; }
@@ -48,6 +50,7 @@
   border-radius:var(--ml-radius); border:1px solid var(--ml-line);
 }
 .semantic-type > div { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.semantic-choice > h2 { margin-bottom:12px; }
 .semantic-choice > p { margin:12px 0; line-height:1.65; }
 .semantic-choice > div { display:grid; gap:8px; }
 .semantic-choice input[type=radio] { min-height:auto; width:auto; vertical-align:middle; margin-right:6px; }
