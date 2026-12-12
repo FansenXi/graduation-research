@@ -183,7 +183,7 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
         for(const semantic of value.mailuoSemantics.items){
           for(const role of Object.keys(semantic.roles)){
             if(semantic.roles[role].includes(remove.id)){
-              semantic.roles[role]=[...new Set(semantic.roles[role].map(id=>id===remove.id?keep.id:id))];
+              semantic.roles[role]=[...new Set(semantic.roles[role].map((id:string)=>id===remove.id?keep.id:id))];
               changed=true;
             }
           }

@@ -1,6 +1,6 @@
 import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntry,ID,TypeDefinition,RelationTypeDefinition,FieldDefinition,RelationSemantic} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
-import {sourceReferenceIssues,sourceReferenceKind} from '../../core-model/src/source-references.js';
+import {declaredSourceIds,sourceReferenceIssues,sourceReferenceKind} from '../../core-model/src/source-references.js';
 import {readFieldSources} from '../../core-model/src/field-sources.js';
 import {relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 export interface FieldMigration {from?:string;to:string;defaultValue?:unknown;}
@@ -186,7 +186,7 @@ export class WorkspaceEditor {
           {allowIncomplete:this.options.allowIncompleteRelations});
         if(!validation.ok)throw Error(`semantic ${semantic.id}: ${validation.errors.join('; ')}`);
         const sourceIssues=sourceReferenceIssues(semantic.fields,type.fields??[],draft.snapshot.sources);
-        if(sourceIssues.length)throw Error(`semantic ${semantic.id}: ${sourceIssues.join('; ')}`);
+        if(sourceIssues.length)throw Error(`invalid or missing source for semantic ${semantic.id}: ${sourceIssues.join('; ')}`);
         const sourceIds=declaredSourceIds(semantic.fields,type.fields);
         semantic.sourceIds=[...new Set([...(semantic.sourceIds??[]),...sourceIds])].sort();
         const value=copy(relation);
