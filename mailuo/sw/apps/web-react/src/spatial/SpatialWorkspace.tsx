@@ -127,6 +127,9 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       focusLayerId={props.focusLayerId}
       focusContextRenderIds={props.focusContextRenderIds}
       readingContext={props.readingContext}
+      highlightedRenderId={props.highlightedRenderId}
+      onHighlightDisplay={props.projectionPending?undefined:props.onHighlightDisplay}
+      onReadingLink={props.projectionPending?undefined:props.onReadingLink}
       selectedId={props.selectedId}
       hoveredId={null}
       level={props.level}

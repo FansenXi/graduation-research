@@ -189,7 +189,6 @@ export interface SpatialSceneProps {
   selectedId:string|null;
   hoveredId:string|null;
   viewOffset:{x:number;y:number}|null;
-  onHover:(renderId:string|null)=>void;
   onFrameStats:(stats:FrameStats)=>void;
   onMetrics:(metrics:SceneMetrics)=>void;
   onReady?:()=>void;
@@ -279,7 +278,13 @@ export interface CanvasNodeDrag {
   end:(commit:boolean)=>void;
 }
 
-export interface SpatialCanvasProps {
+interface ReadingInteraction {
+  highlightedRenderId?:string;
+  onHighlightDisplay?:(renderId?:string)=>void;
+  onReadingLink?:(targetRenderId:string)=>void;
+}
+
+export interface SpatialCanvasProps extends ReadingInteraction {
   visibleCount:number;
   hiddenCount:number;
   warningCount:number;
@@ -325,7 +330,7 @@ export interface SpatialCanvasProps {
   onReady?:()=>void;
 }
 
-export interface SpatialWorkspaceProps {
+export interface SpatialWorkspaceProps extends ReadingInteraction {
   editAttention?:ReadingContext;
   viewScopeId?:string;
   projectionPending?:boolean;

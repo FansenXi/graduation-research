@@ -9,6 +9,7 @@ import {readingLinkCapacity,readingLinkSegments} from './reading-links.js';
 
 interface ReadingLinkFieldProps {
   readingContext?:ReadingContext;
+  highlightedRenderId:string|null;
   runtime:SpatialRuntime;
 }
 
@@ -53,7 +54,7 @@ function vertexAt(array:Float32Array,offset:number):Vec3{
  * screen space or invents an anchor. Independent of `showGuides` and of meso relation weights, so
  * the thread stays visible while the ordinary relation graph keeps its own styling.
  */
-export function ReadingLinkField({readingContext,runtime}:ReadingLinkFieldProps){
+export function ReadingLinkField({readingContext,highlightedRenderId,runtime}:ReadingLinkFieldProps){
   const linesRef=useRef<THREE.LineSegments|null>(null);
   const contextRef=useRef(readingContext);
   contextRef.current=readingContext;
@@ -92,6 +93,8 @@ export function ReadingLinkField({readingContext,runtime}:ReadingLinkFieldProps)
     links.length=0;
     const count=segments.length;
     if(count){
+      const tracing=highlightedRenderId&&segments.some(link=>link.toRenderId===highlightedRenderId);
+      const gain=tracing ? .13 : 1;
       const positionArray=positions.array as Float32Array;
       const colorArray=colors.array as Float32Array;
       const distanceArray=distances.array as Float32Array;
@@ -107,15 +110,17 @@ export function ReadingLinkField({readingContext,runtime}:ReadingLinkFieldProps)
         positionArray[offset+5]=segment.to[2];
         // Cool gradient from the reading subject towards the far display, so direction reads at a glance.
         const previous=segment.toRenderId===context?.previousRenderId;
+        const highlighted=segment.toRenderId===highlightedRenderId;
+        const solid=previous?[.16,.98,.79]:highlighted?[.32,.73,1]:undefined;
         for(let c=0;c<3;c++){
-          colorArray[offset+c]=previous?[.16,.98,.79][c]:near[c]*.52;
-          colorArray[offset+3+c]=previous?[.16,.98,.79][c]:far[c]*.43;
+          colorArray[offset+c]=solid?.[c]??near[c]*.52*gain;
+          colorArray[offset+3+c]=solid?.[c]??far[c]*.43*gain;
         }
         const dx=segment.to[0]-segment.from[0];
         const dy=segment.to[1]-segment.from[1];
         const dz=segment.to[2]-segment.from[2];
         distanceArray[index*2]=0;
-        distanceArray[index*2+1]=previous?0:Math.sqrt(dx*dx+dy*dy+dz*dz);
+        distanceArray[index*2+1]=solid?0:Math.sqrt(dx*dx+dy*dy+dz*dz);
         links.push({
           layerId:context?.layerId??'',
           fromRenderId:segment.fromRenderId,

@@ -19,6 +19,8 @@ import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
 import {GraphScene} from '../scene/GraphScene.js';
 import {CameraRig} from './CameraRig.js';
+import {readingTargetAt} from './reading-targets.js';
+import {stackFrame} from './stack-frame.js';
 import {attachGestures} from './gestures.js';
 import {wheelDeparture,type WheelReadingFrame} from '../../wheel-route.js';
 import type {GestureHandle} from './gestures.js';
@@ -63,21 +65,14 @@ function authoredFitBounds(bounds:Bounds3):Bounds3{
 function fitCanvas(rig:CameraRig,adapter:SpatialAdapterResult,duration:number){
   const bounds=adapter.macroBounds;
   if(!bounds)return;
-  const nodes=adapter.projection.nodes.filter(node=>node.kind==='record');
-  if(adapter.authoredLayers&&!rig.isReadingView()&&new Set(nodes.map(node=>node.position[2])).size>1){
-    const pitch=.46,s=Math.sin(pitch),c=Math.cos(pitch);
-    const region=rig.getVisibleViewport(),height=Math.max(1,rig.element.clientHeight);
-    const tan=Math.tan(rig.camera.fov*Math.PI/360);
-    const horizontal=Math.max(.05,tan*region.width/height*.79);
-    const vertical=Math.max(.05,tan*region.height/height*.74);
-    const [cx,cy,cz]=bounds.center;
-    let distance=6;
-    for(const {position:[x,y,z]} of nodes){
-      const depth=(y-cy)*s+(z-cz)*c;
-      distance=Math.max(distance,depth+Math.abs(x-cx)/horizontal,depth+Math.abs((y-cy)*c-(z-cz)*s)/vertical);
+  if(adapter.authoredLayers&&!rig.isReadingView()){
+    const points=adapter.projection.nodes.filter(node=>node.kind==='record').map(node=>node.position);
+    const frame=stackFrame(points,rig.camera.fov,rig.element.clientHeight,rig.getVisibleViewport());
+    if(frame){
+      const {target,pitch,distance}=frame;
+      rig.restore({...rig.snapshot(),target,yaw:0,pitch,distance,fitDistance:distance,extraZoom:1},duration);
+      return;
     }
-    rig.restore({...rig.snapshot(),target:bounds.center,yaw:0,pitch,distance,fitDistance:distance,extraZoom:1},duration);
-    return;
   }
   rig.fitBounds(adapter.authoredLayers?authoredFitBounds(bounds):bounds,{duration,padding:adapter.authoredLayers?1.3:undefined});
 }
@@ -139,7 +134,6 @@ interface SceneBridgeProps {
   selectedId:string|null;
   hoveredRenderId:string|null;
   viewOffset:{x:number;y:number}|null;
-  onHover:(renderId:string|null)=>void;
   onFrame:(dtSeconds:number)=>void;
   onFrameStats:(stats:FrameStats)=>void;
   onMetrics:(metrics:SceneMetrics)=>void;
@@ -179,7 +173,6 @@ function SceneBridge(props:SceneBridgeProps){
     selectedId={props.selectedId}
     hoveredId={props.hoveredRenderId}
     viewOffset={props.viewOffset}
-    onHover={props.onHover}
     onFrameStats={props.onFrameStats}
     onMetrics={props.onMetrics}
     onReady={props.onSceneReady}
@@ -268,7 +261,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const frameCountRef=useRef(0);
 
   const [hoveredHub,setHoveredHub]=useState<string>();
-  const [hoveredRenderId,setHoveredRenderId]=useState<string|null>(null);
+  const [pointerRenderId,setPointerRenderId]=useState<string|null>(null);
   const [debugOpen,setDebugOpen]=useState<boolean>(()=>{
     if(typeof window==='undefined')return false;
     return new URLSearchParams(window.location.search).get('debug')==='1';
@@ -287,6 +280,23 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const adapter=useMemo(()=>focusReadingAdapter(props.adapter,props.readingContext,aspect,CAMERA_FOV),
     [props.adapter,props.readingContext,aspect]);
   adapterRef.current=adapter;
+  const requestedHover=pointerRenderId??props.highlightedRenderId;
+  const hoveredRenderId=requestedHover&&adapter.projection.nodes.some(node=>node.renderId===requestedHover)?requestedHover:null;
+  const publishHover=useCallback((renderId:string|null)=>{
+    if(runtimeRef.current.hoveredRenderId===renderId)return;
+    runtimeRef.current.hoveredRenderId=renderId;
+    setPointerRenderId(renderId);
+    const entity=renderId?entityForRenderId(renderId,renderIdToEntityRef.current):undefined;
+    propsRef.current.onHover?.(entity??null);
+    propsRef.current.onHighlightDisplay?.(renderId??undefined);
+  },[]);
+  const clearHover=useCallback(()=>{
+    setHoveredHub(undefined);
+    if(containerRef.current)containerRef.current.style.cursor='';
+    publishHover(null);
+  },[publishHover]);
+  useEffect(clearHover,[clearHover,props.viewScopeId,props.focusLayerId,props.readingContext?.scope,
+    props.readingContext?.subjectRenderId,adapter.editAttention?.subjectRenderId,props.suppressDoubleSelectNavigation]);
   labelsRef.current=adapter.labels;
   const detailLevel=useMemo(()=>adapter.projection.layers.find(layer=>layer.semanticLevel==='research')?.semanticLevel??'research',[adapter]);
   const overviewLevel=useMemo(()=>adapter.projection.layers.find(layer=>layer.semanticLevel==='overview')?.semanticLevel??'overview',[adapter]);
@@ -366,6 +376,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     };
   },[]);
 
+  const authoredStack=!!adapter.authoredLayers&&new Set(adapter.projection.layers.map(layer=>layer.depth)).size>1;
+  useEffect(()=>{rigRef.current?.setAuthoredStack(authoredStack);},[authoredStack,rig]);
   useEffect(()=>{rigRef.current?.setMotion(storeMotion);},[storeMotion]);
 
   useEffect(()=>{
@@ -451,7 +463,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // Full preview accepts inspection on any layer. Editing stays on its active plane.
     const hitFocusLayerId=()=>propsRef.current.readingContext?.scope==='all'?null:
       propsRef.current.readingContext?.layerId??propsRef.current.focusLayerId??null;
-    const resolveTap=(point:{x:number;y:number}):{renderId:string|null;blocked:boolean}=>{
+    const resolveTap=(point:{x:number;y:number},inspect=false):{renderId:string|null;blocked:boolean}=>{
       const rig=rigRef.current,adapter=adapterRef.current;
       if(!rig||!adapter)return {renderId:null,blocked:false};
       const camera=rig.camera;
@@ -461,14 +473,18 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       // share a screen line, and a neighbouring label used to swallow a tap on one of the actual balls.
       // Use only the current frame projection of visible, interactive records.
       const reading=propsRef.current.readingContext;
-      if(reading){
+      // Cross-layer edit targets may be inspected, never dragged on another plane.
+      const editableContext=inspect?adapter.editAttention:undefined;
+      const eligible=(layerId:string,id:string)=>isHitFocusEligible(layerId,focusLayerId)||
+        reading?.scope==='focus'&&reading.targetRenderIds.has(id)||editableContext?.targetRenderIds.has(id);
+      if(reading||editableContext){
         const projectedCentre=new Vector3();
         let centreHit:string|null=null,centreDistance=READING_TAP_CENTER_RADIUS_PX*READING_TAP_CENTER_RADIUS_PX;
         for(const {renderId,layerId,kind} of adapter.projection.nodes){
           // A relation hub is a virtual junction. Only painted nodes may
           // outrank an actual title under the pointer.
           if(kind==='aggregate')continue;
-          if(reading.scope!=='all'&&layerId!==reading.layerId&&!reading.targetRenderIds.has(renderId))continue;
+          if(!eligible(layerId,renderId))continue;
           const frame=runtimeRef.current.frames.get(renderId);
           if(!frame||!frame.visible)continue;
           projectedCentre.set(frame.position[0],frame.position[1],frame.position[2]).project(camera);
@@ -483,7 +499,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       let labelHit:string|null=null,labelPriority=-Infinity,labelBlocked=false;
       for(const label of screenPositionsRef.current.values()){
         if(label.visible&&label.priority>labelPriority&&point.x>=label.x&&point.x<=label.x+label.width&&point.y>=label.y&&point.y<=label.y+label.height){
-          if(isHitFocusEligible(label.layerId,focusLayerId)||reading?.scope==='focus'&&reading.targetRenderIds.has(label.renderId)){
+          if(eligible(label.layerId,label.renderId)){
             labelHit=label.renderId;labelPriority=label.priority;
           }else labelBlocked=true;
         }
@@ -502,7 +518,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         const screenY=(-projected.y*.5+.5)*height;
         const dx=screenX-point.x,dy=screenY-point.y;
         const distance=dx*dx+dy*dy;
-        if(!isHitFocusEligible(layerId,focusLayerId)&&!(reading?.scope==='focus'&&reading.targetRenderIds.has(renderId))){
+        if(!eligible(layerId,renderId)){
           if(distance<16*16)backgroundHit=true;
           continue;
         }
@@ -524,6 +540,24 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         });
       });
       return {raw,focused:semanticHits(focused,adapter.semanticGeometry)};
+    };
+    const threadAt=(point:{x:number;y:number},hit:ReturnType<typeof resolveTap>,edges:ReturnType<typeof focusEdgesAt>)=>{
+      const current=propsRef.current,adapter=adapterRef.current,rig=rigRef.current;
+      if(!current.onReadingLink||!adapter?.authoredLayers||!rig||rig.isAnimating()||hit.blocked||
+        current.nodeDrag||current.placement||current.blankCreation||current.suppressDoubleSelectNavigation)return;
+      // Real markers, titles and semantic junctions own their hit regions.
+      if(hit.renderId){
+        const marker=adapter.projection.nodes.find(node=>node.renderId===hit.renderId);
+        if(marker?.kind!=='aggregate'||adapter.semanticGeometry?.displays.has(hit.renderId)||
+          hit.renderId.startsWith('relation-hub:')||edges.focused.length)return;
+      }
+      if(!current.readingContext&&edges.raw.length)return;
+      const projected=new Vector3();
+      return readingTargetAt(point,current.readingContext??adapter.editAttention,runtimeRef.current.readingLinks,position=>{
+        projected.set(...position).project(rig.camera);
+        if(projected.z<-1||projected.z>1)return;
+        return {x:(projected.x*.5+.5)*container.clientWidth,y:(.5-projected.y*.5)*container.clientHeight};
+      },edges.focused[0]?.distanceSquared);
     };
     const relationHasFocusBranch=(relationId:string)=>{
       const adapter=adapterRef.current;
@@ -583,6 +617,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const hit=resolveTap(point);
       const hitId=hit.renderId;
       const relationHits=focusEdgesAt(point,current.relationIds);
+      const target=!additive&&threadAt(point,hit,relationHits);
+      if(target){lastTap=null;current.onReadingLink?.(target);return;}
       if(current.blankCreation&&!hitId&&!hit.blocked){
         // A relation line is a real primitive: if one is under the pointer it must decide the
         // gesture. A background-only line swallows the click instead of creating a node through it.
@@ -663,25 +699,39 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         onGestureState:kind=>{departure=undefined;container.dataset.gesture=kind;},
       },
     });
-    const clearHub=()=>setHoveredHub(undefined);
-    const hoverHub=(event:PointerEvent)=>{
-      const geometry=adapterRef.current?.semanticGeometry;
-      if(!geometry||event.buttons||event.pointerType==='touch'||(event.target as Element).closest('[data-spatial-ui]'))return clearHub();
+    // Hover and tap use one ordered hit test. A second mesh-only picker would
+    // continually clear a highlighted thread or caption between pointer moves.
+    const hover=(event:PointerEvent)=>{
+      const current=propsRef.current,adapter=adapterRef.current;
+      if(!adapter||event.buttons||event.pointerType==='touch'||current.nodeDrag||current.placement||current.blankCreation||
+        current.suppressDoubleSelectNavigation||(event.target as Element).closest('[data-spatial-ui]'))return clearHover();
       const rect=container.getBoundingClientRect();
-      const line=focusEdgesAt({x:event.clientX-rect.left,y:event.clientY-rect.top},propsRef.current.relationIds).focused[0];
-      setHoveredHub(line?geometry.bySegment.get(line.renderId)?.hub:undefined);
+      const point={x:event.clientX-rect.left,y:event.clientY-rect.top};
+      const hit=resolveTap(point,true),edges=focusEdgesAt(point,current.relationIds);
+      const target=threadAt(point,hit,edges);
+      const node=hit.renderId&&adapter.projection.nodes.find(node=>node.renderId===hit.renderId);
+      const record=node&&node.kind!=='aggregate'?node.renderId:null;
+      const line=edges.focused[0];
+      const hub=!target&&!record&&line?adapter.semanticGeometry?.bySegment.get(line.renderId)?.hub:undefined;
+      const selectable=record&&node&&(isHitFocusEligible(node.layerId,hitFocusLayerId())||
+        current.readingContext?.targetRenderIds.has(record));
+      container.style.cursor=target||line||selectable?'pointer':'';
+      setHoveredHub(hub);
+      publishHover(target??record);
     };
-    container.addEventListener('pointermove',hoverHub);
-    container.addEventListener('pointerleave',clearHub);
+    container.addEventListener('pointermove',hover);
+    container.addEventListener('pointerleave',clearHover);
+    container.addEventListener('wheel',clearHover);
     gesturesRef.current=handle;
     return ()=>{
-      container.removeEventListener('pointermove',hoverHub);
-      container.removeEventListener('pointerleave',clearHub);
+      container.removeEventListener('pointermove',hover);
+      container.removeEventListener('pointerleave',clearHover);
+      container.removeEventListener('wheel',clearHover);
       probeRef.current=null;
       gesturesRef.current=null;
       handle.dispose();
     };
-  },[]);
+  },[publishHover,clearHover]);
   useEffect(()=>{
     if(!props.nodeDrag)return;
     const cancel=(event:KeyboardEvent)=>{if(event.key==='Escape')gesturesRef.current?.cancelInteraction();};
@@ -906,13 +956,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[markReady,publishSemanticZoom,requestLevel]);
 
   // ------------------------------------------------------------------ scene callbacks
-
-  const handleSceneHover=useCallback((renderId:string|null)=>{
-    setHoveredRenderId(previous=>previous===renderId?previous:renderId);
-    runtimeRef.current.hoveredRenderId=renderId;
-    const entity=renderId?entityForRenderId(renderId,renderIdToEntityRef.current):undefined;
-    propsRef.current.onHover?.(entity??null);
-  },[]);
 
   const handleFrameStats=useCallback((stats:FrameStats)=>{
     sceneStatsRef.current=stats;
@@ -1378,7 +1421,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           selectedId={props.selectedId}
           hoveredRenderId={hoveredRenderId}
           viewOffset={sceneViewOffset}
-          onHover={handleSceneHover}
           onFrame={onFrame}
           onFrameStats={handleFrameStats}
           onMetrics={handleMetrics}

@@ -4,7 +4,7 @@ import type {Bounds3, Vec3} from '../../../../../packages/spatial-engine/src/ind
 import {distanceForSemanticZoom, semanticZoomForDistance} from '../../../../../packages/spatial-engine/src/index.js';
 
 const WORLD_UP=new Vector3(0,1,0);
-/** Editing may flatten the layer stack completely but never look from underneath it. */
+/** Single-plane editing uses the ordinary nonnegative orbit range. */
 const PITCH_MIN=0;
 const EPSILON=1e-6;
 /**
@@ -93,8 +93,9 @@ export class CameraRig implements CameraRigLike {
   private currentExtraZoom=1;
   private goalExtraZoom=1;
   private animation:OrbitAnimation|null=null;
-  /** Reading preview owns its own (negative) default tilt and wider pitch range; editing never uses it. */
+  /** Reading and authored stacks share an orbit range. Only preview owns the reading camera. */
   private readingView=false;
+  private authoredStack=false;
   private readingPitch=READING_PITCH_DEFAULT;
   private inputMagnification=false;
   private readonly listeners=new Set<(state:CameraStateSnapshot)=>void>();
@@ -384,9 +385,8 @@ export class CameraRig implements CameraRigLike {
   }
 
   /**
-   * Leave the reading preview: the ordinary pitch range applies again and any negative preview tilt is
-   * clamped back into it. The saved editing camera itself is restored by the caller's snapshot, exactly as
-   * before; this never invents a new overview.
+   * Leave preview and apply the editing pitch range for this view. The caller
+   * restores the saved editing camera from its snapshot.
    */
   exitReadingView():void{
     if(!this.readingView)return;
@@ -400,6 +400,10 @@ export class CameraRig implements CameraRigLike {
     }
     this.applyCamera();
     this.publish();
+  }
+
+  setAuthoredStack(enabled:boolean):void{
+    this.authoredStack=enabled;
   }
 
   isReadingView():boolean{return this.readingView;}
@@ -538,7 +542,7 @@ export class CameraRig implements CameraRigLike {
   }
 
   /** Limited orbit by a pointer delta in CSS px. Yaw is clamped to ±motion.yawLimit, pitch to the current
-   *  range: [0, motion.pitchMax] while editing, the wider preview range while reading. */
+   *  range, including negative tilt for reading and multi-layer authored views. */
   orbitBy(dx:number,dy:number):void{
     if(!Number.isFinite(dx)||!Number.isFinite(dy))return;
     this.interrupt();
@@ -573,8 +577,7 @@ export class CameraRig implements CameraRigLike {
 
   private yawLimit():number{return clamp(finite(this.motion.yawLimit,.55),0,Math.PI/2-.05);}
   private pitchMaximum():number{return clamp(finite(this.motion.pitchMax,.5),.02,Math.PI/2-.08);}
-  /** Editing never looks from underneath; the reading preview deliberately does (negative pitch). */
-  private pitchFloor():number{return this.readingView?READING_PITCH_FLOOR:PITCH_MIN;}
+  private pitchFloor():number{return this.readingView||this.authoredStack?READING_PITCH_FLOOR:PITCH_MIN;}
   private defaultPitch():number{return this.readingView?-this.readingPitch:this.motion.pitchInitial;}
   /**
    * Default preview tilt, chosen from the real authored layer depths: tilt just enough for the actual stack

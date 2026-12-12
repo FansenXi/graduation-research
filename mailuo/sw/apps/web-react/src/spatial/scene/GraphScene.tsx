@@ -1,12 +1,9 @@
 import {useEffect,useMemo,useRef} from 'react';
-import type {PointerEvent as ReactPointerEvent} from 'react';
 import {useFrame,useThree} from '@react-three/fiber';
-import * as THREE from 'three';
 import {TransitionCoordinator, type SpatialEdge, type SpatialNode} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialSceneProps} from '../contracts.js';
 import type {Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import {sharedSpatialRuntime, type RuntimeNodeFrame, type SpatialRuntime} from '../runtime.js';
-import {isHitFocusEligible} from '../focus-layer.js';
 import {NodeField, type NodeFieldHandle} from './NodeField.js';
 import {AuthoredNodeField,type AuthoredNodeFieldHandle} from './AuthoredNodeField.js';
 import {EdgeField, type EdgeFieldHandle} from './EdgeField.js';
@@ -28,7 +25,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 const NO_AUTHORED_STYLES:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>=new Map();
 
-/** Scene root: camera stepping, semantic transitions, frame state, pointer picking and stats. */
+/** Scene root: camera stepping, semantic transitions, frame state and stats. */
 export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime; authoredEdgeRef?:{current:AuthoredEdgeFieldHandle|null} }) {
   const { projection, adapter, camera, quality, motion, reducedMotion, selectedId, hoveredId } = props;
   const fallbackRuntime = useMemo(() => sharedSpatialRuntime(), []);
@@ -38,20 +35,17 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const edgeRef = useRef<EdgeFieldHandle | null>(null);
   const localAuthoredEdgeRef=useRef<AuthoredEdgeFieldHandle|null>(null);
   const authoredEdgeRef=props.authoredEdgeRef??localAuthoredEdgeRef;
-  const catchRef = useRef<THREE.Mesh | null>(null);
   const readyRef = useRef(false);
   const nodeTransitions = useMemo(() => new TransitionCoordinator({ tauMs: 260, reducedMotion }), []);
   const layerTransitions = useMemo(() => new TransitionCoordinator({ tauMs: 240, reducedMotion }), []);
   const statsRef = useRef({ samples: [] as { t: number; ms: number }[], longTasks: 0, lastPublish: 0, lastMetrics: 0 });
   const elapsedRef = useRef(0);
-  const pointerRef = useRef({lastPick:0,lastId:null as string|null});
   const propsRef = useRef(props);
   propsRef.current = props;
   const nodeCache = useRef(new Map<string, SpatialNode>());
   const edgeCache = useRef(new Map<string, SpatialEdge>());
   const previousLevel = useRef('');
   const edgeIds=useMemo(()=>new Set(projection.edges.map(edge=>edge.renderId)),[projection.edges]);
-  const nodesById=useMemo(()=>new Map(projection.nodes.map(node=>[node.renderId,node])),[projection.nodes]);
   const relationBranches=useMemo(()=>{
     // A projected relation display has a shared hub; distinct displays of the same relation stay separate.
     const groups=new Map<string,SpatialEdge[]>(),byBranch=new Map<string,SpatialEdge[]>();
@@ -122,61 +116,12 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     return () => observer?.disconnect();
   }, []);
 
-  const pick = (offsetX: number, offsetY: number, limit = 16): string | null => {
-    if (!runtime.projection) return null;
-    const cam = camera.camera;
-    let best: string | null = null;
-    let bestDistance = limit * limit;
-    const width = size.width || 1, height = size.height || 1;
-    const point = new THREE.Vector3();
-    for (const [renderId, frame] of runtime.frames) {
-      if (!frame || frame.weight < .25 || frame.opacity < .18) continue;
-      const node=nodesById.get(renderId);
-      // Edit targets stay on the active layer. Preview allows explicit destinations
-      // and the full overview allows inspection of every painted node.
-      if(node?.kind==='aggregate')continue;
-      const reading=propsRef.current.readingContext;
-      if(reading?.scope!=='all'&&!isHitFocusEligible(node?.layerId??'',reading?.layerId??propsRef.current.focusLayerId)&&
-        !(reading?.scope==='focus'&&reading.targetRenderIds.has(renderId)))continue;
-      point.set(frame.position[0], frame.position[1], frame.position[2]).project(cam);
-      if (point.z > 1 || point.z < -1) continue;
-      const screenX = (point.x * .5 + .5) * width;
-      const screenY = (-point.y * .5 + .5) * height;
-      const dx = screenX - offsetX, dy = screenY - offsetY;
-      const distance = dx * dx + dy * dy;
-      if (distance < bestDistance) { bestDistance = distance; best = renderId; }
-    }
-    return best;
-  };
-
-  const onPointerMove = (event: ReactPointerEvent<THREE.Mesh>) => {
-    if (event.nativeEvent.buttons !== 0) return; // suppress hover feedback while panning
-    const now = performance.now();
-    if (now - pointerRef.current.lastPick < 40) return;
-    pointerRef.current.lastPick = now;
-    const found = pick(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
-    if (found !== pointerRef.current.lastId) {
-      pointerRef.current.lastId = found;
-      runtime.hoveredRenderId = found;
-      propsRef.current.onHover(found);
-    }
-  };
   useFrame((_state, delta) => {
     const rawDelta = Math.min(1, Math.max(.0005, delta));
     const dt = Math.min(.08, rawDelta);
     elapsedRef.current += dt;
     camera.update(dt);
     if (!readyRef.current) { readyRef.current = true; propsRef.current.onReady?.(); }
-
-    const catchMesh = catchRef.current;
-    if (catchMesh) {
-      const cam = camera.camera;
-      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
-      catchMesh.position.copy(cam.position).addScaledVector(forward, 1);
-      catchMesh.quaternion.copy(cam.quaternion);
-      const halfHeight = Math.tan((cam.fov * Math.PI / 180) / 2);
-      catchMesh.scale.set(halfHeight * cam.aspect * 2.1, halfHeight * 2.1, 1);
-    }
 
     nodeTransitions.step(dt * 1000);
     layerTransitions.step(dt * 1000);
@@ -325,6 +270,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   return <>
     {accent?.subjectRenderId&&<SelectionRing runtime={runtime} id={accent.subjectRenderId}/>}
     {accent?.previousRenderId&&<SelectionRing runtime={runtime} id={accent.previousRenderId} previous/>}
+    {adapter.authoredLayers&&hoveredId&&hoveredId!==accent?.subjectRenderId&&hoveredId!==accent?.previousRenderId&&
+      <SelectionRing runtime={runtime} id={hoveredId} highlighted/>}
     <color attach="background" args={[visualTokens.color.background]} />
     {!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&
       <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} />}
@@ -332,12 +279,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     {adapter.authoredLayers
       ?<AuthoredEdgeField ref={authoredEdgeRef} styles={adapter.authoredEdgeStyles??NO_AUTHORED_STYLES} visibleRenderIds={edgeIds}/>
       :<EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />}
-    <ReadingLinkField readingContext={props.readingContext??adapter.editAttention} runtime={runtime} />
+    <ReadingLinkField readingContext={accent} highlightedRenderId={hoveredId} runtime={runtime} />
     <NodeField ref={nodeRef} adapter={adapter} quality={quality} />
     {adapter.authoredNodeStyles&&<AuthoredNodeField ref={authoredNodeRef} adapter={adapter} styles={adapter.authoredNodeStyles}/>}
-    <mesh ref={catchRef} visible={false} onPointerMove={onPointerMove} onPointerOut={() => { runtime.hoveredRenderId = null; propsRef.current.onHover(null); }}>
-      <planeGeometry args={[1, 1]} />
-      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-    </mesh>
   </>;
 }
