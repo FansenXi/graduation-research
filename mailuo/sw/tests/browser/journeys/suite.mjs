@@ -6,9 +6,10 @@ import {resolve,join} from 'node:path';
 
 const original=['extend','reading','explore','create','semantics'];
 const followup=['roles','inspect','compare','temporary','copy'];
+const reading=['panorama','alllayers','focus','editfocus','diagnostics','properties','fulltext'];
 const group=process.argv[3]??'all';
-if(!['all','original','followup'].includes(group))throw Error('Unknown journey group');
-const names=group==='all'?[...followup,...original]:group==='followup'?followup:original;
+if(!['all','original','followup','reading'].includes(group))throw Error('Unknown journey group');
+const names=group==='all'?[...reading,...followup,...original]:group==='reading'?reading:group==='followup'?followup:original;
 if(!process.argv[2])throw Error('Specify a new evidence directory');
 const dir=resolve(process.argv[2]);
 await mkdir(dir);
