@@ -1126,11 +1126,17 @@ function App(){
     }
   },[cutPanelOpen,cutMark,ws?.view.id,projectService]);
   const authoringLayerRef=useRef<string|undefined>(undefined);authoringLayerRef.current=authoringLayer?.id;
+  const exitCanvasCreation=useCallback(()=>{
+    setCanvasCreateMode(false);
+    setNotice('已退出画布建点','confirmation');
+  },[setNotice]);
   useEffect(()=>{
     if(!canvasCreateMode||canvasCreateDraft)return;
-    const cancel=(event:KeyboardEvent)=>{if(event.key==='Escape'){setCanvasCreateMode(false);setNotice('已退出画布建点');}};
+    const cancel=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'&&!event.isComposing&&!event.defaultPrevented)exitCanvasCreation();
+    };
     window.addEventListener('keydown',cancel);return()=>window.removeEventListener('keydown',cancel);
-  },[canvasCreateMode,canvasCreateDraft]);
+  },[canvasCreateMode,canvasCreateDraft,exitCanvasCreation]);
   useEffect(()=>{
     if(!canvasLinkMode)return;
     const cancel=(event:KeyboardEvent)=>{
@@ -4192,13 +4198,15 @@ function App(){
 <button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
 {<button type="button" aria-label="画布建点" aria-description={autoCanvasCreation?'自动排布':undefined} aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
         onClick={()=>{
-          if(canvasCreateMode){setCanvasCreateMode(false);setNotice('已退出画布建点');return;}
+          if(canvasCreateMode){exitCanvasCreation();return;}
           const current=latestWorkspace.current;
-          try{if(!current)throw Error('工作区尚未准备好。');canvasCreationTarget(current);changeMode('explore',false,()=>{setCanvasCreateMode(true);setNotice('请点击当前图层的空白处。');});}
+          try{if(!current)throw Error('工作区尚未准备好。');canvasCreationTarget(current);changeMode('explore',false,()=>{setCanvasCreateMode(true);setNotice('');});}
           catch(error){setNotice(error instanceof Error?error.message:String(error));}
         }}>{autoCanvasCreation?'建点 · 自动排布':'画布建点'}</button>}
         </div>}
-        {canvasCreateMode&&!canvasCreateDraft&&<div className="canvas-create-hint" role="status">点击图层空白处建点 · Esc 退出</div>}
+        {canvasCreateMode&&!canvasCreateDraft&&<button type="button" className="canvas-create-hint" aria-keyshortcuts="Escape" onClick={exitCanvasCreation}>
+          退出建点 <kbd aria-hidden="true">Esc</kbd>
+        </button>}
         {canvasLinkMode&&<div className="canvas-link-status" role="group" aria-label="连线工具">
           <div className="canvas-link-status__text" role="status">            {canvasLinkStart&&<strong className="canvas-link-status__origin">起点：{canvasLinkStart.name}</strong>}
             <span>{canvasCommitPending||relationChoiceBusy?'正在处理连线…':canvasTargetChecking||canvasTypeBusy?'正在核对端点…':

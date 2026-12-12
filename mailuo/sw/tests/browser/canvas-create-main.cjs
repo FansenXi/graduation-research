@@ -38,7 +38,7 @@ async function run(){
         const empty=await capture();
         await toolbar.getByRole('button',{name:'画布建点',exact:true}).click();
         assert.equal(await toolbar.getByRole('button',{name:'画布建点',exact:true}).getAttribute('aria-pressed'),'true');
-        await page.getByText('点击图层空白处建点 · Esc 退出').waitFor();
+        await page.getByRole('button',{name:'退出建点',exact:true}).waitFor();
         const canvas=page.locator(renderer==='2d'?'canvas.atlas-canvas':'.spatial-canvas-host canvas').first();
         await canvas.waitFor();
         const bounds=await canvas.boundingBox();
