@@ -1,0 +1,19 @@
+.spatial-labels .spatial-label {
+  box-sizing: border-box;
+  border-radius: 4px;
+  text-align: center;
+  color: var(--ml-text, #e4e9ef);
+  background: rgba(5, 7, 10, .88);
+}
+.spatial-labels .spatial-label[data-reading-target="true"] {
+  color: #d8e8ef;
+}
+.spatial-labels .spatial-label[data-selected="true"] {
+  color: #ffe3ac;
+  background: #261f15;
+  box-shadow: inset 0 0 0 1px rgba(231, 191, 114, .5);
+}
+.spatial-labels .spatial-label[data-reading-previous="true"]:not([data-selected="true"]) {
+  color: #9deedf;
+  background: #0b2324;
+}
