@@ -363,7 +363,10 @@ function App(){
     action();return true;
   }
   const draftSession=JSON.stringify([workspaceCacheKey,projectSessionId]);
-  const recoveredLiveDraft=liveInputs.current.pending(draftSession).length>0;
+  const pendingInputs=liveInputs.current.pending(draftSession);
+  const recoveredLiveDraft=pendingInputs.length>0;
+  // Canvas drafts already have a visible name form with its own submit/cancel actions.
+  const pendingBannerItems=pendingInputs.filter(item=>item.target.kind!=='canvas');
   const hasBatchPositionDraft=[...batchPositionDrafts.current.keys()].some(key=>key.startsWith(`[${JSON.stringify(draftSession)},`));
   const recoveryOtherDraftRef=useRef({positionHistoryDraft,contextHistoryDraft,nodeHistoryDraft,edgeHistoryDraft,hasBatchPositionDraft,layerHistoryDraft,layerOtherHistoryDraft,layerPositionOtherDraft,layerUntrackedDraft,canvasCreateDraft});
   recoveryOtherDraftRef.current={positionHistoryDraft,contextHistoryDraft,nodeHistoryDraft,edgeHistoryDraft,hasBatchPositionDraft,layerHistoryDraft,layerOtherHistoryDraft,layerPositionOtherDraft,layerUntrackedDraft,canvasCreateDraft};
@@ -1098,6 +1101,8 @@ function App(){
   const authoredConfig=authoredView?.status==='authored'?authoredView.config:undefined;
   const authoringLayer=authoredConfig?.layers.find(layer=>layer.id===authoringLayerId)??
     authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0];
+  const autoCanvasCreation=canvasCreateMode&&!!authoringLayer&&authoredLayerLayoutMode(authoringLayer,
+    authoredConfig?.nodeDisplays.filter(node=>node.layerId===authoringLayer.id))==='auto';
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const viewScopeId=ws?JSON.stringify([workspaceCacheKey,projectSessionId,ws.id,ws.view.id]):undefined;
   const batchPositionScope=JSON.stringify([draftSession,ws?.view.id,canvasSelection.map(item=>[item.recordId,item.nodeDisplayId,item.renderId])]);
@@ -3901,8 +3906,8 @@ function App(){
   return <>{historyOutcome?.session===draftSession&&<div role="alert">{historyOutcome.message} <button type="button" disabled={livePending>0} onClick={()=>void recoverHistoryOutcome()}>重新读取项目</button></div>}
     {serviceUnavailable&&<div role="status">项目服务暂时不可用，当前输入仍然保留。</div>}
     {externalRevision&&<div role="status">项目有新的修改。{historyDraftBlocked||recoveredLiveDraft||hasBatchPositionDraft||fusionDraftDirty?'请先处理当前输入，再读取最新修改。':'正在读取最新修改。'}</div>}
-    {recoveredLiveDraft&&<section role="status" aria-label="待处理输入"><p>有尚未生效的输入，请返回原位置后按回车或继续修改以应用。</p>
-      {liveInputs.current.pending(draftSession).filter(item=>item.target.kind!=='canvas').map((item,index)=>{
+    {pendingBannerItems.length>0&&<section role="status" aria-label="待处理输入"><p>有尚未生效的输入，请返回原位置后按回车或继续修改以应用。</p>
+      {pendingBannerItems.map((item,index)=>{
         const id=typeof item.target.path[0]==='string'?item.target.path[0]:'',field=typeof item.target.path[1]==='string'?item.target.path[1]:'';
         const record=ws?.editor.snapshot.records.get(id),relation=ws?.editor.snapshot.relations.get(id),source=ws?.editor.snapshot.sources.get(id);
         const view=ws?.viewEditors.find(value=>value.view.id===id)?.view,viewLabel=typeof view?.label==='string'&&view.label?view.label:'未命名视图';
@@ -4156,13 +4161,13 @@ function App(){
           onClick={()=>{if(!canvasLinkMode)changeMode('explore',false,()=>setCanvasLinkMode(true));}}>连线</button>
       </div>}
 <button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
-{<button type="button" aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
+{<button type="button" aria-label="画布建点" aria-description={autoCanvasCreation?'自动排布':undefined} aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerWorkspaceMode==='preview'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
         onClick={()=>{
           if(canvasCreateMode){setCanvasCreateMode(false);setNotice('已退出画布建点');return;}
           const current=latestWorkspace.current;
           try{if(!current)throw Error('工作区尚未准备好。');canvasCreationTarget(current);changeMode('explore',false,()=>{setCanvasCreateMode(true);setNotice('请点击当前图层的空白处。');});}
           catch(error){setNotice(error instanceof Error?error.message:String(error));}
-        }}>画布建点</button>}
+        }}>{autoCanvasCreation?'建点 · 自动排布':'画布建点'}</button>}
         </div>}
         {canvasLinkMode&&<div className="canvas-link-status" role="group" aria-label="连线工具">
           <div className="canvas-link-status__text" role="status">            {canvasLinkStart&&<strong className="canvas-link-status__origin">起点：{canvasLinkStart.name}</strong>}
@@ -4314,7 +4319,7 @@ function App(){
       {canvasCreateDraft&&<CanvasNodeNameEditor anchor={canvasCreateDraft.anchor} onCommit={commitCanvasNode} onDraftInput={touchEditorDraft} inputChannel={canvasInputs.current} inputKey={JSON.stringify([draftSession,ws?.view.id,canvasCreateDraft.target,canvasCreateDraft.position])}
         pendingOutcome={historyOutcome?.session===draftSession} confirmed={canvasCreateConfirmed}
         onCancel={()=>setCanvasCreateDraft(undefined)} onCommitted={()=>setCanvasCreateDraft(undefined)}/>}
-      <footer className="status-bar status-bar-3d"><span>{selectedName||'全局网络'}</span><span>{authoredConfig?'' : (levelRule?.label??projection?.level??'')+' · '}{visibleCount} {authoredConfig?'个可见节点':'个可见对象'}{hiddenCount>0?` · ${hiddenCount} 项细节待展开`:''}</span><span className="zoom-hint">三维知识空间 · 拖动平移 / 滚轮缩放 / {authoredConfig?'双击聚焦':'双击深入'}</span><span className="renderer-badge">三维</span></footer>
+      <footer className="status-bar status-bar-3d"><span>{selectedName||'全局网络'}</span><span>{authoredConfig?'' : (levelRule?.label??projection?.level??'')+' · '}{visibleCount} {authoredConfig?'个可见节点':'个可见对象'}{hiddenCount>0?` · ${hiddenCount} 项细节待展开`:''}</span>{!empty&&<span className="zoom-hint">三维知识空间 · 拖动平移 / 滚轮缩放 / {authoredConfig?'双击聚焦':'双击深入'}</span>}<span className="renderer-badge">三维</span></footer>
 
     </main>
     <aside className="properties-dock" aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>

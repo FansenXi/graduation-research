@@ -84,7 +84,7 @@ function projectToCanvas(camera:PerspectiveCamera,position:Vec3,width:number,hei
 
 let measureCanvas:HTMLCanvasElement|null=null;
 let measureContext:CanvasRenderingContext2D|null=null;
-function measureLabelWidth(element:LabelElement,text:string,fontSize:number,maxWidth:number):number{
+function measureLabelWidth(element:LabelElement,text:string,fontSize:number,maxWidth:number,weight=400):number{
   const cached=element.widths.get(fontSize);
   if(cached!==undefined)return Math.min(cached,maxWidth)+LABEL_GAP_PX;
   let width=text.length*fontSize*.62;
@@ -92,7 +92,7 @@ function measureLabelWidth(element:LabelElement,text:string,fontSize:number,maxW
     if(!measureCanvas){measureCanvas=document.createElement('canvas');measureContext=measureCanvas.getContext('2d');}
     const context=measureContext;
     if(context){
-      context.font=`${fontSize}px ${visualTokens.typography.family}`;
+      context.font=`${weight} ${fontSize}px ${visualTokens.typography.family}`;
       width=context.measureText(text).width;
     }
   }catch{/* text metrics are best effort */}
@@ -158,7 +158,10 @@ export function LabelLayer(props:LabelLayerProps){
             existing.text.textContent=record.label;
             existing.widths.clear();
           }
-          if(existing.sub.textContent!==(record.subLabel??''))existing.sub.textContent=record.subLabel??'';
+          if(existing.sub.textContent!==(record.subLabel??'')){
+            existing.sub.textContent=record.subLabel??'';
+            existing.widths.clear();
+          }
           existing.el.title=record.subLabel?`${record.label} · ${record.subLabel}`:record.label;
           continue;
         }
@@ -166,6 +169,7 @@ export function LabelLayer(props:LabelLayerProps){
         const leader=document.createElement('div');
         Object.assign(leader.style,{position:'absolute',height:'1px',background:'rgba(227,231,235,.45)',transformOrigin:'0 50%',pointerEvents:'none',display:'none'});
         el.className='spatial-label';
+        el.style.fontFamily=visualTokens.typography.family;
         el.dataset.renderId=node.renderId;
         el.dataset.kind=record.kind;
         el.dataset.layer=record.layerId;
@@ -318,8 +322,10 @@ export function LabelLayer(props:LabelLayerProps){
         else if(readingContextNode&&!isSelected&&!isHovered)priority-=120;
         priority+=weight*20;
         const fontSize=isSelected?13:isRelationEndpoint?12:isHovered?12:11.5;
-        const measured=measureLabelWidth(element,record.label,fontSize,truncation);
-        const labelHeight=isSelected&&record.subLabel?fontSize*1.25+12:fontSize*1.25;
+        const titleWidth=measureLabelWidth(element,record.label,fontSize,truncation,isSelected?600:400);
+        const showSub=isSelected&&!!record.subLabel;
+        const measured=showSub?Math.max(titleWidth,measureLabelWidth(element,record.subLabel!,10,truncation)):titleWidth;
+        const labelHeight=fontSize*1.3+(showSub?14:0);
         candidates.push({
           key,element,node,record,priority,weight,anchorX,anchorY,ndcZ:projected.ndcZ,
           selected:isSelected,hovered:isHovered,emphasized:isEmphasized,relationEndpoint:isRelationEndpoint,
@@ -423,7 +429,7 @@ export function LabelLayer(props:LabelLayerProps){
         if(el.dataset.emphasized!==isEmphasized)el.dataset.emphasized=isEmphasized;
         const relationEndpoint=String(candidate.relationEndpoint);
         if(el.dataset.relationEndpoint!==relationEndpoint)el.dataset.relationEndpoint=relationEndpoint;
-        const fontSize=candidate.selected?'':`${candidate.fontSize}px`;
+        const fontSize=`${candidate.fontSize}px`;
         if(el.style.fontSize!==fontSize)el.style.fontSize=fontSize;
         const subDisplay=candidate.selected&&candidate.record.subLabel?'block':'none';
         if(sub.style.display!==subDisplay)sub.style.display=subDisplay;

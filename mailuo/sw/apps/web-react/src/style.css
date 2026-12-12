@@ -1285,13 +1285,15 @@ button.primary:only-child,
 .spatial-label-text { display:inline; }
 .spatial-label-sub {
   display:block;
+  overflow:hidden;
+  text-overflow:ellipsis;
   margin-top:1px;
   font-size:10px;
   font-weight:400;
   letter-spacing:0;
   color:var(--ml-text-dim);
 }
-.spatial-label[data-selected="true"] { color:var(--ml-text); font-weight:600; }
+.spatial-label[data-selected="true"] { color:var(--ml-text); font-weight:600; text-align:center; }
 .spatial-label[data-layer="research"] { color:var(--ml-text); }
 .spatial-label-dim { opacity:.45; }
 .spatial-label[data-relation-endpoint="true"] .spatial-label-text { color:var(--ml-accent); }
