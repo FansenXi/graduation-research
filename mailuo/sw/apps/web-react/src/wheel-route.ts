@@ -4,6 +4,7 @@
  * candidate in caller order (the authored `transitions` array order) wins.
  */
 import type {AuthoredLayer, AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
+import type {CameraStateSnapshot} from './spatial/contracts.js';
 
 export type WheelRouteDirection = 'enter' | 'exit';
 
@@ -70,4 +71,24 @@ export function isReciprocalReturn(params: {
   // `undefined === undefined`, and empty strings would match each other.
   if (!sourceDisplayId || !destinationDisplayId || !visit.sourceDisplayId || !visit.landingDisplayId) return false;
   return sourceDisplayId === visit.landingDisplayId && destinationDisplayId === visit.sourceDisplayId;
+}
+
+export interface WheelReadingFrame {
+  viewScope:string;
+  displayId:string;
+  direction:WheelRouteDirection;
+  at:number;
+  camera:CameraStateSnapshot;
+}
+
+// A burst of wheel events makes one history entry if it reaches a layer boundary.
+// Only a settled view after a pause can replace the departure camera. Input events
+// can be delayed by drawing a dense scene. Reduced motion settles in one frame,
+// so also require a pause. Neither condition authorizes or delays navigation.
+const WHEEL_HISTORY_PAUSE_MS=600;
+export function wheelDeparture(previous:WheelReadingFrame|undefined,input:WheelReadingFrame,settled:boolean):WheelReadingFrame{
+  const continued=previous&&input.viewScope===previous.viewScope&&input.displayId===previous.displayId&&
+    input.direction===previous.direction&&input.at>=previous.at&&
+    (!settled||input.at-previous.at<WHEEL_HISTORY_PAUSE_MS);
+  return continued?{...input,camera:previous.camera}:input;
 }

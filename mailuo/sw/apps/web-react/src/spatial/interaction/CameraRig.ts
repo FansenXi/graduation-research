@@ -417,6 +417,10 @@ export class CameraRig implements CameraRigLike {
   isDisposed():boolean{return this.disposed;}
   isAnimating():boolean{return this.animation!==null;}
   isInputMagnification():boolean{return this.inputMagnification;}
+  /** Distance and extra magnification settle independently at the camera's near limit. */
+  isZoomSettled():boolean{
+    return this.current.distance===this.goal.distance&&this.currentExtraZoom===this.goalExtraZoom;
+  }
   getMotion():MotionConfig{return this.motion;}
   getFitDistance():number{return this.fitDistance;}
   getViewport():CameraViewport{return {...this.viewport};}

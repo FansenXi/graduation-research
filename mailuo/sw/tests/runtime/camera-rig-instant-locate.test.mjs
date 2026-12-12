@@ -81,3 +81,21 @@ test('reading landing protects the book and both people without changing the zoo
     assert.deepEqual(rig.readingOffset(primary,[[200,0,0],[-200,0,0]],13,centred),centred);
   }
 });
+
+test('zoom history waits for distance and magnification to settle, including at the near limit',()=>{
+  const rig=makeRig();
+  assert.ok(rig.isZoomSettled());
+  rig.zoomAt(.1);
+  assert.equal(rig.isZoomSettled(),false);
+  for(let i=0;i<30;i++)rig.update(.05);
+  const near=rig.getState();
+  assert.ok(rig.isZoomSettled());
+  assert.ok(near.extraZoom>1);
+  rig.zoomAt(1.1);
+  assert.equal(rig.isZoomSettled(),false);
+  for(let i=0;i<30;i++)rig.update(.05);
+  assert.equal(rig.getState().distance,near.distance);
+  assert.ok(rig.isZoomSettled());
+  rig.restore(near,0);
+  assert.equal(rig.isInputMagnification(),false);
+});

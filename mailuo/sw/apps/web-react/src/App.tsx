@@ -2495,7 +2495,7 @@ function App(){
     const option=neighbour&&routes.find(route=>route.direction===direction&&route.layer.id===neighbour.id);
     return option?{kind:'direct',direction,layerId:option.layer.id,option} as const:{kind:'none'} as const;
   }
-  function handleSpatialLayerZoomInput(factor:number){
+  function handleSpatialLayerZoomInput(factor:number,_anchor:{x:number;y:number},departure?:SpatialCameraSnapshot){
     if(!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||
       pendingLayerFocus.current||pendingLayerReturn.current||!canTravelLayer())return;
     // The wheel zoom is applied to the camera first, so the post-zoom distance is the reading
@@ -2510,9 +2510,9 @@ function App(){
     const advance=advanceLayerReading({distance:camera.distance,factor,band,
       hasEnter:enter.kind==='direct',hasExit:exit.kind==='direct'});
     if(advance.direction==='enter'){
-      if(enter.kind==='direct')followWheelRoute(enter.option.node,'enter',camera.zoom);
+      if(enter.kind==='direct')followWheelRoute(enter.option.node,'enter',camera.zoom,departure);
     }else if(advance.direction==='exit'){
-      if(exit.kind==='direct')followWheelRoute(exit.option.node,'exit',camera.zoom);
+      if(exit.kind==='direct')followWheelRoute(exit.option.node,'exit',camera.zoom,departure);
     }
   }
   function routeContextIds(sourceRenderId:string|undefined){
@@ -2545,17 +2545,19 @@ function App(){
     // enter-visit can never be replayed from an unrelated layer.
     setLayerVisits(previous=>previous.filter(visit=>visit.viewScope!==viewScopeId));
   }
-  function followWheelRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number){
+  function followWheelRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom:number,departure?:SpatialCameraSnapshot){
     // Every wheel destination pushes its departure via followLayerRoute; a reciprocal
     // return additionally restores the saved camera. Only Back may pop via returnToPreviousLayerVisit.
     const reciprocal=isReciprocalReturn({viewScope:viewScopeId??'',direction,sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,
       destinationDisplayId:node.id,visit:previousLayerVisit});
-    followLayerRoute(node,direction,requestedZoom,reciprocal?previousLayerVisit?.camera:undefined);
+    followLayerRoute(node,direction,requestedZoom,reciprocal?previousLayerVisit?.camera:undefined,departure);
   }
-  function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number,restoreCamera?:LayerCamera){
+  function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number,restoreCamera?:LayerCamera,departure?:SpatialCameraSnapshot){
     if(!canTravelLayer()||!viewScopeId||!snapshot?.records.has(node.entityId)||pendingLayerFocus.current||pendingLayerReturn.current)return;
     const spatial=spatialControls.current;
-    const camera=spatial?{mode:'3d' as const,state:spatial.snapshot().camera}:undefined;
+    // The current camera still supplies the landing anchor. History remembers the frame
+    // the reader left, before continuous wheel input zoomed it to the edge of the layer.
+    const camera=spatial?{mode:'3d' as const,state:departure??spatial.snapshot().camera}:undefined;
     if(!camera){setNotice('画布正在准备，请稍后继续。');return;}
     const sourceRenderId=selectedNodeDisplay?.renderId;
     const current:LayerVisit={viewScope:viewScopeId,recordId:selected,renderId:sourceRenderId,layerId:authoringLayer?.id??'',direction,camera,

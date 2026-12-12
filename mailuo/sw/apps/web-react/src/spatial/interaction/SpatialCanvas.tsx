@@ -20,6 +20,7 @@ import {visualTokens} from '../visual-tokens.js';
 import {GraphScene} from '../scene/GraphScene.js';
 import {CameraRig} from './CameraRig.js';
 import {attachGestures} from './gestures.js';
+import {wheelDeparture,type WheelReadingFrame} from '../../wheel-route.js';
 import type {GestureHandle} from './gestures.js';
 import {FrameMeter, observeLongTasks} from './frame-stats.js';
 import {LabelLayer} from './LabelLayer.js';
@@ -596,10 +597,24 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       }else if(!hit.blocked)current.onSelect(null,undefined,additive);
       lastTap=hitId;
     };
+    let departure:WheelReadingFrame|undefined;
     const handle=attachGestures(container,{
       getMotion:()=>motionRef.current,
       callbacks:{
-        zoom:(factor,anchor)=>{userInteractedRef.current=true;rigRef.current?.zoomAt(factor,anchor);propsRef.current.onLayerZoomInput?.(factor,anchor);},
+        zoom:(factor,anchor,wheelAt)=>{
+          userInteractedRef.current=true;
+          const rig=rigRef.current,current=propsRef.current;
+          const displayId=current.readingContext?.subjectRenderId;
+          // Focus, distance input and restoring a camera all end input magnification.
+          // A pinch has no wheel timestamp and retains its existing per-step semantics.
+          departure=rig&&displayId&&wheelAt!==undefined
+            ?wheelDeparture(rig.isInputMagnification()?departure:undefined,{
+              viewScope:current.viewScopeId??current.viewId,displayId,direction:factor<1?'enter':'exit',
+              at:wheelAt,camera:rig.getState(),
+            },rig.isZoomSettled()):undefined;
+          rig?.zoomAt(factor,anchor);
+          current.onLayerZoomInput?.(factor,anchor,departure?.camera);
+        },
         pan:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.panBy(dx,dy);},
         orbit:(dx,dy)=>{userInteractedRef.current=true;rigRef.current?.orbitBy(dx,dy);},
         interrupt:()=>{rigRef.current?.interrupt();},
@@ -620,7 +635,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         endNodeDrag:commit=>{dragPlane=undefined;dragLayer=undefined;propsRef.current.nodeDrag?.end(commit);},
         tap:(point,_pointerType,modifiers)=>tap(point,false,modifiers.additive),
         doubleTap:point=>tap(point,true),
-        onGestureState:kind=>{container.dataset.gesture=kind;},
+        onGestureState:kind=>{departure=undefined;container.dataset.gesture=kind;},
       },
     });
     const clearHub=()=>setHoveredHub(undefined);
