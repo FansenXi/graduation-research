@@ -6,6 +6,23 @@ import {measureAuthoredLayoutLabels} from './authored-layout-measurement';
 import type {PresentationConfig} from './presentation';
 import {captureWorkspaceProjection,type Workspace} from './workspace.js';
 
+export type DisplayScope=ReadonlyMap<string,ReadonlySet<string>>;
+
+/** Resolve the mask against the same immutable view that is going to be projected.
+ * Unlisted layers keep the regular visibility policy. A missing participant is
+ * filtered here, never removed from the prepared registry or its diagnostic data. */
+function displayFilters(prepared:PreparedAuthoredSpatial,byLayer?:DisplayScope,relations?:ReadonlySet<string>){
+  if(prepared.status!=='authored'||!byLayer?.size)return {};
+  const visibleNodeDisplayIds=new Set(prepared.config.nodeDisplays
+    .filter(node=>byLayer.get(node.layerId)?.has(node.id)??true).map(node=>node.id));
+  // A single search hit must not create a fan of dangling partial branches.
+  // Keep ordinary layer projection unchanged, including genuinely partial relations.
+  const visibleRelationDisplayIds=relations??new Set(prepared.config.relationDisplays.filter(display=>
+    !byLayer.has(display.layerId)||display.branches.every(branch=>visibleNodeDisplayIds.has(branch.nodeDisplayId))
+  ).map(display=>display.id));
+  return {visibleNodeDisplayIds,visibleRelationDisplayIds};
+}
+
 type LayoutState={scope:string;prepared?:PreparedAuthoredSpatial;error?:string};
 /** The `authored` variant of a composed scene (the only variant these hooks surface). */
 export type AuthoredScene=Extract<AuthoredSpatialResult,{status:'authored'}>;
@@ -20,6 +37,7 @@ export type AuthoredScene=Extract<AuthoredSpatialResult,{status:'authored'}>;
 export function useAuthoredCanvas(
   scope:string|undefined,view:ViewDefinition|undefined,snapshot:GraphSnapshot|undefined,
   presentation:PresentationConfig|undefined,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,schema?:DomainSchema,
+  sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>,
 ){
   const [layout,setLayout]=useState<LayoutState>();
   const previous=useRef<{scope:string;prepared:PreparedAuthoredSpatial}|undefined>(undefined);
@@ -49,16 +67,17 @@ export function useAuthoredCanvas(
   },[view,revealLayerId,selectedLayerIds,prepared]);
   const scene=useMemo(()=>{
     if(!prepared||!visibility)return;
-    const result=composePreparedAuthoredSpatial(prepared,{selectedId,...visibility});
+    const result=composePreparedAuthoredSpatial(prepared,{selectedId,...visibility,...displayFilters(prepared,sessionNodeDisplayIdsByLayer,relationIds)});
     return result.status==='authored'?result:undefined;
-  },[prepared,visibility,selectedId]);
+  },[prepared,visibility,selectedId,sessionNodeDisplayIdsByLayer,relationIds]);
   return {scene,error:layout?.scope===scope?layout?.error:undefined};
 }
 
 type VersionedProjection=Awaited<ReturnType<typeof captureWorkspaceProjection>>;
 type VersionedLayout={scope:string;workspace:Workspace;revision:number;projection?:VersionedProjection;prepared?:PreparedAuthoredSpatial;error?:string};
 /** Read all projection inputs from one validated session; pass the app's edit revision. */
-export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>){
+export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Workspace|undefined,revision:number,selectedId:string,revealLayerId?:string,selectedLayerIds?:ReadonlySet<string>,
+  sessionNodeDisplayIdsByLayer?:DisplayScope,relationIds?:ReadonlySet<string>){
   const [layout,setLayout]=useState<VersionedLayout>();
   const previous=useRef<{scope:string;prepared:PreparedAuthoredSpatial}|undefined>(undefined);
   useEffect(()=>{
@@ -80,11 +99,12 @@ export function useVersionedAuthoredCanvas(scope:string|undefined,workspace:Work
     const config=inspection.config;
     const isV3=current.projection.formatVersion==='0.5.3';
     const result=composePreparedAuthoredSpatial(current.prepared,{selectedId,
+      ...displayFilters(current.prepared,sessionNodeDisplayIdsByLayer,relationIds),
       useAuthoredLayerDepth:isV3,useAuthoredLayerSpace:isV3,
       sessionHiddenLayerIds:new Set(config.layers.filter(layer=>!layer.visible&&layer.id!==revealLayerId&&!selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
       sessionRevealedLayerIds:new Set(config.layers.filter(layer=>layer.visible||layer.id===revealLayerId||selectedLayerIds?.has(layer.id)).map(layer=>layer.id)),
     });
     return result.status==='authored'?result:undefined;
-  },[current,selectedId,revealLayerId,selectedLayerIds]);
+  },[current,selectedId,revealLayerId,selectedLayerIds,sessionNodeDisplayIdsByLayer,relationIds]);
   return {scene,error:current?.error};
 }
