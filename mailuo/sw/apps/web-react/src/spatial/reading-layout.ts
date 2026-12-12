@@ -52,10 +52,40 @@ export function readingSlots(nodes:readonly SpatialNode[],context:ReadingContext
   return slots;
 }
 
+/** All layers at once. Keep each record in the same place when selecting,
+ * hovering or following a route. Authored order determines the bands and the
+ * saved planar coordinates determine order inside each band. */
+export function overviewSlots(nodes:readonly SpatialNode[],layers:readonly {id:string}[],aspect:number):Map<string,Slot>{
+  const records=new Map(layers.map(layer=>[layer.id,[] as SpatialNode[]]));
+  for(const node of nodes)if(node.kind==='record')records.get(node.layerId)?.push(node);
+  const bands=[...records.values()].filter(items=>items.length);
+  const total=bands.reduce((count,items)=>count+items.length,0);
+  const columns=Math.max(3,Math.ceil(Math.sqrt(total*Math.min(1.6,aspect))));
+  const rows=bands.map(items=>Math.ceil(items.length/columns));
+  const separation=.46;
+  const height=rows.reduce((a,b)=>a+b,0)+separation*(bands.length-1);
+  const slots=new Map<string,Slot>();
+  let offset=0;
+  for(const [index,items] of bands.entries()){
+    const count=rows[index],perRow=Math.ceil(items.length/count);
+    items.sort((a,b)=>b.position[1]-a.position[1]||a.position[0]-b.position[0]);
+    for(let row=0;row<count;row++){
+      const line=items.slice(row*perRow,(row+1)*perRow).sort((a,b)=>a.position[0]-b.position[0]);
+      const step=.89/Math.max(2,line.length);
+      const y=.355-.77*(offset+row+.5)/height;
+      line.forEach((node,i)=>slots.set(node.renderId,{
+        x:(i-(line.length-1)/2)*step,y:y+(i%2?.009:-.009),side:row%2?'below':'above',
+      }));
+    }
+    offset+=count+separation;
+  }
+  return slots;
+}
+
 export function focusReadingAdapter(adapter:SpatialAdapterResult,reading:ReadingContext|undefined,aspect:number,fov:number):SpatialAdapterResult{
-  if(reading?.scope!=='focus'||!reading.subjectRenderId||!adapter.authoredLayers)return adapter;
+  if(!reading?.scope||reading.scope==='focus'&&!reading.subjectRenderId||!adapter.authoredLayers)return adapter;
   const projection=adapter.projection;
-  const slots=readingSlots(projection.nodes,reading);
+  const slots=reading.scope==='all'?overviewSlots(projection.nodes,projection.layers,aspect):readingSlots(projection.nodes,reading);
   const scale=2*READING_DISTANCE*Math.tan(fov*Math.PI/360);
   const positions=new Map<string,Vec3>();
   for(const [id,{x,y}] of slots)positions.set(id,[x*scale*Math.min(1.55,aspect),
@@ -69,7 +99,15 @@ export function focusReadingAdapter(adapter:SpatialAdapterResult,reading:Reading
   }
   for(const [hub,ids] of members){
     const points=[...ids].flatMap(id=>positions.has(id)?[positions.get(id)!]:[]);
-    if(points.length)positions.set(hub,[0,1,2].map(axis=>points.reduce((total,p)=>total+p[axis],0)/points.length) as Vec3);
+    if(!points.length)continue;
+    const centroid=[0,1,2].map(axis=>points.reduce((total,p)=>total+p[axis],0)/points.length) as Vec3;
+    // A hub located on its own participant would silently drop a zero-length
+    // branch. Keep the junction on the same plane and outside marker radii.
+    if(points.some(point=>Math.hypot(point[0]-centroid[0],point[1]-centroid[1])<.24)){
+      centroid[1]+=.47*Math.cos(READING_PITCH);
+      centroid[2]-=.47*Math.sin(READING_PITCH);
+    }
+    positions.set(hub,centroid);
   }
   const nodePositions=new Map<string,Vec3>();
   const nodes=projection.nodes.map(node=>{

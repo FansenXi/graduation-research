@@ -110,6 +110,7 @@ export interface LabelRecord {
 }
 
 export interface SpatialAdapterResult {
+  editAttention?:ReadingContext;
   authoredLayers?:boolean;
   semanticGeometry?:import('../authored-edge-semantics.js').SemanticGeometry;
   authoredEdgeStyles?:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>;
@@ -325,6 +326,7 @@ export interface SpatialCanvasProps {
 }
 
 export interface SpatialWorkspaceProps {
+  editAttention?:ReadingContext;
   viewScopeId?:string;
   projectionPending?:boolean;
   temporaryNavigation?:boolean;

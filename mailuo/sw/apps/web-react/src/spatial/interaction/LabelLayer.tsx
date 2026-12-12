@@ -220,7 +220,7 @@ export function LabelLayer(props:LabelLayerProps){
       if(width<=0||height<=0)return;
       const elements=elementsRef.current;
       const table=current.screenPositions.current;
-      const reading=current.readingContext;
+      const reading=current.readingContext??current.adapter?.editAttention;
       const truncation=Math.min(reading?.scope==='focus'?READING_MAX_WIDTH_PX:LABEL_MAX_WIDTH_PX,Math.max(1,width-2*MARGIN));
       const minWeight=quality.labelMinWeight;
       const emphasized=runtime.emphasizedIds;
@@ -278,7 +278,9 @@ export function LabelLayer(props:LabelLayerProps){
       }
       for(const link of runtime.readingLinks)addSegment(link.fromRenderId,link.toRenderId);
       const authored=!!current.adapter?.authoredLayers;
-      const overview=authored&&elements.size<=5&&!reading?.subjectRenderId;
+      const currentLayer=current.adapter?.layers.find(layer=>layer.weightTarget===1);
+      const overview=authored&&!reading?.subjectRenderId&&
+        (elements.size<=5||!!projection&&projection.nodes.filter(node=>node.kind==='record'&&node.layerId===currentLayer?.id).length<=5);
       const candidates:Candidate[]=[];
       for(const [key,element] of elements){
         const node=element.node;
@@ -370,10 +372,10 @@ export function LabelLayer(props:LabelLayerProps){
       for(const candidate of candidates){
         const anchor={x:candidate.anchorX-2,y:candidate.anchorY-2,width:4,height:4};
         const active=candidate.selected||candidate.hovered;
-        const important=active||candidate.relationEndpoint||candidate.readingTarget;
+        const important=active||candidate.relationEndpoint||candidate.readingTarget||overview;
         const available=markers.collides(anchor)?undefined:placeNodeTitle({
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,width:candidate.width,height:candidate.height,
-          preferred:candidate.node.labelPlacement,important,active,gap:Math.ceil(candidate.radius)+4,
+          preferred:candidate.node.labelPlacement,important,active:active||!!overview,gap:Math.ceil(candidate.radius)+4,
         },space);
         const rect=available??{x:candidate.anchorX,y:candidate.anchorY,width:candidate.width,height:candidate.height};
         const allowed=!!available;

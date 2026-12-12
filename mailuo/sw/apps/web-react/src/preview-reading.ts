@@ -18,6 +18,7 @@ export interface PreviewReadingPlan {
   readonly targetDisplayIds:readonly string[];
   readonly targetRenderIds:ReadonlySet<string>;
   readonly mappingRenderIds:ReadonlySet<string>;
+  readonly localRenderIds:ReadonlySet<string>;
   readonly inwardRenderIds:ReadonlySet<string>;
   readonly revealLayerIds:ReadonlySet<string>;
   readonly displaysByLayer?:ReadonlyMap<string,ReadonlySet<string>>;
@@ -27,8 +28,8 @@ export interface PreviewReadingPlan {
 /**
  * A reading neighbourhood is one hop from an actual display, never the transitive
  * closure of a layer. Local relations stay whole (including multi-role hubs).
- * Only authored routes can cross a layer. Full view keeps the original geometry
- * and visibility of every display, including inspection of partial relations.
+ * Only authored routes can cross a layer. Full view projects every display, including
+ * partial relations. The reading layout is transient in both modes.
  */
 export function planPreviewReading(input:{
   readonly config:AuthoredDisplayConfig;
@@ -53,7 +54,7 @@ export function planPreviewReading(input:{
     targetDisplayIds:targets.map(route=>route.node.id),targetRenderIds,mappingRenderIds:targetRenderIds,
     inwardRenderIds:new Set(targets.filter(route=>route.direction==='enter').map(toRender)),
   };
-  if(scope==='all')return {...identity,revealLayerIds:new Set(layers.keys())};
+
 
   const relationDisplayIds=new Set<string>();
   const local=layerId?layers.get(layerId):undefined;
@@ -69,12 +70,14 @@ export function planPreviewReading(input:{
     }
     for(const target of targets)layers.get(target.layer.id)?.add(target.node.id);
   }
+  const localRenderIds=new Set([...(local??[])].map(id=>nodeDisplayRenderId(viewId,id)));
+  if(scope==='all')return {...identity,localRenderIds,revealLayerIds:new Set(layers.keys())};
   const revealLayerIds=new Set([...layers].filter(([id,ids])=>id===layerId||ids.size).map(([id])=>id));
-  return {...identity,revealLayerIds,displaysByLayer:layers,relationDisplayIds};
+  return {...identity,localRenderIds,revealLayerIds,displaysByLayer:layers,relationDisplayIds};
 }
 
 export function readingContextOf(plan:PreviewReadingPlan|undefined):ReadingContext|undefined{
   if(!plan?.layerId)return undefined;
   return {layerId:plan.layerId,subjectRenderId:plan.subjectRenderId,targetRenderIds:plan.targetRenderIds,
-    mappingRenderIds:plan.mappingRenderIds,inwardRenderIds:plan.inwardRenderIds,scope:plan.scope};
+    mappingRenderIds:plan.mappingRenderIds,localRenderIds:plan.localRenderIds,inwardRenderIds:plan.inwardRenderIds,scope:plan.scope};
 }

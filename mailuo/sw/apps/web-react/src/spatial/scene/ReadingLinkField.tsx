@@ -73,8 +73,8 @@ export function ReadingLinkField({readingContext,runtime}:ReadingLinkFieldProps)
     vertexColors:true,
     transparent:true,
     opacity:visualTokens.opacity.readingLink,
-    dashSize:.5,
-    gapSize:.3,
+    dashSize:.13,
+    gapSize:.085,
     depthWrite:false,
   }),[]);
 
@@ -106,13 +106,16 @@ export function ReadingLinkField({readingContext,runtime}:ReadingLinkFieldProps)
         positionArray[offset+4]=segment.to[1];
         positionArray[offset+5]=segment.to[2];
         // Cool gradient from the reading subject towards the far display, so direction reads at a glance.
-        colorArray[offset]=near[0];colorArray[offset+1]=near[1];colorArray[offset+2]=near[2];
-        colorArray[offset+3]=far[0];colorArray[offset+4]=far[1];colorArray[offset+5]=far[2];
+        const previous=segment.toRenderId===context?.previousRenderId;
+        for(let c=0;c<3;c++){
+          colorArray[offset+c]=previous?[.16,.98,.79][c]:near[c]*.52;
+          colorArray[offset+3+c]=previous?[.16,.98,.79][c]:far[c]*.43;
+        }
         const dx=segment.to[0]-segment.from[0];
         const dy=segment.to[1]-segment.from[1];
         const dz=segment.to[2]-segment.from[2];
         distanceArray[index*2]=0;
-        distanceArray[index*2+1]=Math.sqrt(dx*dx+dy*dy+dz*dz);
+        distanceArray[index*2+1]=previous?0:Math.sqrt(dx*dx+dy*dy+dz*dz);
         links.push({
           layerId:context?.layerId??'',
           fromRenderId:segment.fromRenderId,
@@ -140,5 +143,5 @@ export function ReadingLinkField({readingContext,runtime}:ReadingLinkFieldProps)
     }
   },-948);
 
-  return <lineSegments ref={linesRef} name="reading-links" geometry={geometry} material={material} frustumCulled={false} renderOrder={3} userData={{kind:'reading-links'}}/>;
+  return <lineSegments ref={linesRef} name="reading-links" geometry={geometry} material={material} frustumCulled={false} renderOrder={-1} userData={{kind:'reading-links'}}/>;
 }

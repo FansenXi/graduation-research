@@ -13,7 +13,9 @@ import {EdgeField, type EdgeFieldHandle} from './EdgeField.js';
 import {AuthoredEdgeField,type AuthoredEdgeFieldHandle,type ResolvedAuthoredEdgeStyle} from './AuthoredEdgeField.js';
 
 import {LayerPlanes,StemField} from './layers.js';
+import {SelectionRing} from './SelectionRing.js';
 import {ReadingLinkField} from './ReadingLinkField.js';
+import {attentionFor} from '../attention.js';
 import {readingOpacity} from './reading-links.js';
 import {visualTokens} from '../visual-tokens.js';
 
@@ -60,6 +62,10 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     for(const group of groups.values())for(const edge of group)byBranch.set(edge.renderId,group);
     return byBranch;
   },[projection.edges]);
+  const activeHubs=useMemo(()=>{
+    const subject=(props.readingContext??adapter.editAttention)?.subjectRenderId;
+    return new Set(projection.edges.filter(edge=>subject&&edge.endpointRenderIds[1]===subject).map(edge=>edge.endpointRenderIds[0]));
+  },[projection.edges,props.readingContext,adapter.editAttention]);
   const relationEndpoints=useMemo(()=>{
     const participants=new Map<string,Set<string>>();
     for(const edge of projection.edges){
@@ -126,10 +132,11 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     for (const [renderId, frame] of runtime.frames) {
       if (!frame || frame.weight < .25 || frame.opacity < .18) continue;
       const node=nodesById.get(renderId);
-      // Hover/click follows the same hit policy as SpatialCanvas: context and relation endpoints may
-      // stay bright, but they do not become interactive while another layer is focused.
+      // Edit targets stay on the active layer. Preview allows explicit destinations
+      // and the full overview allows inspection of every painted node.
+      if(node?.kind==='aggregate')continue;
       const reading=propsRef.current.readingContext;
-      if(!isHitFocusEligible(node?.layerId??'',reading?.layerId??propsRef.current.focusLayerId)&&
+      if(reading?.scope!=='all'&&!isHitFocusEligible(node?.layerId??'',reading?.layerId??propsRef.current.focusLayerId)&&
         !(reading?.scope==='focus'&&reading.targetRenderIds.has(renderId)))continue;
       point.set(frame.position[0], frame.position[1], frame.position[2]).project(cam);
       if (point.z > 1 || point.z < -1) continue;
@@ -190,6 +197,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const extraZoom = camera.getExtraZoom?.() ?? 1;
     const layerGain = 1 + (Math.min(1.8, Math.max(1, extraZoom)) - 1) * .65;
     const reading = propsRef.current.readingContext;
+    const context=reading??adapter.editAttention;
     const buildFrame = (node: SpatialNode): RuntimeNodeFrame | null => {
       const weight = nodeTransitions.nodeWeight(node.renderId);
       if (weight <= .02) return null;
@@ -210,6 +218,17 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       // Selection, relation endpoints and the route context stay exempt so reading never dims them.
       const readingExempt=selected||relationEndpoint||!!propsRef.current.focusContextRenderIds?.has(node.renderId);
       opacity = readingOpacity(opacity, node, readingExempt?undefined:reading);
+      const attention=attentionFor(node.renderId,context);
+      if(attention&&!selected&&!relationEndpoint){
+        // Dim background branches at their shared hub, not at the selected
+        // endpoint. Every original branch remains present and pickable.
+        if(node.kind==='aggregate'){
+          const incident=activeHubs.has(node.renderId);
+          opacity=expanded*(incident?(context?.scope==='focus'?.85:.46):.13);
+        }else if(hovered||attention==='subject')opacity=expanded;
+        else if(attention==='context')opacity=expanded*.36;
+        else opacity=expanded*(attention==='route'?.91:.78);
+      }
       let position = lerp3(node.anchorPosition, node.position, expanded);
       let anchorPosition = node.anchorPosition;
       if(layerGain>1.001&&researchLayerId&&node.layerId===researchLayerId){
@@ -224,7 +243,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         opacity: clamp01(opacity),
         emphasis: Math.min(1, emphasis + (selected||relationEndpoint ? .4 : 0)),
         visible: opacity > .02,
-        relationEndpoint,
+        relationEndpoint,attention,
       };
     };
 
@@ -302,15 +321,18 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     }
   }, -1000);
 
+  const accent=props.readingContext??adapter.editAttention;
   return <>
+    {accent?.subjectRenderId&&<SelectionRing runtime={runtime} id={accent.subjectRenderId}/>}
+    {accent?.previousRenderId&&<SelectionRing runtime={runtime} id={accent.previousRenderId} previous/>}
     <color attach="background" args={[visualTokens.color.background]} />
-    {!(props.readingContext?.scope==='focus'&&props.readingContext.subjectRenderId)&&
+    {!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&
       <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} />}
     <StemField adapter={adapter} runtime={runtime} />
     {adapter.authoredLayers
       ?<AuthoredEdgeField ref={authoredEdgeRef} styles={adapter.authoredEdgeStyles??NO_AUTHORED_STYLES} visibleRenderIds={edgeIds}/>
       :<EdgeField ref={edgeRef} adapter={adapter} quality={quality} camera={camera} />}
-    <ReadingLinkField readingContext={props.readingContext} runtime={runtime} />
+    <ReadingLinkField readingContext={props.readingContext??adapter.editAttention} runtime={runtime} />
     <NodeField ref={nodeRef} adapter={adapter} quality={quality} />
     {adapter.authoredNodeStyles&&<AuthoredNodeField ref={authoredNodeRef} adapter={adapter} styles={adapter.authoredNodeStyles}/>}
     <mesh ref={catchRef} visible={false} onPointerMove={onPointerMove} onPointerOut={() => { runtime.hoveredRenderId = null; propsRef.current.onHover(null); }}>

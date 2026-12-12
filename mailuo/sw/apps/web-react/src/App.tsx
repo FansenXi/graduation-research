@@ -1110,6 +1110,16 @@ function App(){
     authoredConfig?.nodeDisplays.filter(node=>node.layerId===authoringLayer.id))==='auto';
   const availableViews=useMemo(()=>ws?.viewEditors.map(editor=>editor.view)??[],[ws]);
   const viewScopeId=ws?JSON.stringify([workspaceCacheKey,projectSessionId,ws.id,ws.view.id]):undefined;
+  useEffect(()=>{
+    if(!previewReading||previewReading.viewScope===viewScopeId)return;
+    previewEditSnapshot.current=undefined;
+    pendingLayerFocus.current=undefined;
+    pendingLayerReturn.current=undefined;
+    setLayerWorkspaceMode('edit');
+    setPreviewReading(undefined);
+    setLayerVisits([]);
+    setFocusContextRenderIds(undefined);
+  },[viewScopeId,previewReading]);
   const batchPositionScope=JSON.stringify([draftSession,ws?.view.id,canvasSelection.map(item=>[item.recordId,item.nodeDisplayId,item.renderId])]);
   useEffect(()=>{
     batchPositionGroup.current=undefined;
@@ -1218,6 +1228,14 @@ function App(){
     selectedDisplayId:previewReading&&previewReading.viewScope===viewScopeId?(pendingReadingFocus?.nodeDisplayId??readingSelectedDisplay?.id):undefined,
     enteredLayerId:previewReading&&previewReading.viewScope===viewScopeId?(pendingReadingFocus?.layerId??previewReading.layerId):undefined}):undefined,
     [authoredConfig,ws?.view.id,previewReading,layerWorkspaceMode,viewScopeId,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId,pendingReadingFocus?.layerId,readingRoutes]);
+  const editAttention=useMemo(()=>{
+    if(layerWorkspaceMode!=='edit'||!authoredConfig||!ws||!readingSelectedDisplay||selectedRelationId||
+      canvasSelection.length!==1||canvasLinkMode||canvasMoveMode||canvasCreateMode)return;
+    const context=readingContextOf(planPreviewReading({config:authoredConfig,viewId:ws.view.id,scope:'all',
+      selectedDisplayId:readingSelectedDisplay.id,routes:readingRoutes}));
+    const visit=layerVisits.at(-1);
+    return context&&visit?.viewScope===viewScopeId&&visit?.landingDisplayId===readingSelectedDisplay.id?{...context,previousRenderId:visit.renderId}:context;
+  },[layerWorkspaceMode,authoredConfig,ws,readingSelectedDisplay,selectedRelationId,canvasSelection,canvasLinkMode,canvasMoveMode,canvasCreateMode,readingRoutes,layerVisits,viewScopeId]);
   const authoredSessionLayers=previewReadingPlan?.revealLayerIds??selectedHiddenLayers;
   const scopedDisplays=layerWorkspaceMode==='edit'?editNodeDisplayIdsByLayer:previewReadingPlan?.displaysByLayer;
   const temporaryLayers=useMemo(()=>temporaryLayerIds(authoredConfig?.layers??[],canvasReveal,authoredSessionLayers),
@@ -1316,6 +1334,18 @@ function App(){
   const spatialControls=useRef<SpatialHandle|null>(null);
   const pendingPanelFocus=useRef<string|undefined>(undefined);
   const [spatialReady,setSpatialReady]=useState(false);
+  // Reframe the stack on persistent visibility changes, including undo and redo.
+  // Temporary reveals and changes of selection are handled separately.
+  const visibleLayersKey=authoredCanvas.scene?.config.layers.filter(layer=>layer.visible).map(layer=>layer.id).sort();
+  const fittedLayers=useRef<{view?:string;key:string;count:number}|undefined>(undefined);
+  useEffect(()=>{
+    if(!visibleLayersKey||!spatialReady||layerWorkspaceMode!=='edit')return;
+    const next={view:viewScopeId,key:JSON.stringify(visibleLayersKey),count:visibleLayersKey.length};
+    const last=fittedLayers.current;
+    fittedLayers.current=next;
+    if(next.count&&last&&last.view===viewScopeId&&last.key!==next.key&&Math.max(last.count,next.count)>1)
+      spatialControls.current?.fitMacro();
+  },[authoredCanvas.scene,spatialReady,layerWorkspaceMode,viewScopeId]);
   const overviewLevel=contextPolicy?.levels.find(level=>level.contextVisible&&level.sections==='headers')
     ??contextPolicy?.levels.find(level=>level.contextVisible&&level.sections!=='none');
   const hasContextAnchor=(item:ResearchContextDocument,recordId:string)=>item.context.macroAnchorIds.includes(recordId)||
@@ -1628,7 +1658,10 @@ function App(){
       if(target)focusLayerForTarget(target);
       else setAuthoringLayerId('');
     }
-    if(!additive&&layer.visible)spatialControls.current?.locate(record.id,renderId,undefined,{visibleOnly:true});
+    if(!additive&&layer.visible&&layerWorkspaceMode==='edit'){
+      if(config.layers.filter(layer=>layer.visible).length>1)spatialControls.current?.fitMacro();
+      else spatialControls.current?.locate(record.id,renderId,undefined,{visibleOnly:true});
+    }
   }
   chooseSearchDisplayRef.current=chooseSearchDisplay;
   function endReveal(){
@@ -2532,7 +2565,7 @@ function App(){
     const camera=spatialControls.current?.snapshot().camera;
     if(!camera)return;
     const layer=authoredCanvas.scene?.projection.layers.find(item=>item.id===selectedNodeDisplay.layerId);
-    const band=readingContext?.scope==='focus'
+    const band=readingContext
       ?{nearDistance:camera.fitDistance*.4,farDistance:camera.fitDistance*1.4}
       :layerReadingBand(layer?.worldExtent??0,{fitDistance:camera.fitDistance});
     const enter=resolveWheelRoute('enter');
@@ -2628,7 +2661,7 @@ function App(){
     clearRelationSelection();
     setPreviewReading({...previewReading,scope});
   }
-  function setPreviewMode(enter:boolean){
+  function setPreviewMode(enter:boolean,requestedScope?:ReadingScope){
     if(!viewScopeId)return;
     pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;pendingAuthoringLayerFocus.current=undefined;
     if(enter){
@@ -2641,7 +2674,7 @@ function App(){
       // stays the reading layer.
       const readingLayerId=readingSelectedDisplay?.layerId??authoringLayer?.id??(authoredConfig?.layers.find(layer=>layer.visible)??authoredConfig?.layers[0])?.id;
       setLayerVisits([]);setRouteReveal(undefined);setEditingReveal(undefined);setFocusContextRenderIds(undefined);setSearchPicked([]);
-      setPreviewReading({viewScope:viewScopeId,scope:'focus',layerId:readingLayerId});
+      setPreviewReading({viewScope:viewScopeId,scope:requestedScope??(authoredConfig?.layers.every(layer=>layer.visible)?'all':'focus'),layerId:readingLayerId});
       setAuthoringLayerId(readingLayerId??'');
       setLayerWorkspaceMode('preview');
       return;
@@ -2680,7 +2713,15 @@ function App(){
     if(!spatialReady||!spatialControls.current)return;
     if(pending.restoreCamera){
       spatialControls.current.restoreCamera(pending.restoreCamera.state);
-    }else if(readingContext?.scope!=='focus'){
+    }else if(readingContext?.scope==='all'){
+      // Keep the same stable overview between subjects. When the wheel took
+      // us off the overview, reveal the new destination before continuing.
+      const camera=spatialControls.current.snapshot().camera;
+      if(pending.zoom!==undefined||camera.distance<camera.fitDistance*.92||camera.distance>camera.fitDistance*1.08)
+        spatialControls.current.fitMacro();
+    }else if(!readingContext&&authoredConfig&&authoredConfig.layers.filter(layer=>layer.visible).length>1){
+      spatialControls.current.fitMacro();
+    }else if(!readingContext){
       // Land at the far/near edge of the target layer's reading band so every layer keeps a
       // continuous near-reading region: entering (deeper) starts at the far edge, exiting
       // (shallower) at the near edge. Never use `instant` — it caused the cross-layer target
@@ -3578,6 +3619,7 @@ function App(){
     event.preventDefault();event.stopPropagation();saveSource();
   }
   async function updateUndo(direction:'undo'|'redo'){
+    if(layerWorkspaceMode==='preview')return;
     const session=draftSession;await liveQueue.current;
     const current=latestWorkspace.current;
     if(!current||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||projectReadOnly||writingWorkspace.current)return;
@@ -4020,7 +4062,7 @@ function App(){
     </section>}
     <header className="bar" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}><div className="brand">{<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络</button>} </div><nav className="global-actions" aria-label="项目操作"><span ref={setSaveHost}/>
-        <><button ref={shortcuts.undo} title="撤销（Ctrl / ⌘ + Z）" aria-keyshortcuts="Control+Z Meta+Z" onClick={()=>updateUndo('undo')} disabled={restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelUndo||copyPanelOpen}><span aria-hidden="true">↶ </span>撤销</button><button ref={shortcuts.redo} title="重做（Ctrl + Y / ⌘ + Shift + Z）" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" onClick={()=>updateUndo('redo')} disabled={restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelRedo||copyPanelOpen}><span aria-hidden="true">↷ </span>重做</button>
+        <><button ref={shortcuts.undo} title="撤销（Ctrl / ⌘ + Z）" aria-keyshortcuts="Control+Z Meta+Z" onClick={()=>updateUndo('undo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelUndo||copyPanelOpen}><span aria-hidden="true">↶ </span>撤销</button><button ref={shortcuts.redo} title="重做（Ctrl + Y / ⌘ + Shift + Z）" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" onClick={()=>updateUndo('redo')} disabled={layerWorkspaceMode==='preview'||restoreWriting||historyDraftBlocked||!!canvasCreateDraft||projectReadOnly||projectPreparing||!canPanelRedo||copyPanelOpen}><span aria-hidden="true">↷ </span>重做</button>
           <LocalCheckpointMenu key={workspaceCacheKey} service={projectService} initialCheckpoint={checkpointTarget.current?.sessionId===projectSessionId?checkpointTarget.current?.id:undefined}
             onInitialCheckpointConsumed={()=>{checkpointTarget.current=undefined;}} disabled={!!canvasCreateDraft||!ws||projectReadOnly||projectPreparing||editorDraftDirty||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen}/>
         </>
@@ -4033,7 +4075,7 @@ function App(){
       {import.meta.env.DEV&&<button type="button" aria-pressed={inspectOpen} disabled={!ws} onClick={()=>setInspectOpen(value=>!value)}>诊断模式</button>}
 
 
-      {(['explore','record','relation','schema','source','context'] as const).filter(x=>!authoredConfig||x!=='explore').map(x=><button key={x} disabled={!ws||projectPreparing||!!canvasCreateDraft||projectReadOnly&&x!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||layerWorkspaceMode==='preview'&&x!=='explore'} aria-pressed={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)} className={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
+      {(['explore','record','relation','schema','source','context'] as const).filter(x=>layerWorkspaceMode!=='preview'&&(!authoredConfig||x!=='explore')).map(x=><button key={x} disabled={!ws||projectPreparing||!!canvasCreateDraft||projectReadOnly&&x!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||layerWorkspaceMode==='preview'&&x!=='explore'} aria-pressed={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)} className={mode===x&&(x!=='explore'||!canvasMoveMode&&!canvasLinkMode&&!canvasCreateMode)?'active':''} onClick={()=>changeMode(x)}>{({explore:'探索',record:'记录',relation:'关系',schema:'类型',source:'来源',context:'研究语境'} as const)[x]}</button>)}
       {authoredConfig&&<button type="button" className="tool-group-start" aria-pressed={layerWorkspaceMode==='preview'} disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
         onClick={()=>changeMode('explore',false,()=>setPreviewMode(layerWorkspaceMode!=='preview'))}>{layerWorkspaceMode==='preview'?'返回编辑':'预览'}</button>}
 
@@ -4273,7 +4315,10 @@ function App(){
         <button type="button" aria-pressed={canvasLinkMode} disabled={canvasCommitPending||restoreWriting||projectReadOnly||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal}
           onClick={()=>{if(!canvasLinkMode)changeMode('explore',false,()=>setCanvasLinkMode(true));}}>连线</button>
       </div>}
-{previewReadingPlan&&<div className="canvas-mode-tools" role="group" aria-label="阅读范围">
+{!previewReadingPlan&&authoredConfig.layers.length>1&&<button type="button" title="全图预览"
+          disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||savingRelation}
+          onClick={()=>changeMode('explore',false,()=>setPreviewMode(true,'all'))}>全图</button>}
+        {previewReadingPlan&&<div className="canvas-mode-tools" role="group" aria-label="阅读范围">
           <button type="button" aria-pressed={previewReadingPlan.scope==='focus'} onClick={()=>chooseReadingScope('focus')}>聚焦</button>
           <button type="button" aria-pressed={previewReadingPlan.scope==='all'} onClick={()=>chooseReadingScope('all')}>全图</button>
         </div>}
@@ -4337,10 +4382,14 @@ function App(){
         inspectorSide={narrow?'bottom':'right'}
         reducedMotion={reducedMotion}
         onSelect={(id,renderId,additive)=>{
-          if(renderId&&ws&&readingContext?.scope==='focus'&&readingContext.targetRenderIds.has(renderId)){
+          if(renderId&&ws&&readingContext?.targetRenderIds.has(renderId)){
             const route=routes.find(item=>nodeDisplayRenderId(ws.view.id,item.node.id)===renderId);
             if(route)followLayerRoute(route.node,route.direction);
             return;
+          }
+          if(readingContext?.scope==='all'&&renderId&&ws){
+            const display=authoredConfig?.nodeDisplays.find(node=>nodeDisplayRenderId(ws.view.id,node.id)===renderId);
+            if(display&&display.layerId!==readingContext.layerId)focusLayerForTarget(display.layerId);
           }
           selectCanvasRecord(id,renderId,additive);
         }}
@@ -4354,6 +4403,7 @@ function App(){
         onLayerZoomInput={handleSpatialLayerZoomInput}
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={()=>setSpatialReady(false)}
+        editAttention={editAttention}
         readingContext={readingContext}
       />
       :!ws?<div className="loading">{startupError?<div role="alert"><p>无法打开工作区：{startupError}</p><a href={window.location.pathname}>返回项目首页</a></div>:'正在装载知识网络…'}</div>:null}

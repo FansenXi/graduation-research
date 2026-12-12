@@ -53,6 +53,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
         presentation:props.presentation,
       });
       if(result.authoredLayers){
+        result.editAttention=props.editAttention;
         if(!authoredStyles?.value)throw Error('作者图层缺少可解析的关系样式');
         result.semanticGeometry=semanticGeometry(result.projection.edges,authoredStyles.value.styles,props.relations,props.relationTypeName);
         result.authoredEdgeStyles=result.semanticGeometry?.styles??authoredStyles.value.styles;
@@ -82,7 +83,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       setAdapterError(String(error));
       return null;
     }
-  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,props.semanticZoom,props.relationTypeName,authoredStyles,attempt]);
+  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.editAttention,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,props.semanticZoom,props.relationTypeName,authoredStyles,attempt]);
 
 
   useEffect(()=>{

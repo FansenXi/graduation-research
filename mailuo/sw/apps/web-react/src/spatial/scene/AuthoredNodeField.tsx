@@ -28,7 +28,8 @@ const vertex=`
   varying float vOpacity; varying float vShape; varying float vStrokeOn; varying float vRadius;
   void main(){
     vec4 center=modelViewMatrix*vec4(aOffset,1.0);
-    float perspective=clamp(uFocusDepth/max(-center.z,.01),.35,1.2);
+    // Cancel the perspective divide once so the marker matches its CSS-pixel hit radius.
+    float perspective=max(-center.z,.01)/max(uFocusDepth,.01);
     center.xy+=position.xy*aScale*perspective;
     gl_Position=projectionMatrix*center;
     vPoint=uv*2.0-1.0; vFill=aFill; vStroke=aStroke; vOpacity=aOpacity;
@@ -88,8 +89,8 @@ export const AuthoredNodeField=forwardRef<AuthoredNodeFieldHandle,Props>(functio
         if(!style||!frame)continue;
         const selected=selectedRenderIds?selectedRenderIds.has(node.renderId):node.state==='selected';
         const visual=adapter.visuals.nodeTypes?.[node.visualType],tone=visual?.tone??'unknown';
-        const match=!!searchMatches?.has(node.renderId);
-        const fill=color(selected?'#e7bf72':match?'#826b3f':style.fill??resolveNodeToneColor(tone,adapter.presentation));
+        const match=!frame?.attention&&!!searchMatches?.has(node.renderId);
+        const fill=color(selected?'#ffca67':match?'#6d94bc':style.fill??resolveNodeToneColor(tone,adapter.presentation));
         const stroke=color(style.stroke??(selected?'#e3cda2':style.fill??resolveNodeToneColor(tone,adapter.presentation)));
         const growth=.92+.28*Math.max(0,Math.min(1,(view.zoom-.5)/1.6));
         const radius=selected?visualTokens.size.nodeSelectedPx:visualTokens.size.nodeBasePx*(visual?.size??1)*growth;

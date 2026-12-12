@@ -1,5 +1,6 @@
 import {lineIntersectsRect,type LabelLine} from '../../../../../packages/layout-engine/src/edge-label-placement.js';
 import {LabelCollisionIndex,type LabelRect} from './label-collision.js';
+import {attentionFor} from '../attention.js';
 import type {ReadingContext} from '../contracts.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
 
@@ -15,10 +16,7 @@ const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(n,max));
 export function titleAttention(renderId:string,layerId:string,reading:ReadingContext|undefined,
   attention:RuntimeNodeFrame['attention']):RuntimeNodeFrame['attention']{
   if(!reading)return attention;
-  if(renderId===reading.subjectRenderId)return 'subject';
-  if(reading.targetRenderIds.has(renderId)||renderId===reading.previousRenderId)return 'route';
-  if(reading.localRenderIds?.has(renderId))return 'local';
-  if(reading.scope==='all'&&reading.subjectRenderId)return 'context';
+  if(reading.subjectRenderId)return attentionFor(renderId,reading);
   return reading.layerId===layerId?undefined:'context';
 }
 

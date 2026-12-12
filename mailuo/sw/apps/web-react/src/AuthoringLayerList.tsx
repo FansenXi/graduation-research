@@ -64,14 +64,15 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
           const name=names[index]!;
           const isCurrent=layer.id===currentLayerId;
           const temporary=temporaryLayers?.has(layer.id);
+          const focused=focusedDisplayIdsByLayer?.get(layer.id)?.size;
+          const shown=preview&&focused!==undefined?focused>0:layer.visible||temporary;
           const eye=<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/>
-            {!layer.visible&&!temporary&&<path d="M4 4 20 20"/>}
+            {!shown&&<path d="M4 4 20 20"/>}
           </svg>;
           const creationVisible=layer.visible||layer.id===revealedLayerId;
           const content=contents?.get(layer.id);
           const nodes=content?.nodes.length??0,relations=content?.relations.length??0;
-          const focused=focusedDisplayIdsByLayer?.get(layer.id)?.size;
           const counts=`${nodes} 个节点 · ${relations} 条关系${focused===undefined?'':` · 当前显示 ${focused} 个节点`}`;
           const selected=selectionCounts?.get(layer.id)??0;
           const open=expandedContents.has(layer.id);

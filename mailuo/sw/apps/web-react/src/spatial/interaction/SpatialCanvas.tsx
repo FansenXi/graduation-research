@@ -57,6 +57,31 @@ function authoredFitBounds(bounds:Bounds3):Bounds3{
     max:[bounds.max[0]+reserve,bounds.max[1]+reserve,bounds.max[2]]};
 }
 
+/** Frame the actual 3D stack in edit mode. Project along the tilted camera
+ * basis first, then solve the horizontal and vertical FOV constraints at
+ * each marker's own depth. The authored world positions stay untouched. */
+function fitCanvas(rig:CameraRig,adapter:SpatialAdapterResult,duration:number){
+  const bounds=adapter.macroBounds;
+  if(!bounds)return;
+  const nodes=adapter.projection.nodes.filter(node=>node.kind==='record');
+  if(adapter.authoredLayers&&!rig.isReadingView()&&new Set(nodes.map(node=>node.position[2])).size>1){
+    const pitch=.46,s=Math.sin(pitch),c=Math.cos(pitch);
+    const region=rig.getVisibleViewport(),height=Math.max(1,rig.element.clientHeight);
+    const tan=Math.tan(rig.camera.fov*Math.PI/360);
+    const horizontal=Math.max(.05,tan*region.width/height*.79);
+    const vertical=Math.max(.05,tan*region.height/height*.74);
+    const [cx,cy,cz]=bounds.center;
+    let distance=6;
+    for(const {position:[x,y,z]} of nodes){
+      const depth=(y-cy)*s+(z-cz)*c;
+      distance=Math.max(distance,depth+Math.abs(x-cx)/horizontal,depth+Math.abs((y-cy)*c-(z-cz)*s)/vertical);
+    }
+    rig.restore({...rig.snapshot(),target:bounds.center,yaw:0,pitch,distance,fitDistance:distance,extraZoom:1},duration);
+    return;
+  }
+  rig.fitBounds(adapter.authoredLayers?authoredFitBounds(bounds):bounds,{duration,padding:adapter.authoredLayers?1.3:undefined});
+}
+
 function emptyFrameStats():FrameStats{
   return {fps:0,p50:0,p95:0,max:0,longTasks:0,frames:0,sampleMs:0};
 }
@@ -406,7 +431,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         if(!rigNow||!currentAdapter?.macroBounds||userInteractedRef.current)return;
         // An open reading preview owns its framing; a late resize must not re-frame the whole graph under it.
         if(propsRef.current.readingContext)return;
-        rigNow.fitBounds(currentAdapter.authoredLayers?authoredFitBounds(currentAdapter.macroBounds):currentAdapter.macroBounds,{duration:0,padding:currentAdapter.authoredLayers?1.3:undefined});
+        fitCanvas(rigNow,currentAdapter,0);
         const requestedZoom=propsRef.current.semanticZoom;
         if(!currentAdapter.authoredLayers&&Number.isFinite(requestedZoom)&&requestedZoom>.02)rigNow.zoomToSemantic(requestedZoom,0);
       },140);
@@ -423,12 +448,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   useEffect(()=>{
     const container=containerRef.current;
     if(!container)return;
-    /**
-     * The layer that may receive CPU hit detection. During cross-layer preview reading the App does not
-     * pass `focusLayerId` (it must not change real-world render weights), so the reading layer stands in
-     * as the effective layer for tap/relation/hover queries; ordinary editing keeps the old semantics.
-     */
-    const hitFocusLayerId=()=>propsRef.current.readingContext?.layerId??propsRef.current.focusLayerId??null;
+    // Full preview accepts inspection on any layer. Editing stays on its active plane.
+    const hitFocusLayerId=()=>propsRef.current.readingContext?.scope==='all'?null:
+      propsRef.current.readingContext?.layerId??propsRef.current.focusLayerId??null;
     const resolveTap=(point:{x:number;y:number}):{renderId:string|null;blocked:boolean}=>{
       const rig=rigRef.current,adapter=adapterRef.current;
       if(!rig||!adapter)return {renderId:null,blocked:false};
@@ -437,13 +459,16 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const width=container.clientWidth||1,height=container.clientHeight||1;
       // In a reading preview the focus layer's real node centres win over nearby labels: two nodes can
       // share a screen line, and a neighbouring label used to swallow a tap on one of the actual balls.
-      // The test uses the current frame projection only (same focus layer, visible), never a DOM proxy.
+      // Use only the current frame projection of visible, interactive records.
       const reading=propsRef.current.readingContext;
       if(reading){
         const projectedCentre=new Vector3();
         let centreHit:string|null=null,centreDistance=READING_TAP_CENTER_RADIUS_PX*READING_TAP_CENTER_RADIUS_PX;
-        for(const {renderId,layerId} of adapter.projection.nodes){
-          if(layerId!==reading.layerId&&!(reading.scope==='focus'&&reading.targetRenderIds.has(renderId)))continue;
+        for(const {renderId,layerId,kind} of adapter.projection.nodes){
+          // A relation hub is a virtual junction. Only painted nodes may
+          // outrank an actual title under the pointer.
+          if(kind==='aggregate')continue;
+          if(reading.scope!=='all'&&layerId!==reading.layerId&&!reading.targetRenderIds.has(renderId))continue;
           const frame=runtimeRef.current.frames.get(renderId);
           if(!frame||!frame.visible)continue;
           projectedCentre.set(frame.position[0],frame.position[1],frame.position[2]).project(camera);
@@ -693,9 +718,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         const height=Math.max(1,container?.clientHeight??0);
         if(width>2&&height>2)rigInstance.resize(width,height);
         // A reading preview opened on this adapter already owns its framing (the entry framing is a one-shot
-        // on the selected subject), so revealing more complete layers must not re-fit the whole graph.
+        // on the selected subject), so a late fit must not replace the reading frame.
         if(propsRef.current.readingContext)return;
-        if(adapter.macroBounds)rigInstance.fitBounds(adapter.authoredLayers?authoredFitBounds(adapter.macroBounds):adapter.macroBounds,{duration:0,padding:adapter.authoredLayers?1.3:undefined});
+        if(adapter.macroBounds)fitCanvas(rigInstance,adapter,0);
         const requestedZoom=propsRef.current.semanticZoom;
         if(!adapter.authoredLayers&&Number.isFinite(requestedZoom)&&requestedZoom>.02)rigInstance.zoomToSemantic(requestedZoom,0);
       };
@@ -745,10 +770,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   // ------------------------------------------------------------------ reading preview camera
 
   const readingActive=!!props.readingContext;
-  const readingSubjectId=props.readingContext?.subjectRenderId;
+  const readingSubjectId=props.readingContext?.scope==='all'?undefined:props.readingContext?.subjectRenderId;
 
   const readingScope=props.readingContext?.scope;
-  const readingLayer=props.readingContext?.layerId;
+  const readingLayer=readingScope==='all'?undefined:props.readingContext?.layerId;
   const frameFocus=useCallback((instance:CameraRig,duration:number)=>{
     instance.restore({...instance.snapshot(),target:[0,0,0],yaw:0,pitch:READING_PITCH,
       distance:READING_DISTANCE,fitDistance:READING_DISTANCE,extraZoom:1},duration);
@@ -764,7 +789,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   useEffect(()=>{
     const instance=rigRef.current,current=adapterRef.current;
     if(!instance||!current||!readingScope)return;
-    if(readingScope==='focus'&&readingSubjectId)frameFocus(instance,motionRef.current.focusMs);
+    if(readingScope==='all'||readingSubjectId)frameFocus(instance,motionRef.current.focusMs);
     else if(current.macroBounds)instance.fitBounds(authoredFitBounds(current.macroBounds),{duration:motionRef.current.focusMs,padding:1.3});
   },[readingScope,readingSubjectId,readingLayer,rig,frameFocus]);
 
@@ -1014,12 +1039,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     navigator.markDetail(false);
     runtimeRef.current.emphasizedIds.clear();
     const reading=propsRef.current.readingContext;
-    if(reading?.scope==='focus'&&reading.subjectRenderId){
+    if(reading?.scope==='all'||reading?.scope==='focus'&&reading.subjectRenderId){
       frameFocus(rigInstance,motionRef.current.detailExitMs);
       return;
     }
-    rigInstance.fitBounds(currentAdapter.authoredLayers?authoredFitBounds(currentAdapter.macroBounds):currentAdapter.macroBounds,
-      {duration:motionRef.current.detailExitMs,padding:currentAdapter.authoredLayers?1.3:undefined});
+    fitCanvas(rigInstance,currentAdapter,motionRef.current.detailExitMs);
   },[navigator,suppressRemapFor,frameFocus]);
 
   /** Research-layer target precomputed from the bundle anchors so entering needs only one animation. */
