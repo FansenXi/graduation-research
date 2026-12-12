@@ -1,10 +1,14 @@
-// Run after build:project, with a fresh evidence directory as the only argument.
+// Run after build:project, with a new evidence directory and optional original or followup group.
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 
-const names=['extend','reading','explore','create','semantics'];
+const original=['extend','reading','explore','create','semantics'];
+const followup=['roles','inspect','compare','temporary','copy'];
+const group=process.argv[3]??'all';
+if(!['all','original','followup'].includes(group))throw Error('Unknown journey group');
+const names=group==='all'?[...followup,...original]:group==='followup'?followup:original;
 if(!process.argv[2])throw Error('Specify a new evidence directory');
 const dir=resolve(process.argv[2]);
 await mkdir(dir);

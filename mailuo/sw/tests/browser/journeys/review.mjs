@@ -6,10 +6,15 @@ import assert from 'node:assert/strict';
 const [base,beforeVersion,afterVersion,preview]=process.argv.slice(2);
 if(!afterVersion)throw Error('Specify evidence root, before version, after version and optional preview.html');
 const root=resolve(base);
-const titles={extend:'补充语义',reading:'跨层阅读',explore:'搜索定位',create:'从零建图',semantics:'编辑与重开'};
-const focus={extend:[5,8,9,11],reading:[4,8],explore:[3,4,6],create:[7,9,20],semantics:[4,8,15]};
+const titles={roles:'角色方向',inspect:'就地编辑',compare:'返回视点',temporary:'临时图层',copy:'下载与重开',
+  extend:'补充语义',reading:'跨层阅读',explore:'搜索定位',create:'从零建图',semantics:'编辑与重开'};
+const focus={roles:[4,5,7],inspect:[4,5,6],compare:[10,11,15],temporary:[5,8,14,20],copy:[5,7,8,9,11],
+  extend:[5,8,9,11],reading:[4,8],explore:[3,4,6],create:[7,9,20],semantics:[4,8,15]};
 const runs=[];
-for(const name of Object.keys(titles))for(const width of [1024,1440]){
+const entries=await readdir(join(root,'before'));
+const names=Object.keys(titles).filter(name=>entries.includes(name+'-1024')||entries.includes(name+'-1440'));
+assert.ok(names.length,'No journeys to compare');
+for(const name of names)for(const width of [1024,1440]){
   const slug=name+'-'+width;
   const sides=[];
   for(const stage of ['before','after']){
