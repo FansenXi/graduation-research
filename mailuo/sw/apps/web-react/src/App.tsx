@@ -62,7 +62,7 @@ import {AuthoredNodeStylePanel} from './AuthoredNodeStylePanel';
 import {authoredNodeLabel,buildAuthoredCanvasNodeStyles} from './authored-node-styles';
 import {searchRecordFields,type SearchFieldHit} from './search-fields';
 import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/schema-style-impact.js';
-import {type RelationLineHit} from './network-display';
+import {sharedDirectHit,type RelationLineHit} from './network-display';
 import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
@@ -899,6 +899,11 @@ function App(){
   function selectCanvasRelation(id:string,screenRatio:number,lines:readonly RelationLineHit[]=[]){
     relationFinderSelection.current=undefined;
     setRelationPanelSide(screenRatio>.5?'left':'right');
+    const direct=sharedDirectHit(lines,authoredBranchFor,id=>{
+      const relation=snapshot?.relations.get(id);
+      return !!relation&&!!directPair(relation);
+    });
+    if(direct){openRelationLine(direct);return;}
     const byChoice=new Map<string,RelationLineHit>();
     for(const line of lines){
       const branch=authoredBranchFor(line.renderId);
