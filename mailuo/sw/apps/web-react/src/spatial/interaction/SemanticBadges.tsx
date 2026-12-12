@@ -39,7 +39,8 @@ export function SemanticBadges({geometry,fieldRef,runtime,camera,screenPositions
         const frame=runtime.frames.get(node.renderId);
         if(node.kind!=='record'||!frame?.visible)continue;
         point.fromArray(frame.position).project(camera);
-        occupied.add({x:(point.x*.5+.5)*width-10,y:(.5-point.y*.5)*height-10,width:20,height:20});
+        const radius=Math.max(10,screenPositions.current.get(node.renderId)?.markerRadius??0);
+        occupied.add({x:(point.x*.5+.5)*width-radius,y:(.5-point.y*.5)*height-radius,width:2*radius,height:2*radius});
       }
       for(const child of host.children){
         const item=child as HTMLDivElement;
