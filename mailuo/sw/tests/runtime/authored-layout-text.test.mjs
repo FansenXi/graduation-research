@@ -31,9 +31,16 @@ test('the same bounded candidate set rejects a geometric improvement that obscur
   const expanded=text.decisions.filter(d=>d.changes.length===11);
   assert.equal(expanded.length,3,'the same layer is considered for horizontal, vertical and proportional expansion');
   assert.ok(expanded.every(d=>d.changes.every(([id])=>!config.nodeDisplays.find(n=>n.id===id).position)),'expansion changes only the free displays');
-  const rejected=text.decisions.find((d,i)=>!d.eligible&&geometry.decisions[i].eligible&&d.candidate.some((s,j)=>
+  const rejection=(text,geometry)=>text.decisions.find((d,i)=>!d.eligible&&geometry.decisions[i].eligible&&d.candidate.some((s,j)=>
     s.lineNodeTextHits>d.baseline[j].lineNodeTextHits||s.nodeEdgeOverlaps>d.baseline[j].nodeEdgeOverlaps||s.ambiguous>d.baseline[j].ambiguous));
-  assert.ok(rejected,'text protects a candidate with a real text collision or ambiguous attribution');
+  // With hubs placed in their own layer, the default camera may have no candidate that
+  // improves geometry. Also test a 10% denser projection with identical candidates.
+  const denseText={attempts:0,acceptedLayers:[],decisions:[]},denseGeometry={attempts:0,acceptedLayers:[],decisions:[]};
+  refineAuthoredLayout(config,graph,original,unitScale*.9,labels,{report:denseText});
+  refineAuthoredLayout(config,graph,original,unitScale*.9,labels,{geometryOnly:true,report:denseGeometry});
+  assert.deepEqual(denseText.decisions.map(d=>d.changes),denseGeometry.decisions.map(d=>d.changes));
+  assert.ok(rejection(text,geometry)||rejection(denseText,denseGeometry),
+    'text protects a candidate with a real text collision or ambiguous attribution');
   for(const n of config.nodeDisplays.filter(n=>n.position))assert.deepEqual(chosen.nodePositions.get(n.id),n.position);
 
   assert.equal(chosen.labelPlacements.size,config.nodeDisplays.length);

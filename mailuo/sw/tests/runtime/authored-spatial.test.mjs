@@ -197,7 +197,7 @@ test('explicit overlaps remain exact while automatic nodes avoid the fixed nodes
   // Separate layers may share local XY; authored depth separates their planes.
 });
 
-test('hidden cross-layer participants do not move surviving nodes or change the hub centroid basis',async()=>{
+test('hidden cross-layer participants retain their identities without shifting the local hub',async()=>{
   const view=clone(base.views[0]);
   const display=view.authoredDisplay.relationDisplays[0];
   display.branches.find(branch=>branch.role==='recipient').nodeDisplayId='node:b:people';
@@ -209,10 +209,15 @@ test('hidden cross-layer participants do not move surviving nodes or change the 
   assert.deepEqual(hiddenHub.memberRenderIds,shownHub.memberRenderIds);
   assert.equal(hiddenHub.memberRenderIds.length,2);assert.equal(hiddenHub.visibleMemberRenderIds.length,1);
   assert.ok(hiddenHub.memberRenderIds.every(id=>hidden.positions.has(id)));
-  const points=hiddenHub.memberRenderIds.map(id=>hidden.positions.get(id));
-  assert.deepEqual(hidden.positions.get(hiddenHub.renderId),{
-    x:points.reduce((sum,p)=>sum+p.x,0)/points.length,y:points.reduce((sum,p)=>sum+p.y,0)/points.length,
-  });
+  // This fixture used to require the mean of letters-local and people-local coordinates.
+  // A hidden layer may have an unrelated origin; moving its record must not move this hub.
+  const moved=clone(view);
+  moved.authoredDisplay.nodeDisplays.find(node=>node.id==='node:b:people').position.x+=10000;
+  const displaced=composePreparedAuthoredSpatial(await prepare(moved));
+  assert.deepEqual(displaced.positions.get(hiddenHub.renderId),hidden.positions.get(hiddenHub.renderId));
+  const local=hidden.positions.get(hiddenHub.visibleMemberRenderIds[0]);
+  const point=hidden.positions.get(hiddenHub.renderId);
+  assert.ok(Math.hypot(point.x-local.x,point.y-local.y)<=60.001);
   assert.deepEqual(hidden.projection.layers.map(layer=>layer.weightTarget),[1,0]);
   const savedHidden=clone(view);savedHidden.authoredDisplay.layers[1].visible=false;
   const afterReload=composePreparedAuthoredSpatial(await prepare(savedHidden));
@@ -279,4 +284,33 @@ test('arbitrary display IDs and empty author views have safe deterministic layou
   const blank=composePreparedAuthoredSpatial(await prepare(empty));
   assert.equal(blank.status,'authored');assert.deepEqual(blank.projection.nodes,[]);assert.deepEqual(blank.projection.layers,[]);
   assert.deepEqual(blank.projection.researchCenter,[0,0,0]);
+});
+
+test('Newton 分类阅读 reveals 人物 without distant ELK spikes or foreign-coordinate drift',async()=>{
+  const {decodeProject}=await import('../../dist/project-files/src/project-codec.js');
+  const {decodeWorkspaceV3}=await import('../../dist/package-io/src/index.js');
+  const file=new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
+  const project=await decodeProject(await fs.readFile(file));
+  const decoded=await decodeWorkspaceV3(JSON.stringify(project.workspace));
+  const view=clone(decoded.views[0]),layer='four-layer:people';
+  const compose=async()=>composePreparedAuthoredSpatial(await prepare(view,decoded.editor.snapshot),
+    {sessionRevealedLayerIds:new Set([layer])});
+  const original=await compose();
+  for(const node of view.authoredDisplay.nodeDisplays){
+    assert.deepEqual(original.nodePositions.get(node.id),node.position);
+    if(node.layerId==='four-layer:works')node.position.x+=10000;
+  }
+  const moved=await compose();
+  const records=new Set(original.projection.nodes.filter(n=>n.kind==='record'&&n.layerId===layer).map(n=>n.renderId));
+  const hubs=original.projection.nodes.filter(n=>n.kind==='aggregate'&&n.layerId===layer);
+  assert.ok(hubs.some(h=>h.relationId==='rel:optical-critique'));
+  for(const hub of hubs){
+    const members=hub.memberRenderIds.filter(id=>records.has(id)).map(id=>original.positions.get(id));
+    assert.ok(members.length);
+    const point=original.positions.get(hub.renderId);
+    const localX=members.reduce((sum,p)=>sum+p.x,0)/members.length,localY=members.reduce((sum,p)=>sum+p.y,0)/members.length;
+    // With all layers pooled the optical-critique hub was 827 layout units from its local midpoint.
+    assert.ok(Math.hypot(point.x-localX,point.y-localY)<=60.001,hub.relationId);
+    assert.deepEqual(moved.positions.get(hub.renderId),point,hub.relationId);
+  }
 });
