@@ -45,10 +45,16 @@ test('linking to missing or identical displays is rejected without partial chang
 
 test('a previously created default relationship type can be reused without duplicating its schema',()=>{
   const pair=setup(),first=commands.stageLayerAuthoring(pair.editor,pair.viewEditor,plan(pair));
-  const next=commands.planCanvasLink(first.editor,first.viewEditor.view,{...input,sourceDisplayId:'node:b:letters',targetDisplayId:'node:a:letters',
-    relationId:'relation:second',displayId:'display:second',sourceBranchId:'branch:second:source',targetBranchId:'branch:second:target'});
+  const reverse={...input,sourceDisplayId:'node:b:letters',targetDisplayId:'node:a:letters',
+    relationId:'relation:second',displayId:'display:second',sourceBranchId:'branch:second:source',targetBranchId:'branch:second:target'};
+  const duplicate=commands.planCanvasLink(first.editor,first.viewEditor.view,reverse);
+  assert.throws(()=>commands.stageLayerAuthoring(first.editor,first.viewEditor,duplicate),/duplicate direct relation/);
+  const third=commands.stageLayerAuthoring(first.editor,first.viewEditor,{
+    graphOperations:[{type:'record.upsert',value:{id:'person:c',typeId:'fixture.person',schemaVersion:1,fields:{name:'丙'}}}],
+    display:{kind:'node',id:'node:c:letters',layerId:'layer:letters',recordId:'person:c'}});
+  const next=commands.planCanvasLink(third.editor,third.viewEditor.view,{...reverse,targetDisplayId:'node:c:letters'});
   assert.deepEqual(next.graphOperations.map(op=>op.type),['relation.upsert']);
-  const second=commands.stageLayerAuthoring(first.editor,first.viewEditor,next);
+  const second=commands.stageLayerAuthoring(third.editor,third.viewEditor,next);
   assert.equal(second.editor.schema.toJSON().relationTypes.filter(type=>type.id==='relation:default').length,1);
-  assert.deepEqual(second.editor.snapshot.relations.get('relation:second').roles,{source:['person:b'],target:['person:a']});
+  assert.deepEqual(second.editor.snapshot.relations.get('relation:second').roles,{source:['person:b'],target:['person:c']});
 });
