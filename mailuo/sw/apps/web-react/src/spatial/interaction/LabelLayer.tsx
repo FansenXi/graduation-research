@@ -249,6 +249,15 @@ export function LabelLayer(props:LabelLayerProps){
         height:number;
       }
 
+      // A neighbouring record can still cover the selected subtitle when its own
+      // caption is suppressed. Use the projected bodies, independently of label culling.
+      const bodies=new LabelCollisionIndex(1);
+      if(reading&&selectedId&&perspective)for(const node of projection?.nodes??[]){
+        const frame=frames.get(node.renderId);
+        if(node.kind!=='record'||!frame?.visible||node.renderId===current.selectedNodeRenderId)continue;
+        const point=projectToCanvas(perspective,frame.position,width,height);
+        if(point?.visible)bodies.add({x:point.x-7,y:point.y-7,width:14,height:14});
+      }
       const candidates:Candidate[]=[];
       for(const [key,element] of elements){
         const node=element.node;
@@ -379,7 +388,9 @@ export function LabelLayer(props:LabelLayerProps){
           :[preferredOffset,[0,candidate.height+2*LABEL_GAP_PX],...sideOffsets];
         const choices=offsets.map(([dx,dy])=>({x:clamp(left+dx!,MARGIN,Math.max(MARGIN,width-MARGIN-labelWidth)),
           y:clamp(top+dy!,MARGIN,Math.max(MARGIN,height-MARGIN-candidate.height)),width:labelWidth,height:candidate.height}));
-        const available=choices.find(choice=>!blocked.some(other=>labelOverlaps(choice,other,2))&&!placed.collides(choice));
+        const clear=(choice:Rect)=>!blocked.some(other=>labelOverlaps(choice,other,2))&&!placed.collides(choice);
+        const available=(candidate.selected&&reading?choices.find(choice=>clear(choice)&&!bodies.collides(choice)):undefined)
+          ??choices.find(clear);
         const rect=available??choices[0]!;
         const allowed=!!available;
         table.set(candidate.key,{

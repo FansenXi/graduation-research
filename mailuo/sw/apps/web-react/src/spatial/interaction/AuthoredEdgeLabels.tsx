@@ -2,6 +2,7 @@ import {useEffect,useRef} from 'react';
 import {Vector3,type Camera} from 'three';
 import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
 import {nextAuthoredLabelOffset} from '../../authored-edge-geometry.js';
+import {labelOverlaps} from './label-collision.js';
 import {placeEdgeLabels} from './edge-label-placement.js';
 import type {ScreenPositionTable} from './LabelLayer.js';
 import {authoredRelationLabelFont,visualTokens} from '../visual-tokens.js';
@@ -75,6 +76,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const placed=placeEdgeLabels(pending.filter(item=>!item.label.relationSelected&&item.width>0&&item.height>0).map(item=>({renderId:item.label.renderId,
         relationId:lines.find(line=>line.renderId===item.label.renderId)?.relationId??'',displayId:item.label.displayId,
         scope:item.label.captionScope,preferred:item.label.layoutPlacement,width:item.width,height:item.height})),lines,obstacles,width,height);
+      const selectedLabels=[...screenPositions.current.values()].filter(item=>item.visible&&selected?.has(item.renderId));
       const fallbackBoxes:{x:number;centerY:number;width:number;height:number}[]=[];
       for(const {label,element,x,y} of pending){
         const placement=placed.get(label.renderId);
@@ -90,10 +92,12 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         else{element.dataset.placement='fallback';const offset=nextAuthoredLabelOffset(labelCounts,x,y);
           const width=measurements.get(label.renderId)?.width??0,height=measurements.get(label.renderId)?.height??0;
           let top=y-7-offset;
-          for(let attempts=0;attempts<=fallbackBoxes.length;attempts+=1){
+          // Even a short segment with no layout slot must keep its caption off
+          // the selected record title and metadata. Preserve the world anchor.
+          for(let attempts=0;attempts<=fallbackBoxes.length+selectedLabels.length*3;attempts+=1){
             const centerY=top-height/2;
             const collides=fallbackBoxes.some(box=>Math.abs(x-box.x)<(width+box.width)/2+2&&Math.abs(centerY-box.centerY)<(height+box.height)/2+2);
-            if(!collides)break;
+            if(!collides&&!selectedLabels.some(box=>labelOverlaps({x:x-width/2,y:top-height,width,height},box,2)))break;
             top-=height+2;
           }
           fallbackBoxes.push({x,centerY:top-height/2,width,height});
