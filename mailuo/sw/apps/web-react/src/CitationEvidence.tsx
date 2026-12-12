@@ -61,8 +61,9 @@ function MarkedText({text,range,highlightId,oldHighlightId}:{text:string;range:T
 }
 
 type Reverify=(citationId:string,expectedLocator:CitationLocator,locator:CitationLocator)=>void|Promise<void>;
-function CitationRow({citation,snapshot,versions,title,saving,onReverify}:{
+function CitationRow({citation,snapshot,versions,title,saving,onReverify,withinSource}:{
   citation:CitationEntity; snapshot:CitationEvidenceSnapshot;
+  withinSource?:boolean;
   versions:readonly SourceVersionEntity[];title:string;saving?:boolean;onReverify?:Reverify;
 }){
   const [targetVersionId,setTargetVersionId]=useState<string|undefined>(undefined);
@@ -85,12 +86,12 @@ function CitationRow({citation,snapshot,versions,title,saving,onReverify}:{
   }
   return <article className="citation" data-citation-id={citation.id} aria-label={`引文 · ${title}`}>
     <header className="citation-head">
-      <strong>{title}</strong>
+      {!withinSource&&<strong>{title}</strong>}
       <span className="citation-status" data-citation-state={evidence.state}>{evidenceLabel(evidence)}</span>
     </header>
     <dl className="citation-meta">
       <div><dt>绑定版本</dt><dd>{versionName(sourceVersions,citation.locator.versionId)} · {pageName(evidence.originalVersion,citation.locator.pageId)}</dd></div>
-      {sourceLocator(snapshot,citation.locator.sourceId)&&<div><dt>书目/馆藏</dt><dd>{sourceLocator(snapshot,citation.locator.sourceId)}</dd></div>}
+      {!withinSource&&sourceLocator(snapshot,citation.locator.sourceId)&&<div><dt>书目/馆藏</dt><dd>{sourceLocator(snapshot,citation.locator.sourceId)}</dd></div>}
       <div><dt>摘录</dt><dd>「{citation.locator.excerpt}」</dd></div>
       <div><dt>人工确认</dt><dd>{citation.status==='verified'?'已确认绑定位置':'待人工确认'}</dd></div>
     </dl>
@@ -111,9 +112,9 @@ function CitationRow({citation,snapshot,versions,title,saving,onReverify}:{
       <p>原定位与摘录失配。请先查看旧版依据，再核对新位置。</p>
       {showCandidates&&<ul aria-label="同页候选">{candidates.ranges.map((range,index)=><li key={`${range.start}-${range.end}`}>
         {targetPageText!==undefined&&<p className="citation-snippet">{nearbyText(targetPageText,range)}</p>}
-        <button type="button" className="zoom-chip" aria-label={`确认新位置 · 候选 ${index+1}`}
-          disabled={saving||!onReverify||!evidence.targetVersionId}
-          onClick={()=>void reverify(range)}>采用这个位置</button>
+        {onReverify&&<button type="button" className="zoom-chip" aria-label={`确认新位置 · 候选 ${index+1}`}
+          disabled={saving||!evidence.targetVersionId}
+          onClick={()=>void reverify(range)}>采用这个位置</button>}
       </li>)}</ul>}
     </div>}
     <button type="button" className="zoom-chip" onClick={()=>setShowOld(value=>!value)}>{showOld?'收起旧版依据':'查看旧版依据'}</button>
@@ -188,6 +189,30 @@ function SetCitationForm({relation,snapshot,sourceTitle,saving,onSetCitation}:{
     </>}
     {!page&&<p className="help">这个版本暂无正文。</p>}
     {error&&<p className="help" role="alert">{error}</p>}
+  </details>;
+}
+
+/** A record citation is not a field attribution, even if both refer to the same source. */
+export function recordCitationsBySource(recordId:string,snapshot?:CitationEvidenceSnapshot){
+  const groups=new Map<string,CitationEntity[]>();
+  for(const citation of snapshot?.citations.values()??[]){
+    if(citation.target.kind!=='record'||citation.target.id!==recordId)continue;
+    const id=citation.locator.sourceId;
+    const group=groups.get(id)??[];
+    group.push(citation);
+    groups.set(id,group);
+  }
+  return groups;
+}
+
+export function RecordCitations({snapshot,items,title}:{
+  snapshot:CitationEvidenceSnapshot;items:readonly CitationEntity[];title:string;
+}){
+  const versions=[...snapshot.sourceVersions.values()];
+  return <details className="citation-evidence">
+    <summary>记录引文 · {items.length}</summary>
+    {items.map(citation=><CitationRow key={citation.id} citation={citation} snapshot={snapshot}
+      versions={versions} title={title} withinSource/>)}
   </details>;
 }
 

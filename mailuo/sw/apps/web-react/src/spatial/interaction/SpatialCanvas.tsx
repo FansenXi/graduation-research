@@ -670,7 +670,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         zoom:(factor,anchor,wheelAt)=>{
           userInteractedRef.current=true;
           const rig=rigRef.current,current=propsRef.current;
-          const displayId=current.readingContext?.subjectRenderId;
+          const displayId=current.onLayerZoomInput?current.readingContext?.subjectRenderId:undefined;
           // Focus, distance input and restoring a camera all end input magnification.
           // A pinch has no wheel timestamp and retains its existing per-step semantics.
           departure=rig&&displayId&&wheelAt!==undefined
@@ -834,7 +834,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const readingLayer=stableLayout?undefined:props.readingContext?.layerId;
   const spaceSubject=readingScope==='space'?props.readingContext?.subjectRenderId:undefined;
   const spaceVisit=useRef<{rig:CameraRig;view?:string;subject?:string}|undefined>(undefined);
-  useEffect(()=>{requestedRatio.current=1;},[readingScope,spaceSubject,props.viewScopeId]);
+  const layerZoomEnabled=!!props.onLayerZoomInput;
+  useEffect(()=>{requestedRatio.current=1;},[readingScope,spaceSubject,props.viewScopeId,layerZoomEnabled]);
   const frameFocus=useCallback((instance:CameraRig,duration:number)=>{
     instance.restore({...instance.snapshot(),target:[0,0,0],yaw:0,pitch:READING_PITCH,
       distance:READING_DISTANCE,fitDistance:READING_DISTANCE,extraZoom:1},duration);

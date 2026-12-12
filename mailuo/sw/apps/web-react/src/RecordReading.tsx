@@ -3,6 +3,7 @@ import './record-reading.css';
 import type {FieldDefinition,GraphSnapshot,RecordEntity,TypeDefinition} from '../../../packages/core-model/src/index.js';
 import {readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import {declaredSourceIds,sourceReferenceKind} from '../../../packages/core-model/src/source-references.js';
+import {RecordCitations,recordCitationsBySource,type CitationEvidenceSnapshot} from './CitationEvidence';
 
 function usableUrl(value:unknown):string|undefined{
   if(typeof value!=='string'||!value.trim())return;
@@ -35,7 +36,8 @@ function Excerpt({as:Tag,value,label,lines}:{as:'h2'|'p';value:string;label:stri
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,onBack,onEdit}:{
+export function RecordReading({hidden,record,type,snapshot,citations,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,onBack,onEdit}:{
+  citations?:CitationEvidenceSnapshot;
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
@@ -62,13 +64,17 @@ export function RecordReading({hidden,record,type,snapshot,labelField,dateField,
     for(const id of entry.sourceIds){const item=references.get(id)??{fields:[],record:false};if(!item.fields.includes(label))item.fields.push(label);references.set(id,item);}
   }
   for(const id of recordSources){const item=references.get(id)??{fields:[],record:false};item.record=true;references.set(id,item);}
+  const quotes=recordCitationsBySource(record.id,citations);
+  for(const id of quotes.keys())if(!references.has(id))references.set(id,{fields:[],record:false});
   function sources(){
     return <ul className="record-reading__sources">{[...references].map(([id,usage])=>{
       const source=snapshot.sources.get(id),url=usableUrl(source?.url)??usableUrl(source?.uri);
+      const items=quotes.get(id);
       return <li key={id}>{source?(url?<a href={url} target="_blank" rel="noreferrer">{sourceName(id)} ↗</a>:<span>{sourceName(id)} · 无网址</span>):<span>找不到来源：{id}</span>}
-        <small>{[usage.fields.length?`依据字段：${usage.fields.join('、')}`:'',usage.record?'记录来源':''].filter(Boolean).join(' · ')}</small>
+        {(usage.fields.length>0||usage.record)&&<small>{[usage.fields.length?`依据字段：${usage.fields.join('、')}`:'',usage.record?'记录来源':''].filter(Boolean).join(' · ')}</small>}
         {typeof source?.archive_id==='string'&&source.archive_id.trim()&&<small>{source.archive_id}</small>}
         {typeof source?.note==='string'&&source.note.trim()&&<small>{source.note}</small>}
+        {citations&&items&&<RecordCitations items={items} snapshot={citations} title={sourceName(id)}/>}
       </li>;
     })}</ul>;
   }

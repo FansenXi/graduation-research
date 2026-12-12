@@ -8,7 +8,9 @@ const src=new URL('../../apps/web-react/src/ReadingConnection.tsx',import.meta.u
 const require=createRequire(src);
 const {createElement}=require('react');
 const {renderToStaticMarkup}=require('react-dom/server');
-const bundle=await build({entryPoints:[fileURLToPath(src)],bundle:true,platform:'node',jsx:'automatic',
+const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL('.',src)),contents:
+  "export {ReadingConnection} from './ReadingConnection.tsx'; export {RecordReading} from './RecordReading.tsx';"},
+  bundle:true,platform:'node',jsx:'automatic',
   format:'cjs',packages:'external',write:false,loader:{'.css':'empty'},logLevel:'silent'});
 const component={exports:{}};
 new Function('module','exports','require',bundle.outputFiles[0].text)(component,component.exports,require);
@@ -101,4 +103,37 @@ test('following an authored route never upgrades review status and respects the 
   assert.doesNotMatch(render(props),/已核验/);
   delete record.fields.status;
   assert.doesNotMatch(render(props),/已核验|仅为假说/);
+});
+
+const renderRecord=props=>renderToStaticMarkup(createElement(component.exports.RecordReading,props));
+function recordSample(){
+  const {snapshot,sourceName}=sample();
+  const locator={sourceId:'s',versionId:'v1',pageId:'p1',range:{start:0,end:2},excerpt:'同意'};
+  const version={sourceId:'s',versionId:'v1',pages:[{pageId:'p1',text:'同意印刷'}]};
+  const quote={id:'quote',target:{kind:'record',id:'a'},locator,originalLocator:locator,status:'verified'};
+  return {record:{id:'a',fields:{name:'甲'}},snapshot,sourceName,
+    labelField:'name',dateField:'date',title:'甲',type:{fields:[{id:'name',dataType:'string',label:'姓名'}]},
+    citations:{sources:snapshot.sources,sourceVersions:new Map([['v1',version]]),citations:new Map([['quote',quote]])}};
+}
+
+test('record citations expose source and version, independently of field references and without edit actions',()=>{
+  const props=recordSample();
+  const html=renderRecord(props);
+  assert.match(html,/href="https:\/\/example.org\/letter".*记录引文 · 1/);
+  assert.match(html,/<mark data-citation-highlight="quote">同意<\/mark>印刷/);
+  assert.doesNotMatch(html,/依据字段|记录来源|确认当前定位|采用这个位置|设置引文/);
+  props.record.mailuoFieldSources={format:'mailuo-field-sources',version:1,fields:[{fieldId:'name',sourceIds:['s']}]};
+  const combined=renderRecord(props);
+  assert.equal(combined.match(/href=/g).length,1);
+  assert.match(combined,/依据字段：姓名.*记录引文 · 1/);
+  assert.doesNotMatch(combined,/记录来源/);
+});
+
+test('a different record or a relation with the same ID leaves neither source nor citation placeholder',()=>{
+  const props=recordSample(),index=props.citations.citations,quote=index.get('quote');
+  index.clear();
+  index.set('other',{...quote,id:'other',target:{kind:'record',id:'b'}});
+  index.set('relation',{...quote,id:'relation',target:{kind:'relation',id:'a'}});
+  assert.equal(renderRecord(props),renderRecord({...props,citations:undefined}));
+  assert.doesNotMatch(renderRecord(props),/记录引文|来源|书信原件|同意印刷/);
 });

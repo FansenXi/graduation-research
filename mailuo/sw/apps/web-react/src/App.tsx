@@ -3235,7 +3235,7 @@ function App(){
   }
   const readingRecord=!!selectedRecord&&mode==='explore'&&!layerEditorOpen&&!copyPanelOpen&&!selectedRelation&&!relationLineChoices.length&&!reveal;
   const singleReader=readingRecord&&(canvasSelection.length<=1||projectReadOnly||layerWorkspaceMode==='preview')&&!!ws&&!!snapshot;
-  const inspection=useReadingInspection(JSON.stringify([viewScopeId,layerWorkspaceMode,singleReader,selectedNodeDisplay?.renderId]));
+  const inspection=useReadingInspection(JSON.stringify([viewScopeId,layerWorkspaceMode,selectedNodeDisplay?.renderId]),singleReader);
   const panel=inspection.panel;
   const activeRoute=panel?.kind==='connection'?routeOptions.find(item=>item.renderId===panel.renderId):undefined;
   const observation=panel&&panel.kind!=='connection'?panel.kind:undefined;
@@ -4537,7 +4537,7 @@ function App(){
         selectedRelationRenderId={selectedRelationRenderId}
         suppressDoubleSelectNavigation={pickingRelationRole||canvasLinkMode||canvasCreateMode}
         onSemanticZoom={onSpatialZoom}
-        onLayerZoomInput={handleSpatialLayerZoomInput}
+        onLayerZoomInput={layerNavigationAllowed&&!inspection.panel&&canTravelLayer()?handleSpatialLayerZoomInput:undefined}
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={()=>setSpatialReady(false)}
         editAttention={editAttention}
@@ -4725,7 +4725,7 @@ function App(){
             recordName={id=>referenceRecordNames.get(id)??'未命名记录'} sourceName={id=>referenceSourceNames.get(id)??'未命名来源'}
             onClose={inspection.close} onHighlight={id=>inspection.highlight(id&&nodeDisplayRenderId(ws.view.id,id))}
             onLocate={locateObservation}/>}
-          {singleReader&&<RecordReading hidden={!!activeRoute||!!observation} record={selectedRecord} type={ws.editor.schema.getRecordType(selectedRecord.typeId)} snapshot={snapshot}
+          {singleReader&&<RecordReading citations={workspaceCitations?.evidence} hidden={!!activeRoute||!!observation} record={selectedRecord} type={ws.editor.schema.getRecordType(selectedRecord.typeId)} snapshot={snapshot}
             review={{field:ws.presentation.fieldRoles.evidenceStatus,label:evidenceStatusLabel(selectedRecord.fields[ws.presentation.fieldRoles.evidenceStatus],ws.presentation)}}
             title={selectionTitle||'未命名记录'} displayId={selectedNodeDisplay?.nodeDisplayId}
             layer={selectedNodeDisplay&&layerName(selectedNodeDisplay.layerId)}

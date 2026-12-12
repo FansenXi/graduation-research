@@ -4,7 +4,7 @@ type Panel={kind:'connection';renderId:string}|{kind:'compare'|'time'};
 
 /** Inspection is local to one concrete display. Only explicit travel changes the selection.
  * The canvas already renders its own transient hover, so never feed it back as a pinned target. */
-export function useReadingInspection(scope:string){
+export function useReadingInspection(scope:string,reading:boolean){
   const [panel,setPanel]=useState<Panel>();
   const [dockTarget,highlight]=useState<string>();
   const [canvasTarget,fromCanvas]=useState<string>();
@@ -17,6 +17,9 @@ export function useReadingInspection(scope:string){
   useLayoutEffect(()=>{
     reset();opener.current=null;restore.current=false;
   },[scope,reset]);
+  // Leaving the reader discards its tools. Re-entry can itself be a direct
+  // click on a thread while a relation is open, so preserve that new request.
+  useLayoutEffect(()=>{if(!reading)reset();},[reading,reset]);
   useLayoutEffect(()=>{
     if(!panel&&restore.current){
       restore.current=false;

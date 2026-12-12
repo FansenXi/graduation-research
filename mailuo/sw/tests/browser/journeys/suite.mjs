@@ -7,7 +7,7 @@ import {resolve,join} from 'node:path';
 const original=['extend','reading','explore','create','semantics'];
 const followup=['roles','inspect','compare','temporary','copy'];
 const reading=['readingactions','editfocus','readingviews','panorama','alllayers','focus','diagnostics','properties','fulltext'];
-const linked=['space','spacewheel','linked','investigate','lookuphistory','observations'];
+const linked=['space','spacewheel','linked','investigate','lookuphistory','observations','inspections'];
 const group=process.argv[3]??'all';
 if(!['all','original','followup','reading','linked'].includes(group))throw Error('Unknown journey group');
 const names=group==='all'?[...linked,...reading,...followup,...original]:group==='linked'?linked:group==='reading'?reading:group==='followup'?followup:original;
