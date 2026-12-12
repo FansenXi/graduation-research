@@ -1,0 +1,207 @@
+// Run after npm run build:project. Set MAILUO_EDGE to a Chromium executable if Edge is unavailable.
+// MAILUO_BROWSER_EVIDENCE optionally saves screenshots outside the disposable server session.
+import assert from 'node:assert/strict';
+import {readFile,mkdtemp,rm,mkdir} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {randomUUID} from 'node:crypto';
+import {chromium} from 'playwright-core';
+import {createProjectServer} from '../../tools/local-project-server.mjs';
+import {decodeProject} from '../../dist/project-files/src/index.js';
+
+const button=(locator,name)=>locator.getByRole('button',{name,exact:true});
+async function seed() {
+  const workspace=JSON.parse(await readFile(new URL('../fixtures/authored-view-two-layers.json',import.meta.url),'utf8'));
+  const [correspondence]=workspace.schema.relationTypes;
+  workspace.records[0].fields.name='叶宁';
+  workspace.records[1].fields.name='陈冬';
+  workspace.sources[0].title='来往书信汇编';
+  workspace.relations[0].fields.alias='互寄讲义';
+  correspondence.fields[0].label='简述';
+  correspondence.fields[1].label='来源';
+  correspondence.roles={
+    sender:{min:1,max:1,label:'发信人'},recipient:{min:1,max:1,label:'收信人'}
+  };
+  workspace.schema.relationTypes.push({
+    id:'fixture.teaching',version:1,label:'师生',
+    roles:{teacher:{min:1,max:1,label:'老师'},pupil:{min:1,max:1,label:'学生'}},
+    fields:[{id:'alias',label:'简述',dataType:'string'},{id:'source_id',label:'来源',dataType:'source-reference'}]
+  });
+  delete workspace.relations[0].roles.author;
+  workspace.views=workspace.views.slice(0,1);
+  const layer=workspace.views[0].authoredDisplay;
+  for (const display of layer.relationDisplays) display.branches=display.branches.filter(branch=>branch.role!=='author');
+  return Buffer.from(JSON.stringify(workspace));
+}
+
+async function importFixture(page) {
+  await page.locator('input[type=file][accept=".json,.zip"]').setInputFiles({name:'双重关系.json',mimeType:'application/json',buffer:await seed()});
+  const confirm=page.getByRole('dialog',{name:'导入工作区副本'});
+  await button(confirm,'导入副本').click();
+  await button(page,'下载副本').waitFor();
+}
+
+async function inspect(page) {
+  await page.getByRole('tab',{name:'搜索'}).click();
+  await button(page,'查找可见关系').click();
+  const list=page.getByRole('list',{name:'可见关系与分支'});
+  await list.getByRole('button').first().click();
+  const panel=page.getByRole('region',{name:'关系详情'});
+  await panel.waitFor();
+  await button(page,'关闭可见关系查找').click();
+  return panel;
+}
+
+
+async function snapshot(page,alias) {
+  const downloading=page.waitForEvent('download');
+  await button(page,'下载副本').click();
+  const bytes=await readFile(await (await downloading).path());
+  if(await button(page,'关闭项目文件').isVisible())await button(page,'关闭项目文件').click();
+  const {workspace}=await decodeProject(bytes);
+  const [relation]=workspace.relations;
+  assert.equal(workspace.relations.length,1);
+  assert.equal(relation.id,'relation:letter');
+  const items=relation.mailuoSemantics.items;
+  assert.equal(items.length,alias?2:1);
+  const letter=items.find(item=>item.relationTypeId==='fixture.correspondence');
+  assert.equal(letter.fields.alias,'互寄讲义');
+  assert.equal(letter.fields.source_id,'source:letter');
+  if(alias){
+    const teaching=items.find(item=>item.relationTypeId==='fixture.teaching');
+    assert.equal(teaching.fields.alias,alias);
+    assert.equal(teaching.fields.source_id,'source:letter');
+    assert.deepEqual(teaching.roles,{teacher:['person:b'],pupil:['person:a']});
+  }
+  const displays=workspace.views[0].authoredDisplay.relationDisplays;
+  assert.equal(displays.length,2);
+  for(const display of displays){
+    assert.equal(display.relationId,relation.id);
+    assert.equal(display.branches.length,items.length*2);
+    for(const item of items){
+      const branches=display.branches.filter(branch=>branch.semanticId===item.id);
+      assert.equal(branches.length,2);
+      for(const branch of branches)assert.deepEqual(item.roles[branch.role],[branch.participantId]);
+    }
+  }
+  return bytes;
+}
+async function capture(page,name) {
+  const dir=process.env.MAILUO_BROWSER_EVIDENCE;
+  if(!dir)return;
+  await mkdir(dir,{recursive:true});
+  await page.screenshot({path:join(dir,name+'.png')});
+}
+async function teachingDetails(panel) {
+  const details=panel.locator('details').filter({has:panel.page().locator('summary',{hasText:'师生'})});
+  const summary=details.locator('summary');
+  await summary.waitFor();
+  if(await details.getAttribute('open')===null)await summary.click();
+  return details;
+}
+async function connectPair(page) {
+  await button(page,'关闭关系详情').click();
+  await button(page,'连线').click();
+  await page.getByRole('tab',{name:'搜索'}).click();
+  for(const name of ['叶宁','陈冬']) {
+    await page.getByLabel('搜索知识对象').fill(name);
+    const result=page.getByRole('region',{name:'搜索结果'});
+    await result.getByRole('button',{name:new RegExp(name+' · 通信')}).click();
+  }
+  const choice=page.getByRole('dialog',{name:'选择关系'});
+  await choice.getByRole('radio').check();
+  assert.equal(await button(choice,'引用已有关系').isDisabled(),true);
+  assert.equal(await button(choice,'新建独立关系').count(),0);
+  await capture(page,'03-link');
+  await button(choice,'添加语义').click();
+}
+async function fillTeaching(add,alias) {
+  await add.getByLabel('语义类型').selectOption('fixture.teaching');
+  const reversed=add.getByLabel('角色分配').locator('option').filter({hasText:/老师 · 陈冬/});
+  await add.getByLabel('角色分配').selectOption(await reversed.getAttribute('value'));
+  await add.getByLabel('简述').fill(alias);
+  await add.getByLabel('来源',{exact:true}).selectOption('source:letter');
+}
+async function save(dialog) {
+  await button(dialog,'保存语义').click();
+  await dialog.waitFor({state:'hidden'});
+}
+const site=fileURLToPath(new URL('../../apps/web-react/dist/',import.meta.url));
+const root=await mkdtemp(join(tmpdir(),'mailuo-browser-semantics-'));
+const server=await createProjectServer({root,site,token:randomUUID()});
+let browser,page;
+try{
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+  browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+    ...(process.env.MAILUO_EDGE?{executablePath:process.env.MAILUO_EDGE}:{channel:'msedge'})});
+  const errors=[];
+  page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'});
+  page.on('pageerror',error=>errors.push(error.message));
+  page.setDefaultTimeout(12000);
+
+  const url='http://127.0.0.1:'+server.address().port;
+  await page.goto(url);
+  await importFixture(page);
+  const panel=await inspect(page);
+  await button(panel,'添加语义').click();
+  const add=page.getByRole('dialog',{name:'添加语义'});
+  await fillTeaching(add,'初次授课');
+  await button(add,'取消').click();
+  await button(add,'继续编辑').click();
+  assert.equal(await add.getByLabel('简述').inputValue(),'初次授课');
+  await capture(page,'01-add');
+  await save(add);
+  const teaching=await teachingDetails(panel);
+  await teaching.getByText('初次授课',{exact:true}).waitFor();
+  const badge=page.locator('button[data-semantic-count="2"]:visible').first();
+  await badge.hover();
+  const tooltip=page.getByRole('tooltip').filter({hasText:'通信'}).filter({hasText:'师生'});
+  await tooltip.waitFor();
+  await capture(page,'02-summary');
+  await snapshot(page,'初次授课');
+
+  await button(teaching,'编辑语义').click();
+  const edit=page.getByRole('dialog',{name:'编辑语义'});
+  await edit.getByLabel('简述').fill('再次授课');
+  await save(edit);
+  await snapshot(page,'再次授课');
+  await button(page,'撤销').click();
+  await page.locator('.toast',{hasText:'已撤销'}).waitFor();
+  await snapshot(page,'初次授课');
+  await button(page,'重做').click();
+  await page.locator('.toast',{hasText:'已重做'}).waitFor();
+  const bytes=await snapshot(page,'再次授课');
+
+  await page.goto(url);
+  await page.locator('input[type=file][accept*=".mlproj"]').setInputFiles({name:'保存.mlproj',mimeType:'application/zip',buffer:bytes});
+  await button(page,'下载副本').waitFor();
+  await badge.click();
+  const reopened=await teachingDetails(panel);
+  await reopened.getByText('再次授课',{exact:true}).waitFor();
+  await button(reopened,'移除语义').click();
+  await button(page,'确认移除').click();
+  await reopened.waitFor({state:'hidden'});
+  await snapshot(page);
+  await button(page,'撤销').click();
+  await page.locator('.toast',{hasText:'已撤销'}).waitFor();
+  await snapshot(page,'再次授课');
+  await button(page,'重做').click();
+  await page.locator('.toast',{hasText:'已重做'}).waitFor();
+  await snapshot(page);
+  await connectPair(page);
+  await fillTeaching(add,'连线补充');
+  await save(add);
+  await badge.waitFor();
+  await snapshot(page,'连线补充');
+  assert.deepEqual(errors,[]);
+  console.log('PASS semantic editor: add, edit, undo, redo, export, reopen, remove, undo and link existing pair across two layers');
+} catch(error) {
+  if(page)await capture(page,'failure');
+  console.error(await page?.locator('body').innerText());
+  throw error;
+} finally {
+  await browser?.close();
+  if(server.listening)await new Promise(resolve=>server.close(resolve));
+  await rm(root,{recursive:true,force:true});
+}
