@@ -1,3 +1,5 @@
+import {semanticHits} from '../../authored-edge-semantics.js';
+import {SemanticBadges} from './SemanticBadges.js';
 import {Component, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Canvas, useFrame} from '@react-three/fiber';
@@ -242,6 +244,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const errorsRef=useRef<string[]>([]);
   const frameCountRef=useRef(0);
 
+  const [hoveredHub,setHoveredHub]=useState<string>();
   const [hoveredRenderId,setHoveredRenderId]=useState<string|null>(null);
   const [debugOpen,setDebugOpen]=useState<boolean>(()=>{
     if(typeof window==='undefined')return false;
@@ -494,7 +497,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           return !!node&&isHitFocusEligible(node.layerId,focusLayerId);
         });
       });
-      return {raw,focused};
+      return {raw,focused:semanticHits(focused,adapter.semanticGeometry)};
     };
     const relationHasFocusBranch=(relationId:string)=>{
       const adapter=adapterRef.current;
@@ -567,6 +570,17 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         if(!relationHits.focused.length){lastTap=null;return;}
       }
       if(!hitId&&hit.blocked){lastTap=null;return;}
+      // Authored hubs are keyed by view and display. Clicking the junction chooses that display
+      // even if a line from another layer projects to the same spot.
+      const semanticHub=hitId?adapterRef.current?.semanticGeometry?.displays.get(hitId):undefined;
+      if(semanticHub&&current.onSelectRelation&&!current.suppressDoubleSelectNavigation){
+        const segment=authoredEdgeRef.current?.pickGeometry().find(line=>semanticHub.segments.has(line.renderId));
+        if(segment){
+          current.onSelectRelation(segment.relationId,point.x/Math.max(1,container.clientWidth),
+            [{relationId:segment.relationId,renderId:segment.renderId,distanceSquared:0}]);
+          lastTap=hitId;return;
+        }
+      }
       const aggregate=hitId&&adapterRef.current?.projection.nodes.find(node=>node.renderId===hitId)?.kind==='aggregate';
       if(hitId&&!hitId.startsWith('relation-hub:')&&!aggregate){
         const entity=entityForRenderId(hitId,renderIdToEntityRef.current);
@@ -609,8 +623,20 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         onGestureState:kind=>{container.dataset.gesture=kind;},
       },
     });
+    const clearHub=()=>setHoveredHub(undefined);
+    const hoverHub=(event:PointerEvent)=>{
+      const geometry=adapterRef.current?.semanticGeometry;
+      if(!geometry||event.buttons||event.pointerType==='touch'||(event.target as Element).closest('[data-spatial-ui]'))return clearHub();
+      const rect=container.getBoundingClientRect();
+      const line=focusEdgesAt({x:event.clientX-rect.left,y:event.clientY-rect.top},propsRef.current.relationIds).focused[0];
+      setHoveredHub(line?geometry.bySegment.get(line.renderId)?.hub:undefined);
+    };
+    container.addEventListener('pointermove',hoverHub);
+    container.addEventListener('pointerleave',clearHub);
     gesturesRef.current=handle;
     return ()=>{
+      container.removeEventListener('pointermove',hoverHub);
+      container.removeEventListener('pointerleave',clearHub);
       probeRef.current=null;
       gesturesRef.current=null;
       handle.dispose();
@@ -1375,6 +1401,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
     {adapter.authoredLayers&&<AuthoredEdgeLabels fieldRef={authoredEdgeRef} camera={cameraInstance} screenPositions={screenPositionsRef} runtime={runtime}
       selectedNodeRenderIds={props.selectedNodeRenderIds} semanticZoom={props.semanticZoom}/>}
+
+    {adapter.semanticGeometry&&<SemanticBadges geometry={adapter.semanticGeometry} fieldRef={authoredEdgeRef}
+      runtime={runtime} camera={cameraInstance} screenPositions={screenPositionsRef}
+      focusLayerId={readingLayerId??props.focusLayerId} selectedRelationId={props.selectedRelationId}
+      hoveredHub={hoveredHub} onSelect={props.suppressDoubleSelectNavigation||props.placement?undefined:props.onSelectRelation}/>}
 
     {showCanvas&&<SpatialHud
       runtime={runtime}

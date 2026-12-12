@@ -111,6 +111,7 @@ export interface LabelRecord {
 
 export interface SpatialAdapterResult {
   authoredLayers?:boolean;
+  semanticGeometry?:import('../authored-edge-semantics.js').SemanticGeometry;
   authoredEdgeStyles?:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>;
   authoredNodeStyles?:ReadonlyMap<string,AuthoredCanvasNodeStyle>;
   recordLabel:(id:string)=>string|undefined;
@@ -341,7 +342,8 @@ export interface SpatialWorkspaceProps {
   readingContext?:ReadingContext;
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
-  roleName?:(relationId:string,role:string)=>string;
+  roleName?:(relationId:string,role:string,semanticId?:string)=>string;
+  relationTypeName?:(typeId:string)=>string;
   selectedId:string|null;
   level:string;
   semanticZoom:number;

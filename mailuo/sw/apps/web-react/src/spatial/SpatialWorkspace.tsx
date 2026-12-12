@@ -1,3 +1,4 @@
+import {semanticGeometry} from '../authored-edge-semantics.js';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {SpatialWorkspaceProps, FrameStats, QualityTier, SpatialHandle} from './contracts.js';
 import {buildSpatialAdapter} from './spatial-adapter.js';
@@ -61,7 +62,8 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       });
       if(result.authoredLayers){
         if(!authoredStyles?.value)throw Error('作者图层缺少可解析的关系样式');
-        result.authoredEdgeStyles=authoredStyles.value.styles;
+        result.semanticGeometry=semanticGeometry(result.projection.edges,authoredStyles.value.styles,props.relations,props.relationTypeName);
+        result.authoredEdgeStyles=result.semanticGeometry?.styles??authoredStyles.value.styles;
         result.authoredNodeStyles=props.authoredNodeStyles;
         if(props.authoredNodeStyles){
           const counts=new Map<string,number>();
@@ -88,7 +90,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       setAdapterError(String(error));
       return null;
     }
-  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,props.semanticZoom,authoredStyles,attempt]);
+  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,props.semanticZoom,props.relationTypeName,authoredStyles,attempt]);
 
 
   useEffect(()=>{
