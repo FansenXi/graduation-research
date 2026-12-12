@@ -1,5 +1,7 @@
 # 研究资料
 
+**2026-12-12 交互复验。** [分类阅读项目](案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj)只用于检验搜索、画布和阅读交互。空白项目中新连的牛顿与莱布尼茨，以及虚构项目中的书稿校订等内容均为操作样本，不作为史实或研究来源。见[复验记录](INTERACTION_ACCEPTANCE.md)。
+
 **2026-12-12 测试材料。** [多语义示例](evidence/semantic-editor/semantic-demo.mlproj)中的人物、关系和《来往书信汇编》为虚构测试数据。牛顿项目的重复关系只在集成测试的内存副本中生成。两者均不可作为史料引用。
 
 **2026-12-07 分层空间与镜头参考。** Three.js 的 [Object3D 局部／世界坐标转换](https://threejs.org/docs/pages/Object3D.html)、[Raycaster](https://threejs.org/docs/pages/Raycaster.html) 和[射线与平面求交](https://threejs.org/docs/pages/Ray.html)可用于稳定图层映射及鼠标定位。van Wijk 与 Nuij 的 [Smooth and Efficient Zooming and Panning](https://vanwijk.win.tue.nl/zoompan.pdf)及其 [D3 二维实现](https://d3js.org/d3-interpolate/zoom)提供连续平移与缩放的参考；它们本身不能替代三维跨层关系和真实界面验收。[实施方案](docs/分层空间阅读_实现与验收方案.md)

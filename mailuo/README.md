@@ -1,5 +1,9 @@
 # 脉络项目文档入口
 
+## 2026-12-12 桌面交互复验
+
+[五条路线、复验结果和回退](INTERACTION_ACCEPTANCE.md)记录了本地分支 `feature/interaction-acceptance` 的实际点击证据、已知限制和下一轮优先项。[验收脚本](sw/tests/browser/journeys/)从首页进入，覆盖探索、跨层阅读和编辑后重开。未切换正式运行版。
+
 ## 2026-12-12 多语义关系候选分支
 
 在 `feature/semantic-editor` 上，可通过 [使用与验证报告](SEMANTIC_EDITOR_REPORT.md) 查看示例、画布交互、迁移步骤及回退方法。[直接下载示例项目](evidence/semantic-editor/semantic-demo.mlproj)。本次开发没有切换正式运行版。
