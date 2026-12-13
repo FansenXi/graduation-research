@@ -137,8 +137,12 @@ export async function run(context){
     await selected(comets,52);
     await participants(await measure(comets,{compare:book}),comets,[halley]);
   });
-  await step('返回上一视点，直接恢复进入著作层前的哈雷',async()=>{
-    await button('返回上一视点').click();await selected(halley,52);
+  await step('向上读，先回到同层的《原理》初版',async()=>{
+    await button('向上读').click();await selected(edition,52);
+    await measure('回到初版',{compare:book});
+  });
+  await step('再向上读，恢复进入著作层前的哈雷',async()=>{
+    await button('向上读').click();await selected(halley,52);
     await measure('返回哈雷',{compare:departure});
   });
   await step('适配视图，四层仍展开且保留选择',async()=>{

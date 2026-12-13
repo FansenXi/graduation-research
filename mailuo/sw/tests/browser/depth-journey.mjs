@@ -101,7 +101,7 @@ await runReader(async({page,button,label,frames,step,marker,press,down,zoom,dir}
   }),edition);
   assert.ok(await button('向下读').isDisabled());
   assert.equal(frames.edition.points.find(p=>p.id===moon)?.name,'月球位置资料');
-  await record('return',()=>press('return','返回上一视点','回到停读前的哈雷'),halley,edition);
+  await record('return',()=>press('return','向上读','回到停读前的哈雷'),halley,edition);
   comparePositions(frames.halley,frames.return);
   const depth=k=>frames[k].camera.readingDepth;
   assert.equal(depth('return'),depth('halley'));

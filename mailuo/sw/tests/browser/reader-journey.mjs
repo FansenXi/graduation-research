@@ -173,14 +173,15 @@ async function explore({page,button,label,panel,frames,step,point,marker,press,d
   await label(otherBook).and(page.locator('[data-hovered="true"]')).waitFor();
   await step('other-book',['click','点选'+otherBook,adjacent.x,adjacent.y],
     ()=>page.mouse.click(adjacent.x,adjacent.y));
-  await press('back-halley','返回上一视点','换书后返回人物层');
+  await press('back-edition','向上读','先返回刚才选中的初版');
+  await press('back-halley','向上读','换书后返回人物层');
 
   await marker('white',white);
   await down('prism',prism);
   await down('newton',newton);
   await step('hover-step',['hover','悬停向下读，辨认默认去向','向下读'],()=>button('向下读').hover());
   await down('errata',errata);
-  await press('back-newton','返回上一视点','回到牛顿，找另一份光学材料');
+  await press('back-newton','向上读','回到牛顿，找另一份光学材料');
   await point('hover-optics',optics,true);
   await marker('optics',optics);
   const book=frames.optics.points.find(p=>p.selected&&p.title&&p.inside);
@@ -220,7 +221,7 @@ async function explore({page,button,label,panel,frames,step,point,marker,press,d
   // problems further down a route. No graph state is used to drive navigation.
   for(const [key,expected,path] of [
     ['gravity',gravity,[]],['printing',printing,[gravity]],['halley',halley,[gravity,printing]],
-    ['edition',edition,[gravity,printing,halley]],['other-book',otherBook,[]],['back-halley',halley,[gravity,printing]],
+    ['edition',edition,[gravity,printing,halley]],['other-book',otherBook,[]],['back-edition',edition,[gravity,printing,halley]],['back-halley',halley,[gravity,printing]],
     ['white',white,[]],['prism',prism,[white]],['newton',newton,[white,prism]],
     ['errata',errata,[white,prism,newton]],['back-newton',newton,[white,prism]],
     ['optics',optics,[white,prism,newton]],['comet',comet,[]],['sighting',sighting,[comet]],
@@ -254,6 +255,7 @@ async function explore({page,button,label,panel,frames,step,point,marker,press,d
   assert.ok(frames['hover-optics'].points.some(p=>p.name===optics&&p.style?.hovered==='true'));
   comparePositions(frames.overview,frames['overview-fit']);
   comparePositions(frames.edition,frames['other-book']);
+  comparePositions(frames.edition,frames['back-edition']);
   comparePositions(frames.halley,frames['back-halley']);
   comparePositions(frames.newton,frames['back-newton']);
   comparePositions(frames.observer,frames['close-details']);

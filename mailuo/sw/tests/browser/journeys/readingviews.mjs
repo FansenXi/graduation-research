@@ -40,11 +40,14 @@ export async function run({page,step,button,openProject}){
     assert.ok(await undo.isDisabled());
     assert.equal(await selected.isVisible(),false);
     assert.equal(await main.locator('.spatial-label[data-selected="true"]').count(),0);
-    await button('返回上一视点').waitFor();
+    await page.getByRole('button',{name:'逐层展开',pressed:true,exact:true}).waitFor();
+    assert.ok(await button('向上读').isEnabled());
+    assert.ok((await button('向上读').getAttribute('title')).includes(gravity));
+    assert.equal(await button('返回上一视点').count(),0);
   }
   await step('换到没有引力记录的视图，仍在预览且不误选其他记录',switchWithoutRecord);
-  await step('返回上一视点，恢复全图与引力记录',async()=>{
-    await button('返回上一视点').click();
+  await step('向上读，恢复全图与引力记录',async()=>{
+    await button('向上读').click();
     await count(52);
     assert.equal(await view.inputValue(),first);
     await page.getByRole('button',{name:'全图',pressed:true,exact:true}).waitFor();

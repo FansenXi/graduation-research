@@ -84,7 +84,10 @@ export async function run(context){
     await fullTitle(comets,'selected');
     assert.equal(await button('前往 人物 · '+newton,people).count(),0);
   });
-  await step('返回上一视点，直接回到哈雷的出发镜头',async()=>{
+  await step('返回上一视点，先回到刚读过的初版',async()=>{
+    await button('返回上一视点').click();await subject(edition);
+  });
+  await step('再次返回，回到哈雷的出发镜头',async()=>{
     await button('返回上一视点').click();await returned();
   });
   await step('从哈雷上溯到印刷决定',async()=>{

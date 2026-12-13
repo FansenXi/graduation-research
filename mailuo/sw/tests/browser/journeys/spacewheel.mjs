@@ -9,7 +9,7 @@ export async function checkWheel(context,mode){
   const {page,step,button,openProject}=context;
   const {main,heading,selected,count,center,click}=readingMap(context);
   const edition='《原理》1687 初版',comets='《彗星概要》1705';
-  const back=button('返回上一视点');
+  const back=button(mode==='逐层展开'?'向上读':'返回上一视点');
   const zoom=async()=>Number(await page.getByLabel('相机距离',{exact:true}).inputValue());
   async function wheel(from,to,delta){
     await page.mouse.move(...await center(from));
@@ -35,7 +35,7 @@ export async function checkWheel(context,mode){
     await page.mouse.wheel(0,-65);
     await selected(gravity,52);
     assert.ok(await zoom()<original,'轻滚应拉近镜头');
-    assert.ok(!await back.isVisible());
+    assert.ok(mode==='逐层展开'?await back.isDisabled():!await back.isVisible());
   });
   await step('继续向里滚到相邻小事件',()=>wheel(gravity,printing,-110));
   await step('从印刷决定沿层序滚到哈雷',()=>wheel(printing,halley,-110));
@@ -63,5 +63,5 @@ export async function checkWheel(context,mode){
     await click(comets,52);
     await main.getByText(halley,{exact:true}).first().waitFor();
   });
-  await step('从彗星概要向外滚，沿本书关联上溯哈雷',()=>wheel(comets,halley,110));
+  await step('从彗星概要向外滚，回到刚才选中的哈雷',()=>wheel(comets,halley,110));
 }
