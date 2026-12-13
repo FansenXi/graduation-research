@@ -67,6 +67,7 @@ import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-
 import {CanvasNodeNameEditor} from './CanvasNodeNameEditor';
 import {LayerCopyPanel} from './LayerCopyPanel';
 import {RecordFusionPanel} from './RecordFusionPanel';
+import {fusionRecordTypes,fusionRole} from './fusion-comparison';
 import {similarRecordNames} from './record-similarity';
 import {decodeWorkspaceV3} from '../../../packages/package-io/src/index.js';
 import {readRecordSeparation} from '../../../packages/workspace-commands/src/record-separation.js';
@@ -268,7 +269,7 @@ function App(){
   const [workspace,setWorkspace]=useState<Workspace|null>(null),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(.62),[mode,setMode]=useState<Mode>('explore');
   const selectedRecordRef=useRef(selected);selectedRecordRef.current=selected;
   const [canvasSelection,setCanvasSelection]=useState<CanvasSelectionItem[]>([]);
-  const [fusionSelection,setFusionSelection]=useState<{session:string;viewId:string;revision:number;items:CanvasSelectionItem[];view:ViewDefinition;nodes:[AuthoredViewNodeDisplay,AuthoredViewNodeDisplay];records:[RecordEntity,RecordEntity];snapshot:GraphSnapshot;types:TypeDefinition[];recordNames:Map<string,string>;sourceNames:Map<string,string>;relationNames:Map<string,string>;roleNames:Map<string,string>;viewNames:Map<string,string>;appearances:Map<string,{shape?:string;fill?:string;stroke?:string}>;separated:boolean;references:typeof fieldReferences}>();
+  const [fusionSelection,setFusionSelection]=useState<{session:string;viewId:string;revision:number;items:CanvasSelectionItem[];view:ViewDefinition;nodes:[AuthoredViewNodeDisplay,AuthoredViewNodeDisplay];records:[RecordEntity,RecordEntity];snapshot:GraphSnapshot;types:TypeDefinition[];relationTypes:RelationTypeDefinition[];labelField:string;recordNames:Map<string,string>;sourceNames:Map<string,string>;relationNames:Map<string,string>;roleNames:Map<string,string>;viewNames:Map<string,string>;appearances:Map<string,{shape?:string;fill?:string;stroke?:string}>;separated:boolean;references:typeof fieldReferences}>();
   const [fusionDraftDirty,setFusionDraftDirty]=useState(false);
   const [searchPicked,setSearchPicked]=useState<string[]>([]);
   const [batchFieldKeys,setBatchFieldKeys]=useState<string[]>([]),[batchFieldRaw,setBatchFieldRaw]=useState('');
@@ -4270,7 +4271,24 @@ function App(){
     const prepared=buildAuthoredCanvasNodeStyles(current.view,graph,current.editor.schema.toJSON(),{recordName:id=>recordNames.get(id)??'未命名对象',sourceName:id=>sourceNames.get(id)??'找不到来源'});
     const appearances=new Map(items.map(item=>{const style=item.renderId&&prepared?.styles.get(item.renderId);return [item.nodeDisplayId!,style?{shape:style.shape,fill:style.fill,stroke:style.stroke}:{}];}));
     let separated=false;try{separated=(readRecordSeparation((current.exchangeState?.raw as Record<string,unknown>|undefined)?.mailuoRecordSeparation,new Set(current.editor.snapshot.records.keys()))??[]).some(pair=>pair.includes(items[0]!.recordId)&&pair.includes(items[1]!.recordId));}catch{setNotice('项目中的对象区分决定无法读取。');return false;}
-    setFusionSelection({session,viewId,revision:revisionClock.current,items:structuredClone(items),view:structuredClone(current.view),nodes:structuredClone(nodes) as [AuthoredViewNodeDisplay,AuthoredViewNodeDisplay],records:structuredClone(records) as [RecordEntity,RecordEntity],snapshot:structuredClone(graph),types:liveTypes.map(type=>({...type,fields:type.fields.map(field=>{const label=field.label?.trim()||'未命名字段',same=type.fields.filter(item=>(item.label?.trim()||'未命名字段')===label);return {...field,label:same.length>1?`${label}（同名字段第 ${same.findIndex(item=>item.id===field.id)+1} 项）`:label};})})),recordNames,sourceNames,relationNames:new Map([...graph.relations.values()].map(relation=>[relation.id,typeof relation.fields.alias==='string'?relation.fields.alias:current.editor.schema.getRelationType(relation.typeId)?.label??'未命名关系'])),roleNames:new Map([...graph.relations.values()].flatMap(relation=>{const roles=current.editor.schema.getRelationType(relation.typeId)?.roles??{};return Object.keys(relation.roles).map((role,index)=>[JSON.stringify([relation.id,role]),roles[role]?.label?.trim()||`未命名角色（第 ${index+1} 项）`]);})),viewNames:new Map(current.viewEditors.map(editor=>[editor.view.id,typeof editor.view.label==='string'?editor.view.label:'未命名视图'])),appearances,separated,references:refs});
+    // The two candidates get distinct markers and their own layer and type in the comparison.
+    // Keep the longer, disambiguated reference labels for all other participants.
+    for(const record of records)if(record)recordNames.set(record.id,getName(record,current.presentation));
+    const labelField=current.presentation.fieldRoles.label;
+    setFusionSelection({
+      session,viewId,revision:revisionClock.current,items:structuredClone(items),view:structuredClone(current.view),
+      nodes:structuredClone(nodes) as [AuthoredViewNodeDisplay,AuthoredViewNodeDisplay],
+      records:structuredClone(records) as [RecordEntity,RecordEntity],snapshot:structuredClone(graph),
+      types:fusionRecordTypes(liveTypes,labelField),relationTypes:current.editor.schema.toJSON().relationTypes,labelField,
+      recordNames,sourceNames,
+      relationNames:new Map([...graph.relations.values()].map(relation=>[relation.id,typeof relation.fields.alias==='string'?relation.fields.alias:current.editor.schema.getRelationType(relation.typeId)?.label??'未命名关系'])),
+      roleNames:new Map([...graph.relations.values()].flatMap(relation=>{
+        const roles=current.editor.schema.getRelationType(relation.typeId)?.roles??{};
+        return Object.keys(relation.roles).map(role=>[JSON.stringify([relation.id,role]),fusionRole(role,roles[role]?.label)]);
+      })),
+      viewNames:new Map(current.viewEditors.map(editor=>[editor.view.id,typeof editor.view.label==='string'?editor.view.label:'未命名视图'])),
+      appearances,separated,references:refs
+    });
     return true;
   }
   async function chooseSimilarDisplay(node:AuthoredViewNodeDisplay){
@@ -5396,6 +5414,7 @@ function App(){
     {fusionSelection&&(()=>{
       const stillCurrent=()=>fusionSelection.session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===fusionSelection.viewId&&revisionClock.current===fusionSelection.revision&&sameValue(canvasSelectionRef.current,fusionSelection.items);
       return <RecordFusionPanel key={JSON.stringify([fusionSelection.session,fusionSelection.viewId,fusionSelection.items])} stale={!stillCurrent()} separated={fusionSelection.separated} revision={fusionSelection.revision} view={fusionSelection.view} nodes={fusionSelection.nodes} records={fusionSelection.records} types={fusionSelection.types} snapshot={fusionSelection.snapshot} appearances={fusionSelection.appearances}
+        relationTypes={fusionSelection.relationTypes} labelField={fusionSelection.labelField}
         recordName={id=>fusionSelection.recordNames.get(id)??'未命名对象'} sourceName={id=>fusionSelection.sourceNames.get(id)??`找不到来源（${id}）`} relationName={id=>fusionSelection.relationNames.get(id)??'找不到关系'} roleName={(id,role)=>fusionSelection.roleNames.get(JSON.stringify([id,role]))??'未命名角色'} viewName={id=>fusionSelection.viewNames.get(id)??'未命名视图'}
         renderField={(field,value,onChange)=><FieldInput field={field} value={value} onChange={onChange} references={field.dataType==='source-reference-list'?fusionSelection.references['source-reference']:field.dataType==='source-reference'||field.dataType==='record-reference'?fusionSelection.references[field.dataType]:undefined}/>} parse={parseFieldValue}
         onPreview={async operation=>{await liveQueue.current;if(!stillCurrent()||hasContextRestoreDraft(fusionSelection.session))throw Error('项目、选择或输入已变化，请重新选择。');const result=await projectService.previewFusion(operation);if(!stillCurrent())throw Error('选择已变化，请重新选择。');return result;}}

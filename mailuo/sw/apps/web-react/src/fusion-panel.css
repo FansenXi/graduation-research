@@ -1,0 +1,135 @@
+/* Show both identities in one row, and keep the decision buttons visible even for long records. */
+.workbench > .inspector.fusion-panel {
+  width:min(406px,calc(100vw - var(--properties) - 24px));
+  overflow:hidden;
+  gap:0;
+  padding:0;
+  font-size:var(--ml-font);
+  line-height:1.55;
+  overflow-wrap:anywhere;
+}
+.workbench:has(> .properties-dock[hidden]) > .inspector.fusion-panel {
+  width:min(406px,calc(100vw - 24px));
+}
+.fusion-panel .inspector-title {
+  flex:none;
+  padding:10px 14px;
+  font-size:13px;
+}
+.fusion-panel .inspector-title span {
+  margin-left:10px;
+  color:var(--ml-text-muted);
+  font-size:12px;
+  font-weight:400;
+}
+.fusion-panel .fusion-preview {
+  padding:0;
+  border:0;
+  background:transparent;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+}
+.fusion-panel .fusion-scroll {
+  flex:auto;
+  min-height:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  margin:0;
+  padding:12px 14px;
+}
+.fusion-panel strong, .fusion-panel h3, .fusion-panel h4 {color:var(--ml-text);}
+.fusion-panel .fusion-pair, .fusion-panel .fusion-target {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+}
+.fusion-pair section {
+  border-left:2px solid var(--ml-line-strong);
+  padding:5px 8px;
+  font-variant-numeric:tabular-nums;
+}
+.fusion-pair [data-keep="true"] {
+  border-left-color:var(--ml-accent);
+  background:var(--ml-accent-bg);
+}
+.fusion-pair h3 {
+  display:flex;
+  gap:8px;
+  align-items:baseline;
+  margin-bottom:4px;
+  font-size:14px;
+}
+.fusion-pair h3 b {color:var(--ml-accent);font-size:12px;}
+.fusion-panel .fusion-target {margin-top:12px;}
+.fusion-panel .fusion-target .field, .fusion-panel .fusion-mapping .field {font-size:12px;}
+.fusion-panel .fusion-mapping .field {margin-top:8px;}
+.fusion-panel .fusion-mapping span {font-size:12px;}
+.fusion-panel .fusion-field, .fusion-panel .fusion-mapping {margin-top:14px;}
+.fusion-panel legend {font-size:12px;color:var(--ml-text);font-weight:600;}
+.fusion-panel .fusion-choice {
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  cursor:pointer;
+  padding:3px 0;
+}
+.fusion-panel .fusion-choice input {align-self:flex-start;margin-top:3px;}
+.fusion-panel .fusion-choice strong {font-weight:500;}
+.fusion-panel .fusion-choice:has(:checked) {color:var(--ml-accent);}
+.fusion-panel .fusion-field[data-unresolved] [role="status"] {color:var(--ml-accent);}
+.fusion-panel .fusion-options, .fusion-panel .fusion-links {
+  border-top:1px solid var(--ml-line-strong);
+  margin-top:12px;
+}
+.fusion-panel summary {padding:8px 0 4px;color:var(--ml-text);font-weight:600;font-size:12px;}
+.fusion-panel summary::before {display:inline-block;width:15px;content:'▸';color:var(--ml-accent);}
+.fusion-panel details[open]>summary::before {content:'▾';}
+.fusion-panel .fusion-setting {
+  display:grid;
+  grid-template-columns:106px minmax(0,1fr);
+  align-items:center;
+  margin-top:5px;
+}
+.fusion-panel .fusion-link+.fusion-link {border-top:1px solid var(--ml-line);}
+.fusion-panel .fusion-link section {
+  display:grid;
+  grid-template-columns:minmax(60px, min-content) minmax(0,1fr);
+  align-items:baseline;
+  gap:10px;
+  padding:6px 0;
+}
+.fusion-panel .fusion-link h4 {font-weight:500;color:var(--ml-accent);}
+.fusion-panel .fusion-role {display:inline-block;margin-right:9px;}
+.fusion-panel .fusion-role strong {font-weight:500;}
+.fusion-panel .fusion-result {
+  padding:10px 12px;
+  background:var(--ml-accent-bg);
+  border-left:2px solid var(--ml-accent);
+}
+.fusion-panel .fusion-result h3 {font-size:16px;margin:3px 0 7px;}
+.fusion-panel .fusion-result span {color:var(--ml-accent);}
+.fusion-panel .fusion-impact, .fusion-panel .fusion-scroll>p, .fusion-panel .fusion-scroll>.field {margin-top:8px;}
+.fusion-panel .fusion-impact span {color:var(--ml-text-muted);}
+.fusion-panel [role="alert"], .fusion-panel .fusion-removed {color:var(--ml-danger);}
+.fusion-panel>[role="alert"] {padding:8px 14px 0;}
+.fusion-panel .fusion-actions {
+  display:flex;
+  flex:none;
+  justify-content:space-between;
+  padding:10px 14px;
+  border-top:1px solid var(--ml-line-strong);
+}
+.fusion-panel .fusion-actions button {min-height:30px;padding-inline:14px;}
+.fusion-panel .fusion-actions button.primary {background:var(--ml-accent);color:var(--ml-bg);}
+.fusion-panel .fusion-actions button.primary:hover:not(:disabled) {background:var(--ml-text);}
+
+.fusion-panel .fusion-positions {
+  float:right;
+  width:32%;
+  margin:2px 0 6px 8px;
+  background:var(--ml-panel);
+  border-radius:var(--ml-radius);
+  color:var(--ml-text-muted);
+}
+.fusion-panel .fusion-result {display:flow-root;}
