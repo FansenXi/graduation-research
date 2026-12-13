@@ -67,17 +67,29 @@ async function sequence(root){
   if(!numbers.length||numbers.some((value,index)=>value!==index))throw Error('missing history store generation');
   return numbers.at(-1);
 }
-// Stores are opened per request. Reuse only one verified generation, and
-// only after checking the directory and reading every byte again. All v1
-// upgrades still run through the migration and publication path below.
+// All store handles share at most one private, verified generation. A new
+// read checks the directory and hashes every byte from disk again. Retaining
+// the raw UTF-8 buffer alongside the serialized history would double its cost.
 const maxCachedBytes=32*1024*1024;
 let latestVerified;
+function remember(root,bytes,record,inspection){
+  latestVerified=record.version===VERSION&&bytes.length<=maxCachedBytes
+    ?{root,sha256:digest(bytes),record,inspection}:undefined;
+}
+// Inspection is deeply frozen. Only metadata crosses the mutable boundary,
+// and the potentially large immutable serialized string can be shared.
+function detachedRecord(record){
+  return {...clone({...record,serialized:null}),serialized:record.serialized};
+}
+function detachedPublication(input){
+  const captured={...input};
+  if(typeof captured.nextSerialized!=='string')throw Error('invalid history publication request');
+  return {...clone({...captured,nextSerialized:null}),nextSerialized:captured.nextSerialized};
+}
 async function readLatest(root){
   const number=await sequence(root),bytes=await readFile(join(root,filename(number)));
-  if(latestVerified?.root===root&&latestVerified.record.sequence===number&&latestVerified.bytes.equals(bytes)){
-    // inspection is deeply frozen. Never expose the cached mutable metadata.
-    return {record:clone(latestVerified.record),inspection:latestVerified.inspection};
-  }
+  if(latestVerified?.root===root&&latestVerified.record.sequence===number&&latestVerified.sha256===digest(bytes))
+    return latestVerified;
   let text;try{text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)}catch{throw Error('history store is not valid UTF-8')}
   const record=parseExactJson(text,'node history generation');
   if(!object(record)||record.format!==FORMAT||![1,VERSION].includes(record.version)||record.sequence!==number||!nonempty(record.workspaceId)||!nonempty(record.documentId)||
@@ -138,13 +150,17 @@ async function readLatest(root){
   }
   if(inspection.workspaceId!==record.workspaceId||inspection.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>inspection.revision)||
     inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
-  if(record.version===VERSION&&bytes.length<=maxCachedBytes)
-    latestVerified={root,bytes,record:clone(record),inspection};
+  remember(root,bytes,record,inspection);
   return {record,inspection};
 }
-async function append(root,record){
-  const warning=await publishNewFile(join(root,filename(record.sequence)),JSON.stringify(record)+'\n');
+async function append(root,record,inspection){
+  const bytes=Buffer.from(JSON.stringify(record)+'\n');
+  const warning=await publishNewFile(join(root,filename(record.sequence)),bytes);
   if(warning)console.error(warning);
+  // Only a successfully published, verified transition may prime the next
+  // read. Older envelopes must still pass through genesis migration above.
+  if(inspection&&record.serialized.startsWith('{"format":"mailuo-workspace-history-session","version":2,'))
+    remember(root,bytes,record,inspection);
 }
 function sameError(error,code){return error?.code===code||error?.cause?.code===code;}
 
@@ -172,7 +188,8 @@ export function createNodeWorkspaceHistoryStore(directory){
       const {record}=await readLatest(root);return checkpointReader(record)(workspaceId,checkpointId);
     },
     async compareAndSwap(input){
-      const saved=clone(input);
+      // Do not re-encode the successor just to capture an immutable string.
+      const saved=detachedPublication(input);
       if(!safe(saved.expectedRevision)||typeof saved.expectedDigest!=='string'||!/^[a-f0-9]{64}$/.test(saved.expectedDigest)||
         typeof saved.nextSerialized!=='string'||saved.request?.workspaceId!==saved.workspaceId||saved.request?.requestId!==saved.requestId||
         saved.request?.expectedRevision!==saved.expectedRevision||await digestHistoryRequest(saved.request)!==saved.requestDigest)
@@ -199,11 +216,15 @@ export function createNodeWorkspaceHistoryStore(directory){
         const next={...migrateMetadata(record),sequence:record.sequence+1,serialized:saved.nextSerialized,
           ...(saved.external?{externalReceipts:[...(record.externalReceipts??[]),{...saved.external,committedRevision:checked.next.revision}]}:{})};
         if(!safe(next.sequence))throw Error('history generation limit reached');
-        try{await append(root,next);return {status:'committed',committedRevision:checked.next.revision,currentSerialized:saved.nextSerialized}}
+        // Unknown extensions on external requests may change shape in JSON.
+        // Preserve them on disk and have the next read validate their encoding.
+        const knownReceipt=!saved.external||Object.keys(saved.external).every(key=>key==='requestId'||key==='digest');
+        const verified=knownReceipt&&checked.next.workspace.id===next.documentId?checked.next:undefined;
+        try{await append(root,next,verified);return {status:'committed',committedRevision:checked.next.revision,currentSerialized:saved.nextSerialized}}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },
-    async inspect(){const {record,inspection}=await readLatest(root);return {record,inspection}},
+    async inspect(){const {record,inspection}=await readLatest(root);return {record:detachedRecord(record),inspection}},
     async checkpoint({expectedRevision,requestId,name}){
       if(!safe(expectedRevision)||!nonempty(requestId))throw Error('invalid checkpoint request');
       checkpointName(name);
@@ -221,7 +242,7 @@ export function createNodeWorkspaceHistoryStore(directory){
         const migrated=migrateMetadata(record),next={...migrated,sequence:record.sequence+1,checkpoints:[...migrated.checkpoints,checkpoint],
           metadataReceipts:[...record.metadataReceipts,{kind:'checkpoint',requestId,digest:requestDigest,checkpointId:id,revision:inspection.revision}]};
         if(!safe(next.sequence))throw Error('history generation limit reached');
-        try{await append(root,next);return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest,createdAt:checkpoint.createdAt},revision:inspection.revision,replayed:false}}
+        try{await append(root,next,inspection);return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest,createdAt:checkpoint.createdAt},revision:inspection.revision,replayed:false}}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },
