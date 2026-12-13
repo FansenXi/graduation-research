@@ -14,7 +14,7 @@ import {showWorkspaceStart,materializeWorkspace,selectWorkspaceView,type Workspa
 import {readingViews,otherLocations,readingLayerLabel} from './reading-views';
 import {ReadingHistoryEntry} from './ReadingHistoryEntry';
 import {ReadingLocations} from './ReadingLocations';
-import {ReadingStep,ReadingViewIcon} from './ReadingToolbar';
+import {ReadingStep,ReadingAngles} from './ReadingToolbar';
 import {WorkspaceStart} from './WorkspaceStart';
 import type {ProjectPickerHandle} from './project-file-adapter';
 import {legacyPresentation,resolveRecordLabel,type PresentationConfig} from './presentation';
@@ -4642,10 +4642,7 @@ function App(){
           disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}
           onClick={()=>changeMode('explore',false,()=>setPreviewMode(true,'all'))}>全图</button>}
         {previewReadingPlan&&<div className="canvas-mode-tools" role="group" aria-label="阅读范围">
-          {hasReadingStack(authoredConfig)&&<>
-            <button type="button" aria-pressed={previewReadingPlan.scope==='pyramid'} onClick={()=>chooseReadingScope('pyramid')}>逐层展开</button>
-            <button type="button" aria-pressed={previewReadingPlan.scope==='overhead'} onClick={()=>chooseReadingScope('overhead')}><ReadingViewIcon/>俯视</button>
-          </>}
+          {hasReadingStack(authoredConfig)&&<ReadingAngles scope={previewReadingPlan.scope} onChange={chooseReadingScope}/>}
           <button type="button" aria-pressed={previewReadingPlan.scope==='space'} title="按作者位置阅读" onClick={()=>chooseReadingScope('space')}>空间</button>
           <button type="button" aria-pressed={previewReadingPlan.scope==='focus'} title="只看当前对象与直接关联" onClick={()=>chooseReadingScope('focus')}>聚焦</button>
           <button type="button" aria-pressed={previewReadingPlan.scope==='all'} title="分层总览" onClick={()=>chooseReadingScope('all')}>全图</button>
