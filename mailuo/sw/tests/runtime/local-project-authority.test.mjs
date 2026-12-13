@@ -763,3 +763,45 @@ test('schema migration without dropping fields is planned by the authority',asyn
   assert.equal(result.workspace.records.find(item=>item.id==='person:a').fields.name,sample.workspace.records.find(item=>item.id==='person:a').fields.name);
   const undo=await authority.commit(opened.sessionId,opened.clientId,{expectedRevision:1,requestId:randomUUID(),action:{kind:'undo'}});assert.deepEqual(undo.workspace,sample.workspace);
 });
+
+test('new manual layers keep their own plane while older manual layers freeze the pre-click transform',async()=>{
+  const {defaultSpatialConfig,prepareAuthoredSpatial,composePreparedAuthoredSpatial}=await import('../../dist/spatial-engine/src/index.js');
+  const {decodeWorkspaceV3}=await import('../../dist/package-io/src/index.js');
+  const sample=await fixture(),view=sample.workspace.views[0],config=view.authoredDisplay;
+  view.spatial={...defaultSpatialConfig(),unitScale:.035};
+  const existing=config.layers[0];
+  existing.mailuoLayoutMode='manual';
+  config.nodeDisplays.filter(n=>n.layerId===existing.id).forEach((n,i)=>{
+    n.position={x:50+100*i,y:50};n.fixed=true;
+  });
+  const authority=new LocalProjectAuthority(await mkdtemp(join(tmpdir(),'mailuo-placement-')));
+  const {sessionId,clientId}=await authority.open(await encodeProject(await replaceProjectWorkspace(await decodeProject(sample.bytes),encoder.encode(JSON.stringify(sample.workspace)))));
+  async function draw(w){
+    const {views,editor}=await decodeWorkspaceV3(JSON.stringify(w));
+    const prepared=await prepareAuthoredSpatial({view:views[0],snapshot:editor.snapshot,schema:editor.schema.toJSON()});
+    const scene=composePreparedAuthoredSpatial(prepared,{useAuthoredLayerDepth:true,useAuthoredLayerSpace:true});
+    return new Map(scene.projection.nodes.filter(n=>n.kind==='record').map(n=>[n.nodeDisplayId,n.position]));
+  }
+  const intent={viewId:view.id,action:{type:'add-layer',name:'手动绘制',id:'manual',autoLayout:false}},requestId=randomUUID();
+  const preview=await authority.previewLayerAction(sessionId,clientId,{expectedRevision:0,requestId,intent});
+  const created=await authority.commitLayerAction(sessionId,clientId,{expectedRevision:0,requestId,intent:preview.intent,previewId:preview.previewId});
+  const space=created.workspace.views[0].authoredDisplay.layers.at(-1).mailuoLayerSpace;
+  assert.deepEqual(space,{format:'mailuo-authored-layer-space',version:1,originX:0,originY:0,scale:.035});
+  async function place(layerId,x,expectedRevision){
+    const requestId=randomUUID(),intent={viewId:view.id,input:{target:{kind:'existing',layerId,visible:true},position:{x,y:40},name:'附图'+x}};
+    const plan=await authority.previewCanvasNode(sessionId,clientId,{requestId,intent,expectedRevision});
+    const {workspace}=await authority.commitCanvasNode(sessionId,clientId,{expectedRevision,requestId,previewId:plan.previewId,intent:plan.intent});
+    return {workspace,id:plan.displayId};
+  }
+  const before=await draw(created.workspace);
+  const old=await place(existing.id,2100,1);
+  const locked=await draw(old.workspace);
+  for(const [id,position] of before)assert.deepEqual(locked.get(id),position);
+  const first=await place('manual',-300,2),last=await place('manual',900,3);
+  const after=await draw(last.workspace);
+  assert.deepEqual(after.get(first.id).slice(0,2),[-300*.035,-40*.035]);
+  assert.deepEqual(after.get(last.id).slice(0,2),[900*.035,-40*.035]);
+  for(const [id,position] of locked)assert.deepEqual(after.get(id),position);
+  const reopened=await authority.open((await authority.export(sessionId,clientId,4)).bytes);
+  assert.deepEqual(await draw(reopened.workspace),after);
+});
