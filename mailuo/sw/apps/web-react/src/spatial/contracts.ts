@@ -173,6 +173,7 @@ export interface ReadingContext {
   /** Direct lower targets also reachable from a concrete display on this route. */
   relatedRenderIds?:ReadonlySet<string>;
   nextRenderId?:string;
+  /** In-view marker for the last reading stop, independent of authored links. */
   upRenderId?:string;
   localRenderIds?:ReadonlySet<string>;
   layerId:string;

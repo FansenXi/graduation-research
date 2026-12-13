@@ -22,7 +22,7 @@ export function ReadingAngles({scope,onChange}:{
   </div>;
 }
 
-type StepDestination={renderId:string;label:string;prefix:string};
+type StepDestination={renderId?:string;label:string;prefix:string};
 
 export function ReadingStep({direction,destination,disabled,onHighlight,onTravel}:{
   direction:'enter'|'exit';

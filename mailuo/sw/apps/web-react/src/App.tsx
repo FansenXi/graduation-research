@@ -60,7 +60,6 @@ import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas'
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
 import {SPACE_ZOOM_THRESHOLD} from './spatial/interaction/space-zoom';
 import {advanceLayerReading,focusReadingBand,layerReadingBand,canUseLayerNavigation,type LayerWorkspaceMode} from './layer-input-mode';
-import {isReciprocalReturn} from './wheel-route';
 import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
 import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerList';
@@ -85,7 +84,7 @@ import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,ty
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
-import {adjacentRoute,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope,type PreviewReadingPlan} from './preview-reading';
+import {nextReadingRoute,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope,type PreviewReadingPlan} from './preview-reading';
 import {withReadingTrail} from './preview-trail';
 import {isSubmitEnter} from './keyboard-submit';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,DisplayPick,ReadingContext,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
@@ -122,7 +121,7 @@ type VisitFrame={
   searchPicked:string[];camera:LayerCamera;wholeEditingLayerId?:string;
   revealedLayerId?:string;sourceDisplayId?:string;dock?:ReadingDock;focusContextRenderIds?:ReadonlySet<string>;
 };
-// Only an authored route may draw a predecessor or trigger a reciprocal wheel return.
+// Only authored travel draws a route. Every change of reading occurrence can be retraced.
 type LayerVisit=VisitFrame&(
   {kind:'route';direction:'enter'|'exit';landingDisplayId:string}|{kind:'lookup'|'inspect'}
 );
@@ -237,12 +236,12 @@ function FieldInput({field,value,onChange,references,idPrefix,onFocus,onBlur,onC
     :<input id={id} type={field.dataType==='number'&&!batch?'number':'text'} inputMode={field.dataType==='number'&&batch?'decimal':undefined} value={value} onFocus={onFocus} onBlur={onBlur} onCompositionStart={onCompositionStart} onCompositionEnd={e=>onCompositionEnd?.(e.currentTarget.value)} onChange={e=>onChange(e.target.value)} placeholder={mixed?'多个值':['array','object','quantity','date-range'].includes(field.dataType)?'JSON 格式':''}/>}
   </label>;
 }
-function ReadingHistory({count,children}:{count:number;children:ReactNode}){
+function ReadingHistory({count,children}:{count:number;children:()=>ReactNode}){
   const [open,setOpen]=useState(false);
   const menu=useDismissiblePopup<HTMLDetailsElement>(open,()=>setOpen(false));
   return <details ref={menu} open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary>足迹 {count}</summary>
-    <div>{children}</div>
+    <div>{open&&children()}</div>
   </details>;
 }
 function App(){
@@ -441,7 +440,7 @@ function App(){
   const layerSelectionCache=useRef(new Map<string,{recordId:string;renderId?:string;selection:CanvasSelectionItem[];searchPicked:string[]}>());
   const skipAuthoringFocus=useRef(false);
   const pendingAuthoringLayerFocus=useRef<PendingAuthoringLayerFocus|undefined>(undefined);
-  const pendingLayerFocus=useRef<{viewScope:string;layerId:string;sourceLayerId?:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number;anchor?:{x:number;y:number};restoreCamera?:LayerCamera}|undefined>(undefined);
+  const pendingLayerFocus=useRef<{viewScope:string;layerId:string;sourceLayerId?:string;nodeDisplayId:string;direction:'enter'|'exit';zoom?:number;anchor?:{x:number;y:number}}|undefined>(undefined);
   const pendingLayerReturn=useRef<Pick<VisitFrame,'viewScope'|'camera'>|undefined>(undefined);
   const latestNodeDisplay=useRef<string|undefined>(undefined);
   // The file reader starts with the whole canvas. An author preview inherits
@@ -1308,11 +1307,15 @@ function App(){
     return authoredReadingRoutes({config:authoredConfig,viewId:ws.view.id,nodeDisplayId,graph:wsSnapshot,
       schema:ws.editor.schema,allowIncompleteRelations:true});
   },[authoredConfig,ws,wsSnapshot,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId]);
+  const previousLayerVisit=layerVisits.at(-1);
+  // The label can name a visit in another view. Only a marker from this
+  // view is eligible to steer this canvas during an outward wheel gesture.
+  const returnDisplayId=previousLayerVisit?.viewScope===viewScopeId?previousLayerVisit?.sourceDisplayId:undefined;
   const previewReadingPlan=useMemo(()=>authoredConfig&&layerWorkspaceMode==='preview'?planPreviewReading({config:authoredConfig,viewId:ws?.view.id??'',
-    routes:readingRoutes,scope:previewReading?.scope,
+    routes:readingRoutes,scope:previewReading?.scope,returnDisplayId,
     selectedDisplayId:previewReading&&previewReading.viewScope===viewScopeId?(pendingReadingFocus?.nodeDisplayId??readingSelectedDisplay?.id):undefined,
     enteredLayerId:previewReading&&previewReading.viewScope===viewScopeId?(pendingReadingFocus?.layerId??previewReading.layerId):undefined}):undefined,
-    [authoredConfig,ws?.view.id,previewReading,layerWorkspaceMode,viewScopeId,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId,pendingReadingFocus?.layerId,readingRoutes]);
+    [authoredConfig,ws?.view.id,previewReading,layerWorkspaceMode,viewScopeId,readingSelectedDisplay?.id,pendingReadingFocus?.nodeDisplayId,pendingReadingFocus?.layerId,readingRoutes,returnDisplayId]);
   const editAttention=useMemo(()=>{
     if(layerWorkspaceMode!=='edit'||!authoredConfig||!ws||!readingSelectedDisplay||selectedRelationId||
       canvasSelection.length!==1||canvasLinkMode||canvasMoveMode||canvasCreateMode)return;
@@ -2654,7 +2657,6 @@ function App(){
     const prefix=`${item.direction==='enter'?'进入':'缩回到'} ${item.layer.name} · `;
     return {...item,id:JSON.stringify([item.node.id,item.direction]),renderId:nodeDisplayRenderId(ws!.view.id,item.node.id),prefix,label:prefix+name};
   }));
-  const previousLayerVisit=layerVisits.at(-1);
   const showLayerReturn=!!previousLayerVisit&&!reveal&&
     (previousLayerVisit.viewScope===viewScopeId||!!(previewReading&&previousLayerVisit.reader));
   const layerNavigationAllowed=canUseLayerNavigation({mode:layerWorkspaceMode,
@@ -2668,11 +2670,7 @@ function App(){
       (!!replace||!selectedRelation)&&(replace==='reading-selection'||!relationLineChoices.length)&&!deletePrompt&&!selectionDelete&&!pendingDraftAction&&!projectPreparing&&!historyOutcome&&
       !historyDraftBlocked&&!recoveredLiveDraft&&!hasBatchPositionDraft&&!fusionDraftDirty&&!writingWorkspace.current&&!livePendingRef.current;
   }
-  function resolveWheelRoute(direction:'enter'|'exit'){
-    if(!authoredConfig||!selectedNodeDisplay)return {kind:'none'} as const;
-    const option=adjacentRoute(authoredConfig,selectedNodeDisplay.layerId,routes,direction);
-    return option?{kind:'direct',direction,layerId:option.layer.id,option} as const:{kind:'none'} as const;
-  }
+  const nextRoute=authoredConfig&&selectedNodeDisplay?nextReadingRoute(authoredConfig,selectedNodeDisplay.layerId,routes):undefined;
   function handleSpatialLayerZoomInput(factor:number,_anchor:{x:number;y:number},departure?:SpatialCameraSnapshot,ratio?:number){
     if(inspection.panel||!authoredConfig||!layerNavigationAllowed||!viewScopeId||!selectedNodeDisplay||
       pendingLayerFocus.current||pendingLayerReturn.current||!canTravelLayer())return;
@@ -2681,8 +2679,8 @@ function App(){
       // Measure new input since that selection, never re-use the previous landing depth.
       const direction=ratio&&ratio>=SPACE_ZOOM_THRESHOLD?'enter':ratio&&ratio<=1/SPACE_ZOOM_THRESHOLD?'exit':undefined;
       if(!direction)return;
-      const route=resolveWheelRoute(direction);
-      if(route.kind==='direct')followLayerRoute(route.option.node,direction,departure?.zoom,undefined,departure);
+      if(direction==='exit')returnToPreviousLayerVisit();
+      else if(nextRoute)followLayerRoute(nextRoute.node,'enter',departure?.zoom,departure);
       return;
     }
     // The wheel zoom is applied to the camera first, so the post-zoom distance is the reading
@@ -2694,15 +2692,10 @@ function App(){
     const band=readingContext
       ?focusReadingBand(camera.fitDistance)
       :layerReadingBand(layer?.worldExtent??0,{fitDistance:camera.fitDistance});
-    const enter=resolveWheelRoute('enter');
-    const exit=resolveWheelRoute('exit');
     const advance=advanceLayerReading({distance:camera.distance,factor,band,
-      hasEnter:enter.kind==='direct',hasExit:exit.kind==='direct'});
-    if(advance.direction==='enter'){
-      if(enter.kind==='direct')followWheelRoute(enter.option.node,'enter',camera.zoom,departure);
-    }else if(advance.direction==='exit'){
-      if(exit.kind==='direct')followWheelRoute(exit.option.node,'exit',camera.zoom,departure);
-    }
+      hasEnter:!!nextRoute,hasExit:canReturn});
+    if(advance.direction==='enter'&&nextRoute)followLayerRoute(nextRoute.node,'enter',camera.zoom,departure);
+    if(advance.direction==='exit')returnToPreviousLayerVisit();
   }
   function routeContextIds(sourceRenderId:string|undefined){
     const ids=new Set<string>();
@@ -2746,7 +2739,7 @@ function App(){
     return {viewScope,viewId:ws!.view.id,reader:previewReading,location,expanded:!!selectedNodeRenderId&&expandedSummary===selectedNodeRenderId,
       recordId:selected,renderId:selectedNodeRenderId,layerId:authoringLayer?.id??'',camera,
       selection:canvasSelectionRef.current,searchPicked,wholeEditingLayerId,revealedLayerId:revealedRouteLayer,
-      sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,...(layerWorkspaceMode==='preview'?{dock,focusContextRenderIds}:{})};
+      sourceDisplayId:readingSelectedDisplay?.id??selectedNodeDisplay?.nodeDisplayId,...(layerWorkspaceMode==='preview'?{dock,focusContextRenderIds}:{})};
   }
   function rememberVisit(visit:LayerVisit){
     lookupOrigin.current=undefined;
@@ -2758,27 +2751,25 @@ function App(){
     const spatial=spatialControls.current;
     if(!viewScopeId||previewReading?.viewScope!==viewScopeId||!canTravelLayer('reading-selection')||
       !spatialReady||!spatial||spatialProjectionPending)return false;
-    // Deselecting also leaves a subject. Save that view once, never an empty canvas.
-    // Changing books in one spatial layer keeps the entry point for Back.
-    // Search is an excursion even if the result happens to share that layer.
-    const peer=spatialReading(previewReading.scope)&&!fromSearch&&node&&node.layerId===readingSelectedDisplay?.layerId;
-    if(!peer&&readingSelectedDisplay&&readingSelectedDisplay.id!==node?.id){
+    // A different occurrence is a new stop, even on the same layer.
+    // Repeated picks, the second half of a double-click and an empty
+    // canvas must never add a duplicate or a synthetic return path.
+    if(readingSelectedDisplay&&readingSelectedDisplay.id!==node?.id){
       const frame=visitFrame(viewScopeId,{mode:'3d',state:spatial.snapshot().camera},fromSearch);
       rememberVisit({...frame,kind:fromSearch?'lookup':'inspect'});
-    }else lookupOrigin.current=undefined;
+    }else{
+      lookupOrigin.current=undefined;
+      // Re-selecting the occurrence just cleared resumes it. Going up
+      // again should lead to the stop before it, never to itself.
+      if(!readingSelectedDisplay&&node&&node.id===returnDisplayId)
+        setLayerVisits(previous=>previous.slice(0,-1));
+    }
     if(!node){setFocusContextRenderIds(undefined);return true;}
     focusLayerForTarget(node.layerId);
     if(fromSearch&&previewReading.scope==='all')spatial.fitMacro();
     return true;
   }
-  function followWheelRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom:number,departure?:SpatialCameraSnapshot){
-    // Every wheel destination pushes its departure via followLayerRoute; a reciprocal
-    // return additionally restores the saved camera. Only Back may pop via returnToPreviousLayerVisit.
-    const reciprocal=isReciprocalReturn({viewScope:viewScopeId??'',direction,sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,
-      destinationDisplayId:node.id,visit:previousLayerVisit?.kind==='route'?previousLayerVisit:undefined});
-    followLayerRoute(node,direction,requestedZoom,reciprocal&&previousLayerVisit?.reader?.scope===previewReading?.scope?previousLayerVisit?.camera:undefined,departure);
-  }
-  function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number,restoreCamera?:LayerCamera,departure?:SpatialCameraSnapshot){
+  function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number,departure?:SpatialCameraSnapshot){
     // An explicit reading click replaces a relation inspector as any node click does.
     // Wheel navigation still requires an unobstructed canvas.
     const replace=layerWorkspaceMode==='preview'&&requestedZoom===undefined?'reading-selection':undefined;
@@ -2792,7 +2783,7 @@ function App(){
     const current=visitFrame(viewScopeId,camera);
     rememberVisit({...current,kind:'route',direction,landingDisplayId:node.id});
     pendingLayerFocus.current={viewScope:viewScopeId,layerId:node.layerId,sourceLayerId:selectedNodeDisplay?.layerId??current.layerId,nodeDisplayId:node.id,direction,zoom:requestedZoom,
-      anchor:sourceRenderId?spatial?.screenAnchorForDisplay(sourceRenderId):undefined,restoreCamera};
+      anchor:sourceRenderId?spatial?.screenAnchorForDisplay(sourceRenderId):undefined};
     pendingAuthoringLayerFocus.current=undefined;
     skipAuthoringFocus.current=true;
     setFocusContextRenderIds(routeContextIds(sourceRenderId));
@@ -2822,6 +2813,7 @@ function App(){
     }
     pendingAuthoringLayerFocus.current=undefined;
     skipAuthoringFocus.current=true;
+    setPick(undefined);
     pendingLayerReturn.current=previousLayerVisit;
     setLayerVisits(previous=>previous.slice(0,index));
     setFocusContextRenderIds(previousLayerVisit.focusContextRenderIds);
@@ -2917,9 +2909,7 @@ function App(){
     const target=authoredCanvas.scene?.graph.nodes.find(node=>'nodeDisplayId' in node&&node.nodeDisplayId===pending.nodeDisplayId);
     if(!target?.entityId)return;
     if(!spatialReady||!spatialControls.current)return;
-    if(pending.restoreCamera){
-      spatialControls.current.restoreCamera(pending.restoreCamera.state);
-    }else if(readingContext?.scope==='all'){
+    if(readingContext?.scope==='all'){
       // Keep the same stable overview between subjects. When the wheel took
       // us off the overview, reveal the new destination before continuing.
       const camera=spatialControls.current.snapshot().camera;
@@ -4401,10 +4391,21 @@ function App(){
     refreshLiveInputs();
   }
   if(startPage)return <WorkspaceStart onOpenProject={openProjectFromStart} onNewProject={newProjectFromStart} onImportWorkspace={importWorkspaceFromStart}/>;
-  const historyInBar=previewReading&&(previewReading.fromFile||!detailsOpen||!singleReader);
+  const layeredSteps=layeredReading(previewReadingPlan?.scope);
+  const historyInBar=previewReading&&(layeredSteps||previewReading.fromFile||!detailsOpen||!singleReader);
+  const nextDestination=nextRoute&&routeOptions.find(item=>item.node.id===nextRoute.node.id&&item.direction==='enter');
+  const originName=previousLayerVisit&&referenceRecordNames.get(previousLayerVisit.recordId);
+  const originView=previousLayerVisit&&previousLayerVisit.viewScope!==viewScopeId?
+    readerViews.find(view=>view.id===previousLayerVisit.viewId)?.label:undefined;
+  const originPrefix=[originView,previousLayerVisit?.location].filter(Boolean).join(' · ');
+  const returnDestination=previousLayerVisit&&canReturn?{
+    renderId:readingContext?.upRenderId,
+    label:(originPrefix?originPrefix+' · ':'')+(originName||'总览'),
+    prefix:originPrefix?originPrefix+' · ':''
+  }:undefined;
   const readingHistory=previewReading&&canReturn&&layerVisits.length>1&&
     <ReadingHistory key={layerVisits.length} count={layerVisits.length}>
-      {layerVisits.map((visit,i)=><ReadingHistoryEntry key={i} index={i+1}
+      {()=>layerVisits.map((visit,i)=><ReadingHistoryEntry key={i} index={i+1}
         label={referenceRecordNames.get(visit.recordId)??'总览'}
         view={readerViews.find(v=>v.id===visit.viewId)?.label??''} layer={visit.location??''}
         onReturn={()=>returnToVisit(i)}/>).reverse()}
@@ -4447,8 +4448,8 @@ function App(){
     </section>}
     <header className="bar" inert={relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}><div className="brand">{<button type="button" className="workspace-home" aria-label="返回工作区首页"
       disabled={projectPreparing||!!canvasCreateDraft||mode!=='explore'||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen} onClick={()=>requestNavigation('home')}>脉络</button>} </div>
-      {historyInBar&&canReturn&&<div className="record-history reading-return">
-        <button type="button" onClick={returnToPreviousLayerVisit}><span aria-hidden="true">←</span>返回上一视点</button>
+      {historyInBar&&canReturn&&(!layeredSteps||readingHistory)&&<div className="record-history reading-return">
+        {!layeredSteps&&<button type="button" onClick={returnToPreviousLayerVisit}><span aria-hidden="true">←</span>返回上一视点</button>}
         {readingHistory}
       </div>}
       <nav className="global-actions" aria-label="项目操作"><span ref={setSaveHost}/>
@@ -4745,15 +4746,12 @@ function App(){
           <button type="button" aria-pressed={previewReadingPlan.scope==='all'} title="分层总览" onClick={()=>chooseReadingScope('all')}>全图</button>
         </div>}
 <button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
-{layeredReading(previewReadingPlan?.scope)&&<div className="canvas-mode-tools reading-steps" role="group" aria-label="逐层阅读">
-  {(['exit','enter'] as const).map(direction=>{
-    const route=resolveWheelRoute(direction);
-    const option=route.kind==='direct'?route.option:undefined;
-    const destination=option&&routeOptions.find(item=>item.node.id===option.node.id&&item.direction===direction);
-    return <ReadingStep key={direction} direction={direction} destination={destination}
-      disabled={!option||!previewTools||!layerNavigationAllowed} onHighlight={inspection.highlight}
-      onTravel={()=>option&&followLayerRoute(option.node,direction)}/>;
-  })}
+{layeredSteps&&<div className="canvas-mode-tools reading-steps" role="group" aria-label="逐层阅读">
+  <ReadingStep direction="exit" destination={returnDestination} disabled={!canReturn}
+    onHighlight={inspection.highlight} onTravel={returnToPreviousLayerVisit}/>
+  <ReadingStep direction="enter" destination={nextDestination}
+    disabled={!nextRoute||!previewTools||!layerNavigationAllowed} onHighlight={inspection.highlight}
+    onTravel={()=>nextRoute&&followLayerRoute(nextRoute.node,'enter')}/>
 </div>}
 {layerWorkspaceMode!=='preview'&&<button type="button" aria-label="画布建点" aria-description={autoCanvasCreation?'自动排布':undefined} aria-pressed={canvasCreateMode} disabled={!ws||restoreWriting||projectReadOnly||projectPreparing||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||!!reveal||!!canvasCreateDraft}
         onClick={()=>{

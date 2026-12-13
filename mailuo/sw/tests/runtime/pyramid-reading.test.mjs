@@ -119,7 +119,8 @@ test('only an explicit adjacent route can drive the automatic step, even when em
   assert.equal(fromA.targetRenderIds.size,3);
   const fromB=plan('1',[route(0,'exit'),route(3,'enter')]);
   assert.equal(fromB.nextRenderId,undefined);
-  assert.equal(fromB.upRenderId,nodeDisplayRenderId('v','0'));
+  assert.equal(fromB.upRenderId,undefined);
+  assert.ok(fromB.targetRenderIds.has(nodeDisplayRenderId('v','0')));
   assert.ok(fromB.targetRenderIds.has(nodeDisplayRenderId('v','3')));
 });
 
@@ -149,7 +150,7 @@ test('overhead glass exposes one authored destination without changing step orde
   const nodeDisplays=['upper','middle','base','base'].map((layerId,i)=>({layerId,id:String(i)}));
   const config={layers,nodeDisplays,relationDisplays:[]};
   const route=(i,direction)=>({node:nodeDisplays[i],layer:layers.find(l=>l.id===nodeDisplays[i].layerId),direction,mappingIds:['step'+i]});
-  const ctx=readingContextOf(planPreviewReading({config,viewId:'v',selectedDisplayId:'1',scope:'overhead',
+  const ctx=readingContextOf(planPreviewReading({config,viewId:'v',selectedDisplayId:'1',scope:'overhead',returnDisplayId:'0',
     routes:[route(0,'exit'),route(3,'enter'),route(2,'enter')]}));
   const id=i=>nodeDisplayRenderId('v',String(i));
   assert.equal(ctx.nextRenderId,id(3));
@@ -165,7 +166,7 @@ test('overhead glass exposes one authored destination without changing step orde
   assert.deepEqual(ctx,before);
   const end=readingContextOf(planPreviewReading({config,viewId:'v',selectedDisplayId:'3',scope:'overhead',routes:[route(1,'exit')]}));
   assert.equal(canvasReading(end).targetRenderIds.size,0);
-  assert.equal(canvasReading(end).upRenderId,id(1));
+  assert.equal(canvasReading(end).upRenderId,undefined);
   const expanded={...ctx,scope:'pyramid'};
   assert.equal(canvasReading(expanded),expanded);
 });

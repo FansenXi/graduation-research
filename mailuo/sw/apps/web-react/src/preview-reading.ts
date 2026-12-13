@@ -18,14 +18,15 @@ export function hasReadingStack(config:AuthoredDisplayConfig):boolean{
   return config.nodeDisplays.some(node=>node.layerId!==first);
 }
 
-/** The highlighted step, the buttons and the wheel must agree. A skipped
- * layer is still an explicit destination, never an automatic step. */
-export function adjacentRoute(config:AuthoredDisplayConfig,sourceLayerId:string,
-  routes:readonly AuthoredReadingRoute[],direction:'enter'|'exit'){
+/** Only a neighbouring authored step can take the reader deeper. Explicit
+ * links to other layers remain clickable, irrespective of the history. */
+export function nextReadingRoute(config:AuthoredDisplayConfig,sourceLayerId:string,
+  routes:readonly AuthoredReadingRoute[]){
   const index=config.layers.findIndex(layer=>layer.id===sourceLayerId);
-  const neighbour=index<0?undefined:config.layers[index+(direction==='enter'?1:-1)];
-  return neighbour&&routes.find(route=>route.mappingIds.length&&route.direction===direction&&route.layer.id===neighbour.id);
+  const neighbour=index<0?undefined:config.layers[index+1];
+  return neighbour&&routes.find(route=>route.mappingIds.length&&route.direction==='enter'&&route.layer.id===neighbour.id);
 }
+
 export const EMPTY_READING_LAYERS:ReadonlySet<string>=new Set();
 
 export function nodeDisplayRenderId(viewId:string,displayId:string):string{
@@ -61,6 +62,8 @@ export function planPreviewReading(input:{
   readonly viewId:string;
   readonly selectedDisplayId?:string|undefined;
   readonly enteredLayerId?:string|undefined;
+  /** A visit in another view may restore its camera but has no marker here. */
+  readonly returnDisplayId?:string|undefined;
   readonly routes?:readonly AuthoredReadingRoute[];
   readonly scope?:ReadingScope;
 }):PreviewReadingPlan{
@@ -73,11 +76,11 @@ export function planPreviewReading(input:{
     layers.has(route.layer.id)&&byId.get(route.node.id)?.layerId===route.layer.id):[];
   const toRender=(target:AuthoredReadingRoute)=>nodeDisplayRenderId(viewId,target.node.id);
   const targetRenderIds=new Set(targets.map(toRender));
-  const next=layeredReading(scope)&&layerId&&adjacentRoute(config,layerId,targets,'enter');
-  const up=layeredReading(scope)&&layerId&&adjacentRoute(config,layerId,targets,'exit');
+  const next=layeredReading(scope)&&layerId&&nextReadingRoute(config,layerId,targets);
+  const up=layeredReading(scope)&&input.returnDisplayId&&byId.get(input.returnDisplayId);
   const identity={
     scope,...(layerId&&layers.has(layerId)?{layerId}:{}),
-    ...(next&&{nextRenderId:toRender(next)}),...(up&&{upRenderId:toRender(up)}),
+    ...(next&&{nextRenderId:toRender(next)}),...(up&&{upRenderId:nodeDisplayRenderId(viewId,up.id)}),
     ...(selected?{subjectDisplayId:selected.id,subjectRenderId:nodeDisplayRenderId(viewId,selected.id)}:{}),
     targetDisplayIds:targets.map(route=>route.node.id),targetRenderIds,mappingRenderIds:targetRenderIds,
     inwardRenderIds:new Set(targets.filter(route=>route.direction==='enter').map(toRender)),
@@ -111,7 +114,7 @@ export function readingContextOf(plan:PreviewReadingPlan|undefined):ReadingConte
     mappingRenderIds:plan.mappingRenderIds,localRenderIds:plan.localRenderIds,inwardRenderIds:plan.inwardRenderIds,scope:plan.scope};
 }
 
-/** The inspector and the two step controls retain all authored destinations.
+/** The inspector retains all authored destinations. The up step is history.
  * Only the exposed route is a live part of the overhead canvas. An explicit
  * preview can replace it temporarily without changing travel order. */
 export function canvasReading(context:ReadingContext|undefined,preview?:string|null):ReadingContext|undefined{
