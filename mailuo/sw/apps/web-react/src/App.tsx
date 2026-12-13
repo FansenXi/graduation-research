@@ -4713,8 +4713,10 @@ function App(){
         inspectorOpen={false}
         inspectorSide={narrow?'bottom':'right'}
         reducedMotion={reducedMotion}
-        onSelect={(id,renderId,additive)=>{
+        onSelect={(id,renderId,additive,part)=>{
           inspection.reset();
+          // A title opens the text. Markers remain a way to explore with the full canvas.
+          if(previewReading&&id&&renderId&&!additive&&part==='title')showReadingDock('details',true);
           if(!additive&&!detailsOpen&&renderId&&renderId===readingContext?.subjectRenderId){
             showReadingDock('details',true);
             return;
