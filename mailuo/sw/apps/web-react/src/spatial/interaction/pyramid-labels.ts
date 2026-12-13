@@ -1,3 +1,4 @@
+import {titleContainsDate} from '../../title-date.js';
 import type {CameraStateSnapshot,LabelRecord} from '../contracts.js';
 
 /** Compare free magnification with this layer's resting camera. Travelling
@@ -18,7 +19,7 @@ export function titleAllowance(width:number,peer:boolean,magnification:number){
  * Avoid a second line when the exact date is already part of the title. */
 export function readingDate(record:Pick<LabelRecord,'label'|'dateLabel'>,magnification:number,selected:boolean,peer:boolean){
   const date=record.dateLabel;
-  if(!date||record.label.includes(date))return;
+  if(!date||titleContainsDate(record.label,date))return;
   if(selected?magnification>=1.25:peer&&magnification>=1.7)return date;
 }
 

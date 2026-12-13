@@ -1,12 +1,14 @@
 import type {AuthoredLabelStage,AuthoredNodeStyle,DomainSchema,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {projectAuthoredView} from '../../../packages/projection-engine/src/index.js';
-import {prepareAuthoredStyles,type NodeStyleResolution} from '../../../packages/presentation-engine/src/index.js';
+import {DEFAULT_FIELD_ROLES,prepareAuthoredStyles,resolvePresentation,type FieldRoles,type NodeStyleResolution} from '../../../packages/presentation-engine/src/index.js';
 import {inspectAuthoredDisplay,inspectAuthoredStyles} from '../../../packages/view-engine/src/index.js';
+import {titleContainsDate} from './title-date.js';
 
 export type ResolvedNodeStyle=Extract<NodeStyleResolution,{status:'resolved'}>;
 export interface AuthoredCanvasNodeStyle {
   shape?:AuthoredNodeStyle['shape'];fill?:string;stroke?:string;
   stages:Record<AuthoredLabelStage,ResolvedNodeStyle>;
+  fieldRoles?:Pick<FieldRoles,'label'|'date'>;
 }
 export interface AuthoredCanvasNodeStyles {
   styles:ReadonlyMap<string,AuthoredCanvasNodeStyle>;
@@ -30,6 +32,7 @@ export function buildAuthoredCanvasNodeStyles(view:ViewDefinition,graph:GraphSna
   if(prepared.status!=='ready')return;
   const projected=projectAuthoredView(view,graph,{sessionRevealedLayerIds:new Set(display.config.layers.map(layer=>layer.id))});
   if(projected.status!=='authored')return;
+  const {fieldRoles}=resolvePresentation(schema,view);
   const styles=new Map<string,AuthoredCanvasNodeStyle>();
   for(const item of projected.projection.nodes){
     if(!('nodeDisplayId' in item))continue;
@@ -37,7 +40,7 @@ export function buildAuthoredCanvasNodeStyles(view:ViewDefinition,graph:GraphSna
     const detail=prepared.resolveNode({nodeDisplayId:item.nodeDisplayId,stage:'detail'});
     const selected=prepared.resolveNode({nodeDisplayId:item.nodeDisplayId,stage:'selected'});
     if(overview.status!=='resolved'||detail.status!=='resolved'||selected.status!=='resolved')continue;
-    styles.set(item.renderId,{shape:overview.style.shape,fill:overview.style.fill,stroke:overview.style.stroke,
+    styles.set(item.renderId,{fieldRoles,shape:overview.style.shape,fill:overview.style.fill,stroke:overview.style.stroke,
       stages:{overview:readableNodeResolution(overview,graph,schema,references),
         detail:readableNodeResolution(detail,graph,schema,references),selected:readableNodeResolution(selected,graph,schema,references)}});
   }
@@ -69,8 +72,19 @@ export function authoredNodeLabelStage(zoom:number,renderId:string,selectedRende
 
 /** Keep the record name visible even when the configured stage contains only disambiguating fields. */
 export function authoredNodeLabel(style:AuthoredCanvasNodeStyle,stage:AuthoredLabelStage,name:string,layerName?:string):string{
-  const label=style.stages[stage].label,value=label?.text;
-  const containsName=value===name||label?.fields.some(field=>field.value===name);
-  const content=value?(stage!=='selected'&&name&&!containsName?`${name} · ${value}`:value):name;
+  const resolution=style.stages[stage],label=resolution.label;
+  const containsName=label?.text===name||label?.fields.some(field=>field.value===name);
+  const prependName=stage!=='selected'&&name&&!containsName;
+  let value=label?.text;
+  // Keep the original stage and field values in the style editor. A chapter
+  // number can equal the date, so only collapse the actual date field.
+  const roles=style.fieldRoles??DEFAULT_FIELD_ROLES;
+  if(label&&roles.label!==roles.date&&(prependName||label.fields.some(field=>
+      field.fieldId===roles.label&&!field.fallbackUsed&&field.value===name))){
+    const fields=label.fields.filter(field=>field.fieldId!==roles.date||field.fallbackUsed||!titleContainsDate(name,field.value));
+    if(fields.length!==label.fields.length)
+      value=fields.map(field=>field.value).join(resolution.style.labels?.[label.sourceStage]?.separator??' · ');
+  }
+  const content=value?(prependName?`${name} · ${value}`:value):name;
   return [content,layerName].filter(Boolean).join(' · ');
 }

@@ -137,3 +137,20 @@ test('a different record or a relation with the same ID leaves neither source no
   assert.equal(renderRecord(props),renderRecord({...props,citations:undefined}));
   assert.doesNotMatch(renderRecord(props),/记录引文|来源|书信原件|同意印刷/);
 });
+
+test('the reader keeps the category, layer and precise dates without repeating a year in the heading',()=>{
+  const props=recordSample();
+  props.layer='开卷导览';
+  props.type.label='著作';
+  props.type.fields.push({id:'date',dataType:'string',label:'出版日期'});
+  props.title=props.record.fields.name='《彗星概要》1705';
+  props.record.fields.date='1705';
+  const html=renderRecord(props);
+  assert.equal(html.match(/1705/g).length,1);
+  assert.match(html,/著作 · 开卷导览/);
+  props.record.fields.date='1705-12-24';
+  assert.match(renderRecord(props),/class="record-date"[^>]*>1705-12-24</);
+  props.record.fields.date='1705';
+  props.title='第 1705 章';
+  assert.match(renderRecord(props),/class="record-date"[^>]*>1705</);
+});

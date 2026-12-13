@@ -1,5 +1,6 @@
 import {useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import './record-reading.css';
+import {titleContainsDate} from './title-date.js';
 import type {FieldDefinition,GraphSnapshot,RecordEntity,TypeDefinition} from '../../../packages/core-model/src/index.js';
 import {readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import {declaredSourceIds,sourceReferenceKind} from '../../../packages/core-model/src/source-references.js';
@@ -81,6 +82,8 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
     })}</ul>;
   }
   const date=fields.find(({field})=>field.id===dateField);
+  const name=record.fields[labelField];
+  const dateInTitle=date&&typeof name==='string'&&title.includes(name)&&titleContainsDate(name,date.value);
   const summary=fields.find(({field})=>field.id!==dateField&&field.id==='description')??
     fields.find(({field})=>field.id!==dateField&&field.dataType==='text');
   const category=[...new Set([type?.label||'记录',layer,visibility].filter(Boolean))].join(' · ');
@@ -95,7 +98,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
         {onEdit&&<button type="button" className="record-edit" aria-description="各层共享" title="各层共享" onClick={onEdit}>编辑记录</button>}
       </div>
       <div className="record-meta">
-        {date&&<span className="record-date" title={date.field.label||date.field.id}>{date.value}</span>}
+        {date&&!dateInTitle&&<span className="record-date" title={date.field.label||date.field.id}>{date.value}</span>}
         <span>{category}</span>
         {review?.label&&<strong>{review.label}</strong>}
       </div>
