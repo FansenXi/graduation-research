@@ -38,3 +38,26 @@ test('a local three-participant junction cannot collapse onto the selected parti
   for(const node of result.projection.nodes.slice(0,3))assert.notDeepEqual(node.position,hub.position);
   assert.equal(result.projection.edges,edges);
 });
+
+test('focus separates competing junctions even for letters with the same author and recipient',()=>{
+  // Five overlapping groups have the same centroid. All branches and the
+  // incoming/outgoing route markers must retain their concrete identities.
+  const peers=['author','recipient','book','letter'].map((id,i)=>record(id,'1',i));
+  const hubs=Array.from({length:5},(_,i)=>({kind:'aggregate',renderId:'hub'+i,layerId:'1'}));
+  const nodes=[...peers,...hubs,record('up','0'),record('down','2')];
+  const edges=hubs.flatMap(hub=>peers.map(peer=>({renderId:hub.renderId+peer.renderId,
+    endpointRenderIds:[hub.renderId,peer.renderId]})));
+  const source={...adapter(nodes,edges),authoredEdgeStyles:new Map(edges.map(e=>[e.renderId,{opacity:.75,selectionRoleLabel:'role'}]))};
+  const reading=context('recipient','focus');
+  for(const aspect of [.82,1.32]){
+    const positions=data=>new Map(project(data,reading,aspect).projection.nodes.map(n=>[n.renderId,n.position]));
+    const current=positions(source),single=positions(adapter(nodes,edges.slice(0,4)));
+    for(const n of [...peers,...nodes.slice(-2)])assert.deepEqual(current.get(n.renderId),single.get(n.renderId));
+    assert.deepEqual(positions({...source,projection:{...source.projection,edges:edges.slice().reverse()}}),current);
+    for(const a of hubs)for(const b of nodes){
+      if(a===b)continue;
+      const p=current.get(a.renderId),q=current.get(b.renderId);
+      assert.ok(Math.hypot(...p.map((v,i)=>v-q[i]))>.5,'two junctions share a hit area');
+    }
+  }
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {focusedRoleHub,visibleAuthoredBranches} from '../../apps/web-react/src/spatial/authored-edge-visibility.ts';
+import {focusedRoleHub,focusedRoleGroups,previewRoleHub,visibleAuthoredBranches} from '../../apps/web-react/src/spatial/authored-edge-visibility.ts';
 
 const branch=(id,display,target,partial=true)=>({renderId:id,relationId:'relation',endpointRenderIds:[display,target],...(partial?{partial:{missing:[]}}:{})});
 test('partial relation visibility uses concrete endpoints scoped to each relation display',()=>{
@@ -41,4 +41,17 @@ test('role preview ignores hidden spokes, duplicate participants and collapsed s
   assert.equal(focusedRoleHub(edges,'A',styles),undefined);
   styles.set('other',{opacity:1});
   assert.equal(focusedRoleHub(edges,'A',styles),undefined);
+});
+
+test('a person receiving several letters shows roles for only the hovered display',()=>{
+  const groups=['errata','volume-two'].flatMap(display=>['Newton','Halley',display+'-letter'].map(
+    id=>branch(display+id,display,id,false)));
+  const styles=new Map(groups.map(edge=>[edge.renderId,{opacity:.82,selectionRoleLabel:'同一角色'}]));
+  const hubs=focusedRoleGroups(groups,'Halley',styles);
+  assert.equal(hubs.size,2);
+  assert.equal(previewRoleHub(hubs),undefined);
+  assert.equal(previewRoleHub(hubs,'errata'),'errata');
+  assert.equal(previewRoleHub(hubs,'volume-two'),'volume-two');
+  assert.equal(previewRoleHub(hubs,'other'),undefined);
+  assert.equal(previewRoleHub(focusedRoleGroups(groups,'errata-letter',styles)),'errata');
 });

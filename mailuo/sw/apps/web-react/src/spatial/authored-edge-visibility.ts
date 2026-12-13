@@ -11,26 +11,31 @@ export function visibleAuthoredBranches<T extends SpatialEdge>(edges:readonly T[
   return edges.filter(edge=>!('partial' in edge&&edge.partial)||(endpoints.get(edge.endpointRenderIds[0])?.size??0)>=2);
 }
 
-/** Only one visible multi-party display can be read unambiguously without
- * picking a specific relation. A copy of the subject in another layer does
- * not participate, even when it shares the same underlying relation. */
-export function focusedRoleHub(edges:readonly SpatialEdge[],subject:string,
-  styles:ReadonlyMap<string,{opacity:number;selectionRoleLabel?:string}>):string|undefined{
+/** Group only unbundled, visible spokes by display. A copy in another layer
+ * does not qualify even when it belongs to the same underlying relation. */
+export function focusedRoleGroups(edges:readonly SpatialEdge[],subject:string,
+  styles:ReadonlyMap<string,{opacity:number;selectionRoleLabel?:string}>){
   const displays=new Map<string,Set<string>>();
   for(const edge of edges){
     const style=styles.get(edge.renderId);
-    // Bundled semantic segments intentionally have no single role.
     if(!style?.selectionRoleLabel||style.opacity<=0)continue;
     const [hub,participant]=edge.endpointRenderIds;
     const members=displays.get(hub)??new Set<string>();
     members.add(participant);
     displays.set(hub,members);
   }
-  let candidate:string|undefined;
-  for(const [hub,members] of displays){
-    if(members.size<3||!members.has(subject))continue;
-    if(candidate!==undefined)return;
-    candidate=hub;
-  }
-  return candidate;
+  for(const [hub,members] of displays)if(members.size<3||!members.has(subject))displays.delete(hub);
+  return displays;
+}
+
+/** Only one visible multi-party display can be read unambiguously without
+ * picking a specific branch. */
+export function focusedRoleHub(edges:readonly SpatialEdge[],subject:string,
+  styles:ReadonlyMap<string,{opacity:number;selectionRoleLabel?:string}>):string|undefined{
+  return previewRoleHub(focusedRoleGroups(edges,subject,styles));
+}
+
+export function previewRoleHub(groups:ReadonlyMap<string,ReadonlySet<string>>,hovered?:string){
+  if(groups.size===1)return groups.keys().next().value;
+  return hovered&&groups.has(hovered)?hovered:undefined;
 }

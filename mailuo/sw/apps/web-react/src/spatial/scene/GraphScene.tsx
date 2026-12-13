@@ -18,7 +18,7 @@ import {spatialReading} from '../../preview-reading.js';
 import {SelectionRing} from './SelectionRing.js';
 import {ReadingLinkField} from './ReadingLinkField.js';
 import {attentionFor} from '../attention.js';
-import {focusedRoleHub} from '../authored-edge-visibility.js';
+import {focusedRoleGroups,previewRoleHub} from '../authored-edge-visibility.js';
 import {readingOpacity,readingRings,spaceOpacity} from './reading-links.js';
 import {visualTokens} from '../visual-tokens.js';
 
@@ -53,8 +53,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const previousLevel = useRef('');
   const edgeIds=useMemo(()=>new Set(projection.edges.map(edge=>edge.renderId)),[projection.edges]);
   const focusSubject=props.readingContext?.scope==='focus'?props.readingContext.subjectRenderId:undefined;
-  const roleHub=useMemo(()=>focusSubject&&adapter.authoredEdgeStyles
-    ?focusedRoleHub(adapter.semanticGeometry?.edges??projection.edges,focusSubject,adapter.authoredEdgeStyles):undefined,
+  const roleGroups=useMemo(()=>focusSubject&&adapter.authoredEdgeStyles
+    ?focusedRoleGroups(adapter.semanticGeometry?.edges??projection.edges,focusSubject,adapter.authoredEdgeStyles):undefined,
     [focusSubject,adapter.authoredEdgeStyles,adapter.semanticGeometry,projection.edges]);
   const relationBranches=useMemo(()=>{
     // A projected relation display has a shared hub; distinct displays of the same relation stay separate.
@@ -162,6 +162,10 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const selectedEndpoints=selectedEdges?.length?new Set(selectedEdges.flatMap(edge=>edge.endpointRenderIds)):
       runtime.selectedRelationId&&!selectedBranch?relationEndpoints.get(runtime.selectedRelationId):undefined;
     const selectedBranches=selectedEdges?new Set(selectedEdges.map(edge=>edge.renderId)):undefined;
+    const hoveredBranch=runtime.hoveredBranchRenderId;
+    const hoveredHub=hoveredBranch?relationBranches.get(hoveredBranch)?.[0]?.endpointRenderIds[0]:undefined;
+    const roleHub=roleGroups&&!selectedBranches?.size?previewRoleHub(roleGroups,hoveredHub):undefined;
+    const competing=roleGroups&&roleGroups.size>1?roleGroups:undefined;
     const researchCenter = projection.researchCenter ?? [0, 0, 0];
     const extraZoom = camera.getExtraZoom?.() ?? 1;
     const layerGain = 1 + (Math.min(1.8, Math.max(1, extraZoom)) - 1) * .65;
@@ -216,7 +220,11 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         // endpoint. Every original branch remains present and pickable.
         if(node.kind==='aggregate'){
           const incident=activeHubs.has(node.renderId);
-          opacity=expanded*(incident?(context?.scope==='focus'?.85:.46):.13);
+          if(competing?.has(node.renderId)){
+            // One opacity per junction keeps all spokes of a hyperedge together.
+            // Even dimmed neighbours can be inspected directly on the canvas.
+            opacity=expanded*(roleHub===node.renderId?1:(roleHub||selectedBranches?.size) ? .14 : .40);
+          }else opacity=expanded*(incident?(context?.scope==='focus'?.85:.46):.13);
         }else if(hovered||attention==='subject')opacity=expanded;
         else if(attention==='context')opacity=expanded*.36;
         else opacity=expanded*(attention==='route'?.91:.78);
@@ -293,7 +301,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const drawn=adapter.semanticGeometry?.edges??projection.edges;
     const edges=fadingEdges.length?[...drawn,...fadingEdges]:drawn;
     const recordRenderIds=new Set(allNodes.filter(node=>node.kind==='record').map(node=>node.renderId));
-    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch,recordRenderIds,roleHub);
+    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch,recordRenderIds,roleHub,competing);
     else edgeRef.current?.update(edges,frames,dt,elapsedRef.current,reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);
 
     const stats = statsRef.current;
