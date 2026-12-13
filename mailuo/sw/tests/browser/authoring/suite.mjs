@@ -38,6 +38,8 @@ add('edit','styles','styleroundtrip',{env:{MAILUO_RAPID_STYLE:'1'}});
 for(const name of ['snapshots','fusioncycle','importdata','writeback'])add('data',name);
 
 for(const width of [1440,1024]){
+  add('camera','wheel'+width,'reading',{width});
+  add('camera','flat'+width,'density',{width});
   add('camera','pickcenter'+width,'pickcenter',{width});
   add('camera','density'+width,'density',{width,env:{MAILUO_TEST_TERRACES:'1'}});
 }

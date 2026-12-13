@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 
 const titles={
+  wheel1440:'聚焦后连续滚动下探与返回 · 宽窗',wheel1024:'聚焦后连续滚动下探与返回 · 窄窗',
+  flat1440:'未指定层深的密集图 · 宽窗',flat1024:'未指定层深的密集图 · 窄窗',
   pickcenter1440:'选中、居中与键盘定位 · 宽窗',pickcenter1024:'选中、居中与键盘定位 · 窄窗',
   density1440:'四层 256 个节点的取景和点选 · 宽窗',density1024:'四层 256 个节点的取景和点选 · 窄窗',
   manageviews:'新建、复制、改名和删除视图',typeremoval:'类型用量、删除限制与恢复',
