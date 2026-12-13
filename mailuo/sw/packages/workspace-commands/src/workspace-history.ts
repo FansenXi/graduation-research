@@ -75,12 +75,20 @@ async function normalizeCurrentImport(state:State):Promise<string>{
   delete saved.activeGroupOwner;
   return serialize(saved);
 }
+// Only the decoder's success depends solely on the exact workspace JSON.
+// Keep no workspace data here. Receipt checks, edit replay and checkpoint
+// reads always run in their original authority context.
+const validatedWorkspaces=new Set<string>();
+const maxValidatedWorkspaces=256;
 async function validateWorkspace(workspace:unknown):Promise<void>{
   const text=requireJsonValue(workspace);
-  if(object(workspace)&&workspace.format==='mailuo-workspace'&&workspace.formatVersion==='0.5.1'){
-    importWorkspaceJson(text,'local.workspace');return;
-  }
-  await decodeWorkspaceVersioned(text);
+  const legacy=object(workspace)&&workspace.format==='mailuo-workspace'&&workspace.formatVersion==='0.5.1';
+  const key=await digest(text);
+  if(validatedWorkspaces.has(key))return;
+  if(legacy)importWorkspaceJson(text,'local.workspace');
+  else await decodeWorkspaceVersioned(text);
+  validatedWorkspaces.add(key);
+  if(validatedWorkspaces.size>maxValidatedWorkspaces)validatedWorkspaces.delete(validatedWorkspaces.values().next().value!);
 }
 /** Diagnose retained citation resources without rewriting or rejecting an accepted project. */
 export function diagnoseCheckpointCitationResources(workspace:unknown):{kind:'citation-resources';message:string}[]{
@@ -174,8 +182,6 @@ async function parse(serialized:string,verifyEntries=false,authority=false,readC
   await validateWorkspace(envelope.state.workspace);
   if(verifyEntries){
     for(const entry of [...envelope.state.past,...envelope.state.future]){
-      await validateWorkspace(entry.before);
-      await validateWorkspace(entry.after);
       await verifyEntry(entry,envelope.state.workspaceId,authority,readCheckpoint);
     }
   }

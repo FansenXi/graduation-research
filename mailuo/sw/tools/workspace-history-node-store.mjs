@@ -67,8 +67,17 @@ async function sequence(root){
   if(!numbers.length||numbers.some((value,index)=>value!==index))throw Error('missing history store generation');
   return numbers.at(-1);
 }
+// Stores are opened per request. Reuse only one verified generation, and
+// only after checking the directory and reading every byte again. All v1
+// upgrades still run through the migration and publication path below.
+const maxCachedBytes=32*1024*1024;
+let latestVerified;
 async function readLatest(root){
   const number=await sequence(root),bytes=await readFile(join(root,filename(number)));
+  if(latestVerified?.root===root&&latestVerified.record.sequence===number&&latestVerified.bytes.equals(bytes)){
+    // inspection is deeply frozen. Never expose the cached mutable metadata.
+    return {record:clone(latestVerified.record),inspection:latestVerified.inspection};
+  }
   let text;try{text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)}catch{throw Error('history store is not valid UTF-8')}
   const record=parseExactJson(text,'node history generation');
   if(!object(record)||record.format!==FORMAT||![1,VERSION].includes(record.version)||record.sequence!==number||!nonempty(record.workspaceId)||!nonempty(record.documentId)||
@@ -129,6 +138,8 @@ async function readLatest(root){
   }
   if(inspection.workspaceId!==record.workspaceId||inspection.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>inspection.revision)||
     inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
+  if(record.version===VERSION&&bytes.length<=maxCachedBytes)
+    latestVerified={root,bytes,record:clone(record),inspection};
   return {record,inspection};
 }
 async function append(root,record){
