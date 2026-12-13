@@ -1,5 +1,13 @@
 # V0.5 本地验收记录
 
+## 2026-12-13 · 跨视图继续阅读
+
+产品提交 `28529e4`。在 Node.js 24.22.3 环境运行 `npm run build:project` 成功，Vite 提示两个分块大于 500 kB。从该提交单独导出 mailuo，指定 `MAILUO_EDGE=/usr/bin/chromium` 后运行 `node tools/test-editor.mjs`，180 个运行时测试文件，1043 项通过。失败、取消、跳过和 TODO 均为 0。门禁不含独立性能套件。首次试跑未指定浏览器路径，缺少默认的 Edge，两个浏览器用例无法启动，最终已用本机 Chromium 全量重跑。
+
+[跨视图阅读](sw/tests/browser/reading-continuity.mjs)、[俯视](sw/tests/browser/overhead-journey.mjs)、[逐层展开](sw/tests/browser/reader-journey.mjs)分别在 1440 × 900、1024 × 768 完成 34、38、33 步。另在 1024 × 768 运行作者预览 `readingviews` 和 `pyramidviews` 各 11 步。Chromium 156.0.8078.79、SwiftShader，8 次流程合计 232 个带截图的步骤，包括首页。未捕获页面脚本异常。六次读者流程的副本和原件摘要均保持不变。作者预览验证了无对应记录时的总览、返回编辑和原有撤销重做状态。
+
+改前两次均在第 15 步复现失去阅读状态，另有 30 张截图。用 `01b4b52` 干净导出重建，全部静态文件与保存的对照站点一致。改前入口 SHA-256 为 `241129b3f8f10249c1e4c3fd67cf428317460de542d4054005ed416c348a8e15`，改后为 `7c183a20d68d8e9d7bb787662a154f59375d34e2a5422dbc889fe3960f222353`。详见[操作与观察](INTERACTION_ACCEPTANCE.md)。本轮由开发侧自动化复验，未进行真人或实机触屏测试。
+
 ## 2026-12-13 · 按层距聚焦
 
 最终产品代码 `1a5555e`，Node.js 24.22.3、Chromium 156.0.8078.79、SwiftShader。执行 `npm run build:web` 通过类型检查和构建，Vite 仍提醒两个优化后的分块超过 500 kB。入口文件的 SHA-256 为 `241129b3f8f10249c1e4c3fd67cf428317460de542d4054005ed416c348a8e15`。从该提交独立导出，运行 `node tools/test-editor.mjs`，179 个文件，1,035 项通过，失败、取消、跳过和 TODO 均为 0。单独运行 `node tests/runtime/pyramid-reading.test.mjs` 通过 12 项。门禁不包含独立合成性能测试。
