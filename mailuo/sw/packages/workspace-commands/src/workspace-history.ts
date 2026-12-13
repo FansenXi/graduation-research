@@ -58,14 +58,65 @@ export async function digestHistoryCheckpoint(workspaceId:string,checkpointId:st
   requireJsonValue(workspace,'checkpoint workspace');
   return digest(canonical({workspaceId,checkpointId,workspace}));
 }
+// The checksum of a v2 session covers the canonical bytes of every retained
+// workspace. Adjacent before/after snapshots are immutable and often identical.
+// Preserve that exact checksum without sorting the same document on every edit.
+const canonicalDocuments=new WeakMap<Workspace,string>();
+function canonicalState(state:State):string{
+  const documents=new Set<Workspace>([state.workspace]);
+  function visit(entry:Entry){
+    documents.add(entry.before);documents.add(entry.after);
+    entry.displacedFuture?.forEach(visit);
+  }
+  state.past.forEach(visit);state.future.forEach(visit);
+  function encode(value:unknown):string{
+    if(Array.isArray(value))return '['+value.map(encode).join(',')+']';
+    if(!object(value))return JSON.stringify(value);
+    if(documents.has(value)){
+      let text=canonicalDocuments.get(value);
+      if(text===undefined){text=canonical(value);canonicalDocuments.set(value,text);}
+      return text;
+    }
+    return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+encode(value[key])).join(',')+'}';
+  }
+  return encode(state);
+}
+
+// Only private JSON from validated batches is shared. Key order matters for
+// the exact bytes used by CAS, including for extensions and nested arrays.
+function shareJson(base:unknown,next:unknown):unknown{
+  if(base===next)return base;
+  if(Array.isArray(base)&&Array.isArray(next)){
+    let identical=base.length===next.length;
+    const result=next.map((item,index)=>{
+      const shared=shareJson(base[index],item);
+      if(shared!==base[index])identical=false;
+      return shared;
+    });
+    return identical?base:result;
+  }
+  if(!object(base)||!object(next))return next;
+  const keys=Object.keys(base),after=Object.keys(next);
+  let identical=keys.length===after.length;
+  const result={...next};
+  for(let i=0;i<after.length;i++){
+    const key=after[i];
+    if(Object.hasOwn(base,key))result[key]=shareJson(base[key],next[key]);
+    if(keys[i]!==key||result[key]!==base[key])identical=false;
+  }
+  return identical?base:result;
+}
+
 async function serialize(state:State):Promise<string>{
   // This is a private state assembled from checked JSON snapshots and
   // captured requests. Validate new values at their ingress, never deep
   // clone and round-trip every historical snapshot on each keystroke.
   const saved=state.untrustedRequestIds?state:{...state,untrustedRequestIds:[]};
   validateState(saved);
-  const envelope:Envelope={format:'mailuo-workspace-history-session',version:2,state:saved,checksum:await digest(canonical(saved))};
-  return JSON.stringify(envelope);
+  const envelope:Envelope={format:'mailuo-workspace-history-session',version:2,state:saved,checksum:await digest(canonicalState(saved))};
+  const serialized=JSON.stringify(envelope);
+  encoded.set(saved,envelope);
+  return serialized;
 }
 async function normalizeCurrentImport(state:State):Promise<string>{
   const saved={...state};
@@ -163,6 +214,31 @@ function validateState(value:unknown):asserts value is State{
 // resolving authoritative checkpoints are never memoized. A closed session
 // cannot keep the project (or a second copy of its JSON) alive here.
 let recent:WeakRef<CapturedSession>|undefined;
+// The Node store owns at most one bounded, verified generation. Keep only a
+// weak handle here. Unrelated sessions must never keep that generation alive.
+let retained:WeakRef<CapturedSession>|undefined;
+const encoded=new WeakMap<State,Envelope>();
+const frozenNodes=new WeakSet<object>();
+function immutableTree<T>(node:T):T{
+  if(node&&typeof node==='object'&&!frozenNodes.has(node)){
+    for(const child of Object.values(node))immutableTree(child);
+    Object.freeze(node);frozenNodes.add(node);
+  }
+  return node;
+}
+
+/** Private Node adapter, called only with a verified v2 session. Matching
+ * bytes can expose a frozen view, never a mutable handle to engine state.
+ * An arbitrary string cannot prime the parser cache through this function. */
+export function historyStorageView(serialized:string){
+  const active=publishing?.deref();
+  const capture=[active?.next,active?.base,recent?.deref(),retained?.deref()].find(item=>item?.serialized===serialized);
+  if(!capture)return;
+  immutableTree(capture.state);
+  retained=new WeakRef(capture);
+  const envelope=encoded.get(capture.state);
+  return {capture:Object.freeze(capture),envelope:envelope&&Object.freeze(envelope)};
+}
 function remember(state:State,serialized:string):CapturedSession{
   const capture={state,serialized};
   recent=new WeakRef(capture);
@@ -180,6 +256,8 @@ async function parseState(serialized:string):Promise<State>{
   if(active?.next.serialized===serialized)return active.next.state;
   const recentCapture=recent?.deref();
   if(recentCapture?.serialized===serialized)return recentCapture.state;
+  const resident=retained?.deref();
+  if(resident?.serialized===serialized)return resident.state;
   const envelope=parseExactJson(serialized,'history session');
   if(!object(envelope)||envelope.format!=='mailuo-workspace-history-session'||![1,2].includes(envelope.version as number)||
     typeof envelope.checksum!=='string'||!/^[a-f0-9]{64}$/.test(envelope.checksum)||!object(envelope.state))throw Error('invalid history session envelope');
@@ -299,6 +377,7 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
     after=await resolveCheckpoint(state.workspaceId,next.workspace,action,readCheckpoint);
     changes=[{kind:'restore-checkpoint',checkpointId:action.checkpointId,resourceDiagnostics:diagnoseCheckpointCitationResources(after)}];
   }
+  after=shareJson(next.workspace,after) as Workspace;
   if(sameValue(after,next.workspace))throw Error('history action made no change');
   await validateWorkspace(after);
   if(action.kind==='edit'&&sameGroup&&previous){

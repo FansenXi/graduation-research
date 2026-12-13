@@ -5,6 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
 import {inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
+import {packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
 const FORMAT='mailuo-node-workspace-history',VERSION=2,GENERATION=/^(\d{16})\.json$/;
@@ -73,9 +74,12 @@ async function sequence(root){
 const maxCachedBytes=32*1024*1024;
 const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
 let latestVerified;
-function remember(root,bytes,record,inspection){
-  latestVerified=record.version===VERSION&&bytes.length<=maxCachedBytes
-    ?{root,sha256:digest(bytes),record,inspection}:undefined;
+function remember(root,record,inspection,frame){
+  const state={root,record,inspection,chain:frame.chain,image:frame.image,capture:frame.capture};
+  // Count the expanded session, not just its on-disk delta.
+  latestVerified=record.version===VERSION&&Buffer.byteLength(record.serialized)+
+    Buffer.byteLength(JSON.stringify(record.checkpoints))<=maxCachedBytes?state:undefined;
+  return state;
 }
 // Inspection is deeply frozen. Only metadata crosses the mutable boundary,
 // and the potentially large immutable serialized string can be shared.
@@ -88,11 +92,10 @@ function detachedPublication(input){
   return {...clone({...captured,nextSerialized:null}),nextSerialized:captured.nextSerialized};
 }
 async function readLatest(root){
-  const number=await sequence(root),bytes=await readFile(join(root,filename(number)));
-  if(latestVerified?.root===root&&latestVerified.record.sequence===number&&latestVerified.sha256===digest(bytes))
-    return latestVerified;
-  let text;try{text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)}catch{throw Error('history store is not valid UTF-8')}
-  const record=parseExactJson(text,'node history generation');
+  const number=await sequence(root);
+  const frame=await readFrame(number,n=>readFile(join(root,filename(n))),latestVerified?.root===root?latestVerified:undefined);
+  if(frame.inspection)return frame;
+  const {record}=frame;
   if(!object(record)||record.format!==FORMAT||![1,VERSION].includes(record.version)||record.sequence!==number||!nonempty(record.workspaceId)||!nonempty(record.documentId)||
     typeof record.serialized!=='string'||!Array.isArray(record.checkpoints)||!Array.isArray(record.metadataReceipts))
     throw Error('incompatible history store; existing data was not modified');
@@ -153,17 +156,17 @@ async function readLatest(root){
   }
   if(inspection.workspaceId!==record.workspaceId||inspection.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>inspection.revision)||
     inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
-  remember(root,bytes,record,inspection);
-  return {record,inspection};
+  return remember(root,record,inspection,{chain:frame.chain,...packRecord(record)});
 }
-async function append(root,record,inspection){
-  const bytes=Buffer.from(JSON.stringify(record)+'\n');
+async function append(root,record,inspection,previous){
+  const frame=writeFrame(record,previous,inspection);
+  const {bytes}=frame;
   const warning=await publishNewFile(join(root,filename(record.sequence)),bytes);
   if(warning)console.error(warning);
   // Only a successfully published, verified transition may prime the next
   // read. Older envelopes must still pass through genesis migration above.
   if(inspection&&record.serialized.startsWith(currentHeader))
-    remember(root,bytes,record,inspection);
+    remember(root,record,inspection,frame);
 }
 function sameError(error,code){return error?.code===code||error?.cause?.code===code;}
 
@@ -202,7 +205,8 @@ export function createNodeWorkspaceHistoryStore(directory){
         throw Error('invalid external publication request');
       const unchanged=()=>{if(!isDeepStrictEqual(input,saved))throw Error('history publication changed during validation')};
       for(;;){
-        const {record,inspection}=await readLatest(root);
+        const previous=await readLatest(root);
+        const {record,inspection}=previous;
         unchanged();
         if(record.workspaceId!==saved.workspaceId)throw Error('history workspace identity mismatch');
         if(record.metadataReceipts.some(item=>item.requestId===saved.requestId))return {status:'request-conflict',currentSerialized:record.serialized};
@@ -223,7 +227,7 @@ export function createNodeWorkspaceHistoryStore(directory){
         // Preserve them on disk and have the next read validate their encoding.
         const knownReceipt=!saved.external||Object.keys(saved.external).every(key=>key==='requestId'||key==='digest');
         const verified=knownReceipt&&checked.next.workspace.id===next.documentId?checked.next:undefined;
-        try{await append(root,next,verified);return {status:'committed',committedRevision:checked.next.revision,currentSerialized:saved.nextSerialized}}
+        try{await append(root,next,verified,previous);return {status:'committed',committedRevision:checked.next.revision,currentSerialized:saved.nextSerialized}}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },
