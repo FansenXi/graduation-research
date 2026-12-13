@@ -20,10 +20,10 @@ export async function run(ctx){
         const exit=button('退出临时显示「'+archive+'」');
         await button('显示「'+archive+'」').or(exit).waitFor();
         if(await exit.isVisible())await exit.click();
-        await page.getByText('24 个可见节点',{exact:true}).waitFor();
       }
       await button('选择「'+layer+'」').click();
       await button('适配视图').click();await page.waitForTimeout(750);await settle(page);
+      await page.getByText(labels.length+' 个可见节点',{exact:true}).waitFor();
       scene=await measure(ctx,w,layer,layer===workshop?'flow':'papers');
       assert.equal(scene.relations.length,links.length);
       assert.equal(scene.nodes.length,labels.length);
@@ -59,6 +59,7 @@ export async function run(ctx){
   await step('退出临时显示，核对点选和返回没有改写项目',async()=>{
     await button('退出临时显示「'+workshop+'」').click();
     await button('显示「'+workshop+'」').waitFor();
+    await button('适配视图').click();
     await page.getByText('12 个可见节点',{exact:true}).waitFor();
     assert.deepEqual(await download(ctx,'点选后'),w);
   });

@@ -91,6 +91,7 @@ export async function run({page,button,dir,openProject,step}){
   await step('隐藏书信索引，通信与人物仍然显示',async()=>{
     await button('隐藏「'+renamed+'」').click();
     await button('显示「'+renamed+'」').waitFor();
+    await button('适配视图').click();
     await page.getByText('5 个可见节点',{exact:true}).waitFor();
     for(const layerName of ['通信','人物'])await button('隐藏「'+layerName+'」').waitFor();
   });
@@ -98,6 +99,7 @@ export async function run({page,button,dir,openProject,step}){
     await button('显示「'+renamed+'」').click();
     await button('隐藏「'+renamed+'」').waitFor();
     await contents(renamed).getByText('节点 · 2').waitFor();
+    await button('适配视图').click();
     await page.getByText('7 个可见节点',{exact:true}).waitFor();
   });
   let saved;
