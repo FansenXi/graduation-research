@@ -18,7 +18,9 @@ function fieldValue(field:FieldDefinition,value:unknown,recordName:(id:string)=>
 }
 
 /** Clamp only the introductory text. Keep every field and the complete value accessible. */
-function Excerpt({as:Tag,value,label,lines,open,onExpand}:{as:'h2'|'p';value:string;label:string;lines:number;open?:boolean;onExpand?:(open:boolean)=>void}){
+function Excerpt({as:Tag,value,label,lines,open,onExpand,describedBy}:{
+  as:'h2'|'p';value:string;label:string;lines:number;open?:boolean;onExpand?:(open:boolean)=>void;describedBy?:string;
+}){
   const text=useRef<HTMLDivElement>(null),id=useId();
   const [overflow,setOverflow]=useState(false),[local,setLocal]=useState(false);
   const expanded=open??local;
@@ -33,7 +35,7 @@ function Excerpt({as:Tag,value,label,lines,open,onExpand}:{as:'h2'|'p';value:str
   },[value,lines,expanded]);
   return <div className="record-excerpt">
     <div ref={text} id={id} style={expanded?undefined:{WebkitLineClamp:lines}}><Tag>{value}</Tag></div>
-    {(expanded||overflow)&&<button type="button" aria-controls={id} aria-expanded={expanded}
+    {(expanded||overflow)&&<button type="button" aria-controls={id} aria-expanded={expanded} aria-describedby={describedBy}
       onClick={()=>(onExpand??setLocal)(!expanded)}>{expanded?'收起':'展开'}{label}</button>}
   </div>;
 }
@@ -87,6 +89,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
   const summary=fields.find(({field})=>field.id!==dateField&&field.id==='description')??
     fields.find(({field})=>field.id!==dateField&&field.dataType==='text');
   const category=[...new Set([type?.label||'记录',layer,visibility].filter(Boolean))].join(' · ');
+  const summaryHeading=useId();
   const summaryLabel=summary?.field.label?.trim()||summary?.field.id;
   const showLabel=summaryLabel&&!(summary?.field.id==='description'&&['说明','简介','描述','description'].includes(summaryLabel));
   return <section className="record-reading" hidden={hidden} aria-label="记录内容" ref={reader}>
@@ -103,8 +106,9 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
         {review?.label&&<strong>{review.label}</strong>}
       </div>
       {summary&&<div className="record-lead">
-        {showLabel&&<h3>{summaryLabel}</h3>}
-        <Excerpt as="p" lines={4} label="全文" value={summary.value} open={expanded} onExpand={onExpand}/>
+        {showLabel&&<h3 id={summaryHeading}>{summaryLabel}</h3>}
+        <Excerpt as="p" lines={4} label={showLabel?'内容':'说明'} describedBy={showLabel?summaryHeading:undefined}
+          value={summary.value} open={expanded} onExpand={onExpand}/>
       </div>}
     </div>
     {tools}
