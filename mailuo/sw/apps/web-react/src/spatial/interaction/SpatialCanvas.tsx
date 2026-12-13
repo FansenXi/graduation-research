@@ -20,7 +20,7 @@ import {visualTokens} from '../visual-tokens.js';
 import {GraphScene} from '../scene/GraphScene.js';
 import {CameraRig} from './CameraRig.js';
 import {readingTargetAt} from './reading-targets.js';
-import {editingFrame,stackFrame} from './stack-frame.js';
+import {addedContentFrame,editingFrame,stackFrame} from './stack-frame.js';
 import {PREVIEW_TRAVEL} from '../overhead-focus.js';
 import {spaceZoomRatio,layerTravelFraction,rewindLayerTravel} from './space-zoom.js';
 import {attachGestures} from './gestures.js';
@@ -870,6 +870,23 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // animation mid-flight (it would add velocity and make 50ms continuity sampling look jumpy).
     if(pendingDetailFocusRef.current)pendingDetailFocusRef.current=null;
   },[adapter,navigator,overviewLevel,props.viewScopeId]);
+
+  // A rig can be ready while its new view is still empty. Observe settled
+  // additions separately from rig setup, including the first layout with
+  // nonzero extent. Never reframe a click placed at a canvas coordinate.
+  const editedDisplays=useRef<{view?:string;count:number}|undefined>(undefined);
+  useEffect(()=>{
+    if(!adapter.authoredLayers||props.readingContext){editedDisplays.current=undefined;return;}
+    if(props.projectionPending||!rig)return;
+    const last=editedDisplays.current;
+    const records=adapter.projection.nodes.filter(n=>n.kind==='record');
+    editedDisplays.current={view:props.viewScopeId,count:records.length};
+    if(!last||last.view!==props.viewScopeId||last.count>=records.length||props.blankCreation||props.placement)return;
+    const action=addedContentFrame(last.count,records.map(record=>record.position),userInteractedRef.current,
+      point=>rig.projectToScreen(point),rig.getVisibleViewport());
+    if(action?.reveal)rig.revealOutside(action.reveal,controlRects(rig.element,false));
+    else if(action?.fit)openWorkspace(rig,adapter,props.focusLayerId,props.selectedNodeRenderId);
+  },[adapter,rig,props.viewScopeId,props.projectionPending,props.readingContext,props.blankCreation,props.placement]);
 
   useEffect(()=>{
     const previous=levelRef.current;

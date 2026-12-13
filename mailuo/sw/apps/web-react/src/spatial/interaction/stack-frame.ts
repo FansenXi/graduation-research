@@ -77,3 +77,27 @@ export function editingFrame(points:readonly Vec3[],project:(point:Vec3)=>{x:num
     Math.sqrt(spanX*spanY/points.length))*focal/gap;
   return {pitch,target:subject??centre,distance:Math.max(5,Math.min(byLayer,byDensity))};
 }
+
+/** Adding an isolated display can make the layout engine reposition all
+ * existing displays. Only recover when that edit leaves the canvas empty,
+ * or when the first spread no longer fits the initial single-node camera. */
+export function addedContentFrame(previous:number,points:readonly Vec3[],manual:boolean,
+  project:(p:Vec3)=>{x:number;y:number;ndcZ:number},view:{x:number;y:number;width:number;height:number}){
+  if(points.length<=previous)return;
+  let visible=0,nearest:Vec3|undefined,best=Infinity;
+  for(const point of points){
+    const {x,y,ndcZ}=project(point);
+    const dx=x-view.x-view.width/2,dy=y-view.y-view.height/2;
+    if(ndcZ<=-1||ndcZ>=1)continue;
+    if(Math.abs(dx)<view.width/2&&Math.abs(dy)<view.height/2)visible++;
+    const d=dx*dx+dy*dy;
+    if(d<best){best=d;nearest=point;}
+  }
+  if(!visible){
+    // Keep authored zoom and orientation. Fitting a zero-area singleton
+    // would move the lens to its minimum distance.
+    if(manual||points.length===1)return {reveal:nearest??points[0]};
+    return {fit:true};
+  }
+  if(!manual&&previous<=1&&visible<points.length)return {fit:true};
+}
