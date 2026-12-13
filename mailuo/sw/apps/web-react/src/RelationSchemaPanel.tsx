@@ -6,7 +6,8 @@ import type {ReferenceOption} from './ReferenceSelect';
 type RoleDraft={key:number;id:string;name:string;min:string;max:string;allowedTypes:string[]};
 const newRole=(key:number,id=`role.${crypto.randomUUID()}`,name=''):RoleDraft=>({key,id,name,min:'1',max:'1',allowedTypes:[]});
 
-export function RelationSchemaPanel({recordTypes,onPublish}:{
+export function RelationSchemaPanel({recordTypes,onPublish,onStructureChange}:{
+  onStructureChange:()=>void;
   recordTypes:readonly ReferenceOption[];
   onPublish:(type:RelationTypeDefinition)=>void|Promise<void>;
 }){
@@ -54,11 +55,14 @@ export function RelationSchemaPanel({recordTypes,onPublish}:{
         onChange={event=>change(role.key,{allowedTypes:[...event.target.selectedOptions].map(option=>option.value)})}>
         {recordTypes.map(type=><option key={type.id} value={type.id}>{type.label}</option>)}
       </select></label>
-      <button type="button" disabled={roles.length===1} onClick={()=>setRoles(current=>current.filter(item=>item.key!==role.key))}>移除此角色</button>
+      <button type="button" disabled={roles.length===1} onClick={()=>{onStructureChange();setRoles(current=>current.filter(item=>item.key!==role.key));}}>移除此角色</button>
     </fieldset>)}
     <p className="help">未选择记录类型时，该角色接受所有记录类型。</p>
-    <button type="button" onClick={()=>setRoles(current=>[...current,newRole(Math.max(...current.map(role=>role.key))+1)])}>添加角色</button>
-    <FieldDefinitionEditor title="关系字段" addLabel="添加关系字段" fields={fields} onChange={setFields}/>
+    <button type="button" onClick={()=>{onStructureChange();setRoles(current=>[...current,newRole(Math.max(...current.map(role=>role.key))+1)]);}}>添加角色</button>
+    <FieldDefinitionEditor title="关系字段" addLabel="添加关系字段" fields={fields} onChange={next=>{
+      if(next.length!==fields.length)onStructureChange();
+      setFields(next);
+    }}/>
     <button type="button" className="primary" disabled={publishing} onClick={()=>void publish()}>发布关系类型</button>
     {error&&<p role="alert">{error}</p>}
   </details>;

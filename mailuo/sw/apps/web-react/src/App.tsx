@@ -25,6 +25,7 @@ import {SpatialWorkspace} from './spatial/SpatialWorkspace';
 import {buildSpatialAdapter} from './spatial/spatial-adapter';
 import {ResearchContextPanel} from './ResearchContextPanel';
 import {InstanceImportPanel} from './InstanceImportPanel';
+import {PublishedTypes} from './PublishedTypes';
 import {SchemaImportPanel} from './SchemaImportPanel';
 import {RelationSchemaPanel} from './RelationSchemaPanel';
 import {completeFields,FieldDefinitionEditor,type EditableField} from './FieldDefinitionEditor';
@@ -4013,7 +4014,7 @@ function App(){
     focusDraftCache.current.clear();
     if(!historyOutcome){outcomeContext.current=undefined;resumedContext.current=undefined;}
     setValues({});setRecordDraftTarget(undefined);setRelationValues({});setRelRoles({});setEditingRelation(undefined);loadSource('');
-    setNewLabel('');setRecordTypeFields(defaultRecordTypeFields());setMigrationDefaults({});setConfirmSchemaDrop(false);
+    chooseSchemaTarget('');
     clearEditorDraft();clearLiteratureDrafts();
   }
   function readInView(id:string,displayId?:string){
@@ -5155,6 +5156,7 @@ function App(){
     {mode!=='explore'&&<section className="inspector" aria-label="研究编辑器" inert={relationChoiceBusy||!!participantReview?true:undefined} onChangeCapture={event=>{
       const target=event.target as HTMLElement;
       if(mode==='context'||mode==='position'||target.closest('[data-live-property]'))return;
+      if(mode==='schema'&&target.closest('[data-schema-selection]'))return;
       if(mode==='record'){
         // Record inputs track their own changes. Selecting a file invalidates
         // outstanding actions without creating or replacing a record draft.
@@ -5256,13 +5258,29 @@ function App(){
           if(!plan.unchanged)await commitUnifiedHistory(current,{kind:'edit',operations:[]},valid,undefined,undefined,undefined,undefined,()=>projectService.commitContext(plan));
         }}/>}
       {mode==='schema'&&<div className="form">
-        {!!types.length&&<label className="field">记录类型操作<select value={schemaTargetId} onChange={event=>chooseSchemaTarget(event.target.value)}>
+        {ws&&snapshot&&canvasSchema&&<PublishedTypes key={draftSession} schema={canvasSchema} snapshot={snapshot}
+          recordNames={typeOptions} relationNames={relationTypeOptions}
+          hasDraft={editorDraftDirty} disabled={projectReadOnly||projectPreparing||!!historyOutcome}
+          review={({target,id,version})=>projectService.previewSchemaMigration({mode:'remove',target,id,expectedVersion:version})}
+          commit={async plan=>{
+            const intent=plan.intent;
+            if(!('mode' in intent)||intent.mode!=='remove'||!plan.removal?.canCommit)throw Error('请重新检查类型用途。');
+            const valid=()=>modeRef.current==='schema'&&!editorDraftDirtyRef.current&&projectService.historyState()?.revision===plan.revision;
+            await commitUnifiedHistory(ws,{kind:'edit',operations:[]},valid,undefined,undefined,undefined,undefined,()=>projectService.commitSchemaMigration(plan));
+            if(intent.target==='record'){
+              if(typeId===intent.id){setTypeId('');setValues({});}
+              if(schemaTargetId===intent.id)chooseSchemaTarget('');
+            }else if(relationType===intent.id){setRelationType('');setRelRoles({});setRelationValues({});}
+            setNotice('已删除类型，可撤销。');
+          }}/>}
+        {!!types.length&&<label className="field">记录类型操作<select data-schema-selection value={schemaTargetId} onChange={event=>chooseSchemaTarget(event.target.value)}>
           <option value="">新建记录类型</option>
           {typeOptions.map(type=>
             <option key={type.id} value={type.id}>修改「{type.label}」</option>)}
         </select></label>}
         <label className="field">类型名称<input value={newLabel} onChange={e=>setNewLabel(e.target.value)}/></label>
         <FieldDefinitionEditor title="记录字段" addLabel="添加记录字段" fields={recordTypeFields} onChange={fields=>{
+          if(fields.length!==recordTypeFields.length)markEditorDraft();
           setRecordTypeFields(fields);setConfirmSchemaDrop(false);
         }}/>
         {existingDraftType&&<>
@@ -5300,7 +5318,7 @@ function App(){
           setTypeId(value.id);setValues({});setMode('record');clearEditorDraft();
           setNotice('已导入记录类型');
         }}/>}
-        {ws&&<RelationSchemaPanel recordTypes={typeOptions} onPublish={async value=>{
+        {ws&&<RelationSchemaPanel recordTypes={typeOptions} onStructureChange={markEditorDraft} onPublish={async value=>{
           if(writingWorkspace.current)throw Error('请等待当前工作区操作完成');
           const plan=await projectService.previewSchemaMigration({mode:'publish',target:'relation',value});
           await commitUnifiedHistory(ws,{kind:'edit',operations:[]},undefined,undefined,undefined,undefined,undefined,()=>projectService.commitSchemaMigration(plan));

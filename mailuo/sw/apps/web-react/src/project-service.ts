@@ -20,6 +20,7 @@ import type {CanvasNodeCreationInput} from '../../../packages/workspace-commands
 import type {previewNodeDisplayMove,NodeDisplayMoveOp} from '../../../packages/view-engine/src/index.js';
 import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay} from '../../../packages/core-model/src/index.js';
 import type {LayerEditorAction} from './AuthoredLayerEditor.js';
+import type {SchemaTypeRemovalPreview} from '../../../packages/workspace-commands/src/schema-type-removal.js';
 import type {SchemaStyleImpact} from '../../../packages/workspace-commands/src/schema-style-impact.js';
 import type {FieldLiteratureIntent} from '../../../packages/workspace-commands/src/source-authoring.js';
 
@@ -40,8 +41,8 @@ export type ProjectPositionOffsetIntent={viewId:string;items:{node:AuthoredViewN
 export type ProjectPositionOffsetPreview={previewId:string;revision:number;requestId:string;intent:ProjectPositionOffsetIntent;positions:{id:string;position:{x:number;y:number}}[];requiresConfirmation:{id:string;name:string}[];unchanged?:boolean};
 export type ProjectDisplayMovePreview={previewId:string;revision:number;requestId:string;intent:{viewId:string;operation:NodeDisplayMoveOp};move:ReturnType<typeof previewNodeDisplayMove>;requiresConfirmation:{id:string;name:string}[];unchanged?:boolean};
 export type ProjectLayerRemovalSummary={nodes:number;relations:number;branches:number;transitions:number;affectedLayers:string[];removedStyleRules:number};
-export type SchemaAuthoringIntent={next:TypeDefinition;drop:string[];defaults:Record<string,unknown>;disableReminder:boolean}|{mode:'publish';target:'record'|'relation';value:TypeDefinition|RelationTypeDefinition|Omit<TypeDefinition,'id'>};
-export type ProjectSchemaMigrationPreview={previewId:string;revision:number;requestId:string;intent:SchemaAuthoringIntent;typeId?:string};
+export type SchemaAuthoringIntent={mode:'remove';target:'record'|'relation';id:string;expectedVersion:number}|{next:TypeDefinition;drop:string[];defaults:Record<string,unknown>;disableReminder:boolean}|{mode:'publish';target:'record'|'relation';value:TypeDefinition|RelationTypeDefinition|Omit<TypeDefinition,'id'>};
+export type ProjectSchemaMigrationPreview={previewId:string;revision:number;requestId:string;intent:SchemaAuthoringIntent;typeId?:string;removal?:SchemaTypeRemovalPreview};
 export type ProjectInstanceImportPreview={previewId:string;revision:number;requestId:string;intent:{content:unknown};counts:{records:number;relations:number;sources:number}};
 export type FieldIntent={groupId:string;edits:{kind:'record'|'relation'|'source';id:string;field:string;op:'set'|'remove'|'add-source'|'remove-source';value?:unknown;typeId?:string;definition?:FieldDefinition}[]};
 export type ProjectFieldIntentPreview={previewId:string;revision:number;requestId:string;intent:FieldIntent};
