@@ -1,5 +1,19 @@
 # V0.5 本地验收记录
 
+## 2026-12-13 · 俯视与逐层展开
+
+以 `506f25e` 为准，Node.js 24.22.3，Chromium 156.0.8078.79，SwiftShader。前端执行 `npm run build:web`，类型检查与构建通过。Vite 提醒两个 JavaScript 分块在代码压缩优化后仍超过 500 kB。入口 index.html 的 SHA-256 为 `17dbf692e3c59f86eaeb6ed3ae16cccaae5e763ccfc3f0567b3c6a61bb110a93`。
+
+- 从该提交导出独立目录，运行 `node tools/test-editor.mjs`。179 个测试文件，1,030 项通过，失败、取消、跳过、TODO 均为 0。另行直接运行 `node tests/runtime/pyramid-reading.test.mjs` 覆盖 7 个几何与路由场景。单独运行的 `node tests/runtime/performance.test.mjs` 只测合成数据投影，未测浏览器帧率。
+- 在源码干净的同一版本前端上，两个窗口各运行 [38 步俯视](sw/tests/browser/overhead-journey.mjs) 和 [33 步逐层展开](sw/tests/browser/reader-journey.mjs)，共 142 张新版截图。四次都未捕获页面异常，原件和独立副本的 SHA-256 保持不变。另保存有边界试版的 38 张窄窗截图，详见[第七轮复验](INTERACTION_ACCEPTANCE.md)。这些是开发自测与画面复核。
+- 从 `sw` 执行以下命令复验。每组使用新的输出目录，默认覆盖 1440 × 900 和 1024 × 768。浏览器仅在打开首页时直接导航，其余步骤用文件选择器、点击、悬停、滚轮或拖动。
+
+```sh
+npm run build:web
+MAILUO_EDGE=/usr/bin/chromium node tests/browser/overhead-journey.mjs /tmp/newton-overhead-review
+MAILUO_EDGE=/usr/bin/chromium node tests/browser/reader-journey.mjs /tmp/newton-side-review
+```
+
 ## 2026-12-13 · 牛顿初读与连续下探
 
 从 `6c85c2e` 导出 `mailuo` 到独立目录，使用 Node.js 24.22.3、Chromium 156.0.8078.79 和 SwiftShader。完整运行 `node tools/test-editor.mjs`，通过 1,027 项，失败、取消、跳过和 TODO 均为 0。`npm run build:web` 通过，Vite 提示两个优化后的 JavaScript 文件仍大于 500 kB。隔离构建与浏览器复验构建的入口文件 SHA-256 相同。后续 `76c788a` 仅改动检查缩放与线条点击的浏览器脚本。
