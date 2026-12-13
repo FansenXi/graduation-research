@@ -57,7 +57,7 @@ await runReader(async({page,button,frames,step,point,press,down})=>{
   await point('halley',halley);
   await step('letter',['click','从哈雷的著作与手稿进入勘误信'],()=>
     record.getByRole('button',{name:'前往 著作、书信与手稿 · '+errata}).click());
-  await press('full','展开全文','读到信中关于参与角色的提示');
+  await press('full','展开说明','读到信中关于参与角色的提示');
   assert.match(await record.innerText(),/从观测到出版/);
   assert.match(await record.innerText(),/½GK/);
 
@@ -97,7 +97,7 @@ await runReader(async({page,button,frames,step,point,press,down})=>{
   assert.equal(frames.return.mode,frames.full.mode);
   comparePositions(frames.full,frames.return);
   assert.ok((await selectedTitle.innerText()).includes(errata));
-  assert.ok(await button('收起全文').isVisible(),'返回后应当保留全文展开状态');
+  assert.ok(await button('收起说明').isVisible(),'返回后应当保留说明展开状态');
   await step('shortcut',['click','从勘误信直接查看参与角色'],()=>
     record.getByRole('button',{name:/从观测到出版.*《原理》：写作与付印/}).click());
   await checkLetter('shortcut');

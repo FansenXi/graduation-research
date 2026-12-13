@@ -61,7 +61,7 @@ await runReader(async({page,button,step,point,press,down,frames})=>{
   assert.notEqual(frames['printing-halley'].subject,frames['intro-halley'].subject);
   await point('letter',errata);
   await reading('letter',errata,printing);
-  await press('full','展开全文','核对哈雷与 Paget 提到的勘误');
+  await press('full','展开说明','核对哈雷与 Paget 提到的勘误');
   assert.match(await record.innerText(),/Paget/);
   await location('october',manuscript,october);
   assert.equal(await view.innerText(),manuscript);
