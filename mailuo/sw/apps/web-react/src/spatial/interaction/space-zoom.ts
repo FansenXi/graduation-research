@@ -16,3 +16,11 @@ export function layerTravelFraction(before:number,after:number,range=1):number{
   const start=(after-1)*(before-1)>0?progress(before):0;
   return start===1?1:Math.max(0,(progress(after)-start)/(1-start));
 }
+
+/** When reversing a partial overhead dive, consume the pending distance
+ * before zooming freely or starting a step in the opposite direction. */
+export function rewindLayerTravel(before:number,factor:number){
+  if(!(before>0&&factor>0)||before===1||(before-1)*(factor-1)<=0)return;
+  const fraction=Math.min(1,Math.log(factor)/Math.log(before));
+  return {fraction,ratio:fraction>=1-1e-9?1:before/factor};
+}

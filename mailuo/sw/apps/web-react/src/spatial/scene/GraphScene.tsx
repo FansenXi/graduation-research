@@ -10,6 +10,7 @@ import {EdgeField, type EdgeFieldHandle} from './EdgeField.js';
 import {AuthoredEdgeField,type AuthoredEdgeFieldHandle,type ResolvedAuthoredEdgeStyle} from './AuthoredEdgeField.js';
 
 import {LayerPlanes,StemField} from './layers.js';
+import {overheadFocus} from '../overhead-focus.js';
 import {overheadLanding} from '../overhead.js';
 import {OverheadPlanes} from './OverheadPlanes.js';
 import {ReadingPlanes} from './ReadingPlanes.js';
@@ -164,6 +165,13 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const spaceLayer=reading&&spatialReading(reading.scope)?layerOrder.get(reading.layerId):undefined;
     const cameraState = camera.getState();
     const overhead=reading?.scope==='overhead'?reading:undefined;
+    const optics=runtime.overheadFocus;
+    optics.clear();
+    if(overhead&&decks){
+      const depth=cameraState.readingDepth??decks.byLayer.get(overhead.layerId)?.corners[0][2]??0;
+      for(const [id,plane] of decks.byLayer)
+        optics.set(id,overheadFocus((depth-plane.corners[0][2])/decks.spacing));
+    }
     const buildFrame = (node: SpatialNode): RuntimeNodeFrame | null => {
       const weight = nodeTransitions.nodeWeight(node.renderId);
       if (weight <= .02) return null;
@@ -186,7 +194,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
       opacity = readingOpacity(opacity, node, readingExempt?undefined:reading);
       const attention=attentionFor(node.renderId,context);
       if(spaceLayer!==undefined&&!selected&&!relationEndpoint){
-        const distance=Math.abs((layerOrder.get(node.layerId)??Infinity)-spaceLayer);
+        const distance=overhead?0:Math.abs((layerOrder.get(node.layerId)??Infinity)-spaceLayer);
         opacity=expanded*spaceOpacity(distance,node.kind==='aggregate'?'aggregate':'record',
           !!reading?.subjectRenderId,attention,activeHubs.has(node.renderId),hovered);
         if(adapter.readingPlanes){
@@ -208,14 +216,18 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         else if(attention==='context')opacity=expanded*.36;
         else opacity=expanded*(attention==='route'?.91:.78);
       }
+      // Only the subject and one exposed destination stay sharp throughout
+      // the dive. A departing layer remains painted but cannot take input.
+      const destination=overhead?.targetRenderIds.has(node.renderId);
+      const pinned=destination||node.renderId===overhead?.subjectRenderId;
+      const sharp=optics.get(node.layerId)?.sharp??1;
       if(overhead){
-        // A hidden endpoint must not leave a selectable stub. Cross-layer
-        // navigation is drawn separately from the authored relation field.
         if(node.kind==='aggregate'&&crossLayerHubs.has(node.renderId))opacity=0;
-        else if(node.layerId!==overhead.layerId)opacity=overhead.targetRenderIds.has(node.renderId)?expanded:0;
+        else if(destination)opacity=expanded;
+        else if(!pinned)opacity*=sharp;
       }
       let position = lerp3(node.anchorPosition, node.position, expanded);
-      if(decks&&overhead&&(overhead.targetRenderIds.has(node.renderId)||node.renderId===overhead.subjectRenderId)){
+      if(decks&&overhead&&pinned){
         const plane=decks.byLayer.get(node.layerId);
         if(plane)position=overheadLanding(position,plane,cameraState.readingDepth??position[2],decks.spacing);
       }
@@ -231,7 +243,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         weight: expanded,
         opacity: clamp01(opacity),
         emphasis: Math.min(1, emphasis + (selected||relationEndpoint ? .4 : 0)),
-        visible: opacity > .02,
+        visible: opacity > .02&&(!overhead||pinned||node.layerId===overhead.layerId&&sharp>.15),
         relationEndpoint,attention,
       };
     };
@@ -260,7 +272,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const allNodes=fadingNodes.length?[...projection.nodes,...fadingNodes]:projection.nodes;
     const selectedRender=propsRef.current.selectedNodeRenderId;
     const selectedRenders=propsRef.current.selectedNodeRenderIds;
-    const foreground=overhead?allNodes.filter(node=>frames.get(node.renderId)?.visible):allNodes;
+    const foreground=overhead?allNodes.filter(node=>(frames.get(node.renderId)?.opacity??0)>0):allNodes;
     const nodes=selectedRenders?.size?foreground.map(node=>selectedRenders.has(node.renderId)?
       {...node,state:'selected' as const}:node.state==='selected'?{...node,state:'default' as const}:node):
       adapter.authoredLayers?foreground.map(node=>

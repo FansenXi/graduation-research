@@ -338,7 +338,10 @@ export function LabelLayer(props:LabelLayerProps){
       const candidates:Candidate[]=[];
       for(const [key,element] of elements){
         const node=element.node;
-        if(reading?.scope==='overhead'&&node.layerId!==reading.layerId&&!reading.targetRenderIds.has(key))continue;
+        const receding=reading?.scope==='overhead'&&node.layerId!==reading.layerId&&!reading.targetRenderIds.has(key);
+        // Fade the names already on the departing layer without opening new
+        // ones or giving them an interactive hit box during the handoff.
+        if(receding&&(element.el.dataset.visible!=='true'||!(runtime.overheadFocus.get(node.layerId)?.sharp)))continue;
         const record=element.record;
         const frame=frames.get(node.renderId);
         const entityId=node.entityId;
@@ -351,11 +354,11 @@ export function LabelLayer(props:LabelLayerProps){
         const isRelationEndpoint=!!frame?.relationEndpoint;
         const isFocusContext=!!current.focusContextRenderIds?.has(node.renderId);
         const readingTarget=attention==='route'||attention==='local';
-        const peer=stacked&&node.layerId===reading.layerId;
+        const peer=receding||stacked&&node.layerId===reading.layerId;
         const readingContextNode=attention==='context'&&!isSelected&&!isHovered&&!isEmphasized&&!isRelationEndpoint;
         const layerWeight=finite(layerWeights.get(node.layerId)??fallbackLayerWeights.get(node.layerId)??1,1);
         let opacity=clamp(frame?.opacity??1,0,1);
-        const visible=frame?.visible??true;
+        const visible=receding||(frame?.visible??true);
         const layerFactor=clamp(.28+.72*layerWeight,0,1);
         opacity*=layerFactor;
         // Macro context labels in the research layer: keep only the anchor/selected labels and push them
@@ -496,13 +499,15 @@ export function LabelLayer(props:LabelLayerProps){
         const compact=candidate.detail&&pyramid?{width:candidate.titleWidth,height:candidate.titleHeight}:undefined;
         const available=sparse||markers.collides(anchor)?undefined:placeNodeTitle(placement,space,compact);
         const rect=available??{x:candidate.anchorX,y:candidate.anchorY,width:candidate.width,height:candidate.height};
-        const allowed=!!available;
+        const optical=reading?.scope==='overhead'&&!candidate.selected&&!reading.targetRenderIds.has(candidate.key)
+          ? runtime.overheadFocus.get(layer)?.sharp??1 : 1;
+        const allowed=!!available&&optical>0;
         table.set(candidate.key,{
           renderId:candidate.key,
           entityId:candidate.node.entityId,
           x:rect.x,y:rect.y,width:rect.width,height:rect.height,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,markerRadius:candidate.radius,
-          visible:allowed,priority:candidate.priority,
+          visible:allowed&&(reading?.scope!=='overhead'||!!frames.get(candidate.key)?.visible),priority:candidate.priority,
           layerId:candidate.record.layerId,kind:candidate.record.kind,relationEndpoint:candidate.relationEndpoint,
         });
         const {el,sub}=candidate.element;
@@ -533,7 +538,8 @@ export function LabelLayer(props:LabelLayerProps){
         const opacityScale=candidate.selected?1.15:candidate.hovered?1.08:candidate.readingTarget?1.23:candidate.emphasized?1.05:.95;
         const onTrail=trail.has(candidate.key);
         const fade=focusingRoute&&candidate.readingTarget&&!active&&!onTrail&&candidate.key!==reading?.previousRenderId ? .63 : 1;
-        const opacity=clamp(candidate.weight*opacityScale*fade,0,1).toFixed(3);
+        const opacity=(clamp(candidate.weight*opacityScale*fade,0,1)*optical).toFixed(3);
+        leader.style.opacity=optical<1?String(optical):'';
         if(el.style.opacity===''||Number(el.style.opacity)!==Number(opacity))el.style.opacity=opacity;
         const foregroundBlur=authored||candidate.node.semanticLevel>0||candidate.relationEndpoint||current.focusContextRenderIds?.has(candidate.key)?0:Math.max(0,(.6-(layerWeights.get(candidate.node.layerId)??1))*3.2);
         const filter=foregroundBlur>.05?`blur(${foregroundBlur.toFixed(2)}px)`:'';

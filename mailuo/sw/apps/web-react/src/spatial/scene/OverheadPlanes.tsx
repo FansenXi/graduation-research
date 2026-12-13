@@ -32,16 +32,16 @@ const surface=`
 // Retain a hint of the actual colour through the glass. On approach, resolve
 // the same silhouette before bringing the text and interaction into focus.
 const softVertex=`
-  uniform float blur;
+  uniform float spread;
   uniform float dpr;
   attribute vec4 marker;
   varying vec4 style;
   varying float aperture;
   void main(){
     style=marker;
-    aperture=1.-smoothstep(.55,1.,blur);
+    aperture=1.-smoothstep(.55,1.,spread);
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-    gl_PointSize=mix(19.+blur*17.,17.,aperture)*dpr;
+    gl_PointSize=mix(19.+spread*17.,17.,aperture)*dpr;
   }
 `;
 const softFragment=`
@@ -67,10 +67,10 @@ const lineVertex=`
   varying float distanceToLine;
   attribute vec2 offset;
   attribute float side;
-  uniform float blur;
+  uniform float spread;
   void main(){
     distanceToLine=side;
-    vec3 p=position+vec3(offset*side*(.07+blur*.07),0.);
+    vec3 p=position+vec3(offset*side*(.07+spread*.07),0.);
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }
 `;
@@ -128,40 +128,43 @@ interface Props {
  * and selection buffers. They never add a second target to the scene. */
 export function OverheadPlanes(props:Props){
   const {planes,adapter,reading}=props;
-  const active=Math.max(0,planes.findIndex(plane=>plane.id===reading.layerId));
-  const layers=useMemo(()=>backgroundGeometry(planes,adapter,reading.targetRenderIds),
-    [planes,adapter,reading.targetRenderIds]);
-  return <>{planes.map((plane,index)=>index>=active-1&&index<=active+4&&
-    <Deck key={plane.id} {...props} index={index} active={active} background={layers[index]}/>)}</>;
+  const layers=useMemo(()=>{
+    const omit=new Set(reading.targetRenderIds);
+    if(reading.subjectRenderId)omit.add(reading.subjectRenderId);
+    return backgroundGeometry(planes,adapter,omit);
+  },[planes,adapter,reading.targetRenderIds,reading.subjectRenderId]);
+  return <>{planes.map((plane,index)=>
+    <Deck key={plane.id} plane={plane} runtime={props.runtime} index={index} background={layers[index]}/>)}</>;
 }
 
-function Deck({planes,runtime,index,active,background}:Props&{index:number;active:number;background:ReturnType<typeof backgroundGeometry>[number]}){
+function Deck({plane,runtime,index,background}:{
+  plane:ReadingPlane;runtime:SpatialRuntime;index:number;background:ReturnType<typeof backgroundGeometry>[number];
+}){
   const {dots,markers,points,offsets,sides}=background;
-  const [a,b,c]=planes[index].corners;
+  const [a,b,c]=plane.corners;
   const width=b[0]-a[0],height=a[1]-c[1];
-  const spacing=Math.abs(planes[0].corners[0][2]-(planes[1]?.corners[0][2]??1))||1;
   const uniforms=useMemo(()=>({focus:{value:1},fade:{value:1}}),[]);
-  const soft=useMemo(()=>({blur:{value:1},dpr:{value:1},fade:{value:0}}),[]);
+  const soft=useMemo(()=>({spread:{value:1},blur:{value:1},dpr:{value:1},fade:{value:0}}),[]);
   const face=useRef<ShaderMaterial>(null),haze=useRef<ShaderMaterial>(null),lines=useRef<ShaderMaterial>(null);
   useFrame(({gl})=>{
-    const target=runtime.camera?.getState().readingDepth??planes[active].corners[0][2];
-    // Use axial position, not elapsed time, so pausing or reversing the
-    // wheel also pauses or reverses focus. Zoom and pan do not change depth.
-    const delta=(target-a[2])/spacing;
-    const blur=Math.max(0,delta);
-    const fade=delta<0?Math.max(0,1+delta*1.35):Math.max(0,1-blur*.14);
+    const focus=runtime.overheadFocus.get(plane.id);
+    const {delta,spread,glass,haze:strength}=focus??{delta:0,spread:0,glass:0,haze:0};
     // R3F copies the uniforms into each material. Update the live GPU inputs.
     if(face.current){
       const u=face.current.uniforms;
       u.focus.value=Math.max(0,1-Math.abs(delta));
-      u.fade.value=fade;
+      face.current.visible=glass>0;
+      u.fade.value=glass;
     }
     for(const material of [haze.current,lines.current]){
       if(!material)continue;
+      material.visible=strength>0;
+      if(!material.visible)continue;
       const u=material.uniforms;
-      u.blur.value=blur;
+      u.spread.value=spread;
+      u.blur.value=Math.max(0,delta);
       u.dpr.value=gl.getPixelRatio();
-      u.fade.value=fade*Math.min(1,blur*1.6);
+      u.fade.value=strength;
     }
   });
   const order=-5-index*3;
@@ -171,7 +174,7 @@ function Deck({planes,runtime,index,active,background}:Props&{index:number;activ
       <shaderMaterial ref={face} uniforms={uniforms} vertexShader={vertex} fragmentShader={surface}
         transparent side={DoubleSide} depthTest={false} depthWrite={false} forceSinglePass/>
     </mesh>
-    {index>active&&points.length>0&&<mesh renderOrder={order+1} frustumCulled={false}>
+    {points.length>0&&<mesh renderOrder={order+1} frustumCulled={false}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[points,3]}/>
         <bufferAttribute attach="attributes-offset" args={[offsets,2]}/>
@@ -180,7 +183,7 @@ function Deck({planes,runtime,index,active,background}:Props&{index:number;activ
       <shaderMaterial ref={lines} uniforms={soft} vertexShader={lineVertex} fragmentShader={lineFragment}
         transparent side={DoubleSide} depthTest={false} depthWrite={false} forceSinglePass/>
     </mesh>}
-    {index>active&&dots.length>0&&<points renderOrder={order+2} frustumCulled={false}>
+    {dots.length>0&&<points renderOrder={order+2} frustumCulled={false}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[dots,3]}/>
         <bufferAttribute attach="attributes-marker" args={[markers,4]}/>

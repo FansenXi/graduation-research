@@ -331,6 +331,8 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
             for(const [from,to] of arrow.world)write(from,to,style,opacity,1);
             arrows.push(...arrow.screen);
           }
+          // Defocused branches can still be drawn during an optical handoff.
+          if(!a.visible||!b.visible)continue;
           state.picking.push({renderId:edge.renderId,relationId:edge.relationId,...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),from:screen.from,to:screen.to,widthPx:style.widthPx,pattern:style.pattern,patternOffsetPx:screen.patternOffsetPx,opacity,arrows});
           const label=relationSelected?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
           if(label){

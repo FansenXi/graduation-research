@@ -1,3 +1,4 @@
+import type {OverheadFocus} from './overhead-focus.js';
 import type {CameraRigLike, FrameStats, SceneMetrics, SpatialAdapterResult} from './contracts.js';
 import {emptyStats} from './quality.js';
 import type {SpatialProjection, Vec3} from '../../../../packages/spatial-engine/src/index.js';
@@ -39,6 +40,8 @@ export class SpatialRuntime {
   camera:CameraRigLike|null=null;
   frames=new Map<string,RuntimeNodeFrame>();
   layerWeights=new Map<string,number>();
+  /** Updated once just after the lens moves, shared by all rendering passes. */
+  overheadFocus=new Map<string,OverheadFocus>();
   stats:FrameStats=emptyStats();
   metrics:SceneMetrics={nodes:0,edges:0,labels:0,drawCalls:0,triangles:0};
   hoveredRenderId:string|null=null;
@@ -74,7 +77,7 @@ export class SpatialRuntime {
     for(const known of [...this.layerWeights.keys()])if(!projection.layers.some(layer=>layer.id===known))this.layerWeights.delete(known);
   }
   reset():void{
-    this.frames.clear();this.readingLinks=[];this.readingTrail=[];this.viewportRecordCount=undefined;
+    this.overheadFocus.clear();this.frames.clear();this.readingLinks=[];this.readingTrail=[];this.viewportRecordCount=undefined;
     this.errors=[];this.projection=null;this.adapter=null;this.frameSerial=0;
   }
 }

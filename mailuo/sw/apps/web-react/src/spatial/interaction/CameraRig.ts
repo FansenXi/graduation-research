@@ -487,11 +487,16 @@ export class CameraRig implements CameraRigLike {
     return ()=>this.listeners.delete(listener);
   }
 
-  /** Cancel a cinematic move, keeping the rendered state as the new goal so input can continue from here. */
+  /** Cancel a cinematic move, preserving a committed optical destination when diving. */
   interrupt():void{
     if(!this.animation)return;
+    const destination=this.animation.to;
     this.animation=null;
-    this.goal=cloneOrbit(this.current);
+    // Committed dives must still reach their layer if a gesture interrupts
+    // the tween. Continue with normal input damping from the rendered pose.
+    const diving=this.current.readingDepth!==undefined&&destination.readingDepth!==undefined&&
+      this.current.readingDepth!==destination.readingDepth;
+    this.goal=cloneOrbit(diving?destination:this.current);
   }
 
   setMotion(motion:MotionConfig):void{

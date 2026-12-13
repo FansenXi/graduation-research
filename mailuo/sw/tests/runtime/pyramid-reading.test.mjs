@@ -6,13 +6,14 @@ import {decodeProject} from '../../dist/project-files/src/index.js';
 
 const bundle=await build({stdin:{contents:`
   export {CameraRig} from './apps/web-react/src/spatial/interaction/CameraRig.ts';
-  export {layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD} from './apps/web-react/src/spatial/interaction/space-zoom.ts';
+  export {overheadSpread,overheadFocus,PREVIEW_TRAVEL} from './apps/web-react/src/spatial/overhead-focus.ts';
+  export {rewindLayerTravel,layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD} from './apps/web-react/src/spatial/interaction/space-zoom.ts';
   export {readingOrbitLimits,readingStop} from './apps/web-react/src/spatial/pyramid.ts';
   export {overheadLanding} from './apps/web-react/src/spatial/overhead.ts';
   export {focusReadingAdapter} from './apps/web-react/src/spatial/reading-layout.ts';
   export {canvasReading,hasReadingStack,planPreviewReading,readingContextOf,nodeDisplayRenderId} from './apps/web-react/src/preview-reading.ts';
 `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
-const {CameraRig,layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD,readingOrbitLimits,readingStop,focusReadingAdapter,
+const {CameraRig,overheadFocus,overheadSpread,PREVIEW_TRAVEL,rewindLayerTravel,layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD,readingOrbitLimits,readingStop,focusReadingAdapter,
   canvasReading,overheadLanding,hasReadingStack,planPreviewReading,readingContextOf,nodeDisplayRenderId}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
@@ -218,4 +219,66 @@ test('optical focus survives pan, free zoom and reversal, and resets outside rea
   assert.deepEqual(camera.snapshot(),before,'reduced motion must restore both camera and depth immediately');
   camera.exitReadingView();
   assert.equal(camera.snapshot().readingDepth,undefined);
+});
+
+test('the approved exponential separates depth from tint and preserves the near silhouette',()=>{
+  for(const [layers,expected] of [[0,0],[.5,.35],[1,.70],[2,1.4666666666666666],[3,3],[4,4]]){
+    assert.ok(Math.abs(overheadSpread(layers)-expected)<1e-10);
+  }
+  assert.ok(overheadSpread(2)<(overheadSpread(1)+overheadSpread(3))/2);
+  assert.ok(overheadSpread(1)<1,'near marker must retain its shape below the optical cutoff');
+  assert.ok(overheadSpread(100)<=4);
+  const far=overheadFocus(3);
+  assert.ok(Math.abs(far.glass-.58)<1e-9);
+  assert.equal(far.haze,far.glass);
+  assert.equal(overheadFocus(5).glass,0);
+});
+
+test('one continuous optical handoff in both directions, including the navigation threshold',()=>{
+  const stop=overheadFocus(0);
+  assert.equal(stop.sharp,1);
+  assert.equal(stop.haze,0);
+  for(let i=0;i<=1000;i++){
+    const travel=i/1000;
+    const from=overheadFocus(-travel),to=overheadFocus(1-travel);
+    assert.ok(Math.abs(from.sharp+to.sharp-1)<1e-10);
+    assert.ok(Math.abs(to.haze/to.glass+to.sharp-1)<1e-10);
+    if(travel<=PREVIEW_TRAVEL)assert.equal(to.sharp,0);
+  }
+  for(const boundary of [-1,-PREVIEW_TRAVEL,0,1-PREVIEW_TRAVEL,1,2,3,4,5]){
+    const a=overheadFocus(boundary-1e-7),b=overheadFocus(boundary+1e-7);
+    for(const field of ['spread','sharp','haze','glass'])assert.ok(Math.abs(a[field]-b[field])<1e-6,field+' at '+boundary);
+  }
+  for(let d=0;d<4;d+=.01)assert.ok(overheadSpread(d+.01)>=overheadSpread(d));
+});
+
+test('reversing an unfinished dive unwinds its travel even when the top has no parent',()=>{
+  const first=rewindLayerTravel(1.44,1.2);
+  assert.ok(Math.abs(first.fraction-.5)<1e-10);
+  assert.equal(first.ratio,1.2);
+  assert.deepEqual(rewindLayerTravel(first.ratio,1.2),{fraction:1,ratio:1});
+  assert.equal(rewindLayerTravel(1,.8),undefined);
+  assert.equal(rewindLayerTravel(1.2,.9),undefined);
+  assert.deepEqual(rewindLayerTravel(.85,.75),{fraction:1,ratio:1});
+});
+
+test('a committed dive interrupted by pointer input still resolves into focus',()=>{
+  const camera=rigFor(1024,724);
+  camera.setReducedMotion(false);
+  const a={...camera.snapshot(),target:[0,0,0],readingDepth:0};
+  const b={...a,target:[0,0,-2.5],readingDepth:-2.5};
+  camera.restore(a,0);
+  camera.restore(b,460);
+  camera.update(.13);
+  const paused=camera.snapshot().readingDepth;
+  assert.ok(paused<0&&paused>-2.5);
+  camera.interrupt();
+  assert.equal(camera.snapshot().readingDepth,paused);
+  for(let i=0;i<60;i++)camera.update(.05);
+  assert.equal(camera.snapshot().readingDepth,-2.5);
+  camera.restore(a,460);camera.update(.1);
+  assert.ok(camera.snapshot().readingDepth<0&&camera.snapshot().readingDepth>-2.5);
+  camera.setReducedMotion(true);
+  assert.equal(camera.snapshot().readingDepth,0);
+  camera.dispose();
 });

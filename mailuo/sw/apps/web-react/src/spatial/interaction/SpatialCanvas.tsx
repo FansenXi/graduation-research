@@ -21,7 +21,8 @@ import {GraphScene} from '../scene/GraphScene.js';
 import {CameraRig} from './CameraRig.js';
 import {readingTargetAt} from './reading-targets.js';
 import {stackFrame} from './stack-frame.js';
-import {spaceZoomRatio,layerTravelFraction} from './space-zoom.js';
+import {PREVIEW_TRAVEL} from '../overhead-focus.js';
+import {spaceZoomRatio,layerTravelFraction,rewindLayerTravel} from './space-zoom.js';
 import {attachGestures} from './gestures.js';
 import {wheelDeparture,type WheelReadingFrame} from '../../wheel-route.js';
 import type {GestureHandle} from './gestures.js';
@@ -698,10 +699,15 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           const destination=space&&reading&&layeredReading(reading.scope)&&(factor<1?reading.nextRenderId:reading.upRenderId);
           const scene=adapterRef.current;
           const stop=destination&&scene?.projection.nodes.find(node=>node.renderId===destination);
-          if(stop&&scene?.readingPlanes){
+          const reversing=space&&reading?.scope==='overhead'&&(before>1?reading.nextRenderId:reading.upRenderId)
+            ?rewindLayerTravel(before,factor):undefined;
+          if(reversing&&scene?.readingPlanes&&reading){
+            requestedRatio.current=reversing.ratio;
+            rig?.approachReadingStop(readingStop(scene.readingPlanes,reading.layerId),reversing.fraction);
+          }else if(stop&&scene?.readingPlanes){
             // The overhead preview stays on the visible rim until the
             // navigation threshold commits the dive and changes selection.
-            const range=reading?.scope==='overhead'?.38:1;
+            const range=reading?.scope==='overhead'?PREVIEW_TRAVEL:1;
             rig?.approachReadingStop(readingStop(scene.readingPlanes,stop.layerId),
               layerTravelFraction(before,requestedRatio.current,range));
           }else rig?.zoomAt(factor,anchor);
@@ -1251,7 +1257,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const {scope,subjectRenderId,layerId}=current.readingContext;
       spaceVisit.current={rig:rigInstance,view:current.viewScopeId,subject:subjectRenderId,layer:layerId,scope};
     }
-    rigInstance.restore(snapshot,0);
+    const from=rigInstance.getState().readingDepth;
+    const moveDepth=current.readingContext?.scope==='overhead'&&from!==undefined&&
+      snapshot.readingDepth!==undefined&&from!==snapshot.readingDepth;
+    rigInstance.restore(snapshot,moveDepth?motionRef.current.focusMs:0);
     lastSemanticPublishRef.current={zoom:snapshot.zoom,at:performance.now()};
   },[suppressRemapFor]);
 
@@ -1432,7 +1441,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         });
         return {level:adapterNow.projection.level,zoom:rigNow.getState().zoom,extraZoom:rigNow.getExtraZoom?.(),cameraTarget:rigNow.getState().target,layerWeights:[...runtimeRef.current.layerWeights],guides:runtimeRef.current.showGuides,
           // Actual GPU reading endpoints (world space) plus the concrete displays they join.
-          readingPlanes:adapterNow.readingPlanes?.map(({id,corners})=>({id,corners:corners.map(project),
+          readingPlanes:adapterNow.readingPlanes?.map(({id,corners})=>({id,optics:runtimeRef.current.overheadFocus.get(id),corners:corners.map(project),
             worldWidth:Math.hypot(...corners[0].map((v,i)=>v-corners[1][i]))})),
           readingLinks:runtimeRef.current.readingLinks.map(link=>({layerId:link.layerId,fromRenderId:link.fromRenderId,toRenderId:link.toRenderId,from:link.from,to:link.to,...(link.via?{via:link.via}:{})})),
           readingLayerId:propsRef.current.readingContext?.layerId??null,
