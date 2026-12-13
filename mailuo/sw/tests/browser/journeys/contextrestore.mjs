@@ -12,6 +12,7 @@ export async function run(ctx){
   const bytes=await readFile(source),input=join(dir,'专题版本与布局练习.mlproj');
   await writeFile(input,bytes,{flag:'wx'});
   const {workspace:base,manifest}=await decodeProject(bytes);
+  const showPeople=process.env.AUTHOR_CONTEXT_VISIBLE==='1';
   const current='练习 · 彗星与引力',earlier='练习 · 彗星预言';
   const original=base.contexts.find(d=>d.context.label===current);
   assert.equal(original?.context.version,2);
@@ -29,13 +30,25 @@ export async function run(ctx){
   const fixed={x:-126.5,y:232},reports={};
   function active(w){return w.contexts.find(d=>d.context.id===id);}
   function positions(w){return w.views.find(v=>v.id===manifest.defaultViewId).contextLayouts?.[id];}
+  const expectedViews=structuredClone(base.views);
+  const frames={};
+  async function measure(title){
+    await page.waitForTimeout(900);
+    const members=one.memberships.map(m=>m.subject.id);
+    const nodes=await page.evaluate(ids=>window.__spatialDebug.diagnose().nodes
+      .filter(n=>n.kind==='record'&&n.frame?.visible&&ids.includes(n.entityId))
+      .map(n=>({id:n.entityId,renderId:n.renderId,world:n.frame.position})),members);
+    assert.deepEqual([...new Set(nodes.map(n=>n.id))].sort(),showPeople?members.sort():[]);
+    frames[title]=nodes;
+    await writeFile(join(dir,'members.json'),JSON.stringify(frames,null,2));
+  }
   async function save(title){
     await enabled('下载副本');
     const w=await download(ctx,title);
     await button('关闭项目文件').click();
     for(const key of ['records','relations','sources','sourceVersions','citations','schema'])assert.deepEqual(w[key],base[key],key);
     assert.deepEqual(w.contexts.filter(d=>d.context.id!==id),base.contexts.filter(d=>d.context.id!==id));
-    const expected=structuredClone(base.views);
+    const expected=structuredClone(expectedViews);
     if(positions(w))expected.find(v=>v.id===manifest.defaultViewId).contextLayouts={[id]:positions(w)};
     assert.deepEqual(w.views,expected);
     reports[title]={version:active(w).context.version,label:active(w).context.label,layout:positions(w)};
@@ -44,6 +57,13 @@ export async function run(ctx){
   }
   page.setDefaultTimeout(30000);
   await openProject(input);
+  if(showPeople)await step('先在图层目录打开人物层，核对专题中的牛顿和哈雷均在画布',async()=>{
+    await button('显示「人物」').click();
+    await button('隐藏「人物」').waitFor();
+    const layer=expectedViews.find(v=>v.id===manifest.defaultViewId).authoredDisplay.layers.find(l=>l.name==='人物');
+    assert.equal(layer.visible,false);layer.visible=true;
+    await measure('显示人物层');
+  });
   await step('进入研究语境，选择已改名的练习专题，退出编辑表单',async()=>{
     await button('研究语境').click();
     await subject.selectOption({label:current});await option(current);
@@ -60,6 +80,7 @@ export async function run(ctx){
     await button('恢复版本 1 为新版本').click();
     await option(earlier);await page.getByText('版本 3 · 本地研究者',{exact:true}).waitFor();
     restored=await save('恢复为第3版');
+    await measure('布局前');
     const doc=active(restored);
     assert.equal(doc.context.version,3);assert.equal(doc.context.label,earlier);
     for(const key of ['sections','memberships','paths'])assert.deepEqual(doc[key],one[key],key);
@@ -84,6 +105,7 @@ export async function run(ctx){
     await enabled('解除固定位置');
     await select.locator('option:checked').filter({hasText:'已固定'}).waitFor({state:'attached'});
     const w=await save('固定牛顿');
+    await measure('固定牛顿');
     assert.deepEqual(positions(w).fixed,{[isaac]:fixed});
     assert.deepEqual(positions(w).positions[isaac],fixed);
   });
@@ -97,6 +119,7 @@ export async function run(ctx){
   await step('解除固定，核对专题仍为第 3 版，原件与输入副本均未改写',async()=>{
     await button('解除固定位置').click();await enabled('使用原布局');
     const w=await save('解除固定');
+    await measure('解除固定');
     assert.deepEqual(positions(w).positions,{});assert.deepEqual(positions(w).fixed,{});
     assert.deepEqual(w.contexts,restored.contexts);assert.deepEqual(w.contextVersions,restored.contextVersions);
     assert.deepEqual(await readFile(source),bytes);assert.deepEqual(await readFile(input),bytes);

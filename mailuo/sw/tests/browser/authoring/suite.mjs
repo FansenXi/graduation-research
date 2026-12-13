@@ -31,9 +31,11 @@ for(const width of [1440,1024]){
 add('newton','six','workshop',{env:{AUTHOR_BASE:'newton'}});
 link('newton','newtonLinks','six','newton');
 for(const name of ['existingrecord','study','studycontext','pyramidedit'])add('newton',name);
+add('newton','contextrestore','contextrestore',{after:'studycontext',file:'研究专题'});
+add('newton','contextvisible','contextrestore',{after:'studycontext',file:'研究专题',env:{AUTHOR_CONTEXT_VISIBLE:'1'}});
 for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut'])add('edit',name);
 add('edit','styles','styleroundtrip',{env:{MAILUO_RAPID_STYLE:'1'}});
-for(const name of ['snapshots','fusioncycle','importdata'])add('data',name);
+for(const name of ['snapshots','fusioncycle','importdata','writeback'])add('data',name);
 
 const [, ,output,group='all']=process.argv;
 const queue=scenarios.filter(s=>group==='all'||s.group===group);
@@ -50,7 +52,7 @@ for(const task of queue){
   const result={key,journey,width,after,outcome:'running'};
   status.scenarios.push(result);
   const env={...process.env,MAILUO_ACTION_TIMEOUT_MS:process.env.MAILUO_ACTION_TIMEOUT_MS||'60000'};
-  for(const k of ['AUTHOR_BASE','AUTHOR_EDGES','AUTHOR_INPUT','MAILUO_RAPID_STYLE'])delete env[k];
+  for(const k of ['AUTHOR_BASE','AUTHOR_EDGES','AUTHOR_INPUT','AUTHOR_CONTEXT_VISIBLE','MAILUO_RAPID_STYLE'])delete env[k];
   Object.assign(env,task.env);
   if(after){
     const prior=status.scenarios.find(s=>s.key===after);

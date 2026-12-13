@@ -17,6 +17,8 @@ const titles={
   create:'从空项目建点、连线和移动',semanticcycle:'语义与参与者的修改和移除',semanticroundtrip:'在已有关系上增加第四种语义',
   layercycle:'新旧图层的改名、排序与删除',removal:'移除显示、删除共享记录和关系',viewcycle:'切换视图、引用关系和拆除分支',
   endpointmove:'跨层剪切的边界',clipboardcycle:'批量字段、位移、复制、剪切和删除',styles:'连续编辑节点、关系和分支样式',
+  contextrestore:'专题版本恢复、局部布局和固定坐标 · 人物层隐藏',contextvisible:'专题固定坐标对照 · 人物层可见',
+  writeback:'写回、备份与外部修改冲突 · 临时文件句柄',
   snapshots:'命名版本、导出、恢复和历史分支',fusioncycle:'同名记录的区分与融合',importdata:'类型、实例、来源与字段迁移'
 };
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -66,7 +68,13 @@ export async function indexSuite(root){
       const hashes=await Promise.all(outputs.map(async f=>hash(await readFile(join(source,f)))));
       assert.ok(hashes.includes(run.input),'Missing input from '+prior.key);
     }
-    sections.push('<details id="'+key+'"><summary>'+title+' <b>'+report.width+' × '+report.height+'　'+rows.length+' 步　'+(ok?'通过':'未通过')+'</b></summary><nav>'+links.join(' ')+'</nav><div>'+rows.join('')+'</div></details>');
+    let note='';
+    if(ok&&key==='contextvisible'){
+      const frames=JSON.parse(await readFile(join(path,'members.json'),'utf8'));
+      if(JSON.stringify(frames['布局前'])===JSON.stringify(frames['固定牛顿']))
+        note='<p>专题固定坐标已保存。当前图层沿用原有点位，画布中的牛顿和哈雷未移动。</p>';
+    }
+    sections.push('<details id="'+key+'"><summary>'+title+' <b>'+report.width+' × '+report.height+'　'+rows.length+' 步　'+(ok?'通过':'未通过')+'</b></summary>'+note+'<nav>'+links.join(' ')+'</nav><div>'+rows.join('')+'</div></details>');
   }
   const body=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>脉络 · 编辑验收</title><style>
