@@ -63,7 +63,7 @@ export async function run({page,button,step,openProject,dir}){
     await button('关闭关系详情',panel).click();
   });
 
-  const blocked=[];
+  const issues=[];
   let displayCopy;
   for(const {kind,action,label,confirm,dialog} of [
     {kind:'display',action:'移除选中显示',label:'叶宁在通信层的显示',confirm:'确认移除显示',dialog:selection},
@@ -81,7 +81,7 @@ export async function run({page,button,step,openProject,dir}){
       await button(confirm,dialog).or(alert).first().waitFor();
       if(await alert.isVisible()){
         blocker=label+'：'+await alert.innerText();
-        blocked.push(blocker);
+        issues.push(blocker);
         if(await button('关闭',dialog).isVisible())canceled='关闭';
         return;
       }
@@ -89,6 +89,10 @@ export async function run({page,button,step,openProject,dir}){
       if(kind==='display'){
         assert.match(text,/叶宁 · 通信/);
         assert.match(text,/3 条关系分支/);
+        const rows=await dialog.getByRole('listitem').allInnerTexts();
+        for(const [meaning,role] of [['通信','发信人'],['师生','学生'],['共同研究','提议人']]){
+          if(!rows.includes(meaning+' · 通信 · '+role))issues.push('移除预览未列出'+meaning+'的'+role);
+        }
       }else{
         assert.match(text,/通信/);
         assert.match(text,/人物/);
@@ -143,5 +147,5 @@ export async function run({page,button,step,openProject,dir}){
   }
   assert.deepEqual(await readFile(original),bytes);
   assert.deepEqual(await readFile(sample),bytes);
-  assert.deepEqual(blocked,[]);
+  assert.deepEqual(issues,[]);
 }

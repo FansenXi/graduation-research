@@ -4765,7 +4765,14 @@ function App(){
           {selectionDelete.pending?<p>正在准备或提交，请稍候…</p>:selectionDelete.displayPreview?<>
             <p>将移除选中的显示、{selectionDelete.displayPreview.displays.length} 处无剩余分支的关系显示、{selectionDelete.displayPreview.branches.length} 条关系分支和 {selectionDelete.displayPreview.transitions.length} 组层间对应。</p>
             <ul>{selectionDelete.displayPreview.nodes.map(node=><li key={node.id}>{referenceRecordNames.get(node.entityId)??'未命名节点'} · {layerName(node.layerId)}</li>)}</ul>
-            {!!selectionDelete.displayPreview.branches.length&&<ul>{selectionDelete.displayPreview.branches.map(branch=><li key={JSON.stringify([branch.displayId,branch.branchId])}>{relationName(branch.relationId)} · {layerName(branch.layerId)} · {nameOfRole(branch.relationId,authoredConfig?.relationDisplays.find(display=>display.id===branch.displayId)?.branches.find(item=>item.id===branch.branchId)?.role??'')}</li>)}</ul>}
+            {!!selectionDelete.displayPreview.branches.length&&<ul>{selectionDelete.displayPreview.branches.map(({displayId,branchId,relationId,layerId})=>{
+              const display=authoredConfig?.relationDisplays.find(item=>item.id===displayId&&item.relationId===relationId);
+              const branch=display?.branches.find(item=>item.id===branchId);
+              const semantic=wsSnapshot?.relations.get(relationId)?.mailuoSemantics?.items.find(item=>item.id===branch?.semanticId);
+              const name=semantic&&isGrouped(relationId)?relationTypeName(semantic.relationTypeId):relationName(relationId);
+              const role=branch?canvasRoleName(relationId,branch.role,branch.semanticId):'找不到原分支';
+              return <li key={JSON.stringify([displayId,branchId])}>{name} · {layerName(layerId)} · {role}</li>;
+            })}</ul>}
             {!!selectionDelete.displayPreview.transitions.length&&<ul aria-label="将移除的层间对应">{selectionDelete.displayPreview.transitions.map(route=>{const label=(id:string)=>{const node=authoredConfig?.nodeDisplays.find(item=>item.id===id);return node?`${referenceRecordNames.get(node.entityId)??'未命名节点'} · ${layerName(node.layerId)}`:'找不到原显示';};return <li key={route.id}>{label(route.upperNodeDisplayId)} ↔ {label(route.lowerNodeDisplayId)}</li>;})}</ul>}
             <p>移除 {selectionDelete.displayPreview.nodeStyles} 项节点局部样式、{selectionDelete.displayPreview.edgeStyles} 项关系显示样式和 {selectionDelete.displayPreview.branchStyles} 项分支样式。共享节点、关系、引文和来源保留。</p>
           </>:selectionDelete.sharedPreview?<>
