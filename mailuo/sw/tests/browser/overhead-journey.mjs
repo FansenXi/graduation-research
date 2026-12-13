@@ -76,13 +76,24 @@ async function probeBackground(page,step,frame,dir){
   // Inspect a saved screenshot rather than the material's intended opacity.
   // Average the centre and two concentric rings, in CSS pixels at DPR 1.
   const png=await readFile(join(dir,frame.img),'base64');
-  [frame.blurProbe,frame.underGlassProbe]=await page.evaluate(async({png,probes})=>{
+  // Detect a continuous horizontal rim at the top of the layout. A single
+  // ghost or label does not affect a median over the middle two thirds.
+  const top=canvas.top+Math.min(...ys);
+  const left=canvas.left+planes[0].corners[0].x,right=canvas.left+planes[0].corners[1].x;
+  const sample=await page.evaluate(async({png,probes,top,left,right})=>{
     const bytes=Uint8Array.from(atob(png),char=>char.charCodeAt(0));
     const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
     const ctx=new OffscreenCanvas(bitmap.width,bitmap.height).getContext('2d');
     ctx.drawImage(bitmap,0,0);
     bitmap.close();
-    return probes.map(({x,y,id})=>{
+    const start=Math.round(left+(right-left)/6),width=Math.round(right-(right-left)/6)-start;
+    const rows=ctx.getImageData(start,Math.round(top)-5,width,11).data;
+    const light=i=>(rows[i*4]+rows[i*4+1]+rows[i*4+2])/3;
+    const contrasts=Array.from({length:9},(_,row)=>{
+      const differences=Array.from({length:width},(_,x)=>Math.abs(light(row*width+x)-light((row+2)*width+x)));
+      return differences.sort((a,b)=>a-b)[Math.floor(width/2)];
+    });
+    const spots=probes.map(({x,y,id})=>{
       const left=Math.round(x)-15,top=Math.round(y)-15;
       const pixels=ctx.getImageData(left,top,30,30).data;
       const mean=(min,max)=>{
@@ -96,7 +107,11 @@ async function probeBackground(page,step,frame,dir){
       };
       return {id,x,y,center:mean(0,2.5),shoulder:mean(5,7),surround:mean(12,14)};
     });
-  },{png,probes});
+    return {spots,contrasts};
+  },{png,probes,top,left,right});
+  [frame.blurProbe,frame.underGlassProbe]=sample.spots;
+  frame.topEdgeContrast=Math.max(...sample.contrasts);
+  assert.ok(frame.topEdgeContrast<5,'顶层出现连续的明暗分界');
   await step('hover-background',['hover','悬停模糊的下层点',x,y,dot.id],()=>page.mouse.move(x,y));
   await step('click-background',['click','点击同一处，不应误入下层',x,y,dot.id],()=>page.mouse.click(x,y));
 }

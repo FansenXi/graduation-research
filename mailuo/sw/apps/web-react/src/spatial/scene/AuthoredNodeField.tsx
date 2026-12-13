@@ -5,6 +5,7 @@ import type {SpatialAdapterResult} from '../contracts.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
 import type {AuthoredCanvasNodeStyle} from '../../authored-node-styles.js';
 import {resolveNodeToneColor} from '../../presentation.js';
+import {color,markerDistance,shapeCode} from './marker-style.js';
 import {visualTokens} from '../visual-tokens.js';
 
 export interface AuthoredNodeFieldHandle {
@@ -17,9 +18,6 @@ type Buffers={capacity:number;geometry:THREE.InstancedBufferGeometry;offset:THRE
   scale:THREE.InstancedBufferAttribute;fill:THREE.InstancedBufferAttribute;stroke:THREE.InstancedBufferAttribute;
   opacity:THREE.InstancedBufferAttribute;shape:THREE.InstancedBufferAttribute;strokeOn:THREE.InstancedBufferAttribute;
   radius:THREE.InstancedBufferAttribute;};
-const color=(hex:string):[number,number,number]=>{
-  const n=Number.parseInt(hex.slice(1),16);return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255];
-};
 const vertex=`
   attribute vec3 aOffset; attribute float aScale; attribute vec3 aFill; attribute vec3 aStroke;
   attribute float aOpacity; attribute float aShape; attribute float aStrokeOn; attribute float aRadius;
@@ -37,13 +35,11 @@ const vertex=`
   }
 `;
 const fragment=`
+  ${markerDistance}
   varying vec2 vPoint; varying vec3 vFill; varying vec3 vStroke;
   varying float vOpacity; varying float vShape; varying float vStrokeOn; varying float vRadius;
   void main(){
-    float d=length(vPoint)-.86;
-    if(vShape>.5&&vShape<1.5)d=max(abs(vPoint.x),abs(vPoint.y))-.78;
-    else if(vShape>1.5&&vShape<2.5)d=(abs(vPoint.x)+abs(vPoint.y)-.95)*.707;
-    else if(vShape>2.5)d=max(-vPoint.y-.75,abs(vPoint.x)*.9+vPoint.y*.5-.43);
+    float d=markerDistance(vPoint,vShape);
     float aa=max(fwidth(d),.008);
     float outer=1.0-smoothstep(-aa,aa,d);
     float border=1.5/max(vRadius,1.0);
@@ -98,7 +94,7 @@ export const AuthoredNodeField=forwardRef<AuthoredNodeFieldHandle,Props>(functio
         data.offset.setXYZ(used,...frame.position);
         data.scale.setX(used,radius/Math.max(.5,view.pxPerWorld)*(.9+.2*(frame.weight??1))*(.55+.45*opacity));
         data.fill.setXYZ(used,...fill);data.stroke.setXYZ(used,...stroke);data.opacity.setX(used,opacity);
-        data.shape.setX(used,style.shape==='square'?1:style.shape==='diamond'?2:style.shape==='triangle'?3:0);
+        data.shape.setX(used,shapeCode(style.shape));
         data.strokeOn.setX(used,style.stroke||selected?1:0);data.radius.setX(used,radius);used++;
       }
       data.geometry.instanceCount=used;count.current=used;

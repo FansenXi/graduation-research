@@ -1,8 +1,9 @@
 import {useMemo,useRef} from 'react';
 import {useFrame} from '@react-three/fiber';
 import {DoubleSide,type ShaderMaterial} from 'three';
-import type {SpatialEdge,SpatialNode} from '../../../../../packages/spatial-engine/src/index.js';
-import type {ReadingContext} from '../contracts.js';
+import {resolveNodeToneColor} from '../../presentation.js';
+import {color,markerDistance,shapeCode} from './marker-style.js';
+import type {ReadingContext,SpatialAdapterResult} from '../contracts.js';
 import type {SpatialRuntime} from '../runtime.js';
 import type {ReadingPlane} from '../pyramid.js';
 
@@ -28,21 +29,35 @@ const surface=`
     gl_FragColor=vec4(tint,fade*frost*(.13+.104*focus+.032*grain));
   }
 `;
+// Retain a hint of the actual colour through the glass. On approach, resolve
+// the same silhouette before bringing the text and interaction into focus.
 const softVertex=`
   uniform float blur;
   uniform float dpr;
+  attribute vec4 marker;
+  varying vec4 style;
+  varying float aperture;
   void main(){
+    style=marker;
+    aperture=1.-smoothstep(.55,1.,blur);
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-    gl_PointSize=(19.+blur*17.)*dpr;
+    gl_PointSize=mix(19.+blur*17.,17.,aperture)*dpr;
   }
 `;
 const softFragment=`
+  ${markerDistance}
   uniform float blur;
   uniform float fade;
+  varying vec4 style;
+  varying float aperture;
   void main(){
     vec2 offset=gl_PointCoord*2.-1.;
-    float alpha=exp(-5.5*dot(offset,offset))*fade*.53/(1.+blur*blur*.25);
-    gl_FragColor=vec4(.56,.78,.86,alpha);
+    float spot=exp(-5.5*dot(offset,offset));
+    float d=markerDistance(vec2(offset.x,-offset.y)*1.65,style.w);
+    float silhouette=1.-smoothstep(-.54,.54,d);
+    float alpha=mix(spot,silhouette,aperture)*fade*.54/(1.+blur*blur*.25);
+    vec3 tint=mix(style.rgb,vec3(.56,.78,.86),min(.59,.18*blur));
+    gl_FragColor=vec4(tint,alpha);
   }
 `;
 
@@ -69,11 +84,18 @@ const lineFragment=`
   }
 `;
 
-function backgroundGeometry(planes:readonly ReadingPlane[],nodes:readonly SpatialNode[],edges:readonly SpatialEdge[],omit:ReadonlySet<string>){
-  const groups=new Map(planes.map(({id})=>[id,{dots:[] as number[],points:[] as number[],offsets:[] as number[],sides:[] as number[]}]));
+function backgroundGeometry(planes:readonly ReadingPlane[],adapter:SpatialAdapterResult,omit:ReadonlySet<string>){
+  const {nodes,edges}=adapter.projection;
+  const groups=new Map(planes.map(({id})=>[id,{dots:[] as number[],markers:[] as number[],points:[] as number[],offsets:[] as number[],sides:[] as number[]}]));
   const bodies=new Map(nodes.map(node=>[node.renderId,node]));
-  for(const node of nodes)if(node.kind==='record'&&!omit.has(node.renderId))
-    groups.get(node.layerId)?.dots.push(...node.position);
+  for(const node of nodes){
+    const g=groups.get(node.layerId);
+    if(!g||node.kind!=='record'||omit.has(node.renderId))continue;
+    const style=adapter.authoredNodeStyles?.get(node.renderId);
+    const tone=adapter.visuals.nodeTypes?.[node.visualType]?.tone??'unknown';
+    g.dots.push(...node.position);
+    g.markers.push(...color(style?.fill??resolveNodeToneColor(tone,adapter.presentation)),shapeCode(style?.shape));
+  }
   for(const {endpointRenderIds:[from,to]} of edges){
     const a=bodies.get(from),b=bodies.get(to);
     if(!a||!b||a.layerId!==b.layerId||omit.has(to)||a.position[2]!==b.position[2])continue;
@@ -89,15 +111,14 @@ function backgroundGeometry(planes:readonly ReadingPlane[],nodes:readonly Spatia
   }
   return planes.map(({id})=>{
     const g=groups.get(id)!;
-    return {dots:new Float32Array(g.dots),points:new Float32Array(g.points),
+    return {dots:new Float32Array(g.dots),markers:new Float32Array(g.markers),points:new Float32Array(g.points),
       offsets:new Float32Array(g.offsets),sides:new Float32Array(g.sides)};
   });
 }
 
 interface Props {
   planes:readonly ReadingPlane[];
-  nodes:readonly SpatialNode[];
-  edges:readonly SpatialEdge[];
+  adapter:SpatialAdapterResult;
   reading:ReadingContext;
   runtime:SpatialRuntime;
 }
@@ -106,16 +127,16 @@ interface Props {
  * Background points are splats of actual displays, independent of text, edge
  * and selection buffers. They never add a second target to the scene. */
 export function OverheadPlanes(props:Props){
-  const {planes,nodes,edges,reading}=props;
+  const {planes,adapter,reading}=props;
   const active=Math.max(0,planes.findIndex(plane=>plane.id===reading.layerId));
-  const layers=useMemo(()=>backgroundGeometry(planes,nodes,edges,reading.targetRenderIds),
-    [planes,nodes,edges,reading.targetRenderIds]);
+  const layers=useMemo(()=>backgroundGeometry(planes,adapter,reading.targetRenderIds),
+    [planes,adapter,reading.targetRenderIds]);
   return <>{planes.map((plane,index)=>index>=active-1&&index<=active+4&&
     <Deck key={plane.id} {...props} index={index} active={active} background={layers[index]}/>)}</>;
 }
 
 function Deck({planes,runtime,index,active,background}:Props&{index:number;active:number;background:ReturnType<typeof backgroundGeometry>[number]}){
-  const {dots,points,offsets,sides}=background;
+  const {dots,markers,points,offsets,sides}=background;
   const [a,b,c]=planes[index].corners;
   const width=b[0]-a[0],height=a[1]-c[1];
   const spacing=Math.abs(planes[0].corners[0][2]-(planes[1]?.corners[0][2]??1))||1;
@@ -162,6 +183,7 @@ function Deck({planes,runtime,index,active,background}:Props&{index:number;activ
     {index>active&&dots.length>0&&<points renderOrder={order+2} frustumCulled={false}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[dots,3]}/>
+        <bufferAttribute attach="attributes-marker" args={[markers,4]}/>
       </bufferGeometry>
       <shaderMaterial ref={haze} uniforms={soft} vertexShader={softVertex} fragmentShader={softFragment}
         transparent depthTest={false} depthWrite={false}/>
