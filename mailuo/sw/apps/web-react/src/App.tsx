@@ -343,14 +343,18 @@ function App(){
   const editorDraftDirtyRef=useRef(false);
   function syncEditorDraftDirty(){editorDraftDirtyRef.current=editorDraftDirtyBaseRef.current||Object.values(literatureDraftsRef.current).some(value=>!!value.trim());}
   const canvasCreateDraftRef=useRef<CanvasCreateDraft|undefined>(undefined);
-  function touchEditorDraft(){draftClock.current++;setEditorDraftRevision(draftClock.current);}
+  // A queued style edit publishes a single property, so later style input can
+  // coexist with it. File choices and other operations still watch every draft.
+  const lastNonStyleDraft=useRef(0);
+  function advanceDraftClock(){draftClock.current++;setEditorDraftRevision(draftClock.current);}
+  function touchEditorDraft(){advanceDraftClock();lastNonStyleDraft.current=draftClock.current;}
   function markEditorDraft(){touchEditorDraft();editorDraftDirtyBaseRef.current=true;syncEditorDraftDirty();setEditorDraftDirty(true);}
-  function clearEditorDraft(){draftClock.current++;setEditorDraftRevision(draftClock.current);editorDraftDirtyBaseRef.current=false;syncEditorDraftDirty();setEditorDraftDirty(false);if(!historyOutcome)outcomeDraft.current=undefined;}
+  function clearEditorDraft(){touchEditorDraft();editorDraftDirtyBaseRef.current=false;syncEditorDraftDirty();setEditorDraftDirty(false);if(!historyOutcome)outcomeDraft.current=undefined;}
   function clearLiteratureDrafts(){literatureDraftsRef.current={};syncEditorDraftDirty();setLiteratureDrafts({});touchEditorDraft();}
   function changeLiteratureDraft(key:string,value:string){const next={...literatureDraftsRef.current};if(value)next[key]=value;else delete next[key];literatureDraftsRef.current=next;syncEditorDraftDirty();setLiteratureDrafts(next);touchEditorDraft();}
   function setCanvasCreateDraft(value:CanvasCreateDraft|undefined){
     if(!value){if(outcomeDraft.current?.canvasDraft===canvasCreateDraftRef.current)outcomeDraft.current=undefined;setCanvasCreateConfirmed(false);}
-    if(canvasCreateDraftRef.current!==value){canvasCreateDraftRef.current=value;draftClock.current++;setEditorDraftRevision(draftClock.current);}
+    if(canvasCreateDraftRef.current!==value){canvasCreateDraftRef.current=value;touchEditorDraft();}
     setCanvasCreateDraftValue(value);
   }
   const [pendingNavigation,setPendingNavigation]=useState<'home'|'new'|'import'>();
@@ -679,7 +683,7 @@ function App(){
     return result;
   }
   function queueViewEdit(viewId:string,groupId:string,cancel:boolean,build:(base:ViewDefinition)=>unknown[]|Promise<unknown[]>,recovery?:{kind:'layer-name';id:string;viewId:string},input?:LiveInputReceipt<string>,onApplied?:()=>void):Promise<void>{
-    touchEditorDraft();
+    if(input?.target.kind==='style')advanceDraftClock();else touchEditorDraft();
     let group=liveViewGroups.current.get(groupId);
     if(!group){group={session:draftSession,committed:false,recovery};liveViewGroups.current.set(groupId,group);}
     const captured=group;setLivePending(count=>count+1);
@@ -709,7 +713,9 @@ function App(){
       if(input&&(input.target.kind==='style'||input.target.kind==='context-pin')){
         if(input.target.kind==='style'){
           const value=JSON.parse(input.value) as {operation:LiveStyleOperation;before:unknown;anchor:LiveStyleAnchor;effectiveBefore?:unknown};
-          const plan=await projectService.previewLiveStyle({operation:value.operation,before:value.before,anchor:value.anchor,...(value.effectiveBefore!==undefined?{effectiveBefore:value.effectiveBefore}:{})},historyId);
+          const otherDraft=lastNonStyleDraft.current;
+          const ownsInput=()=>liveInputs.current.isPublishing(input)&&lastNonStyleDraft.current===otherDraft&&latestWorkspace.current===current;
+          const plan=await projectService.previewLiveStyle({operation:value.operation,before:value.before,anchor:value.anchor,...(value.effectiveBefore!==undefined?{effectiveBefore:value.effectiveBefore}:{})},historyId,ownsInput);
           if(plan.unchanged){projectService.requireResolvedGroupForRevert(historyId);finish();return;}
           if(latestWorkspace.current!==current)throw Error('工作区已变化，请保留输入。');
           await commitUnifiedHistory(current,{kind:'edit',groupId:historyId,operations:[value.operation]},undefined,undefined,undefined,input,undefined,()=>projectService.commitLiveStyle(plan));
@@ -746,9 +752,9 @@ function App(){
     const current=latestWorkspace.current;if(!current||operation.type!=='view.style.set')return;
     const path=[operation.viewId,operation.kind??'edge',operation.target,operation.property],raw={views:[baseline],records:[...current.editor.snapshot.records.values()],relations:[...current.editor.snapshot.relations.values()],schema:current.editor.schema.toJSON()};
     let before:unknown;try{before=inspectLiveStyle(raw,operation,anchor);}
-    catch(error){const input=liveInputs.current.accept({session:draftSession,kind:'style',path},groupId,JSON.stringify({operation,before:null,anchor,raw:rawValue,invalid:true,effectiveBefore}),composing);if(!composing)liveInputs.current.settle(input,'failed');touchEditorDraft();refreshLiveInputs();setNotice(error instanceof Error?error.message:String(error));return;}
+    catch(error){const input=liveInputs.current.accept({session:draftSession,kind:'style',path},groupId,JSON.stringify({operation,before:null,anchor,raw:rawValue,invalid:true,effectiveBefore}),composing);if(!composing)liveInputs.current.settle(input,'failed');advanceDraftClock();refreshLiveInputs();setNotice(error instanceof Error?error.message:String(error));return;}
     const input=liveInputs.current.accept({session:draftSession,kind:'style',path},groupId,JSON.stringify({operation,before,anchor,raw:rawValue,invalid:true,effectiveBefore}),composing);
-    liveInputs.current.captureBaseline(input,before);if(!composing)liveInputs.current.settle(input,'failed');touchEditorDraft();refreshLiveInputs();
+    liveInputs.current.captureBaseline(input,before);if(!composing)liveInputs.current.settle(input,'failed');advanceDraftClock();refreshLiveInputs();
   }
   function styleRawDrafts():Map<string,string>{
     const result=new Map<string,string>();for(const item of liveInputs.current.pending(draftSession))if(item.target.kind==='style')try{
@@ -875,7 +881,7 @@ function App(){
   function changeRecordValues(next:Record<string,string>){
     const baseline=recordDraftTarget?.values??{};
     const changed=[...new Set([...Object.keys(baseline),...Object.keys(next)])].some(key=>(baseline[key]??'')!==(next[key]??''));
-    setValues(next);draftClock.current++;setEditorDraftRevision(draftClock.current);editorDraftDirtyBaseRef.current=changed;syncEditorDraftDirty();setEditorDraftDirty(changed);
+    setValues(next);touchEditorDraft();editorDraftDirtyBaseRef.current=changed;syncEditorDraftDirty();setEditorDraftDirty(changed);
   }
   const [activeRelationRole,setActiveRelationRole]=useState<string|null>(null);
   const [authoringLayerId,setAuthoringLayerId]=useState('');
@@ -4131,6 +4137,17 @@ function App(){
   const canPanelUndo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canUndo;
   const canPanelRedo=!!ws&&historyState?.key===workspaceCacheKey&&historyState.canRedo;
   const historyDraftBlocked=editorDraftDirty||positionHistoryDraft||layerHistoryDraft||edgeHistoryDraft||nodeHistoryDraft||contextHistoryDraft;
+  // Only offer history once the rendered workspace has adopted the complete
+  // queue. A failed or composing input must not undo a different property.
+  const styleHistoryReady=!livePending&&!serviceHost.current.pendingDraft&&!historyOutcome;
+  async function applyStyleHistory(direction:'undo'|'redo'){
+    if(!ws||!styleHistoryReady)throw Error('请先处理当前输入。');
+    const choice=projectService.choice();
+    const stillReady=()=>latestWorkspace.current===ws&&!livePendingRef.current&&
+      !liveInputs.current.pending(draftSession).length&&projectService.choiceCurrent(choice,true);
+    await commitUnifiedHistory(ws,{kind:direction},stillReady);
+    setNotice(direction==='undo'?'已撤销':'已重做','confirmation');
+  }
   const canReturn=showLayerReturn&&canTravelLayer(previewReading?'reading-selection':undefined);
   const previewTools=singleReader&&!!authoredConfig&&!!readingSelectedDisplay&&layerWorkspaceMode==='preview'&&canTravelLayer();
   const canExitTemporary=layerWorkspaceMode==='edit'&&!layerActionBusy&&!restoreWriting&&!savingRelation&&canTravelLayer('relation');
@@ -5375,12 +5392,8 @@ function App(){
       roleName={(role,relation)=>canvasRoleName(relation.id,role)}
       relationTypeName={id=>relationTypes.find(type=>type.id===id)?.label??'未命名关系类型'}
       relationFieldName={(typeId,fieldId)=>relationTypes.find(type=>type.id===typeId)?.fields.find(field=>field.id===fieldId)?.label??'未命名字段'}
-      onLive={queueStyleEdit} onRaw={queueStyleRaw} canUndo={canPanelUndo} canRedo={canPanelRedo} onDraftChange={setEdgeHistoryDraft}
-      onHistory={async direction=>{
-        await liveQueue.current;const current=latestWorkspace.current;if(!current)throw Error('工作区不可用');
-        await commitUnifiedHistory(current,{kind:direction});
-        setNotice(direction==='undo'?'已撤销':'已重做','confirmation');
-      }} onClose={()=>{setRequestedStyle(undefined);setStylePanelOpen(false);}}/>}
+      onLive={queueStyleEdit} onRaw={queueStyleRaw} canUndo={styleHistoryReady&&canPanelUndo} canRedo={styleHistoryReady&&canPanelRedo} onDraftChange={setEdgeHistoryDraft}
+      onHistory={applyStyleHistory} onClose={()=>{setRequestedStyle(undefined);setStylePanelOpen(false);}}/>}
     {import.meta.env.DEV&&inspectOpen&&<InspectPanel selection={inspectSelection()} onClose={()=>setInspectOpen(false)}
       camera={()=>spatialControls.current?.snapshot().camera}
       canvas={()=>document.querySelector<HTMLCanvasElement>('.spatial-canvas-host canvas')??undefined}/>}
@@ -5388,12 +5401,8 @@ function App(){
       nodeDisplayId={selectedStyleNode?.nodeDisplayId??latestNodeDisplay.current??''} workspaceToken={ws.editor} sessionKey={draftSession} requestedScope={requestedStyle?.kind==='node'?requestedStyle:undefined} outcomePending={historyOutcome?.session===draftSession}
       onLive={queueStyleEdit} onRaw={queueStyleRaw}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'} sourceName={id=>referenceSourceNames.get(id)??'找不到原来源'}
-      canUndo={canPanelUndo} canRedo={canPanelRedo} onDraftChange={setNodeHistoryDraft}
-      onHistory={async direction=>{
-        await liveQueue.current;const current=latestWorkspace.current;if(!current)throw Error('工作区不可用');
-        await commitUnifiedHistory(current,{kind:direction});
-        setNotice(direction==='undo'?'已撤销':'已重做','confirmation');
-      }} onClose={()=>{setRequestedStyle(undefined);setNodeStyleOpen(false);}}/>}
+      canUndo={styleHistoryReady&&canPanelUndo} canRedo={styleHistoryReady&&canPanelRedo} onDraftChange={setNodeHistoryDraft}
+      onHistory={applyStyleHistory} onClose={()=>{setRequestedStyle(undefined);setNodeStyleOpen(false);}}/>}
     {copyDisplayIds&&ws&&snapshot&&<LayerCopyPanel key={viewScopeId} view={ws.view} snapshot={snapshot} selectedDisplayIds={copyDisplayIds}
       recordName={id=>referenceRecordNames.get(id)??'找不到原记录'}
       recordMatchName={id=>getName(snapshot.records.get(id),ws.presentation)||'未命名记录'}

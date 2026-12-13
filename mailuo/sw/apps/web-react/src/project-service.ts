@@ -111,9 +111,13 @@ export class ProjectService {
   isReady():boolean{return !!this.#remote;}
   choice():ProjectChoice {const h=this.#host();return Object.freeze({generation:this.#fileGeneration,mutation:this.#mutation,revision:h.revision,draftRevision:h.draftRevision,
     cacheKey:h.cacheKey,sessionId:h.sessionId,workspaceId:h.workspace?.id});}
+  #workspaceCurrent(choice:ProjectChoice,h:ProjectServiceHost):boolean {
+    return !this.#editing&&this.#fileGeneration===choice.generation&&this.#mutation===choice.mutation&&h.revision===choice.revision&&
+      h.cacheKey===choice.cacheKey&&h.sessionId===choice.sessionId&&h.workspace?.id===choice.workspaceId;
+  }
   choiceCurrent(choice:ProjectChoice,requireNoDraft=false):boolean {
-    const h=this.#host();return !this.#editing&&this.#fileGeneration===choice.generation&&this.#mutation===choice.mutation&&h.revision===choice.revision&&h.draftRevision===choice.draftRevision&&
-      h.cacheKey===choice.cacheKey&&h.sessionId===choice.sessionId&&h.workspace?.id===choice.workspaceId&&(!requireNoDraft||!h.pendingDraft);
+    const h=this.#host();
+    return this.#workspaceCurrent(choice,h)&&h.draftRevision===choice.draftRevision&&(!requireNoDraft||!h.pendingDraft);
   }
   #check(choice:ProjectChoice,requireNoDraft=false):ProjectServiceHost {
     if(!this.choiceCurrent(choice,requireNoDraft))throw Error('工作区在准备文件时发生变化，请重试');
@@ -323,12 +327,17 @@ export class ProjectService {
   async commitInstanceImport(preview:ProjectInstanceImportPreview):Promise<{state:ProjectHistoryState;workspace:Workspace}>{
     return this.#commitRemotePlan('commit-instance-import',{previewId:preview.previewId,expectedRevision:preview.revision,requestId:preview.requestId,intent:preview.intent},preview.revision);
   }
-  async previewLiveStyle(intent:LiveStyleIntent,groupId:string):Promise<ProjectLiveStylePreview>{
+  async previewLiveStyle(intent:LiveStyleIntent,groupId:string,ownsInput:()=>boolean):Promise<ProjectLiveStylePreview>{
     const remote=this.#remote,host=this.#host();if(!remote||!host.workspace||host.readOnly||remote.pending||remote.pendingPlan)throw Error('当前项目尚未准备好');
     const choice=this.choice(),requestId=crypto.randomUUID();
     const result=await remote.client.post<{unchanged:true;revision:number}|Omit<Extract<ProjectLiveStylePreview,{unchanged:false}>,'requestId'>>('preview-live-style',
       {intent,groupId,requestId,expectedRevision:remote.snapshot.revision});
-    if(this.#remote!==remote||!this.choiceCurrent(choice))throw Error('工作区已变化，请重新操作。');
+    // A later queued style input may advance the draft revision while the
+    // authority verifies this exact property. Keep the full workspace fence.
+    const current=this.#host();
+    if(this.#remote!==remote||!this.#workspaceCurrent(choice,current)||current.readOnly||remote.pending||remote.pendingPlan||
+      current.workspace?.view.id!==intent.operation.viewId||result.revision!==remote.snapshot.revision||!ownsInput())
+      throw Error('工作区已变化，请重新操作。');
     return result.unchanged?result:{...result,requestId};
   }
   async commitLiveStyle(preview:Extract<ProjectLiveStylePreview,{unchanged:false}>):Promise<{state:ProjectHistoryState;workspace:Workspace}>{

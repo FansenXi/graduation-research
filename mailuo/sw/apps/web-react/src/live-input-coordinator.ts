@@ -95,6 +95,13 @@ export class LiveInputCoordinator {
       }}finally{this.#pumping=false;}
     })();
   }
+  /** A newer keystroke may share the focus, but cannot take ownership of an in-flight publication. */
+  isPublishing(receipt:LiveInputReceipt):boolean{
+    const job=this.#scheduled.get(receipt.sequence);
+    if(job?.receipt!==receipt||job.state!=='running')return false;
+    // Retries and resumed publications can have settled their original waiters.
+    return this.#outstanding.has(receipt.sequence)||this.latest(receipt.target)===receipt||this.#earlier.get(receipt.sequence)?.receipt===receipt;
+  }
   async idle():Promise<void>{await this.#idle;}
   hasUnprocessed(session:string):boolean{return [...this.#scheduled.values()].some(job=>job.receipt.target.session===session&&job.state!=='failed'&&job.state!=='invalid');}
   uncertain(session:string):LiveInputReceipt|undefined{return [...this.#scheduled.values()].find(job=>job.receipt.target.session===session&&job.state==='unknown')?.receipt;}
