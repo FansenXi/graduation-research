@@ -1,0 +1,176 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {cp,mkdir,mkdtemp,readFile,readdir,rename,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createWorkspaceHistoryApi} from '../../dist/workspace-commands/src/index.js';
+import {createNodeWorkspaceHistoryStore} from '../../tools/workspace-history-node-store.mjs';
+import {SNAPSHOT_INTERVAL} from '../../tools/history-journal.mjs';
+
+const workspace=JSON.parse(await readFile(new URL('../fixtures/source-reference-workspace.json',import.meta.url),'utf8'));
+const id='journal:independent-session';
+const path=(dir,n)=>join(dir,String(n).padStart(16,'0')+'.json');
+const open=(dir,compactHistory=true)=>createNodeWorkspaceHistoryStore(dir,{compactHistory});
+const recordName=session=>session.workspace.records.find(row=>row.id==='a').fields.name;
+
+async function temporary(t){
+  const root=await mkdtemp(join(tmpdir(),'mailuo-journal-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  return join(root,'history');
+}
+async function plan(api,session,requestId,name){
+  const record=structuredClone(session.workspace.records.find(row=>row.id==='a'));
+  record.fields.name=name;
+  const request={workspaceId:id,expectedRevision:session.revision,requestId,action:{kind:'edit',
+    operations:[{type:'record.upsert',expectedRevision:record.revision??0,value:record}]}};
+  const prepared=await api.prepareHistoryAction(session,request);
+  return ()=>api.commitHistoryAction(session,prepared);
+}
+async function seed(t,count){
+  const dir=await temporary(t),store=open(dir),api=createWorkspaceHistoryApi(store);
+  let session=await api.startWorkspaceSession(id,workspace);
+  for(let i=1;i<=count;i++){
+    const commit=await plan(api,session,'request-'+i,'条目'+i);
+    session=(await commit()).session;
+  }
+  return {dir,store,api,session};
+}
+
+// A newly opened handle may share the last validated generation. Use a new
+// directory for a cold read so neither path can hide a damaged dependency.
+async function expectDamage(dir,store,number,damage,reason){
+  const original=await store.inspect();
+  const target=path(dir,number),bytes=await readFile(target);
+  if(damage) await writeFile(target,damage(bytes));
+  else await rename(target,dir+'-saved');
+  await assert.rejects(store.inspect(),reason);
+  const cold=dir+'-cold-'+number+(damage?'-corrupted':'-missing');
+  await cp(dir,cold,{recursive:true});
+  await assert.rejects(open(cold).inspect(),reason);
+  if(damage) await writeFile(target,bytes);
+  else await rename(dir+'-saved',target);
+  assert.equal((await store.inspect()).record.serialized,original.record.serialized);
+}
+
+// Preserve the length and reseal the individual frame. A successor must
+// still reject this replacement through its original parent digest.
+function replaceDigest(bytes){
+  const {checksum,...body}=JSON.parse(bytes);
+  assert.equal(checksum.length,64);
+  body.sessionDigest=(body.sessionDigest[0]==='0'?'1':'0')+body.sessionDigest.slice(1);
+  const changed=Buffer.from(JSON.stringify({...body,checksum:createHash('sha256').update(JSON.stringify(body)).digest('hex')})+'\n');
+  assert.equal(changed.length,bytes.length);
+  assert.notDeepEqual(changed,bytes);
+  return changed;
+}
+
+test('warm and cold reads validate the tip, intervening deltas and their full base',async t=>{
+  const {dir,store,api,session}=await seed(t,3);
+  for(const n of [1,2,3]) assert.equal(JSON.parse(await readFile(path(dir,n))).kind,'delta');
+  await expectDamage(dir,store,2,replaceDigest,/checksum|chain/);
+  await expectDamage(dir,store,3,replaceDigest,/checksum|chain/);
+  await expectDamage(dir,store,0,bytes=>Buffer.from(bytes.toString().replace('原甲','改甲')),/checksum|chain/);
+  for(const n of [0,2]) await expectDamage(dir,store,n,null,/missing history store generation/);
+  assert.equal((await store.read(id)).serialized,api.serializeWorkspaceSession(session));
+});
+
+test('a missing last file leaves the complete prefix and invalidates its pending preview',async t=>{
+  const {dir,api,session}=await seed(t,3);
+  const pending=await plan(api,session,'pending','待提交');
+  // A contiguous prefix alone has no evidence that a later tip ever existed.
+  await rename(path(dir,3),dir+'-removed');
+  await cp(dir,dir+'-restart',{recursive:true});
+  const recovered=await open(dir+'-restart').inspect();
+  assert.equal(recovered.inspection.revision,2);
+  assert.equal(recordName(recovered.inspection),'条目2');
+  await assert.rejects(pending,/stale|baseline changed/);
+  assert.equal((await readdir(dir)).length,3);
+  await rename(dir+'-removed',path(dir,3));
+  assert.equal(recordName(await api.loadWorkspaceSession(id)),'条目3');
+});
+
+test('a periodic snapshot is independent of earlier frame contents and anchors its own descendants',async t=>{
+  const {dir,store,api,session:initial}=await seed(t,0);
+  const saved=await store.checkpoint({expectedRevision:0,requestId:'pin',name:'起点'});
+  let session=initial;
+  for(let n=1;n<=SNAPSHOT_INTERVAL;n++){
+    const commit=await plan(api,session,'change-'+n,'阶段'+n);
+    session=(await commit()).session;
+  }
+  // The named checkpoint advances the file sequence but not the revision.
+  const anchor=SNAPSHOT_INTERVAL;
+  assert.equal(JSON.parse(await readFile(path(dir,anchor))).kind,'snapshot');
+  assert.equal(JSON.parse(await readFile(path(dir,anchor+1))).kind,'delta');
+  await writeFile(path(dir,anchor-1),'damaged before snapshot');
+  const expected=api.serializeWorkspaceSession(session);
+  assert.equal((await store.read(id)).serialized,expected);
+  const cold=dir+'-restart';
+  await cp(dir,cold,{recursive:true});
+  assert.equal((await open(cold).read(id)).serialized,expected);
+  assert.deepEqual((await open(cold).readCheckpoint(id,saved.checkpoint.id)).workspace,workspace);
+  await expectDamage(dir,store,anchor,replaceDigest,/checksum|chain/);
+  await expectDamage(dir,store,anchor,null,/missing history store generation/);
+  const reopened=createWorkspaceHistoryApi(open(cold));
+  const current=await reopened.loadWorkspaceSession(id);
+  const undo=await reopened.prepareHistoryAction(current,{workspaceId:id,expectedRevision:current.revision,requestId:'undo',action:{kind:'undo'}});
+  const undone=await reopened.commitHistoryAction(current,undo);
+  assert.equal(recordName(undone.session),'阶段'+(SNAPSHOT_INTERVAL-1));
+});
+
+test('two different requests against one revision publish a single winner',async t=>{
+  const {dir,store,api,session}=await seed(t,1);
+  const other=createWorkspaceHistoryApi(open(dir));
+  const a=await plan(api,session,'left','左'),b=await plan(other,await other.loadWorkspaceSession(id),'right','右');
+  const results=await Promise.allSettled([a(),b()]);
+  assert.equal(results.filter(item=>item.status==='fulfilled').length,1);
+  const winner=results.find(item=>item.status==='fulfilled').value;
+  assert.match(results.find(item=>item.status==='rejected').reason.message,/stale|baseline changed/);
+  const final=await store.inspect();
+  assert.equal(final.record.sequence,2);
+  assert.equal(final.inspection.receipts.length,2);
+  assert.equal(recordName(final.inspection),winner.receipt.requestId==='left'?'左':'右');
+});
+
+test('simultaneous identical requests replay once and later retries return the newest state',async t=>{
+  const {dir,store,api,session}=await seed(t,1);
+  const peer=createWorkspaceHistoryApi(open(dir));
+  const a=await plan(api,session,'shared','相同'),b=await plan(peer,await peer.loadWorkspaceSession(id),'shared','相同');
+  const both=await Promise.all([a(),b()]);
+  assert.deepEqual(both.map(item=>item.receipt.replayed).sort(),[false,true]);
+  assert.ok(both.every(item=>item.receipt.committedRevision===2));
+  assert.equal((await store.inspect()).record.sequence,2);
+  const newer=await plan(api,both[0].session,'newer','最新');
+  await newer();
+  const replay=await b();
+  assert.deepEqual(replay.receipt,{requestId:'shared',committedRevision:2,replayed:true});
+  assert.equal(replay.session.revision,3);
+  assert.equal(recordName(replay.session),'最新');
+  assert.equal((await store.inspect()).record.sequence,3);
+});
+
+test('ordinary full v2 generations remain byte-identical when an editor continues with journal deltas',async t=>{
+  const dir=await temporary(t),legacy=createWorkspaceHistoryApi();
+  await mkdir(dir);
+  const initial=await legacy.startWorkspaceSession(id,workspace);
+  const first=await plan(legacy,initial,'legacy','已有编辑');
+  const old=(await first()).session;
+  const originals=[initial,old].map((session,sequence)=>JSON.stringify({
+    format:'mailuo-node-workspace-history',version:2,sequence,workspaceId:id,documentId:workspace.id,
+    serialized:legacy.serializeWorkspaceSession(session),checkpoints:[],metadataReceipts:[],
+  })+'\n');
+  for(const [n,text] of originals.entries()) await writeFile(path(dir,n),text,{flag:'wx'});
+  const store=open(dir),api=createWorkspaceHistoryApi(store);
+  const resume=await api.loadWorkspaceSession(id);
+  assert.equal(recordName(resume),'已有编辑');
+  const change=await plan(api,resume,'append','继续编辑');
+  await change();
+  assert.equal(JSON.parse(await readFile(path(dir,2))).kind,'delta');
+  const publicStore=open(dir,false);
+  const {record,inspection}=await publicStore.inspect();
+  assert.equal(JSON.parse(record.serialized).version,2);
+  assert.equal(inspection.revision,2);
+  assert.equal(recordName(inspection),'继续编辑');
+  assert.deepEqual(inspection.receipts.map(item=>item.requestId),['legacy','append']);
+  for(const [n,text] of originals.entries()) assert.equal(await readFile(path(dir,n),'utf8'),text);
+});
