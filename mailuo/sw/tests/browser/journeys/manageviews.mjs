@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {readFile,writeFile} from 'node:fs/promises';
+import {inspectLayer} from '../authoring/geometry.mjs';
 import {decodeProject} from '../../../dist/project-files/src/index.js';
 
 export async function run({page,button,dir,step,openProject}){
@@ -141,6 +142,21 @@ export async function run({page,button,dir,step,openProject}){
     assert.deepEqual(other,renamed);
     assert.equal(changed.id,blank.id);
     blank=changed;
+    await page.mouse.move(5,5);
+    await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.animating===false);
+    const frame=await inspectLayer(page,{...before,views:[blank,other]},blank.authoredDisplay.layers[0].name);
+    await writeFile(join(dir,'新视图初次布局.json'),JSON.stringify(frame,null,2));
+    assert.deepEqual(frame.errors,[]);
+    assert.deepEqual(frame.nodes.filter(node=>node.inside).map(node=>node.name),names,
+      '首次编排的两个独立节点应直接出现在新视图内');
+  });
+  for(const name of ['叶宁','陈冬'])await step('在新视图的画布直接点选'+name,async()=>{
+    await page.waitForFunction(()=>window.__spatialDebug?.snapshot()?.animating===false);
+    const frame=await inspectLayer(page,{...before,views:[blank,renamed]},blank.authoredDisplay.layers[0].name);
+    const marker=frame.nodes.find(node=>node.name===name&&node.inside);
+    assert.ok(marker,'画布内应有'+name+'的节点显示');
+    await page.mouse.click(marker.x,marker.y);
+    await page.getByRole('region',{name:'选中节点操作'}).getByRole('heading',{name,exact:true}).waitFor();
   });
   await step('切换到重命名的通信副本，重新显示人物层，检查共享内容',async()=>{
     await switchTo(updated);
