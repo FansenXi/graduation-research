@@ -60,7 +60,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
   async function reopen(expected:ProjectChoice){
     if(model.pendingDraft||!begin())return;
     try{await service.reopenSource(expected);}
-    catch(cause){setError(openFailure(cause));}
+    catch(cause){if(service.fileState()?.issue!=='missing')setError(openFailure(cause));}
     finally{setSwitchRequest(undefined);end();}
   }
   async function saveCurrent(){
@@ -102,6 +102,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
   const issue=active?binding?.issue:undefined;
   const sourceStatus=binding?.readOnly?'只读':issue==='unknown'?'待核对':dirty?'未写回':binding?.written?'已写回':'已打开';
   const canRefresh=canWrite&&!refreshDisabled&&!switchRequest;
+  const openProject=<button type="button" disabled={disabled||busy} onClick={()=>requestOpen()}>打开项目</button>;
   return <section className="project-file-controls" aria-label="项目文件">
     {saveHost&&createPortal(<button type="button" ref={saveRef} title={binding?.canSave?'写回原文件（Ctrl / ⌘ + S）':'下载项目副本（Ctrl / ⌘ + S）'} aria-keyshortcuts="Control+S Meta+S" disabled={!canWrite} onClick={()=>{onQuickSave?.();if(binding?.canSave)void saveCurrent();else void downloadCurrent();}}>{binding?.canSave?'写回原文件':'下载副本'}</button>,saveHost)}
     {binding&&active&&<div className="project-file-state">
@@ -116,7 +117,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
     {issue&&<p role="alert">{issues[issue]}</p>}
     <div className="project-file-actions">
       <button type="button" disabled={!canWrite} onClick={()=>void downloadCurrent()}>下载项目副本</button>
-      {issue
+      {issue==='missing'?openProject:issue
         ?<button type="button" disabled={!canWrite} onClick={()=>setSwitchRequest({kind:'source',expected:service.choice()})}>重新打开原文件</button>
         :<button type="button" disabled={!canWrite||!binding?.canSave} onClick={()=>void saveCurrent()}>写回原文件</button>}
     </div>
@@ -132,7 +133,7 @@ export function ProjectFileControls({open,service,saveHost,saveRef,onQuickSave,o
     </section>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
     {service.hasBackup()&&active&&<button type="button" disabled={disabled||busy} onClick={()=>void downloadBackup()}>下载写回前的备份</button>}
-    <button type="button" disabled={disabled||busy} onClick={()=>requestOpen()}>打开项目</button>
+    {issue!=='missing'&&openProject}
     <input ref={input} className="project-file-input" type="file" accept=".mlproj,application/zip" aria-hidden="true" tabIndex={-1} onChange={selectInput}/>
     {pickerFailed&&<button type="button" disabled={disabled||busy} onClick={()=>requestOpen(true)}>选择项目文件</button>}
     {binding&&active&&<details className="project-session" key={binding.sessionId}><summary>项目会话</summary>
