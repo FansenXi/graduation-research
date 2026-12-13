@@ -124,7 +124,7 @@ export async function run(ctx){
   });
   await step('删除已解除约束的记录类型，核对全部共享记录、角色、来源和视图',async()=>{
     await inspect();
-    await page.getByLabel('记录类型操作',{exact:true}).selectOption({label:'修改「'+book+'」'});
+    await page.getByRole('combobox',{name:'记录类型操作',exact:true}).selectOption({label:'修改「'+book+'」'});
     await confirm('记录',book);
     assert.equal(await checked('记录类型操作').innerText(),'新建记录类型');
     await save('删除记录类型后',base);
