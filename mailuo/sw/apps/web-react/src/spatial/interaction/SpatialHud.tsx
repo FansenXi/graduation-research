@@ -1,8 +1,9 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
 import type {CameraRigLike, LabelRecord, QualityTier} from '../contracts.js';
 import type {SpatialRuntime} from '../runtime.js';
 import type {NavigationSnapshot} from './navigation.js';
 import {visualTokens} from '../visual-tokens.js';
+import './canvas-status.css';
 
 export interface SpatialHudReadout {
   zoom:number;
@@ -27,6 +28,11 @@ export interface SpatialHudProps {
   /** Reading preview only: the single layer the reading focus lives in (its label, never the bare id). */
   readingLayerId?:string|null|undefined;
   readingLayerLabel?:string|undefined;
+  focusLayerId?:string|null;
+  visibleCount:number;
+  hiddenCount:number;
+  warnings:readonly string[];
+  warningCount:number;
   hasDetail:boolean;
   debugOpen:boolean;
   reducedMotion:boolean;
@@ -42,7 +48,7 @@ export interface SpatialHudProps {
 }
 
 const LEVEL_LABELS:Record<string,string>={'overview':'总体层','research':'研究层'};
-const qualityLabel=(_tier:QualityTier)=>'精简';
+
 
 function labelName(labels:Map<string,LabelRecord>|null,recordId:string|undefined,recordLabel?:(id:string)=>string|undefined):string{
   if(!recordId)return '';
@@ -51,8 +57,7 @@ function labelName(labels:Map<string,LabelRecord>|null,recordId:string|undefined
 }
 
 /**
- * Persistent HUD for the spatial canvas: layer weights, semantic zoom, fps, quality and the
- * overview / detail / return-to-entry controls plus the breadcrumb trail from the navigation model.
+ * Keep navigation available without covering the graph with live technical readouts.
  * It polls shared mutable state on `motion.hudThrottleMs` instead of re-rendering per frame.
  */
 export function SpatialHud(props:SpatialHudProps){
@@ -61,6 +66,26 @@ export function SpatialHud(props:SpatialHudProps){
   const [readout,setReadout]=useState<SpatialHudReadout>(()=>read());
   const [distanceDraft,setDistanceDraft]=useState<string>('');
   const distanceEditing=useRef(false);
+  const [open,setOpen]=useState(false);
+  const panelId=useId();
+  const diagnostics=useRef<HTMLDivElement>(null);
+  const trigger=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    if(!open)return;
+    const dismiss=(event:Event)=>{
+      if(event.target instanceof Node&&!diagnostics.current?.contains(event.target))setOpen(false);
+    };
+    document.addEventListener('pointerdown',dismiss,true);
+    document.addEventListener('focusin',dismiss,true);
+    return ()=>{
+      document.removeEventListener('pointerdown',dismiss,true);
+      document.removeEventListener('focusin',dismiss,true);
+    };
+  },[open]);
+  function closePanel(){
+    setOpen(false);
+    trigger.current?.focus({preventScroll:true});
+  }
 
   function read():SpatialHudReadout{
     const current=propsRef.current;
@@ -105,61 +130,78 @@ export function SpatialHud(props:SpatialHudProps){
   },[props.throttleMs]);
 
   function commitDistance(){
-    const value=Number.parseFloat(distanceDraft);
+    if(!distanceEditing.current)return;
+    const value=Number(distanceDraft);
     if(Number.isFinite(value)&&value>0)props.onSetDistance?.(value);
-    else if(!distanceEditing.current)setDistanceDraft(readout.distance.toFixed(2));
+    else setDistanceDraft(readout.distance.toFixed(2));
     distanceEditing.current=false;
   }
 
-  // Reading preview: exactly one layer — the one the reading focus lives in — shown by its label, so the
-  // temporarily revealed neighbouring layers are never listed (and a bare id never leaks into the HUD).
-  // Editing keeps the authored multi-layer readout unchanged.
+  const visibleLayers=readout.layers.filter(layer=>layer.weight>.5);
+  const authored=props.runtime.adapter?.authoredLayers;
   const currentLayer=props.readingLayerId
     ? props.readingLayerLabel??readout.layers.find(layer=>layer.id===props.readingLayerId)?.label??'阅读图层'
-    : props.runtime.adapter?.authoredLayers
-      ? readout.layers.filter(layer=>layer.weight>.5).map(layer=>layer.label).join('、')||'图层已隐藏'
+    : authored
+      ? visibleLayers.find(layer=>layer.id===props.focusLayerId)?.label||visibleLayers.map(layer=>layer.label).join('、')||'图层已隐藏'
       : readout.layers.find(layer=>layer.semanticLevel===props.level)?.label??LEVEL_LABELS[props.level]??props.level;
   const hasGroups=props.runtime.projection?.nodes.some(node=>node.kind==='group')??false;
-  return <div className="spatial-hud" data-spatial-ui="1" aria-label="三维视图控制">
-    <div className="spatial-breadcrumb">
-      <span aria-label="当前图层">当前图层 <strong>{currentLayer}</strong></span>
-      {readout.entryLabel&&<span>入口 <strong>{readout.entryLabel}</strong></span>}
-      {readout.breadcrumbLabels.length>1&&<span aria-label="访问路径">{readout.breadcrumbLabels.join(' › ')}</span>}
-      {readout.entryLabel&&<button type="button" onClick={props.onReturnToEntry} title="返回进入研究层时的宏观对象">返回入口</button>}
+  const diagnosticsTitle=props.warningCount
+    ? `画布诊断 · ${props.warningCount} 项提醒：${props.warnings.join('；')}`
+    : '画布诊断、相机距离与图例';
+  return <footer className="status-bar canvas-status" data-spatial-ui="1" aria-label="画布状态">
+    <span className="canvas-status-layer" aria-label="当前图层" title={currentLayer}>当前图层 <strong>{currentLayer}</strong></span>
+    <span className="canvas-status-count">{props.visibleCount} {authored?'个可见节点':'个可见对象'}</span>
+    {readout.entryLabel&&<button type="button" onClick={props.onReturnToEntry} title={`返回入口 · ${readout.entryLabel}`}>返回入口</button>}
+    {!authored&&<button type="button" data-active={readout.level==='overview'} onClick={props.onFitMacro} disabled={!readout.interactive}>总体</button>}
+    {props.hasDetail&&<button type="button" data-active={readout.level!=='overview'} onClick={props.onEnterDetail} disabled={!readout.interactive}>细节</button>}
+    <div className="canvas-diagnostics" ref={diagnostics} onKeyDown={event=>{
+      if(event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();closePanel();}
+    }}>
+      <button type="button" ref={trigger} className="canvas-diagnostics-trigger"
+        aria-expanded={open} aria-controls={panelId} title={diagnosticsTitle} onClick={()=>setOpen(value=>!value)}>
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+          <path d="M1 8h3l2-5 3 10 2-5h4"/>
+        </svg>
+        诊断{props.warningCount>0&&<span className="canvas-issue-count" aria-label={`${props.warningCount} 项提醒`}>{props.warningCount}</span>}
+      </button>
+      <section className="canvas-diagnostics-panel" id={panelId} hidden={!open} aria-label="画布诊断">
+        <header><h2>画布诊断</h2><button type="button" aria-label="关闭画布诊断" onClick={closePanel}>×</button></header>
+        {props.warnings.length>0&&<ul aria-label="待检查项">{props.warnings.map((message,index)=><li key={index}>{message}</li>)}</ul>}
+        {props.onSetDistance&&<label className="spatial-distance">
+          <span>相机距离</span>
+          <input type="number" step="any" min="0.01" inputMode="decimal" aria-label="相机距离"
+            value={distanceDraft}
+            onChange={event=>{distanceEditing.current=true;setDistanceDraft(event.target.value);}}
+            onBlur={commitDistance}
+            onKeyDown={event=>{
+              if(event.key==='Enter')event.currentTarget.blur();
+              if(event.key==='Escape'){event.stopPropagation();distanceEditing.current=false;setDistanceDraft(readout.distance.toFixed(2));closePanel();}
+            }}
+            disabled={!readout.interactive}/>
+        </label>}
+        <div className="canvas-render-metrics">
+          <span>{readout.labels} 个标签</span><span>{readout.zoom.toFixed(2)}×</span>
+          <span>{readout.fps.toFixed(0)} fps</span><span>精简渲染</span>
+          {props.reducedMotion&&<span>减弱动效</span>}
+          {props.hiddenCount>0&&<span>{props.hiddenCount} 项细节待展开</span>}
+        </div>
+        <div className="spatial-layer-legend canvas-key" aria-label="画布图例">
+          <span><i data-mark="record"/>记录</span>
+          {hasGroups&&<span><i data-mark="group"/>分组或锚点</span>}
+          <span><i data-mark="relation"/>关系线可点选</span>
+        </div>
+        {readout.breadcrumbLabels.length>1&&<div aria-label="访问路径">{readout.breadcrumbLabels.join(' › ')}</div>}
+        <details><summary>图层权重</summary>
+          <div className="spatial-layer-legend">{readout.layers.map(layer=><span key={layer.id} title={`${layer.id} · ${layer.semanticLevel}`}>
+            <i style={{background:layer.semanticLevel==='overview'?visualTokens.color.layer.overview:visualTokens.color.layer.research}}/>
+            {layer.label} {layer.weight.toFixed(2)}
+          </span>)}</div>
+        </details>
+        <button className="canvas-debug-toggle" type="button" aria-pressed={props.debugOpen}
+          onClick={()=>{closePanel();props.onToggleDebug();}}>{props.debugOpen?'关闭调试':'调试'}</button>
+      </section>
     </div>
-    <div className="spatial-controls">
-      <button type="button" data-active={readout.level==='overview'} onClick={props.onFitMacro} disabled={!readout.interactive}>总体</button>
-      {props.hasDetail&&<button type="button" data-active={readout.level!=='overview'} onClick={props.onEnterDetail} disabled={!readout.interactive}>细节</button>}
-      {props.onSetDistance&&<label className="spatial-distance">
-        <span>相机距离</span>
-        <input
-          type="number"
-          step="any"
-          min="0.01"
-          inputMode="decimal"
-          aria-label="相机距离"
-          value={distanceDraft}
-          onChange={event=>{distanceEditing.current=true;setDistanceDraft(event.target.value);}}
-          onBlur={commitDistance}
-          onKeyDown={event=>{if(event.key==='Enter'){(event.target as HTMLInputElement).blur();}}}
-          disabled={!readout.interactive}
-        />
-      </label>}
-      <button type="button" data-active={props.debugOpen} onClick={props.onToggleDebug}>调试</button>
-      {props.reducedMotion&&<span className="spatial-readout">减弱动效</span>}
-    </div>
-    {props.debugOpen?<div className="spatial-layer-legend" aria-label="图层权重">
-      {readout.layers.map(layer=><span key={layer.id} title={`${layer.id} · ${layer.semanticLevel}`}>
-        <i style={{background:layer.semanticLevel==='overview'?visualTokens.color.layer.overview:visualTokens.color.layer.research}}/>
-        {layer.label} {layer.weight.toFixed(2)}
-      </span>)}
-      <span>{readout.labels} 标签 · {readout.zoom.toFixed(2)}× · {readout.fps.toFixed(0)} fps · {qualityLabel(readout.quality)}</span>
-    </div>:<div className="spatial-layer-legend canvas-key" aria-label="画布图例">
-      <span><i data-mark="record"/>记录</span>
-      {hasGroups&&<span><i data-mark="group"/>分组或锚点</span>}
-      <span><i data-mark="relation"/>关系线可点选</span>
-    </div>}
-  </div>;
+  </footer>;
 }
 
 /** Exposed for integration checks: the HUD never throws when the runtime is still empty. */

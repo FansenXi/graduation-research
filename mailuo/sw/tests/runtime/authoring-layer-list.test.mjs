@@ -6,6 +6,8 @@ const source=await readFile(new URL('../../apps/web-react/src/AuthoringLayerList
 const compiled=await transformWithEsbuild(source,'AuthoringLayerListState.ts',{loader:'ts',format:'esm'});
 const {
   describeLayerNames,
+  layerAfterTemporaryExit,
+  temporaryLayerIds,
   initialLayerListState,
   observeLayerCount,
   setLayerListExpanded,
@@ -33,3 +35,13 @@ assert.deepEqual(describeLayerNames([
 ]),['图层0','人物 · 同名第 1 个','人物 · 同名第 2 个','未命名图层 · 同名第 1 个','未命名图层 · 同名第 2 个']);
 assert.deepEqual(describeLayerNames([{name:'人物'},{name:'图层0'}]),['人物','图层0']);
 console.log('PASS layer list state, first expansion and duplicate names');
+
+const layers=['visible','selected','route','previous'].map(id=>({id,visible:['visible','previous'].includes(id)}));
+assert.deepEqual([...temporaryLayerIds(layers,'route',new Set(['selected','visible','missing']))],['selected','route']);
+assert.deepEqual([...temporaryLayerIds(layers,'visible',new Set(['route','previous']))],['route']);
+assert.equal(layerAfterTemporaryExit(layers,'selected','previous'),'selected','another selected hidden layer stays open');
+assert.equal(layerAfterTemporaryExit(layers,undefined,'previous'),'previous');
+assert.equal(layerAfterTemporaryExit(layers,undefined,'missing'),'visible');
+assert.equal(layerAfterTemporaryExit(layers.map(layer=>({...layer,visible:false})),undefined,'previous'),undefined);
+assert.equal(layerAfterTemporaryExit([],undefined,undefined),undefined);
+console.log('PASS session-only layer visibility and return without changing authored flags');

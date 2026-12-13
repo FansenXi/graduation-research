@@ -1,5 +1,6 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection} from '../../core-model/src/index.js';
 import type {Position} from './index.js';
+import {placeAuthoredHubs} from './authored-hubs.js';
 import type {LayoutConstraint} from './local-layout.js';
 import {authoredLayerLayoutMode} from '../../view-engine/src/authored-layer-layout.js';
 
@@ -25,7 +26,7 @@ export interface AuthoredDisplayLayout {
 /**
  * Lay out each authored layer independently before applying visibility filters. Node display
  * IDs, not entity IDs, are the layout inputs; explicit positions always remain exact. Relation
- * hubs are resolved against all actual participants after every layer has been prepared.
+ * hubs are resolved against same-layer participants after every layer has been prepared.
  */
 export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDisplayConfig,
   fullGraph:AuthoredGraphProjection):Promise<AuthoredDisplayLayout> {
@@ -41,28 +42,34 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
     if(!key)throw Error(`missing authored node display ${node.kind==='record'?node.nodeDisplayId:node.displayId}`);
     keysByRenderId.set(node.renderId,key);
   }
+  for(const edge of fullGraph.edges){
+    if(!keysByRenderId.has(edge.source)||!keysByRenderId.has(edge.target))
+      throw Error(`authored edge ${edge.renderId} has a missing endpoint`);
+  }
   const groups=new Map<string,string[]>();
   const add=(layerId:string,key:string)=>{const ids=groups.get(layerId)??[];ids.push(key);groups.set(layerId,ids);};
   for(const node of config.nodeDisplays)add(node.layerId,nodeKeys.get(node.id)!);
   for(const node of fullGraph.nodes)if(node.kind==='aggregate')add(node.layerId,hubKey(node.displayId));
   if(!groups.size)return {nodePositions:new Map(),positionsByRenderId:new Map(),hubMembers:new Map()};
-  // A fully authored arrangement keeps the previous ELK hub geometry exactly.
-  // Independent layer layouts are needed only when automatic nodes exist.
-  const allFixed=config.nodeDisplays.every(constrained);
-  if(allFixed){const combined=[...groups.values()].flat();groups.clear();groups.set('',combined);}
-  const {layeredLayout}=await import('./local-layout.js');
+  // In a fully positioned layer ELK has no record left to arrange. Its free hub
+  // positions use an unrelated origin and are never a valid manual geometry fallback.
   const positions=new Map<string,Position>();
   for(const [layerId,group] of groups){
     const nodes=group.sort(),ids=new Set(nodes),edgeKeys=new Map<string,{source:string;target:string}>();
+    const layerRecords=config.nodeDisplays.filter(node=>node.layerId===layerId);
+    if(layerRecords.every(constrained)){
+      for(const node of layerRecords)positions.set(nodeKeys.get(node.id)!,node.position!);
+      continue;
+    }
     for(const edge of fullGraph.edges){
-      const source=keysByRenderId.get(edge.source),target=keysByRenderId.get(edge.target);
-      if(!source||!target)throw Error(`authored edge ${edge.renderId} has a missing endpoint`);
+      const source=keysByRenderId.get(edge.source)!,target=keysByRenderId.get(edge.target)!;
       if(ids.has(source)&&ids.has(target))edgeKeys.set(JSON.stringify([source,target]),{source,target});
     }
     const edges=[...edgeKeys.entries()].sort(([left],[right])=>left<right?-1:left>right?1:0).map(([,edge])=>edge);
-    const constraints:LayoutConstraint[]=config.nodeDisplays.flatMap(node=>(allFixed||node.layerId===layerId)&&constrained(node)&&node.position
+    const constraints:LayoutConstraint[]=layerRecords.flatMap(node=>constrained(node)&&node.position
       ?[{kind:'fixed' as const,id:nodeKeys.get(node.id)!,position:{...node.position}}]:[]);
     constraints.sort((left,right)=>left.kind==='fixed'&&right.kind==='fixed'?left.id<right.id?-1:left.id>right.id?1:0:0);
+    const {layeredLayout}=await import('./local-layout.js');
     const result=await layeredLayout.layout({nodes,edges,constraints,allowOverlappingFixed:true});
     if(result.conflicts.length)throw Error(`authored layout failed: ${result.conflicts.join('; ')}`);
     for(const [id,point] of Object.entries(result.positions))positions.set(id,point);
@@ -86,41 +93,8 @@ export async function layoutAuthoredDisplays(viewId:string,config:AuthoredDispla
     const memberIds=[...node.memberRenderIds].sort();
     const members=memberIds.map(id=>positionsByRenderId.get(id));
     if(!members.length||members.some(position=>!position))throw Error(`missing hub members ${node.displayId}`);
-    const points=members as Position[];
-    const centroid={x:points.reduce((sum,point)=>sum+point.x,0)/points.length,
-      y:points.reduce((sum,point)=>sum+point.y,0)/points.length};
-    // A relation can have several roles on one displayed node. Use ELK's separated hub
-    // when the centroid leaves too little room for a branch to be picked.
-    const overlapsEndpoint=points.some(point=>Math.hypot(centroid.x-point.x,centroid.y-point.y)<24);
-    let position=overlapsEndpoint?positions.get(hubKey(node.displayId)):centroid;
-    if(!overlapsEndpoint&&points.length>2){
-      // Near-collinear participants would make every branch share one axis: the centre vertex then
-      // reads as a sharp fold. Nudge the hub along the normal so each branch keeps a visible angle.
-      let widest={distance:-1,first:points[0]!,second:points[1]!};
-      for(let i=0;i<points.length;i++)for(let j=i+1;j<points.length;j++){
-        const distance=Math.hypot(points[i]!.x-points[j]!.x,points[i]!.y-points[j]!.y);
-        if(distance>widest.distance)widest={distance,first:points[i]!,second:points[j]!};
-      }
-      const axisX=widest.second.x-widest.first.x,axisY=widest.second.y-widest.first.y;
-      const axisLength=Math.hypot(axisX,axisY);
-      if(axisLength>1e-6){
-        const normal={x:-axisY/axisLength,y:axisX/axisLength};
-        const spread=Math.max(...points.map(point=>Math.abs((point.x-widest.first.x)*normal.x+(point.y-widest.first.y)*normal.y)));
-        if(spread<12){
-          const clearance=(candidate:Position)=>Math.min(...points.map(point=>Math.hypot(candidate.x-point.x,candidate.y-point.y)));
-          let chosen:Position|null=null,chosenClearance=-Infinity;
-          for(const distance of [32,44,60])for(const sign of [1,-1]){
-            const candidate={x:centroid.x+normal.x*distance*sign,y:centroid.y+normal.y*distance*sign};
-            const clear=clearance(candidate);
-            if(clear>chosenClearance+1e-9){chosen=candidate;chosenClearance=clear;}
-          }
-          if(chosen&&chosenClearance>=20)position=chosen;
-        }
-      }
-    }
-    if(!position||!Number.isFinite(position.x)||!Number.isFinite(position.y))throw Error(`missing hub position ${node.displayId}`);
-    positionsByRenderId.set(node.renderId,{...position});
     hubMembers.set(node.renderId,memberIds);
   }
+  placeAuthoredHubs(fullGraph,positionsByRenderId);
   return {nodePositions,positionsByRenderId,hubMembers};
 }

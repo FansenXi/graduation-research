@@ -47,7 +47,11 @@ export function authoredLayoutLabels(view:ViewDefinition,graph:AuthoredGraphProj
   for(const edge of graph.edges){
     const resolved=styles.status==='ready'?styles.resolveEdge({displayId:edge.displayId,branchId:edge.branchId}):undefined;
     const style=resolved?.status==='resolved'?resolved.style:undefined;if(!style)continue;
-    const relation=snapshot.relations.get(edge.relationId),type=schema?.relationTypes.find(item=>item.id===relation?.typeId);
+    const relation=snapshot.relations.get(edge.relationId);
+    // The canvas replaces multiple captions with one display-level count, anchored at its hub.
+    if((relation?.mailuoSemantics?.items.length??0)>1)continue;
+    const semantic=edge.semanticId?relation?.mailuoSemantics?.items.find(item=>item.id===edge.semanticId):undefined;
+    const type=schema?.relationTypes.find(item=>item.id===(semantic?.relationTypeId??relation?.typeId));
     const text=[style.name,style.roleLabels?roleLabel(edge.role,type?.roles[edge.role]?.label):undefined].filter(Boolean).join(' · ');
     if(text)edges.set(edge.renderId,{text,width:width(text,11,180,6),height:16,scope:style.name&&!style.roleLabels?'relation':'branch'});
   }

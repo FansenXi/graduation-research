@@ -96,8 +96,11 @@ export function assertNoNewInvalidRelationBranches(before:unknown,after:unknown,
       for(const display of inspected.config.relationDisplays){
         if(!relationIds.has(display.relationId))continue;
         const relation=relations.get(display.relationId);
-        for(const branch of display.branches)if(relation&&!(relation.roles[branch.role]??[]).includes(branch.participantId))
-          bad.add(JSON.stringify([view.id,display.id,branch.id,display.relationId,branch.role,branch.participantId]));
+        for(const branch of display.branches){
+          const roles=branch.semanticId===undefined?relation?.roles:relation?.mailuoSemantics?.items.find(item=>item.id===branch.semanticId)?.roles;
+          if(relation&&!(roles?.[branch.role]??[]).includes(branch.participantId))
+            bad.add(JSON.stringify([view.id,display.id,branch.id,display.relationId,branch.role,branch.participantId]));
+        }
       }
     }
     return bad;

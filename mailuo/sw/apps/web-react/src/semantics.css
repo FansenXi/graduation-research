@@ -1,0 +1,62 @@
+.semantic-list, .semantic-dialog, .semantic-add { overflow-wrap:anywhere; }
+.semantic-list > header, .semantic-dialog header, .semantic-dialog footer, .semantic-actions, .semantic-add {
+  display:flex; align-items:center; gap:8px; justify-content:space-between; flex-wrap:wrap;
+}
+.semantic-add { margin-block:10px; color:var(--ml-text-muted); }
+.semantic-list > header { margin-block:12px 4px; }
+.semantic-list > details { border-block-start:1px solid var(--ml-line-strong); }
+.semantic-list > details:last-of-type { border-block-end:1px solid var(--ml-line-strong); }
+.semantic-list > details > summary { padding:10px 4px; cursor:pointer; font-weight:600; color:var(--ml-text); }
+.semantic-list > details > summary:hover { background:var(--ml-panel-hover); }
+.semantic-list summary::marker { color:var(--ml-accent); }
+.semantic-list summary small { display:block; margin:4px 0 0 15px; font-weight:400; color:var(--ml-text-muted); font-size:var(--ml-font); }
+.semantic-list > details[open] { background:var(--ml-panel-raised); }
+.semantic-list > details[open] > summary { color:var(--ml-accent); }
+.semantic-list > details .form.relation-details { padding:0 10px 10px; }
+.semantic-actions { padding:4px 10px 12px; justify-content:flex-start; }
+.semantic-dialog { width:min(440px,94vw); max-height:88dvh; padding:20px; background:var(--ml-panel); color:var(--ml-text);
+  border:1px solid var(--ml-line-strong); border-radius:8px; box-shadow:0 16px 60px #0006; font-size:13px; }
+.semantic-editor[open] { display:flex; flex-direction:column; }
+.semantic-editor > :not(.semantic-body) { flex-shrink:0; }
+.semantic-editor .semantic-body { min-height:0; overflow:auto; padding-inline:3px; margin-inline:-3px; }
+.semantic-editor [aria-invalid=true] { border-color:var(--ml-danger); }
+.semantic-editor [role=alert] { margin-top:8px; }
+.semantic-dialog::backdrop { background:#080b10a8; }
+.semantic-dialog h2 { font-size:16px; }
+.semantic-dialog header button { font-size:16px; }
+.semantic-pair { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; padding:6px 12px; border-radius:var(--ml-radius); background:var(--ml-accent-bg); color:var(--ml-accent); }
+.semantic-dialog fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:10px; }
+.semantic-dialog .field { display:grid; min-width:0; gap:5px; }
+.semantic-dialog .field :is(input,select,textarea) { width:100%; min-height:34px; }
+.semantic-scope[open] { flex-basis:100%; }
+.semantic-scope summary::after { content:'›'; display:inline-block; font-size:16px; margin-left:6px; line-height:1; vertical-align:middle; }
+.semantic-scope[open] summary::after { transform:rotate(90deg); }
+.semantic-scope summary, .semantic-choice .semantic-target { color:var(--ml-accent); }
+.semantic-scope summary { cursor:pointer; width:fit-content; padding-block:4px; }
+.semantic-scope summary:hover { text-decoration:underline; }
+.semantic-scope ul { margin:4px 0; padding-inline-start:20px; color:var(--ml-text-muted); }
+.semantic-dialog [role=alert] { color:var(--ml-danger); }
+.semantic-dialog footer { margin-top:18px; border-top:1px solid var(--ml-line); padding-top:14px; justify-content:flex-end; }
+.semantic-dialog footer button { min-height:32px; padding-inline:14px; }
+.semantic-list > details > summary { display:grid; grid-template-columns:12px minmax(0,1fr); align-items:center; gap:3px 6px; }
+.semantic-list summary::before { content:'›'; justify-self:center; color:var(--ml-accent); font-size:16px; line-height:1; }
+.semantic-list details[open] > summary::before { transform:rotate(90deg); }
+.semantic-list > details > summary small { grid-column:2; margin:0; }
+.semantic-list > details[open] > summary small { display:none; }
+.semantic-dialog .semantic-pair { margin:12px 0 8px; }
+.semantic-list .help { margin-bottom:8px; }
+.semantic-type, .semantic-candidate {
+  display:grid; gap:8px; padding:12px; background:var(--ml-panel-raised);
+  border-radius:var(--ml-radius); border:1px solid var(--ml-line);
+}
+.semantic-type > div { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.semantic-choice > h2 { margin-bottom:12px; }
+.semantic-choice > p { margin:12px 0; line-height:1.65; }
+.semantic-choice > div { display:grid; gap:8px; }
+.semantic-choice input[type=radio] { min-height:auto; width:auto; vertical-align:middle; margin-right:6px; }
+.semantic-candidate:has(input:checked) { border-color:var(--ml-accent); }
+.semantic-candidate label { font-weight:600; color:var(--ml-text); }
+.semantic-candidate p { color:var(--ml-text-muted); }
+
+.properties-head .semantic-header-action { min-height:27px; padding:2px 9px; font-size:12px; }
+.properties-head select.semantic-header-action { cursor:pointer; width:80px; color:var(--ml-text); }

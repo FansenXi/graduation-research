@@ -280,6 +280,26 @@ test('T-SOURCE-01 explicit transitions carry source-aware historical context in 
   assert.equal(unknown.target.evidence[0].citationState,'unavailable');
 });
 
+test('T-SOURCE-02 a route between displays of one record never inherits all its relations',()=>{
+  const s=setup();
+  addTransition(s,'transition:a-detail','node:a','node:a:detail');
+  addTransition(s,'transition:a-x','node:a','node:x');
+  const forward=input(s,'node:a','layer:detail',{citationIndex:s.workspace.citations});
+  const reverse=input(s,'node:a:detail','layer:people',{citationIndex:s.workspace.citations});
+  for(const [query,destination] of [[forward,'node:a:detail'],[reverse,'node:a']]){
+    const result=views.resolveAuthoredLayerNavigation(query);
+    assert.equal(result.kind,'target');
+    assert.equal(result.target.nodeDisplayId,destination);
+    assert.equal(result.target.evidence,undefined);
+    const route=views.authoredReadingRoutes(query).find(route=>route.node.id===destination);
+    assert.deepEqual(route.mappingIds,['transition:a-detail']);
+    assert.equal(route.evidence,undefined);
+  }
+  const work=views.authoredReadingRoutes(forward).find(route=>route.node.id==='node:x');
+  assert.deepEqual(work.evidence.map(item=>item.relationId),['relation:ax']);
+  assert.deepEqual(work.evidence[0].citations.map(item=>item.id),['cite:ax']);
+});
+
 test('invalidated, missing and same-layer explicit mappings are reported without silent repair',()=>{
   const s=setup();
   addTransition(s,'transition:a-x','node:a','node:x');

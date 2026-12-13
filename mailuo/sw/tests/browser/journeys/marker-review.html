@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>牛顿项目 · 全图点选回放</title>
+<style>
+*{box-sizing:border-box}
+body{background:#10151a;color:#dfe7ec;font:14px/1.5 system-ui,sans-serif;margin:0 auto;padding:14px 2vw;max-width:1800px}
+header,nav,section,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{max-width:1440px;margin:auto}nav,section{gap:6px;justify-content:center}
+h1{font:600 17px system-ui,sans-serif;margin:0}strong{color:#8dddd0}
+button,select{font:inherit;cursor:pointer;background:transparent;color:#b5c3cb;border-radius:6px;border:1px solid #30404b;padding:6px 10px}
+select{background:#1c252d;color:#ffe3ac;max-width:60vw;text-overflow:ellipsis}
+button:hover,button:focus-visible{background:#243039;color:white}
+button[aria-pressed=true]{color:#adf4e4;border-color:#518a81;background:#203432}
+main{position:relative;margin:16px auto 8px;box-shadow:0 0 0 1px #39434d;width:min(100%,calc((100dvh - 132px)*var(--ratio)),var(--width))}
+img{display:block;width:100%;height:auto}
+.hit{position:absolute;transform:translate(-50%,-50%);border:0;padding:0;width:2.6%;aspect-ratio:1;border-radius:50%}
+.hit:focus-visible,.hit:hover{outline:2px solid #bdf4e8;background:#9afad522}
+footer{justify-content:center;color:#aab9c3;font-size:12px}
+a{color:#a2c2e0;text-decoration:none}
+@media(max-width:920px){header{justify-content:center}main{width:100%}}
+</style>
+<header><h1><strong>脉络</strong>　全图点选回放</h1>
+<nav aria-label="对象">
+<button id="back" aria-label="上一个">←</button>
+<select aria-label="选择截图"></select>
+<button id="next" aria-label="下一个">→</button>
+<button id="reset">总览</button>
+</nav>
+<section aria-label="截图尺寸"><button data-width="1440">1440 × 900</button><button data-width="1024">1024 × 768</button></section>
+</header>
+<main><img alt="全图原始截图"></main>
+<footer><span>点击节点查看对应实测截图　·　原始点击顺序从上到下逐行进行　·　离线回放</span><a download>下载原图 ↗</a></footer>
+<script>
+const runs=/*CAPTURES*/;
+const $=selector=>document.querySelector(selector);
+const main=$('main'),select=$('select');
+let width=1440,index=0;
+function show(i){
+  index=(i+53)%53;
+  const item=runs[width].scenes[index];
+  select.selectedIndex=index;
+  $('img').src=item.image;
+  $('img').alt=item.name;
+  $('a').href=item.image;
+  $('a').download='newton-'+width+'-'+index+'.png';
+  document.querySelectorAll('.hit').forEach((b,j)=>b.setAttribute('aria-current',String(index===j+1)));
+}
+function size(w){
+  width=w;
+  const {height,scenes}=runs[width];
+  document.querySelectorAll('[data-width]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.width)===width)));
+  main.style.setProperty('--ratio',String(width/height));
+  main.style.setProperty('--width',width+'px');
+  main.querySelectorAll('button').forEach(b=>b.remove());
+  scenes.slice(1).forEach(({name,x,y},j)=>{
+    const b=document.createElement('button');
+    b.className='hit';b.style.left=x/width*100+'%';b.style.top=y/height*100+'%';
+    b.title=name;b.setAttribute('aria-label',name);
+    b.onclick=()=>show(j+1);main.append(b);
+  });
+  show(index);
+}
+runs[width].scenes.forEach((item,i)=>select.add(new Option((i?i+' / 52　':'')+item.name)));
+select.onchange=()=>show(select.selectedIndex);
+$('#back').onclick=()=>show(index-1);$('#next').onclick=()=>show(index+1);$('#reset').onclick=()=>show(0);
+document.querySelectorAll('[data-width]').forEach(b=>b.onclick=()=>size(Number(b.dataset.width)));
+window.addEventListener('keydown',event=>{
+  if(event.target===select)return;
+  if(event.key==='ArrowRight')show(index+1);
+  if(event.key==='ArrowLeft')show(index-1);
+});
+size(width);
+</script>
+</html>

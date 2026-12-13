@@ -4,7 +4,7 @@ import type {Bounds3, Vec3} from '../../../../../packages/spatial-engine/src/ind
 import {distanceForSemanticZoom, semanticZoomForDistance} from '../../../../../packages/spatial-engine/src/index.js';
 
 const WORLD_UP=new Vector3(0,1,0);
-/** Editing may flatten the layer stack completely but never look from underneath it. */
+/** Single-plane editing uses the ordinary nonnegative orbit range. */
 const PITCH_MIN=0;
 const EPSILON=1e-6;
 /**
@@ -93,8 +93,9 @@ export class CameraRig implements CameraRigLike {
   private currentExtraZoom=1;
   private goalExtraZoom=1;
   private animation:OrbitAnimation|null=null;
-  /** Reading preview owns its own (negative) default tilt and wider pitch range; editing never uses it. */
+  /** Reading and authored stacks share an orbit range. Only preview owns the reading camera. */
   private readingView=false;
+  private authoredStack=false;
   private readingPitch=READING_PITCH_DEFAULT;
   private inputMagnification=false;
   private readonly listeners=new Set<(state:CameraStateSnapshot)=>void>();
@@ -260,6 +261,62 @@ export class CameraRig implements CameraRigLike {
     this.startAnimation(next,target.duration??this.motion.focusMs);
   }
 
+  /**
+   * Keep the wheel landing distance and orientation. Translate the camera just enough to
+   * keep the subject clear of the toolbar/HUD, and its direct neighbours on screen where
+   * possible. An offset of one pixel at the subject translates a neighbour by distance/depth.
+   */
+  readingOffset(primary:Vec3,neighbours:readonly Vec3[],requested:number,offset={x:0,y:0}):{x:number;y:number}{
+    const {width,height}=this.getVisibleViewport();
+    const distance=this.desiredFocusDistance(requested);
+    const basis=this.basisFor(this.goal.yaw,this.goal.pitch);
+    const eye=new Vector3().crossVectors(basis.right,basis.up);
+    const scale=this.worldPerPixelFor(distance,this.viewport.height);
+    const allowedX=Math.max(0,width/2-Math.min(112,width*.28));
+    const allowedY=Math.max(0,height/2-Math.min(104,height*.30));
+    let minX=-allowedX,maxX=allowedX,minY=-allowedY,maxY=allowedY;
+    for(const point of neighbours){
+      const delta=this.scratchVec.set(point[0]-primary[0],point[1]-primary[1],point[2]-primary[2]);
+      const depth=distance-delta.dot(eye);
+      if(depth<=this.camera.near)continue;
+      const dx=delta.dot(basis.right)/scale,dy=-delta.dot(basis.up)/scale;
+      const spanX=allowedX*depth/distance,spanY=allowedY*depth/distance;
+      minX=Math.max(minX,-spanX-dx); maxX=Math.min(maxX,spanX-dx);
+      minY=Math.max(minY,-spanY-dy); maxY=Math.min(maxY,spanY-dy);
+    }
+    // Widely separated neighbours can be impossible to frame at this reading scale.
+    // Keep the subject in view instead of pulling back and crossing another zoom threshold.
+    return {x:minX<=maxX?clamp(offset.x,minX,maxX):0,y:minY<=maxY?clamp(offset.y,minY,maxY):0};
+  }
+
+  /** Check where a requested zoom will settle, not the previous painted frame.
+   * Leave an on-screen target and the camera untouched. Otherwise pan the
+   * minimum distance needed to leave room for the destination's title. */
+  revealOutside(position:Vec3,controls:readonly {x:number;y:number;width:number;height:number}[]=[]):void{
+    const goal=this.goal;
+    const basis=this.basisFor(goal.yaw,goal.pitch);
+    const eye=this.scratchVecB.crossVectors(basis.right,basis.up);
+    const delta=this.scratchVec.set(position[0]-goal.tx,position[1]-goal.ty,position[2]-goal.tz);
+    const depth=goal.distance-delta.dot(eye);
+    if(depth<=this.camera.near||depth>=this.camera.far){
+      this.interrupt();
+      this.goal.tx=position[0];this.goal.ty=position[1];this.goal.tz=position[2];
+      return;
+    }
+    const viewport=this.getVisibleViewport(),{width,height}=viewport;
+    const scale=this.worldPerPixelFor(depth,this.viewport.height);
+    const x=delta.dot(basis.right)/scale,y=delta.dot(basis.up)/scale;
+    const sx=viewport.x+width/2+x,sy=viewport.y+height/2-y;
+    const occluded=controls.some(box=>sx>=box.x&&sx<=box.x+box.width&&sy>=box.y&&sy<=box.y+box.height);
+    if(!occluded&&Math.abs(x)<=width/2&&Math.abs(y)<=height/2)return;
+    const limitX=Math.max(0,width/2-112),limitY=Math.max(0,height/2-90);
+    const dx=(x-clamp(x,-limitX,limitX))*scale,dy=(y-clamp(y,-limitY,limitY))*scale;
+    this.interrupt();
+    this.goal.tx+=basis.right.x*dx+basis.up.x*dy;
+    this.goal.ty+=basis.right.y*dx+basis.up.y*dy;
+    this.goal.tz+=basis.right.z*dx+basis.up.z*dy;
+  }
+
   focusNode(position:Vec3,options?:{distance?:number;duration?:number;offset?:{x:number;y:number};frame?:readonly Vec3[];margin?:number}):void{
     let desired=this.desiredFocusDistance(options?.distance);
     if(options?.frame&&options.frame.length>0)desired=this.framedDistance(position,options.frame,desired,options.offset,options.margin);
@@ -356,9 +413,8 @@ export class CameraRig implements CameraRigLike {
   }
 
   /**
-   * Leave the reading preview: the ordinary pitch range applies again and any negative preview tilt is
-   * clamped back into it. The saved editing camera itself is restored by the caller's snapshot, exactly as
-   * before; this never invents a new overview.
+   * Leave preview and apply the editing pitch range for this view. The caller
+   * restores the saved editing camera from its snapshot.
    */
   exitReadingView():void{
     if(!this.readingView)return;
@@ -372,6 +428,10 @@ export class CameraRig implements CameraRigLike {
     }
     this.applyCamera();
     this.publish();
+  }
+
+  setAuthoredStack(enabled:boolean):void{
+    this.authoredStack=enabled;
   }
 
   isReadingView():boolean{return this.readingView;}
@@ -389,6 +449,10 @@ export class CameraRig implements CameraRigLike {
   isDisposed():boolean{return this.disposed;}
   isAnimating():boolean{return this.animation!==null;}
   isInputMagnification():boolean{return this.inputMagnification;}
+  /** Distance and extra magnification settle independently at the camera's near limit. */
+  isZoomSettled():boolean{
+    return this.current.distance===this.goal.distance&&this.currentExtraZoom===this.goalExtraZoom;
+  }
   getMotion():MotionConfig{return this.motion;}
   getFitDistance():number{return this.fitDistance;}
   getViewport():CameraViewport{return {...this.viewport};}
@@ -437,6 +501,20 @@ export class CameraRig implements CameraRigLike {
     if(this.reducedMotion===reduced)return;
     this.reducedMotion=reduced;
     if(reduced&&this.animation)this.finishAnimation();
+  }
+
+  /** Follow a continuous reading gesture with the same damping as free zoom.
+   * Carry unpainted input forward instead of restarting an animation per tick. */
+  approachReadingStop(stop:Pick<CameraStateSnapshot,'target'|'yaw'|'pitch'|'distance'>,portion:number):void{
+    if(!Number.isFinite(portion)||portion<=0)return;
+    this.interrupt();
+    this.inputMagnification=true;
+    const [tx,ty,tz]=stop.target;
+    const {distance,yaw,pitch}=stop;
+    const t=Math.min(1,portion);
+    this.goal=lerpOrbit(this.goal,{tx,ty,tz,distance,yaw,pitch},t);
+    this.goalExtraZoom+=(1-this.goalExtraZoom)*t;
+    this.clampState(this.goal);
   }
 
   /** Geometric zoom anchored on a screen point (CSS px inside the canvas). */
@@ -506,7 +584,7 @@ export class CameraRig implements CameraRigLike {
   }
 
   /** Limited orbit by a pointer delta in CSS px. Yaw is clamped to ±motion.yawLimit, pitch to the current
-   *  range: [0, motion.pitchMax] while editing, the wider preview range while reading. */
+   *  range, including negative tilt for reading and multi-layer authored views. */
   orbitBy(dx:number,dy:number):void{
     if(!Number.isFinite(dx)||!Number.isFinite(dy))return;
     this.interrupt();
@@ -541,8 +619,7 @@ export class CameraRig implements CameraRigLike {
 
   private yawLimit():number{return clamp(finite(this.motion.yawLimit,.55),0,Math.PI/2-.05);}
   private pitchMaximum():number{return clamp(finite(this.motion.pitchMax,.5),.02,Math.PI/2-.08);}
-  /** Editing never looks from underneath; the reading preview deliberately does (negative pitch). */
-  private pitchFloor():number{return this.readingView?READING_PITCH_FLOOR:PITCH_MIN;}
+  private pitchFloor():number{return this.readingView||this.authoredStack?READING_PITCH_FLOOR:PITCH_MIN;}
   private defaultPitch():number{return this.readingView?-this.readingPitch:this.motion.pitchInitial;}
   /**
    * Default preview tilt, chosen from the real authored layer depths: tilt just enough for the actual stack

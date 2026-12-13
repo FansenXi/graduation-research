@@ -100,8 +100,10 @@ export function prepareAuthoredStyles(view:ViewDefinition,graph:AuthoredDisplayG
     if(!display)return {status:'missing-display'};
     const branch=target.branchId===undefined?undefined:display.branches.find(item=>item.id===target.branchId);
     if(target.branchId!==undefined&&!branch)return {status:'missing-branch'};
-    const relation=snapshot.relations.get(display.relationId);
-    if(!relation)return {status:'missing-relation'};
+    const entity=snapshot.relations.get(display.relationId);
+    if(!entity)return {status:'missing-relation'};
+    const semantic=branch?.semanticId?entity.mailuoSemantics?.items.find(item=>item.id===branch.semanticId):undefined;
+    const relation=semantic?{typeId:semantic.relationTypeId,roles:semantic.roles,fields:semantic.fields}:entity;
     const invalid=targetIssues.filter(issue=>(issue.kind==='relation-display'&&issue.displayId===display.id)||
       (branch&&issue.kind==='branch'&&issue.displayId===display.id&&issue.branchId===branch.id));
     if(invalid.length)return {status:'invalid-target',issues:structuredClone(invalid)};

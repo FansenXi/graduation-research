@@ -15,6 +15,10 @@ export type AuthoringLayerListProps={
   createRecordDisabled?:boolean;
   /** Focus layer currently revealed by navigation even though its persisted `visible` is false. */
   revealedLayerId?:string|null;
+  temporaryLayers?:ReadonlySet<string>;
+  focusedDisplayIdsByLayer?:ReadonlyMap<string,ReadonlySet<string>>;
+  preview?:boolean;
+  onExitTemporary?:(id:string)=>void;
   /** index is the requested zero-based final position in layers. */
   onReorderLayer:(id:string,index:number)=>void;
   selectionCounts?:ReadonlyMap<string,number>;
@@ -29,7 +33,8 @@ export type AuthoringLayerListProps={
 };
 
 /** A controlled layer list. Remount it when switching to another view. */
-export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onCreateRecord,createRecordDisabled,revealedLayerId,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
+export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisibility,onEditLayer,onCreateRecord,createRecordDisabled,revealedLayerId,
+  temporaryLayers,focusedDisplayIdsByLayer,preview,onExitTemporary,onReorderLayer,selectionCounts,selectedNodeDisplayIds,selectedRelationDisplayId,contents,disabled,draftPending,docked=false,onNode,onRelation}:AuthoringLayerListProps){
   const [listState,setListState]=useState(()=>initialLayerListState(docked?Math.max(2,layers.length):layers.length));
   const [expandedContents,setExpandedContents]=useState(()=>new Set<string>());
   const [openMenu,setOpenMenu]=useState<string>();
@@ -37,7 +42,7 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
   const menuAnchor=useRef<HTMLButtonElement>(null);
   const menuRef=useDismissiblePopup<HTMLDivElement>(!!openMenu,()=>setOpenMenu(undefined),menuAnchor);
   useEffect(()=>setListState(previous=>observeLayerCount(previous,layers.length)),[layers.length]);
-  useEffect(()=>{if(!layers.some(layer=>layer.id===openMenu))setOpenMenu(undefined);},[layers,openMenu]);
+  useEffect(()=>{if(preview||!layers.some(layer=>layer.id===openMenu))setOpenMenu(undefined);},[preview,layers,openMenu]);
   const names=describeLayerNames(layers);
   const parts=describeLayerNameParts(layers);
 
@@ -58,41 +63,72 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
         <ol className="authoring-layer-list__items">{layers.map((layer,index)=>{
           const name=names[index]!;
           const isCurrent=layer.id===currentLayerId;
+          const temporary=temporaryLayers?.has(layer.id);
+          const focused=focusedDisplayIdsByLayer?.get(layer.id)?.size;
+          const shown=preview&&focused!==undefined?focused>0:layer.visible||temporary;
+          const eye=<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/>
+            {!shown&&<path d="M4 4 20 20"/>}
+          </svg>;
           const creationVisible=layer.visible||layer.id===revealedLayerId;
           const content=contents?.get(layer.id);
           const nodes=content?.nodes.length??0,relations=content?.relations.length??0;
+          const visible=focused??(shown?nodes:0);
+          const counts=`${nodes} 个节点 · ${relations} 条关系${focused===undefined?'':` · 当前显示 ${focused} 个节点`}`;
+          const visibility=`共 ${nodes} 个节点，当前显示 ${visible} 个`;
           const selected=selectionCounts?.get(layer.id)??0;
           const open=expandedContents.has(layer.id);
-          const menuOpen=openMenu===layer.id;
+          const menuOpen=!preview&&openMenu===layer.id;
+          const nameRow=<span className="authoring-layer-list__name-row">
+            <span className="authoring-layer-list__name">{parts[index]!.name}</span>
+            {parts[index]!.ordinal&&<span className="authoring-layer-list__ordinal">{parts[index]!.ordinal}</span>}
+          </span>;
           return <li key={layer.id} className={`authoring-layer-list__item${isCurrent?' is-current':''}`}>
-            <div className="authoring-layer-list__row">
-              <button type="button" className="authoring-layer-list__disclosure"
+            <div className={preview?'authoring-layer-list__preview-row':'authoring-layer-list__row'}>
+              <button type="button" className={preview?'authoring-layer-list__preview':'authoring-layer-list__disclosure'}
+                aria-current={preview&&isCurrent?true:undefined} aria-description={preview&&contents?visibility:undefined}
                 aria-label={contents?`${open?'收起':'展开'}「${name}」的内容`:`「${name}」没有可展开内容`}
                 aria-expanded={contents?open:undefined} disabled={!contents}
                 onClick={()=>setExpandedContents(previous=>{
                   const next=new Set(previous);if(next.has(layer.id))next.delete(layer.id);else next.add(layer.id);return next;
-                })}>{contents?(open?'▾':'▸'):'·'}</button>
-              <button type="button" className="authoring-layer-list__select" aria-label={`选择「${name}」`}
-                aria-pressed={isCurrent} disabled={disabled} title={name}
-                onClick={event=>{if(event.detail<2)onSelect(layer.id,{additive:event.ctrlKey||event.metaKey});}} onDoubleClick={()=>onEditLayer(layer.id)}>
-                <span className="authoring-layer-list__name-row"><span className="authoring-layer-list__name">{parts[index]!.name}</span>
-                  {parts[index]!.ordinal&&<span className="authoring-layer-list__ordinal">{parts[index]!.ordinal}</span>}</span>
-                {isCurrent&&<span className="authoring-layer-list__current" aria-hidden="true">●</span>}
-                {selected>0&&<span className="authoring-layer-list__selected">已选 {selected}</span>}
-                {contents&&<span className="authoring-layer-list__size" title={`${nodes} 个节点 · ${relations} 条关系`}>{nodes+relations}</span>}
+                })}>
+                {contents?(open?'▾':'▸'):'·'}
+                {preview&&<>
+                  {nameRow}
+                  <span className="authoring-layer-list__shown" data-visible={!!shown} title={contents?visibility:undefined}>
+                    {eye}{contents&&(visible===nodes?nodes:`${visible}/${nodes}`)}
+                  </span>
+                </>}
               </button>
-              <button type="button" className="authoring-layer-list__visibility"
-                aria-label={`${layer.visible?'隐藏':'显示'}「${name}」`} aria-pressed={layer.visible} disabled={disabled} title={`${layer.visible?'隐藏':'显示'}此图层`}
-                onClick={()=>onToggleVisibility(layer.id,!layer.visible)}>
-                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/>
-                  {!layer.visible&&<path d="M4 4 20 20"/>}
-                </svg>
-              </button>
-              <button type="button" className="authoring-layer-list__more" aria-label={`「${name}」的更多操作`}
-                aria-haspopup="menu" aria-expanded={menuOpen} disabled={disabled} ref={menuOpen?menuAnchor:undefined}
-                onClick={()=>setOpenMenu(menuOpen?undefined:layer.id)}>···</button>
+              {!preview&&<>
+                <button type="button" className="authoring-layer-list__select" aria-label={`选择「${name}」`}
+                  aria-pressed={isCurrent} disabled={disabled} title={name} aria-description={contents?counts:undefined}
+                  onClick={event=>{if(event.detail<2)onSelect(layer.id,{additive:event.ctrlKey||event.metaKey});}} onDoubleClick={()=>onEditLayer(layer.id)}>
+                  {nameRow}
+                  {isCurrent&&<span className="authoring-layer-list__current" aria-hidden="true">●</span>}
+                  {selected>0&&<span className="authoring-layer-list__selected">已选 {selected}</span>}
+                  {contents&&<span className="authoring-layer-list__size" title={counts}>
+                    <svg aria-hidden="true" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4">
+                      <path d="M6 1 10.5 3.5v5L6 11 1.5 8.5v-5Z"/>
+                    </svg>{nodes}
+                  </span>}
+                </button>
+                {temporary?<span aria-hidden="true" className="authoring-layer-list__visibility is-temporary">{eye}</span>:
+                <button type="button" className="authoring-layer-list__visibility"
+                  aria-label={`${layer.visible?'隐藏':'显示'}「${name}」`} aria-pressed={layer.visible} disabled={disabled} title={`${layer.visible?'隐藏':'显示'}此图层`}
+                  onClick={()=>onToggleVisibility(layer.id,!layer.visible)}>{eye}</button>}
+                <button type="button" className="authoring-layer-list__more" aria-label={`「${name}」的更多操作`}
+                  aria-haspopup="menu" aria-expanded={menuOpen} disabled={disabled} ref={menuOpen?menuAnchor:undefined}
+                  onClick={()=>setOpenMenu(menuOpen?undefined:layer.id)}>···</button>
+              </>}
             </div>
+            {!preview&&temporary&&<div className="authoring-layer-list__temporary">
+              <span>临时显示</span>
+              <button type="button" disabled={disabled||!onExitTemporary} aria-label={`保留显示「${name}」`}
+                onClick={()=>onToggleVisibility(layer.id,true)}>保留显示</button>
+              <button type="button" disabled={!onExitTemporary} aria-label={`退出临时显示「${name}」`}
+                onClick={()=>onExitTemporary?.(layer.id)}>退出</button>
+            </div>}
             {menuOpen&&<div className="authoring-layer-list__menu" role="menu" aria-label={`「${name}」的操作`} ref={menuRef}>
               <button type="button" role="menuitem" onClick={()=>{setOpenMenu(undefined);onEditLayer(layer.id);}}>编辑名称和定义</button>
               <button type="button" role="menuitem" disabled={disabled||index===0} onClick={()=>{setOpenMenu(undefined);onReorderLayer(layer.id,index-1);}}>上移</button>
@@ -103,9 +139,9 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
             </div>}
             {contents&&open&&<section className="authoring-layer-list__contents" role="region" aria-label={`「${name}」的节点和关系`}>
               <strong>节点 · {nodes}</strong>
-              {nodes?<ul>{content!.nodes.map(node=><li key={node.id}>{onNode?<button type="button" aria-pressed={!!selectedNodeDisplayIds?.has(node.id)} disabled={disabled} onClick={event=>onNode(node.id,event.ctrlKey||event.metaKey)}>{node.label}</button>:node.label}</li>)}</ul>:<p>没有节点</p>}
+              {nodes?<ul>{content!.nodes.map(node=><li key={node.id}>{!preview&&onNode?<button type="button" aria-pressed={!!selectedNodeDisplayIds?.has(node.id)} disabled={disabled} onClick={event=>onNode(node.id,event.ctrlKey||event.metaKey)}>{node.label}</button>:node.label}</li>)}</ul>:<p>没有节点</p>}
               <strong>关系 · {relations}</strong>
-              {relations?<ul>{content!.relations.map(relation=><li key={relation.id}>{onRelation?<button type="button" aria-pressed={selectedRelationDisplayId===relation.id} disabled={disabled} onClick={()=>onRelation(relation.id)}>{relation.label}</button>:relation.label}</li>)}</ul>:<p>没有关系</p>}
+              {relations?<ul>{content!.relations.map(relation=><li key={relation.id}>{!preview&&onRelation?<button type="button" aria-pressed={selectedRelationDisplayId===relation.id} disabled={disabled} onClick={()=>onRelation(relation.id)}>{relation.label}</button>:relation.label}</li>)}</ul>:<p>没有关系</p>}
             </section>}
           </li>;
         })}</ol>}

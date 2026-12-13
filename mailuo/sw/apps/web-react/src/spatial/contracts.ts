@@ -110,7 +110,10 @@ export interface LabelRecord {
 }
 
 export interface SpatialAdapterResult {
+  readingPlanes?:readonly import('./pyramid.js').ReadingPlane[];
+  editAttention?:ReadingContext;
   authoredLayers?:boolean;
+  semanticGeometry?:import('../authored-edge-semantics.js').SemanticGeometry;
   authoredEdgeStyles?:ReadonlyMap<string,ResolvedAuthoredEdgeStyle>;
   authoredNodeStyles?:ReadonlyMap<string,AuthoredCanvasNodeStyle>;
   recordLabel:(id:string)=>string|undefined;
@@ -154,10 +157,16 @@ export interface SceneMetrics {
 
 /**
  * Cross-layer reading preview owned by the parent app: the layer being read, the display the
- * reading thread starts from, and the concrete displays it links to. Purely a rendering hint —
- * it never changes projection, picking or the ordinary relation graph.
+ * reading thread starts from, and the concrete displays it links to. The same concrete identities drive
+ * projection, labels, reading links and hit testing without modifying stored data.
  */
 export interface ReadingContext {
+  scope?:import('../preview-reading.js').ReadingScope;
+  inwardRenderIds?:ReadonlySet<string>;
+  previousRenderId?:string;
+  nextRenderId?:string;
+  upRenderId?:string;
+  localRenderIds?:ReadonlySet<string>;
   layerId:string;
   subjectRenderId?:string|undefined;
   targetRenderIds:ReadonlySet<string>;
@@ -183,7 +192,6 @@ export interface SpatialSceneProps {
   selectedId:string|null;
   hoveredId:string|null;
   viewOffset:{x:number;y:number}|null;
-  onHover:(renderId:string|null)=>void;
   onFrameStats:(stats:FrameStats)=>void;
   onMetrics:(metrics:SceneMetrics)=>void;
   onReady?:()=>void;
@@ -273,7 +281,17 @@ export interface CanvasNodeDrag {
   end:(commit:boolean)=>void;
 }
 
-export interface SpatialCanvasProps {
+interface ReadingInteraction {
+  highlightedRenderId?:string;
+  onHighlightDisplay?:(renderId?:string)=>void;
+  onReadingLink?:(targetRenderId:string)=>void;
+}
+
+export interface SpatialCanvasProps extends ReadingInteraction {
+  projectionPending?:boolean;
+  visibleCount:number;
+  hiddenCount:number;
+  warningCount:number;
   viewId:string;
   viewScopeId?:string;
   temporaryNavigation?:boolean;
@@ -308,15 +326,17 @@ export interface SpatialCanvasProps {
   suppressDoubleSelectNavigation?:boolean;
   onHover?:(recordId:string|null)=>void;
   onSemanticZoom:(zoom:number,inputMagnification?:boolean)=>void;
-  /** User wheel or pinch factor; > 1 moves away from the current plane. */
-  onLayerZoomInput?:(factor:number,anchor:{x:number;y:number})=>void;
+  /** Factor > 1 moves away. Space reports the requested magnification for
+   * this subject and direction independently of the damped camera distance. */
+  onLayerZoomInput?:(factor:number,anchor:{x:number;y:number},departure?:CameraStateSnapshot,requestedRatio?:number)=>void;
   onLevelChange:(level:string)=>void;
   onStats?:(stats:FrameStats)=>void;
   onFallback:(reason:string)=>void;
   onReady?:()=>void;
 }
 
-export interface SpatialWorkspaceProps {
+export interface SpatialWorkspaceProps extends ReadingInteraction {
+  editAttention?:ReadingContext;
   viewScopeId?:string;
   projectionPending?:boolean;
   temporaryNavigation?:boolean;
@@ -341,7 +361,8 @@ export interface SpatialWorkspaceProps {
   readingContext?:ReadingContext;
   records:ReadonlyMap<ID,RecordEntity>;
   relations:readonly RelationEntity[];
-  roleName?:(relationId:string,role:string)=>string;
+  roleName?:(relationId:string,role:string,semanticId?:string)=>string;
+  relationTypeName?:(typeId:string)=>string;
   selectedId:string|null;
   level:string;
   semanticZoom:number;
@@ -357,7 +378,7 @@ export interface SpatialWorkspaceProps {
   onSelectRelation?:SelectRelationLine;
   suppressDoubleSelectNavigation?:boolean;
   onSemanticZoom:(zoom:number,inputMagnification?:boolean)=>void;
-  onLayerZoomInput?:(factor:number,anchor:{x:number;y:number})=>void;
+  onLayerZoomInput?:SpatialCanvasProps['onLayerZoomInput'];
   onLevelChange:(level:string)=>void;
   onFallback:(reason:string)=>void;
   onStats?:(stats:FrameStats)=>void;

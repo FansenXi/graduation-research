@@ -7,7 +7,26 @@ export interface RelationCompletion {
   format:'mailuo-relation-completion';version:1;status:'incomplete';
   missing:{role:string;minimum:number;actual:number}[];
 }
-export interface RelationEntity {id:ID;typeId:string;schemaVersion:number;roles:Record<string,ID[]>;fields:Record<string,unknown>;revision?:number;legacy?:unknown;mailuoRelationCompletion?:RelationCompletion;}
+export interface RelationSemantic {
+  id:ID;
+  relationTypeId:string;
+  schemaVersion:number;
+  roles:Record<string,ID[]>;
+  fields:Record<string,unknown>;
+  sourceIds?:ID[];
+  legacy?:unknown;
+  completion?:RelationCompletion;
+}
+export interface RelationSemantics {
+  format:'mailuo-relation-semantics';
+  version:1;
+  items:RelationSemantic[];
+  sourceRelationIds:ID[];
+  /** Opaque data belonging to absorbed relations, keyed by original identity. */
+  sourceExtensions?:{sourceRelationId:ID;properties:Record<string,unknown>;collection?:Record<string,unknown>}[];
+  fusionSeed:number;
+}
+export interface RelationEntity {id:ID;typeId:string;schemaVersion:number;roles:Record<string,ID[]>;fields:Record<string,unknown>;revision?:number;legacy?:unknown;mailuoRelationCompletion?:RelationCompletion;mailuoSemantics?:RelationSemantics;}
 export interface SourceEntity {id:ID;[key:string]:unknown;}
 export interface ShardDescriptor {path:string;kind:'record'|'relation'|'source';count:number;sha256:string;}
 export interface DatasetManifest {format:'mailuo-pack';formatVersion:string;id:string;version:string;files:ShardDescriptor[];indexes:{recordId:string};schemas:string[];views:string[];organization?:string[];contexts?:string[];}
@@ -59,7 +78,7 @@ export interface ProjectionPlugin {id:string;project(records:ReadonlyMap<ID,Reco
 
 /** Transient author input for an identified projection; this is not a stored view format. */
 export interface AuthoredNodeDisplay {id:string;entityId:ID;layerId:string;}
-export interface AuthoredRelationBranch {id:string;role:string;participantId:ID;nodeDisplayId:string;}
+export interface AuthoredRelationBranch {id:string;role:string;participantId:ID;nodeDisplayId:string;semanticId?:ID;}
 export interface AuthoredRelationDisplay {id:string;relationId:ID;layerId:string;branches:readonly AuthoredRelationBranch[];}
 /** Optional, explicitly marked author-view extension; unrelated view fields remain opaque. */
 export interface AuthoredLayer {id:string;name:string;visible:boolean;
@@ -148,7 +167,7 @@ export interface ProjectedAuthoredHub extends ProjectedNode {
   kind:'aggregate';viewId:string;layerId:string;displayId:string;relationId:ID;memberRenderIds:string[];
 }
 export interface ProjectedAuthoredBranch extends ProjectedEdge {
-  viewId:string;layerId:string;displayId:string;branchId:string;role:string;participantId:ID;nodeDisplayId:string;
+  viewId:string;layerId:string;displayId:string;branchId:string;role:string;participantId:ID;nodeDisplayId:string;semanticId?:ID;
   /** Transient projection state; omitted when all participants of this display are visible. */
   partial?:{missing:{role:string;participantId:ID}[]};
 }
@@ -162,3 +181,5 @@ export interface AuthoredGraphProjection extends GraphProjection {
 }
 export interface ViewDefinition {id:string;positions:Record<string,{x:number;y:number}>;[key:string]:unknown;}
 export interface RevisionEntry {id:string;revision:number;commandType:string;changedIds:string[];at:string;}
+
+export * from './relation-semantics.js';

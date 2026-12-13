@@ -1,4 +1,5 @@
 import {WorkspaceEditor,type EditOperation} from '../../command-engine/src/index.js';
+import {relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 import type {AuthoredLayer,AuthoredRelationDisplay,AuthoredStylesConfig,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../core-model/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,assignNewManualLayerPositions,inspectAuthoredDisplay,inspectAuthoredStyles,ViewEditor} from '../../view-engine/src/index.js';
 import {sameValue} from './value-equality.js';
@@ -25,6 +26,7 @@ export type SelectedLayerCopyConflict={kind:'citation-copy-not-supported';relati
   {kind:'duplicate-target'|'name-collision';sourceDisplayId:string;existingDisplayIds:string[]}|
   {kind:'position-metadata-not-supported';sourceDisplayId:string}|{kind:'transition-same-target';transitionId:string}|
   {kind:'identity-merge-not-supported';sourceDisplayId:string;targetDisplayId:string}|
+  {kind:'relation-already-displayed';relationId:string;layerId:string}|
   {kind:'relation-target-ambiguous';displayId:string;relationId:string;targetLayerIds:string[]};
 export interface SelectedLayerCopyStyleEffects {
   existingTargetStyles:'unchanged';
@@ -35,7 +37,7 @@ export interface SelectedLayerCopyStyleEffects {
 }
 export interface SelectedLayerCopyPreview {
   nodes:{sourceDisplayId:string;newDisplayId:string;recordId:string;targetLayerId:string;reused?:true;position?:{x:number;y:number}}[];
-  relations:{sourceDisplayId:string;sourceRelationId:string;newRelationId:string;newDisplayId:string}[];
+  relations:{sourceDisplayId:string;sourceRelationId:string;newRelationId:string;newDisplayId:string;shared?:true}[];
   excludedRelationDisplayIds:string[];conflicts:SelectedLayerCopyConflict[];canCommit:boolean;
   styleEffects:SelectedLayerCopyStyleEffects;
   operations:(EditOperation|{type:'view.edit';viewId:string;operations:{type:'view.setting';key:string;value:unknown}[]})[];
@@ -201,8 +203,14 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
       const node=config.nodeDisplays.find(item=>item.id===branch.nodeDisplayId);
       if(!node||node.entityId!==branch.participantId)throw Error(`relation branch ${branch.id} has a mismatched participant`);
     }
-    const expected=Object.entries(relation.roles).flatMap(([role,ids])=>ids.map(id=>JSON.stringify([role,id]))).sort();
-    const actual=display.branches.map(branch=>JSON.stringify([branch.role,branch.participantId])).sort();
+    // A single appearance can carry several complete role sets, one per represented assertion.
+    const represented=new Set(display.branches.map(branch=>branch.semanticId));
+    const expected=[...represented].flatMap(semanticId=>{
+      const roles=semanticId===undefined?relation.roles:relation.mailuoSemantics?.items.find(item=>item.id===semanticId)?.roles;
+      if(!roles)throw Error('关系显示引用了无法识别的语义，请先核对关系。');
+      return Object.entries(roles).flatMap(([role,ids])=>ids.map(id=>JSON.stringify([semanticId,role,id])));
+    }).sort();
+    const actual=display.branches.map(branch=>JSON.stringify([branch.semanticId,branch.role,branch.participantId])).sort();
     const complete=expected.length===actual.length&&expected.every((item,index)=>item===actual[index]);
     if(!complete||scope==='boundary'){excludedRelationDisplayIds.push(display.id);continue;}
     const branchTargetLayerIds=[...new Set(display.branches.map(branch=>nodes.find(node=>node.sourceDisplayId===branch.nodeDisplayId)!.targetLayerId))];
@@ -217,18 +225,34 @@ export function planSelectedLayerCopy(view:ViewDefinition,graph:GraphSnapshot,
       relation.mailuoRelationCompletion.version===1&&relation.mailuoRelationCompletion.status==='incomplete';
     if(incomplete&&!options.allowIncompleteRelationCopy)
       conflicts.push({kind:'incomplete-relation-copy-not-supported',relationId:relation.id});
-    const newRelationId=nextId('relation',relation.id),newDisplayId=nextId('relation-display',display.id);
+    // The records are shared. Preserve the canonical pair and assertion provenance,
+    // allocating fresh IDs only for the new appearance, its branches and styles.
+    const endpointKey=relationEndpointUniquenessKey(relation);
+    const direct=endpointKey?.startsWith('["binary"')===true;
+    const shared=direct||!!relation.mailuoSemantics;
+    if(shared&&[...config.relationDisplays,...relationDisplays].some(other=>{
+      if(other.layerId!==relationTarget)return false;
+      const existing=graph.relations.get(other.relationId);
+      return other.relationId===relation.id||!!(direct&&existing&&relationEndpointUniquenessKey(existing)===endpointKey);
+    })){
+      conflicts.push({kind:'relation-already-displayed',relationId:relation.id,layerId:relationTarget});
+      continue;
+    }
+    const newRelationId=shared?relation.id:nextId('relation',relation.id),newDisplayId=nextId('relation-display',display.id);
     displayMap.set(display.id,newDisplayId);
-    const {revision:_,...relationCopy}=structuredClone(relation);
-    graphOperations.push(incomplete&&options.allowIncompleteRelationCopy
-      ?{type:'relation.copy-incomplete',sourceId:relation.id,id:newRelationId,expectedRevision:relation.revision??0}
-      :{type:'relation.upsert',value:{...relationCopy,id:newRelationId}});
+    if(!shared){
+      const {revision:_,...relationCopy}=structuredClone(relation);
+      graphOperations.push(incomplete&&options.allowIncompleteRelationCopy
+        ?{type:'relation.copy-incomplete',sourceId:relation.id,id:newRelationId,expectedRevision:relation.revision??0}
+        :{type:'relation.upsert',value:{...relationCopy,id:newRelationId}});
+    }
     relationDisplays.push({...structuredClone(display),id:newDisplayId,relationId:newRelationId,layerId:relationTarget,
       branches:display.branches.map(branch=>{
         const id=nextId('branch',branch.id,newDisplayId);branchMap.set(JSON.stringify([display.id,branch.id]),id);
         return {...structuredClone(branch),id,nodeDisplayId:nodeMap.get(branch.nodeDisplayId)!};
       })});
-    relations.push({sourceDisplayId:display.id,sourceRelationId:relation.id,newRelationId,newDisplayId});
+    relations.push({sourceDisplayId:display.id,sourceRelationId:relation.id,newRelationId,newDisplayId,...(shared?{shared:true as const}:{})});
+    if(shared)continue;
     const citationIds=input.citations.filter(citation=>citation.target.kind==='relation'&&citation.target.id===relation.id).map(citation=>citation.id);
     if(citationIds.length)conflicts.push({kind:'citation-copy-not-supported',relationId:relation.id,citationIds});
   }

@@ -5,6 +5,7 @@
 export const visualTokens={
   color:{
     background:'#05070a',
+    terrace:{floor:'#2b485a',line:'#90b4c7'},
     backgroundLift:'#141414',
     ink:'#f4f4f4',
     inkMuted:'#c9c9c9',
@@ -68,6 +69,8 @@ export const visualTokens={
     nodeBase:0.24,
     nodeBasePx:7,
     nodeSelectedPx:9.5,
+    subjectRingPx:15,
+    previousRingPx:12,
     nodeHoverPx:7,
     nodeAggregatePx:3.6,
     nodePortalPx:6.5,

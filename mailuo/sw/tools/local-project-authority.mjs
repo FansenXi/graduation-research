@@ -9,6 +9,8 @@ import {requireJsonValue} from '../dist/workspace-commands/src/versioned-batch.j
 import {CutPasteHistoryController} from '../dist/workspace-commands/src/cut-paste-history.js';
 import {decodeWorkspaceV3} from '../dist/package-io/src/index.js';
 import {inspectAuthoredDisplay,inspectAuthoredStyles,inspectAuthoredLayerSpaces,createAuthoredLayerWithDepth,createInitialAuthoredLayer,ensureAuthoredLayerSpaces,planAuthoredLayerRemoval,planNodeDisplayOffset,previewNodeDisplayMove,setAuthoredLayerSpace,ViewEditor} from '../dist/view-engine/src/index.js';
+import {synchronizeSemanticDisplay} from '../dist/view-engine/src/semantic-display.js';
+import {relationEndpointUniquenessKey} from '../dist/core-model/src/relation-semantics.js';
 import {IncrementalLayout} from '../dist/layout-engine/src/index.js';
 import {prepareVersionedWorkspaceBatch} from '../dist/workspace-commands/src/versioned-batch.js';
 import {previewNodeDeletionBatchV3,previewNodeDeletionV3,planRelationParticipantEdit,planInstanceImport,defaultNodeOperations,defaultRelationOperations} from '../dist/workspace-commands/src/index.js';
@@ -36,10 +38,20 @@ const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
-function lockMissingLayerSpaces(config,prepared,layerIds){
+function lockMissingLayerSpaces(config,prepared,targetLayerId){
   const spaces=inspectAuthoredLayerSpaces(config).spaces;
   const plan=deriveAuthoredLayerPlan(config,prepared.layout,prepared.unitScale,undefined,id=>spaces.get(id));
-  return ensureAuthoredLayerSpaces(config,new Map([...plan.transforms].map(([id,transform])=>[id,{scale:transform.scale,originX:transform.originX,originY:transform.originY}])),layerIds);
+  // The median extent and cross-layer anchors couple every populated layer, including hidden ones.
+  // An empty layer has no placement to preserve unless it is receiving a moved display.
+  const affected=new Set(config.nodeDisplays.map(node=>node.layerId));
+  if(targetLayerId)affected.add(targetLayerId);
+  const transforms=new Map();
+  for(const [id,{scale,originX,originY}] of plan.transforms){
+    if(!affected.has(id))continue;
+    // A centred bounding box can yield -0, which cannot round-trip through JSON.
+    transforms.set(id,{scale,originX:originX===0?0:originX,originY:originY===0?0:originY});
+  }
+  return ensureAuthoredLayerSpaces(config,transforms);
 }
 const utcTime=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
 function sessionMetadata(metadata,bytes){
@@ -541,7 +553,6 @@ export class LocalProjectAuthority {
       if(typeof input.requestId!=='string'||!input.requestId.trim())throw Error('请求身份无效');
       const intent=clone(input.intent);requireJsonValue(intent,'position offset');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace)),view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
-      const isV3=decoded.formatVersion==='0.5.3';
       const inspection=view&&inspectAuthoredDisplay(view);
       if(!view||inspection?.status!=='authored'||!Array.isArray(intent.items)||!intent.items.length)throw Error('节点显示不可用');
       const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.editor.snapshot,schema:decoded.editor.schema.toJSON()});
@@ -555,7 +566,7 @@ export class LocalProjectAuthority {
       }
       if(!intent.delta||!Number.isFinite(intent.delta.x)||!Number.isFinite(intent.delta.y))throw Error('位移无效');
       if(intent.delta.x===0&&intent.delta.y===0)return {revision:current.revision,intent,positions:[],unchanged:true,requiresConfirmation:[]};
-      let next=isV3?lockMissingLayerSpaces(clone(inspection.config),prepared,[...groups.keys()]):clone(inspection.config);const requiresConfirmation=[];
+      let next=lockMissingLayerSpaces(inspection.config,prepared);const requiresConfirmation=[];
       for(const [layerId,ids] of groups){
         const layer=next.layers.find(item=>item.id===layerId);
         if(!layer)throw Error('图层已不存在');
@@ -588,7 +599,6 @@ export class LocalProjectAuthority {
       const intent=clone(input.intent);requireJsonValue(intent,'display move');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace)),view=workspaceStartingViews(decoded.views).find(item=>item.id===intent.viewId);
       if(!view||!intent.operation||intent.operation.type!=='node-display.move')throw Error('移动输入无效');
-      const isV3=decoded.formatVersion==='0.5.3';
       const inspected=inspectAuthoredDisplay(view);if(inspected.status!=='authored')throw Error('图层不可用');
       const op=intent.operation,move=previewNodeDisplayMove(view,decoded.editor.snapshot,op);
       const layer=inspected.config.layers.find(item=>item.id===op.targetLayerId);if(!layer)throw Error('目标图层不存在');
@@ -599,7 +609,7 @@ export class LocalProjectAuthority {
         return {revision:current.revision,intent,move,requiresConfirmation:[],unchanged:true};
       const required=authoredLayerLayoutMode(layer)==='auto'?[{id:layer.id,name:layer.name}]:[];
       const edits=[];
-      const spaced=isV3?lockMissingLayerSpaces(inspected.config,prepared,[source?.layerId,op.targetLayerId].filter((id,index,list)=>!!id&&list.indexOf(id)===index)):inspected.config;
+      const spaced=lockMissingLayerSpaces(inspected.config,prepared,op.targetLayerId);
       const setting=required.length?planAuthoredLayerLayout(spaced,layer.id,'manual',prepared.layout.nodePositions):spaced;
       if(required.length||!sameValue(setting,inspected.config))
         edits.push({type:'view.setting',key:'authoredDisplay',value:setting});
@@ -805,7 +815,7 @@ export class LocalProjectAuthority {
         if(action.mode!=='auto'&&action.mode!=='manual')throw Error('图层排布选择无效。');
         const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.editor.snapshot,schema:decoded.editor.schema.toJSON()});
         if(prepared.status!=='authored')throw Error('图层排布不可用。');
-        next=planAuthoredLayerLayout(isV3?lockMissingLayerSpaces(before,prepared):before,action.id,action.mode,prepared.layout.nodePositions);
+        next=planAuthoredLayerLayout(lockMissingLayerSpaces(before,prepared),action.id,action.mode,prepared.layout.nodePositions);
       }else if(action.type==='visibility'){
         if(typeof action.visible!=='boolean'||!before.layers.some(layer=>layer.id===action.id))throw Error('图层已不存在。');
         next={...before,layers:before.layers.map(layer=>layer.id===action.id?{...layer,visible:action.visible}:layer)};
@@ -984,7 +994,10 @@ export class LocalProjectAuthority {
         if(!chosen||!matches.some(node=>node.id===chosen))throw Error('请选择每个参与者的具体显示');
         return {id:`branch:${randomUUID()}`,role,participantId,nodeDisplayId:chosen};
       }));
-      const display={id:`relation-display:${randomUUID()}`,relationId:relation.id,layerId:intent.layerId,branches};
+      if(relationEndpointUniquenessKey(relation)?.startsWith('["binary"')&&
+        config.relationDisplays.some(item=>item.layerId===intent.layerId&&item.relationId===relation.id))
+        throw Error('这条关系已显示在当前图层，请直接选择关系查看或添加语义。');
+      const display=synchronizeSemanticDisplay({id:`relation-display:${randomUUID()}`,relationId:relation.id,layerId:intent.layerId,branches},relation,relation);
       const action={kind:'edit',operations:[{type:'view.edit',viewId:view.id,operations:[{type:'view.setting',key:'authoredDisplay',value:{...config,relationDisplays:[...config.relationDisplays,display]}}]}]};
       await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:input.requestId,action});
       const previewId=randomUUID();

@@ -2,6 +2,7 @@ import {WorkspaceEditor, type EditOperation, type TransactionResult} from '../..
 import type {AuthoredStyleMatch,GraphSnapshot, RecordEntity, RelationEntity, SourceEntity, TypeDefinition, RelationTypeDefinition, ViewDefinition} from '../../core-model/src/index.js';
 import {decodeWorkspaceV2,decodeWorkspaceV3,importWorkspaceJson} from '../../package-io/src/index.js';
 import {AUTHORED_STYLES_KEY,AUTHORED_DISPLAY_KEY,ViewEditor,applyAuthoredStyleEdit,applyAuthoredNodeRuleEdit,assertViewEditOperationOrder,inspectAuthoredStyles,isViewMoveOperation,planNodeDisplayMoves,type AuthoredDisplayGraph,type AuthoredStyleEdit,type NodeDisplayMoveConflict,type NodeDisplayMoveOp,type NodeDisplayMovePreview,type NodeDisplayMoveRelationSummary,type NodeDisplayMoveTransitionEffect,type ViewOp} from '../../view-engine/src/index.js';
+import {synchronizeSemanticViews} from './semantic-display-edits.js';
 import {replayPrefixForPlanning} from '../../view-engine/src/planning.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
@@ -169,6 +170,14 @@ function parseGraphOperation(item:unknown,where:string):GraphOperation{
     if(op.expectedRevision!==undefined)integer(op.expectedRevision,`${where}.expectedRevision`,0);
     return structuredClone(op) as GraphDeletion;
   }
+  if(op.type==='relation.semantic.remove'||op.type==='relation.semantic.upsert'){
+    nonempty(op.relationId,`${where}.relationId`);
+    if(op.expectedRevision!==undefined)integer(op.expectedRevision,`${where}.expectedRevision`,0);
+    if(op.type==='relation.semantic.remove'){
+      nonempty(op.semanticId,`${where}.semanticId`);
+      return structuredClone(op) as GraphOperation;
+    }
+  }
   const value=object(op.value,`${where}.value`);
   if(op.type==='schema.publish'||op.type==='schema.relation.publish'){
     schemaType(value,`${where}.value`,op.type==='schema.relation.publish');
@@ -192,12 +201,21 @@ function parseGraphOperation(item:unknown,where:string):GraphOperation{
   }
   nonempty(value.id,`${where}.value.id`);
   if(op.type!=='source.upsert'){
-    nonempty(value.typeId,`${where}.value.typeId`);
+    if(op.type==='relation.semantic.upsert'){
+      for(const key of Object.keys(value))if(!['id','relationTypeId','schemaVersion','roles','fields','sourceIds'].includes(key))
+        throw Error(`${where}.value.${key} is not supported`);
+      nonempty(value.relationTypeId,`${where}.value.relationTypeId`);
+      if(value.sourceIds!==undefined){
+        if(!Array.isArray(value.sourceIds)||new Set(value.sourceIds).size!==value.sourceIds.length)
+          throw Error(`${where}.value.sourceIds must be a list of distinct IDs`);
+        value.sourceIds.forEach((id,index)=>nonempty(id,`${where}.value.sourceIds[${index}]`));
+      }
+    }else nonempty(value.typeId,`${where}.value.typeId`);
     integer(value.schemaVersion,`${where}.value.schemaVersion`,1);
     object(value.fields,`${where}.value.fields`);
     if(op.expectedRevision!==undefined)integer(op.expectedRevision,`${where}.expectedRevision`,0);
   }
-  if(op.type==='relation.upsert'){
+  if(op.type==='relation.upsert'||op.type==='relation.semantic.upsert'){
     const roles=object(value.roles,`${where}.value.roles`);
     for(const [role,ids] of Object.entries(roles)){
       if(!Array.isArray(ids))throw Error(`${where}.value.roles.${role} must be an array`);
@@ -795,6 +813,10 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
   const after=editor.snapshot,afterSchema=editor.schema.toJSON();
   const targets=new Map<string,{kind:GraphKind;id:string}>();
   for(const op of graphOperations){
+    if(op.type==='relation.semantic.upsert'||op.type==='relation.semantic.remove'){
+      targets.set(JSON.stringify(['relation',op.relationId]),{kind:'relation',id:op.relationId});
+      continue;
+    }
     const kind:GraphKind=op.type==='record.upsert'||op.type==='record.delete'?'record':op.type==='relation.upsert'||op.type==='relation.delete'?'relation':op.type==='source.upsert'?'source':
       op.type==='schema.relation.publish'?'relation-type':'record-type';
     const id=op.type==='record.delete'||op.type==='relation.delete'?op.id:op.type==='schema.migrate'?op.value.next.id:op.value.id;
@@ -820,6 +842,12 @@ function prepareWorkspaceOperations(input:Record<string,unknown>,raw:unknown,opt
   }
   const viewOperations=operations.filter((op):op is ViewEditOperation|ViewStyleSetOperation|ViewStyleClearOperation|ViewNodeRuleSetOperation|ViewNodeRuleRemoveOperation=>
     op.type==='view.edit'||op.type==='view.style.set'||op.type==='view.style.clear'||op.type==='view.style.rule.set'||op.type==='view.style.rule.remove');
+  const semanticIds=new Set(graphOperations.flatMap(op=>
+    op.type==='relation.semantic.upsert'||op.type==='relation.semantic.remove'?[op.relationId]:[]));
+  if(semanticIds.size){
+    if(viewOperations.length)throw Error('关系语义与图层显示将同步更新，请单独提交其他视图修改。');
+    synchronizeSemanticViews(input,workspace,before,after,semanticIds,changes);
+  }
   if(viewOperations.length){
     const implicit=views.length===0;
     const startingViews=workspaceStartingViews(views);

@@ -120,6 +120,7 @@ async function buildCopyPlan(workspace:VersionedCopyWorkspace,request:CitationPr
   const usedCitationIds=new Set(decoded.citations.map(item=>item.id));
   const citations:CitationCopyMapping[]=[];
   for(const relation of graphPlan.relations){
+    if(relation.shared)continue;
     for(const citation of decoded.citations){
       if(citation.target.kind!=='relation'||citation.target.id!==relation.sourceRelationId)continue;
       const newCitationId=allocate('citation',citation.id);
@@ -196,6 +197,7 @@ async function commitCopy(workspace:VersionedCopyWorkspace,plan:CitationPreservi
     decoded.raw.formatVersion==='0.5.3'?{authoredLayerDepth:'v3'}:{});
   const result=structuredClone(decoded.raw),graph=staged.editor.snapshot;
   for(const relation of verified.relations){
+    if(relation.shared)continue;
     const copied=graph.relations.get(relation.newRelationId);
     if(!copied)throw Error('copied relation is missing');
     result.relations.push(structuredClone(copied));

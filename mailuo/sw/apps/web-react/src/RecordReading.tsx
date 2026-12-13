@@ -1,6 +1,9 @@
+import {useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
+import './record-reading.css';
 import type {FieldDefinition,GraphSnapshot,RecordEntity,TypeDefinition} from '../../../packages/core-model/src/index.js';
 import {readFieldSources} from '../../../packages/core-model/src/field-sources.js';
 import {declaredSourceIds,sourceReferenceKind} from '../../../packages/core-model/src/source-references.js';
+import {RecordCitations,recordCitationsBySource,type CitationEvidenceSnapshot} from './CitationEvidence';
 
 function usableUrl(value:unknown):string|undefined{
   if(typeof value!=='string'||!value.trim())return;
@@ -13,12 +16,42 @@ function fieldValue(field:FieldDefinition,value:unknown,recordName:(id:string)=>
   return JSON.stringify(value);
 }
 
-export function RecordReading({record,type,snapshot,labelField,recordName,sourceName}:{
-  record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;
+/** Clamp only the introductory text. Keep every field and the complete value accessible. */
+function Excerpt({as:Tag,value,label,lines}:{as:'h2'|'p';value:string;label:string;lines:number}){
+  const text=useRef<HTMLDivElement>(null),id=useId();
+  const [overflow,setOverflow]=useState(false),[expanded,setExpanded]=useState(false);
+  useLayoutEffect(()=>{
+    const node=text.current;
+    if(!node||expanded)return;
+    const check=()=>setOverflow(node.scrollHeight>node.clientHeight+1);
+    check();
+    const observer=new ResizeObserver(check);
+    observer.observe(node);
+    return ()=>observer.disconnect();
+  },[value,lines,expanded]);
+  return <div className="record-excerpt">
+    <div ref={text} id={id} style={expanded?undefined:{WebkitLineClamp:lines}}><Tag>{value}</Tag></div>
+    {overflow&&<button type="button" aria-controls={id} aria-expanded={expanded}
+      onClick={()=>setExpanded(!expanded)}>{expanded?'收起':'展开'}{label}</button>}
+  </div>;
+}
+
+export function RecordReading({hidden,record,type,snapshot,citations,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,onBack,onEdit}:{
+  citations?:CitationEvidenceSnapshot;
+  hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
+  title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
+  navigation?:ReactNode;tools?:ReactNode;history?:ReactNode;onBack?:()=>void;onEdit?:()=>void;
 }){
+  const reader=useRef<HTMLElement>(null);
+  const identity=JSON.stringify([record.id,displayId]);
+  useLayoutEffect(()=>{
+    // A destination can be reached from a scrolled list, including another display of this record.
+    const dock=reader.current?.closest('.properties-dock');
+    if(dock)dock.scrollTop=0;
+  },[identity]);
   const definitions=type?.fields??[],fieldSources=record.mailuoFieldSources===undefined?undefined:readFieldSources(record.mailuoFieldSources,definitions);
-  const fields=definitions.filter(field=>field.id!==labelField&&!sourceReferenceKind(field)).flatMap(field=>{
+  const fields=definitions.filter(field=>field.id!==labelField&&(!review?.label||field.id!==review.field)&&!sourceReferenceKind(field)).flatMap(field=>{
     if(!Object.hasOwn(record.fields,field.id))return [];
     const value=record.fields[field.id];if(value===undefined||value===null||typeof value==='string'&&!value.trim())return [];
     return [{field,value:fieldValue(field,value,recordName)}];
@@ -31,18 +64,47 @@ export function RecordReading({record,type,snapshot,labelField,recordName,source
     for(const id of entry.sourceIds){const item=references.get(id)??{fields:[],record:false};if(!item.fields.includes(label))item.fields.push(label);references.set(id,item);}
   }
   for(const id of recordSources){const item=references.get(id)??{fields:[],record:false};item.record=true;references.set(id,item);}
+  const quotes=recordCitationsBySource(record.id,citations);
+  for(const id of quotes.keys())if(!references.has(id))references.set(id,{fields:[],record:false});
   function sources(){
     return <ul className="record-reading__sources">{[...references].map(([id,usage])=>{
       const source=snapshot.sources.get(id),url=usableUrl(source?.url)??usableUrl(source?.uri);
+      const items=quotes.get(id);
       return <li key={id}>{source?(url?<a href={url} target="_blank" rel="noreferrer">{sourceName(id)} ↗</a>:<span>{sourceName(id)} · 无网址</span>):<span>找不到来源：{id}</span>}
-        <small>{[usage.fields.length?`依据字段：${usage.fields.join('、')}`:'',usage.record?'记录来源':''].filter(Boolean).join(' · ')}</small>
+        {(usage.fields.length>0||usage.record)&&<small>{[usage.fields.length?`依据字段：${usage.fields.join('、')}`:'',usage.record?'记录来源':''].filter(Boolean).join(' · ')}</small>}
         {typeof source?.archive_id==='string'&&source.archive_id.trim()&&<small>{source.archive_id}</small>}
         {typeof source?.note==='string'&&source.note.trim()&&<small>{source.note}</small>}
+        {citations&&items&&<RecordCitations items={items} snapshot={citations} title={sourceName(id)}/>}
       </li>;
     })}</ul>;
   }
-  return <section className="record-reading" aria-label="记录内容">
-    {fields.map(({field,value})=><div className="record-reading__field" key={field.id}>
+  const date=fields.find(({field})=>field.id===dateField);
+  const summary=fields.find(({field})=>field.id!==dateField&&field.id==='description')??
+    fields.find(({field})=>field.id!==dateField&&field.dataType==='text');
+  const category=[...new Set([type?.label||'记录',layer,visibility].filter(Boolean))].join(' · ');
+  const summaryLabel=summary?.field.label?.trim()||summary?.field.id;
+  const showLabel=summaryLabel&&!(summary?.field.id==='description'&&['说明','简介','描述','description'].includes(summaryLabel));
+  return <section className="record-reading" hidden={hidden} aria-label="记录内容" ref={reader}>
+    {onBack&&<div className="record-history"><button type="button" className="record-return" onClick={onBack}>
+      <span aria-hidden="true">←</span>返回上一视点</button>{history}</div>}
+    <div key={identity} className="record-identity">
+      <div className="record-heading">
+        <Excerpt as="h2" lines={2} label="名称" value={title}/>
+        {onEdit&&<button type="button" className="record-edit" aria-description="各层共享" title="各层共享" onClick={onEdit}>编辑记录</button>}
+      </div>
+      <div className="record-meta">
+        {date&&<span className="record-date" title={date.field.label||date.field.id}>{date.value}</span>}
+        <span>{category}</span>
+        {review?.label&&<strong>{review.label}</strong>}
+      </div>
+      {summary&&<div className="record-lead">
+        {showLabel&&<h3>{summaryLabel}</h3>}
+        <Excerpt as="p" lines={4} label="全文" value={summary.value}/>
+      </div>}
+    </div>
+    {tools}
+    {navigation}
+    {fields.filter(entry=>entry!==date&&entry!==summary).map(({field,value})=><div className="record-reading__field" key={field.id}>
       <h3>{field.label?.trim()||field.id}</h3><p>{value}</p>
     </div>)}
     {!!references.size&&<div className="record-reading__field"><h3>来源</h3>{sources()}</div>}

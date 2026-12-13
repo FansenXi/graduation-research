@@ -4,7 +4,9 @@ import {SchemaRegistry} from '../../schema-engine/src/index.js';
 import {WorkspaceEditor,validateGraphFieldReferences} from '../../command-engine/src/index.js';
 import {AUTHORED_LAYER_DEPTH_KEY,inspectAuthoredDisplay,inspectAuthoredLayerDepths,ViewEditor} from '../../view-engine/src/index.js';
 import {parseResearchContextDocuments,parseResearchContextVersion} from '../../context-engine/src/index.js';
-export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];contextVersions?:unknown[];/** Immutable source-text versions and citations; structure is validated by the workspace layer, exchange only preserves them. */sourceVersions?:unknown[];citations?:unknown[];organization?:DataOrganization;}
+import {fuseDuplicateRelations,relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {sourceReferenceIssues,declaredSourceIds} from '../../core-model/src/source-references.js';
+export interface PortablePack {format:'mailuo-workspace';formatVersion:'0.5.1';id:string;schema:DomainSchema;records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];/** Raw research-context resources; validated by context-engine on import. */contexts?:unknown[];contextVersions?:unknown[];/** Immutable source-text versions and citations; structure is validated by the workspace layer, exchange only preserves them. */sourceVersions?:unknown[];citations?:unknown[];organization?:DataOrganization;mailuoRelationFusion?:{format:'mailuo-relation-fusion';version:1;seed:number;groups:{canonicalId:string;sourceIds:string[]}[];displayConflicts?:unknown[];branchConflicts?:unknown[]};}
 export function exportPack(id:string,s:GraphSnapshot,schema:SchemaRegistry,views:ViewDefinition[]=[],contexts:unknown[]=[]):PortablePack{
  return {format:'mailuo-workspace',formatVersion:'0.5.1',id,schema:schema.toJSON(),records:[...s.records.values()],relations:[...s.relations.values()],sources:[...s.sources.values()],views:structuredClone(views),contexts:structuredClone(contexts)};
 }
@@ -25,7 +27,33 @@ function importPackData(pack:Omit<PortablePack,'formatVersion'>,allowIncomplete:
  const unique=<T extends {id:string}>(items:T[],label:string):Map<string,T>=>{const m=new Map<string,T>();for(const item of items){if(m.has(item.id))throw Error(`duplicate ${label} ${item.id}`);m.set(item.id,item);}return m;};
  const snapshot:GraphSnapshot={records:unique(pack.records,'record'),relations:unique(pack.relations,'relation'),sources:unique(pack.sources,'source'),revision:0};
  for(const record of snapshot.records.values()){const valid=schema.validateRecord(record);if(!valid.ok)throw Error(`record ${record.id}: ${valid.errors}`);}
- for(const relation of snapshot.relations.values()){const valid=schema.validateRelation(relation,snapshot.records,{allowIncomplete});if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);}
+ for(const relation of snapshot.relations.values()){
+   const valid=schema.validateRelation(relation,snapshot.records,{allowIncomplete});
+   if(!valid.ok)throw Error(`relation ${relation.id}: ${valid.errors}`);
+   const semantics=relation.mailuoSemantics;
+   if(semantics!==undefined){
+     if(semantics.format!=='mailuo-relation-semantics'||semantics.version!==1||!Array.isArray(semantics.items)||
+       !Array.isArray(semantics.sourceRelationIds)||!Number.isSafeInteger(semantics.fusionSeed)||semantics.fusionSeed<0||semantics.fusionSeed>0xffffffff||
+       !semantics.sourceRelationIds.includes(relation.id)||new Set(semantics.sourceRelationIds).size!==semantics.sourceRelationIds.length)
+       throw Error(`relation ${relation.id}: invalid multi-semantic extension`);
+     const semanticIds=new Set<string>();
+     for(const item of semantics.items){
+       if(!item||typeof item.id!=='string'||!item.id.trim()||semanticIds.has(item.id))throw Error(`relation ${relation.id}: duplicate or invalid semantic ID`);
+       semanticIds.add(item.id);
+       if(item.sourceIds!==undefined&&(!Array.isArray(item.sourceIds)||item.sourceIds.some(id=>!snapshot.sources.has(id))||
+         new Set(item.sourceIds).size!==item.sourceIds.length))throw Error(`relation ${relation.id} semantic ${item.id}: invalid or missing source IDs`);
+       const type=schema.getRelationType(item.relationTypeId);
+       if(!type||type.version!==item.schemaVersion)throw Error(`relation ${relation.id}: missing semantic relation schema ${item.relationTypeId}@${item.schemaVersion}`);
+       const semantic={id:relation.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields,mailuoRelationCompletion:item.completion};
+       const semanticValidation=schema.validateRelation(semantic,snapshot.records,{allowIncomplete});
+       if(!semanticValidation.ok)throw Error(`relation ${relation.id} semantic ${item.id}: ${semanticValidation.errors}`);
+       if(relationEndpointUniquenessKey(semantic)!==relationEndpointUniquenessKey(relation))
+         throw Error(`relation ${relation.id} semantic ${item.id}: participant mismatch`);
+       const sourceIssues=sourceReferenceIssues(item.fields,type.fields??[],snapshot.sources);
+       if(sourceIssues.length)throw Error(`relation ${relation.id} semantic ${item.id}: ${sourceIssues.join('; ')}`);
+     }
+   }
+ }
  const views=[...unique(pack.views,'view').values()].map(view=>new ViewEditor(view).view);
  return {id:pack.id,editor:new WorkspaceEditor(snapshot,schema,{allowIncompleteRelations:allowIncomplete}),views,contexts:structuredClone(pack.contexts),contextVersions:structuredClone(pack.contextVersions),organization:structuredClone(organization)};
 }
@@ -57,6 +85,197 @@ export function joinPack(base:PortablePack,extension:PortablePack):PortablePack{
  const joinedContexts=[...(base.contexts??[]),...(extension.contexts??[]).filter(item=>{const id=typeof item==='object'&&item&&'context' in item?String((item as {context?:{id?:string}}).context?.id??''):'';if(contextIds.has(id))return false;contextIds.add(id);return true;})];
  const joined:PortablePack={...base,records:[...records.values()],relations:[...relations.values()],sources:[...sources.values()],schema:{...base.schema,recordTypes:[...recordTypes.values()],relationTypes:[...relationTypes.values()]},views:[...base.views,...extension.views.filter(v=>!base.views.some(x=>x.id===v.id))],contexts:joinedContexts};
  importPack(joined);return joined;
+}
+
+
+/** Rebuild legacy packs into canonical multi-semantic relations before validation/export. */
+type RebuildablePortablePack={format:'mailuo-workspace';formatVersion:string;id:string;schema:DomainSchema;
+  records:RecordEntity[];relations:RelationEntity[];sources:SourceEntity[];views:ViewDefinition[];};
+/** Rebuild both legacy 0.5.1 and current V2/V3 workspaces without dropping opaque root resources. */
+export async function rebuildPortablePackRelations<T extends RebuildablePortablePack>(pack:T,seed:number):Promise<T>{
+  if(!pack||pack.format!=='mailuo-workspace'||!['0.5.1','0.5.2','0.5.3'].includes(pack.formatVersion))
+    throw Error('unsupported workspace format for relation rebuild');
+  // Validate the source before fusion to avoid hiding an invalid assertion inside an absorbed relation.
+  importPackData(pack,pack.formatVersion==='0.5.3');
+  const fusion=fuseDuplicateRelations(pack.relations,seed),map=fusion.relationIdMap;
+  const originalRelations=new Map(pack.relations.map(relation=>[relation.id,relation]));
+  const semanticIdFor=(relationId:string)=>`legacy-relation:${relationId}`;
+  // Source fields belong to each assertion's own schema, even after the original relation is absorbed.
+  const types=new Map(pack.schema.relationTypes.map(type=>[type.id,type]));
+  for(const relation of fusion.relations){
+    for(const item of relation.mailuoSemantics?.items??[]){
+      const definition=types.get(item.relationTypeId);
+      item.sourceIds=[...new Set([...(item.sourceIds??[]),...declaredSourceIds(item.fields,definition?.fields??[])])].sort();
+    }
+  }
+  const previousFusion=(pack as PortablePack).mailuoRelationFusion;
+  if(previousFusion!==undefined&&(previousFusion?.format!=='mailuo-relation-fusion'||previousFusion.version!==1))
+    throw Error('unsupported relation fusion metadata');
+  const displayConflicts:unknown[]=[...(previousFusion?.displayConflicts??[])],branchConflicts:unknown[]=[...(previousFusion?.branchConflicts??[])];
+  const byId=(a:{id:string},b:{id:string})=>a.id<b.id?-1:a.id>b.id?1:0;
+  const rebuildView=(view:ViewDefinition):ViewDefinition=>{
+    const displayMaps=new Map<string,string>(),branchMaps=new Map<string,Map<string,string>>();
+    const result=structuredClone(view) as ViewDefinition & Record<string,any>;
+    const authored=result.authoredDisplay;
+    if(!authored||typeof authored!=='object'||authored.format!=='mailuo-authored-display'||authored.version!==1||
+      !Array.isArray(authored.relationDisplays))return result;
+    const grouped=new Map<string,any[]>();
+    for(const raw of authored.relationDisplays){
+      const display=structuredClone(raw);
+      const originalRelationId=String(display.relationId);
+      display.relationId=map.get(originalRelationId)??originalRelationId;
+      const fused=map.has(originalRelationId);
+      if(Array.isArray(display.branches)&&fused){
+        const original=originalRelations.get(originalRelationId);
+        display.branches=display.branches.map((branch:any)=>{
+          if(branch.semanticId)return branch;
+          if(!original?.mailuoSemantics)return {...branch,semanticId:semanticIdFor(originalRelationId)};
+          const candidates=original.mailuoSemantics.items.filter(item=>
+            Array.isArray(item.roles?.[branch.role])&&item.roles[branch.role].includes(branch.participantId));
+          if(candidates.length===1)return {...branch,semanticId:candidates[0]!.id};
+          if(candidates.length>1)throw Error(`ambiguous semantic binding for relation display ${display.id} branch ${branch.id}`);
+          throw Error(`no semantic assertion matches relation display ${display.id} branch ${branch.id}`);
+        });
+      }
+      const key=JSON.stringify([display.layerId,display.relationId]);
+      const entries=grouped.get(key)??[];entries.push(display);grouped.set(key,entries);
+    }
+    const mergedDisplays:any[]=[];
+    for(const entries of grouped.values()){
+      entries.sort(byId);
+      const canonical=structuredClone(entries[0]);
+      const branchByKey=new Map<string,any>();
+      const branchIdMap=new Map<string,string>();
+      const usedBranchIds=new Set<string>();
+      for(const display of entries){
+        displayMaps.set(display.id,canonical.id);
+        const orderedBranches=[...(display.branches??[])].sort(byId);
+        for(const branch of orderedBranches){
+          const branchKey=JSON.stringify([branch.semanticId??null,branch.role,branch.participantId,branch.nodeDisplayId]);
+          const previous=branchByKey.get(branchKey);
+          if(previous){
+            branchIdMap.set(JSON.stringify([display.id,branch.id]),previous.id);
+            for(const [property,value] of Object.entries(branch)){
+              if(['id','role','participantId','nodeDisplayId','semanticId'].includes(property))continue;
+              if(!Object.hasOwn(previous,property))previous[property]=structuredClone(value);
+              else if(JSON.stringify(previous[property])!==JSON.stringify(value))
+                branchConflicts.push({viewId:view.id,displayId:canonical.id,keptBranchId:previous.id,
+                  mergedBranchId:branch.id,property,kept:structuredClone(previous[property]),preserved:structuredClone(value)});
+            }
+            if(previous.id!==branch.id)branchConflicts.push({viewId:view.id,displayId:canonical.id,
+              keptBranchId:previous.id,mergedBranchId:branch.id,semanticId:branch.semanticId,role:branch.role,
+              participantId:branch.participantId,nodeDisplayId:branch.nodeDisplayId});
+            continue;
+          }
+          const originalId=String(branch.id);
+          let branchId=originalId,suffix=2;
+          while(usedBranchIds.has(branchId))branchId=`${originalId}~${suffix++}`;
+          const stored={...structuredClone(branch),id:branchId};
+          branchByKey.set(branchKey,stored);usedBranchIds.add(branchId);
+          branchIdMap.set(JSON.stringify([display.id,branch.id]),branchId);
+          if(branchId!==originalId)branchConflicts.push({viewId:view.id,displayId:canonical.id,
+            kind:'branch-id-collision',keptBranchId:branchId,mergedBranchId:originalId,semanticId:branch.semanticId,
+            role:branch.role,participantId:branch.participantId,nodeDisplayId:branch.nodeDisplayId});
+        }
+        for(const [key,value] of Object.entries(display)){
+          if(['id','relationId','layerId','branches'].includes(key))continue;
+          if(!Object.hasOwn(canonical,key))canonical[key]=structuredClone(value);
+          else if(JSON.stringify(canonical[key])!==JSON.stringify(value))
+            displayConflicts.push({viewId:view.id,displayId:canonical.id,sourceDisplayId:display.id,
+              property:key,kept:structuredClone(canonical[key]),preserved:structuredClone(value)});
+        }
+      }
+      canonical.branches=[...branchByKey.values()].sort(byId);
+      branchMaps.set(canonical.id,branchIdMap);
+      mergedDisplays.push(canonical);
+    }
+    authored.relationDisplays=mergedDisplays;
+    const styles=result.authoredStyles;
+    if(styles&&typeof styles==='object'&&styles.format==='mailuo-authored-styles'&&styles.version===1){
+      const edge=styles.edge;
+      if(edge&&Array.isArray(edge.displays)){
+        const mergedStyles=new Map<string,any>();
+        for(const entry of edge.displays){
+          const targetDisplayId=displayMaps.get(entry.displayId)??entry.displayId;
+          const {displayId,style,branches,...extensions}=entry;
+          const scope={viewId:view.id,displayId:targetDisplayId};
+          const existing=mergeStyleValue(mergedStyles.get(targetDisplayId)??{displayId:targetDisplayId},extensions,scope) as typeof entry;
+          if(style!==undefined)existing.style=mergeStyleValue(existing.style,style,scope);
+          for(const branchStyle of entry.branches??[]){
+            const mapped=branchMaps.get(targetDisplayId)?.get(JSON.stringify([entry.displayId,branchStyle.branchId]))??branchStyle.branchId;
+            existing.branches??=[];
+            const previous=existing.branches.find((item:any)=>item.branchId===mapped);
+            if(!previous)existing.branches.push({...structuredClone(branchStyle),branchId:mapped});
+            else{
+              const {branchId,style,...other}=branchStyle;
+              const context={...scope,branchId:mapped};
+              existing.branches[existing.branches.indexOf(previous)]={...mergeStyleValue(previous,other,context) as object,
+                style:mergeStyleValue(previous.style,style,context)};
+            }
+          }
+          mergedStyles.set(targetDisplayId,existing);
+        }
+        edge.displays=[...mergedStyles.values()];
+      }
+    }
+    return result;
+  };
+  const mergeStyleValue=(target:unknown,incoming:unknown,context:Record<string,unknown>):unknown=>{
+    if(!incoming)return target;if(!target)return structuredClone(incoming);
+    if(typeof target!=='object'||target===null||Array.isArray(target)||typeof incoming!=='object'||incoming===null||Array.isArray(incoming)){
+      if(JSON.stringify(target)!==JSON.stringify(incoming))displayConflicts.push({...context,kept:structuredClone(target),preserved:structuredClone(incoming)});
+      return target;
+    }
+    const merged={...(target as Record<string,unknown>)};
+    for(const [key,value] of Object.entries(incoming as Record<string,unknown>)){
+      if(!Object.hasOwn(merged,key))merged[key]=structuredClone(value);
+      else if(JSON.stringify(merged[key])!==JSON.stringify(value))
+        displayConflicts.push({...context,property:key,kept:structuredClone(merged[key]),preserved:structuredClone(value)});
+    }
+    return merged;
+  };
+  const remap=(value:unknown,key=''):unknown=>{
+    if(Array.isArray(value)){
+      if(key==='relationIds'||key.endsWith('RelationIds'))
+        return [...new Set(value.map(item=>typeof item==='string'?(map.get(item)??item):remap(item)))];
+      return value.map(item=>remap(item));
+    }
+    if(!value||typeof value!=='object')
+      return (key==='relationId'||key.endsWith('RelationId'))&&typeof value==='string'?(map.get(value)??value):value;
+    const source=value as Record<string,unknown>;
+    return Object.fromEntries(Object.entries(source).map(([name,child])=>[
+      name,remap(child,source.kind==='relation'&&name==='id'?'relationId':name)
+    ]));
+  };
+  const rebuilt=structuredClone(pack);
+  // A citation on a single original assertion must not become evidence for every merged assertion.
+  const mergedIds=new Set(fusion.groups.map(group=>group.canonicalId));
+  for(const citation of (rebuilt as PortablePack).citations??[]){
+    const target=(citation as {target?:{kind:string;id:string;semanticId?:string}}|null)?.target;
+    if(target?.kind!=='relation'||target.semanticId!==undefined)continue;
+    const source=originalRelations.get(target.id),canonicalId=map.get(target.id);
+    if(!source||!canonicalId||!mergedIds.has(canonicalId))continue;
+    if(!source.mailuoSemantics)target.semanticId=semanticIdFor(source.id);
+    else if(source.mailuoSemantics.items.length===1)target.semanticId=source.mailuoSemantics.items[0]!.id;
+  }
+  rebuilt.relations=fusion.relations;
+  rebuilt.views=rebuilt.views.map(view=>remap(rebuildView(view)) as ViewDefinition);
+  // Archived versions are historical snapshots. Only rewrite references in active documents.
+  for(const key of Object.keys(rebuilt)){
+    if(['format','formatVersion','id','schema','records','relations','sources','views','sourceVersions','contextVersions','mailuoRelationFusion'].includes(key))continue;
+    (rebuilt as unknown as Record<string,unknown>)[key]=remap((rebuilt as Record<string,unknown>)[key],key);
+  }
+  (rebuilt as Record<string,unknown>).mailuoRelationFusion={...structuredClone(previousFusion),format:'mailuo-relation-fusion',version:1,seed,
+    groups:fusion.relations.flatMap(relation=>{
+      const sourceIds=relation.mailuoSemantics?.sourceRelationIds??[relation.id];
+      return sourceIds.length>1?[{canonicalId:relation.id,sourceIds:[...sourceIds]}]:[];
+    }),
+    displayConflicts,branchConflicts};
+  if(rebuilt.formatVersion==='0.5.1')importPack(rebuilt as unknown as PortablePack);
+  else if(rebuilt.formatVersion==='0.5.2')await decodeWorkspaceV2(JSON.stringify(rebuilt));
+  else if(rebuilt.formatVersion==='0.5.3')await decodeWorkspaceV3(JSON.stringify(rebuilt));
+  else throw Error(`unsupported workspace format for relation rebuild: ${rebuilt.formatVersion}`);
+  return rebuilt;
 }
 
 /** Archive is an external transport only; imported content is always schema-validated. */

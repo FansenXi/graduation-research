@@ -1,13 +1,17 @@
-import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntry,ID,TypeDefinition,RelationTypeDefinition,FieldDefinition} from '../../core-model/src/index.js';
+import type {GraphSnapshot,RecordEntity,RelationEntity,SourceEntity,RevisionEntry,ID,TypeDefinition,RelationTypeDefinition,FieldDefinition,RelationSemantic} from '../../core-model/src/index.js';
 import {SchemaRegistry} from '../../schema-engine/src/index.js';
+import {editAssertion,synchronizeLegacyEdit} from './semantic-edits.js';
 import {sourceReferenceIssues,sourceReferenceKind} from '../../core-model/src/source-references.js';
 import {readFieldSources} from '../../core-model/src/field-sources.js';
+import {relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
 export interface FieldMigration {from?:string;to:string;defaultValue?:unknown;}
 export interface SchemaMigration {next:TypeDefinition;rename?:Record<string,string>;drop?:string[];defaults?:Record<string,unknown>;}
 export type EditOperation =
   | {type:'record.upsert';value:RecordEntity;expectedRevision?:number}
   | {type:'record.delete';id:ID;expectedRevision?:number}
   | {type:'relation.upsert';value:RelationEntity;expectedRevision?:number}
+  | {type:'relation.semantic.upsert';relationId:ID;value:RelationSemantic;expectedRevision?:number}
+  | {type:'relation.semantic.remove';relationId:ID;semanticId:ID;expectedRevision?:number}
   | {type:'relation.copy-incomplete';sourceId:ID;id:ID;expectedRevision?:number}
   | {type:'relation.delete';id:ID;expectedRevision?:number}
   | {type:'source.upsert';value:SourceEntity}
@@ -44,6 +48,14 @@ export function validateGraphFieldReferences(snapshot:GraphSnapshot,schema:Schem
   for(const relation of snapshot.relations.values()){
     const type=schema.getRelationType(relation.typeId)!;
     checkFieldReferences(snapshot,'relation',relation,type.fields??[],!options.skipSources);
+    for(const semantic of relation.mailuoSemantics?.items??[]){
+      const semanticType=schema.getRelationType(semantic.relationTypeId);
+      if(!semanticType)throw Error(`relation ${relation.id}: missing semantic relation type ${semantic.relationTypeId}`);
+      if(!options.skipSources){
+        const issues=sourceReferenceIssues(semantic.fields,semanticType.fields??[],snapshot.sources);
+        if(issues.length)throw Error(`relation ${relation.id} semantic ${semantic.id}: ${issues.join('; ')}`);
+      }
+    }
   }
 }
 export class WorkspaceEditor {
@@ -157,6 +169,10 @@ export class WorkspaceEditor {
           }
         }
         const value=copy(op.value);value.revision=(old?.revision??0)+1;
+        if(old)synchronizeLegacyEdit(value,old,draft);
+        draft.snapshot.relations.set(value.id,value);changed.push(value.id);
+      }else if(op.type==='relation.semantic.upsert'||op.type==='relation.semantic.remove'){
+        const value=editAssertion(draft,op);
         draft.snapshot.relations.set(value.id,value);changed.push(value.id);
       }else if(op.type==='relation.copy-incomplete'){
         if(Object.keys(op).some(key=>!['type','sourceId','id','expectedRevision'].includes(key))||
@@ -179,9 +195,47 @@ export class WorkspaceEditor {
         draft.snapshot.sources.set(op.value.id,copy(op.value));changed.push(op.value.id);
       }
     }
+    // Enforce one direct binary relation per unordered endpoint pair on writes. Legacy
+    // duplicates remain importable so the explicit rebuild can migrate them without data loss.
+    const touchedRelations=new Set(changed.filter(id=>draft.snapshot.relations.has(id)));
+    const endpointOwners=new Map<string,string>();
+    for(const relation of draft.snapshot.relations.values()){
+      const key=relationEndpointUniquenessKey(relation);
+      if(!key?.startsWith('["binary"'))continue;
+      const owner=endpointOwners.get(key);
+      if(owner&&(touchedRelations.has(owner)||touchedRelations.has(relation.id)))
+        throw Error(`duplicate direct relation for endpoint pair: ${owner} and ${relation.id}; fuse semantic claims before editing`);
+      if(!owner)endpointOwners.set(key,relation.id);
+    }
     // Validate complete resulting graph, not intermediate operation order.
     for(const r of draft.snapshot.records.values()){const v=draft.schema.validateRecord(r);if(!v.ok)throw Error(`record ${r.id}: ${v.errors.join('; ')}`);}
-    for(const r of draft.snapshot.relations.values()){const v=draft.schema.validateRelation(r,draft.snapshot.records,{allowIncomplete:this.options.allowIncompleteRelations});if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);}
+    for(const r of draft.snapshot.relations.values()){
+      const v=draft.schema.validateRelation(r,draft.snapshot.records,{allowIncomplete:this.options.allowIncompleteRelations});
+      if(!v.ok)throw Error(`relation ${r.id}: ${v.errors.join('; ')}`);
+      const semantics=r.mailuoSemantics;
+      if(semantics!==undefined){
+        if(semantics.format!=='mailuo-relation-semantics'||semantics.version!==1||!Array.isArray(semantics.items)||
+          !Array.isArray(semantics.sourceRelationIds)||!Number.isSafeInteger(semantics.fusionSeed)||semantics.fusionSeed<0||semantics.fusionSeed>0xffffffff||
+          !semantics.sourceRelationIds.includes(r.id)||new Set(semantics.sourceRelationIds).size!==semantics.sourceRelationIds.length)
+          throw Error(`relation ${r.id}: invalid multi-semantic extension`);
+        const semanticIds=new Set<string>();
+        for(const item of semantics.items){
+          if(!item||typeof item.id!=='string'||!item.id.trim()||semanticIds.has(item.id))throw Error(`relation ${r.id}: duplicate or invalid semantic ID`);
+          semanticIds.add(item.id);
+          if(item.sourceIds!==undefined&&(!Array.isArray(item.sourceIds)||item.sourceIds.some(id=>typeof id!=='string'||!id.trim())||
+            new Set(item.sourceIds).size!==item.sourceIds.length||item.sourceIds.some(id=>!draft.snapshot.sources.has(id))))
+            throw Error(`relation ${r.id} semantic ${item.id}: invalid or missing source IDs`);
+          const type=draft.schema.getRelationType(item.relationTypeId);
+          if(!type||type.version!==item.schemaVersion)throw Error(`relation ${r.id}: missing semantic relation schema ${item.relationTypeId}@${item.schemaVersion}`);
+          const semantic={id:r.id,typeId:item.relationTypeId,schemaVersion:item.schemaVersion,roles:item.roles,fields:item.fields,mailuoRelationCompletion:item.completion};
+          if(relationEndpointUniquenessKey(semantic)!==relationEndpointUniquenessKey(r))
+            throw Error('所有语义必须使用同一组参与者，不能只改接其中一种语义。');
+          checkFieldReferences(draft.snapshot,'relation',semantic,type.fields??[],false);
+          const semanticValidation=draft.schema.validateRelation(semantic,draft.snapshot.records,{allowIncomplete:this.options.allowIncompleteRelations});
+          if(!semanticValidation.ok)throw Error(`relation ${r.id} semantic ${item.id}: ${semanticValidation.errors.join('; ')}`);
+        }
+      }
+    }
     validateGraphFieldReferences(draft.snapshot,draft.schema,{skipSources:true});
     for(const [id,record] of draft.snapshot.records){
       const previous=this.state.snapshot.records.get(id),type=draft.schema.getRecordType(record.typeId)!;

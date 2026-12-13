@@ -1,3 +1,6 @@
+import {relationEndpointUniquenessKey} from '../../core-model/src/relation-semantics.js';
+import {synchronizeSemanticDisplay} from './semantic-display.js';
+import type {AuthoredDisplayGraph} from './authored-display.js';
 import type {AuthoredDisplayConfig,AuthoredLayerTransition} from '../../core-model/src/index.js';
 import {assignNewManualLayerPositions} from './authored-layer-layout.js';
 
@@ -15,7 +18,7 @@ export function isAuthoredDisplayAddition(op:{type:string}):op is AuthoredDispla
 const endpointKey=(a:string,b:string)=>JSON.stringify([a,b].sort());
 
 /** Resolve against the view as built so far. ViewEditor then validates the result against the graph. */
-export function appendAuthoredDisplay(config:AuthoredDisplayConfig,op:AuthoredDisplayAddition):AuthoredDisplayConfig{
+export function appendAuthoredDisplay(config:AuthoredDisplayConfig,op:AuthoredDisplayAddition,graph?:AuthoredDisplayGraph):AuthoredDisplayConfig{
   const node=(id:string)=>{
     const display=config.nodeDisplays.find(item=>item.id===id);
     if(!display)throw Error(`node display ${id} was not found in this view`);
@@ -57,5 +60,19 @@ export function appendAuthoredDisplay(config:AuthoredDisplayConfig,op:AuthoredDi
         `but relation display ${id} requires layer ${layerId}`);
     return {id:branchId,role,nodeDisplayId,participantId:display.entityId};
   });
-  return {...config,relationDisplays:[...config.relationDisplays,{id,layerId,relationId,branches}]};
+  const relation=graph?.relations.get(relationId);
+  const key=relation&&relationEndpointUniquenessKey(relation);
+  // One display for a direct pair on a layer. An existing hyperedge may also
+  // have a partial display on different concrete appearances in that layer.
+  const duplicate=config.relationDisplays.find(display=>{
+    if(display.layerId!==layerId)return false;
+    const other=graph?.relations.get(display.relationId);
+    if(key?.startsWith('["binary"')&&other)return relationEndpointUniquenessKey(other)===key;
+    const geometry=(items:typeof display.branches)=>JSON.stringify(items.map(b=>[b.role,b.nodeDisplayId]).sort());
+    return (!relation||display.relationId===relationId)&&geometry(display.branches)===geometry(branches);
+  });
+  if(duplicate)throw Error(`relation ${relationId} already has a display in layer ${layerId}`);
+  const display={id,layerId,relationId,branches};
+  return {...config,relationDisplays:[...config.relationDisplays,
+    relation?synchronizeSemanticDisplay(display,relation,relation):display]};
 }

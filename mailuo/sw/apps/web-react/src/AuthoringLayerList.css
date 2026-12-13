@@ -107,6 +107,7 @@
   border-bottom:1px solid var(--ml-line);
 }
 .authoring-layer-list__row {
+  container-type:inline-size;
   display:flex;
   align-items:center;
   gap:2px;
@@ -189,6 +190,19 @@
   border-radius:2px;
 }
 .authoring-layer-list__current { color:var(--ml-text-muted); }
+.authoring-layer-list__size {
+  display:inline-flex;
+  align-items:center;
+  gap:2px;
+  padding:0;
+  border:0;
+  color:var(--ml-text-muted);
+  font-variant-numeric:tabular-nums;
+}
+@container (max-width:220px) {
+  .authoring-layer-list__select { gap:3px; padding-inline:2px; }
+  .authoring-layer-list__current:has(+ .authoring-layer-list__selected) { display:none; }
+}
 .authoring-layer-list__selected {
   flex:none;
   padding:0 3px;
@@ -228,13 +242,81 @@
   border:0;
   border-radius:var(--ml-radius);
 }
-.authoring-layer-list__visibility:hover:not(:disabled),
+button.authoring-layer-list__visibility:hover:not(:disabled),
 .authoring-layer-list__more:hover:not(:disabled) {
   color:var(--ml-text);
   background:var(--ml-panel-hover);
 }
 .authoring-layer-list__visibility[aria-pressed="false"] { color:var(--ml-text-dim); }
+.authoring-layer-list__visibility.is-temporary { color:var(--ml-accent); }
+.authoring-layer-list__temporary {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  padding:0 6px 6px 12px;
+  color:var(--ml-accent);
+  font-size:11px;
+}
+.authoring-layer-list__temporary > span { margin-right:auto; }
+.authoring-layer-list__temporary button {
+  min-height:24px;
+  padding:0 5px;
+  font:inherit;
+  white-space:nowrap;
+}
 .authoring-layer-list__more { letter-spacing:1px; }
+
+/* 阅读时整行只负责展开目录，右侧眼睛与数量反映本次投影。 */
+.authoring-layer-list__preview {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  width:100%;
+  min-height:var(--ml-row);
+  padding:5px 7px;
+  color:var(--ml-text-muted);
+  background:transparent;
+  border:0;
+  border-radius:0;
+  font-size:12px;
+  line-height:1.45;
+  text-align:left;
+}
+.authoring-layer-list__preview:hover:not(:disabled) {
+  background:var(--ml-panel-hover);
+}
+.authoring-layer-list__preview .authoring-layer-list__name-row {
+  flex-wrap:wrap;
+  gap:2px;
+  color:var(--ml-text);
+}
+.authoring-layer-list__preview .authoring-layer-list__name {
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.authoring-layer-list__preview[aria-current="true"] {
+  background:var(--ml-accent-bg);
+  font-weight:600;
+}
+.authoring-layer-list__shown {
+  display:inline-flex;
+  flex:none;
+  align-items:center;
+  gap:3px;
+  font-size:11px;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.authoring-layer-list__shown[data-visible="false"] { color:var(--ml-text-dim); }
+.authoring-layer-list__preview[aria-current="true"] .authoring-layer-list__shown {
+  color:var(--ml-accent);
+}
+.authoring-layer-list__preview-row + .authoring-layer-list__contents li {
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.5;
+  padding:4px 0;
+}
 
 /* ── 更多操作菜单 ──────────────────────── */
 .authoring-layer-list__menu {

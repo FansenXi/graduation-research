@@ -55,7 +55,7 @@ const VERTEX_SHADER = `
     // when the camera dives to the deeper research layer.
     vec4 baseView = modelViewMatrix * vec4(aOffset, 1.0);
     float viewDepth = max(-baseView.z, .01);
-    float perspectiveFactor = clamp(uFocusDepth / viewDepth, .35, 1.2);
+    float perspectiveFactor = viewDepth / max(uFocusDepth, .01);
     vec3 transformed = position * (aScale * perspectiveFactor) + aOffset;
     vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
     vNormalView = normalize(normalMatrix * normal);
@@ -141,8 +141,8 @@ function writeField(field: FieldBuffers, nodes: SpatialNode[], frames: Map<strin
     const visual = adapter.visuals.nodeTypes?.[node.visualType];
     const tone = visual?.tone ?? (node.kind === 'group' ? 'group' : node.kind === 'aggregate' ? 'aggregate' : node.kind === 'portal' ? 'portal' : 'unknown');
     const selected = node.state === 'selected';
-    const match = node.kind==='record'&&!!searchMatches?.has(node.renderId);
-    const [red, green, blue] = hexToRgb(selected?'#e7bf72':match?'#826b3f':resolveNodeToneColor(tone, adapter.presentation));
+    const match = node.kind==='record'&&!frame?.attention&&!!searchMatches?.has(node.renderId);
+    const [red, green, blue] = hexToRgb(selected?'#ffca67':match?'#6d94bc':resolveNodeToneColor(tone, adapter.presentation));
     const related = node.state === 'related';
     const emphasis = Math.max(frame?.emphasis ?? 0, node.emphasis);
     const growth = .92 + .28 * Math.max(0, Math.min(1, (view.zoom - .5) / 1.6));

@@ -1,0 +1,80 @@
+/* A selected record is the reading surface. Other property editors retain their own toolbars. */
+.properties-dock .record-selection-actions:has(.record-reading) { padding:12px 14px; }
+.properties-dock .record-reading { gap:14px; font-size:12px; line-height:1.55; }
+.record-reading .record-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+.record-reading .record-heading h2 {
+  margin:0; color:var(--ml-text); font-size:16px; line-height:1.45; letter-spacing:.015em;
+  font-weight:600;
+}
+.record-reading .record-edit, .record-reading .record-return, .record-excerpt > button {
+  color:var(--ml-accent); cursor:pointer; min-height:26px; padding:2px 6px; font-size:11px;
+  border:1px solid var(--ml-line-strong); background:transparent; border-radius:var(--ml-radius);
+}
+.record-reading .record-edit { flex:none; }
+.record-reading .record-return {
+  flex:1; text-align:left; align-self:stretch; justify-content:flex-start; border:0;
+  border-radius:0; padding:5px 0; gap:6px;
+}
+.record-reading .record-return span { font-size:15px; line-height:1; }
+.record-reading .record-meta {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin-top:4px;
+  font-size:11px; color:var(--ml-text-muted);
+}
+.record-reading .record-meta .record-date { color:var(--ml-accent); font-variant-numeric:tabular-nums; font-size:12px; }
+.record-reading .record-lead { margin-top:10px; }
+.record-reading .record-lead h3 { margin:0 0 3px; font-size:11px; color:var(--ml-text-muted); }
+.record-reading .record-lead p { margin:0; white-space:pre-wrap; text-wrap:pretty; color:var(--ml-text); line-height:1.75; }
+.record-excerpt { min-width:0; }
+.record-excerpt > div { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; }
+.record-excerpt > button { margin-top:2px; padding-inline:0; border:0; }
+.record-reading .record-destinations { display:grid; min-width:0; gap:11px; }
+.record-destinations__layer + .record-destinations__layer { margin-top:11px; }
+.record-destinations__label {
+  display:flex; align-items:baseline; gap:7px; margin-bottom:2px; padding-top:8px;
+  border-top:1px solid var(--ml-line); font-weight:500; font-size:11px; color:var(--ml-text-muted);
+}
+.record-destinations__label span { color:var(--ml-accent); font-size:14px; line-height:1; }
+.record-reading .record-destinations button {
+  display:flex; align-items:center; justify-content:space-between; gap:6px; text-align:left;
+  width:100%; min-height:28px; padding:4px 4px 4px 6px; text-wrap:pretty;
+  background:transparent; border:0; border-radius:var(--ml-radius);
+  color:var(--ml-text); font-size:12px; line-height:1.5; white-space:normal;
+  cursor:pointer; overflow-wrap:anywhere; scroll-margin-block:42px 8px;
+}
+.record-reading .record-destinations button::after {
+  content:'›'; flex:none; font-size:16px; line-height:1; color:var(--ml-text-muted);
+}
+.record-reading :is(button:hover:not(:disabled),button:focus-visible) {
+  color:var(--ml-accent); background-color:var(--ml-panel-hover);
+}
+.record-reading .record-reading__field { padding:10px 0 0; }
+.record-reading .record-reading__sources { margin-top:6px; font-size:11.5px; }
+.record-reading .record-reading__sources li + li { margin-top:10px; }
+.record-reading .record-reading__sources small { font-size:11px; color:var(--ml-text-muted); }
+
+.record-reading .record-history {
+  position:sticky; top:0; z-index:2; display:flex; align-items:center; background:var(--ml-panel);
+  gap:6px; margin-top:-6px; border-bottom:1px solid var(--ml-line-strong);
+}
+.record-history details { position:relative; }
+.record-history summary { color:var(--ml-text-muted); padding:5px; cursor:pointer; }
+.record-history details > div {
+  position:absolute; top:100%; right:0; width:min(225px,65vw); max-height:40vh; overflow:auto;
+  padding:4px; border:1px solid var(--ml-line-strong); background:var(--ml-panel); border-radius:var(--ml-radius);
+}
+.record-history details button, .record-reading .reading-tools button {
+  display:flex; align-items:center; gap:6px; padding:4px 7px; min-height:27px; cursor:pointer;
+  background:none; color:var(--ml-text); border:0; border-radius:var(--ml-radius); font-size:12px;
+}
+.record-history details button { width:100%; justify-content:flex-start; text-align:left; white-space:normal; }
+.record-history details small { flex:none; color:var(--ml-text-muted); }
+.record-reading .reading-tools { display:flex; gap:4px; margin:-6px 0; }
+.record-reading .reading-tools button { color:var(--ml-accent); }
+.record-reading .reading-tools .transfer-edit { margin-left:auto; color:var(--ml-text); }
+.record-destination { display:flex; gap:2px; align-items:center; border-radius:var(--ml-radius); }
+.record-reading .record-destinations .inspect-route { width:28px; flex:none; justify-content:center; padding:0; color:var(--ml-text-muted); }
+.record-reading .record-destinations .inspect-route::after { content:none; }
+.record-destination:has([data-highlighted="true"]) { background:var(--ml-panel-hover); }
+.record-reading .record-destination button[data-highlighted="true"],
+.record-reading .record-destination .inspect-route:is(:hover,:focus-visible) { color:var(--ml-accent); box-shadow:inset 2px 0 var(--ml-accent); }
+.properties-dock .record-reading[hidden] { display:none; }

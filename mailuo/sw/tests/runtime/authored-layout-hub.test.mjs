@@ -35,3 +35,15 @@ test('a two-role hub stays exactly at the participants midpoint',async()=>{
   const layout=await layoutAuthoredDisplays('view:hub',cfg,projection(['na','nb']));
   assert.deepEqual(layout.positionsByRenderId.get('relation-hub:rel'),{x:50,y:20});
 });
+
+test('manual coordinates far from the ELK origin keep a close, nonzero branch',async()=>{
+  const positions=[['na','a',{x:12000,y:4000}],['nb','b',{x:12024,y:4000}]];
+  const cfg=config(positions);
+  const layout=await layoutAuthoredDisplays('view:hub',cfg,projection(['na','nb']));
+  const hub=layout.positionsByRenderId.get('relation-hub:rel');
+  for(const [id,,position] of positions){
+    assert.deepEqual(layout.nodePositions.get(id),position);
+    const distance=Math.hypot(hub.x-position.x,hub.y-position.y);
+    assert.ok(distance>=24&&distance<=72,`local branch length ${distance}`);
+  }
+});

@@ -125,15 +125,26 @@ export function projectAuthoredDisplays(input:AuthoredDisplayProjectionInput):Au
         !(input.visibleNodeDisplayIds?.has(branch.nodeDisplayId)??true))continue;
       visibleEdges.push({renderId:bkey,relationId:display.relationId,source:dkey,target:nodeKey(viewId,branch.nodeDisplayId),
         viewId,layerId:display.layerId,displayId:display.id,branchId:branch.id,role:branch.role,
-        participantId:branch.participantId,nodeDisplayId:branch.nodeDisplayId});
+        participantId:branch.participantId,nodeDisplayId:branch.nodeDisplayId,
+        ...(branch.semanticId?{semanticId:branch.semanticId}:{})});
     }
     if(visibleEdges.length){
       const remaining=new Map<string,{role:string;participantId:string;count:number}>();
-      for(const [role,participants] of Object.entries(relation!.roles))for(const participantId of participants){
-        const key=JSON.stringify([role,participantId]),old=remaining.get(key);remaining.set(key,{role,participantId,count:(old?.count??0)+1});
+      const semanticRoleSets=new Map<string,Record<string,string[]>>();
+      for(const edge of visibleEdges){
+        const semantic=edge.semanticId===undefined?undefined:relation!.mailuoSemantics?.items.find(item=>item.id===edge.semanticId);
+        semanticRoleSets.set(edge.semanticId??'__base__',semantic?.roles??relation!.roles);
       }
+      for(const [semanticId,roles] of semanticRoleSets)for(const [role,participants] of Object.entries(roles))
+        for(const participantId of participants){
+          const key=JSON.stringify([semanticId,role,participantId]),old=remaining.get(key);
+          remaining.set(key,{role,participantId,count:(old?.count??0)+1});
+        }
       let extra=false;
-      for(const edge of visibleEdges){const entry=remaining.get(JSON.stringify([edge.role,edge.participantId]));if(!entry||entry.count===0)extra=true;else entry.count--;}
+      for(const edge of visibleEdges){
+        const entry=remaining.get(JSON.stringify([edge.semanticId??'__base__',edge.role,edge.participantId]));
+        if(!entry||entry.count===0)extra=true;else entry.count--;
+      }
       const missing=[...remaining.values()].flatMap(({role,participantId,count})=>Array.from({length:count},()=>({role,participantId})));
       if(extra||missing.length)for(const edge of visibleEdges)edge.partial={missing:structuredClone(missing)};
       nodes.push({renderId:dkey,kind:'aggregate',viewId,layerId:display.layerId,displayId:display.id,relationId:display.relationId,
@@ -162,8 +173,11 @@ export function projectAuthoredDisplays(input:AuthoredDisplayProjectionInput):Au
 
 function bindingIssue(relation:RelationEntity,branch:AuthoredRelationBranch,node:AuthoredNodeDisplay|undefined,
   records:ReadonlyMap<string,unknown>):DisplayProjectionIssueReason|undefined {
-  if(!Object.prototype.hasOwnProperty.call(relation.roles,branch.role))return 'role-missing';
-  const participants=relation.roles[branch.role];
+  const semantic=branch.semanticId===undefined?undefined:relation.mailuoSemantics?.items.find(item=>item.id===branch.semanticId);
+  if(branch.semanticId!==undefined&&!semantic)return 'role-missing';
+  const roles=semantic?.roles??relation.roles;
+  if(!Object.prototype.hasOwnProperty.call(roles,branch.role))return 'role-missing';
+  const participants=roles[branch.role];
   if(!Array.isArray(participants))throw Error(`relation ${relation.id} role ${branch.role} must be an array`);
   const matches=participants.filter(id=>id===branch.participantId).length;
   if(!matches)return 'participant-removed';

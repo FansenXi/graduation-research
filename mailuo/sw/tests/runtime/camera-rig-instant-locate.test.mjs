@@ -60,3 +60,42 @@ test('instant cross-layer locate followed by a tail wheel stays on the route tar
   assert.ok(Math.abs(state.target[0]-(-4900))<100,'target stays near the overview node');
   assert.ok(Math.abs(state.target[2])<1,'target stays on the overview plane');
 });
+
+test('reading landing protects the book and both people without changing the zoom band or tilt',()=>{
+  for(const [width,height] of [[564,669],[878,800]]){
+    const rig=new CameraRig({dom:{},width,height,fov:40,near:.1,far:600,motion:MOTION,reducedMotion:false});
+    const primary=[0,0,-16.5],people=[[-.6,0,-11],[.6,0,-11]];
+    rig.enterReadingView([0,-5.5,-11,-16.5]);
+    rig.animateTo({pitch:-.4,yaw:0,distance:13,duration:0});
+    const offset=rig.readingOffset(primary,people,13,{x:0,y:12-height/2});
+    rig.focusNode(primary,{distance:13,duration:0,offset});
+    assert.equal(rig.getState().distance,13);
+    assert.equal(rig.getState().pitch,-.4);
+    for(const position of [primary,...people]){
+      const point=rig.projectToScreen(position);
+      assert.ok(point.x>90&&point.x<width-90);
+      assert.ok(point.y>90&&point.y<height-90);
+    }
+    const centred={x:0,y:0};
+    assert.deepEqual(rig.readingOffset(primary,[],13,centred),centred);
+    assert.deepEqual(rig.readingOffset(primary,[[200,0,0],[-200,0,0]],13,centred),centred);
+  }
+});
+
+test('zoom history waits for distance and magnification to settle, including at the near limit',()=>{
+  const rig=makeRig();
+  assert.ok(rig.isZoomSettled());
+  rig.zoomAt(.1);
+  assert.equal(rig.isZoomSettled(),false);
+  for(let i=0;i<30;i++)rig.update(.05);
+  const near=rig.getState();
+  assert.ok(rig.isZoomSettled());
+  assert.ok(near.extraZoom>1);
+  rig.zoomAt(1.1);
+  assert.equal(rig.isZoomSettled(),false);
+  for(let i=0;i<30;i++)rig.update(.05);
+  assert.equal(rig.getState().distance,near.distance);
+  assert.ok(rig.isZoomSettled());
+  rig.restore(near,0);
+  assert.equal(rig.isInputMagnification(),false);
+});

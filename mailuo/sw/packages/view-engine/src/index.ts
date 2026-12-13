@@ -97,7 +97,7 @@ export class ViewEditor {
       else if(isAuthoredDisplayAddition(op)){
         const current=inspectAuthoredDisplay(next);
         if(current.status!=='authored')throw Error('the view has no editable authored layers');
-        next[AUTHORED_DISPLAY_KEY]=appendAuthoredDisplay(current.config,op);ids.push(op.id);
+        next[AUTHORED_DISPLAY_KEY]=appendAuthoredDisplay(current.config,op,graph);ids.push(op.id);
       }
       else if(op.type==='layer.depth.set'){
         if(options.authoredLayerDepth!=='v3')throw Error('layer depth edits require a validated V3 workspace');

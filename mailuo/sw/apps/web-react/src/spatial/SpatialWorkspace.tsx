@@ -1,5 +1,6 @@
+import {semanticGeometry} from '../authored-edge-semantics.js';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import type {SpatialWorkspaceProps, FrameStats, QualityTier, SpatialHandle} from './contracts.js';
+import type {SpatialWorkspaceProps, QualityTier, SpatialHandle} from './contracts.js';
 import {buildSpatialAdapter} from './spatial-adapter.js';
 import {SpatialCanvas} from './interaction/SpatialCanvas.js';
 import {useMotionConfig,useReducedMotion} from './motion-config.js';
@@ -7,13 +8,6 @@ import {webglSupport} from './quality.js';
 import type {SpatialAdapterResult} from './contracts.js';
 import {buildAuthoredCanvasEdgeStyles} from '../authored-edge-styles.js';
 import {authoredNodeLabel,authoredNodeLabelStage} from '../authored-node-styles.js';
-
-/** Layer label comes from view policy (`view.spatial.layers`), not from renderer copy. */
-function layerLabel(adapter:SpatialAdapterResult,level:string):string{
-  if(adapter.authoredLayers)return adapter.layers.filter(layer=>layer.weightTarget>0).map(layer=>layer.label??layer.id).join('、')||'图层已隐藏';
-  const layer=adapter.spatialConfig.layers.find(candidate=>candidate.semanticLevel===level)??adapter.spatialConfig.layers[0];
-  return layer?.label??level;
-}
 
 /**
  * Three-dimensional workspace shell: owns adapter composition and retryable rendering faults.
@@ -27,7 +21,6 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
   const qualityTier:QualityTier='lite';
   const [fallback,setFallback]=useState<string|null>(null);
   const [adapterError,setAdapterError]=useState<string|null>(null);
-  const [stats,setStats]=useState<FrameStats|null>(null);
   const handleRef=useRef<SpatialHandle|null>(null);
   const previousAdapter=useRef<{scope:string|undefined;value:SpatialAdapterResult}|undefined>(undefined);
   const relationIds=useMemo(()=>new Set(props.relations.map(relation=>relation.id)),[props.relations]);
@@ -60,8 +53,10 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
         presentation:props.presentation,
       });
       if(result.authoredLayers){
+        result.editAttention=props.editAttention;
         if(!authoredStyles?.value)throw Error('作者图层缺少可解析的关系样式');
-        result.authoredEdgeStyles=authoredStyles.value.styles;
+        result.semanticGeometry=semanticGeometry(result.projection.edges,authoredStyles.value.styles,props.relations,props.relationTypeName);
+        result.authoredEdgeStyles=result.semanticGeometry?.styles??authoredStyles.value.styles;
         result.authoredNodeStyles=props.authoredNodeStyles;
         if(props.authoredNodeStyles){
           const counts=new Map<string,number>();
@@ -79,7 +74,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
           }
         }
         if(authoredStyles.value.status==='occupied')result.warnings.push('视图包含无法识别的作者样式，当前使用默认线条');
-        if(authoredStyles.value.issues)result.warnings.push(`${authoredStyles.value.issues} 项作者样式目标需要检查`);
+        if(authoredStyles.value.warning)result.warnings.push(authoredStyles.value.warning);
       }
       setAdapterError(null);
       previousAdapter.current={scope:props.viewScopeId,value:result};
@@ -88,7 +83,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       setAdapterError(String(error));
       return null;
     }
-  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,props.semanticZoom,authoredStyles,attempt]);
+  },[props.viewScopeId,props.projectionPending,props.view,props.presentation,props.organization,props.graph,props.authoredProjection,props.authoredNodeStyles,props.selectedNodeRenderId,props.editAttention,props.records,props.relations,props.selectedId,props.focusLayerId,props.level,props.semanticZoom,props.relationTypeName,authoredStyles,attempt]);
 
 
   useEffect(()=>{
@@ -100,10 +95,6 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
     props.onFallback(reason);
   },[props]);
 
-  const onStats=useCallback((next:FrameStats)=>{
-    setStats(next);
-    props.onStats?.(next);
-  },[props]);
   const retry=()=>{setFallback(null);setAdapterError(null);setAttempt(value=>value+1);};
 
   if(adapterError){
@@ -126,6 +117,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
 
   return <div className="spatial-workspace" data-quality={qualityTier}>
     <SpatialCanvas key={attempt}
+      projectionPending={props.projectionPending}
       viewId={props.view.id}
       viewScopeId={props.viewScopeId}
       temporaryNavigation={props.temporaryNavigation}
@@ -136,6 +128,9 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       focusLayerId={props.focusLayerId}
       focusContextRenderIds={props.focusContextRenderIds}
       readingContext={props.readingContext}
+      highlightedRenderId={props.highlightedRenderId}
+      onHighlightDisplay={props.projectionPending?undefined:props.onHighlightDisplay}
+      onReadingLink={props.projectionPending?undefined:props.onReadingLink}
       selectedId={props.selectedId}
       hoveredId={null}
       level={props.level}
@@ -161,15 +156,11 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       onSemanticZoom={props.onSemanticZoom}
       onLayerZoomInput={props.onLayerZoomInput}
       onLevelChange={props.onLevelChange}
-      onStats={onStats}
+      onStats={props.onStats}
+      visibleCount={props.graph.nodes.filter(node=>node.entityId).length}
+      hiddenCount={props.graph.hiddenCount??0}
+      warningCount={authoredStyles?.value?.warningCount||adapter.warnings.length}
       onFallback={onFallback}
     />
-    <div className="spatial-meta" aria-hidden="true">
-      <span>{layerLabel(adapter,props.level)}</span>
-      <span>{adapter.projection.nodes.filter(node=>node.entityId).length} {adapter.authoredLayers?'个节点':'个对象'}</span>
-      {stats&&<span>{stats.fps.toFixed(0)} fps</span>}
-      <span>精简渲染</span>
-    </div>
-    {adapter.warnings.length>0&&<div className="spatial-warnings" role="status">{adapter.warnings.slice(0,3).join('；')}</div>}
   </div>;
 }

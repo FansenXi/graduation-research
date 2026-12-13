@@ -290,3 +290,26 @@ test('real CLI preview and apply preserve unrelated data and roll back invalid m
     await rmdir(safeTemp);
   }
 });
+
+
+test('relation display creation rejects duplicate same-layer geometry but allows one display per layer',()=>{
+  const existing=config.relationDisplays[0];
+  const single={...clone(view),authoredDisplay:{...clone(config),relationDisplays:[clone(existing)]}};
+  const editor=new ViewEditor(single);
+  const duplicate={type:'relation-display.add',id:'display:duplicate',layerId:existing.layerId,
+    relationId:'relation:duplicate',branches:existing.branches.map(branch=>({
+      id:`copy:${branch.id}`,role:branch.role,nodeDisplayId:branch.nodeDisplayId,
+    }))};
+  assert.throws(()=>executeViewBatch(editor,[duplicate],graph),/already has a display in layer/);
+  assert.equal(editor.view.authoredDisplay.relationDisplays.length,1);
+
+  const otherLayer=config.layers.find(layer=>layer.id!==existing.layerId);
+  const second={type:'relation-display.add',id:'display:other-layer',layerId:otherLayer.id,
+    relationId:existing.relationId,branches:existing.branches.map(branch=>({
+      id:`other:${branch.id}`,role:branch.role,
+      nodeDisplayId:config.nodeDisplays.find(node=>node.entityId===branch.participantId&&node.layerId===otherLayer.id)?.id,
+    }))};
+  assert.ok(second.branches.every(branch=>branch.nodeDisplayId));
+  executeViewBatch(editor,[second],graph);
+  assert.equal(editor.view.authoredDisplay.relationDisplays.length,2);
+});

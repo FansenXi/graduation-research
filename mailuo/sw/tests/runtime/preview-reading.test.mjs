@@ -42,33 +42,32 @@ const config={
   ],
 };
 
-test('the opening lays out the author-visible layer with every adjacent and direct-target layer',()=>{
+test('focus includes only the selected appearance and its direct destinations',()=>{
   const result=plan(config,'node:start');
   assert.equal(result.layerId,'layer:open');
   assert.equal(result.subjectDisplayId,'node:start');
   assert.equal(result.subjectRenderId,renderId('node:start'));
-  // Neighbours must already be complete before any scroll, plus every direct-target layer.
-  assert.deepEqual([...result.revealLayerIds],['layer:closed','layer:open','layer:optics','layer:books'],
-    'opening reveals complete adjacent layers and all correspondence layers');
+  assert.deepEqual([...result.revealLayerIds],['layer:open','layer:optics','layer:books']);
+  assert.deepEqual([...result.displaysByLayer.get('layer:open')],['node:start']);
+  assert.deepEqual([...result.displaysByLayer.get('layer:books')],['node:principia']);
+  assert.equal(result.displaysByLayer.get('layer:closed').size,0);
 });
 
-test('without a concrete selection the opening keeps the author layer and its neighbours complete',()=>{
+test('without selection the opening shows the active layer only',()=>{
   const result=plan(config);
   assert.equal(result.layerId,'layer:open','first author-visible layer');
   assert.equal(result.subjectDisplayId,undefined,'no fallback subject is invented');
   assert.equal(result.subjectRenderId,undefined);
   assert.deepEqual(result.targetDisplayIds,[]);
   assert.equal(result.targetRenderIds.size,0);
-  assert.deepEqual([...result.revealLayerIds],['layer:closed','layer:open','layer:optics'],
-    'a readable background instead of a blank canvas, but no edges');
+  assert.deepEqual([...result.revealLayerIds],['layer:open']);
 });
 
 test('opening subject is the selected concrete display when it belongs to the opening layer',()=>{
   const result=plan(config,'node:alternate');
   assert.equal(result.subjectDisplayId,'node:alternate');
   assert.deepEqual(result.targetDisplayIds,[],'same-layer siblings are not correspondence targets');
-  assert.deepEqual([...result.revealLayerIds],['layer:closed','layer:open','layer:optics'],
-    'adjacent layers stay complete even when the subject has no correspondence');
+  assert.deepEqual([...result.revealLayerIds],['layer:open']);
 });
 
 test('opening targets are the direct correspondences of the concrete display (upper then lower)',()=>{
@@ -80,16 +79,15 @@ test('opening targets are the direct correspondences of the concrete display (up
   assert.ok(result.targetRenderIds.has(renderId('node:newton-optics')),'same-record display in another layer stays distinct');
 });
 
-test('an entirely hidden configuration opens the first layer and its author-next neighbour',()=>{
+test('an entirely hidden configuration opens the first layer alone',()=>{
   const hidden={...config,layers:[layer('layer:a',false),layer('layer:b',false)],
     nodeDisplays:[display('node:a','layer:a'),display('node:b','layer:b')],transitions:[]};
   const result=plan(hidden);
   assert.equal(result.layerId,'layer:a');
-  assert.deepEqual([...result.revealLayerIds],['layer:a','layer:b'],
-    'the nearest complete layers prevent an empty reading canvas');
+  assert.deepEqual([...result.revealLayerIds],['layer:a']);
 });
 
-test('entered layer stays complete with its author-order neighbours and direct-target layers',()=>{
+test('the active layer and direct destinations respect authored order',()=>{
   const result=plan(config,'node:letters','layer:optics');
   assert.equal(result.layerId,'layer:optics');
   assert.deepEqual([...result.revealLayerIds],['layer:open','layer:optics','layer:books'],
@@ -101,7 +99,7 @@ test('entered layer stays complete with its author-order neighbours and direct-t
 test('the reading layer follows the selected concrete display, not the previously entered layer',()=>{
   const result=plan(config,'node:newton-optics','layer:books');
   assert.equal(result.layerId,'layer:optics','selection in a revealed neighbour re-centres the reading');
-  assert.deepEqual([...result.revealLayerIds],['layer:open','layer:optics','layer:books']);
+  assert.deepEqual([...result.revealLayerIds],['layer:open','layer:optics']);
   assert.deepEqual(result.targetDisplayIds,['node:start']);
 });
 
@@ -112,20 +110,19 @@ test('same-record sibling displays are never merged by record, name or position'
   assert.equal(result.targetRenderIds.size,new Set(result.targetDisplayIds.map(renderId)).size);
 });
 
-test('a selected display without correspondences keeps neighbours but has no targets',()=>{
+test('a selected display without correspondences stays on its own layer',()=>{
   const result=plan(config,'node:closed-only','layer:optics');
-  assert.deepEqual([...result.revealLayerIds],['layer:closed','layer:open']);
+  assert.deepEqual([...result.revealLayerIds],['layer:closed']);
   assert.deepEqual(result.targetDisplayIds,[]);
   assert.equal(result.targetRenderIds.size,0);
 });
 
-test('no concrete selection keeps the entered layer and its neighbours complete without edges',()=>{
+test('no concrete selection shows the whole entered layer only',()=>{
   const result=plan(config,undefined,'layer:books');
   assert.equal(result.layerId,'layer:books');
   assert.equal(result.subjectDisplayId,undefined);
   assert.equal(result.targetRenderIds.size,0);
-  assert.deepEqual([...result.revealLayerIds],['layer:optics','layer:books'],
-    'the complete background survives, but nothing is selected for edges');
+  assert.deepEqual([...result.revealLayerIds],['layer:books']);
   assert.equal(readingContextOf(result).subjectRenderId,undefined);
 });
 
@@ -134,4 +131,38 @@ test('reading context exposes the plan identity and a concrete-render-id target 
   assert.deepEqual([...context.targetRenderIds],[renderId('node:principia-2'),renderId('node:start')]);
   assert.equal(context.layerId,'layer:optics');
   assert.equal(context.subjectRenderId,renderId('node:letters'));
+});
+
+test('focus keeps one-hop local hyperedges intact without expanding peers of peers or following historical links',()=>{
+  const relation=(id,...ids)=>({id,layerId:'layer:open',branches:ids.map(nodeDisplayId=>({nodeDisplayId}))});
+  const graph={...config,nodeDisplays:[...config.nodeDisplays,display('peer','layer:open'),display('unrelated','layer:open')],
+    relationDisplays:[relation('local','node:start','node:alternate','peer','peer'),
+      relation('neighbour','peer','unrelated'),relation('remote','node:start','node:closed-only')]};
+  const before=structuredClone(graph);
+  const result=plan(graph,'node:start');
+  assert.deepEqual([...result.relationDisplayIds],['local']);
+  assert.deepEqual([...result.displaysByLayer.get('layer:open')],['node:start','node:alternate','peer']);
+  assert.ok(!result.revealLayerIds.has('layer:closed'));
+  assert.deepEqual(before,graph);
+});
+
+test('full scope does not filter any displays, also when every layer was hidden',()=>{
+  const all=planPreviewReading({config:{...config,layers:config.layers.map(layer=>({...layer,visible:false}))},
+    viewId,scope:'all',selectedDisplayId:'node:start'});
+  assert.deepEqual([...all.revealLayerIds],config.layers.map(layer=>layer.id));
+  assert.equal(all.displaysByLayer,undefined);
+  assert.equal(all.relationDisplayIds,undefined);
+  assert.equal(all.subjectRenderId,renderId('node:start'));
+});
+
+test('spatial reading reveals the full stack without changing saved visibility or promoting ordinary records to routes',()=>{
+  const original=structuredClone(config);
+  const result=planPreviewReading({config,viewId,scope:'space',selectedDisplayId:'node:start',routes:[]});
+  assert.equal(readingContextOf(result).scope,'space');
+  assert.deepEqual([...result.revealLayerIds],config.layers.map(l=>l.id));
+  assert.equal(result.displaysByLayer,undefined);
+  assert.equal(result.relationDisplayIds,undefined);
+  assert.equal(result.subjectRenderId,renderId('node:start'));
+  assert.equal(result.targetRenderIds.size,0);
+  assert.deepEqual(config,original);
 });

@@ -18,7 +18,7 @@ export type GestureKind='idle'|'pan'|'orbit'|'pinch'|'node-drag';
 
 export interface GestureCallbacks {
   /** Geometric zoom factor (>1 zooms out) anchored on a CSS-pixel point inside the canvas. */
-  zoom:(factor:number,anchor:GesturePoint)=>void;
+  zoom:(factor:number,anchor:GesturePoint,wheelAt?:number)=>void;
   /** Pan by a CSS-pixel delta (drag right == content follows the pointer right). */
   pan:(dx:number,dy:number)=>void;
   /** Limited orbit by a CSS-pixel delta. */
@@ -140,7 +140,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     const speed=event.ctrlKey||event.metaKey?config.ctrlZoomSpeed:config.wheelZoomSpeed;
     const factor=Math.exp(clamp(delta*WHEEL_PER_PIXEL*clamp(speed,.1,20),-2.5,2.5));
     callbacks.interrupt();
-    callbacks.zoom(factor,localPoint(event.clientX,event.clientY));
+    callbacks.zoom(factor,localPoint(event.clientX,event.clientY),event.timeStamp);
   }
 
   // ------------------------------------------------------------------ pointer

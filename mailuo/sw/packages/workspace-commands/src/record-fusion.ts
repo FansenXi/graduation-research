@@ -169,14 +169,32 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
     const value=copy(owner) as Json;let changed=false;
     for(const f of definition?.fields??[])if(f.dataType==='record-reference'&&value.fields[f.id]===remove.id){value.fields[f.id]=keep.id;changed=true;references.push({kind:isRelation?'relation-field':'record-field',id:owner.id,fieldId:f.id});}
     if(isRelation){
-      const before=copy(value.roles);
+      const before=copy(value.roles),semanticsBefore=copy(value.mailuoSemantics);
       for(const role of Object.keys(value.roles))if(value.roles[role].includes(remove.id)){
         value.roles[role]=[...new Set(value.roles[role].map((x:string)=>x===remove.id?keep.id:x))];changed=true;
       }
-      if(Object.values(before as Record<string,string[]>).some(ids=>ids.includes(keep.id)||ids.includes(remove.id)))relations.push({id:owner.id,relation:copy(owner),before,after:copy(value.roles)});
+      const baseRoleChanged=Object.values(before as Record<string,string[]>).some(ids=>ids.includes(keep.id)||ids.includes(remove.id));
       const relationType=decoded.editor.schema.getRelationType(owner.typeId);
       if(Object.entries(value.roles as Record<string,string[]>).some(([role,ids])=>ids.includes(keep.id)&&relationType?.roles[role]?.allowedTypes?.length&&!relationType.roles[role]!.allowedTypes!.includes(type.id)))
         block('relation-type','关系的参与角色不接受所选目标类型，请先调整关系或选择其他类型。',owner.id);
+      // Semantic assertions carry their own role assignments and typed record references.
+      // Record fusion must remap them alongside the compatibility/base relation fields.
+      if(value.mailuoSemantics){
+        for(const semantic of value.mailuoSemantics.items){
+          for(const role of Object.keys(semantic.roles)){
+            if(semantic.roles[role].includes(remove.id)){
+              semantic.roles[role]=[...new Set(semantic.roles[role].map((id:string)=>id===remove.id?keep.id:id))];
+              changed=true;
+            }
+          }
+          const semanticType=decoded.editor.schema.getRelationType(semantic.relationTypeId);
+          for(const field of semanticType?.fields??[])if(field.dataType==='record-reference'&&semantic.fields[field.id]===remove.id){
+            semantic.fields[field.id]=keep.id;changed=true;
+          }
+        }
+      }
+      if(baseRoleChanged||JSON.stringify(semanticsBefore)!==JSON.stringify(value.mailuoSemantics))
+        relations.push({id:owner.id,relation:copy(owner),before,after:copy(value.roles),semanticsBefore,semanticsAfter:copy(value.mailuoSemantics)});
     }
     if(changed)graphOps.push({type:isRelation?'relation.upsert':'record.upsert',value,expectedRevision:owner.revision??0});
   }
@@ -336,11 +354,11 @@ export async function previewRecordFusion(input:unknown,operation:RecordFusionOp
       }
     }
     for(const d of affectedRelations){
-      if(!only(d,['id','relationId','layerId','branches'])||d.branches.some((b:Json)=>!only(b,['id','role','participantId','nodeDisplayId'])))block('branch-extension','关系显示或分支含未知扩展。',`${v.id}/${d.id}`);
+      if(!only(d,['id','relationId','layerId','branches'])||d.branches.some((b:Json)=>!only(b,['id','role','participantId','nodeDisplayId','semanticId'])))block('branch-extension','关系显示或分支含未知扩展。',`${v.id}/${d.id}`);
       const originalParticipants=new Map<string,string>(d.branches.map((b:Json)=>[b.id,b.participantId]));
       for(const b of d.branches){if(b.participantId===remove.id)b.participantId=keep.id;if(v.id===op.viewId&&b.nodeDisplayId===removedDisplay)b.nodeDisplayId=op.keepDisplayId;}
       const groups=new Map<string,Json[]>();
-      for(const b of d.branches){const key=JSON.stringify([b.role,b.participantId,b.nodeDisplayId]),list=groups.get(key)??[];list.push(b);groups.set(key,list);}
+      for(const b of d.branches){const key=JSON.stringify([b.semanticId,b.role,b.participantId,b.nodeDisplayId]),list=groups.get(key)??[];list.push(b);groups.set(key,list);}
       for(const group of groups.values())if(group.length>1&&group.some(b=>originalParticipants.get(b.id)===remove.id)&&group.some(b=>originalParticipants.get(b.id)===keep.id)){
         const choice=op.branchChoices.find(c=>c.viewId===v.id&&c.displayId===d.id&&c.role===group[0].role&&(c.nodeDisplayId===undefined||c.nodeDisplayId===group[0].nodeDisplayId)&&group.some(b=>b.id===c.keepBranchId));
         if(choice)usedChoices.add(choiceKey(choice));

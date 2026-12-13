@@ -3,6 +3,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ChangeEvent} from 'react'
 import {ProjectSourceChangedError,ProjectWriteError} from '../../../packages/project-files/src/index.js';
 import type {ProjectPickerHandle} from './project-file-adapter.js';
 import type {ProjectChoice,ProjectService} from './project-service.js';
+import {projectTransferLabel} from './project-copy-state';
 import './project-file-controls.css';
 
 export interface ProjectFileControlsProps {
@@ -19,6 +20,7 @@ export function ProjectFileControls({service,saveHost,saveRef,onQuickSave,onDirt
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[pickerFailed,setPickerFailed]=useState(false);
   const input=useRef<HTMLInputElement>(null),busyRef=useRef(false),choice=useRef<ProjectChoice|undefined>(undefined);
   const model=service.view(),binding=service.fileState(),active=service.isActive(),dirty=service.isDirty();
+  const copy=service.requestedCopy();
   const warn=useRef(shouldWarnBeforeUnload);warn.current=shouldWarnBeforeUnload;
   useLayoutEffect(()=>{onDirtyChange?.(dirty);},[dirty,onDirtyChange]);
   useEffect(()=>{setNotice('');setError('');setConfirmSwitch(false);},[binding?.sessionId]);
@@ -45,7 +47,14 @@ export function ProjectFileControls({service,saveHost,saveRef,onQuickSave,onDirt
     try{const expected=service.choice(),permission=service.requestWritePermission(),result=await service.save(expected,permission);refresh(x=>x+1);setNotice(result.saved?`已写回${fileName?`「${fileName}」`:'原文件'}，原文件备份已保留。`:`已写回${fileName?`「${fileName}」`:'原文件'}的先前版本，当前修改尚未确认。`);return result.saved;}
     catch(cause){if(cause instanceof ProjectSourceChangedError)setError('源文件已被其他程序修改，请下载项目副本或重新打开。');else if(cause instanceof ProjectWriteError)setError(cause.outcome==='unknown'?'保存结果尚不确定，请检查原文件或下载保存前备份。':'保存未完成，当前修改仍在项目中。');else setError(`无法保存项目：${detail(cause)}`);return false;}finally{end();}
   }
-  async function downloadCurrent(){if(!active||!binding||model.pendingDraft||!begin())return;const name=downloadName(binding.name,'-副本');try{await service.download(service.choice(),name);setNotice(`已请求浏览器下载「${name}」。${dirty?'原文件仍有未写回的修改。':''}`);}catch(cause){setError(`无法下载项目副本：${detail(cause)}`);}finally{end();}}
+  async function downloadCurrent(){
+    if(!active||!binding||model.pendingDraft||!begin())return;
+    try{
+      await service.download(service.choice(),downloadName(binding.name,'-副本'));
+      refresh(x=>x+1);
+    }catch(cause){setError(`无法下载项目副本：${detail(cause)}`);}
+    finally{end();}
+  }
   async function downloadBackup(){if(!binding||!begin())return;try{await service.downloadBackup(downloadName(binding.name,'-保存前备份'));setNotice('已请求下载保存前备份。');}catch(cause){setError(`无法下载备份：${detail(cause)}`);}finally{end();}}
   const canWrite=!disabled&&!busy&&!model.pendingDraft&&active&&service.isReady();
   const fileName=active?binding?.fileName:undefined;
@@ -57,13 +66,22 @@ export function ProjectFileControls({service,saveHost,saveRef,onQuickSave,onDirt
     <input ref={input} className="project-file-input" type="file" accept=".mlproj,application/zip" aria-hidden="true" tabIndex={-1} onChange={selectInput}/>
     {pickerFailed&&<button type="button" disabled={disabled||busy} onClick={()=>{choice.current=service.choice();input.current?.click();}}>选择项目文件</button>}
     {model.pendingDraft&&<p>编辑面板中有尚未生效的内容，请先处理。</p>}
-    {binding&&active&&<div className="project-file-state"><strong>项目：{binding.name}</strong>
-      {fileName&&<p>打开的文件：{fileName}</p>}
-      <label>项目会话 ID <input readOnly value={binding.sessionId} onFocus={event=>event.currentTarget.select()}/></label>{' '}
-      <button type="button" onClick={()=>{if(!navigator.clipboard){setError('无法自动复制，请选择会话 ID 后复制。');return;}void navigator.clipboard.writeText(binding.sessionId).then(()=>setNotice('已复制项目会话 ID。')).catch(()=>setError('无法自动复制，请选择会话 ID 后复制。'));}}>复制会话 ID</button>
-      {binding.readOnly?<p>此项目为只读状态。</p>:dirty?<p>当前会话有尚未写回原文件的修改。</p>:<p>当前会话没有尚未写回的修改。</p>}{!binding.canSave&&!binding.readOnly&&<p>当前未绑定可写文件，可下载项目副本。</p>}</div>}
+    {binding&&active&&<div className="project-file-state">
+      <strong>{binding.name}</strong>
+      <div className="project-file-versions" role="status" aria-label="文件状态">
+        {fileName&&<div><span>原文件</span><span>{fileName}</span>
+          <b>{binding.readOnly?'只读':dirty?'未写回':'已打开'}</b></div>}
+        {!fileName&&<div><span>项目</span><span>{binding.readOnly?'只读':'未绑定原文件'}</span></div>}
+        {copy&&<div data-copy={copy.status}><span>副本</span><span>{copy.name}</span>
+          <b>{copy.status==='current'?'当前内容 · 已请求下载':copy.status==='changed'?'请求下载后有改动':'修改待确认'}</b></div>}
+      </div>
+      <details><summary>项目会话</summary>
+        <label>项目会话 ID <input readOnly value={binding.sessionId} onFocus={event=>event.currentTarget.select()}/></label>{' '}
+        <button type="button" onClick={()=>{if(!navigator.clipboard){setError('无法自动复制，请选择会话 ID 后复制。');return;}void navigator.clipboard.writeText(binding.sessionId).then(()=>setNotice('已复制项目会话 ID。')).catch(()=>setError('无法自动复制，请选择会话 ID 后复制。'));}}>复制会话 ID</button>
+      </details>
+    </div>}
     {confirmSwitch&&<section className="project-file-confirm" role="dialog" aria-label="未保存的修改" onKeyDown={event=>{if(event.key==='Escape')setConfirmSwitch(false);}}>
-      <p>{model.pendingDraft?'请先处理尚未生效的输入，再打开其他项目。':'当前项目有未保存修改，切换前可保存或下载副本。'}</p>
+      <p>{model.pendingDraft?'请先处理尚未生效的输入，再打开其他项目。':projectTransferLabel(copy,!!fileName)}</p>
       {binding?.canSave&&!model.pendingDraft&&<button type="button" disabled={busy} onClick={()=>void saveCurrent()}>保存修改</button>}
       <button type="button" disabled={busy||model.pendingDraft} onClick={pickProject}>切换并打开</button><button type="button" disabled={busy} onClick={()=>setConfirmSwitch(false)}>取消</button></section>}
     {service.hasBackup()&&active&&<button type="button" disabled={disabled||busy} onClick={()=>void downloadBackup()}>下载最近保留的备份</button>}

@@ -76,6 +76,7 @@ export function parseAuthoredDisplay(value:unknown):AuthoredDisplayConfig|undefi
       const branchLabel=`${label}.branches[${branchIndex}]`,branch=fieldObject(item,branchLabel);
       id(branch.id,`${branchLabel}.id`);id(branch.role,`${branchLabel}.role`);
       id(branch.participantId,`${branchLabel}.participantId`);id(branch.nodeDisplayId,`${branchLabel}.nodeDisplayId`);
+      if(branch.semanticId!==undefined)id(branch.semanticId,`${branchLabel}.semanticId`);
       unique(branchIds,branch.id,`branch in ${display.id}`);
     });
   });
@@ -211,7 +212,8 @@ export function diagnoseAuthoredDisplay(config:AuthoredDisplayConfig,graph?:Auth
       if(graph&&!graph.records.has(branch.participantId))issues.push({...reference,reason:'record-missing'});
       if(graph&&!relation)issues.push({...reference,reason:'relation-missing'});
       if(!relation)continue;
-      const roleIssue=relationRoleIssue(relation.roles,branch);
+      const semantic=branch.semanticId===undefined?undefined:relation.mailuoSemantics?.items.find(item=>item.id===branch.semanticId);
+      const roleIssue=branch.semanticId!==undefined&&!semantic?'role-missing':relationRoleIssue(semantic?.roles??relation.roles,branch);
       if(roleIssue)issues.push({...reference,reason:roleIssue});
     }
   }
@@ -257,8 +259,9 @@ export interface AuthoredNavigationEvidenceInput {
 }
 const evidenceSourceIds=(fields:Record<string,unknown>|undefined,type:{fields?:readonly FieldDefinition[]}|undefined)=>
   declaredSourceIds(fields??{},type?.fields??[]);
-/** Relations whose explicit participants contain both entities, read from the supplied graph revision. */
+/** A route can join two displays of one record. Only distinct records can share historical context here. */
 export function authoredNavigationEvidence(input:AuthoredNavigationEvidenceInput,fromEntityId:string,toEntityId:string):AuthoredNavigationEvidence[]{
+  if(fromEntityId===toEntityId)return [];
   const evidence:AuthoredNavigationEvidence[]=[];
   for(const relation of input.graph.relations.values()){
     const participants=new Set(Object.values(relation.roles??{}).flat().filter((id):id is string=>typeof id==='string'));

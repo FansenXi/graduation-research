@@ -22,6 +22,14 @@ for(const command of list.operations){
   assert.ok(command.input.required.includes('type'));
   assert.equal(command.input.additionalProperties,false);
 }
+for(const type of ['relation.semantic.upsert','relation.semantic.remove']){
+  const semanticCommand=list.operations.find(command=>command.type===type);
+  assert.ok(semanticCommand,`${type} must be discoverable through the workspace CLI`);
+  assert.ok(semanticCommand.input.required.includes('relationId'));
+}
+const semanticUpsert=list.operations.find(command=>command.type==='relation.semantic.upsert');
+assert.deepEqual(semanticUpsert.input.required,['type','relationId','value']);
+assert.deepEqual(semanticUpsert.input.properties.value.required,['id','relationTypeId','schemaVersion','roles','fields']);
 const view=list.operations.find(command=>command.type==='view.edit');
 const viewOperations=view.input.properties.operations.items.oneOf;
 assert.deepEqual(viewOperations.map(item=>item.properties.type.const),

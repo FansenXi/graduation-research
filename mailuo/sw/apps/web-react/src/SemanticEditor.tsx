@@ -1,0 +1,136 @@
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import type {FieldDefinition,GraphSnapshot,RelationEntity,RelationSemantic,RelationTypeDefinition} from '../../../packages/core-model/src/index.js';
+import {roleLabel} from '../../../packages/presentation-engine/src/role-label.js';
+import {directPair,initialRoleIndex,roleAssignments,semanticValue} from './relation-semantic-form';
+import {disambiguateOptions} from './ReferenceSelect';
+import './semantics.css';
+
+export type SemanticDraft={
+  relation:RelationEntity;
+  item?:RelationSemantic;
+  seed?:RelationEntity;
+  remove?:boolean;
+  pair?:[string,string];
+};
+
+export function RelationChoiceDialog({title,children}:{title:string;children:ReactNode}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const node=dialog.current!;node.showModal();return ()=>node.close();},[]);
+  return <dialog className="semantic-dialog semantic-choice" ref={dialog} aria-label={title}
+    onCancel={e=>e.preventDefault()}>{children}</dialog>;
+}
+
+export function SemanticEditor({draft,layers,types,snapshot,name,fieldInput,parseFields,onSave,onCancel}:{
+  draft:SemanticDraft;layers:string[];types:RelationTypeDefinition[];snapshot:GraphSnapshot;name:(id:string)=>string;
+  fieldInput:(field:FieldDefinition,value:string,change:(value:string)=>void)=>ReactNode;
+  parseFields:(fields:FieldDefinition[],values:Record<string,string>,original?:RelationEntity['fields'])=>RelationEntity['fields'];
+  onSave:(value:RelationSemantic,publish?:RelationTypeDefinition)=>Promise<void>;onCancel:()=>void;
+}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const node=dialog.current!;node.showModal();return ()=>node.close();},[]);
+  const {relation,item,seed,remove}=draft;
+  const pair=draft.pair??directPair(relation)!;
+  const [newId]=useState(()=>'relation.'+crypto.randomUUID());
+  const [titleInput,setTitleInput]=useState('');
+  const [start,setStart]=useState('起点'),[end,setEnd]=useState('终点');
+  const quickType:RelationTypeDefinition={
+    id:newId,version:1,label:titleInput.trim(),
+    roles:{source:{min:1,max:1,label:start.trim()},target:{min:1,max:1,label:end.trim()}},
+    fields:[{id:'description',label:'说明',dataType:'text'},{id:'source_id',label:'来源',dataType:'source-reference'}]
+  };
+  const choices=types.map(type=>({type,assignments:roleAssignments(type,pair,snapshot)})).filter(entry=>entry.assignments.length);
+  const options=disambiguateOptions(choices.map(({type})=>({id:type.id,label:type.label||type.id,
+    context:Object.entries(type.roles).map(([key,rule])=>roleLabel(key,rule.label)).join('、')})));
+  const initial=item?.relationTypeId??seed?.typeId??'';
+  const [typeId,setTypeId]=useState(initial);
+  const [inputs,setInputs]=useState<Record<string,Record<string,string>>>({});
+  const [directions,setDirections]=useState<Record<string,number>>({});
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [discard,setDiscard]=useState(false);
+  const publish=typeId===newId;
+  const choice=publish?{type:quickType,assignments:roleAssignments(quickType,pair,snapshot)}:choices.find(entry=>entry.type.id===typeId);
+  const type=choice?.type;
+  const original=item??(seed?.typeId===typeId?seed:undefined);
+  const index=directions[typeId]??initialRoleIndex(choice?.assignments??[],original?.roles);
+  const roles=choice?.assignments[index];
+  const title=remove?'移除语义':item?'编辑语义':'添加语义';
+  const roleText=(assignment:RelationEntity['roles'])=>Object.entries(assignment).filter(([,ids])=>ids.length)
+    .map(([key,ids])=>roleLabel(key,type?.roles[key]?.label)+' · '+ids.map(name).join('、')).join('　/　');
+  const cancel=()=>{
+    if(busy)return;
+    if(!discard&&(titleInput||start!=='起点'||end!=='终点'||Object.keys(inputs).length||Object.keys(directions).length)){setDiscard(true);return;}
+    onCancel();
+  };
+  const [checkType,setCheckType]=useState(false);
+  const titleField=useRef<HTMLInputElement>(null);
+  const startField=useRef<HTMLInputElement>(null);
+  const titleError=!quickType.label?'请填写类型名称。':types.some(t=>t.label?.trim()===quickType.label)?'项目已有同名类型。':'';
+  const roleError=!start.trim()||!end.trim()||start.trim()===end.trim()?'请填写两个不同的角色名称。':'';
+  const typeError=checkType&&publish&&(titleError||roleError);
+  async function submit(){
+    if(busy)return;
+    setError('');
+    if(publish&&(titleError||roleError)){
+      setCheckType(true);
+      (titleError?titleField:startField).current?.focus();
+      return;
+    }
+    setBusy(true);
+    try{
+      if(remove&&item){await onSave(item);return;}
+      if(!type||!roles)throw Error('请选择符合这两个节点类型的角色组合。');
+      const defaults=Object.fromEntries(type.fields.filter(field=>field.defaultValue!==undefined).map(field=>[field.id,field.defaultValue]));
+      const fields=parseFields(type.fields,inputs[typeId]??{},original?.fields??defaults);
+      const missing=type.fields.filter(f=>f.required&&(fields[f.id]===undefined||fields[f.id]===''||fields[f.id]===null));
+      if(missing.length)throw Error('请填写'+missing.map(f=>f.label||f.id).join('、')+'。');
+      await onSave(semanticValue(type,roles,fields,item),publish?type:undefined);
+    }catch(e){
+      setError(e instanceof SyntaxError?'请检查结构化字段的 JSON 格式。':e instanceof Error?e.message:String(e));
+    }finally{setBusy(false);}
+  }
+  return <dialog className="semantic-dialog semantic-editor" ref={dialog} role="dialog" aria-label={title}
+    onKeyDown={event=>event.stopPropagation()} onCancel={event=>{event.preventDefault();cancel();}}>
+    <header><h2>{title}</h2><button type="button" aria-label="关闭" disabled={busy} onClick={cancel}>×</button></header>
+    <div className="semantic-body">
+    <div className="semantic-pair">
+      <span>{name(pair[0])}　◇　{name(pair[1])}</span>
+      {layers.length>0&&<details className="semantic-scope">
+        <summary>同步到 {layers.length} 个图层</summary>
+        <ul>{layers.map((layer,i)=><li key={i}>{layer}</li>)}</ul>
+      </details>}
+    </div>
+    {remove&&item?<p>将从所有引用这条关系的图层移除「{type?.label||item.relationTypeId}」及其角色和来源引用。其他语义与来源记录保留，可撤销。</p>:
+      <fieldset disabled={busy||discard}>
+        <label className="field">语义类型<select aria-label="语义类型" disabled={!!item} value={typeId} onChange={e=>{setTypeId(e.target.value);setCheckType(false);setError('');}}>
+          {!item&&<option value="" disabled>选择语义类型</option>}
+          {options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
+          {!item&&<option value={newId}>＋ 新建关系类型</option>}
+        </select></label>
+        {publish&&<section className="semantic-type">
+          <label className="field">类型名称<input ref={titleField} aria-invalid={checkType&&!!titleError} value={titleInput} onChange={e=>setTitleInput(e.target.value)} placeholder="例如“学术合作”"/></label>
+          <div>
+            <label className="field">起点角色<input ref={startField} aria-invalid={checkType&&!!roleError} value={start} onChange={e=>setStart(e.target.value)}/></label>
+            <label className="field">终点角色<input aria-invalid={checkType&&!!roleError} value={end} onChange={e=>setEnd(e.target.value)}/></label>
+          </div>
+        </section>}
+        {typeId&&!type&&<p role="alert">当前类型不适用于这两个节点。</p>}
+        {choice&&<label className="field">角色分配<select aria-label="角色分配" value={index} disabled={choice.assignments.length===1&&index===0}
+          onChange={e=>{setDirections({...directions,[typeId]:Number(e.target.value)});setError('');}}>
+          {index===-1&&<option value={-1} disabled>选择角色分配</option>}
+          {choice.assignments.map((assignment,i)=><option key={i} value={i}>{roleText(assignment)}</option>)}
+        </select></label>}
+        {type?.fields.map(field=>{
+          const value=original?original.fields[field.id]:field.defaultValue;
+          const text=typeof value==='string'?value:value==null?'':JSON.stringify(value);
+          return <div key={JSON.stringify([typeId,field.id])}>{fieldInput(field,inputs[typeId]?.[field.id]??text,
+            raw=>{setInputs(prev=>({...prev,[typeId]:{...prev[typeId],[field.id]:raw}}));setError('');})}</div>;
+        })}
+      </fieldset>}
+    </div>
+    {(typeError||error)&&<p role="alert">{typeError||error}</p>}
+    {discard?<footer><span>放弃未保存的更改？</span><button onClick={()=>setDiscard(false)}>继续编辑</button><button onClick={onCancel}>放弃更改</button></footer>:
+      <footer><button type="button" disabled={busy} onClick={cancel}>取消</button>
+        <button type="button" className={remove?'destructive-action':'primary'} disabled={busy||(!remove&&!roles)} onClick={()=>void submit()}>
+          {busy?'处理中…':remove?'确认移除':'保存语义'}</button></footer>}
+  </dialog>;
+}

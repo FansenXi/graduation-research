@@ -1,6 +1,7 @@
 import type {AuthoredDisplayConfig,AuthoredGraphProjection} from '../../core-model/src/index.js';
 import type {AuthoredDisplayLayout,EdgeLabelPlacement,LabelPlacement,LabelSide,Position} from '../../layout-engine/src/index.js';
 import {lineIntersectsRect,placeEdgeLabels,type LabelLine,type LabelRect} from '../../layout-engine/src/edge-label-placement.js';
+import {placeAuthoredHubs} from '../../layout-engine/src/authored-hubs.js';
 import {classifyBranchIntersection} from '../../layout-engine/src/branch-intersections.js';
 import {authoredLayerLayoutMode,inspectAuthoredLayerDepths} from '../../view-engine/src/index.js';
 import type {LayoutLabels} from './authored-layout-labels.js';
@@ -34,7 +35,7 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
   const inspection=inspectAuthoredLayerDepths(config);
   // Very large graphs retain the existing ELK result rather than delaying input.
   if(inspection.issues.length||config.nodeDisplays.length>200||graph.edges.length>400)return original;
-  const records=graph.nodes.filter(node=>node.kind==='record'),hubs=graph.nodes.filter(node=>node.kind==='aggregate');
+  const records=graph.nodes.filter(node=>node.kind==='record');
   const nodes=new Map(original.nodePositions),render=new Map(original.positionsByRenderId);
   const depth=(layerId:string)=>inspection.depths.get(layerId)??0;
   const layers=config.layers;
@@ -55,27 +56,10 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       distance:referenceDistance,...viewport,visibleLayers:new Set(visibleLayers)})));
   });
   let attempts=0,changed=false;
-  const overlapByHub=new Map<string,boolean>();
-  for(const hub of hubs){
-    const points=(original.hubMembers.get(hub.renderId)??[]).map(id=>original.positionsByRenderId.get(id));
-    if(!points.length||points.some(point=>!point))return original;
-    const valid=points as Position[],center={x:valid.reduce((sum,p)=>sum+p.x,0)/valid.length,y:valid.reduce((sum,p)=>sum+p.y,0)/valid.length};
-    overlapByHub.set(hub.renderId,valid.some(point=>Math.hypot(center.x-point.x,center.y-point.y)<24));
-  }
-  function calculateRenderPositions():Map<string,Position>|undefined{
+  function calculateRenderPositions():Map<string,Position>{
     const next=new Map(render);
     for(const record of records){const point=nodes.get(record.nodeDisplayId);if(point)next.set(record.renderId,point);}
-    for(const hub of hubs){
-      const points=(original.hubMembers.get(hub.renderId)??[]).map(id=>next.get(id));
-      if(!points.length||points.some(point=>!point))continue;
-      const valid=points as Position[],center={x:valid.reduce((sum,p)=>sum+p.x,0)/valid.length,y:valid.reduce((sum,p)=>sum+p.y,0)/valid.length};
-      const overlap=valid.some(point=>Math.hypot(center.x-point.x,center.y-point.y)<24);
-      // The ELK fallback hub is not exposed when the original used a centroid.
-      // Do not invent a fallback if a swap changes that condition.
-      if(overlap!==overlapByHub.get(hub.renderId))return;
-      if(!overlap)next.set(hub.renderId,center);
-      else next.set(hub.renderId,original.positionsByRenderId.get(hub.renderId)!);
-    }
+    placeAuthoredHubs(graph,next);
     return next;
   }
   for(const layer of layers){
@@ -151,7 +135,7 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
         visibleCaptions:JSON.stringify(requests.map(item=>item.renderId).sort()),crossings,overlaps,bodyHits,unresolvedNodes,unresolvedEdges:requests.length-placed.size,
         textBodyHits,nodeNodeOverlaps,nodeEdgeOverlaps,edgeEdgeOverlaps,lineNodeTextHits,lineEdgeTextHits,ambiguous};
     };
-    const before=calculateRenderPositions();if(!before)return original;
+    const before=calculateRenderPositions();
     const nearby=references.filter(reference=>Math.abs(layerOrder.get(reference.id)!-layerOrder.get(layer.id)!)<=1);
     const baseline=nearby.map(reference=>score(before,reference));
     const ownIndex=nearby.findIndex(reference=>reference.id===layer.id);if(ownIndex<0)continue;
@@ -167,7 +151,6 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       for(const [id,point] of changes)nodes.set(id,point);
       const next=calculateRenderPositions();
       for(const [id,point] of saved)nodes.set(id,point);
-      if(!next)return;
       const scores=nearby.map(reference=>score(next,reference));
       const candidate=scores[ownIndex]!,old=baseline[ownIndex]!;
       const rejected=scores.some((result,index)=>result.visible!==baseline[index]!.visible||result.visibleBranches!==baseline[index]!.visibleBranches||
@@ -218,7 +201,7 @@ export function refineAuthoredLayout(config:AuthoredDisplayConfig,graph:Authored
       }
       if(attempts>=72||layerAttempts>=24)break;
     }
-    if(best){for(const [id,point] of best.changes)nodes.set(id,point);changed=true;diagnostic?.report?.acceptedLayers.push(layer.id);const next=calculateRenderPositions()!;for(const [id,point] of next)render.set(id,point);}
+    if(best){for(const [id,point] of best.changes)nodes.set(id,point);changed=true;diagnostic?.report?.acceptedLayers.push(layer.id);const next=calculateRenderPositions();for(const [id,point] of next)render.set(id,point);}
     if(attempts>=72)break;
   }
   if(diagnostic?.report)diagnostic.report.attempts=attempts;
