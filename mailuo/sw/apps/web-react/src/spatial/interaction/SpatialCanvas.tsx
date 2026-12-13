@@ -1481,7 +1481,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     restoreCamera:handleRestoreCamera,
     openEditingView:()=>{
       const camera=rigRef.current,scene=adapterRef.current;
-      if(camera&&scene)openWorkspace(camera,scene,propsRef.current.focusLayerId,propsRef.current.selectedNodeRenderId);
+      if(!camera||!scene)return;
+      // Switching from the reader opens editor panels in the same commit.
+      // ResizeObserver still describes the previous, wider aperture here.
+      applyViewOffset();
+      openWorkspace(camera,scene,propsRef.current.focusLayerId,propsRef.current.selectedNodeRenderId);
     },
     fitMacro:handleFitMacro,
     enterDetail:handleEnterDetail,
@@ -1490,7 +1494,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     snapshot:handleSnapshot,
     screenAnchorForDisplay:handleScreenAnchorForDisplay,
     toggleReducedMotion:handleToggleReducedMotion,
-  }),[handleFocus,handleLocate,handleRestoreCamera,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSnapshot,handleScreenAnchorForDisplay,handleToggleReducedMotion]);
+  }),[applyViewOffset,handleFocus,handleLocate,handleRestoreCamera,handleFitMacro,handleEnterDetail,handleZoomTo,handleReturnToEntry,handleSnapshot,handleScreenAnchorForDisplay,handleToggleReducedMotion]);
 
   useEffect(()=>{
     propsRef.current.handleRef.current=handle;
