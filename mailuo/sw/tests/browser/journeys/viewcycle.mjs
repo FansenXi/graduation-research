@@ -83,6 +83,9 @@ export async function run({page,step,button,openProject,dir}){
     assert.ok(await add.isDisabled());
     for(const [role,name] of [sender,recipient]){
       const field=editor.getByRole('combobox',{name:new RegExp('^'+role+' · '+name)});
+      await field.waitFor();
+      assert.deepEqual(await field.locator('option').allTextContents(),['暂不显示','人物 · '+name],
+        role+'只能绑定人物图层内的'+name);
       await field.selectOption({label:'人物 · '+name});
     }
     assert.ok(await add.isEnabled());
