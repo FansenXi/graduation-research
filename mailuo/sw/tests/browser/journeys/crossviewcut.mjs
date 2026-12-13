@@ -46,6 +46,10 @@ export async function run({page,button,step,openProject,dir}){
     await button(name,layer(books)).click();
     await button('剪切此显示',panel).waitFor();
     before=await download('剪切前');
+    const destination=display(before,target);
+    const opening=destination.layers.find(l=>l.name===intro);
+    assert.equal(opening.mailuoLayoutMode,undefined);
+    assert.ok(destination.nodeDisplays.some(n=>n.layerId===opening.id&&n.fixed&&n.position));
   });
   await step('剪切书稿显示，保留原记录',async()=>{
     await button('剪切此显示',panel).click();
@@ -65,13 +69,15 @@ export async function run({page,button,step,openProject,dir}){
     assert.match(await paste.innerText(),/移动 1 个节点显示，影响 0 条关系显示和 0 个层间对应/);
     assert.ok(await button('确认粘贴',paste).isEnabled());
   });
-  await step('确认跨视图粘贴，核对手动排布适用的图层',async()=>{
+  await step('确认跨视图粘贴，开卷层已有手动点位，无需再次确认',async()=>{
+    const manual=page.getByRole('dialog',{name:'切换为手动排布'});
+    const pasted=page.getByRole('status').filter({hasText:'已粘贴'});
     await button('确认粘贴',paste).click();
-    await page.getByRole('dialog',{name:'切换为手动排布'}).getByText(intro,{exact:true}).waitFor();
-  });
-  await step('在开卷层点开迁入的书稿，下载检查第三视图和来源',async()=>{
-    await button('移动并转为手动排布').click();
+    await manual.or(pasted).first().waitFor(wait);
+    assert.equal(await manual.isVisible(),false,'开卷层已有手动点位，粘贴无需切换排布');
     await paste.waitFor({state:'hidden',timeout:60000});
+  });
+  await step('点开迁入的书稿，下载核对其余节点、图层排布和来源均未变',async()=>{
     await button('展开「'+intro+'」的内容').click();
     await button(name,layer(intro)).click();
     await panel.getByRole('heading',{name,exact:true}).waitFor();
@@ -84,11 +90,15 @@ export async function run({page,button,step,openProject,dir}){
     assert.equal(moved.length,1);
     assert.equal(moved[0].layerId,to.layers.find(l=>l.name===intro).id);
     assert.deepEqual(moved[0].position,{x:current.position.x+25,y:current.position.y});
+    assert.deepEqual(to.nodeDisplays.filter(n=>n.id!==moved[0].id),display(before,target).nodeDisplays);
     for(const key of ['records','relations','sources'])assert.deepEqual(after[key],before[key]);
     for(const v of before.views){
       const actual=after.views.find(item=>item.id===v.id);
       if(v.label!==origin&&v.label!==target)assert.deepEqual(actual,v);
-      else assert.deepEqual(actual.authoredDisplay.relationDisplays,v.authoredDisplay.relationDisplays);
+      else{
+        assert.deepEqual(actual.authoredDisplay.layers,v.authoredDisplay.layers);
+        assert.deepEqual(actual.authoredDisplay.relationDisplays,v.authoredDisplay.relationDisplays);
+      }
     }
   });
   await step('一次撤销，下载核对两个视图完整恢复',()=>history('撤销',before));

@@ -14,7 +14,10 @@ export async function run(context){
   const {workspace:original,manifest}=await decodeProject(bytes);
   const display=workspace=>workspace.views.find(view=>view.id===manifest.defaultViewId).authoredDisplay;
   const gravityId=original.records.find(record=>record.fields.name===gravity).id;
-  const movedId=display(original).nodeDisplays.find(node=>node.entityId===gravityId).id;
+  const gravityNode=display(original).nodeDisplays.find(node=>node.entityId===gravityId);
+  const movedId=gravityNode.id;
+  assert.ok(gravityNode.fixed&&gravityNode.position);
+  assert.equal(display(original).layers.find(layer=>layer.id===gravityNode.layerId).mailuoLayoutMode,undefined);
   const position=workspace=>display(workspace).nodeDisplays.find(node=>node.id===movedId).position;
   const files=page.getByRole('region',{name:'项目文件'});
   const guard=page.getByRole('dialog',{name:'未保存的修改'});
@@ -85,16 +88,17 @@ export async function run(context){
     await button('移动').click();
     await page.mouse.move(x,y);await page.mouse.down();
     await page.mouse.move(x+dx,y+dy,{steps:14});await page.mouse.up();
-    await button('移动并转为手动排布').waitFor();
+    const manual=page.getByRole('dialog',{name:'切换为手动排布'});
+    const success=page.getByText('已移动 1 个节点显示',{exact:true});
+    await manual.or(success).first().waitFor({timeout:25000});
+    assert.equal(await manual.isVisible(),false,'科学发现层已有手动点位，拖动无需切换排布');
   });
-  await step('确认把科学发现转为手动排布，核对拖动距离和相邻发现',async()=>{
-    await button('移动并转为手动排布').click();
-    await page.getByText('已移动 1 个节点显示',{exact:true}).first().waitFor({timeout:25000});
+  await step('拖动直接生效，核对引力位移和相邻发现的位置',async()=>{
     await heading(gravity).waitFor();
     moved=await measure('moved');
     checkDisplacements(before,moved,true);
   });
-  await step('切回选择，下载移动后的副本，核对另外 51 个显示及关联',async()=>{
+  await step('切回选择，下载核对另外 51 个显示、图层排布和关联未变',async()=>{
     await button('选择').click();
     saved=await download(edited);
     const old=display(original),current=display(saved);
@@ -102,6 +106,7 @@ export async function run(context){
     const others=config=>config.nodeDisplays.filter(node=>node.id!==movedId);
     assert.equal(others(current).length,51);
     assert.deepEqual(others(current),others(old));
+    assert.deepEqual(current.layers,old.layers);
     assert.deepEqual(current.transitions,old.transitions);
     assert.deepEqual(current.relationDisplays,old.relationDisplays);
     assert.deepEqual(saved.relations,original.relations);
