@@ -148,19 +148,42 @@ export function classifyWorkspaceOccurrence(workspace:Obj,path:readonly string[]
   const view=p[0]==='views'&&num(p[1])?list(workspace.views)[Number(p[1])]:undefined,viewId=typeof view?.id==='string'?view.id:undefined;
   if(view&&p.length>3&&p[2]==='authoredDisplay'&&(!obj(view.authoredDisplay)||view.authoredDisplay.format!=='mailuo-authored-display'||view.authoredDisplay.version!==1))return opaque;
   if(view&&p.length>3&&p[2]==='authoredStyles'&&(!obj(view.authoredStyles)||view.authoredStyles.format!=='mailuo-authored-styles'||view.authoredStyles.version!==1))return opaque;
-  // An exact declared field name is schema, not a reference; array primitives
-  // are values, while objects nested in arrays retain their opaque content.
-  if(one(p[0],['records','relations'])&&num(p[1])&&p[2]==='fields'&&p.length>=4){
-    const owner=list(workspace[p[0]!])[Number(p[1])],types=list(workspace.schema?.[p[0]==='records'?'recordTypes':'relationTypes']),type=types.find(x=>x?.id===owner?.typeId),field=list(type?.fields).find(x=>x?.id===p[3]);
+  // Interpret the fields on each semantic with its own schema. Do not
+  // propagate the primary relation's role names to the other semantics.
+  const declaredField=(owner:Obj,type:Obj,parts:string[]):IdentityOccurrence=>{
+    const field=list(type?.fields).find(x=>x?.id===parts[0]);
     if(field){
-      if(p.length===4){if(isKey)return value;if(field.dataType==='record-reference')return result('reference','record');if(field.dataType==='source-reference')return result('reference','source');
+      if(parts.length===1){if(isKey)return value;if(field.dataType==='record-reference')return result('reference','record');if(field.dataType==='source-reference')return result('reference','source');
         if(one(field.dataType,['string','text','enum']))return value;}
-      if(p.length===5&&(field.dataType==='quantity'&&one(p[4],['value','unit'])||field.dataType==='date-range'&&one(p[4],['start','end'])))return value;
-      if(p.length>4&&one(field.dataType,['array','source-reference-list'])){
-        let item=owner?.fields?.[p[3]!],arrayOnly=true;for(const part of p.slice(4)){if(!Array.isArray(item)||!num(part)){arrayOnly=false;break;}item=item[Number(part)];}
+      if(parts.length===2&&(field.dataType==='quantity'&&one(parts[1],['value','unit'])||field.dataType==='date-range'&&one(parts[1],['start','end'])))return value;
+      if(parts.length>1&&one(field.dataType,['array','source-reference-list'])){
+        let item=owner?.fields?.[parts[0]!],arrayOnly=true;for(const part of parts.slice(1)){if(!Array.isArray(item)||!num(part)){arrayOnly=false;break;}item=item[Number(part)];}
         if(arrayOnly&&!isKey&&(item===null||typeof item!=='object'))return field.dataType==='source-reference-list'?result('reference','source'):value;
       }
     }
+    return opaque;
+  };
+  if(one(p[0],['records','relations'])&&num(p[1])&&p[2]==='fields'&&p.length>=4){
+    const owner=list(workspace[p[0]!])[Number(p[1])],types=list(workspace.schema?.[p[0]==='records'?'recordTypes':'relationTypes']);
+    return declaredField(owner,types.find(x=>x?.id===owner?.typeId),p.slice(3));
+  }
+  if(p[0]==='relations'&&num(p[1])&&p[2]==='mailuoSemantics'&&p[3]==='items'&&num(p[4])){
+    const collection=list(workspace.relations)[Number(p[1])]?.mailuoSemantics;
+    if(!obj(collection)||collection.format!=='mailuo-relation-semantics'||collection.version!==1)return opaque;
+    const item=list(collection.items)[Number(p[4])];
+    if(!obj(item)||typeof item.id!=='string'||!item.id.trim()||typeof item.relationTypeId!=='string')return opaque;
+    const type=list(workspace.schema?.relationTypes).find(t=>t?.id===item.relationTypeId);
+    if(!type)return opaque;
+    if(p[5]==='roles'&&p[6]&&obj(type.roles)&&Object.hasOwn(type.roles,p[6])&&obj(item.roles)){
+      const ids=item.roles[p[6]];
+      if(!Array.isArray(ids)||!ids.every(id=>typeof id==='string'&&id.trim()))return opaque;
+      if(isKey&&p.length===7)return value;
+      if(!isKey&&p.length===8&&num(p[7]))return result('reference','record');
+    }
+    if(p[5]==='fields'&&p.length>=7&&obj(item.fields))return declaredField(item,type,p.slice(6));
+    if(!isKey&&p[5]==='sourceIds'&&Array.isArray(item.sourceIds)&&p.length===7&&num(p[6]))return result('reference','source');
+    if(!isKey&&p.length===6&&p[5]==='relationTypeId')return result('reference','relation-type');
+    return opaque;
   }
   if(p[0]==='records'&&num(p[1])&&p[2]==='mailuoFieldSources'&&p[3]==='fields'&&num(p[4])){
     const record=list(workspace.records)[Number(p[1])],type=list(workspace.schema?.recordTypes).find(x=>x?.id===record?.typeId);
