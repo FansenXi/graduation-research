@@ -116,14 +116,14 @@ async function probeBackground(page,step,frame,dir){
   await step('click-background',['click','点击同一处，不应误入下层',x,y,dot.id],()=>page.mouse.click(x,y));
 }
 
-await runReader(async({page,button,label,panel,frames,step,point,press,down,zoom,dir})=>{
+await runReader(async({page,button,label,panel,frames,step,marker,press,down,zoom,dir})=>{
   async function pair(key){
     await press('pyramid-'+key,pyramid,'从侧面核对同一选择');
     await press('resume-'+key,overhead,'恢复俯视继续下探');
   }
   await press('overhead',overhead,'从塔顶观察三项发现');
   await probeBackground(page,step,frames.overhead,dir);
-  await point('gravity',gravity);
+  await marker('gravity',gravity);
   await pair('gravity');
   await down('printing',printing);
   await pair('printing');
@@ -149,7 +149,7 @@ await runReader(async({page,button,label,panel,frames,step,point,press,down,zoom
   });
   assert.ok(await button('向下读').isDisabled(),'末层仍能向下');
   await pair('edition');
-  await point('other-book',otherBook);
+  await marker('other-book',otherBook);
   await press('back-halley','返回上一视点','返回滚动前的哈雷');
   await down('edition-again',edition);
   await press('up-halley','向上读','沿初版的相邻路线回到哈雷');
@@ -157,9 +157,9 @@ await runReader(async({page,button,label,panel,frames,step,point,press,down,zoom
   // Select a different topic from the full pyramid, preserve this selection
   // when moving overhead and use the real inspector to choose a second route.
   await press('overview-halley',pyramid,'回到四层总览');
-  await point('pyramid-white',white);
+  await marker('pyramid-white',white);
   await press('white',overhead,'从白光进入俯视');
-  await point('prism',prism);
+  await marker('prism',prism);
   await down('newton',newton);
   await step('hover-next',['hover','预看下一步','向下读'],()=>button('向下读').hover());
   await press('details','详情','查看牛顿的其他去向');

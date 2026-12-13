@@ -52,7 +52,7 @@ function startTrace(id){
   return ()=>{cancelAnimationFrame(request);return samples;};
 }
 
-await runReader(async({page,button,label,frames,step,point,press,down,zoom,dir})=>{
+await runReader(async({page,button,label,frames,step,marker,press,down,zoom,dir})=>{
   const markers={},motion={};
   async function record(key,action,subject,next){
     const trace=key==='top'?null:await page.evaluateHandle(startTrace,moon);
@@ -80,7 +80,7 @@ await runReader(async({page,button,label,frames,step,point,press,down,zoom,dir})
     }
   }
   await record('top',()=>press('top','俯视','切换到俯视'));
-  await record('gravity',()=>point('gravity',gravity),gravity,printing);
+  await record('gravity',()=>marker('gravity',gravity),gravity,printing);
   const g=frames.gravity.points.find(p=>p.selected);
   await record('part',()=>zoom('part','向里滚两格停读',g.x,g.y),gravity,printing);
   await record('printing',()=>down('printing',printing),printing,halley);

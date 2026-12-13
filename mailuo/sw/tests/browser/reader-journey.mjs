@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
 import {createProjectServer} from '../../tools/local-project-server.mjs';
 
-const sizes={wide:{width:1440,height:900},narrow:{width:1024,height:768}};
+const sizes={wide:{width:1440,height:900},narrow:{width:1024,height:768},original:{width:1280,height:800}};
 const sw=fileURLToPath(new URL('../../',import.meta.url));
 const site=process.env.MAILUO_SERVICE_SITE||join(sw,'apps/web-react/dist');
 const source=resolve(sw,'../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj');
@@ -116,6 +116,14 @@ async function openReader(page,url,file,dir,log){
       else await page.mouse.click(x,y);
     });
   }
+  // A marker chooses a subject without opening the text or resizing the canvas.
+  // Locate it from the visible title in the last saved projection.
+  async function marker(key,name){
+    const point=Object.values(frames).at(-1).points.find(p=>p.name===name&&p.title&&p.inside);
+    assert.ok(point,'找不到画面上带标题的标记 '+name);
+    await step(key,['click','点标记 '+name,point.x,point.y],()=>page.mouse.click(point.x,point.y));
+    assert.equal(await button('详情').getAttribute('aria-expanded'),'false',key+' 标记点选不应挤压画布');
+  }
   const press=(key,title,why)=>step(key,['button',why,title],()=>button(title).click());
   const down=(key,to)=>press(key,'向下读','向下读到'+to);
   async function zoom(key,why,x,y){
@@ -138,14 +146,14 @@ async function openReader(page,url,file,dir,log){
   });
   assert.equal(await button('详情').getAttribute('aria-expanded'),'false');
   assert.equal(await button('层级').getAttribute('aria-expanded'),'false');
-  return {page,button,label,panel,frames,step,point,press,down,zoom,dir};
+  return {page,button,label,panel,frames,step,point,marker,press,down,zoom,dir};
 }
 
-async function explore({page,button,label,panel,frames,step,point,press,down,zoom}){
+async function explore({page,button,label,panel,frames,step,point,marker,press,down,zoom}){
   const view=frames.overview.canvas;
   await zoom('overview-zoom','在底层书稿附近放大两格',view.left+view.width*.53,view.top+view.height*.74);
   await press('overview-fit','适配视图','恢复全景');
-  await point('gravity',gravity);
+  await marker('gravity',gravity);
   await down('printing',printing);
   await down('halley',halley);
   await down('edition',edition);
@@ -162,14 +170,14 @@ async function explore({page,button,label,panel,frames,step,point,press,down,zoo
     ()=>page.mouse.click(adjacent.x,adjacent.y));
   await press('back-halley','返回上一视点','换书后返回人物层');
 
-  await point('white',white);
+  await marker('white',white);
   await down('prism',prism);
   await down('newton',newton);
   await step('hover-step',['hover','悬停向下读，辨认默认去向','向下读'],()=>button('向下读').hover());
   await down('errata',errata);
   await press('back-newton','返回上一视点','回到牛顿，找另一份光学材料');
   await point('hover-optics',optics,true);
-  await point('optics',optics);
+  await marker('optics',optics);
   const book=frames.optics.points.find(p=>p.selected&&p.title&&p.inside);
   assert.equal(book?.name,optics);
   await zoom('zoom-2','对着光学书信放大两格',book.x,book.y);
@@ -184,16 +192,16 @@ async function explore({page,button,label,panel,frames,step,point,press,down,zoo
   await panel.waitFor({state:'hidden'});
   await press('fit','适配视图','恢复书信所在的四层空间');
 
-  await point('comet',comet);
+  await marker('comet',comet);
   await down('sighting',sighting);
-  await point('observer',observer);
+  await marker('observer',observer);
   await press('details','详情','查看实际观测者的记录');
   await panel.getByRole('heading',{name:observer,exact:true}).waitFor();
   await press('close-details','详情','收起观测者记录');
   await panel.waitFor({state:'hidden'});
 
-  await point('gravity-again',gravity);
-  await point('newton-gravity',newton);
+  await marker('gravity-again',gravity);
+  await marker('newton-gravity',newton);
   const x=Math.round(view.left+view.width*.8),y=Math.round(view.top+view.height*.62);
   await step('orbit',['drag','在空隙向右下方转动视角',x,y,x+130,y+53,'right'],async()=>{
     await page.mouse.move(x,y);
@@ -299,9 +307,9 @@ async function run(output,size,journey){
 
 export async function runReader(journey){
   const [output,only]=process.argv.slice(2);
-  if(!output||(only&&!Object.hasOwn(sizes,only)))throw Error('Specify an evidence directory and optionally wide or narrow');
+  if(!output||(only&&!Object.hasOwn(sizes,only)))throw Error('Specify an evidence directory and optionally wide, narrow or original');
   await mkdir(resolve(output),{recursive:true});
-  for(const size of only?[only]:Object.keys(sizes)){
+  for(const size of only?[only]:['wide','narrow']){
     try{await run(output,size,journey);console.log('PASS',size);}
     catch(err){console.error(size,err);process.exitCode=1;}
   }
