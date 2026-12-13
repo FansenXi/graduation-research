@@ -63,9 +63,8 @@ export function ReadingConnection({route,originId,origin,destination,snapshot,ty
     <button type="button" className="reading-connection__back" aria-label="返回记录" aria-description={origin} title={origin} onClick={onBack}>
       <span aria-hidden="true">←</span><span>{origin}</span>
     </button>
-    <button type="button" className="reading-connection__target" aria-label={`前往 ${route.layer.name} · ${destination}`}
-      aria-description={route.direction==='enter'?'深入':'上溯'} onClick={onTravel}>
-      <span><span aria-hidden="true">{route.direction==='enter'?'↓':'↑'}</span> {route.layer.name}</span>
+    <button type="button" className="reading-connection__target" aria-label={`前往 ${route.layer.name} · ${destination}`} onClick={onTravel}>
+      <span>{route.layer.name}</span>
       <strong>{destination}</strong>
       <span aria-hidden="true">›</span>
     </button>

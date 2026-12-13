@@ -28,12 +28,10 @@
 .record-excerpt > div { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; }
 .record-excerpt > button { margin-top:2px; padding-inline:0; border:0; }
 .record-reading .record-destinations { display:grid; min-width:0; gap:11px; }
-.record-destinations__layer + .record-destinations__layer { margin-top:11px; }
 .record-destinations__label {
-  display:flex; align-items:baseline; gap:7px; margin-bottom:2px; padding-top:8px;
+  margin-bottom:2px; padding-top:8px;
   border-top:1px solid var(--ml-line); font-weight:500; font-size:11px; color:var(--ml-text-muted);
 }
-.record-destinations__label span { color:var(--ml-accent); font-size:14px; line-height:1; }
 .record-reading .record-destinations button {
   display:flex; align-items:center; justify-content:space-between; gap:6px; text-align:left;
   width:100%; min-height:28px; padding:4px 4px 4px 6px; text-wrap:pretty;

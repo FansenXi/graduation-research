@@ -19,8 +19,10 @@ export async function run({page,step,button,openProject}){
     if(!(date>0&&date<intro&&intro<links&&links<240))issues.push('日期、正文、去向的阅读顺序或可见范围异常');
     assert.equal(await routes.getByRole('button',{name:/^前往 /}).count(),9);
     assert.equal(await button('查看关联',routes).count(),9);
-    assert.equal(await routes.getByRole('group',{name:'深入'}).getByRole('button',{name:/^前往 /}).count(),4);
-    assert.equal(await routes.getByRole('group',{name:'上溯'}).getByRole('button',{name:/^前往 /}).count(),5);
+    const toward=layer=>routes.getByRole('group',{name:layer,exact:true}).getByRole('button',{name:/^前往 /}).count();
+    assert.equal(await toward('著作、书信与手稿'),4);
+    assert.equal(await toward('科学发现')+await toward('小事件'),5);
+    assert.doesNotMatch(await routes.innerText(),/[↑↓]/);
     for(const layer of ['著作、书信与手稿','科学发现','小事件']){
       if((await routes.innerText()).split(layer).length!==2)issues.push('图层重复出现或缺少 '+layer);
     }
@@ -63,7 +65,7 @@ export async function run({page,step,button,openProject}){
     await button('前往 小事件 · 1705 年预言彗星回归',routes).click();
     await heading('1705 年预言彗星回归').waitFor();
     await page.waitForTimeout(1200);
-    await button('返回上一视点').waitFor();
+    assert.ok(await button('向上读').isEnabled());
   });
   assert.deepEqual(issues,[]);
 }
