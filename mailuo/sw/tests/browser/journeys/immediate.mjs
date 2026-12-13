@@ -8,52 +8,34 @@ import {join} from 'node:path';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {names,workshop} from '../authoring/plan.mjs';
-import {download,measure,settle,config} from '../authoring/files.mjs';
-
-export const pendingSelector='.pending-node[data-state="saving"]';
-
-export async function setup(ctx){
-  const {button,page,dir,openProject,step}=ctx;
-  page.setDefaultTimeout(60000);
-  const source=new URL('../../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
-  const bytes=await readFile(source),copy=join(dir,'建点练习.mlproj');
-  await writeFile(copy,bytes,{flag:'wx'});
-  await openProject(copy);
-  await step('新建模拟校勘图层，选择手动布局',async()=>{
-    await button('新建图层').click();
-    await page.getByRole('textbox',{name:'新图层名称',exact:true}).fill(workshop);
-    await page.getByLabel('默认为节点自动选择最优位置').uncheck();
-    await button('添加图层').click();
-    await page.getByRole('combobox',{name:'正在编辑的图层'}).locator('option:checked').filter({hasText:workshop}).waitFor({state:'attached'});
-    await button('关闭编辑面板').click();await settle(page);
-  });
-  await step('隐藏科学发现，进入画布建点模式',async()=>{
-    await button('隐藏「科学发现」').click();await button('画布建点').click();await settle(page);
-  });
-  const canvas=page.locator('.spatial-canvas-host canvas:visible').first();
-  const input=page.getByRole('textbox',{name:'节点名称'});
-  const submit=button('创建',page.getByRole('form',{name:'新建节点'}));
-  async function place(i,name){
-    const box=await canvas.boundingBox();
-    const x=box.x+box.width*(.12+.152*i),y=box.y+box.height*.26;
-    await page.mouse.click(x,y);
-    await input.fill(name);
-    return {x,y};
-  }
-  return {source,copy,bytes,submit,input,place};
-}
+import {download,measure,config} from '../authoring/files.mjs';
+import {pendingSelector,setup} from '../authoring/queued-nodes.mjs';
 
 // Arm before Playwright acts. All timestamps below come from the page's
 // monotonic clock, independent of polling latency in the Node process.
-function arm(button,{name,count,pendingSelector}){
+function arm(button,{name,count,pendingSelector,point}){
   button.addEventListener('click',event=>{
     const start=performance.now();
-    const sample={name,dispatchMs:start-event.timeStamp};
+    const sample={name,dispatchMs:start-event.timeStamp,unlabelledFrames:0,blankFrames:0,blankMs:0};
     const visible=el=>el?.getClientRects().length&&el.checkVisibility({opacityProperty:true,visibilityProperty:true});
+    // Check projected geometry only in the handoff gap. The dot may already
+    // be present at the user's click, even if its DOM title is still absent.
+    function nodeAtClick(){
+      const canvas=[...document.querySelectorAll('.spatial-canvas-host canvas')].find(visible);
+      const {left,top}=canvas.getBoundingClientRect();
+      return window.__spatialDebug.diagnose().nodes.some(({frame,screen})=>
+        frame.visible&&screen.inFront&&Math.hypot(point.x-left-screen.x,point.y-top-screen.y)<2);
+    }
+    let blankSince;
     const capture=()=>{
       const elapsed=performance.now()-start;
+      if(blankSince!==undefined){
+        sample.blankMs+=elapsed-blankSince;
+        blankSince=undefined;
+      }
       const pending=document.querySelector(pendingSelector);
-      if(sample.pendingMs===undefined&&visible(pending)&&pending.textContent.includes(name)){
+      const markerVisible=visible(pending)&&pending.textContent.includes(name);
+      if(sample.pendingMs===undefined&&markerVisible){
         const rect=pending.getBoundingClientRect();
         sample.pendingBounds={x:rect.x,y:rect.y,width:rect.width,height:rect.height};
         sample.pendingMs=elapsed;
@@ -62,6 +44,16 @@ function arm(button,{name,count,pendingSelector}){
         const label=[...document.querySelectorAll('.spatial-label[data-visible="true"] .spatial-label-text')]
           .find(el=>el.textContent===name&&visible(el));
         if(label)sample.labelMs=elapsed;
+      }
+      if(sample.pendingMs!==undefined&&!markerVisible){
+        sample.pendingRemovedMs??=elapsed;
+        if(sample.labelMs===undefined){
+          sample.unlabelledFrames++;
+          if(!nodeAtClick()){
+            blankSince=elapsed;
+            sample.blankFrames++;
+          }
+        }
       }
       if(sample.countMs===undefined&&document.querySelector('.canvas-status-count')?.textContent.trim()===count+' 个可见节点')
         sample.countMs=elapsed;
@@ -101,7 +93,7 @@ export async function run(ctx){
   for(const [i,name] of labels.entries()){
     await step('创建 '+name+'，核对显示与服务提交',async()=>{
       const point=await place(i,name);
-      await submit.evaluate(arm,{name,count:i+1,pendingSelector});
+      await submit.evaluate(arm,{name,count:i+1,pendingSelector,point});
       await submit.click();
       await input.waitFor({state:'hidden'});
       await page.waitForFunction(()=>window.__immediateMeasurement);
@@ -110,8 +102,14 @@ export async function run(ctx){
       await save();
       assert.ok(!sample.timeout,'节点、计数或表单未完成更新');
       assert.equal(sample.name,name);
+      if(process.env.MAILUO_REQUIRE_PENDING==='1'){
+        assert.ok(sample.pendingMs<sample.commitResponseMs,'服务确认前应先显示带名称的待提交节点');
+        const b=sample.pendingBounds;
+        assert.ok(Math.hypot(point.x-b.x-b.width/2,point.y-b.y-b.height/2)<2);
+      }
       assert.equal(sample.requests.filter(req=>req.operation==='commit-canvas-node'&&req.status===200).length,1);
-      console.log(name,sample.firstFrameMs,sample.commitResponseMs,sample.labelMs,sample.countMs);
+      console.log(name,sample.firstFrameMs,sample.commitResponseMs,sample.labelMs,sample.countMs,
+        {unlabelled:sample.unlabelledFrames,blank:sample.blankFrames,blankMs:sample.blankMs});
     });
   }
   report.after=await memory(cdp,true);
