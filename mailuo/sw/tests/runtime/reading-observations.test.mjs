@@ -113,7 +113,7 @@ test('Expanded evidence shows explanations before one bibliography, preserving e
 test('the comparison picker ranks directly linked peers before other layers and searches every record once',()=>{
   const {config,snapshot}=fixture(),records=observedRecords(snapshot,config);
   const links=neighbors(snapshot,records,'edition');
-  const choices=query=>comparisonChoices(records,'edition','works',links,id=>id,query);
+  const choices=query=>comparisonChoices(records,'edition','works',links,id=>id,query,'date');
   const list=choices('');
   assert.deepEqual(list.map(c=>c.id),['author','editor','proposal','letter','printer']);
   assert.equal(list[0].display.id,'w-author');
@@ -121,4 +121,20 @@ test('the comparison picker ranks directly linked peers before other layers and 
   assert.deepEqual(choices('  PRI ').map(c=>c.id),['printer']);
   assert.deepEqual(choices('edition'),[]);
   assert.deepEqual(choices('unplaced'),[]);
+});
+
+test('comparison matches a letter by its configured date without repeating dates in titles',()=>{
+  const {config,snapshot}=fixture();
+  snapshot.records.get('letter').fields={sent:'1686-10-18',date:'1999'};
+  snapshot.records.get('author').fields={sent:{start:'1642',end:'1727'}};
+  snapshot.records.get('proposal').fields={sent:'1686/7-02-13'};
+  const records=observedRecords(snapshot,config);
+  const choices=query=>comparisonChoices(records,'edition','works',neighbors(snapshot,records,'edition'),
+    id=>id==='proposal'?'1686/7 年的提议':id,query,'sent').map(({id,matchedDate})=>[id,matchedDate]);
+  assert.deepEqual(choices('1686-10-18'),[['letter','1686-10-18']]);
+  assert.deepEqual(choices('1999'),[]);
+  assert.deepEqual(choices('1727'),[['author','1642 – 1727']]);
+  assert.deepEqual(choices('1686/7'),[['proposal','']]);
+  assert.deepEqual(choices('02-13'),[['proposal','1686/7-02-13']]);
+  assert.ok(choices('').every(([,date])=>!date));
 });

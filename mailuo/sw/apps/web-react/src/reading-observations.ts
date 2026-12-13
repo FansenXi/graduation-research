@@ -98,15 +98,20 @@ export function observationSources(contexts:readonly Context[],citations:Iterabl
 /** A comparison is between records. Use a concrete display only to locate
  * the candidate in the picture, preferring one beside the current record. */
 export function comparisonChoices(records:ReadonlyMap<string,Observation>,anchor:string,
-    layerId:string|undefined,links:Neighbors,recordName:(id:string)=>string,query:string){
+    layerId:string|undefined,links:Neighbors,recordName:(id:string)=>string,query:string,dateField:string){
   const needle=query.trim().toLocaleLowerCase();
   const choices=[];
-  for(const [id,{displays}] of records){
+  for(const [id,{displays,record}] of records){
     if(id===anchor||!displays.length)continue;
     const name=recordName(id);
-    if(needle&&!name.toLocaleLowerCase().includes(needle))continue;
+    // Only add a date to the result if it explains a match outside the title.
+    let matchedDate='';
+    if(needle&&!name.toLocaleLowerCase().includes(needle)){
+      matchedDate=recordedDate(record.fields[dateField]).label;
+      if(!matchedDate.toLocaleLowerCase().includes(needle))continue;
+    }
     const local=displays.find(d=>d.layerId===layerId);
-    choices.push({id,name,display:local??displays[0],direct:links.has(id),local:!!local});
+    choices.push({id,name,matchedDate,display:local??displays[0],direct:links.has(id),local:!!local});
   }
   return choices.sort((a,b)=>Number(b.direct)-Number(a.direct)||Number(b.local)-Number(a.local));
 }

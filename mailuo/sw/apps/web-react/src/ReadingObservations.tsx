@@ -184,7 +184,7 @@ function ObservationView(p:Props){
       </div>}
     </div>
     {mode==='compare'&&!other&&<ComparisonPicker records={records} anchor={record.id} layerId={p.layerId}
-      links={left} recordName={recordName} layerName={id=>config.layers.find(layer=>layer.id===id)?.name??''}
+      links={left} dateField={p.dateField} recordName={recordName} layerName={id=>config.layers.find(layer=>layer.id===id)?.name??''}
       highlight={p.onHighlight} choose={p.onCompare}/>}
     {mode==='compare'&&other&&<div className="ob-content" key={other}>
       <Group title="直接关联" count={comparison.direct.length} expanded={comparison.direct.length<=2}>
