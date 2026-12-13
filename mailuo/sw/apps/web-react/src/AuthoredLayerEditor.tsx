@@ -230,7 +230,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   async function addRelation(){
     if(!layer||!relation)return;
     const branches:AuthoredRelationBranch[]=participants.flatMap(({role,id,key})=>{
-      const display=draft.nodeDisplays.find(item=>item.id===bindings[key]&&item.entityId===id);
+      const display=layerNodes.find(item=>item.id===bindings[key]&&item.entityId===id);
       return display?[{id:newId('branch'),role,participantId:id,nodeDisplayId:display.id}]:[];
     });
     if(!branches.length){setError('请为要显示的角色选择已有节点');return;}
@@ -424,7 +424,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                 setBindings(previous=>({...previous,[key]:value}));
               }}>
                 <option value="">暂不显示</option>
-                {draft.nodeDisplays.filter(item=>item.entityId===id).map(item=><option key={item.id} value={item.id}>
+                {layerNodes.filter(item=>item.entityId===id).map(item=><option key={item.id} value={item.id}>
                   {draft.layers.find(other=>other.id===item.layerId)?.name??item.layerId} · {nodeLabel(item)}
                 </option>)}
               </select>

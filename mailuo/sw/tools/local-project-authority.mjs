@@ -48,8 +48,8 @@ function bindLayerRelation(config,display,relation){
   for(const branch of display.branches){
     const binding=branch.semanticId===undefined?relation:relation.mailuoSemantics?.items.find(item=>item.id===branch.semanticId);
     if(!binding||!Object.hasOwn(binding.roles,branch.role)||!binding.roles[branch.role].includes(branch.participantId)||
-      !config.nodeDisplays.some(n=>n.id===branch.nodeDisplayId&&n.entityId===branch.participantId))
-      throw Error('关系角色与所选节点不匹配，请重新选择。');
+      !config.nodeDisplays.some(n=>n.id===branch.nodeDisplayId&&n.entityId===branch.participantId&&n.layerId===display.layerId))
+      throw Error('请为每个关系角色选择同一图层内匹配的节点。');
   }
   if(relationEndpointUniquenessKey(relation)?.startsWith('["binary"')){
     const ends=d=>[...new Set(d.branches.map(b=>b.nodeDisplayId))].sort();
