@@ -8,6 +8,7 @@ import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchC
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {viewCollectionCommands} from './registry.js';
 import {sameValue as same} from './value-equality.js';
+import {validateWorkspaceJson} from './workspace-validation.js';
 import {schemaTypeRemovalCommand} from './registry.js';
 import {relationDisplayRemoveCommand,relationDeleteWithDisplaysCommand,recordFusionCommand,recordSeparationCommand,contextVersionRestoreCommand} from './registry.js';
 export {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
@@ -22,7 +23,7 @@ export {prepareRelationDraft,type DraftValue,type RelationDraftDifference,type R
 export {preserveWorkspaceEdits} from './preserve-workspace.js';
 export type {HistoryAction,WorkspaceSession,HistoryRequest,PreparedHistoryAction,HistoryCommitResult,WorkspaceHistoryCheckpoint,WorkspaceHistoryCheckpointReader,WorkspaceHistoryInspection,WorkspaceHistoryStore,WorkspaceHistoryApi} from './history-contract.js';
 export {createWorkspaceHistoryApi,createInMemoryWorkspaceHistoryStore,digestHistoryRequest,digestHistoryCheckpoint,diagnoseCheckpointCitationResources,inspectWorkspaceHistorySession,verifyWorkspaceHistoryTransition} from './workspace-history.js';
-export {prepareVersionedWorkspaceBatch} from './versioned-batch.js';
+import {prepareVersionedBatch,type VersionedWorkspaceBatchResult} from './versioned-batch.js';
 export {previewRecordFusion,publicRecordFusionPreview,prepareRecordSeparation} from './record-fusion.js';
 export {previewContextVersionRestore} from './fusion-context.js';
 export type {RestoreContextVersionOperation,ContextRemap,ContextRestoreMappingGroup} from './fusion-context.js';
@@ -677,11 +678,20 @@ export async function updatePendingRelationV3(base:unknown,operation:PendingRela
     before:structuredClone(decoded.raw) as unknown as Record<string,unknown>,after:structuredClone(prepared.workspace)};
   return {...prepared,history};
 }
+/** Both entry points give the same transaction code its own freshly decoded editor. */
+export function prepareVersionedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean}={}):Promise<VersionedWorkspaceBatchResult>{
+  return prepareVersionedBatch(workspace,operations,options,prepareDecodedWorkspaceBatchV3);
+}
+
 /** Validate and dispatch one V3 workspace transaction without downgrading its graph. */
 export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{preview?:boolean}={}):Promise<PreparedWorkspace>{
   assertPreservableJson(base);assertPreservableJson(raw,'operations');
   const decoded=await decodeWorkspaceV3(JSON.stringify(base));
   if(!same(base,decoded.raw))throw Error('V3 workspace contains non-JSON values');
+  return prepareDecodedWorkspaceBatchV3(decoded,raw,options);
+}
+async function prepareDecodedWorkspaceBatchV3(decoded:Awaited<ReturnType<typeof decodeWorkspaceV3>>,raw:unknown,
+  options:{preview?:boolean}):Promise<PreparedWorkspace>{
   if(!Array.isArray(raw)||!raw.length)throw Error('operations must be a nonempty array');
   const special=raw.some(item=>item&&typeof item==='object'&&!Array.isArray(item)&&
     (item.type==='record.delete-linked'||item.type==='record.delete-linked.batch'||item.type==='relation.pending.update'));
@@ -730,7 +740,7 @@ export async function prepareWorkspaceBatchV3(base:unknown,raw:unknown,options:{
     const relationIds=new Set(raw.flatMap(item=>item&&typeof item==='object'&&!Array.isArray(item)&&item.type==='relation.upsert'&&
       item.value&&typeof item.value==='object'&&typeof item.value.id==='string'?[item.value.id as string]:[]));
     if(relationIds.size)assertNoNewInvalidRelationBranches(decoded.raw,prepared.workspace,relationIds);
-    await decodeWorkspaceV3(JSON.stringify(prepared.workspace));
+    await validateWorkspaceJson(JSON.stringify(prepared.workspace),'0.5.3');
   }
   return prepared;
 }

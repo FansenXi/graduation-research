@@ -61,3 +61,30 @@ test('the versioned dispatch can be bundled for the browser without node builtin
   await build({entryPoints:[fileURLToPath(new URL('../../packages/workspace-commands/src/versioned-batch.ts',import.meta.url))],
     bundle:true,platform:'browser',format:'esm',write:false,logLevel:'silent'});
 });
+
+test('V3 batch validation keeps post-edit metadata and isolates repeated preparations',async()=>{
+  const raw=await migrateWorkspaceV2ToV3(v2()),original=structuredClone(raw);
+  const operations=[
+    {type:'record.upsert',expectedRevision:0,value:{id:'person:a',typeId:'fixture.person',schemaVersion:1,fields:{name:'甲修订'}}},
+    {type:'view.edit',viewId:'view:layers',operations:[{type:'position.set',id:'person:a',x:31,y:42}]},
+    {type:'project.preference.schema-drop-reminder',disabled:true},
+  ];
+  const first=await commands.prepareVersionedWorkspaceBatch(raw,operations);
+  const earlier=structuredClone(first.workspace);
+  first.workspace.records[0].fields.name='调用方修改';
+  first.workspace.views[0].positions['person:a'].vendor.keep='调用方修改';
+  const result=await cliBatch(raw,operations);
+  assert.deepEqual(result.workspace,earlier);
+  assert.equal(result.workspace.records[0].fields.name,'甲修订');
+  assert.deepEqual(result.workspace.views[0].positions['person:a'],{x:31,y:42,vendor:{keep:'位置扩展'}});
+  assert.equal(result.workspace.mailuoEditorPreferences.schemaDropReminderDisabled,true);
+  await decodeWorkspaceV3(JSON.stringify(result.workspace));
+  assert.deepEqual(raw,original);
+
+  const hidden=structuredClone(raw);
+  Object.defineProperty(hidden.records[0],'secret',{value:'hidden'});
+  await assert.rejects(cliBatch(hidden,operations),/JSON data property/);
+  const invalid=structuredClone(raw);
+  invalid.records[1].typeId='invalid-type';
+  await assert.rejects(cliBatch(invalid,operations));
+});

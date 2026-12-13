@@ -1,4 +1,5 @@
-import {decodeWorkspaceVersioned,importWorkspaceJson,parseExactJson} from '../../package-io/src/index.js';
+import {parseExactJson} from '../../package-io/src/index.js';
+import {digest,validateWorkspaceJson} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
 import {commitWorkspaceSelectionCopy,restoreWorkspaceSelectionCopy,type CitationPreservingCopyPlan,type CitationPreservingCopyHistory,
   type VersionedCopyWorkspace} from './copy-citation-transaction.js';
@@ -51,10 +52,6 @@ function canonical(value:unknown):string{
   if(object(value))return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
   return JSON.stringify(value);
 }
-async function digest(value:string):Promise<string>{
-  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
-  return [...new Uint8Array(bytes)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
-}
 /** Bind the checkpoint's exact JSON content to its owning session and opaque identity. */
 export async function digestHistoryCheckpoint(workspaceId:string,checkpointId:string,workspace:unknown):Promise<string>{
   if(!nonempty(workspaceId)||!nonempty(checkpointId))throw Error('invalid checkpoint identity');
@@ -77,19 +74,8 @@ async function normalizeCurrentImport(state:State):Promise<string>{
   delete saved.activeGroupOwner;
   return serialize(saved);
 }
-// Only the decoder's success depends solely on the exact workspace JSON.
-// Keep no workspace data here. Receipt checks, edit replay and checkpoint
-// reads always run in their original authority context.
-const validatedWorkspaces=new Set<string>();
-const maxValidatedWorkspaces=256;
-async function validateWorkspace(workspace:unknown,text=requireJsonValue(workspace)):Promise<void>{
-  const legacy=object(workspace)&&workspace.format==='mailuo-workspace'&&workspace.formatVersion==='0.5.1';
-  const key=await digest(text);
-  if(validatedWorkspaces.has(key))return;
-  if(legacy)importWorkspaceJson(text,'local.workspace');
-  else await decodeWorkspaceVersioned(text);
-  validatedWorkspaces.add(key);
-  if(validatedWorkspaces.size>maxValidatedWorkspaces)validatedWorkspaces.delete(validatedWorkspaces.values().next().value!);
+function validateWorkspace(workspace:unknown,text=requireJsonValue(workspace)):Promise<void>{
+  return validateWorkspaceJson(text,object(workspace)&&workspace.format==='mailuo-workspace'?workspace.formatVersion:undefined);
 }
 /** Diagnose retained citation resources without rewriting or rejecting an accepted project. */
 export function diagnoseCheckpointCitationResources(workspace:unknown):{kind:'citation-resources';message:string}[]{
