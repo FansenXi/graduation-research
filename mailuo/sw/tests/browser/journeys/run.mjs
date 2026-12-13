@@ -28,7 +28,7 @@ try{
   data.browser=browser.version();
   const page=await browser.newPage({viewport:{width,height},locale:'zh-CN'});
   page.on('pageerror',e=>data.errors.push(e.message));
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(Number(process.env.MAILUO_ACTION_TIMEOUT_MS||10000));
   const button=(label,host=page)=>host.getByRole('button',{name:label,exact:true});
   const save=()=>writeFile(join(dir,'steps.json'),JSON.stringify(data,null,2));
   async function step(action,fn=async()=>{}){

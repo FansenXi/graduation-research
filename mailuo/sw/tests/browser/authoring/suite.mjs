@@ -1,0 +1,75 @@
+// node tests/browser/authoring/suite.mjs <new evidence directory> [all|press|newton|edit|data]
+// Each step starts at Home on a new loopback server. Inputs crossing a process
+// boundary are always real .mlproj downloads, never generated workspace JSON.
+import {spawn,execFileSync} from 'node:child_process';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {join,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
+
+const runner=fileURLToPath(new URL('../journeys/run.mjs',import.meta.url));
+const scenarios=[];
+function add(group,key,journey=key,{width=1440,after,file,env}={}){
+  scenarios.push({group,key,journey,width,after,file,env});
+}
+function link(group,key,after,edges){
+  add(group,key,'bindery',{after,file:edges==='cross'?'edges':'nodes',env:{AUTHOR_EDGES:edges}});
+}
+add('press','press','workshop');
+link('press','strands','press','strands');
+link('press','cross','strands','cross');
+add('press','proofs','proofs',{after:'cross',file:'edges'});
+link('press','checks','proofs','checks');
+add('press','routes','bookroutes',{after:'checks',file:'edges'});
+for(const width of [1440,1024])add('press','read'+width,'readproofs',{after:'routes',file:'模拟校勘',width});
+add('newton','six','workshop',{env:{AUTHOR_BASE:'newton'}});
+link('newton','newtonLinks','six','newton');
+for(const name of ['existingrecord','study','studycontext','pyramidedit'])add('newton',name);
+for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','removal','viewcycle','endpointmove','clipboardcycle'])add('edit',name);
+add('edit','styles','styleroundtrip',{env:{MAILUO_RAPID_STYLE:'1'}});
+for(const name of ['snapshots','fusioncycle','importdata'])add('data',name);
+
+const [, ,output,group='all']=process.argv;
+const queue=scenarios.filter(s=>group==='all'||s.group===group);
+if(!output||!queue.length)throw Error('Specify a new evidence directory and all, press, newton, edit or data');
+const root=resolve(output);
+await mkdir(root);
+const status={group,scenarios:[]};
+try{status.commit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();}catch{/* Export without Git. */}
+const save=()=>writeFile(join(root,'suite.json'),JSON.stringify(status,null,2));
+const sha=async file=>createHash('sha256').update(await readFile(file)).digest('hex');
+for(const task of queue){
+  const {key,journey,width,after,file}=task;
+  const target=join(root,key),dir=join(target,journey+'-'+width);
+  const result={key,journey,width,after,outcome:'running'};
+  status.scenarios.push(result);
+  const env={...process.env,MAILUO_ACTION_TIMEOUT_MS:process.env.MAILUO_ACTION_TIMEOUT_MS||'60000'};
+  for(const k of ['AUTHOR_BASE','AUTHOR_EDGES','AUTHOR_INPUT','MAILUO_RAPID_STYLE'])delete env[k];
+  Object.assign(env,task.env);
+  if(after){
+    const prior=status.scenarios.find(s=>s.key===after);
+    if(prior?.outcome!=='passed'){
+      result.outcome='blocked';await save();continue;
+    }
+    const input=join(root,prior.key,prior.journey+'-'+prior.width,file+'.mlproj');
+    env.AUTHOR_INPUT=input;
+    result.input=await sha(input);
+  }
+  await save();
+  try{
+    const code=await new Promise((done,fail)=>{
+      const child=spawn(process.execPath,[runner,journey,target,String(width)],{env,stdio:'inherit'});
+      child.once('error',fail);child.once('close',done);
+    });
+    const report=JSON.parse(await readFile(join(dir,'steps.json'),'utf8'));
+    result.steps=report.steps.length;
+    result.siteHash=report.siteHash;
+    if(after&&result.input!==await sha(env.AUTHOR_INPUT))throw Error('Input download changed while testing '+key);
+    if(code!==0||report.outcome!=='passed'||report.errors.length||!result.steps||report.steps.some(s=>s.status!=='ok'))
+      throw Error(report.reason||'Incomplete run '+key);
+    result.outcome='passed';
+  }catch(error){result.outcome='failed';result.error=error.message;}
+  await save();
+}
+console.table(status.scenarios.map(({key,steps,outcome})=>({key,steps,outcome})));
+if(status.scenarios.some(r=>r.outcome!=='passed'))process.exitCode=1;

@@ -25,7 +25,7 @@ export const newtonCase={gravity,printing,halley,edition,otherBook,white,prism,n
 
 // The canvas draws the dots in WebGL. Read their screen centres and links only
 // after a real interaction. Inspect rendered text separately from the scene model.
-function observe(){
+export function observe(){
   const visible=el=>!!el?.getClientRects().length&&getComputedStyle(el).visibility!=='hidden'&&Number(getComputedStyle(el).opacity)>.01;
   const canvas=[...document.querySelectorAll('.spatial-canvas-host canvas')].find(visible);
   if(!canvas)return {};
