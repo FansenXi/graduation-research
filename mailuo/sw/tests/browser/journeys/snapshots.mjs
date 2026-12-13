@@ -32,8 +32,8 @@ export async function run({page,step,button,openProject,dir}){
   const signature=sender=>page.locator('.spatial-label:visible').getByText(sender+' · 通信',{exact:true});
   // Read link identities for comparison only. All travel stays in this tab
   // through the visible project list, including the restored child session.
-  async function linkedSession(){
-    const link=menu.getByRole('link',{name:'打开恢复的工作区（新标签页）'});
+  async function linkedSession(imported=false){
+    const link=menu.getByRole('link',{name:imported?'打开导入的工作区（新标签页）':'打开恢复的工作区（新标签页）'});
     await link.waitFor();
     const id=new URL(await link.getAttribute('href'),page.url()).searchParams.get('project-session');
     assert.ok(id);
@@ -57,7 +57,7 @@ export async function run({page,step,button,openProject,dir}){
     await name.fill(label);
     if(enter)await name.press('Enter');
     else await button('保存命名快照').click();
-    await menu.getByText('已保存「'+label+'」',{exact:true}).waitFor();
+    await menu.getByText('已保存「'+label+'」到本次会话',{exact:true}).waitFor();
     await checkpoint('预览',label).waitFor();
     assert.equal(await name.inputValue(),'');
   }
@@ -147,8 +147,8 @@ export async function run({page,step,button,openProject,dir}){
     await button('返回会话').click();
     const [chooser]=await Promise.all([page.waitForEvent('filechooser'),button('导入快照').click()]);
     await chooser.setFiles(join(dir,second+'.mlproj'));
-    await menu.getByText('已打开「'+second+'」的新项目会话').waitFor();
-    imported=await linkedSession();
+    await menu.getByText('已为「'+second+'」创建新会话。',{exact:false}).first().waitFor();
+    imported=await linkedSession(true);
     assert.equal(new Set([parent,restored,imported]).size,3);
     assert.equal(active(),parent);
     await writeFile(join(dir,'sessions.json'),JSON.stringify({parent,restored,imported},null,2));
