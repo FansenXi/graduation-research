@@ -59,7 +59,7 @@ import {VisibleRelationFinder,type VisibleRelationChoice} from './VisibleRelatio
 import {useAuthoredCanvas,useVersionedAuthoredCanvas} from './useAuthoredCanvas';
 import {resolveSelectedDisplay} from './canvas-selection-resolver';
 import {SPACE_ZOOM_THRESHOLD} from './spatial/interaction/space-zoom';
-import {advanceLayerReading,layerReadingBand,canUseLayerNavigation,type LayerWorkspaceMode} from './layer-input-mode';
+import {advanceLayerReading,focusReadingBand,layerReadingBand,canUseLayerNavigation,type LayerWorkspaceMode} from './layer-input-mode';
 import {isReciprocalReturn} from './wheel-route';
 import {moveRelationEvidence} from './move-evidence-preview';
 import {AuthoredLayerEditor,authoredNodeDisplayName,type LayerEditorAction} from './AuthoredLayerEditor';
@@ -2685,7 +2685,7 @@ function App(){
     if(!camera)return;
     const layer=authoredCanvas.scene?.projection.layers.find(item=>item.id===selectedNodeDisplay.layerId);
     const band=readingContext
-      ?{nearDistance:camera.fitDistance*.4,farDistance:camera.fitDistance*1.4}
+      ?focusReadingBand(camera.fitDistance)
       :layerReadingBand(layer?.worldExtent??0,{fitDistance:camera.fitDistance});
     const enter=resolveWheelRoute('enter');
     const exit=resolveWheelRoute('exit');

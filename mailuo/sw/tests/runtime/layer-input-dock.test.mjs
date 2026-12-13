@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 const bundle=await build({entryPoints:[new URL('../../apps/web-react/src/layer-input-mode.ts',import.meta.url).pathname.replace(/^\/(\w:)/,'$1')],
   bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
-const {layerReadingBand,advanceLayerReading,advanceLayerZoomIntent}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const {focusReadingBand,layerReadingBand,advanceLayerReading,advanceLayerZoomIntent}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
 // Zoom factors are the exp() output of gestures.ts: upward scroll (<1) is 'enter' (closer), downward (>1) is 'exit'.
 const FIT=60;
@@ -76,4 +76,17 @@ test('the original undocked intent is unchanged for non-preview callers',()=>{
   const first=advanceLayerZoomIntent(1,1.25,1.45);
   assert.equal(first.direction,undefined);
   assert.equal(advanceLayerZoomIntent(first.ratio,1.25,1.45).direction,'exit');
+});
+
+test('a retained focus camera can reach both routes even when the computed fit is smaller than its minimum',()=>{
+  for(const fit of [1,5,9.45547550847295,12,14,60]){
+    const band=focusReadingBand(fit);
+    const input={band,hasEnter:true,hasExit:true};
+    const close=Math.max(5,fit*.2),far=Math.max(6,fit*3.5);
+    assert.ok(close<=band.nearDistance&&band.nearDistance<band.farDistance&&band.farDistance<=far);
+    assert.equal(advanceLayerReading({...input,distance:close,factor:.9}).direction,'enter');
+    assert.equal(advanceLayerReading({...input,distance:far,factor:1.1}).direction,'exit');
+    assert.deepEqual(advanceLayerReading({...input,distance:close,factor:.9,hasEnter:false}),{});
+  }
+  assert.deepEqual(focusReadingBand(60),{nearDistance:24,farDistance:84});
 });

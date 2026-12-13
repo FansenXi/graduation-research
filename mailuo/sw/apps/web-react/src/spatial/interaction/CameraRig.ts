@@ -1,3 +1,4 @@
+import {cameraDistanceLimits} from './camera-distance.js';
 import {PerspectiveCamera, Plane, Raycaster, Vector2, Vector3} from 'three';
 import type {CameraRigLike, CameraRigOptions, CameraStateSnapshot, MotionConfig} from '../contracts.js';
 import type {Bounds3, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
@@ -659,8 +660,7 @@ export class CameraRig implements CameraRigLike {
     return clamp(Math.asin(sine),READING_PITCH_MIN,READING_PITCH_MAX);
   }
   private distanceLimits():{min:number;max:number}{
-    const fit=Math.max(1,this.fitDistance);
-    return {min:Math.max(5,fit*.2),max:Math.max(6,fit*3.5)};
+    return cameraDistanceLimits(this.fitDistance);
   }
 
   private desiredFocusDistance(explicit?:number):number{
