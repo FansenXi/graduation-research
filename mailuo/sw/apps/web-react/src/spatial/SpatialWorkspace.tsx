@@ -145,6 +145,7 @@ export function SpatialWorkspace(props:SpatialWorkspaceProps){
       resolveMacroTarget={props.resolveMacroTarget}
       contextEntryId={props.contextEntryId}
       onSelect={props.onSelect}
+      displayPick={props.displayPick}
       placement={props.placement}
       blankCreation={props.blankCreation}
       nodeDrag={props.nodeDrag}

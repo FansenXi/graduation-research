@@ -104,6 +104,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
   }
 
   function resetInteraction():void{
+    lastTapAt=0;
     if(dragCandidate)callbacks.endNodeDrag?.(false);
     dragCandidate=false;dragActive=false;
     pointers.clear();
@@ -136,6 +137,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     if(dragCandidate)return;
     const delta=normalizeWheel(event);
     if(Math.abs(delta)<.01)return;
+    lastTapAt=0;
     const config=motion();
     const speed=event.ctrlKey||event.metaKey?config.ctrlZoomSpeed:config.wheelZoomSpeed;
     const factor=Math.exp(clamp(delta*WHEEL_PER_PIXEL*clamp(speed,.1,20),-2.5,2.5));
@@ -154,7 +156,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
       primaryPointer=event.pointerId;
       startX=lastX=event.clientX;
       startY=lastY=event.clientY;
-      startedAt=now();
+      startedAt=event.timeStamp||now();
       movedDistance=0;
       const orbit=event.button===2||(event.button===0&&event.shiftKey);
       dragCandidate=!orbit&&event.button===0&&callbacks.beginNodeDrag?.(localPoint(event.clientX,event.clientY),event.pointerType,{additive:event.ctrlKey||event.metaKey})===true;
@@ -221,7 +223,10 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     if(!record)return;
     pointers.delete(event.pointerId);
     const wasPrimary=event.pointerId===primaryPointer;
-    const gestureDuration=now()-startedAt;
+    // Use input times so rendering the first selection cannot turn a double
+    // click into two singles, or queued singles into a double.
+    const tapTime=event.timeStamp||now();
+    const gestureDuration=tapTime-startedAt;
     const dragDistance=Math.max(movedDistance,Math.hypot(event.clientX-startX,event.clientY-startY));
     const hadMultiplePointers=pointers.size>0;
     if(pointers.size===1){
@@ -233,7 +238,7 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
         lastY=remaining[1].y;
         startX=remaining[1].x;
         startY=remaining[1].y;
-        startedAt=now();
+        startedAt=event.timeStamp||now();
         movedDistance=CLICK_MOVE_THRESHOLD+1;
         setMode('pan');
       }
@@ -249,10 +254,10 @@ export function attachGestures(dom:HTMLElement,options:GestureOptions):GestureHa
     }
     const isTap=allowTap&&event.button===0&&wasPrimary&&!wasGesture&&dragDistance<=CLICK_MOVE_THRESHOLD&&gestureDuration<=CLICK_MAX_MS;
     if(!isTap){
+      lastTapAt=0;
       suppressClicks();
       return;
     }
-    const tapTime=now();
     const additive=event.ctrlKey||event.metaKey;
     const isDouble=!additive&&lastTapAt>0&&tapTime-lastTapAt<=DOUBLE_TAP_MS
       &&Math.hypot(event.clientX-lastTapX,event.clientY-lastTapY)<=DOUBLE_TAP_DISTANCE;

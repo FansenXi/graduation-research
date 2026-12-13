@@ -239,7 +239,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const gesturesRef=useRef<GestureHandle|null>(null);
   const debugApiRef=useRef<SpatialDebugApi|null>(null);
   const probeRef=useRef<((x:number,y:number)=>{renderId:string|null;blocked:boolean;lines:string[];focusedLines:string[]})|null>(null);
-  const enterDetailRef=useRef<((recordId?:string)=>void)|null>(null);
   const adapterRef=useRef<SpatialAdapterResult|null>(null);
   const authoredEdgeRef=useRef<AuthoredEdgeFieldHandle|null>(null);
   const renderIdToEntityRef=useRef(new Map<string,string|undefined>());
@@ -298,8 +297,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
 
   const [aspect,setAspect]=useState(1);
   const [viewport,setViewport]=useState<ReadingViewport>();
-  const adapter=useMemo(()=>focusReadingAdapter(props.adapter,props.readingContext,aspect,CAMERA_FOV,viewport),
-    [props.adapter,props.readingContext,aspect,viewport]);
+  const adapter=useMemo(()=>focusReadingAdapter(props.adapter,props.displayPick?.layout??props.readingContext,aspect,CAMERA_FOV,viewport),
+    [props.adapter,props.readingContext,props.displayPick?.layout,aspect,viewport]);
   adapterRef.current=adapter;
   const requestedHover=pointerRenderId??props.highlightedRenderId;
   const hoveredRenderId=requestedHover&&adapter.projection.nodes.some(node=>node.renderId===requestedHover)?requestedHover:null;
@@ -609,6 +608,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const focused=focusEdgesAt({x,y},new Set(raw.map(line=>line.relationId))).focused;
       return {renderId:hit.renderId,blocked:hit.blocked,lines:raw.map(line=>line.renderId),focusedLines:focused.map(line=>line.renderId)};
     };
+    let lastTitle:{renderId:string;x:number;y:number}|undefined;
     let lastTap:string|null=null,dragPlane:Plane|undefined,
       dragLayer:{scale:number;originX:number;originY:number}|undefined;
     // Per-layer local↔world transform: each author layer carries its own scale and world XY origin
@@ -650,9 +650,15 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         return;
       }
       const hit=resolveTap(point);
-      const hitId=hit.renderId;
+      // Selection can move a title before the second pointer-up. Keep the
+      // first title when it moved away from a stationary double click. A
+      // different marker still owns its own click, however close it is.
+      const previous=lastTitle;
+      lastTitle=undefined;
+      const hitId=hit.renderId??(double&&previous&&previous.renderId===current.selectedNodeRenderId&&
+        Math.hypot(previous.x-point.x,previous.y-point.y)<=4?previous.renderId:null);
       const relationHits=focusEdgesAt(point,current.relationIds);
-      const target=!additive&&threadAt(point,hit,relationHits);
+      const target=!additive&&hitId===hit.renderId&&threadAt(point,hit,relationHits);
       if(target){lastTap=null;current.onReadingLink?.(target);return;}
       if(current.blankCreation&&!hitId&&!hit.blocked){
         // A relation line is a real primitive: if one is under the pointer it must decide the
@@ -681,8 +687,11 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const aggregate=hitId&&adapterRef.current?.projection.nodes.find(node=>node.renderId===hitId)?.kind==='aggregate';
       if(hitId&&!hitId.startsWith('relation-hub:')&&!aggregate){
         const entity=entityForRenderId(hitId,renderIdToEntityRef.current);
-        current.onSelect(entity??null,hitId,additive);
-        if(double&&!spatialReading(current.readingContext?.scope)&&hitId===lastTap&&!current.suppressDoubleSelectNavigation)enterDetailRef.current?.(entity);
+        const label=screenPositionsRef.current.get(hitId);
+        if(label?.visible&&point.x>=label.x&&point.x<=label.x+label.width&&point.y>=label.y&&point.y<=label.y+label.height)
+          lastTitle={renderId:hitId,...point};
+        const center=double&&hitId===lastTap&&!current.suppressDoubleSelectNavigation;
+        current.onSelect(entity??null,hitId,additive,center);
       }else if(current.onSelectRelation&&!current.suppressDoubleSelectNavigation){
         const hub=hitId?.startsWith('relation-hub:')?hitId.slice('relation-hub:'.length):undefined;
         const hubAllowed=!!hub&&current.relationIds?.has(hub)===true&&relationHasFocusBranch(hub);
@@ -909,7 +918,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   },[readingActive,rig]);
   useEffect(()=>{
     const instance=rigRef.current,current=adapterRef.current;
-    if(!instance||!current||!readingScope||spatialReading(readingScope))return;
+    if(!instance||!current||!readingScope||spatialReading(readingScope)||props.displayPick)return;
     if(readingScope==='all'||readingSubjectId)frameFocus(instance,motionRef.current.focusMs);
     else if(current.macroBounds)instance.fitBounds(authoredFitBounds(current.macroBounds),{duration:motionRef.current.focusMs,padding:1.3});
   },[readingScope,readingSubjectId,readingLayer,rig,frameFocus]);
@@ -922,6 +931,8 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     if(!rig||!current||props.projectionPending||!viewport)return;
     const last=spaceVisit.current;
     const entering=last?.rig!==rig||last.view!==props.viewScopeId||last.scope!==readingScope;
+    spaceVisit.current={rig,view:props.viewScopeId,subject:spaceSubject,layer:spaceLayer,scope:readingScope};
+    if(!entering&&props.displayPick)return;
     if(layeredReading(readingScope)&&(entering||last?.layer!==spaceLayer)){
       const frame=readingStop(current.readingPlanes??[],spaceLayer);
       rig.restore({...rig.snapshot(),...frame},entering?0:motionRef.current.focusMs);
@@ -931,7 +942,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const node=current.projection.nodes.find(node=>node.renderId===spaceSubject);
       if(node)rig.revealOutside(node.position,controlRects(rig.element,false));
     }
-    spaceVisit.current={rig,view:props.viewScopeId,subject:spaceSubject,layer:spaceLayer,scope:readingScope};
   },[readingScope,spaceSubject,spaceLayer,props.viewScopeId,props.projectionPending,rig,viewport]);
 
   // When a resized aperture needs a different number of terraces, follow
@@ -949,6 +959,23 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       camera.pitch===last.pitch&&camera.yaw===last.yaw&&camera.distance===last.distance)
       rig.restore({...camera,...stop},0);
   },[rig,viewport,spaceLayer,readingScope]);
+
+  // A double click is a pan to one concrete display. Wait for the selected
+  // projection (including a temporarily revealed layer) before resolving its
+  // position. The rig already centres the camera's target in the usable area.
+  const lastCentered=useRef<SpatialCanvasProps['displayPick']>(undefined);
+  useEffect(()=>{
+    const pick=props.displayPick;
+    if(!pick?.center||lastCentered.current===pick||!rig||props.projectionPending)return;
+    const node=adapter.projection.nodes.find(n=>n.renderId===pick.renderId);
+    if(!node)return;
+    lastCentered.current=pick;
+    userInteractedRef.current=true;
+    manualCameraAtRef.current=performance.now();
+    const camera=rig.snapshot();
+    const depth=readingScope==='overhead'?node.position[2]:camera.readingDepth;
+    rig.restore({...camera,target:node.position,readingDepth:depth},motionRef.current.focusMs);
+  },[props.displayPick,props.projectionPending,adapter,rig,readingScope]);
 
   // ------------------------------------------------------------------ semantic level hysteresis + per-frame publishing
 
@@ -1358,7 +1385,6 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // The level change is published by the frame loop once the camera actually crosses `enterZoom`;
     // publishing it here makes the parent rebuild at the old zoom and can trigger an immediate re-map back.
   },[detailFocusFor,focusPositionFor,handleFocus,navigator]);
-  enterDetailRef.current=handleEnterDetail;
 
   const handleZoomTo=useCallback((zoom:number)=>{
     const rigInstance=rigRef.current;

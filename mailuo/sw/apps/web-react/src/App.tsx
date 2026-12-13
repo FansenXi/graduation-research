@@ -81,10 +81,10 @@ import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,ty
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
-import {adjacentRoute,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope} from './preview-reading';
+import {adjacentRoute,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope,type PreviewReadingPlan} from './preview-reading';
 import {withReadingTrail} from './preview-trail';
 import {isSubmitEnter} from './keyboard-submit';
-import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,ReadingContext,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
+import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,DisplayPick,ReadingContext,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
 import './style.css';
 import './workbench.css';
 import {useWorkbenchShortcuts} from './useWorkbenchShortcuts';
@@ -109,6 +109,7 @@ type CanvasDragSession={start:Point;nodeDisplayIds:string[];renderIds:string[];b
 function workspaceViewScope(key:string,sessionId:string|undefined,workspace:Workspace){
   return JSON.stringify([key,sessionId,workspace.id,workspace.view.id]);
 }
+type SelectOptions={discardPosition?:boolean;afterLive?:boolean;discardLiterature?:boolean;fromSearch?:boolean;pick?:'select'|'center'};
 type ReadingDock={search:string;dockTab:'layers'|'search'|'topics'};
 type ReadingSession={viewScope:string;layerId?:string;scope:ReadingScope;fromFile:boolean;hierarchy:boolean;details?:boolean};
 type VisitFrame={
@@ -441,10 +442,11 @@ function App(){
   // The file reader starts with the whole canvas. An author preview inherits
   // the docks, but changes to their visibility are local to this reading session.
   const [previewReading,setPreviewReading]=useState<ReadingSession>();
+  // Scope a camera request to the exact selection that passed draft/live
+  // checks. Travel and undo replace that selection even for the same record.
+  const [pick,setPick]=useState<{view?:string;scope?:ReadingScope;selection:CanvasSelectionItem[];intent:DisplayPick;held?:PreviewReadingPlan}>();
   const [expandedSummary,setExpandedSummary]=useState<string>();
   const hierarchyOpen=previewReading?.hierarchy??editorHierarchy;
-  // An untouched overview and an intentionally collapsed panel both start full-width.
-  // Only the former should open the text on the first selection.
   const detailsOpen=previewReading?previewReading.details===true:true;
   function showReadingDock(dock:'hierarchy'|'details',open:boolean){
     const floating=window.matchMedia('(max-width:820px)').matches;
@@ -495,7 +497,7 @@ function App(){
   const requestNavigationRef=useRef<((action:'home'|'new'|'import',afterLive?:boolean)=>void)|undefined>(undefined);
   const chooseSearchResultRef=useRef<((record:RecordEntity,discardPosition?:boolean,afterLive?:boolean,discardLiterature?:boolean)=>void)|undefined>(undefined);
   const chooseSearchDisplayRef=useRef<((record:RecordEntity,displayId:string,additive:boolean,afterLive?:boolean,discardPosition?:boolean,discardLiterature?:boolean)=>void)|undefined>(undefined);
-  const selectCanvasRecordRef=useRef<((id:string|null,renderId?:string,additive?:boolean,options?:{discardPosition?:boolean;afterLive?:boolean;discardLiterature?:boolean;fromSearch?:boolean})=>void)|undefined>(undefined);
+  const selectCanvasRecordRef=useRef<((id:string|null,renderId?:string,additive?:boolean,options?:SelectOptions)=>void)|undefined>(undefined);
   const selectAuthoringLayerRef=useRef<((id:string,options:{additive:boolean;selectionOnly?:boolean},discardLiterature?:boolean,afterLive?:boolean)=>void)|undefined>(undefined);
   const invalidRecordValues=useRef(new EntityInputChannel(liveInputs.current,'record'));
   const liveRelationGroup=useRef<LiveRelationGroup|undefined>(undefined);
@@ -1313,8 +1315,11 @@ function App(){
     const visit=layerVisits.at(-1);
     return context&&visit?.kind==='route'&&visit.viewScope===viewScopeId&&visit.landingDisplayId===readingSelectedDisplay.id?{...context,previousRenderId:visit.renderId}:context;
   },[layerWorkspaceMode,authoredConfig,ws,readingSelectedDisplay,selectedRelationId,canvasSelection,canvasLinkMode,canvasMoveMode,canvasCreateMode,readingRoutes,layerVisits,viewScopeId]);
-  const authoredSessionLayers=previewReadingPlan?.revealLayerIds??selectedHiddenLayers;
-  const scopedDisplays=layerWorkspaceMode==='edit'?editNodeDisplayIdsByLayer:previewReadingPlan?.displaysByLayer;
+  const activePick=pick&&pick.view===viewScopeId&&pick.scope===previewReading?.scope&&pick.selection===canvasSelection&&
+    !pendingReadingFocus&&!pendingLayerReturn.current?pick:undefined;
+  const displayedPlan=activePick?.held??previewReadingPlan;
+  const authoredSessionLayers=displayedPlan?.revealLayerIds??selectedHiddenLayers;
+  const scopedDisplays=layerWorkspaceMode==='edit'?editNodeDisplayIdsByLayer:displayedPlan?.displaysByLayer;
   const temporaryLayers=useMemo(()=>temporaryLayerIds(authoredConfig?.layers??[],canvasReveal,authoredSessionLayers),
     [authoredConfig,canvasReveal,authoredSessionLayers]);
   const temporaryLabel=layerWorkspaceMode==='preview'?'预览显示':'临时显示';
@@ -1333,8 +1338,8 @@ function App(){
     return context;
   },[previewReadingPlan,layerVisits,viewScopeId,authoredConfig,ws?.view.id]);
   const canvasSchema=useMemo(()=>ws?.editor.schema.toJSON(),[ws]);
-  const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,previewReadingPlan?.relationDisplayIds);
-  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,authoredSessionLayers,scopedDisplays,previewReadingPlan?.relationDisplayIds);
+  const legacyCanvas=useAuthoredCanvas(authoredConfig&&!versionedDepth?viewScopeId:undefined,ws?.view,wsSnapshot,ws?.presentation,selected,canvasReveal,authoredSessionLayers,canvasSchema,scopedDisplays,displayedPlan?.relationDisplayIds);
+  const versionedCanvas=useVersionedAuthoredCanvas(authoredConfig&&versionedDepth?viewScopeId:undefined,ws??undefined,revision,selected,canvasReveal,authoredSessionLayers,scopedDisplays,displayedPlan?.relationDisplayIds);
   const authoredCanvas=versionedDepth?versionedCanvas:legacyCanvas;
   const spatialProjectionPending=!!(versionedDepth&&authoredConfig&&!versionedCanvas.scene);
   useEffect(()=>{
@@ -2193,7 +2198,7 @@ function App(){
     window.addEventListener('keydown',cancelPick);
     return ()=>window.removeEventListener('keydown',cancelPick);
   },[pickingRelationRole]);
-  function selectCanvasRecord(id:string|null,renderId?:string,additive=false,options:{discardPosition?:boolean;afterLive?:boolean;discardLiterature?:boolean;fromSearch?:boolean}={}){
+  function selectCanvasRecord(id:string|null,renderId?:string,additive=false,options:SelectOptions={}){
     const {discardPosition=false,afterLive=false,discardLiterature=false,fromSearch=false}=options;
     const intent=afterLive?transitionIntent.current:++transitionIntent.current;
     if(!afterLive&&livePending){const session=draftSession,viewId=ws?.view.id,selection=structuredClone(canvasSelectionRef.current),sourceMode=modeRef.current;void liveQueue.current.then(async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(intent===transitionIntent.current&&session===JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])&&latestWorkspace.current?.view.id===viewId&&sameValue(selection,canvasSelectionRef.current)&&modeRef.current===sourceMode)selectCanvasRecordRef.current?.(id,renderId,additive,{...options,afterLive:true});});return;}
@@ -2245,6 +2250,15 @@ function App(){
         if(lead&&!target)return;
         if(!inspectReadingDisplay(target,fromSearch))return;
       }
+      if(options.pick&&leadRenderId){
+        // Picking a peer in focus mode must not rebuild its fan under the
+        // pointer. In overhead, a preview on the rim is not a dive.
+        const holdFocus=displayedPlan?.scope==='focus'&&authoredCanvas.scene?.graph.nodes.some(n=>n.renderId===leadRenderId);
+        const holdPlane=displayedPlan?.scope==='overhead'&&displayedPlan.layerId!==configuredDisplay?.layerId;
+        const held=options.pick==='select'&&(holdFocus||holdPlane)?displayedPlan:undefined;
+        setPick({view:viewScopeId,scope:previewReading?.scope,selection:next,held,
+          intent:{renderId:leadRenderId,center:options.pick==='center',layout:held?.scope==='focus'?readingContextOf(held):undefined}});
+      }else setPick(undefined);
       canvasSelectionRef.current=next;setCanvasSelection(next);
       setSearchPicked(prior=>fromSearch&&renderId?(additive?(next.some(item=>item.renderId===renderId)?[...new Set([...prior,renderId])]:prior.filter(item=>item!==renderId)):[renderId]):[]);
       const display=leadRenderId?authoredCanvas.scene?.graph.nodes.find(node=>node.renderId===leadRenderId):undefined;
@@ -2816,10 +2830,12 @@ function App(){
   function chooseReadingScope(scope:ReadingScope){
     if(!previewReading||previewReading.scope===scope||pendingLayerFocus.current||pendingLayerReturn.current)return;
     clearRelationSelection();
+    setPick(undefined);
     setPreviewReading({...previewReading,scope});
   }
   function setPreviewMode(enter:boolean,requestedScope?:ReadingScope,target?:AuthoredViewNodeDisplay){
     if(!viewScopeId||cutPanelOpen)return;
+    setPick(undefined);
     lookupOrigin.current=undefined;
     setPendingSearchEnter(undefined);
     pendingLayerFocus.current=undefined;pendingLayerReturn.current=undefined;pendingAuthoringLayerFocus.current=undefined;
@@ -3326,15 +3342,19 @@ function App(){
     if(panel?.kind!=='compare'||recordId===selected)return;
     inspection.open({kind:'compare',partner:{recordId,renderId}});
   }
-  const canvasContext=useMemo(()=>canvasReading(readingContext,previewTarget),[readingContext,previewTarget]);
+  const canvasContext=useMemo(()=>{
+    const live=canvasReading(readingContext,previewTarget);
+    const layerId=activePick?.held?.layerId;
+    return live&&layerId&&live.layerId!==layerId?{...live,layerId}:live;
+  },[readingContext,previewTarget,activePick]);
   function inspectRoute(renderId:string,trigger?:HTMLElement){
     if(!canTravelLayer('reading-selection')||!routeOptions.some(item=>item.renderId===renderId))return;
     clearRelationSelection();
     if(previewReading)showReadingDock('details',true);
     inspection.open({kind:'connection',renderId},trigger);
   }
-  // Directory entries and relation participants refer to concrete occurrences.
-  // Treat them as lookups, including when the target is outside the current focus.
+  // Following a relation participant is an explicit lookup, including when
+  // the target occurrence is outside the current focus.
   function readOccurrence(node:AuthoredViewNodeDisplay){
     if(!ws||pendingLayerFocus.current||pendingLayerReturn.current||!canTravelLayer('reading-selection')||
        !snapshot?.records.has(node.entityId))return;
@@ -4620,14 +4640,14 @@ function App(){
         <AuthoringLayerList key={viewScopeId} layers={authoredConfig.layers} currentLayerId={authoringLayer?.id??null}
           docked contents={layerContents} selectedNodeDisplayIds={new Set(canvasSelection.flatMap(item=>item.nodeDisplayId?[item.nodeDisplayId]:[]))}
           selectedRelationDisplayId={activeLine?.displayId??selectedUnboundDisplay?.id}
-          onNode={(id,additive)=>{
+          onNode={(id,additive,center)=>{
             const node=authoredConfig.nodeDisplays.find(item=>item.id===id);
             if(node&&ws){
-              if(previewReading){readOccurrence(node);return;}
               const renderId=nodeDisplayRenderId(ws.view.id,node.id);
-              focusLayerForTarget(node.layerId);
-              selectCanvasRecord(node.entityId,renderId,additive);
-              spatialControls.current?.locate(node.entityId,renderId,undefined,{visibleOnly:true});
+              if(previewReading&&observation==='compare'){compareWith(node.entityId,renderId);return;}
+              inspection.reset();
+              if(!previewReading)focusLayerForTarget(node.layerId);
+              selectCanvasRecord(node.entityId,renderId,additive,{pick:center?'center':'select'});
             }
           }}
           onRelation={openDirectoryRelation} selectionCounts={layerSelectionCounts}
@@ -4735,7 +4755,8 @@ function App(){
         inspectorOpen={false}
         inspectorSide={narrow?'bottom':'right'}
         reducedMotion={reducedMotion}
-        onSelect={(id,renderId,additive)=>{
+        displayPick={activePick?.intent}
+        onSelect={(id,renderId,additive,center)=>{
           // The first record owns the comparison. Picking another record must
           // not navigate, even if that record is also a reading destination.
           if(previewReading&&observation==='compare'){
@@ -4743,17 +4764,7 @@ function App(){
             return;
           }
           inspection.reset();
-          if(previewReading&&!additive&&!detailsOpen&&id&&renderId){
-            const reselect=renderId===readingContext?.subjectRenderId;
-            if(previewReading.details===undefined||reselect)showReadingDock('details',true);
-            if(reselect)return;
-          }
-          if(renderId&&ws&&readingContext?.targetRenderIds.has(renderId)){
-            const route=routes.find(item=>nodeDisplayRenderId(ws.view.id,item.node.id)===renderId);
-            if(route)followLayerRoute(route.node,route.direction);
-            return;
-          }
-          selectCanvasRecord(id,renderId,additive);
+          selectCanvasRecord(id,renderId,additive,renderId?{pick:center?'center':'select'}:{});
         }}
         placement={placement}
         blankCreation={blankCreation}
