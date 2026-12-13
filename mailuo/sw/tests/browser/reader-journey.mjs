@@ -11,9 +11,7 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
 import {createProjectServer} from '../../tools/local-project-server.mjs';
 
-const [output,only]=process.argv.slice(2);
 const sizes={wide:{width:1440,height:900},narrow:{width:1024,height:768}};
-if(!output||(only&&!Object.hasOwn(sizes,only)))throw Error('Specify an evidence directory and optionally wide or narrow');
 const sw=fileURLToPath(new URL('../../',import.meta.url));
 const site=process.env.MAILUO_SERVICE_SITE||join(sw,'apps/web-react/dist');
 const source=resolve(sw,'../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj');
@@ -23,6 +21,7 @@ const edition='《原理》1687 初版',otherBook='《彗星概要》1705';
 const white='白光由不同色光组成',prism='棱镜与光谱实验',newton='艾萨克·牛顿';
 const errata='牛顿致哈雷：传递《原理》勘误',optics='《光与颜色新理论书信》';
 const comet='预言彗星再次回归',sighting='1758 年末再次观测到彗星',observer='约翰·格奥尔格·帕利奇';
+export const newtonCase={gravity,printing,halley,edition,otherBook,white,prism,newton,errata,optics,comet,sighting,observer};
 
 // The canvas draws the dots in WebGL. Read their screen centres and links only
 // after a real interaction. Inspect rendered text separately from the scene model.
@@ -54,7 +53,12 @@ function observe(){
   const planeTitles=[...document.querySelectorAll('.reading-plane-title')].filter(visible)
     .map(e=>({title:e.innerText,b:e.getBoundingClientRect().toJSON()}));
   const names=new Map(points.map(p=>[p.id,p.name]));
+  // Check the rendered labels independently of frame.visibility. A masked node
+  // may have left the WebGL picking set while stale DOM text is still present.
+  const titles=[...labels.values()].filter(visible).map(el=>({id:el.dataset.renderId,layer:el.dataset.layer,
+    name:el.querySelector('.spatial-label-text')?.textContent}));
   return {canvas:rect.toJSON(),points,planeTitles,links:d.readingLinks.length,readingLinks:d.readingLinks,
+    planes:d.readingPlanes,mode:document.querySelector('[aria-label="阅读范围"] [aria-pressed="true"]')?.textContent,titles,
     camera:window.__spatialDebug.snapshot().camera,current:d.readingLayerId,subject:d.readingSubjectRenderId,
     selection:names.get(d.readingSubjectRenderId),trail:(d.trailRenderIds??[]).map(id=>names.get(id)),
     segments:d.readingTrail,related:(d.relatedRenderIds??[]).map(id=>names.get(id)),next:names.get(d.nextRenderId),
@@ -62,14 +66,14 @@ function observe(){
 }
 
 const titles=(step,layer)=>step.points.filter(p=>p.title&&p.layer.endsWith(':'+layer)).map(p=>p.name);
-function comparePositions(a,b){
+export function comparePositions(a,b){
   const before=new Map(a.points.map(p=>[p.id,p]));
   assert.equal(a.points.length,b.points.length);
   const max=Math.max(...b.points.map(p=>Math.hypot(p.x-before.get(p.id).x,p.y-before.get(p.id).y)));
   assert.ok(max<1,`${a.key} → ${b.key} 最大位移 ${max} px`);
 }
 
-async function explore(page,url,file,dir,log){
+async function openReader(page,url,file,dir,log){
   page.setDefaultTimeout(10000);
   page.on('pageerror',err=>log.errors.push(err.message));
   const button=name=>page.getByRole('button',{name,exact:true});
@@ -134,6 +138,10 @@ async function explore(page,url,file,dir,log){
   });
   assert.equal(await button('详情').getAttribute('aria-expanded'),'false');
   assert.equal(await button('层级').getAttribute('aria-expanded'),'false');
+  return {page,button,label,panel,frames,step,point,press,down,zoom,dir};
+}
+
+async function explore({page,button,label,panel,frames,step,point,press,down,zoom}){
   const view=frames.overview.canvas;
   await zoom('overview-zoom','在底层书稿附近放大两格',view.left+view.width*.53,view.top+view.height*.74);
   await press('overview-fit','适配视图','恢复全景');
@@ -250,10 +258,9 @@ async function explore(page,url,file,dir,log){
   assert.ok(['zoom-2','zoom-4'].some(k=>frames[k].points.some(p=>p.selected&&p.subtitle==='1671/2')),
     '放大后没有辨认出光学书信日期');
   assert.notEqual(frames.orbit.camera.yaw,frames['newton-gravity'].camera.yaw);
-  assert.deepEqual(log.errors,[]);
 }
 
-async function run(size){
+async function run(output,size,journey){
   const dir=resolve(output,size);
   await mkdir(dir);
   const log={viewport:sizes[size],site:await hash(join(site,'index.html')),input:await hash(source),
@@ -275,7 +282,8 @@ async function run(size){
       args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-blink-features=FileSystemAccessLocal']});
     log.version=browser.version();
     const page=await browser.newPage({viewport:log.viewport,locale:'zh-CN'});
-    await explore(page,'http://127.0.0.1:'+server.address().port,file,dir,log);
+    await journey(await openReader(page,'http://127.0.0.1:'+server.address().port,file,dir,log));
+    assert.deepEqual(log.errors,[]);
     log.outcome='passed';
   }catch(err){log.outcome='failed';log.reason=err.message;throw err;}
   finally{
@@ -289,8 +297,14 @@ async function run(size){
   }
 }
 
-await mkdir(resolve(output),{recursive:true});
-for(const size of only?[only]:Object.keys(sizes)){
-  try{await run(size);console.log('PASS',size);}
-  catch(err){console.error(size,err);process.exitCode=1;}
+export async function runReader(journey){
+  const [output,only]=process.argv.slice(2);
+  if(!output||(only&&!Object.hasOwn(sizes,only)))throw Error('Specify an evidence directory and optionally wide or narrow');
+  await mkdir(resolve(output),{recursive:true});
+  for(const size of only?[only]:Object.keys(sizes)){
+    try{await run(output,size,journey);console.log('PASS',size);}
+    catch(err){console.error(size,err);process.exitCode=1;}
+  }
 }
+
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))await runReader(explore);
