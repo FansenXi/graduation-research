@@ -1,5 +1,5 @@
 import {evidenceStatusLabel} from './evidence-status';
-import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {AuthoredDisplayConfig,GraphSnapshot,RecordEntity} from '../../../packages/core-model/src/index.js';
 import {declaredSourceIds} from '../../../packages/core-model/src/source-references.js';
 import {readFieldSources} from '../../../packages/core-model/src/field-sources.js';
@@ -30,38 +30,67 @@ export interface ReadingObservationsProps {
 }
 type Props=ReadingObservationsProps & {references:ReturnType<typeof observationSources>};
 
-function Sources({ids,p}:{ids:string[];p:Props}){
-  return <>{Array.from(new Set(ids),id=>{
+function Sources({ids,p,prefix}:{ids:Iterable<string>;p:Props;prefix?:string}){
+  return <>{Array.from(new Set(ids),(id,i)=>{
     const source=p.snapshot.sources.get(id);
     const href=[source?.url,source?.uri].find((v):v is string=>typeof v==='string'&&/^https?:\/\//i.test(v));
     const name=source?p.sourceName(id):'来源缺失';
-    return <div className="ob-source" key={id}>{href?<a href={href} target="_blank" rel="noreferrer">{name} ↗</a>:name}</div>;
+    const target=prefix?prefix+'-'+(i+1):undefined;
+    return <div className="ob-source" key={id}>
+      {prefix&&<span>[{i+1}]</span>}
+      {href?<a id={target} href={href} target="_blank" rel="noreferrer">{name} ↗</a>:<span id={target} tabIndex={-1}>{name}</span>}
+    </div>;
   })}</>;
 }
 
-function Assertions({links,p}:{links:Link[];p:Props}){
+type Attribution={label:string;ids:string[]};
+
+/** Each expandable record owns one bibliography. Numbers refer to sources, never to assertions. */
+function Assertions({links,p,attributions}:{links:Link[];p:Props;attributions?:Attribution[]}){
+  const prefix=useId();
   const seen=new Set<string>();
-  return <>{links.map(({assertion:a,relationId})=>{
+  const entries=links.map(({assertion:a,relationId})=>{
     const type=p.schema.getRelationType(a.relationTypeId);
-    const label=a.fields[p.labelField??'name'];
-    const name=typeof label==='string'&&label.trim()?label:type?.label||'关联';
     const fused=p.snapshot.relations.get(relationId)?.mailuoSemantics?.items.length;
     const ids=[...declaredSourceIds(a.fields,type?.fields??[]),...a.sourceIds??[],...p.references('relation',relationId,fused?a.id:undefined)];
     const shared=fused&&!seen.has(relationId)?p.references('relation',relationId):[];
     seen.add(relationId);
+    return {a,relationId,type,ids,shared};
+  });
+  const bibliography=attributions?new Set([
+    ...entries.flatMap(entry=>[...entry.ids,...entry.shared]),
+    ...attributions.flatMap(item=>item.ids),
+  ]):new Set<string>();
+  const numbers=new Map(Array.from(bibliography,(id,i)=>[id,i+1]));
+  function refs(ids:string[]){
+    return Array.from(new Set(ids),id=>{
+      const n=numbers.get(id),target=prefix+'-'+n;
+      return <button key={id} type="button" className="ob-ref" aria-label={'来源 '+n} aria-describedby={target}
+        onClick={e=>e.currentTarget.ownerDocument.getElementById(target)?.focus()}>[{n}]</button>;
+    });
+  }
+  return <>{entries.map(({a,relationId,type,ids,shared})=>{
+    const label=a.fields[p.labelField??'name'];
+    const name=typeof label==='string'&&label.trim()?label:type?.label||'关联';
     const status=evidenceStatusLabel(a.fields[p.presentation?.evidencePolicy.relationStatusField??'status'],p.presentation);
     const date=recordedDate(a.fields[p.dateField]).label;
     return <div className="ob-link" key={JSON.stringify([relationId,a.id])}>
-      <b>{name}{a.completion&&' · 未补全'}</b>
+      <b>{name}{a.completion&&' · 未补全'}</b>{attributions&&refs(ids)}
       {(date||status)&&<div className="ob-date">{[date,status].filter(Boolean).join(' · ')}</div>}
       {Object.entries(a.roles).map(([role,members])=><div key={role}>
         <span>{roleLabel(role,type?.roles[role]?.label)}</span> {members.map(p.recordName).join('、')||'待补全'}
       </div>)}
       {typeof a.fields.description==='string'&&a.fields.description&&<div>{a.fields.description}</div>}
-      <Sources ids={ids} p={p}/>
-      {!!shared.length&&<details><summary>整条关系的来源</summary><Sources ids={shared} p={p}/></details>}
+      {!attributions&&<Sources ids={ids} p={p}/>}
+      {!!shared.length&&(attributions?<div>整条关系的来源{refs(shared)}</div>:
+        <details><summary>整条关系的来源</summary><Sources ids={shared} p={p}/></details>)}
     </div>;
-  })}</>;
+  })}
+    {!!numbers.size&&<div className="ob-sources">
+      {attributions?.map(({label,ids},i)=><div className="ob-attribution" key={i}>{label}{refs(ids)}</div>)}
+      <Sources ids={numbers.keys()} p={p} prefix={prefix}/>
+    </div>}
+  </>;
 }
 
 function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date?:string}){
@@ -69,6 +98,13 @@ function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date
   const definitions=p.schema.getRecordType(record.typeId)?.fields??[];
   const fields=readFieldSources(record.mailuoFieldSources,definitions)?.fields??[];
   const sources=[...declaredSourceIds(record.fields,definitions),...p.references('record',record.id)];
+  const attributions:Attribution[]=sources.length?[{label:'记录',ids:sources}]:[];
+  for(const {fieldId,sourceIds} of fields){
+    if(!sourceIds.length)continue;
+    const label=definitions.find(f=>f.id===fieldId)?.label?.trim()||fieldId;
+    const duplicate=definitions.some(f=>f.id!==fieldId&&(f.label?.trim()||f.id)===label);
+    attributions.push({label:duplicate?label+'（'+fieldId+'）':label,ids:sourceIds});
+  }
   const status=evidenceStatusLabel(record.fields[p.presentation?.fieldRoles.evidenceStatus??'review'],p.presentation);
   const target=(id:string,title:string)=><button type="button" key={id} aria-label={'定位 '+title}
     onPointerEnter={()=>p.onHighlight(id)} onPointerLeave={()=>p.onHighlight()}
@@ -81,13 +117,9 @@ function RecordRow({row,links,p,date}:{row:Observation;links:Link[];p:Props;date
       <summary>{name} · {displays.length} 处</summary>
       {displays.map(({id,layerId},i)=>target(id,(p.config.layers.find(l=>l.id===layerId)?.name||'图层')+' · '+(i+1)))}
     </details>}
-    {!!(links.length||sources.length||fields.length)&&<details className="ob-evidence">
-      <summary>{links.length?'关联'+(sources.length||fields.length?'与来源':''):'来源'}</summary>
-      <Sources ids={sources} p={p}/>
-      {fields.map(({fieldId,sourceIds})=><div key={fieldId}>
-        {definitions.find(f=>f.id===fieldId)?.label||'字段来源'}<Sources ids={sourceIds} p={p}/>
-      </div>)}
-      <Assertions links={links} p={p}/>
+    {!!(links.length||attributions.length)&&<details className="ob-evidence">
+      <summary>{links.length?'关联'+(attributions.length?'与来源':''):'来源'}</summary>
+      <Assertions links={links} p={p} attributions={attributions}/>
     </details>}
   </div>;
 }

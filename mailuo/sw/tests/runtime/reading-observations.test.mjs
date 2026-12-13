@@ -70,3 +70,42 @@ test('Shared historical sources do not become individual semantic evidence',()=>
   assert.deepEqual(refs('relation','r','editing'),[]);
   assert.deepEqual(refs('record','r'),['portrait']);
 });
+
+test('Expanded evidence shows explanations before one bibliography, preserving each attribution and shared scope',async()=>{
+  const {build}=await import('esbuild');
+  const {createRequire}=await import('node:module');
+  const {fileURLToPath}=await import('node:url');
+  const src=new URL('../../apps/web-react/src/ReadingObservations.tsx',import.meta.url);
+  const require=createRequire(src),module={exports:{}};
+  const bundle=await build({entryPoints:[fileURLToPath(src)],bundle:true,platform:'node',jsx:'automatic',
+    format:'cjs',packages:'external',write:false,loader:{'.css':'empty'},logLevel:'silent'});
+  new Function('module','exports','require',bundle.outputFiles[0].text)(module,module.exports,require);
+  const anchor={id:'a',fields:{}},book={id:'b',fields:{sources:['exhibit','edition']},
+    mailuoFieldSources:{format:'mailuo-field-sources',version:1,fields:[{fieldId:'description',sourceIds:['edition']}]}};
+  const fields=[{id:'sources',dataType:'source-reference-list'},{id:'description',label:'说明'}];
+  const roles={from:['a'],to:['b']};
+  const relation={id:'r',roles,mailuoSemantics:{items:[
+    {id:'first',roles,fields:{name:'载于',description:'记载了预测',sources:['exhibit','edition']},sourceIds:['edition']},
+    {id:'second',roles,fields:{name:'对照',description:'再次观测'},sourceIds:['exhibit']},
+  ]}};
+  const sourceIds=['exhibit','edition','context','observation'];
+  const props={
+    mode:'time',record:anchor,dateField:'date',recordName:id=>id,sourceName:()=> '同名来源',
+    snapshot:{records:new Map([['a',anchor],['b',book]]),relations:new Map([['r',relation]]),
+      sources:new Map(sourceIds.map(id=>[id,{url:'https://example.org/'+id}]))},
+    config:{layers:[{id:'l'}],nodeDisplays:['a','b'].map(id=>({id,entityId:id,layerId:'l'}))},
+    schema:{getRecordType:()=>({fields}),getRelationType:()=>({fields,roles:{}})},
+    contexts:[{claims:[{evidence:{relationIds:['r'],sourceIds:['context']}}]}],
+    citations:{citations:new Map([['c',{target:{kind:'relation',id:'r',semanticId:'second'},locator:{sourceId:'observation'}}]])},
+  };
+  const html=require('react-dom/server').renderToStaticMarkup(require('react').createElement(module.exports.ReadingObservations,props));
+  assert.match(html,/记载了预测.*再次观测.*同名来源/);
+  assert.deepEqual(Array.from(html.matchAll(/href="https:\/\/example.org\/(\w+)"/g),m=>m[1]),sourceIds);
+  const plain=html.replace(/<[^>]+>/g,'');
+  for(const scope of ['载于[1][2]','整条关系的来源[3]','对照[1][4]','记录[1][2]','说明[2]'])assert.ok(plain.includes(scope),plain);
+  const refs=Array.from(html.matchAll(/aria-describedby="([^"]+)"[^>]*>\[(\d+)\]/g));
+  assert.equal(refs.length,8);
+  for(const [,target,n] of refs){
+    assert.ok(html.includes('id="'+target+'" href="https://example.org/'+sourceIds[n-1]+'"'));
+  }
+});
