@@ -101,7 +101,7 @@ export async function run(context){
   await openProject('newton');
   await count(3);
   const undo=await button('撤销').isEnabled();
-  let start,departure,book,neighbour;
+  let start,departure,book,neighbour,fit,down;
   await step('从三项发现进入预览，四层默认逐层展开',async()=>{
     await button('预览').click();await count(52);
     await page.waitForTimeout(1200);
@@ -147,16 +147,25 @@ export async function run(context){
   });
   await step('适配视图，四层仍展开且保留选择',async()=>{
     await button('适配视图').click();await selected(halley,52);
-    await measure('适配视图');
+    fit=await measure('适配视图');
   });
   await step('点向下读，沿高亮路径进入初版，到底后停下',async()=>{
     await button('向下读').click();await selected(edition,52);
     assert.equal(await button('向下读').isEnabled(),false);
-    await measure('向下读',{compare:book});
+    // Selecting a square preserves the camera. An explicit step moves to
+    // the layer's reading stop, which is not the single-click overview.
+    down=await measure('向下读');
+    assert.ok(down.bands[3].span>fit.bands[3].span,'明确向下读应当拉近著作层');
   });
   await step('点向上读，回到人物层的哈雷',async()=>{
     await button('向上读').click();await selected(halley,52);
-    await measure('向上读',{compare:departure});
+    await measure('向上读',{compare:fit});
+  });
+  await step('再次下探到同一初版，再沿来路回到刚才适配过的镜头',async()=>{
+    await button('向下读').click();await selected(edition,52);
+    await measure('再次下探',{compare:down});
+    await button('向上读').click();await selected(halley,52);
+    await measure('再次上行',{compare:fit});
   });
   await step('返回编辑，核对原始图层和撤销状态',async()=>{
     await button('返回编辑').click();await count(3);await button('预览').waitFor();
