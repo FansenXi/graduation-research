@@ -29,3 +29,33 @@ export function overheadFocus(delta:number){
 }
 
 export type OverheadFocus=ReturnType<typeof overheadFocus>;
+
+/** Keep a background silhouette from looking like part of a foreground
+ * symbol. The screen grid limits comparisons to nearby projected centres.
+ * Clearances are in CSS pixels, independent of world scale and DPR. */
+export class OverheadClearance {
+  private readonly cells=new Map<string,{x:number;y:number;layer:number;sharp:number}[]>();
+  constructor(private readonly radius:number){}
+  clear(){this.cells.clear();}
+  add(x:number,y:number,layer:number,sharp:number){
+    if(sharp<=0)return;
+    const marker={x,y,layer,sharp};
+    const col=Math.floor(x/(3*this.radius)),row=Math.floor(y/(3*this.radius));
+    for(let i=col-1;i<=col+1;i++)for(let j=row-1;j<=row+1;j++){
+      const key=i+','+j;
+      const cell=this.cells.get(key);
+      if(cell)cell.push(marker);
+      else this.cells.set(key,[marker]);
+    }
+  }
+  transmission(x:number,y:number,layer:number){
+    const cell=this.cells.get(Math.floor(x/(3*this.radius))+','+Math.floor(y/(3*this.radius)));
+    let value=1;
+    if(cell)for(const p of cell){
+      if(p.layer>=layer)continue;
+      const clearance=blend((Math.hypot(x-p.x,y-p.y)-this.radius)/(2*this.radius));
+      value=Math.min(value,1-p.sharp*(1-clearance));
+    }
+    return value;
+  }
+}

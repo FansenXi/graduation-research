@@ -6,14 +6,14 @@ import {decodeProject} from '../../dist/project-files/src/index.js';
 
 const bundle=await build({stdin:{contents:`
   export {CameraRig} from './apps/web-react/src/spatial/interaction/CameraRig.ts';
-  export {overheadSpread,overheadFocus,PREVIEW_TRAVEL} from './apps/web-react/src/spatial/overhead-focus.ts';
+  export {overheadSpread,overheadFocus,OverheadClearance,PREVIEW_TRAVEL} from './apps/web-react/src/spatial/overhead-focus.ts';
   export {rewindLayerTravel,layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD} from './apps/web-react/src/spatial/interaction/space-zoom.ts';
   export {readingOrbitLimits,readingStop} from './apps/web-react/src/spatial/pyramid.ts';
   export {overheadLanding} from './apps/web-react/src/spatial/overhead.ts';
   export {focusReadingAdapter} from './apps/web-react/src/spatial/reading-layout.ts';
   export {canvasReading,hasReadingStack,planPreviewReading,readingContextOf,nodeDisplayRenderId} from './apps/web-react/src/preview-reading.ts';
 `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
-const {CameraRig,overheadFocus,overheadSpread,PREVIEW_TRAVEL,rewindLayerTravel,layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD,readingOrbitLimits,readingStop,focusReadingAdapter,
+const {CameraRig,overheadFocus,overheadSpread,OverheadClearance,PREVIEW_TRAVEL,rewindLayerTravel,layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD,readingOrbitLimits,readingStop,focusReadingAdapter,
   canvasReading,overheadLanding,hasReadingStack,planPreviewReading,readingContextOf,nodeDisplayRenderId}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
@@ -281,4 +281,19 @@ test('a committed dive interrupted by pointer input still resolves into focus',(
   camera.setReducedMotion(true);
   assert.equal(camera.snapshot().readingDepth,0);
   camera.dispose();
+});
+
+test('overlapping ghosts yield to a nearer layer without moving or masking their own peers',()=>{
+  const grid=new OverheadClearance(7);
+  grid.add(-1,0,2,1);
+  assert.equal(grid.transmission(5,0,3),0);
+  assert.equal(grid.transmission(13,0,3),.5);
+  assert.equal(grid.transmission(20,0,3),1);
+  assert.equal(grid.transmission(-1,0,2),1);
+  assert.equal(grid.transmission(-1,0,1),1);
+  grid.clear();
+  grid.add(-1,0,2,.35);
+  assert.equal(grid.transmission(-1,0,3),.65);
+  grid.clear();
+  assert.equal(grid.transmission(-1,0,3),1);
 });

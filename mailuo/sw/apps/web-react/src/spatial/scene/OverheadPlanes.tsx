@@ -1,6 +1,8 @@
 import {useMemo,useRef} from 'react';
 import {useFrame} from '@react-three/fiber';
-import {DoubleSide,type ShaderMaterial} from 'three';
+import {DoubleSide,Vector3,type BufferAttribute,type ShaderMaterial} from 'three';
+import {OverheadClearance} from '../overhead-focus.js';
+import {visualTokens} from '../visual-tokens.js';
 import {resolveNodeToneColor} from '../../presentation.js';
 import {color,markerDistance,shapeCode} from './marker-style.js';
 import type {ReadingContext,SpatialAdapterResult} from '../contracts.js';
@@ -35,10 +37,13 @@ const softVertex=`
   uniform float spread;
   uniform float dpr;
   attribute vec4 marker;
+  attribute float clearance;
   varying vec4 style;
+  varying float transmission;
   varying float aperture;
   void main(){
     style=marker;
+    transmission=clearance;
     aperture=1.-smoothstep(.55,1.,spread);
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
     gl_PointSize=mix(19.+spread*17.,17.,aperture)*dpr;
@@ -49,6 +54,7 @@ const softFragment=`
   uniform float blur;
   uniform float fade;
   varying vec4 style;
+  varying float transmission;
   varying float aperture;
   void main(){
     vec2 offset=gl_PointCoord*2.-1.;
@@ -57,7 +63,7 @@ const softFragment=`
     float silhouette=1.-smoothstep(-.54,.54,d);
     float alpha=mix(spot,silhouette,aperture)*fade*.54/(1.+blur*blur*.25);
     vec3 tint=mix(style.rgb,vec3(.56,.78,.86),min(.59,.18*blur));
-    gl_FragColor=vec4(tint,alpha);
+    gl_FragColor=vec4(tint,alpha*transmission);
   }
 `;
 
@@ -111,7 +117,7 @@ function backgroundGeometry(planes:readonly ReadingPlane[],adapter:SpatialAdapte
   }
   return planes.map(({id})=>{
     const g=groups.get(id)!;
-    return {dots:new Float32Array(g.dots),markers:new Float32Array(g.markers),points:new Float32Array(g.points),
+    return {clearance:new Float32Array(g.dots.length/3).fill(1),dots:new Float32Array(g.dots),markers:new Float32Array(g.markers),points:new Float32Array(g.points),
       offsets:new Float32Array(g.offsets),sides:new Float32Array(g.sides)};
   });
 }
@@ -133,11 +139,27 @@ export function OverheadPlanes(props:Props){
     if(reading.subjectRenderId)omit.add(reading.subjectRenderId);
     return backgroundGeometry(planes,adapter,omit);
   },[planes,adapter,reading.targetRenderIds,reading.subjectRenderId]);
+  const grid=useMemo(()=>new OverheadClearance(visualTokens.size.nodeBasePx),[]);
+  const order=useMemo(()=>new Map(planes.map((p,i)=>[p.id,i])),[planes]);
+  const point=useMemo(()=>new Vector3(),[]);
+  useFrame(({camera,size})=>{
+    grid.clear();
+    for(const node of adapter.projection.nodes){
+      if(node.kind!=='record')continue;
+      const frame=props.runtime.frames.get(node.renderId),index=order.get(node.layerId);
+      if(index===undefined||!frame||frame.opacity<=0)continue;
+      const pinned=node.renderId===reading.subjectRenderId||reading.targetRenderIds.has(node.renderId);
+      const sharp=pinned?1:props.runtime.overheadFocus.get(node.layerId)?.sharp??0;
+      point.set(...frame.position).project(camera);
+      if(Math.abs(point.z)<1)grid.add(point.x*size.width/2,point.y*size.height/2,index,sharp);
+    }
+  },-910);
   return <>{planes.map((plane,index)=>
-    <Deck key={plane.id} plane={plane} runtime={props.runtime} index={index} background={layers[index]}/>)}</>;
+    <Deck key={plane.id} grid={grid} plane={plane} runtime={props.runtime} index={index} background={layers[index]}/>)}</>;
 }
 
-function Deck({plane,runtime,index,background}:{
+function Deck({plane,runtime,index,background,grid}:{
+  grid:OverheadClearance;
   plane:ReadingPlane;runtime:SpatialRuntime;index:number;background:ReturnType<typeof backgroundGeometry>[number];
 }){
   const {dots,markers,points,offsets,sides}=background;
@@ -146,9 +168,21 @@ function Deck({plane,runtime,index,background}:{
   const uniforms=useMemo(()=>({focus:{value:1},fade:{value:1}}),[]);
   const soft=useMemo(()=>({spread:{value:1},blur:{value:1},dpr:{value:1},fade:{value:0}}),[]);
   const face=useRef<ShaderMaterial>(null),haze=useRef<ShaderMaterial>(null),lines=useRef<ShaderMaterial>(null);
-  useFrame(({gl})=>{
+  const clearance=useRef<BufferAttribute>(null);
+  const point=useMemo(()=>new Vector3(),[]);
+  useFrame(({gl,camera,size})=>{
     const focus=runtime.overheadFocus.get(plane.id);
     const {delta,spread,glass,haze:strength}=focus??{delta:0,spread:0,glass:0,haze:0};
+    const attr=clearance.current;
+    if(strength>0&&attr){
+      let changed=false;
+      for(let i=0;i<dots.length;i+=3){
+        point.fromArray(dots,i).project(camera);
+        const gain=Math.fround(grid.transmission(point.x*size.width/2,point.y*size.height/2,index));
+        if(attr.getX(i/3)!==gain){attr.setX(i/3,gain);changed=true;}
+      }
+      if(changed)attr.needsUpdate=true;
+    }
     // R3F copies the uniforms into each material. Update the live GPU inputs.
     if(face.current){
       const u=face.current.uniforms;
@@ -186,6 +220,7 @@ function Deck({plane,runtime,index,background}:{
     {dots.length>0&&<points renderOrder={order+2} frustumCulled={false}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[dots,3]}/>
+        <bufferAttribute ref={clearance} attach="attributes-clearance" args={[background.clearance,1]}/>
         <bufferAttribute attach="attributes-marker" args={[markers,4]}/>
       </bufferGeometry>
       <shaderMaterial ref={haze} uniforms={soft} vertexShader={softVertex} fragmentShader={softFragment}
