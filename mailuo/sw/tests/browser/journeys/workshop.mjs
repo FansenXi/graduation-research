@@ -43,7 +43,7 @@ export async function drawLayer(ctx,layer,previous,labels){
     await button('隐藏「'+previous+'」').click();
     await button('画布建点').click();await settle(page);
   });
-  const input=page.getByRole('textbox',{name:'节点名称'}),clicks=[];
+  const input=page.getByRole('textbox',{name:'节点名称'}),clicks=[],timings=[];
   for(const [i,name] of labels.entries()){
     await step('建点 · '+name,async()=>{
       const box=await canvas.boundingBox();
