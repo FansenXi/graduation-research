@@ -31,13 +31,22 @@ export async function run({page,step,button,openProject,dir}){
     return frame;
   }
   await openProject('newton');
+  const origin=await view.inputValue();
+  await step('从编辑进入逐层预览',async()=>{
+    await button('预览').click();
+    await main.getByText('52 个可见节点',{exact:true}).waitFor({timeout:25000});
+  });
   for(const [id,n] of [['view:principia-reading',32],['view:network',69]]){
     let first,current;
     await step('通过视图菜单切换到下一张图，预览全部 '+n+' 个节点',async()=>{
       await view.click();await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
-      await button('预览').waitFor();
+      await button('返回编辑').waitFor();
       assert.equal(await view.inputValue(),id);
-      await button('预览').click();
+      // A shared record opens in focus. Use the reading control to restore
+      // the full stack before measuring distances between all nodes.
+      const stack=button('逐层展开');
+      await stack.waitFor();
+      if(await stack.getAttribute('aria-pressed')!=='true')await stack.click();
       await main.getByText(n+' 个可见节点',{exact:true}).waitFor({timeout:25000});
       await page.getByRole('button',{name:'逐层展开',pressed:true,exact:true}).waitFor();
       first=current=await measure();
@@ -54,4 +63,10 @@ export async function run({page,step,button,openProject,dir}){
       current=after;
     });
   }
+  await step('跨过两张预览图返回编辑，恢复第一张图的三项发现',async()=>{
+    await button('返回编辑').click();
+    await main.getByText('3 个可见节点',{exact:true}).waitFor({timeout:25000});
+    assert.equal(await view.inputValue(),origin);
+    await button('预览').waitFor();
+  });
 }

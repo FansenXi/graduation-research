@@ -1,0 +1,47 @@
+/* The canvas can lose one or both side docks without a viewport resize. */
+.canvas-toolbar:has(> [data-preview="true"]) {
+  width:100%;
+  container:reading-toolbar / inline-size;
+}
+.canvas-tool-capsule[data-preview="true"] {
+  position:relative;
+  max-width:100%;
+  flex-wrap:nowrap;
+}
+.canvas-tool-capsule .reading-steps { min-width:0; }
+.canvas-tool-capsule .reading-step { min-width:5em; }
+.reading-step-target {
+  max-width:16em;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  color:var(--ml-accent);
+}
+.reading-step:focus-visible[aria-description]::after {
+  content:attr(aria-description);
+  position:absolute;
+  top:calc(100% + 4px);
+  right:0;
+  max-width:min(32em,100%);
+  padding:4px 8px;
+  border-radius:var(--ml-radius);
+  background:var(--ml-panel-raised);
+  color:var(--ml-text);
+  white-space:normal;
+  overflow-wrap:anywhere;
+  pointer-events:none;
+}
+@container reading-toolbar (max-width:730px) {
+  .canvas-tool-capsule[data-preview="true"] button { padding-inline:5px; }
+}
+@container reading-toolbar (max-width:640px) {
+  .reading-steps:has(> :last-child .reading-step-target) > :first-child .reading-step-target { display:none; }
+}
+@container reading-toolbar (max-width:540px) {
+  .canvas-tool-capsule[data-preview="true"] { flex-wrap:wrap; justify-content:center; }
+  .canvas-tool-capsule .canvas-mode-tools.reading-steps {
+    flex-basis:100%;
+    justify-content:center;
+    border-left:none;
+    padding-left:0;
+  }
+}

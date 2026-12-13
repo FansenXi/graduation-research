@@ -78,3 +78,15 @@
 .record-reading .record-destination button[data-highlighted="true"],
 .record-reading .record-destination .inspect-route:is(:hover,:focus-visible) { color:var(--ml-accent); box-shadow:inset 2px 0 var(--ml-accent); }
 .properties-dock .record-reading[hidden] { display:none; }
+
+.record-reading .reading-locations { border-top:1px solid var(--ml-line); padding-top:6px; }
+.record-reading .reading-locations button {
+  display:flex; width:100%; gap:9px; padding:5px 4px; height:auto; color:var(--ml-accent);
+  border:0; background:transparent; cursor:pointer; white-space:normal; text-align:left;
+  font-size:12px; line-height:1.5; align-items:center;
+}
+.reading-locations button svg { flex:none; }
+.reading-locations button span:first-of-type { flex:1; min-width:0; overflow-wrap:anywhere; }
+.reading-locations button small { display:block; font-size:11px; color:var(--ml-text-muted); }
+.reading-locations summary { cursor:pointer; color:var(--ml-text-muted); font-size:11px; padding:3px 4px; }
+.reading-locations summary:hover { color:var(--ml-accent); }

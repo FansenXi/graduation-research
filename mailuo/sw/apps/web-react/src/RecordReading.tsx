@@ -17,9 +17,10 @@ function fieldValue(field:FieldDefinition,value:unknown,recordName:(id:string)=>
 }
 
 /** Clamp only the introductory text. Keep every field and the complete value accessible. */
-function Excerpt({as:Tag,value,label,lines}:{as:'h2'|'p';value:string;label:string;lines:number}){
+function Excerpt({as:Tag,value,label,lines,open,onExpand}:{as:'h2'|'p';value:string;label:string;lines:number;open?:boolean;onExpand?:(open:boolean)=>void}){
   const text=useRef<HTMLDivElement>(null),id=useId();
-  const [overflow,setOverflow]=useState(false),[expanded,setExpanded]=useState(false);
+  const [overflow,setOverflow]=useState(false),[local,setLocal]=useState(false);
+  const expanded=open??local;
   useLayoutEffect(()=>{
     const node=text.current;
     if(!node||expanded)return;
@@ -31,16 +32,17 @@ function Excerpt({as:Tag,value,label,lines}:{as:'h2'|'p';value:string;label:stri
   },[value,lines,expanded]);
   return <div className="record-excerpt">
     <div ref={text} id={id} style={expanded?undefined:{WebkitLineClamp:lines}}><Tag>{value}</Tag></div>
-    {overflow&&<button type="button" aria-controls={id} aria-expanded={expanded}
-      onClick={()=>setExpanded(!expanded)}>{expanded?'收起':'展开'}{label}</button>}
+    {(expanded||overflow)&&<button type="button" aria-controls={id} aria-expanded={expanded}
+      onClick={()=>(onExpand??setLocal)(!expanded)}>{expanded?'收起':'展开'}{label}</button>}
   </div>;
 }
 
-export function RecordReading({hidden,record,type,snapshot,citations,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,onBack,onEdit}:{
+export function RecordReading({hidden,record,type,snapshot,citations,labelField,dateField,title,displayId,layer,visibility,review,recordName,sourceName,navigation,tools,history,onBack,onEdit,expanded,onExpand}:{
   citations?:CitationEvidenceSnapshot;
   hidden?:boolean;record:RecordEntity;type?:TypeDefinition;snapshot:GraphSnapshot;labelField:string;dateField:string;
   title:string;displayId?:string;layer?:string;visibility?:string;review?:{field:string;label?:string};
   recordName:(id:string)=>string;sourceName:(id:string)=>string;
+  expanded?:boolean;onExpand?:(open:boolean)=>void;
   navigation?:ReactNode;tools?:ReactNode;history?:ReactNode;onBack?:()=>void;onEdit?:()=>void;
 }){
   const reader=useRef<HTMLElement>(null);
@@ -99,7 +101,7 @@ export function RecordReading({hidden,record,type,snapshot,citations,labelField,
       </div>
       {summary&&<div className="record-lead">
         {showLabel&&<h3>{summaryLabel}</h3>}
-        <Excerpt as="p" lines={4} label="全文" value={summary.value}/>
+        <Excerpt as="p" lines={4} label="全文" value={summary.value} open={expanded} onExpand={onExpand}/>
       </div>}
     </div>
     {tools}

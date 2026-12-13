@@ -36,7 +36,7 @@ export function collectRelationEvidence(relation:RelationEntity,type:RelationTyp
 export function RelationDetails({relation,type,snapshot,contexts,presentation,recordName,sourceName,roleName,onFocus,onEdit,extraSources,compact}:{
   extraSources?:string[];compact?:boolean;relation:RelationEntity;type?:RelationTypeDefinition;snapshot:GraphSnapshot;
   contexts:ResearchContextDocument[];presentation:PresentationConfig;
-  recordName:(id:string)=>string;sourceName:(id:string)=>string;roleName?:(role:string)=>string;onFocus:(id:string)=>void;onEdit?:()=>void;
+  recordName:(id:string)=>string;sourceName:(id:string)=>string;roleName?:(role:string)=>string;onFocus:(id:string,role:string)=>void;onEdit?:()=>void;
 }){
   const label=describeType(relation,type);
   const roles=Object.entries(relation.roles);
@@ -64,7 +64,7 @@ export function RelationDetails({relation,type,snapshot,contexts,presentation,re
     {!compact&&<h2>{label}</h2>}
     <dl className="relation-participants">
       {roles.map(([role,ids])=><div key={role}><dt>{nameOfRole(role)}</dt>
-        <dd>{ids.map(id=><button key={id} onClick={()=>onFocus(id)}>{recordName(id)}</button>)}</dd></div>)}
+        <dd>{ids.map(id=><button key={id} onClick={()=>onFocus(id,role)}>{recordName(id)}</button>)}</dd></div>)}
     </dl>
     {typeof description==='string'&&description&&<p>{description}</p>}
     {typeof status==='string'&&status&&<p className="help">审核状态 · {evidenceStatusLabel(status,presentation)}</p>}
