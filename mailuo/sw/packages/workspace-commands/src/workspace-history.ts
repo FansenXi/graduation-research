@@ -14,7 +14,7 @@ interface StoredReceipt {requestId:string;requestDigest:string;committedRevision
 interface State {workspaceId:string;revision:number;workspace:Workspace;past:Entry[];future:Entry[];receipts:StoredReceipt[];untrustedRequestIds?:string[];activeGroupId?:string;activeGroupOwner?:string;}
 interface Envelope {format:'mailuo-workspace-history-session';version:2;state:State;checksum:string;}
 interface CapturedSession {state:State;serialized:string;}
-interface CapturedPlan {publicPlan:PreparedHistoryAction;base:CapturedSession;request:HistoryRequest;requestDigest:string;}
+interface CapturedPlan {publicPlan:PreparedHistoryAction;base:CapturedSession;request:HistoryRequest;requestDigest:string;edit?:State;}
 
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const nonempty=(value:unknown):value is string=>typeof value==='string'&&!!value.trim();
@@ -30,7 +30,7 @@ function withoutSchemaReminder(workspace:Workspace):Workspace{
   if(Object.keys(rest).length===2)delete result.mailuoEditorPreferences;else result.mailuoEditorPreferences=rest;
   return result;
 }
-function sameHistoryWorkspace(a:Workspace,b:Workspace):boolean{return sameValue(withoutSchemaReminder(a),withoutSchemaReminder(b));}
+function sameHistoryWorkspace(a:Workspace,b:Workspace):boolean{return a===b||sameValue(withoutSchemaReminder(a),withoutSchemaReminder(b));}
 function retainSchemaReminder(target:Workspace,current:Workspace):Workspace{
   const existing=current.mailuoEditorPreferences,prior=target.mailuoEditorPreferences;
   const recognized=(value:unknown)=>object(value)&&value.format==='mailuo-editor-preferences'&&value.version===1;
@@ -62,14 +62,16 @@ export async function digestHistoryCheckpoint(workspaceId:string,checkpointId:st
   return digest(canonical({workspaceId,checkpointId,workspace}));
 }
 async function serialize(state:State):Promise<string>{
-  const saved=clone(state);
-  saved.untrustedRequestIds??=[];
-  requireJsonValue(saved,'history session');
+  // This is a private state assembled from checked JSON snapshots and
+  // captured requests. Validate new values at their ingress, never deep
+  // clone and round-trip every historical snapshot on each keystroke.
+  const saved=state.untrustedRequestIds?state:{...state,untrustedRequestIds:[]};
+  validateState(saved);
   const envelope:Envelope={format:'mailuo-workspace-history-session',version:2,state:saved,checksum:await digest(canonical(saved))};
   return JSON.stringify(envelope);
 }
 async function normalizeCurrentImport(state:State):Promise<string>{
-  const saved=clone(state);
+  const saved={...state};
   saved.untrustedRequestIds=saved.receipts.map(item=>item.requestId);
   delete saved.activeGroupId;
   delete saved.activeGroupOwner;
@@ -170,15 +172,28 @@ function validateState(value:unknown):asserts value is State{
     cursor=entry.after;
   }
 }
-// parseExactJson checks duplicate keys and exact numbers in addition to
-// JSON.parse. These snapshots contain only JSON data, unlike the JS values
-// accepted by the public API. Rechecking descriptors on every property of
-// every old snapshot adds work proportional to the whole history per read.
-// Keep one exact string, never a mutable state or a checkpoint authorization.
-let checkedEnvelope:string|undefined;
+// A single weak reference reuses a live, private snapshot for an exact
+// byte-for-byte baseline. Reading storage, verifying public imports and
+// resolving authoritative checkpoints are never memoized. A closed session
+// cannot keep the project (or a second copy of its JSON) alive here.
+let recent:WeakRef<CapturedSession>|undefined;
+function remember(state:State,serialized:string):CapturedSession{
+  const capture={state,serialized};
+  recent=new WeakRef(capture);
+  return capture;
+}
+// A host verifies the transition while compareAndSwap is on the stack.
+// Reuse the materialized input and output of that exact publication only.
+// The store still re-derives the transition from the complete request.
+interface Publication {base:CapturedSession;next:CapturedSession}
+let publishing:WeakRef<Publication>|undefined;
 async function parseState(serialized:string):Promise<State>{
   if(typeof serialized!=='string')throw Error('invalid history session envelope');
-  if(checkedEnvelope===serialized)return JSON.parse(serialized).state as State;
+  const active=publishing?.deref();
+  if(active?.base.serialized===serialized)return active.base.state;
+  if(active?.next.serialized===serialized)return active.next.state;
+  const recentCapture=recent?.deref();
+  if(recentCapture?.serialized===serialized)return recentCapture.state;
   const envelope=parseExactJson(serialized,'history session');
   if(!object(envelope)||envelope.format!=='mailuo-workspace-history-session'||![1,2].includes(envelope.version as number)||
     typeof envelope.checksum!=='string'||!/^[a-f0-9]{64}$/.test(envelope.checksum)||!object(envelope.state))throw Error('invalid history session envelope');
@@ -186,7 +201,7 @@ async function parseState(serialized:string):Promise<State>{
   validateState(envelope.state);
   if(envelope.version===2&&!Array.isArray(envelope.state.untrustedRequestIds))throw Error('missing history receipt provenance');
   await validateWorkspace(envelope.state.workspace,JSON.stringify(envelope.state.workspace));
-  if(envelope.version===2&&serialized.length<=16*1024*1024)checkedEnvelope=serialized;
+  if(envelope.version===2)remember(envelope.state,serialized);
   return envelope.state;
 }
 async function parse(serialized:string,verifyEntries=false,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<State>{
@@ -208,7 +223,11 @@ async function resolveCheckpoint(workspaceId:string,current:Workspace,action:Ext
   if(await digestHistoryCheckpoint(workspaceId,action.checkpointId,workspace)!==action.checkpointDigest)throw Error('checkpoint digest does not match its authoritative content');
   await validateWorkspace(workspace);return workspace;
 }
+// Only entries with no authoritative lookup are reusable. An imported
+// history always replays each command even if the exact bytes were seen.
+const verifiedSnapshots=new WeakSet<Entry>();
 async function verifyEntry(entry:Entry,workspaceId:string,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<void>{
+  if(authority&&verifiedSnapshots.has(entry))return;
   // Entries have crossed the exact JSON boundary before verification.
   await validateWorkspace(entry.before,JSON.stringify(entry.before));
   await validateWorkspace(entry.after,JSON.stringify(entry.after));
@@ -229,13 +248,15 @@ async function verifyEntry(entry:Entry,workspaceId:string,authority=false,readCh
   else{const checkpoint=await resolveCheckpoint(workspaceId,entry.before,entry.action,readCheckpoint);
     if(!sameValue(checkpoint,entry.after))throw Error('history entry does not match its authoritative checkpoint');}
   for(const future of entry.displacedFuture??[])await verifyEntry(future,workspaceId,authority,readCheckpoint);
+  if(entry.action.kind!=='restore-checkpoint'&&(!entry.displacedFuture||entry.displacedFuture.every(item=>verifiedSnapshots.has(item))))
+    verifiedSnapshots.add(entry);
 }
 
 /** Called only by a host after reading its own authoritative pre-upgrade pair. */
 export async function prepareTrustedE7HistoryMigration(serialized:string,readCheckpoint?:WorkspaceHistoryCheckpointReader,importedRequestIds:readonly string[]=[]):Promise<string>{
   const original=parseExactJson(serialized,'history session');
   if(!object(original)||original.version!==1)throw Error('expected an unversioned published history');
-  const state=await parse(serialized,true,true,readCheckpoint);
+  const state={...await parse(serialized,true,true,readCheckpoint)};
   if(new Set(importedRequestIds).size!==importedRequestIds.length||importedRequestIds.some(id=>!state.receipts.some(receipt=>receipt.requestId===id)))
     throw Error('invalid imported history receipts');
   state.untrustedRequestIds=[...importedRequestIds];
@@ -275,7 +296,7 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
     previous.action.groupId===action.groupId&&next.future.length===0;
   if(action.kind==='edit'&&action.cancelGroup){
     if(!sameGroup||!previous)throw Error('history group is no longer current');
-    next.past.pop();next.workspace=retainSchemaReminder(previous.before,next.workspace);next.future=clone(previous.displacedFuture??[]);delete next.activeGroupId;delete next.activeGroupOwner;
+    next.past.pop();next.workspace=retainSchemaReminder(previous.before,next.workspace);next.future=[...previous.displacedFuture??[]];delete next.activeGroupId;delete next.activeGroupOwner;
     return {state:next,changes:[{kind:'cancel-edit-group'}]};
   }
   let after:Workspace,changes:unknown[],copyHistory:CitationPreservingCopyHistory|undefined;
@@ -286,6 +307,7 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
   }else if(action.kind==='copy-selection'){
     const result=await commitWorkspaceSelectionCopy(next.workspace as VersionedCopyWorkspace,action.plan as CitationPreservingCopyPlan);
     after=result.workspace as Workspace;copyHistory=result.history;
+    requireJsonValue(copyHistory,'copy history');
     changes=[{kind:'copy-selection',plan:clone(action.plan)}];
   }else{
     after=await resolveCheckpoint(state.workspaceId,next.workspace,action,readCheckpoint);
@@ -294,13 +316,13 @@ async function applyAction(state:State,action:HistoryAction,focusOwner?:string,r
   if(sameValue(after,next.workspace))throw Error('history action made no change');
   await validateWorkspace(after);
   if(action.kind==='edit'&&sameGroup&&previous){
-    next.past[next.past.length-1]={...previous,action:clone(action),after:clone(after)};
+    next.past[next.past.length-1]={...previous,action,after};
   }else{
-    const entry:Entry={action:clone(action),before:clone(next.workspace),after:clone(after),...(copyHistory?{copyHistory:clone(copyHistory)}:{}),
-      ...(action.kind==='edit'&&action.groupId&&next.future.length?{displacedFuture:clone(next.future)}:{})};
+    const entry:Entry={action,before:next.workspace,after,...(copyHistory?{copyHistory}:{}),
+      ...(action.kind==='edit'&&action.groupId&&next.future.length?{displacedFuture:next.future}:{})};
     next.past.push(entry);
   }
-  next.future=[];next.workspace=clone(after);
+  next.future=[];next.workspace=after;
   if(action.kind==='edit'&&action.groupId){next.activeGroupId=action.groupId;next.activeGroupOwner=focusOwner;}
   else{delete next.activeGroupId;delete next.activeGroupOwner;}
   return {state:next,changes:clone(changes)};
@@ -398,14 +420,14 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
   function makeSession(state:State,serialized:string):WorkspaceSession{
     const session:WorkspaceSession=freeze({workspaceId:state.workspaceId,revision:state.revision,workspace:clone(state.workspace),
       canUndo:state.past.length>0,canRedo:state.future.length>0});
-    sessions.set(session,{state,serialized});return session;
+    sessions.set(session,remember(state,serialized));return session;
   }
   function captured(session:WorkspaceSession):CapturedSession{
     const found=sessions.get(session);if(!found)throw Error('invalid or foreign workspace session');return found;
   }
-  async function current(workspaceId:string):Promise<CapturedSession>{
+  async function current(workspaceId:string,baseline?:CapturedSession):Promise<CapturedSession>{
     const stored=await store.read(workspaceId);if(!stored)throw Error('history workspace is unavailable');
-    const state=await parse(stored.serialized);
+    const state=baseline?.serialized===stored.serialized?baseline.state:await parse(stored.serialized);
     if(state.workspaceId!==workspaceId||state.revision!==stored.revision)throw Error('history store returned an invalid session');
     return {state,serialized:stored.serialized};
   }
@@ -413,7 +435,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
     async startWorkspaceSession(workspaceId,workspace){
       if(!nonempty(workspaceId))throw Error('invalid workspace identity');
       const text=requireJsonValue(workspace);await validateWorkspace(workspace,text);
-      const state:State={workspaceId,revision:0,workspace:JSON.parse(text),past:[],future:[],receipts:[]};
+      const state:State={workspaceId,revision:0,workspace:JSON.parse(text),past:[],future:[],receipts:[],untrustedRequestIds:[]};
       const serialized=await serialize(state);await store.create(workspaceId,serialized);return makeSession(state,serialized);
     },
     async loadWorkspaceSession(workspaceId){const found=await current(workspaceId);return makeSession(found.state,found.serialized);},
@@ -437,7 +459,11 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       if(!sameValue(request,saved))throw Error('history request changed during preview');
       const plan:PreparedHistoryAction={workspaceId:saved.workspaceId,baseRevision:saved.expectedRevision,requestId:saved.requestId,
         action:clone(saved.action),changes:result.changes};
-      plans.set(plan,{publicPlan:clone(plan),base,request:saved,requestDigest});
+      // A pure edit's preview has already produced the entire successor.
+      // Reserve a private reference only for that plan's lifetime. Undo,
+      // redo, copies and checkpoint restores still recheck at commit.
+      plans.set(plan,{publicPlan:clone(plan),base,request:saved,requestDigest,
+        ...(saved.action.kind==='edit'?{edit:result.state}:{})});
       return freeze(plan);
     },
     async commitHistoryAction(session,prepared):Promise<HistoryCommitResult>{
@@ -445,7 +471,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       if(!plan||!sameValue(prepared,plan.publicPlan))throw Error('history preview or request changed');
       if(supplied.state.workspaceId!==plan.base.state.workspaceId)throw Error('history workspace identity changed');
       const capturedPreview=plan.publicPlan;
-      const authority=await current(plan.base.state.workspaceId);
+      const authority=await current(plan.base.state.workspaceId,plan.base);
       const previous=authority.state.receipts.find(item=>item.requestId===capturedPreview.requestId);
       const baseDigest=await digest(plan.base.serialized);
       if(previous){
@@ -459,18 +485,30 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       }
       if(supplied.state.revision!==capturedPreview.baseRevision||authority.state.revision!==capturedPreview.baseRevision||
         authority.serialized!==plan.base.serialized)throw Error('history preview is stale: revision or baseline changed');
-      const applied=await applyAction(plan.base.state,plan.publicPlan.action,focusOwner,store.readCheckpoint?.bind(store));
-      if(!sameValue(applied.changes,plan.publicPlan.changes))throw Error('history preview changed');
-      applied.state.revision++;
-      applied.state.receipts.push({requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:applied.state.revision});
-      const nextSerialized=await serialize(applied.state);
-      const result=await store.compareAndSwap({workspaceId:capturedPreview.workspaceId,expectedRevision:capturedPreview.baseRevision,
-        expectedDigest:baseDigest,requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized,focusOwner});
+      let candidate=plan.edit;
+      if(!candidate){
+        const applied=await applyAction(plan.base.state,plan.request.action,focusOwner,store.readCheckpoint?.bind(store));
+        if(!sameValue(applied.changes,plan.publicPlan.changes))throw Error('history preview changed');
+        candidate=applied.state;
+      }
+      const revision=candidate.revision+1;
+      const successor:State={...candidate,revision,receipts:[...candidate.receipts,
+        {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision}]};
+      const nextSerialized=await serialize(successor);
+      const publication={base:plan.base,next:{state:successor,serialized:nextSerialized}};
+      publishing=new WeakRef(publication);
+      let result;
+      try{
+        result=await store.compareAndSwap({workspaceId:capturedPreview.workspaceId,expectedRevision:capturedPreview.baseRevision,
+          expectedDigest:baseDigest,requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,request:clone(plan.request),nextSerialized,focusOwner});
+      }finally{
+        if(publishing?.deref()===publication)publishing=undefined;
+      }
       if(result.status==='stale')throw Error('history preview is stale: revision or baseline changed');
       if(result.status==='request-conflict')throw Error('history request ID was reused with different content');
       if(result.status==='result-unknown')throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
       if(!('committedRevision' in result))throw Error('invalid history store response');
-      const state=await parse(result.currentSerialized);
+      const state=result.currentSerialized===nextSerialized?successor:await parse(result.currentSerialized);
       return {session:makeSession(state,result.currentSerialized),receipt:{requestId:capturedPreview.requestId,
         committedRevision:result.committedRevision,replayed:result.status==='replayed'}};
     },
