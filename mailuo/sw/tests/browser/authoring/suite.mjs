@@ -23,12 +23,15 @@ add('press','proofs','proofs',{after:'cross',file:'edges'});
 link('press','checks','proofs','checks');
 add('press','routes','bookroutes',{after:'checks',file:'edges'});
 for(const width of [1440,1024])add('press','read'+width,'readproofs',{after:'routes',file:'模拟校勘',width});
-add('press','picks','pickproofs',{after:'routes',file:'模拟校勘'});
-add('press','prune','pruneproofs',{after:'routes',file:'模拟校勘'});
+for(const width of [1440,1024]){
+  const suffix=width===1440?'':String(width);
+  add('press','picks'+suffix,'pickproofs',{after:'routes',file:'模拟校勘',width});
+  add('press','prune'+suffix,'pruneproofs',{after:'routes',file:'模拟校勘',width});
+}
 add('newton','six','workshop',{env:{AUTHOR_BASE:'newton'}});
 link('newton','newtonLinks','six','newton');
 for(const name of ['existingrecord','study','studycontext','pyramidedit'])add('newton',name);
-for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','removal','viewcycle','endpointmove','clipboardcycle'])add('edit',name);
+for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','removal','viewcycle','endpointmove','clipboardcycle','positions','crossviewcut'])add('edit',name);
 add('edit','styles','styleroundtrip',{env:{MAILUO_RAPID_STYLE:'1'}});
 for(const name of ['snapshots','fusioncycle','importdata'])add('data',name);
 
