@@ -91,6 +91,9 @@ export const recordFusionCommand=operation('record.fuse','Preview and fuse two r
   });
 export const contextVersionRestoreCommand=operation('context.version.restore','Restore a context version with explicit, previewed fusion identity mappings.',
   ['contextId','version','timestamp'],{contextId:identifier,version,timestamp:{type:'string'},expectedPreviewSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}});
+export const schemaTypeRemovalCommand=operation('schema.type.remove',
+  'Remove one unused record or relation type after checking all V3 workspace references.',
+  ['target','id','expectedVersion'],{target:{enum:['record','relation']},id:identifier,expectedVersion:version,clearCanvasDefault:{type:'boolean'}});
 export const recordSeparationCommand=operation('record.separation.set','Remember or restore similarity suggestions for an unordered pair of records.',
   ['recordIds','separate'],{recordIds:{type:'array',minItems:2,maxItems:2,items:identifier,uniqueItems:true},separate:{type:'boolean'}});
 export const nodeDeletionBatchCommand=operation('record.delete-linked.batch',

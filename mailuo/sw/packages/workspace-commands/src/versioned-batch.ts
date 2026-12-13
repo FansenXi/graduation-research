@@ -9,6 +9,7 @@ import {previewRelationDeletion,publicRelationDeletionPreview} from './relation-
 import {previewRecordFusion,publicRecordFusionPreview,prepareRecordSeparation} from './record-fusion.js';
 import {planViewCollection} from './view-collection.js';
 import {viewCollectionCommands} from './registry.js';
+import {prepareSchemaTypeRemoval,type SchemaTypeRemovalPreview} from './schema-type-removal.js';
 import {previewContextVersionRestore} from './fusion-context.js';
 
 // Values come from a JSON boundary and are validated before any operation is committed.
@@ -20,6 +21,7 @@ export interface VersionedWorkspaceBatchResult {
   workspace:Record<string,unknown>;changes:unknown[];blocked?:boolean;
   movePreviews?:unknown[];viewEditPreviews?:unknown[];deletionPreviews?:unknown[];structuralPreviews?:unknown[];relationDeletionPreviews?:unknown[];reconnectPreviews?:unknown[];history?:unknown;
   fusionPreviews?:unknown[];
+  typeRemovalPreview?:SchemaTypeRemovalPreview;
 }
 
 /** The snapshot session extension is owned by the browser snapshot writer. */
@@ -245,6 +247,15 @@ async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknow
     if(!options.preview&&!op.expectedPreviewSha256)throw Error('恢复专题版本必须先预览。');
     if(!options.preview)assertGenericWritePreservesSnapshot(workspace);
     return {workspace:plan.candidate,changes:[{kind:'context-version-restore',contextId:op.contextId,version:op.version,mappings:plan.mappings}]};
+  }
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&op.type==='schema.type.remove')){
+    if(operations.length!==1)throw Error('删除类型必须单独提交。');
+    const {raw}=await decodeWorkspaceV3(requireJsonValue(workspace));
+    if(!options.preview)assertGenericWritePreservesSnapshot(raw);
+    const plan=prepareSchemaTypeRemoval(raw,operations[0]);
+    if(!plan.preview.canCommit&&!options.preview)throw Error(plan.preview.blockers.join(' '));
+    if(plan.preview.canCommit)await decodeWorkspaceV3(requireJsonValue(plan.workspace));
+    return {workspace:plan.workspace,changes:plan.changes,typeRemovalPreview:plan.preview,...(!plan.preview.canCommit?{blocked:true}:{})};
   }
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&['record.fuse','record.separation.set'].includes(op.type))){
     if(operations.length!==1)throw Error('record fusion or separation must be the only operation in its transaction');

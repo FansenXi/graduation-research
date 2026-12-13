@@ -8,6 +8,7 @@ import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchC
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
 import {viewCollectionCommands} from './registry.js';
 import {sameValue as same} from './value-equality.js';
+import {schemaTypeRemovalCommand} from './registry.js';
 import {relationDisplayRemoveCommand,relationDeleteWithDisplaysCommand,recordFusionCommand,recordSeparationCommand,contextVersionRestoreCommand} from './registry.js';
 export {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
 export {analyzeSelectedDisplays} from './selection-facts.js';
@@ -109,6 +110,7 @@ export const workspaceCommandRegistry={...graphCommandRegistry,'view.edit':viewE
 export const workspaceV2CommandRegistry={...workspaceCommandRegistry,'relation.layer.delete':relationLayerDeletionCommand,'relation.layer.restore':relationLayerRestoreCommand,
   'relation.branch.reconnect':relationReconnectCommand,'relation.branch.restore':relationReconnectRestoreCommand};
 export const workspaceV3CommandRegistry={...workspaceV2CommandRegistry,'relation.pending.update':pendingRelationUpdateCommand,
+  'schema.type.remove':schemaTypeRemovalCommand,
   'record.delete-linked.batch':nodeDeletionBatchCommand,'relation.display.remove':relationDisplayRemoveCommand,
   'relation.delete-with-displays':relationDeleteWithDisplaysCommand,'record.fuse':recordFusionCommand,'record.separation.set':recordSeparationCommand,
   'context.version.restore':contextVersionRestoreCommand,...viewCollectionCommands};

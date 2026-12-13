@@ -761,6 +761,16 @@ export class LocalProjectAuthority {
       if(current.revision!==input.expectedRevision)throw Error('工作区已变化，请重新检查影响。');
       const intent=clone(input.intent);requireJsonValue(intent,'schema migration');
       const decoded=await decodeWorkspaceV3(JSON.stringify(current.workspace));
+      if(intent.mode==='remove'){
+        if(Object.keys(intent).some(key=>!['mode','target','id','expectedVersion'].includes(key)))throw Error('类型删除请求无效。');
+        const {target,id,expectedVersion}=intent;
+        const clear=target==='relation'&&current.workspace.mailuoEditorPreferences?.defaultCanvasRelationTypeId===id;
+        const action={kind:'edit',operations:[{type:'schema.type.remove',target,id,expectedVersion,...(clear?{clearCanvasDefault:true}:{})}]};
+        const {typeRemovalPreview:removal}=await prepareVersionedWorkspaceBatch(current.workspace,action.operations,{preview:true});
+        const previewId=randomUUID();
+        if(removal.canCommit)session.previews.set(previewId,{kind:'schema-migration',clientId,revision:current.revision,requestId:input.requestId,intent,action,canCommit:true});
+        return {previewId,revision:current.revision,intent,removal};
+      }
       if(intent.mode==='publish'){
         if(!['record','relation'].includes(intent.target)||!intent.value||typeof intent.value!=='object'||Array.isArray(intent.value))throw Error('类型输入无效');
         const id=intent.value.id??`${intent.target}.${randomUUID()}`,value={...intent.value,id};
