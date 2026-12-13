@@ -2,7 +2,7 @@ import {projectEditFailureMessage} from './project-service';
 import type {LiveContextPin} from './live-context-pin';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {parseResearchContextDocuments,type ContextProjectionState,type ContextView,type ResearchContextDocument} from '../../../packages/context-engine/src/index.js';
-import {contextReferences,type Workspace} from './workspace';
+import {contextReferences,contextSaveProposal,type Workspace} from './workspace';
 import type {Position} from '../../../packages/layout-engine/src/index.js';
 import type {SourceEntity} from '../../../packages/core-model/src/index.js';
 import type {ReferenceOption} from './ReferenceSelect';
@@ -26,7 +26,7 @@ type Props={
   pendingContextId?:string;
   activeViewId?:string;
   onChooseView?:(id:string)=>void;
-  onSave:(documents:ResearchContextDocument[])=>Promise<void>;
+  onSave:(documents:unknown[])=>Promise<void>;
   onPreviewRestore?:(contextId:string,version:number)=>Promise<{operation:RestoreContextVersionOperation;mappingGroups:ContextRestoreMappingGroup[]}>;
   onRefreshRestore?:(contextId:string,version:number)=>Promise<{operation:RestoreContextVersionOperation;mappingGroups:ContextRestoreMappingGroup[]}>;
   onConfirmRestore?:(operation:RestoreContextVersionOperation)=>Promise<void>;
@@ -388,8 +388,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
         .sort((a,b)=>b.context.version-a.context.version)[0];
       Object.assign(candidate.context,{version:revision,updatedAt:now,createdAt:previous?.context.createdAt??now,
         revisionHistory:[...(priorRevision?.context.revisionHistory??[]),{revision,author:candidate.context.author,at:now,summary:version?'从版本 '+version.context.version+' 恢复':'编辑研究语境',ops:1}]});
-      const next=previous?documents.map(item=>item===previous?candidate:item):[...documents,candidate];
-      await onSave(parseResearchContextDocuments(next,contextReferences(snapshot)));
+      await onSave(contextSaveProposal(workspace,candidate));
       onChoose(candidate.context.id);setDraft(undefined);setStructured(undefined);draftBaseline.current=undefined;draftOwner.current=undefined;setError('');
     }catch(e){
       const message=String(e),missing=version&&/references missing relation\s+([^\s]+)/.exec(message);

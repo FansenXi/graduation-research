@@ -39,6 +39,31 @@ export function contextReferences(snapshot: GraphSnapshot) {
   };
 }
 
+/** The parser supplies form defaults. Keep extra fields on the editor copy as well,
+ * including nested section and membership metadata, so a rename preserves them. */
+function retainContextExtensions(parsed: unknown, raw: unknown): void {
+  if (!parsed || !raw || typeof parsed !== 'object' || typeof raw !== 'object') return;
+  if (Array.isArray(parsed)) {
+    // Parsing preserves the order of object lists. Only lists of primitive IDs are deduplicated.
+    if (Array.isArray(raw)) parsed.forEach((item, i) => retainContextExtensions(item, raw[i]));
+    return;
+  }
+  for (const [key, value] of Object.entries(raw)) {
+    if (Object.hasOwn(parsed, key)) retainContextExtensions((parsed as Record<string, unknown>)[key], value);
+    else Object.defineProperty(parsed, key, {value: structuredClone(value), enumerable: true, writable: true, configurable: true});
+  }
+}
+
+/** The service compares complete versions. Send unedited documents verbatim,
+ * without materialising editor defaults or losing extension fields. */
+export function contextSaveProposal(workspace: Workspace, edited: ResearchContextDocument): unknown[] {
+  const documents = structuredClone(workspace.exchangeState.raw.contexts ?? []);
+  const index = workspace.contexts?.findIndex(item => item.context.id === edited.context.id) ?? -1;
+  documents[index < 0 ? documents.length : index] = structuredClone(edited);
+  parseResearchContextDocuments(documents, contextReferences(workspace.editor.snapshot));
+  return documents;
+}
+
 export function showWorkspaceStart() {
   return !new URLSearchParams(location.search).get('project-session');
 }
@@ -58,6 +83,7 @@ export async function parseWorkspace(text: string): Promise<Workspace> {
   const contexts = decoded.contexts?.length
     ? parseResearchContextDocuments(decoded.contexts, contextReferences(graph))
     : undefined;
+  retainContextExtensions(contexts, decoded.contexts);
   const contextVersions = decoded.contextVersions?.map(parseResearchContextVersion);
   return {
     id: decoded.id,

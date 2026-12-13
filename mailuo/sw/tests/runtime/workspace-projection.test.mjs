@@ -3,6 +3,8 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {build} from 'esbuild';
+import {planContextIntent} from '../../dist/workspace-commands/src/context-intent-plan.js';
+import {prepareVersionedWorkspaceBatch} from '../../dist/workspace-commands/src/versioned-batch.js';
 
 const entry = fileURLToPath(new URL('../../apps/web-react/src/workspace.ts', import.meta.url));
 const bundle = await build({entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', write: false});
@@ -37,4 +39,66 @@ test('empty workspaces receive a display-only view, and unsupported document ver
   assert.equal(view.view.id, 'default');
   assert.deepEqual(await projection.materializeWorkspace(view), empty);
   await assert.rejects(projection.parseWorkspace(JSON.stringify({...empty, formatVersion: '0.5.2'})), /unsupported/i);
+});
+
+test('adding a topic keeps omitted defaults and unknown fields in other active and archived versions', async () => {
+  const raw = structuredClone(input);
+  const [existing] = raw.contexts;
+  // Older projects omit the optional history. The UI supplies [] for editing.
+  delete existing.context.revisionHistory;
+  existing.vendor = {notes: ['原样保留', 1, null]};
+  existing.memberships[0].vendor = {flag: true};
+  raw.contextVersions = raw.contextVersions.map(d =>
+    d.context.id === existing.context.id && d.context.version === existing.context.version ? structuredClone(existing) : d);
+  const before = structuredClone(raw);
+  const current = await projection.parseWorkspace(JSON.stringify(raw));
+  assert.deepEqual(current.contexts[0].context.revisionHistory, []);
+  const empty = {
+    format: 'mailuo-research-context', formatVersion: '0.1',
+    context: {id: 'topic:new', typeId: 'research.context', label: '新专题', version: 1, author: '研究者',
+      status: 'draft', createdAt: '2026-01-10', updatedAt: '2026-01-10', focusRecordIds: [], macroAnchorIds: []},
+    sections: [], memberships: [], claims: [], anchors: [], paths: [], views: [],
+  };
+  const proposed = projection.contextSaveProposal(current, empty);
+  assert.deepEqual(proposed, [...before.contexts, empty]);
+  const plan = await planContextIntent(raw, {kind: 'save', proposed});
+  assert.deepEqual(plan.operations, [{type: 'context.upsert', expectedVersion: 0, document: empty}]);
+  const {workspace} = await prepareVersionedWorkspaceBatch(raw, plan.operations);
+  assert.deepEqual(workspace.contexts, proposed);
+  assert.deepEqual(workspace.contextVersions, [...before.contextVersions, empty]);
+  proposed[0].vendor.notes.push('changed');
+  assert.deepEqual(await projection.materializeWorkspace(current), before);
+  assert.deepEqual(raw, before);
+  await assert.rejects(planContextIntent(raw, {kind: 'save', proposed}), /conflicting context version/);
+  const invalid = structuredClone(empty);
+  invalid.context.sourceIds = ['missing'];
+  assert.throws(() => projection.contextSaveProposal(current, invalid), /missing source/);
+});
+
+test('editing an existing topic retains extensions on the edited document and does not normalise its neighbour', async () => {
+  const raw = structuredClone(input);
+  raw.contextVersions = [];
+  delete raw.contexts[0].context.revisionHistory;
+  const target = raw.contexts[1];
+  target.vendor = {a: [1, 2]};
+  target.context.vendor = '书目';
+  target.memberships[0].subject.vendor = {claim: 1};
+  target.paths[0].steps[0].vendor = true;
+  const current = await projection.parseWorkspace(JSON.stringify(raw));
+  const edited = structuredClone(current.contexts[1]);
+  edited.context.label = '修订题名';
+  edited.context.version++;
+  const proposed = JSON.parse(JSON.stringify(projection.contextSaveProposal(current, edited)));
+  const plan = await planContextIntent(raw, {kind: 'save', proposed});
+  assert.equal(plan.operations.length, 1);
+  assert.equal(plan.operations[0].expectedVersion, target.context.version);
+  const {workspace} = await prepareVersionedWorkspaceBatch(raw, plan.operations);
+  assert.deepEqual(workspace.contexts[0], raw.contexts[0]);
+  const saved = workspace.contexts[1];
+  assert.equal(saved.context.label, edited.context.label);
+  assert.deepEqual(saved.vendor, target.vendor);
+  assert.equal(saved.context.vendor, target.context.vendor);
+  assert.deepEqual(saved.memberships[0].subject.vendor, target.memberships[0].subject.vendor);
+  assert.equal(saved.paths[0].steps[0].vendor, true);
+  assert.deepEqual(workspace.contextVersions[0], target);
 });

@@ -10,7 +10,7 @@ import type {RelationDeletionPreview} from '../../../packages/workspace-commands
 import type {NodeDeletionBatchPreview} from '../../../packages/workspace-commands/src/index.js';
 import type {NodeDisplayDeletionPreview} from '../../../packages/workspace-commands/src/node-display-deletion.js';
 import {type CanvasNodeTarget} from '../../../packages/workspace-commands/src/canvas-node-create.js';
-import {showWorkspaceStart,materializeWorkspace,selectWorkspaceView,type Workspace,type WorkspaceViewEdit} from './workspace';
+import {showWorkspaceStart,materializeWorkspace,selectWorkspaceView,contextSaveProposal,type Workspace,type WorkspaceViewEdit} from './workspace';
 import {readingViews,otherLocations,readingLayerLabel} from './reading-views';
 import {ReadingHistoryEntry} from './ReadingHistoryEntry';
 import {ReadingLocations} from './ReadingLocations';
@@ -829,7 +829,7 @@ function App(){
       Object.assign(candidate.context,{version:captured.version,updatedAt:captured.at,createdAt:original.context.createdAt,
         revisionHistory:[...original.context.revisionHistory,{revision:captured.version,author:candidate.context.author,at:captured.at,summary:'编辑研究语境',ops:1}]});
       const encoded=JSON.parse(JSON.stringify(candidate)) as ResearchContextDocument;
-      const proposed=(current.contexts??[]).map(item=>item.context.id===encoded.context.id?encoded:item);
+      const proposed=contextSaveProposal(current,encoded);
       const plan=await projectService.previewContext({kind:'save',proposed},historyId);
       if(plan.unchanged){if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();return;}
       if(latestWorkspace.current!==current)throw Error('工作区已变化，请保留输入。');
