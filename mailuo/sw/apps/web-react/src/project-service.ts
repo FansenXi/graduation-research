@@ -144,7 +144,8 @@ export class ProjectService {
     return revision!==remote.snapshot.revision;
   }
   async bindRemote(client:ProjectClient,snapshot:RemoteProjectSnapshot,name:string,expected?:ProjectChoice):Promise<Workspace>{
-    const workspace=await parseWorkspace(JSON.stringify(snapshot.workspace));
+    const parsed=await parseWorkspace(JSON.stringify(snapshot.workspace));
+    const workspace=snapshot.defaultViewId?selectWorkspaceView(parsed,snapshot.defaultViewId):parsed;
     // Decoding can yield long enough for the user to enter more text. Do
     // the final check immediately before replacing this session's binding.
     if(expected){this.#assertEditOutcome();this.#check(expected,true);}

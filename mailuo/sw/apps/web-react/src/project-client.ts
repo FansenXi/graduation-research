@@ -1,6 +1,7 @@
 import type {HistoryAction} from '../../../packages/workspace-commands/src/history-contract';
 
 export interface RemoteProjectSnapshot {
+  defaultViewId?:string;
   projectId:string;
   name:string;
   revision:number;

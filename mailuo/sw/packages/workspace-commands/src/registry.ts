@@ -162,6 +162,12 @@ export const viewCommandRegistry={
     key:{...identifier,not:{enum:['id','positions','__proto__']}},value:{},
   }),
 };
+export const viewCollectionCommands={
+  'view.create':operation('view.create','Create an empty view with one editable layer.', ['viewId','label'],{viewId:identifier,label:identifier}),
+  'view.copy':operation('view.copy','Duplicate the layout of a view while sharing its graph.', ['viewId','sourceViewId','label'],{viewId:identifier,sourceViewId:identifier,label:identifier}),
+  'view.rename':operation('view.rename','Rename one view without changing its identity.', ['viewId','label'],{viewId:identifier,label:identifier}),
+  'view.delete':operation('view.delete','Remove one view and its local displays while keeping all records and relations.', ['viewId'],{viewId:identifier}),
+};
 export const viewEditCommand=operation('view.edit','Apply an ordered list of edits to an existing view or the implicit default view.', ['viewId','operations'],{
   viewId:identifier,
   operations:{type:'array',minItems:1,items:{oneOf:Object.values(viewCommandRegistry).map(command=>command.input)}},

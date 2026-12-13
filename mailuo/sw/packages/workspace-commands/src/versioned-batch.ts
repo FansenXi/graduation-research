@@ -7,6 +7,8 @@ import {previewRelationLayerDeletion,stageRelationLayerDeletion,publicRelationLa
 import {sameValue} from './value-equality.js';
 import {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
 import {previewRecordFusion,publicRecordFusionPreview,prepareRecordSeparation} from './record-fusion.js';
+import {planViewCollection} from './view-collection.js';
+import {viewCollectionCommands} from './registry.js';
 import {previewContextVersionRestore} from './fusion-context.js';
 
 // Values come from a JSON boundary and are validated before any operation is committed.
@@ -228,6 +230,14 @@ export async function prepareVersionedWorkspaceBatch(workspace:unknown,operation
 }
 
 async function prepareCapturedWorkspaceBatch(workspace:unknown,operations:unknown,options:{preview?:boolean}):Promise<VersionedWorkspaceBatchResult>{
+  if(Array.isArray(operations)&&operations.some(op=>object(op)&&typeof op.type==='string'&&Object.hasOwn(viewCollectionCommands,op.type))){
+    if(operations.length!==1)throw Error('视图管理操作必须单独提交。');
+    const decoded=await decodeWorkspaceV3(requireJsonValue(workspace));
+    if(!options.preview)assertGenericWritePreservesSnapshot(decoded.raw);
+    const prepared=planViewCollection(decoded,operations[0]);
+    await decodeWorkspaceV3(requireJsonValue(prepared.workspace));
+    return prepared;
+  }
   if(Array.isArray(operations)&&operations.some(op=>object(op)&&op.type==='context.version.restore')){
     if(operations.length!==1)throw Error('专题版本恢复必须单独提交。');
     const op=operations[0],plan=await previewContextVersionRestore(workspace,op);

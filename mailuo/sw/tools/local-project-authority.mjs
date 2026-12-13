@@ -1,7 +1,7 @@
 import {randomUUID, createHash} from 'node:crypto';
 import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
-import {createEmptyProject,decodeProject,encodeProject,replaceProjectWorkspace,convertWorkspaceToCurrentProject} from '../dist/project-files/src/project-codec.js';
+import {createEmptyProject,decodeProject,encodeProject,projectOpeningView,replaceEditedProjectWorkspace,replaceProjectWorkspace,convertWorkspaceToCurrentProject} from '../dist/project-files/src/project-codec.js';
 import {createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
 import {sameValue} from '../dist/workspace-commands/src/value-equality.js';
 import {planWorkspaceSelectionCopy} from '../dist/workspace-commands/src/copy-citation-transaction.js';
@@ -215,7 +215,9 @@ export class LocalProjectAuthority {
     const {session, api} = await this.#client(sessionId, clientId);
     const current = await api.loadWorkspaceSession(session.project.manifest.projectId);
     session.currentRevision=Math.max(session.currentRevision,current.revision);
+    const opening=session.project.manifest.defaultViewId&&projectOpeningView(session.project,current.workspace);
     return {projectId:current.workspaceId,name:session.project.manifest.name, revision:current.revision, workspace:clone(current.workspace),
+      ...(opening?{defaultViewId:opening}:{}),
       canUndo:current.canUndo, canRedo:current.canRedo, readOnly:session.project.unverifiedResources.length > 0};
   }
 
@@ -1224,7 +1226,7 @@ export class LocalProjectAuthority {
       const current = await api.loadWorkspaceSession(session.project.manifest.projectId);
       if (current.revision !== expectedRevision) throw Error('工作区已变化，请重新保存');
       if (session.project.unverifiedResources.length) return {revision:current.revision, bytes:Uint8Array.from(session.project.originalBytes)};
-      const document = await replaceProjectWorkspace(session.project, encoder.encode(JSON.stringify(current.workspace)));
+      const document = await replaceEditedProjectWorkspace(session.project,current.workspace);
       return {revision:current.revision, bytes:await encodeProject(document)};
     });
   }

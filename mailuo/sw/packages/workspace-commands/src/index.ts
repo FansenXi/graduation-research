@@ -6,6 +6,7 @@ import {synchronizeSemanticViews} from './semantic-display-edits.js';
 import {replayPrefixForPlanning} from '../../view-engine/src/planning.js';
 import {parseResearchContextDocuments,parseResearchContextVersion,type ResearchContextDocument,type ContextReferenceContext} from '../../context-engine/src/index.js';
 import {contextUpsertCommand,graphCommandRegistry,hasCommand,nodeDeletionCommand,nodeDeletionBatchCommand,pendingRelationUpdateCommand,relationLayerDeletionCommand,relationLayerRestoreCommand,relationReconnectCommand,relationReconnectRestoreCommand,viewCommandRegistry,viewEditCommand,viewStyleClearCommand,viewStyleSetCommand,viewNodeRuleSetCommand,viewNodeRuleRemoveCommand} from './registry.js';
+import {viewCollectionCommands} from './registry.js';
 import {sameValue as same} from './value-equality.js';
 import {relationDisplayRemoveCommand,relationDeleteWithDisplaysCommand,recordFusionCommand,recordSeparationCommand,contextVersionRestoreCommand} from './registry.js';
 export {previewRelationDeletion,publicRelationDeletionPreview} from './relation-deletion.js';
@@ -110,7 +111,7 @@ export const workspaceV2CommandRegistry={...workspaceCommandRegistry,'relation.l
 export const workspaceV3CommandRegistry={...workspaceV2CommandRegistry,'relation.pending.update':pendingRelationUpdateCommand,
   'record.delete-linked.batch':nodeDeletionBatchCommand,'relation.display.remove':relationDisplayRemoveCommand,
   'relation.delete-with-displays':relationDeleteWithDisplaysCommand,'record.fuse':recordFusionCommand,'record.separation.set':recordSeparationCommand,
-  'context.version.restore':contextVersionRestoreCommand};
+  'context.version.restore':contextVersionRestoreCommand,...viewCollectionCommands};
 
 function validateKeys(op:Record<string,unknown>,where:string,command:typeof viewEditCommand):void{
   for(const key of Object.keys(op)){

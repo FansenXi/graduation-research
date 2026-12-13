@@ -1,7 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
-import {encodeProject, replaceProjectWorkspace} from '../dist/project-files/src/project-codec.js';
+import {encodeProject, replaceEditedProjectWorkspace} from '../dist/project-files/src/project-codec.js';
 
-const encoder = new TextEncoder();
 const collections = new Set(['records','relations','sources','views','contexts','contextVersions','sourceVersions','citations']);
 
 function itemKey(resource, item) {
@@ -63,7 +62,7 @@ export function createProjectCheckpoints({store, project}) {
   }
   async function exportWithInfo({id,expectedRevision}){
     const {record}=await inspect(expectedRevision),checkpoint=find(record,id);
-    const document=await replaceProjectWorkspace(project,encoder.encode(JSON.stringify(checkpoint.workspace)));
+    const document=await replaceEditedProjectWorkspace(project,checkpoint.workspace);
     document.manifest.name=checkpoint.name;
     return {bytes:await encodeProject(document),snapshot:info(record.version===1?{...checkpoint,createdAt:null}:checkpoint)};
   }
