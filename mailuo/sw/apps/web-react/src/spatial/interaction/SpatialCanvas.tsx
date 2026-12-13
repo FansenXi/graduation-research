@@ -299,6 +299,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     propsRef.current.onHighlightDisplay?.(renderId??undefined);
   },[]);
   const clearHover=useCallback(()=>{
+    runtimeRef.current.hoveredBranchRenderId=null;
     setHoveredHub(undefined);
     if(containerRef.current)containerRef.current.style.cursor='';
     publishHover(null);
@@ -745,6 +746,12 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     // continually clear a highlighted thread or caption between pointer moves.
     const hover=(event:PointerEvent)=>{
       const current=propsRef.current,adapter=adapterRef.current;
+      // Crossing onto a role button must not make that very button disappear.
+      const button=(event.target as Element).closest<HTMLButtonElement>('button[data-authored-edge-label]');
+      if(button&&current.readingContext?.scope==='focus'){
+        runtimeRef.current.hoveredBranchRenderId=button.dataset.authoredEdgeLabel??null;
+        return;
+      }
       if(!adapter||event.buttons||event.pointerType==='touch'||current.nodeDrag||current.placement||current.blankCreation||
         current.suppressDoubleSelectNavigation||(event.target as Element).closest('[data-spatial-ui]'))return clearHover();
       const rect=container.getBoundingClientRect();
@@ -758,6 +765,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const selectable=record&&node&&(isHitFocusEligible(node.layerId,hitFocusLayerId())||
         current.readingContext?.targetRenderIds.has(record));
       container.style.cursor=target||line||selectable?'pointer':'';
+      runtimeRef.current.hoveredBranchRenderId=current.readingContext?.scope==='focus'&&!record&&!target&&line?line.renderId:null;
       setHoveredHub(hub);
       publishHover(target??record);
     };

@@ -45,6 +45,7 @@ export class SpatialRuntime {
   stats:FrameStats=emptyStats();
   metrics:SceneMetrics={nodes:0,edges:0,labels:0,drawCalls:0,triangles:0};
   hoveredRenderId:string|null=null;
+  hoveredBranchRenderId:string|null=null;
   selectedRenderId:string|null=null;
   selectedRelationId:string|null=null;
   selectedRelationRenderId:string|null=null;
@@ -77,6 +78,7 @@ export class SpatialRuntime {
     for(const known of [...this.layerWeights.keys()])if(!projection.layers.some(layer=>layer.id===known))this.layerWeights.delete(known);
   }
   reset():void{
+    this.hoveredBranchRenderId=null;
     this.overheadFocus.clear();this.frames.clear();this.readingLinks=[];this.readingTrail=[];this.viewportRecordCount=undefined;
     this.errors=[];this.projection=null;this.adapter=null;this.frameSerial=0;
   }
