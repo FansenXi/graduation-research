@@ -1,21 +1,23 @@
 import {useRef,useState} from 'react';
+import {relationMoveConflict} from './move-conflict';
 import type {CutPastePreview,CutPasteTarget} from '../../../packages/workspace-commands/src/cut-clipboard.js';
 
 type Node={id:string;name:string;layerName:string;x:number;y:number};
 type Layer={id:string;name:string};
 type Props={nodes:readonly Node[];layers:readonly Layer[];initialLayerId:string;
-  roleName:(relationId:string,role:string)=>string;recordName:(id:string)=>string;
+  roleName:(relationId:string,role:string)=>string;relationName:(id:string)=>string;recordName:(id:string)=>string;
   onPreview:(targets:readonly CutPasteTarget[],removeTransitions:readonly string[])=>Promise<CutPastePreview>;
   onConfirm:(preview:CutPastePreview)=>Promise<void>;onInvalidate?:()=>void;/** Close the paste plan without discarding the cut mark. */ onCancel:()=>void;};
 
 /** Presentation only: the host owns the session, marked selection and publication. Remount when the mark changes. */
-export function CutPastePanel({nodes,layers,initialLayerId,roleName,recordName,onPreview,onConfirm,onInvalidate,onCancel}:Props){
+export function CutPastePanel({nodes,layers,initialLayerId,roleName,relationName,recordName,onPreview,onConfirm,onInvalidate,onCancel}:Props){
   const [layer,setLayer]=useState(initialLayerId),[dx,setDx]=useState('0'),[dy,setDy]=useState('0');
   const [keep,setKeep]=useState<ReadonlySet<string>>(()=>new Set());
   const [removeTransitions,setRemoveTransitions]=useState<ReadonlySet<string>>(()=>new Set());
   const [preview,setPreview]=useState<CutPastePreview>(),[needsPreview,setNeedsPreview]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false);
   const [blocked,setBlocked]=useState(false);
+  const blockedRelations=new Set(preview?.conflicts.flatMap(issue=>'displayId' in issue?[issue.displayId]:[]));
   const invalidate=()=>{onInvalidate?.();setPreview(undefined);setNeedsPreview(false);setError('');};
   const finite=(value:string)=>value.trim()!==''&&Number.isFinite(Number(value));
   const valid=nodes.length>0&&layers.some(item=>item.id===layer)&&finite(dx)&&finite(dy)&&nodes.every(node=>Number.isFinite(node.x)&&Number.isFinite(node.y));
@@ -60,7 +62,7 @@ export function CutPastePanel({nodes,layers,initialLayerId,roleName,recordName,o
           <span>层间对应 {item.id}：{item.upperLayer} · {item.upperName}（{item.upperNodeDisplayId}） ↔ {item.lowerLayer} · {item.lowerName}（{item.lowerNodeDisplayId}）；{item.reason==='same-layer'?'移动后两端位于同一层。':'移动后两端不再属于同一视图。'}</span>
           <input type="checkbox" disabled={busy||blocked} checked={removeTransitions.has(item.id)} onChange={event=>{const checked=event.target.checked;onInvalidate?.();setRemoveTransitions(previous=>{const next=new Set(previous);if(checked)next.add(item.id);else next.delete(item.id);return next;});setNeedsPreview(true);}}/>移除此对应并继续
         </label>)}
-        {preview.relations.map(item=><p key={item.displayId}>{String(item.relation.fields.alias??item.relation.typeId)}：{item.beforeLayerIds.map(id=>layers.find(layer=>layer.id===id)?.name??id).join('、')} → {item.afterLayerIds.map(id=>layers.find(layer=>layer.id===id)?.name??id).join('、')}</p>)}
+        {preview.relations.filter(item=>!blockedRelations.has(item.displayId)).map(item=><p key={item.displayId}>{relationName(item.relation.id)}：{item.beforeLayerIds.map(id=>layers.find(layer=>layer.id===id)?.name??id).join('、')} → {item.afterLayerIds.map(id=>layers.find(layer=>layer.id===id)?.name??id).join('、')}</p>)}
         {preview.conflicts.map((conflict,index)=>conflict.kind==='duplicate-node-display'
           ?<label className="field" key={`${conflict.nodeDisplayId}:${index}`}>{nodes.find(node=>node.id===conflict.nodeDisplayId)?.name??conflict.nodeDisplayId} 在目标层已有显示
             <select disabled={busy||blocked} value={keep.has(conflict.nodeDisplayId)?'keep-both':''} onChange={event=>{
@@ -68,8 +70,8 @@ export function CutPastePanel({nodes,layers,initialLayerId,roleName,recordName,o
             }}><option value="">请选择</option><option value="keep-both">保留两次显示</option></select></label>
           :conflict.kind==='transition-same-layer'?<label className="field" key={index}>层间对应 {conflict.transitionId}{conflict.endpoints?.length?`：${conflict.endpoints.map(item=>`${item.layer} · ${item.name}（${item.id}）`).join(' ↔ ')}`:''} 的两端将进入同一层。
             <input type="checkbox" disabled={busy||blocked} checked={removeTransitions.has(conflict.transitionId)} onChange={event=>{const checked=event.target.checked;onInvalidate?.();setRemoveTransitions(previous=>{const next=new Set(previous);if(checked)next.add(conflict.transitionId);else next.delete(conflict.transitionId);return next;});setNeedsPreview(true);}}/>移除此对应并继续</label>
-          :<p role="alert" key={index}>目标图层不允许该跨层关系。</p>)}
-        {(!preview.canCommit||needsPreview)&&<p>调整选择后再次预览。</p>}
+          :<p role="alert" key={conflict.id}>{relationMoveConflict(conflict,relationName(conflict.relationId),layers)}</p>)}
+        {(!preview.canCommit||needsPreview)&&!blockedRelations.size&&<p>调整选择后再次预览。</p>}
         <button type="button" className="primary" disabled={busy||blocked||!preview.canCommit||needsPreview} onClick={()=>void confirm()}>确认粘贴</button>
       </section>}
       {error&&<p role="alert">{error}</p>}

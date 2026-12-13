@@ -4,6 +4,7 @@ import type {AuthoredDisplayConfig,AuthoredLayerTransition,AuthoredRelationBranc
 import {authoredLayerLayoutMode,formatNodeDisplayMoveLayers,inspectAuthoredDisplay,moveAuthoredLayer,
   type NodeDisplayMoveOp,type NodeDisplayMovePreview} from '../../../packages/view-engine/src/index.js';
 import {ReferenceSelect,type ReferenceOption} from './ReferenceSelect';
+import {relationMoveConflict} from './move-conflict';
 import {LayerTransitionEditor} from './LayerTransitionEditor';
 import type {MoveRelationEvidence} from './move-evidence-preview';
 import {isSubmitEnter} from './keyboard-submit';
@@ -381,7 +382,6 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                 {movePlan&&<section aria-label="移动影响预览">
                   <p>{movePlan.preview.entityLabel}：{movePlan.preview.sourceLayerLabel} → {movePlan.preview.targetLayerLabel}。</p>
                   <p>关联 {movePlan.preview.relations.length} 条关系、{movePlan.preview.transitions.length} 条层间对应；节点资料和来源保留。</p>
-                  {movePlan.preview.relations.some(item=>new Set(item.afterLayerIds).size>1)&&<p>跨层关系会保留；移动不会自动建立新的导航对应。</p>}
                   {movePlan.preview.relations.map(item=>{
                     const change=formatNodeDisplayMoveLayers(item,draft.layers);
                     const display=draft.relationDisplays.find(candidate=>candidate.id===item.displayId);
@@ -407,7 +407,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
                       setMoveTransitions(previous=>event.target.checked?[...previous,conflict.transitionId]:previous.filter(id=>id!==conflict.transitionId));setMovePlan(undefined);
                     }}/>
                     移除移动后处于同层的导航对应：{transitionLabel(conflict.transitionId)}
-                  </label>:<p role="alert" key={conflict.displayId}>当前图层关系规则不允许「{relationName(conflict.relationId)}」。</p>)}
+                  </label>:<p role="alert" key={conflict.id}>{relationMoveConflict(conflict,relationName(conflict.relationId),draft.layers)}</p>)}
                   {!movePlan.preview.canCommit&&<p>选择处理方式后再次预览，或取消移动。</p>}
                   <button type="button" className="primary" disabled={!movePlan.preview.canCommit} onClick={()=>void commitMove()}>确认移动</button>
                 </section>}
