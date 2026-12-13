@@ -5090,7 +5090,17 @@ function App(){
         const result=await projectService.previewViewAction({kind:'move-display',viewId:current.view.id,operation});
         if(!result.move)throw Error('无法预览移动。');return result.move;
       }} onClose={()=>setLayerEditorOpen(false)}/>}
-    {mode!=='explore'&&<section className="inspector" aria-label="研究编辑器" inert={relationChoiceBusy||!!participantReview?true:undefined} onChangeCapture={event=>{const target=event.target as HTMLElement;if(mode==='context'||mode==='position'||target.closest('[data-live-property]')||mode==='record'&&!target.closest('[data-record-import]'))return;markEditorDraft();}}>
+    {mode!=='explore'&&<section className="inspector" aria-label="研究编辑器" inert={relationChoiceBusy||!!participantReview?true:undefined} onChangeCapture={event=>{
+      const target=event.target as HTMLElement;
+      if(mode==='context'||mode==='position'||target.closest('[data-live-property]'))return;
+      if(mode==='record'){
+        // Record inputs track their own changes. Selecting a file invalidates
+        // outstanding actions without creating or replacing a record draft.
+        if(target.closest('[data-record-import]'))touchEditorDraft();
+        return;
+      }
+      markEditorDraft();
+    }}>
       {mode==='position'&&ws&&selectedRecord&&<div className="form">
         {positionDisplay&&<p className="help">下方坐标仅影响「{layerName(positionDisplay.layerId)}」中的此处显示。</p>}
         <button type="button" className="zoom-chip" aria-pressed={!!placement} onClick={()=>setPlacingPosition(value=>!value)}
@@ -5280,7 +5290,7 @@ function App(){
             if(error instanceof Error&&/stale|baseline|缓存|其他标签页|changed/i.test(error.message))throw Error('工作区已变化，请重新预览实例导入');
             throw error;
           }finally{writingWorkspace.current=false;}
-          clearEditorDraft();setNotice('实例已导入，可撤销本次导入');
+          touchEditorDraft();setNotice('实例已导入，可撤销本次导入');
         }}/></div>}
       </div>}
       {mode==='relation'&&<div className="form">
