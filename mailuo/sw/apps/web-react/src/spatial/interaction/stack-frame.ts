@@ -47,7 +47,7 @@ export function stackFrame(points:readonly Vec3[],fov:number,height:number,regio
  * active layer. Evaluate projected centres, not the other layers' extents.
  * A single close pair does not force a camera change in an unrelated area. */
 export function editingFrame(points:readonly Vec3[],project:(point:Vec3)=>{x:number;y:number},
-  focal:number,region:{width:number;height:number},stacked:boolean,subject?:Vec3){
+  focal:number,region:{width:number;height:number},pitch:number,subject?:Vec3){
   if(points.length<2)return;
   const gap=32;
   const cells=new Map<string,{x:number;y:number}>();
@@ -65,7 +65,8 @@ export function editingFrame(points:readonly Vec3[],project:(point:Vec3)=>{x:num
     top=Math.max(top,point[1]);bottom=Math.min(bottom,point[1]);
   }
   if(crowded*3<points.length)return;
-  const pitch=stacked?-.38:0;
+  // Preserve the angle chosen to separate the authored depth bands. A
+  // shallower tilt would project distant nodes over the active layer.
   const centre:Vec3=[(left+right)/2,(top+bottom)/2,points[0][2]];
   const spanX=right-left,spanY=(top-bottom)*Math.cos(pitch);
   const byLayer=Math.max(spanX*focal/(.8*region.width),spanY*focal/(.72*region.height))+

@@ -77,21 +77,21 @@ function fitCanvas(rig:CameraRig,adapter:SpatialAdapterResult,duration:number,sp
     if(frame){
       const {target,pitch,distance}=frame;
       rig.restore({...rig.snapshot(),target,yaw:0,pitch,distance,fitDistance:distance,extraZoom:1},duration);
-      return;
+      return frame;
     }
   }
   rig.fitBounds(adapter.authoredLayers?authoredFitBounds(bounds):bounds,{duration,padding:adapter.authoredLayers?1.3:undefined});
 }
 
 function openWorkspace(rig:CameraRig,adapter:SpatialAdapterResult,layerId?:string|null,selected?:string|null){
-  fitCanvas(rig,adapter,0);
+  const stack=fitCanvas(rig,adapter,0);
   if(!adapter.authoredLayers)return;
   const records=adapter.projection.nodes.filter(n=>n.kind==='record');
   const active=records.filter(n=>n.layerId===layerId);
   const subject=active.find(n=>n.renderId===selected);
   const frame=editingFrame(active.map(n=>n.position),point=>rig.projectToScreen(point),
     rig.element.clientHeight/(2*Math.tan(rig.camera.fov*Math.PI/360)),rig.getVisibleViewport(),
-    records.some(n=>n.layerId!==layerId),subject?.position);
+    stack?.pitch??0,subject?.position);
   if(frame)rig.restore({...rig.snapshot(),...frame,yaw:0,fitDistance:frame.distance,extraZoom:1},0);
   else if(subject)rig.revealOutside(subject.position,controlRects(rig.element,false));
 }

@@ -90,12 +90,13 @@ test('opening a crowded editor targets the active plane without moving an author
   const original=structuredClone(points);
   const project=scale=>([x,y])=>({x:x*scale,y:y*scale});
   const view={width:564,height:603};
-  assert.equal(editingFrame(points,project(54),950,view,true),undefined);
-  const frame=editingFrame(points,project(12),950,view,true);
+  assert.equal(editingFrame(points,project(54),950,view,-.75),undefined);
+  const frame=editingFrame(points,project(12),950,view,-.75);
+  assert.equal(frame.pitch,-.75);
   assert.deepEqual(frame.target,[3.5,-3.5,-5.5]);
   assert.ok(frame.distance<950/12&&frame.distance>=5);
   const subject=points[37];
-  const focused=editingFrame(points,project(12),950,view,true,subject);
+  const focused=editingFrame(points,project(12),950,view,-.75,subject);
   assert.deepEqual(focused.target,subject);
   assert.equal(focused.distance,frame.distance);
   assert.deepEqual(points,original);
