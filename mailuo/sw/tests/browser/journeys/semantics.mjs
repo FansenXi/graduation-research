@@ -1,26 +1,12 @@
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
+import {semanticInspector} from './semantic-inspector.mjs';
 
 export async function run({page,step,button,openProject,dir,width}) {
-  const badge=count=>page.getByRole('button',{name:new RegExp('查看 '+count+' 条语义')});
-  const panel=page.getByRole('region',{name:'关系详情'});
-  const meaning=name=>panel.locator('details').filter({has:page.locator('summary',{hasText:name})});
-  const teaching=meaning('师生');
-  const dialog=name=>page.getByRole('dialog',{name,exact:true});
+  const {badge,panel,meaning,teaching,dialog,expand,checkTeaching}=semanticInspector(page,button);
   const edit=dialog('编辑语义');
   const revised='共同研读天文书信';
   const copy=join(dir,'语义编辑副本-'+width+'.mlproj');
-  async function expand(item) {
-    if(!await button('编辑语义',item).isVisible())await item.locator('summary').click();
-    await button('编辑语义',item).waitFor();
-  }
-  async function checkTeaching(alias,teacher,student) {
-    await expand(teaching);
-    const text=await teaching.innerText();
-    for(const label of [alias,'来往书信汇编'])assert.ok(text.includes(label),label+' 没有显示');
-    assert.match(text,new RegExp('老师\\s*'+teacher));
-    assert.match(text,new RegExp('学生\\s*'+student));
-  }
   await openProject('demo');
   await step('悬停画布上的语义数量，核对三种关系',async()=>{
     await badge(3).hover();
