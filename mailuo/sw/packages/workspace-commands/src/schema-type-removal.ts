@@ -75,7 +75,7 @@ export function prepareSchemaTypeRemoval(raw:Raw,op:SchemaTypeRemoval){
   const exclusive=new Set((definition.fields??[]).map(f=>f.id));
   for(const type of definitions)if(type.id!==id)for(const field of type.fields??[])exclusive.delete(field.id);
 
-  const roles=new Set(!record&&'roles' in definition?Object.keys(definition.roles):[]);
+  const roles=new Set(record?[]:Object.keys(schema.relationTypes.find(type=>type.id===id)!.roles));
   if(!record)for(const type of schema.relationTypes)if(type.id!==id)for(const role of Object.keys(type.roles))roles.delete(role);
   const uses=schemaTypeUsage(raw.records,raw.relations)[target].get(id)??0;
   function presentation(owner:string,spec?:Raw){
