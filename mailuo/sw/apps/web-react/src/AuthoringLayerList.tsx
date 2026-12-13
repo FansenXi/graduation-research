@@ -142,7 +142,9 @@ export function AuthoringLayerList({layers,currentLayerId,onSelect,onToggleVisib
               {nodes?<ul>{content!.nodes.map(node=><li key={node.id}>{onNode?<button type="button" aria-pressed={!!selectedNodeDisplayIds?.has(node.id)} disabled={disabled} onClick={event=>{
                 const additive=event.ctrlKey||event.metaKey;
                 if(event.detail>1&&additive)return;
-                onNode(node.id,!preview&&additive,event.detail===2);
+                // Activation from the keyboard or assistive technology has
+                // no click count. Keep the direct way to reach this display.
+                onNode(node.id,!preview&&additive,!additive&&(event.detail===0||event.detail===2));
               }}>{node.label}</button>:node.label}</li>)}</ul>:<p>没有节点</p>}
               <strong>关系 · {relations}</strong>
               {relations?<ul>{content!.relations.map(relation=><li key={relation.id}>{onRelation?<button type="button" aria-pressed={selectedRelationDisplayId===relation.id} disabled={disabled} onClick={()=>onRelation(relation.id)}>{relation.label}</button>:relation.label}</li>)}</ul>:<p>没有关系</p>}

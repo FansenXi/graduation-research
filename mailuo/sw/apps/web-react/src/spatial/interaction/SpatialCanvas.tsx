@@ -490,6 +490,14 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const {readingContext,focusLayerId}=propsRef.current;
       return readingContext?.scope==='all'||spatialReading(readingContext?.scope)?null:readingContext?.layerId??focusLayerId??null;
     };
+    // Focus keeps the old neighbourhood under the pointer on single click.
+    // Its peers remain interactive even when the selected peer lives on a
+    // different layer and is no longer in its own list of destinations.
+    const focusPeer=(id:string)=>{
+      const {displayPick,readingContext}=propsRef.current;
+      const layout=displayPick?.layout??readingContext;
+      return layout?.scope==='focus'&&(layout.subjectRenderId===id||layout.targetRenderIds.has(id));
+    };
     const resolveTap=(point:{x:number;y:number},inspect=false):{renderId:string|null;blocked:boolean}=>{
       const rig=rigRef.current,adapter=adapterRef.current;
       if(!rig||!adapter)return {renderId:null,blocked:false};
@@ -503,7 +511,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       // Cross-layer edit targets may be inspected, never dragged on another plane.
       const editableContext=inspect?adapter.editAttention:undefined;
       const eligible=(layerId:string,id:string)=>isHitFocusEligible(layerId,focusLayerId)||
-        reading?.scope==='focus'&&reading.targetRenderIds.has(id)||editableContext?.targetRenderIds.has(id);
+        focusPeer(id)||editableContext?.targetRenderIds.has(id);
       if(reading||editableContext){
         const projectedCentre=new Vector3();
         let centreHit:string|null=null,centreDistance=READING_TAP_CENTER_RADIUS_PX*READING_TAP_CENTER_RADIUS_PX;
@@ -787,7 +795,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const line=edges.focused[0];
       const hub=!target&&!record&&line?adapter.semanticGeometry?.bySegment.get(line.renderId)?.hub:undefined;
       const selectable=record&&node&&(isHitFocusEligible(node.layerId,hitFocusLayerId())||
-        current.readingContext?.targetRenderIds.has(record));
+        focusPeer(record)||current.readingContext?.targetRenderIds.has(record));
       container.style.cursor=target||line||selectable?'pointer':'';
       runtimeRef.current.hoveredBranchRenderId=current.readingContext?.scope==='focus'&&!record&&!target&&line?line.renderId:null;
       setHoveredHub(hub);
