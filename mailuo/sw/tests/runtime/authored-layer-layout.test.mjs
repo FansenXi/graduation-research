@@ -42,6 +42,58 @@ test('new manual-layer displays acquire distinct positions without moving other 
  assert.equal(Object.hasOwn(a,'position'),false);
  const repeat=assignNewManualLayerPositions(before,next);assert.deepEqual(repeat,planned);
 });
+
+function manualDrawing(points,groups){
+ const layerId='draw';
+ const nodeDisplays=points.map(([x,y],index)=>({id:'node:'+index,entityId:'record:'+index,layerId,position:{x,y},fixed:true}));
+ const relationDisplays=groups.map((group,index)=>({id:'display:'+index,relationId:'relation:'+index,layerId,
+   branches:group.map((node,branch)=>({id:'branch:'+branch,role:'member',nodeDisplayId:nodeDisplays[node].id,participantId:nodeDisplays[node].entityId}))}));
+ return {format:'mailuo-authored-display',version:1,layers:[{id:layerId,name:'Layer',visible:true}],nodeDisplays,relationDisplays};
+}
+function withNewNode(before,attrs={}){
+ const added={id:'new',entityId:'new-record',layerId:'draw',...attrs};
+ const next={...before,nodeDisplays:[...before.nodeDisplays,added]};
+ const planned=assignNewManualLayerPositions(before,next);
+ assert.deepEqual(planned.nodeDisplays.slice(0,-1),before.nodeDisplays);
+ assert.deepEqual(planned.relationDisplays,before.relationDisplays);
+ return planned.nodeDisplays.at(-1);
+}
+test('a new unconnected record stays off both existing links in a row of three discoveries',()=>{
+ const before=manualDrawing([[-300,0],[0,0],[300,0]],[[0,1],[1,2]]);
+ const snapshot=structuredClone(before),placed=withNewNode(before);
+ assert.ok(placed.fixed);
+ const {x,y}=placed.position;
+ assert.ok(Math.abs(y)>40||Math.abs(x)>356,'new node footprint intersects the horizontal trajectory');
+ assert.deepEqual(withNewNode(before),placed);
+ assert.deepEqual(before,snapshot);
+ // A deliberate placement belongs to the author, even directly on the line.
+ assert.deepEqual(withNewNode(before,{position:{x:104,y:0}}).position,{x:104,y:0});
+});
+test('new records avoid each visible hyperedge arm and can use free space between participants',()=>{
+ // The top arm crosses the origin, although no pairwise chord does.
+ const crossing=manualDrawing([[0,-300],[-300,300],[300,300]],[[0,1,2]]);
+ const point=withNewNode(crossing).position;
+ assert.ok(Math.abs(point.x)>56||point.y>140||point.y< -340);
+ // The origin is on a pairwise chord, but clear of all three arms.
+ const clear=manualDrawing([[-300,0],[300,0],[0,300]],[[0,1,2]]);
+ assert.deepEqual(withNewNode(clear).position,{x:0,y:0});
+});
+test('placement follows a displaced hub when participants on a single row need a bend',()=>{
+ // The row at y=60 clears the origin. The off-axis hub at (-183⅓,28)
+ // sends its right arm through the footprint at the origin.
+ const bent=manualDrawing([[-600,60],[-300,60],[350,60]],[[0,1,2]]);
+ assert.notDeepEqual(withNewNode(bent).position,{x:0,y:0});
+});
+test('manual placement checks finite segments, their clearance and only the receiving layer',()=>{
+ const diagonal=manualDrawing([[-250,-220],[250,280]],[[0,1]]);
+ assert.notDeepEqual(withNewNode(diagonal).position,{x:0,y:0},'nearby diagonal crosses the new record footprint');
+ const outside=manualDrawing([[200,0],[400,0]],[[0,1]]);
+ assert.deepEqual(withNewNode(outside).position,{x:0,y:0},'extension of a distant branch is free');
+ diagonal.layers.push({id:'other',name:'Other',visible:true,mailuoLayoutMode:'manual'});
+ assert.deepEqual(withNewNode(diagonal,{layerId:'other'}).position,{x:0,y:0});
+ diagonal.layers[0].mailuoLayoutMode='auto';
+ assert.equal(withNewNode(diagonal).position,undefined);
+});
 test('changing one layer mode leaves another automatic layer at the same positions',async()=>{
  const data=await fixture();
  const graph=importPack(data).editor.snapshot,view=structuredClone(data.views[0]);

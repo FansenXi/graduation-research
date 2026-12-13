@@ -171,6 +171,10 @@ export async function run(context){
     assert.equal(displays.length,1);
     assert.equal(displays[0].layerId,'four-layer:discoveries');
     assert.ok(!display(original).nodeDisplays.some(n=>n.id===displays[0].id));
+    // The three original discoveries form a connected row. An unrelated
+    // fourth record must not look like a waypoint on either existing line.
+    const {x,y}=displays[0].position;
+    assert.ok(y!==0||x< -300||x>300,'新增节点落在已有连线上');
     after.records=after.records.filter(r=>r.id!==added.id);
     display(after).nodeDisplays=display(after).nodeDisplays.filter(n=>n.entityId!==added.id);
     assert.deepEqual(after,expected);

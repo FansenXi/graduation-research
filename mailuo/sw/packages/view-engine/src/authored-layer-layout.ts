@@ -1,3 +1,4 @@
+import {authoredHubPosition} from './authored-hub-position.js';
 import type {AuthoredDisplayConfig,AuthoredLayer,AuthoredViewNodeDisplay} from '../../core-model/src/index.js';
 
 export const AUTHORED_LAYER_LAYOUT_KEY='mailuoLayoutMode';
@@ -72,10 +73,47 @@ const MANUAL_NODE_GAP=8;
 const MANUAL_GRID_X=MANUAL_NODE_WIDTH+MANUAL_NODE_GAP;
 const MANUAL_GRID_Y=MANUAL_NODE_HEIGHT+MANUAL_NODE_GAP;
 
+type Segment={start:Position;end:Position};
+
+/** The editor draws one arm per distinct display, including the two halves
+ * of a binary relation. A hyperedge does not connect every pair of members.
+ * Match the layout's render-ID order when competing hubs share a layer. */
+function manualLayerSegments(config:AuthoredDisplayConfig,layerId:string,points:readonly Position[]):Segment[]{
+  const nodes=new Map(config.nodeDisplays.filter(n=>n.layerId===layerId).map(n=>[n.id,n]));
+  const hubs:Position[]=[],segments:Segment[]=[];
+  const displays=config.relationDisplays.filter(d=>d.layerId===layerId)
+    .map(display=>({display,key:JSON.stringify(display.id)}))
+    .sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
+  for(const {display} of displays){
+    const members=new Map<string,Position>();
+    for(const branch of display.branches){
+      const node=nodes.get(branch.nodeDisplayId);
+      if(node?.position&&node.entityId===branch.participantId)members.set(JSON.stringify(node.id),node.position);
+    }
+    if(!members.size)continue;
+    const ends=[...members.keys()].sort().map(id=>members.get(id)!);
+    const start=authoredHubPosition(ends,points,hubs);
+    hubs.push(start);
+    for(const end of ends)segments.push({start,end});
+  }
+  return segments;
+}
+
+/** Segment vs. the reserved node rectangle. Either coordinate axis or the
+ * segment normal can separate them. Testing all three also handles short
+ * branches whose infinite extension would pass through the candidate. */
+function crossesNode({start,end}:Segment,point:Position):boolean{
+  const w=MANUAL_NODE_WIDTH/2+MANUAL_NODE_GAP,h=MANUAL_NODE_HEIGHT/2+MANUAL_NODE_GAP;
+  if(point.x+w<Math.min(start.x,end.x)||point.x-w>Math.max(start.x,end.x)||
+     point.y+h<Math.min(start.y,end.y)||point.y-h>Math.max(start.y,end.y))return false;
+  const dx=end.x-start.x,dy=end.y-start.y;
+  return Math.abs((point.x-start.x)*dy-(point.y-start.y)*dx)<=w*Math.abs(dy)+h*Math.abs(dx);
+}
+
 /** Position only newly inserted displays. Existing author positions are never adjusted. */
 export function assignNewManualLayerPositions(before:AuthoredDisplayConfig,next:AuthoredDisplayConfig):AuthoredDisplayConfig {
   const oldIds=new Set(before.nodeDisplays.map(node=>node.id));
-  const positionedLayers=new Map<string,{mode:AuthoredLayerLayoutMode;points:Position[]}>();
+  const positionedLayers=new Map<string,{mode:AuthoredLayerLayoutMode;points:Position[];segments?:Segment[]}>();
   for(const layer of next.layers){
     const nodes=next.nodeDisplays.filter(node=>node.layerId===layer.id);
     positionedLayers.set(layer.id,{mode:authoredLayerLayoutMode(layer,nodes),points:[]});
@@ -89,12 +127,13 @@ export function assignNewManualLayerPositions(before:AuthoredDisplayConfig,next:
   const nodeDisplays=next.nodeDisplays.map(node=>{
     const target=positionedLayers.get(node.layerId);
     if(!target||target.mode!=='manual'||oldIds.has(node.id)||node.position)return structuredClone(node);
+    const segments=target.segments??=manualLayerSegments(next,node.layerId,target.points);
     let point:Position|undefined;
     for(let ring=0;ring<10000&&!point;ring++){
       const column=ring%20,row=Math.floor(ring/20),candidate={x:column*MANUAL_GRID_X,y:row*MANUAL_GRID_Y};
       const clear=target.points.every(existing=>Math.abs(existing.x-candidate.x)>=
         MANUAL_NODE_WIDTH+MANUAL_NODE_GAP||Math.abs(existing.y-candidate.y)>=MANUAL_NODE_HEIGHT+MANUAL_NODE_GAP);
-      if(clear)point=candidate;
+      if(clear&&!segments.some(segment=>crossesNode(segment,candidate)))point=candidate;
     }
     if(!point)throw Error('无法为新节点找到初始位置');
     target.points.push(point);
