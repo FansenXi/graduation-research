@@ -22,9 +22,15 @@ function arm(button,{name,count,pendingSelector,point}){
     // be present at the user's click, even if its DOM title is still absent.
     function nodeAtClick(){
       const canvas=[...document.querySelectorAll('.spatial-canvas-host canvas')].find(visible);
+      if(!canvas)return false;
       const {left,top}=canvas.getBoundingClientRect();
-      return window.__spatialDebug.diagnose().nodes.some(({frame,screen})=>
-        frame.visible&&screen.inFront&&Math.hypot(point.x-left-screen.x,point.y-top-screen.y)<2);
+      const scene=window.__spatialDebug?.diagnose?.();
+      if(!scene){
+        sample.unmeasuredFrames=(sample.unmeasuredFrames??0)+1;
+        return undefined;
+      }
+      return scene.nodes.some(({frame,screen})=>
+        frame?.visible&&frame.opacity>0&&screen.inFront&&Math.hypot(point.x-left-screen.x,point.y-top-screen.y)<2);
     }
     let blankSince;
     const capture=()=>{
@@ -49,7 +55,7 @@ function arm(button,{name,count,pendingSelector,point}){
         sample.pendingRemovedMs??=elapsed;
         if(sample.labelMs===undefined){
           sample.unlabelledFrames++;
-          if(!nodeAtClick()){
+          if(nodeAtClick()===false){
             blankSince=elapsed;
             sample.blankFrames++;
           }
