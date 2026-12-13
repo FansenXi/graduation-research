@@ -1,5 +1,22 @@
 # V0.5 本地验收记录
 
+## 2026-12-13 · 从画布直接阅读与比较
+
+产品版本 `08b9242`，复验脚本至 `3e9c8f0`。Node.js 24.22.3，Chromium 156.0.8078.79，SwiftShader。运行 `npm run build:project` 成功，两个分块大于 500 kB。干净导出的 mailuo 目录重新构建后静态文件逐一相同。指定 `MAILUO_EDGE=/usr/bin/chromium` 运行 `node tools/test-editor.mjs`，182 个运行时文件，1059 项通过，失败、取消、跳过和 TODO 均为 0。单独运行合成投影检查，覆盖 100、1000、10000 条记录，未测设备帧率。
+
+牛顿项目从首页开始的 24 次浏览器流程共 448 个带截图的步骤，含首页。19 次读者流程占 391 步，副本与原件摘要都保持不变。5 次作者操作占 57 步，使用临时工作区。未捕获页面脚本异常。原项目的 20 项历史样式诊断保留，20 个名称在 40 个路线方向上的匹配均通过。另见[两轮初读与复验](INTERACTION_ACCEPTANCE.md)。
+
+- 在 sw 下运行 `node tests/browser/second-reader.mjs 输出目录`。同样运行 `manuscript-reader`、`comparison-date`、`focus-roles`、`reading-continuity`、`reader-journey`、`overhead-journey`、`depth-journey`，各用独立目录。默认覆盖 1440 × 900、1024 × 768。前三个脚本另传 `original` 覆盖 1280 × 800。
+- 对最后一组输出运行 `node tests/browser/verify-depth.mjs 景深输出目录`。四层焦深、非目标书稿的可见度与进退时的中间亮度均通过。全幅测试首次点选后，通过界面的「详情」按钮主动收起再检查全幅投影。
+- 用 `node tests/browser/journeys/run.mjs 流程名 输出目录 窗口宽度` 运行作者脚本。1440 下覆盖 fulltext 和 readingviews，1024 下覆盖 observations、inspections、pyramidviews。
+- 网站入口 SHA-256 为 `affc69f3efcce748437c94c2686db47654e669b41b21e78f4b5c1ec4696c7b99`。未在实机触屏、不同浏览器或真人样本上复测。
+
+### 非牛顿项目与密度测量
+
+追加脚本版本 `3ba1ef7`，产品仍为 `08b9242`。用前述 journeys 命令在 1024 和 1440 各运行一次 `agency`、`letters` 和 `density`，分别 9、8、7 步，另计 6 次流程、48 张图。两份既有项目及其测试副本摘要不变。合成项目的测量流程执行完毕，记录的拥挤问题仍待解决。
+
+运行 `node tests/browser/measure-reading-density.mjs` 测量 108 种合成配置。画布宽 564 或 1124，高 690，可用高度 602。组合 2、4、8 层，每层 8、24、64 条记录，网格、单行或同坐标，两种视角。每次只测停在当前层时的同层点距。504 个停靠位置中，104 个出现中心相距不足 10 CSS 像素的点对。10 像素沿用现有间距测试的警戒值。浏览器实测的画布尺寸与此计算组不同，数据分别保留。
+
 ## 2026-12-13 · 跨视图继续阅读
 
 产品提交 `28529e4`。在 Node.js 24.22.3 环境运行 `npm run build:project` 成功，Vite 提示两个分块大于 500 kB。从该提交单独导出 mailuo，指定 `MAILUO_EDGE=/usr/bin/chromium` 后运行 `node tools/test-editor.mjs`，180 个运行时测试文件，1043 项通过。失败、取消、跳过和 TODO 均为 0。门禁不含独立性能套件。首次试跑未指定浏览器路径，缺少默认的 Edge，两个浏览器用例无法启动，最终已用本机 Chromium 全量重跑。
