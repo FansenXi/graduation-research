@@ -72,3 +72,31 @@ test('a row of coincident displays keeps individual positions',t=>{
   const reversed=pyramidLayout(nodes.slice().reverse(),layers,viewport,40);
   assert.deepEqual(forward.positions,reversed.positions);
 });
+
+test('a dense stack reserves an editable aperture per level and lets long rows extend beyond the viewport',t=>{
+  const layers=['a','b','c','d'].map(id=>({id}));
+  const {width,height,canvasHeight}=viewport;
+  const camera=new CameraRig({dom:{},width,height:canvasHeight,fov:40,near:.1,far:600,
+    motion:{pitchInitial:.14,pitchMax:.5,yawLimit:.55,semanticOverviewScale:.52,panSpeed:1},reducedMotion:true});
+  t.after(()=>camera.dispose());
+  camera.setViewOffset({x:0,y:0,width,height},{width,height:canvasHeight});
+  camera.enterReadingView();
+  for(const columns of [8,64]){
+    const nodes=layers.flatMap(({id})=>Array.from({length:64},(_,i)=>({
+      kind:'record',layerId:id,renderId:id+'-'+i,position:[i%columns,-Math.floor(i/columns),0]})));
+    const original=structuredClone(nodes);
+    const {planes,positions}=pyramidLayout(nodes,layers,viewport,40);
+    assert.deepEqual(nodes,original);
+    for(const layer of layers){
+      camera.restore({...camera.snapshot(),...readingStop(planes,layer.id)},0);
+      const projected=nodes.map(n=>({...camera.projectToScreen(positions.get(n.renderId)),layer:n.layerId}));
+      const inside=p=>p.visible&&p.x>=0&&p.x<=width&&p.y>=44&&p.y<=canvasHeight-40;
+      const active=projected.filter(p=>p.layer===layer.id);
+      assert.ok(projected.filter(inside).length<nodes.length);
+      assert.ok(active.some(inside));
+      assert.equal(active.every(inside),columns===8);
+      for(const [i,a] of active.entries())for(const b of active.slice(i+1))
+        assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>=17.99);
+    }
+  }
+});

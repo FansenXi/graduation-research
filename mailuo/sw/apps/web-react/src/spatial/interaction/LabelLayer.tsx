@@ -300,7 +300,7 @@ export function LabelLayer(props:LabelLayerProps){
         const radius=Math.max(radiusFor(node),destination?visualTokens.size.previousRingPx:0);
         bodies.add({x:point.x-radius,y:point.y-radius,width:2*radius,height:2*radius});
       }
-      runtime.viewportRecordCount=pyramid&&perspective?viewportRecords:undefined;
+      runtime.viewportRecordCount=current.adapter?.authoredLayers&&perspective?viewportRecords:undefined;
       const addSegment=(a:string,b:string,index=lines)=>{
         const from=points.get(a),to=points.get(b);
         if(from&&to&&frames.get(a)?.visible&&frames.get(b)?.visible)index.add(from,to);

@@ -234,6 +234,7 @@ export interface SpatialHandle {
   locate(recordId:string,renderId?:string,zoom?:number,options?:{visibleOnly?:boolean;instant?:boolean;anchor?:{x:number;y:number};framingRenderIds?:readonly string[];distance?:number}):boolean;
   listVisibleRelations():readonly Pick<SpatialEdge,'renderId'|'relationId'>[];
   restoreCamera(snapshot:CameraStateSnapshot):void;
+  openEditingView():void;
   fitMacro():void;
   enterDetail(recordId?:string):void;
   zoomTo(zoom:number):void;

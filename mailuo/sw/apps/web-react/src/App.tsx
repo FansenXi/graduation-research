@@ -1414,18 +1414,16 @@ function App(){
   const spatialControls=useRef<SpatialHandle|null>(null);
   const pendingPanelFocus=useRef<string|undefined>(undefined);
   const [spatialReady,setSpatialReady]=useState(false);
-  // Reframe the stack on persistent visibility changes, including undo and redo.
-  // Temporary reveals and changes of selection are handled separately.
-  const visibleLayersKey=authoredCanvas.scene?.config.layers.filter(layer=>layer.visible).map(layer=>layer.id).sort();
-  const fittedLayers=useRef<{view?:string;key:string;count:number}|undefined>(undefined);
+  // An initial file preview has no editor camera to restore. Resolve one
+  // from the actual authored positions once the edit projection is ready.
+  // Changing visibility, undoing, or opening a panel does not request a fit.
+  const openEditingView=useRef<string|undefined>(undefined);
   useEffect(()=>{
-    if(!visibleLayersKey||!spatialReady||layerWorkspaceMode!=='edit')return;
-    const next={view:viewScopeId,key:JSON.stringify(visibleLayersKey),count:visibleLayersKey.length};
-    const last=fittedLayers.current;
-    fittedLayers.current=next;
-    if(next.count&&last&&last.view===viewScopeId&&last.key!==next.key&&Math.max(last.count,next.count)>1)
-      spatialControls.current?.fitMacro();
-  },[authoredCanvas.scene,spatialReady,layerWorkspaceMode,viewScopeId]);
+    if(openEditingView.current!==viewScopeId){openEditingView.current=undefined;return;}
+    if(!openEditingView.current||layerWorkspaceMode!=='edit'||!spatialReady||spatialProjectionPending||!spatialControls.current)return;
+    openEditingView.current=undefined;
+    spatialControls.current.openEditingView();
+  },[viewScopeId,layerWorkspaceMode,spatialReady,spatialProjectionPending]);
   const overviewLevel=contextPolicy?.levels.find(level=>level.contextVisible&&level.sections==='headers')
     ??contextPolicy?.levels.find(level=>level.contextVisible&&level.sections!=='none');
   const hasContextAnchor=(item:ResearchContextDocument,recordId:string)=>item.context.macroAnchorIds.includes(recordId)||
@@ -1746,8 +1744,7 @@ function App(){
       else setAuthoringLayerId('');
     }
     if(!additive&&layer.visible&&layerWorkspaceMode==='edit'){
-      if(config.layers.filter(layer=>layer.visible).length>1)spatialControls.current?.fitMacro();
-      else spatialControls.current?.locate(record.id,renderId,undefined,{visibleOnly:true});
+      spatialControls.current?.locate(record.id,renderId,undefined,{visibleOnly:true});
     }
   }
   chooseSearchDisplayRef.current=chooseSearchDisplay;
@@ -2842,6 +2839,7 @@ function App(){
       return;
     }
     const snapshot=previewEditSnapshot.current;
+    if(previewReading?.fromFile)openEditingView.current=viewScopeId;
     setExpandedSummary(undefined);
     previewEditSnapshot.current=undefined;
     setPreviewReading(undefined);
@@ -2899,7 +2897,7 @@ function App(){
       if(pending.zoom!==undefined||camera.distance<camera.fitDistance*.92||camera.distance>camera.fitDistance*1.08)
         spatialControls.current.fitMacro();
     }else if(!readingContext&&authoredConfig&&authoredConfig.layers.filter(layer=>layer.visible).length>1){
-      spatialControls.current.fitMacro();
+      if(!spatialControls.current.locate(target.entityId,target.renderId))return;
     }else if(!readingContext){
       // Land at the far/near edge of the target layer's reading band so every layer keeps a
       // continuous near-reading region: entering (deeper) starts at the far edge, exiting

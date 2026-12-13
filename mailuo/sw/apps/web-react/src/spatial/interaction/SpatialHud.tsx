@@ -141,7 +141,7 @@ export function SpatialHud(props:SpatialHudProps){
 
   const visibleLayers=readout.layers.filter(layer=>layer.weight>.5);
   const authored=props.runtime.adapter?.authoredLayers;
-  const inView=props.runtime.adapter?.readingPlanes&&readout.viewportRecordCount!==undefined
+  const inView=authored&&readout.viewportRecordCount!==undefined
     ?Math.min(readout.viewportRecordCount,props.visibleCount):props.visibleCount;
   const currentLayer=props.readingLayerId
     ? props.readingLayerLabel??readout.layers.find(layer=>layer.id===props.readingLayerId)?.label??'阅读图层'

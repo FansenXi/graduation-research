@@ -20,7 +20,7 @@ import {visualTokens} from '../visual-tokens.js';
 import {GraphScene} from '../scene/GraphScene.js';
 import {CameraRig} from './CameraRig.js';
 import {readingTargetAt} from './reading-targets.js';
-import {stackFrame} from './stack-frame.js';
+import {editingFrame,stackFrame} from './stack-frame.js';
 import {PREVIEW_TRAVEL} from '../overhead-focus.js';
 import {spaceZoomRatio,layerTravelFraction,rewindLayerTravel} from './space-zoom.js';
 import {attachGestures} from './gestures.js';
@@ -81,6 +81,19 @@ function fitCanvas(rig:CameraRig,adapter:SpatialAdapterResult,duration:number,sp
     }
   }
   rig.fitBounds(adapter.authoredLayers?authoredFitBounds(bounds):bounds,{duration,padding:adapter.authoredLayers?1.3:undefined});
+}
+
+function openWorkspace(rig:CameraRig,adapter:SpatialAdapterResult,layerId?:string|null,selected?:string|null){
+  fitCanvas(rig,adapter,0);
+  if(!adapter.authoredLayers)return;
+  const records=adapter.projection.nodes.filter(n=>n.kind==='record');
+  const active=records.filter(n=>n.layerId===layerId);
+  const subject=active.find(n=>n.renderId===selected);
+  const frame=editingFrame(active.map(n=>n.position),point=>rig.projectToScreen(point),
+    rig.element.clientHeight/(2*Math.tan(rig.camera.fov*Math.PI/360)),rig.getVisibleViewport(),
+    records.some(n=>n.layerId!==layerId),subject?.position);
+  if(frame)rig.restore({...rig.snapshot(),...frame,yaw:0,fitDistance:frame.distance,extraZoom:1},0);
+  else if(subject)rig.revealOutside(subject.position,controlRects(rig.element,false));
 }
 
 function emptyFrameStats():FrameStats{
@@ -445,7 +458,9 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       // The canvas is usually measured before the surrounding layout settles (mobile first paint, browser
       // chrome, side panels). Until the user actually grabs the camera, re-fit on the settled size so a
       // narrow viewport gets the correct (wider) fit distance instead of a horizontally cropped scene.
-      if(userInteractedRef.current||fittedRigRef.current!==instance)return;
+      // Authored workspaces measure their own aperture on entry. Sidebars
+      // must not force the author to give up a working camera.
+      if(adapterRef.current?.authoredLayers||userInteractedRef.current||fittedRigRef.current!==instance)return;
       if(refitTimerRef.current!==null)window.clearTimeout(refitTimerRef.current);
       refitTimerRef.current=window.setTimeout(()=>{
         refitTimerRef.current=null;
@@ -820,7 +835,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         // A reading preview opened on this adapter already owns its framing (the entry framing is a one-shot
         // on the selected subject), so a late fit must not replace the reading frame.
         if(propsRef.current.readingContext)return;
-        if(adapter.macroBounds)fitCanvas(rigInstance,adapter,0);
+        if(adapter.macroBounds)openWorkspace(rigInstance,adapter,propsRef.current.focusLayerId,propsRef.current.selectedNodeRenderId);
         const requestedZoom=propsRef.current.semanticZoom;
         if(!adapter.authoredLayers&&Number.isFinite(requestedZoom)&&requestedZoom>.02)rigInstance.zoomToSemantic(requestedZoom,0);
       };
@@ -904,7 +919,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   useEffect(()=>{
     if(!spatialReading(readingScope)){spaceVisit.current=undefined;return;}
     const current=adapterRef.current;
-    if(!rig||!current||props.projectionPending)return;
+    if(!rig||!current||props.projectionPending||!viewport)return;
     const last=spaceVisit.current;
     const entering=last?.rig!==rig||last.view!==props.viewScopeId||last.scope!==readingScope;
     if(layeredReading(readingScope)&&(entering||last?.layer!==spaceLayer)){
@@ -917,7 +932,23 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       if(node)rig.revealOutside(node.position,controlRects(rig.element,false));
     }
     spaceVisit.current={rig,view:props.viewScopeId,subject:spaceSubject,layer:spaceLayer,scope:readingScope};
-  },[readingScope,spaceSubject,spaceLayer,props.viewScopeId,props.projectionPending,rig]);
+  },[readingScope,spaceSubject,spaceLayer,props.viewScopeId,props.projectionPending,rig,viewport]);
+
+  // When a resized aperture needs a different number of terraces, follow
+  // the same layer only while still at rest there. Preserve manual framing.
+  const priorStop=useRef<{layer?:string;stop:ReturnType<typeof readingStop>;view:ReadingViewport}|undefined>(undefined);
+  useEffect(()=>{
+    if(readingScope!=='pyramid'||!viewport){priorStop.current=undefined;return;}
+    const prior=priorStop.current;
+    const stop=readingStop(adapterRef.current?.readingPlanes??[],spaceLayer);
+    priorStop.current={stop,layer:spaceLayer,view:viewport};
+    if(!prior||prior.view===viewport||prior.layer!==spaceLayer||!rig||rig.isAnimating())return;
+    const last=prior.stop;
+    const camera=rig.snapshot();
+    if(stop.target.some((v,i)=>v!==last.target[i])&&camera.target.every((v,i)=>v===last.target[i])&&
+      camera.pitch===last.pitch&&camera.yaw===last.yaw&&camera.distance===last.distance)
+      rig.restore({...camera,...stop},0);
+  },[rig,viewport,spaceLayer,readingScope]);
 
   // ------------------------------------------------------------------ semantic level hysteresis + per-frame publishing
 
@@ -1397,6 +1428,10 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       return adapterRef.current?.authoredLayers?visibleAuthoredBranches(edges):edges;
     },
     restoreCamera:handleRestoreCamera,
+    openEditingView:()=>{
+      const camera=rigRef.current,scene=adapterRef.current;
+      if(camera&&scene)openWorkspace(camera,scene,propsRef.current.focusLayerId,propsRef.current.selectedNodeRenderId);
+    },
     fitMacro:handleFitMacro,
     enterDetail:handleEnterDetail,
     zoomTo:handleZoomTo,

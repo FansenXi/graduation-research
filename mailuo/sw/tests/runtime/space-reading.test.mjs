@@ -4,12 +4,12 @@ import {build} from 'esbuild';
 
 const bundle=await build({stdin:{contents:`
   export {CameraRig} from './apps/web-react/src/spatial/interaction/CameraRig.ts';
-  export {stackFrame} from './apps/web-react/src/spatial/interaction/stack-frame.ts';
+  export {editingFrame,stackFrame} from './apps/web-react/src/spatial/interaction/stack-frame.ts';
   export {spaceZoomRatio,SPACE_ZOOM_THRESHOLD} from './apps/web-react/src/spatial/interaction/space-zoom.ts';
   export {focusReadingAdapter} from './apps/web-react/src/spatial/reading-layout.ts';
   export {spaceOpacity,readingLinkSegments} from './apps/web-react/src/spatial/scene/reading-links.ts';
 `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
-const {CameraRig,stackFrame,spaceZoomRatio,SPACE_ZOOM_THRESHOLD,focusReadingAdapter,spaceOpacity,readingLinkSegments}=
+const {CameraRig,editingFrame,stackFrame,spaceZoomRatio,SPACE_ZOOM_THRESHOLD,focusReadingAdapter,spaceOpacity,readingLinkSegments}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
 const layers=[3,-2.5,-8,-13.5].map((depth,i)=>({id:String(i),depth}));
@@ -83,4 +83,20 @@ test('short inputs accumulate without triggering travel, reversal and a new sele
   assert.ok(request([-30,-18,-10,-5,-2])<SPACE_ZOOM_THRESHOLD);
   assert.equal(request([10],small),request([10]));
   assert.ok(request([150,150],small)<=1/SPACE_ZOOM_THRESHOLD);
+});
+
+test('opening a crowded editor targets the active plane without moving an authored point',()=>{
+  const points=Array.from({length:64},(_,i)=>[i%8,-Math.floor(i/8),-5.5]);
+  const original=structuredClone(points);
+  const project=scale=>([x,y])=>({x:x*scale,y:y*scale});
+  const view={width:564,height:603};
+  assert.equal(editingFrame(points,project(54),950,view,true),undefined);
+  const frame=editingFrame(points,project(12),950,view,true);
+  assert.deepEqual(frame.target,[3.5,-3.5,-5.5]);
+  assert.ok(frame.distance<950/12&&frame.distance>=5);
+  const subject=points[37];
+  const focused=editingFrame(points,project(12),950,view,true,subject);
+  assert.deepEqual(focused.target,subject);
+  assert.equal(focused.distance,frame.distance);
+  assert.deepEqual(points,original);
 });

@@ -42,3 +42,37 @@ export function stackFrame(points:readonly Vec3[],fov:number,height:number,regio
   }
   return best;
 }
+
+/** Determine whether a fitted stack leaves a usable working area on the
+ * active layer. Evaluate projected centres, not the other layers' extents.
+ * A single close pair does not force a camera change in an unrelated area. */
+export function editingFrame(points:readonly Vec3[],project:(point:Vec3)=>{x:number;y:number},
+  focal:number,region:{width:number;height:number},stacked:boolean,subject?:Vec3){
+  if(points.length<2)return;
+  const gap=32;
+  const cells=new Map<string,{x:number;y:number}>();
+  let crowded=0,left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity;
+  for(const point of points){
+    const {x,y}=project(point),col=Math.floor(x/gap),row=Math.floor(y/gap);
+    let near=false;
+    for(let i=col-1;i<=col+1&&!near;i++)for(let j=row-1;j<=row+1;j++){
+      const other=cells.get(i+','+j);
+      if(other&&Math.hypot(other.x-x,other.y-y)<gap){near=true;break;}
+    }
+    if(near)crowded++;
+    cells.set(col+','+row,{x,y});
+    left=Math.min(left,point[0]);right=Math.max(right,point[0]);
+    top=Math.max(top,point[1]);bottom=Math.min(bottom,point[1]);
+  }
+  if(crowded*3<points.length)return;
+  const pitch=stacked?-.38:0;
+  const centre:Vec3=[(left+right)/2,(top+bottom)/2,points[0][2]];
+  const spanX=right-left,spanY=(top-bottom)*Math.cos(pitch);
+  const byLayer=Math.max(spanX*focal/(.8*region.width),spanY*focal/(.72*region.height))+
+    Math.abs(Math.sin(pitch))*(top-bottom)/2;
+  // Beyond the layer's capacity, show a working portion. An explicit fit
+  // still uses the original whole stack. Authored points never move.
+  const byDensity=Math.max(spanX/(points.length-1),spanY/(points.length-1),
+    Math.sqrt(spanX*spanY/points.length))*focal/gap;
+  return {pitch,target:subject??centre,distance:Math.max(5,Math.min(byLayer,byDensity))};
+}

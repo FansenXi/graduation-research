@@ -13,6 +13,8 @@ export interface ReadingViewport {
 export interface ReadingPlane {
   id:string;
   count:number;
+  /** Expanded terraces use the same lens at every stop and travel between bands. */
+  terraceTarget?:Vec3;
   /** An axial camera centred on this deck. Ordinary terraces use stopAt. */
   overhead?:{depth:number;distance:number;pitch:number};
   /** Back left, back right, front right, front left. */
@@ -31,6 +33,8 @@ function world(x:number,up:number,towardEye:number):Vec3{
  * identity alone determines the stop, including when comparing neighbours. */
 export function readingStop(planes:readonly ReadingPlane[],layerId?:string){
   const index=planes.findIndex(plane=>plane.id===layerId);
+  const terrace=(planes[index]??planes[0])?.terraceTarget;
+  if(terrace)return {...stopAt(0),target:terrace};
   const stop=planes[index]?.overhead??planes[0]?.overhead;
   if(stop){
     const {depth,distance,pitch}=stop;
@@ -78,9 +82,9 @@ function rowAt([x,y,z]:Vec3,stop:ReturnType<typeof readingStop>,focal:number):Ro
 // Sweep in each direction, leaving uncluttered points unchanged and
 // distributing local conflicts to both sides. A skyline per pixel row
 // bounds work per marker even when all authored coordinates coincide.
-function clearRows(points:Placement[]){
-  if(points.length<2)return;
-  const gap=12,edge=.94;
+function clearRows(points:Placement[],gap:number){
+  if(points.length<2)return 1;
+  const edge=.94;
   const sorted=points.slice().sort((a,b)=>a.u*a.rows[0].scale-b.u*b.rows[0].scale||(a.id<b.id?-1:1));
   function sweep(items:Placement[],sign:number){
     const limits=items[0].rows.map(()=>new Map<number,{x:number;y:number}>());
@@ -105,7 +109,7 @@ function clearRows(points:Placement[]){
     });
   }
   const left=sweep(sorted,1);
-  if(left.every((u,i)=>u===sorted[i].u))return;
+  if(left.every((u,i)=>u===sorted[i].u))return 1;
   const right=sweep(sorted.slice().reverse(),-1).reverse();
   for(const [i,p] of sorted.entries())p.u=(left[i]+right[i])*.5;
   // Push an overflowing cluster inward instead of clipping several markers
@@ -116,8 +120,15 @@ function clearRows(points:Placement[]){
     const fit=sweep(order,sign);
     for(const [i,p] of order.entries())p.u=fit[i];
   }
+  // A row wider than the viewport is pannable. Never scale the collision
+  // solution down to fit the decorative plane: that reintroduces overlaps.
   const extent=sorted.reduce((size,p)=>Math.max(size,Math.abs(p.u)),edge);
-  if(extent>edge)for(const p of sorted)p.u*=edge/extent;
+  if(extent>edge){
+    const [lo,hi]=sorted.reduce(([lo,hi],p)=>[Math.min(lo,p.u),Math.max(hi,p.u)],[Infinity,-Infinity]);
+    for(const p of sorted)p.u-=(lo+hi)/2;
+    return (hi-lo)/(2*edge);
+  }
+  return 1;
 }
 
 /** A disposable view of the complete set of authored displays. Neither the
@@ -146,6 +157,10 @@ export function pyramidLayout(nodes:readonly SpatialNode[],layers:readonly {id:s
   for(const [i,[id,items]] of bands.entries()){
     const progress=bands.length===1?1:i/(bands.length-1);
     const slot=(bottom-top)*frontWidths[i]/weight;
+    // The front and back edges include margins. Budget a marker and a
+    // second marker of breathing room in both axes, using usable area.
+    if(items.length*20**2>width*frontWidths[i]*.82*slot*.64)
+      return expandedTerraces(bands,view,focal);
     const middle=y+slot*.47;
     y+=slot;
     const distance=READING_DISTANCE*(1.16-.23*progress);
@@ -162,7 +177,40 @@ export function pyramidLayout(nodes:readonly SpatialNode[],layers:readonly {id:s
         READING_DISTANCE-z);
     };
     planes.push({id,count:items.length,corners:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]});
-    placeOnPlane(items,point,stops,focal,positions,.82+.09*progress,.8);
+    const widthNeeded=placeOnPlane(items,point,stops,focal,positions,.82+.09*progress,.8);
+    if(widthNeeded>1)return expandedTerraces(bands,view,focal);
+  }
+  return {positions,planes};
+}
+
+/** The compact stack cannot always provide usable marker separation. Give
+ * each terrace its own vertical budget and translate the camera along the
+ * stack. A stop is independent of selection. Free panning and the explicit
+ * overview remain available even when another plane is out of frame. */
+function expandedTerraces(bands:[string,SpatialNode[]][],view:ReadingViewport,focal:number){
+  const planes:ReadingPlane[]=[];
+  const positions=new Map<string,Vec3>();
+  const {width,height}=view;
+  const unit=READING_DISTANCE/focal;
+  let bottom=0;
+  for(const [i,[id,items]] of bands.entries()){
+    const progress=i/Math.max(1,bands.length-1);
+    const rows=Math.ceil(Math.sqrt(items.length));
+    // Reserve a little of the next layer beyond the front edge. Very large
+    // layers are allowed to extend beyond both sides of the aperture.
+    const h=Math.max(height*.26,rows*34);
+    const w=Math.max(width*(.58+.32*progress),rows*38);
+    const centre=bottom+h/2;
+    bottom+=h+Math.max(58,height*.10);
+    const aim=i===0?Math.max(centre,height*.5-66):centre;
+    const terraceTarget=world(0,-aim*unit,0);
+    const point=(u:number,v:number):Vec3=>world(w/2*u*unit,-(centre+h/2*v)*unit,.85*v);
+    const plane:ReadingPlane={id,count:items.length,terraceTarget,
+      corners:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]};
+    planes.push(plane);
+    const stop=readingStop([plane],id);
+    const extent=placeOnPlane(items,point,[stop],focal,positions,.85,.8,18);
+    if(extent>1)plane.corners=[point(-extent,-1),point(extent,-1),point(extent,1),point(-extent,1)];
   }
   return {positions,planes};
 }
@@ -170,7 +218,7 @@ export function pyramidLayout(nodes:readonly SpatialNode[],layers:readonly {id:s
 /** Both readings preserve authored ordering and use the same collision sweep.
  * The world plane and the cameras used for clearance belong to each view. */
 export function placeOnPlane(items:readonly SpatialNode[],point:(u:number,v:number)=>Vec3,
-  stops:readonly ReturnType<typeof readingStop>[],focal:number,positions:Map<string,Vec3>,spread:number,vertical:number){
+  stops:readonly ReturnType<typeof readingStop>[],focal:number,positions:Map<string,Vec3>,spread:number,vertical:number,gap=12){
   let left=Infinity,right=-Infinity,low=Infinity,high=-Infinity;
   for(const {position:[x,y]} of items){
     left=Math.min(left,x);right=Math.max(right,x);low=Math.min(low,y);high=Math.max(high,y);
@@ -182,6 +230,7 @@ export function placeOnPlane(items:readonly SpatialNode[],point:(u:number,v:numb
     const edge=point(1,v);
     return {id:n.renderId,u:u*spread,v,rows:stops.map(stop=>rowAt(edge,stop,focal))};
   });
-  clearRows(placements);
+  const extent=clearRows(placements,gap);
   for(const p of placements)positions.set(p.id,point(p.u,p.v));
+  return extent;
 }
