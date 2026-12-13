@@ -19,14 +19,17 @@ export interface AuthoredEdgeLabelsProps {
   semanticZoom?:number;
   /** Keep unrelated roles in the background when zooming along a spatial reading route. */
   spaceSubject?:string;
+  focusedSelection?:boolean;
   onSelectRole?:SelectRelationLine;
   screenPositions:{current:ScreenPositionTable};
   runtime:SpatialRuntime;
 }
 
 /** Only focused roles take input. Other labels stay transparent to canvas gestures. */
-export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,spaceSubject,onSelectRole,screenPositions,runtime}:AuthoredEdgeLabelsProps){
+export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semanticZoom,spaceSubject,focusedSelection,onSelectRole,screenPositions,runtime}:AuthoredEdgeLabelsProps){
   const container=useRef<HTMLDivElement|null>(null);
+  const restrictToRelation=useRef(focusedSelection);
+  restrictToRelation.current=focusedSelection;
   const selectRole=useRef(onSelectRole);
   selectRole.current=onSelectRole;
   const selectedRef=useRef(selectedNodeRenderIds);
@@ -60,6 +63,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       const selected=selectedRef.current;
       const pending:{label:ReturnType<NonNullable<typeof fieldRef.current>['labels']>[number];element:HTMLElement;x:number;y:number;width:number;height:number;priority:boolean}[]=[];
       for(const label of fieldRef.current?.labels()??[]){
+        if(restrictToRelation.current&&!label.relationSelected)continue;
         const priority=label.relationSelected||!!label.focusRole;
         if(!detail&&!priority&&!label.endpointRenderIds.some(id=>selected?.has(id)))continue;
         projected.fromArray(label.position).project(camera);
@@ -67,7 +71,7 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         if(projected.z< -1||projected.z>1||x<0||x>width||y<0||y>height||label.opacity<=0)continue;
         keep.add(label.renderId);
         let element=elements.get(label.renderId);
-        const interactive=!!label.focusRole&&!!selectRole.current;
+        const interactive=priority&&!!selectRole.current;
         if(element&&interactive!==(element instanceof HTMLButtonElement)){
           element.remove();measurements.delete(label.renderId);element=undefined;
         }
