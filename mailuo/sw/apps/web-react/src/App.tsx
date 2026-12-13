@@ -550,6 +550,7 @@ function App(){
     }
     const captured=group,invalidKey=JSON.stringify([captured.session,captured.recordId,field.id]);
     const input=retry??invalidRecordValues.current.accept(invalidKey,captured.id,raw,captured.composing);
+    if(discrete)liveInputs.current.close(input.groupId);
     const acceptedRecord=latestWorkspace.current?.editor.snapshot.records.get(captured.recordId);if(acceptedRecord)liveInputs.current.captureBaseline(input,acceptedRecord);
     setValues(previous=>({...previous,[field.id]:raw}));touchEditorDraft();
     if(captured.composing)return;
@@ -645,7 +646,7 @@ function App(){
   }
   function queuePosition(value:{x:number;y:number},groupId:string,cancel:boolean,viewId:string,recordId:string,displayId:string|undefined,axis:'x'|'y',input?:LiveInputReceipt<string>){
     let group=livePositionGroups.current.get(groupId);
-    if(!group){group={session:draftSession,committed:false};livePositionGroups.current.set(groupId,group);}
+    if(!group){group={session:draftSession,committed:false};if(input)liveInputs.current.bindFocus(input.groupId,livePositionGroups.current,groupId,group);else livePositionGroups.current.set(groupId,group);}
     const captured=group;
     setLivePending(count=>count+1);
     const prior=liveQueue.current;
@@ -813,7 +814,12 @@ function App(){
       if(resumed.incoming===undefined){if(sameValue(contextChangedPaths(resumed.latest,document),resumed.paths))resumed.incoming=groupId;else resumedContext.current=undefined;}
       if(resumedContext.current===resumed&&resumed.incoming===groupId)groupId=resumed.groupId;else resumedContext.current=undefined;
     }else if(resumed)resumedContext.current=undefined;
-    let group=liveContextGroups.current.get(groupId);if(!group){group={session:draftSession,committed:false};liveContextGroups.current.set(groupId,group);}
+    let group=liveContextGroups.current.get(groupId);
+    if(!group){
+      group={session:draftSession,committed:false};
+      if(input)liveInputs.current.bindFocus(input.groupId,liveContextGroups.current,groupId,group);
+      else liveContextGroups.current.set(groupId,group);
+    }
     const captured=group;setLivePending(count=>count+1);
     const prior=liveQueue.current;let reported:unknown;
     const report=(error:unknown)=>{if(reported===error)return;reported=error;liveFailures.current++;if(input)liveInputs.current.settle(input,error instanceof ProjectEditOutcomeError?'unknown':'failed');refreshLiveInputs();setNotice(editFailureMessage(error,`专题输入尚未生效：${error instanceof Error?error.message:String(error)}`));};
@@ -822,7 +828,10 @@ function App(){
       if(!current||captured.session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId]))throw Error('项目已切换，请重新选择专题');
       const existing=current.contexts?.find(item=>item.context.id===document.context.id);if(!existing)throw Error('专题已不存在');
       let historyId=captured.historyId??groupId;
-      if(captured.committed&&!await projectService.canCancelGroup(historyId)){captured.base=undefined;captured.version=undefined;captured.at=undefined;captured.committed=false;historyId=crypto.randomUUID();captured.historyId=historyId;liveContextGroups.current.set(historyId,captured);}
+      if(captured.committed&&!await projectService.canCancelGroup(historyId)){captured.base=undefined;captured.version=undefined;captured.at=undefined;captured.committed=false;historyId=crypto.randomUUID();captured.historyId=historyId;
+        if(input)liveInputs.current.bindFocus(input.groupId,liveContextGroups.current,historyId,captured);
+        else liveContextGroups.current.set(historyId,captured);
+      }
       if(!captured.base){captured.base=structuredClone(existing);captured.at=new Date().toISOString();captured.version=Math.max(existing.context.version,...(current.contextVersions??[]).filter(item=>item.context.id===document.context.id).map(item=>item.context.version))+1;}
       if(existing.context.version!==(captured.committed?captured.version:captured.base.context.version))throw Error('专题已变化，请重新选择后编辑');
       const original=structuredClone(captured.base);
@@ -860,6 +869,7 @@ function App(){
     }
     const captured=group,invalidKey=JSON.stringify([captured.session,captured.relationId,field.id]);
     const input=retry??invalidRelationValues.current.accept(invalidKey,captured.id,raw,captured.composing);
+    if(discrete)liveInputs.current.close(input.groupId);
     const acceptedRelation=latestWorkspace.current?.editor.snapshot.relations.get(captured.relationId);if(acceptedRelation)liveInputs.current.captureBaseline(input,acceptedRelation);
     setRelationValues(previous=>({...previous,[field.id]:raw}));touchEditorDraft();
     if(captured.composing)return;
@@ -2007,12 +2017,15 @@ function App(){
       }
       if(trackedContext&&contextDraft){liveContextGroups.current.clear();resumedContext.current=undefined;
         if(refreshed.outcome==='committed'&&contextDraft.input)liveInputs.current.settle(contextDraft.input,'applied');
-        if(refreshed.outcome==='committed'&&refreshed.focusContinues){const latest=refreshed.workspace.contexts?.find(item=>item.context.id===contextDraft.id),base=contextDraft.group.base;if(!latest||!base)throw Error('专题目标无法核对，请保留输入。');contextDraft.group.committed=true;liveContextGroups.current.set(contextDraft.groupId,contextDraft.group);if(!contextDraft.input)resumedContext.current={session,id:contextDraft.id,groupId:contextDraft.groupId,latest:structuredClone(latest),paths:contextChangedPaths(base,latest)};}}
+        if(refreshed.outcome==='committed'&&refreshed.focusContinues){const latest=refreshed.workspace.contexts?.find(item=>item.context.id===contextDraft.id),base=contextDraft.group.base;if(!latest||!base)throw Error('专题目标无法核对，请保留输入。');contextDraft.group.committed=true;if(contextDraft.input)liveInputs.current.bindFocus(contextDraft.input.groupId,liveContextGroups.current,contextDraft.groupId,contextDraft.group);
+          else liveContextGroups.current.set(contextDraft.groupId,contextDraft.group);
+          if(!contextDraft.input)resumedContext.current={session,id:contextDraft.id,groupId:contextDraft.groupId,latest:structuredClone(latest),paths:contextChangedPaths(base,latest)};}}
       if(blockedEntities.some(item=>item.kind==='record'))liveRecordGroup.current=undefined;
       if(blockedEntities.some(item=>item.kind==='relation'))liveRelationGroup.current=undefined;
       liveViewGroups.current.clear();livePositionGroups.current.clear();
       if(trackedSingle&&singlePosition){if(refreshed.outcome==='committed'&&singlePosition.input){const view=refreshed.workspace.viewEditors.find(item=>item.view.id===singlePosition.viewId)?.view,inspection=view&&inspectAuthoredDisplay(view),published=singlePosition.displayId&&inspection?.status==='authored'?inspection.config.nodeDisplays.find(item=>item.id===singlePosition.displayId&&item.entityId===singlePosition.recordId)?.position:view?.positions[singlePosition.recordId];if(published)invalidPositionValues.current.confirmIncluded(singlePosition.input,published);liveInputs.current.settle(singlePosition.input,'applied');}
-        if(refreshed.outcome==='committed'&&refreshed.focusContinues){singlePosition.group.committed=true;livePositionGroups.current.set(singlePosition.groupId,singlePosition.group);}else liveInputs.current.rebase(singlePosition.groupId);}
+        if(refreshed.outcome==='committed'&&refreshed.focusContinues){singlePosition.group.committed=true;if(singlePosition.input)liveInputs.current.bindFocus(singlePosition.input.groupId,livePositionGroups.current,singlePosition.groupId,singlePosition.group);
+          else livePositionGroups.current.set(singlePosition.groupId,singlePosition.group);}else liveInputs.current.rebase(singlePosition.groupId);}
       if(trackedView&&viewDraft){if(refreshed.outcome==='committed'&&refreshed.focusContinues){viewDraft.group.committed=true;liveViewGroups.current.set(viewDraft.groupId,viewDraft.group);liveInputs.current.markCommitted(viewDraft.groupId,true);}else liveInputs.current.rebase(viewDraft.groupId);}
       if(trackedStyle&&styleDraft){if(refreshed.outcome==='committed')liveInputs.current.settle(styleDraft.input,'applied');
         if(refreshed.outcome==='committed'){styleDraft.group.committed=true;liveViewGroups.current.set(styleDraft.groupId,styleDraft.group);if(refreshed.focusContinues)liveInputs.current.markCommitted(styleDraft.groupId,true);else liveInputs.current.rebase(styleDraft.groupId);}else liveInputs.current.rebase(styleDraft.groupId);}

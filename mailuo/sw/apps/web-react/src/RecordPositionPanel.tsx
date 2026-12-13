@@ -28,6 +28,7 @@ export function RecordPositionPanel({recordId,name,position,canUndo,canRedo,hist
   const [x,setX]=useState(storedX??position?.x.toString()??'');
   const [y,setY]=useState(storedY??position?.y.toString()??'');
   const focus=useRef<{id:string;axis:'x'|'y';initial:string}|undefined>(undefined);
+  useEffect(()=>()=>{if(focus.current)draftCache?.close(focus.current.id);},[draftCache]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(storedX!==undefined||storedY!==undefined?'坐标输入尚未生效，请按回车或继续修改以应用。':'');
   const [outcomeError,setOutcomeError]=useState(false);

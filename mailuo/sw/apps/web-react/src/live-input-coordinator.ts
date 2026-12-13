@@ -15,7 +15,7 @@ export interface LiveInputReceipt<T=unknown> {
 
 export type LiveInputState='composing'|'queued'|'failed'|'unknown';
 interface Entry {receipt:LiveInputReceipt;state:LiveInputState;}
-interface Group {targetKey:string;baseline?:unknown;hasBaseline:boolean;closed:boolean;committed:boolean;historyId:string;}
+interface Group {bindings?:Map<Map<string,unknown>,Set<string>>;targetKey:string;baseline?:unknown;hasBaseline:boolean;closed:boolean;committed:boolean;historyId:string;}
 export class LiveInputValidationError extends Error {constructor(message:string){super(message);this.name='LiveInputValidationError';}}
 interface ScheduledInput {replaceable?:boolean;receipt:LiveInputReceipt;execute:()=>Promise<void>;onError?:(error:unknown)=>void;state:'ready'|'running'|'failed'|'invalid'|'unknown';waiters:{resolve:()=>void;reject:(error:unknown)=>void}[];}
 
@@ -155,7 +155,23 @@ export class LiveInputCoordinator {
     if(!group.hasBaseline){group.baseline=structuredClone(baseline);group.hasBaseline=true;}
     return structuredClone(group.baseline);
   }
-  #collect(groupId:string):void{const group=this.#groups.get(groupId);if(group?.closed&&![...this.#outstanding.values()].includes(groupId)&&![...this.#latest.values(),...this.#earlier.values()].some(item=>item.receipt.groupId===groupId))this.#groups.delete(groupId);}
+  /** Bind auxiliary panel state to the same focus as its input and recovery receipts. */
+  bindFocus<T>(groupId:string,store:Map<string,T>,key:string,value:T):void{
+    const group=this.#groups.get(groupId);
+    if(!group)return;
+    const bindings=group.bindings??=new Map();
+    let keys=bindings.get(store);
+    if(!keys){keys=new Set();bindings.set(store,keys);}
+    keys.add(key);
+    store.set(key,value);
+  }
+  #collect(groupId:string):void{
+    const group=this.#groups.get(groupId);
+    if(!group?.closed||[...this.#outstanding.values()].includes(groupId)||
+        [...this.#latest.values(),...this.#earlier.values()].some(item=>item.receipt.groupId===groupId))return;
+    for(const [store,keys] of group.bindings??[])for(const key of keys)store.delete(key);
+    this.#groups.delete(groupId);
+  }
   close(groupId:string):void{const group=this.#groups.get(groupId);if(group)group.closed=true;this.#collect(groupId);}
   group(groupId:string):Readonly<{committed:boolean;historyId:string}>|undefined{return this.#groups.get(groupId);}
   markCommitted(groupId:string,committed:boolean):void{const group=this.#groups.get(groupId);if(group)group.committed=committed;}

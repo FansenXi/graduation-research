@@ -159,3 +159,22 @@ test('an uncertain first write stops a compacted focus until the receipt is reco
   await inputs.idle();
   assert.deepEqual(calls,['1','123']);
 });
+
+test('panel state and rebased history aliases live through recovery, then release on the final settlement',()=>{
+  const inputs=new LiveInputCoordinator(),entries=new Map();
+  const field=target('project','context','topic','heading');
+  for(let i=0;i<100;i++){
+    const group='focus-'+i;
+    const r=inputs.accept(field,group,'new'),doc={base:'old'};
+    inputs.bindFocus(group,entries,group,doc);
+    inputs.bindFocus(group,entries,'alias-'+i,doc);
+    inputs.close(group);
+    assert.equal(entries.size,2);
+    inputs.settle(r,'unknown');
+    assert.equal(entries.get(group),doc);
+    inputs.settle(r,'applied');
+    assert.equal(entries.size,0);
+    inputs.bindFocus(group,entries,group,doc);
+    assert.equal(entries.size,0);
+  }
+});

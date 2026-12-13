@@ -110,6 +110,7 @@ export function AuthoredLayerEditor({view,snapshot,projection,positions,recordNa
   const renameFocus=useRef<{id:string;initial:string;composing:boolean}|undefined>(undefined);
   const newNameComposing=useRef(false);
   const positionFocus=useRef<{id:string;initial:string;node:AuthoredViewNodeDisplay}|undefined>(undefined);
+  useEffect(()=>()=>{if(positionFocus.current)positionDrafts?.close(positionFocus.current.id);},[positionDrafts]);
   const layerIndex=draft.layers.findIndex(item=>item.id===layerId);
   const layer=draft.layers[layerIndex];
   const layerLayoutMode=(()=>{try{return layer?authoredLayerLayoutMode(layer,draft.nodeDisplays.filter(node=>node.layerId===layer.id)):undefined;}catch{return 'unknown' as const;}})();

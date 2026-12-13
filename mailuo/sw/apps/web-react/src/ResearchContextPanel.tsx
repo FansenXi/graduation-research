@@ -87,6 +87,7 @@ export function ResearchContextPanel({layoutHost,workspace,document,state,record
   const saveInFlight=useRef(false);
   const [structured,setStructured]=useState<ResearchContextDocument>();
   const liveFocus=useRef<{id:string;composing:boolean;path?:string}|undefined>(undefined),liveCurrent=useRef<ResearchContextDocument|undefined>(undefined);
+  useEffect(()=>()=>{if(liveFocus.current)inputChannel?.close(liveFocus.current.id);},[inputChannel]);
   const latestLiveInput=useRef<LiveInputReceipt<string>|undefined>(undefined);
   const [liveInvalid,setLiveInvalid]=useState(false),[jsonInvalid,setJsonInvalid]=useState(false);
   const documents=workspace.contexts??[];
@@ -195,6 +196,7 @@ export function ResearchContextPanel({layoutHost,workspace,document,state,record
     const prior=liveCurrent.current??structured??document,groupId=liveFocus.current?.id??crypto.randomUUID();
     const path=liveFocus.current?.path??JSON.stringify(changedInputPaths(prior,next,sameValue));
     const input=existingStructured&&inputSession&&inputChannel?inputChannel.accept(contextInputKey(next.context.id,path),groupId,JSON.stringify(next),!!liveFocus.current?.composing,prior?JSON.stringify(prior):undefined):undefined;
+    if(input&&!liveFocus.current)inputChannel?.close(groupId);
     latestLiveInput.current=input;onInputStateChange?.();
     setStructured(next);liveCurrent.current=next;
     if(!liveFocus.current?.composing)publishStructured(next,groupId,input);
@@ -202,6 +204,7 @@ export function ResearchContextPanel({layoutHost,workspace,document,state,record
   function updateJson(value:string){
     setDraft(value);if(!existingJson)return;
     const groupId=liveFocus.current?.id??crypto.randomUUID(),prior=liveCurrent.current??document,input=inputSession&&inputChannel&&draftOwner.current?inputChannel.accept(contextInputKey(draftOwner.current.id,'json'),groupId,value,!!liveFocus.current?.composing,prior?JSON.stringify(prior):undefined):undefined;
+    if(input&&!liveFocus.current)inputChannel?.close(groupId);
     latestLiveInput.current=input;onInputStateChange?.();
     try{
       const candidate=JSON.parse(value) as ResearchContextDocument;
