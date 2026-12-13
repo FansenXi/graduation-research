@@ -1,4 +1,5 @@
 // node tests/browser/authoring/suite.mjs <new evidence directory> [all|press|newton|edit|data]
+import {indexSuite} from './index.mjs';
 // Each step starts at Home on a new loopback server. Inputs crossing a process
 // boundary are always real .mlproj downloads, never generated workspace JSON.
 import {spawn,execFileSync} from 'node:child_process';
@@ -22,6 +23,8 @@ add('press','proofs','proofs',{after:'cross',file:'edges'});
 link('press','checks','proofs','checks');
 add('press','routes','bookroutes',{after:'checks',file:'edges'});
 for(const width of [1440,1024])add('press','read'+width,'readproofs',{after:'routes',file:'模拟校勘',width});
+add('press','picks','pickproofs',{after:'routes',file:'模拟校勘'});
+add('press','prune','pruneproofs',{after:'routes',file:'模拟校勘'});
 add('newton','six','workshop',{env:{AUTHOR_BASE:'newton'}});
 link('newton','newtonLinks','six','newton');
 for(const name of ['existingrecord','study','studycontext','pyramidedit'])add('newton',name);
@@ -71,5 +74,6 @@ for(const task of queue){
   }catch(error){result.outcome='failed';result.error=error.message;}
   await save();
 }
+console.log(await indexSuite(root));
 console.table(status.scenarios.map(({key,steps,outcome})=>({key,steps,outcome})));
 if(status.scenarios.some(r=>r.outcome!=='passed'))process.exitCode=1;

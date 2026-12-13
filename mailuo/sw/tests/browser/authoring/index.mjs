@@ -1,0 +1,83 @@
+// node tests/browser/authoring/index.mjs <evidence directory>
+// All links are relative so that the evidence remains readable offline.
+import {readFile,readdir,writeFile} from 'node:fs/promises';
+import {join,resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+
+const titles={
+  press:'独立项目 · 总览与 24 个分册节点',strands:'初校到定稿 · 18 条纵向关系',cross:'横向与斜向 · 15 条关系',
+  proofs:'复核档案 · 12 个节点',checks:'档案中的 11 条关系',routes:'新增、修改、去重和删除层间对应',
+  read1440:'逐层展开与俯视 · 宽窗',read1024:'逐层展开与俯视 · 窄窗',picks:'逐个点选 36 个节点和 44 条连线',prune:'单点与中间层删除后的完整恢复',
+  six:'牛顿副本 · 新增手动图层',newtonLinks:'牛顿副本 · 新类型与 5 条关系',
+  existingrecord:'原有记录、证据与新命题',study:'原文版本与引文定位',studycontext:'专题与研究单元',pyramidedit:'预览、拖动、重开',
+  create:'从空项目建点、连线和移动',semanticcycle:'语义与参与者的修改和移除',semanticroundtrip:'在已有关系上增加第四种语义',
+  layercycle:'新旧图层的改名、排序与删除',removal:'移除显示、删除共享记录和关系',viewcycle:'切换视图、引用关系和拆除分支',
+  endpointmove:'跨层剪切的边界',clipboardcycle:'批量字段、位移、复制、剪切和删除',styles:'连续编辑节点、关系和分支样式',
+  snapshots:'命名版本、导出、恢复和历史分支',fusioncycle:'同名记录的区分与融合',importdata:'类型、实例、来源与字段迁移'
+};
+const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+export async function indexSuite(root){
+  const {scenarios}=JSON.parse(await readFile(join(root,'suite.json'),'utf8'));
+  const sections=[],sites=new Set();
+  let steps=0,files=0,passed=0;
+  for(const run of scenarios){
+    const {key,journey,width,outcome}=run;
+    const title=escape(titles[key]||key);
+    if(outcome==='blocked'){
+      sections.push('<p>'+title+' · 上一步未完成</p>');continue;
+    }
+    const prefix=key+'/'+journey+'-'+width+'/',path=join(root,prefix);
+    let report;
+    try{report=JSON.parse(await readFile(join(path,'steps.json'),'utf8'));}
+    catch(error){if(outcome==='passed')throw error;sections.push('<p>'+title+' · 没有步骤记录</p>');continue;}
+    const ok=outcome==='passed';
+    if(ok){
+      assert.equal(report.outcome,'passed');assert.deepEqual(report.errors,[]);
+      assert.equal(report.steps.length,run.steps);
+      assert.equal(report.siteHash,run.siteHash);
+      passed++;
+    }
+    sites.add(report.siteHash);
+    const rows=[];
+    for(const entry of report.steps){
+      const bytes=await readFile(join(path,entry.image));
+      if(ok)assert.equal(entry.status,'ok');
+      assert.equal(bytes.readUInt32BE(0),0x89504e47);
+      assert.equal(bytes.readUInt32BE(16),report.width);
+      assert.equal(bytes.readUInt32BE(20),report.height);
+      steps++;
+      const link=prefix+entry.image;
+      rows.push('<a class="shot" href="'+link+'"><img loading="lazy" src="'+link+'" alt=""><span>'+entry.image.split('.')[0]+'　'+escape(entry.action)+'</span></a>');
+    }
+    const links=[];
+    for(const file of (await readdir(path)).filter(f=>/\.(mlproj|json)$/.test(f)).sort()){
+      if(file.endsWith('.mlproj'))files++;
+      links.push('<a href="'+prefix+encodeURIComponent(file)+'">'+escape(file)+'</a>');
+    }
+    if(run.input){
+      const prior=scenarios.find(t=>t.key===run.after);
+      const source=join(root,prior.key,prior.journey+'-'+prior.width);
+      const outputs=(await readdir(source)).filter(f=>f.endsWith('.mlproj'));
+      const hashes=await Promise.all(outputs.map(async f=>hash(await readFile(join(source,f)))));
+      assert.ok(hashes.includes(run.input),'Missing input from '+prior.key);
+    }
+    sections.push('<details id="'+key+'"><summary>'+title+' <b>'+report.width+' × '+report.height+'　'+rows.length+' 步　'+(ok?'通过':'未通过')+'</b></summary><nav>'+links.join(' ')+'</nav><div>'+rows.join('')+'</div></details>');
+  }
+  const body=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>脉络 · 编辑验收</title><style>
+  *{box-sizing:border-box}body{margin:36px auto;padding:0 4%;max-width:1320px;font:16px/1.6 system-ui;color:#172934;background:#f4f5f2}h1{letter-spacing:.03em;margin-bottom:4px}
+  p{margin:4px 0 22px}a{color:#095d61;text-decoration:none}a:hover{text-decoration:underline}
+  details{border-top:1px solid #c7cfcd}summary{padding:15px 0;cursor:pointer;font-weight:600}summary:hover{color:#006060}
+  b{float:right;font-size:14px;color:#53676f;font-weight:400}nav{display:flex;gap:4px 18px;flex-wrap:wrap;font-size:14px;margin-bottom:14px}
+  div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:18px 14px;margin:0 0 26px}
+  img{display:block;width:100%;margin-bottom:6px}span{font-size:14px}footer{padding:18px 0;font-size:13px}
+  @media(max-width:720px){b{float:none;display:block}}
+  </style><h1>脉络 · 编辑验收</h1><p>${passed} / ${scenarios.length} 个流程通过　${steps} 张步骤截图　${files} 份项目文件　${sites.size} 个站点版本</p>
+  ${sections.join('')}<footer><a href="suite.json">运行记录与文件摘要</a></footer></html>`;
+  await writeFile(join(root,'index.html'),body);
+  return {passed,flows:scenarios.length,steps,files,sites:[...sites]};
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))console.log(await indexSuite(resolve(process.argv[2])));
