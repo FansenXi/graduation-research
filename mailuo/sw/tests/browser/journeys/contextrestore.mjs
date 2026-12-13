@@ -75,7 +75,13 @@ export async function run(ctx){
     await page.getByText('版本 1 · '+earlier,{exact:true}).waitFor();
     await button('恢复版本 1 为新版本').waitFor();
   });
-  let restored;
+  const drawing=page.getByRole('region',{name:'专题布局预览'});
+  const mark=button('艾萨克·牛顿',drawing);
+  const center=async el=>{
+    const box=await el.boundingBox();
+    assert.ok(box);return {x:box.x+box.width/2,y:box.y+box.height/2};
+  };
+  let restored,initialMarker;
   await step('将第 1 版恢复为第 3 版，核对名称、成员与此前的版本记录',async()=>{
     await button('恢复版本 1 为新版本').click();
     await option(earlier);await page.getByText('版本 3 · 本地研究者',{exact:true}).waitFor();
@@ -97,7 +103,11 @@ export async function run(ctx){
     assert.deepEqual(saved.contexts,restored.contexts);
   });
   await step('固定牛顿在专题内的位置，输入负数和小数',async()=>{
-    await select.selectOption({label:'艾萨克·牛顿'});
+    await mark.waitFor();
+    initialMarker=await center(mark);
+    await mark.click();
+    assert.equal(await select.inputValue(),isaac);
+    assert.deepEqual(await center(mark),initialMarker);
     for(const axis of ['X','Y']){
       const field=coordinate(axis);
       await field.click();await field.fill(String(fixed[axis.toLowerCase()]));await field.press('Tab');
@@ -105,9 +115,24 @@ export async function run(ctx){
     await enabled('解除固定位置');
     await select.locator('option:checked').filter({hasText:'已固定'}).waitFor({state:'attached'});
     const w=await save('固定牛顿');
-    await measure('固定牛顿');
+    assert.equal(await mark.getAttribute('aria-pressed'),'true');
+    const moved=await center(mark);
+    assert.ok(moved.x<initialMarker.x-12&&moved.y>initialMarker.y+12);
+    assert.equal(await mark.getAttribute('title'),'艾萨克·牛顿 (-126.5, 232)');
+    await writeFile(join(dir,'preview.json'),JSON.stringify({initialMarker,moved},null,2));
     assert.deepEqual(positions(w).fixed,{[isaac]:fixed});
     assert.deepEqual(positions(w).positions[isaac],fixed);
+  });
+  await step('双击牛顿居中，返回图层检查原有节点，再打开专题布局',async()=>{
+    await mark.dblclick();
+    const a=await center(mark),b=await center(drawing.locator('.topic-plane-stage'));
+    assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<1);
+    await button('← 返回图层',drawing).click();
+    await drawing.waitFor({state:'hidden'});
+    await measure('回到图层');
+    assert.deepEqual(frames['回到图层'],frames['布局前']);
+    await layout.click();await mark.waitFor();
+    assert.deepEqual(await center(mark),JSON.parse(await readFile(join(dir,'preview.json'),'utf8')).moved);
   });
   await step('使用原布局，已固定的位置保留，其余局部布局撤除',async()=>{
     await button('使用原布局').click();await enabled('解除固定位置');
@@ -119,7 +144,7 @@ export async function run(ctx){
   await step('解除固定，核对专题仍为第 3 版，原件与输入副本均未改写',async()=>{
     await button('解除固定位置').click();await enabled('使用原布局');
     const w=await save('解除固定');
-    await measure('解除固定');
+    await drawing.waitFor({state:'hidden'});await measure('解除固定');
     assert.deepEqual(positions(w).positions,{});assert.deepEqual(positions(w).fixed,{});
     assert.deepEqual(w.contexts,restored.contexts);assert.deepEqual(w.contextVersions,restored.contextVersions);
     assert.deepEqual(await readFile(source),bytes);assert.deepEqual(await readFile(input),bytes);

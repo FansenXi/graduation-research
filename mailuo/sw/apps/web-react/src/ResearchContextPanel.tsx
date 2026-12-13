@@ -1,3 +1,5 @@
+import {createPortal} from 'react-dom';
+import {ContextLayoutPreview} from './ContextLayoutPreview';
 import {projectEditFailureMessage} from './project-service';
 import type {LiveContextPin} from './live-context-pin';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -16,6 +18,7 @@ import {sameValue} from '../../../packages/workspace-commands/src/value-equality
 import type {ContextLayoutIntent} from '../../../packages/workspace-commands/src/context-layout-plan.js';
 
 type Props={
+  layoutHost?:HTMLDivElement|null;
   workspace:Workspace;
   document?:ResearchContextDocument;
   state?:ContextProjectionState;
@@ -71,7 +74,7 @@ function SourceTitle({id,source}:{id:string;source?:SourceEntity}){
     ?<a href={url} target="_blank" rel="noreferrer">{title}</a>:<span>{title}</span>;
 }
 
-export function ResearchContextPanel({workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,pendingContextId,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,pinInputChannel,requestedPin,inputSession,inputChannel,inputRevision,onInputStateChange,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onLayout}:Props){
+export function ResearchContextPanel({layoutHost,workspace,document,state,recordName,sourceOptions,relationOptions,onChoose,pendingContextId,activeViewId,onChooseView,onSave,onPreviewRestore,onRefreshRestore,onConfirmRestore,onLive,onLivePin,pinInputChannel,requestedPin,inputSession,inputChannel,inputRevision,onInputStateChange,canUndo,canRedo,onHistory,onDraftChange,onDraftInput,onReplaceDraft,onFocus,onExplore,onExploreSection,scopedSectionId,selectedId,onFollowSectionRecord,onReturnSection,onClearSection,onReturnEntry,authoredLocations,onLocateDisplay,onLayout}:Props){
   const [draft,setDraft]=useState<string>();
   const draftBaseline=useRef<string|undefined>(undefined);
   const draftOwner=useRef<{id:string;label:string}|undefined>(undefined);
@@ -142,6 +145,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
   const [pinX,setPinX]=useState('');
   const [pinY,setPinY]=useState('');
   const pinFocus=useRef<{id:string;initial:string;axis:'x'|'y';composing?:boolean}|undefined>(undefined);
+  const [layoutOpen,setLayoutOpen]=useState(false);
   const pinLayoutRef=useRef<HTMLDetailsElement>(null);
   const [pinInvalid,setPinInvalid]=useState(false);
   const semantic=workspace.view.semanticProjection as LayoutSemanticPolicy|undefined;
@@ -597,7 +601,12 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
           <button disabled={saving} onClick={()=>{setRestorePreview(undefined);setRestorePending(undefined);setError('');}}>取消恢复</button>
         </div>}
       </details>}
-      <details ref={pinLayoutRef}><summary>专题布局</summary>
+      <details ref={pinLayoutRef} onToggle={e=>setLayoutOpen(e.currentTarget.open)}><summary>专题布局</summary>
+        {layoutHost&&layoutOpen&&layout?.positions&&layoutNodes.some(id=>Object.hasOwn(layout.positions,id))&&
+          createPortal(<ContextLayoutPreview key={workspace.view.id} name={document.context.label}
+            positions={layout.positions} fixed={layout.fixed} members={layoutNodes} names={recordName}
+            current={pinId} onSelect={id=>{if(!busy){setPinSelection({contextId:document.context.id,recordId:id});setError('');}}}
+            onClose={()=>{if(pinLayoutRef.current)pinLayoutRef.current.open=false;}}/>,layoutHost)}
         <button disabled={busy||!layoutNodes.length} onClick={()=>void applyLayout(()=>layoutAction('arrange'))}>应用 ELK 局部分层布局</button>
         <button disabled={busy||!layout} onClick={()=>void applyLayout(()=>
           layoutAction('reset'))}>使用原布局</button>
@@ -664,7 +673,7 @@ export function ResearchContextPanel({workspace,document,state,recordName,source
           if(!record||!member)return null;
           if(authoredLocations){const locations=authoredLocations.filter(item=>item.recordId===record.id);
             return <div key={id}><span>{recordName(record.id)}</span>{locations.length?locations.map(item=><button key={item.renderId}
-              onClick={()=>onLocateDisplay(record.id,item.renderId)}>定位：{item.label}</button>):<span>当前视图没有可定位的显示</span>}</div>;
+              onClick={()=>{if(pinLayoutRef.current)pinLayoutRef.current.open=false;onLocateDisplay(record.id,item.renderId);}}>定位：{item.label}</button>):<span>当前视图没有可定位的显示</span>}</div>;
           }
           return <button key={id} title={member.reason} aria-pressed={record.id===selectedId} onClick={()=>onFocus(record.id)}>{recordName(record.id)}</button>;
         })}
