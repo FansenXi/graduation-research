@@ -87,7 +87,8 @@ test('invalid roles and node bindings cannot be silently repaired by semantic ex
   const removed=await removePeopleDisplay();
   for(const branches of [[],[{...sender,role:'recipient'}],[{...sender,nodeDisplayId:'node:b:people'}],
     [{...sender,participantId:'person:b'}],[{...sender,semanticId:'missing'}]]){
-    await assert.rejects(preview(add(branches)),/选择已有节点|不匹配/,JSON.stringify(branches));
+    const reason=branches.length?'请为每个关系角色选择同一图层内匹配的节点。':'请为要显示的角色选择已有节点。';
+    await assert.rejects(preview(add(branches)),{message:reason},JSON.stringify(branches));
   }
   const current=await snapshot();
   assert.equal(current.revision,1);
