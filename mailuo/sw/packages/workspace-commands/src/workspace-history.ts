@@ -1,3 +1,4 @@
+import {transformHistoryStacks} from './history-stacks.js';
 import {parseExactJson} from '../../package-io/src/index.js';
 import {digest,validateWorkspaceJson} from './workspace-validation.js';
 import {parseCitations,parseSourceVersions,validateCitationResources} from '../../citation-engine/src/index.js';
@@ -13,7 +14,7 @@ interface Entry {action:Extract<HistoryAction,{kind:'edit'|'copy-selection'|'res
   displacedFuture?:Entry[];}
 interface StoredReceipt {requestId:string;requestDigest:string;committedRevision:number;}
 interface State {workspaceId:string;revision:number;workspace:Workspace;past:Entry[];future:Entry[];receipts:StoredReceipt[];untrustedRequestIds?:string[];activeGroupId?:string;activeGroupOwner?:string;}
-interface Envelope {format:'mailuo-workspace-history-session';version:2;state:State;checksum:string;}
+interface Envelope {format:'mailuo-workspace-history-session';version:2|3;state:State|Record<string,unknown>;checksum:string;}
 interface CapturedSession {state:State;serialized:string;}
 interface CapturedPlan {publicPlan:PreparedHistoryAction;base:CapturedSession;request:HistoryRequest;requestDigest:string;edit?:State;}
 
@@ -58,30 +59,6 @@ export async function digestHistoryCheckpoint(workspaceId:string,checkpointId:st
   requireJsonValue(workspace,'checkpoint workspace');
   return digest(canonical({workspaceId,checkpointId,workspace}));
 }
-// The checksum of a v2 session covers the canonical bytes of every retained
-// workspace. Adjacent before/after snapshots are immutable and often identical.
-// Preserve that exact checksum without sorting the same document on every edit.
-const canonicalDocuments=new WeakMap<Workspace,string>();
-function canonicalState(state:State):string{
-  const documents=new Set<Workspace>([state.workspace]);
-  function visit(entry:Entry){
-    documents.add(entry.before);documents.add(entry.after);
-    entry.displacedFuture?.forEach(visit);
-  }
-  state.past.forEach(visit);state.future.forEach(visit);
-  function encode(value:unknown):string{
-    if(Array.isArray(value))return '['+value.map(encode).join(',')+']';
-    if(!object(value))return JSON.stringify(value);
-    if(documents.has(value)){
-      let text=canonicalDocuments.get(value);
-      if(text===undefined){text=canonical(value);canonicalDocuments.set(value,text);}
-      return text;
-    }
-    return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+encode(value[key])).join(',')+'}';
-  }
-  return encode(state);
-}
-
 // Only private JSON from validated batches is shared. Key order matters for
 // the exact bytes used by CAS, including for extensions and nested arrays.
 function shareJson(base:unknown,next:unknown):unknown{
@@ -107,16 +84,15 @@ function shareJson(base:unknown,next:unknown):unknown{
   return identical?base:result;
 }
 
-async function serialize(state:State):Promise<string>{
+async function serialize(state:State,compact=false):Promise<string>{
   // This is a private state assembled from checked JSON snapshots and
   // captured requests. Validate new values at their ingress, never deep
   // clone and round-trip every historical snapshot on each keystroke.
   const saved=state.untrustedRequestIds?state:{...state,untrustedRequestIds:[]};
   validateState(saved);
-  const envelope:Envelope={format:'mailuo-workspace-history-session',version:2,state:saved,checksum:await digest(canonicalState(saved))};
-  const serialized=JSON.stringify(envelope);
-  encoded.set(saved,envelope);
-  return serialized;
+  const payload=compact?transformHistoryStacks(saved,true):saved;
+  const envelope:Envelope={format:'mailuo-workspace-history-session',version:compact?3:2,state:payload,checksum:await digest(canonical(payload))};
+  return JSON.stringify(envelope);
 }
 async function normalizeCurrentImport(state:State):Promise<string>{
   const saved={...state};
@@ -217,27 +193,15 @@ let recent:WeakRef<CapturedSession>|undefined;
 // The Node store owns at most one bounded, verified generation. Keep only a
 // weak handle here. Unrelated sessions must never keep that generation alive.
 let retained:WeakRef<CapturedSession>|undefined;
-const encoded=new WeakMap<State,Envelope>();
-const frozenNodes=new WeakSet<object>();
-function immutableTree<T>(node:T):T{
-  if(node&&typeof node==='object'&&!frozenNodes.has(node)){
-    for(const child of Object.values(node))immutableTree(child);
-    Object.freeze(node);frozenNodes.add(node);
-  }
-  return node;
-}
-
-/** Private Node adapter, called only with a verified v2 session. Matching
- * bytes can expose a frozen view, never a mutable handle to engine state.
- * An arbitrary string cannot prime the parser cache through this function. */
-export function historyStorageView(serialized:string){
+// Do not expose writable history state or permit an arbitrary cache seed.
+const pins=new WeakMap<object,CapturedSession>();
+export function pinHistoryForStore(serialized:string):object|undefined{
   const active=publishing?.deref();
   const capture=[active?.next,active?.base,recent?.deref(),retained?.deref()].find(item=>item?.serialized===serialized);
   if(!capture)return;
-  immutableTree(capture.state);
+  const key={};pins.set(key,capture);
   retained=new WeakRef(capture);
-  const envelope=encoded.get(capture.state);
-  return {capture:Object.freeze(capture),envelope:envelope&&Object.freeze(envelope)};
+  return key;
 }
 function remember(state:State,serialized:string):CapturedSession{
   const capture={state,serialized};
@@ -259,14 +223,15 @@ async function parseState(serialized:string):Promise<State>{
   const resident=retained?.deref();
   if(resident?.serialized===serialized)return resident.state;
   const envelope=parseExactJson(serialized,'history session');
-  if(!object(envelope)||envelope.format!=='mailuo-workspace-history-session'||![1,2].includes(envelope.version as number)||
+  if(!object(envelope)||envelope.format!=='mailuo-workspace-history-session'||![1,2,3].includes(envelope.version as number)||
     typeof envelope.checksum!=='string'||!/^[a-f0-9]{64}$/.test(envelope.checksum)||!object(envelope.state))throw Error('invalid history session envelope');
   if(envelope.checksum!==await digest(canonical(envelope.state)))throw Error('history session checksum mismatch');
-  validateState(envelope.state);
-  if(envelope.version===2&&!Array.isArray(envelope.state.untrustedRequestIds))throw Error('missing history receipt provenance');
-  await validateWorkspace(envelope.state.workspace,JSON.stringify(envelope.state.workspace));
-  if(envelope.version===2)remember(envelope.state,serialized);
-  return envelope.state;
+  const state=envelope.version===3?transformHistoryStacks(envelope.state,false):envelope.state;
+  validateState(state);
+  if(envelope.version!==1&&!Array.isArray(state.untrustedRequestIds))throw Error('missing history receipt provenance');
+  await validateWorkspace(state.workspace,JSON.stringify(state.workspace));
+  if(envelope.version!==1)remember(state,serialized);
+  return state;
 }
 async function parse(serialized:string,verifyEntries=false,authority=false,readCheckpoint?:WorkspaceHistoryCheckpointReader):Promise<State>{
   const state=await parseState(serialized);
@@ -327,6 +292,20 @@ export async function prepareTrustedE7HistoryMigration(serialized:string,readChe
   delete state.activeGroupId;
   delete state.activeGroupOwner;
   return serialize(state);
+}
+
+/** Preserve the default store's v2 byte and CLI inspection contract when a
+ * project has most recently been edited by the compact local service. */
+export async function expandStoredHistory(serialized:string):Promise<string>{
+  return serialize(await parseState(serialized));
+}
+
+/** Grouped field plans use the verified baseline, not the wire encoding. */
+export async function activeEditBaseline(serialized:string):Promise<Workspace>{
+  const state=await parseState(serialized);
+  const entry=state.past.at(-1);
+  if(!state.activeGroupId||!entry)throw Error('history group is no longer current');
+  return clone(entry.before);
 }
 
 /** Authority is supplied by the host's own storage, never by a HistoryAction. */
@@ -559,7 +538,7 @@ export function createWorkspaceHistoryApi(store:WorkspaceHistoryStore=createInMe
       const revision=candidate.revision+1;
       const successor:State={...candidate,revision,receipts:[...candidate.receipts,
         {requestId:capturedPreview.requestId,requestDigest:plan.requestDigest,committedRevision:revision}]};
-      const nextSerialized=await serialize(successor);
+      const nextSerialized=await serialize(successor,store.compactHistory);
       const publication={base:plan.base,next:{state:successor,serialized:nextSerialized}};
       publishing=new WeakRef(publication);
       let result;

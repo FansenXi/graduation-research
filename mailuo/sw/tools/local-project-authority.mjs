@@ -2,7 +2,7 @@ import {randomUUID, createHash} from 'node:crypto';
 import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {createEmptyProject,decodeProject,encodeProject,projectOpeningView,replaceEditedProjectWorkspace,replaceProjectWorkspace,convertWorkspaceToCurrentProject} from '../dist/project-files/src/project-codec.js';
-import {createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
+import {activeEditBaseline,createWorkspaceHistoryApi,digestHistoryRequest} from '../dist/workspace-commands/src/workspace-history.js';
 import {sameValue} from '../dist/workspace-commands/src/value-equality.js';
 import {planWorkspaceSelectionCopy} from '../dist/workspace-commands/src/copy-citation-transaction.js';
 import {requireJsonValue} from '../dist/workspace-commands/src/versioned-batch.js';
@@ -193,7 +193,7 @@ export class LocalProjectAuthority {
     await writeFile(join(directory, 'source.mlproj'), input, {flag:'wx'});
     const metadata = {version:2, projectId:project.manifest.projectId, sha256:hash(input),createdAt:new Date().toISOString(),source};
     await writeFile(join(directory, 'session.json'), JSON.stringify(metadata), {flag:'wx'});
-    const store = createNodeWorkspaceHistoryStore(join(directory, 'history'));
+    const store = createNodeWorkspaceHistoryStore(join(directory, 'history'),{compactHistory:true});
     const api = createWorkspaceHistoryApi(store);
     await api.startWorkspaceSession(metadata.projectId, project.workspace);
     this.#sessions.set(sessionId, editingSession(bindProject(directory,project,metadata,metadata.sha256,store)));
@@ -211,7 +211,7 @@ export class LocalProjectAuthority {
     const project = await decodeProject(bytes);
     if (metadata.projectId !== project.manifest.projectId || project.workspace.formatVersion !== '0.5.3')
       throw Error('项目身份不一致');
-    const store = createNodeWorkspaceHistoryStore(join(directory, 'history'));
+    const store = createNodeWorkspaceHistoryStore(join(directory, 'history'),{compactHistory:true});
     return bindProject(directory,project,sessionInfo,metadata.sha256,store);
   }
 
@@ -511,7 +511,7 @@ export class LocalProjectAuthority {
         if(typeof input.groupId!=='string')throw Error('专题焦点身份无效');
         try{
           await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:randomUUID(),action:{kind:'edit',groupId:input.groupId,cancelGroup:true,operations:[]}});
-          focusWorkspace=JSON.parse(api.serializeWorkspaceSession(current)).state.past.at(-1)?.before;
+          focusWorkspace=await activeEditBaseline(api.serializeWorkspaceSession(current));
         }catch(error){if(error?.message!=='history group is no longer current')throw error;}
       }
       let pinBaseline,pinKey;
@@ -589,7 +589,7 @@ export class LocalProjectAuthority {
       try{
         await api.prepareHistoryAction(current,{workspaceId:current.workspaceId,expectedRevision:current.revision,requestId:randomUUID(),action:{kind:'edit',groupId:intent.groupId,cancelGroup:true,operations:[]}});
         if(session.fieldGroups?.get(key)!==targets)throw Error('字段焦点目标已变化，请重新输入。');
-        basis=JSON.parse(api.serializeWorkspaceSession(current)).state.past.at(-1).before;
+        basis=await activeEditBaseline(api.serializeWorkspaceSession(current));
       }catch(error){if(error?.message!=='history group is no longer current')throw error;}
       const action={kind:'edit',groupId:intent.groupId,operations:planFieldIntent(basis,intent)};
       await preparePreview(api,current,input.requestId,action);

@@ -4,7 +4,7 @@ import {basename,dirname,join,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {decodeWorkspaceV3,parseExactJson} from '../dist/package-io/src/index.js';
 import {digestHistoryCheckpoint,digestHistoryRequest,verifyWorkspaceHistoryTransition} from '../dist/workspace-commands/src/index.js';
-import {inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
+import {expandStoredHistory,pinHistoryForStore,inspectCurrentHistoryForCreate,inspectTrustedWorkspaceHistorySession,prepareTrustedE7HistoryMigration} from '../dist/workspace-commands/src/workspace-history.js';
 import {packRecord,readFrame,writeFrame} from './history-journal.mjs';
 import {publishNewFile} from './publish-new-file.mjs';
 
@@ -73,9 +73,10 @@ async function sequence(root){
 // the raw UTF-8 buffer alongside the serialized history would double its cost.
 const maxCachedBytes=32*1024*1024;
 const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
+const compactHeader='{"format":"mailuo-workspace-history-session","version":3,';
 let latestVerified;
-function remember(root,record,inspection,frame){
-  const state={root,record,inspection,chain:frame.chain,image:frame.image,capture:frame.capture};
+function remember(root,record,inspection,frame,compactHistory){
+  const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory,capture:compactHistory?pinHistoryForStore(record.serialized):undefined};
   // Count the expanded session, not just its on-disk delta.
   latestVerified=record.version===VERSION&&Buffer.byteLength(record.serialized)+
     Buffer.byteLength(JSON.stringify(record.checkpoints))<=maxCachedBytes?state:undefined;
@@ -91,11 +92,11 @@ function detachedPublication(input){
   if(typeof captured.nextSerialized!=='string')throw Error('invalid history publication request');
   return {...clone({...captured,nextSerialized:null}),nextSerialized:captured.nextSerialized};
 }
-async function readLatest(root){
+async function readLatest(root,compactHistory){
   const number=await sequence(root);
-  const frame=await readFrame(number,n=>readFile(join(root,filename(n))),latestVerified?.root===root?latestVerified:undefined);
+  const frame=await readFrame(number,n=>readFile(join(root,filename(n))),latestVerified?.root===root&&latestVerified.compactHistory===compactHistory?latestVerified:undefined);
   if(frame.inspection)return frame;
-  const {record}=frame;
+  let {record}=frame;
   if(!object(record)||record.format!==FORMAT||![1,VERSION].includes(record.version)||record.sequence!==number||!nonempty(record.workspaceId)||!nonempty(record.documentId)||
     typeof record.serialized!=='string'||!Array.isArray(record.checkpoints)||!Array.isArray(record.metadataReceipts))
     throw Error('incompatible history store; existing data was not modified');
@@ -117,7 +118,7 @@ async function readLatest(root){
   }
   // The trusted inspector below performs the full exact parse for v2.
   // Only noncanonical or old headers need a separate migration decision.
-  const envelope=record.serialized.startsWith(currentHeader)?undefined:parseExactJson(record.serialized,'node history session');
+  const envelope=record.serialized.startsWith(currentHeader)||record.serialized.startsWith(compactHeader)?undefined:parseExactJson(record.serialized,'node history session');
   if(envelope?.version===1){
     // The old public restore API could seed generation zero with foreign
     // receipts. Preserve them, but never promote them to local commit proof.
@@ -142,8 +143,11 @@ async function readLatest(root){
       if(!sameError(error,'EEXIST'))throw error;
       if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});
     }
-    return readLatest(root);
+    return readLatest(root,compactHistory);
   }
+  const image=frame.image??packRecord(record).image;
+  if(!compactHistory&&(record.serialized.startsWith(compactHeader)||envelope?.version===3))
+    record={...record,serialized:await expandStoredHistory(record.serialized)};
   const inspection=await inspectTrustedWorkspaceHistorySession(record.serialized,checkpointReader(record));
   const externalIds=new Set();
   if(record.externalReceipts!==undefined&&!Array.isArray(record.externalReceipts))throw Error('invalid external request receipts');
@@ -156,26 +160,27 @@ async function readLatest(root){
   }
   if(inspection.workspaceId!==record.workspaceId||inspection.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>inspection.revision)||
     inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
-  return remember(root,record,inspection,{chain:frame.chain,...packRecord(record)});
+  return remember(root,record,inspection,{chain:frame.chain,image},compactHistory);
 }
-async function append(root,record,inspection,previous){
+async function append(root,record,inspection,previous,compactHistory){
   const frame=writeFrame(record,previous,inspection);
   const {bytes}=frame;
   const warning=await publishNewFile(join(root,filename(record.sequence)),bytes);
   if(warning)console.error(warning);
   // Only a successfully published, verified transition may prime the next
   // read. Older envelopes must still pass through genesis migration above.
-  if(inspection&&record.serialized.startsWith(currentHeader))
-    remember(root,record,inspection,frame);
+  if(inspection&&(record.serialized.startsWith(currentHeader)||record.serialized.startsWith(compactHeader)))
+    remember(root,record,inspection,frame,compactHistory);
 }
 function sameError(error,code){return error?.code===code||error?.cause?.code===code;}
 
 /** One immutable generation is the atomic publication of history and checkpoint metadata. */
-export function createNodeWorkspaceHistoryStore(directory){
+export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}={}){
   const root=resolve(directory);
   return {
+    compactHistory,
     async read(workspaceId){
-      let state;try{state=await readLatest(root)}catch(error){if(sameError(error,'ENOENT')){
+      let state;try{state=await readLatest(root,compactHistory)}catch(error){if(sameError(error,'ENOENT')){
         try{await readdir(root)}catch(directoryError){if(sameError(directoryError,'ENOENT'))return undefined;throw directoryError}
       }throw error}
       const {record,inspection}=state;
@@ -191,7 +196,7 @@ export function createNodeWorkspaceHistoryStore(directory){
       catch(error){try{await rmdir(root)}catch{}throw error}
     },
     async readCheckpoint(workspaceId,checkpointId){
-      const {record}=await readLatest(root);return checkpointReader(record)(workspaceId,checkpointId);
+      const {record}=await readLatest(root,compactHistory);return checkpointReader(record)(workspaceId,checkpointId);
     },
     async compareAndSwap(input){
       // Do not re-encode the successor just to capture an immutable string.
@@ -205,7 +210,7 @@ export function createNodeWorkspaceHistoryStore(directory){
         throw Error('invalid external publication request');
       const unchanged=()=>{if(!isDeepStrictEqual(input,saved))throw Error('history publication changed during validation')};
       for(;;){
-        const previous=await readLatest(root);
+        const previous=await readLatest(root,compactHistory);
         const {record,inspection}=previous;
         unchanged();
         if(record.workspaceId!==saved.workspaceId)throw Error('history workspace identity mismatch');
@@ -227,30 +232,30 @@ export function createNodeWorkspaceHistoryStore(directory){
         // Preserve them on disk and have the next read validate their encoding.
         const knownReceipt=!saved.external||Object.keys(saved.external).every(key=>key==='requestId'||key==='digest');
         const verified=knownReceipt&&checked.next.workspace.id===next.documentId?checked.next:undefined;
-        try{await append(root,next,verified,previous);return {status:'committed',committedRevision:checked.next.revision,currentSerialized:saved.nextSerialized}}
+        try{await append(root,next,verified,previous,compactHistory);return {status:'committed',committedRevision:checked.next.revision,currentSerialized:saved.nextSerialized}}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },
     async summary(){
-      const {record,inspection}=await readLatest(root);
+      const {record,inspection}=await readLatest(root,compactHistory);
       const {workspaceId,documentId}=record,{revision,canUndo,canRedo}=inspection;
       return {workspaceId,documentId,revision,canUndo,canRedo,
         checkpoints:record.checkpoints.map(({id,name,revision,createdAt})=>({id,name,revision,createdAt:record.version===1?null:createdAt??null}))};
     },
     async inspectReceipt(requestId){
       // Request matching must not materialize a copy of every checkpoint.
-      const {record,inspection}=await readLatest(root);
+      const {record,inspection}=await readLatest(root,compactHistory);
       const external=record.externalReceipts?.find(item=>item.requestId===requestId);
       return {workspaceId:record.workspaceId,documentId:record.documentId,revision:inspection.revision,digest:inspection.digest,
         external:external&&clone(external),recorded:inspection.receipts.some(item=>item.requestId===requestId),
         untrusted:inspection.untrustedRequestIds.includes(requestId)};
     },
-    async inspect(){const {record,inspection}=await readLatest(root);return {record:detachedRecord(record),inspection}},
+    async inspect(){const {record,inspection}=await readLatest(root,compactHistory);return {record:detachedRecord(record),inspection}},
     async checkpoint({expectedRevision,requestId,name}){
       if(!safe(expectedRevision)||!nonempty(requestId))throw Error('invalid checkpoint request');
       checkpointName(name);
       for(;;){
-        const {record,inspection}=await readLatest(root);
+        const {record,inspection}=await readLatest(root,compactHistory);
         const requestDigest=digest(JSON.stringify(['checkpoint',record.workspaceId,expectedRevision,requestId,name]));
         if(inspection.untrustedRequestIds.includes(requestId))throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
         if(inspection.receipts.some(item=>item.requestId===requestId))throw Error('history request ID was reused with different content');
@@ -263,7 +268,7 @@ export function createNodeWorkspaceHistoryStore(directory){
         const migrated=migrateMetadata(record),next={...migrated,sequence:record.sequence+1,checkpoints:[...migrated.checkpoints,checkpoint],
           metadataReceipts:[...record.metadataReceipts,{kind:'checkpoint',requestId,digest:requestDigest,checkpointId:id,revision:inspection.revision}]};
         if(!safe(next.sequence))throw Error('history generation limit reached');
-        try{await append(root,next,inspection);return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest,createdAt:checkpoint.createdAt},revision:inspection.revision,replayed:false}}
+        try{await append(root,next,inspection,undefined,compactHistory);return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest,createdAt:checkpoint.createdAt},revision:inspection.revision,replayed:false}}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },

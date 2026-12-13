@@ -65,6 +65,8 @@ export interface WorkspaceHistoryInspection extends WorkspaceSession {
  * use digestHistoryRequest to validate and calculate it.
  */
 export interface WorkspaceHistoryStore {
+  /** Opt-in internal encoding for new publications. Default remains expanded v2. */
+  readonly compactHistory?:boolean;
   read(workspaceId:string):Promise<{readonly revision:number;readonly serialized:string}|undefined>;
   create(workspaceId:string,serialized:string):Promise<void>;
   /** Stores without checkpoints must omit this capability and reject restore requests. */
