@@ -220,7 +220,7 @@ async function updateStore({action,values}){
     if(plan.canCommit)await api.prepareHistoryAction(session,{workspaceId:session.workspaceId,expectedRevision,requestId:randomUUID(),action:{kind:'copy-selection',plan}});
     return {revision:session.revision,plan};
   }
-  let historyAction;
+  let historyAction,typeRemovalPreview;
   if(action==='preview-restore'||action==='restore'){
     const selected=Object.hasOwn(values,'--checkpoint-id')?record.checkpoints.filter(item=>item.id===values['--checkpoint-id']):
       record.checkpoints.filter(item=>item.name===name);
@@ -238,8 +238,9 @@ async function updateStore({action,values}){
     if(action==='preview'){
       if(session.revision!==expectedRevision)throw Error(`history preview is stale: expected revision ${expectedRevision}, actual ${session.revision}`);
       const prepared=await prepareAnyWorkspaceBatch(session.workspace,operations,{preview:true});
+      typeRemovalPreview=prepared.typeRemovalPreview;
       if(prepared.blocked)return {revision:session.revision,changes:prepared.changes,blocked:true,
-        ...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),
+        ...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),...(prepared.typeRemovalPreview?{typeRemovalPreview:prepared.typeRemovalPreview}:{}),...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),
         ...(prepared.relationDeletionPreviews?{relationDeletionPreviews:prepared.relationDeletionPreviews}:{}),...(prepared.reconnectPreviews?{reconnectPreviews:prepared.reconnectPreviews}:{})};
       if(isDeepStrictEqual(prepared.workspace,session.workspace))return {revision:session.revision,changes:prepared.changes,noChange:true};
     }
@@ -254,7 +255,7 @@ async function updateStore({action,values}){
     if(current.record.sequence!==record.sequence)return updateStore({action,values});
     return {revision:session.revision,noChange:true,changes:[],...(action==='restore'?{resourceDiagnostics:diagnoseCheckpointCitationResources(session.workspace)}:{})};
   }
-  if(action==='preview'||action==='preview-restore')return {revision:session.revision,changes:prepared.changes};
+  if(action==='preview'||action==='preview-restore')return {revision:session.revision,changes:prepared.changes,...(typeRemovalPreview?{typeRemovalPreview}:{})};
   const result=await api.commitHistoryAction(session,prepared);
   return {revision:result.session.revision,committedRevision:result.receipt.committedRevision,replayed:result.receipt.replayed,changes:prepared.changes};
 }
@@ -304,7 +305,7 @@ async function main(){
       ...(args.mode==='apply'&&base?.formatVersion==='0.5.3'?{historyPersistedInOutput:false,projectAttachmentsIncluded:false}:{}),
       changes:prepared.changes,...(prepared.movePreviews?{movePreviews:prepared.movePreviews}:{}),
       ...(prepared.structuralPreviews?{structuralPreviews:prepared.structuralPreviews}:{}),
-      ...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),
+      ...(prepared.typeRemovalPreview?{typeRemovalPreview:prepared.typeRemovalPreview}:{}),...(prepared.deletionPreviews?{deletionPreviews:prepared.deletionPreviews}:{}),
       ...(prepared.relationDeletionPreviews?{relationDeletionPreviews:prepared.relationDeletionPreviews}:{}),
       ...(prepared.reconnectPreviews?{reconnectPreviews:prepared.reconnectPreviews}:{}),
       ...(args.mode==='apply'&&['mailuo-relation-layer-deletion-history','mailuo-relation-reconnect-history'].includes(prepared.history?.format)?{history:prepared.history}:{}),

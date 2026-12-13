@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -167,4 +169,29 @@ test('removing both last unused types keeps default node and relation creation o
   assert.deepEqual(w.records.map(r=>r.typeId),['default-a','default-b']);
   assert.equal(w.relations[0].typeId,'default-link');
   assert.equal(w.schema.relationTypes[0].label,'待分类关系');
+});
+
+test('CLI and store previews disclose conflicts without mutating stored data',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'mailuo-type-cli-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const cli=fileURLToPath(new URL('../../tools/workspace-edit.mjs',import.meta.url));
+  function invoke(...args){
+    const result=spawnSync(process.execPath,[cli,...args],{cwd:root,encoding:'utf8'});
+    assert.ifError(result.error);
+    assert.equal(result.status,0,result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  const w=await input();
+  await writeFile(join(root,'base.json'),JSON.stringify(w));
+  invoke('store','init','--store','changes','--workspace','base.json');
+  for(const op of [{...relation,id:'fixture.teaching'},relation]){
+    await writeFile(join(root,'edit.json'),JSON.stringify([op]));
+    const standalone=invoke('preview','--workspace','base.json','--operations','edit.json');
+    const stored=invoke('store','preview','--store','changes','--expect-revision','0','--operations','edit.json');
+    assert.equal(stored.revision,0);
+    assert.deepEqual(stored.typeRemovalPreview,standalone.typeRemovalPreview);
+    assert.equal(standalone.typeRemovalPreview.canCommit,op.id===relation.id);
+    if(op.id!==relation.id)assert.match(standalone.typeRemovalPreview.blockers.join(' '),/1 条关系/);
+  }
+  assert.deepEqual(JSON.parse(await readFile(join(root,'base.json'),'utf8')),w);
 });
