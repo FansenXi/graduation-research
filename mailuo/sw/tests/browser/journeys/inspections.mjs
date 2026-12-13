@@ -6,7 +6,7 @@ export async function run(context){
   const {count,heading,click,center,selected}=readingMap(context);
   const problems=[];
   await openProject('newton');
-  await step('点预览，在作者空间点引力',async()=>{
+  await step('点预览，在逐层展开中点引力',async()=>{
     await button('预览').click();await count(52);await page.waitForTimeout(1250);
     await click(gravity,52);
   });
