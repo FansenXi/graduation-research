@@ -66,6 +66,9 @@ export function ContextLayoutPreview({name,members,names,positions,fixed,current
         setCamera({scale,center:{x:center.x-(e.clientX-start.x)/scale,y:center.y-(e.clientY-start.y)/scale}});
       }}
       onLostPointerCapture={()=>{drag.current=undefined;}}>
+      {/* A point has no screen coordinate until the stage has an extent.
+          Do not expose hit targets in the corner on the first frame. */}
+      {width>0&&height>0&&<>
       <span className="topic-plane-x" style={{top:y(0)}}/><span className="topic-plane-y" style={{left:x(0)}}/>
       {points.map(p=><button type="button" className="topic-marker" key={p.id}
         aria-label={p.label} aria-pressed={p.id===current} title={p.label+' ('+p.x+', '+p.y+')'}
@@ -73,6 +76,7 @@ export function ContextLayoutPreview({name,members,names,positions,fixed,current
         onClick={()=>onSelect(p.id)} onDoubleClick={()=>center(p)}>
           <i aria-hidden="true"/><span>{p.label}</span>
         </button>)}
+      </>}
     </div>
     <footer>
       <span>专题布局　{points.length} / {members.length}</span>
