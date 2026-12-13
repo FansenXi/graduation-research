@@ -38,6 +38,27 @@ const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const clone = value => structuredClone(value);
+// Layer editor bindings choose concrete displays for some or all participants.
+// A role belongs to one assertion, but its chosen endpoint carries every
+// assertion in the pair. Never infer a binding for an omitted participant.
+function bindLayerRelation(config,display,relation){
+  if(!relation||!config.layers.some(l=>l.id===display.layerId)||config.relationDisplays.some(d=>d.id===display.id))
+    throw Error('关系或图层已变化，请重新选择。');
+  if(!Array.isArray(display.branches)||!display.branches.length)throw Error('请为要显示的角色选择已有节点。');
+  for(const branch of display.branches){
+    const binding=branch.semanticId===undefined?relation:relation.mailuoSemantics?.items.find(item=>item.id===branch.semanticId);
+    if(!binding||!Object.hasOwn(binding.roles,branch.role)||!binding.roles[branch.role].includes(branch.participantId)||
+      !config.nodeDisplays.some(n=>n.id===branch.nodeDisplayId&&n.entityId===branch.participantId))
+      throw Error('关系角色与所选节点不匹配，请重新选择。');
+  }
+  if(relationEndpointUniquenessKey(relation)?.startsWith('["binary"')){
+    const ends=d=>[...new Set(d.branches.map(b=>b.nodeDisplayId))].sort();
+    const selected=ends(display);
+    if(config.relationDisplays.some(d=>d.layerId===display.layerId&&d.relationId===display.relationId&&sameValue(ends(d),selected)))
+      throw Error('这些节点之间已显示这条关系。');
+  }
+  return synchronizeSemanticDisplay(display,relation,relation);
+}
 function lockMissingLayerSpaces(config,prepared,targetLayerId){
   const spaces=inspectAuthoredLayerSpaces(config).spaces;
   const plan=deriveAuthoredLayerPlan(config,prepared.layout,prepared.unitScale,undefined,id=>spaces.get(id));
@@ -829,11 +850,13 @@ export class LocalProjectAuthority {
         if(before.relationDisplays.some(display=>display.branches.some(branch=>branch.nodeDisplayId===node.id))||before.transitions?.some(route=>route.upperNodeDisplayId===node.id||route.lowerNodeDisplayId===node.id))throw Error('请先移除引用此显示的关系或层间对应。');
         next={...before,nodeDisplays:before.nodeDisplays.filter(item=>item.id!==node.id)};
       }else if(action.type==='add-relation'){
-        if(!before.layers.some(layer=>layer.id===action.display.layerId)||!decoded.editor.snapshot.relations.has(action.display.relationId)||before.relationDisplays.some(item=>item.id===action.display.id))throw Error('关系或图层已变化，请重新选择。');
-        next={...before,relationDisplays:[...before.relationDisplays,action.display]};
+        const display=bindLayerRelation(before,action.display,decoded.editor.snapshot.relations.get(action.display.relationId));
+        next={...before,relationDisplays:[...before.relationDisplays,display]};
       }else if(action.type==='remove-branch'){
         const display=before.relationDisplays.find(item=>item.id===action.displayId);
         if(!display||!display.branches.some(branch=>branch.id===action.branchId))throw Error('关系分支已变化，请重新选择。');
+        const relation=decoded.editor.snapshot.relations.get(display.relationId);
+        if(relation?.mailuoSemantics?.items.length>1)throw Error('多语义关系不能单独移除一条分支，请编辑语义或移除整处显示。');
         const branches=display.branches.filter(branch=>branch.id!==action.branchId);
         next={...before,relationDisplays:before.relationDisplays.flatMap(item=>item.id!==display.id?[item]:branches.length?[{...item,branches}]:[])};
       }else if(action.type==='transitions'){
