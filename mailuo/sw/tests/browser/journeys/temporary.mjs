@@ -67,8 +67,10 @@ export async function run({page,step,button,openProject}){
     await button('显示「小事件」',layers).waitFor();
     await checkTemporary();
   });
-  await step('进入空间预览，核对四层总数和只读操作',async()=>{
+  await step('进入逐层展开预览，核对四层总数和只读操作',async()=>{
     await button('预览').click();
+    await checkPreview('逐层展开',totals);
+    await button('空间').click();
     await checkPreview('空间',totals);
   });
   await step('聚焦哈雷，核对 1 项发现、4 个事件、1 个人物和 4 份著作或书信',async()=>{

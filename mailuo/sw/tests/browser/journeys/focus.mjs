@@ -20,7 +20,7 @@ export async function run({page,step,button,openProject}){
     assert.ok(status,'画布节点计数不可见');
     const bottom=Math.min(view.y+view.height,status.y);
     const controls=[];
-    for(const name of ['适配视图','空间','聚焦','全图']){
+    for(const name of ['适配视图','逐层展开','空间','聚焦','全图']){
       const control=button(name);
       if(await control.isVisible())controls.push(await control.boundingBox());
     }

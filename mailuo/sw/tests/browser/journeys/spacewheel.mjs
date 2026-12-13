@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import {readingMap,gravity,printing,halley} from './linked.mjs';
 
 export async function run(context){
+  return checkWheel(context,'空间');
+}
+
+export async function checkWheel(context,mode){
   const {page,step,button,openProject}=context;
   const {main,heading,selected,count,center,click}=readingMap(context);
   const edition='《原理》1687 初版',comets='《彗星概要》1705';
@@ -18,9 +22,10 @@ export async function run(context){
     console.log('滚动',from,to,'相机距离',await zoom());
   }
   await openProject('newton');
-  await step('预览作者空间，核对四层同时出现',async()=>{
+  await step('预览'+mode+'，核对四层同时出现',async()=>{
     await button('预览').click();await count(52);
-    await page.getByRole('button',{name:'空间',pressed:true}).waitFor();
+    if(mode==='空间')await button('空间').click();
+    await page.getByRole('button',{name:mode,exact:true,pressed:true}).waitFor();
     await page.waitForTimeout(1200);
   });
   await step('点引力，轻滚一次留在本层',async()=>{

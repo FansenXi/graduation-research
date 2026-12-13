@@ -41,8 +41,8 @@ export async function run(context){
   await openProject('newton');
   await count(3);
   const initialUndo=await undo.isEnabled();
-  await step('点预览，核对默认空间保留四层共 52 个节点',async()=>{
-    await button('预览').click();await space.waitFor();await count(52);
+  await step('点预览，选择空间，核对原取景保留四层共 52 个节点',async()=>{
+    await button('预览').click();await button('空间').click();await space.waitFor();await count(52);
     await page.waitForTimeout(1300);
   });
   await step('在空间里搜索埃德蒙·哈雷',async()=>{
