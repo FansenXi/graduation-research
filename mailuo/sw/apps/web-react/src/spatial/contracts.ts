@@ -227,6 +227,7 @@ export interface SpatialRuntimeSnapshot {
 }
 
 export interface SpatialHandle {
+  hasDisplayFrame(renderId:string):boolean;
   focus(recordId:string):void;
   /** Temporary search navigation and cross-layer route landings use the real adapter and preserve the caller's
    *  camera snapshot. `framingRenderIds` are real connected displays of a neighbouring author layer that must
@@ -282,7 +283,7 @@ export interface CanvasBlankCreation {
   depth:number;
   /** Author layer whose local→world transform maps the returned layout XY back into the world. */
   layerId?:string;
-  onPlace:(position:{x:number;y:number}|null,screen:{x:number;y:number})=>void;
+  onPlace:(position:{x:number;y:number}|null,screen:{x:number;y:number},project?:()=>{x:number;y:number}|null)=>void;
 }
 export interface CanvasNodeDrag {
   begin:(recordId:string,renderId:string,point:{x:number;y:number})=>boolean;

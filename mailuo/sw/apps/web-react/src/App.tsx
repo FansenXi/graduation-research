@@ -67,7 +67,7 @@ import {AuthoringLayerList,type AuthoringLayerContent} from './AuthoringLayerLis
 import {layerAfterTemporaryExit,temporaryLayerIds} from './AuthoringLayerListState';
 import {liveDisplaySelection,planEditDisplayFocus} from './edit-display-focus';
 import {planAuthoringLayerFocus,type AuthoringLayerFocusPlan} from './authoring-layer-focus';
-import {CanvasNodeNameEditor} from './CanvasNodeNameEditor';
+import {CanvasCreationSession,CanvasCreationHandoff,type HandoffHandle,type CanvasCreationHandle,type CanvasCreateDraft} from './CanvasCreationSession';
 import {LayerCopyPanel} from './LayerCopyPanel';
 import {RecordFusionPanel} from './RecordFusionPanel';
 import {fusionRecordTypes,fusionRole} from './fusion-comparison';
@@ -130,7 +130,6 @@ const LAYER_ZOOM_STEP=1.45;
 type LayerCamera={mode:'3d';state:SpatialCameraSnapshot};
 type ContextVisit={sectionId:string;recordId:string;scope?:string;renderId?:string;selection?:CanvasSelectionItem[];camera?:SpatialCameraSnapshot};
 type PendingAuthoringLayerFocus={viewScope:string;layerId:string;plan:AuthoringLayerFocusPlan;cached?:LayerCamera};
-type CanvasCreateDraft={viewScope:string;anchor:Point;position:Point;target:CanvasNodeTarget;revision:number};
 type LiveRecordGroup={id:string;session:string;recordId:string;fieldId:string;composing:boolean};
 type SearchBatchOption={key:string;typeId:string;field:FieldDefinition;recordIds:string[]};
 type SearchBatchGroup={id:string;session:string;viewId:string;query:string;options:SearchBatchOption[];selection:CanvasSelectionItem[];bases?:RecordEntity[];historyId?:string;committed:boolean;composing:boolean;focused:boolean;pending:number;invalid:boolean};
@@ -348,6 +347,8 @@ function App(){
   const editorDraftDirty=editorDraftDirtyBase||hasLiteratureDraft;
   const editorDraftDirtyRef=useRef(false);
   function syncEditorDraftDirty(){editorDraftDirtyRef.current=editorDraftDirtyBaseRef.current||Object.values(literatureDraftsRef.current).some(value=>!!value.trim());}
+  const creationHandoff=useRef<HandoffHandle>(null);
+  const creationSession=useRef<CanvasCreationHandle>(null);
   const canvasCreateDraftRef=useRef<CanvasCreateDraft|undefined>(undefined);
   // A queued style edit publishes a single property, so later style input can
   // coexist with it. File choices and other operations still watch every draft.
@@ -2062,12 +2063,13 @@ function App(){
     if(!layer.visible&&layer.id!==revealedEditingLayer)throw Error('目标图层已隐藏，请先显示图层。');
     return {kind:'existing',layerId:layer.id,visible:true,revealed:!layer.visible};
   }
-  const blankCreation:CanvasBlankCreation|undefined=canvasCreateMode&&!canvasCreateDraft&&!projectReadOnly?{
+  const appendPlacement=!!canvasCreateDraft&&!autoCanvasCreation&&canvasCreateDraft.target.kind==='existing'&&!historyOutcome;
+  const blankCreation:CanvasBlankCreation|undefined=canvasCreateMode&&(!canvasCreateDraft||appendPlacement)&&!projectReadOnly?{
     depth:versionedDepth&&authoringLayer?authoredCanvas.scene?.projection.layers.find(layer=>layer.id===authoringLayer.id)?.depth??0:0,
     layerId:versionedDepth?authoringLayer?.id:undefined,
-    onPlace:(position,anchor)=>{
+    onPlace:(position,anchor,project)=>{
       const current=latestWorkspace.current;
-      if(!current||!viewScopeId||writingWorkspace.current){setNotice('工作区尚未准备好，请稍后重试。');return;}
+      if(!current||!viewScopeId||writingWorkspace.current&&!appendPlacement){setNotice('工作区尚未准备好，请稍后重试。');return;}
       if(versionedDepth&&authoringLayer&&!authoredCanvas.scene?.projection.layers.some(layer=>layer.id===authoringLayer.id)){
         setNotice('图层场景正在准备，请稍后重试。');return;
       }
@@ -2075,21 +2077,26 @@ function App(){
       try{
         const target=canvasCreationTarget(current);
         const revision=projectService.historyState()?.revision;if(revision===undefined)throw Error('项目服务尚未连接');
-        setCanvasCreateDraft({viewScope:viewScopeId,position,anchor,target,revision});
+        const draft={viewScope:viewScopeId,position,anchor,target,revision,project};
+        if(appendPlacement)creationSession.current?.place(draft);
+        else setCanvasCreateDraft(draft);
       }catch(error){setNotice(error instanceof Error?error.message:String(error));}
     },
   }:undefined;
-  async function commitCanvasNode(name:string,input?:LiveInputReceipt<string>){
-    const draft=canvasCreateDraft,scope=viewScopeId,session=draftSession,viewId=latestWorkspace.current?.view.id,prior=liveQueue.current;
+  async function commitCanvasNode(draft:CanvasCreateDraft,name:string,input?:LiveInputReceipt<string>){
+    const scope=viewScopeId,session=draftSession,viewId=latestWorkspace.current?.view.id,prior=liveQueue.current;
+    let renderId:string;
     const execute=async()=>{if(!input)await prior;const current=latestWorkspace.current;
       if(!draft||!current||projectReadOnly||draft.viewScope!==scope||session!==JSON.stringify([cacheKeyRef.current,projectWriteContext.current.sessionId])||current.view.id!==viewId||writingWorkspace.current)throw Error('工作区已变化，请重新选择位置。');
       const target=canvasCreationTarget(current);
       if(!sameValue(target,draft.target))throw Error('当前图层已变化，请重新选择位置。');
       const plan=await projectService.previewCanvasNode(current.view.id,{target,position:draft.position,name},draft.revision);
       await commitUnifiedHistory(current,{kind:'edit',operations:[]},undefined,undefined,undefined,input,undefined,()=>projectService.commitCanvasNode(plan),{kind:'record',id:plan.record.id,typeId:plan.record.typeId,fieldIds:Object.keys(plan.record.fields),wasNew:true});
-      if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();setCanvasCreateConfirmed(true);setFocusContextRenderIds(undefined);setAuthoringLayerId(plan.layerId);setTypeId(plan.typeId);
-      setSelected(plan.recordId);setSelectedNodeRenderId(JSON.stringify(['node-display',current.view.id,plan.displayId]));setNotice('已创建节点');};
-    return input?liveInputs.current.schedule(input,execute):execute();
+      if(input)liveInputs.current.settle(input,'applied');refreshLiveInputs();setFocusContextRenderIds(undefined);setAuthoringLayerId(plan.layerId);setTypeId(plan.typeId);
+      renderId=JSON.stringify(['node-display',current.view.id,plan.displayId]);
+      setSelected(plan.recordId);setSelectedNodeRenderId(renderId);setNotice('已创建节点');};
+    await (input?liveInputs.current.schedule(input,execute):execute());
+    return renderId!;
   }
   function layerForCreation(layerId?:string){
     const layer=layerId?authoredConfig?.layers.find(item=>item.id===layerId):authoringLayer;
@@ -4926,9 +4933,12 @@ function App(){
           <button className="zoom-chip" onClick={()=>chooseImport(false)}>导入类型或工作区</button>
         </div>}
       </section>:semanticConfig&&<div className="atlas-heading"><h1>知识的形成与传递</h1></div>}
-      {canvasCreateDraft&&<CanvasNodeNameEditor anchor={canvasCreateDraft.anchor} onCommit={commitCanvasNode} onDraftInput={touchEditorDraft} inputChannel={canvasInputs.current} inputKey={JSON.stringify([draftSession,ws?.view.id,canvasCreateDraft.target,canvasCreateDraft.position])}
+      <CanvasCreationHandoff key={viewScopeId} handle={creationHandoff} canvas={spatialControls}/>
+      {canvasCreateDraft&&ws&&<CanvasCreationSession handoff={creationHandoff} initial={canvasCreateDraft} handle={creationSession}
+        session={draftSession} viewId={ws.view.id} inputChannel={canvasInputs.current} onDraftInput={touchEditorDraft}
         pendingOutcome={historyOutcome?.session===draftSession} confirmed={canvasCreateConfirmed}
-        onCancel={()=>setCanvasCreateDraft(undefined)} onCommitted={()=>setCanvasCreateDraft(undefined)}/>}
+        revision={()=>projectService.historyState()?.revision} onCommit={commitCanvasNode}
+        onReset={()=>setCanvasCreateConfirmed(false)} onEmpty={()=>setCanvasCreateDraft(undefined)}/>}
       <div className="topic-host" ref={setTopicHost}/>
     </main>
     <aside id="properties-dock" className="properties-dock" aria-label={mode==='explore'?'属性':'研究编辑器'} data-editing={mode!=='explore'||layerEditorOpen} hidden={!detailsOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!fusionSelection} inert={projectPreparing||relationChoiceBusy||!!participantReview||!!canvasTypeChoice?true:undefined}>

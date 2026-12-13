@@ -676,7 +676,13 @@ export function SpatialCanvas(props:SpatialCanvasProps){
           const transform=layerTransformOf(current.blankCreation.layerId);
           const position=rig&&adapter?screenToLayer3D({client:{x:rect.left+point.x,y:rect.top+point.y},rect,camera:rig.camera,
             layer:{depth:current.blankCreation.depth,origin:{x:transform.originX,y:transform.originY},unitScale:transform.scale}}):null;
-          current.blankCreation.onPlace(position,point);lastTap=null;return;
+          const depth=current.blankCreation.depth;
+          const world:Vec3|undefined=position?[transform.originX+position.x*transform.scale,
+            transform.originY-position.y*transform.scale,depth]:undefined;
+          current.blankCreation.onPlace(position,point,world?()=>{
+            const screen=rigRef.current?.projectToScreen(world);
+            return screen&&screen.ndcZ>-1&&screen.ndcZ<1?{x:screen.x,y:screen.y}:null;
+          }:undefined);lastTap=null;return;
         }
         if(!relationHits.focused.length){lastTap=null;return;}
       }
@@ -1468,6 +1474,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
   const handleResetMotion=useCallback(()=>{motionStore.reset();},[]);
 
   const handle=useMemo<SpatialHandle>(()=>({
+    hasDisplayFrame:renderId=>runtimeRef.current.frames.get(renderId)?.visible===true,
     focus:handleFocus,
     locate:handleLocate,
     listVisibleRelations:()=>{

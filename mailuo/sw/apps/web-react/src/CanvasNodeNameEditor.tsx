@@ -14,21 +14,26 @@ export interface CanvasNodeNameEditorProps {
   onCommitted:()=>void;
   pendingOutcome?:boolean;
   confirmed?:boolean;
+  hideWhileSaving?:boolean;
+  active?:boolean;
   onDraftInput?:()=>void;
   inputChannel?:EntityInputChannel;
   inputKey?:string;
 }
 
 /** A transient naming draft. It does not allocate IDs or change workspace state. */
-export function CanvasNodeNameEditor({anchor,onCommit,onCancel,onCommitted,pendingOutcome=false,confirmed=false,onDraftInput,inputChannel,inputKey}:CanvasNodeNameEditorProps){
+export function CanvasNodeNameEditor({anchor,onCommit,onCancel,onCommitted,pendingOutcome=false,confirmed=false,onDraftInput,inputChannel,inputKey,hideWhileSaving=false,active=true}:CanvasNodeNameEditorProps){
   const [name,setName]=useState(()=>inputKey?inputChannel?.get(inputKey)??'':'');
-  const inputGroup=useRef(crypto.randomUUID());
+  const [inputGroup]=useState(()=>crypto.randomUUID());
+  // A long queue must not pin each previous render and its full list of items.
+  const finish=useRef(onCommitted);
+  finish.current=onCommitted;
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [uncertain,setUncertain]=useState(false);
   const inputRef=useRef<HTMLInputElement>(null);
   const inFlight=useRef(false),completed=useRef(false),composing=useRef(false);
-  useEffect(()=>{inputRef.current?.focus();},[]);
+  useEffect(()=>{if(active)inputRef.current?.focus();},[active]);
   useEffect(()=>{if(error&&!busy)inputRef.current?.focus();},[error,busy]);
   useEffect(()=>{if(!pendingOutcome&&!confirmed&&uncertain){setError('');setUncertain(false);}},[pendingOutcome,confirmed,uncertain]);
   async function submit(event:FormEvent<HTMLFormElement>){
@@ -44,28 +49,30 @@ export function CanvasNodeNameEditor({anchor,onCommit,onCancel,onCommitted,pendi
       return;
     }
     completed.current=true;inFlight.current=false;
-    onCommitted();
+    inputChannel?.close(inputGroup);
+    finish.current();
   }
   function keyDown(event:KeyboardEvent<HTMLFormElement>){
     if(composing.current||event.nativeEvent.isComposing||event.keyCode===229){if(event.key==='Enter')event.preventDefault();event.stopPropagation();return;}
     if(event.key==='Escape'){
       event.preventDefault();event.stopPropagation();
-      if(!inFlight.current&&!completed.current&&!pendingOutcome){if(inputKey)inputChannel?.delete(inputKey);onCancel();}
+      if(!inFlight.current&&!completed.current&&!pendingOutcome){if(inputKey)inputChannel?.delete(inputKey);inputChannel?.close(inputGroup);onCancel();}
     }else if(event.key==='Enter')event.stopPropagation();
   }
+  if(hideWhileSaving&&busy)return null;
   return <form className="canvas-node-name-editor" aria-label="新建节点" aria-busy={busy}
     style={{left:`clamp(8px, ${anchor.x}px, max(8px, calc(100% - 260px)))`,top:`clamp(8px, ${anchor.y+12}px, max(8px, calc(100% - 130px)))`}}
     onSubmit={event=>void submit(event)} onKeyDown={keyDown}>
     <label className="canvas-node-name-editor__label">节点名称
-      <input ref={inputRef} aria-label="节点名称" value={name} placeholder="未命名节点" disabled={busy} readOnly={confirmed}
+      <input ref={inputRef} aria-label="节点名称" value={name} placeholder="未命名节点" disabled={busy} readOnly={confirmed||pendingOutcome}
         onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}}
-        onChange={event=>{setName(event.target.value);if(inputKey){const staged=inputChannel?.receipt(inputKey);if(staged)inputChannel?.settle(staged,'applied');inputChannel?.accept(inputKey,inputGroup.current,event.target.value,composing.current);}onDraftInput?.();}}/>
+        onChange={event=>{setName(event.target.value);if(inputKey){const staged=inputChannel?.receipt(inputKey);if(staged)inputChannel?.settle(staged,'applied');inputChannel?.accept(inputKey,inputGroup,event.target.value,composing.current);}onDraftInput?.();}}/>
     </label>
     {error&&!confirmed&&<p className="canvas-node-name-editor__error" role="alert">{uncertain?error:`节点未创建：${error}`}</p>}
-    {confirmed&&<p role="status">节点已创建；输入保留在此，可复制后关闭。</p>}
+    {confirmed&&<p role="status">节点已创建</p>}
     <div className="canvas-node-name-editor__actions">
       <span>{busy?'正在创建…':confirmed?'':'Enter 创建 · Esc 取消'}</span>
-      <button type="button" disabled={busy||pendingOutcome} onClick={()=>{if(inputKey)inputChannel?.delete(inputKey);onCancel();}}>{confirmed?'关闭':'取消'}</button>
+      <button type="button" disabled={busy||pendingOutcome} onClick={()=>{if(inputKey)inputChannel?.delete(inputKey);inputChannel?.close(inputGroup);onCancel();}}>{confirmed?'关闭':'取消'}</button>
       {!confirmed&&<button type="submit" disabled={busy||pendingOutcome}>创建</button>}
     </div>
   </form>;
