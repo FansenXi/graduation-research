@@ -7,6 +7,11 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 
 const titles={
+  pickcenter1440:'选中、居中与键盘定位 · 宽窗',pickcenter1024:'选中、居中与键盘定位 · 窄窗',
+  density1440:'四层 256 个节点的取景和点选 · 宽窗',density1024:'四层 256 个节点的取景和点选 · 窄窗',
+  manageviews:'新建、复制、改名和删除视图',typeremoval:'类型用量、删除限制与恢复',
+  crossviewlinks:'跨视图迁移关联节点，核对角色和层间路线',fusionchoices:'独立选择保留的身份、字段、位置与样式',
+  writefailures:'授权、写回结果未知与文件移除',
   press:'独立项目 · 总览与 24 个分册节点',strands:'初校到定稿 · 18 条纵向关系',cross:'横向与斜向 · 15 条关系',
   proofs:'复核档案 · 12 个节点',checks:'档案中的 11 条关系',routes:'新增、修改、去重和删除层间对应',
   read1440:'逐层展开与俯视 · 宽窗',read1024:'逐层展开与俯视 · 窄窗',picks:'逐个点选 36 个节点和 44 条连线',prune:'单点与中间层删除后的完整恢复',
@@ -69,10 +74,12 @@ export async function indexSuite(root){
       assert.ok(hashes.includes(run.input),'Missing input from '+prior.key);
     }
     let note='';
-    if(ok&&key==='contextvisible'){
+    if(ok&&(key==='contextvisible'||key==='contextrestore')){
       const frames=JSON.parse(await readFile(join(path,'members.json'),'utf8'));
-      if(JSON.stringify(frames['布局前'])===JSON.stringify(frames['固定牛顿']))
-        note='<p>专题固定坐标已保存。当前图层沿用原有点位，画布中的牛顿和哈雷未移动。</p>';
+      const {initialMarker,moved}=JSON.parse(await readFile(join(path,'preview.json'),'utf8'));
+      assert.notDeepEqual(initialMarker,moved);
+      assert.deepEqual(frames['回到图层'],frames['布局前']);
+      note='<p>固定位置后，牛顿在专题中移动。返回原图层，成员的显示位置保持不变。</p>';
     }
     sections.push('<details id="'+key+'"><summary>'+title+' <b>'+report.width+' × '+report.height+'　'+rows.length+' 步　'+(ok?'通过':'未通过')+'</b></summary>'+note+'<nav>'+links.join(' ')+'</nav><div>'+rows.join('')+'</div></details>');
   }

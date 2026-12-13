@@ -1,4 +1,4 @@
-// node tests/browser/authoring/suite.mjs <new evidence directory> [all|press|newton|edit|data]
+// node tests/browser/authoring/suite.mjs <new evidence directory> [all|press|newton|edit|data|camera|manage]
 import {indexSuite} from './index.mjs';
 // Each step starts at Home on a new loopback server. Inputs crossing a process
 // boundary are always real .mlproj downloads, never generated workspace JSON.
@@ -37,9 +37,15 @@ for(const name of ['create','semanticcycle','semanticroundtrip','layercycle','re
 add('edit','styles','styleroundtrip',{env:{MAILUO_RAPID_STYLE:'1'}});
 for(const name of ['snapshots','fusioncycle','importdata','writeback'])add('data',name);
 
+for(const width of [1440,1024]){
+  add('camera','pickcenter'+width,'pickcenter',{width});
+  add('camera','density'+width,'density',{width,env:{MAILUO_TEST_TERRACES:'1'}});
+}
+for(const name of ['manageviews','typeremoval','crossviewlinks','fusionchoices','writefailures'])add('manage',name);
+
 const [, ,output,group='all']=process.argv;
 const queue=scenarios.filter(s=>group==='all'||s.group===group);
-if(!output||!queue.length)throw Error('Specify a new evidence directory and all, press, newton, edit or data');
+if(!output||!queue.length)throw Error('Specify a new evidence directory and all, press, newton, edit, data, camera or manage');
 const root=resolve(output);
 await mkdir(root);
 const status={group,scenarios:[]};
@@ -52,7 +58,7 @@ for(const task of queue){
   const result={key,journey,width,after,outcome:'running'};
   status.scenarios.push(result);
   const env={...process.env,MAILUO_ACTION_TIMEOUT_MS:process.env.MAILUO_ACTION_TIMEOUT_MS||'60000'};
-  for(const k of ['AUTHOR_BASE','AUTHOR_EDGES','AUTHOR_INPUT','AUTHOR_CONTEXT_VISIBLE','MAILUO_RAPID_STYLE'])delete env[k];
+  for(const k of ['MAILUO_TEST_TERRACES','AUTHOR_BASE','AUTHOR_EDGES','AUTHOR_INPUT','AUTHOR_CONTEXT_VISIBLE','MAILUO_RAPID_STYLE'])delete env[k];
   Object.assign(env,task.env);
   if(after){
     const prior=status.scenarios.find(s=>s.key===after);
