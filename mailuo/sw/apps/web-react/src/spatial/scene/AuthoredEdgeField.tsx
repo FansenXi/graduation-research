@@ -36,6 +36,8 @@ export interface AuthoredEdgeLabel {
   /** Endpoints let the host keep the selected node's branch labels while dropping the rest at far zoom. */
   endpointRenderIds:readonly string[];
   relationSelected:boolean;
+  /** A local role preview does not select or highlight the underlying relation. */
+  focusRole?:boolean;
   displayId?:string;
   captionScope:'relation'|'branch';
   /** Present only when the layout produced this caption position. */
@@ -43,7 +45,7 @@ export interface AuthoredEdgeLabel {
 }
 export interface AuthoredEdgeFieldHandle {
   /** Include fading edges here when desired; visibleRenderIds controls interaction independently. */
-  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderIds?:ReadonlySet<string>,selectedRenderId?:string|null,recordRenderIds?:ReadonlySet<string>):void;
+  update(edges:readonly SpatialEdge[],frames:ReadonlyMap<string,RuntimeNodeFrame>,selectedRenderIds?:ReadonlySet<string>,selectedRenderId?:string|null,recordRenderIds?:ReadonlySet<string>,roleHub?:string):void;
   /** CSS-pixel geometry with a minimum 9px tolerance; scene-depth occlusion is owned by the host. */
   pick(point:{x:number;y:number},accept:(relationId:string)=>boolean):RelationLineHit[];
   pickGeometry():readonly AuthoredEdgePickGeometry[];
@@ -213,7 +215,7 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
   },[]);
   useEffect(()=>()=>{state.geometry.dispose();state.material.dispose();},[state]);
   useImperativeHandle(ref,()=>({
-    update(edges,frames,selectedRenderIds,selectedRenderId,recordRenderIds){
+    update(edges,frames,selectedRenderIds,selectedRenderId,recordRenderIds,roleHub){
       const maxSegments=Math.max(1,edges.length*24+16);
       if(maxSegments>state.data.capacity){
         const old=state.geometry;
@@ -334,13 +336,15 @@ export const AuthoredEdgeField=forwardRef<AuthoredEdgeFieldHandle,AuthoredEdgeFi
           // Defocused branches can still be drawn during an optical handoff.
           if(!a.visible||!b.visible)continue;
           state.picking.push({renderId:edge.renderId,relationId:edge.relationId,...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),from:screen.from,to:screen.to,widthPx:style.widthPx,pattern:style.pattern,patternOffsetPx:screen.patternOffsetPx,opacity,arrows});
-          const label=relationSelected?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
+          const focusRole=roleHub===edge.endpointRenderIds[0]&&(!selectedRenderIds?.size||relationSelected);
+          const showRoles=relationSelected||focusRole;
+          const label=showRoles?(style.selectionRoleLabel??style.roleLabel):style.roleLabel;
           if(label){
             const position:Vec3=selectedLabelPosition??[a.position[0]+(b.position[0]-a.position[0])*labelT,a.position[1]+(b.position[1]-a.position[1])*labelT,a.position[2]+(b.position[2]-a.position[2])*labelT];
             state.labels.push({renderId:edge.renderId,text:label,opacity,
-              position,endpointRenderIds:edge.endpointRenderIds,relationSelected,
+              position,endpointRenderIds:edge.endpointRenderIds,relationSelected,focusRole,
               ...('displayId' in edge&&typeof edge.displayId==='string'?{displayId:edge.displayId}:{}),
-              captionScope:relationSelected?'branch':style.captionScope??'branch',
+              captionScope:showRoles?'branch':style.captionScope??'branch',
               ...(layoutPlacement?{layoutPlacement:{t:labelT,side:layoutPlacement.side}}:{})});
           }
         }

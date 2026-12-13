@@ -1536,6 +1536,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     />
 
     {adapter.authoredLayers&&<AuthoredEdgeLabels fieldRef={authoredEdgeRef} camera={cameraInstance} screenPositions={screenPositionsRef} runtime={runtime}
+      onSelectRole={readingScope==='focus'&&!props.projectionPending&&!props.suppressDoubleSelectNavigation&&!props.placement?props.onSelectRelation:undefined}
       selectedNodeRenderIds={props.selectedNodeRenderIds} semanticZoom={props.semanticZoom} spaceSubject={spaceSubject}/>}
 
     {adapter.semanticGeometry&&<SemanticBadges geometry={adapter.semanticGeometry} fieldRef={authoredEdgeRef}

@@ -10,3 +10,27 @@ export function visibleAuthoredBranches<T extends SpatialEdge>(edges:readonly T[
   }
   return edges.filter(edge=>!('partial' in edge&&edge.partial)||(endpoints.get(edge.endpointRenderIds[0])?.size??0)>=2);
 }
+
+/** Only one visible multi-party display can be read unambiguously without
+ * picking a specific relation. A copy of the subject in another layer does
+ * not participate, even when it shares the same underlying relation. */
+export function focusedRoleHub(edges:readonly SpatialEdge[],subject:string,
+  styles:ReadonlyMap<string,{opacity:number;selectionRoleLabel?:string}>):string|undefined{
+  const displays=new Map<string,Set<string>>();
+  for(const edge of edges){
+    const style=styles.get(edge.renderId);
+    // Bundled semantic segments intentionally have no single role.
+    if(!style?.selectionRoleLabel||style.opacity<=0)continue;
+    const [hub,participant]=edge.endpointRenderIds;
+    const members=displays.get(hub)??new Set<string>();
+    members.add(participant);
+    displays.set(hub,members);
+  }
+  let candidate:string|undefined;
+  for(const [hub,members] of displays){
+    if(members.size<3||!members.has(subject))continue;
+    if(candidate!==undefined)return;
+    candidate=hub;
+  }
+  return candidate;
+}

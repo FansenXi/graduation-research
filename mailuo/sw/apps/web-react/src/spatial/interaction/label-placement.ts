@@ -207,8 +207,9 @@ export function controlRects(container:HTMLElement,includeBadges:boolean):LabelR
   if(!host)return [];
   const origin=container.getBoundingClientRect(),result:LabelRect[]=[];
   for(const control of host.querySelectorAll<HTMLElement>('[data-spatial-ui],.canvas-toolbar > *,.canvas-reveal-banner,.status-bar-3d')){
-    // Semantic badges are positioned after node titles. Avoid feeding their
-    // previous position back into the first pass and oscillating every frame.
+    // Branch roles are placed last, after titles and semantic badges. Never
+    // feed their own previous position back in as an obstacle.
+    if(control.hasAttribute('data-authored-edge-label'))continue;
     if(!includeBadges&&control.classList.contains('semantic-badge'))continue;
     const rect=control.getBoundingClientRect();
     if(rect.width&&rect.height)result.push({x:rect.x-origin.x,y:rect.y-origin.y,width:rect.width,height:rect.height});

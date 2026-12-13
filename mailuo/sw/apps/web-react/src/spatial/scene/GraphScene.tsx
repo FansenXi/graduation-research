@@ -18,6 +18,7 @@ import {spatialReading} from '../../preview-reading.js';
 import {SelectionRing} from './SelectionRing.js';
 import {ReadingLinkField} from './ReadingLinkField.js';
 import {attentionFor} from '../attention.js';
+import {focusedRoleHub} from '../authored-edge-visibility.js';
 import {readingOpacity,readingRings,spaceOpacity} from './reading-links.js';
 import {visualTokens} from '../visual-tokens.js';
 
@@ -51,6 +52,10 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
   const edgeCache = useRef(new Map<string, SpatialEdge>());
   const previousLevel = useRef('');
   const edgeIds=useMemo(()=>new Set(projection.edges.map(edge=>edge.renderId)),[projection.edges]);
+  const focusSubject=props.readingContext?.scope==='focus'?props.readingContext.subjectRenderId:undefined;
+  const roleHub=useMemo(()=>focusSubject&&adapter.authoredEdgeStyles
+    ?focusedRoleHub(adapter.semanticGeometry?.edges??projection.edges,focusSubject,adapter.authoredEdgeStyles):undefined,
+    [focusSubject,adapter.authoredEdgeStyles,adapter.semanticGeometry,projection.edges]);
   const relationBranches=useMemo(()=>{
     // A projected relation display has a shared hub; distinct displays of the same relation stay separate.
     const groups=new Map<string,SpatialEdge[]>(),byBranch=new Map<string,SpatialEdge[]>();
@@ -288,7 +293,7 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const drawn=adapter.semanticGeometry?.edges??projection.edges;
     const edges=fadingEdges.length?[...drawn,...fadingEdges]:drawn;
     const recordRenderIds=new Set(allNodes.filter(node=>node.kind==='record').map(node=>node.renderId));
-    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch,recordRenderIds);
+    if(adapter.authoredLayers)authoredEdgeRef.current?.update(edges,frames,selectedBranches,selectedBranch,recordRenderIds,roleHub);
     else edgeRef.current?.update(edges,frames,dt,elapsedRef.current,reducedMotion,detailWeight,selectedEndpoints?runtime.selectedRelationId:null,selectedEndpoints?selectedBranch:null);
 
     const stats = statsRef.current;
