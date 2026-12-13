@@ -80,7 +80,17 @@ export class ProjectClient {
   static async open(bytes:Uint8Array):Promise<{client:ProjectClient;snapshot:RemoteProjectConnection}> {
     const token=this.token(),response=await this.send(token,'/api/sessions',{
       method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes.slice().buffer as ArrayBuffer});
-    const snapshot=await this.value<RemoteProjectConnection>(response);
+    const snapshot=await this.value<RemoteProjectConnection>(response).catch((error:unknown)=>{
+      if(error instanceof Error){
+        switch(error.message){
+          case 'archive size invalid':case 'invalid central directory':case 'invalid zip entry':
+            throw Error('项目文件不完整或已损坏。请重新下载，或选择另一份 .mlproj 文件。',{cause:error});
+          case 'unsupported zip layout':case 'unsupported zip entry':case 'ZIP64 archive is not supported':
+            throw Error('无法读取这种压缩格式。请选择由脉络导出的 .mlproj 文件。',{cause:error});
+        }
+      }
+      throw error;
+    });
     const client=new ProjectClient(token,snapshot.sessionId,snapshot.clientId);client.rememberClient();return {client,snapshot};
   }
   static async importWorkspace(bytes:Uint8Array,sourceName:string):Promise<{client:ProjectClient;snapshot:RemoteProjectConnection}>{

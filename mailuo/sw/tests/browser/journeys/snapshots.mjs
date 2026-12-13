@@ -139,7 +139,7 @@ export async function run({page,step,button,openProject,dir}){
   await step('尝试导入损坏的项目文件，核对错误和原有版本',async()=>{
     const [chooser]=await Promise.all([page.waitForEvent('filechooser'),button('导入快照').click()]);
     await chooser.setFiles({name:'无法读取.mlproj',mimeType:'application/zip',buffer:Buffer.from('incomplete')});
-    await menu.getByRole('alert').waitFor();
+    await menu.getByRole('alert').filter({hasText:'项目文件不完整或已损坏'}).waitFor();
     assert.equal(active(),parent);
     assert.equal(await menu.locator('.checkpoint-entry').count(),2);
   });
