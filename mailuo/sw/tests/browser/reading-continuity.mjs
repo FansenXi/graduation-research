@@ -83,8 +83,11 @@ await runReader(async({page,button,frames,step,point,press,down})=>{
 
   await choose('switch',publication,view,['End']);
   await checkLetter('switch');
+  await press('view-hierarchy','层级','在新视图打开目录，检查它是否影响原来的阅读布局');
+  assert.equal(await button('层级').getAttribute('aria-expanded'),'true');
   await press('return','返回上一视点','回到分类阅读的同一封信');
   assert.equal(await currentView(),origin);
+  assert.equal(await button('层级').getAttribute('aria-expanded'),'false','跨视图返回须恢复原视图的面板布局');
   assert.equal(frames.return.subject,frames.full.subject);
   assert.deepEqual(frames.return.trail,frames.full.trail);
   assert.equal(frames.return.mode,frames.full.mode);

@@ -169,6 +169,7 @@ await runReader(async({page,button,label,panel,frames,step,point,press,down,zoom
   await step('choose-optics',['button','选择光学书信',optics],()=>opticalLetter.click());
   await press('optics','详情','收起详情，继续读书信');
   await press('back-newton','返回上一视点','返回牛顿');
+  assert.equal(await button('详情').getAttribute('aria-expanded'),'false','同视图返回时不应重新打开刚收起的详情');
   await press('pyramid-newton',pyramid,'回看白光与牛顿之间的完整路线');
 
   await press('resume-newton',overhead,'恢复牛顿的俯视视点');

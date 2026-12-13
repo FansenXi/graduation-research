@@ -113,7 +113,7 @@ type ReadingSession={viewScope:string;layerId?:string;scope:ReadingScope;fromFil
 type VisitFrame={
   viewId:string;reader?:ReadingSession;expanded?:boolean;
   viewScope:string;recordId:string;renderId?:string;layerId:string;selection:CanvasSelectionItem[];
-  searchPicked:string[];camera:LayerCamera;readingScope?:ReadingScope;wholeEditingLayerId?:string;
+  searchPicked:string[];camera:LayerCamera;wholeEditingLayerId?:string;
   revealedLayerId?:string;sourceDisplayId?:string;dock?:ReadingDock;focusContextRenderIds?:ReadonlySet<string>;
 };
 // Only an authored route may draw a predecessor or trigger a reciprocal wheel return.
@@ -2711,7 +2711,7 @@ function App(){
     const dock=fromSearch&&origin?.viewScope===viewScope&&origin.renderId===selectedNodeRenderId?origin.dock:{search,dockTab};
     return {viewScope,viewId:ws!.view.id,reader:previewReading,expanded:!!selectedNodeRenderId&&expandedSummary===selectedNodeRenderId,
       recordId:selected,renderId:selectedNodeRenderId,layerId:authoringLayer?.id??'',camera,
-      selection:canvasSelectionRef.current,searchPicked,wholeEditingLayerId,readingScope:previewReading?.scope,revealedLayerId:revealedRouteLayer,
+      selection:canvasSelectionRef.current,searchPicked,wholeEditingLayerId,revealedLayerId:revealedRouteLayer,
       sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,...(layerWorkspaceMode==='preview'?{dock,focusContextRenderIds}:{})};
   }
   function rememberVisit(visit:LayerVisit){
@@ -2742,7 +2742,7 @@ function App(){
     // return additionally restores the saved camera. Only Back may pop via returnToPreviousLayerVisit.
     const reciprocal=isReciprocalReturn({viewScope:viewScopeId??'',direction,sourceDisplayId:selectedNodeDisplay?.nodeDisplayId,
       destinationDisplayId:node.id,visit:previousLayerVisit?.kind==='route'?previousLayerVisit:undefined});
-    followLayerRoute(node,direction,requestedZoom,reciprocal&&previousLayerVisit?.readingScope===previewReading?.scope?previousLayerVisit?.camera:undefined,departure);
+    followLayerRoute(node,direction,requestedZoom,reciprocal&&previousLayerVisit?.reader?.scope===previewReading?.scope?previousLayerVisit?.camera:undefined,departure);
   }
   function followLayerRoute(node:AuthoredViewNodeDisplay,direction:'enter'|'exit',requestedZoom?:number,restoreCamera?:LayerCamera,departure?:SpatialCameraSnapshot){
     // An explicit reading click replaces a relation inspector as any node click does.
@@ -2797,7 +2797,11 @@ function App(){
     setSelected(previousLayerVisit.recordId);setSelectedNodeRenderId(previousLayerVisit.renderId);
     canvasSelectionRef.current=previousLayerVisit.selection;setCanvasSelection(previousLayerVisit.selection);
     setSearchPicked(previousLayerVisit.searchPicked);
-    if(previousLayerVisit.reader)setPreviewReading(previousLayerVisit.reader);
+    // Within a view, keep the reader's current panel choices. A different
+    // view brings back its own panel layout along with its saved camera.
+    const reader=previousLayerVisit.reader;
+    if(reader)setPreviewReading(previewReading?.viewScope===reader.viewScope?
+      {...previewReading,scope:reader.scope,layerId:reader.layerId}:reader);
     setExpandedSummary(previousLayerVisit.expanded?previousLayerVisit.renderId:undefined);
     clearRelationSelection();setDeletePrompt(undefined);
   }
