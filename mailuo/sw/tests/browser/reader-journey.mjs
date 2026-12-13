@@ -238,6 +238,10 @@ async function explore(page,url,file,dir,log){
   comparePositions(frames.observer,frames['close-details']);
   comparePositions(frames.optics,frames.fit);
   comparePositions(frames['newton-gravity'],frames.upright);
+  for(const key of ['overview-zoom','zoom-2','zoom-4']){
+    const frame=frames[key];
+    assert.equal(Number.parseInt(frame.hud,10),frame.points.filter(p=>p.inside).length,key+' 可见节点数');
+  }
   const initial=titles(frames.optics,'works');
   assert.ok(titles(frames['overview-zoom'],'works').length>titles(frames.overview,'works').length,
     '初始全景放大后书名数量未上升');
