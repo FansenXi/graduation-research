@@ -1,4 +1,4 @@
-import type {AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
+import type {AuthoredDisplayConfig,AuthoredViewNodeDisplay,GraphSnapshot,ViewDefinition} from '../../../packages/core-model/src/index.js';
 import {inspectAuthoredDisplay} from '../../../packages/view-engine/src/authored-display.js';
 import {describeLayerNames} from './AuthoringLayerListState';
 import {hasReadingStack} from './preview-reading';
@@ -11,6 +11,31 @@ type ReadingView={
   id:string;label:string;firstLayerId:string;stack:boolean;locations:ReadingLocation[];
 };
 
+// Number occurrences in authored order, before ranking destinations. The same
+// location must have the same name in a shortcut and in the return menu.
+function recordLayerLabels(config:AuthoredDisplayConfig,recordId?:string){
+  const names=describeLayerNames(config.layers);
+  const layers=new Map(config.layers.map((layer,i)=>[layer.id,{name:names[i],order:new Map<string,number>()}]));
+  if(recordId)for(const node of config.nodeDisplays){
+    if(node.entityId!==recordId)continue;
+    const order=layers.get(node.layerId)?.order;
+    if(order)order.set(node.id,order.size+1);
+  }
+  return (layerId:string,displayId?:string)=>{
+    const layer=layers.get(layerId);
+    if(!layer)return '';
+    const ordinal=displayId&&layer.order.get(displayId);
+    return ordinal&&layer.order.size>1?layer.name+' · 第 '+ordinal+' 处':layer.name;
+  };
+}
+
+export function readingLayerLabel(view:ViewDefinition,layerId:string,displayId?:string):string{
+  const display=inspectAuthoredDisplay(view);
+  if(display.status!=='authored')return '';
+  const node=display.config.nodeDisplays.find(n=>n.id===displayId&&n.layerId===layerId);
+  return recordLayerLabels(display.config,node?.entityId)(layerId,displayId);
+}
+
 // A change of view is a lookup of the same record, never a new reading edge.
 // Prefer the occurrence that shows the most of a single relationship. Counting
 // distinct participants avoids favouring duplicate branches or repeated roles.
@@ -19,24 +44,19 @@ export function readingViews(views:readonly ViewDefinition[],graph:Pick<GraphSna
     const display=inspectAuthoredDisplay(view);
     if(display.status!=='authored')return [];
     const config=display.config;
-    const layers=new Map(config.layers.map((layer,index)=>[layer.id,index]));
+    const layers=new Set(config.layers.map(layer=>layer.id));
     const nodes=new Map(config.nodeDisplays.filter(n=>layers.has(n.layerId)&&graph.records.has(n.entityId)).map(n=>[n.id,n]));
     const populated=new Set([...nodes.values()].map(n=>n.layerId));
     const first=config.layers.find(layer=>populated.has(layer.id))??config.layers[0];
     if(!first)return [];
     const label=(typeof view.label==='string'&&view.label.trim())||`视图 ${i+1}`;
-    const names=describeLayerNames(config.layers);
     const locations:ReadingLocation[]=[];
     if(recordId){
       const matches=[...nodes.values()].filter(node=>node.entityId===recordId);
-      const counts=new Map<string,number>();
-      for(const node of matches)counts.set(node.layerId,(counts.get(node.layerId)??0)+1);
-      const index=new Map<string,number>();
+      const layerLabelFor=recordLayerLabels(config,recordId);
       const byDisplay=new Map<string,{location:ReadingLocation;relations:Set<string>}>();
       for(const node of matches){
-        const ordinal=(index.get(node.layerId)??0)+1;
-        index.set(node.layerId,ordinal);
-        const layerLabel=names[layers.get(node.layerId)!]+(counts.get(node.layerId)!>1?` · 第 ${ordinal} 处`:'');
+        const layerLabel=layerLabelFor(node.layerId,node.id);
         const location={viewId:view.id,viewLabel:label,layerLabel,node,participants:0,relationCount:0};
         byDisplay.set(node.id,{location,relations:new Set()});
         locations.push(location);

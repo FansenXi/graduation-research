@@ -5,7 +5,7 @@ import {build} from 'esbuild';
 import {decodeProject} from '../../dist/project-files/src/index.js';
 
 const result=await build({entryPoints:['apps/web-react/src/reading-views.ts'],platform:'node',format:'esm',bundle:true,write:false});
-const {readingViews,otherLocations}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
+const {readingViews,otherLocations,readingLayerLabel}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 const input=new URL('../../../案例项目/牛顿时代的科学协作/牛顿时代的三项科学发现_分类阅读.mlproj',import.meta.url);
 const {workspace,manifest}=await decodeProject(await readFile(input));
 const keyed=items=>new Map(items.map(item=>[item.id,item]));
@@ -54,4 +54,27 @@ test('the same-record lookup never needs a declared cross-layer navigation route
   const [v]=readingViews([view],graph,letter);
   assert.equal(v.locations.length,2);
   assert.deepEqual(view.authoredDisplay.transitions,[]);
+});
+
+test('the history distinguishes Halley in the opening and printing layers of the same view',()=>{
+  assert.equal(readingLayerLabel(network,'layer:overview','display:overview:halley'),'开卷导览');
+  assert.equal(readingLayerLabel(network,'layer:principia','display:principia:halley'),'《原理》：写作与付印');
+  assert.equal(readingLayerLabel(network,'layer:overview'),'开卷导览');
+  assert.equal(readingLayerLabel(network,'missing-layer'),'');
+  assert.equal(readingLayerLabel({id:'plain'},'layer:overview'),'');
+});
+
+test('history and cross-view links share authored occurrence order even after ranking by coverage',()=>{
+  const view=structuredClone(network),config=view.authoredDisplay;
+  for(const layer of config.layers)if(['layer:overview','layer:principia'].includes(layer.id))layer.name='书信';
+  const original=config.nodeDisplays.find(n=>n.layerId==='layer:principia'&&n.entityId===letter);
+  config.nodeDisplays.unshift({...original,id:'unconnected-copy'});
+  const [v]=readingViews([view],graph,letter);
+  assert.equal(v.locations[0].node.id,original.id);
+  assert.deepEqual(v.locations.map(x=>x.layerLabel),[
+    '书信 · 同名第 2 个 · 第 2 处','书信 · 同名第 1 个','书信 · 同名第 2 个 · 第 1 处',
+  ]);
+  for(const {node,layerLabel} of v.locations)assert.equal(readingLayerLabel(view,node.layerId,node.id),layerLabel);
+  assert.equal(readingLayerLabel(view,'layer:overview',original.id),'书信 · 同名第 1 个');
+  assert.equal(readingLayerLabel(view,'layer:principia','unknown'),'书信 · 同名第 2 个');
 });
