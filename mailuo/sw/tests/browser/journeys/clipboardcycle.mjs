@@ -121,12 +121,13 @@ export async function run({page,step,button,openProject,dir}){
     await button('移动选中节点',selected).click();
     const x=selected.getByLabel('水平位移');
     await x.fill('12');
-    await button('移动并转为手动排布').waitFor();
+    await x.press('Tab');
   });
   let horizontal;
-  await step('同意通信层转为手动排布，核对人物层位置不变',async()=>{
-    await button('移动并转为手动排布').click();
+  await step('已有坐标的通信层无需再次确认，人物层位置不变',async()=>{
+    assert.ok(!await button('移动并转为手动排布').isVisible());
     horizontal=await download('水平位移');
+    assert.equal(horizontal.layers.find(l=>l.name===letters).mailuoLayoutMode,undefined);
     for(const n of initialDisplay.nodeDisplays.filter(n=>n.layerId==='layer:letters')){
       const moved=horizontal.nodeDisplays.find(item=>item.id===n.id);
       assert.deepEqual(moved.position,{x:n.position.x+12,y:n.position.y});
@@ -269,6 +270,19 @@ export async function run({page,step,button,openProject,dir}){
       await copy.waitFor({state:'hidden'});
     });
   }
+  await step('将人物层切换为自动排布，核对其他层的手动坐标',async()=>{
+    await button('「人物」的更多操作').click();
+    await page.getByRole('menuitem',{name:'编辑名称和定义'}).click();
+    const editor=page.getByRole('complementary',{name:'图层编辑器'});
+    await editor.getByRole('checkbox',{name:'自动排布',exact:true,checked:false}).click();
+    await button('启用自动排布',page.getByRole('dialog',{name:'启用自动排布'})).click();
+    await editor.getByRole('checkbox',{name:'自动排布',exact:true,checked:true,disabled:false}).waitFor();
+    await button('关闭编辑面板').click();
+    const automatic=await download('自动人物层');
+    assert.equal(automatic.layers.find(l=>l.name==='人物').mailuoLayoutMode,'auto');
+    assert.ok(movedNodes(automatic,'人物').every(n=>!n.position));
+    for(const name of [letters,reading])assert.deepEqual(movedNodes(automatic,name),movedNodes(ready,name));
+  });
   let unlinked,pasted;
   await step('选中归档层两处独立显示，下载核对未复制关系',async()=>{
     await pair(archive);

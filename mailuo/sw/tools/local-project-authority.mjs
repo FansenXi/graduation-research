@@ -31,7 +31,7 @@ import {createProjectCheckpoints} from './project-checkpoints.mjs';
 import {planFieldIntent,planSourceSave} from './field-intent-plan.mjs';
 import {planFieldLiterature,planSourceImport} from '../dist/workspace-commands/src/source-authoring.js';
 import {plannedReceiptKinds} from './project-operation-routes.mjs';
-import {assignNewManualLayerPositions,authoredLayerLayoutMode,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
+import {assignNewManualLayerPositions,authoredLayerModeOf,planAuthoredLayerLayout} from '../dist/view-engine/src/authored-layer-layout.js';
 import {prepareAuthoredSpatial,deriveAuthoredLayerPlan,parseSpatialConfig} from '../dist/spatial-engine/src/index.js';
 
 const encoder = new TextEncoder();
@@ -244,7 +244,7 @@ export class LocalProjectAuthority {
         if(inspected.status!=='authored')return viewIdentity;
         const {config}=inspected;
         return {...viewIdentity,
-          layers:config.layers.map(layer=>({id:layer.id,name:layer.name,visible:layer.visible,layoutMode:authoredLayerLayoutMode(layer)})),
+          layers:config.layers.map(layer=>({id:layer.id,name:layer.name,visible:layer.visible,layoutMode:authoredLayerModeOf(config,layer.id)})),
           nodeDisplays:config.nodeDisplays.map(({id,entityId,layerId})=>({id,recordId:entityId,layerId})),
           relationDisplays:config.relationDisplays.map(({id,relationId,layerId})=>({id,relationId,layerId})),
           transitions:(config.transitions??[]).map(({id,upperNodeDisplayId,lowerNodeDisplayId})=>({id,upperNodeDisplayId,lowerNodeDisplayId})),
@@ -591,7 +591,7 @@ export class LocalProjectAuthority {
       for(const [layerId,ids] of groups){
         const layer=next.layers.find(item=>item.id===layerId);
         if(!layer)throw Error('图层已不存在');
-        if(authoredLayerLayoutMode(layer)==='auto'){
+        if(authoredLayerModeOf(next,layer.id)==='auto'){
           for(const id of ids)if(!sameValue(positions.get(id),prepared.layout.nodePositions.get(id)))throw Error('节点的当前排布已变化，请重新移动');
           requiresConfirmation.push({id:layer.id,name:layer.name});
           next=planAuthoredLayerLayout(next,layerId,'manual',prepared.layout.nodePositions);
@@ -628,7 +628,7 @@ export class LocalProjectAuthority {
       const source=inspected.config.nodeDisplays.find(item=>item.id===op.id),point=source&&prepared.layout.nodePositions.get(source.id);
       if(move.canCommit&&source?.layerId===op.targetLayerId&&point&&point.x===op.x&&point.y===op.y)
         return {revision:current.revision,intent,move,requiresConfirmation:[],unchanged:true};
-      const required=authoredLayerLayoutMode(layer)==='auto'?[{id:layer.id,name:layer.name}]:[];
+      const required=authoredLayerModeOf(inspected.config,layer.id)==='auto'?[{id:layer.id,name:layer.name}]:[];
       const edits=[];
       const spaced=lockMissingLayerSpaces(inspected.config,prepared,op.targetLayerId);
       const setting=required.length?planAuthoredLayerLayout(spaced,layer.id,'manual',prepared.layout.nodePositions):spaced;
@@ -873,7 +873,7 @@ export class LocalProjectAuthority {
         // decodeWorkspaceV3 has already checked raw.formatVersion. New manual
         // layers start in the same units used for picking on their empty plane.
         // Automatic layouts keep their adaptive scale until switched to manual.
-        if(authoredLayerLayoutMode(layer)==='manual'&&!Object.hasOwn(layer,'mailuoLayerSpace'))
+        if(authoredLayerModeOf(working,layer.id)==='manual'&&!Object.hasOwn(layer,'mailuoLayerSpace'))
           working=setAuthoredLayerSpace(working,{type:'layer.space.set',id:layer.id,scale:parseSpatialConfig(view).unitScale,originX:0,originY:0});
       }
       const byId=new Map(working.layers.map(layer=>[layer.id,layer]));
@@ -954,7 +954,7 @@ export class LocalProjectAuthority {
       if(before.status==='authored'&&intent.input.display.kind==='node'){
         const layerId=intent.input.display.layerId,layer=before.config.layers.find(l=>l.id===layerId);
         if(layer&&!Object.hasOwn(layer,'mailuoLayerSpace')&&
-          authoredLayerLayoutMode(layer,before.config.nodeDisplays.filter(n=>n.layerId===layerId))==='manual'){
+          authoredLayerModeOf(before.config,layerId)==='manual'){
           const prepared=await prepareAuthoredSpatial({view,snapshot:decoded.editor.snapshot,schema:decoded.editor.schema.toJSON()});
           if(prepared.status!=='authored')throw Error('图层排布不可用。');
           config={...config,layers:lockMissingLayerSpaces(before.config,prepared,layerId).layers};
@@ -1187,7 +1187,7 @@ export class LocalProjectAuthority {
       const required=[];let config=inspected.config;
       for(const layerId of new Set(intent.targets.map(target=>target.targetLayerId))){
         const layer=config.layers.find(item=>item.id===layerId);if(!layer)throw Error('目标图层已不存在');
-        if(authoredLayerLayoutMode(layer)!=='auto')continue;
+        if(authoredLayerModeOf(config,layer.id)!=='auto')continue;
         const changed=intent.targets.some(target=>{
           if(target.targetLayerId!==layerId)return false;
           const node=config.nodeDisplays.find(item=>item.id===target.id),point=node&&prepared.layout.nodePositions.get(node.id);
