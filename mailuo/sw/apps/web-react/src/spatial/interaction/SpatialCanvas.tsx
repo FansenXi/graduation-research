@@ -52,6 +52,7 @@ const DEFAULT_INSPECTOR_WIDTH=360;
 const DEFAULT_BOTTOM_PANEL_RATIO=.42;
 /** Reading preview: a tap this close to a real focus-layer node centre picks that node. */
 const READING_TAP_CENTER_RADIUS_PX=9;
+const FOREGROUND_OPACITY=.18;
 
 const clamp=(value:number,min:number,max:number)=>value<min?min:value>max?max:value;
 
@@ -519,7 +520,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       const projected=new Vector3();
       for(const {renderId,layerId} of adapter.projection.nodes){
         const frame=runtimeRef.current.frames.get(renderId);
-        if(!frame||!frame.visible||frame.opacity<.18)continue;
+        if(!frame||!frame.visible||frame.opacity<FOREGROUND_OPACITY)continue;
         // Measure the screen distance before deciding whether a background node blocks. Otherwise
         // any node anywhere on a non-focus layer would swallow every blank-area gesture.
         projected.set(frame.position[0],frame.position[1],frame.position[2]).project(camera);
@@ -538,18 +539,25 @@ export function SpatialCanvas(props:SpatialCanvasProps){
     };
     const focusEdgesAt=(point:{x:number;y:number},relationIds:ReadonlySet<string>|undefined)=>{
       const runtime=runtimeRef.current,adapter=adapterRef.current;
-      if(!runtime||!adapter||!relationIds?.size)return {raw:[],focused:[]};
+      if(!runtime||!adapter||!relationIds?.size)return {raw:[],focused:[],foreground:[]};
       const focusLayerId=hitFocusLayerId();
       const raw=runtime.pickRelation?.(point,id=>relationIds.has(id))??[];
+      const background=new Set<string>();
       const focused=raw.filter(line=>{
         const edge=adapter.projection.edges.find(candidate=>candidate.renderId===line.renderId);
         if(!edge)return false;
+        // Authored branches take the lesser of the two endpoint opacities.
+        // A subdued junction may be picked in empty space, but must not
+        // outrank the visible reading thread painted over its branches.
+        if(adapter.readingPlanes&&edge.endpointRenderIds.some(id=>
+          (runtime.frames.get(id)?.opacity??0)<FOREGROUND_OPACITY))background.add(line.renderId);
         return edge.endpointRenderIds.some(renderId=>{
           const node=adapter.projection.nodes.find(candidate=>candidate.renderId===renderId);
           return !!node&&isHitFocusEligible(node.layerId,focusLayerId);
         });
       });
-      return {raw,focused:semanticHits(focused,adapter.semanticGeometry)};
+      const lines=semanticHits(focused,adapter.semanticGeometry);
+      return {raw,focused:lines,foreground:background.size?lines.filter(line=>!background.has(line.renderId)):lines};
     };
     const threadAt=(point:{x:number;y:number},hit:ReturnType<typeof resolveTap>,edges:ReturnType<typeof focusEdgesAt>)=>{
       const current=propsRef.current,adapter=adapterRef.current,rig=rigRef.current;
@@ -559,7 +567,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
       if(hit.renderId){
         const marker=adapter.projection.nodes.find(node=>node.renderId===hit.renderId);
         if(marker?.kind!=='aggregate'||adapter.semanticGeometry?.displays.has(hit.renderId)||
-          hit.renderId.startsWith('relation-hub:')||edges.focused.length)return;
+          hit.renderId.startsWith('relation-hub:')||edges.foreground.length)return;
       }
       if(!current.readingContext&&edges.raw.length)return;
       const projected=new Vector3();
@@ -567,7 +575,7 @@ export function SpatialCanvas(props:SpatialCanvasProps){
         projected.set(...position).project(rig.camera);
         if(projected.z<-1||projected.z>1)return;
         return {x:(projected.x*.5+.5)*container.clientWidth,y:(.5-projected.y*.5)*container.clientHeight};
-      },edges.focused[0]?.distanceSquared);
+      },edges.foreground[0]?.distanceSquared);
     };
     const relationHasFocusBranch=(relationId:string)=>{
       const adapter=adapterRef.current;
