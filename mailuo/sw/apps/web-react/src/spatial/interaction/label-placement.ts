@@ -66,6 +66,7 @@ export interface LabelSpace {
   occupied:LabelCollisionIndex;
   bodies:LabelCollisionIndex;
   lines:LabelLineIndex;
+  foreground?:LabelLineIndex;
 }
 
 /**
@@ -73,11 +74,20 @@ export interface LabelSpace {
  * Never shift a caption a whole title width to escape a collision. Primary and
  * route titles can use nearby free rows with a leader back to the marker.
  */
-export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|undefined{
+export function placeNodeTitle(label:LabelPlacement,space:LabelSpace,compact?:Pick<LabelRect,'width'|'height'>):LabelRect|undefined{
+  // Dates are optional. If space only admits the name, preserve it and
+  // keep that smaller hit area when the pointer moves over it.
+  if(!compact)return findTitleBox(label,space);
+  const nameOnly={...label,...compact};
+  if(label.pinned?.height===compact.height)return findTitleBox(nameOnly,space);
+  return findTitleBox(label,space)??findTitleBox(nameOnly,space);
+}
+
+function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined{
   const {anchorX:x,anchorY:y,width:w,height:h,preferred='above',gap}=label;
   const limitX=space.width-margin-w,limitY=space.height-margin-h;
   if(limitX<margin||limitY<margin)return;
-  let overLine:LabelRect|undefined,overBody:LabelRect|undefined;
+  let overLine:LabelRect|undefined,overBody:LabelRect|undefined,overRoute:LabelRect|undefined;
   const tryBox=(left:number,top:number)=>{
     if(left<margin||left>limitX||top<margin||top>limitY)return;
     // The DOM, occlusion tests and pointer regions all use the same pixel grid.
@@ -89,6 +99,9 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|
       if(label.active&&!label.stacked)overBody??=box;
       return;
     }
+    // A name can sit over a background edge before it covers a bright
+    // reading path. No route is indexed in both sets.
+    if(space.foreground?.crosses(box)){overRoute??=box;return;}
     if(space.lines.crosses(box)){overLine??=box;return;}
     return box;
   };
@@ -125,8 +138,11 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|
         if(box)return box;
       }
       if(overLine)return overLine;
+      // A short detour is worthwhile, but do not strand a title far from
+      // its marker solely to keep a line uninterrupted.
+      if(overRoute&&d>=gap+h)return overRoute;
     }
-    return;
+    return overRoute;
   }
   if(label.important){
     for(const top of [y-h-gap,y+gap]){
@@ -161,7 +177,7 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace):LabelRect|
       }
     }
   }
-  return overLine??overBody;
+  return overLine??overRoute??overBody;
 }
 
 /** The external toolbar is a sibling of the spatial workspace, outside its WebGL host. */
@@ -177,4 +193,17 @@ export function controlRects(container:HTMLElement,includeBadges:boolean):LabelR
     if(rect.width&&rect.height)result.push({x:rect.x-origin.x,y:rect.y-origin.y,width:rect.width,height:rect.height});
   }
   return result;
+}
+
+/** Clip a horizontal plane guide at the first actual obstruction without
+ * moving any captions. The caption and marker indices include controls. */
+export function planeRuleWidth(x:number,y:number,end:number,space:Pick<LabelSpace,'bodies'|'occupied'>){
+  let lo=0,hi=Math.max(0,Math.floor(end-x));
+  while(lo<hi){
+    const width=Math.ceil((lo+hi)/2);
+    const strip={x,y:y-2,width,height:4};
+    if(space.occupied.collides(strip)||space.bodies.collides(strip))hi=width-1;
+    else lo=width;
+  }
+  return Math.max(0,lo-4);
 }

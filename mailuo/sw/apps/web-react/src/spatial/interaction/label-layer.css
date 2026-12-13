@@ -18,11 +18,25 @@
 .spatial-labels .spatial-label[data-reading-target="true"] {
   color: #d8e8ef;
 }
-.spatial-labels[data-reading-scope="pyramid"] .spatial-label:not([data-selected="true"]):not([data-hovered="true"]):not([data-reading-previous="true"]) {
+.spatial-labels[data-reading-scope="pyramid"] .spatial-label {
   background:transparent;
   text-shadow:-1px 0 2px #07121a,1px 0 2px #07121a,0 1px 2px #07121a,0 -1px 2px #07121a;
 }
+.spatial-labels .spatial-label[data-reading-related="true"]:where(:not([data-reading-next="true"])) {
+  color:#ddd4ff;
+  background:#261f3c;
+}
 .spatial-labels .spatial-label[data-reading-next="true"] { color:#ffda94; }
+.spatial-labels .spatial-label[data-reading-trail="true"] {
+  color:#9eeadd;
+  background:rgba(11,35,36,.86);
+}
+.spatial-labels[data-reading-scope="pyramid"] .spatial-label-sub {
+  color:inherit;
+  font-size:11px;
+  opacity:.87;
+  white-space:nowrap;
+}
 .spatial-labels .spatial-label[data-selected="true"] {
   color: #ffe3ac;
   background: #261f15;
@@ -45,5 +59,8 @@
 .spatial-labels [data-title-leader] { background: rgba(227,231,235,.45); }
 .spatial-labels [data-title-leader="peer"] { background: rgba(191,205,214,.3); }
 .spatial-labels [data-title-leader="route"] { background: rgba(178,201,225,.62); }
+.spatial-labels [data-title-leader="trail"] { background:#8bcdc2; }
+.spatial-labels [data-title-leader="related"] { background:#c3b8ff; }
+.spatial-labels [data-title-leader="next"],
 .spatial-labels [data-title-leader="subject"] { background: #ffce77; }
 .spatial-labels [data-title-leader="hover"] { background: #97d9ff; }

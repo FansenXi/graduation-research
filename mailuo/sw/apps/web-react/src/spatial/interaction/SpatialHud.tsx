@@ -17,6 +17,7 @@ export interface SpatialHudReadout {
   breadcrumbLabels:string[];
   emphasizedLabels:string[];
   labels:number;
+  viewportRecordCount?:number;
   interactive:boolean;
 }
 
@@ -113,6 +114,7 @@ export function SpatialHud(props:SpatialHudProps){
       breadcrumbLabels:navigation.breadcrumbs.slice(-4).map(id=>labelName(labels,id,recordLabel)),
       emphasizedLabels:navigation.emphasized.map(id=>labelName(labels,id,recordLabel)),
       labels:current.runtime.metrics.labels,
+      viewportRecordCount:current.runtime.viewportRecordCount,
       interactive:!!camera,
     };
   }
@@ -139,6 +141,8 @@ export function SpatialHud(props:SpatialHudProps){
 
   const visibleLayers=readout.layers.filter(layer=>layer.weight>.5);
   const authored=props.runtime.adapter?.authoredLayers;
+  const inView=props.runtime.adapter?.readingPlanes&&readout.viewportRecordCount!==undefined
+    ?Math.min(readout.viewportRecordCount,props.visibleCount):props.visibleCount;
   const currentLayer=props.readingLayerId
     ? props.readingLayerLabel??readout.layers.find(layer=>layer.id===props.readingLayerId)?.label??'阅读图层'
     : authored
@@ -150,7 +154,10 @@ export function SpatialHud(props:SpatialHudProps){
     : '画布诊断、相机距离与图例';
   return <footer className="status-bar canvas-status" data-spatial-ui="1" aria-label="画布状态">
     <span className="canvas-status-layer" aria-label="当前图层" title={currentLayer}>当前图层 <strong>{currentLayer}</strong></span>
-    <span className="canvas-status-count">{props.visibleCount} {authored?'个可见节点':'个可见对象'}</span>
+    <span className="canvas-status-count">
+      {inView} {authored?'个可见节点':'个可见对象'}
+      {inView<props.visibleCount&&` / 共 ${props.visibleCount} 个`}
+    </span>
     {readout.entryLabel&&<button type="button" onClick={props.onReturnToEntry} title={`返回入口 · ${readout.entryLabel}`}>返回入口</button>}
     {!authored&&<button type="button" data-active={readout.level==='overview'} onClick={props.onFitMacro} disabled={!readout.interactive}>总体</button>}
     {props.hasDetail&&<button type="button" data-active={readout.level!=='overview'} onClick={props.onEnterDetail} disabled={!readout.interactive}>细节</button>}
