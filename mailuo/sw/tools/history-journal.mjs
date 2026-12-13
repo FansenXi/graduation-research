@@ -1,5 +1,5 @@
-// Storage-only representation. The public history, digests and restore API
-// still use the exact v2 session, including the order of all extension keys.
+// Storage-only representation. Keep the exact session digest, including
+// extension key order. Default store handles expose the public v2 session.
 import {createHash} from 'node:crypto';
 import {parseExactJson} from '../dist/package-io/src/index.js';
 import {transformHistoryStacks} from '../dist/workspace-commands/src/history-stacks.js';
@@ -18,7 +18,7 @@ function check(ok){if(!ok)throw Error('history journal checksum or chain mismatc
 function transformEnvelope(envelope,pack){
   if(envelope?.version===3)return envelope;
   check(envelope?.version===2);
-  return {...envelope,state:transformHistoryStacks(envelope.state,pack)};
+  return {...envelope,state:transformHistoryStacks(envelope.state,pack,false)};
 }
 export function packRecord(record){
   const envelope=JSON.parse(record.serialized);
@@ -41,7 +41,7 @@ function parse(bytes){
 }
 
 // File number, not document revision, defines the snapshot period. A named
-// checkpoint or a migration is already a self-contained v2 anchor.
+// checkpoint or a migration is already a self-contained anchor.
 export function writeFrame(record,previous,inspection){
   const {sequence}=record;
   const packed=inspection?packRecord(record):{};

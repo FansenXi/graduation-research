@@ -76,10 +76,12 @@ const currentHeader='{"format":"mailuo-workspace-history-session","version":2,';
 const compactHeader='{"format":"mailuo-workspace-history-session","version":3,';
 let latestVerified;
 function remember(root,record,inspection,frame,compactHistory){
-  const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory,capture:compactHistory?pinHistoryForStore(record.serialized):undefined};
-  // Count the expanded session, not just its on-disk delta.
-  latestVerified=record.version===VERSION&&Buffer.byteLength(record.serialized)+
-    Buffer.byteLength(JSON.stringify(record.checkpoints))<=maxCachedBytes?state:undefined;
+  const state={root,record,inspection,chain:frame.chain,image:frame.image,compactHistory};
+  const footprint=Buffer.byteLength(record.serialized)+Buffer.byteLength(JSON.stringify({...record,serialized:null}))+
+    (frame.image?Buffer.byteLength(JSON.stringify(frame.image)):0);
+  const budget=maxCachedBytes-footprint;
+  latestVerified=record.version===VERSION&&budget>=0?state:undefined;
+  if(latestVerified&&compactHistory)state.capture=pinHistoryForStore(record.serialized,budget);
   return state;
 }
 // Inspection is deeply frozen. Only metadata crosses the mutable boundary,
@@ -145,7 +147,6 @@ async function readLatest(root,compactHistory){
     }
     return readLatest(root,compactHistory);
   }
-  const image=frame.image??packRecord(record).image;
   if(!compactHistory&&(record.serialized.startsWith(compactHeader)||envelope?.version===3))
     record={...record,serialized:await expandStoredHistory(record.serialized)};
   const inspection=await inspectTrustedWorkspaceHistorySession(record.serialized,checkpointReader(record));
@@ -160,6 +161,7 @@ async function readLatest(root,compactHistory){
   }
   if(inspection.workspaceId!==record.workspaceId||inspection.workspace?.id!==record.documentId||record.checkpoints.some(item=>item.revision>inspection.revision)||
     inspection.receipts.some(item=>receiptIds.has(item.requestId)))throw Error('history store identity or receipt mismatch');
+  const image=frame.image??packRecord(frame.record).image;
   return remember(root,record,inspection,{chain:frame.chain,image},compactHistory);
 }
 async function append(root,record,inspection,previous,compactHistory){
@@ -169,7 +171,7 @@ async function append(root,record,inspection,previous,compactHistory){
   if(warning)console.error(warning);
   // Only a successfully published, verified transition may prime the next
   // read. Older envelopes must still pass through genesis migration above.
-  if(inspection&&(record.serialized.startsWith(currentHeader)||record.serialized.startsWith(compactHeader)))
+  if(inspection&&(record.serialized.startsWith(currentHeader)||compactHistory&&record.serialized.startsWith(compactHeader)))
     remember(root,record,inspection,frame,compactHistory);
 }
 function sameError(error,code){return error?.code===code||error?.cause?.code===code;}
@@ -255,7 +257,7 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
       if(!safe(expectedRevision)||!nonempty(requestId))throw Error('invalid checkpoint request');
       checkpointName(name);
       for(;;){
-        const {record,inspection}=await readLatest(root,compactHistory);
+        const {record,inspection,image}=await readLatest(root,compactHistory);
         const requestDigest=digest(JSON.stringify(['checkpoint',record.workspaceId,expectedRevision,requestId,name]));
         if(inspection.untrustedRequestIds.includes(requestId))throw Error('历史请求结果未知，未重复执行；请检查原项目记录');
         if(inspection.receipts.some(item=>item.requestId===requestId))throw Error('history request ID was reused with different content');
@@ -268,7 +270,11 @@ export function createNodeWorkspaceHistoryStore(directory,{compactHistory=false}
         const migrated=migrateMetadata(record),next={...migrated,sequence:record.sequence+1,checkpoints:[...migrated.checkpoints,checkpoint],
           metadataReceipts:[...record.metadataReceipts,{kind:'checkpoint',requestId,digest:requestDigest,checkpointId:id,revision:inspection.revision}]};
         if(!safe(next.sequence))throw Error('history generation limit reached');
-        try{await append(root,next,inspection,undefined,compactHistory);return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest,createdAt:checkpoint.createdAt},revision:inspection.revision,replayed:false}}
+        // Saving metadata in a v2 CLI must not invalidate a v3 editor preview.
+        // A checkpoint increments the generation, not the session revision.
+        const expanded=!compactHistory&&image?.serialized.version===3;
+        if(expanded)next.serialized=JSON.stringify(image.serialized);
+        try{await append(root,next,expanded?undefined:inspection,undefined,compactHistory);return {checkpoint:{id,name,revision:inspection.revision,digest:checkpoint.digest,createdAt:checkpoint.createdAt},revision:inspection.revision,replayed:false}}
         catch(error){if(sameError(error,'EEXIST')){if(await sequence(root)<next.sequence)throw Error('reserved history generation name collision',{cause:error});continue}throw error}
       }
     },
