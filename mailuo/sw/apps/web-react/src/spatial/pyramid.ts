@@ -13,6 +13,8 @@ export interface ReadingViewport {
 export interface ReadingPlane {
   id:string;
   count:number;
+  /** An axial camera centred on this deck. Ordinary terraces use stopAt. */
+  overhead?:{depth:number;distance:number;pitch:number};
   /** Back left, back right, front right, front left. */
   corners:[Vec3,Vec3,Vec3,Vec3];
 }
@@ -29,6 +31,11 @@ function world(x:number,up:number,towardEye:number):Vec3{
  * identity alone determines the stop, including when comparing neighbours. */
 export function readingStop(planes:readonly ReadingPlane[],layerId?:string){
   const index=planes.findIndex(plane=>plane.id===layerId);
+  const stop=planes[index]?.overhead??planes[0]?.overhead;
+  if(stop){
+    const {depth,distance,pitch}=stop;
+    return {readingDepth:depth,target:[0,0,depth] as Vec3,yaw:0,pitch,distance,fitDistance:distance,extraZoom:1};
+  }
   const progress=Math.max(0,index)/Math.max(1,planes.length-1);
   return stopAt(progress);
 }
@@ -40,7 +47,7 @@ function stopAt(progress:number){
   const pitch=READING_PITCH-DESCENT_ANGLE*progress;
   const aim=-.88*progress*progress;
   const target:Vec3=[0,aim*Math.cos(pitch),-aim*Math.sin(pitch)];
-  return {target,yaw:0,pitch,distance:READING_DISTANCE*(1-.135*progress),
+  return {readingDepth:undefined,target,yaw:0,pitch,distance:READING_DISTANCE*(1-.135*progress),
     fitDistance:READING_DISTANCE,extraZoom:1};
 }
 
@@ -48,6 +55,7 @@ function stopAt(progress:number){
  * same rotation. Limit that travel and keep the far planes face up. */
 export function readingOrbitLimits(planes:readonly ReadingPlane[],layerId:string|undefined,aspect:number){
   const {pitch}=readingStop(planes,layerId);
+  if(planes[0]?.overhead)return {yawLimit:Math.min(.19,.24/aspect),pitchMin:pitch-.16,pitchMax:.08};
   return {
     yawLimit:Math.min(.26,.32/aspect),
     pitchMin:Math.max(READING_PITCH-DESCENT_ANGLE,pitch-.16),
@@ -60,7 +68,7 @@ export function readingOrbitLimits(planes:readonly ReadingPlane[],layerId:string
 // perspective compresses rows toward the lower stop, even at fixed zoom.
 interface Row {y:number;scale:number}
 interface Placement {id:string;u:number;v:number;rows:Row[]}
-function rowAt([x,y,z]:Vec3,stop:ReturnType<typeof stopAt>,focal:number):Row{
+function rowAt([x,y,z]:Vec3,stop:ReturnType<typeof readingStop>,focal:number):Row{
   const c=Math.cos(stop.pitch),s=Math.sin(stop.pitch);
   y-=stop.target[1];z-=stop.target[2];
   const scale=focal/(stop.distance-y*s-z*c);
@@ -154,19 +162,26 @@ export function pyramidLayout(nodes:readonly SpatialNode[],layers:readonly {id:s
         READING_DISTANCE-z);
     };
     planes.push({id,count:items.length,corners:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]});
-    let left=Infinity,right=-Infinity,low=Infinity,high=-Infinity;
-    for(const {position:[x,y]} of items){
-      left=Math.min(left,x);right=Math.max(right,x);low=Math.min(low,y);high=Math.max(high,y);
-    }
-    const placements=items.map(n=>{
-      const [x,y]=n.position;
-      const u=right===left?0:2*(x-left)/(right-left)-1;
-      const v=low===high?0:(2*(high-y)/(high-low)-1)*.8;
-      const edge=point(1,v);
-      return {id:n.renderId,u:u*(.82+.09*progress),v,rows:stops.map(stop=>rowAt(edge,stop,focal))};
-    });
-    clearRows(placements);
-    for(const p of placements)positions.set(p.id,point(p.u,p.v));
+    placeOnPlane(items,point,stops,focal,positions,.82+.09*progress,.8);
   }
   return {positions,planes};
+}
+
+/** Both readings preserve authored ordering and use the same collision sweep.
+ * The world plane and the cameras used for clearance belong to each view. */
+export function placeOnPlane(items:readonly SpatialNode[],point:(u:number,v:number)=>Vec3,
+  stops:readonly ReturnType<typeof readingStop>[],focal:number,positions:Map<string,Vec3>,spread:number,vertical:number){
+  let left=Infinity,right=-Infinity,low=Infinity,high=-Infinity;
+  for(const {position:[x,y]} of items){
+    left=Math.min(left,x);right=Math.max(right,x);low=Math.min(low,y);high=Math.max(high,y);
+  }
+  const placements=items.map(n=>{
+    const [x,y]=n.position;
+    const u=right===left?0:2*(x-left)/(right-left)-1;
+    const v=low===high?0:(2*(high-y)/(high-low)-1)*vertical;
+    const edge=point(1,v);
+    return {id:n.renderId,u:u*spread,v,rows:stops.map(stop=>rowAt(edge,stop,focal))};
+  });
+  clearRows(placements);
+  for(const p of placements)positions.set(p.id,point(p.u,p.v));
 }

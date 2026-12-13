@@ -10,6 +10,8 @@ import {EdgeField, type EdgeFieldHandle} from './EdgeField.js';
 import {AuthoredEdgeField,type AuthoredEdgeFieldHandle,type ResolvedAuthoredEdgeStyle} from './AuthoredEdgeField.js';
 
 import {LayerPlanes,StemField} from './layers.js';
+import {overheadLanding} from '../overhead.js';
+import {OverheadPlanes} from './OverheadPlanes.js';
 import {ReadingPlanes} from './ReadingPlanes.js';
 import {spatialReading} from '../../preview-reading.js';
 import {SelectionRing} from './SelectionRing.js';
@@ -58,6 +60,11 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     for(const group of groups.values())for(const edge of group)byBranch.set(edge.renderId,group);
     return byBranch;
   },[projection.edges]);
+  const decks=useMemo(()=>{
+    const planes=adapter.readingPlanes;
+    if(!planes?.[0]?.overhead||planes.length<2)return;
+    return {byLayer:new Map(planes.map(p=>[p.id,p])),spacing:planes[0].corners[0][2]-planes[1].corners[0][2]};
+  },[adapter.readingPlanes]);
   const layerOrder=useMemo(()=>new Map(projection.layers.map((layer,index)=>[layer.id,index])),[projection.layers]);
   const activeHubs=useMemo(()=>{
     const subject=(props.readingContext??adapter.editAttention)?.subjectRenderId;
@@ -155,6 +162,8 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     const reading = propsRef.current.readingContext;
     const context=reading??adapter.editAttention;
     const spaceLayer=reading&&spatialReading(reading.scope)?layerOrder.get(reading.layerId):undefined;
+    const cameraState = camera.getState();
+    const overhead=reading?.scope==='overhead'?reading:undefined;
     const buildFrame = (node: SpatialNode): RuntimeNodeFrame | null => {
       const weight = nodeTransitions.nodeWeight(node.renderId);
       if (weight <= .02) return null;
@@ -199,7 +208,17 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
         else if(attention==='context')opacity=expanded*.36;
         else opacity=expanded*(attention==='route'?.91:.78);
       }
+      if(overhead){
+        // A hidden endpoint must not leave a selectable stub. Cross-layer
+        // navigation is drawn separately from the authored relation field.
+        if(node.kind==='aggregate'&&crossLayerHubs.has(node.renderId))opacity=0;
+        else if(node.layerId!==overhead.layerId)opacity=overhead.targetRenderIds.has(node.renderId)?expanded:0;
+      }
       let position = lerp3(node.anchorPosition, node.position, expanded);
+      if(decks&&overhead&&(overhead.targetRenderIds.has(node.renderId)||node.renderId===overhead.subjectRenderId)){
+        const plane=decks.byLayer.get(node.layerId);
+        if(plane)position=overheadLanding(position,plane,cameraState.readingDepth??position[2],decks.spacing);
+      }
       let anchorPosition = node.anchorPosition;
       if(layerGain>1.001&&researchLayerId&&node.layerId===researchLayerId){
         const [cx,cy,cz]=researchCenter;
@@ -237,15 +256,15 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     runtime.frames = frames;
     runtime.frameSerial++;
 
-    const cameraState = camera.getState();
     const pxPerWorld = (size.height || 900) / Math.max(.001, 2 * cameraState.distance * Math.tan((camera.camera.fov * Math.PI / 180) / 2));
     const allNodes=fadingNodes.length?[...projection.nodes,...fadingNodes]:projection.nodes;
     const selectedRender=propsRef.current.selectedNodeRenderId;
     const selectedRenders=propsRef.current.selectedNodeRenderIds;
-    const nodes=selectedRenders?.size?allNodes.map(node=>selectedRenders.has(node.renderId)?
+    const foreground=overhead?allNodes.filter(node=>frames.get(node.renderId)?.visible):allNodes;
+    const nodes=selectedRenders?.size?foreground.map(node=>selectedRenders.has(node.renderId)?
       {...node,state:'selected' as const}:node.state==='selected'?{...node,state:'default' as const}:node):
-      adapter.authoredLayers?allNodes.map(node=>
-        node.state==='selected'&&node.renderId!==selectedRender?{...node,state:'default' as const}:node):allNodes;
+      adapter.authoredLayers?foreground.map(node=>
+        node.state==='selected'&&node.renderId!==selectedRender?{...node,state:'default' as const}:node):foreground;
     const styled=adapter.authoredNodeStyles?nodes.filter(node=>{
       const style=adapter.authoredNodeStyles?.get(node.renderId);
       return node.kind==='record'&&!!style&&(style.shape!==undefined||style.fill!==undefined||style.stroke!==undefined);
@@ -299,7 +318,9 @@ export function GraphScene(props: SpatialSceneProps & { runtime?: SpatialRuntime
     {[...rings].map(([id,role])=>id!==hoverRing&&<SelectionRing key={id} runtime={runtime} id={id} role={role}/>)}
     {hoverRing&&<SelectionRing runtime={runtime} id={hoverRing} role="highlighted"/>}
     <color attach="background" args={[visualTokens.color.background]} />
-    {adapter.readingPlanes&&<ReadingPlanes planes={adapter.readingPlanes} current={props.readingContext?.layerId}/>}
+    {adapter.readingPlanes&&(props.readingContext?.scope==='overhead'
+      ?<OverheadPlanes planes={adapter.readingPlanes} nodes={projection.nodes} edges={projection.edges} reading={props.readingContext} runtime={runtime}/>
+      :<ReadingPlanes planes={adapter.readingPlanes} current={props.readingContext?.layerId}/>)}
     {!props.readingContext?.subjectRenderId&&props.readingContext?.scope!=='all'&&!spatialReading(props.readingContext?.scope)&&
       <LayerPlanes adapter={adapter} layers={projection.layers} runtime={runtime} />}
     <StemField adapter={adapter} runtime={runtime} />

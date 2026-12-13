@@ -8,11 +8,12 @@ const bundle=await build({stdin:{contents:`
   export {CameraRig} from './apps/web-react/src/spatial/interaction/CameraRig.ts';
   export {layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD} from './apps/web-react/src/spatial/interaction/space-zoom.ts';
   export {readingOrbitLimits,readingStop} from './apps/web-react/src/spatial/pyramid.ts';
+  export {overheadLanding} from './apps/web-react/src/spatial/overhead.ts';
   export {focusReadingAdapter} from './apps/web-react/src/spatial/reading-layout.ts';
-  export {hasReadingStack,planPreviewReading,readingContextOf,nodeDisplayRenderId} from './apps/web-react/src/preview-reading.ts';
+  export {canvasReading,hasReadingStack,planPreviewReading,readingContextOf,nodeDisplayRenderId} from './apps/web-react/src/preview-reading.ts';
 `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const {CameraRig,layerTravelFraction,spaceZoomRatio,SPACE_ZOOM_THRESHOLD,readingOrbitLimits,readingStop,focusReadingAdapter,
-  hasReadingStack,planPreviewReading,readingContextOf,nodeDisplayRenderId}=
+  canvasReading,overheadLanding,hasReadingStack,planPreviewReading,readingContextOf,nodeDisplayRenderId}=
   await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 
 const record=(id,layerId,x,y)=>({renderId:id,layerId,kind:'record',position:[x,-y,0]});
@@ -140,4 +141,81 @@ test('wheel advances stay between successive stops, with no bounce or dependence
     }
   }
   camera.dispose();
+});
+
+test('overhead glass exposes one authored destination without changing step order, even on a branch preview',()=>{
+  const layers=['upper','middle','base'].map(id=>({id,visible:true}));
+  const nodeDisplays=['upper','middle','base','base'].map((layerId,i)=>({layerId,id:String(i)}));
+  const config={layers,nodeDisplays,relationDisplays:[]};
+  const route=(i,direction)=>({node:nodeDisplays[i],layer:layers.find(l=>l.id===nodeDisplays[i].layerId),direction,mappingIds:['step'+i]});
+  const ctx=readingContextOf(planPreviewReading({config,viewId:'v',selectedDisplayId:'1',scope:'overhead',
+    routes:[route(0,'exit'),route(3,'enter'),route(2,'enter')]}));
+  const id=i=>nodeDisplayRenderId('v',String(i));
+  assert.equal(ctx.nextRenderId,id(3));
+  assert.equal(ctx.upRenderId,id(0));
+  const before=structuredClone(ctx);
+  for(const [preview,expected] of [[undefined,3],[id(2),2],['stale',3],[id(0),0]]){
+    const canvas=canvasReading(ctx,preview);
+    assert.deepEqual([...canvas.targetRenderIds],[id(expected)]);
+    assert.deepEqual([...canvas.mappingRenderIds],[id(expected)]);
+    assert.equal(canvas.nextRenderId,id(3));
+    assert.equal(canvas.upRenderId,id(0));
+  }
+  assert.deepEqual(ctx,before);
+  const end=readingContextOf(planPreviewReading({config,viewId:'v',selectedDisplayId:'3',scope:'overhead',routes:[route(1,'exit')]}));
+  assert.equal(canvasReading(end).targetRenderIds.size,0);
+  assert.equal(canvasReading(end).upRenderId,id(1));
+  const expanded={...ctx,scope:'pyramid'};
+  assert.equal(canvasReading(expanded),expanded);
+});
+
+test('overhead stops keep wider planes below the reader and the landing clear of the current layer',()=>{
+  const layers=['a','b','c','d'].map(id=>({id}));
+  const nodes=layers.flatMap(({id})=>[record(id+'1',id,-1,-1),record(id+'2',id,1,1)]);
+  const source=adapter(layers,nodes),original=structuredClone(source);
+  for(const [width,height] of [[410,530],[1024,694],[1440,826]]){
+    const camera=rigFor(width,height);
+    const view=viewport(width,height);
+    const layout=focusReadingAdapter(source,{...scope,scope:'overhead',layerId:'a'},width/height,40,view);
+    const planes=layout.readingPlanes;
+    for(const [i,plane] of planes.entries()){
+      const here=readingStop(planes,plane.id);
+      camera.restore({...camera.snapshot(),...here},0);
+      const span=band=>camera.projectToScreen(band.corners[2]).x-camera.projectToScreen(band.corners[3]).x;
+      for(let j=i+1;j<planes.length;j++)assert.ok(span(planes[j])>span(planes[j-1]));
+      const peers=layout.projection.nodes.filter(n=>n.layerId===plane.id).map(n=>camera.projectToScreen(n.position));
+      assert.ok(peers.every(p=>p.x>0&&p.x<width&&p.y>50&&p.y<height-30));
+      if(!planes[i+1])continue;
+      const next=planes[i+1],there=readingStop(planes,next.id);
+      const dest=layout.projection.nodes.find(n=>n.layerId===next.id);
+      const landing=depth=>overheadLanding(dest.position,next,depth,here.target[2]-there.target[2]);
+      assert.ok(camera.projectToScreen(landing(here.readingDepth)).y>Math.max(...peers.map(p=>p.y))+15);
+      assert.deepEqual(landing(there.readingDepth),dest.position);
+      assert.ok(there.target[2]+there.distance*Math.cos(there.pitch)<camera.snapshot().position[2]);
+    }
+  }
+  assert.deepEqual(source,original);
+});
+
+test('optical focus survives pan, free zoom and reversal, and resets outside reading',()=>{
+  const layers=['a','b','c','d'].map(id=>({id}));
+  const source=adapter(layers,layers.map(({id})=>record(id,id,0,0)));
+  const {readingPlanes}=focusReadingAdapter(source,{...scope,scope:'overhead'},1,40,viewport(760,760));
+  const camera=rigFor(760,760);
+  const a=readingStop(readingPlanes,'a'),b=readingStop(readingPlanes,'b');
+  camera.restore({...camera.snapshot(),...a},0);
+  camera.panBy(50,180);camera.update(.1);
+  camera.zoomAt(.8,{x:370,y:640});camera.update(.1);
+  assert.notEqual(camera.snapshot().target[2],a.target[2]);
+  assert.equal(camera.snapshot().readingDepth,a.readingDepth);
+  const before=camera.snapshot();
+  camera.approachReadingStop(b,layerTravelFraction(1,1.3,.38));camera.update(.1);
+  const progress=camera.snapshot().readingDepth;
+  assert.ok(progress<a.readingDepth&&progress>b.readingDepth*.4);
+  camera.approachReadingStop(a,layerTravelFraction(1.3,.7,.38));camera.update(.1);
+  assert.ok(camera.snapshot().readingDepth>progress);
+  camera.restore(before,420);
+  assert.deepEqual(camera.snapshot(),before,'reduced motion must restore both camera and depth immediately');
+  camera.exitReadingView();
+  assert.equal(camera.snapshot().readingDepth,undefined);
 });

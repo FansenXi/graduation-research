@@ -77,7 +77,7 @@ import {parseContextProjectionConfig,projectContextAtScale,resolveMacroRegion,ty
 import {adjacencyProjection} from '../../../packages/projection-engine/src/index.js';
 import {AUTHORED_DISPLAY_KEY,AUTHORED_STYLES_KEY,authoredLayerLayoutMode,authoredReadingRoutes,inspectAuthoredDisplay,inspectAuthoredStyles,previewNodeDisplayOffset,updateCanvasSelection,type CanvasSelectionItem} from '../../../packages/view-engine/src/index.js';
 import {useReducedMotion} from './spatial/motion-config';
-import {adjacentRoute,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope} from './preview-reading';
+import {adjacentRoute,canvasReading,layeredReading,hasReadingStack,nodeDisplayRenderId,planPreviewReading,readingContextOf,spatialReading,type ReadingScope} from './preview-reading';
 import {withReadingTrail} from './preview-trail';
 import {isSubmitEnter} from './keyboard-submit';
 import type {CanvasBlankCreation,CanvasNodeDrag,CanvasPlacement,ReadingContext,SpatialHandle,CameraStateSnapshot as SpatialCameraSnapshot} from './spatial/contracts';
@@ -3273,6 +3273,8 @@ function App(){
   const panel=inspection.panel;
   const activeRoute=panel?.kind==='connection'?routeOptions.find(item=>item.renderId===panel.renderId):undefined;
   const observation=panel&&panel.kind!=='connection'?panel.kind:undefined;
+  const previewTarget=inspection.dockTarget??activeRoute?.renderId;
+  const canvasContext=useMemo(()=>canvasReading(readingContext,previewTarget),[readingContext,previewTarget]);
   function inspectRoute(renderId:string,trigger?:HTMLElement){
     if(!canTravelLayer('reading-selection')||!routeOptions.some(item=>item.renderId===renderId))return;
     clearRelationSelection();
@@ -4520,13 +4522,16 @@ function App(){
           disabled={restoreWriting||projectPreparing||!!canvasCreateDraft||layerEditorOpen||stylePanelOpen||nodeStyleOpen||copyPanelOpen||cutPanelOpen||!!reveal||savingRelation}
           onClick={()=>changeMode('explore',false,()=>setPreviewMode(true,'all'))}>全图</button>}
         {previewReadingPlan&&<div className="canvas-mode-tools" role="group" aria-label="阅读范围">
-          {hasReadingStack(authoredConfig)&&<button type="button" aria-pressed={previewReadingPlan.scope==='pyramid'} onClick={()=>chooseReadingScope('pyramid')}>逐层展开</button>}
+          {hasReadingStack(authoredConfig)&&<>
+            <button type="button" aria-pressed={previewReadingPlan.scope==='pyramid'} onClick={()=>chooseReadingScope('pyramid')}>逐层展开</button>
+            <button type="button" aria-pressed={previewReadingPlan.scope==='overhead'} onClick={()=>chooseReadingScope('overhead')}>俯视</button>
+          </>}
           <button type="button" aria-pressed={previewReadingPlan.scope==='space'} title="按作者位置阅读" onClick={()=>chooseReadingScope('space')}>空间</button>
           <button type="button" aria-pressed={previewReadingPlan.scope==='focus'} title="只看当前对象与直接关联" onClick={()=>chooseReadingScope('focus')}>聚焦</button>
           <button type="button" aria-pressed={previewReadingPlan.scope==='all'} title="分层总览" onClick={()=>chooseReadingScope('all')}>全图</button>
         </div>}
 <button type="button" className="fit-view" disabled={!ws||projectPreparing} onClick={()=>spatialControls.current?.fitMacro()}>适配视图</button>
-{previewReadingPlan?.scope==='pyramid'&&<div className="canvas-mode-tools reading-steps" role="group" aria-label="逐层阅读">
+{layeredReading(previewReadingPlan?.scope)&&<div className="canvas-mode-tools reading-steps" role="group" aria-label="逐层阅读">
   {(['exit','enter'] as const).map(direction=>{
     const route=resolveWheelRoute(direction);
     const option=route.kind==='direct'?route.option:undefined;
@@ -4624,8 +4629,8 @@ function App(){
         onLevelChange={()=>{/* 层级由投影重新计算，无需额外状态 */}}
         onFallback={()=>setSpatialReady(false)}
         editAttention={editAttention}
-        readingContext={readingContext}
-        highlightedRenderId={inspection.dockTarget??activeRoute?.renderId}
+        readingContext={canvasContext}
+        highlightedRenderId={previewTarget}
         onHighlightDisplay={inspection.fromCanvas}
         onReadingLink={(readingContext||editAttention)&&canTravelLayer('reading-selection')?inspectRoute:undefined}
       />

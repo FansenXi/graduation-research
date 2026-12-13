@@ -5,7 +5,7 @@ import type {CameraRigLike, LabelRecord, MotionConfig, QualitySettings, ReadingC
 import type {SpatialProjection, SpatialNode, Vec3} from '../../../../../packages/spatial-engine/src/index.js';
 import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
-import {spatialReading} from '../../preview-reading.js';
+import {layeredReading,spatialReading} from '../../preview-reading.js';
 import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../scene/reading-links.js';
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
@@ -226,7 +226,7 @@ export function LabelLayer(props:LabelLayerProps){
       const elements=elementsRef.current;
       const table=current.screenPositions.current;
       const reading=current.readingContext??current.adapter?.editAttention;
-      const pyramid=reading?.scope==='pyramid';
+      const pyramid=reading&&layeredReading(reading.scope);
       const stacked=!!reading&&spatialReading(reading.scope);
       const planes=current.adapter?.readingPlanes;
       const magnification=pyramid&&planes&&camera
@@ -338,6 +338,7 @@ export function LabelLayer(props:LabelLayerProps){
       const candidates:Candidate[]=[];
       for(const [key,element] of elements){
         const node=element.node;
+        if(reading?.scope==='overhead'&&node.layerId!==reading.layerId&&!reading.targetRenderIds.has(key))continue;
         const record=element.record;
         const frame=frames.get(node.renderId);
         const entityId=node.entityId;
@@ -631,12 +632,12 @@ export function LabelLayer(props:LabelLayerProps){
     aria-hidden="true"
     style={{position:'absolute',inset:0,pointerEvents:'none',overflow:'hidden',zIndex:2}}
   >
-    {props.readingContext?.scope==='pyramid'&&<>
+    {props.readingContext&&layeredReading(props.readingContext.scope)&&<>
       {props.readingContext.trailRenderIds?.map(id=><i key={id} data-reading-step={id} hidden/>)}
       {props.readingContext.nextRenderId&&props.readingContext.subjectRenderId&&
         <i data-reading-step={props.readingContext.subjectRenderId} data-forward hidden/>}
     </>}
-    {props.adapter?.readingPlanes?.map((plane,index)=>
+    {props.readingContext?.scope!=='overhead'&&props.adapter?.readingPlanes?.map((plane,index)=>
       <span className="reading-plane-title" key={plane.id} data-reading-plane={index}
         data-current={props.readingContext?.layerId===plane.id}>
         {props.adapter?.spatialConfig.layers.find(item=>item.id===plane.id)?.label}

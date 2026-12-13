@@ -37,7 +37,7 @@
 .spatial-labels .spatial-label[data-reading-target="true"] {
   color: #d8e8ef;
 }
-.spatial-labels[data-reading-scope="pyramid"] .spatial-label {
+.spatial-labels:is([data-reading-scope="pyramid"],[data-reading-scope="overhead"]) .spatial-label {
   background:transparent;
   text-shadow:-1px 0 2px #07121a,1px 0 2px #07121a,0 1px 2px #07121a,0 -1px 2px #07121a;
 }
@@ -50,7 +50,7 @@
   color:#9eeadd;
   background:rgba(11,35,36,.86);
 }
-.spatial-labels[data-reading-scope="pyramid"] .spatial-label-sub {
+.spatial-labels:is([data-reading-scope="pyramid"],[data-reading-scope="overhead"]) .spatial-label-sub {
   color:inherit;
   font-size:11px;
   opacity:.87;

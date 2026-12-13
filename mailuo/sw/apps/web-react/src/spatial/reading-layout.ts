@@ -1,5 +1,6 @@
 import type {SpatialAdapterResult,ReadingContext} from './contracts.js';
 import type {SpatialNode,Vec3} from '../../../../packages/spatial-engine/src/index.js';
+import {overheadLayout} from './overhead.js';
 import {pyramidLayout,READING_DISTANCE,READING_PITCH,type ReadingViewport} from './pyramid.js';
 
 export {READING_DISTANCE,READING_PITCH};
@@ -87,7 +88,8 @@ export function focusReadingAdapter(adapter:SpatialAdapterResult,reading:Reading
   viewport?:ReadingViewport):SpatialAdapterResult{
   if(!reading?.scope||reading.scope==='space'||reading.scope==='focus'&&!reading.subjectRenderId||!adapter.authoredLayers)return adapter;
   const projection=adapter.projection;
-  const stack=reading.scope==='pyramid'?pyramidLayout(projection.nodes,projection.layers,
+  const layout=reading.scope==='overhead'?overheadLayout:reading.scope==='pyramid'?pyramidLayout:undefined;
+  const stack=layout?layout(projection.nodes,projection.layers,
     viewport??{width:aspect*720,height:632,canvasHeight:720},fov):undefined;
   const slots=stack?new Map<string,Slot>():reading.scope==='all'?overviewSlots(projection.nodes,projection.layers,aspect):readingSlots(projection.nodes,reading);
   const scale=2*READING_DISTANCE*Math.tan(fov*Math.PI/360);
@@ -108,8 +110,9 @@ export function focusReadingAdapter(adapter:SpatialAdapterResult,reading:Reading
     // A hub located on its own participant would silently drop a zero-length
     // branch. Keep the junction on the same plane and outside marker radii.
     if(points.some(point=>Math.hypot(point[0]-centroid[0],point[1]-centroid[1])<.24)){
-      centroid[1]+=.47*Math.cos(READING_PITCH);
-      centroid[2]-=.47*Math.sin(READING_PITCH);
+      const pitch=reading.scope==='overhead'?0:READING_PITCH;
+      centroid[1]+=.47*Math.cos(pitch);
+      centroid[2]-=.47*Math.sin(pitch);
     }
     positions.set(hub,centroid);
   }

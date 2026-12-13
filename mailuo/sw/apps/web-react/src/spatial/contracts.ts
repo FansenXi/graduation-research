@@ -58,6 +58,8 @@ export interface MotionConfig {
 }
 
 export interface CameraStateSnapshot {
+  /** Optical focus on the overhead stack. Independent of the aim point while panning. */
+  readingDepth?:number;
   position:Vec3;
   target:Vec3;
   distance:number;

@@ -6,6 +6,7 @@ import type {ReadingContext} from '../contracts.js';
 import type {SpatialRuntime} from '../runtime.js';
 import {visualTokens} from '../visual-tokens.js';
 import {readingLinkCapacity,readingLinkSegments,readingTrailSegments,ringColor,type RingRole} from './reading-links.js';
+import {layeredReading} from '../../preview-reading.js';
 import {PYRAMID_LINK_STEPS,pyramidLinkPaths} from './pyramid-links.js';
 
 interface ReadingLinkFieldProps {
@@ -70,7 +71,7 @@ export function ReadingLinkField({readingContext,rings,highlightedRenderId,runti
 
   // Capacity follows the direct targets and the walk and only ever grows, so every correspondence is
   // drawn; `drawRange` always equals the segments actually uploaded this frame.
-  const needed=readingLinkCapacity(readingContext)*(readingContext?.scope==='pyramid'?PYRAMID_LINK_STEPS:1);
+  const needed=readingLinkCapacity(readingContext)*(layeredReading(readingContext?.scope)?PYRAMID_LINK_STEPS:1);
   const capacityRef=useRef(needed);
   if(needed>capacityRef.current)capacityRef.current=needed;
   const capacity=capacityRef.current;
@@ -102,7 +103,7 @@ export function ReadingLinkField({readingContext,rings,highlightedRenderId,runti
     const count=direct.length;
     if(count||trail.length){
       const segments=trail.length?direct.concat(trail):direct;
-      const paths=context?.scope==='pyramid'
+      const paths=layeredReading(context?.scope)
         ?pyramidLinkPaths(segments,runtime.projection?.nodes??[],runtime.frames,camera,size,rings,lastBends)
         :undefined;
       const tracing=highlightedRenderId&&direct.some(link=>link.toRenderId===highlightedRenderId);

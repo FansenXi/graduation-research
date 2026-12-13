@@ -21,6 +21,7 @@ const READING_PITCH_FLOOR=-.85;
 const READING_STACK_FRACTION=.17;
 
 interface OrbitState {
+  readingDepth?:number;
   tx:number;
   ty:number;
   tz:number;
@@ -41,10 +42,12 @@ const finite=(value:number,fallback:number)=>Number.isFinite(value)?value:fallba
 const easeInOutCubic=(t:number):number=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
 
 const cloneOrbit=(state:OrbitState):OrbitState=>({
-  tx:state.tx,ty:state.ty,tz:state.tz,distance:state.distance,yaw:state.yaw,pitch:state.pitch,
+  ...state,
 });
 
 const lerpOrbit=(from:OrbitState,to:OrbitState,t:number):OrbitState=>({
+  readingDepth:to.readingDepth===undefined||from.readingDepth===undefined?to.readingDepth:
+    from.readingDepth+(to.readingDepth-from.readingDepth)*t,
   tx:from.tx+(to.tx-from.tx)*t,
   ty:from.ty+(to.ty-from.ty)*t,
   tz:from.tz+(to.tz-from.tz)*t,
@@ -151,6 +154,7 @@ export class CameraRig implements CameraRigLike {
     const distance=Math.max(EPSILON,state.distance);
     const cosPitch=Math.cos(state.pitch);
     return {
+      ...(state.readingDepth!==undefined&&{readingDepth:state.readingDepth}),
       position:[
         state.tx+Math.sin(state.yaw)*cosPitch*distance,
         state.ty+Math.sin(state.pitch)*distance,
@@ -191,6 +195,9 @@ export class CameraRig implements CameraRigLike {
       const tau=this.reducedMotion?0:Math.max(1,finite(this.motion.dampingMs,90));
       const alpha=tau<=0?1:1-Math.exp(-dtMs/tau);
       const current=this.current, goal=this.goal;
+      if(current.readingDepth!==undefined&&goal.readingDepth!==undefined)
+        current.readingDepth+=(goal.readingDepth-current.readingDepth)*alpha;
+      else current.readingDepth=goal.readingDepth;
       current.tx+=(goal.tx-current.tx)*alpha;
       current.ty+=(goal.ty-current.ty)*alpha;
       current.tz+=(goal.tz-current.tz)*alpha;
@@ -357,6 +364,7 @@ export class CameraRig implements CameraRigLike {
   restore(snapshot:CameraStateSnapshot,duration?:number):void{
     this.inputMagnification=false;
     const next:OrbitState={
+      readingDepth:snapshot.readingDepth,
       tx:finite(snapshot.target[0],0),
       ty:finite(snapshot.target[1],0),
       tz:finite(snapshot.target[2],0),
@@ -419,6 +427,8 @@ export class CameraRig implements CameraRigLike {
   exitReadingView():void{
     if(!this.readingView)return;
     this.readingView=false;
+    this.current.readingDepth=this.goal.readingDepth=undefined;
+    if(this.animation)this.animation.from.readingDepth=this.animation.to.readingDepth=undefined;
     this.readingPitch=READING_PITCH_DEFAULT;
     this.clampState(this.current);
     this.clampState(this.goal);
@@ -505,14 +515,14 @@ export class CameraRig implements CameraRigLike {
 
   /** Follow a continuous reading gesture with the same damping as free zoom.
    * Carry unpainted input forward instead of restarting an animation per tick. */
-  approachReadingStop(stop:Pick<CameraStateSnapshot,'target'|'yaw'|'pitch'|'distance'>,portion:number):void{
+  approachReadingStop(stop:Pick<CameraStateSnapshot,'target'|'yaw'|'pitch'|'distance'|'readingDepth'>,portion:number):void{
     if(!Number.isFinite(portion)||portion<=0)return;
     this.interrupt();
     this.inputMagnification=true;
     const [tx,ty,tz]=stop.target;
     const {distance,yaw,pitch}=stop;
     const t=Math.min(1,portion);
-    this.goal=lerpOrbit(this.goal,{tx,ty,tz,distance,yaw,pitch},t);
+    this.goal=lerpOrbit(this.goal,{tx,ty,tz,distance,yaw,pitch,readingDepth:stop.readingDepth},t);
     this.goalExtraZoom+=(1-this.goalExtraZoom)*t;
     this.clampState(this.goal);
   }
@@ -794,6 +804,7 @@ export class CameraRig implements CameraRigLike {
       &&Math.abs(current.ty-goal.ty)<1e-4
       &&Math.abs(current.tz-goal.tz)<1e-4;
     if(!close)return;
+    current.readingDepth=goal.readingDepth;
     current.distance=goal.distance;
     current.yaw=goal.yaw;
     current.pitch=goal.pitch;
