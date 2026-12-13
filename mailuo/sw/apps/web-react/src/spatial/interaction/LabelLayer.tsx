@@ -10,7 +10,7 @@ import {READING_CONTEXT_LABEL_MIN_WEIGHT,READING_TARGET_LABEL_WEIGHT} from '../s
 import {readingStop} from '../pyramid.js';
 import {peerDistance,readingDate,readingMagnification,titleAllowance,titleCellWidth} from './pyramid-labels.js';
 import {LabelCollisionIndex} from './label-collision.js';
-import {controlRects,LabelLineIndex,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention} from './label-placement.js';
+import {controlRects,LabelLineIndex,markerLabelGap,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention} from './label-placement.js';
 import './label-layer.css';
 
 export interface ScreenPositionEntry {
@@ -493,8 +493,7 @@ export function LabelLayer(props:LabelLayerProps){
           pinned,stacked,searchRows:active||candidate.readingTarget,
           anchorX:candidate.anchorX,anchorY:candidate.anchorY,width:candidate.width,height:candidate.height,
           preferred:candidate.node.labelPlacement,important,active:active||!stacked&&!!overview,
-          // Leave room for the hover ring before the pointer arrives.
-          gap:Math.max(visualTokens.size.previousRingPx+2,Math.ceil(candidate.radius)+4),
+          gap:markerLabelGap(candidate.radius),
         };
         const compact=candidate.detail&&pyramid?{width:candidate.titleWidth,height:candidate.titleHeight}:undefined;
         const available=sparse||markers.collides(anchor)?undefined:placeNodeTitle(placement,space,compact);

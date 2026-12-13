@@ -1,6 +1,7 @@
 import {lineIntersectsRect,type LabelLine} from '../../../../../packages/layout-engine/src/edge-label-placement.js';
 import {LabelCollisionIndex,type LabelRect} from './label-collision.js';
 import {attentionFor} from '../attention.js';
+import {visualTokens} from '../visual-tokens.js';
 import type {ReadingContext} from '../contracts.js';
 import type {RuntimeNodeFrame} from '../runtime.js';
 
@@ -102,6 +103,23 @@ export function placeNodeTitle(label:LabelPlacement,space:LabelSpace,compact?:Pi
   const nameOnly={...label,...compact};
   if(label.pinned?.height===compact.height)return findTitleBox(nameOnly,space);
   return findTitleBox(label,space)??findTitleBox(nameOnly,space);
+}
+
+/** Leave room for the hover ring before the pointer arrives. */
+export function markerLabelGap(radius:number){
+  return Math.max(visualTokens.size.previousRingPx+2,Math.ceil(radius)+4);
+}
+
+/** When a crowded hub leaves no room on the branch, keep its role immediately
+ * beside the same participant. A distant row could identify a different node. */
+export function placeParticipantRole(label:Pick<LabelPlacement,'anchorX'|'anchorY'|'width'|'height'>,
+  participant:{anchorX:number;anchorY:number;markerRadius:number},space:LabelSpace){
+  const {anchorX,anchorY,markerRadius}=participant;
+  if(anchorX<margin||anchorY<margin||anchorX>space.width-margin||anchorY>space.height-margin)return;
+  const dx=anchorX-label.anchorX,dy=anchorY-label.anchorY;
+  const preferred=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'below':'above';
+  return findTitleBox({anchorX,anchorY,width:label.width,height:label.height,preferred,
+    important:false,active:false,gap:markerLabelGap(markerRadius)},space);
 }
 
 function findTitleBox(label:LabelPlacement,space:LabelSpace):LabelRect|undefined{

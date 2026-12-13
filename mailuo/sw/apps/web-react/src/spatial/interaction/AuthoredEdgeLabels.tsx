@@ -2,7 +2,7 @@ import {useEffect,useRef} from 'react';
 import {Vector3,type Camera} from 'three';
 import type {AuthoredEdgeFieldHandle} from '../scene/AuthoredEdgeField.js';
 import {LabelCollisionIndex,type LabelRect} from './label-collision.js';
-import {controlRects,LabelLineIndex,placeNodeTitle} from './label-placement.js';
+import {controlRects,LabelLineIndex,placeNodeTitle,placeParticipantRole} from './label-placement.js';
 import {placeEdgeLabels} from './edge-label-placement.js';
 import type {ScreenPositionTable} from './LabelLayer.js';
 import {authoredRelationLabelFont,visualTokens} from '../visual-tokens.js';
@@ -115,10 +115,19 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
         anchorX:item.x,anchorY:item.y,width:item.width,height:item.height,
         preferred:item.label.layoutPlacement?.side,important:true,active:false,gap:7,
       },space);
-      const selectedBoxes=new Map<string,LabelRect>();
+      const selectedBoxes=new Map<string,{rect:LabelRect;atParticipant:boolean}>();
       for(const item of pending)if(item.priority){
         const rect=placeNear(item);
-        if(rect){selectedBoxes.set(item.label.renderId,rect);occupied.add(rect);obstacles.push(rect);}
+        if(rect){selectedBoxes.set(item.label.renderId,{rect,atParticipant:false});occupied.add(rect);obstacles.push(rect);}
+      }
+      // Reserve every available branch anchor before using any participant's
+      // remaining space. The marker can be visible when its own title is not.
+      for(const {priority,label,x,y,width,height} of pending){
+        if(!priority||selectedBoxes.has(label.renderId))continue;
+        const participant=screenPositions.current.get(label.endpointRenderIds[1]!);
+        if(participant?.kind!=='record')continue;
+        const rect=placeParticipantRole({anchorX:x,anchorY:y,width,height},participant,space);
+        if(rect){selectedBoxes.set(label.renderId,{rect,atParticipant:true});occupied.add(rect);obstacles.push(rect);}
       }
       const placed=placeEdgeLabels(pending.filter(item=>!item.priority&&item.width>0&&item.height>0).map(item=>({renderId:item.label.renderId,
         relationId:lineIds.get(item.label.renderId)??'',displayId:item.label.displayId,
@@ -127,12 +136,13 @@ export function AuthoredEdgeLabels({fieldRef,camera,selectedNodeRenderIds,semant
       for(const item of pending){
         const {label,element}=item;
         const placement=placed.get(label.renderId);
-        const rect=item.priority?selectedBoxes.get(label.renderId):placement?.rect??placeNear(item);
+        const selectedBox=selectedBoxes.get(label.renderId);
+        const rect=item.priority?selectedBox?.rect:placement?.rect??placeNear(item);
         element.dataset.layoutPlacement=label.layoutPlacement?JSON.stringify(label.layoutPlacement):'fallback';
         // An off-canvas or fully obstructed caption must not obscure another
         // record. Keep the measured element for the next pan or zoom.
         element.style.visibility=rect?'visible':'hidden';
-        element.dataset.placementSource=!rect?'unresolved':placement?.source==='layout'||item.priority&&label.layoutPlacement
+        element.dataset.placementSource=!rect?'unresolved':placement?.source==='layout'||selectedBox&&!selectedBox.atParticipant&&label.layoutPlacement
           ?'layout-preferred':'runtime-fallback';
         element.dataset.placement=placement?'clear':'fallback';
         if(rect){

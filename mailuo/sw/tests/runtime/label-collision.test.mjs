@@ -19,9 +19,30 @@ test('screen cell index preserves the greedy overlap predicate across cell edges
 });
 
 const placement=await build({entryPoints:['apps/web-react/src/spatial/interaction/label-placement.ts'],bundle:true,write:false,format:'esm',platform:'node'});
-const {LabelLineIndex,placeNodeTitle,planeRuleWidth,stepDirection,titleAttention}=await import(`data:text/javascript;base64,${Buffer.from(placement.outputFiles[0].text).toString('base64')}`);
+const {LabelLineIndex,placeNodeTitle,placeParticipantRole,planeRuleWidth,stepDirection,titleAttention}=await import(`data:text/javascript;base64,${Buffer.from(placement.outputFiles[0].text).toString('base64')}`);
 const room=()=>({width:530,height:370,occupied:new LabelCollisionIndex(3),bodies:new LabelCollisionIndex(1),lines:new LabelLineIndex(370)});
 const subject={anchorX:240,anchorY:150,width:162,height:24,gap:14,active:true,important:true};
+
+test('a crowded four-way relation keeps the book role next to its own marker in a narrow canvas',()=>{
+  // The 1024 px Newton view with directory and inspector open. Coordinates
+  // are relative to the canvas and include the earlier two role buttons.
+  const space={...room(),width:564,height:694,occupied:new LabelCollisionIndex(2)};
+  const book={anchorX:459.66,anchorY:318,markerRadius:7};
+  const role={anchorX:419.69,anchorY:314.74,width:41,height:20,important:true,active:false,gap:7};
+  for(const [x,y,width,height] of [[132,256,300,43],[311,303,41,20],[373,307,41,20],
+    [314,351,132,21],[450.16,308.5,19,19],[450.16,265.06,19,19],[450.16,351.94,19,19]]){
+    space.occupied.add({x,y,width,height});
+  }
+  space.lines.add({x:326.415,y:307.14},{x:book.anchorX,y:book.anchorY});
+  assert.equal(placeNodeTitle(role,space),undefined);
+  const box=placeParticipantRole(role,book,space);
+  assert.ok(box&&!space.occupied.collides(box)&&!space.lines.crosses(box));
+  assert.ok(box.x>book.anchorX&&box.x-book.anchorX<role.height);
+  assert.equal(box.y+box.height/2,book.anchorY);
+  assert.equal(placeParticipantRole(role,{...book,anchorX:590},space),undefined);
+  space.occupied.add({x:400,y:250,width:164,height:140});
+  assert.equal(placeParticipantRole(role,book,space),undefined);
+});
 
 test('a measured title respects the authored side unless a live segment or a node covers it',()=>{
   const space=room();
