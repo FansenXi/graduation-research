@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {FormEvent,KeyboardEvent} from 'react';
 import {ProjectEditOutcomeError} from './project-service';
 import type {EntityInputChannel,LiveInputReceipt} from './live-input-coordinator';
@@ -32,6 +32,26 @@ export function CanvasNodeNameEditor({anchor,onCommit,onCancel,onCommitted,pendi
   const [error,setError]=useState('');
   const [uncertain,setUncertain]=useState(false);
   const inputRef=useRef<HTMLInputElement>(null);
+  const formRef=useRef<HTMLFormElement>(null);
+  const hidden=hideWhileSaving&&busy;
+  useLayoutEffect(()=>{
+    const form=formRef.current,host=form?.offsetParent;
+    if(!form||!host)return;
+    // Position the full form, including a possibly multiline error. Anchor it
+    // below the click, flipping above it when the bottom status bar is near.
+    const fit=()=>{
+      const gap=14,margin=8;
+      const maxLeft=host.clientWidth-form.offsetWidth-margin;
+      const maxTop=host.clientHeight-form.offsetHeight-40;
+      const below=anchor.y+gap;
+      form.style.left=Math.max(margin,Math.min(maxLeft,anchor.x-form.offsetWidth/2))+'px';
+      form.style.top=Math.max(margin,Math.min(maxTop,below<=maxTop?below:anchor.y-gap-form.offsetHeight))+'px';
+    };
+    fit();
+    const observer=new ResizeObserver(fit);
+    observer.observe(host);observer.observe(form);
+    return ()=>observer.disconnect();
+  },[anchor,hidden,active]);
   const inFlight=useRef(false),completed=useRef(false),composing=useRef(false);
   useEffect(()=>{if(active)inputRef.current?.focus();},[active]);
   useEffect(()=>{if(error&&!busy)inputRef.current?.focus();},[error,busy]);
@@ -59,9 +79,8 @@ export function CanvasNodeNameEditor({anchor,onCommit,onCancel,onCommitted,pendi
       if(!inFlight.current&&!completed.current&&!pendingOutcome){if(inputKey)inputChannel?.delete(inputKey);inputChannel?.close(inputGroup);onCancel();}
     }else if(event.key==='Enter')event.stopPropagation();
   }
-  if(hideWhileSaving&&busy)return null;
-  return <form className="canvas-node-name-editor" aria-label="新建节点" aria-busy={busy}
-    style={{left:`clamp(8px, ${anchor.x}px, max(8px, calc(100% - 260px)))`,top:`clamp(8px, ${anchor.y+12}px, max(8px, calc(100% - 130px)))`}}
+  if(hidden)return null;
+  return <form ref={formRef} className="canvas-node-name-editor" aria-label="新建节点" aria-busy={busy}
     onSubmit={event=>void submit(event)} onKeyDown={keyDown}>
     <label className="canvas-node-name-editor__label">节点名称
       <input ref={inputRef} aria-label="节点名称" value={name} placeholder="未命名节点" disabled={busy} readOnly={confirmed||pendingOutcome}

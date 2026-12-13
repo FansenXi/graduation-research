@@ -1502,54 +1502,6 @@ button.primary:only-child,
 .canvas-frame[data-placing-node] canvas,
 .canvas-frame[data-creating-node] canvas { cursor:crosshair; }
 
-/* ── 画布节点命名浮层（辅助样式兜底） ───── */
-.canvas-node-name-editor {
-  position:absolute;
-  top:50%;
-  left:50%;
-  z-index:40;
-  display:flex;
-  flex-direction:column;
-  gap:6px;
-  width:min(280px,calc(100% - 24px));
-  padding:10px;
-  font-size:11px;
-  color:var(--ml-text);
-  background:var(--ml-panel);
-  border:1px solid var(--ml-line-strong);
-  border-radius:var(--ml-radius);
-  transform:translate(-50%,-50%);
-}
-.canvas-node-name-editor__label { font-size:11px; font-weight:600; color:var(--ml-text); }
-.canvas-node-name-editor input {
-  width:100%;
-  padding:4px 6px;
-  font-size:12px;
-  color:var(--ml-text);
-  background:var(--ml-bg);
-  border:1px solid var(--ml-line);
-  border-radius:var(--ml-radius);
-}
-.canvas-node-name-editor input::placeholder { color:var(--ml-text-dim); }
-.canvas-node-name-editor__actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-.canvas-node-name-editor__actions span { flex:1; font-size:10px; color:var(--ml-text-dim); }
-.canvas-node-name-editor__actions button {
-  padding:3px 8px;
-  font-size:11px;
-  color:var(--ml-text);
-  background:transparent;
-  border:1px solid var(--ml-line);
-  border-radius:var(--ml-radius);
-}
-.canvas-node-name-editor__actions button:hover:not(:disabled) { background:var(--ml-panel-hover); }
-.canvas-node-name-editor__actions button[type="submit"] {
-  color:var(--ml-accent);
-  background:var(--ml-accent-bg);
-  border-color:var(--ml-accent);
-}
-.canvas-node-name-editor :is(input,button):focus-visible { outline:1px solid var(--ml-accent); outline-offset:1px; }
-.canvas-node-name-editor__error { margin:0; font-size:11px; color:var(--ml-danger); }
-
 /* ── 工作区起始页 ──────────────────────── */
 .workspace-start {
   height:100dvh;

@@ -29,6 +29,10 @@ export async function run(ctx){
     assert.equal(await input.inputValue(),name);
     assert.ok(await input.isEditable());
     assert.ok(await submit.isEnabled());
+    const form=await page.getByRole('form',{name:'新建节点'}).boundingBox();
+    const canvas=await page.locator('.spatial-canvas-host canvas:visible').first().boundingBox();
+    assert.ok(form.x>=canvas.x&&form.x+form.width<=canvas.x+canvas.width,'命名框被两侧面板裁切');
+    assert.ok(form.y>=canvas.y&&form.y+form.height<=canvas.y+canvas.height,'名称和错误提示应完整可见');
   }
   try{
     await step('暂扣第一笔写入，提交第二个节点，第三个只填名称',async()=>{

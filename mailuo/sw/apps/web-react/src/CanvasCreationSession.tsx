@@ -24,20 +24,29 @@ type Props={
 function PendingNode({draft,name}:{draft:CanvasCreateDraft;name:string}){
   const marker=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
-    const el=marker.current!;
-    if(!draft.project)return;
-    let frame=0;
+    const el=marker.current!,host=el.offsetParent,label=el.firstElementChild;
+    if(!host||!label)return;
+    let width=host.clientWidth,labelWidth=label.clientWidth,frame=0;
+    const observer=new ResizeObserver(()=>{
+      width=host.clientWidth;
+      if(label.clientWidth)labelWidth=label.clientWidth;
+    });
+    observer.observe(host);observer.observe(label);
+    let previous:Point|undefined,previousWidth=0,previousLabel=0;
     const sync=()=>{
-      const p=draft.project?.();
+      const p=draft.project?draft.project():draft.anchor;
       if(el.hidden===!!p)el.hidden=!p;
-      if(p){
-        if(el.style.left!==p.x+'px')el.style.left=p.x+'px';
-        if(el.style.top!==p.y+'px')el.style.top=p.y+'px';
+      if(p&&(previous?.x!==p.x||previous.y!==p.y||width!==previousWidth||labelWidth!==previousLabel)){
+        const left=Math.max(4,Math.min(width-labelWidth-4,p.x-labelWidth/2));
+        el.style.left=p.x+'px';el.style.top=p.y+'px';
+        el.style.setProperty('--label-offset',left-p.x+'px');
+        el.toggleAttribute('data-below',p.y<42);
+        previous=p;previousWidth=width;previousLabel=labelWidth;
       }
       frame=requestAnimationFrame(sync);
     };
     sync();
-    return ()=>cancelAnimationFrame(frame);
+    return ()=>{cancelAnimationFrame(frame);observer.disconnect();};
   },[draft]);
   return <div className="pending-node" ref={marker} data-state="saving" role="status"
     aria-label={name+'，正在创建'} style={{left:draft.anchor.x,top:draft.anchor.y}}>
